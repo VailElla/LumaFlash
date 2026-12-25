@@ -1,4 +1,6 @@
 # 合宙 CORE-ESP32-C3 (A12) Type-C 外挂三品牌蓝牙模块固件
+本工程直接编译相邻 `esp32_coprocessor/main/` 下的公共串口协议源文件。复制工程时请保留这两个目录的相对位置。
+
 
 面向 **合宙 `CORE-ESP32-C3`（A12 简约版，ESP32-C3 QFN32 rev v0.4，4MB 复旦微 Flash，原生 USB-Serial/JTAG）** 打造的完整真机可烧录 ESP-IDF v5.5 固件。
 

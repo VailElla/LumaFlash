@@ -1801,7 +1801,10 @@ class Test09AmaranMeshPano60cAndC99CrossCheck(unittest.TestCase):
 
     def test_python_vs_c99_dll_byte_exact_match_and_dual_esp32_sync(self) -> None:
         # 先验证 core_esp32c3_dongle 与 esp32_coprocessor 共享协议编码源码 100% 字节一致
-        for fname in ("x3pro_bridge_proto.h", "brand_ble_encoders.h", "brand_ble_encoders.c"):
+        component = BRIDGE_ROOT / "core_esp32c3_dongle" / "main"
+        self.assertIn("../../esp32_coprocessor/main/x3pro_bridge_proto.c",
+                      (component / "CMakeLists.txt").read_text(encoding="utf-8"))
+        for fname in ("brand_ble_encoders.h", "brand_ble_encoders.c"):
             p1 = BRIDGE_ROOT / "core_esp32c3_dongle" / "main" / fname
             p2 = BRIDGE_ROOT / "esp32_coprocessor" / "main" / fname
             self.assertEqual(p1.read_bytes(), p2.read_bytes(), f"{fname} 两端未同步")

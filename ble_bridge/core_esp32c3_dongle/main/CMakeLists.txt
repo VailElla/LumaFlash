@@ -3,10 +3,11 @@ idf_component_register(
         "app_main.c"
         "ble_engine.c"
         "web_server.c"
-        "x3pro_bridge_proto.c"
+        "../../esp32_coprocessor/main/x3pro_bridge_proto.c"
         "brand_ble_encoders.c"
     INCLUDE_DIRS
         "."
+        "../../esp32_coprocessor/main"
     REQUIRES
         bt
         driver
