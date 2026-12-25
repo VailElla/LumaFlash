@@ -1059,6 +1059,7 @@
   }
 
   function panelSummary(dev) {
+    if (dev.summary && !Object.keys(state.deviceOptions[dev.id] || {}).length) return dev.summary;
     var caps = dev.capabilities || {};
     var controls = caps.controls || {};
     var opts = {};

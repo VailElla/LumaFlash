@@ -409,6 +409,14 @@ class BaseSimNode:
             disabled.update(("advance_ar_counter", "clear_atk_alarm"))
         return [action for action in actions if action not in disabled]
 
+    def _check_radio_action(self, action, params):
+        if action in ("toggle_key", "touch_key_mode", "long_press_wheel", "toggle_anti_replay",
+                      "set_anti_replay", "set_tx_id", "advance_ar_counter", "clear_atk_alarm"):
+            if self.firmware_mode == "patched" and not self._radio_actions([action]):
+                raise ValueError("当前版本不支持此无线操作")
+            if any(type(params[k]) is not bool for k in ("enabled", "anti_replay") if k in params):
+                raise ValueError("无线开关必须使用布尔值")
+
     @property
     def ar_ctr(self) -> int:
         if self.kind == "trigger":
@@ -1024,12 +1032,7 @@ class BaseSimNode:
         # emitting the first frame of a compound action. Numeric group 0 is valid.
         if "group" in p:
             p["group"] = protocol.radio.target_label(p["group"])
-        if act in ("toggle_key", "touch_key_mode", "long_press_wheel", "toggle_anti_replay", "set_anti_replay",
-                   "set_tx_id", "advance_ar_counter", "clear_atk_alarm"):
-            if self.firmware_mode == "patched" and not self._radio_actions([act]):
-                raise ValueError("当前版本不支持此无线操作")
-            if any(type(p[k]) is not bool for k in ("enabled", "anti_replay") if k in p):
-                raise ValueError("无线开关必须使用布尔值")
+        self._check_radio_action(act, p)
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
 
@@ -2120,7 +2123,7 @@ class BaseSimNode:
                 "ar_pktlen": antireplay.SECURE_PKTLEN if ar_active else 4,
                 "ar_white_data": bool(ar_active),
                 "ar_airtime_us": antireplay.AIRTIME_250K_12B_4PRE_US if ar_active else 384.0,
-                "switch_label": self.profile.get("switch_label", ""),
+                "switch_label": self.build_caps["radio"].get("entry") or "",
                 "dual_send": False if ar_active else bool(self.profile.get("dual_send")),
                 "channel": self.channel,
                 "freq_mhz": protocol.channel_to_freq_mhz(self.channel),

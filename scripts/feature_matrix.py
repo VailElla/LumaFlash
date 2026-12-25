@@ -4,16 +4,17 @@
 from __future__ import annotations
 
 import csv
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "keypatch"))
-import devices  # noqa: E402
 import feature_catalog as catalog  # noqa: E402
 import feature_config  # noqa: E402
 import feature_evidence as evidence  # noqa: E402
 import target_identity  # noqa: E402
+
+import devices  # noqa: E402
 
 
 def rows():

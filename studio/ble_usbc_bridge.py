@@ -47,7 +47,6 @@ from protocols.x3pro_uart import (  # noqa: E402
     EngineEnableFlags,
     FlashSyncFlags,
     FlashSyncMode,
-    cct_100k_to_kelvin,
     decode_frame as x3pro_decode_frame,
     kelvin_to_cct_100k,
     ms_to_ticks,

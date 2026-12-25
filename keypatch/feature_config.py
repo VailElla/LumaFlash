@@ -328,6 +328,12 @@ def panel_summary(row: dict) -> str:
             state = "已编入" if control["requires"] else "内置"
         parts.append(control["label"] + state)
     radio = caps["radio"]
+    if radio["touch_switch"] == "disabled":
+        parts.append("触屏快捷入口关闭")
+        if radio["entry"]:
+            parts.append(radio["entry"])
+    if caps["controls"].get("A13", {}).get("state") == "disabled":
+        parts.append("当前未编入抗重放")
     if radio["ar_limit"]:
         parts.append(radio["ar_limit"])
     if radio["pairing"] == "id99":

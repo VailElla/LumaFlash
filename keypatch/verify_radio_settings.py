@@ -5,11 +5,12 @@ import itertools
 import json
 import unittest
 
-import devices
 import feature_catalog as catalog
 import feature_config
 import radio_settings as radio
 from verify_settings import act, node
+
+import devices
 from studio.sim.manager import StudioSimManager
 
 
@@ -131,6 +132,30 @@ class Wireless(unittest.TestCase):
             n.configure({"key_enabled": True})
         self.assertNotIn("toggle_key", n.supported_actions())
         self.assertTrue(n.build_caps["ttl_menu"]["rx"]["enabled"])
+
+    def test_disabled_entries_do_not_advertise_or_trigger_the_old_shortcuts(self):
+        for did, raw in self.devices_for_touch_switch():
+            row = feature_config.project(raw, {"touch_ui": False, "anti_replay": False})
+            info = row["capabilities"]["radio"]
+            self.assertTrue(info["touch_hardware"])
+            self.assertFalse(info["touch_key"])
+            self.assertEqual(info["modes"], ["ordinary", "paired"])
+            self.assertIsNone(info["alarm"])
+            self.assertNotIn("触摸", info["entry"])
+            if did in catalog.X3 | catalog.X3_PRO:
+                self.assertTrue(info["long_press"])
+            n = node(did, options={"touch_ui": False, "anti_replay": False})
+            self.assertNotIn("touch_key_mode", n.supported_actions())
+            for action in ("touch_key_mode", "toggle_anti_replay"):
+                with self.assertRaises(ValueError):
+                    act(n, action)
+
+    @staticmethod
+    def devices_for_touch_switch():
+        for did in catalog.TOUCH:
+            raw = devices.load(did).DEVICE
+            if any(s["id"] == "touch_ui" for s in raw.get("options", ())):
+                yield did, raw
 
     def test_manager_creates_an_atomic_record(self):
         manager = StudioSimManager()

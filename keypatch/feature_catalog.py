@@ -196,6 +196,27 @@ AR_LIMITS = {
     "it32r": ("absent", "本版没有抗重放或机位编号开关"),
 }
 
+# When UI or radio options are absent the default DEVICE.usage text can
+# describe a control that was not compiled. These routes remain available.
+KEY_ROUTES = {
+    **dict.fromkeys(X3, "长按拨轮或 M/C 键约 1.5 秒"),
+    **dict.fromkeys(X3_PRO, "长按侧键约 1.5 秒"),
+    **dict.fromkeys(IT30 | IT32 | {"it32_wz"}, "设置中的 KEY 磁贴"),
+    **dict.fromkeys(V100 | V480, "设置中的无线密钥"),
+    **dict.fromkeys(COMPACT, "C.Fn 中的 Cd 项"),
+    **dict.fromkeys(G1_RELAY, "同时按 CH 和 GR"),
+    **dict.fromkeys(RELAY - G1_RELAY - {"xr", "xrs"}, "按住 CH 开机"),
+    **dict.fromkeys({"xr", "xrs"}, "菜单中的 KEY 项"),
+    **dict.fromkeys(PRO_II | {"ad600bmii"}, "设置第 16 行 KEY"),
+    **dict.fromkeys({"ad200a", "ad200_v1"}, "C.Fn 的 F8 项"),
+    **dict.fromkeys({"ad200", "ad300"}, "C.Fn 的 F9 项"),
+    "tt350p": "长按 SYNC 进入 C.Fn 的 Ey 项",
+    "luxmaster": "设置第 3 页 KEY",
+    "x1tc": "C.Fn-11", "x1tn": "C.Fn-12", "x1ts": "C.Fn-12", "x1tf": "C.Fn-13", "x1to": "C.Fn-11",
+}
+ALARM_INDICATORS = (PRO_II | DOT | AVR | V480 | V100 | IT30 |
+                    _ids("it32 it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
+
 
 def id_switch(did: str, options: dict) -> bool:
     mode = ID_SWITCH.get(did)
@@ -214,6 +235,19 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     legacy = id_switch(did, opt)
     key = controls["A12"]["state"] in ("built_in", "enabled")
     selectable = controls.get("A13", {}).get("state") == "enabled"
+    modes = ["ordinary", "paired"] if key else ["ordinary"]
+    if selectable:
+        modes.append(ar)
+    entry = usage.get("toggle") if key else None
+    indicator = usage.get("indicator") if key and not legacy else None
+    if legacy:
+        entry = "无线 ID 99 启用配对，切回普通 ID 退出"
+    elif key and (opt.get("touch_ui") is False or opt.get("anti_replay") is False):
+        entry = KEY_ROUTES.get(did, "C.Fn 中的 KEY 项") + "切换普通无线和配对模式"
+        indicator = None
+    if opt.get("badge") is False or (opt.get("ui_redesign") is False
+                                     and not any(opt.get(k) for k in UI_OVERRIDES.get(did, ()))):
+        indicator = None
     roles = (["TX"] if did in TRIGGERS else
              ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
              ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
@@ -228,9 +262,8 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "preference_adapter": adapter, "preference_path": path,
         "panel": caps["panel"], "touch_hardware": caps["touch"],
         "touch_switch": controls.get("C13", {}).get("state"),
-        "entry": ("无线 ID 99 启用配对，切回普通 ID 退出" if legacy else
-                  usage.get("toggle") if key else None),
-        "indicator": usage.get("indicator") if key and not legacy else None,
+        "modes": modes, "entry": entry, "indicator": indicator,
+        "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
         "persistence": usage.get("persistence") if not legacy else "沿用无线 ID",
         "impact": usage.get("side_effect"),
         "resources": [{"resource": name, "use": use, "detail": detail}

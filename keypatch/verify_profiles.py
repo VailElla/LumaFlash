@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import itertools
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import common
-import devices
 import feature_catalog as catalog
 import feature_config as config
+
+import devices
 
 
 class Profiles(unittest.TestCase):
