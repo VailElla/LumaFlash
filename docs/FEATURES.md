@@ -76,7 +76,7 @@ python keypatch/keypatch.py preview --device x3pros --maximum stock
 
 ## 验证与回退
 
-先运行 `python keypatch/verify_feature_contract.py -v`，再用 `python scripts/check_feature_builds.py <镜像根目录>` 比较 Studio、命令行和独立打包后的 Android Python 引擎。镜像根目录下应有与仓库相同的 `devices/` 结构。脚本在临时目录使用公开测试样例，核对登记摘要、解析后的选项、输出名称、长度和字节，不访问 USB。
+先运行 `python keypatch/verify_feature_contract.py -v`，再用 `python scripts/check_feature_builds.py <镜像根目录>` 比较 Studio、命令行和独立打包后的 Android Python 引擎。按[本地输入说明](FIRMWARE.md)准备 `devices/` 和 `baselines/`。脚本在临时目录使用公开测试样例，核对登记摘要、解析后的选项、输出名称、长度和字节，不访问 USB。
 
 手机端先运行 `python scripts/sync_android_python.py`。在 `android_trigger/` 下运行 `gradle testDebugUnitTest assembleDebug`，可用 `-PbuildPython=/path/to/python3.12` 指定解释器。界面改动随应用交付，仅更新机型内容包无法替换现有客户端的操作逻辑。回退时使用匹配版本的应用和内容包。
 

@@ -2,7 +2,7 @@
 
 [累计功能、优化与验证结果](CHANGELOG.zh-CN.md)
 
-用 Python 3.9 或以上版本、Zig 0.16.0 和自备普通版 V1.18 原版文件重建。在此目录运行，输出指定为新文件。
+用 Python 3.9 或以上版本、Zig 0.16.0、自备普通版 V1.18 原版文件和早期主控空闲版基线重建。在此目录运行，输出指定为新文件。
 
 ```sh
 python3 build.py /path/to/stock/iT32_V1.18.bin ./iT32_V1.18.bin --legacy /path/to/baselines/it32-legacy.bin --zig /path/to/zig

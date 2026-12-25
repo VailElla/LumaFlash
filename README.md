@@ -4,6 +4,8 @@ LumaFlash 是独立维护的闪光灯、引闪器与接收器固件工具集。�
 
 ## 本地构建
 
+第一次使用请先按[离线构建与版本管理](docs/FIRMWARE.md)准备工具链和本地输入。只检查源码可直接运行 `python -m unittest discover -s tests -v`。
+
 每个版本按注册表为每个目标生成一份通用固件。桌面、命令行与 Android 的生成引擎使用相同的输入和选项做离线核对。通用版采用已有自测配对值 `6B21`，同一版本的测试和下载使用相同文件。自定义配对设置请用独立的 [命令行](keypatch/README.md) 构建。
 
 ```sh
@@ -13,7 +15,7 @@ python scripts/firmware_release.py build local-01
 python scripts/firmware_release.py verify local-01
 ```
 
-构建使用已提交的源码和本地提供的输入。成功后打开 `.artifacts/firmware/index.html`，按机型、卡口、硬件标记或底包名筛选。每个版本可下载单个文件、全系 ZIP、构建清单和 SHA-256 校验文件。保留本机版本目录即可回看历史。离线生成和校验不会连接设备。
+构建使用已提交的源码和本地提供的输入。成功后打开 `.artifacts/firmware/index.html`，按机型、卡口、升级协议、硬件标记或底包名筛选。每个版本可下载单个文件、全系 ZIP、构建清单和 SHA-256 校验文件。保留本机版本目录即可回看历史。离线生成和校验不会连接设备。
 
 - 输入文件放在 `.local/inputs/` 下，保留 `inputs --list` 所列相对路径。可用 `--inputs` 指定其他根目录。
 - 用 CPython 3.12 和 `requirements-firmware.txt` 准备独立环境。完整离线验证还使用 Arm GCC 14.2.1、Zig 0.16.0、Keystone 0.9.2、宿主 C 编译器、ESP 交叉编译器及 Node.js。

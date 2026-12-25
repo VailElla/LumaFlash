@@ -14,7 +14,7 @@
 | 目录 / 文件 | 职责 |
 |---|---|
 | `keypatch.py` | 命令行入口：`list` / `info` / `keygen` / `patch` / `patch-all` / `verify` |
-| `devices/__init__.py` | 122 款设备注册表与统一元数据导出（CLI 与 Studio 共用） |
+| `devices/__init__.py` | 设备注册表与统一元数据导出（CLI 与 Studio 共用） |
 | `devices/<id>.py` | 各机型补丁规格与验证模块（接口规范见 [`INTERFACE.md`](INTERFACE.md)） |
 | `families/` | 9 大硬件家族共享引擎：`x3_family`、`x3pro_family`、`cm4_proii`、`cm4_v100`、`cm0_flash`、`cm0_speedlite`、`cm0_dfuse`、`trigger_cm0_m4`、`g1_fri` |
 | `antireplay.py` | 三层抗重放核心（NSA SPECK-64/128 + Thumb-1 88B 生成器 + 独立自检） |
@@ -27,6 +27,8 @@
 ---
 
 ## 二、命令行速查
+
+使用统一的[本地输入目录](../docs/FIRMWARE.md)时，在仓库根目录运行 `export GODOX_DATA_DIR="$PWD/.local/inputs"`。V100 的五个卡口和普通版 iT32 还要在该目录下的 `baselines/` 放入匹配的独立基线。全系归档请用 `scripts/firmware_release.py`。
 
 ```bash
 # 1. 查看已注册设备与原版固件就绪状态
