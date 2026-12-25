@@ -373,12 +373,7 @@ def normalize_group(group: Any, default: str = "A") -> str:
 
 def encode_24g_group_byte(group: str) -> int:
     """将 16 分组名编码为Godox 2.4G / X3 Pro 组号字节：0..9->0x00..0x09, A..F->0x0A..0x0F, ALL->0x50。"""
-    g = normalize_group(group, default="ALL")
-    if g == "ALL":
-        return 0x50
-    if g.isdigit():
-        return int(g)
-    return 0x0A + (ord(g) - ord("A"))
+    return x3pro_uart.radio.group_address(normalize_group(group, default="ALL"))
 
 
 def normalize_position(position: Any, default: str = "key") -> tuple[str, str]:

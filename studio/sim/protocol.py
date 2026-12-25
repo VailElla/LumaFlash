@@ -114,7 +114,8 @@ PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_LED_CCT:    ("led_cct",       "常亮灯色温"),
 }
 
-GROUP_ALL_BYTE = 0x50
+radio = exposure.radio
+GROUP_ALL_BYTE = radio.ALL
 GROUP_NAMES = tuple(exposure.GROUPS)
 GROUP_TO_BYTE = {g: exposure.group_address(g) for g in (*GROUP_NAMES, "ALL")}
 BYTE_TO_GROUP: dict[int, str] = {v: k for k, v in GROUP_TO_BYTE.items()}
@@ -124,8 +125,8 @@ BYTE_TO_GROUP: dict[int, str] = {v: k for k, v in GROUP_TO_BYTE.items()}
 # 向上扩展 91 = 1.1/1 途径 A 安全满放超频档）
 POWER_DENOMS = (512, 256, 128, 64, 32, 16, 8, 4, 2, 1)
 POWER_DENOMS_ALL = (8192, 4096, 2048, 1024) + POWER_DENOMS
-MIN_POWER_TENTHS = -40    # 1/8192 wire limit, separate from active bounds
-MAX_POWER_TENTHS = 91     # 1.1/1 (安全满放超频档)
+MIN_POWER_TENTHS = radio.PANEL_FULL - radio.MAX_ATTENUATION    # 1/8192 wire limit, separate from active bounds
+MAX_POWER_TENTHS = radio.PANEL_OD     # 1.1/1 (安全满放超频档)
 
 
 def clamp_channel(ch: int) -> int:
@@ -234,10 +235,7 @@ def encode_group_byte(group: str | int) -> int:
 
 def decode_group_byte(b: int) -> str:
     """将Godox 2.4G 真实组字节解码为 16 分组名：0x00..0x09->0..9, 0x0A..0x0F->A..F, 0x50->ALL。"""
-    v = int(b) & 0xFF
-    if v in BYTE_TO_GROUP:
-        return BYTE_TO_GROUP[v]
-    return "0x%02X" % v
+    return radio.Group.from_wire(b).label
 
 
 def clamp_power_tenths(tenths: int) -> int:
@@ -250,12 +248,7 @@ def clamp_power_tenths(tenths: int) -> int:
 
 def format_power(tenths: int) -> str:
     """将 -40..91 刻度格式化为 '1/8192' ~ '1/1' 及满放超频 '1.1/1'（0='1/512'..90='1/1' 完全兼容）。"""
-    t = clamp_power_tenths(tenths)
-    if t >= MAX_POWER_TENTHS:
-        return "1.1/1"
-    step, frac = divmod(t, 10)
-    denom = 1 << (9 - step)
-    return "1/%d" % denom if not frac else "1/%d+0.%d" % (denom, frac)
+    return radio.power_label(radio.panel_to_wire(clamp_power_tenths(tenths)))
 
 
 def parse_power(value: str | int | float) -> int:
@@ -299,19 +292,8 @@ def parse_power(value: str | int | float) -> int:
     raise ValueError("无效的手动功率")
 
 
-def encode_power_byte(tenths: int) -> int:
-    """BC uses attenuation below 1/1, FE is the sole remote overdrive code."""
-    if type(tenths) is not int or not MIN_POWER_TENTHS <= tenths <= MAX_POWER_TENTHS:
-        raise ValueError("Invalid power step")
-    return exposure.OVERDRIVE if tenths == 91 else 90 - tenths
-
-
-def decode_power_byte(b: int) -> int | None:
-    if type(b) is int and 0 <= b <= 130:
-        return 90 - b
-    if b == exposure.OVERDRIVE:
-        return 91
-    return None  # OFF and invalid codes are not a numeric output.
+encode_power_byte = radio.panel_to_wire
+decode_power_byte = radio.wire_to_panel
 
 
 def encode_mode_frame(group: str, mode: str) -> bytes:

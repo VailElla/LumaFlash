@@ -8,6 +8,9 @@ android {
     namespace = "io.github.shengmojiaogexing.openflashtrigger"
     compileSdk = 34
 
+    // Shared byte vectors are test-only and must never ship with the app.
+    sourceSets.getByName("test").resources.srcDir("../../tests/vectors")
+
     defaultConfig {
         applicationId = "io.github.shengmojiaogexing.openflashtrigger"
         minSdk = 26

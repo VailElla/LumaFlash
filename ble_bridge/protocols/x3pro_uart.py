@@ -33,11 +33,19 @@ Godox X3 Pro USART2 协议编解码与流式解析器（零外部依赖纯 Pytho
 from __future__ import annotations
 
 import struct
+import sys
+from pathlib import Path
 from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 from typing import List, Optional, Union
 
 from .crc_utils import crc8_maxim
+
+# Also used when gateway.py runs directly from the bridge directory.
+_core = Path(__file__).resolve().parents[2] / "keypatch"
+if _core.is_dir() and str(_core) not in sys.path:
+    sys.path.insert(0, str(_core))
+import radio_values as radio  # noqa: E402
 
 # =============================================================================
 # 1. 协议常量与枚举（与 keypatch/x3pro_led_prog.py 100% 同步）
@@ -120,8 +128,8 @@ X3PRO_GID_C = 0x0C
 X3PRO_GID_D = 0x0D
 X3PRO_GID_E = 0x0E
 X3PRO_GID_F = 0x0F
-X3PRO_GID_ALL = 0x50
-X3PRO_GID_NONE = 0xFF
+X3PRO_GID_ALL = radio.ALL
+X3PRO_GID_NONE = radio.UNBOUND
 
 # 与 C99 k_godox_pwr_to_dim[131] 100% 逐项一致的 0.1 EV 功率码 -> 亮度(1..100%) 映射表
 _GODOX_PWR_TO_DIM = (
@@ -169,17 +177,7 @@ def dim_to_godox_power(dim: int) -> int:
 
 def format_godox_power(power_raw: int) -> str:
     """格式化Godox 0xBC 功率码为人类可读档位（如 '1/1', '1/4', '1/2+0.3', '1/256', 'OFF'）。"""
-    p = power_raw & 0xFF
-    if p == 0xFF:
-        return "OFF"
-    if p == 0xFE:
-        return "1.1/1"
-    if p > 0x82:
-        return "1/8192"
-    q, rem = divmod(p, 10)
-    if rem == 0:
-        return f"1/{1 << q}"
-    return f"1/{1 << (q + 1)}+0.{10 - rem}"
+    return radio.power_label(power_raw)
 
 
 class EngineEnableFlags(IntFlag):

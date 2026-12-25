@@ -8,27 +8,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 
-GROUPS = "ABCDEF0123456789"
-POWER = 0xBC
-OVERDRIVE = 0xFE
-OFF = 0xFF
+if __package__:
+    from . import radio_values as radio
+else:
+    import radio_values as radio
+
+# Keep existing adapter imports stable.
+GROUPS, POWER, OVERDRIVE, OFF = radio.GROUPS, radio.POWER, radio.OVERDRIVE, radio.OFF
+group_address, validate_manual = radio.group_address, radio.validate_manual
 LED_DIM = 0xD1
 LED_CCT = 0xD8
 FLASH_CCT = 0xC3
-
-
-def group_address(group: str) -> int:
-    if group == "ALL":
-        return 0x50
-    if not isinstance(group, str) or len(group) != 1 or group not in GROUPS:
-        raise ValueError("Unknown wireless group")
-    return int(group, 16)
-
-
-def validate_manual(code: int) -> int:
-    if type(code) is not int or (not 0 <= code <= 130 and code not in (OFF, OVERDRIVE)):
-        raise ValueError("Invalid M command")
-    return code
 
 
 def receive_manual(code: int, *, floor: int, overdrive: bool, ready: bool = True,
@@ -39,20 +29,8 @@ def receive_manual(code: int, *, floor: int, overdrive: bool, ready: bool = True
     A zero fallback is the legacy reference behavior. Adapters that store OFF
     for an unsupported FE must opt into it. Never infer firing from this value.
     """
-    if not matched:
-        return None
-    validate_manual(code)
-    if code == OFF:
-        return OFF
-    if protected or not ready:
-        return None
-    if type(floor) is not int or not 0 <= floor <= 130:
-        raise ValueError("Unknown receiver floor")
-    if code == OVERDRIVE:
-        if type(unsupported_od) is not int or unsupported_od not in (0, OFF):
-            raise ValueError("Unsupported OD fallback")
-        return OVERDRIVE if overdrive else unsupported_od
-    return min(code, floor)
+    return radio.resolve_power(code, floor=floor, overdrive=overdrive, ready=ready,
+                               protected=protected, matched=matched, unsupported_od=unsupported_od).effective
 
 
 def _round(value: Fraction) -> int:
