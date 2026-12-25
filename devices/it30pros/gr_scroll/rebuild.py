@@ -220,7 +220,8 @@ def generate(directory: Path, standalone=False) -> str:
 
 def build_header(directory, *, retained=False):
     source = HERE / ("retained.c" if retained else "lamps.c")
-    first, last, prefix = (0x080a7000, END, "retain_") if retained else (0x080a5000, 0x080a7000, "lamp_")
+    # The HSS compare helper starts at 0x080a7fc0 on all six mounts.
+    first, last, prefix = (0x080a7000, 0x080a7fc0, "retain_") if retained else (0x080a5000, 0x080a7000, "lamp_")
     result = ['"""Generated from the iT30 Pro settings header. Contains no device image."""',
               '', f'START = 0x{first:08X}', 'MODULES = {']
     script, elf, raw = (directory / name for name in ("header.ld", "header.elf", "header.bin"))

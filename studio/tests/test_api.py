@@ -623,7 +623,7 @@ class StudioApiTest(unittest.TestCase):
         root = Path(REPO, "devices/it30pros/gr_scroll")
         fonts = Path(REPO, "devices/it32/preset_page/layers/it32-preset-page")
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
-                                           "shoot.h", "menu.h", "menu_font.S", "targets.py")]
+                                           "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
         sources += [fonts / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -807,6 +807,7 @@ class StudioApiTest(unittest.TestCase):
         from devices import load
         from families import cm4_proii as engine
         from families import it30pros_gr as gr
+        from families import it30pros_retained_code as retained
         from flasher.firmware_probe import inspect_firmware, g3_device_id_matches_firmware
 
         for model, base, enabled, filename in self._control_outputs(self.IT_GR, "tx_gr_scroll", "grscroll"):
@@ -821,7 +822,7 @@ class StudioApiTest(unittest.TestCase):
             end = start + len(data)
             self.assertEqual(base[start:end], b"\xff" * len(data))
             self.assertEqual(enabled[start:end], data)
-            # Gr adds a runtime protocol selector to the transmitter.
+            # The two layouts store the same choice in separate RAM slots.
             # Check each complete reservation against its own plan. Keep
             # every gap byte-identical to the input, including unused padding.
             limit = 688128 if model == "it30pros" else spec.ext.ext_cave_va - engine.BASE
@@ -847,13 +848,27 @@ class StudioApiTest(unittest.TestCase):
                 self.assertEqual(image[start:end], blob + original[start + len(blob):end])
                 self.assertEqual("sht_arm" in labels, not scroll)
                 self.assertEqual("ts_shoot" in labels, not scroll)
+                pos = gr.START - engine.BASE
+                helper = 0x080A7FC0 - engine.BASE
+                self.assertEqual(original[pos:helper], b"\xff" * (helper - pos))
                 if scroll:
-                    linked = gr.bind_code(spec, labels)
-                    pos = gr.START - engine.BASE
-                    self.assertEqual(enabled[pos:pos + len(linked)], linked)
-                    self.assertEqual(base[pos:pos + len(linked)], b"\xff" * len(linked))
-                    if model == "it30pros":
-                        self.assertEqual(base[pos + len(linked):ttl], enabled[pos + len(linked):ttl])
+                    at, linked = pos, gr.bind_code(spec, labels)
+                else:
+                    import struct
+                    at = retained.START - engine.BASE
+                    self.assertEqual(retained.START, 0x080A7000)
+                    _, digest, raw = retained.MODULES[model]
+                    self.assertEqual(common.sha256_hex(raw), digest)
+                    linked = raw
+                    for i, name in enumerate(("cave_eep_pack_tail", "cave_eep_load_pop", "cave_fac_rst_pop")):
+                        marker = struct.pack("<I", 0x51AB0001 + 2 * i)
+                        self.assertEqual(linked.count(marker), 1)
+                        linked = linked.replace(marker, struct.pack("<I", labels[name] | 1))
+                self.assertLessEqual(at + len(linked), helper)
+                self.assertEqual(image[pos:at], original[pos:at])
+                self.assertEqual(image[at:at + len(linked)], linked)
+                self.assertEqual(image[at + len(linked):helper], original[at + len(linked):helper])
+                self.assertEqual(base[helper:ttl], enabled[helper:ttl])
                 for text in (b"SHT\0", b"Shoot: ONE\0", b"Shoot: ALL\0"):
                     self.assertEqual(blob.count(text), int(not scroll))
 

@@ -192,7 +192,7 @@ def retain_choices(spec, patches, symbols):
     if VERSIONS.get(did) != spec.version or not ext or ext.eep_slot_nibble != (did == "it30pros"):
         raise ValueError("Unexpected settings layout")
     entries, digest, raw = module.MODULES[did]
-    if (module.START != 0x080A7000 or not 0 < len(raw) <= 0x1000
+    if (module.START != 0x080A7000 or not 0 < len(raw) <= 0x080A7FC0 - module.START
             or hashlib.sha256(raw).hexdigest() != digest):
         raise ValueError("Invalid compact settings module")
     result = list(patches)
@@ -207,7 +207,7 @@ def retain_choices(spec, patches, symbols):
         address = symbols[target]
         entry = entries[name]
         literal = struct.pack("<I", marker)
-        if (not ext.ext_cave_va <= address < ext.ext_cave_va + ext.ext_cave_size
+        if (address & 1 or not ext.ext_cave_va <= address < ext.ext_cave_va + ext.ext_cave_size
                 or entry & 1 or not module.START <= entry < module.START + len(code)
                 or code.count(literal) != 1 or code.index(literal) % 4):
             raise ValueError(f"Invalid {name} binding")
