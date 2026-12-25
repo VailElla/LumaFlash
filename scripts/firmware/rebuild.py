@@ -17,7 +17,7 @@ ARM = {
     "ad100/controls": "ad100_panel",
     "ad200/controls": "strobe_segment",
     "ad400/controls": "studio_panel",
-    "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps",
+    "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps it30pros_retained",
     "it32/controls": "it32_panel",
     "it32_wz/controls": "it32_wz",
     "tt350s/controls": "segment_panel",

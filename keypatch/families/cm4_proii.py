@@ -5166,10 +5166,12 @@ def _plan_it_ext(
             # r1 = saved byte, r2 = OPT/KEY flags. Neither r0 nor the
             # original low nibble may be overwritten on the iT32 tail.
             a.lsrs_i(2, 1, 4)
-            if not add_shoot:
+            if not add_shoot and not is_it30pro:
                 a.cmp_i(2, 8)
                 a.bcc16("lo", done)
                 return
+            # Gr and native layouts both have to understand existing ALL
+            # records. The Gr loader validates its separate selector below.
             a.cmp_i(2, 8)
             a.bcc16("hs", "eu_one")
             a.and_i(3, 2, 3)
@@ -5184,8 +5186,9 @@ def _plan_it_ext(
             a.bcc16("eq", done)
             a.movs(3, 0)
             a.label("eu_shoot")
-            a.ldr_lit(1, EXT_RAM_SHOOT)
-            a.strb_i(3, 1, 0)
+            if add_shoot:
+                a.ldr_lit(1, EXT_RAM_SHOOT)
+                a.strb_i(3, 1, 0)
 
         a.label("cave_eep_unpack")
         if add_shoot:
@@ -6503,6 +6506,13 @@ def _plan_it_ext(
         a.bcc16("lo", "nttl_stock")
         a.cmp_i(1, nttl_rx.KEY_MAX)
         a.bcc16("hi", "nttl_stock")
+        if is_it30pro and add_shoot:
+            # The original panel can load a previous selection without a Gr page.
+            from .it30pro_gr_hooks import RETAINED_CHOICES
+            a.ldr_lit(3, RETAINED_CHOICES)
+            a.ldrb_i(3, 3, 0)
+            a.lsls_i(3, 3, 27)  # RX_STANDARD is bit 4
+            a.bcc16("mi", "nttl_done")
         a.ldr_lit(3, EXT_RAM_NTTL)
         a.cmp_i(1, nttl_rx.KEY_HDR)
         a.bcc16("ne", "nttl_chk_e1")
@@ -7347,9 +7357,11 @@ def _plan_it(
     if (opts or {}).get("tx_gr_scroll"):
         from . import it30pros_gr
         patches = it30pros_gr.integrate(spec, patches, addrs, opts.get("led_mgr", False))
-    elif spec.device_id.startswith("it30pro") and (opts or {}).get("led_mgr"):
+    elif spec.device_id.startswith("it30pro"):
         from . import it30pros_gr
-        patches = it30pros_gr.standalone_header(spec, patches, addrs)
+        patches = it30pros_gr.retain_choices(spec, patches, addrs)
+        if (opts or {}).get("led_mgr"):
+            patches = it30pros_gr.standalone_header(spec, patches, addrs)
 
     from . import speedlite_direct
     for addr, old, new, text in speedlite_direct.patches(spec.device_id, IT_TTL_CACHE):

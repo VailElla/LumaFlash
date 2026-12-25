@@ -49,6 +49,43 @@ static int decode_choices(const volatile u8 *p) {
     PREF->archived = word & ~AVAILABLE;
     return word & AVAILABLE;
 }
+
+/* The earlier native panel had no Gr tag. Its ONE/ALL choice lives in
+ * the radio byte. Do not recover an older selector past a factory record. */
+static int load_record_choices(void) {
+    const volatile u8 *record = (const volatile u8 *)K_READ_RECORD;
+    if (record[0] != 0x5a) return -1;
+    if (!(record[0x2d] >> 1)) {
+        for (unsigned i = 0x29; i <= 0x2d; ++i)
+            if (record[i] > 1) return -1;
+        unsigned tag = record[79];
+#if K_NIBBLE
+        tag >>= 4;
+        if (tag >= 8 || !(tag & 3)) return -1;
+#else
+        if ((tag & 0xf8) != 0xa8 || (tag & 3) == 3) return -1;
+#endif
+        PREF->flags = ALL_SHOOT;
+        PREF->archived = 0;
+        return NATIVE_MASK;
+    }
+    int mask = decode_choices((const volatile u8 *)K_READ_FLAGS);
+    if (mask < 0) {
+        /* A torn final record can have a good native header but no valid
+         * selector. Stop at that record. Never restore older preferences
+         * across an explicit factory reset (unmarked native record). */
+        unsigned last = *(const volatile u8 *)K_RECORD_INDEX;
+        if (last < 25) {
+            while (last && mask < 0) {
+                const volatile u8 *prior = (const volatile u8 *)(0x0800b800u + (--last) * 80);
+                if (prior[0] != 0x5a || !(prior[0x2d] >> 1)) break;
+                mask = decode_choices(prior + 0x29);
+            }
+        }
+    }
+    return mask;
+}
+
 static inline __attribute__((always_inline)) void write_choices(u8 *record, u16 mask, unsigned flags) {
     unsigned check = crc(mask | ((flags | 128) << 16), 24);
     for (unsigned i = 0; i < 4; i++) {

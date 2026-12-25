@@ -711,7 +711,7 @@ class DirectEV(unittest.TestCase):
             if not name.startswith("v480"):
                 builds.append((True, True))
             if name.startswith("it30pro"):
-                builds.append((True, False))
+                builds.extend(((True, False), (False, False)))
             for gr, linear in builds:
                 with self.subTest(model=name, groups=gr, linear=linear):
                     source = verify_hss._original(name)
@@ -719,8 +719,8 @@ class DirectEV(unittest.TestCase):
                     image = load(name).apply(source, 0x5261, options=opts)[0]
                     spec = dual.SPEEDLITE_NATIVE_TTL_SPECS[name]
                     u = _selector_cpu(image, spec.base, {})
-                    if gr and name.startswith("it30pro"):
-                        verify_hss._put(u, 0x2001FF94, int(linear) << 3)
+                    if name.startswith("it30pro"):
+                        verify_hss._put(u, 0x2001FF94 if gr else 0x2001FF9C, int(linear) << 3)
                     frames = []
 
                     def send(cpu, pc, _size, _ctx):

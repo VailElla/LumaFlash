@@ -424,20 +424,7 @@ u8 *gr_pack(u8 *record, unsigned nibble) {
 }
 void gr_loaded(void) {
     clear_options();
-    int mask = decode_choices((const volatile u8 *)K_READ_FLAGS);
-    if (mask < 0 && B(K_READ_RECORD) == 0x5a) {
-        /* A torn final record can have a good native header but no valid
-         * selector. Stop at that record. Never restore older preferences
-         * across an explicit factory reset (unmarked native record). */
-        unsigned last = B(K_RECORD_INDEX);
-        if (last < 25 && (B(K_READ_FLAGS + 4) >> 1) != 0) {
-            while (last && mask < 0) {
-                const volatile u8 *prior = (const volatile u8 *)(0x0800b800u + (--last) * 80);
-                if (prior[0] != 0x5a || !(prior[0x2d] >> 1)) break;
-                mask = decode_choices(prior + 0x29);
-            }
-        }
-    }
+    int mask = load_record_choices();
     seed(mask < 0 ? NATIVE_MASK : mask);
 }
 void gr_reset(void) {

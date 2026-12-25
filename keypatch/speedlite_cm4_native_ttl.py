@@ -41,6 +41,7 @@ from dataclasses import dataclass
 import struct
 
 from families import compact_preferences as compact
+from families import it30pro_gr_hooks as it30
 
 # ==============================================================================
 # 公共选项元数据（供 cm4_v100.py 与 cm4_proii.py 复用，无 Emoji）
@@ -934,10 +935,10 @@ def _emit_master_tx_b9_hook(a: _MiniAsm, spec: SpeedliteNativeTTLSpec, *, gr: bo
     a.emit(t16_cmp_imm(1, 0xB9))
     a.bcond_w_abs(COND_NE, spec.send_prop_va)
 
-    if gr:
+    if spec.device_id in it30.HOOKS:
         # iT30 Pro: read the explicit choice before preparing extension
         # headers or waits. Preserve signed meter metadata for linear TX.
-        a.emit(t32_mov32(3, 0x2001FF94))
+        a.emit(t32_mov32(3, it30.preference_address(gr)))
         a.emit(t16_ldrb(3, 3))
         a.emit(t16_lsls(3, 3, 28))
         a.bcond_lbl(COND_MI, "gr_linear")
@@ -1505,8 +1506,9 @@ def _uc_run_master_tx_hook(
 
     sentinel = 0x08FF0100
     uc = _uc_map_cm4(payload, base)
-    if spec.device_id.startswith("it30pro"):
-        uc.mem_write(0x2001FF94, bytes([8]))  # explicit linear mode for the dual-frame vectors
+    if spec.device_id in it30.HOOKS:
+        for address in (it30.GR_CHOICES, it30.RETAINED_CHOICES):
+            uc.mem_write(address, bytes([(8 if linear else 0) | (16 if rx else 0)]))
     uc.mem_write(spec.hss_ram, bytes([hss_raw_val & 0xFF]))
     if spec.device_id in compact.LAYOUT:
         address = compact.LAYOUT[spec.device_id][0] + compact.TX
