@@ -92,6 +92,7 @@ def compare(before: dict, after: dict) -> dict:
                 "generation",
                 "input_version",
                 "catalog_matched",
+                "components",
                 "kind",
             )
             if old[name].get(field) != new[name].get(field)

@@ -67,9 +67,7 @@ def limits(identity: dict, protocol: str, sync: str, *, mount=None, component_sh
     if protocol not in ("standard", "linear") or sync not in ("FRONT", "REAR", "HSS"):
         raise ValueError("Unknown protocol or synchronization mode")
     did = identity["target_id"]
-    pin = target_identity.TARGETS.get(did)
-    if (not identity.get("matched") or did not in catalog.TX or pin is None
-            or identity.get("input_sha256") != pin.sha256 or identity.get("mount") != pin.mount):
+    if did not in catalog.TX or not target_identity.verified(identity):
         return None
     component = None
     if component_sha256 is not None:

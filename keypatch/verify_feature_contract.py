@@ -143,7 +143,7 @@ class CatalogTest(unittest.TestCase):
         from verify_ttl_matrix import rows
 
         inventory = rows()
-        self.assertEqual(set(target_identity.TARGETS), set(self.targets) - {"p2400"})
+        self.assertEqual(set(target_identity.TARGETS), set(self.targets))
         for did in target_identity.TARGETS:
             raw = self.targets[did]
             identity = config.project(raw)["identity"]
@@ -165,6 +165,61 @@ class CatalogTest(unittest.TestCase):
         self.assertFalse(wrong["identity"]["matched"])
         self.assertFalse(wrong["capabilities"]["ttl_menu"])
         self.assertEqual(config.project(self.targets["x3pros"])["identity"]["input_version"], "V1.11")
+
+    def test_unreviewed_build_keeps_options_without_guessing_menus(self):
+        import target_identity
+        for did, dev in self.targets.items():
+            ext = ".bin" if dev["image"].endswith(".fri") else ".fri"
+            for change, reason in (({"sha256": "0" * 64}, "digest_mismatch"),
+                                  ({"image": "wrong" + ext}, "generation_mismatch"),
+                                  ({"board": "wrong"}, "variant_mismatch")):
+                row = config.project({**dev, **change})
+                identity, caps = row["identity"], row["capabilities"]
+                self.assertEqual(identity["reason"], reason, did)
+                self.assertTrue(identity["registered"])
+                self.assertFalse(identity["matched"] or identity["components"])
+                self.assertFalse(any(caps[k] for k in ("panel", "presets", "preset_capacity",
+                                                       "controls", "ttl_menu", "touch")))
+                self.assertFalse(row.get("usage") or row["power"])
+                self.assertEqual(common.normalize_options(dev), common.normalize_options(row))
+        with patch.dict(target_identity.TARGETS):
+            del target_identity.TARGETS["p2400"]
+            row = config.project(self.targets["p2400"])
+            self.assertEqual(row["identity"]["reason"], "unreviewed")
+            self.assertFalse(row["capabilities"]["receiver"])
+        row = config.project(dict(self.targets["it32"], id="it32_other"))
+        self.assertEqual(row["identity"]["reason"], "unregistered")
+        self.assertFalse(row["identity"]["registered"])
+
+    def test_component_host_slot_and_mount_are_independent(self):
+        import target_identity
+        import ttl_groups
+        for did in catalog.X5:
+            identity = target_identity.identify(self.targets[did])
+            components = identity["components"]
+            self.assertEqual(sum(p["mount"] == "C" for p in components), 2)
+            for part in components:
+                digest = part["sha256"]
+                self.assertEqual(target_identity.resolve_component(identity, digest), part)
+                self.assertEqual(part["host"], did)
+                for field in ("input_sha256", "input_version", "board", "generation", "mount"):
+                    stale = dict(identity, **{field: "incorrect"})
+                    self.assertIsNone(target_identity.resolve_component(stale, digest))
+                    self.assertIsNone(ttl_groups.limits(stale, "standard", "FRONT", component_sha256=digest))
+            other = self.targets["it32r" if did != "it32r" else "it32"]
+            wrong = target_identity.identify(other)["components"][0]["sha256"]
+            self.assertIsNone(target_identity.resolve_component(identity, wrong))
+
+    def test_p2400_is_manual_and_rear_group_limits_share_front(self):
+        row = config.project(self.targets["p2400"])
+        self.assertEqual(row["identity"]["input_version"], "V2.7")
+        self.assertEqual(row["identity"]["generation"], "G3")
+        self.assertTrue(row["capabilities"]["receiver"])
+        self.assertFalse(row["capabilities"]["ttl_rx"] or row["capabilities"]["ttl_menu"])
+        for did in catalog.TX:
+            for pair in config.project(self.targets[did])["capabilities"]["ttl_profiles"].values():
+                for limits in pair.values():
+                    self.assertEqual(limits["FRONT"], limits["REAR"])
 
     def test_conditional_pages_without_changing_requested_options(self):
         overrides = {"mode": "id99", "native_ttl": True, "touch_ui": True}

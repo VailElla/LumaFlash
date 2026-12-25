@@ -79,8 +79,6 @@ class Inventory(unittest.TestCase):
     def test_settings_for_both_protocols_and_sync_modes(self):
         for row in rows():
             did = row["device"]
-            if did == "p2400":
-                continue
             identity = target_identity.identify(load(did).DEVICE)
             self.assertTrue(identity["matched"], did)
             if row["component"] == "主机":

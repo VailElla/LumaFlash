@@ -197,6 +197,10 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
         if "desc" in opt:
             opt["desc"] = description
     row = dict(info, options=opts, kind=kind, role=kind)
+    if not reviewed:
+        row.pop("usage", None)
+        row.pop("notes", None)
+        return row
     if "notes" in info:
         row["notes"] = display(info["notes"])
     if isinstance(info.get("usage"), dict):
@@ -283,7 +287,7 @@ def capabilities(did: str, options: dict | None = None) -> dict:
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
         "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
-        "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash"),
+        "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
         "bluetooth_control": did in X3_PRO,
         "modeling_control": modeling, "modeling_brightness": modeling, "modeling_cct": modeling,

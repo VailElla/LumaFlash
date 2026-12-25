@@ -178,20 +178,20 @@ def project(info: dict, current: dict | None = None) -> dict:
     identity = target_identity.identify(info)
     # New content with a reused ID may have different menu or storage layouts.
     # Keep its build schema; withhold our image-specific claims until reviewed.
-    reviewed = info["id"] not in target_identity.TARGETS or identity["matched"]
+    reviewed = identity["matched"]
     did = info["id"] if reviewed else ""
     row = catalog.describe(info, reviewed=reviewed)
     options = common.normalize_options(info, current)
     row["identity"] = identity
     row["capabilities"] = catalog.capabilities(did, options)
-    if did in catalog.TX and identity["matched"]:
+    if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {
             mount: {
                 protocol: {sync: ttl_groups.limits(identity, protocol, sync, mount=mount)
-                           for sync in ("FRONT", "HSS")}
+                           for sync in ("FRONT", "REAR", "HSS")}
                 for protocol in ("standard", "linear")
             }
             for mount in identity["mount"].split("/")
         }
-    row["power"] = power_table(info)
+    row["power"] = power_table(info) if reviewed else {}
     return row
