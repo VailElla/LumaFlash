@@ -23,9 +23,29 @@
 
 普通无线模式、机位和 TTL 选择分开处理。主控选线性时部分版本只发线性值。与未修改的灯混用，主控选标准，自动接收的灯无需切换。核对频道、无线 ID、组别、KEY OFF 与抗重放关闭。选择入口和相机独立测光能力分别记录，见 [TTL 分组](TTL-GROUPS.md)。
 
+## 保存与导入构建配置
+
+在 Studio 选中设备进入选项页，或打开 Android 的设备选项。选择“预览与保存”查看本机型各项的选择、生效结果和覆盖原因，再用“保存 JSON”另存。选择“导入配置”或“恢复默认”时，先检查预览，再决定应用或取消。Studio 的独立常亮灯总开关会影响所选机型和刷写队列中支持这项功能的设备，变化时会单独提示。
+
+文件绑定登记 ID 与完整底包 SHA-256，只保存显式构建选择。导入同一版本的完整快照会移除快照里省略的旧覆盖。主动导入旧版的扁平选项对象时只更新列出的字段。两种方式都不会导入配对密钥、设备当前设置、场景或拍摄数据。不要把其他类型的 JSON 当成构建配置。
+
+```sh
+python keypatch/keypatch.py preview --device x3pros --opt led_mgr=false --opt tx_id=2 --save-profile .local/x3pros.json
+python keypatch/keypatch.py preview --device x3pros --profile .local/x3pros.json --opt mode=id99
+python keypatch/keypatch.py preview --device x3pros --profile .local/x3pros.json --minimum 2048
+```
+
+`--save-profile` 仅新建文件。单机 `patch` 与 `verify` 也接受 `--profile`，后加的 `--opt` 优先。已有配置中的明确关闭值在其他开关临时接管时仍会保留。例如关闭 1/1024 后开启 1/8192，范围会包含 1/1024，再关闭实验低档时会恢复原选择。AD100 和早期 AD200 的低档实现还会启用底层共用代码，预览另列面板和底层取值。
+
+## 无线偏好和升级
+
+新建或复位使用标准发射和自动接收。修改接收偏好不改变发射协议。KEY、频道、无线 ID、机位编号和协议独立保存。X3 Pro S 的 ID=99 兼容构建例外，模拟器记录普通 ID，回到独立 KEY 模式时恢复它。G1 的三款 X1R 只有受限的物理层模式，模拟器不推断互通。AD100 Pro II 的 AR 档等同 ON，iT32R 没有独立 AR 开关。
+
+X2T 与 XPro II 在未编入线性协议时保留已校验的发射偏好。恢复支持的构建后可继续使用，复位仍会清除。iT30 Pro 在 Gr 与无 Gr 构建之间共用原有 80 字节记录，保留已选组、存档位与独立收发偏好。无 Gr 页面时不能在该页编辑，仍按已编入的协议和有效记录执行。首次、损坏或复位后不会仅因编入线性协议就选用它。旧记录没有相应字段时按该版默认值处理。跨版本回放限于同一目标的不同构建，不能据此把相似型号的底包互换。
+
 ## 局部设置与旧分组
 
-`feature_config.edit_options(info, current, edits)` 在副本上校验局部编辑。`changed` 给出实际变化，`dependencies` 单列由此引起的依赖变化，`saved` 只保存显式选择和必需的联动值。放弃预览无需写入。后续应用时一次提交整份编辑，校验失败保留已有配置。机位编号、无线 ID 和协议偏好分别保存。
+`feature_config.edit_options(info, current, edits)` 在副本上校验局部编辑。`requested` 包含用户选择或默认值，`after` 是交给构建器的规范化参数，`changed` 给出参数变化，`dependencies` 单列联动变化，`states` 给出各项生效结果与原因。`saved` 只保留显式选择。放弃预览不写入，校验失败时保留原配置。
 
 增强 Gr 页提供 A–F、1–3 九个常用组。地址顺序沿用无线编号，翻页不移除组。
 

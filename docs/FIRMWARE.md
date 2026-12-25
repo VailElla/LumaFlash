@@ -88,6 +88,8 @@ shasum -a 256 -c LumaFlash-local-01.zip.sha256
 shasum -a 256 -c SHA256SUMS
 ```
 
+分体目标的清单还包含 `components`。构建会按适配器给出的偏移和长度逐段重算摘要。校验归档时核对主机、槽位、卡口和摘要，允许同一卡口有多个不同部件。旧版未登记部件的清单仍可读取。
+
 保留各版本目录即可保留历史。恢复备份后，在仓库根目录运行 `python scripts/firmware_release.py catalog`。工具会复核全部版本，按源码提交时间和版本名倒序重新生成页面。若有损坏的版本，先用可信备份恢复完整目录。需要独立复测下载行为时，另备本机 Chrome 和 Python 的 Playwright 包，运行 `python tests/check_catalog_ui.py`。测试在离线浏览器中检查实际下载字节、过滤、布局和版本切换。
 
 ## 排查与边界

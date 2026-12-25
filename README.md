@@ -22,6 +22,12 @@ python scripts/firmware_release.py verify local-01
 - 本仓库只保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不随仓库分发。
 - 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](DISCLAIMER.md)，核对设备版本和底包摘要。
 
+## 版本与配置
+
+用 `python scripts/feature_matrix.py > .local/features.csv` 导出逐版功能表。每个目标列出 42 个功能码，迁移判定、构建依赖、机内入口和待核项目分栏显示。设备登记以后还要核对底包及部件摘要，才能使用该版本的菜单与存储声明。
+
+Studio 和 Android 在设备增强选项中提供“预览与保存”“导入配置”和“恢复默认”。命令行的 `preview`、`patch` 和 `verify` 可使用相同的构建配置文件。详见[配置与升级兼容](docs/FEATURES.md#保存与导入构建配置)和[公共基础维护说明](docs/FOUNDATIONS.md)。
+
 ## 工程导航
 
 | 位置 | 内容 |
