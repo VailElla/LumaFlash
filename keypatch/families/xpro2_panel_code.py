@@ -1,6 +1,6 @@
 """Generated XPro II controls only. Rebuild with devices/xpro2c/controls/rebuild.py."""
 
-SOURCE_SHA256 = "70a6b9f2a6640c99808bff155bfe8075815235dabe77412b2ca09f224e54cc75"
+SOURCE_SHA256 = "9cf7eadb3890b52f2ebdfdf329fc5ad5b0a43f1b79b5fbc7b495dd60fc59a806"
 SHA256 = "e9ba8b66516daf4dfc4c65ab87cfedf448edaa33dd816cb13b146a310c0fca93"
 START = 0x08018880
 ENTRIES = {

@@ -35,7 +35,7 @@ def compile_panel(tmp):
     code = binary.read_bytes()
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X2T section")
-    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h"))
+    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h"))
     return "\n".join([
         '"""Generated X2T controls only. Rebuild with devices/x2tc/controls/rebuild.py."""',
         "",
@@ -61,7 +61,7 @@ def main():
         MODULE.write_text(generated, encoding="utf-8", newline="\n")
     if generated != MODULE.read_text(encoding="utf-8"):
         raise SystemExit("Mismatch. Use Arm GNU 14.2.1 and review the generated module")
-    print("X2T controls match panel.c and scenes.h")
+    print("X2T controls match panel.c, scenes.h and shared preferences")
 
 
 if __name__ == "__main__":

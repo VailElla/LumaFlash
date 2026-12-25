@@ -21,7 +21,7 @@ struct Profile {
 _Static_assert(sizeof(*P) <= 128, "profile overflow");
 
 enum { TTL, M, OFF };
-enum { LINEAR = 1, LOW = 2, OD = 4, BOOST = 254, NONE = 255, READY = 0x73 };
+enum { READY = 0x73 };
 #define CFG(i) B(P->config + (i))
 #define MODE(i) B(P->config - 64 + (i))
 #define POWER(i) B(P->config - 48 + (i))
@@ -63,21 +63,9 @@ _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
 _Static_assert(sizeof(struct State) <= 768, "SRAM exceeds reserved range");
 #define S ((volatile struct State *)0x20003000u)
 
-static void fill(volatile void *p, unsigned count, u8 value) {
-    volatile u8 *d = p;
-    while (count--) *d++ = value;
-}
-static unsigned enter(void) {
-    u32 previous;
-    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(previous) :: "memory");
-    return previous;
-}
-static void leave(unsigned previous) {
-    __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
-}
-static unsigned flags(void) {
-    return S->ready == READY ? S->flags & P->build : 0;
-}
+#define LF_CHECK_SEED 0x93
+#include "../../shared/trigger_preferences.h"
+
 static int visible(unsigned i) {
     return i < 16 && (WIDE == 1 || (i >= 10 && i < 15));
 }
@@ -121,23 +109,12 @@ static void notify(unsigned note, unsigned slot) {
 
 /* Byte 3 is padding in the native header. Native pack also emits zeros
  * at 138 and 139. Neither field is consumed by the settings decoder. */
-static unsigned checksum(unsigned value) {
-    unsigned c = 0x93 ^ value;
-    for (unsigned j = 0; j < 8; ++j)
-        c = (c >> 1) ^ (c & 1 ? 0x8c : 0);
-    return c;
-}
-static void init(unsigned value) {
-    fill(S, offsetof(struct State, work), 0);
-    S->flags = value & P->build;
-    S->ready = READY;
-}
 void panel_pack(volatile u8 *dst, unsigned a, unsigned b) {
     FN(P->pack, void, volatile u8 *, unsigned, unsigned)(dst, a, b);
     if (S->ready == READY && dst[0] == 0x55 && dst[1] == 0xaa) {
         dst[3] = 0xd3;
         dst[138] = 0x50 | flags();
-        dst[139] = checksum(dst[138]);
+        dst[139] = preference_check(dst[138]);
     }
 }
 void panel_factory(volatile u8 *dst, unsigned a, unsigned b) {
@@ -152,7 +129,7 @@ void panel_boot(volatile u8 *src) {
     FN(P->unpack, void, volatile u8 *)(src);
     unsigned valid = src[0] == 0x55 && src[1] == 0xaa;
     unsigned known = valid && src[3] == 0xd3 && (src[138] & 0xf8) == 0x50 &&
-                     src[139] == checksum(src[138]);
+                     src[139] == preference_check(src[138]);
     init(known ? (src[138] & 7) : 0);
     if (valid) {
         /* The native unpacker copies bytes 118..119 to levels 0..1 and

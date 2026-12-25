@@ -36,6 +36,7 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
+SHARED_HEADERS = {"shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls")}
 FONTS = {
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
     "x3pros/group_controls/rebuild_ttl_glyphs.py": "x3_ttl_glyphs.py",
@@ -94,6 +95,12 @@ def inventory(root: Path) -> dict[str, list[str]]:
     if sources != set(ARM):
         raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ ARM.keys())}")
     covered = [devices / name for name in (*ARM, "it32/modeling_standby", "it32/preset_page")]
+    for header, consumers in SHARED_HEADERS.items():
+        shared = devices / header
+        for name in consumers:
+            if not shared.is_file() or name not in ARM or header not in (devices / name / "rebuild.py").read_text():
+                raise ValueError(f"Missing shared source or rebuild dependency: {header} for {name}")
+        covered.append(shared)
     for path in devices.rglob("*"):
         if (
             path.suffix.lower() in (".c", ".s", ".ld", ".h", ".inc")

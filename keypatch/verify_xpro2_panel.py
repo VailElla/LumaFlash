@@ -223,6 +223,7 @@ class Controls(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(
                 (here / "panel.c").read_bytes() + (here / "scenes.h").read_bytes()
+                + (here / "../../shared/trigger_preferences.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
         )

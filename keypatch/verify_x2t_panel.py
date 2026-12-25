@@ -152,7 +152,7 @@ class Board:
 class Panel(unittest.TestCase):
     def test_sources(self):
         src = Path(__file__).resolve().parents[1] / "devices/x2tc/controls"
-        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h"))
+        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h"))
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(CODE).hexdigest(), SHA256)
         self.assertEqual(set(_KEYS), set(panel.MODE_KEYS))

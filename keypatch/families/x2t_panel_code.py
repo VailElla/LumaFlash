@@ -1,6 +1,6 @@
 """Generated X2T controls only. Rebuild with devices/x2tc/controls/rebuild.py."""
 
-SOURCE_SHA256 = "235be0b9902ea119baa6acda2a1ce84e5bcdc1a4762a2fa6be92ecb24d8184d7"
+SOURCE_SHA256 = "721592e57f55540a7d7e1a36320db02c1fd9e00130bb1f9fc4d5ed87de76f07e"
 SHA256 = "a008aee49419c74b46a2d798ef0530f07c1e9cd277430e29446206f6dd89b037"
 START = 0x08018880
 ENTRIES = {

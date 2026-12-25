@@ -21,7 +21,7 @@ struct Profile {
 _Static_assert(sizeof(*P) <= 128, "Profile crosses first instruction");
 
 enum { TTL, M, OFF };
-enum { LINEAR = 1, LOW = 2, OD = 4, BOOST = 254, NONE = 255, READY = 0x3d };
+enum { READY = 0x3d };
 enum { SIX, THREE, WIDE };
 enum { G0, F0, M4 };
 enum { A = 10, D = 13, F = 15 };
@@ -66,21 +66,9 @@ _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
 _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 #define S ((volatile struct State *)P->ram)
 
-static void fill(volatile void *p, unsigned count, u8 value) {
-    volatile u8 *d = p;
-    while (count--) *d++ = value;
-}
-static unsigned enter(void) {
-    u32 previous;
-    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(previous) :: "memory");
-    return previous;
-}
-static void leave(unsigned previous) {
-    __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
-}
-static unsigned flags(void) {
-    return S->ready == READY ? S->flags & P->build : 0;
-}
+#define LF_CHECK_SEED 0x87
+#include "../../shared/trigger_preferences.h"
+
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
 }
@@ -121,22 +109,11 @@ static void position(void) {
 
 /* Use only three padding bytes. The two source formats encode them as
  * 00 FF FF, and neither native unpacker reads any of them. */
-static unsigned check_flags(unsigned value) {
-    unsigned c = 0x87 ^ value;
-    for (unsigned j = 0; j < 8; ++j)
-        c = (c >> 1) ^ (c & 1 ? 0x8c : 0);
-    return c;
-}
 void panel_pack(volatile u8 *dst) {
     if (S->ready != READY || (u32)dst != P->record) return;
     dst[168] = 0xad;
     dst[170] = flags();
-    dst[171] = check_flags(dst[170]);
-}
-static void init(unsigned value) {
-    fill(S, offsetof(struct State, work), 0);
-    S->flags = value & P->build;
-    S->ready = READY;
+    dst[171] = preference_check(dst[170]);
 }
 void panel_factory(volatile u8 *dst) {
     init(0);
@@ -145,7 +122,7 @@ void panel_factory(volatile u8 *dst) {
 void panel_boot(void) {
     const volatile u8 *p = (const volatile u8 *)P->saved;
     int known = p[0] == 0x55 && p[1] == 0xaa && p[168] == 0xad &&
-                p[170] <= 7 && p[171] == check_flags(p[170]);
+                p[170] <= 7 && p[171] == preference_check(p[170]);
     init(known ? p[170] : 0);
     if (!known && GROUP != WIDE) MODE(F) = OFF;
     /* Boot validation can replace an unrecognised 0xff with a bright
