@@ -76,6 +76,39 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(row["kind"], "trigger")
             self.assertEqual(row["options"][0]["description"], "说明")
 
+    def test_feature_matrix_and_panel_evidence(self):
+        from scripts.feature_matrix import rows
+        codes = {f"{prefix}{n:02}" for prefix in "ABC" for n in range(1, 15)}
+        matrix = list(rows())
+        self.assertEqual(len(matrix), len(self.targets) * len(codes))
+        self.assertEqual({(r["目标 ID"], r["功能码"]) for r in matrix},
+                         set(itertools.product(self.targets, codes)))
+        self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.STUDIO)
+        self.assertEqual(sum(len(group) for group, *_ in catalog.PREFERENCE_ADAPTERS), len(catalog.PREFERENCE))
+        for did, dev in self.targets.items():
+            caps = config.project(dev)["capabilities"]
+            self.assertEqual(set(caps["assessments"]), codes)
+            self.assertTrue(set(caps["controls"]) <= codes)
+            self.assertTrue(set(caps["unverified"]).isdisjoint(caps["controls"]))
+            radio = caps["radio"]
+            self.assertEqual(radio["touch_hardware"], did in catalog.TOUCH)
+            self.assertEqual(radio["touch_switch"] is not None, "touch_ui" in common.normalize_options(dev))
+            self.assertEqual(bool(radio["preference_adapter"]), bool(caps["ttl_menu"]))
+            self.assertEqual(radio["persistence"], dev["usage"]["persistence"])
+            self.assertEqual(radio["ar_selectable"], "anti_replay" in common.normalize_options(dev))
+            for code, control in caps["controls"].items():
+                self.assertNotEqual(caps["assessments"][code], "不适用", (did, code))
+                self.assertTrue(set(control["requires"]) <= common.normalize_options(dev).keys())
+            if did in catalog.G1_RELAY:
+                self.assertEqual(radio["ar"], "physical_only")
+                self.assertTrue(caps["controls"]["A13"]["limitation"])
+        self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "alias")
+        self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "absent")
+        p = config.project(self.targets["p2400"])["capabilities"]
+        self.assertEqual(p["manual_outputs"], ["ChA", "ChB"])
+        self.assertEqual(p["shared_budget_ws"], 2400)
+        self.assertTrue(all(p["assessments"][k] == "不适用" for k in ("A01", "A02", "A03", "A04", "A05", "A14")))
+
     def test_shoot_menu_is_independent_of_the_numbered_slot(self):
         slots = set()
         for did in catalog.TX:

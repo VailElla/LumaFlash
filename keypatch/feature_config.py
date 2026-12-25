@@ -6,10 +6,11 @@ Power requests are axes, not a bundle of implicit defaults. Firmware spellings
 from __future__ import annotations
 
 if __package__:
-    from . import common, feature_catalog as catalog, target_identity, ttl_groups
+    from . import common, feature_catalog as catalog, feature_evidence, target_identity, ttl_groups
 else:
     import common
     import feature_catalog as catalog
+    import feature_evidence
     import target_identity
     import ttl_groups
 
@@ -183,7 +184,10 @@ def project(info: dict, current: dict | None = None) -> dict:
     row = catalog.describe(info, reviewed=reviewed)
     options = common.normalize_options(info, current)
     row["identity"] = identity
-    row["capabilities"] = catalog.capabilities(did, options)
+    lighting = next((o.get("lighting_features", ()) for o in row["options"] if o["id"] == "led_mgr"), ())
+    row["capabilities"] = catalog.capabilities(did, options, lighting=lighting)
+    row["capabilities"]["radio"] = catalog.radio_profile(row, row["capabilities"], options)
+    row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {
             mount: {

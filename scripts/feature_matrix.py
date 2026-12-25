@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Export the reviewed, per-image feature inventory without opening any firmware."""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "keypatch"))
+import devices  # noqa: E402
+import feature_catalog as catalog  # noqa: E402
+import feature_config  # noqa: E402
+import feature_evidence as evidence  # noqa: E402
+import target_identity  # noqa: E402
+
+
+def rows():
+    ids = devices.DEVICE_IDS
+    if len(set(ids)) != len(ids) or set(ids) != catalog.ALL or set(ids) != set(target_identity.TARGETS):
+        raise ValueError("Device registration, identity and role tables differ")
+    for did in sorted(ids):
+        row = feature_config.project(devices.load(did).DEVICE)
+        identity, caps = row["identity"], row["capabilities"]
+        if not identity["matched"] or identity["target_id"] != did:
+            raise ValueError(f"Unverified input declaration for {did}")
+        radio = caps["radio"]
+        for code, (label, _) in evidence.FEATURES.items():
+            control = caps["controls"].get(code, {})
+            field = evidence.FIELDS.get(code)
+            sources = []
+            if control:
+                sources.append("controls." + code)
+            if field and caps.get(field):
+                sources.append(field)
+            detail = caps["unverified"].get(code, "")
+            if code in ("A03", "A04") and control:
+                detail = radio["preference_path"]
+            if code == "A12":
+                detail = radio["entry"]
+            if code == "A13":
+                detail = radio["ar_limit"] or radio["ar"]
+            if code == "C13" and caps["touch"]:
+                detail = "触控硬件，" + ("构建可选" if control else "无独立构建项")
+            if code == "B06" and caps["preset_capacity"]:
+                detail = f"容量 {caps['preset_capacity']}，当前 {caps['presets'] or 0}"
+            if did in catalog.MANUAL_OUTPUTS:
+                detail = catalog.MANUAL_OUTPUTS[did]["checks"].get(code, detail)
+            yield {
+                "目标 ID": did,
+                "机型": row["model"],
+                "输入版本": identity["input_version"],
+                "输入 SHA-256": identity["input_sha256"],
+                "升级协议": identity["generation"],
+                "板型": identity["board"],
+                "卡口": identity["mount"],
+                "功能码": code,
+                "功能": label,
+                "迁移判定": caps["assessments"][code],
+                "目录依据": ", ".join(sources),
+                "构建依赖": ", ".join(control.get("requires", ())),
+                "默认构建": control.get("state", ""),
+                "补充说明": detail,
+                "实机证据": "未登记" if sources or caps["assessments"][code] != "不适用" else "",
+            }
+
+
+def main():
+    writer = None
+    for row in rows():
+        if writer is None:
+            writer = csv.DictWriter(sys.stdout, fieldnames=list(row), lineterminator="\n")
+            writer.writeheader()
+        writer.writerow(row)
+
+
+if __name__ == "__main__":
+    main()
