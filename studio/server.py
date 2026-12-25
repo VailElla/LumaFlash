@@ -294,6 +294,8 @@ def _device_rows() -> list[dict]:
                 "container": (g3_container is not None) and (not container_builtin),
             },
             "power": info["power"],
+            "option_states": info["option_states"],
+            "summary": info["summary"],
             "identity": info["identity"],
             "capabilities": info["capabilities"],
             "feature_summary": _build_feature_summary(device_id, kind, info),
@@ -594,7 +596,7 @@ def _validate_flash_flags(body: dict) -> None:
 
 
 def _validate_unified_config(cfg: dict) -> None:
-    for name in ("power_ext", "anti_replay", "touch_ui", "led_suite", "usb_trigger"):
+    for name in ("power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
         if name in cfg and not isinstance(cfg[name], bool):
             raise ApiError(f"unified_config.{name} 必须是 JSON 布尔值")
     for name, allowed in (
@@ -1820,6 +1822,17 @@ class Handler(BaseHTTPRequestHandler):
             self._dispatch_flasher("POST", path, query)
             return
 
+        if path == "/api/options/preview":
+            body = self._read_json()
+            did = body.get("device")
+            if not isinstance(did, str) or did not in _device_ids():
+                raise ApiError("未知设备")
+            try:
+                preview = feature_config.preview_request(_load_device(did).DEVICE, body)
+            except common.PatchError as exc:
+                raise ApiError(str(exc)) from exc
+            self._send_json({"ok": True, **preview})
+            return
         if path == "/api/app/bye":
             self._read_body()
             self.server.mark_client_bye()  # type: ignore[attr-defined]

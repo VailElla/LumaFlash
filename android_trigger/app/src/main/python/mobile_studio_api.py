@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-import importlib
 import json
 import os
-import pkgutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -21,6 +19,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container as g3_container  # noqa: E402
 import feature_config  # noqa: E402
+import devices  # noqa: E402
 
 _OFFICIAL_CACHE: dict[str, Any] | None = None
 _MOD_CACHE: dict[str, Any] = {}
@@ -37,7 +36,7 @@ def _load_official_sources() -> dict[str, Any]:
 def _load_device(device_id: str):
     if device_id in _MOD_CACHE:
         return _MOD_CACHE[device_id]
-    mod = importlib.import_module(f"devices.{device_id}")
+    mod = devices.load(device_id)
     _MOD_CACHE[device_id] = mod
     return mod
 
@@ -79,8 +78,7 @@ def _serialize_option(opt: dict[str, Any]) -> dict[str, Any]:
 def list_devices_json() -> str:
     """返回全部 125 款设备的完整元数据与全部增强选项 schema（与桌面版 /api/devices 一致）。"""
     official = _load_official_sources()
-    dev_pkg = importlib.import_module("devices")
-    ids = sorted(m.name for m in pkgutil.iter_modules(dev_pkg.__path__) if not m.name.startswith("_"))
+    ids = sorted(devices.DEVICE_IDS)
 
     rows: list[dict[str, Any]] = []
     for did in ids:
@@ -103,6 +101,8 @@ def list_devices_json() -> str:
             "role": info["kind"],
             "kind": info["kind"],
             "identity": info["identity"],
+            "option_states": info["option_states"],
+            "summary": info["summary"],
             "capabilities": info["capabilities"],
             "power": info["power"],
             "protocol": _infer_protocol(info, ext),
@@ -115,6 +115,13 @@ def list_devices_json() -> str:
             "options": opts,
         })
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+
+
+def preview_options_json(device_id: str, request_json: str) -> str:
+    """Validate the same sparse profile as Studio without hardware access."""
+    info = _load_device(device_id).DEVICE
+    result = feature_config.preview_request(info, json.loads(request_json))
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
 def map_unified_power_json(device_id: str, min_power=None, max_power=None) -> str:

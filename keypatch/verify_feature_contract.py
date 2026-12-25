@@ -378,6 +378,10 @@ sys.path.insert(0, sys.argv[1])
 import mobile_studio_api as app
 rows = json.loads(app.list_devices_json())
 for d in rows:
+    result = json.loads(app.preview_options_json(d['id'], '{}'))
+    assert result['saved'] == {} and result['states'] == d['option_states']
+    assert result['capabilities'] == d['capabilities']
+    assert json.loads(app.preview_options_json(d['id'], json.dumps({'profile': result['profile']}))) == result
     for axis in ('min_power', 'max_power'):
         for val, case in d['power'][axis].items():
             patch = app.map_unified_power_json(d['id'], **{axis:val})
@@ -390,7 +394,7 @@ print(json.dumps(rows))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
                 desk = config.project(self.targets[row["id"]])
-                for k in ("role", "kind", "identity", "capabilities", "power"):
+                for k in ("role", "kind", "identity", "capabilities", "power", "option_states"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))
                 for o, m in zip(desk["options"], row["options"], strict=True):
                     for k in ("id", "description", "default"):

@@ -171,6 +171,25 @@ UI_OVERRIDES = {
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
     **dict.fromkeys({"it32", "it32_wz"}, ("touch_ui", "anti_replay")),
 }
+KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "overdrive_11": "key_menu14"}}
+LOW_BASE_FIELDS = {
+    **dict.fromkeys(("ad100", "ad200_v1"),
+                    ("unlock_512", "unlock_1024", "overdrive_11", "ui_redesign", "anti_replay")),
+    "ad200": ("unlock_512", "unlock_1024"),
+    "ad200a": ("unlock_1024",),
+}
+
+
+def panel_base_options(did: str, options: dict) -> dict:
+    """The low-range base needs shared hooks. The panel still records the original choices."""
+    if did not in LOW_BASE_FIELDS or not options.get("unlock_8192"):
+        return options
+    base = {**options, **dict.fromkeys(LOW_BASE_FIELDS[did], True)}
+    if did == "ad100" and options.get("overdrive_level") != "1.3":
+        base["overdrive_level"] = "1.1"
+    return base
+
+
 AR_LIMITS = {
     **dict.fromkeys(G1_RELAY, ("physical_only", "仅物理层模式，不具备完整滚动码功能")),
     "ad100proii": ("alias", "AR 档与 ON 等效，无独立抗重放开关"),

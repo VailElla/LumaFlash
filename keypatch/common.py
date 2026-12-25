@@ -195,12 +195,8 @@ def _is_option_active(spec: dict, value) -> bool:
     return value != spec.get("default")
 
 
-def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict:
-    """按 DEVICE["options"] 声明校验并填充默认选项值，返回规范化 dict。
-
-    - 设备未声明 options 时：raw 为 None 或空 dict 返回 {}；传入未知键抛 PatchError。
-    - 声明了 options 时：展开 implies 包含的布尔选项，再校验 requires / conflicts。
-    """
+def option_choices(device_info: dict | None, raw: dict | None = None) -> tuple[dict, dict]:
+    """Parse a sparse profile once. Retain explicit False before expanding dependencies."""
     info = device_info or {}
     specs = info.get("options") or []
     dev_id = info.get("id", "?")
@@ -214,6 +210,8 @@ def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict
     spec_by_id: dict[str, dict] = {}
     for spec in specs:
         oid = str(spec["id"])
+        if oid in spec_by_id:
+            raise PatchError("设备 %s 重复声明选项 %r" % (dev_id, oid))
         spec_by_id[oid] = spec
 
     # Read old profiles, but never publish multiple lighting switches.
@@ -222,7 +220,7 @@ def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict
     if "program" in lighting and "led_prog" in raw_dict and "led_prog" not in spec_by_id:
         raw_dict.setdefault("led_mgr", _parse_bool_value("led_prog", raw_dict.pop("led_prog")))
 
-    unknown = [k for k in raw_dict.keys() if str(k) not in spec_by_id]
+    unknown = [k for k in raw_dict if k not in spec_by_id]
     if unknown:
         avail = ", ".join(spec_by_id.keys()) if spec_by_id else "（无）"
         raise PatchError("设备 %s 不支持选项 %r；可用选项: %s" % (dev_id, unknown, avail))
@@ -243,8 +241,8 @@ def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict
                                  % (dev_id, oid, val, ", ".join(choices)))
             normalized[oid] = sval
         elif otype == "int":
-            if isinstance(val, bool):
-                raise PatchError("设备 %s 选项 %r 需要整数值，收到布尔值: %r" % (dev_id, oid, val))
+            if isinstance(val, bool) or not isinstance(val, (int, str)):
+                raise PatchError("设备 %s 选项 %r 需要整数值，收到: %r" % (dev_id, oid, val))
             try:
                 ival = int(val)
             except (TypeError, ValueError):
@@ -257,6 +255,17 @@ def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict
         else:
             raise PatchError("设备 %s 选项 %r 声明了未知类型 %r" % (dev_id, oid, otype))
 
+    return normalized, {k: normalized[k] for k in normalized if k in raw_dict}
+
+
+def resolve_options(device_info: dict | None, raw: dict | None = None) -> tuple[dict, dict, dict]:
+    """Return requested values, explicit choices to save, and builder inputs."""
+    info = device_info or {}
+    specs = info.get("options") or []
+    dev_id = info.get("id", "?")
+    spec_by_id = {str(spec["id"]): spec for spec in specs}
+    requested, explicit = option_choices(info, raw)
+    normalized = requested.copy()
     # 包含关系要同时反映在镜像、文件名和工坊清单中。每个布尔值至多由假变真一次。
     pending = [spec for spec in specs if spec.get("implies")
                and _is_option_active(spec, normalized[str(spec["id"])])]
@@ -285,7 +294,12 @@ def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict
             if conf_id in spec_by_id and _is_option_active(spec_by_id[conf_id], normalized[conf_id]):
                 raise PatchError("设备 %s 选项 %r 与 %r 互斥，不能同时启用" % (dev_id, oid, conf_id))
 
-    return normalized
+    return requested, explicit, normalized
+
+
+def normalize_options(device_info: dict | None, raw: dict | None = None) -> dict:
+    """Stable adapter API. The expanded dictionary is for builds, never for saving preferences."""
+    return resolve_options(device_info, raw)[2]
 
 
 def format_out_name(template: str, key: int, device_info: dict | None = None,

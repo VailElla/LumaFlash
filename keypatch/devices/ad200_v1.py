@@ -41,6 +41,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
+from feature_catalog import panel_base_options  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx  # noqa: E402
 from families import studio_direct  # noqa: E402
@@ -1755,8 +1756,7 @@ def _apply_base(data: bytes, key: int, options: dict | None = None) -> tuple[byt
     _ensure_ar_spec()
     norm = common.normalize_options(DEVICE, options)
     if norm.get("unlock_8192"):
-        base_opts = {**norm, "unlock_1024": True, "unlock_512": True, "overdrive_11": True,
-                     "ui_redesign": True, "anti_replay": True}
+        base_opts = panel_base_options(DEVICE["id"], norm)
         patched, log = fam.apply_model(SPEC, data, key, options=base_opts)
         patched, log8 = ext_8192.apply_ad200_v1_8192(patched)
         log.extend(log8)

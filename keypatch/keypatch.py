@@ -206,10 +206,23 @@ def _patch_one(device_id: str, key_text: str, out_dir: str,
     return True, dst
 
 
+def _profile_options(args, info):
+    fields, _ = common.parse_opt_specs(args.opt, allow_device_prefix=False)
+    path = getattr(args, "profile", None)
+    if not path:
+        return fields
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            saved = feature_config.import_options(info, json.load(f))
+    except (OSError, ValueError) as exc:
+        raise common.PatchError(f"无法读取构建配置 {path}，{exc}") from exc
+    return feature_config.edit_options(info, saved, fields)["saved"]
+
+
 def cmd_patch(args) -> int:
+    global_opts = _profile_options(args, _load(args.device).DEVICE)
     out_dir = _resolve(args.out)
     os.makedirs(out_dir, exist_ok=True)
-    global_opts, _ = common.parse_opt_specs(args.opt, allow_device_prefix=False)
     _patch_one(args.device, args.key, out_dir, args.verify,
                do_container=args.container, options=global_opts,
                ar_secret=args.ar_secret or "")
@@ -266,8 +279,8 @@ def cmd_verify(args) -> int:
     mod = _load(args.device)
     info = mod.DEVICE
     key = common.key_from_text(args.key)
-    global_opts, _ = common.parse_opt_specs(args.opt, allow_device_prefix=False)
-    norm_opts = common.normalize_options(info, global_opts) if global_opts else None
+    global_opts = _profile_options(args, info)
+    norm_opts = common.normalize_options(info, global_opts) if global_opts or getattr(args, "profile", None) else None
     sec_norm = antireplay.normalize_ar_secret(args.ar_secret or "")
     path = _resolve(args.image)
     data = common.read_file(path)
@@ -308,6 +321,11 @@ def cmd_info(args) -> int:
                                                         ident["mount"], ident["board"]))))
         print("增强版本 : %s" % ident["firmware_version"])
     caps = info["capabilities"]
+    if caps["radio"].get("ar_limit"):
+        print("无线限制 : " + caps["radio"]["ar_limit"])
+    for item in caps["radio"].get("resources", []):
+        if item["use"] == "replaced":
+            print("操作变化 : " + item["detail"])
     for control in caps["controls"].values():
         reason = "需开启 " + ", ".join(control["missing"]) if control["missing"] else (
             "已编入" if control["requires"] else "内置")
@@ -351,9 +369,17 @@ def cmd_info(args) -> int:
 
 def cmd_preview(args) -> int:
     info = _load(args.device).DEVICE
-    current, _ = common.parse_opt_specs(args.opt, allow_device_prefix=False)
+    current = _profile_options(args, info)
     record = feature_config.preview(info, current, minimum=args.minimum, maximum=args.maximum)
-    selected = feature_config.project(info, record["after"])
+    selected = feature_config.project(info, record["saved"])
+    if getattr(args, "save_profile", None):
+        profile = feature_config.build_profile(info, record["saved"])
+        try:
+            with open(args.save_profile, "x", encoding="utf-8") as out:
+                json.dump(profile, out, ensure_ascii=False, indent=2)
+                out.write("\n")
+        except OSError as exc:
+            raise common.PatchError(f"无法新建配置 {args.save_profile}，{exc}") from exc
     print(json.dumps(dict(record, device=args.device, identity=selected["identity"],
                           capabilities=selected["capabilities"]), ensure_ascii=False))
     return 0
@@ -374,6 +400,7 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_keygen)
 
     p = sub.add_parser("patch", help="给单个设备打补丁")
+    p.add_argument("--profile", help="导入本版本的构建配置，显式 --opt 优先")
     p.add_argument("--device", required=True)
     p.add_argument("--key", required=True, help="16 位密钥：6B21 / 0x6B21 / 十进制 / 口令")
     p.add_argument("--ar-secret", default="", help="可选：独立 128-bit AR 加密密钥（32位HEX或强口令，留空兼容旧版）")
@@ -397,6 +424,7 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_patch_all)
 
     p = sub.add_parser("verify", help="验证一个已打好的 bin")
+    p.add_argument("--profile", help="使用与构建时相同的配置")
     p.add_argument("--device", required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--key", required=True)
@@ -405,7 +433,9 @@ def main(argv=None) -> int:
                    help="与打补丁时一致的可选开关（可重复传入）")
     p.set_defaults(fn=cmd_verify)
 
-    p = sub.add_parser("preview", help="只读预览逐机型功率映射与机内入口")
+    p = sub.add_parser("preview", help="预览本版选项、覆盖原因、功率映射与机内入口")
+    p.add_argument("--profile", help="导入本版构建配置或旧选项对象")
+    p.add_argument("--save-profile", help="另存为新的构建配置文件，不包含配对资料")
     p.add_argument("--device", required=True)
     p.add_argument("--opt", action="append", help="当前构建设置 KEY=VALUE，可重复")
     p.add_argument("--minimum", choices=feature_config.MINIMUM)

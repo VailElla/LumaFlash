@@ -343,6 +343,23 @@ class StudioApiTest(unittest.TestCase):
         self.assertGreaterEqual(parsed["devices"], 1)
         self.assertTrue(parsed.get("version"))
 
+    def test_read_only_profile_preview(self):
+        route = "/api/options/preview"
+        current = {"led_mgr": False, "tx_id": "2"}
+        status, draft, _, _ = jrequest(self.port, route, "POST", {
+            "device": "x3pros", "current": current, "profile": {"led_prog": True, "mode": "id99"}})
+        self.assertEqual(status, 200, draft)
+        self.assertEqual(draft["saved"], dict(current, mode="id99"))
+        self.assertEqual(draft["states"]["tx_id"]["state"], "unavailable")
+        for invalid in ({"device": "x3s", "profile": draft["profile"]},
+                        {"device": "x3pros", "edits": {"tx_id": "99"}},
+                        {"device": "x3pros", "profile": {"key": "not accepted"}}, {"device": []}):
+            status, _, _, _ = jrequest(self.port, route, "POST", invalid)
+            self.assertEqual(status, 400)
+        status, again, _, _ = jrequest(self.port, route, "POST", {"device": "x3pros", "current": current})
+        self.assertEqual(status, 200)
+        self.assertEqual(again["saved"], current)
+
     def test_ad200_verify_rejects_short_images(self):
         for device_id in ("ad200", "ad200a", "ad200proii_mask"):
             with self.subTest(device=device_id):
