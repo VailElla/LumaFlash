@@ -206,15 +206,13 @@ class X3ProBleTransport(
     }
 
     override fun setGroupPower(groupIndex: Int, powerDecimal: Int): Boolean {
-        val ch = ctrlWriteChar ?: return false
-        return writeChar(ch, TriggerProtocol.buildX3ProGroupA1(groupIndex, mode = 1, powerDecimal = powerDecimal))
+        return setGroupPowerRaw(groupIndex, BleLightProtocols.GodoxPowerCodec.powerDecimalToRaw(powerDecimal))
     }
 
     override fun setGroupPowerRaw(groupIndex: Int, powerRaw: Int): Boolean {
         val ch = ctrlWriteChar ?: return false
-        val isOff = (powerRaw and 0xFF) == 0xFF
-        val dec = BleLightProtocols.GodoxPowerCodec.powerRawToDecimal(powerRaw).coerceAtLeast(0)
-        return writeChar(ch, TriggerProtocol.buildX3ProGroupA1(groupIndex, mode = if (isOff) 0 else 1, powerDecimal = dec))
+        if (groupIndex !in 0..15 || !ManualPower.valid(powerRaw)) return false
+        return writeChar(ch, TriggerProtocol.buildX3ProGroupA1Raw(groupIndex, powerRaw))
     }
 
     override fun setModelingLamp(on: Boolean): Boolean {

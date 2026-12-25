@@ -116,22 +116,15 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
         sendPacket(TriggerProtocol.buildX3Fire(repeat, seq.incrementAndGet()))
 
     override fun setGroupPower(groupIndex: Int, powerDecimal: Int): Boolean =
-        sendPacket(TriggerProtocol.buildX3GroupPower(groupIndex, powerDecimal, seq.incrementAndGet()))
+        setGroupPowerRaw(groupIndex, BleLightProtocols.GodoxPowerCodec.powerDecimalToRaw(powerDecimal))
 
     override fun setGroupPowerRaw(groupIndex: Int, powerRaw: Int): Boolean {
-        val rfGrp = BleLightProtocols.indexToRfGroup(groupIndex)
-        return sendPacket(
-            TriggerProtocol.buildX3UsbPacket(
-                TriggerProtocol.X3_CMD_PROP,
-                rfGrp,
-                TriggerProtocol.RF_KEY_POWER,
-                powerRaw and 0xFF,
-                seq.incrementAndGet()
-            )
-        )
+        if (!GroupAddress.fromIndex(groupIndex).addressable || !ManualPower.valid(powerRaw)) return false
+        return sendPacket(TriggerProtocol.buildX3GroupPowerRaw(groupIndex, powerRaw, seq.incrementAndGet()))
     }
 
     override fun setGroupCct(groupIndex: Int, kelvin: Int): Boolean {
+        if (!GroupAddress.fromIndex(groupIndex).addressable) return false
         val rfGrp = BleLightProtocols.indexToRfGroup(groupIndex)
         val cct100k = (kelvin / 100).coerceIn(18, 100)
         return sendPacket(

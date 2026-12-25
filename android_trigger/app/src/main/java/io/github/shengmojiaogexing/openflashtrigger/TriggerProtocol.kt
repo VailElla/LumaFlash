@@ -73,9 +73,13 @@ object TriggerProtocol {
 
     /** group: 0..5 -> A..F (0x0A..0x0F); powerDecimal: 0..100 (100=1/1, 50=1/32, 0=1/1024) */
     fun buildX3GroupPower(groupIndex: Int, powerDecimal: Int, seq: Int = 0): ByteArray {
-        val rfGrp = if (groupIndex in 0..5) (0x0A + groupIndex) else (groupIndex - 6).coerceIn(0, 9)
-        val pwrCode = (100 - powerDecimal.coerceIn(0, 100)) and 0xFF
-        return buildX3UsbPacket(X3_CMD_PROP, rfGrp, RF_KEY_POWER, pwrCode, seq)
+        return buildX3GroupPowerRaw(groupIndex, BleLightProtocols.GodoxPowerCodec.powerDecimalToRaw(powerDecimal), seq)
+    }
+
+    fun buildX3GroupPowerRaw(groupIndex: Int, raw: Int, seq: Int = 0): ByteArray {
+        val group = GroupAddress.fromIndex(groupIndex)
+        require(group.addressable && ManualPower.valid(raw))
+        return buildX3UsbPacket(X3_CMD_PROP, group.wire(), RF_KEY_POWER, raw, seq)
     }
 
     fun buildX3ModelingLamp(on: Boolean, seq: Int = 0): ByteArray =
@@ -156,8 +160,26 @@ object TriggerProtocol {
         modelingMode: Int = 0,
         compensation: Int = 0
     ): ByteArray {
-        val rawGrp = if (groupIndex in 0..5) (10 + groupIndex) else (groupIndex - 6).coerceIn(0, 9)
-        val pwrByte = if (mode == 0) 0x32 else (100 - powerDecimal.coerceIn(0, 100))
+        val raw = if (mode == 0 || powerDecimal < 0) ManualPower.OFF else BleLightProtocols.GodoxPowerCodec.powerDecimalToRaw(powerDecimal)
+        return buildX3ProGroupA1Raw(groupIndex, raw, if (raw == ManualPower.OFF) 0 else mode,
+            modelingIntensity, beep, modelingMode, compensation)
+    }
+
+    /** A1 carries a raw power byte. The OFF mode uses a dormant 1/32 value. */
+    fun buildX3ProGroupA1Raw(
+        groupIndex: Int,
+        raw: Int,
+        mode: Int = if (raw == ManualPower.OFF) 0 else 1,
+        modelingIntensity: Int = 0,
+        beep: Boolean = false,
+        modelingMode: Int = 0,
+        compensation: Int = 0
+    ): ByteArray {
+        val group = GroupAddress.fromIndex(groupIndex)
+        require(group.kind == GroupAddress.Kind.SINGLE && ManualPower.valid(raw))
+        require(mode in 0..3 && (mode == 0) == (raw == ManualPower.OFF))
+        val rawGrp = group.wire(allowAll = false)
+        val pwrByte = if (mode == 0) 0x32 else raw
         val frame = ByteArray(11)
         frame[0] = 0xF0.toByte()
         frame[1] = 0xA1.toByte()

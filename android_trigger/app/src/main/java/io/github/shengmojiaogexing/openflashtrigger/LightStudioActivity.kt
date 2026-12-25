@@ -396,7 +396,7 @@ class LightStudioActivity : AppCompatActivity() {
             setTextColor(Color.parseColor(CyberUi.CYAN))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dHead.addView(TextView(this).apply {
-            text = "${cur.powerText} (${cur.dimPercent}%)"
+            text = "${cur.powerSource.description} · ${cur.powerText} (${cur.dimPercent}%)"
             textSize = 14f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor(CyberUi.TEXT))
@@ -946,7 +946,7 @@ class LightStudioActivity : AppCompatActivity() {
                 setPadding(0, 0, CyberUi.dp(10), 0)
             })
             val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val gLbl = if (step.targetGroup < 0) "ALL" else "GRP ${('A' + step.targetGroup)}"
+            val gLbl = if (step.targetGroup == GroupAddress.ALL) "ALL" else "GRP ${('A' + step.targetGroup)}"
             val paramStr = when (step.mode) {
                 LightWorkMode.CCT -> "CCT ${step.cctKelvin}K · ${step.dim}%"
                 LightWorkMode.HSI -> "HSI ${step.hue}° S${step.sat} · ${step.dim}%"
@@ -1090,7 +1090,7 @@ class LightStudioActivity : AppCompatActivity() {
 
     private fun showEditStepDialog(index: Int, step: TimelineStep) {
         val box = makeDarkDialogBox()
-        val etGrp = makeDarkInput(if (step.targetGroup < 0) "ALL" else ('A' + step.targetGroup).toString(), "ALL / A-F")
+        val etGrp = makeDarkInput(if (step.targetGroup == GroupAddress.ALL) "ALL" else ('A' + step.targetGroup).toString(), "ALL / A-F")
         val etMode = makeDarkInput(step.mode.name, "CCT / HSI / FX")
         val etDim = makeDarkInput(step.dim.toString(), "0-100", InputType.TYPE_CLASS_NUMBER)
         val etCct = makeDarkInput(step.cctKelvin.toString(), "2500-9900", InputType.TYPE_CLASS_NUMBER)
@@ -1108,7 +1108,12 @@ class LightStudioActivity : AppCompatActivity() {
             .setView(box)
             .setPositiveButton("保存") { _, _ ->
                 val gRaw = etGrp.text.toString().trim().uppercase()
-                val tg = if (gRaw.length == 1 && gRaw[0] in 'A'..'F') gRaw[0] - 'A' else -1
+                val target = GroupAddress.fromLabel(gRaw)
+                if (!target.supportedByPanel) {
+                    Toast.makeText(this, "请选择 A–F 或 ALL，当前步骤未修改", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val tg = target.index
                 val mode = runCatching { LightWorkMode.valueOf(etMode.text.toString().trim().uppercase()) }
                     .getOrDefault(step.mode)
                 val dim = (etDim.text.toString().toIntOrNull() ?: step.dim).coerceIn(0, 100)
