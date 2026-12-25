@@ -95,9 +95,12 @@ def inventory(root: Path) -> dict[str, list[str]]:
         raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ ARM.keys())}")
     covered = [devices / name for name in (*ARM, "it32/modeling_standby", "it32/preset_page")]
     for path in devices.rglob("*"):
-        if path.suffix.lower() in (".c", ".s", ".ld", ".h", ".inc") and path.is_file():
-            if not any(path.is_relative_to(base) for base in covered):
-                raise ValueError(f"No source recipe for {path.relative_to(root)}")
+        if (
+            path.suffix.lower() in (".c", ".s", ".ld", ".h", ".inc")
+            and path.is_file()
+            and not any(path.is_relative_to(base) for base in covered)
+        ):
+            raise ValueError(f"No source recipe for {path.relative_to(root)}")
     recipes = {
         f"{name}/rebuild.py": [f"{key}_code.py" for key in keys.split()] for name, keys in ARM.items()
     }
@@ -166,4 +169,4 @@ def rebuild(root: Path, inputs: Path, jobs: int) -> dict:
         f"{len(old)} generated modules, {len(HISTORICAL)} historical builds",
         flush=True,
     )
-    return dict(toolchain=versions, modules=generated, historical=HISTORICAL, font=FONT_SHA256)
+    return {"toolchain": versions, "modules": generated, "historical": HISTORICAL, "font": FONT_SHA256}

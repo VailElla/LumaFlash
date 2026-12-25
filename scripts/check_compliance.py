@@ -16,13 +16,60 @@ from html import unescape
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
-BLOCKED_SUFFIXES = set(
-    """
-.bin .dfu .fri .hex .s19 .elf .map .exe .sys .dylib .so .dll .a .o .pyd .msi .binlog .class
-.zip .jar .tar .z .gz .xz .7z .rar .pdf .idb .i64 .bndb .ghidra .apk .aab .ipa .dmg
-.key .pem .p12 .pfx .keystore .jks .db .sqlite .log .out .png .jpg .jpeg .gif .ico .bmp .webp
-""".split()
-)
+BLOCKED_SUFFIXES = {
+    ".7z",
+    ".a",
+    ".aab",
+    ".apk",
+    ".bin",
+    ".binlog",
+    ".bmp",
+    ".bndb",
+    ".class",
+    ".db",
+    ".dfu",
+    ".dll",
+    ".dmg",
+    ".dylib",
+    ".elf",
+    ".exe",
+    ".fri",
+    ".ghidra",
+    ".gif",
+    ".gz",
+    ".hex",
+    ".i64",
+    ".ico",
+    ".idb",
+    ".ipa",
+    ".jar",
+    ".jks",
+    ".jpeg",
+    ".jpg",
+    ".key",
+    ".keystore",
+    ".log",
+    ".map",
+    ".msi",
+    ".o",
+    ".out",
+    ".p12",
+    ".pdf",
+    ".pem",
+    ".pfx",
+    ".png",
+    ".pyd",
+    ".rar",
+    ".s19",
+    ".so",
+    ".sqlite",
+    ".sys",
+    ".tar",
+    ".webp",
+    ".xz",
+    ".z",
+    ".zip",
+}
 LOCAL_FILES = {
     "keypatch/key.txt",
     "key_presets.json",
@@ -51,7 +98,9 @@ CREDENTIAL = re.compile(
     r"sk-(?:proj-)?[\w-]{32,}|AKIA[0-9A-Z]{16})|-----BEGIN (?:\w+ )?PRIVATE KEY-----|"
     r"https?://[^/\s:@]+:[^/\s@]+@"
 )
-LOCAL_PATH = re.compile(r"/(?:Users|Volumes)/[^/\s]+/|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+[\\/]", re.I)
+LOCAL_PATH = re.compile(
+    r"/(?:Users|Volumes)/[^/\s]+/|[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+[\\/]", re.IGNORECASE
+)
 ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))")
 HEX = re.compile(r"[a-fA-F0-9]{12,}")
 BASE64 = re.compile(r"[A-Za-z0-9+/]{12,}={0,2}")
@@ -100,8 +149,13 @@ def check_text(text: str, terms: tuple[str, ...]) -> None:
 
 def check_bytes(data: bytes, terms: tuple[str, ...]) -> None:
     for word in terms:
-        if any(word.encode(enc) in data for enc in ("utf-8", "utf-16-le", "utf-16-be")):
-            raise ValueError("local restriction in encoded data")
+        for encoding in ("utf-8", "utf-16-le", "utf-16-be", "gbk"):
+            try:
+                pattern = word.encode(encoding)
+            except UnicodeEncodeError:
+                continue
+            if pattern in data:
+                raise ValueError("local restriction in encoded data")
 
 
 def check_python(data: bytes, terms: tuple[str, ...]) -> None:
@@ -213,7 +267,11 @@ def audit(ref: str | None, terms: tuple[str, ...], history: bool, labels=()) -> 
                         cat.stdin.write((blob + "\n").encode())
                         cat.stdin.flush()
                         header = cat.stdout.readline().decode().split()
-                        if len(header) != 3 or header[:2] != [blob, "blob"] or int(header[2]) > MAX_BYTES:
+                        if (
+                            len(header) != 3
+                            or header[:2] != [blob, "blob"]
+                            or int(header[2]) > MAX_BYTES
+                        ):
                             raise ValueError("missing, invalid or oversized Git object")
                         data = cat.stdout.read(int(header[2]))
                         if len(data) != int(header[2]) or cat.stdout.read(1) != b"\n":

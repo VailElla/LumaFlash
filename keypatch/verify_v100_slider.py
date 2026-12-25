@@ -38,6 +38,13 @@ class V100SliderTests(unittest.TestCase):
                             src, call, store = va + 0x21A, va + 0x114, ext.thiery_unpack_va + 0x1DC
                         else:
                             src, call, store = va + 0xC6, va - 0x14, ext.thiery_unpack_va + 0x1FA
+                        if device_id == "v100n" and tag == "slider01_r2_50->64":
+                            # N already has the correct Gr branch in RC9. Ensure no patch
+                            # touches it, even when CI has no baseline to execute.
+                            self.assertFalse(any(addr < src + 4 and addr + len(data) > src
+                                                 for addr, _, data, _ in entries))
+                            if not have_rc9:
+                                continue
                         if not have_rc9:
                             # The redirect is real. Supply only the destination BL in source-only CI.
                             uc.mem_write(call, cm._t_bl(call, store))

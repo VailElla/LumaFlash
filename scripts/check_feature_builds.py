@@ -1,6 +1,6 @@
 """Compare Studio/CLI/Android outputs using a local, hash-pinned set of images.
 
-Usage: python scripts/check_feature_builds.py <root-containing-devices>
+Usage: python scripts/check_feature_builds.py <root-containing-devices> [--json | --report]
 No discovery, download, flash, real pairing or permanent image export.
 """
 from __future__ import annotations
@@ -88,8 +88,8 @@ def run(inputs, scratch, phone=None):
                 data, _, norm = server._apply_patch(mod, raw, KEY, options, "")
                 name = common.format_output_names(info, KEY, norm, antireplay.classify_ar_secret("")["fingerprint"])[0]
                 assert options == norm
-                # Resolve only the source path. Exercise the CLI build, not just normalization.
-                with patch.object(cli, "_read_original", return_value=raw):
+                # Exercise the real CLI input lookup and digest check. Keep all writes in scratch.
+                with patch.dict(os.environ, {"GODOX_DATA_DIR": str(inputs)}):
                     ok, dst = cli._patch_one(did, f"{KEY:04X}", str(scratch), False, quiet=True, options=options)
                 assert ok and Path(dst).name == name and Path(dst).read_bytes() == data, (did, case)
                 Path(dst).unlink()
@@ -114,7 +114,7 @@ def main():
                 result = run(Path(sys.argv[2]), tmp, Path(sys.argv[3]))
             print(json.dumps(result))
             return
-        if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--json"):
+        if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] in ("--json", "--report")):
             raise SystemExit(__doc__)
         inputs = Path(sys.argv[1]).resolve()
         os.environ["LUMAFLASH_BASELINES"] = str(inputs / "baselines")
@@ -133,7 +133,10 @@ def main():
         different = sorted(k for k in desktop.keys() | phone.keys() if desktop.get(k) != phone.get(k))
         assert not different, different
         counts = dict(Counter(k.split("/")[1] for k in desktop))
-        if "--json" in sys.argv:
+        if "--report" in sys.argv:
+            defaults = {k.removesuffix("/new"): v[0] for k, v in desktop.items() if k.endswith("/new")}
+            print(json.dumps({"counts": counts, "defaults": defaults}, sort_keys=True))
+        elif "--json" in sys.argv:
             print(json.dumps(counts, sort_keys=True))
         else:
             print("Matching Studio, CLI and Android builds:", counts)

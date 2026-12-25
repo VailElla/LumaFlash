@@ -17,7 +17,12 @@ HASH = re.compile("[a-f0-9]{64}")
 
 
 def valid_version(value: str) -> str:
-    if not VERSION.fullmatch(value) or ".." in value or value.endswith("."):
+    if (
+        not isinstance(value, str)
+        or not VERSION.fullmatch(value)
+        or ".." in value
+        or value.endswith(".")
+    ):
         raise ValueError(f"Invalid version: {value!r}")
     return value
 
@@ -32,27 +37,35 @@ def file_sha(path: Path) -> str:
 
 
 def table(manifest: dict) -> dict[str, dict]:
-    rows = manifest["targets"]
+    if not isinstance(manifest, dict) or not manifest:
+        raise ValueError("Invalid release manifest")
+    rows = manifest.get("targets")
     by_id, files = {}, set()
-    if not rows or len(rows) != manifest["count"] or manifest["schema"] != SCHEMA:
+    if (
+        not isinstance(rows, list)
+        or not rows
+        or len(rows) != manifest.get("count")
+        or manifest.get("schema") != SCHEMA
+    ):
         raise ValueError("Invalid manifest header or target count")
-    valid_version(manifest["version"])
+    valid_version(manifest.get("version") or "")
     for row in rows:
-        name, filename = row["id"], row["filename"]
-        if not TARGET.fullmatch(name) or name in by_id:
+        if not isinstance(row, dict) or not row:
+            raise ValueError("Invalid target record")
+        name, filename = row.get("id"), row.get("filename")
+        if not isinstance(name, str) or not TARGET.fullmatch(name) or name in by_id:
             raise ValueError("Invalid or duplicate target")
         if (
-            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", filename)
+            not isinstance(filename, str)
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", filename)
             or filename.casefold() in files
             or Path(filename).suffix not in EXTENSIONS
         ):
             raise ValueError(f"Invalid or duplicate filename for {name}")
-        if (
-            not HASH.fullmatch(row["sha256"])
-            or not HASH.fullmatch(row["input_sha256"])
-            or row["size"] <= 0
-            or row["checks"] <= 0
-        ):
+        if any(
+            not isinstance(row.get(key), str) or not HASH.fullmatch(row[key])
+            for key in ("sha256", "input_sha256")
+        ) or any(type(row.get(key)) is not int or row[key] <= 0 for key in ("size", "checks")):
             raise ValueError(f"Invalid verification record for {name}")
         files.add(filename.casefold())
         by_id[name] = row
@@ -85,15 +98,21 @@ def compare(before: dict, after: dict) -> dict:
         ]
         if fields:
             changes[name] = {f: [old[name].get(f), new[name].get(f)] for f in fields}
-    return dict(
-        before=before["version"],
-        after=after["version"],
-        added=sorted(new.keys() - old.keys()),
-        removed=sorted(old.keys() - new.keys()),
-        changed=different,
-        unchanged=len(common) - len(different),
-        details=changes,
-    )
+    old_inputs, new_inputs = before.get("inputs", {}), after.get("inputs", {})
+    return {
+        "before": before["version"],
+        "after": after["version"],
+        "added": sorted(new.keys() - old.keys()),
+        "removed": sorted(old.keys() - new.keys()),
+        "changed": different,
+        "unchanged": len(common) - len(different),
+        "details": changes,
+        "inputs": {
+            path: [old_inputs.get(path), new_inputs.get(path)]
+            for path in sorted(old_inputs.keys() | new_inputs.keys())
+            if old_inputs.get(path) != new_inputs.get(path)
+        },
+    }
 
 
 def bundle_name(version: str) -> str:
@@ -135,9 +154,9 @@ def verify(folder: Path, version: str, expected_ids=None) -> dict:
     if {p.name for p in folder.iterdir()} != root_files:
         raise ValueError(f"Missing or unexpected release file in {version}")
     manifest = json.loads((folder / "manifest.json").read_bytes())
+    rows = table(manifest)
     if manifest["version"] != version:
         raise ValueError("Version and directory disagree")
-    rows = table(manifest)
     if expected_ids is not None and set(rows) != set(expected_ids):
         raise ValueError("Registry and manifest have different targets")
     files = payloads(manifest)
@@ -158,7 +177,10 @@ def verify(folder: Path, version: str, expected_ids=None) -> dict:
             raise ValueError("Archive has duplicate, missing or unexpected entries")
         for key, digest in files.items():
             path = folder / key
-            if path.stat().st_size != bundle.getinfo(key).file_size:
+            member = bundle.getinfo(key)
+            if member.external_attr >> 16 != 0o100644:
+                raise ValueError(f"Unexpected archive file type or mode: {key}")
+            if path.stat().st_size != member.file_size:
                 raise ValueError(f"Unexpected archived size: {key}")
             if file_sha(path) != digest or sha(bundle.read(key)) != digest:
                 raise ValueError(f"Content mismatch: {key}")

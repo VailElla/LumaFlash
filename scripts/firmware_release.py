@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -107,9 +108,7 @@ def release(args):
         inputs = prepare(args.inputs, root)
         source = rebuild.rebuild(root, root, args.jobs)
         rows = build.build(root, stage / "firmware", version, args.jobs, args.expect_images)
-        results = regression.run(root, root, args.jobs)
-        if results["clients"]["new"] != len(rows):
-            raise ValueError("Cross-client default matrix does not cover the registry")
+        results = regression.run(root, root, args.jobs, {row["id"]: row["sha256"] for row in rows})
         manifest = {
             "schema": archive.SCHEMA,
             "version": version,
@@ -134,8 +133,7 @@ def release(args):
             if destination.exists() or destination.is_symlink():
                 raise FileExistsError(version)
             page = render_catalog([manifest, *other], output, staged=stage)
-            stage.rename(destination)
-            update_page(output, page)
+            update_page(output, page, stage=stage)
     print(f"Verified local release: {destination}\nCatalog: {output / 'index.html'}")
 
 
@@ -149,16 +147,20 @@ def catalog_lock(root: Path):
         marker.rmdir()
 
 
-def update_page(output: Path, content: str):
-    with tempfile.NamedTemporaryFile(
-        dir=output, prefix=".index-", mode="w", encoding="utf-8", delete=False
-    ) as stream:
-        stream.write(content)
-        tmp = Path(stream.name)
-    try:
-        tmp.replace(output / "index.html")
-    finally:
-        tmp.unlink(missing_ok=True)
+def update_page(output: Path, content: str, *, stage: Path | None = None):
+    """Publish a verified release and roll it back if the index cannot be replaced."""
+    with tempfile.TemporaryDirectory(dir=output, prefix=".index-") as temp:
+        tmp = Path(temp) / "index.html"
+        tmp.write_text(content, encoding="utf-8")
+        if stage is not None:
+            destination = output / stage.name
+            stage.rename(destination)
+        try:
+            tmp.replace(output / "index.html")
+        except OSError:
+            if stage is not None:
+                destination.rename(stage)
+            raise
 
 
 def main():
@@ -177,6 +179,12 @@ def main():
             cmd.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
         if name in ("build", "verify"):
             cmd.add_argument("version", type=archive.valid_version)
+        if name == "verify":
+            cmd.add_argument(
+                "--denylist",
+                type=Path,
+                help="Also check verified release files against local text rules",
+            )
         if name == "build":
             cmd.add_argument(
                 "--compare", type=archive.valid_version, help="Use this local version for the report"
@@ -218,7 +226,12 @@ def main():
     elif args.command == "build":
         release(args)
     elif args.command == "verify":
-        manifest = archive.verify(args.output / args.version, args.version)
+        folder = args.output / args.version
+        manifest = archive.verify(folder, args.version)
+        if args.denylist:
+            from check_compliance import rules
+
+            audit_release(folder, manifest, rules(args.denylist))
         print(f"Verified {manifest['count']} targets, archive and checksums for {args.version}")
     elif args.command == "compare":
         print(
@@ -238,8 +251,33 @@ def main():
         print(args.output / "index.html")
 
 
+def audit_release(folder: Path, manifest: dict, terms: tuple[str, ...]):
+    """The ZIP entries are already verified byte-for-byte against these files."""
+    from check_compliance import check_bytes, check_text
+
+    bundle = archive.bundle_name(manifest["version"])
+    check_text(bundle, terms)
+    files = [*archive.payloads(manifest), "SHA256SUMS", bundle + ".sha256"]
+    for name in files:
+        check_text(name, terms)
+        data = (folder / name).read_bytes()
+        try:
+            check_bytes(data, terms)
+            if not name.startswith("firmware/"):
+                check_text(data.decode(), terms)
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    print(f"Checked {len(files)} local files against {len(terms)} text rules")
+
+
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+    except (
+        ValueError,
+        RuntimeError,
+        OSError,
+        subprocess.CalledProcessError,
+        zipfile.BadZipFile,
+    ) as exc:
         sys.exit(f"Failed: {exc}")

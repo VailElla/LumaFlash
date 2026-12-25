@@ -71,7 +71,7 @@ def _load(device_id: str):
 
 
 def _read_original(mod) -> bytes:
-    path = _resolve(mod.DEVICE["image"])
+    path = common.resolve_repo_path(mod.DEVICE["image"])
     if not os.path.isfile(path):
         raise common.PatchError("找不到原版固件: %s" % path)
     data = common.read_file(path)
@@ -103,7 +103,7 @@ def cmd_list(args) -> int:
             print("  %-6s  (未实现)" % d); continue
         any_dev = True
         info = mod.DEVICE
-        path = _resolve(info["image"])
+        path = common.resolve_repo_path(info["image"])
         ok = os.path.isfile(path)
         sha_ok = ""
         if ok:
@@ -152,7 +152,7 @@ def _patch_one(device_id: str, key_text: str, out_dir: str,
     name, cname = common.format_output_names(info, key, norm_opts, sec_meta["fingerprint"])
     if not quiet:
         print("\n== %s (%s)" % (info.get("name", device_id), device_id))
-        print("   原版固件 : %s  (%d 字节, sha256 %s)" % (_rel(_resolve(info["image"])),
+        print("   原版固件 : %s  (%d 字节, sha256 %s)" % (_rel(common.resolve_repo_path(info["image"])),
                                                        len(src), common.sha256_hex(src)[:16] + "…"))
         print("   私有密钥 : 0x%04X  ->  SYNC1=0x%02X SYNC0=0x%02X"
               % (key, key >> 8, key & 0xFF))
@@ -242,7 +242,7 @@ def cmd_patch_all(args) -> int:
     skipped = []
     for d in avail_ids:
         mod = _load(d)
-        img_path = _resolve(mod.DEVICE["image"])
+        img_path = common.resolve_repo_path(mod.DEVICE["image"])
         if not os.path.isfile(img_path):
             skipped.append((d, _rel(img_path)))
             print("\n== %s (%s)  [跳过：未放置原版固件 %s]"

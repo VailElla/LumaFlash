@@ -99,7 +99,8 @@ footer code{user-select:all;font-size:11px}
 <p id="notice" hidden>当前为历史对照版，用于复核迁移前的输出。请勿对外分发。</p>
 <section class="panel" aria-label="固件列表">
 <div class="tools">
-<input id="query" aria-label="搜索设备" type="search" placeholder="搜索机型、目标 ID、卡口或底包版本" autocomplete="off">
+<input id="query" aria-label="搜索设备" type="search" placeholder="搜索机型、目标 ID、硬件或底包版本" autocomplete="off">
+<select id="mount" aria-label="卡口"><option value="">全部卡口</option></select>
 <select id="protocol" aria-label="升级协议"><option value="">全部协议</option><option>G1</option><option>G2</option><option>G3</option></select>
 <select id="change" aria-label="版本变化"><option value="">全部状态</option><option value="changed">镜像变化</option><option value="added">新增目标</option><option value="same">镜像相同</option></select>
 <button id="reset" type="button">重置筛选</button>
@@ -117,6 +118,7 @@ footer code{user-select:all;font-size:11px}
 const releases = JSON.parse(document.getElementById('data').textContent);
 const el = id => document.getElementById(id);
 const selected = () => releases[Number(el('version').value)];
+const mounts = item => (item.mount || '').split('/').filter(Boolean);
 const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : (n / 1024).toFixed(1) + ' KiB';
 const download = (node, path) => {
   node.href = path.split('/').map(encodeURIComponent).join('/');
@@ -137,14 +139,12 @@ function show() {
   const removed = [...old.keys()].filter(id => !current.has(id));
   const query = el('query').value.toLowerCase().trim().replace(/[\s_-]+/g, '');
   const gen = el('protocol').value;
+  const mount = el('mount').value;
   el('change').disabled = !ref;
   if (!ref) el('change').value = '';
   el('notice').hidden = !r.reference;
   el('zip-size').textContent = size(r.size);
   download(el('zip'), dir + r.bundle);
-  download(el('zip-sum'), dir + r.bundle + '.sha256');
-  download(el('sums'), dir + 'SHA256SUMS');
-  download(el('manifest'), dir + 'manifest.json');
   el('zip-hash').replaceChildren('ZIP SHA-256  ', node('code', r.sha256));
   el('meta').textContent = '源码 ' + r.commit.slice(0, 10) + '  ·  ' +
     new Date(r.date * 1000).toLocaleDateString('zh-CN') + '  ·  每个目标一份通用固件';
@@ -156,9 +156,11 @@ function show() {
     if (state === 'added') added++;
     if (state === 'changed') changed++;
     if (gen && item.generation !== gen) continue;
+    if (mount && !mounts(item).includes(mount)) continue;
     if (el('change').value && el('change').value !== state) continue;
-    const fields = [item.id, item.model, item.input_version, item.source, item.mount, item.board, item.filename];
-    if (!fields.some(s => s && s.toLowerCase().replace(/[\s_-]+/g, '').includes(query))) continue;
+    const fields = [item.id, item.model, item.input_version, item.source, item.mount, item.board];
+    if (!fields.some(s => s && s.toLowerCase().replace(/[\s_-]+/g, '').includes(query)) &&
+        item.filename.toLowerCase().replace(/[\s_-]+/g, '') !== query) continue;
     const row = node('tr');
     const info = row.insertCell();
     info.append(node('strong', item.model), node('small', item.id));
@@ -189,20 +191,32 @@ function show() {
     '  ·  新增 ' + added + '  ·  移除 ' + removed.length + (removed.length ? '（' + removed.join('、') + '）' : '') : '单版本浏览';
 }
 function changeVersion() {
+  const r = selected();
+  for (const [id, name] of [['manifest','manifest.json'], ['sums','SHA256SUMS'], ['zip-sum', r.bundle + '.sha256']]) {
+    const link = el(id);
+    if (link.href.startsWith('blob:')) URL.revokeObjectURL(link.href);
+    link.href = URL.createObjectURL(new Blob([r.documents[name]], {type: 'application/octet-stream'}));
+    link.download = name;
+  }
   const options = [new Option('不对比', '')];
   releases.forEach((r, i) => { if (r !== selected()) options.push(new Option(r.name, i)); });
   el('compare').replaceChildren(...options);
-  const previous = Number(el('version').value) + 1;
+  const declared = releases.findIndex(r => r.name === selected().compare && r !== selected());
+  const previous = declared >= 0 ? declared : Number(el('version').value) + 1;
   el('compare').value = releases[previous] ? String(previous) : '';
+  const mount = el('mount').value;
+  const known = [...new Set(selected().items.flatMap(mounts))].sort();
+  el('mount').replaceChildren(new Option('全部卡口', ''), ...known.map(m => new Option(m, m)));
+  el('mount').value = known.includes(mount) ? mount : '';
   el('change').value = '';
   show();
 }
 releases.forEach((r, i) => el('version').add(new Option(r.name, i)));
 el('version').addEventListener('change', changeVersion);
 el('query').addEventListener('input', show);
-for (const key of ['compare','protocol','change']) el(key).addEventListener('change', show);
+for (const key of ['compare','mount','protocol','change']) el(key).addEventListener('change', show);
 el('reset').onclick = () => {
-  for (const key of ['query','protocol','change']) el(key).value = '';
+  for (const key of ['query','mount','protocol','change']) el(key).value = '';
   show();
 };
 changeVersion();

@@ -117,6 +117,12 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     failed = [why for passed, why in checks if not passed]
     if failed:
         raise ValueError(f"{name}: failed {len(failed)} checks, first: {failed[0]}")
+    variants = 0
+    for label, _, _, results in selftest.verify_variants(mod, raw, PUBLIC_KEY):
+        for passed, why in results:
+            if not passed:
+                raise ValueError(f"{name}: option variant ({label}): {why}")
+        variants += 1
     suffix = source.suffix.lower()
     identity = target_identity.identify(info)
     if name in target_identity.TARGETS and not identity["matched"]:
@@ -126,23 +132,24 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
         raise ValueError(f"Unsupported output filename for {name}")
     with (folder / filename).open("xb") as out:
         out.write(image)
-    return dict(
-        id=name,
-        model=info["model"],
-        kind=info["kind"],
-        source=source.name,
-        generation=identity["generation"] or EXTENSIONS[suffix],
-        board=identity["board"],
-        mount=identity["mount"],
-        input_version=identity["input_version"],
-        catalog_matched=identity["matched"],
-        input_sha256=info["sha256"],
-        filename=filename,
-        sha256=sha(image),
-        size=len(image),
-        checks=len(checks),
-        options=options,
-    )
+    return {
+        "id": name,
+        "model": info["model"],
+        "kind": info["kind"],
+        "source": source.name,
+        "generation": identity["generation"] or EXTENSIONS[suffix],
+        "board": identity["board"],
+        "mount": identity["mount"],
+        "input_version": identity["input_version"],
+        "catalog_matched": identity["matched"],
+        "input_sha256": info["sha256"],
+        "filename": filename,
+        "sha256": sha(image),
+        "size": len(image),
+        "checks": len(checks),
+        "variants": variants,
+        "options": options,
+    }
 
 
 def build(root: Path, folder: Path, version: str, jobs: int, reference: Path | None) -> list:
@@ -154,5 +161,9 @@ def build(root: Path, folder: Path, version: str, jobs: int, reference: Path | N
         results = list(pool.map(one, ((i, folder, version, reference) for i in ids)))
     if [r["id"] for r in results] != ids:
         raise ValueError("Incomplete output set")
-    print(f"Verified {len(results)} targets ({sum(r['checks'] for r in results)} checks)", flush=True)
+    print(
+        f"Verified {len(results)} targets ({sum(r['checks'] for r in results)} checks, "
+        f"{sum(r['variants'] for r in results)} option variants)",
+        flush=True,
+    )
     return results

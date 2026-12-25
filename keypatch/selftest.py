@@ -168,6 +168,27 @@ def _verify_image(ver, data: bytes, key: int, opts: dict) -> list[tuple[bool, st
     return results or [(False, "verify() 未返回验证结果")]
 
 
+def verify_variants(mod, orig: bytes, key: int):
+    """Run the same option checks for selftest and release builds without writing images."""
+    info = mod.DEVICE
+    template = info.get("out_name", "%s_key{key:04X}.bin" % info["id"])
+    default_name = common.format_out_name(template, key, info, common.normalize_options(info, {}))
+    for opts in _option_variants(info):
+        label = ", ".join("%s=%s" % (k, v) for k, v in opts.items())
+        checks = []
+        image, name = None, None
+        try:
+            image, _ = common.call_with_options(mod.apply, orig, key, options=opts)
+            common.validate_patch_output(info, orig, image)
+            name = common.format_out_name(template, key, info, opts)
+            checks.append((True, "变体输出长度及容器校验通过，%d 字节 (%s)" % (len(image), name)))
+            checks.append((name != default_name, "非默认变体文件名与默认不同 (%s)" % name))
+            checks += _verify_image(getattr(mod, "verify", None), image, key, opts)
+        except Exception as exc:  # noqa: BLE001
+            checks.append((False, "变体 (%s) 抛异常: %s" % (label, exc)))
+        yield label, name, image, checks
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="keypatch 总自检")
     ap.add_argument("--key", default="6B21", help="测试用密钥（默认 6B21）")
@@ -214,7 +235,7 @@ def main(argv=None) -> int:
             continue
 
         info = mod.DEVICE
-        src_path = resolve(info["image"])
+        src_path = common.resolve_repo_path(info["image"])
         if not os.path.isfile(src_path):
             if args.strict:
                 print("  [FAIL] 原版固件缺失（--strict）: %s" % src_path)
@@ -264,27 +285,10 @@ def main(argv=None) -> int:
                    p.get("desc", "")))
 
         if args.test_options:
-            for vopts in _option_variants(info):
-                vlabel = ", ".join("%s=%s" % (k, v) for k, v in vopts.items())
+            for vlabel, vname, vpatched, vchecks in verify_variants(mod, orig, key):
                 print("  --- 选项变体 (%s) ---" % vlabel)
-                vchecks: list[tuple[bool, str]] = []
-                try:
-                    vpatched, _vlog = common.call_with_options(mod.apply, orig, key, options=vopts)
-                    vname = common.format_out_name(out_tpl, key, info, vopts)
-                    vdst = os.path.join(out_dir, vname)
-                    vsize = info.get("out_size", len(orig))
-                    vchecks.append((len(vpatched) == vsize,
-                                    "变体输出长度 %d 字节（期望 %d%s）(%s)"
-                                    % (len(vpatched), vsize,
-                                       "，按 out_size 声明延长" if vsize != len(orig) else "，长度不变",
-                                       vname)))
-                    vchecks.append((vname != out_name,
-                                    "非默认变体文件名与默认不同 (%s)" % vname))
-                    vchecks += _verify_image(ver, vpatched, key, vopts)
-                    if all(ok for ok, _ in vchecks):
-                        common.write_file(vdst, vpatched)
-                except Exception as e:  # noqa: BLE001
-                    vchecks.append((False, "变体 (%s) 抛异常: %s" % (vlabel, e)))
+                if all(ok for ok, _ in vchecks):
+                    common.write_file(os.path.join(out_dir, vname), vpatched)
                 for ok, msg in vchecks:
                     print("    [%s] %s" % ("PASS" if ok else "FAIL", msg))
                 bad += [c for c in vchecks if not c[0]]
@@ -301,7 +305,7 @@ def main(argv=None) -> int:
               % (passed_devs, fail, skipped_devs))
         return 1
     print("总自检结论: ALL PASS（%d 台通过, %d 台跳过）" % (passed_devs, skipped_devs))
-    print("提示：成品 bin 在 %s，用官方 G3 升级软件刷入；刷机步骤见 keypatch/README.md" % out_dir)
+    print("自检输出目录 %s。请按机型核对 G1、G2 或 G3 升级协议，详见 keypatch/README.md" % out_dir)
     return 0
 
 
