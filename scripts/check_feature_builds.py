@@ -39,6 +39,7 @@ def run(inputs, scratch, phone=None):
     import antireplay
     import common
     import devices
+    import feature_config
     assert set(rows) == set(devices.DEVICE_IDS)
     assert Path(devices.__file__).resolve().is_relative_to((phone or ROOT / "keypatch").resolve())
     output = {}
@@ -48,56 +49,83 @@ def run(inputs, scratch, phone=None):
         raw = (inputs / info["image"]).read_bytes()
         assert sha(raw) == info["sha256"], did
         defaults = common.normalize_options(rows[did])
-        cases = {"new": (defaults, None)}
+        cases = {"new": ({}, None)}
         if "led_mgr" in defaults:
             assert defaults["led_mgr"] is False, did
-            cases["standalone_lights"] = ({**defaults, "led_mgr": True}, None)
+            cases["standalone_lights"] = ({"led_mgr": True}, None)
+            if any("program" in opt.get("lighting_features", ()) for opt in info["options"]):
+                cases["import_program"] = ({"led_prog": True}, None)
+                cases["import_suite_off"] = ({"led_mgr": False, "led_prog": True}, None)
+        if "unlock_8192" in defaults:
+            cases["retained_minimum"] = ({"unlock_1024": False, "unlock_8192": True}, None)
         if "led_flash_mode" in defaults:
             assert defaults["led_flash_mode"] is True, did
         if "tx_id" in defaults:
-            cases["keep_tx"] = ({**defaults, "tx_id": "2"}, "stock")
+            cases["keep_tx"] = ({"tx_id": "2"}, "stock")
+            cases["inactive_tx"] = ({"anti_replay": False, "tx_id": "2"}, None)
         if any(s["id"] == "min_power" and "256" in common._enum_choices(s)
                for s in rows[did].get("options", [])):
-            cases["explicit_256"] = (defaults, "256")
+            cases["explicit_256"] = ({}, "256")
         # Check the non-default firmware paths too. Select axes from the
         # original device schema, independently of the catalog under test.
         for key in ("native_ttl", "canon_ttl", "tx_gr_scroll", "preset", "touch_ui", "key_menu14"):
             if key in defaults:
-                cases["without_" + key] = ({**defaults, key: False}, None)
+                cases["without_" + key] = ({key: False}, None)
         if did == "x3pros":
-            cases["legacy_id"] = ({**defaults, "mode": "id99"}, None)
+            cases["legacy_id"] = ({"mode": "id99"}, None)
+
+        def preview(request):
+            if phone:
+                return json.loads(mobile.preview_options_json(did, json.dumps(request)))
+            return feature_config.preview_request(info, request)
+
         for case, (current, minimum) in cases.items():
             if phone:
                 change = json.loads(mobile.map_unified_power_json(did, minimum))
             else:
                 change = rows[did]["power"]["min_power"][minimum]["patch"] if minimum else {}
             options = common.normalize_options(info, {**current, **change})
-            if case == "standalone_lights":
+            draft = preview({"current": current, "edits": change})
+            result = preview({"profile": draft["profile"]})
+            assert options == draft["after"] == result["after"], (did, case)
+            assert result["saved"] == draft["saved"] and result["states"] == draft["states"]
+            assert "led_prog" not in result["saved"]
+            if case == "new":
+                assert not result["saved"] and result["capabilities"] == rows[did]["capabilities"]
+            if case in ("standalone_lights", "import_program"):
                 assert options == {**defaults, "led_mgr": True}, did
+            if case == "import_suite_off":
+                assert options == defaults and result["saved"] == {"led_mgr": False}
+            if case == "inactive_tx":
+                assert result["states"]["tx_id"]["effective"] is None and result["saved"]["tx_id"] == "2"
+            if case == "retained_minimum":
+                assert result["saved"]["unlock_1024"] is False and result["states"]["unlock_1024"]["effective"]
             if case == "keep_tx":
                 assert options["tx_id"] == "2", did
             elif case == "explicit_256":
                 assert options["min_power"] == "256", did
             if phone:
-                generated = mobile.generate_firmware(did, raw, KEY, options_json=json.dumps(options))
+                generated = mobile.generate_firmware(did, raw, KEY, options_json=json.dumps(result["saved"]))
                 assert generated["ok"], (did, case, generated.get("error"))
                 name, data = generated["filename"], generated["bytes"]
                 assert len(data) == generated["size"] and sha(data) == generated["sha256"]
                 assert options == generated["applied_options"]
             else:
-                data, _, norm = server._apply_patch(mod, raw, KEY, options, "")
+                data, _, norm = server._apply_patch(mod, raw, KEY, result["saved"], "")
                 name = common.format_output_names(info, KEY, norm, antireplay.classify_ar_secret("")["fingerprint"])[0]
                 assert options == norm
                 # Exercise the real CLI input lookup and digest check. Keep all writes in scratch.
                 with patch.dict(os.environ, {"GODOX_DATA_DIR": str(inputs)}):
-                    ok, dst = cli._patch_one(did, f"{KEY:04X}", str(scratch), False, quiet=True, options=options)
+                    ok, dst = cli._patch_one(did, f"{KEY:04X}", str(scratch), False, quiet=True,
+                                             options=feature_config.import_options(info, result["profile"]))
                 assert ok and Path(dst).name == name and Path(dst).read_bytes() == data, (did, case)
                 Path(dst).unlink()
             if did == "x3pros":
                 import x3pro_native_ttl
                 actual = x3pro_native_ttl.detect_native_ttl(data, base=info["base"])
                 assert actual == (case not in ("legacy_id", "without_native_ttl")), case
-            output[did + "/" + case] = [sha(data), len(data), name, options]
+            profile_hash = sha(json.dumps(result, sort_keys=True).encode())
+            output[did + "/" + case] = [sha(data), len(data), name, options, profile_hash]
     return output
 
 
