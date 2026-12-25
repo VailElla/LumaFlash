@@ -70,6 +70,17 @@ class TestArchive(unittest.TestCase):
                 sorted(z.namelist()), ["SHA256SUMS", "firmware/sample.bin", "manifest.json"]
             )
 
+    def test_parts_are_scoped_by_host_and_slot_not_just_mount(self):
+        a = {"id": "X5-3", "host": "sample", "mount": "C", "sha256": rebuild.sha(b"first")}
+        b = dict(a, id="X5-6", sha256=rebuild.sha(b"second"))
+        target = dict(record(), mount="C/N", components=[a, b])
+        self.assertEqual(archive.table(manifest("r2", target))["sample"]["components"], [a, b])
+        self.assertIn("components", archive.compare(self.rows, manifest("r2", target))["details"]["sample"])
+        for parts in (None, [], [a, a], [a, dict(b, host="other")], [dict(a, mount="L")],
+                      [dict(a, sha256="bad")], [a, dict(b, sha256=a["sha256"])]):
+            with self.assertRaisesRegex(ValueError, "component"):
+                archive.table(manifest("r2", dict(target, components=parts)))
+
     def test_mutated_extract(self):
         self.create()
         (self.folder / "firmware/sample.bin").write_bytes(b"mutated")

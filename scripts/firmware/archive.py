@@ -36,6 +36,31 @@ def file_sha(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def check_components(row: dict) -> None:
+    """Historical manifests without part lists are still readable.
+
+    Validate the relationships recorded at build time, independently of
+    which revision of the hardware registry happens to be installed now.
+    """
+    if "components" not in row:
+        return
+    parts = row["components"]
+    name, mount = row["id"], row.get("mount")
+    if not isinstance(parts, list) or not parts or not isinstance(mount, str) or not mount:
+        raise ValueError(f"Invalid component list for {name}")
+    slots, hashes = set(), set()
+    for part in parts:
+        if not isinstance(part, dict) or part.get("host") != name:
+            raise ValueError(f"Invalid component host for {name}")
+        slot, digest = part.get("id"), part.get("sha256")
+        if (not isinstance(slot, str) or not slot or slot in slots
+                or not isinstance(digest, str) or not HASH.fullmatch(digest) or digest in hashes
+                or not part.get("mount") or part["mount"] not in mount.split("/")):
+            raise ValueError(f"Invalid or ambiguous component for {name}")
+        slots.add(slot)
+        hashes.add(digest)
+
+
 def table(manifest: dict) -> dict[str, dict]:
     if not isinstance(manifest, dict) or not manifest:
         raise ValueError("Invalid release manifest")
@@ -67,6 +92,7 @@ def table(manifest: dict) -> dict[str, dict]:
             for key in ("sha256", "input_sha256")
         ) or any(type(row.get(key)) is not int or row[key] <= 0 for key in ("size", "checks")):
             raise ValueError(f"Invalid verification record for {name}")
+        check_components(row)
         files.add(filename.casefold())
         by_id[name] = row
     return by_id
