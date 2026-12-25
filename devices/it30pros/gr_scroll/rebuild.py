@@ -20,7 +20,7 @@ from families.it30pro_gr_hooks import HOOKS
 from targets import DEVICES, SYMBOLS as NATIVE, profile
 
 SOURCE = HERE / "groups.c"
-HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "menu.h", "menu_font.S", "targets.py")]
+HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
 # Reuse the project's Unifont subsets; see the licenses alongside ui/font.S.
 FONT_ROOT = HERE.parents[1] / "it32/preset_page/layers/it32-preset-page"
 FONTS = [FONT_ROOT / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]

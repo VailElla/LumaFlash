@@ -419,14 +419,7 @@ u8 *gr_pack(u8 *record, unsigned nibble) {
             if (TX && !IS_MULTI) record[0x29 + FIRST + i] = m != OFF;
         }
     }
-    unsigned check = crc(mask | ((flags | 128) << 16), 24);
-    for (unsigned i = 0; i < 4; i++) {
-        unsigned v = (mask >> (4 * i)) & 15;
-        record[0x29 + i] = (record[0x29 + i] & 1) | (v << 1) | (((check >> (2 * i)) & 3) << 5) |
-                           (((flags >> i) & 1) << 7);
-    }
-    unsigned tag = MENU_TAG | (flags >> 4);
-    record[0x2d] = (record[0x2d] & 1) | (tag << 1);
+    write_choices(record, mask, flags);
     return record;
 }
 void gr_loaded(void) {

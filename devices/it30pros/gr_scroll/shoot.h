@@ -1,9 +1,6 @@
 /* iT30Pro. The 12 bytes immediately after the existing four
  * telemetry bytes are cleared by the shared reset handler. No settings
  * write, serial handshake or I/O in a menu event. */
-enum { ALL_SHOOT = 1, SINGLE_PIN = 2, FLASH_CCT = 4, TX_LINEAR = 8, RX_STANDARD = 16,
-       LOW_POWER = 32, OVERDRIVE = 64 };
-enum { OPTIONS_MASK = 127, MENU_TAG = 0x20, FLAGS_TAG = 0x49, LEGACY_TAG = 0x56 };
 struct options {
     u8 flags, borrowed, brand, font_changed, last_visibility, meter_context;
     u16 archived;
@@ -22,11 +19,6 @@ struct options {
 #define LINEAR (DIRECT_AVAILABLE && (PREF->flags & TX_LINEAR))
 #define OD_ALLOWED ((PREF->flags & OVERDRIVE) && OD_AVAILABLE)
 _Static_assert(sizeof(*PREF) <= 12, "settings cross the cleared extension");
-static unsigned clean_flags(unsigned v) {
-    v &= OPTIONS_MASK;
-    if (v & SINGLE_PIN) v &= ~ALL_SHOOT;
-    return v;
-}
 static void restore_rx_brand(void) {
     if (PREF->borrowed && RX_BRAND == 1) RX_BRAND = PREF->brand;
     PREF->borrowed = 0;
@@ -35,46 +27,7 @@ static void clear_options(void) {
     restore_rx_brand();
     for (unsigned j = 0; j < sizeof(*PREF); ++j) B(0x2001ff94u + j) = 0;
 }
-/* Stock consumes only bit zero of the five enable bytes. V1 stored
- * sixteen group bits and V2 reused some of them for options. V3 keeps
- * the entire selector, with the seven options in the four unused high
- * bits plus three bits of the tag. CRC covers both mask and options. */
-static u8 crc(unsigned bits, unsigned count) {
-    u8 c = 0x63;
-    while (count--) {
-        unsigned mix = (c ^ bits) & 1;
-        c = (c >> 1) ^ (mix ? 0x8c : 0);
-        bits >>= 1;
-    }
-    return c;
-}
-static int decode_choices(const volatile u8 *p) {
-    /* The last native byte holds the step and radio choices. Even with
-     * every option set it cannot be FF. Do not accept a torn page. */
-    if (p[79 - 41] == 0xff) return -1;
-    unsigned word = 0, check = 0, tag = p[4] >> 1;
-    unsigned flags = (tag & 7) << 4;
-    for (unsigned i = 0; i < 4; ++i) {
-        word |= ((p[i] >> 1) & 15) << (4 * i);
-        check |= ((p[i] >> 5) & 3) << (2 * i);
-        flags |= (p[i] >> 7) << i;
-    }
-    if ((tag & ~7u) == MENU_TAG) {
-        if (crc(word | ((flags | 128) << 16), 24) != check) return -1;
-    } else {
-        if (crc(word, 16) != check) return -1;
-        if (tag == LEGACY_TAG) flags = 0;
-        else if (tag == FLAGS_TAG && !(word & ~(AVAILABLE | (31 << 10))) && (word >> 10)) {
-            /* Earlier records with a saved protocol bit used the opposite polarity. */
-            flags = (word >> 10) ^ TX_LINEAR;
-            word &= AVAILABLE;
-        } else return -1;
-    }
-    if (flags != clean_flags(flags)) return -1;
-    PREF->flags = STANDALONE ? flags : flags & ~FLASH_CCT;
-    PREF->archived = word & ~AVAILABLE;
-    return word & AVAILABLE;
-}
+#include "choices.h"
 
 /* The stock group compare has already discarded packets
  * for other receivers. Match the V100 S policy: a global E5 is only a
