@@ -310,7 +310,7 @@ def cmd_verify(args) -> int:
 
 def cmd_info(args) -> int:
     mod = _load(args.device)
-    info = feature_config.project(mod.DEVICE)
+    info = feature_config.project(dict(mod.DEVICE, firmware=devs._firmware_info(mod.DEVICE)))
     print("设备     : %s (%s)" % (info.get("name"), info.get("id")))
     print("原版固件 : %s" % info.get("image"))
     print("基址     : 0x%08X" % info.get("base", 0))
@@ -369,6 +369,7 @@ def cmd_info(args) -> int:
 
 def cmd_preview(args) -> int:
     info = _load(args.device).DEVICE
+    info = dict(info, firmware=devs._firmware_info(info))
     current = _profile_options(args, info)
     record = feature_config.preview(info, current, minimum=args.minimum, maximum=args.maximum)
     selected = feature_config.project(info, record["saved"])

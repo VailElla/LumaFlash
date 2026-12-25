@@ -1392,6 +1392,13 @@ class TestAutoMatchAndUnifiedConfig(unittest.TestCase):
         self.assertTrue(m_v2["hardware_verified"])
         self.assertFalse(m_v2["requires_manual_confirm"])
         self.assertEqual(m_v2["matched_device_id"], "it30proc")
+        for bad in (dict(catalog[0], identity={"matched": False}),
+                    dict(catalog[0], firmware={**catalog[0]["firmware"], "present": True, "matches": False})):
+            mismatch = match_connected_device(usb_v2, [bad], queue_ids=["it30proc"])
+            self.assertFalse(mismatch["auto_flash_safe"])
+            self.assertTrue(mismatch["blocked"])
+            self.assertTrue(mismatch["hardware_verified"])
+            self.assertEqual(mismatch["confidence"], "image_mismatch")
 
         # 2) 跨代队列 [x3pro(G3), ad200_v1(G2)] 接入 G2 -> queue_exact，但防变砖铁律禁止自动刷写！
         usb_g2 = {"protocol": "G2", "vid_int": 0x0483, "pid_int": 0xDF11, "driver_status": "ready"}

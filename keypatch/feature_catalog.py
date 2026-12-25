@@ -338,7 +338,7 @@ def simulator_controls(did: str, caps: dict) -> dict[str, bool]:
     """Simulator UI coverage only. Pro II has a local modeling-light demo."""
     return {"has_bluetooth": caps["bluetooth_control"], "is_touch": caps["touch"],
             "supports_1024": caps["manual_1024"],
-            "supports_led_ctrl": caps["modeling_control"] or did in PRO_II}
+            "supports_led_ctrl": caps["modeling_control"] or (caps["registered"] and did in PRO_II)}
 
 
 def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:

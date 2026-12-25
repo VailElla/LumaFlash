@@ -207,12 +207,12 @@ def list_devices() -> list[dict]:
             raw = getattr(mod, "DEVICE", None)
             if not isinstance(raw, dict):
                 raise TypeError("DEVICE 不是 dict")
-            info = feature_config.project(dict(raw, id=device_id))
+            firmware = _firmware_info(raw)
+            info = feature_config.project(dict(raw, id=device_id, firmware=firmware))
         except Exception as exc:  # noqa: BLE001
             _record_error(device_id, "metadata", exc)
             continue
         try:
-            firmware = _firmware_info(info)
             base = info.get("base", 0)
             base_int = int(base) if isinstance(base, int) else 0
             sha256 = info.get("sha256")

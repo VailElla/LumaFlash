@@ -106,6 +106,9 @@ def _is_meaningful_hw_name(text: str) -> bool:
 
 def infer_catalog_protocol(row: dict[str, Any]) -> str:
     """从 Studio 设备目录条目推算该机型所属刷机协议（G1 / G2 / G3）。"""
+    identity = row.get("identity") or {}
+    if identity.get("matched") and identity.get("generation") in ("G1", "G2", "G3"):
+        return identity["generation"]
     fw = row.get("firmware") or {}
     img = str(fw.get("path") or row.get("image") or row.get("out_name") or "").lower()
     if img.endswith(".fri"):
@@ -323,6 +326,19 @@ def match_connected_device(
         if len(hw_hits) == 1:
             hit = hw_hits[0]
             hid = str(hit["id"])
+            # Hardware identification is independent of the file on disk.
+            # Do not drop a conflicting variant before checking ambiguity.
+            if ("identity" in hit and not (hit.get("identity") or {}).get("matched")
+                    or (hit.get("firmware") or {}).get("present") and not hit["firmware"].get("matches", True)):
+                return {
+                    "confidence": "image_mismatch", "auto_flash_safe": False,
+                    "hardware_verified": True, "requires_manual_confirm": True,
+                    "blocked": True, "matched_device_id": hid,
+                    "matched_model": hit.get("model") or hit.get("name") or hid,
+                    "in_queue": hid in q_list, "already_done": hid in done_set,
+                    "reason": "硬件已识别，底包版本或摘要不匹配，请重新核对输入文件。",
+                    "candidates": [hid],
+                }
             return {
                 "confidence": "hardware_exact",
                 "auto_flash_safe": driver_ready,

@@ -243,6 +243,38 @@ class CatalogTest(unittest.TestCase):
             wrong = target_identity.identify(other)["components"][0]["sha256"]
             self.assertIsNone(target_identity.resolve_component(identity, wrong))
 
+    def test_file_replacement_invalidates_projection_and_cached_images(self):
+        from hashlib import sha256
+        from studio import server
+        from studio.sim.firmware_store import FirmwareStore
+        for did, dev in self.targets.items():
+            bad = {"present": True, "sha256": "0" * 64, "matches": False}
+            row = config.project(dict(dev, firmware=bad))
+            self.assertEqual(row["identity"]["reason"], "file_mismatch", did)
+            self.assertEqual(row["capabilities"]["controls"], {})
+            self.assertEqual(row["capabilities"]["assessments"], {})
+            self.assertEqual(row["power"], {})
+            self.assertFalse(server._build_feature_summary(did, row["kind"], row)["added_features"])
+            self.assertFalse(any(catalog.simulator_controls(did, row["capabilities"]).values()))
+            self.assertEqual(config.power_change(row, "512")["patch"], {})
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "test.bin"
+            path.write_bytes(b"good")
+            info = {"id": "test", "image": str(path), "sha256": sha256(b"good").hexdigest()}
+            mod = SimpleNamespace(DEVICE=info, apply=lambda data, key: (data + b"!", []))
+            store = FirmwareStore()
+            with patch.object(store, "get_module", return_value=mod):
+                self.assertEqual(store.get_image("test")[0], b"good!")
+                old = path.stat()
+                path.write_bytes(b"oops")
+                os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+                with self.assertRaisesRegex(ValueError, "摘要"):
+                    store.get_image("test")
+                info["sha256"] = sha256(b"oops").hexdigest()
+                self.assertEqual(store.get_image("test")[0], b"oops!")
+                path.unlink()
+                self.assertIsNone(store.get_image("test")[0])
+
     def test_p2400_is_manual_and_rear_group_limits_share_front(self):
         row = config.project(self.targets["p2400"])
         self.assertEqual(row["identity"]["input_version"], "V2.7")

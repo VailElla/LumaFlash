@@ -186,6 +186,8 @@ def identify(info: dict) -> dict:
     did, digest = info["id"], info.get("sha256", info.get("original_sha256"))
     target = TARGETS.get(did)
     registered = did in devices.DEVICE_IDS
+    local = info.get("firmware") or {}
+    observed = local.get("sha256_actual", local.get("sha256"))
     reason = None
     if not registered:
         reason = "unregistered"
@@ -193,6 +195,8 @@ def identify(info: dict) -> dict:
         reason = "unreviewed"
     elif digest != target.sha256:
         reason = "digest_mismatch"
+    elif local.get("present") and (observed != digest or local.get("matches") is False):
+        reason = "file_mismatch"
     elif ("image" in info and GENERATIONS.get(PurePath(str(info["image"])).suffix.lower()) != target.generation
           or info.get("generation", target.generation) != target.generation):
         reason = "generation_mismatch"
@@ -220,7 +224,8 @@ def verified(identity: dict) -> bool:
     """Recheck a serialized host. Never trust a cached matched bit on its own."""
     did = identity.get("target_id")
     pin = TARGETS.get(did)
-    return (identity.get("matched") is True and pin is not None and did in devices.DEVICE_IDS
+    return (identity.get("matched") is True and identity.get("reason") is None
+            and pin is not None and did in devices.DEVICE_IDS
             and identity.get("input_sha256") == pin.sha256
             and identity.get("input_version") == pin.version
             and identity.get("generation") == pin.generation

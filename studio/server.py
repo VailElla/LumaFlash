@@ -191,8 +191,10 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
     """Describe declared controls only. Free-form notes are never capability flags."""
     opts = {o["id"]: o for o in info.get("options", ()) if isinstance(o, dict) and o.get("id")}
     usage = info.get("usage") or {}
-    caps = info.get("capabilities") or catalog.capabilities(
-        device_id, {k: v.get("default") for k, v in opts.items()})
+    caps = info.get("capabilities") or feature_config.project(dict(info, id=device_id))["capabilities"]
+    if not caps["registered"]:
+        return {"added_features": [], "original_impact": "版本未核实，保留构建说明。",
+                "zero_impact": False, "toggle": "", "persistence": ""}
     features = []
 
     def add(name, effect):
@@ -204,7 +206,7 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
         else:
             add("KEY ON/OFF", "配对、频道、无线 ID 与机位编号分别设置。")
     if "anti_replay" in opts:
-        add("抗重放", "两端选择相同的无线模式。普通模式混用时关闭抗重放。")
+        add("抗重放", caps["radio"]["ar_limit"] or "两端选择相同的无线模式。普通模式混用时关闭抗重放。")
     if set(opts) & feature_config.POWER_FIELDS:
         add("手动功率范围", "原生下限随机型不同。主控显示分组请求值，各灯按自身范围和保护条件执行。")
     if caps["preset_capacity"]:
@@ -241,6 +243,14 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
             "persistence": str(usage.get("persistence") or "")}
 
 
+def _local_declaration(device_id, mod):
+    info = dict(mod.DEVICE, id=device_id)
+    present, size, actual = _cached_file_sha256(_resolve(info.get("image", "")))
+    info["firmware"] = {"present": present, "size": size, "sha256": actual,
+                        "matches": bool(present and actual and actual == info.get("sha256"))}
+    return info
+
+
 def _device_rows() -> list[dict]:
     sources = fw_fetcher.get_sources()
     rows = []
@@ -251,13 +261,11 @@ def _device_rows() -> list[dict]:
             mod = None
         if mod is None:
             continue
-        info = feature_config.project(dict(mod.DEVICE, id=device_id))
+        info = feature_config.project(_local_declaration(device_id, mod))
         fb = _FALLBACK_META.get(device_id, {})
         image = info.get("image", "")
         abs_path = _resolve(image)
-        present, size, actual = _cached_file_sha256(abs_path)
         expected = info.get("sha256")
-        matches = bool(present and expected and actual == expected)
         src_entry = sources.get(device_id) or {}
         src_urls = [u for u in (src_entry.get("urls") or []) if isinstance(u, str) and u.strip()]
         src_page = src_entry.get("page_url") or ""
@@ -279,11 +287,8 @@ def _device_rows() -> list[dict]:
             "out_size": info.get("out_size"),
             "original_sha256": expected,
             "firmware": {
-                "present": present,
+                **info["firmware"],
                 "path": _rel(abs_path),
-                "size": size,
-                "sha256": actual,
-                "matches": matches,
                 "fetchable": fetchable,
                 "official_url": official_url,
             },
@@ -1828,7 +1833,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(did, str) or did not in _device_ids():
                 raise ApiError("未知设备")
             try:
-                preview = feature_config.preview_request(_load_device(did).DEVICE, body)
+                preview = feature_config.preview_request(_local_declaration(did, _load_device(did)), body)
             except common.PatchError as exc:
                 raise ApiError(str(exc)) from exc
             self._send_json({"ok": True, **preview})

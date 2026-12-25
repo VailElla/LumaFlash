@@ -84,6 +84,8 @@ def power_axis(info: dict, axis: str, request: str) -> dict:
     if axis not in AXES or value not in AXES[axis]:
         raise common.PatchError(f"无效功率选项 {axis}={value}")
     specs = {o["id"]: o for o in info.get("options", ()) if isinstance(o, dict) and o.get("id")}
+    if ("sha256" in info or "original_sha256" in info) and not target_identity.identify(info)["matched"]:
+        return {"requested": value, "actual": None, "status": "unmapped", "patch": {}}
     if axis == "min_power":
         patch, actual = _minimum(info.get("id", ""), specs, value)
     else:
@@ -151,13 +153,13 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
     for key, value in requested.items():
         state = "selected" if key in explicit else "default"
         effective, reason, via = normalized[key], "", []
-        if effective != value:
+        if not did:
+            state, effective, reason = "unverified", None, "底包未核实，仅保留构建选择"
+        elif effective != value:
             state = "derived"
             via = [o["id"] for o in info["options"] if key in o.get("implies", ())
                    and common._is_option_active(o, normalized[o["id"]])]
             reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
-        elif not did:
-            state, effective, reason = "unverified", None, "底包未核实，仅保留构建选择"
         elif catalog.id_switch(did, normalized) and key in catalog.MODE_DEPENDENT:
             state, effective, reason, via = "unavailable", None, "ID=99 兼容模式不使用此项", ["mode"]
         elif key == "ui_redesign":
