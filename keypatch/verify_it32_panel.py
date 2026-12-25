@@ -280,6 +280,30 @@ class Panel(unittest.TestCase):
                     )
                 )
 
+    def test_standard_label_geometry(self):
+        for d, lv_get_glyph, font in (("it32", 0x080479D8, 0x08096C2C),
+                                      ("it32r", 0x08047960, 0x080A197C)):
+            with self.subTest(device=d):
+                _, image = pair(d)
+                q = Board(d, image)
+                offset = q.s.standard_label_offset
+                label = image[offset:offset + 10]
+                self.assertEqual(label, "仅STD".encode().ljust(10, b"\0"))
+                width = 0
+                for char in label.rstrip(b"\0").decode():
+                    buf = 0x2001D000
+                    q.u.mem_write(buf, bytes(32))
+                    self.assertTrue(q.call(lv_get_glyph, font, buf, ord(char), 0, count=8000) & 255)
+                    advance, w, h = struct.unpack("<HHH", q.u.mem_read(buf + 4, 6))
+                    self.assertTrue(0 < w <= advance and 0 < h <= 17)
+                    width += advance
+                self.assertEqual(width, 51)
+                body = bytearray(image[:q.s.payload_size])
+                body[offset] ^= 1
+                edited = cm.container.build(bytes(body), q.s.embedded_name)
+                checks = load(d).verify(edited, 0x5261)
+                self.assertTrue(any(not ok and "TTL 接收模式标签" in msg for ok, msg in checks))
+
     def test_rows(self):
         for d, images in panel.IMAGES.items():
             before, after = pair(d)

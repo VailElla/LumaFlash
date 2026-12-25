@@ -1433,6 +1433,7 @@ class IT30ProSpec:
     id_ram_addr: int | None = None
     x5_subs: tuple[X5SubSpec, ...] = ()
     ext: ITExtSpec | None = None
+    standard_label_offset: int | None = None
 
 
 # ==============================================================================
@@ -7310,6 +7311,17 @@ def _plan_it(
     if spec.x5_subs:
         from . import shoot_x5
         patches.extend(shoot_x5.patches(spec, BASE))
+
+    # These panels use a small 17 px font. The four glyphs advance 17+12+9+13 px,
+    # exactly the width of the previous three-character label. Keep adjacent strings fixed.
+    if spec.standard_label_offset is not None:
+        offset = spec.standard_label_offset
+        if orig_payload is None:
+            raise ValueError("Local input required to check the TTL menu label")
+        old = orig_payload[offset:offset + 10]
+        if hashlib.sha256(old).hexdigest() != "2a6ea32c41d5883a1f13cfaed16829cadfde911d175df1cadf9e2d55ffcf8d1b":
+            raise ValueError("Unexpected TTL menu resource")
+        patches.append((offset, old, "仅STD".encode().ljust(10, b"\0"), "TTL 接收模式标签"))
 
     patches.extend(ext_patches)
     extended = (opts or {}).get("unlock_1024") or spec.device_id in ("it32", "it32r")

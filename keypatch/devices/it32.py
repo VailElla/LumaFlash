@@ -82,6 +82,7 @@ DEVICE = {
 
 SPEC = IT30ProSpec(
     device_id='it32',
+    standard_label_offset=0x8abb3,
     model='iT32',
     version='V1.18',
     file_size=921640,
