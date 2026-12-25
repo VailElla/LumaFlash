@@ -26,6 +26,35 @@ def act(n, action, **kw):
 
 
 class Settings(unittest.TestCase):
+    def test_invalid_address_never_broadcasts_or_changes_state(self):
+        n = node()
+        for group in ("", "G", "AB", "NONE", None, False, 336, -2):
+            before = n.snapshot()
+            for action in ("set_power", "led_control", "touch_cycle_mode", "shutter_fire"):
+                with self.assertRaises(ValueError):
+                    act(n, action, group=group, power="1/1", dim=50)
+            with self.assertRaises(ValueError):
+                n.configure({"group": group})
+            after = n.snapshot()
+            for key in ("groups_state", "group", "power", "tx_count", "mode", "led_dim"):
+                self.assertEqual(before[key], after[key])
+        sent = n.perform_action("set_power", {"group": 0, "power": "1/8"})["tx_burst"]
+        self.assertTrue(sent and all(frame["payload"][1] == 0 for frame in sent))
+
+    def test_unrecognized_power_is_not_off_or_a_numeric_value(self):
+        n = node("v480s", group="A")
+        for raw in ("a90abc83", "a9ffbc00", "a910bcff"):
+            before = n.snapshot()
+            result = n.on_rf_receive({"decoded": protocol.decode_frame(raw), "payload_hex": raw,
+                                      "tx_label": "fixture", "sync_hex": "", "seq": 1})
+            self.assertEqual(result["effect"], "none")
+            self.assertEqual((n.snapshot()["mode"], n.snapshot()["power"]), (before["mode"], before["power"]))
+        result = n.on_rf_receive({"decoded": protocol.decode_frame("a90abc82"), "payload_hex": "a90abc82",
+                                  "tx_label": "fixture", "sync_hex": "", "seq": 2})
+        self.assertEqual(result["detail"]["requested_code"], 130)
+        self.assertEqual(result["detail"]["effective_code"], 255)
+        self.assertIsNone(result["detail"]["actual_code"])
+
     def test_partial_edits_are_atomic(self):
         n = node(options={"native_ttl": True, "tx_id": "2"})
         n.configure({"options": {"touch_ui": False}})

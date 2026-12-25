@@ -82,6 +82,17 @@ def group_address(group: str) -> int:
     return Group.from_label(group).address()
 
 
+def target_label(value, *, allow_all=True) -> str:
+    """Normalize an explicit UI selection. Omitted fields are handled by the caller."""
+    if type(value) is int and 0 <= value <= 9:
+        value = str(value)
+    if isinstance(value, str):
+        value = value.strip().upper()
+    group = Group.from_label("ALL" if value == "*" else value)
+    group.address(allow_all=allow_all)
+    return group.label
+
+
 def validate_manual(code: int) -> int:
     if type(code) is not int or (not 0 <= code <= MAX_ATTENUATION and code not in (OFF, OVERDRIVE)):
         raise ValueError("Invalid M command")

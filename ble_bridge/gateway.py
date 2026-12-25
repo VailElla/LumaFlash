@@ -141,6 +141,12 @@ _SYNC_MODE_TO_ENUM: Dict[str, FlashSyncMode] = {
 }
 
 
+def parse_group_byte(value: Any) -> int:
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    return x3pro_uart.radio.Group.from_wire(value).address()
+
+
 def parse_brand_mask(val: Any) -> int:
     if isinstance(val, int):
         return val & 0xFF
@@ -213,7 +219,7 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
         base_dim = int(fsc.get("base_dim", 0))
         base_cct = kelvin_to_cct_100k(int(fsc.get("base_cct_k", 5600)))
         flags = int(FlashSyncFlags.BLOCK_PREFLASH) if fsc.get("block_preflash", True) else 0
-        sync_gid = int(fsc.get("sync_gid", 0x0A))
+        sync_gid = parse_group_byte(fsc.get("sync_gid", 0x0A))
         sync = B5FlashSyncConfig(
             pulse_ticks=pulse_ticks,
             peak_dim=peak_dim,
@@ -264,7 +270,7 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
             step_idx = int(s.get("step_idx", idx))
             dur_ticks = ms_to_ticks(int(s.get("dur_ms", 500)))
             bmask = parse_brand_mask(s.get("brands", ["all_ble"]))
-            gid = int(s.get("gid", 0x0A))
+            gid = parse_group_byte(s.get("gid", 0x0A))
             mode = (
                 _MODE_NAME_TO_ENUM[str(s.get("mode", "CCT")).upper()]
                 if isinstance(s.get("mode"), str)
@@ -1089,7 +1095,11 @@ async def run_live_gateway(
             if frame.is_ack:
                 print(f"[X3Pro ACK] F0 {frame.cmd:02X}")
                 continue
-            obj = decode_ext_payload(frame)
+            try:
+                obj = decode_ext_payload(frame)
+            except ValueError:
+                # Malformed events are dropped without losing the rest of a burst.
+                continue
             if isinstance(obj, B8EventFlashPulse):
                 await _fanout(translator.translate_flash_pulse(obj))
             elif isinstance(obj, BAEventTimelineDrive):

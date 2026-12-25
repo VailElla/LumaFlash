@@ -258,7 +258,7 @@ X3P_API bool x3p_decode_b8_flash_pulse(const uint8_t *payload, uint8_t len, x3p_
     if (!payload || !out_evt || len != 9U) {
         return false;
     }
-    if (payload[1] > 1U || payload[4] > 100U) {
+    if (!x3p_is_target(payload[3]) || payload[1] > 1U || payload[4] > 100U) {
         return false;
     }
     out_evt->fire_cmd = payload[0];
@@ -295,7 +295,7 @@ X3P_API bool x3p_decode_ba_timeline_drive(const uint8_t *payload, uint8_t len, x
     if (!payload || !out_evt || len != 12U) {
         return false;
     }
-    if (payload[4] > 100U || payload[8] > 100U) {
+    if (!x3p_is_target(payload[2]) || payload[4] > 100U || payload[8] > 100U) {
         return false;
     }
     out_evt->step_idx = payload[0];
@@ -312,8 +312,13 @@ X3P_API bool x3p_decode_ba_timeline_drive(const uint8_t *payload, uint8_t len, x
     return (out_evt->hue <= 360U);
 }
 
+static bool valid_prop(uint8_t gid, uint8_t key, uint8_t value, uint8_t flags) {
+    if (flags & X3P_GPM_FLAG_SHORT_D5) return true; /* global short command, no group byte */
+    return x3p_is_target(gid) && (key != X3P_PROP_GRP_POWER || x3p_valid_power(value));
+}
+
 X3P_API bool x3p_decode_bb_group_prop(const uint8_t *payload, uint8_t len, x3p_evt_group_prop_mirror_t *out_evt) {
-    if (!payload || !out_evt || len != 4U) {
+    if (!payload || !out_evt || len != 4U || !valid_prop(payload[0], payload[1], payload[2], payload[3])) {
         return false;
     }
     out_evt->gid      = payload[0];
@@ -327,7 +332,8 @@ X3P_API bool x3p_decode_bc_group_bind(const uint8_t *payload, uint8_t len, x3p_c
     if (!payload || !out_cmd || len < 4U || len > 8U) {
         return false;
     }
-    if (payload[0] > X3P_BIND_OP_UNBIND || payload[3] > X3P_BIND_POLICY_HYBRID) {
+    if (payload[0] > X3P_BIND_OP_UNBIND || payload[3] > X3P_BIND_POLICY_HYBRID ||
+        (payload[1] > 15U && payload[1] != X3P_GID_NONE)) {
         return false;
     }
     memset(out_cmd, 0, sizeof(*out_cmd));
@@ -361,7 +367,8 @@ X3P_API size_t x3p_encode_b0_global(const x3p_cmd_b0_global_t *cmd, uint8_t *out
 }
 
 X3P_API size_t x3p_encode_b1_realtime(const x3p_cmd_b1_realtime_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->dim > 100U || cmd->cct_100k < 0x12U || cmd->cct_100k > 0x64U || cmd->mode > 3U) {
+    if (!cmd || !x3p_is_target(cmd->ch_grp) || cmd->dim > 100U || cmd->cct_100k < 0x12U ||
+        cmd->cct_100k > 0x64U || cmd->mode > 3U) {
         return 0;
     }
     uint8_t p[6] = {cmd->brand_mask, cmd->ch_grp, cmd->power_on ? 1U : 0U, cmd->dim, cmd->cct_100k, cmd->mode};
@@ -383,7 +390,7 @@ X3P_API size_t x3p_encode_b2_hsi_fx(const x3p_cmd_b2_hsi_fx_t *cmd, uint8_t *out
 }
 
 X3P_API size_t x3p_encode_b3_step(const x3p_cmd_b3_step_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->step_idx > 15U || cmd->mode > 3U || cmd->dim > 100U ||
+    if (!cmd || !x3p_is_target(cmd->gid) || cmd->step_idx > 15U || cmd->mode > 3U || cmd->dim > 100U ||
         cmd->hue > 360U || cmd->sat > 100U || cmd->dur_ticks == 0U) {
         return 0;
     }
@@ -421,7 +428,7 @@ X3P_API size_t x3p_encode_b4_ctrl(
 }
 
 X3P_API size_t x3p_encode_b5_sync_cfg(const x3p_cmd_b5_sync_cfg_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->pulse_ticks == 0U || cmd->peak_dim > 100U || cmd->base_dim > 100U ||
+    if (!cmd || !x3p_is_target(cmd->sync_gid) || cmd->pulse_ticks == 0U || cmd->peak_dim > 100U || cmd->base_dim > 100U ||
         cmd->peak_cct_100k < 0x12U || cmd->peak_cct_100k > 0x64U ||
         cmd->base_cct_100k < 0x12U || cmd->base_cct_100k > 0x64U) {
         return 0;
@@ -443,7 +450,7 @@ X3P_API size_t x3p_encode_b6_query(uint8_t query_type, uint8_t *out_buf, size_t 
 }
 
 X3P_API size_t x3p_encode_bb_group_prop(const x3p_evt_group_prop_mirror_t *evt, uint8_t *out_buf, size_t out_cap) {
-    if (!evt) {
+    if (!evt || !valid_prop(evt->gid, evt->prop_key, evt->prop_val, evt->flags)) {
         return 0;
     }
     uint8_t p[4] = {evt->gid, evt->prop_key, evt->prop_val, evt->flags};
@@ -451,7 +458,8 @@ X3P_API size_t x3p_encode_bb_group_prop(const x3p_evt_group_prop_mirror_t *evt, 
 }
 
 X3P_API size_t x3p_encode_bc_group_bind(const x3p_cmd_group_bind_sync_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->op > X3P_BIND_OP_UNBIND || cmd->sync_policy > X3P_BIND_POLICY_HYBRID) {
+    if (!cmd || cmd->op > X3P_BIND_OP_UNBIND || cmd->sync_policy > X3P_BIND_POLICY_HYBRID ||
+        (cmd->gid > 15U && cmd->gid != X3P_GID_NONE)) {
         return 0;
     }
     uint8_t p[8];
@@ -473,6 +481,18 @@ X3P_API size_t x3p_encode_bc_group_bind(const x3p_cmd_group_bind_sync_t *cmd, ui
 /* Godox 2.4G 组号 & 0xBC 功率码编解码工具                                     */
 /* ========================================================================= */
 
+X3P_API bool x3p_is_target(uint8_t gid) {
+    return gid <= 15U || gid == X3P_GID_ALL;
+}
+
+X3P_API bool x3p_selects(uint8_t target, uint8_t binding) {
+    return binding <= 15U && (target == X3P_GID_ALL || target == binding);
+}
+
+X3P_API bool x3p_valid_power(uint8_t raw) {
+    return raw <= 130U || raw == 0xFEU || raw == 0xFFU;
+}
+
 X3P_API int x3p_gid_to_idx(uint8_t gid) {
     if (gid >= 0x0AU && gid <= 0x0FU) {
         return (int)(gid - 0x0AU); /* 0..5 -> A..F */
@@ -480,7 +500,8 @@ X3P_API int x3p_gid_to_idx(uint8_t gid) {
     if (gid <= 0x09U) {
         return (int)(gid + 6U);    /* 6..15 -> 0..9 */
     }
-    return -1;
+    if (gid == X3P_GID_ALL) return X3P_INDEX_ALL;
+    return gid == X3P_GID_NONE ? X3P_INDEX_UNBOUND : X3P_INDEX_INVALID;
 }
 
 X3P_API uint8_t x3p_idx_to_gid(int idx) {
@@ -490,7 +511,8 @@ X3P_API uint8_t x3p_idx_to_gid(int idx) {
     if (idx >= 6 && idx < 16) {
         return (uint8_t)(idx - 6);
     }
-    return X3P_GID_NONE;
+    if (idx == X3P_INDEX_ALL) return X3P_GID_ALL;
+    return idx == X3P_INDEX_UNBOUND ? X3P_GID_NONE : X3P_GID_INVALID;
 }
 
 X3P_API const char *x3p_gid_label(uint8_t gid) {
@@ -505,7 +527,7 @@ X3P_API const char *x3p_gid_label(uint8_t gid) {
     if (gid == X3P_GID_ALL) {
         return "ALL";
     }
-    return "-";
+    return gid == X3P_GID_NONE ? "NONE" : "?";
 }
 
 X3P_API uint8_t x3p_godox_power_to_dim(uint8_t power_raw) {
@@ -518,7 +540,7 @@ X3P_API uint8_t x3p_godox_power_to_dim(uint8_t power_raw) {
     if (power_raw <= 0x82U) {
         return k_godox_pwr_to_dim[power_raw];
     }
-    return 1U;
+    return X3P_DIM_INVALID;
 }
 
 X3P_API uint8_t x3p_dim_to_godox_power(uint8_t dim) {
@@ -554,7 +576,7 @@ X3P_API size_t x3p_format_godox_power(uint8_t power_raw, char *out, size_t cap) 
     } else if (power_raw == 0xFEU) {
         n = snprintf(out, cap, "1.1/1");
     } else if (power_raw > 0x82U) {
-        n = snprintf(out, cap, "1/8192");
+        n = snprintf(out, cap, "?");
     } else {
         unsigned int q = (unsigned int)(power_raw / 10U);
         unsigned int rem = (unsigned int)(power_raw % 10U);

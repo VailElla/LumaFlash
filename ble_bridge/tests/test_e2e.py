@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import ctypes
+import csv
 import os
 import shutil
 import sqlite3
@@ -440,6 +441,50 @@ class Test01CrcUtils(unittest.TestCase):
 # =============================================================================
 
 class Test02X3ProUartProtocol(unittest.TestCase):
+    def test_address_and_power_vectors_on_host_and_bridge(self):
+        with (PROJECT_ROOT / "tests/vectors/radio.csv").open(encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 256)
+        with tempfile.TemporaryDirectory() as td:
+            lib, cleanup = _compile_and_load_c99_dll(Path(td))
+            try:
+                lib.x3p_gid_label.restype = ctypes.c_char_p
+                lib.x3p_selects.restype = ctypes.c_bool
+                lib.x3p_valid_power.restype = ctypes.c_bool
+                lib.x3p_godox_power_to_dim.restype = ctypes.c_uint8
+                lib.x3p_idx_to_gid.restype = ctypes.c_uint8
+                buf = ctypes.create_string_buffer(24)
+                for row in rows:
+                    raw, index = int(row["byte"]), int(row["index"])
+                    target = row["group_kind"] in ("single", "all")
+                    self.assertEqual(lib.x3p_gid_to_idx(raw), index)
+                    self.assertEqual(lib.x3p_gid_label(raw).decode(), row["group_label"])
+                    if target:
+                        self.assertEqual(lib.x3p_idx_to_gid(index), raw)
+                    for binding in (*range(16), 80, 254, 255):
+                        self.assertEqual(lib.x3p_selects(raw, binding),
+                                         binding < 16 and raw in (80, binding))
+                    pulse = bytes((9, 1, 15, raw, 50, 56, 18, 0, 1))
+                    self.assertEqual(lib.x3p_decode_b8_flash_pulse(pulse, 9, ctypes.byref(_X3PEvtFlashPulseC())), target)
+                    if target:
+                        self.assertEqual(x3pro_uart.B8EventFlashPulse.from_payload(pulse).gid, raw)
+                    else:
+                        with self.assertRaises(ValueError):
+                            x3pro_uart.B8EventFlashPulse.from_payload(pulse)
+                    self.assertEqual(lib.x3p_valid_power(raw), row["power_kind"] != "invalid")
+                    self.assertEqual(lib.x3p_godox_power_to_dim(raw), int(row["light_percent"] or 255))
+                    lib.x3p_format_godox_power(raw, buf, 24)
+                    self.assertEqual(buf.value.decode(), row["power_label"])
+                    self.assertEqual(x3pro_uart.format_godox_power(raw), row["power_label"])
+                    if row["power_kind"] == "invalid":
+                        with self.assertRaises(ValueError):
+                            x3pro_uart.BBGroupPropMirror(10, 0xBC, raw)
+                for bad in (True, 0.5, -1, 80, 255, 336):
+                    with self.assertRaises(ValueError):
+                        x3pro_uart.build_original_a1(raw_group=bad, mode=1, power_wire=100)
+            finally:
+                cleanup()
+
     def test_original_factory_frames(self) -> None:
         self.assertEqual(x3pro_uart.build_reset_ble_binding(), x3pro_uart.RAW_CMD_RESET_BLE)
         self.assertEqual(x3pro_uart.build_query_ble_name(), x3pro_uart.RAW_CMD_QUERY_NAME)

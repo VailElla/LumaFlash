@@ -311,7 +311,9 @@ def encode_short_frame(cmd: int, arg0: int = 0, arg1: int = 0, length: int = 4) 
 
 def encode_prop_frame(group: str | int, prop_key: int, prop_val: int) -> bytes:
     """构造 0xA9 属性帧：[0xA9, group_byte, prop_key, prop_val]。"""
-    return bytes([0xA9, encode_group_byte(group), prop_key & 0xFF, prop_val & 0xFF])
+    if prop_key == PROP_POWER:
+        radio.validate_manual(prop_val)
+    return bytes([0xA9, encode_group_byte(group), prop_key, prop_val])
 
 
 def encode_power_frame(group: str | int, power: str | int) -> bytes:
@@ -388,9 +390,14 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         else:
             summary = "组 %s %s = 0x%02X [%s]" % (grp, key_zh, pval, spaced)
             effect = "power_sync"
+        address = radio.Group.from_wire(raw[1])
+        if address.kind not in (radio.GroupKind.SINGLE, radio.GroupKind.ALL):
+            effect = "none"
         return {
             "raw_hex": raw_hex,
             "kind": "prop",
+            "group_kind": address.kind.value,
+            "power_kind": radio.power_kind(pval) if pkey == PROP_POWER else None,
             "frame_type": "0xA9",
             "cmd": None,
             "cmd_int": None,
@@ -417,7 +424,8 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         "effect_hint": "none",
         "arg0": 0,
         "arg1": 0,
-        "group": "ALL",
+        "group": None,
+        "group_kind": "invalid",
         "prop_key": None,
         "prop_val": None,
         "power": None,

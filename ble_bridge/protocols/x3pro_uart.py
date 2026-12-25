@@ -147,14 +147,12 @@ _GODOX_PWR_TO_DIM = (
 
 def godox_power_to_dim(power_raw: int) -> int:
     """Godox 0xBC 手动功率码 (0x00=1/1..0x82=1/8192, 0xFE=1.1/1, 0xFF=OFF) -> 常亮灯亮度 (0..100%)。"""
-    p = power_raw & 0xFF
+    p = radio.validate_manual(power_raw)
     if p == 0xFF:
         return 0
     if p == 0xFE:
         return 100
-    if p <= 0x82:
-        return _GODOX_PWR_TO_DIM[p]
-    return 1
+    return _GODOX_PWR_TO_DIM[p]
 
 
 def dim_to_godox_power(dim: int) -> int:
@@ -436,8 +434,10 @@ def build_original_a1(
     led_cct_100k: Optional[int] = None,
 ) -> bytes:
     """原版 0xA1 单组参数帧（7B 标准 / 10B C_v1.22+回移植扩展）。"""
+    group = radio.Group.from_wire(raw_group)
+    radio.validate_manual(power_wire)
     payload = bytearray([
-        raw_group & 0x0F,
+        group.address(allow_all=False),
         mode & 0x03,
         power_wire & 0xFF,
         modeling_intensity & 0xFF,
@@ -514,6 +514,9 @@ class B1RealtimeLightCtrl:
     dim: int
     cct_100k: int = 0x38
     mode: int = int(LightMode.CCT)
+
+    def __post_init__(self):
+        radio.Group.from_wire(self.ch_grp).address()
 
     def to_payload(self) -> bytes:
         if self.power_on not in (0, 1):
@@ -601,6 +604,9 @@ class B3TimelineWriteStep:
     flags: int = 0
     fx_grp: int = 0
     fx_sub: int = 0
+
+    def __post_init__(self):
+        radio.Group.from_wire(self.gid).address()
 
     def to_payload(self, *, length: int = 14) -> bytes:
         if length not in (12, 13, 14):
@@ -712,6 +718,10 @@ class B5FlashSyncConfig:
     flags: int = int(FlashSyncFlags.BLOCK_PREFLASH)
     sync_gid: Optional[int] = 0x0A
 
+    def __post_init__(self):
+        if self.sync_gid is not None:
+            radio.Group.from_wire(self.sync_gid).address()
+
     def to_payload(self) -> bytes:
         if not (1 <= self.pulse_ticks <= 0xFFFF):
             raise ValueError(f"pulse_ticks 必须为 1..65535，实际 {self.pulse_ticks}")
@@ -783,6 +793,9 @@ class B8EventFlashPulse:
     cct_100k: int
     pulse_ticks: int
     mode: int = 1
+
+    def __post_init__(self):
+        radio.Group.from_wire(self.gid).address()
 
     def to_payload(self) -> bytes:
         if self.phase not in (0, 1):
@@ -879,6 +892,9 @@ class BAEventTimelineDrive:
     fx_sub: int = 0
     flags: int = 0
 
+    def __post_init__(self):
+        radio.Group.from_wire(self.gid).address()
+
     def to_payload(self) -> bytes:
         if not (0 <= self.step_idx <= 15 or self.step_idx == 0xFF):
             raise ValueError(f"step_idx 须为 0..15 或 0xFF，实际 {self.step_idx}")
@@ -927,6 +943,12 @@ class BBGroupPropMirror:
     prop_val: int = 0
     flags: int = 0
 
+    def __post_init__(self):
+        if not self.flags & 1:
+            radio.Group.from_wire(self.gid).address()
+            if self.prop_key == radio.POWER:
+                radio.validate_manual(self.prop_val)
+
     def to_payload(self) -> bytes:
         return struct.pack(
             "<BBBB",
@@ -960,6 +982,10 @@ class BCGroupBindSync:
     brand_mask: Optional[int] = None
     mesh_dst: Optional[int] = None
     flags: Optional[int] = None
+
+    def __post_init__(self):
+        if radio.Group.from_wire(self.gid).kind not in (radio.GroupKind.SINGLE, radio.GroupKind.UNBOUND):
+            raise ValueError("A binding needs one group or NONE")
 
     def to_payload(self) -> bytes:
         if self.op not in tuple(GroupBindOp):

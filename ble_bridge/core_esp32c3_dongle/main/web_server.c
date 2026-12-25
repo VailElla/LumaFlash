@@ -96,11 +96,11 @@ static uint8_t parse_gid_json(const cJSON *v) {
     }
     if (cJSON_IsNumber(v)) {
         int iv = v->valueint;
-        if (iv >= 0 && iv <= 255) {
+        if (v->valuedouble == iv && iv >= 0 && iv <= 255) {
             return (uint8_t)iv;
         }
     }
-    return X3P_GID_NONE;
+    return X3P_GID_INVALID;
 }
 
 static uint8_t parse_policy_json(const cJSON *v, uint8_t fallback) {
@@ -468,6 +468,12 @@ static esp_err_t handle_post_group(httpd_req_t *req) {
         return send_ok_json(req, true, NULL);
     }
 
+    cJSON *power = cJSON_GetObjectItem(j, "power_raw");
+    if (power && (!cJSON_IsNumber(power) || power->valuedouble != power->valueint ||
+                  power->valueint < 0 || power->valueint > 255 || !x3p_valid_power((uint8_t)power->valueint))) {
+        cJSON_Delete(j);
+        return send_ok_json(req, false, "invalid manual power");
+    }
     cJSON *jpol = cJSON_GetObjectItem(j, "sync_policy");
     bool has_state_fields = false;
     if (jpol) {
@@ -782,12 +788,15 @@ static esp_err_t handle_post_flash(httpd_req_t *req) {
     bool updated = false;
     bool save = false;
     bool save_only = false;
-    uint8_t gid = X3P_GID_ALL;
+    uint8_t gid = X3P_GID_INVALID;
 
     cJSON *v;
     if ((v = cJSON_GetObjectItem(j, "gid"))) {
-        uint8_t g = parse_gid_json(v);
-        if (g != X3P_GID_NONE) gid = g;
+        gid = parse_gid_json(v);
+        if (!x3p_is_target(gid)) {
+            cJSON_Delete(j);
+            return send_ok_json(req, false, "invalid gid");
+        }
     }
     if ((v = cJSON_GetObjectItem(j, "pulse_ms")) && cJSON_IsNumber(v))   { cfg.pulse_ms = (uint16_t)v->valueint; updated = true; }
     if ((v = cJSON_GetObjectItem(j, "peak_dim")) && cJSON_IsNumber(v))   { cfg.peak_dim = (uint8_t)v->valueint; updated = true; }
@@ -800,6 +809,7 @@ static esp_err_t handle_post_flash(httpd_req_t *req) {
     if ((v = cJSON_GetObjectItem(j, "save_only")) && cJSON_IsBool(v))    { save_only = cJSON_IsTrue(v); }
     cJSON_Delete(j);
 
+    if (!save_only && !x3p_is_target(gid)) return send_ok_json(req, false, "missing gid");
     if (updated || save) {
         ble_engine_set_flash_cfg(&cfg, save);
     }
@@ -835,7 +845,7 @@ static esp_err_t handle_post_prog(httpd_req_t *req) {
             if (idx >= 0 && idx < MAX_TIMELINE_STEPS) {
                 timeline_step_t st = {
                     .brand_mask = DEFAULT_BRAND_MASK,
-                    .gid        = X3P_GID_ALL,
+                    .gid        = parse_gid_json(cJSON_GetObjectItem(j, "gid")),
                     .mode       = X3P_MODE_CCT,
                     .dim        = 80U,
                     .kelvin     = 5600U,
@@ -846,9 +856,9 @@ static esp_err_t handle_post_prog(httpd_req_t *req) {
                     .fx_grp     = 1U,
                     .fx_sub     = 1U,
                 };
-                if ((v = cJSON_GetObjectItem(j, "gid"))) {
-                    uint8_t g = parse_gid_json(v);
-                    if (g != X3P_GID_NONE) st.gid = g;
+                if (!x3p_is_target(st.gid)) {
+                    cJSON_Delete(j);
+                    return send_ok_json(req, false, "invalid gid");
                 }
                 st.mode = parse_mode_json(cJSON_GetObjectItem(j, "mode"), st.mode);
                 if ((v = cJSON_GetObjectItem(j, "dim")) && cJSON_IsNumber(v))    st.dim = (uint8_t)v->valueint;

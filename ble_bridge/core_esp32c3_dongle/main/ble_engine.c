@@ -217,7 +217,7 @@ const char *dongle_policy_name(uint8_t policy) {
 }
 
 uint8_t dongle_parse_gid_str(const char *str) {
-    if (!str || !str[0]) return X3P_GID_NONE;
+    if (!str || !str[0]) return X3P_GID_INVALID;
     if (strcasecmp(str, "ALL") == 0) return X3P_GID_ALL;
     if (strcasecmp(str, "NONE") == 0 || strcmp(str, "-") == 0) return X3P_GID_NONE;
     if (str[1] == '\0') {
@@ -226,6 +226,7 @@ uint8_t dongle_parse_gid_str(const char *str) {
         if (c >= '0' && c <= '9') return (uint8_t)(c - '0');
     }
     char *end = NULL;
+    if (!isdigit((unsigned char)str[0])) return X3P_GID_INVALID;
     unsigned long v = strtoul(str, &end, 0);
     if (end && *end == '\0' && v <= 0xFFUL) {
         uint8_t g = (uint8_t)v;
@@ -233,7 +234,7 @@ uint8_t dongle_parse_gid_str(const char *str) {
             return g;
         }
     }
-    return X3P_GID_NONE;
+    return X3P_GID_INVALID;
 }
 
 void dongle_format_mac(const uint8_t val[6], char out[18]) {
@@ -826,6 +827,7 @@ static void send_light_to_binding_item(const light_group_binding_t *b,
 }
 
 static void dispatch_group_state_internal(uint8_t target_gid) {
+    if (!x3p_is_target(target_gid)) return;
     light_group_binding_t bsnap[MAX_GROUP_BINDINGS];
     light_group_state_t   gsnap[NUM_LIGHT_GROUPS];
     uint8_t cfg_base_dim = 25U;
@@ -836,10 +838,8 @@ static void dispatch_group_state_internal(uint8_t target_gid) {
     cfg_base_dim = s_flash_cfg.base_dim;
     xSemaphoreGive(s_mux);
 
-    bool all = (target_gid == X3P_GID_ALL || target_gid == X3P_GID_NONE);
     for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-        if (!bsnap[i].valid || bsnap[i].gid == X3P_GID_NONE) continue;
-        if (!all && bsnap[i].gid != target_gid) continue;
+        if (!bsnap[i].valid || !x3p_selects(target_gid, bsnap[i].gid)) continue;
 
         int gidx = x3p_gid_to_idx(bsnap[i].gid);
         if (gidx < 0 || gidx >= NUM_LIGHT_GROUPS) continue;
@@ -890,6 +890,7 @@ static void sync_single_peer_internal(const uint8_t mac[6]) {
 /* ========================================================================= */
 
 static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
+    if (!evt || !x3p_is_target(evt->gid) || evt->phase > 1U) return;
     bool rising = (evt->phase == 1U);
     uint16_t kelvin = (evt->cct_100k >= 0x12U) ? (uint16_t)evt->cct_100k * 100U : 5600U;
     uint8_t buf[32];
@@ -909,11 +910,10 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
     }
 
     /* 检查是否走「按引闪器组别绑定精准爆闪」路径 */
-    bool target_all = (evt->gid == X3P_GID_NONE || evt->gid == X3P_GID_ALL);
+    bool target_all = evt->gid == X3P_GID_ALL;
     int matched_bindings = 0;
     for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-        if (!bsnap[i].valid || bsnap[i].gid == X3P_GID_NONE) continue;
-        if (!target_all && bsnap[i].gid != evt->gid) continue;
+        if (!bsnap[i].valid || !x3p_selects(evt->gid, bsnap[i].gid)) continue;
         if (bsnap[i].sync_policy != SYNC_POLICY_FLASH_SYNC &&
             bsnap[i].sync_policy != SYNC_POLICY_HYBRID_BOTH) {
             continue;
@@ -955,7 +955,7 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
     /* 若指定了单组且该组无闪光策略绑定灯，不做全局误闪；仅在全局且无任何绑定时兼容回退 */
     bool any_binding_exists = false;
     for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-        if (bsnap[i].valid && bsnap[i].gid != X3P_GID_NONE) {
+        if (bsnap[i].valid) {
             any_binding_exists = true;
             break;
         }
@@ -1029,6 +1029,7 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 }
 
 static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt) {
+    if (!evt || !x3p_is_target(evt->gid)) return;
     uint16_t kelvin = (evt->cct_100k >= 0x12U) ? (uint16_t)evt->cct_100k * 100U : 5600U;
     uint8_t buf[32];
 
@@ -1036,7 +1037,6 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
     int gidx = x3p_gid_to_idx(evt->gid);
     if (gidx >= 0 && gidx < NUM_LIGHT_GROUPS) {
         light_group_binding_t bsnap[MAX_GROUP_BINDINGS];
-        int bound_cnt = 0;
 
         xSemaphoreTake(s_mux, portMAX_DELAY);
         light_group_state_t *g = &s_groups[gidx];
@@ -1056,16 +1056,13 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
 
         for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
             if (bsnap[i].valid && bsnap[i].gid == evt->gid) {
-                bound_cnt++;
                 send_light_to_binding_item(
                     &bsnap[i], evt->mode, evt->dim, kelvin,
                     evt->hue, evt->sat, evt->fx_grp, evt->fx_sub, false
                 );
             }
         }
-        if (bound_cnt > 0) {
-            return;
-        }
+        return; /* An empty addressed group must not reach the broadcast path. */
     } else if (evt->gid == X3P_GID_ALL) {
         light_group_binding_t bsnap[MAX_GROUP_BINDINGS];
         int bound_cnt = 0;
@@ -1073,8 +1070,9 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
         memcpy(bsnap, s_bindings, sizeof(bsnap));
         xSemaphoreGive(s_mux);
         for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-            if (bsnap[i].valid && bsnap[i].gid != X3P_GID_NONE) {
+            if (bsnap[i].valid) {
                 bound_cnt++;
+                if (!x3p_selects(evt->gid, bsnap[i].gid)) continue;
                 send_light_to_binding_item(
                     &bsnap[i], evt->mode, evt->dim, kelvin,
                     evt->hue, evt->sat, evt->fx_grp, evt->fx_sub, false
@@ -1084,9 +1082,11 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
         if (bound_cnt > 0) {
             return;
         }
+    } else {
+        return;
     }
 
-    /* 传统全品牌广播派发 */
+    /* 仅明确的 ALL 且无绑定记录时沿用全品牌广播。 */
     if (evt->brand_mask & X3P_BRAND_MASK_GODOX_MESH) {
         size_t n = 0;
         if (evt->mode == X3P_MODE_OFF || evt->dim == 0U) {
@@ -2266,7 +2266,7 @@ static void sync_group_to_x3_uart(const light_group_state_t *g) {
 
 esp_err_t ble_engine_set_group_state(uint8_t gid, const light_group_state_t *st, bool sync_to_x3) {
     int idx = x3p_gid_to_idx(gid);
-    if (idx < 0 || idx >= NUM_LIGHT_GROUPS || !st) {
+    if (idx < 0 || idx >= NUM_LIGHT_GROUPS || !st || !x3p_valid_power(st->power_raw)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -2486,7 +2486,7 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
     msg.type = WORK_DISPATCH_LIGHT;
     msg.u.tl_evt.step_idx   = 0xFFU;
     msg.u.tl_evt.brand_mask = clamped.brand_mask;
-    msg.u.tl_evt.gid        = X3P_GID_NONE;
+    msg.u.tl_evt.gid        = X3P_GID_ALL;
     msg.u.tl_evt.mode       = clamped.mode;
     msg.u.tl_evt.dim        = clamped.dim;
     msg.u.tl_evt.cct_100k   = (uint8_t)(clamped.kelvin / 100U);
@@ -2503,7 +2503,7 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
         uint8_t tx[24];
         x3p_cmd_b1_realtime_t b1 = {
             .brand_mask = clamped.brand_mask,
-            .ch_grp     = X3P_GID_NONE,
+            .ch_grp     = X3P_GID_ALL,
             .power_on   = (clamped.mode != X3P_MODE_OFF && clamped.dim > 0U) ? 1U : 0U,
             .dim        = clamped.dim,
             .cct_100k   = (uint8_t)(clamped.kelvin / 100U),
@@ -2561,6 +2561,7 @@ esp_err_t ble_engine_set_flash_cfg(const flash_sync_cfg_t *cfg, bool save_nvs) {
 }
 
 void ble_engine_trigger_group_flash(uint8_t gid, uint16_t override_ms) {
+    if (!x3p_is_target(gid)) return;
     flash_sync_cfg_t cfg;
     xSemaphoreTake(s_mux, portMAX_DELAY);
     cfg = s_flash_cfg;
@@ -2630,7 +2631,7 @@ void ble_engine_prog_set_running(bool play) {
 }
 
 void ble_engine_prog_write_step(uint8_t step_idx, const timeline_step_t *step) {
-    if (step_idx >= MAX_TIMELINE_STEPS || !step) return;
+    if (step_idx >= MAX_TIMELINE_STEPS || !step || !x3p_is_target(step->gid)) return;
     timeline_step_t s = *step;
     if (s.brand_mask == 0U) s.brand_mask = DEFAULT_BRAND_MASK;
     if (s.dim > 100U) s.dim = 100U;
@@ -2776,6 +2777,8 @@ static void handle_group_prop_mirror_internal(const x3p_evt_group_prop_mirror_t 
     }
 
     /* 0xA9 组属性镜像 */
+    if (!x3p_is_target(evt->gid) ||
+        (evt->prop_key == X3P_PROP_GRP_POWER && !x3p_valid_power(evt->prop_val))) return;
     xSemaphoreTake(s_mux, portMAX_DELAY);
     if (evt->gid == X3P_GID_ALL) {
         for (int i = 0; i < NUM_LIGHT_GROUPS; ++i) {
@@ -2968,6 +2971,7 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
         case X3P_CMD_REALTIME_LIGHT_CTRL: /* 0xB1 */
             if (frame->len == 6U) {
                 uint8_t ch_grp = frame->payload[1];
+                if (!x3p_is_target(ch_grp)) break;
                 if (x3p_gid_to_idx(ch_grp) >= 0) {
                     light_group_state_t g;
                     if (ble_engine_get_group(ch_grp, &g)) {
@@ -3010,7 +3014,7 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
             break;
 
         case X3P_CMD_TIMELINE_WRITE_STEP: /* 0xB3 */
-            if (frame->len >= 12U) {
+            if (frame->len >= 12U && x3p_is_target(frame->payload[2])) {
                 timeline_step_t st = {
                     .brand_mask = frame->payload[1] ? frame->payload[1] : DEFAULT_BRAND_MASK,
                     .gid        = frame->payload[2],
@@ -3047,7 +3051,7 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
             break;
 
         case X3P_CMD_FLASH_SYNC_CFG: /* 0xB5 */
-            if (frame->len >= 7U) {
+            if (frame->len == 7U || (frame->len == 8U && x3p_is_target(frame->payload[7]))) {
                 flash_sync_cfg_t cfg;
                 ble_engine_get_flash_cfg(&cfg);
                 uint16_t pticks = (uint16_t)frame->payload[0] | ((uint16_t)frame->payload[1] << 8);

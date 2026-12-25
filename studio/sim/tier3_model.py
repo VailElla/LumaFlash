@@ -141,15 +141,9 @@ def infer_stock_fw_version(info: dict[str, Any] | None, fallback: str = "") -> s
 
 def normalize_node_group(group: Any, *, is_trigger: bool = False) -> str:
     """将分组规范化为Godox 16 分组 A..F / 0..9 或（引闪器）ALL。"""
-    default_g = "ALL" if is_trigger else "A"
-    g = str(group if group is not None else default_g).strip().upper()
-    if g == "*":
-        g = "ALL"
-    if g in TRIGGER_GROUPS:
-        return g
-    if g == "ALL" and is_trigger:
-        return "ALL"
-    return default_g
+    if group is None:
+        return "ALL" if is_trigger else "A"
+    return protocol.radio.target_label(group, allow_all=is_trigger)
 
 
 def get_group_color(group: str | None) -> str:
@@ -848,8 +842,8 @@ class BaseSimNode:
                 if cfg["ttl_protocol"] != self.ttl_protocol and not shooting.can_select(self, "tx"):
                     raise ValueError("当前构建没有发射协议入口")
                 self.ttl_protocol = cfg["ttl_protocol"]
-            if "group" in cfg and cfg["group"] is not None:
-                self.group = normalize_node_group(cfg["group"], is_trigger=(self.kind == "trigger"))
+            if "group" in cfg:
+                self.group = protocol.radio.target_label(cfg["group"], allow_all=self.kind == "trigger")
             bounds_changed = False
             if "min_power" in cfg and cfg["min_power"] is not None:
                 self.min_power_tenths = protocol.parse_power(cfg["min_power"])
@@ -1079,6 +1073,10 @@ class BaseSimNode:
         """执行设备动作，返回 {"result": {...}, "tx_burst": [...]}。"""
         act = str(action or "").strip().lower()
         p = dict(params or {})
+        # Reject a malformed explicit target before editing any local state or
+        # emitting the first frame of a compound action. Numeric group 0 is valid.
+        if "group" in p:
+            p["group"] = protocol.radio.target_label(p["group"])
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
 
@@ -1443,8 +1441,6 @@ class BaseSimNode:
                 step_val = p.get("power", p.get("value", self.power_tenths))
                 self.power_tenths = _clamp_in_bounds(protocol.parse_power(step_val), self.min_power_tenths, self.max_power_tenths)
                 target_grp = str(p.get("group") or ("ALL" if self.kind == "trigger" else self.group)).strip().upper()
-                if target_grp not in TRIGGER_GROUPS and target_grp != "ALL":
-                    target_grp = "ALL" if self.kind == "trigger" else self.group
                 result["power"] = protocol.format_power(self.power_tenths)
                 result["power_tenths"] = self.power_tenths
                 if self.kind == "trigger":
@@ -1902,24 +1898,30 @@ class BaseSimNode:
                 effect = "model_lamp"
                 reason = "远程关闭造型灯"
         elif dec["kind"] == "prop":
-            grp = dec.get("group", "ALL")
-            if grp != "ALL" and grp != self.group:
+            grp = dec.get("group")
+            address = protocol.radio.Group.from_label(grp)
+            if not address.selects(protocol.radio.Group.from_label(self.group)):
                 effect = "none"
                 reason = "属性帧目标组 %s ≠ 本机灯组 %s，忽略" % (grp, self.group)
             else:
                 pkey = dec.get("prop_key_int")
-                pval = int(dec.get("prop_val") or 0)
+                pval = dec.get("prop_val")
+                if type(pval) is not int or not 0 <= pval <= 255:
+                    return {"effect": "none", "reason": "无效属性值", "detail": detail}
                 if pkey == protocol.PROP_POWER:
                     local = None
-                    if pval == exposure.OFF or self.mode == "M":
+                    if protocol.radio.power_kind(pval) == "invalid":
+                        reason = "无效手动功率码"
+                    elif pval == exposure.OFF or self.mode == "M":
                         local = shooting.manual_code(self, pval)
+                    detail.update(requested_code=pval, effective_code=local, actual_code=None,
+                                  requested=protocol.radio.power_label(pval))
                     if local == exposure.OFF:
                         self.mode = "OFF"
                         effect, reason = "power_sync", "组关闭"
                     elif local is not None:
                         self.power_tenths = protocol.decode_power_byte(local)
                         effect = "power_sync"
-                        detail["requested"] = protocol.format_power(protocol.decode_power_byte(pval))
                         detail["power"] = protocol.format_power(self.power_tenths)
                         reason = "手动功率 → " + detail["power"]
                 elif pkey == protocol.PROP_LED_DIM and pval <= 100:

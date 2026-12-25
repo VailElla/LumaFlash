@@ -119,6 +119,11 @@ extern "C" {
 #define X3P_GID_F                     0x0FU
 #define X3P_GID_ALL                   0x50U
 #define X3P_GID_NONE                  0xFFU
+#define X3P_GID_INVALID               0xFEU
+#define X3P_INDEX_ALL                 (-1)
+#define X3P_INDEX_INVALID             (-2)
+#define X3P_INDEX_UNBOUND             (-3)
+#define X3P_DIM_INVALID               0xFFU
 
 /* 0xBB 组属性镜像标志与Godox 0xA9 / 0xD5 原版属性键 */
 #define X3P_GPM_FLAG_PROP_A9          0x00U /* bit0=0: 镜像 0xA9 <gid> <key> <val> */
@@ -333,6 +338,9 @@ X3P_API size_t x3p_encode_bc_group_bind(const x3p_cmd_group_bind_sync_t *cmd, ui
 
 /* Godox 2.4G 组号 & 0xBC 功率码编解码工具 (对齐 X3 原版 0.1 EV 规范) */
 X3P_API int         x3p_gid_to_idx(uint8_t gid);
+X3P_API bool        x3p_is_target(uint8_t gid);
+X3P_API bool        x3p_selects(uint8_t target, uint8_t binding);
+X3P_API bool        x3p_valid_power(uint8_t raw);
 X3P_API uint8_t     x3p_idx_to_gid(int idx);
 X3P_API const char *x3p_gid_label(uint8_t gid);
 X3P_API uint8_t     x3p_godox_power_to_dim(uint8_t power_raw);
