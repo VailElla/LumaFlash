@@ -251,6 +251,27 @@ class Panel(unittest.TestCase):
                             q.run(site, 15, 0xbc, 79, end=site + 4)
                             self.assertEqual(packets, [(15, 0xbc, 79)])
 
+    def test_reinstall_preserves_only_the_dormant_protocol(self):
+        for did in _KEYS:
+            with self.subTest(device=did):
+                original = Board(did)
+                hidden = Board(did, native_ttl=False, min_power="256", overdrive_level="off")
+                restored = Board(did)
+                for choice in (1, 0):
+                    original.write(original.ext + 1, choice | 6)
+                    original.write(original.cfg + original.key, [1, 0x4d, 0x13])
+                    hidden.reboot(original.record())
+                    self.assertEqual(hidden.run(ENTRIES["panel_value"], 10, 0xbc, 100), 255)
+                    saved = hidden.record()
+                    self.assertEqual(saved[170], choice)
+                    restored.reboot(saved)
+                    self.assertEqual(restored.get(restored.ext + 1), choice)
+                    self.assertEqual(restored.data(restored.cfg + restored.key, 3), bytes([1, 0x4d, 0x13]))
+                original.write(original.ext + 1, 1)
+                hidden.reboot(original.record())
+                hidden.run(ENTRIES["panel_factory"], hidden.layout[4])
+                self.assertEqual(hidden.record()[170], 0)
+
     def test_cfn_boot_factory(self):
         for did in _KEYS:
             with self.subTest(device=did):

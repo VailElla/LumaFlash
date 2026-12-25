@@ -285,6 +285,36 @@ class Controls(unittest.TestCase):
                     self.assertEqual(b.data(b.cfg, 32), settings)
                     self.assertFalse(b.radio)
 
+    def test_reinstall_preserves_only_the_dormant_protocol(self):
+        def store(board):
+            board.call(board.packs[-1], SCRATCH, 85, 170)
+            return board.data(SCRATCH, 184)
+
+        def boot(board, record):
+            board.write(STATE, bytes(768))
+            board.write(SCRATCH, record)
+            board.call(board.boot, SCRATCH)
+
+        for did in SITES:
+            with self.subTest(device=did):
+                original = Board(did)
+                hidden = Board(did, native_ttl=False, min_power="256", overdrive_level="off")
+                restored = Board(did)
+                for choice in (1, 0):
+                    original.write(STATE + 1, choice | 6)
+                    original.write(original.cfg + 18, [42, 1])
+                    boot(hidden, store(original))
+                    saved = store(hidden)
+                    self.assertEqual(saved[138], 0x50 | choice)
+                    boot(restored, saved)
+                    self.assertEqual(restored.get(STATE + 1), choice)
+                    self.assertEqual(restored.data(restored.cfg + 18, 2), bytes([42, 1]))
+                original.write(STATE + 1, 1)
+                boot(hidden, store(original))
+                hidden.write(hidden.menu_state, 1)
+                hidden.call(hidden.reset[0])
+                self.assertEqual(store(hidden)[138], 0x50)
+
     def test_restart_and_reset(self):
         for d in SITES:
             with self.subTest(device=d):

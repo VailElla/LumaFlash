@@ -113,7 +113,7 @@ void panel_pack(volatile u8 *dst, unsigned a, unsigned b) {
     FN(P->pack, void, volatile u8 *, unsigned, unsigned)(dst, a, b);
     if (S->ready == READY && dst[0] == 0x55 && dst[1] == 0xaa) {
         dst[3] = 0xd3;
-        dst[138] = 0x50 | flags();
+        dst[138] = 0x50 | retained(S->flags);
         dst[139] = preference_check(dst[138]);
     }
 }

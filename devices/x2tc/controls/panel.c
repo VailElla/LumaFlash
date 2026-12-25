@@ -112,7 +112,7 @@ static void position(void) {
 void panel_pack(volatile u8 *dst) {
     if (S->ready != READY || (u32)dst != P->record) return;
     dst[168] = 0xad;
-    dst[170] = flags();
+    dst[170] = retained(S->flags);
     dst[171] = preference_check(dst[170]);
 }
 void panel_factory(volatile u8 *dst) {
@@ -318,7 +318,7 @@ void panel_apply(unsigned index) {
     unsigned mask = setting(index);
     if (mask && S->editing == index) {
         unsigned irq = enter();
-        S->flags = (flags() & ~mask) | (S->draft & mask);
+        S->flags = (retained(S->flags) & ~mask) | (S->draft & mask);
         S->editing = 0;
         check_groups();
         leave(irq);

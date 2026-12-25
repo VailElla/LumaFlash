@@ -22,6 +22,13 @@ static unsigned flags(void) {
     return S->ready == READY ? S->flags & P->build : 0;
 }
 
+/* Keep a verified TX choice across a build without the codec. Runtime paths
+ * continue to read flags(). Never carry inactive output permissions through
+ * a downgrade. Factory reset and unrecognized records still pass zero. */
+static unsigned retained(unsigned value) {
+    return value & (P->build | LINEAR);
+}
+
 static unsigned preference_check(unsigned value) {
     unsigned c = LF_CHECK_SEED ^ value;
     for (unsigned j = 0; j < 8; ++j)
@@ -30,7 +37,7 @@ static unsigned preference_check(unsigned value) {
 }
 static void init(unsigned value) {
     fill(S, offsetof(struct State, work), 0);
-    S->flags = value & P->build;
+    S->flags = retained(value);
     S->ready = READY;
 }
 
