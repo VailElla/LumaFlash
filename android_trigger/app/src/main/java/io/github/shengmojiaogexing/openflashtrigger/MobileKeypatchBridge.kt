@@ -43,38 +43,11 @@ object MobileKeypatchBridge {
         val power: JSONObject,
         val identity: JSONObject,
         val capabilities: JSONObject,
+        val defaultSummary: String,
         val options: List<DeviceOptionSpec>
     ) {
         val inputVersion: String
             get() = if (identity.optBoolean("matched")) identity.getString("input_version") else version
-
-        fun panelSummary(values: Map<String, Any>): String {
-            val parts = mutableListOf<String>()
-            if (identity.optBoolean("matched")) {
-                identity.optString("board").takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-                parts.add("底包 $inputVersion → 增强版 ${identity.optString("firmware_version")}")
-            }
-            val controls = capabilities.optJSONObject("controls") ?: return parts.joinToString(" · ")
-            for (code in listOf("A03", "A04", "B06", "C02", "C03")) {
-                val control = controls.optJSONObject(code) ?: continue
-                val required = control.getJSONArray("requires")
-                val missing = (0 until required.length()).map { required.getString(it) }
-                    .filter { values[it] != true }
-                val condition = control.optJSONObject("condition")
-                val state = when {
-                    condition != null && values[condition.getString("key")] != condition.getString("value") ->
-                        condition.getString("hint")
-                    missing.isNotEmpty() -> "需开启" + missing.joinToString("和") { key ->
-                        "「${options.firstOrNull { it.id == key }?.label ?: key}」"
-                    }
-                    code == "B06" -> " P1–P${capabilities.getInt("preset_capacity")}"
-                    required.length() == 0 -> "内置"
-                    else -> "已编入"
-                }
-                parts.add(control.getString("label") + state)
-            }
-            return parts.joinToString(" · ")
-        }
 
         fun toCatalogItem(): FirmwarePatcher.DeviceCatalogItem =
             FirmwarePatcher.DeviceCatalogItem(
@@ -163,6 +136,7 @@ object MobileKeypatchBridge {
                     power = o.getJSONObject("power"),
                     identity = o.optJSONObject("identity") ?: JSONObject(),
                     capabilities = o.getJSONObject("capabilities"),
+                    defaultSummary = o.getString("summary"),
                     options = opts
                 )
             )
@@ -171,11 +145,49 @@ object MobileKeypatchBridge {
         return out
     }
 
+    data class ProfilePreview(
+        val saved: Map<String, Any>,
+        val profile: String,
+        val summary: String,
+        val details: String
+    )
+
+    /** Invoked on the worker. Keep imports, conditions and firmware defaults in the shared resolver. */
+    fun previewOptions(
+        context: Context,
+        meta: FullDeviceMeta,
+        current: Map<String, Any>,
+        imported: String? = null,
+        reset: Boolean = false
+    ): ProfilePreview {
+        val request = JSONObject().put("current", JSONObject(current))
+        if (imported != null) request.put("profile", JSONObject(imported))
+        if (reset) request.put("reset", JSONArray(current.keys.toList()))
+        val answer = JSONObject(pyModule(context).callAttr("preview_options_json", meta.id, request.toString()).toString())
+        val profile = answer.getJSONObject("profile")
+        require(profile.getString("input_sha256") == meta.stockSha256 && profile.getString("target_id") == meta.id)
+        val saved = profile.getJSONObject("options")
+        val lines = answer.getJSONArray("lines")
+        val states = answer.getJSONObject("states")
+        val warnings = states.keys().asSequence().mapNotNull { key ->
+            val state = states.getJSONObject(key)
+            state.optString("reason").takeIf { it.isNotBlank() }?.let { state.getString("label") + " · " + it }
+        }.toList()
+        val summary = answer.getString("summary")
+        return ProfilePreview(
+            saved.keys().asSequence().associateWith { saved.get(it) },
+            profile.toString(2),
+            (listOf(summary) + warnings).filter { it.isNotBlank() }.joinToString("\n"),
+            (listOf(summary) + (0 until lines.length()).map { lines.getString(it) }).joinToString("\n")
+        )
+    }
+
     data class PowerChange(val patch: Map<String, Any>, val summary: String)
 
     /** Both clients consume the same tables. No Python/UI race while editing a device. */
     fun powerChange(meta: FullDeviceMeta, axis: String, value: String): PowerChange {
-        val item = meta.power.getJSONObject(axis).getJSONObject(value)
+        val item = meta.power.optJSONObject(axis)?.optJSONObject(value)
+            ?: return PowerChange(emptyMap(), "此版无已核实的功率映射")
         val patch = item.getJSONObject("patch")
         val fields = patch.keys().asSequence().associateWith { patch.get(it) }
         val actual = item.optString("actual")

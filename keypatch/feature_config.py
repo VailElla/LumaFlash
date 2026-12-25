@@ -175,7 +175,8 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             state, effective, reason, via = "unavailable", None, "超频开关关闭", ["overdrive_11"]
         elif key == "overdrive_11" and normalized.get("overdrive_level") == "off":
             state, effective, reason, via = "overridden", False, "上限设为 1/1", ["overdrive_level"]
-        result[key] = {"requested": value, "explicit": key in explicit, "effective": effective,
+        result[key] = {"label": catalog.OPTIONS.get(key, (None, key))[1],
+                       "requested": value, "explicit": key in explicit, "effective": effective,
                        "state": state, "reason": reason, "via": via}
         if base[key] != normalized[key] and key in ("unlock_512", "unlock_1024"):
             result[key].update(base=True, effective=True, via=["unlock_8192"], state="derived",
@@ -292,7 +293,7 @@ def option_lines(row: dict, *, warnings_only=False) -> list[str]:
     for key, entry in row["option_states"].items():
         if warnings_only and not entry["reason"]:
             continue
-        label = catalog.OPTIONS.get(key, (None, key))[1]
+        label = entry["label"]
         value = _value(entry["requested"])
         text = f"{label} · " + ("选择" if entry["explicit"] else "默认") + value
         if entry["requested"] != entry["effective"]:

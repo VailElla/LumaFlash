@@ -137,6 +137,110 @@ class FlashStudioActivity : AppCompatActivity() {
     private lateinit var pbProgress: ProgressBar
     private lateinit var btnCancelFlash: TextView
 
+    private var pendingProfileDevice: MobileKeypatchBridge.FullDeviceMeta? = null
+    private var pendingProfileText: String? = null
+
+    private val importProfile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val meta = pendingProfileDevice
+        pendingProfileDevice = null
+        if (uri != null && meta != null) previewProfile(meta, uri = uri)
+    }
+
+    private val exportProfile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = pendingProfileText
+        pendingProfileText = null
+        if (uri != null && text != null) worker.execute {
+            val message = runCatching {
+                checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(text.toByteArray()) }
+                "已保存构建配置"
+            }.getOrElse { "配置保存失败 · " + it.message }
+            runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun readProfile(uri: Uri): String {
+        val buffer = ByteArray(65537)
+        var size = 0
+        checkNotNull(contentResolver.openInputStream(uri)).use { stream ->
+            while (size < buffer.size) {
+                val count = stream.read(buffer, size, buffer.size - size)
+                if (count < 0) break
+                check(count > 0) { "无法读取配置文件" }
+                size += count
+            }
+        }
+        require(size < buffer.size) { "配置文件不能超过 64 KB" }
+        return String(buffer, 0, size, Charsets.UTF_8).removePrefix("\uFEFF")
+    }
+
+    private fun previewProfile(
+        meta: MobileKeypatchBridge.FullDeviceMeta,
+        panel: TextView? = null,
+        uri: Uri? = null,
+        reset: Boolean = false
+    ) {
+        val did = meta.id
+        val current = perDeviceOptions[did]?.toMap() ?: return
+        val editing = uri != null || reset
+        worker.execute {
+            val result = runCatching {
+                MobileKeypatchBridge.previewOptions(this, meta, current, uri?.let(::readProfile), reset)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || did !in selectedDeviceIds || current != perDeviceOptions[did]) {
+                    return@runOnUiThread
+                }
+                val preview = result.getOrElse {
+                    val message = "构建配置未应用 · " + it.message
+                    if (panel != null) panel.text = message
+                    else Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (panel != null) {
+                    panel.text = preview.summary
+                    return@runOnUiThread
+                }
+                val title = when {
+                    reset -> "恢复默认"
+                    editing -> "导入配置"
+                    else -> "预览与保存"
+                }
+                AlertDialog.Builder(this).setTitle(title + " · " + meta.model)
+                    .setMessage(preview.details + "\n\n仅含本版构建选项，不含配对资料。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton(if (editing) "应用配置" else "保存 JSON") { _, _ ->
+                        if (editing) {
+                            perDeviceOptions[did] = preview.saved.toMutableMap()
+                            renderDeviceOptionsPanel()
+                        } else {
+                            pendingProfileText = preview.profile
+                            exportProfile.launch("LumaFlash-" + did + "-" + meta.stockSha256.take(10) + ".json")
+                        }
+                    }.show()
+            }
+        }
+    }
+
+    private fun profileControls(meta: MobileKeypatchBridge.FullDeviceMeta): View =
+        HorizontalScrollView(this).apply {
+            addView(LinearLayout(this@FlashStudioActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, CyberUi.dp(8))
+                fun action(label: String, click: () -> Unit) {
+                    addView(makeCompactBtn(label, CyberUi.SURFACE_ALT, CyberUi.CYAN).apply {
+                        setOnClickListener { click() }
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = CyberUi.dp(6) })
+                }
+                action("预览与保存") { previewProfile(meta) }
+                action("导入配置") {
+                    pendingProfileDevice = meta
+                    importProfile.launch(arrayOf("application/json", "text/plain"))
+                }
+                action("恢复默认") { previewProfile(meta, reset = true) }
+            })
+        }
+
     private val pickExternalFwLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? -> if (uri != null) loadExternalFirmware(uri) }
@@ -891,7 +995,6 @@ class FlashStudioActivity : AppCompatActivity() {
             if (deviceId !in selectedDeviceIds) selectedDeviceIds.add(deviceId)
             if (deviceId !in perDeviceOptions) {
                 val defaults = LinkedHashMap<String, Any>()
-                meta.options.forEach { o -> if (o.defaultVal != null) defaults[o.id] = o.defaultVal }
                 perDeviceOptions[deviceId] = defaults
                 for ((axis, value) in appliedPower) {
                     defaults.putAll(MobileKeypatchBridge.powerChange(meta, axis, value).patch)
@@ -1159,11 +1262,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
         for (did in selectedDeviceIds) {
             val meta = allDevices.firstOrNull { it.id == did } ?: continue
-            val curOpts = perDeviceOptions.getOrPut(did) {
-                LinkedHashMap<String, Any>().apply {
-                    meta.options.forEach { o -> if (o.defaultVal != null) put(o.id, o.defaultVal) }
-                }
-            }
+            val curOpts = perDeviceOptions.getOrPut(did) { linkedMapOf() }
 
             // 设备标题分组线
             val devHdr = LinearLayout(this).apply {
@@ -1179,12 +1278,17 @@ class FlashStudioActivity : AppCompatActivity() {
             })
             optionsContainer.addView(devHdr)
             val panel = TextView(this).apply {
-                text = meta.panelSummary(curOpts)
+                text = listOf(meta.identity.optString("board").takeIf { meta.identity.optBoolean("matched") },
+                    meta.defaultSummary).filterNot { it.isNullOrBlank() }.joinToString(" · ")
                 textSize = 11.5f
                 setTextColor(Color.parseColor(CyberUi.MUTED))
                 setPadding(CyberUi.dp(4), 0, 0, CyberUi.dp(8))
             }
             optionsContainer.addView(panel)
+            if (meta.identity.optBoolean("matched") && meta.options.isNotEmpty()) {
+                optionsContainer.addView(profileControls(meta))
+                if (curOpts.isNotEmpty()) previewProfile(meta, panel)
+            }
 
             if (meta.options.isEmpty()) {
                 optionsContainer.addView(TextView(this).apply {
@@ -1230,7 +1334,7 @@ class FlashStudioActivity : AppCompatActivity() {
                             isChecked = cur
                             setOnCheckedChangeListener { _, checked ->
                                 curOpts[opt.id] = checked
-                                panel.text = meta.panelSummary(curOpts)
+                                if (meta.identity.optBoolean("matched")) previewProfile(meta, panel)
                             }
                         })
                     }

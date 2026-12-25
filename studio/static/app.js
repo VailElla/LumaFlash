@@ -380,6 +380,7 @@
     } else if (typeof u === 'string' && u.trim()) {
       return { on: u.trim(), tip: '', raw: null };
     }
+    if (!state.mock) return { on: '本版操作入口待核实', tip: '', raw: null };
     var fb = USAGE_SWITCH[id] || USAGE_DEFAULT;
     return { on: fb.on, tip: fb.tip || '', raw: null };
   }
@@ -792,7 +793,9 @@
       if (choices.length) {
         if (choices.indexOf(String(val)) === -1) return;  // 非法枚举值：丢弃，由后端补默认
       } else if (typeof optionDefaultOf(spec) === 'boolean') {
-        val = !!val;
+        if (val === false || val === 0 || /^(false|off|no|0)$/i.test(String(val).trim())) val = false;
+        else if (val === true || val === 1 || /^(true|on|yes|1)$/i.test(String(val).trim())) val = true;
+        else return;
       }
       out[oid] = val;
       kept += 1;
@@ -944,6 +947,117 @@
     box.checked = available && state.flasher.unified.led_suite === true;
   }
 
+  function buildChoices(dev) {
+    var values = Object.assign({}, state.deviceOptions[dev.id] || {});
+    if (hasStandaloneLights(dev) && (state.flasher.lightExplicit || state.flasher.unified.led_suite)) {
+      values.led_mgr = state.flasher.unified.led_suite === true;
+    }
+    return values;
+  }
+
+  function optionEffects(states) {
+    return Object.keys(states || {}).filter(function (key) {
+      return !!states[key].reason;
+    }).map(function (key) {
+      var entry = states[key];
+      return (entry.label || key) + ' · ' + entry.reason;
+    }).join(' / ');
+  }
+
+  function refreshOptionEffects(dev, card) {
+    var node = card.querySelector('[data-option-effects]');
+    if (!node || state.mock) return;
+    var current = buildChoices(dev);
+    var revision = JSON.stringify(current);
+    node.dataset.revision = revision;
+    if (!Object.keys(current).length) {
+      node.textContent = optionEffects(dev.option_states);
+      return;
+    }
+    apiPost('/api/options/preview', {device: dev.id, current: current}).then(function (result) {
+      if (node.dataset.revision !== revision || !node.isConnected) return;
+      node.textContent = optionEffects(result.states);
+      card.querySelector('[data-panel-summary]').textContent = result.summary;
+    }).catch(function (err) {
+      if (node.dataset.revision === revision) node.textContent = '未能核对生效条件 · ' + err.message;
+    });
+  }
+
+  function previewBuildProfile(dev, action) {
+    var current = buildChoices(dev);
+    var request = Object.assign({device: dev.id, current: current}, action);
+    return apiPost('/api/options/preview', request).then(function (result) {
+      if (!result.profile) throw new Error('版本待核，暂不适用此配置');
+      var changed = action.profile || action.reset;
+      var title = action.reset ? '恢复默认值' : action.profile ? '导入配置' : '预览与保存';
+      var shared = Object.hasOwn(result.after, 'led_mgr') && result.after.led_mgr !== result.before.led_mgr;
+      var radio = result.capabilities.radio;
+      openModal('<div class="modal-head"><h3>' + title + ' · ' + esc(dev.model || dev.id) + '</h3></div>' +
+        '<div class="modal-body"><p>' + esc(inputLabel(dev)) + ' · 仅含构建选项，不含配对资料。</p>' +
+        '<div class="build-profile-list">' + result.lines.map(function (line) {
+          return '<div>' + esc(line) + '</div>';
+        }).join('') + '</div><p>' + esc(result.summary) + '</p>' +
+        (radio.entry ? '<p>' + esc(radio.entry) + '</p>' : '') +
+        (shared ? '<p class="option-effects">独立常亮灯总开关会同步应用于当前选择和队列中支持它的设备。</p>' : '') +
+        '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-cancel>取消</button>' +
+        '<button type="button" class="btn btn-primary" data-confirm-profile>' +
+        (changed ? '应用配置' : '保存 JSON') + '</button></div></div>');
+      els.modalRoot.querySelector('[data-cancel]').onclick = closeModal;
+      els.modalRoot.querySelector('[data-confirm-profile]').onclick = function () {
+        if (!changed) {
+          var a = document.createElement('a');
+          a.download = 'LumaFlash-' + dev.id + '-' + result.identity.input_sha256.slice(0, 10) + '.json';
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(result.profile, null, 2)], {type: 'application/json'}));
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        } else {
+          if (JSON.stringify(buildChoices(dev)) !== JSON.stringify(current) ||
+              !state.selected.has(dev.id) || deviceById(dev.id).identity.input_sha256 !== result.identity.input_sha256) {
+            closeModal();
+            toast('warning', '设备或配置已变化', '请重新预览后再应用。');
+            return;
+          }
+          var saved = Object.assign({}, result.saved);
+          if (hasStandaloneLights(dev)) {
+            state.flasher.unified.led_suite = result.after.led_mgr === true;
+            state.flasher.lightExplicit = Object.hasOwn(saved, 'led_mgr');
+            delete saved.led_mgr;
+            saveFlasherPrefs();
+            syncStandaloneLights();
+            renderFlasherQueue();
+          }
+          state.deviceOptions[dev.id] = saved;
+          renderDeviceOptions();
+        }
+        closeModal();
+      };
+    }).catch(function (err) { toast('error', '构建配置未应用', err.message); });
+  }
+
+  function bindBuildProfile(card) {
+    var dev = deviceById(card.dataset.profileDevice);
+    var file = card.querySelector('[data-profile-file]');
+    if (!dev || !file) return;
+    card.querySelector('[data-preview-profile]').onclick = function () { previewBuildProfile(dev, {}); };
+    card.querySelector('[data-default-profile]').onclick = function () {
+      previewBuildProfile(dev, {reset: Object.keys(buildChoices(dev))});
+    };
+    card.querySelector('[data-import-profile]').onclick = function () { file.click(); };
+    file.onchange = async function () {
+      var chosen = file.files[0];
+      if (!chosen) return;
+      file.value = '';
+      try {
+        if (chosen.size > 65536) throw new Error('配置文件不能超过 64 KB');
+        var profile = JSON.parse(await chosen.text());
+        await previewBuildProfile(dev, {profile: profile});
+      } catch (err) {
+        toast('error', '构建配置未应用', err.message);
+      }
+    };
+    refreshOptionEffects(dev, card);
+  }
+
   function panelSummary(dev) {
     var caps = dev.capabilities || {};
     var controls = caps.controls || {};
@@ -1065,21 +1179,33 @@
             ? '<div class="dev-opt-danger-note" role="alert">' + ico('alert', 13) + ' <strong>1/2048~1/8192 实验档位提醒：</strong>需搭配支持对应档位的闪光灯实验固件；灯端试刷如遇黑屏或主板发热请立即拔电池断电并回刷稳定版。</div>'
             : '');
         return '' +
-          '<div class="dev-options-card">' +
+          '<div class="dev-options-card" data-profile-device="' + esc(g.dev.id) + '">' +
             '<div class="dev-options-card-head">' +
               '<strong>' + esc(g.dev.model || g.dev.name) + '</strong>' +
               '<span class="mono">' + esc(inputLabel(g.dev) || g.dev.id) + '</span>' +
             '</div>' +
             '<div class="cat-meta-line" data-panel-summary>' + esc(panelSummary(g.dev)) + '</div>' +
+            (g.dev.identity && g.dev.identity.matched && !state.mock ?
+              '<div class="option-effects" data-option-effects></div>' +
+              '<div class="build-profile-actions">' +
+                '<button type="button" class="dev-options-mode-btn" data-preview-profile>预览与保存</button>' +
+                '<button type="button" class="dev-options-mode-btn" data-import-profile>导入配置</button>' +
+                '<button type="button" class="dev-options-mode-btn" data-default-profile>恢复默认</button>' +
+                '<input type="file" accept=".json,application/json" data-profile-file hidden>' +
+              '</div>' : '') +
             '<div class="switch-list">' + rows + '</div>' +
             od13Warn +
             p8192Warn +
           '</div>';
       }).join('');
 
+    Array.prototype.forEach.call(root.querySelectorAll('[data-profile-device]'), function (card) {
+      bindBuildProfile(card);
+    });
     var lightBox = root.querySelector('#dev-standalone-lights');
     if (lightBox) lightBox.addEventListener('change', function () {
       state.flasher.unified.led_suite = !!lightBox.checked;
+      state.flasher.lightExplicit = true;
       saveFlasherPrefs();
       syncStandaloneLights();
       renderFlasherQueue();
@@ -1116,6 +1242,8 @@
         }
         if (oid === 'overdrive_level' || oid === 'overdrive_11' || oid === 'unlock_8192' || oid === 'min_power') {
           renderDeviceOptions();
+        } else if (card) {
+          refreshOptionEffects(dev, card);
         }
       });
     });
@@ -3969,6 +4097,7 @@
       if (typeof saved.watchUsb === 'boolean') state.flasher.watchUsb = saved.watchUsb;
       if (typeof saved.autoFlash === 'boolean') state.flasher.autoFlash = saved.autoFlash;
       if (saved.unified && typeof saved.unified === 'object') {
+        state.flasher.lightExplicit = saved.lightScope === "standalone" && saved.lightExplicit === true;
         var legacyPwr = saved.unified.power_ext !== false;
         var minP = String(saved.unified.min_power || (legacyPwr ? '1024' : 'stock'));
         // 统一配置保留 512，落实到各机型时再按其 choices 映射。
@@ -4005,6 +4134,7 @@
         watchUsb: state.flasher.watchUsb,
         autoFlash: state.flasher.autoFlash,
         lightScope: "standalone",
+        lightExplicit: !!state.flasher.lightExplicit,
         unified: state.flasher.unified,
         queue: state.flasher.queue
       }));
@@ -4564,6 +4694,7 @@
           previewPowerRange(item[1], el.value);
           return;
         }
+        if (item[1] === 'led_suite') state.flasher.lightExplicit = true;
         state.flasher.unified[item[1]] = item[2] === 'bool' ? !!el.checked : String(el.value || '');
         saveFlasherPrefs();
         syncFlasherUnifiedDOM();
