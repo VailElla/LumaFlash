@@ -24,7 +24,9 @@ from .firmware_store import FirmwareStore, REPO_ROOT
 _KEYPATCH_DIR = os.path.join(REPO_ROOT, "keypatch")
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
+from dataclasses import replace
 import common
+import radio_settings
 import exposure
 import feature_config
 from . import shooting
@@ -59,7 +61,7 @@ SYNC_MODES: tuple[str, ...] = ("FRONT", "REAR", "HSS")
 ZOOM_OPTIONS: tuple[int, ...] = (0, 24, 28, 35, 50, 70, 85, 105, 135, 200)
 
 RADIO_MODES: tuple[str, ...] = ("rx", "on_camera", "tx", "opt_tx", "opt_rx")
-WIRELESS_MODES_ALL: tuple[str, ...] = ("ONCAM", "OPT_TX", "OPT_RX", "TX", "RX")
+WIRELESS_MODES_ALL = radio_settings.MODES
 WIRELESS_MODES_NO_OPT: tuple[str, ...] = ("ONCAM", "TX", "RX")
 _RADIO_TO_WIRELESS: dict[str, str] = {
     "on_camera": "ONCAM",
@@ -78,25 +80,7 @@ WIRELESS_MODE_LABELS: dict[str, str] = {
 }
 
 
-def normalize_speedlite_wireless_mode(raw: Any, *, hide_optical: bool = False) -> str:
-    """将热靴闪光灯同步/无线模式规范化为 ONCAM / OPT_TX / OPT_RX / TX / RX。"""
-    s = str(raw or "RX").strip().lower()
-    if s in ("on_camera", "oncam", "normal", "local", "off"):
-        wm = "ONCAM"
-    elif s in ("opt_tx", "optical_tx", "opttx"):
-        wm = "OPT_TX"
-    elif s in ("opt_rx", "optical_rx", "optrx"):
-        wm = "OPT_RX"
-    elif s in ("tx", "radio_tx", "wireless_tx"):
-        wm = "TX"
-    else:
-        wm = "RX"
-    if hide_optical:
-        if wm == "OPT_TX":
-            wm = "TX"
-        elif wm == "OPT_RX":
-            wm = "RX"
-    return wm
+normalize_speedlite_wireless_mode = radio_settings.wireless_mode
 
 
 def is_speedlite(device_id: str, kind: str = "flash") -> bool:
@@ -285,20 +269,22 @@ class BaseSimNode:
         self.label = label or self.model
         self.firmware_mode = "original" if str(firmware_mode).lower() == "original" else "patched"
         self.key = int(key) & 0xFFFF
-        self.key_enabled = bool(key_enabled) if self.firmware_mode == "patched" else False
-        self.anti_replay = bool(anti_replay) if self.firmware_mode == "patched" else False
-        if self.device_id == "it32r" and self.anti_replay:
-            raise ValueError("iT32R Test5 没有此设置")
-        self.options = dict(options) if isinstance(options, dict) else {}
         try:
-            self._build_settings(common.normalize_options(info, self.options))
+            _, self.options, normalized = common.resolve_options(info, options)
+            self._build_settings(normalized)
         except common.PatchError as exc:
             raise ValueError(str(exc)) from exc
-        self.tx_id = shooting.tx_slot(self, self.options.get("tx_id", 0) if tx_id is None else tx_id)
+        key_available = self.build_caps["radio"].get("pairing") != "unavailable"
+        start = self._radio_defaults().edit({
+            "key_enabled": key_enabled if key_available and self.firmware_mode == "patched" else False,
+            "anti_replay": anti_replay if self.firmware_mode == "patched" else False,
+            "channel": channel, "rf_id": rf_id,
+            "wireless_mode": self.wireless_mode, "hide_optical": hide_optical if self.is_speedlite else False,
+            "tx_id": normalized.get("tx_id", 0) if tx_id is None else tx_id,
+        }, self.build_caps, patched=self.firmware_mode == "patched")
+        self._install_radio(start)
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
-        self.channel = protocol.clamp_channel(channel)
-        self.rf_id = protocol.clamp_rf_id(rf_id)
         self.group = normalize_node_group(group, is_trigger=(self.kind == "trigger"))
         self.min_power_tenths = -40 if self.options.get("unlock_8192") else -10
         self.max_power_tenths: int = protocol.MAX_POWER_TENTHS  # 91 = 1.1/1 (OD)
@@ -311,7 +297,6 @@ class BaseSimNode:
         self.multi_hz: int = 10
         self.meter = exposure.Meter()
         self.pending_manual = frozenset()
-        self.ttl_receive = "auto"
         self.shoot_mode = "ONE"
         self.single_contact = False
         self.three_group_limit = False
@@ -321,7 +306,6 @@ class BaseSimNode:
         self.selected_groups = list(shooting.PICKER if self.gr_enabled else TRIGGER_GROUPS)
         self.archived_groups = []
         self.group_draft = None
-        self.ttl_protocol = "standard"
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
@@ -362,35 +346,68 @@ class BaseSimNode:
         self.last_uc_trace: list[str] = []
         self.created_at = round(time.time() * 1000)
 
-        # 兼容 ID=99 开关模式（例如 x3pros 选择 options={"mode": "id99"} 时）
-        self._saved_normal_id = self.rf_id if self.rf_id != 99 else 5
-        if self._is_id99_mode():
-            if self.firmware_mode == "patched" and self.key_enabled:
-                self.rf_id = 99
-            elif self.rf_id == 99 and self.firmware_mode == "patched":
-                self.key_enabled = True
-
     def _is_id99_mode(self) -> bool:
-        """当前节点是否处于 ID=99 密钥开关模式（如 x3pros 指定 mode='id99'）。"""
-        opt_mode = str(self.options.get("mode") or "").strip().lower()
-        if opt_mode == "id99":
-            return True
-        if opt_mode in ("keybtn", "keybtn5", "keybtn7", "fixed"):
-            return False
-        # 如果设备模块本身没有 KEYSCAN_FN/SPEC 但定义了 ID_KEY_MODE=99 且非 x3c/x3s/x3pro/x3pros
-        mod = self.store.get_module(self.device_id)
-        if (
-            mod is not None
-            and getattr(mod, "ID_KEY_MODE", None) == 99
-            and not hasattr(mod, "KEYSCAN_FN")
-            and not hasattr(mod, "SPEC")
-        ):
-            return True
-        return False
+        return self.build_caps["radio"].get("pairing") == "id99"
+
+    def _radio_choices(self):
+        # Native panel replays can change KEY and the active role directly.
+        active_key = self.firmware_mode == "patched" and self.build_caps["radio"].get("pairing") != "unavailable"
+        return replace(self._preferences, key_enabled=self.key_enabled if active_key else self._preferences.key_enabled,
+                       hide_optical=self.hide_optical, wireless_mode=self.wireless_mode)
+
+    def radio_state(self):
+        return self._radio_choices().resolve(self.build_caps, patched=self.firmware_mode == "patched")
+
+    def _radio_defaults(self):
+        return radio_settings.Preferences(tx_id=self.options.get("tx_id", 0),
+                                          wireless_mode="TX" if self.kind == "trigger" else "RX")
+
+    def _install_radio(self, choices):
+        self._preferences = choices
+        active = choices.resolve(self.build_caps, patched=self.firmware_mode == "patched")["effective"]
+        self.channel, self.rf_id = choices.channel, active["rf_id"]
+        self.key_enabled, self.anti_replay = active["key_enabled"], choices.anti_replay
+        self.tx_id = choices.tx_id
+        self.ttl_protocol, self.ttl_receive = choices.ttl_protocol, choices.ttl_receive
+        self.hide_optical = choices.hide_optical
+        self.wireless_mode = active["wireless_mode"]
+        self.radio_mode = _WIRELESS_TO_RADIO[self.wireless_mode]
+
+    def _edit_radio(self, choices, cfg):
+        updates = {k: v for k, v in cfg.items() if k in radio_settings.FIELDS}
+        if "radio_mode" in cfg:
+            mode = radio_settings.wireless_mode(cfg["radio_mode"])
+            if "wireless_mode" in cfg and radio_settings.wireless_mode(cfg["wireless_mode"]) != mode:
+                raise ValueError("无线角色设置不一致")
+            updates["wireless_mode"] = mode
+        if "radio_record" in cfg:
+            if updates:
+                raise ValueError("请分别导入设备记录与编辑设备设置")
+            choices = radio_settings.restore(cfg["radio_record"], self.profile["identity"],
+                                             self.build_caps, defaults=self._radio_defaults())
+        else:
+            if "options" in cfg and "tx_id" in cfg["options"]:
+                updates.setdefault("tx_id", self.options["tx_id"])
+            choices = choices.edit(updates, self.build_caps, patched=self.firmware_mode == "patched")
+        self._install_radio(choices)
 
     def is_anti_replay_active(self) -> bool:
-        """当前节点是否处于 3 层 SPECK-64/128 抗重放激活态（需补丁固件 + KEY=ON + 抗重放=ON）。"""
-        return bool(self.firmware_mode == "patched" and self.key_enabled and self.anti_replay)
+        return self.radio_state()["pairing_mode"] == "full"
+
+    def _radio_actions(self, actions):
+        radio = self.build_caps["radio"]
+        disabled = set()
+        if self.firmware_mode != "patched" or not radio.get("ar_selectable"):
+            disabled.update(("toggle_anti_replay", "set_anti_replay", "advance_ar_counter", "clear_atk_alarm"))
+        if self.firmware_mode != "patched" or radio.get("pairing") == "unavailable":
+            disabled.update(("toggle_key", "touch_key_mode", "long_press_wheel", "set_tx_id"))
+        if not radio.get("touch_key"):
+            disabled.add("touch_key_mode")
+        if not radio.get("tx_slot"):
+            disabled.add("set_tx_id")
+        if radio.get("ar") != "full":
+            disabled.update(("advance_ar_counter", "clear_atk_alarm"))
+        return [action for action in actions if action not in disabled]
 
     @property
     def ar_ctr(self) -> int:
@@ -453,17 +470,7 @@ class BaseSimNode:
         return [first]
 
     def _supports_long_press(self) -> bool:
-        if self.kind != "trigger":
-            return False
-        if self._is_id99_mode():
-            return False
-        mod = self.store.get_module(self.device_id)
-        if mod is not None and hasattr(mod, "KEYSCAN_FN"):
-            return True
-        if self.device_id in ("x3c", "x3s", "x3pro", "x3pros"):
-            return True
-        usage_toggle = self.usage.get("toggle", "") if isinstance(self.usage, dict) else str(self.usage or "")
-        return "长按" in usage_toggle
+        return self.build_caps["radio"].get("long_press", False)
 
     def _compute_led_live_dim(self) -> int:
         if not self.modeling_lamp:
@@ -508,7 +515,7 @@ class BaseSimNode:
         """当前运行固件版本号：补丁模式统一返回 V9.1.2，原版模式返回原版基础版本。"""
         if self.firmware_mode == "patched":
             return infer_patched_fw_version(self.device_id, self.panel_style, self._device_info)
-        return infer_stock_fw_version(self._device_info, self.firmware_version)
+        return self.profile["identity"].get("input_version") or infer_stock_fw_version(self._device_info, self.firmware_version)
 
     def _export_groups_state(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
@@ -605,9 +612,8 @@ class BaseSimNode:
         """返回当前设备允许切换的无线/光控同步模式列表（遵循 C.Fn 屏蔽光控开关）。"""
         if self.kind == "trigger":
             return ("TX",)
-        if self.is_speedlite:
-            return WIRELESS_MODES_NO_OPT if self.hide_optical else WIRELESS_MODES_ALL
-        return ("RX",)
+        modes = self.build_caps["radio"].get("roles", ("RX",))
+        return tuple(m for m in modes if not self.hide_optical or not m.startswith("OPT_"))
 
     def _set_speedlite_wireless_mode(self, raw_mode: Any) -> str:
         """设置热靴闪光灯无线/光控模式，并同步 radio_mode。"""
@@ -620,6 +626,8 @@ class BaseSimNode:
             self.radio_mode = "rx"
             return self.wireless_mode
         wm = normalize_speedlite_wireless_mode(raw_mode, hide_optical=self.hide_optical)
+        if wm not in self.wireless_mode_choices():
+            raise ValueError("本机不支持此无线模式")
         if self.wireless_mode != wm:
             self.meter.clear()
             self.pending_manual = frozenset()
@@ -661,16 +669,14 @@ class BaseSimNode:
                 "send_raw",
                 "reset",
             ]
-            if "B02" not in self.build_caps["controls"]:
-                acts.remove("set_tx_id")
             if self._supports_long_press():
                 acts.insert(0, "long_press_wheel")
-            if self.profile.get("supports_led_ctrl") or self.device_id in catalog.X3 | catalog.X3_PRO:
+            if self.profile.get("supports_led_ctrl"):
                 acts.insert(0, "toggle_led_flash_mode")
                 acts.insert(0, "led_control")
-            if self.device_id in catalog.X3 | catalog.X3_PRO and not self._is_id99_mode():
+            if self.build_caps["radio"].get("touch_key"):
                 acts.insert(0, "touch_key_mode")
-            return acts
+            return self._radio_actions(acts)
         acts = [
             "toggle_key",
             "toggle_anti_replay",
@@ -685,9 +691,6 @@ class BaseSimNode:
             "toggle_modeling",
             "reset",
         ]
-        if self.device_id == "it32r":
-            acts.remove("toggle_anti_replay")
-            acts.remove("set_anti_replay")
         if self.wireless_mode == "RX" and self.device_id in catalog.RX:
             acts.append("receive_preparation")
         if self.profile.get("is_touch"):
@@ -709,10 +712,10 @@ class BaseSimNode:
         if self.profile.get("supports_led_ctrl"):
             acts.insert(0, "toggle_led_flash_mode")
             acts.insert(0, "led_control")
-        return acts
+        return self._radio_actions(acts)
 
     def _build_settings(self, normalized):
-        self.build_caps = catalog.capabilities(self.device_id, normalized)
+        self.build_caps = feature_config.project(self._device_info, self.options)["capabilities"]
         self.gr_enabled = bool(normalized.get("tx_gr_scroll"))
         self.receiver_od = bool(normalized.get("overdrive_11"))
         self.receiver_floor = 100 if normalized.get("unlock_1024") or self.device_id in catalog.V100 else 80
@@ -747,6 +750,7 @@ class BaseSimNode:
         rebuild_needed = False
         with self._lock:
             before = shooting.context(self)
+            choices = self._radio_choices()
             destination = shooting.destination(self)
             original = {k: (v["mode"], v["ttl_comp"]) for k, v in self.groups_state.items()}
             if "label" in cfg and cfg["label"]:
@@ -756,62 +760,18 @@ class BaseSimNode:
                 if new_mode != self.firmware_mode:
                     self.firmware_mode = new_mode
                     rebuild_needed = True
-                if self.firmware_mode == "original":
-                    self.key_enabled = False
-                    self.anti_replay = False
             if "key" in cfg and cfg["key"] is not None:
                 new_key = int(cfg["key"]) & 0xFFFF
                 if new_key != self.key:
                     self.key = new_key
                     rebuild_needed = True
-            if "anti_replay" in cfg and cfg["anti_replay"] is not None:
-                self.anti_replay = bool(cfg["anti_replay"]) if self.firmware_mode == "patched" else False
-            tx_id = cfg.get("tx_id")
-            if tx_id is None and isinstance(cfg.get("options"), dict):
-                tx_id = cfg["options"].get("tx_id")
-            if tx_id is not None:
-                self.tx_id = shooting.tx_slot(self, tx_id)
             if "options" in cfg:
                 change = feature_config.edit_options(self._device_info, self.options, cfg["options"])
                 self.options = change["saved"]
                 self._build_settings(change["after"])
                 if change["changed"]:
                     rebuild_needed = True
-            if "channel" in cfg and cfg["channel"] is not None:
-                self.channel = protocol.clamp_channel(cfg["channel"])
-            if "rf_id" in cfg and cfg["rf_id"] is not None:
-                self.rf_id = protocol.clamp_rf_id(cfg["rf_id"])
-                if self.rf_id != 99:
-                    self._saved_normal_id = self.rf_id
-                if self._is_id99_mode() and self.firmware_mode == "patched":
-                    self.key_enabled = (self.rf_id == 99)
-            if "key_enabled" in cfg and cfg["key_enabled"] is not None:
-                want_on = bool(cfg["key_enabled"])
-                if self.firmware_mode == "original":
-                    self.key_enabled = False
-                else:
-                    self.key_enabled = want_on
-                    if self._is_id99_mode():
-                        if want_on:
-                            if self.rf_id != 99:
-                                self._saved_normal_id = self.rf_id
-                            self.rf_id = 99
-                        elif self.rf_id == 99:
-                            self.rf_id = self._saved_normal_id
-            elif self._is_id99_mode() and self.firmware_mode == "patched" and rebuild_needed:
-                # 刚切换到 id99 模式时同步 key_enabled <-> rf_id=99
-                if self.key_enabled:
-                    if self.rf_id != 99:
-                        self._saved_normal_id = self.rf_id
-                    self.rf_id = 99
-                else:
-                    self.key_enabled = (self.rf_id == 99)
-            if "ttl_receive" in cfg:
-                if cfg["ttl_receive"] not in ("auto", "standard"):
-                    raise ValueError("请选择自动接收或仅标准")
-                if cfg["ttl_receive"] != self.ttl_receive and not shooting.can_select(self, "rx"):
-                    raise ValueError("当前构建没有接收偏好入口")
-                self.ttl_receive = cfg["ttl_receive"]
+            self._edit_radio(choices, cfg)
             if "shoot_mode" in cfg:
                 if cfg["shoot_mode"] not in ("ONE", "ALL"):
                     raise ValueError("请选择单拍或群拍")
@@ -836,12 +796,6 @@ class BaseSimNode:
                 for g, entry in self.groups_state.items():
                     if g not in self.selected_groups:
                         entry["mode"] = "OFF"
-            if "ttl_protocol" in cfg:
-                if cfg["ttl_protocol"] not in ("standard", "linear"):
-                    raise ValueError("Unknown TTL protocol")
-                if cfg["ttl_protocol"] != self.ttl_protocol and not shooting.can_select(self, "tx"):
-                    raise ValueError("当前构建没有发射协议入口")
-                self.ttl_protocol = cfg["ttl_protocol"]
             if "group" in cfg:
                 self.group = protocol.radio.target_label(cfg["group"], allow_all=self.kind == "trigger")
             bounds_changed = False
@@ -892,13 +846,6 @@ class BaseSimNode:
                 self.mode = m
                 if self.kind == "trigger" and self.group in TRIGGER_GROUPS:
                     self.groups_state[self.group]["mode"] = m
-            if "hide_optical" in cfg and cfg["hide_optical"] is not None and self.is_speedlite:
-                self.hide_optical = bool(cfg["hide_optical"])
-                self._set_speedlite_wireless_mode(self.wireless_mode)
-            if "wireless_mode" in cfg and cfg["wireless_mode"] is not None and self.kind != "trigger":
-                self._set_speedlite_wireless_mode(cfg["wireless_mode"])
-            elif "radio_mode" in cfg and cfg["radio_mode"] is not None and self.kind != "trigger":
-                self._set_speedlite_wireless_mode(cfg["radio_mode"])
             if "sync_mode" in cfg and cfg["sync_mode"] is not None:
                 sm = str(cfg["sync_mode"]).strip().upper()
                 if sm not in SYNC_MODES:
@@ -1077,6 +1024,12 @@ class BaseSimNode:
         # emitting the first frame of a compound action. Numeric group 0 is valid.
         if "group" in p:
             p["group"] = protocol.radio.target_label(p["group"])
+        if act in ("toggle_key", "touch_key_mode", "long_press_wheel", "toggle_anti_replay", "set_anti_replay",
+                   "set_tx_id", "advance_ar_counter", "clear_atk_alarm"):
+            if self.firmware_mode == "patched" and not self._radio_actions([act]):
+                raise ValueError("当前版本不支持此无线操作")
+            if any(type(p[k]) is not bool for k in ("enabled", "anti_replay") if k in p):
+                raise ValueError("无线开关必须使用布尔值")
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
 
@@ -1192,13 +1145,7 @@ class BaseSimNode:
                     result["changed"] = (prev != self.key_enabled)
                     result["key_enabled"] = self.key_enabled
                     result["sync_hex"] = "0x%04X" % self.sync_word
-                    # 若设备开启密钥时支持发提示音短帧 D5 00（如 X3-C / X3 Pro S keybtn / 标注 D5 00 的设备）
-                    usage_on = self.usage.get("on_state", "") if isinstance(self.usage, dict) else ""
-                    sends_beep = (
-                        self.device_id == "x3c"
-                        or (self.device_id == "x3pros" and not self._is_id99_mode())
-                        or ("D5 00" in usage_on or "D500" in usage_on)
-                    )
+                    sends_beep = self.build_caps["radio"].get("key_beep", False)
                     if sends_beep and not prev and self.key_enabled:
                         priv_sync = protocol.encode_private_sync(self.key, self.rf_id)
                         beep_payload = protocol.encode_short_frame(protocol.CMD_KEY_BEEP, length=2)
@@ -1240,6 +1187,10 @@ class BaseSimNode:
                 self._ar_rx.clear_alarm()
                 result.update({"atk_alarm": self.atk_alarm, "atk_count": self.atk_count})
             elif act in ("reboot_node", "power_cycle"):
+                if self.profile["identity"]["matched"]:
+                    record = self._radio_choices().record(self.profile["identity"])
+                    self._edit_radio(self._radio_defaults(), {"radio_record": record})
+                    self.refresh_sync()
                 self.meter.clear()
                 self.pending_manual = frozenset()
                 self.group_draft = None
@@ -1793,8 +1744,8 @@ class BaseSimNode:
             elif act == "reset":
                 self.meter.clear()
                 self.tcm_last = None
-                self.ttl_protocol = "standard"
-                self.ttl_receive = "auto"
+                self._install_radio(self._radio_defaults())
+                self._ar_tx.tx_id = self.tx_id
                 self.shoot_mode = "ONE"
                 self.single_contact = False
                 self.pending_manual = frozenset()
@@ -2138,7 +2089,8 @@ class BaseSimNode:
         with self._lock:
             s1, s0 = protocol.sync_to_bytes(self.sync_word)
             sync_kind, sync_label = protocol.classify_sync(self.sync_word, self.key, rf_id=self.rf_id)
-            ar_active = self.is_anti_replay_active()
+            radio = self.radio_state()
+            ar_active = radio["pairing_mode"] == "full"
             return {
                 "node_id": self.node_id,
                 "device_id": self.device_id,
@@ -2203,7 +2155,11 @@ class BaseSimNode:
                 "led_cct": self.led_cct,
                 "flash_cct": self.flash_cct,
                 "ttl_protocol": self.ttl_protocol,
-                "active_ttl_protocol": shooting.protocol(self),
+                "active_ttl_protocol": radio["effective"]["ttl_protocol"],
+                "active_ttl_receive": radio["effective"]["ttl_receive"],
+                "radio_state": radio,
+                "radio_record": (self._radio_choices().record(self.profile["identity"])
+                                 if self.profile["identity"]["matched"] else None),
                 "ttl_receive": self.ttl_receive,
                 "mount": self.mount,
                 "x5_sha256": self.x5_sha256,

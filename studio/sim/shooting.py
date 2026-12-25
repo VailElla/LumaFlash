@@ -55,15 +55,8 @@ def context(node):
             node.shifted_groups, node.single_contact, node.shoot_mode)
 
 
-def can_select(node, role):
-    return (node.firmware_mode == "patched"
-            and node.build_caps["ttl_menu"].get(role, {}).get("enabled", False))
-
-
 def protocol(node):
-    if node.firmware_mode == "patched" and node.build_caps["linear_tx"]:
-        return node.ttl_protocol
-    return "standard"
+    return node.radio_state()["effective"]["ttl_protocol"] or "standard"
 
 
 def compensation(value):
@@ -77,14 +70,6 @@ def limits(node, sync=None):
     return ttl_groups.limits(node.profile["identity"], protocol(node), sync or node.sync_mode,
                              mount=node.mount, component_sha256=node.x5_sha256,
                              restricted=node.three_group_limit, shifted=node.shifted_groups)
-
-
-def tx_slot(node, value):
-    if str(value) not in ("0", "1", "2", "3"):
-        raise ValueError("机位编号必须是 0 到 3")
-    if value not in (0, "0") and "B02" not in node.build_caps["controls"]:
-        raise ValueError("当前版本没有独立机位编号")
-    return int(value)
 
 
 def sync_groups(node, *, include_off=True):
@@ -103,8 +88,6 @@ def sync_groups(node, *, include_off=True):
 
 def validate(node, changes):
     """Validate the proposed final state, so swapping two active groups works."""
-    if node.device_id == "it32r" and node.anti_replay:
-        raise ValueError("iT32R Test5 没有此设置")
     if node.device_id not in catalog.TX and node.shoot_mode != "ONE":
         raise ValueError("该设备不支持主控群拍")
     if node.single_contact:
@@ -213,8 +196,7 @@ def receive(node, raw):
     if node.device_id not in catalog.RX or node.wireless_mode != "RX":
         raise ValueError("需要可接收 TTL 的接收端")
     allowed = ttl_groups.receive_groups(node.device_id)
-    standard = (node.firmware_mode != "patched" or not node.build_caps["linear_rx"]
-                or node.ttl_receive == "standard")
+    standard = node.radio_state()["effective"]["ttl_receive"] != "auto"
     frames = [bytes.fromhex(item) for item in raw]
     return exposure.choose_measurement(frames, address=exposure.group_address(node.group),
                                        standard_only=standard, allowed=allowed)

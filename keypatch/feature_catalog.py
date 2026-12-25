@@ -214,8 +214,15 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     legacy = id_switch(did, opt)
     key = controls["A12"]["state"] in ("built_in", "enabled")
     selectable = controls.get("A13", {}).get("state") == "enabled"
+    roles = (["TX"] if did in TRIGGERS else
+             ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
+             ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
     return {
+        "roles": roles,
         "pairing": "id99" if legacy else "key" if key else "unavailable",
+        "long_press": did in X3 | X3_PRO and not legacy,
+        "key_beep": (did == "x3c" or did in X3_PRO) and not legacy,
+        "touch_key": key and did in TOUCH and not legacy and opt.get("touch_ui", True),
         "ar": ar, "ar_selectable": selectable, "ar_limit": limitation,
         "tx_slot": controls.get("B02", {}).get("state") == "enabled",
         "preference_adapter": adapter, "preference_path": path,

@@ -93,20 +93,6 @@ def handle_sim_request(
                 res = manager.add_node(data)
             except ValueError as exc:
                 raise SimError(str(exc), status=400) from exc
-            ext_patch = {
-                k: data[k]
-                for k in ("anti_replay", "tx_id", "wireless_mode", "radio_mode", "hide_optical",
-                          "mount", "x5_sha256", "ttl_protocol", "ttl_receive", "shoot_mode",
-                          "single_contact", "sync_mode", "selected_groups", "groups_state",
-                          "three_group_limit", "shifted_groups")
-                if k in data and data[k] is not None
-            }
-            if ext_patch and isinstance(res, dict) and isinstance(res.get("node"), dict):
-                try:
-                    res = manager.update_node_config(res["node"]["node_id"], ext_patch)
-                except ValueError as exc:
-                    manager.remove_node(res["node"]["node_id"])
-                    raise SimError(str(exc), status=400) from exc
             return 200, res, "application/json"
         if rel == "rf/clear":
             return 200, manager.rf_clear(), "application/json"
