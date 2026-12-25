@@ -1,0 +1,34 @@
+# LumaFlash
+
+LumaFlash 是独立维护的闪光灯、引闪器与接收器固件工具集。项目从受测源码 `54b1a7d` 开始，保留型号适配、Studio、命令行、移动端引擎、模拟器和硬件接口。来源与贡献者见 [NOTICE](NOTICE) 和 [历史技术参考](REFERENCE.md#credits)。
+
+## 本地构建
+
+每个版本按注册表为每个目标生成一份通用固件。桌面、命令行与 Android 的生成引擎使用相同的输入和选项做离线核对。通用版采用已有自测配对值 `6B21`，同一版本的测试和下载使用相同文件。自定义配对设置请用独立的 [命令行](keypatch/README.md) 构建。
+
+```sh
+python scripts/firmware_release.py inputs --list
+python scripts/firmware_release.py inputs
+python scripts/firmware_release.py build local-01
+python scripts/firmware_release.py verify local-01
+```
+
+构建使用已提交的源码和本地提供的输入。成功后打开 `.artifacts/firmware/index.html`，按机型、卡口、硬件标记或底包名筛选。每个版本可下载单个文件、全系 ZIP、构建清单和 SHA-256 校验文件。保留本机版本目录即可回看历史。离线生成和校验不会连接设备。
+
+- 输入文件放在 `.local/inputs/` 下，保留 `inputs --list` 所列相对路径。可用 `--inputs` 指定其他根目录。
+- 用 CPython 3.12 和 `requirements-firmware.txt` 准备独立环境。完整离线验证还使用 Arm GCC 14.2.1、Zig 0.16.0、Keystone 0.9.2、宿主 C 编译器、ESP 交叉编译器及 Node.js。
+- 本仓库只保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不随仓库分发。
+- 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](DISCLAIMER.md)，核对设备版本和底包摘要。
+
+## 工程导航
+
+| 位置 | 内容 |
+| --- | --- |
+| [设备声明](keypatch/devices) | 型号、板型、输入摘要、构建与验证接口 |
+| [嵌入代码源码](devices) | C、汇编、链接布局与重建入口 |
+| [功能目录](docs/FEATURES.md) | 功能声明、配置和跨端约定 |
+| [构建工具](scripts/firmware) | 源码重建、逐版核对、离线测试、打包和下载目录 |
+| [Studio](studio/README.md) | 继承的本地工作台与模拟功能 |
+| [技术参考](REFERENCE.md) | 受测版的设备说明、操作与历史记录 |
+
+项目源码依 [GPL-3.0-or-later](LICENSE) 提供。第三方固件、字体、工具与商标各自保留其权利。详见 [许可范围与联系渠道](LEGAL.md)。

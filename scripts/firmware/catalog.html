@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>LumaFlash · 本地固件库</title>
+<style>
+:root{color-scheme:light;--ink:#172a33;--sub:#526973;--line:#dce5e5;--teal:#006c66;--paper:#fff;--wash:#f4f7f7;--tint:#e1f3ef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wash);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{text-decoration:underline}
+main,header>div{width:min(1160px,92vw);margin:auto}
+header{background:var(--ink);color:white;border-bottom:3px solid #55c4ae}
+header>div,.brand,.hero,.row,.links,.tools,.results,footer{display:flex;align-items:center;gap:16px}
+header>div,.hero,.results,footer{justify-content:space-between}
+header>div{height:64px}
+.brand{font-size:21px;letter-spacing:-.5px;font-weight:680;gap:10px}
+.badge{display:inline-flex;align-items:center;gap:7px;color:#d2e5e4;font-size:13px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#73d9bb}
+main{padding:35px 0}
+.hero{align-items:flex-start;gap:28px}
+h1{font-size:32px;line-height:1.25;letter-spacing:-1px;margin:0 0 10px}
+p{margin:0;color:var(--sub)}
+select,input,button,.primary{font:inherit;border:1px solid #b8c9cd;background:var(--paper);border-radius:8px;color:var(--ink);padding:9px 12px;min-height:42px;max-width:100%}
+button,select{cursor:pointer}
+input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #47b8af;outline-offset:3px}
+.primary{display:inline-flex;gap:9px;background:var(--teal);border-color:var(--teal);color:white;font-weight:600;align-items:center;text-decoration:none;white-space:nowrap}
+.primary:hover{background:#005b54;text-decoration:none}
+#zip-size{font-size:12px;font-weight:400;opacity:.88}
+.labels{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:24px 0 12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--sub)}
+label select{font-size:14px;min-width:190px;font-weight:550}
+.links{gap:18px;padding:10px 0;flex-wrap:wrap}
+.links a{font-size:13px}
+.panel{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-top:22px}
+.tools{padding:17px 20px;gap:12px;flex-wrap:wrap}
+#query{flex:1;min-width:220px}
+button{border-color:var(--line)}
+button:hover{background:#f1f7f6}
+.results{padding:0 20px 14px;color:var(--sub);font-size:13px;flex-wrap:wrap;gap:8px}
+.summary{font-size:13px;line-height:1.65}
+#count{font-weight:600;color:var(--ink)}
+#notice{margin:14px 0 0;padding:12px 16px;background:#fdf3dc;border-left:3px solid #c18a22;color:#754c0b}
+[hidden]{display:none!important}
+table{width:100%;text-align:left;border-collapse:collapse}
+th,td{padding:15px 12px;border-top:1px solid var(--line);vertical-align:top}
+td:first-child,th:first-child{padding-left:20px}
+td:last-child,th:last-child{padding-right:20px;text-align:right}
+tr:hover td{background:#f9fcfb}
+th{background:#edf3f3;color:var(--sub);font-size:12px;font-weight:600;letter-spacing:.02em;padding-block:10px}
+td strong{font-size:15px;display:block}
+small,summary,#meta{font-size:12px;color:var(--sub)}
+summary{cursor:pointer;width:fit-content;color:var(--teal);padding-top:4px}
+code{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+details code{display:block;max-width:220px;margin-top:6px;user-select:all}
+.download{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:600;white-space:nowrap}
+.size{font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta{padding:3px 8px;border-radius:5px;background:#edf2f3;color:var(--sub);font-size:12px;white-space:nowrap}
+.changed{background:var(--tint);color:var(--teal);font-weight:600}
+#empty{text-align:center;padding:54px 16px}
+footer{flex-wrap:wrap;margin:22px 0;color:var(--sub);font-size:12px}
+footer code{user-select:all;font-size:11px}
+#zip-hash{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:760px){
+  header>div{height:56px}.brand{font-size:18px}main{padding-top:24px}
+  h1{font-size:27px}.hero{align-items:stretch;flex-direction:column;gap:18px}
+  .primary{justify-content:center}.labels{gap:10px}.labels label{flex:1;min-width:135px}
+  label select{width:100%;min-width:0;padding-left:8px}.links{gap:12px}
+  .tools{padding:14px 12px;gap:9px}#query{flex:0 1 100%;min-width:0}
+  .tools select,.tools button{flex:auto;font-size:13px;padding:8px}
+  .results{padding-inline:14px}table,tbody{display:block}thead{display:none}
+  tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:14px;border-top:1px solid var(--line);gap:7px 12px}
+  td,td:first-child,td:last-child{border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+  td:nth-child(2){grid-row:2;grid-column:1}td:nth-child(3){grid-row:2;grid-column:2;text-align:right}
+  td:nth-child(4){grid-row:1;grid-column:2;text-align:right}td:nth-child(5){grid-row:3;grid-column:1}
+  td:last-child{grid-row:3;grid-column:2;align-self:center}.panel{margin-top:16px}
+  details code{max-width:100%}footer{gap:8px}
+}
+</style>
+</head>
+<body>
+<header><div>
+<span class="brand"><svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true"><path d="M15 1 3 17h9L10 29l13-17h-9Z" fill="#7fdec5"/></svg>LumaFlash</span>
+<span class="badge"><span class="dot"></span>仅限本地使用</span>
+</div></header>
+<main>
+<section class="hero">
+<div><h1>固件下载</h1><p>请核对机型、卡口、硬件版本和底包。离线校验通过，实机表现仍需确认。</p></div>
+<a id="zip" class="primary" download><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载全系压缩包 <span id="zip-size"></span></a>
+</section>
+<section class="labels">
+<label>固件版本<select id="version"></select></label>
+<label>对比版本<select id="compare"></select></label>
+<div class="links"><a id="manifest" download>构建清单</a><a id="sums" download>校验文件</a><a id="zip-sum" download>压缩包摘要</a></div>
+</section>
+<div id="meta"></div>
+<p id="notice" hidden>当前为历史对照版，用于复核迁移前的输出。请勿对外分发。</p>
+<section class="panel" aria-label="固件列表">
+<div class="tools">
+<input id="query" aria-label="搜索设备" type="search" placeholder="搜索机型、目标 ID、卡口或底包版本" autocomplete="off">
+<select id="protocol" aria-label="升级协议"><option value="">全部协议</option><option>G1</option><option>G2</option><option>G3</option></select>
+<select id="change" aria-label="版本变化"><option value="">全部状态</option><option value="changed">镜像变化</option><option value="added">新增目标</option><option value="same">镜像相同</option></select>
+<button id="reset" type="button">重置筛选</button>
+</div>
+<div class="results" role="status" aria-live="polite"><span id="count"></span><span class="summary" id="summary"></span></div>
+<table><thead><tr><th>设备 / 目标 ID</th><th>底包与硬件</th><th>协议</th><th>镜像对比</th><th>文件与校验</th><th>单独下载</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="empty" hidden>没有匹配的目标。请检查型号或重置筛选。</p>
+</section>
+<footer><span>LumaFlash · 本地构建记录</span><span id="zip-hash"></span></footer>
+<noscript>请启用浏览器的 JavaScript 以查看本地目录。</noscript>
+</main>
+<script id="data" type="application/json">__RELEASES__</script>
+<script>
+'use strict';
+const releases = JSON.parse(document.getElementById('data').textContent);
+const el = id => document.getElementById(id);
+const selected = () => releases[Number(el('version').value)];
+const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : (n / 1024).toFixed(1) + ' KiB';
+const download = (node, path) => {
+  node.href = path.split('/').map(encodeURIComponent).join('/');
+  node.download = path.split('/').pop();
+};
+function node(tag, text, cls) {
+  const result = document.createElement(tag);
+  if (text !== undefined) result.textContent = text;
+  if (cls) result.className = cls;
+  return result;
+}
+function show() {
+  const r = selected();
+  const ref = releases[el('compare').value];
+  const dir = r.name + '/';
+  const old = new Map((ref?.items || []).map(item => [item.id, item]));
+  const current = new Set(r.items.map(item => item.id));
+  const removed = [...old.keys()].filter(id => !current.has(id));
+  const query = el('query').value.toLowerCase().trim().replace(/[\s_-]+/g, '');
+  const gen = el('protocol').value;
+  el('change').disabled = !ref;
+  if (!ref) el('change').value = '';
+  el('notice').hidden = !r.reference;
+  el('zip-size').textContent = size(r.size);
+  download(el('zip'), dir + r.bundle);
+  download(el('zip-sum'), dir + r.bundle + '.sha256');
+  download(el('sums'), dir + 'SHA256SUMS');
+  download(el('manifest'), dir + 'manifest.json');
+  el('zip-hash').replaceChildren('ZIP SHA-256  ', node('code', r.sha256));
+  el('meta').textContent = '源码 ' + r.commit.slice(0, 10) + '  ·  ' +
+    new Date(r.date * 1000).toLocaleDateString('zh-CN') + '  ·  每个目标一份通用固件';
+  let changed = 0, added = 0;
+  const rows = [];
+  for (const item of r.items) {
+    const base = old.get(item.id);
+    const state = !ref ? '' : !base ? 'added' : base.sha256 === item.sha256 ? 'same' : 'changed';
+    if (state === 'added') added++;
+    if (state === 'changed') changed++;
+    if (gen && item.generation !== gen) continue;
+    if (el('change').value && el('change').value !== state) continue;
+    const fields = [item.id, item.model, item.input_version, item.source, item.mount, item.board, item.filename];
+    if (!fields.some(s => s && s.toLowerCase().replace(/[\s_-]+/g, '').includes(query))) continue;
+    const row = node('tr');
+    const info = row.insertCell();
+    info.append(node('strong', item.model), node('small', item.id));
+    const identity = row.insertCell();
+    identity.append(node('div', [item.input_version, item.board, item.mount].filter(Boolean).join(' · ') || '按底包摘要识别'),
+      node('small', item.source));
+    row.insertCell().append(node('span', item.generation));
+    const status = row.insertCell();
+    const text = {changed: '有变化', same: '相同', added: '新增'}[state] || '—';
+    status.append(node('span', text, 'delta' + (['added','changed'].includes(state) ? ' changed' : '')));
+    if (base && base.input_sha256 !== item.input_sha256) status.append(node('div', '底包变化'));
+    const file = row.insertCell();
+    const details = node('details');
+    details.append(node('summary', 'SHA-256'), node('small', '输出'), node('code', item.sha256),
+      node('small', '底包'), node('code', item.input_sha256));
+    if (base && state === 'changed') details.append(node('small', '对比版输出'), node('code', base.sha256));
+    file.append(node('span', size(item.size), 'size'), details);
+    const link = node('a', '↓ ' + item.filename.split('.').pop().toUpperCase(), 'download');
+    link.setAttribute('aria-label', '下载 ' + item.model + ' · ' + item.id);
+    download(link, dir + 'firmware/' + item.filename);
+    row.insertCell().append(link);
+    rows.push(row);
+  }
+  el('rows').replaceChildren(...rows);
+  el('empty').hidden = rows.length !== 0;
+  el('count').textContent = '显示 ' + rows.length + ' / ' + r.items.length + ' 个目标';
+  el('summary').textContent = ref ? '变化 ' + changed + '  ·  相同 ' + (r.items.length - added - changed) +
+    '  ·  新增 ' + added + '  ·  移除 ' + removed.length + (removed.length ? '（' + removed.join('、') + '）' : '') : '单版本浏览';
+}
+function changeVersion() {
+  const options = [new Option('不对比', '')];
+  releases.forEach((r, i) => { if (r !== selected()) options.push(new Option(r.name, i)); });
+  el('compare').replaceChildren(...options);
+  const previous = Number(el('version').value) + 1;
+  el('compare').value = releases[previous] ? String(previous) : '';
+  el('change').value = '';
+  show();
+}
+releases.forEach((r, i) => el('version').add(new Option(r.name, i)));
+el('version').addEventListener('change', changeVersion);
+el('query').addEventListener('input', show);
+for (const key of ['compare','protocol','change']) el(key).addEventListener('change', show);
+el('reset').onclick = () => {
+  for (const key of ['query','protocol','change']) el(key).value = '';
+  show();
+};
+changeVersion();
+</script>
+</body></html>

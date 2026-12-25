@@ -1,0 +1,157 @@
+# ============================================================
+# LumaFlash (.gitignore)
+# 原则：不发布厂商固件/升级工具等受版权保护的内容，不发布本机运行时与生成物。
+# ============================================================
+
+# ---------- 固件二进制（版权归权利人，禁止再分发）----------
+*.bin
+*.dfu
+*.fri
+*.hex
+*.s19
+*.elf
+*.map
+devices/*/firmware/*
+!devices/*/firmware/.gitkeep
+!devices/*/firmware/README.md
+
+# ---------- 打包发布 / 本地独立构建产物 ----------
+dist/
+build_exe_tmp/
+builds/
+out_8192/
+android_trigger/.gradle/
+android_trigger/app/build/
+android_trigger/app/src/main/python/keypatch/
+android_trigger/app/src/main/python/flasher/
+android_trigger/app/src/main/python/official_sources.json
+android_flasher/.gradle/
+android_flasher/app/build/
+android_flasher/out/
+ble_bridge/core_esp32c3_dongle/build_out/
+ble_bridge/core_esp32c3_dongle/managed_components/
+ble_bridge/core_esp32c3_dongle/sdkconfig
+
+# ---------- 本机私有密钥 / 本地配置 ----------
+keypatch/KEY.txt
+key_presets.json
+**/key_presets.json
+*.key
+.env
+.env.*
+
+# ---------- 生成物 / 构建产物 ----------
+keypatch/out/
+keypatch/build/
+studio/builds/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+**/lcd_out/
+**/emu/logs/
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# ---------- 日志 ----------
+*.log
+
+# ---------- 便携运行时 / 第三方大件（本机已下载，不入库）----------
+tools/python/
+tools/jdk/
+tools/dl/
+tools/ghidra*/
+tools/*.zip
+devices/x3c/py/
+devices/ad200pro/python/
+**/site-packages/
+**/Lib/
+*.pyd
+*.dll
+*.exe
+*.msi
+*.pkl
+*.7z
+*.rar
+
+# ---------- 厂商文档 / 官方升级包 / 本地 vendor 缓存 ----------
+*.pdf
+*.zip
+vendor/
+
+# ---------- 独立仓库与副本（各自有 GitHub 仓库，本项目不重复收录）----------
+Godox-S3-Trigger/
+Godox-S3-Trigger-main/
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Agent 工作区内部文件（仅本机）----------
+AGENTS.md
+PLAN_REPO.md
+scripts/*.local.ps1
+
+# ============================================================
+# 部署 / 本机诊断产生的临时文件（不入库）
+# ============================================================
+.tmp-*/
+.tmp-*
+gcm-diagnose.log
+*.pem
+sshask/
+
+# ---------- 移动端安装包 / 上位机界面 / 反编译数据库（不入库）----------
+*.apk
+*.aab
+*.ipa
+*.dmg
+*.qml
+*.idb
+*.i64
+*.bndb
+*.ghidra
+android_trigger/out/
+keypatch/dev/
+
+# ---------- 自动反编译与逆向过程产物（不入库，仅本机研究使用）----------
+# 这些是 Ghidra / Capstone 从厂商固件或上位机自动导出的内容，
+# 不属于本项目原创作品，且公开传播存在法律风险，故不纳入仓库。
+devices/*/ghidra/
+devices/*/out/
+devices/*/re/
+devices/*/src/
+devices/*/analysis/
+devices/*/scratch/
+
+# ---------- 本地临时工作目录 ----------
+work/
+
+/.local/
+/.artifacts/
+/.venv/
+
+# Private inputs, output collections and verification scratch directories
+/baselines/
+/inputs/
+/firmware-archive/
+/docs/COMPLIANCE-*.md
+*.xor.z
+*.tar
+*.tar.xz
+*.dylib
+*.so
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.o
+*.a
+*.class
+.ruff_cache/

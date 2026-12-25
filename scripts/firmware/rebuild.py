@@ -1,0 +1,169 @@
+"""Recompile the tracked control modules in a disposable source snapshot."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.metadata
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+# Each entry owns its outputs. Unlisted source trees or generated modules are errors.
+ARM = {
+    "ad100/controls": "ad100_panel",
+    "ad200/controls": "strobe_segment",
+    "ad400/controls": "studio_panel",
+    "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps",
+    "it32/controls": "it32_panel",
+    "it32_wz/controls": "it32_wz",
+    "tt350s/controls": "segment_panel",
+    "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
+    "v1s/controls": "speedlite_menu",
+    "v480s/controls": "compact_lamps compact_panel",
+    "v860iin_g3/controls": "g3_panel",
+    "x1tf/controls": "x1t_panel",
+    "x2tc/controls": "x2t_panel",
+    "x3pros/battery": "x3pro_battery",
+    "x3pros/controls": "x3pro_panel",
+    "x3pros/group_controls": "x3pros_group x3pros_plain",
+    "x3pros/scenes": "x3pro_scene",
+    "x3s/controls": "x3_detail x3_group x3_meter x3_power x3_scene",
+    "x3s/program": "x3_program",
+    "xpro2c/controls": "xpro2_panel",
+    "xproc/controls": "xpro_panel",
+}
+FONTS = {
+    "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
+    "x3pros/group_controls/rebuild_ttl_glyphs.py": "x3_ttl_glyphs.py",
+}
+HISTORICAL = {
+    "standby": "975156c1239435c35c649532cd3427c63996a7275cc7832a38dc08911ac8801d",
+    "preset": "5224dc87280c61d3552e1e2ce20cbc498bfaea83e9aaf84a3208d46da1aa2185",
+    "stable": "9d4f97d13b800c192f454c015ce9a79692b96384ba0a464fdb7ec8d98f4d6fd8",
+}
+FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+LEGACY_SHA256 = "ce337c5dcf193bffb5cebb07eebff469286819a96628b083ba1006f29f57d192"
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def checked(command, *, cwd: Path) -> str:
+    result = subprocess.run(
+        command,
+        cwd=cwd,
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"{' '.join(map(str, command))} exited {result.returncode}\n{result.stdout[-2400:]}"
+        )
+    return result.stdout
+
+
+def tools(root: Path) -> dict:
+    from PIL import features
+
+    versions = {
+        name: importlib.metadata.version(name)
+        for name in ("capstone", "unicorn", "pillow", "keystone-engine")
+    }
+    versions.update(python=sys.version.split()[0], freetype=features.version("freetype2"))
+    versions["arm_gcc"] = checked(["arm-none-eabi-gcc", "--version"], cwd=root).splitlines()[0]
+    versions["zig"] = checked(["zig", "version"], cwd=root).strip()
+    if "14.2.1" not in versions["arm_gcc"] or versions["zig"] != "0.16.0":
+        raise ValueError(f"Expected Arm GCC 14.2.1 and Zig 0.16.0, got {versions}")
+    for tool in ("arm-none-eabi-nm", "arm-none-eabi-objcopy"):
+        if not shutil.which(tool):
+            raise FileNotFoundError(tool)
+    return versions
+
+
+def inventory(root: Path) -> dict[str, list[str]]:
+    devices = root / "devices"
+    sources = {f.parent.relative_to(devices).as_posix() for f in devices.glob("*/*/rebuild.py")}
+    if sources != set(ARM):
+        raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ ARM.keys())}")
+    covered = [devices / name for name in (*ARM, "it32/modeling_standby", "it32/preset_page")]
+    for path in devices.rglob("*"):
+        if path.suffix.lower() in (".c", ".s", ".ld", ".h", ".inc") and path.is_file():
+            if not any(path.is_relative_to(base) for base in covered):
+                raise ValueError(f"No source recipe for {path.relative_to(root)}")
+    recipes = {
+        f"{name}/rebuild.py": [f"{key}_code.py" for key in keys.split()] for name, keys in ARM.items()
+    }
+    outputs = [out for group in recipes.values() for out in group]
+    actual = {f.name for f in (root / "keypatch/families").glob("*_code.py")}
+    actual.discard("control_code.py")  # hand-written runtime decoder
+    if set(outputs) != actual or len(outputs) != len(actual):
+        raise ValueError(f"Missing or duplicate output recipe: {sorted(set(outputs) ^ actual)}")
+    recipes.update({name: [module] for name, module in FONTS.items()})
+    return recipes
+
+
+def rebuild(root: Path, inputs: Path, jobs: int) -> dict:
+    """The supplied root must be the pipeline's temporary copy, never the user's checkout."""
+    recipes = inventory(root)
+    versions = tools(root)
+    python = [sys.executable, "-B"]
+    font = inputs / "fonts/NotoSansSC.ttf"
+    if sha(font.read_bytes()) != FONT_SHA256:
+        raise ValueError("Unexpected Noto Sans SC font")
+    modules = root / "keypatch/families"
+    old = {name: sha((modules / name).read_bytes()) for group in recipes.values() for name in group}
+    # Some generators import a sibling module. Keep files readable until their writer runs.
+    for name in old:
+        os.utime(modules / name, (1, 1))
+
+    def compile_one(script: str):
+        extra = [font] if script in FONTS else []
+        checked([*python, root / "devices" / script, *extra, "--write"], cwd=root)
+        result = {}
+        for name in recipes[script]:
+            path = modules / name
+            if path.stat().st_mtime < 10 or sha(path.read_bytes()) != old[name]:
+                raise ValueError(f"{script}: missing or stale generated module {name}")
+            result[name] = old[name]
+        return "devices/" + script, result
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        generated = dict(pool.map(compile_one, sorted(recipes)))
+    device = root / "devices/it32"
+    stock = inputs / "devices/it32/firmware/iT32_V1.18.bin"
+    legacy = inputs / "baselines/it32-legacy.bin"
+    with TemporaryDirectory(prefix="lf-layers-") as temp:
+        out = {name: Path(temp) / (name + ".bin") for name in HISTORICAL}
+        checked(
+            [*python, device / "modeling_standby/build.py", stock, out["standby"], "--legacy", legacy],
+            cwd=root,
+        )
+        checked([*python, device / "preset_page/build.py", out["standby"], out["preset"]], cwd=root)
+        checked(
+            [
+                *python,
+                device / "stable_release/build_stable.py",
+                "--input",
+                stock,
+                "--output",
+                out["stable"],
+            ],
+            cwd=root,
+        )
+        for name, path in out.items():
+            if sha(path.read_bytes()) != HISTORICAL[name]:
+                raise ValueError(f"Unexpected historical image: {name}")
+    print(
+        f"Source matches: {len(ARM)} Arm projects, {len(FONTS)} font generators, "
+        f"{len(old)} generated modules, {len(HISTORICAL)} historical builds",
+        flush=True,
+    )
+    return dict(toolchain=versions, modules=generated, historical=HISTORICAL, font=FONT_SHA256)
