@@ -19,7 +19,8 @@ RAM = 0x20001ED0
 TX, LOW, OD = 1, 2, 4
 BANK = 92 * 17 + 37 * 33
 FONT_SHA = "06e17e7048de38c7dd07d8a3281db6d59d1b79c114e45059a5041023ff1ee4bc"
-PACK_SHA = "24223c5a0627e90b9a78dd526ae8a90a0c7b5b1b54f41026ae662907d455850f"
+PACK_SIZE = 1472
+PACK_SHA = "8ca8fb08c1ec724caa6df094861b0045b8e138bd944fd6413b482a359882d2e2"
 # Offset from the native C.Fn character routine, first index, count and alignment.
 # 0..7 shift upwards, 8 shifts down one, 16+n draws across three pages.
 DRAW = (
@@ -152,14 +153,14 @@ def install(spec, head, patches, options, rom, checking=False):
     start = (font + 3) & ~3
     table = start + len(payload.CODE)
     if checking:
-        packed = data(table, 1660)
+        packed = data(table, PACK_SIZE)
         dict_off = 262
     else:
         source = data(font, BANK)
         if hashlib.sha256(source).hexdigest() != FONT_SHA:
             raise ValueError("Unrecognized XPro glyph bank")
         packed, dict_off = pack_columns(
-            source + LABEL_EXTRAS, [17] * 92 + [33] * 37 + [17, 17]
+            source + LABEL_EXTRAS, [17] * 92 + [33] * 37 + [17, 17], overlap=True
         )
         allowed = {
             draw + v for v in (-0xAD8, -0xA80, -0xA30, -0x228, -0x1C4, -8, 84, 184)
@@ -284,7 +285,7 @@ def install(spec, head, patches, options, rom, checking=False):
     a = _T1Asm(draw + 12)
     bracket(a, patches, did)
     sync, _ = a.finish()
-    if len(sync) > 72 or data(draw + 82, 2) != b"\xff\xbd":
+    if len(sync) > 72 or (not checking and data(draw + 82, 2) != b"\xff\xbd"):
         raise ValueError("XPro camera wrapper exceeds retired glyph loop")
     expect(draw + 12, data(draw + 12, len(sync)), sync, "XPro camera wrapper")
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "send")]:
