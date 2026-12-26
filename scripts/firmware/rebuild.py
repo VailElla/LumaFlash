@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,9 +39,12 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
-SHARED_HEADERS = {"it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
-                  "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
-                  "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls")}
+SHARED_HEADERS = {
+    "it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
+    "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
+    "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
+    "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
+}
 FONTS = {
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
     "x3pros/group_controls/rebuild_ttl_glyphs.py": "x3_ttl_glyphs.py",
@@ -93,6 +97,16 @@ def tools(root: Path) -> dict:
     return versions
 
 
+def includes(folder: Path) -> set[Path]:
+    """Quoted includes are relative to the including file, including nested headers."""
+    return {
+        (source.parent / ref).resolve()
+        for source in folder.iterdir()
+        if source.suffix in (".c", ".h", ".S")
+        for ref in re.findall(r'^\s*#\s*include\s*"([^"]+)"', source.read_text(), re.MULTILINE)
+    }
+
+
 def inventory(root: Path) -> dict[str, list[str]]:
     devices = root / "devices"
     sources = {f.parent.relative_to(devices).as_posix() for f in devices.glob("*/*/rebuild.py")}
@@ -102,8 +116,12 @@ def inventory(root: Path) -> dict[str, list[str]]:
     for header, consumers in SHARED_HEADERS.items():
         shared = devices / header
         for name in consumers:
-            if not shared.is_file() or name not in ARM or header not in (devices / name / "rebuild.py").read_text():
-                raise ValueError(f"Missing shared source or rebuild dependency: {header} for {name}")
+            folder = devices / name
+            if not shared.is_file() or name not in ARM or shared.resolve() not in includes(folder):
+                raise ValueError(f"Missing shared include: {header} for {name}")
+            recipe = (folder / "rebuild.py").read_text()
+            if header not in recipe and os.path.relpath(shared, folder) not in recipe:
+                raise ValueError(f"Missing rebuild dependency: {header} for {name}")
         covered.append(shared)
     for path in devices.rglob("*"):
         if (

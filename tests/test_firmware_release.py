@@ -281,7 +281,18 @@ class TestArchive(unittest.TestCase):
         for header, consumers in rebuild.SHARED_HEADERS.items():
             self.assertTrue((ROOT / "devices" / header).is_file())
             for name in consumers:
-                self.assertIn(header, (ROOT / "devices" / name / "panel.c").read_text())
+                self.assertIn((ROOT / "devices" / header).resolve(), rebuild.includes(ROOT / "devices" / name))
+
+    def test_include_paths_are_relative_to_the_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "module"
+            folder.mkdir()
+            header = Path(root) / "shared" / "entry.h"
+            (folder / "meter.c").write_text('#include "../shared/entry.h"\n')
+            (folder / "control.h").write_text('// #include "entry.h"\n')
+            self.assertEqual(rebuild.includes(folder), {header.resolve()})
+            (folder / "meter.c").write_text('#include "elsewhere/entry.h"\n')
+            self.assertNotIn(header.resolve(), rebuild.includes(folder))
 
 
 class TestSourceGate(unittest.TestCase):
