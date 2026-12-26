@@ -367,8 +367,14 @@ class MeasurementWindow:
         self.owner = None
         self.invalid = False
         self.cancelled = False
+        self.consumed = False
+        self.high = False
+        self.started = None
+        self.prefix = None
 
-    def feed(self, frame, *, address, standard_only, allowed="ABCDE", owner=None):
+    def feed(
+        self, frame, *, address, standard_only, allowed="ABCDE", owner=None, now_ms=None
+    ):
         if (
             type(address) is not int
             or not 0 <= address <= 15
@@ -379,22 +385,66 @@ class MeasurementWindow:
         ):
             return
         _, dst, key, value = frame
+        if dst not in (80, address):
+            return
+        # X1T N V25 can send C0 02, B1 TTL, B9 and optional E5 before
+        # B3. Never move a bare, cancelled or foreign sample into B3.
+        tag, first = (
+            self.prefix[1:]
+            if self.prefix and self.prefix[0] == (owner, address)
+            else (None, None)
+        )
+        if not 0xE0 <= key <= 0xE5:
+            self.prefix = None
+        if dst == 80 and key == 0xC0 and value == 2:
+            self.prefix = ((owner, address), key, tick(now_ms))
+            return
         if dst == 80 and key == 0xB3:
+            now = tick(now_ms)
+            previous = (
+                self.sample
+                if (
+                    tag == 0xB9
+                    and self.owner == (owner, address)
+                    and ((now - first) & 0xFFFFFFFF) <= MAX_PREPARATION_MS
+                )
+                else None
+            )
             self.clear()
             if value in (0, 1):
                 self.open = True
                 self.owner = (owner, address)
+                self.high = bool(value)
+                self.sample = previous
+                self.started = first if previous else now
             else:
                 self.invalid = True
             return
-        if dst not in (80, address) or (
-            self.owner is not None and self.owner != (owner, address)
-        ):
+        if key == 0xB1 and value in (0, 1, 2):
+            if not self.open or self.owner != (owner, address):
+                self.clear()
+                if dst == address and tag == 0xC0 and value == 0:
+                    self.prefix = ((owner, address), key, first)
             return
-        if self.invalid:
+        if self.owner is not None and self.owner != (owner, address):
+            return
+        if self.invalid or self.consumed:
             return
         if key == 0xB4:
-            if (self.open or self.complete) and value == 2:
+            if value == 8:
+                return
+            if value == 2:
+                # Older M/Multi packets can close their bank without B3.
+                if not (self.open or self.complete or self.sample):
+                    return
+                if (
+                    self.open
+                    and ((tick(now_ms) - self.started) & 0xFFFFFFFF)
+                    > MAX_PREPARATION_MS
+                ):
+                    self.clear()
+                    self.invalid = True
+                    return
                 self.complete = True
                 self.open = False
             else:
@@ -406,17 +456,21 @@ class MeasurementWindow:
                 self.clear()
             if self.owner is None:
                 self.owner = (owner, address)
+            if key == 0xB9 and tag == 0xB1:
+                self.prefix = ((owner, address), key, first)
             if key == 0xE5:
                 if not standard_only:
                     self.sample = (key, value)
             elif not self.sample or self.sample[0] != 0xE5:
                 self.sample = (key, value)
 
-    def take(self, *, owner=None):
+    def take(self, *, owner=None, close=False):
         if self.owner is not None and self.owner[0] != owner:
             return None
         sample = None if self.open else self.sample
+        closed = close and self.complete
         self.clear()
+        self.consumed = closed
         return sample
 
 

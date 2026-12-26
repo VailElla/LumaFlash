@@ -300,6 +300,7 @@ class BaseSimNode:
         self.rx_window = exposure.MeasurementWindow()
         self.rx_multi = exposure.MultiWindow()
         self.rx_echo = None
+        self.rx_manual_pending = None
         self.restore_after_multi = False
         self.last_measurement = None
         self.head_ready = True
@@ -659,6 +660,7 @@ class BaseSimNode:
             self.rx_window.clear()
             self.rx_multi.clear()
             self.rx_echo = None
+            self.rx_manual_pending = None
             self.restore_after_multi = False
             self.last_measurement = None
             self.pending_manual = frozenset()
@@ -958,6 +960,7 @@ class BaseSimNode:
                 self.rx_window.clear()
                 self.rx_multi.clear()
                 self.rx_echo = None
+                self.rx_manual_pending = None
                 self.restore_after_multi = False
                 self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
@@ -1141,6 +1144,7 @@ class BaseSimNode:
                 self.rx_window.clear()
                 self.rx_multi.clear()
                 self.rx_echo = None
+                self.rx_manual_pending = None
                 self.restore_after_multi = False
                 self.last_measurement = None
                 self.pending_manual = frozenset()
@@ -1652,6 +1656,7 @@ class BaseSimNode:
                 self.rx_window.clear()
                 self.rx_multi.clear()
                 self.rx_echo = None
+                self.rx_manual_pending = None
                 self.restore_after_multi = False
                 self.last_measurement = None
                 self.tcm_last = None
@@ -1715,6 +1720,11 @@ class BaseSimNode:
                 "detail": {"radio_mode": self.radio_mode, "wireless_mode": self.wireless_mode},
             }
         self.rx_count += 1
+        if (frame.get("pktlen") == 1 and frame["payload_hex"].upper()=="D5"
+                and self.rx_window.complete and self.rx_window.high):
+            # PKTLEN=1 has precisely one qualified fast command.
+            dec = protocol.decode_frame("d519")
+            frame = {**frame, "decoded":dec}
         effect = "none"
         reason = "已接收 %s" % dec.get("summary", frame["payload_hex"])
         detail: dict[str, Any] = {"cmd_name": dec.get("cmd_name")}
@@ -1771,10 +1781,9 @@ class BaseSimNode:
                     self.rx_echo = None
                 self.rx_multi.feed(pkey, pval, owner=shooting._owner(frame), broadcast=grp=="ALL",
                                    ad200=self.device_id=="ad200proii_mask")
-                if pkey in (protocol.PROP_PREPARE, protocol.PROP_PREPARED, protocol.PROP_STANDARD, protocol.PROP_LINEAR):
-                    shooting.rx_prepare(self, frame)
-                    if pkey == protocol.PROP_PREPARED and pval == 1:
-                        effect, reason = shooting.rx_release(self, frame, detail)
+                shooting.rx_prepare(self, frame)
+                if pkey == protocol.PROP_PREPARED and pval == 1:
+                    effect, reason = shooting.rx_release(self, frame, detail)
                 elif pkey in (protocol.PROP_MULTI_POWER, protocol.PROP_MULTI_COUNT, protocol.PROP_MULTI_HZ):
                     if self.rx_multi.owner == shooting._owner(frame):
                         effect, reason = "power_sync", "本轮频闪设置"
@@ -1785,15 +1794,21 @@ class BaseSimNode:
                     local = None
                     if protocol.radio.power_kind(pval) == "invalid":
                         reason = "无效手动功率码"
-                    elif pval == exposure.OFF or self.mode == "M":
+                    elif pval == exposure.OFF or self.mode == "M" or self.rx_manual_pending == shooting._owner(frame):
                         local = shooting.manual_code(self, pval)
                     detail.update(requested_code=pval, effective_code=local, actual_code=None,
                                   requested=protocol.radio.power_label(pval))
                     if local == exposure.OFF:
-                        self.mode = "OFF"
-                        self.rx_echo = None
-                        effect, reason = "power_sync", "组关闭"
+                        # X3 sends B1 TTL, BC FF, then the addressed
+                        # measurement. FF disables only the M fallback.
+                        self.rx_manual_pending = None
+                        if not (self.mode == "TTL" and self.rx_window.open):
+                            self.mode = "OFF"
+                            self.rx_echo = None
+                        effect, reason = "power_sync", "手动功率关闭"
                     elif local is not None:
+                        self.rx_manual_pending = None
+                        self.mode = "M"
                         self.power_tenths = protocol.decode_power_byte(local)
                         effect = "power_sync"
                         detail["power"] = protocol.format_power(self.power_tenths)
@@ -1861,7 +1876,9 @@ class BaseSimNode:
                 elif pkey in (protocol.PROP_TTL_COMP, protocol.PROP_FEC_ECHO):
                     effect, reason = shooting.receive_fec(self, frame, detail)
                 elif pkey == protocol.PROP_MODE:
-                    self.mode = {0: "TTL", 1: "M", 2: "MULTI"}.get(pval, self.mode)
+                    self.rx_manual_pending = shooting._owner(frame) if self.mode == "OFF" and pval == 1 else None
+                    if not self.rx_manual_pending:
+                        self.mode = {0: "TTL", 1: "M", 2: "MULTI"}.get(pval, self.mode)
                     effect = "power_sync"
                     reason = "模式同步 → %s" % self.mode
                 else:

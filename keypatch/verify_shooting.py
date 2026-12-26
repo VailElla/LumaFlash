@@ -214,7 +214,10 @@ class Shooting(unittest.TestCase):
                 ttl_protocol="linear",
                 shoot_mode="ALL",
                 selected_groups=["A", "B"],
-                groups_state={"A": {"mode": "OFF"}, "B": {"mode": "TTL", "ttl_comp": 1}},
+                groups_state={
+                    "A": {"mode": "OFF"},
+                    "B": {"mode": "TTL", "ttl_comp": 1},
+                },
             )
         )
         lamps = dict(
@@ -418,6 +421,95 @@ class Shooting(unittest.TestCase):
         self.assertEqual(send("d519")["effect"], "none")
         self.assertEqual(n.flash_count, 1)
         self.assertEqual(send("d5290028")["effect"], "none")
+
+    def test_digital_copies_and_restore(self):
+        from studio.sim import protocol
+
+        for mode in ("TTL", "M"):
+            lamp = node("ad200proii_mask", mode=mode, group="A")
+
+            def send(raw, owner="one", now=10):
+                return lamp.on_rf_receive(
+                    dict(
+                        payload_hex=raw,
+                        seq=1,
+                        pktlen=len(raw) // 2,
+                        tx_label=owner,
+                        now_ms=now,
+                        sync_hex="",
+                        decoded=protocol.decode_frame(raw),
+                    )
+                )["effect"]
+
+            for high in (0, 1):
+                start = f"a950b30{high}"
+                send(start)
+                send("a90ab944")
+                self.assertEqual(send("d519"), "none")
+                send("a950b400")
+                self.assertEqual(send("d519"), "none")
+                send(start, now=0xFFFFFFFE)
+                send("a90ab955")
+                send("a950b402", now=249)
+                self.assertEqual(send("d519"), "none")
+                send(start)
+                send("a90ab100" if mode == "TTL" else "a90ab101")
+                if mode == "TTL":
+                    send("a90abcff")
+                    send("a90ae598")
+                send("a950b402")
+                main = "d5" if high else "d519"
+                self.assertEqual(send(main, "other"), "none")
+                self.assertEqual(send(main), "flash")
+                self.assertEqual(send("d519"), "none")
+                if mode == "TTL":
+                    self.assertEqual(lamp.last_measurement["value"], 152)
+            send("a90abcff")
+            send("a90ab101")
+            send("a90abc30", "other")
+            self.assertEqual(send("d519"), "none")
+            send("a90abc30")
+            self.assertEqual(send("d519"), "flash")
+
+    def test_n_preamble(self):
+        from exposure import MeasurementWindow
+
+        for omit in (
+            "profile",
+            "mode",
+            "reading",
+            "other",
+            "changed",
+            "cancel",
+            "late",
+            "none",
+        ):
+            w = MeasurementWindow()
+            for k, b in (
+                ("profile", "a950c002"),
+                ("mode", "a90ab100"),
+                ("extension", "a950e030"),
+                ("reading", "a90ab958"),
+                ("linear", "a90ae584"),
+                ("cancel", "a950b400"),
+                ("begin", "a950b301"),
+                ("arm", "a950b402"),
+            ):
+                if (k == omit and omit != "cancel") or (
+                    k == "cancel" and omit != "cancel"
+                ):
+                    continue
+                owner = "foreign" if omit == "other" and k == "mode" else "A"
+                if omit == "changed" and k == "begin":
+                    owner = "foreign"
+                w.feed(
+                    bytes.fromhex(b),
+                    address=10,
+                    owner=owner,
+                    standard_only=False,
+                    now_ms=300 if omit == "late" and k in ("begin", "arm") else 1,
+                )
+            self.assertEqual(w.take(owner="A"), (0xE5, 132) if omit == "none" else None)
 
     def test_app_rotation(self):
         for d in sorted(catalog.TX):

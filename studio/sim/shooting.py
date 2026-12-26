@@ -858,6 +858,7 @@ def rx_prepare(node, frame):
         standard_only=node.radio_state()["effective"]["ttl_receive"] != "auto",
         allowed=ttl_groups.receive_groups(node.device_id),
         owner=_owner(frame),
+        now_ms=frame.get("now_ms"),
     )
 
 
@@ -875,17 +876,18 @@ def rx_release(node, frame, detail):
     level = None
     if main:
         owner = _owner(frame)
-        if node.mode == "TTL" and (window.invalid or window.cancelled):
-            return "none", "本轮准备已取消或无效"
-        if node.mode == "TTL" and window.owner:
-            if window.owner[0] != owner:
-                return "none", "另一机位的主闪不能使用本轮测光"
-            if window.open:
-                return "none", "测光准备尚未完成"
-            if window.complete and window.sample is None:
-                window.clear()
-                return "none", "本组没有可用的测光值"
-        level = window.take(owner=owner)
+        if window.consumed or window.invalid or window.cancelled:
+            return "none", "本轮准备已使用、取消或无效"
+        if window.owner and window.owner[0] != owner:
+            return "none", "另一机位的主闪不能使用本轮测光"
+        if window.open:
+            return "none", "测光准备尚未完成"
+        missing = node.mode == "TTL" and window.complete and window.sample is None
+        # Close the bracket even if this lamp was OFF, busy or had no
+        # eligible reading. A second RF copy cannot be a bare legacy D5.
+        level = window.take(owner=owner, close=True)
+        if missing:
+            return "none", "本组没有可用的测光值"
     elif preflash:
         if node.mode != "TTL":
             return "none", "非 TTL 组忽略预闪"
