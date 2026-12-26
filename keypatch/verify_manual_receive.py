@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from itertools import product
 import unittest
 
+import common
 import feature_catalog as catalog
 import verify_direct_ev as ev
 from devices import load
@@ -156,6 +157,27 @@ class ManualIngress(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SLOTS) | AVR | {"p2400"}, catalog.LAMPS | catalog.RELAY)
         self.assertEqual(set(MUTE) | set(G1), catalog.RELAY)
+        self.assertEqual(EIGHT | SIX | {"x1rn_g1", "x1rs_g1"}, catalog.RX_THIRDS)
+        self.assertEqual(PASS_FE, catalog.RX_FORWARD_OD)
+
+    def test_receiver_build_limits(self):
+        # Keep the oracle for native slots independent of the Studio detent
+        # projection. Include fixed ranges and the 512-only and 8192 builds.
+        for d in sorted(set(SLOTS) | AVR):
+            info = load(d).DEVICE
+            defaults = common.normalize_options(info, {})
+            disabled = {opt: False for opt in ("unlock_512", "unlock_1024", "overdrive_11")
+                        if opt in defaults}
+            variants = [disabled]
+            for key in ("unlock_512", "unlock_8192"):
+                if key in defaults:
+                    variants.append({**disabled, key: True})
+            for options in variants:
+                with self.subTest(device=d, options=options):
+                    normalized = common.normalize_options(info, options)
+                    limit, _ = catalog.manual_receiver(d, normalized)
+                    for path in paths(d, _image(d, **options)):
+                        exercise(path, limit=limit)
 
     def test_all_codes(self):
         for d in sorted(set(SLOTS) | AVR):

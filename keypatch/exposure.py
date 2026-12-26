@@ -35,8 +35,8 @@ def receive_manual(
 ) -> int | None:
     """Resolve a local request, not a driver pulse. None means ignore.
 
-    A zero fallback is the legacy reference behavior. Adapters that store OFF
-    for an unsupported FE must opt into it. Never infer firing from this value.
+    An unsupported FE resolves to ordinary full power. The explicit fallback
+    parameter also supports old recordings. No result establishes firing.
     """
     return radio.resolve_power(
         code,

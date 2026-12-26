@@ -52,7 +52,7 @@ class Settings(unittest.TestCase):
         result = n.on_rf_receive({"decoded": protocol.decode_frame("a90abc82"), "payload_hex": "a90abc82",
                                   "tx_label": "fixture", "sync_hex": "", "seq": 2})
         self.assertEqual(result["detail"]["requested_code"], 130)
-        self.assertEqual(result["detail"]["effective_code"], 255)
+        self.assertEqual(result["detail"]["effective_code"], 100)
         self.assertIsNone(result["detail"]["actual_code"])
 
     def test_partial_edits_are_atomic(self):
@@ -343,17 +343,42 @@ class Exposure(unittest.TestCase):
         for did in ("v1s", "v480s", "v100s"):
             n = node(did, options={} if did == "v100s" else {"overdrive_11": False})
             send(n, "a90abcfe")
-            if did == "v1s":
-                self.assertEqual((n.mode, n.power_tenths), ("M", 90))
-            else:
-                self.assertEqual(n.mode, "OFF")
+            self.assertEqual((n.mode, n.power_tenths), ("M", 90))
             send(n, "a90abcff")
             send(n, "a90abcfe")
             send(n, "a90abc01")
             self.assertEqual(n.mode, "OFF")
             send(n, "a90ab101")
             send(n, "a90abc82")
-            self.assertEqual(n.mode, "M" if did == "v1s" else "OFF")
+            self.assertEqual((n.mode, n.power_tenths), ("M", -10))
+
+    def test_manual_receiver_uses_its_build_and_its_own_detents(self):
+        from studio.sim.shooting import manual_code
+
+        for did, options, floor, od, third in (
+            ("v100s", {}, 100, False, False),
+            ("it30pros", {"unlock_1024": False}, 70, True, False),
+            ("v1midn", {"unlock_1024": False}, 80, True, False),
+            ("ad200proii_mask", {"unlock_1024": False}, 90, True, False),
+            ("ad200", {"unlock_8192": True, "overdrive_level": "off"}, 130, False, False),
+            ("tt350c", {}, 100, True, True), ("v860iin_g3", {}, 100, False, True),
+            ("x1rn_g1", {}, 80, False, True), ("x1rs", {}, 100, True, False),
+        ):
+            with self.subTest(did=did):
+                n = node(did, options=options)
+                act(n, "set_power_bounds", min_power="1/64", max_power="1/1")
+                self.assertEqual(manual_code(n, 130), floor)
+                self.assertEqual(manual_code(n, 254), 254 if od else 0)
+                self.assertEqual(manual_code(n, 255), 255)
+                self.assertEqual(manual_code(n, 26), 23 if third else 26)
+                self.assertEqual(manual_code(n, 27), 27)
+                self.assertIsNone(manual_code(n, 131))
+        n = node("ad200")
+        self.assertEqual(manual_code(n, 130), 100)
+        n.configure({"options": {"unlock_8192": True}})
+        self.assertEqual(manual_code(n, 130), 130)
+        n.configure({"options": {"unlock_8192": False, "unlock_1024": False}})
+        self.assertEqual(manual_code(n, 130), 90)
 
     def test_receive_group_and_build_restrictions(self):
         for did in ("v860iin_g3", "v100s", "it30pros", "tt350s", "ad200proii_mask"):

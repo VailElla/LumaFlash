@@ -267,27 +267,20 @@ def targets(node, params, sync):
 
 
 def manual_code(node, code):
-    """Resolve an addressed M value. A local OFF sentinel is never a pulse."""
-    did = node.device_id
-    floor = 90 - node.min_power_tenths
-    od = node.max_power_tenths > 90
-    fallback = 0
-    if (
-        node.firmware_mode == "patched"
-        and did in catalog.DOT | catalog.V480 | catalog.V100
-    ):
-        compact = did in catalog.V480 | catalog.V100
-        if (100 if compact else 130) < code < exposure.OVERDRIVE:
-            return exposure.OFF
-        floor = min(floor, node.receiver_floor)
-        od = od and node.receiver_od
-        if compact:
-            fallback = exposure.OFF
-    elif 130 < code < exposure.OVERDRIVE:
+    """Resolve an addressed request to the native display detent."""
+    if 130 < code < exposure.OVERDRIVE:
         return None
-    return exposure.receive_manual(
-        code, floor=floor, overdrive=od, unsupported_od=fallback
-    )
+    if node.firmware_mode != "patched":
+        return exposure.receive_manual(
+            code, floor=90 - node.min_power_tenths, overdrive=node.max_power_tenths > 90
+        )
+    if node.receiver_floor is None:
+        return None
+    local = exposure.receive_manual(code, floor=node.receiver_floor, overdrive=node.receiver_od)
+    if local <= 130 and node.device_id in catalog.RX_THIRDS:
+        third = (local * 3 + 1) // 10
+        return (third * 10 + 1) // 3
+    return local
 
 
 def receive(node, raw):

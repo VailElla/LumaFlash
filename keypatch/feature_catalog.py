@@ -212,6 +212,37 @@ LOW_BASE_FIELDS = {
 }
 
 
+# BC is in tenths of a stop. These receivers first convert it to a third
+# of a stop, even when the internal storage uses six or eight ticks per stop.
+RX_THIRDS = AVR | COMPACT | _ids(
+    "ad200_v1 ad600 ad600m ad600bm_g3 v860iin_g3 x1rc xr x1rc_g1 x1rn_g1 x1rs_g1"
+)
+RX_FORWARD_OD = _ids("x1rn x1rs xrs")
+
+
+def manual_receiver(did: str, normalized: dict) -> tuple[int, bool]:
+    """Return the BC ceiling and FE availability of this built receiver.
+
+    The controller's LOW/OD switches never participate in the RX decision.
+    A relay accepting FE says nothing about a downstream flash's capabilities.
+    """
+    if did not in LAMPS | RELAY:
+        raise ValueError("No receiver on this device")
+    if normalized.get("unlock_8192"):
+        limit = 130
+    elif (normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY)
+          or did == "ad100proii"):
+        limit = 100
+    elif normalized.get("unlock_512") or did in NATIVE_512:
+        limit = 90
+    elif did in IT30 | AVR | COMPACT | {"it32_wz", "ad200_v1", "v860iin_g3"}:
+        limit = 70
+    else:
+        limit = 80
+    od = bool(normalized.get("overdrive_11")) and normalized.get("overdrive_level") != "off"
+    return limit, od or did in RX_FORWARD_OD
+
+
 def panel_base_options(did: str, options: dict) -> dict:
     """The low-range base needs shared hooks. The panel still records the original choices."""
     if did not in LOW_BASE_FIELDS or not options.get("unlock_8192"):

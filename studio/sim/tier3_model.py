@@ -753,8 +753,10 @@ class BaseSimNode:
     def _build_settings(self, normalized):
         self.build_caps = feature_config.project(self._device_info, self.options)["capabilities"]
         self.gr_enabled = bool(normalized.get("tx_gr_scroll"))
-        self.receiver_od = bool(normalized.get("overdrive_11"))
-        self.receiver_floor = 100 if normalized.get("unlock_1024") or self.device_id in catalog.V100 else 80
+        self.receiver_floor, self.receiver_od = (
+            catalog.manual_receiver(self.device_id, normalized)
+            if self.device_id in catalog.LAMPS | catalog.RELAY else (None, False)
+        )
 
     def configure(self, cfg: dict[str, Any]) -> bool:
         """更新节点配置；返回 True 表示固件镜像/关键参数变更需要重建底层机。"""
