@@ -165,6 +165,10 @@ def _x1r_window(spec, patches, entry, stamp):
     a = avr._AvrAsm(start)
     a.rjmp(keep)
     hook = a.pc
+    a.emit(avr._avr_cpi(22, 0xBC))
+    a.brne("meter")
+    a.rjmp(spec["x1r_ext"]["draw_gr_end"] - 10)
+    a.label("meter")
     for key, label in ((0xB9, "fallback"), (0xE5, "claim"), (0xB3, "boundary"), (0xB4, "boundary")):
         a.emit(avr._avr_cpi(22, key))
         a.breq(label)

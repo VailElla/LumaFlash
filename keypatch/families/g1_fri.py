@@ -4811,11 +4811,18 @@ def _collect_payload_patches(
             dg_code += _avr_call(spec["eep_write_fn"])
             dg_code += _avr_lds(24, spec["id_addr"])
             dg_code += _avr_jmp(spec["sync_fn"])
-            assert len(dg_code) <= len(dg_orig), (spec["id"], len(dg_code), len(dg_orig))
-            while len(dg_code) < len(dg_orig):
-                dg_code += _avr_nop()
+            # The native converter saturates ordinary requests at 1/256.
+            # Reuse the ten spare bytes and verify its adjacent RET. BC is
+            # already address-filtered here. Keep FE at normal full output.
+            if len(dg_code) != len(dg_orig) - 10:
+                raise ValueError("X1R manual decoder no longer fits")
+            dg_code += _avr_cpi(20, 131)
+            dg_code += _avr_brcs(dg_addr + len(dg_code), dg_end)
+            dg_code += _avr_subi(20, 254)
+            dg_code += _avr_breq(dg_addr + len(dg_code), dg_end)
+            dg_code += _avr_ldi(20, 255)
             patches.append((
-                dg_addr, dg_orig, bytes(dg_code),
+                dg_addr, dg_orig + _avr_ret(), bytes(dg_code) + _avr_ret(),
                 f"X1R 16 组 14 段显示 (A..F,0..9) + TEST 退出 ID 即时保存生效 @ 0x{id_exit_addr:05X}",
             ))
             patches.append((

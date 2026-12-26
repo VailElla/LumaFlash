@@ -54,7 +54,7 @@ import common      # noqa: E402
 import container   # noqa: E402
 import ext_8192    # noqa: E402
 import trigger_native_ttl  # noqa: E402
-from families import legacy_direct  # noqa: E402
+from families import legacy_direct, manual_cm0  # noqa: E402
 import trigger_usb_hid     # noqa: E402
 
 ORD_NUMERATOR = 50024  # 0xC368，原版同步字公式分子
@@ -1169,15 +1169,6 @@ def _build_xr_cave_64b(
 # ---------------------------------------------------------------------------
 # 16 组 / 功率扩展 (1.1/1 .. 1/1024) / X1R & XR/XRS 完整功能构造器
 # ---------------------------------------------------------------------------
-_PWR_CANON_TBL = (
-    (0x64, 0x50), (0x61, 0x4D), (0x5D, 0x4A), (0x5A, 0x48), (0x57, 0x45), (0x53, 0x42),
-    (0x50, 0x40), (0x4D, 0x3D), (0x49, 0x3A), (0x46, 0x38), (0x43, 0x35), (0x3F, 0x32),
-    (0x3C, 0x30), (0x39, 0x2D), (0x35, 0x2A), (0x32, 0x28), (0x2F, 0x25), (0x2B, 0x22),
-    (0x28, 0x20), (0x25, 0x1D), (0x21, 0x1A), (0x1E, 0x18), (0x1B, 0x15), (0x17, 0x12),
-    (0x14, 0x10), (0x11, 0x0D), (0x0D, 0x0A), (0x0A, 0x08), (0x07, 0x05), (0x03, 0x02),
-    (0x00, 0x00),
-)
-
 _PWR_NIKON_TBL = (
     (0x64, 0x30), (0x61, 0x34), (0x5D, 0x38), (0x5A, 0x3C), (0x57, 0x40), (0x53, 0x44),
     (0x50, 0x48), (0x4D, 0x4C), (0x49, 0x50), (0x46, 0x54), (0x43, 0x58), (0x3F, 0x5C),
@@ -1221,46 +1212,29 @@ def _pad_nop(buf: bytearray, target_len: int) -> None:
         buf += b"\x00\xbf"
 
 
-def _build_pwr_passthrough_12b() -> bytes:
-    """12 B 功率直通：保留 0xFE(1.1/1)、0xFF(OFF) 与 0x00..0x64(1/1..1/1024)，其余限幅 0x64。"""
+_RELAY_OFF = _t_movs(0, 255) + b"\x70\x47"  # movs r0,#255 / bx lr
+
+
+def _build_pwr_passthrough(base: int, off: int) -> bytes:
+    """Pass supported codes, cap 101..130 and send reserved values to OFF."""
     c = bytearray()
-    c += _t_cmp_imm(0, 0xFE)           # +00 cmp r0, #0xfe
-    c += _t_b_cond(2, 0x02, 0x0A)      # +02 bhs .ret (+0A)
-    c += _t_cmp_imm(0, 0x64)           # +04 cmp r0, #0x64
-    c += _t_b_cond(9, 0x06, 0x0A)      # +06 bls .ret (+0A)
-    c += _t_movs(0, 0x64)              # +08 movs r0, #0x64
-    c += b"\x70\x47"                   # +0A .ret: bx lr
-    assert len(c) == 12
+    c += _t_cmp_imm(0, 254)
+    c += _t_b_cond(2, base + 2, base + 14)
+    c += _t_cmp_imm(0, 100)
+    c += _t_b_cond(9, base + 6, base + 14)
+    c += _t_cmp_imm(0, 131)
+    c += _t_movs(0, 100)  # leaves carry from CMP intact
+    c += _t_b_cond(2, base + 12, off)
+    c += b"\x70\x47"
+    assert len(c) == 16
     return bytes(c)
 
 
 def _build_pwr_canon(base_addr: int) -> bytes:
-    """Canon 功率映射（0xFF->0xFF, 0xFE->0x00, 0x64..0x00->0x50..0x00），返回紧凑字节码+表（<=92 B）。"""
-    tbl_off = 0x1C if ((base_addr + 0x1C) & 3) == 0 else 0x1E
-    tbl_addr = base_addr + tbl_off
-    c = bytearray()
-    c += _t_cmp_imm(0, 0xFF)                               # +00 cmp r0, #0xff
-    c += _t_b_cond(0, base_addr + len(c), base_addr + 0x1A)  # +02 beq .ret
-    c += _t_cmp_imm(0, 0xFE)                               # +04 cmp r0, #0xfe
-    c += _t_b_cond(1, base_addr + len(c), base_addr + 0x0C)  # +06 bne .lp_init
-    c += _t_movs(0, 0)                                     # +08 movs r0, #0
-    c += b"\x70\x47"                                       # +0A bx lr
-    c += _t_adr(1, base_addr + len(c), tbl_addr)           # +0C .lp_init: adr r1, .tbl
-    lp = base_addr + len(c)
-    c += _t_ldrb_imm(2, 1, 0)                              # +0E .lp: ldrb r2, [r1]
-    c += _t_cmp_reg(0, 2)                                  # +10 cmp r0, r2
-    c += _t_b_cond(2, base_addr + len(c), base_addr + 0x18)  # +12 bhs .hit
-    c += _t_adds_imm8(1, 2)                                # +14 adds r1, #2
-    c += _t_b_n(base_addr + len(c), lp)                    # +16 b.n .lp
-    c += _t_ldrb_imm(0, 1, 1)                              # +18 .hit: ldrb r0, [r1, #1]
-    c += b"\x70\x47"                                       # +1A .ret: bx lr
-    assert len(c) == 0x1C
-    if tbl_off == 0x1E:
-        c += b"\x00\xbf"
-    for th, outv in _PWR_CANON_TBL:
-        c += bytes([th, outv])
-    assert len(c) == tbl_off + 62 <= 92
-    return bytes(c)
+    code = manual_cm0.eight_ticks(base_addr, 100)
+    if len(code) > 92:
+        raise ValueError("X1R manual table too large")
+    return code
 
 
 def _build_pwr_nikon(base_addr: int, out_reg: int, total_len: int = 198) -> bytes:
@@ -1398,7 +1372,7 @@ def _build_x1r_pwr1_200b(
     c = bytearray(
         _build_pwr_canon(base)
         if spec.x1r_pwr1_mode == "canon"
-        else _build_pwr_passthrough_12b()
+        else _build_pwr_passthrough(base, base + 0xB4)
     )
     if ar_mode:
         speck_b = antireplay.emit_speck64_128_thumb1()
@@ -1444,6 +1418,9 @@ def _build_x1r_pwr1_200b(
                 a1_b, _ = a1.finish()
                 assert len(c) + len(a1_b) <= 0xB8, len(c) + len(a1_b)
                 c += a1_b
+    if spec.x1r_pwr1_mode != "canon":
+        _pad_nop(c, 0xB4)
+        c += _RELAY_OFF
     _pad_nop(c, 0xB8)
     c += _build_x1r_id_save_16b(spec, base + 0xB8)
     _pad_nop(c, 200)
@@ -1702,7 +1679,7 @@ def _build_xr_sub_cave_184b(
     draw_key_addr: int,
     *,
     ar_mode: bool = False,
-) -> tuple[bytes, int]:
+) -> tuple[bytes, int, int]:
     """184 B XR/XRS KEY 子菜单绘制桩（ar_mode=False: OFF/ON 2 框；ar_mode=True: OFF/ON/AR 3 胶囊 + 14 B rf_ch_end）。"""
     assert (cave_addr & 3) == 0, hex(cave_addr)
     if ar_mode:
@@ -1727,7 +1704,8 @@ def _build_xr_sub_cave_184b(
         a.bl(draw_key_addr)
 
         a.label("boxes")
-        a.ldr_lit(0, spec.flag_addr); a.ldrb_imm(0, 0, 0)
+        # The existing r6 base also reaches the flag. Reuse the literal slot.
+        a.raw(_t_ldrb_w(0, 6, spec.flag_addr - spec.xr_bg_addr))
         a.movs(1, 48); a.emit16(0x4348)                    # muls r0, r1 (active * 48)
         a.raw(_t_mov_any(8, 0))                            # r8 = active * 48 (0, 48, 96)
         a.movs(0, 0)
@@ -1765,15 +1743,17 @@ def _build_xr_sub_cave_184b(
         a.movs(0, 0x34); a.bl(spec.strobe)                 # SRX
         a.pop(0x110)
 
+        a.label("power_off")
+        a.raw(_RELAY_OFF)
         a.data_bytes("strs", b"OFF\x00\x00\x00ON\x00\x00\x00\x00AR\x00\x00")
         blob_b, lbls = a.finish()
         assert len(blob_b) <= 184, len(blob_b)
         buf = bytearray(blob_b)
         _pad_nop(buf, 184)
-        return bytes(buf), lbls["rf_ch_end"]
+        return bytes(buf), lbls["rf_ch_end"], lbls["power_off"]
 
     lit_bg = cave_addr + 0xA4
-    lit_fl = cave_addr + 0xA8
+    power_off = cave_addr + 0xA8
     lit_fa = cave_addr + 0xAC
     str_off = cave_addr + 0xB0
     str_on = cave_addr + 0xB4
@@ -1817,8 +1797,7 @@ def _build_xr_sub_cave_184b(
     c[bne_pos:bne_pos + 2] = _t_b_cond(1, cave_addr + bne_pos, boxes_addr)
 
     # Determine colors: r8 = box0(OFF), r9 = box1(ON)
-    c += _t_ldr_lit(0, cave_addr + len(c), lit_fl)
-    c += _t_ldrb_imm(0, 0, 0)
+    c += _t_ldrb_w(0, 6, spec.flag_addr - spec.xr_bg_addr)
     c += _t_movw(8, 0xFCE1)                                # orange
     c += _t_movw(9, 0x52AA)                                # gray
     c += _t_cmp_imm(0, 0)
@@ -1866,11 +1845,11 @@ def _build_xr_sub_cave_184b(
 
     c += _t_b_w(cave_addr + len(c), spec.xr_sub_ret)
     _pad_nop(c, 0xA4)
-    c += struct.pack("<III", spec.xr_bg_addr, spec.flag_addr, spec.xr_font_ascii)
+    c += struct.pack("<I", spec.xr_bg_addr) + _RELAY_OFF + struct.pack("<I", spec.xr_font_ascii)
     c += b"OFF\x00"                                        # +B0
     c += b"ON\x00\x00"                                     # +B4
     assert len(c) == 184, len(c)
-    return bytes(c), 0
+    return bytes(c), 0, power_off
 
 
 def _xr_layout_addrs(spec: TriggerSpec) -> tuple[int, int, int]:
@@ -5206,9 +5185,9 @@ def _compute_patches(
                 "RF 0xA9 接收组号匹配 -> BL rf_gr_cave（(gr+0x0A)&0x0F，ALL=0x50）",
             ))
             # 功率透传 + sub_cave + 原生 2-bpp 'K' 字体 + draw_key_str
-            pp_b = bytearray(_build_pwr_passthrough_12b())
-            _pad_nop(pp_b, 0x10)
-            sub_b, rf_ch_end_a = _build_xr_sub_cave_184b(spec, spec.xr_pwr_pass_addr + 0x10, dk_addr, ar_mode=rx_ar)
+            sub_b, rf_ch_end_a, power_off = _build_xr_sub_cave_184b(
+                spec, spec.xr_pwr_pass_addr + 0x10, dk_addr, ar_mode=rx_ar)
+            pp_b = bytearray(_build_pwr_passthrough(spec.xr_pwr_pass_addr, power_off))
             pp_b += sub_b
             assert len(pp_b) == 200
             patches.append((
