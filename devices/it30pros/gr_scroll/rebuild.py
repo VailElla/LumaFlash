@@ -17,6 +17,7 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import packed
 from families.it30pro_gr_hooks import HOOKS
+from families.shutter import GR_PREPARE
 from targets import DEVICES, SYMBOLS as NATIVE, profile
 
 SOURCE = HERE / "groups.c"
@@ -28,7 +29,7 @@ FONTS = [FONT_ROOT / name for name in ("ui/font.S", "ui/action_font.S", "entry/c
 MODULE = HERE.parents[2] / "keypatch/families/it30pros_gr_code.py"
 ASSETS = 0x0809BB00
 OTHER_ASSETS = 0x0809BE00
-START = 0x080A1800
+START = GR_PREPARE["it30"]
 END = 0x080A8000
 
 # Unique, deliberately non-encodable immediates. Require one word per symbol,
@@ -50,7 +51,7 @@ LINKER = f"""SECTIONS {{
   .assets : {{ *(.rodata*) }}
   ASSERT(. <= 0x0809f800, "menu constants overlap the shutter")
   . = {START:#x};
-  .text : {{ *(.text*) }}
+  .text : {{ *(.prepare) *(.text*) }}
   .data : {{ *(.data*) *(.bss*) *(COMMON) }}
   ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
   ASSERT(. <= {END:#x}, "Gr overlay too large")
@@ -150,6 +151,8 @@ def compile_groups(directory: Path, name, standalone=False):
         for addr, kind, symbol in map(str.split, nm)
         if kind == "T" and symbol.startswith("gr_")
     }
+    if f"{START:08x} T prepare_manual" not in nm:
+        raise ValueError("Gr preparation entry moved")
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid overlay")
     slots = {}

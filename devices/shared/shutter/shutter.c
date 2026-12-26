@@ -159,6 +159,13 @@ __attribute__((used, noinline)) static unsigned begin(void) {
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
         retire_preload();
+#if K_GR
+        /* The camera can beat a foreground update after LOW/OD changes.
+         * Send only the outstanding manual rows, outside the radio driver
+         * and after the edge latch is ready. Never prepare on menu input. */
+        if (TX && !MULTI && !RADIO_BLOCKED && !B(K_BUSY) && !B(K_SIGNAL))
+            CALL(K_UPDATES);
+#endif
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         if (K_DOCK && op == 0xc7) LOCAL_TAG = 0;
         R->phase = CANCELLED;

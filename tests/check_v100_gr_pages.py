@@ -151,9 +151,10 @@ def check_v100(stock, reproduce):
         check_rows(board)
         check_old(board)
         check_low(Board(extended), False)
+        from gr_updates import check as check_updates
         for current in (image, extended):
             verify_group_memory(current)
-        from targets import hw
+            check_updates(hw.device, current)
         print(f"{hw.device}: Gr phase 3 replay passed")
 
 

@@ -46,7 +46,7 @@ struct gr_state {
     Obj owner;
     u8 pending, loaded, was_multi, ready;
     u16 live; /* radio groups bound to the native slots */
-    u8 reserved_ui[2];
+    u16 updates; /* clamped manual rows awaiting the foreground sender */
     /* Mirror the native mode, power, compensation, enable and flag arrays. */
     u8 vm[5], vp[5], vf[5], ve[5], bits;
     u8 last_m[4], last_p[4], last_f[4];
@@ -142,6 +142,7 @@ __attribute__((naked)) void gr_sender_source(void) {
 #endif
 static void clear_detail(void) {
     clear_tcm();
+    S->updates = 0;
     for (unsigned i = 0; i < sizeof(*D); ++i) B(0x2001fe00u + i) = 0;
     for (unsigned i = 0; i < 16; ++i) FLASH_K(i) = 0;
 }
@@ -389,6 +390,7 @@ static void bound_selection(void) {
         if ((S->mask & BIT(i)) && bound_group(i)) changed |= BIT(i);
     if (!changed) return;
     if (changed & ~S->live) S->pending = 1;
+    if (TX && !IS_MULTI) S->updates |= changed;
     if (!TX || IS_MULTI || !S->loaded) return;
     for (unsigned j = FIRST; j <= 3; ++j) {
         unsigned i = idx(j);
@@ -411,6 +413,7 @@ static void apply_mask(u16 mask) {
     }
     D->camera = 0;
     S->mask = mask;
+    S->updates &= mask;
     S->first = 0;
     load_slots();
     bind_view();
@@ -509,6 +512,11 @@ void gr_wire(unsigned slot, unsigned key, unsigned val, volatile u8 *buf) {
             if (extra && val == proxy_for(extra)) val = extra;
         }
         val = lf_manual(val, limit(), OD_ALLOWED);
+        if ((S->updates & BIT(i)) && val == output(i)) {
+            unsigned irq = lock();
+            S->updates &= ~BIT(i);
+            unlock(irq);
+        }
     }
     if ((key == 0xb9 || key == 0xe5) && wire >= 10 && wire <= 14 &&
         (!FIRST || slot) && slot <= 3 && TX && S->init && !IS_MULTI &&
@@ -525,6 +533,21 @@ static void send(unsigned slot, unsigned key, unsigned value) {
 static void emit(unsigned i, unsigned key, unsigned value, unsigned us) {
     send(0x80 | ((i + 10) & 15), key, value);
     CALL(K_DELAY, void, unsigned)(us);
+}
+/* The shutter calls this entry only after the native B6 checksum passes.
+ * Re-read the group by logical address, independent of its recycled card. */
+__attribute__((section(".prepare"), used, noinline)) void prepare_manual(void) {
+    if (!S->init || !S->updates || !TX || IS_MULTI || LEGACY || all_shoot()) return;
+    unsigned changed = S->updates & S->mask;
+    /* The high-sync B6 loop always publishes its native M slots. */
+    if (B(K_PACKET + 1) == 1) changed &= ~S->live;
+    S->updates = 0;
+    for (unsigned i = 0; changed; ++i, changed >>= 1) {
+        if (!(changed & 1) || S->mode[i] == TTL) continue;
+        unsigned p = S->mode[i] == MANUAL ? S->power[i] : LF_OFF;
+        emit(i, 0xb1, MANUAL, 200);
+        emit(i, 0xbc, p, 200);
+    }
 }
 static void sync_others(unsigned us) {
     if (!S->init || !TX || IS_MULTI || S->busy) return;

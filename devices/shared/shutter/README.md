@@ -6,6 +6,8 @@ Run `python devices/shared/shutter/rebuild.py` to compare emitted Thumb code wit
 
 A validated B6 starts a preparation on the fixed-shoe touch flashes. The initial shot code may be visible before all group parameters have been sent. The final parser return publishes the round after the normal B4 and any HSS setup. An interrupt in the intervening window records one falling edge. The code restores the previous interrupt mask before calling the original transmitter. It never waits for a second edge or delays the radio to approximate a shutter speed.
 
+On Gr touch builds a validated B6 also checks for unsent changes after LOW or OD was switched off. The first Thumb function of each complete Gr overlay is a fixed entry for this check. Both link recipes enforce its address. Compact, strip-only and Multi paths do not call it. The edge latch is active before transmission. The foreground task still owns ordinary edits.
+
 X3 and X3 Pro have an upstream shoe controller. Their main CPU starts tracking at the first B6 or BA byte. A marker from the completed preparation is required even when an edge arrived earlier. B4 preflash, discarded checksums and half-press cancellation cannot publish the pending measurement. A radio driver can repeat one request on the air. Count logical dispatches separately from FIFO writes.
 
 ## Manual center contact

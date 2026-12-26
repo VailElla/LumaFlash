@@ -10,6 +10,11 @@ from dataclasses import dataclass
 import hashlib
 
 
+# First Thumb entry of each full Gr overlay, checked by both link recipes.
+# No such call is emitted for a native panel or a stand-alone lamp strip.
+GR_PREPARE = {"it30": 0x080A1800, "v100": 0x080E0000}
+
+
 @dataclass(frozen=True)
 class Layout:
     start: int

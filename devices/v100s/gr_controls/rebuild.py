@@ -15,17 +15,18 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import variant
 from families.v100_gr_hooks import HOOKS
+from families.shutter import GR_PREPARE
 from speedlite_cm4_native_ttl import V100_GROUP_METER, V100_HSS_METER
 from targets import DEVICES, SYMBOLS, profile
 
 SOURCE = HERE / "groups.c"
 MODULE = HERE.parents[2] / "keypatch/families/v100s_gr_code.py"
-START = 0x080E0000
+START = GR_PREPARE["v100"]
 END = 0x080E7800
 
 LINKER = f"""SECTIONS {{
   . = {START:#x};
-  .text : {{ *(.text*) *(.rodata*) }}
+  .text : {{ *(.prepare) *(.text*) *(.rodata*) }}
   .data : {{ *(.data*) *(.bss*) *(COMMON) }}
   ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
   ASSERT(. <= {END:#x}, "Gr overlay too large")
@@ -84,6 +85,8 @@ def compile_groups(directory: Path, name, standalone=False, strip=False):
         if kind == "T" and symbol.startswith("gr_")
     }
     code = binary.read_bytes()
+    if not strip and f"{START:08x} T prepare_manual" not in nm:
+        raise ValueError("Gr preparation entry moved")
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid overlay")
     if set(entries) != ({"gr_mount", "gr_deferred"} if strip else {row[-1] for row in HOOKS[name]}):

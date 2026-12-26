@@ -95,7 +95,7 @@ struct State {
     u8 policy, flash_target;
     u8 flash_k[16], sample[5], stage[5], sample_fec[5], source[5], collect, armed;
     u32 since;
-    u16 reserved; /* preserve the scene and E record offsets */
+    u16 updates; /* clamped manual rows awaiting the foreground sender */
     u8 slot, confirm, error, memory, warning, memo_e;
     u8 removed, alt, old_count;
     u8 old_tiles[7];
@@ -206,6 +206,7 @@ static void clear_remote(unsigned i) {
     volatile struct Remote *d = &S->group[i];
     d->lamp = d->level = d->kelvin = d->power = d->jobs = d->anchor = 0;
     S->pending &= ~BIT(i);
+    S->updates &= ~BIT(i);
     S->follow &= ~BIT(i);
     if (i == 4)
         S->e_ttl = S->e_fec = 0;
@@ -213,6 +214,7 @@ static void clear_remote(unsigned i) {
 static void init(void) {
     if (!S->ready) {
         S->mask = ALPHABET;
+        S->updates = 0;
         S->ready = 1;
     }
     if (S->identity != identity()) {
@@ -284,6 +286,7 @@ void gr_load(void) {
     int ok = checksum(v, size) == (bits >> size) &&
         (old ? !(v & ~(SUPPORTED | 0x400)) : marker == 0xb2);
     S->policy = ok && !old ? (v >> 11) & 7 : 0;
+    S->updates = 0;
     unsigned m = (v >> 14) * 2 + ((v >> 6) & 1);
     S->e_ttl = 0;
     S->memo_e = ok && !old && FIRST_ROW && m <= 119 && (v & BIT(4)) ? m + 1 : 0;
@@ -713,10 +716,13 @@ static void paint_footer(void *ctx, Obj o) {
 /* Gr uses signed offsets from 9, or 10 on C. A..F occupy radio addresses 10..15
  * and the numeric labels 1/2/3 MUST keep addresses 1/2/3, even after
  * the unused 0 tile is dropped. The radio remains idle in UI callbacks. */
-static void emit(unsigned i, unsigned cmd, unsigned val) {
+static void send_after(unsigned i, unsigned cmd, unsigned val, unsigned us) {
     int address = (int)((i + 10) & 15) - (10 - FIRST_ROW);
     FN(K_SEND, void, int, unsigned, unsigned)(address, cmd, val);
-    FN(K_DELAY, void, unsigned)(500);
+    FN(K_DELAY, void, unsigned)(us);
+}
+static void emit(unsigned i, unsigned cmd, unsigned val) {
+    send_after(i, cmd, val, 500);
 }
 #if !MOUNT_C
 static int sender(void) {
@@ -868,6 +874,11 @@ __attribute__((used, noinline)) static void format_frame(unsigned wire, unsigned
         else
             frame[3] = lf_manual(frame[3], remote_max(), S->policy & OD);
     }
+    if (cmd == 0xbc && (S->updates & BIT(i)) && frame[3] == output(i)) {
+        unsigned irq = lock();
+        S->updates &= ~BIT(i);
+        unlock(irq);
+    }
     if (cmd == 0xd1 && val == ((l->level + 5u) / 10) * 10) {
         if (l->lamp == FREE)
             frame[3] = l->level;
@@ -995,12 +1006,29 @@ static void bound_group(unsigned i, unsigned floor) {
     } else if (p != v) {
         /* set_power replaces the anchor and queues BC, never a shot. */
         set_power(i, p);
+        if (TX && !MULTI && (S->mask & BIT(i))) S->updates |= BIT(i);
     }
 }
 static void enforce_limits(void) {
     unsigned floor = remote_max();
     for (unsigned i = 0; i < 16; i++) bound_group(i, floor);
 }
+#if !STRIP
+/* First entry in the full Gr overlay. The normal radio loop owns routine
+ * changes. Only a manual range correction can add a row before B6. */
+__attribute__((section(".prepare"), used, noinline)) void prepare_manual(void) {
+    if (!S->ready || !S->updates || !TX || MULTI || S->identity != identity() ||
+        B(0x1000fe92u) == 1) return;
+    unsigned changed = S->updates & S->mask;
+    S->updates = 0;
+    for (unsigned i = 0; changed; ++i, changed >>= 1) {
+        if (!(changed & 1) || flash_mode(i) == TTL) continue;
+        unsigned p = flash_mode(i) == MANUAL ? *power(i) : LF_OFF;
+        send_after(i, 0xb1, MANUAL, 200);
+        send_after(i, 0xbc, p, 200);
+    }
+}
+#endif
 static void cycle_mode(unsigned i) {
     unsigned m = flash_mode(i);
     unsigned next = m == OFF ? (i < 5 ? TTL : MANUAL) : m == TTL ? MANUAL : OFF;

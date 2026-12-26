@@ -480,6 +480,9 @@ def check_it30(stock, reproduce):
         plain = build_and_check(stock, {"tx_gr_scroll": True, "led_mgr": False})
         equal(check_display(plain), {}, "default layout")
         check_font_restore(plain)
+        from gr_updates import check as check_updates
+        for current in (image, plain):
+            check_updates(hw.device, current)
         print(f"{hw.device}: Gr phase 3 replay passed")
 
 
