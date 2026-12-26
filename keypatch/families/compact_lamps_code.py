@@ -1,6 +1,6 @@
 """Generated from devices/v480s/controls/panel.c by rebuild.py."""
 START = 0x80a6100
-SOURCE_SHA256 = "1e186642602ecadec7f416e7d8486f388a76a8a23b043a5c01cfba15c1c57ad1"
+SOURCE_SHA256 = "0d4d45ec568921904ae0f86a3b7fe617ed928ad072c71a83285912c05176c30a"
 SHA256 = "de906289afab75267a6664fe34780096f97144d4d48553940f833369aa292ac9"
 ENTRIES = {
     "panel_wire": 0x080a7120,

@@ -1311,6 +1311,8 @@ def _emit_ext_ensure_init(
     if shoot:
         a.ldr_lit(0, prefs.PANEL_STATE)
         a.str_i(1, 0, 0)
+        for offset in range(0xF0, 0x100, 4):
+            a.str_w_i(1, 0, offset)
         a.ldr_lit(0, ext_sram)
         for off in prefs.POINTERS:
             a.str_w_i(1, 0, off)
@@ -3177,6 +3179,8 @@ def _build_speedlight_ext(
         a.str_w_i(1, 0, prefs.TX)
         a.ldr_lit(0, prefs.PANEL_STATE)
         a.str_i(1, 0, 0)
+        for offset in range(0xF0, 0x100, 4):
+            a.str_w_i(1, 0, offset)
         a.ldr_lit(0, ext.ext_sram)
     if ar_on:
         a.strb_w_i(1, 0, AR_OFF_FLAG)   # AR_FLAG = 0
@@ -4213,6 +4217,8 @@ def _build_speedlight_ext(
                             "Reserve 16 bytes for shutter state"))
         patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
     else:
+        from . import shutter
+        patches.extend(shutter.patches(spec.device_id, 0, False))
         patches.extend(shoot_touch.patches(spec.device_id, labels, 0, _t_bl))
         patches.extend(prefs.patches(spec.device_id, labels, _t_bw))
         from . import compact_panel

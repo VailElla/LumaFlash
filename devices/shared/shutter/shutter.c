@@ -27,13 +27,23 @@ static unsigned lock(void) {
 static void unlock(unsigned previous) {
     __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
 }
+#if K_COMPACT
+#define INDEX 0x19
+#define PIN_HIGH (W(0x40021010) & (1u << 8))
+#define RADIO_BLOCKED (B(0x20000039) & 128)
+#define PROTOCOL B(K_TX)
+#else
+#define K_PRELOAD (K_IT30 ? 0x16 : 0x15)
 #define INDEX (0x19 - (!K_IT30 && K_MOUNT_C))
 #define PIN_HIGH (K_IT30 ? W(0x40020010) & (1u << 10) : W(0x40020410) & (1u << 12))
 #define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
+#endif
 #define GR_FLAGS B(0x2001ff94u)
 #define LEGACY (K_IT30 && K_GR && (GR_FLAGS & 2))
 #define IT_LINEAR (B(0x080a8000) != 0xff && (B(K_GR ? 0x2001ff94u : 0x2001ff9cu) & 8))
+#if !K_COMPACT
 #define PROTOCOL (K_IT30 ? IT_LINEAR : B(0x1000fe88) & 2)
+#endif
 #define STAGE(i) B(0x2001fed0u + (i))
 #define LAST(i) B(0x2001fed5u + (i))
 /* Offsets checked in the iT30 Gr state. Staging a new measurement
@@ -43,7 +53,7 @@ static void unlock(unsigned previous) {
 #define LAST_ID B(0x2001fedcu)
 #define COMMITTED B(0x2001feddu)
 
-#define PRELOAD B(K_ROLE + (K_IT30 ? 0x16 : 0x15))
+#define PRELOAD B(K_ROLE + K_PRELOAD)
 static void retire_preload(void) {
     if (!K_EXPIRE || !R->preloaded) return;
     R->preloaded = 0;
@@ -62,7 +72,7 @@ __attribute__((used, noinline)) static void begin(void) {
     if (op == 0xb6 && TX && !LEGACY) {
         unsigned previous = lock();
         R->phase = PREPARING;
-        R->started = W(K_CLOCK);
+        R->started = K_CLOCK ? W(K_CLOCK) : 0;
         R->channel = B(K_CHANNEL);
         R->id = B(K_ID);
         R->protocol = PROTOCOL;
@@ -99,13 +109,18 @@ static int eligible(void) {
  * pulse. Other calls still sample the live GPIO. */
 unsigned shot_pin(void) {
     if (R->phase == FIRING) return 0;
+#if K_COMPACT
+    return W(0x40021010);
+#else
     return K_IT30 ? W(0x40020010) : W(0x40020410);
+#endif
 }
 #endif
 
 static void dispatch(int deferred) {
     if (!MAIN || !eligible() || R->expected != B(K_SHOT) || (R->preloaded && !PRELOAD)) {
         R->phase = CANCELLED;
+        retire_preload();
         return;
     }
     R->phase = FIRING;
@@ -114,7 +129,7 @@ static void dispatch(int deferred) {
      * that case continue at its digital dispatcher without re-reading
      * the released pin, leaving the local head and radio checks intact. */
     if (deferred && PIN_HIGH) {
-        if (!B(K_ROLE + (K_IT30 ? 0x16 : 0x15))) B(K_SHOE + INDEX - 4) = 1;
+        if (!PRELOAD) B(K_SHOE + INDEX - 4) = 1;
         CALL(K_DIGITAL);
         B(K_SHOE + INDEX + 4) = 0;
         if (K_MOUNT_C) B(K_SHOE + INDEX + 15) = 0;
@@ -157,8 +172,10 @@ void shot_contact(void) {
         else R->phase = phase == PREPARING ? PENDING : CLOSED;
     }
     int claimed = phase == ARMED && R->phase == CLOSED;
+    int rejected = phase == ARMED && R->phase == CANCELLED;
     unlock(previous);
     if (claimed) dispatch(0);
+    if (rejected) retire_preload();
 }
 
 /* This is after B4, any HSS preloading and the final preparation call,

@@ -37,6 +37,28 @@ def _v(accepted, original, done, exit_bytes, edge, contact, digital, clock):
                   edge, contact, digital, clock)
 
 
+def _compact(accepted, original, done, exit_bytes, edge, contact, digital):
+    # The panel owns 0x2005fc00..0x2005fcef, the dispatcher the final 16 bytes.
+    return Layout(0x080AE000, 0x080AF000, 0x2005FCF0, accepted, original, done, exit_bytes,
+                  edge, contact, digital, 0)
+
+
+COMPACT = {
+    "v480c": _compact(0x08019838, 0x0801E698, 0x0801972C, "88f8197073e7",
+                      0x0800D690, 0x0800E418, 0x0800ABD4),
+    "v480s": _compact(0x080198D2, 0x0801E6F4, 0x080197B6, "88f819606be7",
+                      0x0800E000, 0x0800ECC0, 0x0800B534),
+    "v480n": _compact(0x08018C06, 0x0801DB40, 0x08018AF0, "7576c3e7",
+                      0x0800D57C, 0x0800E1F8, 0x0800AC00),
+    "v480f": _compact(0x080197C6, 0x0801E424, 0x080196A2, "7476bbe7",
+                      0x0800DBA0, 0x0800ED98, 0x0800B188),
+    "v480o": _compact(0x08018C7C, 0x0801D8B4, 0x08018B78, "7476b1e7",
+                      0x0800D624, 0x0800E2A0, 0x0800ACB4),
+    "v1midn": _compact(0x08018966, 0x0801D7F8, 0x08018850, "7576c3e7",
+                       0x0800D59C, 0x0800E218, 0x0800AC00),
+}
+
+
 SITES = {
     "v100s": _v(0x080196CE, 0x08092D00, 0x080195B2, "89f819606fe7",
                 0x0800DC90, 0x0800ECEC, 0x0800B588, 0x20000AE4),
@@ -67,12 +89,14 @@ SITES = {
 # the FIFO and restores normal packet length; zeroing its flag alone
 # would leave a live D5 armed in the peripheral.
 EXPIRE = {
+    "v480n": 0x08017818, "v480f": 0x080183AC, "v480o": 0x0801789C, "v1midn": 0x080175AC,
     "it30pron": 0x0801B90C, "it30prof": 0x0801C1E0, "it30proo": 0x0801BEB8, "it30prol": 0x0801BD2C,
     "v100n": 0x0801761C, "v100f": 0x08018228, "v100o": 0x0801772C,
 }
 
 
 RECHECK = {
+    "v480c": (0x0800AC1A, "34480069"),
     "it30proc": (0x0800DB62, "34480069"),
     "v100c": (0x0800ABD4, "35480068"),
 }
@@ -82,7 +106,7 @@ def patches(did, base, gr):
     from .cm4_proii import t32_bl, t32_bw
     from .shutter_code import MODULES
 
-    s = SITES[did]
+    s = COMPACT[did] if did in COMPACT else SITES[did]
     entries, digest, raw = MODULES[did, bool(gr)]
     expected = {"shot_packet", "shot_done", "shot_contact"}
     if did in RECHECK:

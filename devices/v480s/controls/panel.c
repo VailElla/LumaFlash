@@ -44,7 +44,7 @@ typedef struct {
     int16_t x, y, start;
 } State;
 #define S ((volatile State *)0x2005fc00u)
-_Static_assert(sizeof(State) <= 256, "panel state overflow");
+_Static_assert(sizeof(State) <= 240, "panel state overflow");
 #define MAGIC 0x354c5056u
 #define PULSE_TARGET (STANDALONE && S->flash)
 static const u8 mm[] = {0, 24, 28, 35, 50, 70, 80, 105, 135, 200};

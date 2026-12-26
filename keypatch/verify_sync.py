@@ -292,6 +292,9 @@ def matrix(did, image, *, compact=False, guards=False):
                 for ready in (0, 2):
                     missed = replay(phase, high, True, ready=ready, duplicate=True)
                     assert not missed["dispatch"] and not any(f.startswith("d5") for f in missed["frames"]), missed
+                    from families.shutter import EXPIRE
+                    if did in EXPIRE:
+                        assert not h._byte(board.u, hw.role + (0x16 if did in IT30 else 0x15)), (did, phase)
                 changed = replay(phase, high, True, before_edge=change_channel)
                 assert not changed["dispatch"] and not any(f.startswith("d5") for f in changed["frames"]), changed
             cancelled = replay("cancel", high, True)
@@ -355,7 +358,7 @@ def check_meter(row):
     assert row["tcm"] == expected, (row, expected)
 
 
-def check_order(rows):
+def check_order(rows, *, compare=("frames", "tcm", "local")):
     baseline = {}
     for row in rows:
         key = row["A"], row["B"], row["linear"], row["high"]
@@ -366,7 +369,7 @@ def check_order(rows):
         assert frames.count(END.hex()) == len(triggers) == 1, row
         assert triggers[0] > frames.index(END.hex()), row
         assert row["dispatch"] == 1, row
-        for field in ("frames", "tcm", "local"):
+        for field in compare:
             assert row[field] == baseline[key][field], (row, baseline[key])
         for group in "AB":
             measurements = [frame[4:6] for frame in frames if frame.startswith("a90" + group.lower())
