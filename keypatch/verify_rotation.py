@@ -158,7 +158,7 @@ class Rotation:
                 _, sync = self.send(i, "sync_all_groups")
                 assert sum(f[4:6] == "e6" for f in sync) >= 2
             out, frames = self.send(i, e5={"A": 152, "B": 144})
-            assert not any(f[4:6] == "e6" for f in frames)
+            assert not any(f[4:6] in ("e6", "d2") for f in frames)
             for idx, (g, lamp, level) in enumerate((("A", a, 152), ("B", b, 144))):
                 sample = lamp.last_measurement
                 fec = (-1 if i else 2) * (-1 if idx else 1)
@@ -172,8 +172,9 @@ class Rotation:
                     sample["value"],
                     sample["display_fec"],
                     sample["applied_fec"],
-                ) == (level, fec, 0), (self.d, sample)
-                assert sample["display_source"] == ("E6" if native else "D2")
+                ) == (level, fec if native else 0, 0), (self.d, sample)
+                assert sample["display_source"] == ("E6" if native else "local")
+                assert out["exposure"][g]["display_fec"] == str(fec)
                 assert out["exposure"][g]["applied_fec"] == "0"
                 if native:
                     assert lamp.local_fec == 0.7 and not lamp.meter.last

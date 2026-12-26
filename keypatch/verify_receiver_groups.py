@@ -139,7 +139,33 @@ def shot_traces(name, original, image):
                            fallback=fallback, next_shot=next_shot, ordinary=ordinary, legacy=legacy)
 
 
+def echo_traces(name, original, image):
+    """E6 must never act as a fallback level, even at either boundary."""
+    handlers = ev._avr(name, image) if name in ev.avr_direct.RX else ev._thumb(name, original, image)
+    for index, rx in enumerate(handlers):
+        for high in (0, 1):
+            for key, raw in ((0xB9, 64), (0xE5, 156)):
+                rx(80, 0xC0, 3)
+                rx(80, 0xB3, high)
+                previous = rx(10, key, raw)
+                for dst in (10, 11, 80):
+                    for value in range(159, 180):
+                        assert rx(dst, 0xE6, value) == previous, (name,index,high,key,dst,value)
+                rx(80, 0xB4, 2)
+                yield dict(device=name, path=index, high=high, key=key,
+                           sample=previous[0], profile=previous[1], checks=63)
+
+
 class ReceiveGroups(unittest.TestCase):
+    def test_echo_never_changes_energy(self):
+        count=0
+        for name in sorted(ev._RECEIVERS):
+            with self.subTest(device=name):
+                original=_original(name)
+                im=ev.load(name).apply(original,0x5261)[0]
+                count+=sum(r["checks"] for r in echo_traces(name,original,im))
+        self.assertEqual(count,88*4*63)
+
     def test_shared_delay_entries(self):
         """Verify timing-sensitive replacements against the entire pinned image."""
         import struct

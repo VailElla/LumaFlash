@@ -315,7 +315,11 @@ def fec_payloads(node, group, *, idle):
     if row["mode"] != "TTL" or node.wireless_mode != "TX":
         return []
     if node.device_id not in catalog.X5:
-        return [wire.encode_fec_frame(group, row["ttl_comp"])]
+        return (
+            [wire.encode_fec_frame(group, row["ttl_comp"])]
+            if idle and node.kind == "trigger"
+            else []
+        )
     if not idle or node.x5_sha256 or not node.mount or group not in "ABCD":
         return []
     if group not in limits(node)["effective"]:
@@ -340,7 +344,7 @@ def group_payloads(node, groups, sync=None, *, idle=False):
         frames.append(wire.encode_mode_frame(g, mode))
         if mode == "M":
             frames.append(wire.encode_power_frame(g, row["power_tenths"]))
-        elif mode == "TTL":
+        elif mode == "TTL" and node.device_id in catalog.X5 and idle:
             frames.extend(
                 f for f in fec_payloads(node, g, idle=idle) if f[2] != wire.PROP_MODE
             )
@@ -827,24 +831,29 @@ def display_fec(node):
 def receive_fec(node, frame, detail):
     info = frame["decoded"]
     group, key, raw = info["group"], info["prop_key_int"], info["prop_val"]
-    native = key == wire.PROP_FEC_ECHO
-    if native:
-        value = wire.decode_fec_echo(raw)
-        allowed = (
-            node.device_id in catalog.X5
-            and node.mode == "TTL"
-            and node.radio_state()["effective"]["ttl_receive"] == "auto"
-            and node.firmware_mode == "patched"
-            and group in ("A", "B", "C", "D")
-        )
-    else:
-        value = round((raw - 30) / 10.0, 1) if raw <= 60 else None
-        allowed = node.device_id not in catalog.X5
-    if not allowed or value is None or group != node.group or group == "ALL":
+    if group != node.group or group == "ALL":
+        return "none", "非本组回显"
+    if key == wire.PROP_TTL_COMP:
+        # D2 is a Studio control. Expose its requested value in the
+        # trace only. A received control is not a native panel report.
+        if raw <= 60 and node.device_id not in catalog.X5:
+            detail.update(
+                requested_fec=round((raw - 30) / 10.0, 1), applied_fec=0, source="D2"
+            )
+        return "none", "模拟补偿请求，保留接收端本地值"
+    value = wire.decode_fec_echo(raw)
+    if (
+        node.device_id not in catalog.X5
+        or node.mode != "TTL"
+        or node.radio_state()["effective"]["ttl_receive"] != "auto"
+        or node.firmware_mode != "patched"
+        or group not in ("A", "B", "C", "D")
+        or value is None
+    ):
         return "none", "当前组或接收设置不支持此补偿回显"
-    node.rx_echo = (_owner(frame), value, f"{key:02X}")
-    detail.update(ttl_comp=value, applied_fec=0, source=f"{key:02X}")
-    return ("display" if native else "power_sync"), f"TTL 补偿回显 {value:+.1f} EV"
+    node.rx_echo = (_owner(frame), value, "E6")
+    detail.update(ttl_comp=value, applied_fec=0, source="E6")
+    return "display", f"TTL 补偿回显 {value:+.1f} EV"
 
 
 def rx_prepare(node, frame):
@@ -917,7 +926,7 @@ def rx_release(node, frame, detail):
                 source=f"{key:02X}",
                 value=value,
                 display_fec=display_fec(node),
-                display_source=node.rx_echo[2] if node.rx_echo else None,
+                display_source=node.rx_echo[2] if node.rx_echo else "local",
                 applied_fec=0,
             )
             if key == 0xE5:

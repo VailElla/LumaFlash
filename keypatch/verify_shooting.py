@@ -246,7 +246,6 @@ class Shooting(unittest.TestCase):
                 [
                     "A90ABCFF",
                     "A90BB100",
-                    "A90BD228",
                     "A950B300",
                     f"A90BB9{ordinary:02X}",
                     f"A90BE5{direct:02X}",
@@ -265,7 +264,12 @@ class Shooting(unittest.TestCase):
                         ("E5", direct) if label == "auto" else ("B9", ordinary),
                     )
                     self.assertEqual(
-                        (report["display_fec"], report["applied_fec"]), (1, 0)
+                        (
+                            report["display_source"],
+                            report["display_fec"],
+                            report["applied_fec"],
+                        ),
+                        ("local", 0, 0),
                     )
                 else:
                     self.assertEqual(n["flash_count"], 0)
@@ -406,9 +410,11 @@ class Shooting(unittest.TestCase):
             )
 
         for raw in ("a950b301", "a90be588", "a90bb941", "a90bd223", "a950e582"):
-            self.assertEqual(
-                send(raw)["effect"], "none" if raw[4:6] != "d2" else "power_sync"
-            )
+            response = send(raw)
+            self.assertEqual(response["effect"], "none")
+            if raw[4:6] == "d2":
+                self.assertEqual(response["detail"]["requested_fec"], 0.5)
+                self.assertEqual(n.snapshot()["fec_source"], "local")
         self.assertEqual(send("d519")["effect"], "none")
         send("a950b402")
         self.assertEqual(send("d519", "other")["effect"], "none")
