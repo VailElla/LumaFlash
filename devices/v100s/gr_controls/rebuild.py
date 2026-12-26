@@ -99,7 +99,8 @@ def generate(directory: Path, standalone=False, strip=False) -> str:
             symbols, other = compile_groups(directory, name, standalone, strip)
             variants.extend(variant(name, symbols, code, other))
     source = b"".join((HERE / filename).read_text(encoding="utf-8").encode("utf-8")
-                      for filename in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h"))
+                      for filename in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h",
+                                       "../../shared/manual_power.h"))
     rows = [
         '"""Thumb code generated from devices/v100s/gr_controls/groups.c with rebuild.py.',
         "",

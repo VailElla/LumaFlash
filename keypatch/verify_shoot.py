@@ -572,7 +572,7 @@ class TouchMenus(unittest.TestCase):
                 metered = ttl and i == 0
                 want.append((group, 0xB1, int(not metered)))
                 if not metered:
-                    want.append((group, 0xBC, 255 if i == 2 or not low else 85 + i))
+                    want.append((group, 0xBC, 255 if i == 2 else 85 + i if low else 80))
         self.assertCountEqual([p for p in frames if p[1] in (0xB1, 0xBC)], want)
 
     def test_it32(self):
@@ -613,7 +613,7 @@ class TouchMenus(unittest.TestCase):
                         h._put(a.u, a.modes, 0)
                         if scroll:
                             # Values 85..100 in this fixture exceed the native 1/256.
-                            # An unconfigured controller must suspend those rows.
+                            # The final BC filter applies even before the first redraw.
                             h._put(a.u, 0x1000FD18 + 154, 0)
                             self.snapshot(a.run(a.test), active, low=False)
                             h._put(a.u, 0x1000FD18 + 154, 1)

@@ -2,6 +2,7 @@
  * local output, RX and Multi paths. Build one image profile at a time. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/manual_power.h"
 #include "layout.h"  /* generated from targets.py by rebuild.py */
 #define STR1(x) #x
 #define STR(x) STR1(x)
@@ -94,7 +95,7 @@ struct State {
     u8 policy, flash_target;
     u8 flash_k[16], sample[5], stage[5], sample_fec[5], source[5], collect, armed;
     u32 since;
-    u16 paused;
+    u16 reserved; /* preserve the scene and E record offsets */
     u8 slot, confirm, error, memory, warning, memo_e;
     u8 removed, alt, old_count;
     u8 old_tiles[7];
@@ -198,7 +199,6 @@ static void changed(unsigned i, unsigned jobs) {
 }
 static void forget_meter(void);
 static void clear_remote(unsigned i) {
-    S->paused &= ~BIT(i);
     S->flash_k[i] = 0;
     if (i < 5)
         S->sample[i] = S->stage[i] = 0;
@@ -523,7 +523,7 @@ static unsigned output(unsigned i) {
 }
 static int remote_max(void);
 static int allowed(unsigned v) {
-    return v == BOOST ? !!(S->policy & OD) : v <= (unsigned)remote_max();
+    return lf_in_range(v, remote_max(), S->policy & OD);
 }
 /* C encodes one third as 3, 5, 8, ... in eighths of a stop.
  * Convert at the UI boundary only, preserving the native stored encoding. */
@@ -545,10 +545,6 @@ static u8 fec_tick(int tick) {
 static void paint_power(void *ctx, int x, int y, unsigned i, int large) {
     unsigned m = flash_mode(i), v = output(i);
     char a[12], b[10];
-    if (m == OFF && (S->paused & BIT(i))) {
-        label(ctx, x, y, LARGE, RGB(0xffa500), "HOLD");
-        return;
-    }
     if (m == OFF) {
         if (CHINESE)
             label(ctx, x, y, large ? CN_POWER : LARGE, WHITE, "关闭");
@@ -834,17 +830,22 @@ __attribute__((used, noinline)) static void format_frame(unsigned wire, unsigned
         return;
     unsigned i = (wire + 6) & 15;
     if (!S->ready || S->identity != identity()) {
-        if (cmd == 0xbc && val != 255 && (val == BOOST || !allowed(val)))
-            frame[3] = 255;
+        /* Even before the first redraw the last known permission limits
+         * apply. A raw FE has no authenticated group anchor here. */
+        if (cmd == 0xbc && val != LF_OFF)
+            frame[3] = val == BOOST ? LF_OFF : lf_manual(val, remote_max(), 0);
         return;
     }
     volatile struct Remote *l = &S->group[i];
     if (cmd == 0xbc && val != 255 && val == l->anchor && l->power && *mode(i) == MANUAL &&
         *power(i) == val && (S->mask & BIT(i)))
         frame[3] = l->power;
-    if (cmd == 0xbc && val != 255 && (!allowed(frame[3]) || (S->paused & BIT(i)) ||
-        (frame[3] == BOOST && (l->power != BOOST || *mode(i) != MANUAL || !(S->mask & BIT(i))))))
-        frame[3] = 255;
+    if (cmd == 0xbc && val != LF_OFF) {
+        if (frame[3] == BOOST && (l->power != BOOST || *mode(i) != MANUAL || !(S->mask & BIT(i))))
+            frame[3] = LF_OFF;
+        else
+            frame[3] = lf_manual(frame[3], remote_max(), S->policy & OD);
+    }
     if (cmd == 0xd1 && val == ((l->level + 5u) / 10) * 10) {
         if (l->lamp == FREE)
             frame[3] = l->level;
@@ -928,7 +929,6 @@ static void set_mode(unsigned i, unsigned m) {
     if (i == 4) S->e_ttl = m == TTL;
     if (i < 5)
         S->sample[i] = S->stage[i] = 0;
-    S->paused &= ~BIT(i);
     if (i <= 4)
         S->routes = 0;
     *mode(i) = m;
@@ -962,15 +962,22 @@ static int remote_max(void) {
     if (!(S->policy & LOW)) return max > 80 ? 80 : max;
     return max == 100 ? 130 : max;
 }
-static void suspend_group(unsigned i) {
-    set_mode(i, OFF);
-    S->paused |= BIT(i);
-    changed(i, RETIRE);
+static void bound_group(unsigned i, unsigned floor) {
+    if (*mode(i) != MANUAL) return;
+    unsigned v = output(i);
+    unsigned p = lf_manual(v, floor, S->policy & OD);
+    if (p == LF_OFF) {
+        /* Malformed rows cannot be promoted to a firing value. */
+        set_mode(i, OFF);
+        changed(i, RETIRE);
+    } else if (p != v) {
+        /* set_power replaces the anchor and queues BC, never a shot. */
+        set_power(i, p);
+    }
 }
 static void enforce_limits(void) {
-    for (unsigned i = 0; i < 16; i++)
-        if (*mode(i) == MANUAL && !allowed(output(i)))
-            suspend_group(i);
+    unsigned floor = remote_max();
+    for (unsigned i = 0; i < 16; i++) bound_group(i, floor);
 }
 static void cycle_mode(unsigned i) {
     unsigned m = flash_mode(i);
@@ -987,18 +994,12 @@ static void cycle_mode(unsigned i) {
     set_mode(i, next);
     if (next == MANUAL) {
         if (sample) set_power(i, sample - 1);
-        if (!allowed(output(i))) suspend_group(i);
+        bound_group(i, remote_max());
     }
 }
 /* A nonnegative tick is already quantized to this control's own steps. */
 static void flash_step(unsigned i, int dir, int tick, int fast) {
     unsigned m = flash_mode(i);
-    /* A fresh, explicit gesture can choose an in-range value on a
-     * suspended group. Toggling a permission alone never rearms it. */
-    if (tick >= 0 && m == OFF && (S->paused & BIT(i))) {
-        set_mode(i, MANUAL);
-        m = MANUAL;
-    }
     if (m == TTL) {
         volatile u8 *fec = compensation(i);
         S->stage[i] = S->sample[i] = S->warning = 0;
@@ -1517,7 +1518,7 @@ static void list_event(Event *e) {
         }
         if (S->mono)
             box(e->param, 18, y + 62, 14, 4, WHITE, 1);
-        if ((CHINESE && flash_mode(i) == OFF) || (S->paused & BIT(i)) || S->warning == i + 1 ||
+        if ((CHINESE && flash_mode(i) == OFF) || S->warning == i + 1 ||
             (S->group[i].power && output(i) > 100 && *mode(i) == MANUAL)) {
             box(e->param, 119, y + 6, 284, 60, RGB(0x282829), 0);
             paint_power(e->param, 251, y + 40, i, 0);

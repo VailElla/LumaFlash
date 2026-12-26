@@ -40,6 +40,7 @@ ARM = {
     "xproc/controls": "xpro_panel",
 }
 SHARED_HEADERS = {
+    "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
     "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),

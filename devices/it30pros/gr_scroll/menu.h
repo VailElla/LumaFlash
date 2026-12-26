@@ -58,11 +58,9 @@ void gr_menu_title(void) {
         else caption("TTL 接收 · 自动", "TTL RX: Auto");
     } else if (id == LOW_TILE) {
         if (f & LOW_POWER) caption("低功率扩展 · 开", "Low power: ON");
-        else if (D->held) caption("低功率扩展 · 超限组暂停", "Low power: OFF (held)");
         else caption("低功率扩展 · 关", "Low power: OFF");
     } else if (id == OD_TILE) {
         if (f & OVERDRIVE) caption("超频 · 开", "Overdrive: ON");
-        else if (D->held) caption("超频 · 超限组暂停", "Overdrive: OFF (held)");
         else caption("超频 · 关", "Overdrive: OFF");
     }
 }
@@ -172,7 +170,7 @@ __attribute__((used, noinline)) static void menu_change(unsigned id) {
         /* Local history in the fixed-shoe area is independent of Gr. */
         if (id == CONTACT) B(0x2001ff28u + 14) = 0;
         PREF->flags = clean_flags(flags);
-        if (id == LOW_TILE || id == OD_TILE) suspend_outliers();
+        if (id == LOW_TILE || id == OD_TILE) bound_selection();
         B(K_DIRTY) = 1;
     }
     unlock(irq);

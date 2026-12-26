@@ -60,20 +60,21 @@ def verify_policy(image, screens):
     q.tap(433, 39)
     q.tap(27, 47)
     toggle(q, 1)
-    assert q.rd(hw.mode, 1) == OFF and "a90abcff" in q.sync(4)
+    assert q.rd(hw.mode, 1) == MANUAL and "a90abc00" in q.sync(4)
+    assert not q.rd(hw.power, 1) and not q.rd(S + 47, 1)
     assert q.rd(hw.mode + 1, 1) == MANUAL and q.rd(hw.power + 1, 1) == 50
     toggle(q, 1)
-    assert q.rd(hw.mode, 1) == OFF
+    assert q.rd(hw.mode, 1) == MANUAL and not q.rd(S + 47, 1)
     toggle(q, 0)
     q.open(1)
     q.drag(300, 47, 153, 47)
     assert "a90bbc82" in q.sync(3)
     q.tap(27, 47)
     toggle(q, 0)
-    assert q.rd(hw.mode + 1, 1) == OFF and "a90bbcff" in q.sync(3)
-    assert q.rd(S + 53, 1) == 130
+    assert q.rd(hw.mode + 1, 1) == MANUAL and "a90bbc50" in q.sync(3)
+    assert q.rd(hw.power + 1, 1) == 80 and not q.rd(S + 53, 1)
     if screens:
-        q.render(screens / "tx-hold.png")
+        q.render(screens / "tx-bound.png")
 
     # Simulate an older installation with an active number 7.
     q.wr(0x1000FF88 + 8, MANUAL)
@@ -95,7 +96,7 @@ def verify_policy(image, screens):
         assert q.rd(0x1000FF90, 1) == MANUAL
         q.tap(420, 295 if confirm else 60)
         assert q.rd(0x1000FF90, 1) == (OFF if confirm else MANUAL)
-    print("Native 1/256, explicit OD, independent LOW, hold, legacy groups and removal passed")
+    print("Native 1/256, explicit OD, independent LOW, clamping, legacy groups and removal passed")
 
 
 class Flash:
@@ -191,7 +192,8 @@ def verify_scenes(image, screens=None, cuts=True):
     toggle(q, 0)
     bank_open(q)
     press(q, 0)
-    assert q.rd(S + 7, 1) == 4 and q.rd(hw.mode + 2, 1) == OFF
+    assert q.rd(S + 7, 1) == 4 and q.rd(hw.mode + 2, 1) == MANUAL
+    assert q.rd(hw.power + 2, 1) == 80 and q.rd(S + 47 + 12, 1) == 0
     flash.fail = flash.words + 45
     for _ in range(2):
         press(q, 2)

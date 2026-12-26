@@ -53,12 +53,13 @@ def extras(frames):
     return [f for f in frames if len(f) == 4 and f[2] in EXTRAS]
 
 
-# Store the reference RGB fingerprints from 54b1a7d. A source-only
+# RGB fingerprints from 54b1a7d except tx-8192.png, where the recycled
+# E row now uses the same 76x32 OFF as a new row. A source-only
 # checkout contains no example screenshots. C excludes the status icons
 # in the first 24 rows on these two screens. The C low-power example
 # also used the footer crop (96,31,240,92) at (96,102) for E's OFF text.
 LCD = {
-    "tx-8192.png": "28561cef3bcb5dbbd36434f64b6a0d757f6e9c8019fbd4b26d3bc3db755fdf1e",
+    "tx-8192.png": "f8cb2f5860b0d3f925bf84a74fa35b13866c756194a4b2ca8900acd41beb19e1",
     "C/tx-8192.png": "9dfc7b35095853fdcb4fc642e49cc82e72679bf05e3d69de7bb12aea4b6be02f",
     "tx-auto.png": "41352c51c220e40458a06404d9cb7c73ce987259c70267f75736afc1ad3d5380",
     "tx-detail.png": "6dbfd50d0a96c67453b40cf2427e5ddd63409abd3c380b6e839453460739819d",

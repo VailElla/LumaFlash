@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "layout.h"
+#include "../../shared/manual_power.h"
 /* C uses A-D. The other mounts have a fixed local row followed by A-C. */
 enum { SLOTS = 4 - FIRST, NATIVE_MASK = (1 << SLOTS) - 1 };
 typedef uint8_t u8;
@@ -87,7 +88,6 @@ struct details {
     u8 pressed, mono, draft_mono, param, primed;
     Obj lamps[SLOTS], preset_key;
     u8 selected, confirm, feedback;
-    u16 held;  /* a source value outside the chosen range needs an explicit edit */
 };
 #define D ((volatile struct details *)0x2001fe00u)
 _Static_assert(sizeof(*D) <= 0xa0 && 0x2001fe00u + sizeof(*D) <= 0x2001fea0u,
@@ -105,20 +105,18 @@ static unsigned proxy_for(unsigned value) {
     return value > 100 ? 91 + (value - 101) % 10 : value;
 }
 static int allowed(unsigned p) {
-    return p == BOOST ? OD_ALLOWED : p <= (unsigned)limit();
+    return lf_in_range(p, limit(), OD_ALLOWED);
 }
-static int held(unsigned i) {
-    return (D->held & BIT(i)) || !allowed(output(i));
-}
-static void suspend_outliers(void) {
-    if (!S->init) return;
-    for (unsigned i = 0; i < 16; ++i)
-        if ((S->mask & BIT(i)) && S->mode[i] == MANUAL && !allowed(output(i)))
-            D->held |= BIT(i);
-    /* Only invalidate comparison bytes. A menu callback never transmits,
-     * enters an ISR, or substitutes the brighter boundary for a low group. */
-    S->pending = 1;
-    for (unsigned j = FIRST; j <= 3; ++j) B(K_LAST_POWER + j) = 0xfd;
+/* Update the stored request as well as its display proxy. The native
+ * sender and the extra rows have independent change detectors. */
+static int bound_group(unsigned i) {
+    if (S->mode[i] != MANUAL) return 0;
+    unsigned before = output(i);
+    unsigned p = lf_manual(before, limit(), OD_ALLOWED);
+    if (p == before || p == LF_OFF) return 0;
+    D->group[i].low = 0;
+    S->power[i] = p;
+    return 1;
 }
 #if MOUNT_C
 /* C's Sender Flash setting follows the physical A slot. A scroll must
@@ -128,7 +126,7 @@ static void suspend_outliers(void) {
 __attribute__((used, noinline)) static volatile u8 *sender_mode(void) {
     static const u8 mute = OFF;
     if (S->init && TX && !IS_MULTI &&
-        (!(S->live & S->mask & 1u) || (MODE(0) == MANUAL && (D->group[0].low || held(0)))))
+        (!(S->live & S->mask & 1u) || (MODE(0) == MANUAL && (D->group[0].low || !allowed(output(0))))))
         return (volatile u8 *)&mute;
     return &MODE(0);
 }
@@ -153,7 +151,6 @@ static void queue(unsigned i, unsigned flags) {
 }
 static void retire(unsigned i) {
     if (i < 5) S->tcm[i] = S->staged[i] = 0;
-    D->held &= ~BIT(i);
     volatile struct lamp *l = &D->group[i];
     int lit = l->mode == FIXED || l->mode == FOLLOW || (l->jobs & LAMP_JOB);
     D->manual &= ~BIT(i);
@@ -214,6 +211,10 @@ static void save_slots(void) {
         S->power[i] = POWER(j);
         unsigned low = D->group[i].low;
         if (low && S->power[i] != proxy_for(low)) D->group[i].low = 0;
+        if (bound_group(i) && TX && !IS_MULTI) {
+            POWER(j) = S->power[i];
+            B(K_LAST_POWER + j) = 0xfd;
+        }
         S->fec[i] = FEC(j);
     }
 }
@@ -341,6 +342,7 @@ static void commit_view(void) {
             unsigned ext = D->group[i].low;
             if (ext && p != proxy_for(ext)) D->group[i].low = 0;
         }
+        bound_group(i);
         if (dt) {
             S->fec[i] = t;
             if (i < 5) S->tcm[i] = S->staged[i] = 0;
@@ -377,6 +379,25 @@ static void seed(u16 selection) {
     if (TX && !IS_MULTI) load_slots();
     bind_view();
     S->init = 1;
+}
+/* Called under the menu lock, including while the Gr page is hidden.
+ * Never copy a remote setting into a local head, RX or Multi slot. */
+static void bound_selection(void) {
+    if (!S->init) return;
+    unsigned changed = 0;
+    for (unsigned i = 0; i < 16; ++i)
+        if ((S->mask & BIT(i)) && bound_group(i)) changed |= BIT(i);
+    if (!changed) return;
+    if (changed & ~S->live) S->pending = 1;
+    if (!TX || IS_MULTI || !S->loaded) return;
+    for (unsigned j = FIRST; j <= 3; ++j) {
+        unsigned i = idx(j);
+        if (i != EMPTY && (changed & BIT(i))) {
+            POWER(j) = S->power[i];
+            B(K_LAST_POWER + j) = 0xfd;
+        }
+    }
+    bind_view();
 }
 static void apply_mask(u16 mask) {
     mask &= AVAILABLE;
@@ -415,7 +436,7 @@ u8 *gr_pack(u8 *record, unsigned nibble) {
                     t = FEC(j);
                 }
             /* Never persist a UI proxy as a stronger firing power. */
-            if (m == MANUAL && (D->group[i].low || held(i))) m = OFF;
+            if (m == MANUAL && (D->group[i].low || !allowed(p))) m = OFF;
             record[0x10 + FIRST + i] = p;
             record[0x1f + FIRST + i] = m;
             record[0x24 + FIRST + i] = t;
@@ -481,14 +502,13 @@ void gr_wire(unsigned slot, unsigned key, unsigned val, volatile u8 *buf) {
         unsigned i = (wire + 6) & 15;
         /* The local head may still be in overdrive from another role.
          * Restore normal 1/1 here. Only this group's explicit selection
-         * can request FE. A suspended group always sends OFF. */
+         * can request FE. Never interpret a reserved byte as power. */
         if (val == BOOST) val = 0;
         if ((S->mask & BIT(i)) && S->mode[i] == MANUAL) {
             unsigned extra = D->group[i].low;
-            if (held(i)) val = 0xff;
-            else if (extra && val == proxy_for(extra)) val = extra;
+            if (extra && val == proxy_for(extra)) val = extra;
         }
-        if (val != 0xff && !allowed(val)) val = 0xff;
+        val = lf_manual(val, limit(), OD_ALLOWED);
     }
     if ((key == 0xb9 || key == 0xe5) && wire >= 10 && wire <= 14 &&
         (!FIRST || slot) && slot <= 3 && TX && S->init && !IS_MULTI &&
@@ -635,14 +655,13 @@ static void text(Obj o, const char *s) {
  * the real code. The local flash, TTL, RX, OFF and Multi never see it. */
 static unsigned set_output(unsigned i, unsigned value) {
     if (value > 130 && value != BOOST) return S->power[i];
+    value = lf_manual(value, limit(), OD_ALLOWED);
     unsigned low = value > 100 ? value : 0;
     unsigned proxy = proxy_for(value);
-    if (D->group[i].low != low || (D->held & BIT(i)) || !allowed(value)) {
+    if (D->group[i].low != low) {
         unsigned irq = lock();
         /* A shutter interrupt must see either the old pair or the new
          * pair, never a 1/1024 proxy without its remote power code. */
-        if (allowed(value)) D->held &= ~BIT(i);
-        else D->held |= BIT(i);
         D->group[i].low = low;
         S->power[i] = proxy;
         if (S->live & BIT(i)) {
@@ -698,12 +717,12 @@ void gr_mtx(Obj den, Obj num, Obj slash, Obj sub, Obj slider, Obj track, Obj mor
         unsigned i = visible(j);
         if (i == EMPTY) return;
         unsigned v = D->group[i].low;
-        if (held(i) || v == BOOST) {
+        if (v == BOOST) {
             text(num, "");
             text(slash, "");
             text(sub, "");
             style(den, K_FONT, K_VALUE_FONT);
-            text(den, held(i) ? "OFF" : "1.1/1");
+            text(den, "1.1/1");
             return;
         }
         if (v < 101 || v > 130) return;
@@ -802,6 +821,9 @@ static void project(void) {
         Obj row = ROW(j), l = UI(0x34 + 4 * j), pill = UI(0x14 + 4 * j);
         show(row, i != EMPTY);
         if (i == EMPTY) continue;
+        /* The native OFF renderer reuses the previous denominator font.
+         * OD and negative decimal values can leave a small font behind. */
+        if (S->mode[i] == OFF) style(UI(0x54 + 28 * j), K_FONT, K_ROW_FONT);
         align(row, 1, 0, (j + S->first) * PITCH);
         style(l, K_FONT, K_NORMAL);
         text(l, names[i]);
@@ -1024,10 +1046,6 @@ static void power_text(unsigned i) {
         number(p, tenths % 10);
     } else {
         unsigned v = output(i);
-        if (held(i)) {
-            text(child(OUTPUT), "OFF");
-            return;
-        }
         if (v == BOOST) {
             text(child(OUTPUT), B(K_DECIMAL) ? "10.1" : "1.1/1");
             return;
@@ -1103,7 +1121,7 @@ static void draw_detail(void) {
         if (pct) amount = (pct - 10) * 2;
     } else {
         power_text(i);
-        if (mode == MANUAL && !held(i) && output(i) <= 130) {
+        if (mode == MANUAL && output(i) <= 130) {
             amount = 180 - (int)output(i) * 180 / limit();
             if (!(output(i) % 10) && !B(K_DECIMAL)) font = K_LARGE;
         } else if (mode == TTL)

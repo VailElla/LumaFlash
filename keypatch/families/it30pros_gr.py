@@ -325,7 +325,7 @@ def verify_slots(spec, payload, check, unlock_1024):
         for slot in (first, 0x8D):
             for value in (100, 0xFF, 50):
                 ok &= send(slot, value)
-        ok &= frames == [bytes((0xA9, 13, 0xBC, 255))] * 6
+        ok &= frames == [bytes((0xA9, 13, 0xBC, p)) for p in (70, 255, 50)] * 2
         cpu.mem_write(0x2001FF94, bytes([32]))
         frames.clear()
         for slot in (first, 0x8D):

@@ -251,7 +251,6 @@ static int recall_scene(unsigned s) {
         S->fec[i] = saved_fec(v);
         unsigned p = v->power;
         if (r->boost && !p && S->mode[i] == MANUAL) p = BOOST;
-        D->held &= ~BIT(i);
         S->power[i] = proxy_for(p);
         l->low = p > 100 ? p : 0;
         l->mode = (v->flags >> 2) & 3;
