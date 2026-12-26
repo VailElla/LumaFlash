@@ -298,9 +298,9 @@ class CompactControls(unittest.TestCase):
                     u.mem_write(ext.cur_grp_ram, b"\x01")
                     u.mem_write(ext.m_arr_ram, b"\x20" * 6)
                     u.mem_write(ext.mode_byte_ram + 1, b"\x01")
-                    for code, value, flag in ((0, 0, 0), (254, 0 if od else 255, od),
-                                              (255, 255, 0), (254, 0 if od else 255, od),
-                                              (17, 17, 0), (130, 255, 0), (131, 255, 0)):
+                    for code in (*range(256), 254, 17, 254, 131, 254, 130, 0):
+                        flag = int(od and code == 254)
+                        value = min(code, 100) if code <= 130 else 0 if code == 254 else 255
                         u.reg_write(UC_ARM_REG_R2, code)
                         u.emu_start(ext.rf_rx_m_va | 1, ext.rf_rx_m_done_va, count=2000)
                         self.assertEqual(u.reg_read(UC_ARM_REG_PC), ext.rf_rx_m_done_va)

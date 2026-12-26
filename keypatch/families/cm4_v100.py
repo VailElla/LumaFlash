@@ -1890,6 +1890,26 @@ def _rc9_slider_patches(device_id: str) -> list[tuple[int, bytes, bytes, str]]:
     return patches
 
 
+def _manual_store(a, limit, od, name):
+    """r2 is the received BC byte, with a supported OD already consumed."""
+    a.cmp_i(2, limit)
+    a.bcond("ls", name + "_st")
+    a.cmp_i(2, 130)
+    a.bcond("ls", name + "_limit")
+    if not od:
+        a.cmp_i(2, 254)
+        a.bcond("ne", name + "_off")
+        a.movs_i(2, 0)
+        a.b(name + "_st")
+    a.label(name + "_off")
+    a.movs_i(2, 255)
+    a.b(name + "_st")
+    a.label(name + "_limit")
+    a.movs_i(2, limit)
+    a.label(name + "_st")
+    a.strb_r(2, 1, 0)
+
+
 def _build_speedlight_ext(
     spec: FamilySpec,
     key: int,
@@ -3761,18 +3781,7 @@ def _build_speedlight_ext(
         a.bl("invalidate_prev_m")
         a.label("rrm_clamp")
     rx_max_pwr = 0x64 if (u1024 or ext.thiery_unpack_va) else 0x50
-    a.cmp_i(2, rx_max_pwr)
-    a.bcond("ls", "rrm_st")
-    a.cmp_i(2, 100)
-    a.bcond("ls", "rrm_limit")
-    # Codes above the manual range are not powers. Retire unknown
-    # commands and unsupported OD like the explicit OFF sentinel.
-    a.movs_i(2, 0xFF)
-    a.b("rrm_st")
-    a.label("rrm_limit")
-    a.movs_i(2, rx_max_pwr)
-    a.label("rrm_st")
-    a.strb_r(2, 1, 0)
+    _manual_store(a, rx_max_pwr, od11, "rrm")
     a.pop_w(0x4008)                     # pop.w {r3, lr}
     a.bw_abs(ext.rf_rx_m_done_va)
 
@@ -5524,13 +5533,7 @@ def _build_luxmaster_ext(
         a.strb_i(2, 3, 0)
         a.pop([2])
         a.label("lmrrm_clamp")
-    a.cmp_i(2, max_pwr)
-    a.bcond("ls", "lmrrm_st")
-    a.cmp_i(2, 0xFF)
-    a.bcond("eq", "lmrrm_st")
-    a.movs_i(2, max_pwr)
-    a.label("lmrrm_st")
-    a.strb_r(2, 1, 0)
+    _manual_store(a, max_pwr, od11, "lmrrm")
     a.pop_w(0x4008)                     # pop.w {r3, lr}
     a.bw_abs(ext.rf_rx_m_done_va)
 
@@ -7863,8 +7866,9 @@ def _verify_speedlight_ext(
     rx_fe = run_rf_rx(0xFE, 0)
     rx_clr = run_rf_rx(0x32, 1)
     want_max = 0x64 if (u1024 or ext.thiery_unpack_va) else 0x50
-    rx_ok = (all(run_rf_rx(code, int(od11))["pwr"] == 0xFF for code in (101, 173, 253, 255))
-             and (od11 or rx_fe["pwr"] == 0xFF) and rx_1024["pwr"] == want_max and rx_1024["od"] == 0
+    rx_ok = (all(run_rf_rx(code, int(od11))["pwr"] == 0xFF for code in (131, 173, 253, 255))
+             and all(run_rf_rx(code)["pwr"] == want_max for code in (101, 110, 130))
+             and rx_fe["pwr"] == 0 and rx_1024["pwr"] == want_max and rx_1024["od"] == 0
              and (not od11 or (rx_fe["pwr"] == 0 and rx_fe["od"] == 1 and rx_fe["prev"] == b"\xfe" * 6
                                and rx_clr["pwr"] == 0x32 and rx_clr["od"] == 0 and rx_clr["prev"] == b"\xfe" * 6)))
     tx_ok = True
@@ -8617,7 +8621,8 @@ def _verify_luxmaster_ext(
     rx_fe = run_lm_rx(0xFE, 0)
     rx_cl = run_lm_rx(0x32, 1)
     want_lm_max = 0x64 if u1024 else 0x50
-    check(rx_m[0] == want_lm_max and rx_m[1] == 0
+    check(rx_m[0] == want_lm_max and rx_m[1] == 0 and rx_fe[0] == 0
+          and all(run_lm_rx(code)[0] == value for code, value in ((130, want_lm_max), (131, 255), (255, 255)))
           and (not od11 or (rx_fe == (0, 1, 4) and rx_cl == (0x32, 0, 4))),
           "LM 2.4G 0xA9 接收引闪: 0x64->%#x, 0xFE->(pwr=%d,OD=%d,redraw=%d)"
           % (rx_m[0], rx_fe[0], rx_fe[1], rx_fe[2]))
