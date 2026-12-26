@@ -27,7 +27,9 @@ from dataclasses import dataclass
 from typing import Callable
 
 from flasher.firmware_probe import FirmwareInfo
-from flasher.usb_transport import DfuControlTransport, TransportError, usb_step
+from flasher.usb_transport import (
+    RECONNECT_HINT, DeviceDisconnected, DfuControlTransport, DfuInterface, TransportError, usb_step,
+)
 
 DFU_DNLOAD = 0x01
 DFU_UPLOAD = 0x02
@@ -47,6 +49,7 @@ STATE_DFU_DNBUSY = 4
 STATE_DFU_DNLOAD_IDLE = 5
 STATE_DFU_MANIFEST_SYNC = 6
 STATE_DFU_MANIFEST = 7
+STATE_DFU_MANIFEST_WAIT_RESET = 8
 STATE_DFU_UPLOAD_IDLE = 9
 STATE_DFU_ERROR = 10
 
@@ -78,33 +81,35 @@ def parse_dfuse_memory_layout(desc: str) -> list[FlashSector]:
     - ``@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg``
     - ``@Internal Flash  /0x08000000/128*0001Kg``
     """
-    if not desc or "/" not in desc:
+    if not desc or not desc.lstrip().startswith("@"):
         return []
     parts = desc.split("/")
-    if len(parts) < 3:
+    if len(parts) < 3 or len(parts) % 2 == 0:
         return []
 
     sectors: list[FlashSector] = []
-    idx = 1
-    while idx + 1 < len(parts):
+    for idx in range(1, len(parts), 2):
         addr_str = parts[idx].strip()
         segs_str = parts[idx + 1].strip()
-        idx += 2
-        try:
-            addr = int(addr_str, 16)
-        except ValueError:
-            continue
+        if not re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,8}", addr_str):
+            return []
+        addr = int(addr_str, 16)
+        if sectors and addr < sectors[-1].end:
+            return []
 
         for seg in segs_str.split(","):
-            m = re.match(r"^\s*(\d+)\*(\d+)\s*([BKMbkm]?)\s*([a-gA-G])\s*$", seg)
+            m = re.fullmatch(r"\s*([0-9]{1,5})\*([0-9]{1,10})\s*([BKMbkm]?)\s*([a-gA-G])\s*", seg)
             if not m:
-                continue
+                # 跳过损坏的段会把后续可写扇区错移至受保护的地址。
+                return []
             count = int(m.group(1))
             sz_num = int(m.group(2))
             unit = m.group(3).upper()
             perm_ch = m.group(4).lower()
             mult = {"": 1, "B": 1, "K": 1024, "M": 1024 * 1024}[unit]
             sec_size = sz_num * mult
+            if not count or not sec_size or len(sectors) + count > 65536 or addr + count * sec_size > 1 << 32:
+                return []
             # ST 权限编码：a=1(R), b=2(E), c=3(RE), d=4(W), e=5(RW), f=6(EW), g=7(RWE)
             perm_val = ord(perm_ch) - ord("a") + 1
             r = bool(perm_val & 1)
@@ -117,14 +122,14 @@ def parse_dfuse_memory_layout(desc: str) -> list[FlashSector]:
 
 
 def validate_g2_range_against_sectors(
-    sectors: list[FlashSector], start: int, size: int
+    sectors: list[FlashSector], start: int, size: int, *, verify: bool = False,
 ) -> list[int]:
     """严格核验写入区间 [start, start+size) 完全落在可擦可写 Flash 扇区内，杜绝越界或误擦 Bootloader。"""
-    if size <= 0:
-        return []
-    end = start + size
     if not sectors:
-        return []
+        raise G2ProtocolError("未读取到完整、有效的 G2 Flash 分区表，禁止推测页大小擦除")
+    end = start + size
+    if size <= 0 or start < 0x08000000 or end > 0x09000000:
+        raise G2ProtocolError("G2 写入区间为空或超出内部 Flash 地址范围")
 
     min_addr = min(s.start for s in sectors)
     max_addr = max(s.end for s in sectors)
@@ -147,11 +152,15 @@ def validate_g2_range_against_sectors(
             f"目标地址 0x{start:08X}..0x{end:08X} 触及只读/受保护 Bootloader 分区 "
             f"(0x{p0.start:08X}..0x{p0.end:08X})，已拒绝擦除写入以防变砖"
         )
+    if verify and any(not s.readable for s in overlapping):
+        raise G2ProtocolError("目标扇区不支持回读，无法执行 G2 校验，已禁止擦除")
 
     # 校验区间连续覆盖无空洞
     ordered = sorted(overlapping, key=lambda s: s.start)
     covered = start
-    for s in ordered:
+    for index, s in enumerate(ordered):
+        if s.start < 0x08000000 or s.end > 0x09000000 or (index and s.start < covered):
+            raise G2ProtocolError("G2 Flash 扇区重叠或超出内部 Flash 地址范围")
         if s.start > covered:
             raise G2ProtocolError(
                 f"目标地址 0x{start:08X}..0x{end:08X} 在 0x{covered:08X} 处存在未映射 Flash 空洞，已拒绝擦除"
@@ -165,22 +174,10 @@ def validate_g2_range_against_sectors(
 
 
 def select_sectors_for_range(
-    sectors: list[FlashSector], start: int, size: int, *, fallback_page_size: int = 2048
+    sectors: list[FlashSector], start: int, size: int,
 ) -> list[int]:
-    """根据写入区间 [start, start+size) 选出所有重叠的可擦除扇区起始地址。"""
-    if size <= 0:
-        return []
-    end = start + size
-    if sectors:
-        return validate_g2_range_against_sectors(sectors, start, size)
-    # 若无法从描述符读出映射（极少见驱动限制），退回到按页对齐逐页擦除
-    first = (start // fallback_page_size) * fallback_page_size
-    addrs: list[int] = []
-    cur = first
-    while cur < end:
-        addrs.append(cur)
-        cur += fallback_page_size
-    return addrs
+    """保留原有选区入口。缺少映射时无法判断保护区或真实扇区大小。"""
+    return validate_g2_range_against_sectors(sectors, start, size)
 
 
 class G2Flasher:
@@ -195,12 +192,12 @@ class G2Flasher:
     ):
         self.tx = transport
         self.interface = interface
-        self.transfer_size = transfer_size or transport.get_dfu_transfer_size() or 2048
+        self.transfer_size = transfer_size
 
     def get_status(self, *, timeout_ms: int = 5000) -> tuple[int, int, int]:
         raw = self.tx.control_in(0xA1, DFU_GETSTATUS, 0, self.interface, 6, timeout_ms=timeout_ms)
-        if len(raw) < 6:
-            raise G2ProtocolError(f"DFU_GETSTATUS 返回长度不足: {len(raw)}B")
+        if len(raw) != 6:
+            raise G2ProtocolError(f"DFU_GETSTATUS 返回长度异常: {len(raw)}B")
         b_status = raw[0]
         poll_ms = raw[1] | (raw[2] << 8) | (raw[3] << 16)
         b_state = raw[4]
@@ -222,13 +219,17 @@ class G2Flasher:
 
     def make_idle(self) -> None:
         for _ in range(5):
-            status, _poll, state = self.get_status()
+            status, poll, state = self.get_status()
             if state == STATE_DFU_IDLE and status == 0:
                 return
-            if state == STATE_DFU_ERROR or status != 0:
+            if state in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY):
+                self._wait_dnload_done("恢复就绪", first=(status, poll, state))
+            elif state == STATE_DFU_ERROR:
                 self.clr_status()
-            else:
+            elif status == 0 and state in (STATE_DFU_DNLOAD_IDLE, STATE_DFU_UPLOAD_IDLE):
                 self.abort()
+            else:
+                raise G2ProtocolError(f"G2 初始化失败（bStatus={status}, bState={state}）")
         status, _poll, state = self.get_status()
         if state != STATE_DFU_IDLE or status != 0:
             raise G2ProtocolError(f"无法使 G2 STM32 进入 dfuIDLE（state={state}, status={status}）")
@@ -239,6 +240,7 @@ class G2Flasher:
         *,
         timeout_sec: float = 15.0,
         min_poll_ms: int = 5,
+        first: tuple[int, int, int] | None = None,
     ) -> None:
         """ST DfuSe 规范：每次 DNLOAD 后执行 GETSTATUS；若 DNBUSY 则按 bwPollTimeout 等待再查。"""
         deadline = time.monotonic() + timeout_sec
@@ -249,34 +251,45 @@ class G2Flasher:
             if remaining <= 0:
                 raise G2ProtocolError(f"G2 {action_desc} 超时")
             try:
-                status, poll_ms, state = self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
+                status, poll_ms, state = first or self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
+                first = None
                 transient_errs = 0
+            except DeviceDisconnected:
+                raise
             except TransportError as exc:
                 transient_errs += 1
                 if transient_errs > 2 or time.monotonic() >= deadline:
                     raise G2ProtocolError(
                         f"G2 {action_desc} 等待设备响应超时（{exc}）。"
-                        "请检查是否已拆下电池、换 USB-A 转 C 数据线插后置 USB 2.0 口或使用 Zadig 切至 WinUSB。"
+                        f"{RECONNECT_HINT}。"
                     ) from exc
                 time.sleep(min(0.1, max(0, deadline - time.monotonic())))
                 continue
             if status != 0 or state == STATE_DFU_ERROR:
-                self.clr_status()
+                if state == STATE_DFU_ERROR:
+                    self.clr_status()
                 raise G2ProtocolError(
                     f"G2 {action_desc} 失败（bStatus={status}, bState={state}）"
                 )
             if state in (STATE_DFU_DNLOAD_IDLE, STATE_DFU_IDLE):
                 return
-            delay = max(min_wait, poll_ms / 1000.0) if state == STATE_DFU_DNBUSY else 0.01
+            if state not in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY):
+                raise G2ProtocolError(f"G2 {action_desc} 收到异常状态（bStatus={status}, bState={state}）")
+            delay = max(min_wait, poll_ms / 1000.0)
             time.sleep(min(delay, max(0, deadline - time.monotonic())))
 
     def set_address_pointer(self, addr: int) -> None:
-        cmd = struct.pack("<BI", DFUSE_CMD_SET_ADDRESS, addr & 0xFFFFFFFF)
-        self.dnload(0, cmd)
-        self._wait_dnload_done(f"设置地址指针 0x{addr:08X}")
+        if not 0x08000000 <= addr < 0x09000000:
+            raise G2ProtocolError("G2 地址指针超出内部 Flash 范围")
+        cmd = struct.pack("<BI", DFUSE_CMD_SET_ADDRESS, addr)
+        with usb_step(f"G2 设置地址指针 0x{addr:08X}"):
+            self.dnload(0, cmd)
+            self._wait_dnload_done(f"设置地址指针 0x{addr:08X}")
 
     def erase_sector(self, addr: int) -> None:
-        cmd = struct.pack("<BI", DFUSE_CMD_ERASE, addr & 0xFFFFFFFF)
+        if not 0x08000000 <= addr < 0x09000000:
+            raise G2ProtocolError("G2 擦除地址超出内部 Flash 范围")
+        cmd = struct.pack("<BI", DFUSE_CMD_ERASE, addr)
         # 同 Bank 擦页会短暂停顿 USB。只轮询状态，不能在确认丢失后重发擦除指令。
         with usb_step(f"G2 擦除扇区 0x{addr:08X}"):
             self.dnload(0, cmd)
@@ -288,29 +301,24 @@ class G2Flasher:
         self.dnload(0, b"")
         try:
             # 触发 manifest，芯片随即复位断开 USB
-            self.get_status(timeout_ms=2000)
-        except TransportError:
-            pass
+            status, _, state = self.get_status(timeout_ms=2000)
+        except DeviceDisconnected:
+            return
+        # SYNC(6) 尚未开始执行，WAIT_RESET(8) 仍需复位。均不能证明已按 DfuSe 跳转。
+        if status or state != STATE_DFU_MANIFEST:
+            raise G2ProtocolError(f"G2 退出 DFU 失败（bStatus={status}, bState={state}）")
 
-    def read_flash_layout(self) -> tuple[str, list[FlashSector]]:
+    def read_flash_layout(self, descriptor: DfuInterface | None = None) -> tuple[str, list[FlashSector]]:
         """读取 AltSetting 0 对应的内部 Flash 字符串描述符。"""
-        candidates: list[int] = []
-        iface_str_idx = self.tx.get_dfu_interface_string_index(0)
-        if iface_str_idx and iface_str_idx > 0:
-            candidates.append(iface_str_idx)
-        for idx in (4, 5, 6, 3, 2, 1):
-            if idx not in candidates:
-                candidates.append(idx)
-        for idx in candidates:
-            try:
-                s = self.tx.get_string_descriptor(idx)
-            except TransportError:
-                continue
-            if s and s.startswith("@") and "0x08" in s.lower():
-                sectors = parse_dfuse_memory_layout(s)
-                if sectors:
-                    return s, sectors
-        return "", []
+        if descriptor is None:
+            descriptor = self.tx.get_dfu_interface(interface=self.interface)
+        if not descriptor or not descriptor.string_index:
+            raise G2ProtocolError("无法确定 G2 DFU AltSetting 0 的 Flash 分区表，已禁止擦除")
+        layout = self.tx.get_string_descriptor(descriptor.string_index).strip()
+        sectors = parse_dfuse_memory_layout(layout)
+        if not sectors:
+            raise G2ProtocolError("G2 Flash 分区表缺失或损坏，已禁止擦除，请重新连接并扫描设备")
+        return layout, sectors
 
     def flash(
         self,
@@ -321,55 +329,64 @@ class G2Flasher:
         cancel_check: Callable[[], bool] | None = None,
     ) -> dict[str, int]:
         """执行完整 G2 ST DfuSe 刷写流程（支持多 Target / 多 Element）。"""
-        if not fw.g2_targets:
-            raise G2ProtocolError("G2 固件缺少有效 Target / Element 数据")
-
-        all_elements = [
-            (t["alt_setting"], el)
-            for t in fw.g2_targets
-            for el in t["elements"]
-            if el["size"] > 0
-        ]
-        total_bytes = sum(el["size"] for _, el in all_elements)
-        if total_bytes <= 0:
-            raise G2ProtocolError("G2 固件有效数据长度为 0")
+        try:
+            all_elements = fw.flash_segments("G2")
+        except ValueError as exc:
+            raise G2ProtocolError(str(exc)) from exc
+        total_bytes = fw.payload_size
 
         def report(stage: str, done: int, tot: int, msg: str) -> None:
             if progress_cb:
                 progress_cb(stage, done, tot, msg)
 
         report("init", 0, total_bytes, "初始化 G2 STM32 DfuSe 状态机")
-        self.make_idle()
-
-        layout_str, sectors = self.read_flash_layout()
-        xfer = max(64, min(self.transfer_size, 2048))
-        if layout_str:
-            report("init", 0, total_bytes, f"已读取 Flash 分区表: {layout_str.strip()}（块长 {xfer} B）")
-        else:
-            report("init", 0, total_bytes, f"未读到分区字符串，采用 2KB 页对齐安全擦除模式（块长 {xfer} B）")
+        with usb_step("G2 初始化"):
+            descriptor = self.tx.get_dfu_interface(interface=self.interface)
+            if not descriptor:
+                raise G2ProtocolError("G2 DFU AltSetting 0 或 wTransferSize 描述符缺失或冲突，已禁止擦除")
+            if not descriptor.can_download:
+                raise G2ProtocolError("G2 DFU 接口不支持下载，已禁止擦除")
+            if verify and not descriptor.can_upload:
+                raise G2ProtocolError("G2 DFU 接口不支持回读校验，已禁止擦除")
+            # DfuSe 将 wTransferSize 作为地址步长。主机自行截成 2KB 会漏写甚至越界。
+            xfer = descriptor.transfer_size
+            if not isinstance(xfer, int) or not 5 <= xfer <= 0xFFFF:
+                raise G2ProtocolError(f"G2 设备报告的 wTransferSize 无效（{xfer}），已禁止擦除")
+            if self.transfer_size is not None and self.transfer_size != xfer:
+                raise G2ProtocolError(f"G2 指定块长与设备 wTransferSize 不一致（{self.transfer_size}/{xfer}），已禁止擦除")
+            if any(len(data) > 0xFFFE * xfer for _, data in all_elements):
+                raise G2ProtocolError("G2 Element 块号超过 DFU wValue 上限，已禁止擦除")
+            # 每个 Element 独立设置地址。只有最后一块可以比设备步长短，回读使用相同的块长。
+            largest = max(min(xfer, len(data)) for _, data in all_elements)
+            if largest > self.tx.max_control_transfer:
+                raise G2ProtocolError(
+                    f"G2 需要传输 {largest} 字节的块，超过后端上限 {self.tx.max_control_transfer} 字节，已禁止擦除"
+                )
+            self.make_idle()
+            layout_str, sectors = self.read_flash_layout(descriptor)
+        report("init", 0, total_bytes, f"已读取 Flash 分区表: {layout_str}（块长 {xfer} B）")
 
         # 计算全部需擦除的去重扇区列表
         erase_addrs: list[int] = []
         seen: set[int] = set()
-        for _alt, el in all_elements:
-            for a in select_sectors_for_range(sectors, el["address"], el["size"]):
+        for addr, data in all_elements:
+            for a in validate_g2_range_against_sectors(sectors, addr, len(data), verify=verify):
                 if a not in seen:
                     seen.add(a)
                     erase_addrs.append(a)
 
-        if cancel_check and cancel_check():
-            raise G2ProtocolError("刷写已在擦除前取消")
-
         # 1. 擦除所有覆盖扇区
         for idx, sec_addr in enumerate(erase_addrs, 1):
-            if cancel_check and cancel_check():
-                raise G2ProtocolError("用户中止了 G2 擦除（芯片部分已擦，请重新完整刷入）")
             report(
                 "erase",
                 idx - 1,
                 len(erase_addrs),
                 f"正在擦除扇区 {idx}/{len(erase_addrs)} (0x{sec_addr:08X})",
             )
+            if cancel_check and cancel_check():
+                if idx == 1:
+                    raise G2ProtocolError("刷写已在擦除前取消")
+                raise G2ProtocolError("用户中止了 G2 擦除（芯片部分已擦，请重新完整刷入）")
             self.erase_sector(sec_addr)
         report("erase", len(erase_addrs), len(erase_addrs), f"已擦除 {len(erase_addrs)} 个 Flash 扇区")
 
@@ -377,9 +394,9 @@ class G2Flasher:
         report("write", 0, total_bytes, "开始写入 G2 Flash")
         written = 0
         blocks_sent = 0
-        for _alt, el in all_elements:
-            base = el["address"]
-            data = el["data"]
+        for base, data in all_elements:
+            if cancel_check and cancel_check():
+                raise G2ProtocolError("用户中止了 G2 刷写（请重新完整刷入）")
             self.set_address_pointer(base)
 
             block_num = 0
@@ -407,16 +424,20 @@ class G2Flasher:
         verified = 0
         if verify:
             report("verify", 0, total_bytes, "开始回读 G2 Flash")
-            for _alt, el in all_elements:
-                base = el["address"]
-                data = el["data"]
-                self.make_idle()
+            for base, data in all_elements:
+                if cancel_check and cancel_check():
+                    raise G2ProtocolError("用户中止了 G2 回读校验，未启动应用，请重新完整刷入")
+                with usb_step("G2 回读前恢复就绪"):
+                    self.make_idle()
                 self.set_address_pointer(base)
-                self.abort()  # DfuSe 规范：切入 Upload 前需 ABORT 回 dfuIDLE
+                with usb_step("G2 切换回读模式"):
+                    self.abort()  # DfuSe 规范：切入 Upload 前需 ABORT 回 dfuIDLE
 
                 block_num = 0
                 pos = 0
                 while pos < len(data):
+                    if cancel_check and cancel_check():
+                        raise G2ProtocolError("用户中止了 G2 回读校验，未启动应用，请重新完整刷入")
                     chunk_len = min(xfer, len(data) - pos)
                     with usb_step(f"G2 回读 0x{base + pos:08X}"):
                         got = self.upload(2 + block_num, chunk_len)
@@ -430,10 +451,14 @@ class G2Flasher:
                     report("verify", verified, total_bytes, f"正在回读校验 ({verified}/{total_bytes} 字节)")
 
         # 4. 退出 DFU 并启动新固件
-        entry_addr = all_elements[0][1]["address"]
+        entry_addr = all_elements[0][0]
         report("reset", total_bytes, total_bytes, f"刷写完成，跳转到 0x{entry_addr:08X} 重启设备")
-        self.make_idle()
-        self.leave_dfu(entry_addr)
+        if cancel_check and cancel_check():
+            raise G2ProtocolError("用户中止了 G2 刷写，未启动应用")
+        with usb_step("G2 复位前恢复就绪"):
+            self.make_idle()
+        with usb_step("G2 退出 DFU"):
+            self.leave_dfu(entry_addr)
         report("done", total_bytes, total_bytes, "G2 刷写成功")
         return {
             "bytes_written": written,

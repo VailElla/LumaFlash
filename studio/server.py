@@ -1168,6 +1168,24 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError as exc:
                 raise ApiError(str(exc), status=409) from exc
 
+        if method == "POST" and path in ("/api/flasher/catalog", "/api/flasher/download"):
+            from flasher.online import OnlineFirmware
+
+            body = self._read_json()
+            cache = os.path.join(os.path.expanduser("~"), ".lumaflash", "firmware")
+            try:
+                online = OnlineFirmware(cache)
+                if path.endswith("/catalog"):
+                    self._send_json({"ok": True, **online.catalog(body.get("source"))})
+                    return
+                fw = online.load(body["source"], body["id"], body["sha256"])
+            except (ValueError, TypeError, KeyError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                raise ApiError(f"在线固件加载失败，请检查固件源或导入本地文件。{exc}") from exc
+            label = f"online:{body['id']}"
+            token = self.server.store_flasher_firmware(fw, label)
+            self._send_json({"ok": True, "firmware": fw.to_dict(), "token": token, "source": label})
+            return
+
         if method == "GET" and path == "/api/flasher/devices":
             probe_q = (query.get("probe") or ["1"])[0]
             probe_g3 = probe_q not in ("0", "false", "False")
@@ -1272,6 +1290,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 raise ApiError(f"固件解析失败: {exc}", status=400)
 
+            if fw.protocol == "G3" and fw.valid and not fw.arm_vector_ok:
+                raise ApiError("G3 镜像缺少有效 ARM 向量表，请检查文件格式")
             token = self.server.store_flasher_firmware(fw, source_label)  # type: ignore[attr-defined]
             # 顺便评估与当前缓存 USB 设备的兼容性
             compat_map = {}
