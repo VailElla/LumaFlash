@@ -151,8 +151,8 @@ static volatile uint8_t  s_local_flash_gid = X3P_GID_NONE;
 static uint8_t           s_tx_seq = 0;
 static uint8_t           s_fire_cnt_u8 = 0;
 
-/* BLE 0xFEC7 上行 Host 命令解析器 */
-static x3p_uart_parser_t s_ble_host_parser;
+/* One writer, the X3 UART receive task. Never mix responses with host input. */
+static x3p_recent_t s_recent_uplink[5];
 
 /* 前向声明 */
 static void start_peripheral_adv(void);
@@ -913,7 +913,8 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
     bool target_all = evt->gid == X3P_GID_ALL;
     int matched_bindings = 0;
     for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-        if (!bsnap[i].valid || !x3p_selects(evt->gid, bsnap[i].gid)) continue;
+        if (!bsnap[i].valid || !x3p_selects(evt->gid, bsnap[i].gid) ||
+            !(evt->brand_mask & brand_to_mask(bsnap[i].brand))) continue;
         if (bsnap[i].sync_policy != SYNC_POLICY_FLASH_SYNC &&
             bsnap[i].sync_policy != SYNC_POLICY_HYBRID_BOTH) {
             continue;
@@ -923,14 +924,14 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 
         const light_group_state_t *g = &gsnap[gidx];
         /* 全组爆闪时严格遵循引闪器各组开关，仅闪启用的组；单组测闪则按当前组参数强制测闪 */
-        if (target_all && !g->enabled) {
+        if (rising && target_all && !g->enabled) {
             continue;
         }
 
         matched_bindings++;
         if (rising) {
             uint8_t peak = (g->dim > 0U) ? g->dim : cfg_snap.peak_dim;
-            uint16_t k = clamp_u16(g->kelvin, 1800U, 10000U);
+            uint16_t k = clamp_u16(g->flash_kelvin ? g->flash_kelvin : g->kelvin, 1800U, 10000U);
             ESP_LOGI(TAG, "组 %s 爆闪 [FIRE] -> %s (%s) peak=%u%% cct=%uK policy=%s",
                      x3p_gid_label(g->gid), bsnap[i].name, dongle_brand_name(bsnap[i].brand),
                      peak, k, dongle_policy_name(bsnap[i].sync_policy));
@@ -986,10 +987,10 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 
     if (evt->brand_mask & X3P_BRAND_MASK_ZHIYUN_ZYBL) {
         uint16_t zk = clamp_u16(kelvin, 2500U, 10000U);
-        if ((rising || evt->dim > 0U) && s_zhiyun_last_cct != zk) {
+        if (evt->dim > 0U && __atomic_load_n(&s_zhiyun_last_cct, __ATOMIC_ACQUIRE) != zk) {
             size_t nc = zybl_encode_cct(zk, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             fanout_write_brand(BRAND_ZHIYUN_ZYBL, buf, nc, true);
-            s_zhiyun_last_cct = zk;
+            __atomic_store_n(&s_zhiyun_last_cct, zk, __ATOMIC_RELEASE);
         }
         size_t nb = zybl_encode_brightness((float)evt->dim, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
         fanout_write_brand(BRAND_ZHIYUN_ZYBL, buf, nb, true);
@@ -1055,7 +1056,8 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
         xSemaphoreGive(s_mux);
 
         for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
-            if (bsnap[i].valid && bsnap[i].gid == evt->gid) {
+            if (bsnap[i].valid && bsnap[i].gid == evt->gid &&
+                (evt->brand_mask & brand_to_mask(bsnap[i].brand))) {
                 send_light_to_binding_item(
                     &bsnap[i], evt->mode, evt->dim, kelvin,
                     evt->hue, evt->sat, evt->fx_grp, evt->fx_sub, false
@@ -1072,7 +1074,8 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
         for (int i = 0; i < MAX_GROUP_BINDINGS; ++i) {
             if (bsnap[i].valid) {
                 bound_cnt++;
-                if (!x3p_selects(evt->gid, bsnap[i].gid)) continue;
+                if (!x3p_selects(evt->gid, bsnap[i].gid) ||
+                    !(evt->brand_mask & brand_to_mask(bsnap[i].brand))) continue;
                 send_light_to_binding_item(
                     &bsnap[i], evt->mode, evt->dim, kelvin,
                     evt->hue, evt->sat, evt->fx_grp, evt->fx_sub, false
@@ -1113,10 +1116,11 @@ static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt
             uint16_t zk = clamp_u16(kelvin, 2500U, 10000U);
             size_t nc = zybl_encode_cct(zk, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             fanout_write_brand(BRAND_ZHIYUN_ZYBL, buf, nc, true);
-            s_zhiyun_last_cct = zk;
+            __atomic_store_n(&s_zhiyun_last_cct, zk, __ATOMIC_RELEASE);
             size_t nb = zybl_encode_brightness((float)evt->dim, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             fanout_write_brand(BRAND_ZHIYUN_ZYBL, buf, nb, true);
         } else if (evt->mode == X3P_MODE_HSI) {
+            __atomic_store_n(&s_zhiyun_last_cct, 0, __ATOMIC_RELEASE);
             size_t nh = zybl_encode_hsi((float)evt->hue, (float)evt->sat, evt->dim,
                                         s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             fanout_write_brand(BRAND_ZHIYUN_ZYBL, buf, nh, true);
@@ -1225,25 +1229,15 @@ static int gatt_svr_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
 
     if (ble_uuid_cmp(uuid, &k_uuid_chr_fec7.u) == 0) {
-        if (rx_len >= 4U && rx[0] == X3P_FRAME_HEADER) {
-            uint8_t cmd = rx[1];
-            uint8_t plen = rx[2];
-            if (cmd >= 0xB0U && cmd <= 0xBFU && plen > X3P_EXT_MAX_PAYLOAD_LEN) {
-                ESP_LOGW(TAG, "拒绝超长扩展帧 cmd=0x%02X len=%u (>16)", cmd, plen);
-                return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-            }
-        }
-
-        bool parsed_any = false;
+        /* One FEC7 write is exactly one complete, validated command.
+           Never forward raw fragments or retain them for the next client. */
         x3p_frame_t frame;
-        for (uint16_t i = 0; i < rx_len; ++i) {
-            if (x3p_uart_parser_feed_byte(&s_ble_host_parser, rx[i], &frame)) {
-                parsed_any = true;
-                ble_engine_handle_host_cmd_frame(&frame, true, (dongle_get_mode() == DONGLE_MODE_X3_TYPEC));
-            }
-        }
-        if (!parsed_any && dongle_get_mode() == DONGLE_MODE_X3_TYPEC) {
-            dongle_uart_send_raw(rx, rx_len);
+        x3_uart_stats_t stats = {0};
+        dongle_get_uart_stats(&stats);
+        bool bridge = dongle_get_mode() == DONGLE_MODE_X3_TYPEC || stats.x3_online;
+        if (!x3p_decode_host_write(rx, rx_len, &frame) ||
+            !ble_engine_handle_host_cmd_frame(&frame, true, bridge)) {
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
         }
         return 0;
     }
@@ -1333,6 +1327,9 @@ static int gatt_chr_disc_cb(uint16_t conn_handle, const struct ble_gatt_error *e
 
         if (target_uuid && ble_uuid_cmp(&chr->uuid.u, target_uuid) == 0) {
             peer->write_val_handle = chr->val_handle;
+            if (peer->brand == BRAND_ZHIYUN_ZYBL) {
+                __atomic_store_n(&s_zhiyun_last_cct, 0, __ATOMIC_RELEASE);
+            }
             memcpy(ready_mac, peer->addr.val, 6);
             ready_now = true;
             ESP_LOGI(TAG, "灯具 [%s] (%s) 写特征值就绪: handle=0x%04X",
@@ -1981,7 +1978,6 @@ esp_err_t ble_engine_init(void) {
         return ESP_ERR_NO_MEM;
     }
 
-    x3p_uart_parser_init(&s_ble_host_parser, X3P_ROLE_MCU);
     load_defaults_and_nvs();
 
     ESP_ERROR_CHECK(nimble_port_init());
@@ -2740,7 +2736,9 @@ static void apply_prop_to_group_locked(light_group_state_t *g, uint8_t key, uint
         case X3P_PROP_MODEL_CCT:
         case X3P_PROP_LED_CCT:
             if (val >= 0x12U && val <= 0x64U) {
-                g->kelvin = (uint16_t)val * 100U;
+                uint16_t k = (uint16_t)val * 100U;
+                if (key == X3P_PROP_LED_CCT) g->flash_kelvin = k;
+                else g->kelvin = k;
                 g->last_sync_ms = now_ms;
             }
             break;
@@ -2794,7 +2792,8 @@ static void handle_group_prop_mirror_internal(const x3p_evt_group_prop_mirror_t 
 
     ESP_LOGI(TAG, "0xBB 组镜像 gid=%s(0x%02X) key=0x%02X val=0x%02X",
              x3p_gid_label(evt->gid), evt->gid, evt->prop_key, evt->prop_val);
-    post_group_dispatch(evt->gid);
+    /* C3 changes the next flash only. It must not re-light the steady lamp. */
+    if (evt->prop_key != X3P_PROP_LED_CCT) post_group_dispatch(evt->gid);
 }
 
 static void send_bc_slot_reply(int slot_idx, bool reply_via_ble, bool reply_via_uart) {
@@ -2890,8 +2889,10 @@ static void handle_group_bind_sync_internal(const x3p_cmd_group_bind_sync_t *cmd
 /* ========================================================================= */
 
 void ble_engine_handle_x3_frame(const x3p_frame_t *frame) {
-    if (!frame) return;
-    uint8_t tx[32];
+    x3p_uplink_t decoded;
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (x3p_filter_uplink(s_recent_uplink, frame, now, &decoded) != X3P_ACCEPTED) return;
+    uint8_t tx[X3P_PARSER_MAX_PAYLOAD + 4U];
 
     if (frame->is_ack) {
         size_t n = x3p_uart_encode_ack(frame->cmd, tx, sizeof(tx));
@@ -2900,6 +2901,7 @@ void ble_engine_handle_x3_frame(const x3p_frame_t *frame) {
     }
 
     if (frame->cmd == X3P_CMD_MODULE_CTRL && frame->len == 1U) {
+        __atomic_store_n(&s_zhiyun_last_cct, 0, __ATOMIC_RELEASE);
         if (frame->payload[0] == 0x06U) {
             size_t n = x3p_uart_encode_c1_name(DONGLE_BLE_NAME, tx, sizeof(tx));
             dongle_uart_send_raw(tx, n);
@@ -2919,39 +2921,29 @@ void ble_engine_handle_x3_frame(const x3p_frame_t *frame) {
     }
 
     if (frame->cmd == X3P_CMD_EVENT_FLASH_PULSE) {
-        x3p_evt_flash_pulse_t evt;
-        if (x3p_decode_b8_flash_pulse(frame->payload, frame->len, &evt)) {
-            ble_work_msg_t msg = { .type = WORK_DISPATCH_FLASH_EVENT, .u.flash_evt = evt };
-            if (s_work_q) xQueueSend(s_work_q, &msg, 0);
-        }
+        ble_work_msg_t msg = { .type = WORK_DISPATCH_FLASH_EVENT, .u.flash_evt = decoded.flash };
+        if (s_work_q) xQueueSend(s_work_q, &msg, 0);
     } else if (frame->cmd == X3P_CMD_EVENT_TIMELINE_DRIVE) {
-        x3p_evt_timeline_drive_t evt;
-        if (x3p_decode_ba_timeline_drive(frame->payload, frame->len, &evt)) {
-            ble_work_msg_t msg = { .type = WORK_DISPATCH_TIMELINE_EVENT, .u.tl_evt = evt };
-            if (s_work_q) xQueueSend(s_work_q, &msg, 0);
-        }
+        ble_work_msg_t msg = { .type = WORK_DISPATCH_TIMELINE_EVENT, .u.tl_evt = decoded.drive };
+        if (s_work_q) xQueueSend(s_work_q, &msg, 0);
     } else if (frame->cmd == X3P_CMD_GROUP_PROP_MIRROR) {
-        x3p_evt_group_prop_mirror_t evt;
-        if (x3p_decode_bb_group_prop(frame->payload, frame->len, &evt)) {
-            handle_group_prop_mirror_internal(&evt);
-        }
-    } else if (frame->cmd == X3P_CMD_GROUP_BIND_SYNC) {
-        x3p_cmd_group_bind_sync_t cmd;
-        if (x3p_decode_bc_group_bind(frame->payload, frame->len, &cmd)) {
-            handle_group_bind_sync_internal(&cmd, false, true);
-        }
+        handle_group_prop_mirror_internal(&decoded.prop);
+    } else if (frame->cmd == X3P_CMD_GROUP_BIND_SYNC &&
+               !(decoded.bind.op == X3P_BIND_OP_QUERY && decoded.bind.has_ext)) {
+        handle_group_bind_sync_internal(&decoded.bind, false, true);
     }
 }
 
 bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, bool forward_to_x3) {
-    if (!frame || frame->is_ack) return false;
+    int route = x3p_host_route(frame, forward_to_x3);
+    if (route == X3P_REJECT) return false;
     uint8_t tx[32];
-
-    if (forward_to_x3) {
+    if (route == X3P_FORWARD) {
+        /* X3 owns this command. Its B8 / BA events are the only lamp fan-out. */
         size_t fn = x3p_uart_encode_frame(frame->cmd, frame->payload, frame->len, tx, sizeof(tx));
-        if (fn > 0U) {
-            dongle_uart_send_raw(tx, fn);
-        }
+        if (!fn) return false;
+        dongle_uart_send_raw(tx, fn);
+        return true;
     }
 
     bool handled = false;
@@ -3055,7 +3047,7 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
                 flash_sync_cfg_t cfg;
                 ble_engine_get_flash_cfg(&cfg);
                 uint16_t pticks = (uint16_t)frame->payload[0] | ((uint16_t)frame->payload[1] << 8);
-                cfg.pulse_ms = (uint16_t)(pticks * 5U);
+                cfg.pulse_ms = clamp_u16(pticks, 2U, 1000U) * 5U;
                 cfg.peak_dim = frame->payload[2];
                 cfg.peak_cct = (uint16_t)frame->payload[3] * 100U;
                 cfg.base_dim = frame->payload[4];

@@ -4,6 +4,8 @@
 执行方式::
 
     python keypatch/verify_x3pro_led_prog.py
+    python keypatch/verify_x3pro_led_prog.py --engine-only  # 不依赖底包
+    python keypatch/verify_x3pro_led_prog.py --no-output    # 使用登记底包，仅内存验证
 
 验证内容：
   1. 批量构建全 5 版原位补丁固件 + G3 V2.0 容器到 `keypatch/out/led_prog/`；
@@ -13,7 +15,7 @@
 """
 from __future__ import annotations
 
-import hashlib
+import argparse
 import os
 import struct
 import sys
@@ -656,7 +658,7 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
 # ===========================================================================
 # 四合一叠加验证（keypatch 私有密钥 key=0xD798 + x3pro_led_prog）
 # ===========================================================================
-def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
+def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = True) -> None:
     V.log(f"\n{'=' * 78}")
     V.log(f"[OVERLAY] 四合一叠加验证：keypatch (key=0x{key:04X}) + x3pro_led_prog (全 5 版)")
     V.log(f"{'=' * 78}")
@@ -673,7 +675,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
     for kp_id, lp_id in overlay_pairs:
         mod = kp_devs.load(kp_id)
         spec = lp.SPECS[lp_id]
-        orig = open(lp.find_official_firmware(spec), "rb").read()
+        orig = lp.read_official_firmware(spec)
 
         # Modelling-light controls ship in both modes. They use a separate
         # drag routine when there is no standalone timeline. Only compare
@@ -702,15 +704,16 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
         #    KEY_ON=1 时调用 RF_Send2B(0x09) -> 穿越 Hook_RF_Send2B -> keypatch inj_tx2 ->
         #    验证同时完成【SYNC=0xD798 + 普通SYNC双发】AND【trigger_pending=1 常亮灯闪光捕获】!
         combo_dir = os.path.join(OUT_DIR, "combo_keyD798")
-        os.makedirs(combo_dir, exist_ok=True)
         cname = f"{spec.out_stem}_key{key:04X}.bin"
         cpath = os.path.join(combo_dir, cname)
-        with open(cpath, "wb") as f:
-            f.write(combo)
         cblob = container.build(combo, cname)
         cinfo = container.verify(cblob)
-        with open(cpath[:-4] + "_container.bin", "wb") as f:
-            f.write(cblob)
+        if write:
+            os.makedirs(combo_dir, exist_ok=True)
+            with open(cpath, "wb") as f:
+                f.write(combo)
+            with open(cpath[:-4] + "_container.bin", "wb") as f:
+                f.write(cblob)
         V.check(cinfo["ok"], f"{lp_id}+{kp_id}: 四合一 G3 容器校验 PASS (md5={cinfo['md5']})")
 
         k_settings = mod.SETTINGS if hasattr(mod, "SETTINGS") else mod.SPEC.settings
@@ -735,6 +738,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
 
         rf_events = []
         def combo_hk(uc, addr, sz, ud):
+            k_wreg, k_strobe, k_delay, k_gwrite, k_rwake, k_busy, rf_events = ud
             if addr == k_wreg:
                 reg = uc.reg_read(UC_ARM_REG_R0) & 0xFF
                 bp = uc.reg_read(UC_ARM_REG_R1)
@@ -751,7 +755,8 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
                 uc.mem_write(k_busy, b"\x01")
                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-        mu.hook_add(UC_HOOK_CODE, combo_hk)
+        mu.hook_add(UC_HOOK_CODE, combo_hk,
+                    (k_wreg, k_strobe, k_delay, k_gwrite, k_rwake, k_busy, rf_events))
         mu.reg_write(UC_ARM_REG_R0, 0x09)
         mu.reg_write(UC_ARM_REG_SP, UC_STACK_TOP)
         mu.reg_write(UC_ARM_REG_LR, UC_SENTINEL | 1)
@@ -772,38 +777,232 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798) -> None:
                 f"(KEY^ID=0x{key5:04X}+ORD=0x{ord5:04X}双发 [D5 09] & trigger_pending={trig})")
 
 
+def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None:
+    """Replay the same commands through the generated hooks or the native UART receiver."""
+    from verify_x3pro_split_program import Engine, timeline
+    from protocols import x3pro_uart as uart
+
+    vid = spec.ver_id
+
+    def check(cond, message):
+        V.check(cond, f"{vid}: {message}")
+
+    def send(obj, *, tick=True):
+        raw = obj if isinstance(obj, bytes) else obj.encode()
+        if image is None:
+            e.send(raw, tick=tick)
+        else:
+            # Keep the byte receiver and dispatch stack together, even for
+            # multiple frames arriving ahead of the same foreground tick.
+            for b in raw:
+                e.cpu.reg_write(UC_ARM_REG_R0, b)
+                e.run("wait_byte")
+            e.run("dispatch")
+            if tick:
+                e.tick()
+
+    def fire(cmd=9):
+        e.cpu.reg_write(UC_ARM_REG_R0, cmd)
+        e.run("Hook_RF_Send2B")
+        e.tick()
+
+    def reports(cmd):
+        return [uart.decode_ext_payload(f) for f in e.out if f.cmd == cmd and not f.is_ack]
+
+    def sequence():
+        return [s.step_idx for s in reports(0xBA)]
+
+    def step(i, **kw):
+        values = dict(brand_mask=127, gid=10, mode=1, dim=80, cct_100k=56, dur_ticks=1)
+        values.update(kw)
+        return uart.B3TimelineWriteStep(i, **values)
+
+    # Even a valid CRC does not authorise a reserved group or a malformed step.
+    e = Engine(spec, image)
+    original = e.read(lp.OFF_STEPS_BASE, 256)
+    for cmd, payload in (
+        (0xB0, bytes([7, 127, 3, 1])), (0xB0, bytes([7, 127, 1, 2])),
+        (0xB1, bytes([1, 16, 1, 50, 56, 1])), (0xB1, bytes([1, 255, 1, 50, 56, 1])),
+        (0xB1, bytes([1, 10, 2, 99, 18, 1])), (0xB2, bytes([105, 1, 100, 0, 0, 0])),
+        (0xB2, bytes([0, 0, 101, 0, 0, 1])), (0xB3, bytes(14)),
+        (0xB3, step(0).to_payload()[:2] + b"\xfe" + step(0).to_payload()[3:]),
+        (0xB3, step(0).to_payload() + b"\x01"), (0xB4, b"\x05"),
+        (0xB4, bytes([1, 255, 1, 17])), (0xB5, bytes(8)), (0xB6, bytes(2)),
+    ):
+        send(uart.encode_frame(cmd, payload))
+    check(not e.rf and not [f for f in e.out if not f.is_ack]
+          and e.read(lp.OFF_STEPS_BASE, 256) == original
+          and e.read(lp.OFF_FLASH_SYNC_MODE) == b"\0"
+          and e.read(lp.OFF_SYNC_PULSE_TICKS, 2) == b"\x0c\0",
+          "越界、截断和未知操作不改变灯光状态，不产生回传或射频输出")
+    e.rf.clear()
+    send(uart.B1RealtimeLightCtrl(127, 80, 1, 100, 100, 0))
+    check(e.rf == [(0xA9, 80, 0xD3, 0), (0xA9, 80, 0xD1, 0)] and reports(0xBA)[-1].mode == 0,
+          "ALL 组的 OFF 模式优先于旧亮度，2.4G 与 BA 都保持熄灭")
+
+    # A waiting step applies once. A valid shutter advances it even without flash sync.
+    e = Engine(spec, image)
+    for i in range(3):
+        send(step(i, flags=2 if i < 2 else 0, dur_ticks=1 if i < 2 else 3))
+    send(uart.B4TimelineCtrl(1, 255, 1, 3))
+    e.tick(8)
+    fire(0x19)
+    check(sequence() == [0] and e.read(lp.OFF_TL_STATE) == b"\1", "等待快门时保持当前步，预闪不推进")
+    fire()
+    e.tick()
+    fire()
+    e.tick(5)
+    check(sequence() == [0, 1] and not reports(0xB8), "一次快门只推进一步，关同步仍可单步")
+    send(uart.B4TimelineCtrl(2))
+    fire()
+    e.tick(5)
+    send(uart.B4TimelineCtrl(1))
+    e.tick(4)
+    check(sequence() == [0, 1] and e.read(lp.OFF_TL_CUR_STEP) == b"\1",
+          "暂停期间的快门不缓存，继续时不重发或重启")
+    fire()
+    e.tick()
+    send(uart.B4TimelineCtrl(2))
+    frozen = e.read(lp.OFF_TL_STEP_ELAPSED, 2)
+    e.tick(6)
+    check(frozen == b"\1\0" and e.read(lp.OFF_TL_STEP_ELAPSED, 2) == frozen,
+          "定时步骤暂停后保留已用时间")
+    send(uart.B4TimelineCtrl(1))
+    e.tick()
+    check(sequence() == [0, 1, 2] and e.read(lp.OFF_TL_STATE) == b"\0",
+          "继续后完成剩余节拍并自动停止")
+    send(step(0, gid=0))
+    send(uart.B4TimelineCtrl(1, 255, 255, 1))
+    e.tick(3)
+    send(uart.B4TimelineCtrl(0))
+    n = len(sequence())
+    e.tick(6)
+    check(n == 7 and len(sequence()) == n and e.read(lp.OFF_TL_STATE) == b"\0",
+          "单步无限循环可显式停止，无残留步进")
+
+    e = Engine(spec, image)
+    send(step(0, dur_ticks=65535))
+    send(uart.B4TimelineCtrl(1, 255, 1, 1))
+    e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_TL_STEP_ELAPSED, b"\xfe\xff")
+    e.tick()
+    check(e.read(lp.OFF_TL_STATE) == b"\0" and sequence() == [0],
+          "65535 节拍末端停止，不回绕成无限步")
+    send(uart.B4TimelineCtrl(1, 255, 255, 1))
+    send(uart.B0GlobalConfig(4, 127, 0))
+    send(uart.B4TimelineCtrl(1, 255, 255, 1))
+    send(uart.B0GlobalConfig(7, 127, 0))
+    e.tick(5)
+    check(e.read(lp.OFF_TL_STATE) == b"\0" and sequence() == [0, 0],
+          "关闭引擎取消播放，重新使能不执行旧命令")
+
+    e = Engine(spec, image)
+    send(step(0, cct_100k=20, dim=20))
+    send(step(1, flags=1, cct_100k=100, dim=100, dur_ticks=81))
+    send(step(2, mode=2, hue=300, sat=100, dim=100))
+    send(step(3, flags=1, mode=2, hue=60, sat=0, dim=20, dur_ticks=80))
+    send(step(4, flags=1, gid=11, mode=2, hue=360, sat=90, dur_ticks=80))
+    old_steps = e.read(lp.OFF_STEPS_BASE, 80)
+    send(uart.B4TimelineCtrl(1, 255, 1, 5))
+    e.tick(243)
+    frames = reports(0xBA)
+    check([(s.dim, s.cct_100k) for s in frames if s.step_idx == 1]
+          == [(40, 40), (60, 60), (80, 80), (100, 100)], "CCT 渐变按四等份推进，非整除时长仍到达目标")
+    check([(s.dim, s.hue, s.sat) for s in frames if s.step_idx == 3]
+          == [(80, 330, 75), (60, 0, 50), (40, 30, 25), (20, 60, 0)],
+          "HSI 渐变经最短色相路径跨过 0°")
+    check(sequence().count(4) == 1 and e.read(lp.OFF_STEPS_BASE, 80) == old_steps,
+          "换组不使用上一组的渐变起点，渐变不回写已保存的步骤")
+
+    # The falling edge must target the group and colour captured at the rising edge.
+    e = Engine(spec, image)
+    send(uart.B0GlobalConfig(7, 127, 1))
+    sync = uart.B5FlashSyncConfig(8, 100, 56, 20, 27, 1, 10)
+    send(uart.BDLighting(sync, 55, 43))
+    trigger = uart.B2RealtimeHsiFxFlash(0, 0, 0, 0, 1)
+    send(trigger)
+    send(trigger)
+    send(uart.B5FlashSyncConfig(1, 80, 80, 0, 65, 1, 11))
+    send(uart.B0GlobalConfig(1, 1, 0))
+    e.tick(8)
+    check([(p.phase, p.gid, p.brand_mask, p.dim, p.cct_100k, p.pulse_ticks) for p in reports(0xB8)]
+          == [(1, 10, 127, 100, 56, 8), (0, 10, 127, 20, 27, 8)]
+          and e.read(lp.OFF_FIRE_COUNT) == b"\1", "重复 B2 消抖，脉冲中换组或关闭推送仍回暗原目标")
+    check(e.colors() == [(10, 0xD8, 56), (10, 0xC3, 55), (10, 0xD8, 27), (10, 0xC3, 43)],
+          "独立 C3 与 D8 回暗使用同一脉冲快照")
+    e.out.clear()
+    send(uart.B6QueryStatus(), tick=False)
+    send(uart.B6QueryStatus(), tick=False)
+    e.tick()
+    check(len(reports(0xB9)) == 1, "同节拍重复查询只回传一次")
+
+    e = Engine(spec, image)
+    old_steps = e.read(lp.OFF_STEPS_BASE, 256)
+    begin, first, second, commit = timeline()
+    send(begin)
+    send(first)
+    send(trigger, tick=False)
+    # Stop at the native C1 continuation. The new hook must preserve the
+    # stock registers while discarding old queued work and staging metadata.
+    e.cpu.reg_write(UC_ARM_REG_R3, 0xC1)
+    e.run("Hook_BLE_Dispatch", spec.ble_handle_c1)
+    check(e.read(lp.OFF_CMDQ_HEAD) == e.read(lp.OFF_CMDQ_TAIL)
+          and e.read(lp.dual.TOTAL) == b"\0" and e.read(lp.dual.RECEIVED) == b"\0"
+          and e.cpu.reg_read(UC_ARM_REG_R3) == 0xC1, "模块重新握手清理待执行队列和暂存区")
+    send(begin)
+    send(first)
+    e.tick(lp.UPLOAD_TIMEOUT_TICKS + 1)
+    send(second)
+    send(commit)
+    check(not e.rf and e.read(lp.OFF_STEPS_BASE, 256) == old_steps,
+          "独立色温上传中断超时，旧提交不能启动残缺程序")
+    for raw in (begin, first, second, commit):
+        send(raw)
+    e.tick(2)
+    send(commit)
+    check(sequence() == [0, 1] and e.read(lp.OFF_TL_STATE) == b"\0",
+          "中断后重新完整上传成功，重复提交不重播")
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="X3 Pro lighting engine offline verification")
+    parser.add_argument("--engine-only", action="store_true", help="仅验证生成的五版引擎，无需底包或写入镜像")
+    parser.add_argument("--no-output", action="store_true", help="使用登记底包，验证镜像和容器但不写出文件")
+    args = parser.parse_args()
     V = Verifier()
-    os.makedirs(OUT_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(REPORT_LOG), exist_ok=True)
+    if args.engine_only:
+        for spec in lp.SPECS.values():
+            verify_program_edges(V, spec)
+        V.log(f"生成引擎验证: PASS = {V.passed} / {V.total}, FAIL = {len(V.failed)}")
+        return int(bool(V.failed))
+    if not args.no_output:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(REPORT_LOG), exist_ok=True)
 
     V.log("Godox X3 Pro 全 5 版常亮灯 + 灯光编程原位补丁 Unicorn 2.1.4 全量离线验证")
-    V.log(f"输出目录: {OUT_DIR}")
-
-    summary_rows = []
+    V.log("仅内存验证，不写出镜像" if args.no_output else f"输出目录: {OUT_DIR}")
     # 1. 批量构建并验证全部 5 个官方版本
     for vid, spec in lp.SPECS.items():
-        fw_path = lp.find_official_firmware(spec)
-        orig = open(fw_path, "rb").read()
+        orig = lp.read_official_firmware(spec)
         patched, meta = lp.apply_led_prog(orig, vid)
 
         out_bin = os.path.join(OUT_DIR, f"{spec.out_stem}.bin")
-        with open(out_bin, "wb") as f:
-            f.write(patched)
         c_blob = container.build(patched, os.path.basename(out_bin))
         c_info = container.verify(c_blob)
         out_cont = os.path.join(OUT_DIR, f"{spec.out_stem}_container.bin")
-        with open(out_cont, "wb") as f:
-            f.write(c_blob)
+        if not args.no_output:
+            with open(out_bin, "wb") as f:
+                f.write(patched)
+            with open(out_cont, "wb") as f:
+                f.write(c_blob)
 
         V.check(c_info["ok"] and c_info["payload"] == spec.image_size,
                 f"{vid}: G3 V2.0 容器构建与 MD5 校验 PASS (md5={c_info['md5']}, size={len(c_blob)}B)")
 
         verify_one_version(V, spec, orig, patched, meta)
-        summary_rows.append((vid, meta, c_info))
+        verify_program_edges(V, spec, patched)
 
     # 2. 全 5 版与 keypatch 叠加验证（含 C/S 四合一穿透仿真与容器打包）
-    verify_keypatch_overlay(V, key=0xD798)
+    verify_keypatch_overlay(V, key=0xD798, write=not args.no_output)
 
     V.log(f"\n{'=' * 78}")
     V.log(f"最终统计: PASS = {V.passed} / {V.total}, FAIL = {len(V.failed)}")
@@ -815,8 +1014,9 @@ def main() -> int:
         V.log(">>> ALL 5 VERSIONS + KEYPATCH OVERLAY UNICORN ASSERTIONS 100% PASS! <<<")
     V.log(f"{'=' * 78}")
 
-    with open(REPORT_LOG, "w", encoding="utf-8") as f:
-        f.write("\n".join(V.lines) + "\n")
+    if not args.no_output:
+        with open(REPORT_LOG, "w", encoding="utf-8") as f:
+            f.write("\n".join(V.lines) + "\n")
 
     return 0 if not V.failed else 1
 

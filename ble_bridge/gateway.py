@@ -1,28 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-轨道 A — 免拆机三品牌 BLE 桥接网关与灯光编程 CLI (`ble_bridge/gateway.py`)
-=========================================================================
-100% 对齐 STM32U5 实机固件 (`keypatch/x3pro_led_prog.py`) 权威扩展协议 `0xF0 0xB0..0xBA`：
+X3 Pro 五品牌灯光编程与 BLE / 串口网关。
 
-1. 灯光编程 JSON 编译器 (compile_program_json)：
-   - global_config     -> 0xF0 0xB0 (LEN=4): 全局使能/品牌掩码/闪光同步模式/LED 模式
-   - flash_sync        -> 0xF0 0xB5 (LEN=8): 脉宽/峰值/底亮/屏蔽预闪/同步组号
-   - timeline          -> 0xF0 0xB4 (STOP) + 0xF0 0xB3 × N (LEN=14) + 0xF0 0xB4 (PLAY)
-   - manual_test_fire  -> 0xF0 0xB2 (LEN=6): single_flash_trig=1 立即触发单次常亮灯闪光
-   - query_status      -> 0xF0 0xB6 (LEN=1): 触发 U5 回报 0xF0 0xB9 引擎状态遥测
-2. 统一三品牌协议翻译引擎 (TriBrandTranslator)：
-   - 消费 X3 Pro STM32U5 上行广播帧：
-     * 0xF0 0xB8 (LEN=9):  快门/TEST 闪光脉冲事件（phase=1 上升沿 / phase=0 脉宽到期回暗，帧内自含 dim/cct/mode！）
-     * 0xF0 0xB9 (LEN=12): 引擎状态遥测
-     * 0xF0 0xBA (LEN=12): 16 步时间轴步进或 0xB1/0xB2 实时广播帧
-   - 并发扇出三品牌原生 BLE 报文并反向解码核验：
-     * Godox Godox BLE Mesh：Proxy PDU (0x1828/0x2ADD) + ADV Bearer (AD Type 0x2A)，支持 V3 0xF7 硬件单次闪光
-     * 智云 Zhiyun ZYBL：0xFEE9 19B 极速亮度脉冲 (0x1001) + CCT (0x1002) + Combo HSI (0x100A)
-     * 斯丹德 Sidande SIS / Nor_Photo：0xA002 55 AA (5B/13B, 修复 hue=256, 含 1~24Hz 频闪) 与 NUS 6B XOR
-3. 双模式运行：
-   - --simulate：完整离线仿真模式（零硬件、零外部依赖）
-   - compile / scan / run：编译 JSON、实机扫描、实机 BLE/串口桥接（自动探测 bleak/pyserial，缺失友好提示不崩溃）
+compile 生成 B0..B6 和独立色温 BD 帧。--simulate 使用相同的编译、解析、
+去重和灯具编码路径，无需第三方库。--hold-waits 停在首个等待快门的步骤。
+GatewaySession 只将 B8 脉冲和 BA 步进转为控灯指令。B9、BB、BC 用于回传。
+Godox 与 Amaran 走 Mesh，智云走 ZYBL，斯丹德支持 SIS 与 Nor_Photo，
+INKEE 仅走广播。run 的 Bleak 传输只写 GATT，不能代发广播。
 """
 
 from __future__ import annotations
@@ -32,9 +17,11 @@ import asyncio
 import importlib.util
 import json
 import sys
-from dataclasses import dataclass, field
+import time
+import warnings
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 _THIS_DIR = Path(__file__).resolve().parent
 if str(_THIS_DIR) not in sys.path:
@@ -43,7 +30,6 @@ if str(_THIS_DIR) not in sys.path:
 from protocols import amaran_mesh, godox_mesh, inkee_gc, sidande_sis, x3pro_uart, zhiyun_zybl
 from protocols.x3pro_uart import (
     B0GlobalConfig,
-    B1RealtimeLightCtrl,
     B2RealtimeHsiFxFlash,
     B3TimelineWriteStep,
     B4TimelineCtrl,
@@ -94,7 +80,7 @@ def _require_optional_deps(*, need_bleak: bool = False, need_serial: bool = Fals
         print(f"[提示] 当前 Python 环境未安装可选实机通信依赖: {pkg_str}")
         print("       如需实机 BLE/串口联调，请先运行:")
         print(f"         {sys.executable} -m pip install {pkg_str}")
-        print("       如需无硬件完整演练三品牌协议与灯光编程，请运行:")
+        print("       如需无硬件完整演练五品牌协议与灯光编程，请运行:")
         print(f"         {sys.executable} {Path(__file__).name} --simulate")
         return False
     return True
@@ -148,14 +134,40 @@ def parse_group_byte(value: Any) -> int:
 
 
 def parse_brand_mask(val: Any) -> int:
-    if isinstance(val, int):
-        return val & 0xFF
+    if isinstance(val, int) and not isinstance(val, bool) and 0 <= val <= int(BrandMask.ALL):
+        return int(val)
     if isinstance(val, str):
-        return int(_BRAND_NAME_TO_MASK[val.strip().lower()])
+        val = [val]
+    if not isinstance(val, (list, tuple)):
+        raise ValueError(f"Invalid brand mask: {val!r}")
     mask = 0
-    for item in val:
-        mask |= int(_BRAND_NAME_TO_MASK[str(item).strip().lower()])
+    for name in val:
+        if not isinstance(name, str) or name.strip().lower() not in _BRAND_NAME_TO_MASK:
+            raise ValueError(f"Unknown brand: {name!r}")
+        mask |= int(_BRAND_NAME_TO_MASK[name.strip().lower()])
     return mask
+
+
+def _integer(data: dict, key: str, default: int) -> int:
+    value = data.get(key, default)
+    if type(value) is not int:
+        raise ValueError(f"{key} must be an integer")
+    return value
+
+
+def _flag(data: dict, key: str, default: bool = False) -> bool:
+    value = data.get(key, default)
+    if type(value) is not bool:
+        raise ValueError(f"{key} must be true or false")
+    return value
+
+
+def _mode(value, modes, enum):
+    if isinstance(value, str) and value.upper() in modes:
+        return modes[value.upper()]
+    if type(value) is int:
+        return enum(value)
+    raise ValueError(f"Invalid {enum.__name__}: {value!r}")
 
 
 @dataclass(frozen=True)
@@ -176,36 +188,43 @@ def _flash_temperature(data: dict, field: str, linked: int) -> int:
 
 def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
     """
-    将灯光编程 JSON 编译为严格对齐 STM32U5 实机固件的 0xF0 0xB0..0xB6 帧序列（全部 LEN<=16）：
+    将灯光编程 JSON 编译为 STM32U5 0xB0..0xB6 或 0xBD 帧序列（LEN<=16）。
+    峰值和基线独立闪光色温分别使用 BD/15。含独立色温的整条时间轴使用 BD/14 与 BD/13。
     - global_config    -> 0xF0 0xB0
     - flash_sync       -> 0xF0 0xB5
     - timeline         -> 0xF0 0xB4 (STOP) + 0xF0 0xB3 × N + 可选 0xF0 0xB4 (PLAY)
     - manual_test_fire -> 0xF0 0xB2 (single_flash_trig=1)
     - query_status     -> 0xF0 0xB6 (可选)
     """
+    if not isinstance(cfg, dict):
+        raise ValueError("Program must be a JSON object")
+    for section in ("global_config", "flash_sync", "timeline", "manual_test_fire"):
+        if section in cfg and not isinstance(cfg[section], dict):
+            raise ValueError(f"{section} must be a JSON object")
     out: List[CompiledX3Command] = []
 
     # 1) 全局使能与模式 (0xB0)
+    default_mask = int(BrandMask.ALL_BLE)  # legacy program without a B0 command
     gcfg = cfg.get("global_config")
     if isinstance(gcfg, dict):
         enable = 0
-        if gcfg.get("enable_timeline", True):
+        if _flag(gcfg, "enable_timeline", True):
             enable |= int(EngineEnableFlags.LED_TIMELINE)
-        if gcfg.get("enable_flash_sync", True):
+        if _flag(gcfg, "enable_flash_sync", True):
             enable |= int(EngineEnableFlags.FLASH_SYNC)
-        if gcfg.get("enable_uart_push", True):
+        if _flag(gcfg, "enable_uart_push", True):
             enable |= int(EngineEnableFlags.UART_PUSH)
-        if gcfg.get("mute_xenon_in_led_only", False):
+        if _flag(gcfg, "mute_xenon_in_led_only", False):
             enable |= int(EngineEnableFlags.LED_ONLY_MUTE_XENON)
-        bmask = parse_brand_mask(gcfg.get("brands", ["godox_24g", "godox_mesh", "zhiyun_zybl", "sidande_sis"]))
+        default_mask = parse_brand_mask(gcfg.get("brands", BrandMask.DEFAULT_FOUR))
         sm_raw = gcfg.get("sync_mode", "HYBRID")
-        sync_mode = int(_SYNC_MODE_TO_ENUM[sm_raw.upper()] if isinstance(sm_raw, str) else sm_raw)
-        fl_mode = int(gcfg.get("flashlight_mode", 0xFF))
-        f = B0GlobalConfig(enable=enable, brand_mask=bmask, sync_mode=sync_mode, fl_mode=fl_mode).encode()
+        sync_mode = int(_mode(sm_raw, _SYNC_MODE_TO_ENUM, FlashSyncMode))
+        fl_mode = _integer(gcfg, "flashlight_mode", 0xFF)
+        f = B0GlobalConfig(enable=enable, brand_mask=default_mask, sync_mode=sync_mode, fl_mode=fl_mode).encode()
         out.append(
             CompiledX3Command(
                 "0xB0",
-                f"全局配置 enable=0x{enable:02X}, brand_mask=0x{bmask:02X}, sync={FlashSyncMode(sync_mode).name}, fl_mode={fl_mode}",
+                f"全局配置 enable=0x{enable:02X}, brand_mask=0x{default_mask:02X}, sync={FlashSyncMode(sync_mode).name}, fl_mode={fl_mode}",
                 f,
             )
         )
@@ -213,12 +232,12 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
     # 2) 快门常亮灯闪光同步参数 (0xB5)
     fsc = cfg.get("flash_sync")
     if isinstance(fsc, dict):
-        pulse_ticks = ms_to_ticks(int(fsc.get("pulse_ms", 60)))
-        peak_dim = int(fsc.get("peak_dim", 100))
-        peak_cct = kelvin_to_cct_100k(int(fsc.get("peak_cct_k", 5600)))
-        base_dim = int(fsc.get("base_dim", 0))
-        base_cct = kelvin_to_cct_100k(int(fsc.get("base_cct_k", 5600)))
-        flags = int(FlashSyncFlags.BLOCK_PREFLASH) if fsc.get("block_preflash", True) else 0
+        pulse_ticks = ms_to_ticks(_integer(fsc, "pulse_ms", 60))
+        peak_dim = _integer(fsc, "peak_dim", 100)
+        peak_cct = kelvin_to_cct_100k(_integer(fsc, "peak_cct_k", 5600))
+        base_dim = _integer(fsc, "base_dim", 0)
+        base_cct = kelvin_to_cct_100k(_integer(fsc, "base_cct_k", 5600))
+        flags = int(FlashSyncFlags.BLOCK_PREFLASH) if _flag(fsc, "block_preflash", True) else 0
         sync_gid = parse_group_byte(fsc.get("sync_gid", 0x0A))
         sync = B5FlashSyncConfig(
             pulse_ticks=pulse_ticks,
@@ -250,11 +269,16 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
     tl_cfg = cfg.get("timeline")
     if isinstance(tl_cfg, dict):
         steps = tl_cfg.get("steps", [])
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            raise ValueError("Timeline steps must be a list of objects")
         if not (1 <= len(steps) <= 16):
             raise ValueError(f"时间轴步数必须为 1..16，实际 {len(steps)}")
         split = any("flash_cct_k" in step for step in steps)
+        loops = _integer(tl_cfg, "loop_count", 1)
+        if not 1 <= loops <= 255:
+            raise ValueError("loop_count must be 1..254 or 255 for infinite playback")
+        play = _flag(tl_cfg, "auto_play", True)
         if split:
-            loops = int(tl_cfg.get("loop_count", 1))
             out.append(CompiledX3Command(
                 "0xBD", "开始上传独立色温时间轴", BDTimeline(0, len(steps), loops).encode()
             ))
@@ -263,31 +287,30 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
                 CompiledX3Command(
                     "0xB4",
                     "停止时间轴以便写入自定义步进表 (op=STOP)",
-                    B4TimelineCtrl(op=TimelineOp.STOP, preset_id=0xFF, loop_cnt=0, total_steps=0).encode(),
+                    B4TimelineCtrl(op=TimelineOp.STOP, preset_id=0xFF,
+                                   loop_cnt=0 if play else loops, total_steps=0 if play else len(steps)).encode(),
                 )
             )
         for idx, s in enumerate(steps):
-            step_idx = int(s.get("step_idx", idx))
-            dur_ticks = ms_to_ticks(int(s.get("dur_ms", 500)))
-            bmask = parse_brand_mask(s.get("brands", ["all_ble"]))
+            step_idx = _integer(s, "step_idx", idx)
+            dur_ticks = ms_to_ticks(_integer(s, "dur_ms", 500))
+            bmask = parse_brand_mask(s.get("brands", default_mask))
             gid = parse_group_byte(s.get("gid", 0x0A))
-            mode = (
-                _MODE_NAME_TO_ENUM[str(s.get("mode", "CCT")).upper()]
-                if isinstance(s.get("mode"), str)
-                else LightMode(int(s.get("mode", 1)))
-            )
-            dim = int(s.get("dim", 0 if mode == LightMode.OFF else 100))
-            cct_k = int(s.get("cct_k", 5600))
-            cct_100k = kelvin_to_cct_100k(cct_k) if cct_k > 0 else 0x38
-            hue = int(s.get("hue", 0))
-            sat = int(s.get("sat", 100 if mode == LightMode.HSI else 0))
+            if step_idx != idx:
+                raise ValueError("Timeline steps must be contiguous and in order, starting at 0")
+            mode = _mode(s.get("mode", "CCT"), _MODE_NAME_TO_ENUM, LightMode)
+            dim = _integer(s, "dim", 0 if mode == LightMode.OFF else 100)
+            cct_k = _integer(s, "cct_k", 5600)
+            cct_100k = kelvin_to_cct_100k(cct_k)
+            hue = _integer(s, "hue", 0)
+            sat = _integer(s, "sat", 100 if mode == LightMode.HSI else 0)
             flags = 0
-            if s.get("fade", False):
+            if _flag(s, "fade"):
                 flags |= int(StepFlags.FADE)
-            if s.get("wait_shutter_trigger", False):
+            if _flag(s, "wait_shutter_trigger"):
                 flags |= int(StepFlags.WAIT_TRIG)
-            fx_grp = int(s.get("fx_grp", 0))
-            fx_sub = int(s.get("fx_sub", 0))
+            fx_grp = _integer(s, "fx_grp", 0)
+            fx_sub = _integer(s, "fx_sub", 0)
             st_obj = B3TimelineWriteStep(
                 step_idx=step_idx,
                 brand_mask=bmask,
@@ -304,8 +327,6 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
             )
             note = ""
             if split:
-                if step_idx != idx:
-                    raise ValueError("Split lighting steps must be contiguous and in order")
                 flash = _flash_temperature(s, "flash_cct_k", cct_100k)
                 if "flash_cct_k" in s and flash and not bmask & BrandMask.GODOX_24G:
                     raise ValueError("flash_cct_k needs godox_24g in the step's brands")
@@ -322,53 +343,51 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
                 )
             )
         if split:
-            play = tl_cfg.get("auto_play", True)
             out.append(CompiledX3Command(
                 "0xBD", "提交并播放" if play else "提交并保持停止",
                 BDTimeline(1 if play else 2, len(steps), loops).encode(),
             ))
-        elif tl_cfg.get("auto_play", True):
-            loop_cnt = int(tl_cfg.get("loop_count", 1))
+        elif play:
             f_play = B4TimelineCtrl(
                 op=TimelineOp.PLAY,
                 preset_id=0xFF,  # 0xFF 保留刚写入的自定义步进表
-                loop_cnt=loop_cnt,
+                loop_cnt=loops,
                 total_steps=len(steps),
             ).encode()
             out.append(
                 CompiledX3Command(
                     "0xB4",
-                    f"启动自定义时间轴播放 (preset=0xFF保持, loop={loop_cnt}, total_steps={len(steps)})",
+                    f"启动自定义时间轴播放 (preset=0xFF保持, loop={loops}, total_steps={len(steps)})",
                     f_play,
                 )
             )
 
     # 4) 手动触发一次常亮灯闪光 (0xB2 single_flash_trig=1)
     mt_cfg = cfg.get("manual_test_fire")
-    if isinstance(mt_cfg, dict) and mt_cfg.get("enabled"):
+    if isinstance(mt_cfg, dict) and _flag(mt_cfg, "enabled"):
         f = B2RealtimeHsiFxFlash(
-            hue=int(mt_cfg.get("hue", 0)),
-            sat=int(mt_cfg.get("sat", 0)),
-            fx_grp=int(mt_cfg.get("fx_grp", 0)),
-            fx_sub=int(mt_cfg.get("fx_sub", 0)),
+            hue=_integer(mt_cfg, "hue", 0),
+            sat=_integer(mt_cfg, "sat", 0),
+            fx_grp=_integer(mt_cfg, "fx_grp", 0),
+            fx_sub=_integer(mt_cfg, "fx_sub", 0),
             single_flash_trig=1,
         ).encode()
         out.append(CompiledX3Command("0xB2", "手动触发一次常亮灯闪光脉冲 (single_flash_trig=1)", f))
 
     # 5) 查询引擎状态 (0xB6)
-    if cfg.get("query_status", True):
+    if _flag(cfg, "query_status", True):
         out.append(CompiledX3Command("0xB6", "查询 STM32U5 引擎状态 (触发回发 0xF0 0xB9)", B6QueryStatus(0).encode()))
 
     return out
 
 
 # =============================================================================
-# 3. 三品牌并发协议翻译引擎 (X3 Pro 0xB8 / 0xBA -> 三品牌原生 BLE 帧)
+# 3. 五品牌并发协议翻译引擎 (X3 Pro 0xB8 / 0xBA -> 五品牌原生 BLE 帧)
 # =============================================================================
 
 @dataclass
 class DispatchedPacket:
-    brand: str               # "godox_mesh" | "zhiyun_zybl" | "sidande_sis" | "sidande_nor"
+    brand: str               # protocol name, including the two Sidande transports
     transport: str           # "MESH_PROXY_0x2ADD" | "MESH_ADV_0x2A" | "GATT_0xFEE9" | "GATT_0xC304" | "GATT_NUS_6E400002"
     description: str
     raw_frames: List[bytes]
@@ -409,10 +428,14 @@ class TriBrandTranslator:
     def __init__(self, config: Optional[TriBrandConfig] = None, *, godox_seq_start: int = 0x0100, zhiyun_seq_start: int = 1, amaran_seq_start: int = 0x00C00000, inkee_seq_start: int = 1) -> None:
         self.cfg = config or TriBrandConfig()
         self.godox_seq: int = godox_seq_start
-        self.zhiyun_seq: int = zhiyun_seq_start
+        self.zhiyun_seq: int = zhiyun_seq_start & 0xFFFF
         self.amaran_seq: int = amaran_seq_start
         self.inkee_seq: int = inkee_seq_start & 0xFF
         self._last_zhiyun_cct: Optional[int] = None
+
+    def reset_link(self) -> None:
+        """A new connection knows no lamp state. Preserve the protocol sequences."""
+        self._last_zhiyun_cct = None
 
     def _next_inkee_seq(self) -> int:
         s = self.inkee_seq
@@ -433,13 +456,12 @@ class TriBrandTranslator:
             )
         ]
 
-    def _next_amaran_seq(self, count: int = 1) -> int:
-        s = self.amaran_seq
-        self.amaran_seq = (self.amaran_seq + count) & 0xFFFFFF
-        return s
-
     def _pack_amaran(self, telink_10b: bytes, desc: str) -> List[DispatchedPacket]:
-        seq = self._next_amaran_seq(1)
+        seq = self.amaran_seq
+        if not 0 <= seq < 0x1000000:
+            warnings.warn("Amaran Mesh sequence exhausted. Configure a fresh IV index before sending.")
+            return []
+        self.amaran_seq += 1
         proxy_pdu = amaran_mesh.amaran_pack_proxy_pdu(
             telink_10b,
             self.cfg.amaran_net_key,
@@ -473,11 +495,6 @@ class TriBrandTranslator:
             ),
         ]
 
-    def _next_godox_seq(self, count: int = 1) -> int:
-        s = self.godox_seq
-        self.godox_seq = (self.godox_seq + count) & 0xFFFFFF
-        return s
-
     def _next_zhiyun_seq(self) -> int:
         s = self.zhiyun_seq
         self.zhiyun_seq = (self.zhiyun_seq + 1) & 0xFFFF
@@ -486,7 +503,11 @@ class TriBrandTranslator:
     def _pack_godox(self, app_frame: bytes, desc: str) -> List[DispatchedPacket]:
         access = godox_mesh.godox_wrap_access_payload(app_frame)
         seg_cnt = 1 if len(access) <= 11 else ((len(access) + 4 + 11) // 12)
-        seq = self._next_godox_seq(seg_cnt)
+        seq = self.godox_seq
+        if not 0 <= seq <= 0x1000000 - seg_cnt:
+            warnings.warn("Godox Mesh sequence exhausted. Configure a fresh IV index before sending.")
+            return []
+        self.godox_seq += seg_cnt
         proxy_pdus = godox_mesh.mesh_pack_proxy_pdus(
             access,
             self.cfg.godox_net_key,
@@ -532,13 +553,15 @@ class TriBrandTranslator:
         """
         packets: List[DispatchedPacket] = []
         kelvin = cct_100k_to_kelvin(evt.cct_100k) if evt.cct_100k >= 0x12 else 5600
+        if evt.mode == LightMode.OFF:
+            evt = replace(evt, dim=0)
         rising = (evt.phase == 1)
         mask = evt.brand_mask
 
         # 1) Godox BLE Mesh
         if mask & BrandMask.GODOX_MESH:
             if rising:
-                if self.cfg.godox_use_v3_flash:
+                if self.cfg.godox_use_v3_flash and evt.dim:
                     v3_fire = godox_mesh.godox_cmd_fx_v3_flash(
                         evt.dim,
                         speed=100,
@@ -565,26 +588,15 @@ class TriBrandTranslator:
         if mask & BrandMask.ZHIYUN_ZYBL:
             zy_frames: List[bytes] = []
             target_k = zhiyun_zybl.zhiyun_clamp_kelvin(kelvin)
-            if rising:
-                if self._last_zhiyun_cct != target_k:
-                    zy_frames.append(
-                        zhiyun_zybl.zhiyun_cmd_cct(target_k, seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
-                    )
-                    self._last_zhiyun_cct = target_k
+            if evt.dim and self._last_zhiyun_cct != target_k:
                 zy_frames.append(
-                    zhiyun_zybl.zhiyun_cmd_brightness(float(evt.dim), seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
+                    zhiyun_zybl.zhiyun_cmd_cct(target_k, seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
                 )
-                desc = f"智云 ZYBL 19B 极速脉冲上升沿 -> {evt.dim}% ({target_k}K)"
-            else:
-                if evt.dim > 0 and self._last_zhiyun_cct != target_k:
-                    zy_frames.append(
-                        zhiyun_zybl.zhiyun_cmd_cct(target_k, seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
-                    )
-                    self._last_zhiyun_cct = target_k
-                zy_frames.append(
-                    zhiyun_zybl.zhiyun_cmd_brightness(float(evt.dim), seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
-                )
-                desc = f"智云 ZYBL 19B 极速脉冲回暗 -> {evt.dim}% ({target_k}K)"
+                self._last_zhiyun_cct = target_k
+            zy_frames.append(
+                zhiyun_zybl.zhiyun_cmd_brightness(float(evt.dim), seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
+            )
+            desc = f"智云 ZYBL {'峰值' if rising else '回暗'} -> {evt.dim}% ({target_k}K)"
             decoded = [zhiyun_zybl.ZhiyunFrame.decode(fr) for fr in zy_frames]
             packets.append(
                 DispatchedPacket(
@@ -620,6 +632,8 @@ class TriBrandTranslator:
         # 4) 斯丹德旧协议 Nor_Photo (NUS 6E400002)
         if mask & BrandMask.SIDANDE_NOR_PHOTO:
             nor_frames = sidande_sis.nor_set_brightness(evt.dim, sidande_sis.MODE_CCT)
+            if evt.dim:
+                nor_frames.extend(sidande_sis.nor_set_cct(sidande_sis.sis_clamp_kelvin(kelvin)))
             checks = [sidande_sis.nor_unpack_frame(fr) for fr in nor_frames]
             packets.append(
                 DispatchedPacket(
@@ -634,28 +648,26 @@ class TriBrandTranslator:
         # 5) 爱图仕 / Amaran Mesh (Pano 60c 等, Telink 0x26 单包极速脉冲)
         if mask & BrandMask.AMARAN_MESH:
             ak = amaran_mesh.amaran_clamp_kelvin(kelvin)
-            if rising:
-                t10 = amaran_mesh.amaran_cmd_cct(float(evt.dim), ak, gm=self.cfg.amaran_gm)
-                packets.extend(self._pack_amaran(t10, f"Amaran Mesh (Pano 60c) 闪光峰值 -> {evt.dim}% / {ak}K"))
-            else:
-                t10 = amaran_mesh.amaran_cmd_brightness(float(evt.dim))
-                packets.extend(self._pack_amaran(t10, f"Amaran Mesh (Pano 60c) 脉宽到期回暗 -> {evt.dim}%"))
+            t10 = (amaran_mesh.amaran_cmd_cct(float(evt.dim), ak, gm=self.cfg.amaran_gm)
+                   if evt.dim else amaran_mesh.amaran_cmd_brightness(0))
+            phase = "峰值" if rising else "回暗"
+            packets.extend(self._pack_amaran(t10, f"Amaran Mesh {phase} -> {evt.dim}% / {ak}K"))
 
-        # 6) 影器 INKEE Gold Crow (GC30/GC60/GC150/GCA 等, 无连接 BLE 广播 0x004E 单包极速脉冲)
+        # 6) INKEE sends CCT before brightness, in ascending sequence order.
         if mask & BrandMask.INKEE_GC:
             ik = inkee_gc.clamp_kelvin(kelvin)
-            if rising:
-                fr_b = inkee_gc.encode_brightness(evt.dim, uuid=self.cfg.inkee_uuid, group_id=self.cfg.inkee_group_id, seq=self._next_inkee_seq())
-                fr_c = inkee_gc.encode_cct(ik, uuid=self.cfg.inkee_uuid, group_id=self.cfg.inkee_group_id, seq=self._next_inkee_seq())
-                packets.extend(self._pack_inkee([fr_c, fr_b], f"影器 INKEE 闪光峰值 -> {evt.dim}% / {ik}K"))
-            else:
-                fr_b = inkee_gc.encode_brightness(evt.dim, uuid=self.cfg.inkee_uuid, group_id=self.cfg.inkee_group_id, seq=self._next_inkee_seq())
-                packets.extend(self._pack_inkee([fr_b], f"影器 INKEE 脉宽到期回暗 -> {evt.dim}%"))
+            frames = []
+            uuid, group = self.cfg.inkee_uuid, self.cfg.inkee_group_id
+            if evt.dim:
+                frames.append(inkee_gc.encode_cct(ik, uuid=uuid, group_id=group, seq=self._next_inkee_seq()))
+            frames.append(inkee_gc.encode_brightness(evt.dim, uuid=uuid, group_id=group, seq=self._next_inkee_seq()))
+            phase = "峰值" if rising else "回暗"
+            packets.extend(self._pack_inkee(frames, f"影器 INKEE {phase} -> {evt.dim}% / {ik}K"))
 
         return packets
 
     def translate_drive_event(self, evt: BAEventTimelineDrive) -> List[DispatchedPacket]:
-        """响应 STM32U5 0xF0 0xBA (LEN=12) 时间轴步进或实时广播帧，并发扇出三品牌原生 BLE 报文。"""
+        """响应 STM32U5 0xF0 0xBA (LEN=12) 时间轴步进或实时广播帧，并发扇出五品牌原生 BLE 报文。"""
         packets: List[DispatchedPacket] = []
         mask = evt.brand_mask
         mode = LightMode(evt.mode)
@@ -712,11 +724,13 @@ class TriBrandTranslator:
                 self._last_zhiyun_cct = zk
                 desc = f"智云 ZYBL CCT ({evt.dim}%, {zk}K)"
             elif mode == LightMode.HSI:
+                self.reset_link()
                 zy_frames.append(
                     zhiyun_zybl.zhiyun_cmd_hsi(float(evt.hue), float(evt.sat), evt.dim, seq=self._next_zhiyun_seq(), profile=self.cfg.zhiyun_profile)
                 )
                 desc = f"智云 ZYBL Combo HSI (H={evt.hue}°, S={evt.sat}%, I={evt.dim}%)"
             else:
+                self.reset_link()
                 zy_frames.append(zhiyun_zybl.zhiyun_cmd_native_fx_mode(0, seq=self._next_zhiyun_seq()))
                 desc = "智云 ZYBL 原生 FX PLAY (0x0A01)"
             decoded = [zhiyun_zybl.ZhiyunFrame.decode(fr) for fr in zy_frames]
@@ -743,7 +757,7 @@ class TriBrandTranslator:
                 f_sis = sidande_sis.sis_cmd_hsi(evt.dim, evt.hue, evt.sat, is_lcp=self.cfg.sidande_is_lcp)
                 desc = f"斯丹德 SIS HSI ({evt.dim}%, H={evt.hue}°, S={evt.sat}%)"
             else:
-                if evt.fx_grp == 4 and 1 <= evt.fx_sub <= 10:
+                if self.cfg.sidande_is_lcp and evt.fx_grp == 4 and 1 <= evt.fx_sub <= 10:
                     f_sis = sidande_sis.sis_cmd_custom_flow(evt.dim, [0, 2], flow_mode=3, strobe_freq=evt.fx_sub)
                     freq_label = sidande_sis.STROBE_FREQ_TABLE[evt.fx_sub]
                     desc = f"斯丹德 SIS FS/LCP 自定义红蓝频闪 ({evt.dim}%, {freq_label})"
@@ -847,128 +861,268 @@ class TriBrandTranslator:
         return packets
 
 
+@dataclass
+class GatewayEvent:
+    frame: X3ProFrame
+    payload: Optional[x3pro_uart.ParsedExtPayload]
+    packets: List[DispatchedPacket]
+
+
+class GatewaySession:
+    """One UART stream. Never carry a partial frame or a cached lamp mode across links."""
+
+    def __init__(self, translator: Optional[TriBrandTranslator] = None):
+        self.translator = translator or TriBrandTranslator()
+        self.parser = X3ProUartParser(role="host")
+        self.recent: Dict[int, Tuple[int, bytes]] = {}
+        self.duplicates = 0
+        self.invalid = 0
+
+    def reset_link(self) -> None:
+        self.parser.reset()
+        self.reset_lamps()
+
+    def reset_lamps(self) -> None:
+        self.translator.reset_link()
+        self.recent.clear()
+
+    def feed(self, chunk: bytes, *, now_ms: Optional[int] = None) -> List[GatewayEvent]:
+        now = (time.monotonic_ns() // 1_000_000 if now_ms is None else now_ms) & 0xFFFFFFFF
+        events = []
+        for frame in self.parser.feed(chunk):
+            try:
+                obj = decode_ext_payload(frame)
+            except ValueError:
+                self.invalid += 1
+                continue
+            if frame.cmd == x3pro_uart.X3ProCmd.MODULE_CTRL:
+                self.reset_lamps()
+            if frame.is_ack and frame.cmd == x3pro_uart.X3ProCmd.QUERY_STATUS:
+                self.recent.pop(x3pro_uart.X3ProCmd.TELEMETRY_STATUS, None)
+            # Like x3p_bridge_route, compare complete payloads including group,
+            # phase, step and telemetry sequence. Never coalesce query requests.
+            query = (isinstance(obj, x3pro_uart.BCGroupBindSync)
+                     and obj.op == x3pro_uart.GroupBindOp.QUERY and obj.brand_mask is None)
+            if obj is not None and 0xB8 <= frame.cmd <= 0xBC and not query:
+                window = {0xB8: 20, 0xBA: 5}.get(frame.cmd, 100)
+                last = self.recent.get(frame.cmd)
+                if last and last[1] == frame.payload and ((now - last[0]) & 0xFFFFFFFF) < window:
+                    self.duplicates += 1
+                    continue
+                self.recent[frame.cmd] = now, frame.payload
+            if isinstance(obj, B8EventFlashPulse):
+                packets = self.translator.translate_flash_pulse(obj)
+            elif isinstance(obj, BAEventTimelineDrive):
+                packets = self.translator.translate_drive_event(obj)
+            else:
+                packets = []
+            events.append(GatewayEvent(frame, obj, packets))
+        return events
+
+
 # =============================================================================
 # 4. 离线全流程仿真模式 (--simulate)
 # =============================================================================
 
-def run_simulation(program_path: Optional[Path] = None, *, verbose: bool = True) -> Dict[str, Any]:
-    """无需物理硬件完整演练 STM32U5 0xB0..0xBA 权威协议与三品牌 BLE 并发扇出。"""
+def _timeline_samples(step: B3TimelineWriteStep, previous: Optional[B3TimelineWriteStep]):
+    """Yield (5 ms tick offset, state). Match the bounded U5 fade, including integer rounding."""
+    compatible = (
+        previous is not None and step.flags == StepFlags.FADE and step.dur_ticks >= 80
+        and step.mode in (LightMode.CCT, LightMode.HSI) and step.dim and previous.dim
+        and (step.gid, step.brand_mask, step.mode) == (previous.gid, previous.brand_mask, previous.mode)
+    )
+    if not compatible:
+        yield 0, step
+        return
+
+    for phase in range(1, 5):
+        offset = (step.dur_ticks * phase + 3) // 4 - 1
+        if phase == 4:
+            yield offset, step
+            continue
+
+        def blend(a, b, phase=phase):
+            return (a * (4 - phase) + b * phase) // 4
+
+        values = {"dim": blend(previous.dim, step.dim)}
+        if step.mode == LightMode.CCT:
+            values["cct_100k"] = blend(previous.cct_100k, step.cct_100k)
+        else:
+            start, end = previous.hue, step.hue
+            if start - end > 180:
+                end += 360
+            elif end - start > 180:
+                start += 360
+            values.update(hue=blend(start, end) % 360, sat=blend(previous.sat, step.sat))
+        yield offset, replace(step, **values)
+
+
+def run_simulation(program_path: Optional[Path] = None, *, verbose: bool = True,
+                   trigger_waits: bool = True,
+                   on_frame: Optional[Callable[[int, X3ProFrame], None]] = None) -> Dict[str, Any]:
+    """Preview one downlink per tick. on_frame receives elapsed ms and a decoded uplink."""
     prog_file = program_path or (_THIS_DIR / "examples" / "sample_timeline_16step.json")
     cfg = json.loads(prog_file.read_text(encoding="utf-8"))
-    translator = TriBrandTranslator()
-
-    if verbose:
-        print("=" * 86)
-        print("轨道 A — 三品牌蓝牙常亮灯 & X3 Pro STM32U5 (0xB0..0xBA) 完整离线仿真")
-        print(f"编程脚本: {prog_file.name} ({cfg.get('name', '')})")
-        print("=" * 86)
-
-    # 阶段 A: JSON 编译 & 模拟 STM32U5 接收核验
     compiled = compile_program_json(cfg)
     mcu_parser = X3ProUartParser(role="mcu")
     tx_stream = b"".join(c.frame for c in compiled)
-    parsed_on_mcu: List[X3ProFrame] = []
+    parsed = []
     for i in range(0, len(tx_stream), 5):
-        parsed_on_mcu.extend(mcu_parser.feed(tx_stream[i : i + 5]))
-    assert len(parsed_on_mcu) == len(compiled) and mcu_parser.crc_error_count == 0
+        parsed.extend(mcu_parser.feed(tx_stream[i:i + 5]))
+    if [f.encode() for f in parsed] != [cc.frame for cc in compiled]:
+        raise ValueError("UART command stream did not round-trip")
 
-    stored_steps: List[B3TimelineWriteStep] = []
-    sync_cfg: Optional[B5FlashSyncConfig] = None
+    session = GatewaySession()
+    config = B0GlobalConfig(sync_mode=FlashSyncMode.OFF)
+    sync = B5FlashSyncConfig()
+    steps = []
+    play_at = fire_at = query_at = None
+    loops = 1
     if verbose:
-        print(f"\n[阶段 A] 编译下发指令序列 ({len(compiled)} 帧，全部严格满足 LEN<=16 / 总长<=20B):")
-    for idx, (cc, mf) in enumerate(zip(compiled, parsed_on_mcu)):
-        assert len(cc.frame) <= 20 and len(mf.payload) <= 16
-        obj = decode_ext_payload(mf)
+        print(f"X3 Pro 五品牌离线仿真 · {prog_file.name} · {cfg.get('name', '')}")
+    for tick, (cc, frame) in enumerate(zip(compiled, parsed)):
+        obj = decode_ext_payload(frame)
         if isinstance(obj, BDLighting):
-            obj = obj.source
-        if isinstance(obj, B5FlashSyncConfig):
-            sync_cfg = obj
+            obj = obj.source  # B8/BA report D8. Separate C3 stays on the 2.4 GHz path.
+        if isinstance(obj, B0GlobalConfig):
+            config = obj
+        elif isinstance(obj, B5FlashSyncConfig):
+            sync = obj
         elif isinstance(obj, B3TimelineWriteStep):
-            stored_steps.append(obj)
+            steps.append(obj)
+        elif isinstance(obj, B4TimelineCtrl):
+            play_at, loops = tick if obj.op == TimelineOp.PLAY else None, obj.loop_cnt or 1
+        elif isinstance(obj, BDTimeline):
+            play_at, loops = tick if obj.op == 1 else None, obj.loops
+        elif isinstance(obj, B2RealtimeHsiFxFlash):
+            fire_at = tick if obj.single_flash_trig else None
+        elif isinstance(obj, B6QueryStatus):
+            query_at = tick
         if verbose:
-            print(f"  #{idx+1:02d} {cc.cmd_name} ({len(cc.frame):2d}B) | {cc.frame.hex(' ').upper()}")
-            print(f"       -> {cc.description}  [MCU CRC8 OK, ACK: F0 {mf.cmd:02X}]")
+            print(f"  >> {cc.frame.hex(' ').upper()}  {cc.description}")
 
-    # 阶段 B: 模拟 STM32U5 快门触发吐出 0xF0 0xB8 (phase=1 峰值 + phase=0 基线回暗)
-    host_parser = X3ProUartParser(role="host")
-    peak_dim = sync_cfg.peak_dim if sync_cfg else 100
-    peak_cct = sync_cfg.peak_cct_100k if sync_cfg else 0x38
-    base_dim = sync_cfg.base_dim if sync_cfg else 0
-    base_cct = sync_cfg.base_cct_100k if sync_cfg else 0x38
-    pticks = sync_cfg.pulse_ticks if sync_cfg else 20
-    sgid = (sync_cfg.sync_gid if (sync_cfg and sync_cfg.sync_gid is not None) else 0x0A)
-    bmask = int(BrandMask.GODOX_MESH | BrandMask.ZHIYUN_ZYBL | BrandMask.SIDANDE_SIS | BrandMask.SIDANDE_NOR_PHOTO)
-
-    b8_rise = B8EventFlashPulse(0x09, 1, bmask, sgid, peak_dim, peak_cct, pticks, 1)
-    b8_fall = B8EventFlashPulse(0x09, 0, bmask, sgid, base_dim, base_cct, pticks, 1 if base_dim > 0 else 0)
-    b8_rx = host_parser.feed(b8_rise.encode() + b8_fall.encode())
-    assert len(b8_rx) == 2
-
-    pulse_dispatches: List[DispatchedPacket] = []
-    if verbose:
-        print("\n[阶段 B] 快门触发 STM32U5 异步事件 0xF0 0xB8 -> 三品牌并发闪光脉冲扇出:")
-    for rf in b8_rx:
-        evt = decode_ext_payload(rf)
-        assert isinstance(evt, B8EventFlashPulse)
-        phase_str = "上升沿 FIRE" if evt.phase == 1 else "脉宽到期 RESTORE"
-        if verbose:
-            print(f"\n  << X3Pro UART RX 0xB8 [{phase_str}] ({len(rf.encode())}B): {rf.encode().hex(' ').upper()}")
-        pkts = translator.translate_flash_pulse(evt)
-        pulse_dispatches.extend(pkts)
-        if verbose:
-            for p in pkts:
-                hex_list = " | ".join(fr.hex(" ").upper() for fr in p.raw_frames)
-                print(f"     >> [{p.brand:11s} / {p.transport:17s}] {p.description}")
-                print(f"        HEX:   {hex_list}")
-                print(f"        CHECK: {p.decoded_check}")
-
-    # 阶段 C: 模拟 STM32U5 16 步时间轴吐出 0xF0 0xBA (LEN=12)
-    timeline_dispatches: List[DispatchedPacket] = []
-    if verbose:
-        print(f"\n[阶段 C] 模拟 STM32U5 16 步时间轴输出 0xF0 0xBA -> 三品牌并发扇出 ({len(stored_steps)} 步):")
-    for st in stored_steps:
-        ba_evt = BAEventTimelineDrive(
-            step_idx=st.step_idx,
-            brand_mask=st.brand_mask,
-            gid=st.gid,
-            mode=st.mode,
-            dim=st.dim,
-            cct_100k=st.cct_100k,
-            hue=st.hue,
-            sat=st.sat,
-            fx_grp=st.fx_grp,
-            fx_sub=st.fx_sub,
-            flags=st.flags,
-        )
-        ba_raw = ba_evt.encode()
-        rx_frames = host_parser.feed(ba_raw)
-        assert len(rx_frames) == 1
-        rx_obj = decode_ext_payload(rx_frames[0])
-        assert isinstance(rx_obj, BAEventTimelineDrive)
-        pkts = translator.translate_drive_event(rx_obj)
-        timeline_dispatches.extend(pkts)
-        if verbose:
-            print(f"\n  << Step #{st.step_idx:02d} X3Pro 0xBA ({len(ba_raw)}B): {ba_raw.hex(' ').upper()}")
-            for p in pkts:
-                hex_list = " | ".join(fr.hex(" ").upper() for fr in p.raw_frames)
-                print(f"     >> [{p.brand:11s} / {p.transport:17s}] {p.description}")
-                print(f"        HEX:   {hex_list}")
-                print(f"        CHECK: {p.decoded_check}")
-
-    if verbose:
-        print("\n" + "=" * 86)
-        print(
-            f"仿真完成: 下发指令={len(compiled)} 帧, 闪光脉冲扇出={len(pulse_dispatches)} 组, "
-            f"16 步编程扇出={len(timeline_dispatches)} 组 — 全部加密/CRC/解码核验 100% PASS!"
-        )
-        print("=" * 86)
-
-    return {
-        "compiled_count": len(compiled),
-        "pulse_dispatch_count": len(pulse_dispatches),
-        "timeline_step_count": len(stored_steps),
-        "timeline_dispatch_count": len(timeline_dispatches),
+    push = bool(config.enable & EngineEnableFlags.UART_PUSH)
+    if not config.enable & EngineEnableFlags.LED_TIMELINE:
+        play_at = None
+    can_pulse = bool(config.enable & EngineEnableFlags.FLASH_SYNC and config.sync_mode)
+    stats = {
+        "compiled_count": len(compiled), "timeline_step_count": len(steps),
+        "timeline_event_count": 0, "timeline_dispatch_count": 0,
+        "pulse_event_count": 0, "pulse_dispatch_count": 0, "telemetry_count": 0,
+        "loops_played": 0, "waiting_at": None, "trigger_count": 0,
+        "infinite_preview": play_at is not None and loops == 255,
     }
+    brands = {"timeline": set(), "pulse": set()}
+    def report(obj, at_tick):
+        raw = obj.encode()
+        events = session.feed(raw[:3], now_ms=at_tick * 5) + session.feed(raw[3:], now_ms=at_tick * 5)
+        if len(events) != 1 or events[0].payload != obj:
+            raise ValueError(f"Unexpected UART event: {raw.hex()}")
+        if on_frame:
+            on_frame(at_tick * 5, events[0].frame)
+        if verbose:
+            print(f"  << {at_tick * 5:7d} ms  {raw.hex(' ').upper()}  {obj}")
+        if isinstance(obj, B9TelemetryStatus):
+            stats["telemetry_count"] += 1
+            return
+        kind = "pulse" if isinstance(obj, B8EventFlashPulse) else "timeline"
+        stats[kind + "_event_count"] += 1
+        for packet in events[0].packets:
+            brands[kind].add(packet.brand)
+            stats[kind + "_dispatch_count"] += 1
+            if verbose:
+                print(f"     [{packet.brand} / {packet.transport}] {packet.description}")
+                print("     " + " | ".join(fr.hex(" ").upper() for fr in packet.raw_frames))
+                print(f"     {packet.decoded_check}")
+
+    # The compiler uploads steps before PLAY, then optionally sends B2 and
+    # B6. Process those commands in their original slots. Within a tick the
+    # U5 restores a pulse, handles a shutter, advances the step, then replies.
+    samples = [dict(_timeline_samples(s, steps[i - 1] if i else None)) for i, s in enumerate(steps)]
+    playing = waiting = False
+    index = elapsed = fire_count = tick = 0
+    restore_at = auto_at = None
+
+    def pulse(phase):
+        if push:
+            dim = sync.peak_dim if phase else sync.base_dim
+            cct = sync.peak_cct_100k if phase else sync.base_cct_100k
+            report(B8EventFlashPulse(9, phase, config.brand_mask, sync.sync_gid,
+                                     dim, cct, sync.pulse_ticks, int(phase or dim > 0)), tick)
+
+    while True:
+        if tick == play_at:
+            playing = True
+        if tick == restore_at:
+            pulse(0)
+            restore_at = None
+        triggered = tick in (fire_at, auto_at)
+        if triggered:
+            auto_at = None
+            stats["trigger_count"] += 1
+            if can_pulse:
+                fire_count += 1
+                pulse(1)
+                restore_at = tick + sync.pulse_ticks
+
+        if playing:
+            step = steps[index]
+            done = waiting and triggered
+            if not waiting and restore_at is None:
+                st = samples[index].get(elapsed)
+                if st and push:
+                    report(BAEventTimelineDrive(st.step_idx, st.brand_mask, st.gid, st.mode, st.dim,
+                                                st.cct_100k, st.hue, st.sat, st.fx_grp, st.fx_sub,
+                                                st.flags), tick)
+                if step.flags & StepFlags.WAIT_TRIG:
+                    waiting = True
+                    if trigger_waits:
+                        auto_at = tick + 4  # outside the 20 ms debounce window
+                else:
+                    elapsed += 1
+                    done = elapsed >= step.dur_ticks
+            if done:
+                elapsed, waiting = 0, False
+                index += 1
+                if index == len(steps):
+                    index = 0
+                    stats["loops_played"] += 1
+                    playing = loops != 255 and stats["loops_played"] < loops
+
+        if tick == query_at:
+            running = playing or stats["infinite_preview"]
+            seq = stats["timeline_event_count"] + stats["pulse_event_count"]
+            # Cold C mount, no focused group. FF in B0 preserves the boot value.
+            fl_mode = int(config.fl_mode == 1)
+            report(B9TelemetryStatus(1, config.enable, config.brand_mask, config.sync_mode, int(running),
+                                     0, index, len(steps) or 2, fl_mode, 0, fire_count & 255, seq & 255), tick)
+
+        # Jump over idle ticks; the largest legal show has >260 million.
+        upcoming = [t for t in (play_at, fire_at, query_at, restore_at, auto_at)
+                    if t is not None and t > tick]
+        advancing = playing and not waiting and restore_at is None
+        if advancing:
+            target = min((t for t in samples[index] if t >= elapsed), default=steps[index].dur_ticks - 1)
+            upcoming.append(tick + 1 + target - elapsed)
+        if not upcoming:
+            break
+        next_tick = min(upcoming)
+        if advancing:
+            elapsed += next_tick - tick - 1
+        tick = next_tick
+    if waiting:
+        stats["waiting_at"] = index
+    for kind, names in brands.items():
+        stats[kind + "_brands"] = sorted(names)
+    if verbose:
+        print(f"仿真完成 · 下发 {len(compiled)} 帧 · 存储 {len(steps)} 步 · "
+              f"完整回放 {stats['loops_played']} 轮 · 脉冲 {stats['pulse_event_count']} 帧 · "
+              f"时间轴 {stats['timeline_event_count']} 帧 · 遥测 {stats['telemetry_count']} 帧")
+        if stats["waiting_at"] is not None:
+            print(f"停在第 {stats['waiting_at'] + 1} 步等待快门")
+        elif stats["infinite_preview"]:
+            print("无限循环仅预览一轮")
+    return stats
 
 
 # =============================================================================
@@ -980,7 +1134,7 @@ async def scan_ble_devices(timeout: float = 6.0) -> List[Dict[str, Any]]:
         return []
     from bleak import BleakScanner  # type: ignore
 
-    print(f"[BLE 扫描] 正在扫描周围三品牌常亮灯与 X3 Pro 引闪器 ({timeout:.1f}s)...")
+    print(f"[BLE 扫描] 正在扫描周围五品牌常亮灯与 X3 Pro 引闪器 ({timeout:.1f}s)...")
     discovered = await BleakScanner.discover(timeout=timeout, return_adv=True)
     matched: List[Dict[str, Any]] = []
 
@@ -1000,6 +1154,19 @@ async def scan_ble_devices(timeout: float = 6.0) -> List[Dict[str, Any]]:
                         pass
         elif name.startswith(("GD", "Ami-")) and "-" in name:
             brand = "godox_x3pro_trigger"
+        elif inkee_gc.is_inkee_adv_name(name) or (
+            inkee_gc.INKEE_MANUFACTURER_ID in adv.manufacturer_data and
+            bytes(adv.manufacturer_data[inkee_gc.INKEE_MANUFACTURER_ID]).startswith(inkee_gc.INKEE_ADV_HEADER)
+        ):
+            # The advertisement may be from the controller. It is not an acknowledgement.
+            brand = "inkee_gc"
+            detail = {"transport": "ADV only"}
+            try:
+                message = inkee_gc.decode_frame(adv.manufacturer_data.get(inkee_gc.INKEE_MANUFACTURER_ID, b""))
+                detail.update(group=message.group_id, command=message.cmd_name, seq=message.seq)
+            except ValueError:
+                if not inkee_gc.is_inkee_adv_name(name):
+                    continue
         elif name.startswith("PL") or zhiyun_zybl.ZHIYUN_COMPANY_ID in adv.manufacturer_data:
             brand = "zhiyun_zybl"
             if zhiyun_zybl.ZHIYUN_COMPANY_ID in adv.manufacturer_data:
@@ -1026,13 +1193,16 @@ async def scan_ble_devices(timeout: float = 6.0) -> List[Dict[str, Any]]:
             except ValueError:
                 pass
 
+        elif amaran_mesh.is_amaran_adv_name(name):
+            brand = "amaran_mesh"
+
         if brand:
             entry = {"brand": brand, "name": name, "address": addr, "rssi": adv.rssi, "detail": detail}
             matched.append(entry)
             print(f"  + [{brand:20s}] {name:18s} ({addr}, RSSI={adv.rssi}dBm) {detail}")
 
     if not matched:
-        print("  (未发现已开机的Godox/智云/斯丹德设备)")
+        print("  (未发现匹配的灯具或引闪器)")
     return matched
 
 
@@ -1048,116 +1218,40 @@ async def run_live_gateway(
         return 2
 
     from bleak import BleakClient  # type: ignore
+    from bleak.exc import BleakError  # type: ignore
+    from live_gateway import LightPool, SourceLink
 
+    compiled = compile_program_json(json.loads(program_path.read_text(encoding="utf-8"))) if program_path else []
     found = await scan_ble_devices(timeout=scan_timeout)
-    translator = TriBrandTranslator()
-    clients: Dict[str, Tuple[str, Any, str]] = {}
+    target = x3pro_ble_addr or next((d["address"] for d in found if d["brand"] == "godox_x3pro_trigger"), None)
+    if not serial_port and not target:
+        print("[错误] 未找到 X3 Pro，请指定 --serial 或 --x3pro-ble")
+        return 1
 
-    async def _connect_light(dev_info: Dict[str, Any]) -> None:
-        brand = dev_info["brand"]
-        addr = dev_info["address"]
-        uuid_map = {
-            "godox_mesh": godox_mesh.GODOX_MESH_PROXY_DATA_IN,
-            "zhiyun_zybl": zhiyun_zybl.ZHIYUN_WRITE_UUID,
-            "sidande_sis": sidande_sis.SIS_WRITE_CHAR_UUID,
-            "sidande_nor": sidande_sis.NOR_WRITE_CHAR_UUID,
-        }
-        write_uuid = uuid_map.get(brand)
-        if not write_uuid:
-            return
-        try:
-            cli = BleakClient(addr)
-            await cli.connect(timeout=8.0)
-            clients[addr] = (brand, cli, write_uuid)
-            print(f"[已连接灯具] {brand} {dev_info['name']} ({addr})")
-        except Exception as exc:
-            print(f"[连接失败] {brand} {dev_info['name']} ({addr}): {exc}")
-
-    await asyncio.gather(*(_connect_light(d) for d in found if d["brand"] != "godox_x3pro_trigger"))
-
-    async def _fanout(dispatched: List[DispatchedPacket]) -> None:
-        tasks = []
-        for pkt in dispatched:
-            if pkt.transport == "MESH_ADV_0x2A":
-                continue
-            for _addr, (brand, cli, wuuid) in clients.items():
-                if brand != pkt.brand or not cli.is_connected:
-                    continue
-                for raw in pkt.raw_frames:
-                    tasks.append(cli.write_gatt_char(wuuid, raw, response=(brand == "zhiyun_zybl")))
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
-
-    parser = X3ProUartParser(role="host")
-
-    async def _handle_x3_bytes(chunk: bytes) -> None:
-        for frame in parser.feed(chunk):
-            if frame.is_ack:
-                print(f"[X3Pro ACK] F0 {frame.cmd:02X}")
-                continue
-            try:
-                obj = decode_ext_payload(frame)
-            except ValueError:
-                # Malformed events are dropped without losing the rest of a burst.
-                continue
-            if isinstance(obj, B8EventFlashPulse):
-                await _fanout(translator.translate_flash_pulse(obj))
-            elif isinstance(obj, BAEventTimelineDrive):
-                await _fanout(translator.translate_drive_event(obj))
-            elif isinstance(obj, B9TelemetryStatus):
-                print(f"[X3Pro 遥测 0xB9] {obj}")
-            else:
-                print(f"[X3Pro RX] cmd=0x{frame.cmd:02X} len={len(frame.payload)} payload={frame.payload.hex().upper()}")
-
-    compiled_frames: List[CompiledX3Command] = []
-    if program_path:
-        compiled_frames = compile_program_json(json.loads(program_path.read_text(encoding="utf-8")))
-
+    if any(d["brand"] == "inkee_gc" for d in found):
+        print("[提示] INKEE 使用无连接广播，需支持 ADV 发送的外置桥接器。")
+    pool = LightPool(GatewaySession(), [d for d in found if d["address"] != target],
+                     BleakClient, errors=(OSError, BleakError, TimeoutError))
+    source = SourceLink(pool, compiled)
+    maintenance = None
     try:
-        if serial_port:
-            import serial  # type: ignore
-
-            ser = serial.Serial(serial_port, baudrate=x3pro_uart.X3PRO_UART_BAUD, timeout=0.05)
-            print(f"[串口网关] 已打开 {serial_port} @ {x3pro_uart.X3PRO_UART_BAUD} 8N1")
-            for cc in compiled_frames:
-                ser.write(cc.frame)
-                await asyncio.sleep(0.03)
-            print("[串口网关] 监听 X3 Pro 0xF0 0xB8/0xB9/0xBA 事件中（Ctrl+C 退出）...")
+        await pool.connect()
+        maintenance = asyncio.create_task(pool.maintain())
+        while True:
             try:
-                while True:
-                    data = ser.read(64)
-                    if data:
-                        await _handle_x3_bytes(data)
-                    await asyncio.sleep(0.005)
-            finally:
-                ser.close()
-        else:
-            target_x3 = x3pro_ble_addr or next(
-                (d["address"] for d in found if d["brand"] == "godox_x3pro_trigger"), None
-            )
-            if not target_x3:
-                print("[错误] 未指定 --serial 且未扫描到 X3 Pro 引闪器，请传 --serial COMx 或 --x3pro-ble <ADDR>")
-                return 1
-            loop = asyncio.get_running_loop()
-            async with BleakClient(target_x3) as x3_cli:
-                print(f"[BLE 网关] 已连接 X3 Pro ({target_x3})，订阅 0xFEC8 通知...")
-                await x3_cli.start_notify(
-                    godox_mesh.GODOX_FLASH_CTRL_NOTIFY,
-                    lambda _h, data: loop.create_task(_handle_x3_bytes(bytes(data))),
-                )
-                for cc in compiled_frames:
-                    await x3_cli.write_gatt_char(godox_mesh.GODOX_FLASH_CTRL_WRITE, cc.frame, response=True)
-                    await asyncio.sleep(0.04)
-                print("[BLE 网关] 实时监听中（Ctrl+C 退出）...")
-                while True:
-                    await asyncio.sleep(1.0)
-    except KeyboardInterrupt:
-        print("\n[网关] 收到中断信号，正在断开连接...")
+                if serial_port:
+                    import serial  # type: ignore
+                    await source.serial(serial.Serial, serial_port)
+                else:
+                    await source.ble(BleakClient, target)
+            except (OSError, BleakError, TimeoutError) as exc:
+                print(f"[X3 Pro 连接中断] {exc}。1 秒后重连，已开始的程序和试闪不会重发。")
+                await asyncio.sleep(1)
     finally:
-        for _addr, (_b, cli, _w) in clients.items():
-            if cli.is_connected:
-                await cli.disconnect()
-    return 0
+        if maintenance:
+            maintenance.cancel()
+            await asyncio.gather(maintenance, return_exceptions=True)
+        await pool.close()
 
 
 # =============================================================================
@@ -1167,23 +1261,25 @@ async def run_live_gateway(
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="gateway.py",
-        description="Godox X3 Pro 三品牌蓝牙常亮灯桥接网关与灯光编程 CLI（轨道 A，对齐 STM32U5 0xB0..0xBA）",
+        description="Godox X3 Pro 五品牌蓝牙常亮灯桥接网关与灯光编程 CLI（0xB0..0xBD）",
     )
     p.add_argument("--simulate", action="store_true", help="运行完整离线仿真（无需物理硬件）")
+    p.add_argument("--hold-waits", action="store_true", help="仿真停在首个等待快门的步骤")
     p.add_argument("--program", type=Path, default=None, help="自定义灯光编程 JSON 路径")
 
     sub = p.add_subparsers(dest="command")
 
-    p_comp = sub.add_parser("compile", help="将灯光编程 JSON 编译为标准 STM32U5 0xF0 0xB0..0xB6 下发指令帧序列")
+    p_comp = sub.add_parser("compile", help="将灯光编程 JSON 编译为 STM32U5 0xB0..0xB6 / 0xBD 下发帧")
     p_comp.add_argument("json_file", type=Path, help="灯光编程 JSON 文件路径")
     p_comp.add_argument("--out", type=Path, default=None, help="可选：将纯十六进制帧逐行输出至文件")
 
-    p_scan = sub.add_parser("scan", help="实机 BLE 扫描附近Godox/智云/斯丹德灯具与 X3 Pro")
+    p_scan = sub.add_parser("scan", help="实机 BLE 扫描五品牌灯具与 X3 Pro")
     p_scan.add_argument("--timeout", type=float, default=6.0, help="扫描秒数（默认 6.0）")
 
     p_run = sub.add_parser("run", help="启动实机 BLE/串口桥接网关")
-    p_run.add_argument("--serial", type=str, default=None, help="X3 Pro 串口设备（如 COM3 / /dev/ttyUSB0）")
-    p_run.add_argument("--x3pro-ble", type=str, default=None, help="X3 Pro BLE MAC/UUID 地址")
+    transport = p_run.add_mutually_exclusive_group()
+    transport.add_argument("--serial", type=str, default=None, help="X3 Pro 串口设备（如 COM3 / /dev/ttyUSB0）")
+    transport.add_argument("--x3pro-ble", type=str, default=None, help="X3 Pro BLE MAC/UUID 地址")
     p_run.add_argument("--program", type=Path, default=None, help="启动后自动下发的灯光编程 JSON")
     p_run.add_argument("--scan-timeout", type=float, default=5.0, help="扫描常亮灯超时秒数")
     return p
@@ -1194,7 +1290,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     if args.simulate or args.command is None:
-        run_simulation(args.program, verbose=True)
+        run_simulation(args.program, verbose=True, trigger_waits=not args.hold_waits)
         return 0
 
     if args.command == "compile":

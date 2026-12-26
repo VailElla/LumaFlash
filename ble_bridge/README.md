@@ -1,124 +1,90 @@
-# Godox X3 Pro 五品牌蓝牙常亮灯控制 + 灯光编程 + 双轨桥接与 ESP32 协处理器工程 (`ble_bridge`)
+# X3 Pro 五品牌常亮灯桥接与灯光编程
 
-本工程将逆向与实机验证的五品牌蓝牙常亮灯协议（**Godox BLE Mesh**、**智云 Zhiyun ZYBL**、**斯丹德 Sidande SIS / Nor_Photo**、**爱图仕 / Amaran Sidus Link Telink BLE SIG Mesh**、**影器 / INKEE Gold Crow 金乌系列无连接 BLE 广播 `0x004E`**）与 **Godox X3 Pro STM32U5 扩展串口协议 (`0xF0 0xB0..0xBC`)** 整合为一套模块化、零幻觉、可直接落地的双轨工程体系。
+这个目录负责把 X3 Pro 的快门脉冲和时间轴事件转换为五品牌灯具报文。机内的 16 步引擎随「独立常亮灯管理」安装，构建选项 `led_mgr` 默认关闭。未安装引擎时，原有造型灯功能仍可单独使用。已安装引擎的冷启动状态为停止播放、闪光同步模式关闭。
 
-> **X3 Pro S 与影器 GC150** · 外部桥接程序可以构造影器广播，原装蓝牙模块能否自行发送仍待验证。见[免拆实验、脱敏样本与桌面原型](../research/x3pro_gc150/README.md)。
+## 离线预览
 
----
+在仓库根目录使用 Python 3.10+ 执行以下命令。编译和仿真只需标准库，不打开串口或蓝牙。
 
-## 一、工程目录结构
-
-```text
-ble_bridge/
-├── README.md                              # 本说明文档
-├── gateway.py                             # 轨道 A：免拆机 BLE/串口桥接网关 + 灯光编程 CLI + 离线仿真 (--simulate)
-├── examples/
-│   └── sample_timeline_16step.json        # 16 步三品牌灯光编程与快门同步示例配置
-├── protocols/                             # 统一三品牌蓝牙协议库（纯 Python 标准库，零外部依赖）
-│   ├── __init__.py
-│   ├── crc_utils.py                       # CRC-8/MAXIM-DOW, CRC-16/XMODEM, CRC-16/MODBUS, XOR-8
-│   ├── x3pro_uart.py                      # X3 Pro USART2 原版 (0xA0/A1/C1/E1/E0) + 扩展 (0xB0..0xBA) 编解码与流式解析
-│   ├── godox_mesh.py                      # Godox BLE Mesh (AES-128/CMAC/CCM, k1-k4, Proxy 0x1828, ADV 0x2A, V2/V3, F7单次闪光, 0x0E/0F/10编程) + 引闪器 0xFFF0/0xFEC0
-│   ├── amaran_mesh.py                     # 爱图仕 / Amaran Telink BLE SIG Mesh (Pano 60c 等：0x1828/2ADD/2ADE + Telink 0x26 单包 CCT/G-M/HSI/OnOff/Brightness + 4B-MIC Proxy Config + amaran.db 一键密钥读取)
-│   └── inkee_gc.py                        # 影器 / INKEE Gold Crow 金乌系列无连接 BLE 广播 (AD 0xFF, CompanyID 0x004E, 16B 载荷：配对 0x10/0x11、开关 0x41/0x42、0–150% 亮度 0x43、2700–6500K 色温 0x46、HSI 0x4A、FX 0xA0/0xB0、Turbo 0xA1)
-│   ├── zhiyun_zybl.py                     # 智云 ZYBL (0xFEE9, 3套Profile, 0x1001..0x100B, 0x0A01/02, 19B脉冲闪光, 流式解析)
-│   └── sidande_sis.py                     # 斯丹德 SIS (0xA002/C304/C305, 55 AA + Modbus-CRC16, 5B/13B, 修复 hue=256, 全9组FX, 1~24Hz频闪, MY/MIC/STA, 心跳0x30) + Nor_Photo (6B XOR)
-├── esp32_coprocessor/                     # 轨道 B：ESP32-C3 / ESP32-S3 蓝牙协处理器工程 (ESP-IDF v5.x + NimBLE)
-│   ├── CMakeLists.txt
-│   ├── sdkconfig.defaults
-│   ├── README.md                          # 4 线引脚接线图 (PA2/PA3/PC3/PA1)、供电规范、编译烧录与排错指南
-│   └── main/
-│       ├── CMakeLists.txt
-│       ├── x3pro_bridge_proto.h / .c      # 纯 C99 校验算法与权威 0xF0 0xB0..0xBA 双向状态机 (RISC-V 2.18 KB / Xtensa 1.92 KB ROM)
-│       ├── brand_ble_encoders.h / .c      # 纯 C99 三品牌编码 + 完整 AES-128/CMAC/CCM/SIG Mesh ADV 0x2A (RISC-V 5.15 KB / Xtensa 4.45 KB ROM)
-│       └── app_main.c                     # NimBLE 双角色：Peripheral (0xFFF0/0xFEC0 原版兼容) + Central/ADV Bearer
-└── tests/
-    └── test_e2e.py                        # 端到端全量测试套件（黄金向量 + 0xB0..0xBA + 离线仿真 + C99 DLL ctypes 逐字节对拍）
+```sh
+python ble_bridge/gateway.py --simulate
+python ble_bridge/gateway.py --simulate --hold-waits
+python ble_bridge/gateway.py --simulate --program ble_bridge/examples/split_cct.json
+python ble_bridge/gateway.py compile ble_bridge/examples/sample_timeline_16step.json --out frames.hex
 ```
 
----
+- [16 步示例](examples/sample_timeline_16step.json) 编译为 22 帧。默认仿真在等待步骤注入虚拟快门，播放两轮，共产生 86 条 BA（含渐变采样）、6 条 B8 和 1 条 B9。`--hold-waits` 停在第 14 步（索引 13）。
+- [双色温示例](examples/split_cct.json) 只装入两步并查询状态，不自动播放或试闪。5 条下行帧对应 1 条模拟 B9，没有 B8 或 BA。
+- `compile` 每行写一个完整的十六进制帧。仿真先将这些帧拆成字节流重新解析，再按虚拟时钟生成事件，交给与实机网关共用的 `GatewaySession`。预览按每个 5 ms 节拍收到一条下行命令建模，B9 显示查询当刻的 C 版冷启动状态。等待步骤的虚拟快门在应用该步 20 ms 后到达，`--hold-waits` 只关闭虚拟快门，仍处理程序中显式的 B2 试闪。
 
-## 二、核心协议对齐与关键技术实证
+## 五品牌路由
 
-### 2.1 X3 Pro `USART2` (`0xF0`) 与 STM32U5 100% 字节对齐说明
-- **物理接口**：`USART2 (PA2 TX / PA3 RX, 115200 8N1)`、`PC3 (BLE_EN)`、`PA1 (EXTI1 上升沿引闪)`。
-- **帧格式**：`[0xF0] [CMD] [LEN] [PAYLOAD: LEN B] [CRC8]`；2 字节确认帧：`[0xF0] [CMD]`。
-- **校验算法实证勘误**：直接反汇编原版 `X3pro_C_v1.22_app.bin @ 0x08022094` 并提取 Flash `0x080B2074` 处 256 字节查找表证实，原版 STM32U5 串口协议使用标准 **CRC-8/MAXIM-DOW**（poly `0x31` / 反射 `0x8C`, init `0x00`, xorout `0x00`，与Godox BLE Mesh 应用层和 `0xFEC0` 完全共用同一算法！该项已由 `tests/test_e2e.py` 与原版 `.bin` 逐字节断言核验，纠正了 `DECISION.md` §4.5A 中的一处 SUM8 文字笔误）。
-- **红雷 #4 安全硬限**：原版 `rx_buf[]` (`0x200005B9..0x200005CE`) 仅 22 字节且无长度校验。本工程 Python SDK 与 ESP32 C99 代码均强制执行 **`0xB0..0xBF` 扩展命令 `LEN <= 16`（总帧长 `<= 20B < 22B`）**，零修改原版 `BLE_RxByte` 即绝对杜绝踩踏 `BLE_Connected` 等连接态变量！
-- **权威扩展命令表（与 `keypatch/x3pro_led_prog.py` 全 5 版 STM32U5 固件机器码 100% 逐字节一致，小端序）**：
+| 品牌 | `brands` 名称和掩码 | 灯具方向 | 状态与限制 |
+|---|---|---|---|
+| Godox | `godox_mesh` · `02` | Mesh Proxy `1828/2ADD` 或 AD `2A`，支持 CCT、HSI、FX 和 V3 `F7` 单闪 | PC 监听 `2ADE`，按响应操作码接收，允许乱序及重复分片，丢弃自身命令 |
+| 智云 Zhiyun | `zhiyun_zybl` · `04` | ZYBL `FEE9`，CCT `1002`、亮度 `1001`、HSI 与原生 FX | PC 按流重组、校验 CRC 和消息类型。切换色彩模式或重连后重新发送所需色温 |
+| 斯丹德 Sidande | `sidande_sis` · `08`，`sidande_nor` · `10` | SIS `A002/C304` 使用 5 或 13 字节载荷，Nor_Photo 使用 6 字节 XOR 帧 | SIS 按设备区分普通与 FS/LCP，自定义流光仅发给 LCP。PC 支持两种通知格式 |
+| 爱图仕 Amaran | `amaran_mesh` · `20` | 独立 Mesh 网络，Telink `26`，Proxy 或 AD `2A` | PC 校验来源及状态标志。当前配置支持开关、亮度、CCT、HSI，FX 回退到 CCT |
+| 影器 INKEE 金乌 | `inkee_gc` · `40` | 公司 ID `004E`，AD `FF`，非零亮度的 CCT 脉冲按序先发色温再发亮度 | 仅广播。扫描到控制报文不代表灯具确认，Bleak 网关无法发送 ADV。参见 [GC150 免拆实验](../research/x3pro_gc150/README.md) |
+
+表中掩码均为十六进制。`godox_24g` 的 `01` 保留给机内 2.4 GHz 路径，`all_ble` 为 `7E`，`all` 为 `7F`。未指定步骤品牌时继承 B0 的掩码，整份程序省略 `global_config` 时沿用 `all_ble`。PC 与协处理器按品牌分配给连接的灯具，Mesh 目的地址由网络配置指定。逐灯组绑定属于 CORE 外挂工程。
+
+## 串口与编程协议
+
+USART2 使用 115200 8N1。普通帧为 `F0 CMD LEN PAYLOAD CRC8`，多字节数值按小端序。CRC-8/MAXIM-DOW 覆盖从 `F0` 到载荷末尾。扩展帧载荷最多 16 字节，整帧最多 20 字节。接收端按方向区分数据与两字节 `F0 CMD` ACK。ACK 仅表示收帧，无法证明程序已提交或灯已执行。
 
 | CMD | 方向 | `LEN` | 载荷布局 | 功能说明 |
 |---|---|---|---|---|
 | `0xB0` | Host → U5 | `2..4` | `[enable:1][brand_mask:1]([sync_mode:1]([fl_mode:1]))` | 全局使能 (`bit0`=时间轴, `bit1`=闪光同步, `bit2`=UART推送, `bit3`=LED_ONLY静音氙气) 与目标品牌掩码 |
-| `0xB1` | Host → U5 | `6` | `[brand_mask:1][ch_grp:1][power_on:1][dim:1][cct:1][mode:1]` | 实时常亮灯控制（`bit0` 走原生 2.4G，`enable&4` 同步吐出 `0xBA step=0xFF`） |
-| `0xB2` | Host → U5 | `6` | `[hue:u16le][sat:1][fx_grp:1][fx_sub:1][single_flash_trig:1]` | 实时 HSI/FX 参数更新，或 `single_flash_trig!=0` 立即软件触发单次闪光同步 (`0xB8`) |
+| `0xB1` | Host → U5 | `6` | `[brand_mask:1][ch_grp:1][power_on:1][dim:1][cct:1][mode:1]` | 实时常亮灯控制（掩码 `bit0` 走原生 2.4G，`enable&4` 启用时上报 `0xBA step=0xFF`） |
+| `0xB2` | Host → U5 | `6` | `[hue:u16le][sat:1][fx_grp:1][fx_sub:1][single_flash_trig:1]` | 实时 HSI/FX 参数更新，或 `single_flash_trig!=0` 请求单次闪光同步 (`0xB8`) |
 | `0xB3` | Host → U5 | `12..14` | `[step_idx:1][brand_mask:1][gid:1][mode:1][dim:1][cct:1][hue:u16le][sat:1][dur_ticks:u16le][flags:1]([fx_grp:1]([fx_sub:1]))` | 写 16 步时间轴条目（`dur_ticks = ms / 5`，`flags: bit0=fade, bit1=wait_trig`） |
-| `0xB4` | Host → U5 | `1..4` | `[op:1]([preset_id:1]([loop_cnt:1]([total_steps:1])))` | 时间轴控制：`0=STOP, 1=PLAY, 2=PAUSE, 3=LOAD_PRESET_STOP, 4=LOAD_PRESET_PLAY` |
+| `0xB4` | Host → U5 | `1..4` | `[op:1]([preset_id:1]([loop_cnt:1]([total_steps:1])))` | 时间轴控制 `0=STOP, 1=PLAY, 2=PAUSE, 3=LOAD_PRESET_STOP, 4=LOAD_PRESET_PLAY` |
 | `0xB5` | Host → U5 | `7..8` | `[pulse_ticks:u16le][peak_dim:1][peak_cct:1][base_dim:1][base_cct:1][flags:1]([sync_gid:1])` | 闪光同步参数配置（`pulse_ticks = ms / 5`） |
 | `0xB6` | Host → U5 | `0..1` | `([query_type:1])` | 查询状态 → 触发 STM32U5 回报 `0xF0 0xB9` 遥测帧 |
 | `0xB8` | U5 → Host | `9` | `[fire_cmd:1][phase:1][brand_mask:1][gid:1][dim:1][cct:1][pulse_ticks:u16le][mode:1]` | 快门同步脉冲异步推送（`phase=1` 峰值上升沿，`phase=0` 脉宽到期基线回暗） |
 | `0xB9` | U5 → Host | `12` | `[ver_code:1][enable:1][brand_mask:1][sync_mode:1][tl_state:1][preset_id:1][cur_step:1][total_steps:1][fl_mode:1][focus_grp:1][fire_count:1][tx_seq:1]` | STM32U5 扩展引擎遥测状态回复 |
-| `0xBA` | U5 → Host | `12` | `[step_idx:1][brand_mask:1][gid:1][mode:1][dim:1][cct:1][hue:u16le][sat:1][fx_grp:1][fx_sub:1][flags:1]` | 时间轴步进 (`step_idx=0..15`) 或实时控灯 (`step_idx=0xFF`) 三品牌广播帧 |
+| `0xBA` | U5 → Host | `12` | `[step_idx:1][brand_mask:1][gid:1][mode:1][dim:1][cct:1][hue:u16le][sat:1][fx_grp:1][fx_sub:1][flags:1]` | 时间轴步进 (`step_idx=0..15`) 或实时控灯 (`step_idx=0xFF`) 五品牌控灯事件 |
+| `0xBB` | 组属性镜像 | `4` | `[gid][prop_key][prop_val][flags]` | A9 单组或全组属性，或 D5 全局短命令。D8 为常亮，C3 为闪光 |
+| `0xBC` | CORE 双向 | `4/5/7/8` | `[op][gid][slot][policy]([mask]([mesh_dst:u16le]([flags])))` | 绑定槽 0..7。QUERY 请求可查全部槽，带扩展字段的 QUERY 是回复，解码后保留省略字段 |
+| `0xBD` | Host → U5 | `4/8/11/16` | `[tag][data…]` | [v1 独立色温](examples/split_cct.md) 的实时控制、逐步暂存、提交和脉冲配置 |
 
-### 2.2 五品牌常亮灯与快门闪光同步机制一览
+- 可寻址组为 `00..0F` 和全组 `50`。`FF` 表示未绑定，未知组不扩大为全组。BD 只写单组。亮度和饱和度取 0..100，色相取 0..360，常亮色温 1800..10000 K 按百 K 编码。独立闪光色温可填 0 保持原值或指定整百 K。B8/BA 对外携带 D8，独立 C3 通过 2.4 GHz 发送。
+- 时间轴按索引 0..N−1 依次写入 1..16 步。步长及脉宽为 1..65535 个 5 ms 节拍。`loop_count` 为 1..254 轮或 255 无限循环，仿真对无限循环仅预览一轮。普通 PLAY 从暂停点继续，停止或关闭时间轴使能会清除光标。
+- `wait_shutter_trigger` 先应用当前步，再等待触发。它优先于 `fade`。同组、同掩码、同为 CCT 或同为 HSI、起止亮度非零且新步至少 400 ms 时，渐变按四个等分点更新，色相走短弧。其余步骤直接切到目标值。
+- 快门上升沿保存该次脉冲的组、品牌、时长及回落参数，回落前暂停时间轴。BD 暂存期间相邻命令间隔达到 2 秒或收到 C1 重新握手时失效，需从开始帧重新上传。普通 B3 写入不提供整组事务保证，中断后应先停止，再从第 0 步重传。
 
-| 品牌协议 | 传输通道 | 校验与加密 | 快门同步脉冲 (`0xF0 0xB8`) 策略 | 灯光编程 (`0xF0 0xBA`) 特色能力 |
-|---|---|---|---|---|
-| **Godox** | SIG Mesh Proxy (`0x1828/2ADD`) + **ADV Bearer (`AD Type 0x2A`)** | AES-128 CCM/CMAC + `CRC-8/MAXIM-DOW` | **V3 `0xF7` 硬件单次闪光触发 (`trigger=0x01` 待命 / `0x02` 开火)** + V2 `0xF0` 单包极速广播 | 完整支持 `FE/F0/F1/F2/F3/F4/F5/F7/F8/F9/FA/FC/FD` + 原生色块编程 `0x0E`/`0x0F`/`0x10` |
-| **智云 Zhiyun** | ZYBL 明文 GATT (`0xFEE9`, `d44bc439-...00/01`) | 无加密 + `CRC-16/XMODEM` (小端，仅算 Body) | 暗态预置 CCT (`0x1002`) + 触发瞬间单发 **19B `0x1001` 亮度脉冲** | 完整覆盖 3 套 Profile (`PL103`/`X100&M20C`/`Mesh SDK`) + `0x1001..0x100B` + `0x0A01/02` |
-| **斯丹德 Sidande** | 新协议 SIS (`0xA002/C304/C305`)；旧协议 Nor_Photo (`6E400001/02`) | SIS: `CRC-16/MODBUS` (LE, 不含 `55 AA`)；Nor: 6B XOR | `55 AA` `Cmd 0x01` 5B/13B 瞬态亮度脉冲与基线恢复 | 修复官方 JS **`hue=256` 编码 Bug** (`01 00`)；全 9 组 FX；`FS/LCP` 彩虹/流光自定义 **1~24Hz 高频频闪**；MY/MIC/STA |
-| **爱图仕 / Amaran** (`BrandMask=0x20`) | SIG Mesh Proxy (`0x1828/2ADD/2ADE`) + **ADV Bearer (`0x2A`)** | AES-128 CCM/CMAC + Telink 4B-MIC Proxy Config + 10B Sum8 | 暗态预置 CCT (`0x82`) + 触发瞬间单发 11B 非分片 **`0x8F` 纯亮度脉冲** (0.1% 精度) | 原生支持 **Pano 60c** 等 RGBWW 全彩 (`2300–10000K` + G/M `-10..+10` + HSI `0..360°`)，Beacon 自动同步 IV Index，支持从 Amaran Desktop `amaran.db` 只读一键导入 NetKey/AppKey |
-| **影器 / INKEE 金乌** (`BrandMask=0x40`) | **无连接 BLE 广播 (`AD 0xFF`, CompanyID `0x004E`)** | 固定头 `7F 6D 3F 65` + `seq` + `05` + `uuid[3]` + `grp` + `cmd` + `data[5]` (20B AD PDU) | 零 GATT 建连开销：上升沿直发 **`0x46` CCT + `0x43` 亮度峰值**，下降沿单包 **`0x43=0`** 极速回暗 | 原生覆盖 **GC30 / GC60 / GC150 / GCA12 / GCA20U / GCA30C / CC700**，开机 10 秒内 `0x10` 配对绑定，支持 `0–150%` 超频亮度、`2700–6500K` (`(K-2700)//38`)、HSI `0..360°`、FX 与 Turbo 模式 |
+## 重复包、回传和连接恢复
 
----
+`GatewaySession` 与 `x3p_filter_uplink` 在校验帧后，按命令字比较**上一次接受的完整载荷**。B8 在 20 ms 内、BA 在 5 ms 内、B9/BB/BC 在 100 ms 内丢弃相同副本。相反的脉冲边沿、不同组、不同步骤或新遥测序号可立即通过。B6 的 ACK 清除上一条 B9，BC 查询请求每次都处理，槽回复不会再触发查询。B8 与 BA 没有事务 ID，因此窗口是防抖约定，无法判定窗口外的迟到重发。
 
-## 三、快速上手
+| 路径 | 处理方式 |
+|---|---|
+| `gateway.py` + `live_gateway.py` | 同一灯具串行写，不同灯具并发。启动时扫描一次，对已发现的地址重连。断开后丢弃半帧、旧回调和待发送的剩余上传帧，不自动重发已开始的试闪或程序。灯具通知按连接去重，只显示状态，不回写控制通道 |
+| [ESP32-C3 / S3 协处理器](esp32_coprocessor/README.md) | `FEC7` 每次只接收一个完整、合法的下行帧。B8/BA 经 `bridge_dispatch.c` 生成报文。最多 4 个 GATT 灯具连接，优先用 Mesh Proxy，无可用 Proxy 时尝试广播。各广播品牌只保留最近一批待发报文。重连时旧任务不能写入新连接 |
+| [CORE-ESP32-C3 外挂](core_esp32c3_dongle/README.md) | 独立的绑定与本地控制工程。连接 X3 时由 U5 执行程序，B8/BA 驱动灯具。脱机时由本地引擎处理支持的命令。BB/BC 在本地处理，BD 需转发给支持它的 U5 |
 
-### 3.1 轨道 A：离线全流程仿真（零硬件、零第三方依赖）
-```powershell
-python ble_bridge\gateway.py --simulate
-```
-该命令将依次演示：
-1. 读取 `examples/sample_timeline_16step.json` 并编译为 22 条标准 X3 Pro `0xF0 0xB0/B5/B4/B3/B2/B6` 下发帧（全部通过 MCU 流式解析器与 `LEN<=16` 检查）；
-2. 模拟 X3 Pro 触发快门发出 `0xF0 0xB8` 上升沿/下降沿脉冲，并发生成Godox Mesh Proxy/ADV `0x2A`（含加密与反向解密核验）、智云 19B ZYBL 闪光帧、斯丹德 `55 AA` SIS 与 Nor_Photo 脉冲帧；
-3. 模拟 X3 Pro 16 步时间轴调度器依次回放 16 条 `0xF0 0xBA` 帧并实时扇出三品牌 BLE 报文。
+两套 Mesh 的网络参数与序号各自独立。断连不会重置序号，同一 IV 的 24 位序列耗尽后停止该网络发送。`TriBrandConfig` 和 `x3p_bridge_init` 内为测试网络，真实使用需配置已获授权的网络、目标地址及有效的序号和 IV 状态。示例没有跨进程或断电的序号持久化。
 
-### 3.2 编译自定义灯光编程 JSON 为 X3 Pro 下发指令序列
-```powershell
-python ble_bridge\gateway.py compile ble_bridge\examples\sample_timeline_16step.json --out frames.hex
-```
+## 实机入口与验证边界
 
-### 3.3 轨道 A：实机 BLE / 串口网关模式
-需先安装可选依赖：
-```powershell
-python -m pip install bleak pyserial
-```
-然后扫描并启动实机网关（未安装依赖时脚本会给出友好提示而不会崩溃）：
-```powershell
-# 扫描周围Godox / 智云 / 斯丹德常亮灯与 X3 Pro
-python ble_bridge\gateway.py scan --timeout 6
+扫描与实时网关使用可选依赖 `bleak`，串口方式还需 `pyserial`。以下命令会访问硬件。`run` 不带 `--program` 时只监听并转发，附加 `--program 文件名` 会下发程序。16 步示例开启了自动播放和手动试闪，首次联调可选只装入的双色温示例。
 
-# 启动串口或 BLE 实时网关并下发 16 步灯光编程脚本
-python ble_bridge\gateway.py run --serial COM3 --program ble_bridge\examples\sample_timeline_16step.json
+```sh
+python ble_bridge/gateway.py scan --timeout 6
+python ble_bridge/gateway.py run --serial /dev/ttyUSB0
+python ble_bridge/gateway.py run --x3pro-ble "设备地址或UUID"
 ```
 
-### 3.4 轨道 B：ESP32-C3 / ESP32-S3 蓝牙协处理器
-详见 [esp32_coprocessor/README.md](esp32_coprocessor/README.md) 获取完整 4 线接线图、LDO 供电规范、ESP-IDF v5.x 编译烧录步骤与实机排错清单。
+离线回归需要主机 C 编译器和仓库 `requirements-firmware.txt` 的依赖。将 `riscv32-esp-elf-gcc` 与 `xtensa-esp32s3-elf-gcc` 放到 PATH。五版登记底包按 `devices/<机型>/firmware/<文件名>` 存放，LED 验证器支持 `GODOX_DATA_DIR`、仓库内登记路径或 `.local/inputs`，并校验 SHA-256。
 
----
-
-## 四、运行端到端全量测试套件
-
-```powershell
-python ble_bridge\tests\test_e2e.py -v
+```sh
+python keypatch/verify_x3pro_led_prog.py --engine-only
+python keypatch/verify_x3pro_led_prog.py --no-output
+python keypatch/verify_x3pro_split_program.py -v
+python ble_bridge/tests/test_e2e.py -v
 ```
 
-测试套件完整覆盖：
-- `CRC-8/MAXIM-DOW` 与原版 `X3pro_C_v1.22_app.bin @ 0x080B2074` 256B 查找表逐字节复核；
-- X3 Pro 原版命令 (`0xA0/A1/C1/E1`) + 全部扩展命令 (`0xB0..0xBA`) + `LEN<=16` 红雷 #4 拦截 + 流式粘包/拆包/坏 CRC/2B ACK 压测；
-- Godox 7/7 加密 Mesh 抓包 PDU + `0xF7` 单次闪光 + `0x0E/0x0F/0x10` 原生序列编程 + ADV `0x2A`；
-- 智云 8/8 实机 MOLUS G60 抓包帧 + 3 套 Profile + 流式分片恢复；
-- 斯丹德全 9 组黄金向量（含 `hue=256` 修复、1~24Hz 自定义频闪、MY/MIC/STA、心跳 `0x30`、Nor_Photo）；
-- 完整离线网关仿真与 CLI 编译；
-- **ESP32 C99 源码真编译交叉验证**：主机 MSVC `cl.exe` 编译 DLL 通过 `ctypes` 逐字节对拍所有黄金向量（含纯 C99 AES-CCM 7/7 Godox加密 Mesh PDU！）+ `riscv32-esp-elf-gcc` / `xtensa-esp32s3-elf-gcc` `-std=c99 -Wall -Wextra -Werror` 严格零警告交叉编译验证；
-- **终极三端真字节流闭环联调 (`test_unicorn_stm32_to_gateway_and_c99_loopback`)**：使用 Unicorn 直接加载实机补丁固件 `keypatch/out/led_prog/X3pro_C_v1.22_app_ledprog.bin`，将 `x3pro_uart` 生成的 `0xB0..0xB6` 真实串口字节流灌入 STM32U5 `BLE_Task` 并调用 `RF_Send2B(0x09)` 触发快门，截获 STM32U5 机器码真实吐出的全部 `0xB8/0xB9/0xBA` 原始字节流，原封不动同时喂给 Python `gateway.py` 与 MSVC 编译的 ESP32 C99 DLL，断言三品牌输出帧全部反向解密通过且 Python 与 C99 逐字节 100% 一致！
+`--engine-only` 验证五版新生成的指令，不需要底包。`--no-output` 验证登记底包、补丁叠加和容器，不写镜像。单独的双色温测试需要能在其登记位置找到底包，才能覆盖完整接收路径。核对所有测试的跳过项及两套编译器是否可用。
+
+端到端套件包含捕获向量、逐字段边界、分片恢复、断连及回传、跨五版的 Unicorn 串口输出，以及宿主 C99 与 Python 实际生成的灯具报文逐字节对拍。16 步示例逐条比较五版的事件时间和 93 条上行帧，仅统一 B9 机型字节。交叉编译检查纯 C99 模块，`app_main.c` 用 NimBLE/ESP-IDF 接口桩做语法检查。macOS / Linux 还在宿主机执行 [GATT 与广播回退用例](tests/peer_delivery.c)，覆盖 MTU 受限、重连时句柄复用及分片中断。完整 IDF 链接、原装模块透传、灯具配网和状态通知、无线延迟及短脉冲是否可见仍需实机验证。

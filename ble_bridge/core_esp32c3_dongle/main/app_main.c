@@ -727,7 +727,10 @@ static void usb_cli_task(void *param) {
                 uint32_t prev_err = bin_parser.crc_errors + bin_parser.invalid_bytes;
                 if (x3p_uart_parser_feed_byte(&bin_parser, b, &bin_frame)) {
                     in_bin_frame = false;
-                    ble_engine_handle_host_cmd_frame(&bin_frame, false, true);
+                    x3_uart_stats_t stats = {0};
+                    dongle_get_uart_stats(&stats);
+                    bool bridge = dongle_get_mode() == DONGLE_MODE_X3_TYPEC || stats.x3_online;
+                    if (!ble_engine_handle_host_cmd_frame(&bin_frame, false, bridge)) continue;
                     uint8_t ack[2];
                     size_t an = x3p_uart_encode_ack(bin_frame.cmd, ack, sizeof(ack));
                     if (an > 0U) {

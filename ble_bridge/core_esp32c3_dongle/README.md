@@ -15,6 +15,12 @@
   - `GPIO6` / `GPIO7`：备用排针 `UART1 TX/RX`（在 PC USB 模式下同时监听排针飞线）
   - `GPIO18` (D-) / `GPIO19` (D+)：原生 USB-Serial/JTAG <-> X3 模式硬件 `UART1_RX` / `UART1_TX` (115200 8N1)
 
+## 与 X3 的命令分工
+
+Type-C 直连或近期收到 X3 串口帧时，USB 二进制和 BLE FEC7 将有效的 B0..B6 / BD 下行帧交给 X3，由返回的 B8/BA 驱动灯具，避免一次操作执行两次。无 X3 时本地处理 B0..B6，独立色温 BD 需要 X3 引擎。FEC7 一次写入一条完整帧，坏 CRC、截断和多帧拼接都会被拒绝。
+
+组镜像 BB 和绑定同步 BC 在本地处理。绑定组分别保存 D8 常亮色温和 C3 闪光色温，单独修改 C3 不改变常亮输出。BC 查询回复带扩展字段，不再次触发查询。本工程侧重逐灯绑定，五品牌统一事件编码和离线对拍见[桥接说明](../README.md)。
+
 ## 核心功能
 1. **双模 Type-C 防变砖机制**：上电前 3 秒强制保持 USB-Serial/JTAG；3 秒后自动检测 `usb_serial_jtag_is_connected()`，连电脑停留在 PC USB CLI，插Godox X3/充电宝自动切换 GPIO18/19 为 `UART1 (115200 8N1)` 对接 `0xF0 0xB0..0xBA` 与 `0xF0 0xC1 "GDBH-C301"`。
 2. **三品牌 BLE 5.0 双角色引擎**：100% 复用已验证的 `x3pro_bridge_proto.c` 与 `brand_ble_encoders.c`，支持扫描展示最多 16 台 BLE 设备（含未知新灯）、并发连接最多 4 台常亮灯（Godox Mesh Proxy `0x1828/0x2ADD` + `AD Type 0x2A` 无连接广播直发 + V3 `0xF7` 硬件单次闪光、智云 `0xFEE9`、斯丹德 SIS `0xA002/0xC304` & Nor_Photo `6E400001/02`），同时暴露 `0xFFF0`/`0xFEC0` Peripheral 服务 (`GDBH-C301`)。

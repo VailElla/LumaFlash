@@ -3,13 +3,13 @@
 """
 Godox X3 Pro USART2 协议编解码与流式解析器（零外部依赖纯 Python）
 ===================================================================
-100% 逐字节对齐权威基线：
+协议与离线对拍基线
 1. 原版 STM32U599/5A9 固件（X3pro_C_v1.22 @ 0x08021D60/0x08021E38/0x08021F18/0x080B2074）：
    - 物理接口：USART2 (PA2 TX / PA3 RX, 115200 bps, 8N1, 无流控) + PC3 (BLE_EN) + PA1 (EXTI1 TRIG)
    - 通用帧格式：[0xF0] [CMD] [LEN] [PAYLOAD: LEN bytes] [CRC8_MAXIM_DOW]
      * CRC-8/MAXIM-DOW（反射多项式 0x8C，初值 0x00）覆盖 frame[0 : 3 + LEN]
    - 2 字节 ACK 短帧：[0xF0] [CMD]（无 LEN 与 CRC）
-2. STM32U5 全 5 版原位补丁固件权威线格式（keypatch/x3pro_led_prog.py，经 Unicorn 173/173 验证）：
+2. STM32U5 五版补丁（keypatch/x3pro_led_prog.py）与桥接扩展
    - 红雷 #4 硬限：所有扩展命令 0xB0..0xBF 严格保证 LEN <= 16（总帧长 <= 20B < 22B rx_buf 上限）
    - 下行 (Host -> U5)：
        * 0xB0 (LEN=2..4):   [enable:1][brand_mask:1]([sync_mode:1]([fl_mode:1]))
@@ -21,6 +21,7 @@ Godox X3 Pro USART2 协议编解码与流式解析器（零外部依赖纯 Pytho
        * 0xB5 (LEN=7..8):   [pulse_ticks:u16le][peak_dim:1][peak_cct:1][base_dim:1][base_cct:1]
                             [flags:1]([sync_gid:1])
        * 0xB6 (LEN=0..1):   ([query_type:1]) -> 主循环异步回复 0xF0 0xB9
+       * 0xBD (LEN=4/8/11/16): 独立色温请求，标记见 BDLighting / BDTimeline
    - 上行 (U5 -> Host/BLE)：
        * 0xB8 (LEN=9):      [fire_cmd:1][phase:1][brand_mask:1][gid:1][dim:1][cct:1]
                             [pulse_ticks:u16le][mode:1]
@@ -28,6 +29,7 @@ Godox X3 Pro USART2 协议编解码与流式解析器（零外部依赖纯 Pytho
                             [cur_step:1][total_steps:1][fl_mode:1][focus_grp:1][fire_count:1][tx_seq:1]
        * 0xBA (LEN=12):     [step_idx:1][brand_mask:1][gid:1][mode:1][dim:1][cct:1]
                             [hue:u16le][sat:1][fx_grp:1][fx_sub:1][flags:1]
+   - 组属性镜像 0xBB 与 CORE 绑定同步 0xBC 见 BBGroupPropMirror / BCGroupBindSync。
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ if _core.is_dir() and str(_core) not in sys.path:
 import radio_values as radio  # noqa: E402
 
 # =============================================================================
-# 1. 协议常量与枚举（与 keypatch/x3pro_led_prog.py 100% 同步）
+# 1. 协议常量与枚举（另见 keypatch/x3pro_led_prog.py 与 CORE 桥接扩展）
 # =============================================================================
 
 X3PRO_UART_BAUD = 115200
@@ -72,7 +74,7 @@ class X3ProCmd(IntEnum):
     LEGACY_STATE = 0xE0           # 死代码桩 / 0xFEC8 心跳
     MODULE_CTRL = 0xE1            # U5->BLE: 0x05=重置绑定, 0x06=查询名称；BLE->U5: 2B ACK (F0 E1)
 
-    # --- STM32U5 / X3 实装扩展指令 0xB0..0xBC ---
+    # --- STM32U5 与桥接扩展指令 0xB0..0xBD ---
     GLOBAL_ENABLE_MODE = 0xB0     # Host->U5 (LEN=2..4):   全局使能与模式
     REALTIME_LIGHT_CTRL = 0xB1    # Host->U5 (LEN=6):      实时常亮灯控制
     REALTIME_HSI_FX_FLASH = 0xB2  # Host->U5 (LEN=6):      实时 HSI / FX / 单次闪光触发
@@ -85,7 +87,7 @@ class X3ProCmd(IntEnum):
     EVENT_TIMELINE_DRIVE = 0xBA   # U5->Host (LEN=12):     步进/实时广播帧（step_idx=0..15 或 0xFF）
     SPLIT_LIGHTING = 0xBD         # Host->U5, versioned independent D8 and C3
     GROUP_PROP_MIRROR = 0xBB      # U5->Host (LEN=4):      引闪器 2.4G 组属性/全局短命令实时镜像
-    GROUP_BIND_SYNC = 0xBC        # BiDir    (LEN=4..8):   引闪器组别 ↔ 蓝牙灯具双向绑定同步
+    GROUP_BIND_SYNC = 0xBC        # BiDir    (LEN=4/5/7/8):   引闪器组别 ↔ 蓝牙灯具双向绑定同步
 
 
 class GroupPropFlags(IntFlag):
@@ -279,6 +281,18 @@ def _is_ext_cmd(cmd: int) -> bool:
     return 0xB0 <= cmd <= 0xBF
 
 
+def _uint(value: int, maximum: int = 255) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= maximum:
+        raise ValueError(f"Expected an integer in 0..{maximum}, got {value!r}")
+    return value
+
+
+def _checked(command):
+    """Use the encoder's field checks on received wire data, including optional fields."""
+    command.to_payload()
+    return command
+
+
 def _validate_cct_100k(cct_100k: int, *, allow_zero: bool = True) -> None:
     if cct_100k == 0 and allow_zero:
         return
@@ -292,9 +306,9 @@ def _validate_cct_100k(cct_100k: int, *, allow_zero: bool = True) -> None:
 
 def kelvin_to_cct_100k(kelvin: int) -> int:
     """开尔文转 X3 Pro 100K 编码（1800..10000 -> 0x12..0x64）。"""
-    val = int(round(kelvin / 100.0))
-    _validate_cct_100k(val, allow_zero=False)
-    return val
+    if _uint(kelvin, 10000) < 1800:
+        raise ValueError("Expected 1800..10000 K")
+    return round(kelvin / 100)
 
 
 def cct_100k_to_kelvin(cct_100k: int) -> int:
@@ -303,7 +317,9 @@ def cct_100k_to_kelvin(cct_100k: int) -> int:
 
 def ms_to_ticks(ms: int) -> int:
     """毫秒转 STM32U5 5ms 节拍数（最少 1 tick）。"""
-    return max(1, int(round(ms / float(X3PRO_TICK_MS))))
+    if not _uint(ms, 65535 * X3PRO_TICK_MS):
+        raise ValueError("Duration must be positive")
+    return max(1, round(ms / X3PRO_TICK_MS))
 
 
 def ticks_to_ms(ticks: int) -> int:
@@ -473,7 +489,7 @@ class B0GlobalConfig:
     fl_mode: Optional[int] = 0xFF
 
     def to_payload(self) -> bytes:
-        buf = bytearray([self.enable & 0xFF, self.brand_mask & 0xFF])
+        buf = bytearray([_uint(self.enable, 15), _uint(self.brand_mask, 127)])
         if self.sync_mode is not None:
             if self.sync_mode not in tuple(FlashSyncMode):
                 raise ValueError(f"sync_mode 越界: {self.sync_mode}")
@@ -495,7 +511,7 @@ class B0GlobalConfig:
             raise ValueError(f"0xB0 payload 长度须为 2..4，实际 {len(payload)}")
         sync_mode = payload[2] if len(payload) >= 3 else None
         fl_mode = payload[3] if len(payload) >= 4 else None
-        return cls(enable=payload[0], brand_mask=payload[1], sync_mode=sync_mode, fl_mode=fl_mode)
+        return _checked(cls(enable=payload[0], brand_mask=payload[1], sync_mode=sync_mode, fl_mode=fl_mode))
 
 
 @dataclass(frozen=True)
@@ -528,7 +544,7 @@ class B1RealtimeLightCtrl:
             raise ValueError(f"mode 越界: {self.mode}")
         return struct.pack(
             "<BBBBBB",
-            self.brand_mask & 0xFF,
+            _uint(self.brand_mask, 127),
             self.ch_grp & 0xFF,
             self.power_on,
             self.dim,
@@ -543,7 +559,7 @@ class B1RealtimeLightCtrl:
     def from_payload(cls, payload: bytes) -> "B1RealtimeLightCtrl":
         if len(payload) != 6:
             raise ValueError(f"0xB1 payload 必须为 6 字节，实际 {len(payload)}")
-        return cls(*struct.unpack("<BBBBBB", payload))
+        return _checked(cls(*struct.unpack("<BBBBBB", payload)))
 
 
 @dataclass(frozen=True)
@@ -568,9 +584,9 @@ class B2RealtimeHsiFxFlash:
             "<HBBBB",
             self.hue & 0xFFFF,
             self.sat & 0xFF,
-            self.fx_grp & 0xFF,
-            self.fx_sub & 0xFF,
-            self.single_flash_trig & 0xFF,
+            _uint(self.fx_grp),
+            _uint(self.fx_sub),
+            _uint(self.single_flash_trig),
         )
 
     def encode(self) -> bytes:
@@ -580,7 +596,7 @@ class B2RealtimeHsiFxFlash:
     def from_payload(cls, payload: bytes) -> "B2RealtimeHsiFxFlash":
         if len(payload) != 6:
             raise ValueError(f"0xB2 payload 必须为 6 字节，实际 {len(payload)}")
-        return cls(*struct.unpack("<HBBBB", payload))
+        return _checked(cls(*struct.unpack("<HBBBB", payload)))
 
 
 @dataclass(frozen=True)
@@ -628,7 +644,7 @@ class B3TimelineWriteStep:
         base = struct.pack(
             "<BBBBBBHBHB",
             self.step_idx,
-            self.brand_mask & 0xFF,
+            _uint(self.brand_mask, 127),
             self.gid & 0xFF,
             self.mode,
             self.dim,
@@ -636,13 +652,13 @@ class B3TimelineWriteStep:
             self.hue & 0xFFFF,
             self.sat,
             self.dur_ticks & 0xFFFF,
-            self.flags & 0xFF,
+            _uint(self.flags, 3),
         )  # 12 bytes
         if length == 12:
             return base
         if length == 13:
-            return base + bytes([self.fx_grp & 0xFF])
-        return base + bytes([self.fx_grp & 0xFF, self.fx_sub & 0xFF])
+            return base + bytes([_uint(self.fx_grp)])
+        return base + bytes([_uint(self.fx_grp), _uint(self.fx_sub)])
 
     def encode(self, *, length: int = 14) -> bytes:
         return encode_frame(X3ProCmd.TIMELINE_WRITE_STEP, self.to_payload(length=length))
@@ -654,7 +670,7 @@ class B3TimelineWriteStep:
         step_idx, bmask, gid, mode, dim, cct, hue, sat, dur, flags = struct.unpack_from("<BBBBBBHBHB", payload, 0)
         fx_grp = payload[12] if len(payload) >= 13 else 0
         fx_sub = payload[13] if len(payload) >= 14 else 0
-        return cls(step_idx, bmask, gid, mode, dim, cct, hue, sat, dur, flags, fx_grp, fx_sub)
+        return _checked(cls(step_idx, bmask, gid, mode, dim, cct, hue, sat, dur, flags, fx_grp, fx_sub))
 
 
 @dataclass(frozen=True)
@@ -680,7 +696,7 @@ class B4TimelineCtrl:
                 raise ValueError(f"preset_id 须为 0..3 或 0xFF，实际 {self.preset_id}")
             buf.append(self.preset_id & 0xFF)
             if self.loop_cnt is not None:
-                buf.append(self.loop_cnt & 0xFF)
+                buf.append(_uint(self.loop_cnt))
                 if self.total_steps is not None:
                     if not (0 <= self.total_steps <= 16):
                         raise ValueError(f"total_steps 须为 0..16，实际 {self.total_steps}")
@@ -698,7 +714,7 @@ class B4TimelineCtrl:
         preset_id = payload[1] if len(payload) >= 2 else None
         loop_cnt = payload[2] if len(payload) >= 3 else None
         total_steps = payload[3] if len(payload) >= 4 else None
-        return cls(op=op, preset_id=preset_id, loop_cnt=loop_cnt, total_steps=total_steps)
+        return _checked(cls(op=op, preset_id=preset_id, loop_cnt=loop_cnt, total_steps=total_steps))
 
 
 @dataclass(frozen=True)
@@ -736,7 +752,7 @@ class B5FlashSyncConfig:
             self.peak_cct_100k,
             self.base_dim,
             self.base_cct_100k,
-            self.flags & 0xFF,
+            _uint(self.flags, 1),
         )
         if self.sync_gid is None:
             return base
@@ -751,7 +767,7 @@ class B5FlashSyncConfig:
             raise ValueError(f"0xB5 payload 长度须为 7 或 8，实际 {len(payload)}")
         pt, pdim, pcct, bdim, bcct, fl = struct.unpack_from("<HBBBBB", payload, 0)
         gid = payload[7] if len(payload) == 8 else None
-        return cls(pt, pdim, pcct, bdim, bcct, fl, gid)
+        return _checked(cls(pt, pdim, pcct, bdim, bcct, fl, gid))
 
 
 @dataclass(frozen=True)
@@ -762,7 +778,7 @@ class B6QueryStatus:
     def to_payload(self) -> bytes:
         if self.query_type is None:
             return b""
-        return bytes([self.query_type & 0xFF])
+        return bytes([_uint(self.query_type)])
 
     def encode(self) -> bytes:
         return encode_frame(X3ProCmd.QUERY_STATUS, self.to_payload())
@@ -796,18 +812,21 @@ class B8EventFlashPulse:
 
     def __post_init__(self):
         radio.Group.from_wire(self.gid).address()
-
-    def to_payload(self) -> bytes:
+        _uint(self.brand_mask, 127)
+        if self.mode not in (LightMode.OFF, LightMode.CCT) or not 1 <= self.pulse_ticks <= 65535:
+            raise ValueError("Invalid pulse mode or duration")
         if self.phase not in (0, 1):
             raise ValueError(f"phase 必须为 0 或 1，实际 {self.phase}")
         if not (0 <= self.dim <= 100):
             raise ValueError(f"dim 越界: {self.dim}")
         _validate_cct_100k(self.cct_100k, allow_zero=True)
+
+    def to_payload(self) -> bytes:
         return struct.pack(
             "<BBBBBBHB",
-            self.fire_cmd & 0xFF,
+            _uint(self.fire_cmd),
             self.phase,
-            self.brand_mask & 0xFF,
+            _uint(self.brand_mask, 127),
             self.gid & 0xFF,
             self.dim,
             self.cct_100k & 0xFF,
@@ -848,18 +867,9 @@ class B9TelemetryStatus:
     def to_payload(self) -> bytes:
         return struct.pack(
             "<12B",
-            self.ver_code & 0xFF,
-            self.enable & 0xFF,
-            self.brand_mask & 0xFF,
-            self.sync_mode & 0xFF,
-            self.tl_state & 0xFF,
-            self.preset_id & 0xFF,
-            self.cur_step & 0xFF,
-            self.total_steps & 0xFF,
-            self.fl_mode & 0xFF,
-            self.focus_grp & 0xFF,
-            self.fire_count & 0xFF,
-            self.tx_seq & 0xFF,
+            _uint(self.ver_code), _uint(self.enable), _uint(self.brand_mask), _uint(self.sync_mode),
+            _uint(self.tl_state), _uint(self.preset_id), _uint(self.cur_step), _uint(self.total_steps),
+            _uint(self.fl_mode), _uint(self.focus_grp), _uint(self.fire_count), _uint(self.tx_seq),
         )
 
     def encode(self) -> bytes:
@@ -894,8 +904,11 @@ class BAEventTimelineDrive:
 
     def __post_init__(self):
         radio.Group.from_wire(self.gid).address()
-
-    def to_payload(self) -> bytes:
+        _uint(self.brand_mask, 127)
+        _uint(self.flags, 3)
+        _uint(self.mode, 3)
+        _uint(self.fx_grp)
+        _uint(self.fx_sub)
         if not (0 <= self.step_idx <= 15 or self.step_idx == 0xFF):
             raise ValueError(f"step_idx 须为 0..15 或 0xFF，实际 {self.step_idx}")
         if not (0 <= self.dim <= 100):
@@ -905,18 +918,20 @@ class BAEventTimelineDrive:
             raise ValueError(f"hue 越界: {self.hue}")
         if not (0 <= self.sat <= 100):
             raise ValueError(f"sat 越界: {self.sat}")
+
+    def to_payload(self) -> bytes:
         return struct.pack(
             "<BBBBBBHBBBB",
             self.step_idx & 0xFF,
-            self.brand_mask & 0xFF,
+            _uint(self.brand_mask, 127),
             self.gid & 0xFF,
             self.mode & 0xFF,
             self.dim,
             self.cct_100k & 0xFF,
             self.hue & 0xFFFF,
             self.sat,
-            self.fx_grp & 0xFF,
-            self.fx_sub & 0xFF,
+            _uint(self.fx_grp),
+            _uint(self.fx_sub),
             self.flags & 0xFF,
         )
 
@@ -944,10 +959,25 @@ class BBGroupPropMirror:
     flags: int = 0
 
     def __post_init__(self):
-        if not self.flags & 1:
+        _uint(self.flags, 1)
+        _uint(self.gid)
+        _uint(self.prop_key)
+        _uint(self.prop_val)
+        if self.flags & GroupPropFlags.SHORT_D5:
+            if self.prop_key not in (GodoxPropKey.SHORT_LIGHTS_ON, GodoxPropKey.SHORT_LIGHTS_OFF):
+                raise ValueError("Unknown D5 short command")
+        else:
             radio.Group.from_wire(self.gid).address()
             if self.prop_key == radio.POWER:
                 radio.validate_manual(self.prop_val)
+            elif self.prop_key == GodoxPropKey.MODEL_DIM:
+                _uint(self.prop_val, 100)
+            elif self.prop_key == GodoxPropKey.MODEL_ON:
+                _uint(self.prop_val, 1)
+            elif self.prop_key in (GodoxPropKey.MODEL_CCT, GodoxPropKey.LED_CCT):
+                _validate_cct_100k(self.prop_val, allow_zero=False)
+            elif self.prop_key not in (GodoxPropKey.GRP_MODE_B1, GodoxPropKey.GRP_MODE_B2):
+                raise ValueError("Unknown mirrored A9 property")
 
     def to_payload(self) -> bytes:
         return struct.pack(
@@ -971,7 +1001,7 @@ class BBGroupPropMirror:
 @dataclass(frozen=True)
 class BCGroupBindSync:
     """
-    0xBC (BiDir, LEN=4..8):
+    0xBC (BiDir, LEN=4/5/7/8):
       [op:1(0=查,1=设,2=解绑)][gid:1][slot_idx:1][sync_policy:1]
       ([brand_mask:1][mesh_dst:u16le][flags:1])
     """
@@ -988,6 +1018,8 @@ class BCGroupBindSync:
             raise ValueError("A binding needs one group or NONE")
 
     def to_payload(self) -> bytes:
+        if self.slot_idx != 255 or self.op != GroupBindOp.QUERY:
+            _uint(self.slot_idx, 7)
         if self.op not in tuple(GroupBindOp):
             raise ValueError(f"0xBC op 越界: {self.op}")
         if self.sync_policy not in tuple(GroupSyncPolicy):
@@ -1000,10 +1032,13 @@ class BCGroupBindSync:
             self.sync_policy & 0xFF,
         )
         if self.brand_mask is not None or self.mesh_dst is not None or self.flags is not None:
-            bmask = 0 if self.brand_mask is None else (self.brand_mask & 0xFF)
-            mdst = 0 if self.mesh_dst is None else (self.mesh_dst & 0xFFFF)
-            fl = 0 if self.flags is None else (self.flags & 0xFF)
-            return base + struct.pack("<BHB", bmask, mdst, fl)
+            bmask = 0 if self.brand_mask is None else _uint(self.brand_mask, 127)
+            base += bytes([bmask])
+            if self.mesh_dst is not None or self.flags is not None:
+                mdst = 0 if self.mesh_dst is None else _uint(self.mesh_dst, 65535)
+                base += struct.pack("<H", mdst)
+            if self.flags is not None:
+                base += bytes([_uint(self.flags, 3)])
         return base
 
     def encode(self) -> bytes:
@@ -1011,13 +1046,13 @@ class BCGroupBindSync:
 
     @classmethod
     def from_payload(cls, payload: bytes) -> "BCGroupBindSync":
-        if not (4 <= len(payload) <= 8):
-            raise ValueError(f"0xBC payload 长度须为 4..8，实际 {len(payload)}")
+        if len(payload) not in (4, 5, 7, 8):
+            raise ValueError(f"0xBC payload 长度须为 4、5、7 或 8，实际 {len(payload)}")
         op, gid, slot_idx, policy = struct.unpack_from("<BBBB", payload, 0)
         brand_mask = payload[4] if len(payload) >= 5 else None
         mesh_dst = struct.unpack_from("<H", payload, 5)[0] if len(payload) >= 7 else None
         flags = payload[7] if len(payload) >= 8 else None
-        return cls(op, gid, slot_idx, policy, brand_mask, mesh_dst, flags)
+        return _checked(cls(op, gid, slot_idx, policy, brand_mask, mesh_dst, flags))
 
 
 @dataclass(frozen=True)
@@ -1204,6 +1239,10 @@ class X3ProUartParser:
                 break
 
             cmd = self._buf[1]
+            if cmd == X3PRO_FRAME_HEADER:
+                self.invalid_count += 1
+                del self._buf[0]
+                continue
 
             if self.role == "mcu" and cmd == X3ProCmd.MODULE_CTRL:
                 frames.append(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None))

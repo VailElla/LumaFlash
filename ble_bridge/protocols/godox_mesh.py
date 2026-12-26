@@ -339,6 +339,9 @@ def mesh_pack_proxy_pdus(
     ttl: int = 10,
 ) -> List[bytes]:
     """打包 GATT Proxy Network PDU 列表（自动处理 <=11B 非分片与 >11B 标准分片）。"""
+    count = 1 if len(access_payload) <= 11 else (len(access_payload) + 4 + 11) // 12
+    if not 0 <= seq <= 0x1000000 - count:
+        raise ValueError("Mesh sequence out of range for complete packet")
     enc_access = mesh_encrypt_access(access_payload, app_key, iv_index, seq, src, dst)
     if len(access_payload) <= 11:
         lowers = [enc_access]
@@ -418,6 +421,8 @@ def mesh_decrypt_network_pdu(
     plain_net = aes_ccm_decrypt(enc_key, nonce, deobf[7:], 4)
     dst = int.from_bytes(plain_net[0:2], "big")
     lower = plain_net[2:]
+    if not lower:
+        raise ValueError("Missing lower transport header")
     if lower[0] & 0x80:
         raise ValueError("Segmented Lower Transport PDU requires reassembly")
     access_payload = mesh_decrypt_access(lower, app_key, iv_index, seq, src, dst)
@@ -436,6 +441,10 @@ def mesh_decrypt_proxy_pdu(
     return mesh_decrypt_network_pdu(proxy_pdu[1:], net_key, app_key, iv_index)
 
 
+class IncompleteMeshMessage(ValueError):
+    """A complete network packet arrived but more access segments are needed."""
+
+
 def mesh_reassemble_and_decrypt_proxy_pdus(
     proxy_pdus: Sequence[bytes],
     net_key: bytes,
@@ -443,6 +452,9 @@ def mesh_reassemble_and_decrypt_proxy_pdus(
     iv_index: int,
 ) -> DecryptedMeshMessage:
     """重组并解密分片（或多包）Mesh Proxy Network PDUs。"""
+    if not proxy_pdus:
+        raise ValueError("Missing Mesh packets")
+    proxy_pdus = list(dict.fromkeys(bytes(p) for p in proxy_pdus))
     if len(proxy_pdus) == 1:
         try:
             return mesh_decrypt_proxy_pdu(proxy_pdus[0], net_key, app_key, iv_index)
@@ -453,7 +465,7 @@ def mesh_reassemble_and_decrypt_proxy_pdus(
     chunks: Dict[int, bytes] = {}
     hdr_byte = 0
     src = dst = ttl = first_seq = 0
-    seg_n_expected = -1
+    identity = None
     for pdu in proxy_pdus:
         if not pdu or pdu[0] != 0x00:
             raise ValueError("Expected Proxy Network PDU")
@@ -466,17 +478,27 @@ def mesh_reassemble_and_decrypt_proxy_pdus(
         plain_net = aes_ccm_decrypt(enc_key, nonce, deobf[7:], 4)
         dst = int.from_bytes(plain_net[0:2], "big")
         lower = plain_net[2:]
+        if ctl_ttl & 0x80 or len(lower) < 5 or not lower[0] & 0x80:
+            raise ValueError("Expected segmented Mesh access data")
         hdr_byte = lower[0] & 0x7F
         seq_zero = ((lower[1] & 0x7F) << 6) | ((lower[2] >> 2) & 0x3F)
         seg_o = ((lower[2] & 0x03) << 3) | ((lower[3] >> 5) & 0x07)
         seg_n = lower[3] & 0x1F
-        seg_n_expected = seg_n
-        if seg_o == 0:
-            first_seq = (seq & ~0x1FFF) | seq_zero
-            if first_seq > seq:
-                first_seq -= 0x2000
+        first_seq = (seq & ~0x1FFF) | seq_zero
+        if first_seq > seq:
+            first_seq -= 0x2000
+        key = (src, dst, first_seq, hdr_byte, seg_n)
+        if first_seq < 0 or (identity is not None and key != identity):
+            raise ValueError("Mixed Mesh messages")
+        identity = key
+        if seg_o > seg_n or len(lower) > 16 or (seg_o < seg_n and len(lower) != 16):
+            raise ValueError("Invalid Mesh segment bounds")
+        if seg_o in chunks and chunks[seg_o] != lower[4:]:
+            raise ValueError("Conflicting Mesh segment")
         chunks[seg_o] = lower[4:]
-    upper = b"".join(chunks[i] for i in range(seg_n_expected + 1))
+    if len(chunks) != seg_n + 1:
+        raise IncompleteMeshMessage("Missing Mesh segment")
+    upper = b"".join(chunks[i] for i in range(seg_n + 1))
     access_payload = mesh_decrypt_access(bytes([hdr_byte]) + upper, app_key, iv_index, first_seq, src, dst)
     return DecryptedMeshMessage(src=src, dst=dst, seq=first_seq, ttl=ttl, access_payload=access_payload)
 

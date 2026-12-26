@@ -96,7 +96,8 @@ typedef struct {
     uint8_t  dim;             /* 组亮度 0..100 */
     uint8_t  model_dim;       /* 造型灯/常亮底亮 0..100 (0xFF=按 dim*25% 自动推导) */
     bool     model_on;        /* 造型灯/常亮开关 */
-    uint16_t kelvin;          /* 色温 1800..10000K */
+    uint16_t kelvin;          /* 造型灯 D8，1800..10000K */
+    uint16_t flash_kelvin;    /* 仅用于组绑定的闪光 C3，0 跟随 D8 */
     uint16_t hue;             /* HSI 色相 0..360 */
     uint8_t  sat;             /* HSI 饱和度 0..100 */
     uint8_t  fx_grp;          /* FX 组 1..9 */
