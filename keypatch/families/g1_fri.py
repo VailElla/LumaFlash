@@ -6483,6 +6483,9 @@ def _verify_x1r_calls(spec, payload, key):
         cpu.sram[ptr:ptr + n] = frame[:n].ljust(n, b"\0")
 
     cpu = AvrEmu(payload, stubs={ar["read_burst_fn"]: read})
+    cpu.load_data_section(spec["x1r_ext"]["df"])
+    if any(cpu.sram[ar["sram_base"]:_x1r_bss_end(spec, True)]):
+        return False
     cpu.sram[ar["ch_ram"]] = 31
     cpu.sram[spec["id_addr"]] = 99
     plain = bytes.fromhex("D5310203")

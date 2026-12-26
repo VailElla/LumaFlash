@@ -60,6 +60,39 @@ def extend(data, extra, limit):
     return out
 
 
+def _startup_data_end(payload):
+    """Decode the G1 X1R startup copy loop, which has no panel footer."""
+    if len(payload) < 2:
+        return None
+    reset = int.from_bytes(payload[:2], "little")
+    if reset & 0xF800 != 0xC000:  # forward RJMP to the reset handler
+        return None
+    pc = 2 * (1 + (reset & 0x7FF)) + 16  # skip stack and zero-register setup
+    if pc + 26 > len(payload):
+        return None
+    # LDI r17,hi(end); X=0x2000; Z=flash source; RAMPZ=0;
+    # ELPM r0,Z+; ST X+,r0; CPI r26,lo(end); CPC r27,r17; BRNE.
+    hi, xlo, xhi, zlo, zhi, zero, out, jump, load, store, lo, cmp_hi, branch = (
+        struct.unpack_from("<13H", payload, pc)
+    )
+    if (
+        (hi & 0xF0F0, xlo, xhi, zlo & 0xF0F0, zhi & 0xF0F0)
+        != (0xE010, 0xE0A0, 0xE2B0, 0xE0E0, 0xE0F0)
+        or (zero, out, jump, load, store, lo & 0xF0F0, cmp_hi, branch)
+        != (0xE000, 0xBF0B, 0xC002, 0x9007, 0x920D, 0x30A0, 0x07B1, 0xF7D9)
+    ):
+        return None
+
+    def immediate(word):
+        return ((word >> 4) & 0xF0) | (word & 15)
+
+    source = (immediate(zhi) << 8) | immediate(zlo)
+    size = ((immediate(hi) << 8) | immediate(lo)) - 0x2000
+    if size > 0 and pc + 26 <= source < source + size <= len(payload):
+        return source + size
+    return None
+
+
 def data_end(payload):
     """The emulator has no startup copy loop. Give it the same end as the MCU."""
     if len(payload) >= FOOTER.size:
@@ -73,7 +106,7 @@ def data_end(payload):
             and (len(payload) - end) % 16 == 0
         ):
             return end
-    return len(payload)
+    return _startup_data_end(payload) or len(payload)
 
 
 def install(data, size, limit, options, program, report=None):

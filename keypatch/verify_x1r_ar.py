@@ -7,6 +7,7 @@ import unittest
 import common
 import fri
 from devices import load
+from families import panel_fri
 from families.g1_fri import AvrEmu
 
 KEY = 0x6B21
@@ -27,6 +28,7 @@ def build(name, enabled=True):
 
 def radio(spec, image):
     cpu = AvrEmu(image)
+    cpu.load_data_section((spec.get("x1r_ext") or spec["x1t_ext"])["df"])
     cpu.sram[spec["flag_addr"]] = 2
     cpu.sram[spec["ar_ext"]["ch_ram"]] = 7
     cpu.sram[spec["id_addr"]] = 37
@@ -34,6 +36,27 @@ def radio(spec, image):
 
 
 class LegacyReceiver(unittest.TestCase):
+    def test_data_copy_matches_startup(self):
+        for mount in "cns":
+            for enabled in (False, True):
+                with self.subTest(mount=mount, ar=enabled):
+                    spec, _, image = build("x1r" + mount + "_g1", enabled)
+                    start = spec["x1r_ext"]["df"]
+                    end = spec["payload_size"]
+                    work = spec["ar_ext"]["sram_base"]
+                    # Run __do_copy_data alone. Stopping before __do_clear_bss
+                    # keeps any accidental writes beyond .data visible.
+                    pc = spec["bss_cpi_addr"]
+                    actual, startup = AvrEmu(image), AvrEmu(image)
+                    for cpu in (actual, startup):
+                        cpu.sram[0x2000:] = b"\xA5" * (len(cpu.sram) - 0x2000)
+                    self.assertTrue(startup.run(pc - 36, sentinel=pc - 10), startup.stop_reason)
+                    actual.load_data_section(start)
+                    self.assertEqual(actual.sram[work:work + 49], b"\xA5" * 49)
+                    self.assertEqual(actual.sram, startup.sram)
+                    self.assertEqual(panel_fri.data_end(image), end)
+                    self.assertEqual(actual.sram[0x2000:0x2000 + end - start], image[start:end])
+
     def test_cross_mount(self):
         plain = bytes.fromhex("D5090001")
         for mount in "cns":
