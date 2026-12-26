@@ -42,7 +42,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import proii_direct, proii_fonts, proii_rx  # noqa: E402
+from families import manual_cm4, proii_direct, proii_fonts, proii_rx  # noqa: E402
 
 BASE = 0x0800C000
 ORIGINAL_SIZE = 387248
@@ -2909,30 +2909,22 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         ma.pop([0, 1, 2, 3], lr=True)
         ma.b(FN_LV_LABEL_FMT)
 
-    if unlock_1024 or overdrive_11:
-        # 2.4G RF 0xA9 远程功率处理（0x08016C02 & 0x08017C8C）：支持 0x64..0x00 与 0xFE (1.1/1)
-        ma.label("rf_rx_m_pwr_hook")
-        if overdrive_11:
-            ma.mov32(3, 0x20000000)
-            ma.cmp_i(2, 0xFE)
-            ma.bcc16("ne", "rf_norm")
-            ma.movs(1, 0)
-            ma.strb_i(1, 0, 0)          # M_power = 0 (1/1)
-            ma.movs(1, 1)
-            ma.strb_i(1, 3, OD11_FLAG_ADDR - 0x20000000)  # OD11 = 1（随后 clamp_power 校验）
-            ma.bx_lr()
-            ma.label("rf_norm")
-            ma.movs(1, 0)
-            ma.strb_i(1, 3, OD11_FLAG_ADDR - 0x20000000)  # 正常功率/OFF 清除 OD11
-        ma.strb_i(2, 0, 0)
-        ma.cmp_i(2, max_pwr)
-        ma.bcc16("ls", "rf_done")
-        ma.cmp_i(2, 0xFF)
-        ma.bcc16("eq", "rf_done")
-        ma.movs(1, max_pwr)
-        ma.strb_i(1, 0, 0)
-        ma.label("rf_done")
-        ma.bx_lr()
+    # Both RF banks use this ingress even with both extensions disabled.
+    ma.label("rf_rx_m_pwr_hook")
+    if overdrive_11:
+        ma.mov32(3, 0x20000000)
+        ma.movs(1, 0)
+        ma.cmp_i(2, 254)
+        ma.bcc16("ne", "rf_norm")
+        ma.movs(2, 0)
+        ma.movs(1, 1)
+        ma.label("rf_norm")
+        ma.strb_i(1, 3, OD11_FLAG_ADDR - 0x20000000)
+    else:
+        manual_cm4.full(ma, "rf")
+    manual_cm4.ordinary(ma, max_pwr, "rf")
+    ma.strb_i(2, 0, 0)
+    ma.bx_lr()
 
     def _emit_dec_inc(a: _ThumbAsm, can_od_lbl: int) -> None:
         # 紧贴包装原版 Dec (0x0800DC20 -> 0x0800DC26, 保留 r1=max_pwr, r4=0x20000004)
@@ -3426,12 +3418,11 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
              "TTL 主功率标签(0x20000384) 刷新恢复原版 60px 字库（避免从 1/1024 切 TTL 缺字且绝不污染左上角图标）"),
         ])
 
+    for site in (0x08016C02, 0x08017C8C):
+        resolved.append((site, _t_b_w(site, mlabels["rf_rx_m_pwr_hook"], link=True) + _t_nop_pad(10),
+                         "RF 0xA9 M 逐灯限幅，普通功率与关闭指令清除 OD"))
     if unlock_1024 or overdrive_11:
         resolved.extend([
-            (0x08016C02, _t_b_w(0x08016C02, mlabels["rf_rx_m_pwr_hook"], link=True) + _t_nop_pad(10),
-             "RF 0xA9 远程功率 #1（支持 1/1024 与 0xFE 1.1/1，普通功率清 OD11）"),
-            (0x08017C8C, _t_b_w(0x08017C8C, mlabels["rf_rx_m_pwr_hook"], link=True) + _t_nop_pad(10),
-             "RF 0xA9 远程功率 #2（支持 1/1024 与 0xFE 1.1/1，普通功率清 OD11）"),
             (0x0800FE40, _t_b_w(0x0800FE40, mlabels["t01_entry"]) + (_t_nop_pad(4) if unlock_1024 else b""),
              "get_t01 hook (1/1024 外推 / 1.1/1 缩放)"),
             (0x0800FFC4, _t_b_w(0x0800FFC4, mlabels["manual_pulse_entry"]) + (_t_nop_pad(12) if unlock_1024 else b""),
@@ -4691,7 +4682,7 @@ def _verify_8192(patched: bytes, check) -> None:
           "特殊灯头、HSS、从机 HSS 和恒色温限制生效")
     for site in (0x08016C00, 0x08017C8A):
         check(all(_query_rf_rx_power(patched, site, i) == (i, 0) for i in codes)
-              and _query_rf_rx_power(patched, site, 131) == (limit, 0)
+              and _query_rf_rx_power(patched, site, 131) == (255, 0)
               and _query_rf_rx_power(patched, site, limit, mode_flags=0x11) == (limit, 0),
               f"RF 0xA9 @0x{site:08X} 收到 101..130，含 0x80..0x82 与 HSS 限幅")
 
@@ -5087,8 +5078,11 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         _verify_8192(patched, check)
 
     # 2B. 2.4G RF 0xA9 远程功率双入口验证（0x64=1/1024, 0x5A=1/512, 0x50=1/256, 0x00=1/1, 0xFE=1.1/1, 0xFF=OFF）
-    if unlock_1024 or overdrive_11:
-        for site in (0x08016C00, 0x08017C8A):
+    for site in (0x08016C00, 0x08017C8A):
+        for code, expected in ((131, 255), (253, 255), (254, 0), (255, 255)):
+            check(_query_rf_rx_power(patched, site, code)[0] == expected,
+                  f"RF M @{site:#x} {code} → {expected}")
+        if unlock_1024 or overdrive_11:
             r64 = _query_rf_rx_power(patched, site, 0x64)
             r5a = _query_rf_rx_power(patched, site, 0x5A)
             r50 = _query_rf_rx_power(patched, site, 0x50)

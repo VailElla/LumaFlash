@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, manual_cm4, proii_fonts, proii_rx, shoot_touch  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -2329,6 +2329,8 @@ def _plan_proii_ext(
             a.cmp_r(0, 3)
             a.bcc16("ne", "nttl_ret_exit")
             a.label("nttl_grp_ok")
+            a.cmp_i(1, 0xBC)
+            a.bcc("eq", _s.get("rf_a9_hook", 0x08018000))
             if nttl["brand"] and not ext.mtask_is_bm:
                 a.cmp_i(1, 0xD8)
                 a.bcc16("eq", "cct_set")
@@ -2853,36 +2855,41 @@ def _plan_proii_ext(
         units.append(("eep_lr", u_eep_lr))
 
     # --- D) RF 0xA9 0xFE (1.1/1) 遥控接收 + 传统 1/3 档清理 OD11 ---
-    if ext.rf_a9_va and (u1024 or od11):
+    if nttl is not None:
         def u_rf_rx_pwr(a: _ThumbAsm, _s: dict[str, int]) -> None:
+            # Both matched RF entrances branch here before the native switch.
+            # Preserve the original group and key and all head-specific limits.
             a.label("rf_a9_hook")
-            a.cmp_i(2, 0xFE)
-            a.bcc16("ne", "ra9_norm")
-            a.movs(2, 0)                    # mpwr = 0 (1/1 基值)
             if od11:
+                a.push([0], lr=False)
                 a.movs(0, 0)
-                a.lsls_i(1, 3, 27)          # bit 4 = RF HSS 标志
-                a.bcc16("mi", "ra9_st_od")
-                if ext.dial_kind == "ad300":
-                    a.cmp_i(5, 1)
-                    a.bcc16("eq", "ra9_st_od")
-                a.ldr_lit(1, spec.settings_addr)
-                a.ldrb_i(1, 1, 1)           # 本地 HSS 标志
-                a.cmp_i(1, 1)
-                a.bcc16("eq", "ra9_st_od")
-                a.movs(0, 1)                # 非 HSS: 激活 1.1/1
-                a.label("ra9_st_od")
-                a.ldr_lit(1, EXT_RAM_OD11)
-                a.strb_i(0, 1, 0)
-            a.b(ext.rf_a9_va + 4)
-            a.label("ra9_norm")
-            if od11:
-                a.ldr_lit(1, EXT_RAM_OD11)
-                a.movs(0, 0)
-                a.strb_i(0, 1, 0)
-            a.cmp_i(2, 0xFF)
-            a.bcc("eq", ext.rf_a9_ff_va)
-            a.b(ext.rf_a9_va + 4)
+                a.ldr_lit(3, ext.mode_ram)
+                a.ldrb_i(3, 3)
+                a.subs_i(3, 1)
+                a.lsls_i(3, 3, 30)
+                a.bcc16("ne", "ra9_leave")
+                a.cmp_i(2, 254)
+                a.bcc16("ne", "ra9_store")
+                a.movs(2, 0)
+                a.ldr_lit(3, ext.mode_ram)
+                a.ldrb_i(3, 3)
+                a.lsls_i(3, 3, 27)
+                a.bcc16("mi", "ra9_store")
+                a.ldr_lit(3, spec.settings_addr)
+                a.ldrb_i(3, 3, 1)
+                a.cmp_i(3, 1)
+                a.bcc16("eq", "ra9_store")
+                a.movs(0, 1)
+                a.label("ra9_store")
+                a.ldr_lit(3, EXT_RAM_OD11)
+                a.strb_i(0, 3)
+                a.label("ra9_leave")
+                a.pop([0], pc=False)
+            else:
+                manual_cm4.full(a, "ra9")
+            manual_cm4.ordinary(a, 100 if u1024 else 90, "ra9")
+            a.movs(3, 0)
+            a.bx_lr()
 
             if ext.rf_leg_va and od11:
                 a.label("rf_leg_hook")
@@ -4082,12 +4089,6 @@ def _plan_proii_ext(
 
     # 4) unlock_1024 / overdrive_11 挂钩
     if u1024 or od11:
-        if ext.rf_a9_va:
-            patches.append((
-                _off(ext.rf_a9_va), ext.rf_a9_orig4,
-                t32_bw(ext.rf_a9_va, syms["rf_a9_hook"]),
-                "RF 0xA9 远程功率挂钩：接收 0xFE 激活 1.1/1，常规功率/HSS 清零 OD11",
-            ))
         if ext.rf_leg_va and od11:
             patches.append((
                 _off(ext.rf_leg_va), ext.rf_leg_orig4,
@@ -5064,29 +5065,6 @@ def _plan_it_ext(
         a.uxth(0, 0)
         a.b(ext.rx_hook_va + 6)
 
-        # RF 0xA9 RX 接收 0xFE (1.1/1) 与正常功率清 OD11（钩在 a9_rx_entry + 8，叶安全 B.W）
-        if ext.a9_rx_entry_va:
-            a.label("cave_a9_rx")
-            a.ldrb_i(3, 3, 0)               # 原版 displaced: ldrb r3, [r3] (HSS 标志字节)
-            a.push([4, 5], lr=False)
-            a.ldr_lit(4, EXT_RAM_OD11)
-            a.movs(5, 0)                    # 默认 OD11 = 0
-            if od11:
-                a.cmp_i(2, 0xFE)
-                a.bcc16("ne", "a9r_st")
-                a.movs(2, 0)                # 0xFE -> pwr = 0 (1/1)
-                a.lsls_i(5, 3, 27)          # bit 4 = HSS
-                a.bcc16("mi", "a9r_clr")
-                a.movs(5, 1)                # 非 HSS: 激活 1.1/1
-                a.b16("a9r_st")
-                a.label("a9r_clr")
-                a.movs(5, 0)
-            a.label("a9r_st")
-            a.strb_i(5, 4, 0)
-            a.pop([4, 5], pc=False)
-            a.strb_idx(2, 1, 0)             # 原版 displaced: strb r2, [r1, r0]
-            a.b(ext.a9_rx_entry_va + 12)
-
         # Master TX send_a9 发送 0xFE (1.1/1)（叶函数！严格 B.W 无 BL！）
         if od11 and ext.send_a9_vas:
             for sidx, sva in enumerate(ext.send_a9_vas):
@@ -5106,6 +5084,33 @@ def _plan_it_ext(
                 a.label("sa9_go_%d" % sidx)
                 a.raw(bytes.fromhex("4ff0a90c"))  # displaced: mov.w ip, #0xa9
                 a.b(sva + 0x10)
+
+    # RF 0xA9 RX 接收 0xFE (1.1/1) 与正常功率清 OD11（钩在 a9_rx_entry + 8，叶安全 B.W）
+    if ext.a9_rx_entry_va and (is_it30pro or u1024 or od11):
+        a.label("cave_a9_rx")
+        a.ldrb_i(3, 3, 0)               # 原版 displaced: ldrb r3, [r3] (HSS 标志字节)
+        a.push([4, 5], lr=False)
+        a.ldr_lit(4, EXT_RAM_OD11)
+        a.movs(5, 0)                    # 默认 OD11 = 0
+        if od11:
+            a.cmp_i(2, 0xFE)
+            a.bcc16("ne", "a9r_st")
+            a.movs(2, 0)                # 0xFE -> pwr = 0 (1/1)
+            a.lsls_i(5, 3, 27)          # bit 4 = HSS
+            a.bcc16("mi", "a9r_clr")
+            a.movs(5, 1)                # 非 HSS: 激活 1.1/1
+            a.b16("a9r_st")
+            a.label("a9r_clr")
+            a.movs(5, 0)
+        elif is_it30pro:
+            manual_cm4.full(a, "a9r")
+        a.label("a9r_st")
+        if is_it30pro:
+            manual_cm4.ordinary(a, 100 if u1024 else 70, "a9r")
+        a.strb_i(5, 4, 0)
+        a.pop([4, 5], pc=False)
+        a.strb_idx(2, 1, 0)             # 原版 displaced: strb r2, [r1, r0]
+        a.b(ext.a9_rx_entry_va + 12)
 
     # 3) 16 分组（A..F, 0..9; wire 0x00..0x0F, ALL=0x50）— 徽标读取 wire_ram + 拨轮循环
     if ext.grp_upd_chk_va:
@@ -6853,6 +6858,13 @@ def _plan_it_ext(
             "中文固件版本号显示改为 V9.1.2",
         ))
 
+    if ext.a9_rx_entry_va and (is_it30pro or u1024 or od11):
+        patches.append((
+            _off(ext.a9_rx_entry_va + 8), bytes.fromhex("0a541b78"),
+            t32_bw(ext.a9_rx_entry_va + 8, syms["cave_a9_rx"]),
+            "RF 0xA9 RX 接收 0xFE (1.1/1) 与正常档清 OD11",
+        ))
+
     # 1/1024 + 1.1/1 全路径补丁点（含 MTX/RX/Sanitizer/EEPROM/TCM/RF 0xA9 TX+RX）
     if u1024 or od11:
         patches.append((
@@ -6958,11 +6970,6 @@ def _plan_it_ext(
             "fmt_RX 功率显示挂钩（1/1024 FONT_33 动态缩字 + 1.1/1 零豆腐块）",
         ))
         if ext.a9_rx_entry_va:
-            patches.append((
-                _off(ext.a9_rx_entry_va + 8), bytes.fromhex("0a541b78"),
-                t32_bw(ext.a9_rx_entry_va + 8, syms["cave_a9_rx"]),
-                "RF 0xA9 RX 接收 0xFE (1.1/1) 与正常档清 OD11",
-            ))
             if u1024:
                 patches.append((
                     _off(ext.a9_rx_entry_va + 0x22), b"\x46\x2a", b"\x64\x2a",
@@ -8255,30 +8262,6 @@ def _verify_proii_ext(
                 "Unicorn fmt_power 1.1/1 显示: 1.1/1=%s/%s(小数=%s), 原版1/1=%s/%s（零豆腐块）"
                 % (t_fod.get(0x1001), t_fod.get(0x1002), t_dod.get(0x1002), t_f11.get(0x1001), t_f11.get(0x1002)),
             )
-            # RF 0xA9 0xFE 遥控接收 + 传统 1/3 档清理 OD11
-            if ext.rf_a9_va:
-                def run_rfa9(code_r2: int, flags_r3: int, hss_local: int = 0) -> tuple[int, int, int]:
-                    ua, _, _ = _make_uc(payload, flash_size=0x00080000)
-                    ua.mem_write(EXT_RAM_OD11, b"\x01")
-                    ua.mem_write(spec.settings_addr + 1, bytes([hss_local]))
-                    ua.reg_write(UC_ARM_REG_R2, code_r2)
-                    ua.reg_write(UC_ARM_REG_R3, flags_r3)
-                    ua.reg_write(UC_ARM_REG_R5, 0)
-                    ua.emu_start(ext.rf_a9_va | 1, ext.rf_a9_va + 4, count=60)
-                    return (
-                        ua.reg_read(UC_ARM_REG_R2) & 0xFF,
-                        ua.mem_read(EXT_RAM_OD11, 1)[0],
-                        ua.reg_read(UC_ARM_REG_PC) & ~1,
-                    )
-
-                a9_fe = run_rfa9(0xFE, 0x00)       # 非 HSS -> r2=0, OD11=1
-                a9_fe_hss = run_rfa9(0xFE, 0x10)   # RF HSS -> r2=0, OD11=0
-                a9_norm = run_rfa9(0x50, 0x00)     # 常规功率 -> OD11=0
-                check(
-                    a9_fe[:2] == (0, 1) and a9_fe_hss[:2] == (0, 0) and a9_norm[:2] == (0x50, 0),
-                    "Unicorn RF 0xA9 遥控: 0xFE→(pwr=%d,OD11=%d), HSS+0xFE→(%d,%d), 常规0x50→OD11=%d"
-                    % (a9_fe[0], a9_fe[1], a9_fe_hss[0], a9_fe_hss[1], a9_norm[1]),
-                )
 
     # 2) ui_redesign / anti_replay 独立主屏徽标验证（完整保留原版 Mask 图标）
     if (ui or ar) and ext.home_create_img_va:
@@ -8447,6 +8430,25 @@ def _verify_proii_ext(
             ttl_v = u.mem_read(nttl["ttl"], 1)[0] if nttl["ttl"] else 0
             br_v = u.mem_read(nttl["brand"], 1)[0] if nttl["brand"] else 0
             return ttl_v, br_v, bytes(u.mem_read(EXT_RAM_NTTL, 4))
+
+        for bank in ("p1_fn", "p2_fn"):
+            u, sent, stack = _make_uc(payload, flash_size=0x00080000)
+            u.mem_write(nttl["grp_s"] + nttl["grp_off"], bytes([0]))
+            ok = True
+            for flags in (1, 17):
+                u.mem_write(ext.mode_ram, bytes([flags]))
+                for value in (254, 50, 254, 131, 253, 255, 254, 130):
+                    u.reg_write(UC_ARM_REG_R0, 10)
+                    u.reg_write(UC_ARM_REG_R1, 0xBC)
+                    u.reg_write(UC_ARM_REG_R2, value)
+                    u.reg_write(UC_ARM_REG_LR, sent | 1)
+                    u.emu_start(nttl[bank] | 1, sent, count=500)
+                    actual = u.mem_read(ext.mpwr_ram, 1)[0]
+                    ok &= (u.reg_read(UC_ARM_REG_PC) == sent and u.reg_read(UC_ARM_REG_SP) == stack
+                           and actual == (0 if value == 254 else 255 if value > 130
+                                         else min(value, 100 if u1024 else 90))
+                           and u.mem_read(EXT_RAM_OD11, 1)[0] == int(od11 and value == 254 and flags == 1))
+            check(ok, f"{bank} RF M 普通与高速低档、OD、保留码及关闭")
 
         if not ext.mtask_is_bm:
             for name in ("p1_fn", "p2_fn"):
@@ -8986,7 +8988,7 @@ def _verify_it_ext(
             r_00 = run_a9_rx(0x00, 0)
             check(
                 ((r_fe == (0, 1) and r_fe_hss == (0, 0)) if od11 else (r_fe[1] == 0 and r_fe_hss[1] == 0))
-                and r_64 == (0x64, 0) and r_00 == (0, 0),
+                and r_64 == (70 if spec.device_id.startswith("it30pro") and not u1024 else 100, 0) and r_00 == (0, 0),
                 "Unicorn RF 0xA9 RX: 0xFE->%r, HSS+0xFE->%r, 0x64->%r, 0x00->%r"
                 % (r_fe, r_fe_hss, r_64, r_00),
             )
