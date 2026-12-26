@@ -4296,6 +4296,8 @@ def _collect_x1t_ext_patches(
         a.label("ee_sync1_ret")
         a.emit(_avr_ret())
 
+    from . import x1t_avr
+
     cave1_orig = bytes.fromhex(xe["cave1_orig"])
     a1 = _AvrAsm(xe["cave1_addr"])
     labels: dict[str, int] = {}
@@ -4305,56 +4307,43 @@ def _collect_x1t_ext_patches(
         a1.emit(_avr_lds(25, xe["scroll_ram"]))
         a1.emit(_avr_cpi(25, 0x03))
         a1.brcc("c1_exit")
-        a1.emit(_avr_lds(25, xe["v2_flag_ram"]))
-        a1.emit(_avr_and(25, 25))
+        # Both LCD revisions use the same row-to-letter conversion.
+        a1.emit(_avr_subi(24, 1) + _avr_cpi(24, 3))
+        a1.brcc("c1_exit")
+        a1.emit(_avr_subi(24, 0xF6) + _avr_ldi(22, 0))
+        a1.emit(_avr_lds(25, xe["v2_flag_ram"]) + _avr_and(25, 25))
         a1.brne("c1_v2")
-        # V1: r24=1 -> 0x01D38(0x0A); r24=2 -> 0x01C44(0x0B,1); r24=3 -> 0x01C44(0x0C,0)
-        a1.emit(_avr_cpi(24, 1))
-        a1.brne("v1_r2")
-        a1.emit(_avr_ldi(24, 0x0A))
+        a1.emit(_avr_cpi(24, 0x0A))
+        a1.brne("v1_c23")
         a1.emit(_avr_call(xe["v1_r1_fn"]))
         a1.rjmp("c1_exit")
-        a1.label("v1_r2")
-        a1.emit(_avr_cpi(24, 2))
-        a1.brne("v1_r3")
-        a1.emit(_avr_ldi(22, 1))
-        a1.emit(_avr_ldi(24, 0x0B))
-        a1.rjmp("v1_c23")
-        a1.label("v1_r3")
-        a1.emit(_avr_cpi(24, 3))
-        a1.brne("c1_exit")
-        a1.emit(_avr_ldi(22, 0))
-        a1.emit(_avr_ldi(24, 0x0C))
         a1.label("v1_c23")
+        a1.emit(_avr_cpi(24, 0x0B))
+        a1.brne("v1_draw")
+        a1.emit(_avr_ldi(22, 1))
+        a1.label("v1_draw")
         a1.emit(_avr_call(xe["v1_r23_fn"]))
         a1.rjmp("c1_exit")
-        # V2: r24=1 -> 0x01B74(0x0A,0); r24=2 -> 0x01BDC(0x0B,0); r24=3 -> 0x01BDC(0x0C,3)
         a1.label("c1_v2")
-        a1.emit(_avr_ldi(22, 0))
-        a1.emit(_avr_cpi(24, 1))
-        a1.brne("v2_r2")
-        a1.emit(_avr_ldi(24, 0x0A))
+        a1.emit(_avr_cpi(24, 0x0A))
+        a1.brne("v2_c23")
         a1.emit(_avr_call(xe["v2_r1_fn"]))
         a1.rjmp("c1_exit")
-        a1.label("v2_r2")
-        a1.emit(_avr_cpi(24, 2))
-        a1.brne("v2_r3")
-        a1.emit(_avr_ldi(24, 0x0B))
-        a1.rjmp("v2_c23")
-        a1.label("v2_r3")
-        a1.emit(_avr_cpi(24, 3))
-        a1.brne("c1_exit")
-        a1.emit(_avr_ldi(22, 3))
-        a1.emit(_avr_ldi(24, 0x0C))
         a1.label("v2_c23")
+        a1.emit(_avr_cpi(24, 0x0C))
+        a1.brne("v2_draw")
+        a1.emit(_avr_ldi(22, 3))
+        a1.label("v2_draw")
         a1.emit(_avr_call(xe["v2_r23_fn"]))
         a1.label("c1_exit")
         a1.rjmp(xe["cave1_exit"])
 
         _emit_hooks_core(a1, include_ee_save_reset=False, include_send_a9=False)
+        helper = x1t_avr.write_row(spec)
         c1_b = a1.link()
-        assert len(c1_b) <= len(cave1_orig), (kind, len(c1_b), len(cave1_orig))
-        c1_b += _avr_nop() * ((len(cave1_orig) - len(c1_b)) // 2)
+        if len(c1_b) + len(helper) > len(cave1_orig):
+            raise ValueError("X1T-C row writer overlaps LCD code")
+        c1_b = c1_b.ljust(len(cave1_orig) - len(helper), b"\0") + helper
         patches.append((xe["cave1_addr"], cave1_orig, c1_b, "X1T-C 代码洞 #1（压缩 V1/V2 组标 + C.Fn KEY/GR/ee_load）"))
         labels.update(a1.labels)
 
@@ -4464,7 +4453,12 @@ def _collect_x1t_ext_patches(
         a1.emit(_avr_jmp(xe["cave1_oob"]))
 
         _emit_hooks_core(a1, include_ee_save_reset=True)
+        mode_code, labels_n = x1t_avr.n_mode_code(spec)
+        start = labels_n["manual24"] - xe["cave1_addr"]
         c1_b = a1.link()
+        if len(c1_b) > start:
+            raise ValueError("X1T-N mode handler overlaps menu")
+        c1_b = c1_b.ljust(start, b"\0") + mode_code
         assert len(c1_b) <= len(cave1_orig), (kind, len(c1_b), len(cave1_orig))
         c1_b += _avr_nop() * ((len(cave1_orig) - len(c1_b)) // 2)
         patches.append((xe["cave1_addr"], cave1_orig, c1_b, "X1T-N 代码洞（压缩 V1/V2 组标 + C.Fn KEY/GR/send_a9/EEPROM 全链路）"))
@@ -4726,8 +4720,9 @@ def _collect_x1t_ext_patches(
             asw.emit(_avr_jmp(dh["def"]))
 
         sc_b = avr_direct.extend_switch(spec, use_ar, sc["start"], asw.link(), patches)
-        assert len(sc_b) <= len(sc_orig), (kind, "enc_sw_cave", len(sc_b), len(sc_orig))
-        sc_b += _avr_nop() * ((len(sc_orig) - len(sc_b)) // 2)
+        shift, rotate = x1t_avr.group_code(spec)
+        assert len(sc_b) + len(shift) <= len(sc_orig)
+        sc_b = sc_b.ljust(len(sc_orig) - len(shift), b"\0") + shift
         patches.append((sc["start"], sc_orig, sc_b,
                         "X1T 复用 enc_pwr 512B 死跳转表：1/1024..1/1..1.1/1 步进/段码显示/ALL 同步代码洞"))
 
@@ -4752,8 +4747,8 @@ def _collect_x1t_ext_patches(
         if kind == "x1ts":
             patches.append(shoot_avr.x1ts(aep))
         ep_b = aep.link()
-        assert len(ep_b) <= len(ep_orig), (kind, "enc_pwr", len(ep_b), len(ep_orig))
-        ep_b += _avr_nop() * ((len(ep_orig) - len(ep_b)) // 2)
+        assert len(ep_b) + len(rotate) <= len(ep_orig)
+        ep_b = ep_b.ljust(len(ep_orig) - len(rotate), b"\0") + rotate
         patches.append((ep["start"], ep_orig, ep_b,
                         "X1T enc_pwr 拓展支持 1/1024(0x64)..1/512(0x5A)..1/1(0x00) 与 1.1/1(0xFE)"))
 
@@ -4785,6 +4780,10 @@ def _collect_x1t_ext_patches(
             ae.brcs(eep["ok"])
             ae.rjmp(eep["bad"])
             ee_new = ae.link()
+            if eep == pe["ee_disps"][0]:
+                ee_new += x1t_avr.swap_tail(spec)
+            elif eep in pe["ee_disps"]:
+                ee_new += x1t_avr.blank_bank(spec)
             assert len(ee_new) <= len(ee_orig)
             ee_new += _avr_nop() * ((len(ee_orig) - len(ee_new)) // 2)
             patches.append((eep["addr"], ee_orig, ee_new, f"X1T EEPROM 功率校验 #{idx_ep+1} 放行 1/1024..1.1/1(0xFE)"))

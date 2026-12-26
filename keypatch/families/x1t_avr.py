@@ -30,27 +30,156 @@ def jump(data, at):
 POWER = {"x1tc": 0x2404, "x1tn": 0x2715, "x1ts": 0x224A}
 
 
+# External rows only. The sixth native element on N/S is a separate
+# Multi setting at index zero. Keep display and encoded power together.
+FIELDS = {
+    "x1tc": (0x23CF, 0x238E, 0x2404, 0x231F),
+    "x1tn": (0x26D5, 0x268C, 0x2715, 0x25F0),
+    "x1ts": (0x2221, 0x21D9, 0x224A, 0x218B),
+}
+
+
+def pointer(reg, address):
+    return v._avr_ldi(reg, address & 255) + v._avr_ldi(reg + 1, address >> 8)
+
+
+def group_code(spec):
+    """Use the two encoder tails. Neither function runs on the radio path."""
+    d = spec["id"]
+    p = spec["x1t_ext"]["pwr_ext"]
+    # Rotate each field as a ring of five live and eleven hidden values.
+    # Z points at the native row, X walks the hidden rows across calls.
+    s = v._AvrAsm(0)
+
+    s.label("live")
+    s.emit(v._avr_ldd_z(21, 1) + v._avr_st_z_inc(21) + v._avr_dec(20))
+    s.brne("live")
+    s.emit(v._avr_ld_x(21) + v._avr_st_z(21) + v._avr_movw(30, 26))
+    s.emit(v._avr_adiw(26, 11) + v._avr_ldi(20, 10))
+    s.label("hidden")
+    s.emit(v._avr_ldd_z(21, 1) + v._avr_st_z_inc(21) + v._avr_dec(20))
+    s.brne("hidden")
+    s.emit(v._avr_st_z(19) + v._avr_ret())
+    shift = s.link()
+    a = v._AvrAsm(0)
+    a.emit(v._avr_ldi(18, 1) + v._avr_sbrc(25, 0) + v._avr_ldi(18, 15))
+    a.label("turn")
+    a.emit(pointer(26, STATE[d] + 4))
+    for addr in FIELDS[d]:
+        a.emit(pointer(30, addr))
+        a.rcall("field")
+    a.emit(v._avr_dec(18))
+    a.brne("turn")
+    a.emit(v._avr_ret())
+    a.label("field")
+    a.emit(v._avr_ldd_z(19) + v._avr_ldi(20, 4))
+    a.emit(v._avr_jmp(p["enc_sw_cave"]["end"] - len(shift)))
+    return shift, bit_code(spec) + a.link()
+
+
+def bit_code(spec):
+    a = v._AvrAsm(0)
+    emit = a.emit
+    first = menu(spec)
+    a.label("bit")
+    emit(v._avr_subi(24, first) + v._avr_mov(18, 24) + v._avr_ldi(24, 1))
+    a.label("bit_loop")
+    emit(v._avr_and(18, 18))
+    a.breq("ready")
+    emit(v._avr_lsl(24) + v._avr_dec(18))
+    a.rjmp("bit_loop")
+    a.label("ready")
+    emit(v._avr_ret())
+
+    return a.link()
+
+
+def swap_tail(spec):
+    """Exchange the two native D/E modes with the muted pair on a width change."""
+    d = spec["id"]
+    return (
+        pointer(30, FIELDS[d][0] + 3)
+        + pointer(26, STATE[d] + 2)
+        + b"".join(
+            v._avr_ldd_z(18)
+            + v._avr_ld_x(19)
+            + v._avr_st_z_inc(19)
+            + v._avr_st_x_inc(18)
+            for _ in range(2)
+        )
+        + v._avr_ret()
+    )
+
+
+def blank_bank(spec):
+    state = STATE[spec["id"]]
+    a = v._AvrAsm(0)
+    a.emit(pointer(30, state + 2) + v._avr_ldi(24, 6))
+    a.label("blank_next")
+    a.emit(v._avr_st_z_inc(24) + v._avr_cpi(30, (state + 15) & 255))
+    a.brne("blank_check")
+    a.emit(v._avr_ldi(24, 0))
+    a.label("blank_check")
+    a.emit(v._avr_cpi(30, (state + 48) & 255))
+    a.brne("blank_next")
+    a.emit(v._avr_ret())
+    return a.link()
+
+
+def write_row(spec):
+    """X is the power address. Mirror only clamped values into the display."""
+    d = spec["id"]
+    # Only the displaced array lies above 0x80 within its SRAM page.
+    assert (POWER[d] & 255) < 124 and 128 <= ((STATE[d] + 26) & 255) <= 245
+    delta = POWER[d] - FIELDS[d][3]
+    a = v._AvrAsm(0)
+    a.emit(v._avr_st_x(24) + v._avr_movw(22, 30) + v._avr_movw(30, 26))
+    a.emit(v._avr_sbrc(30, 7))
+    a.rjmp("hidden_display")
+    a.emit(v._avr_subi(30, delta & 255) + v._avr_sbci(31, delta >> 8))
+    a.emit(v._avr_st_z(24))
+    a.rjmp("written")
+    a.label("hidden_display")
+    a.emit(v._avr_std_z(24, 11))
+    a.label("written")
+    a.emit(v._avr_movw(30, 22) + v._avr_ret())
+    return a.link()
+
+
 def _rows(a, spec):
-    """Use the same five slots as the foreground poller. r25 retains direction."""
+    """Clamp native, displaced and temporarily muted manual rows in place."""
     d = spec["id"]
     modes = SHOE[d][7]
-    distance = POWER[d] - modes - 1
+    state = STATE[d]
     unit = 8 if spec["x1t_ext"]["pwr_ext"]["is_8ev"] else 6
     emit = a.emit
     a.label("rows")
     emit(v._avr_lds(18, STATE[d]) + v._avr_ldi(19, unit * 7))
-    emit(v._avr_lds(24, spec["settings_base"] + 5) + v._avr_cpi(24, 1))
-    a.brne("row_start")
+    emit(v._avr_lds(24, spec["settings_base"] + 5) + v._avr_sbrc(24, 0))
     emit(v._avr_ldi(19, unit * 8))
-    a.label("row_start")
-    emit(v._avr_ldi(30, modes & 255) + v._avr_ldi(31, modes >> 8))
+    # The shadow pair holds D/E modes on a three-position page, their
+    # power bytes remain in the native array. Otherwise both bytes are
+    # OFF or parked TTL, so neither can trigger a manual clamp.
+    for mode, power, count in (
+        (state + 4, state + 26, 11),
+        (state + 2, POWER[d] + 3, 2),
+        (modes, POWER[d], 5),
+    ):
+        # After the shadow pair, X points to the end of the live array.
+        x = v._avr_sbiw(26, 5) if count == 5 else pointer(26, power)
+        z = v._avr_sbiw(30, 13) if count == 2 else pointer(30, mode)
+        emit(z + x + v._avr_ldi(20, count))
+        if count != 5:
+            a.rcall("row_check")
     a.label("row_check")
     emit(v._avr_ld_z_inc(24) + v._avr_cpi(24, 1))
     a.brne("row_done")
-    emit(v._avr_ldd_z(24, distance) + v._avr_cpi(24, 254))
+    emit(v._avr_ld_x(24) + v._avr_cpi(24, 254))
     a.brne("row_low")
-    emit(v._avr_sbrs(18, 2) + v._avr_std_z(1, distance))
+    emit(v._avr_sbrc(18, 2))
     a.rjmp("row_done")
+    emit(v._avr_ldi(24, 0))
+    a.rjmp("clamp")
     a.label("row_low")
     emit(v._avr_sbrc(18, 1))
     a.rjmp("row_done")
@@ -59,11 +188,26 @@ def _rows(a, spec):
     emit(v._avr_cpi(24, unit * 10 + 1))
     a.brcc("row_done")
     avr_manual.detent(a, 24, unit, "row_done")
-    emit(v._avr_std_z(19, distance))
+    emit(v._avr_mov(24, 19))
+    a.label("clamp")
+    if d == "x1tc":
+        e = spec["x1t_ext"]
+        emit(
+            v._avr_call(
+                e["cave1_addr"]
+                + len(bytes.fromhex(e["cave1_orig"]))
+                - len(write_row(spec))
+            )
+        )
+    else:
+        a.rcall("write_row")
     a.label("row_done")
-    emit(v._avr_cpi(30, (modes + 5) & 255))
+    emit(v._avr_adiw(26, 1) + v._avr_dec(20))
     a.brne("row_check")
     emit(v._avr_ret())
+    if d != "x1tc":
+        a.label("write_row")
+        emit(write_row(spec))
 
 
 def _settings(a, ops, rom, spec):
@@ -71,6 +215,8 @@ def _settings(a, ops, rom, spec):
     e = spec["x1t_ext"]
     state = STATE[d]
     first = menu(spec)
+    if d == "x1tn":
+        _, n_labels = n_mode_code(spec)
     emit = a.emit
 
     def hook(site):
@@ -87,33 +233,55 @@ def _settings(a, ops, rom, spec):
             raise ValueError("X1T Fn number changed")
         ops[addr] = op(24, i + 3)
 
+    bit = e["pwr_ext"]["enc_pwr"]["end"] - len(group_code(spec)[1])
     # Both directions enter the same handler with the direction in r25.
     original = hook(e["cfn_val_up"] + 2)
     if hook(e["cfn_val_dn"] + 2) != original:
         raise ValueError("Unpaired X1T edit handlers")
     emit(v._avr_lds(24, e["cfn_sel_ram"]) + v._avr_cpi(24, first))
     a.brcc("edit")
+    width = 7 if d == "x1tn" else 6
+    swap = v._avr_call(e["pwr_ext"]["ee_disps"][0]["addr"] + 10)
+    emit(v._avr_lds(22, spec["settings_base"] + width))
+    emit(v._avr_cpi(24, width))
+    a.brne("check_offset")
+    # Up selects five, down selects three. Ignore a repeated end stop.
+    emit(v._avr_cp(22, 25))
+    a.brne("native_edit")
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        emit(v._avr_call(n_labels["logical_modes"]))
+    emit(swap)
+    if d == "x1tn":
+        emit(v._avr_sbrs(22, 0))
+        emit(v._avr_call(n_labels["physical_modes"]))
+    a.rjmp("native_edit")
+    a.label("check_offset")
+    emit(v._avr_cpi(24, first - 1))
+    a.brne("native_edit")
+    emit(v._avr_sbrs(22, 0) + swap)
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        emit(v._avr_call(n_labels["logical_modes"]))
+    emit(v._avr_call(bit + len(bit_code(spec))))
+    emit(v._avr_sbrs(22, 0) + swap)
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        emit(v._avr_call(n_labels["physical_modes"]))
+    if d == "x1ts":
+        # S suppresses unchanged modes by position even after GR changes.
+        emit(pointer(30, 0x2137) + v._avr_ldi(18, 253))
+        emit(v._avr_st_z_inc(18) * 5)
+    a.rcall("rows")
+    a.label("native_edit")
     emit(v._avr_jmp(original))
     a.label("edit")
-    a.rcall("bit")
+    emit(v._avr_call(bit))
     emit(v._avr_lds(18, state) + v._avr_eor(18, 24) + v._avr_sts(state, 18))
     emit(v._avr_sbrs(24, 0))
     a.rcall("rows")
-    emit(v._avr_and(25, 25))
-    a.brne("decreased")
-    emit(v._avr_jmp(e["cfn_val_up_exit"]))
-    a.label("decreased")
+    emit(v._avr_sbrs(25, 0) + v._avr_jmp(e["cfn_val_up_exit"]))
     emit(v._avr_jmp(e["cfn_val_dn_exit"]))
-    a.label("bit")
-    emit(v._avr_subi(24, first) + v._avr_mov(18, 24) + v._avr_ldi(24, 1))
-    a.label("bit_loop")
-    emit(v._avr_and(18, 18))
-    a.breq("ready")
-    emit(v._avr_lsl(24) + v._avr_dec(18))
-    a.rjmp("bit_loop")
-    a.label("ready")
-    emit(v._avr_ret())
-
     for ver in ("v1", "v2"):
         site = "cfn_disp_" + ver
         if site not in e:
@@ -124,7 +292,7 @@ def _settings(a, ops, rom, spec):
         emit(v._avr_jmp(target))
         a.label("draw_" + ver)
         emit(v._avr_mov(24, 30))
-        a.rcall("bit")
+        emit(v._avr_call(bit))
         emit(v._avr_lds(18, state) + v._avr_and(18, 24))
         emit(v._avr_ldi(24, 0))
         a.breq("bool_" + ver)
@@ -135,8 +303,19 @@ def _settings(a, ops, rom, spec):
     # Existing Page 1 offsets 0 and 1 stay with KEY and GR. Tag plus
     # complement at 2/3 defaults to zero across a torn write.
     def read(offset):
-        emit(v._avr_ldi(22, offset) + v._avr_ldi(24, 1) + v._avr_call(e["ee_rd_fn"]))
+        emit(v._avr_ldi(22, offset))
+        a.rcall("page_read")
 
+    a.label("page_read")
+    emit(v._avr_ldi(24, 1) + v._avr_jmp(e["ee_rd_fn"]))
+
+    # Y is saved by the native prologue. Reuse its compare-before-write
+    # subroutine (r28 = Page 1 offset, r29 = data) for the entire bank.
+    sync = rom.index(
+        v._avr_mov(22, 28) + v._avr_ldi(24, 1) + v._avr_call(e["ee_rd_fn"]),
+        jump(rom, e["ee_save_end"]),
+        jump(rom, e["ee_save_end"]) + 80,
+    )
     target = hook(e["ee_load_end"])
     emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
@@ -147,37 +326,119 @@ def _settings(a, ops, rom, spec):
     a.brne("loaded")
     emit(v._avr_andi(24, 7) + v._avr_sts(state, 24))
     a.label("loaded")
+    # Bind the bank to its offset, including when power fails before
+    # the native KEY/GR tail writes the new selector.
+    read(1)
+    emit(pointer(28, state + 2) + v._avr_mov(16, 24) + v._avr_subi(16, 0xA5))
+    a.label("load_bank")
+    emit(v._avr_mov(22, 28) + v._avr_subi(22, (state - 2) & 255))
+    a.rcall("page_read")
+    emit(v._avr_std_y(24) + v._avr_eor(16, 24) + v._avr_adiw(28, 1))
+    emit(v._avr_cpi(28, (state + 49) & 255))
+    a.brne("load_bank")
+    emit(v._avr_and(16, 16))
+    a.breq("valid_bank")
+    a.rcall("blank")
+    a.label("valid_bank")
     a.rcall("rows")
     emit(v._avr_pop(16) + v._avr_jmp(target))
+    a.label("blank")
+    if d == "x1tc":
+        emit(v._avr_jmp(e["pwr_ext"]["ee_disps"][1]["addr"] + 10))
+    else:
+        emit(blank_bank(spec))
 
     for name in ("ee_save_end", "ee_reset_end"):
         target = hook(e[name])
         if name == "ee_reset_end":
-            emit(v._avr_sts(state, 1))
+            emit(v._avr_sts(state, 1) + v._avr_sts(e["gr_ram"], 1))
             a.rcall("rows")
+            a.rcall("blank")
+            if d == "x1ts":
+                # S resets to three positions but initializes all five
+                # modes to M. The normal loader mutes D/E only on reboot.
+                # A first GR shift must never rotate those stale M values
+                # back over the two muted positions in the new window.
+                emit(pointer(30, FIELDS[d][0] + 3) + v._avr_ldi(24, 6))
+                emit(v._avr_st_z_inc(24) + v._avr_st_z(24))
         a.rcall("save")
         emit(v._avr_jmp(target))
     a.label("save")
     emit(
-        v._avr_push(16)
-        + v._avr_lds(16, state)
-        + v._avr_andi(16, 7)
-        + v._avr_ori(16, 0xA0)
+        v._avr_ldi(28, 2)
+        + v._avr_lds(29, state)
+        + v._avr_andi(29, 7)
+        + v._avr_ori(29, 0xA0)
+        + v._avr_call(sync)
     )
-    for offset in (2, 3):
-        read(offset)
-        emit(v._avr_cp(24, 16))
-        a.breq(f"same{offset}")
-        emit(
-            v._avr_mov(20, 16)
-            + v._avr_ldi(22, offset)
-            + v._avr_ldi(24, 1)
-            + v._avr_call(e["ee_wr_fn"])
-        )
-        a.label(f"same{offset}")
-        if offset == 2:
-            emit(v._avr_com(16))
-    emit(v._avr_pop(16) + v._avr_ret())
+    emit(v._avr_inc(28) + v._avr_com(29) + v._avr_call(sync))
+    emit(v._avr_push(16) + v._avr_lds(16, e["gr_ram"]) + v._avr_subi(16, 0xA5))
+    a.label("save_bank")
+    emit(
+        v._avr_inc(28)
+        + pointer(30, state - 2)
+        + v._avr_add(30, 28)
+        + v._avr_adc(31, 1)
+        + v._avr_ldd_z(29)
+        + v._avr_eor(16, 29)
+    )
+    emit(v._avr_call(sync) + v._avr_cpi(28, 49))
+    a.brne("save_bank")
+    emit(v._avr_inc(28) + v._avr_mov(29, 16) + v._avr_pop(16) + v._avr_jmp(sync))
+
+    if d == "x1tn":
+        for site, reg in ((0x7254, 24), (0x72E2, 18)):
+            if rom[site : site + 4] != v._avr_lds(reg, 0x26DE):
+                raise ValueError("N group mode store moved")
+            ops[site] = v._avr_call(n_labels[f"manual{reg}"])
+
+
+def n_mode_code(spec):
+    """Use N's existing menu padding. These paths run on a MODE key edit."""
+    d = spec["id"]
+    state = STATE[d]
+    a = v._AvrAsm(0x2B20)
+    emit = a.emit
+    for reg in (24, 18):
+        a.label(f"manual{reg}")
+        # Z points to the native mode byte. Retire just this position's
+        # parked TTL before a manual -> OFF cycle loses evidence of the edit.
+        emit(v._avr_cpi(30, 0xD8))
+        a.brne(f"check_e{reg}")
+        emit(v._avr_ldi(reg, 6) + v._avr_sts(state + 2, reg))
+        a.rjmp(f"finish{reg}")
+        a.label(f"check_e{reg}")
+        emit(v._avr_cpi(30, 0xD9))
+        a.brne(f"finish{reg}")
+        emit(v._avr_ldi(reg, 6) + v._avr_sts(state + 3, reg))
+        a.label(f"finish{reg}")
+        emit(v._avr_lds(reg, 0x26DE) + v._avr_ret())
+    # The N loader changes TTL in positions D/E to manual. Park TTL
+    # as OFF instead, retaining its logical mode in the two spare
+    # bytes while five positions are visible. A manual edit wins.
+    for name in ("logical_modes", "physical_modes"):
+        a.label(name)
+        emit(pointer(30, FIELDS[d][0] + 3) + pointer(26, state + 2))
+        emit(v._avr_ldi(20, 6))
+        a.label(name + "_next")
+        emit(v._avr_ldd_z(18))
+        if name == "logical_modes":
+            emit(v._avr_cpi(18, 6))
+            a.brne(name + "_keep")
+            emit(v._avr_ld_x(18))
+            a.label(name + "_keep")
+            emit(v._avr_st_z_inc(18) + v._avr_st_x_inc(20))
+        else:
+            emit(v._avr_and(18, 18))
+            a.brne(name + "_keep")
+            emit(v._avr_st_x(1) + v._avr_st_z(20))
+            a.label(name + "_keep")
+            emit(v._avr_adiw(26, 1) + v._avr_adiw(30, 1))
+        emit(v._avr_cpi(30, (FIELDS[d][0] + 5) & 255))
+        a.brne(name + "_next")
+        emit(v._avr_ret())
+
+    return a.link(), a.labels
 
 
 def _power(a, ops, rom, spec):
@@ -298,7 +559,10 @@ def _preflight(a, ops, rom, spec):
     if reg == 24:
         a.rjmp("ceiling24")
     else:
-        ceiling(reg, "block_alt")
+        # Preserve r24 and return the same test flags for the alternate ABI.
+        emit(v._avr_push(24) + v._avr_mov(24, reg))
+        a.rcall("ceiling24")
+        emit(v._avr_mov(reg, 24) + v._avr_pop(24) + v._avr_ret())
     # Only relax the lower limit. Multi still uses its own upper guard.
     # C has three separate native return points for the same selection.
     if c:
@@ -459,11 +723,17 @@ def _shoe(a, ops, rom, spec):
         # Non-group paths (including Multi) still enter the original B3.
         displaced = bytes.fromhex("0f2ef5ed")
         replace(0xB784, displaced)
-        if (rom[0xB830:0xB834] != v._avr_breq(0xB830, 0xB834) + v._avr_rjmp(0xB832, 0xB7B0)
-                or rom[0xB834:0xB83C] != v._avr_lds(24, 0x262F) + v._avr_cpi(24, 1)
-                + v._avr_brne(0xB83A, 0xB846)
-                or rom[0xB84C:0xB854] != v._avr_rcall(0xB84C, 0xB5E4)
-                + v._avr_ldi(24, 244) + v._avr_ldi(25, 1) + v._avr_rcall(0xB852, 0xAF24)):
+        if (
+            rom[0xB830:0xB834]
+            != v._avr_breq(0xB830, 0xB834) + v._avr_rjmp(0xB832, 0xB7B0)
+            or rom[0xB834:0xB83C]
+            != v._avr_lds(24, 0x262F) + v._avr_cpi(24, 1) + v._avr_brne(0xB83A, 0xB846)
+            or rom[0xB84C:0xB854]
+            != v._avr_rcall(0xB84C, 0xB5E4)
+            + v._avr_ldi(24, 244)
+            + v._avr_ldi(25, 1)
+            + v._avr_rcall(0xB852, 0xAF24)
+        ):
             raise ValueError("Unknown X1T N measurement order")
         ops[0xB830] = v._avr_breq(0xB830, 0xB854)
         emit(v._avr_lds(20, 0x262F) + v._avr_cpi(20, 1))
@@ -539,7 +809,7 @@ def apply(spec, device, data, key, options):
     opts = normalize_options(device, options)
     base, report = v.apply_spec(spec, device, data, key, options=opts)
     result = image.install(
-        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report
+        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report, compact=True
     )
     return result, report
 
@@ -556,7 +826,9 @@ def verify(spec, device, data, key, options):
         )
         if (
             mask != _pack(opts)
-            or image.install(base, SIZE, LIMIT, mask, lambda b: program(spec, b))
+            or image.install(
+                base, SIZE, LIMIT, mask, lambda b: program(spec, b), compact=True
+            )
             != data
         ):
             raise ValueError("X1T AVR overlay mismatch")
