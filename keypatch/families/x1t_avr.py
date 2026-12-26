@@ -466,6 +466,26 @@ def _shoe(a, ops, rom, spec):
             emit(v._avr_pop(24) + v._avr_sts(ctrl, 24))
         emit(v._avr_ret())
         a.label(f"preparation{entry}")
+        if d == "x1tc":
+            # The two C shutter variants (09 and the ordinary group
+            # packet) send only BE for Multi. In ALL the camera needs its
+            # complete A-C bank, D/E OFF and BF even without a panel edit.
+            # Use the existing full refresh inside the two-port guard.
+            full = 0xADDE
+            if rom[full : full + 4] != v._avr_push(7) + v._avr_push(8):
+                raise ValueError("X1T C Multi snapshot moved")
+            for addr, val in (
+                (shoot, 1),
+                (shoot + 1, 0),
+                (0x23D6, 0),
+                (0x23E3, 2),
+                (0x2362, 0),
+                (sync, 10),
+            ):
+                emit(v._avr_lds(24, addr) + v._avr_cpi(24, val))
+                a.brne("camera_c")
+            emit(v._avr_call(full))
+            a.label("camera_c")
         emit(old + v._avr_jmp(entry + 4))
 
 

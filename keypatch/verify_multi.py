@@ -80,7 +80,7 @@ class Pair:
     def __init__(self, image):
         self.units = [Train(image, address) for address in (10, 11)]
 
-    def play(self, frames, *, extra=True, interval_ms=0):
+    def play(self, frames, *, extra=True, interval_ms=0, release_ticks=0):
         traces = []
         main = next((i for i, f in enumerate(frames) if f in ("d519", "d509")), None)
         for lamp in self.units:
@@ -95,7 +95,14 @@ class Pair:
                 lamp.feed(frames[main])
                 if extra:
                     lamp.feed(frames[main])
-                lamp.feed(*frames[main + 1 :])
+                for frame in frames[main + 1 :]:
+                    if frame == "d521":
+                        # The fixture controls the input's hold time in
+                        # complete timer intervals after the initial edge.
+                        for _ in range(release_ticks):
+                            if not lamp.step():
+                                break
+                    lamp.feed(frame)
             trace = lamp.result()
             trace["widths"] = trace["widths"][start:]
             traces.append(trace)
