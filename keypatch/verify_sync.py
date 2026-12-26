@@ -64,6 +64,7 @@ def it30(did, image, *, compact=False):
         u.mem_write(0x10000000, initial[1])
         c.byte(s.SHOT, 0)
         if compact:
+            c.byte(0x2001FF9C, s.LINEAR if linear else 0)
             for i, mode in enumerate((a, b, "OFF", "OFF")[:hw.slots]):
                 c.byte(hw.mode + hw.first + i, ("TTL", "M", "OFF").index(mode))
                 c.byte(hw.enabled + hw.first + i, int(mode != "OFF"))
@@ -233,7 +234,7 @@ def v100(did, image, *, compact=False):
 def matrix(did, image, *, compact=False, guards=False):
     factory = it30 if did in IT30 else v100
     configure, replay, board = factory(did, image, compact=compact)
-    layers = (0,) if compact and did in IT30 else (0, 1)
+    layers = (0, 1)
     for a, b, linear in itertools.product(("M", "TTL"), ("M", "TTL", "OFF"), layers):
         configure(a, b, linear)
         for high in (0, 1):
@@ -310,6 +311,54 @@ def check_order(rows):
         assert row["shot"] == (26 if row["high"] else 10), row
 
 
+def receiver_rows(rows, image):
+    """Replay each distinct RF schedule at the light. Do not pad a D5 strobe
+    into a packet to compensate for a mismatched receiver packet length.
+    """
+    from exposure import choose_measurement
+    from families import proii_rx
+
+    for r in rows:
+        if r["phase"] != "armed":
+            continue
+        packets = [bytes.fromhex(f) for f in r["frames"]]
+        profile = {"s": 3, "c": 1, "n": 2, "f": 5, "o": 4, "l": 7}[r["device"][-1]]
+        for g, address in zip("AB", (10, 11)):
+            if r[g] == "OFF":
+                continue
+            ttl = r[g] == "TTL"
+            for standard in (False, True):
+                rx = h._Receiver(image, ttl=ttl, group=address, brand_id=profile, trace_hss=bool(r["high"]))
+                if standard:
+                    h._put(rx.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+                for p in packets[:-1]:
+                    assert rx.feed(p) is None, (r, g, standard, p)
+                value = choose_measurement(packets, address=address, standard_only=standard)
+                assert (value is not None) == ttl and (not ttl or value[1] == rx.state()[4]), (r, g, value, rx.state())
+                length = rx.length
+                assert length == (1 if packets[-1] == b"\xd5" else 4), (r, g, standard, length)
+                width = int.from_bytes(rx.u.mem_read(0x2000004E, 2), "little")
+                expected = "HSS" if r["high"] else "REG"
+                assert rx.feed(packets[-1]) == expected and rx.branches == [expected], (r, g, rx.state())
+                assert len(rx.calls) == 1, (r, g, rx.calls)
+                if r["high"]:
+                    assert rx.enabled == [1, 0] and rx.compares and all(rx.compares)
+                elif ttl:
+                    assert width > 0
+                yield dict(device=r["device"], A=r["A"], B=r["B"], linear=r["linear"], high=r["high"],
+                           group=g, standard_only=standard, source=value, length=length, trigger=expected,
+                           output=rx.compares[:2] if r["high"] else width if ttl else None)
+
+
+def check_receivers(rows):
+    image = h.ad.apply(h._original("ad200proii_mask"), 0x6B21)[0]
+    for result in receiver_rows(rows, image):
+        if result["source"]:
+            linear = result["linear"] and not result["standard_only"]
+            assert result["source"][0] == (0xE5 if linear else 0xB9), result
+        yield result
+
+
 def run(did, *, path=None, compact=False):
     import common
     m = h.load(did)
@@ -323,7 +372,8 @@ def run(did, *, path=None, compact=False):
         print(json.dumps(rows, indent=2))
     else:
         check_order(rows)
-        print(did, "compact" if compact else "Gr", len(rows), "interrupt schedules")
+        receivers = list(check_receivers(rows))
+        print(did, "compact" if compact else "Gr", len(rows), "interrupt schedules,", len(receivers), "receiver traces")
 
 
 class Sync(unittest.TestCase):

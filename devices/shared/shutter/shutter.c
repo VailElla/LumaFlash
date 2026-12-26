@@ -32,7 +32,8 @@ static void unlock(unsigned previous) {
 #define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
 #define GR_FLAGS B(0x2001ff94u)
 #define LEGACY (K_IT30 && K_GR && (GR_FLAGS & 2))
-#define PROTOCOL (K_IT30 ? (K_GR ? GR_FLAGS & 8 : 0) : B(0x1000fe88) & 2)
+#define IT_LINEAR (B(0x080a8000) != 0xff && (B(K_GR ? 0x2001ff94u : 0x2001ff9cu) & 8))
+#define PROTOCOL (K_IT30 ? IT_LINEAR : B(0x1000fe88) & 2)
 #define STAGE(i) B(0x2001fed0u + (i))
 #define LAST(i) B(0x2001fed5u + (i))
 

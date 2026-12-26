@@ -411,6 +411,8 @@ ORIG_SITES = {
     0x08016726: bytes.fromhex("10b51368"),
     0x0800CFCC: bytes.fromhex("25480078"),
     0x0800D0A8: bytes.fromhex("2e480078"),
+    **{va: bytes.fromhex(old) for va, old in proii_direct.ARM["ad200proii_mask"]},
+    **{va: bytes.fromhex(old) for va, old, _ in proii_direct.RADIO["ad200proii_mask"]},
     0x08016B7C: bytes.fromhex("84f800e0"),
     0x08017C06: bytes.fromhex("84f800e0"),
     0x080147E2: bytes.fromhex("50255a24"),
@@ -1401,6 +1403,7 @@ def _direct_drive(manual: dict[str, int], micro: int | None) -> tuple[bytes, dic
     a.cmp_i(0, 70)
     a.bcc("hi", manual["sustain"])
     a.b(0x0800FF60)
+    proii_direct.emit_radio(a, "ad200proii_mask", RAM_NTTL_STATE)
     return a.build()
 
 
@@ -1421,6 +1424,10 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
         (DIRECT_AUX, code, "Direct EV 主闪与标准 TTL 分开选表"),
         (normal, _t_b_w(normal, labels["normal"]), "普通 TTL 独立解码分组 E5"),
         (hss, _t_b_w(hss, labels["hss"]), "高速 TTL 独立解码分组 E5"),
+        *((site, _t_b_w(site, drive["arm"], link=True), "按发射端同步方式准备主闪")
+          for site, _ in proii_direct.ARM["ad200proii_mask"]),
+        *((site, _t_b_w(site, drive[f"radio_{reg}"], link=True), "按发射端同步方式选择触发长度")
+          for site, _, reg in proii_direct.RADIO["ad200proii_mask"]),
         *((site, _t_b_w(site, labels["ttl_prepare"], link=True), "普通 TTL 准备时更新主闪脉宽")
           for site, _ in proii_direct.PREPARE["ad200proii_mask"][4]),
     ], labels

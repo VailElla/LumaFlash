@@ -39,6 +39,66 @@ PREPARE = {
 }
 
 
+# The radio selects a preloaded byte or a command packet independently of
+# the exposure table. Both radios make the decision at B4 and at receive
+# time. Preserve profile-1 conversion and any explicit C0.
+RADIO = {
+    "ad200proii_mask": ((0x08016EC4, "00780024", 4), (0x0801747C, "00240078", 4)),
+    "ad300proii": ((0x0801792A, "00780024", 4), (0x0801830C, "00240078", 4)),
+    "ad400proii": ((0x08018DB2, "00780024", 4), (0x08019788, "00780026", 6)),
+    "ad600proii": ((0x0801885A, "00780024", 4), (0x08019230, "00240078", 4)),
+}
+
+
+# Last immediate setup before B4 compares r0 with each supported profile.
+# Relocate the MOV (including LR on the small board) without disturbing
+# the bank of live high registers at the native branch table.
+ARM = {
+    "ad200proii_mask": ((0x08016A44, "4ff00a0e"), (0x08017AA0, "4ff00a0e")),
+    "ad300proii": ((0x080174D2, "4ff00a08"), (0x08018D56, "4ff00a08")),
+    "ad400proii": ((0x08018970, "4ff00a09"), (0x0801A216, "4ff03208")),
+    "ad600proii": ((0x0801840C, "4ff00a09"), (0x08019C86, "4ff03208")),
+}
+
+
+def emit_radio(a, device, state):
+    """Select the real RF profile even during a directed E5 exposure."""
+    def select():
+        a.ldr_lit(1, state)
+        a.ldrb_i(2, 1, DIRECT_ACTIVE)
+        a.cmp_i(2, 0)
+        a.raw(bytes.fromhex("18bf"))  # IT NE
+        a.ldrb_i(0, 1, DIRECT_BRAND)
+
+    for reg in dict.fromkeys(reg for _, _, reg in RADIO[device]):
+        a.label(f"radio_{reg}")
+        a.movs(reg, 0)
+        if reg != RADIO[device][-1][2]:
+            a.b16("radio_read")
+    a.label("radio_read")
+    a.ldrb_i(0, 0)
+    a.push([1, 2, 3], lr=True)
+    if device == "ad200proii_mask":
+        # Both sites replace MOV.W LR, #10. Save the BL return on the
+        # stack before restoring that value for the rest of the handler.
+        a.b16("radio_profile")
+        a.label("arm")
+        a.push([1, 2, 3], lr=True)
+        a.raw(bytes.fromhex(ARM[device][0][1]))
+    a.label("radio_profile")
+    select()
+    a.pop([1, 2, 3], pc=True)
+    if device != "ad200proii_mask":
+        # These dispatchers can have live data in LR. Tail-branch both ways.
+        for address, op in ARM[device]:
+            a.label(f"arm_{address:x}")
+            a.raw(bytes.fromhex(op))
+            a.push([1, 2])
+            select()
+            a.pop([1, 2])
+            a.b(address + 4)
+
+
 def emit_prepare(a, device):
     """Refresh the normal TTL width before an immediate D5, for B9 and E5."""
     mode, adc, width, poll, _ = PREPARE[device]

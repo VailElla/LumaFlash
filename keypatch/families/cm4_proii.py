@@ -2274,7 +2274,11 @@ def _plan_proii_ext(
             def u_prepare(a, _s):
                 proii_direct.emit_prepare(a, spec.device_id)
 
+            def u_radio(a, _s):
+                proii_direct.emit_radio(a, spec.device_id, EXT_RAM_NTTL)
+
             units.append(("ttl_prepare", u_prepare))
+            units.append(("radio_profile", u_radio))
             sites = proii_direct.SITES[spec.device_id]
             start, end = hss_studio.direct_space(spec.device_id, 100 if u1024 else 90)
             decoder = _ThumbAsm(start, end)
@@ -3823,6 +3827,12 @@ def _plan_proii_ext(
         ))
     if nttl is not None:
         if nttl["brand"]:
+            for site, old in proii_direct.ARM[spec.device_id]:
+                patches.append((_off(site), bytes.fromhex(old), t32_bw(site, syms[f"arm_{site:x}"]),
+                                "Use the sender profile when arming the radio"))
+            for site, old, reg in proii_direct.RADIO[spec.device_id]:
+                patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms[f"radio_{reg}"]),
+                                "Keep the RF command length independent of linear TTL"))
             for site, old in proii_direct.PREPARE[spec.device_id][4]:
                 patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms["ttl_prepare"]),
                                 "Refresh TTL width when arming the main flash"))
