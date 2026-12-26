@@ -338,7 +338,9 @@ class X3(unittest.TestCase):
                             self.assertNotEqual(rx.length, 1)
                         if fast:
                             self.assertEqual(rx.length, 1)
-                        self.assertEqual(rx.feed(shots[0][: rx.length]), "HSS" if hs else "REG")
+                        if not mode:
+                            self.assertEqual(rx.length, 1 if fast or (d == "x3o" and hs and not direct) else 4)
+                        self.assertEqual(rx.feed(shots[0]), "HSS" if hs else "REG")
                         self.assertEqual(len(rx.calls), 1)
                         self.assertEqual(h._byte(rx.u, h.ad.RAM_ATK_ALARM), 0)
                         if all_shoot and not ttl:
@@ -370,11 +372,11 @@ class X3(unittest.TestCase):
                             tx.feed(h._shoe(d, image, direct, hs, ttl))
                             before = len(tx.fifo)
                             tx.fire()
-                            # Count one reception per KEY pair. The radio
-                            # receives only the currently armed packet size.
+                            # Inject one original packet per pair. The native
+                            # handler chooses the IRQ or FIFO path.
                             for packet in tx.fifo[: before : 2 if mode == 1 else 1]:
                                 self.assertIsNone(rx.feed(packet))
-                            shot = tx.fifo[before][: rx.length]
+                            shot = tx.fifo[before]
                             self.assertEqual(rx.feed(shot), "HSS" if hs else "REG")
                             self.assertEqual(len(rx.calls), n)
                             self.assertEqual(rx.length, 12 if mode == 2 else 4)

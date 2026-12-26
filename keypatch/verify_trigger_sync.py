@@ -129,6 +129,61 @@ def check(rows):
         assert row["mask"] == mask, row
 
 
+def receivers(rows, image):
+    """Exercise the complete RX path with the first native copy, including
+    closed groups. This family has no B9 fallback in linear mode. A light
+    forced to standard cannot participate in such a TTL exposure.
+    """
+    from exposure import choose_measurement
+    from families import proii_rx
+
+    for row in rows:
+        if row["phase"] != "first":
+            continue
+        d, linear, hs = row["device"], row["linear"], row["high"]
+        profile = h.PRO[d][0] if d in h.PRO else {
+            "x3s": 3, "x3c": 1, "x3n": 2, "x3f": 4, "x3o": 5, "x3l": 7
+        }[d]
+        packets = [bytes.fromhex(f) for f in row["frames"]]
+        edge = packets.index(bytes.fromhex("a950b402")) + 1
+        for address, name in enumerate("AB", 10):
+            for standard in (False, True):
+                mode = row[name]
+                rx = h._Receiver(image, ttl=True, group=address, brand_id=profile, trace_hss=bool(hs))
+                if standard:
+                    h._put(rx.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+                for packet in packets[:edge]:
+                    assert rx.feed(packet) is None
+                selected = choose_measurement(packets, address=address, standard_only=standard)
+                if mode == "TTL" and linear and standard:
+                    assert selected is None and rx.state()[4] == 0
+                    continue
+                if mode == "TTL":
+                    assert selected and selected[1] == rx.state()[4], (row, name, selected, rx.state())
+                elif mode == "M":
+                    assert h._byte(rx.u, h.ad.RAM_M_POWER) == 33
+                length = rx.length
+                first_byte = hs and not linear and d in ("x3o", "x3proo")
+                command = packets[edge]
+                assert length == (1 if first_byte or command == b"\xd5" else 4), (row, length)
+                before = len(rx.reads)
+                actual = rx.feed(command)
+                reads = rx.reads[before:]
+                # PKTLEN=1 goes straight from IRQ to the prearmed handler.
+                # It never calls the four-byte SPI FIFO reader. O sends the
+                # original long command on that same physical path.
+                assert reads == ([] if length == 1 else [length]), (row, reads)
+                if first_byte:
+                    assert command == b"\xd5\x19"
+                expected = None if mode == "OFF" else ("HSS" if hs else "REG")
+                assert actual == expected and len(rx.branches) == int(expected is not None)
+                if hs and expected:
+                    assert rx.enabled == [1, 0] and rx.compares and all(rx.compares)
+                yield dict(device=d, A=row["A"], B=row["B"], group=name, high=hs, linear=linear,
+                           standard_only=standard, measurement=selected, command=command.hex(),
+                           length=length, reads=reads, trigger=actual, timer=rx.compares[:2] if hs else None)
+
+
 def guards(did, image):
     for linear in range(2):
         r = setup(did, image, linear, ("TTL", "TTL"))
@@ -163,7 +218,9 @@ class TriggerSync(unittest.TestCase):
         for did in h.MODELS:
             with self.subTest(device=did):
                 image = _image(did)
-                check(matrix(did, image))
+                rows = list(matrix(did, image))
+                check(rows)
+                self.assertEqual(len(list(receivers(rows, _image("ad200proii_mask")))), 86)
                 guards(did, image)
 
 

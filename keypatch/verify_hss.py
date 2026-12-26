@@ -423,6 +423,7 @@ class _Receiver:
         self.end = uend
         self.frame = b""
         self.calls = []
+        self.reads = []
         self.branches = []
         self.length = 12 if mode == 2 else 4
         for a, value in [
@@ -473,7 +474,8 @@ class _Receiver:
         def hook(u, a, s, _):
             if a == ad.FN_CC2500_READ_RX:
                 count = u.reg_read(UC_ARM_REG_R1)
-                u.mem_write(u.reg_read(UC_ARM_REG_R0), self.frame.ljust(count, b"\0"))
+                self.reads.append(count)
+                u.mem_write(u.reg_read(UC_ARM_REG_R0), self.frame[:count].ljust(count, b"\0"))
             if a == ad.HELPER_REG_WRITE + 4:
                 reg = u.reg_read(UC_ARM_REG_R0)
                 v = u.reg_read(UC_ARM_REG_R1)
@@ -665,6 +667,8 @@ class ShutterToFlash(unittest.TestCase):
             self.assertNotEqual(rx.length, 1)
         if fast:
             self.assertEqual(rx.length, 1)
+        if not mode:
+            self.assertEqual(rx.length, 1 if fast or (dev == "x3proo" and hss and not protocol) else 4)
         self.assertEqual(rx.feed(shots[0]), "HSS" if hss else "REG")
         self.assertEqual(len(rx.calls), 1)
         if power is not None:
