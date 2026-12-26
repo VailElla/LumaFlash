@@ -16,26 +16,32 @@ DEVICES = ("xproc", "xpron", "xpros", "xprof", "xproo", "x1tf", "x1to")
 
 
 def marker_options(spec):
-    # A marker-filled element cannot supply the hash-pinned glyph bank.
-    # Still exercise the complete container and radio paths on synthetic data.
+    # Exercise non-default builds as well as the default panel below.
     if spec.device["id"].startswith("xpro"):
         return {"native_ttl": False, "unlock_1024": False, "overdrive_11": False}
     return {}
 
 
-def fixture(spec):
-    # Build a single-element synthetic DFU with just the expected patch sites.
-    # Unmodified bytes remain the marker value. No device images are required.
+def fixture(spec, *, missing_bank=False):
+    # Use a synthetic single-element container. PIN and TCM now require
+    # the verified native glyphs and conversion table even with TX/LOW/OD
+    # disabled. Keep the marker-only element for the rejection test.
     payload = bytearray(b"\xa5" * spec.payload_size)
     if spec.cfn_max_table is not None:
         start = spec.cfn_max_table_addr - family.BASE
         payload[start : start + len(spec.cfn_max_table)] = spec.cfn_max_table
-    opts = common.normalize_options(spec.device, marker_options(spec))
-    raw = replace(spec, original_payload=bytes(payload))
-    regions = family.collect_regions(raw, 0x6B21, opts)
-    for address, before, _, _ in regions:
-        offset = address - family.BASE
-        payload[offset : offset + len(before)] = before
+    if spec.device["id"].startswith("xpro"):
+        if not missing_bank:
+            from verify_hss import _original
+
+            payload[:] = dfuse.unpack_dfu(_original(spec.device["id"]), verify_crc=True)["payload"]
+    else:
+        opts = common.normalize_options(spec.device, marker_options(spec))
+        raw = replace(spec, original_payload=bytes(payload))
+        regions = family.collect_regions(raw, 0x6B21, opts)
+        for address, before, _, _ in regions:
+            offset = address - family.BASE
+            payload[offset : offset + len(before)] = before
 
     element = struct.pack(dfuse.ELEMENT_HEADER_FMT, family.BASE, len(payload)) + payload
     target = (
@@ -65,7 +71,7 @@ class DfuInputTests(unittest.TestCase):
             if not name.startswith("xpro"):
                 continue
             with self.subTest(device=name):
-                spec, data = fixture(load(name).SPEC)
+                spec, data = fixture(load(name).SPEC, missing_bank=True)
                 with patch.object(
                     common,
                     "resolve_repo_path",
