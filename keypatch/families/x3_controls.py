@@ -149,7 +149,7 @@ def _glue(spec, limit, od, sender):
         a.label("checked_n")
     a.cmp_imm(1, 0xBC)
     a.beq("manual")
-    for code in (0xB3, 0xB4, 0xB9, 0xE5):
+    for code in (0xB3, 0xB4, 0xB9, 0xE5, 0xE0, 0xE1):
         a.cmp_imm(1, code)
         a.beq("meter")
     a.b_w("send")

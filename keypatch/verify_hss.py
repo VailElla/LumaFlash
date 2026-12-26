@@ -178,13 +178,14 @@ class MainFlash(unittest.TestCase):
                     self.check_main(dev, 8, want, aux)
 
 
-def _shoe(model, im, proto, hss, ttl, *, group_b=6):
+def _shoe(model, im, proto, hss, ttl, *, group_b=6, rear=False):
     s = load(model).SPEC
     spec = native.get_spec(model)
     hs = spec.hs_spec
     loc = hs.hs_main_va_base - s.base
     hsdata = im[loc : loc + hs.hs_img_size]
-    sync = 0x1A if hss else 10
+    assert not (hss and rear)
+    sync = 0x2A if rear else 0x1A if hss else 10
     gr = 0 if ttl else 1
     if model == "x3pro":
         ok, tx = native._emu_hs_m0_frame(

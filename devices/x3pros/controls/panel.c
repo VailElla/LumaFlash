@@ -36,6 +36,7 @@ typedef struct {
     Reading draft, complete;
     u16 draft_id, complete_id;
     u8 setting[5];
+    X3Curtain curtain;
 } Runtime;
 #define S ((volatile Runtime *)0x20183100u)
 _Static_assert(sizeof(Runtime) <= 160 && offsetof(Runtime, phase) == 15 && sizeof(Group) == 10, "RAM");
@@ -225,6 +226,7 @@ static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
      * in M mode and with conversion disabled. */
     x3_marker((volatile u8 *)0x201831a1u, group, key, value);
     start();
+    x3_curtain(&S->curtain, group, key, value, lin);
     volatile Reading *r = &S->draft;
     if (group == 80 && key == 0xb3) {
         r->mask = S->phase = 0;
@@ -271,10 +273,11 @@ static void done(void) {
     S->phase = 0;
     const volatile Reading *a = &S->draft;
     volatile Reading *b = &S->complete;
-    if (TICKS-S->staged > 250 || !current(a)) return;
+    if (!current(a) || !x3_current(&S->curtain, TICKS-S->staged)) return;
     for (unsigned i=0; i<P->ttl; ++i)
         if ((a->mask & BIT(i)) && eligible(i) && a->fec[i] == GROUP(i)->fec) {
-            if (S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
+            if (x3_curtain_changed(&S->curtain) ||
+                S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
             S->complete_id = S->draft_id;
             b->profile = a->profile;
             S->setting[i] = a->sync;

@@ -242,8 +242,9 @@ _GATE = {
 }
 
 
-def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6):
-    sync = 10 + hs * 16
+def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6, rear=False):
+    assert not (hs and rear)
+    sync = 0x2A if rear else 10 + hs * 16
     groups = [1 - ttl, group_b, 6, 6, 6]
     if d == "x3c":
         s = {

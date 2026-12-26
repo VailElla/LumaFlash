@@ -3,6 +3,34 @@
 #define LUMA_X3_ROUND_H
 #include <stdint.h>
 
+/* Only BA supplies a second-curtain tag. Require both header bytes
+ * followed by an ordinary B3. The parser gate still enforces the 250 ms
+ * preparation limit. Once prepared, the camera owns the delayed edge.
+ * A fresh preflash, cancellation, input change or failed checksum
+ * discards the pending measurement in the common trigger handler. */
+typedef struct { uint8_t header, rear, last; } X3Curtain;
+static inline void x3_curtain(volatile X3Curtain *c, unsigned group,
+                              unsigned key, unsigned value, int linear) {
+    if (group != 80) return;
+    if (key == 0xe0) c->header = (value & 5) == 4;
+    else if (key == 0xe1) c->header = c->header == 1 && value == 0x2d ? 2 : 0;
+    else if (key == 0xb3) {
+        c->rear = linear && !value && c->header == 2;
+        c->header = 0;
+    }
+}
+
+static inline int x3_current(const volatile X3Curtain *c, uint32_t elapsed) {
+    return elapsed <= 250 || c->rear;
+}
+
+/* Change context only when at least one eligible sample is published. */
+static inline int x3_curtain_changed(volatile X3Curtain *c) {
+    if (c->last == c->rear) return 0;
+    c->last = c->rear;
+    return 1;
+}
+
 enum { X3_ARM_ALL = 2, X3_OPEN = 128, X3_BANK = 31 };
 static inline void x3_marker(volatile uint8_t *marker, unsigned group, unsigned key, unsigned value) {
     if (group == 80 && key == 0xb3) *marker = X3_OPEN;

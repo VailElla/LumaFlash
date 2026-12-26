@@ -21,6 +21,7 @@ typedef struct {
     u32 staged_at;
     u8 phase;
     u16 draft_id, complete_id;
+    X3Curtain curtain;
 } State;
 
 #define CFG ((const MeterBoard *)0x080f3a00u)
@@ -56,6 +57,7 @@ void x3m_observe(unsigned group, unsigned key, unsigned value, u32 origin) {
     /* Camera-only marker for the interrupt dispatcher. This also runs
      * in M mode and with conversion disabled. */
     x3_marker((volatile u8 *)0x2005fc61u, group, key, value);
+    x3_curtain(&STATE->curtain, group, key, value, linear);
     volatile Reading *d = &STATE->draft;
     if (group == 0x50 && key == 0xb3) {
         if (STATE->magic != MAGIC) clear();
@@ -87,16 +89,17 @@ void x3m_done(void) {
     volatile Reading *d = &STATE->draft;
     unsigned pending = STATE->phase;
     STATE->phase = 0;
-    if (STATE->magic != MAGIC || pending != 2 || *CFG->ticks - STATE->staged_at > 250 ||
-        !current(d)) return;
+    if (STATE->magic != MAGIC || pending != 2 || !current(d)) return;
     volatile Reading *r = &STATE->complete;
+    if (!x3_current(&STATE->curtain, *CFG->ticks - STATE->staged_at)) return;
     unsigned mask = r->mask;
     for (unsigned i = 0; i < ttl_addresses(BOARD->metered); ++i) {
         const volatile Group *g = BOARD->group + i;
         if ((d->mask & (1u << i)) && g->mode == 1 && (g->flags >> 6) == 3 && d->fec[i] == g->fec) {
             /* Changing the receiver or head invalidates a complete set.
              * A new group does not change another group's sync/profile. */
-            if (STATE->complete_id != STATE->draft_id || r->tcm != d->tcm) mask = 0;
+            if (x3_curtain_changed(&STATE->curtain) ||
+                STATE->complete_id != STATE->draft_id || r->tcm != d->tcm) mask = 0;
             STATE->complete_id = STATE->draft_id;
             r->tcm = d->tcm;
             r->mode = (r->mode & ~(1u << i)) | (d->mode << i);
