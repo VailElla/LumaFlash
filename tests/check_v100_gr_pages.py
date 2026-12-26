@@ -134,7 +134,6 @@ def check_low(q, reproduce):
     else:
         equal(after[:3], (1, 80, "1/256"), f"{hw.device} B after LOW off, frames={after[3]}")
         equal(after[3] - {"a90bb101"}, {"a90bbc50"}, "B clamped command")
-        print(f"{hw.device}: Gr phase 3 replay passed")
 
 
 def check_v100(stock, reproduce):
@@ -146,6 +145,14 @@ def check_v100(stock, reproduce):
     check_rows(board)
     check_old(board)
     check_low(Board(image), reproduce)
+    if not reproduce:
+        extended = build(stock, {**OPTIONS, "led_mgr": True})
+        board = Board(extended)
+        check_rows(board)
+        check_old(board)
+        check_low(Board(extended), False)
+        from targets import hw
+        print(f"{hw.device}: Gr phase 3 replay passed")
 
 
 if __name__ == "__main__":

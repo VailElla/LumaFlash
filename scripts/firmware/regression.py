@@ -69,8 +69,21 @@ def run(root: Path, inputs: Path, jobs: int, expected: dict[str, str] | None = N
             out = checked([*python, script], cwd=root)
         return script, counts(out, script)
 
+    # These drive the native displays and radio queues in isolated processes.
+    # Each harness binds the selected board's symbols when it imports them.
+    from feature_catalog import IT30, V100
+
+    def gr_layout(device):
+        script = "tests/check_gr_pages.py" if device in IT30 else "tests/check_v100_gr_pages.py"
+        out = checked([*python, script, "--inputs", inputs, "--device", device], cwd=root)
+        if out.splitlines().count(f"{device}: Gr phase 3 replay passed") != 1:
+            raise RuntimeError(f"{device}: missing strict Gr result\\n{out[-1000:]}")
+        return device, ["default", "led_mgr"]
+
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         firmware = dict(pool.map(suite, suites))
+        pages = dict(pool.map(gr_layout, sorted(IT30 | V100)))
+    print("Gr page replays:", len(pages), "devices, default and led_mgr", flush=True)
     print("Firmware suites:", len(firmware), "checks:", sum(firmware.values()), flush=True)
     # Studio tests share a local port. The bridge replay consumes the temporary LED build above.
     tools = dict(suite(name) for name in TOOLS)
@@ -89,6 +102,7 @@ def run(root: Path, inputs: Path, jobs: int, expected: dict[str, str] | None = N
     print("Studio, command line and Android engine cases:", sum(clients.values()), flush=True)
     return {
         "firmware": firmware,
+        "gr_pages": pages,
         "tools": tools,
         "probes": [p.name for p in probes],
         "clients": clients,

@@ -420,6 +420,45 @@ def run_boards(folder, replay, description):
     replay(common.checked_source(info, path.read_bytes()), args.baseline)
 
 
+def check_font_restore(image):
+    """Native OFF omits a font write. Cover both previous small-font paths."""
+    from controls import PLUS, VALUE
+    from menu import Menu, OD
+    from targets import hw
+
+    for decimal in (False, True):
+        d = Menu(image)
+        d.drain()
+        if decimal:
+            toggle_low(d)
+            d.u.mem_write(hw.decimal, bytes([1]))
+        else:
+            d.switch(3)
+            d.goto(OD)
+            d.menu_press()
+            d.switch(1)
+            d.drain()
+        d.detail("A")
+        d.manual()
+        if decimal:
+            d.drag(155, 30, 66, 30, 5)
+        else:
+            d.key(PLUS)
+        equal(d.label(VALUE), "-3.0" if decimal else "1.1/1", "small font setup")
+        d.back()
+        d.drain()
+        d.named("A")
+        d.snap()
+        d.detail("A")
+        d.key(VALUE)
+        d.back()
+        d.drain()
+        slot, _ = d.named("A")
+        d.snap()
+        equal(list_value(d, slot), "OFF", "explicit OFF")
+        equal(glyph(d.save_png(), 30), VECTORS["off"], "OFF after small text")
+
+
 def check_it30(stock, reproduce):
     from targets import hw
     from verify import build_and_check
@@ -437,6 +476,10 @@ def check_it30(stock, reproduce):
         sys.exit(f"{hw.device}: expected manual 1/128 (BC=70) and uniform OFF. "
                  + json.dumps(issues, sort_keys=True))
     else:
+        check_font_restore(image)
+        plain = build_and_check(stock, {"tx_gr_scroll": True, "led_mgr": False})
+        equal(check_display(plain), {}, "default layout")
+        check_font_restore(plain)
         print(f"{hw.device}: Gr phase 3 replay passed")
 
 
