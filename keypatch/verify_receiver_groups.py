@@ -183,16 +183,14 @@ class ReceiveGroups(unittest.TestCase):
 
     def test_overlay_return_to_standard(self):
         import feature_catalog as catalog
+        from verify_receive_choice import choice
         for name in sorted(catalog.IT32 | catalog.V100):
             original = _original(name)
             image = ev.load(name).apply(original, 0x6B21)[0]
             (entry,), level, profile, memory = ev._arm(name, original)
             cpu = ev._selector_cpu(image, ev.load(name).DEVICE["base"], memory)
             cache = ev.speedlite_direct._OVERLAY[name if name in catalog.IT32 else "v100"][0]
-            address, auto, standard = {
-                "it32": (0x1000FA4C, 1, 0),
-                "it32r": (0x1000FC00, 0, 1),
-            }.get(name, (0x1000FE88, 3, 2))
+            address, auto, standard = choice(name, True)
 
             def feed(*frames):
                 for f in frames:

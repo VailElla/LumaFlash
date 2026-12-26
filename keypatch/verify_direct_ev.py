@@ -155,7 +155,7 @@ def _arm(model, original, *, stock=False):
     return [p["fn"]], energy, p["brand"], init
 
 
-def _thumb(model, original, image, *, stock=False):
+def _thumb(model, original, image, *, stock=False, bind=None):
     d = load(model).DEVICE
     if d["image"].lower().endswith(".dfu"):
         image = dfuse.unpack_dfu(image)["payload"]
@@ -188,10 +188,12 @@ def _thumb(model, original, image, *, stock=False):
         return cpu.mem_read(value, 1)[0], cpu.mem_read(profile, 1)[0] if profile else None
 
     for entry in entries:
+        if bind:
+            bind(cpu)
         yield receive
 
 
-def _avr(model, image, *, stock=False):
+def _avr(model, image, *, stock=False, bind=None):
     spec = load(model).SPEC
     profile, value = avr_direct.RX[model]
     layout = spec.get("flash_ext") or spec["x1r_ext"]
@@ -217,6 +219,8 @@ def _avr(model, image, *, stock=False):
             raise AssertionError(f"{model} dispatcher {entry:#x} failed for {k:#x}")
         return cpu.sram[value], cpu.sram[profile]
 
+    if bind:
+        bind(cpu)
     yield receive
 
 
