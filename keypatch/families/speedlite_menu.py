@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import struct
 
-from . import speedlite_contact, speedlite_icons, speedlite_menu_code as blob
+from . import speedlite_contact, speedlite_icons, speedlite_menu_code as blob, speedlite_sync
 from .dot_font import LABEL_EXTRAS, menu_label, pack_columns
 
 BASE = 0x08003000
@@ -67,6 +67,7 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     code, patches = speedlite_contact.bind(rom, spec, ext, start, draw_sites(spec, ext), bl)
     icons, slots = speedlite_icons.share(rom, dm["fb_addr"])
     patches.extend(icons)
+    patches.extend(speedlite_sync.bind(rom, spec, ext, slots, bl))
     loc = {name: start + v for name, v in blob.OFFSETS.items()}
     packed = start + len(code)
     if packed + len(data) > font + FONT_LENGTH:

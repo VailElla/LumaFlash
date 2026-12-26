@@ -700,4 +700,91 @@ entry pin_lookup
 wordslot map
 
 entry pin_end
+/* The external PC0/PC1 line may preempt the camera parser while it
+ * prepares the group train, including the one-byte high-speed FIFO.
+ * Keep just the previous enable for IRQ 5 on this call's stack. */
+entry shoe_guard
+    ldrb r2,[r2]
+    lsls r2,#27
+    bmi 1f
+    push {r0,lr}
+    ldr r1,cfg_shoe_icer
+    ldr r0,[r1]
+    movs r2,#32
+    ands r0,r2
+    str r0,[sp]
+    str r2,[r1]
+    dsb
+    isb
+    blx r3
+    ldr r1,cfg_shoe_icer
+    subs r1,#128
+    pop {r2,r3}
+    str r2,[r1]
+    bx r3
+1:  bx lr
+wordslot shoe_icer
+
+entry shoe_parser
+    ldr r3,cfg_parser0
+    b 1f
+entry shoe_alternate
+    ldr r3,cfg_parser1
+1:  ldr r2,cfg_shoe_choice
+    halfslot guard
+
+/* On F/O/P PC0 can synthesize a new M exposure even when there is
+ * no new camera command. Qualify the pin level before filtering. */
+entry shoe_level
+    push {r4,lr}
+.global op_read_pc0
+op_read_pc0: .word 0
+    ldr r3,cfg_shoe_shot
+    ldrb r3,[r3]
+    cmp r0,#0
+    bne 2f
+    cmp r3,#8
+    beq 2f
+    halfslot pair
+2:  pop {r4,pc}
+wordslot parser0
+wordslot parser1
+wordslot shoe_choice
+wordslot shoe_shot
+
+entry shoe_pair
+    ldr r1,cfg_shoe_tick
+    ldr r2,[r1]
+    ldr r1,cfg_shoe_state    /* two reserved exception words, +0x20 / +0x24 */
+    cmp r3,#0
+    bne 1f          /* a fresh decoded command wins, even on tick wrap */
+    ldr r4,[r1,#4]
+    cmp r4,#1
+    bne 1f
+    ldr r3,[r1]
+    subs r3,r2,r3
+    cmp r3,#4
+    bhs 1f
+    movs r0,#1
+    pop {r4,pc}
+1:  str r2,[r1]
+    movs r2,#1
+    str r2,[r1,#4]
+    pop {r4,pc}
+wordslot shoe_tick
+wordslot shoe_state
+
+/* C/N still have camera housekeeping waits after B4. Hand off the
+ * pending edge before those waits. Disarm the outer restore as well. */
+entry shoe_tail
+    halfslot saved
+    movs r2,#0
+    halfslot consumed
+    ldr r2,cfg_shoe_iser
+    str r1,[r2]
+    ldr r3,cfg_shoe_delay
+    bx r3
+wordslot shoe_iser
+wordslot shoe_delay
+entry shoe_end
     .word 0

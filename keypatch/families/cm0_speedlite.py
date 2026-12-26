@@ -3371,7 +3371,16 @@ def build_all_patches(
     # 6) 16 分组 + 多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) 统一接收钩子 + 机顶原版 TTL 修复与 Master 0xE0..0xE5 双兼容发射
     if native_ttl:
         nttl_patches, _nttl_info = speedlite_nttl.build_native_ttl_patches(orig_rom, spec, dm, ext)
-        patches.extend(nttl_patches)
+        # The camera epilogue already calls the retained delay after
+        # restoring EXTI. Do not redirect that same BL a second time.
+        from .speedlite_sync import TAIL, F
+        tails = {F + offset for offset in TAIL.get(spec["id"], ())}
+        for item in nttl_patches:
+            if item[0] in tails:
+                if item[2] != _t_bl(item[0], spec["delay_us"]):
+                    raise ValueError("Unexpected camera epilogue overlap")
+                continue
+            patches.append(item)
     patches.extend(speedlite_nttl.receiver_patches(orig_rom, ext, controls))
     patches.append((
         ext["draw_gr_bl"],
