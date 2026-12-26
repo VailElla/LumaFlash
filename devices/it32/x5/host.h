@@ -88,6 +88,7 @@ __attribute__((used)) void x5_load_low(unsigned encoded) {
     LOW=(active?value^X5_SHIFT:value)==ON_LOW?ON_LOW:OFF_LOW;
 #endif
     W(0x2001fdb4u)=0;
+    W(0x2001fdbcu)=0;
     DOCK->state=0;
     DOCK->requested=active?X5_ON:X5_OFF;
 }

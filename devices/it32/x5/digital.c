@@ -9,7 +9,11 @@
 #define K_GR 0
 #define K_COMPACT 0
 #define K_MOUNT_C 1
-#define K_CLOCK 0
+/* LVGL millisecond ticks advanced by TIM4 while the UI is awake. */
+#define K_CLOCK (WZ ? 0x20001110u : R_MODEL ? 0x20001100u : 0x20001104u)
+#define K_SAMPLE (0x20000b90u+2*R_MODEL)
+#define K_FEC (0x20000b22u+2*R_MODEL)
+#define K_SWITCH ((WZ ? 0x20001538u : R_MODEL ? 0x20001570u : 0x2000152cu)+B(0x200000d3u))
 #define K_CALCULATE (WZ ? 0x08018a0cu : R_MODEL ? 0x080189c0u : 0x08018a20u)
 #define K_TCM 0
 #define K_ROLE 0x20000828u
@@ -37,17 +41,22 @@
 #define shot_contact wz_shot_contact
 #define shot_done wz_shot_done
 #define shot_pin wz_shot_pin
+#define shot_tcm wz_shot_tcm
+#define K_RESUME 0x0802fc60
 #else
 #define shot_contact it_shot_contact
 #define shot_done it_shot_done
 #define shot_pin it_shot_pin
+#define shot_tcm it_shot_tcm
 #if R_MODEL
+#define K_RESUME 0x0802fa0c
 #define K_PACKET 0x20001464u
 #define K_CONTACT 0x08017d88u
 #define K_DIGITAL 0x080a9dacu
 #define K_EXPIRE 0x08026f98u
 #define PROTOCOL (B(0x1000fc00u)&2)
 #else
+#define K_RESUME 0x0802fa9c
 #define K_PACKET 0x20001420u
 #define K_CONTACT 0x08095e3cu
 #define K_DIGITAL 0x08093696u

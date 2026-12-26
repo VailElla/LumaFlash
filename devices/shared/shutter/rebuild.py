@@ -13,7 +13,7 @@ import textwrap
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "keypatch"), str(ROOT / "devices/it30pros/gr_scroll")]
-from families.shutter import CHOICES, COMPACT, EXPIRE, PANEL_CLOCKS, SITES, SMALL_CONTACT, TRIGGERS, contact_route
+from families.shutter import CHOICES, COMPACT, EXPIRE, LOCAL_METER, PANEL_CLOCKS, SITES, SMALL_CONTACT, TRIGGERS, contact_route
 import targets as it30
 
 spec = importlib.util.spec_from_file_location("v100", ROOT / "devices/v100s/gr_controls/targets.py")
@@ -101,6 +101,8 @@ def build(folder, did, layout, gr):
     else:
         params = parameters(did, layout, gr)
         params.setdefault("compact", 0)
+        resume, sample, fec, switch = LOCAL_METER[did]
+        params.update(resume=resume, sample=sample, fec=fec, switch=switch)
         params["calculate"] = {
             "v100c": 0x08008F1C, "v100n": 0x08012C0C, "v480c": 0x08008EBC,
             "v480n": 0x08012C24, "v1midn": 0x08012A40, "it30proc": 0x0800CE58,

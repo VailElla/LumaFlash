@@ -244,6 +244,12 @@ class Local:
         for a, b in self.clean:
             self.u.mem_write(a, b)
         self.write(self.s.mode, 16 * high + mode)
+        # F clears the sync bit during the edge if the shoe signed off.
+        self.present = {"v480f": 0x47D, "it30prof": 0x4BA, "v100f": 0x421}.get(
+            self.d, 0xA73 if self.slot == 1 else None
+        )
+        if self.present:
+            self.write(R + self.present, 1)
         self.write(self.s.fec, 0)
 
     def shoot(self, phase, high, ready=1, repeat=True):
@@ -297,6 +303,72 @@ def check(rows):
         assert r["level"] == rows[2 * r["high"]]["level"], r
 
 
+def history(cam):
+    for high in (0, 1):
+        for reason in (
+            "cancel",
+            "inactive",
+            "sync",
+            "fec",
+            "unready",
+            "expired",
+            "wrap",
+            "ok",
+        ):
+            cam.reset(high)
+            if reason == "inactive":
+                cam.enable(0)
+            if reason in ("expired", "wrap"):
+                cam.write(cam.clock, 0xFFFFFFF0, 4)
+                hook = cam.u.hook_add(
+                    UC_HOOK_MEM_WRITE,
+                    lambda *_: cam.write(
+                        cam.clock, (250 if reason == "wrap" else 251) - 16, 4
+                    ),
+                    begin=cam.ready + 6,
+                    end=cam.ready + 6,
+                )
+            row = cam.shoot(
+                "cancel" if reason == "cancel" else "late",
+                high,
+                ready=int(reason != "unready"),
+            )
+            if reason in ("expired", "wrap"):
+                cam.u.hook_del(hook)
+            if reason == "sync":
+                cam.write(cam.s.mode, cam.read(cam.s.mode) ^ 16)
+            if reason == "fec":
+                cam.write(cam.s.fec, cam.read(cam.s.fec) ^ 1)
+            if reason == "inactive":
+                cam.enable(1)
+            # Disturb only the volatile working register. Never write the history.
+            cam.write(cam.s.raw, 99)
+            level = cam.take()
+            expected = 100 - row["level"] if reason in ("ok", "wrap") else 33
+            assert level == expected, (reason, level, expected, row)
+
+        cam.reset(high)
+        row = cam.shoot("armed", high)
+        cam.write(cam.s.raw, 2)
+        assert not cam.shoot("cancel", high)["dispatch"]
+        cam.write(cam.s.raw, 3)
+        assert cam.take() == 100 - row["level"], row
+        cam.write(cam.s.mode, 16 * high)
+        cam.write(cam.s.power, 44)
+        assert cam.take() == 44  # a mode change consumes the record
+        if cam.docked:
+            cam.reset(high)
+            cam.shoot("late", high)
+            cam.write(R + 0xBC, (cam.read(R + 0xBC) + 1) % 7)
+            assert cam.take() == 33
+
+    if cam.present:
+        cam.reset(1)
+        cam.write(R + cam.present, 0)
+        cam.shoot("late", 1)
+        assert not cam.read(cam.s.mode) & 16 and cam.take() == 33
+
+
 def check_model(d):
     m = h.load(d)
     for gr in (False, True) if d in shutter.SITES else [False]:
@@ -307,6 +379,7 @@ def check_model(d):
         for slot in range(7) if d.startswith("it32") else [None]:
             cam = Local(d, im, gr, slot)
             check(list(cases(cam)))
+            history(cam)
             for high in (0, 1):
                 for phase in ("late", "armed"):
                     cam.reset(high, 1)

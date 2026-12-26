@@ -45,7 +45,7 @@ EXTRACT(read_od,"0x2001fd81","78","74","180",READ_OD)
 __attribute__((naked)) void it_reset(void) {
     __asm__ volatile(
     "strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd80\n"
-    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
+    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
 
 int it_target(int x,int y) {

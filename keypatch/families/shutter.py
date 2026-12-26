@@ -106,6 +106,29 @@ RECHECK = {
 PANEL_CLOCKS = dict(zip(COMPACT, (0x20000B58, 0x20000B5C, 0x20000B1C, 0x20000B0C, 0x20000B54, 0x20000B1C)))
 
 
+# Continuation after the native TCM setting check, head register,
+# local compensation (separate from group A), and TCM enable byte.
+LOCAL_METER = {
+    "v100s": (0x0801EF84, 0x200005A3, 0x2000053C, 0x20001342),
+    "v100c": (0x0801ED2C, 0x200005A1, 0x2000053A, 0x2000133F),
+    "v100n": (0x0801E43C, 0x20000563, 0x200004FB, 0x20001302),
+    "v100f": (0x0801EDE4, 0x20000553, 0x200004EB, 0x200012F2),
+    "v100o": (0x0801E358, 0x2000059E, 0x20000535, 0x2000133D),
+    "it30pros": (0x080222B0, 0x20000610, 0x200005A8, 0x20000F1A),
+    "it30proc": (0x080222AC, 0x2000060E, 0x200005A6, 0x20000F17),
+    "it30pron": (0x0802178C, 0x200005CA, 0x20000561, 0x20000ED6),
+    "it30prof": (0x0802201C, 0x200005C2, 0x20000559, 0x20000ECA),
+    "it30proo": (0x08021E28, 0x20000609, 0x2000059F, 0x20000F12),
+    "it30prol": (0x08021BAC, 0x20000612, 0x200005AB, 0x20000F1A),
+    "v480c": (0x0801F4A8, 0x200005FD, 0x20000596, 0x200013B7),
+    "v480s": (0x0801F4D0, 0x200005FB, 0x20000594, 0x200013BA),
+    "v480n": (0x0801E914, 0x200005BB, 0x20000553, 0x2000137A),
+    "v480f": (0x0801F1F8, 0x200005AB, 0x20000543, 0x2000136A),
+    "v480o": (0x0801E688, 0x200005F5, 0x2000058D, 0x200013B2),
+    "v1midn": (0x0801E608, 0x200005BB, 0x20000553, 0x20001379),
+}
+
+
 def contact_route(did):
     """Return the CBZ digital/analogue fork and the first busy compare.
 
@@ -131,7 +154,7 @@ def patches(did, base, gr):
 
     s = COMPACT[did] if did in COMPACT else SITES[did]
     entries, digest, raw = MODULES[did, bool(gr)]
-    expected = {"shot_packet", "shot_done", "shot_contact"}
+    expected = {"shot_packet", "shot_done", "shot_contact", "shot_tcm"}
     if not (did.startswith("it30") and gr):
         expected.add("shot_route")
     if did in RECHECK:
@@ -141,6 +164,9 @@ def patches(did, base, gr):
             or any(addr & 1 or not s.start <= addr < s.start + len(raw) for addr in entries.values())):
         raise ValueError(f"Invalid camera dispatcher for {did}")
     yield s.start - base, b"\xff" * len(raw), raw, "Shutter dispatch"
+    convert = LOCAL_METER[did][0] - 6
+    yield (convert - base, bytes.fromhex("002808bf"), t32_bw(convert, entries["shot_tcm"]),
+           "Use only the last local main for TCM")
     if "shot_route" in entries:
         site, signature, *_ = contact_route(did)
         yield site - base, signature, t32_bw(site, entries["shot_route"]), "Manual contact route"

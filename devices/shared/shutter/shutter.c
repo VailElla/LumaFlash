@@ -69,6 +69,39 @@ static void unlock(unsigned previous) {
 #define LAST_ID B(0x2001fedcu)
 #define COMMITTED B(0x2001feddu)
 
+/* 12..14 are outside the preparation and the RX stamp at offset 15.
+ * A cancelled foreground calculation must never publish a conversion.
+ * Keep a separate, volatile slot for the on-camera head. */
+#define LOCAL_RAW B(K_STATE + 12)
+#define LOCAL_FEC B(K_STATE + 13)
+#define LOCAL_TAG B(K_STATE + 14)
+_Static_assert(sizeof(*R) <= 12, "local TCM overlaps shutter state");
+
+static unsigned profile(unsigned high) {
+    unsigned context = 0xa0u | (high << 4);
+#if K_DOCK
+    context |= K_MOUNT | ((B(0x20000a2fu) & 1) << 3);
+#endif
+    return context;
+}
+
+__attribute__((used, noinline)) static int take_local(unsigned enabled) {
+    unsigned tag = LOCAL_TAG;
+    LOCAL_TAG = 0;
+    if (!enabled || !ON_CAMERA || LEGACY || tag != profile((B(K_SHOE_MODE) >> 4) & 1)
+        || LOCAL_FEC != B(K_FEC) || LOCAL_RAW > 100) return 0;
+    B(K_SAMPLE) = LOCAL_RAW;
+    return 1;
+}
+
+/* Native TTL -> M already changed the mode. With no applicable sample
+ * leave the existing manual level untouched. Otherwise rejoin at the
+ * original subtraction and model-specific output limits. */
+__attribute__((naked)) void shot_tcm(void) {
+    __asm__ volatile("push {r1,lr}\n bl take_local\n pop {r1,lr}\n cmp r0,#0\n it eq\n bxeq lr\n"
+                     "ldr pc,=" STR(K_RESUME) "+1\n .ltorg");
+}
+
 #define PRELOAD B(K_ROLE + K_PRELOAD)
 static void retire_preload(void) {
     if (!K_EXPIRE || !R->preloaded) return;
@@ -95,7 +128,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         unsigned previous = lock();
         R->phase = PREPARING;
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
-        R->channel = B(K_CHANNEL);
+        R->channel = ON_CAMERA ? B(K_FEC) : B(K_CHANNEL);
         R->id = B(K_ID);
 #if K_DOCK
         R->mount = K_MOUNT;
@@ -107,6 +140,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         unlock(previous);
         retire_preload();
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
+        if (K_DOCK && op == 0xc7) LOCAL_TAG = 0;
         R->phase = CANCELLED;
         retire_preload();
     } else if (!CAMERA || LEGACY) {
@@ -178,6 +212,12 @@ static void dispatch(int deferred) {
     }
     R->phase = CLOSED;
     R->preloaded = 0;
+    if (ON_CAMERA && !R->mode && !B(K_SHOT) && B(K_SWITCH) && B(K_SAMPLE) <= 100 &&
+        B(K_FEC) == R->channel && W(K_CLOCK) - R->started <= 250u) {
+        LOCAL_RAW = B(K_SAMPLE);
+        LOCAL_FEC = R->channel;
+        LOCAL_TAG = profile(R->expected == 26);
+    }
     if (K_IT30 && K_GR && B(K_TCM) && !MULTI && TX && W(K_CLOCK) - R->started <= 250u) {
         unsigned mode = (R->protocol ? 8u : 0u) | (R->expected == 26);
         unsigned matches = LAST_SYNC == mode && LAST_CHANNEL == R->channel && LAST_ID == R->id;
@@ -248,6 +288,7 @@ void shot_contact(void) {
     unsigned phase = R->phase;
 #if !K_DOCK
     if (LEGACY) {
+        LOCAL_TAG = 0;
         unsigned now = W(K_CLOCK);
         if (!manual_ready() || (phase == MANUAL && now - R->started < 10u)) {
             unlock(previous);

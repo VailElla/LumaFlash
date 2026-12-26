@@ -21,3 +21,11 @@ Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verif
 The existing Legacy Hot Shoe setting selects manual output. Selecting it clears Multi, APP, broadcast shooting and HSS. The Pro selector uses the same stored manual group levels as the smaller controller. No TTL measurement is converted by changing the input. Unavailable or inactive groups remain subject to the normal outgoing power and enable checks. The selector accepts changes to other fields. An incomplete digital exposure is retired when switching inputs.
 
 Run `verify_trigger_contact.py` for the two UI implementations, native settings write and boot, IRQ, stored levels, disabled group and digital recovery. A single accepted contact sends two native D5 09 copies. The 10 ms switch debounce only rejects another input edge. It does not wait, alter the spacing between the two packets or require that the receiver hear the first copy.
+
+## Camera-only local head
+
+The same B6 rendezvous covers role 0 and the wireless master. It remembers which role owned the preparation. In camera-only mode the radio ID and channel have no effect. On C and N the native foreground routine can be preempted before the normal pulse width becomes current. Run that calculation after the final camera byte, before accepting the edge. HSS and the other mounts retain their head calculations in the original dispatcher.
+
+The local TTL slot occupies offsets 12 through 14 of the volatile shutter area. Offset 15 remains available to the V100 receive filter. The slot is committed after the native main, when the stored compensation, clock and mode are valid. The local mode button still selects M when there is no history, leaving the previous manual level intact. Only an applicable history can enter the native conversion and limiting path. A half-press or preflash can update the working register without changing this slot. The X5 tag distinguishes the mount and the two C variants.
+
+Run `python keypatch/verify_local_shutter.py` with the image inputs. It covers both Gr and native layouts, all seven X5 slots per host, cancelled and late input, timer wrap, missing readiness, repeated contacts, F sync deactivation and changing compensation. The local head register, pulse command and emitted light have different meanings. These checks do not measure optical output.

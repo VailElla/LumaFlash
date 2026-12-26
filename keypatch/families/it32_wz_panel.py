@@ -135,6 +135,7 @@ def _parts(table):
         (0x40BCA, "94f84d10", "x5_load", False),
         (0x40BD4, "94f84e10", "read_right", False),
         (0x16880, "01f046fb", "shot_contact", True),
+        (0x2FC5A, "002808bf", "shot_tcm", False),
         (0x13AAC, "cc480068", "shot_pin", True),
         (0x29EF6, "26484576", "shot_done", False),
         (0x2869E, "00f0fc00", "x5_f_mount", True),
