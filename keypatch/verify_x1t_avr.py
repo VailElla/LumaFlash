@@ -210,6 +210,9 @@ class AVRPanel(unittest.TestCase):
                 self.assertEqual(b.transfer("load"), 0)
                 e = b.e
                 self.assertEqual(b.u.sram[e["gr_ram"]], 13)
+                # The first save migrates the displaced rows once.
+                b.transfer("save")
+                self.assertEqual({k for k, _ in b.writes}, {(1, i) for i in range(2, 51)})
                 records = {}
                 for mask in range(8):
                     b.u.sram[b.state] = mask

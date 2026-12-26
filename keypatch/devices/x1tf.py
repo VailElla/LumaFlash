@@ -239,7 +239,7 @@ SPEC = fam.ModelSpec(
 
 _PANEL = x1t_panel.Panel(SPEC, X1T_SPEC)
 DEVICE["out_size"] = SPEC.dfu_size + x1t_panel.SIZE
-DEVICE["notes"] += " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。增加 848 字节，升级兼容性待实机确认。"
+DEVICE["notes"] += " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。A–F 分别记忆，最多同时控制五组。增加 1600 字节，升级兼容性待实机确认。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

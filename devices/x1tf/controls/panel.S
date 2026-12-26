@@ -44,7 +44,7 @@ page:
     ldrb r0,[r0]
     cmp r0,#0
     beq done
-1:  ldr r0,cfg_state
+1:  ldr r0,cfg_early_state
     ldrb r1,[r4]
     ldrb r0,[r0]
     tst r0,r1
@@ -105,6 +105,8 @@ selection:
 
 entry dec
     push {r0-r3,lr}
+    movs r0,#1
+    bl check_page
     bl toggle
     pop {r0-r3}
     ldrb r3,[r5,#22]
@@ -112,11 +114,21 @@ entry dec
     pop {pc}
 entry inc
     push {r0-r3,lr}
+    movs r0,#0
+    bl check_page
     bl toggle
     pop {r0-r3}
     ldrb r4,[r1,r3]
     adds r7,#94
     pop {pc}
+check_page:
+    ldr r2,cfg_index
+    ldrb r2,[r2]
+    ldr r3,cfg_group_idx
+    cmp r2,r3
+    bne 1f
+    b page_edit
+1:  bx lr
 toggle:
     push {r3,lr}
     bl selection
@@ -130,16 +142,21 @@ toggle:
 1:  cmp r0,#0
     beq 2f
     ldrb r0,[r0]
-    ldr r1,cfg_state
+    ldr r1,cfg_early_state
     ldrb r2,[r1]
     eors r2,r0
     strb r2,[r1]
     cmp r0,#1
     beq 2f
+    bl clamp_rows
+2:  add sp,#28
+    pop {r3-r7,pc}
+clamp_rows:
+    push {r4,r5,lr}
     /* Manual A-E use six UI ticks per stop, independent of the Multi
      * row at index zero. Neither TTL nor disabled rows are edited. */
     bl limits
-    ldr r0,cfg_modes
+    ldr r0,cfg_early_modes
     movs r2,#5
 4:  ldrb r1,[r0,r2]
     cmp r1,#1
@@ -162,8 +179,7 @@ toggle:
 5:  subs r2,#1
     bne 4b
     bl invalidate
-2:  add sp,#28
-    pop {r3-r7,pc}
+    pop {r4,r5,pc}
 /* The change-only sender keeps five external group bytes immediately
  * below its radio buffer. Invalidate only these entries. */
 invalidate:
@@ -176,6 +192,8 @@ invalidate:
     strb r1,[r0,#3]
     strb r1,[r0,#4]
     bx lr
+field early_state
+field early_modes
 field draw
 field set
 field index
@@ -188,6 +206,12 @@ cfg_rows: .space 24
 /* Only the high bits in the on-disk copy of C.Fn-01 carry settings.
  * The live single-contact byte is still exactly 0/1. */
 entry save
+    push {r3,lr}
+    ldr r3,cfg_group_idx
+    cmp r4,r3
+    bne 3f
+    bl bank_save
+3:  pop {r3}
     ldrb r1,[r5,r4]
     cmp r4,#1
     bne 2f
@@ -210,11 +234,15 @@ entry save
     adds r1,#64
 1:  pop {r2,r3}
 2:  cmp r0,r1
-    bx lr
+    pop {pc}
 
 entry load
     push {r1-r4,lr}
-    cmp r3,#1
+    ldr r2,cfg_group_idx
+    cmp r3,r2
+    bne 3f
+    bl bank_load
+3:  cmp r3,#1
     bne 1f
     ldr r2,cfg_state
     movs r1,#0
@@ -242,13 +270,164 @@ entry load
     blx r4
     pop {r4,pc}
 entry reset
-    push {r0,r1}
-    ldr r0,cfg_state
+    push {r0-r3,lr}
+    ldr r1,cfg_group_idx
+    adds r1,#42
+    cmp r0,r1
+    bne 1f
+    bl bank_blank
+    bl bank_save
+1:  ldr r0,cfg_state
     movs r1,#0
     str r1,[r0]
-    pop {r0,r1}
+    pop {r0-r3}
+    pop {r3}
+    mov lr,r3
     ldr r3,cfg_reset
     bx r3
+
+/* The native three-row page mutes D/E. Preserve their modes separately.
+ * RAM+8..11 stores the row outside the current five (F or A). */
+page_edit:
+    push {r4-r7,lr}
+    ldr r4,cfg_group
+    ldrb r4,[r4]
+    ldr r5,cfg_external
+    ldr r6,cfg_spare
+    cmp r0,#0
+    bne decrease
+    cmp r4,#0
+    bne to_f
+    ldrb r1,[r6,#4]
+    strb r1,[r5,#3]
+    ldrb r1,[r6,#5]
+    strb r1,[r5,#4]
+    b refreshed
+decrease:
+    cmp r4,#0
+    beq edited
+    cmp r4,#2
+    beq to_a
+    ldrb r1,[r5,#3]
+    strb r1,[r6,#4]
+    ldrb r1,[r5,#4]
+    strb r1,[r6,#5]
+    b refreshed
+to_f:
+    cmp r4,#1
+    bne edited
+    movs r7,#4
+1:  ldrb r0,[r5]
+    ldrb r1,[r5,#1]
+    strb r1,[r5]
+    ldrb r1,[r5,#2]
+    strb r1,[r5,#1]
+    ldrb r1,[r5,#3]
+    strb r1,[r5,#2]
+    ldrb r1,[r5,#4]
+    strb r1,[r5,#3]
+    ldrb r1,[r6]
+    strb r1,[r5,#4]
+    strb r0,[r6]
+    adds r5,#6
+    adds r6,#1
+    subs r7,#1
+    bne 1b
+    b refreshed
+to_a:
+    movs r7,#4
+1:  ldrb r0,[r5,#4]
+    ldrb r1,[r5,#3]
+    strb r1,[r5,#4]
+    ldrb r1,[r5,#2]
+    strb r1,[r5,#3]
+    ldrb r1,[r5,#1]
+    strb r1,[r5,#2]
+    ldrb r1,[r5]
+    strb r1,[r5,#1]
+    ldrb r1,[r6]
+    strb r1,[r5]
+    strb r0,[r6]
+    adds r5,#6
+    adds r6,#1
+    subs r7,#1
+    bne 1b
+refreshed:
+    bl clamp_rows
+edited:
+    pop {r4-r7,pc}
+
+/* The native settings end at 55 (F) or 53 (O). Store a page tag and
+ * checksum alongside the displaced row and the two hidden modes. */
+bank_save:
+    push {r0-r7,lr}
+    ldr r4,cfg_group
+    ldrb r4,[r4]
+    adds r4,#0xa0
+    ldr r5,cfg_spare
+    strb r4,[r5,#6]
+    movs r4,#0
+    movs r6,#0x5a
+1:  ldrb r1,[r5,r4]
+    eors r6,r1
+    adds r4,#1
+    cmp r4,#7
+    blo 1b
+    strb r6,[r5,#7]
+    movs r4,#0
+2:  mov r0,r4
+    adds r0,#56
+    ldr r7,cfg_read
+    blx r7
+    ldrb r1,[r5,r4]
+    cmp r0,r1
+    beq 3f
+    mov r0,r4
+    adds r0,#56
+    ldr r7,cfg_write
+    blx r7
+3:  adds r4,#1
+    cmp r4,#8
+    blo 2b
+    pop {r0-r7,pc}
+bank_load:
+    push {r0-r7,lr}
+    ldr r5,cfg_spare
+    movs r4,#0
+    movs r6,#0x5a
+1:  mov r0,r4
+    adds r0,#56
+    ldr r7,cfg_read
+    blx r7
+    strb r0,[r5,r4]
+    eors r6,r0
+    adds r4,#1
+    cmp r4,#8
+    blo 1b
+    cmp r6,#0
+    bne 2f
+    ldr r0,cfg_group
+    ldrb r0,[r0]
+    adds r0,#0xa0
+    ldrb r1,[r5,#6]
+    cmp r0,r1
+    beq 3f
+2:  bl bank_blank
+3:  pop {r0-r7,pc}
+bank_blank:
+    ldr r0,cfg_spare
+    movs r1,#6
+    str r1,[r0]
+    strb r1,[r0,#4]
+    strb r1,[r0,#5]
+    bx lr
+field external
+field spare
+field group
+field read
+field write
+field group_idx
+
 field max
 field reset
 

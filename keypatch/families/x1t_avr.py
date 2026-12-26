@@ -30,6 +30,85 @@ def jump(data, at):
 POWER = {"x1tc": 0x2404, "x1tn": 0x2715, "x1ts": 0x224A}
 
 
+# External rows only. The sixth native element on N/S is a separate
+# Multi setting at index zero. Keep display and encoded power together.
+FIELDS = {
+    "x1tc": (0x23CF, 0x238E, 0x2404, 0x231F),
+    "x1tn": (0x26D5, 0x268C, 0x2715, 0x25F0),
+    "x1ts": (0x2221, 0x21D9, 0x224A, 0x218B),
+}
+
+
+def pointer(reg, address):
+    return v._avr_ldi(reg, address & 255) + v._avr_ldi(reg + 1, address >> 8)
+
+
+def group_code(spec):
+    """Use the two encoder tails. Neither function runs on the radio path."""
+    d = spec["id"]
+    p = spec["x1t_ext"]["pwr_ext"]
+    # Rotate each field as a ring of five live and eleven hidden values.
+    # Z points at the native row, X walks the hidden rows across calls.
+    s = v._AvrAsm(0)
+
+    s.label("live")
+    s.emit(v._avr_ldd_z(21, 1) + v._avr_st_z_inc(21) + v._avr_dec(20))
+    s.brne("live")
+    s.emit(v._avr_ld_x(21) + v._avr_st_z(21) + v._avr_movw(30, 26))
+    s.emit(v._avr_adiw(26, 11) + v._avr_ldi(20, 10))
+    s.label("hidden")
+    s.emit(v._avr_ldd_z(21, 1) + v._avr_st_z_inc(21) + v._avr_dec(20))
+    s.brne("hidden")
+    s.emit(v._avr_st_z(19) + v._avr_ret())
+    shift = s.link()
+    a = v._AvrAsm(0)
+    a.emit(v._avr_ldi(18, 1) + v._avr_sbrc(25, 0) + v._avr_ldi(18, 15))
+    a.label("turn")
+    a.emit(pointer(26, STATE[d] + 4))
+    for addr in FIELDS[d]:
+        a.emit(pointer(30, addr))
+        a.rcall("field")
+    a.emit(v._avr_dec(18))
+    a.brne("turn")
+    a.emit(v._avr_ret())
+    a.label("field")
+    a.emit(v._avr_ldd_z(19) + v._avr_ldi(20, 4))
+    a.emit(v._avr_jmp(p["enc_sw_cave"]["end"] - len(shift)))
+    return shift, a.link()
+
+
+def swap_tail(spec):
+    """Exchange the two native D/E modes with the muted pair on a width change."""
+    d = spec["id"]
+    return (
+        pointer(30, FIELDS[d][0] + 3)
+        + pointer(26, STATE[d] + 2)
+        + b"".join(
+            v._avr_ldd_z(18)
+            + v._avr_ld_x(19)
+            + v._avr_st_z_inc(19)
+            + v._avr_st_x_inc(18)
+            for _ in range(2)
+        )
+        + v._avr_ret()
+    )
+
+
+def blank_bank(spec):
+    state = STATE[spec["id"]]
+    a = v._AvrAsm(0)
+    a.emit(pointer(30, state + 2) + v._avr_ldi(24, 6))
+    a.label("blank_next")
+    a.emit(v._avr_st_z_inc(24) + v._avr_cpi(30, (state + 15) & 255))
+    a.brne("blank_check")
+    a.emit(v._avr_ldi(24, 0))
+    a.label("blank_check")
+    a.emit(v._avr_cpi(30, (state + 48) & 255))
+    a.brne("blank_next")
+    a.emit(v._avr_ret())
+    return a.link()
+
+
 def _rows(a, spec):
     """Use the same five slots as the foreground poller. r25 retains direction."""
     d = spec["id"]
@@ -93,6 +172,36 @@ def _settings(a, ops, rom, spec):
         raise ValueError("Unpaired X1T edit handlers")
     emit(v._avr_lds(24, e["cfn_sel_ram"]) + v._avr_cpi(24, first))
     a.brcc("edit")
+    width = 7 if d == "x1tn" else 6
+    swap = v._avr_call(e["pwr_ext"]["ee_disps"][0]["addr"] + 10)
+    emit(v._avr_lds(22, spec["settings_base"] + width))
+    emit(v._avr_cpi(24, width))
+    a.brne("check_offset")
+    # Up selects five, down selects three. Ignore a repeated end stop.
+    emit(v._avr_cp(22, 25))
+    a.brne("native_edit")
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        a.rcall("logical_modes")
+    emit(swap)
+    if d == "x1tn":
+        emit(v._avr_sbrs(22, 0))
+        a.rcall("physical_modes")
+    a.rjmp("native_edit")
+    a.label("check_offset")
+    emit(v._avr_cpi(24, first - 1))
+    a.brne("native_edit")
+    emit(v._avr_sbrs(22, 0) + swap)
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        a.rcall("logical_modes")
+    emit(v._avr_call(e["pwr_ext"]["enc_pwr"]["end"] - len(group_code(spec)[1])))
+    emit(v._avr_sbrs(22, 0) + swap)
+    if d == "x1tn":
+        emit(v._avr_sbrc(22, 0))
+        a.rcall("physical_modes")
+    a.rcall("rows")
+    a.label("native_edit")
     emit(v._avr_jmp(original))
     a.label("edit")
     a.rcall("bit")
@@ -135,8 +244,19 @@ def _settings(a, ops, rom, spec):
     # Existing Page 1 offsets 0 and 1 stay with KEY and GR. Tag plus
     # complement at 2/3 defaults to zero across a torn write.
     def read(offset):
-        emit(v._avr_ldi(22, offset) + v._avr_ldi(24, 1) + v._avr_call(e["ee_rd_fn"]))
+        emit(v._avr_ldi(22, offset))
+        a.rcall("page_read")
 
+    a.label("page_read")
+    emit(v._avr_ldi(24, 1) + v._avr_jmp(e["ee_rd_fn"]))
+
+    # Y is saved by the native prologue. Reuse its compare-before-write
+    # subroutine (r28 = Page 1 offset, r29 = data) for the entire bank.
+    sync = rom.index(
+        v._avr_mov(22, 28) + v._avr_ldi(24, 1) + v._avr_call(e["ee_rd_fn"]),
+        jump(rom, e["ee_save_end"]),
+        jump(rom, e["ee_save_end"]) + 80,
+    )
     target = hook(e["ee_load_end"])
     emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
@@ -148,36 +268,83 @@ def _settings(a, ops, rom, spec):
     emit(v._avr_andi(24, 7) + v._avr_sts(state, 24))
     a.label("loaded")
     a.rcall("rows")
+    # Bind the bank to its offset, including when power fails before
+    # the native KEY/GR tail writes the new selector.
+    read(1)
+    emit(pointer(28, state + 2) + v._avr_mov(16, 24) + v._avr_subi(16, 0xA5))
+    a.label("load_bank")
+    emit(v._avr_mov(22, 28) + v._avr_subi(22, (state - 2) & 255))
+    a.rcall("page_read")
+    emit(v._avr_std_y(24) + v._avr_eor(16, 24) + v._avr_adiw(28, 1))
+    emit(v._avr_cpi(28, (state + 49) & 255))
+    a.brne("load_bank")
+    emit(v._avr_and(16, 16))
+    a.breq("valid_bank")
+    a.rcall("blank")
+    a.label("valid_bank")
     emit(v._avr_pop(16) + v._avr_jmp(target))
+    a.label("blank")
+    if d == "x1tc":
+        emit(v._avr_jmp(e["pwr_ext"]["ee_disps"][1]["addr"] + 10))
+    else:
+        emit(blank_bank(spec))
 
     for name in ("ee_save_end", "ee_reset_end"):
         target = hook(e[name])
         if name == "ee_reset_end":
-            emit(v._avr_sts(state, 1))
+            emit(v._avr_sts(state, 1) + v._avr_sts(e["gr_ram"], 1))
             a.rcall("rows")
+            a.rcall("blank")
         a.rcall("save")
         emit(v._avr_jmp(target))
     a.label("save")
     emit(
-        v._avr_push(16)
-        + v._avr_lds(16, state)
-        + v._avr_andi(16, 7)
-        + v._avr_ori(16, 0xA0)
+        v._avr_ldi(28, 2)
+        + v._avr_lds(29, state)
+        + v._avr_andi(29, 7)
+        + v._avr_ori(29, 0xA0)
+        + v._avr_call(sync)
     )
-    for offset in (2, 3):
-        read(offset)
-        emit(v._avr_cp(24, 16))
-        a.breq(f"same{offset}")
-        emit(
-            v._avr_mov(20, 16)
-            + v._avr_ldi(22, offset)
-            + v._avr_ldi(24, 1)
-            + v._avr_call(e["ee_wr_fn"])
-        )
-        a.label(f"same{offset}")
-        if offset == 2:
-            emit(v._avr_com(16))
-    emit(v._avr_pop(16) + v._avr_ret())
+    emit(v._avr_inc(28) + v._avr_com(29) + v._avr_call(sync))
+    emit(v._avr_push(16) + v._avr_lds(16, e["gr_ram"]) + v._avr_subi(16, 0xA5))
+    a.label("save_bank")
+    emit(
+        v._avr_inc(28)
+        + pointer(30, state - 2)
+        + v._avr_add(30, 28)
+        + v._avr_adc(31, 1)
+        + v._avr_ldd_z(29)
+        + v._avr_eor(16, 29)
+    )
+    emit(v._avr_call(sync) + v._avr_cpi(28, 49))
+    a.brne("save_bank")
+    emit(v._avr_inc(28) + v._avr_mov(29, 16) + v._avr_pop(16) + v._avr_jmp(sync))
+
+    if d == "x1tn":
+        # The N loader changes TTL in positions D/E to manual. Park TTL
+        # as OFF instead, retaining its logical mode in the two spare
+        # bytes while five positions are visible. A manual edit wins.
+        for name in ("logical_modes", "physical_modes"):
+            a.label(name)
+            emit(pointer(30, FIELDS[d][0] + 3) + pointer(26, state + 2))
+            emit(v._avr_ldi(20, 6))
+            a.label(name + "_next")
+            emit(v._avr_ldd_z(18))
+            if name == "logical_modes":
+                emit(v._avr_cpi(18, 6))
+                a.brne(name + "_keep")
+                emit(v._avr_ld_x(18))
+                a.label(name + "_keep")
+                emit(v._avr_st_z_inc(18) + v._avr_st_x_inc(20))
+            else:
+                emit(v._avr_and(18, 18))
+                a.brne(name + "_keep")
+                emit(v._avr_st_x(1) + v._avr_st_z(20))
+                a.label(name + "_keep")
+                emit(v._avr_adiw(26, 1) + v._avr_adiw(30, 1))
+            emit(v._avr_cpi(30, (FIELDS[d][0] + 5) & 255))
+            a.brne(name + "_next")
+            emit(v._avr_ret())
 
 
 def _power(a, ops, rom, spec):
@@ -459,11 +626,17 @@ def _shoe(a, ops, rom, spec):
         # Non-group paths (including Multi) still enter the original B3.
         displaced = bytes.fromhex("0f2ef5ed")
         replace(0xB784, displaced)
-        if (rom[0xB830:0xB834] != v._avr_breq(0xB830, 0xB834) + v._avr_rjmp(0xB832, 0xB7B0)
-                or rom[0xB834:0xB83C] != v._avr_lds(24, 0x262F) + v._avr_cpi(24, 1)
-                + v._avr_brne(0xB83A, 0xB846)
-                or rom[0xB84C:0xB854] != v._avr_rcall(0xB84C, 0xB5E4)
-                + v._avr_ldi(24, 244) + v._avr_ldi(25, 1) + v._avr_rcall(0xB852, 0xAF24)):
+        if (
+            rom[0xB830:0xB834]
+            != v._avr_breq(0xB830, 0xB834) + v._avr_rjmp(0xB832, 0xB7B0)
+            or rom[0xB834:0xB83C]
+            != v._avr_lds(24, 0x262F) + v._avr_cpi(24, 1) + v._avr_brne(0xB83A, 0xB846)
+            or rom[0xB84C:0xB854]
+            != v._avr_rcall(0xB84C, 0xB5E4)
+            + v._avr_ldi(24, 244)
+            + v._avr_ldi(25, 1)
+            + v._avr_rcall(0xB852, 0xAF24)
+        ):
             raise ValueError("Unknown X1T N measurement order")
         ops[0xB830] = v._avr_breq(0xB830, 0xB854)
         emit(v._avr_lds(20, 0x262F) + v._avr_cpi(20, 1))
@@ -539,7 +712,7 @@ def apply(spec, device, data, key, options):
     opts = normalize_options(device, options)
     base, report = v.apply_spec(spec, device, data, key, options=opts)
     result = image.install(
-        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report
+        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report, compact=True
     )
     return result, report
 
@@ -556,7 +729,9 @@ def verify(spec, device, data, key, options):
         )
         if (
             mask != _pack(opts)
-            or image.install(base, SIZE, LIMIT, mask, lambda b: program(spec, b))
+            or image.install(
+                base, SIZE, LIMIT, mask, lambda b: program(spec, b), compact=True
+            )
             != data
         ):
             raise ValueError("X1T AVR overlay mismatch")

@@ -4625,7 +4625,10 @@ def _collect_x1t_ext_patches(
             asw.emit(_avr_jmp(dh["def"]))
 
         sc_b = avr_direct.extend_switch(spec, use_ar, sc["start"], asw.link(), patches)
-        assert len(sc_b) <= len(sc_orig), (kind, "enc_sw_cave", len(sc_b), len(sc_orig))
+        from . import x1t_avr
+        shift, rotate = x1t_avr.group_code(spec)
+        assert len(sc_b) + len(shift) <= len(sc_orig)
+        sc_b = sc_b.ljust(len(sc_orig) - len(shift), b"\0") + shift
         sc_b += _avr_nop() * ((len(sc_orig) - len(sc_b)) // 2)
         patches.append((sc["start"], sc_orig, sc_b,
                         "X1T 复用 enc_pwr 512B 死跳转表：1/1024..1/1..1.1/1 步进/段码显示/ALL 同步代码洞"))
@@ -4651,7 +4654,8 @@ def _collect_x1t_ext_patches(
         if kind == "x1ts":
             patches.append(shoot_avr.x1ts(aep))
         ep_b = aep.link()
-        assert len(ep_b) <= len(ep_orig), (kind, "enc_pwr", len(ep_b), len(ep_orig))
+        assert len(ep_b) + len(rotate) <= len(ep_orig)
+        ep_b = ep_b.ljust(len(ep_orig) - len(rotate), b"\0") + rotate
         ep_b += _avr_nop() * ((len(ep_orig) - len(ep_b)) // 2)
         patches.append((ep["start"], ep_orig, ep_b,
                         "X1T enc_pwr 拓展支持 1/1024(0x64)..1/512(0x5A)..1/1(0x00) 与 1.1/1(0xFE)"))
@@ -4684,6 +4688,10 @@ def _collect_x1t_ext_patches(
             ae.brcs(eep["ok"])
             ae.rjmp(eep["bad"])
             ee_new = ae.link()
+            if eep == pe["ee_disps"][0]:
+                ee_new += x1t_avr.swap_tail(spec)
+            elif eep in pe["ee_disps"]:
+                ee_new += x1t_avr.blank_bank(spec)
             assert len(ee_new) <= len(ee_orig)
             ee_new += _avr_nop() * ((len(ee_orig) - len(ee_new)) // 2)
             patches.append((eep["addr"], ee_orig, ee_new, f"X1T EEPROM 功率校验 #{idx_ep+1} 放行 1/1024..1.1/1(0xFE)"))

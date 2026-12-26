@@ -317,7 +317,7 @@ SPEC = {
 
 DEVICE = _fam.make_device_info(SPEC)
 DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.SIZE)
-DEVICE["notes"] += " GR 之后三项为精准线性发射、低档扩展和 OD，默认均关。保留原组偏移。G1 载荷增加 896 字节，升级器与回刷待实测。"
+DEVICE["notes"] += " GR 之后三项为精准线性发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。G1 载荷增加 1120 字节，升级器与回刷待实测。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
