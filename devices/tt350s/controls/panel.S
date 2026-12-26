@@ -635,6 +635,9 @@ entry pair
     subs r2,r1,r2
     cmp r2,#4
     bhs 1f
+    ldr r2,cfg_pair_shot
+    movs r3,#0
+    strb r3,[r2]
     bx lr
 1:  str r1,[r0,#4]
     movs r1,#1
@@ -643,4 +646,5 @@ entry pair
     bx r3
 wordslot pair_state
 wordslot pair_tick
+wordslot pair_shot
 wordslot release

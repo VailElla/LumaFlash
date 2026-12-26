@@ -182,6 +182,8 @@ class Digital(Segment):
             local and local[-1] == 0 and (local[0] == 60 if high else len(local) == 2)
         ), (self.d, high, A, B, local)
         repeat = self.edge(0)
+        if self.d in panel.PAIR:
+            assert self.q.byte(self.raw - 1) == 0
         assert repeat == ([], []), (self.d, A, B, high, phase, repeat)
         return dict(
             device=self.d,

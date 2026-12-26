@@ -364,7 +364,10 @@ class Panel:
         cfg["icer"] = 0xE000E180
         if self.did in PAIR:
             cfg.update(
-                pair_tick=R + tick, pair_state=RAM, release=F + PAIR[self.did][1] + 1
+                pair_tick=R + tick,
+                pair_state=RAM,
+                release=F + PAIR[self.did][1] + 1,
+                pair_shot=_MODEL_SPECS[self.did]["rx"]["ttl_ram"] - 1,
             )
         for name, word in cfg.items():
             put("cfg_" + name, struct.pack("<I", word))
