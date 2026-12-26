@@ -207,6 +207,33 @@ def rows(d):
 
 
 class Tests(unittest.TestCase):
+    def test_joint_reboot_and_role_change(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                r = Rotation(d, True)
+                a, b = r.units[:2]
+                for i in (0, 1):
+                    r.send(i)
+                self.assertEqual((a.flash_count, b.flash_count), (2, 1))
+                for n in r.masters:
+                    if r.active:
+                        self.assertGreater(n.ar_ctr, 0)
+                        prior = n.ar_epoch
+                    if d in catalog.DUAL:
+                        n.configure({"wireless_mode": "RX"})
+                        self.assertEqual(n.ar_ctr, 0)
+                    act(n, "power_cycle")
+                    if d in catalog.DUAL:
+                        n.configure({"wireless_mode": "TX"})
+                    if r.active:
+                        self.assertEqual(n.ar_epoch, prior + 1)
+                        self.assertEqual(n.snapshot()["ar_flash_writes"], 1)
+                for lamp in (a, b):
+                    act(lamp, "power_cycle")
+                for i in (0, 1):
+                    r.send(i)
+                self.assertEqual((a.flash_count, b.flash_count), (4, 2))
+
     def test_echo_scope(self):
         for d in sorted(catalog.X5):
             n = transmit(

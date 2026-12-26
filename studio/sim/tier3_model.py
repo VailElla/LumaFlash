@@ -438,13 +438,13 @@ class BaseSimNode:
 
     @property
     def ar_ctr(self) -> int:
-        if self.kind == "trigger":
+        if self.wireless_mode == "TX":
             return int(self._ar_tx.ctr)
         return int(max(self._ar_rx.last_ctr) if self._ar_rx.last_ctr else 0)
 
     @property
     def ar_epoch(self) -> int:
-        if self.kind == "trigger":
+        if self.wireless_mode == "TX":
             return int(self._ar_tx.epoch)
         return int(max(self._ar_rx.persisted_epoch) if self._ar_rx.persisted_epoch else 0)
 
@@ -1150,9 +1150,11 @@ class BaseSimNode:
                 self.pending_manual = frozenset()
                 self.group_draft = None
                 self.tcm_last = None
-                if self.kind == "trigger":
+                # Both endpoints restart on dual-role cameras, even when
+                # the user parked the flash in RX before power-off.
+                if self.build_caps["transmitter"] and "B02" in self.build_caps["controls"]:
                     self._ar_tx.reboot()
-                else:
+                if self.build_caps["receiver"]:
                     self._ar_rx.reboot()
                 result.update({
                     "rebooted": True,
@@ -2050,7 +2052,7 @@ class BaseSimNode:
                 "ar_ctr": self.ar_ctr,
                 "ar_epoch": self.ar_epoch,
                 "ar_resync_count": self._ar_rx.resync_count,
-                "ar_flash_writes": self._ar_tx.flash_writes if self.kind == "trigger" else self._ar_rx.flash_writes,
+                "ar_flash_writes": self._ar_tx.flash_writes if self.wireless_mode == "TX" else self._ar_rx.flash_writes,
                 "ar_last_ctrs": list(self._ar_rx.last_ctr),
                 "freq_offset_khz": self.freq_offset_khz(),
                 "ar_pktlen": antireplay.SECURE_PKTLEN if ar_active else 4,
