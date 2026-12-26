@@ -8,12 +8,14 @@ The command, packet size, checksum, ID and Direct EV flag stay intact.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 from native_ttl_rx import t16_bl
 from trigger_native_ttl import _T1Asm
 
 from .it32_direct import _SLOTS
+from . import x5_code
 
 _FLASH = 0x08000000
 _RAM = 0x20000000
@@ -134,10 +136,28 @@ def _shoe(d, i, addr, delay):
     return a.finish()[0]
 
 
-def patches(spec, base):
+_S_TRANSPORT = {
+    "status": (288, "9d16f33a219ae248fd22506cef775767bdcdfed995257ef83f90705870bd94fb"),
+    "hello": (76, "51b0dcaf98ab36ef1139e61f103d2109b37c86de8c8fa72d7d61da47c69803a2"),
+}
+
+
+def _transport(sub, payload):
+    # Verify the whole old routine (including literals) before reusing its space.
+    for name, va, code in x5_code.TRANSPORT[1]:
+        at = sub.file_off + va - sub.sub_base
+        size, digest = _S_TRANSPORT[name]
+        previous = payload[at : at + size]
+        if len(code) > size or hashlib.sha256(previous).hexdigest() != digest:
+            raise ValueError(f"Unknown X5 S dock routine {name}")
+        yield at, previous[:len(code)], code, f"X5 S dock {name}"
+
+
+def patches(spec, base, payload):
     d = spec.device_id
     if d not in _CAVES or len(spec.x5_subs) != len(SHOES):
         raise ValueError("unknown dock layout")
+    yield from _transport(spec.x5_subs[4], payload)
     addr = _CAVES[d]
     code = _dock(d)
     at = spec.pogo_id_va + 0x70

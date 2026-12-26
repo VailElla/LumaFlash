@@ -7336,7 +7336,7 @@ def _plan_it(
 
     if spec.x5_subs:
         from . import shoot_x5
-        patches.extend(shoot_x5.patches(spec, BASE))
+        patches.extend(shoot_x5.patches(spec, BASE, orig_payload))
 
     # These panels use a small 17 px font. The four glyphs advance 17+12+9+13 px,
     # exactly the width of the previous three-character label. Keep adjacent strings fixed.
