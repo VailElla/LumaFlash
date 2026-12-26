@@ -140,6 +140,7 @@ RAM_STAMP = RAM_EXT_BASE + 0x54
 # STAMP +8 phase, +9 directed standard sample, +12 tick, +16 group/CH/ID.
 OPEN, ARMED, CANCELLED = 1, 2, 3
 REGULAR_GATE = 0x08068480
+FAST_TAIL = REGULAR_GATE - 28
 RAM_RX_ROW = RAM_EXT_BASE + 0x48         # row, title, value
 RF1_RX_FN = 0x08016930
 RF1_RX_HOOK = 0x08016934
@@ -461,6 +462,7 @@ ORIG_SITES = {
     # 抗重放（CC2500 写寄存器 / 0x1A 盲闪门控 / RX FIFO 12B 验签 / 信道频偏 / FONT_MENU_23.fallback / 设置上限表+0x0E）
     0x08024EB4: bytes.fromhex("13b50122"),
     0x08017492: bytes.fromhex("38781a280fd0"),
+    0x080174B8: bytes.fromhex("02f0b6fd"),
     0x08016FB0: bytes.fromhex("012080f31088"),
     0x0801756A: bytes.fromhex("012080f31088"),
     0x0801749C: bytes.fromhex("0df0acfc"),
@@ -1414,6 +1416,52 @@ def _direct_drive(manual: dict[str, int], micro: int | None) -> tuple[bytes, dic
     return a.build()
 
 
+def _fast_release(a):
+    """CC2500 shortcut only, after the radio selected its one-byte mode.
+
+    PB12 is active low. The native generic read has a millisecond-scale
+    wait if SO stays high. Poll PE10 at most eight times without delay.
+    Use the same FIFO command, bit loop, bus turnaround and CS release.
+    R4 is zero on entry and must be zero again when the IRQ resumes.
+    """
+    a.label("fast")
+    a.ldr_lit(0, 0x40020418)
+    a.movs(1, 1)
+    a.lsls_i(1, 1, 28)
+    a.str_i(1, 0)
+    a.ldr_lit(0, 0x40021010)
+    a.movs(2, 8)
+    a.label("so")
+    a.ldr_i(1, 0)
+    a.lsls_i(1, 1, 21)
+    a.bcc16("pl", "read")
+    a.subs_i(2, 1)
+    a.bcc16("ne", "so")
+    a.b16("deselect")
+    a.label("read")
+    a.movs(0, 0xFF)
+    a.bl(0x08024F00)
+    a.bl(0x08019390)
+    a.bl(0x08024EC0)
+    a.mov_r(4, 0)
+    a.label("deselect")
+    a.bl(0x08025004)
+    a.mov_r(0, 4)
+    a.movs(4, 0)
+    a.b(FAST_TAIL)
+    a = _ThumbAsm(FAST_TAIL, REGULAR_GATE)
+    a.ldr_lit(2, RAM_STAMP)
+    a.movs(1, CANCELLED)
+    a.strb_i(1, 2, 8)
+    a.cmp_i(0, 0xD5)
+    a.raw(bytes.fromhex("18bf"))  # IT NE
+    a.strb_i(4, 7)
+    a.raw(bytes.fromhex("08bf"))  # IT EQ
+    a.bl(0x0801A028)
+    a.b(0x080174BC)
+    return a.build()[0]
+
+
 def _direct_ev_patches(max_power: int = 100, micro: int | None = None
                        ) -> tuple[list[tuple[int, bytes, str]], dict[str, int]]:
     """Keep E5 independent of the legacy camera compensation curves."""
@@ -1424,11 +1472,14 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
     proii_direct.emit(a, RAM_NTTL_STATE, RAM_TTL_PWR, sites, drive=drive)
 
     proii_direct.emit_prepare(a, "ad200proii_mask")
+    tail = _fast_release(a)
     code, labels = a.build()
     (normal, _), (hss, _) = sites
     return patches + [
         (HSS_CLONE, _t_b_w(HSS_CLONE, HSS_KEEP) + curve, "共享相同的高速同步入口，统一 E5 与 M 输出"),
         (DIRECT_AUX, code, "Direct EV 主闪与标准 TTL 分开选表"),
+        (FAST_TAIL, tail, "Disarm invalid fast requests"),
+        (0x080174B8, _t_b_w(0x080174B8, labels["fast"]), "Check the fast FIFO byte before HSS"),
         (normal, _t_b_w(normal, labels["normal"]), "普通 TTL 独立解码分组 E5"),
         (hss, _t_b_w(hss, labels["hss"]), "高速 TTL 独立解码分组 E5"),
         *((site, _t_b_w(site, drive["arm"], link=True), "按发射端同步方式准备主闪")
@@ -1700,7 +1751,7 @@ def _regular_gate():
 
 def _receiver_menu(upper, main):
     """A seventeenth row with its own pointers. Never index past the native arrays."""
-    a = _ThumbAsm(EXTRA_CAVE_END, REGULAR_GATE)
+    a = _ThumbAsm(EXTRA_CAVE_END, FAST_TAIL)
     a.label("rx_create")
     a.push([6], lr=True)
     a.bl(upper["menu_create_key_hook"])

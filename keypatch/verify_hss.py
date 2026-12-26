@@ -426,6 +426,19 @@ class _Receiver:
         self.calls = []
         self.reads = []
         self.branches = []
+        # The fast interrupt clocks a single byte via the native bit loop.
+        # Supply only the level at the PE10 sampling point. Leave CS, SCK,
+        # the header and the complete byte assembly in the firmware.
+        def pin(cpu, address, size, _):
+            remaining = cpu.reg_read(UC_ARM_REG_R1)
+            assert 1 <= remaining <= 8, remaining
+            if remaining == 8:
+                self.reads.append(1)
+            value = self.frame[0] if self.frame else 0
+            bit = (value >> (remaining - 1)) & 1
+            cpu.mem_write(0x40021010, struct.pack("<I", bit << 10))
+
+        u.hook_add(UC_HOOK_CODE, pin, begin=0x08024ED8, end=0x08024ED8)
         self.length = 12 if mode == 2 else 4
         for a, value in [
             (ad.RAM_RF_GROUP, group),
@@ -536,6 +549,7 @@ class _Receiver:
 
     def feed(self, frame):
         self.frame = frame
+        self.u.mem_write(0x40021010, struct.pack("<I", 0x400 if getattr(self, "so_busy", False) else 0))
         before = len(self.branches)
         try:
             ad._call(self.u, self.end, 0x8017474)

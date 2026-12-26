@@ -92,6 +92,34 @@ class Release(unittest.TestCase):
     def test_cases(self):
         self.assertEqual(len(list(matrix(_image("ad200proii_mask")))), 308)
 
+    def test_fast_fifo(self):
+        image = _image("ad200proii_mask")
+        for value in range(256):
+            u = receiver(image, 1, profile=(2, 4, 5, 7)[value % 4])
+            u.feed("a90ab944", "a950b402")
+            self.assertEqual(u.r.length, 1)
+            n = len(u.r.reads)
+            shot = u.r.feed(bytes([value]))
+            self.assertEqual(u.r.reads[n:], [1])
+            self.assertEqual(shot, "HSS" if value == 213 else None)
+            self.assertEqual(u.r.enabled, [1, 0] if value == 213 else [])
+            self.assertEqual(u.r.state()[2], 0)
+            self.assertEqual(u.r.length, 4)
+            self.assertIsNone(u.r.feed(b"\xd5\x19"))
+        for profile, cmd in product((2, 4, 5, 7), ("a950b400", "d5")):
+            u = receiver(image, 1, profile)
+            u.feed("a90ab944", "a950b402")
+            u.r.so_busy = cmd == "d5"
+            n = len(u.r.reads)
+            u.feed(cmd)
+            self.assertEqual(u.r.reads[n:], [] if u.r.so_busy else [1])
+            self.assertFalse(u.r.enabled)
+            self.assertEqual(u.r.length, 4)
+            self.assertEqual(u.r.state()[2], 0)
+            u.r.so_busy = False
+            u.feed("a950b301", "a90ab955", "a950b402")
+            self.assertEqual(release(u), "HSS")
+
     def test_phase_and_identity(self):
         image = _image("ad200proii_mask")
         for high, ttl in product((0, 1), (False, True)):

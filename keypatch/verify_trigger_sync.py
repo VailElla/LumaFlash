@@ -156,10 +156,10 @@ def receivers(rows, image):
                 for packet in packets[:edge]:
                     assert rx.feed(packet) is None
                 selected = choose_measurement(packets, address=address, standard_only=standard)
-                if mode == "TTL" and linear and standard:
+                no_energy = mode == "TTL" and linear and standard
+                if no_energy:
                     assert selected is None and rx.state()[4] == 0
-                    continue
-                if mode == "TTL":
+                elif mode == "TTL":
                     assert selected and selected[1] == rx.state()[4], (row, name, selected, rx.state())
                 elif mode == "M":
                     assert h._byte(rx.u, h.ad.RAM_M_POWER) == 33
@@ -170,13 +170,12 @@ def receivers(rows, image):
                 before = len(rx.reads)
                 actual = rx.feed(command)
                 reads = rx.reads[before:]
-                # PKTLEN=1 goes straight from IRQ to the prearmed handler.
-                # It never calls the four-byte SPI FIFO reader. O sends the
-                # original long command on that same physical path.
-                assert reads == ([] if length == 1 else [length]), (row, reads)
+                # O sends the full D5 19. The fast handler sees only
+                # its first byte. Do not shorten it in the fixture.
+                assert reads == [length], (row, reads)
                 if first_byte:
                     assert command == b"\xd5\x19"
-                expected = None if mode == "OFF" else ("HSS" if hs else "REG")
+                expected = None if mode == "OFF" or no_energy else ("HSS" if hs else "REG")
                 assert actual == expected and len(rx.branches) == int(expected is not None)
                 # Deliver every repeated copy to the CPU. This includes the
                 # pessimistic case where both survive the RF FIFO cleanup.
@@ -258,7 +257,7 @@ class TriggerSync(unittest.TestCase):
                 image = _image(did)
                 rows = list(matrix(did, image))
                 check(rows)
-                self.assertEqual(len(list(receivers(rows, _image("ad200proii_mask")))), 86)
+                self.assertEqual(len(list(receivers(rows, _image("ad200proii_mask")))), 96)
                 guards(did, image)
 
 
