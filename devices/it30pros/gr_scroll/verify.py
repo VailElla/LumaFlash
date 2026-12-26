@@ -19,7 +19,7 @@ device_parser.add_argument("--device", choices=DEVICES, default="it30pros")
 if __name__ == "__main__":
     select_device(device_parser.parse_known_args()[0].device)
 
-from controls import verify_controls
+from controls import check_lcd, verify_controls
 from lvgl import (
     DRAFT,
     ENTRY,
@@ -284,8 +284,6 @@ def exercise_all(image):
 
 
 def capture(im, output):
-    from PIL import Image
-
     frames = {}
 
     def snapshot(name):
@@ -349,14 +347,7 @@ def capture(im, output):
             )
     # Compare RGB pixels, independent of the local PNG encoder or metadata.
     for name in ("tx-footer.png", "tx-select.png"):
-        with Image.open(Path(__file__).with_name(name)) as example:
-            # C's Sender Flash icon is specific to its native status bar.
-            rect = (0, 24 if not hw.first and name == "tx-footer.png" else 0, 320, 172)
-            check(
-                example.size == frames[name].size
-                and example.convert("RGB").crop(rect).tobytes() == frames[name].crop(rect).tobytes(),
-                "LCD example changed: " + name,
-            )
+        check_lcd(frames[name], name)
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
         for name, frame in frames.items():

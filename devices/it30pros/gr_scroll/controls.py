@@ -6,7 +6,7 @@ radio FIFO. These tests never open a USB device or fire a real flash.
 
 from __future__ import annotations
 
-from pathlib import Path
+from hashlib import sha256
 
 import settings
 from lvgl import (
@@ -53,25 +53,35 @@ def extras(frames):
     return [f for f in frames if len(f) == 4 and f[2] in EXTRAS]
 
 
-def snapshot(d, output, name):
-    from PIL import Image
+# Store the reference RGB fingerprints from 54b1a7d. A source-only
+# checkout contains no example screenshots. C excludes the status icons
+# in the first 24 rows on these two screens. The C low-power example
+# also used the footer crop (96,31,240,92) at (96,102) for E's OFF text.
+LCD = {
+    "tx-8192.png": "28561cef3bcb5dbbd36434f64b6a0d757f6e9c8019fbd4b26d3bc3db755fdf1e",
+    "C/tx-8192.png": "9dfc7b35095853fdcb4fc642e49cc82e72679bf05e3d69de7bb12aea4b6be02f",
+    "tx-auto.png": "41352c51c220e40458a06404d9cb7c73ce987259c70267f75736afc1ad3d5380",
+    "tx-detail.png": "6dbfd50d0a96c67453b40cf2427e5ddd63409abd3c380b6e839453460739819d",
+    "tx-footer.png": "26fdb40475fdaabad33531dbd150043730a53b8938dcfa80044805c5a962e020",
+    "C/tx-footer.png": "f281a9be74c2b5d71d7b2a3fb8acd89b386435d01747331c51336e39f40011bb",
+    "tx-presets.png": "bcb7662ee7f65195903c9762131fd661c963d7afde35ad6029a7bd31a618f0d2",
+    "tx-select.png": "d05f370406e6372ba7a8dd2b752498600a49d709b4a4d0e6fab2dd63b448a5f9"
+}
 
+
+def check_lcd(image, name):
+    key = "C/" + name if not hw.first and "C/" + name in LCD else name
+    rect = (0, 24 if key.startswith("C/") else 0, 320, 172)
+    check(image.size == (320, 172) and image.mode == "RGB", "Unexpected LCD format")
+    check(sha256(image.crop(rect).tobytes()).hexdigest() == LCD[key], "LCD example changed: " + key)
+
+
+def snapshot(d, output, name):
     image = d.save_png()
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
         image.save(output / name)
-    with Image.open(Path(__file__).with_name(name)) as expected:
-        # The C status bar has its own Sender Flash icon.
-        region = (0, 24 if not hw.first and name == "tx-8192.png" else 0, 320, 172)
-        reference = expected.convert("RGB")
-        if region[1]:
-            # C uses the last physical row's larger OFF glyphs for E.
-            with Image.open(Path(__file__).with_name("tx-footer.png")) as last:
-                reference.paste(last.convert("RGB").crop((96, 31, 240, 92)), (96, 102))
-        check(
-            expected.size == image.size and reference.crop(region).tobytes() == image.crop(region).tobytes(),
-            "LCD example changed: " + name,
-        )
+    check_lcd(image, name)
 
 
 class Controller(Display):
