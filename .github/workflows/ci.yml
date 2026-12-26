@@ -102,6 +102,11 @@ jobs:
       - name: Flasher & Studio security tests
         run: python flasher/tests/test_flasher.py -v
 
+      - name: Release catalog, offline cache and manual firmware selection
+        run: |
+          python -m unittest -v flasher.tests.test_online
+          node studio/tests/probe_online.mjs
+
       - name: Local Studio commands, private exports and simulated USB updates
         run: |
           python studio/tests/test_ai_studio.py -v
