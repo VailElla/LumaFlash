@@ -75,6 +75,8 @@ class Preferences:
             raise ValueError("当前版本未提供独立抗重放开关")
         if proposed.key_enabled and not self.key_enabled and radio.get("pairing") == "unavailable":
             raise ValueError("当前构建没有配对入口")
+        if proposed.hide_optical and not self.hide_optical and not (patched and caps.get("optical_skip")):
+            raise ValueError("当前版本未提供屏蔽光控开关")
         if proposed.wireless_mode not in radio.get("roles", MODES):
             raise ValueError("当前设备不支持此无线模式")
         if patched and radio.get("pairing") == "id99" and "rf_id" in changes:
@@ -94,11 +96,13 @@ class Preferences:
         rf_id = (99 if key_on else 5 if self.rf_id == 99 else self.rf_id) if legacy else self.rf_id
         tx = self.ttl_protocol if patched and caps["linear_tx"] else "standard"
         rx = self.ttl_receive if patched and caps["linear_rx"] else "standard"
+        hide = bool(patched and caps.get("optical_skip") and self.hide_optical)
         active = {**asdict(self), "rf_id": rf_id, "key_enabled": key_on, "anti_replay": ar,
+                  "hide_optical": hide,
                   "tx_id": self.tx_id if ar and radio.get("tx_slot") else None,
                   "ttl_protocol": tx if caps["ttl_tx"] else None,
                   "ttl_receive": rx if caps["ttl_rx"] else None,
-                  "wireless_mode": wireless_mode(self.wireless_mode, hide_optical=self.hide_optical)}
+                  "wireless_mode": wireless_mode(self.wireless_mode, hide_optical=hide)}
         mode = radio["ar"] if ar else "paired" if key_on else "ordinary"
         return {"requested": asdict(self), "effective": active, "pairing_mode": mode,
                 "selectable": {role: can_select(caps, role, patched) for role in ("tx", "rx")}}
@@ -145,6 +149,7 @@ def restore(record: dict, identity: dict, caps: dict, *, defaults: Preferences) 
             or (preference.ttl_receive == "standard" and "rx" not in caps["ttl_menu"])
             or (preference.tx_id and "B02" not in caps["controls"])
             or (preference.anti_replay and "A13" not in caps["controls"])
+            or (preference.hide_optical and not caps.get("optical_skip"))
             or preference.wireless_mode not in caps["radio"]["roles"]):
         raise ValueError("记录包含当前设备没有的设置")
     return preference

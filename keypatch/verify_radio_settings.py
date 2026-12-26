@@ -67,6 +67,55 @@ class Wireless(unittest.TestCase):
             self.assertEqual(n.snapshot()["radio_record"], saved)
             self.assertNotEqual(n.label, "wrong")
 
+    def test_hide_restore_and_other_roles(self):
+        for did in sorted(catalog.DUAL):
+            with self.subTest(device=did):
+                n = node(did, channel=29, rf_id=57, group="B", key_enabled=False)
+                n.configure({"ttl_protocol": "linear", "ttl_receive": "standard"})
+                if did not in catalog.OPTICAL_SKIP:
+                    self.assertNotIn("set_hide_optical", n.supported_actions())
+                    with self.assertRaises(ValueError):
+                        act(n, "toggle_hide_optical")
+                    with self.assertRaises(ValueError):
+                        n.configure({"hide_optical": True})
+                    record = n.snapshot()["radio_record"]
+                    record["values"]["hide_optical"] = True
+                    with self.assertRaises(ValueError):
+                        n.configure({"radio_record": record})
+                    continue
+                all_roles = n.wireless_mode_choices()
+                self.assertEqual(all_roles, radio.MODES)
+                for role in all_roles:
+                    n.configure({"wireless_mode": role})
+                    before = n.snapshot()["radio_record"]["values"]
+                    self.assertFalse(n.perform_action("set_hide_optical", {"enabled": True})["tx_burst"])
+                    expected = role.removeprefix("OPT_")
+                    self.assertEqual(n.wireless_mode, expected)
+                    self.assertEqual(n.wireless_mode_choices(), ("ONCAM", "TX", "RX"))
+                    record = n.snapshot()["radio_record"]
+                    self.assertEqual(record["values"], dict(before, hide_optical=True, wireless_mode=expected))
+                    restored = node(did)
+                    restored.configure({"radio_record": record})
+                    self.assertTrue(restored.hide_optical)
+                    self.assertEqual(restored.wireless_mode, expected)
+                    n.configure({"firmware_mode": "original"})
+                    self.assertFalse(n.hide_optical)
+                    self.assertNotIn("set_hide_optical", n.supported_actions())
+                    n.configure({"firmware_mode": "patched"})
+                    self.assertTrue(n.hide_optical)
+                    for _ in range(3):
+                        act(n, "cycle_wireless_mode")
+                        self.assertFalse(n.wireless_mode.startswith("OPT_"))
+                    self.assertEqual(n.wireless_mode, expected)
+                    act(n, "toggle_hide_optical")
+                    self.assertEqual(n.wireless_mode_choices(), all_roles)
+                    self.assertEqual(n.wireless_mode, expected)
+                    self.assertEqual(n.snapshot()["radio_record"]["values"], dict(before, wireless_mode=expected))
+                    self.assertEqual(n.group, "B")
+                with self.assertRaises(ValueError):
+                    act(n, "set_hide_optical", enabled="false")
+                self.assertFalse(n.hide_optical)
+
     def test_temporarily_disabled_codec_and_ordinary_mode(self):
         for did in catalog.DUAL:
             n = node(did)

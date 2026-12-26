@@ -364,7 +364,8 @@ class BaseSimNode:
         # Native panel replays can change KEY and the active role directly.
         active_key = self.firmware_mode == "patched" and self.build_caps["radio"].get("pairing") != "unavailable"
         return replace(self._preferences, key_enabled=self.key_enabled if active_key else self._preferences.key_enabled,
-                       hide_optical=self.hide_optical, wireless_mode=self.wireless_mode)
+                       hide_optical=self.hide_optical if self.firmware_mode == "patched" else self._preferences.hide_optical,
+                       wireless_mode=self.wireless_mode)
 
     def radio_state(self):
         return self._radio_choices().resolve(self.build_caps, patched=self.firmware_mode == "patched")
@@ -380,7 +381,7 @@ class BaseSimNode:
         self.key_enabled, self.anti_replay = active["key_enabled"], choices.anti_replay
         self.tx_id = choices.tx_id
         self.ttl_protocol, self.ttl_receive = choices.ttl_protocol, choices.ttl_receive
-        self.hide_optical = choices.hide_optical
+        self.hide_optical = active["hide_optical"]
         self.wireless_mode = active["wireless_mode"]
         self.radio_mode = _WIRELESS_TO_RADIO[self.wireless_mode]
 
@@ -742,8 +743,9 @@ class BaseSimNode:
                         and (self.device_id in catalog.V480
                              or self.gr_enabled and self.device_id in catalog.IT30 | catalog.V100)):
                     acts.append("set_zoom")
-            acts.insert(0, "set_hide_optical")
-            acts.insert(0, "toggle_hide_optical")
+            if self.firmware_mode == "patched" and self.build_caps["optical_skip"]:
+                acts.insert(0, "set_hide_optical")
+                acts.insert(0, "toggle_hide_optical")
             acts.insert(0, "cycle_sync_mode")
             acts.insert(0, "cycle_wireless_mode")
             acts.insert(0, "set_radio_mode")
@@ -1227,14 +1229,12 @@ class BaseSimNode:
                     "power_tenths": self.power_tenths,
                 })
             elif act in ("toggle_hide_optical", "set_hide_optical"):
-                if self.is_speedlite:
-                    if "enabled" in p:
-                        self.hide_optical = bool(p["enabled"])
-                    elif "hide_optical" in p:
-                        self.hide_optical = bool(p["hide_optical"])
-                    else:
-                        self.hide_optical = not self.hide_optical
-                    self._set_speedlite_wireless_mode(self.wireless_mode)
+                if act not in self.supported_actions():
+                    raise ValueError("当前版本未提供屏蔽光控开关")
+                value = p.get("enabled", p.get("hide_optical", not self.hide_optical))
+                if type(value) is not bool or ("hide_optical" in p and p["hide_optical"] is not value):
+                    raise ValueError("光控开关必须使用一致的布尔值")
+                self.configure({"hide_optical": value})
                 result.update({
                     "hide_optical": self.hide_optical,
                     "radio_mode": self.radio_mode,
