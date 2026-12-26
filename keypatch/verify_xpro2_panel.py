@@ -222,7 +222,8 @@ class Controls(unittest.TestCase):
         here = Path(__file__).resolve().parents[1] / "devices/xpro2c/controls"
         self.assertEqual(
             hashlib.sha256(
-                (here / "panel.c").read_bytes() + (here / "scenes.h").read_bytes()
+                (here / "panel.c").read_bytes()
+                + (here / "scenes.h").read_bytes()
                 + (here / "../../shared/trigger_preferences.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
@@ -298,7 +299,9 @@ class Controls(unittest.TestCase):
         for did in SITES:
             with self.subTest(device=did):
                 original = Board(did)
-                hidden = Board(did, native_ttl=False, min_power="256", overdrive_level="off")
+                hidden = Board(
+                    did, native_ttl=False, min_power="256", overdrive_level="off"
+                )
                 restored = Board(did)
                 for choice in (1, 0):
                     original.write(STATE + 1, choice | 6)
@@ -308,7 +311,9 @@ class Controls(unittest.TestCase):
                     self.assertEqual(saved[138], 0x50 | choice)
                     boot(restored, saved)
                     self.assertEqual(restored.get(STATE + 1), choice)
-                    self.assertEqual(restored.data(restored.cfg + 18, 2), bytes([42, 1]))
+                    self.assertEqual(
+                        restored.data(restored.cfg + 18, 2), bytes([42, 1])
+                    )
                 original.write(STATE + 1, 1)
                 boot(hidden, store(original))
                 hidden.write(hidden.menu_state, 1)
@@ -580,10 +585,11 @@ class Controls(unittest.TestCase):
                     b.fire(index)
                     self.assertEqual(b.get(STATE + 41), 7)
                 if d != "xpro2c":
+                    previous = b.data(STATE + 31, 15)
                     b.prepare(0)
                     b.write(R + SITES[d][-1][1], 1)
                     b.fire()
-                    self.assertEqual(b.get(STATE + 41), 0)
+                    self.assertEqual(b.data(STATE + 31, 15), previous)
 
     def test_auto_detect_build_options(self):
         from families.trigger_cm0_m4 import _detect_options
@@ -596,6 +602,52 @@ class Controls(unittest.TestCase):
                     detected = _detect_options(b.s, data, 0x4321)
                     self.assertEqual(detected["min_power"], bound)
                     self.assertEqual(detected["overdrive_level"], boost)
+
+    def test_last_main_survives_abandoned_and_partial_round(self):
+        for d in SITES:
+            for linear in (0, 1):
+                with self.subTest(device=d, protocol=linear):
+                    b = Board(d)
+                    b.write(STATE + 1, 2 | linear)
+                    b.write(b.mode + 10, [0, 0, 1])
+                    b.write(b.fec + 10, [0, 6, 0])
+                    b.prepare(0)
+                    b.fire()
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    valid_b = b.get(STATE + 32)
+                    b.write(b.fec + 11, 12)
+                    b.prepare(0)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB4, 0)
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB3, 1)
+                    b.run(b.s.xpro_rf_a9_fn, 11, 0xE5, 0)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB4, 1)
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    b.write(b.mode + 11, [2, 0])
+                    b.prepare(0)
+                    b.fire()
+                    self.assertEqual(b.get(STATE + 41), 7)
+                    self.assertEqual(b.get(STATE + 32), valid_b)
+                    b.write(b.mode + 11, 0)
+                    b.write(b.fec + 11, 6)
+                    b.call(METER[d][1], 11)
+                    self.assertEqual(b.get(STATE + 41), 5)
+                    for offset in (0, 1):
+                        # A channel/ID change between stage and fire must
+                        # not re-label the previous reading with the new ID.
+                        b.write(b.power + 10, 29)
+                        b.prepare(0)
+                        b.write(b.s.xpro_ch_addr + offset, 11)
+                        b.fire()
+                        b.call(METER[d][1], 10)
+                        self.assertEqual(b.get(b.power + 10), 29)
+                        b.write(b.s.xpro_ch_addr + offset, 0)
+                        b.prepare(0)
+                        b.fire()
+                        b.write(b.s.xpro_ch_addr + offset, 13)
+                        b.call(METER[d][1], 10)
+                        self.assertEqual(b.get(b.power + 10), 29)
+                        b.write(b.s.xpro_ch_addr + offset, 0)
 
     def test_no_phantom_tcm(self):
         for d in SITES:

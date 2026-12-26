@@ -123,6 +123,8 @@ def install(spec, patches, linear, floor, boost):
     ]
     tick, tc1, tc2, take, first, end, sync, mask = METER[name]
     cfg = spec.xpro_settings_base
+    if spec.id_addr != spec.xpro_ch_addr + 1:
+        raise ValueError("XPro II camera channel and ID layout changed")
     controls = ENTRIES
     ttl = TRIGGER_NATIVE_TTL_SPECS[name]
     original = _XPRO2_PRESET_LOAD_BL[name] - 40

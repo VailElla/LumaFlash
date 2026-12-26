@@ -57,6 +57,7 @@ struct State {
     u8 phase, reserved;
     u32 changed, staged;
     struct Reading draft, completed;
+    u16 target, last_target;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
@@ -232,23 +233,30 @@ void panel_banner(void) {
 static unsigned context(void) {
     return B(P->sync) & P->sync_mask;
 }
+static unsigned target(void) {
+    return B(P->group_mode - 4) | (B(P->group_mode - 3) << 8);
+}
 static int current(const volatile struct Reading *r) {
-    return TCM && TCM == r->tcm && r->linear == (flags() & LINEAR) &&
+    return target() == (r == &S->draft ? S->target : S->last_target) &&
+           TCM && TCM == r->tcm && r->linear == (flags() & LINEAR) &&
            !WIDE && context() == r->context;
 }
 static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
     volatile struct Reading *p = &S->draft;
     if (group == 80 && key == 0xb3) {
-        forget();
+        /* Preflash, TEST, cancel and incomplete camera transactions
+         * invalidate only the candidate, never a previous main. */
+        S->phase = p->mask = 0;
         if (origin < P->begin || origin >= P->end || v > 1 || !TCM || WIDE) return;
         p->linear = flags() & LINEAR;
         p->tcm = TCM;
         p->sync = v;
         p->context = context();
-        p->mask = 0;
+        S->target = target();
         S->phase = 1;
         return;
     }
+    if (group == 80 && key == 0xb4 && v != 2) S->phase = 0;
     if (S->phase != 1) return;
     if (group == 80 && key == 0xb4) {
         S->staged = NOW;
@@ -279,7 +287,8 @@ void panel_fire(unsigned command, u32 origin) {
     volatile struct Reading *p = &S->draft;
     volatile struct Reading *r = &S->completed;
     if (NOW - S->staged > 250 || !current(p)) return;
-    r->mask = 0;
+    if (!current(r) || r->sync != p->sync) r->mask = 0;
+    S->last_target = S->target;
     r->linear = p->linear;
     r->context = p->context;
     r->sync = p->sync;
@@ -296,7 +305,7 @@ unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
     /* Suppress even the linear header in the default standard mode. */
     if (key >= 0xe0 && key <= 0xe5 && !(flags() & LINEAR)) return 256;
     if (P->muted && (B(P->muted) == 1 || B(P->muted) == 2)) {
-        forget();
+        S->phase = 0;
         return v;
     }
     if (key == 0xbc && v != NONE && !allowed(v)) {
