@@ -1,6 +1,6 @@
 """Generated iT32 WZ controls only. Rebuild with devices/it32_wz/controls/rebuild.py."""
 
-SOURCE_SHA256 = "91af3e13c2fd5d88a61fe41dfc0358055f4d83737aba3f805693f1a067b9011e"
+SOURCE_SHA256 = "e7d305d8f2238212020fe5c2bd6a7df6fa2d649669c312f65b8708ab9a99ff57"
 SHA256 = "43d8c58d8f81ad648bbc32ef2b2a1c2ff060d6836c1f137e9a92e65b6a791598"
 START = 0x080a6800
 ENTRIES = {

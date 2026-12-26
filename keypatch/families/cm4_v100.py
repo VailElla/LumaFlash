@@ -3711,7 +3711,7 @@ def _build_speedlight_ext(
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
         a.label("cmc_pass_sht")
-    prefs.click(a, ext, (*controls, prefs.CONTACT), spec.device_id)
+    prefs.click(a, ext, (*controls, prefs.CONTACT), spec.device_id, gr=gr_menu)
     if gr_menu:
         v100s_gr_menu.click(a, ext, touch, led_fl)
     if ext.ph_in_settings:
@@ -7716,6 +7716,10 @@ def _verify_speedlight_ext(
         if not ext.ph_in_settings:
             u.mem_write(ext.ph_tile_struct + 0x4C, struct.pack("<I", 0x2003C900))
         u.mem_write(spec.prev_id_addr, bytes([37]))
+        from .shutter import SITES, COMPACT
+        release = (SITES if ext.is_v100 else COMPACT)[spec.device_id].state
+        u.mem_write(release + 4, b"\x03")  # previously armed digital main
+        u.mem_write(release + 14, b"\xa0")  # valid local TCM tag
         u.mem_write(ext.save_flag_addr, b"\x00")
         u.mem_write(spec.settings_base + ext.ph_set_off, b"\x02")
         u.mem_write(ext.opt_mode_ram, b"\x02")
@@ -7752,6 +7756,7 @@ def _verify_speedlight_ext(
             "atk": u.mem_read(ext.ext_sram + AR_OFF_ATK, 1)[0] if ar_on else 0,
             "mode": u.mem_read(ext.mode_byte_ram, 1)[0] if gr_menu else 0,
             "center": u.mem_read(ext.ext_sram + prefs.CENTER, 1)[0],
+            "pending": (u.mem_read(release + 4, 1)[0], u.mem_read(release + 14, 1)[0]),
             "shoot": u.mem_read(ext.ext_sram + shoot_touch.FLAG, 1)[0],
             "protocol": bytes(u.mem_read(ext.ext_sram + prefs.TX, 2)),
             "led": u.mem_read(ext.ext_sram + 1, 1)[0],
@@ -7766,6 +7771,7 @@ def _verify_speedlight_ext(
     for center in (0, 1):
         row = run_menu_click(contact_row, center=center, protocol=bytes([1, 1]))
         check(row["pc"] == UC_SENTINEL and row["save"] == 1 and row["center"] == 1 - center
+              and row["pending"] == (5, 0)
               and row["texts"].get(contact_row + 0x40) == ("关" if center else "手动")
               and (ext.is_v100 or row["protocol"] == bytes([1, 1])), f"单触点切换 {center} → {1-center}")
     combo = run_menu_click(contact_row, shoot=1)

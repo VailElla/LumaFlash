@@ -169,6 +169,8 @@ __attribute__((used, noinline)) static void menu_change(unsigned id) {
     if (!error) {
         if (id == TTL_RX) restore_rx_brand();
         if (id == TTL_TX || id == CONTACT) clear_tcm();
+        /* Local history in the fixed-shoe area is independent of Gr. */
+        if (id == CONTACT) B(0x2001ff28u + 14) = 0;
         PREF->flags = clean_flags(flags);
         if (id == LOW_TILE || id == OD_TILE) suspend_outliers();
         B(K_DIRTY) = 1;

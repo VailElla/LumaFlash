@@ -7,9 +7,9 @@ import textwrap
 import zlib
 
 
-def packed(reference: bytes, code: bytes, indent: str = "        ", *, level: int = 9) -> list[str]:
+def packed(reference: bytes, code: bytes, indent: str = "        ") -> list[str]:
     """Keep one full build and compress sibling builds against it."""
-    encoder = zlib.compressobj(level=level, zdict=reference)
+    encoder = zlib.compressobj(level=9, zdict=reference)
     stream = encoder.compress(code) + encoder.flush()
     return [
         f'{indent}"{hashlib.sha256(code).hexdigest()}",',

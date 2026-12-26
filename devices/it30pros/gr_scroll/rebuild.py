@@ -179,7 +179,7 @@ def generate(directory: Path, standalone=False) -> str:
             *(f'            "{key}": {value:#06x},' for key, value in offsets.items()),
             "        },",
             *packed(assets, data),
-            *packed(code, other, level=9 if standalone else 6),
+            *packed(code, other),
             "    ),",
         ])
     source = b"".join(

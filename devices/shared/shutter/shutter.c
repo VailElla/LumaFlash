@@ -113,12 +113,26 @@ static void retire_preload(void) {
     CALL(K_EXPIRE);
 }
 
+#if K_CENTER
+/* Publish the menu choice and close the digital window atomically. The
+ * native driver, not the menu, owns the camera shot and ready bytes. */
+void shot_input(unsigned value) {
+    unsigned previous = lock();
+    R->phase = CANCELLED;
+    LOCAL_TAG = 0;
+    B(K_CENTER) = value;
+    unlock(previous);
+    retire_preload();
+}
+#endif
+
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
 __attribute__((used, noinline)) static unsigned begin(void) {
     unsigned op = B(K_PACKET);
 #if K_CENTER
     if (LEGACY && (TX || !B(K_ROLE)) && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9)) {
+        if (R->phase != MANUAL) R->phase = CANCELLED;
         retire_preload();
         return 1;
     }
@@ -289,6 +303,14 @@ void shot_contact(void) {
 #if !K_DOCK
     if (LEGACY) {
         LOCAL_TAG = 0;
+        /* A rejected contact still retires the pending digital edge,
+         * including a fast strobe installed by the previous profile. */
+        if (phase == PREPARING || phase == PENDING || phase == ARMED) {
+            R->phase = CANCELLED;
+            unlock(previous);
+            retire_preload();
+            return;
+        }
         unsigned now = W(K_CLOCK);
         if (!manual_ready() || (phase == MANUAL && now - R->started < 10u)) {
             unlock(previous);

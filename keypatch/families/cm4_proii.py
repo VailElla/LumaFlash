@@ -5477,11 +5477,13 @@ def _plan_it_ext(
                 a.adds_i(2, 1)
                 a.cmp_r(0, 2)
                 a.bcc16("ne", "ccs_native")
+                from .shutter_code import MODULES as shot_modules
                 a.ldr_lit(1, RETAINED_CHOICES)
-                a.ldrb_i(3, 1)
-                a.eor_i(3, 3, 2)
-                a.and_i(3, 3, 0x7E)
-                a.strb_i(3, 1)
+                a.ldrb_i(0, 1)
+                a.eor_i(0, 0, 2)
+                a.and_i(0, 0, 0x7E)
+                a.bl(shot_modules[spec.device_id, False][0]["shot_input"])
+                a.ldr_lit(1, RETAINED_CHOICES)
                 # On an unmarked page, import the native group mask on
                 # first use. Never discard an archived selector.
                 a.ldrb_i(3, 1, 1)
@@ -9254,15 +9256,21 @@ def _verify_it_ext(
             check(ok, "SHT 磁贴点击、标题、独立存盘 ONE -> ALL -> ONE")
             if not is_it32:
                 from .it30pro_gr_hooks import RETAINED_CHOICES
+                from .shutter import SITES
+                state = SITES[spec.device_id].state
                 pin = int.from_bytes(uc.mem_read(IT_TILE_CENTER, 4), "little")
                 ok = tile_lbls.get(pin + 0x10) == "PIN" and aligned.get(pin) == 128 + (index + 1) * 118
                 uc.mem_write(EXT_RAM_SHOOT, bytes([1]))
                 for n, label in ((index + 1, "Center pin: M"), (index, "Shoot: ONE"),
                                  (index + 1, "Center pin: OFF")):
+                    uc.mem_write(state + 4, b"\x03")
+                    uc.mem_write(state + 14, b"\xa0")
                     read_title(n, 1)
                     uc.reg_write(UC_ARM_REG_R0, n)
                     uc.emu_start(ext.car_click_same_va | 1, ext.car_click_done_va, count=2000)
                     ok &= title_text[0] == label and not uc.mem_read(EXT_RAM_SHOOT, 1)[0]
+                    if n == index + 1:
+                        ok &= uc.mem_read(state + 4, 1)[0] == 5 and not uc.mem_read(state + 14, 1)[0]
                     ok &= uc.mem_read(RETAINED_CHOICES, 2) == bytes([0 if label.endswith("OFF") else 2, 0x5A])
                 check(ok, "PIN 手动、群拍互斥与退出恢复")
 

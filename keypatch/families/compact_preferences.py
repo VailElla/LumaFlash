@@ -287,7 +287,7 @@ def refresh(a, ext, controls, menu_text):
         a.label(prefix + "end")
 
 
-def click(a, ext, controls, device):
+def click(a, ext, controls, device, *, gr):
     for row in controls:
         after = f"protocol_skip_{row.flag}"
         a.ldr_w_i(1, 0, row.slot)
@@ -315,7 +315,13 @@ def click(a, ext, controls, device):
             a.strb_w_i(1, 0, FLAG)
         a.ldrb_w_i(1, 0, row.flag)
         a.eor_i(1, 1, 1)
-        a.strb_w_i(1, 0, row.flag)
+        if row.flag == CENTER:
+            from .shutter_code import MODULES
+
+            a.mov(0, 1)
+            a.bl_abs(MODULES[device, gr][0]["shot_input"])
+        else:
+            a.strb_w_i(1, 0, row.flag)
         a.ldr_lit(2, ext.save_flag_addr)
         a.movs_i(1, 1)
         a.strb_i(1, 2, 0)

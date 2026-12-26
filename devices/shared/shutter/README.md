@@ -14,6 +14,8 @@ Use normal sync and manual output. On V100 turn All-Shoot off first, then select
 
 The input override runs at the native analogue/digital fork and leaves the detected shoe type intact. The original pulse qualification, local head settings and D5 09 path remain in use. Distinct manual edges within 10 ms are treated as bounce. The timer is a free-running millisecond counter. No delay is inserted before the edge. The Gr and native iT30 Pro layouts share the validated preference field. RC9 stores the manual input in the redundant upper bits of the mode byte. The other touch flashes retain the step bit and a checked two-bit tag in the last settings byte.
 
+Changing the input clears the local TCM tag. A pending digital release cannot cross the menu switch or even an inhibited center contact. A preloaded high-speed strobe is retired by the existing expiry routine. The iT30 Pro Gr menu also blocks changes during a shot. Confirm the next fresh digital preparation separately.
+
 Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verify_it32_sync.py` and `verify_touch_contact.py` under keypatch with local images. Tests distinguish the head entry, computed duration, radio request and receiver dispatch. They cannot measure light, hot shoe electrical characteristics or the camera's shutter window.
 
 ## X3 family

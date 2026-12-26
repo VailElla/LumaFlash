@@ -156,7 +156,7 @@ def patches(did, base, gr):
     entries, digest, raw = MODULES[did, bool(gr)]
     expected = {"shot_packet", "shot_done", "shot_contact", "shot_tcm"}
     if not (did.startswith("it30") and gr):
-        expected.add("shot_route")
+        expected.update(("shot_route", "shot_input"))
     if did in RECHECK:
         expected.add("shot_pin")
     if (len(raw) > s.limit - s.start or not raw or hashlib.sha256(raw).hexdigest() != digest

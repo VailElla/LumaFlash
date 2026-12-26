@@ -291,13 +291,73 @@ def traces(did, image, *, gr=False):
     assert result["dispatch"] == 1 and "d519" in result["frames"], (did, result)
 
 
+def switches(did, image, gr):
+    """Interrupts while the input changes cannot release a stored digital main.
+
+    Force the published flag even on Gr, which also blocks edits during a
+    busy shot. Check the real menu callbacks separately in the panel tests.
+    """
+    it = did in sync.IT30
+    panel = did in shutter.COMPACT
+    if panel:
+        b = small.Camera(did, image)
+        irq, end, radio = b.irq, small.END, b.frames
+    else:
+        configure, replay, b = (sync.it30 if it else sync.v100)(
+            did, image, compact=not gr
+        )
+        import lvgl
+        from targets import hw
+
+        end = lvgl.STOP
+        irq = hw.interrupt if it else b.rd(lvgl.BASE + 0xE0) & ~1
+        radio = b.frames if it else b.rf
+    u = b.u
+    if it:
+        center = 0x2001FF94 if gr else RETAINED_CHOICES
+    else:
+        ram = h.load(did).SPEC.ext_sl.ext_sram
+        center = ram + prefs.CENTER
+    for high in range(2):
+        if panel:
+            b.configure("M", "M", 0)
+            b.replay("cancel", high)
+        else:
+            configure("M", "M", 0)
+            replay("cancel", high, False)
+        radio.clear()
+        old = h._byte(u, center)
+        if not it:
+            h._put(u, ram + 0x13, cm4_v100.PERSIST_MAGIC)
+        h._put(u, center, (old | 2) if it else 1)
+        interrupt(u, irq, end)
+        h._put(u, center, old)
+        interrupt(u, irq, end)
+        assert not radio, (did, gr, high, radio)
+        if panel:
+            assert not h._byte(u, b.preload)
+            resumed = b.replay("late", 0, reset=False)
+        else:
+            if did in shutter.EXPIRE:
+                assert not h._byte(u, hw.role + (0x16 if it else 0x15))
+            resumed = replay("late", 0, False, reset=False)
+        assert resumed["dispatch"] == 1 and resumed["frames"][-1] == "d519", (did, gr, high, resumed)
+        radio.clear()
+
+
 def run(did):
     m = h.load(did)
-    for gr in (False, True) if did in sync.V100 else (False,):
+    for gr in (False, True) if did not in shutter.COMPACT else (False,):
         opts = common.normalize_options(
             m.DEVICE, {} if did in shutter.COMPACT else {"tx_gr_scroll": gr}
         )
         image = m.apply(h._original(did), 0x6B21, options=opts)[0]
+        switches(did, image, gr)
+        if did in sync.IT30 and gr:
+            import shoot
+
+            print(json.dumps(shoot.verify_contact(image)), flush=True)
+            continue
         rows = list(traces(did, image, gr=gr))
         assert len(rows) == 6
         print(json.dumps(rows), flush=True)
