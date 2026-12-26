@@ -808,6 +808,7 @@ class StudioApiTest(unittest.TestCase):
         from families import cm4_proii as engine
         from families import it30pros_gr as gr
         from families import it30pros_retained_code as retained
+        from families import it30pros_header_code as header, shutter, shutter_code
         from flasher.firmware_probe import inspect_firmware, g3_device_id_matches_firmware
 
         for model, base, enabled, filename in self._control_outputs(self.IT_GR, "tx_gr_scroll", "grscroll"):
@@ -829,9 +830,6 @@ class StudioApiTest(unittest.TestCase):
             ttl = 0x080A8000 - engine.BASE
             start = spec.ext.ext_cave_va - engine.BASE
             end = start + spec.ext.ext_cave_size
-            if model == "it30pros":
-                # S shares a 32 KiB reservation with Gr and the HSS helper.
-                end = gr.START - engine.BASE
             module = load(model)
             original = (Path(REPO) / module.DEVICE["image"]).read_bytes()[:688128]
             for scroll, image in ((False, base), (True, enabled)):
@@ -844,8 +842,19 @@ class StudioApiTest(unittest.TestCase):
                         planned[address - ttl:address - ttl + len(patch_bytes)] = patch_bytes
                 self.assertEqual(image[ttl:limit], planned)
                 (blob,) = [value for pos, _, value, _ in patches if pos == start]
+                # S can use the omitted Gr area up to the independent lamp
+                # header in compact builds. Other mounts have a separate cave.
+                if model == "it30pros":
+                    end = (gr.START if scroll else header.START) - engine.BASE
                 self.assertLessEqual(start + len(blob), end)
                 self.assertEqual(image[start:end], blob + original[start + len(blob):end])
+                entry = shutter.SITES[model]
+                dispatch = entry.start - engine.BASE
+                stop = entry.limit - engine.BASE
+                raw = shutter_code.MODULES[model, scroll][2]
+                self.assertLessEqual(va + len(data), entry.start)
+                self.assertLessEqual(dispatch + len(raw), stop)
+                self.assertEqual(image[dispatch:stop], raw + original[dispatch + len(raw):stop])
                 self.assertEqual("sht_arm" in labels, not scroll)
                 self.assertEqual("ts_shoot" in labels, not scroll)
                 pos = gr.START - engine.BASE
@@ -865,7 +874,9 @@ class StudioApiTest(unittest.TestCase):
                         self.assertEqual(linked.count(marker), 1)
                         linked = linked.replace(marker, struct.pack("<I", labels[name] | 1))
                 self.assertLessEqual(at + len(linked), helper)
-                self.assertEqual(image[pos:at], original[pos:at])
+                gap = max(pos, start + len(blob)) if model == "it30pros" else pos
+                self.assertLessEqual(gap, at)
+                self.assertEqual(image[gap:at], original[gap:at])
                 self.assertEqual(image[at:at + len(linked)], linked)
                 self.assertEqual(image[at + len(linked):helper], original[at + len(linked):helper])
                 self.assertEqual(base[helper:ttl], enabled[helper:ttl])
