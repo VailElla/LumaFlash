@@ -124,6 +124,21 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(off["B01"], controls["B01"])
         self.assertEqual(catalog.TX - slots, {"it32r"})
 
+    def test_camera_inputs_and_shoot_modes(self):
+        self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
+        self.assertEqual(len(catalog.CENTER_INPUT), 98)
+        for did, info in self.targets.items():
+            caps = config.project(info)["capabilities"]
+            self.assertEqual("B07" in caps["controls"], did in catalog.TX)
+            self.assertEqual("B13" in caps["controls"], did in catalog.TX)
+            self.assertEqual(caps["center_input"], catalog.CENTER_INPUT.get(did))
+            self.assertEqual("APP" in caps["shoot_modes"], did in catalog.APP_SHOOT)
+        for enabled in (True,False):
+            caps = config.project(self.targets["it30pros"], {"tx_gr_scroll": enabled})["capabilities"]
+            self.assertTrue(caps["center_input"])
+        legacy = config.project(self.targets["x3pros"], {"mode": "id99"})["capabilities"]
+        self.assertIsNone(legacy["center_input"])
+
     def test_panel_paths(self):
         from families import compact_preferences, segment_panel
         for on in (False, True):

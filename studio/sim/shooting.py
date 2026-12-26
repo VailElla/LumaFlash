@@ -132,14 +132,10 @@ def validate(node, changes):
     if node.device_id not in catalog.TX and node.shoot_mode != "ONE":
         raise ValueError("该设备不支持主控群拍")
     if node.single_contact:
-        if (
-            node.device_id not in catalog.IT30
-            or node.firmware_mode != "patched"
-            or not node.gr_enabled
-        ):
-            raise ValueError("当前版本无已验证的 Gr 单触点入口")
+        if node.firmware_mode != "patched" or not node.build_caps["center_input"]:
+            raise ValueError("当前版本没有可用的热靴单触点入口")
         if node.shoot_mode != "ONE" or node.sync_mode == "HSS":
-            raise ValueError("单触点模式不能使用群拍或高速同步")
+            raise ValueError("单触点模式不能使用群拍、应用控制或高速同步")
         if node.mode not in ("M", "OFF") or any(
             v["mode"] not in ("M", "OFF") for v in node.groups_state.values()
         ):

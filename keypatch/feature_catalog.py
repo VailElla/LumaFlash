@@ -71,6 +71,29 @@ SHOOT = {
     "it32_wz": "设置 / SHT", "v860iin_g3": "C.Fn 3 / SHT",
 }
 
+# Only confirmed camera inputs. A sync socket or RX group alone never
+# adds a shoe. X5 is a linked component of its host, not an extra target.
+CENTER_INPUT = {
+    **dict.fromkeys(X3 | X3_PRO, "设置 / Legacy Hot Shoe"),
+    **dict.fromkeys(XPRO_II, "C.Fn / 单触点"),
+    **dict.fromkeys(XPRO | X2T | AVR | {"v860iin_g3"}, "C.Fn / PIN"),
+    **dict.fromkeys(X1T, "C.Fn-01"),
+    **dict.fromkeys(DOT, "C.Fn / CENTER"),
+    **dict.fromkeys(COMPACT, "C.Fn / Ct"),
+    **dict.fromkeys(V480 | V100, "设置 / Center pin"),
+    **dict.fromkeys(IT30, "PIN 或 Gr 单触点"),
+    **dict.fromkeys(X5, "合体设置 / X5 M"),
+}
+# On X1T the independent application switch overrides the snapshot flag.
+APP_SHOOT = XPRO | XPRO_II | X2T | X3 | X3_PRO | _ids("x1tc x1tn x1ts")
+
+
+def shoot_modes(did: str) -> tuple[str,...]:
+    if did not in TX:
+        return ()
+    return ("ONE","ALL","APP") if did in APP_SHOOT else ("ONE","ALL")
+
+
 # Current scene storage. A slot count never implies a TTL group count.
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T, 3)}
@@ -386,7 +409,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features[code] = entry
         # x3pros._apply_base selects a different builder for the legacy ID mode.
         # Retain the requested checkboxes so switching back restores the profile.
-        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "C13"):
+        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "B07", "C13"):
             entry["condition"] = {"key": "mode", "value": "keybtn", "hint": "需选择独立 KEY 模式"}
             if id_switch(did, opt):
                 entry["state"] = "unavailable"
@@ -410,8 +433,10 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B01", "单拍和群拍")
     if did in TX and "tx_id" in opt:
         add("B02", "机位编号", ("anti_replay",))
-    if did in IT30:
-        add("B07", "Gr 单触点", ("tx_gr_scroll",))
+    center = did in CENTER_INPUT and add("B07", "热靴单触点")
+    if did in TX:
+        add("B13", "外灯 TTL 分组")
+
     if did in X5:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
@@ -464,6 +489,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
         "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
+        "shoot_modes": list(shoot_modes(did)),
+        "center_input": CENTER_INPUT.get(did) if center else None,
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
         "bluetooth_control": did in X3_PRO,

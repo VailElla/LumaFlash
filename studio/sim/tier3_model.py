@@ -781,8 +781,8 @@ class BaseSimNode:
                     rebuild_needed = True
             self._edit_radio(choices, cfg)
             if "shoot_mode" in cfg:
-                if cfg["shoot_mode"] not in ("ONE", "ALL"):
-                    raise ValueError("请选择单拍或群拍")
+                if cfg["shoot_mode"] not in (self.build_caps["shoot_modes"] or ["ONE"]):
+                    raise ValueError("当前版本不支持所选拍摄模式")
                 self.shoot_mode = cfg["shoot_mode"]
             for flag in ("single_contact", "three_group_limit", "shifted_groups"):
                 if flag in cfg:
@@ -2016,6 +2016,8 @@ class BaseSimNode:
                 "three_group_limit": self.three_group_limit,
                 "shifted_groups": self.shifted_groups,
                 "shoot_mode": self.shoot_mode,
+                "shoot_modes": self.build_caps["shoot_modes"],
+                "center_input": self.build_caps["center_input"] if self.firmware_mode=="patched" else None,
                 "single_contact": self.single_contact,
                 "ttl_limits": shooting.limits(self),
                 "selected_groups": list(self.selected_groups),
