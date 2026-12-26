@@ -149,6 +149,7 @@ class Digital(sc.Shoe):
         enabled=32,
         center=False,
         variant=0,
+        multi=None,
     ):
         d, k = self.d, self.ch
         a = self.begin
@@ -170,6 +171,14 @@ class Digital(sc.Shoe):
             )
             self.set(self.power + first + i, 30 if t != "OFF" else 255)
             self.set(self.active + first + i, int(t != "OFF"))
+        if multi:
+            owner, n, hz, power = multi
+            self.set(self.mode, 2)
+            self.set(self.mode + 25, power)
+            self.set(self.mode + 35, n)
+            self.set(self.mode + 36 + 2 * (k == "c"), hz)
+            self.set(self.active + first, 1 - owner)
+            self.set(self.active + first + 1, owner)
         if self.compute:
             call(self.u, self.compute)
         self.rf.clear()
@@ -188,13 +197,15 @@ class Digital(sc.Shoe):
         if k == "c":
             self.set(literal(2) + 6, 1)
             self.set(self.role + 2, 1)
-            self.set(literal(2) + 1, 1)
+            self.set(literal(2) + 1, int(not multi))
+            self.set(literal(2) + 3, int(bool(multi)))
             u.mem_write(self.val + 1, bytes([v]) * 4)
         elif k == "n":
             self.set(literal(2) + 14, 0xD4)
             u.mem_write(literal(4), bytes([0, 8 * high, v, v, v, v, 0]))
         elif k == "s":
             buf = literal(8)
+            self.set(buf + 1, 0x80 if multi else 0)
             self.set(buf + 5, 128 * high)
             self.set(buf + 7, 128)
             self.set(buf + 9, 32 + v)

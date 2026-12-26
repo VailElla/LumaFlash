@@ -141,6 +141,17 @@ def cases(did, image):
         yield linear, p, snapshot, release
 
 
+def advance(lamp, ms):
+    """Advance the receiver clock through its native tick accumulator."""
+    tick = 0x080357A8
+    lamp.u.reg_write(R0, ms)
+    # _call owns r0 for the ordinary no-argument drivers.
+    lamp.u.reg_write(SP, 0x1000E000)
+    lamp.u.reg_write(LR, lamp.end | 1)
+    lamp.u.emu_start(tick | 1, lamp.end, count=50)
+    assert lamp.u.reg_read(PC) == lamp.end
+
+
 def receive(image, snapshot, release, level, address=10):
     rx = h._Receiver(image, group=address, trace_regular=True)
     off = h._Receiver(image, group=address + 1, trace_regular=True)
@@ -177,24 +188,15 @@ class Center(unittest.TestCase):
 
     def test_duplicate_and_rearm(self):
         image = _image("ad200proii_mask")
-        tick = 0x080357A8
         for cmd in (b"\xd5\x09", b"\xd5\x19"):
             lamp = h._Receiver(image, trace_regular=True)
 
-            def step(ms):
-                lamp.u.reg_write(R0, ms)
-                # _call owns r0 for the ordinary no-argument drivers.
-                lamp.u.reg_write(SP, 0x1000E000)
-                lamp.u.reg_write(LR, lamp.end | 1)
-                lamp.u.emu_start(tick | 1, lamp.end, count=50)
-                self.assertEqual(lamp.u.reg_read(PC), lamp.end)
-
-            step(0xFFFFFFFE)
+            advance(lamp, 0xFFFFFFFE)
             self.assertEqual(lamp.feed(cmd), "REG")
             for _ in range(3):
-                step(1)
+                advance(lamp, 1)
                 self.assertIsNone(lamp.feed(cmd))
-            step(1)
+            advance(lamp, 1)
             self.assertEqual(lamp.feed(cmd), "REG")
             # A different group does not open another window for this one.
             self.assertIsNone(lamp.feed(bytes.fromhex("a90bb300")))

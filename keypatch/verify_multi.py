@@ -80,10 +80,14 @@ class Pair:
     def __init__(self, image):
         self.units = [Train(image, address) for address in (10, 11)]
 
-    def play(self, frames, *, extra=True):
+    def play(self, frames, *, extra=True, interval_ms=0):
         traces = []
         main = next((i for i, f in enumerate(frames) if f in ("d519", "d509")), None)
         for lamp in self.units:
+            if interval_ms:
+                from verify_trigger_contact import advance
+
+                advance(lamp.r, interval_ms)
             start = len(lamp.r.widths)
             if main is not None:
                 lamp.feed(*frames[:main])
@@ -98,9 +102,9 @@ class Pair:
         return traces
 
 
-def check_pair(row, count=None):
+def check_pair(row, count=None, *, first_power=45):
     owner = row["owner"]
-    n, hz, power = (3, 9, 60) if owner else (5, 7, 45)
+    n, hz, power = (3, 9, 60) if owner else (5, 7, first_power)
     if count is not None:
         n = count
     lamp, off = row["lamps"][owner], row["lamps"][1 - owner]

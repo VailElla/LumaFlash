@@ -628,6 +628,17 @@ wordslot icer
 /* Only F/O/P re-create a manual digital shot from an empty command byte.
  * PRE (08) has already branched away. Never coalesce these with PRE. */
 entry pair
+    movs r3,#0
+    b elapsed
+/* F/O synthesize a Multi exposure from a bare edge. An echo must
+ * not reach the mode and power senders, which would clear the stamp
+ * on the way back to pair. The displaced branch also skips both BLs
+ * unless this unit is a wireless master. */
+entry multi_edge
+    cmp r0,#3
+    bne skip_setup
+    movs r3,#1
+elapsed:
     ldr r0,cfg_pair_state
     ldr r1,cfg_pair_tick
     ldr r1,[r1]
@@ -638,15 +649,25 @@ entry pair
     subs r2,r1,r2
     cmp r2,#4
     bhs 1f
+    cmp r3,#0
+    bne skip_setup
     ldr r2,cfg_pair_shot
     movs r3,#0
     strb r3,[r2]
     bx lr
-1:  str r1,[r0,#4]
+1:  cmp r3,#0
+    bne allow_setup
+    str r1,[r0,#4]
     movs r1,#1
     strb r1,[r0,#3]
     ldr r3,cfg_release
     bx r3
+allow_setup:
+    bx lr
+skip_setup:
+    mov r0,lr
+    adds r0,#8
+    bx r0
 wordslot pair_state
 wordslot pair_tick
 wordslot pair_shot

@@ -123,7 +123,7 @@ class Digital(Segment):
         assert not self.commands and not self.pulses
         return self.frames[:]
 
-    def setup(self, A, B, high, linear):
+    def setup(self, A, B, high, linear, multi=None):
         q, u = self.q, self.u
         self.commands.clear()
         self.pulses.clear()
@@ -137,6 +137,14 @@ class Digital(Segment):
             )
             if not q.c:
                 q.set(self.enable + i + 1, int(name != "OFF"))
+        if multi:
+            owner, n, hz, power = multi
+            q.set(self.mode, 2)
+            at = self.enable + int(not q.c)
+            u.mem_write(at, bytes([1 - owner, owner, 0]))
+            q.set(self.power + (10 if q.c else 8), power * (8 if q.c else 6) // 10)
+            q.set(self.mode - 10 - q.c, n)
+            q.set(self.mode - 9 - q.c, hz)
         if q.c and self.calc:
             q.call(self.calc)
         self.frames.clear()

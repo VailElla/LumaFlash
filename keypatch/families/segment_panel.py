@@ -83,13 +83,23 @@ SHOE = {
 # Exact preparation callers. The C entry depends on the command type,
 # the other boards select the ordinary or high-speed entry.
 PREP = {
-    "tt350c": ((0xBE60, 0xDE76), (0xBFB4, 0xDD44, 0xDF16), (0xBE1C, 0xDD66, 0xDF2E), (0xBEF8, 0xDD88, 0xDEBC)),
+    "tt350c": (
+        (0xBE60, 0xDE76),
+        (0xBFB4, 0xDD44, 0xDF16),
+        (0xBE1C, 0xDD66, 0xDF2E),
+        (0xBEF8, 0xDD88, 0xDEBC),
+    ),
     "tt350n": ((0xB15C, 0xCBA0), (0xB308, 0xCBA6)),
     "tt350s": ((0xB7C0, 0x3C92, 0xCFDE), (0xB9EC, 0xCFEE)),
     "tt350o": ((0xB620, 0x5A62, 0xD398, 0xD44C, 0xD4A2), (0xB7C0, 0xD3BC, 0xD4AE)),
     "tt350f": ((0xB884, 0x57D6, 0xCFA4), (0xBA24, 0xCFAA)),
     "tt350p": ((0xB9B4, 0xC9DE, 0xD6FC), (0xBB54, 0xD706)),
-    "v350c": ((0xBFD4, 0xDFE6), (0xC128, 0xDEB4, 0xE086), (0xBF90, 0xDED6, 0xE09E), (0xC06C, 0xDEF8, 0xE02C)),
+    "v350c": (
+        (0xBFD4, 0xDFE6),
+        (0xC128, 0xDEB4, 0xE086),
+        (0xBF90, 0xDED6, 0xE09E),
+        (0xC06C, 0xDEF8, 0xE02C),
+    ),
     "v350n": ((0xB2EC, 0xCD62), (0xB494, 0xCD68)),
     "v350s": ((0xB978, 0x3D72, 0xD1AE), (0xBBA4, 0xD1BE)),
     "v350o": ((0xB798, 0x5AAE, 0xD55C, 0xD610, 0xD666), (0xB938, 0xD580, 0xD672)),
@@ -111,12 +121,21 @@ def prep_sites(did):
     if did in PAIR:
         site, entry = PAIR[did]
         yield "pair", F + site, F + entry
+        if did.endswith(("f", "o")):
+            if (
+                shoot_compact._PREP[did][3][0] != site - 8
+                or PREP[did][0][1] != site - 4
+            ):
+                raise ValueError("Unexpected Multi edge calls")
+            yield "multi_edge", F + site - 12, None
 
 
 def place_calls(body, did, second, report=None):
     for name, site, entry in prep_sites(did):
         position = site - BASE
-        original = thumb.t_bl(site, entry)
+        original = (
+            bytes.fromhex("032803d1") if entry is None else thumb.t_bl(site, entry)
+        )
         if second is None:
             body[position : position + 4] = original
             continue
