@@ -214,7 +214,7 @@ class Shooting(unittest.TestCase):
                 ttl_protocol="linear",
                 shoot_mode="ALL",
                 selected_groups=["A", "B"],
-                groups_state={"A": {"mode": "OFF"}, "B": {"mode": "TTL"}},
+                groups_state={"A": {"mode": "OFF"}, "B": {"mode": "TTL", "ttl_comp": 1}},
             )
         )
         lamps = dict(
@@ -233,7 +233,7 @@ class Shooting(unittest.TestCase):
                 mode="TTL",
             )
             bus.add_node({**lamp, **changes})
-        bus.node_action("master", "send_raw", dict(hex="a90bd228"))
+        bus.node_action("master", "send_raw", dict(hex="a90bd20a"))
         for i, (direct, ordinary) in enumerate(((152, 67), (128, 57)), 1):
             out = bus.node_action(
                 "master", "shutter_fire", dict(e5={"B": direct}, b9={"B": ordinary})
@@ -243,6 +243,7 @@ class Shooting(unittest.TestCase):
                 [
                     "A90ABCFF",
                     "A90BB100",
+                    "A90BD228",
                     "A950B300",
                     f"A90BB9{ordinary:02X}",
                     f"A90BE5{direct:02X}",

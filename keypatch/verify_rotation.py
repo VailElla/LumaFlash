@@ -1,0 +1,295 @@
+"""Alternate two controllers on the same Studio bus, with two isolated controls."""
+
+import unittest
+
+import feature_catalog as catalog
+from verify_settings import FirmwareStore, ProtocolModelNode, act, protocol
+from verify_shooting import frames, settings, transmit
+
+from studio.sim.rf_bus import VirtualRFBus
+
+
+class Rotation:
+    def __init__(self, d, paired):
+        self.d = d
+        self.bus = VirtualRFBus()
+        store = FirmwareStore()
+        self.slots = d != "it32r"
+
+        def device(name, did, **cfg):
+            return ProtocolModelNode(
+                name,
+                did,
+                store,
+                **dict(
+                    dict(
+                        key_enabled=paired, anti_replay=self.slots, channel=6, rf_id=35
+                    ),
+                    **cfg,
+                ),
+            )
+
+        self.masters = [
+            device(
+                f"master-{i}", d, wireless_mode="TX", tx_id=(i + 1 if self.slots else 0)
+            )
+            for i in (0, 1)
+        ]
+        for i, n in enumerate(self.masters):
+            n.configure(
+                {
+                    **settings(d),
+                    "shoot_mode": "ALL",
+                    "selected_groups": ["A", "B"],
+                    "groups_state": {
+                        "A": dict(mode="M", power="1/8" if i else "1/32"),
+                        "B": dict(mode="M" if i else "OFF", power="1/2"),
+                    },
+                }
+            )
+        self.units = [
+            device("A", "ad200proii_mask", group="A"),
+            device("B", "ad200proii_mask", group="B"),
+            device("other-channel", "ad200proii_mask", channel=7),
+            device("other-id", "ad200proii_mask", rf_id=36),
+        ]
+        self.paired = paired
+        self.active = paired and self.slots
+
+    def send(self, i, event="shutter_fire", **params):
+        n = self.masters[i]
+        slot = i + 1 if self.slots else 0
+        assert (n.channel, n.rf_id, n.tx_id) == (6, 35, slot)
+        out = n.perform_action(event, params)
+        frames = []
+        for b in out["tx_burst"]:
+            f = self.bus.broadcast(
+                n,
+                n.channel,
+                b["sync"],
+                b["payload"],
+                self.units,
+                burst_tag=b.get("burst_tag", "single"),
+                uc_source=b.get("uc_source", n.exec_mode),
+                tx_trace=b.get("trace"),
+            )
+            assert f["ar_tx_id"] == (slot if self.active else None), (
+                self.d,
+                event,
+                f["ar_tx_id"],
+            )
+            assert all(v["status"] != "accepted" for v in f["deliveries"][2:]), self.d
+            frames.append(b["payload"].hex())
+        assert not any(n.flash_count for n in self.units[2:])
+        return out["result"], frames
+
+    def manual(self):
+        a, b = self.units[:2]
+        hits = 0
+        for j, i in enumerate((0, 1, 0, 1), 1):
+            out, frames = self.send(i)
+            hits += i
+            assert (a.mode, protocol.format_power(a.power_tenths), a.flash_count) == (
+                "M",
+                "1/8" if i else "1/32",
+                j,
+            ), (self.d, frames, a.last_event)
+            assert (b.mode, b.flash_count) == ("M" if i else "OFF", hits), (
+                self.d,
+                frames,
+                b.last_event,
+            )
+            if i:
+                assert protocol.format_power(b.power_tenths) == "1/2"
+            yield dict(
+                device=self.d,
+                paired=self.paired,
+                slot=i + 1 if self.active else None,
+                master=i,
+                mode="M",
+                level=protocol.encode_power_byte(a.power_tenths),
+                b=b.mode,
+                flashes=a.flash_count,
+                echo="",
+                fec="",
+                applied="",
+            )
+        for mode in ("ONE", "APP"):
+            if mode == "APP" and self.d not in catalog.APP_SHOOT:
+                continue
+            self.masters[0].configure({"shoot_mode": mode})
+            out, frames = self.send(0, "app_fire" if mode == "APP" else "shutter_fire")
+            assert set(frames) == {"d5190000"} and b.flash_count == hits + 1
+            assert protocol.format_power(a.power_tenths) == "1/8"
+            hits += 1
+
+    def ttl(self):
+        native = self.d in catalog.X5
+        if native:
+            for i, g in enumerate("AB"):
+                lamp = ProtocolModelNode(
+                    g,
+                    "it32",
+                    FirmwareStore(),
+                    mode="TTL",
+                    group=g,
+                    channel=6,
+                    rf_id=35,
+                    key_enabled=self.paired,
+                    anti_replay=self.slots,
+                )
+                lamp.configure({"local_fec": 0.7})
+                self.units[i] = lamp
+        a, b = self.units[:2]
+        for i, n in enumerate(self.masters):
+            n.configure(
+                {
+                    "shoot_mode": "ALL",
+                    "ttl_protocol": "linear",
+                    "groups_state": {
+                        "A": dict(mode="TTL", ttl_comp=-1 if i else 2),
+                        "B": dict(mode="TTL", ttl_comp=1 if i else -2),
+                    },
+                }
+            )
+        counts = [a.flash_count, b.flash_count]
+        for j, i in enumerate((0, 1, 0, 1), 1):
+            if native:
+                _, sync = self.send(i, "sync_all_groups")
+                assert sum(f[4:6] == "e6" for f in sync) >= 2
+            out, frames = self.send(i, e5={"A": 152, "B": 144})
+            assert not any(f[4:6] == "e6" for f in frames)
+            for idx, (g, lamp, level) in enumerate((("A", a, 152), ("B", b, 144))):
+                sample = lamp.last_measurement
+                fec = (-1 if i else 2) * (-1 if idx else 1)
+                assert lamp.flash_count == counts[idx] + j and sample, (
+                    self.d,
+                    g,
+                    frames,
+                    lamp.last_event,
+                )
+                assert (
+                    sample["value"],
+                    sample["display_fec"],
+                    sample["applied_fec"],
+                ) == (level, fec, 0), (self.d, sample)
+                assert sample["display_source"] == ("E6" if native else "D2")
+                assert out["exposure"][g]["applied_fec"] == "0"
+                if native:
+                    assert lamp.local_fec == 0.7 and not lamp.meter.last
+                assert self.masters[i].meter.last[g].command.linear_byte() == level
+            yield dict(
+                device=self.d,
+                paired=self.paired,
+                slot=i + 1 if self.active else None,
+                master=i,
+                mode="TTL",
+                level=a.last_measurement["value"],
+                b=b.mode,
+                flashes=a.flash_count,
+                echo=a.last_measurement["display_source"],
+                fec=a.last_measurement["display_fec"],
+                applied=0,
+            )
+        for n in self.masters:
+            assert len(act(n, "tcm_convert")["converted"]) == 2
+            n.configure({"key_enabled": False})
+            assert not n.is_anti_replay_active()
+            assert (n.channel, n.rf_id) == (6, 35)
+
+
+def rows(d):
+    for paired in (False, True):
+        r = Rotation(d, paired)
+        yield from r.manual()
+        yield from r.ttl()
+
+
+class Tests(unittest.TestCase):
+    def test_echo_scope(self):
+        for d in sorted(catalog.X5):
+            n = transmit(
+                d,
+                ttl_protocol="linear",
+                selected_groups=["A"],
+                groups_state={"A": {"mode": "TTL"}},
+            )
+            lamp = ProtocolModelNode("light", d, FirmwareStore(), mode="TTL", group="A")
+
+            def send(raw, owner="one"):
+                return lamp.on_rf_receive(
+                    dict(
+                        payload_hex=raw,
+                        seq=0,
+                        tx_label=owner,
+                        sync_hex="",
+                        decoded=protocol.decode_frame(raw),
+                    )
+                )
+
+            lamp.configure({"local_fec": 0.7})
+            for raw in range(256):
+                result = send(f"a90ae6{raw:02x}")
+                self.assertEqual(result["effect"] == "display", 160 <= raw <= 178)
+            for step in range(-9, 10):
+                value = round(step / 3, 1)
+                packets = frames(n, "set_group_ev", group="A", ev=value)
+                self.assertEqual(packets, ["a90ab100", f"a90ae6{169 + step:02x}"])
+                for raw in packets:
+                    send(raw)
+                snap = lamp.snapshot()
+                self.assertEqual(
+                    (snap["ttl_comp"], snap["local_fec"], snap["fec_echo"]),
+                    (value, 0.7, "E6"),
+                )
+                self.assertFalse(lamp.rx_window.sample)
+                self.assertEqual(lamp.flash_count, 0)
+            for raw in ("a950e6a1", "a90be6a1", "a90ad228"):
+                self.assertEqual(send(raw)["effect"], "none")
+                self.assertEqual(lamp.snapshot()["ttl_comp"], 3)
+            for change in (
+                {"local_fec": 0},
+                {"channel": 2},
+                {"rf_id": 2},
+                {"group": "B"},
+                {"mode": "M"},
+                {"ttl_receive": "standard"},
+            ):
+                send("a90ae6a0")
+                self.assertIsNotNone(lamp.rx_echo)
+                lamp.configure(change)
+                self.assertIsNone(lamp.rx_echo)
+                if change.get("ttl_receive") or change.get("mode"):
+                    self.assertEqual(send("a90ae6a1")["effect"], "none")
+                lamp.configure({"ttl_receive": "auto", "mode": "TTL", "group": "A"})
+            for raw in ("a90abcff", "a90ab101", "a950b102", "a950b300"):
+                send("a90ab100")
+                send("a90ae6a0")
+                self.assertIsNotNone(lamp.rx_echo)
+                send(raw, "two" if raw.endswith("b300") else "one")
+                self.assertIsNone(lamp.rx_echo)
+            for action in ("set_group_power", "all_power_step"):
+                ctrl = (
+                    dict(group="A", ttl_delta=-1)
+                    if action.startswith("set")
+                    else dict(step=-10)
+                )
+                self.assertTrue(
+                    any(f.startswith("a90ae6") for f in frames(n, action, **ctrl))
+                )
+            n.configure({"ttl_protocol": "standard"})
+            self.assertFalse(
+                any(
+                    f.startswith("a90ae6")
+                    for f in frames(n, "set_group_ev", group="A", ev=-1)
+                )
+            )
+
+    def test_all_versions(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                self.assertEqual(len(list(rows(d))), 16)
+
+
+if __name__ == "__main__":
+    unittest.main()

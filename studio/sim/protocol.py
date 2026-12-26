@@ -98,6 +98,7 @@ PROP_PREPARED = 0xB4
 PROP_PAIR = PROP_PREPARED  # Legacy name retained for callers.
 PROP_STANDARD = 0xB9
 PROP_LINEAR = 0xE5
+PROP_FEC_ECHO = 0xE6
 PROP_POWER = exposure.POWER
 PROP_MULTI_POWER = 0xBD
 PROP_MULTI_COUNT = 0xBE
@@ -116,6 +117,7 @@ PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_PREPARED:   ("prepared",      "准备结束"),
     PROP_STANDARD:   ("standard_ttl",  "标准 TTL 主闪值"),
     PROP_LINEAR:     ("linear_ttl",    "线性 TTL 主闪值"),
+    PROP_FEC_ECHO:   ("fec_echo",      "TTL 补偿回显"),
     PROP_MODE:       ("mode",          "闪光模式"),
     PROP_POWER:      ("power",         "手动功率"),
     PROP_MULTI_POWER: ("multi_power", "频闪功率"),
@@ -309,6 +311,21 @@ encode_power_byte = radio.panel_to_wire
 decode_power_byte = radio.wire_to_panel
 
 
+def encode_fec_frame(group: str, value: float, *, echo=False) -> bytes:
+    """E6 uses thirds around A9. D2 is Studio's legacy tenths control."""
+    if not -3 <= value <= 3:
+        raise ValueError("无效的曝光补偿")
+    if echo:
+        return encode_prop_frame(group, PROP_FEC_ECHO, 0xA9 + round(value * 3))
+    return encode_prop_frame(group, PROP_TTL_COMP, 30 + round(value * 10))
+
+
+def decode_fec_echo(value: int) -> float | None:
+    if type(value) is int and 0xA0 <= value <= 0xB2:
+        return round((value - 0xA9) / 3, 1)
+    return None
+
+
 def encode_mode_frame(group: str, mode: str) -> bytes:
     if mode == "OFF":
         return encode_prop_frame(group, PROP_POWER, exposure.OFF)
@@ -406,6 +423,12 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
                 key_name,key_zh="preflash_mask","预闪掩码"
             summary = "组 %s %s · %d [%s]" % (grp, key_zh, pval, spaced)
             effect = "none"
+        elif pkey == PROP_FEC_ECHO:
+            ev = decode_fec_echo(pval)
+            valid = ev is not None and grp in ("A", "B", "C", "D")
+            summary = (f"组 {grp} TTL 补偿回显 {ev:+.1f} EV [{spaced}]"
+                       if valid else f"无效的补偿回显 [{spaced}]")
+            effect = "display" if valid else "none"
         elif pkey == PROP_TTL_COMP:
             ev = round((pval - 30) / 10.0, 1)
             sign = "+" if ev > 0 else ""

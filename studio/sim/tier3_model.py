@@ -299,6 +299,7 @@ class BaseSimNode:
         self.meter = exposure.Meter()
         self.rx_window = exposure.MeasurementWindow()
         self.rx_multi = exposure.MultiWindow()
+        self.rx_echo = None
         self.restore_after_multi = False
         self.last_measurement = None
         self.head_ready = True
@@ -657,6 +658,7 @@ class BaseSimNode:
             self.meter.clear()
             self.rx_window.clear()
             self.rx_multi.clear()
+            self.rx_echo = None
             self.restore_after_multi = False
             self.last_measurement = None
             self.pending_manual = frozenset()
@@ -888,6 +890,8 @@ class BaseSimNode:
                 if self.device_id not in catalog.DUAL:
                     raise ValueError("当前设备没有机顶测光")
                 self.local_fec = shooting.compensation(cfg["local_fec"])
+                if old_local[1] != self.local_fec:
+                    self.rx_echo = None
             if "sync_mode" in cfg and cfg["sync_mode"] is not None:
                 sm = str(cfg["sync_mode"]).strip().upper()
                 if sm not in SYNC_MODES:
@@ -953,6 +957,7 @@ class BaseSimNode:
             if rebuild_needed or shooting.destination(self) != destination or rx_before != (self.group, self.ttl_receive, self.mode):
                 self.rx_window.clear()
                 self.rx_multi.clear()
+                self.rx_echo = None
                 self.restore_after_multi = False
                 self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
@@ -1135,6 +1140,7 @@ class BaseSimNode:
                 self.meter.clear()
                 self.rx_window.clear()
                 self.rx_multi.clear()
+                self.rx_echo = None
                 self.restore_after_multi = False
                 self.last_measurement = None
                 self.pending_manual = frozenset()
@@ -1466,15 +1472,15 @@ class BaseSimNode:
                 entry["power"] = protocol.format_power(new_t)
                 if self.kind == "trigger" and self.group in (grp,"ALL"):
                     self.power_tenths = new_t
-                if self.kind == "trigger":
-                    if has_ttl_delta and entry.get("mode") == "TTL" and p.get("power") is None and p.get("delta") is None and p.get("step") is None:
-                        ev_byte = max(0, min(60, int(round((entry["ttl_comp"] + 3.0) * 10))))
-                        payload = protocol.encode_prop_frame(grp, protocol.PROP_TTL_COMP, ev_byte)
-                    else:
-                        payload = protocol.encode_power_frame(grp, new_t)
-                    tx_burst = self.build_tx_burst(payload, kind="prop")
-                    self.tx_count += len(tx_burst)
+                packets = []
+                if has_ttl_delta and entry["mode"] == "TTL" and all(p.get(k) is None for k in ("power", "delta", "step")):
+                    packets = shooting.fec_payloads(self, grp, idle=True)
+                elif self.kind == "trigger":
+                    packets = [protocol.encode_power_frame(grp, new_t)]
+                for payload in packets:
+                    tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                     result["payload_hex"] = payload.hex().upper()
+                self.tx_count += len(tx_burst)
                 result.update({
                     "group": grp,
                     "mode": entry["mode"],
@@ -1506,12 +1512,10 @@ class BaseSimNode:
                 entry["ttl_comp"] = new_comp
                 if self.kind == "trigger" and self.group in (grp,"ALL"):
                     self.ttl_comp = entry["ttl_comp"]
-                if self.kind == "trigger":
-                    ev_byte = max(0, min(60, int(round((entry["ttl_comp"] + 3.0) * 10))))
-                    payload = protocol.encode_prop_frame(grp, protocol.PROP_TTL_COMP, ev_byte)
-                    tx_burst = self.build_tx_burst(payload, kind="prop")
-                    self.tx_count += len(tx_burst)
+                for payload in shooting.fec_payloads(self, grp, idle=True):
+                    tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                     result["payload_hex"] = payload.hex().upper()
+                self.tx_count += len(tx_burst)
                 result.update({
                     "group": grp,
                     "mode": entry["mode"],
@@ -1531,17 +1535,16 @@ class BaseSimNode:
                     if entry.get("mode") == "TTL":
                         self.meter.clear(gk)
                         comp = float(entry.get("ttl_comp", 0.0)) + delta / 10
-                        entry["ttl_comp"] = max(-3.0, min(3.0, round(comp, 1)))
-                        payload = protocol.encode_prop_frame(gk, protocol.PROP_TTL_COMP,
-                                                             round((entry["ttl_comp"] + 3) * 10))
+                        entry["ttl_comp"] = shooting.compensation(comp)
+                        packets = shooting.fec_payloads(self, gk, idle=True)
                     else:
                         new_t = _step_power_tenths(entry["power_tenths"], delta,
                                                    self.min_power_tenths, self.max_power_tenths)
                         entry["power_tenths"] = new_t
                         entry["power"] = protocol.format_power(new_t)
-                        payload = protocol.encode_power_frame(gk, new_t)
+                        packets = [protocol.encode_power_frame(gk, new_t)] if self.kind == "trigger" else []
                     updated_groups.append(gk)
-                    if self.kind == "trigger":
+                    for payload in packets:
                         tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
                 if self.group in TRIGGER_GROUPS:
@@ -1607,7 +1610,7 @@ class BaseSimNode:
             elif act == "sync_all_groups":
                 include_off = bool(p.get("include_off") or p.get("all_16"))
                 synced = shooting.sync_groups(self, include_off=include_off)
-                payloads = shooting.group_payloads(self, synced)
+                payloads = shooting.group_payloads(self, synced, idle=True)
                 for frame in payloads:
                     tx_burst.extend(self.build_tx_burst(frame, kind="prop"))
                 if tx_burst:
@@ -1648,6 +1651,7 @@ class BaseSimNode:
                 self.meter.clear()
                 self.rx_window.clear()
                 self.rx_multi.clear()
+                self.rx_echo = None
                 self.restore_after_multi = False
                 self.last_measurement = None
                 self.tcm_last = None
@@ -1761,6 +1765,10 @@ class BaseSimNode:
                 pval = dec.get("prop_val")
                 if type(pval) is not int or not 0 <= pval <= 255:
                     return {"effect": "none", "reason": "无效属性值", "detail": detail}
+                if (self.rx_echo and pkey in (protocol.PROP_MODE, protocol.PROP_PREPARE)
+                        and (shooting._owner(frame) != self.rx_echo[0]
+                             or (pkey == protocol.PROP_MODE and pval in (1, 2)))):
+                    self.rx_echo = None
                 self.rx_multi.feed(pkey, pval, owner=shooting._owner(frame), broadcast=grp=="ALL",
                                    ad200=self.device_id=="ad200proii_mask")
                 if pkey in (protocol.PROP_PREPARE, protocol.PROP_PREPARED, protocol.PROP_STANDARD, protocol.PROP_LINEAR):
@@ -1772,6 +1780,7 @@ class BaseSimNode:
                         effect, reason = "power_sync", "本轮频闪设置"
                         if pkey == protocol.PROP_MULTI_POWER and grp != "ALL" and pval == exposure.OFF:
                             self.mode = "OFF"
+                            self.rx_echo = None
                 elif pkey == protocol.PROP_POWER:
                     local = None
                     if protocol.radio.power_kind(pval) == "invalid":
@@ -1782,6 +1791,7 @@ class BaseSimNode:
                                   requested=protocol.radio.power_label(pval))
                     if local == exposure.OFF:
                         self.mode = "OFF"
+                        self.rx_echo = None
                         effect, reason = "power_sync", "组关闭"
                     elif local is not None:
                         self.power_tenths = protocol.decode_power_byte(local)
@@ -1848,13 +1858,8 @@ class BaseSimNode:
                     effect = "model_lamp"
                     reason = "闪光色温同步 → %dK" % self.flash_cct
                     detail["flash_cct"] = self.flash_cct
-                elif pkey == protocol.PROP_TTL_COMP and pval <= 60:
-                    ev = max(-3.0, min(3.0, round((pval - 30) / 10.0, 1)))
-                    self.ttl_comp = ev
-                    effect = "power_sync"
-                    sign = "+" if ev > 0 else ""
-                    reason = "TTL 曝光补偿同步 → %s%.1f EV" % (sign, ev)
-                    detail["ttl_comp"] = ev
+                elif pkey in (protocol.PROP_TTL_COMP, protocol.PROP_FEC_ECHO):
+                    effect, reason = shooting.receive_fec(self, frame, detail)
                 elif pkey == protocol.PROP_MODE:
                     self.mode = {0: "TTL", 1: "M", 2: "MULTI"}.get(pval, self.mode)
                     effect = "power_sync"
@@ -1895,7 +1900,7 @@ class BaseSimNode:
                     "wireless_mode_choices": list(self.wireless_mode_choices()),
                     "hide_optical": self.hide_optical,
                     "is_speedlite": self.is_speedlite,
-                    "ttl_comp": self.ttl_comp,
+                    "ttl_comp": shooting.display_fec(self),
                     "power": protocol.format_power(self.power_tenths),
                     "power_tenths": self.power_tenths,
                     "min_power": protocol.format_power(self.min_power_tenths),
@@ -2055,7 +2060,7 @@ class BaseSimNode:
                 "wireless_mode_choices": list(self.wireless_mode_choices()),
                 "hide_optical": self.hide_optical,
                 "is_speedlite": self.is_speedlite,
-                "ttl_comp": self.ttl_comp,
+                "ttl_comp": shooting.display_fec(self),
                 "sync_mode": self.sync_mode,
                 "zoom_mm": self.zoom_mm,
                 "multi_times": self.multi_times,
@@ -2094,6 +2099,7 @@ class BaseSimNode:
                 "exposure_phase": ("idle" if self.meter.pending is None else
                     "queued" if self.meter.edge else "armed" if self.meter.armed else "preparing"),
                 "local_fec": self.local_fec,
+                "fec_echo": self.rx_echo[2] if self.rx_echo else None,
                 "tcm_available": sorted(self.meter.last),
                 "led_flash_mode": self.led_flash_mode,
                 "led_saved_dim": self.led_saved_dim,
