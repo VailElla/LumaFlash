@@ -132,7 +132,7 @@ void x3m_membership(unsigned i) {
     if (i >= 16) return;
     volatile Group *group = BOARD->group + i;
     if (!supported(i)) group->flags &= ~(VISIBLE | ENABLED);
-    if (!group->mode && !within(group->power)) group->flags &= ~ENABLED;
+    else bound_manual(group);
     if (i < ttl_addresses(BOARD->metered)) {
         STATE->complete.mask &= ~(1u << i);
         STATE->draft.mask &= ~(1u << i);

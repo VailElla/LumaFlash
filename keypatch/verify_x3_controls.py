@@ -176,10 +176,12 @@ class Layout(unittest.TestCase):
                     self.assertEqual(b.byte(s.min_power_ram), 130 if low else 80)
                     for i in (6, 10, 11, 12, 13, 14, 15):
                         self.assertFalse(b.byte(s.grp_ram + i*6 + 3) & 0xC0)
-                    self.assertEqual(b.byte(s.grp_ram + 3) & 0x40, 64 * low)
-                    self.assertEqual(b.byte(s.grp_ram + 9) & 0x40, 64 * od)
-                    self.assertEqual(b.wire(10, 130), 130 if low else 255)
-                    self.assertEqual(b.wire(11, 254), 254 if od else 255)
+                    self.assertEqual(b.byte(s.grp_ram + 3) & 0x40, 64)
+                    self.assertEqual(b.byte(s.grp_ram + 1), 130 if low else 80)
+                    self.assertEqual(b.byte(s.grp_ram + 9) & 0x40, 64)
+                    self.assertEqual(b.byte(s.grp_ram + 7), 254 if od else 0)
+                    self.assertEqual(b.wire(10, 130), 130 if low else 80)
+                    self.assertEqual(b.wire(11, 254), 254 if od else 0)
                     for key in (0xB9, 0xE5, 0xC3, 0xD8):
                         self.assertEqual(b.wire(10, 137, key), 137)
                     for group in range(16):
@@ -190,7 +192,7 @@ class Layout(unittest.TestCase):
                     b.call(s.reset_settings)
                     self.assertEqual(b.call(s.power_step, 0, 1), 0)
                     self.assertEqual(b.byte(s.min_power_ram), 80)
-                    self.assertEqual(b.wire(10, 130), 255)
+                    self.assertEqual(b.wire(10, 130), 80)
 
     def test_settings_cuts_and_damage(self):
         # Replay the native 14-record selector. Only use the byte offsets
@@ -241,7 +243,7 @@ class Layout(unittest.TestCase):
                             self.assertEqual(b.call(s.power_step, 0, 1),
                                              254 if i & 2 and address != 0x4F else 0)
                             self.assertEqual(b.wire(10, 130),
-                                             130 if i & 1 and address != 0x37 else 255)
+                                             130 if i & 1 and address != 0x37 else 90 if i & 1 else 80)
 
     def test_range_steps_and_build_gates(self):
         for dev in DEVICES:
@@ -275,10 +277,11 @@ class Layout(unittest.TestCase):
                     if od:
                         b.set(s.grp_ram + 1, limit)
                         b.event(b.word(SWITCHES))
-                        self.assertEqual(b.byte(s.grp_ram + 1), limit)
-                        self.assertEqual(b.byte(s.grp_ram + 3) & 0xC0, 0x80)
+                        self.assertEqual(b.byte(s.grp_ram + 1), 90)
+                        self.assertEqual(b.byte(s.grp_ram + 3) & 0xC0, 0xC0)
                         b.event(b.word(SWITCHES))
-                        self.assertEqual(b.byte(s.grp_ram + 3) & 0xC0, 0x80)
+                        self.assertEqual(b.byte(s.grp_ram + 1), 90)
+                        self.assertEqual(b.byte(s.grp_ram + 3) & 0xC0, 0xC0)
 
     def test_three_visible_rows(self):
         for d in DEVICES:

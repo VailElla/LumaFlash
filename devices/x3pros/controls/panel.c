@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "../../shared/x3_round.h"
+#include "../../shared/manual_power.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -30,7 +31,7 @@ typedef struct {
 } Reading;
 typedef struct {
     u32 magic, staged, expires;
-    u16 hold;
+    u16 padding; /* keep shutter and meter offsets */
     u8 touch, phase, message, reserved;
     s16 x,y;
     Reading draft, complete;
@@ -94,7 +95,7 @@ static unsigned cap(void) {
     return v < limit ? v : limit;
 }
 static int allowed(unsigned power) {
-    return power == BOOST ? boost() : power <= cap();
+    return lf_in_range(power, cap(), boost());
 }
 static unsigned nearest(unsigned value) {
     unsigned rest = value % 10;
@@ -102,19 +103,16 @@ static unsigned nearest(unsigned value) {
 }
 static void guard(unsigned i) {
     volatile Group *g = GROUP(i);
-    if ((g->flags & 0x80) && g->mode == MANUAL && !allowed(g->power)) {
-        g->flags &= ~0x40;
-        S->hold |= BIT(i);
-    } else {
-        S->hold &= ~BIT(i);
-    }
+    if (!(g->flags & 0x80) || g->mode != MANUAL) return;
+    unsigned value = lf_manual(g->power, cap(), boost());
+    if (value == NONE) g->flags &= ~0x40;
+    else g->power = value;
 }
 static void guard_all(void) {
     for (unsigned i=0; i<16; ++i) guard(i);
 }
 void panel_reconcile(void) {
-    /* Preserve requests outside the active range. The old STEP loop
-     * rounded 0xfe and then silently raised every out-of-range group. */
+    /* Quantize only on a STEP edit. Never round the special OD byte. */
     start();
     for (unsigned i = 0; i < 16; ++i) {
         volatile Group *g = GROUP(i);
@@ -198,10 +196,13 @@ void panel_set(u32 model, unsigned group, unsigned key, unsigned value) {
 }
 
 static unsigned limit_packet(unsigned key, unsigned value) {
-    if (key != 0xbc || value == NONE || allowed(value)) return value;
-    start();
-    note(INVALID);
-    return NONE;
+    if (key != 0xbc || value == NONE) return value;
+    unsigned next = lf_manual(value, cap(), boost());
+    if (next == NONE) {
+        start();
+        note(INVALID);
+    }
+    return next;
 }
 u32 panel_queue(unsigned cmd, unsigned group, unsigned key, unsigned value) {
     if (cmd == 0xa9) value = limit_packet(key,value);
@@ -320,7 +321,7 @@ void panel_take(unsigned i) {
             unsigned v = FN(P->conv,unsigned,unsigned,unsigned)(r->values[i],i);
             B(P->tcm) = saved;
             leave(irq);
-            if (v <= cap()) g->power = v;
+            if (v <= LF_LOWEST) g->power = lf_manual(v, cap(), 0);
             else note(INVALID);
         } else note(RETRY);
     }

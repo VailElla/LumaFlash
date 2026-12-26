@@ -60,8 +60,8 @@ void x3p_room(u16 *down, u16 *up) {
     *up = found ? inc : 0;
 }
 
-/* Quarantine before another frame can be sent. A request outside the
- * new range stays in its group. Turning a switch on never arms a group. */
+/* Apply the new STEP and policy before the next redraw or transmission.
+ * A valid M request never changes its group's enable bit. */
 void x3p_enforce(unsigned floor) {
     if (floor < 70 || floor % 10) floor = 80;
     *BOARD->minimum = floor > cap() ? cap() : floor;
@@ -73,8 +73,7 @@ void x3p_enforce(unsigned floor) {
         } else if (g->mode == 1 && i >= ttl_addresses(BOARD->metered)) {
             if (i >= 5) g->mode = 0;
             g->flags &= ~ENABLED;
-        } else if (!g->mode && !within(g->power))
-            g->flags &= ~ENABLED;
+        } else bound_manual(g);
     }
     if (IN_RAM(0x20000065u) > *BOARD->minimum)
         IN_RAM(0x20000034u) &= 0x80;
@@ -87,9 +86,8 @@ unsigned x3p_ttl_limit(void) {
 void x3p_restore(void) {
     clear_detail();
     *(volatile u32 *)0x2005fda0u = 0;  /* no stale group measurements */
-    /* The old loader substituted 1/256 for a saved out-of-range request.
-     * Recover the raw code before enforcement, including previously hidden
-     * extensions. Do not activate it, even if its new ceiling changed. */
+    /* The old loader substituted 1/256. Recover the original code before
+     * applying the selected limits. Preserve each saved enable bit. */
     for (unsigned i = 0; i < 10; ++i) {
         unsigned before = BOARD->saved[15 + 6 * i];
         if (before > cap() || before > *BOARD->minimum || before == BOOST)
@@ -138,9 +136,7 @@ const char *x3p_options(Obj roller) {
 }
 
 unsigned x3p_filter(unsigned group, unsigned property, unsigned value) {
-    if (property == 0xbc && group < 16) {
-        unsigned i = (group + 6) & 15;
-        if (!supported(i) || !within(value)) return OFF;
-    }
-    return value;
+    if (property != 0xbc) return value;
+    if (group != 0x50 && (group >= 16 || !supported((group + 6) & 15))) return OFF;
+    return lf_manual(value, *BOARD->minimum, overdrive());
 }

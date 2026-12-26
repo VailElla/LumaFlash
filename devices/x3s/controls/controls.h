@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "eligibility.h"
+#include "../../shared/manual_power.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -75,7 +76,14 @@ static inline int supported(unsigned i) {
 }
 
 static inline int within(unsigned p) {
-    return p == BOOST ? overdrive() : p <= *BOARD->minimum;
+    return lf_in_range(p, *BOARD->minimum, overdrive());
+}
+
+static inline void bound_manual(volatile Group *g) {
+    if (g->mode || !(g->flags & VISIBLE)) return;
+    unsigned value = lf_manual(g->power, *BOARD->minimum, overdrive());
+    if (value == OFF) g->flags &= ~ENABLED;
+    else g->power = value;
 }
 
 static inline void choose(unsigned field, int enable) {
