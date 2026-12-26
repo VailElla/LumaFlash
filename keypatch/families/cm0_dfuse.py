@@ -6933,7 +6933,7 @@ def verify_x1t_model(
 
         mu.hook_add(UC_HOOK_CODE, capture_frame, begin=fifo, end=fifo)
         if is_o:
-            mu.mem_write(0x0800A1D4, b"\x70\x47")  # inter-frame delay
+            mu.mem_write(0x0800B88C, b"\x70\x47")  # D5 40 FIFO, not the shutter command
         entry = 0x0800B058 if is_o else 0x0800B2B0
         for _ in range(2):
             frames.clear()

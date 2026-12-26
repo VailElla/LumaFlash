@@ -85,7 +85,7 @@ CENTER_INPUT = {
     **dict.fromkeys(X5, "合体设置 / X5 M"),
 }
 # On X1T the independent application switch overrides the snapshot flag.
-APP_SHOOT = XPRO | XPRO_II | X2T | X3 | X3_PRO | _ids("x1tc x1tn x1ts")
+APP_SHOOT = TRIGGERS
 
 
 def shoot_modes(did: str) -> tuple[str,...]:

@@ -127,6 +127,7 @@ class CatalogTest(unittest.TestCase):
     def test_camera_inputs_and_shoot_modes(self):
         self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
         self.assertEqual(len(catalog.CENTER_INPUT), 98)
+        self.assertEqual(len(catalog.APP_SHOOT), 38)
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
             self.assertEqual("B07" in caps["controls"], did in catalog.TX)

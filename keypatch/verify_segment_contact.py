@@ -4,12 +4,16 @@ observe the receiver GPIO after the original group change poller.
 
 from __future__ import annotations
 
+import struct
 import unittest
 from itertools import product
 
 from families.trigger_sync import ICER, ISER
 from unicorn import UC_HOOK_MEM_WRITE
+from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PRIMASK as PRIMASK
+from unicorn.arm_const import UC_ARM_REG_R0 as R0
+from unicorn.arm_const import UC_ARM_REG_SP as SP
 from verify_panel_ui import _image
 from verify_trigger_contact import receive
 from verify_x1t_panel import PROFILES, Controller, F, R
@@ -159,6 +163,55 @@ def digital(d):
 
 
 class Contacts(unittest.TestCase):
+    def test_application_switch_and_snapshot(self):
+        for d, build in product(THUMB, (7, 15)):
+            with self.subTest(device=d, build=build):
+                # Load the firmware's settings ceilings, then exercise
+                # the actual native dial rather than forcing an APP flag.
+                q = Controller(d, build)
+                u = q.uc
+                rec = F + (0xCEA4 if d == "x1to" else 0xD35C)
+                src, ram, size, entry = struct.unpack("<4I", u.mem_read(rec, 16))
+                for i, value in enumerate((src, ram, size)):
+                    u.reg_write(R0 + i, value)
+                u.reg_write(SP, q.stack)
+                u.reg_write(LR, R + 0x7001)
+                u.emu_start(entry | 1, R + 0x7000, count=10000)
+                shoot = q.field("shoot") - q.settings
+                for row in (shoot, shoot + 1):
+                    q.set(q.settings + row, 0)
+                    before = q.render(row)
+                    q.set(q.e.cfn_edit_flag_va, 1)
+                    u.reg_write(R0 + 5, q.e.cfn_cur_item_va - 22)
+                    u.reg_write(R0 + 1, q.settings)
+                    u.emu_start((q.e.ku_max_va - 18) | 1, q.e.ku_max_va + 8, count=300)
+                    self.assertEqual(q.byte(q.settings + row), 1)
+                    self.assertNotEqual(q.render(row), before)
+                self.assertEqual(q.uc.mem_read(q.field("shoot"), 2), b"\1\1")
+                for enable, app in product((0, 1), repeat=2):
+                    m = Segment(d, build, 1, 30, 0, 0)
+                    q = m.q
+                    q.set(q.field("modes") + 2, 0)
+                    q.uc.mem_write(R + PROFILES[d][-2], b"\x2a" * 6)
+                    q.uc.mem_write(q.field("shoot"), bytes([enable, app]))
+                    q.frames.clear()
+                    q.call(F + (0xB058 if d == "x1to" else 0xB2B0))
+                    if d == "x1to":
+                        self.assertEqual(
+                            m.commands, [b"\xd5\x40"] if enable and not app else []
+                        )
+                    groups = [row for row in q.frames if row[1] != 80]
+                    self.assertEqual(bool(groups), bool(enable and not app))
+                    if groups:
+                        self.assertIn((169, 10, 188, 30), groups)
+                        self.assertIn((169, 12, 188, 255), groups)
+                    q.set(q.field("shot"), 10)
+                    q.uc.mem_write(ICER, b"\x80\0\0\0")
+                    q.frames.clear()
+                    q.call(m.shot[0], 0, end=m.shot[0] + 4)
+                    self.assertEqual(any(k == 185 for _, _, k, _ in q.frames), not app)
+                    self.assertIn(b"\xd5\x19", m.edge())
+
     def test_manual(self):
         rx = _image("ad200proii_mask")
         for d in THUMB:
