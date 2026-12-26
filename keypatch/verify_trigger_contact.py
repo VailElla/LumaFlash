@@ -141,9 +141,9 @@ def cases(did, image):
         yield linear, p, snapshot, release
 
 
-def receive(image, snapshot, release, level):
-    rx = h._Receiver(image, group=10, trace_regular=True)
-    off = h._Receiver(image, group=11, trace_regular=True)
+def receive(image, snapshot, release, level, address=10):
+    rx = h._Receiver(image, group=address, trace_regular=True)
+    off = h._Receiver(image, group=address + 1, trace_regular=True)
     for unit in (rx, off):
         for packet in snapshot:
             assert unit.feed(packet) is None

@@ -202,7 +202,7 @@ entry load
     bne 1f
     ldr r2,cfg_state
     movs r1,#0
-    strh r1,[r2]
+    str r1,[r2]
     movs r1,#0xb0
     ands r1,r0
     cmp r1,#128
@@ -229,7 +229,7 @@ entry reset
     push {r0,r1}
     ldr r0,cfg_state
     movs r1,#0
-    strh r1,[r0]
+    str r1,[r0]
     pop {r0,r1}
     ldr r3,cfg_reset
     bx r3
@@ -344,6 +344,16 @@ entry wire
     ldr r5,cfg_buffer
     ldrb r1,[r5,#2]
     ldrb r2,[r5,#3]
+    cmp r1,#0xb4
+    bne check_manual
+    ldr r0,cfg_state
+    movs r1,#0
+    cmp r2,#2
+    beq 1f
+    movs r1,#1
+1:  strb r1,[r0,#3]
+    b emit
+check_manual:
     cmp r1,#0xbc
     beq manual
     cmp r1,#0xbd
@@ -403,6 +413,109 @@ emit:
     pop {r0-r5}
     add sp,#4
     bx r12
+/* EXTI6 only. PC7 belongs to the sync jack. The native input sampler,
+ * OEM timing parameter and final radio wrapper remain in the caller. */
+entry shoe
+    push {r4-r7,lr}
+    mov r7,r0
+    ldr r5,cfg_settings
+    ldrb r1,[r5,#1]
+    cmp r1,#1
+    beq contact
+    cmp r7,#1
+    beq digital
+    movs r7,#0
+    b selected
+digital:
+    ldr r0,cfg_shot
+    ldrb r0,[r0]
+    lsls r0,#28
+    lsrs r0,#28
+    cmp r0,#8
+    beq selected
+    cmp r0,#10
+    bne reject
+    ldr r0,cfg_state
+    ldrb r1,[r0,#3]
+    cmp r1,#1
+    beq reject
+    ldr r1,cfg_pc
+    ldr r1,[r1]
+    lsls r1,#25
+    bmi selected
+    strb r7,[r0,#3]
+    b selected
+contact:
+    ldr r1,cfg_pc
+    ldr r1,[r1]
+    lsls r1,#25
+    bmi reject
+    ldr r1,cfg_shot
+    ldrb r1,[r1]
+    lsls r1,#27
+    bmi reject
+    ldr r1,cfg_shoot
+    ldrb r0,[r1,#1]
+    ldrb r1,[r1]
+    orrs r1,r0
+    cmp r1,#0
+    bne reject
+    ldrb r0,[r5,#4]
+    cmp r0,#0
+    bne reject
+    bl limits
+    ldr r5,cfg_width
+    ldrb r5,[r5]
+    cmp r5,#3
+    beq 1f
+    cmp r5,#5
+    bne reject
+1:  ldr r6,cfg_modes
+    movs r7,#2
+2:  ldrb r0,[r6,r5]
+    cmp r0,#6
+    beq 3f
+    cmp r0,#1
+    bne reject
+    adds r6,#12
+    ldrb r0,[r6,r5]
+    subs r6,#12
+    cmp r0,r3
+    bls 4f
+    cmp r0,#254
+    bne reject
+    lsls r0,r4,#29
+    bpl reject
+4:  movs r7,#0
+3:  subs r5,#1
+    bne 2b
+    cmp r7,#0
+    bne reject
+    ldr r0,cfg_state
+    ldr r1,cfg_clock
+    ldr r1,[r1]
+    ldrb r2,[r0,#2]
+    cmp r2,#1
+    bne 5f
+    ldr r2,[r0,#4]
+    subs r2,r1,r2
+    cmp r2,#4
+    blo reject
+5:  str r1,[r0,#4]
+    movs r1,#1
+    strb r1,[r0,#2]
+selected:
+    mov r0,r7
+    pop {r4-r7,pc}
+reject:
+    movs r0,#2
+    pop {r4-r7,pc}
+field shot
+field modes
+field shoot
+field width
+cfg_pc: .word 0x50000810
+cfg_clock: .word 0x20000000
 field state
 field features
 field settings

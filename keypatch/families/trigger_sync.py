@@ -122,8 +122,8 @@ PREPARE = {
 }
 
 
-def bracket(a: _T1Asm, patches, name, contact=None):
-    irq, routines = PREPARE[name]
+def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None):
+    irq, routines = layout if layout else PREPARE[name]
     for i, (body, *sites) in enumerate(routines):
         for site in sites:
             va = F + site
@@ -136,7 +136,7 @@ def bracket(a: _T1Asm, patches, name, contact=None):
             # synchronization state or preload an HSS command.
             a.ldr_lit(0, contact)
             a.ldrb_imm(0, 0)
-            if not name.startswith("xpro2"):
+            if not name.startswith(("xpro2", "x1t")):
                 a.emit16(0x0700)  # LSLS r0,#28 tests PIN
                 a.bcc("bmi", "pin_mode")
             else:
@@ -145,6 +145,8 @@ def bracket(a: _T1Asm, patches, name, contact=None):
             a.emit16(0x9800)
         a.bl("mask_shoe")
         a.bl(F + body)
+        if preload and i:
+            a.bl(F + preload)
         if i + 1 < len(routines):
             a.b("restore_shoe")
     a.label("restore_shoe")
