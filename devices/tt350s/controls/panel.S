@@ -56,13 +56,7 @@ entry render
     beq done
 2:  ldr r0,cfg_policy
     ldrb r1,[r4]
-    ldrb r2,[r0,#1]
-    tst r2,r1
-    beq 3f
-    movs r6,#27
-    movs r0,#28
-    b 5f
-3:  ldrb r0,[r0]
+    ldrb r0,[r0]
     tst r0,r1
     beq 4f
     adds r4,#2
@@ -108,14 +102,31 @@ toggle:
     ldrb r2,[r1]
     eors r2,r0
     strb r2,[r1]
-    ldrb r2,[r1,#1]
-    bics r2,r0
-    strb r2,[r1,#1]
     cmp r0,#2
     blo 2f
     beq 3f
-    /* Invalidate only the three manual A-C sent values. Returning
-     * to the same requested value must re-send it after a hold. */
+    cmp r0,#8
+    bhi 2f
+    tst r0,r2
+    bne 6f
+    /* The TX manual rows use eight ticks per EV on C, six elsewhere.
+     * Reuse the detent guard for the power, base and per-row OD bits.
+     * The native role byte is immediately after the menu index. */
+    ldr r0,cfg_index
+    ldrb r0,[r0,#1]
+    cmp r0,#3
+    bne 6f
+    ldr r4,cfg_power
+    halfslot modes_offset
+    halfslot last_remote
+    movs r5,#0
+4:  ldrb r0,[r4,r1]
+    cmp r0,#1
+    bne 5f
+    bl bound_row
+5:  subs r1,#1
+    bpl 4b
+6:  /* Invalidate only the three manual A-C sent values. */
     ldr r3,cfg_buffer
     subs r3,#6
     movs r2,#253
@@ -191,6 +202,7 @@ decode:
     movs r1,#1
     ands r0,r1
 1:  bx lr
+#ifndef P_FLASH
 entry ee_load
     push {r2,r3,lr}
     halfslot load_index
@@ -208,6 +220,8 @@ entry ee_store
     bl encode
 1:  cmp r0,r1
     pop {r2,r3,pc}
+    .space 4
+#else
 entry save_p
     push {r0,r4,lr}
     ldr r1,cfg_save
@@ -227,6 +241,7 @@ entry load_p
     strb r0,[r2]
     movs r0,#0
     pop {r1,r3,pc}
+#endif
 entry reset
     push {r0,r1}
     ldr r0,cfg_policy
@@ -273,19 +288,23 @@ entry wire
     bne reject
     lsls r3,#28
     bmi submit
-    movs r2,#8
-    b held
-3:  cmp r2,#100
+    movs r2,#0
+    b write
+3:  cmp r2,#130
     bhi reject
+    movs r0,#70
     lsls r3,#29
-    bmi submit
-    movs r2,#4
-held:
-    ldrb r1,[r0,#1]
-    orrs r1,r2
-    strb r1,[r0,#1]
+    bpl 4f
+    movs r0,#100
+4:  cmp r2,r0
+    bls submit
+    cmp r1,#0xbd
+    beq reject
+    mov r2,r0
+    b write
 reject:
     movs r2,#255
+write:
     strb r2,[r4,#3]
 submit:
     ldr r0,cfg_radio
@@ -357,6 +376,9 @@ forward:
 
 /* Master detents only. The factory local and receiver entries bypass
  * both guards, including the local M row on non-C transmitters. */
+bound_row:
+    push {r0,r1,r4-r6,lr}
+    b bounds
 entry down
     push {r0,r1,r4-r6,lr}
     ldr r3,cfg_down
@@ -380,8 +402,6 @@ bounds:
     ldrb r2,[r0]
     halfslot available2
     ands r2,r3
-    movs r3,#0
-    strb r3,[r0,#1]
     lsls r0,r2,#29
     bmi 1f
     ldr r0,cfg_power

@@ -289,7 +289,7 @@ class SegmentPanel(unittest.TestCase):
                         b.edit(ix, "inc")
                         self.assertEqual(
                             b.uc.mem_read(cache - 1, 5),
-                            b"\x11" + (b"\xfd" if bit >= 4 else b"\x11") * 3 + b"\x11",
+                            b"\x11" + (b"\xfd" if bit in (4, 8) else b"\x11") * 3 + b"\x11",
                         )
                         self.assertEqual(b.byte(panel.RAM), bit)
                         self.assertEqual(
@@ -300,7 +300,7 @@ class SegmentPanel(unittest.TestCase):
                         self.assertEqual(b.byte(panel.RAM), 0)
                         if bit in (4, 8):
                             b.set(panel.RAM + 1, bit)
-                            self.assertEqual(render(), (x, y, 28, 27))
+                            self.assertEqual(render(), (x, y, a, k))
                             b.set(panel.RAM + 1, 0)
 
     def test_storage_faults_and_reset(self):
@@ -351,6 +351,26 @@ class SegmentPanel(unittest.TestCase):
                 self.assertEqual(b.dial(0, minimum, 0, local=True), (minimum + 2, 0))
                 self.assertEqual(b.dial(0, 0, 0, True, True), (0, 1))
 
+    def test_manual_toggle_preserves_local_head_and_modes(self):
+        for did in MODELS:
+            with self.subTest(device=did):
+                b = Bench(did)
+                g = 0 if b.c else 1
+                limit, high = (56, 80) if b.c else (42, 60)
+                modes = b.mp - (5 if b.c else 4)
+                b.set(b.index + 1, 3)
+                b.uc.mem_write(modes, bytes([1] * g + [1, 0, 1]))
+                b.uc.mem_write(b.mp, bytes([high] * g + [high, high, 0]))
+                b.set(OD + g + 2 if b.p else OD, 1 if b.p else 1 << (g + 2))
+                b.set(panel.RAM, 12)
+                b.edit(b.first + 2, "dec")
+                self.assertEqual(b.uc.mem_read(b.mp, g + 3), bytes([high] * g + [limit, high, 0]))
+                self.assertEqual(b.byte(b.base + g), limit)
+                self.assertTrue(b.byte(OD + g + 2 if b.p else OD))
+                b.edit(b.first + 3, "dec")
+                self.assertEqual(b.byte(OD + g + 2 if b.p else OD), 0)
+                self.assertEqual(b.uc.mem_read(modes, g + 3), bytes([1] * g + [1, 0, 1]))
+
     def test_fifo_after_converter(self):
         for did in MODELS:
             with self.subTest(device=did):
@@ -373,21 +393,17 @@ class SegmentPanel(unittest.TestCase):
                     self.assertEqual(sent, expected)
                     for val in (0, 70, 71, 100, 101, 253, 254, 255):
                         b.call(b.tx, 0, 188, val)
-                        ok = (
-                            val <= 70
-                            or (val <= 100 and mask & 4)
-                            or (val == 254 and mask & 8)
-                        )
-                        self.assertEqual(
-                            sent[-1], bytes([169, 10, 188, val if ok else 255])
-                        )
-                    self.assertEqual(b.byte(panel.RAM + 1), 12 & ~mask)
+                        want = min(val, 100 if mask & 4 else 70) if val <= 130 else 255
+                        if val == 254:
+                            want = 254 if mask & 8 else 0
+                        self.assertEqual(sent[-1], bytes([169, 10, 188, want]))
+                    self.assertEqual(b.byte(panel.RAM + 1), 0)
                 g = 0 if b.c else 1
                 b.set(OD + 1 if b.p else OD, 1 if b.p else 1 << g)
                 for mask in (0, 8):
                     b.set(panel.RAM, mask)
                     b.call(b.tx, 0, 188, 0)
-                    self.assertEqual(sent[-1][-1], 254 if mask else 255)
+                    self.assertEqual(sent[-1][-1], 254 if mask else 0)
 
     def test_receiver_preferences_and_invalid_manual(self):
         for did in MODELS:

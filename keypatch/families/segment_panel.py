@@ -249,6 +249,8 @@ class Panel:
         table = rows(value, p)
         code = bytearray(asm.CODE)
         names = asm.OFFSETS
+        if p:
+            code[names["save_p"]:names["reset"]] = asm.FLASH_STORE
 
         def put(name, data):
             ix = names[name]
@@ -321,6 +323,8 @@ class Panel:
                 od=0x20000FF0,
             )
             for name, hw in (
+                ("modes_offset", 0x3C05 if c else 0x3C04),
+                ("last_remote", 0x2102 if c else 0x2103),
                 ("first_group", 0x2000 if c else 0x2001),
                 ("limit", 0x2400 | (56 if c else 42)),
                 ("p", 0x2200 | int(p)),
@@ -347,6 +351,8 @@ class Panel:
             literal(F + gate) != R + block
             or old("pin_check")[2:] != thumb.t_ldrb_imm(0, 0)
             or literal(full + 2) != mode + 15
+            or mode + 15 != cfg["index"] + 1
+            or modes + (5 if c else 4) != (e._UI_MP_ADDR if p else e.ui_mp)
             or (not c and literal(full + 16) != modes + 20)
         ):
             raise ValueError("Unexpected 350 shoe or group layout")

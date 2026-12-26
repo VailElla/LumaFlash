@@ -12,7 +12,7 @@ SOURCE = HERE / "panel.S"
 TARGET = HERE.parents[2] / "keypatch/families/segment_panel_code.py"
 
 
-def build(directory):
+def assemble(directory, p):
     elf = Path(directory) / "panel.elf"
     raw = elf.with_suffix(".bin")
     subprocess.run(
@@ -21,6 +21,7 @@ def build(directory):
             "-mcpu=cortex-m0",
             "-mthumb",
             "-nostdlib",
+            *(["-DP_FLASH"] if p else []),
             "-Wl,-Ttext=0,-e,render,--build-id=none",
             SOURCE,
             "-o",
@@ -42,6 +43,20 @@ def build(directory):
     }
     if not names or not body or len(body) % 4:
         raise ValueError("unexpected menu layout")
+    return body, names
+
+
+def build(directory):
+    # Only one settings interface is present per board. Keep common entry
+    # points at the same offsets and bind the matching storage functions.
+    body, names = assemble(directory, False)
+    other, labels = assemble(directory, True)
+    if any(names[k] != labels[k] for k in names.keys() & labels.keys()):
+        raise ValueError("P and EEPROM panels have different shared offsets")
+    names.update(labels)
+    start, end = names["ee_load"], names["reset"]
+    if body[:start] != other[:start] or body[end:] != other[end:] or start != names["save_p"]:
+        raise ValueError("Unexpected change outside the storage methods")
     return "\n".join(
         [
             '"""Generated from devices/tt350s/controls/panel.S by rebuild.py."""',
@@ -50,6 +65,7 @@ def build(directory):
             "OFFSETS = {",
             *(f'    "{k}": {v},' for k, v in names.items()),
             "}",
+            f'FLASH_STORE = bytes.fromhex("{other[start:end].hex()}")',
             "CODE = bytes.fromhex(",
             *(f'    "{line}"' for line in wrap(body.hex(), 96)),
             ")",
