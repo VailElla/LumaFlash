@@ -121,7 +121,7 @@ def main():
     source = (
         DOCK.read_bytes()
         + (HERE.parents[1] / "shared/shutter/shutter.c").read_bytes()
-        + b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h", "echo_rx.h"))
+        + b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h", "echo_rx.h", "../../shared/manual_power.h"))
     )
     lines = [
         '"""Generated iT32 controls only. See devices/it32/controls/rebuild.py."""',

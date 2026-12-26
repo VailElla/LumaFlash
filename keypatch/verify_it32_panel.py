@@ -267,7 +267,7 @@ class Renderer(Board):
 class Panel(unittest.TestCase):
     def test_source(self):
         src = ROOT / "devices/it32/controls"
-        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h", "echo_rx.h")
+        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h", "echo_rx.h", "../../shared/manual_power.h")
         self.assertEqual(
             SOURCE_SHA256,
             hashlib.sha256(b"".join((src / f).read_bytes() for f in files)).hexdigest(),
@@ -499,6 +499,33 @@ class Panel(unittest.TestCase):
                     (a, _), (b, _) = labels[i : i + 2]
                     self.assertLess(a[2], b[0])
 
+    def test_manual_range_preserves_all_sixteen_modes(self):
+        for d in panel.IMAGES:
+            for mount in (0, 1):
+                with self.subTest(device=d, mount=mount):
+                    q = cold(Board(d, pair(d)[1]), mount=mount + 1)
+                    stage(q, mount)
+                    u = q.u
+                    mode = R + 0xAFA + 2 * (d == "it32r")
+                    put(u, mode + mount + 2, 0)  # TTL
+                    put(u, mode + mount + 3, 2)  # OFF
+                    put(u, 0x1000FF22 + mount, 126)
+                    put(u, 0x1000FF23 + mount, 127)
+                    before = bytes(u.mem_read(mode, 5))
+                    if mount:
+                        put(u, 0x1000FF20, 97)  # local head
+                    choose = MODULES[d][0]["it_choose"]
+                    q.call(choose, 5)
+                    self.assertEqual(u.mem_read(0x1000FF20 + mount, 4), bytes([70, 254, 126, 127]))
+                    self.assertEqual(get(u, 0x1000FFA1), 70)
+                    q.call(choose, 6)
+                    self.assertEqual(u.mem_read(0x1000FF20 + mount, 4), bytes([70, 0, 126, 127]))
+                    self.assertEqual(get(u, 0x1000FFB7), 0)
+                    self.assertEqual(u.mem_read(mode, 5), before)
+                    self.assertEqual(u.mem_read(0x1000FFA0, 24)[::2], bytes([1] * 12))
+                    if mount:
+                        self.assertEqual(get(u, 0x1000FF20), 97)
+
     def test_adjust_and_display(self):
         for d in panel.IMAGES:
             r = d == "it32r"
@@ -584,9 +611,11 @@ class Panel(unittest.TestCase):
                     for command, v in [
                         (188, v) for v in (0, 70, 80, 83, 100, 130, 131, 171, 254, 255)
                     ] + [(185, 211), (229, 136), (230, 27)]:
-                        limited = command == 188 and not (
-                            v <= 70 or (low and v <= 130) or (od and v == 254)
-                        )
+                        want = v
+                        if command == 188:
+                            want = min(v, 130 if low else 70) if v <= 130 else 255
+                            if v == 254:
+                                want = 254 if od else 0
                         for fn in (
                             0x30B40 if r else 0x30B48,
                             0x30BB0 if r else 0x30BBC,
@@ -601,7 +630,7 @@ class Panel(unittest.TestCase):
                                         169,
                                         10,
                                         command,
-                                        255 if limited else v,
+                                        want,
                                         53,
                                         59,
                                     ]

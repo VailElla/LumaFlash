@@ -12,10 +12,7 @@
 void it_packet(void) {
     volatile u8 *frame=(volatile u8 *)0x20000863u;
     if (frame[0]!=0xa9 || frame[2]!=0xbc || frame[3]==OFF) return;
-    if (!fits(frame[3])) {
-        HOLD=(frame[1]<16?(frame[1]+6)%16+1:17);
-        frame[3]=OFF;
-    }
+    frame[3]=lf_manual(frame[3],cap(),boost());
 }
 #define FILTER "push {r0-r3,r12,lr}\n bl it_packet\n pop {r0-r3,r12,lr}\n"
 __attribute__((naked)) void it_send(void) {
@@ -50,7 +47,7 @@ __attribute__((naked)) void it_v2(void) {
 }
 
 void it_begin(void) {
-    HOLD=0;
+    SCENE_ERROR=0;
     W(POWER+16)=0;
     for (unsigned i=0;i<6;++i) {
         unsigned v=B(MANUALS+i);
@@ -126,12 +123,14 @@ __attribute__((naked)) void it_dispatch(void) {
 #if !R_MODEL
 unsigned it_service(unsigned arg) {
     FN(0x08093dd0u,void,void)();
+    it_guard();
     receive_echo();
     return FN(0x080533e0u,unsigned,unsigned)(arg);
 }
 #else
 void it_service(void) {
     FN(0x080a39d2u,void,void)();
+    it_guard();
     receive_echo();
 }
 __attribute__((naked)) void it_visibility(void) {

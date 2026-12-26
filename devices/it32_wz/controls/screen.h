@@ -104,7 +104,7 @@ static int available(unsigned i) {
 }
 static void draw(u32 ctx) {
     const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
-                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",S->hold?"HOLD":x5_label()};
+                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
     box(ctx,(Area){0,0,319,171},0x0841,0);
     caption(ctx,(Area){9,36,155,64},"Receive",WHITE);
     caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);

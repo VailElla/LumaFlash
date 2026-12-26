@@ -68,6 +68,7 @@ void it_choose(unsigned i) {
     if (i==5) LOW=low()?OFF_LOW:ON_LOW;
     else if (i==7) x5_toggle();
     else OD=boost()?OFF_OD:ON_OD;
+    SCENE_ERROR=0;
     it_guard();
     DIRTY=1;
 #if R_MODEL
@@ -92,7 +93,7 @@ void it_header(void *ctx) {
         label(ctx,54,316,"Save failed",0xfba0);
         return;
     }
-    label(ctx,54,140,HOLD?"HOLD":x5_label(),HOLD||FOCUS==7?0xfea0:DOCK->state==2?0x57d0:0xffff);
+    label(ctx,54,140,SCENE_ERROR?"RANGE":x5_label(),SCENE_ERROR||FOCUS==7?0xfea0:DOCK->state==2?0x57d0:0xffff);
     label(ctx,143,228,low()?"LOW ON":"LOW OFF",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
     label(ctx,231,318,boost()?"OD ON":"OD OFF",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
 }

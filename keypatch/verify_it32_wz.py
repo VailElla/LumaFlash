@@ -161,7 +161,7 @@ class WZ(unittest.TestCase):
         digest = hashlib.sha256(
             b"".join(
                 (src / f).read_bytes()
-                for f in ("../../it32/x5/host.h", "../../it32/x5/digital.c", "../../shared/shutter/shutter.c", "controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h")
+                for f in ("../../it32/x5/host.h", "../../it32/x5/digital.c", "../../shared/shutter/shutter.c", "controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h", "../../shared/manual_power.h")
             )
         ).hexdigest()
         self.assertEqual(digest, SOURCE_SHA256)
@@ -244,7 +244,7 @@ class WZ(unittest.TestCase):
                         b.call(F + 0x15130)
                         self.assertEqual(b.u.mem_read(addr, 2), b"\x6a\xba")
 
-    def test_power_after_reset_and_hold(self):
+    def test_power_after_reset_and_clamp(self):
         for low, od in ((0, 0), (1, 0), (0, 1), (1, 1)):
             q = cold(Board())
             tx(q, 0)
@@ -258,20 +258,16 @@ class WZ(unittest.TestCase):
             put(u, R + 0x820, 1)
             q.call(F + 0x1FEF0)
             b = cold(Board(), sector(q))
-            self.assertEqual(b.u.mem_read(R + 0xB05, 4), values)
-            self.assertEqual(
-                b.u.mem_read(R + 0xAFA, 4), bytes([2 - low, 2 - od, 2 - low, 1])
-            )
-            self.assertEqual(
-                get(b.u, panel.STATE + 2), 0 if low and od else (2 if low else 1)
-            )
+            expected = bytes([130 if low else 70, 254 if od else 0, 111 if low else 70, 70])
+            self.assertEqual(b.u.mem_read(R + 0xB05, 4), expected)
+            self.assertEqual(b.u.mem_read(R + 0xAFA, 4), bytes([1] * 4))
         q = cold(Board())
         tx(q, 1)
         q.u.mem_write(R + 0xAFA, b"\1" * 4)
         q.u.mem_write(R + 0xB05, b"\x46\x82\xfe\x46")
         q.call(ENTRIES["wz_guard"])
-        self.assertEqual(q.u.mem_read(R + 0xAFA, 4), b"\1\2\2\1")
-        self.assertEqual(q.u.mem_read(R + 0xB05, 4), b"\x46\x82\xfe\x46")
+        self.assertEqual(q.u.mem_read(R + 0xAFA, 4), bytes([1] * 4))
+        self.assertEqual(q.u.mem_read(R + 0xB05, 4), bytes([70, 70, 0, 70]))
 
     def test_settings_tile(self):
         from verify_it32_ui import _Settings
@@ -495,14 +491,11 @@ class WZ(unittest.TestCase):
             for command, v in [
                 (188, x) for x in (0, 10, 70, 71, 80, 100, 130, 131, 200, 254, 255)
             ] + [(185, 254), (229, 214), (230, 150)]:
-                want = (
-                    v
-                    if command != 188
-                    or v <= 70
-                    or (low and v <= 130)
-                    or (od and v == 254)
-                    else 255
-                )
+                want = v
+                if command == 188:
+                    want = min(v, 130 if low else 70) if v <= 130 else 255
+                    if v == 254:
+                        want = 254 if od else 0
                 for pc in (0x22E44, 0x22E84):
                     frames.clear()
                     q.call(F + pc, 1, command, v)

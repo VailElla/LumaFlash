@@ -1,6 +1,7 @@
 /* WZ V1.18 has a different menu, group layout and EEPROM from Test3. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/manual_power.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -14,7 +15,7 @@ typedef struct {
 } Board;
 #define P ((const Board *)0x080a6700u)
 typedef struct {
-    u8 left,right,hold,focus;
+    u8 left,right,reserved,focus;
     u32 card,view;
     s16 x,y;
     u8 touch,key,drag,ready;

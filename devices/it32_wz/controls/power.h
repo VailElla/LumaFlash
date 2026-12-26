@@ -13,17 +13,16 @@
 #define NEXT_MULTI "0x0801fe2d"
 
 static unsigned cap(void) {return low()?MAX_VALUE:70;}
-static int fits(unsigned v) {return v==BOOST?boost():v<=cap();}
+static int fits(unsigned v) {return lf_in_range(v,cap(),boost());}
 static int external(unsigned row) {
     return MODE==3 && MOUNT<=1 && row>=MOUNT && row<4 && (B(MODES-1)&3)!=2;
 }
 void wz_guard(void) {
-    S->hold=0;
     for (unsigned i=0;i<4;++i) {
-        if (external(i) && B(MODES+i)==1 && !fits(B(MANUALS+i))) {
-            B(MODES+i)=2;
-            if (!S->hold) S->hold=i+1-MOUNT;
-        }
+        if (!external(i) || B(MODES+i)!=1) continue;
+        unsigned v=lf_manual(B(MANUALS+i),cap(),boost());
+        if (v==OFF) B(MODES+i)=2;
+        else if (v!=B(MANUALS+i)) B(MANUALS+i)=v;
     }
 }
 unsigned wz_change(unsigned dim,unsigned v,unsigned step,u32 lr,u32 r4) {
@@ -179,10 +178,7 @@ PREPARE(again,"0x080a6730","0x08022e95")
 void wz_packet(void) {
     volatile u8 *frame=(volatile u8 *)0x20000863u;
     if (frame[0]!=0xa9 || frame[2]!=0xbc || frame[3]==OFF) return;
-    if (!fits(frame[3])) {
-        S->hold=frame[1]>=10 && frame[1]<14 ? frame[1]-9:5;
-        frame[3]=OFF;
-    }
+    frame[3]=lf_manual(frame[3],cap(),boost());
 }
 #define FILTER "push {r0-r3,r12,lr}\n bl wz_packet\n pop {r0-r3,r12,lr}\n"
 __attribute__((naked)) void wz_send(void) {
@@ -192,10 +188,7 @@ __attribute__((naked)) void wz_repeat(void) {
     __asm__ volatile(FILTER "push {r4,r5,r6,lr}\n movs r0,#140\n ldr pc,=0x08030d85\n");
 }
 unsigned wz_limit(unsigned v) {
-    if (v==BOOST) return P->od?BOOST:0;
-    if (v>MAX_VALUE) return OFF;
-    unsigned limit=P->low?100:70;
-    return v>limit?limit:v;
+    return lf_manual(v,P->low?100:70,P->od);
 }
 __attribute__((naked)) void wz_take(void) {
     __asm__ volatile(

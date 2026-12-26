@@ -24,9 +24,10 @@ __attribute__((naked)) void wz_start(void) {
 unsigned wz_load(unsigned v,unsigned row) {
     if (v<=70) return v;
     if (external(row)) {
-        if (!fits(v) && B(MODES+row)==1) {
-            B(MODES+row)=2;
-            if (!S->hold) S->hold=row+1-MOUNT;
+        if (B(MODES+row)==1) {
+            unsigned p=lf_manual(v,cap(),boost());
+            if (p==OFF) B(MODES+row)=2;
+            return p;
         }
         return v<=MAX_VALUE || v==BOOST?v:OFF;
     }
@@ -92,6 +93,7 @@ static void send_echo(void) {
 }
 void wz_service(void) {
     FN(0x0801fef0u,void,void)();
+    wz_guard();
     if (x5_redraw()) refresh();
     receive_echo();
     send_echo();
