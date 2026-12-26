@@ -67,6 +67,8 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     code, patches = speedlite_contact.bind(rom, spec, ext, start, draw_sites(spec, ext), bl)
     icons, slots = speedlite_icons.share(rom, dm["fb_addr"])
     patches.extend(icons)
+    variable, reserve = speedlite_icons.share_variable(rom, dm["fb_addr"])
+    patches.extend(variable)
     patches.extend(speedlite_sync.bind(rom, spec, ext, slots, bl))
     loc = {name: start + v for name, v in blob.OFFSETS.items()}
     packed = start + len(code)
