@@ -87,10 +87,10 @@ class FlashSessionTest {
         }
     }
 
-    @Test fun crossGenerationWrongChipWrongModelAndV2DowngradesAreBlockedEvenAfterConfirmation() {
+    @Test fun crossGenerationWrongChipAndV2DowngradesAreBlockedEvenAfterConfirmation() {
         for ((dev, fw) in listOf(
             g1 to dfu, g2 to raw, g3 to fri, g1.copy(pid = 0x2FED) to fri, g2 to dfu.copy(expectedVid = 1),
-            legacy to v2, g3.copy(g3DeviceId = "iT32R") to v2
+            legacy to v2
         )) {
             connect(dev)
             load(fw)
@@ -160,19 +160,23 @@ class FlashSessionTest {
         }
     }
 
-    @Test fun replayingARawImageCannotDowngradeG3OrSwitchModelsAfterFailure() {
+    @Test fun replayingARawImageRequiresTheSameTransportAndAllowsManualModelSelection() {
         connect(g3)
         load(raw)
         assertTrue(session.safety(false, true).allowed)
         val attempt = start(g3)
         attempt.onProgress("erase")
         session.finish(attempt) // transport error without a detach broadcast
-        for (other in listOf(legacy, g3.copy(g3DeviceId = "iT32R"), g3.copy(vid = 0x10C4, pid = 0x82CD))) {
+        for (other in listOf(legacy, g3.copy(vid = 0x10C4, pid = 0x82CD))) {
             connect(other)
             load(raw)
             session.confirm(true)
             assertNull(session.beginFlash(false, other.identity, true))
         }
+        connect(g3.copy(g3DeviceId = "iT32R"))
+        assertFalse(session.safety(false, true).allowed)
+        session.confirm(true)
+        assertTrue(session.safety(false, true).allowed)
         connect(g3)
         assertFalse(session.safety(false, true).allowed)
         assertTrue(session.safety(false, true).manual)

@@ -173,7 +173,7 @@ class FirmwareImportTest {
         return zip(*files.toList().toTypedArray())
     }
 
-    @Test fun checkedDigestsCannotSubstituteForMatchingModelMountAndEmbeddedIdentity() {
+    @Test fun verifiedPackagesAllowManualSelectionDespiteConflictingModelHints() {
         val sony = PackageEntry("v480s", "V480 S", "S", "V480S", FirmwareProbe.packG3V2Container(bin, "V480S_V1.03.bin"))
         val canon = PackageEntry("v480c", "V480 C", "C", "V480C", FirmwareProbe.packG3V2Container(bin, "V480C_V1.03.bin"))
         FirmwareArchive.open(packageWith(sony, canon).inputStream()).use { archive ->
@@ -191,17 +191,17 @@ class FirmwareImportTest {
             sony.copy(id = "v480n"), sony.copy(stem = "V480N", source = "V480N_V1.03.bin"),
             sony.copy(source = "V480C_V1.03.bin"), sony.copy(image = canon.image)
         )) {
-            assertThrows(IllegalArgumentException::class.java) {
-                FirmwareArchive.open(packageWith(bad, canon).inputStream()).use { it.inspect(bad.member) }
+            FirmwareArchive.open(packageWith(bad, canon).inputStream()).use {
+                assertTrue(it.inspect(bad.member).valid)
             }
         }
         val swapped = packageWith(sony.copy(image = canon.image), canon.copy(image = sony.image))
         FirmwareArchive.open(swapped.inputStream()).use { archive ->
-            for (member in archive.members) assertThrows(IllegalArgumentException::class.java) { archive.inspect(member) }
+            for (member in archive.members) assertTrue(archive.inspect(member).valid)
         }
         val fri = PackageEntry("tt685s", "TT685S", "S", "TT685S",
             makeSampleFri("TT685C", 0, makeXmegaApp(entry = 0x1FC)), "TT685S_V1.03.fri")
-        assertThrows(IllegalArgumentException::class.java) { FirmwareProbe.inspect(packageWith(fri), "wrong.zip") }
+        assertTrue(FirmwareProbe.inspect(packageWith(fri), "wrong.zip").valid)
     }
 
     @Test fun hardwareMustAgreeWithBothG3NamesAndTheSelectedMount() {

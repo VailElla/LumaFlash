@@ -10,7 +10,7 @@ class G3ProtocolError(message: String, cause: Throwable? = null) : RuntimeExcept
  *
  * 刷写前与传输中的保护：
  * - 开刷前对真实 HID 句柄实时 A0 -> A1 握手复核（拒绝 V2.0 误降级为 Legacy / 换线错机）
- * - V2.0 硬件设备 ID 与固件容器名/文件名严格主干匹配（阻断子串碰撞）
+ * - V2.0 硬件设备 ID 与固件容器名/文件名默认主干匹配，手动选版可覆盖
  * - 50ms 预同步稳定延时、动态擦除超时、2s 进度心跳与分片取消
  */
 class G3Flasher(private val tx: HidTransport) {
@@ -256,7 +256,7 @@ class G3Flasher(private val tx: HidTransport) {
         val v2Mode = liveV2
         val devId = liveId
 
-        if (v2Mode && (!force || fw.g3IsV2Container || fw.target != null)) {
+        if (v2Mode && !force) {
             if (devId.isEmpty() || !FirmwareProbe.g3DeviceIdMatchesFirmware(devId, fw)) {
                 throw G3ProtocolError(
                     "G3 V2.0 设备 ID '${devId.ifEmpty { "未知" }}' 与固件 '${fw.g3ContainerName.ifEmpty { fw.filename }}' 主干不匹配，已阻止写入防变砖！"

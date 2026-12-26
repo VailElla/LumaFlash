@@ -163,6 +163,7 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         appendLog("LumaFlash 刷写器 ${BuildConfig.VERSION_NAME} 已就绪 · 支持 G1、G2、G3")
         scanUsbDevices(requestPermissionIfMissing = true)
+        refreshCatalog()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -178,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         memberDialog = null
         pendingArchive?.close()
         pendingArchive = null
+        network.shutdownNow()
         worker.shutdown()
         super.onDestroy()
     }
@@ -297,7 +299,7 @@ class MainActivity : AppCompatActivity() {
 
         // Card 2: 固件文件
         tvFwBadge = makePill("未选择", 0xFF334155.toInt(), COLOR_TEXT)
-        val fwCard = makeCard("2. 本地固件与校验", tvFwBadge)
+        val fwCard = makeCard("2. 固件与校验", tvFwBadge)
         tvFwDetail = TextView(this).apply {
             text = "支持直接导入 .bin / .dfu / .fri 或官方 .zip 压缩包，自动校验 MD5 / CRC32 / ARM 向量表。"
             setTextColor(COLOR_SUB)
@@ -305,6 +307,23 @@ class MainActivity : AppCompatActivity() {
             setTextIsSelectable(true)
             setPadding(0, 0, 0, dp(10))
         }
+        onlineButton = makeButton("正在获取固件清单…", COLOR_ACCENT).apply {
+            setOnClickListener { chooseOnline() }
+        }
+        fwCard.addView(onlineButton)
+        sourceButton = makeButton("刷新或更换固件源", COLOR_CARD, COLOR_ACCENT).apply {
+            setOnClickListener {
+                val field = EditText(this@MainActivity).apply { setText(source()); selectAll() }
+                AlertDialog.Builder(this@MainActivity).setTitle("HTTPS 清单地址（留空恢复默认）")
+                    .setView(field).setNegativeButton("取消", null)
+                    .setPositiveButton("保存并刷新") { _, _ ->
+                        getPreferences(MODE_PRIVATE).edit()
+                            .putString("source", field.text.toString().trim().ifEmpty { DEFAULT_SOURCE }).apply()
+                        refreshCatalog()
+                    }.show()
+            }
+        }
+        fwCard.addView(sourceButton)
         fwCard.addView(tvFwDetail)
         btnPickFw = makeButton("选择本地固件或 ZIP 包", 0xFF1E293B.toInt(), COLOR_ACCENT).apply {
             setOnClickListener {
@@ -334,7 +353,7 @@ class MainActivity : AppCompatActivity() {
         flashCard.addView(tvSafetyBanner)
 
         cbManualConfirm = CheckBox(this).apply {
-            text = "我已人工核对机身型号与卡口，确认与所选固件完全一致"
+            text = "手动选版，按所选固件刷写（允许型号无法匹配）"
             setTextColor(COLOR_WARN)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             visibility = View.GONE
@@ -553,6 +572,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun importFailure(e: Exception) = when (e) {
         is SecurityException -> "无权访问所选文件，请重新选择并授权。"
+        is java.net.UnknownHostException, is java.net.SocketTimeoutException -> "网络不可用或超时，请更换固件源或本地导入。"
         is java.io.FileNotFoundException -> "所选文件已不可用，请确认本机文件后重试。"
         is java.util.zip.ZipException -> "ZIP 无法读取，可能已损坏或使用了不支持的压缩格式。"
         is org.json.JSONException -> "整包清单格式不正确，请重新获取固件包。"
@@ -591,12 +611,64 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val network = Executors.newSingleThreadExecutor()
+    private val online by lazy { OnlineFirmware(cacheDir) }
+    private lateinit var onlineButton: Button
+    private lateinit var sourceButton: Button
+    private var entries = emptyList<OnlineFirmware.Entry>()
+    private var refreshing = false
+
+    private fun source() = getPreferences(MODE_PRIVATE).getString("source", DEFAULT_SOURCE) ?: DEFAULT_SOURCE
+
+    private fun refreshCatalog() {
+        val url = source()
+        refreshing = true
+        entries = emptyList()
+        onlineButton.text = "正在获取固件清单…"
+        refreshUiState()
+        network.execute {
+            val result = runCatching { online.catalog(url) }
+            onUi {
+                refreshing = false
+                val catalog = result.getOrNull()
+                entries = catalog?.entries.orEmpty()
+                onlineButton.text = if (catalog == null) {
+                    appendLog("固件清单加载失败：${result.exceptionOrNull()?.message}")
+                    "清单不可用，请刷新或本地导入"
+                } else {
+                    val prefix = if (catalog.offline) "缓存清单" else "在线选版"
+                    "$prefix · ${entries.first().target.version} · ${entries.size} 款"
+                }
+                refreshUiState()
+            }
+        }
+    }
+
+    private fun chooseOnline() {
+        val options = entries.associateBy { it.toString() }
+        session.beginImport()
+        refreshUiState()
+        chooseFirmware(options.keys.toList(), { it }, { query ->
+            val words = query.trim().split(Regex("""\s+"""))
+            options.keys.filter { label -> words.all { label.contains(it, ignoreCase = true) } }
+        }) { key -> online.load(options.getValue(key)) }
+    }
+
     private fun chooseMember(archive: FirmwareArchive) {
         pendingArchive = archive
-        val results = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, archive.members.toMutableList()) {
+        chooseFirmware(archive.members, archive::label, archive::search) { selected ->
+            archive.use { it.inspect(selected) }
+        }
+    }
+
+    private fun chooseFirmware(
+        names: List<String>, label: (String) -> String, filter: (String) -> List<String>,
+        load: (String) -> FirmwareProbe.FirmwareInfo
+    ) {
+        val results = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names.toMutableList()) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val row = super.getView(position, convertView, parent) as TextView
-                row.text = archive.label(requireNotNull(getItem(position)))
+                row.text = label(requireNotNull(getItem(position)))
                 row.isSingleLine = false
                 row.layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -616,18 +688,18 @@ class MainActivity : AppCompatActivity() {
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("选择固件（共 ${archive.members.size} 个）")
+            .setTitle("选择固件（共 ${names.size} 个）")
             .setView(content)
             .setNegativeButton("取消") { d, _ -> d.cancel() }
             .setOnCancelListener {
+                pendingArchive?.close()
                 pendingArchive = null
-                archive.close()
                 finishImport(null, "已取消选择，请重新导入。")
             }
             .setOnDismissListener { memberDialog = null }
             .create()
         search.doAfterTextChanged { text ->
-            val matches = archive.search(text.toString())
+            val matches = filter(text.toString())
             results.setNotifyOnChange(false)
             results.clear()
             results.addAll(matches)
@@ -636,11 +708,13 @@ class MainActivity : AppCompatActivity() {
         }
         list.setOnItemClickListener { _, _, index, _ ->
             val selected = requireNotNull(results.getItem(index))
+            val executor = if (pendingArchive == null) network else worker
             pendingArchive = null
             dialog.dismiss()
-            worker.execute {
+            tvStage.text = "正在载入并校验所选固件…"
+            executor.execute {
                 try {
-                    val info = archive.use { it.inspect(selected) }
+                    val info = load(selected)
                     onUi { finishImport(info) }
                 } catch (e: Exception) {
                     onUi { finishImport(null, importFailure(e)) }
@@ -689,7 +763,7 @@ class MainActivity : AppCompatActivity() {
             else -> 0xFF334155.toInt()
         })
         tvFwDetail.text = when {
-            session.importing -> "正在读取所选文件。多目标 ZIP 包需选择具体固件。"
+            session.importing -> "正在读取所选固件，请稍候。"
             fw == null -> importError ?: "从本机选择 .bin、.dfu、.fri 或 ZIP 包。请核对固件来源、型号和卡口。"
             else -> buildString {
                 append(if (fw.fromZip) "ZIP 成员：${fw.zipMember}" else "文件：${fw.filename}")
@@ -698,7 +772,7 @@ class MainActivity : AppCompatActivity() {
                 if (fw.modelHint.isNotEmpty()) append("\n型号提示：${fw.modelHint}")
                 if (fw.g3ContainerName.isNotEmpty()) append("\n内嵌名：${fw.g3ContainerName}")
                 if (fw.targetMcu.isNotEmpty()) append("\n目标芯片：${fw.targetMcu}")
-                if (fw.checksumVerified) append("\n已匹配包内 SHA256SUMS")
+                if (fw.checksumVerified) append("\n已核对清单 SHA-256")
                 if (fw.formatId == "G3_RAW_BIN") append("\n裸镜像无内置校验和，请对照来源核对摘要。")
                 append("\nSHA-256\n${fw.sha256}")
             }
@@ -723,6 +797,8 @@ class MainActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (!busy && safety.manual) View.VISIBLE else View.GONE
         btnScanUsb.isEnabled = hasUsbHost && !busy && !swDryRun.isChecked
         btnPickFw.isEnabled = !busy
+        onlineButton.isEnabled = !busy && entries.isNotEmpty()
+        sourceButton.isEnabled = !busy && !refreshing
         swVerify.isEnabled = !busy && fw?.protocol != "G3" && !swDryRun.isChecked
         swDryRun.isEnabled = !busy
         btnFlash.text = if (swDryRun.isChecked) "开始演练" else "开始刷入固件"
@@ -810,7 +886,7 @@ class MainActivity : AppCompatActivity() {
         when (fw.protocol) {
             "G3" -> AndroidHidTransport(manager, usb).use { hid ->
                 G3Flasher(hid).flash(
-                    fw, expectedV2 = dev.g3V2, expectedDeviceId = dev.g3DeviceId,
+                    fw, expectedV2 = dev.g3V2, expectedDeviceId = dev.g3DeviceId, force = attempt.manual,
                     progressCb = progress, cancelCheck = stop
                 )
             }

@@ -13,13 +13,13 @@ import java.util.zip.ZipFile
 
 private const val MIB = 1024 * 1024
 internal const val MAX_FIRMWARE_BYTES = 16 * MIB
-private const val MAX_ZIP_BYTES = 32 * MIB
+internal const val MAX_ZIP_BYTES = 32 * MIB
 private const val MAX_EXPANDED_BYTES = 64 * MIB
 private const val MAX_ENTRIES = 256
 private const val MAX_METADATA_BYTES = MIB
 
 // Providers can omit SIZE or report it incorrectly. Stop at the first excess byte.
-private fun InputStream.copyBoundedTo(out: OutputStream, limit: Int) {
+internal fun InputStream.copyBoundedTo(out: OutputStream, limit: Int) {
     val buffer = ByteArray(32 * 1024)
     var total = 0
     while (true) {
@@ -168,7 +168,6 @@ internal class FirmwareArchive private constructor(
                 version, row.getString("id"), row.getString("model"), inputVersion, row.getString("generation"),
                 if (row.isNull("mount")) "" else row.getString("mount"), matched
             )
-            val source = if (row.isNull("source")) null else row.getString("source")
             require(name in members && name !in targets && ids.add(target.id) && releaseFilename.matches(filename) &&
                 targetId.matches(target.id) && target.model.safeDisplayText() &&
                 (inputVersion?.safeDisplayText() ?: !matched) &&
@@ -177,7 +176,6 @@ internal class FirmwareArchive private constructor(
                 row.opt("size") == files.getValue(name).size.toInt() && row.getString("sha256") == checksums[name]) {
                 "LumaFlash 清单的文件、大小、摘要或目标信息不一致"
             }
-            require(target.matchesFilename(filename, source)) { "LumaFlash 目标 ${target.id} 的文件名、型号或卡口不一致" }
             targets[name] = target
         }
     }
@@ -202,7 +200,7 @@ internal class FirmwareArchive private constructor(
         val result = FirmwareProbe.inspect(data, name.substringAfterLast('/'))
         val target = targets[name]
         checksums[name]?.let { require(it == result.sha256) { "所选固件 SHA-256 与压缩包清单不符" } }
-        require(target == null || target.matchesContent(result)) { "清单目标与所选固件的协议、型号或卡口不符" }
+        require(target == null || target.generation == result.protocol) { "清单目标与所选固件的协议不符" }
         return result.copy(fromZip = true, zipMember = name, target = target, checksumVerified = name in checksums)
     }
 

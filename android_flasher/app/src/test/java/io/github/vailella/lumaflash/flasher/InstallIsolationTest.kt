@@ -16,7 +16,7 @@ class InstallIsolationTest {
         return List(elements.length) { elements.item(it) as Element }
     }
 
-    @Test fun standalonePackageOwnsItsActivityAndRequiresNoNetworkOrSharedStorage() {
+    @Test fun standalonePackageOwnsItsActivityAndUsesNetworkWithoutSharedStorage() {
         assertEquals("io.github.vailella.lumaflash.flasher", BuildConfig.APPLICATION_ID)
         assertEquals(BuildConfig.APPLICATION_ID + ".MainActivity", MainActivity::class.java.name)
         val application = elements("AndroidManifest.xml", "application").single()
@@ -24,7 +24,7 @@ class InstallIsolationTest {
         assertEquals("@string/app_name", application.getAttribute("android:label"))
         val label = elements("res/values/strings.xml", "string").single { it.getAttribute("name") == "app_name" }
         assertEquals("LumaFlash 刷写器", label.textContent)
-        assertEquals(listOf("android.permission.WAKE_LOCK"), elements("AndroidManifest.xml", "uses-permission")
+        assertEquals(listOf("android.permission.WAKE_LOCK", "android.permission.INTERNET"), elements("AndroidManifest.xml", "uses-permission")
             .map { it.getAttribute("android:name") })
         val activity = elements("AndroidManifest.xml", "activity").single()
         assertEquals("singleTask", activity.getAttribute("android:launchMode"))

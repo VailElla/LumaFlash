@@ -99,11 +99,24 @@ class G3RecoveryTest {
         val legacy = FakeHid(null)
         assertThrows(G3ProtocolError::class.java) { G3Flasher(legacy).flash(v2, false, force = true) }
         assertFalse(G3Flasher.CMD_PREPARE in legacy.commands)
-        val swapped = FakeHid()
-        assertThrows(G3ProtocolError::class.java) {
-            G3Flasher(swapped).flash(v2.copy(filename = "iT32R_V1.18.bin"), true, "iT32", force = true)
+    }
+
+    @Test fun manuallyChosenBoardReachesTheMockEvenWithDifferentContainerAndReportedNames() {
+        for (model in listOf("AD200Pro", "X2TS")) {
+            val image = v2.copy(filename = "${model}_Z01.bin")
+            val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0x572B, "G3", "USB", null, true, model)
+            val session = FlashSession()
+            val scan = requireNotNull(session.beginScan(listOf(dev)))
+            assertTrue(session.resolve(scan, dev, dev.identity, true))
+            session.beginImport()
+            session.finishImport(image)
+            assertFalse(session.safety(false, true).allowed)
+            session.confirm(true)
+            val attempt = requireNotNull(session.beginFlash(false, dev.identity, true))
+            val tx = FakeHid(model.toByteArray())
+            G3Flasher(tx).flash(attempt.firmware, true, model, force = attempt.manual)
+            assertTrue(tx.blockNumbers.isNotEmpty())
         }
-        assertFalse(G3Flasher.CMD_PREPARE in swapped.commands)
     }
 
     @Test fun wrongPhaseOrProtocolAckNeverAdvancesTheTransfer() {

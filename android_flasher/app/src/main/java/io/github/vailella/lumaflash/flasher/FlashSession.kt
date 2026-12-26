@@ -11,9 +11,9 @@ internal data class InterruptedFlash(
         firmware.sha256, device.protocol, device.vid, device.pid, device.g3V2, device.g3DeviceId
     )
 
-    fun matches(device: GodoxUsbDeviceInfo) =
+    fun matchesTransport(device: GodoxUsbDeviceInfo) =
         protocol == device.protocol && vid == device.vid && pid == device.pid &&
-            v2 == device.g3V2 && model.equals(device.g3DeviceId, ignoreCase = true)
+            v2 == device.g3V2
 
     fun encode(): String = JSONObject().put("sha256", sha256).put("protocol", protocol)
         .put("vid", vid).put("pid", pid).put("v2", v2).put("model", model).toString()
@@ -117,20 +117,20 @@ internal class FlashSession(
     }
 
     fun safety(dryRun: Boolean, permitted: Boolean): Safety {
-        if (importing) return Safety("正在读取本地固件，请等待校验完成。")
+        if (importing) return Safety("正在读取固件，请等待校验完成。")
         val fw = firmware ?: return Safety(recovery?.let {
             "上次 ${it.protocol} 刷写未确认完成。请重新导入原固件（SHA-256 前 16 位 ${it.sha256.take(16)}），重连后从头刷写。"
         } ?: "请先选择 .bin、.dfu、.fri 或 .zip 固件文件。")
         if (!fw.valid) return Safety("固件校验未通过：${fw.errors.joinToString("；")}")
-        if (fw.target != null && (!fw.checksumVerified || !fw.target.matchesContent(fw))) {
-            return Safety("整包清单与当前固件身份不符，请重新导入。")
+        if (fw.target != null && (!fw.checksumVerified || fw.target.generation != fw.protocol)) {
+            return Safety("清单校验失败或固件协议不符，请重新导入。")
         }
         if (dryRun) return Safety("仅演示 ${fw.protocol} 刷写进度，不连接或写入硬件。", allowed = true)
         val dev = device ?: return Safety("等待 ${fw.protocol} 设备完成授权和识别。")
         if (!permitted) return Safety("USB 授权失效，请重新扫描。")
         if (fw.protocol != dev.protocol) return Safety("协议不匹配。设备为 ${dev.protocol}，固件为 ${fw.protocol}。")
         val retry = recovery?.takeIf { it.sha256 == fw.sha256 }
-        if (retry != null && !retry.matches(dev)) {
+        if (retry != null && !retry.matchesTransport(dev)) {
             return Safety("重连设备与中断前的目标不符，请接回原设备并重新扫描。")
         }
         when (fw.protocol) {
@@ -140,10 +140,10 @@ internal class FlashSession(
             "G3" -> {
                 if (dev.g3V2) {
                     if (!FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
-                        return Safety("G3 设备型号「${dev.g3DeviceId}」与固件不符，已禁止刷写。")
+                        return Safety("设备上报「${dev.g3DeviceId}」，与所选版本不能自动匹配。可手动选版刷写。", confirmed, manual = true)
                     }
                     // A ZIP checksum alone cannot bind a bare ARM image to the selected model.
-                    if (recovery == null && fw.target?.catalogMatched != false && (!fw.fromZip || fw.g3IsV2Container)) {
+                    if (recovery == null && fw.target?.catalogMatched != false && ((!fw.fromZip && fw.target == null) || fw.g3IsV2Container)) {
                         return Safety("G3 V2.0 型号「${dev.g3DeviceId}」匹配。开刷前将再次握手。", true)
                     }
                 } else if (!FirmwareProbe.isG3RawImage(fw)) {
@@ -156,7 +156,7 @@ internal class FlashSession(
             retry != null -> "上次刷写中断。请再次核对原设备和固件，确认后从头完整刷写。"
             recovery != null -> "此次固件与上次中断时不同。请核对目标和文件，确认要开始新的完整刷写。"
             fw.target?.catalogMatched == false -> "历史清单未核实该目标的版本，请核对机身型号、版本和文件来源后确认。"
-            confirmed -> "已人工确认型号与卡口。请在刷写期间保持 OTG 连接。"
+            confirmed -> "已手动选定版本。请在刷写期间保持 OTG 连接。"
             dev.g3V2 && fw.fromZip -> "包内裸镜像没有内嵌型号，请核对所选文件、机身型号、卡口及硬件版本。"
             else -> "设备无法上报准确型号，请核对「${fw.filename}」与机身型号、卡口及硬件版本。"
         }
@@ -174,9 +174,10 @@ internal class FlashSession(
             invalidate()
             rescanPending = true
         }
+        val manual = confirmed
         confirmed = false
         return FlashAttempt(requireNotNull(firmware), if (dryRun) null else requireNotNull(device),
-            recovery, persistRecovery).also { active = it }
+            recovery, manual, persistRecovery).also { active = it }
     }
 
     /** Drop the old USB handle even on success. Only discovery can be queued, never another write. */
@@ -196,6 +197,7 @@ internal class FlashAttempt(
     val firmware: FirmwareProbe.FirmwareInfo,
     val device: GodoxUsbDeviceInfo?,
     previousRecovery: InterruptedFlash?,
+    val manual: Boolean = false,
     private val persistRecovery: (InterruptedFlash?) -> Boolean
 ) {
     private enum class State { RUNNING, CANCELLED, DETACHED, RESETTING, COMPLETED }
