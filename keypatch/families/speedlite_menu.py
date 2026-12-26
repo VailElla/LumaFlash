@@ -27,7 +27,7 @@ def word(rom, va):
 def pack_font(table):
     if len(table) != FONT_LENGTH or hashlib.sha256(table).hexdigest() != FONT_SHA256:
         raise ValueError("Unexpected 168x96 font bank")
-    return pack_columns(table + LABEL_EXTRAS, [17] * 79 + [33] * 42 + [17, 17])
+    return pack_columns(table + LABEL_EXTRAS, [17] * 79 + [33] * 42 + [17, 17], overlap=True)
 
 
 def _text(s, n):
