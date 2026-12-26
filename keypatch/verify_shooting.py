@@ -56,7 +56,7 @@ class Shooting(unittest.TestCase):
                 self.assertFalse(frames(n, "contact_fire", ready=False, closed=True))
                 self.assertFalse(frames(n, "contact_fire", closed=True))
                 self.assertFalse(frames(n, "contact_fire", closed=False))
-                self.assertEqual(frames(n, "contact_fire", closed=True), ["d5190000"])
+                self.assertEqual(frames(n, "contact_fire", closed=True), ["d5090000"])
                 self.assertEqual(
                     act(n, "contact_fire", closed=True)["ignored"], "duplicate"
                 )
@@ -192,7 +192,10 @@ class Shooting(unittest.TestCase):
         self.assertEqual(
             multi["remote_pulses_us"], [0, 333333, 666667, 1000000, 1333333]
         )
-        self.assertEqual(multi["payload_hex"], "D5290503")
+        self.assertEqual(multi["payload_hex"], "D5190000")
+        self.assertEqual(
+            multi["preparation"][-3:], ["A950BE05", "A950BF03", "A950B402"]
+        )
         self.assertEqual(n.meter.last["B"].command.manual(), 50)
         n.configure({"tx_id": 1})
         self.assertFalse(n.meter.last)
@@ -274,6 +277,112 @@ class Shooting(unittest.TestCase):
         self.assertEqual(by_id["standard"]["flash_count"], 9)
         self.assertEqual(by_id["off"]["flash_count"], 0)
         self.assertEqual(by_id["charging"]["flash_count"], 0)
+
+        out = bus.node_action(
+            "master", "shutter_fire", dict(e5={"B": 152}, b9={"B": 67})
+        )
+        by_id = {n["node_id"]: n for n in out["nodes"]}
+        self.assertEqual(by_id["auto"]["flash_count"], 11)
+        self.assertEqual(by_id["standard"]["flash_count"], 10)
+        out = bus.node_action("master", "preflash", {})
+        by_id = {n["node_id"]: n for n in out["nodes"]}
+        self.assertEqual(by_id["auto"]["flash_count"], 12)
+        self.assertEqual(by_id["standard"]["flash_count"], 11)
+        self.assertEqual(by_id["off"]["flash_count"], 0)
+        self.assertEqual(by_id["auto"]["last_measurement"]["value"], 152)
+
+    def test_multi_restores_one_and_requires_each_group(self):
+        from studio.sim import protocol
+
+        n = transmit(
+            "v480s",
+            selected_groups=["A", "B"],
+            groups_state={"A": {"mode": "M", "power": "1/32"}, "B": {"mode": "OFF"}},
+        )
+        lamp = node("ad200proii_mask", group="A", key_enabled=False, mode="M")
+
+        def send(raw, owner="one"):
+            return lamp.on_rf_receive(
+                dict(
+                    payload_hex=raw,
+                    tx_node_id=owner,
+                    tx_label=owner,
+                    sync_hex="",
+                    seq=1,
+                    decoded=protocol.decode_frame(raw),
+                )
+            )
+
+        pending = act(n, "prepare_exposure")["sequence"]
+        series = frames(n, "multi_fire", times=7, hz=10)
+        self.assertEqual(
+            series,
+            [
+                "a950b300",
+                "a950b102",
+                "a90abd32",
+                "a90bbdff",
+                "a950be07",
+                "a950bf0a",
+                "a950b402",
+                "d5190000",
+            ],
+        )
+        self.assertFalse(frames(n, "shutter_fire", sequence=pending))
+        for raw in series[:-1]:
+            send(raw)
+        self.assertEqual(send("d519", "two")["effect"], "none")
+        data = send(series[-1])
+        self.assertEqual(data["detail"]["pulses_us"], list(range(0, 700000, 100000)))
+        self.assertEqual(send("d519")["effect"], "none")
+        for missing in (2, 4, 5, 6):
+            for i, raw in enumerate(series[:-1]):
+                if i != missing:
+                    send(raw)
+            self.assertEqual(send("d519")["effect"], "none")
+        for raw in series[:-1]:
+            send(raw)
+        send("d521")
+        self.assertEqual(send("d519")["effect"], "none")
+        self.assertEqual(lamp.flash_count, 7)
+        live = frames(n, "shutter_fire")
+        self.assertEqual(live, ["a90ab101", "a90abc32", "a90bbcff", "d5190000"])
+        for raw in live:
+            send(raw)
+        self.assertEqual(lamp.flash_count, 8)
+        self.assertEqual(lamp.mode, "M")
+        self.assertEqual(frames(n, "shutter_fire"), ["d5190000"])
+
+    def test_all_profiles_use_distinct_preflash_and_multi(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                n = transmit(
+                    d,
+                    selected_groups=["A", "B"],
+                    groups_state={
+                        "A": {"mode": "TTL", "power": "1/32"},
+                        "B": {"mode": "OFF"},
+                    },
+                )
+                self.assertEqual(frames(n, "preflash"), ["a90ab100", "a90ab401"])
+                self.assertFalse(n.meter.last)
+                self.assertEqual(
+                    frames(n, "multi_fire", times=5, hz=7),
+                    [
+                        "a950b300",
+                        "a950b102",
+                        "a90abd32",
+                        "a90bbdff",
+                        "a950be05",
+                        "a950bf07",
+                        "a950b402",
+                        "d5190000",
+                    ],
+                )
+                self.assertFalse(n.meter.last)
+                self.assertEqual(
+                    frames(n, "hss_fire")[-3:], ["a950b301", "a950b402", "d5190000"]
+                )
 
     def test_rx_order_and_owner(self):
         from studio.sim import protocol

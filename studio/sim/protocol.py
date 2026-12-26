@@ -69,9 +69,9 @@ _CH_BY_REGS = {(row[1], row[2], row[3]): row[0] for row in CHANNEL_TABLE}
 CMD_KEY_BEEP = 0x00       # X3-C 开启密钥模式提示音短帧 [D5 00]
 CMD_TEST_FIRE = 0x09      # TEST 测试引闪
 CMD_SHUTTER_FIRE = 0x19   # 相机快门引闪
-CMD_HSS_FIRE = 0x1A       # 高速同步(HSS)引闪
-CMD_PREFLASH = 0x21       # 预闪 / TTL 测光
-CMD_MULTI_FIRE = 0x29     # 频闪 / 模拟闪光
+CMD_SYNC_SIGNAL = 0x1A   # Some transmitters issue this before D5 19
+CMD_STOP = 0x21          # Timer shutdown
+CMD_AUXILIARY = 0x29     # Does not carry a Multi count or frequency
 CMD_BEEP_OFF = 0x80       # 关闭蜂鸣器
 CMD_BEEP_ON = 0x81        # 开启蜂鸣器
 CMD_MODEL_OFF = 0x88      # 关闭造型灯
@@ -82,9 +82,9 @@ SHORT_CMDS: dict[int, tuple[str, str, str]] = {
     CMD_KEY_BEEP:     ("key_beep",     "密钥开启嘀响提示音", "beep"),
     CMD_TEST_FIRE:    ("test_fire",    "TEST 测试引闪",     "flash"),
     CMD_SHUTTER_FIRE: ("shutter_fire", "快门同步引闪",      "flash"),
-    CMD_HSS_FIRE:     ("hss_fire",     "高速同步 HSS 引闪", "flash"),
-    CMD_PREFLASH:     ("preflash",     "TTL 预闪测光",      "flash"),
-    CMD_MULTI_FIRE:   ("multi_fire",   "频闪 / 模拟引闪",   "flash"),
+    CMD_SYNC_SIGNAL:  ("sync_signal",  "同步信号",          "none"),
+    CMD_STOP:         ("timer_stop",   "停止频闪定时器",    "none"),
+    CMD_AUXILIARY:    ("auxiliary",    "辅助短命令",        "none"),
     CMD_BEEP_OFF:     ("beep_off",     "关闭蜂鸣器",        "beep_config"),
     CMD_BEEP_ON:      ("beep_on",      "开启蜂鸣器",        "beep_config"),
     CMD_MODEL_OFF:    ("model_off",    "关闭造型灯",        "model_lamp"),
@@ -99,6 +99,9 @@ PROP_PAIR = PROP_PREPARED  # Legacy name retained for callers.
 PROP_STANDARD = 0xB9
 PROP_LINEAR = 0xE5
 PROP_POWER = exposure.POWER
+PROP_MULTI_POWER = 0xBD
+PROP_MULTI_COUNT = 0xBE
+PROP_MULTI_HZ = 0xBF
 PROP_LED_DIM = exposure.LED_DIM
 PROP_FLASH_CCT = exposure.FLASH_CCT
 PROP_TTL_COMP = 0xD2      # TTL 曝光补偿 EV (-3.0..+3.0 -> 0..60)
@@ -115,6 +118,9 @@ PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_LINEAR:     ("linear_ttl",    "线性 TTL 主闪值"),
     PROP_MODE:       ("mode",          "闪光模式"),
     PROP_POWER:      ("power",         "手动功率"),
+    PROP_MULTI_POWER: ("multi_power", "频闪功率"),
+    PROP_MULTI_COUNT: ("multi_count", "频闪次数"),
+    PROP_MULTI_HZ:    ("multi_hz",    "频闪频率"),
     PROP_TTL_COMP:   ("ttl_comp",      "TTL 补偿"),
     PROP_LED_SWITCH: ("led_switch",    "常亮灯开关"),
     PROP_LED_MODE:   ("led_mode",      "常亮灯模式"),
@@ -372,6 +378,12 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
             label = power_str or ("OFF" if pval == exposure.OFF else "无效")
             summary = "组 %s 手动功率 → %s [%s]" % (grp, label, spaced)
             effect = "power_sync" if power_str or pval == exposure.OFF else "none"
+        elif pkey in (PROP_MULTI_POWER, PROP_MULTI_COUNT, PROP_MULTI_HZ):
+            value = "OFF" if pkey == PROP_MULTI_POWER and pval == exposure.OFF else str(pval)
+            if pkey == PROP_MULTI_HZ:
+                value += " Hz"
+            summary = "组 %s %s → %s [%s]" % (grp, key_zh, value, spaced)
+            effect = "power_sync"
         elif pkey == PROP_LED_DIM:
             summary = "组 %s 造型灯亮度 → %d%% [%s]" % (grp, pval, spaced)
             effect = "model_lamp"
@@ -386,6 +398,10 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
             summary = "组 %s %s → %dK [%s]" % (grp, key_zh, pval * 100, spaced)
             effect = "model_lamp" if 18 <= pval <= 100 else "none"
         elif pkey in (PROP_PREPARE,PROP_PREPARED,PROP_STANDARD,PROP_LINEAR):
+            if pkey == PROP_PREPARED and pval == 1:
+                key_name, key_zh = "preflash", "TTL 预闪"
+            elif pkey == PROP_PREPARED and pval == 3:
+                key_name, key_zh = "preflash_setup", "TTL 预闪准备"
             if pkey==PROP_LINEAR and grp=="ALL":
                 key_name,key_zh="preflash_mask","预闪掩码"
             summary = "组 %s %s · %d [%s]" % (grp, key_zh, pval, spaced)

@@ -319,17 +319,13 @@ def group_payloads(node, groups, sync=None):
     return frames
 
 
-_FIRE_CMDS = {
-    "test_fire": wire.CMD_TEST_FIRE,
-    "test": wire.CMD_TEST_FIRE,
-    "shutter_fire": wire.CMD_SHUTTER_FIRE,
-    "hss_fire": wire.CMD_HSS_FIRE,
-    "preflash": wire.CMD_PREFLASH,
-    "multi_fire": wire.CMD_MULTI_FIRE,
-}
-
 EXPOSURE_ACTIONS = {
-    *_FIRE_CMDS,
+    "test",
+    "test_fire",
+    "shutter_fire",
+    "hss_fire",
+    "preflash",
+    "multi_fire",
     "test_flash",
     "tcm_convert",
     "begin_exposure",
@@ -373,7 +369,7 @@ def _ready(node, params, *, remote, local):
 def _refresh(node, sync):
     if node.shoot_mode == "APP":
         return []
-    if node.shoot_mode == "ALL":
+    if node.shoot_mode == "ALL" or node.restore_after_multi:
         return group_payloads(node, sync_groups(node), sync)
     if node.pending_manual:
         dirty = [
@@ -432,6 +428,49 @@ def _radio_levels(node, seq):
     ]
 
 
+def _train(node, times, hz):
+    # Forward only the currently enabled groups. Never treat FE as
+    # a pulse duration or reuse a value cached by another transmitter.
+    frames = [
+        wire.encode_prop_frame("ALL", wire.PROP_PREPARE, 0),
+        wire.encode_mode_frame("ALL", "MULTI"),
+    ]
+    for g in sync_groups(node):
+        row = node.groups_state[g]
+        power = wire.encode_power_byte(row["power_tenths"])
+        if row["mode"] == "OFF" or power > 90:
+            power = exposure.OFF
+        frames.append(wire.encode_prop_frame(g, wire.PROP_MULTI_POWER, power))
+    frames.extend(
+        (
+            wire.encode_prop_frame("ALL", wire.PROP_MULTI_COUNT, times),
+            wire.encode_prop_frame("ALL", wire.PROP_MULTI_HZ, hz),
+            wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2),
+        )
+    )
+    return frames
+
+
+def _predischarge(node, sync):
+    rule = limits(node, sync)
+    if not rule:
+        return []
+    selected = [
+        g
+        for g in sync_groups(node)
+        if g in rule["effective"] and node.groups_state[g]["mode"] == "TTL"
+    ]
+    # Direct each TTL preflash so an inactive or hidden group stays dark.
+    return [
+        frame
+        for g in selected
+        for frame in (
+            wire.encode_mode_frame(g, "TTL"),
+            wire.encode_prop_frame(g, wire.PROP_PREPARED, 1),
+        )
+    ]
+
+
 def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
     result = {"action": act, "sync_mode": sync, "source": kind}
     bursts = []
@@ -465,24 +504,43 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
         remote_pulses_us=list(pulses) if edge.remote else [],
     )
     if edge.remote:
-        cmd = wire.CMD_HSS_FIRE if sync == "HSS" else wire.CMD_SHUTTER_FIRE
-        if kind in ("multi", "test", "preflash"):
-            cmd = _FIRE_CMDS[act]
-        payload = wire.encode_short_frame(
-            cmd, arg0=len(pulses) if multi else 0, arg1=hz if multi else 0
-        )
-        refresh = kind in ("main", "center", "multi") and node.shoot_mode != "APP"
-        setup = _refresh(node, sync) if refresh else []
-        setup.extend(_radio_levels(node, sequence))
+        refresh = kind in ("main", "center") and node.shoot_mode != "APP"
+        if kind == "preflash":
+            setup = _predischarge(node, sync)
+            payload = None
+            if not setup:
+                result["remote_pulses_us"] = []
+        elif multi:
+            setup = _train(node, len(pulses), hz)
+            payload = wire.encode_short_frame(wire.CMD_SHUTTER_FIRE)
+            node.restore_after_multi = True
+        else:
+            setup = _refresh(node, sync) if refresh else []
+            levels = _radio_levels(node, sequence)
+            if sync == "HSS" and not levels and kind == "main":
+                levels = [
+                    wire.encode_prop_frame("ALL", wire.PROP_PREPARE, 1),
+                    wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2),
+                ]
+            setup.extend(levels)
+            payload = wire.encode_short_frame(
+                wire.CMD_TEST_FIRE
+                if kind in ("test", "center")
+                else wire.CMD_SHUTTER_FIRE
+            )
         for frame in setup:
             bursts.extend(node.build_tx_burst(frame, kind="prop"))
-        bursts.extend(node.build_tx_burst(payload, kind="short"))
+        if payload is not None:
+            bursts.extend(node.build_tx_burst(payload, kind="short"))
         result.update(
-            payload_hex=payload.hex().upper(),
+            payload_hex=payload.hex().upper()
+            if payload
+            else (setup[-1].hex().upper() if setup else None),
             preparation=[f.hex().upper() for f in setup],
         )
         if refresh:
             node.pending_manual = frozenset()
+            node.restore_after_multi = False
     if edge.local:
         node.flash_count += len(pulses)
         result["flash_count"] = node.flash_count
@@ -684,7 +742,15 @@ def dispatch(node, act, p):
             remote = False
         kind = "test" if test else "multi" if act == "multi_fire" else "preflash"
         edge = _ready(node, p, remote=remote, local=(not remote if test else local))
-        return _dispatch(node, act, p, edge, node.sync_mode, kind=kind)
+        node.meter.cancel()
+        return _dispatch(
+            node,
+            act,
+            p,
+            edge,
+            "FRONT" if kind == "multi" else node.sync_mode,
+            kind=kind,
+        )
     if not (remote or local):
         raise ValueError("无线引闪需要 2.4G TX 模式")
     if node.device_id in catalog.X5 and limits(node) is None:
@@ -739,7 +805,13 @@ def rx_prepare(node, frame):
 def rx_release(node, frame, detail):
     decoded = frame["decoded"]
     cmd = decoded["cmd_int"]
-    main = cmd in (wire.CMD_SHUTTER_FIRE, wire.CMD_HSS_FIRE)
+    preflash = (
+        decoded["kind"] == "prop"
+        and decoded.get("prop_key_int") == wire.PROP_PREPARED
+        and decoded.get("prop_val") == 1
+    )
+    main = cmd == wire.CMD_SHUTTER_FIRE
+    train = node.mode == "MULTI" and cmd in (wire.CMD_TEST_FIRE, wire.CMD_SHUTTER_FIRE)
     window = node.rx_window
     level = None
     if main:
@@ -755,20 +827,26 @@ def rx_release(node, frame, detail):
                 window.clear()
                 return "none", "本组没有可用的测光值"
         level = window.take(owner=owner)
-    elif cmd == wire.CMD_PREFLASH:
-        window.clear()
+    elif preflash:
+        if node.mode != "TTL":
+            return "none", "非 TTL 组忽略预闪"
+    multi = node.rx_multi.take(_owner(frame)) if train else None
     if node.mode == "OFF":
         return "none", "本机组处于 OFF 模式"
     if not node.head_ready or node.protected:
         return "none", "灯头尚未就绪或受保护"
-    if cmd == wire.CMD_MULTI_FIRE:
-        try:
-            pulses = exposure.pulses("MULTI", times=decoded["arg0"], hz=decoded["arg1"])
-        except ValueError:
-            return "none", "频闪次数或频率超出范围"
-        detail.update(hz=decoded["arg1"], times=decoded["arg0"])
+    if train:
+        if multi is None:
+            return "none", "本轮没有完整的频闪准备"
+        power, times, hz = multi
+        node.multi_times, node.multi_hz = times, hz
+        node.power_tenths = wire.decode_power_byte(power)
+        pulses = exposure.pulses("MULTI", times=times, hz=hz, received=True)
+        detail.update(hz=hz, times=times, level=power)
     else:
         pulses = (0,)
+    if preflash:
+        detail["preflash"] = True
     if main:
         node.last_measurement = None
         if level is not None and node.mode == "TTL":

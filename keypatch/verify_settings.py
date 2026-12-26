@@ -234,7 +234,7 @@ class RegisteredTargets(unittest.TestCase):
                         cfg["mount"] = row["mount"]
                     else:
                         cfg["x5_sha256"] = row["component_sha256"]
-                for proto, sync in itertools.product(("standard", "linear"), ("FRONT", "HSS")):
+                for proto, sync in itertools.product(("standard", "linear"), ("FRONT", "REAR", "HSS")):
                     with self.subTest(did=did, mount=row["mount"], part=row["component"], protocol=proto, sync=sync):
                         n.configure({**cfg, "ttl_protocol": proto, "sync_mode": sync})
                         for g in n.snapshot()["ttl_limits"]["effective"]:
@@ -340,7 +340,7 @@ class Exposure(unittest.TestCase):
                              [185, 48])
 
     def test_sources_under_partial_group_masks(self):
-        for did, protocol, sync in itertools.product(("x3pros", "v100s"), ("standard", "linear"), ("FRONT", "HSS")):
+        for did, protocol, sync in itertools.product(("x3pros", "v100s"), ("standard", "linear"), ("FRONT", "REAR", "HSS")):
             n = node(did, wireless_mode="TX")
             n.configure({"ttl_protocol": protocol, "sync_mode": sync})
             for modes in itertools.product(("TTL", "M", "OFF"), repeat=3):
@@ -373,7 +373,7 @@ class Exposure(unittest.TestCase):
             with self.assertRaises(ValueError):
                 act(n, cmd)
         self.assertFalse(n.perform_action("shutter_fire", {"ready": False})["tx_burst"])
-        self.assertEqual(act(n, "shutter_fire")["payload_hex"], "D5190000")
+        self.assertEqual(act(n, "shutter_fire")["payload_hex"], "D5090000")
 
     def test_input_mapping_and_compensation(self):
         for did in ("x3pros", "v100s", "v100n"):

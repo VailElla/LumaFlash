@@ -328,7 +328,7 @@ class Meter:
         return shot if shot and (shot.sync, shot.protocol) == (sync, protocol) else None
 
 
-def pulses(sync, *, times=1, hz=1, rear_ms=0, cancel_us=None):
+def pulses(sync, *, times=1, hz=1, rear_ms=0, cancel_us=None, received=False):
     """Logical requests only. HSS is one train. Avoid cumulative rounding
     drift in a MULTI train by rounding each absolute offset independently.
     """
@@ -336,13 +336,14 @@ def pulses(sync, *, times=1, hz=1, rear_ms=0, cancel_us=None):
         raise ValueError("Unknown flash synchronization")
     if type(rear_ms) is not int or rear_ms < 0 or (rear_ms and sync != "REAR"):
         raise ValueError("Unexpected curtain delay")
+    maximum = 90 if received else 40
     if (
         type(times) is not int
         or type(hz) is not int
-        or not 1 <= times <= 40
+        or not 1 <= times <= maximum
         or not 1 <= hz <= 100
     ):
-        raise ValueError("Expected 1–40 pulses at 1–100 Hz")
+        raise ValueError(f"Expected 1–{maximum} pulses at 1–100 Hz")
     if sync != "MULTI" and (times, hz) != (1, 1):
         raise ValueError("Only MULTI accepts a count and frequency")
     if cancel_us is not None and (type(cancel_us) is not int or cancel_us < 0):
@@ -429,3 +430,62 @@ def choose_measurement(
             frame, address=address, standard_only=standard_only, allowed=allowed
         )
     return window.take()
+
+
+@dataclass
+class MultiWindow:
+    """One receiver's addressed Multi settings for a single preparation.
+
+    A broadcast mode cannot enable a lamp whose BD was absent or OFF.
+    Timing and level can arrive on either side of the mode refresh.
+    """
+
+    owner: tuple | None = None
+    power: int | None = None
+    times: int | None = None
+    hz: int | None = None
+    armed: bool = False
+    selected: bool = False
+
+    def clear(self):
+        self.owner = self.power = self.times = self.hz = None
+        self.selected = self.armed = False
+
+    def feed(self, key, value, *, owner, broadcast, ad200=False):
+        if key == 0xB3 and broadcast:
+            self.clear()
+            if value == 0:
+                self.owner = owner
+        elif owner is not None and self.owner == owner:
+            if key == 0xB1:
+                self.selected = value == 2
+            elif key == 0xBD and not broadcast:
+                self.power = value
+            elif key == 0xBE:
+                self.times = min(90, max(1, value)) if ad200 else value
+            elif key == 0xBF:
+                self.hz = min(99, max(1, value)) if ad200 else value
+            elif key == 0xB4:
+                if value == 2:
+                    self.armed = True
+                else:
+                    self.clear()
+
+    def take(self, owner):
+        if self.owner is None or owner != self.owner or not self.armed:
+            return None
+        try:
+            if (
+                not self.selected
+                or self.power in (None, OFF)
+                or self.times is None
+                or self.hz is None
+            ):
+                return None
+            if not (
+                1 <= self.times <= 90 and 1 <= self.hz <= 100 and 0 <= self.power <= 90
+            ):
+                return None
+            return self.power, self.times, self.hz
+        finally:
+            self.clear()

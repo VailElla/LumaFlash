@@ -84,11 +84,12 @@ class Inventory(unittest.TestCase):
             if row["component"] == "主机":
                 expected = {"A–C": "ABC", "A–E": "ABCDE", "A–F/0–9": "ABCDEF0123456789", "—": ""}
                 self.assertEqual(ttl_groups.receive_groups(did), expected[row["rx_ttl"].split()[0]])
-            for linear, high in product((False, True), repeat=2):
-                with self.subTest(device=did, part=row["component"], mount=row["mount"], linear=linear, high=high):
+            for linear, sync in product((False, True), ("FRONT","REAR","HSS")):
+                high = sync == "HSS"
+                with self.subTest(device=did, part=row["component"], mount=row["mount"], linear=linear, sync=sync):
                     c = row["component_sha256"]
                     rule = ttl_groups.limits(identity, "linear" if linear else "standard",
-                                             "HSS" if high else "FRONT", mount=row["mount"],
+                                             sync, mount=row["mount"],
                                              component_sha256=c if c != "—" else None)
                     suffix = "linear" if linear else "std"
                     selectable = row["tx_" + suffix]

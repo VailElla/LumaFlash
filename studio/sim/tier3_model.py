@@ -298,6 +298,8 @@ class BaseSimNode:
         self.multi_hz: int = 10
         self.meter = exposure.Meter()
         self.rx_window = exposure.MeasurementWindow()
+        self.rx_multi = exposure.MultiWindow()
+        self.restore_after_multi = False
         self.last_measurement = None
         self.head_ready = True
         self.protected = False
@@ -654,6 +656,8 @@ class BaseSimNode:
         if self.wireless_mode != wm:
             self.meter.clear()
             self.rx_window.clear()
+            self.rx_multi.clear()
+            self.restore_after_multi = False
             self.last_measurement = None
             self.pending_manual = frozenset()
             self.tcm_last = None
@@ -756,6 +760,7 @@ class BaseSimNode:
             draft.groups_state = {g: dict(row) for g, row in self.groups_state.items()}
             draft.meter = deepcopy(self.meter)
             draft.rx_window = deepcopy(self.rx_window)
+            draft.rx_multi = deepcopy(self.rx_multi)
             try:
                 rebuild_needed = draft._edit_config(cfg)
             except (TypeError, OverflowError, common.PatchError) as exc:
@@ -947,6 +952,8 @@ class BaseSimNode:
             shooting.validate(self, changed)
             if rebuild_needed or shooting.destination(self) != destination or rx_before != (self.group, self.ttl_receive, self.mode):
                 self.rx_window.clear()
+                self.rx_multi.clear()
+                self.restore_after_multi = False
                 self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
                 # Do not carry an unsent request to another controller/channel.
@@ -1127,6 +1134,8 @@ class BaseSimNode:
                     self.refresh_sync()
                 self.meter.clear()
                 self.rx_window.clear()
+                self.rx_multi.clear()
+                self.restore_after_multi = False
                 self.last_measurement = None
                 self.pending_manual = frozenset()
                 self.group_draft = None
@@ -1638,6 +1647,8 @@ class BaseSimNode:
             elif act == "reset":
                 self.meter.clear()
                 self.rx_window.clear()
+                self.rx_multi.clear()
+                self.restore_after_multi = False
                 self.last_measurement = None
                 self.tcm_last = None
                 self._install_radio(self._radio_defaults())
@@ -1714,11 +1725,12 @@ class BaseSimNode:
             elif cmd in (
                 protocol.CMD_TEST_FIRE,
                 protocol.CMD_SHUTTER_FIRE,
-                protocol.CMD_HSS_FIRE,
-                protocol.CMD_PREFLASH,
-                protocol.CMD_MULTI_FIRE,
             ):
                 effect, reason = shooting.rx_release(self, frame, detail)
+            elif cmd == protocol.CMD_STOP:
+                if self.rx_multi.owner == shooting._owner(frame):
+                    self.rx_multi.clear()
+                reason = "停止频闪"
             elif cmd == protocol.CMD_BEEP_ON:
                 self.beeper = True
                 self.beep_count += 1
@@ -1749,8 +1761,17 @@ class BaseSimNode:
                 pval = dec.get("prop_val")
                 if type(pval) is not int or not 0 <= pval <= 255:
                     return {"effect": "none", "reason": "无效属性值", "detail": detail}
+                self.rx_multi.feed(pkey, pval, owner=shooting._owner(frame), broadcast=grp=="ALL",
+                                   ad200=self.device_id=="ad200proii_mask")
                 if pkey in (protocol.PROP_PREPARE, protocol.PROP_PREPARED, protocol.PROP_STANDARD, protocol.PROP_LINEAR):
                     shooting.rx_prepare(self, frame)
+                    if pkey == protocol.PROP_PREPARED and pval == 1:
+                        effect, reason = shooting.rx_release(self, frame, detail)
+                elif pkey in (protocol.PROP_MULTI_POWER, protocol.PROP_MULTI_COUNT, protocol.PROP_MULTI_HZ):
+                    if self.rx_multi.owner == shooting._owner(frame):
+                        effect, reason = "power_sync", "本轮频闪设置"
+                        if pkey == protocol.PROP_MULTI_POWER and grp != "ALL" and pval == exposure.OFF:
+                            self.mode = "OFF"
                 elif pkey == protocol.PROP_POWER:
                     local = None
                     if protocol.radio.power_kind(pval) == "invalid":

@@ -143,6 +143,35 @@ class Multi(unittest.TestCase):
             unit.u.mem_write(R + 0x48, b"\0")
             self.assertEqual(len(unit.finish()), 1)
 
+    def test_replay_studio_packets_on_firmware(self):
+        from verify_shooting import frames, transmit
+
+        image = _image("ad200proii_mask")
+        for d in ("it30pros", "v480n", "v100s", "x3pros", "x1tf", "x2tn", "it32"):
+            node = transmit(
+                d,
+                selected_groups=["A", "B"],
+                groups_state={
+                    "A": {"mode": "TTL", "power": "1/32"},
+                    "B": {"mode": "OFF"},
+                },
+            )
+            pre = frames(node, "preflash")
+            series = frames(node, "multi_fire", times=5, hz=7)
+            for group in (10, 11):
+                lamp = Train(image, group)
+                lamp.feed(*pre)
+                self.assertEqual(len(lamp.r.widths), int(group == 10))
+                lamp.feed(*series[:-1])
+                lamp.calculate()
+                lamp.feed(series[-1], series[-1])
+                row = lamp.result()
+                self.assertEqual(len(row["widths"]), 6 if group == 10 else 0)
+                if group == 10:
+                    self.assertEqual(
+                        (row["times"], row["hz"], row["period"]), (5, 7, 7142)
+                    )
+
     def test_receiver_boundaries(self):
         image = _image("ad200proii_mask")
         for n, hz, want in [(0, 0, (1, 1)), (255, 255, (90, 99))]:
