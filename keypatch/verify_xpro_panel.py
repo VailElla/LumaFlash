@@ -152,7 +152,7 @@ class XProControls(unittest.TestCase):
             hashlib.sha256(panel.payload.CODE).hexdigest(), panel.payload.SHA256
         )
         self.assertLessEqual(len(panel.payload.CODE) + panel.PACK_SIZE + 3, panel.BANK)
-        for mask in range(8):
+        for mask in range(16):
             self.assertEqual(sum(r[0] for r in panel.rows(mask)), mask)
 
     def test_implicit_options(self):
@@ -198,7 +198,7 @@ class XProControls(unittest.TestCase):
         for d, compiled in product(panel.MODELS, (False, True)):
             with self.subTest(device=d, compiled=compiled):
                 p = Bench(d, compiled)
-                items = (1, 2, 4) if compiled else (2, 4)
+                items = (1, 2, 4, 8) if compiled else (2, 4, 8)
                 last = p.first + len(items) - 1
                 self.assertEqual(p.key(0, 0, 0), last)
                 self.assertEqual(p.key(last, 0, 1), 0)
@@ -222,7 +222,7 @@ class XProControls(unittest.TestCase):
     def test_both_settings_paths(self):
         for d in panel.MODELS:
             p = Bench(d)
-            for cfn, flags in product((0, 1), range(8)):
+            for cfn, flags in product((0, 1), range(16)):
                 with self.subTest(device=d, flags=flags, cfn=cfn):
                     value = p.record(cfn, flags)
                     self.assertEqual(p.restore(value), (flags, cfn))

@@ -137,9 +137,10 @@ entry menu
 5:  movs r1,#89
     bl text
     adds r4,#16
-    subs r5,#4
+    subs r5,#3
     ldr r0,cfg_count
-    lsls r0,#2
+    movs r1,#3
+    muls r0,r1
     adds r0,r5
     cmp r0,#13
     bhi 3b
@@ -171,7 +172,8 @@ entry menu
     movs r1,#8
     adr r2,paused
     bl text
-5:  lsls r6,#2
+5:  movs r0,#3
+    muls r6,r0
     movs r0,#12
     subs r0,r6
     movs r1,#144
@@ -286,43 +288,44 @@ paused: .byte 17,24,21,13,255
 extended: .byte 1,68,1,0,2,4,255
 .balign 4
 .global cfg_rows
-cfg_rows: .space 48
+cfg_rows: .space 64
 
-/* Store a tagged triple plus its complement above C.Fn 0. Native 0/1
- * records read as defaults. Preserve the old representation for zero. */
+/* Native 0/1 and all previously issued words stay unchanged. For PIN
+ * replace the tagged complement (high nibble XOR flags = 15) with code
+ * 5. The two code families and an empty record differ in >= 2 bits. */
 encode:
     ldr r3,cfg_user
     ldrb r3,[r3]
-    movs r2,#7
-    ands r3,r2
-    beq 1f
-    eors r2,r3
+    cmp r3,#0
+    beq 2f
+    movs r2,#15
+    cmp r3,#8
+    blo 1f
+    subs r3,#8
+    movs r2,#5
+1:  eors r2,r3
     lsls r2,#4
-    adds r2,#128
     lsls r3,#1
     orrs r3,r2
     orrs r1,r3
-1:  bx lr
+2:  bx lr
 decode:
     ldr r3,cfg_user
     movs r1,#0
     strb r1,[r3]
-    cmp r0,#128
-    blo 1f
-    lsrs r1,r0,#1
+    lsls r1,r0,#28
+    lsrs r1,#29
     lsrs r2,r0,#4
     eors r2,r1
-    lsls r2,#29
-    movs r3,#7
-    lsrs r2,#29
-    cmp r2,#7
-    bne 1f
-    ands r1,r3
-    ldr r3,cfg_user
-    strb r1,[r3]
+    cmp r2,#15
+    beq 1f
+    cmp r2,#5
+    bne 2f
+    adds r1,#8
+1:  strb r1,[r3]
     movs r2,#1
     ands r0,r2
-1:  bx lr
+2:  bx lr
 
 entry ee_read
     push {r2,r3,lr}
@@ -495,6 +498,77 @@ maximum:
     bpl 1f
     movs r3,#80
 1:  pop {r0,r1,pc}
+/* PB14 feeds the hot shoe. Preserve the native fork on exit, and
+ * leave cable, test and auxiliary inputs on their own handlers. */
+entry shoe
+    ldr r1,cfg_user
+    ldrb r1,[r1]
+    cmp r1,#8
+    bhs 1f
+    cmp r0,#1
+    beq 9f
+    movs r0,#0
+9:  bx lr
+1:  push {r4-r6,lr}
+    ldr r2,cfg_gpio
+    ldr r2,[r2]
+    lsls r2,#17
+    bmi 8f
+    ldr r2,cfg_countdown
+    ldrb r2,[r2]
+    cmp r2,#0
+    bne 8f
+    ldr r2,cfg_sync
+    ldrb r2,[r2]
+    lsls r2,#27
+    bmi 8f
+    ldr r2,cfg_multi
+    ldrb r2,[r2]
+    lsls r2,#30
+    lsrs r2,#30
+    cmp r2,#2
+    beq 8f
+    ldr r5,cfg_settings
+    ldrb r2,[r5,#7]
+    cmp r2,#0
+    bne 8f
+    movs r6,#0
+    movs r4,#15
+    ldrb r2,[r5,#5]
+    cmp r2,#1
+    beq 2f
+    movs r6,#10
+    movs r4,#14
+2:  bl maximum
+    movs r0,#2
+    subs r5,#64
+3:  ldrb r2,[r5,r4]
+    cmp r2,#2
+    beq 6f
+    cmp r2,#1
+    bne 8f
+    adds r5,#16
+    ldrb r2,[r5,r4]
+    subs r5,#16
+    cmp r2,r3
+    bls 5f
+    cmp r2,#254
+    bne 8f
+    ldr r2,cfg_available
+    ands r2,r1
+    lsls r2,#29
+    bpl 8f
+5:  movs r0,#0
+6:  subs r4,#1
+    cmp r4,r6
+    bge 3b
+    pop {r4-r6,pc}
+8:  movs r0,#2
+    pop {r4-r6,pc}
+wordslot gpio
+wordslot countdown
+wordslot sync
+wordslot multi
 wordslot settings
 wordslot user
 wordslot available

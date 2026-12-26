@@ -1,4 +1,4 @@
-"""First-generation XPro C/N/S/F/O/P. Three explicit transmitter choices.
+"""First-generation XPro C/N/S/F/O/P. Output preferences and a separate center contact.
 
 The five DFU profiles and the raw P target have one glyph set, two settings
 serializers and distinct camera readers. Keep all three boundaries intact.
@@ -16,7 +16,7 @@ from .dot_font import LABEL_EXTRAS, menu_label, pack_columns
 F = 0x08000000
 BASE = F + 0x3000
 RAM = 0x20001ED0
-TX, LOW, OD = 1, 2, 4
+TX, LOW, OD, PIN = 1, 2, 4, 8
 BANK = 92 * 17 + 37 * 33
 FONT_SHA = "06e17e7048de38c7dd07d8a3281db6d59d1b79c114e45059a5041023ff1ee4bc"
 PACK_SIZE = 1472
@@ -47,6 +47,18 @@ MODELS = {
     "xprof": Sites(0xC2B6, (0x47D0, 0x4876, 0x49B2, 0x9592, 0x9636, 0x975E)),
     "xproo": Sites(0xC88E, (0x4C00, 0x4CA6, 0x4DE2, 0x99A6, 0x9A4A, 0x9B72)),
     "xprop": Sites(0xCBAA, (0x4828, 0x48CE, 0x4A0A, 0x99A6, 0x9A4A, 0x9B72)),
+}
+
+
+# Digital fork, digital branch, IRQ cleanup, camera state, MULTI,
+# and native contact countdown. PB14 uses a different GPIO bank on P.
+SHOE = {
+    "xproc": (0x7830, 0x7854, 0x7872, 0x79, 0x36, 0xCA),
+    "xpron": (0x71DA, 0x71F2, 0x720C, 0x5E, 0x26, 0x19),
+    "xpros": (0x72BA, 0x72D2, 0x72FC, 0x69, 0x28, 0x1B),
+    "xprof": (0x70D0, 0x70E8, 0x7162, 0x67, 0x2D, 0x1F),
+    "xproo": (0x750A, 0x7524, 0x759E, 0x5F, 0x24, 0x17),
+    "xprop": (0x705C, 0x7074, 0x70DC, 0x15E, 0x129, 0x11B),
 }
 
 
@@ -97,6 +109,7 @@ def rows(mask):
         (TX, "TTL TX", "STD", "LIN"),
         (LOW, "LOW", "OFF", "ON"),
         (OD, "OD", "OFF", "ON"),
+        (PIN, "PIN", "OFF", "ON"),
     ):
         if bit & mask:
             yield bytes([bit]) + _label(title, 7) + _label(off, 4) + _label(on, 4)
@@ -120,12 +133,11 @@ def install(spec, head, patches, options, rom, checking=False):
     first = 13 if did == "xpros" else 12
     tx = _MODEL_SPECS[did]["send_prop"]
     mask = (
-        TX * int(bool(opts.get("native_ttl", True)))
+        PIN
+        | TX * int(bool(opts.get("native_ttl", True)))
         | LOW * int(raw_p or bool(opts.get("unlock_1024", True)))
         | OD * int(raw_p or bool(opts.get("overdrive_11", True)))
     )
-    if not mask:
-        return
 
     def data(addr, n):
         if not BASE <= addr <= BASE + len(rom) - n:
@@ -239,7 +251,12 @@ def install(spec, head, patches, options, rom, checking=False):
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[name]), "ALL group boundary")
     pos = payload.OFFSETS["op_read_store"]
     code[pos : pos + 2] = bytes.fromhex(sigs[0][1][:4]) if not raw_p else b"\x00\xbf"
+    site, digital, end, sync, multi, bounce = SHOE[did]
     values = {
+        "gpio": 0x48000410 if raw_p else 0x50000410,
+        "sync": 0x20000000 + sync,
+        "multi": 0x20000000 + multi,
+        "countdown": 0x20000000 + bounce,
         "settings": settings,
         "screen": fb,
         "fb": fb,
@@ -280,14 +297,24 @@ def install(spec, head, patches, options, rom, checking=False):
         expect(addr, data(addr, len(body)), body, "Draw XPro columns")
     # The old column loop is now unreachable. Keep both literal pointers
     # at +84/+88 for firmware identification and for all adjacent renderers.
+    from .trigger_contact import dispatch
     from .trigger_sync import _T1Asm, bracket
 
     a = _T1Asm(draw + 12)
-    bracket(a, patches, did)
+    dispatch(a, patches, did, loc["shoe"], site, digital, end)
     sync, _ = a.finish()
     if len(sync) > 72 or (not checking and data(draw + 82, 2) != b"\xff\xbd"):
         raise ValueError("XPro camera wrapper exceeds retired glyph loop")
     expect(draw + 12, data(draw + 12, len(sync)), sync, "XPro camera wrapper")
+    tail = table + len(packed)
+    a = _T1Asm(tail)
+    bracket(a, patches, did, RAM)
+    guard, _ = a.finish()
+    if tail + len(guard) > font + BANK:
+        raise ValueError("XPro preparation exceeds bank")
+    expect(
+        tail, data(tail, len(guard)), guard, "XPro normal and high-speed preparation"
+    )
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "send")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)
     wrap(spec.xpro_cfn_ccw_max_addr if raw_p else down)

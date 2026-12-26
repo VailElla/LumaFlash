@@ -136,7 +136,7 @@ def bracket(a: _T1Asm, patches, name, contact=None):
             # synchronization state or preload an HSS command.
             a.ldr_lit(0, contact)
             a.ldrb_imm(0, 0)
-            if name.startswith("x2t"):
+            if not name.startswith("xpro2"):
                 a.emit16(0x0700)  # LSLS r0,#28 tests PIN
                 a.bcc("bmi", "pin_mode")
             else:

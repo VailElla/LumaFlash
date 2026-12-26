@@ -1,4 +1,4 @@
-"""Replay the physical switch, persistent record, PB2 input and live power poll."""
+"""Replay the physical switch, persistent record, PB2, PB14 and PE7 inputs and live power poll."""
 
 from __future__ import annotations
 
@@ -110,6 +110,90 @@ def x2trace(d, p):
     return sent, release
 
 
+# Entry of the B1 mode loop and end of the BC power loop.
+PRO_POLL = {
+    "xproc": (0xB3A4, 0xB43C),
+    "xpron": (0xAE7E, 0xAF16),
+    "xpros": (0xAE12, 0xAEAA),
+    "xprof": (0xAC70, 0xAD08),
+    "xproo": (0xAFD2, 0xB06A),
+    "xprop": (0xB094, 0xB12C),
+}
+
+
+def protrace(d, p):
+    from families.xpro_panel import RAM, SHOE
+    from verify_xpro_panel import Bench
+
+    board = Bench(d)
+
+    def select(value):
+        index = board.first + 3
+        board.key(index, 1, 1)
+        assert board.byte(RAM) == value
+        saved = board.record(1, board.byte(RAM))
+        assert board.restore(saved) == (value, 1)
+        assert not board.frames
+        unit = Shot(d, image(d), 0, (1, 2), 0)
+        unit.u.mem_write(RAM, bytes([board.byte(RAM)]))
+        return unit
+
+    unit = select(8)
+    u = unit.u
+    gpio = 0x48000411 if d == "xprop" else 0x50000411
+    # C additionally samples PB13 (high) before accepting PB14 low.
+    u.mem_write(gpio, b"\x20")
+    u.mem_write(unit.cfg - 48 + 10, bytes([p]))
+    first, end = PRO_POLL[d]
+    # Busy wait between the native property sends.
+    unit.stub(
+        {
+            "xproc": 0xE544,
+            "xpron": 0xCEF8,
+            "xpros": 0xCFCC,
+            "xprof": 0xD518,
+            "xproo": 0xD02C,
+            "xprop": 0xD34C,
+        }[d],
+        unit.ret,
+    )
+    current = 5 if d in ("xproc", "xpron") else 6
+    for i, v in [(current, 10), (11 - current, 14), (4, 10), (7, unit.cfg - 64)]:
+        _reg(u, i, v)
+    assert _run(u, F + first, F + end) == F + end
+    sent = [tuple(frame[1:]) for frame, *_ in unit.rx]
+    assert (10, 188, p) in sent and (11, 188, 255) in sent, (d, sent)
+    assert not any(b[2] == 179 for b, *_ in unit.rx)
+    _, _, _, shot, multi, countdown = SHOE[d]
+
+    def edge():
+        unit.rx.clear()
+        unit.interrupt()
+        return [b[1] for b, *_ in unit.rx]
+
+    for ptr, bad in (
+        (gpio, 96),
+        (unit.cfg + 7, 1),
+        (unit.cfg + 7, 2),
+        (unit.cfg - 54, 0),
+        (unit.cfg - 54, 2),
+        (0x20000000 + multi, 2),
+        (0x20000000 + shot, 26),
+    ):
+        original = bytes(u.mem_read(ptr, 1))
+        u.mem_write(ptr, bytes([bad]))
+        assert not edge(), (d, hex(ptr))
+        u.mem_write(ptr, original)
+    release = edge()
+    assert release == [9] and not edge(), (d, release)
+    assert u.mem_read(0x20000000 + countdown, 1) == b"\x0a"
+    u.mem_write(0x20000000 + countdown, b"\0")
+    assert edge() == release and not edge()
+    restored = select(0)
+    assert "d519" in restored.prepare(0, phase="last")
+    return sent, release
+
+
 def cases(d, p, rx):
     # A high-speed camera may still hold the independent PA5/PC4 input.
     # Exercise the real configuration even when no PB2/PE7 interrupt runs.
@@ -125,34 +209,19 @@ def cases(d, p, rx):
         assert not any(b[2] == 179 for b, *_ in x.rx)
         x.interrupt()
         assert not any(b[:1] == b"\xd5" for b, *_ in x.rx)
-    sent, cmd = (x2trace if d in X2T else shoe_trace)(d, p)
+    sent, cmd = (x2trace if d in X2T else protrace if d in PRO_POLL else shoe_trace)(
+        d, p
+    )
     frames = [bytes((169, *t)) for t in sent]
     packets = [bytes((213, v)) for v in cmd]
-    if len(packets) == 1:
-        from verify_hss import _byte, _Receiver, ad
-
-        receiver = _Receiver(rx, group=10, trace_regular=True)
-        off = _Receiver(rx, group=11, trace_regular=True)
-        for unit in (receiver, off):
-            for packet in frames:
-                assert unit.feed(packet) is None
-            ad._call(unit.u, unit.end, 0x0800FD80)
-        assert (
-            _byte(receiver.u, ad.RAM_M_POWER) == p
-            and _byte(off.u, ad.RAM_M_POWER) == 255
-        )
-        assert receiver.feed(packets[0]) == "REG" and receiver.gates == [True, False]
-        assert off.feed(packets[0]) is None and not off.gates
-        width = receiver.widths[0]
-    else:
-        width = receive(rx, frames, packets, p)
+    width = receive(rx, frames, packets, p)
     return dict(device=d, power=p, frames=sent, release=cmd, width=width)
 
 
 class KeyContact(unittest.TestCase):
     def test_shoe(self):
         rx = _image("ad200proii_mask")
-        for d, p in product((*X2T, *XPRO2), (30, 50, 70)):
+        for d, p in product((*X2T, *XPRO2, *PRO_POLL), (30, 50, 70)):
             with self.subTest(device=d, power=p):
                 cases(d, p, rx)
 

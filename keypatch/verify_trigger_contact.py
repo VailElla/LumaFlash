@@ -151,8 +151,9 @@ def receive(image, snapshot, release, level):
         assert unit.u.reg_read(PC) == unit.end
     assert h._byte(rx.u, h.ad.RAM_M_POWER) == level
     assert h._byte(off.u, h.ad.RAM_M_POWER) == 255
-    assert [rx.feed(copy) for copy in release] == ["REG", None]
-    assert [off.feed(copy) for copy in release] == [None, None]
+    assert len(release) in (1, 2)
+    assert [rx.feed(copy) for copy in release] == ["REG"] + [None] * (len(release) - 1)
+    assert [off.feed(copy) for copy in release] == [None] * len(release)
     assert not off.gates and rx.gates == [True, False]
     return rx.widths[0]
 
