@@ -1492,7 +1492,7 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
 
 
 def _regular_gate():
-    """Filter a second radio copy only when the first reached normal output.
+    """Filter repeated main requests before a normal pulse or a Multi train.
 
     D5 09 and 19 have no counter in a standard short packet. A new
     addressed preparation always wins. Otherwise remember command, group,
@@ -1501,6 +1501,21 @@ def _regular_gate():
     """
     a = _ThumbAsm(REGULAR_GATE, proii_fonts.ICON_END)
     a.push([0, 1, 2, 3, 4, 5])
+    a.movs(4, 0)
+    a.b16("command")
+    # 1A156 calls the first pulse once per received packet. The
+    # subsequent timer interrupts must never go through this filter.
+    a.label("multi")
+    a.push([0, 1, 2, 3, 4, 5])
+    a.movs(4, 1)
+    a.ldr_lit(0, 0x20000042)
+    a.ldrb_i(1, 0)
+    a.cmp_i(1, 10)
+    a.bcc16("ne", "copy")
+    a.ldrh_i(1, 0, 12)
+    a.cmp_i(1, 0)
+    a.bcc16("eq", "copy")
+    a.label("command")
     a.ldr_lit(0, 0x20000155)
     a.ldrb_i(2, 0)
     a.cmp_i(2, 0xD5)
@@ -1530,13 +1545,17 @@ def _regular_gate():
     a.str_i(2, 0)
     a.str_i(1, 0, 4)
     a.label("other")
+    a.cmp_i(4, 0)
     a.pop([0, 1, 2, 3, 4, 5])
+    a.bcc("ne", 0x08019EB4)
     a.b(0x08019A88)
     a.label("copy")
+    a.cmp_i(4, 0)
     a.pop([0, 1, 2, 3, 4, 5])
     # Follow the real no-output path, including the command clear.
-    a.b(0x08019BB2)
-    return a.build()[0]
+    a.bcc("eq", 0x08019BB2)
+    a.bx_lr()
+    return a.build()
 
 
 def _receiver_menu(upper, main):
@@ -3068,7 +3087,10 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
 
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
-    resolved.append((REGULAR_GATE, _regular_gate(), "Normal lamp burst filter"))
+    gate, starts = _regular_gate()
+    resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
+    resolved.append((0x0801A156, _t_b_w(0x0801A156, starts["multi"], link=True),
+                     "Filter radio copies before starting a Multi train"))
     meta["labels_rx"] = choices
     # 4A. 独立 KEY、TTL RX 与原有菜单
     resolved.extend([

@@ -1,0 +1,155 @@
+"""Native RF main, TIM6 and GPIO. Timer counts are not photometry."""
+
+import unittest
+from itertools import product
+
+import verify_hss as h
+from unicorn.arm_const import UC_ARM_REG_PC as PC
+from verify_panel_ui import _image
+
+R = 0x20000000
+TIM6 = 0x40001000
+
+
+class Train:
+    def __init__(self, image, group=10, ready=1, rx=None):
+        self.r = rx or h._Receiver(image, group=group, ready=ready, trace_regular=True)
+        self.u = u = self.r.u
+        u.mem_map(0xE000E000, 0x1000)
+        # Native handle used by the stop command before the first start.
+        u.mem_write(R + 0x924, (R + 0xE300).to_bytes(4, "little"))
+        self.irq = self.read(h.ad.DEVICE["base"] + 4 * (16 + 54)) & ~1
+
+    def read(self, a, n=4):
+        return int.from_bytes(self.u.mem_read(a, n), "little")
+
+    def feed(self, *frames):
+        for f in frames:
+            self.r.feed(bytes.fromhex(f) if isinstance(f, str) else f)
+
+    def calculate(self):
+        h.ad._call(self.u, self.r.end, 0x0800FD80)
+        assert self.u.reg_read(PC) == self.r.end
+
+    def prepare(self, times, hz, level=45):
+        self.feed(
+            "a950b300",
+            "a950c003",
+            "a950b102",
+            f"a90abd{level:02x}",
+            "a90bbdff",
+            f"a950be{times:02x}",
+            f"a950bf{hz:02x}",
+            "a950b402",
+        )
+        self.calculate()
+
+    def step(self):
+        if not self.read(TIM6) & 1:
+            return False
+        self.u.mem_write(TIM6 + 16, (1).to_bytes(4, "little"))
+        h.ad._call(self.u, self.r.end, self.irq)
+        assert self.u.reg_read(PC) == self.r.end
+        return True
+
+    def finish(self):
+        for _ in range(91):
+            if not self.step():
+                break
+        else:
+            raise AssertionError("missing timer stop")
+        assert self.r.gates == [True, False] * len(self.r.widths)
+        assert all(self.r.widths)
+        return self.r.widths[:]
+
+    def result(self):
+        widths = self.finish()
+        return dict(
+            times=self.read(R + 6, 1),
+            hz=self.read(R + 7, 1),
+            level=self.read(R + 17, 1),
+            prescaler=self.read(TIM6 + 40) + 1,
+            period=self.read(TIM6 + 44) + 1,
+            widths=widths,
+        )
+
+
+def traces(image):
+    for n, hz, p, copies in product((1, 2, 5, 9), (1, 7, 20, 99), (40, 60, 80), (1, 3)):
+        unit = Train(image)
+        unit.prepare(n, hz, p)
+        assert not unit.r.gates
+        unit.feed(*(["d519"] * copies))
+        yield dict(requested=n, frequency=hz, power=p, copies=copies, **unit.result())
+
+
+def check(rows):
+    assert len(rows) == 96
+    for r in rows:
+        assert r["times"] == r["requested"] == len(r["widths"]), r
+        assert r["hz"] == r["frequency"] and r["level"] == r["power"], r
+        assert len(set(r["widths"])) == 1, r
+        if r["times"] > 1:
+            assert r["prescaler"] == 1680 and r["period"] == 50000 // r["hz"], r
+
+
+class Multi(unittest.TestCase):
+    def test_train(self):
+        check(list(traces(_image("ad200proii_mask"))))
+
+    def test_preflash_and_auxiliary_short_commands(self):
+        image = _image("ad200proii_mask")
+        for mode in (0, 1, 2):
+            unit = Train(image)
+            unit.feed("a950b300", f"a90ab10{mode}", "a950c003", "a950b92a", "a950b403")
+            self.assertFalse(unit.r.gates)
+            unit.feed("a950b401")
+            self.assertEqual(unit.r.gates, [True, False] if not mode else [])
+            before = unit.r.gates[:]
+            unit.feed("d521", "d51a")
+            self.assertEqual(unit.r.gates, before)
+
+    def test_cancel_rearm_and_protection(self):
+        image = _image("ad200proii_mask")
+        for cmd in ("d519", "d509"):
+            unit = Train(image)
+            unit.prepare(5, 7)
+            unit.feed(cmd, cmd)
+            self.assertEqual(len(unit.r.widths), 1)
+            self.assertTrue(unit.step())
+            unit.feed("d521")
+            self.assertEqual(len(unit.finish()), 2)
+            unit.prepare(3, 10, 70)
+            unit.feed(cmd, cmd)
+            widths = unit.finish()
+            self.assertEqual(len(widths), 5)
+            self.assertLess(widths[2], widths[0])
+            for group, ready, level in (
+                (11, 1, 60),
+                (10, 0, 60),
+                (10, 1, 255),
+                (10, 1, 60),
+            ):
+                u = Train(image, group, ready)
+                u.prepare(5, 20, level)
+                if (group, ready, level) == (10, 1, 60):
+                    u.u.mem_write(R + 0x4E, b"\0\0")
+                u.feed(cmd)
+                self.assertFalse(u.r.gates)
+                self.assertFalse(u.step())
+            unit = Train(image)
+            unit.prepare(6, 10)
+            unit.feed(cmd)
+            unit.u.mem_write(R + 0x48, b"\0")
+            self.assertEqual(len(unit.finish()), 1)
+
+    def test_receiver_boundaries(self):
+        image = _image("ad200proii_mask")
+        for n, hz, want in [(0, 0, (1, 1)), (255, 255, (90, 99))]:
+            t = Train(image)
+            t.prepare(n, hz)
+            self.assertEqual((t.read(R + 6, 1), t.read(R + 7, 1)), want)
+
+
+if __name__ == "__main__":
+    unittest.main()
