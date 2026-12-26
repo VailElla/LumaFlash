@@ -51,23 +51,6 @@ receiver:
     adr r5, txt_low
     lsrs r4, #1
     bl pair
-    /* A saved out-of-range remote M setting remains suspended. */
-    lsls r0, r4, #31
-    bne long_menu
-    ldr r0, =power
-    movs r1, #3
-1:  ldrb r2, [r0,r1]
-    subs r2, #44
-    cmp r2, #16
-    bls warn
-    subs r1, #1
-    bne 1b
-    b long_menu
-warn:
-    adr r5, txt_hld
-    movs r7, #34
-    bl word
-long_menu:
     movs r6, #5
     b pin_row
 short_menu:
@@ -149,8 +132,6 @@ txt_rx: .ascii "RX AUTSTD"
 .balign 4
 txt_low: .ascii "LOWOFFON "
 .balign 4
-txt_hld: .ascii "HLD"
-.balign 4
 txt_pin: .ascii "PINOFFON "
 .balign 4
 .ltorg
@@ -184,7 +165,33 @@ toggle:
     ldrb r2, [r4]
     eors r2, r3
     strb r2, [r4]
-    cmp r3, #2
+    cmp r3, #4
+    bne 3f
+    tst r2, r3
+    bne edited
+    /* Keep the local head and the TTL rows unchanged. Both the
+       displayed level and its whole-stop base use six ticks per EV. */
+    ldr r0, =role
+    ldrb r1, [r0]
+    cmp r1, #3
+    bne edited
+    subs r0, #47  /* role - 47 = mode array at 0x20000402 */
+    movs r1, #3
+1:  ldrb r2, [r0,r1]
+    cmp r2, #1
+    bne 2f
+    adds r3, r0, r1
+    ldrb r2, [r3,#11]
+    subs r2, #43
+    cmp r2, #17
+    bhi 2f
+    movs r2, #42
+    strb r2, [r3,#11]
+    strb r2, [r3,#15]
+2:  subs r1, #1
+    bne 1b
+    b edited
+3:  cmp r3, #2
     bne edited
     movs r2, #0
     strb r2, [r4,#4]
@@ -386,17 +393,19 @@ check_m:
     bne send
     cmp r2, #100
     bhi off
-    cmp r2, #70
-    bls send
-    movs r2, #70
-    b modify
+    b 1f
 single:
-    cmp r2, #100
+    cmp r2, #130
     bhi off
-    cmp r2, #70
-    bls send
     lsls r3, #29
-    bmi send
+    bpl 1f
+    movs r3, #100
+    b 2f
+1:  movs r3, #70
+2:  cmp r2, r3
+    bls send
+    mov r2, r3
+    b modify
 off:
     movs r2, #255
 modify:

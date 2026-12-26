@@ -287,7 +287,7 @@ class X1T(unittest.TestCase):
                     self.assertEqual(q.render(row), off)
                     if bit > 1:
                         q.set(panel.RAM + 1, bit)
-                        self.assertNotEqual(q.render(row), off)
+                        self.assertEqual(q.render(row), off)
                         q.set(panel.RAM + 1, 0)
                 self.assertEqual(len(names), len(active))
 
@@ -299,7 +299,6 @@ class X1T(unittest.TestCase):
                     q.set(panel.RAM, mask)
                     q.set(q.settings + 5, native)
                     limit = 60 if mask & 2 else (48 if native else 42)
-                    q.set(panel.RAM + 1, 6)
                     self.assertEqual(q.dial(2, True), 0)
                     self.assertEqual(q.byte(panel.RAM + 1), 0)
                     self.assertEqual(q.dial(0, True), 254 if mask & 4 else 0)
@@ -360,6 +359,22 @@ class X1T(unittest.TestCase):
                                     [first + row],
                                 )
 
+    def test_toggle_clamps_ticks_without_enabling_a_group(self):
+        for d, native in product(PROFILES, (0, 1)):
+            with self.subTest(device=d, native=native):
+                q = Controller(d)
+                q.set(q.settings + 5, native)
+                q.set(panel.RAM, 6)
+                q.uc.mem_write(q.power - 12, bytes([1, 1, 1, 1, 0, 6]))
+                q.uc.mem_write(q.power, bytes([60, 60, 254, 40, 60, 254]))
+                q.edit(q.first + 1, "dec")
+                floor = 48 if native else 42
+                self.assertEqual(q.uc.mem_read(q.power, 6), bytes([60, floor, 254, 40, 60, 254]))
+                q.edit(q.first + 2, "dec")
+                self.assertEqual(q.uc.mem_read(q.power, 6), bytes([60, floor, 0, 40, 60, 254]))
+                self.assertEqual(q.uc.mem_read(q.power - 12, 6), bytes([1, 1, 1, 1, 0, 6]))
+                self.assertFalse(q.frames)
+
     def test_bc_bd_limits_and_group_addresses(self):
         for d in PROFILES:
             q = Controller(d)
@@ -371,15 +386,13 @@ class X1T(unittest.TestCase):
                     limit = 100 if mask & 2 else (80 if native else 70)
                     for v in (0, 70, 71, 80, 81, 100, 101, 128, 253, 254, 255):
                         q.call(q.tx, 80 if cmd == 189 else 4, cmd, v)
-                        ok = v <= limit or (cmd == 188 and mask & 4 and v == 254)
-                        self.assertEqual(
-                            q.frames[-1],
-                            (169, 80 if cmd == 189 else 15, cmd, v if ok else 255),
-                        )
-                    held = (0 if mask & 2 else 2) | (
-                        4 if cmd == 188 and not mask & 4 else 0
-                    )
-                    self.assertEqual(q.byte(panel.RAM + 1), held)
+                        want = v if v <= limit else 255
+                        if cmd == 188 and v <= 130:
+                            want = min(v, limit)
+                        elif cmd == 188 and v == 254:
+                            want = 254 if mask & 4 else 0
+                        self.assertEqual(q.frames[-1], (169, 80 if cmd == 189 else 15, cmd, want))
+                    self.assertEqual(q.byte(panel.RAM + 1), 0)
 
 
 if __name__ == "__main__":

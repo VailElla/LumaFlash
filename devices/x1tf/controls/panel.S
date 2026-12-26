@@ -46,13 +46,7 @@ page:
     beq done
 1:  ldr r0,cfg_state
     ldrb r1,[r4]
-    ldrb r2,[r0,#1]
-    tst r2,r1
-    beq 2f
-    movs r0,#0xe6
-    movs r5,#0xa1
-    b 4f
-2:  ldrb r0,[r0]
+    ldrb r0,[r0]
     tst r0,r1
     beq 3f
     adds r4,#2
@@ -140,11 +134,33 @@ toggle:
     ldrb r2,[r1]
     eors r2,r0
     strb r2,[r1]
-    ldrb r2,[r1,#1]
-    bics r2,r0
-    strb r2,[r1,#1]
     cmp r0,#1
     beq 2f
+    /* Manual A-E use six UI ticks per stop, independent of the Multi
+     * row at index zero. Neither TTL nor disabled rows are edited. */
+    bl limits
+    ldr r0,cfg_modes
+    movs r2,#5
+4:  ldrb r1,[r0,r2]
+    cmp r1,#1
+    bne 5f
+    adds r0,#12
+    ldrb r1,[r0,r2]
+    cmp r1,#254
+    bne 6f
+    lsls r5,r4,#29
+    bmi 7f
+    movs r1,#0
+    b 8f
+6:  cmp r1,#60
+    bhi 7f
+    cmp r1,r3
+    bls 7f
+    mov r1,r3
+8:  strb r1,[r0,r2]
+7:  subs r0,#12
+5:  subs r2,#1
+    bne 4b
     bl invalidate
 2:  add sp,#28
     pop {r3-r7,pc}
@@ -259,11 +275,6 @@ limits:
 /* R0 = request, R1 = direction, R2 = Multi mode. Preserve normal 1/1. */
 entry step
     push {r3-r5,lr}
-    /* An explicit edit dismisses the hold message. A later out-of-range
-     * group will set it again on transmission. */
-    ldr r3,cfg_state
-    movs r4,#0
-    strb r4,[r3,#1]
     bl limits
     cmp r0,#254
     beq 3f
@@ -375,35 +386,29 @@ check_manual:
 skip:
     pop {r0-r5,pc}
 manual:
-    cmp r2,#255
-    beq emit
     cmp r2,#254
     bne 1f
     cmp r1,#0xbc
     bne off
     lsls r4,#29
     bmi emit
-    movs r2,#4
-    b hold
-1:  cmp r2,#100
+    movs r2,#0
+    b store
+1:  cmp r2,#130
     bhi off
-    /* UI limits are whole stops. Compare in tenths of a stop. */
-    cmp r2,#70
+    /* floor(ticks*107/64) is exactly 70/80/100 for limits 42/48/60. */
+    movs r0,#107
+    muls r0,r3
+    lsrs r0,#6
+    cmp r2,r0
     bls emit
-    cmp r3,#60
-    beq emit
-    cmp r3,#42
-    beq 2f
-    cmp r2,#80
-    bls emit
-2:  movs r2,#2
-hold:
-    ldr r0,cfg_state
-    ldrb r1,[r0,#1]
-    orrs r1,r2
-    strb r1,[r0,#1]
+    cmp r1,#0xbc
+    bne off
+    mov r2,r0
+    b store
 off:
     movs r2,#255
+store:
     strb r2,[r5,#3]
 emit:
     ldr r0,cfg_radio

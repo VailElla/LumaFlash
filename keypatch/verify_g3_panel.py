@@ -189,17 +189,21 @@ class G3(unittest.TestCase):
             b.menu(9)
             self.assertEqual(b.byte(R + 0x1039), 2 if ar else 0)
             b.set(POWER + 2, 60)
-            held = b.page(12)
+            before = b.page(12)
             b.set(POWER + 2, 42)
-            normal = b.page(12)
-            self.assertEqual(held != normal, low)
-            self.assertTrue(
-                all(
-                    i // 160 in (6, 7) and 10 <= i % 160 <= 34
-                    for i, (a, c) in enumerate(zip(held, normal))
-                    if a != c
-                )
-            )
+            self.assertEqual(b.page(12), before)
+
+    def test_low_clamps_manual_rows_only(self):
+        b = Bench()
+        b.set(PREF, 4)
+        b.set(R + 0x431, 3)
+        b.uc.mem_write(R + 0x402, bytes((1, 1, 0, 1)))
+        b.uc.mem_write(POWER, bytes([60, 58, 60, 255] + [42] * 4))
+        b.menu(13)
+        self.assertEqual(b.byte(PREF), 0)
+        self.assertEqual(b.uc.mem_read(POWER, 8), bytes([60, 42, 60, 255] + [42] * 4))
+        self.assertEqual(b.uc.mem_read(R + 0x402, 4), bytes([1, 1, 0, 1]))
+        self.assertFalse(b.frames)
 
     def test_native_records_and_reset(self):
         b = Bench()
@@ -246,10 +250,10 @@ class G3(unittest.TestCase):
                     self.assertEqual(b.send(g, k, 98), expected)
                 for k, v in product((188, 189), (0, 68, 70, 73, 100, 101, 254, 255)):
                     out = v
-                    if v > 100 or (k == 188 and v > 70 and not pref & 4):
-                        out = 255
-                    elif k == 189:
-                        out = min(v, 70)
+                    if k == 188:
+                        out = min(v, 100 if pref & 4 else 70) if v <= 130 else 255
+                    else:
+                        out = min(v, 70) if v <= 100 else 255
                     self.assertEqual(b.send(g, k, v), [(169, addr, k, out)])
 
     def test_dial_limits(self):
