@@ -593,6 +593,11 @@ entry prep0
 entry prep1
     ldr r3,cfg_entry1
     b prepare
+/* Both C revisions place the Multi routine 220 bytes after M. */
+entry prep3
+    ldr r3,cfg_entry2
+    adds r3,#220
+    b prepare
 entry prep2
     ldr r3,cfg_entry2
 prepare:
