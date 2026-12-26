@@ -43,6 +43,15 @@ class Shooting(unittest.TestCase):
                 ):
                     with self.assertRaises(ValueError):
                         n.configure(conf)
+                if d in catalog.X5:
+                    part = next(
+                        c
+                        for c in n.profile["identity"]["components"]
+                        if c["mount"] == "S"
+                    )
+                    act(n, "x5_connect", sha256=part["sha256"])
+                    self.assertFalse(frames(n, "contact_fire"))
+                    self.assertTrue(act(n, "x5_sync")["dock"]["confirmed"])
                 self.assertFalse(frames(n, "contact_fire", closed=False))
                 self.assertFalse(frames(n, "contact_fire", ready=False, closed=True))
                 self.assertFalse(frames(n, "contact_fire", closed=True))

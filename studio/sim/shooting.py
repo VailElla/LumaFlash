@@ -9,6 +9,7 @@ from fractions import Fraction
 import exposure
 import feature_catalog as catalog
 import ttl_groups
+import x5_link
 
 from . import protocol as wire
 
@@ -114,9 +115,7 @@ def sync_groups(node, *, include_off=True):
         profile = limits(node)
         if not profile:
             raise ValueError("请先选择配对卡口或 X5 子镜像")
-        layout = (
-            "ABC" if node.device_id == "it32_wz" and profile["mount"] != "C" else "ABCD"
-        )
+        layout = x5_link.groups(node.device_id, profile["mount"])
     elif node.device_id == "v860iin_g3":
         layout = "ABC"
     return [
@@ -701,10 +700,14 @@ def dispatch(node, act, p):
                 raise ValueError("触点状态必须是布尔值")
             was_down = node.contact_down
             node.contact_down = p["closed"]
+            if node.dock and node.dock.attached:
+                node.dock.closed = node.contact_down
             if not node.contact_down:
                 return _ignored(act, "open")
             if was_down:
                 return _ignored(act, "duplicate")
+        if node.dock and not node.dock.ready(node):
+            return _ignored(act, "unconfirmed")
         edge = _ready(node, p, remote=remote, local=local)
         return _dispatch(node, act, p, edge, node.sync_mode, kind="center")
     if act == "contact_fire":

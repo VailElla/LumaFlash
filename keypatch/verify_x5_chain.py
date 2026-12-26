@@ -10,6 +10,8 @@ from __future__ import annotations
 import unittest
 from typing import NamedTuple
 
+import target_identity
+import x5_link
 import verify_direct_ev as ev
 import verify_hss as h
 from families.it32_panel_code import MODULES
@@ -277,6 +279,10 @@ class DockChain(unittest.TestCase):
                     for p in (30, 50, 70):
                         with self.subTest(d=d, i=i, role=role, p=p):
                             body, shoe, frame, timer = combined(d, i, im, role, p)
+                            part = target_identity.identify(m.DEVICE)["components"][i]
+                            request = x5_link.Request(part["sha256"], frame[9], frame[7], frame[6],
+                                                      tuple(body.u.mem_read(STATUS + 8, 4)))
+                            self.assertTrue(request.accepts(bytes(shoe.bus[1:])))
                             updates = shoe.tick(True)
                             short, local = shoe.edge()
                             self.assertEqual(local, [])

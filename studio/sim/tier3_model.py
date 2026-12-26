@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import shooting
+from . import shooting, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -309,6 +309,7 @@ class BaseSimNode:
         self.shifted_groups = False
         self.mount = None
         self.x5_sha256 = None
+        self.dock = x5.Dock() if self.device_id in catalog.X5 else None
         self.selected_groups = list(shooting.PICKER if self.gr_enabled else TRIGGER_GROUPS)
         self.archived_groups = []
         self.group_draft = None
@@ -715,6 +716,8 @@ class BaseSimNode:
             "toggle_modeling",
             "reset",
         ]
+        if self.dock and self.firmware_mode == "patched":
+            acts.extend(x5.ACTIONS)
         if self.wireless_mode == "RX" and self.device_id in catalog.RX:
             acts.append("receive_preparation")
         if self.profile.get("is_touch"):
@@ -768,6 +771,8 @@ class BaseSimNode:
             self._ar_tx.tx_id = self.tx_id
             if cfg.get("atk_alarm") is False:
                 self._ar_rx.clear_alarm()
+            if self.dock and not self.dock.ready(self):
+                self.dock.confirmed = None
             self._on_config_applied(rebuild_needed)
             return rebuild_needed
 
@@ -1047,6 +1052,12 @@ class BaseSimNode:
         result: dict[str, Any] = {"action": act}
 
         with self._lock:
+            if act in x5.ACTIONS:
+                if not self.dock:
+                    raise ValueError("当前设备不支持 X5")
+                outcome = self.dock.perform(self, act, p)
+                self.last_event = {"kind": "action", "action": act, "result": outcome["result"]}
+                return outcome
             if act in ("preview_groups", "confirm_groups", "cancel_groups"):
                 result.update(self._group_selection(act, p))
             elif act == "receive_preparation":
@@ -1651,6 +1662,11 @@ class BaseSimNode:
             else:
                 raise ValueError("不支持的动作: %s" % act)
 
+            if self.dock:
+                if act in ("power_cycle", "reboot_node", "reset"):
+                    self.dock.reset()
+                elif not self.dock.ready(self):
+                    self.dock.confirmed = None
             if act in ("set_group_power","set_power","power_up","power_down","all_power_step","set_multi_params"):
                 self.meter.cancel()
             self.last_event = {
@@ -2039,6 +2055,7 @@ class BaseSimNode:
                 "ttl_receive": self.ttl_receive,
                 "mount": self.mount,
                 "x5_sha256": self.x5_sha256,
+                "x5_link": self.dock.snapshot(self) if self.dock else None,
                 "three_group_limit": self.three_group_limit,
                 "shifted_groups": self.shifted_groups,
                 "shoot_mode": self.shoot_mode,

@@ -534,13 +534,14 @@ class StudioSimManager:
 
         frames: list[dict[str, Any]] = []
         tx_burst = out.get("tx_burst") or []
+        sender = out.get("transmitter", node)
         if tx_burst:
             with self._lock:
                 all_nodes = list(self._nodes.values())
             for item in tx_burst:
                 frame = self.bus.broadcast(
-                    node,
-                    channel=node.channel,
+                    sender,
+                    channel=sender.channel,
                     sync=item["sync"],
                     payload=item["payload"],
                     nodes=all_nodes,
