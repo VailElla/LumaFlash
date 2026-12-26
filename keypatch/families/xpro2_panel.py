@@ -116,6 +116,7 @@ def size(spec):
 
 def install(spec, patches, linear, floor, boost):
     from .trigger_cm0_m4 import _XPRO2_PRESET_LOAD_BL, _t_bl
+    from .trigger_contact import XPRO2, shoe
 
     name = spec.device_id
     loads, saves, resets, packs, (boot, display), steps, flash, (line, scratch) = SITES[
@@ -178,8 +179,9 @@ def install(spec, patches, linear, floor, boost):
         spec.xpro_ch_addr + 4,
         0 if c else R + scratch,
         LIMIT - 20,
+        R + XPRO2[name][3],
     ]
-    table = struct.pack("<31I", *items)
+    table = struct.pack("<32I", *items)
     callers = struct.pack("<5I", *(shutter + [0] * (5 - len(shutter))))
     patches.append((LIMIT - 20, b"\xff" * 20, callers, "XPro II camera events"))
 
@@ -335,6 +337,7 @@ def install(spec, patches, linear, floor, boost):
     a.emit16(0x9903)  # D5 caller LR
     a.bl(controls["panel_fire"])
     a.pop(0x101)
+    shoe(a, patches, name, controls["panel_shoe"], *XPRO2[name][:3])
     stubs = a.finish()[0]
     if HELPERS + len(stubs) > LIMIT - 20:
         raise ValueError("XPro II helper region full")

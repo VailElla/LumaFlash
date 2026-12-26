@@ -8,11 +8,17 @@ import unittest
 from pathlib import Path
 
 from families import xpro2_panel as panel
+from families.trigger_contact import XPRO2
 from families.xpro2_panel import METER, PAGES, SHUTTER, SITES, STATE
 from families.xpro2_panel_code import CODE, ENTRIES, SHA256, SOURCE_SHA256
 from trigger_usb_hid import USB_HID_SPECS
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_PRIMASK,
+    UC_ARM_REG_SP,
+)
 from verify_hss import _original
 from verify_shoot_trigger import F, R, _cpu, _reg, _shoot
 
@@ -217,6 +223,91 @@ class Board:
         self.run(F + pos - 2, end=F + pos + 4)
 
 
+# PE7 is the camera. PE11 / the cable and TEST have separate callers.
+# Entry of the native per-group change loop, I/O wait functions only.
+_SHOE = {
+    "xpro2n": (0xF87A, (0xBF98,)),
+    "xpro2s": (0xFA26, (0xC264, 0x131E4)),
+    "xpro2c": (0xFD62, (0xC3A8, 0x14DE0)),
+    "xpro2l": (0xF6C6, ()),
+    "xpro2f": (0xF792, ()),
+    "xpro2o": (0xF2DA, ()),
+}
+
+
+def shoe_trace(d, power):
+    b = Board(d)
+    # Bootstrap the native bound for LEGACY HOTSHOE, not PC JACK.
+    b.write(b.wide + 8, 1)
+    seen = []
+    b.stub(USB_HID_SPECS[d].d5_fn, lambda u, *_: seen.append(_reg(u, 0)))
+    for wait in _SHOE[d][1]:
+        b.stub(F + wait, b.noop)
+
+    def choose(value):
+        b.write(b.menu_state, [1, 0, 7])
+        b.run(b.set)
+        b.run(b.cw)
+        b.run(b.set)
+        b.write(b.menu_state, 0)
+        assert b.get(b.cfg + 7) == value
+        b.call(b.packs[-1], SCRATCH, 85, 170)
+        b.write(b.cfg + 7, 1 - value)
+        b.call(b.boot, SCRATCH)
+        assert b.get(b.cfg + 7) == value and b.get(b.cfg + 9) == 0
+
+    b.write(b.mode + 10, [1, 2, 2, 2, 2])
+    b.write(b.power + 10, power)
+    choose(1)
+    entry = int.from_bytes(b.data(b.s.base + 4 * 23, 4), "little") & ~1
+
+    def edge(high=0):
+        b.write(0x48001010, high)
+        b.write(0x40010414, [128, 0, 0, 0])
+        seen.clear()
+        b.run(entry)
+        assert not b.u.reg_read(UC_ARM_REG_PRIMASK)
+        return [x for x in seen if x != 33]
+
+    assert not seen
+    if d == "xpro2o":
+        # The board's own three-tick settling time after SET.
+        assert not edge()
+        for _ in range(3):
+            b.run(F + 0x131B2, end=F + 0x131BE)
+    assert not edge(128)
+    base = F + _SHOE[d][0]
+    b.radio.clear()
+    b.run(base, 0, 0, 0, 0, 10, 15, 15, 10, end=base + 0x76)
+    sent = b.radio[:]
+    assert (10, 188, power) in sent and (11, 188, 255) in sent, (d, sent)
+    for addr, val in (
+        (b.cfg + 5, 1),
+        (b.cfg + 5, 2),
+        (b.mode + 10, 0),
+        (b.mode + 10, 2),
+        (R + XPRO2[d][-1], 2),
+        (R + METER[d][-2], METER[d][-1]),
+    ):
+        original = b.get(addr)
+        b.write(addr, val)
+        assert not edge(), (d, hex(addr))
+        b.write(addr, original)
+    b.write(b.tick, struct.pack("<I", 0xFFFFFFFE))
+    release = edge()
+    assert release == [9, 9] and not edge(), (d, release)
+    b.write(b.tick, struct.pack("<I", 5))
+    assert edge() == release and not edge()
+    choose(0)
+    assert not seen
+    b.write(b.mode + 11, 0)
+    b.prepare(0)
+    assert any(g == 11 and k == 185 for g, k, v in b.radio)
+    b.fire()
+    assert b.get(STATE + 41) == 2
+    return sent, release
+
+
 class Controls(unittest.TestCase):
     def test_code_and_layout(self):
         here = Path(__file__).resolve().parents[1] / "devices/xpro2c/controls"
@@ -237,6 +328,15 @@ class Controls(unittest.TestCase):
             self.assertLessEqual(
                 load(d).SPEC.base + load(d).SPEC.image_size, panel.PROFILE
             )
+
+    def test_legacy_shoe_irq(self):
+        for d in XPRO2:
+            for p in (30, 50, 70):
+                with self.subTest(model=d, power=p):
+                    sent, pulse = shoe_trace(d, p)
+                    self.assertIn((10, 188, p), sent)
+                    self.assertIn((11, 188, 255), sent)
+                    self.assertEqual(pulse, [9, 9])
 
     def test_native_menu_set_and_wrap(self):
         for d in SITES:

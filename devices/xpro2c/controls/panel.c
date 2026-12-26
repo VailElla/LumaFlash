@@ -15,7 +15,7 @@ struct Profile {
     u32 config, cursor, frame, glyph, menu, pack, unpack, reset, step;
     u32 erase, unlock, program, lock, settle, pages;
     u32 zoom, build, floor, last, ttl, brand, bias, bias_hs;
-    u32 ticks, begin, end, sync, sync_mask, group_mode, muted, shutter;
+    u32 ticks, begin, end, sync, sync_mask, group_mode, muted, shutter, multi;
 };
 #define P ((const struct Profile *)0x08018800u)
 _Static_assert(sizeof(*P) <= 128, "profile overflow");
@@ -54,10 +54,11 @@ struct Reading {
 struct State {
     u8 ready, flags, note, slot;
     u16 hold;
-    u8 phase, reserved;
+    u8 phase, fired_once;
     u32 changed, staged;
     struct Reading draft, completed;
     u16 target, last_target;
+    u32 fired;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
@@ -215,10 +216,10 @@ void panel_banner(void) {
     unsigned n = S->note;
     if (NOW - S->changed > 1400) S->note = n = 0;
     if (!n && S->hold) n = HELD;
-    if (!n || n > HELD) return;
+    if (!n || n > HELD + 1) return;
     if (B(P->cursor - 2) == 1 && n == HELD) return;
     static const char *const label[] = {"", "SAVED", "LOADED", "EMPTY", "CHECK GROUP",
-                                       "SAVE ERROR", "RETRY TTL", "POWER HOLD"};
+                                       "SAVE ERROR", "RETRY TTL", "POWER HOLD", "M ONE ONLY"};
     fill((volatile void *)(P->frame + 16 * 144), 288, 0);
     text(17, 6, label[n]);
     if (n <= EMPTY && S->slot < 5) {
@@ -270,7 +271,35 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
         p->mask |= BIT(i);
     }
 }
+/* The dedicated PE7 interrupt has already woken the board. The original
+ * low-level confirmation and assertion of the PC output remain downstream.
+ * A manual shutter must not consume a pending TTL conversion. */
+unsigned panel_shoe(void) {
+    if (CFG(7) != 1) return 0;
+    if (S->ready != READY || (W(0x48001010) & BIT(7))) return 2;
+    S->phase = 0;
+    if (S->fired_once && NOW - S->fired < 4) return 2;
+    if (CFG(5) || context() || (B(P->multi) & 3) == 2) goto blocked;
+    unsigned active = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!visible(i) || MODE(i) == OFF) continue;
+        if (MODE(i) != M || !allowed(POWER(i))) goto blocked;
+        active = 1;
+    }
+    if (active) return 1;
+blocked:
+    notify(HELD + 1, NONE);
+    return 2;
+}
 void panel_fire(unsigned command, u32 origin) {
+    if (CFG(7) == 1 && S->ready == READY) {
+        if (command == 9) {
+            S->fired_once = 1;
+            S->fired = NOW;
+        }
+        S->phase = 0;
+        return;
+    }
     if (S->ready != READY || S->phase != 2) return;
     /* Only the native hot-shoe paths. USB, TEST and wireless remote
      * triggers can all emit identical D5 bytes. */
