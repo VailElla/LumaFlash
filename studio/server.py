@@ -576,7 +576,7 @@ def _apply_patch(mod, src: bytes, key: int, options: dict | None, ar_secret: str
         norm = common.normalize_options(info, options)
         with antireplay.ar_secret_context(ar_secret):
             patched, log = common.call_with_options(mod.apply, src, key, options=norm or None)
-        common.validate_patch_output(info, src, patched)
+        common.validate_patch_output(info, src, patched, options=norm)
     except (common.PatchError, ValueError) as exc:
         raise ApiError(str(exc)) from exc
     return patched, log, norm

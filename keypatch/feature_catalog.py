@@ -284,7 +284,6 @@ def panel_base_options(did: str, options: dict) -> dict:
 
 
 AR_LIMITS = {
-    **dict.fromkeys(G1_RELAY, ("physical_only", "仅物理层模式，不具备完整滚动码功能")),
     "ad100proii": ("alias", "AR 档与 ON 等效，无独立抗重放开关"),
     "it32r": ("absent", "本版没有抗重放或机位编号开关"),
 }

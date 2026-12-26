@@ -23,10 +23,10 @@
    - 3 款 X1R 接收器利用两段完全等价的出厂 EEPROM 复位函数去重腾出的 64..74 B 原位代码洞，
      在空闲 `EEPROM[6]` 与 `__do_clear_bss` 清零的空闲 SRAM 字节持久化 `KEY_FLAG`，运行期同时按
      `CH+GR` 即时切换（开机按住 `CH+GR` 仍完整保留官方 ID 设定模式！）。
-2. **原位同长度 `.fri` 容器重打包**：
+2. **`.fri` 容器重打包**：
    - 依赖纯标准库 `keypatch/fri.py` 解包 ROR8(2,3,4,5) + MD5 + Intel HEX；
-   - 全部 20 款的 `rf_set_id`（50..62 B）均可 100% 原位替换（48..54 B），重打包后的 `.fri`
-     与原版文件字节长度完全一致、MD5 与每行 Intel HEX 校验和全部重算。
+   - 全部 20 款的 `rf_set_id`（50..62 B）均可 100% 原位替换（48..54 B），仅 X1R AR 构建追加记录。
+     同步更新 MD5 与 Intel HEX 校验和。
 3. **14 台 G1 闪光灯增强特性（`unlock_1024` / `overdrive_11` / `ui_redesign`，均默认开启且可独立开关）**：
    - `unlock_1024`：以等价纯算术替换原版 200B+ `p2i` 查表分支释放低 64KB 代码洞，将 Standalone/Slave 挡位与
      EEPROM/2.4G 编解码扩展至 `1/1024`（安全单调递增微秒脉宽），点阵屏清晰绘制 `1/256`/`1/512`/`1/1024`；
@@ -566,14 +566,14 @@ def make_device_info(spec: dict) -> dict:
         has_ar = bool(spec.get("ar_ext"))
         usage = {
             "on": (
-                "开机运行后同时按 CH + GR 组合键循环切换三态：OFF(0, 原版) -> ON(1, 私有密钥) -> AR(2, 物理层抗重放) -> OFF（背光点亮确认）"
+                "开机运行后同时按 CH + GR 组合键循环切换三态：OFF(0, 原版) -> ON(1, 私有密钥) -> AR(2, 12B 滚动码认证) -> OFF（背光点亮确认）"
                 if has_ar else
                 "开机运行后同时按 CH + GR 组合键切换私有密钥开/关（背光点亮确认）"
             ),
             "tip": (
                 "开机按住 CH+GR 进入无线 ID(00..99) 设定（按 TEST 即时保存并生效或重启生效）；"
                 "运行期同时按 CH+GR 循环切换 OFF(0)/ON(1)/AR(2 抗重放) 并自动写入 EEPROM[6]；"
-                "因 X1R 仅 14KB Flash，AR(2) 采用物理层抗重放档位（CC2500 数据白化 + 8B 前导 512us>403.2us + 密钥 ISM 频偏）；"
+                "AR(2) 校验 12B 滚动码与 MAC，四机位独立计数（CC2500 数据白化 + 8B 前导 512us>403.2us + 密钥 ISM 频偏）；"
                 "GR 键支持全部 16 组 (A..F, 0..9)；版本显示 U91 (9.1)"
                 if has_ar else
                 "开机按住 CH+GR 进入无线 ID(00..99) 设定（按 TEST 即时保存并生效或重启生效）；运行期同时按 CH+GR 切换私有密钥并自动写入 EEPROM[6]；GR 键支持全部 16 组 (A..F, 0..9)；版本显示 U91 (9.1)"
@@ -584,18 +584,18 @@ def make_device_info(spec: dict) -> dict:
                 "运行期同时按 CH + GR 在私有 KEY 与原版 50024/(ID+1) 之间切换并即时生效"
             ),
             "on_state": (
-                "ON(1): CC2500 同步字切换为私有 KEY^(ID&0x7F)；AR(2, 物理层抗重放): 在私有 SYNC 基础上启用 CC2500 数据白化(PKTCTRL0=0x40) + 8B 前导(MDMCFG1=0x42, >403.2us) + 密钥 ISM 频偏"
+                "ON(1): CC2500 同步字切换为私有 KEY^(ID&0x7F)；AR(2, 12B 滚动码认证): 在私有 SYNC 基础上启用 CC2500 数据白化(PKTCTRL0=0x40) + 8B 前导(MDMCFG1=0x42, >403.2us) + 密钥 ISM 频偏"
                 if has_ar else
                 "CC2500 同步字切换为私有 KEY^(ID&0x7F)，仅接收同密钥引闪器信号"
             ),
             "off_state": "恢复原版公式 50024/(ID+1) 与原版 CC2500 物理层参数，CH/GR(16组)/ID(00..99) 完整保留",
             "indicator": "切换时背光点亮提示，状态持久化于 EEPROM[6] (0=OFF, 1=ON, 2=AR)；按住 GR 开机显示版本 U91 (9.1)" if has_ar else "切换时背光点亮提示，状态持久化于 EEPROM[6]；按住 GR 开机显示版本 U91 (9.1)",
-            "side_effect": "无（不占用 CH / GR / ID 任何挡位；受 14KB Flash 限制，AR 档为物理层抗重放，不含 12B SPECK 滚动码）" if has_ar else "无（不占用 CH / GR / ID 任何挡位）",
+            "side_effect": "无（不占用 CH / GR / ID 任何挡位；AR 档仅接收匹配的 12B 认证帧）" if has_ar else "无（不占用 CH / GR / ID 任何挡位）",
             "persistence": "是（自动写入独立 EEPROM 槽位 [6]，断电重启保持）",
         }
         notes = (
-            f"G1 .fri 容器原位补丁（ATxmega AVR）：运行期 CH+GR 组合键三态密钥开关 OFF(0)/ON(1)/AR(2)（SRAM 0x{flag_addr:04X} + EEPROM[6] 持久化）"
-            + (" + 物理层抗重放档位（CC2500 白化 + 8B 前导 512us>403.2us + 密钥 ISM 频偏，因 14KB Flash 限制不含 12B SPECK 滚动码）" if has_ar else "")
+            f"G1 .fri 容器补丁（ATxmega AVR）：运行期 CH+GR 组合键三态密钥开关 OFF(0)/ON(1)/AR(2)（SRAM 0x{flag_addr:04X} + EEPROM[6] 持久化）"
+            + (" + 12B 滚动码、MAC、4096 窗口和双帧重同步" if has_ar else "")
             + f" + 16 组扩展（A..F / 0..9，线协议 0x0A..0x0F / 0x00..0x09 / ALL 0x50）"
             + f" + 无线 ID (00..99, 按 TEST 即时保存生效) + 版本显示 9.1 (U91)；输出保持原版 .fri 容器格式。"
         )
@@ -614,6 +614,9 @@ def make_device_info(spec: dict) -> dict:
         "notes": notes,
         "usage": usage,
     }
+    if spec.get("x1r_ext"):
+        info["out_size"] = spec["fri_size"] + len(_x1r_records(spec["payload_size"], bytes(_X1R_TAIL)))
+        info["out_size_no_ar"] = spec["fri_size"]
     if dev_id == "ad600m":
         warn = (
             "高危变砖警告：2021 年后改版主板的 AD600BM / AD600M 已改用 Godox G3（STM32F0，.bin 固件）刷写。"
@@ -2367,6 +2370,98 @@ def _build_avr_speck64_128(base_pc: int) -> bytes:
     return a.link()
 
 
+def _x1r_rx(addr, spec, ar_buf, speck, master, window):
+    """All seven G1 callers share a four-byte destination per board.
+
+    N/S short reads inspect the next byte too. Replace the entire buffer on
+    authenticated reads, including rejection, so that byte cannot be stale.
+    Ordinary reads still use the caller's original pointer and length.
+    """
+    ar = spec["ar_ext"]
+    a = _AvrAsm(addr)
+    a.emit(_avr_lds(20, spec["flag_addr"]))
+    a.emit(_avr_cpi(20, 2))
+    a.breq("secure")
+    a.emit(bytes.fromhex(ar["rx_fifo_orig"])[:6])
+    a.emit(_avr_jmp(ar["read_burst_fn"]))
+
+    a.label("secure")
+    saved = (12, 13, 14, 15, 17, 28, 29)
+    for r in saved:
+        a.emit(_avr_push(r))
+    # Y spans the FIFO and adjacent block scratch. Both subroutines preserve Y.
+    xy = antireplay.SECURE_PKTLEN
+    a.emit(_avr_ldi(28, _avr_lo8(ar_buf)))
+    a.emit(_avr_ldi(29, _avr_hi8(ar_buf)))
+    a.emit(_avr_movw(22, 28))
+    a.emit(_avr_ldi(20, xy))
+    a.emit(_avr_ldi(24, 0xFF))
+    a.emit(_avr_call(ar["read_burst_fn"]))
+
+    # Same two blocks as the shared TX/RX path, using 2-byte LDD/STD.
+    order = (7, 4, 5, 6)
+    for i, src in enumerate(order):
+        a.emit(_avr_ldd_y(24, src))
+        a.emit(_avr_std_y(24, xy + i))
+    for i, value in enumerate((0x5A, 0xA5)):
+        a.emit(_avr_ldi(24, value))
+        a.emit(_avr_std_y(24, xy + 4 + i))
+    a.emit(_avr_lds(24, spec["id_addr"]))
+    a.emit(_avr_std_y(24, xy + 6))
+    a.emit(_avr_lds(24, ar["ch_ram"]))
+    a.emit(_avr_inc(24))
+    a.emit(_avr_std_y(24, xy + 7))
+    a.rcall("block")
+    for i, src in enumerate((0, 1, 2, 3) + order):
+        a.emit(_avr_ldd_y(24, xy + i))
+        if i >= 4:
+            a.emit(_avr_mov(12 + i - 4, 24))
+        a.emit(_avr_ldd_y(25, src))
+        a.emit(_avr_eor(24, 25))
+        a.emit(_avr_std_y(24, xy + i))
+    a.rcall("block")
+    # Fold both tag halves directly into a fixed-length comparison.
+    a.emit(_avr_ldi(17, 0))
+    for i in range(4):
+        a.emit(_avr_ldd_y(24, xy + i))
+        a.emit(_avr_ldd_y(25, xy + 4 + i))
+        a.emit(_avr_eor(24, 25))
+        a.emit(_avr_ldd_y(25, 8 + i))
+        a.emit(_avr_eor(24, 25))
+        a.emit(_avr_or(17, 24))
+    a.breq("authenticated")
+    a.emit(_avr_ldi(24, 1))
+    a.emit(_avr_sts(ar["sram_base"], 24))
+    a.rjmp("reject")
+    a.label("authenticated")
+    a.rcall(window)
+    a.emit(_avr_and(24, 24))
+    a.breq("reject")
+    for i in range(4):
+        a.emit(_avr_ldd_y(24, i))
+        a.emit(_avr_eor(12 + i, 24))
+    a.rjmp("store")
+    a.label("reject")
+    for r in range(12, 16):
+        a.emit(_avr_mov(r, 1))
+    a.label("store")
+    a.emit(_avr_ldi(30, _avr_lo8(ar["rx_buffer"])))
+    a.emit(_avr_ldi(31, _avr_hi8(ar["rx_buffer"])))
+    for r in range(12, 16):
+        a.emit(_avr_st_z_inc(r))
+    for r in reversed(saved):
+        a.emit(_avr_pop(r))
+    a.emit(_avr_ret())
+
+    a.label("block")
+    a.emit(_avr_movw(26, 28))
+    a.emit(_avr_adiw(26, xy))
+    a.emit(_avr_ldi(30, _avr_lo8(master)))
+    a.emit(_avr_ldi(31, _avr_hi8(master)))
+    a.rjmp(speck)
+    return a.link()
+
+
 def _emit_avr_anti_replay(
     spec: dict,
     key: int,
@@ -2585,8 +2680,9 @@ def _emit_avr_anti_replay(
         a.emit(_avr_ret())
         return a.link()
 
-    ar_ks_fn = pool.alloc_code(_mk_ks_fn, "抗重放 SPECK Block1 流密钥 KS 生成子程序")
-    ar_tag_fn = pool.alloc_code(_mk_tag_fn, "抗重放 SPECK Block2 32-bit MAC TAG 生成子程序")
+    if not spec.get("x1r_ext"):
+        ar_ks_fn = pool.alloc_code(_mk_ks_fn, "抗重放 SPECK Block1 流密钥 KS 生成子程序")
+        ar_tag_fn = pool.alloc_code(_mk_tag_fn, "抗重放 SPECK Block2 32-bit MAC TAG 生成子程序")
 
     # 6) TX 12B 安全帧打包钩子 (拦截 WriteTXFIFO(buf=r25:r24, len=r22))
     if ar.get("tx_fifo_addr"):
@@ -2852,7 +2948,12 @@ def _emit_avr_anti_replay(
             a.emit(_avr_ret())
             return a.link()
 
-        ar_rx_addr = pool.alloc_code(_mk_ar_rx_clean, "抗重放 RX 12B 验签与解密主钩子")
+        builder = _mk_ar_rx_clean
+        if spec.get("x1r_ext"):
+            def builder(pc):
+                return _x1r_rx(pc, spec, ar_buf, speck_addr, k128_addr, ar_rx_win_fn)
+
+        ar_rx_addr = pool.alloc_code(builder, "抗重放 RX 12B 验签与解密主钩子")
         rx_orig = bytes.fromhex(ar["rx_fifo_orig"])
         rx_new = _avr_jmp(ar_rx_addr) + _avr_nop() * ((len(rx_orig) - 4) // 2)
         patches.append((ar["rx_fifo_addr"], rx_orig, rx_new,
@@ -4699,6 +4800,16 @@ def _collect_x1t_ext_patches(
     return patches, ar_sync_addr
 
 
+def _x1r_bss_end(spec, use_ar):
+    # KEY, saved TTL profile, shot stamp, then the shared AVR AR workspace.
+    end = avr_direct.saved_profile(spec, use_ar) + 2
+    if use_ar:
+        if spec["ar_ext"]["sram_base"] != end or (end + 49) >> 8 != spec["flag_addr"] >> 8:
+            raise ValueError("Invalid X1R BSS layout")
+        end += 49
+    return end
+
+
 def _collect_payload_patches(
     spec: dict,
     key: int,
@@ -4738,13 +4849,13 @@ def _collect_payload_patches(
             xt_patches, ar_sync_addr = _collect_x1t_ext_patches(spec, key, opts)
             patches.extend(xt_patches)
     else:
-        # X1R: __do_clear_bss 扩展 1 字节 + 去重代码洞 + EEPROM 加载 hook + 组合键 hook + 可选物理层抗重放
+        # X1R: __do_clear_bss 扩展 + 去重代码洞 + EEPROM 加载 hook + 组合键 hook + 可选认证接收
         opts = options if options is not None else {"anti_replay": True}
         use_ar = bool(opts.get("anti_replay", True)) and bool(spec.get("ar_ext"))
         patches.append((
             spec["bss_cpi_addr"],
             bytes.fromhex(spec["bss_cpi_orig_hex"]),
-            _avr_cpi(26, (avr_direct.saved_profile(spec, use_ar) + 2) & 255),
+            _avr_cpi(26, _x1r_bss_end(spec, use_ar) & 255),
             "Initialize the key switch and the volatile TTL profile",
         ))
         cave_blob, boot_load_addr, btn_combo_addr = build_x1r_cave(spec, use_ar=use_ar)
@@ -4780,6 +4891,10 @@ def _collect_payload_patches(
                 return _build_cc_init_loop(spec["write_reg_fn"], a + lp_len, len(cc_vals_raw), ci["end"], a) + cc_vals_pad
             ar_pool.alloc_at("cc_init_cave", _mk_x1r_cc_init, "CC2500 47 寄存器初始化循环压缩 (+192B 抗重放洞)")
             if use_ar:
+                # Reuse compressed init first. Keep the data load image in place
+                # and append only the remaining code, below 16 KiB on all boards.
+                start = spec["payload_size"]
+                ar_pool.regions.append([start, start, _X1R_LIMIT, b"\xff" * (_X1R_LIMIT - start), "rx", False])
                 ar_sync_addr = _emit_avr_anti_replay(spec, key, opts, ar_pool, patches)
             direct_rx = avr_direct.rx_code(spec, ar_pool, use_ar, patches)
             patches.extend(ar_pool.allocs)
@@ -4871,6 +4986,42 @@ def _collect_payload_patches(
 # ---------------------------------------------------------------------------
 # 核心 apply()
 # ---------------------------------------------------------------------------
+_X1R_LIMIT = 16 * 1024
+_X1R_TAIL = 834  # Pinned release layout. Keep the non-AR image at its original length.
+
+
+def _image_size(spec, patches):
+    size = spec["payload_size"]
+    for addr, old, new, _ in patches:
+        if len(old) != len(new):
+            raise ValueError("Unequal AVR patch lengths")
+        if addr + len(new) > size:
+            if not spec.get("x1r_ext") or addr != size or addr + len(new) > _X1R_LIMIT:
+                raise ValueError("Invalid AVR extension")
+            size += len(new)
+    if size - spec["payload_size"] not in (0, _X1R_TAIL):
+        raise ValueError("Unexpected X1R AR code size")
+    return size
+
+
+def _x1r_records(start, tail):
+    records = []
+    for offset in range(0, len(tail), 16):
+        data = tail[offset:offset + 16]
+        body = struct.pack(">BHB", len(data), start + offset, 0) + data
+        records.append(b":" + (body + bytes([-sum(body) & 255])).hex().upper().encode() + b"\r\n")
+    return b"".join(records)
+
+
+def _x1r_extend(data, tail):
+    info = fri.unpack_fri(data)
+    eof = b":00000001FF\r\n"
+    if info["base"] or not info["ihex"].endswith(eof):
+        raise ValueError("Unexpected X1R HEX layout")
+    ihex = info["ihex"][:-len(eof)] + _x1r_records(len(info["payload"]), tail) + eof
+    return fri.encode_bytes(info["header16"] + hashlib.md5(ihex).digest() + ihex)
+
+
 def apply_spec(
     spec: dict,
     device_info: dict,
@@ -4901,7 +5052,10 @@ def apply_spec(
         raise ValueError("展开镜像长度应为 %d，实际 %d" % (spec["payload_size"], len(payload)))
 
     log: list[dict] = []
-    for addr, orig_b, new_b, desc in _collect_payload_patches(spec, key, opts):
+    patches = _collect_payload_patches(spec, key, opts)
+    size = _image_size(spec, patches)
+    payload.extend(b"\xff" * (size - len(payload)))
+    for addr, orig_b, new_b, desc in patches:
         got = bytes(payload[addr:addr + len(orig_b)])
         if got != orig_b:
             raise ValueError(
@@ -4918,15 +5072,19 @@ def apply_spec(
             "desc": desc,
         })
 
-    patched_fri = fri.repack_fri(data, bytes(payload))
-    assert len(patched_fri) == len(data)
+    patched_fri = fri.repack_fri(data, bytes(payload[:spec["payload_size"]]))
+    tail = payload[spec["payload_size"]:]
+    if tail:
+        patched_fri = _x1r_extend(patched_fri, tail)
     new_u = fri.unpack_fri(patched_fri)
+    if new_u["payload"] != payload:
+        raise ValueError("G1 payload round trip failed")
     log.append({
         "addr": 0x10,
         "offset": 0x10,
         "before": u["md5"],
         "after": new_u["md5"],
-        "desc": "G1 .fri 容器 MD5 与受影响 Intel HEX 行校验和同步重算（长度/头部型号/架构标志不变）",
+        "desc": "G1 .fri 容器 MD5 与受影响 Intel HEX 行校验和同步重算（头部型号/架构标志不变）",
     })
     return patched_fri, log
 
@@ -6311,6 +6469,57 @@ def _verify_flash_power_and_ui(
         results.append((ok_ui, "UI_redesign=False: KEY-ON/OFF 帧缓冲与原版 100% 一致"))
 
 
+def _verify_x1r_calls(spec, payload, key):
+    """Run the original argument setup and RCALL, stubbing only the SPI read."""
+    ar = spec["ar_ext"]
+    dst = ar["rx_buffer"]
+    frame = b""
+    reads = []
+
+    def read(cpu):
+        ptr = cpu.regs[22] | (cpu.regs[23] << 8)
+        n = cpu.regs[20]
+        reads.append((cpu.regs[24], ptr, n))
+        cpu.sram[ptr:ptr + n] = frame[:n].ljust(n, b"\0")
+
+    cpu = AvrEmu(payload, stubs={ar["read_burst_fn"]: read})
+    cpu.sram[ar["ch_ram"]] = 31
+    cpu.sram[spec["id_addr"]] = 99
+    plain = bytes.fromhex("D5310203")
+    secure = ar["sram_base"] + 29
+
+    def run(site, mode, data, expected, ptr, count):
+        nonlocal frame
+        frame = data
+        reads.clear()
+        cpu.sram[spec["flag_addr"]] = mode
+        cpu.sram[dst - 1:dst + 5] = b"\xCC" * 6
+        sp = cpu.sp
+        preserved = cpu.regs[2:18] + cpu.regs[28:30]
+        return (cpu.run(site - 6, sentinel=site + 2, max_insns=20000)
+                and cpu.sp == sp and cpu.regs[1] == 0
+                and cpu.regs[2:18] + cpu.regs[28:30] == preserved
+                and reads == [(255, ptr, count)]
+                and cpu.sram[dst - 1:dst + 5] == b"\xCC" + expected + b"\xCC")
+
+    for site, width in ar["rx_calls"]:
+        for mode in (0, 1):
+            if not run(site, mode, plain, plain[:width].ljust(4, b"\xCC"), dst, width):
+                return False
+        for slot in range(4):
+            # Exact window boundary, replay, out-of-window candidate and confirmation.
+            for ctr, accept in ((4096, True), (4096, False), (8193, False), (8194, True)):
+                packet = antireplay.pack_secure_frame(key, plain, ctr, tx_id=slot, channel=32, rf_id=99)
+                if not run(site, 2, packet, plain if accept else bytes(4), secure, 12):
+                    return False
+        for channel, ident in ((31, 99), (32, 98)):
+            packet = antireplay.pack_secure_frame(key, plain, 8195, channel=channel, rf_id=ident)
+            if not run(site, 2, packet, bytes(4), secure, 12):
+                return False
+        cpu.sram[ar["sram_base"]:_x1r_bss_end(spec, True)] = bytes(49)
+    return True
+
+
 def _verify_avr_anti_replay(
     spec: dict,
     payload: bytes,
@@ -6463,10 +6672,12 @@ def _verify_avr_anti_replay(
 
         def _feed_rx(frame: bytes, out_len: int = 4) -> tuple[bytes, int]:
             rx_in_frame[0] = frame
-            erx.sram[0x2120:0x2124] = b"\xEE\xEE\xEE\xEE"
-            erx.regs[24] = 0x20; erx.regs[25] = 0x21; erx.regs[22] = out_len
-            assert erx.run(ar["rx_fifo_addr"], max_insns=20000), erx.stop_reason
-            return bytes(erx.sram[0x2120:0x2120 + out_len]), erx.sram[atk_ram]
+            dst = ar.get("rx_buffer", 0x2120)
+            erx.sram[dst:dst + 4] = b"\xEE" * 4
+            erx.regs[24], erx.regs[25], erx.regs[22] = dst & 255, dst >> 8, out_len
+            if not erx.run(ar["rx_fifo_addr"], max_insns=20000):
+                raise RuntimeError(erx.stop_reason)
+            return bytes(erx.sram[dst:dst + out_len]), erx.sram[atk_ram]
 
         p_trig = bytes([0xD5, 0x09, 0x00, 0x01])
         f_c1 = antireplay.pack_secure_frame(key, p_trig, 100, tx_id=0, channel=ch_test + 1, rf_id=id_test)
@@ -7208,10 +7419,13 @@ def verify_spec(
     opts = common.normalize_options(device_info, options)
     results: list[tuple[bool, str]] = []
 
+    patches = _collect_payload_patches(spec, key, opts)
+    size = _image_size(spec, patches)
+    container_size = spec["fri_size"] + len(_x1r_records(spec["payload_size"], bytes(size - spec["payload_size"])))
     # 1) .fri 容器长度、合法性、MD5、型号与架构标志
     results.append((
-        len(patched) == spec["fri_size"],
-        ".fri 容器长度 %d 字节（应为 %d，原位同长）" % (len(patched), spec["fri_size"]),
+        len(patched) == container_size,
+        ".fri 容器长度 %d 字节（应为 %d）" % (len(patched), container_size),
     ))
     finfo = fri.verify_fri(patched)
     results.append((
@@ -7225,14 +7439,13 @@ def verify_spec(
 
     payload = fri.unpack_fri(patched)["payload"]
     results.append((
-        len(payload) == spec["payload_size"],
-        "展开 AVR 镜像长度 %d 字节（应为 %d）" % (len(payload), spec["payload_size"]),
+        len(payload) == size,
+        "展开 AVR 镜像长度 %d 字节（应为 %d）" % (len(payload), size),
     ))
-    if len(payload) != spec["payload_size"]:
+    if len(payload) != size:
         return results
 
     # 2) 全部补丁点字节精确核对
-    patches = _collect_payload_patches(spec, key, opts)
     all_match = True
     for addr, _orig_b, new_b, desc in patches:
         got = bytes(payload[addr:addr + len(new_b)])
@@ -7249,6 +7462,24 @@ def verify_spec(
 
     # 3) 与原版差异集合严格受控（补丁点之外 0 字节改动）
     orig_payload = _unpatch_payload(spec, payload, key, opts)
+    if spec.get("x1r_ext"):
+        # The tail is new code, not part of the factory fingerprint. Rebuild
+        # the exact source container to audit bytes outside all patch regions.
+        if not all_match:
+            return results
+        info = fri.unpack_fri(patched)
+        eof = b":00000001FF\r\n"
+        original_size = spec["payload_size"]
+        suffix = _x1r_records(original_size, payload[original_size:]) + eof
+        if info["base"] or not info["ihex"].endswith(suffix):
+            return results + [(False, "Invalid X1R HEX extension")]
+        ihex = info["ihex"][:-len(suffix)] + eof
+        base = fri.encode_bytes(info["header16"] + hashlib.md5(ihex).digest() + ihex)
+        source = fri.repack_fri(base, orig_payload[:original_size])
+        results.append((hashlib.sha256(source).hexdigest() == spec["fri_sha256"],
+                        "X1R 还原底包 SHA-256"))
+        if not results[-1][0]:
+            return results
     actual_diffs = {i for i in range(len(payload)) if payload[i] != orig_payload[i]}
     expect_diffs = _expected_diff_offsets(spec, key, opts)
     outside = actual_diffs - expect_diffs
@@ -7389,22 +7620,22 @@ def verify_spec(
         if spec.get("x1t_ext"):
             _verify_x1t_ext(spec, payload, orig_payload, key, opts, results)
     else:
-        # X1R 全链路验证：__do_clear_bss / boot EEPROM[6] / CH+GR 组合键切换 / dup_reset 去重 / 物理层抗重放
+        # X1R 全链路验证：__do_clear_bss / boot EEPROM[6] / CH+GR 组合键切换 / dup_reset 去重 / 认证接收
         use_ar_x1r = bool(spec.get("ar_ext")) and bool(opts.get("anti_replay", True))
         _cave_blob, boot_load_addr, btn_combo_addr = build_x1r_cave(spec, use_ar=use_ar_x1r)
 
         # 5a) __do_clear_bss 覆盖 KEY_FLAG_ADDR（验证从 flag_addr-2 起跑循环清零）
         emu_bss = AvrEmu(payload)
-        saved = avr_direct.saved_profile(spec, use_ar_x1r)
-        emu_bss.sram[spec["flag_addr"]] = emu_bss.sram[saved] = emu_bss.sram[saved + 1] = 0xA5
+        start, end = spec["flag_addr"], _x1r_bss_end(spec, use_ar_x1r)
+        emu_bss.sram[start:end + 1] = b"\xa5" * (end + 1 - start)
         emu_bss.regs[1] = 0
         emu_bss.regs[18] = spec["flag_addr"] >> 8
         emu_bss.regs[26] = spec["flag_addr"] & 0xFF
         emu_bss.regs[27] = spec["flag_addr"] >> 8
         # 从 st X+, r1 (bss_cpi_addr - 2) 起跑，在 bss_cpi_addr + 6 处停
         emu_bss.stubs[spec["bss_cpi_addr"] + 6] = lambda e: "stop"
-        emu_bss.run(spec["bss_cpi_addr"] - 2, max_insns=30)
-        ok_bss = emu_bss.sram[spec["flag_addr"]] == emu_bss.sram[saved] == emu_bss.sram[saved + 1] == 0
+        ok_bss = emu_bss.run(spec["bss_cpi_addr"] - 2, max_insns=300)
+        ok_bss = ok_bss and emu_bss.sram[start:end + 1] == bytes(end - start) + b"\xa5"
         results.append((
             ok_bss,
             "X1R __do_clear_bss 清零 KEY_FLAG(0x%04X)：0xA5 -> 0x%02X（期望 0x00）"
@@ -7477,7 +7708,7 @@ def verify_spec(
             else:
                 want_wreg = [(4, exp_sync >> 8), (5, exp_sync & 0xFF)]
                 if use_ar_x1r:
-                    want_wreg += [(8, 0x40 if exp_flag == 2 else 0x00), (0x13, 0x42 if exp_flag == 2 else 0x22)]
+                    want_wreg += [(8, 0x40 if exp_flag == 2 else 0x00), (0x13, 0x42 if exp_flag == 2 else 0x22), (6, 12 if exp_flag == 2 else 4)]
                 ok = (ok_run and emu_k.sram[spec["flag_addr"]] == exp_flag
                       and ev["eep_wr"] == [(0, 6, exp_flag)]
                       and ev["wreg"] == want_wreg
@@ -7622,7 +7853,7 @@ def verify_spec(
                 "X1R 无线 ID (00..99) 调节 + TEST 即时写 EEPROM[5]=37 & SYNC=0x%04X" % want_sync,
             ))
 
-        # 5f) X1R CC2500 初始化循环压缩等价 + 物理层抗重放三态 (OFF/ON/AR) 实测
+        # 5f) X1R CC2500 初始化循环压缩等价 + 抗重放三态 (OFF/ON/AR) 实测
         if use_ar_x1r:
             ci = spec["ar_ext"]["cc_init_cave"]
             log_p: list[tuple[int, int]] = []
@@ -7638,6 +7869,8 @@ def verify_spec(
                 and ep.regs[28] == 0x34 and ep.regs[29] == 0x25
             )
             results.append((ok_ci, "X1R CC2500 47 寄存器初始化循环压缩 100% 与原版等价 (顺序/数值/Y寄存器完全一致)"))
+            results.append((_verify_x1r_calls(spec, payload, key),
+                            "X1R FIFO 调用点、缓冲区边界、四机位、4096/4097 窗口与跨频道/ID 拒收"))
             _verify_avr_anti_replay(spec, payload, key, opts, results)
 
     return results

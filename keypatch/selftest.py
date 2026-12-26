@@ -179,7 +179,7 @@ def verify_variants(mod, orig: bytes, key: int):
         image, name = None, None
         try:
             image, _ = common.call_with_options(mod.apply, orig, key, options=opts)
-            common.validate_patch_output(info, orig, image)
+            common.validate_patch_output(info, orig, image, options=opts)
             name = common.format_out_name(template, key, info, opts)
             checks.append((True, "变体输出长度及容器校验通过，%d 字节 (%s)" % (len(image), name)))
             checks.append((name != default_name, "非默认变体文件名与默认不同 (%s)" % name))
