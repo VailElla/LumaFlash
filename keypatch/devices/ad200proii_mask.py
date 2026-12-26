@@ -1553,7 +1553,7 @@ def _rx_round(policy):
     the actual HSS profile in the native handler. Do not arm a fast radio
     for an empty TTL group, a cancelled exposure or a previous address.
     """
-    a = _ThumbAsm(*proii_fonts.MENU_FREE)
+    a = _ThumbAsm(0x08049200, proii_fonts.MENU_FREE[1])
     a.label("new_round")
     a.push([4, 5, 6])
     a.ldr_lit(4, RAM_STAMP)
@@ -3268,7 +3268,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
     prep, hooks = _rx_round(choices)
-    resolved.append((proii_fonts.MENU_FREE[0], prep, "Radio preparation, addressed reading and cancel"))
+    resolved.append((hooks["new_round"], prep, "Radio preparation, addressed reading and cancel"))
     gate, starts = _regular_gate()
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
     for address, skip in ((0x08016FB0, 0x0801700E), (0x0801756A, 0x080175CA)):
