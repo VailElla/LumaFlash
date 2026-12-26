@@ -122,8 +122,25 @@ PREPARE = {
 }
 
 
+# Additional camera paths outside the regular and fast serializers.
+# C has separate manual, metered and Multi functions. F can send a
+# compact B3/B4 pair directly when the alternate camera mode is active.
+EXTRA = {
+    "xproc": ((0xBB98, 0xD958, 0xDB40), (0xBC18, 0xDA8E), (0xBCF8, 0xD97A, 0xDB10)),
+    "x2tf": ((0xC26C, 0xF6D2),),
+    "xpro2f": ((0xF63C, 0x1328A), (0xF63C, 0x13206)),
+}
+
+# After replaying the two sends together, return to the original POP.
+PAIRED = {
+    0xF6D2: (0xF6E0, "0222", "03e0"),
+    0x1328A: (0x1320A, "b7e7", "bce7"),
+}
+
+
 def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None):
     irq, routines = layout if layout else PREPARE[name]
+    routines = routines + EXTRA.get(name, ())
     for i, (body, *sites) in enumerate(routines):
         for site in sites:
             va = F + site
@@ -132,7 +149,31 @@ def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None
             )
         a.push(0x101)  # spare word for our line's previous enable plus LR
         a.bl("mask_shoe")
+        if name == "xproc" and body == 0xBCF8:
+            # C Multi has B6 and B4 but lacks the B3 used to retire the
+            # previous receiver round. Use the same RF spacing as BB98.
+            a.movs(0, 80)
+            a.movs(1, 0xB3)
+            a.movs(2, 0)
+            a.bl(F + 0xAC4C)
+            a.movs(0, 255)
+            a.adds_imm8(0, 45)
+            a.bl(F + 0xE544)
         a.bl(F + body)
+        if sites[0] in PAIRED:
+            _, old, new = PAIRED[sites[0]]
+            patches.append(
+                (
+                    F + sites[0] + 4,
+                    bytes.fromhex(old),
+                    bytes.fromhex(new),
+                    name + " single preparation return",
+                )
+            )
+            a.movs(0, 80)
+            a.movs(1, 0xB4)
+            a.movs(2, 2)
+            a.bl(F + body)
         if preload and i:
             a.bl(F + preload)
         if i + 1 < len(routines):

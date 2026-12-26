@@ -6,7 +6,7 @@ import hashlib
 import struct
 
 from . import xpro_panel_code as payload
-from .trigger_sync import PREPARE
+from .trigger_sync import EXTRA, PREPARE
 
 F = 0x08000000
 # Original converter, long-press BL, calibration table, native draft,
@@ -96,7 +96,9 @@ def bind(did, ram, settings, key, linear, sites, loc, expect, data, code, bl, ch
         current=ram,
         wire=loc["send"] | 1,
         active=settings - 54,
-        prep=F + PREPARE[did][1][0][0],
+        # Include the C dedicated metered serializer and the native Gr
+        # caller in the same verified 1 KiB range.
+        prep=F + (EXTRA[did][0][0] if did == "xproc" else PREPARE[did][1][0][0]),
         armed_tick=R + tick,
         now=R + tick,
         preferences=settings,

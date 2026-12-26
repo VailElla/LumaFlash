@@ -52,6 +52,21 @@ class Capture(Shot):
 
 
 class XProConversion(unittest.TestCase):
+    def test_separate_c_caller(self):
+        for tx in (False, True):
+            for i, site in enumerate((0xD936, 0xDA8E)):
+                a = Capture("xproc", tx)
+                packets = a.prepare(0, site=site, phase="last")
+                self.assertEqual(a.read(RAM + 3), b"\x1f")
+                self.assertEqual(a.read(RAM + 32, 5), bytes([a.gain]) * 5)
+                self.assertEqual(
+                    sum(p[4:6] == ("e5" if tx else "b9") for p in packets), 5
+                )
+                if not i:
+                    levels = a.take()
+                else:
+                    self.assertEqual(a.take(), levels)
+
     def test_native_calibration(self):
         for d in METER:
             a = Capture(d, False)
