@@ -1,4 +1,4 @@
-package io.github.shengmojiaogexing.openflasher
+package io.github.vailella.lumaflash.flasher
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -6,12 +6,12 @@ import java.nio.ByteOrder
 class G3ProtocolError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 /**
- * Godox G3 (STM32 / AT32 USB HID IAP) 刷写状态机（与 PC 端 flasher/proto_g3.py 100% 逐字节对齐）。
+ * Godox G3 (STM32 / AT32 USB HID IAP) 刷写状态机。
  *
- * 包含全部防变砖保护：
+ * 刷写前与传输中的保护：
  * - 开刷前对真实 HID 句柄实时 A0 -> A1 握手复核（拒绝 V2.0 误降级为 Legacy / 换线错机）
  * - V2.0 硬件设备 ID 与固件容器名/文件名严格主干匹配（阻断子串碰撞）
- * - 50ms 预同步稳定延时 + 45s~82s 动态擦除超时 + 2s 进度心跳 + 随时取消
+ * - 50ms 预同步稳定延时、动态擦除超时、2s 进度心跳与分片取消
  */
 class G3Flasher(private val tx: HidTransport) {
 
@@ -44,8 +44,8 @@ class G3Flasher(private val tx: HidTransport) {
         fun parseResponse(raw: ByteArray): Pair<Int, ByteArray>? {
             if (raw.isEmpty()) return null
             val off = when {
-                raw.size >= 65 && raw[0] == 0x00.toByte() && raw[1] == 0xAA.toByte() && raw[2] == 0x55.toByte() -> 1
-                raw.size >= 64 && raw[0] == 0xAA.toByte() && raw[1] == 0x55.toByte() -> 0
+                raw.size == 65 && raw[0] == 0x00.toByte() && raw[1] == 0xAA.toByte() && raw[2] == 0x55.toByte() -> 1
+                raw.size == 64 && raw[0] == 0xAA.toByte() && raw[1] == 0x55.toByte() -> 0
                 else -> return null
             }
             var expected = 0L
@@ -89,52 +89,64 @@ class G3Flasher(private val tx: HidTransport) {
             }
         }
 
-        private fun parseDeviceId(payload57: ByteArray): String {
-            val end = minOf(32, payload57.size)
-            var nul = end
-            for (i in 0 until end) {
-                if (payload57[i] == 0.toByte()) {
-                    nul = i
-                    break
-                }
+        private fun parseDeviceId(payload: ByteArray): String {
+            val end = (0 until minOf(32, payload.size)).firstOrNull { payload[it] == 0.toByte() }
+                ?: minOf(32, payload.size)
+            val id = try {
+                payload.decodeToString(0, end, throwOnInvalidSequence = true)
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                return ""
             }
-            return String(payload57, 0, nul, Charsets.UTF_8).trim()
+            // Invalid A1 replies still identify V2, never Legacy. Do not normalize bad bytes into a model.
+            if (!id.safeDisplayText() || id.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' } < 2) {
+                return ""
+            }
+            return id.trim()
         }
 
-        fun probeDevice(tx: HidTransport, timeoutMs: Int = 480, retries: Int = 2): Pair<Boolean, String> {
-            repeat(4) {
-                val stale = tx.readReport(10)
-                if (stale.isEmpty()) return@repeat
-                val parsed = parseResponse(stale)
-                if (parsed != null && parsed.first == RESP_PROBE_V2) {
-                    val id = parseDeviceId(parsed.second)
-                    if (id.isNotEmpty()) return true to id
-                }
+        private fun nowMs() = System.nanoTime() / 1_000_000L
+
+        private fun checkActive(cancelCheck: (() -> Boolean)?) {
+            if (Thread.currentThread().isInterrupted || cancelCheck?.invoke() == true) {
+                throw G3ProtocolError("G3 刷写已中止")
             }
+        }
+
+        private fun drainRx(tx: HidTransport, cancelCheck: (() -> Boolean)?) {
+            repeat(16) {
+                checkActive(cancelCheck)
+                if (tx.readReport(10).isEmpty()) return
+            }
+            throw TransportError("G3 无法排空旧回包，请重新连接设备")
+        }
+
+        fun probeDevice(
+            tx: HidTransport, timeoutMs: Int = 480, retries: Int = 2, cancelCheck: (() -> Boolean)? = null
+        ): Pair<Boolean, String> {
+            // The last scan sends two A0s, so even a well-formed queued A1 can be stale.
+            drainRx(tx, cancelCheck)
             val frame = buildFrame(CMD_PROBE)
             val rounds = maxOf(1, retries)
             val perRoundMs = maxOf(100, timeoutMs / rounds)
+            var invalidReply = false
             for (rnd in 0 until rounds) {
-                val sendN = if (rnd == 0) 2 else 1
-                repeat(sendN) { tx.writeReport(frame) }
-                val deadline = System.currentTimeMillis() + perRoundMs
-                while (System.currentTimeMillis() < deadline) {
-                    val rem = maxOf(15, (deadline - System.currentTimeMillis()).toInt())
+                repeat(if (rnd == 0) 2 else 1) {
+                    checkActive(cancelCheck)
+                    tx.writeReport(frame)
+                }
+                val deadline = nowMs() + perRoundMs
+                while (nowMs() < deadline) {
+                    checkActive(cancelCheck)
+                    val rem = maxOf(10, (deadline - nowMs()).toInt())
                     val raw = tx.readReport(minOf(rem, 80))
                     if (raw.isEmpty()) continue
-                    val parsed = parseResponse(raw) ?: continue
-                    if (parsed.first == RESP_PROBE_V2) {
-                        return true to parseDeviceId(parsed.second)
-                    }
+                    val parsed = parseResponse(raw)
+                    if (parsed?.first == RESP_PROBE_V2) return true to parseDeviceId(parsed.second)
+                    if (raw.any { it != 0.toByte() }) invalidReply = true
                 }
             }
+            if (invalidReply) throw G3ProtocolError("G3 握手回包异常，请重连后重新扫描")
             return false to ""
-        }
-    }
-
-    private fun drainRx() {
-        repeat(8) {
-            if (tx.readReport(10).isEmpty()) return
         }
     }
 
@@ -145,21 +157,24 @@ class G3Flasher(private val tx: HidTransport) {
         cancelCheck: (() -> Boolean)? = null,
         heartbeatCb: ((Long) -> Unit)? = null
     ): Pair<Int, ByteArray> {
-        val t0 = System.currentTimeMillis()
+        val t0 = nowMs()
         val deadline = t0 + timeoutMs
         var lastHb = t0
         var lastUnparsed: ByteArray? = null
-        while (System.currentTimeMillis() < deadline) {
-            if (cancelCheck?.invoke() == true) {
-                throw G3ProtocolError("用户中止了 G3 刷写（阶段：$stepName）")
-            }
-            val now = System.currentTimeMillis()
+        while (nowMs() < deadline) {
+            checkActive(cancelCheck)
+            val now = nowMs()
             if (heartbeatCb != null && now - lastHb >= 2000L) {
                 lastHb = now
                 heartbeatCb((now - t0) / 1000L)
             }
             val rem = maxOf(15L, deadline - now)
-            val raw = tx.readReport(minOf(rem.toInt(), maxOf(50, pollMs)))
+            val raw = try {
+                tx.readReport(minOf(rem.toInt(), maxOf(50, pollMs)))
+            } catch (e: TransportError) {
+                throw G3ProtocolError("G3 $stepName 等待 ACK 时通信中断（${e.message}）", e)
+            }
+            checkActive(cancelCheck)
             if (raw.isEmpty()) continue
             val parsed = parseResponse(raw)
             if (parsed == null) {
@@ -183,10 +198,12 @@ class G3Flasher(private val tx: HidTransport) {
     ) {
         val payload = fw.payload
         val totalBytes = payload.size
-        if (totalBytes <= 0) throw G3ProtocolError("G3 固件有效 payload 为空")
+        if (!fw.valid || fw.protocol != "G3" || fw.armVectorOk != true || totalBytes <= 0) {
+            throw G3ProtocolError("G3 固件校验未通过")
+        }
 
         progressCb?.invoke("init", 0, totalBytes, "正在开刷前实时复核 G3 协议与硬件型号 ID (A0 握手)...")
-        val (liveV2, liveIdRaw) = probeDevice(tx, timeoutMs = 480, retries = 2)
+        val (liveV2, liveIdRaw) = probeDevice(tx, timeoutMs = 480, retries = 2, cancelCheck = cancelCheck)
         val liveId = liveIdRaw.trim()
         val expId = expectedDeviceId.trim()
 
@@ -196,12 +213,15 @@ class G3Flasher(private val tx: HidTransport) {
         if (expectedV2 == true && !liveV2) {
             throw G3ProtocolError("硬件实时复核失败：预期为 G3 V2.0 ('$expId')，但 A0 握手无响应，已拒绝降级按 Legacy 写入！")
         }
-        if (liveV2 && expId.isNotEmpty() && liveId.isNotEmpty() && !liveId.equals(expId, ignoreCase = true)) {
+        if (liveV2 && liveId.isEmpty()) {
+            throw G3ProtocolError("G3 V2.0 实时握手未返回有效型号 ID，请重新扫描")
+        }
+        if (liveV2 && expId.isNotEmpty() && !liveId.equals(expId, ignoreCase = true)) {
             throw G3ProtocolError("硬件实时复核发现设备已更换：预期 '$expId'，实测 '$liveId'，已中止刷写防变砖！")
         }
 
         val v2Mode = liveV2
-        val devId = liveId.ifEmpty { expId }
+        val devId = liveId
 
         if (v2Mode && !force) {
             if (devId.isEmpty() || !FirmwareProbe.g3DeviceIdMatchesFirmware(devId, fw)) {
@@ -223,18 +243,24 @@ class G3Flasher(private val tx: HidTransport) {
         val protoLabel = if (v2Mode) "G3 V2.0 (${devId.ifEmpty { "A1" }})" else "G3 Legacy"
         progressCb?.invoke("init", 0, totalBytes, "已锁定 $protoLabel · $totalBytes 字节（共 $totalBlocks 块）")
 
-        if (cancelCheck?.invoke() == true) throw G3ProtocolError("刷写已在开始前取消")
-
-        drainRx()
+        drainRx(tx, cancelCheck)
+        fun send(report: ByteArray, step: String) {
+            checkActive(cancelCheck)
+            try {
+                tx.writeReport(report)
+            } catch (e: TransportError) {
+                throw G3ProtocolError("G3 $step 通信中断（${e.message}）", e)
+            }
+        }
 
         // 预同步 65B 全 0 报告 + 50ms 稳定延时
-        tx.writeReport(ByteArray(REPORT_SIZE))
+        send(ByteArray(REPORT_SIZE), "预同步")
         Thread.sleep(50)
 
         // cmd=0x00 准备/擦除（动态 45s~82s 超时，兼容 iT30Pro / iT32 / V100 / X3Pro 大容量 Flash 擦除）
         val eraseTimeoutMs = maxOf(45_000L, 25_000L + totalBlocks * 30L)
         progressCb?.invoke("erase", 0, totalBytes, "发送擦除指令 (cmd=0x00，最长等待 ${eraseTimeoutMs / 1000}s)...")
-        tx.writeReport(buildFrame(CMD_PREPARE))
+        send(buildFrame(CMD_PREPARE), "准备擦除")
         waitAck(
             stepName = "准备/擦除 (cmd=0x00)",
             timeoutMs = eraseTimeoutMs,
@@ -247,25 +273,23 @@ class G3Flasher(private val tx: HidTransport) {
 
         // cmd=0x02 开始写入
         progressCb?.invoke("erase", 0, totalBytes, "擦除完成，发送开始传输指令 (cmd=0x02)...")
-        tx.writeReport(buildFrame(CMD_START))
+        send(buildFrame(CMD_START), "启动传输")
         waitAck("启动传输 (cmd=0x02)", timeoutMs = 12_000L, cancelCheck = cancelCheck)
 
         // 逐 1024B 块发送
         val pkt65 = ByteArray(REPORT_SIZE)
         for (blkIdx in 0 until totalBlocks) {
-            if (cancelCheck?.invoke() == true) {
-                throw G3ProtocolError("用户中止了 G3 刷写（芯片已擦除，请重新完整刷入）")
-            }
+            checkActive(cancelCheck)
             val startOff = blkIdx * BLOCK_SIZE
             val endOff = minOf(totalBytes, startOff + BLOCK_SIZE)
             val block1024 = padBlock(payload.copyOfRange(startOff, endOff))
             val hdr = buildBlockHeader(blkIdx, totalBlocks, block1024, v2Mode)
 
-            tx.writeReport(hdr)
+            send(hdr, "第 ${blkIdx + 1}/$totalBlocks 块头")
             for (sub in 0 until 16) {
                 pkt65[0] = 0x00
                 System.arraycopy(block1024, sub * 64, pkt65, 1, 64)
-                tx.writeReport(pkt65)
+                send(pkt65, "第 ${blkIdx + 1}/$totalBlocks 块，第 ${sub + 1}/16 分片")
             }
 
             waitAck("第 ${blkIdx + 1}/$totalBlocks 块", timeoutMs = 10_000L, cancelCheck = cancelCheck)
@@ -277,6 +301,7 @@ class G3Flasher(private val tx: HidTransport) {
             )
         }
 
+        checkActive(cancelCheck)
         progressCb?.invoke("done", totalBytes, totalBytes, "$protoLabel 刷写完成（$totalBytes 字节）！")
     }
 }

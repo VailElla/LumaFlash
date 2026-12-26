@@ -1,4 +1,4 @@
-package io.github.shengmojiaogexing.openflasher
+package io.github.vailella.lumaflash.flasher
 
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
@@ -6,13 +6,12 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.CRC32
-import java.util.zip.ZipInputStream
 
 /**
- * 统一Godox固件格式解析、容器校验与防变砖主干匹配（与 PC 端 flasher/firmware_probe.py 100% 对齐）。
+ * Godox 固件格式、容器完整性与型号主干校验。
  *
  * 支持直接解析：
- * 1. `.zip` 压缩包（自动提取内部 `.fri` / `.dfu` / `.bin`）
+ * 1. `.zip` 压缩包（显式选择内部 `.fri` / `.dfu` / `.bin`）
  * 2. G1 `.fri`（ROL8(2,3,4,5) 解混淆 + 16B 头 + MD5 + Intel HEX）
  * 3. G2 `.dfu`（ST DfuSe v1.1a 容器 + 取反 IEEE CRC32）
  * 4. G3 V2.0 容器 `.bin`（payload + 16B MD5 + UTF-8 内嵌名 + u16le + AA55669977882233）
@@ -57,16 +56,19 @@ object FirmwareProbe {
         val armVectorOk: Boolean? = null,
         val fromZip: Boolean = false,
         val zipMember: String = "",
+        val target: ReleaseTarget? = null,
+        val checksumVerified: Boolean = false,
         val rawBytes: ByteArray = ByteArray(0),
         val payload: ByteArray = ByteArray(0),
         val g2Targets: List<DfuTarget> = emptyList()
     )
 
+    internal const val G1_APPLICATION_END = 0x1E000
     private val FRI_ROTATIONS = intArrayOf(2, 3, 4, 5)
     private val NON_ALNUM_RE = Regex("[^a-z0-9]+")
     private val EXT_RE = Regex("\\.(bin|dfu|fri|zip)$", RegexOption.IGNORE_CASE)
     private val STEM_SPLIT_RE = Regex(
-        "(?:[_\\-\\s]+(?:v\\d[\\d._]*|rf\\d+v\\d[\\d._]*|key[0-9a-f]{1,4}|app|container|mask|stock|patched|s[0-9a-f]{6,}|ar|wz)\\b|[\\u4e00-\\u9fff])",
+        "(?:[_\\-\\s]+(?:v\\d[\\d._]*|rf\\d+v\\d[\\d._]*|key[0-9a-f]{1,4}|app|container|mask|stock|patched|s[0-9a-f]{6,}|ar|wz|lumaflash)(?=$|[_\\-\\s])|[\\u4e00-\\u9fff])",
         RegexOption.IGNORE_CASE
     )
     private val SINGLE_MOUNT_RE = Regex("^[_\\-\\s]+[cnsfolp](?:$|[_\\-\\s])", RegexOption.IGNORE_CASE)
@@ -75,10 +77,7 @@ object FirmwareProbe {
         RegexOption.IGNORE_CASE
     )
     private val IT_NEXT_RE = Regex("^iT\\d")
-    private val MODEL_GUESS_RE = Regex(
-        "[_-]*(?:v\\d+(?:\\.\\d+)*|app|patched|patch|keypatch|mod|container).*$",
-        RegexOption.IGNORE_CASE
-    )
+    private val COMPOUND_MODEL_RE = Regex("^(iT\\d+Pro[CNSFOLP])iT\\d", RegexOption.IGNORE_CASE)
 
     fun sha256Hex(data: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(data).toHexLower()
@@ -143,7 +142,9 @@ object FirmwareProbe {
         val bb = ByteBuffer.wrap(payload, 0, 8).order(ByteOrder.LITTLE_ENDIAN)
         val sp = bb.int.toLong() and 0xFFFFFFFFL
         val reset = bb.int.toLong() and 0xFFFFFFFFL
-        val spOk = ((sp in 0x20000000L..0x20200000L) || (sp in 0x10000000L..0x10040000L)) && (sp and 3L) == 0L
+        // All five X3 Pro variants use 0x20270000 as initial SP.
+        val spOk = (sp in 0x20000000L..0x20200000L || sp == 0x20270000L ||
+            sp in 0x10000000L..0x10040000L) && (sp and 3L) == 0L
         val resetOk = (reset in 0x08000000L..0x08400000L) && (reset and 1L) == 1L
         return Triple(spOk && resetOk, sp, reset)
     }
@@ -151,42 +152,15 @@ object FirmwareProbe {
     private fun guessModelFromFilename(filename: String): String {
         val base = filename.substringAfterLast('/').substringAfterLast('\\')
         val stem = EXT_RE.replace(base, "")
-        val cleaned = MODEL_GUESS_RE.replace(stem, "").trim('_', '-', ' ')
-        return cleaned.ifEmpty { stem }
-    }
-
-    private fun extractFromZip(raw: ByteArray, zipName: String): Triple<ByteArray, String, String> {
-        var bestName = ""
-        var bestMember = ""
-        var bestBytes: ByteArray? = null
-        ZipInputStream(ByteArrayInputStream(raw)).use { zis ->
-            while (true) {
-                val entry = zis.nextEntry ?: break
-                val name = entry.name
-                if (!entry.isDirectory && !name.contains("__MACOSX")) {
-                    val leaf = name.substringAfterLast('/').substringAfterLast('\\')
-                    val low = leaf.lowercase(Locale.US)
-                    if (!leaf.startsWith("._") && (low.endsWith(".fri") || low.endsWith(".dfu") || low.endsWith(".bin"))) {
-                        val bytes = zis.readBytes()
-                        if (bestBytes == null || bytes.size > bestBytes!!.size) {
-                            bestBytes = bytes
-                            bestName = leaf
-                            bestMember = name
-                        }
-                    }
-                }
-                zis.closeEntry()
-            }
-        }
-        val found = bestBytes ?: throw IllegalArgumentException("压缩包 $zipName 中未找到 .fri / .dfu / .bin 固件文件")
-        return Triple(found, bestName, bestMember)
+        val cleaned = STEM_SPLIT_RE.split(stem, 2).first().trim('_', '-', ' ')
+        return COMPOUND_MODEL_RE.find(cleaned)?.groupValues?.get(1) ?: cleaned.ifEmpty { stem }
     }
 
     private fun isDfuSeHeader(raw: ByteArray): Boolean =
         raw.size >= 5 && raw[0] == 'D'.code.toByte() && raw[1] == 'f'.code.toByte() &&
             raw[2] == 'u'.code.toByte() && raw[3] == 'S'.code.toByte() && raw[4] == 'e'.code.toByte()
 
-    private fun parseDfuSe(raw: ByteArray, fname: String, fromZip: Boolean, zipMember: String): FirmwareInfo {
+    private fun parseDfuSe(raw: ByteArray, fname: String): FirmwareInfo {
         val sha = sha256Hex(raw)
         val md5 = md5Hex(raw)
         fun fail(msg: String) = FirmwareInfo(
@@ -202,8 +176,6 @@ object FirmwareProbe {
             modelHint = guessModelFromFilename(fname),
             expectedVid = 0x0483,
             expectedPid = 0xDF11,
-            fromZip = fromZip,
-            zipMember = zipMember,
             rawBytes = raw
         )
 
@@ -224,6 +196,11 @@ object FirmwareProbe {
         val ufdOk = raw[suffixOff + 8] == 'U'.code.toByte() &&
             raw[suffixOff + 9] == 'F'.code.toByte() &&
             raw[suffixOff + 10] == 'D'.code.toByte()
+        val dfuVersion = bb.getShort(suffixOff + 6).toInt() and 0xFFFF
+        if (dfuVersion != 0x011A) return fail("不支持的 DfuSe 版本")
+        if (idVend !in setOf(0, 0xFFFF, 0x0483) || idProd !in setOf(0, 0xFFFF, 0xDF11)) {
+            return fail("USB VID/PID 与 G2 设备不匹配")
+        }
         val bLen = raw[suffixOff + 11].toInt() and 0xFF
         val dwCrc = bb.getInt(suffixOff + 12).toLong() and 0xFFFFFFFFL
         if (!ufdOk || bLen != 16) return fail("DFU Suffix 签名或长度非法")
@@ -233,12 +210,14 @@ object FirmwareProbe {
         }
 
         var pos = 11
+        var elementsRemaining = 4096
         val targets = mutableListOf<DfuTarget>()
         for (tIdx in 0 until bTargets) {
             if (pos + 274 > suffixOff) return fail("Target #$tIdx 前缀越界")
             val sig = String(raw, pos, 6, Charsets.US_ASCII)
             if (sig != "Target") return fail("Target #$tIdx 签名不符: $sig")
             val alt = raw[pos + 6].toInt() and 0xFF
+            if (alt != 0) return fail("不支持非内部 Flash 的备用接口 $alt")
             val named = bb.getInt(pos + 7)
             val nameBytes = raw.copyOfRange(pos + 11, pos + 266)
             val nulIdx = nameBytes.indexOf(0.toByte()).let { if (it >= 0) it else nameBytes.size }
@@ -246,23 +225,35 @@ object FirmwareProbe {
             val tSize = bb.getInt(pos + 266).toLong() and 0xFFFFFFFFL
             val nbElems = bb.getInt(pos + 270)
             pos += 274
-            val elemStart = pos
+            if (tSize > suffixOff - pos || nbElems !in 1..elementsRemaining || nbElems > tSize / 9) {
+                return fail("Target #$tIdx 的长度或 Element 数量无效")
+            }
+            elementsRemaining -= nbElems
+            val targetEnd = pos + tSize.toInt()
             val elems = mutableListOf<DfuElement>()
             for (eIdx in 0 until nbElems) {
-                if (pos + 8 > suffixOff) return fail("Target #$tIdx Element #$eIdx 头越界")
+                if (targetEnd - pos < 8) return fail("Target #$tIdx Element #$eIdx 头越界")
                 val eAddr = bb.getInt(pos).toLong() and 0xFFFFFFFFL
                 val eSize = bb.getInt(pos + 4)
                 pos += 8
-                if (eSize < 0 || pos + eSize > suffixOff) return fail("Target #$tIdx Element #$eIdx 数据越界")
+                if (eSize <= 0 || eSize > targetEnd - pos) return fail("Target #$tIdx Element #$eIdx 数据越界")
+                if (eAddr < 0x08000000L || eAddr + eSize > 0x09000000L) {
+                    return fail("Element #$eIdx 不在 STM32 内部 Flash 区间")
+                }
                 elems.add(DfuElement(eAddr, raw.copyOfRange(pos, pos + eSize)))
                 pos += eSize
             }
-            if ((pos - elemStart).toLong() != tSize) return fail("Target #$tIdx 长度不符")
+            if (pos != targetEnd) return fail("Target #$tIdx 长度不符")
             targets.add(DfuTarget(alt, tName, elems))
         }
         if (pos != suffixOff) return fail("Target 结束位置 ($pos) 与 Suffix ($suffixOff) 不一致")
 
-        val totalPayload = targets.sumOf { t -> t.elements.sumOf { it.size } }
+        val ranges = targets.flatMap { it.elements }.sortedBy { it.address }
+        for (i in 1 until ranges.size) {
+            val previous = ranges[i - 1]
+            if (previous.address + previous.size > ranges[i].address) return fail("Element 地址重叠")
+        }
+        val totalPayload = ranges.sumOf { it.size }
         val firstElem = targets.firstOrNull()?.elements?.firstOrNull()
         val vid = if (idVend != 0 && idVend != 0xFFFF) idVend else 0x0483
         val pid = if (idProd != 0 && idProd != 0xFFFF) idProd else 0xDF11
@@ -280,28 +271,13 @@ object FirmwareProbe {
             expectedPid = pid,
             targetMcu = "STM32 (ST DfuSe)",
             baseAddr = firstElem?.address,
-            fromZip = fromZip,
-            zipMember = zipMember,
             rawBytes = raw,
             payload = firstElem?.data ?: ByteArray(0),
             g2Targets = targets
         )
     }
 
-    private fun isLikelyFri(raw: ByteArray): Boolean {
-        if (raw.size < 48) return false
-        val plain = decodeFriBytes(raw.copyOfRange(0, 48))
-        if (plain[32] != ':'.code.toByte()) return false
-        val nulIdx = plain.copyOfRange(0, 15).indexOf(0.toByte())
-        if (nulIdx <= 0) return false
-        for (i in 0 until nulIdx) {
-            val c = plain[i].toInt() and 0xFF
-            if (c !in 0x20..0x7E) return false
-        }
-        return true
-    }
-
-    private fun parseFri(raw: ByteArray, fname: String, fromZip: Boolean, zipMember: String): FirmwareInfo {
+    private fun parseFri(raw: ByteArray, fname: String): FirmwareInfo {
         val sha = sha256Hex(raw)
         val rawMd5 = md5Hex(raw)
         fun fail(msg: String) = FirmwareInfo(
@@ -316,18 +292,21 @@ object FirmwareProbe {
             errors = listOf("G1 .fri 容器校验失败: $msg"),
             modelHint = guessModelFromFilename(fname),
             expectedVid = 0x03EB,
-            fromZip = fromZip,
-            zipMember = zipMember,
             rawBytes = raw
         )
 
+        if (raw.size > 2 * 1024 * 1024) return fail("FRI 文件异常过大")
         if (raw.size < 48) return fail("文件过短 (${raw.size}B)")
         val plain = decodeFriBytes(raw)
         val modelBuf = plain.copyOfRange(0, 15)
         val nulIdx = modelBuf.indexOf(0.toByte())
         if (nulIdx <= 0) return fail("头部缺少有效 ASCII 型号标识")
         val model = String(modelBuf, 0, nulIdx, Charsets.US_ASCII).trim()
+        if (model.isBlank() || (0 until nulIdx).any { modelBuf[it].toInt() !in 0x20..0x7E }) {
+            return fail("头部型号不是可打印的 ASCII 标识")
+        }
         val archFlag = plain[15].toInt() and 0xFF
+        if (archFlag !in 0..1) return fail("未知的 G1 芯片架构标志 $archFlag")
         val storedMd5 = plain.copyOfRange(16, 32)
         val ihexBytes = plain.copyOfRange(32, plain.size)
         val actualMd5 = md5Bytes(ihexBytes)
@@ -337,9 +316,10 @@ object FirmwareProbe {
 
         // 解析 Intel HEX
         val text = String(ihexBytes, Charsets.US_ASCII)
-        var extAddr = 0
-        val chunks = mutableListOf<Pair<Int, ByteArray>>()
-        var minAddr: Int? = null
+        var extAddr = 0L
+        val image = ByteArray(G1_APPLICATION_END) { 0xFF.toByte() }
+        val used = BooleanArray(image.size)
+        var minAddr = image.size
         var maxAddr = 0
         var sawEof = false
         var lineNo = 0
@@ -347,7 +327,8 @@ object FirmwareProbe {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             lineNo++
-            if (!line.startsWith(":") || line.length < 11 || (line.length - 1) % 2 != 0) {
+            if (sawEof) return fail("第 $lineNo 行在 EOF 之后仍有数据")
+            if (!line.startsWith(":") || line.length !in 11..521 || (line.length - 1) % 2 != 0) {
                 return fail("第 $lineNo 行不是合法 Intel HEX 记录")
             }
             val rec = hexToBytes(line.substring(1)) ?: return fail("第 $lineNo 行十六进制解析失败")
@@ -359,40 +340,40 @@ object FirmwareProbe {
 
             val addr = ((rec[1].toInt() and 0xFF) shl 8) or (rec[2].toInt() and 0xFF)
             val rtype = rec[3].toInt() and 0xFF
-            val body = rec.copyOfRange(4, 4 + cnt)
+            if (rtype != 0 && addr != 0) return fail("第 $lineNo 行非数据记录地址无效")
             when (rtype) {
                 0x00 -> {
                     val full = extAddr + addr
-                    chunks.add(full to body)
-                    if (minAddr == null || full < minAddr) minAddr = full
-                    if (full + cnt > maxAddr) maxAddr = full + cnt
+                    if (cnt == 0 || full + cnt > image.size) return fail("第 $lineNo 行超出 G1 应用区或数据为空")
+                    val start = full.toInt()
+                    val end = start + cnt
+                    for (i in start until end) {
+                        if (used[i]) return fail("第 $lineNo 行与已有地址重叠")
+                        used[i] = true
+                    }
+                    rec.copyInto(image, start, 4, 4 + cnt)
+                    minAddr = minOf(minAddr, start)
+                    maxAddr = maxOf(maxAddr, end)
                 }
-                0x01 -> sawEof = true
-                0x02 -> {
-                    if (cnt != 2) return fail("第 $lineNo 行 type 02 长度非 2")
-                    extAddr = (((body[0].toInt() and 0xFF) shl 8) or (body[1].toInt() and 0xFF)) shl 4
+                0x01 -> {
+                    if (cnt != 0) return fail("第 $lineNo 行 EOF 长度非法")
+                    sawEof = true
                 }
-                0x04 -> {
-                    if (cnt != 2) return fail("第 $lineNo 行 type 04 长度非 2")
-                    extAddr = (((body[0].toInt() and 0xFF) shl 8) or (body[1].toInt() and 0xFF)) shl 16
+                0x02, 0x04 -> {
+                    if (cnt != 2) return fail("第 $lineNo 行扩展地址长度非法")
+                    val hi = ((rec[4].toLong() and 255) shl 8) or (rec[5].toLong() and 255)
+                    extAddr = hi shl if (rtype == 2) 4 else 16
                 }
+                0x03, 0x05 -> if (cnt != 4) return fail("第 $lineNo 行入口地址长度非法")
+                else -> return fail("第 $lineNo 行记录类型无效")
             }
         }
-        if (!sawEof || minAddr == null || maxAddr <= minAddr) {
-            return fail("Intel HEX 缺少有效数据或 EOF 记录")
-        }
-        val flat = ByteArray(maxAddr - minAddr) { 0xFF.toByte() }
-        for ((a, body) in chunks) {
-            System.arraycopy(body, 0, flat, a - minAddr, body.size)
-        }
+        if (!sawEof || maxAddr <= minAddr) return fail("Intel HEX 缺少有效数据或 EOF 记录")
+        val flat = image.copyOfRange(minAddr, maxAddr)
 
         val isB1 = archFlag == 1
         val expectedPid = if (isB1) 0x2FEA else 0x2FED
         val mcu = if (isB1) "atxmega128b1" else "atxmega128a1u"
-        val warnings = mutableListOf<String>()
-        if (flat.size > 0x1E000) {
-            warnings.add("镜像大小 ${flat.size}B 超出常规 120KB 应用区上限，请确认芯片 Flash 容量")
-        }
         return FirmwareInfo(
             protocol = "G1",
             formatId = "G1_FRI",
@@ -402,159 +383,84 @@ object FirmwareProbe {
             sha256 = sha,
             md5 = storedMd5.toHexLower(),
             valid = true,
-            warnings = warnings,
             modelHint = model,
             expectedVid = 0x03EB,
             expectedPid = expectedPid,
             targetMcu = mcu,
             baseAddr = minAddr.toLong(),
             g1ArchFlag = archFlag,
-            fromZip = fromZip,
-            zipMember = zipMember,
             rawBytes = raw,
             payload = flat
         )
     }
 
     fun inspect(sourceBytes: ByteArray, filename: String): FirmwareInfo {
-        var raw = sourceBytes
-        var fname = filename.ifBlank { "firmware.bin" }
-        var fromZip = false
-        var zipMember = ""
-
-        if (raw.size >= 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte() &&
-            raw[2] == 0x03.toByte() && raw[3] == 0x04.toByte()
-        ) {
-            val (zBytes, zName, zMem) = extractFromZip(raw, fname)
-            raw = zBytes
-            fname = zName
-            zipMember = zMem
-            fromZip = true
+        val fname = filename.substringAfterLast('/').substringAfterLast('\\')
+        require(fname.safeDisplayText()) { "文件名无效，请选择带扩展名的固件" }
+        val extension = fname.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension == "zip") {
+            return FirmwareArchive.open(ByteArrayInputStream(sourceBytes)).use { it.inspect() }
         }
-
-        val low = fname.lowercase(Locale.US)
-
-        // 1. G2 ST DfuSe (.dfu)
-        if (isDfuSeHeader(raw) || low.endsWith(".dfu")) {
-            return parseDfuSe(raw, fname, fromZip, zipMember)
-        }
-
-        // 2. G1 .fri
-        if (isLikelyFri(raw) || low.endsWith(".fri")) {
-            return parseFri(raw, fname, fromZip, zipMember)
+        val raw = sourceBytes
+        require(raw.size <= MAX_FIRMWARE_BYTES) { "固件超过 16 MiB" }
+        when (extension) {
+            "dfu" -> return parseDfuSe(raw, fname)
+            "fri" -> return parseFri(raw, fname)
+            "bin" -> Unit
+            else -> throw IllegalArgumentException("不支持的文件，请选择 .bin、.dfu、.fri 或 .zip")
         }
 
         val sha = sha256Hex(raw)
         val md5 = md5Hex(raw)
 
-        // 3. G3 V2.0 容器 (.bin + AA55669977882233)
-        if (endsWithG3Magic(raw)) {
-            val nameLen = ((raw[raw.size - 10].toInt() and 0xFF) or ((raw[raw.size - 9].toInt() and 0xFF) shl 8))
-            val footerLen = nameLen + 26
-            if (nameLen == 0 || raw.size <= footerLen) {
-                return FirmwareInfo(
-                    protocol = "G3",
-                    formatId = "G3_CONTAINER",
-                    filename = fname,
-                    fileSize = raw.size,
-                    payloadSize = 0,
-                    sha256 = sha,
-                    md5 = md5,
-                    valid = false,
-                    errors = listOf("G3 V2.0 容器尾部长度非法 (nameLen=$nameLen, size=${raw.size})"),
-                    modelHint = guessModelFromFilename(fname),
-                    expectedVid = 0x0483,
-                    expectedPid = 0x572B,
-                    g3IsV2Container = true,
-                    fromZip = fromZip,
-                    zipMember = zipMember,
-                    rawBytes = raw
-                )
-            }
-            val payloadLen = raw.size - footerLen
-            val payload = raw.copyOfRange(0, payloadLen)
-            val storedMd5 = raw.copyOfRange(payloadLen, payloadLen + 16)
-            val actualMd5 = md5Bytes(payload)
-            if (!storedMd5.contentEquals(actualMd5)) {
-                return FirmwareInfo(
-                    protocol = "G3",
-                    formatId = "G3_CONTAINER",
-                    filename = fname,
-                    fileSize = raw.size,
-                    payloadSize = 0,
-                    sha256 = sha,
-                    md5 = md5,
-                    valid = false,
-                    errors = listOf("G3 V2.0 容器 MD5 校验失败 (期望 ${storedMd5.toHexLower()}, 实际 ${actualMd5.toHexLower()})"),
-                    modelHint = guessModelFromFilename(fname),
-                    expectedVid = 0x0483,
-                    expectedPid = 0x572B,
-                    g3IsV2Container = true,
-                    fromZip = fromZip,
-                    zipMember = zipMember,
-                    rawBytes = raw
-                )
-            }
-            val cName = String(raw, payloadLen + 16, nameLen, Charsets.UTF_8)
-            val (vecOk, _, reset) = checkArmCortexMVectors(payload)
-            val warnings = mutableListOf<String>()
-            if (!vecOk) warnings.add("容器载荷前 8 字节不符合常见 ARM Cortex-M 向量表，请确认固件来源")
-            return FirmwareInfo(
-                protocol = "G3",
-                formatId = "G3_CONTAINER",
-                filename = fname,
-                fileSize = raw.size,
-                payloadSize = payload.size,
-                sha256 = sha,
-                md5 = storedMd5.toHexLower(),
-                valid = true,
-                warnings = warnings,
-                modelHint = guessModelFromFilename(cName),
-                expectedVid = 0x0483,
-                expectedPid = 0x572B,
-                targetMcu = "STM32 / AT32 (G3 V2.0 HID)",
-                baseAddr = if (vecOk && reset != null) (reset and 0xFFFFFC00L) else null,
-                g3IsV2Container = true,
-                g3ContainerName = cName,
-                armVectorOk = vecOk,
-                fromZip = fromZip,
-                zipMember = zipMember,
-                rawBytes = raw,
-                payload = payload
-            )
-        }
+        val container = endsWithG3Magic(raw)
+        fun fail(message: String) = FirmwareInfo(
+            protocol = "G3",
+            formatId = if (container) "G3_CONTAINER" else "G3_RAW_BIN",
+            filename = fname, fileSize = raw.size, payloadSize = 0, sha256 = sha, md5 = md5,
+            valid = false, errors = listOf(message), g3IsV2Container = container, rawBytes = raw
+        )
 
-        // 4. G3 Legacy 裸 .bin
-        val (vecOk, _, reset) = checkArmCortexMVectors(raw)
-        val warnings = mutableListOf<String>()
-        val errors = mutableListOf<String>()
-        if (raw.size < 1024) {
-            errors.add("固件体积过小 (${raw.size}B)，不是有效的 MCU 固件镜像")
-        } else if (!vecOk) {
-            warnings.add("文件头不符合标准 ARM Cortex-M 向量表，若目标为带自定义头或非 ARM 机型请谨慎核对")
+        val payload: ByteArray
+        val embeddedName: String
+        if (container) {
+            val length = (raw[raw.size - 10].toInt() and 255) or ((raw[raw.size - 9].toInt() and 255) shl 8)
+            val end = raw.size - length - 26
+            if (length == 0 || end <= 0) return fail("G3 V2.0 容器尾部长度非法")
+            payload = raw.copyOf(end)
+            if (!md5Bytes(payload).contentEquals(raw.copyOfRange(end, end + 16))) {
+                return fail("G3 V2.0 容器 MD5 校验失败")
+            }
+            embeddedName = try {
+                raw.decodeToString(end + 16, end + 16 + length, throwOnInvalidSequence = true)
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                return fail("G3 内嵌文件名不是合法 UTF-8")
+            }
+            if (!embeddedName.safeDisplayText() || '/' in embeddedName || '\\' in embeddedName ||
+                extractModelStem(embeddedName).length < 2) return fail("G3 内嵌型号缺失或文件名非法")
+        } else {
+            // A damaged V2 footer must not silently become a raw image.
+            if (raw.size >= 8 && (G3_CONTAINER_MAGIC.indices.count {
+                    raw[raw.size - 8 + it] == G3_CONTAINER_MAGIC[it]
+                } >= 7 || (4..7).any { count ->
+                    (0 until count).all { raw[raw.size - count + it] == G3_CONTAINER_MAGIC[it] }
+                })) return fail("G3 V2.0 容器尾部损坏或被截断")
+            payload = raw
+            embeddedName = ""
         }
+        if (payload.size < 1024) return fail("G3 镜像过短（${payload.size} 字节）")
+        val (vecOk, _, reset) = checkArmCortexMVectors(payload)
+        if (!vecOk) return fail("G3 镜像的 ARM 栈指针或复位向量无效")
         return FirmwareInfo(
             protocol = "G3",
-            formatId = "G3_RAW_BIN",
-            filename = fname,
-            fileSize = raw.size,
-            payloadSize = raw.size,
-            sha256 = sha,
-            md5 = md5,
-            valid = errors.isEmpty(),
-            warnings = warnings,
-            errors = errors,
-            modelHint = guessModelFromFilename(fname),
-            expectedVid = 0x0483,
-            expectedPid = 0x572B,
+            formatId = if (container) "G3_CONTAINER" else "G3_RAW_BIN",
+            filename = fname, fileSize = raw.size, payloadSize = payload.size, sha256 = sha,
+            md5 = if (container) md5Hex(payload) else md5, valid = true,
+            modelHint = guessModelFromFilename(embeddedName.ifEmpty { fname }),
+            expectedVid = 0x0483, expectedPid = 0x572B,
             targetMcu = "STM32 / AT32 (G3 HID)",
-            baseAddr = if (vecOk && reset != null) (reset and 0xFFFFFC00L) else null,
-            g3IsV2Container = false,
-            armVectorOk = vecOk,
-            fromZip = fromZip,
-            zipMember = zipMember,
-            rawBytes = raw,
-            payload = raw
+            baseAddr = reset?.and(0xFFFFFC00L), g3IsV2Container = container,
+            g3ContainerName = embeddedName, armVectorOk = true, rawBytes = raw, payload = payload
         )
     }
 
@@ -572,7 +478,7 @@ object FirmwareProbe {
         val rawHw = hwDeviceId.trim()
         val rawTgt = targetText.trim().substringAfterLast('/').substringAfterLast('\\')
         val hwNorm = normModelToken(rawHw)
-        if (hwNorm.length < 2 || rawTgt.isEmpty()) return false
+        if (hwNorm.length < 2 || !rawHw.safeDisplayText() || rawTgt.isEmpty()) return false
 
         val tgtStem = extractModelStem(rawTgt)
         if (tgtStem.isEmpty()) return false
