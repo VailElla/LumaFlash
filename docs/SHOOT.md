@@ -117,6 +117,12 @@ TCM 取对应灯头或组最近一次适用的 TTL 主闪。半按、取消、�
 
 在上述接收函数中，写入 FF 时观察到 M 模式字节仍为 1。关闭值不能当成查表下标。有效的 0–130 按接收灯当前构建的下限限幅，131–253 和 FF 都写入 FF。回放核对了模式、接收值、独立标志及有效请求的脉宽查表。最终驱动使能、灯头输出与保护动作仍需实机确认。
 
+### 从高速回到普通同步
+
+AD200 Pro II V1.05 的部分无线配置在收到切回普通同步的 B3 时会启动一个计数为 40 的高速状态保持。对支持实验低档的灯头，普通主闪已经准备完成时按普通功率表计算 101–130 码的脉宽。高速保持本身、取消、无效组、关组和未回电都不能启动出光。保留高速计数和 OD 限制。子类型 5 在普通模式使用已有 101 项功率表，高速和保持期沿用更窄的限制。
+
+[切换回放](../keypatch/verify_manual_release.py)用同一台模拟接收机连续运行普通、高速、普通三轮。每次拍摄前显式提供回电状态，记录普通门控和高速定时器的启动、持续和关闭。模拟器没有测量真实回电间隔、延迟、光量或遮幅。
+
 ### 逐组变焦
 
 在 Studio 的主控节点上用 `set_zoom` 选择组别和焦距。手动档位是 24、28、35、50、70、80、105、135、200 mm。设置为 0 时跟随节点的镜头焦距。自动组尚无镜头读数时暂不发令。关闭的组不发变焦请求。选 ALL 时分别发给当前可操作的开启组，以免覆盖隐藏组。
@@ -141,6 +147,7 @@ python keypatch/verify_zoom.py -v
 python keypatch/verify_manual_receive.py -v
 python keypatch/verify_dual_manual.py -v
 python keypatch/verify_manual_drive.py -v
+python keypatch/verify_manual_release.py -v
 python keypatch/verify_release.py -v
 python keypatch/verify_rear.py -v
 python keypatch/verify_multi.py -v

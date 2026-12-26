@@ -911,6 +911,9 @@ class _ThumbAsm:
     def bcc(self, cond_name: str, target) -> None:
         self.ops.append(("bcc", (_COND[cond_name], target)))
 
+    def cbz(self, reg: int, target: str) -> None:
+        self.ops.append(("cbz", (reg, target)))
+
     def bcc16(self, cond_name: str, target) -> None:
         self.ops.append(("bcc16", (_COND[cond_name], target)))
 
@@ -932,7 +935,7 @@ class _ThumbAsm:
                 cur += 8  # fixed movw+movt
             elif kind in ("ldr_lit", "adr"):
                 cur += 2
-            elif kind in ("bcc16", "b16"):
+            elif kind in ("bcc16", "b16", "cbz"):
                 cur += 2
             elif kind in ("b", "bl", "bcc"):
                 cur += 4
@@ -999,6 +1002,14 @@ class _ThumbAsm:
                 assert (delta & 1) == 0 and -2048 <= delta <= 2046, (hex(cur), hex(dst), delta)
                 imm11 = (delta >> 1) & 0x7FF
                 buf.extend(struct.pack("<H", 0xE000 | imm11))
+                cur += 2
+            elif kind == "cbz":
+                reg, t = args
+                delta = self.labels[t] - (cur + 4)
+                if not 0 <= reg < 8 or delta % 2 or not 0 <= delta <= 126:
+                    raise ValueError(f"Unreachable CBZ {reg} -> {t} at {cur:#x}")
+                word = 0xB100 | reg | ((delta & 62) << 2) | ((delta & 64) << 3)
+                buf.extend(struct.pack("<H", word))
                 cur += 2
             elif kind == "bcc16":
                 cond, t = args
@@ -1106,8 +1117,7 @@ def _emit_extra_power_helpers(clabels: dict, wlabels: dict) -> tuple[bytes, dict
     a.label("t01_extra")
     a.push([4], lr=True)
     a.bl("micro_pulse")
-    a.cmp_i(0, 0)
-    a.bcc16("eq", "t01_done")
+    a.cbz(0, "t01_done")
     a.udiv(0, 1, 0)
     a.label("t01_done")
     a.pop([4], pc=True)
@@ -1123,9 +1133,16 @@ def _emit_extra_power_helpers(clabels: dict, wlabels: dict) -> tuple[bytes, dict
     a.cmp_i(2, 1)
     a.bcc16("ne", "invalid")
     a.label("direct_pulse")  # Caller already checked TTL and bounded the power code.
+    # On the transition from HSS to normal, a valid B3 00 can itself
+    # start a 40-tick hold (e.g. profile 3 at 0x08017A44). It must not
+    # zero an already prepared regular pulse. Only the native regular
+    # command qualifies. Leave the hold, readiness and release gates intact.
     a.ldrb_i(2, 3, RAM_SLAVE_HSS - 0x20000000)
-    a.cmp_i(2, 0)
+    a.cbz(2, "normal_head")
+    a.ldrb_i(2, 3, 0x42)
+    a.cmp_i(2, 0x0A)
     a.bcc16("ne", "invalid")
+    a.label("normal_head")
     a.ldrb_i(2, 3, RAM_HEAD_SUB - 0x20000000)
     a.cmp_i(2, 5)
     a.bcc16("eq", "invalid")
@@ -2567,6 +2584,13 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         aa.ldrb_i(4, 4, 1)
         aa.cmp_i(4, 1)
         aa.bcc16("eq", "color_limit")
+        if unlock_8192:
+            # Subtype 5 has no extrapolated M table. Keep both the local
+            # dial and the two radio banks within the available 101 rows.
+            aa.ldrb_i(4, 2, RAM_HEAD_SUB - RAM_M_POWER)
+            aa.cmp_i(4, 5)
+            aa.raw(bytes.fromhex("0cbf"))  # ITE EQ
+            aa.movs(4, 100)
         aa.movs(4, max_pwr)
         aa.bx_lr()
         aa.label("color_limit")
@@ -4676,12 +4700,13 @@ def _verify_8192(patched: bytes, check) -> None:
           and _dial_step(patched, 130, 0, "inc", speed=2) == (120, 0)
           and _dial_step(patched, 129, 0, "dec", speed=2) == (130, 0),
           "拨轮慢转双向连续，快转整档，越界保持 1/8192")
-    caps = [(dict(head=4), 80), (dict(mode_flags=0x11), limit), (dict(slave_hss=1), limit),
+    caps = [(dict(head=4), 80), (dict(sub=5), 100), (dict(mode_flags=0x11), limit), (dict(slave_hss=1), limit),
             (dict(color=1), 80), (dict(head=2, color=1), 90), (dict(head=3, color=1), 90)]
     check(all(_dial_step(patched, limit, 0, "dec", **kw) == (cap, 0) for kw, cap in caps),
           "特殊灯头、HSS、从机 HSS 和恒色温限制生效")
     for site in (0x08016C00, 0x08017C8A):
         check(all(_query_rf_rx_power(patched, site, i) == (i, 0) for i in codes)
+              and _query_rf_rx_power(patched, site, limit, sub=5) == (100, 0)
               and _query_rf_rx_power(patched, site, 131) == (255, 0)
               and _query_rf_rx_power(patched, site, limit, mode_flags=0x11) == (limit, 0),
               f"RF 0xA9 @0x{site:08X} 收到 101..130，含 0x80..0x82 与 HSS 限幅")
