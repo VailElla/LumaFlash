@@ -131,18 +131,6 @@ def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None
                 (va, _bl(va, F + body), _bl(va, a.pc()), name + " camera preparation")
             )
         a.push(0x101)  # spare word for our line's previous enable plus LR
-        if contact:
-            # A stale digital packet must not overwrite the manual
-            # synchronization state or preload an HSS command.
-            a.ldr_lit(0, contact)
-            a.ldrb_imm(0, 0)
-            if not name.startswith(("xpro2", "x1t")):
-                a.emit16(0x0700)  # LSLS r0,#28 tests PIN
-                a.bcc("bmi", "pin_mode")
-            else:
-                a.cmp_imm(0, 1)
-                a.bcc("beq", "pin_mode")
-            a.emit16(0x9800)
         a.bl("mask_shoe")
         a.bl(F + body)
         if preload and i:
@@ -157,11 +145,19 @@ def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None
     a.pop(12)
     a.emit16(0xB001)
     a.pop(0x100)
-    if contact:
-        a.label("pin_mode")
-        a.pop(0x101)
     a.label("mask_shoe")
     a.push(7)
+    if contact:
+        # A stale digital packet must not overwrite the manual
+        # synchronization state or preload an HSS command.
+        a.ldr_lit(0, contact)
+        a.ldrb_imm(0, 0)
+        if not name.startswith(("xpro2", "x1t")):
+            a.emit16(0x0700)  # LSLS r0,#28 tests PIN
+            a.bcc("bmi", "pin_mode")
+        else:
+            a.cmp_imm(0, 1)
+            a.bcc("beq", "pin_mode")
     a.ldr_lit(0, ICER)
     if name.startswith("x2tc"):
         # C: PB2 for normal sync, PA5 for high speed. On Z01 the
@@ -179,6 +175,11 @@ def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None
     a.emit16(0x9103)
     a.pop(7)
     a.bx_lr()
+    if contact:
+        # Skip the camera call. The caller saved r0 and the original LR.
+        a.label("pin_mode")
+        a.pop(7)
+        a.pop(0x101)
 
 
 def preserve_pending_pb2(a: _T1Asm, patches):
