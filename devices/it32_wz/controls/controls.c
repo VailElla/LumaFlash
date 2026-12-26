@@ -85,7 +85,7 @@ void wz_emit(unsigned group,unsigned key,unsigned value) {
 
 __attribute__((naked)) void wz_dispatch(void) {
     __asm__ volatile(
-        "cmp r1,#0xe6\n beq 2f\n cmp r1,#0xb1\n bne 3f\n"
+        "cmp r1,#0xe6\n beq 2f\n cmp r1,#0xb1\n beq 2f\n cmp r1,#0xbc\n bne 3f\n"
         "2: push {r0-r3,r12,lr}\n bl wz_echo\n pop {r0-r3,r12,lr}\n"
         "cmp r1,#0xe6\n it eq\n ldreq pc,=0x08026f99\n"
         "3: cmp r1,#224\n blo 1f\n cmp r1,#230\n bhi 1f\n"

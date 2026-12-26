@@ -160,7 +160,12 @@ def _controls(d, labels):
     def redirect(pc, expected, name, link=False):
         a = _Asm(F + pc)
         (a.bl if link else a.b_w)(labels["it_" + name])
-        changes.append((F + pc, bytes.fromhex(expected), a.build(), name))
+        original = bytes.fromhex(expected)
+        body = a.build()
+        if len(original) == 6:
+            body += bytes.fromhex("00bf")
+        assert len(original) == len(body)
+        changes.append((F + pc, original, body, name))
 
     for name, a, b, old in (
         ("x5_save", 0x1486A, 0x147D6, "80f84d20"),
@@ -196,6 +201,8 @@ def _controls(d, labels):
         redirect(0xA6E50, "02f0dbb9", "choose")
         redirect(0xA816C, "01f04db8", "choose")
     else:
+        redirect(0x8D874, "e6290ed0", "dispatch")
+        redirect(0x8D8EC, "f1b506f06ffa", "service")
         redirect(0xD338, "92f052fc", "factory", True)
         redirect(0x96724, "00f0aff8", "header", True)
         redirect(0x9637E, "00f019f8", "target", True)

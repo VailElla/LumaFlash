@@ -173,7 +173,7 @@ def air(q):
     return f
 
 
-def send_compensation(q, lin=1):
+def send_compensation(q, lin=1, *, after=238):
     u = q.u
     d = q.d
     r = d == "it32r"
@@ -198,10 +198,12 @@ def send_compensation(q, lin=1):
         put(u, 0x1000FFC0 + i * 6, 0)
     put(u, 0x1000FF90, 0, 2)
     call = F + (0xA39D2 if r else 0x93DD0)
+    if after == 0:
+        put(u, R + 0xB27 + 2 * r, 2)
     for t in [200, 201, 235, 255, 330, 340]:
         put(u, R + 0x1104 - 4 * r, t, 4)
         if t == 201:
-            put(u, R + 0xB27 + 2 * r, 238)
+            put(u, R + 0xB27 + 2 * r, after)
         q.call(call)
     return bytes(f)
 

@@ -81,26 +81,55 @@ typedef struct {
     u8 active,value,local,pending;
 } Echo;
 #define E ((volatile Echo *)(POWER+8))
-#define ADDRESS W(0x20000828u)
 #define LOCAL B(0x20000b2eu)
 #define AUTO (!(B(0x1000fc00u)&1))
 #define IN_TTL (!(B(0x20000afbu)&3))
 
-#define ECHO_HANDLER it_echo
+#define ECHO_DONE "0x08026f09"
+#define ECHO_NEXT "0x0809c2e1"
 #define ECHO_VIEW B(0x20000be7u)
 #define ECHO_AUTO AUTO
 #define ECHO_BUSY B(0x20000be2u)
 #define ECHO_WIDGET W(0x20000cb8u)
 #define ECHO_REDRAW 0x08026038u
+#else
+/* Test3 retains the native widget bytes at +4/+5, pending at +8. */
+typedef struct {
+    u32 published;
+    u8 active,value,local,reserved;
+    u8 pending;
+    u32 owner;
+} Echo;
+#define E ((volatile Echo *)0x1000fa24u)
+#define LOCAL B(0x20000b2cu)
+#define IN_TTL (!(B(0x20000af9u)&3))
+#define ECHO_DONE "0x08026f05"
+#define ECHO_NEXT "0x08096919"
+#define ECHO_VIEW B(0x20000be3u)
+#define ECHO_AUTO (B(0x1000fa4cu)==1)
+#define ECHO_BUSY B(0x20000bdeu)
+#define ECHO_WIDGET W(0x20001ba8u)
+#define ECHO_REDRAW 0x08026034u
+_Static_assert(offsetof(Echo,active)==4 && offsetof(Echo,owner)==12, "Test3 echo layout");
+#endif
+#define ECHO_HANDLER it_echo
+#define ADDRESS W(0x20000828u)
 #include "echo_rx.h"
 
 __attribute__((naked)) void it_dispatch(void) {
     __asm__ volatile(
-        "cmp r1,#0xe6\n beq 1f\n cmp r1,#0xb1\n bne 2f\n"
+        "cmp r1,#0xe6\n beq 1f\n cmp r1,#0xb1\n beq 1f\n cmp r1,#0xbc\n bne 2f\n"
         "1: push {r0-r3,r12,lr}\n bl it_echo\n pop {r0-r3,r12,lr}\n"
-        "cmp r1,#0xe6\n it eq\n ldreq pc,=0x08026f09\n"
-        "2: ldr pc,=0x0809c2e1\n");
+        "cmp r1,#0xe6\n it eq\n ldreq pc,=" ECHO_DONE "\n"
+        "2: ldr pc,=" ECHO_NEXT "\n");
 }
+#if !R_MODEL
+unsigned it_service(unsigned arg) {
+    FN(0x08093dd0u,void,void)();
+    receive_echo();
+    return FN(0x080533e0u,unsigned,unsigned)(arg);
+}
+#else
 void it_service(void) {
     FN(0x080a39d2u,void,void)();
     receive_echo();
