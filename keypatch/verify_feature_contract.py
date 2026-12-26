@@ -450,8 +450,17 @@ class CatalogTest(unittest.TestCase):
 import sys, json
 sys.path.insert(0, sys.argv[1])
 import mobile_studio_api as app
+from flasher import auto_match, usb_transport
+assert {v[0] for v in usb_transport.KNOWN_TARGETS.values()} == {'G1', 'G2', 'G3'}
+assert not hasattr(usb_transport, 'open_device_transport')
+try:
+    with usb_transport.usb_step('probe'):
+        raise AssertionError('Mobile Python must not perform USB transfers')
+except usb_transport.TransportError:
+    pass
 rows = json.loads(app.list_devices_json())
 for d in rows:
+    assert auto_match.infer_catalog_protocol(d) == d['protocol'], d['id']
     result = json.loads(app.preview_options_json(d['id'], '{}'))
     assert result['saved'] == {} and result['states'] == d['option_states']
     assert result['capabilities'] == d['capabilities']

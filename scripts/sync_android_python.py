@@ -36,7 +36,8 @@ def sync() -> None:
     # 2. flasher 纯标准库模块（供统一功率范围映射与容器识别复用）
     (fl_dst / "__init__.py").write_text("# mobile flasher subset\n", encoding="utf-8")
     (fl_dst / "usb_transport.py").write_text(
-        "class TransportError(RuntimeError): pass\n"
+        "from .usb_contract import (KNOWN_TARGETS, RECONNECT_HINT, DeviceDisconnected, "
+        "DfuInterface, TransportError)\n"
         "class DfuControlTransport: pass\n"
         "class HidTransport: pass\n"
         # proto_g2 也在导入时引用 usb_step。手机端 Python 只做匹配和生成，不能操作 USB。
@@ -44,10 +45,9 @@ def sync() -> None:
         "    raise TransportError(f'Android Python 不支持 USB 传输（{label}）')\n",
         encoding="utf-8",
     )
-    for fname in ("firmware_probe.py", "proto_g2.py", "auto_match.py"):
+    for fname in ("usb_contract.py", "firmware_probe.py", "proto_g2.py", "auto_match.py"):
         src = REPO / "flasher" / fname
-        if src.is_file():
-            shutil.copy2(src, fl_dst / fname)
+        shutil.copy2(src, fl_dst / fname)
 
     # 3. studio/official_sources.json
     shutil.copy2(REPO / "studio" / "official_sources.json", DST / "official_sources.json")
