@@ -151,7 +151,9 @@ class XProControls(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(panel.payload.CODE).hexdigest(), panel.payload.SHA256
         )
-        self.assertLessEqual(len(panel.payload.CODE) + panel.PACK_SIZE + 3, panel.BANK)
+        self.assertLessEqual(
+            panel.payload.OFFSETS["observe"] + panel.PACK_SIZE + 3, panel.BANK
+        )
         for mask in range(16):
             self.assertEqual(sum(r[0] for r in panel.rows(mask)), mask)
 

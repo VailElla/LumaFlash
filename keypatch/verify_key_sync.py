@@ -431,6 +431,8 @@ def matrix(d, data):
         mask = (
             x.u.mem_read(xpro2_panel.STATE + 41, 1)[0]
             if d.startswith("xpro2")
+            else x.u.mem_read(xpro_panel.RAM + 3, 1)[0]
+            if d.startswith("xpro")
             else None
         )
         n = len(frames)

@@ -244,7 +244,7 @@ toggle:
     ldr r0,cfg_flags
     ldrb r2,[r0]
     eors r2,r1
-    strb r2,[r0]
+    str r2,[r0]  /* retire drafts and history when changing protocol */
     cmp r1,#1
     beq 2f
     /* The single-shot path depends on the change poller. Retire only
@@ -312,7 +312,7 @@ encode:
 decode:
     ldr r3,cfg_user
     movs r1,#0
-    strb r1,[r3]
+    str r1,[r3] /* also clear volatile meter masks */
     lsls r1,r0,#28
     lsrs r1,#29
     lsrs r2,r0,#4
@@ -371,7 +371,7 @@ clear:
     push {r0,r1}
     ldr r0,cfg_user
     movs r1,#0
-    strb r1,[r0]
+    str r1,[r0]
     pop {r0,r1}
     bx lr
 
@@ -480,7 +480,7 @@ can_move:
 stop:
     movs r0,#0
     pop {r0-r3,pc}
-maximum:
+entry maximum
     push {r0,r1,lr}
     ldr r0,cfg_user
     ldrb r1,[r0]
@@ -574,3 +574,274 @@ wordslot user
 wordslot available
 wordslot fifo
 wordslot adjust
+
+/* The seven retired renderer interiors are separate code sections in the
+ * image. Only the named calls are relocated. Keep r0-r2 and the original
+ * A9 caller intact so the existing protocol and range filter runs last.
+ * State at USER: flags/phase/draft-mask/valid-mask, tick, two contexts,
+ * draft E5[5], draft FEC[5], sync. Completed level/FEC pairs at +32. */
+.macro link label
+.global op_\label
+op_\label: .word 0
+.endm
+entry seal
+    cmp r1,#0xb4
+    bne 2f
+    movs r0,#0
+    cmp r2,#2
+    bne 1f
+    ldrb r1,[r4,#1]
+    cmp r1,#1
+    bne 1f
+    ldr r1,cfg_armed_tick
+    ldr r1,[r1]
+    str r1,[r4,#4]
+    movs r0,#2
+1:  strb r0,[r4,#1]
+2:  bx lr
+wordslot armed_tick
+entry observe
+    push {r0-r6,lr}
+    ldr r4,cfg_meter
+    cmp r0,#80
+    bne 4f
+    cmp r1,#0xb3
+    bne 2f
+    movs r0,#0
+    strb r0,[r4,#1]
+    strb r0,[r4,#2]
+    cmp r2,#1
+    bhi 5f
+    halfslot origin  /* saved LR, with one extra radio wrapper on C */
+    ldr r3,cfg_prep
+    subs r1,r3
+    lsrs r1,#10
+    bne 5f
+    strb r2,[r4,#26]
+    link begin_context
+    str r0,[r4,#8]
+    movs r0,#1
+    strb r0,[r4,#1]
+    b 5f
+2:  link arm_end
+    b 5f
+4:  link capture
+5:  pop {r0-r6}
+    pop {r3}
+    mov lr,r3
+    ldr r3,cfg_wire
+    bx r3
+wordslot meter
+wordslot prep
+wordslot wire
+
+entry context
+    ldr r1,cfg_channel
+    ldrb r0,[r1]
+    ldr r1,cfg_preferences
+    ldrb r2,[r1,#9]
+    lsls r2,#8
+    orrs r0,r2
+    ldrb r2,[r1,#10]
+    lsls r2,#16
+    orrs r0,r2
+    ldrb r2,[r4]
+    lsls r2,#24
+    orrs r0,r2
+    ldrb r2,[r1,#5]
+    lsls r2,#30
+    orrs r0,r2
+    ldr r1,cfg_meter_key
+    ldrb r2,[r1]
+    lsls r2,#28
+    orrs r0,r2
+    ldr r1,cfg_meter_sync
+    ldrb r2,[r1]
+    lsls r2,#31
+    orrs r0,r2
+    bx lr
+wordslot channel
+wordslot preferences
+wordslot meter_key
+wordslot meter_sync
+
+entry sample
+    ldrb r3,[r4,#1]
+    cmp r3,#1
+    bne 2f
+    subs r0,#10
+    halfslot count_ttl
+    bhs 2f
+    ldrb r3,[r4]
+    halfslot sample_linear
+    bmi 1f
+    cmp r1,#0xb9
+    bne 2f
+    b 3f
+1:  cmp r1,#0xe5
+    bne 2f
+    adds r1,r4,r0
+    strb r2,[r1,#16]
+3:  ldr r1,cfg_group_fec
+    ldrb r1,[r1,r0]
+    adds r2,r4,r0
+    strb r1,[r2,#21]
+    ldrb r1,[r4,#2]
+    movs r2,#1
+    lsls r2,r0
+    orrs r1,r2
+    strb r1,[r4,#2]
+2:  bx lr
+wordslot group_fec
+
+entry fired
+    push {r3-r7,lr}
+    link trigger
+entry commit_entry
+    ldr r4,cfg_ready
+    ldrb r1,[r4,#1]
+    movs r0,#0
+    strb r0,[r4,#1]
+    cmp r1,#2
+    bne 2f
+    ldr r1,cfg_now
+    ldr r1,[r1]
+    ldr r2,[r4,#4]
+    subs r1,r2
+    cmp r1,#250
+    bhi 2f
+    link main_context
+    ldr r1,[r4,#8]
+    cmp r0,r1
+    bne 2f
+    link commit
+2:  pop {r3-r7,pc}
+wordslot ready
+wordslot now
+
+entry publish
+    ldr r1,[r4,#12]
+    cmp r0,r1
+    beq 1f
+    movs r1,#0
+    strb r1,[r4,#3]
+1:  str r0,[r4,#12]
+    ldrb r6,[r4,#2]
+    ldrb r0,[r4,#3]
+    orrs r0,r6
+    strb r0,[r4,#3]
+    ldr r5,cfg_native
+    ldrb r0,[r4]
+    halfslot publish_linear
+    bpl 2f
+    mov r5,r4
+    adds r5,#16
+2:  mov r7,r4
+    adds r7,#32
+    movs r3,#0
+3:  lsrs r6,#1
+    bcc 4f
+    ldrb r1,[r5,r3]
+    strb r1,[r7,r3]
+    adds r0,r4,r3
+    ldrb r1,[r0,#21]
+    adds r0,r7,r3
+    strb r1,[r0,#5]
+4:  adds r3,#1
+    cmp r6,#0
+    bne 3b
+    bx lr
+wordslot native
+entry fast
+    push {r3-r7,lr}
+    link strobe
+    halfslot fast_tail
+
+entry take
+    push {r3-r7,lr}
+    ldr r4,cfg_current
+    ldrb r7,[r4,#3]
+    movs r0,#0
+    strb r0,[r4,#3]
+    link take_context
+    ldr r1,[r4,#12]
+    cmp r0,r1
+    bne 2f
+    lsls r1,r0,#1
+    bmi 2f
+    link level_max
+    movs r6,#0
+    ldr r5,cfg_active
+1:  lsrs r7,#1
+    bcc 3f
+    link accept
+3:  adds r6,#1
+    cmp r7,#0
+    bne 1b
+2:  pop {r3-r7,pc}
+wordslot current
+wordslot active
+
+entry item
+    push {r3,lr}
+    cmp r6,#5
+    bhs 3f
+    ldrb r0,[r5,r6]
+    cmp r0,#0
+    bne 3f
+    adds r1,r4,r6
+    adds r1,#32
+    adds r2,r5,r6
+    adds r2,#48
+    ldrb r0,[r1,#5]
+    ldrb r2,[r2]
+    cmp r0,r2
+    bne 3f
+    ldrb r0,[r1]
+    ldrb r1,[r4]
+    halfslot item_linear
+    bpl 1f
+    movs r1,#192
+    subs r0,r1,r0
+    bpl 4f
+    movs r0,#0
+4:  movs r1,#10
+    muls r0,r1
+    adds r0,#4
+    lsrs r0,#3
+    b 2f
+1:  link native_level
+2:  ldr r3,[sp]
+    cmp r0,r3
+    bhi 3f
+    adds r1,r5,r6
+    strb r0,[r1,#16]
+    movs r0,#1
+    strb r0,[r1]
+3:  pop {r3,pc}
+entry meter_end
+    .word 0
+
+/* Preserve the mount-specific standard scale and the original camera's
+ * rounding table. The linear path instead consumes the emitted E5. */
+.balign 4
+entry calibrated
+    halfslot offset
+    bpl 1f
+    movs r0,#0
+1:  movs r1,#10
+    muls r1,r0
+    movs r0,#0
+    halfslot divisor
+2:  cmp r1,r2
+    blo 3f
+    subs r1,r2
+    adds r0,#1
+    cmp r0,#80
+    blo 2b
+3:  ldr r1,cfg_native_lut
+    ldrb r0,[r1,r0]
+    bx lr
+wordslot native_lut
+entry calibrated_end
+    .word 0

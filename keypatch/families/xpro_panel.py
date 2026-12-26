@@ -163,7 +163,7 @@ def install(spec, head, patches, options, rom, checking=False):
     # its packed bank. Only verified device input is accepted for creation.
     font = pointer(draw + 84)
     start = (font + 3) & ~3
-    table = start + len(payload.CODE)
+    table = start + payload.OFFSETS["observe"]
     if checking:
         packed = data(table, PACK_SIZE)
         dict_off = 262
@@ -278,6 +278,24 @@ def install(spec, head, patches, options, rom, checking=False):
     }
     for name, n in values.items():
         struct.pack_into("<I", code, payload.OFFSETS["cfg_" + name], n)
+    from . import xpro_meter
+
+    key_flag = spec.flag_addr if raw_p else spec.key_flag_addr
+    loc["observe"] = xpro_meter.bind(
+        did,
+        RAM,
+        settings,
+        key_flag,
+        bool(mask & TX),
+        [draw + offset + 12 for offset, *_ in DRAW if offset],
+        loc,
+        expect,
+        data,
+        code,
+        t_bl,
+        checking,
+    )
+    code = code[: payload.OFFSETS["observe"]]
     off = payload.OFFSETS["cfg_rows"]
     code[off : off + len(controls) * 16] = b"".join(controls)
     expect(
@@ -334,7 +352,7 @@ def install(spec, head, patches, options, rom, checking=False):
     expect(
         tail, data(tail, len(guard)), guard, "XPro normal and high-speed preparation"
     )
-    for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "send")]:
+    for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "observe")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)
     wrap(spec.xpro_cfn_ccw_max_addr if raw_p else down)
     wrap(up)
