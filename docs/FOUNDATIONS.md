@@ -1,6 +1,6 @@
 # 公共基础维护说明
 
-[机型与配置](FEATURES.md) · [离线构建](FIRMWARE.md) · [分组限制](TTL-GROUPS.md)
+[机型与配置](FEATURES.md) · [离线构建](FIRMWARE.md) · [分组限制](TTL-GROUPS.md) · [全型号拍摄流程回归](MODEL-WORKFLOWS.md)
 
 ## 新增版本
 
