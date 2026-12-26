@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION.${UUID.randomUUID()}" }
     private var pendingArchive: FirmwareArchive? = null
+    private var pendingInput: LocalInputRequired? = null
     private var memberDialog: AlertDialog? = null
     private var usbMessage = "请用 OTG 数据线连接已进入升级模式的设备。"
     private var importError: String? = null
@@ -105,6 +106,31 @@ class MainActivity : AppCompatActivity() {
         }
     ) { uri: Uri? ->
         if (uri != null) loadFirmwareFromUri(uri)
+    }
+
+    private val pickBaseLauncher = registerForActivityResult(
+        object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent =
+                super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+    ) { uri: Uri? ->
+        val request = pendingInput ?: return@registerForActivityResult
+        pendingInput = null
+        if (uri == null) {
+            finishImport(null, "已取消选择输入文件。")
+        } else {
+            tvStage.text = "正在本机合成并核对固件…"
+            worker.execute {
+                try {
+                    val stream = requireNotNull(contentResolver.openInputStream(uri)) { "无法打开输入文件" }
+                    val base = stream.use { it.readFirmwareBytes(request.spec.baseSize) }
+                    val result = online.complete(request, base)
+                    onUi { finishImport(result) }
+                } catch (e: Exception) {
+                    onUi { finishImport(null, importFailure(e)) }
+                }
+            }
+        }
     }
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -179,6 +205,7 @@ class MainActivity : AppCompatActivity() {
         memberDialog = null
         pendingArchive?.close()
         pendingArchive = null
+        pendingInput = null
         network.shutdownNow()
         worker.shutdown()
         super.onDestroy()
@@ -605,10 +632,39 @@ class MainActivity : AppCompatActivity() {
                     val info = FirmwareProbe.inspect(input.use { it.readFirmwareBytes() }, filename)
                     onUi { finishImport(info) }
                 }
+            } catch (request: LocalInputRequired) {
+                onUi { askForLocalInput(request) }
             } catch (e: Exception) {
                 onUi { finishImport(null, importFailure(e)) }
             }
         }
+    }
+
+    private fun askForLocalInput(request: LocalInputRequired) {
+        pendingInput = request
+        val spec = request.spec
+        val kind = if (spec.baseKind == "baseline") "外部基线" else "设备底包"
+        tvStage.text = "变更文件已校验，等待本地输入"
+        fun cancel() {
+            pendingInput = null
+            finishImport(null, "已取消选择输入文件。")
+        }
+        memberDialog = AlertDialog.Builder(this)
+            .setTitle("选择本地$kind")
+            .setMessage("变更文件已校验。请提供您有权使用的匹配文件，仅在本机读取。\n\n" +
+                spec.baseName + "\nSHA-256\n" + spec.baseDigest)
+            .setPositiveButton("选择文件") { _, _ ->
+                try {
+                    pickBaseLauncher.launch(arrayOf("*/*"))
+                } catch (e: Exception) {
+                    pendingInput = null
+                    finishImport(null, importFailure(e))
+                }
+            }
+            .setNegativeButton("取消") { _, _ -> cancel() }
+            .setOnCancelListener { cancel() }
+            .setOnDismissListener { memberDialog = null }
+            .show()
     }
 
     private val network = Executors.newSingleThreadExecutor()
@@ -716,6 +772,8 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val info = load(selected)
                     onUi { finishImport(info) }
+                } catch (request: LocalInputRequired) {
+                    onUi { askForLocalInput(request) }
                 } catch (e: Exception) {
                     onUi { finishImport(null, importFailure(e)) }
                 }

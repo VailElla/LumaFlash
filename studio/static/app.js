@@ -4648,8 +4648,15 @@
     var query = $('fl-online-query'), select = $('fl-online-target'), load = $('fl-online-load');
     var source = $('fl-online-url'), refresh = $('fl-online-refresh'), status = $('fl-online-status');
     if (!select || state.mock) return;
-    var catalog, downloading = false;
+    var prompt = $('fl-online-prompt'), hint = $('fl-online-hint'), base = $('fl-online-base');
+    var catalog, downloading = false, pending = null;
+    function resetInput() {
+      pending = null;
+      prompt.hidden = true;
+      base.value = '';
+    }
     function filter() {
+      var current = select.value;
       var words = query.value.toLowerCase().trim().split(/\s+/);
       select.replaceChildren();
       if (catalog) catalog.targets.forEach(function (row, index) {
@@ -4658,9 +4665,13 @@
           select.add(new Option(label, String(index)));
         }
       });
+      if (current && Array.from(select.options).some(function (option) { return option.value === current; })) {
+        select.value = current;
+      }
       load.disabled = downloading || !select.options.length;
     }
     async function update(body) {
+      resetInput();
       refresh.disabled = source.disabled = true;
       catalog = null;
       filter();
@@ -4676,31 +4687,70 @@
         refresh.disabled = source.disabled = false;
       }
     }
-    load.onclick = async function () {
+    async function download(file) {
       if (flasherIsJobActive() || downloading || !catalog || !select.value) return;
       var item = catalog.targets[Number(select.value)];
       if (!item) return;
-      downloading = load.disabled = select.disabled = refresh.disabled = query.disabled = true;
-      status.textContent = '正在下载并校验 ' + item.filename;
+      if (file && (!pending || pending.target !== item || pending.request !== firmwareRequest)) {
+        resetInput();
+        status.textContent = '选择已更改，请重新载入';
+        return;
+      }
+      if (!file) resetInput();
+      downloading = load.disabled = select.disabled = source.disabled = refresh.disabled = query.disabled = base.disabled = true;
+      status.textContent = (file ? '正在本机合成并校验 ' : '正在下载并校验 ') + item.filename;
       setFlasherSourceMode('file');
       flasherApplyInspectResult({});
       var request = ++firmwareRequest;
       try {
-        var result = await apiPost('/api/flasher/download', {source: catalog.source, id: item.id, sha256: item.sha256});
+        var body = {source: catalog.source, id: item.id, sha256: item.sha256};
+        if (file) {
+          if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+            throw new Error('请在运行 Studio 的电脑上通过本机地址选择输入文件');
+          }
+          pending.request = request;
+          if (file.size !== pending.expected.base_size || file.size > 16 * 1024 * 1024) {
+            throw new Error('输入文件大小不符，请核对版本');
+          }
+          var bytes = new Uint8Array(await file.arrayBuffer()), pieces = [];
+          for (var i = 0; i < bytes.length; i += 32768) {
+            pieces.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)));
+          }
+          if (request !== firmwareRequest || state.flasher.sourceMode !== 'file') return;
+          body.base = btoa(pieces.join(''));
+        }
+        var result = await apiPost('/api/flasher/download', body);
         if (request !== firmwareRequest || state.flasher.sourceMode !== 'file') {
           status.textContent = '已缓存，当前选择已更改';
+          resetInput();
           return;
         }
+        if (result.base_required) {
+          var expected = result.base_required;
+          pending = {target: item, request: request, expected: expected};
+          hint.textContent = (expected.base_kind === 'baseline' ? '选择本地外部基线 ' : '选择本地底包 ') +
+            expected.base_name + ' · SHA-256 ' + expected.base_sha256;
+          prompt.hidden = false;
+          status.textContent = '变更文件已校验。输入仅交给本机 Studio，不会发送至下载站。';
+          return;
+        }
+        resetInput();
         flasherApplyInspectResult(result);
         status.textContent = '已校验并载入 ' + item.filename + ' · 可手动选版刷写';
       } catch (err) {
         status.textContent = err.message;
       } finally {
-        downloading = select.disabled = refresh.disabled = query.disabled = false;
+        downloading = select.disabled = source.disabled = refresh.disabled = query.disabled = base.disabled = false;
+        base.value = '';
         filter();
       }
     };
-    query.oninput = filter;
+    load.onclick = function () { return download(null); };
+    base.onchange = function () {
+      if (base.files && base.files[0]) return download(base.files[0]);
+    };
+    select.onchange = resetInput;
+    query.oninput = function () { resetInput(); filter(); };
     refresh.onclick = function () { update({source: source.value.trim()}); };
     update({});
   }

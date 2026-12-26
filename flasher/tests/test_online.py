@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from flasher import DeviceInfo, flash_firmware
+from flasher import local_patch
 from flasher.firmware_probe import pack_g3_v2_container
 from flasher.online import OnlineFirmware
 from flasher.tests.test_flasher import MockG3HidDevice
@@ -80,7 +82,7 @@ class OnlineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.client.catalog("file:///manifest.json")
 
-    def test_studio_download_returns_a_flash_token(self):
+    def studio(self):
         from studio.server import make_server
         server = make_server("127.0.0.1", 0, str(self.root / "builds"))
         self.addCleanup(server.server_close)
@@ -93,8 +95,50 @@ class OnlineTests(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as response:
                 return json.load(response)
 
+        return server, post
+
+    def test_studio_download_returns_a_flash_token(self):
+        server, post = self.studio()
         with patch("flasher.online.OnlineFirmware", return_value=self.client):
             catalog = post("catalog", source=self.url)
             row = catalog["targets"][0]
             result = post("download", source=catalog["source"], id=row["id"], sha256=row["sha256"])
             self.assertEqual(server.get_flasher_firmware(result["token"]).payload, self.payload)
+
+    def test_studio_local_input_required_before_issuing_a_token(self):
+        server, post = self.studio()
+        output = self.files["https://mirror.example/releases/files/X2T.bin"]
+        base = bytearray(output)
+        base[712] ^= 25
+        changes = local_patch.encode(bytes(base), output)
+        spec = dict(filename="x2ts.lfp", format="LFP1", sha256=local_patch.sha(changes),
+                    size=len(changes), base_name="X2T.bin", base_kind="device",
+                    base_size=len(base), base_sha256=local_patch.sha(base))
+        row = dict(self.rows[1], id="x2ts", patch=spec, input_sha256=local_patch.sha(base))
+        del row["url"]
+        meta = dict(schema=1, count=1, version="demo", targets=[row],
+                    distribution=local_patch.DISTRIBUTION)
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as package:
+            package.writestr("patches/x2ts.lfp", changes)
+        requests = []
+
+        def fetch(url, limit):
+            requests.append(url)
+            return {self.url: json.dumps(meta).encode(),
+                    "https://mirror.example/releases/LumaFlash-demo.zip": data.getvalue()}[url]
+
+        self.client.fetch = fetch
+        with patch("flasher.online.OnlineFirmware", return_value=self.client):
+            catalog = post("catalog", source=self.url)
+            args = dict(source=catalog["source"], id="x2ts", sha256=row["sha256"])
+            first = post("download", **args)
+            self.assertNotIn("token", first)
+            self.assertEqual(first["base_required"]["base_sha256"], local_patch.sha(base))
+            with self.assertRaises(urllib.error.HTTPError):
+                post("download", **args, base=base64.b64encode(output).decode())
+            with self.assertRaises(urllib.error.HTTPError):
+                post("download", **args, base="invalid.")
+            result = post("download", **args, base=base64.b64encode(base).decode())
+            self.assertEqual(server.get_flasher_firmware(result["token"]).payload, self.payload)
+            self.assertEqual(requests, [self.url, "https://mirror.example/releases/LumaFlash-demo.zip"])

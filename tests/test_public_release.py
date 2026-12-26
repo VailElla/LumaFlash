@@ -1,0 +1,147 @@
+"""Synthetic tests for the distributable archive, independent of device inputs."""
+
+import copy
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import public_release as release
+from firmware import archive
+from flasher import local_patch as patch
+from flasher.firmware_probe import pack_g3_v2_container
+from flasher.online import OnlineFirmware, _parse
+
+
+class LocalPatchTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        body = struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040)
+        self.image = pack_g3_v2_container(body, "AD200Pro.bin")
+        source = bytearray(self.image)
+        source[11] ^= 0x80
+        source[81:85] = bytes.fromhex("103264ab")
+        self.base = bytes(source)
+        self.delta = patch.encode(self.base, self.image)
+        self.spec = dict(format="LFP1", filename="ad200.lfp", size=len(self.delta),
+                         sha256=patch.sha(self.delta), base_name="AD200 Pro.bin", base_kind="device",
+                         base_size=len(self.base), base_sha256=patch.sha(self.base))
+        self.row = dict(id="ad200", model="AD200 Pro", filename="ad200.bin", size=len(self.image),
+                        sha256=patch.sha(self.image), input_sha256=patch.sha(self.base),
+                        generation="G3", checks=1, patch=self.spec)
+        self.doc = dict(schema=1, distribution=patch.DISTRIBUTION, targets=[self.row], version="demo", count=1)
+        self.url = "https://example.org/releases/manifest.json"
+        self.bundle = self.root / "LumaFlash-demo.zip"
+        self.make_zip()
+
+    def make_zip(self, extra=None):
+        files = {"patches/ad200.lfp": self.delta, "manifest.json": archive.json_bytes(self.doc)}
+        files["SHA256SUMS"] = archive.checksums({k: patch.sha(v) for k, v in files.items()})
+        if extra:
+            files.update(extra)
+        with zipfile.ZipFile(self.bundle, "w") as z:
+            for name, content in files.items():
+                z.writestr(name, content)
+
+    def test_unchanged_bytes_are_absent_and_runs_are_canonical(self):
+        pos = patch.HEADER.size
+        self.assertEqual(self.delta[pos:pos+9], struct.pack("<II", 11, 1) + b"\x80")
+        self.assertEqual(self.delta[pos+9:pos+17], struct.pack("<II", 81, 4))
+        self.assertEqual(len(self.delta), pos + 21)
+        self.assertNotIn(self.base, self.delta)
+        self.assertNotIn(self.image, self.delta)
+        self.assertEqual(patch.apply(self.row, self.delta, self.base), self.image)
+        with self.assertRaises(ValueError):
+            patch.encode(self.base, self.base)
+
+    def test_growth_padding_and_truncation(self):
+        for result in (self.image + b"\xff\xff\x00\x81", self.image[:-18]):
+            row = copy.deepcopy(self.row)
+            data = patch.encode(self.base, result)
+            row.update(size=len(result), sha256=patch.sha(result))
+            row["patch"].update(size=len(data), sha256=patch.sha(data))
+            self.assertEqual(patch.apply(row, data, self.base), result)
+
+    def test_wrong_base_bad_change_digest_or_bad_result(self):
+        with self.assertRaises(ValueError):
+            patch.apply(self.row, self.delta, bytes(len(self.base)))
+        with self.assertRaises(ValueError):
+            patch.apply(self.row, self.delta[::-1], self.base)
+        corrupt = self.delta[:-1] + b"\x01"
+        self.spec.update(sha256=patch.sha(corrupt))
+        with self.assertRaisesRegex(ValueError, "合成"):
+            patch.apply(self.row, corrupt, self.base)
+
+    def test_bounds_overlap_adjacent_and_zero_rejected_even_with_matching_patch_hash(self):
+        head = self.delta[:patch.HEADER.size]
+        def run(offset, value):
+            return struct.pack("<II", offset, len(value)) + value
+        invalid = [b"x" * 7, run(0, b""), run(0, b"\0"), run(0xffffffff, b"a"),
+                   run(0, b"ab") + run(1, b"c"), run(0, b"ab") + run(2, b"c"),
+                   run(9, b"abc")[:-1], run(15, b"a") + b"xx", run(len(self.image), b"a")]
+        for body in invalid:
+            data = head + body
+            self.spec.update(size=len(data), sha256=patch.sha(data))
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                patch.apply(self.row, data, self.base)
+
+    def test_manifest_refuses_downgrades_unsafe_paths_and_cross_target_changes(self):
+        for change in [dict(filename="../ad200.lfp"), dict(filename="other.lfp"), dict(base_name="../../a.bin"),
+                       dict(size=True), dict(base_size=-1), dict(format="script"), dict(base_kind="baseline"),
+                       dict(base_sha256="x"*64)]:
+            bad = copy.deepcopy(self.doc)
+            bad["targets"][0]["patch"].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                _parse(archive.json_bytes(bad))
+        for bad in (dict(self.doc,distribution="unknown"), dict(self.doc,distribution=None),
+                    dict(self.doc,targets=[dict(self.row,url="https://example.org/a.lfp")])):
+            with self.assertRaises(ValueError):
+                _parse(archive.json_bytes(bad))
+
+    def test_download_requires_local_input_and_reuses_verified_changes_offline(self):
+        def fetch(url, limit):
+            if url == self.url:
+                return archive.json_bytes(self.doc)
+            self.assertEqual(url, self.url.replace("manifest.json", self.bundle.name))
+            return self.bundle.read_bytes()
+        client = OnlineFirmware(self.root, fetch)
+        self.assertFalse(client.catalog(self.url)["offline"])
+        args = self.url, "ad200", self.row["sha256"]
+        with self.assertRaises(patch.LocalBaseRequired) as needed:
+            client.load(*args)
+        self.assertEqual(needed.exception.expected["base_sha256"], patch.sha(self.base))
+        self.assertFalse(list(self.root.glob("*.fw")))
+        self.assertEqual((self.root/(patch.sha(self.delta)+".lfp")).read_bytes(), self.delta)
+        def offline(*args):
+            raise OSError("offline")
+        client.fetch = offline
+        self.assertTrue(client.catalog()["offline"])
+        with self.assertRaises(ValueError):
+            client.load(*args, base=self.image)
+        self.assertFalse(list(self.root.glob("*.fw")))
+        self.assertEqual(client.load(*args, base=self.base).sha256, self.row["sha256"])
+        self.assertTrue(client.load(*args).valid)
+        with self.assertRaises(ValueError):
+            client.load(*args, base=self.image)
+        self.assertNotIn(self.base, [f.read_bytes() for f in self.root.glob("*.fw")])
+
+    def test_apply_verifies_all_members_and_does_not_overwrite(self):
+        source = self.root / "base.bin"
+        source.write_bytes(self.base)
+        output = self.root / "result.bin"
+        release.apply_one(self.bundle, "ad200", source, output)
+        self.assertEqual(output.read_bytes(), self.image)
+        with self.assertRaises(FileExistsError):
+            release.apply_one(self.bundle, "ad200", source, output)
+        with self.assertRaises(ValueError):
+            release.apply_one(self.bundle, "ad200", source, self.root/"wrong.dfu")
+        for extra in ({"firmware/image.bin": self.image}, {"SHA256SUMS": b"wrong"},
+                      {"patches/ad200.lfp": bytes(len(self.delta))}):
+            self.make_zip(extra)
+            with self.assertRaises(ValueError):
+                release.unpack(self.bundle)

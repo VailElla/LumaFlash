@@ -14,8 +14,8 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 ## 选择固件
 
 1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
-2. 用[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)搜索同一份目录。两端都会校验所选文件并缓存，断网后仍可载入。
-3. 手动下载请选 `LumaFlash-<version>.zip` 和同名的 `.zip.sha256` 文件。先核对整包摘要再解压。包内的 `SHA256SUMS` 可校验清单和全部 125 份镜像。
+2. 在[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)下载变更文件。按提示选择您有权使用的匹配底包或基线。客户端在本机合成固件，核对 SHA-256 后缓存结果。
+3. 离线使用请下载 `LumaFlash-<version>.zip` 和同名的 `.zip.sha256` 文件。核对整包摘要后再解压。包内的 `SHA256SUMS` 覆盖清单和 125 份变更文件。按[离线说明](docs/PUBLIC_RELEASE.md)可单独生成指定目标的固件。
 
 > [写入前](DISCLAIMER.md)请核实机身上的硬件标记，尤其是 AD200 Pro 和 X2T。手动选版可以忽略型号警告。离线校验无法确认实机兼容性。
 
@@ -29,7 +29,7 @@ python studio/server.py --port 18780
 
 ## 从源码构建
 
-按[构建指南](docs/FIRMWARE.md)准备工具链和有权使用的输入文件。整包收录基于第三方固件生成的修改版镜像，不附带未经修改的底包。通用版使用公开配对值 `6B21`。自定义配对值请使用[命令行](keypatch/README.md)。
+发布包不含底包或可直接写入的完整镜像。V100 系列的 5 个目标和普通版 iT32 需要另备指定基线。全量重建请按[构建指南](docs/FIRMWARE.md)准备工具链和输入文件。通用配置使用公开配对值 `6B21`，自定义配对值请用[命令行](keypatch/README.md)。
 
 - [开发指南](docs/DEVELOPMENT.zh-CN.md) · [功能与预设](docs/FEATURES.md) · [触发与曝光](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)

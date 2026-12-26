@@ -14,8 +14,8 @@ Mit LumaFlash lässt sich Firmware für Blitzgeräte, Funkauslöser und Empfäng
 ## Passende Firmware wählen
 
 1. Modell, Anschluss, Platinenrevision und Version der Basisfirmware mit dem Manifest abgleichen. Für ein Modell kann es mehrere Platinenrevisionen geben.
-2. Das [Desktop-Programm](flasher/ONLINE.md) und die [Android-App](android_flasher/README.md) verwenden denselben Katalog. Beide prüfen die ausgewählte Datei und speichern sie für die Offline-Nutzung zwischen.
-3. Für den manuellen Download `LumaFlash-<version>.zip` und die zugehörige `.zip.sha256`-Datei wählen. Vor dem Entpacken die Prüfsumme des ZIP-Archivs vergleichen. Die enthaltene Datei `SHA256SUMS` deckt das Manifest und alle 125 Firmware-Abbilder ab.
+2. Die Änderungsdatei über das [Desktop-Programm](flasher/ONLINE.md) oder die [Android-App](android_flasher/README.md) laden. Bei Aufforderung die passende Basisdatei auswählen, für die eine Nutzungsberechtigung besteht. Das Programm erzeugt das Abbild lokal, prüft es mit SHA-256 und speichert es zwischen.
+3. Für die Offline-Nutzung `LumaFlash-<version>.zip` und die zugehörige `.zip.sha256`-Datei herunterladen. Vor dem Entpacken die Prüfsumme vergleichen. Die enthaltene Datei `SHA256SUMS` deckt das Manifest und alle 125 Änderungsdateien ab. Die [Offline-Anleitung](docs/PUBLIC_RELEASE.md) beschreibt die Erstellung eines einzelnen Abbilds.
 
 > [Vor dem Schreiben](DISCLAIMER.md) die Hardwarekennzeichnung am Gerät prüfen, besonders bei AD200 Pro und X2T. Bei manueller Auswahl lässt sich eine Modellwarnung übergehen. Eine Offline-Prüfung kann die Kompatibilität mit dem eigenen Gerät nicht bestätigen.
 
@@ -29,7 +29,7 @@ python studio/server.py --port 18780
 
 ## Aus dem Quellcode bauen
 
-Der [Build-Leitfaden](docs/FIRMWARE.md) beschreibt die benötigten Werkzeuge und Eingabedateien. Nur Dateien verwenden, für die eine Nutzungsberechtigung besteht. Das ZIP-Archiv enthält geänderte Firmware-Abbilder auf Basis von Drittsoftware. Unveränderte Eingabedateien sind ausgeschlossen. Die Standardversion verwendet den öffentlichen Kopplungswert `6B21`. Ein eigener Wert lässt sich über die [Kommandozeile](keypatch/README.md) festlegen.
+Das Paket enthält weder Basisfirmware noch direkt installierbare Abbilder. Die fünf V100-Varianten und der Standard-iT32 benötigen jeweils eine gesonderte Basisdatei. Der [Build-Leitfaden](docs/FIRMWARE.md) beschreibt den vollständigen Build. Das Standardprofil verwendet den öffentlichen Kopplungswert `6B21`. Ein eigener Wert lässt sich über die [Kommandozeile](keypatch/README.md) festlegen.
 
 - [Entwicklung](docs/DEVELOPMENT.zh-CN.md) · [Funktionen und Voreinstellungen](docs/FEATURES.md) · [Auslösung und Belichtung](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)

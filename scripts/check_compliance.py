@@ -48,6 +48,7 @@ BLOCKED_SUFFIXES = {
     ".jpg",
     ".key",
     ".keystore",
+    ".lfp",
     ".log",
     ".map",
     ".msi",

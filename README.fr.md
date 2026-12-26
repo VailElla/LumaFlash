@@ -14,8 +14,8 @@ LumaFlash permet de compiler et de vérifier les micrologiciels des flashs, déc
 ## Choisir une image
 
 1. Dans le manifeste, vérifiez le modèle, la monture, la révision de la carte et la version du micrologiciel de base. Un même modèle peut avoir plusieurs révisions matérielles.
-2. [L’outil de bureau](flasher/ONLINE.md) et [l’application Android](android_flasher/README.md) consultent le même catalogue. Tous deux vérifient le fichier choisi et le mettent en cache pour une utilisation hors ligne.
-3. Pour un téléchargement manuel, récupérez `LumaFlash-<version>.zip` et le fichier `.zip.sha256` associé. Comparez l’empreinte du ZIP avant de le décompresser. Le fichier `SHA256SUMS` permet de vérifier le manifeste et les 125 images.
+2. Téléchargez le fichier de modifications avec [l’outil de bureau](flasher/ONLINE.md) ou [l’application Android](android_flasher/README.md). Sélectionnez le fichier de base que vous êtes autorisé à utiliser. Le client reconstruit l’image localement, vérifie son empreinte SHA-256 et la met en cache.
+3. Pour une utilisation hors ligne, téléchargez `LumaFlash-<version>.zip` et le fichier `.zip.sha256` associé. Vérifiez l’empreinte du ZIP avant de le décompresser. Le fichier `SHA256SUMS` couvre le manifeste et les 125 fichiers de modifications. Le [guide hors ligne](docs/PUBLIC_RELEASE.md) explique comment produire une image.
 
 > [Avant toute écriture](DISCLAIMER.md), vérifiez la référence de la carte sur l’appareil, en particulier pour les AD200 Pro et X2T. La sélection manuelle permet de passer outre une alerte de modèle. La vérification hors ligne ne garantit pas la compatibilité avec votre appareil.
 
@@ -29,7 +29,7 @@ python studio/server.py --port 18780
 
 ## Compiler à partir des sources
 
-Suivez le [guide de compilation](docs/FIRMWARE.md) pour préparer les outils et les fichiers que vous êtes autorisé à utiliser. Le ZIP contient des images modifiées à partir de micrologiciels tiers. Les fichiers d’origine non modifiés en sont exclus. La version commune utilise la valeur d’appairage publique `6B21`. Pour choisir une autre valeur, utilisez la [ligne de commande](keypatch/README.md).
+Le paquet ne contient ni micrologiciel de base ni image prête à installer. Les cinq variantes du V100 et l’iT32 standard nécessitent une base distincte. Pour une compilation complète, consultez le [guide de compilation](docs/FIRMWARE.md). Le profil commun utilise la valeur d’appairage publique `6B21`. Pour la changer, utilisez la [ligne de commande](keypatch/README.md).
 
 - [Guide de développement](docs/DEVELOPMENT.zh-CN.md) · [Fonctions et préréglages](docs/FEATURES.md) · [Déclenchement et exposition](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)

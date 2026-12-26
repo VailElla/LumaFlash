@@ -1,9 +1,11 @@
 # 在线固件与手动选版
 
-启动桌面刷写器后，右侧自动加载固件清单。搜索型号，选择版本，点击 **下载并载入**。校验完成后选择 USB 设备并点刷写按钮。可在 **在线 / 本地** 里直接导入本地固件或单固件 ZIP。
+启动桌面刷写器后，右侧自动加载固件清单。搜索型号，选择版本，点击 **下载并载入**。默认源提供变更文件。校验后请按界面显示的文件名和 SHA-256 选择本地底包。五个 V100 目标和普通版 iT32 需要另备指定的外部基线。输入仅交给本机 Studio 合成，未通过输入摘要、结果摘要、格式或协议检查的文件不能载入。下载和合成均不会启动写入。
+
+可在 **在线 / 本地** 里直接导入本地完整固件或单固件 ZIP。离线使用公开的变更整包请按[命令行说明](../docs/PUBLIC_RELEASE.md)合成所选文件后再导入。
 
 AD200 Pro、X2T 等机型的硬件版本可能无法自动辨别。勾选 **手动选版** 后，即使型号提示不一致也能按所选版本刷写。使用自动队列时只保留要刷的一项，勾选期间停用自动倒计时。协议、芯片、写入范围、数据完整性和实际 USB 连接变化仍会检查。
 
-默认清单为 `https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json`，发布方需要提供可公开访问的文件。点击 **刷新或更换固件源** 输入可信 HTTPS 镜像地址，留空恢复默认。环境变量 `LUMAFLASH_MANIFEST_URL` 可替换初始默认值。清单沿用发布工具的 schema 1，默认下载同目录的 `LumaFlash-<version>.zip` 并只读取 `firmware/<filename>`。单件直链可在对应目标行添加 `url`，支持相对于清单的路径和绝对 HTTPS 地址。
+默认清单为 `https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json`。点击 **刷新或更换固件源** 输入可信 HTTPS 镜像地址，留空恢复默认。环境变量 `LUMAFLASH_MANIFEST_URL` 可替换初始默认值。客户端读取 schema 1 清单和同目录的 `LumaFlash-<version>.zip`。标注 `local-patches-v1` 的清单使用 `patches/<id>.lfp`，本地完整固件源仍可使用 `firmware/<filename>` 或单件 `url`。
 
 清单、源设置和校验成功的单件保存在 `~/.lumaflash/firmware`。联网失败会显示上一次成功的清单，可继续载入已缓存版本。每次载入重新核对长度、SHA-256 和固件格式。摘要用于发现损坏，固件源必须可信。

@@ -92,6 +92,7 @@ internal class FirmwareArchive private constructor(
     private val files = linkedMapOf<String, ZipEntry>()
     private val checksums = mutableMapOf<String, String>()
     private val targets = mutableMapOf<String, ReleaseTarget>()
+    private val patches = mutableMapOf<String, LocalPatch>()
     val members: List<String>
 
     init {
@@ -110,7 +111,11 @@ internal class FirmwareArchive private constructor(
             if (entry.isDirectory || "__MACOSX" in segments || segments.last().startsWith("._")) continue
             files[path] = entry
         }
-        members = files.keys.filter { it.substringAfterLast('.', "").lowercase(Locale.ROOT) in fileTypes }
+        val hasPatches = files.keys.any { it.startsWith("patches/") && it.endsWith(".lfp") }
+        members = files.keys.filter {
+            it.substringAfterLast('.', "").lowercase(Locale.ROOT) in fileTypes ||
+                (it.startsWith("patches/") && it.endsWith(".lfp"))
+        }
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
         require(members.isNotEmpty()) { "ZIP 中未找到 .fri、.dfu 或 .bin 固件" }
         for (member in members) {
@@ -129,9 +134,12 @@ internal class FirmwareArchive private constructor(
             }
             require(checksums.keys.containsAll(members)) { "SHA256SUMS 未覆盖全部固件" }
         }
-        if (("manifest.json" in files && "SHA256SUMS" in files) ||
+        if (hasPatches || ("manifest.json" in files && "SHA256SUMS" in files) ||
             members.any { it.startsWith("firmware/") && "_LumaFlash_" in it }) {
             readReleaseManifest()
+        }
+        require(!hasPatches || (patches.size == members.size && files.size == members.size + 2)) {
+            "变更包包含非预期文件"
         }
     }
 
@@ -152,6 +160,8 @@ internal class FirmwareArchive private constructor(
         val root = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val rows = root.getJSONArray("targets")
         val version = root.getString("version")
+        val local = root.opt("distribution") == PATCH_DISTRIBUTION
+        require(root.isNull("distribution") || local) { "未知发布格式" }
         require(root.opt("schema") == 1 && root.opt("count") == members.size &&
             rows.length() == members.size && releaseVersion.matches(version) &&
             ".." !in version && !version.endsWith('.')) { "LumaFlash 清单版本或目标数量错误" }
@@ -159,7 +169,9 @@ internal class FirmwareArchive private constructor(
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             val filename = row.getString("filename")
-            val name = "firmware/$filename"
+            require(row.has("patch") == local) { "变更文件定义不完整" }
+            val spec = if (local) LocalPatch.parse(row) else null
+            val name = spec?.let { "patches/" + it.filename } ?: "firmware/$filename"
             // Earlier manifests can explicitly mark an uncatalogued target (e.g. P2400)
             // and have null version/mount fields. Never invent a version or inherit consent.
             val matched = row.opt("catalog_matched") as? Boolean ?: false
@@ -173,10 +185,12 @@ internal class FirmwareArchive private constructor(
                 (inputVersion?.safeDisplayText() ?: !matched) &&
                 (target.mount.isEmpty() || target.mount.safeDisplayText()) &&
                 target.generation == fileTypes[filename.substringAfterLast('.')] &&
-                row.opt("size") == files.getValue(name).size.toInt() && row.getString("sha256") == checksums[name]) {
+                (spec?.size ?: row.opt("size")) == files.getValue(name).size.toInt() &&
+                (spec?.digest ?: row.getString("sha256")) == checksums[name]) {
                 "LumaFlash 清单的文件、大小、摘要或目标信息不一致"
             }
             targets[name] = target
+            if (spec != null) patches[name] = spec
         }
     }
 
@@ -197,6 +211,7 @@ internal class FirmwareArchive private constructor(
         val name = requireNotNull(member ?: members.singleOrNull()) { "压缩包中有多个固件，请明确选择目标" }
         require(name in members) { "所选固件不在压缩包中" }
         val data = readEntry(name, MAX_FIRMWARE_BYTES)
+        patches[name]?.let { throw LocalInputRequired(it, targets.getValue(name), data, name) }
         val result = FirmwareProbe.inspect(data, name.substringAfterLast('/'))
         val target = targets[name]
         checksums[name]?.let { require(it == result.sha256) { "所选固件 SHA-256 与压缩包清单不符" } }

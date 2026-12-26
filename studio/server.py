@@ -13,6 +13,8 @@ API 契约见同目录 API.md。
 from __future__ import annotations
 
 import argparse
+import base64
+import ipaddress
 import json
 import os
 import shutil
@@ -1169,6 +1171,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(str(exc), status=409) from exc
 
         if method == "POST" and path in ("/api/flasher/catalog", "/api/flasher/download"):
+            from flasher.local_patch import LIMIT, LocalBaseRequired
             from flasher.online import OnlineFirmware
 
             body = self._read_json()
@@ -1178,7 +1181,18 @@ class Handler(BaseHTTPRequestHandler):
                 if path.endswith("/catalog"):
                     self._send_json({"ok": True, **online.catalog(body.get("source"))})
                     return
-                fw = online.load(body["source"], body["id"], body["sha256"])
+                base = None
+                if "base" in body:
+                    if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                        raise ApiError("仅允许在本机选择输入文件", status=403)
+                    encoded = body["base"]
+                    if not isinstance(encoded, str) or not 0 < len(encoded) <= 4 * ((LIMIT + 2) // 3):
+                        raise ValueError("输入文件超过 16 MiB 或为空")
+                    base = base64.b64decode(encoded, validate=True)
+                fw = online.load(body["source"], body["id"], body["sha256"], base=base)
+            except LocalBaseRequired as exc:
+                self._send_json({"ok": True, "base_required": exc.expected})
+                return
             except (ValueError, TypeError, KeyError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
                 raise ApiError(f"在线固件加载失败，请检查固件源或导入本地文件。{exc}") from exc
             label = f"online:{body['id']}"

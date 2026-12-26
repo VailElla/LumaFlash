@@ -15,7 +15,7 @@ internal class OnlineFirmware(
     private val fetch: (URI, (InputStream) -> Unit) -> Unit = ::download
 ) {
     data class Entry(val target: ReleaseTarget, val filename: String, val size: Int, val digest: String,
-                     val url: URI, val bundled: Boolean) {
+                     val url: URI, val bundled: Boolean, val patch: LocalPatch? = null) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
     }
 
@@ -39,8 +39,11 @@ internal class OnlineFirmware(
         val root = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val rows = root.getJSONArray("targets")
         val version = root.getString("version")
+        val patches = root.opt("distribution") == PATCH_DISTRIBUTION
+        require(root.isNull("distribution") || patches) { "未知固件发布格式" }
         require(root.opt("schema") == 1 && rows.length() in 1..256 && root.opt("count") == rows.length()
-            && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,55}"))) { "发布清单格式错误" }
+            && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,55}"))
+            && ".." !in version && !version.endsWith('.')) { "发布清单格式错误" }
         val ids = mutableSetOf<String>()
         return List(rows.length()) { i ->
             val row = rows.getJSONObject(i)
@@ -59,15 +62,35 @@ internal class OnlineFirmware(
                 && digest.matches(Regex("[a-f0-9]{64}"))) { "清单目标或摘要无效" }
             val bundled = row.isNull("url")
             val path = if (bundled) "LumaFlash-$version.zip" else row.getString("url")
-            Entry(target, name, size, digest, https(uri.resolve(path)), bundled)
+            require(row.has("patch") == patches) { "变更包清单不完整" }
+            Entry(target, name, size, digest, https(uri.resolve(path)), bundled,
+                if (patches) LocalPatch.parse(row) else null)
         }
     }
 
-    fun load(entry: Entry): FirmwareProbe.FirmwareInfo {
+    fun complete(request: LocalInputRequired, base: ByteArray): FirmwareProbe.FirmwareInfo {
+        val (bytes, info) = request.assemble(base)
+        save(File(cache, request.spec.resultDigest + ".fw"), bytes)
+        return info
+    }
+
+    fun load(entry: Entry, base: ByteArray? = null): FirmwareProbe.FirmwareInfo {
+        require(base == null || entry.patch != null) { "此固件源不接受输入文件" }
         val file = File(cache, entry.digest + ".fw")
         val cached = file.takeIf { it.length() == entry.size.toLong() }
             ?.inputStream()?.use { it.readFirmwareBytes(entry.size) }
             ?.takeIf { FirmwareProbe.sha256Hex(it) == entry.digest }
+        val spec = entry.patch
+        if (spec != null && (cached == null || base != null)) {
+            val path = File(cache, spec.digest + ".lfp")
+            val saved = path.takeIf { it.length() == spec.size.toLong() }
+                ?.inputStream()?.use { it.readFirmwareBytes(spec.size) }
+                ?.takeIf { FirmwareProbe.sha256Hex(it) == spec.digest }
+            val request = LocalInputRequired(spec, entry.target, saved ?: extract(entry))
+            if (saved == null) save(path, request.changes)
+            if (base == null) throw request
+            return complete(request, base)
+        }
         val bytes = cached ?: if (entry.bundled) extract(entry) else receive(entry.url, entry.size)
         require(bytes.size == entry.size && FirmwareProbe.sha256Hex(bytes) == entry.digest) { "固件长度或 SHA-256 不符" }
         val fw = FirmwareProbe.inspect(bytes, entry.filename)
@@ -81,9 +104,14 @@ internal class OnlineFirmware(
         try {
             fetch(entry.url) { input -> temp.outputStream().use { input.copyBoundedTo(it, MAX_ZIP_BYTES) } }
             return ZipFile(temp).use { zip ->
-                val member = requireNotNull(zip.getEntry("firmware/${entry.filename}")) { "压缩包中缺少所选固件" }
-                require(member.size == entry.size.toLong()) { "包内固件长度错误" }
-                zip.getInputStream(member).use { it.readFirmwareBytes(entry.size) }
+                val name = entry.patch?.let { "patches/" + it.filename } ?: "firmware/" + entry.filename
+                val size = entry.patch?.size ?: entry.size
+                require(zip.size() in 1..256) { "压缩包成员过多" }
+                val member = requireNotNull(zip.entries().asSequence().singleOrNull {
+                    it.name.equals(name, ignoreCase = true)
+                }) { "压缩包成员缺失或重复" }
+                require(member.name == name && member.size == size.toLong()) { "包内文件名或长度错误" }
+                zip.getInputStream(member).use { it.readFirmwareBytes(size) }
             }
         } finally {
             temp.delete()

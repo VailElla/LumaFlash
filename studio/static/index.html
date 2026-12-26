@@ -634,6 +634,10 @@
             </div>
             <select class="fl-search-input" id="fl-online-target" aria-label="固件版本"></select>
             <span id="fl-online-status" role="status" class="mono"></span>
+            <label id="fl-online-prompt" hidden>
+              <span id="fl-online-hint"></span>
+              <input id="fl-online-base" type="file" accept=".bin,.fri,.dfu" aria-label="选择匹配的本地输入文件">
+            </label>
             <details>
               <summary>刷新或更换固件源</summary>
               <div class="fl-picker-bar">

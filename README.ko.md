@@ -14,8 +14,8 @@ LumaFlash는 플래시, 무선 동조기, 수신기용 펌웨어를 빌드하고
 ## 펌웨어 선택
 
 1. 매니페스트에서 모델, 마운트, 기판 리비전, 기반 펌웨어 버전을 확인하세요. 같은 모델에도 여러 하드웨어 버전이 있을 수 있습니다.
-2. [데스크톱 도구](flasher/ONLINE.md)와 [Android 앱](android_flasher/README.md)은 같은 목록을 검색합니다. 선택한 파일은 검증 후 캐시에 저장되어 오프라인에서도 불러올 수 있습니다.
-3. 직접 다운로드하려면 `LumaFlash-<version>.zip`과 해당 `.zip.sha256` 파일을 받으세요. ZIP의 해시를 확인한 뒤 압축을 풉니다. 내부의 `SHA256SUMS`로 매니페스트와 이미지 125개를 모두 검증할 수 있습니다.
+2. [데스크톱 도구](flasher/ONLINE.md)나 [Android 앱](android_flasher/README.md)으로 변경 파일을 받으세요. 안내에 따라 사용 권한이 있는 기반 파일을 선택하면 기기에서 펌웨어를 생성하고 SHA-256을 확인한 뒤 캐시에 저장합니다.
+3. 오프라인에서는 `LumaFlash-<version>.zip`과 해당 `.zip.sha256` 파일을 받으세요. 해시를 확인한 뒤 압축을 풉니다. 내부의 `SHA256SUMS`로 매니페스트와 변경 파일 125개를 확인할 수 있습니다. 개별 이미지 생성 방법은 [오프라인 안내서](docs/PUBLIC_RELEASE.md)를 참조하세요.
 
 > [펌웨어를 쓰기 전](DISCLAIMER.md)에 본체의 하드웨어 표시를 확인하세요. 특히 AD200 Pro와 X2T는 주의가 필요합니다. 수동 선택 시 모델 경고를 무시할 수 있습니다. 오프라인 검증만으로는 실제 기기와의 호환성을 확인할 수 없습니다.
 
@@ -29,7 +29,7 @@ python studio/server.py --port 18780
 
 ## 소스에서 빌드하기
 
-[빌드 안내서](docs/FIRMWARE.md)에 따라 도구 모음과 사용 권한이 있는 입력 파일을 준비하세요. ZIP에는 타사 펌웨어를 수정한 이미지가 들어 있으며 수정 전 입력 파일은 제외됩니다. 공통 빌드는 공개 페어링 값 `6B21`을 사용합니다. 직접 값을 지정하려면 [CLI](keypatch/README.md)를 사용하세요.
+배포 파일에는 기반 펌웨어나 바로 기록할 수 있는 이미지가 없습니다. V100의 5가지 구성과 일반 iT32는 지정된 별도의 기반 파일이 필요합니다. 전체 빌드는 [빌드 안내서](docs/FIRMWARE.md)에 따라 도구와 입력 파일을 준비하세요. 공통 설정은 공개 페어링 값 `6B21`을 사용합니다. 직접 값을 지정하려면 [CLI](keypatch/README.md)를 사용하세요.
 
 - [개발 안내서](docs/DEVELOPMENT.zh-CN.md) · [기능과 프리셋](docs/FEATURES.md) · [동조와 노출](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)

@@ -21,7 +21,7 @@ python scripts/firmware_release.py verify local-01
 
 - 输入文件放在 `.local/inputs/` 下，保留 `inputs --list` 所列相对路径。可用 `--inputs` 指定其他根目录。
 - 用 CPython 3.12 和 `requirements-firmware.txt` 准备独立环境。完整离线验证还使用 Arm GCC 14.2.1、Zig 0.16.0、Keystone 0.9.2、宿主 C 编译器、ESP 交叉编译器及 Node.js。
-- 本仓库只保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入 Git 源码历史。修改版固件、清单和校验和由 [Releases](https://github.com/VailElla/LumaFlash/releases) 单独提供。
+- 本仓库只保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入 Git 源码历史。[Releases](https://github.com/VailElla/LumaFlash/releases) 提供[变更包、清单和校验和](PUBLIC_RELEASE.md)，完整固件仅在本地生成。
 - 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](../DISCLAIMER.md)，核对设备版本和底包摘要。
 
 ## 版本与配置
