@@ -3,7 +3,13 @@
 import unittest
 
 import feature_catalog as catalog
-from verify_settings import FirmwareStore, ProtocolModelNode, act, protocol
+import feature_config
+from verify_settings import (
+    FirmwareStore,
+    ProtocolModelNode,
+    act,
+    protocol,
+)
 from verify_shooting import frames, settings, transmit
 
 from studio.sim.rf_bus import VirtualRFBus
@@ -206,7 +212,93 @@ def rows(d):
         yield from r.ttl()
 
 
+def controller_settings(d):
+    """Exercise the lighting fields in isolation from controller identity."""
+    slots = d != "it32r"
+    for slot in range(4 if slots else 1):
+        options = {"tx_id": str(slot)} if slots else {}
+        n = transmit(
+            d,
+            channel=17,
+            rf_id=42,
+            key_enabled=True,
+            anti_replay=slots,
+            options=options,
+            selected_groups=["A", "B", "C"],
+            groups_state={
+                "A": dict(mode="TTL", ttl_comp=-1),
+                "B": dict(mode="M", power="1/1024"),
+                "C": dict(mode="OFF"),
+            },
+        )
+
+        def check():
+            assert (n.channel, n.rf_id, n.tx_id) == (17, 42, slot), d
+            assert n.options.get("tx_id") == options.get("tx_id")
+            assert n.radio_state()["effective"]["tx_id"] == (slot if slots else None)
+            assert n.groups_state["A"]["mode"] == "TTL"
+            assert n.groups_state["A"]["ttl_comp"] == -1
+            assert n.groups_state["B"]["mode"] == "M"
+            assert n.groups_state["C"]["mode"] == "OFF"
+
+        check()
+        # Same sparse option update used by the minimum-power picker.
+        n.configure(
+            {
+                "options": feature_config.map_unified_options(
+                    n._device_info, {"min_power": "stock"}
+                )
+            }
+        )
+        check()
+        assert not frames(n, "set_power_bounds", min_power="1/256", max_power="1/1")
+        assert n.groups_state["B"]["power"] == "1/256"
+        check()
+        for mode in catalog.shoot_modes(d):
+            n.configure({"shoot_mode": mode})
+            check()
+        n.configure({"shoot_mode": "ALL"})
+        for protocol_name in ("linear", "standard", "linear"):
+            n.configure({"ttl_protocol": protocol_name})
+            check()
+            packets = frames(n, "shutter_fire", meter_ev={"A": -4})
+            active = any(p[4:6] == "e5" for p in packets)
+            assert active == (protocol_name == "linear"), (d, protocol_name, packets)
+            assert "a90bbc50" in packets and "a90cbcff" in packets, (d, packets)
+        # Replay only the supported light fields. Native EEPROM and panel
+        # operations are verified separately by the board-specific suites.
+        saved = list(n.build_caps["preset_slots"])
+        for i in saved:
+            scene = {
+                "A": dict(mode="TTL", ttl_comp=-1),
+                "B": dict(mode="M", power=f"1/{2**i}"),
+                "C": dict(mode="OFF"),
+            }
+            n.configure({"groups_state": scene})
+            check()
+            assert n.groups_state["B"]["power"] == scene["B"]["power"]
+        assert not frames(n, "power_cycle")
+        check()
+        assert not n.meter.last
+        yield dict(
+            device=d,
+            slot=slot if slots else None,
+            channel=n.channel,
+            wireless_id=n.rf_id,
+            shoot_modes="/".join(catalog.shoot_modes(d)),
+            lighting_edits=len(saved),
+            protocol=n.ttl_protocol,
+        )
+
+
 class Tests(unittest.TestCase):
+    def test_slot_preservation(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                self.assertEqual(
+                    len(list(controller_settings(d))), 1 if d == "it32r" else 4
+                )
+
     def test_joint_reboot_and_role_change(self):
         for d in sorted(catalog.TX):
             with self.subTest(device=d):
