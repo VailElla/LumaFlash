@@ -33,7 +33,17 @@ def plan(spec, key, slot):
     a.ldr_lit(0, cm.EXT_RAM_AR_SYNCED)
     a.movs(1, 255)
     a.strb_i(1, 0, 0)
-    a.b(0x080AA420)
+    # Pending group writes can precede the tenth-tick poll. Finish TX
+    # setup after the wake drivers, before interrupts and dispatch resume.
+    a.ldr_lit(7, spec.rf_state_addr)
+    a.ldrb_i(0, 7, 0)
+    a.cmp_i(0, 3)
+    a.bcc16("ne", "resume_done")
+    a.bl("cave_it_poll")
+    a.strb_i(0, 7, spec.poll_cache_off)
+    a.bl(spec.s2.fn)
+    a.label("resume_done")
+    a.b(0x0802F0E2)
     # Test5 compares a four-byte logical packet on the caller's stack.
     # Never echo the twelve wire bytes into that four-byte destination.
     a.label("echo")
@@ -78,9 +88,10 @@ def plan(spec, key, slot):
     echo = 0x08030B5A
     patches.append((echo - cm.BASE, cm.t32_bl(echo, 0x080A5172),
                     cm.t32_bl(echo, labels["echo"]), "iT32R logical packet echo"))
-    resume = 0x0802F0DE
-    patches.append((resume - cm.BASE, cm.t32_bw(resume, 0x080AA420),
-                    cm.t32_bw(resume, labels["resume"]), "iT32R wake"))
+    # Tail target of the native wake wrapper. R7 is restored by the
+    # original epilogue at 0x0802F0E2.
+    patches.append((0x080AA430 - cm.BASE, struct.pack("<I", 0x0802F0E3),
+                    struct.pack("<I", labels["resume"] | 1), "iT32R wake"))
     # The existing dial adds either +1 or n-1, then wraps once.
     for off in (0, 4, 8):
         pc = 0x080A8138 + off

@@ -6,9 +6,10 @@ import antireplay
 import common
 from devices import it32r
 from families import cm4_proii as cm
+from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R4,
-    UC_ARM_REG_R6, UC_ARM_REG_SP,
+    UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_SP,
 )
 from verify_it32_panel import Board, F, R, cold, get, pair, put, sector
 
@@ -161,7 +162,12 @@ class Sleep(unittest.TestCase):
             with self.subTest(source=source):
                 self.replay(source)
 
-    def replay(self, source):
+    def test_plain_and_key_resume(self):
+        for mode in (0, 1):
+            with self.subTest(mode=mode):
+                self.replay("button", mode)
+
+    def replay(self, source, mode=2):
         q = board()
         idle(q)
         u = q.u
@@ -169,18 +175,18 @@ class Sleep(unittest.TestCase):
         put(u, R + 0x1650, 0x40003000, 4)
         put(u, TIMER, 80000, 4)
         put(u, STANDBY, 4748, 2)
-        put(u, PREF, 1)
-        put(u, cm.EXT_RAM_KEY_MODE, 2)
-        put(u, cm.EXT_RAM_AR_SYNCED, 2)
+        put(u, PREF, int(mode == 2))
+        put(u, cm.EXT_RAM_KEY_MODE, mode)
+        put(u, cm.EXT_RAM_AR_SYNCED, mode)
         put(u, cm.EXT_RAM_AR_TX_CTR, 199, 4)
         put(u, cm.EXT_RAM_AR_LAST_CTR, 117, 4)
         q.call(F + 0xA43B0)
         # Keep an already matched ID in RAM across STOP.
         spec = q.s
-        put(u, spec.settings_addr + get(u, spec.dist_idx_addr), 1)
+        put(u, spec.settings_addr + get(u, spec.dist_idx_addr), int(mode != 0))
         put(u, spec.rf_state_addr + 1, 10)
         put(u, spec.rf_state_addr + 3, 37)
-        put(u, spec.rf_state_addr + spec.poll_cache_off, 165)
+        put(u, spec.rf_state_addr + spec.poll_cache_off, 165 if mode else 37)
         put(u, spec.rf_state_addr + spec.poll_mode_off, 3)
         # Stub peripheral drivers, retaining the foreground call and sleep gate.
         for site in (
@@ -192,6 +198,22 @@ class Sleep(unittest.TestCase):
         ):
             q.stub(F + site, lambda *_: 0)
 
+        # Queue a changed manual group before sleeping. The scheduler
+        # processes group updates even on ticks without a periodic poll.
+        put(u, R + 0xAFC, 1)
+        put(u, 0x1000FF20, 50)
+        put(u, spec.rf_state_addr + 10, 10)
+        put(u, spec.rf_state_addr + 13, 0)
+        transactions, polls = [], []
+        tick = 0
+        q.stub(spec.cs_wait, lambda *_: transactions.append(bytearray()))
+        q.stub(spec.strobe, lambda x, *_: transactions[-1].append(x & 255))
+        q.stub(spec.post_fn, lambda *_: 0)
+        for pc in (0x224E0, 0xAA050, 0xAA24C, 0xAA356):
+            q.stub(F + pc, lambda *_: 0)
+        u.hook_add(UC_HOOK_CODE, lambda *_: polls.append(tick),
+                   begin=spec.poll_tx_va, end=spec.poll_tx_va)
+
         def touch(_, __, addr, size):
             put(u, addr, 0, size)
             put(u, addr + 2, 1 if source == "touch" else 3)
@@ -200,6 +222,12 @@ class Sleep(unittest.TestCase):
         q.stub(F + 0x3EDE4, touch)
         u.reg_write(UC_ARM_REG_SP, q.sp)
         u.reg_write(UC_ARM_REG_LR, q.end | 1)
+        # Foreground loop registers at the call to standby.
+        for reg, value in ((UC_ARM_REG_R4, R + 0x9C), (UC_ARM_REG_R5, R + 0xBB),
+                           (UC_ARM_REG_R6, R), (UC_ARM_REG_R7, 0),
+                           (UC_ARM_REG_R8, 0xAAAA), (UC_ARM_REG_R9, R + 0x1650)):
+            u.reg_write(reg, value)
+        q.stub(F + 0x53414, lambda *_: 0)
         pc, after = F + 0x55D40, F + 0x55D44
         events = [source, "button"] if source in ("rtc", "invalid_touch") else [source]
         for event in events:
@@ -225,26 +253,49 @@ class Sleep(unittest.TestCase):
         self.assertFalse(get(u, 0xE000ED10, 4) & 4)
         self.assertEqual(get(u, TIMER, 4), 0)
         self.assertEqual(get(u, STANDBY, 2), 0)
-        self.assertEqual(get(u, cm.EXT_RAM_AR_SYNCED), 255)
         self.assertEqual(get(u, cm.EXT_RAM_AR_TX_CTR, 4), 199)
         self.assertEqual(get(u, cm.EXT_RAM_AR_LAST_CTR, 4), 117)
-        self.assertEqual(get(u, PREF), 1)
+        self.assertEqual(get(u, PREF), int(mode == 2))
         if source != "usb":
             self.assertEqual(get(u, R + 0xAB9), 0xA7)
 
-        image = pair("it32r")[1]
-        self.assertEqual(get(u, spec.rf_state_addr + spec.poll_cache_off), 165)
-        poll = (u, image, spec, spec.poll_tx_va)
-        hit, sync, cache, regs = cm._run_it_poll(*poll)
-        self.assertEqual((hit, sync, cache), (True, common.private_sync(KEY, 37), 165))
-        self.assertEqual([regs[r] for r in (6, 8, 19)], [12, 64, 66])
+        # Observe actual SPI transactions before the main loop can send.
         radio = it32r.it32r_radio.RADIO
         base = bytes(get(u, table + 10) for table in (radio.ftbl_f2, radio.ftbl_f1, radio.ftbl_f0))
-        freq = int.from_bytes(base, "big") + antireplay.derive_cc2500_freq_delta(KEY)
-        self.assertEqual(bytes(regs[r] for r in (13, 14, 15)), (freq & 0xFFFFFF).to_bytes(3, "big"))
-        self.assertEqual(get(u, cm.EXT_RAM_AR_SYNCED), 2)
-        self.assertEqual(cm._run_it_poll(*poll), (False, -1, 165, {}))
-        self.assertEqual(get(u, cm.EXT_RAM_AR_TX_CTR, 4), 199)
+        freq = int.from_bytes(base, "big")
+        if mode == 2:
+            freq += antireplay.derive_cc2500_freq_delta(KEY)
+        sync = common.private_sync(KEY, 37) if mode else common.ID_NUMERATOR // 38
+        phy = (12, 64, 66) if mode == 2 else (4, 0, 34)
+        expected = bytes(phy) + (freq & 0xFFFFFF).to_bytes(3, "big") + sync.to_bytes(2, "big")
+        self.assertEqual([bytes(t) for t in transactions if len(t) == 2],
+                         [bytes(pair) for pair in zip((6, 8, 19, 13, 14, 15, 4, 5), expected)])
+        self.assertFalse(any(t[0] == 0x7F for t in transactions))
+        self.assertEqual(get(u, cm.EXT_RAM_AR_SYNCED), mode)
+        transactions.clear()
+        expected_groups = ["a90ab101", "a90abc32"] * 2 + ["a90abc32"] * 2
+        for group in "bcd":
+            expected_groups.extend([f"a90{group}b101", f"a90{group}bcff"] * 2)
+        for tick in range(1, 11):
+            # Raise the tick flag and execute the foreground back edge,
+            # including its dispatcher and every pending group transmission.
+            put(u, R + 0x9C, 1)
+            u.emu_start(after | 1, F + 0x55D00, count=100000)
+            self.assertEqual(u.reg_read(UC_ARM_REG_PC), F + 0x55D00)
+            self.assertEqual(polls, [10] if tick == 10 else [])
+            frames = [bytes(t[1:]) for t in transactions if t[0] == 0x7F]
+            self.assertFalse(any(t[0] in (4, 5, 6, 8, 13, 14, 15, 19) for t in transactions))
+            transactions.clear()
+            self.assertEqual(len(frames), 18 if tick == 1 else 0)
+            for i, packet in enumerate(frames):
+                if mode == 2:
+                    decoded = antireplay.unpack_secure_frame(KEY, packet, channel=11, rf_id=37)
+                    self.assertTrue(decoded["ok"])
+                    self.assertEqual(decoded["ctr"], 200 + i)
+                    packet = decoded["payload4"]
+                self.assertEqual(len(packet), 4)
+                self.assertEqual(packet.hex(), expected_groups[i])
+        self.assertEqual(get(u, cm.EXT_RAM_AR_TX_CTR, 4), 217 if mode == 2 else 199)
         self.assertEqual(get(u, cm.EXT_RAM_AR_LAST_CTR, 4), 117)
 
 
