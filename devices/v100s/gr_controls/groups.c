@@ -100,6 +100,7 @@ struct State {
     u8 removed, alt, old_count;
     u8 old_tiles[7];
     u8 staged_fec[5], staged_source[5];
+    u8 tagged_d;
 };
 #define S ((volatile struct State *)0x1000fd18u)
 #define PULSE (STANDALONE && S->flash_target)
@@ -246,6 +247,9 @@ __attribute__((used, noinline)) static void store_selection(u8 *p) {
     int ef = (int8_t)S->e_fec;
     if (FIRST_ROW && flash_mode(4) == TTL && ef >= -18 && ef <= 18 && !(ef & 1))
         m = 101 + (ef + 18) / 2;
+    /* A settings write can precede construction of the first TX screen. */
+    if (FIRST_ROW && S->memo_e)
+        m = S->memo_e - 1;
     v |= (S->policy & 7) << 11 | ((m & 1) << 6) | ((m >> 1) << 14);
     unsigned bits = v | (checksum(v, 20) << 20);
     for (unsigned i = 0; i < 4; i++) {
@@ -283,11 +287,29 @@ void gr_load(void) {
     unsigned m = (v >> 14) * 2 + ((v >> 6) & 1);
     S->e_ttl = 0;
     S->memo_e = ok && !old && FIRST_ROW && m <= 119 && (v & BIT(4)) ? m + 1 : 0;
+    if (FIRST_ROW)
+        *mode(4) = OFF; /* No native E record on these mounts. */
+    for (unsigned i = 0; i < NATIVE_COUNT; ++i) {
+        unsigned row = i + FIRST_ROW;
+        if (!(rec[0x29 + row] & 1) || rec[0x1f + row] >= OFF)
+            *mode(i) = OFF;
+    }
+#if MOUNT_S || MOUNT_N
+    S->tagged_d = ok && !old && (v & BIT(3)) && rec[0x23] == TTL && (rec[0x2d] & 1);
+#endif
     forget_meter();
     S->mask = ok ? v & SUPPORTED : ALPHABET;
     S->mono = ok ? (v >> 10) & 1 : 0;
     S->ready = 1;
 }
+#if MOUNT_S || MOUNT_N
+/* These two native loaders force D from TTL to M after unpacking. Their
+ * final CMP/IT/store still runs for legacy and unmarked records. Only a
+ * checked, selected, enabled D row can suppress that one conversion. */
+unsigned gr_loaded_d(void) {
+    return *mode(3) || S->tagged_d;
+}
+#endif
 /* Menu reset already updates RC9 protocol preferences. The hardware-key
  * reset also calls this factory path but used to retain the old selection.
  * Do not treat fallback on an empty native record as explicit consent to

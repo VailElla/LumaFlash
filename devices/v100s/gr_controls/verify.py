@@ -342,6 +342,75 @@ def load_record(q, record):
     return bytes(q.u.mem_read(hw.flag_first, 5))
 
 
+def verify_group_memory(image):
+    """Cold record round trips, including the native post-unpack D fallback."""
+    from gestures import fec
+    from metering import E_FEC, E_TTL, TTL, MANUAL, OFF
+
+    writer, reader = [Board(image, start_ui=False) for _ in range(2)]
+    writer.call(hw.reset)
+    writer.wr(hw.role, 3)
+    writer.wr(hw.local_mode, b"\1" * 6)
+    writer.wr(hw.flag_first, b"\1" * 5)
+    writer.wr(hw.power_first, bytes([30, 40, 50, 60, 70, 80]))
+    writer.wr(S + 4, 1)
+    writer.wr(S, 63, 2)
+    count = hw.native_count
+    for j, modes in enumerate(product((TTL, MANUAL, OFF), repeat=5)):
+        writer.wr(hw.mode, bytes(modes))
+        enabled = bytes(m != OFF for m in modes[:count])
+        writer.wr(hw.enabled, enabled)
+        ticks = [(j + k) % 19 - 9 for k in range(5)]
+        values = bytes(map(fec, ticks))
+        writer.wr(hw.fec, values[:count])
+        writer.wr(E_TTL, int(modes[4] == TTL))
+        writer.wr(E_FEC, values[4])
+        record = save_record(writer)
+        load_record(reader, record)
+        assert tuple(reader.u.mem_read(hw.mode, count)) == modes[:count], (hw.device, modes)
+        assert reader.u.mem_read(hw.enabled, count) == enabled
+        assert reader.u.mem_read(hw.fec, count) == values[:count]
+        if hw.first_row:
+            expected = (111 + ticks[4], 81, 0)[modes[4]]
+            assert reader.rd(S + 207, 1) == expected
+            assert reader.rd(hw.mode + 4, 1) == OFF
+            # A second save before mounting Gr must not lose the pending row.
+            load_record(reader, save_record(reader))
+            assert reader.rd(S + 207, 1) == expected
+        if modes[:4] == (TTL, MANUAL, OFF, TTL):
+            cold = Board(image, record=record)
+            assert tuple(cold.u.mem_read(hw.mode, 5)) == modes
+            assert cold.u.mem_read(hw.fec, count) == values[:count]
+            if hw.first_row and modes[4] == TTL:
+                assert cold.rd(E_TTL, 1) and cold.rd(E_FEC, 1) == values[4]
+            frames = cold.sync(5)
+            if modes[4] == OFF:
+                assert "a90ebcff" in frames
+            elif modes[4] == MANUAL:
+                assert f"a90ebc{writer.rd(hw.power + 4, 1):02x}" in frames
+            else:
+                assert not any(f.startswith("a90ebc") and not f.endswith("ff") for f in frames)
+
+    # A missing enable bit on a native row is authoritative, even with
+    # a stale TTL or M byte. Invalid modes must not be sanitized into TTL.
+    for i in range(count):
+        for value, enabled in ((TTL, 0), (MANUAL, 0), (255, 1)):
+            bad = bytearray(record)
+            bad[31 + hw.first_row + i] = value
+            bad[41 + hw.first_row + i] = bad[41 + hw.first_row + i] & 254 | enabled
+            load_record(reader, bad)
+            assert reader.rd(hw.mode + i, 1) == OFF, (hw.device, i, value)
+    if hw.first_row:
+        old = bytearray(record)
+        old[41:46] = bytes([1] * 5)
+        old[35] = TTL
+        load_record(reader, old)
+        assert reader.rd(S + 207, 1) == 0 and reader.rd(hw.mode + 4, 1) == OFF
+        if hw.device in ("v100s", "v100n"):
+            assert reader.rd(hw.mode + 3, 1) == MANUAL
+    print("243 A-E mode tuples, FEC ticks, cold start, disabled rows and malformed records passed")
+
+
 def verify_old_groups(image):
     """A live old row survives scroll and edit. Retire only explicitly chosen rows."""
     for mask in (0x40, 0xFC00, 0xFC5F, 0):
@@ -537,6 +606,8 @@ def main():
     verify_steps(image)
     verify_sender_flash(image)
     verify_settings(image, baseline, stock)
+    for current in (image, extended):
+        verify_group_memory(current)
     verify_old_groups(image)
     verify_policy(image, args.screens)
     verify_preferences(image)

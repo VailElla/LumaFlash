@@ -388,7 +388,8 @@ def verify_preferences(image):
         damaged = bytearray(saved)
         damaged[41] ^= 2
         booted = Board(image, record=damaged)
-        assert not booted.rd(E_TTL, 1) and booted.rd(hw.mode + 4, 1) != TTL
+        assert not booted.rd(E_TTL, 1) and booted.rd(hw.mode + 4, 1) == OFF
+        assert "a90ebcff" in booted.sync(5)
     # The previous picker stored four six-bit chunks, marker D4.
     legacy = bytearray(raw)
     v1 = 0x400 | 0x1B7

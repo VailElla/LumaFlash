@@ -138,7 +138,7 @@ def check_low(q, reproduce):
 
 def check_v100(stock, reproduce):
     from lvgl import Board
-    from verify import OPTIONS, build
+    from verify import OPTIONS, build, verify_group_memory
 
     image = build(stock, OPTIONS)
     board = Board(image)
@@ -151,6 +151,8 @@ def check_v100(stock, reproduce):
         check_rows(board)
         check_old(board)
         check_low(Board(extended), False)
+        for current in (image, extended):
+            verify_group_memory(current)
         from targets import hw
         print(f"{hw.device}: Gr phase 3 replay passed")
 
