@@ -226,7 +226,11 @@ def targets(node, params, sync):
         if protocol(node) == "linear" and group in params.get("e5", {}):
             level = exposure.Target.linear(params["e5"][group])
             targets[group] = exposure.Target.metered(
-                level.requested, fec, included=True, source="E5"
+                level.requested,
+                fec,
+                included=True,
+                source="E5",
+                standard_byte=params.get("b9", {}).get(group),
             )
             continue
         if group in params.get("b9", {}):
@@ -236,7 +240,11 @@ def targets(node, params, sync):
                 params["b9"][group], profile["mount"], sync == "HSS"
             )
             targets[group] = exposure.Target.metered(
-                value, fec, included=True, source="B9", wire_byte=params["b9"][group]
+                value,
+                fec,
+                included=True,
+                source="B9",
+                standard_byte=params["b9"][group],
             )
             continue
         if by_slot:
@@ -353,7 +361,11 @@ def _ready(node, params, *, remote, local):
         return exposure.Edge(False, False)
     fired = frozenset(groups(params["fired"])) if "fired" in params else None
     return exposure.Edge(
-        local and node.mode != "OFF" and params.get("local_ready", True) is True,
+        local
+        and node.mode != "OFF"
+        and node.head_ready
+        and not node.protected
+        and params.get("local_ready", True) is True,
         remote and params.get("radio_ready", True) is True,
         fired,
     )
@@ -400,12 +412,18 @@ def _radio_levels(node, seq):
     for group, shot in node.meter.staged.items():
         if group == exposure.LOCAL:
             continue
-        if shot.protocol == "linear":
+        if shot.command.standard_byte is not None:
             frames.append(
-                wire.encode_prop_frame(group, 0xE5, shot.command.linear_byte())
+                wire.encode_prop_frame(
+                    group, wire.PROP_STANDARD, shot.command.standard_byte
+                )
             )
-        elif shot.command.source == "B9":
-            frames.append(wire.encode_prop_frame(group, 0xB9, shot.command.wire_byte))
+        if shot.protocol == "linear" and shot.command.source != "B9":
+            frames.append(
+                wire.encode_prop_frame(
+                    group, wire.PROP_LINEAR, shot.command.linear_byte()
+                )
+            )
     if not frames:
         return []
     return [
@@ -695,3 +713,83 @@ def dispatch(node, act, p):
         raise ValueError("请先启用应用控制")
     sync = "HSS" if act == "hss_fire" else node.sync_mode
     return _digital(node, act, p, sync)
+
+
+def _owner(frame):
+    return frame.get("tx_node_id", frame["tx_label"]), frame.get("ar_tx_id")
+
+
+def rx_prepare(node, frame):
+    """Feed one already addressed, decoded radio property. Each lamp has
+    its own preference, destination and pending measurement."""
+    if node.device_id not in catalog.RX:
+        return
+    node.rx_window.feed(
+        bytes.fromhex(frame["payload_hex"]),
+        address=exposure.group_address(node.group),
+        standard_only=node.radio_state()["effective"]["ttl_receive"] != "auto",
+        allowed=ttl_groups.receive_groups(node.device_id),
+        owner=_owner(frame),
+    )
+
+
+def rx_release(node, frame, detail):
+    decoded = frame["decoded"]
+    cmd = decoded["cmd_int"]
+    main = cmd in (wire.CMD_SHUTTER_FIRE, wire.CMD_HSS_FIRE)
+    window = node.rx_window
+    level = None
+    if main:
+        owner = _owner(frame)
+        if node.mode == "TTL" and (window.invalid or window.cancelled):
+            return "none", "本轮准备已取消或无效"
+        if node.mode == "TTL" and window.owner:
+            if window.owner[0] != owner:
+                return "none", "另一机位的主闪不能使用本轮测光"
+            if window.open:
+                return "none", "测光准备尚未完成"
+            if window.complete and window.sample is None:
+                window.clear()
+                return "none", "本组没有可用的测光值"
+        level = window.take(owner=owner)
+    elif cmd == wire.CMD_PREFLASH:
+        window.clear()
+    if node.mode == "OFF":
+        return "none", "本机组处于 OFF 模式"
+    if not node.head_ready or node.protected:
+        return "none", "灯头尚未就绪或受保护"
+    if cmd == wire.CMD_MULTI_FIRE:
+        try:
+            pulses = exposure.pulses("MULTI", times=decoded["arg0"], hz=decoded["arg1"])
+        except ValueError:
+            return "none", "频闪次数或频率超出范围"
+        detail.update(hz=decoded["arg1"], times=decoded["arg0"])
+    else:
+        pulses = (0,)
+    if main:
+        node.last_measurement = None
+        if level is not None and node.mode == "TTL":
+            key, value = level
+            sample = dict(
+                group=node.group,
+                source=f"{key:02X}",
+                value=value,
+                display_fec=node.ttl_comp,
+                applied_fec=0,
+            )
+            if key == 0xE5:
+                sample["command_ev"] = str(exposure.Target.linear(value).ev)
+            node.last_measurement = sample
+            detail["measurement"] = sample.copy()
+    node.flash_count += len(pulses)
+    detail.update(
+        flash_count=node.flash_count,
+        pulses_us=list(pulses),
+        power=wire.format_power(node.power_tenths),
+    )
+    if node.led_flash_mode:
+        detail["led_pulse"] = node._trigger_led_pulse()
+    return (
+        "flash",
+        f"收到 {decoded['cmd_name']}，本轮 {len(pulses)} 次，累计 {node.flash_count} 次",
+    )

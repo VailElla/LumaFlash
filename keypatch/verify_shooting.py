@@ -188,6 +188,118 @@ class Shooting(unittest.TestCase):
         n.configure({"tx_id": 1})
         self.assertFalse(n.meter.last)
 
+    def test_mixed_lamps(self):
+        from studio.sim.manager import StudioSimManager
+
+        bus = StudioSimManager()
+        self.addCleanup(bus.close)
+        bus.add_node(
+            dict(
+                device_id="it30pros",
+                node_id="master",
+                key_enabled=False,
+                wireless_mode="TX",
+                ttl_protocol="linear",
+                shoot_mode="ALL",
+                selected_groups=["A", "B"],
+                groups_state={"A": {"mode": "OFF"}, "B": {"mode": "TTL"}},
+            )
+        )
+        lamps = dict(
+            auto={},
+            standard=dict(ttl_receive="standard"),
+            off=dict(group="A"),
+            charging=dict(head_ready=False),
+            protected=dict(protected=True),
+        )
+        for label, changes in lamps.items():
+            lamp = dict(
+                device_id="ad200proii_mask",
+                node_id=label,
+                group="B",
+                key_enabled=False,
+                mode="TTL",
+            )
+            bus.add_node({**lamp, **changes})
+        bus.node_action("master", "send_raw", dict(hex="a90bd228"))
+        for i, (direct, ordinary) in enumerate(((152, 67), (128, 57)), 1):
+            out = bus.node_action(
+                "master", "shutter_fire", dict(e5={"B": direct}, b9={"B": ordinary})
+            )
+            self.assertEqual(
+                [f["payload_hex"] for f in out["frames"]],
+                [
+                    "A90ABCFF",
+                    "A90BB100",
+                    "A950B300",
+                    f"A90BB9{ordinary:02X}",
+                    f"A90BE5{direct:02X}",
+                    "A950B402",
+                    "D5190000",
+                ],
+            )
+            by_id = {n["node_id"]: n for n in out["nodes"]}
+            for label in lamps:
+                n = by_id[label]
+                if label in ("auto", "standard"):
+                    report = n["last_measurement"]
+                    self.assertEqual(n["flash_count"], i)
+                    self.assertEqual(
+                        (report["source"], report["value"]),
+                        ("E5", direct) if label == "auto" else ("B9", ordinary),
+                    )
+                    self.assertEqual(
+                        (report["display_fec"], report["applied_fec"]), (1, 0)
+                    )
+                else:
+                    self.assertEqual(n["flash_count"], 0)
+                    self.assertIsNone(n["last_measurement"])
+        # An E5-only transaction cannot reuse the previous B9.
+        out = bus.node_action("master", "shutter_fire", dict(e5={"B": 168}))
+        by_id = {n["node_id"]: n for n in out["nodes"]}
+        self.assertEqual(by_id["auto"]["flash_count"], 3)
+        self.assertEqual(by_id["standard"]["flash_count"], 2)
+        out = bus.node_action("master", "multi_fire", dict(times=7, hz=6))
+        by_id = {n["node_id"]: n for n in out["nodes"]}
+        self.assertEqual(by_id["auto"]["flash_count"], 10)
+        self.assertEqual(by_id["standard"]["flash_count"], 9)
+        self.assertEqual(by_id["off"]["flash_count"], 0)
+        self.assertEqual(by_id["charging"]["flash_count"], 0)
+
+    def test_rx_order_and_owner(self):
+        from studio.sim import protocol
+
+        n = node("ad200proii_mask", mode="TTL", group="B")
+
+        def send(raw, owner="first"):
+            return n.on_rf_receive(
+                dict(
+                    payload_hex=raw,
+                    tx_node_id=owner,
+                    tx_label=owner,
+                    sync_hex="",
+                    seq=1,
+                    decoded=protocol.decode_frame(raw),
+                )
+            )
+
+        for raw in ("a950b301", "a90be588", "a90bb941", "a90bd223", "a950e582"):
+            self.assertEqual(
+                send(raw)["effect"], "none" if raw[4:6] != "d2" else "power_sync"
+            )
+        self.assertEqual(send("d519")["effect"], "none")
+        send("a950b402")
+        self.assertEqual(send("d519", "other")["effect"], "none")
+        self.assertEqual(send("d519")["effect"], "flash")
+        self.assertEqual(n.last_measurement["value"], 136)
+        self.assertEqual(n.last_measurement["command_ev"], "-7")
+        send("a950b300")
+        send("a90be585")
+        send("a950b400")
+        self.assertEqual(send("d519")["effect"], "none")
+        self.assertEqual(n.flash_count, 1)
+        self.assertEqual(send("d5290028")["effect"], "none")
+
     def test_app_rotation(self):
         for d in sorted(catalog.TX):
             with self.subTest(device=d):

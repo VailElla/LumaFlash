@@ -444,7 +444,7 @@ class StudioSimManager:
             "led_dim", "led_saved_dim", "led_cct", "led_flash_mode", "anti_replay", "tx_id",
             "wireless_mode", "radio_mode", "hide_optical", "mount", "x5_sha256", "ttl_protocol",
             "ttl_receive", "shoot_mode", "single_contact", "sync_mode", "selected_groups",
-            "local_fec", "multi_times", "multi_hz",
+            "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
             "groups_state", "three_group_limit", "shifted_groups", "radio_record",
         ) if k in spec and spec[k] is not None}
         try:

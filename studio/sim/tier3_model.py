@@ -297,6 +297,10 @@ class BaseSimNode:
         self.multi_times: int = 5
         self.multi_hz: int = 10
         self.meter = exposure.Meter()
+        self.rx_window = exposure.MeasurementWindow()
+        self.last_measurement = None
+        self.head_ready = True
+        self.protected = False
         self.pending_manual = frozenset()
         self.shoot_mode = "ONE"
         self.single_contact = False
@@ -648,6 +652,8 @@ class BaseSimNode:
             raise ValueError("本机不支持此无线模式")
         if self.wireless_mode != wm:
             self.meter.clear()
+            self.rx_window.clear()
+            self.last_measurement = None
             self.pending_manual = frozenset()
             self.tcm_last = None
             self.group_draft = None
@@ -746,6 +752,7 @@ class BaseSimNode:
             draft = copy(self)
             draft.groups_state = {g: dict(row) for g, row in self.groups_state.items()}
             draft.meter = deepcopy(self.meter)
+            draft.rx_window = deepcopy(self.rx_window)
             try:
                 rebuild_needed = draft._edit_config(cfg)
             except (TypeError, OverflowError, common.PatchError) as exc:
@@ -770,6 +777,7 @@ class BaseSimNode:
             before = shooting.context(self)
             old_local = (self.mode, self.local_fec)
             old_selection = tuple(self.selected_groups)
+            rx_before = (self.group, self.ttl_receive, self.mode)
             choices = self._radio_choices()
             destination = shooting.destination(self)
             original = {k: (v["mode"], v["ttl_comp"]) for k, v in self.groups_state.items()}
@@ -796,7 +804,7 @@ class BaseSimNode:
                 if cfg["shoot_mode"] not in (self.build_caps["shoot_modes"] or ["ONE"]):
                     raise ValueError("当前版本不支持所选拍摄模式")
                 self.shoot_mode = cfg["shoot_mode"]
-            for flag in ("single_contact", "three_group_limit", "shifted_groups"):
+            for flag in ("single_contact", "three_group_limit", "shifted_groups", "head_ready", "protected"):
                 if flag in cfg:
                     if type(cfg[flag]) is not bool:
                         raise ValueError("开关必须为布尔值")
@@ -932,6 +940,9 @@ class BaseSimNode:
             changed = {g for g, row in self.groups_state.items()
                        if (row["mode"], row["ttl_comp"]) != original[g]}
             shooting.validate(self, changed)
+            if rebuild_needed or shooting.destination(self) != destination or rx_before != (self.group, self.ttl_receive, self.mode):
+                self.rx_window.clear()
+                self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
                 # Do not carry an unsent request to another controller/channel.
                 if rebuild_needed or shooting.destination(self) != destination:
@@ -1104,6 +1115,8 @@ class BaseSimNode:
                     self._edit_radio(self._radio_defaults(), {"radio_record": record})
                     self.refresh_sync()
                 self.meter.clear()
+                self.rx_window.clear()
+                self.last_measurement = None
                 self.pending_manual = frozenset()
                 self.group_draft = None
                 self.tcm_last = None
@@ -1613,6 +1626,8 @@ class BaseSimNode:
                 result["payload_hex"] = payload.hex().upper()
             elif act == "reset":
                 self.meter.clear()
+                self.rx_window.clear()
+                self.last_measurement = None
                 self.tcm_last = None
                 self._install_radio(self._radio_defaults())
                 self._ar_tx.tx_id = self.tx_id
@@ -1687,22 +1702,7 @@ class BaseSimNode:
                 protocol.CMD_PREFLASH,
                 protocol.CMD_MULTI_FIRE,
             ):
-                if self.mode == "OFF":
-                    effect = "none"
-                    reason = "本机组处于 OFF 模式，已屏蔽本次 %s" % dec["cmd_name"]
-                else:
-                    self.flash_count += 1
-                    effect = "flash"
-                    suffix = ""
-                    if cmd == protocol.CMD_HSS_FIRE:
-                        suffix = " [HSS 高速同步]"
-                    elif cmd == protocol.CMD_MULTI_FIRE and dec.get("arg0"):
-                        suffix = " [频闪 %d次 @ %dHz]" % (int(dec.get("arg0") or 5), int(dec.get("arg1") or 10))
-                    reason = "收到 %s%s → 触发闪光！(第 %d 次)" % (dec["cmd_name"], suffix, self.flash_count)
-                    detail["flash_count"] = self.flash_count
-                    detail["power"] = protocol.format_power(self.power_tenths)
-                    if self.led_flash_mode:
-                        detail["led_pulse"] = self._trigger_led_pulse()
+                effect, reason = shooting.rx_release(self, frame, detail)
             elif cmd == protocol.CMD_BEEP_ON:
                 self.beeper = True
                 self.beep_count += 1
@@ -1733,7 +1733,9 @@ class BaseSimNode:
                 pval = dec.get("prop_val")
                 if type(pval) is not int or not 0 <= pval <= 255:
                     return {"effect": "none", "reason": "无效属性值", "detail": detail}
-                if pkey == protocol.PROP_POWER:
+                if pkey in (protocol.PROP_PREPARE, protocol.PROP_PREPARED, protocol.PROP_STANDARD, protocol.PROP_LINEAR):
+                    shooting.rx_prepare(self, frame)
+                elif pkey == protocol.PROP_POWER:
                     local = None
                     if protocol.radio.power_kind(pval) == "invalid":
                         reason = "无效手动功率码"
@@ -1809,7 +1811,7 @@ class BaseSimNode:
                     effect = "model_lamp"
                     reason = "闪光色温同步 → %dK" % self.flash_cct
                     detail["flash_cct"] = self.flash_cct
-                elif pkey == protocol.PROP_TTL_COMP:
+                elif pkey == protocol.PROP_TTL_COMP and pval <= 60:
                     ev = max(-3.0, min(3.0, round((pval - 30) / 10.0, 1)))
                     self.ttl_comp = ev
                     effect = "power_sync"
@@ -2048,6 +2050,9 @@ class BaseSimNode:
                 "archived_groups": list(self.archived_groups),
                 "saved_groups": shooting.groups(self.selected_groups + self.archived_groups),
                 "pending_shot": self.meter.pending,
+                "last_measurement": deepcopy(self.last_measurement),
+                "head_ready": self.head_ready,
+                "protected": self.protected,
                 "exposure_phase": ("idle" if self.meter.pending is None else
                     "queued" if self.meter.edge else "armed" if self.meter.armed else "preparing"),
                 "local_fec": self.local_fec,

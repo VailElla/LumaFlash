@@ -78,7 +78,7 @@ class Target:
     source: str
     compensation: Fraction = Fraction(0)
     included: bool = False
-    wire_byte: int | None = None
+    standard_byte: int | None = None
 
     @classmethod
     def metered(
@@ -88,7 +88,7 @@ class Target:
         *,
         included=False,
         source="meter",
-        wire_byte=None,
+        standard_byte=None,
     ):
         """Apply group compensation once and retain the command's provenance."""
         if (
@@ -96,10 +96,10 @@ class Target:
             or type(compensation) not in (Fraction, int)
             or type(included) is not bool
             or (
-                wire_byte is not None
+                standard_byte is not None
                 and (
-                    type(wire_byte) is not int
-                    or not 0 <= wire_byte <= 255
+                    type(standard_byte) is not int
+                    or not 0 <= standard_byte <= 255
                     or not included
                 )
             )
@@ -112,7 +112,7 @@ class Target:
             source,
             Fraction(compensation),
             included,
-            wire_byte,
+            standard_byte,
         )
 
     @classmethod
@@ -365,6 +365,7 @@ class MeasurementWindow:
         self.sample = None
         self.owner = None
         self.invalid = False
+        self.cancelled = False
 
     def feed(self, frame, *, address, standard_only, allowed="ABCDE", owner=None):
         if (
@@ -397,8 +398,9 @@ class MeasurementWindow:
                 self.open = False
             else:
                 self.clear()
+                self.cancelled = True
         elif dst == address and key in (0xB9, 0xE5):
-            if self.complete:
+            if self.complete or self.cancelled:
                 # The legacy unframed path is a new preparation.
                 self.clear()
             if self.owner is None:

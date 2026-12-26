@@ -93,7 +93,11 @@ SHORT_CMDS: dict[int, tuple[str, str, str]] = {
 
 # 属性帧 0xA9 键值定义
 PROP_MODE = 0xB1          # 0=TTL, 1=M. Group OFF uses BC FF.
-PROP_PAIR = 0xB4
+PROP_PREPARE = 0xB3
+PROP_PREPARED = 0xB4
+PROP_PAIR = PROP_PREPARED  # Legacy name retained for callers.
+PROP_STANDARD = 0xB9
+PROP_LINEAR = 0xE5
 PROP_POWER = exposure.POWER
 PROP_LED_DIM = exposure.LED_DIM
 PROP_FLASH_CCT = exposure.FLASH_CCT
@@ -105,7 +109,10 @@ PROP_LED_CCT = exposure.LED_CCT
 PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_LED_DIM:    ("led_dim", "造型灯亮度"),
     PROP_FLASH_CCT:  ("flash_cct", "闪光色温"),
-    PROP_PAIR:       ("pair",          "配对握手"),
+    PROP_PREPARE:    ("prepare",       "开始测光准备"),
+    PROP_PREPARED:   ("prepared",      "准备结束"),
+    PROP_STANDARD:   ("standard_ttl",  "标准 TTL 主闪值"),
+    PROP_LINEAR:     ("linear_ttl",    "线性 TTL 主闪值"),
     PROP_MODE:       ("mode",          "闪光模式"),
     PROP_POWER:      ("power",         "手动功率"),
     PROP_TTL_COMP:   ("ttl_comp",      "TTL 补偿"),
@@ -378,6 +385,11 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         elif pkey in (PROP_LED_CCT, PROP_FLASH_CCT):
             summary = "组 %s %s → %dK [%s]" % (grp, key_zh, pval * 100, spaced)
             effect = "model_lamp" if 18 <= pval <= 100 else "none"
+        elif pkey in (PROP_PREPARE,PROP_PREPARED,PROP_STANDARD,PROP_LINEAR):
+            if pkey==PROP_LINEAR and grp=="ALL":
+                key_name,key_zh="preflash_mask","预闪掩码"
+            summary = "组 %s %s · %d [%s]" % (grp, key_zh, pval, spaced)
+            effect = "none"
         elif pkey == PROP_TTL_COMP:
             ev = round((pval - 30) / 10.0, 1)
             sign = "+" if ev > 0 else ""
