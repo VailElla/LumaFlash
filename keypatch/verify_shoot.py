@@ -242,9 +242,9 @@ _GATE = {
 }
 
 
-def _shoe(d, image, spec, direct, hs, ttl):
+def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6):
     sync = 10 + hs * 16
-    groups = [1 - ttl, 6, 6, 6, 6]
+    groups = [1 - ttl, group_b, 6, 6, 6]
     if d == "x3c":
         s = {
             "b6_fn": F + 0x4BC0,

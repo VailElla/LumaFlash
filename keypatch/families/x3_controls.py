@@ -246,7 +246,8 @@ def _glue(spec, limit, od, sender):
     a.align(4)
     board = _board(spec, limit, od, sender, a.labels["native"], a.labels["limits"])
     blob = board + a.build()
-    if BASE + len(blob) > 0x080F3000:
+    from .shutter import TRIGGERS
+    if BASE + len(blob) > TRIGGERS[spec.device_id].start:
         raise ValueError("X3 selector exceeds its reservation")
     return blob, a.labels
 
@@ -275,6 +276,8 @@ def _regions(spec, image, installed):
     if meter.START != 0x080F3A20 or len(control) > 0x600:
         raise ValueError("X3 meter size changed")
     yield 0x080F3A00, b"\xff" * len(control), control, "X3 main flash measurement"
+    from .shutter import trigger_regions
+    yield from trigger_regions(spec.device_id)
     fire = spec.hotshoe_fire
     site = fire + (0xD8 if short else 0xDE)
     prev = "3570bae7" if short else "3570b7e7"

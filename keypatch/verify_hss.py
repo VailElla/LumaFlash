@@ -178,7 +178,7 @@ class MainFlash(unittest.TestCase):
                     self.check_main(dev, 8, want, aux)
 
 
-def _shoe(model, im, proto, hss, ttl):
+def _shoe(model, im, proto, hss, ttl, *, group_b=6):
     s = load(model).SPEC
     spec = native.get_spec(model)
     hs = spec.hs_spec
@@ -195,7 +195,7 @@ def _shoe(model, im, proto, hss, ttl):
             mode_sync=16 * hss + gr,
             b4_state=sync,
             stale_179=0,
-            hs_grp_mode=[gr, 6, 6, 6, 6],
+            hs_grp_mode=[gr, group_b, 6, 6, 6],
             fec_canon=[0] * 5,
             raw_b0=[0x90] * 5,
             pre_ref=[0x98] * 5,
@@ -205,7 +205,7 @@ def _shoe(model, im, proto, hss, ttl):
             "x3pros": {
                 0x56: sync,
                 0x44: gr,
-                0x45: 6,
+                0x45: group_b,
                 0x46: 6,
                 0x47: 6,
                 0x48: 6,
@@ -217,7 +217,7 @@ def _shoe(model, im, proto, hss, ttl):
             },
             "x3pron": {
                 0x7C: gr,
-                0x7D: 6,
+                0x7D: group_b,
                 0x7E: 6,
                 0x7F: 6,
                 0x80: 6,
@@ -233,7 +233,7 @@ def _shoe(model, im, proto, hss, ttl):
                 0x61: 0,
                 0x70: 0,
                 0x43: gr,
-                0x44: 6,
+                0x44: group_b,
                 0x45: 6,
                 0x46: 6,
                 0x47: 6,
@@ -244,7 +244,7 @@ def _shoe(model, im, proto, hss, ttl):
                 0x53: 0x26,
                 0x79: sync,
                 0x39: gr,
-                0x3A: 6,
+                0x3A: group_b,
                 0x3B: 6,
                 0x3C: 6,
                 0x3D: 6,

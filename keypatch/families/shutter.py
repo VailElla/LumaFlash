@@ -102,3 +102,55 @@ def patches(did, base, gr):
         branch = t32_bw if original is None else t32_bl
         yield (address - base, before, branch(address, entries[name]) + b"\x00\xbf" * ((len(before) - 4) // 2),
                f"Shutter {name}")
+
+
+@dataclass(frozen=True)
+class Trigger:
+    parser: int
+    parser_head: str
+    fire: int
+    fire_head: str
+    start: int
+    limit: int
+    state: int
+
+
+def _x3(parser, fire, c=False):
+    # After the last selector veneer, before the settings page.
+    return Trigger(parser, "2de9f84f" if c else "2de9f05f", fire, "2de9f041",
+                   0x080F2D30, 0x080F3000, 0x2005FC60)
+
+
+def _pro(parser, fire, head="70b5544a"):
+    return Trigger(parser, "00222de9f047", fire, head, 0x081E5000, 0x081E6000, 0x201831A0)
+
+
+TRIGGERS = {
+    "x3s": _x3(0x08012D28, 0x0800926C),
+    "x3c": _x3(0x08012D8C, 0x0800923C, True),
+    "x3n": _x3(0x08012D28, 0x0800926C),
+    "x3f": _x3(0x08012D28, 0x0800926C),
+    "x3o": _x3(0x08012CE8, 0x0800923C),
+    "x3l": _x3(0x08012D7C, 0x080092B4),
+    "x3pro": _pro(0x08025F84, 0x0802539C, "70b54e4a"),
+    "x3pros": _pro(0x08025F30, 0x08025340),
+    "x3pron": _pro(0x08025F44, 0x08025350, "70b5554a"),
+    "x3prof": _pro(0x08025F28, 0x08025338),
+    "x3proo": _pro(0x08025F48, 0x08025358),
+}
+
+
+def trigger_regions(did):
+    from .cm4_proii import t32_bw
+    from .shutter_code import TRIGGER_MODULES
+
+    s = TRIGGERS[did]
+    entries, digest, raw = TRIGGER_MODULES[did]
+    if (not 0 < len(raw) <= s.limit - s.start or hashlib.sha256(raw).hexdigest() != digest
+            or set(entries) != {"shot_receive", "shot_edge"}
+            or any(addr & 1 or not s.start <= addr < s.start + len(raw) for addr in entries.values())):
+        raise ValueError(f"Invalid trigger dispatcher for {did}")
+    yield s.start, b"\xff" * len(raw), raw, "Camera trigger"
+    for site, before, fn in ((s.parser, s.parser_head, "shot_receive"), (s.fire, s.fire_head, "shot_edge")):
+        code = t32_bw(site, entries[fn]) + b"\x00\xbf" * (len(before) // 4 - 2)
+        yield site, bytes.fromhex(before), code, fn

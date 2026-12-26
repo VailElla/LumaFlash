@@ -35,7 +35,7 @@ typedef struct {
     Reading draft, complete;
 } Runtime;
 #define S ((volatile Runtime *)0x20183100u)
-_Static_assert(sizeof(Runtime) <= 256 && sizeof(Group) == 10, "RAM");
+_Static_assert(sizeof(Runtime) <= 160 && sizeof(Group) == 10, "RAM");
 #define MAGIC 0x33504f57u
 #define GROUP(i) (((volatile Group *)P->groups) + (i))
 #define CONFIG(i) B(P->config + (i))
@@ -128,6 +128,7 @@ static void save_choices(void) {
 void panel_boot(void) {
     FN(P->unpack, void, void)();
     initialize();
+    B(0x201831a0u) = 0;
     if (LOW != ON_LOW) LOW = OFF_LOW;
     if (OVER != ON_OVER) OVER = OFF_OVER;
     guard_all();
@@ -135,6 +136,7 @@ void panel_boot(void) {
 void panel_reset(void) {
     FN(P->factory, void, void)();
     initialize();
+    B(0x201831a0u) = 0;
     LOW = OFF_LOW;
     OVER = OFF_OVER;
     B(P->saved_flags-1) = 0;
@@ -213,6 +215,13 @@ static int eligible(unsigned i) {
 static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
     int lin = from >= 0x081e8000 && from < 0x081ec000;
     if (!lin && (from < P->receiver || from >= P->receiver + 0xc00)) return;
+    /* Camera-only marker for the interrupt dispatcher. This also runs
+     * in M mode and with conversion disabled. */
+    if (group == 80) {
+        if (key == 0xb3) B(0x201831a1u) = 1;
+        if (key == 0xb4 && B(0x201831a1u) == 1)
+            B(0x201831a1u) = value == 2 ? 2 : 0;
+    }
     start();
     volatile Reading *r = &S->draft;
     if (group == 80 && key == 0xb3) {

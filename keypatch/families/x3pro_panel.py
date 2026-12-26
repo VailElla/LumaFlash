@@ -220,7 +220,13 @@ def _parts(spec, image, radio):
         blank(where, prior + _branch(where + 4, address + 4), key + " return")
         put(address, prior, _branch(address, entry(key)), key)
     blank(PROFILE, table, "profile")
+    from .shutter import TRIGGERS, trigger_regions
+
+    if START + len(CODE) > TRIGGERS[d].start or spec.settings != e.g_sys_cfg + 36 or spec.id_off != 1:
+        raise ValueError("X3 Pro trigger layout changed")
     blank(START, CODE, "controls")
+    for part in trigger_regions(d):
+        put(*part)
     point(F + s.step + 8, F + s.draw, "step_screen")
     point(F + s.step + 24, F + s.click, "click")
     point(F + s.step + 28, F + s.drag, "drag")
