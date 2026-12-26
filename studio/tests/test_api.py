@@ -624,6 +624,7 @@ class StudioApiTest(unittest.TestCase):
         fonts = Path(REPO, "devices/it32/preset_page/layers/it32-preset-page")
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
                                            "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
+        sources.append(Path(REPO, "devices/shared/manual_power.h"))
         sources += [fonts / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -669,7 +670,10 @@ class StudioApiTest(unittest.TestCase):
         from families import v100s_gr as gr, v100s_gr_code as code
 
         root = Path(REPO, "devices/v100s/gr_controls")
-        self._assert_control_sources(code, [root / f for f in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h")])
+        sources = [root / f for f in ("groups.c", "metering.h", "extra_meter.h",
+                                      "scenes.h", "targets.py", "lamps.h")]
+        sources.append(Path(REPO, "devices/shared/manual_power.h"))
+        self._assert_control_sources(code, sources)
         self.assertEqual(code.START, 0x080E0000)
         self.assertCountEqual(code.VARIANTS, self.V100_GR[1:])
         for model in self.V100_GR:
