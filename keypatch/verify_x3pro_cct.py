@@ -9,6 +9,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP,
 )
 
+import common
 import x3pro_led_prog as lp
 from verify_x3pro_led_prog import UC_SENTINEL, UC_STACK_TOP, make_uc
 
@@ -108,7 +109,7 @@ class FirmwareDrag:
     @classmethod
     def setUpClass(cls):
         S = cls.spec
-        path = Path(__file__).resolve().parents[1] / "devices" / S.device_dir / "firmware" / S.filename
+        path = Path(common.resolve_repo_path(f"devices/{S.device_dir}/firmware/{S.filename}"))
         if not path.is_file():
             raise unittest.SkipTest(f"未放置 {S.filename}")
         from devices import load

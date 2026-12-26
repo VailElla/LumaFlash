@@ -1281,6 +1281,17 @@ class BaseSimNode:
                     "frames_emitted": len(tx_burst),
                 })
             elif act == "led_control":
+                # A single request can change several fields and emit several
+                # frames. Validate all its inputs before touching the first one.
+                for field in ("global_on", "on", "flash_mode"):
+                    if p.get(field) is not None and type(p[field]) is not bool:
+                        raise ValueError(f"{field} 必须为布尔值")
+                for field in ("dim", "cct"):
+                    value = p.get(field)
+                    if value is not None:
+                        if type(value) not in (int, str):
+                            raise ValueError(f"{field} 必须为整数")
+                        p[field] = int(value)
                 target_grp = str(p.get("group") or ("ALL" if self.kind == "trigger" else self.group)).upper()
                 emitted_hex: list[str] = []
                 any_cmd = False
@@ -1301,7 +1312,7 @@ class BaseSimNode:
                         emitted_hex.append(payload.hex().upper())
                 if "dim" in p and p["dim"] is not None:
                     any_cmd = True
-                    dim_val = max(0, min(100, int(p["dim"])))
+                    dim_val = max(0, min(100, p["dim"]))
                     if dim_val > 0:
                         self.led_saved_dim = dim_val
                     if self.led_flash_mode:
@@ -1318,7 +1329,7 @@ class BaseSimNode:
                             emitted_hex.append(p_dim.hex().upper())
                 if "cct" in p and p["cct"] is not None:
                     any_cmd = True
-                    self.led_cct = max(2800, min(6500, int(p["cct"])))
+                    self.led_cct = max(2800, min(6500, p["cct"]))
                     cct_code = round(self.led_cct / 100)
                     if self.kind == "trigger":
                         p_cct = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_CCT, cct_code)
@@ -1870,8 +1881,12 @@ class BaseSimNode:
                     effect = "model_lamp"
                     detail["led_flash_mode"] = self.led_flash_mode
                 elif pkey == protocol.PROP_LED_CCT and 18 <= pval <= 100:
-                    floor, ceiling = (2800, 6000) if self.device_id in catalog.PRO_II else (2800, 6500)
-                    self.led_cct = max(floor, min(ceiling, pval * 100))
+                    if self.device_id == "ad300":
+                        # Original AD300 PWM uses 500 K steps (verify_studio_cct).
+                        self.led_cct = max(30, min(60, (pval + 2) // 5 * 5)) * 100
+                    else:
+                        ceiling = 6000 if self.device_id in catalog.PRO_II else 6500
+                        self.led_cct = max(2800, min(ceiling, pval * 100))
                     effect = "model_lamp"
                     reason = "常亮灯色温同步 → %dK" % self.led_cct
                     detail["led_cct"] = self.led_cct

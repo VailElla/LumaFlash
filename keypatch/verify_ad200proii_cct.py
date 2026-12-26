@@ -7,6 +7,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_PC, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R6, UC_ARM_REG_R11, UC_ARM_REG_SP,
 )
 
+import common
 from devices import ad200proii_mask as ad200
 
 KEY = 0x6B21
@@ -75,7 +76,7 @@ class X3ProToAD200ProII:
         cls.spec = device.SPEC
         cls.ui = lp.SPECS[cls.spec.extras.ver_id]
         cls.send, cls.shadow, cls.lower, cls.higher = TX[cls.model]
-        tx_path = Path(__file__).resolve().parents[1] / cls.spec.image
+        tx_path = Path(common.resolve_repo_path(cls.spec.image))
         rx_path = Path(ad200._resolve_image())
         if not (tx_path.is_file() and rx_path.is_file()):
             raise unittest.SkipTest(f"需要 {cls.model} 和 AD200 Pro II V1.05 原版固件")
