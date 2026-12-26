@@ -444,6 +444,27 @@ def _shoe(a, ops, rom, spec):
         a.label("ignore_high")
         emit(v._avr_jmp(0x986E))
         ports.append((0x649, 0xF3))
+    if d == "x1tn":
+        # The N group loop originally sent B9 before B3. Start the round
+        # on entry to that loop, keeping the single native 500 us interval.
+        # Non-group paths (including Multi) still enter the original B3.
+        displaced = bytes.fromhex("0f2ef5ed")
+        replace(0xB784, displaced)
+        if (rom[0xB830:0xB834] != v._avr_breq(0xB830, 0xB834) + v._avr_rjmp(0xB832, 0xB7B0)
+                or rom[0xB834:0xB83C] != v._avr_lds(24, 0x262F) + v._avr_cpi(24, 1)
+                + v._avr_brne(0xB83A, 0xB846)
+                or rom[0xB84C:0xB854] != v._avr_rcall(0xB84C, 0xB5E4)
+                + v._avr_ldi(24, 244) + v._avr_ldi(25, 1) + v._avr_rcall(0xB852, 0xAF24)):
+            raise ValueError("Unknown X1T N measurement order")
+        ops[0xB830] = v._avr_breq(0xB830, 0xB854)
+        emit(v._avr_lds(20, 0x262F) + v._avr_cpi(20, 1))
+        a.breq("n_sync")
+        emit(v._avr_ldi(20, 0))
+        a.label("n_sync")
+        emit(v._avr_ldi(22, 0xB3) + v._avr_ldi(24, 80) + v._avr_call(0xB5E4))
+        emit(v._avr_ldi(24, 244) + v._avr_ldi(25, 1) + v._avr_call(0xAF24))
+        emit(displaced + v._avr_jmp(0xB788))
+
     # The RF code enables interrupts between packets. Keep the port
     # interrupt pending until the last arm packet, even across those SEIs.
     # Save each caller's interrupt levels, including disabled inputs.

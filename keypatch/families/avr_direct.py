@@ -229,8 +229,8 @@ def _original(tx):
 
 def _mode(spec, ar_on):
     if spec["id"] == "x1tn":
-        # X1T-N sends group B9 before B3. Use the exact selector used by
-        # the Normal/HSS calculation and the B3 emitter at 0xB834.
+        # Use the selector shared by the N camera calculation and B3,
+        # including the stock layout with B9 before the original B3.
         return 0x262F
     return spec["ar_ext"]["sram_base"] + (49 if ar_on else 0)
 

@@ -247,6 +247,10 @@ def digital(d):
             assert [f[2] for f in frames if f[1] == 10 and f[2] in (185, 229)] == (
                 [185, 229] if linear else [185]
             ), (d, frames)
+            start = frames.index((169, 80, 179, hss))
+            assert frames.count((169, 80, 179, hss)) == 1
+            stop_at = frames.index((169, 80, 180, 2))
+            assert all(start < i < stop_at for i, f in enumerate(frames) if f[2] in (185, 229)), frames
             mem[pin] = 0
             commands = a.edge(d == "x1tc" and hss)
             assert (

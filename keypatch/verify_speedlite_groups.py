@@ -446,6 +446,8 @@ class Legacy:
         stubs = {target: capture}
         if name == "x1tn":
             stubs[0xAF24] = lambda _: None  # delay
+            if rom[0xB784:0xB786] == b"\x0c\x94":
+                self.pairs = (0xB784, 0xB854)  # after the N group loop
         elif name not in X1 and self.count == 5:
             stubs[self.pairs[2]] = lambda _: None  # delay
         self.cpu = g1_fri.AvrEmu(rom, stubs=stubs)
