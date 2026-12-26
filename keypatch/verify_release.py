@@ -92,6 +92,73 @@ class Release(unittest.TestCase):
     def test_cases(self):
         self.assertEqual(len(list(matrix(_image("ad200proii_mask")))), 308)
 
+    def test_old_n_meter_before_b3(self):
+        image = _image("ad200proii_mask")
+        for high, standard, scenario in product(
+            (0, 1),
+            (0, 1),
+            (
+                "good",
+                "no-mode",
+                "no-profile",
+                "miss",
+                "other",
+                "cancel",
+                "stale",
+                "changed",
+                "fresh",
+                "wrap",
+            ),
+        ):
+            u = Train(
+                None,
+                rx=h._Receiver(
+                    image,
+                    group=10,
+                    brand_id=2,
+                    ttl=True,
+                    trace_hss=True,
+                    trace_regular=not high,
+                ),
+            )
+            if standard:
+                h._put(u.u, ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+            advance(u.r, 0xFFFFFFF8)
+            if scenario != "no-profile":
+                u.feed("a950c002")
+            if scenario != "no-mode":
+                u.feed("a90ab100")
+            if scenario != "miss":
+                u.feed("a950e030")
+                if scenario == "other":
+                    u.feed("a90bb958", "a90be584")
+                else:
+                    u.feed("a90ab958", "a90ae584")
+            if scenario == "cancel":
+                u.feed("a950b400")
+            if scenario == "changed":
+                h._put(u.u, ad.RAM_RF_CH, 7)
+            if scenario in ("stale", "fresh", "wrap"):
+                advance(u.r, 250 if scenario == "wrap" else 251)
+            u.feed(f"a950b30{high}")
+            if scenario == "fresh":
+                u.feed("a90ab943")
+            u.feed("a950b402")
+            if scenario not in ("good", "wrap", "fresh"):
+                rejected(u)
+                continue
+            self.assertEqual(
+                u.r.state()[4], 67 if scenario == "fresh" else 88 if standard else 132
+            )
+            self.assertEqual(
+                h._byte(u.u, ad.RAM_NTTL_STATE + 6),
+                int(not standard and scenario != "fresh"),
+            )
+            self.assertEqual(release(u), "HSS" if high else "REG")
+            # A second round without the prefix cannot inherit the shot.
+            u.feed("a950b300", "a950b402")
+            self.assertIsNone(release(u))
+
     def test_fast_fifo(self):
         image = _image("ad200proii_mask")
         for value in range(256):

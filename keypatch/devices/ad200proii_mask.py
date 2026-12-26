@@ -77,7 +77,7 @@ COLOR91_ADDR = 0x080405B6                # Color 模式 91 x 4B 表
 PROP_LUT_ADDR = 0x0804143E               # 91 B PROP 映射表
 PROP_PCT_ADDR = 0x0804024A               # 25 B 亮度百分比表
 
-# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5EF，由启动 scatterload 清零）
+# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5F7，由启动 scatterload 清零）
 SETTINGS_ADDR = 0x200009B4
 SHADOW_SETTINGS_ADDR = 0x20000B2A
 MODE_OFFSET = 0x0E                       # 独立空闲设置字节（0x0803FDF2[0x0E]==1，原版 Mask +0x13/+0x14 完整保留）
@@ -118,7 +118,7 @@ RAM_WIDGET_DEC = 0x20000388
 RAM_WIDGET_NUM = 0x2000038C
 RAM_WIDGET_SLASH = 0x20000390
 RAM_WIDGET_MASK = 0x200003C4
-# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 104 B，包含 Direct EV 状态
+# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 112 B，包含 Direct EV 状态
 RAM_EXT_BASE = 0x2001D588
 RAM_MENU_KEY_BTN = 0x2001D588            # +0x00
 RAM_MENU_KEY_TITLE = 0x2001D58C          # +0x04
@@ -139,6 +139,10 @@ NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
 # STAMP +8 phase, +9 directed standard sample, +12 tick, +16 group/CH/ID.
 OPEN, ARMED, CANCELLED = 1, 2, 3
+# +20..27 hold the N preamble, original address and first tick. They
+# are independent of the active B3 transaction until it is validated.
+GROUP_SITES = (RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)
+PREPARE_ADDR = 0x08049200
 REGULAR_GATE = 0x08068480
 FAST_TAIL = REGULAR_GATE - 28
 RAM_RX_ROW = RAM_EXT_BASE + 0x48         # row, title, value
@@ -371,7 +375,7 @@ BRANCH_ORIG = bytes.fromhex("b1f77cb9")        # b.w 0x08019230 (from 0x08067F34
 ORIG_SITES = {
     0x08019226: bytes.fromhex("4cf26831401cb1fbf0f4"),
     0x08067F1A: b"\xff" * 942,
-    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5EF
+    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5F7
     0x0806A728: bytes.fromhex("80ce0100"),
     # 独立 KEY 持久化 / 即时同步 / 16 项主菜单扩展
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
@@ -1546,6 +1550,99 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
     return patches
 
 
+def _n_preamble(ordinary):
+    """Old X1T N sends C0=2, directed B1 TTL and B9 (optionally E5)
+    before B3. Recognise only that sequence, once, after group filtering.
+    The normal B4 check still compares all three address bytes and age.
+    """
+    a = _ThumbAsm(proii_fonts.MENU_FREE[0], PREPARE_ADDR)
+    a.push([4, 5])
+    a.ldr_lit(4, RAM_STAMP)
+    a.ldrb_i(3, 4, 20)
+    a.movs(5, 0)
+    a.strb_i(5, 4, 20)  # unexpected field or cancellation discards the prefix
+    a.cmp_i(1, 0xC0)
+    a.bcc16("ne", "mode")
+    a.cmp_i(0, 80)
+    a.bcc16("ne", "ordinary")
+    a.cmp_i(2, 2)
+    a.bcc16("ne", "ordinary")
+    a.ldr_lit(5, 0x2000066C)
+    a.ldr_i(3, 5)
+    a.str_i(3, 4, 24)
+    a.ldr_lit(5, RAM_RF_GROUP)
+    for i, addr in enumerate(GROUP_SITES):
+        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
+        a.strb_i(3, 4, 21 + i)
+    a.b16("remember")
+    a.label("mode")
+    a.cmp_i(1, 0xB1)
+    a.bcc16("ne", "level")
+    a.cmp_i(3, 0xC0)
+    a.bcc16("ne", "ordinary")
+    a.cmp_i(2, 0)
+    a.bcc16("ne", "ordinary")
+    a.b16("addressed")
+    a.label("level")
+    a.cmp_i(1, 0xB9)
+    a.bcc16("ne", "start")
+    a.cmp_i(3, 0xB1)
+    a.bcc16("ne", "ordinary")
+    a.label("addressed")
+    a.ldrb_i(3, 4, 21)
+    a.cmp_r(0, 3)
+    a.bcc16("ne", "ordinary")
+    a.label("remember")
+    a.strb_i(1, 4, 20)
+    a.label("ordinary")
+    a.pop([4, 5])
+    a.b(ordinary)
+
+    a.label("start")
+    a.cmp_i(3, 0xB9)
+    a.bcc16("ne", "ordinary")
+    a.cmp_i(1, 0xB3)
+    a.bcc16("ne", "ordinary")
+    a.cmp_i(0, 80)
+    a.bcc16("ne", "ordinary")
+    a.cmp_i(2, 1)
+    a.bcc16("hi", "ordinary")
+    a.ldr_lit(5, 0x2000066C)
+    a.ldr_i(3, 5)
+    a.ldr_i(5, 4, 24)
+    a.subs_r(3, 3, 5)
+    a.cmp_i(3, 250)
+    a.bcc16("hi", "ordinary")
+    a.movs(5, 0)
+    a.str_i(5, 4)
+    a.ldr_lit(3, 0x20000042)
+    a.strb_i(5, 3)
+    a.ldr_i(3, 4, 24)
+    a.str_i(3, 4, 12)
+    # Little endian snapshot [tag, group, channel, ID].
+    a.ldr_i(3, 4, 20)
+    a.lsrs_i(3, 3, 8)
+    a.str_i(3, 4, 16)
+    a.movs(3, OPEN)
+    a.strb_i(3, 4, 8)
+    a.strb_i(3, 4, 9)
+    a.ldr_lit(5, RAM_NTTL_STATE)
+    a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
+    a.cmp_i(3, 0)
+    a.bcc16("ne", "linear")
+    a.movs(3, 0xB3)
+    a.b16("mark")
+    a.label("linear")
+    a.ldrb_i(3, 4, 16)
+    a.adds_i(3, 1)
+    a.label("mark")
+    a.strb_i(3, 5, proii_direct.WINDOW)
+    a.pop([4, 5])
+    a.movs(3, 0)
+    a.bx_lr()
+    return a.build()[0]
+
+
 def _rx_round(policy):
     """Both radios have already filtered the address. D5 cannot open a round.
 
@@ -1553,7 +1650,7 @@ def _rx_round(policy):
     the actual HSS profile in the native handler. Do not arm a fast radio
     for an empty TTL group, a cancelled exposure or a previous address.
     """
-    a = _ThumbAsm(0x08049200, proii_fonts.MENU_FREE[1])
+    a = _ThumbAsm(PREPARE_ADDR, proii_fonts.MENU_FREE[1])
     a.label("new_round")
     a.push([4, 5, 6])
     a.ldr_lit(4, RAM_STAMP)
@@ -1572,7 +1669,7 @@ def _rx_round(policy):
     a.ldr_i(3, 5)
     a.str_i(3, 4, 12)
     a.ldr_lit(5, RAM_RF_GROUP)
-    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+    for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
         a.strb_i(3, 4, 16 + i)
     a.b16("resume")
@@ -1619,7 +1716,7 @@ def _rx_round(policy):
     a.cmp_i(3, CANCELLED)
     a.bcc16("eq", "reject")
     a.ldr_lit(5, RAM_RF_GROUP)
-    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+    for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
         a.ldrb_i(6, 4, 16 + i)
         a.cmp_r(3, 6)
@@ -1698,6 +1795,7 @@ def _regular_gate():
         a.ldrb_i(3, 0, addr - RAM_RF_GROUP)
         a.orrs_r(2, 3)
     a.ldr_lit(0, RAM_STAMP)
+    a.strb_i(4, 0, 20)  # neither 0 nor the Multi flag is a preamble tag
     a.ldr_lit(1, 0x2000066C)  # native tick + 4
     a.ldr_i(1, 1)
     a.ldr_i(3, 0)
@@ -1727,6 +1825,7 @@ def _regular_gate():
     # independent legacy D5 path until a B3 round has actually started.
     a.label("claim")
     a.ldr_lit(0, RAM_STAMP)
+    a.strb_i(4, 0, 20)  # both D5 handlers have zero in r4
     a.ldrb_i(2, 0, 8)
     a.cmp_i(2, 0)
     a.bcc16("eq", "admit")
@@ -1735,7 +1834,7 @@ def _regular_gate():
     a.movs(2, CANCELLED)
     a.strb_i(2, 0, 8)
     a.ldr_lit(3, RAM_RF_GROUP)
-    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+    for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(2, 3, addr - RAM_RF_GROUP)
         a.ldrb_i(1, 0, 16 + i)
         a.cmp_r(1, 2)
@@ -1882,11 +1981,11 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         build_sync_cave(key),
         "+0x%02X >= %d -> 0x%04X^(ID&0x7F)，否则原版公式（原版 Mask 完整保留）" % (MODE_OFFSET, MODE_THRESHOLD, key),
     ))
-    # Menu pointers and a twenty-byte receive record below the next block at 0x2001E000.
+    # Menu pointers and a 28-byte receive record below the next block at 0x2001E000.
     patches.append((
         0x0806A728,
-        struct.pack("<I", 0x0001CEE8),
-        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEE8（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
+        struct.pack("<I", 0x0001CEF0),
+        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEF0（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
     ))
     # 固件版本号 V9.1.2（设备信息中英文 + 主菜单第 15 项版本行）
     patches.extend([
@@ -3268,6 +3367,8 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
     prep, hooks = _rx_round(choices)
+    prefix = _n_preamble(hooks["new_round"])
+    resolved.append((proii_fonts.MENU_FREE[0], prefix, "Legacy N preamble before B3"))
     resolved.append((hooks["new_round"], prep, "Radio preparation, addressed reading and cancel"))
     gate, starts = _regular_gate()
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
@@ -3401,7 +3502,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.mov_r(3, 1)
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
-    na.bcc("hi", hooks["new_round"])
+    na.bcc("hi", proii_fonts.MENU_FREE[0])
     na.push([4], lr=False)
     na.ldr_lit(4, RAM_NTTL_STATE)
     proii_rx.filter_extensions(na, RAM_NTTL_STATE)
