@@ -122,6 +122,31 @@ class Workflows(unittest.TestCase):
                 finally:
                     self.studio.close()
 
+    def test_every_manual_pair(self):
+        # Leave all receivers running while the controller changes. Each
+        # controller swaps the enabled group, so stale OFF state is observable.
+        receivers = sorted(catalog.RX | catalog.MANUAL)
+        for i, did in enumerate(receivers):
+            self.add(did, did, group="AB"[i % 2])
+        for index, tx in enumerate(sorted(catalog.TX)):
+            self.add("master", tx, wireless_mode="TX", shoot_mode="ALL",
+                     selected_groups=["A", "B"], **({"mount": "S"} if tx in catalog.X5 else {}))
+            for group, other, power in (("A", "B", "1/8"), ("B", "A", "1/4")):
+                self.studio.update_node_config("master", {"groups_state": {
+                    group: {"mode": "M", "power": power}, other: {"mode": "OFF"}}})
+                out = self.studio.node_action("master", "shutter_fire")
+                nodes = {n["node_id"]: n for n in out["nodes"]}
+                for i, rx in enumerate(receivers):
+                    with self.subTest(master=tx, receiver=rx, active=group):
+                        lamp = nodes[rx]
+                        fired = group == "B" or i % 2 == 0
+                        self.assertEqual(lamp["flash_count"], index + int(fired))
+                        if "AB"[i % 2] == group:
+                            self.assertEqual((lamp["mode"], lamp["power"]), ("M", power))
+                        else:
+                            self.assertEqual(lamp["mode"], "OFF")
+            self.studio.remove_node("master")
+
     def test_receive_preference(self):
         self.add("master", "it30pros", wireless_mode="TX", shoot_mode="ALL", ttl_protocol="linear",
                  selected_groups=["A"], groups_state={"A": {"mode": "TTL"}})
