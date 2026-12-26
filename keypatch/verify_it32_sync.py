@@ -186,6 +186,25 @@ class Digital(unittest.TestCase):
                     check_order(rows, compare=("frames",))
                     self.assertEqual(len(list(check_receivers(rows))), 96)
 
+    def test_same_mount_different_component(self):
+        for d in SITES:
+            im = load(d).apply(h._original(d), 0x5261)[0]
+            for i, high, phase in itertools.product((3, 6), (0, 1), ("first", "late")):
+                with self.subTest(model=d, slot=i, high=high, phase=phase):
+                    def shoot(field):
+                        cam = Camera(d, im, i)
+                        cam.configure(1, 0, True, high)
+                        old = get(cam.u, R + field)
+                        return cam.shutter(high, phase, change=lambda: put(cam.u, R + field, old ^ 1))
+
+                    # The subimage selector is authoritative. Changing just
+                    # the display suffix or the generation is harmless.
+                    changed = shoot(0xA2F)
+                    self.assertEqual(changed["dispatch"], 0)
+                    self.assertFalse(any(f.startswith("d5") for f in changed["frames"]))
+                    for label in (0xA31, 0x11E):
+                        self.assertEqual(shoot(label)["dispatch"], 1)
+
     def test_switch_with_no_intervening_contact(self):
         for d in SITES:
             im = load(d).apply(h._original(d), 0x5261)[0]

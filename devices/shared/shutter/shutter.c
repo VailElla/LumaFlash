@@ -80,7 +80,10 @@ _Static_assert(sizeof(*R) <= 12, "local TCM overlaps shutter state");
 static unsigned profile(unsigned high) {
     unsigned context = 0xa0u | (high << 4);
 #if K_DOCK
-    context |= K_MOUNT | ((B(0x20000a2fu) & 1) << 3);
+    /* Only the C pair uses the component selector. The label and the
+     * generation flag are separate fields and do not identify a slot. */
+    unsigned mount = K_MOUNT;
+    context |= mount | (mount == 1 ? (B(0x20000a2fu) & 1) << 3 : 0);
 #endif
     return context;
 }
@@ -103,6 +106,9 @@ __attribute__((naked)) void shot_tcm(void) {
 }
 
 #define PRELOAD B(K_ROLE + K_PRELOAD)
+#if K_DOCK
+__attribute__((section(".text.dock"), noinline))
+#endif
 static void retire_preload(void) {
     if (!K_EXPIRE || !R->preloaded) return;
     R->preloaded = 0;
@@ -145,7 +151,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         R->channel = ON_CAMERA ? B(K_FEC) : B(K_CHANNEL);
         R->id = B(K_ID);
 #if K_DOCK
-        R->mount = K_MOUNT;
+        R->mount = profile(0);
 #endif
         R->protocol = PROTOCOL;
         R->mode = ROUND_MODE;  /* N installs HSS bit 4 after B3. */
@@ -177,7 +183,8 @@ __attribute__((naked)) void shot_packet(void) {
 #endif
 static int eligible(void) {
 #if K_DOCK
-    if (K_MOUNT != R->mount || K_MOUNT != B(K_SHOE+10)) return 0;
+    unsigned mount = K_MOUNT;
+    if (!mount || mount == 6 || mount > 7 || mount != B(K_SHOE+10) || profile(0) != R->mount) return 0;
 #endif
     return CAMERA && !LEGACY && !B(K_SIGNAL) && B(K_READY) == 1 && !B(K_BUSY) &&
            ROUND_MODE == R->mode &&
