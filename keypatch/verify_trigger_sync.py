@@ -149,7 +149,8 @@ def receivers(rows, image):
         for address, name in enumerate("AB", 10):
             for standard in (False, True):
                 mode = row[name]
-                rx = h._Receiver(image, ttl=True, group=address, brand_id=profile, trace_hss=bool(hs))
+                rx = h._Receiver(image, ttl=True, group=address, brand_id=profile, trace_hss=bool(hs),
+                                 trace_regular=not hs)
                 if standard:
                     h._put(rx.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
                 for packet in packets[:edge]:
@@ -177,11 +178,18 @@ def receivers(rows, image):
                     assert command == b"\xd5\x19"
                 expected = None if mode == "OFF" else ("HSS" if hs else "REG")
                 assert actual == expected and len(rx.branches) == int(expected is not None)
+                # Deliver every repeated copy to the CPU. This includes the
+                # pessimistic case where both survive the RF FIFO cleanup.
+                for copy in packets[edge+1:]:
+                    assert rx.feed(copy) is None, (row, name, copy)
+                if not hs:
+                    assert rx.gates == ([True, False] if expected else []), (row, name, rx.gates)
                 if hs and expected:
                     assert rx.enabled == [1, 0] and rx.compares and all(rx.compares)
                 yield dict(device=d, A=row["A"], B=row["B"], group=name, high=hs, linear=linear,
                            standard_only=standard, measurement=selected, command=command.hex(),
-                           length=length, reads=reads, trigger=actual, timer=rx.compares[:2] if hs else None)
+                           length=length, reads=reads, trigger=actual, timer=rx.compares[:2] if hs else None,
+                           copies=len(packets)-edge, regular=rx.gates, widths=rx.widths)
 
 
 def guards(did, image):

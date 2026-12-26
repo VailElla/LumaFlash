@@ -417,6 +417,7 @@ class _Receiver:
         ch=6,
         ready=1,
         trace_hss=False,
+        trace_regular=False,
     ):
         self.u, uend = ad._make_uc(im)
         u = self.u
@@ -454,6 +455,16 @@ class _Receiver:
         # alone does not populate the voltage measurement in emulation.
         u.mem_write(0x20000046, struct.pack("<H", 0x1EF))
 
+        self.gates = []
+        self.widths = []
+        if trace_regular:
+            def gate(cpu, access, addr, size, value, data):
+                if value in (0x80, 0x800000):
+                    self.gates.append(value == 0x80)
+                    if value == 0x80:
+                        self.widths.append(int.from_bytes(cpu.mem_read(0x2000004E, 2), "little"))
+            u.hook_add(UC_HOOK_MEM_WRITE, gate, begin=0x40020018, end=0x40020018)
+
         if trace_hss:
             # Run the real V1.05 timer setup. Record register writes, not
             # the lookup result: the first and later compares are distinct.
@@ -488,7 +499,7 @@ class _Receiver:
                 return
             if a in (0x8019BD2, 0x8019A88, 0x8019A80):
                 self.branches.append({0x8019BD2: "HSS", 0x8019A88: "REG", 0x8019A80: "SPECIAL"}[a])
-                if trace_hss and a == 0x8019BD2:
+                if (trace_hss and a == 0x8019BD2) or (trace_regular and a == 0x8019A88):
                     return
                 # All three paths share the same saved register frame.
                 # Return via its POP and run the real command/PKTLEN cleanup

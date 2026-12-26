@@ -141,11 +141,64 @@ def cases(did, image):
         yield linear, p, snapshot, release
 
 
+def receive(image, snapshot, release, level):
+    rx = h._Receiver(image, group=10, trace_regular=True)
+    off = h._Receiver(image, group=11, trace_regular=True)
+    for unit in (rx, off):
+        for packet in snapshot:
+            assert unit.feed(packet) is None
+        h.ad._call(unit.u, unit.end, 0x0800FD80)
+        assert unit.u.reg_read(PC) == unit.end
+    assert h._byte(rx.u, h.ad.RAM_M_POWER) == level
+    assert h._byte(off.u, h.ad.RAM_M_POWER) == 255
+    assert [rx.feed(copy) for copy in release] == ["REG", None]
+    assert [off.feed(copy) for copy in release] == [None, None]
+    assert not off.gates and rx.gates == [True, False]
+    return rx.widths[0]
+
+
 class Center(unittest.TestCase):
     def test_native(self):
+        image = _image("ad200proii_mask")
         for did in shutter.TRIGGERS:
             with self.subTest(device=did):
-                self.assertEqual(len(list(cases(did, _image(did)))), 6)
+                result = [
+                    receive(image, params, burst, p)
+                    for _, p, params, burst in cases(did, _image(did))
+                ]
+                self.assertEqual(len(result), 6)
+                self.assertEqual(result[:3], result[3:])
+                self.assertTrue(result[0] > result[1] > result[2] > 0, result)
+
+    def test_duplicate_and_rearm(self):
+        image = _image("ad200proii_mask")
+        tick = 0x080357A8
+        for cmd in (b"\xd5\x09", b"\xd5\x19"):
+            lamp = h._Receiver(image, trace_regular=True)
+
+            def step(ms):
+                lamp.u.reg_write(R0, ms)
+                # _call owns r0 for the ordinary no-argument drivers.
+                lamp.u.reg_write(SP, 0x1000E000)
+                lamp.u.reg_write(LR, lamp.end | 1)
+                lamp.u.emu_start(tick | 1, lamp.end, count=50)
+                self.assertEqual(lamp.u.reg_read(PC), lamp.end)
+
+            step(0xFFFFFFFE)
+            self.assertEqual(lamp.feed(cmd), "REG")
+            for _ in range(3):
+                step(1)
+                self.assertIsNone(lamp.feed(cmd))
+            step(1)
+            self.assertEqual(lamp.feed(cmd), "REG")
+            # A different group does not open another window for this one.
+            self.assertIsNone(lamp.feed(bytes.fromhex("a90bb300")))
+            self.assertIsNone(lamp.feed(cmd))
+            for packet in ("a950b300", "a950b402"):
+                self.assertIsNone(lamp.feed(bytes.fromhex(packet)))
+            self.assertEqual(lamp.feed(cmd), "REG")
+            self.assertIsNone(lamp.feed(cmd))
+            self.assertEqual(lamp.gates, [True, False] * 3)
 
 
 if __name__ == "__main__":

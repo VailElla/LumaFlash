@@ -77,7 +77,7 @@ COLOR91_ADDR = 0x080405B6                # Color 模式 91 x 4B 表
 PROP_LUT_ADDR = 0x0804143E               # 91 B PROP 映射表
 PROP_PCT_ADDR = 0x0804024A               # 25 B 亮度百分比表
 
-# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5DB，由启动 scatterload 清零）
+# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5E3，由启动 scatterload 清零）
 SETTINGS_ADDR = 0x200009B4
 SHADOW_SETTINGS_ADDR = 0x20000B2A
 MODE_OFFSET = 0x0E                       # 独立空闲设置字节（0x0803FDF2[0x0E]==1，原版 Mask +0x13/+0x14 完整保留）
@@ -136,6 +136,8 @@ NTTL_DUP_KEEP_ADDR = 0x080286BC
 NTTL_DUP_CAVE_ADDR = 0x08028726
 NTTL_DUP_CAVE_END = 0x08028790
 NTTL_DUP_CALLER = 0x080325EC
+RAM_STAMP = RAM_EXT_BASE + 0x54
+REGULAR_GATE = 0x08068480
 RAM_RX_ROW = RAM_EXT_BASE + 0x48         # row, title, value
 RF1_RX_FN = 0x08016930
 RF1_RX_HOOK = 0x08016934
@@ -366,7 +368,7 @@ BRANCH_ORIG = bytes.fromhex("b1f77cb9")        # b.w 0x08019230 (from 0x08067F34
 ORIG_SITES = {
     0x08019226: bytes.fromhex("4cf26831401cb1fbf0f4"),
     0x08067F1A: b"\xff" * 942,
-    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5DB
+    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5E3
     0x0806A728: bytes.fromhex("80ce0100"),
     # 独立 KEY 持久化 / 即时同步 / 16 项主菜单扩展
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
@@ -417,6 +419,7 @@ ORIG_SITES = {
     0x08017C06: bytes.fromhex("84f800e0"),
     0x080147E2: bytes.fromhex("50255a24"),
     0x08019A7A: bytes.fromhex("0a2804d099e0"),
+    0x080357A4: bytes.fromhex("68060020034900220a704a68104448607047"),
     # Clamps / Dial / RX / Flash
     0x0800D99A: bytes.fromhex("5a21"),
     0x0801284C: bytes.fromhex("5a23"),
@@ -1488,9 +1491,57 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
     return patches
 
 
+def _regular_gate():
+    """Filter a second radio copy only when the first reached normal output.
+
+    D5 09 and 19 have no counter in a standard short packet. A new
+    addressed preparation always wins. Otherwise remember command, group,
+    channel, ID and the millisecond clock only for the retransmission burst.
+    No wait, EEPROM access, or change to the timer or HSS arming path.
+    """
+    a = _ThumbAsm(REGULAR_GATE, proii_fonts.ICON_END)
+    a.push([0, 1, 2, 3, 4, 5])
+    a.ldr_lit(0, 0x20000155)
+    a.ldrb_i(2, 0)
+    a.cmp_i(2, 0xD5)
+    a.bcc16("ne", "other")
+    a.ldrb_i(2, 0, 1)
+    a.cmp_i(2, 9)
+    a.bcc16("eq", "normal")
+    a.cmp_i(2, 0x19)
+    a.bcc16("ne", "other")
+    a.label("normal")
+    a.ldr_lit(0, RAM_RF_GROUP)
+    for addr in (RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID):
+        a.lsls_i(2, 2, 8)
+        a.ldrb_i(3, 0, addr - RAM_RF_GROUP)
+        a.orrs_r(2, 3)
+    a.ldr_lit(0, RAM_STAMP)
+    a.ldr_lit(1, 0x2000066C)  # native tick + 4
+    a.ldr_i(1, 1)
+    a.ldr_i(3, 0)
+    a.cmp_r(2, 3)
+    a.bcc16("ne", "new")
+    a.ldr_i(3, 0, 4)
+    a.subs_r(3, 1, 3)
+    a.cmp_i(3, 4)
+    a.bcc16("lo", "copy")
+    a.label("new")
+    a.str_i(2, 0)
+    a.str_i(1, 0, 4)
+    a.label("other")
+    a.pop([0, 1, 2, 3, 4, 5])
+    a.b(0x08019A88)
+    a.label("copy")
+    a.pop([0, 1, 2, 3, 4, 5])
+    # Follow the real no-output path, including the command clear.
+    a.b(0x08019BB2)
+    return a.build()[0]
+
+
 def _receiver_menu(upper, main):
     """A seventeenth row with its own pointers. Never index past the native arrays."""
-    a = _ThumbAsm(EXTRA_CAVE_END, proii_fonts.ICON_END)
+    a = _ThumbAsm(EXTRA_CAVE_END, REGULAR_GATE)
     a.label("rx_create")
     a.push([6], lr=True)
     a.bl(upper["menu_create_key_hook"])
@@ -1591,6 +1642,17 @@ def _receiver_menu(upper, main):
         a.align(4)
         a.cstr("rx_" + name, text)
     a.align(4)
+    a.label("new_round")
+    a.cmp_i(1, 0xB3)
+    a.bcc16("ne", "standard")
+    a.cmp_i(2, 1)
+    a.bcc16("hi", "standard")
+    a.push([4])
+    a.ldr_lit(4, RAM_STAMP)
+    a.movs(3, 0)
+    a.str_i(3, 4)
+    a.pop([4])
+    a.b16("standard")
     proii_direct.emit_policy(a, RAM_NTTL_STATE, RAM_BRAND)
     return a.build()
 
@@ -1621,11 +1683,11 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         build_sync_cave(key),
         "+0x%02X >= %d -> 0x%04X^(ID&0x7F)，否则原版公式（原版 Mask 完整保留）" % (MODE_OFFSET, MODE_THRESHOLD, key),
     ))
-    # Include three pointers ending at 0x2001D5DB, below the next block at 0x2001E000.
+    # Three menu pointers and an eight-byte receive stamp below the next block at 0x2001E000.
     patches.append((
         0x0806A728,
-        struct.pack("<I", 0x0001CED4),
-        "scatterload zeroinit 长度 0x1CE80 -> 0x1CED4（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
+        struct.pack("<I", 0x0001CEDC),
+        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEDC（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
     ))
     # 固件版本号 V9.1.2（设备信息中英文 + 主菜单第 15 项版本行）
     patches.extend([
@@ -2045,7 +2107,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     ua.bcc16("ne", "rf_skip_pulse")
     ua.ldrh_i(0, 1)
     ua.cmp_i(0, 0)
-    ua.bcc("ne", 0x08019A88)
+    ua.bcc("ne", REGULAR_GATE)
     ua.label("rf_skip_pulse")
     ua.b(0x08019BB4)
 
@@ -3006,6 +3068,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
 
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
+    resolved.append((REGULAR_GATE, _regular_gate(), "Normal lamp burst filter"))
     meta["labels_rx"] = choices
     # 4A. 独立 KEY、TTL RX 与原有菜单
     resolved.extend([
@@ -3129,7 +3192,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.mov_r(3, 1)
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
-    na.bcc("hi", choices["standard"])
+    na.bcc("hi", choices["new_round"])
     na.push([4], lr=False)
     na.ldr_lit(4, RAM_NTTL_STATE)
     proii_rx.filter_extensions(na, RAM_NTTL_STATE)
