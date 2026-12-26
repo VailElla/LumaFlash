@@ -213,6 +213,34 @@ class SpeedlightMenu(unittest.TestCase):
                 self.assertEqual(q.u.mem_read(q.power, 4), bytes(want))
                 self.assertFalse(q.rf or q.pulses)
 
+    def test_native_change_poller_sends_od_then_standard_without_muting(self):
+        from verify_speedlite_contact import Shoe
+
+        for did in MODELS:
+            with self.subTest(device=did):
+                q = Shoe(did)
+                q.configure(3, 100)
+                q.set(q.flags, menu.LOW | menu.OD)
+                q.u.mem_write(q.active, bytes([1, 1, 1, 0]))
+                q.u.mem_write(q.mode + 1, bytes([1, 1, 1, 2]))
+                q.u.mem_write(q.power, bytes([100, 100, 0, 255]))
+                q.set(family._OD11_FLAG_ADDR, 1)
+                first = int(not q.ext["is_canon"])
+                for control, values in ((None, [100, 100, 254, 255]), (4, [80, 80, 254, 255]),
+                                        (5, [80, 80, 0, 255]), (None, [])):
+                    if control:
+                        q.index = q.ext["opt_idx"] + control
+                        q.click()
+                    self.assertFalse(q.rf or q.pulses)
+                    for _ in range(260):
+                        call(q.u, q.poll)
+                    expected = [f"a9{group:02x}bc{value:02x}"
+                                for group, value in enumerate(values[first:], start=10)]
+                    self.assertEqual([f for f in q.rf if f[4:6] == "bc"], expected)
+                    self.assertTrue(all(f.startswith("a9") for f in q.rf))
+                    self.assertFalse(q.pulses)
+                    q.rf.clear()
+
     def test_output_limits_master_and_local(self):
         for did in MODELS:
             with self.subTest(device=did):
@@ -259,6 +287,10 @@ class SpeedlightMenu(unittest.TestCase):
                         (188, 80, 0),
                         (188, 100, 0),
                         (188, 101, 0),
+                        (188, 130, 0),
+                        (188, 131, 1),
+                        (188, 254, 1),
+                        (188, 254, 0),
                         (188, 255, 1),
                         (185, 60, 1),
                         (224, 33, 0),
@@ -271,7 +303,7 @@ class SpeedlightMenu(unittest.TestCase):
                             self.assertFalse(frames)
                             continue
                         if cmd == 188:
-                            if latch and value == 0:
+                            if value == 254 or (latch and value == 0):
                                 value = 254 if mask & menu.OD else 0
                             elif value <= 130:
                                 value = min(value, 100 if mask & menu.LOW else 80)

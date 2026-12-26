@@ -442,33 +442,32 @@ op_supersede: .word 0
     cmp r1,#0xbd
     bne submit
     b range
-2:  cmp r2,#0
+2:  cmp r2,#254
+    beq request_od  /* The native change poller has already encoded FE. */
+    cmp r2,#0
     bne range
     ldr r3,cfg_latch
     ldrb r3,[r3]
     cmp r3,#1
     bne submit
+request_od:
+    movs r2,#0
     lsls r3,r4,#28
     bpl submit
     movs r2,#254
     b submit
 range:
-    cmp r2,#80
+    movs r3,#80
+    lsls r4,#29
+    bpl 3f
+    adds r3,#20
+3:  cmp r2,r3
     bls submit
     cmp r2,#130
     bhi reject
-    lsls r3,r4,#29
-    bmi extended
     cmp r1,#0xbd
     beq reject
-    movs r2,#80
-    b submit
-extended:
-    cmp r2,#100
-    bls submit
-    cmp r1,#0xbd
-    beq reject
-    movs r2,#100
+    mov r2,r3
     b submit
 reject:
     movs r2,#255

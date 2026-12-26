@@ -4897,9 +4897,15 @@ def verify_dotmatrix_and_extended(
         tx_fe_ok = (
             _uc_tx_a9(0xBC, 0x00, 1) == 0xFE
             and _uc_tx_a9(0xBC, 0x00, 0) == 0x00
-            and _uc_tx_a9(0xBC, 0x64, 1) == (0x64 if p1024_on else 0xff)
-            and _uc_tx_a9(0xBC, 0, 1, 0) == 0xff
-            and _uc_tx_a9(0xBC, 0x64, 0, 0) == 0xff
+            and _uc_tx_a9(0xBC, 254, 1) == 254
+            and _uc_tx_a9(0xBC, 254, 1, 0) == 0
+            and _uc_tx_a9(0xBC, 100, 1) == max_idx
+            and _uc_tx_a9(0xBC, 130, 0) == max_idx
+            and _uc_tx_a9(0xBC, 0, 1, 0) == 0
+            and _uc_tx_a9(0xBC, 100, 0, 0) == 80
+            and _uc_tx_a9(0xBC, 131, 0) == 255
+            and _uc_tx_a9(0xBC, 255, 1) == 255
+            and _uc_tx_a9(0xBD, 100, 0, 0) == 255
             and _uc_tx_a9(0xBC, 0, 0, 0) == 0
             and _uc_tx_a9(0xB9, 0x00, 1) == 0x00
             and _uc_tx_diff_st(0x00, 1) == 0xFE
