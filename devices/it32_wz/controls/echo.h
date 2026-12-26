@@ -38,37 +38,12 @@ __attribute__((naked)) void wz_restore(void) {
         "push {r0-r3,r12,lr}\n mov r0,r1\n mov r1,r4\n bl wz_load\n str r0,[sp,#4]\n"
         "pop {r0-r3,r12,lr}\n strb r1,[lr,r4]\n ldr pc,=0x08023be1\n");
 }
-void wz_echo(unsigned group,unsigned key,unsigned value,unsigned selected) {
-    if (key==0xb1) {
-        if (value) E->pending=E->active=0;
-        return;
-    }
-    if (group!=selected || group<10 || group>13 || value<0xa0 || value>0xb2 ||
-        MODE!=4 || !follow() || !IN_TTL) return;
-    E->published=ADDRESS;
-    E->pending=(value-0xa0)+1;
-}
-static void receive_echo(void) {
-    if (VIEW!=2 || MODE!=4 || !IN_TTL) {
-        E->pending=E->active=0;
-        return;
-    }
-    unsigned irq;
-    __asm__ volatile("mrs %0,primask\n cpsid i":"=r"(irq)::"memory");
-    unsigned pending=E->pending;
-    E->pending=0;
-    unsigned before=E->active;
-    unsigned old=E->value;
-    if (pending && pending<=19 && follow() && E->published==ADDRESS) {
-        E->owner=ADDRESS;
-        E->value=2*(10-(int)pending);
-        E->local=LOCAL;
-        E->active=1;
-    } else if (!follow() || E->owner!=ADDRESS || E->local!=LOCAL) E->active=0;
-    __asm__ volatile("msr primask,%0"::"r"(irq):"memory");
-    if ((before!=E->active || old!=E->value) && W(0x20000cc0u))
-        FN(0x080260c8u,void,void)();
-}
+#define ECHO_HANDLER wz_echo
+#define ECHO_VIEW VIEW
+#define ECHO_AUTO follow()
+#define ECHO_WIDGET W(0x20000cc0u)
+#define ECHO_REDRAW 0x080260c8u
+#include "../../it32/controls/echo_rx.h"
 
 static int busy(void) {
     return B(0x2000009du) || B(0x200000a4u) || B(0x200000a5u) ||

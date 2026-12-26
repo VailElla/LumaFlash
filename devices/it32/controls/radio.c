@@ -86,16 +86,14 @@ typedef struct {
 #define AUTO (!(B(0x1000fc00u)&1))
 #define IN_TTL (!(B(0x20000afbu)&3))
 
-void it_echo(unsigned group,unsigned key,unsigned value,unsigned selected) {
-    if (key==0xb1) {
-        if (value) E->pending=E->active=0;
-        return;
-    }
-    if (group!=selected || group<10 || group>13 || value<0xa0 || value>0xb2 ||
-        MODE!=4 || !AUTO || !IN_TTL) return;
-    E->published=ADDRESS;
-    E->pending=(value-0xa0)+1;
-}
+#define ECHO_HANDLER it_echo
+#define ECHO_VIEW B(0x20000be7u)
+#define ECHO_AUTO AUTO
+#define ECHO_BUSY B(0x20000be2u)
+#define ECHO_WIDGET W(0x20000cb8u)
+#define ECHO_REDRAW 0x08026038u
+#include "echo_rx.h"
+
 __attribute__((naked)) void it_dispatch(void) {
     __asm__ volatile(
         "cmp r1,#0xe6\n beq 1f\n cmp r1,#0xb1\n bne 2f\n"
@@ -105,26 +103,7 @@ __attribute__((naked)) void it_dispatch(void) {
 }
 void it_service(void) {
     FN(0x080a39d2u,void,void)();
-    if (B(0x20000be7u)!=2 || MODE!=4 || !IN_TTL) {
-        E->pending=E->active=0;
-        return;
-    }
-    if (B(0x20000be2u)) return;
-    unsigned irq;
-    __asm__ volatile("mrs %0,primask\n cpsid i":"=r"(irq)::"memory");
-    unsigned pending=E->pending;
-    E->pending=0;
-    unsigned before=E->active;
-    unsigned old=E->value;
-    if (pending && pending<=19 && AUTO && E->published==ADDRESS) {
-        E->owner=ADDRESS;
-        E->value=2*(10-(int)pending);
-        E->local=LOCAL;
-        E->active=1;
-    } else if (!AUTO || E->owner!=ADDRESS || E->local!=LOCAL) E->active=0;
-    __asm__ volatile("msr primask,%0"::"r"(irq):"memory");
-    if ((before!=E->active || old!=E->value) && W(0x20000cb8u))
-        FN(0x08026038u,void,void)();
+    receive_echo();
 }
 __attribute__((naked)) void it_visibility(void) {
     __asm__ volatile(

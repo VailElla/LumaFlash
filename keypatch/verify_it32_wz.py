@@ -161,7 +161,7 @@ class WZ(unittest.TestCase):
         digest = hashlib.sha256(
             b"".join(
                 (src / f).read_bytes()
-                for f in ("../../it32/x5/host.h", "../../it32/x5/digital.c", "../../shared/shutter/shutter.c", "controls.c", "screen.h", "power.h", "echo.h")
+                for f in ("../../it32/x5/host.h", "../../it32/x5/digital.c", "../../shared/shutter/shutter.c", "controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h")
             )
         ).hexdigest()
         self.assertEqual(digest, SOURCE_SHA256)

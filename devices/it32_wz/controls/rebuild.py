@@ -68,7 +68,7 @@ def compile_panel(tmp):
         + (HERE.parents[1] / "shared/shutter/shutter.c").read_text()
         + "".join(
             (HERE / f).read_text(encoding="utf-8")
-            for f in ("controls.c", "screen.h", "power.h", "echo.h")
+            for f in ("controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h")
         )
     )
     return "\n".join(
