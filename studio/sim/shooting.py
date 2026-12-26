@@ -185,15 +185,27 @@ def reading(value):
 
 def targets(node, params, sync):
     """Accept raw, uncompensated readings or final wire levels. Never add FEC twice."""
-    for key in ("meter_ev", "input_ev", "e5"):
+    for key in ("meter_ev", "input_ev", "e5", "b9"):
         values = params.get(key, {})
         if not isinstance(values, dict):
             raise ValueError("按组提供主闪数据")
         if key != "input_ev":
             groups(list(values))
     profile = limits(node, sync)
-    if node.single_contact or not profile:
-        return {}
+    if node.single_contact:
+        raise ValueError("单触点仅支持手动功率")
+    targets = {}
+    if "local_ev" in params:
+        if node.device_id not in catalog.DUAL or node.mode != "TTL" or node.x5_sha256:
+            raise ValueError("当前没有可测光的本机灯头")
+        targets[exposure.LOCAL] = exposure.Target.metered(
+            reading(params["local_ev"]),
+            reading(node.local_fec),
+            included=params.get("local_fec_included", False),
+            source="head",
+        )
+    if node.wireless_mode != "TX" or not profile:
+        return targets
     modes = {g: node.groups_state[g]["mode"] for g in node.selected_groups}
     by_slot = params.get("input_ev", {})
     by_group = params.get("meter_ev", {})
@@ -206,12 +218,26 @@ def targets(node, params, sync):
         if by_slot
         else {}
     )
-    targets = {}
+    included = set(groups(params.get("fec_included", [])))
     for group in profile["effective"]:
         if modes.get(group) != "TTL":
             continue
+        fec = reading(node.groups_state[group]["ttl_comp"])
         if protocol(node) == "linear" and group in params.get("e5", {}):
-            targets[group] = exposure.Target.linear(params["e5"][group])
+            level = exposure.Target.linear(params["e5"][group])
+            targets[group] = exposure.Target.metered(
+                level.requested, fec, included=True, source="E5"
+            )
+            continue
+        if group in params.get("b9", {}):
+            if node.device_id not in catalog.IT30:
+                raise ValueError("该版没有此 B9 标定，请提供分组 EV")
+            value = exposure.b9_ev_it30(
+                params["b9"][group], profile["mount"], sync == "HSS"
+            )
+            targets[group] = exposure.Target.metered(
+                value, fec, included=True, source="B9", wire_byte=params["b9"][group]
+            )
             continue
         if by_slot:
             slot = mapping[group]
@@ -222,9 +248,11 @@ def targets(node, params, sync):
             slot, sample = group, by_group[group]
         else:
             continue
-        fec = reading(node.groups_state[group]["ttl_comp"])
         targets[group] = exposure.Target.metered(
-            reading(sample), fec, source=slot if by_slot else "meter"
+            reading(sample),
+            fec,
+            included=group in included,
+            source=slot if by_slot else "meter",
         )
     return targets
 
@@ -284,14 +312,6 @@ def group_payloads(node, groups, sync=None):
     return frames
 
 
-def _prepare(node, params, sync):
-    if node.wireless_mode != "TX" or node.single_contact:
-        raise ValueError("需要数字主控模式")
-    samples = targets(node, params, sync)
-    allowed = "BCDEF" if node.shifted_groups else "ABCDE"
-    return node.meter.prepare(samples, sync, protocol(node), allowed=allowed)
-
-
 _FIRE_CMDS = {
     "test_fire": wire.CMD_TEST_FIRE,
     "test": wire.CMD_TEST_FIRE,
@@ -305,182 +325,373 @@ EXPOSURE_ACTIONS = {
     *_FIRE_CMDS,
     "test_flash",
     "tcm_convert",
+    "begin_exposure",
+    "contact_fire",
+    "app_fire",
     "prepare_exposure",
     "cancel_exposure",
 }
 
 
-def dispatch(node, act, p):
-    result = {"action": act}
-    tx_burst = []
-    if act == "prepare_exposure":
-        result["sequence"] = _prepare(node, p, node.sync_mode)
-    elif act == "cancel_exposure":
-        result["cancelled"] = node.meter.cancel(p.get("sequence"))
-    elif act in _FIRE_CMDS:
-        # 热靴灯只有 2.4G TX 模式可以引闪其他节点，test_flash 始终仅本机试闪。
-        if node.wireless_mode != "TX":
-            if act not in ("test_fire", "test"):
-                raise ValueError("无线引闪需要 2.4G TX 模式")
-            node.flash_count += 1
-            result["flash_count"] = node.flash_count
-            if node.led_flash_mode:
-                result.update(node._trigger_led_pulse())
-        else:
-            if node.single_contact and (
-                act in ("hss_fire", "preflash", "multi_fire") or "sequence" in p
-            ):
-                raise ValueError("单触点仅支持手动触发")
-            cmd_code = _FIRE_CMDS[act]
-            arg0 = 0
-            arg1 = 0
-            if act == "shutter_fire" and node.sync_mode == "HSS":
-                cmd_code = wire.CMD_HSS_FIRE
-            elif act == "multi_fire":
-                arg0 = max(1, min(40, int(p.get("times", node.multi_times))))
-                arg1 = max(1, min(100, int(p.get("hz", node.multi_hz))))
-                node.multi_times = arg0
-                node.multi_hz = arg1
-            sync = "HSS" if cmd_code == wire.CMD_HSS_FIRE else node.sync_mode
-            shutter = act in ("shutter_fire", "hss_fire")
-            digital = shutter and not node.single_contact
-            resend = []
-            if shutter and (node.shoot_mode == "ALL" or node.pending_manual):
-                resend = [
-                    g
-                    for g in sync_groups(node)
-                    if node.shoot_mode == "ALL"
-                    or (
-                        g in node.pending_manual and node.groups_state[g]["mode"] == "M"
-                    )
-                ]
-            if (
-                shutter
-                and not digital
-                and (
-                    p.get("ready", True) is not True or p.get("main", True) is not True
-                )
-            ):
-                return {"result": {"action": act, "ignored": "no_main"}, "tx_burst": []}
-            if digital:
-                fired = set(groups(p["fired"])) if "fired" in p else None
-                if "sequence" in p:
-                    seq = p["sequence"]
-                    if type(seq) is not int or node.meter.pending != seq:
-                        return {
-                            "result": {"action": act, "ignored": "stale"},
-                            "tx_burst": [],
-                        }
-                    if node.meter.pending_sync != sync:
-                        node.meter.cancel(seq)
-                        return {
-                            "result": {"action": act, "ignored": "sync"},
-                            "tx_burst": [],
-                        }
-                else:
-                    seq = _prepare(node, p, sync)
-                if p.get("ready", True) is not True or p.get("main", True) is not True:
-                    node.meter.cancel(seq)
-                    return {
-                        "result": {"action": act, "ignored": "no_main"},
-                        "tx_burst": [],
-                    }
-                if fired is None:
-                    fired = set(node.meter.staged)
-            payload = wire.encode_short_frame(cmd_code, arg0=arg0, arg1=arg1)
-            for frame in group_payloads(node, resend, sync):
-                tx_burst.extend(node.build_tx_burst(frame, kind="prop"))
-            tx_burst.extend(node.build_tx_burst(payload, kind="short"))
-            if shutter:
-                node.pending_manual = frozenset()
-            if digital:
-                result["sequence"] = seq
-                result["metered"] = sorted(node.meter.staged.keys() & fired)
-                node.meter.finish(seq, main=True, ready=True, fired=fired)
-            result["payload_hex"] = payload.hex().upper()
-            result["sync_mode"] = sync
-            if node.led_flash_mode:
-                pulse_info = node._trigger_led_pulse()
-                result.update(pulse_info)
-                target_grp = str(p.get("group") or "ALL").upper()
-                pulse_payload = wire.encode_prop_frame(
-                    target_grp, wire.PROP_LED_DIM, pulse_info["led_last_restore_dim"]
-                )
-                tx_burst.extend(
-                    node._build_tagged_tx_burst(
-                        pulse_payload,
-                        kind="prop",
-                        primary_tag="led_flash_pulse",
-                        compat_tag="led_flash_pulse_compat",
-                    )
-                )
-                result["led_pulse_payload_hex"] = pulse_payload.hex().upper()
-            node.tx_count += len(tx_burst)
-    elif act == "test_flash":
-        node.flash_count += 1
-        result["flash_count"] = node.flash_count
-        if node.led_flash_mode:
-            result.update(node._trigger_led_pulse())
-    elif act == "tcm_convert":
-        req_grp = str(p.get("group") or "").strip().upper()
-        if req_grp and req_grp not in (*wire.GROUP_NAMES, "ALL"):
-            raise ValueError("无效组地址")
-        convert_groups = (
-            [req_grp]
-            if req_grp in wire.GROUP_NAMES
-            else [
-                gk
-                for gk in wire.GROUP_NAMES
-                if node.groups_state[gk].get("mode") == "TTL"
-            ]
+def _ignored(act, reason):
+    return {"result": {"action": act, "ignored": reason}, "tx_burst": []}
+
+
+def _head(node):
+    return (
+        node.device_id in catalog.DUAL
+        and not node.x5_sha256
+        and node.wireless_mode in ("ONCAM", "TX")
+    )
+
+
+def _ready(node, params, *, remote, local):
+    if (
+        not all(params.get(k, True) is True for k in ("ready", "main"))
+        or params.get("busy", False) is not False
+    ):
+        return exposure.Edge(False, False)
+    fired = frozenset(groups(params["fired"])) if "fired" in params else None
+    return exposure.Edge(
+        local and node.mode != "OFF" and params.get("local_ready", True) is True,
+        remote and params.get("radio_ready", True) is True,
+        fired,
+    )
+
+
+def _refresh(node, sync):
+    if node.shoot_mode == "APP":
+        return []
+    if node.shoot_mode == "ALL":
+        return group_payloads(node, sync_groups(node), sync)
+    if node.pending_manual:
+        dirty = [
+            g
+            for g in sync_groups(node)
+            if g in node.pending_manual and node.groups_state[g]["mode"] == "M"
+        ]
+        return group_payloads(node, dirty, sync)
+    return []
+
+
+def _report(samples):
+    # Compensation echo is metadata, never an input to a second adjustment.
+    return {
+        g: dict(
+            source=t.source,
+            requested_ev=str(t.requested),
+            effective_ev=str(t.ev),
+            display_fec=str(t.compensation),
+            applied_fec=str(0 if t.included else t.compensation),
+            included=t.included,
+            manual_code=t.manual(),
         )
-        converted = []
-        emitted_hex_tcm: list[str] = []
-        for gk in convert_groups:
-            entry = node.groups_state[gk]
-            shot = node.meter.lookup(gk, node.sync_mode, protocol(node))
-            if entry["mode"] != "TTL" or shot is None:
-                continue
-            m_tenths = 90 - shot.command.manual()
-            if not node.min_power_tenths <= m_tenths <= node.max_power_tenths:
-                continue
-            node.meter.clear(gk)
-            entry["mode"] = "M"
-            entry["power_tenths"] = m_tenths
-            entry["power"] = wire.format_power(m_tenths)
-            entry["ttl_comp"] = 0.0
-            converted.append(
-                {
-                    "group": gk,
-                    "source": shot.command.source,
-                    "mode": "M",
-                    "power": entry["power"],
-                    "power_tenths": m_tenths,
-                }
+        for g, t in samples.items()
+    }
+
+
+def _radio_levels(node, seq):
+    """Only encode known levels. Standard EV readings do not imply a
+    calibration for the bytes used by every camera family.
+    """
+    if seq is None:
+        return []
+    frames = []
+    for group, shot in node.meter.staged.items():
+        if group == exposure.LOCAL:
+            continue
+        if shot.protocol == "linear":
+            frames.append(
+                wire.encode_prop_frame(group, 0xE5, shot.command.linear_byte())
             )
-            if node.kind == "trigger":
-                p_m = wire.encode_mode_frame(gk, "M")
-                p_p = wire.encode_power_frame(gk, m_tenths)
-                tx_burst.extend(node.build_tx_burst(p_m, kind="prop"))
-                tx_burst.extend(node.build_tx_burst(p_p, kind="prop"))
-                emitted_hex_tcm.extend([p_m.hex().upper(), p_p.hex().upper()])
-        if converted and (node.group in convert_groups or node.group == "ALL"):
-            node._sync_active_trigger_mirror(converted[0]["group"])
-        if tx_burst:
-            node.tx_count += len(tx_burst)
-        node.tcm_last = (
-            {"ts": round(time.time() * 1000), "converted": converted}
-            if converted
-            else None
+        elif shot.command.source == "B9":
+            frames.append(wire.encode_prop_frame(group, 0xB9, shot.command.wire_byte))
+    if not frames:
+        return []
+    return [
+        wire.encode_prop_frame("ALL", 0xB3, int(node.meter.pending_sync == "HSS")),
+        *frames,
+        wire.encode_prop_frame("ALL", 0xB4, 2),
+    ]
+
+
+def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
+    result = {"action": act, "sync_mode": sync, "source": kind}
+    bursts = []
+    if not edge.local and not edge.remote:
+        return _ignored(act, "no_main")
+    multi = kind == "multi"
+    times = params.get("times", node.multi_times) if multi else 1
+    hz = params.get("hz", node.multi_hz) if multi else 1
+    rear_ms = 0
+    if kind in ("main", "app", "center") and sync == "REAR":
+        rear_ms = (
+            node.meter.window - exposure.MAX_PREPARATION_MS
+            if sequence is not None
+            else params.get("rear_ms", 0)
         )
-        if not converted:
-            result["reason"] = "需要该组在当前协议和同步方式下的有效主闪指令"
+    pulses = exposure.pulses(
+        {"multi": "MULTI", "test": "TEST", "preflash": "PREFLASH"}.get(kind, sync),
+        times=times,
+        hz=hz,
+        rear_ms=rear_ms,
+        cancel_us=params.get("cancel_us"),
+    )
+    if not pulses:
+        if sequence is not None:
+            node.meter.cancel(sequence)
+        return _ignored(act, "cancelled")
+    if multi:
+        node.multi_times, node.multi_hz = times, hz
+    result.update(
+        local_pulses_us=list(pulses) if edge.local else [],
+        remote_pulses_us=list(pulses) if edge.remote else [],
+    )
+    if edge.remote:
+        cmd = wire.CMD_HSS_FIRE if sync == "HSS" else wire.CMD_SHUTTER_FIRE
+        if kind in ("multi", "test", "preflash"):
+            cmd = _FIRE_CMDS[act]
+        payload = wire.encode_short_frame(
+            cmd, arg0=len(pulses) if multi else 0, arg1=hz if multi else 0
+        )
+        refresh = kind in ("main", "center", "multi") and node.shoot_mode != "APP"
+        setup = _refresh(node, sync) if refresh else []
+        setup.extend(_radio_levels(node, sequence))
+        for frame in setup:
+            bursts.extend(node.build_tx_burst(frame, kind="prop"))
+        bursts.extend(node.build_tx_burst(payload, kind="short"))
         result.update(
-            {
-                "converted": converted,
-                "tcm_last": node.tcm_last,
-                "payloads_hex": emitted_hex_tcm,
-                "groups_state": node._export_groups_state(),
-            }
+            payload_hex=payload.hex().upper(),
+            preparation=[f.hex().upper() for f in setup],
         )
-    return {"result": result, "tx_burst": tx_burst}
+        if refresh:
+            node.pending_manual = frozenset()
+    if edge.local:
+        node.flash_count += len(pulses)
+        result["flash_count"] = node.flash_count
+    if sequence is not None:
+        fired = edge.selected(node.meter.staged)
+        result.update(
+            sequence=sequence,
+            metered=sorted(fired),
+            exposure=_report({g: node.meter.staged[g].command for g in fired}),
+        )
+        node.meter.finish(
+            sequence, main=True, ready=True, fired=fired, now_ms=params.get("now_ms")
+        )
+    if node.led_flash_mode:
+        result.update(node._trigger_led_pulse())
+        if edge.remote:
+            target = str(params.get("group") or "ALL").upper()
+            pulse = wire.encode_prop_frame(
+                target, wire.PROP_LED_DIM, result["led_last_restore_dim"]
+            )
+            bursts.extend(
+                node._build_tagged_tx_burst(
+                    pulse,
+                    kind="prop",
+                    primary_tag="led_flash_pulse",
+                    compat_tag="led_flash_pulse_compat",
+                )
+            )
+            result["led_pulse_payload_hex"] = pulse.hex().upper()
+    node.tx_count += len(bursts)
+    return {"result": result, "tx_burst": bursts}
+
+
+def _convert(node, params):
+    requested = params.get("group", "ALL")
+    scope = params.get("scope", "local" if node.wireless_mode == "ONCAM" else "groups")
+    if scope not in ("local", "groups", "both") or (
+        scope == "local" and "group" in params
+    ):
+        raise ValueError("请选择本机、外灯组或二者")
+    group_keys = []
+    if scope != "local" and node.wireless_mode == "TX":
+        group_keys = [g for g in node.selected_groups if requested in ("ALL", g)]
+    candidates = list(group_keys)
+    if scope != "groups" and _head(node):
+        candidates.insert(0, exposure.LOCAL)
+    changed = []
+    bursts = []
+    sent = []
+    for g in candidates:
+        head = g == exposure.LOCAL
+        row = None if head else node.groups_state[g]
+        shot = node.meter.lookup(g, node.sync_mode, protocol(node))
+        if shot is None or (node.mode if head else row["mode"]) != "TTL":
+            continue
+        code = 90 - shot.command.manual()
+        if not node.min_power_tenths <= code <= node.max_power_tenths:
+            continue
+        power = wire.format_power(code)
+        if head:
+            node.mode, node.power_tenths, node.local_fec = "M", code, 0.0
+        else:
+            row.update(mode="M", power=power, power_tenths=code, ttl_comp=0.0)
+            if node.shoot_mode != "APP":
+                for payload in (
+                    wire.encode_mode_frame(g, "M"),
+                    wire.encode_power_frame(g, code),
+                ):
+                    sent.append(payload.hex().upper())
+                    bursts.extend(node.build_tx_burst(payload, kind="prop"))
+        changed.append(
+            dict(
+                group=g,
+                sequence=shot.sequence,
+                source=shot.command.source,
+                mode="M",
+                power=power,
+                power_tenths=code,
+            )
+        )
+        node.meter.clear(g)
+    if changed:
+        if node.kind == "trigger" and any(
+            row["group"] == node.group for row in changed
+        ):
+            node._sync_active_trigger_mirror(node.group)
+        node.tcm_last = {"ts": round(time.time() * 1000), "converted": changed}
+    node.tx_count += len(bursts)
+    result = dict(
+        action="tcm_convert",
+        converted=changed,
+        tcm_last=node.tcm_last,
+        payloads_hex=sent,
+        groups_state=node._export_groups_state(),
+    )
+    if not changed:
+        result["reason"] = "需要对应灯头或组在当前协议和同步方式下的有效主闪指令"
+    return {"result": result, "tx_burst": bursts}
+
+
+def _digital(node, act, p, sync):
+    meter = node.meter
+    now = p["now_ms"]
+    seq = p.get("sequence")
+    proto = protocol(node)
+    if "sequence" in p:
+        if type(seq) is not int or meter.pending != seq:
+            return _ignored(act, "stale")
+        if (sync, proto) != (meter.pending_sync, meter.protocol):
+            meter.cancel(seq)
+            return _ignored(act, "sync")
+    if act == "begin_exposure":
+        if "sequence" in p:
+            raise ValueError("新一轮不能复用上一轮的序号")
+        seq = meter.begin(sync, proto, now_ms=now, rear_ms=p.get("rear_ms", 0))
+        return {
+            "result": dict(action=act, sequence=seq, phase="preparing"),
+            "tx_burst": [],
+        }
+    if act == "prepare_exposure" or seq is None:
+        try:
+            samples = targets(node, p, sync)
+            allowed = "BCDEF" if node.shifted_groups else "ABCDE"
+            if seq is None:
+                seq = meter.prepare(
+                    samples,
+                    sync,
+                    proto,
+                    allowed=allowed,
+                    now_ms=now,
+                    rear_ms=p.get("rear_ms", 0),
+                )
+                status = "armed"
+            else:
+                status = meter.arm(seq, samples, allowed=allowed, now_ms=now)
+        except ValueError:
+            meter.cancel(seq)
+            raise
+        if status == "armed" and act == "prepare_exposure":
+            return {
+                "result": dict(
+                    action=act, sequence=seq, phase=status, exposure=_report(samples)
+                ),
+                "tx_burst": [],
+            }
+        if status not in ("armed", "dispatch"):
+            return _ignored(act, status)
+    if act != "prepare_exposure":
+        edge = _ready(node, p, remote=node.wireless_mode == "TX", local=_head(node))
+        status = meter.latch(seq, edge, now_ms=now)
+        if status == "queued":
+            return {
+                "result": dict(action=act, sequence=seq, phase=status),
+                "tx_burst": [],
+            }
+        if status != "dispatch":
+            return _ignored(act, status)
+    # A latched edge remains subject to the final readiness check. A lamp
+    # becoming ready after it was rejected cannot resurrect that exposure.
+    edge = meter.edge
+    if act == "prepare_exposure":
+        current = _ready(node, p, remote=edge.remote, local=edge.local)
+        edge = exposure.Edge(current.local, current.remote, edge.fired)
+        if not edge.local and not edge.remote:
+            meter.cancel(seq)
+            return _ignored(act, "no_main")
+    try:
+        return _dispatch(
+            node,
+            act,
+            p,
+            edge,
+            sync,
+            sequence=seq,
+            kind="app" if node.shoot_mode == "APP" else "main",
+        )
+    finally:
+        meter.cancel(seq)
+
+
+def dispatch(node, act, p):
+    if act == "tcm_convert":
+        return _convert(node, p)
+    if act == "cancel_exposure":
+        return {
+            "result": dict(action=act, cancelled=node.meter.cancel(p.get("sequence"))),
+            "tx_burst": [],
+        }
+    p = {**p, "now_ms": exposure.tick(p.get("now_ms"))}
+    remote = node.wireless_mode == "TX"
+    local = _head(node)
+    if act in ("test", "test_fire", "test_flash", "preflash", "multi_fire"):
+        test = act in ("test", "test_fire", "test_flash")
+        if not test and not (remote or local):
+            raise ValueError("需要机顶或主控模式")
+        if not test and node.single_contact:
+            raise ValueError("单触点仅支持手动触发")
+        if act == "test_flash":
+            remote = False
+        kind = "test" if test else "multi" if act == "multi_fire" else "preflash"
+        edge = _ready(node, p, remote=remote, local=(not remote if test else local))
+        return _dispatch(node, act, p, edge, node.sync_mode, kind=kind)
+    if not (remote or local):
+        raise ValueError("无线引闪需要 2.4G TX 模式")
+    if node.device_id in catalog.X5 and limits(node) is None:
+        raise ValueError("请先选择合体卡口或已同步的 X5")
+    if node.single_contact:
+        if act not in ("shutter_fire", "contact_fire") or "sequence" in p:
+            raise ValueError("单触点仅支持手动触发")
+        validate(node, ())
+        # A contact level represents a physical closure. Calls without it
+        # are separate logical shutter requests, as in the Studio controls.
+        if "closed" in p:
+            if type(p["closed"]) is not bool:
+                raise ValueError("触点状态必须是布尔值")
+            was_down = node.contact_down
+            node.contact_down = p["closed"]
+            if not node.contact_down:
+                return _ignored(act, "open")
+            if was_down:
+                return _ignored(act, "duplicate")
+        edge = _ready(node, p, remote=remote, local=local)
+        return _dispatch(node, act, p, edge, node.sync_mode, kind="center")
+    if act == "contact_fire":
+        raise ValueError("请先启用单触点")
+    if act == "app_fire" and node.shoot_mode != "APP":
+        raise ValueError("请先启用应用控制")
+    sync = "HSS" if act == "hss_fire" else node.sync_mode
+    return _digital(node, act, p, sync)

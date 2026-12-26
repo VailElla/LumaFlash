@@ -291,6 +291,7 @@ class BaseSimNode:
         self.power_tenths = _clamp_in_bounds(protocol.parse_power(power), self.min_power_tenths, self.max_power_tenths)
         self.mode = str(mode or "M").upper()
         self.ttl_comp: float = 0.0
+        self.local_fec = 0.0
         self.sync_mode: str = "FRONT"
         self.zoom_mm: int = 0
         self.multi_times: int = 5
@@ -299,6 +300,7 @@ class BaseSimNode:
         self.pending_manual = frozenset()
         self.shoot_mode = "ONE"
         self.single_contact = False
+        self.contact_down = False
         self.three_group_limit = False
         self.shifted_groups = False
         self.mount = None
@@ -407,6 +409,14 @@ class BaseSimNode:
             disabled.add("set_tx_id")
         if radio.get("ar") != "full":
             disabled.update(("advance_ar_counter", "clear_atk_alarm"))
+        if "shutter_fire" in actions:
+            if self.single_contact:
+                actions.append("contact_fire")
+                disabled.update(("hss_fire","preflash","multi_fire","prepare_exposure","cancel_exposure","tcm_convert"))
+            else:
+                actions.append("begin_exposure")
+                if self.shoot_mode == "APP":
+                    actions.append("app_fire")
         return [action for action in actions if action not in disabled]
 
     def _check_radio_action(self, action, params):
@@ -560,7 +570,7 @@ class BaseSimNode:
                 self.pending_manual |= {g}
             entry["power_tenths"] = value
             entry["power"] = protocol.format_power(value)
-        if self.group in TRIGGER_GROUPS:
+        if self.kind == "trigger" and self.group in TRIGGER_GROUPS:
             self._sync_active_trigger_mirror()
 
     def _sync_active_trigger_mirror(self, active_grp: str | None = None) -> None:
@@ -705,10 +715,10 @@ class BaseSimNode:
             acts.insert(0, "touch_cycle_mode")
             acts.insert(0, "touch_key_mode")
         if self.is_speedlite:
-            if self.wireless_mode == "TX":
+            if self.device_id in catalog.DUAL and self.wireless_mode in ("TX", "ONCAM"):
                 acts.extend(("test_fire", "shutter_fire", "hss_fire", "preflash", "multi_fire",
                              "prepare_exposure", "cancel_exposure", "tcm_convert"))
-                if (self.device_id in catalog.IT30 | catalog.V100 and self.gr_enabled
+                if (self.wireless_mode == "TX" and self.device_id in catalog.IT30 | catalog.V100 and self.gr_enabled
                         and self.firmware_mode == "patched"):
                     acts.extend(("preview_groups", "confirm_groups", "cancel_groups"))
             acts.insert(0, "set_hide_optical")
@@ -758,6 +768,8 @@ class BaseSimNode:
         rebuild_needed = False
         with self._lock:
             before = shooting.context(self)
+            old_local = (self.mode, self.local_fec)
+            old_selection = tuple(self.selected_groups)
             choices = self._radio_choices()
             destination = shooting.destination(self)
             original = {k: (v["mode"], v["ttl_comp"]) for k, v in self.groups_state.items()}
@@ -854,6 +866,10 @@ class BaseSimNode:
                 self.mode = m
                 if self.kind == "trigger" and self.group in TRIGGER_GROUPS:
                     self.groups_state[self.group]["mode"] = m
+            if "local_fec" in cfg:
+                if self.device_id not in catalog.DUAL:
+                    raise ValueError("当前设备没有机顶测光")
+                self.local_fec = shooting.compensation(cfg["local_fec"])
             if "sync_mode" in cfg and cfg["sync_mode"] is not None:
                 sm = str(cfg["sync_mode"]).strip().upper()
                 if sm not in SYNC_MODES:
@@ -926,6 +942,10 @@ class BaseSimNode:
             else:
                 for g in changed:
                     self.meter.clear(g)
+                if self.device_id in catalog.DUAL and old_local != (self.mode, self.local_fec):
+                    self.meter.clear(exposure.LOCAL)
+                if old_selection != tuple(self.selected_groups) or bounds_changed or "power" in cfg or "power_tenths" in cfg or "groups_state" in cfg:
+                    self.meter.cancel()
             self._sync_led_live_dim()
             return rebuild_needed
 
@@ -1366,7 +1386,7 @@ class BaseSimNode:
                 if next_m != entry["mode"]:
                     self.meter.clear(grp)
                 entry["mode"] = next_m
-                if self.group == grp and next_m in ("M", "TTL", "MULTI"):
+                if self.kind == "trigger" and self.group == grp and next_m in ("M", "TTL", "MULTI"):
                     self.mode = next_m
                 if self.kind == "trigger":
                     payload = protocol.encode_mode_frame(grp, next_m)
@@ -1411,7 +1431,7 @@ class BaseSimNode:
                 self.groups_state[grp] = entry
                 entry["power_tenths"] = new_t
                 entry["power"] = protocol.format_power(new_t)
-                if self.group == grp or self.group == "ALL":
+                if self.kind == "trigger" and self.group in (grp,"ALL"):
                     self.power_tenths = new_t
                 if self.kind == "trigger":
                     if has_ttl_delta and entry.get("mode") == "TTL" and p.get("power") is None and p.get("delta") is None and p.get("step") is None:
@@ -1451,7 +1471,7 @@ class BaseSimNode:
                 if entry["mode"] == "OFF":
                     entry["mode"] = "TTL"
                 entry["ttl_comp"] = new_comp
-                if self.group == grp or self.group == "ALL":
+                if self.kind == "trigger" and self.group in (grp,"ALL"):
                     self.ttl_comp = entry["ttl_comp"]
                 if self.kind == "trigger":
                     ev_byte = max(0, min(60, int(round((entry["ttl_comp"] + 3.0) * 10))))
@@ -1597,7 +1617,9 @@ class BaseSimNode:
                 self._install_radio(self._radio_defaults())
                 self._ar_tx.tx_id = self.tx_id
                 self.shoot_mode = "ONE"
+                self.local_fec = self.ttl_comp = 0.0
                 self.single_contact = False
+                self.contact_down = False
                 self.pending_manual = frozenset()
                 self.group_draft = None
                 self.flash_count = 0
@@ -1614,6 +1636,8 @@ class BaseSimNode:
             else:
                 raise ValueError("不支持的动作: %s" % act)
 
+            if act in ("set_group_power","set_power","power_up","power_down","all_power_step","set_multi_params"):
+                self.meter.cancel()
             self.last_event = {
                 "ts": round(time.time() * 1000),
                 "kind": "action",
@@ -2017,13 +2041,17 @@ class BaseSimNode:
                 "shifted_groups": self.shifted_groups,
                 "shoot_mode": self.shoot_mode,
                 "shoot_modes": self.build_caps["shoot_modes"],
-                "center_input": self.build_caps["center_input"] if self.firmware_mode=="patched" else None,
+                "center_input": self.build_caps["center_input"] if self.firmware_mode == "patched" else None,
                 "single_contact": self.single_contact,
                 "ttl_limits": shooting.limits(self),
                 "selected_groups": list(self.selected_groups),
                 "archived_groups": list(self.archived_groups),
                 "saved_groups": shooting.groups(self.selected_groups + self.archived_groups),
                 "pending_shot": self.meter.pending,
+                "exposure_phase": ("idle" if self.meter.pending is None else
+                    "queued" if self.meter.edge else "armed" if self.meter.armed else "preparing"),
+                "local_fec": self.local_fec,
+                "tcm_available": sorted(self.meter.last),
                 "led_flash_mode": self.led_flash_mode,
                 "led_saved_dim": self.led_saved_dim,
                 "led_live_dim": self._compute_led_live_dim(),

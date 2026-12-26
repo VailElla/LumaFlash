@@ -78,6 +78,7 @@ class Target:
     source: str
     compensation: Fraction = Fraction(0)
     included: bool = False
+    wire_byte: int | None = None
 
     @classmethod
     def metered(
@@ -87,12 +88,21 @@ class Target:
         *,
         included=False,
         source="meter",
+        wire_byte=None,
     ):
         """Apply group compensation once and retain the command's provenance."""
         if (
             type(reading) not in (Fraction, int)
             or type(compensation) not in (Fraction, int)
             or type(included) is not bool
+            or (
+                wire_byte is not None
+                and (
+                    type(wire_byte) is not int
+                    or not 0 <= wire_byte <= 255
+                    or not included
+                )
+            )
         ):
             raise ValueError("Use exact EV units")
         requested = Fraction(reading) if included else Fraction(reading) + compensation
@@ -102,6 +112,7 @@ class Target:
             source,
             Fraction(compensation),
             included,
+            wire_byte,
         )
 
     @classmethod
@@ -109,6 +120,12 @@ class Target:
         if type(code) is not int or not 0 <= code <= 255:
             raise ValueError("Expected E5 byte")
         return cls.metered(Fraction(code - 192, 8), 0, included=True, source="E5")
+
+    def linear_byte(self) -> int:
+        # A supplied E5 is already a final byte. Keep saturation and the
+        # manual display range separate from replay of the captured byte.
+        value = self.requested if self.source == "E5" else self.ev
+        return max(0, min(255, 192 + _round(value * 8)))
 
     def manual(self) -> int:
         return _round(-self.ev * 10)
@@ -129,7 +146,7 @@ SYNCS = ("FRONT", "REAR", "HSS")
 MAX_PREPARATION_MS = 250
 
 
-def _tick(value):
+def tick(value=None):
     if value is None:
         return (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
     if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
@@ -207,7 +224,7 @@ class Meter:
             or (rear_ms and sync != "REAR")
         ):
             raise ValueError("Only rear sync has a delayed curtain")
-        now = _tick(now_ms)
+        now = tick(now_ms)
         self.cancel()
         self.sequence += 1
         self.pending = self.sequence
@@ -219,7 +236,7 @@ class Meter:
     def _status(self, sequence, now_ms):
         if type(sequence) is not int or sequence != self.pending:
             return "stale"
-        if ((_tick(now_ms) - self.started) & 0xFFFFFFFF) > self.window:
+        if ((tick(now_ms) - self.started) & 0xFFFFFFFF) > self.window:
             self.cancel(sequence)
             return "expired"
         return None

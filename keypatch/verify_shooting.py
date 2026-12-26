@@ -1,0 +1,220 @@
+"""Version-specific simulator actions and their application-visible results."""
+
+from __future__ import annotations
+
+import unittest
+
+import feature_catalog as catalog
+from verify_settings import act, node
+
+
+def settings(d):
+    return {"mount": "S"} if d in catalog.X5 else {}
+
+
+def transmit(d, **extra):
+    n = node(d, wireless_mode="TX", key_enabled=False)
+    n.configure({**settings(d), **extra})
+    return n
+
+
+def frames(n, event, **kw):
+    return [f["payload"].hex() for f in n.perform_action(event, kw)["tx_burst"]]
+
+
+class Shooting(unittest.TestCase):
+    def test_single_contact(self):
+        for d in sorted(catalog.ALL):
+            with self.subTest(device=d):
+                if d not in catalog.TX:
+                    with self.assertRaises(ValueError):
+                        node(d).configure({"single_contact": True})
+                    continue
+                n = transmit(d, shoot_mode="ALL")
+                n.configure({"single_contact": True})
+                self.assertEqual(n.shoot_mode, "ONE")
+                self.assertIn("contact_fire", n.supported_actions())
+                self.assertNotIn("preflash", n.supported_actions())
+                for conf in (
+                    {"shoot_mode": "ALL"},
+                    {"mode": "TTL"},
+                    {"sync_mode": "HSS"},
+                    {"mode": "MULTI"},
+                ):
+                    with self.assertRaises(ValueError):
+                        n.configure(conf)
+                self.assertFalse(frames(n, "contact_fire", closed=False))
+                self.assertFalse(frames(n, "contact_fire", ready=False, closed=True))
+                self.assertFalse(frames(n, "contact_fire", closed=True))
+                self.assertFalse(frames(n, "contact_fire", closed=False))
+                self.assertEqual(frames(n, "contact_fire", closed=True), ["d5190000"])
+                self.assertEqual(
+                    act(n, "contact_fire", closed=True)["ignored"], "duplicate"
+                )
+                self.assertFalse(frames(n, "contact_fire", closed=False))
+                self.assertFalse(n.meter.last)
+                n.configure({"single_contact": False})
+                self.assertEqual(frames(n, "shutter_fire"), ["d5190000"])
+                with self.assertRaises(ValueError):
+                    act(n, "contact_fire")
+
+    def test_deferred_edges(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                n = transmit(d, groups_state={"A": {"mode": "TTL"}})
+                seq = act(n, "begin_exposure", now_ms=0xFFFFFFFE)["sequence"]
+                self.assertEqual(
+                    act(n, "shutter_fire", sequence=seq, now_ms=1)["phase"], "queued"
+                )
+                self.assertEqual(
+                    act(n, "shutter_fire", sequence=seq, now_ms=2)["ignored"],
+                    "duplicate",
+                )
+                self.assertFalse(n.meter.last)
+                out = act(
+                    n, "prepare_exposure", sequence=seq, meter_ev={"A": -4}, now_ms=248
+                )
+                self.assertEqual(out["metered"], ["A"])
+                self.assertEqual(out["payload_hex"], "D5190000")
+                self.assertFalse(frames(n, "shutter_fire", sequence=seq, now_ms=249))
+                for failure in ("cancel", "timeout", "charge", "busy"):
+                    seq = act(n, "begin_exposure", now_ms=1000)["sequence"]
+                    self.assertFalse(
+                        frames(n, "shutter_fire", sequence=seq, now_ms=1001)
+                    )
+                    if failure == "cancel":
+                        self.assertTrue(
+                            act(n, "cancel_exposure", sequence=seq)["cancelled"]
+                        )
+                    self.assertFalse(
+                        frames(
+                            n,
+                            "prepare_exposure",
+                            sequence=seq,
+                            meter_ev={"A": -5},
+                            now_ms=1251 if failure == "timeout" else 1050,
+                            ready=failure != "charge",
+                            busy=failure == "busy",
+                        )
+                    )
+                    self.assertIsNone(n.meter.pending)
+                    self.assertEqual(n.meter.last["A"].command.manual(), 40)
+                self.assertEqual(
+                    act(n, "tcm_convert", group="A")["converted"][0]["power"], "1/16"
+                )
+
+    def test_local_and_remote(self):
+        for d in sorted(catalog.DUAL):
+            with self.subTest(device=d):
+                n = transmit(
+                    d,
+                    mode="TTL",
+                    local_fec=1,
+                    selected_groups=["A", "B"],
+                    groups_state={
+                        "A": {"mode": "M"},
+                        "B": {"mode": "TTL", "ttl_comp": -1},
+                    },
+                )
+                act(n, "set_group_mode", group="A", mode="TTL")
+                self.assertEqual(n.mode, "TTL")
+                data = dict(
+                    meter_ev={"A": -5, "B": -6}, local_ev=-4, fec_included=["B"]
+                )
+                out = act(n, "shutter_fire", **data)
+                self.assertEqual(out["metered"], ["A", "B", "LOCAL"])
+                self.assertEqual(out["exposure"]["B"]["applied_fec"], "0")
+                self.assertEqual(out["exposure"]["B"]["display_fec"], "-1")
+                self.assertEqual(out["local_pulses_us"], [0])
+                self.assertEqual(out["remote_pulses_us"], [0])
+                local = act(
+                    n,
+                    "shutter_fire",
+                    local_ev=-5,
+                    meter_ev={"A": -1},
+                    radio_ready=False,
+                )
+                self.assertEqual(local["metered"], ["LOCAL"])
+                self.assertFalse(local["remote_pulses_us"])
+                remote = act(
+                    n,
+                    "shutter_fire",
+                    local_ev=-2,
+                    local_ready=False,
+                    **{"meter_ev": {"A": -2}},
+                )
+                self.assertEqual(remote["metered"], ["A"])
+                self.assertFalse(remote["local_pulses_us"])
+                changed = act(n, "tcm_convert", scope="both")["converted"]
+                self.assertEqual(
+                    [(r["group"], r["power"]) for r in changed],
+                    [("LOCAL", "1/16"), ("A", "1/4"), ("B", "1/64")],
+                )
+                self.assertFalse(n.meter.last)
+                self.assertEqual(n.power_tenths, 50)
+                n.configure({"wireless_mode": "ONCAM", "mode": "TTL", "local_fec": 0})
+                self.assertFalse(frames(n, "shutter_fire", local_ev=-3))
+                self.assertEqual(act(n, "tcm_convert")["converted"][0]["power"], "1/8")
+
+    def test_sync_and_fec(self):
+        n = transmit(
+            "it30pros",
+            groups_state={"B": {"mode": "TTL", "ttl_comp": 2}},
+            selected_groups=["B"],
+        )
+        out = act(n, "shutter_fire", b9={"B": 67})
+        self.assertEqual(out["exposure"]["B"]["manual_code"], 50)
+        self.assertEqual(out["preparation"], ["A950B300", "A90BB943", "A950B402"])
+        n.configure({"sync_mode": "REAR", "ttl_protocol": "linear"})
+        seq = act(n, "prepare_exposure", e5={"B": 152}, rear_ms=800, now_ms=0)[
+            "sequence"
+        ]
+        out = act(n, "shutter_fire", sequence=seq, now_ms=800)
+        self.assertEqual(out["remote_pulses_us"], [800000])
+        self.assertEqual(out["exposure"]["B"]["applied_fec"], "0")
+        self.assertEqual(out["preparation"], ["A950B300", "A90BE598", "A950B402"])
+        self.assertFalse(
+            frames(n, "shutter_fire", rear_ms=800, cancel_us=799999, meter_ev={"B": -3})
+        )
+        self.assertEqual(n.meter.last["B"].command.manual(), 50)
+        act(n, "preflash")
+        act(n, "test_fire")
+        multi = act(n, "multi_fire", times=7, hz=3, cancel_us=1500000)
+        self.assertEqual(
+            multi["remote_pulses_us"], [0, 333333, 666667, 1000000, 1333333]
+        )
+        self.assertEqual(multi["payload_hex"], "D5290503")
+        self.assertEqual(n.meter.last["B"].command.manual(), 50)
+        n.configure({"tx_id": 1})
+        self.assertFalse(n.meter.last)
+
+    def test_app_rotation(self):
+        for d in sorted(catalog.TX):
+            with self.subTest(device=d):
+                n = transmit(
+                    d,
+                    selected_groups=["A", "B"],
+                    groups_state={
+                        "A": {"mode": "M", "power": "1/32"},
+                        "B": {"mode": "OFF"},
+                    },
+                )
+                if d in catalog.APP_SHOOT:
+                    n.configure({"shoot_mode": "APP"})
+                    self.assertEqual(frames(n, "app_fire"), ["d5190000"])
+                else:
+                    with self.assertRaises(ValueError):
+                        n.configure({"shoot_mode": "APP"})
+                n.configure({"shoot_mode": "ALL"})
+                self.assertEqual(
+                    frames(n, "shutter_fire"),
+                    ["a90ab101", "a90abc32", "a90bbcff", "d5190000"],
+                )
+                n.configure({"shoot_mode": "ONE"})
+                with self.assertRaises(ValueError):
+                    act(n, "app_fire")
+                self.assertEqual(frames(n, "shutter_fire"), ["d5190000"])
+
+
+if __name__ == "__main__":
+    unittest.main()
