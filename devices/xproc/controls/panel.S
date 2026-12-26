@@ -145,33 +145,6 @@ entry menu
     cmp r0,#13
     bhi 3b
 
-    /* A-D, E, F and numbered addresses keep their stored request. */
-    bl maximum
-    mov r12,r3
-    ldr r1,cfg_modes
-    movs r3,#15
-1:  ldrb r0,[r1,r3]
-    cmp r0,#1
-    bne 2f
-    adds r1,#16
-    ldrb r0,[r1,r3]
-    subs r1,#16
-    cmp r0,r12
-    bls 2f
-    cmp r0,#254
-    beq 3f
-    cmp r0,#100
-    bhi 2f
-    b 4f
-3:  lsls r0,r7,#29
-    bpl 4f
-2:  subs r3,#1
-    bpl 1b
-    b 5f
-4:  movs r5,#1
-    movs r1,#8
-    adr r2,paused
-    bl text
 5:  movs r0,#3
     muls r6,r0
     movs r0,#12
@@ -245,25 +218,38 @@ toggle:
     ldrb r2,[r0]
     eors r2,r1
     str r2,[r0]  /* retire drafts and history when changing protocol */
-    cmp r1,#1
-    beq 2f
-    /* The single-shot path depends on the change poller. Retire only
-       manual cache entries whose allowed range can have changed. */
-    ldr r2,cfg_cache
-    ldr r3,cfg_modes
+    cmp r1,#2
+    blo 2f
+    cmp r1,#4
+    bhi 2f
+    /* Only a permission being turned off can tighten this range.
+       Update the one-shot comparison cache with the same row index. */
+    tst r1,r2
+    bne 2f
+    bl maximum
+    ldr r4,cfg_modes
+    mov r5,r4
+    adds r5,#16
+    ldr r6,cfg_cache
     movs r0,#15
-3:  ldrb r1,[r3,r0]
-    cmp r1,#1
+3:  ldrb r2,[r4,r0]
+    cmp r2,#1
     bne 4f
-    adds r3,#16
-    ldrb r1,[r3,r0]
-    subs r3,#16
-    cmp r1,#70
+    ldrb r2,[r5,r0]
+    cmp r1,#4
+    bne 5f
+    cmp r2,#254
+    bne 4f
+    movs r2,#0
+    b 6f
+5:  cmp r2,#130
+    bhi 4f
+    cmp r2,r3
     bls 4f
-    cmp r1,#255
-    beq 4f
-    movs r1,#253
-    strb r1,[r2,r0]
+    mov r2,r3
+6:  strb r2,[r5,r0]
+    movs r2,#253
+    strb r2,[r6,r0]
 4:  subs r0,#1
     bpl 3b
 2:  add sp,#16
@@ -282,8 +268,6 @@ wordslot cache
 title: .byte 12,64,15,49,255
 .balign 4
 version: .byte 9,64,1,64,2,255
-.balign 4
-paused: .byte 17,24,21,13,255
 .balign 4
 extended: .byte 1,68,1,0,2,4,255
 .balign 4
@@ -398,14 +382,21 @@ entry send
     bne range
     lsls r3,r4,#29
     bmi submit
-    b pause
+    movs r2,#0
+    b submit
 range:
     mov r12,lr
     bl maximum
     mov lr,r12
     cmp r2,r3
     bls submit
-pause:
+    cmp r2,#130
+    bhi reject
+    cmp r1,#188
+    bne reject
+    mov r2,r3
+    b submit
+reject:
     movs r2,#255
 submit:
     ldr r3,cfg_fifo

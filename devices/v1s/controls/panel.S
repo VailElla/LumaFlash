@@ -117,43 +117,7 @@ entry menu
     lsls r0,#1
     cmp r5,r0
     bls 3b
-16: /* Warn about suspended M requests without altering the requested values. */
-    ldr r0,cfg_index
-    ldrb r0,[r0,#1]
-    cmp r0,#3
-    bne 9f
-    ldr r1,cfg_modes
-    ldr r2,cfg_values
-    movs r3,#3
-10: cmp r3,#0
-    bne 14f
-    halfslot slots0
-    cmp r0,#3
-    beq 9f
-14: ldrb r0,[r1,r3]
-    cmp r0,#1
-    bne 11f
-    ldrb r0,[r2,r3]
-    cmp r0,#0
-    beq 12f
-    cmp r0,#80
-    bls 11f
-    lsls r0,r7,#29
-    bpl 13f
-    b 11f
-12: ldr r0,cfg_latch
-    ldrb r0,[r0]
-    cmp r0,#1
-    bne 11f
-    lsls r0,r7,#28
-    bpl 13f
-11: subs r3,#1
-    bpl 10b
-    b 9f
-13: movs r5,#10
-    movs r1,#7
-    adr r2,paused
-    bl text
+16:
 9:  /* Invert focus on the row or its current value, matching edit mode. */
     lsls r6,#1
     adds r6,#2
@@ -247,7 +211,40 @@ op_accept: .word 0
     cmp r1,#2
     blo 2f
     beq 3f
-    ldr r0,cfg_cache
+    cmp r1,#8
+    bhi 2f
+    ldr r0,cfg_role
+    ldrb r0,[r0]
+    cmp r0,#3
+    bne 2f
+    tst r1,r2
+    bne 2f
+    cmp r1,#4
+    beq 5f
+    /* The dot panel uses a latch next to the full-power byte. */
+    ldr r0,cfg_latch
+    movs r1,#0
+    strb r1,[r0]
+    b 8f
+5:  ldr r4,cfg_modes
+    ldr r5,cfg_values
+    halfslot slots0
+    movs r1,#4
+    subs r1,r0
+6:  ldrb r0,[r4,r1]
+    cmp r0,#1
+    bne 7f
+    ldrb r0,[r5,r1]
+    cmp r0,#80
+    bls 7f
+    cmp r0,#100
+    bhi 7f
+    movs r0,#80
+    strb r0,[r5,r1]
+7:  adds r1,#1
+    cmp r1,#4
+    blo 6b
+8:  ldr r0,cfg_cache
     halfslot slots1
     movs r2,#253
 4:  subs r1,#1
@@ -264,8 +261,6 @@ op_accept: .word 0
     pop {r3-r7,pc}
 1:  bx lr
 wordslot cache
-.balign 4
-paused: .byte 17,24,21,13,255
 wordslot fb
 wordslot draw
 wordslot index
@@ -454,17 +449,28 @@ op_supersede: .word 0
     cmp r3,#1
     bne submit
     lsls r3,r4,#28
-    bpl pause
+    bpl submit
     movs r2,#254
     b submit
 range:
     cmp r2,#80
     bls submit
-    cmp r2,#100
-    bhi pause
+    cmp r2,#130
+    bhi reject
     lsls r3,r4,#29
-    bmi submit
-pause:
+    bmi extended
+    cmp r1,#0xbd
+    beq reject
+    movs r2,#80
+    b submit
+extended:
+    cmp r2,#100
+    bls submit
+    cmp r1,#0xbd
+    beq reject
+    movs r2,#100
+    b submit
+reject:
     movs r2,#255
 submit:
     movs r4,#0xa9
