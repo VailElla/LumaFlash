@@ -187,6 +187,33 @@ class Settings(unittest.TestCase):
         act(n, "shutter_fire", meter_ev={"E": -2})
         self.assertFalse(n.meter.last)
 
+    def test_packet_layout_not_curtain(self):
+        for d, sync, protocol in itertools.product(("v1c", "v1proc", "v860iiic"),
+                                                   ("FRONT", "REAR", "HSS"), ("linear", "standard")):
+            with self.subTest(device=d, sync=sync, protocol=protocol):
+                n = node(d, wireless_mode="TX")
+                self.assertEqual(set(n.build_caps["ttl_packet_layouts"]), {"grouped", "shared"})
+                n.configure({"sync_mode": sync, "ttl_protocol": protocol, "packet_layout": "grouped",
+                             "groups_state": {g: {"mode": "TTL"} for g in "ABCD"}})
+                inputs = dict(zip("ABCD", (-1, -2, -3, -4)))
+                shot = act(n, "shutter_fire", input_ev=inputs)
+                self.assertEqual([shot["exposure"][g]["manual_code"] for g in "ABCD"], [10,20,30,40])
+                seq = act(n, "prepare_exposure", input_ev=inputs)["sequence"]
+                n.configure({"packet_layout": "shared"})
+                self.assertFalse(n.meter.last)
+                self.assertEqual(act(n, "shutter_fire", sequence=seq)["ignored"], "stale")
+                shot = act(n, "shutter_fire", input_ev=inputs)
+                self.assertEqual(shot["metered"], list("ABC"))
+                self.assertEqual([shot["exposure"][g]["manual_code"] for g in "ABC"], [10]*3)
+                n.configure({"packet_layout": None})
+                expected = "shared" if sync == "HSS" else "grouped"
+                self.assertEqual(n.snapshot()["ttl_limits"]["packet_layout"], expected)
+        for d, label in (("v1s","shared"), ("v1c","invalid"), ("v1c",[])):
+            n = node(d, wireless_mode="TX")
+            with self.assertRaises(ValueError):
+                n.configure({"packet_layout": label})
+            self.assertIsNone(n.packet_layout)
+
     def test_x5_selection_and_detach(self):
         for did in ("it32", "it32r", "it32_wz"):
             n = node(did, wireless_mode="TX")

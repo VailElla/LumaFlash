@@ -79,6 +79,7 @@ def context(node):
         node.sync_mode,
         node.ttl_protocol,
         node.three_group_limit,
+        node.packet_layout,
         node.shifted_groups,
         node.single_contact,
         node.shoot_mode,
@@ -104,6 +105,7 @@ def limits(node, sync=None):
         mount=node.mount,
         component_sha256=node.x5_sha256,
         restricted=node.three_group_limit,
+        packet_layout=node.packet_layout,
         shifted=node.shifted_groups,
     )
 

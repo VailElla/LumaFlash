@@ -67,13 +67,13 @@ x1rn_g1,X1R-N (G1),X1R_Nikon_V22.fri,d57b9ac277fd1767edbbfa59ac1455c4ec4804eddc9
 x1rs_g1,X1R-S (G1),X1R_S_V05.fri,140da97b37c5c18380bddf50510c6fab235fa191a95cbb7b6b818d83383b76d0,S,主机,—,—,—,—,—,—,—,—,—,—,A–F/0–9,A–F/0–9,RX,按接收地址过滤。下游灯的实际闪光效果待核。
 xr,XR,XR_V1.04.bin,53e3ba0abbc9e6229dfb9221236831d0a11685a637744690a8af1239de750a58,—,主机,—,—,—,—,—,—,—,—,—,—,A–F/0–9,A–F/0–9,RX,按接收地址过滤。下游灯的实际闪光效果待核。
 xrs,XRS,XRS_V1.04.bin,e941eec0106db5a35865d3809c402310eb37de60dd8d42758be85efea8c53422,—,主机,—,—,—,—,—,—,—,—,—,—,A–F/0–9,A–F/0–9,RX,按接收地址过滤。下游灯的实际闪光效果待核。
-v1c,V1C,V1C_V2.0.bin,4435dda84903cb97cfaf34f7eeb15ecb6168771d60b57da1c346e6a9ca36edfb,C,主机,—,A–D,A–D,4/3,普通独立位置，高速共用 A,普通独立位置，高速共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,普通 A–D。高速只发送 A–C。高速测光来源共用，补偿逐组。
+v1c,V1C,V1C_V2.0.bin,4435dda84903cb97cfaf34f7eeb15ecb6168771d60b57da1c346e6a9ca36edfb,C,主机,—,A–D,A–D,4/3,分组 4 位置或共用 A,分组 4 位置或共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,4/3 为兼容回放默认值。分组报文 A–D 各有输入，共用报文 A–C 取 A。两种报文均可普通或高速，逐组补偿。
 v1s,V1S,V1S_V1.8.bin,87a0600046e1b7c2198a7ac8fac15959bb3a5d582edf44d8e0df38706dcb917a,S,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1n,V1N,V1N_V1.6.bin,496a4b867e2e455ae228874229e45d6fa7b6478d0cd4ebaa7040f77ba2f0365b,N,主机,—,A–C,A–C,3,A–C 三个输入字段,A–C 三个输入字段,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1f,V1F,V1F_V1.3.bin,8b84e5b631df274f7314271cf82419aabd8524e073a031bc1d94c2b32e76fe22,F,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1o,V1O,V1O_V1.3.bin,9ed1c310f4f398a5bd55e9a0832f3e75fc84bc206eb8ea6f2cb80093c2acd2fe,O,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1p,V1P,V1P_V1.2.bin,d2a1604af8125606d7cff46a4b6775be6263ef036e02f295ea562e4d957fe3e4,P,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
-v1proc,V1 Pro C,V1Cpro_V1.2.bin,613ab0834694c34cd0802a12e11c9885be0d69df4b96006a5a9487f8e02c110c,C,主机,—,A–D,A–D,4/3,普通独立位置，高速共用 A,普通独立位置，高速共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,普通 A–D。高速只发送 A–C。高速测光来源共用，补偿逐组。
+v1proc,V1 Pro C,V1Cpro_V1.2.bin,613ab0834694c34cd0802a12e11c9885be0d69df4b96006a5a9487f8e02c110c,C,主机,—,A–D,A–D,4/3,分组 4 位置或共用 A,分组 4 位置或共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,4/3 为兼容回放默认值。分组报文 A–D 各有输入，共用报文 A–C 取 A。两种报文均可普通或高速，逐组补偿。
 v1pron,V1 Pro N,V1Npro_V1.2.bin,00cf8eb8e143bd594aed736428ba3bdc80d0488c5d2f04c08b86c714a9f8b024,N,主机,—,A–C,A–C,3,A–C 三个输入字段,A–C 三个输入字段,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1pros,V1 Pro S,V1Spro_V1.2.bin,c655d98f744b362841219841fff869f2ff57053be6ff721c7298da0c7f7ce92a,S,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v1prof,V1 Pro F,V1Fpro_V1.1.bin,7fed345cacb3767304f99e1cce362cabf7c48f4ee8349ebbf2e5592b8bd32aee,F,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
@@ -133,7 +133,7 @@ it32r,iT32R,iT32R_V1.02.bin,f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4a
 it32r,iT32R,iT32R_V1.02.bin,f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213,S,X5-4,4fc876dee9ddaf55a8c24b14f2aba348ffc0c908303298682f355586ad9a159f,A,A,1,单组入口,单组入口,待实机,1,1,无,—,—,X5,拆下使用，只确认 A 的 TTL 发送入口，其他手动地址另计。
 it32r,iT32R,iT32R_V1.02.bin,f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213,L,X5-5,a278c8e3183202b35e3884357e9b950f59e11fcf4cf3c00ade4adbcfdc10cbf0,A,A,1,单组入口,单组入口,待实机,1,1,无,—,—,X5,拆下使用，只确认 A 的 TTL 发送入口，其他手动地址另计。
 it32r,iT32R,iT32R_V1.02.bin,f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213,C,X5-6,5e286ea80137efeabff88da98455f8199ad03ce4356987e17715dac59792894a,A–D,A–D,4/3,普通 4 个位置，高速共用 A,普通 4 个位置，高速共用 A,待实机,4/3,4/3,无,—,—,X5,拆下使用，普通 A–D，高速仅 A–C 且共用 A。
-v860iiic,V860 III C,V860IIIC_V1.3.bin,8530a7e85ce1098d64d72d7ea4a28f3fdfb489e3d39da49be1ffa166f6ba270d,C,主机,—,A–D,A–D,4/3,普通独立位置，高速共用 A,普通独立位置，高速共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,普通 A–D。高速只发送 A–C。高速测光来源共用，补偿逐组。
+v860iiic,V860 III C,V860IIIC_V1.3.bin,8530a7e85ce1098d64d72d7ea4a28f3fdfb489e3d39da49be1ffa166f6ba270d,C,主机,—,A–D,A–D,4/3,分组 4 位置或共用 A,分组 4 位置或共用 A,待实机,4/3,4/3,本机另计,A–F/0–9,A–F/0–9,DOT/RX,4/3 为兼容回放默认值。分组报文 A–D 各有输入，共用报文 A–C 取 A。两种报文均可普通或高速，逐组补偿。
 v860iiis,V860 III S,V860IIIS_V1.1.bin,bdc8f3547808d121f15a6c58b9363c5792c957c2dce2a16b203276ab078d0b20,S,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v860iiin,V860 III N,V860IIIN_V1.1.bin,8237c55dc83153085c1d7090caf840ec744372807d52245a2362f88522974586,N,主机,—,A–C,A–C,3,A–C 三个输入字段,A–C 三个输入字段,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。
 v860iiif,V860 III F,V860IIIF_V1.1.bin,7f83b9dac413f8d16b4838aff079ffb10b5056718b5c86482c3097ef227d5308,F,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,M 另列,A–F/0–9,A–F/0–9,DOT/RX,普通与高速发送 A–C。所测解析分支。

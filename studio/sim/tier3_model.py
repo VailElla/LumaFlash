@@ -309,6 +309,7 @@ class BaseSimNode:
         self.shoot_mode = "ONE"
         self.single_contact = False
         self.contact_down = False
+        self.packet_layout = None
         self.three_group_limit = False
         self.shifted_groups = False
         self.mount = None
@@ -825,6 +826,8 @@ class BaseSimNode:
                     setattr(self, flag, cfg[flag])
             if cfg.get("single_contact") and "shoot_mode" not in cfg:
                 self.shoot_mode = "ONE"
+            if "packet_layout" in cfg:
+                self.packet_layout = cfg["packet_layout"]
             if "mount" in cfg or "x5_sha256" in cfg:
                 self.mount = cfg.get("mount")
                 self.x5_sha256 = cfg.get("x5_sha256")
@@ -2103,6 +2106,7 @@ class BaseSimNode:
                 "mount": self.mount,
                 "x5_sha256": self.x5_sha256,
                 "x5_link": self.dock.snapshot(self) if self.dock else None,
+                "packet_layout": self.packet_layout,
                 "three_group_limit": self.three_group_limit,
                 "shifted_groups": self.shifted_groups,
                 "shoot_mode": self.shoot_mode,

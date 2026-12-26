@@ -368,6 +368,11 @@ def project(info: dict, current: dict | None = None) -> dict:
             }
             for mount in identity["mount"].split("/")
         }
+    if did in ttl_groups.C_PACKETS and target_identity.verified(identity):
+        row["capabilities"]["ttl_packet_layouts"] = {
+            layout: {"simultaneous": count, "input_route": route}
+            for layout, (count, route) in ttl_groups.C_LAYOUTS.items()
+        }
     row["power"] = power_table(info) if reviewed else {}
     row["summary"] = panel_summary(row)
     return row
