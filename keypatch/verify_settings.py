@@ -375,6 +375,23 @@ class Exposure(unittest.TestCase):
         self.assertFalse(n.perform_action("shutter_fire", {"ready": False})["tx_burst"])
         self.assertEqual(act(n, "shutter_fire")["payload_hex"], "D5090000")
 
+    def test_docked_and_fixed_input_sources(self):
+        devices = catalog.X5 | catalog.V480 | {"v860iif", "v860iio", "tt685f", "tt685o"}
+        for d in sorted(devices):
+            for mount in "CNSOFL" if d in catalog.X5 else [d[-1].upper()]:
+                n = node(d, wireless_mode="TX")
+                settings = {"mount": mount} if d in catalog.X5 else {}
+                for sync, protocol_name in itertools.product(("FRONT", "REAR", "HSS"), ("standard", "linear")):
+                    with self.subTest(device=d, mount=mount, sync=sync, protocol=protocol_name):
+                        n.configure({**settings, "sync_mode": sync, "ttl_protocol": protocol_name,
+                                     "selected_groups": ["A", "B", "C"],
+                                     "groups_state": {g: {"mode": "TTL", "ttl_comp": int(g=="B")} for g in "ABC"}})
+                        shared = mount in "FOL"
+                        act(n, "shutter_fire", input_ev={"shared": -6} if shared else {"A": -5, "B": -6, "C": -7})
+                        readings = [n.meter.last[g].command for g in "ABC"]
+                        self.assertEqual([v.source for v in readings], ["shared"]*3 if shared else list("ABC"))
+                        self.assertEqual([v.manual() for v in readings], [60, 50, 60] if shared else [50, 50, 70])
+
     def test_input_mapping_and_compensation(self):
         for did in ("x3pros", "v100s", "v100n"):
             n = node(did, wireless_mode="TX")

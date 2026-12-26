@@ -27,6 +27,7 @@ SUITES = (
     "verify_x3_inputs",
     "verify_trigger_groups",
     "verify_touch_groups",
+    "verify_meter_inputs",
     "verify_speedlite_groups",
     "verify_compact_groups",
     "verify_receiver_groups",

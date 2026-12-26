@@ -125,7 +125,109 @@ def readings(d, image):
                 )
 
 
+# Full input handler, selector (F only), primary packet, alternate packet.
+LEGACY = {
+    "tt685f": (0xA2C8, 0x2DA8, 0x36B4, 0x3641),
+    "v860iif": (0xA73E, 0x2FA7, 0x38B6, 0x3843),
+    "tt685o": (0xD9EC, 0, 0x35F2, 0),
+    "v860iio": (0xDE5A, 0, 0x37F4, 0),
+}
+
+
+def legacy_capture(d, high, linear, value, source, changed):
+    from verify_avr_sync import Digital, shoot_avr
+
+    start, selector, first, alternate = LEGACY[d]
+    a = Digital(d)
+    a.setup("TTL", "TTL", high, linear)
+    r = a.r
+    # Seed four distinct stale values. Observe the camera copying just one.
+    r[a.raw - 1 : a.raw + 3] = bytes([0x32, 0x58, 0x77, 0x19])
+    r[a.fec : a.fec + 3] = bytes(6 * int(i == changed) for i in range(3))
+    r[a.zone + 2] = 0
+    r[shoot_avr._GROUPS[d][0] + 2] = 1
+    r[a.sync] = 0
+    if selector:
+        r[selector] = source
+        r[first + 1] = value if not source else 49
+        r[first + 2] = 0
+        r[alternate] = 0
+        r[alternate + 1] = value if source else 43
+        r[alternate + 3] = high
+
+        # This entry includes C0 and the group selection before B3. Only
+        # the short FIFO write belongs to the fast strobe.
+        def tx(cpu):
+            address = cpu._get16(24)
+            packet = bytes(r[address : address + cpu.regs[22]])
+            if packet == b"\xd5":
+                assert r[0x649] & 3 == 0 and bytes(a.events[-1]) == bytes.fromhex(
+                    "a950b402"
+                )
+                a.preload.append(packet)
+
+        a.u.stubs[a.s["ar_ext"]["tx_fifo_addr"]] = tx
+    else:
+        r[first + 1] = 3
+        r[first + 2] = value | (high << 7)
+        if d == "v860iio":
+            r[0x37AA] = 0  # TTL. The manual branch has a separate sync selector.
+    a.run(start, budget=60000)
+    assert r[a.sync] == 10 + 16 * high and r[a.raw - 1 : a.raw + 3] == bytes(
+        [value] * 4
+    )
+    packets = [bytes(p).hex() for p in a.events]
+    assert packets[-1] == "a950b402" and f"a950b30{high}" in packets
+    assert len(a.preload) == int(bool(selector and high))
+    return packets
+
+
+def legacy_rows(d):
+    paths = [(0, 0), (1, 1), (1, 0)] if d.endswith("f") else [(0, 0), (0, 1)]
+    for (source, high), linear in product(paths, range(2)):
+        for value, changed in ((40, -1), (48, -1), (40, 0), (40, 1), (40, 2)):
+            data = legacy_capture(d, high, linear, value, source, changed)
+            pairs = [(p[2:6], int(p[6:], 16)) for p in data if p[4:6] in ("b9", "e5")]
+            assert [k for k, v in pairs] == [
+                f"{i:02x}" + key
+                for i in (10, 11, 12)
+                for key in (("b9", "e5") if linear else ("b9",))
+            ]
+            if value == 40 and changed == -1:
+                base = dict(pairs)
+                assert len({v for k, v in pairs if k.endswith("b9")}) == 1
+                if linear:
+                    assert len({v for k, v in pairs if k.endswith("e5")}) == 1
+            else:
+                for key, v in pairs:
+                    if value != 40:
+                        assert v != base[key]
+                    else:
+                        delta = (
+                            (10 if key.endswith("b9") else 8)
+                            if int(key[:2], 16) == 10 + changed
+                            else 0
+                        )
+                        assert v == base[key] - delta
+            yield dict(
+                device=d,
+                source=source,
+                high=high,
+                linear=linear,
+                input=value,
+                compensated=changed,
+                frames=data,
+            )
+
+
 class MeterInputs(unittest.TestCase):
+    def test_legacy_shared_input(self):
+        for d in LEGACY:
+            with self.subTest(device=d):
+                self.assertEqual(
+                    len(list(legacy_rows(d))), 30 if d.endswith("f") else 20
+                )
+
     def test_full_preparation(self):
         for d in sorted(catalog.X5 | catalog.V480):
             with self.subTest(model=d):
