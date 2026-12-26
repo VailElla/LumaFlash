@@ -6,7 +6,7 @@ import struct
 
 from common import normalize_options
 
-from families import avr_direct
+from families import avr_direct, avr_manual
 from families import g1_fri as v
 from families import panel_fri as image
 
@@ -25,6 +25,45 @@ def jump(data, at):
     if op != 0x940C:
         raise ValueError(f"Unexpected AVR jump at {at:#x}")
     return lo * 2
+
+
+POWER = {"x1tc": 0x2404, "x1tn": 0x2715, "x1ts": 0x224A}
+
+
+def _rows(a, spec):
+    """Use the same five slots as the foreground poller. r25 retains direction."""
+    d = spec["id"]
+    modes = SHOE[d][7]
+    distance = POWER[d] - modes - 1
+    unit = 8 if spec["x1t_ext"]["pwr_ext"]["is_8ev"] else 6
+    emit = a.emit
+    a.label("rows")
+    emit(v._avr_lds(18, STATE[d]) + v._avr_ldi(19, unit * 7))
+    emit(v._avr_lds(24, spec["settings_base"] + 5) + v._avr_cpi(24, 1))
+    a.brne("row_start")
+    emit(v._avr_ldi(19, unit * 8))
+    a.label("row_start")
+    emit(v._avr_ldi(30, modes & 255) + v._avr_ldi(31, modes >> 8))
+    a.label("row_check")
+    emit(v._avr_ld_z_inc(24) + v._avr_cpi(24, 1))
+    a.brne("row_done")
+    emit(v._avr_ldd_z(24, distance) + v._avr_cpi(24, 254))
+    a.brne("row_low")
+    emit(v._avr_sbrs(18, 2) + v._avr_std_z(1, distance))
+    a.rjmp("row_done")
+    a.label("row_low")
+    emit(v._avr_sbrc(18, 1))
+    a.rjmp("row_done")
+    emit(v._avr_cp(19, 24))
+    a.brcc("row_done")
+    emit(v._avr_cpi(24, unit * 10 + 1))
+    a.brcc("row_done")
+    avr_manual.detent(a, 24, unit, "row_done")
+    emit(v._avr_std_z(19, distance))
+    a.label("row_done")
+    emit(v._avr_cpi(30, (modes + 5) & 255))
+    a.brne("row_check")
+    emit(v._avr_ret())
 
 
 def _settings(a, ops, rom, spec):
@@ -58,7 +97,8 @@ def _settings(a, ops, rom, spec):
     a.label("edit")
     a.rcall("bit")
     emit(v._avr_lds(18, state) + v._avr_eor(18, 24) + v._avr_sts(state, 18))
-    emit(v._avr_sts(state + 1, 1))
+    emit(v._avr_sbrs(24, 0))
+    a.rcall("rows")
     emit(v._avr_and(25, 25))
     a.brne("decreased")
     emit(v._avr_jmp(e["cfn_val_up_exit"]))
@@ -85,28 +125,12 @@ def _settings(a, ops, rom, spec):
         a.label("draw_" + ver)
         emit(v._avr_mov(24, 30))
         a.rcall("bit")
-        emit(v._avr_lds(18, state + 1) + v._avr_and(18, 24))
-        a.brne("hold_" + ver)
         emit(v._avr_lds(18, state) + v._avr_and(18, 24))
-        a.breq("clear_" + ver)
-        emit(v._avr_ldi(24, 1) + v._avr_jmp(e[site + "_bool"]))
-        a.label("clear_" + ver)
-        emit(v._avr_ldi(24, 0) + v._avr_jmp(e[site + "_bool"]))
-        a.label("hold_" + ver)
-        if ver == "v1":
-            emit(
-                v._avr_ldi(28, 0x12)
-                + v._avr_ldi(29, 14)
-                + v._avr_jmp(e[site + "_draw"])
-            )
-        else:
-            for position, char in ((8, 0x12), (10, 14)):
-                emit(
-                    v._avr_ldi(22, position)
-                    + v._avr_ldi(24, char)
-                    + v._avr_call(e["draw7_v2_fn"])
-                )
-            emit(v._avr_jmp(e[site + "_done"]))
+        emit(v._avr_ldi(24, 0))
+        a.breq("bool_" + ver)
+        emit(v._avr_ldi(24, 1))
+        a.label("bool_" + ver)
+        emit(v._avr_jmp(e[site + "_bool"]))
 
     # Existing Page 1 offsets 0 and 1 stay with KEY and GR. Tag plus
     # complement at 2/3 defaults to zero across a torn write.
@@ -114,7 +138,7 @@ def _settings(a, ops, rom, spec):
         emit(v._avr_ldi(22, offset) + v._avr_ldi(24, 1) + v._avr_call(e["ee_rd_fn"]))
 
     target = hook(e["ee_load_end"])
-    emit(v._avr_sts(state, 1) + v._avr_sts(state + 1, 1) + v._avr_push(16))
+    emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
     emit(v._avr_mov(16, 24) + v._avr_andi(24, 0xF8) + v._avr_cpi(24, 0xA0))
     a.brne("loaded")
@@ -123,12 +147,14 @@ def _settings(a, ops, rom, spec):
     a.brne("loaded")
     emit(v._avr_andi(24, 7) + v._avr_sts(state, 24))
     a.label("loaded")
+    a.rcall("rows")
     emit(v._avr_pop(16) + v._avr_jmp(target))
 
     for name in ("ee_save_end", "ee_reset_end"):
         target = hook(e[name])
         if name == "ee_reset_end":
-            emit(v._avr_sts(state, 1) + v._avr_sts(state + 1, 1))
+            emit(v._avr_sts(state, 1))
+            a.rcall("rows")
         a.rcall("save")
         emit(v._avr_jmp(target))
     a.label("save")
@@ -172,7 +198,7 @@ def _power(a, ops, rom, spec):
     ops[entry] = v._avr_jmp(a.pc)
     emit = a.emit
     # Single and ALL call the same step. Only r24:r25 and Z are scratch.
-    emit(v._avr_sts(state + 1, 1) + v._avr_lds(24, state))
+    emit(v._avr_lds(24, state))
     emit(v._avr_cpi(30, 254))
     a.breq("od_request")
     emit(v._avr_cpi(30, extended + 1))
@@ -180,10 +206,8 @@ def _power(a, ops, rom, spec):
     emit(v._avr_sbrc(24, 1))
     a.rjmp("direction")
     emit(v._avr_lds(31, spec["settings_base"] + 5) + v._avr_cpi(31, 1))
-    a.breq("higher")
     emit(v._avr_ldi(31, lower))
-    a.rjmp("test_limit")
-    a.label("higher")
+    a.brne("test_limit")
     emit(v._avr_ldi(31, higher))
     a.label("test_limit")
     emit(v._avr_cp(30, 31))
@@ -276,15 +300,29 @@ def _preflight(a, ops, rom, spec):
     else:
         ceiling(reg, "block_alt")
     # Only relax the lower limit. Multi still uses its own upper guard.
+    # C has three separate native return points for the same selection.
+    if c:
+        a.label("read_low")
+        emit(v._avr_lds(24, state) + v._avr_andi(24, 2))
+        a.brne("read_low_done")
+        emit(v._avr_lds(24, settings + 5))
+        a.label("read_low_done")
+        emit(v._avr_ret())
     for site, reg in select:
         old = v._avr_lds(24, settings + 5)
         check(site, old + v._avr_cpi(24, 1))
         ops[site] = v._avr_jmp(a.pc)
-        emit(v._avr_lds(24, state) + v._avr_sbrs(24, 1))
-        a.rjmp(f"native{site}")
+        if c:
+            a.rcall("read_low")
+            a.breq(f"native{site}")
+        else:
+            emit(v._avr_lds(24, state) + v._avr_sbrs(24, 1))
+            a.rjmp(f"native{site}")
         emit(v._avr_ldi(reg, 80 if c else 60) + v._avr_jmp(site + 14))
         a.label(f"native{site}")
-        emit(old + v._avr_jmp(site + 4))
+        if not c:
+            emit(old)
+        emit(v._avr_jmp(site + 4))
     if lower:
         for site, limit in ((lower, 42), (lower + 8, 48)):
             check(site, v._avr_ld_x(24) + v._avr_cpi(24, limit))
@@ -329,40 +367,11 @@ def _transmit(a, ops, rom, spec):
     emit(v._avr_cpi(22, 0xBD))
     a.brne("send")
     a.label("request")
-    emit(v._avr_cpi(20, 71))
-    a.brcs("send")
-    emit(v._avr_cpi(20, 255))
-    a.breq("send")
     emit(v._avr_cpi(20, 254))
-    a.brne("limit")
+    a.brne("range")
     emit(v._avr_cpi(22, 0xBC))
-    a.brne("off")
-    emit(v._avr_lds(25, state) + v._avr_sbrc(25, 2))
-    a.rjmp("send")
-    emit(v._avr_ldi(25, 4))
-    a.rjmp("hold")
-    a.label("limit")
-    emit(v._avr_cpi(20, 101))
-    a.brcc("off")
-    emit(v._avr_lds(25, state) + v._avr_sbrc(25, 1))
-    a.rjmp("send")
-    emit(v._avr_cpi(20, 81))
-    a.brcc("too_low")
-    emit(v._avr_lds(25, spec["settings_base"] + 5) + v._avr_cpi(25, 1))
-    a.breq("send")
-    a.label("too_low")
-    emit(v._avr_ldi(25, 2))
-    a.label("hold")
-    emit(
-        v._avr_push(24)
-        + v._avr_lds(24, state + 1)
-        + v._avr_or(25, 24)
-        + v._avr_sts(state + 1, 25)
-        + v._avr_pop(24)
-    )
-    a.label("off")
-    emit(v._avr_ldi(20, 255))
-    a.label("send")
+    a.brne("disable")
+    avr_manual.transmit(a, state, 1, 2, spec["settings_base"] + 5)
     emit(v._avr_jmp(original))
 
 
@@ -513,6 +522,7 @@ def _shoe(a, ops, rom, spec):
 def program(spec, rom):
     a = v._AvrAsm(len(rom))
     ops = {}
+    _rows(a, spec)
     for func in (_settings, _power, _preflight, _transmit, _shoe):
         func(a, ops, rom, spec)
     return a.link(), ops

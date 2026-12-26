@@ -271,6 +271,33 @@ def digital(d):
 
 
 class SegmentAVR(unittest.TestCase):
+    def test_foreground_range_change(self):
+        for d, native, rev in product(BOARDS, (0, 1), (False, True)):
+            with self.subTest(d=d, native=native, rev=rev):
+                a = Shoe(d, rev, True)
+                b, mem = a.q, a.mem
+                mem[a.base + 5] = native
+                mem[a.mode : a.mode + 5] = bytes([1, 6, 0, 1, 1])
+                mem[b.state] = 7
+                old = 10 * b.unit
+                low = (7 + native) * b.unit
+                mem[a.power : a.power + 5] = bytes([old, old, old, 254, old - 1])
+                self.assertEqual(b.edit(b.first + 1, rev), 5)
+                self.assertEqual(mem[a.power : a.power + 5], bytes([low, old, old, 254, old - 1]))
+                self.assertEqual(b.edit(b.first + 2, not rev), 1)
+                self.assertEqual(mem[a.power : a.power + 5], bytes([low, old, old, 0, old - 1]))
+                self.assertFalse(b.frames)
+                b.run(*a.poll)
+                radio = [(g, p) for _, g, cmd, p in b.frames if cmd == 188]
+                self.assertIn((10, (7 + native) * 10), radio)
+                self.assertIn((11, 255), radio)
+                self.assertIn((13, 0), radio)
+                self.assertIn((14, 255), radio)
+                self.assertEqual(mem[a.mode : a.mode + 5], bytes([1, 6, 0, 1, 1]))
+                b.edit(b.first + 1)
+                b.edit(b.first + 2)
+                self.assertEqual(mem[a.power : a.power + 5], bytes([low, old, old, 0, old - 1]))
+
     def test_manual(self):
         rx = _image("ad200proii_mask")
         for d in BOARDS:
