@@ -204,14 +204,16 @@ class Workflows(unittest.TestCase):
         for did in sorted(D8):
             self.add(did, did, group="A")
         for address, code in (("0B", 40), ("0A", 17), ("0A", 18), ("0A", 32),
-                              ("0A", 33), ("50", 47), ("50", 48), ("0A", 100), ("0A", 101)):
+                              ("0A", 33), ("50", 47), ("50", 48), ("0A", 100),
+                              # Distinguish an ignored 101 from a clamp to 6000 K.
+                              ("0A", 40), ("0A", 101)):
             out = self.studio.node_action("master", "send_raw", {"hex": f"A9{address}D8{code:02X}"})
             for lamp in out["nodes"][1:]:
                 did = lamp["device_id"]
                 with self.subTest(target=did, address=address, code=code):
                     steps = range(30, 61, 5) if did == "ad300" else range(28, 61)
                     expected = (56 if address == "0B" or code == 17 else
-                                60 if code == 101 else min(steps, key=lambda k: abs(k - code)))
+                                40 if code == 101 else min(steps, key=lambda k: abs(k - code)))
                     self.assertEqual(lamp["led_cct"], expected * 100)
                     self.assertFalse(lamp["modeling_lamp"])
                     self.assertEqual(lamp["flash_count"], 0)
