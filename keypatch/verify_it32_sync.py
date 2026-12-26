@@ -186,6 +186,30 @@ class Digital(unittest.TestCase):
                     check_order(rows, compare=("frames",))
                     self.assertEqual(len(list(check_receivers(rows))), 96)
 
+    def test_switch_with_no_intervening_contact(self):
+        for d in SITES:
+            im = load(d).apply(h._original(d), 0x5261)[0]
+            for i, high in itertools.product(range(7), (0, 1)):
+                with self.subTest(model=d, slot=i, high=high):
+                    cam = Camera(d, im, i)
+                    u = cam.u
+                    cam.configure(1, 1, False, high)
+                    cam.shutter(high, "cancel")
+                    cam.frames.clear()
+                    put(u, R + 0x1FDBE, 0xA0)
+                    for flag in (0xA5, 0x5A):
+                        cam.toggle()
+                        self.assertEqual(get(u, R + 0x1FDA0), flag)
+                        self.assertEqual(get(u, R + 0x1FDA1), 0)
+                        self.assertEqual(get(u, R + 0x1FDBE), 0)
+                        self.assertFalse(get(u, ARMED))
+                    interrupt(u, cam.handler, STOP)
+                    self.assertFalse(cam.calls or cam.frames)
+                    cam.configure(1, 0, True, 0)
+                    resumed = cam.shutter(0, "late", repeated=True)
+                    self.assertEqual(resumed["dispatch"], 1)
+                    self.assertEqual(resumed["frames"][-1], "d519")
+
     def test_cancel_and_recovery(self):
         for d in SITES:
             im = load(d).apply(h._original(d), 0x5261)[0]

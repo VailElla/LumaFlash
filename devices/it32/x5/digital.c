@@ -65,3 +65,16 @@
 #endif
 #endif
 #include "../../shared/shutter/shutter.c"
+
+/* A menu switch invalidates the attached camera release even when there
+ * is no contact before the operator switches back to the digital shoe. */
+__attribute__((section(".text.dock")))
+void x5_switch_input(volatile uint8_t *choice, volatile uint8_t *receipt, unsigned value) {
+    unsigned previous = lock();
+    R->phase = CANCELLED;
+    LOCAL_TAG = 0;
+    *receipt = 0;
+    *choice = value;
+    unlock(previous);
+    retire_preload();
+}

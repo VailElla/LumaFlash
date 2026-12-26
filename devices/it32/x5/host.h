@@ -57,9 +57,9 @@ typedef struct {
 #define BRAND B(0x200000bcu)
 #define VARIANT B(0x20000a2fu)
 
+void x5_switch_input(volatile u8 *choice, volatile u8 *receipt, unsigned value);
 static void x5_toggle(void) {
-    DOCK->state=0;
-    DOCK->requested=DOCK->requested==X5_ON ? X5_OFF : X5_ON;
+    x5_switch_input(&DOCK->requested, &DOCK->state, DOCK->requested==X5_ON ? X5_OFF : X5_ON);
 }
 static const char *x5_label(void) {
     if (DOCK->requested!=X5_ON)
