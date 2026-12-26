@@ -24,11 +24,12 @@ import time
 from typing import Callable
 
 from flasher import usb_transport
-from flasher.firmware_probe import FirmwareInfo, g3_device_id_matches_firmware
-from flasher.usb_transport import HidTransport, TransportError
+from flasher.firmware_probe import (
+    G3_BLOCK_SIZE, G3_LEGACY_MAX_BLOCKS, FirmwareInfo, g3_device_id_matches_firmware, valid_g3_device_id,
+)
+from flasher.usb_transport import RECONNECT_HINT, HidTransport, TransportError
 
 G3_REPORT_SIZE = 65      # 1B ReportID (0x00) + 64B HID payload
-G3_BLOCK_SIZE = 1024     # 每块 1024 字节 = 16 × 64 字节 HID 数据包
 G3_CMD_PREPARE = 0x00
 G3_CMD_START = 0x02
 G3_CMD_BLOCK_LEGACY = 0x04
@@ -43,13 +44,15 @@ class G3ProtocolError(RuntimeError):
 
 def build_g3_frame(cmd: int, payload: bytes = b"") -> bytes:
     """构造 65 字节 G3 HID 命令报告。"""
+    if not 0 <= cmd <= 0xFF:
+        raise ValueError("G3 命令超出 8 位范围")
     if len(payload) > 57:
         raise ValueError(f"G3 命令 payload 长度不得超过 57 字节，实际 {len(payload)}")
     buf = bytearray(G3_REPORT_SIZE)
     buf[0] = 0x00
     buf[1] = 0xAA
     buf[2] = 0x55
-    buf[3] = cmd & 0xFF
+    buf[3] = cmd
     if payload:
         buf[4 : 4 + len(payload)] = payload
     csum = sum(buf[1:61]) & 0xFFFFFFFF
@@ -64,9 +67,9 @@ def parse_g3_response(raw: bytes) -> tuple[int, bytes] | None:
     """
     if not raw:
         return None
-    if len(raw) >= 65 and raw[0] == 0x00 and raw[1] == 0xAA and raw[2] == 0x55:
+    if len(raw) == 65 and raw[0] == 0x00 and raw[1] == 0xAA and raw[2] == 0x55:
         body = raw[1:65]
-    elif len(raw) >= 64 and raw[0] == 0xAA and raw[1] == 0x55:
+    elif len(raw) == 64 and raw[0] == 0xAA and raw[1] == 0x55:
         body = raw[:64]
     else:
         return None
@@ -86,12 +89,15 @@ def build_g3_block_header(
     v2_mode: bool,
 ) -> bytes:
     """构造单块 1024B 对应的块头 65B 报告。"""
+    limit = 1 << 32 if v2_mode else G3_LEGACY_MAX_BLOCKS
+    if not 0 <= block_idx < total_blocks <= limit:
+        raise ValueError(f"G3 块号或总块数越界（索引 {block_idx}，共 {total_blocks} 块）")
     if len(block_1024) != G3_BLOCK_SIZE:
         raise ValueError(f"block_1024 必须恰好 1024 字节，实际 {len(block_1024)}")
     blk_sum = sum(block_1024) & 0xFFFFFFFF
     if v2_mode:
         cmd = G3_CMD_BLOCK_V2
-        payload = struct.pack(">II", block_idx & 0xFFFFFFFF, blk_sum)
+        payload = struct.pack(">II", block_idx, blk_sum)
     else:
         if total_blocks > 0xFF:
             cmd = G3_CMD_BLOCK_LEGACY | ((block_idx >> 4) & 0xF0)
@@ -117,6 +123,14 @@ def _send_report(transport: HidTransport, data: bytes, label: str) -> None:
             raise usb_transport.TransportError(f"HID 短写（实际 {sent}/{len(data)} 字节），已停止传输")
 
 
+def _probe_id(payload: bytes) -> str:
+    try:
+        value = payload[:32].split(b"\x00", 1)[0].decode("ascii").strip(" ")
+    except UnicodeDecodeError:
+        return ""
+    return value if valid_g3_device_id(value) else ""
+
+
 def probe_g3_device(
     transport: HidTransport,
     *,
@@ -139,6 +153,7 @@ def probe_g3_device(
     frame = build_g3_frame(G3_CMD_PROBE)
     rounds = max(1, int(retries))
     per_round_ms = max(80, int(timeout_ms) // rounds)
+    damaged_a1 = False
     for rnd in range(rounds):
         # 首轮连续发送 2 次 A0 探针；重试轮补发 1 次
         send_n = 2 if rnd == 0 else 1
@@ -153,19 +168,14 @@ def probe_g3_device(
                 continue
             parsed = parse_g3_response(raw)
             if parsed is None:
+                if raw.startswith((b"\xaa\x55\xa1", b"\x00\xaa\x55\xa1")):
+                    damaged_a1 = True
                 continue
             cmd, payload = parsed
             if cmd == G3_RESP_PROBE_V2:
-                raw_id = payload[:32].split(b"\x00", 1)[0]
-                # 无效的 A1 仍表明是 V2。不能把坏字节替换后再归一化成合法型号。
-                try:
-                    dev_id = raw_id.decode("utf-8")
-                except UnicodeDecodeError:
-                    return True, ""
-                if not dev_id.isprintable() or sum(c.isascii() and c.isalnum() for c in dev_id) < 2:
-                    return True, ""
-                dev_id = dev_id.strip()
-                return True, dev_id
+                return True, _probe_id(payload)
+    if damaged_a1:
+        raise TransportError("G3 A1 型号回包损坏，不能判作 Legacy，请重新连接并扫描设备")
     return False, ""
 
 
@@ -175,17 +185,23 @@ class G3Flasher:
     def __init__(self, transport: HidTransport):
         self.tx = transport
 
-    def _drain_rx(self) -> None:
-        """清空开刷前 HID 缓冲中可能残留的旧帧。"""
+    def _drain_rx(self, device_id: str, *, timeout_ms: int = 5) -> None:
+        """处理迟到的 A1，丢弃在本次发送之前就已到达的确认包。"""
         for _ in range(8):
-            raw = self.tx.read_report(timeout_ms=5)
+            raw = self.tx.read_report(timeout_ms=timeout_ms)
             if not raw:
-                break
+                return
+            if raw.startswith((b"\xaa\x55\xa1", b"\x00\xaa\x55\xa1")):
+                parsed = parse_g3_response(raw)
+                if not device_id or parsed is None or _probe_id(parsed[1]).lower() != device_id.lower():
+                    raise G3ProtocolError(f"G3 A1 握手与设备身份不一致，已中止。{RECONNECT_HINT}")
+        raise G3ProtocolError(f"G3 无法排空旧报告。{RECONNECT_HINT}")
 
     def _wait_ack(
         self,
         step_name: str,
         *,
+        sent_cmd: int | None = None,
         timeout_sec: float = 10.0,
         poll_ms: int = 400,
         cancel_check: Callable[[], bool] | None = None,
@@ -196,6 +212,7 @@ class G3Flasher:
         deadline = t0 + timeout_sec
         last_hb = t0
         last_unparsed: bytes = b""
+        unexpected = None
         while time.monotonic() < deadline:
             if cancel_check and cancel_check():
                 raise G3ProtocolError(f"用户中止了 G3 刷写（阶段：{step_name}）")
@@ -208,7 +225,8 @@ class G3Flasher:
                 raw = self.tx.read_report(timeout_ms=min(rem_ms, max(50, int(poll_ms))))
             except (usb_transport.TransportError, OSError) as exc:
                 raise G3ProtocolError(
-                    f"G3 {step_name} 等待 ACK 时通信中断（已等待 {time.monotonic() - t0:.3f}s）：{exc}"
+                    f"G3 {step_name} 等待 ACK 时通信中断（已等待 {time.monotonic() - t0:.3f}s）：{exc}。"
+                    f"{RECONNECT_HINT}"
                 ) from exc
             if not raw:
                 continue
@@ -221,9 +239,20 @@ class G3Flasher:
             if resp_cmd == G3_RESP_PROBE_V2:
                 # 忽略残留握手包
                 continue
+            if sent_cmd is not None:
+                # 离线回放覆盖成对命令、准备阶段的 00/01 状态回复，以及大镜像
+                # Legacy 块号高位不回显的 05。其他阶段的 ACK 不能增加已确认进度。
+                paired = resp_cmd == (sent_cmd | 1)
+                ready = sent_cmd == resp_cmd == G3_CMD_PREPARE and payload[0] == 1
+                legacy = (sent_cmd & 0x0F) == G3_CMD_BLOCK_LEGACY and resp_cmd == 0x05
+                if not (paired or ready or legacy):
+                    unexpected = resp_cmd
+                    continue
             return resp_cmd, payload
         hint = f"（末次非标准回包前缀: {last_unparsed.hex()}）" if last_unparsed else ""
-        raise G3ProtocolError(f"G3 {step_name} 等待设备 ACK 超时（{timeout_sec:.1f}s）{hint}")
+        if unexpected is not None:
+            hint += f"（收到其他阶段的回包 0x{unexpected:02X}）"
+        raise G3ProtocolError(f"G3 {step_name} 等待设备 ACK 超时（{timeout_sec:.1f}s）{hint}。{RECONNECT_HINT}")
 
     def flash(
         self,
@@ -236,10 +265,11 @@ class G3Flasher:
         cancel_check: Callable[[], bool] | None = None,
     ) -> dict[str, int | bool | str]:
         """执行完整的 Godox G3 HID 刷写流程。"""
-        payload = fw.payload
+        try:
+            ((_, payload),) = fw.flash_segments("G3")
+        except ValueError as exc:
+            raise G3ProtocolError(str(exc)) from exc
         total_bytes = len(payload)
-        if total_bytes <= 0:
-            raise G3ProtocolError("G3 固件有效 payload 为空")
 
         def report(stage: str, done: int, tot: int, msg: str) -> None:
             if progress_cb:
@@ -257,7 +287,7 @@ class G3Flasher:
                 f"硬件实时复核冲突：此前状态为 G3 Legacy，但当前实际接入的是 G3 V2.0 设备 ('{live_id or '未知'}')！"
                 "已中止擦除写入以防降级变砖，请重新扫描设备。"
             )
-        if expected_v2 is True and not live_v2:
+        if (expected_v2 is True or expected_id) and not live_v2:
             raise G3ProtocolError(
                 f"硬件实时复核失败：预期为 G3 V2.0 设备 ('{expected_id or '未知'}')，"
                 "但开刷前 A0 握手未收到 V2.0 响应。已拒绝降级按 Legacy 写入以防变砖，请重新插拔数据线！"
@@ -284,14 +314,14 @@ class G3Flasher:
                     f"G3 V2.0 设备 '{device_id or '未知'}' 需要匹配的 V2.0 容器固件"
                     f"（当前裸文件 '{fw.filename}' 主干不匹配，已阻止写入）"
                 )
-        elif (not v2_mode) and fw.g3_is_v2_container and not force:
+        elif not v2_mode and fw.g3_is_v2_container:
             raise G3ProtocolError(
                 f"固件 '{fw.filename}' 为 G3 V2.0 容器（内嵌名 '{fw.g3_container_name}'），"
                 "但实测设备未响应 V2.0 握手（表现为 G3 Legacy）。已拒绝降级擦写以防变砖！"
             )
 
         total_blocks = (total_bytes + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE
-        if not v2_mode and total_blocks > 4096:
+        if not v2_mode and total_blocks > G3_LEGACY_MAX_BLOCKS:
             raise G3ProtocolError(
                 f"G3 Legacy 协议块号上限 4096 块 (4 MiB)，当前文件需 {total_blocks} 块"
             )
@@ -307,11 +337,12 @@ class G3Flasher:
         if cancel_check and cancel_check():
             raise G3ProtocolError("刷写已在开始前取消")
 
-        self._drain_rx()
+        self._drain_rx(device_id)
 
         # 3. 预同步 65B 全 0 报告 + 50ms 延时（对应原版 state 2 + state 3，兼容慢速大容量 V2.0 Bootloader）
         _send_report(self.tx, bytes(G3_REPORT_SIZE), "G3 预同步")
         time.sleep(0.05)
+        self._drain_rx(device_id)
 
         # 4. cmd=0x00 准备/擦除（state 4 & 5；iT30Pro / iT32 / V100 / X3Pro 等 672~1900 块大容量 Flash 擦除可达 15~40s）
         erase_timeout = max(45.0, 25.0 + total_blocks * 0.03)
@@ -321,6 +352,7 @@ class G3Flasher:
         _send_report(self.tx, build_g3_frame(G3_CMD_PREPARE), "G3 准备/擦除")
         self._wait_ack(
             "准备/擦除 (cmd=0x00)",
+            sent_cmd=G3_CMD_PREPARE,
             timeout_sec=erase_timeout,
             poll_ms=500,
             cancel_check=cancel_check,
@@ -331,8 +363,10 @@ class G3Flasher:
 
         # 5. cmd=0x02 开始写入（state 6 & 7）
         report("erase", 0, total_bytes, "设备擦除完成，发送开始传输指令 (cmd=0x02)...")
+        if cancel_check and cancel_check():
+            raise G3ProtocolError("用户中止了 G3 刷写（芯片已擦除，请重新完整刷入）")
         _send_report(self.tx, build_g3_frame(G3_CMD_START), "G3 启动传输")
-        self._wait_ack("启动传输 (cmd=0x02)", timeout_sec=12.0, cancel_check=cancel_check)
+        self._wait_ack("启动传输 (cmd=0x02)", sent_cmd=G3_CMD_START, timeout_sec=12.0, cancel_check=cancel_check)
 
         # 6. 逐 1024B 块发送（state 8 & 9）
         report("write", 0, total_bytes, f"开始发送 {total_blocks} 块数据")
@@ -347,15 +381,21 @@ class G3Flasher:
 
             # 发块头
             block_label = f"G3 第 {blk_idx + 1}/{total_blocks} 块"
+            # 相邻块可能使用完全相同的 ACK 命令字，上一块多出的 ACK 不能确认下一块。
+            with usb_transport.usb_step(f"{block_label} 清理旧回包"):
+                self._drain_rx(device_id, timeout_ms=1)
             _send_report(self.tx, hdr_frame, f"{block_label} 块头")
             # 连发 16 包 65B 数据报告
             for sub in range(16):
+                if cancel_check and cancel_check():
+                    raise G3ProtocolError(f"用户中止了 {block_label} 传输，请重新完整刷入")
                 pkt = b"\x00" + block_1024[sub * 64 : (sub + 1) * 64]
                 _send_report(self.tx, pkt, f"{block_label} 分片 {sub + 1}/16")
 
             # 等该块 ACK
             self._wait_ack(
                 f"第 {blk_idx + 1}/{total_blocks} 块",
+                sent_cmd=hdr_frame[3],
                 timeout_sec=10.0,
                 cancel_check=cancel_check,
             )

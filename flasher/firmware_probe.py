@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from flasher.usb_transport import KNOWN_TARGETS
+
 _KP_DIR = str(
     Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "keypatch"
 )
@@ -35,6 +37,8 @@ except ImportError:
 
 # G3 V2.0 容器尾部 8 字节魔数（USB 通信与容器格式互操作实证）
 G3_CONTAINER_MAGIC = bytes.fromhex("AA55669977882233")
+G3_LEGACY_MAX_BLOCKS = 1 << 12
+G3_BLOCK_SIZE = 1024
 
 # G1 arch_flag -> 目标 Atmel XMEGA 芯片与 VID/PID（DFU 协议实测对照）
 G1_ARCH_MAP: dict[int, dict[str, Any]] = {
@@ -92,6 +96,57 @@ class FirmwareInfo:
     payload: bytes = field(default=b"", repr=False)
     g2_targets: list[dict[str, Any]] = field(default_factory=list, repr=False)
 
+    def flash_segments(self, protocol: str) -> tuple[tuple[int, bytes], ...]:
+        """预检与实际传输共用同一套边界。先固定全部地址和数据，再允许擦除。"""
+        if not self.valid or self.errors:
+            raise ValueError("；".join(self.errors) or "固件文件校验未通过")
+        expected_format = {
+            "G1": "G1_FRI", "G2": "G2_DFU",
+            "G3": "G3_CONTAINER" if self.g3_is_v2_container else "G3_RAW_BIN",
+        }.get(protocol)
+        if not expected_format or self.protocol != protocol or self.format_id != expected_format:
+            raise ValueError(f"{protocol} 无法刷写 {self.protocol} / {self.format_id} 固件")
+        if self.expected_vid is not None and self.expected_pid is not None:
+            usb_target = KNOWN_TARGETS.get((self.expected_vid, self.expected_pid))
+            if not usb_target or usb_target[0] != protocol:
+                raise ValueError(f"{protocol} 固件声明的 USB VID/PID 不属于已支持的升级设备")
+
+        if protocol == "G2":
+            segments: list[tuple[int, bytes]] = []
+            for target in self.g2_targets:
+                # 当前驱动只选择内部 Flash（Alt 0）。不能将其他分区的元素写到 Alt 0。
+                if target.get("alt_setting") != 0 or not target.get("elements"):
+                    raise ValueError("G2 仅支持含有效 Element 的内部 Flash Target（AltSetting 0）")
+                for el in target["elements"]:
+                    addr, data = el.get("address"), el.get("data")
+                    if not isinstance(data, (bytes, bytearray)) or not data or el.get("size") != len(data):
+                        raise ValueError("G2 Element 数据为空或长度与声明不符")
+                    if not isinstance(addr, int) or not 0x08000000 <= addr < addr + len(data) <= 0x09000000:
+                        raise ValueError("G2 Element 地址超出内部 Flash 地址范围")
+                    segments.append((addr, bytes(data)))
+            if not segments or sum(len(data) for _, data in segments) != self.payload_size:
+                raise ValueError("G2 固件缺少有效 Element 或总长度与声明不符")
+            end = 0
+            for addr, data in sorted(segments, key=lambda pair: pair[0]):
+                if addr < end:
+                    raise ValueError(f"G2 Element 写入范围重叠（地址 0x{addr:08X}）")
+                end = addr + len(data)
+            return tuple(segments)
+
+        if not self.payload or len(self.payload) != self.payload_size:
+            raise ValueError(f"{protocol} 固件镜像为空或长度与声明不符")
+        base = self.base_addr if self.base_addr is not None else 0
+        if protocol == "G1":
+            arch = G1_ARCH_MAP.get(self.g1_arch_flag if self.g1_arch_flag is not None else 0)
+            if arch is None:
+                raise ValueError(f"未知 G1 芯片标志 arch_flag={self.g1_arch_flag}")
+            if self.g1_arch_flag is not None and self.expected_pid not in (None, arch["pid"]):
+                raise ValueError("G1 芯片标志与目标 USB PID 不一致")
+            limit = arch["flash_size"] - arch["boot_size"]
+            if not isinstance(base, int) or base < 0 or base + len(self.payload) > limit:
+                raise ValueError(f"G1 写入超出应用区 0x00000..0x{limit - 1:05X}，已禁止全片擦除")
+        return ((base, bytes(self.payload)),)
+
     def to_dict(self) -> dict[str, Any]:
         """转为可 JSON 序列化的摘要字典（剔除大二进制 payload）。"""
         d: dict[str, Any] = {
@@ -121,7 +176,7 @@ class FirmwareInfo:
             d["g2_targets"] = [
                 {
                     "alt_setting": t["alt_setting"],
-                    "name": t["name"],
+                    "name": t.get("name", ""),
                     "elements": [
                         {"address": f"0x{e['address']:08X}", "size": e["size"]}
                         for e in t["elements"]
@@ -312,7 +367,7 @@ def inspect_firmware(
             el["size"] for t in dfu["targets"] for el in t["elements"]
         )
         tname = dfu["targets"][0]["name"] if dfu["targets"] else ""
-        return FirmwareInfo(
+        info = FirmwareInfo(
             protocol="G2",
             format_id="G2_DFU",
             filename=fname,
@@ -332,6 +387,12 @@ def inspect_firmware(
             payload=dfu["payload"],
             g2_targets=dfu["targets"],
         )
+        try:
+            info.flash_segments("G2")
+        except ValueError as exc:
+            info.valid = False
+            info.errors.append(str(exc))
+        return info
 
     # 2. 检测 G1 .fri 容器
     if is_fri(raw) or ext == ".fri":
@@ -356,14 +417,8 @@ def inspect_firmware(
             )
 
         arch_flag = int(fri["arch_flag"])
-        arch = G1_ARCH_MAP.get(arch_flag, G1_ARCH_MAP[0])
-        warnings: list[str] = []
-        if len(fri["payload"]) > arch["flash_size"] - arch["boot_size"]:
-            warnings.append(
-                f"镜像大小 {len(fri['payload'])}B 超出常规应用区上限 "
-                f"{arch['flash_size'] - arch['boot_size']}B，请确认设备 Flash 容量"
-            )
-        return FirmwareInfo(
+        arch = G1_ARCH_MAP.get(arch_flag, {})
+        info = FirmwareInfo(
             protocol="G1",
             format_id="G1_FRI",
             filename=fname,
@@ -372,11 +427,10 @@ def inspect_firmware(
             sha256=sha256,
             md5=fri["md5"],
             valid=True,
-            warnings=warnings,
             model_hint=fri["model"],
-            expected_vid=arch["vid"],
-            expected_pid=arch["pid"],
-            target_mcu=arch["mcu"],
+            expected_vid=arch.get("vid"),
+            expected_pid=arch.get("pid"),
+            target_mcu=arch.get("mcu", ""),
             base_addr=fri["base"],
             g1_arch_flag=arch_flag,
             from_zip=from_zip,
@@ -384,6 +438,12 @@ def inspect_firmware(
             raw_bytes=raw,
             payload=fri["payload"],
         )
+        try:
+            info.flash_segments("G1")
+        except ValueError as exc:
+            info.valid = False
+            info.errors.append(str(exc))
+        return info
 
     # 3. 检测 G3 V2.0 容器 (.bin 尾部带 AA55669977882233)
     if raw.endswith(G3_CONTAINER_MAGIC):
@@ -490,6 +550,15 @@ def _norm_model_token(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
 
 
+def valid_g3_device_id(value: str) -> bool:
+    """A1 的 32 字节字段只允许型号字符和常用分隔符，坏字节不能靠归一化消失。"""
+    return bool(
+        len(value) <= 32
+        and re.fullmatch(r"[A-Za-z0-9]+(?:[ _-]+[A-Za-z0-9]+)*", value)
+        and len(_norm_model_token(value)) >= 2
+    )
+
+
 def extract_model_stem(name: str) -> str:
     """从固件文件名或 G3 V2.0 容器内嵌名中提取精确归一化的型号主干。
 
@@ -531,7 +600,7 @@ def g3_device_id_matches_text(hw_device_id: str, target_text: str) -> bool:
     raw_hw = (hw_device_id or "").strip()
     raw_tgt = Path((target_text or "").strip()).name
     hw_norm = _norm_model_token(raw_hw)
-    if len(hw_norm) < 2 or not raw_tgt:
+    if not valid_g3_device_id(raw_hw) or not raw_tgt:
         return False
 
     tgt_stem = extract_model_stem(raw_tgt)
@@ -540,24 +609,14 @@ def g3_device_id_matches_text(hw_device_id: str, target_text: str) -> bool:
     if hw_norm == tgt_stem:
         return True
 
-    # 兼容Godox官方复合容器名（如 iT30ProSiT30SV480S_V1.07.bin）：仅匹配首部主型号且后接新词边界
-    raw_stem = re.sub(r"\.(bin|dfu|fri|zip)$", "", raw_tgt, flags=re.IGNORECASE)
-    if raw_stem.lower().startswith(raw_hw.lower()):
-        rest = raw_stem[len(raw_hw):]
-        if rest == "":
-            return True
-        if rest[0] in ("_", "-", " "):
-            # 若紧跟 _C/_N/_S/_F/_O/_L/_P 单字母卡口后缀（如 X3pro_S），则 hw='X3pro' 绝不能匹配 X3pro_S！
-            if re.match(r"^[_\-\s]+[cnsfolp](?:$|[_\-\s])", rest, flags=re.IGNORECASE):
-                return False
-            # 若紧跟版本/Zxx/app/key/中文后缀，则是合法匹配
-            if re.match(r"^[_\-\s]+(?:v\d|z\d+|app\b|key[0-9a-f]+|container\b|mask\b|[\u4e00-\u9fff])", rest, flags=re.IGNORECASE):
-                return True
-        # 针对 iT30ProS 后直接拼接 iT30S（小写 i 开头的新产品前缀）
-        if re.match(r"^iT\d", rest):
-            return True
-
-    return False
+    # 仅允许已登记的复合名。任意 iT 前缀、Z02 后的额外卡口都不能冒充匹配。
+    if hw_norm == "it30pros" and tgt_stem == "it30prosit30sv480s":
+        return True
+    return bool(
+        not re.search(r"z\d+$", hw_norm)
+        and re.fullmatch(re.escape(hw_norm) + r"z\d+", tgt_stem)
+        and re.search(r"[_ -]+z\d+(?:[_. -]|$)", raw_tgt, re.I)
+    )
 
 
 def g3_device_id_matches_firmware(hw_device_id: str, fw: FirmwareInfo) -> bool:
@@ -615,33 +674,30 @@ def check_compatibility(
         )
         return {"compatible": False, "level": "error", "reasons": reasons, "warnings": warnings}
 
-    # 2. G1 芯片型号 PID 严格匹配（ATxmega128B1 0x2FEA vs ATxmega128A1U 0x2FED）
-    if fw.protocol == "G1":
-        if fw.expected_pid is not None and dev.pid != fw.expected_pid:
-            msg = (
-                f"G1 MCU 型号不匹配：固件目标为 {fw.target_mcu} (PID 0x{fw.expected_pid:04X}, "
-                f"arch_flag={fw.g1_arch_flag})，但连接设备 PID 为 0x{dev.pid:04X}"
-            )
-            if force:
-                warnings.append(f"[强制模式] {msg}")
-            else:
-                reasons.append(msg)
+    # 2. 同代型号覆盖不能放宽 MCU、端点或写入地址边界。演练也使用实际刷写计划。
+    try:
+        segments = fw.flash_segments(fw.protocol)
+    except ValueError as exc:
+        return {"compatible": False, "level": "error", "reasons": [str(exc)], "warnings": warnings}
+    target = KNOWN_TARGETS.get((dev.vid, dev.pid))
+    if not target or target[0] != fw.protocol:
+        reasons.append(f"当前 USB VID/PID {dev.vid:04X}:{dev.pid:04X} 不是 {fw.protocol} 升级端点")
+    elif fw.expected_vid not in (None, dev.vid) or fw.expected_pid not in (None, dev.pid):
+        reasons.append(f"{fw.protocol} MCU 或 USB VID/PID 不匹配，连接设备为 {dev.vid:04X}:{dev.pid:04X}")
 
     # 2.5 G2 STM32 Flash 容量与只读 Bootloader 边界硬校验（即使 force 也不允许覆盖 Bootloader 或越界写入）
     if fw.protocol == "G2":
         layout_str = str(getattr(dev, "flash_layout", "") or "").strip()
-        if layout_str and fw.g2_targets:
+        if layout_str:
             from flasher.proto_g2 import G2ProtocolError, parse_dfuse_memory_layout, validate_g2_range_against_sectors
             sectors = parse_dfuse_memory_layout(layout_str)
-            if sectors:
-                for tgt in fw.g2_targets:
-                    for el in tgt.get("elements") or []:
-                        if el.get("size", 0) <= 0:
-                            continue
-                        try:
-                            validate_g2_range_against_sectors(sectors, el["address"], el["size"])
-                        except G2ProtocolError as exc:
-                            reasons.append(f"G2 Flash 分区安全校验失败：{exc}（设备分区表：{layout_str}）")
+            try:
+                for addr, data in segments:
+                    validate_g2_range_against_sectors(sectors, addr, len(data))
+            except G2ProtocolError as exc:
+                reasons.append(f"G2 Flash 分区安全校验失败：{exc}（设备分区表：{layout_str}）")
+        else:
+            warnings.append("尚无 G2 分区表，实际擦除前必须从设备读取并校验")
         if not reasons:
             warnings.append(
                 "G2 STM32 DFU 底层协议不上报具体机型/卡口，请务必核对机身型号与卡口一致后再刷写"
@@ -653,9 +709,9 @@ def check_compatibility(
         dev_id = (getattr(dev, "g3_device_id", "") or "").strip()
 
         if dev_is_v2:
-            if not dev_id:
+            if not valid_g3_device_id(dev_id):
                 reasons.append("G3 V2.0 设备未返回有效型号 ID，请重新扫描设备")
-            elif expected_g3_v2 is False and not force:
+            elif expected_g3_v2 is False:
                 reasons.append(
                     f"硬件协议代次冲突：当前连接的硬件为 G3 V2.0 设备（硬件直报 ID: '{dev_id or '未知'}'），"
                     f"但所选目标机型属于 G3 Legacy 系列（'{fw.filename}'），严禁跨代混刷！"
@@ -689,26 +745,22 @@ def check_compatibility(
                             "请核对型号无误后打包 V2.0 容器或勾选强制刷写。"
                         )
         else:
+            if dev_id:
+                reasons.append("G3 协议与已记录的型号 ID 冲突，请重新扫描设备")
+            if fw.payload_size > G3_LEGACY_MAX_BLOCKS * G3_BLOCK_SIZE:
+                reasons.append("G3 Legacy 固件超过 4096 块（4 MiB），无法编码块号")
             if expected_g3_v2 is True:
-                msg = (
+                reasons.append(
                     f"G3 V2.0 握手未通过：目标机型 '{fw.filename}' 为原生 G3 V2.0 硬件，"
                     "但当前连接的 USB 设备表现为 G3 Legacy（未回复 0xA1 型号 ID）。"
                     "这通常意味着错插了 G3 Legacy 机型，或设备刚接入握手未就绪；已禁止降级写入以防变砖！"
                 )
-                if force:
-                    warnings.append(f"[强制模式] {msg}")
-                else:
-                    reasons.append(msg)
             elif fw.g3_is_v2_container:
-                msg = (
+                reasons.append(
                     f"固件 '{fw.filename}' 带有 G3 V2.0 容器（内嵌名 '{fw.g3_container_name}'），"
                     "但当前设备未响应 V2.0 握手（表现为 G3 Legacy）。"
-                    "若当前实际插的是 V2.0 设备，降级按 Legacy 写入会导致变砖！请重新插拔扫描，或确认确为 Legacy 设备再勾选「强制同代写入」。"
+                    "已禁止降级擦写，请重新插拔扫描并核对设备。"
                 )
-                if force:
-                    warnings.append(f"[强制模式] {msg}（已剥离容器尾部写入 {fw.payload_size}B 净 payload）")
-                else:
-                    reasons.append(msg)
             else:
                 warnings.append(
                     "G3 Legacy 设备底层协议不校验设备型号，请务必确认所选固件与当前机身型号及卡口完全一致"

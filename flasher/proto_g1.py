@@ -24,7 +24,7 @@ import time
 from typing import Callable
 
 from flasher.firmware_probe import FirmwareInfo
-from flasher.usb_transport import DfuControlTransport, TransportError, usb_step
+from flasher.usb_transport import DeviceDisconnected, DfuControlTransport, TransportError, usb_step
 
 # 标准 USB DFU 1.1 请求码
 DFU_DETACH = 0x00
@@ -40,6 +40,7 @@ STATE_DFU_IDLE = 2
 STATE_DFU_DNLOAD_SYNC = 3
 STATE_DFU_DNBUSY = 4
 STATE_DFU_DNLOAD_IDLE = 5
+STATE_DFU_UPLOAD_IDLE = 9
 STATE_DFU_ERROR = 10
 
 # XMEGA DFU 16 字节尾部校验结构（实测帧格式）
@@ -62,7 +63,7 @@ def build_xmega_flash_packet(start_addr_16: int, chunk: bytes) -> bytes:
     if not (1 <= len(chunk) <= MAX_BLOCK_SIZE):
         raise ValueError(f"G1 写块长度必须在 1..{MAX_BLOCK_SIZE} 之间，实际 {len(chunk)}")
     end_addr_16 = start_addr_16 + len(chunk) - 1
-    if end_addr_16 > 0xFFFF:
+    if start_addr_16 < 0 or end_addr_16 > 0xFFFF:
         raise ValueError(
             f"G1 写块不得跨 64KB 页边界（start=0x{start_addr_16:04X}, len={len(chunk)}）"
         )
@@ -80,12 +81,14 @@ def build_xmega_flash_packet(start_addr_16: int, chunk: bytes) -> bytes:
 
 def build_xmega_select_page(page: int) -> bytes:
     """构造 XMEGA 5 字节切页命令。"""
+    if not 0 <= page <= 0xFFFF:
+        raise ValueError("G1 页号超出 16 位范围")
     return bytes([0x06, 0x03, 0x01, (page >> 8) & 0xFF, page & 0xFF])
 
 
 def build_xmega_select_memory_unit(unit: int = 0) -> bytes:
     """构造 XMEGA 4 字节选择存储单元命令（unit=0 为 Flash）。"""
-    return bytes([0x06, 0x03, 0x00, unit & 0xFF])
+    return bytes([0x06, 0x03, 0x00, unit])
 
 
 def build_xmega_erase_chip() -> bytes:
@@ -95,6 +98,8 @@ def build_xmega_erase_chip() -> bytes:
 
 def build_xmega_read_cmd(start_addr_16: int, length: int) -> bytes:
     """构造 XMEGA Flash 回读准备命令。"""
+    if not 1 <= length <= MAX_BLOCK_SIZE or not 0 <= start_addr_16 <= 0x10000 - length:
+        raise ValueError("G1 回读长度必须为 1..1024 字节且不得跨 64KB 页")
     end_addr_16 = start_addr_16 + length - 1
     return bytes([
         0x03,
@@ -135,8 +140,8 @@ class G1Flasher:
     def get_status(self, *, timeout_ms: int = 5000) -> tuple[int, int, int]:
         """返回 (bStatus, bwPollTimeout_ms, bState)。"""
         raw = self.tx.control_in(0xA1, DFU_GETSTATUS, 0, self.interface, 6, timeout_ms=timeout_ms)
-        if len(raw) < 6:
-            raise G1ProtocolError(f"DFU_GETSTATUS 返回长度不足: {len(raw)}B")
+        if len(raw) != 6:
+            raise G1ProtocolError(f"DFU_GETSTATUS 返回长度异常: {len(raw)}B")
         b_status = raw[0]
         poll_ms = raw[1] | (raw[2] << 8) | (raw[3] << 16)
         b_state = raw[4]
@@ -151,13 +156,18 @@ class G1Flasher:
     def make_idle(self) -> None:
         """确保 Bootloader 处于 dfuIDLE 状态（对齐 dfu_make_idle）。"""
         for _ in range(5):
-            status, _poll, state = self.get_status()
+            status, poll, state = self.get_status()
             if state == STATE_DFU_IDLE and status == 0:
                 return
-            if state == STATE_DFU_ERROR or status != 0:
+            if state in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY):
+                # 重新连接后上次擦除可能仍在进行，不能直接 ABORT 或重发擦除。
+                self._wait_dnload_done("恢复就绪", 20, erasing=True, first=(status, poll, state))
+            elif state == STATE_DFU_ERROR:
                 self.clr_status()
-            else:
+            elif status == 0 and state in (STATE_DFU_DNLOAD_IDLE, STATE_DFU_UPLOAD_IDLE):
                 self.abort()
+            else:
+                raise G1ProtocolError(f"G1 初始化失败（bStatus={status}, bState={state}）")
         status, _poll, state = self.get_status()
         if state != STATE_DFU_IDLE or status != 0:
             raise G1ProtocolError(f"无法使 G1 设备进入 dfuIDLE（state={state}, status={status}）")
@@ -170,50 +180,42 @@ class G1Flasher:
         self.dnload(build_xmega_select_page(page))
         self._wait_dnload_done(f"切换 64KB 页 {page}")
 
-    def _wait_dnload_done(self, action: str, timeout_sec: float = 15.0) -> None:
-        # 部分设备会连续返回 BUSY，不能将 status=0 当作已写入。
-        deadline = time.monotonic() + timeout_sec
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise G1ProtocolError(f"G1 {action} 等待就绪超时")
-            status, poll_ms, state = self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
-            if status == 0 and state in (STATE_DFU_IDLE, STATE_DFU_DNLOAD_IDLE):
-                return
-            if status == 0 and state == STATE_DFU_DNBUSY:
-                time.sleep(min(max(0.005, poll_ms / 1000), max(0, deadline - time.monotonic())))
-                continue
-            if state == STATE_DFU_ERROR:
-                self.clr_status()
-            raise G1ProtocolError(f"{action} 失败（bStatus={status}, bState={state}）")
-
-    def erase_chip(self, *, timeout_sec: float = 20.0, poll_sleep: float = 0.1) -> None:
-        """执行全片擦除并轮询至完成。"""
-        self.dnload(build_xmega_erase_chip(), timeout_ms=5000)
+    def _wait_dnload_done(
+        self, action: str, timeout_sec: float = 15.0, *, erasing: bool = False,
+        poll_sleep: float = 0.005, first: tuple[int, int, int] | None = None,
+    ) -> None:
+        """FLIP 可能返回多次 SYNC(3) 和 BUSY(4)。只有擦除期间允许忙状态码 9。"""
         deadline = time.monotonic() + timeout_sec
         err_retries = 0
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise G1ProtocolError("G1 全片擦除轮询超时")
+                raise G1ProtocolError(f"G1 {action} 等待就绪超时")
             try:
-                status, poll_ms, state = self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
-            except TransportError as exc:
+                status, poll_ms, state = first or self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
+                first = None
+            except DeviceDisconnected:
+                raise
+            except TransportError:
                 err_retries += 1
-                if err_retries > 10 or time.monotonic() > deadline:
-                    raise G1ProtocolError(f"G1 全片擦除轮询超时：{exc}") from exc
-                time.sleep(poll_sleep)
+                if not erasing or err_retries > 10 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(min(max(0.005, poll_sleep), max(0, deadline - time.monotonic())))
                 continue
 
             if status == 0 and state in (STATE_DFU_IDLE, STATE_DFU_DNLOAD_IDLE):
                 return
-            # 擦除进行中：bStatus==9 (errUNKNOWN) & bState==4 (dfuDNBUSY) 需继续等待
-            if state == STATE_DFU_DNBUSY and status in (0, 9):
-                time.sleep(min(max(poll_sleep, poll_ms / 1000), max(0, deadline - time.monotonic())))
+            if state in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY) and (status == 0 or (erasing and status == 9)):
+                time.sleep(min(max(0.005, poll_sleep, poll_ms / 1000), max(0, deadline - time.monotonic())))
                 continue
             if state == STATE_DFU_ERROR:
                 self.clr_status()
-            raise G1ProtocolError(f"G1 全片擦除失败（bStatus={status}, bState={state}）")
+            raise G1ProtocolError(f"G1 {action} 失败（bStatus={status}, bState={state}）")
+
+    def erase_chip(self, *, timeout_sec: float = 20.0, poll_sleep: float = 0.1) -> None:
+        """擦除只发一次，短暂失去响应时只重查状态。"""
+        self.dnload(build_xmega_erase_chip(), timeout_ms=5000)
+        self._wait_dnload_done("全片擦除", timeout_sec, erasing=True, poll_sleep=poll_sleep)
 
     def start_app(self) -> None:
         """发送启动应用命令并触发复位。"""
@@ -221,7 +223,7 @@ class G1Flasher:
         try:
             # 紧跟 0 字节 DNLOAD 触发设备复位，期间 USB 可能立即断开，属正常现象
             self.dnload(b"", timeout_ms=2000)
-        except TransportError:
+        except DeviceDisconnected:
             pass
 
     def flash(
@@ -233,24 +235,24 @@ class G1Flasher:
         cancel_check: Callable[[], bool] | None = None,
     ) -> dict[str, int]:
         """执行完整的 G1 刷写流程。"""
-        payload = fw.payload
-        base = fw.base_addr or 0
+        try:
+            ((base, payload),) = fw.flash_segments("G1")
+        except ValueError as exc:
+            raise G1ProtocolError(str(exc)) from exc
         total = len(payload)
-        if total == 0:
-            raise G1ProtocolError("G1 固件镜像为空")
 
         def report(stage: str, done: int, tot: int, msg: str) -> None:
             if progress_cb:
                 progress_cb(stage, done, tot, msg)
 
         report("init", 0, total, "初始化 G1 Atmel XMEGA DFU 状态机")
-        self.make_idle()
-        self.select_memory_unit(0)
-
-        if cancel_check and cancel_check():
-            raise G1ProtocolError("刷写已在擦除前取消")
+        with usb_step("G1 初始化"):
+            self.make_idle()
+            self.select_memory_unit(0)
 
         report("erase", 0, total, "正在全片擦除 ATxmega Flash...")
+        if cancel_check and cancel_check():
+            raise G1ProtocolError("刷写已在擦除前取消")
         with usb_step("G1 全片擦除"):
             self.erase_chip()
         report("erase", 0, total, "Flash 擦除完成")
@@ -268,7 +270,8 @@ class G1Flasher:
             page = abs_addr >> 16
             offset_16 = abs_addr & 0xFFFF
             if page != cur_page:
-                self.select_page(page)
+                with usb_step(f"G1 写入前切换页 {page}"):
+                    self.select_page(page)
                 cur_page = page
 
             # 限制单块不超过 1024B 且不跨 64KB 页
@@ -296,11 +299,14 @@ class G1Flasher:
             report("verify", 0, total, "开始回读 G1 Flash")
             cur_page = -1
             while verified < total:
+                if cancel_check and cancel_check():
+                    raise G1ProtocolError("用户中止了 G1 回读校验，未启动应用，请重新完整刷入")
                 abs_addr = base + verified
                 page = abs_addr >> 16
                 offset_16 = abs_addr & 0xFFFF
                 if page != cur_page:
-                    self.select_page(page)
+                    with usb_step(f"G1 回读前切换页 {page}"):
+                        self.select_page(page)
                     cur_page = page
 
                 room_in_page = 0x10000 - offset_16
@@ -317,6 +323,9 @@ class G1Flasher:
                 report("verify", verified, total, f"正在回读校验 ({verified}/{total} 字节)")
 
         report("reset", total, total, "刷写完成，正在重启设备进入应用固件")
-        self.start_app()
+        if cancel_check and cancel_check():
+            raise G1ProtocolError("用户中止了 G1 刷写，未启动应用")
+        with usb_step("G1 启动应用"):
+            self.start_app()
         report("done", total, total, "G1 刷写成功")
         return {"bytes_written": written, "blocks": block_count, "verified": verified}

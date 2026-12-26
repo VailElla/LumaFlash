@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wt
+import errno
 import hashlib
 import os
 import re
@@ -49,6 +50,23 @@ class TransportError(RuntimeError):
     """USB 底层打开或收发错误。"""
 
 
+class DeviceDisconnected(TransportError):
+    """后端已确认设备消失。仅在最后的应用跳转阶段可以视作预期复位。"""
+
+
+def _transfer_error(message: str, cause: Exception | int) -> TransportError:
+    # Win32 ERROR_DEVICE_NOT_CONNECTED / ERROR_NO_SUCH_DEVICE，libusb NO_DEVICE。
+    winerror = cause if isinstance(cause, int) else getattr(cause, "winerror", None)
+    if (isinstance(cause, DeviceDisconnected) or winerror in (1167, 433)
+            or getattr(cause, "errno", None) in (errno.ENODEV, errno.ENXIO)
+            or getattr(cause, "backend_error_code", None) == -4):
+        return DeviceDisconnected(message)
+    return TransportError(message)
+
+
+RECONNECT_HINT = "请重新连接并扫描，核对设备后从头完整刷入"
+
+
 @contextmanager
 def usb_step(label: str):
     """保留失败的具体 USB 操作及等待时长。写入结果不明时不重发。"""
@@ -56,7 +74,10 @@ def usb_step(label: str):
     try:
         yield
     except (TransportError, OSError) as exc:
-        raise TransportError(f"{label}（耗时 {time.monotonic() - started:.3f}s）：{exc}") from exc
+        message = f"{label}（耗时 {time.monotonic() - started:.3f}s）：{exc}"
+        if RECONNECT_HINT not in message:
+            message += f"。{RECONNECT_HINT}"
+        raise _transfer_error(message, exc) from exc
 
 
 @dataclass
@@ -169,67 +190,65 @@ class DfuControlTransport(ABC):
     def get_string_descriptor(self, index: int, lang_id: int = 0x0409) -> str:
         """读取 USB 字符串描述符（默认走标准 GET_DESCRIPTOR 控制请求）。"""
         raw = self.control_in(0x80, 0x06, (0x03 << 8) | (index & 0xFF), lang_id, 255, timeout_ms=2000)
-        if len(raw) < 2 or raw[1] != 0x03:
+        if len(raw) < 2 or raw[1] != 0x03 or not 2 <= raw[0] <= len(raw) or raw[0] % 2:
             return ""
-        n = min(len(raw), raw[0])
-        return raw[2:n].decode("utf-16-le", errors="ignore").rstrip("\x00")
+        try:
+            return raw[2:raw[0]].decode("utf-16-le").rstrip("\x00")
+        except UnicodeDecodeError:
+            return ""
 
     def checked_dnload(self, request: int, value: int, interface: int, data: bytes, timeout_ms: int) -> int:
+        if not 0 <= value <= 0xFFFF or len(data) > 0xFFFF:
+            raise TransportError("DFU 块号或传输长度超出 USB 控制请求的 16 位范围")
         sent = self.control_out(0x21, request, value, interface, data, timeout_ms=timeout_ms)
         if sent != len(data):
             raise TransportError(f"DFU 短写（实际 {sent}/{len(data)} 字节），已停止传输")
         return sent
 
-    def get_dfu_transfer_size(self) -> int:
-        """尝试从配置描述符里的 DFU Functional Descriptor (type 0x21) 解析 wTransferSize。"""
-        try:
-            hdr = self.control_in(0x80, 0x06, 0x0200, 0, 9, timeout_ms=1500)
-            if len(hdr) < 4 or hdr[1] != 0x02:
-                return 2048
-            total_len = struct.unpack_from("<H", hdr, 2)[0]
-            cfg = self.control_in(0x80, 0x06, 0x0200, 0, min(total_len, 512), timeout_ms=1500)
-            pos = 0
-            while pos + 2 <= len(cfg):
-                blen = cfg[pos]
-                btype = cfg[pos + 1]
-                if blen < 2 or pos + blen > len(cfg):
-                    break
-                if btype == 0x21 and blen >= 7:
-                    return struct.unpack_from("<H", cfg, pos + 5)[0]
-                pos += blen
-        except TransportError:
-            pass
-        return 2048
+    def _dfu_descriptors(self, alt_setting: int = 0, interface: int = 0) -> tuple[int | None, int]:
+        """只解析目标 DFU 接口。HID 也使用 0x21，不能把它当作 DFU 步长。"""
+        hdr = self.control_in(0x80, 0x06, 0x0200, 0, 9, timeout_ms=1500)
+        if len(hdr) != 9 or hdr[:2] != b"\x09\x02":
+            return None, 0
+        total = struct.unpack_from("<H", hdr, 2)[0]
+        if total < 9:
+            return None, 0
+        cfg = self.control_in(0x80, 0x06, 0x0200, 0, total, timeout_ms=1500)
+        if len(cfg) != total or cfg[:9] != hdr:
+            return None, 0
+        pos, size = 9, 0
+        is_dfu = False
+        index = None
+        while pos < total:
+            if pos + 2 > total:
+                return None, 0
+            length, kind = cfg[pos:pos + 2]
+            if length < 2 or pos + length > total:
+                return None, 0
+            if kind == 0x04:
+                if length < 9:
+                    return None, 0
+                # bInterfaceProtocol=1 仍是运行态，不能按升级端点处理。
+                is_dfu = cfg[pos + 2] == interface and cfg[pos + 5:pos + 8] == b"\xfe\x01\x02"
+                if is_dfu and cfg[pos + 3] == alt_setting:
+                    index = cfg[pos + 8] or None
+            elif is_dfu and kind == 0x21:
+                if length < 7:
+                    return None, 0
+                # ST 的多个 AltSetting 可以共用末尾的一个 DFU 功能描述符。
+                stride = struct.unpack_from("<H", cfg, pos + 5)[0]
+                if not stride or (size and size != stride):
+                    return None, 0
+                size = stride
+            pos += length
+        return index, size
 
-    def get_dfu_interface_string_index(self, alt_setting: int = 0) -> int | None:
-        """从配置描述符里的 Interface Descriptor (type 0x04) 提取对应 AltSetting 的 iInterface 字符串索引。"""
-        try:
-            hdr = self.control_in(0x80, 0x06, 0x0200, 0, 9, timeout_ms=1500)
-            if len(hdr) < 4 or hdr[1] != 0x02:
-                return None
-            total_len = struct.unpack_from("<H", hdr, 2)[0]
-            cfg = self.control_in(0x80, 0x06, 0x0200, 0, min(total_len, 512), timeout_ms=1500)
-            pos = 0
-            fallback: int | None = None
-            while pos + 2 <= len(cfg):
-                blen = cfg[pos]
-                btype = cfg[pos + 1]
-                if blen < 2 or pos + blen > len(cfg):
-                    break
-                if btype == 0x04 and blen >= 9:
-                    b_alt = cfg[pos + 3]
-                    b_cls = cfg[pos + 5]
-                    b_sub = cfg[pos + 6]
-                    i_iface = cfg[pos + 8]
-                    if b_alt == alt_setting and i_iface > 0:
-                        if b_cls == 0xFE and b_sub == 0x01:
-                            return int(i_iface)
-                        if fallback is None:
-                            fallback = int(i_iface)
-                pos += blen
-            return fallback
-        except TransportError:
-            return None
+    def get_dfu_transfer_size(self, interface: int = 0) -> int:
+        """无法确认步长时返回 0，避免在写入时按猜测的块大小寻址。"""
+        return self._dfu_descriptors(interface=interface)[1]
+
+    def get_dfu_interface_string_index(self, alt_setting: int = 0, interface: int = 0) -> int | None:
+        return self._dfu_descriptors(alt_setting, interface)[0]
 
     @abstractmethod
     def close(self) -> None:
@@ -464,6 +483,8 @@ if sys.platform == "win32":
             dll.WinUsb_Initialize.restype = wt.BOOL
             dll.WinUsb_Free.argtypes = [ctypes.c_void_p]
             dll.WinUsb_Free.restype = wt.BOOL
+            dll.WinUsb_GetCurrentAlternateSetting.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ubyte)]
+            dll.WinUsb_GetCurrentAlternateSetting.restype = wt.BOOL
             dll.WinUsb_ControlTransfer.argtypes = [
                 ctypes.c_void_p, WINUSB_SETUP_PACKET, ctypes.c_void_p,
                 wt.ULONG, ctypes.POINTER(wt.ULONG), ctypes.POINTER(OVERLAPPED)
@@ -476,7 +497,7 @@ if sys.platform == "win32":
             _winusb_dll = dll
         return _winusb_dll
 
-    def _enum_interface_paths(class_guid: GUID) -> list[tuple[str, str, str]]:
+    def _enum_interface_paths(class_guid: GUID, *, instance: int | None = None) -> list[tuple[str, str, str]]:
         """枚举指定设备接口 GUID 下的全部现存设备路径，返回 [(path, service, desc), ...]。"""
         hinfo = _setupapi.SetupDiGetClassDevsW(
             ctypes.byref(class_guid), None, None, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
@@ -509,6 +530,8 @@ if sys.platform == "win32":
                 if not _setupapi.SetupDiGetDeviceInterfaceDetailW(
                     hinfo, ctypes.byref(if_data), buf, req_size.value, None, ctypes.byref(dev_data)
                 ):
+                    continue
+                if instance is not None and dev_data.DevInst != instance:
                     continue
                 path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
                 service = _get_dev_reg_str(hinfo, dev_data, SPDRP_SERVICE)
@@ -563,12 +586,6 @@ if sys.platform == "win32":
             _advapi32.RegCloseKey(hkey)
         return guids
 
-    def _parse_vid_pid(text: str) -> tuple[int, int] | None:
-        m = re.search(r"VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})", text, re.IGNORECASE)
-        if not m:
-            return None
-        return int(m.group(1), 16), int(m.group(2), 16)
-
     class WinHidTransport(HidTransport):
         """Windows 原生免驱 HID 传输实现（基于 Overlapped I/O，精确支持读写超时）。"""
 
@@ -589,6 +606,9 @@ if sys.platform == "win32":
             self._handle = h
             self._ev_read = _kernel32.CreateEventW(None, True, False, None)
             self._ev_write = _kernel32.CreateEventW(None, True, False, None)
+            if not self._ev_read or not self._ev_write:
+                self.close()
+                raise TransportError("无法创建 Windows HID 读写事件")
 
         def write_report(self, data: bytes) -> int:
             if not self._handle:
@@ -604,7 +624,7 @@ if sys.platform == "win32":
             if not ok:
                 err = ctypes.get_last_error()
                 if err != ERROR_IO_PENDING:
-                    raise TransportError(f"HID 写入失败，Win32 错误码 {err}")
+                    raise _transfer_error(f"HID 写入失败，Win32 错误码 {err}", err)
                 wres = _kernel32.WaitForSingleObject(self._ev_write, 3000)
                 if wres != WAIT_OBJECT_0:
                     _kernel32.CancelIo(self._handle)
@@ -615,7 +635,7 @@ if sys.platform == "win32":
                     self._handle, ctypes.byref(ov), ctypes.byref(written), False
                 ):
                     err = ctypes.get_last_error()
-                    raise TransportError(f"HID 写入完成查询失败，Win32 错误码 {err}")
+                    raise _transfer_error(f"HID 写入完成查询失败，Win32 错误码 {err}", err)
             return int(written.value)
 
         def read_report(self, timeout_ms: int = 1000) -> bytes:
@@ -632,7 +652,7 @@ if sys.platform == "win32":
             if not ok:
                 err = ctypes.get_last_error()
                 if err != ERROR_IO_PENDING:
-                    raise TransportError(f"HID 读取失败，Win32 错误码 {err}")
+                    raise _transfer_error(f"HID 读取失败，Win32 错误码 {err}", err)
                 wres = _kernel32.WaitForSingleObject(self._ev_read, max(1, int(timeout_ms)))
                 if wres == WAIT_TIMEOUT:
                     _kernel32.CancelIo(self._handle)
@@ -641,6 +661,10 @@ if sys.platform == "win32":
                     )
                     if ok2 and nread.value > 0:
                         return buf.raw[: nread.value]
+                    if not ok2:
+                        err = ctypes.get_last_error()
+                        if err != 995:  # ERROR_OPERATION_ABORTED 是取消超时读取的正常结果
+                            raise _transfer_error(f"HID 读取失败，Win32 错误码 {err}", err)
                     return b""
                 if wres != WAIT_OBJECT_0:
                     _kernel32.CancelIo(self._handle)
@@ -650,7 +674,7 @@ if sys.platform == "win32":
                     self._handle, ctypes.byref(ov), ctypes.byref(nread), False
                 ):
                     err = ctypes.get_last_error()
-                    raise TransportError(f"HID 读取完成查询失败，Win32 错误码 {err}")
+                    raise _transfer_error(f"HID 读取完成查询失败，Win32 错误码 {err}", err)
             return buf.raw[: nread.value]
 
         def close(self) -> None:
@@ -685,6 +709,11 @@ if sys.platform == "win32":
                 _kernel32.CloseHandle(h)
                 self._file = None
                 raise TransportError(f"WinUsb_Initialize 失败，Win32 错误码 {err}")
+            if _parse_vid_pid(path) == (G2_VID, G2_PID):
+                alt = ctypes.c_ubyte()
+                if not self._winusb.WinUsb_GetCurrentAlternateSetting(self._iface, ctypes.byref(alt)) or alt.value:
+                    self.close()
+                    raise TransportError("无法确认 WinUSB 当前为 G2 内部 Flash（AltSetting 0），请重新连接")
             self._timeout_ms = -1
             self._set_timeout(5000)
 
@@ -718,7 +747,7 @@ if sys.platform == "win32":
             )
             if not ok:
                 err = ctypes.get_last_error()
-                raise TransportError(f"WinUSB Control OUT 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"WinUSB Control OUT 失败（req=0x{b_request:02X}, err={err}）", err)
             return int(xfer.value)
 
         def control_in(
@@ -742,7 +771,7 @@ if sys.platform == "win32":
             )
             if not ok:
                 err = ctypes.get_last_error()
-                raise TransportError(f"WinUSB Control IN 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"WinUSB Control IN 失败（req=0x{b_request:02X}, err={err}）", err)
             return buf.raw[: xfer.value]
 
         def close(self) -> None:
@@ -811,10 +840,17 @@ if sys.platform == "win32":
                 raise TransportError(f"无法打开 STTub30 设备 ({path}), Win32 错误码 {err}")
             self._handle = h
             self._ev = _kernel32.CreateEventW(None, True, False, None) if self._overlapped else None
+            if self._overlapped and not self._ev:
+                self.close()
+                raise TransportError("无法创建 STTub30 读写事件")
             self._driver_timeout_ms = -1
             self._set_driver_timeout(5000)
             # 选择 Configuration 0 / Interface 0 / AltSetting 0（Internal Flash）
-            self._select_interface(0, 0, 0)
+            try:
+                self._select_interface(0, 0, 0)
+            except TransportError:
+                self.close()
+                raise
 
         def _ioctl(
             self,
@@ -852,14 +888,15 @@ if sys.platform == "win32":
                 wres = _kernel32.WaitForSingleObject(self._ev, wait_ms)
                 if wres == WAIT_TIMEOUT:
                     _kernel32.CancelIo(self._handle)
-                    # 短暂等待驱动回收被取消的 IRP
-                    _kernel32.WaitForSingleObject(self._ev, 250)
+                    # 系统释放 OVERLAPPED 和缓冲区前，不能返回或启动下一次读写。
+                    _kernel32.GetOverlappedResult(self._handle, ctypes.byref(ov), ctypes.byref(ret), True)
                     raise TransportError(
                         f"STTub30 {op_desc} 超时（{wait_ms}ms 内设备无响应；请检查是否已拆下电池并关机、"
                         f"使用 USB-A 转 Type-C 数据线直插后置 USB 2.0 口，或用 Zadig 将 DFU 驱动切至 WinUSB）"
                     )
                 if wres != WAIT_OBJECT_0:
                     _kernel32.CancelIo(self._handle)
+                    _kernel32.GetOverlappedResult(self._handle, ctypes.byref(ov), ctypes.byref(ret), True)
                     return False, b"", int(wres)
                 if not _kernel32.GetOverlappedResult(self._handle, ctypes.byref(ov), ctypes.byref(ret), False):
                     return False, b"", int(ctypes.get_last_error())
@@ -883,16 +920,15 @@ if sys.platform == "win32":
                 pass
 
         def _select_interface(self, cfg_idx: int, iface_idx: int, alt_idx: int) -> None:
-            try:
-                self._ioctl(
-                    self.IOCTL_SELECT_INTERFACE,
-                    bytes([cfg_idx & 0xFF, iface_idx & 0xFF, alt_idx & 0xFF]),
-                    0,
-                    timeout_ms=2000,
-                    op_desc="PU_CONFIG",
-                )
-            except TransportError:
-                pass
+            ok, _, err = self._ioctl(
+                self.IOCTL_SELECT_INTERFACE,
+                bytes([cfg_idx, iface_idx, alt_idx]),
+                0,
+                timeout_ms=2000,
+                op_desc="PU_CONFIG",
+            )
+            if not ok:
+                raise _transfer_error(f"STTub30 无法选择内部 Flash 接口（err={err}）", err)
 
         @classmethod
         def _urb_function_from_bmreq(cls, bm_request_type: int) -> int:
@@ -956,7 +992,7 @@ if sys.platform == "win32":
                 op_desc=f"Control OUT (req=0x{b_request:02X})",
             )
             if not ok:
-                raise TransportError(f"STTub30 Control OUT 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"STTub30 Control OUT 失败（req=0x{b_request:02X}, err={err}）", err)
             return len(data)
 
         def control_in(
@@ -984,7 +1020,7 @@ if sys.platform == "win32":
                         op_desc="PU_GET_DEVICE_DESCRIPTOR",
                     )
                     if not ok:
-                        raise TransportError(f"STTub30 GET_DEVICE_DESCRIPTOR 失败 (err={err})")
+                        raise _transfer_error(f"STTub30 GET_DEVICE_DESCRIPTOR 失败 (err={err})", err)
                     return raw[:length]
                 if desc_type == 0x02:
                     # STDevice.cpp: PU_GET_CONFIG_DESCRIPTOR (0x222004), 输入 1 字节 config_idx
@@ -996,7 +1032,7 @@ if sys.platform == "win32":
                         op_desc="PU_GET_CONFIG_DESCRIPTOR",
                     )
                     if not ok:
-                        raise TransportError(f"STTub30 GET_CONFIG_DESCRIPTOR 失败 (err={err})")
+                        raise _transfer_error(f"STTub30 GET_CONFIG_DESCRIPTOR 失败 (err={err})", err)
                     return raw[:length]
 
             self._set_driver_timeout(timeout_ms)
@@ -1009,7 +1045,7 @@ if sys.platform == "win32":
                 op_desc=f"Control IN (req=0x{b_request:02X})",
             )
             if not ok:
-                raise TransportError(f"STTub30 Control IN 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"STTub30 Control IN 失败（req=0x{b_request:02X}, err={err}）", err)
             return raw
 
         def get_string_descriptor(self, index: int, lang_id: int = 0x0409) -> str:
@@ -1029,9 +1065,13 @@ if sys.platform == "win32":
                 if not ok or len(raw) <= 2:
                     continue
                 if raw[1] == 0x03:
-                    text = raw[2 : min(len(raw), raw[0])].decode("utf-16-le", errors="ignore").rstrip("\x00")
-                else:
-                    text = raw.decode("utf-16-le", errors="ignore").rstrip("\x00")
+                    if not 2 <= raw[0] <= len(raw) or raw[0] % 2:
+                        continue
+                    raw = raw[2:raw[0]]
+                try:
+                    text = raw.decode("utf-16-le").rstrip("\x00")
+                except UnicodeDecodeError:
+                    continue
                 if text:
                     return text
             return ""
@@ -1063,7 +1103,7 @@ if sys.platform == "win32":
         IOCTL_VENDOR_WRITE = 0x00222030
         IOCTL_VENDOR_READ = 0x00222034
 
-        def __init__(self, path: str, *, interface: int = 0):
+        def __init__(self, path: str, *, interface: int = 0, expected: tuple[int, int] | None = None):
             self.path = path
             self.interface = interface
             h = _kernel32.CreateFileW(
@@ -1080,12 +1120,19 @@ if sys.platform == "win32":
                 raise TransportError(f"无法打开 libusb0 设备 ({path}), Win32 错误码 {err}")
             self._handle = h
             self._claimed = False
+            # libusb0-NNNN 是可复用的数字槽位。打开后的同一句柄必须再次匹配目标。
+            if expected is not None and _libusb0_vid_pid(h) != expected:
+                self.close()
+                raise TransportError("libusb0 设备已更换或无法核验 VID/PID，请重新扫描")
             # SetConfiguration(1) + ClaimInterface(0)
             self._simple_ioctl(self.IOCTL_SET_CONFIG, struct.pack("<II", 5000, 1) + b"\x00" * 16)
             if self._simple_ioctl(
                 self.IOCTL_CLAIM_INTERFACE, struct.pack("<II", 5000, interface) + b"\x00" * 16
             ):
                 self._claimed = True
+            else:
+                self.close()
+                raise TransportError("无法独占 libusb0 DFU 接口，请关闭其他升级程序并重新扫描")
 
         def _simple_ioctl(self, code: int, req24: bytes) -> bool:
             in_buf = ctypes.create_string_buffer(req24, len(req24))
@@ -1132,7 +1179,7 @@ if sys.platform == "win32":
             )
             if not ok:
                 err = ctypes.get_last_error()
-                raise TransportError(f"libusb0 Control OUT 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"libusb0 Control OUT 失败（req=0x{b_request:02X}, err={err}）", err)
             return len(data)
 
         def control_in(
@@ -1171,7 +1218,7 @@ if sys.platform == "win32":
             )
             if not ok:
                 err = ctypes.get_last_error()
-                raise TransportError(f"libusb0 Control IN 失败（req=0x{b_request:02X}, err={err}）")
+                raise _transfer_error(f"libusb0 Control IN 失败（req=0x{b_request:02X}, err={err}）", err)
             return out_buf.raw[: ret.value]
 
         def close(self) -> None:
@@ -1185,8 +1232,20 @@ if sys.platform == "win32":
                 _kernel32.CloseHandle(self._handle)
                 self._handle = None
 
+    def _libusb0_vid_pid(handle: Any) -> tuple[int, int] | None:
+        req = ctypes.create_string_buffer(struct.pack("<IIIIII", 1000, 1, 0, 0, 0, 0), 24)
+        descriptor = ctypes.create_string_buffer(18)
+        ret = wt.DWORD(0)
+        if _kernel32.DeviceIoControl(
+            handle, WinLibusb0Transport.IOCTL_GET_DESCRIPTOR,
+            req, 24, descriptor, 18, ctypes.byref(ret), None
+        ) and ret.value == 18 and descriptor.raw[:2] == b"\x12\x01":
+            return struct.unpack_from("<HH", descriptor.raw, 8)
+        return None
+
     def _find_libusb0_symbolic_path(vid: int, pid: int) -> str | None:
-        """扫描原版 libusb0-0001..0064 符号链接，返回匹配 VID/PID 的设备路径。"""
+        """数字槽不含设备实例信息。多台同 VID/PID 设备时不按枚举次序代选。"""
+        match = None
         for i in range(1, 65):
             path = f"\\\\.\\libusb0-{i:04d}"
             h = _kernel32.CreateFileW(
@@ -1196,21 +1255,13 @@ if sys.platform == "win32":
             if not h or h == INVALID_HANDLE_VALUE:
                 continue
             try:
-                # IOCTL_GET_DESCRIPTOR(Device=1, idx=0, lang=0)
-                req = struct.pack("<IIIIII", 1000, 1, 0, 0, 0, 0)
-                in_b = ctypes.create_string_buffer(req, 24)
-                out_b = ctypes.create_string_buffer(18)
-                ret = wt.DWORD(0)
-                if _kernel32.DeviceIoControl(
-                    h, WinLibusb0Transport.IOCTL_GET_DESCRIPTOR,
-                    in_b, 24, out_b, 18, ctypes.byref(ret), None
-                ) and ret.value >= 12:
-                    d_vid, d_pid = struct.unpack_from("<HH", out_b.raw, 8)
-                    if d_vid == vid and d_pid == pid:
-                        return path
+                if _libusb0_vid_pid(h) == (vid, pid):
+                    if match is not None:
+                        return None
+                    match = path
             finally:
                 _kernel32.CloseHandle(h)
-        return None
+        return match
 
 
 # ---------------------------------------------------------------------------
@@ -1260,6 +1311,20 @@ def _pyusb_serial(dev: Any) -> str:
         return ""
 
 
+def _pyusb_g2_layout(dev: Any) -> str:
+    """扫描只读当前配置，不为读取分区表切换配置或占用接口。开刷前仍需现场复核。"""
+    try:
+        interface = dev.get_active_configuration()[(0, 0)]
+        if (interface.bInterfaceClass, interface.bInterfaceSubClass, interface.bInterfaceProtocol) != (0xFE, 1, 2):
+            return ""
+        if not interface.iInterface:
+            return ""
+        import usb.util  # type: ignore[import-not-found]
+        return str(usb.util.get_string(dev, interface.iInterface) or "").strip()
+    except (AttributeError, ImportError, KeyError, IndexError, ValueError, OSError, NotImplementedError):
+        return ""
+
+
 def _select_pyusb_device(devices, path: str, serial: str):
     # VID/PID 只确定引导程序类型。扫描后即使枚举顺序发生变化，也必须使用选中的端点。
     matches = [d for d in devices if not path or _pyusb_path(d) == path]
@@ -1280,8 +1345,11 @@ class PyUsbControlTransport(DfuControlTransport):
         except ImportError as exc:
             raise TransportError("未安装 pyusb") from exc
         backend = _get_pyusb_backend()
-        devices = usb.core.find(find_all=True, idVendor=vid, idProduct=pid, backend=backend)
-        dev = _select_pyusb_device(devices, path, serial)
+        try:
+            devices = usb.core.find(find_all=True, idVendor=vid, idProduct=pid, backend=backend)
+            dev = _select_pyusb_device(devices or (), path, serial)
+        except (OSError, ValueError) as exc:
+            raise _transfer_error(f"无法重新枚举 DFU 设备，请重新扫描：{exc}", exc) from exc
         self._usb_util = usb.util
         self._dev = dev
         self._interface = interface
@@ -1292,15 +1360,25 @@ class PyUsbControlTransport(DfuControlTransport):
                 self._detached = True
         except Exception:
             pass
+        configured = True
         try:
             dev.set_configuration()
         except Exception:
-            pass
+            # 部分系统拒绝重复设置已激活的配置。此时不能假定当前分区为 Alt 0。
+            configured = False
         try:
             usb.util.claim_interface(dev, interface)
         except Exception as exc:
             self._dispose()
             raise TransportError(f"无法独占 DFU 接口，请关闭其他升级程序并检查 USB 权限：{exc}") from exc
+        if not configured and (vid, pid) == (G2_VID, G2_PID):
+            try:
+                # 标准 GET_INTERFACE 返回当前有效的 Alternate Setting。
+                if self.control_in(0x81, 0x0A, 0, interface, 1, timeout_ms=1500) != b"\x00":
+                    raise TransportError("当前并非 G2 内部 Flash（AltSetting 0），请重新连接")
+            except TransportError:
+                self.close()
+                raise
 
     def control_out(
         self, bm_request_type: int, b_request: int, w_value: int, w_index: int,
@@ -1313,7 +1391,7 @@ class PyUsbControlTransport(DfuControlTransport):
                 )
             )
         except Exception as exc:
-            raise TransportError(f"pyusb Control OUT 失败: {exc}") from exc
+            raise _transfer_error(f"pyusb Control OUT 失败: {exc}", exc) from exc
 
     def control_in(
         self, bm_request_type: int, b_request: int, w_value: int, w_index: int,
@@ -1325,7 +1403,7 @@ class PyUsbControlTransport(DfuControlTransport):
             )
             return bytes(res)
         except Exception as exc:
-            raise TransportError(f"pyusb Control IN 失败: {exc}") from exc
+            raise _transfer_error(f"pyusb Control IN 失败: {exc}", exc) from exc
 
     def close(self) -> None:
         if getattr(self, "_dev", None) is not None:
@@ -1351,34 +1429,48 @@ class PyUsbControlTransport(DfuControlTransport):
 class HidApiTransport(HidTransport):
     """基于可选 `hidapi` (`hid`) 的跨平台 HID 传输（兼容 cython-hidapi 与 pyhidapi）。"""
 
-    def __init__(self, path: bytes | str):
+    def __init__(self, path: bytes | str, *, serial: str = ""):
         try:
             import hid  # type: ignore[import-not-found]
         except ImportError as exc:
             raise TransportError("未安装 hidapi") from exc
         raw_path = path.encode("utf-8") if isinstance(path, str) else path
-        if hasattr(hid, "device"):
-            dev = hid.device()
-            dev.open_path(raw_path)
-            self._api_style = "cython"
-            self._dev = dev
-        elif hasattr(hid, "Device"):
-            self._api_style = "pyhidapi"
-            self._dev = hid.Device(path=raw_path)
-        else:
-            raise TransportError("未知 hid 库接口，请安装 cython-hidapi (`pip install hidapi`)")
+        try:
+            if hasattr(hid, "device"):
+                self._api_style = "cython"
+                self._dev = hid.device()
+                self._dev.open_path(raw_path)
+            elif hasattr(hid, "Device"):
+                self._api_style = "pyhidapi"
+                self._dev = hid.Device(path=raw_path)
+            else:
+                raise TransportError("未知 hid 库接口，请安装 hidapi")
+            if serial:
+                live = (self._dev.get_serial_number_string() if self._api_style == "cython"
+                        else self._dev.serial_number)
+                if str(live or "").strip() != serial:
+                    raise TransportError("G3 HID 设备序列号已变化，请重新扫描")
+        except Exception as exc:
+            self.close()
+            raise _transfer_error(f"无法打开或核对 HID 设备：{exc}", exc) from exc
 
     def write_report(self, data: bytes) -> int:
-        n = self._dev.write(data)
+        try:
+            n = self._dev.write(data)
+        except Exception as exc:
+            raise _transfer_error(f"hidapi 写入失败：{exc}", exc) from exc
         if n < 0:
             raise TransportError("hidapi 写入失败")
         return int(n)
 
     def read_report(self, timeout_ms: int = 1000) -> bytes:
-        if self._api_style == "pyhidapi":
-            res = self._dev.read(65, timeout=timeout_ms)
-        else:
-            res = self._dev.read(65, timeout_ms)
+        try:
+            if self._api_style == "pyhidapi":
+                res = self._dev.read(65, timeout=timeout_ms)
+            else:
+                res = self._dev.read(65, timeout_ms)
+        except Exception as exc:
+            raise _transfer_error(f"hidapi 读取失败：{exc}", exc) from exc
         return bytes(res) if res else b""
 
     def close(self) -> None:
@@ -1396,22 +1488,110 @@ class HidApiTransport(HidTransport):
 
 
 # G3 已探测设备路径缓存（避免 2s 自动热插拔轮询反复向同一已连接设备发 A0 探针）
-# key = path.lower(), val = (ts_monotonic, g3_v2, g3_dev_id, prod_str, mfg_str, serial_str, bcd_ver, driver_status, driver_msg)
-# 关键防变砖规则：
-# - 正向命中 (g3_v2=True 且型号有效) 在设备拔出或 force_probe 前持续有效；
-# - 负向未命中 (g3_v2=False) 仅短时缓存 2.5 秒，避免刚插入的 V2.0 设备因枚举延迟被永久错判为 Legacy！
+# Windows 路径不区分大小写，POSIX 必须保留原始大小写。两次扫描之间同一端口可能已经换机。
 _G3_PROBE_CACHE: dict[str, tuple[float, bool, str, str, str, str, int, str, str]] = {}
 _G3_NEG_CACHE_TTL = 2.5
+_PROBE_CACHE_TTL = 15.0
 
 # G2 DfuSe Flash 分区表缓存（避免 2s 静默轮询反复打开 STTub30/WinUSB 句柄干扰 Bootloader）
-# key = path.lower(), val = (flash_layout, product_string, serial_number)
-_G2_META_CACHE: dict[str, tuple[str, str, str]] = {}
+_G2_META_CACHE: dict[str, tuple[float, str, str, str]] = {}
+
+
+def _cached_g3(path: str, force: bool, metadata: tuple[str, str, str, int] | None = None):
+    cached = _G3_PROBE_CACHE.get(path)
+    if cached is None:
+        return None
+    stamp, v2, model, *_ = cached
+    ttl = _PROBE_CACHE_TTL if v2 and model else _G3_NEG_CACHE_TTL
+    if force or time.monotonic() - stamp >= ttl or (metadata is not None and cached[3:7] != metadata):
+        # 先淘汰再重试。强制探测失败后，下一轮不能复活之前的型号。
+        _G3_PROBE_CACHE.pop(path, None)
+        return None
+    return cached
+
+
+def _g3_label(probed: bool, status: str, v2: bool, model: str, product: str) -> str:
+    if not probed or status != "ready":
+        return "Godox G3 HID（未探测）" if not probed else "Godox G3 HID（探测失败）"
+    if v2:
+        return f"Godox G3 V2.0 ({model})" if model else "Godox G3 V2.0 HID（型号未知）"
+    generic = ("godox", "godox_iap", "hid iap interface", "st", "stm", "stm32", "custom hid", "usb 输入设备")
+    return f"Godox G3 HID ({product})" if product and product.lower() not in generic else "Godox G3 Legacy HID"
 
 
 def clear_probe_caches() -> None:
     """清空 G3/G2 设备探测缓存（在强刷前或测试隔离时调用）。"""
     _G3_PROBE_CACHE.clear()
     _G2_META_CACHE.clear()
+
+
+def _parse_vid_pid(text: str) -> tuple[int, int] | None:
+    m = re.search(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})(?![0-9A-F])", text, re.IGNORECASE)
+    if not m:
+        return None
+    return int(m.group(1), 16), int(m.group(2), 16)
+
+
+def _windows_g2_metadata(tx: DfuControlTransport) -> tuple[str, str, str]:
+    """从同一已打开的端点读取真实的字符串索引，不能假定 3 就是序列号。"""
+    desc = tx.control_in(0x80, 0x06, 0x0100, 0, 18, timeout_ms=1500)
+    if (len(desc) != 18 or desc[:2] != b"\x12\x01"
+            or struct.unpack_from("<HH", desc, 8) != (G2_VID, G2_PID)):
+        raise TransportError("G2 USB 设备描述符无效或 VID/PID 已变化，请重新扫描")
+    index = tx.get_dfu_interface_string_index(0)
+    if not index:
+        raise TransportError("G2 未提供内部 Flash 分区描述符")
+    layout = tx.get_string_descriptor(index).strip()
+    if not layout.startswith("@"):
+        raise TransportError("G2 内部 Flash 分区描述符无效")
+    product = tx.get_string_descriptor(desc[15]).strip() if desc[15] else ""
+    serial = tx.get_string_descriptor(desc[16]).strip() if desc[16] else ""
+    return layout, product, serial
+
+
+def _windows_dfu_path(
+    hinfo: Any, node: Any, vp: tuple[int, int], service: str, seen: set[str], *, unique: bool,
+) -> tuple[str, str]:
+    """按 SetupAPI 设备实例筛选接口，服务名缺失时靠实际可打开的驱动识别。"""
+    def paths(guid):
+        for path, _, _ in _enum_interface_paths(guid, instance=node.DevInst):
+            if _parse_vid_pid(path) == vp and path.lower() not in seen:
+                yield path
+
+    proto = KNOWN_TARGETS[vp][0]
+    if proto == "G2":
+        for path in paths(GUID_DEVINTERFACE_STTUB30):
+            return "sttub30", path
+    if proto == "G1" and service != "winusb":
+        for path in paths(GUID_DEVINTERFACE_LIBUSB0):
+            return "libusb0", path
+        if unique:
+            path = _find_libusb0_symbolic_path(*vp)
+            if path and path.lower() not in seen:
+                return "libusb0", path
+
+    guids = []
+    for name in _get_winusb_interface_guids(hinfo, node):
+        try:
+            guids.append(GUID.from_string(name))
+        except ValueError:
+            continue
+    guids.append(GUID_DEVINTERFACE_USB_DEVICE)
+    attempted = set()
+    for guid in guids:
+        for path in paths(guid):
+            if path.lower() in attempted:
+                continue
+            attempted.add(path.lower())
+            if service != "winusb":
+                # 通用 USB 接口的存在不代表 WinUSB 可用。只试开句柄，绝不发 DFU 命令。
+                try:
+                    with WinUsbControlTransport(path):
+                        pass
+                except (OSError, TransportError):
+                    continue
+            return "winusb", path
+    return "none", ""
 
 
 def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -> list[DeviceInfo]:
@@ -1451,16 +1631,10 @@ def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -
         driver_status = "ready"
         driver_msg = "Windows 免驱 HID 就绪"
         if probe_g3:
-            cached = None if force_probe else _G3_PROBE_CACHE.get(norm_p)
+            cached = _cached_g3(norm_p, force_probe)
             if cached is not None:
-                c_ts, c_v2, c_id, c_prod, c_mfg, c_ser, c_bcd, c_st, c_msg = cached
-                if (c_v2 and c_id) or (time.monotonic() - c_ts) < _G3_NEG_CACHE_TTL:
-                    g3_v2, g3_dev_id, prod_str, mfg_str, serial_str, bcd_ver, driver_status, driver_msg = (
-                        c_v2, c_id, c_prod, c_mfg, c_ser, c_bcd, c_st, c_msg
-                    )
-                else:
-                    cached = None
-            if cached is None:
+                _, g3_v2, g3_dev_id, prod_str, mfg_str, serial_str, bcd_ver, driver_status, driver_msg = cached
+            else:
                 try:
                     from flasher.proto_g3 import probe_g3_device
                     with WinHidTransport(path) as tx:
@@ -1474,12 +1648,7 @@ def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -
                         time.monotonic(), g3_v2, g3_dev_id, prod_str, mfg_str, serial_str, bcd_ver, driver_status, driver_msg
                     )
 
-        _generic_g3_prods = ("godox", "godox_iap", "hid iap interface", "st", "stm", "stm32", "custom hid", "usb 输入设备")
-        label = f"Godox G3 V2.0 ({g3_dev_id})" if (g3_v2 and g3_dev_id) else (
-            "Godox G3 V2.0 HID" if g3_v2 else (
-                f"Godox G3 HID ({prod_str})" if prod_str and prod_str.lower() not in _generic_g3_prods else "Godox G3 Legacy HID"
-            )
-        )
+        label = _g3_label(probe_g3, driver_status, g3_v2, g3_dev_id, prod_str)
         hw_sig = f"v2={int(g3_v2)}:{g3_dev_id or prod_str}:{serial_str}:{bcd_ver:04X}"
         devices.append(DeviceInfo(
             id=_scan_id("G3", G3_VID, G3_PID, norm_p, serial_str),
@@ -1502,17 +1671,11 @@ def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -
             hardware_key=f"G3:{G3_VID:04X}:{G3_PID:04X}:{hw_sig}:{norm_p}",
         ))
 
-    # 2. 扫描原版 G2 STTub30 接口（GUID {3FE809AB-FB91-4CB5-A643-69670D52366E}）
-    sttub_paths_by_vp: dict[tuple[int, int], list[str]] = {}
-    for path, _srv, _desc in _enum_interface_paths(GUID_DEVINTERFACE_STTUB30):
-        vp = _parse_vid_pid(path)
-        if vp:
-            sttub_paths_by_vp.setdefault(vp, []).append(path)
-
-    # 3. 扫描所有现存 USB 设备节点，精准定位 G1 (03EB:2FEA/2FED) 与 G2 (0483:DF11)
+    # 2. 先收集设备实例。只有唯一的 G1 才能用不包含实例信息的 libusb0 数字槽。
     hinfo = _setupapi.SetupDiGetClassDevsW(None, "USB", None, DIGCF_PRESENT | DIGCF_ALLCLASSES)
     if hinfo and hinfo != INVALID_HANDLE_VALUE:
         try:
+            nodes = []
             idx = 0
             while True:
                 dev_data = SP_DEVINFO_DATA()
@@ -1530,71 +1693,28 @@ def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -
                         break
                 if vp is None:
                     continue
+                nodes.append((dev_data, vp))
 
+            for idx, (dev_data, vp) in enumerate(nodes, 1):
                 vid, pid = vp
                 proto, default_desc = KNOWN_TARGETS[vp]
                 service = _get_dev_reg_str(hinfo, dev_data, SPDRP_SERVICE)
                 desc = _get_dev_reg_str(hinfo, dev_data, SPDRP_DEVICEDESC) or default_desc
                 srv_low = service.lower()
 
-                backend = "none"
-                dev_path = ""
-                driver_status = "missing_driver"
-                driver_msg = ""
+                backend, dev_path = _windows_dfu_path(
+                    hinfo, dev_data, vp, srv_low, seen_paths,
+                    unique=sum(pair == vp for _, pair in nodes) == 1,
+                )
+                driver_status = "ready" if backend != "none" else "missing_driver"
+                driver_msg = {
+                    "sttub30": "原版 G2 STTub30 驱动就绪",
+                    "libusb0": "原版 G1 libusb0 驱动就绪",
+                    "winusb": "WinUSB 驱动就绪",
+                }.get(backend, "")
+                if backend != "none" and backend != srv_low:
+                    driver_msg += "（按设备接口识别）"
 
-                # A. G2 原版 STTub30 驱动
-                if srv_low == "sttub30":
-                    cands = sttub_paths_by_vp.get(vp, [])
-                    if cands:
-                        dev_path = cands.pop(0)
-                        backend = "sttub30"
-                        driver_status = "ready"
-                        driver_msg = "原版 G2 STTub30 驱动就绪"
-
-                # B. WinUSB 驱动（Zadig 或系统内置）
-                if backend == "none" and srv_low == "winusb":
-                    for gstr in _get_winusb_interface_guids(hinfo, dev_data):
-                        try:
-                            g = GUID.from_string(gstr)
-                        except ValueError:
-                            continue
-                        for p, _s, _d in _enum_interface_paths(g):
-                            if _parse_vid_pid(p) == vp and p.lower() not in seen_paths:
-                                dev_path = p
-                                backend = "winusb"
-                                driver_status = "ready"
-                                driver_msg = "WinUSB 驱动就绪"
-                                break
-                        if backend != "none":
-                            break
-                    if backend == "none":
-                        # 兜底查标准 USB Device 接口
-                        for p, _s, _d in _enum_interface_paths(GUID_DEVINTERFACE_USB_DEVICE):
-                            if _parse_vid_pid(p) == vp and p.lower() not in seen_paths:
-                                dev_path = p
-                                backend = "winusb"
-                                driver_status = "ready"
-                                driver_msg = "WinUSB 驱动就绪"
-                                break
-
-                # C. G1 原版 libusb0 驱动
-                if backend == "none" and srv_low == "libusb0":
-                    for p, _s, _d in _enum_interface_paths(GUID_DEVINTERFACE_LIBUSB0):
-                        if _parse_vid_pid(p) == vp and p.lower() not in seen_paths:
-                            dev_path = p
-                            backend = "libusb0"
-                            driver_status = "ready"
-                            driver_msg = "原版 G1 libusb0 驱动就绪"
-                            break
-                    if backend == "none":
-                        sym_p = _find_libusb0_symbolic_path(vid, pid)
-                        if sym_p:
-                            dev_path = sym_p
-                            backend = "libusb0"
-                            driver_status = "ready"
-                            driver_msg = "原版 G1 libusb0 驱动就绪"
-
-                # D. 若缺少受支持驱动，给出精准中文提示
                 if backend == "none":
                     if proto == "G1":
                         driver_msg = (
@@ -1618,40 +1738,19 @@ def _scan_windows_devices(*, probe_g3: bool = True, force_probe: bool = False) -
                 g2_serial = ""
                 norm_dev_p = dev_path.lower()
                 if proto == "G2" and driver_status == "ready" and probe_g3:
-                    cached_g2 = None if force_probe else _G2_META_CACHE.get(norm_dev_p)
-                    if cached_g2 is not None:
-                        flash_layout, g2_prod, g2_serial = cached_g2
+                    cached_g2 = _G2_META_CACHE.get(norm_dev_p)
+                    if cached_g2 and not force_probe and time.monotonic() - cached_g2[0] < _PROBE_CACHE_TTL:
+                        _, flash_layout, g2_prod, g2_serial = cached_g2
                     else:
-                        # 非侵入式读取 STM32 DfuSe Flash 分区描述与字符串，用于校验容量边界与设备唯一性
+                        _G2_META_CACHE.pop(norm_dev_p, None)
+                        tmp_dev = DeviceInfo("tmp", proto, vid, pid, backend, dev_path, desc)
                         try:
-                            tmp_dev = DeviceInfo(
-                                id="tmp", protocol="G2", vid=vid, pid=pid,
-                                backend=backend, path=dev_path, description=desc, driver_status="ready",
-                            )
                             with open_device_transport(tmp_dev) as g2tx:
-                                if isinstance(g2tx, DfuControlTransport):
-                                    s_order: list[int] = []
-                                    iface_idx = g2tx.get_dfu_interface_string_index(0)
-                                    if iface_idx and iface_idx > 0:
-                                        s_order.append(iface_idx)
-                                    for sidx in (4, 5, 6, 3):
-                                        if sidx not in s_order:
-                                            s_order.append(sidx)
-                                    for sidx in s_order:
-                                        sval = g2tx.get_string_descriptor(sidx)
-                                        if sval and sval.startswith("@") and "0x08" in sval.lower():
-                                            flash_layout = sval.strip()
-                                            break
-                                    p2 = g2tx.get_string_descriptor(2).strip()
-                                    if p2 and not p2.startswith("@"):
-                                        g2_prod = p2
-                                    p3 = g2tx.get_string_descriptor(3).strip()
-                                    if p3 and not p3.startswith("@"):
-                                        g2_serial = p3
-                            if flash_layout or g2_prod or g2_serial:
-                                _G2_META_CACHE[norm_dev_p] = (flash_layout, g2_prod, g2_serial)
-                        except Exception:
-                            pass
+                                flash_layout, g2_prod, g2_serial = _windows_g2_metadata(g2tx)
+                            _G2_META_CACHE[norm_dev_p] = (time.monotonic(), flash_layout, g2_prod, g2_serial)
+                        except (OSError, TransportError) as exc:
+                            driver_status = "error"
+                            driver_msg = f"无法复核 G2 设备，请重新连接并扫描：{exc}"
 
                 hw_key = (
                     f"{proto}:{vid:04X}:{pid:04X}:{flash_layout}:{g2_serial}:{norm_dev_p}"
@@ -1694,20 +1793,30 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
     # 1. G3 via hidapi (兼容 cython-hidapi `hid.device` 与 pyhidapi `hid.Device`)
     try:
         import hid  # type: ignore[import-not-found]
-        raw_items = list(hid.enumerate(G3_VID, G3_PID) or [])
-        live_paths: set[str] = set()
-        for item in raw_items:
-            pb = item.get("path", b"")
-            ps = pb.decode("utf-8", errors="replace") if isinstance(pb, bytes) else str(pb)
-            live_paths.add(ps.lower())
-        for stale in list(_G3_PROBE_CACHE.keys()):
-            if stale not in live_paths:
-                _G3_PROBE_CACHE.pop(stale, None)
+        live = {}
+        ambiguous = set()
+        for item in hid.enumerate(G3_VID, G3_PID) or ():
+            if (item.get("vendor_id", G3_VID), item.get("product_id", G3_PID)) != (G3_VID, G3_PID):
+                continue
+            path = item.get("path")
+            if not isinstance(path, (bytes, str)) or not path:
+                continue
+            raw_path = path.encode("utf-8") if isinstance(path, str) else path
+            try:
+                key = raw_path.decode("utf-8")
+            except UnicodeDecodeError:
+                key = "hid-bytes:" + raw_path.hex()
+            if key in live and live[key] != (item, raw_path):
+                ambiguous.add(key)
+            live[key] = (item, raw_path)
+        for key in ambiguous:
+            del live[key]
+        if ambiguous and diagnostics is not None:
+            diagnostics.append("同一 HID 路径出现不同设备身份，已跳过，请重新连接并扫描")
+        for stale in set(_G3_PROBE_CACHE) - live.keys():
+            _G3_PROBE_CACHE.pop(stale, None)
 
-        for item in raw_items:
-            path_bytes = item.get("path", b"")
-            path_str = path_bytes.decode("utf-8", errors="replace") if isinstance(path_bytes, bytes) else str(path_bytes)
-            norm_p = path_str.lower()
+        for path_str, (item, path_bytes) in live.items():
             prod_str = str(item.get("product_string") or "").strip()
             mfg_str = str(item.get("manufacturer_string") or "").strip()
             serial_str = str(item.get("serial_number") or "").strip()
@@ -1715,16 +1824,10 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
             g3_v2, g3_id = False, ""
             status, msg = "ready", "macOS / POSIX HID 就绪"
             if probe_g3:
-                cached = None if force_probe else _G3_PROBE_CACHE.get(norm_p)
+                cached = _cached_g3(path_str, force_probe, (prod_str, mfg_str, serial_str, bcd_ver))
                 if cached is not None:
-                    c_ts, c_v2, c_id, c_prod, c_mfg, c_ser, c_bcd, c_st, c_msg = cached
-                    if (c_v2 and c_id) or (time.monotonic() - c_ts) < _G3_NEG_CACHE_TTL:
-                        g3_v2, g3_id, prod_str, mfg_str, serial_str, bcd_ver, status, msg = (
-                            c_v2, c_id, c_prod, c_mfg, c_ser, c_bcd, c_st, c_msg
-                        )
-                    else:
-                        cached = None
-                if cached is None:
+                    g3_v2, g3_id = cached[1:3]
+                else:
                     try:
                         from flasher.proto_g3 import probe_g3_device
                         with HidApiTransport(path_bytes) as tx:
@@ -1732,15 +1835,10 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
                     except Exception as exc:
                         status, msg = "error", f"HID 打开受阻（请关闭官方 G3 或授权输入监控）: {exc}"
                     if status == "ready":
-                        _G3_PROBE_CACHE[norm_p] = (
+                        _G3_PROBE_CACHE[path_str] = (
                             time.monotonic(), g3_v2, g3_id, prod_str, mfg_str, serial_str, bcd_ver, status, msg
                         )
-            _generic_g3_prods = ("godox", "godox_iap", "hid iap interface", "st", "stm", "stm32", "custom hid", "usb 输入设备")
-            label = f"Godox G3 V2.0 ({g3_id})" if (g3_v2 and g3_id) else (
-                "Godox G3 V2.0 HID" if g3_v2 else (
-                    f"Godox G3 HID ({prod_str})" if prod_str and prod_str.lower() not in _generic_g3_prods else "Godox G3 Legacy HID"
-                )
-            )
+            label = _g3_label(probe_g3, status, g3_v2, g3_id, prod_str)
             hw_sig = f"v2={int(g3_v2)}:{g3_id or prod_str}:{serial_str}:{bcd_ver:04X}"
             devices.append(DeviceInfo(
                 id=_scan_id("G3", G3_VID, G3_PID, path_str, serial_str),
@@ -1759,9 +1857,11 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
                 manufacturer=mfg_str,
                 serial_number=serial_str,
                 bcd_device=bcd_ver,
-                hardware_key=f"G3:{G3_VID:04X}:{G3_PID:04X}:{hw_sig}:{norm_p}",
+                hardware_key=f"G3:{G3_VID:04X}:{G3_PID:04X}:{hw_sig}:{path_str}",
+                extra={"hid_path": path_bytes},
             ))
     except (ImportError, OSError) as exc:
+        _G3_PROBE_CACHE.clear()
         if diagnostics is not None:
             diagnostics.append(f"G3 扫描不可用，请检查 hidapi 和 USB 访问权限（{exc}）")
 
@@ -1772,14 +1872,18 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
         for (vid, pid), (proto, desc) in KNOWN_TARGETS.items():
             if proto == "G3":
                 continue
-            found_devs = (
-                usb.core.find(find_all=True, idVendor=vid, idProduct=pid, backend=backend)
-                if backend
-                else usb.core.find(find_all=True, idVendor=vid, idProduct=pid)
-            )
-            for dev in found_devs or []:
+            try:
+                found_devs = list(usb.core.find(
+                    find_all=True, idVendor=vid, idProduct=pid, backend=backend,
+                ) or ())
+            except (OSError, ValueError) as exc:
+                if diagnostics is not None:
+                    diagnostics.append(f"{proto} {vid:04X}:{pid:04X} 枚举失败，请检查 pyusb、libusb 和 USB 权限（{exc}）")
+                continue
+            for dev in found_devs:
                 bus_path = _pyusb_path(dev)
                 serial = _pyusb_serial(dev)
+                layout = _pyusb_g2_layout(dev) if proto == "G2" and probe_g3 else ""
                 prod_str = ""
                 try:
                     prod_str = str(getattr(dev, "product", "") or "").strip()
@@ -1798,7 +1902,9 @@ def _scan_posix_devices(*, probe_g3: bool = True, force_probe: bool = False,
                     mcu_hint=G1_PIDS.get(pid, "STM32"),
                     product_string=prod_str,
                     serial_number=serial,
-                    hardware_key=f"{proto}:{vid:04X}:{pid:04X}:{bus_path}" + (f":{serial}" if serial else ""),
+                    flash_layout=layout,
+                    hardware_key=(f"{proto}:{vid:04X}:{pid:04X}:{bus_path}"
+                                  + (f":{serial}" if serial else "") + (f":{layout}" if layout else "")),
                 ))
     except (ImportError, OSError, ValueError) as exc:
         if diagnostics is not None:
@@ -1819,19 +1925,56 @@ def open_device_transport(dev: DeviceInfo) -> HidTransport | DfuControlTransport
     if dev.driver_status != "ready":
         raise TransportError(dev.driver_message or f"设备驱动未就绪: {dev.driver_status}")
 
-    if sys.platform == "win32":
-        if dev.backend == "win_hid":
-            return WinHidTransport(dev.path)
-        if dev.backend == "sttub30":
-            return WinStTub30Transport(dev.path)
-        if dev.backend == "winusb":
-            return WinUsbControlTransport(dev.path)
+    vp = (dev.vid, dev.pid)
+    backends = {
+        "G1": ("winusb", "libusb0", "pyusb"),
+        "G2": ("winusb", "sttub30", "pyusb"),
+        "G3": ("win_hid", "hidapi"),
+    }
+    if (not dev.path or vp not in KNOWN_TARGETS or KNOWN_TARGETS[vp][0] != dev.protocol
+            or dev.backend not in backends[dev.protocol]):
+        raise TransportError("USB 设备路径、VID/PID、协议或驱动不匹配，请重新扫描")
+
+    # 实际打开后可能立刻复位或掉线，下一次扫描必须重新探测。
+    if dev.protocol == "G3":
+        _G3_PROBE_CACHE.pop(dev.path.lower() if dev.backend == "win_hid" else dev.path, None)
+    elif dev.protocol == "G2":
+        _G2_META_CACHE.pop(dev.path.lower(), None)
+
+    if sys.platform == "win32" and dev.backend not in ("pyusb", "hidapi"):
         if dev.backend == "libusb0":
-            return WinLibusb0Transport(dev.path)
+            return WinLibusb0Transport(dev.path, expected=vp)
+        if _parse_vid_pid(dev.path) != vp:
+            raise TransportError("Windows 接口路径与设备 VID/PID 不匹配，请重新扫描")
+        if dev.backend == "win_hid":
+            hid_tx = WinHidTransport(dev.path)
+            if dev.serial_number and _read_win_hid_metadata(hid_tx._handle)[2] != dev.serial_number:
+                hid_tx.close()
+                raise TransportError("G3 HID 设备序列号已变化，请重新扫描")
+            return hid_tx
+        tx = WinStTub30Transport(dev.path) if dev.backend == "sttub30" else WinUsbControlTransport(dev.path)
+        if dev.protocol == "G2" and (dev.serial_number or dev.flash_layout):
+            try:
+                layout, _, serial = _windows_g2_metadata(tx)
+                if (dev.serial_number and dev.serial_number != serial) or (dev.flash_layout and dev.flash_layout != layout):
+                    raise TransportError("G2 序列号或 Flash 分区表已变化，请重新扫描")
+            except Exception:
+                tx.close()
+                raise
+        return tx
 
     if dev.backend == "hidapi":
-        return HidApiTransport(dev.path)
+        return HidApiTransport(dev.extra.get("hid_path", dev.path), serial=dev.serial_number)
     if dev.backend == "pyusb":
-        return PyUsbControlTransport(dev.vid, dev.pid, path=dev.path, serial=dev.serial_number)
+        tx = PyUsbControlTransport(dev.vid, dev.pid, path=dev.path, serial=dev.serial_number)
+        if dev.protocol == "G2" and dev.flash_layout:
+            try:
+                idx = tx.get_dfu_interface_string_index(0)
+                if not idx or tx.get_string_descriptor(idx).strip() != dev.flash_layout:
+                    raise TransportError("G2 Flash 分区表已变化，请重新扫描")
+            except Exception:
+                tx.close()
+                raise
+        return tx
 
     raise TransportError(f"不支持的传输后端: {dev.backend}")
