@@ -57,7 +57,7 @@ FEATURES = {
     "A10": ("实验上限", _assessment(_RADIO, _LIMIT, (c.USB_TRIGGER | c.X3_PRO | _LOW, _COND))),
     "A11": ("低档转发", _assessment(c.RELAY, _BASE, (c.G1_RELAY, "接收专项"))),
     "A12": ("KEY 切换", _assessment(c.ALL, _BASE)),
-    "A13": ("AR 设置", _assessment(c.ALL, _BASE, (_X5R, _SOFT), (c.G1_RELAY, "部分覆盖"))),
+    "A13": ("AR 设置", _assessment(c.ALL, _BASE, (_X5R, _SOFT))),
     "A14": ("TCM 基础", _assessment(_TX, _CHECK, (c.IT30, _COND),
                                  (_LIST | c.XPRO_II | c.V480 | c.V100 | _X5R | {"xpros"}, _BASE))),
     "B01": ("单拍和群拍", _assessment(_TX, _BASE)),

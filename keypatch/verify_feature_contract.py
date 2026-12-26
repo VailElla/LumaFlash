@@ -100,8 +100,8 @@ class CatalogTest(unittest.TestCase):
                 self.assertNotEqual(caps["assessments"][code], "不适用", (did, code))
                 self.assertTrue(set(control["requires"]) <= common.normalize_options(dev).keys())
             if did in catalog.G1_RELAY:
-                self.assertEqual(radio["ar"], "physical_only")
-                self.assertTrue(caps["controls"]["A13"]["limitation"])
+                self.assertEqual(radio["ar"], "full")
+                self.assertFalse(caps["controls"]["A13"].get("limitation"))
         self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "alias")
         self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "full")
         p = config.project(self.targets["p2400"])["capabilities"]

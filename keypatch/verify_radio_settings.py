@@ -12,6 +12,7 @@ from verify_settings import act, node
 
 import devices
 from studio.sim.manager import StudioSimManager
+from studio.sim.rf_bus import VirtualRFBus
 
 
 class Wireless(unittest.TestCase):
@@ -168,6 +169,21 @@ class Wireless(unittest.TestCase):
         n.configure({"options": {"anti_replay": True}})
         self.assertTrue(n.is_anti_replay_active())
 
+    def test_x1r_authenticated_receive(self):
+        for did in catalog.G1_RELAY:
+            with self.subTest(device=did):
+                bus = VirtualRFBus()
+                tx = node("x1t" + did[3], anti_replay=True)
+                tx.node_id = "tx"
+                rx = node(did, anti_replay=True)
+                frame = bus.broadcast(tx, tx.channel, tx.sync_word, bytes.fromhex("D5090001"), [rx])
+                self.assertEqual(frame["pktlen"], 12)
+                self.assertEqual(frame["deliveries"][0]["effect"], "flash")
+                for tamper, status in ((False, "blocked_replay"), (True, "blocked_mac")):
+                    result = bus.replay_attack([rx], frame_seq=frame["seq"], tamper=tamper)
+                    self.assertEqual(result["triggered_count"], 0)
+                    self.assertEqual(result["frame"]["deliveries"][0]["status"], status)
+
     def test_legacy_radio_limits(self):
         for did in ("ad100proii",):
             n = node(did)
@@ -176,8 +192,8 @@ class Wireless(unittest.TestCase):
             self.assertNotIn("toggle_anti_replay", n.supported_actions())
         for did in catalog.G1_RELAY:
             n = node(did, anti_replay=True)
-            self.assertFalse(n.is_anti_replay_active())
-            self.assertEqual(n.snapshot()["radio_state"]["pairing_mode"], "physical_only")
+            self.assertTrue(n.is_anti_replay_active())
+            self.assertEqual(n.snapshot()["radio_state"]["pairing_mode"], "full")
         n = node("ad100proii", options={"key_menu14": False})
         self.assertFalse(n.key_enabled)
         with self.assertRaises(ValueError):
