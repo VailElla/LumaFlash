@@ -40,13 +40,14 @@ G3_CONTAINER_MAGIC = bytes.fromhex("AA55669977882233")
 G3_LEGACY_MAX_BLOCKS = 1 << 12
 G3_BLOCK_SIZE = 1024
 
-# G1 arch_flag -> 目标 Atmel XMEGA 芯片与 VID/PID（DFU 协议实测对照）
+# 两款 XMEGA 的 128 KiB 应用区包含 0x1E000..0x1FFFF 的应用表。
+# 独立的 8 KiB Boot 从 0x20000 开始，不占用应用容量。
 G1_ARCH_MAP: dict[int, dict[str, Any]] = {
     1: {
         "mcu": "atxmega128b1",
         "vid": 0x03EB,
         "pid": 0x2FEA,
-        "flash_size": 0x20000,
+        "application_size": 0x20000,
         "boot_size": 0x2000,
         "page_size": 0x100,
     },
@@ -54,7 +55,7 @@ G1_ARCH_MAP: dict[int, dict[str, Any]] = {
         "mcu": "atxmega128a1u",
         "vid": 0x03EB,
         "pid": 0x2FED,
-        "flash_size": 0x20000,
+        "application_size": 0x20000,
         "boot_size": 0x2000,
         "page_size": 0x100,
     },
@@ -142,7 +143,7 @@ class FirmwareInfo:
                 raise ValueError(f"未知 G1 芯片标志 arch_flag={self.g1_arch_flag}")
             if self.g1_arch_flag is not None and self.expected_pid not in (None, arch["pid"]):
                 raise ValueError("G1 芯片标志与目标 USB PID 不一致")
-            limit = arch["flash_size"] - arch["boot_size"]
+            limit = arch["application_size"]
             if not isinstance(base, int) or base < 0 or base + len(self.payload) > limit:
                 raise ValueError(f"G1 写入超出应用区 0x00000..0x{limit - 1:05X}，已禁止全片擦除")
         return ((base, bytes(self.payload)),)

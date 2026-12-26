@@ -28,7 +28,7 @@ from typing import Callable
 
 from flasher.firmware_probe import FirmwareInfo
 from flasher.usb_transport import (
-    RECONNECT_HINT, DeviceDisconnected, DfuControlTransport, TransportError, usb_step,
+    RECONNECT_HINT, DeviceDisconnected, DfuControlTransport, DfuInterface, TransportError, usb_step,
 )
 
 DFU_DNLOAD = 0x01
@@ -304,18 +304,17 @@ class G2Flasher:
             status, _, state = self.get_status(timeout_ms=2000)
         except DeviceDisconnected:
             return
-        if status or state not in (STATE_DFU_MANIFEST_SYNC, STATE_DFU_MANIFEST, STATE_DFU_MANIFEST_WAIT_RESET):
+        # SYNC(6) 尚未开始执行，WAIT_RESET(8) 仍需复位。均不能证明已按 DfuSe 跳转。
+        if status or state != STATE_DFU_MANIFEST:
             raise G2ProtocolError(f"G2 退出 DFU 失败（bStatus={status}, bState={state}）")
 
-    def read_flash_layout(self) -> tuple[str, list[FlashSector]]:
+    def read_flash_layout(self, descriptor: DfuInterface | None = None) -> tuple[str, list[FlashSector]]:
         """读取 AltSetting 0 对应的内部 Flash 字符串描述符。"""
-        if self.interface:
-            iface_str_idx = self.tx.get_dfu_interface_string_index(0, self.interface)
-        else:
-            iface_str_idx = self.tx.get_dfu_interface_string_index(0)
-        if not iface_str_idx:
+        if descriptor is None:
+            descriptor = self.tx.get_dfu_interface(interface=self.interface)
+        if not descriptor or not descriptor.string_index:
             raise G2ProtocolError("无法确定 G2 DFU AltSetting 0 的 Flash 分区表，已禁止擦除")
-        layout = self.tx.get_string_descriptor(iface_str_idx).strip()
+        layout = self.tx.get_string_descriptor(descriptor.string_index).strip()
         sectors = parse_dfuse_memory_layout(layout)
         if not sectors:
             raise G2ProtocolError("G2 Flash 分区表缺失或损坏，已禁止擦除，请重新连接并扫描设备")
@@ -342,19 +341,29 @@ class G2Flasher:
 
         report("init", 0, total_bytes, "初始化 G2 STM32 DfuSe 状态机")
         with usb_step("G2 初始化"):
-            if self.interface:
-                xfer = self.tx.get_dfu_transfer_size(self.interface)
-            else:
-                xfer = self.tx.get_dfu_transfer_size()
+            descriptor = self.tx.get_dfu_interface(interface=self.interface)
+            if not descriptor:
+                raise G2ProtocolError("G2 DFU AltSetting 0 或 wTransferSize 描述符缺失或冲突，已禁止擦除")
+            if not descriptor.can_download:
+                raise G2ProtocolError("G2 DFU 接口不支持下载，已禁止擦除")
+            if verify and not descriptor.can_upload:
+                raise G2ProtocolError("G2 DFU 接口不支持回读校验，已禁止擦除")
             # DfuSe 将 wTransferSize 作为地址步长。主机自行截成 2KB 会漏写甚至越界。
+            xfer = descriptor.transfer_size
             if not isinstance(xfer, int) or not 5 <= xfer <= 0xFFFF:
                 raise G2ProtocolError(f"G2 设备报告的 wTransferSize 无效（{xfer}），已禁止擦除")
             if self.transfer_size is not None and self.transfer_size != xfer:
                 raise G2ProtocolError(f"G2 指定块长与设备 wTransferSize 不一致（{self.transfer_size}/{xfer}），已禁止擦除")
             if any(len(data) > 0xFFFE * xfer for _, data in all_elements):
                 raise G2ProtocolError("G2 Element 块号超过 DFU wValue 上限，已禁止擦除")
+            # 每个 Element 独立设置地址。只有最后一块可以比设备步长短，回读使用相同的块长。
+            largest = max(min(xfer, len(data)) for _, data in all_elements)
+            if largest > self.tx.max_control_transfer:
+                raise G2ProtocolError(
+                    f"G2 需要传输 {largest} 字节的块，超过后端上限 {self.tx.max_control_transfer} 字节，已禁止擦除"
+                )
             self.make_idle()
-            layout_str, sectors = self.read_flash_layout()
+            layout_str, sectors = self.read_flash_layout(descriptor)
         report("init", 0, total_bytes, f"已读取 Flash 分区表: {layout_str}（块长 {xfer} B）")
 
         # 计算全部需擦除的去重扇区列表

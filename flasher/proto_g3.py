@@ -131,6 +131,19 @@ def _probe_id(payload: bytes) -> str:
     return value if valid_g3_device_id(value) else ""
 
 
+def _checked_response(raw: bytes, device_id: str) -> tuple[int, bytes] | None:
+    """握手后任何阶段收到的 A1 都必须完整且与已锁定的型号一致。"""
+    parsed = parse_g3_response(raw)
+    if raw.startswith((b"\xaa\x55\xa1", b"\x00\xaa\x55\xa1")):
+        if not device_id or parsed is None or _probe_id(parsed[1]).lower() != device_id.lower():
+            raise G3ProtocolError(f"G3 A1 握手损坏或与设备身份不一致，已中止。{RECONNECT_HINT}")
+    return parsed
+
+
+def _is_block_ack(cmd: int) -> bool:
+    return cmd == 0x09 or (cmd & 0x0F) == 0x05
+
+
 def probe_g3_device(
     transport: HidTransport,
     *,
@@ -185,16 +198,15 @@ class G3Flasher:
     def __init__(self, transport: HidTransport):
         self.tx = transport
 
-    def _drain_rx(self, device_id: str, *, timeout_ms: int = 5) -> None:
-        """处理迟到的 A1，丢弃在本次发送之前就已到达的确认包。"""
+    def _drain_rx(self, device_id: str, step_name: str, *, timeout_ms: int = 5) -> None:
+        """发送前检查输入队列。提前或重复的确认意味着无法可靠区分当前阶段。"""
         for _ in range(8):
             raw = self.tx.read_report(timeout_ms=timeout_ms)
             if not raw:
                 return
-            if raw.startswith((b"\xaa\x55\xa1", b"\x00\xaa\x55\xa1")):
-                parsed = parse_g3_response(raw)
-                if not device_id or parsed is None or _probe_id(parsed[1]).lower() != device_id.lower():
-                    raise G3ProtocolError(f"G3 A1 握手与设备身份不一致，已中止。{RECONNECT_HINT}")
+            parsed = _checked_response(raw, device_id)
+            if parsed and (parsed[0] in (0x01, 0x03) or _is_block_ack(parsed[0])):
+                raise G3ProtocolError(f"G3 {step_name} 收到提前或重复的 ACK 0x{parsed[0]:02X}。{RECONNECT_HINT}")
         raise G3ProtocolError(f"G3 无法排空旧报告。{RECONNECT_HINT}")
 
     def _wait_ack(
@@ -202,12 +214,13 @@ class G3Flasher:
         step_name: str,
         *,
         sent_cmd: int | None = None,
+        device_id: str = "",
         timeout_sec: float = 10.0,
         poll_ms: int = 400,
         cancel_check: Callable[[], bool] | None = None,
         heartbeat_cb: Callable[[float], None] | None = None,
     ) -> tuple[int, bytes]:
-        """等待并验证设备返回的 G3 ACK 帧（自动跳过残留的 0xA1 探针回包）。"""
+        """等待并验证当前阶段的 ACK，只跳过与本次握手一致的 A1。"""
         t0 = time.monotonic()
         deadline = t0 + timeout_sec
         last_hb = t0
@@ -230,16 +243,18 @@ class G3Flasher:
                 ) from exc
             if not raw:
                 continue
-            parsed = parse_g3_response(raw)
+            parsed = _checked_response(raw, device_id)
             if parsed is None:
                 if any(raw):
                     last_unparsed = bytes(raw[:16])
                 continue
             resp_cmd, payload = parsed
             if resp_cmd == G3_RESP_PROBE_V2:
-                # 忽略残留握手包
                 continue
             if sent_cmd is not None:
+                if ((sent_cmd == G3_CMD_PREPARE and resp_cmd == 0x03)
+                        or (sent_cmd in (G3_CMD_PREPARE, G3_CMD_START) and _is_block_ack(resp_cmd))):
+                    raise G3ProtocolError(f"G3 {step_name} 收到提前的 ACK 0x{resp_cmd:02X}。{RECONNECT_HINT}")
                 # 离线回放覆盖成对命令、准备阶段的 00/01 状态回复，以及大镜像
                 # Legacy 块号高位不回显的 05。其他阶段的 ACK 不能增加已确认进度。
                 paired = resp_cmd == (sent_cmd | 1)
@@ -337,22 +352,23 @@ class G3Flasher:
         if cancel_check and cancel_check():
             raise G3ProtocolError("刷写已在开始前取消")
 
-        self._drain_rx(device_id)
+        self._drain_rx(device_id, "预同步前")
 
         # 3. 预同步 65B 全 0 报告 + 50ms 延时（对应原版 state 2 + state 3，兼容慢速大容量 V2.0 Bootloader）
         _send_report(self.tx, bytes(G3_REPORT_SIZE), "G3 预同步")
         time.sleep(0.05)
-        self._drain_rx(device_id)
 
         # 4. cmd=0x00 准备/擦除（state 4 & 5；iT30Pro / iT32 / V100 / X3Pro 等 672~1900 块大容量 Flash 擦除可达 15~40s）
         erase_timeout = max(45.0, 25.0 + total_blocks * 0.03)
         report("erase", 0, total_bytes, f"发送准备/擦除指令 (cmd=0x00，最长等待 {erase_timeout:.0f}s)...")
         if cancel_check and cancel_check():
             raise G3ProtocolError("已在擦除前取消")
+        self._drain_rx(device_id, "擦除前")
         _send_report(self.tx, build_g3_frame(G3_CMD_PREPARE), "G3 准备/擦除")
         self._wait_ack(
             "准备/擦除 (cmd=0x00)",
             sent_cmd=G3_CMD_PREPARE,
+            device_id=device_id,
             timeout_sec=erase_timeout,
             poll_ms=500,
             cancel_check=cancel_check,
@@ -365,12 +381,15 @@ class G3Flasher:
         report("erase", 0, total_bytes, "设备擦除完成，发送开始传输指令 (cmd=0x02)...")
         if cancel_check and cancel_check():
             raise G3ProtocolError("用户中止了 G3 刷写（芯片已擦除，请重新完整刷入）")
+        self._drain_rx(device_id, "启动前")
         _send_report(self.tx, build_g3_frame(G3_CMD_START), "G3 启动传输")
-        self._wait_ack("启动传输 (cmd=0x02)", sent_cmd=G3_CMD_START, timeout_sec=12.0, cancel_check=cancel_check)
+        self._wait_ack("启动传输 (cmd=0x02)", sent_cmd=G3_CMD_START, device_id=device_id,
+                       timeout_sec=12.0, cancel_check=cancel_check)
 
         # 6. 逐 1024B 块发送（state 8 & 9）
         report("write", 0, total_bytes, f"开始发送 {total_blocks} 块数据")
         sent_bytes = 0
+        numbered_ack = False
         for blk_idx in range(total_blocks):
             if cancel_check and cancel_check():
                 raise G3ProtocolError("用户中止了 G3 刷写（注意：芯片已擦除，请重新完整刷入）")
@@ -380,25 +399,37 @@ class G3Flasher:
             hdr_frame = build_g3_block_header(blk_idx, total_blocks, block_1024, v2_mode=v2_mode)
 
             # 发块头
-            block_label = f"G3 第 {blk_idx + 1}/{total_blocks} 块"
+            step = f"第 {blk_idx + 1}/{total_blocks} 块"
+            block_label = f"G3 {step}"
             # 相邻块可能使用完全相同的 ACK 命令字，上一块多出的 ACK 不能确认下一块。
             with usb_transport.usb_step(f"{block_label} 清理旧回包"):
-                self._drain_rx(device_id, timeout_ms=1)
+                self._drain_rx(device_id, step, timeout_ms=1)
             _send_report(self.tx, hdr_frame, f"{block_label} 块头")
             # 连发 16 包 65B 数据报告
             for sub in range(16):
                 if cancel_check and cancel_check():
                     raise G3ProtocolError(f"用户中止了 {block_label} 传输，请重新完整刷入")
+                if sub == 15:
+                    # 只有最后一个分片发出后才能收到本块确认。上一块的迟到 ACK 可能在块头之后才入队。
+                    with usb_transport.usb_step(f"{block_label} 末分片前检查"):
+                        self._drain_rx(device_id, step, timeout_ms=1)
                 pkt = b"\x00" + block_1024[sub * 64 : (sub + 1) * 64]
                 _send_report(self.tx, pkt, f"{block_label} 分片 {sub + 1}/16")
 
             # 等该块 ACK
-            self._wait_ack(
-                f"第 {blk_idx + 1}/{total_blocks} 块",
+            _, echo = self._wait_ack(
+                step,
                 sent_cmd=hdr_frame[3],
+                device_id=device_id,
                 timeout_sec=10.0,
                 cancel_check=cancel_check,
             )
+            # 部分 Bootloader 只回空 ACK。确认有块号回显后，后续的全零也必须按块号 0 核对。
+            if numbered_ack or any(echo):
+                numbered_ack = True
+                width = 4 if v2_mode else 1
+                if echo[:width] != hdr_frame[4:4 + width]:
+                    raise G3ProtocolError(f"{block_label} ACK 回显块号不符，已停止写入。{RECONNECT_HINT}")
             sent_bytes = min(total_bytes, (blk_idx + 1) * G3_BLOCK_SIZE)
             report(
                 "write",

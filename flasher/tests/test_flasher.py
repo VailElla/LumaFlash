@@ -405,14 +405,19 @@ class MockG3HidDevice(HidTransport):
 # =========================================================================== #
 
 
-def _find_sample(pattern: str) -> Path:
-    for root in (REPO / "devices", REPO / "work" / "godox_official_fw" / "extracted"):
+def _samples(pattern: str) -> list[Path]:
+    inputs = Path(os.environ.get("GODOX_DATA_DIR") or REPO / ".local/inputs")
+    for root in (inputs / "devices", REPO / "devices", REPO / "work" / "godox_official_fw" / "extracted"):
         if not root.exists():
             continue
         hits = sorted(root.rglob(pattern))
         if hits:
-            return hits[0]
+            return hits
     raise unittest.SkipTest(f"原版固件样本未就位（CI 仓库不含厂商固件），跳过: {pattern}")
+
+
+def _find_sample(pattern: str) -> Path:
+    return _samples(pattern)[0]
 
 
 def _synthetic_dfu(*elements: tuple[int, bytes], alt: int = 0, pid: int = 0xDF11) -> bytes:
@@ -684,9 +689,7 @@ class TestFullProtocolHardwareSimulation(unittest.TestCase):
 
     def test_g1_real_fri_flash_and_verify_both_arch(self) -> None:
         # 挑一个 >64KB (跨页!) 的真实 G1 固件和一个 <=64KB 的真实 G1 固件
-        all_fris = sorted((REPO / "devices").rglob("*.fri"))
-        if not all_fris:
-            self.skipTest("原版 G1 .fri 固件未就位（CI 仓库不含厂商固件），跳过真实样本仿真")
+        all_fris = _samples("*.fri")
         arch0 = None
         arch1 = None
         for p in all_fris:
@@ -819,7 +822,7 @@ class TestFullProtocolHardwareSimulation(unittest.TestCase):
         t_ok = _SlowEraseTransport(mode="slow_ok")
         fl_ok = G3Flasher(t_ok)
         t_ok.write_report(build_g3_frame(G3_CMD_PREPARE))
-        rcmd, rpay = fl_ok._wait_ack("准备/擦除 (cmd=0x00)", timeout_sec=1.0, poll_ms=50)
+        rcmd, rpay = fl_ok._wait_ack("准备/擦除 (cmd=0x00)", device_id="iT30ProS", timeout_sec=1.0, poll_ms=50)
         self.assertEqual(rcmd, G3_CMD_PREPARE)
         self.assertEqual(rpay[0], 1)
 
@@ -1641,7 +1644,7 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
             rel_img = v860iiis.DEVICE["image"]
             dst_img = fake_data / rel_img
             dst_img.parent.mkdir(parents=True, exist_ok=True)
-            real_src = REPO / rel_img
+            real_src = Path(os.environ.get("GODOX_DATA_DIR") or REPO) / rel_img
             old_env = os.environ.get("GODOX_DATA_DIR")
             old_kp_dir = cm0_speedlite._KEYPATCH_DIR
             try:
@@ -1713,10 +1716,14 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
         for cmd, reply in ((0, 1), (2, 3), (4, 5), (0x14, 0x15), (0x14, 5), (8, 9)):
             with self.subTest(cmd=cmd, reply=reply):
                 tx._enqueue_resp(0xA1, b"XR")
-                tx._enqueue_resp(0x03 if cmd != 2 else 0x01)
+                tx._enqueue_resp(0x07 if cmd == 0 else 0x01)
                 tx._enqueue_resp(reply)
-                self.assertEqual(f._wait_ack("test", sent_cmd=cmd, timeout_sec=0.05)[0], reply)
+                self.assertEqual(f._wait_ack("test", sent_cmd=cmd, device_id="XR", timeout_sec=0.05)[0], reply)
                 self.assertFalse(tx._rx_queue)
+        for cmd, early in ((0, 3), (0, 9), (2, 9)):
+            tx._enqueue_resp(early)
+            with self.assertRaisesRegex(G3ProtocolError, "提前"):
+                f._wait_ack("test", sent_cmd=cmd, timeout_sec=0.05)
         tx._enqueue_resp(0, b"\x01")
         self.assertEqual(f._wait_ack("test", sent_cmd=0, timeout_sec=0.05)[0], 0)
         tx._enqueue_resp(0x03)
@@ -1845,7 +1852,10 @@ class TestWindowsUsbDetection(unittest.TestCase):
         usb = self.usb = _windows_usb()
         self.nodes = {}
         self.paths = {}
+        self.native_paths = {}
+        self.pdos = {}
         usb._setupapi.SetupDiGetClassDevsW.return_value = 1
+        usb._kernel32.CreateFileW.return_value = usb.INVALID_HANDLE_VALUE
 
         def get_node(_handle, index, node):
             if index >= len(self.nodes):
@@ -1856,14 +1866,157 @@ class TestWindowsUsbDetection(unittest.TestCase):
         def interfaces(guid, *, instance=None):
             if guid is usb.GUID_DEVINTERFACE_USB_DEVICE:
                 return [(p, "", "") for p in self.paths.get(instance, [])]
+            if guid is usb.GUID_DEVINTERFACE_LIBUSB0 or guid is usb.GUID_DEVINTERFACE_STTUB30:
+                return [(p, "", "") for p in self.native_paths.get(instance, [])]
             return []
+
+        def read_property(_, node, prop):
+            if prop == usb.SPDRP_SERVICE:
+                return self.nodes[node.DevInst][1]
+            if prop == 0x0E:  # SPDRP_PHYSICAL_DEVICE_OBJECT_NAME
+                return self.pdos.get(node.DevInst, "")
+            return ""
 
         usb._setupapi.SetupDiEnumDeviceInfo.side_effect = get_node
         usb._get_dev_reg_multi_str = lambda _, node, prop: [self.nodes[node.DevInst][0]]
-        usb._get_dev_reg_str = lambda _, node, prop: self.nodes[node.DevInst][1] if prop == usb.SPDRP_SERVICE else ""
+        usb._get_dev_reg_str = read_property
         usb._enum_interface_paths = interfaces
         usb._get_winusb_interface_guids = lambda *_: []
-        usb._find_libusb0_symbolic_path = mock.Mock(return_value=None)
+
+    def _libusb_driver(self):
+        """只模拟驱动边界，按 libusb-win32 driver_api.h 的常量和请求布局核对。"""
+        usb = self.usb
+        self.nodes[1] = ("USB\\VID_03EB&PID_2FEA", "libusb0")
+        self.pdos[1] = r"\Device\USBPDO-12"
+        self.slot = r"\\.\libusb0-0003"
+        self.pdo = self.pdos[1]
+        self.serial = "G1-A"
+        self.pid = 0x2FEA
+        self.writes = []
+        self.descriptors = []
+
+        def open_path(path, *_):
+            return 7 if path == self.slot else usb.INVALID_HANDLE_VALUE
+
+        def ioctl(handle, code, req, size, out, length, returned, ov):
+            self.assertEqual((handle, size, ov), (7, 24, None))
+            timeout, a, b, c, d, e = struct.unpack("<6I", req.raw)
+            self.assertGreater(timeout, 0)
+            if code == 0x222024:  # GET_DESCRIPTOR(type, index, language_id, recipient)
+                self.assertEqual((d, e), (0, 0))
+                self.descriptors.append((a, b, c))
+                if a == 1:
+                    self.assertEqual((b, c, length), (0, 0, 18))
+                    raw = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64,
+                                      0x03EB, self.pid, 0x100, 0, 0, 6 if self.serial else 0, 1)
+                elif (a, b, c) == (3, 0, 0):
+                    raw = bytes([4, 3, 4, 8])
+                else:
+                    self.assertEqual((a, b, c), (3, 6, 0x0804))
+                    text = self.serial.encode("utf-16-le")
+                    raw = bytes([len(text) + 2, 3]) + text
+            elif code == 0x222400:  # GET_DEVICE_PROPERTY(DevicePropertyPhysicalDeviceObjectName)
+                self.assertEqual((a, b, c, d, e), (11, 0, 0, 0, 0))
+                if not self.pdo:
+                    return False
+                raw = (self.pdo + "\x00").encode("utf-16-le")
+            else:
+                self.assertIn(code, (0x222004, 0x222054, 0x222058))
+                self.assertEqual((b, c, d, e, out, length), (0, 0, 0, 0, None, 0))
+                self.writes.append((code, a))
+                return True
+            self.assertLessEqual(len(raw), length)
+            ctypes.memmove(out, raw, len(raw))
+            returned._obj.value = len(raw)
+            return True
+
+        usb._kernel32.CreateFileW.side_effect = open_path
+        usb._kernel32.DeviceIoControl.side_effect = ioctl
+
+    def test_libusb0_real_descriptor_claim_release_and_pid_swap(self):
+        usb = self.usb
+        self._libusb_driver()
+        self.assertEqual(usb._libusb0_vid_pid(7), (0x03EB, 0x2FEA))
+        dev, = usb.scan_devices()
+        self.assertEqual((dev.backend, dev.path, dev.serial_number), ("libusb0", self.slot, "G1-A"))
+        self.assertFalse(self.writes)
+        self.descriptors.clear()
+        with usb.open_device_transport(dev):
+            self.assertEqual(self.descriptors, [(1, 0, 0), (3, 0, 0), (3, 6, 0x0804)])
+            self.assertEqual(self.writes, [(0x222004, 1), (0x222054, 0)])
+        self.assertEqual(self.writes[-1], (0x222058, 0))
+        self.writes.clear()
+        self.pid = 0x2FED
+        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
+            usb.open_device_transport(dev)
+        self.assertFalse(self.writes)
+        usb._kernel32.CloseHandle.assert_called_with(7)
+
+    def test_libusb0_same_pid_slot_reuse_requires_instance_pdo_and_serial(self):
+        usb = self.usb
+        self._libusb_driver()
+        original, = usb.scan_devices()
+        self.nodes[2] = self.nodes.pop(1)
+        self.pdos[2] = self.pdos.pop(1)
+        replaced, = usb.scan_devices()
+        self.assertNotEqual(original.id, replaced.id)
+        self.assertNotEqual(original.hardware_key, replaced.hardware_key)
+        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
+            usb.open_device_transport(original)
+        self.serial = "G1-B"
+        with self.assertRaisesRegex(usb.TransportError, "序列号"):
+            usb.open_device_transport(replaced)
+        new_serial, = usb.scan_devices()
+        self.assertNotEqual(replaced.id, new_serial.id)
+        self.pdo = r"\Device\USBPDO-23"
+        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
+            usb.open_device_transport(new_serial)
+        for pdo in (r"\Device\USBPDO-23", ""):
+            self.pdo = pdo
+            self.assertEqual(usb.scan_devices()[0].backend, "none")
+        self.pdo = self.pdos.pop(2)
+        self.assertEqual(usb.scan_devices()[0].backend, "none")
+        self.assertFalse(self.writes)
+
+    def test_libusb0_named_interface_without_serial_is_bound_to_instance(self):
+        usb = self.usb
+        self._libusb_driver()
+        self.slot = "usb#vid_03eb&pid_2fea#named"
+        self.native_paths[1] = [self.slot]
+        self.serial = ""
+        self.pdos.clear()
+        dev, = usb.scan_devices()
+        self.assertEqual((dev.backend, dev.path, dev.serial_number), ("libusb0", self.slot, ""))
+        self.assertFalse(self.writes)
+        self.nodes[2] = self.nodes.pop(1)
+        self.native_paths[2] = self.native_paths.pop(1)
+        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
+            usb.open_device_transport(dev)
+        self.assertFalse(self.writes)
+        live, = usb.scan_devices()
+        self.assertNotEqual(live.id, dev.id)
+        with usb.open_device_transport(live):
+            pass
+        self.assertEqual(self.writes, [(0x222004, 1), (0x222054, 0), (0x222058, 0)])
+
+    def test_libusb0_instance_change_during_open_prevents_configuration(self):
+        usb = self.usb
+        self._libusb_driver()
+        self.serial = ""
+        dev, = usb.scan_devices()
+        old_open = usb._kernel32.CreateFileW.side_effect
+
+        def swap_during_open(*args):
+            self.nodes[2] = self.nodes.pop(1)
+            self.pdos[2] = self.pdos.pop(1)
+            return old_open(*args)
+
+        usb._kernel32.CreateFileW.side_effect = swap_during_open
+        usb._kernel32.CloseHandle.reset_mock()
+        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
+            usb.open_device_transport(dev)
+        self.assertFalse(self.writes)
+        usb._kernel32.CloseHandle.assert_called_once_with(7)
 
     def test_unknown_service_fallback_validates_path_and_closes_probe(self):
         usb = self.usb
@@ -1872,38 +2025,118 @@ class TestWindowsUsbDetection(unittest.TestCase):
         self.nodes[3] = ("USB\\VID_0483&PID_DF11", "unknown")
         self.paths[2] = ["usb#vid_0483&pid_572b#hid", "usb#vid_0483&pid_df11#busy", "usb#vid_0483&pid_df11#ok"]
         self.paths[3] = ["usb#vid_0483&pid_df11#denied"]
-        usb._find_libusb0_symbolic_path.return_value = r"\\.\libusb0-0003"
         probe = mock.MagicMock()
         usb.WinUsbControlTransport = mock.Mock(side_effect=[usb.TransportError("busy"), probe, OSError("denied")])
         devices = usb.scan_devices(probe_g3=False)
-        self.assertEqual([d.backend for d in devices], ["libusb0", "winusb", "none"])
+        self.assertEqual([d.backend for d in devices], ["none", "winusb", "none"])
         self.assertEqual(devices[1].path, self.paths[2][-1])
         self.assertEqual(devices[2].driver_status, "missing_driver")
         self.assertEqual(usb.WinUsbControlTransport.call_count, 3)
         probe.__exit__.assert_called_once()
         probe.control_out.assert_not_called()
-        usb._find_libusb0_symbolic_path.assert_called_once_with(0x03EB, 0x2FEA)
-        # 数字槽已被另一款芯片复用，打开后必须在 SetConfiguration / ClaimInterface 前停止。
-        usb._kernel32.CreateFileW.return_value = 7
-        usb._libusb0_vid_pid = lambda _: (0x03EB, 0x2FED)
-        with self.assertRaisesRegex(usb.TransportError, "重新扫描"):
-            usb.open_device_transport(devices[0])
-        usb._kernel32.CloseHandle.assert_called_once_with(7)
-        usb._kernel32.DeviceIoControl.assert_not_called()
+        usb._kernel32.CreateFileW.assert_not_called()
 
     def test_same_pid_different_instances_never_fall_back_to_first_numeric_slot(self):
         usb = self.usb
         for number in (2, 1):
             self.nodes[number] = ("USB\\VID_03EB&PID_2FED", "other")
             self.paths[number] = [f"usb#vid_03eb&pid_2fed#{number}"]
+            self.pdos[number] = f"\\Device\\USBPDO-{number}"
         usb.WinUsbControlTransport = mock.MagicMock()
+        tx = usb.WinUsbControlTransport.return_value.__enter__.return_value
+        tx.control_in.return_value = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x200, 0, 0, 0, 64,
+                                                0x03EB, 0x2FED, 0, 0, 0, 0, 1)
         first = usb.scan_devices(probe_g3=False)
         self.nodes = dict(reversed(list(self.nodes.items())))
         second = usb.scan_devices(probe_g3=False)
         self.assertEqual([d.path for d in first], [self.paths[2][0], self.paths[1][0]])
         self.assertEqual([d.id for d in first], [d.id for d in reversed(second)])
         self.assertNotEqual(first[0].id, first[1].id)
-        usb._find_libusb0_symbolic_path.assert_not_called()
+        usb._kernel32.CreateFileW.assert_not_called()
+
+    def test_winusb_prefers_the_matching_path_service_then_read_only_st_fallback(self):
+        usb = self.usb
+        self.nodes[1] = ("USB\\VID_0483&PID_DF11", "winusb")
+        prefix = "usb#vid_0483&pid_df11#"
+        self.native_paths[1] = [prefix + "st"]
+        interfaces = usb._enum_interface_paths
+
+        def paths(guid, *, instance=None):
+            if guid is usb.GUID_DEVINTERFACE_USB_DEVICE:
+                return [(prefix + "unknown", "", ""), (prefix + "win", "WinUSB", "")]
+            return interfaces(guid, instance=instance)
+
+        usb._enum_interface_paths = paths
+        usb.WinUsbControlTransport = mock.Mock(side_effect=usb.TransportError("不可用"))
+        usb._kernel32.CreateFileW.return_value = 11
+        usb._kernel32.CreateEventW.return_value = 12
+        raw = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x0483, 0xDF11, 0, 0, 0, 0, 1)
+        hw = MockG2Stm32DfuSeDevice()
+        cfg = hw.control_in(0x80, 6, 0x0200, 0, 512)
+        layout = hw.layout_str.encode("utf-16-le")
+        descriptors = {0x222008: raw, 0x222004: cfg, 0x22200C: bytes([len(layout) + 2, 3]) + layout}
+
+        def ioctl(_handle, code, _req, _size, out, length, count, _ov):
+            self.assertIn(code, descriptors, "扫描不能发送设置超时、选择接口或 DFU 写命令")
+            data = descriptors[code][:length]
+            ctypes.memmove(out, data, len(data))
+            count._obj.value = len(data)
+            return True
+
+        usb._kernel32.DeviceIoControl.side_effect = ioctl
+        dev, = usb.scan_devices()
+        self.assertEqual(usb.WinUsbControlTransport.call_args_list[0].args[0], prefix + "win")
+        self.assertEqual((dev.backend, dev.path, dev.flash_layout), ("sttub30", prefix + "st", hw.layout_str))
+        self.assertEqual(usb._kernel32.CloseHandle.call_count, 2)
+
+    def test_winusb_prefers_known_service_and_falls_back_on_bad_metadata(self):
+        usb = self.usb
+        self.nodes[1] = ("USB\\VID_0483&PID_DF11", "WinUSB")
+        prefix = "usb#vid_0483&pid_df11#"
+        self.native_paths[1] = [prefix + "old-st-guid"]
+        self.paths[1] = [prefix + suffix for suffix in ("busy", "other-interface", "dfu")]
+        bad, good = MockG2Stm32DfuSeDevice(), MockG2Stm32DfuSeDevice()
+        descriptor = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x0483, 0xDF11, 0, 0, 0, 0, 1)
+        for tx in (bad, good):
+            read = tx.control_in
+            tx.control_in = lambda *a, read=read, **kw: descriptor if a[2] == 0x0100 else read(*a, **kw)
+            tx.control_out = mock.Mock(side_effect=AssertionError("扫描不允许改变设备状态"))
+            tx.close = mock.Mock()
+        bad.layout_str = "@Invalid"
+        usb.WinStTub30Transport = mock.Mock(side_effect=AssertionError("不能先打开旧驱动"))
+        usb.WinUsbControlTransport = mock.Mock(side_effect=[usb.TransportError("busy"), bad, good])
+        dev, = usb.scan_devices()
+        self.assertEqual((dev.backend, dev.path, dev.driver_status), ("winusb", self.paths[1][-1], "ready"))
+        self.assertEqual(dev.flash_layout, good.layout_str)
+        self.assertEqual([call.args[0] for call in usb.WinUsbControlTransport.call_args_list], self.paths[1])
+        for tx in (bad, good):
+            tx.close.assert_called_once()
+            tx.control_out.assert_not_called()
+
+    def test_winusb_only_uses_the_interface_with_the_dfu_class_and_number(self):
+        usb = self.usb
+        self.nodes[1] = ("USB\\VID_0483&PID_DF11", "WinUSB")
+        self.paths[1] = [f"usb#vid_0483&pid_df11#{name}" for name in ("vendor", "other", "dfu")]
+        usb._kernel32.CreateFileW.side_effect = [11, 12, 13]
+        dll = usb._get_winusb()
+
+        def initialize(handle, ptr):
+            ptr._obj.value = handle
+            return True
+
+        def query(iface, alt, out):
+            self.assertEqual(alt, 0)
+            raw = bytes([9, 4, int(iface.value == 12), 0, 0, 0xFF if iface.value == 11 else 0xFE, 1, 2, 4])
+            ctypes.memmove(out, raw, len(raw))
+            return True
+
+        dll.WinUsb_Initialize.side_effect = initialize
+        dll.WinUsb_QueryInterfaceSettings.side_effect = query
+        dev, = usb.scan_devices(probe_g3=False)
+        self.assertEqual(dev.path, self.paths[1][2])
+        self.assertEqual(dll.WinUsb_Free.call_count, 3)
+        self.assertEqual(usb._kernel32.CloseHandle.call_count, 3)
+        dll.WinUsb_ControlTransfer.assert_not_called()
 
     def test_winusb_rejects_previous_alt_setting_and_releases_handles(self):
         usb = self.usb
@@ -2032,6 +2265,70 @@ class TestUsbReliability(unittest.TestCase):
             self.assertFalse(usb._scan_posix_devices(diagnostics=diagnostics))
             self.assertIn("不同设备身份", diagnostics[0])
             self.assertFalse(usb._G3_PROBE_CACHE)
+
+    def test_posix_hid_usage_collections_share_one_physical_probe(self):
+        from flasher import usb_transport as usb
+
+        rows = [{"path": b"/dev/hidraw2", "serial_number": "unit", "usage_page": 0xFF00, "usage": 1},
+                {"path": b"/dev/hidraw2", "serial_number": "unit", "usage_page": 0xFF01, "usage": 2}]
+        modules = {"hid": SimpleNamespace(enumerate=lambda *_: rows), "usb": None, "usb.core": None}
+        tx = MockG3HidDevice(v2_mode=True, device_id="XR")
+        with patch.dict(sys.modules, modules), patch.object(usb, "_G3_PROBE_CACHE", {}), \
+                patch.object(usb, "HidApiTransport", return_value=tx) as opened:
+            found, = usb._scan_posix_devices()
+            self.assertEqual((found.path, found.serial_number, found.g3_device_id), ("/dev/hidraw2", "unit", "XR"))
+            rows.reverse()
+            self.assertEqual(usb._scan_posix_devices()[0].id, found.id)
+            opened.assert_called_once()
+            rows[0]["serial_number"] = "other"
+            self.assertEqual(usb._scan_posix_devices(), [])
+            self.assertFalse(usb._G3_PROBE_CACHE)
+
+    def test_g3_selection_tracks_live_generation_and_model_without_serial(self):
+        from flasher import usb_transport as usb
+        from flasher.godox_flash import _pick_device
+
+        win = _windows_usb()
+        path = r"\\?\hid#vid_0483&pid_572b#same"
+        win._enum_interface_paths = lambda *_: [(path, "HidUsb", "G3")]
+        win._setupapi.SetupDiGetClassDevsW.return_value = 0
+        win._read_win_hid_metadata = lambda _: ("", "", "", 0)
+        modules = {"hid": SimpleNamespace(enumerate=lambda *_: [{"path": path.encode()}]),
+                   "usb": None, "usb.core": None}
+        for mod, scan, backend in ((usb, usb._scan_posix_devices, "HidApiTransport"),
+                                   (win, win._scan_windows_devices, "WinHidTransport")):
+            tx = MockG3HidDevice(v2_mode=True, device_id="XR")
+            tx._handle = 7
+            with self.subTest(backend=backend), patch.dict(sys.modules, modules), \
+                    patch.object(mod, "_G3_PROBE_CACHE", {}), patch.object(mod, backend, return_value=tx):
+                unprobed, = scan(probe_g3=False)
+                original, = scan()
+                self.assertEqual(original.g3_device_id, "XR")
+                self.assertEqual(scan(force_probe=True)[0].id, original.id)
+                tx.device_id = "XRS"
+                other_model, = scan(force_probe=True)
+                tx.v2_mode = False
+                legacy, = scan(force_probe=True)
+                self.assertFalse(legacy.g3_v2)
+                snapshots = (unprobed, original, other_model, legacy)
+                self.assertEqual(len({d.id for d in snapshots}), 4)
+                self.assertEqual(len({d.hardware_key for d in snapshots}), 4)
+                for replacement in (other_model, legacy):
+                    with self.assertRaises(RuntimeError):
+                        _pick_device([replacement], original.id, "G3")
+
+                # 日志回调期间刷新设备对象，当前任务仍须用最初选中的 V2 复核。
+                def refresh(_):
+                    original.g3_v2, original.g3_device_id = False, ""
+
+                fw = inspect_firmware(bytes(1024), filename="XR.bin")
+                with self.assertRaisesRegex(RuntimeError, "拒绝降级"):
+                    flash_firmware(fw, original, transport=tx, force=True, log_cb=refresh)
+                self.assertFalse(original.g3_v2)
+                # 上层误把新探测结果覆写到旧选择对象，也不能按 Legacy 启动下一次刷写。
+                with self.assertRaisesRegex(RuntimeError, "重新扫描"):
+                    flash_firmware(fw, original, transport=tx, force=True)
+                self.assertFalse(tx.prepared)
 
     def test_pyusb_read_only_layout_survives_other_pid_failure_and_rechecks_at_open(self):
         from flasher import usb_transport as usb
@@ -2213,7 +2510,7 @@ class TestUsbReliability(unittest.TestCase):
         self.assertEqual(result["blocks"], 5)
         self.assertEqual(result["verified"], fw.payload_size)
         self.assertEqual(tx.flash[0xFFFD:0xFFFD + fw.payload_size], fw.payload)
-        for base in (-1, 0x1E000 - fw.payload_size + 1, 1 << 32):
+        for base in (-1, 0x20000 - fw.payload_size + 1, 1 << 32):
             fw.base_addr = base
             tx = MockG1XmegaDevice()
             self.assertFalse(check_compatibility(fw, dev, force=True)["compatible"])
@@ -2225,6 +2522,34 @@ class TestUsbReliability(unittest.TestCase):
                 build_xmega_read_cmd(offset, length)
             with self.assertRaises(ValueError):
                 build_xmega_flash_packet(offset, bytes(length))
+
+    def test_g1_fri_application_table_ends_immediately_before_boot(self):
+        from fri import encode_bytes
+
+        def record(offset, kind, data):
+            body = struct.pack(">BHB", len(data), offset, kind) + data
+            return b":" + (body + bytes([-sum(body) & 255])).hex().upper().encode() + b"\r\n"
+
+        for flag, pid in ((0, 0x2FED), (1, 0x2FEA)):
+            header = b"XMEGA".ljust(15, b"\0") + bytes([flag])
+            dev = DeviceInfo("test", "G1", 0x03EB, pid, "mock", "p", "G1")
+            table = record(0, 4, b"\0\1") + record(0xE000, 0, b"A") + record(0xFFFF, 0, b"Z")
+            for extra in (b"", record(0, 4, b"\0\2") + record(0, 0, b"!")):
+                ihex = table + extra + record(0, 1, b"")
+                fw = inspect_firmware(encode_bytes(header + hashlib.md5(ihex).digest() + ihex),
+                                      filename="application.fri")
+                tx = MockG1XmegaDevice()
+                with self.subTest(flag=flag, crosses_boot=bool(extra)), patch("flasher.proto_g1.time.sleep"):
+                    if extra:
+                        self.assertFalse(fw.valid)
+                        with self.assertRaisesRegex(RuntimeError, "应用区"):
+                            flash_firmware(fw, dev, transport=tx, force=True)
+                        self.assertFalse(tx.erased)
+                    else:
+                        self.assertTrue(fw.valid, fw.errors)
+                        result = flash_firmware(fw, dev, transport=tx, verify=True)
+                        self.assertEqual(result["verified"], 0x2000)
+                        self.assertEqual(tx.flash[0x1E000:], b"A" + b"\xFF" * 0x1FFE + b"Z")
 
     def test_g2_busy_does_not_hide_error_or_outlast_deadline(self):
         from flasher.proto_g2 import G2Flasher, G2ProtocolError
@@ -2267,6 +2592,122 @@ class TestUsbReliability(unittest.TestCase):
             cfg = cfg[:-1]
             self.assertEqual(DfuControlTransport.get_dfu_transfer_size(tx), 0)
             self.assertIsNone(tx.get_dfu_interface_string_index())
+
+    def test_g2_duplicate_alt_zero_and_missing_capabilities_never_erase(self):
+        from flasher.proto_g2 import G2ProtocolError
+
+        alt0 = bytes([9, 4, 0, 0, 0, 0xFE, 1, 2, 4])
+
+        def functional(attributes):
+            return struct.pack("<BBBHHH", 9, 0x21, attributes, 255, 2048, 0x011A)
+
+        for desc, verify, allowed in (
+            (alt0[:-1] + b"\x05" + alt0 + functional(0x0B), False, False),
+            (alt0 + bytes([9, 4, 0, 0, 0, 3, 0, 0, 7]) + functional(0x0B), False, False),
+            (alt0 + functional(0x09) + functional(0x0B), True, False),
+            (alt0 + functional(0x09), True, False),   # 可下载，不能回读
+            (alt0 + functional(0x09), False, True),
+            (alt0 + functional(0x0A), False, False),  # 仅可回读
+        ):
+            tx = MockG2Stm32DfuSeDevice()
+            cfg = bytes([9, 2, 9 + len(desc), 0, 1, 1, 0, 0x80, 50]) + desc
+            read = tx.control_in
+            tx.control_in = lambda *a, **kw: cfg[:a[4]] if a[0] == 0x80 else read(*a, **kw)
+            with self.subTest(descriptors=desc.hex(), verify=verify), patch("flasher.proto_g2.time.sleep"):
+                if allowed:
+                    result = flash_firmware(*self.target("G2"), transport=tx, verify=verify)
+                    self.assertEqual(result["verified"], 0)
+                    self.assertTrue(tx.left_dfu)
+                    continue
+                with self.assertRaises(G2ProtocolError):
+                    flash_firmware(*self.target("G2"), transport=tx, verify=verify, force=True)
+                self.assertFalse(tx.erased_sectors)
+                self.assertFalse(tx.left_dfu)
+
+    def test_g2_winusb_limit_checked_for_all_elements_before_erase(self):
+        from flasher.proto_g2 import G2Flasher, G2ProtocolError
+
+        usb = _windows_usb()
+        # 用真实 WinUSB 控制传输封包，DLL 端按 4096 B 上限转交虚拟 STM32。
+        dll = usb._get_winusb()
+        usb._kernel32.CreateFileW.return_value = 7
+        hw = MockG2Stm32DfuSeDevice(transfer_size=8192)
+        alt0 = bytes([9, 4, 0, 0, 0, 0xFE, 1, 2, 4])
+        dll.WinUsb_QueryInterfaceSettings.side_effect = lambda _iface, _alt, out: ctypes.memmove(out, alt0, 9)
+
+        def transfer(_iface, packet, buf, size, count, _ov):
+            self.assertLessEqual(size, 4096, "WinUSB 不能提交超过 4096 字节的控制传输")
+            args = (packet.RequestType, packet.Request, packet.Value, packet.Index)
+            if packet.RequestType & 0x80:
+                if packet.Value == 0x0304:
+                    layout = hw.layout_str.encode("utf-16-le")
+                    data = bytes([len(layout) + 2, 3]) + layout
+                elif hw.left_dfu:
+                    data = bytes([0, 0, 0, 0, 7, 0])
+                else:
+                    data = hw.control_in(*args, size)
+                ctypes.memmove(buf, data, len(data))
+                count._obj.value = len(data)
+            else:
+                count._obj.value = hw.control_out(*args, buf.raw if buf else b"")
+            return True
+
+        dll.WinUsb_ControlTransfer.side_effect = transfer
+        fw = inspect_firmware(_synthetic_dfu((0x08000000, b"first"), (0x08001000, bytes(8193))))
+        with usb.WinUsbControlTransport("usb#vid_0483&pid_df11#unit") as tx, patch("flasher.proto_g2.time.sleep"):
+            with self.assertRaisesRegex(G2ProtocolError, "4096"):
+                G2Flasher(tx).flash(fw, verify=True)
+            self.assertFalse(hw.erased_sectors)
+            hw.transfer_size = 4096
+            result = G2Flasher(tx).flash(fw, verify=True)
+            self.assertEqual((result["blocks"], result["verified"]), (4, fw.payload_size))
+
+    def test_g2_linux_libusb_control_limit_rejects_oversized_tail_before_erase(self):
+        from flasher import usb_transport as usb
+        from flasher.proto_g2 import G2Flasher, G2ProtocolError
+
+        hw = MockG2Stm32DfuSeDevice(transfer_size=8192)
+        dev, core, util = mock.Mock(), mock.Mock(), mock.Mock()
+        dev.is_kernel_driver_active.return_value = False
+        core.find.return_value = [dev]
+        modules = {"usb": SimpleNamespace(core=core, util=util), "usb.core": core, "usb.util": util}
+
+        def transfer(bm, req, value, index, data, timeout):
+            if value == 0x0304:
+                raw = hw.layout_str.encode("utf-16-le")
+                return bytes([len(raw) + 2, 3]) + raw
+            if bm & 0x80:
+                return hw.control_in(bm, req, value, index, data)
+            return hw.control_out(bm, req, value, index, data)
+
+        dev.ctrl_transfer.side_effect = transfer
+        fw = inspect_firmware(_synthetic_dfu((0x08000000, bytes(4097))))
+        with patch.dict(sys.modules, modules), patch.object(usb, "sys", SimpleNamespace(platform="linux")), \
+                patch.object(usb, "_get_pyusb_backend", return_value=None), \
+                usb.PyUsbControlTransport(0x0483, 0xDF11) as tx, patch("flasher.proto_g2.time.sleep"):
+            with self.assertRaisesRegex(G2ProtocolError, "4096"):
+                G2Flasher(tx).flash(fw)
+            self.assertFalse(hw.erased_sectors)
+            self.assertTrue(all(call.args[0] == 0x80 for call in dev.ctrl_transfer.call_args_list))
+
+    def test_g2_exit_requires_manifest_or_confirmed_disconnect(self):
+        from flasher.proto_g2 import G2ProtocolError
+
+        for status, state in ((0, 6), (0, 8), (1, 7), (0, 7)):
+            tx = MockG2Stm32DfuSeDevice()
+            read = tx.control_in
+            tx.control_in = lambda *a, **kw: (bytes([status, 1, 0, 0, state, 0]) if tx.left_dfu
+                                              else read(*a, **kw))
+            history = []
+            with self.subTest(status=status, state=state), patch("flasher.proto_g2.time.sleep"):
+                if (status, state) == (0, 7):
+                    flash_firmware(*self.target("G2"), transport=tx, progress_cb=history.append)
+                    self.assertEqual(history[-1].stage, "done")
+                else:
+                    with self.assertRaisesRegex(G2ProtocolError, f"bState={state}"):
+                        flash_firmware(*self.target("G2"), transport=tx, progress_cb=history.append)
+                    self.assertEqual(history[-1].failed_stage, "reset")
+                    self.assertNotIn("done", [p.stage for p in history])
 
     def test_g2_uses_real_stride_and_snapshots_multi_element_plan(self):
         first, second = bytes(range(256)) * 17 + b"abc", b"tail"
@@ -2448,6 +2889,85 @@ class TestUsbReliability(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "取消"):
             flash_firmware(*self.target("G3"), transport=tx, cancel_check=lambda: tx.saw_presync_zero)
         self.assertFalse(tx.prepared)
+
+    def test_g3_waiting_for_ack_checks_every_late_a1(self):
+        from flasher.proto_g3 import G3ProtocolError
+
+        class LateA1(MockG3HidDevice):
+            def _enqueue_resp(self, cmd, payload=b""):
+                if cmd == before:
+                    self._rx_queue.append(late)
+                super()._enqueue_resp(cmd, payload)
+
+        matching = build_g3_frame(0xA1, b"iT30ProC")
+        damaged = matching[:-1] + bytes([matching[-1] ^ 1])
+        for before in (0x01, 0x03, 0x09):
+            for late in (build_g3_frame(0xA1, b"iT30ProS")[1:], damaged, matching):
+                tx = LateA1(v2_mode=True, device_id="iT30ProC")
+                history = []
+                with self.subTest(before=before, late=late[:12]), patch("flasher.proto_g3.time.sleep"):
+                    if late == matching:
+                        flash_firmware(*self.target("G3"), transport=tx, progress_cb=history.append)
+                        self.assertEqual(history[-1].stage, "done")
+                    else:
+                        with self.assertRaisesRegex(G3ProtocolError, "A1"):
+                            flash_firmware(*self.target("G3"), transport=tx, force=True, progress_cb=history.append)
+                        self.assertEqual(history[-1].done_bytes, 0)
+                        self.assertNotIn("done", [p.stage for p in history])
+                        self.assertEqual(len(tx.blocks), int(before == 0x09))
+                        if before == 0x01:
+                            self.assertFalse(tx.started)
+
+    def test_g3_early_start_or_duplicate_during_data_cannot_confirm_missing_ack(self):
+        from flasher.proto_g3 import G3ProtocolError
+
+        class EarlyAck(MockG3HidDevice):
+            def _enqueue_resp(self, cmd, payload=b""):
+                if (cmd == 0x03 and early == "start") or (cmd == 0x09 and early != "start" and len(self.blocks) == 2):
+                    return  # 真正的 ACK 丢失
+                super()._enqueue_resp(cmd, payload)
+                if early == "start" and cmd == 0x01:
+                    super()._enqueue_resp(0x03)
+
+            def write_report(self, data):
+                result = super().write_report(data)
+                if self._pending_block_idx == 1 and len(self._pending_buf) == early:
+                    super()._enqueue_resp(0x09)
+                return result
+
+        for early in ("start", 0, 15 * 64):
+            tx = EarlyAck(v2_mode=True, device_id="iT30ProC")
+            history = []
+            with self.subTest(early=early), patch("flasher.proto_g3.time.sleep"):
+                with self.assertRaisesRegex(G3ProtocolError, "提前|重复"):
+                    flash_firmware(*self.target("G3"), transport=tx, progress_cb=history.append)
+                self.assertEqual(history[-1].done_bytes, 0 if early == "start" else 1024)
+                self.assertNotIn("done", [p.stage for p in history])
+                self.assertEqual(tx.started, early != "start")
+                self.assertNotIn(1, tx.blocks)
+
+    def test_g3_numbered_ack_must_confirm_current_block(self):
+        from flasher.proto_g3 import G3ProtocolError
+
+        class Numbered(MockG3HidDevice):
+            def _enqueue_resp(self, cmd, payload=b""):
+                if cmd == 0x09:
+                    idx = len(self.blocks) - 1
+                    payload = struct.pack(">I", echo if idx == 2 else idx)
+                super()._enqueue_resp(cmd, payload)
+
+        for echo in (0, 1, 2, 3):
+            tx = Numbered(v2_mode=True, device_id="iT30ProC")
+            history = []
+            with self.subTest(echo=echo), patch("flasher.proto_g3.time.sleep"):
+                if echo == 2:
+                    result = flash_firmware(*self.target("G3"), transport=tx)
+                    self.assertEqual(result["blocks"], 4)
+                else:
+                    with self.assertRaisesRegex(G3ProtocolError, "块号"):
+                        flash_firmware(*self.target("G3"), transport=tx, progress_cb=history.append)
+                    self.assertEqual(history[-1].done_bytes, 2048)
+                    self.assertEqual(len(tx.blocks), 3)
 
     def test_g3_duplicate_block_ack_cannot_confirm_lost_final_ack(self):
         class DuplicateAck(MockG3HidDevice):

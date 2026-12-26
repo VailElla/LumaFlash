@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from flasher.firmware_probe import FirmwareInfo, check_compatibility, inspect_firmware
@@ -83,6 +83,8 @@ def flash_firmware(
     cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """统一刷写入口：自动执行兼容性预检并按协议分派给 G1 / G2 / G3 引擎。"""
+    # 日志/进度回调可能刷新调用方持有的设备对象，开刷握手须复核原选择。
+    dev = replace(dev, extra=dict(dev.extra))
     t0 = time.monotonic()
     last = FlashProgress(stage="open", total_bytes=fw.payload_size, message="打开 USB 设备")
 
@@ -134,6 +136,8 @@ def flash_firmware(
     owned_tx = transport is None
     tx = transport
     try:
+        if fw.protocol == "G3":
+            selected_v2, selected_id = dev.g3_selection()
         if tx is None:
             tx = open_device_transport(dev)
         if fw.protocol == "G1":
@@ -159,8 +163,8 @@ def flash_firmware(
                 raise TransportError("G3 协议需要 USB HID 传输通道")
             stats = G3Flasher(tx).flash(
                 fw,
-                v2_mode=dev.g3_v2,
-                device_id=dev.g3_device_id,
+                v2_mode=selected_v2,
+                device_id=selected_id,
                 force=force,
                 progress_cb=emit_progress,
                 cancel_check=cancel_check,
@@ -267,6 +271,7 @@ class FlasherManager:
                     raise RuntimeError("当前已有刷写任务正在执行，请等待完成后再启动新任务")
 
             # 先做同步预检，不兼容直接拒绝，不创建无效后台线程
+            dev = replace(dev, extra=dict(dev.extra))
             compat = check_compatibility(fw, dev, force=force, expected_g3_v2=expected_g3_v2)
             if not compat["compatible"]:
                 raise ValueError("；".join(compat["reasons"]))
