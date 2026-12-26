@@ -8,7 +8,7 @@ from unicorn.arm_const import UC_ARM_REG_PC as PC
 from unicorn.arm_const import UC_ARM_REG_R0 as R0
 from unicorn.arm_const import UC_ARM_REG_SP as SP
 from verify_local_shutter import F, Local, R
-from verify_multi import Train
+from verify_multi import Pair, check_pair
 from verify_panel_ui import _image
 
 BODIES = ("it32", "it32r", "it32_wz")
@@ -82,22 +82,12 @@ class Controller:
 def rotation(d, im, receiver, slot):
     a = Controller(d, im, slot)
     b = Controller(d, im, slot, 60, 3, 9, 1)
-    lamps = [Train(receiver, address) for address in (10, 11)]
+    lamps = Pair(receiver)
     for master, phase in ((a, "late"), (b, "armed"), (a, "last"), (b, "late")):
         owner = int(master is b)
         row = master.shot(phase)
         frames = row["frames"]
-        traces = []
-        for lamp in lamps:
-            start = len(lamp.r.widths)
-            if frames and frames[-1] == "d519":
-                lamp.feed(*frames[:-1])
-                lamp.calculate()
-                lamp.feed("d519", "d519")
-            trace = lamp.result()
-            trace["widths"] = trace["widths"][start:]
-            traces.append(trace)
-        yield {**row, "owner": owner, "lamps": traces}
+        yield {**row, "owner": owner, "lamps": lamps.play(frames)}
 
 
 def check(row):
@@ -116,9 +106,7 @@ def check(row):
         power = p if j == owner else 255
         values = [int(f[-2:], 16) for f in frames if f.startswith(f"a9{group:02x}bd")]
         assert values and set(values) == {power}, (j, row)
-    lamp, off = row["lamps"][owner], row["lamps"][1 - owner]
-    assert off["widths"] == [] and lamp["level"] == p and len(lamp["widths"]) == n, row
-    assert lamp["period"] == 50000 // hz and lamp["prescaler"] == 1680, row
+    check_pair(row)
 
 
 class DockMulti(unittest.TestCase):

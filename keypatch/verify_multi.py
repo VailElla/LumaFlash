@@ -74,6 +74,43 @@ class Train:
         )
 
 
+# Two real receiver instances survive the hand-off between controllers.
+# Measure only new GPIO pulses. The second copy of the trigger is intentional.
+class Pair:
+    def __init__(self, image):
+        self.units = [Train(image, address) for address in (10, 11)]
+
+    def play(self, frames, *, extra=True):
+        traces = []
+        main = next((i for i, f in enumerate(frames) if f in ("d519", "d509")), None)
+        for lamp in self.units:
+            start = len(lamp.r.widths)
+            if main is not None:
+                lamp.feed(*frames[:main])
+                lamp.calculate()
+                lamp.feed(frames[main])
+                if extra:
+                    lamp.feed(frames[main])
+                lamp.feed(*frames[main + 1 :])
+            trace = lamp.result()
+            trace["widths"] = trace["widths"][start:]
+            traces.append(trace)
+        return traces
+
+
+def check_pair(row, count=None):
+    owner = row["owner"]
+    n, hz, power = (3, 9, 60) if owner else (5, 7, 45)
+    if count is not None:
+        n = count
+    lamp, off = row["lamps"][owner], row["lamps"][1 - owner]
+    assert not off["widths"] and lamp["level"] == power, row
+    assert lamp["times"] == len(lamp["widths"]) == n and lamp["hz"] == hz, row
+    assert len(set(lamp["widths"])) == 1, row
+    if n > 1:
+        assert lamp["period"] == 50000 // hz and lamp["prescaler"] == 1680, row
+
+
 def traces(image):
     for n, hz, p, copies in product((1, 2, 5, 9), (1, 7, 20, 99), (40, 60, 80), (1, 3)):
         unit = Train(image)
