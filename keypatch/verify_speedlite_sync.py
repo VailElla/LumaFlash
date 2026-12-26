@@ -8,7 +8,7 @@ import verify_speedlite_contact as sc
 import verify_speedlite_groups as sg
 from families.shoot_speedlite import _C, _NORMAL
 from families.speedlite_icons import BASE as base
-from families.speedlite_sync import CAMERA, STATE, TAIL, F, tick
+from families.speedlite_sync import CAMERA, STATE, TAIL, F, fast_timer, tick
 from speedlite_cm0_native_ttl import _dec_bl as bl
 from speedlite_cm0_native_ttl import _dec_ldr_pc as ld
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
@@ -304,6 +304,47 @@ class Verify(unittest.TestCase):
                     self.assertEqual(a.rf[-1], "a950b402")
                     self.assertEqual(a.writes, [(CLEAR, 32), (SET, 32)])
                     self.assertFalse(a.gates)
+
+    def test_reject_and_replace(self):
+        for d in MODELS:
+            a = Digital(d)
+            fast = a.ch in "nf"
+            for high, blocker in product(range(2), ("busy", "charge", "level")):
+                with self.subTest(device=d, high=high, reason=blocker):
+                    a.start(high)
+                    self.assertEqual(a.edge(pending=0), ([], []))
+                    self.assertEqual(a.edge(pending=2), ([], []))
+                    self.assertEqual(a.u.mem_read(a.val, 1)[0], 10 + 16 * high)
+                    a.set(a.busy, int(blocker == "busy"))
+                    a.set(a.ready, int(blocker != "charge"))
+                    if blocker == "level" and a.ch == "c":
+                        a.set(0x48000410, 0, 4)
+                    self.assertEqual(a.edge(level=int(blocker == "level")), ([], []))
+                    self.assertEqual(a.u.mem_read(a.val, 1)[0], 0)
+                    if fast and high:
+                        self.assertEqual(a.strobes, [52, 54, 59])
+                        self.assertEqual(
+                            a.u.mem_read(fast_timer(a.image, a.spec), 1)[0], 0
+                        )
+                    a.set(a.ready, 1)
+                    a.set(a.busy, 0)
+                    a.set(0x48000410, 256, 4)
+                    self.assertEqual(a.edge_at(1, True), ([], []))
+                    a.round("TTL", "M", 0, 0, "middle", 0)
+            # Also drop an HSS exposure without ever delivering PC0.
+            a.start(1)
+            a.round("TTL", "OFF", 0, 1, "decoded", 1)
+            if fast:
+                self.assertEqual(a.strobes, [54, 59])
+
+    def test_remote_only(self):
+        for d in MODELS:
+            with self.subTest(device=d):
+                a = Digital(d)
+                a.start(0)
+                a.set(a.role + 2 if a.ch == "c" else a.active, 0)
+                self.assertEqual(a.edge_at(0, True), ([], ["d519"]))
+                self.assertEqual(a.edge_at(1, True), ([], []))
 
     def test_preserve(self):
         for d in MODELS:

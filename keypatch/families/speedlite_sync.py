@@ -113,7 +113,11 @@ def bind(rom, spec, ext, slots, bl):
         ptr("shoe_iser", 0xE000E100)
         delay = _dec_bl(rom, F + TAIL[name][0])
         keep = spec["delay_us"]
-        if not delay or rom[delay-BASE:delay-BASE+48] != rom[keep-BASE:keep-BASE+48]:
+        if (
+            not delay
+            or rom[delay - BASE : delay - BASE + 48]
+            != rom[keep - BASE : keep - BASE + 48]
+        ):
             raise ValueError("Unexpected post-exposure delay")
         ptr("shoe_delay", keep | 1)
         for site in TAIL[name]:
@@ -129,3 +133,103 @@ def bind(rom, spec, ext, slots, bl):
             (slot, rom[offset : offset + len(part)], part, "Camera IRQ guard " + start)
         )
     return changes
+
+
+def fast_timer(rom, spec):
+    # Timer armed by the one-byte D5 preload (SRX followed by 100).
+    cmd = spec["write_cmd"]
+    timers = []
+    for o in range(0, len(rom) - 14, 2):
+        if (
+            rom[o : o + 2] == b"\x34\x20"
+            and rom[o + 8 : o + 12] == bytes.fromhex("64200870")
+            and _dec_bl(rom, BASE + o + 2) == cmd
+        ):
+            timers.append(_dec_ldr_pc(rom, BASE + o + 6)[1])
+    (timer,) = timers
+    return timer
+
+
+def retire(rom, spec, ext, reserve, start, code, bl):
+    """Cancel a rejected PC0 main and retire stale high-speed preloads.
+    A stale strobe on N would otherwise replace the next normal D5 19.
+    """
+    names = asm.OFFSETS
+    patches = []
+    data = bytearray(asm.CODE)
+    close, pair, cleanup, finish = reserve
+    fast = spec["id"][-1] in "nf"
+    irq = struct.unpack_from("<I", rom, 21 * 4)[0] & ~1
+    sites = [
+        BASE + off
+        for off in range(irq - BASE, irq - BASE + 0x190, 2)
+        if rom[off - 2 : off] == b"\1\x20"
+        and rom[off + 4 : off + 6] == b"\2\x20"
+        and rom[off + 10 : off + 12] == b"\xf8\xbd"
+    ]
+    (addr,) = sites
+    ack = _dec_bl(rom, addr)
+    if (
+        not ack
+        or ack != _dec_bl(rom, addr + 6)
+        or _dec_ldr_pc(rom, ack + 2)[1] != 0x40010400
+    ):
+        raise ValueError("Unexpected PC0/PC1 acknowledgement")
+    patches.append(
+        (addr, bl(addr, ack), bl(addr, close), "Retire only the pending PC0 round")
+    )
+    pointers = {
+        "shoe_ack": ack | 1,
+        "shoe_exti": 0x40010400,
+        "shoe_command": ext["nttl_ttl_ram"] - 1,
+        "guard_state": STATE,
+        "guard_tick": tick(rom) if spec["id"][-1] in "fop" else 0,
+        "guard_cleanup": cleanup | 1,
+        "flush": cleanup | 1,
+        "fast_timer": fast_timer(rom, spec) if fast else 0,
+    }
+    for key, value in pointers.items():
+        struct.pack_into("<I", data, names["cfg_" + key], value)
+    for src, slot, label, dest in (
+        (
+            "shoe_close",
+            close,
+            "retire",
+            finish + names["shoe_consumed"] - names["shoe_supersede"],
+        ),
+        ("shoe_cleanup", cleanup, "shoe_idle", spec["write_cmd"]),
+        ("shoe_cleanup", cleanup, "shoe_flush", spec["write_cmd"]),
+        ("shoe_cleanup", cleanup, "shoe_length", spec["write_reg"]),
+    ):
+        off = names["op_" + label]
+        data[off : off + 4] = bl(slot + off - names[src], dest)
+    jump = names["op_finish"]
+    delta = pair - (finish + jump - names["shoe_supersede"] + 4)
+    if delta & 1 or not -2048 <= delta < 2048:
+        raise ValueError("PC0 close out of range")
+    struct.pack_into("<H", data, jump, 0xE000 | (delta // 2 & 0x7FF))
+    off = names["op_supersede"]
+    if fast:
+        code[off : off + 4] = bl(start + off, finish)
+    else:
+        code[off - 2 : off + 6] = b"\0\xbf" * 4
+    labels = (
+        "shoe_close",
+        "shoe_retire",
+        "shoe_cleanup",
+        "shoe_supersede",
+        "shoe_limit",
+    )
+    for slot, label, end in zip(reserve, labels[:-1], labels[1:], strict=True):
+        piece = bytes(data[names[label] : names[end]])
+        if len(piece) > 44:
+            raise ValueError("Exposure close overflow")
+        patches.append(
+            (
+                slot,
+                rom[slot - BASE : slot - BASE + len(piece)],
+                piece,
+                "Retire PC0 " + label,
+            )
+        )
+    return patches

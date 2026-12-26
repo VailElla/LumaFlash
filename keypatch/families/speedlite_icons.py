@@ -74,7 +74,7 @@ def reference_scan(rom, fb, first, last):
     return scan
 
 
-VARIABLE = (13, 19, 20, 29)
+VARIABLE = (13, 19, 20, 29, 46)
 
 
 def share_variable(rom, fb):
@@ -86,7 +86,7 @@ def share_variable(rom, fb):
     if set(by_width) != set(VARIABLE):
         raise ValueError("Missing variable-width icon blitter")
     anchor, *rest = [by_width[w] for w in VARIABLE]
-    scan = reference_scan(rom, fb, anchor, max(rest))
+    scan = reference_scan(rom, fb, min(rest), max(rest))
     changes = []
     slots = []
     for address in (anchor, *rest):

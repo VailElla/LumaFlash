@@ -426,6 +426,11 @@ forward:
     bx r3
 
 entry send
+    /* A new profile or B3 supersedes an unused fast preload. */
+    mov r4,lr
+.global op_supersede
+op_supersede: .word 0
+    mov lr,r4
     ldr r3,cfg_user
     ldrb r4,[r3]
     halfslot features1
@@ -787,4 +792,79 @@ entry shoe_tail
 wordslot shoe_iser
 wordslot shoe_delay
 entry shoe_end
+/* The PC1 optical input shares EXTI. Retire a decoded main only when
+ * PC0 is actually being acknowledged, including busy and low charge. */
+entry shoe_close
+    ldr r1,cfg_shoe_exti
+    ldr r1,[r1,#20]
+    tst r0,r1
+    beq 2f
+    push {r0,lr}
+.global op_retire
+op_retire: .word 0
+    pop {r0,r1}
+    mov lr,r1
+2:  ldr r1,cfg_shoe_ack
+    bx r1
+wordslot shoe_exti
+wordslot shoe_ack
+
+entry shoe_retire
+    ldr r1,cfg_guard_tick
+    cmp r1,#0
+    beq 1f
+    ldr r1,[r1]
+    ldr r2,cfg_guard_state
+    str r1,[r2]
+    movs r1,#1
+    str r1,[r2,#4]
+1:  ldr r1,cfg_guard_cleanup
+    bx r1
+wordslot guard_tick
+wordslot guard_state
+wordslot guard_cleanup
+
+entry shoe_cleanup
+    push {r0-r4,lr}
+    ldr r4,cfg_fast_timer
+    cmp r4,#0
+    beq 1f
+    ldrb r0,[r4]
+    cmp r0,#0
+    beq 1f
+    movs r0,#0
+    strb r0,[r4]
+    movs r0,#0x36    /* SIDLE */
+.global op_shoe_idle
+op_shoe_idle: .word 0
+    movs r0,#0x3b    /* flush TX FIFO */
+.global op_shoe_flush
+op_shoe_flush: .word 0
+    movs r0,#6
+    movs r1,#4
+.global op_shoe_length
+op_shoe_length: .word 0
+1:  pop {r0-r4,pc}
+wordslot fast_timer
+entry shoe_supersede
+    cmp r1,#0xb3
+    beq 1f
+    cmp r1,#0xc0
+    bne 2f
+1:  ldr r3,cfg_flush
+    bx r3
+2:  bx lr
+entry shoe_consumed
+    ldr r1,cfg_shoe_command
+    ldrb r2,[r1]
+    movs r3,#0xef
+    ands r2,r3
+    cmp r2,#10
+    bne 3f
+    movs r2,#0
+    strb r2,[r1]
+3:  halfslot finish
+wordslot flush
+wordslot shoe_command
+entry shoe_limit
     .word 0
