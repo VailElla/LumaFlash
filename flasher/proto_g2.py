@@ -246,10 +246,17 @@ class G2Flasher:
         deadline = time.monotonic() + timeout_sec
         min_wait = max(0.005, min_poll_ms / 1000.0)
         transient_errs = 0
+        delay = 0.0
         while True:
             remaining = deadline - time.monotonic()
+            if delay and remaining > 0:
+                time.sleep(min(delay, remaining))
+                # 等待已用完预算时，即使系统时钟还没前进也不能再发 GETSTATUS。
+                if delay >= remaining:
+                    break
+                remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise G2ProtocolError(f"G2 {action_desc} 超时")
+                break
             try:
                 status, poll_ms, state = first or self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
                 first = None
@@ -263,7 +270,7 @@ class G2Flasher:
                         f"G2 {action_desc} 等待设备响应超时（{exc}）。"
                         f"{RECONNECT_HINT}。"
                     ) from exc
-                time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+                delay = 0.1
                 continue
             if status != 0 or state == STATE_DFU_ERROR:
                 if state == STATE_DFU_ERROR:
@@ -276,7 +283,7 @@ class G2Flasher:
             if state not in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY):
                 raise G2ProtocolError(f"G2 {action_desc} 收到异常状态（bStatus={status}, bState={state}）")
             delay = max(min_wait, poll_ms / 1000.0)
-            time.sleep(min(delay, max(0, deadline - time.monotonic())))
+        raise G2ProtocolError(f"G2 {action_desc} 超时")
 
     def set_address_pointer(self, addr: int) -> None:
         if not 0x08000000 <= addr < 0x09000000:

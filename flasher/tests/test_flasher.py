@@ -2499,6 +2499,24 @@ class TestUsbReliability(unittest.TestCase):
                 f.erase_chip(timeout_sec=0.01)
             poll.assert_called_once()
 
+    def test_dfu_deadline_prevents_repoll_before_the_clock_ticks(self):
+        from flasher import proto_g1, proto_g2
+
+        for module, flasher, error, options in (
+            (proto_g1, proto_g1.G1Flasher(MockG1XmegaDevice()), proto_g1.G1ProtocolError,
+             {"erasing": True, "poll_sleep": 0.01}),
+            (proto_g2, proto_g2.G2Flasher(MockG2Stm32DfuSeDevice()), proto_g2.G2ProtocolError, {}),
+        ):
+            for reply in ((0, 60000, 3), (0, 10, 4), TransportError("busy")):
+                # A 10 ms sleep can finish before Windows advances a coarse monotonic clock.
+                clock = SimpleNamespace(monotonic=lambda: 0.0, sleep=mock.Mock())
+                with self.subTest(protocol=module.__name__, reply=reply), patch.object(module, "time", clock), \
+                        patch.object(flasher, "get_status", side_effect=[reply, (0, 0, 5)]) as poll:
+                    with self.assertRaisesRegex(error, "超时"):
+                        flasher._wait_dnload_done("写入", timeout_sec=0.01, **options)
+                    poll.assert_called_once()
+                    clock.sleep.assert_called_once_with(0.01)
+
     def test_g1_flash_bounds_and_page_crossing_without_stock_files(self):
         from flasher.proto_g1 import G1Flasher, G1ProtocolError, build_xmega_read_cmd
 

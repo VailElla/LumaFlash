@@ -187,10 +187,17 @@ class G1Flasher:
         """FLIP 可能返回多次 SYNC(3) 和 BUSY(4)。只有擦除期间允许忙状态码 9。"""
         deadline = time.monotonic() + timeout_sec
         err_retries = 0
+        delay = 0.0
         while True:
             remaining = deadline - time.monotonic()
+            if delay and remaining > 0:
+                time.sleep(min(delay, remaining))
+                # Windows 的时钟可能还没跳到下一刻。等待已用完预算时不能再发 GETSTATUS。
+                if delay >= remaining:
+                    break
+                remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise G1ProtocolError(f"G1 {action} 等待就绪超时")
+                break
             try:
                 status, poll_ms, state = first or self.get_status(timeout_ms=max(1, min(5000, int(remaining * 1000))))
                 first = None
@@ -200,17 +207,18 @@ class G1Flasher:
                 err_retries += 1
                 if not erasing or err_retries > 10 or time.monotonic() >= deadline:
                     raise
-                time.sleep(min(max(0.005, poll_sleep), max(0, deadline - time.monotonic())))
+                delay = max(0.005, poll_sleep)
                 continue
 
             if status == 0 and state in (STATE_DFU_IDLE, STATE_DFU_DNLOAD_IDLE):
                 return
             if state in (STATE_DFU_DNLOAD_SYNC, STATE_DFU_DNBUSY) and (status == 0 or (erasing and status == 9)):
-                time.sleep(min(max(0.005, poll_sleep, poll_ms / 1000), max(0, deadline - time.monotonic())))
+                delay = max(0.005, poll_sleep, poll_ms / 1000)
                 continue
             if state == STATE_DFU_ERROR:
                 self.clr_status()
             raise G1ProtocolError(f"G1 {action} 失败（bStatus={status}, bState={state}）")
+        raise G1ProtocolError(f"G1 {action} 等待就绪超时")
 
     def erase_chip(self, *, timeout_sec: float = 20.0, poll_sleep: float = 0.1) -> None:
         """擦除只发一次，短暂失去响应时只重查状态。"""
