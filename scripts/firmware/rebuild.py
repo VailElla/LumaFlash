@@ -45,6 +45,7 @@ SHARED_HEADERS = {
                               "it32/controls", "it32_wz/controls"),
     "it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
     "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
+    "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
 }

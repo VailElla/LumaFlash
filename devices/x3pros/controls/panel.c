@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include "../../shared/x3_round.h"
 #include "../../shared/manual_power.h"
+#include "../../shared/x3_updates.h"
+#define UPDATES ((volatile uint32_t *)0x20182838u)
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -108,19 +110,25 @@ static void guard(unsigned i) {
     if (value == NONE) g->flags &= ~0x40;
     else g->power = value;
 }
-static void guard_all(void) {
-    for (unsigned i=0; i<16; ++i) guard(i);
+static void guard_all(int step) {
+    unsigned changed = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        volatile Group *g = GROUP(i);
+        unsigned before = g->power, active = (g->flags & 0xc0) == 0xc0;
+        if (step && (g->flags & 0x80) && g->mode == MANUAL && !CONFIG(2) &&
+            g->power != BOOST && allowed(g->power))
+            g->power = nearest(g->power);
+        guard(i);
+        if (active && (before != g->power || !(g->flags & 0x40))) changed |= BIT(i);
+    }
+    x3_changed(UPDATES, changed);
 }
 void panel_reconcile(void) {
     /* Quantize only on a STEP edit. Never round the special OD byte. */
     start();
-    for (unsigned i = 0; i < 16; ++i) {
-        volatile Group *g = GROUP(i);
-        if ((g->flags & 0x80) && g->mode == MANUAL && !CONFIG(2) &&
-            g->power != BOOST && allowed(g->power))
-            g->power = nearest(g->power);
-        guard(i);
-    }
+    unsigned irq = enter();
+    guard_all(1);
+    leave(irq);
 }
 static void save_choices(void) {
     if (LOW != ON_LOW) LOW = OFF_LOW;
@@ -133,7 +141,8 @@ void panel_boot(void) {
     B(0x201831a0u) = 0;
     if (LOW != ON_LOW) LOW = OFF_LOW;
     if (OVER != ON_OVER) OVER = OFF_OVER;
-    guard_all();
+    guard_all(0);
+    *UPDATES = 0;
 }
 void panel_reset(void) {
     FN(P->factory, void, void)();
@@ -142,6 +151,7 @@ void panel_reset(void) {
     LOW = OFF_LOW;
     OVER = OFF_OVER;
     B(P->saved_flags-1) = 0;
+    *UPDATES = 0;
     save_choices();
 }
 void panel_toggle(unsigned button) {
@@ -151,7 +161,7 @@ void panel_toggle(unsigned button) {
         if (button == 1) LOW = low() ? OFF_LOW : ON_LOW;
         else OVER = boost() ? OFF_OVER : ON_OVER;
         reset_measurements();
-        guard_all();
+        guard_all(0);
         save_choices();
         leave(irq);
     }
@@ -265,7 +275,14 @@ u32 panel_transmit(u32 a,u32 b,u32 c,u32 d) {
         if (next != value) buf[3] = value = next;
     }
     u32 result = FN(P->tx4,u32,u32,u32,u32,u32)(a,b,c,d);
-    if (cmd == 0xa9) observe(group,key,value,caller);
+    if (cmd == 0xa9) {
+        if (key == 0xbc && group < 16) {
+            unsigned i = (group + 6) & 15;
+            volatile Group *g = GROUP(i);
+            if (value == ((g->flags & 0x40) ? g->power : NONE)) x3_sent(UPDATES, i);
+        }
+        observe(group,key,value,caller);
+    }
     return result;
 }
 

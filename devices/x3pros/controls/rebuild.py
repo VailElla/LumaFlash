@@ -57,7 +57,9 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X3 Pro section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "screen.h", "../../shared/x3_round.h", "../../shared/manual_power.h")
+        (HERE / f).read_text(encoding="utf-8")
+        for f in ("panel.c", "screen.h", "../../shared/x3_round.h",
+                  "../../shared/manual_power.h", "../../shared/x3_updates.h")
     )
     return "\n".join(
         [

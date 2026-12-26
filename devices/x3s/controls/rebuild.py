@@ -60,7 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    for path in ("shared/x3_round.h", "shared/manual_power.h"):
+    for path in ("shared/x3_round.h", "shared/manual_power.h", "shared/x3_updates.h"):
         marker = HERE.parents[1] / path
         if not marker.is_file():
             raise FileNotFoundError(marker)
