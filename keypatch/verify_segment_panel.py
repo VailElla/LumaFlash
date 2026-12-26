@@ -154,6 +154,30 @@ class SegmentPanel(unittest.TestCase):
                     list(panel.rows(v, False)[::8]), [i for i in (1, 2, 4, 8) if i & v]
                 )
 
+    def test_complete_camera_tables(self):
+        for did, build_mask in product(("v350c", "tt350c"), (0, 63)):
+            with self.subTest(device=did, mask=build_mask):
+                b = Bench(did, build_mask)
+                previous = b.panel.payload(b.panel.restore(build(did, build_mask))[0])
+                for name, idx, dest, _ in panel.segment_space.TABLES:
+                    vm = native._MODEL_SPECS[did]["vmeta"]
+                    address = vm[name + "_tbl_base"] + 11
+                    site = vm["oncam_" + name + "_tbl_va"]
+                    for camera in range(256):
+                        offset = address - panel.BASE + camera
+                        b.uc.reg_write(R0 + idx, camera)
+                        regs = [128, 0, 0, 0]
+                        regs[dest] = address
+                        value = b.call(site, *regs, end=site + 4)
+                        self.assertEqual(
+                            value, 128 + (0 if build_mask else previous[offset])
+                        )
+                        self.assertEqual(b.uc.reg_read(R0 + idx), camera)
+                        self.assertEqual(
+                            b.uc.reg_read(R0 + dest),
+                            address if build_mask else previous[offset],
+                        )
+
     def test_offline_flasher_range(self):
         from container import build as wrap
 

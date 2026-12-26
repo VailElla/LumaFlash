@@ -17,6 +17,7 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
+from families import segment_space
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
@@ -224,6 +225,8 @@ class Panel:
         saved = bytearray(
             TAG + bytes((value, value ^ 255)) + struct.pack("<I", crc32(body))
         )
+        if c:
+            segment_space.reserve(body, self.did, value)
         for name, addr in ops.items():
             off = addr - BASE
             if name.endswith("_wrap"):
@@ -275,6 +278,8 @@ class Panel:
             n = 1 if name.endswith("_wrap") else 4
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
+        if self.did.endswith("c"):
+            segment_space.reserve(body, self.did, value, undo=True)
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
         return self.emit(data, body), value
