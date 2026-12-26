@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.OpenFlasher" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.LumaFlash" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#38BDF8</item>
         <item name="colorPrimaryVariant">#0284C7</item>
         <item name="colorOnPrimary">#071018</item>

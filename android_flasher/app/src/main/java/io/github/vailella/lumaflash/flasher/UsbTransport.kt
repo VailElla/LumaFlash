@@ -1,4 +1,4 @@
-package io.github.shengmojiaogexing.openflasher
+package io.github.vailella.lumaflash.flasher
 
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
@@ -8,7 +8,54 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import java.io.Closeable
 
-class TransportError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+open class TransportError(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+class UsbDisconnected : TransportError("USB 设备已断开或失去授权，请重连并重新扫描")
+
+internal data class UsbIdentity(val name: String, val vid: Int, val pid: Int)
+internal val UsbDevice.identity get() = UsbIdentity(deviceName, vendorId, productId)
+internal val GodoxUsbDeviceInfo.identity get() = UsbIdentity(deviceName, vid, pid)
+
+private fun UsbManager.ensureConnected(device: UsbDevice) {
+    val live = deviceList[device.deviceName]
+    if (live == null || live.identity != device.identity || !hasPermission(live)) throw UsbDisconnected()
+}
+
+private fun UsbManager.openClaimed(device: UsbDevice, iface: UsbInterface): UsbDeviceConnection {
+    ensureConnected(device)
+    val connection = openDevice(device) ?: throw TransportError("无法打开 USB 设备，请重新授权")
+    try {
+        if (!connection.claimInterface(iface, true)) throw TransportError("USB 接口被占用，请关闭其他刷写应用并重连")
+        return connection
+    } catch (e: Throwable) {
+        connection.close()
+        throw e
+    }
+}
+
+internal fun checkHidWrite(count: Int) {
+    if (count != 64) throw TransportError("USB HID 写入不完整（$count/64 字节），请检查 OTG 连接")
+}
+
+/** Bind the map to one DFU interface and alternate. Do not cross configurations on ambiguity. */
+internal fun dfuInterfaceStringIndex(raw: ByteArray, interfaceId: Int, alt: Int): Int? {
+    var pos = 0
+    var index: Int? = null
+    fun field(offset: Int) = raw[pos + offset].toInt() and 0xFF
+    while (pos < raw.size) {
+        val len = field(0)
+        if (len < 2 || len > raw.size - pos) return null
+        if (field(1) == 0x04) {
+            if (len < 9) return null
+            if (field(2) == interfaceId && field(3) == alt) {
+                if (index != null || field(5) != 0xFE || field(6) != 1 || field(8) == 0) return null
+                index = field(8)
+            }
+        }
+        pos += len
+    }
+    return index
+}
 
 interface HidTransport : Closeable {
     /**
@@ -22,6 +69,7 @@ interface HidTransport : Closeable {
 }
 
 interface DfuControlTransport : Closeable {
+    val interfaceId: Int get() = 0
     fun controlOut(bmRequestType: Int, bRequest: Int, wValue: Int, wIndex: Int, data: ByteArray, timeoutMs: Int = 5000): Int
     fun controlIn(bmRequestType: Int, bRequest: Int, wValue: Int, wIndex: Int, length: Int, timeoutMs: Int = 5000): ByteArray
     fun getStringDescriptor(index: Int): String
@@ -64,52 +112,24 @@ object GodoxUsbCatalog {
     const val PID_G1_B1 = 0x2FEA
     const val PID_G1_A1U = 0x2FED
 
+    internal fun protocol(vid: Int, pid: Int): String? = when {
+        vid == VID_STM && pid == PID_G3_HID -> "G3"
+        vid == VID_SILABS && pid == PID_G3_SILABS -> "G3"
+        vid == VID_STM && pid == PID_G2_DFU -> "G2"
+        vid == VID_ATMEL && (pid == PID_G1_B1 || pid == PID_G1_A1U) -> "G1"
+        else -> null
+    }
+
     fun classify(dev: UsbDevice): GodoxUsbDeviceInfo? {
-        val vid = dev.vendorId
-        val pid = dev.productId
-        return when {
-            vid == VID_STM && pid == PID_G3_HID -> GodoxUsbDeviceInfo(
-                deviceName = dev.deviceName,
-                vid = vid,
-                pid = pid,
-                protocol = "G3",
-                description = dev.productName?.takeIf { it.isNotBlank() } ?: "Godox G3 USB HID IAP",
-                usbDevice = dev
-            )
-            vid == VID_SILABS && pid == PID_G3_SILABS -> GodoxUsbDeviceInfo(
-                deviceName = dev.deviceName,
-                vid = vid,
-                pid = pid,
-                protocol = "G3",
-                description = dev.productName?.takeIf { it.isNotBlank() } ?: "Godox G3 (SiLabs HID)",
-                usbDevice = dev
-            )
-            vid == VID_STM && pid == PID_G2_DFU -> GodoxUsbDeviceInfo(
-                deviceName = dev.deviceName,
-                vid = vid,
-                pid = pid,
-                protocol = "G2",
-                description = dev.productName?.takeIf { it.isNotBlank() } ?: "STM32 Bootloader (DfuSe)",
-                usbDevice = dev
-            )
-            vid == VID_ATMEL && pid == PID_G1_B1 -> GodoxUsbDeviceInfo(
-                deviceName = dev.deviceName,
-                vid = vid,
-                pid = pid,
-                protocol = "G1",
-                description = "Atmel ATxmega128B1 DFU",
-                usbDevice = dev
-            )
-            vid == VID_ATMEL && pid == PID_G1_A1U -> GodoxUsbDeviceInfo(
-                deviceName = dev.deviceName,
-                vid = vid,
-                pid = pid,
-                protocol = "G1",
-                description = "Atmel ATxmega128A1U DFU",
-                usbDevice = dev
-            )
-            else -> null
-        }
+        val protocol = protocol(dev.vendorId, dev.productId) ?: return null
+        return GodoxUsbDeviceInfo(
+            deviceName = dev.deviceName,
+            vid = dev.vendorId,
+            pid = dev.productId,
+            protocol = protocol,
+            description = dev.productName.orEmpty(),
+            usbDevice = dev
+        )
     }
 }
 
@@ -128,15 +148,12 @@ class AndroidHidTransport(
     private var usbInterface: UsbInterface? = null
     private var epOut: UsbEndpoint? = null
     private var epIn: UsbEndpoint? = null
-    private var packetSize: Int = 64
 
     init {
         open()
     }
 
     private fun open() {
-        val conn = usbManager.openDevice(device)
-            ?: throw TransportError("无法打开 USB 设备（请先授予 Android USB OTG 访问权限）")
         var chosenIf: UsbInterface? = null
         var chosenOut: UsbEndpoint? = null
         var chosenIn: UsbEndpoint? = null
@@ -152,46 +169,31 @@ class AndroidHidTransport(
                     if (ep.direction == UsbConstants.USB_DIR_IN && curIn == null) curIn = ep
                 }
             }
-            if (iface.interfaceClass == UsbConstants.USB_CLASS_HID || curIn != null) {
+            if (curIn != null) {
                 chosenIf = iface
                 chosenOut = curOut
                 chosenIn = curIn
-                if (iface.interfaceClass == UsbConstants.USB_CLASS_HID && curIn != null) break
+                if (iface.interfaceClass == UsbConstants.USB_CLASS_HID) break
             }
         }
-        val iface = chosenIf ?: run {
-            conn.close()
-            throw TransportError("未找到可用的 HID USB 接口")
-        }
-        if (!conn.claimInterface(iface, true)) {
-            conn.close()
-            throw TransportError("声明 HID 接口失败（可能被其他应用占用，请重插 OTG 线）")
-        }
-        connection = conn
+        val iface = chosenIf ?: throw TransportError("未找到带输入端点的 USB HID 接口")
+        connection = usbManager.openClaimed(device, iface)
         usbInterface = iface
         epOut = chosenOut
         epIn = chosenIn
-        packetSize = chosenOut?.maxPacketSize?.takeIf { it > 0 } ?: 64
     }
 
     override fun writeReport(report65: ByteArray) {
         val conn = connection ?: throw TransportError("USB HID 连接已关闭")
         val iface = usbInterface ?: throw TransportError("USB HID 接口未打开")
         // 剥离 Windows 兼容的前导 0x00 ReportID，取 64 字节载荷
-        val payload64 = if (report65.size == 65 && report65[0] == 0x00.toByte()) {
-            report65.copyOfRange(1, 65)
-        } else if (report65.size >= 64) {
-            report65.copyOfRange(0, 64)
-        } else {
-            ByteArray(64).also { System.arraycopy(report65, 0, it, 0, report65.size) }
-        }
+        require(report65.size == 65 && report65[0] == 0.toByte()) { "G3 HID 报告应为 65 字节，报告 ID 为 0" }
+        val payload64 = report65.copyOfRange(1, 65)
 
         val outEp = epOut
         if (outEp != null) {
             val sent = conn.bulkTransfer(outEp, payload64, payload64.size, 3000)
-            if (sent < 0) {
-                throw TransportError("USB HID 写入失败 (bulkTransfer rc=$sent)，请检查 OTG 连接")
-            }
+            checkHidWrite(sent)
         } else {
             // 无 Interrupt OUT 端点时退回标准 HID SET_REPORT (Output Report, ID=0)
             val rc = conn.controlTransfer(
@@ -203,18 +205,20 @@ class AndroidHidTransport(
                 payload64.size,
                 3000
             )
-            if (rc < 0) {
-                throw TransportError("USB HID SET_REPORT 失败 (rc=$rc)")
-            }
+            checkHidWrite(rc)
         }
     }
 
     override fun readReport(timeoutMs: Int): ByteArray {
         val conn = connection ?: throw TransportError("USB HID 连接已关闭")
-        val inEp = epIn ?: return ByteArray(0)
+        val inEp = epIn ?: throw TransportError("USB HID 输入端点不可用")
         val buf = ByteArray(maxOf(64, inEp.maxPacketSize))
         val n = conn.bulkTransfer(inEp, buf, buf.size, maxOf(10, timeoutMs))
-        if (n <= 0) return ByteArray(0)
+        if (n <= 0) {
+            // Android uses the same return code for a timeout and an unplug.
+            usbManager.ensureConnected(device)
+            return ByteArray(0)
+        }
         return buf.copyOf(n)
     }
 
@@ -254,35 +258,34 @@ class AndroidDfuTransport(
     }
 
     private fun open() {
-        val conn = usbManager.openDevice(device)
-            ?: throw TransportError("无法打开 DFU USB 设备（请先授予 USB OTG 权限）")
         var chosen: UsbInterface? = null
         for (i in 0 until device.interfaceCount) {
             val iface = device.getInterface(i)
-            if (iface.alternateSetting == altSetting &&
-                (iface.interfaceClass == 0xFE || chosen == null)
-            ) {
+            if (iface.alternateSetting == altSetting && iface.interfaceClass == 0xFE && iface.interfaceSubclass == 1) {
                 chosen = iface
-                if (iface.interfaceClass == 0xFE) break
+                break
             }
         }
-        val iface = chosen ?: device.getInterface(0)
-        if (!conn.claimInterface(iface, true)) {
-            conn.close()
-            throw TransportError("声明 DFU USB 接口失败")
-        }
+        val iface = chosen ?: throw TransportError("没有找到指定的 DFU 接口（alt=$altSetting）")
+        val conn = usbManager.openClaimed(device, iface)
         try {
-            conn.setInterface(iface)
-        } catch (_: Throwable) {
-        }
-        connection = conn
-        usbInterface = iface
-        rawDescriptors = try {
-            conn.rawDescriptors ?: ByteArray(0)
-        } catch (_: Throwable) {
-            ByteArray(0)
+            val hasAlternates = (0 until device.interfaceCount).any { i ->
+                val other = device.getInterface(i)
+                other.id == iface.id && other.alternateSetting != altSetting
+            }
+            if ((altSetting != 0 || hasAlternates) && !conn.setInterface(iface)) {
+                throw TransportError("切换 DFU 接口失败")
+            }
+            rawDescriptors = conn.rawDescriptors ?: ByteArray(0)
+            connection = conn
+            usbInterface = iface
+        } catch (e: Throwable) {
+            conn.close()
+            throw e
         }
     }
+
+    override val interfaceId: Int get() = usbInterface?.id ?: throw TransportError("DFU 接口已关闭")
 
     override fun controlOut(
         bmRequestType: Int,
@@ -303,6 +306,7 @@ class AndroidDfuTransport(
             timeoutMs
         )
         if (rc < 0) {
+            usbManager.ensureConnected(device)
             throw TransportError("DFU controlOut 失败 (req=0x${bRequest.toString(16)}, wVal=$wValue, rc=$rc)")
         }
         return rc
@@ -328,6 +332,7 @@ class AndroidDfuTransport(
             timeoutMs
         )
         if (rc < 0) {
+            usbManager.ensureConnected(device)
             throw TransportError("DFU controlIn 失败 (req=0x${bRequest.toString(16)}, wVal=$wValue, rc=$rc)")
         }
         return buf.copyOf(rc)
@@ -335,7 +340,10 @@ class AndroidDfuTransport(
 
     override fun getStringDescriptor(index: Int): String {
         if (index <= 0) return ""
-        val conn = connection ?: return ""
+        if (index == getDfuInterfaceStringIndex(altSetting)) {
+            usbInterface?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        val conn = connection ?: throw TransportError("DFU USB 连接已关闭")
         val buf = ByteArray(256)
         val rc = conn.controlTransfer(
             0x80,                   // Device-to-Host | Standard | Device
@@ -346,9 +354,10 @@ class AndroidDfuTransport(
             buf.size,
             1500
         )
+        if (rc < 0) usbManager.ensureConnected(device)
         if (rc < 4 || buf[1] != 0x03.toByte()) return ""
-        val byteLen = minOf(rc, buf[0].toInt() and 0xFF)
-        if (byteLen <= 2) return ""
+        val byteLen = buf[0].toInt() and 0xFF
+        if (byteLen > rc || byteLen <= 2 || byteLen % 2 != 0) throw TransportError("USB 字符串描述符长度异常")
         return String(buf, 2, byteLen - 2, Charsets.UTF_16LE).trimEnd('\u0000')
     }
 
@@ -370,23 +379,8 @@ class AndroidDfuTransport(
     }
 
     override fun getDfuInterfaceStringIndex(altSetting: Int): Int? {
-        // 从原始配置描述符查找 Interface Descriptor (bDescriptorType = 0x04, bAlternateSetting == altSetting)
-        var pos = 0
-        while (pos + 9 <= rawDescriptors.size) {
-            val len = rawDescriptors[pos].toInt() and 0xFF
-            if (len < 2 || pos + len > rawDescriptors.size) break
-            val dtype = rawDescriptors[pos + 1].toInt() and 0xFF
-            if (dtype == 0x04 && len >= 9) {
-                val bAlt = rawDescriptors[pos + 3].toInt() and 0xFF
-                val bClass = rawDescriptors[pos + 5].toInt() and 0xFF
-                val iInterface = rawDescriptors[pos + 8].toInt() and 0xFF
-                if (bAlt == altSetting && bClass == 0xFE && iInterface > 0) {
-                    return iInterface
-                }
-            }
-            pos += len
-        }
-        return null
+        if (altSetting != this.altSetting) return null
+        return dfuInterfaceStringIndex(rawDescriptors, interfaceId, altSetting)
     }
 
     override fun close() {

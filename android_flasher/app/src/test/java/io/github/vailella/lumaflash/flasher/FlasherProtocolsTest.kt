@@ -1,4 +1,4 @@
-package io.github.shengmojiaogexing.openflasher
+package io.github.vailella.lumaflash.flasher
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -14,86 +14,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class FlasherProtocolsTest {
-
-    private fun makeValidArmBin(size: Int): ByteArray {
-        val buf = ByteArray(size) { (it and 0xFF).toByte() }
-        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
-        bb.putInt(0, 0x20010000) // valid SRAM SP
-        bb.putInt(4, 0x08003001) // valid Thumb Reset_Handler
-        return buf
-    }
-
-    private fun makeSampleDfu(addr: Long, payload: ByteArray): ByteArray {
-        val targetElem = ByteBuffer.allocate(8 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
-            .putInt(addr.toInt())
-            .putInt(payload.size)
-            .put(payload)
-            .array()
-
-        val targetHdr = ByteBuffer.allocate(274).order(ByteOrder.LITTLE_ENDIAN)
-            .put("Target".toByteArray(Charsets.US_ASCII))
-            .put(0.toByte()) // alt 0
-            .putInt(1)       // named
-            .put("ST...".toByteArray(Charsets.US_ASCII))
-            .apply { position(11 + 255) }
-            .putInt(targetElem.size)
-            .putInt(1)
-            .array()
-
-        val imageSize = 11 + targetHdr.size + targetElem.size
-        val prefix = ByteBuffer.allocate(11).order(ByteOrder.LITTLE_ENDIAN)
-            .put("DfuSe".toByteArray(Charsets.US_ASCII))
-            .put(1.toByte())
-            .putInt(imageSize)
-            .put(1.toByte())
-            .array()
-
-        val bodyNoCrc = ByteBuffer.allocate(imageSize + 12).order(ByteOrder.LITTLE_ENDIAN)
-            .put(prefix)
-            .put(targetHdr)
-            .put(targetElem)
-            .putShort(0x0000)
-            .putShort(0xDF11.toShort())
-            .putShort(0x0483)
-            .putShort(0x011A)
-            .put("UFD".toByteArray(Charsets.US_ASCII))
-            .put(16.toByte())
-            .array()
-
-        val crc = FirmwareProbe.calcDfuCrc32(bodyNoCrc)
-        return ByteBuffer.allocate(bodyNoCrc.size + 4).order(ByteOrder.LITTLE_ENDIAN)
-            .put(bodyNoCrc)
-            .putInt(crc.toInt())
-            .array()
-    }
-
-    private fun makeSampleFri(model: String, archFlag: Int, payload: ByteArray): ByteArray {
-        val ihex = StringBuilder()
-        var off = 0
-        while (off < payload.size) {
-            val n = minOf(16, payload.size - off)
-            var csum = n + ((off ushr 8) and 0xFF) + (off and 0xFF) + 0x00
-            ihex.append(String.format(":%02X%04X00", n, off))
-            for (i in 0 until n) {
-                val b = payload[off + i].toInt() and 0xFF
-                csum += b
-                ihex.append(String.format("%02X", b))
-            }
-            ihex.append(String.format("%02X\r\n", (-csum) and 0xFF))
-            off += n
-        }
-        ihex.append(":00000001FF\r\n")
-        val ihexBytes = ihex.toString().toByteArray(Charsets.US_ASCII)
-        val md5 = FirmwareProbe.md5Bytes(ihexBytes)
-        val plain = ByteArray(32 + ihexBytes.size) { 0xFF.toByte() }
-        val mBytes = model.toByteArray(Charsets.US_ASCII)
-        System.arraycopy(mBytes, 0, plain, 0, mBytes.size)
-        plain[mBytes.size] = 0
-        plain[15] = archFlag.toByte()
-        System.arraycopy(md5, 0, plain, 16, 16)
-        System.arraycopy(ihexBytes, 0, plain, 32, ihexBytes.size)
-        return FirmwareProbe.encodeFriBytes(plain)
-    }
 
     @Test
     fun testFirmwareProbeAllFourFormatsAndZip() {
@@ -134,7 +54,7 @@ class FlasherProtocolsTest {
         assertEquals(armBin.size, fwG2.payloadSize)
 
         // 3. G1 FRI
-        val friPayload = ByteArray(512) { (it * 7).toByte() }
+        val friPayload = makeXmegaApp(512, relative = true)
         val friBytes = makeSampleFri("AD600", 1, friPayload)
         val fwG1 = FirmwareProbe.inspect(friBytes, "AD600_V2.6.fri")
         assertTrue(fwG1.valid)
@@ -251,7 +171,9 @@ class FlasherProtocolsTest {
                 when (bRequest) {
                     G2Flasher.DFU_ABORT, G2Flasher.DFU_CLRSTATUS -> state = G2Flasher.STATE_DFU_IDLE
                     G2Flasher.DFU_DNLOAD -> {
-                        if (wValue == 0 && data.size == 5) {
+                        if (wValue == 0 && data.isEmpty()) {
+                            state = 7 // AN3156 §5.5 dfuMANIFEST
+                        } else if (wValue == 0 && data.size == 5) {
                             val cmd = data[0].toInt() and 0xFF
                             val addr = ByteBuffer.wrap(data, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
                             if (cmd == G2Flasher.DFUSE_CMD_SET_ADDRESS) curAddr = addr
@@ -304,7 +226,7 @@ class FlasherProtocolsTest {
         assertEquals(0x00.toByte(), pkt[4])
         assertEquals(0x2F.toByte(), pkt[5])
 
-        val payload = ByteArray(1500) { (it * 3).toByte() }
+        val payload = makeXmegaApp()
         val friBytes = makeSampleFri("AD600", 1, payload)
         val fw = FirmwareProbe.inspect(friBytes, "AD600_V2.6.fri")
 
