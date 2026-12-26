@@ -437,19 +437,37 @@ class StudioApiTest(unittest.TestCase):
                 self.assertTrue(any(not ok for ok, _ in mod.verify(bytes(damaged), key, options=normalized)))
         self.assertTrue(any(not ok for ok, _ in mod.verify(image, key, options={**opts, "unlock_8192": False})))
 
-    def test_repack_preserves_embedded_model_and_rejects_bad_md5(self):
+    def test_inspect_rejects_g3_container_without_arm_vectors(self):
         from flasher.firmware_probe import pack_g3_v2_container
         packed = pack_g3_v2_container(b"firmware", "iT30ProSiT30SV480S_V1.07.bin")
-        for data, expected_status in ((packed, 200), (b"\xff" + packed[1:], 400)):
+        status, inspected, _, _ = jrequest(
+            self.port, "/api/flasher/inspect", "POST", data=packed,
+            headers={"Content-Type": "application/octet-stream", "X-Filename": "renamed.bin"})
+        self.assertEqual(status, 400, inspected)
+        self.assertIn("ARM", inspected["error"])
+        self.assertNotIn("token", inspected)
+
+    def test_repack_preserves_embedded_model_and_rejects_bad_md5(self):
+        import struct
+        from flasher.firmware_probe import pack_g3_v2_container
+
+        payload = struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040)
+        packed = pack_g3_v2_container(payload, "iT30ProSiT30SV480S_V1.07.bin")
+        damaged = bytearray(packed)
+        damaged[len(payload) - 1] ^= 1  # Keep the vector table intact and invalidate the digest.
+        for data, expected_status in ((packed, 200), (bytes(damaged), 400)):
             status, inspected, _, _ = jrequest(
                 self.port, "/api/flasher/inspect", "POST", data=data,
                 headers={"Content-Type": "application/octet-stream", "X-Filename": "renamed.bin"})
-            self.assertEqual(status, 200)
-            status, _, raw, _ = jrequest(self.port, "/api/flasher/pack-v2", "POST",
-                                         {"token": inspected["token"]})
+            self.assertEqual(status, 200, inspected)
+            self.assertEqual(inspected["firmware"]["valid"], expected_status == 200)
+            status, result, raw, _ = jrequest(self.port, "/api/flasher/pack-v2", "POST",
+                                              {"token": inspected["token"]})
             self.assertEqual(status, expected_status)
             if status == 200:
                 self.assertEqual(raw, packed)
+            else:
+                self.assertIn("MD5", result["error"])
 
     def test_ad200_extended_power_verification(self):
         """两种硬件版均需按原版镜像校验选项、配对密钥及补丁范围。"""
