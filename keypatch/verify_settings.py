@@ -220,9 +220,9 @@ class Settings(unittest.TestCase):
         self.assertEqual((a.tx_id, b.tx_id, a.rf_id, b.rf_id), (1, 2, 35, 35))
         r = node("it32r", wireless_mode="TX")
         r.configure({"mount": "S", "shoot_mode": "ALL"})
-        for update in ({"tx_id": 1}, {"anti_replay": True}):
-            with self.assertRaises(ValueError):
-                r.configure(update)
+        r.configure({"tx_id": 1, "anti_replay": True, "key_enabled": True})
+        self.assertTrue(r.is_anti_replay_active())
+        self.assertEqual(r.tx_id, 1)
         self.assertEqual(act(r, "sync_all_groups", include_off=True)["synced_groups"], list("ABCD"))
         wz = node("it32_wz", wireless_mode="TX")
         wz.configure({"mount": "S", "shoot_mode": "ALL"})

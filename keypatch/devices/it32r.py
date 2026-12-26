@@ -8,7 +8,7 @@ Gr 主控 TTL 快慢拖动、模式定向刷新、``E6`` 补偿从灯同步、�
 本工坊在其主 Flash 末尾仅剩的 180 B 零引用纯 ``0xFF`` 空洞 ``0x080ABF4C..0x080AC000`` 中无损叠加：
 * 将 **Trigger Dist** 改为 **引闪 KEY**：``KEY ON`` -> CC2500 同步字 = 私有 ``KEY ^ (ID & 0x7F)``；``KEY OFF`` -> 标准 ``50024 // (ID + 1)``；
 * 旁路 PA 衰减分支保持满功率射频输出；主循环 TX/RX 轮询毫秒级即时切换；
-* 同步通过磁吸 pogo-pin（ID 字节 bit7）联动全部 7 份内嵌 X5 无线热靴子固件（``Sub#0..#6``），主控与离机链路 100% 一致；
+* 同步通过磁吸 pogo-pin（ID 字节 bit7）联动全部 7 份内嵌 X5 无线热靴子固件（``Sub#0..#6``），分离后只同步 KEY，灯体 AR 与机位编号由压缩图像区中的独立程序处理；
 * 标准 G3 V2.0 容器（内嵌名 ``iT32R_V1.02.bin``）等长重算 MD5 封回（``container_builtin=True``）。
 
 共用引擎：``keypatch/families/cm4_proii.py``（Cortex-M4 真实基址 ``0x0800C000``）。
@@ -23,7 +23,9 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
-from families import it32_panel  # noqa: E402
+import antireplay
+from families import it32_panel, it32r_radio
+from families.transmitter import number_option
 from families.cm4_proii import (  # noqa: E402
     BASE,
     ORIG_S1_10,
@@ -52,19 +54,19 @@ DEVICE = {
         "1/1024、主控/从属 16 组 A–F/0–9、左缘快选闪光、下拉菜单提前居中与双列预设、Gr 主控 TTL 快慢拖动、"
         "模式定向刷新、E6 补偿从灯同步、待机计时修正与 Direct EV TTL 0xE0..0xE6）"
         "融合本工坊私有密钥（CC2500 16 位硬件同步字）+ 7 份内嵌 X5 子固件同步字："
-        "因 iT32R 主 Flash 已被圆头环灯素材与 T.hiery 完整功能占满（仅余 180 B 空洞 0x080ABF4C..0x080AC000），"
+        "灯体利用无损压缩图像腾出的空间提供 AR 收发和机位 0–3。"
         "将引闪距离改为引闪 KEY（KEY ON=私有密钥 KEY^(ID&0x7F)，KEY OFF=标准 50024/(ID+1)）并旁路 PA 衰减保持满功率发射，"
         "磁吸 pogo-pin 自动同步 bit7 与全部 7 份 X5 子固件；标准 G3 V2.0 容器等长重算 MD5 封回。"
     ),
-    "options": [],
+    "options": [dict(antireplay.ANTI_REPLAY_OPTION), number_option()],
     "usage": {
         "on": "设置 → 引闪 KEY（Wireless KEY）→ KEY ON",
-        "tip": "由 T.hiery (@ggssghatsys-beep) 开发圆头版 iT32R V1.02 Test5 功能基线（1/1024、16 组、左缘快选、双列预设、TTL 快慢拖动、模式刷新、E6 从灯同步与待机修复）；本工坊在剩余 180 B 空洞无损叠加私有密钥 + 7 份 X5 子固件同步字（支持一键从 T.hiery 仓库拉取基线）",
-        "toggle": "选择 KEY ON 启用私有密钥，选择 KEY OFF 切回标准模式。保留原有选择。",
+        "tip": "生成时选机位 0–3，灯体在 TTL 页切换 AR。分离 X5 只同步 KEY，使用前请关闭接收端 AR。",
+        "toggle": "KEY ON 后在 TTL 页顶部切换 AR。KEY OFF 恢复标准模式并保留 AR 偏好。",
         "on_state": "CC2500 同步字 = KEY^(ID&0x7F)（保留 CH 与 ID 00–99 双维度隔离），磁吸 X5 自动同步 bit7 与 7 份 X5 子固件",
         "off_state": "恢复标准 50024/(ID+1) 同步字，完整保留 T.hiery 开发的全部 iT32R Test5 增强功能",
-        "indicator": "引闪 KEY 菜单中的勾选标记表示当前状态。旧版 0-30m 对应 KEY ON，1-80m 对应 KEY OFF。",
-        "side_effect": "沿用引闪距离的存储位，切换时不改变射频功率。iT32R 不提供 AR 开关。",
+        "indicator": "引闪 KEY 菜单中的勾选标记表示当前状态。TTL 页 AR 后的数字为机位，短横线表示关闭，ATK 表示接收告警。",
+        "side_effect": "沿用引闪距离的存储位，切换时不改变射频功率。灯体 AR 需同密钥和协议。分离的 X5 仅同步 KEY，不发送 AR 帧。",
         "persistence": "随其他机内设置自动保存。",
     },
 }
@@ -132,12 +134,18 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     """在 T.hiery 开发的 iT32R V1.02 Test5 基线上叠加私有密钥与 7 份 X5 子固件同步字。"""
     patched, log = apply_spec(SPEC, DEVICE, data, key, options=options)
     patched, controls = it32_panel.transform(SPEC, patched)
-    return patched, log + controls
+    patched, radio = it32r_radio.transform(SPEC, DEVICE, patched, key, options)
+    return patched, log + controls + radio
 
 
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """静态校验 + Unicorn Cortex-M4/M0 全路径验证（含 7 份 X5 子固件）。"""
+    try:
+        patched, radio = it32r_radio.transform(SPEC, DEVICE, patched, key, options, undo=True)
+    except ValueError as exc:
+        return [(False, str(exc))]
     image, checks = it32_panel.restore(SPEC, patched)
+    checks = radio + checks
     if not all(ok for ok, _ in checks):
         return checks
     return checks + verify_spec(SPEC, DEVICE, image, key, options=options)

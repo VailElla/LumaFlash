@@ -37,7 +37,12 @@ def pair(d):
     if data is None:
         raise unittest.SkipTest(f"Local {d} image required")
     after = m.apply(data, 0x5261, options={})[0]
-    before, checks = panel.restore(m.SPEC, after)
+    base = after
+    if d == "it32r":
+        base, radio = m.it32r_radio.transform(m.SPEC, m.DEVICE, after, 0x5261, {}, undo=True)
+        if not all(ok for ok, _ in radio):
+            raise AssertionError(radio)
+    before, checks = panel.restore(m.SPEC, base)
     if not checks or not all(ok for ok, _ in checks):
         raise AssertionError(checks)
     return before, after
@@ -448,7 +453,8 @@ class Panel(unittest.TestCase):
             # conditional increment/decrement before the new modulo.
             put(u, 0x40020010, 0xFFFFFFFF, 4)  # released, no button chord
             put(u, 0x40020810, 0xFFFFFFFF, 4)
-            for i in range(8):
+            count = 9 if r else 8
+            for i in range(count):
                 for direction in (-1, 1):
                     put(u, focus, i)
                     if r:
@@ -457,7 +463,7 @@ class Panel(unittest.TestCase):
                         put(u, R + 0x94, direction & 0xFFFFFFFF, 4)
                         q.call(F + 0x9647E, 0, point)
                     self.assertEqual(
-                        get(u, focus), (i + direction) % 8, (d, i, direction)
+                        get(u, focus), (i + direction) % count, (d, i, direction)
                     )
 
     def test_ttl_header(self):
@@ -487,15 +493,16 @@ class Panel(unittest.TestCase):
                 labels.clear()
                 q.call(F + (0x980F0 if r else 0x9658E), ctx if r else event)
                 self.assertEqual(
-                    [v for _, v in labels[1:4]],
+                    [v for _, v in labels[1:5 if r else 4]],
+                    ["X5 OFF?", "LOW+" if i else "LOW-", "AR-", "OD+" if i == 6 else "OD-"] if r else
                     [
                         "X5 OFF?",
                         "LOW ON" if i else "LOW OFF",
                         "OD ON" if i == 6 else "OD OFF",
                     ],
                 )
-                self.assertEqual(len(labels), 10)
-                for i in range(3):
+                self.assertEqual(len(labels), 10 + r)
+                for i in range(3 + r):
                     (a, _), (b, _) = labels[i : i + 2]
                     self.assertLess(a[2], b[0])
 
@@ -780,7 +787,7 @@ class Panel(unittest.TestCase):
                 changed[addr - B + len(old) - 1] ^= 1
                 container = cm.container.build(bytes(changed), m.SPEC.embedded_name)
                 self.assertFalse(
-                    all(ok for ok, _ in panel.restore(m.SPEC, container)[1])
+                    all(ok for ok, _ in m.verify(container, 0x5261))
                 )
 
     def test_compensation_sender(self):
