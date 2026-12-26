@@ -3,8 +3,10 @@
 Values are fractions of a stop relative to full power. A manual overdrive
 request has no calibrated EV value. Neither it nor OFF is a metering sample.
 """
+
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -21,16 +23,30 @@ LED_CCT = 0xD8
 FLASH_CCT = 0xC3
 
 
-def receive_manual(code: int, *, floor: int, overdrive: bool, ready: bool = True,
-                   protected: bool = False, matched: bool = True,
-                   unsupported_od: int = 0) -> int | None:
+def receive_manual(
+    code: int,
+    *,
+    floor: int,
+    overdrive: bool,
+    ready: bool = True,
+    protected: bool = False,
+    matched: bool = True,
+    unsupported_od: int = 0,
+) -> int | None:
     """Resolve a local request, not a driver pulse. None means ignore.
 
     A zero fallback is the legacy reference behavior. Adapters that store OFF
     for an unsupported FE must opt into it. Never infer firing from this value.
     """
-    return radio.resolve_power(code, floor=floor, overdrive=overdrive, ready=ready,
-                               protected=protected, matched=matched, unsupported_od=unsupported_od).effective
+    return radio.resolve_power(
+        code,
+        floor=floor,
+        overdrive=overdrive,
+        ready=ready,
+        protected=protected,
+        matched=matched,
+        unsupported_od=unsupported_od,
+    ).effective
 
 
 def _round(value: Fraction) -> int:
@@ -61,14 +77,32 @@ class Target:
     ev: Fraction
     source: str
     compensation: Fraction = Fraction(0)
+    included: bool = False
 
     @classmethod
-    def metered(cls, reading: Fraction, compensation: Fraction, *, included=False, source="meter"):
+    def metered(
+        cls,
+        reading: Fraction,
+        compensation: Fraction,
+        *,
+        included=False,
+        source="meter",
+    ):
         """Apply group compensation once and retain the command's provenance."""
-        if not isinstance(reading, (Fraction, int)) or not isinstance(compensation, (Fraction, int)):
+        if (
+            type(reading) not in (Fraction, int)
+            or type(compensation) not in (Fraction, int)
+            or type(included) is not bool
+        ):
             raise ValueError("Use exact EV units")
         requested = Fraction(reading) if included else Fraction(reading) + compensation
-        return cls(requested, max(Fraction(-13), min(Fraction(0), requested)), source, Fraction(compensation))
+        return cls(
+            requested,
+            max(Fraction(-13), min(Fraction(0), requested)),
+            source,
+            Fraction(compensation),
+            included,
+        )
 
     @classmethod
     def linear(cls, code: int):
@@ -88,76 +122,291 @@ class Shot:
     sequence: int
 
 
+# LOCAL is intentionally outside the radio address space. In particular,
+# the on-camera head and addressed group A never share a TCM slot.
+LOCAL = "LOCAL"
+SYNCS = ("FRONT", "REAR", "HSS")
+MAX_PREPARATION_MS = 250
+
+
+def _tick(value):
+    if value is None:
+        return (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
+    if type(value) is not int or not 0 <= value <= 0xFFFFFFFF:
+        raise ValueError("Expected an unsigned millisecond tick")
+    return value
+
+
+@dataclass(frozen=True)
+class Edge:
+    """One qualified main edge. A missing fired mask selects all prepared outputs."""
+
+    local: bool = False
+    remote: bool = True
+    fired: frozenset[str] | None = None
+
+    def __post_init__(self):
+        if type(self.local) is not bool or type(self.remote) is not bool:
+            raise ValueError("Expected separate local and radio readiness")
+        if self.fired is not None and (
+            type(self.fired) is not frozenset
+            or any(
+                not isinstance(g, str) or len(g) != 1 or g not in GROUPS
+                for g in self.fired
+            )
+        ):
+            raise ValueError("Expected an explicit fired group mask")
+
+    def selected(self, staged):
+        fired = set()
+        if self.remote:
+            fired.update(
+                g
+                for g in staged
+                if g != LOCAL and (self.fired is None or g in self.fired)
+            )
+        if self.local and LOCAL in staged:
+            fired.add(LOCAL)
+        return fired
+
+
 class Meter:
-    """One controller. Only a completed main edge may publish staged group values."""
+    """A camera preparation and a single edge rendezvous, in either order.
+
+    The pending window uses a wrapping firmware clock. Committed TCM slots
+    are independent and survive an abandoned preparation. A change of the
+    destination, calibration or sync invalidates the corresponding history.
+    """
 
     def __init__(self):
         self.sequence = 0
         self.pending: int | None = None
         self.pending_sync: str | None = None
+        self.protocol = None
         self.staged: dict[str, Shot] = {}
         self.last: dict[str, Shot] = {}
+        self.edge: Edge | None = None
+        self.armed = False
+        self.started = 0
+        self.window = MAX_PREPARATION_MS
 
     def clear(self, group: str | None = None):
+        # Never combine a new row with the remainder of a prepared packet.
+        self.cancel()
         if group is None:
-            self.cancel()
-        for table in (self.staged, self.last):
-            if group is None:
-                table.clear()
-            else:
-                table.pop(group, None)
+            self.last.clear()
+        else:
+            self.last.pop(group, None)
 
-    def prepare(self, targets: dict[str, Target], sync: str, protocol: str, *,
-                allowed: str = "ABCDE") -> int:
-        if sync not in ("FRONT", "REAR", "HSS") or protocol not in ("standard", "linear"):
+    def begin(self, sync: str, protocol: str, *, now_ms=None, rear_ms=0):
+        if sync not in SYNCS or protocol not in ("standard", "linear"):
             raise ValueError("Unknown exposure mode")
-        if any(not isinstance(g, str) or len(g) != 1 or g not in "ABCDEF" or g not in allowed
-               or not isinstance(t, Target)
-               for g, t in targets.items()):
-            raise ValueError("Expected a metered letter group")
+        if (
+            type(rear_ms) is not int
+            or not 0 <= rear_ms <= 0x7FFFFFFF - MAX_PREPARATION_MS
+            or (rear_ms and sync != "REAR")
+        ):
+            raise ValueError("Only rear sync has a delayed curtain")
+        now = _tick(now_ms)
+        self.cancel()
         self.sequence += 1
         self.pending = self.sequence
         self.pending_sync = sync
-        self.staged = {g: Shot(t, sync, protocol, self.sequence) for g, t in targets.items()}
+        self.protocol = protocol
+        self.started, self.window = now, MAX_PREPARATION_MS + rear_ms
         return self.sequence
+
+    def _status(self, sequence, now_ms):
+        if type(sequence) is not int or sequence != self.pending:
+            return "stale"
+        if ((_tick(now_ms) - self.started) & 0xFFFFFFFF) > self.window:
+            self.cancel(sequence)
+            return "expired"
+        return None
+
+    @staticmethod
+    def validate(targets, allowed):
+        if not isinstance(targets, dict) or any(
+            not isinstance(g, str)
+            or (g != LOCAL and (len(g) != 1 or g not in "ABCDEF" or g not in allowed))
+            or not isinstance(t, Target)
+            for g, t in targets.items()
+        ):
+            raise ValueError("Expected a local or addressed TTL reading")
+
+    def arm(self, sequence, targets, *, allowed="ABCDE", now_ms=None):
+        """Publish a complete preparation, after B4 and any required preload."""
+        status = self._status(sequence, now_ms)
+        if status or self.armed:
+            return status or "duplicate"
+        try:
+            self.validate(targets, allowed)
+        except ValueError:
+            self.cancel(sequence)
+            raise
+        self.staged = {
+            g: Shot(t, self.pending_sync, self.protocol, sequence)
+            for g, t in targets.items()
+        }
+        self.armed = True
+        return "dispatch" if self.edge is not None else "armed"
+
+    def latch(self, sequence, edge, *, now_ms=None):
+        status = self._status(sequence, now_ms)
+        if status or self.edge is not None:
+            return status or "duplicate"
+        if not isinstance(edge, Edge):
+            raise ValueError("Expected a qualified edge")
+        if not edge.local and not edge.remote:
+            self.cancel(sequence)
+            return "no_main"
+        self.edge = edge
+        return "dispatch" if self.armed else "queued"
+
+    def prepare(
+        self,
+        targets: dict[str, Target],
+        sync: str,
+        protocol: str,
+        *,
+        allowed: str = "ABCDE",
+        now_ms=None,
+        rear_ms=0,
+    ) -> int:
+        self.validate(targets, allowed)
+        sequence = self.begin(sync, protocol, now_ms=now_ms, rear_ms=rear_ms)
+        self.arm(sequence, targets, allowed=allowed, now_ms=self.started)
+        return sequence
 
     def cancel(self, sequence: int | None = None) -> bool:
         if self.pending is None:
             return False
-        if sequence is not None and (type(sequence) is not int or sequence != self.pending):
+        if sequence is not None and (
+            type(sequence) is not int or sequence != self.pending
+        ):
             return False
-        self.pending = None
-        self.pending_sync = None
+        self.pending = self.pending_sync = self.edge = self.protocol = None
+        self.armed = False
         self.staged.clear()
         return True
 
-    def finish(self, sequence: int, *, main: bool, ready: bool, fired: set[str]) -> bool:
-        if type(sequence) is not int or sequence != self.pending:
+    def finish(
+        self, sequence: int, *, main: bool, ready: bool, fired: set[str], now_ms=None
+    ) -> bool:
+        if self._status(sequence, now_ms):
             return False
-        if main and ready:
-            self.last.update({g: v for g, v in self.staged.items() if g in fired})
+        complete = main is True and ready is True and self.armed
+        if complete:
+            accepted = (
+                self.edge.selected(self.staged) if self.edge else self.staged.keys()
+            )
+            self.last.update(
+                {g: v for g, v in self.staged.items() if g in fired and g in accepted}
+            )
         self.cancel(sequence)
-        return main and ready
+        return complete
 
     def lookup(self, group: str, sync: str, protocol: str) -> Shot | None:
         shot = self.last.get(group)
         return shot if shot and (shot.sync, shot.protocol) == (sync, protocol) else None
 
 
-def choose_measurement(frames, *, address: int, standard_only: bool, allowed: str = "ABCDE"):
-    """One preparation, already split from the preflash and other shots.
-
-    E5 takes precedence in auto mode even if the B9 fallback arrived last.
-    An E5 broadcast is a preflash mask, never a group energy.
+def pulses(sync, *, times=1, hz=1, rear_ms=0, cancel_us=None):
+    """Logical requests only. HSS is one train. Avoid cumulative rounding
+    drift in a MULTI train by rounding each absolute offset independently.
     """
-    if type(address) is not int or not 0 <= address <= 15 or f"{address:X}" not in allowed:
-        return None
-    found = {}
+    if sync not in (*SYNCS, "MULTI", "TEST", "PREFLASH"):
+        raise ValueError("Unknown flash synchronization")
+    if type(rear_ms) is not int or rear_ms < 0 or (rear_ms and sync != "REAR"):
+        raise ValueError("Unexpected curtain delay")
+    if (
+        type(times) is not int
+        or type(hz) is not int
+        or not 1 <= times <= 40
+        or not 1 <= hz <= 100
+    ):
+        raise ValueError("Expected 1–40 pulses at 1–100 Hz")
+    if sync != "MULTI" and (times, hz) != (1, 1):
+        raise ValueError("Only MULTI accepts a count and frequency")
+    if cancel_us is not None and (type(cancel_us) is not int or cancel_us < 0):
+        raise ValueError("Expected an elapsed time in microseconds")
+    offsets = (
+        rear_ms * 1000 + _round(Fraction(i * 1_000_000, hz)) for i in range(times)
+    )
+    return tuple(t for t in offsets if cancel_us is None or t < cancel_us)
+
+
+class MeasurementWindow:
+    """One receiver and one address. Resolve energy once, independently of display."""
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.open = False
+        self.complete = False
+        self.sample = None
+        self.owner = None
+        self.invalid = False
+
+    def feed(self, frame, *, address, standard_only, allowed="ABCDE", owner=None):
+        if (
+            type(address) is not int
+            or not 0 <= address <= 15
+            or f"{address:X}" not in allowed
+            or not isinstance(frame, (bytes, bytearray))
+            or len(frame) != 4
+            or frame[0] != 0xA9
+        ):
+            return
+        _, dst, key, value = frame
+        if dst == 80 and key == 0xB3:
+            self.clear()
+            if value in (0, 1):
+                self.open = True
+                self.owner = (owner, address)
+            else:
+                self.invalid = True
+            return
+        if dst not in (80, address) or (
+            self.owner is not None and self.owner != (owner, address)
+        ):
+            return
+        if self.invalid:
+            return
+        if key == 0xB4:
+            if (self.open or self.complete) and value == 2:
+                self.complete = True
+                self.open = False
+            else:
+                self.clear()
+        elif dst == address and key in (0xB9, 0xE5):
+            if self.complete:
+                # The legacy unframed path is a new preparation.
+                self.clear()
+            if self.owner is None:
+                self.owner = (owner, address)
+            if key == 0xE5:
+                if not standard_only:
+                    self.sample = (key, value)
+            elif not self.sample or self.sample[0] != 0xE5:
+                self.sample = (key, value)
+
+    def take(self, *, owner=None):
+        if self.owner is not None and self.owner[0] != owner:
+            return None
+        sample = None if self.open else self.sample
+        self.clear()
+        return sample
+
+
+def choose_measurement(
+    frames, *, address: int, standard_only: bool, allowed: str = "ABCDE"
+):
+    """A complete B3/B4 transaction, or a caller-delimited legacy sample list."""
+    window = MeasurementWindow()
     for frame in frames:
-        if (isinstance(frame, (bytes, bytearray)) and len(frame) == 4 and
-                frame[:2] == bytes((0xA9, address)) and frame[2] in (0xB9, 0xE5)):
-            found[frame[2]] = frame[3]
-    for key in ((0xB9,) if standard_only else (0xE5, 0xB9)):
-        if key in found:
-            return key, found[key]
-    return None
+        window.feed(
+            frame, address=address, standard_only=standard_only, allowed=allowed
+        )
+    return window.take()
