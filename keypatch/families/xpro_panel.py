@@ -309,6 +309,25 @@ def install(spec, head, patches, options, rom, checking=False):
     tail = table + len(packed)
     a = _T1Asm(tail)
     bracket(a, patches, did, RAM)
+    if raw_p:
+        # P has three original empty radio slots. D and E now send
+        # individual TTL levels, but must not introduce two more busy
+        # waits in ONE and APP when they are manual or disabled.
+        at = F + 0xBAE6
+        expect(
+            at, bytes.fromhex("e8790128"), t_bl(at, a.pc()), "P keep three empty slots"
+        )
+        a.ldrb_imm(0, 5, 7)
+        a.cmp_imm(0, 1)
+        a.bcc("beq", "mode_done")
+        a.cmp_imm(4, 13)
+        a.bcc("blo", "native_wait")
+        a.ldr_lit(0, F + 0xBAF3)
+        a.emit16(0x4700)  # BX r0
+        a.label("native_wait")
+        a.cmp_imm(0, 1)
+        a.label("mode_done")
+        a.bx_lr()
     guard, _ = a.finish()
     if tail + len(guard) > font + BANK:
         raise ValueError("XPro preparation exceeds bank")

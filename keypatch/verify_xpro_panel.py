@@ -250,7 +250,7 @@ class XProControls(unittest.TestCase):
             sync = {"xprop": 0x15E, "xprof": 0x67, "xproo": 0x5F}.get(d)
             raw = p.sb + {"xproc": 76, "xpros": 94}.get(d, 54)
             sample = {"xproc": 148, "xpros": 16}.get(d, 48)
-            count = 3 if d == "xprop" else 5
+            count = 5
 
             def shoot(high, changed=-1, p=p, d=d, sync=sync, raw=raw, sample=sample):
                 p.uc.mem_write(p.sb - 64, bytes([2] * 10 + [0] * 5 + [2] + [70] * 16))

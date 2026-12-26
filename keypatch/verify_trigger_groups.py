@@ -91,6 +91,69 @@ class TriggerGroups(unittest.TestCase):
                                 (variant, zoom, group),
                             )
 
+    def test_p_shared_camera_input(self):
+        from verify_key_sync import Shot, image
+
+        for original in (True, False):
+            data = _original("xprop") if original else image("xprop")
+            count = 3 if original else 5
+            for hs in range(2):
+
+                def run(changed):
+                    x = Shot("xprop", data, 1)
+                    u = x.u
+                    # Two nibbles form the single sample in the native
+                    # camera decoder. Poison D/E to catch a stale field.
+                    for offset, v in [(0x1B6, 0), (0x1B7, 3), (0x175, hs), (0x155, 3)]:
+                        u.mem_write(R + offset, bytes([v]))
+                    u.mem_write(x.cfg - 54, bytes(5))
+                    u.mem_write(
+                        x.cfg - 6, bytes(250 if i == changed else 0 for i in range(5))
+                    )
+                    u.mem_write(x.cfg + 54, bytes([7] * 5))
+                    self.assertEqual(shot._run(u, F + 0xD128), shot._END)
+                    self.assertEqual(u.mem_read(x.cfg + 54, 5), bytes([48] * 5))
+                    radio = [p for p, *_ in x.rx]
+                    for key in [177, 185] if original else [177, 185, 229]:
+                        self.assertEqual(
+                            [p[1] for p in radio if p[2] == key],
+                            list(range(10, 10 + count)),
+                        )
+                    return [p for p in radio if p[2] in (185, 229)]
+
+                baseline = run(-1)
+                for i in range(5):
+                    with self.subTest(stock=original, high=hs, group=i):
+                        diff = [
+                            p[1]
+                            for p, q in zip(baseline, run(i), strict=True)
+                            if p != q
+                        ]
+                        self.assertEqual(
+                            diff, [i + 10] * (1 if original else 2) if i < count else []
+                        )
+
+    def test_p_no_extra_idle_intervals(self):
+        from verify_key_sync import Shot, image
+
+        for mode in range(3):
+            for groups in ((1, 2, 1, 2, 1), (0, 0, 2, 0, 0)):
+                for stock in (False, True):
+                    radio = Shot(
+                        "xprop",
+                        _original("xprop") if stock else image("xprop"),
+                        0,
+                        shoot=mode,
+                    )
+                    delays = []
+                    radio.stub(0xBAEC, lambda *_: delays.append(1))
+                    radio.u.mem_write(radio.cfg - 54, bytes(groups))
+                    radio.prepare(0)
+                    self.assertEqual(
+                        len(delays),
+                        sum(bool(i) for i in groups[:3]) if mode != 1 else 0,
+                    )
+
     def test_per_group_compensation(self):
         self.assertEqual(set(shot._PHASES), set(MODE) | set(X2))
         for name in shot._PHASES:
@@ -115,9 +178,7 @@ class TriggerGroups(unittest.TestCase):
 
         u.hook_add(UC_HOOK_CODE, radio, begin=send, end=send)
         count = X2[name] if name in X2 else MODE[name][-1]
-        # P on the first generation offers D/E in the editor, but its
-        # group loop has only three iterations. Check the discrepancy.
-        emitted = 3 if name == "xprop" else count
+        emitted = count
         shape = 5
         if name in X2 and find_spec("families.x2t_panel"):
             from families import x2t_panel

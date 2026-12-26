@@ -43,7 +43,7 @@ xpron,XPro-N,Xpro-N V1.7.dfu,f5e163b2abe5ed33eb8faeb3e2e99d44ff492111bec7f8c2a13
 xpros,XPro-S,Xpro-S V1.3.dfu,67317bc335b66333e466a87cb4b3a01640a1a938ef58409cba8f67e3884e03f7,S,主机,—,A–E,A–E,5,共用 1 项,共用 1 项,待实机,5,5,无,—,—,PRO-KEY,五组视图的选择范围。十六组编辑不扩大 TTL。
 xprof,XPro-F,XproF V1.3.dfu,152c655cd02088fe40d2077cd2fc8972864dc474af943043f080e62efeff5f9f,F,主机,—,A–E,A–E,5,共用 1 项,共用 1 项,待实机,5,5,无,—,—,PRO-KEY,五组视图的选择范围。十六组编辑不扩大 TTL。
 xproo,XPro-O,XproO V1.3.dfu,33b08ed78dbd937680dbc6477c387c07653361c3148bfbef0984931c759d3d3a,O,主机,—,A–E,A–E,5,共用 1 项,共用 1 项,待实机,5,5,无,—,—,PRO-KEY,五组视图的选择范围。十六组编辑不扩大 TTL。
-xprop,XPro-P,XproP_V1.2.bin,771f2fa6ee2ee073caf34f4b192deee2992bb6f3420800f82ee41ebd62dd0922,P,主机,—,A–E,A–E,3,共用 1 项,共用 1 项,待实机,3,3,无,—,—,PRO-KEY,界面允许 A–E，当前组循环仅见 A–C。不得按五组可用宣传。
+xprop,XPro-P,XproP_V1.2.bin,771f2fa6ee2ee073caf34f4b192deee2992bb6f3420800f82ee41ebd62dd0922,P,主机,—,A–E,A–E,5,共用 1 项,共用 1 项,待实机,5,5,无,—,—,PRO-KEY,同一相机输入写入 A–E。普通和高速各组独立补偿与发射，五组共用一项测光。
 x2tc,X2T-C Z02,X2TC_Z02_V1.01.bin,d185e4101ad61422f2ac2bc9ee7ade1e6c245c6002361dfd50ed5f9e7b90210b,C,主机,—,A–E,A–E,5,Gr 5 个位置,Gr 5 个位置,待实机,5,5,无,—,—,X2,五组视图的选择范围。十六组编辑不扩大 TTL。
 x2ts,X2T-S Z01,X2T-S_V1.4.bin,478476447ff8d55496180facf578662dcbf9a1af0cf21f79df048b7df0a76efc,S,主机,—,A–C,A–C,3,共用 1 项,共用 1 项,待实机,3,3,无,—,—,X2,五组视图的选择范围。十六组编辑不扩大 TTL。
 x2tc_z01,X2T-C Z01,X2T-C_V1.4.bin,98b7c58ec4ccefdfd179e1ed18b9a622517ec8c4ca875a3f382ea71145b0d2eb,C,主机,—,A–E,A–E,5,Gr 5 个位置,Gr 5 个位置,待实机,5,5,无,—,—,X2,五组视图的选择范围。十六组编辑不扩大 TTL。

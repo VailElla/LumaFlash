@@ -103,9 +103,6 @@ def limits(identity: dict, protocol: str, sync: str, *, mount=None, component_sh
     if did in catalog.IT30:
         # The Gr selector maps an arbitrary subset of five to the available inputs.
         active = 4 if did == "it30proc" else 3
-    elif did == "xprop":
-        active = 3
-        effective = "ABC"
     elif did in ("xpron", "x1tn") and count == 5:
         pending = "DE"  # editable FEC, no evidence of fresh D/E camera inputs
         effective = "ABC"

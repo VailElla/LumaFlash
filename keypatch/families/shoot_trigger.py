@@ -127,7 +127,6 @@ def _display(d, va, draw):
 
 def _extra(d, va, settings, send, emit=0):
     family = _family(d)
-    is_p = d.endswith("p")
     if family == "x2t":
         from .x2t_panel_code import ENTRIES
         a = Asm(va)
@@ -138,7 +137,7 @@ def _extra(d, va, settings, send, emit=0):
         a.movs(4, 10)
         a.pop(0x180)
         return a.finish()
-    first = 13 if is_p else 15
+    first = 15
     a = Asm(va)
     mask = 0x1F8 if d == "xproc" else 0x1A8 if d == "xpro2c" else 0x180
     a.push(mask)
@@ -159,18 +158,8 @@ def _extra(d, va, settings, send, emit=0):
         a.ldrb_imm(0, 0)
     else:
         a.ldrb_imm(0, 5, 12 if family == "x2t" else 5)
-    if d == "x2tp":
-        a.cmp_imm(0, 1)
-        a.bcc("beq", "done")
-    wide = 2 if family == "x2t" else 1
-    a.cmp_imm(0, wide)
-    if is_p:
-        a.bcc("beq", "wide")
-        a.movs(4, 14)
-        a.b("loop")
-        a.label("wide")
-    else:
-        a.bcc("bne", "done")
+    a.cmp_imm(0, 1)
+    a.bcc("bne", "done")
     a.movs(4, 15)
     a.label("loop")
     a.ldrb_reg(2, 6, 4)
@@ -192,10 +181,6 @@ def _extra(d, va, settings, send, emit=0):
     a.label("next")
     a.cmp_imm(4, first)
     a.bcc("bne", "decr")
-    if is_p:
-        a.ldrb_imm(0, 5, 12 if family == "x2t" else 5)
-        a.cmp_imm(0, wide)
-        a.bcc("bne", "done")
     a.movs(4, 10)
     a.label("decr")
     a.subs_imm8(4, 1)
@@ -358,6 +343,12 @@ def install(spec, patches, xpro=None):
         site = F + hook
         patches.append((site, bytes.fromhex(original), t16_bl(site, entry), note))
 
+    if d == "xprop":
+        # D128 explicitly copies one camera value to each slot A..E.
+        # Each slot has independent FEC and a 5-byte TCM backing array.
+        # Keep the separate MULTI count/power loop on its native bank.
+        for addr in (0xBAF6, 0xB9B2, 0xBA80):
+            patches.append((F+addr,b"\x0d\x2c",b"\x0f\x2c","XPro P shared meter, five FEC requests"))
     # N was preparing just three modes before the five-group level pass.
     # S fills meter slots A..E at 0x08013052 but HSS stopped after C.
     if d in ("xpro2s", "xpro2n"):
