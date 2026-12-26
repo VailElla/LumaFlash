@@ -174,6 +174,7 @@ def _controls(d, labels):
         ("reset", 0x15358, 0x152BC, "89f81900"),
     ):
         redirect(b if r else a, old, name)
+    redirect(0x29906 if r else 0x2994E, "f9f7bbfa" if r else "f9f735fa", "round_start", True)
     redirect(0x16ABE if r else 0x16894, "01f063f9" if r else "7ff0d2fa", "shot_contact", True)
     redirect(0x2FA06 if r else 0x2FA96, "002808bf", "shot_tcm")
     redirect(0x13A14 if r else 0x13AAC, "cc480068", "shot_pin", True)

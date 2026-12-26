@@ -139,6 +139,8 @@ class Body:
             site = pc - F
             if site == self.radio_boundary:
                 self.updates.append(bytes(cpu.mem_read(R + 0x863, 4)))
+                if getattr(self, "trace_spi", False):
+                    return
             if site in (s.output, s.rx_output):
                 self.outputs.append(get(cpu, 0xE000E014, 4))
                 cpu.emu_stop()

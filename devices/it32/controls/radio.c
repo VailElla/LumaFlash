@@ -143,3 +143,38 @@ __attribute__((naked)) void it_slider(void) {
         "ldr r5,[r11,#24]\n ldr pc,=0x0805947d\n");
 }
 #endif
+
+
+/* Multi carries its own power bank. Keep BE/BF and the camera's native
+ * shutter-duration cap later in B6. Never install a four-row Gr snapshot
+ * in place of the 16-way Multi refresh. */
+void it_round_start(unsigned g, unsigned key, unsigned value) {
+    u32 send = R_MODEL ? 0x08022e80u : 0x08022dbcu;
+    FN(send,void,unsigned,unsigned,unsigned)(g,key,value);
+    if (B(0x1000ff84u)!=0xa5 || (B(MODES-1)&3)!=2 || MODE!=3 || MOUNT>1 ||
+        B(0x200000a5u)&128 || B(0x20000b70u+2*R_MODEL)) return;
+#if R_MODEL
+    /* F/O emit slots 0..2 themselves in the following native loop. */
+    unsigned n=B(0x200000cfu);
+    if (!n || n>4) return;
+    u8 brand=B(0x200000bcu);
+    FN(send,void,unsigned,unsigned,unsigned)(80,0xb1,2);
+    FN(0x08036be0,void,unsigned)(200);
+    for (unsigned i=(brand==4 || brand==5)?3:0;i<n;i++) {
+        unsigned slot=MOUNT+i;
+        unsigned v=B(0x20000b3eu+slot)==1?B(0x1000ff34u):255;
+        FN(send,void,unsigned,unsigned,unsigned)(slot,0xbd,v);
+        FN(0x08036be0,void,unsigned)(200);
+    }
+#else
+    /* The original queue uses the SPI completion callback as its
+     * acknowledgement. Re-arm every group, including the OFF rows, but
+     * preserve the pending restore and busy guards. The normal B4/D5
+     * gates still reject an incomplete refresh. */
+    if (!FN(0x0808d518,unsigned,void)() || B(0x1000fc5eu)!=1 ||
+        FN(0x0808e674,unsigned,void)() || B(0x1000fc62u)) return;
+    B(0x1000fc5fu)&=~1u;
+    *(volatile u16 *)0x1000fc56u=0xffffu;
+    FN(0x0808e5ee,unsigned,unsigned)(1);
+#endif
+}
