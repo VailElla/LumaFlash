@@ -145,13 +145,17 @@ def receive(image, snapshot, release, level, address=10):
     rx = h._Receiver(image, group=address, trace_regular=True)
     off = h._Receiver(image, group=address + 1, trace_regular=True)
     for unit in (rx, off):
+        # Timer handle used by the D5 21 shutdown tail on segment TX.
+        unit.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
         for packet in snapshot:
             assert unit.feed(packet) is None
         h.ad._call(unit.u, unit.end, 0x0800FD80)
         assert unit.u.reg_read(PC) == unit.end
     assert h._byte(rx.u, h.ad.RAM_M_POWER) == level
     assert h._byte(off.u, h.ad.RAM_M_POWER) == 255
-    assert len(release) in (1, 2)
+    assert len(release) in (1, 2, 3) or (
+        len(release) == 4 and release[-1] == b"\xd5\x21"
+    )
     assert [rx.feed(copy) for copy in release] == ["REG"] + [None] * (len(release) - 1)
     assert [off.feed(copy) for copy in release] == [None] * len(release)
     assert not off.gates and rx.gates == [True, False]

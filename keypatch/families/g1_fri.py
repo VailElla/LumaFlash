@@ -4950,6 +4950,7 @@ class AvrEmu:
         self.rampz = 0
         self.eind = 0
         self.io = bytearray(64)
+        self.watchdog_resets = 0
         self.stubs = dict(stubs or {})
         self.call_stack: list[int] = []
         self.insns = 0
@@ -5055,6 +5056,8 @@ class AvrEmu:
 
             if w == 0x0000:  # nop
                 pass
+            elif w == 0x95A8:  # WDR. The test CPU has no elapsed watchdog time.
+                self.watchdog_resets += 1
             elif w in (0x9508, 0x9518):  # ret / reti
                 self.pc = self.call_stack.pop()
                 continue

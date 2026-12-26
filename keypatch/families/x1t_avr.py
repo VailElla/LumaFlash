@@ -10,7 +10,7 @@ from families import avr_direct
 from families import g1_fri as v
 from families import panel_fri as image
 
-SIZE = 896
+SIZE = 1120
 LIMIT = 0x10000
 # First free bytes beyond the existing board data and radio scratch.
 STATE = {"x1tc": 0x2469, "x1tn": 0x277A, "x1ts": 0x22B3}
@@ -366,10 +366,113 @@ def _transmit(a, ops, rom, spec):
     emit(v._avr_jmp(original))
 
 
+# ISR branch, early return, port IN, bit, digital link, shutter, lockout,
+# panel mode array and the preparation entries driving this camera shoe.
+SHOE = {
+    "x1tc": (0x98D6, 0x9A7C, 0x768, 1, 0x23B8, 0x2367, 0x231D, 0x23CF, ((0xA8DE, 9),)),
+    "x1tn": (0x9A78, 0x9D92, 0x688, 3, 0x26B4, 0x2645, 0x25ED, 0x26D5, ((0xB73C, 10),)),
+    "x1ts": (
+        0x6F6C,
+        0x6FBC,
+        0x768,
+        1,
+        0x2210,
+        0x21BC,
+        0x2188,
+        0x2221,
+        ((0x842A, 13), (0x85C6, 13)),
+    ),
+}
+
+
+def _shoe(a, ops, rom, spec):
+    """C.Fn-01 selects the shoe even if the digital link outlives the camera."""
+    d = spec["id"]
+    site, done, pin, bit, link, sync, busy, groups, entries = SHOE[d]
+    settings = spec["settings_base"]
+    shoot = settings + (9 if d == "x1tn" else 8)
+    emit = a.emit
+    selected = v._avr_lds(24, settings + 1) + v._avr_cpi(24, 1)
+
+    def replace(site, expected):
+        if rom[site : site + 4] != expected:
+            raise ValueError(f"Unknown {d} shoe instruction at {site:#x}")
+        ops[site] = v._avr_jmp(a.pc)
+
+    def clear(addr):
+        emit(v._avr_lds(24, addr) + v._avr_and(24, 24))
+        a.brne("release_done")
+
+    native = v._avr_lds(24, link)
+    replace(site, native)
+    emit(selected)
+    a.breq("center")
+    emit(native + v._avr_jmp(site + 4))
+    a.label("center")
+    emit(v._avr_lds(24, pin) + v._avr_sbrc(24, bit))
+    a.rjmp("release_done")
+    for addr in (busy, settings + 4, shoot, shoot + 1):
+        clear(addr)
+    emit(v._avr_lds(24, sync) + v._avr_sbrc(24, 4))
+    a.rjmp("release_done")
+    # M/OFF only, with at least one M. The poller visits all five
+    # addresses, including the unused slots on a three-group page.
+    emit(v._avr_ldi(30, groups & 255) + v._avr_ldi(31, groups >> 8))
+    emit(v._avr_ldi(25, 5) + v._avr_ldi(18, 0))
+    a.label("mode")
+    emit(v._avr_ld_z_inc(24) + v._avr_cpi(24, 6))
+    a.breq("next_group")
+    emit(v._avr_cpi(24, 1))
+    a.brne("release_done")
+    emit(v._avr_ldi(18, 1))
+    a.label("next_group")
+    emit(v._avr_dec(25))
+    a.brne("mode")
+    emit(v._avr_and(18, 18))
+    a.breq("release_done")
+    emit(v._avr_ldi(24, 0) + v._avr_jmp(site + 4))
+    a.label("release_done")
+    emit(v._avr_jmp(done))
+    ports = [(pin + 1, 0xFC)]
+    if d == "x1tc":
+        # A second ISR on INT1 handles the C digital high-speed signal.
+        old = v._avr_lds(24, sync)
+        replace(0x97C8, old)
+        emit(selected)
+        a.breq("ignore_high")
+        emit(old + v._avr_jmp(0x97CC))
+        a.label("ignore_high")
+        emit(v._avr_jmp(0x986E))
+        ports.append((0x649, 0xF3))
+    # The RF code enables interrupts between packets. Keep the port
+    # interrupt pending until the last arm packet, even across those SEIs.
+    # Save each caller's interrupt levels, including disabled inputs.
+    for entry, r in entries:
+        old = v._avr_push(r) + v._avr_push(r + 1)
+        replace(entry, old)
+        emit(selected)
+        a.brne(f"start{entry}")
+        emit(v._avr_ret())
+        a.label(f"start{entry}")
+        for ctrl, mask in ports:
+            emit(
+                v._avr_lds(24, ctrl)
+                + v._avr_push(24)
+                + v._avr_andi(24, mask)
+                + v._avr_sts(ctrl, 24)
+            )
+        a.rcall(f"preparation{entry}")
+        for ctrl, _ in reversed(ports):
+            emit(v._avr_pop(24) + v._avr_sts(ctrl, 24))
+        emit(v._avr_ret())
+        a.label(f"preparation{entry}")
+        emit(old + v._avr_jmp(entry + 4))
+
+
 def program(spec, rom):
     a = v._AvrAsm(len(rom))
     ops = {}
-    for func in (_settings, _power, _preflight, _transmit):
+    for func in (_settings, _power, _preflight, _transmit, _shoe):
         func(a, ops, rom, spec)
     return a.link(), ops
 
