@@ -64,6 +64,7 @@ object FirmwareProbe {
     )
 
     internal const val G1_APPLICATION_END = 0x1E000
+    private const val MAX_FRI_BYTES = 2 * 1024 * 1024
     private val FRI_ROTATIONS = intArrayOf(2, 3, 4, 5)
     private val NON_ALNUM_RE = Regex("[^a-z0-9]+")
     private val EXT_RE = Regex("\\.(bin|dfu|fri|zip)$", RegexOption.IGNORE_CASE)
@@ -71,13 +72,7 @@ object FirmwareProbe {
         "(?:[_\\-\\s]+(?:v\\d[\\d._]*|rf\\d+v\\d[\\d._]*|key[0-9a-f]{1,4}|app|container|mask|stock|patched|s[0-9a-f]{6,}|ar|wz|lumaflash)(?=$|[_\\-\\s])|[\\u4e00-\\u9fff])",
         RegexOption.IGNORE_CASE
     )
-    private val SINGLE_MOUNT_RE = Regex("^[_\\-\\s]+[cnsfolp](?:$|[_\\-\\s])", RegexOption.IGNORE_CASE)
-    private val VALID_SUFFIX_RE = Regex(
-        "^[_\\-\\s]+(?:v\\d|z\\d+|app\\b|key[0-9a-f]+|container\\b|mask\\b|[\\u4e00-\\u9fff])",
-        RegexOption.IGNORE_CASE
-    )
-    private val IT_NEXT_RE = Regex("^iT\\d")
-    private val COMPOUND_MODEL_RE = Regex("^(iT\\d+Pro[CNSFOLP])iT\\d", RegexOption.IGNORE_CASE)
+    private val X2T_BOARD_RE = Regex("(x2t[cnsfolp])z\\d+")
 
     fun sha256Hex(data: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(data).toHexLower()
@@ -128,14 +123,55 @@ object FirmwareProbe {
         return out
     }
 
-    private fun endsWithG3Magic(raw: ByteArray): Boolean {
-        if (raw.size < 10) return false
-        val base = raw.size - 8
-        for (i in 0 until 8) {
-            if (raw[base + i] != G3_CONTAINER_MAGIC[i]) return false
+    private fun firstG3Magic(raw: ByteArray): Int {
+        val magic = G3_CONTAINER_MAGIC
+        for (base in 0..raw.size - magic.size) {
+            if (raw[base] == magic[0] && magic.indices.all { raw[base + it] == magic[it] }) return base
         }
-        return true
+        return -1
     }
+
+    private fun hasG3FooterRemnant(raw: ByteArray): Boolean {
+        if (raw.size < 1024) return false
+        val magic = G3_CONTAINER_MAGIC
+        if (magic.indices.count { raw[raw.size - 8 + it] == magic[it] } >= 7 ||
+            (4..7).any { n -> (0 until n).all { raw[raw.size - n + it] == magic[it] } }) return true
+
+        // A surviving name and its little-endian length identify a damaged footer
+        // even when the payload digest and some or all magic bytes are also bad.
+        val maxNameBytes = 512 * 3 // safeDisplayText limits UTF-16 code units
+        for (end in raw.size - 10..raw.size - 2) {
+            val len = (raw[end].toInt() and 255) or ((raw[end + 1].toInt() and 255) shl 8)
+            if (len !in 5..maxNameBytes || end - len < 16) continue
+            val name = raw.decodeToString(end - len, end)
+            if (name.endsWith(".bin", ignoreCase = true) && name.safeDisplayText()) return true
+        }
+
+        // Truncation can also remove the length and part of the name. Check for
+        // MD5(payload) at every plausible boundary, hashing the large prefix once.
+        var start = raw.size - 10
+        while (start > maxOf(16 + 16, raw.size - 10 - maxNameBytes) &&
+            (raw[start - 1].toInt() and 255) in 0x20..0xF4) start--
+        val first = start - 16
+        val prefix = MessageDigest.getInstance("MD5")
+        prefix.update(raw, 0, first)
+        for (end in first..raw.size - 8) {
+            val digest = try {
+                (prefix.clone() as MessageDigest).digest()
+            } catch (_: CloneNotSupportedException) {
+                // Do not repeatedly hash a potentially 16 MiB image on an unknown provider.
+                throw IllegalArgumentException("当前系统无法校验 G3 容器残留，已禁止写入")
+            }
+            if ((0 until minOf(16, raw.size - end)).all { raw[end + it] == digest[it] }) return true
+            prefix.update(raw[end])
+        }
+        return false
+    }
+
+    internal fun isG3RawImage(fw: FirmwareInfo) = fw.valid && fw.protocol == "G3" && fw.formatId == "G3_RAW_BIN" &&
+        !fw.g3IsV2Container && fw.g3ContainerName.isEmpty() && fw.fileSize == fw.payloadSize &&
+        fw.fileSize >= 1024 && fw.payload.size == fw.fileSize && fw.rawBytes.contentEquals(fw.payload) &&
+        fw.armVectorOk == true
 
     private fun checkArmCortexMVectors(payload: ByteArray): Triple<Boolean, Long?, Long?> {
         if (payload.size < 16) return Triple(false, null, null)
@@ -153,7 +189,7 @@ object FirmwareProbe {
         val base = filename.substringAfterLast('/').substringAfterLast('\\')
         val stem = EXT_RE.replace(base, "")
         val cleaned = STEM_SPLIT_RE.split(stem, 2).first().trim('_', '-', ' ')
-        return COMPOUND_MODEL_RE.find(cleaned)?.groupValues?.get(1) ?: cleaned.ifEmpty { stem }
+        return if (cleaned.equals("iT30ProSiT30SV480S", true)) "iT30ProS" else cleaned.ifEmpty { stem }
     }
 
     private fun isDfuSeHeader(raw: ByteArray): Boolean =
@@ -277,6 +313,41 @@ object FirmwareProbe {
         )
     }
 
+    /** G1 erases the entire chip. Accept a complete application, never a partial HEX patch. */
+    private fun hasG1ResetEntry(image: ByteArray, archFlag: Int): Boolean {
+        if (image.size !in 512..G1_APPLICATION_END || image.size % 2 != 0) return false
+        // avr-libc iox128b1.h / iox128a1u.h: the reset program must follow the vector table.
+        val vectorBytes = when (archFlag) {
+            1 -> 81 * 4
+            0 -> 127 * 4
+            else -> return false
+        }
+        fun word(offset: Int) = (image[offset].toInt() and 255) or
+            ((image[offset + 1].toInt() and 255) shl 8)
+
+        // AVR addresses are in words. G1's application fits in 16 address bits, so a
+        // long JMP with any high address bit set or a backwards RJMP cannot be valid.
+        val entry = when (val opcode = word(0)) {
+            0x940C -> word(2) * 2
+            in 0xC000..0xC7FF -> ((opcode and 0xFFF) + 1) * 2
+            else -> return false
+        }
+        if (entry !in vectorBytes..image.size - 4) return false
+        val first = word(entry)
+        return first != 0 && first != 0xFFFF && first != 0xCFFF // no erased word or RJMP to self
+    }
+
+    /** Reparse before chip erase. FirmwareInfo's byte arrays may have changed since import. */
+    internal fun g1ApplicationForFlash(fw: FirmwareInfo): ByteArray? {
+        if (!fw.valid || fw.protocol != "G1" || fw.formatId != "G1_FRI" || fw.baseAddr != 0L ||
+            fw.rawBytes.size !in 48..MAX_FRI_BYTES || fw.payloadSize != fw.payload.size) return null
+        val fresh = parseFri(fw.rawBytes, fw.filename)
+        if (!fresh.valid || fresh.sha256 != fw.sha256 || fresh.modelHint != fw.modelHint ||
+            fresh.g1ArchFlag != fw.g1ArchFlag || fresh.expectedPid != fw.expectedPid ||
+            !fresh.payload.contentEquals(fw.payload)) return null
+        return fresh.payload
+    }
+
     private fun parseFri(raw: ByteArray, fname: String): FirmwareInfo {
         val sha = sha256Hex(raw)
         val rawMd5 = md5Hex(raw)
@@ -295,7 +366,7 @@ object FirmwareProbe {
             rawBytes = raw
         )
 
-        if (raw.size > 2 * 1024 * 1024) return fail("FRI 文件异常过大")
+        if (raw.size > MAX_FRI_BYTES) return fail("FRI 文件异常过大")
         if (raw.size < 48) return fail("文件过短 (${raw.size}B)")
         val plain = decodeFriBytes(raw)
         val modelBuf = plain.copyOfRange(0, 15)
@@ -319,7 +390,7 @@ object FirmwareProbe {
         var extAddr = 0L
         val image = ByteArray(G1_APPLICATION_END) { 0xFF.toByte() }
         val used = BooleanArray(image.size)
-        var minAddr = image.size
+        var dataBytes = 0
         var maxAddr = 0
         var sawEof = false
         var lineNo = 0
@@ -352,7 +423,7 @@ object FirmwareProbe {
                         used[i] = true
                     }
                     rec.copyInto(image, start, 4, 4 + cnt)
-                    minAddr = minOf(minAddr, start)
+                    dataBytes += cnt
                     maxAddr = maxOf(maxAddr, end)
                 }
                 0x01 -> {
@@ -368,8 +439,11 @@ object FirmwareProbe {
                 else -> return fail("第 $lineNo 行记录类型无效")
             }
         }
-        if (!sawEof || maxAddr <= minAddr) return fail("Intel HEX 缺少有效数据或 EOF 记录")
-        val flat = image.copyOfRange(minAddr, maxAddr)
+        if (!sawEof || dataBytes == 0) return fail("Intel HEX 缺少有效数据或 EOF 记录")
+        // Overlaps were rejected above, so this also proves coverage starts at address zero.
+        if (dataBytes != maxAddr) return fail("Intel HEX 必须从地址 0 连续覆盖整个应用，禁止刷入局部补丁")
+        val flat = image.copyOf(maxAddr)
+        if (!hasG1ResetEntry(flat, archFlag)) return fail("G1 应用不完整或复位向量未指向有效程序")
 
         val isB1 = archFlag == 1
         val expectedPid = if (isB1) 0x2FEA else 0x2FED
@@ -387,7 +461,7 @@ object FirmwareProbe {
             expectedVid = 0x03EB,
             expectedPid = expectedPid,
             targetMcu = mcu,
-            baseAddr = minAddr.toLong(),
+            baseAddr = 0L,
             g1ArchFlag = archFlag,
             rawBytes = raw,
             payload = flat
@@ -413,7 +487,9 @@ object FirmwareProbe {
         val sha = sha256Hex(raw)
         val md5 = md5Hex(raw)
 
-        val container = endsWithG3Magic(raw)
+        val magicAt = firstG3Magic(raw)
+        val remnant = magicAt < 0 && hasG3FooterRemnant(raw)
+        val container = magicAt >= 0 || remnant
         fun fail(message: String) = FirmwareInfo(
             protocol = "G3",
             formatId = if (container) "G3_CONTAINER" else "G3_RAW_BIN",
@@ -421,9 +497,11 @@ object FirmwareProbe {
             valid = false, errors = listOf(message), g3IsV2Container = container, rawBytes = raw
         )
 
+        if (remnant) return fail("G3 V2.0 容器尾部损坏或被截断")
         val payload: ByteArray
         val embeddedName: String
         if (container) {
+            if (raw.size < 26 || magicAt != raw.size - 8) return fail("G3 V2.0 容器尾标位置异常或存在附加数据")
             val length = (raw[raw.size - 10].toInt() and 255) or ((raw[raw.size - 9].toInt() and 255) shl 8)
             val end = raw.size - length - 26
             if (length == 0 || end <= 0) return fail("G3 V2.0 容器尾部长度非法")
@@ -439,12 +517,6 @@ object FirmwareProbe {
             if (!embeddedName.safeDisplayText() || '/' in embeddedName || '\\' in embeddedName ||
                 extractModelStem(embeddedName).length < 2) return fail("G3 内嵌型号缺失或文件名非法")
         } else {
-            // A damaged V2 footer must not silently become a raw image.
-            if (raw.size >= 8 && (G3_CONTAINER_MAGIC.indices.count {
-                    raw[raw.size - 8 + it] == G3_CONTAINER_MAGIC[it]
-                } >= 7 || (4..7).any { count ->
-                    (0 until count).all { raw[raw.size - count + it] == G3_CONTAINER_MAGIC[it] }
-                })) return fail("G3 V2.0 容器尾部损坏或被截断")
             payload = raw
             embeddedName = ""
         }
@@ -471,7 +543,8 @@ object FirmwareProbe {
         val base = name.trim().substringAfterLast('/').substringAfterLast('\\')
         val noExt = EXT_RE.replace(base, "")
         val cut = STEM_SPLIT_RE.split(noExt, 2).firstOrNull().orEmpty().trim(' ', '_', '-')
-        return normModelToken(cut)
+        val token = normModelToken(cut)
+        return if (token == "it30prosit30sv480s") "it30pros" else token
     }
 
     fun g3DeviceIdMatchesText(hwDeviceId: String, targetText: String): Boolean {
@@ -481,29 +554,15 @@ object FirmwareProbe {
         if (hwNorm.length < 2 || !rawHw.safeDisplayText() || rawTgt.isEmpty()) return false
 
         val tgtStem = extractModelStem(rawTgt)
-        if (tgtStem.isEmpty()) return false
-        if (hwNorm == tgtStem) return true
-
-        val rawStem = EXT_RE.replace(rawTgt, "")
-        if (rawStem.lowercase(Locale.US).startsWith(rawHw.lowercase(Locale.US))) {
-            val rest = rawStem.substring(rawHw.length)
-            if (rest.isEmpty()) return true
-            if (rest[0] == '_' || rest[0] == '-' || rest[0] == ' ') {
-                if (SINGLE_MOUNT_RE.containsMatchIn(rest)) return false
-                if (VALID_SUFFIX_RE.containsMatchIn(rest)) return true
-            }
-            if (IT_NEXT_RE.containsMatchIn(rest)) return true
-        }
-        return false
+        return hwNorm == tgtStem || X2T_BOARD_RE.matchEntire(tgtStem)?.groupValues?.get(1) == hwNorm
     }
 
     fun g3DeviceIdMatchesFirmware(hwDeviceId: String, fw: FirmwareInfo): Boolean {
-        val hwClean = hwDeviceId.trim()
-        if (hwClean.isEmpty()) return false
-        if (fw.g3IsV2Container && fw.g3ContainerName.isNotEmpty()) {
-            return g3DeviceIdMatchesText(hwClean, fw.g3ContainerName)
-        }
-        return g3DeviceIdMatchesText(hwClean, fw.filename)
+        if (!fw.valid || fw.protocol != "G3" || fw.target?.matchesContent(fw) == false ||
+            !g3DeviceIdMatchesText(hwDeviceId, fw.filename)) return false
+        if (!fw.g3IsV2Container) return isG3RawImage(fw)
+        return fw.formatId == "G3_CONTAINER" && g3DeviceIdMatchesText(hwDeviceId, fw.g3ContainerName) &&
+            extractModelStem(fw.filename) == extractModelStem(fw.g3ContainerName)
     }
 
     private fun hexToBytes(hex: String): ByteArray? {

@@ -37,6 +37,26 @@ internal fun checkHidWrite(count: Int) {
     if (count != 64) throw TransportError("USB HID 写入不完整（$count/64 字节），请检查 OTG 连接")
 }
 
+/** Bind the map to one DFU interface and alternate. Do not cross configurations on ambiguity. */
+internal fun dfuInterfaceStringIndex(raw: ByteArray, interfaceId: Int, alt: Int): Int? {
+    var pos = 0
+    var index: Int? = null
+    fun field(offset: Int) = raw[pos + offset].toInt() and 0xFF
+    while (pos < raw.size) {
+        val len = field(0)
+        if (len < 2 || len > raw.size - pos) return null
+        if (field(1) == 0x04) {
+            if (len < 9) return null
+            if (field(2) == interfaceId && field(3) == alt) {
+                if (index != null || field(5) != 0xFE || field(6) != 1 || field(8) == 0) return null
+                index = field(8)
+            }
+        }
+        pos += len
+    }
+    return index
+}
+
 interface HidTransport : Closeable {
     /**
      * 发送 65 字节逻辑 G3 HID 报告（第 0 字节为 ReportID=0x00，后 64 字节为 HID 载荷）。
@@ -359,24 +379,8 @@ class AndroidDfuTransport(
     }
 
     override fun getDfuInterfaceStringIndex(altSetting: Int): Int? {
-        // 从原始配置描述符查找 Interface Descriptor (bDescriptorType = 0x04, bAlternateSetting == altSetting)
-        var pos = 0
-        while (pos + 9 <= rawDescriptors.size) {
-            val len = rawDescriptors[pos].toInt() and 0xFF
-            if (len < 2 || pos + len > rawDescriptors.size) break
-            val dtype = rawDescriptors[pos + 1].toInt() and 0xFF
-            if (dtype == 0x04 && len >= 9) {
-                val bAlt = rawDescriptors[pos + 3].toInt() and 0xFF
-                val bClass = rawDescriptors[pos + 5].toInt() and 0xFF
-                val iInterface = rawDescriptors[pos + 8].toInt() and 0xFF
-                val id = rawDescriptors[pos + 2].toInt() and 0xFF
-                if (id == interfaceId && bAlt == altSetting && bClass == 0xFE && iInterface > 0) {
-                    return iInterface
-                }
-            }
-            pos += len
-        }
-        return null
+        if (altSetting != this.altSetting) return null
+        return dfuInterfaceStringIndex(rawDescriptors, interfaceId, altSetting)
     }
 
     override fun close() {

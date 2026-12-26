@@ -24,6 +24,8 @@ class G2Flasher(
     private val iface: Int = tx.interfaceId,
     transferSize: Int? = null
 ) {
+    enum class BootResult { MANIFEST_CONFIRMED, DISCONNECTED_BEFORE_CONFIRMATION }
+
     companion object {
         const val DFU_DNLOAD = 0x01
         const val DFU_UPLOAD = 0x02
@@ -38,14 +40,15 @@ class G2Flasher(
         const val STATE_DFU_DNLOAD_SYNC = 3
         const val STATE_DFU_DNBUSY = 4
         const val STATE_DFU_DNLOAD_IDLE = 5
+        const val STATE_DFU_MANIFEST = 7
         const val STATE_DFU_ERROR = 10
 
         private val SEG_RE = Regex("^\\s*(\\d+)\\*(\\d+)\\s*([BKMbkm]?)\\s*([a-gA-G])\\s*$")
 
         fun parseMemoryLayout(desc: String): List<FlashSector> {
-            if (!desc.trimStart().startsWith("@Internal Flash", ignoreCase = true)) return emptyList()
             val parts = desc.split('/')
-            if (parts.size < 3 || parts.size % 2 == 0) return emptyList()
+            if (parts.size < 3 || parts.size % 2 == 0 ||
+                !parts.first().trim().equals("@Internal Flash", ignoreCase = true)) return emptyList()
 
             val sectors = mutableListOf<FlashSector>()
             var idx = 1
@@ -134,17 +137,13 @@ class G2Flasher(
         ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put(cmd.toByte()).putInt(addr.toInt()).array()
 
     private fun readFlashLayout(): Pair<String, List<FlashSector>> {
-        // Never substitute a different interface's map if the device specifies iInterface.
-        val index = tx.getDfuInterfaceStringIndex(0)?.takeIf { it > 0 }
-        val candidates = if (index != null) listOf(index) else listOf(4, 5, 6, 3, 2, 1)
-        for (idx in candidates) {
-            val text = tx.getStringDescriptor(idx).trim()
-            if (!text.startsWith("@Internal Flash", ignoreCase = true)) continue
-            val sectors = parseMemoryLayout(text)
-            if (sectors.isEmpty()) throw G2ProtocolError("G2 内部 Flash 描述符无效，禁止擦除")
-            return text to sectors
-        }
-        throw G2ProtocolError("未读取到 G2 内部 Flash 布局，请重新授权或检查 OTG 连接")
+        // A plausible string elsewhere in the descriptor table may belong to a different alt.
+        val index = tx.getDfuInterfaceStringIndex(0)?.takeIf { it in 1..255 }
+            ?: throw G2ProtocolError("当前 G2 接口 alt 0 缺少 iInterface，无法确认 Flash 布局，禁止擦除")
+        val text = tx.getStringDescriptor(index).trim()
+        val sectors = parseMemoryLayout(text)
+        if (sectors.isEmpty()) throw G2ProtocolError("G2 内部 Flash 描述符无效，禁止擦除")
+        return text to sectors
     }
 
     fun flash(
@@ -152,7 +151,8 @@ class G2Flasher(
         verify: Boolean = true,
         progressCb: ((stage: String, done: Int, total: Int, msg: String) -> Unit)? = null,
         cancelCheck: (() -> Boolean)? = null
-    ) {
+    ): BootResult {
+        if (iface != tx.interfaceId) throw G2ProtocolError("G2 操作接口与当前 DFU 接口不符，禁止擦除")
         if (!fw.valid || fw.protocol != "G2" || fw.formatId != "G2_DFU" || fw.g2Targets.isEmpty() ||
             fw.g2Targets.any { it.altSetting != 0 || it.elements.isEmpty() }) {
             throw G2ProtocolError("G2 固件无效或非内部 Flash 目标")
@@ -233,8 +233,15 @@ class G2Flasher(
         progressCb?.invoke("boot", totalBytes, totalBytes, "正在退出 DFU 并启动固件 (0x${entryAddr.toString(16)})...")
         setAddressPointer(entryAddr)
         dfu.dnload(0, ByteArray(0))
-        progressCb?.invoke("reset", totalBytes, totalBytes, "G2 已接收启动命令，正在复位…")
-        dfu.finishManifest()
+        try {
+            dfu.finishManifest()
+        } catch (_: UsbDisconnected) {
+            // This can be a fast reset, but without state 7 the host cannot confirm it.
+            progressCb?.invoke("boot", totalBytes, totalBytes, "G2 已断开，未收到启动确认，请重启并核对版本")
+            return BootResult.DISCONNECTED_BEFORE_CONFIRMATION
+        }
+        progressCb?.invoke("reset", totalBytes, totalBytes, "G2 已确认进入 dfuMANIFEST，正在复位…")
         progressCb?.invoke("done", totalBytes, totalBytes, "G2 STM32 DfuSe 刷写完成（$totalBytes 字节）")
+        return BootResult.MANIFEST_CONFIRMED
     }
 }

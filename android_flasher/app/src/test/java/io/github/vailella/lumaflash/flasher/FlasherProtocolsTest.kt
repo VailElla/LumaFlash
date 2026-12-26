@@ -54,7 +54,7 @@ class FlasherProtocolsTest {
         assertEquals(armBin.size, fwG2.payloadSize)
 
         // 3. G1 FRI
-        val friPayload = ByteArray(512) { (it * 7).toByte() }
+        val friPayload = makeXmegaApp(512, relative = true)
         val friBytes = makeSampleFri("AD600", 1, friPayload)
         val fwG1 = FirmwareProbe.inspect(friBytes, "AD600_V2.6.fri")
         assertTrue(fwG1.valid)
@@ -171,7 +171,9 @@ class FlasherProtocolsTest {
                 when (bRequest) {
                     G2Flasher.DFU_ABORT, G2Flasher.DFU_CLRSTATUS -> state = G2Flasher.STATE_DFU_IDLE
                     G2Flasher.DFU_DNLOAD -> {
-                        if (wValue == 0 && data.size == 5) {
+                        if (wValue == 0 && data.isEmpty()) {
+                            state = 7 // AN3156 §5.5 dfuMANIFEST
+                        } else if (wValue == 0 && data.size == 5) {
                             val cmd = data[0].toInt() and 0xFF
                             val addr = ByteBuffer.wrap(data, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
                             if (cmd == G2Flasher.DFUSE_CMD_SET_ADDRESS) curAddr = addr
@@ -224,7 +226,7 @@ class FlasherProtocolsTest {
         assertEquals(0x00.toByte(), pkt[4])
         assertEquals(0x2F.toByte(), pkt[5])
 
-        val payload = ByteArray(1500) { (it * 3).toByte() }
+        val payload = makeXmegaApp()
         val friBytes = makeSampleFri("AD600", 1, payload)
         val fw = FirmwareProbe.inspect(friBytes, "AD600_V2.6.fri")
 

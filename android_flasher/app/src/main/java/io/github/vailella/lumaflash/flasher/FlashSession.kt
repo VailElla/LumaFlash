@@ -39,7 +39,10 @@ internal data class InterruptedFlash(
 }
 
 /** Mutable only on the UI thread, except for the stop/reset boundary in [FlashAttempt]. */
-internal class FlashSession(private var recovery: InterruptedFlash? = null) {
+internal class FlashSession(
+    private var recovery: InterruptedFlash? = null,
+    private val persistRecovery: (InterruptedFlash?) -> Boolean = { false }
+) {
     class Scan(val id: Int, val candidate: GodoxUsbDeviceInfo) {
         @Volatile var obsolete = false
     }
@@ -119,6 +122,9 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
             "上次 ${it.protocol} 刷写未确认完成。请重新导入原固件（SHA-256 前 16 位 ${it.sha256.take(16)}），重连后从头刷写。"
         } ?: "请先选择 .bin、.dfu、.fri 或 .zip 固件文件。")
         if (!fw.valid) return Safety("固件校验未通过：${fw.errors.joinToString("；")}")
+        if (fw.target != null && (!fw.checksumVerified || !fw.target.matchesContent(fw))) {
+            return Safety("整包清单与当前固件身份不符，请重新导入。")
+        }
         if (dryRun) return Safety("仅演示 ${fw.protocol} 刷写进度，不连接或写入硬件。", allowed = true)
         val dev = device ?: return Safety("等待 ${fw.protocol} 设备完成授权和识别。")
         if (!permitted) return Safety("USB 授权失效，请重新扫描。")
@@ -136,8 +142,11 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
                     if (!FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
                         return Safety("G3 设备型号「${dev.g3DeviceId}」与固件不符，已禁止刷写。")
                     }
-                    if (recovery == null && fw.target?.catalogMatched != false) return Safety("G3 V2.0 型号「${dev.g3DeviceId}」匹配。开刷前将再次握手。", true)
-                } else if (fw.g3IsV2Container) {
+                    // A ZIP checksum alone cannot bind a bare ARM image to the selected model.
+                    if (recovery == null && fw.target?.catalogMatched != false && (!fw.fromZip || fw.g3IsV2Container)) {
+                        return Safety("G3 V2.0 型号「${dev.g3DeviceId}」匹配。开刷前将再次握手。", true)
+                    }
+                } else if (!FirmwareProbe.isG3RawImage(fw)) {
                     return Safety("设备未响应 G3 V2.0 握手，无法写入 V2.0 容器。请重连并重新扫描。")
                 }
             }
@@ -148,6 +157,7 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
             recovery != null -> "此次固件与上次中断时不同。请核对目标和文件，确认要开始新的完整刷写。"
             fw.target?.catalogMatched == false -> "历史清单未核实该目标的版本，请核对机身型号、版本和文件来源后确认。"
             confirmed -> "已人工确认型号与卡口。请在刷写期间保持 OTG 连接。"
+            dev.g3V2 && fw.fromZip -> "包内裸镜像没有内嵌型号，请核对所选文件、机身型号、卡口及硬件版本。"
             else -> "设备无法上报准确型号，请核对「${fw.filename}」与机身型号、卡口及硬件版本。"
         }
         return Safety(prompt, allowed = confirmed, manual = true)
@@ -165,7 +175,8 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
             rescanPending = true
         }
         confirmed = false
-        return FlashAttempt(requireNotNull(firmware), if (dryRun) null else requireNotNull(device)).also { active = it }
+        return FlashAttempt(requireNotNull(firmware), if (dryRun) null else requireNotNull(device),
+            recovery, persistRecovery).also { active = it }
     }
 
     /** Drop the old USB handle even on success. Only discovery can be queued, never another write. */
@@ -173,7 +184,8 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
         check(active === attempt)
         active = null
         if (attempt.device != null) {
-            recovery = if (attempt.completed) null else InterruptedFlash(attempt.firmware, attempt.device)
+            // Opening, probing or preflight may have failed before this attempt owned the marker.
+            recovery = attempt.recovery
             invalidate()
         }
         return rescanPending.also { rescanPending = false }
@@ -182,12 +194,17 @@ internal class FlashSession(private var recovery: InterruptedFlash? = null) {
 
 internal class FlashAttempt(
     val firmware: FirmwareProbe.FirmwareInfo,
-    val device: GodoxUsbDeviceInfo?
+    val device: GodoxUsbDeviceInfo?,
+    previousRecovery: InterruptedFlash?,
+    private val persistRecovery: (InterruptedFlash?) -> Boolean
 ) {
     private enum class State { RUNNING, CANCELLED, DETACHED, RESETTING, COMPLETED }
     private val state = AtomicReference(State.RUNNING)
     @Volatile var bootStarted = false
         private set
+    @Volatile var recovery = previousRecovery
+        private set
+    private var erasePrepared = false
     val dryRun get() = device == null
     val detached get() = state.get() == State.DETACHED
     val stopped get() = state.get().let { it == State.DETACHED || it == State.CANCELLED }
@@ -197,14 +214,41 @@ internal class FlashAttempt(
     fun stop(detached: Boolean = false) =
         state.compareAndSet(State.RUNNING, if (detached) State.DETACHED else State.CANCELLED)
 
-    /** Only the last, accepted boot command may disconnect normally. "boot" is still cancellable. */
-    fun onProgress(stage: String) {
+    private fun replaceRecovery(next: InterruptedFlash?): Boolean {
+        fun commit(value: InterruptedFlash?) = try {
+            persistRecovery(value)
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!commit(next)) {
+            // SharedPreferences updates its process cache before reporting a disk failure.
+            commit(recovery)
+            return false
+        }
+        recovery = next
+        return true
+    }
+
+    /** Called synchronously by the flasher before the first destructive transfer. */
+    fun onProgress(stage: String, checkLiveDevice: () -> Unit = {}) {
+        if (stopped) throw TransportError(if (detached) "USB 连接中断" else "操作已中止")
+        if (stage == "erase" && device != null && !erasePrepared) {
+            checkLiveDevice()
+            if (stopped) throw TransportError("设备已断开或操作已中止")
+            if (!replaceRecovery(InterruptedFlash(firmware, device))) {
+                throw TransportError("无法保存恢复记录，已在擦除前停止")
+            }
+            erasePrepared = true
+        }
         if (stage == "boot" || stage == "reset") bootStarted = true
         if (stage == "reset") state.compareAndSet(State.RUNNING, State.RESETTING)
         if (stage == "done") {
-            if (!state.compareAndSet(State.RUNNING, State.COMPLETED)) {
-                state.compareAndSet(State.RESETTING, State.COMPLETED)
+            if (!dryRun && !erasePrepared) throw TransportError("未记录本次刷写，不能确认完成")
+            val expected = if (dryRun || firmware.protocol == "G3") State.RUNNING else State.RESETTING
+            if (!state.compareAndSet(expected, State.COMPLETED)) {
+                throw TransportError("刷写中断或启动未确认")
             }
+            if (!dryRun) replaceRecovery(null)
         }
         if (stopped) throw TransportError(if (detached) "USB 连接中断" else "操作已中止")
     }

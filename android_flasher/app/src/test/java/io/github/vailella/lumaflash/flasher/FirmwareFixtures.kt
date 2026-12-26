@@ -57,6 +57,15 @@ internal fun makeDfuElements(vararg elements: Pair<Long, ByteArray>): ByteArray 
         .array()
 }
 
+/** Reset vector at byte 0. The 128B1 vector table ends at byte 0x144, the 128A1U at 0x1FC. */
+internal fun makeXmegaApp(size: Int = 1500, relative: Boolean = false, entry: Int = 0x144): ByteArray =
+    ByteArray(size) { (it * 7).toByte() }.apply {
+        val words = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+        if (relative) words.putShort((0xC000 + entry / 2 - 1).toShort()).putShort(0)
+        else words.putShort(0x940C.toShort()).putShort((entry / 2).toShort())
+        byteArrayOf(0x11, 0x24, 0x1F, 0xBE.toByte()).copyInto(this, entry)
+    }
+
 internal fun makeSampleFri(model: String, archFlag: Int, payload: ByteArray): ByteArray {
     val ihex = StringBuilder()
     var off = 0

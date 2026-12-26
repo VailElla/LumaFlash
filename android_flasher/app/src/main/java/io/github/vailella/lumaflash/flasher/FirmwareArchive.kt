@@ -68,6 +68,7 @@ internal class FirmwareArchive private constructor(
         private val digestLine = Regex("([a-fA-F0-9]{64}) [ *](.+)")
         private val fileTypes = mapOf("bin" to "G3", "dfu" to "G2", "fri" to "G1")
         private val targetId = Regex("[a-z][a-z0-9_]{0,63}")
+        private val releaseFilename = Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]*")
         private val releaseVersion = Regex("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,55}")
 
         fun open(input: InputStream, cacheDir: File? = null): FirmwareArchive {
@@ -167,8 +168,8 @@ internal class FirmwareArchive private constructor(
                 version, row.getString("id"), row.getString("model"), inputVersion, row.getString("generation"),
                 if (row.isNull("mount")) "" else row.getString("mount"), matched
             )
-            require(name in members && name !in targets && ids.add(target.id) &&
-                filename.substringBeforeLast('.').endsWith("_LumaFlash_${target.id}_$version") &&
+            val source = if (row.isNull("source")) null else row.getString("source")
+            require(name in members && name !in targets && ids.add(target.id) && releaseFilename.matches(filename) &&
                 targetId.matches(target.id) && target.model.safeDisplayText() &&
                 (inputVersion?.safeDisplayText() ?: !matched) &&
                 (target.mount.isEmpty() || target.mount.safeDisplayText()) &&
@@ -176,6 +177,7 @@ internal class FirmwareArchive private constructor(
                 row.opt("size") == files.getValue(name).size.toInt() && row.getString("sha256") == checksums[name]) {
                 "LumaFlash 清单的文件、大小、摘要或目标信息不一致"
             }
+            require(target.matchesFilename(filename, source)) { "LumaFlash 目标 ${target.id} 的文件名、型号或卡口不一致" }
             targets[name] = target
         }
     }
@@ -200,7 +202,7 @@ internal class FirmwareArchive private constructor(
         val result = FirmwareProbe.inspect(data, name.substringAfterLast('/'))
         val target = targets[name]
         checksums[name]?.let { require(it == result.sha256) { "所选固件 SHA-256 与压缩包清单不符" } }
-        require(target == null || result.protocol == target.generation) { "清单协议与固件内容不符" }
+        require(target == null || target.matchesContent(result)) { "清单目标与所选固件的协议、型号或卡口不符" }
         return result.copy(fromZip = true, zipMember = name, target = target, checksumVerified = name in checksums)
     }
 

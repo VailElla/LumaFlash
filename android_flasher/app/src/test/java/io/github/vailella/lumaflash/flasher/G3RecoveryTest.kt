@@ -14,6 +14,12 @@ class G3RecoveryTest {
         var fragments = 0
         var remaining = 0
         var corruptProbe = false
+        var secondId: ByteArray? = null
+        var probeAtSync: ByteArray? = null
+        var lateProbe: ByteArray? = null
+        var prepareAck = 0x01
+        var startAck = 0x03
+        var blockAck = if (id == null) 0x05 else 0x09
         var disconnectAtAck = false
         var onFragment: (Int) -> Unit = {}
 
@@ -22,24 +28,28 @@ class G3RecoveryTest {
             if (remaining > 0) {
                 onFragment(++fragments)
                 if (--remaining == 0) {
-                    inbox.addLast(G3Flasher.buildFrame(if (id == null) 5 else 9))
+                    inbox.addLast(G3Flasher.buildFrame(blockAck))
                 }
                 return
             }
-            if (report65.all { it == 0.toByte() }) return
+            if (report65.all { it == 0.toByte() }) {
+                probeAtSync?.let { inbox.addLast(G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2, it)) }
+                return
+            }
             val (cmd, payload) = requireNotNull(G3Flasher.parseResponse(report65))
             commands.add(cmd)
             when (cmd) {
                 G3Flasher.CMD_PROBE -> id?.let {
-                    val response = G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2, it)
+                    val model = if (commands.size == 2) secondId ?: it else it
+                    val response = G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2, model)
                     if (corruptProbe) response[64]++
                     inbox.addLast(response)
                 }
                 G3Flasher.CMD_PREPARE -> {
-                    inbox.addLast(G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2))
-                    inbox.addLast(G3Flasher.buildFrame(1))
+                    (lateProbe ?: id)?.let { inbox.addLast(G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2, it)) }
+                    inbox.addLast(G3Flasher.buildFrame(prepareAck))
                 }
-                G3Flasher.CMD_START -> inbox.addLast(G3Flasher.buildFrame(3))
+                G3Flasher.CMD_START -> inbox.addLast(G3Flasher.buildFrame(startAck))
                 G3Flasher.CMD_BLOCK_LEGACY, G3Flasher.CMD_BLOCK_V2 -> {
                     blockNumbers.add(payload[if (cmd == G3Flasher.CMD_BLOCK_V2) 3 else 0].toInt() and 255)
                     remaining = 16
@@ -61,13 +71,62 @@ class G3RecoveryTest {
     @Test fun aPreviousMatchingA1CannotHideAReplacementDevice() {
         val tx = FakeHid()
         assertEquals(true to "iT32", G3Flasher.probeDevice(tx))
-        assertEquals(1, tx.inbox.size)
+        assertTrue(tx.inbox.isEmpty())
+        tx.inbox.addLast(G3Flasher.buildFrame(G3Flasher.RESP_PROBE_V2, "iT32".toByteArray()))
         tx.id = "iT32R".toByteArray()
         val error = assertThrows(G3ProtocolError::class.java) {
             G3Flasher(tx).flash(v2, true, "iT32")
         }
         assertTrue(error.message!!.contains("设备已更换"))
         assertEquals(List(4) { G3Flasher.CMD_PROBE }, tx.commands)
+    }
+
+    @Test fun everyA1InTheProbeRoundMustAgreeBeforeErase() {
+        for (other in listOf("iT32R", "XR", "")) {
+            val tx = FakeHid().apply { secondId = other.toByteArray() }
+            assertThrows(G3ProtocolError::class.java) { G3Flasher(tx).flash(v2, true, "iT32") }
+            assertEquals(listOf(G3Flasher.CMD_PROBE, G3Flasher.CMD_PROBE), tx.commands)
+        }
+        val same = FakeHid().apply { secondId = "IT32".toByteArray() }
+        assertEquals(true to "iT32", G3Flasher.probeDevice(same))
+        assertTrue(same.inbox.isEmpty())
+    }
+
+    @Test fun conflictingTrailingA1AndForcedContainerDowngradeCannotReachErase() {
+        val late = FakeHid().apply { probeAtSync = "iT32R".toByteArray() }
+        assertThrows(G3ProtocolError::class.java) { G3Flasher(late).flash(v2, true, "iT32") }
+        assertFalse(G3Flasher.CMD_PREPARE in late.commands)
+        val legacy = FakeHid(null)
+        assertThrows(G3ProtocolError::class.java) { G3Flasher(legacy).flash(v2, false, force = true) }
+        assertFalse(G3Flasher.CMD_PREPARE in legacy.commands)
+        val swapped = FakeHid()
+        assertThrows(G3ProtocolError::class.java) {
+            G3Flasher(swapped).flash(v2.copy(filename = "iT32R_V1.18.bin"), true, "iT32", force = true)
+        }
+        assertFalse(G3Flasher.CMD_PREPARE in swapped.commands)
+    }
+
+    @Test fun wrongPhaseOrProtocolAckNeverAdvancesTheTransfer() {
+        for (stage in listOf("prepare", "start", "late A1", "stale start", "legacy ack", "v2 ack")) {
+            val legacy = stage == "v2 ack"
+            val tx = if (legacy) FakeHid(null) else FakeHid()
+            when (stage) {
+                "prepare" -> tx.prepareAck = 0x03
+                "start" -> tx.startAck = 0x01
+                "late A1" -> tx.lateProbe = "iT32R".toByteArray()
+                "stale start" -> tx.blockAck = 0x03
+                "legacy ack" -> tx.blockAck = 0x05
+                "v2 ack" -> tx.blockAck = 0x09
+            }
+            val stages = mutableListOf<String>()
+            assertThrows(stage, G3ProtocolError::class.java) {
+                G3Flasher(tx).flash(if (legacy) raw else v2, !legacy,
+                    progressCb = { step, _, _, _ -> stages.add(step) })
+            }
+            if (stage == "prepare" || stage == "late A1") assertFalse(G3Flasher.CMD_START in tx.commands)
+            assertEquals(stage, if (stage in listOf("prepare", "start", "late A1")) 0 else 16, tx.fragments)
+            assertFalse(stage, "write" in stages || "done" in stages)
+        }
     }
 
     @Test fun refuseToSendAProbeWhenOldInputCannotBeDrained() {
@@ -111,6 +170,17 @@ class G3RecoveryTest {
             }, cancelCheck = { stop })
         }
         assertFalse(tx.commands.contains(G3Flasher.CMD_PREPARE))
+    }
+
+    @Test fun failedRecoverySaveStopsBeforeHidErase() {
+        val tx = FakeHid()
+        val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0x572B, "G3", "", null, true, "iT32")
+        val attempt = FlashAttempt(v2, dev, null) { false }
+        assertThrows(TransportError::class.java) {
+            G3Flasher(tx).flash(v2, true, "iT32", progressCb = { stage, _, _, _ -> attempt.onProgress(stage) })
+        }
+        assertEquals(List(2) { G3Flasher.CMD_PROBE }, tx.commands)
+        assertEquals(0, tx.fragments)
     }
 
     @Test fun disconnectMidBlockReportsFragmentAndFreshAttemptRestartsAtBlockZero() {

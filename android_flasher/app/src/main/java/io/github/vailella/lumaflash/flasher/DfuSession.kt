@@ -122,15 +122,11 @@ internal class DfuSession(
         }
     }
 
-    /** After a successful zero-length G2 DNLOAD, the device may reset during GETSTATUS. */
+    /** ST AN3156 §5.5: GETSTATUS triggers Leave DFU and must report dfuMANIFEST. */
     fun finishManifest() {
-        val result = try {
-            status(2000)
-        } catch (_: UsbDisconnected) {
-            return
-        }
-        if (result.code != 0 || result.state !in setOf(2, 5, 6, 7, 8)) {
-            fail("启动失败（bStatus=${result.code}, bState=${result.state}）")
+        val result = status(2000)
+        if (result.code != 0 || result.state != G2Flasher.STATE_DFU_MANIFEST) {
+            fail("未确认 dfuMANIFEST 启动状态（bStatus=${result.code}, bState=${result.state}）")
         }
     }
 }

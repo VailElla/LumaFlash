@@ -12,15 +12,17 @@
 
 单份固件上限 16 MiB，FRI 上限 2 MiB。ZIP 原包上限 32 MiB，最多 256 个成员，声明的解压总量上限 64 MiB。应用限量读取流，在私有缓存中暂存选中的 ZIP，选择结束后清理。拒绝危险路径、同名成员和异常长度。ZIP 读取时校验所选成员的 CRC32。LumaFlash 整包还要核对 `manifest.json`、`SHA256SUMS`、目标 ID、协议、大小和所选文件的 SHA-256。包内摘要用于识别损坏或错包，无法证明发布者身份。
 
+应用会比对整包清单的型号、卡口、目标 ID、成员文件名及可用的底包名。选择 G1 或 G3 V2.0 容器后，还会核对文件内的型号。若身份冲突，即使重新计算了包内摘要也不能刷入。ZIP 内的 G3 裸镜像没有内嵌型号，仍需人工确认。
+
 ## 连接与刷写
 
 按设备说明进入升级模式，通过支持数据传输的 OTG 线接入手机。部分手机需要手动开启 OTG 供电。只连接一台升级设备，允许 USB 访问。拒绝授权后可点击 **重新扫描 USB 设备** 重试。多台升级设备同时在线时禁止开始刷写。
 
 | 协议 | USB VID/PID | 开刷前与传输中检查 |
 | --- | --- | --- |
-| G1 · Atmel XMEGA | `03EB:2FEA`、`03EB:2FED` | 校验 FRI 型号与架构、MD5、Intel HEX 校验和及应用区，匹配芯片 PID。按 64 KiB 页分块。 |
-| G2 · STM32 DfuSe | `0483:DF11` | 校验 DfuSe 版本、CRC32、内部 Flash 目标与所有元素。按设备扇区表检查可擦、可写和回读权限，布局未知、越界、存在空洞或触及只读区时停止。 |
-| G3 · USB HID | `0483:572B`、`10C4:82CD` | 核对 ARM 向量表。V2.0 容器另查 MD5 和内嵌文件名。开刷前在新句柄清空旧回包，重新执行 A0/A1 握手并核对型号。禁止 V2.0 容器降级到 Legacy。 |
+| G1 · Atmel XMEGA | `03EB:2FEA`、`03EB:2FED` | 校验 FRI 型号与架构、MD5、Intel HEX 校验和及芯片 PID。全片擦除前要求应用从地址 0 连续覆盖，长度至少 512 字节且为偶数，复位跳转须指向镜像内有效程序。按 64 KiB 页分块。 |
+| G2 · STM32 DfuSe | `0483:DF11` | 校验 DfuSe 版本、CRC32、内部 Flash 目标与所有元素。只用当前接口 alt 0 的 iInterface 指定的扇区表检查可擦、可写和回读权限。缺失、越界、存在空洞或触及只读区时停止。 |
+| G3 · USB HID | `0483:572B`、`10C4:82CD` | 核对 ARM 向量表。V2.0 容器另查 MD5 和内嵌文件名。拒绝残留容器尾部、尾标错位及降级到 Legacy。开刷前重新执行 A0/A1 握手，拒绝冲突型号，擦除、开始传输和写块分别核实应答码。 |
 
 G1、G2 和 G3 Legacy 无法确认具体机身型号，必须人工核对。G1/G2 默认开启回读校验。**模拟演练** 只展示进度，不执行擦写或回读，不能证明设备兼容。真实刷写期间请保持供电与连接。G1/G2 等待写入同步及忙状态结束，丢失确认时只查询状态，不重发擦除命令。传输完成后按设备说明重启并检查版本。
 
@@ -28,15 +30,15 @@ G1、G2 和 G3 Legacy 无法确认具体机身型号，必须人工核对。G1/G
 
 - 拔掉目标设备、中止、超时或传输异常都会停止当前任务。应用会撤销设备选择和人工确认，忽略迟到的授权与探测结果。其他 USB 设备拔出不会取消已锁定的目标。
 - 重新进入升级模式，接回原设备，授权并重新核对。应用保留当前会话的固件。重连只重新识别设备，**不会自动写入或从中间块续写**。核对无误后由用户重新发起完整刷写。
-- 首次擦除前，应用在本机私有数据中记录待确认的固件摘要、协议、USB 标识及 G3 型号信息。成功后清除。若应用重启，需主动重新导入，之前的文件、USB 权限和勾选状态不会代为恢复。G1/G2 和 Legacy 不能仅凭 VID/PID 判断是否为原机。
-- 设备在最后复位阶段可能正常离开升级模式。若无法重新识别，或重启后版本不符，请停止重复尝试，按设备厂商的恢复流程处理。
+- 首次擦除前，应用在本机私有数据中同步保存固件摘要、协议、USB 标识及 G3 型号信息。打开设备或预检失败时保留旧记录，保存失败时停止擦写，确认完成后清除。若应用重启，需主动重新导入，之前的文件、USB 权限和勾选状态不会代为恢复。G1/G2 和 Legacy 不能仅凭 VID/PID 判断是否为原机。
+- G2 退出 DFU 后必须收到 `bStatus=0` 且 `bState=7`（dfuMANIFEST，见 [ST AN3156 §5.5](https://www.st.com/resource/en/application_note/an3156-usb-dfu-protocol-used-in-the-stm32-bootloader-stmicroelectronics.pdf#page=19)）。之后复位断开属正常现象。仅收到下载空闲状态或在确认前断开时，应用保留恢复记录并提示核对版本。若无法重新识别，或重启后版本不符，请停止重复尝试，按设备厂商的恢复流程处理。
 
 ## 离线验证
 
 使用 JDK 17 或 21、Android SDK 和 Build Tools 34、Gradle 8.7。需预先备好项目依赖缓存。镜像仓库缓存应使用与填充缓存时相同的仓库配置，可通过本机 Gradle 初始化脚本指定。在 `android_flasher/` 执行以下命令。
 
 ```sh
-gradle --offline :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin
+gradle --offline :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
 单测使用合成固件和模拟 USB 传输。可选的整包回归会逐个读取本地归档成员，未指定归档时仅跳过这一项。以下为 macOS 和 Linux 示例，将变量指向已有的本地 LumaFlash ZIP 文件。
@@ -45,4 +47,4 @@ gradle --offline :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKo
 LUMAFLASH_TEST_ARCHIVE="/path/to/LumaFlash-version.zip" gradle --offline :app:testDebugUnitTest
 ```
 
-调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，单测报告位于 `app/build/reports/tests/testDebugUnitTest/index.html`。调试签名仅供开发验证。新旧版并存、授权弹窗、手机供电、真实设备复位及中断恢复仍需实机验收。
+调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，未签名的 Release APK 位于 `app/build/outputs/apk/release/app-release-unsigned.apk`。两套单测报告在 `app/build/reports/tests/` 下。调试签名仅供开发验证。新旧版并存、授权弹窗、手机供电、真实设备复位及中断恢复仍需实机验收。

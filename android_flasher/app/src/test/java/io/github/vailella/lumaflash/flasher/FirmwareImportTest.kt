@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
@@ -144,6 +146,80 @@ class FirmwareImportTest {
         }
     }
 
+    private data class PackageEntry(
+        val id: String, val model: String, val mount: String, val stem: String,
+        val image: ByteArray, val source: String = "${stem}_V1.03.bin"
+    ) {
+        val member = "firmware/${stem}_V1.03_LumaFlash_${id}_demo.${source.substringAfterLast('.')}"
+    }
+
+    /** Recompute every digest, including the manifest, after changing a target or swapping images. */
+    private fun packageWith(vararg entries: PackageEntry): ByteArray {
+        val rows = JSONArray()
+        val files = linkedMapOf<String, ByteArray>()
+        for (entry in entries) {
+            files[entry.member] = entry.image
+            val generation = if (entry.member.endsWith(".fri")) "G1" else "G3"
+            rows.put(JSONObject().put("id", entry.id).put("model", entry.model).put("mount", entry.mount)
+                .put("source", entry.source).put("generation", generation).put("catalog_matched", true)
+                .put("input_version", "V1.03").put("filename", entry.member.substringAfterLast('/'))
+                .put("sha256", FirmwareProbe.sha256Hex(entry.image)).put("size", entry.image.size))
+        }
+        files["manifest.json"] = JSONObject().put("schema", 1).put("version", "demo").put("count", rows.length())
+            .put("targets", rows).toString().toByteArray()
+        files["SHA256SUMS"] = files.entries.joinToString("\n") { (path, data) ->
+            "${FirmwareProbe.sha256Hex(data)}  $path"
+        }.toByteArray()
+        return zip(*files.toList().toTypedArray())
+    }
+
+    @Test fun checkedDigestsCannotSubstituteForMatchingModelMountAndEmbeddedIdentity() {
+        val sony = PackageEntry("v480s", "V480 S", "S", "V480S", FirmwareProbe.packG3V2Container(bin, "V480S_V1.03.bin"))
+        val canon = PackageEntry("v480c", "V480 C", "C", "V480C", FirmwareProbe.packG3V2Container(bin, "V480C_V1.03.bin"))
+        FirmwareArchive.open(packageWith(sony, canon).inputStream()).use { archive ->
+            val image = archive.inspect(sony.member)
+            assertTrue(image.checksumVerified && image.valid)
+            assertTrue(FirmwareProbe.g3DeviceIdMatchesFirmware("V480S", image))
+            assertFalse(FirmwareProbe.g3DeviceIdMatchesFirmware("V480C", image))
+            val target = requireNotNull(image.target)
+            for (other in listOf(target.copy(model = "V480 C"), target.copy(mount = "C"), target.copy(id = "v480c"))) {
+                assertFalse(FirmwareProbe.g3DeviceIdMatchesFirmware("V480S", image.copy(target = other)))
+            }
+        }
+        for (bad in listOf(
+            sony.copy(model = "V480 C"), sony.copy(mount = "C"), sony.copy(mount = "S/C"),
+            sony.copy(id = "v480n"), sony.copy(stem = "V480N", source = "V480N_V1.03.bin"),
+            sony.copy(source = "V480C_V1.03.bin"), sony.copy(image = canon.image)
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                FirmwareArchive.open(packageWith(bad, canon).inputStream()).use { it.inspect(bad.member) }
+            }
+        }
+        val swapped = packageWith(sony.copy(image = canon.image), canon.copy(image = sony.image))
+        FirmwareArchive.open(swapped.inputStream()).use { archive ->
+            for (member in archive.members) assertThrows(IllegalArgumentException::class.java) { archive.inspect(member) }
+        }
+        val fri = PackageEntry("tt685s", "TT685S", "S", "TT685S",
+            makeSampleFri("TT685C", 0, makeXmegaApp(entry = 0x1FC)), "TT685S_V1.03.fri")
+        assertThrows(IllegalArgumentException::class.java) { FirmwareProbe.inspect(packageWith(fri), "wrong.zip") }
+    }
+
+    @Test fun hardwareMustAgreeWithBothG3NamesAndTheSelectedMount() {
+        val container = FirmwareProbe.packG3V2Container(bin, "V480S_V1.03.bin")
+        val image = FirmwareProbe.inspect(container, "V480C.bin")
+        assertFalse(FirmwareProbe.g3DeviceIdMatchesFirmware("V480S", image))
+        assertFalse(FirmwareProbe.g3DeviceIdMatchesFirmware("V480C", image))
+        val raw = PackageEntry("v480s", "V480 S", "S", "V480S", bin)
+        val session = FlashSession()
+        val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0x572B, "G3", "V2", null, true, "V480S")
+        val scan = requireNotNull(session.beginScan(listOf(dev)))
+        assertTrue(session.resolve(scan, dev, dev.identity, true))
+        session.beginImport()
+        session.finishImport(FirmwareProbe.inspect(packageWith(raw), "raw.zip"))
+        assertTrue(session.safety(false, true).manual)
+        assertFalse(session.safety(false, true).allowed)
+    }
+
     @Test fun uncataloguedHistoricalTargetsKeepUnknownVersionAndNeedConfirmation() {
         val image = FirmwareProbe.inspect(release(historical = true), "LumaFlash-demo.zip")
         val target = requireNotNull(image.target)
@@ -174,6 +250,24 @@ class FirmwareImportTest {
         }
     }
 
+    @Test fun truncatedV2NamesLengthsAndNonterminalMagicNeverBecomeRawImages() {
+        val container = FirmwareProbe.packG3V2Container(bin, "iT32_V1.18_王者荣耀.bin")
+        for (size in bin.size + 8 until container.size) {
+            val rejected = FirmwareProbe.inspect(container.copyOf(size), "iT32.bin")
+            assertFalse("retained ${size - bin.size} footer bytes", rejected.valid)
+            assertEquals("G3_CONTAINER", rejected.formatId)
+        }
+        for (corrupt in listOf(
+            container + 0.toByte(), container + ByteArray(2048),
+            bin + FirmwareProbe.G3_CONTAINER_MAGIC + byteArrayOf(1, 2),
+            container.copyOf().apply { fill(0, size - 8, size) },
+            container.copyOf(container.size - 8).apply { this[100]++ }
+        )) assertFalse(FirmwareProbe.inspect(corrupt, "iT32.bin").valid)
+        // An incidental single-byte match or a file name in program data is not a footer.
+        assertTrue(FirmwareProbe.inspect(bin + 0xAA.toByte(), "iT32.bin").valid)
+        assertTrue(FirmwareProbe.inspect(bin + "strings.bin".toByteArray(), "iT32.bin").valid)
+    }
+
     @Test fun x3ProStackPointerAndModelNamesAcrossReleaseVariants() {
         val image = bin.copyOf()
         ByteBuffer.wrap(image).order(ByteOrder.LITTLE_ENDIAN).putInt(0, 0x20270000)
@@ -189,25 +283,54 @@ class FirmwareImportTest {
 
     private fun friWithHex(body: String): ByteArray {
         val records = body.toByteArray()
-        val header = "AD600".toByteArray().copyOf(16)
+        val header = "AD600".toByteArray().copyOf(16).apply { this[15] = 1 }
         return FirmwareProbe.encodeFriBytes(header + FirmwareProbe.md5Bytes(records) + records)
     }
 
     @Test fun checkFriModelArchitectureChecksumEofRecordTypeAndAbsoluteRange() {
-        val record = ":0100000034CB\n"
+        val good = makeSampleFri("AD600", 1, makeXmegaApp(512))
+        val record = FirmwareProbe.decodeFriBytes(good).decodeToString(32).substringBefore(":00000001FF")
         val eof = ":00000001FF\n"
-        val good = friWithHex(record + eof)
         assertTrue(FirmwareProbe.inspect(good, "AD600.fri").valid)
+        assertTrue(FirmwareProbe.inspect(friWithHex(record + eof), "AD600.fri").valid)
         for (body in listOf(
             record, record + record + eof, eof + record, record + eof + eof,
             record + ":00000006FA\n" + eof, record + ":00000101FE\n",
             ":02000004FFFFFC\n" + record + eof, ":020000040002F8\n" + record + eof,
-            ":0100000034AA\n" + eof
+            record + ":0102000034AA\n" + eof
         )) assertFalse(body, FirmwareProbe.inspect(friWithHex(body), "AD600.fri").valid)
         for (index in listOf(0, 15, 20)) {
             val invalid = good.copyOf().apply { this[index] = -1 }
             assertFalse(FirmwareProbe.inspect(invalid, "AD600.fri").valid)
         }
+    }
+
+    @Test fun g1RequiresACompleteApplicationAndExecutableResetTargetEvenWithCorrectChecksums() {
+        val eof = ":00000001FF\n"
+        val app = makeXmegaApp(512)
+        val lines = FirmwareProbe.decodeFriBytes(makeSampleFri("AD600", 1, app))
+            .decodeToString(32).lines()
+        for (hex in listOf(
+            ":0101000034CA\n" + eof, ":0100000034CB\n" + eof,
+            lines.drop(1).joinToString("\n"), lines.filterIndexed { i, _ -> i != 6 }.joinToString("\n")
+        )) assertFalse(FirmwareProbe.inspect(friWithHex(hex), "AD600.fri").valid)
+        fun valid(data: ByteArray) = FirmwareProbe.inspect(makeSampleFri("AD600", 1, data), "AD600.fri").valid
+        assertTrue(valid(app))
+        assertTrue(valid(makeXmegaApp(512, relative = true)))
+        assertTrue(FirmwareProbe.inspect(makeSampleFri("TT685S", 0, makeXmegaApp(entry = 0x1FC)), "TT685S.fri").valid)
+        assertFalse(FirmwareProbe.inspect(makeSampleFri("TT685S", 0, app), "TT685S.fri").valid)
+        for (bad in listOf(
+            ByteArray(512), ByteArray(512) { -1 }, app.copyOf(4), app.copyOf(511),
+            makeXmegaApp(entry = 0x142), makeXmegaApp(relative = true, entry = 0x142),
+            app.copyOf().apply { this[0] = 0 }, // not a jump
+            app.copyOf().apply { this[0] = 0x0D }, // high JMP address bit, outside flash
+            app.copyOf().apply { this[2] = 0 }, // JMP to itself
+            app.copyOf().apply { this[3] = 1 }, // JMP beyond image
+            app.copyOf().apply { this[0] = -1; this[1] = 0xCF.toByte() }, // RJMP -1
+            app.copyOf().apply { this[0x144] = -1; this[0x145] = 0xCF.toByte() },
+            app.copyOf().apply { fill(-1, 0x144, 0x148) },
+            app.copyOf().apply { fill(0, 0x144, 0x148) }
+        )) assertFalse(valid(bad))
     }
 
     @Test fun dfuValidatesEveryElementAndRejectsPartialOrTotalOverlap() {
@@ -258,6 +381,11 @@ class FirmwareImportTest {
                     assertTrue("$member ${fw.errors}", fw.valid && fw.checksumVerified)
                     assertEquals(member, fw.target!!.generation, fw.protocol)
                     assertTrue(member, fw.payloadSize > 0)
+                    if (fw.protocol == "G1") assertArrayEquals(member, fw.payload, FirmwareProbe.g1ApplicationForFlash(fw))
+                    if (fw.g3IsV2Container) {
+                        assertTrue(member, FirmwareProbe.g3DeviceIdMatchesFirmware(fw.modelHint, fw))
+                        assertFalse(member, FirmwareProbe.g3DeviceIdMatchesFirmware(fw.modelHint + "X", fw))
+                    }
                 }
                 println("Verified ${archive.members.size} local firmware targets")
             }

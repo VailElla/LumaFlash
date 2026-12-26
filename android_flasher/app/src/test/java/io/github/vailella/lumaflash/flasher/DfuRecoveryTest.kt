@@ -10,7 +10,7 @@ class DfuRecoveryTest {
         )
     }
 
-    private val fri = FirmwareProbe.inspect(makeSampleFri("AD600", 1, ByteArray(1500)), "AD600.fri")
+    private val fri = FirmwareProbe.inspect(makeSampleFri("AD600", 1, makeXmegaApp()), "AD600.fri")
     private val dfu = FirmwareProbe.inspect(makeSampleDfu(0x08003000L, makeValidArmBin(1500)), "AD200.dfu")
 
     private class FakeDfu : DfuControlTransport {
@@ -18,8 +18,11 @@ class DfuRecoveryTest {
         val values = mutableListOf<Int>()
         val timeouts = mutableListOf<Int>()
         var clearCount = 0
+        var interfaceIndex: Int? = 4
+        val stringReads = mutableListOf<Int>()
         var layout = "@Internal Flash /0x08000000/06*002Ka,58*002Kg"
-        var reply: () -> ByteArray = { status(2) }
+        fun ready() = status(if (downloads.lastOrNull()?.isEmpty() == true) 7 else 2)
+        var reply: () -> ByteArray = { ready() }
         var transfer: (ByteArray) -> Int = { it.size }
         var upload: (Int) -> ByteArray = { ByteArray(it) }
         override val interfaceId = 3
@@ -45,9 +48,15 @@ class DfuRecoveryTest {
             return reply()
         }
 
-        override fun getStringDescriptor(index: Int) = layout
+        override fun getStringDescriptor(index: Int): String {
+            stringReads.add(index)
+            return layout
+        }
         override fun getDfuTransferSize() = 1024
-        override fun getDfuInterfaceStringIndex(altSetting: Int) = 4
+        override fun getDfuInterfaceStringIndex(altSetting: Int): Int? {
+            assertEquals(0, altSetting)
+            return interfaceIndex
+        }
         override fun close() {}
     }
 
@@ -149,7 +158,7 @@ class DfuRecoveryTest {
                     lost = true
                     throw TransportError("transient")
                 }
-                status(2)
+                tx.ready()
             }
             if (generation == "G1") G1Flasher(tx).flash(fri, false) else G2Flasher(tx).flash(dfu, false)
             assertTrue(lost)
@@ -186,7 +195,7 @@ class DfuRecoveryTest {
                 3 -> status(3).also { pending-- }
                 2 -> status(4).also { pending-- }
                 1 -> status(5).also { pending-- }
-                else -> status(2)
+                else -> tx.ready()
             }
         }
         G2Flasher(tx).flash(dfu, false)
@@ -196,6 +205,7 @@ class DfuRecoveryTest {
     @Test fun noG2EraseOnUnknownMalformedUnmappedOrProtectedSectors() {
         for (layout in listOf(
             "", "@Option Bytes /0x08000000/63*002Kg", "@Internal Flash /0x08000000/INVALID,64*002Kg",
+            "@Internal Flash Backup /0x08000000/64*002Kg",
             "@Internal Flash /0x08000000/999999999999*002Kg", "@Internal Flash /0x08000000/64*000Kg",
             "@Internal Flash /0x08000000/64*002Ka", "@Internal Flash /0x08000000/64*002Kf",
             "@Internal Flash /0x08000000/06*002Kg/0x08004000/32*002Kg"
@@ -209,6 +219,35 @@ class DfuRecoveryTest {
         val bad = first.copy(elements = first.elements + FirmwareProbe.DfuElement(0x08000000, ByteArray(16)))
         assertThrows(G2ProtocolError::class.java) { G2Flasher(tx).flash(dfu.copy(g2Targets = listOf(bad))) }
         assertTrue(tx.downloads.isEmpty())
+    }
+
+    @Test fun missingAltZeroIndexCannotBorrowAnotherInterfacesWritableMap() {
+        for (index in listOf(null, 0, -1, 256)) {
+            val tx = FakeDfu().apply { interfaceIndex = index }
+            // Every string query would return a perfectly plausible writable @Internal Flash layout.
+            assertThrows(G2ProtocolError::class.java) { G2Flasher(tx).flash(dfu, false) }
+            assertTrue(tx.stringReads.isEmpty())
+            assertTrue(tx.downloads.isEmpty())
+        }
+        val bound = FakeDfu().apply { interfaceIndex = 12 }
+        assertThrows(G2ProtocolError::class.java) { G2Flasher(bound, iface = 4).flash(dfu, false) }
+        assertTrue(bound.downloads.isEmpty() && bound.timeouts.isEmpty())
+        G2Flasher(bound).flash(dfu, false)
+        assertEquals(listOf(12), bound.stringReads)
+        assertEquals(0x41.toByte(), bound.downloads.first().first())
+    }
+
+    @Test fun descriptorLookupBindsClassSubclassNumberAndAltWithoutFallingThrough() {
+        fun iface(id: Int, alt: Int, string: Int, subclass: Int = 1) =
+            byteArrayOf(9, 4, id.toByte(), alt.toByte(), 0, 0xFE.toByte(), subclass.toByte(), 2, string.toByte())
+        val other = iface(2, 0, 4) + iface(3, 1, 5)
+        val current = iface(3, 0, 0xFF)
+        assertEquals(0xFF, dfuInterfaceStringIndex(other + current, 3, 0))
+        for (raw in listOf(
+            other, other + iface(3, 0, 0), iface(3, 0, 0) + current, current + iface(3, 0, 6),
+            iface(3, 0, 4, subclass = 2), current.copyOf(8), byteArrayOf(0) + current,
+            current + byteArrayOf(9, 4)
+        )) assertNull(dfuInterfaceStringIndex(raw, 3, 0))
     }
 
     @Test fun shortWritesAndFailedReadbackNeverStartOrContinueEitherGeneration() {
@@ -255,6 +294,46 @@ class DfuRecoveryTest {
         }
     }
 
+    @Test fun failedRecoverySaveStopsBothDfuProtocolsBeforeErase() {
+        for (image in listOf(fri, dfu)) {
+            val tx = FakeDfu()
+            val dev = GodoxUsbDeviceInfo("usb", image.expectedVid!!, image.expectedPid!!, image.protocol, "", null)
+            val attempt = FlashAttempt(image, dev, null) { false }
+            val progress: (String, Int, Int, String) -> Unit = { stage, _, _, _ -> attempt.onProgress(stage) }
+            val error = assertThrows(TransportError::class.java) {
+                if (image.protocol == "G1") G1Flasher(tx).flash(image, false, progress)
+                else G2Flasher(tx).flash(image, false, progress)
+            }
+            assertTrue(error.message!!.contains("恢复记录"))
+            assertFalse(attempt.completed)
+            if (image.protocol == "G1") assertArrayEquals(G1Flasher.buildSelectMemoryUnit(), tx.downloads.single())
+            else assertTrue(tx.downloads.isEmpty())
+        }
+    }
+
+    @Test fun leaveDfuNeedsManifestNotAnOldDownloadIdleOrAnotherNonErrorState() {
+        val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0xDF11, "G2", "", null)
+        for (reply in listOf(status(5), status(2), status(3), status(4), status(6), status(8),
+            status(7, 1), status(10, 3), status(7).copyOf(5))) {
+            val tx = FakeDfu()
+            val saved = mutableListOf<InterruptedFlash?>()
+            val attempt = FlashAttempt(dfu, dev, null) { saved.add(it) }
+            val stages = mutableListOf<String>()
+            tx.reply = { if (tx.downloads.lastOrNull()?.isEmpty() == true) reply else status(2) }
+            assertThrows(G2ProtocolError::class.java) {
+                G2Flasher(tx).flash(dfu, false, { stage, _, _, _ ->
+                    stages.add(stage)
+                    attempt.onProgress(stage)
+                })
+            }
+            assertTrue(attempt.bootStarted)
+            assertFalse(attempt.completed)
+            assertFalse("reset" in stages || "done" in stages)
+            assertEquals(listOf(InterruptedFlash(dfu, dev)), saved)
+            assertEquals(1, tx.downloads.count { it.isEmpty() })
+        }
+    }
+
     @Test fun onlyFinalResetDisconnectIsExpected() {
         val g1 = FakeDfu()
         g1.transfer = { if (it.contentEquals(G1Flasher.buildStartApp())) throw UsbDisconnected() else it.size }
@@ -267,10 +346,46 @@ class DfuRecoveryTest {
         assertThrows(UsbDisconnected::class.java) { G2Flasher(g2).flash(dfu, false) }
         val manifest = FakeDfu()
         manifest.reply = { if (manifest.downloads.lastOrNull()?.isEmpty() == true) throw UsbDisconnected() else status(2) }
-        G2Flasher(manifest).flash(dfu, false)
+        val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0xDF11, "G2", "", null)
+        val stages = mutableListOf<String>()
+        val saved = mutableListOf<InterruptedFlash?>()
+        val attempt = FlashAttempt(dfu, dev, null) { saved.add(it) }
+        val outcome = G2Flasher(manifest).flash(dfu, false, { stage, _, _, _ ->
+            stages.add(stage)
+            attempt.onProgress(stage)
+        })
+        assertEquals(G2Flasher.BootResult.DISCONNECTED_BEFORE_CONFIRMATION, outcome)
+        assertFalse("reset" in stages || "done" in stages)
+        assertFalse(attempt.completed)
+        assertEquals(listOf(InterruptedFlash(dfu, dev)), saved)
         manifest.reply = { if (manifest.downloads.lastOrNull()?.isEmpty() == true) status(10, 3) else status(2) }
         manifest.downloads.clear()
         assertThrows(G2ProtocolError::class.java) { G2Flasher(manifest).flash(dfu, false) }
+    }
+
+    @Test fun confirmedManifestAllowsResetDetachAndClearsTheRecordExactlyOnce() {
+        val dev = GodoxUsbDeviceInfo("usb", 0x0483, 0xDF11, "G2", "", null)
+        val saved = mutableListOf<InterruptedFlash?>()
+        val attempt = FlashAttempt(dfu, dev, null) { saved.add(it) }
+        val tx = FakeDfu()
+        var reads = 0
+        tx.reply = {
+            if (tx.downloads.lastOrNull()?.isEmpty() == true) {
+                reads++
+                status(7)
+            } else status(2)
+        }
+        val result = G2Flasher(tx).flash(dfu, false, { stage, _, _, _ ->
+            attempt.onProgress(stage)
+            if (stage == "reset") {
+                assertEquals(1, reads)
+                assertFalse(attempt.stop(detached = true))
+            }
+        }, { attempt.stopped })
+        assertEquals(G2Flasher.BootResult.MANIFEST_CONFIRMED, result)
+        assertEquals(1, reads)
+        assertTrue(attempt.completed)
+        assertEquals(listOf(InterruptedFlash(dfu, dev), null), saved)
     }
 
     @Test fun genericTransferFailuresAtResetAreNotAnAcknowledgedReboot() {
@@ -280,6 +395,24 @@ class DfuRecoveryTest {
         val manifest = FakeDfu()
         manifest.reply = { if (manifest.downloads.lastOrNull()?.isEmpty() == true) throw TransportError("timeout") else status(2) }
         assertThrows(TransportError::class.java) { G2Flasher(manifest).flash(dfu, false) }
+    }
+
+    @Test fun g1RechecksTheActualApplicationBeforeAnyUsbCommand() {
+        val tx = FakeDfu()
+        for (bad in listOf(
+            fri.copy(baseAddr = 0x100, payload = byteArrayOf(1), payloadSize = 1),
+            fri.copy(baseAddr = 4), fri.copy(payload = fri.payload.copyOf(512)),
+            fri.copy(payload = fri.payload.copyOf(512), payloadSize = 512),
+            fri.copy(payload = fri.payload.copyOf().apply { this[lastIndex]++ }),
+            fri.copy(rawBytes = fri.rawBytes.copyOf().apply { this[lastIndex]++ }),
+            fri.copy(g1ArchFlag = 0), fri.copy(expectedPid = 0x2FED),
+            fri.copy(payload = ByteArray(fri.payloadSize)),
+            fri.copy(payload = fri.payload.copyOf().apply { this[0] = 0 }),
+            fri.copy(payload = fri.payload.copyOf().apply { fill(-1, 0x144, 0x148) })
+        )) {
+            assertThrows(G1ProtocolError::class.java) { G1Flasher(tx).flash(bad, false) }
+            assertTrue(tx.timeouts.isEmpty() && tx.downloads.isEmpty())
+        }
     }
 
     @Test fun invalidOrWrongGenerationNeverTouchesUsb() {

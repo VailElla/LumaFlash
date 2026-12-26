@@ -74,15 +74,9 @@ class G1Flasher(
         progressCb: ((stage: String, done: Int, total: Int, msg: String) -> Unit)? = null,
         cancelCheck: (() -> Boolean)? = null
     ) {
-        val payload = fw.payload
+        val payload = FirmwareProbe.g1ApplicationForFlash(fw)
+            ?: throw G1ProtocolError("G1 应用不完整、内容已变化或复位向量无效，禁止全片擦除")
         val total = payload.size
-        val base = fw.baseAddr
-        if (!fw.valid || fw.protocol != "G1" || fw.formatId != "G1_FRI" || total == 0 ||
-            base == null || base !in 0L until FirmwareProbe.G1_APPLICATION_END.toLong() ||
-            base + total > FirmwareProbe.G1_APPLICATION_END) {
-            throw G1ProtocolError("G1 固件无效或超出应用区")
-        }
-        val baseAddr = base.toInt()
         val dfu = DfuSession(tx, iface, "G1", cancelCheck)
         fun send(data: ByteArray, action: String, erase: Boolean = false) {
             dfu.dnload(dfu.nextTransaction(), data)
@@ -100,7 +94,7 @@ class G1Flasher(
         var offset = 0
         while (offset < total) {
             dfu.checkActive()
-            val absAddr = baseAddr + offset
+            val absAddr = offset
             val page = absAddr ushr 16
             val addr16 = absAddr and 0xFFFF
             if (page != curPage) {
@@ -121,7 +115,7 @@ class G1Flasher(
             var vOff = 0
             while (vOff < total) {
                 dfu.checkActive()
-                val absAddr = baseAddr + vOff
+                val absAddr = vOff
                 val page = absAddr ushr 16
                 val addr16 = absAddr and 0xFFFF
                 if (page != curPage) {

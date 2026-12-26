@@ -67,7 +67,10 @@ class MainActivity : AppCompatActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val recoveryPrefs by lazy { getSharedPreferences("otg", MODE_PRIVATE) }
     private val session by lazy {
-        FlashSession(InterruptedFlash.decode(recoveryPrefs.getString(PENDING_FLASH, null)))
+        FlashSession(InterruptedFlash.decode(recoveryPrefs.getString(PENDING_FLASH, null))) { marker ->
+            // A null value removes the entry. Both transitions must complete on the worker thread.
+            recoveryPrefs.edit().putString(PENDING_FLASH, marker?.encode()).commit()
+        }
     }
     private val usbPermissionAction by lazy { "$packageName.USB_PERMISSION.${UUID.randomUUID()}" }
     private var pendingArchive: FirmwareArchive? = null
@@ -762,7 +765,6 @@ class MainActivity : AppCompatActivity() {
     private fun runFlash(attempt: FlashAttempt, verify: Boolean) {
         val fw = attempt.firmware
         val dev = attempt.device
-        var checkedErase = false
         fun checkLiveDevice() {
             val live = connectedDevices().singleOrNull()
             if (live == null || live.identity != dev?.identity || !permitted(live)) {
@@ -770,17 +772,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val progress: (String, Int, Int, String) -> Unit = { stage, done, total, msg ->
-            attempt.onProgress(stage)
-            if (stage == "erase" && !attempt.dryRun && !checkedErase) {
-                checkLiveDevice()
-                // Persist only the target fingerprint before the first destructive transfer.
-                val marker = InterruptedFlash(fw, requireNotNull(dev))
-                if (!recoveryPrefs.edit().putString(PENDING_FLASH, marker.encode()).commit()) {
-                    appendLog("无法保存恢复提示。请保留原固件和摘要。")
-                }
-                checkedErase = true
-            }
-            if (stage == "done" && !attempt.dryRun) recoveryPrefs.edit().remove(PENDING_FLASH).apply()
+            attempt.onProgress(stage, ::checkLiveDevice)
             fun fraction(weight: Int) = (done.toLong() * weight / maxOf(1, total)).toInt()
             val pct = when (stage) {
                 "init" -> 30
@@ -838,6 +830,7 @@ class MainActivity : AppCompatActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val message = when {
             attempt.dryRun -> if (attempt.completed) "演练结束，未向硬件写入数据。" else "演练已中止。"
+            attempt.completed && attempt.recovery != null -> "固件传输完成，但恢复记录未能清除。请重启并核对版本，避免重复刷写。"
             attempt.completed -> "固件传输完成。请按设备说明重启并核对版本。"
             attempt.bootStarted -> "数据已传输，设备启动未确认。请先按设备说明重启并核对版本。若仍在升级模式，请重连后重新核对。"
             else -> {

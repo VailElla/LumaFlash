@@ -4,12 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlashSessionTest {
-    private val session = FlashSession()
+    private val persisted = mutableListOf<InterruptedFlash?>()
+    private val session = FlashSession { persisted.add(it) }
     private val g1 = GodoxUsbDeviceInfo("usb1", 0x03EB, 0x2FEA, "G1", "G1", null)
     private val g2 = GodoxUsbDeviceInfo("usb2", 0x0483, 0xDF11, "G2", "G2", null)
     private val g3 = GodoxUsbDeviceInfo("usb3", 0x0483, 0x572B, "G3", "G3", null, true, "iT32")
     private val legacy = g3.copy(g3V2 = false, g3DeviceId = "")
-    private val fri = FirmwareProbe.inspect(makeSampleFri("AD600", 1, ByteArray(128)), "AD600.fri")
+    private val fri = FirmwareProbe.inspect(makeSampleFri("AD600", 1, makeXmegaApp(512)), "AD600.fri")
     private val dfu = FirmwareProbe.inspect(makeSampleDfu(0x08003000L, makeValidArmBin(2048)), "AD200.dfu")
     private val raw = FirmwareProbe.inspect(makeValidArmBin(2048), "iT32_V1.18.bin")
     private val v2 = FirmwareProbe.inspect(FirmwareProbe.packG3V2Container(raw.payload, raw.filename), raw.filename)
@@ -113,11 +114,25 @@ class FlashSessionTest {
         }
     }
 
+    @Test fun legacyConfirmationCannotAcceptContainerDebrisOrInconsistentFlags() {
+        connect(legacy)
+        for (bad in listOf(
+            FirmwareProbe.inspect(v2.rawBytes + 0.toByte(), "iT32.bin"),
+            FirmwareProbe.inspect(v2.rawBytes.copyOf(v2.fileSize - 8), "iT32.bin"),
+            v2.copy(g3IsV2Container = false)
+        )) {
+            load(bad)
+            session.confirm(true)
+            assertNull(session.beginFlash(false, legacy.identity, true))
+        }
+    }
+
     @Test fun onlyTheActiveTargetDetachingCancelsAndNoQueuedConnectionAutoWrites() {
         for ((dev, fw) in listOf(g1 to fri, g2 to dfu, g3 to v2, legacy to raw)) {
             connect(dev)
             load(fw)
             val attempt = start(dev)
+            attempt.onProgress("erase")
             assertFalse(session.detach(dev.identity.copy(name = "other")))
             assertFalse(attempt.stopped)
             assertNull(session.beginFlash(false, dev.identity, true))
@@ -137,6 +152,8 @@ class FlashSessionTest {
             val retry = start(reattached)
             assertNotSame(attempt, retry)
             assertFalse(retry.stopped)
+            retry.onProgress("erase")
+            if (fw.protocol != "G3") retry.onProgress("reset")
             retry.onProgress("done")
             assertFalse(session.finish(retry))
             assertNull(session.device)
@@ -148,6 +165,7 @@ class FlashSessionTest {
         load(raw)
         assertTrue(session.safety(false, true).allowed)
         val attempt = start(g3)
+        attempt.onProgress("erase")
         session.finish(attempt) // transport error without a detach broadcast
         for (other in listOf(legacy, g3.copy(g3DeviceId = "iT32R"), g3.copy(vid = 0x10C4, pid = 0x82CD))) {
             connect(other)
@@ -180,6 +198,7 @@ class FlashSessionTest {
         connect(g2)
         load(dfu)
         val attempt = start(g2)
+        attempt.onProgress("erase")
         attempt.onProgress("reset")
         assertTrue(session.detach(g2.identity))
         assertFalse(attempt.stopped)
@@ -188,6 +207,84 @@ class FlashSessionTest {
         assertTrue(attempt.completed)
         session.finish(attempt)
         assertNull(session.device)
+    }
+
+    @Test fun openingAndPreflightFailuresCannotReplaceAnEarlierInterruptedFlash() {
+        connect(g3)
+        load(raw)
+        val original = start(g3)
+        original.onProgress("erase")
+        session.finish(original)
+        val previous = InterruptedFlash(raw, g3)
+        for (stage in listOf("open", "probe", "live check")) {
+            connect(g2)
+            load(dfu)
+            val attempt = start(g2)
+            if (stage != "open") attempt.onProgress("init")
+            if (stage == "live check") {
+                assertThrows(TransportError::class.java) {
+                    attempt.onProgress("erase") { throw TransportError("target changed") }
+                }
+            }
+            session.finish(attempt)
+            assertEquals(previous, attempt.recovery)
+            assertEquals(listOf(previous), persisted)
+            // The previous raw image still must not be replayed on Legacy.
+            connect(legacy)
+            load(raw)
+            session.confirm(true)
+            assertNull(session.beginFlash(false, legacy.identity, true))
+        }
+    }
+
+    @Test fun markerChangesOnceBeforeEraseAndClearsOnlyAfterCompletion() {
+        connect(g2)
+        load(dfu)
+        val attempt = start(g2)
+        attempt.onProgress("init")
+        assertTrue(persisted.isEmpty())
+        var checks = 0
+        repeat(3) { attempt.onProgress("erase") { checks++ } }
+        assertEquals(1, checks)
+        val marker = InterruptedFlash(dfu, g2)
+        assertEquals(listOf(marker), persisted)
+        attempt.onProgress("write")
+        attempt.onProgress("boot")
+        assertThrows(TransportError::class.java) { attempt.onProgress("done") }
+        assertFalse(attempt.completed)
+        assertEquals(listOf(marker), persisted)
+        attempt.onProgress("reset")
+        attempt.onProgress("done")
+        assertEquals(listOf(marker, null), persisted)
+        assertNull(attempt.recovery)
+        session.finish(attempt)
+    }
+
+    @Test fun failedCommitRestoresOldProcessCacheAndFailedClearKeepsTheCurrentMarker() {
+        val old = InterruptedFlash(raw, g3)
+        for (failure in listOf("save", "throw", "clear")) {
+            var cached: InterruptedFlash? = old
+            val attempt = FlashAttempt(dfu, g2, old) { record ->
+                cached = record // SharedPreferences publishes to the process even on disk failure.
+                when (failure) {
+                    "throw" -> throw IllegalStateException("disk unavailable")
+                    "save" -> record == old
+                    else -> record != null
+                }
+            }
+            if (failure == "clear") {
+                attempt.onProgress("erase")
+                attempt.onProgress("reset")
+                attempt.onProgress("done")
+                assertTrue(attempt.completed)
+                assertEquals(InterruptedFlash(dfu, g2), cached)
+            } else {
+                assertThrows(TransportError::class.java) { attempt.onProgress("erase") }
+                assertEquals(old, cached)
+                assertFalse(attempt.completed)
+            }
+            assertEquals(cached, attempt.recovery)
+        }
     }
 
     @Test fun restartMarkerRestoresChecksButNeverFilesUsbPathsOrConsent() {
@@ -237,15 +334,19 @@ class FlashSessionTest {
     @Test fun simulationNeverOwnsAUsbDeviceOrClearsRecovery() {
         connect(g3)
         load(raw)
-        session.finish(start(g3))
+        val interrupted = start(g3)
+        interrupted.onProgress("erase")
+        session.finish(interrupted)
         connect(g3)
         val demo = requireNotNull(session.beginFlash(true, null, false))
         assertTrue(demo.dryRun)
         assertNull(demo.device)
         assertTrue(session.detach(g3.identity))
         assertFalse(demo.stopped)
+        demo.onProgress("erase")
         demo.onProgress("done")
         session.finish(demo)
+        assertEquals(listOf(InterruptedFlash(raw, g3)), persisted)
         connect(g3)
         assertTrue(session.safety(false, true).manual)
         assertFalse(session.safety(false, true).allowed)
