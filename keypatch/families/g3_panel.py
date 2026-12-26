@@ -16,6 +16,10 @@ SIZE = ((len(asm.CODE) + 8 + 31) // 32) * 32
 # Check the output of the preceding patch, not just the input. The last
 # two calls only exist in a build with extended manual steps.
 HOOKS = {
+    "pin": (0x82F6, "20480078"),
+    "fire": (0x8354, "00f068fb"),
+    "front": (0x13C1E, "fcf743fe"),
+    "high": (0x13C30, "fcf7d8ff"),
     "render": (0x43AE, "00990822"),
     "dec": (0x516C, "0af0acf8"),
     "inc": (0xBD3E, "03f0c8fa"),
@@ -52,12 +56,12 @@ def ops(start, mask):
         addr = F + offset
         yield addr, bytes.fromhex(old), family.t_bl(addr, start + asm.OFFSETS[name])
     for addr in (0x5196, 0xBD68):
-        yield F + addr, b"\x0a", bytes((13 if low else 12,))
+        yield F + addr, b"\x0a", bytes((14 if low else 13,))
 
 
 def install(spec, data, mask, report=None):
     start = spec.base + spec.image_size
-    if len(data) != spec.image_size or start % 4 or start + SIZE > LIMIT:
+    if len(data) != spec.image_size or start != 0x08016B60 or start + SIZE > LIMIT:
         raise ValueError("G3 panel outside the application area")
     out = bytearray(data)
     for addr, old, new in ops(start, mask):
@@ -76,7 +80,7 @@ def install(spec, data, mask, report=None):
                 }
             )
     code = bytearray(asm.CODE)
-    code[asm.OFFSETS["compiled"]] = 3 | (mask & 4)
+    code[asm.OFFSETS["compiled"]] = 11 | (mask & 4)
     out.extend(code.ljust(SIZE - 8, b"\xff"))
     out.extend(struct.pack("<6sBB", b"PG3V02", mask, mask ^ 255))
     if report is not None:
@@ -86,7 +90,7 @@ def install(spec, data, mask, report=None):
                 "offset": len(data),
                 "before": "",
                 "after": f"{SIZE} B",
-                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD"
+                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD, PIN"
                 + (", LOW" if mask & 4 else ""),
             }
         )
@@ -112,6 +116,6 @@ def verify(spec, patched, key, options):
         data[i : i + len(old)] = old
     if flags(opts) != mask or install(spec, data, mask) != patched:
         return [(False, "V860II-N G3 panel or build settings changed")]
-    return [(True, f"V860II-N G3 C.Fn TX/RX, {SIZE} B")] + family.verify(
+    return [(True, f"V860II-N G3 C.Fn TX/RX/PIN, {SIZE} B")] + family.verify(
         spec, bytes(data), key, options=opts
     )

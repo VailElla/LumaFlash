@@ -1,4 +1,7 @@
-/* V860II-N V2.0 (G3 only). The packer pins every displaced call. */
+/* V860II-N V2.0 (G3 only). The packer pins every displaced call.
+ * The first new instruction follows the fixed 80,736-byte application.
+ * Use direct calls for returning routines to keep the 80-block layout. */
+.equ panel_start, 0x08016b60
 .syntax unified
 .cpu cortex-m0
 .thumb
@@ -42,15 +45,15 @@ receiver:
     bl pair
     adr r0, compiled
     ldrb r0, [r0]
-    cmp r0, #7
-    bne painted
+    cmp r0, #15
+    bne short_menu
     movs r6, #7
     adr r5, txt_low
     lsrs r4, #1
     bl pair
     /* A saved out-of-range remote M setting remains suspended. */
     lsls r0, r4, #31
-    bne painted
+    bne long_menu
     ldr r0, =power
     movs r1, #3
 1:  ldrb r2, [r0,r1]
@@ -59,11 +62,22 @@ receiver:
     bls warn
     subs r1, #1
     bne 1b
-    b painted
+    b long_menu
 warn:
     adr r5, txt_hld
     movs r7, #34
     bl word
+long_menu:
+    movs r6, #5
+    b pin_row
+short_menu:
+    movs r6, #7
+pin_row:
+    ldr r4, =state
+    ldrb r4, [r4]
+    lsrs r4, #3
+    adr r5, txt_pin
+    bl pair
 painted:
     ldr r1, [sp,#24]
     movs r2, #8
@@ -93,8 +107,7 @@ word:
     subs r2, #55
     mov r0, r6
     mov r1, r7
-    ldr r3, =0x080064c5
-    blx r3
+    bl render + (0x080064c4 - panel_start)
     b 2f
 custom:
     /* W carries stray pixels in this ROM. Use two clean glyphs for
@@ -138,6 +151,8 @@ txt_low: .ascii "LOWOFFON "
 .balign 4
 txt_hld: .ascii "HLD"
 .balign 4
+txt_pin: .ascii "PINOFFON "
+.balign 4
 .ltorg
 
 func dec
@@ -157,7 +172,13 @@ toggle:
     lsls r3, r1
     adr r0, compiled
     ldrb r0, [r0]
-    tst r3, r0
+    /* A build without LOW puts PIN directly after RX. */
+    cmp r0, #11
+    bne 1f
+    cmp r3, #4
+    bne 1f
+    movs r3, #8
+1:  tst r3, r0
     beq edited
     ldr r4, =state
     ldrb r2, [r4]
@@ -175,12 +196,14 @@ edited:
  * record byte 59 to SHT and byte 55 to the existing KEY menu. */
 func save
     push {r4,lr}
-    ldr r3, =0x0800f2e9
-    blx r3
-    movs r2, #0xa7
-    strb r2, [r1]
+    bl render + (0x0800f2e8 - panel_start)
     ldr r3, =state
     ldrb r3, [r3]
+    movs r2, #0xa7
+    cmp r3, #8
+    blo 1f
+    movs r2, #0x58
+1:  strb r2, [r1]
     strb r3, [r1,#1]
     mvns r3, r3
     strb r3, [r1,#2]
@@ -188,21 +211,26 @@ func save
 
 func load
     push {r4,lr}
-    ldr r3, =0x0800f2f3
-    blx r3
+    bl render + (0x0800f2f2 - panel_start)
     ldr r4, =state
     movs r2, #0
     str r2, [r4]
-    strb r2, [r4,#4]
+    str r2, [r4,#4]
     ldr r1, =backup
     strb r2, [r1]
     ldr r1, =record
     ldrb r3, [r1]
+    ldrb r2, [r1,#1]
+    cmp r2, #15
+    bhi 1f
+    cmp r2, #8
+    bhs 2f
     cmp r3, #0xa7
     bne 1f
-    ldrb r2, [r1,#1]
-    cmp r2, #7
-    bhi 1f
+    b 3f
+2:  cmp r3, #0x58
+    bne 1f
+3:
     ldrb r3, [r1,#2]
     eors r3, r2
     cmp r3, #255
@@ -224,11 +252,11 @@ clear_common:
     ldr r2, =state
     movs r1, #0
     str r1, [r2]
-    strb r1, [r2,#4]
+    str r1, [r2,#4]
     pop {r0,r1}
     mov lr, r1
     bx r0
-.ltorg
+
 
 /* Restore a temporary E5 assignment at its original slot, even if the
  * receive address has moved. Profile 1 is a valid saved profile. */
@@ -266,7 +294,6 @@ func receive
     cmp r1, #0xc0
     bne check_manual
     /* The S HSS trailer updates the profile, not the just-read E5. */
-    ldr r3, =state
     strb r2, [r3,#3]
     cmp r2, #1
     beq dispatch
@@ -417,6 +444,148 @@ bright_old:
     ldr r0, =0x0800f243
     bx r0
 .balign 4
-.ltorg
+
 .global compiled
-compiled: .word 7
+compiled: .word 15
+
+/* PORTC0. Keep the factory PC0 level check. In manual mode do not
+ * enter the stale digital fork or the multi-strobe preparation. */
+func pin
+    ldr r0, =0x2000047a
+    ldrb r0, [r0]
+    cmp r0, #0
+    bne native
+    ldr r1, =state
+    ldrb r2, [r1]
+    lsls r2, #28
+    bpl native
+    ldrb r2, [r1,#12] /* SHT */
+    cmp r2, #0
+    bne block
+    ldr r2, =0x2000047a
+    ldrb r2, [r2,#10]
+    cmp r2, #0
+    bne block
+    ldr r2, =0x20000402
+    ldrb r0, [r2]
+    movs r3, #19
+    ands r0, r3
+    cmp r0, #1
+    bne block
+    ldr r3, =role
+    ldrb r3, [r3]
+    cmp r3, #0
+    beq check_head
+    cmp r3, #3
+    bne block
+    /* M row and remote A-C are separate on this board. */
+    movs r0, #0
+    movs r3, #3
+    push {r4,r5}
+    ldr r4, =0x20000445
+1:  ldrb r5, [r4,r3]
+    cmp r5, #0
+    beq 2f
+    ldrb r5, [r2,r3]
+    cmp r5, #1
+    bne bad_mode
+    movs r5, #2
+    orrs r0, r5
+2:  subs r3, #1
+    bne 1b
+    ldrb r3, [r4]
+    pop {r4,r5}
+    cmp r3, #1
+    bne selected
+    adds r0, #1
+check_head:
+    ldrb r2, [r2,#11]
+    cmp r2, #255
+    bne selected
+    subs r0, #1
+selected:
+    cmp r0, #0
+    beq block
+    strb r0, [r1,#5]
+    ldr r4, =0x48000800
+    ldr r0, =0x08008325
+    bx r0
+bad_mode:
+    pop {r4,r5}
+block:
+    movs r0, #1
+native:
+    bx lr
+
+func fire
+    ldr r0, =state
+    ldrb r1, [r0]
+    lsls r1, #28
+    bmi single_input
+    ldr r0, =0x08008a29
+    bx r0
+single_input:
+    push {r4-r6,lr}
+    ldr r1, =role
+    ldrb r2, [r1,#27]
+    cmp r2, #1
+    bne finished
+    ldr r1, =0x2000047a
+    ldrb r1, [r1,#13]
+    cmp r1, #0
+    bne finished
+    ldr r1, =0x2000060c
+    ldr r1, [r1]
+    ldrb r3, [r0,#6]
+    cmp r3, #1
+    bne fresh
+    ldr r3, [r0,#8]
+    subs r3, r1, r3
+    cmp r3, #4
+    blo finished
+fresh:
+    strb r2, [r0,#6]
+    str r1, [r0,#8]
+    ldrb r4, [r0,#5]
+    lsls r1, r4, #30
+    bpl 1f
+    movs r0, #9
+    bl render + (0x0800e6dc - panel_start)
+1:  lsls r4, #31
+    bpl finished
+    /* Calculate from the local power, never the highlighted remote row. */
+    ldr r4, =role
+    ldrb r5, [r4,#14]
+    movs r0, #0
+    strb r0, [r4,#14]
+    bl render + (0x08008798 - panel_start)
+    strb r5, [r4,#14]
+    bl render + (0x0800ccb4 - panel_start)
+finished:
+    pop {r4-r6,pc}
+
+func front
+    ldr r3, =0x080108a9
+    b prepare
+func high
+    ldr r3, =0x08010be5
+prepare:
+    ldr r1, =state
+    ldrb r1, [r1]
+    lsls r1, #28
+    bpl 1f
+    bx lr
+1:  push {r4-r6,lr}
+    ldr r4, =0xe000e180
+    ldr r5, [r4]
+    movs r6, #32
+    ands r5, r6
+    str r6, [r4]
+    dsb
+    isb
+    blx r3
+    subs r4, #128
+    str r5, [r4]
+    pop {r4-r6,pc}
+.balign 4
+.ltorg

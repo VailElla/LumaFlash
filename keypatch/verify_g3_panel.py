@@ -159,7 +159,7 @@ class G3(unittest.TestCase):
     def test_menu_and_pixels(self):
         for low, ar in product((False, True), repeat=2):
             b = Bench(low, ar)
-            last = 12 + low
+            last = 13 + low
             self.assertEqual(b.menu(last, 0), 0)
             self.assertEqual(b.menu(0, 0, False), last)
             b.set(R + 0x1039, 1)
@@ -168,7 +168,7 @@ class G3(unittest.TestCase):
             for idx in range(11, last + 1):
                 before = b.page(idx)
                 self.assertEqual(b.menu(idx), idx)
-                self.assertEqual(b.byte(PREF), 1 << (idx - 11))
+                self.assertEqual(b.byte(PREF), 8 if idx == last else 1 << (idx - 11))
                 after = b.page(idx)
                 self.assertEqual(b.menu(idx, 1, False), idx)
                 self.assertEqual(b.byte(PREF), 0)
@@ -203,16 +203,19 @@ class G3(unittest.TestCase):
 
     def test_native_records_and_reset(self):
         b = Bench()
-        for pref, sht in product(range(8), range(2)):
+        for pref, sht in product(range(16), range(2)):
             b.set(PREF, pref)
             b.set(R + 0xFC, sht)
             b.set(R + 0x1039, 2)
             record = b.save()
-            self.assertEqual(record[55:60], bytes((2, 0xA7, pref, pref ^ 255, sht)))
+            self.assertEqual(
+                record[55:60],
+                bytes((2, 0x58 if pref & 8 else 0xA7, pref, pref ^ 255, sht)),
+            )
             b.set(PREF, 0xFF)
             self.assertEqual(b.load(record), pref)
             self.assertEqual((b.byte(R + 0x1039), b.byte(R + 0xFC)), (2, sht))
-            self.assertEqual(Bench(False).load(record), pref & 3)
+            self.assertEqual(Bench(False).load(record), pref & 11)
             for bit in range(24):
                 damaged = bytearray(record)
                 damaged[56 + bit // 8] ^= 1 << (bit % 8)
