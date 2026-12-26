@@ -275,7 +275,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(Typeface.DEFAULT_BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "闪光灯与引闪器 · G1 / G2 / G3 USB OTG"
+            text = "Godox 闪光灯与引闪器 · G1 / G2 / G3 USB OTG"
             setTextColor(COLOR_SUB)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setPadding(0, dp(2), 0, dp(14))

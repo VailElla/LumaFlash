@@ -1661,7 +1661,7 @@ def _windows_dfu_paths(
             continue
     guids.append(GUID_DEVINTERFACE_USB_DEVICE)
     if service == "winusb":
-        # 更换驱动后，WinUSB 有时仍以设备 GUID 注册。
+        # 更换驱动后，WinUSB 有时仍以原有的设备接口 GUID 注册。
         guids.append(native_guid)
     attempted = set()
     order = ("winusb", native) if service == "winusb" else (native, "winusb")
@@ -1738,7 +1738,7 @@ def _probe_windows_dfu(
           else WinUsbControlTransport(path)) as tx:
         if not full:
             if backend == "sttub30":
-                # 仅 CreateFileW 成功无法鉴别设备驱动，须确认它响应正确的只读 IOCTL。
+                # 仅 CreateFileW 成功无法鉴别 STTub30 驱动，须确认它响应正确的只读 IOCTL。
                 desc = tx.control_in(0x80, 0x06, 0x0100, 0, 18, timeout_ms=1500)
                 if _descriptor_vid_pid(desc) != vp:
                     raise TransportError("STTub30 设备描述符无效，请重新扫描")
