@@ -101,6 +101,11 @@ def build(folder, did, layout, gr):
     else:
         params = parameters(did, layout, gr)
         params.setdefault("compact", 0)
+        params["calculate"] = {
+            "v100c": 0x08008F1C, "v100n": 0x08012C0C, "v480c": 0x08008EBC,
+            "v480n": 0x08012C24, "v1midn": 0x08012A40, "it30proc": 0x0800CE58,
+            "it30pron": 0x080173F0,
+        }.get(did, 0)
         params["expire"] = EXPIRE.get(did, 0)
         if not (params["it30"] and gr):
             from families.compact_preferences import CENTER

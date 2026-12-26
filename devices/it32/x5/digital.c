@@ -2,11 +2,15 @@
  * and EXTI share the same round gate as fixed-shoe touch controllers.
  * The manual-only X5 profile has its own independent confirmation. */
 #define K_DOCK 1
+#ifndef WZ
+#define WZ 0
+#endif
 #define K_IT30 0
 #define K_GR 0
 #define K_COMPACT 0
 #define K_MOUNT_C 1
 #define K_CLOCK 0
+#define K_CALCULATE (WZ ? 0x08018a0cu : R_MODEL ? 0x080189c0u : 0x08018a20u)
 #define K_TCM 0
 #define K_ROLE 0x20000828u
 #define K_CHANNEL (K_ROLE+1)

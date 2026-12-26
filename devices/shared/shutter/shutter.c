@@ -13,6 +13,9 @@
 #define W(a) (*(volatile uint32_t *)(a))
 #define CALL(a) ((void (*)(void))((a) | 1u))()
 #define TX (B(K_ROLE) == 3)
+#define ON_CAMERA (B(K_ROLE) == 0)
+#define CAMERA (ON_CAMERA || TX)
+#define ROUND_MODE ((B(K_SHOE_MODE) & 3) | (B(K_ROLE) << 2))
 #define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (K_MOUNT_C && B(K_SHOT) == 42))
 #define MULTI ((B(K_SHOE_MODE) & 3) == 2)
 enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL };
@@ -88,7 +91,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
     }
 #endif
     if (K_IT30 && K_GR) COMMITTED = 0;
-    if (op == 0xb6 && TX && !LEGACY) {
+    if (op == 0xb6 && CAMERA && !LEGACY) {
         unsigned previous = lock();
         R->phase = PREPARING;
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
@@ -98,7 +101,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         R->mount = K_MOUNT;
 #endif
         R->protocol = PROTOCOL;
-        R->mode = B(K_SHOE_MODE) & 3;  /* N installs HSS bit 4 after B3. */
+        R->mode = ROUND_MODE;  /* N installs HSS bit 4 after B3. */
         if (K_IT30 && K_GR)
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
@@ -106,7 +109,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         R->phase = CANCELLED;
         retire_preload();
-    } else if (!TX || LEGACY) {
+    } else if (!CAMERA || LEGACY) {
         R->phase = IDLE;
     } else if (op == 0xb1 || op == 0xb2) {
         R->phase = PREFLASH;
@@ -128,9 +131,10 @@ static int eligible(void) {
 #if K_DOCK
     if (K_MOUNT != R->mount || K_MOUNT != B(K_SHOE+10)) return 0;
 #endif
-    return TX && !LEGACY && !B(K_SIGNAL) && B(K_READY) == 1 && !B(K_BUSY) &&
-           !RADIO_BLOCKED && B(K_CHANNEL) == R->channel && B(K_ID) == R->id &&
-           PROTOCOL == R->protocol && (B(K_SHOE_MODE) & 3) == R->mode;
+    return CAMERA && !LEGACY && !B(K_SIGNAL) && B(K_READY) == 1 && !B(K_BUSY) &&
+           ROUND_MODE == R->mode &&
+           (ON_CAMERA || (!RADIO_BLOCKED && B(K_CHANNEL) == R->channel && B(K_ID) == R->id &&
+                          PROTOCOL == R->protocol));
 }
 
 #if K_MOUNT_C
@@ -261,7 +265,7 @@ void shot_contact(void) {
         unlock(previous);
         return;
     }
-    if (phase == IDLE || phase == PREFLASH || !TX || LEGACY || B(K_SIGNAL)) {
+    if (phase == IDLE || phase == PREFLASH || !CAMERA || LEGACY || B(K_SIGNAL)) {
         if (phase == PREPARING || phase == PENDING || phase == ARMED) R->phase = CANCELLED;
         unlock(previous);
         CALL(K_CONTACT);
@@ -282,6 +286,16 @@ void shot_contact(void) {
  * not the early native 0A/1A store used by the exposure calculations. */
 __attribute__((used, noinline)) static void finish(void) {
     B(K_SHOE + INDEX) = 0;
+    /* C/N calculate the normal pulse in a periodic job. A shutter
+     * interrupt can preempt that job, so run the same calculation after
+     * the last camera byte while the edge can still only be latched.
+     * Other mounts compute in the head dispatcher. */
+    if (K_CALCULATE && ON_CAMERA && (R->phase == PREPARING || R->phase == PENDING)
+        && MAIN && B(K_SHOT) != 26 && !(B(K_SHOE_MODE) & 3)
+#if K_DOCK
+        && (K_MOUNT == 1 || K_MOUNT == 2)
+#endif
+    ) CALL(K_CALCULATE);
     unsigned previous = lock();
     unsigned phase = R->phase;
     int claimed = 0;
@@ -290,7 +304,7 @@ __attribute__((used, noinline)) static void finish(void) {
     if (K_IT30 && K_GR && B(K_PACKET) == 0xb6) COMMITTED = 0;
     if (phase == ARMED && B(K_PACKET) == 0xb6) R->phase = CANCELLED;
     if (phase == PENDING || phase == PREPARING) {
-        if (!MAIN || !TX || B(K_PACKET) != 0xb6) R->phase = CANCELLED;
+        if (!MAIN || !CAMERA || B(K_PACKET) != 0xb6) R->phase = CANCELLED;
         else {
             R->expected = B(K_SHOT);
             claimed = phase == PENDING;
