@@ -345,6 +345,9 @@ X3P_API bool x3p_valid_downlink(const uint8_t *raw, size_t length);
 
 X3P_API void x3p_uart_parser_init(x3p_uart_parser_t *parser, x3p_parser_role_t role);
 X3P_API bool x3p_uart_parser_feed_byte(x3p_uart_parser_t *parser, uint8_t byte, x3p_frame_t *out_frame);
+/* After a successful feed, drain until false. CRC recovery can expose several
+   complete frames, including the last falling edge on an otherwise idle wire. */
+X3P_API bool x3p_uart_parser_drain(x3p_uart_parser_t *parser, x3p_frame_t *out_frame);
 
 /* 上行事件解码 (0xB8 / 0xB9 / 0xBA / 0xBB / 0xBC) */
 X3P_API bool x3p_decode_b8_flash_pulse(const uint8_t *payload, uint8_t len, x3p_evt_flash_pulse_t *out_evt);

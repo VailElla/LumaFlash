@@ -158,13 +158,14 @@ typedef struct {
 
 /* 常亮灯闪光同步配置（NVS 持久化） */
 typedef struct {
-    uint16_t pulse_ms;        /* 闪光脉冲持续时间 ms (10..5000) */
+    uint16_t pulse_ms;        /* 闪光脉冲持续时间 ms (5..5000) */
     uint8_t  peak_dim;        /* 全局回退峰值亮度 0..100 */
     uint16_t peak_cct;        /* 全局回退峰值色温 1800..10000K */
     uint8_t  base_dim;        /* HYBRID 默认回暗底亮比例/值 0..100 */
     uint16_t base_cct;        /* 回暗底色温 1800..10000K */
     uint8_t  brand_mask;      /* 目标品牌掩码 */
     bool     godox_v3_flash;  /* Godox是否启用 0xF7 硬件单次闪光 */
+    uint8_t  sync_gid;        /* B5 目标组，旧版 NVS 记录默认沿用 ALL */
 } flash_sync_cfg_t;
 
 /* 当前实时灯光状态 */
@@ -197,10 +198,11 @@ typedef struct {
 /* 时间轴编程运行状态 */
 typedef struct {
     bool     running;
+    bool     paused;
     uint8_t  preset_id;
     uint8_t  cur_step;
     uint8_t  total_steps;
-    uint8_t  loop_cnt;    /* 0 = 无限循环 */
+    uint8_t  loop_cnt;    /* 1..254 剩余轮次，255 无限循环 */
     uint32_t step_elapsed_ticks;
 } timeline_status_t;
 

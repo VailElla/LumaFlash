@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from protocols import amaran_mesh, godox_mesh, sidande_sis, x3pro_uart as uart, zhiyun_zybl
 
@@ -17,6 +18,11 @@ GATT = {
     "sidande_sis": (sidande_sis.SIS_WRITE_CHAR_UUID, sidande_sis.SIS_NOTIFY_CHAR_UUID),
     "sidande_nor": (sidande_sis.NOR_WRITE_CHAR_UUID, sidande_sis.NOR_NOTIFY_CHAR_UUID),
 }
+BRANDS = {
+    "godox_mesh": uart.BrandMask.GODOX_MESH, "amaran_mesh": uart.BrandMask.AMARAN_MESH,
+    "zhiyun_zybl": uart.BrandMask.ZHIYUN_ZYBL, "sidande_sis": uart.BrandMask.SIDANDE_SIS,
+    "sidande_nor": uart.BrandMask.SIDANDE_NOR_PHOTO,
+}
 
 
 class LampFeedback:
@@ -25,47 +31,47 @@ class LampFeedback:
     def __init__(self, brand, cfg):
         self.brand = brand
         self.cfg = cfg
-        self.last = None
-        self.fragments = []
-        self.started = 0
+        self.last = {}
+        self.fragments = {}
         if brand == "zhiyun_zybl":
             self.parser = zhiyun_zybl.ZhiyunStreamParser()
         elif brand == "sidande_sis":
             self.parser = sidande_sis.SisStreamParser()
 
     def _godox(self, raw, now):
-        if now - self.started >= 2000 or len(self.fragments) >= 32:
-            self.fragments.clear()
         cfg = self.cfg
-        # Choose a new assembly if the next message superseded a lost fragment.
-        for pending in (self.fragments, []):
-            try:
-                msg = godox_mesh.mesh_reassemble_and_decrypt_proxy_pdus(
-                    pending + [raw], cfg.godox_net_key, cfg.godox_app_key, cfg.godox_iv_index)
-            except godox_mesh.IncompleteMeshMessage:
-                if not pending:
-                    self.started = now
-                if raw not in pending:
-                    pending.append(raw)
-                self.fragments = pending
+        for key, (started, _) in list(self.fragments.items()):
+            if now - started >= 2000:
+                del self.fragments[key]
+
+        def decode(pdus):
+            return godox_mesh.mesh_reassemble_and_decrypt_proxy_pdus(
+                pdus, cfg.godox_net_key, cfg.godox_app_key, cfg.godox_iv_index)
+
+        try:
+            msg = decode([raw])
+        except godox_mesh.IncompleteMeshMessage as part:
+            # Keep a bounded set of independent source/destination/SeqAuth
+            # assemblies. A retransmitted segment occupies the same slot.
+            key = part.identity
+            if key not in self.fragments and len(self.fragments) >= 16:
+                del self.fragments[next(iter(self.fragments))]
+            _, pending = self.fragments.setdefault(key, (now, {}))
+            pending[part.index] = raw
+            if len(pending) != part.count:
                 return
-            except ValueError:
-                if not pending:
-                    return
-                self.fragments.clear()
-            else:
-                self.fragments.clear()
-                if msg.src == cfg.godox_src_addr or not msg.access_payload.startswith(
-                    godox_mesh.godox_encode_vendor_opcode(godox_mesh.GODOX_OPCODE_RSP)
-                ):
-                    return
-                app = msg.access_payload[3:]
-                if len(app) == 8:
-                    godox_mesh.godox_parse_v2(app)
-                else:
-                    godox_mesh.godox_parse_v3(app)
-                yield msg.src, app
-                return
+            del self.fragments[key]
+            msg = decode(list(pending.values()))
+        if msg.src == cfg.godox_src_addr or not msg.access_payload.startswith(
+            godox_mesh.godox_encode_vendor_opcode(godox_mesh.GODOX_OPCODE_RSP)
+        ):
+            return
+        app = msg.access_payload[3:]
+        if len(app) == 8:
+            godox_mesh.godox_parse_v2(app)
+        else:
+            godox_mesh.godox_parse_v3(app)
+        yield msg.src, app
 
     def _decode(self, raw, now):
         if self.brand == "godox_mesh":
@@ -92,9 +98,12 @@ class LampFeedback:
         result = []
         try:
             for key, payload in self._decode(bytes(raw), now_ms):
-                if self.last and self.last[:2] == (key, payload) and now_ms - self.last[2] < 100:
+                last = self.last.get(key)
+                if last and last[0] == payload and now_ms - last[1] < 100:
                     continue
-                self.last = key, payload, now_ms
+                if key not in self.last and len(self.last) >= 64:
+                    del self.last[next(iter(self.last))]
+                self.last[key] = payload, now_ms
                 result.append((key, payload))
         except ValueError:
             pass  # malformed, incomplete or not a supported status
@@ -106,7 +115,9 @@ class Lamp:
     brand: str
     client: object
     ready_ns: int
-    lcp: bool
+    translator: object
+    source_generation: int = -1
+    seen: dict = field(default_factory=dict)
 
 
 async def _close(client, errors):
@@ -126,13 +137,11 @@ class LightPool:
         self.devices = [d for d in discovered if d["brand"] in GATT]
         self.client_factory = client_factory
         self.links = {}
-        self._recipients = ()
 
     def _lost(self, address, client):
         lamp = self.links.get(address)
         if lamp and lamp.client is client:
             self.links.pop(address)
-            self.session.reset_lamps()
 
     async def _connect(self, device):
         addr, brand = device["address"], device["brand"]
@@ -163,8 +172,12 @@ class LightPool:
                 print(f"[灯具仅写入] {brand} ({addr}): {exc}")
             if not client.is_connected:
                 return
-            self.links[addr] = Lamp(brand, client, time.monotonic_ns(), device["detail"].get("is_lcp", False))
-            self.session.reset_lamps()
+            # Mesh sequences belong to the network. ZYBL mode/CCT and SIS
+            # variant belong to this individual connection, even within a brand.
+            tr = self.session.translator
+            if brand not in ("godox_mesh", "amaran_mesh"):
+                tr = type(tr)(replace(tr.cfg, sidande_is_lcp=device["detail"].get("is_lcp", False)))
+            self.links[addr] = Lamp(brand, client, time.monotonic_ns(), tr)
             print(f"[已连接灯具] {brand} ({addr})")
         except asyncio.CancelledError:
             if client is not None:
@@ -187,15 +200,7 @@ class LightPool:
         old, self.links = self.links, {}
         await asyncio.gather(*(_close(lamp.client, self.errors) for lamp in old.values()))
 
-    async def _write(self, addr, lamp, event, active):
-        packets = event.packets
-        if lamp.lcp and lamp.brand == "sidande_sis" and any(p.brand == lamp.brand for p in packets):
-            # Produce only the LCP alternative. Do not consume another Mesh/ZYBL sequence.
-            tr = self.session.translator
-            lcp = type(tr)(replace(tr.cfg, sidande_is_lcp=True))
-            obj = replace(event.payload, brand_mask=int(uart.BrandMask.SIDANDE_SIS))
-            packets = (lcp.translate_flash_pulse(obj) if isinstance(obj, uart.B8EventFlashPulse)
-                       else lcp.translate_drive_event(obj))
+    async def _write(self, addr, lamp, packets, active):
         try:
             for pkt in packets:
                 if pkt.brand != lamp.brand or pkt.transport == "MESH_ADV_0x2A":
@@ -212,24 +217,39 @@ class LightPool:
     async def receive(self, chunk, at_ns, active):
         if not active():
             return
-        # Source notifications are queued independently of lamp reconnections.
-        # Start a fresh cache at the *arrival* boundary too. A stale event may
-        # update an older lamp but cannot prime a replacement's CCT/duplicate state.
-        recipients = [(addr, lamp) for addr, lamp in self.links.items() if lamp.ready_ns <= at_ns]
-        generation = tuple((addr, lamp.ready_ns) for addr, lamp in recipients)
-        if generation != self._recipients:
-            self.session.reset_lamps()
-            self._recipients = generation
-        for event in self.session.feed(chunk, now_ms=at_ns // 1_000_000):
+        # Arrival time excludes a replacement installed while input was queued.
+        # Object identity also excludes replacements between chunks, even when
+        # both notifications share the same clock reading.
+        ready = tuple((addr, lamp) for addr, lamp in self.links.items() if lamp.ready_ns <= at_ns)
+        for frame, obj, recipients, record, duplicate in self.session.incoming(
+                chunk, at_ns=at_ns, recipients=ready):
             if not active():
                 return
-            if event.packets:
-                await asyncio.gather(*(self._write(addr, lamp, event, active)
-                                       for addr, lamp in recipients))
-            elif event.frame.is_ack:
-                print(f"[X3 Pro ACK] F0 {event.frame.cmd:02X}")
-            elif event.payload is not None:
-                print(f"[X3 Pro 0x{event.frame.cmd:02X}] {event.payload}")
+            if isinstance(obj, (uart.B8EventFlashPulse, uart.BAEventTimelineDrive)):
+                writes = []
+                for addr, lamp in recipients:
+                    mask = BRANDS[lamp.brand]
+                    if self.links.get(addr) is not lamp or not obj.brand_mask & mask:
+                        continue
+                    if lamp.source_generation != self.session.generation:
+                        lamp.seen.clear()
+                        lamp.translator.reset_link()
+                        lamp.source_generation = self.session.generation
+                    if lamp.seen.get(frame.cmd) is record:
+                        continue
+                    lamp.seen[frame.cmd] = record
+                    packets = record.mesh_packets.get(lamp.brand)
+                    if packets is None:
+                        packets = lamp.translator.translate(replace(obj, brand_mask=int(mask)))
+                        if lamp.translator is self.session.translator:
+                            record.mesh_packets[lamp.brand] = packets
+                    writes.append(self._write(addr, lamp, packets, active))
+                if writes:
+                    await asyncio.gather(*writes)
+            elif frame.is_ack:
+                print(f"[X3 Pro ACK] F0 {frame.cmd:02X}")
+            elif obj is not None and not duplicate:
+                print(f"[X3 Pro 0x{frame.cmd:02X}] {obj}")
 
 
 class SourceLink:
@@ -302,12 +322,44 @@ class SourceLink:
         with serial_factory(port, baudrate=uart.X3PRO_UART_BAUD, timeout=0.05, write_timeout=1) as device:
             device.reset_input_buffer()
 
+            loop = asyncio.get_running_loop()
+            stopped = threading.Event()
+            queue = asyncio.Queue(maxsize=1024)
+
+            def enqueue(data, at_ns):
+                if stopped.is_set():
+                    return
+                if queue.full():
+                    stopped.set()  # discard the link rather than splice two partial frames
+                    return
+                queue.put_nowait((data, at_ns))
+
+            def reader():
+                # read(64) can wait 50 ms and erase several 5 ms boundaries.
+                # Keep reading while the event loop encodes Mesh or awaits GATT.
+                try:
+                    while device.is_open and not stopped.is_set():
+                        data = device.read(1)
+                        if data:
+                            loop.call_soon_threadsafe(enqueue, data, time.monotonic_ns())
+                except Exception as exc:
+                    loop.call_soon_threadsafe(enqueue, exc, 0)
+                else:
+                    loop.call_soon_threadsafe(enqueue, ConnectionError("X3 Pro serial closed"), 0)
+
             async def read():
-                data = await asyncio.to_thread(device.read, 64)
-                return data, time.monotonic_ns()
+                data, at_ns = await queue.get()
+                if isinstance(data, Exception):
+                    raise data
+                return data, at_ns
 
             async def write(raw):
                 if device.write(raw) != len(raw):
                     raise ConnectionError("Incomplete serial frame")
 
-            await self._serve(read, write, 0.03, lambda: device.is_open)
+            task = asyncio.create_task(asyncio.to_thread(reader))
+            try:
+                await self._serve(read, write, 0.03, lambda: device.is_open and not stopped.is_set())
+            finally:
+                stopped.set()
+                await task  # finish the bounded read before closing the port

@@ -444,6 +444,12 @@ def mesh_decrypt_proxy_pdu(
 class IncompleteMeshMessage(ValueError):
     """A complete network packet arrived but more access segments are needed."""
 
+    def __init__(self, identity, index):
+        super().__init__("Missing Mesh segment")
+        self.identity = identity
+        self.index = index
+        self.count = identity[-1] + 1  # SegN is the last segment number, inclusive
+
 
 def mesh_reassemble_and_decrypt_proxy_pdus(
     proxy_pdus: Sequence[bytes],
@@ -497,7 +503,9 @@ def mesh_reassemble_and_decrypt_proxy_pdus(
             raise ValueError("Conflicting Mesh segment")
         chunks[seg_o] = lower[4:]
     if len(chunks) != seg_n + 1:
-        raise IncompleteMeshMessage("Missing Mesh segment")
+        # The authenticated network header identifies the message even when
+        # its final segment arrives first or SeqZero wraps between segments.
+        raise IncompleteMeshMessage(identity, seg_o)
     upper = b"".join(chunks[i] for i in range(seg_n + 1))
     access_payload = mesh_decrypt_access(bytes([hdr_byte]) + upper, app_key, iv_index, first_seq, src, dst)
     return DecryptedMeshMessage(src=src, dst=dst, seq=first_seq, ttl=ttl, access_payload=access_payload)

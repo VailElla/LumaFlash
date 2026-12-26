@@ -26,12 +26,12 @@ _ROOT = os.path.dirname(_HERE)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB  # noqa: E402
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_MCLASS  # noqa: E402
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE  # noqa: E402
 from unicorn.arm_const import (  # noqa: E402
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
     UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7,
-    UC_ARM_REG_R8, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR,
+    UC_ARM_REG_R8, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR, UC_ARM_REG_PRIMASK,
 )
 
 import container  # noqa: E402
@@ -134,7 +134,7 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
     V.check(all(b == 0xFF for b in patched[free_after_off0:free_after_off1]),
             f"{vid}: 注入代码尾部 0x{syms['INJ_END']:08X}..0x081EBFFF 保持全 0xFF")
 
-    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)  # includes MRS/MSR PRIMASK
     ranges = lp.engine_code_ranges(syms)
     code_size = sum(end - start for start, end in ranges)
     decoded_len = sum(ins.size for start, end in ranges
@@ -780,6 +780,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
 def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None:
     """Replay the same commands through the generated hooks or the native UART receiver."""
     from verify_x3pro_split_program import Engine, timeline
+    from gateway import compile_program_json
     from protocols import x3pro_uart as uart
 
     vid = spec.ver_id
@@ -881,6 +882,28 @@ def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None
           "单步无限循环可显式停止，无残留步进")
 
     e = Engine(spec, image)
+    for i in range(3):
+        send(step(i))
+    send(uart.B4TimelineCtrl(1, 255, 1, 3))
+    e.tick()
+    saved = e.read(lp.OFF_STEPS_BASE, 256)
+    send(uart.B4TimelineCtrl(2, 255, 2, 1))
+    send(uart.B4TimelineCtrl(2, 2, 3, 1))
+    check(sequence() == [0, 1] and e.read(lp.OFF_TL_STATE) == b"\2"
+          and e.read(lp.OFF_TL_CUR_STEP, 3) == bytes([2, 3, 1])
+          and e.read(lp.OFF_STEPS_BASE, 256) == saved,
+          "PAUSE 不改写预设、步数或循环，保留未执行的第 3 步")
+    e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_TL_TOTAL_STEPS, b"\1")
+    send(uart.B4TimelineCtrl(1))
+    check(sequence() == [0, 1] and e.read(lp.OFF_TL_STATE) == b"\0"
+          and e.read(lp.OFF_TL_CUR_STEP) == b"\0", "恢复前拒绝 cur=2、total=1 的失效光标")
+    e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_TL_STATE, b"\1")
+    e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_TL_CUR_STEP, b"\2")
+    e.tick()
+    check(sequence() == [0, 1] and e.read(lp.OFF_TL_STATE) == b"\0",
+          "运行中每个节拍在读表之前检查有效步数")
+
+    e = Engine(spec, image)
     send(step(0, dur_ticks=65535))
     send(uart.B4TimelineCtrl(1, 255, 1, 1))
     e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_TL_STEP_ELAPSED, b"\xfe\xff")
@@ -913,6 +936,25 @@ def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None
     check(sequence().count(4) == 1 and e.read(lp.OFF_STEPS_BASE, 80) == old_steps,
           "换组不使用上一组的渐变起点，渐变不回写已保存的步骤")
 
+    e = Engine(spec, image)
+    commands = compile_program_json({
+        "global_config": {"brands": ["godox_24g"]}, "query_status": False,
+        "timeline": {"steps": [
+            {"cct_k": 2000, "flash_cct_k": 7000, "dur_ms": 5},
+            {"cct_k": 6000, "fade": True, "dur_ms": 400},
+            {"cct_k": 2000, "flash_cct_k": 2000, "fade": True, "dur_ms": 400},
+            {"cct_k": 6000, "flash_cct_k": 0, "fade": True, "dur_ms": 400},
+        ]},
+    })
+    for command in commands:
+        send(command.frame)
+    e.tick(240)
+    check([v for _, key, v in e.colors() if key == 0xD8] ==
+          [20, 30, 40, 50, 60, 50, 40, 30, 20, 30, 40, 50, 60]
+          and [v for _, key, v in e.colors() if key == 0xC3] ==
+          [70, 30, 40, 50, 60, 20, 20, 20, 20],
+          "混合 BD 渐变逐样本联动 D8/C3，显式同温仍固定、0 仍保持")
+
     # The falling edge must target the group and colour captured at the rising edge.
     e = Engine(spec, image)
     send(uart.B0GlobalConfig(7, 127, 1))
@@ -934,6 +976,50 @@ def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None
     send(uart.B6QueryStatus(), tick=False)
     e.tick()
     check(len(reports(0xB9)) == 1, "同节拍重复查询只回传一次")
+
+    # Enter the real C1 hook on a separate interrupt stack at each vulnerable
+    # point. An interrupt requested at HEAD write must wait for PRIMASK restore.
+    for point, first_cmd in (("dq_commit", 0xb6), ("dq_claimed", 0xb2),
+                             ("cmd_b6", 0xb6), ("cmd_b2", 0xb2)):
+        e = Engine(spec, image)
+        send(uart.B0GlobalConfig(7, 127, 1))
+        e.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_CMDQ_HEAD, b"\7\7")  # also cross slot 7 -> 0
+        commands = [uart.B6QueryStatus(), trigger]
+        for obj in (commands if first_cmd == 0xb6 else reversed(commands)):
+            send(obj, tick=False)
+        cpu = e.cpu
+        cpu.reg_write(UC_ARM_REG_SP, UC_STACK_TOP)
+        cpu.reg_write(UC_ARM_REG_LR, UC_SENTINEL | 1)
+        cpu.reg_write(UC_ARM_REG_CPSR, 0x01000000)
+        def stop_at(start, label):
+            address = e.labels[label]
+            hook = cpu.hook_add(UC_HOOK_CODE, lambda c, *_: c.emu_stop(), begin=address, end=address)
+            try:
+                cpu.emu_start(e.labels[start] | 1, UC_SENTINEL, count=30000)
+            finally:
+                cpu.hook_del(hook)
+            assert cpu.reg_read(UC_ARM_REG_PC) == address, (vid, label, hex(cpu.reg_read(UC_ARM_REG_PC)))
+
+        stop_at("Hook_Main5msTick", point)
+        if point == "dq_commit":
+            check(cpu.reg_read(UC_ARM_REG_PRIMASK) == 1, "命令快照和 HEAD 写回处于同一临界区")
+            stop_at(point, "dq_claimed")
+        assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 0
+        saved_context = cpu.context_save()
+        cpu.reg_write(UC_ARM_REG_SP, UC_STACK_TOP - 0x400)
+        cpu.reg_write(UC_ARM_REG_R3, 0xC1)
+        cpu.emu_start(e.labels["Hook_BLE_Dispatch"] | 1, spec.ble_handle_c1, count=1000)
+        assert cpu.reg_read(UC_ARM_REG_PC) == spec.ble_handle_c1
+        cpu.context_restore(saved_context)
+        cpu.emu_start(cpu.reg_read(UC_ARM_REG_PC) | 1, UC_SENTINEL, count=30000)
+        check(cpu.reg_read(UC_ARM_REG_PC) == UC_SENTINEL and cpu.reg_read(UC_ARM_REG_SP) == UC_STACK_TOP
+              and e.read(lp.OFF_CMDQ_HEAD, 2) == b"\1\1" and not reports(0xB8)
+              and not reports(0xB9) and not e.rf and cpu.reg_read(UC_ARM_REG_PRIMASK) == 0,
+              f"C1 抢占 {point} 后旧 B6/B2 不复活，队列保持清空")
+        cpu.reg_write(UC_ARM_REG_PRIMASK, 1)
+        send(uart.B6QueryStatus())
+        check(cpu.reg_read(UC_ARM_REG_PRIMASK) == 1 and len(reports(0xB9)) == 1,
+              f"{point} 后新查询可用并保留调用前的中断屏蔽状态")
 
     e = Engine(spec, image)
     old_steps = e.read(lp.OFF_STEPS_BASE, 256)

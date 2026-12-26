@@ -138,10 +138,10 @@ static char     s_ble_name[10] = "GDBH-E32C";
 
 /* UART arrival timestamps are captured before any slow BLE calls. */
 static x3p_bridge_t s_bridge;
-static uint32_t s_link_epoch, s_peer_epoch;
+static uint32_t s_link_epoch, s_peer_epoch, s_app_epoch;
 typedef struct {
     x3p_frame_t frame;
-    uint32_t at_ms, link_epoch, peer_epoch;
+    uint32_t at_ms, link_epoch, peer_epoch, app_epoch;
 } queued_frame_t;
 static QueueHandle_t s_x3_evt_queue;
 
@@ -159,6 +159,15 @@ static uint32_t s_proxy_epoch[ADV_BRANDS];
 
 static uint32_t link_epoch(void) {
     return __atomic_load_n(&s_link_epoch, __ATOMIC_ACQUIRE);
+}
+
+static void set_app_link(uint16_t handle) {
+    /* This peripheral receives FEC8 notifications. Losing it must not flush
+       the X3 UART source or discard a queued restore for independent lamps. */
+    s_app_conn_handle = handle;
+    s_fff4_notify_en = false;
+    s_fec8_notify_en = false;
+    __atomic_add_fetch(&s_app_epoch, 1U, __ATOMIC_RELEASE);
 }
 
 static void publish_route(light_peer_t *peer) {
@@ -195,8 +204,9 @@ static void uart_send_to_x3pro(const uint8_t *buf, size_t len) {
     }
 }
 
-static void notify_app_fec8(const uint8_t *data, size_t len) {
-    if (s_app_conn_handle == BLE_HS_CONN_HANDLE_NONE || !s_fec8_notify_en || !data || len == 0U) {
+static void notify_app_fec8(const uint8_t *data, size_t len, uint32_t epoch) {
+    if (epoch != __atomic_load_n(&s_app_epoch, __ATOMIC_ACQUIRE) ||
+        s_app_conn_handle == BLE_HS_CONN_HANDLE_NONE || !s_fec8_notify_en || !data || len == 0U) {
         return;
     }
     struct os_mbuf *om = ble_hs_mbuf_from_flat(data, (uint16_t)len);
@@ -271,19 +281,44 @@ static void adv_task(void *param) {
     }
 }
 
-static void send_batch(const x3p_batch_t *batch, const queued_frame_t *src) {
+/* One accepted event per command. In-window copies may reach a newly ready
+   connection, but must reuse the original Mesh sequence and never restart ADV. */
+typedef struct {
+    x3p_batch_t batch;
+    uint32_t peer_epoch[MAX_LIGHT_PEERS];
+    unsigned delivered;
+    uint16_t zhiyun_cct;
+} delivery_t;
+
+static delivery_t s_delivery[2];  /* B8 and BA */
+static struct { uint32_t epoch; uint16_t cct; } s_zy_state[MAX_LIGHT_PEERS];
+static uint32_t s_dispatch_epoch;
+
+static void send_batch(delivery_t *event, const queued_frame_t *src, bool first) {
+    const x3p_batch_t *batch = &event->batch;
     unsigned via_proxy = 0;
     for (int i = 0; i < MAX_LIGHT_PEERS; ++i) {
         light_peer_t peer;
         if (xQueuePeek(s_peer_routes[i], &peer, 0) != pdTRUE || !peer.connected || !peer.write_val_handle ||
             (int32_t)(src->peer_epoch - peer.ready_epoch) < 0) continue;
+        if ((event->delivered & (1U << i)) && event->peer_epoch[i] == peer.ready_epoch) continue;
+        event->peer_epoch[i] = peer.ready_epoch;
+        event->delivered |= 1U << i;
         uint16_t conn = peer.conn_handle, attr = peer.write_val_handle;
         unsigned brand = peer.brand;
-        bool sent = false;
+        bool skip_cct = brand == PEER_BRAND_ZHIYUN_ZYBL && src->frame.cmd == X3P_CMD_EVENT_FLASH_PULSE &&
+            event->zhiyun_cct && s_zy_state[i].epoch == peer.ready_epoch &&
+            s_zy_state[i].cct == event->zhiyun_cct;
+        bool sent = false, matched = false;
         for (unsigned j = 0; j < batch->count; ++j) {
             const x3p_packet_t *p = &batch->packets[j];
             if (p->brand != brand || p->transport == X3P_ADV) continue;
             if (brand == PEER_BRAND_SIDANDE_SIS && peer.is_lcp != (p->transport == X3P_GATT_LCP)) continue;
+            matched = true;
+            if (skip_cct) {  /* A nonzero pulse CCT is always encoded before brightness. */
+                skip_cct = false;
+                continue;
+            }
             light_peer_t current;
             if (src->link_epoch != link_epoch() || xQueuePeek(s_peer_routes[i], &current, 0) != pdTRUE ||
                 !current.connected || current.ready_epoch != peer.ready_epoch ||
@@ -296,14 +331,18 @@ static void send_batch(const x3p_batch_t *batch, const queued_frame_t *src) {
                 : ble_gattc_write_no_rsp_flat(conn, attr, p->bytes, p->len);
             if (rc) {
                 ESP_LOGW(TAG, "GATT write failed: %d", rc);
-                if (brand == PEER_BRAND_ZHIYUN_ZYBL) s_bridge.zhiyun_cct = 0;
                 sent = false;
                 break;
             }
             sent = true;
         }
+        if (brand == PEER_BRAND_ZHIYUN_ZYBL && matched) {
+            s_zy_state[i].epoch = peer.ready_epoch;
+            s_zy_state[i].cct = sent ? event->zhiyun_cct : 0;
+        }
         if (sent) via_proxy |= brand;
     }
+    if (!first) return;
     for (unsigned i = 0; i < ADV_BRANDS; ++i) {
         if (via_proxy & k_adv_brands[i]) continue;
         adv_job_t job = {.link_epoch = src->link_epoch, .peer_epoch = src->peer_epoch};
@@ -316,6 +355,31 @@ static void send_batch(const x3p_batch_t *batch, const queued_frame_t *src) {
         }
         if (job.count) xQueueOverwrite(s_adv_queues[i], &job);
     }
+}
+
+static int route_uplink(const queued_frame_t *src) {
+    if (src->link_epoch != link_epoch()) return X3P_INVALID;
+    if (s_dispatch_epoch != src->link_epoch) {
+        x3p_bridge_reset_link(&s_bridge);
+        memset(s_delivery, 0, sizeof(s_delivery));
+        memset(s_zy_state, 0, sizeof(s_zy_state));
+        s_dispatch_epoch = src->link_epoch;
+    }
+    /* Cache a complete batch. CCT suppression is a per-connection decision. */
+    s_bridge.zhiyun_cct = 0;
+    x3p_batch_t batch = {0};
+    int result = x3p_bridge_route(&s_bridge, &src->frame, src->at_ms, &batch);
+    if (result == X3P_INVALID || src->frame.is_ack) return result;
+    bool pulse = src->frame.cmd == X3P_CMD_EVENT_FLASH_PULSE;
+    if (!pulse && src->frame.cmd != X3P_CMD_EVENT_TIMELINE_DRIVE) return result;
+    delivery_t *event = &s_delivery[pulse ? 0 : 1];
+    if (result == X3P_ACCEPTED) {
+        event->batch = batch;
+        event->delivered = 0;
+        event->zhiyun_cct = s_bridge.zhiyun_cct;
+    }
+    if (event->batch.count) send_batch(event, src, result == X3P_ACCEPTED);
+    return result;
 }
 
 /* ========================================================================= */
@@ -586,7 +650,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             } else {
                 /* Peripheral: 手机 App / PC 网关连接上来 */
                 if (event->connect.status == 0) {
-                    s_app_conn_handle = event->connect.conn_handle;
+                    set_app_link(event->connect.conn_handle);
                     ESP_LOGI(TAG, "上位机/Godox Flash App 已连接 (handle=%u)", s_app_conn_handle);
                 } else {
                     start_peripheral_adv();
@@ -596,10 +660,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
 
         case BLE_GAP_EVENT_DISCONNECT:
             if (event->disconnect.conn.conn_handle == s_app_conn_handle) {
-                __atomic_add_fetch(&s_link_epoch, 1, __ATOMIC_RELEASE);
-                s_app_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-                s_fff4_notify_en = false;
-                s_fec8_notify_en = false;
+                set_app_link(BLE_HS_CONN_HANDLE_NONE);
                 ESP_LOGI(TAG, "上位机已断开，恢复 Peripheral 广播");
                 start_peripheral_adv();
             } else {
@@ -683,31 +744,53 @@ static void nimble_host_task(void *param) {
 /* UART1 接收任务 & 五品牌事件扇出任务                                       */
 /* ========================================================================= */
 
+/* Track the arrival of every possible header in the parser's bounded suffix.
+   A corrupt outer frame can expose several different inner frame starts. */
+#define RX_HISTORY (4U + X3P_PARSER_MAX_PAYLOAD)
+typedef struct {
+    x3p_uart_parser_t parser;
+    uint32_t epoch, next;
+    struct { uint32_t peers, app, ms; } history[RX_HISTORY];
+} uart_input_t;
+
+static void receive_byte(uart_input_t *rx, uint8_t byte, uint32_t at_ms) {
+    uint32_t epoch = link_epoch();
+    if (rx->epoch != epoch) {
+        rx->epoch = epoch;
+        x3p_uart_parser_init(&rx->parser, X3P_ROLE_COPROCESSOR);
+    }
+    rx->history[rx->next].peers = __atomic_load_n(&s_peer_epoch, __ATOMIC_ACQUIRE);
+    rx->history[rx->next].app = __atomic_load_n(&s_app_epoch, __ATOMIC_ACQUIRE);
+    rx->history[rx->next].ms = at_ms;
+    rx->next = (rx->next + 1U) % RX_HISTORY;
+    queued_frame_t item = {0};
+    bool ready = x3p_uart_parser_feed_byte(&rx->parser, byte, &item.frame);
+    for (; ready; ready = x3p_uart_parser_drain(&rx->parser, &item.frame)) {
+        if (rx->epoch != link_epoch()) return;
+        if (item.frame.cmd == X3P_CMD_MODULE_CTRL && item.frame.len == 1U &&
+            (item.frame.payload[0] == 5U || item.frame.payload[0] == 6U)) {
+            rx->epoch = __atomic_add_fetch(&s_link_epoch, 1, __ATOMIC_RELEASE);
+        }
+        unsigned size = item.frame.is_ack ? 2U : item.frame.len + 4U;
+        unsigned end = rx->next + RX_HISTORY - rx->parser.pos;
+        item.peer_epoch = rx->history[(end - size) % RX_HISTORY].peers;
+        item.app_epoch = rx->history[(end - size) % RX_HISTORY].app;
+        item.at_ms = rx->history[(end - 1U) % RX_HISTORY].ms;
+        item.link_epoch = rx->epoch;
+        if (xQueueSend(s_x3_evt_queue, &item, pdMS_TO_TICKS(10)) != pdTRUE) {
+            ESP_LOGW(TAG, "UART event queue full");
+        }
+    }
+}
+
 static void uart_rx_task(void *param) {
     (void)param;
-    x3p_uart_parser_t parser;
-    x3p_uart_parser_init(&parser, X3P_ROLE_COPROCESSOR);
-    uint8_t rx_chunk[64];
-    uint32_t epoch = link_epoch();
-    queued_frame_t item = {0};
+    uart_input_t rx = {0};
+    x3p_uart_parser_init(&rx.parser, X3P_ROLE_COPROCESSOR);
+    uint8_t byte;
     while (true) {
-        int n = uart_read_bytes(X3P_UART_PORT, rx_chunk, sizeof(rx_chunk), pdMS_TO_TICKS(10));
-        if (epoch != link_epoch()) {
-            epoch = link_epoch();
-            x3p_uart_parser_init(&parser, X3P_ROLE_COPROCESSOR);
-        }
-        for (int i = 0; i < n; ++i) {
-            if (!x3p_uart_parser_feed_byte(&parser, rx_chunk[i], &item.frame)) continue;
-            if (item.frame.cmd == X3P_CMD_MODULE_CTRL && item.frame.len == 1U &&
-                (item.frame.payload[0] == 5U || item.frame.payload[0] == 6U)) {
-                epoch = __atomic_add_fetch(&s_link_epoch, 1, __ATOMIC_RELEASE);
-            }
-            item.at_ms = (uint32_t)(esp_timer_get_time() / 1000);
-            item.link_epoch = epoch;
-            item.peer_epoch = __atomic_load_n(&s_peer_epoch, __ATOMIC_ACQUIRE);
-            if (xQueueSend(s_x3_evt_queue, &item, pdMS_TO_TICKS(10)) != pdTRUE) {
-                ESP_LOGW(TAG, "UART event queue full");
-            }
+        if (uart_read_bytes(X3P_UART_PORT, &byte, 1, pdMS_TO_TICKS(10)) == 1) {
+            receive_byte(&rx, byte, (uint32_t)(esp_timer_get_time() / 1000));
         }
     }
 }
@@ -715,23 +798,16 @@ static void uart_rx_task(void *param) {
 static void bridge_dispatch_task(void *param) {
     (void)param;
     uint8_t tx_buf[X3P_PARSER_MAX_PAYLOAD + 4U];
-    uint32_t epoch = 0, peers = 0;
     queued_frame_t item;
-    x3p_batch_t batch;
     while (true) {
         if (xQueueReceive(s_x3_evt_queue, &item, portMAX_DELAY) != pdTRUE || item.link_epoch != link_epoch()) {
             continue;
         }
-        if (epoch != item.link_epoch || peers != item.peer_epoch) {
-            x3p_bridge_reset_link(&s_bridge);
-            epoch = item.link_epoch;
-            peers = item.peer_epoch;
-        }
         x3p_frame_t frame = item.frame;
-        if (x3p_bridge_route(&s_bridge, &frame, item.at_ms, &batch) != X3P_ACCEPTED) continue;
+        if (route_uplink(&item) != X3P_ACCEPTED) continue;
         if (frame.is_ack) {
             size_t n = x3p_uart_encode_ack(frame.cmd, tx_buf, sizeof(tx_buf));
-            notify_app_fec8(tx_buf, n);
+            notify_app_fec8(tx_buf, n, item.app_epoch);
             continue;
         }
 
@@ -754,10 +830,9 @@ static void bridge_dispatch_task(void *param) {
         /* 先将完整扩展上报帧同步给手机/上位机 (0xFEC8 Notify) */
         size_t enc_n = x3p_uart_encode_frame(frame.cmd, frame.payload, frame.len, tx_buf, sizeof(tx_buf));
         if (enc_n > 0U) {
-            notify_app_fec8(tx_buf, enc_n);
+            notify_app_fec8(tx_buf, enc_n, item.app_epoch);
         }
 
-        if (batch.count) send_batch(&batch, &item);
     }
 }
 

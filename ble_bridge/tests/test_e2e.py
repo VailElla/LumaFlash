@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
@@ -321,6 +322,8 @@ def _compile_and_load_c99_dll(td_path: Path) -> Tuple[ctypes.CDLL, Callable[[], 
     lib.x3p_uart_parser_init.argtypes = [ctypes.POINTER(_X3PParserC), ctypes.c_int]
     lib.x3p_uart_parser_feed_byte.argtypes = [ctypes.POINTER(_X3PParserC), ctypes.c_uint8, ctypes.POINTER(_X3PFrameC)]
     lib.x3p_uart_parser_feed_byte.restype = ctypes.c_bool
+    lib.x3p_uart_parser_drain.argtypes = [ctypes.POINTER(_X3PParserC), ctypes.POINTER(_X3PFrameC)]
+    lib.x3p_uart_parser_drain.restype = ctypes.c_bool
 
     lib.x3p_decode_b8_flash_pulse.argtypes = [ctypes.c_char_p, ctypes.c_uint8, ctypes.POINTER(_X3PEvtFlashPulseC)]
     lib.x3p_decode_b8_flash_pulse.restype = ctypes.c_bool
@@ -1209,7 +1212,7 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                     self.assertEqual(proc.returncode, 0, f"{prefix} 编译 {src} 失败:\n{proc.stderr}")
 
     def test_app_main_c_syntax_check_with_esp_nimble_stubs(self) -> None:
-        """使用真实 ESP32-C3 与 ESP32-S3 GCC 对 app_main.c 进行严格 C99 语法与类型检查。"""
+        """用真实的 C3/S3 GCC 编译入口及 CORE 引擎，宿主机运行两个投递夹具。"""
         compilers = [
             (prefix, _find_esp_cross_gcc(prefix), macro)
             for prefix, macro in (
@@ -1221,16 +1224,15 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
         c_dir = BRIDGE_ROOT / "esp32_coprocessor" / "main"
         with tempfile.TemporaryDirectory() as td:
             inc = Path(td) / "stubs"
-            for sub in ("driver", "freertos", "host", "host/util", "nimble", "services/gap", "services/gatt"):
+            for sub in ("driver", "freertos", "host", "host/util", "nimble", "services/gap", "services/gatt", "hal"):
                 (inc / sub).mkdir(parents=True, exist_ok=True)
             (inc / "esp_err.h").write_text(
                 "#pragma once\ntypedef int esp_err_t;\n#define ESP_OK 0\n#define ESP_ERROR_CHECK(x) do { (void)(x); } while (0)\n",
                 encoding="utf-8",
             )
             (inc / "esp_log.h").write_text(
-                "#define ESP_LOGI(t, ...) do { (void)(t); } while (0)\n"
-                "#define ESP_LOGW(t, ...) do { (void)(t); } while (0)\n"
-                "#define ESP_LOGD(t, ...) do { (void)(t); } while (0)\n",
+                "#define ESP_LOGI(t, ...) do { (void)(t); if (0) printf(__VA_ARGS__); } while (0)\n"
+                "#define ESP_LOGW ESP_LOGI\n#define ESP_LOGD ESP_LOGI\n",
                 encoding="utf-8",
             )
             (inc / "esp_rom_sys.h").write_text("void esp_rom_delay_us(uint32_t us);\n", encoding="utf-8")
@@ -1241,7 +1243,7 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                 encoding="utf-8",
             )
             (inc / "driver/gpio.h").write_text(
-                '#include "esp_err.h"\n#include <stdint.h>\n'
+                '#pragma once\n#include "esp_err.h"\n#include <stdint.h>\n'
                 "typedef int gpio_num_t;\n"
                 "#define GPIO_NUM_4 4\n#define GPIO_NUM_5 5\n#define GPIO_NUM_6 6\n#define GPIO_NUM_7 7\n"
                 "#define GPIO_NUM_17 17\n#define GPIO_NUM_18 18\n#define GPIO_NUM_19 19\n#define GPIO_NUM_20 20\n"
@@ -1252,7 +1254,7 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                 encoding="utf-8",
             )
             (inc / "driver/uart.h").write_text(
-                '#include "esp_err.h"\n#include <stdint.h>\n#include <stddef.h>\n'
+                '#pragma once\n#include "esp_err.h"\n#include <stdint.h>\n#include <stddef.h>\n'
                 "typedef int uart_port_t;\n#define UART_NUM_1 1\n#define UART_DATA_8_BITS 3\n"
                 "#define UART_PARITY_DISABLE 0\n#define UART_STOP_BITS_1 1\n#define UART_HW_FLOWCTRL_DISABLE 0\n"
                 "#define UART_SCLK_DEFAULT 0\n#define UART_PIN_NO_CHANGE (-1)\n"
@@ -1286,7 +1288,7 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                 encoding="utf-8",
             )
             (inc / "host/ble_hs.h").write_text(
-                "#include <stdint.h>\n#include <stddef.h>\n"
+                "#pragma once\n#include <stdint.h>\n#include <stddef.h>\n"
                 "#define BLE_OWN_ADDR_PUBLIC 0\n#define BLE_HS_CONN_HANDLE_NONE 0xFFFFU\n#define BLE_HS_FOREVER (-1)\n"
                 "#define BLE_HS_EDONE 14\n#define BLE_ERR_REM_USER_CONN_TERM 0x13\n"
                 "#define BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN 0x0D\n"
@@ -1313,18 +1315,19 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                 "struct ble_gatt_svc_def { uint8_t type; const ble_uuid_t *uuid; const struct ble_gatt_chr_def *characteristics; };\n"
                 "struct ble_gatt_error { uint16_t status; };\n"
                 "struct ble_gatt_chr { uint16_t val_handle; ble_uuid_any_t uuid; };\n"
-                "struct ble_gatt_svc { uint16_t start_handle; uint16_t end_handle; };\n"
-                "struct ble_gap_disc_desc { ble_addr_t addr; const uint8_t *data; uint8_t length_data; };\n"
+                "struct ble_gatt_svc { uint16_t start_handle; uint16_t end_handle; ble_uuid_any_t uuid; };\n"
+                "struct ble_gap_disc_desc { ble_addr_t addr; const uint8_t *data; uint8_t length_data; int8_t rssi; };\n"
                 "struct ble_hs_adv_fields { uint8_t flags; const uint8_t *name; uint8_t name_len; unsigned name_is_complete:1; "
+                "const ble_uuid128_t *uuids128; uint8_t num_uuids128; "
                 "const ble_uuid16_t *uuids16; uint8_t num_uuids16; unsigned uuids16_is_complete:1; };\n"
                 "struct ble_gap_adv_params { uint8_t conn_mode; uint8_t disc_mode; uint16_t itvl_min; uint16_t itvl_max; };\n"
                 "struct ble_gap_disc_params { uint16_t itvl; uint16_t window; unsigned filter_duplicates:1; unsigned passive:1; };\n"
                 "struct ble_gap_event { uint8_t type; union { struct ble_gap_disc_desc disc; "
                 "struct { int status; uint16_t conn_handle; } connect; "
-                "struct { struct { uint16_t conn_handle; } conn; } disconnect; "
+                "struct { struct { uint16_t conn_handle; } conn; int reason; } disconnect; "
                 "struct { uint16_t attr_handle; uint8_t cur_notify; uint8_t cur_indicate; } subscribe; }; };\n"
                 "typedef int (*ble_gap_event_fn)(struct ble_gap_event *, void *);\n"
-                "struct ble_hs_cfg_s { void (*sync_cb)(void); }; extern struct ble_hs_cfg_s ble_hs_cfg;\n"
+                "struct ble_hs_cfg_s { void (*sync_cb)(void); void (*reset_cb)(int); }; extern struct ble_hs_cfg_s ble_hs_cfg;\n"
                 "int ble_uuid_cmp(const ble_uuid_t *a, const ble_uuid_t *b);\n"
                 "struct os_mbuf *ble_hs_mbuf_from_flat(const void *buf, uint16_t len);\n"
                 "int ble_hs_mbuf_to_flat(const struct os_mbuf *om, void *dst, uint16_t max_len, uint16_t *len);\n"
@@ -1353,6 +1356,11 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
             (inc / "nimble/nimble_port_freertos.h").write_text("void nimble_port_freertos_init(void (*fn)(void*)); void nimble_port_freertos_deinit(void);\n", encoding="utf-8")
             (inc / "services/gap/ble_svc_gap.h").write_text("void ble_svc_gap_init(void); int ble_svc_gap_device_name_set(const char *name);\n", encoding="utf-8")
             (inc / "services/gatt/ble_svc_gatt.h").write_text("void ble_svc_gatt_init(void);\n", encoding="utf-8")
+            core_dir = BRIDGE_ROOT / "core_esp32c3_dongle" / "main"
+            shutil.copyfile(BRIDGE_ROOT / "tests" / "dongle_stubs.h", inc / "dongle_stubs.h")
+            for name in ("nvs.h", "freertos/semphr.h", "driver/usb_serial_jtag.h",
+                         "driver/usb_serial_jtag_vfs.h", "esp_system.h", "hal/usb_serial_jtag_ll.h"):
+                (inc / name).write_text('#include "dongle_stubs.h"\n', encoding="utf-8")
 
             # Use the same definitions to exercise the callback path on the
             # host. Strip unused IDF entry points, which deliberately lack a
@@ -1371,15 +1379,29 @@ class Test07Esp32C99CrossVerification(unittest.TestCase):
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 subprocess.run([str(exe)], check=True, cwd=td)
-            if not compilers:
-                self.skipTest("未检测到 ESP 交叉编译器，跳过 app_main.c 语法校验")
-            for prefix, cc, target_macro in compilers:
+                exe = Path(td) / "dongle_runtime"
                 proc = subprocess.run(
-                    [str(cc), "-std=gnu99", "-Wall", "-Wextra", "-Werror", target_macro,
-                     f"-I{inc}", f"-I{c_dir}", "-fsyntax-only", str(c_dir / "app_main.c")],
-                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    [host, "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-O2",
+                     "-ffunction-sections", "-fdata-sections", strip, "-DCONFIG_IDF_TARGET_ESP32C3=1",
+                     f"-I{inc}", f"-I{core_dir}", f"-I{c_dir}", str(BRIDGE_ROOT / "tests" / "dongle_runtime.c"),
+                     str(c_dir / "x3pro_bridge_proto.c"), str(core_dir / "brand_ble_encoders.c"), "-o", str(exe)],
+                    capture_output=True, text=True,
                 )
-                self.assertEqual(proc.returncode, 0, f"{prefix} app_main.c ({target_macro}) 语法检查失败:\n{proc.stderr}")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                subprocess.run([str(exe)], check=True, cwd=td)
+            if not compilers:
+                self.skipTest("未检测到 ESP 交叉编译器，跳过入口编译")
+            for prefix, cc, target_macro in compilers:
+                sources = [c_dir / "app_main.c"]
+                if prefix == "riscv32-esp-elf":
+                    sources.extend([core_dir / "app_main.c", core_dir / "ble_engine.c"])
+                for source in sources:
+                    with self.subTest(compiler=prefix, source=source.relative_to(BRIDGE_ROOT)):
+                        proc = subprocess.run(
+                            [str(cc), "-std=gnu99", "-Os", "-Wall", "-Wextra", "-Werror", target_macro,
+                             f"-I{inc}", f"-I{source.parent}", f"-I{c_dir}", "-c", str(source),
+                             "-o", str(Path(td) / (source.name + ".o"))], capture_output=True, text=True)
+                        self.assertEqual(proc.returncode, 0, f"{source} 编译失败:\n{proc.stderr}")
 
 
 # =============================================================================
@@ -2219,6 +2241,29 @@ class TestBridgeBoundaries(unittest.TestCase):
                 self.assertEqual(expected, ([ack] if ack in stream else []) + [pulse])
                 self.assertEqual(got, expected)
 
+    def test_uart_drains_final_restore_and_usb_commands_without_padding(self):
+        uart = x3pro_uart
+        restore = uart.B8EventFlashPulse(9, 0, 127, 10, 0, 56, 8, 0).encode()
+        for role, frames in (
+            (0, [uart.encode_ack(0xbd), uart.encode_ack(0xb6), restore]),
+            (1, [uart.B6QueryStatus().encode(), uart.B4TimelineCtrl(2).encode()]),
+        ):
+            # A bad outer length/CRC hides every inner frame until the last byte.
+            body = b"".join(frames)
+            stream = bytes([0xf0, 0xe0, len(body) - 1]) + body
+            self.assertNotEqual(crc_utils.crc8_maxim(stream[:-1]), stream[-1])
+            c, f = _X3PParserC(), _X3PFrameC()
+            self.lib.x3p_uart_parser_init(ctypes.byref(c), role)
+            got = []
+            for b in stream:
+                ready = self.lib.x3p_uart_parser_feed_byte(ctypes.byref(c), b, ctypes.byref(f))
+                while ready:
+                    got.append(uart.X3ProFrame(f.cmd, bytes(f.payload[:f.len]), bool(f.is_ack)).encode())
+                    ready = self.lib.x3p_uart_parser_drain(ctypes.byref(c), ctypes.byref(f))
+            self.assertEqual(got, frames)
+            self.assertEqual((c.crc_errors, c.pos, c.state), (1, 0, 0))
+            self.assertFalse(self.lib.x3p_uart_parser_drain(ctypes.byref(c), ctypes.byref(f)))
+
     def test_wrong_event_values_rejected_even_with_correct_crc(self):
         for obj, decoder, ctype, fields in (
             (x3pro_uart.B8EventFlashPulse(9, 1, 0x7f, 0, 100, 18, 1),
@@ -2251,6 +2296,7 @@ class TestBridgeBoundaries(unittest.TestCase):
             uart.B2RealtimeHsiFxFlash(360, 100, 255, 255, 1).encode(),
             uart.B4TimelineCtrl(1, 255, 255, 16).encode(), sync.encode(), uart.B6QueryStatus(None).encode(),
             uart.BDTimeline(0, 16, 255).encode(), uart.BDLighting(step, 0).encode(),
+            uart.BDLighting(step, None).encode(),
             uart.BDLighting(live, 18).encode(), uart.BDLighting(sync, 18, 100).encode(),
         ]
         for raw in good:
@@ -2272,6 +2318,33 @@ class TestBridgeBoundaries(unittest.TestCase):
                     uart.decode_ext_payload(uart.decode_frame(raw))
         self.assertFalse(valid(b"\xf0\xbd", 2))
         self.assertFalse(valid(uart.encode_frame(0xb8, bytes(9)), 13))
+
+    def test_mixed_bd_distinguishes_linked_fixed_and_held_temperatures(self):
+        uart = x3pro_uart
+        valid = self.lib.x3p_valid_downlink
+        valid.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+        valid.restype = ctypes.c_bool
+        commands = gateway.compile_program_json({
+            "global_config": {"brands": ["godox_24g"]},
+            "timeline": {"steps": [
+                {"cct_k": 2000, "flash_cct_k": 7000, "dur_ms": 5},
+                {"cct_k": 6000, "fade": True, "dur_ms": 400},
+                {"cct_k": 2000, "flash_cct_k": 2000, "fade": True, "dur_ms": 400},
+                {"cct_k": 6000, "flash_cct_k": 0, "fade": True, "dur_ms": 400},
+                {"cct_k": 4000, "fade": True, "dur_ms": 395},
+                {"cct_k": 3300, "fade": True, "gid": 11, "dur_ms": 400},
+            ]},
+        })
+        steps = [cmd.frame for cmd in commands if cmd.frame[1:4] == b"\xbd\x10\x13"]
+        self.assertEqual([raw[-2] for raw in steps], [70, 255, 20, 0, 40, 33])
+        for raw in steps:
+            self.assertTrue(valid(raw, len(raw)))
+            self.assertEqual(uart.decode_ext_payload(uart.decode_frame(raw)).encode(), raw)
+        self.assertIsNone(uart.decode_ext_payload(uart.decode_frame(steps[1])).flash_cct_100k)
+        with self.assertRaises(ValueError):
+            uart.BDLighting(uart.B1RealtimeLightCtrl(1, 10, 1, 80), None).encode()
+        with self.assertRaises(ValueError):
+            uart.BDLighting(uart.B5FlashSyncConfig(1), None, 43).encode()
 
     def test_dongle_and_coprocessor_route_validated_frames_only_once(self):
         uart = x3pro_uart
@@ -2531,6 +2604,24 @@ class TestBridgeBoundaries(unittest.TestCase):
         self._compare(status, 43)
         self.assertEqual((self.host.duplicates, self.host.invalid), (5, 2))
 
+    def test_only_handshake_ends_source_dedup_and_crc_resync_preserves_time(self):
+        uart = x3pro_uart
+        self._start_bridge()
+        pulse = uart.B8EventFlashPulse(9, 1, 2, 10, 100, 56, 12).encode()
+        self._compare(pulse, 0)
+        self._compare(uart.encode_frame(0xe1, b"\x04"), 1)
+        self._compare(pulse, 2, expect=0)
+        self._compare(uart.RAW_CMD_QUERY_NAME, 3)
+        self._compare(pulse, 4)
+
+        # An incomplete bad outer packet hides one complete BA until the
+        # next BA's header arrives five milliseconds later.
+        step = uart.BAEventTimelineDrive(0, 8, 10, 1, 55, 56).encode()
+        session = gateway.GatewaySession()
+        first = b"\xf0\xe0\x10" + step
+        self.assertNotEqual(crc_utils.crc8_maxim(first), 0xf0)
+        self.assertFalse(session.feed(first, now_ms=10))
+        self.assertEqual(len(session.feed(step, now_ms=15)), 2)
     def test_complete_preview_matches_five_engines_at_each_tick(self):
         try:
             import x3pro_led_prog as lp
@@ -2656,6 +2747,34 @@ class TestBridgeBoundaries(unittest.TestCase):
 
 
 class TestLampFeedback(unittest.TestCase):
+    def test_interleaved_godox_fragments_by_source_and_message(self):
+        cfg = gateway.TriBrandConfig()
+        gd = LampFeedback("godox_mesh", cfg)
+
+        def reply(src, seq, dim):
+            app = godox_mesh.godox_cmd_fx_v3_flash(dim)
+            parts = godox_mesh.mesh_pack_proxy_pdus(
+                godox_mesh.godox_wrap_access_payload(app, godox_mesh.GODOX_OPCODE_RSP),
+                cfg.godox_net_key, cfg.godox_app_key, cfg.godox_iv_index, seq, src, cfg.godox_src_addr)
+            return parts, (src, app)
+
+        a, msg_a = reply(3, 0x1fff, 30)
+        b, msg_b = reply(4, 0x1fff, 40)
+        c, msg_c = reply(3, 0x2002, 50)
+        for p in (a[0], b[0], c[1], b[0], b"\x00"):
+            self.assertFalse(gd.feed(p, 1))
+        self.assertEqual(gd.feed(a[1], 2), [msg_a])
+        self.assertEqual(gd.feed(b[1], 3), [msg_b])
+        self.assertEqual(gd.feed(c[0], 4), [msg_c])
+        self.assertFalse(gd.fragments)
+        self.assertFalse(gd.feed(a[0], 10))
+        self.assertFalse(gd.feed(b[0], 11))
+        self.assertFalse(gd.feed(a[1], 2010))
+        self.assertEqual(gd.feed(b[1], 2010), [msg_b])
+        for seq in range(100, 200, 2):
+            self.assertFalse(gd.feed(reply(4, seq, 15)[0][0], 2011))
+        self.assertLessEqual(len(gd.fragments), 16)
+
     def test_notification_state_dedup_and_frame_validation(self):
         cfg = gateway.TriBrandConfig()
         frame = zhiyun_zybl.ZhiyunFrame(0x1001, 1, b"\x01", msg_type=1)
@@ -2776,6 +2895,118 @@ class TestGatewayConnections(unittest.IsolatedAsyncioTestCase):
         client = _FakeBleClient(*args, **kwargs)
         self.clients.append(client)
         return client
+
+    async def test_per_lamp_dedup_and_frame_header_recipients(self):
+        devices = [{"address": addr, "brand": brand, "detail": {}} for addr, brand in
+                   (("a", "godox_mesh"), ("b", "sidande_sis"), ("c", "zhiyun_zybl"))]
+        pool = LightPool(self.session, devices, self.factory)
+        await pool.connect()
+        self.addAsyncCleanup(pool.close)
+        gd, sis, zy = self.clients
+        pulse = x3pro_uart.B8EventFlashPulse(9, 1, 14, 10, 100, 56, 12).encode()
+        at = max(lamp.ready_ns for lamp in pool.links.values())
+        await pool.receive(pulse, at, lambda: True)
+        first = list(gd.writes)
+        self.assertGreater(len(first), 1)
+        await sis.disconnect()
+        await pool.receive(pulse, at + 1, lambda: True)
+        self.assertEqual((gd.writes, len(zy.writes)), (first, 2))
+        await pool.connect()
+        new_sis = pool.links["b"]
+        # Keep the simulated retransmission inside the original 20 ms window.
+        new_sis.ready_ns = at + 2
+        await pool.receive(pulse, at + 3, lambda: True)
+        self.assertEqual((gd.writes, len(zy.writes), len(new_sis.client.writes)), (first, 2, 1))
+        await gd.disconnect()
+        await pool.connect()
+        pool.links["a"].ready_ns = at + 4
+        await pool.receive(pulse, at + 5, lambda: True)
+        self.assertEqual(pool.links["a"].client.writes, first)  # same Mesh network sequence
+        step = x3pro_uart.BAEventTimelineDrive(2, 4, 10, 1, 40, 32).encode()
+        await pool.receive(step[:5], at + 6, lambda: True)
+        await zy.disconnect()
+        await pool.connect()
+        new_zy = pool.links["c"]
+        new_zy.ready_ns = at + 6  # same clock reading as the old F0, different connection
+        await pool.receive(step[5:], at + 8, lambda: True)
+        self.assertFalse(new_zy.client.writes)
+        await pool.receive(step, at + 9, lambda: True)
+        self.assertEqual([zhiyun_zybl.ZhiyunFrame.decode(raw).cmd for raw in new_zy.client.writes],
+                         [0x1002, 0x1001])
+        await pool.receive(x3pro_uart.RAW_CMD_QUERY_NAME + step, at + 10, lambda: True)
+        self.assertEqual(len(new_zy.client.writes), 4)
+
+    async def test_same_brand_lamps_have_independent_pulse_cct(self):
+        devices = [{"address": addr, "brand": "zhiyun_zybl", "detail": {}} for addr in "ab"]
+        pool = LightPool(self.session, devices, self.factory)
+        await pool.connect()
+        self.addAsyncCleanup(pool.close)
+        first, second = self.clients
+        at = max(lamp.ready_ns for lamp in pool.links.values())
+        pulse = x3pro_uart.B8EventFlashPulse(9, 1, 4, 10, 100, 56, 12).encode()
+        await pool.receive(pulse, at, lambda: True)
+        await second.disconnect()
+        await pool.connect()
+        replacement = pool.links["b"]
+        replacement.ready_ns = at + 1
+        await pool.receive(pulse, at + 20_000_000, lambda: True)
+        commands = lambda client: [zhiyun_zybl.ZhiyunFrame.decode(p).cmd for p in client.writes]
+        self.assertEqual(commands(first), [0x1002, 0x1001, 0x1001])
+        self.assertEqual(commands(second), [0x1002, 0x1001])
+        self.assertEqual(commands(replacement.client), [0x1002, 0x1001])
+
+    async def test_timed_serial_steps_and_single_notification_duplicates(self):
+        step = x3pro_uart.BAEventTimelineDrive(0, 8, 10, 1, 80, 56).encode()
+        self.assertEqual(len(step) * 4, 64)
+        with mock.patch("gateway.time", SimpleNamespace(monotonic_ns=mock.Mock(
+                side_effect=[0, 5_000_000, 10_000_000, 15_000_000]))):
+            self.assertEqual(len(self.session.feed(step * 4)), 4)
+        self.assertEqual(len(self.session.feed(step * 4, now_ms=20)), 1)
+        pool = LightPool(self.session, [{"address": "a", "brand": "sidande_sis", "detail": {}}], self.factory)
+        await pool.connect()
+        self.addAsyncCleanup(pool.close)
+        lamp = pool.links["a"]
+        done = asyncio.Event()
+
+        async def wrote():
+            if len(lamp.client.writes) == 4:
+                done.set()
+
+        lamp.client.on_write = wrote
+
+        class Port:
+            is_open = True
+            data = step * 4
+            now = 0
+            closed = threading.Event()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.is_open = False
+
+            def reset_input_buffer(self):
+                pass
+
+            def read(self, size):
+                if not self.data:
+                    self.closed.wait(0.05)  # emulate pyserial's bounded idle read
+                    return b""
+                self.now = lamp.ready_ns + ((64 - len(self.data)) // 16) * 5_000_000
+                data, self.data = self.data[:size], self.data[size:]
+                return data
+
+        port = Port()
+        with mock.patch("live_gateway.time", SimpleNamespace(monotonic_ns=lambda: port.now)):
+            task = asyncio.create_task(SourceLink(pool, []).serial(lambda *a, **kw: port, "COM1"))
+            try:
+                await asyncio.wait_for(done.wait(), 2)
+            finally:
+                task.cancel()
+                port.closed.set()
+                await asyncio.gather(task, return_exceptions=True)
+        self.assertEqual(len(lamp.client.writes), 4)
 
     async def test_scan_recognises_all_transports_without_ble(self):
         def item(name, md=None):

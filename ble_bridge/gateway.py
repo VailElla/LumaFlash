@@ -291,6 +291,7 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
                                    loop_cnt=0 if play else loops, total_steps=0 if play else len(steps)).encode(),
                 )
             )
+        previous = None
         for idx, s in enumerate(steps):
             step_idx = _integer(s, "step_idx", idx)
             dur_ticks = ms_to_ticks(_integer(s, "dur_ms", 500))
@@ -330,10 +331,15 @@ def compile_program_json(cfg: Dict[str, Any]) -> List[CompiledX3Command]:
                 flash = _flash_temperature(s, "flash_cct_k", cct_100k)
                 if "flash_cct_k" in s and flash and not bmask & BrandMask.GODOX_24G:
                     raise ValueError("flash_cct_k needs godox_24g in the step's brands")
-                f = BDLighting(st_obj, flash).encode()
-                note = f"flash={flash*100}K, " if flash else "flash=hold, "
+                # Only a CCT fade needs to distinguish a linked target from
+                # an explicitly fixed C3 equal to the final modeling CCT.
+                linked = ("flash_cct_k" not in s and mode == LightMode.CCT
+                          and bmask & BrandMask.GODOX_24G and _can_fade(st_obj, previous))
+                f = BDLighting(st_obj, None if linked else flash).encode()
+                note = "flash=linked, " if linked else (f"flash={flash*100}K, " if flash else "flash=hold, ")
             else:
                 f = st_obj.encode(length=14)
+            previous = st_obj
             out.append(
                 CompiledX3Command(
                     "0xBD" if split else "0xB3",
@@ -436,6 +442,13 @@ class TriBrandTranslator:
     def reset_link(self) -> None:
         """A new connection knows no lamp state. Preserve the protocol sequences."""
         self._last_zhiyun_cct = None
+
+    def translate(self, obj):
+        if isinstance(obj, B8EventFlashPulse):
+            return self.translate_flash_pulse(obj)
+        if isinstance(obj, BAEventTimelineDrive):
+            return self.translate_drive_event(obj)
+        return []
 
     def _next_inkee_seq(self) -> int:
         s = self.inkee_seq
@@ -868,70 +881,107 @@ class GatewayEvent:
     packets: List[DispatchedPacket]
 
 
+@dataclass
+class UplinkRecord:
+    """One accepted source event, shared by its in-window copies."""
+    at_ms: int
+    payload: bytes
+    # All proxies on one Mesh must use the very same network sequence, even
+    # if a newly connected proxy only received a repeated copy of the event.
+    mesh_packets: Dict[str, List[DispatchedPacket]] = field(default_factory=dict)
+
+
 class GatewaySession:
     """One UART stream. Never carry a partial frame or a cached lamp mode across links."""
 
     def __init__(self, translator: Optional[TriBrandTranslator] = None):
         self.translator = translator or TriBrandTranslator()
         self.parser = X3ProUartParser(role="host")
-        self.recent: Dict[int, Tuple[int, bytes]] = {}
+        self.recent: Dict[int, UplinkRecord] = {}
+        self.generation = 0
+        self._pending = []
         self.duplicates = 0
         self.invalid = 0
 
     def reset_link(self) -> None:
         self.parser.reset()
-        self.reset_lamps()
+        self._pending.clear()
+        self._reset_source()
 
-    def reset_lamps(self) -> None:
+    def _reset_source(self) -> None:
+        self.generation += 1
         self.translator.reset_link()
         self.recent.clear()
 
-    def feed(self, chunk: bytes, *, now_ms: Optional[int] = None) -> List[GatewayEvent]:
-        now = (time.monotonic_ns() // 1_000_000 if now_ms is None else now_ms) & 0xFFFFFFFF
-        events = []
-        for frame in self.parser.feed(chunk):
+    def incoming(self, chunk: bytes, *, at_ns: Optional[int] = None, recipients=()):
+        """Validate and timestamp before translation or any slow GATT writes.
+
+        A supplied timestamp is the arrival of one transport notification.
+        Otherwise sample each frame separately. Keep the recipients at each
+        possible F0 in the bounded suffix, including during CRC recovery.
+        """
+        starts = []
+        frames = self.parser.feed(chunk, starts=starts)
+        arrivals = self._pending + [(at_ns, recipients)] * len(chunk)
+        # A bad outer frame can release a complete inner frame from an earlier
+        # read. Use that frame's own final byte, not the resync time.
+        times = []
+        for frame, start in zip(frames, starts):
+            end = start + (1 if frame.is_ack else len(frame.payload) + 3)
+            stamp = arrivals[end][0]
+            times.append(stamp if stamp is not None else time.monotonic_ns())
+        pending = arrivals[len(arrivals) - self.parser.pending_bytes:]
+        if pending and at_ns is None:
+            at_ns = time.monotonic_ns()
+        self._pending = [(t if t is not None else at_ns, peers) for t, peers in pending]
+        for frame, start, end_ns in zip(frames, starts, times):
+            now = (end_ns // 1_000_000) & 0xFFFFFFFF
             try:
                 obj = decode_ext_payload(frame)
             except ValueError:
                 self.invalid += 1
                 continue
-            if frame.cmd == x3pro_uart.X3ProCmd.MODULE_CTRL:
-                self.reset_lamps()
+            if frame.cmd == x3pro_uart.X3ProCmd.MODULE_CTRL and frame.payload in (b"\x05", b"\x06"):
+                self._reset_source()
             if frame.is_ack and frame.cmd == x3pro_uart.X3ProCmd.QUERY_STATUS:
                 self.recent.pop(x3pro_uart.X3ProCmd.TELEMETRY_STATUS, None)
             # Like x3p_bridge_route, compare complete payloads including group,
             # phase, step and telemetry sequence. Never coalesce query requests.
             query = (isinstance(obj, x3pro_uart.BCGroupBindSync)
                      and obj.op == x3pro_uart.GroupBindOp.QUERY and obj.brand_mask is None)
+            record = None
+            duplicate = False
             if obj is not None and 0xB8 <= frame.cmd <= 0xBC and not query:
                 window = {0xB8: 20, 0xBA: 5}.get(frame.cmd, 100)
                 last = self.recent.get(frame.cmd)
-                if last and last[1] == frame.payload and ((now - last[0]) & 0xFFFFFFFF) < window:
+                if last and last.payload == frame.payload and ((now - last.at_ms) & 0xFFFFFFFF) < window:
                     self.duplicates += 1
-                    continue
-                self.recent[frame.cmd] = now, frame.payload
-            if isinstance(obj, B8EventFlashPulse):
-                packets = self.translator.translate_flash_pulse(obj)
-            elif isinstance(obj, BAEventTimelineDrive):
-                packets = self.translator.translate_drive_event(obj)
-            else:
-                packets = []
-            events.append(GatewayEvent(frame, obj, packets))
-        return events
+                    record, duplicate = last, True
+                else:
+                    record = self.recent[frame.cmd] = UplinkRecord(now, frame.payload)
+            yield frame, obj, arrivals[start][1], record, duplicate
+
+    def feed(self, chunk: bytes, *, now_ms: Optional[int] = None) -> List[GatewayEvent]:
+        at_ns = None if now_ms is None else now_ms * 1_000_000
+        return [GatewayEvent(frame, obj, self.translator.translate(obj))
+                for frame, obj, _, _, duplicate in self.incoming(chunk, at_ns=at_ns) if not duplicate]
 
 
 # =============================================================================
 # 4. 离线全流程仿真模式 (--simulate)
 # =============================================================================
 
-def _timeline_samples(step: B3TimelineWriteStep, previous: Optional[B3TimelineWriteStep]):
-    """Yield (5 ms tick offset, state). Match the bounded U5 fade, including integer rounding."""
-    compatible = (
+def _can_fade(step: B3TimelineWriteStep, previous: Optional[B3TimelineWriteStep]) -> bool:
+    return (
         previous is not None and step.flags == StepFlags.FADE and step.dur_ticks >= 80
-        and step.mode in (LightMode.CCT, LightMode.HSI) and step.dim and previous.dim
+        and step.mode in (LightMode.CCT, LightMode.HSI) and step.dim > 0 and previous.dim > 0
         and (step.gid, step.brand_mask, step.mode) == (previous.gid, previous.brand_mask, previous.mode)
     )
-    if not compatible:
+
+
+def _timeline_samples(step: B3TimelineWriteStep, previous: Optional[B3TimelineWriteStep]):
+    """Yield (5 ms tick offset, state). Match the bounded U5 fade, including integer rounding."""
+    if not _can_fade(step, previous):
         yield 0, step
         return
 

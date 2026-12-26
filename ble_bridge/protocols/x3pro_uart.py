@@ -1060,17 +1060,21 @@ class BDLighting:
     """Version 1 of the optional split lighting commands.
 
     The leading byte encodes the version in its upper nibble. Flash CCT
-    is expressed in 100 K. Zero leaves flash CCT unchanged. A standalone
-    target command never reuses the last programmed value.
+    is expressed in 100 K. Zero holds flash CCT. On a timeline step only,
+    None (wire FF) links it to the modeling CCT at each fade sample.
     """
 
     source: Union[B1RealtimeLightCtrl, B3TimelineWriteStep, B5FlashSyncConfig]
-    flash_cct_100k: int
+    flash_cct_100k: Optional[int]
     base_flash_cct_100k: Optional[int] = None
 
     def to_payload(self) -> bytes:
-        _validate_cct_100k(self.flash_cct_100k)
         src = self.source
+        linked = self.flash_cct_100k is None
+        if linked and not isinstance(src, B3TimelineWriteStep):
+            raise ValueError("Only a split timeline step can encode a linked flash CCT")
+        if not linked:
+            _validate_cct_100k(self.flash_cct_100k)
         raw = src.to_payload()
         if isinstance(src, B5FlashSyncConfig):
             if self.base_flash_cct_100k is None or src.sync_gid is None:
@@ -1090,7 +1094,7 @@ class BDLighting:
             raise ValueError("Unsupported lighting command")
         if not 0 <= gid < 16:
             raise ValueError("Invalid lighting group")
-        return bytes([tag]) + raw + bytes([self.flash_cct_100k])
+        return bytes([tag]) + raw + bytes([0xff if linked else self.flash_cct_100k])
 
     def encode(self) -> bytes:
         return encode_frame(X3ProCmd.SPLIT_LIGHTING, self.to_payload())
@@ -1121,7 +1125,8 @@ def _decode_split(payload: bytes) -> Union[BDLighting, BDTimeline]:
     if tag == 0x11 and len(payload) == 8:
         obj = BDLighting(B1RealtimeLightCtrl.from_payload(payload[1:7]), payload[7])
     elif tag == 0x13 and len(payload) == 16:
-        obj = BDLighting(B3TimelineWriteStep.from_payload(payload[1:15]), payload[15])
+        obj = BDLighting(B3TimelineWriteStep.from_payload(payload[1:15]),
+                         None if payload[15] == 0xff else payload[15])
     elif tag == 0x15 and len(payload) == 11:
         obj = BDLighting(B5FlashSyncConfig.from_payload(payload[1:9]), payload[9], payload[10])
     elif tag == 0x14 and len(payload) == 4:
@@ -1216,14 +1221,30 @@ class X3ProUartParser:
     def reset(self) -> None:
         self._buf.clear()
 
+    @property
+    def pending_bytes(self) -> int:
+        return len(self._buf)
+
     def _max_allowed_len(self, cmd: int) -> int:
         if _is_ext_cmd(cmd):
             return X3PRO_EXT_MAX_PAYLOAD_LEN
         return self.max_len
 
-    def feed(self, data: bytes) -> List[X3ProFrame]:
+    def feed(self, data: bytes, *, starts: Optional[List[int]] = None) -> List[X3ProFrame]:
+        """Optionally return header offsets into the previous suffix + data.
+
+        Record the actual recovered F0, including after a bad length or CRC.
+        This lets the gateway associate a split frame with its original peers.
+        """
         self._buf.extend(data)
+        size = len(self._buf)
         frames: List[X3ProFrame] = []
+
+        def accept(frame, length):
+            if starts is not None:
+                starts.append(size - len(self._buf))
+            frames.append(frame)
+            del self._buf[:length]
 
         while self._buf:
             pos = self._buf.find(bytes([X3PRO_FRAME_HEADER]))
@@ -1245,12 +1266,10 @@ class X3ProUartParser:
                 continue
 
             if self.role == "mcu" and cmd == X3ProCmd.MODULE_CTRL:
-                frames.append(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None))
-                del self._buf[:2]
+                accept(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None), 2)
                 continue
             if self.role == "host" and cmd in HOST_ACK_CMDS:
-                frames.append(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None))
-                del self._buf[:2]
+                accept(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None), 2)
                 continue
 
             if len(self._buf) < 3:
@@ -1261,8 +1280,7 @@ class X3ProUartParser:
             if self.role == "auto" and plen == X3PRO_FRAME_HEADER and (
                 cmd in HOST_ACK_CMDS or cmd == X3ProCmd.MODULE_CTRL
             ):
-                frames.append(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None))
-                del self._buf[:2]
+                accept(X3ProFrame(cmd=cmd, payload=b"", is_ack=True, crc=None), 2)
                 continue
 
             if plen > self._max_allowed_len(cmd):
@@ -1277,8 +1295,7 @@ class X3ProUartParser:
             raw_frame = bytes(self._buf[:total])
             calc_crc = crc8_maxim(raw_frame[:-1])
             if raw_frame[-1] == calc_crc:
-                frames.append(X3ProFrame(cmd=cmd, payload=raw_frame[3:-1], is_ack=False, crc=raw_frame[-1]))
-                del self._buf[:total]
+                accept(X3ProFrame(cmd=cmd, payload=raw_frame[3:-1], is_ack=False, crc=raw_frame[-1]), total)
             else:
                 self.crc_error_count += 1
                 self.invalid_count += 1

@@ -90,6 +90,8 @@ typedef enum {
 
 typedef struct {
     ble_work_type_t type;
+    bool from_x3;
+    uint32_t x3_epoch;
     union {
         x3p_evt_flash_pulse_t    flash_evt;
         x3p_evt_timeline_drive_t tl_evt;
@@ -143,23 +145,40 @@ static flash_sync_cfg_t   s_flash_cfg;
 static light_live_state_t s_live_state;
 static timeline_step_t    s_tl_steps[MAX_TIMELINE_STEPS];
 static timeline_status_t  s_tl_status;
+static uint8_t s_enable = X3P_EN_LED_TIMELINE | X3P_EN_FLASH_SYNC | X3P_EN_UART_PUSH;
+static uint8_t s_sync_mode = X3P_SYNC_HYBRID;
+static uint8_t s_live_gid = X3P_GID_ALL;
+static bool s_wait_released;
+static bool s_step_applied;
 
-/* 本地闪光脉冲 5ms 倒计时 */
-static volatile bool     s_local_flash_active = false;
-static volatile uint32_t s_local_flash_rem_ticks = 0;
-static volatile uint8_t  s_local_flash_gid = X3P_GID_NONE;
+/* Keep the same targets, binding policies and steady state on both edges.
+   Two owners avoid copying the whole binding table into every queue item. */
+typedef struct {
+    flash_sync_cfg_t cfg;
+    light_group_binding_t bindings[MAX_GROUP_BINDINGS];
+    light_group_state_t groups[NUM_LIGHT_GROUPS];
+} flash_targets_t;
+
+static struct {
+    bool busy;             /* stays true until the worker consumes RESTORE */
+    uint16_t remaining;
+    x3p_evt_flash_pulse_t restore;
+    flash_targets_t targets;
+} s_local_pulse;           /* s_mux protects trigger/tick/worker ownership */
+
 static uint8_t           s_tx_seq = 0;
 static uint8_t           s_fire_cnt_u8 = 0;
 
 /* One writer, the X3 UART receive task. Never mix responses with host input. */
 static x3p_recent_t s_recent_uplink[5];
+static uint32_t s_x3_epoch;
 
 /* 前向声明 */
 static void start_peripheral_adv(void);
 static int  gap_event_cb(struct ble_gap_event *event, void *arg);
 static void start_scan_internal(uint32_t duration_ms, bool auto_connect);
 static void load_preset_steps_locked(uint8_t preset_id);
-static void apply_step_event_post(const timeline_step_t *st, uint8_t step_idx);
+static bool apply_step_event_post(const timeline_step_t *st, uint8_t step_idx);
 static void post_group_dispatch(uint8_t gid);
 
 /* ========================================================================= */
@@ -391,6 +410,7 @@ static void load_defaults_and_nvs(void) {
     s_flash_cfg.base_cct       = 5600U;
     s_flash_cfg.brand_mask     = DEFAULT_BRAND_MASK;
     s_flash_cfg.godox_v3_flash = true;
+    s_flash_cfg.sync_gid       = X3P_GID_ALL;
 
     s_live_state.mode       = X3P_MODE_CCT;
     s_live_state.brand_mask = DEFAULT_BRAND_MASK;
@@ -415,8 +435,12 @@ static void load_defaults_and_nvs(void) {
             ESP_LOGI(TAG, "已从 NVS 恢复Godox Mesh 密钥 (dst=0x%04X iv=%lu seq=%lu)",
                      s_mesh_cfg.dst_addr, (unsigned long)s_mesh_cfg.iv_index, (unsigned long)s_mesh_cfg.seq);
         }
-        sz = sizeof(s_flash_cfg);
-        if (nvs_get_blob(h, NVS_KEY_FLASH, &s_flash_cfg, &sz) == ESP_OK && sz == sizeof(s_flash_cfg)) {
+        flash_sync_cfg_t saved = s_flash_cfg;
+        sz = sizeof(saved);
+        if (nvs_get_blob(h, NVS_KEY_FLASH, &saved, &sz) == ESP_OK &&
+            (sz == sizeof(saved) || sz == offsetof(flash_sync_cfg_t, sync_gid)) &&
+            x3p_is_target(saved.sync_gid)) {
+            s_flash_cfg = saved;
             ESP_LOGI(TAG, "已从 NVS 恢复闪光同步配置 (pulse=%ums peak=%u%% base=%u%%)",
                      s_flash_cfg.pulse_ms, s_flash_cfg.peak_dim, s_flash_cfg.base_dim);
         }
@@ -480,10 +504,13 @@ static void load_preset_steps_locked(uint8_t preset_id) {
     memset(s_tl_steps, 0, sizeof(s_tl_steps));
     s_tl_status.preset_id = preset_id;
     s_tl_status.cur_step = 0U;
-    s_tl_status.loop_cnt = 0U;
+    s_tl_status.running = false;
+    s_tl_status.paused = false;
+    s_wait_released = false;
+    s_tl_status.loop_cnt = UINT8_MAX;
     s_tl_status.step_elapsed_ticks = 0U;
 
-    uint8_t mask = s_live_state.brand_mask ? s_live_state.brand_mask : DEFAULT_BRAND_MASK;
+    uint8_t mask = s_live_state.brand_mask;
 
     if (preset_id == 0U) {
         /* 预设 0：单闪（底亮待命 + 5600K 峰值脉冲） */
@@ -738,20 +765,15 @@ static uint8_t calc_binding_steady_dim(const light_group_state_t *g, uint8_t syn
 static void send_light_to_binding_item(const light_group_binding_t *b,
                                        uint8_t mode, uint8_t dim, uint16_t kelvin,
                                        uint16_t hue, uint8_t sat, uint8_t fx_grp, uint8_t fx_sub,
-                                       bool is_flash_rising) {
+                                       bool fire_v3) {
     if (!b || !b->valid) return;
     uint8_t buf[32];
     kelvin = clamp_u16(kelvin, 1800U, 10000U);
     if (dim > 100U) dim = 100U;
 
     if (b->brand == BRAND_GODOX_MESH) {
-        bool use_v3 = true;
-        xSemaphoreTake(s_mux, portMAX_DELAY);
-        use_v3 = s_flash_cfg.godox_v3_flash;
-        xSemaphoreGive(s_mux);
-
         size_t n = 0U;
-        if (is_flash_rising && use_v3 && dim > 0U) {
+        if (fire_v3 && dim > 0U) {
             n = godox_encode_fx_v3_flash(
                 dim, 0, 100, GODOX_FX_TRIG_FIRE_ONCE, 1, 0,
                 (uint16_t)(kelvin / 100U), 50, buf, sizeof(buf)
@@ -782,7 +804,7 @@ static void send_light_to_binding_item(const light_group_binding_t *b,
         if (mode == X3P_MODE_OFF || dim == 0U) {
             size_t nb = zybl_encode_brightness(0.0f, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             ble_gattc_write_flat(peer.conn_handle, peer.write_val_handle, buf, (uint16_t)nb, NULL, NULL);
-        } else if (mode == X3P_MODE_HSI && !is_flash_rising) {
+        } else if (mode == X3P_MODE_HSI) {
             size_t nh = zybl_encode_hsi((float)hue, (float)sat, dim, s_zhiyun_seq++, 0x0000U, 0x01U, buf, sizeof(buf));
             ble_gattc_write_flat(peer.conn_handle, peer.write_val_handle, buf, (uint16_t)nh, NULL, NULL);
         } else {
@@ -799,9 +821,9 @@ static void send_light_to_binding_item(const light_group_binding_t *b,
         size_t ns = 0U;
         if (mode == X3P_MODE_OFF || dim == 0U) {
             ns = sis_encode_cct(0, sk, 0, is_lcp, buf, sizeof(buf));
-        } else if (mode == X3P_MODE_HSI && !is_flash_rising) {
+        } else if (mode == X3P_MODE_HSI) {
             ns = sis_encode_hsi(dim, hue, sat, is_lcp, buf, sizeof(buf));
-        } else if (mode == X3P_MODE_FX && !is_flash_rising) {
+        } else if (mode == X3P_MODE_FX) {
             if (fx_grp == 4U && fx_sub >= 1U && fx_sub <= 10U && is_lcp) {
                 const uint8_t rb[2] = {0, 2};
                 ns = sis_encode_custom_flow(dim, rb, 2, 3, fx_sub, 0, buf, sizeof(buf));
@@ -889,21 +911,22 @@ static void sync_single_peer_internal(const uint8_t mac[6]) {
 /* 三品牌实时扇出实现 (0xB8 脉冲 & 0xBA 时间轴/实时控制，原生支持分组绑定路由)  */
 /* ========================================================================= */
 
-static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
-    if (!evt || !x3p_is_target(evt->gid) || evt->phase > 1U) return;
+static void capture_flash_targets_locked(flash_targets_t *targets) {
+    targets->cfg = s_flash_cfg;
+    memcpy(targets->bindings, s_bindings, sizeof(targets->bindings));
+    memcpy(targets->groups, s_groups, sizeof(targets->groups));
+}
+
+static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt,
+                                          const flash_targets_t *targets) {
+    if (!evt || !evt->brand_mask || !x3p_is_target(evt->gid) || evt->phase > 1U) return;
     bool rising = (evt->phase == 1U);
     uint16_t kelvin = (evt->cct_100k >= 0x12U) ? (uint16_t)evt->cct_100k * 100U : 5600U;
     uint8_t buf[32];
 
-    light_group_binding_t bsnap[MAX_GROUP_BINDINGS];
-    light_group_state_t   gsnap[NUM_LIGHT_GROUPS];
-    flash_sync_cfg_t      cfg_snap;
-
-    xSemaphoreTake(s_mux, portMAX_DELAY);
-    memcpy(bsnap, s_bindings, sizeof(bsnap));
-    memcpy(gsnap, s_groups, sizeof(gsnap));
-    cfg_snap = s_flash_cfg;
-    xSemaphoreGive(s_mux);
+    const light_group_binding_t *bsnap = targets->bindings;
+    const light_group_state_t *gsnap = targets->groups;
+    const flash_sync_cfg_t cfg_snap = targets->cfg;
 
     if (rising) {
         dongle_notify_flash_activity();
@@ -924,7 +947,7 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 
         const light_group_state_t *g = &gsnap[gidx];
         /* 全组爆闪时严格遵循引闪器各组开关，仅闪启用的组；单组测闪则按当前组参数强制测闪 */
-        if (rising && target_all && !g->enabled) {
+        if (target_all && !g->enabled) {
             continue;
         }
 
@@ -935,7 +958,8 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
             ESP_LOGI(TAG, "组 %s 爆闪 [FIRE] -> %s (%s) peak=%u%% cct=%uK policy=%s",
                      x3p_gid_label(g->gid), bsnap[i].name, dongle_brand_name(bsnap[i].brand),
                      peak, k, dongle_policy_name(bsnap[i].sync_policy));
-            send_light_to_binding_item(&bsnap[i], X3P_MODE_CCT, peak, k, g->hue, g->sat, g->fx_grp, g->fx_sub, true);
+            send_light_to_binding_item(&bsnap[i], X3P_MODE_CCT, peak, k, g->hue, g->sat, g->fx_grp, g->fx_sub,
+                                       cfg_snap.godox_v3_flash);
         } else {
             uint8_t back_dim = 0U;
             uint8_t back_mode = X3P_MODE_OFF;
@@ -972,7 +996,7 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 
     if (evt->brand_mask & X3P_BRAND_MASK_GODOX_MESH) {
         size_t n = 0;
-        if (rising && use_v3) {
+        if (rising && use_v3 && evt->dim) {
             n = godox_encode_fx_v3_flash(
                 evt->dim, 0, 100, GODOX_FX_TRIG_FIRE_ONCE, 1, 0,
                 (uint16_t)(kelvin / 100U), 50, buf, sizeof(buf)
@@ -1030,7 +1054,7 @@ static void dispatch_flash_pulse_internal(const x3p_evt_flash_pulse_t *evt) {
 }
 
 static void dispatch_timeline_drive_internal(const x3p_evt_timeline_drive_t *evt) {
-    if (!evt || !x3p_is_target(evt->gid)) return;
+    if (!evt || !evt->brand_mask || !x3p_is_target(evt->gid)) return;
     uint16_t kelvin = (evt->cct_100k >= 0x12U) ? (uint16_t)evt->cct_100k * 100U : 5600U;
     uint8_t buf[32];
 
@@ -1814,11 +1838,10 @@ static void post_group_dispatch(uint8_t gid) {
     xQueueSend(s_work_q, &msg, 0);
 }
 
-static void apply_step_event_post(const timeline_step_t *st, uint8_t step_idx) {
-    if (!st || !s_work_q) return;
-    ble_work_msg_t msg;
-    memset(&msg, 0, sizeof(msg));
-    msg.type = WORK_DISPATCH_TIMELINE_EVENT;
+static bool apply_step_event_post(const timeline_step_t *st, uint8_t step_idx) {
+    if (!st->brand_mask) return true;  /* an intentional dark/no-output interval */
+    if (!s_work_q) return false;
+    ble_work_msg_t msg = { .type = WORK_DISPATCH_TIMELINE_EVENT };
     msg.u.tl_evt.step_idx   = step_idx;
     msg.u.tl_evt.brand_mask = st->brand_mask;
     msg.u.tl_evt.gid        = st->gid;
@@ -1830,67 +1853,131 @@ static void apply_step_event_post(const timeline_step_t *st, uint8_t step_idx) {
     msg.u.tl_evt.fx_grp     = st->fx_grp;
     msg.u.tl_evt.fx_sub     = st->fx_sub;
     msg.u.tl_evt.flags      = st->flags;
-    xQueueSend(s_work_q, &msg, 0);
+    return xQueueSend(s_work_q, &msg, 0) == pdTRUE;
+}
+
+static void stop_timeline_locked(void) {
+    s_tl_status.running = false;
+    s_tl_status.paused = false;
+    s_tl_status.cur_step = 0;
+    s_tl_status.step_elapsed_ticks = 0;
+    s_step_applied = false;
+    s_wait_released = false;
+}
+
+static void apply_current_locked(void) {
+    uint8_t idx = s_tl_status.cur_step;
+    s_step_applied = !s_local_pulse.busy && apply_step_event_post(&s_tl_steps[idx], idx);
+}
+
+static void control_timeline_locked(uint8_t op, uint8_t preset, uint8_t loops, uint8_t total) {
+    if (op == X3P_TL_OP_PAUSE) {
+        if (s_tl_status.running) {
+            s_tl_status.running = false;
+            s_tl_status.paused = true;
+            s_wait_released = false;
+        }
+        return;
+    }
+    bool resume = op == X3P_TL_OP_PLAY && preset == UINT8_MAX && !loops && !total &&
+                  (s_tl_status.paused || s_tl_status.running);
+    if (preset < NUM_TIMELINE_PRESETS) load_preset_steps_locked(preset);
+    if (loops) s_tl_status.loop_cnt = loops;
+    if (total) s_tl_status.total_steps = total;
+    if (op == X3P_TL_OP_STOP || op == X3P_TL_OP_LOAD_PRESET_STOP ||
+        !(s_enable & X3P_EN_LED_TIMELINE) || !s_tl_status.total_steps ||
+        s_tl_status.total_steps > MAX_TIMELINE_STEPS || (resume && s_tl_status.cur_step >= s_tl_status.total_steps)) {
+        stop_timeline_locked();
+        return;
+    }
+    if (!resume) stop_timeline_locked();
+    s_tl_status.running = true;
+    s_tl_status.paused = false;
+    if (!resume) apply_current_locked();
+}
+
+static void advance_timeline_locked(void) {
+    if (!s_tl_status.running) return;
+    uint8_t idx = s_tl_status.cur_step;
+    if (idx >= s_tl_status.total_steps || s_tl_status.total_steps > MAX_TIMELINE_STEPS) {
+        stop_timeline_locked();
+        return;
+    }
+    if (!s_step_applied) {
+        apply_current_locked();
+        return;
+    }
+    const timeline_step_t *step = &s_tl_steps[idx];
+    if (step->flags & 2U) {
+        if (!s_wait_released) return;
+    } else if (++s_tl_status.step_elapsed_ticks < step->dur_ticks) {
+        return;
+    }
+
+    s_wait_released = false;
+    s_tl_status.step_elapsed_ticks = 0;
+    if (++idx == s_tl_status.total_steps) {
+        if (s_tl_status.loop_cnt <= 1U) {
+            stop_timeline_locked();
+            return;
+        }
+        if (s_tl_status.loop_cnt != UINT8_MAX) --s_tl_status.loop_cnt;
+        idx = 0;
+    }
+    s_tl_status.cur_step = idx;
+    apply_current_locked();
 }
 
 static void tick_5ms_cb(void *arg) {
     (void)arg;
-    if (s_local_flash_active) {
-        if (s_local_flash_rem_ticks > 1U) {
-            s_local_flash_rem_ticks--;
-        } else {
-            s_local_flash_rem_ticks = 0U;
-            s_local_flash_active = false;
-            if (s_work_q) {
-                ble_work_msg_t msg;
-                memset(&msg, 0, sizeof(msg));
-                msg.type = WORK_DISPATCH_FLASH_EVENT;
-                msg.u.flash_evt.fire_cmd    = 0x01U;
-                msg.u.flash_evt.phase       = 0U;
-                msg.u.flash_evt.brand_mask  = s_flash_cfg.brand_mask;
-                msg.u.flash_evt.gid         = s_local_flash_gid;
-                msg.u.flash_evt.dim         = s_flash_cfg.base_dim;
-                msg.u.flash_evt.cct_100k    = (uint8_t)(clamp_u16(s_flash_cfg.base_cct, 1800U, 10000U) / 100U);
-                msg.u.flash_evt.pulse_ticks = (uint16_t)((s_flash_cfg.pulse_ms + 4U) / 5U);
-                msg.u.flash_evt.mode        = (s_flash_cfg.base_dim > 0U) ? X3P_MODE_CCT : X3P_MODE_OFF;
-                xQueueSend(s_work_q, &msg, 0);
-            }
-        }
+    if (xSemaphoreTake(s_mux, 0) != pdTRUE) return;
+    if (!s_local_pulse.busy) {
+        advance_timeline_locked();
+    } else if (s_local_pulse.remaining > 1U) {
+        --s_local_pulse.remaining;
+    } else if (s_local_pulse.remaining == 1U) {
+        ble_work_msg_t msg = { .type = WORK_DISPATCH_FLASH_EVENT, .u.flash_evt = s_local_pulse.restore };
+        /* A full queue retries on the next tick. The snapshot stays owned
+           until RESTORE has actually been dispatched, including after E1. */
+        if (xQueueSend(s_work_q, &msg, 0) == pdTRUE) s_local_pulse.remaining = 0;
+    }
+    xSemaphoreGive(s_mux);
+}
+
+static void dispatch_light_work(const ble_work_msg_t *msg) {
+    if (msg->from_x3 && msg->x3_epoch != __atomic_load_n(&s_x3_epoch, __ATOMIC_ACQUIRE)) return;
+    if (msg->type != WORK_DISPATCH_FLASH_EVENT) {
+        dispatch_timeline_drive_internal(&msg->u.tl_evt);
+        return;
     }
 
-    if (s_tl_status.running && !s_local_flash_active) {
-        if (xSemaphoreTake(s_mux, 0) == pdTRUE) {
-            if (s_tl_status.running && s_tl_status.total_steps > 0U) {
-                uint8_t idx = s_tl_status.cur_step;
-                if (idx >= s_tl_status.total_steps) idx = 0U;
-                uint16_t dur = s_tl_steps[idx].dur_ticks;
-                if (dur == 0U) dur = 100U;
-
-                s_tl_status.step_elapsed_ticks++;
-                if (s_tl_status.step_elapsed_ticks >= dur) {
-                    s_tl_status.step_elapsed_ticks = 0U;
-                    uint8_t next = (uint8_t)(idx + 1U);
-                    if (next >= s_tl_status.total_steps) {
-                        next = 0U;
-                        if (s_tl_status.loop_cnt > 0U) {
-                            s_tl_status.loop_cnt--;
-                            if (s_tl_status.loop_cnt == 0U) {
-                                s_tl_status.running = false;
-                            }
-                        }
-                    }
-                    s_tl_status.cur_step = next;
-                    if (s_tl_status.running) {
-                        timeline_step_t st = s_tl_steps[next];
-                        xSemaphoreGive(s_mux);
-                        apply_step_event_post(&st, next);
-                        return;
-                    }
-                }
-            }
+    const x3p_evt_flash_pulse_t *evt = &msg->u.flash_evt;
+    if (!msg->from_x3) {
+        dispatch_flash_pulse_internal(evt, &s_local_pulse.targets);
+        if (!evt->phase) {
+            xSemaphoreTake(s_mux, portMAX_DELAY);
+            s_local_pulse.busy = false;
             xSemaphoreGive(s_mux);
         }
+        return;
     }
+
+    /* Only the serial BLE worker owns this cache. Never apply an old
+       session's group snapshot to a standalone or new-session restore. */
+    static flash_targets_t targets;
+    static uint32_t epoch;
+    static uint8_t gid, mask;
+    static bool active;
+    if (evt->phase || !active || epoch != msg->x3_epoch || gid != evt->gid || mask != evt->brand_mask) {
+        xSemaphoreTake(s_mux, portMAX_DELAY);
+        capture_flash_targets_locked(&targets);
+        xSemaphoreGive(s_mux);
+        epoch = msg->x3_epoch;
+        gid = evt->gid;
+        mask = evt->brand_mask;
+    }
+    active = evt->phase != 0;
+    dispatch_flash_pulse_internal(evt, &targets);
 }
 
 /* ========================================================================= */
@@ -1907,11 +1994,8 @@ static void ble_worker_task(void *param) {
         switch (msg.type) {
             case WORK_DISPATCH_LIGHT:
             case WORK_DISPATCH_TIMELINE_EVENT:
-                dispatch_timeline_drive_internal(&msg.u.tl_evt);
-                break;
-
             case WORK_DISPATCH_FLASH_EVENT:
-                dispatch_flash_pulse_internal(&msg.u.flash_evt);
+                dispatch_light_work(&msg);
                 break;
 
             case WORK_DISPATCH_GROUP_STATE:
@@ -2463,18 +2547,18 @@ esp_err_t ble_engine_unbind_slot(int slot_idx, bool remove_entry) {
 /* 实时控灯 / 闪光同步 / 时间轴编程 / Godox Mesh 配置                          */
 /* ========================================================================= */
 
-void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
-    if (!st) return;
+static void apply_light_to_group(const light_live_state_t *st, uint8_t gid, bool sync_to_x3) {
+    if (!st || !x3p_is_target(gid)) return;
 
     light_live_state_t clamped = *st;
     clamped.dim    = (clamped.dim > 100U) ? 100U : clamped.dim;
     clamped.kelvin = clamp_u16(clamped.kelvin, 1800U, 10000U);
     clamped.hue    = (clamped.hue > 360U) ? 360U : clamped.hue;
     clamped.sat    = (clamped.sat > 100U) ? 100U : clamped.sat;
-    if (clamped.brand_mask == 0U) clamped.brand_mask = DEFAULT_BRAND_MASK;
 
     xSemaphoreTake(s_mux, portMAX_DELAY);
     s_live_state = clamped;
+    s_live_gid = gid;
     xSemaphoreGive(s_mux);
 
     ble_work_msg_t msg;
@@ -2482,7 +2566,7 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
     msg.type = WORK_DISPATCH_LIGHT;
     msg.u.tl_evt.step_idx   = 0xFFU;
     msg.u.tl_evt.brand_mask = clamped.brand_mask;
-    msg.u.tl_evt.gid        = X3P_GID_ALL;
+    msg.u.tl_evt.gid        = gid;
     msg.u.tl_evt.mode       = clamped.mode;
     msg.u.tl_evt.dim        = clamped.dim;
     msg.u.tl_evt.cct_100k   = (uint8_t)(clamped.kelvin / 100U);
@@ -2491,7 +2575,7 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
     msg.u.tl_evt.fx_grp     = clamped.fx_grp;
     msg.u.tl_evt.fx_sub     = clamped.fx_sub;
     msg.u.tl_evt.flags      = 0U;
-    if (s_work_q) {
+    if (clamped.brand_mask && s_work_q) {
         xQueueSend(s_work_q, &msg, 0);
     }
 
@@ -2499,7 +2583,7 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
         uint8_t tx[24];
         x3p_cmd_b1_realtime_t b1 = {
             .brand_mask = clamped.brand_mask,
-            .ch_grp     = X3P_GID_ALL,
+            .ch_grp     = gid,
             .power_on   = (clamped.mode != X3P_MODE_OFF && clamped.dim > 0U) ? 1U : 0U,
             .dim        = clamped.dim,
             .cct_100k   = (uint8_t)(clamped.kelvin / 100U),
@@ -2525,6 +2609,10 @@ void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
     }
 }
 
+void ble_engine_apply_light(const light_live_state_t *st, bool sync_to_x3) {
+    apply_light_to_group(st, X3P_GID_ALL, sync_to_x3);
+}
+
 void ble_engine_get_live_state(light_live_state_t *out) {
     if (!out) return;
     xSemaphoreTake(s_mux, portMAX_DELAY);
@@ -2540,14 +2628,13 @@ void ble_engine_get_flash_cfg(flash_sync_cfg_t *out) {
 }
 
 esp_err_t ble_engine_set_flash_cfg(const flash_sync_cfg_t *cfg, bool save_nvs) {
-    if (!cfg) return ESP_ERR_INVALID_ARG;
+    if (!cfg || !x3p_is_target(cfg->sync_gid)) return ESP_ERR_INVALID_ARG;
     flash_sync_cfg_t c = *cfg;
-    c.pulse_ms   = clamp_u16(c.pulse_ms, 10U, 5000U);
+    c.pulse_ms   = clamp_u16(c.pulse_ms, 5U, 5000U);
     c.peak_dim   = (c.peak_dim > 100U) ? 100U : c.peak_dim;
     c.peak_cct   = clamp_u16(c.peak_cct, 1800U, 10000U);
     c.base_dim   = (c.base_dim > 100U) ? 100U : c.base_dim;
     c.base_cct   = clamp_u16(c.base_cct, 1800U, 10000U);
-    if (c.brand_mask == 0U) c.brand_mask = DEFAULT_BRAND_MASK;
 
     xSemaphoreTake(s_mux, portMAX_DELAY);
     s_flash_cfg = c;
@@ -2556,80 +2643,72 @@ esp_err_t ble_engine_set_flash_cfg(const flash_sync_cfg_t *cfg, bool save_nvs) {
     return save_nvs ? save_flash_cfg_nvs(&c) : ESP_OK;
 }
 
-void ble_engine_trigger_group_flash(uint8_t gid, uint16_t override_ms) {
-    if (!x3p_is_target(gid)) return;
-    flash_sync_cfg_t cfg;
-    xSemaphoreTake(s_mux, portMAX_DELAY);
-    cfg = s_flash_cfg;
-    xSemaphoreGive(s_mux);
-
-    uint16_t ms = (override_ms >= 10U) ? clamp_u16(override_ms, 10U, 5000U) : cfg.pulse_ms;
-    uint32_t ticks = (uint32_t)((ms + 4U) / 5U);
-    if (ticks < 2U) ticks = 2U;
-
-    s_local_flash_gid       = gid;
-    s_local_flash_rem_ticks = ticks;
-    s_local_flash_active    = true;
-    s_fire_cnt_u8++;
-
-    ble_work_msg_t msg;
-    memset(&msg, 0, sizeof(msg));
-    msg.type = WORK_DISPATCH_FLASH_EVENT;
-    msg.u.flash_evt.fire_cmd    = 0x09U;
-    msg.u.flash_evt.phase       = 1U;
-    msg.u.flash_evt.brand_mask  = cfg.brand_mask;
-    msg.u.flash_evt.gid         = gid;
-    msg.u.flash_evt.dim         = cfg.peak_dim;
-    msg.u.flash_evt.cct_100k    = (uint8_t)(cfg.peak_cct / 100U);
-    msg.u.flash_evt.pulse_ticks = (uint16_t)ticks;
-    msg.u.flash_evt.mode        = X3P_MODE_CCT;
-    if (s_work_q) {
-        xQueueSend(s_work_q, &msg, 0);
+static void trigger_flash_locked(uint8_t gid, uint16_t override_ms) {
+    if (!x3p_is_target(gid) || s_local_pulse.busy) return;
+    if (s_tl_status.running && s_step_applied && s_tl_status.cur_step < MAX_TIMELINE_STEPS &&
+        s_tl_status.cur_step < s_tl_status.total_steps &&
+        (s_tl_steps[s_tl_status.cur_step].flags & 2U)) {
+        s_wait_released = true;  /* a shutter can advance WAIT even with sync disabled */
     }
+
+    const flash_sync_cfg_t *cfg = &s_flash_cfg;
+    if (!s_work_q || !cfg->brand_mask || !(s_enable & X3P_EN_FLASH_SYNC) || s_sync_mode == X3P_SYNC_OFF) return;
+    uint16_t ms = clamp_u16(override_ms ? override_ms : cfg->pulse_ms, 5U, 5000U);
+    x3p_evt_flash_pulse_t rise = {
+        .fire_cmd = 0x09U, .phase = 1U, .brand_mask = cfg->brand_mask, .gid = gid,
+        .dim = cfg->peak_dim, .cct_100k = (uint8_t)(cfg->peak_cct / 100U),
+        .pulse_ticks = (uint16_t)((ms + 4U) / 5U), .mode = X3P_MODE_CCT,
+    };
+    capture_flash_targets_locked(&s_local_pulse.targets);
+    s_local_pulse.restore = rise;
+    s_local_pulse.restore.phase = 0;
+    s_local_pulse.restore.dim = cfg->base_dim;
+    s_local_pulse.restore.cct_100k = (uint8_t)(cfg->base_cct / 100U);
+    s_local_pulse.restore.mode = cfg->base_dim ? X3P_MODE_CCT : X3P_MODE_OFF;
+    ble_work_msg_t msg = { .type = WORK_DISPATCH_FLASH_EVENT, .u.flash_evt = rise };
+    if (xQueueSend(s_work_q, &msg, 0) == pdTRUE) {
+        s_local_pulse.remaining = rise.pulse_ticks;
+        s_local_pulse.busy = true;
+        ++s_fire_cnt_u8;
+    }
+}
+
+void ble_engine_trigger_group_flash(uint8_t gid, uint16_t override_ms) {
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    trigger_flash_locked(gid, override_ms);
+    xSemaphoreGive(s_mux);
 }
 
 void ble_engine_trigger_flash_pulse(uint16_t override_ms) {
-    ble_engine_trigger_group_flash(X3P_GID_ALL, override_ms);
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    trigger_flash_locked(s_flash_cfg.sync_gid, override_ms);
+    xSemaphoreGive(s_mux);
 }
 
 bool ble_engine_is_flashing(void) {
-    return s_local_flash_active;
+    if (!s_mux) return false;
+    xSemaphoreTake(s_mux, portMAX_DELAY);
+    bool busy = s_local_pulse.busy;
+    xSemaphoreGive(s_mux);
+    return busy;
 }
 
 void ble_engine_prog_load_preset(uint8_t preset_id, bool auto_play) {
-    timeline_step_t first_step;
     xSemaphoreTake(s_mux, portMAX_DELAY);
-    load_preset_steps_locked(preset_id);
-    s_tl_status.running = auto_play;
-    first_step = s_tl_steps[0];
+    control_timeline_locked(auto_play ? X3P_TL_OP_LOAD_PRESET_PLAY : X3P_TL_OP_LOAD_PRESET_STOP,
+                            preset_id < NUM_TIMELINE_PRESETS ? preset_id : 0, 0, 0);
     xSemaphoreGive(s_mux);
-
-    ESP_LOGI(TAG, "加载灯光编程预设 #%u (auto_play=%d)", preset_id, auto_play);
-    if (auto_play) {
-        apply_step_event_post(&first_step, 0U);
-    }
 }
 
 void ble_engine_prog_set_running(bool play) {
-    timeline_step_t cur_step;
-    uint8_t idx = 0U;
     xSemaphoreTake(s_mux, portMAX_DELAY);
-    s_tl_status.running = play;
-    s_tl_status.step_elapsed_ticks = 0U;
-    idx = (s_tl_status.cur_step < s_tl_status.total_steps) ? s_tl_status.cur_step : 0U;
-    cur_step = s_tl_steps[idx];
+    control_timeline_locked(play ? X3P_TL_OP_PLAY : X3P_TL_OP_STOP, UINT8_MAX, 0, 0);
     xSemaphoreGive(s_mux);
-
-    ESP_LOGI(TAG, "灯光编程引擎 -> %s (step=%u)", play ? "PLAY" : "STOP", idx);
-    if (play) {
-        apply_step_event_post(&cur_step, idx);
-    }
 }
 
 void ble_engine_prog_write_step(uint8_t step_idx, const timeline_step_t *step) {
     if (step_idx >= MAX_TIMELINE_STEPS || !step || !x3p_is_target(step->gid)) return;
     timeline_step_t s = *step;
-    if (s.brand_mask == 0U) s.brand_mask = DEFAULT_BRAND_MASK;
     if (s.dim > 100U) s.dim = 100U;
     s.kelvin = clamp_u16(s.kelvin, 1800U, 10000U);
     if (s.hue > 360U) s.hue = 360U;
@@ -2901,6 +2980,8 @@ void ble_engine_handle_x3_frame(const x3p_frame_t *frame) {
     }
 
     if (frame->cmd == X3P_CMD_MODULE_CTRL && frame->len == 1U) {
+        if (frame->payload[0] != 0x05U && frame->payload[0] != 0x06U) return;
+        __atomic_add_fetch(&s_x3_epoch, 1U, __ATOMIC_RELEASE);
         __atomic_store_n(&s_zhiyun_last_cct, 0, __ATOMIC_RELEASE);
         if (frame->payload[0] == 0x06U) {
             size_t n = x3p_uart_encode_c1_name(DONGLE_BLE_NAME, tx, sizeof(tx));
@@ -2920,11 +3001,15 @@ void ble_engine_handle_x3_frame(const x3p_frame_t *frame) {
         ble_engine_notify_app_fec8(tx, enc_n);
     }
 
-    if (frame->cmd == X3P_CMD_EVENT_FLASH_PULSE) {
-        ble_work_msg_t msg = { .type = WORK_DISPATCH_FLASH_EVENT, .u.flash_evt = decoded.flash };
-        if (s_work_q) xQueueSend(s_work_q, &msg, 0);
-    } else if (frame->cmd == X3P_CMD_EVENT_TIMELINE_DRIVE) {
-        ble_work_msg_t msg = { .type = WORK_DISPATCH_TIMELINE_EVENT, .u.tl_evt = decoded.drive };
+    if (frame->cmd == X3P_CMD_EVENT_FLASH_PULSE || frame->cmd == X3P_CMD_EVENT_TIMELINE_DRIVE) {
+        ble_work_msg_t msg = { .from_x3 = true, .x3_epoch = __atomic_load_n(&s_x3_epoch, __ATOMIC_ACQUIRE) };
+        if (frame->cmd == X3P_CMD_EVENT_FLASH_PULSE) {
+            msg.type = WORK_DISPATCH_FLASH_EVENT;
+            msg.u.flash_evt = decoded.flash;
+        } else {
+            msg.type = WORK_DISPATCH_TIMELINE_EVENT;
+            msg.u.tl_evt = decoded.drive;
+        }
         if (s_work_q) xQueueSend(s_work_q, &msg, 0);
     } else if (frame->cmd == X3P_CMD_GROUP_PROP_MIRROR) {
         handle_group_prop_mirror_internal(&decoded.prop);
@@ -2951,10 +3036,11 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
         case X3P_CMD_GLOBAL_ENABLE_MODE: /* 0xB0 */
             if (frame->len >= 2U) {
                 xSemaphoreTake(s_mux, portMAX_DELAY);
-                if (frame->payload[1] != 0U) {
-                    s_live_state.brand_mask = frame->payload[1];
-                    s_flash_cfg.brand_mask  = frame->payload[1];
-                }
+                s_enable = frame->payload[0];
+                s_live_state.brand_mask = frame->payload[1];
+                s_flash_cfg.brand_mask = frame->payload[1];
+                if (frame->len >= 3U) s_sync_mode = frame->payload[2];
+                if (!(s_enable & X3P_EN_LED_TIMELINE)) stop_timeline_locked();
                 xSemaphoreGive(s_mux);
                 handled = true;
             }
@@ -2964,51 +3050,44 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
             if (frame->len == 6U) {
                 uint8_t ch_grp = frame->payload[1];
                 if (!x3p_is_target(ch_grp)) break;
-                if (x3p_gid_to_idx(ch_grp) >= 0) {
-                    light_group_state_t g;
-                    if (ble_engine_get_group(ch_grp, &g)) {
-                        g.enabled    = (frame->payload[2] != 0U && frame->payload[5] != X3P_MODE_OFF);
-                        g.dim        = (frame->payload[2] != 0U) ? frame->payload[3] : 0U;
-                        g.power_raw  = x3p_dim_to_godox_power(g.dim);
-                        g.kelvin     = (uint16_t)frame->payload[4] * 100U;
-                        g.light_mode = (frame->payload[2] != 0U) ? frame->payload[5] : X3P_MODE_OFF;
-                        ble_engine_set_group_state(ch_grp, &g, false);
-                    }
-                } else {
-                    light_live_state_t st;
-                    ble_engine_get_live_state(&st);
-                    st.brand_mask = frame->payload[0] ? frame->payload[0] : DEFAULT_BRAND_MASK;
-                    st.dim        = (frame->payload[2] != 0U) ? frame->payload[3] : 0U;
-                    st.kelvin     = (uint16_t)frame->payload[4] * 100U;
-                    st.mode       = (frame->payload[2] != 0U) ? frame->payload[5] : X3P_MODE_OFF;
-                    ble_engine_apply_light(&st, false);
-                }
+                light_live_state_t st;
+                ble_engine_get_live_state(&st);
+                st.brand_mask = frame->payload[0];
+                st.dim    = frame->payload[2] ? frame->payload[3] : 0U;
+                st.kelvin = (uint16_t)frame->payload[4] * 100U;
+                st.mode   = frame->payload[2] ? frame->payload[5] : X3P_MODE_OFF;
+                apply_light_to_group(&st, ch_grp, false);
                 handled = true;
             }
             break;
 
         case X3P_CMD_REALTIME_HSI_FX_FLASH: /* 0xB2 */
             if (frame->len == 6U) {
-                light_live_state_t st;
-                ble_engine_get_live_state(&st);
+                xSemaphoreTake(s_mux, portMAX_DELAY);
+                light_live_state_t st = s_live_state;
+                uint8_t gid = s_live_gid;
                 st.hue    = (uint16_t)frame->payload[0] | ((uint16_t)frame->payload[1] << 8);
                 st.sat    = frame->payload[2];
                 st.fx_grp = frame->payload[3];
                 st.fx_sub = frame->payload[4];
                 uint8_t single_trig = frame->payload[5];
+                s_live_state = st;
                 if (single_trig != 0U) {
-                    ble_engine_trigger_flash_pulse(0U);
-                } else {
-                    ble_engine_apply_light(&st, false);
+                    trigger_flash_locked(s_flash_cfg.sync_gid, 0U);
                 }
+                xSemaphoreGive(s_mux);
+                if (!single_trig) apply_light_to_group(&st, gid, false);
                 handled = true;
             }
             break;
 
         case X3P_CMD_TIMELINE_WRITE_STEP: /* 0xB3 */
             if (frame->len >= 12U && x3p_is_target(frame->payload[2])) {
+                /* The local clock supports WAIT (also WAIT|FADE), but cannot
+                   emulate the U5 quarter-step fade. Do not ACK it as played. */
+                if (frame->payload[11] == 1U) return false;
                 timeline_step_t st = {
-                    .brand_mask = frame->payload[1] ? frame->payload[1] : DEFAULT_BRAND_MASK,
+                    .brand_mask = frame->payload[1],
                     .gid        = frame->payload[2],
                     .mode       = frame->payload[3],
                     .dim        = frame->payload[4],
@@ -3017,8 +3096,8 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
                     .sat        = frame->payload[8],
                     .dur_ticks  = (uint16_t)frame->payload[9] | ((uint16_t)frame->payload[10] << 8),
                     .flags      = frame->payload[11],
-                    .fx_grp     = (frame->len >= 13U) ? frame->payload[12] : 1U,
-                    .fx_sub     = (frame->len >= 14U) ? frame->payload[13] : 1U,
+                    .fx_grp     = (frame->len >= 13U) ? frame->payload[12] : 0U,
+                    .fx_sub     = (frame->len >= 14U) ? frame->payload[13] : 0U,
                 };
                 ble_engine_prog_write_step(frame->payload[0], &st);
                 handled = true;
@@ -3028,46 +3107,43 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
         case X3P_CMD_TIMELINE_CTRL: /* 0xB4 */
             if (frame->len >= 1U) {
                 uint8_t op = frame->payload[0];
-                uint8_t pid = (frame->len >= 2U) ? frame->payload[1] : 0U;
-                if (op == X3P_TL_OP_STOP || op == X3P_TL_OP_PAUSE) {
-                    ble_engine_prog_set_running(false);
-                } else if (op == X3P_TL_OP_PLAY) {
-                    ble_engine_prog_set_running(true);
-                } else if (op == X3P_TL_OP_LOAD_PRESET_STOP) {
-                    ble_engine_prog_load_preset(pid, false);
-                } else if (op == X3P_TL_OP_LOAD_PRESET_PLAY) {
-                    ble_engine_prog_load_preset(pid, true);
-                }
+                uint8_t pid = frame->len >= 2U ? frame->payload[1] : UINT8_MAX;
+                uint8_t loops = frame->len >= 3U ? frame->payload[2] : 0U;
+                uint8_t total = frame->len >= 4U ? frame->payload[3] : 0U;
+                xSemaphoreTake(s_mux, portMAX_DELAY);
+                control_timeline_locked(op, pid, loops, total);
+                xSemaphoreGive(s_mux);
                 handled = true;
             }
             break;
 
         case X3P_CMD_FLASH_SYNC_CFG: /* 0xB5 */
             if (frame->len == 7U || (frame->len == 8U && x3p_is_target(frame->payload[7]))) {
-                flash_sync_cfg_t cfg;
-                ble_engine_get_flash_cfg(&cfg);
                 uint16_t pticks = (uint16_t)frame->payload[0] | ((uint16_t)frame->payload[1] << 8);
-                cfg.pulse_ms = clamp_u16(pticks, 2U, 1000U) * 5U;
-                cfg.peak_dim = frame->payload[2];
-                cfg.peak_cct = (uint16_t)frame->payload[3] * 100U;
-                cfg.base_dim = frame->payload[4];
-                cfg.base_cct = (uint16_t)frame->payload[5] * 100U;
-                ble_engine_set_flash_cfg(&cfg, true);
+                if (pticks > 1000U) return false;  /* local 5 s maximum */
+                xSemaphoreTake(s_mux, portMAX_DELAY);
+                s_flash_cfg.pulse_ms = pticks * 5U;
+                s_flash_cfg.peak_dim = frame->payload[2];
+                s_flash_cfg.peak_cct = (uint16_t)frame->payload[3] * 100U;
+                s_flash_cfg.base_dim = frame->payload[4];
+                s_flash_cfg.base_cct = (uint16_t)frame->payload[5] * 100U;
+                if (frame->len == 8U) s_flash_cfg.sync_gid = frame->payload[7];
+                flash_sync_cfg_t cfg = s_flash_cfg;
+                xSemaphoreGive(s_mux);
+                save_flash_cfg_nvs(&cfg);
                 handled = true;
             }
             break;
 
         case X3P_CMD_QUERY_STATUS: /* 0xB6 */ {
-            timeline_status_t tl;
-            light_live_state_t live;
-            ble_engine_get_prog_status(&tl);
-            ble_engine_get_live_state(&live);
+            xSemaphoreTake(s_mux, portMAX_DELAY);
+            timeline_status_t tl = s_tl_status;
             uint8_t b9[12] = {
                 0xC3U,
-                (uint8_t)(X3P_EN_LED_TIMELINE | X3P_EN_FLASH_SYNC | X3P_EN_UART_PUSH),
-                live.brand_mask,
-                X3P_SYNC_HYBRID,
-                tl.running ? 1U : 0U,
+                s_enable,
+                s_flash_cfg.brand_mask,
+                s_sync_mode,
+                tl.running ? 1U : (tl.paused ? 2U : 0U),
                 tl.preset_id,
                 tl.cur_step,
                 tl.total_steps,
@@ -3075,6 +3151,7 @@ bool ble_engine_handle_host_cmd_frame(const x3p_frame_t *frame, bool from_ble, b
                 s_fire_cnt_u8,
                 s_tx_seq++
             };
+            xSemaphoreGive(s_mux);
             if (from_ble && !forward_to_x3) {
                 size_t n9 = x3p_uart_encode_frame(X3P_CMD_TELEMETRY_STATUS, b9, sizeof(b9), tx, sizeof(tx));
                 ble_engine_notify_app_fec8(tx, n9);

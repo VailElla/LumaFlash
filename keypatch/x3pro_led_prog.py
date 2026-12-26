@@ -127,7 +127,8 @@ OFF_TL_TRIGGER         = dual.END + 7    # consumed only during this 5 ms tick
 OFF_PULSE_TICKS        = dual.END + 8    # u16
 OFF_UPLOAD_IDLE        = dual.END + 10   # u16
 OFF_FADE_STEP          = dual.END + 12   # 16-byte scratch, never overwrite a saved step
-EXT_RAM_CLEAR_SIZE     = OFF_FADE_STEP + 16
+OFF_CMD_COPY           = OFF_FADE_STEP + 16  # cmd + len + 16 data bytes + 2 private bytes
+EXT_RAM_CLEAR_SIZE     = OFF_CMD_COPY + 20
 UPLOAD_TIMEOUT_TICKS   = 400             # 2 s between BD commands
 assert EXT_RAM_CLEAR_SIZE <= 0x1000
 
@@ -609,6 +610,13 @@ class Thumb2Asm:
     # --- 16 位指令 ---------------------------------------------------------
     def nop(self) -> None:
         self.emit(b"\x00\xbf")
+
+    def mask_irqs(self, saved: int) -> None:
+        self.emit(_hh(0xF3EF, 0x8010 | (saved << 8)))  # MRS saved, PRIMASK
+        self.emit(_h(0xB672))                          # CPSID i
+
+    def restore_irqs(self, saved: int) -> None:
+        self.emit(_hh(0xF380 | saved, 0x8810))         # MSR PRIMASK, saved
 
     def movs(self, rd: int, imm8: int) -> None:
         assert 0 <= rd <= 7 and 0 <= imm8 <= 0xFF
@@ -1458,6 +1466,8 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb_w(1, 0, dual.TOTAL)
     a.strb_w(1, 0, dual.RECEIVED)
     a.strb_w(1, 0, OFF_TRIGGER_PENDING)
+    a.strb_w(1, 0, OFF_STATUS_REQ)
+    a.strb_w(1, 0, OFF_CMD_COPY)       # invalidate an already claimed B2/B6
     a.label("ble_c1_stock")
     a.pop(0x07)
     a.b_w(spec.ble_handle_c1)
@@ -1952,6 +1962,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.label("Drain_BleCmdQueue")
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr}
     a.label("dq_loop")
+    # C1 also writes HEAD. Claim and copy the whole slot while the ISR cannot
+    # flush it or recycle it. Restore the caller's PRIMASK before dispatch/I/O.
+    a.mask_irqs(3)
     a.ldrb_w(0, 4, OFF_CMDQ_HEAD)
     a.and_imm8(0, 0, 7)
     a.ldrb_w(1, 4, OFF_CMDQ_TAIL)
@@ -1962,11 +1975,19 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.lsls_imm(2, 0, 5)
     a.addw(5, 4, OFF_CMDQ_BASE)
     a.add_reg(5, 2)
+    a.addw(6, 4, OFF_CMD_COPY)
+    for offset in (0, 4, 8, 12, 16):
+        a.ldr(1, 5, offset)
+        a.str(1, 6, offset)
+    a.mov(5, 6)
     # 推进 head = (head + 1) & 7
     a.adds_imm3(0, 0, 1)
     a.and_imm8(0, 0, 7)
+    a.label("dq_commit")
     a.strb_w(0, 4, OFF_CMDQ_HEAD)
+    a.restore_irqs(3)
 
+    a.label("dq_claimed")
     a.ldrb(6, 5, 0)                     # r6 = cmd
     a.ldrb(7, 5, 1)                     # r7 = len
     a.adds_imm3(5, 5, 2)                # r5 = &payload[0]
@@ -1998,6 +2019,16 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
             a.ldrb(0, 5, field)
             a.cmp_imm(0, maximum)
             a.bhi_w("bd_abort")
+        if tag == 0x13:
+            # FF links C3 to D8. Keep the wire value in our private copy,
+            # pass a normal CCT through the existing v1 step validator, then
+            # install the engine's linked (zero) representation at b3_write.
+            a.ldrb(0, 5, 15)
+            a.strb(0, 5, 16)
+            a.cmp_imm(0, 255)
+            a.bne_w(skip)
+            a.ldrb(0, 5, 6)
+            a.strb(0, 5, 15)
         a.label(skip)
     dual.emit_commands(a, loops=OFF_TL_LOOP_REM, count=OFF_TL_TOTAL_STEPS, steps=OFF_STEPS_BASE)
 
@@ -2129,6 +2160,10 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.label("cmd_b2")
     guard_len(6, 6)
     guard_hsi(0)
+    a.mask_irqs(3)
+    a.ldrb_w(1, 4, OFF_CMD_COPY)
+    a.cmp_imm(1, 0)
+    a.beq_w("dq_unmask")
     a.ldrb(0, 5, 0); a.strb(0, 4, OFF_CUR_HUE)
     a.ldrb(0, 5, 1); a.strb(0, 4, OFF_CUR_HUE + 1)
     a.ldrb(0, 5, 2); a.strb(0, 4, OFF_CUR_SAT)
@@ -2140,8 +2175,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 立即触发单次常亮灯闪光脉冲
     a.movs(1, 1); a.strb(1, 4, OFF_TRIGGER_PENDING)
     a.movs(1, 0x09); a.strb(1, 4, OFF_LAST_FIRE_CMD)
-    a.b_w("dq_loop")
+    a.b_w("dq_unmask")
     a.label("b2_broadcast")
+    a.restore_irqs(3)
     a.ldrb(0, 4, OFF_ENGINE_ENABLE)
     a.tst_imm8(0, 0x04)
     a.beq_w("dq_loop")
@@ -2179,6 +2215,14 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb(0, 6, dual.STEP_FLASH)
     a.strb(0, 6, dual.STEP_VERSION)
     a.label("b3_write")
+    a.cmp_imm(7, 16)                   # only BD/13, r5 now points past the tag
+    a.bne_w("b3_fields")
+    a.ldrb(0, 5, 15)
+    a.cmp_imm(0, 255)
+    a.bne_w("b3_fields")
+    a.movs(0, 0)
+    a.strb(0, 6, dual.STEP_FLASH)
+    a.label("b3_fields")
     a.ldrb(0, 5, 1);  a.strb(0, 6, SOFF_BRAND_MASK)
     a.ldrb(0, 5, 2);  a.strb(0, 6, SOFF_GID)
     a.ldrb(0, 5, 3);  a.strb(0, 6, SOFF_MODE)
@@ -2224,6 +2268,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.movs(0, 0)
     a.strb_w(0, 4, dual.TOTAL)
     a.ldrb(6, 5, 0)                     # op
+    # PAUSE freezes the existing program. Its optional preset, loop and
+    # length fields cannot change what the saved cursor refers to.
+    a.cmp_imm(6, 2); a.beq_w("b4_pause")
     # 可选加载预设 (仅当 len>=2 且 preset_id <= 3 且 op in {3,4} 或 preset_id != 0xFF)
     a.cmp_imm(7, 2)
     a.bcc_w("b4_no_preset")
@@ -2244,16 +2291,11 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.ldrb(0, 5, 3)                     # total_steps (1..16, 0=不变)
     a.cmp_imm(0, 0)
     a.beq_w("b4_no_steps")
-    a.cmp_imm(0, 16)
-    a.bls_w("b4_st_ok")
-    a.movs(0, 16)
-    a.label("b4_st_ok")
     a.strb_w(0, 4, OFF_TL_TOTAL_STEPS)
     a.label("b4_no_steps")
     # 应用 op
     a.cmp_imm(6, 0); a.beq_w("b4_stop")
     a.cmp_imm(6, 3); a.beq_w("b4_stop")
-    a.cmp_imm(6, 2); a.beq_w("b4_pause")
     # Plain PLAY resumes the exact paused cursor. A preset, explicit loop
     # count or explicit step count is a new run, as is a BD commit.
     a.cmp_imm(6, 1)
@@ -2268,6 +2310,12 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
         a.cmp_imm(0, unchanged)
         a.bne_w("b4_play")
     a.label("b4_resume")
+    a.ldrb_w(0, 4, OFF_TL_TOTAL_STEPS)
+    a.cmp_imm(0, 16)
+    a.bhi_w("b4_stop")
+    a.ldrb_w(1, 4, OFF_TL_CUR_STEP)
+    a.cmp_reg(1, 0)
+    a.bhs_w("b4_stop")
     a.movs(0, 1)
     a.strb_w(0, 4, OFF_TL_STATE)
     a.b_w("dq_loop")
@@ -2329,11 +2377,18 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # --- 0xB6: 查询引擎当前状态 -> 异步回复 0xF0 0xB9 ---
     a.label("cmd_b6")
     guard_len(0, 1)
+    a.mask_irqs(3)
+    a.ldrb_w(0, 4, OFF_CMD_COPY)
+    a.cmp_imm(0, 0)
+    a.beq_w("dq_unmask")
     a.movs(0, 1)
     a.strb_w(0, 4, OFF_STATUS_REQ)
+    a.label("dq_unmask")
+    a.restore_irqs(3)
     a.b_w("dq_loop")
 
     a.label("dq_exit")
+    a.restore_irqs(3)
     a.pop(0xE0, pc=True)
 
     a.align(4, pad_byte=0xBF)
@@ -2471,8 +2526,11 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_imm(0, 1)                     # 1 = PLAY
     a.bne_w("tl_ret")
     a.ldrb_w(6, 4, OFF_TL_CUR_STEP)     # r6 = cur_step
-    a.cmp_imm(6, 15)
+    a.ldrb_w(0, 4, OFF_TL_TOTAL_STEPS)
+    a.cmp_imm(0, 16)
     a.bhi_w("tl_stop_err")
+    a.cmp_reg(6, 0)
+    a.bhs_w("tl_stop_err")
     # step_ptr (r5) = EXT_RAM + 0x40 + cur_step * 16
     a.lsls_imm(0, 6, 4)
     a.addw(5, 4, OFF_STEPS_BASE)
@@ -2571,6 +2629,8 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.movs(0, 0)
     a.strb_w(0, 4, OFF_TL_STATE)
     a.strb_w(0, 4, OFF_TL_CUR_STEP)
+    a.strb_w(0, 4, OFF_TL_STEP_APPLIED)
+    a.strh_w(0, 4, OFF_TL_STEP_ELAPSED)
     a.strb_w(0, 4, OFF_TL_LOOP_REM)
     a.label("tl_ret")
     a.pop(0xE0, pc=True)
@@ -3012,8 +3072,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"    container ={c_path} ({len(c_blob)} B, md5={c_info['md5']}, name={c_info['name']})")
 
         if args.dump_disasm:
-            from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
-            md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+            from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_MCLASS
+            md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
             rev_syms = {v: k for k, v in meta["symbols"].items() if isinstance(v, int)}
             print(f"    --- Capstone Disassembly ({vid}) ---")
             for start, end in engine_code_ranges(meta["symbols"]):

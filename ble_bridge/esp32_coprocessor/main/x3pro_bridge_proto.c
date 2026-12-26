@@ -182,6 +182,11 @@ X3P_API bool x3p_uart_parser_feed_byte(x3p_uart_parser_t *p, uint8_t byte, x3p_f
        the next frame. Never resync inside the payload of a valid frame. */
     if (p->pos >= sizeof(p->raw_buf)) p->pos = 0;
     p->raw_buf[p->pos++] = byte;
+    return x3p_uart_parser_drain(p, out);
+}
+
+X3P_API bool x3p_uart_parser_drain(x3p_uart_parser_t *p, x3p_frame_t *out) {
+    if (!p || !out) return false;
     uint8_t *b = p->raw_buf;
     while (p->pos) {
         p->state = p->pos < 3U ? p->pos : 3U;
@@ -261,7 +266,8 @@ static bool valid_split(const uint8_t *p, uint8_t len) {
         case 0x11:
             return len == 8U && valid_live(p + 1) && p[2] <= 15U && valid_cct(p[7], true);
         case 0x13:
-            return len == 16U && valid_step(p + 1) && p[3] <= 15U && p[6] != 0U && valid_cct(p[15], true);
+            return len == 16U && valid_step(p + 1) && p[3] <= 15U && p[6] != 0U &&
+                   (p[15] == 0xffU || valid_cct(p[15], true)); /* FF links C3 to each D8 sample */
         case 0x14:
             return len == 4U && p[1] <= 2U && p[2] >= 1U && p[2] <= 16U && p[3] != 0U;
         case 0x15:
@@ -360,7 +366,8 @@ X3P_API int x3p_filter_uplink(x3p_recent_t recent[5], const x3p_frame_t *f,
             if (d->bind.op == X3P_BIND_OP_QUERY && !d->bind.has_ext) return X3P_ACCEPTED;
             break;
         default:
-            if (f->cmd == X3P_CMD_MODULE_CTRL) memset(recent, 0, 5 * sizeof(*recent));
+            if (f->cmd == X3P_CMD_MODULE_CTRL && f->len == 1U &&
+                (f->payload[0] == 5U || f->payload[0] == 6U)) memset(recent, 0, 5 * sizeof(*recent));
             return X3P_ACCEPTED;
     }
     x3p_recent_t *last = &recent[f->cmd - X3P_CMD_EVENT_FLASH_PULSE];
