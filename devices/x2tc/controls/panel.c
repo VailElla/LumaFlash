@@ -237,7 +237,8 @@ unsigned panel_shoe(unsigned digital) {
         }
         return 1;
     }
-    if (W(P->pin) & 4 || B(P->bounce) || CFG(9) || (B(P->shot) & 16)
+    unsigned shot = B(P->shot);
+    if (W(P->pin) & 4 || B(P->bounce) || CFG(9) || (shot & 16) || (shot & 15) == 8
         || (B(P->selection + P->mode_offset) & 3) == 2) return 2;
     unsigned active = 0;
     for (unsigned i = 0; i < 16; ++i) {

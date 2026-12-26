@@ -457,16 +457,17 @@ contact:
     bmi reject
     ldr r1,cfg_shot
     ldrb r1,[r1]
-    lsls r1,#27
+    lsls r0,r1,#27
     bmi reject
+    subs r1,#8  /* low nibble 8 is metering, 10 is main */
+    lsls r1,#28
+    beq reject
     ldr r1,cfg_shoot
     ldrb r0,[r1,#1]
     ldrb r1,[r1]
     orrs r1,r0
-    cmp r1,#0
-    bne reject
     ldrb r0,[r5,#4]
-    cmp r0,#0
+    orrs r1,r0
     bne reject
     bl limits
     ldr r5,cfg_width

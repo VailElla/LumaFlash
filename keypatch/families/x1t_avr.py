@@ -424,6 +424,8 @@ def _shoe(a, ops, rom, spec):
         clear(addr)
     emit(v._avr_lds(24, sync) + v._avr_sbrc(24, 4))
     a.rjmp("release_done")
+    emit(v._avr_andi(24, 15) + v._avr_cpi(24, 8))
+    a.breq("release_done")
     # M/OFF only, with at least one M. The poller visits all five
     # addresses, including the unused slots on a three-group page.
     emit(v._avr_ldi(30, groups & 255) + v._avr_ldi(31, groups >> 8))

@@ -52,7 +52,7 @@ def strobe_driver(u, start, emit, did, *, it):
     u.hook_add(UC_HOOK_CODE, radio, begin=expire, end=expire + (0x9C if it else 0x98))
 
 
-def it30(did, image, *, compact=False):
+def it30(did, image, *, compact=False, run_head=False):
     sys.path.insert(0, str(ROOT / "devices/it30pros/gr_scroll"))
     import targets
     targets.select_device(did)
@@ -64,6 +64,8 @@ def it30(did, image, *, compact=False):
 
     class Controller(s.Camera):
         def hardware(self, cpu, pc, *args):
+            if run_head and pc == hw.local_m:
+                return
             if pc == digital:
                 self.local.append(pc)
                 return  # keep the digital dispatcher, including short command selection

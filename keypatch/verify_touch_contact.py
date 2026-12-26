@@ -1,7 +1,7 @@
 """Single-contact input through EXTI, native head and RF on the touch panels.
 
 External memory, timers and radio pins are emulated. On iT30 the local
-dispatch is observed at the board's M entry, not an optical measurement.
+manual path runs through the head GPIO. No optical output is measured.
 """
 
 from __future__ import annotations
@@ -117,12 +117,17 @@ def traces(did, image, *, gr=False):
         clock = shutter.PANEL_CLOCKS[did]
         signal = b.board.shoe + 6
 
+        def meter():
+            b.feed({1: [0xB1, 80], 2: [0xB2, 1, 1], 3: [0xB2, 80, 37],
+                    4: [0xB1, 37, 1], 5: [0xB1, 37]}[b.mount])
+
         def prepare():
             b.feed([0xB6, 1, 12, 16, 32, 45, 56, 69])
     else:
-        configure, replay, b = (sync.it30 if it else sync.v100)(
-            did, image, compact=not gr
-        )
+        if it:
+            configure, replay, b = sync.it30(did, image, compact=not gr, run_head=True)
+        else:
+            configure, replay, b = sync.v100(did, image, compact=not gr)
         configure("M", "M", 0)
         import lvgl
         from targets import hw
@@ -133,11 +138,22 @@ def traces(did, image, *, gr=False):
             stack, irq, radio = hw.stack, hw.interrupt, b.frames
             signal = hw.signal
 
+            def meter():
+                assert not b.preflash(32)
+
             def prepare():
                 assert not b.prepare(1)
         else:
             stack, irq, radio = b.sp, b.rd(lvgl.BASE + 0xE0) & ~1, b.rf
             signal = hw.shoe + 5 + hw.first_row
+
+            def meter():
+                import metering
+
+                if did == "v100s":
+                    assert not metering.receive(b, [0xB2, 0x50, 37])
+                else:
+                    metering.preflash(b, {0: 0})
 
             def prepare():
                 import metering
@@ -145,16 +161,18 @@ def traces(did, image, *, gr=False):
                 assert not metering.receive(b, [0xB6, 1, 12, 16, 32, 45, 56, 69])
 
     u = b.u
-    storage(did, image)
+    if not (it and gr):
+        storage(did, image)
     if it:
         mode, role, power, ready, center = (
             hw.shoe_mode,
             hw.role,
             hw.power,
             hw.ready,
-            RETAINED_CHOICES,
+            0x2001FF94 if gr else RETAINED_CHOICES,
         )
-        head, calculate = hw.local_m, 0
+        head = hw.local_m
+        calculate = {"it30proc": 0x0800CE58, "it30pron": 0x080173F0}.get(did, 0)
     else:
         e = spec.ext_sl
         mode, role, power, center = (
@@ -171,7 +189,14 @@ def traces(did, image, *, gr=False):
     shots = []
     durations = []
     u.hook_add(UC_HOOK_CODE, lambda *_: shots.append(head), begin=head, end=head)
-    if not it:
+    gates = []
+    if it:
+        def gate(cpu, _, addr, size, value, ctx):
+            if value in (2, 2 << 16):
+                gates.append(value)
+
+        u.hook_add(UC_HOOK_MEM_WRITE, gate, begin=0x40020018, end=0x40020018)
+    else:
         pulse = ready + (22 if did[-1] in "fo" else 20)
 
         def write(cpu, _, addr, size, value, ctx):
@@ -203,6 +228,17 @@ def traces(did, image, *, gr=False):
                 1,
             )
         radio.clear()
+        # The camera drives a separate falling edge after metering.
+        # This edge and its repeats must not become manual main shots.
+        u.mem_write(clock, tick.to_bytes(4, "little"))
+        u.mem_write(ready - 2, (495).to_bytes(2, "little"))
+        meter()
+        assert not radio and not shots and not gates, (did, gr, r, radio, shots, gates)
+        if it:
+            assert not b.prepare(good=False)
+        for delay in (0, 25):
+            u.mem_write(clock, ((tick + delay) & 0xFFFFFFFF).to_bytes(4, "little"))
+            assert edge() == ([], 0) and not gates, (did, gr, r, "meter", radio, shots, gates)
         prepare()
         assert not radio and not h._byte(u, ready + 6), (did, r, radio)
         for addr, value in (
@@ -223,7 +259,7 @@ def traces(did, image, *, gr=False):
             u.mem_write(0x1000FFE4, bytes.fromhex("4e4f5341"))
             assert edge() == ([], 0), (did, "conflicting settings")
             u.mem_write(0x1000FF80, old)
-        else:
+        elif not (it and gr):
             selection = 0x2001FF94 if it else e.ext_sram + 0xC3
             setb(selection, 1)
             assert edge() == ([], 0)
@@ -247,8 +283,7 @@ def traces(did, image, *, gr=False):
             tick = (tick + 100) & 0xFFFFFFFF
             u.mem_write(clock, tick.to_bytes(4, "little"))
             durations.clear()
-            if not it:
-                u.mem_write(ready - 2, (495).to_bytes(2, "little"))
+            u.mem_write(ready - 2, (495).to_bytes(2, "little"))
             if calculate:
                 u.reg_write(SP, stack)
                 u.reg_write(LR, end | 1)
@@ -265,12 +300,22 @@ def traces(did, image, *, gr=False):
             )
             assert h._byte(u, signal) == int(p == 50)
             assert h._byte(u, center) == (2 if it else 1)
+            if it:
+                assert gates == [2, 2 << 16], (did, gr, r, p, gates)
+                gates.clear()
             duration = None if it else durations[-1]
             if not it:
                 assert 0 < duration < previous, (did, gr, r, p, durations, previous)
                 previous = duration
             setb(ready, 1)
             assert edge() == ([], 0), (did, r, p, "bounce")
+            if p == 50:
+                meter()
+                prepare()
+                assert edge() == ([], 0), (did, r, p, "meter reset debounce")
+                # An abandoned meter cannot disable a later plain shoe.
+                meter()
+                tick = (tick + 151) & 0xFFFFFFFF
             yield dict(
                 device=did,
                 gr=gr,
@@ -357,7 +402,6 @@ def run(did):
             import shoot
 
             print(json.dumps(shoot.verify_contact(image)), flush=True)
-            continue
         rows = list(traces(did, image, gr=gr))
         assert len(rows) == 6
         print(json.dumps(rows), flush=True)

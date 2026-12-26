@@ -177,6 +177,35 @@ def series(d, i, im):
 
 
 class Digital(unittest.TestCase):
+    def test_manual_meter_edge(self):
+        from verify_x5_chain import Rail, STATUS
+
+        for d in SITES:
+            m = load(d)
+            image = m.apply(h._original(d), 0x5261)[0]
+            for i, slot in enumerate(m.SPEC.x5_subs):
+                with self.subTest(model=d, slot=i):
+                    a = Body(d, image, i)
+                    u = a.u
+                    put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                    put(u, 0x40020810, 1 << 13, 4)
+                    a.toggle()
+                    # Keep the remote lamp ready while the head charges.
+                    put(u, a.ready, 0)
+                    shoe = Rail(i, image, slot)
+                    self.assertEqual(shoe.receive(a.frame()), 0)
+                    a.parse(shoe.bus[1:])
+                    a.prepare()
+                    self.assertEqual(get(u, STATUS + 1), 2)
+                    for op, expected in ((0xB2, []), (0xB6, [9])):
+                        a.parse([op])
+                        n = get(u, R + 0x9EC + 26)
+                        self.assertTrue(1 < n <= 25)
+                        a.parse([0] * (n - 2) + [op + 1])
+                        interrupt(u, F + MAP[d][0], STOP)
+                        self.assertEqual(a.tx, expected)
+                        self.assertFalse(a.outputs)
+
     def test_sync(self):
         for d in SITES:
             im = load(d).apply(h._original(d), 0x5261)[0]

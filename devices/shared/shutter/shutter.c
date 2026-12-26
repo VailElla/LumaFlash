@@ -18,13 +18,21 @@
 #define ROUND_MODE ((B(K_SHOE_MODE) & 3) | (B(K_ROLE) << 2))
 #define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (K_MOUNT_C && B(K_SHOT) == 42))
 #define MULTI ((B(K_SHOE_MODE) & 3) == 2)
-enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL };
+enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL, METERING };
 struct round {
     uint32_t started;
-    uint8_t phase, channel, id, protocol, mode, expected, preloaded;
+    uint8_t phase, preloaded;
+    /* Only a digital preparation needs its exposure and routing metadata.
+     * Keep the last manual timestamp in started across a metering burst. */
+    union {
+        struct { uint8_t channel, id, protocol, mode; };
+        struct { uint16_t meter_low, meter_high; };
+    };
+    union { uint8_t expected, resume; };
 #if K_DOCK
     uint8_t mount;
 #endif
+    /* Offset 11 belongs to the native C/N V100 exposure decoder. */
 };
 #define R ((volatile struct round *)K_STATE)
 _Static_assert(sizeof(*R) <= 15, "overlapping shutter state");
@@ -134,27 +142,46 @@ void shot_input(unsigned value) {
 
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
+#if K_DOCK
+__attribute__((section(".text.dock")))
+#endif
 __attribute__((used, noinline)) static unsigned begin(void) {
     unsigned op = B(K_PACKET);
-#if K_CENTER
-    if (LEGACY && (TX || !B(K_ROLE)) && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9)) {
-        if (R->phase != MANUAL) R->phase = CANCELLED;
+    unsigned role = B(K_ROLE);
+    int camera = role == 0 || role == 3;
+    int legacy = LEGACY;
+    if (legacy && camera && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9)) {
+        /* A dedicated shoe can assert the same physical input once for
+         * metering and again for exposure. Discarding the packet alone
+         * turns the first edge into a manual main. Keep auxiliary packets
+         * and repeated edges inside this window until B6/B7 or timeout. */
+        unsigned previous = lock();
+        unsigned phase = R->phase;
+        if (op == 0xb1 || op == 0xb2) {
+            if (phase != METERING) R->resume = phase == MANUAL ? MANUAL : CANCELLED;
+            unsigned now = W(K_CLOCK);
+            R->meter_low = now;
+            R->meter_high = now >> 16;
+            R->phase = METERING;
+        } else if (phase == METERING) {
+            if (op == 0xb6 || op == 0xb7) R->phase = R->resume;
+        } else if (phase != MANUAL) R->phase = CANCELLED;
+        unlock(previous);
         retire_preload();
         return 1;
     }
-#endif
     if (K_IT30 && K_GR) COMMITTED = 0;
-    if (op == 0xb6 && CAMERA && !LEGACY) {
+    if (op == 0xb6 && camera && !legacy) {
         unsigned previous = lock();
         R->phase = PREPARING;
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
-        R->channel = ON_CAMERA ? B(K_FEC) : B(K_CHANNEL);
+        R->channel = role == 0 ? B(K_FEC) : B(K_CHANNEL);
         R->id = B(K_ID);
 #if K_DOCK
         R->mount = profile(0);
 #endif
         R->protocol = PROTOCOL;
-        R->mode = ROUND_MODE;  /* N installs HSS bit 4 after B3. */
+        R->mode = (B(K_SHOE_MODE) & 3) | (role << 2);  /* N installs HSS bit 4 after B3. */
         if (K_IT30 && K_GR)
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
@@ -163,15 +190,15 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         /* The camera can beat a foreground update after LOW/OD changes.
          * Send only the outstanding manual rows, outside the radio driver
          * and after the edge latch is ready. Never prepare on menu input. */
-        if (TX && !MULTI && !RADIO_BLOCKED && !B(K_BUSY) && !B(K_SIGNAL))
+        if (role == 3 && !MULTI && !RADIO_BLOCKED && !B(K_BUSY) && !B(K_SIGNAL))
             CALL(K_UPDATES);
 #endif
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         if (K_DOCK && op == 0xc7) LOCAL_TAG = 0;
         R->phase = CANCELLED;
         retire_preload();
-    } else if (!CAMERA || LEGACY) {
-        R->phase = IDLE;
+    } else if (!camera || legacy) {
+        if (R->phase < MANUAL) R->phase = IDLE;
     } else if (op == 0xb1 || op == 0xb2) {
         R->phase = PREFLASH;
         retire_preload();
@@ -314,8 +341,17 @@ static int manual_ready(void) {
 void shot_contact(void) {
     unsigned previous = lock();
     unsigned phase = R->phase;
+    int legacy = LEGACY;
+    if (phase == METERING) {
+        unsigned metered = R->meter_low | ((unsigned)R->meter_high << 16);
+        if (legacy && W(K_CLOCK) - metered <= 250u) {
+            unlock(previous);
+            return;
+        }
+        R->phase = phase = R->resume;
+    }
 #if !K_DOCK
-    if (LEGACY) {
+    if (legacy) {
         LOCAL_TAG = 0;
         /* A rejected contact still retires the pending digital edge,
          * including a fast strobe installed by the previous profile. */
@@ -342,7 +378,7 @@ void shot_contact(void) {
         unlock(previous);
         return;
     }
-    if (phase == IDLE || phase == PREFLASH || !CAMERA || LEGACY || B(K_SIGNAL)) {
+    if (phase == IDLE || phase == PREFLASH || !CAMERA || legacy || B(K_SIGNAL)) {
         if (phase == PREPARING || phase == PENDING || phase == ARMED) R->phase = CANCELLED;
         unlock(previous);
         CALL(K_CONTACT);

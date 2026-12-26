@@ -161,6 +161,7 @@ def cases(d, rx):
             (a.gpio + 0x810, 1),
             (a.block, 1),
             (a.block + 2, 1),
+            (native._MODEL_SPECS[d]["rx"]["ttl_ram"] - 1, 8),
             (a.ready, 0),
             (a.mode, 0),
             (a.mode, 2),

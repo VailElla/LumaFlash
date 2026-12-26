@@ -121,8 +121,14 @@ def cases(did, image, *, protocols=(0, 1)):
             bytes([169, 10, 188, p]) in snapshot
             and bytes([169, 11, 188, 255]) in snapshot
         )
-        for high in (0, 1):
-            assert not r.feed(sync.camera_frame(r, high)) and not r.raw
+        pre = "b15002" if did in ("x3pron", "x3n", "x3c", "x3pro") else "b2500003"
+        assert not r.feed(bytes.fromhex(pre)) and not r.raw
+        assert not edge(r), (did, "meter", r.raw)
+        main = sync.camera_frame(r, 0)
+        assert not r.feed(main[:-1] + bytes([main[-1] ^ 1]))
+        assert not edge(r), (did, "bad checksum", r.raw)
+        assert not r.feed(main) and not r.raw
+        assert not r.feed(sync.camera_frame(r, 1)) and not r.raw
         for addr, val in ((groups, 1), (flags, 128), (shoot - 1, 1), (shoot, 1)):
             before = h._byte(u, addr)
             h._put(u, addr, val)

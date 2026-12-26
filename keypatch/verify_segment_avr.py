@@ -153,6 +153,7 @@ def contact(d, rx):
             (a.base + 4, 1),
             (a.shoot, 1),
             (a.shoot + 1, 1),
+            (a.sync, 8),
             (a.sync, 26),
             (a.mode, 0),
             (a.mode, 6),

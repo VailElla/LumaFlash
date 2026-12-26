@@ -17,7 +17,7 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import packed
 from families.it30pro_gr_hooks import HOOKS
-from families.shutter import GR_PREPARE
+from families.shutter import GR_PREPARE, SITES
 from targets import DEVICES, SYMBOLS as NATIVE, profile
 
 SOURCE = HERE / "groups.c"
@@ -68,6 +68,7 @@ def compile_groups(directory: Path, name, standalone=False):
         STANDALONE=int(standalone), FIRST=hw.first, NATIVE_TILES=hw.tiles, LAST_NATIVE=hw.tiles - 1,
         TOTAL_TILES=hw.tiles + 9, SHOOT_ID=hw.tiles + 2, SHOE_ID=hw.camera,
         FEC_LIMIT=18 if hw.first else 24,
+        K_CAMERA_ACCEPTED=SITES[name].accepted | 1,
         K_CHANNEL=hw.channel, K_ID=hw.id, K_TCM=hw.other_setting, K_METERED=hw.metered - 6, K_NIBBLE=int(name == "it30pros"),
     )
     (directory / "layout.h").write_text(

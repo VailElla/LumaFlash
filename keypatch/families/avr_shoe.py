@@ -102,6 +102,15 @@ BOARDS = {
 PIN = 16
 COOLDOWN = 12
 
+# Camera command byte read by the native digital main preparation.
+SHOT = {
+    "ad360iic": 0x31B2, "ad360iin": 0x3079,
+    "v860iic": 0x3362, "v860iin": 0x30DB, "v860iis": 0x2F7F,
+    "v860iif": 0x3054, "v860iio": 0x2F7B,
+    "tt685c": 0x3363, "tt685n": 0x30DC, "tt685s": 0x2D7D,
+    "tt685f": 0x2E52, "tt685o": 0x2D79,
+}
+
 
 def connect(a, ops, rom, spec, mask, state):
     d = spec["id"]
@@ -157,6 +166,9 @@ def connect(a, ops, rom, spec, mask, state):
         a.breq(a.pc + 4)
         emit(v._avr_ret())
 
+    emit(lds(24, SHOT[spec["id"]]) + v._avr_andi(24, 15) + v._avr_cpi(24, 8))
+    a.brne(a.pc + 4)
+    emit(v._avr_ret())
     require(hold, 0)
     require(b.ready, 1)
     require(b.busy, 0)

@@ -81,6 +81,7 @@ def thumb_cases(d, image):
             (q.settings + 4, 1),
             (q.field("shoot"), 1),
             (q.field("shoot") + 1, 1),
+            (q.field("shot"), 8),
             (q.field("shot"), 26),
             (q.field("modes") + 1, 0),
             (q.field("modes") + 1, 6),

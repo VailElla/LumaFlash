@@ -586,18 +586,22 @@ profile_flag: .word 0x20000034
  * entry veneers. The installer verifies their unused interiors and binds
  * all calls between pieces. */
 entry pin_irq
-    ldr r0,cfg_block
-    ldrb r0,[r0]
+    ldr r1,cfg_cooldown
+    ldrb r0,[r1,#14]
     cmp r0,#0
     bne 1f
-    ldr r1,cfg_choice
-    ldrb r1,[r1]
-    lsls r1,#27
+    ldr r2,cfg_choice
+    ldrb r2,[r2]
+    lsls r2,#27
     bpl 1f
-    ldr r1,cfg_cooldown
-    ldrb r1,[r1]
-    cmp r1,#0
+    ldrb r2,[r1]
+    cmp r2,#0
     bne 2f
+    ldr r1,cfg_meter
+    ldrb r1,[r1]
+    subs r1,#8
+    lsls r1,#28
+    beq 2f
     push {r3,lr}
 .global op_edge_check
 op_edge_check: .word 0
@@ -615,7 +619,7 @@ op_edge_check: .word 0
 3:  mov lr,r3
 2:  movs r0,#1
 1:  bx lr
-wordslot block
+wordslot meter
 wordslot choice
 wordslot cooldown
 wordslot port

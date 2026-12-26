@@ -134,7 +134,7 @@ def traces(did):
         assert c.click(shoot=True) == CENTER and not _byte(c.u, c.shoot)
         assert not c.contact_calls and not c.rf and not c.pulses
         assert c.edge(pending=0) == c.edge(level=1) == ([], [])
-        for address, invalid in ((c.busy, 1), (c.ready, 0), (c.ready, 2), (c.mode, 2), (c.mode, 17),
+        for address, invalid in ((c.ext["nttl_ttl_ram"] - 1, 8), (c.busy, 1), (c.ready, 0), (c.ready, 2), (c.mode, 2), (c.mode, 17),
                                  (c.mode + int(bool(role)), 0)):
             original = _byte(c.u, address)
             c.set(address, invalid)

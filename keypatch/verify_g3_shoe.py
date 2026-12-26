@@ -139,6 +139,7 @@ def contact(rx):
         assert not a.arm(0, "late") and not a.writes
         for addr, value in (
             (0x48000810, 1),
+            (R + 0x455, 8),
             (R + 0x402, 0),
             (R + 0x402, 17),
             (R + 0x402, 2),

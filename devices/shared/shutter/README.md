@@ -16,9 +16,31 @@ Use normal sync and manual output. On V100 turn All-Shoot off first, then select
 
 The input override runs at the native analogue/digital fork and leaves the detected shoe type intact. The original pulse qualification, local head settings and D5 09 path remain in use. Distinct manual edges within 10 ms are treated as bounce. The timer is a free-running millisecond counter. No delay is inserted before the edge. The Gr and native iT30 Pro layouts share the validated preference field. RC9 stores the manual input in the redundant upper bits of the mode byte. The other touch flashes retain the step bit and a checked two-bit tag in the last settings byte.
 
+A dedicated adapter can still present two falling edges. In manual center mode, a valid B1/B2 opens a metering interval. Ignore every edge in it, including repeats more than 10 ms apart. A valid B6 (also BA on X3), B7 cancellation or more than 250 ms without renewal ends the interval. This uses the existing camera preparation horizon. It adds no wait to an ordinary contact. The 10 ms debounce timestamp survives intervening camera packets. On the smaller controllers with a decoded shot byte, reject the metering code (low nibble 8) at the shoe input. The native camera decoder owns that byte.
+
+With no digital command or decoded state, two separate closures on a passive shoe are indistinguishable from two exposures. Check the camera's manual flash setting in this case. The guard does not infer intent from the time between shots.
+
 Changing the input clears the local TCM tag. A pending digital release cannot cross the menu switch or even an inhibited center contact. A preloaded high-speed strobe is retired by the existing expiry routine. The iT30 Pro Gr menu also blocks changes during a shot. Confirm the next fresh digital preparation separately.
 
 Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verify_it32_sync.py` and `verify_touch_contact.py` under keypatch with local images. Tests distinguish the head entry, computed duration, radio request and receiver dispatch. They cannot measure light, hot shoe electrical characteristics or the camera's shutter window.
+
+### Replaying the two edges
+
+On a local tree with the pinned images, run `python keypatch/verify_touch_contact.py --model it30pros`. This executes the camera parser, EXTI10, native manual calculation and PA1 writes in both layouts. For each camera and TX role, the metering edge and its repeat must produce no head gate or RF release. After B6 the next accepted edge must produce one PA1 set/reset pair. Only TX sends D5 09. Also check the digital path, including its intended preflash, with `python keypatch/verify_sync.py --model it30pros`.
+
+Run the following scripts under `keypatch/` without model arguments for the remaining manual input checks.
+
+| Input | Replay |
+| --- | --- |
+| iT30 Pro, V100, V480, V1 mid N | `verify_touch_contact.py` |
+| X3 and X3 Pro | `verify_trigger_contact.py` |
+| Docked and detached X5 | `verify_it32_sync.py`, `verify_x5_chain.py`, `verify_x5_center.py` |
+| X2T, XPro and XPro II | `verify_key_contact.py` |
+| X1T | `verify_segment_contact.py`, `verify_segment_avr.py` |
+| 350, V1, V1 Pro and V860 III | `verify_segment_shoe.py`, `verify_speedlite_contact.py` |
+| G1 and V860 II N G3 | `verify_avr_shoe.py`, `verify_g3_shoe.py` |
+
+The last four rows inject the decoded metering state before the physical input interrupt. They do not establish which camera and adapter combinations actually present that state or how long the camera holds it.
 
 ## X3 family
 
