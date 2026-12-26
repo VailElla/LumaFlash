@@ -33,6 +33,8 @@ FACES = {
 # repeated rows; 14 is a byte-for-byte duplicate of 2.
 ICON_ORDER = (0, 17, 7, 1, 2, 10, 9, 11, 8, 12, 4, 13, 3, 15, 5, 16, 6, 14)
 ICON_END = 0x08068538
+AD200_MENU = Face(0x08043160, 0x080492DC, 155, 0x080499D8)
+MENU_FREE = (0x08049200, AD200_MENU.records)
 
 
 def read(image, face):
@@ -70,9 +72,19 @@ def pack(glyphs, order):
 
 
 def arrange(device, image):
-    face = FACES[device]
+    return _arrange(image, FACES[device], device == "ad200proii_mask")
+
+
+def ad200(image):
+    _, icons = arrange("ad200proii_mask", image)
+    gap, labels = _arrange(image, AD200_MENU, False)
+    if gap != MENU_FREE:
+        raise ValueError("Unexpected AD200 menu bank size")
+    return icons + labels
+
+
+def _arrange(image, face, icons):
     glyphs = read(image, face)
-    icons = device == "ad200proii_mask"
     pixels, offsets = pack(glyphs, ICON_ORDER if icons else range(len(glyphs)))
     address = face.records - len(pixels) if icons else face.bitmap
     if icons:

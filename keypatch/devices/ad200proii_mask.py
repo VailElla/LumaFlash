@@ -3388,8 +3388,7 @@ def apply(data: bytes, key: int, full: bool = True, options: dict | None = None)
     patches, _ = _build_all_patches(key, opts)
     if hashlib.sha256(data).hexdigest() != IMAGE_SHA256:
         raise ValueError("AD200 Pro II image mismatch")
-    _, icons = proii_fonts.arrange("ad200proii_mask", data)
-    patches.extend(icons)
+    patches.extend(proii_fonts.ad200(data))
     _check(data, patches)
 
     out = bytearray(data)
@@ -4567,6 +4566,14 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
     check(fingerprint == "0a10f6899669caf16c8bae87a7b96160855fa2d627e71b942b4a1b770c953f18",
           "LVGL U+E697..E6A8 18 个图标逐像素与输入一致")
 
+    menu = proii_fonts.read(patched, proii_fonts.AD200_MENU)
+    menu_digest = hashlib.sha256(b"".join(
+        struct.pack("<HBBbb", advance, w, h, x, y) + pixels
+        for advance, w, h, x, y, pixels in menu
+    )).hexdigest()
+    check(menu_digest == "c32af9080b64dc6c9cd675707fd21f5693018b8305f56648a433c439017f4c80",
+          "LVGL 菜单 155 个字形逐像素与输入一致")
+
     orig = None
     try:
         orig = _original()
@@ -4589,10 +4596,10 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
               and patched[_off(0x080371B2):_off(0x080371D6)] == orig[_off(0x080371B2):_off(0x080371D6)]
               and patched[_off(0x08039FA4):_off(0x08039FAE)] == orig[_off(0x08039FA4):_off(0x08039FAE)],
               "原版 Mask 蒙版状态栏与逻辑 100% 保持原版（未占用）")
-        _, icons = proii_fonts.arrange("ad200proii_mask", orig)
+        icons = proii_fonts.ad200(orig)
         patches.extend(icons)
         check(all(patched[_off(addr):_off(addr) + len(data)] == data for addr, data, _ in icons),
-              "指示图标与程序区隔离")
+              "指示图标和菜单字形与程序区隔离")
         diff = {i for i in range(ORIGINAL_SIZE) if patched[i] != orig[i]}
         allowed: set[int] = set()
         for va, b, _ in patches:
