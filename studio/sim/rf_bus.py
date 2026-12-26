@@ -223,11 +223,9 @@ class VirtualRFBus:
                 "rx_anti_replay": rx_ar,
             }
 
-            physical = (hasattr(rx, "radio_state") and rx.radio_state()["pairing_mode"] == "physical_only")
-            if rx.muted or rx.kind == "trigger" or physical:
+            if rx.muted or rx.kind == "trigger":
                 c_muted += 1
-                reason = ("旧板物理层模式未仿真" if physical else
-                          "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)")
+                reason = "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)"
                 deliveries.append({
                     **base_entry,
                     "status": "muted",

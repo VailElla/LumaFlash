@@ -2,7 +2,7 @@
 """Godox X1R-N (G1) V22（Godox G1 `.fri` / ATxmega AVR）—— 私有密钥补丁模块。
 
 利用重复 EEPROM 复位函数去重腾出的 78 B 原位代码洞，新增运行期 `CH + GR` 组合键密钥开关（SRAM `0x2237` + `EEPROM[6]` 持久化），绝不占用 CH/GR/ID。
-输入与输出均为原版 Godox G1 `.fri` 容器格式（`container_builtin=True`，原位同长度，自动重算
+输入与输出均为原版 Godox G1 `.fri` 容器格式（`container_builtin=True`，AR 版追加接收代码，自动重算
 Intel HEX 行校验和与头部 MD5）。详细逆向证据见 `devices/x1rn_g1/README.md`。
 """
 from __future__ import annotations
@@ -93,7 +93,14 @@ SPEC = {
         "test_id_orig_hex": '69c0',
     },
     "ar_ext": {
-        "tier": "phy_only",
+        "tier": "full_speck12",
+        "sram_base": 0x223A,
+        "wreg_hdr_orig": "cf93df93",
+        "rx_buffer": 0x2231,
+        "rx_calls": ((0x2ECA, 1), (0x2F2E, 1), (0x2FE8, 4)),
+        "rx_fifo_addr": 0x2840,
+        "rx_fifo_orig": "462fbc018fefd1ce",
+        "read_burst_fn": 0x25EA,
         "ch_ram": 0x216C,
         "set_ch_addr": 0x029FE,
         "set_ch_body_start": 0x02A0A,

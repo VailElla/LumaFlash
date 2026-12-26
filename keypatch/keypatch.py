@@ -148,7 +148,7 @@ def _patch_one(device_id: str, key_text: str, out_dir: str,
     # 输出长度以 DEVICE["out_size"] 声明为准：未声明时默认 = 原版长度（强制等长）；
     # 声明了 out_size 的设备（如 AD100 Pro II）允许按声明值延长镜像（尾部 0xFF，
     # 已真机验证可刷、可回刷原版）。
-    common.validate_patch_output(info, src, patched)
+    common.validate_patch_output(info, src, patched, options=norm_opts)
     name, cname = common.format_output_names(info, key, norm_opts, sec_meta["fingerprint"])
     if not quiet:
         print("\n== %s (%s)" % (info.get("name", device_id), device_id))

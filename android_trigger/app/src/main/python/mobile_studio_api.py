@@ -196,7 +196,7 @@ def generate_firmware(
         key = common.validate_key(int(key16))
         with antireplay.ar_secret_context(ar_norm):
             patched, patch_log = common.call_with_options(mod.apply, src, key, options=norm or None)
-        common.validate_patch_output(info, src, patched)
+        common.validate_patch_output(info, src, patched, options=norm)
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 

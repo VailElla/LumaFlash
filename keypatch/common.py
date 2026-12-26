@@ -358,9 +358,11 @@ def checked_source(info: dict, data: bytes | None = None) -> bytes:
     return data
 
 
-def validate_patch_output(info: dict, src: bytes, patched: bytes) -> None:
+def validate_patch_output(info: dict, src: bytes, patched: bytes, *, options: dict | None = None) -> None:
     """所有生成路径都检查长度及原生 G3 容器，不依赖可选的离线模拟器。"""
     expected = info.get("out_size", len(src))
+    if "out_size_no_ar" in info and not normalize_options(info, options)["anti_replay"]:
+        expected = info["out_size_no_ar"]
     if len(patched) != expected:
         raise PatchError("%s 输出固件长度 %d 与期望 %d 不符（原版 %d）"
                          % (info["id"], len(patched), expected, len(src)))
