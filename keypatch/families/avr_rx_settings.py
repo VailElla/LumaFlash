@@ -48,12 +48,16 @@ def persistence(a, ops, rom, fe, state, slot=4, allowed=15):
         if key != "save":
             if slot == 4:
                 out(v._avr_sts(_window(state, False), 1))
-            for i in range(12):
+            for i in range(13 if allowed == 31 else 12):
                 out(v._avr_sts(state + i, 1))
         out(v._avr_push(16))
         if key == "load":
             read(slot)
-            out(v._avr_mov(16, 24) + v._avr_andi(24, 0xF0) + v._avr_cpi(24, 0xA0))
+            out(
+                v._avr_mov(16, 24)
+                + v._avr_andi(24, 0xE0 if allowed == 31 else 0xF0)
+                + v._avr_cpi(24, 0xA0)
+            )
             a.brne("previous")
             read(slot + 1)
             out(v._avr_com(24) + v._avr_cp(24, 16))

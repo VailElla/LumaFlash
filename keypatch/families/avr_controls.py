@@ -7,6 +7,7 @@ import struct
 from common import normalize_options
 
 from families import avr_direct as ev
+from families import avr_shoe
 from families import g1_fri as v
 from families import panel_fri as container
 from families.avr_rx_settings import branch, persistence, position, receiver
@@ -15,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 2304
+SIZE = 3072
 LIMIT = 0x20000
 
 
@@ -62,7 +63,7 @@ def rows(mask):
             (OD, "OD", "OFF", "ON"),
         )
         if mask & row[0]
-    ]
+    ] + [(avr_shoe.PIN, "PIN", "OFF", "ON")]
 
 
 # Unused upper bits in the W and X glyphs differ across the small LCDs.
@@ -447,13 +448,14 @@ def program(spec, rom, mask):
     state = settings(spec)
     a = v._AvrAsm(len(rom))
     ops = {}
-    persistence(a, ops, rom, e, state)
+    persistence(a, ops, rom, e, state, allowed=31)
     _menu(a, ops, rom, spec, mask)
     site = e["rf_match"] + (10 if spec["id"][-1] in "sof" else 8)
     receiver(a, ops, rom, spec, mask, site, state)
     _transmit(a, ops, rom, spec, mask)
     _dial(a, ops, rom, spec, mask)
     _small_display(a, ops, rom, spec, mask)
+    avr_shoe.connect(a, ops, rom, spec, mask, state)
     return a.link(), ops
 
 

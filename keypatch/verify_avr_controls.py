@@ -191,7 +191,7 @@ class G1Controls(unittest.TestCase):
             )
             self.assertEqual(
                 [r[0] for r in panel.rows(mask)],
-                [bit for bit in (1, 2, 4, 8) if bit & mask],
+                [bit for bit in (1, 2, 4, 8) if bit & mask] + [16],
             )
 
     def test_overlay_and_restore(self):
@@ -256,7 +256,7 @@ class G1Controls(unittest.TestCase):
                 b = Bench(d)
                 b.journal = {(1, 0): 1, (1, 1): 13, (1, 3): 1}
                 self.assertEqual(b.storage("load"), 0)
-                for mask in range(16):
+                for mask in range(32):
                     b.r[b.state] = mask
                     b.storage("save")
                     valid = dict(b.journal)
