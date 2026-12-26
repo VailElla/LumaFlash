@@ -1885,7 +1885,7 @@ def _build_p0_cave_code(
         a.emit16(0x2A00 | max_idx)
         a.bcc(9, "rf_clr")           # bls rf_clr (0..max_idx)
         a.emit16(0x2AFF)
-        a.bcc(0, "rf_st")            # beq rf_st (0xFF 保留组关闭且不改 OD)
+        a.bcc(0, "rf_clr")           # OFF keeps its sentinel and clears the old OD request
         a.emit16(0x2200 | max_idx)
         a.label("rf_clr")
         a.emit16(0x2400)
@@ -4859,14 +4859,14 @@ def verify_dotmatrix_and_extended(
             and _uc_step_all(1, 10, [1, 1, 0, 0], [max_idx, max_idx, 0, 0], 0) == ([max_idx, max_idx, 0, 0], 0)
         )
 
-        # 3) RF 0xA9 Slave RX: 0xFE -> (0x00, OD=1) 1.1/1! 0x00..max_idx -> OD=0! 0xFF -> 保留 OD!
+        # 3) RF 0xA9 Slave RX: 0xFE -> (0x00, OD=1) 1.1/1! 0x00..max_idx -> OD=0! 0xFF -> 关组并清除 OD
         rf0, rf1 = sites["rf_sites"]
         rf_fe_ok = (
             _uc_rf(rf0, sites["rf0_exit"], 0xFE, init_od=0) == (0x00, 1)
             and _uc_rf(rf0, sites["rf0_exit"], 0x00, init_od=1) == (0x00, 0)
             and _uc_rf(rf0, sites["rf0_exit"], 0x0A, init_od=1) == (0x0A, 0)
             and _uc_rf(rf0, sites["rf0_exit"], 0x64, init_od=1) == (max_idx, 0)
-            and _uc_rf(rf0, sites["rf0_exit"], 0xFF, init_od=1) == (0xFF, 1)
+            and _uc_rf(rf0, sites["rf0_exit"], 0xFF, init_od=1) == (0xFF, 0)
             # rf1 (cmd=0xBD RPT/副通道) 收到普通功率时绝不能清零主通道 OD11!
             and _uc_rf(rf1, rf1 + 14, 0x28, init_od=1) == (0x28, 1)
             and _uc_rf(rf1, rf1 + 14, 0x64, init_od=1) == (max_idx, 1)

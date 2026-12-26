@@ -299,8 +299,9 @@ class SpeedlightMenu(unittest.TestCase):
                 # Follow an actual M row through FE, OFF and a normal update.
                 # A latched OD bit is not proof that the driver fired.
                 u.mem_write(ext["sa_gmode"], b"\x01" * 5)
-                for code, value, flag in ((0, 0, 0), (254, 0, od), (255, 255, od),
-                                          (17, 17, 0), (131, 255, 0)):
+                for code, value, flag in ((0, 0, 0), (254, 0, od), (255, 255, 0),
+                                          (254, 0, od), (131, 255, 0), (0, 0, 0),
+                                          (254, 0, od), (17, 17, 0)):
                     call(u, ext["rx_a9"], 10, 188, code)
                     self.assertEqual(u.mem_read(ext["sa_gpwr"], 1)[0], value)
                     self.assertEqual(u.mem_read(family._OD11_FLAG_ADDR, 1)[0], flag)
