@@ -1,0 +1,230 @@
+"""Execute the Test5 radio, standby and resume paths against the pinned image."""
+
+import unittest
+
+import antireplay
+from devices import it32r
+from families import cm4_proii as cm
+from unicorn.arm_const import (
+    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R4,
+    UC_ARM_REG_R6, UC_ARM_REG_SP,
+)
+from verify_it32_panel import Board, F, R, cold, get, pair, put, sector
+
+PREF = cm.EXT_RAM_BASE + 0x19
+TIMER = 0x1000F90C
+STANDBY = TIMER + 4
+KEY = 0x5261
+
+
+def board():
+    return cold(Board("it32r", pair("it32r")[1]))
+
+
+def idle(q, interval=1):
+    u = q.u
+    for offset, value in (
+        (0x828, 3), (0xD5, 5), (0x1575, interval), (0xD4, 4), (0x1574, 0),
+        (0xD6, 6), (0x1576, 1), (0xB75, 0), (0x112, 0), (0x9EC, 0),
+        (0xA6, 0), (0xA1, 0),
+    ):
+        put(u, R + offset, value)
+    put(u, 0x40020810, 0xFFFF, 4)
+    put(u, 0x40021C10, 1, 4)
+    put(u, TIMER - 1, interval)
+
+
+class Radio(unittest.TestCase):
+    def test_preference_save_reboot_and_reset(self):
+        for od in (0, 1):
+            q = board()
+            u = q.u
+            self.assertEqual(get(u, PREF), 0)
+            for x in ([270, 220] if od else [220]):
+                for pressed in (1, 0):
+                    q.call(F + 0xA6DB4, x, 14, pressed)
+            self.assertEqual(get(u, PREF), 1)
+            put(u, R + 0x820, 1)
+            q.call(F + 0x1FEDC)
+            restored = cold(Board("it32r", pair("it32r")[1]), sector(q))
+            self.assertEqual(get(restored.u, PREF), 1)
+            self.assertEqual(get(restored.u, R + 0x1FD81), 0x4A if od else 0xB4)
+            restored.call(F + 0xD32C, count=4000000)
+            self.assertEqual(get(restored.u, PREF), 0)
+            self.assertEqual(get(cold(Board("it32r", pair("it32r")[1]), sector(restored)).u, PREF), 0)
+
+    def test_fifo_and_slot(self):
+        for slot in range(4):
+            source = cm._resolve_original(it32r.DEVICE)
+            if not source:
+                self.skipTest("Local iT32R image required")
+            image = it32r.apply(source, KEY, {"tx_id": str(slot)})[0]
+            q = cold(Board("it32r", image))
+            u = q.u
+            put(u, R + 0x829, 10)
+            put(u, R + 0x82B, 37)
+            for pc in (0x224E0, 0x3E4EC, 0x3D926, 0xAA050, 0xAA24C, 0xAA356):
+                q.stub(F + pc, lambda *_: 0)
+            fifo, waits = [], []
+            q.stub(F + 0x3E468, lambda x, *_: fifo.append(x & 255))
+            q.stub(F + 0x36BE0, lambda x, *_: waits.append(x))
+            counter = 0
+            for mode in (1, 2, 0):
+                put(u, cm.EXT_RAM_KEY_MODE, mode)
+                for entry, data, delay in (
+                    (0x30B40, b"\xa9\x0a\xbc\x32", 600),
+                    (0x30BB0, b"\xa9\x0a\xbc\x32", 520),
+                    (0x30D1C, b"\xd5\x19", 500),
+                ):
+                    fifo.clear()
+                    waits.clear()
+                    u.mem_write(R + 0x863, data)
+                    q.call(F + entry)
+                    if mode == 2:
+                        counter += 1
+                        data = antireplay.pack_secure_frame(
+                            KEY, data.ljust(4, b"\0"), counter, tx_id=slot, channel=11, rf_id=37)
+                    self.assertEqual(bytes(fifo), b"\x7f" + data + b"\x35\x3b")
+                    self.assertEqual(waits[-1], 1200 if mode == 2 else delay)
+
+    def test_four_byte_echo_guard(self):
+        q = board()
+        u = q.u
+        q.stub(q.s.strobe, lambda *_: None)
+        u.mem_write(R + 0x863, b"\xa9\x0a\xbc\x32")
+        put(u, q.sp + 12, F + 0xA5165, 4)
+        u.mem_write(q.sp + 16, b"\xcc" * 12)
+        for i in range(12):
+            u.reg_write(UC_ARM_REG_R4, i)
+            u.reg_write(UC_ARM_REG_R6, 12)
+            u.reg_write(UC_ARM_REG_SP, q.sp)
+            u.emu_start(F + 0x30B5B, F + 0x30B5E, count=100)
+            self.assertEqual(u.reg_read(UC_ARM_REG_PC), F + 0x30B5E)
+        self.assertEqual(bytes(u.mem_read(q.sp + 16, 12)), b"\xa9\x0a\xbc\x32" + b"\xcc" * 8)
+
+    def test_no_ar_build(self):
+        source = cm._resolve_original(it32r.DEVICE)
+        if not source:
+            self.skipTest("Local iT32R image required")
+        opts = {"anti_replay": False}
+        image = it32r.apply(source, KEY, opts)[0]
+        q = cold(Board("it32r", image))
+        put(q.u, 0x1000FB04, 7)
+        q.call(F + 0xA80FC, 1, 0)
+        self.assertEqual(get(q.u, 0x1000FB04), 0)
+        self.assertTrue(all(ok for ok, _ in it32r.verify(image, KEY, opts)))
+
+
+class Sleep(unittest.TestCase):
+    def test_timers_and_role_gates(self):
+        q = board()
+        u = q.u
+        for selector in range(5):
+            idle(q, selector)
+            put(u, TIMER, max(0, selector * 90000 - 1), 4)
+            self.assertEqual(q.call(F + 0xA9A3C), 0)
+            q.call(F + 0xA43B0)
+            self.assertEqual(q.call(F + 0xA9A3C), int(selector != 0))
+            self.assertEqual(get(u, TIMER, 4), 0)
+        for setting, threshold in ((1, 4749), (2, 6249), (3, 9249)):
+            for role in (0, 3, 4):
+                idle(q)
+                put(u, R + 0x828, role)
+                put(u, R + 0x1576, setting)
+                put(u, R + 0xB72, 0)
+                put(u, STANDBY, threshold - 1, 2)
+                self.assertEqual(q.call(F + 0xA5DBC), 0)
+                q.call(F + 0xA43B0)
+                self.assertEqual(q.call(F + 0xA5DBC), int(role != 4))
+        for offset in (0x1574, 0x112):
+            idle(q)
+            put(u, R + 0xB72, 0)
+            put(u, R + offset, 1)
+            put(u, STANDBY, 10000, 2)
+            self.assertEqual(q.call(F + 0xA5DBC), 0)
+
+    def test_maintenance_does_not_extend_auto_off(self):
+        q = board()
+        idle(q)
+        power = []
+        q.stub(F + 0x229E8, lambda *_: power.append(True))
+        put(q.u, TIMER, 89900, 4)
+        for alarm, remaining in ((0, 89900), (1, 89950), (1, 0)):
+            put(q.u, R + 0xAC2, alarm, 2)
+            q.call(F + 0xA90DC)
+            self.assertEqual(get(q.u, TIMER, 4), remaining)
+        self.assertEqual(power, [True])
+
+    def test_stop_and_resume(self):
+        for source in ("button", "usb", "touch", "rtc", "invalid_touch"):
+            with self.subTest(source=source):
+                self.replay(source)
+
+    def replay(self, source):
+        q = board()
+        idle(q)
+        u = q.u
+        u.mem_map(0xE000E000, 0x1000)
+        put(u, R + 0x1650, 0x40003000, 4)
+        put(u, TIMER, 80000, 4)
+        put(u, STANDBY, 4748, 2)
+        put(u, PREF, 1)
+        put(u, cm.EXT_RAM_KEY_MODE, 2)
+        put(u, cm.EXT_RAM_AR_SYNCED, 2)
+        put(u, cm.EXT_RAM_AR_TX_CTR, 199, 4)
+        put(u, cm.EXT_RAM_AR_LAST_CTR, 117, 4)
+        q.call(F + 0xA43B0)
+        # Bypass foreground housekeeping, hardware shutdown, clock and panel
+        # drivers. Keep the actual gate, STOP, wake discriminator and return.
+        for site in (
+            0x2F180, 0x18864, 0x3B98C, 0x3B980, 0x30988, 0x403B0, 0x1F180,
+            0x16B80, 0x1F8F4, 0xAA1E0, 0x579E4, 0x2F7BE, 0x2ED70, 0x142EC,
+            0x27764, 0x3FE70, 0xAA434, 0x36BE0, 0x1A704, 0x2F7C4, 0x3FFF0,
+            0x27766, 0x2ED6E, 0x30EF0, 0x1E598, 0x42EDC, 0x42F6C, 0x4E43C,
+            0x1F198, 0x579A4, 0x2F7BC, 0xAA1FC, 0x15604, 0x2D34C,
+        ):
+            q.stub(F + site, lambda *_: 0)
+
+        def touch(_, __, addr, size):
+            put(u, addr, 0, size)
+            put(u, addr + 2, 1 if source == "touch" else 3)
+            return 0
+
+        q.stub(F + 0x3EDE4, touch)
+        u.reg_write(UC_ARM_REG_SP, q.sp)
+        u.reg_write(UC_ARM_REG_LR, q.end | 1)
+        pc = F + 0x2EE18
+        events = [source, "button"] if source in ("rtc", "invalid_touch") else [source]
+        for event in events:
+            u.emu_start(pc | 1, q.end, count=50000)
+            pc = u.reg_read(UC_ARM_REG_PC)
+            self.assertEqual(pc, F + 0x1A41C)  # instruction following WFI
+            self.assertTrue(get(u, 0xE000ED10, 4) & 4)
+            if event == "button":
+                if source == "rtc":
+                    self.assertEqual(get(u, TIMER, 4), 80051)
+                put(u, 0x40020810, 0xFFFD, 4)
+            elif event == "usb":
+                put(u, 0x40021C10, 0, 4)
+            elif event == "rtc":
+                put(u, R + 0xAC2, 1, 2)
+                put(u, R + 0xAF5, 1)
+            else:
+                put(u, 0x1000F907, 1)
+        u.emu_start(pc | 1, q.end, count=50000)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), q.end)
+        self.assertEqual(u.reg_read(UC_ARM_REG_SP), q.sp)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PRIMASK), 0)
+        self.assertFalse(get(u, 0xE000ED10, 4) & 4)
+        self.assertEqual(get(u, TIMER, 4), 0)
+        self.assertEqual(get(u, STANDBY, 2), 0)
+        self.assertEqual(get(u, cm.EXT_RAM_AR_SYNCED), 255)
+        self.assertEqual(get(u, cm.EXT_RAM_AR_TX_CTR, 4), 199)
+        self.assertEqual(get(u, cm.EXT_RAM_AR_LAST_CTR, 4), 117)
+        self.assertEqual(get(u, PREF), 1)
+        if source != "usb":
+            self.assertEqual(get(u, R + 0xAB9), 0xA7)
+
+
+if __name__ == "__main__":
+    unittest.main()

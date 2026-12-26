@@ -8,12 +8,12 @@ import feature_catalog as catalog
 
 import devices
 
-TARGETS = sorted(catalog.TX - {"it32r"})
+TARGETS = sorted(catalog.TX)
 
 
 class TransmitterNumbers(unittest.TestCase):
     def test_registry(self):
-        self.assertEqual(len(TARGETS), 97)
+        self.assertEqual(len(TARGETS), 98)
         self.assertEqual(
             TARGETS,
             sorted(
@@ -30,7 +30,7 @@ class TransmitterNumbers(unittest.TestCase):
                 self.assertEqual(common.normalize_options(info)["tx_id"], "0")
                 with self.assertRaises(common.PatchError):
                     common.normalize_options(info, {"tx_id": "4"})
-        for name in ("luxmaster", "ad600", "ad600m", "x1rc_g1", "it32r"):
+        for name in ("luxmaster", "ad600", "ad600m", "x1rc_g1"):
             self.assertNotIn(
                 "tx_id", common.normalize_options(devices.load(name).DEVICE)
             )

@@ -169,7 +169,7 @@ class Wireless(unittest.TestCase):
         self.assertTrue(n.is_anti_replay_active())
 
     def test_legacy_radio_limits(self):
-        for did in ("it32r", "ad100proii"):
+        for did in ("ad100proii",):
             n = node(did)
             with self.assertRaises(ValueError):
                 n.configure({"anti_replay": True})

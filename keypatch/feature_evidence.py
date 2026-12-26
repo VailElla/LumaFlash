@@ -57,11 +57,11 @@ FEATURES = {
     "A10": ("实验上限", _assessment(_RADIO, _LIMIT, (c.USB_TRIGGER | c.X3_PRO | _LOW, _COND))),
     "A11": ("低档转发", _assessment(c.RELAY, _BASE, (c.G1_RELAY, "接收专项"))),
     "A12": ("KEY 切换", _assessment(c.ALL, _BASE)),
-    "A13": ("AR 设置", _assessment(c.ALL, _BASE, (_X5R, _LIMIT), (c.G1_RELAY, "部分覆盖"))),
+    "A13": ("AR 设置", _assessment(c.ALL, _BASE, (_X5R, _SOFT), (c.G1_RELAY, "部分覆盖"))),
     "A14": ("TCM 基础", _assessment(_TX, _CHECK, (c.IT30, _COND),
                                  (_LIST | c.XPRO_II | c.V480 | c.V100 | _X5R | {"xpros"}, _BASE))),
     "B01": ("单拍和群拍", _assessment(_TX, _BASE)),
-    "B02": ("机位编号", _assessment(_TX, _BASE, (c.DOT | c.AVR | c.V480 | c.V100, _SOFT), (_X5R, _LIMIT))),
+    "B02": ("机位编号", _assessment(_TX, _BASE, (c.DOT | c.AVR | c.V480 | c.V100, _SOFT), (_X5R, _SOFT))),
     "B03": ("16 组地址", _assessment(c.ALL, _BASE, ({"ad600bm_g3"}, "手动灯专项"),
                                 ({"ad600bmii", "p2400"}, _PROOF), ({"v860iin_g3"}, _BOUND),
                                 ({"x1tf", "x1to"}, _LIMIT))),
@@ -95,7 +95,7 @@ FEATURES = {
     "C11": ("信息页电量", _assessment(c.TRIGGERS, _CHECK, (c.X3, _BASE), (c.X3_PRO, _SOFT))),
     "C12": ("频道扫描", _assessment(c.TRIGGERS, _CHECK, (c.X3, _SOFT), (c.X3_PRO, _BASE))),
     "C13": ("触控构建项", _assessment(c.TOUCH - {"luxmaster"}, _BASE, (_X5R, _BOUND))),
-    "C14": ("休眠联动", _assessment(c.X5, _CHECK, ({"it32"}, _BASE), (_X5R, "部分覆盖"))),
+    "C14": ("休眠联动", _assessment(c.X5, _CHECK, ({"it32"}, _BASE), (_X5R, _SOFT))),
 }
 
 

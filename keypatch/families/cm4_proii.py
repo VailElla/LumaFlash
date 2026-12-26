@@ -4643,6 +4643,618 @@ def _build_it_sony_guard(
     return sg_blob, sg_syms, sg_patches
 
 
+def _emit_it_radio(a, spec, ext, key, tx_id, tx_extra):
+    k128 = struct.pack("<4I", *antireplay.derive_master_key_128(key))
+    fdelta = antireplay.derive_cc2500_freq_delta(key)
+    speck_code = antireplay.emit_speck64_128_thumb1()
+
+    a.align(4)
+    a.label("ar_speck_fn")
+    a.raw(speck_code)
+    a.align(4)
+    a.label("ar_k128")
+    a.raw(k128)
+
+    # 6a) write_reg 入口拦截: KEY_MODE==2 时 PKTLEN(4/1)->12, PKTCTRL0|=0x40
+    a.label("cave_ar_wr")
+    a.ldr_lit(3, EXT_RAM_KEY_MODE)
+    a.ldrb_i(3, 3, 0)
+    a.cmp_i(3, 2)
+    a.bcc16("ne", "awr_go")
+    a.cmp_i(0, 0x06)
+    a.bcc16("ne", "awr_c8")
+    a.cmp_i(1, 4)
+    a.bcc16("eq", "awr_set12")
+    a.cmp_i(1, 1)
+    a.bcc16("ne", "awr_go")
+    a.label("awr_set12")
+    a.movs(1, antireplay.SECURE_PKTLEN)
+    a.b16("awr_go")
+    a.label("awr_c8")
+    a.cmp_i(0, 0x08)
+    a.bcc16("ne", "awr_c13")
+    a.orr_i(1, 1, antireplay.CC2500_WHITE_DATA_BIT)
+    a.b16("awr_go")
+    a.label("awr_c13")
+    a.cmp_i(0, 0x13)
+    a.bcc16("ne", "awr_go")
+    a.movs(1, 0x42)                     # 8B 前导（与 TT685/AD200/X3/V100 统一物理层反制）
+    a.label("awr_go")
+    a.raw(bytes.fromhex("73b50446"))    # displaced: push {r0,r1,r4,r5,r6,lr}; mov r4, r0
+    a.b(spec.write_reg + 4)
+
+    # 6b) set_ch 24 位密钥频偏注入（r4 = ch 0..31）
+    a.label("cave_ar_setch")
+    a.push([5, 6], lr=True)
+    a.ldr_lit(5, ext.ftbl_f2)
+    a.ldrb_idx(6, 5, 4)
+    a.lsls_i(6, 6, 16)
+    a.ldr_lit(5, ext.ftbl_f1)
+    a.ldrb_idx(1, 5, 4)
+    a.orr_lsl(6, 6, 1, 8)
+    a.ldr_lit(5, ext.ftbl_f0)
+    a.ldrb_idx(1, 5, 4)
+    a.orrs_r(6, 1)
+    a.ldr_lit(0, EXT_RAM_KEY_MODE)
+    a.ldrb_i(0, 0, 0)
+    a.cmp_i(0, 2)
+    a.bcc16("ne", "iasc_wr")
+    a.ldr_lit(1, fdelta & 0xFFFFFFFF)
+    a.adds_r(6, 6, 1)
+    a.label("iasc_wr")
+    a.lsrs_i(1, 6, 16)
+    a.uxtb(1, 1)
+    a.movs(0, 0x0D)
+    a.bl(spec.write_reg)
+    a.lsrs_i(1, 6, 8)
+    a.uxtb(1, 1)
+    a.movs(0, 0x0E)
+    a.bl(spec.write_reg)
+    a.uxtb(1, 6)
+    a.movs(0, 0x0F)
+    a.bl(spec.write_reg)
+    a.pop([5, 6], pc=True)
+
+    # 6c) poll_tx / poll_rx 即时同步 CC2500（0 <-> 1 <-> 2 切换毫秒级写入 PKTLEN/PKTCTRL0/FREQ/SYNC）
+    a.label("cave_it_poll")
+    a.push([2, 3, 4], lr=True)
+    a.ldr_lit(4, EXT_RAM_BASE)
+    if spec.device_id == "it32r":
+        # KEY remains the native two-state setting. AR is a separate
+        # preference, dormant while KEY is off.
+        a.ldr_lit(2, spec.dist_idx_addr)
+        a.ldrb_i(3, 2, 0)
+        a.ldr_lit(2, spec.settings_addr)
+        a.ldrb_idx(3, 2, 3)
+        a.cmp_i(3, 0)
+        a.bcc16("eq", "cip_mode")
+        a.ldrb_i(3, 4, 0x19)
+        a.adds_i(3, 1)
+        a.label("cip_mode")
+        a.strb_i(3, 4, 0x18)
+    else:
+        a.ldrb_i(3, 4, 0x18)
+    a.ldrb_i(2, 4, 0x0E)                # synced = EXT_RAM_AR_SYNCED
+    a.cmp_r(3, 2)
+    a.bcc16("eq", "cip_steady")
+    a.strb_i(3, 4, 0x0E)
+    if spec.device_id == "it32r":
+        # Discard a short pre-arm left over from the previous mode.
+        a.movs(2, 0)
+        a.strb_i(2, spec.poll_base_reg, 0x18)
+    a.movs(1, antireplay.SECURE_PKTLEN)
+    a.cmp_i(3, 2)
+    a.bcc16("eq", "cip_w6")
+    a.movs(1, 4)
+    a.label("cip_w6")
+    a.movs(0, 0x06)
+    a.bl(spec.write_reg)
+    a.movs(1, 0x00)                     # write_reg 钩子在 mode==2 自动 |= 0x40
+    a.movs(0, 0x08)
+    a.bl(spec.write_reg)
+    a.movs(1, 0x22)                     # write_reg 钩子在 mode==2 自动改为 0x42 (8B 前导)
+    a.movs(0, 0x13)
+    a.bl(spec.write_reg)
+    a.ldrb_i(0, spec.poll_base_reg, 1)  # ch_0based = [rf_state+1]
+    a.bl(ext.set_ch_va)
+    a.ldrb_i(3, 4, 0x18)                # 重新加载 KEY_MODE (r3 为调用方保存寄存器)
+    a.ldrb_i(0, spec.poll_base_reg, 3)  # id
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "cip_force")
+    a.adds_i(0, 0x80)
+    a.label("cip_force")
+    a.movs(1, 0xFF)                     # 强制与 cache 不等 -> 原版立刻调 s2.fn 刷新 SYNC!
+    a.pop([2, 3, 4], pc=True)
+    a.label("cip_steady")
+    a.ldrb_i(1, spec.poll_base_reg, spec.poll_cache_off)
+    a.ldrb_i(0, spec.poll_base_reg, 3)
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "cip_ret")
+    a.adds_i(0, 0x80)
+    a.label("cip_ret")
+    a.pop([2, 3, 4], pc=True)
+
+    # 6d) 0x1A 盲闪旁路拦截（KEY_MODE==2 时禁用 1 B 盲闪）
+    a.label("cave_ar_1a")
+    a.ldrb_i(0, 7, 0)
+    a.push([1], lr=False)
+    a.ldr_lit(1, EXT_RAM_KEY_MODE)
+    a.ldrb_i(1, 1, 0)
+    a.cmp_i(1, 2)
+    a.bcc16("ne", "a1a_ok")
+    a.movs(0, 0)
+    a.label("a1a_ok")
+    a.pop([1], pc=False)
+    a.cmp_i(0, 0x1A)
+    a.bx_lr()
+
+    # 6e) RX 读 FIFO + 12 B SPECK-64/128 解密/MAC/W=4096/KeeLoq/ATK（r6 = rx_buf）
+    a.label("cave_ar_rx_burst")
+    a.push([4, 5, 7], lr=True)
+    a.ldr_lit(5, EXT_RAM_BASE)
+    a.ldrb_i(0, 5, 0x18)
+    a.cmp_i(0, 2)
+    a.bcc16("eq", "iarx_sec")
+    # 非抗重放: 原版 4 字节读取
+    a.movs(4, 0)
+    a.label("iarx_4l")
+    a.bl(ext.spi_rx_va)
+    a.strb_idx(0, 6, 4)
+    a.adds_i(4, 1)
+    a.cmp_i(4, 4)
+    a.bcc16("lo", "iarx_4l")
+    a.pop([4, 5, 7], pc=True)
+
+    a.label("iarx_sec")
+    # 读取 12 字节到 EXT_RAM_AR_RXBUF
+    a.movs(4, 0)
+    a.label("iarx_12l")
+    a.bl(ext.spi_rx_va)
+    a.adds_i(4, 0x40)
+    a.strb_idx(0, 5, 4)
+    a.subs_i(4, 0x3F)
+    a.cmp_i(4, antireplay.SECURE_PKTLEN)
+    a.bcc16("lo", "iarx_12l")
+    a.sub_sp(16)                        # [sp+0..7]=blk, [sp+8]=ks_hi, [sp+12]=ks_lo
+    a.ldr_i(7, 5, 0x40)                 # c_word
+    a.ldr_i(4, 5, 0x44)                 # (meta<<24)|ctr24
+    a.ror_i(2, 4, 24)                   # x1 = (ctr24<<8)|meta
+    a.ldr_lit(3, spec.rf_state_addr)
+    a.ldrb_i(0, 3, 1)                   # ch_0based
+    a.adds_i(0, 1)                      # channel_1based (1..32)
+    a.ldrb_i(1, 3, 3)                   # rf_id (0..99)
+    a.movw(3, 0xA55A)
+    a.orr_lsl(3, 3, 1, 16)
+    a.orr_lsl(3, 3, 0, 24)              # y1 = (ch<<24)|(id<<16)|0xA55A
+    a.str_sp(2, 0)
+    a.str_sp(3, 4)
+    a.mov_r(0, 13)
+    a.adr(1, "ar_k128")
+    a.bl("ar_speck_fn")
+    a.ldr_sp(0, 0)
+    a.ldr_sp(1, 4)
+    a.str_sp(0, 8)
+    a.str_sp(1, 12)
+    # Block 2 MAC
+    a.eors_r(0, 7)
+    a.ror_i(2, 4, 24)
+    a.eors_r(1, 2)
+    a.str_sp(0, 0)
+    a.str_sp(1, 4)
+    a.mov_r(0, 13)
+    a.adr(1, "ar_k128")
+    a.bl("ar_speck_fn")
+    a.ldr_sp(0, 0)
+    a.ldr_sp(1, 4)
+    a.eors_r(0, 1)
+    a.ldr_i(1, 5, 0x48)
+    a.cmp_r(0, 1)
+    a.bcc16("ne", "iarx_atk")
+    a.ubfx(0, 4, 0, 24)                 # ctr24
+    a.cmp_i(0, 0)
+    a.bcc16("eq", "iarx_atk")
+    a.lsrs_i(3, 0, 8)
+    a.adds_i(3, 1)
+    a.lsrs_i(3, 3, 16)
+    a.bcc16("ne", "iarx_atk")           # rx_ctr >= 0xFFFF00 -> 顶格防永锁拦截!
+    a.ubfx(1, 4, 24, 2)                 # tx_id (0..3)
+    a.lsls_i(1, 1, 2)
+    a.mov_r(2, 5)
+    a.adds_i(2, 0x20)                   # &last_ctr[0]
+    a.ldr_idx(3, 2, 1)
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "iarx_ok")
+    a.cmp_r(0, 3)
+    a.bcc16("ls", "iarx_atk")
+    a.subs_r(4, 0, 3)
+    a.subs_i(4, 1)
+    a.lsrs_i(4, 4, 12)                  # diff <= 4096
+    a.bcc16("eq", "iarx_ok")
+    # KeeLoq 双帧重同步
+    a.mov_r(3, 5)
+    a.adds_i(3, 0x30)
+    a.ldr_idx(4, 3, 1)
+    a.cmp_i(4, 0)
+    a.bcc16("eq", "iarx_arm")
+    a.adds_i(4, 1)
+    a.cmp_r(0, 4)
+    a.bcc16("eq", "iarx_ok")
+    a.label("iarx_arm")
+    a.str_idx(0, 3, 1)
+    a.b16("iarx_drop")
+    a.label("iarx_ok")
+    a.str_idx(0, 2, 1)
+    a.mov_r(3, 5)
+    a.adds_i(3, 0x30)
+    a.movs(0, 0)
+    a.str_idx(0, 3, 1)
+    a.strb_i(0, 5, 0x0D)                # 清 ATK 告警
+    a.ldr_sp(1, 12)
+    a.eors_r(7, 1)                      # 解密 4 B 载荷
+    a.str_i(7, 6, 0)
+    a.b16("iarx_ret")
+    a.label("iarx_atk")
+    a.movs(0, 1)
+    a.strb_i(0, 5, 0x0D)                # 置红字 ATK 告警
+    a.label("iarx_drop")
+    a.movs(0, 0)
+    a.str_i(0, 6, 0)                    # 清零丢弃伪造/重放帧
+    a.label("iarx_ret")
+    a.add_sp(16)
+    a.pop([4, 5, 7], pc=True)
+
+    # 6f) TX 12 B SPECK-64/128 打包核（入参 r0 = orig_tx_buf -> 返回 r0 = tx_ptr, r1 = tx_len）
+    a.label("ar_tx_pack_core")
+    a.push([2, 3, 4, 5, 6, 7], lr=True)
+    a.ldr_lit(5, EXT_RAM_BASE)
+    a.ldrb_i(1, 5, 0x18)
+    a.cmp_i(1, 2)
+    a.bcc16("eq", "iatx_sec")
+    a.movs(1, 4)                        # 非抗重放: 原版 4B
+    a.pop([2, 3, 4, 5, 6, 7], pc=True)
+
+    a.label("iatx_sec")
+    a.sub_sp(8)                         # [sp+0..7] = SPECK blk
+    a.ldr_i(7, 0, 0)                    # r7 = payload4 (LE)
+    a.ldr_i(4, 5, 0x4C)                 # ctr = ++EXT_RAM_AR_TX_CTR (24-bit, skip 0)
+    a.adds_i(4, 1)
+    a.ubfx(4, 4, 0, 24)
+    a.cmp_i(4, 0)
+    a.bcc16("ne", "iatx_cnz")
+    a.movs(4, 1)
+    a.label("iatx_cnz")
+    a.str_i(4, 5, 0x4C)
+    # r6 = (meta<<24) | ctr24, meta = tx_id & 3
+    a.movs(0, tx_id)
+    a.orr_lsl(6, 4, 0, 24)
+    a.ror_i(2, 6, 24)                   # x1 = (ctr24<<8) | meta
+    a.ldr_lit(3, spec.rf_state_addr)
+    a.ldrb_i(0, 3, 1)                   # ch_0based
+    a.adds_i(0, 1)                      # channel_1based
+    a.ldrb_i(1, 3, 3)                   # rf_id
+    a.movw(3, 0xA55A)
+    a.orr_lsl(3, 3, 1, 16)
+    a.orr_lsl(3, 3, 0, 24)              # y1
+    a.str_sp(2, 0)
+    a.str_sp(3, 4)
+    a.mov_r(0, 13)
+    a.adr(1, "ar_k128")
+    a.bl("ar_speck_fn")
+    a.ldr_sp(0, 0)                      # ks_hi
+    a.ldr_sp(1, 4)                      # ks_lo
+    a.eors_r(7, 1)                      # cipher4 = payload4 ^ ks_lo
+    a.str_i(7, 5, 0x40)                 # rxbuf[0..3] = cipher4
+    a.str_i(6, 5, 0x44)                 # rxbuf[4..7] = ctr24 | (meta<<24)
+    # Block 2 MAC: x2 = ks_hi ^ cipher4, y2 = ks_lo ^ x1
+    a.eors_r(0, 7)
+    a.ror_i(2, 6, 24)
+    a.eors_r(1, 2)
+    a.str_sp(0, 0)
+    a.str_sp(1, 4)
+    a.mov_r(0, 13)
+    a.adr(1, "ar_k128")
+    a.bl("ar_speck_fn")
+    a.ldr_sp(0, 0)
+    a.ldr_sp(1, 4)
+    a.eors_r(0, 1)                      # tag4 = tag_hi ^ tag_lo
+    a.str_i(0, 5, 0x48)                 # rxbuf[8..11] = tag4
+    a.add_sp(8)
+    a.mov_r(0, 5)
+    a.adds_i(0, 0x40)                   # r0 = EXT_RAM_AR_RXBUF
+    a.movs(1, antireplay.SECURE_PKTLEN) # r1 = 12
+    a.pop([2, 3, 4, 5, 6, 7], pc=True)
+
+    # TX_4B 包装 (buf in r5, len in r6, r4=0x7F)
+    a.label("cave_tx4_prep")
+    a.push([0, 1], lr=True)
+    a.mov_r(0, 5)
+    a.bl("ar_tx_pack_core")
+    a.mov_r(5, 0)
+    a.mov_r(6, 1)
+    a.movs(4, 0x7F)
+    a.pop([0, 1], pc=True)
+
+    if ext.tx4_v2_ldbuf_va:
+        # iT32 TX_4B_v2 包装 (buf in r6, len in r5, r4=0x7F)
+        a.label("cave_tx4_v2_prep")
+        a.push([0, 1], lr=True)
+        a.mov_r(0, 6)
+        a.bl("ar_tx_pack_core")
+        a.mov_r(6, 0)
+        a.mov_r(5, 1)
+        a.movs(4, 0x7F)
+        a.pop([0, 1], pc=True)
+
+    # TX_2B (0xD5 xx 引闪触发/预闪/试闪) 包装 (buf in r5, len in r6, r4=0x7F)
+    # 抗重放模式下仅取前 2B 零填充至 4B ([0xD5, cmd, 0x00, 0x00])，经 SPECK-64/128 打包为 12B 发送
+    if tx_extra and tx_extra.get("tx2_hook_va"):
+        a.label("cave_tx2_prep")
+        a.push([0, 1], lr=True)
+        a.ldr_lit(0, EXT_RAM_KEY_MODE)
+        a.ldrb_i(0, 0, 0)
+        a.cmp_i(0, 2)
+        a.bcc16("eq", "ct2_ar")
+        a.movs(6, 2)
+        a.movs(4, 0x7F)
+        a.pop([0, 1], pc=True)
+        a.label("ct2_ar")
+        a.sub_sp(4)
+        a.ldrb_i(0, 5, 0)
+        a.ldrb_i(1, 5, 1)
+        a.orr_lsl(0, 0, 1, 8)           # [b0, b1, 0x00, 0x00]，杜绝残余字节污染
+        a.str_sp(0, 0)
+        a.mov_r(0, 13)
+        a.bl("ar_tx_pack_core")
+        a.add_sp(4)
+        a.mov_r(5, 0)
+        a.mov_r(6, 1)
+        a.movs(4, 0x7F)
+        a.pop([0, 1], pc=True)
+
+    # TX_1B_D5 半按预装门控：KEY_MODE==2 时跳过 1B 0xD5 预装，使快门自动走 TX_2B ([0xD5, 0x19]) 12B SPECK
+    if tx_extra and tx_extra.get("tx1_entry_va"):
+        a.label("cave_tx1_guard")
+        a.ldr_lit(0, EXT_RAM_KEY_MODE)
+        a.ldrb_i(0, 0, 0)
+        a.cmp_i(0, 2)
+        a.bcc16("ne", "ct1_orig")
+        a.bx_lr()
+        a.label("ct1_orig")
+        a.raw(bytes.fromhex("70b50121"))
+        a.b(tx_extra["tx1_entry_va"] + 4)
+
+
+def _patch_it_radio(patches, spec, ext, syms, orig_at, tx_id, tx_extra):
+    patches.append((
+        _off(spec.write_reg), bytes.fromhex("73b50446"),
+        t32_bw(spec.write_reg, syms["cave_ar_wr"]),
+        "CC2500 write_reg 拦截（抗重放自动切 PKTLEN=12 与 PKTCTRL0|=0x40 白化）",
+    ))
+    sc_hook_va = ext.set_ch_va + 0x0E
+    sc_orig30 = orig_at(sc_hook_va, 30)
+    sc_new30 = t32_bl(sc_hook_va, syms["cave_ar_setch"]) + t16_b(sc_hook_va + 4, sc_hook_va + 30) + _nop_pad(24)
+    patches.append((
+        _off(sc_hook_va), sc_orig30, sc_new30,
+        "CC2500 set_channel 注入 24 位密钥频偏（抗重放专属）",
+    ))
+    patches.append((
+        _off(ext.rx_1a_va), bytes.fromhex("38781a28"),
+        t32_bl(ext.rx_1a_va, syms["cave_ar_1a"]),
+        "CC2500 RX 0x1A 盲闪旁路拦截（抗重放开启时彻底禁用）",
+    ))
+    rx_b_va = ext.rx_read_va + 10
+    rx_orig24 = orig_at(rx_b_va, 24)
+    rx_new24 = t32_bl(rx_b_va, syms["cave_ar_rx_burst"]) + t16_b(rx_b_va + 4, rx_b_va + 24) + _nop_pad(18)
+    patches.append((
+        _off(rx_b_va), rx_orig24, rx_new24,
+        "CC2500 RX 升级 12 B SPECK-64/128 解密 + MAC + W=4096 + KeeLoq + ATK",
+    ))
+    patches.append((
+        _off(ext.tx4_ldbuf_va + 2), bytes.fromhex("04267f24"),
+        t32_bl(ext.tx4_ldbuf_va + 2, syms["cave_tx4_prep"]),
+        "CC2500 TX_4B 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
+    ))
+    if ext.tx4_dly_va:
+        patches.append((
+            _off(ext.tx4_dly_va), bytes.fromhex("4ff41670"), bytes.fromhex("40f2b040"),
+            "CC2500 TX_4B 发射等待延时 600us -> 1200us（确保 8B 前导 + 12B 安全帧完整发出）",
+        ))
+    if ext.tx4_v2_ldbuf_va:
+        patches.append((
+            _off(ext.tx4_v2_ldbuf_va + 2), bytes.fromhex("04257f24"),
+            t32_bl(ext.tx4_v2_ldbuf_va + 2, syms["cave_tx4_v2_prep"]),
+            "iT32 CC2500 TX_4B_v2 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
+        ))
+        if ext.tx4_v2_dly_va:
+            patches.append((
+                _off(ext.tx4_v2_dly_va), bytes.fromhex("4ff40270"), bytes.fromhex("40f2b040"),
+                "iT32 CC2500 TX_4B_v2 发射等待延时 520us -> 1200us（确保 8B 前导 + 12B 安全帧完整发出）",
+            ))
+    if tx_extra and tx_extra.get("tx2_hook_va"):
+        tx2_va = tx_extra["tx2_hook_va"]
+        patches.append((
+            _off(tx2_va), bytes.fromhex("02267f24"),
+            t32_bl(tx2_va, syms["cave_tx2_prep"]),
+            "CC2500 TX_2B (0xD5 xx 引闪触发) 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
+        ))
+        for d_va, d_orig in tx_extra.get("tx2_dly_sites", []):
+            patches.append((
+                _off(d_va), d_orig, bytes.fromhex("40f2b040"),
+                "CC2500 TX_2B 发射等待延时扩至 1200us @0x%08X（确保 8B 前导 + 12B 触发帧完整发出）" % d_va,
+            ))
+    if tx_extra and tx_extra.get("tx1_entry_va"):
+        tx1_va = tx_extra["tx1_entry_va"]
+        patches.append((
+            _off(tx1_va), bytes.fromhex("70b50121"),
+            t32_bw(tx1_va, syms["cave_tx1_guard"]),
+            "CC2500 TX_1B_D5 半按预装门控：抗重放模式跳过 1B 盲闪预装，自动走 TX_2B 12B SPECK 触发",
+        ))
+
+
+def _verify_it_radio(payload, spec, ext, key, tx_id, syms, check):
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm_const import (
+        UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R4, UC_ARM_REG_R5,
+        UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_LR,
+    )
+
+    uc, st, _ = _make_uc(payload)
+    uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
+    uc.mem_write(spec.rf_state_addr + 1, bytes([10]))  # ch_0based=10 -> ch=11
+    uc.mem_write(spec.rf_state_addr + 3, bytes([37]))  # rf_id=37
+
+    # 5a) write_reg 拦截 PKTLEN(4->12, 1->12), PKTCTRL0(0x00->0x40)
+    wr_cap: dict[int, int] = {}
+
+    def h_wr(_uc, addr, _sz, _user):
+        if addr == spec.write_reg + 4:
+            sp = _uc.reg_read(UC_ARM_REG_SP)
+            r0_v, r1_v, r4_v, r5_v, r6_v, lr_v = struct.unpack_from("<6I", bytes(_uc.mem_read(sp, 24)), 0)
+            wr_cap[r0_v & 0xFF] = r1_v & 0xFF
+            _uc.reg_write(UC_ARM_REG_SP, sp + 24)
+            _uc.reg_write(UC_ARM_REG_R4, r4_v)
+            _uc.reg_write(UC_ARM_REG_R5, r5_v)
+            _uc.reg_write(UC_ARM_REG_R6, r6_v)
+            _uc.reg_write(UC_ARM_REG_PC, lr_v)
+
+    uc.hook_add(UC_HOOK_CODE, h_wr, begin=spec.write_reg + 4, end=spec.write_reg + 4)
+    for rg, vl in ((0x06, 4), (0x08, 0x00), (0x13, 0x22)):
+        uc.reg_write(UC_ARM_REG_R0, rg)
+        uc.reg_write(UC_ARM_REG_R1, vl)
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(spec.write_reg | 1, st, count=300)
+    # 5b) set_ch 24 位密钥频偏
+    uc.reg_write(UC_ARM_REG_R4, 10)
+    uc.reg_write(UC_ARM_REG_LR, st | 1)
+    uc.emu_start(syms["cave_ar_setch"] | 1, st, count=500)
+    f_base = (payload[_off(ext.ftbl_f2) + 10] << 16) | (payload[_off(ext.ftbl_f1) + 10] << 8) | payload[_off(ext.ftbl_f0) + 10]
+    f_want = (f_base + antireplay.derive_cc2500_freq_delta(key)) & 0xFFFFFF
+    f_got = (wr_cap.get(0x0D, 0) << 16) | (wr_cap.get(0x0E, 0) << 8) | wr_cap.get(0x0F, 0)
+    # 5c) 0x1A 盲闪拦截
+    uc.mem_write(0x2000C000, b"\x1A")
+    uc.reg_write(UC_ARM_REG_R7, 0x2000C000)
+    uc.reg_write(UC_ARM_REG_LR, st | 1)
+    uc.emu_start(syms["cave_ar_1a"] | 1, st, count=200)
+    r0_1a = uc.reg_read(UC_ARM_REG_R0) & 0xFF
+    check(
+        wr_cap.get(0x06) == 12 and wr_cap.get(0x08) == 0x40 and wr_cap.get(0x13) == 0x42
+        and f_got == f_want and r0_1a == 0,
+        "Unicorn 抗重放物理层: PKTLEN=%d, PKTCTRL0=0x%02X, MDMCFG1=0x%02X(8B前导), FREQ=0x%06X(含频偏), 0x1A盲闪屏蔽=%s"
+        % (wr_cap.get(0x06, 0), wr_cap.get(0x08, 0), wr_cap.get(0x13, 0), f_got, r0_1a == 0),
+    )
+
+    # 5d) TX 12 B SPECK-64/128 加密打包 -> antireplay.unpack_secure_frame 互验
+    tx_orig = 0x2000C100
+    tx_pay = bytes([0xA9, 0x50, 0xBC, 0xFE])
+    uc.mem_write(tx_orig, tx_pay)
+    uc.mem_write(EXT_RAM_AR_TX_CTR, struct.pack("<I", 99))
+    uc.reg_write(UC_ARM_REG_R0, tx_orig)
+    uc.reg_write(UC_ARM_REG_LR, st | 1)
+    uc.emu_start(syms["ar_tx_pack_core"] | 1, st, count=6000)
+    tx_ptr = uc.reg_read(UC_ARM_REG_R0)
+    tx_len = uc.reg_read(UC_ARM_REG_R1) & 0xFF
+    tx_frame = bytes(uc.mem_read(tx_ptr, 12))
+    unp = antireplay.unpack_secure_frame(key, tx_frame, channel=11, rf_id=37)
+    check(
+        tx_len == 12 and unp.get("ok") and unp.get("payload4") == tx_pay
+        and unp.get("ctr") == 100 and unp.get("tx_id") == tx_id,
+        "Unicorn 抗重放 TX 12B SPECK 加密: len=%d ctr=%s tx_id=%s 载荷还原=%s"
+        % (tx_len, unp.get("ctr"), unp.get("tx_id"),
+           unp["payload4"].hex() if unp.get("payload4") else None),
+    )
+
+    # 5d2) TX_2B ([0xD5, 0x19] 引闪触发) 12B SPECK 打包 + TX_1B_D5 门控验证
+    if "cave_tx2_prep" in syms:
+        tx2_buf = 0x2000C120
+        uc.mem_write(tx2_buf, bytes([0xD5, 0x19, 0xAA, 0xBB]))  # 故意放入脏尾字节验证零填充
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
+        uc.reg_write(UC_ARM_REG_R5, tx2_buf)
+        uc.reg_write(UC_ARM_REG_R6, 0)
+        uc.reg_write(UC_ARM_REG_R4, 0)
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(syms["cave_tx2_prep"] | 1, st, count=6000)
+        t2_ptr = uc.reg_read(UC_ARM_REG_R5)
+        t2_len = uc.reg_read(UC_ARM_REG_R6) & 0xFF
+        t2_cmd = uc.reg_read(UC_ARM_REG_R4) & 0xFF
+        t2_fr = bytes(uc.mem_read(t2_ptr, 12))
+        unp2 = antireplay.unpack_secure_frame(key, t2_fr, channel=11, rf_id=37)
+        # 非 AR (KEY_MODE=1) 直通 2B 原版行为
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x01")
+        uc.reg_write(UC_ARM_REG_R5, tx2_buf)
+        uc.reg_write(UC_ARM_REG_R6, 0)
+        uc.reg_write(UC_ARM_REG_R4, 0)
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(syms["cave_tx2_prep"] | 1, st, count=500)
+        t2_off_ok = (
+            uc.reg_read(UC_ARM_REG_R5) == tx2_buf
+            and (uc.reg_read(UC_ARM_REG_R6) & 0xFF) == 2
+            and (uc.reg_read(UC_ARM_REG_R4) & 0xFF) == 0x7F
+        )
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
+        check(
+            t2_len == 12 and t2_cmd == 0x7F and unp2.get("ok")
+            and unp2.get("payload4") == bytes([0xD5, 0x19, 0x00, 0x00])
+            and unp2.get("ctr") == 101 and t2_off_ok,
+            "Unicorn 抗重放 TX_2B (0xD5 0x19 引闪触发): AR->12B SPECK 零填充还原=%s ctr=%s, 非AR直通2B=%s"
+            % (unp2["payload4"].hex() if unp2.get("payload4") else None, unp2.get("ctr"), t2_off_ok),
+        )
+    if "cave_tx1_guard" in syms and "tx1_entry_va" in syms:
+        tx1_va = syms["tx1_entry_va"]
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(tx1_va | 1, st, count=200)
+        tx1_ar_skip = (uc.reg_read(UC_ARM_REG_PC) == st)
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x01")
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(tx1_va | 1, tx1_va + 4, count=200)
+        tx1_norm_ok = (uc.reg_read(UC_ARM_REG_PC) == tx1_va + 4 and (uc.reg_read(UC_ARM_REG_R1) & 0xFF) == 1)
+        uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
+        check(
+            tx1_ar_skip and tx1_norm_ok,
+            "Unicorn TX_1B_D5 半按预装门控: AR模式安全跳过=%s(回落TX_2B), 非AR正常执行=%s"
+            % (tx1_ar_skip, tx1_norm_ok),
+        )
+
+    # 5e) RX 12 B SPECK-64/128 解密 + 重放拦截 ATK + KeeLoq 双帧重同步
+    rx_fifo = bytearray()
+    rx_pos = [0]
+
+    def h_spirx(_uc, addr, _sz, _user):
+        if addr == ext.spi_rx_va:
+            b = rx_fifo[rx_pos[0]] if rx_pos[0] < len(rx_fifo) else 0
+            rx_pos[0] += 1
+            _uc.reg_write(UC_ARM_REG_R0, b)
+            _uc.reg_write(UC_ARM_REG_PC, _uc.reg_read(UC_ARM_REG_LR))
+
+    uc.hook_add(UC_HOOK_CODE, h_spirx, begin=ext.spi_rx_va, end=ext.spi_rx_va)
+    rx_out = 0x2000C200
+
+    def run_rx_frame(fr: bytes) -> tuple[bytes, int]:
+        rx_fifo[:] = fr
+        rx_pos[0] = 0
+        uc.mem_write(rx_out, b"\xEE" * 4)
+        uc.reg_write(UC_ARM_REG_R6, rx_out)
+        uc.reg_write(UC_ARM_REG_LR, st | 1)
+        uc.emu_start(syms["cave_ar_rx_burst"] | 1, st, count=10000)
+        return bytes(uc.mem_read(rx_out, 4)), uc.mem_read(EXT_RAM_ATK_ALARM, 1)[0]
+
+    uc.mem_write(EXT_RAM_AR_LAST_CTR, bytes(32))
+    f1 = antireplay.pack_secure_frame(key, tx_pay, 100, tx_id=tx_id, channel=11, rf_id=37)
+    o1, atk1 = run_rx_frame(f1)
+    o_rep, atk_rep = run_rx_frame(f1)  # 原包重放 -> 拦截 + ATK=1!
+    f_j1 = antireplay.pack_secure_frame(key, tx_pay, 5200, tx_id=tx_id, channel=11, rf_id=37)
+    f_j2 = antireplay.pack_secure_frame(key, tx_pay, 5201, tx_id=tx_id, channel=11, rf_id=37)
+    o_j1, _ = run_rx_frame(f_j1)       # KeeLoq 第1帧挂起
+    o_j2, atk_j2 = run_rx_frame(f_j2)  # KeeLoq 第2帧连续重同步通过并清 ATK!
+    check(
+        o1 == tx_pay and atk1 == 0
+        and o_rep == b"\x00\x00\x00\x00" and atk_rep == 1
+        and o_j1 == b"\x00\x00\x00\x00" and o_j2 == tx_pay and atk_j2 == 0,
+        "Unicorn 抗重放 RX 12B SPECK: 首帧通过, 重放拦截(ATK=%d), KeeLoq双帧重同步通过(ATK=%d)"
+        % (atk_rep, atk_j2),
+    )
+
+
 def _plan_it_ext(
     spec: IT30ProSpec,
     key: int,
@@ -5716,366 +6328,7 @@ def _plan_it_ext(
     if use_segs and len(ext.ext_cave_segs) >= 2:
         a.switch_segment(ext.ext_cave_segs[1][0], ext.ext_cave_segs[1][0] + ext.ext_cave_segs[1][1])
     if ar:
-        k128 = struct.pack("<4I", *antireplay.derive_master_key_128(key))
-        fdelta = antireplay.derive_cc2500_freq_delta(key)
-        speck_code = antireplay.emit_speck64_128_thumb1()
-
-        a.align(4)
-        a.label("ar_speck_fn")
-        a.raw(speck_code)
-        a.align(4)
-        a.label("ar_k128")
-        a.raw(k128)
-
-        # 6a) write_reg 入口拦截: KEY_MODE==2 时 PKTLEN(4/1)->12, PKTCTRL0|=0x40
-        a.label("cave_ar_wr")
-        a.ldr_lit(3, EXT_RAM_KEY_MODE)
-        a.ldrb_i(3, 3, 0)
-        a.cmp_i(3, 2)
-        a.bcc16("ne", "awr_go")
-        a.cmp_i(0, 0x06)
-        a.bcc16("ne", "awr_c8")
-        a.cmp_i(1, 4)
-        a.bcc16("eq", "awr_set12")
-        a.cmp_i(1, 1)
-        a.bcc16("ne", "awr_go")
-        a.label("awr_set12")
-        a.movs(1, antireplay.SECURE_PKTLEN)
-        a.b16("awr_go")
-        a.label("awr_c8")
-        a.cmp_i(0, 0x08)
-        a.bcc16("ne", "awr_c13")
-        a.orr_i(1, 1, antireplay.CC2500_WHITE_DATA_BIT)
-        a.b16("awr_go")
-        a.label("awr_c13")
-        a.cmp_i(0, 0x13)
-        a.bcc16("ne", "awr_go")
-        a.movs(1, 0x42)                     # 8B 前导（与 TT685/AD200/X3/V100 统一物理层反制）
-        a.label("awr_go")
-        a.raw(bytes.fromhex("73b50446"))    # displaced: push {r0,r1,r4,r5,r6,lr}; mov r4, r0
-        a.b(spec.write_reg + 4)
-
-        # 6b) set_ch 24 位密钥频偏注入（r4 = ch 0..31）
-        a.label("cave_ar_setch")
-        a.push([5, 6], lr=True)
-        a.ldr_lit(5, ext.ftbl_f2)
-        a.ldrb_idx(6, 5, 4)
-        a.lsls_i(6, 6, 16)
-        a.ldr_lit(5, ext.ftbl_f1)
-        a.ldrb_idx(1, 5, 4)
-        a.orr_lsl(6, 6, 1, 8)
-        a.ldr_lit(5, ext.ftbl_f0)
-        a.ldrb_idx(1, 5, 4)
-        a.orrs_r(6, 1)
-        a.ldr_lit(0, EXT_RAM_KEY_MODE)
-        a.ldrb_i(0, 0, 0)
-        a.cmp_i(0, 2)
-        a.bcc16("ne", "iasc_wr")
-        a.ldr_lit(1, fdelta & 0xFFFFFFFF)
-        a.adds_r(6, 6, 1)
-        a.label("iasc_wr")
-        a.lsrs_i(1, 6, 16)
-        a.uxtb(1, 1)
-        a.movs(0, 0x0D)
-        a.bl(spec.write_reg)
-        a.lsrs_i(1, 6, 8)
-        a.uxtb(1, 1)
-        a.movs(0, 0x0E)
-        a.bl(spec.write_reg)
-        a.uxtb(1, 6)
-        a.movs(0, 0x0F)
-        a.bl(spec.write_reg)
-        a.pop([5, 6], pc=True)
-
-        # 6c) poll_tx / poll_rx 即时同步 CC2500（0 <-> 1 <-> 2 切换毫秒级写入 PKTLEN/PKTCTRL0/FREQ/SYNC）
-        a.label("cave_it_poll")
-        a.push([2, 3, 4], lr=True)
-        a.ldr_lit(4, EXT_RAM_BASE)
-        a.ldrb_i(3, 4, 0x18)                # cur = EXT_RAM_KEY_MODE
-        a.ldrb_i(2, 4, 0x0E)                # synced = EXT_RAM_AR_SYNCED
-        a.cmp_r(3, 2)
-        a.bcc16("eq", "cip_steady")
-        a.strb_i(3, 4, 0x0E)
-        a.movs(1, antireplay.SECURE_PKTLEN if True else 4)
-        a.cmp_i(3, 2)
-        a.bcc16("eq", "cip_w6")
-        a.movs(1, 4)
-        a.label("cip_w6")
-        a.movs(0, 0x06)
-        a.bl(spec.write_reg)
-        a.movs(1, 0x00)                     # write_reg 钩子在 mode==2 自动 |= 0x40
-        a.movs(0, 0x08)
-        a.bl(spec.write_reg)
-        a.movs(1, 0x22)                     # write_reg 钩子在 mode==2 自动改为 0x42 (8B 前导)
-        a.movs(0, 0x13)
-        a.bl(spec.write_reg)
-        a.ldrb_i(0, spec.poll_base_reg, 1)  # ch_0based = [rf_state+1]
-        a.bl(ext.set_ch_va)
-        a.ldrb_i(3, 4, 0x18)                # 重新加载 KEY_MODE (r3 为调用方保存寄存器)
-        a.ldrb_i(0, spec.poll_base_reg, 3)  # id
-        a.cmp_i(3, 0)
-        a.bcc16("eq", "cip_force")
-        a.adds_i(0, 0x80)
-        a.label("cip_force")
-        a.movs(1, 0xFF)                     # 强制与 cache 不等 -> 原版立刻调 s2.fn 刷新 SYNC!
-        a.pop([2, 3, 4], pc=True)
-        a.label("cip_steady")
-        a.ldrb_i(1, spec.poll_base_reg, spec.poll_cache_off)
-        a.ldrb_i(0, spec.poll_base_reg, 3)
-        a.cmp_i(3, 0)
-        a.bcc16("eq", "cip_ret")
-        a.adds_i(0, 0x80)
-        a.label("cip_ret")
-        a.pop([2, 3, 4], pc=True)
-
-        # 6d) 0x1A 盲闪旁路拦截（KEY_MODE==2 时禁用 1 B 盲闪）
-        a.label("cave_ar_1a")
-        a.ldrb_i(0, 7, 0)
-        a.push([1], lr=False)
-        a.ldr_lit(1, EXT_RAM_KEY_MODE)
-        a.ldrb_i(1, 1, 0)
-        a.cmp_i(1, 2)
-        a.bcc16("ne", "a1a_ok")
-        a.movs(0, 0)
-        a.label("a1a_ok")
-        a.pop([1], pc=False)
-        a.cmp_i(0, 0x1A)
-        a.bx_lr()
-
-        # 6e) RX 读 FIFO + 12 B SPECK-64/128 解密/MAC/W=4096/KeeLoq/ATK（r6 = rx_buf）
-        a.label("cave_ar_rx_burst")
-        a.push([4, 5, 7], lr=True)
-        a.ldr_lit(5, EXT_RAM_BASE)
-        a.ldrb_i(0, 5, 0x18)
-        a.cmp_i(0, 2)
-        a.bcc16("eq", "iarx_sec")
-        # 非抗重放: 原版 4 字节读取
-        a.movs(4, 0)
-        a.label("iarx_4l")
-        a.bl(ext.spi_rx_va)
-        a.strb_idx(0, 6, 4)
-        a.adds_i(4, 1)
-        a.cmp_i(4, 4)
-        a.bcc16("lo", "iarx_4l")
-        a.pop([4, 5, 7], pc=True)
-
-        a.label("iarx_sec")
-        # 读取 12 字节到 EXT_RAM_AR_RXBUF
-        a.movs(4, 0)
-        a.label("iarx_12l")
-        a.bl(ext.spi_rx_va)
-        a.adds_i(4, 0x40)
-        a.strb_idx(0, 5, 4)
-        a.subs_i(4, 0x3F)
-        a.cmp_i(4, antireplay.SECURE_PKTLEN)
-        a.bcc16("lo", "iarx_12l")
-        a.sub_sp(16)                        # [sp+0..7]=blk, [sp+8]=ks_hi, [sp+12]=ks_lo
-        a.ldr_i(7, 5, 0x40)                 # c_word
-        a.ldr_i(4, 5, 0x44)                 # (meta<<24)|ctr24
-        a.ror_i(2, 4, 24)                   # x1 = (ctr24<<8)|meta
-        a.ldr_lit(3, spec.rf_state_addr)
-        a.ldrb_i(0, 3, 1)                   # ch_0based
-        a.adds_i(0, 1)                      # channel_1based (1..32)
-        a.ldrb_i(1, 3, 3)                   # rf_id (0..99)
-        a.movw(3, 0xA55A)
-        a.orr_lsl(3, 3, 1, 16)
-        a.orr_lsl(3, 3, 0, 24)              # y1 = (ch<<24)|(id<<16)|0xA55A
-        a.str_sp(2, 0)
-        a.str_sp(3, 4)
-        a.mov_r(0, 13)
-        a.adr(1, "ar_k128")
-        a.bl("ar_speck_fn")
-        a.ldr_sp(0, 0)
-        a.ldr_sp(1, 4)
-        a.str_sp(0, 8)
-        a.str_sp(1, 12)
-        # Block 2 MAC
-        a.eors_r(0, 7)
-        a.ror_i(2, 4, 24)
-        a.eors_r(1, 2)
-        a.str_sp(0, 0)
-        a.str_sp(1, 4)
-        a.mov_r(0, 13)
-        a.adr(1, "ar_k128")
-        a.bl("ar_speck_fn")
-        a.ldr_sp(0, 0)
-        a.ldr_sp(1, 4)
-        a.eors_r(0, 1)
-        a.ldr_i(1, 5, 0x48)
-        a.cmp_r(0, 1)
-        a.bcc16("ne", "iarx_atk")
-        a.ubfx(0, 4, 0, 24)                 # ctr24
-        a.cmp_i(0, 0)
-        a.bcc16("eq", "iarx_atk")
-        a.lsrs_i(3, 0, 8)
-        a.adds_i(3, 1)
-        a.lsrs_i(3, 3, 16)
-        a.bcc16("ne", "iarx_atk")           # rx_ctr >= 0xFFFF00 -> 顶格防永锁拦截!
-        a.ubfx(1, 4, 24, 2)                 # tx_id (0..3)
-        a.lsls_i(1, 1, 2)
-        a.mov_r(2, 5)
-        a.adds_i(2, 0x20)                   # &last_ctr[0]
-        a.ldr_idx(3, 2, 1)
-        a.cmp_i(3, 0)
-        a.bcc16("eq", "iarx_ok")
-        a.cmp_r(0, 3)
-        a.bcc16("ls", "iarx_atk")
-        a.subs_r(4, 0, 3)
-        a.subs_i(4, 1)
-        a.lsrs_i(4, 4, 12)                  # diff <= 4096
-        a.bcc16("eq", "iarx_ok")
-        # KeeLoq 双帧重同步
-        a.mov_r(3, 5)
-        a.adds_i(3, 0x30)
-        a.ldr_idx(4, 3, 1)
-        a.cmp_i(4, 0)
-        a.bcc16("eq", "iarx_arm")
-        a.adds_i(4, 1)
-        a.cmp_r(0, 4)
-        a.bcc16("eq", "iarx_ok")
-        a.label("iarx_arm")
-        a.str_idx(0, 3, 1)
-        a.b16("iarx_drop")
-        a.label("iarx_ok")
-        a.str_idx(0, 2, 1)
-        a.mov_r(3, 5)
-        a.adds_i(3, 0x30)
-        a.movs(0, 0)
-        a.str_idx(0, 3, 1)
-        a.strb_i(0, 5, 0x0D)                # 清 ATK 告警
-        a.ldr_sp(1, 12)
-        a.eors_r(7, 1)                      # 解密 4 B 载荷
-        a.str_i(7, 6, 0)
-        a.b16("iarx_ret")
-        a.label("iarx_atk")
-        a.movs(0, 1)
-        a.strb_i(0, 5, 0x0D)                # 置红字 ATK 告警
-        a.label("iarx_drop")
-        a.movs(0, 0)
-        a.str_i(0, 6, 0)                    # 清零丢弃伪造/重放帧
-        a.label("iarx_ret")
-        a.add_sp(16)
-        a.pop([4, 5, 7], pc=True)
-
-        # 6f) TX 12 B SPECK-64/128 打包核（入参 r0 = orig_tx_buf -> 返回 r0 = tx_ptr, r1 = tx_len）
-        a.label("ar_tx_pack_core")
-        a.push([2, 3, 4, 5, 6, 7], lr=True)
-        a.ldr_lit(5, EXT_RAM_BASE)
-        a.ldrb_i(1, 5, 0x18)
-        a.cmp_i(1, 2)
-        a.bcc16("eq", "iatx_sec")
-        a.movs(1, 4)                        # 非抗重放: 原版 4B
-        a.pop([2, 3, 4, 5, 6, 7], pc=True)
-
-        a.label("iatx_sec")
-        a.sub_sp(8)                         # [sp+0..7] = SPECK blk
-        a.ldr_i(7, 0, 0)                    # r7 = payload4 (LE)
-        a.ldr_i(4, 5, 0x4C)                 # ctr = ++EXT_RAM_AR_TX_CTR (24-bit, skip 0)
-        a.adds_i(4, 1)
-        a.ubfx(4, 4, 0, 24)
-        a.cmp_i(4, 0)
-        a.bcc16("ne", "iatx_cnz")
-        a.movs(4, 1)
-        a.label("iatx_cnz")
-        a.str_i(4, 5, 0x4C)
-        # r6 = (meta<<24) | ctr24, meta = tx_id & 3
-        a.movs(0, tx_id)
-        a.orr_lsl(6, 4, 0, 24)
-        a.ror_i(2, 6, 24)                   # x1 = (ctr24<<8) | meta
-        a.ldr_lit(3, spec.rf_state_addr)
-        a.ldrb_i(0, 3, 1)                   # ch_0based
-        a.adds_i(0, 1)                      # channel_1based
-        a.ldrb_i(1, 3, 3)                   # rf_id
-        a.movw(3, 0xA55A)
-        a.orr_lsl(3, 3, 1, 16)
-        a.orr_lsl(3, 3, 0, 24)              # y1
-        a.str_sp(2, 0)
-        a.str_sp(3, 4)
-        a.mov_r(0, 13)
-        a.adr(1, "ar_k128")
-        a.bl("ar_speck_fn")
-        a.ldr_sp(0, 0)                      # ks_hi
-        a.ldr_sp(1, 4)                      # ks_lo
-        a.eors_r(7, 1)                      # cipher4 = payload4 ^ ks_lo
-        a.str_i(7, 5, 0x40)                 # rxbuf[0..3] = cipher4
-        a.str_i(6, 5, 0x44)                 # rxbuf[4..7] = ctr24 | (meta<<24)
-        # Block 2 MAC: x2 = ks_hi ^ cipher4, y2 = ks_lo ^ x1
-        a.eors_r(0, 7)
-        a.ror_i(2, 6, 24)
-        a.eors_r(1, 2)
-        a.str_sp(0, 0)
-        a.str_sp(1, 4)
-        a.mov_r(0, 13)
-        a.adr(1, "ar_k128")
-        a.bl("ar_speck_fn")
-        a.ldr_sp(0, 0)
-        a.ldr_sp(1, 4)
-        a.eors_r(0, 1)                      # tag4 = tag_hi ^ tag_lo
-        a.str_i(0, 5, 0x48)                 # rxbuf[8..11] = tag4
-        a.add_sp(8)
-        a.mov_r(0, 5)
-        a.adds_i(0, 0x40)                   # r0 = EXT_RAM_AR_RXBUF
-        a.movs(1, antireplay.SECURE_PKTLEN) # r1 = 12
-        a.pop([2, 3, 4, 5, 6, 7], pc=True)
-
-        # TX_4B 包装 (buf in r5, len in r6, r4=0x7F)
-        a.label("cave_tx4_prep")
-        a.push([0, 1], lr=True)
-        a.mov_r(0, 5)
-        a.bl("ar_tx_pack_core")
-        a.mov_r(5, 0)
-        a.mov_r(6, 1)
-        a.movs(4, 0x7F)
-        a.pop([0, 1], pc=True)
-
-        if ext.tx4_v2_ldbuf_va:
-            # iT32 TX_4B_v2 包装 (buf in r6, len in r5, r4=0x7F)
-            a.label("cave_tx4_v2_prep")
-            a.push([0, 1], lr=True)
-            a.mov_r(0, 6)
-            a.bl("ar_tx_pack_core")
-            a.mov_r(6, 0)
-            a.mov_r(5, 1)
-            a.movs(4, 0x7F)
-            a.pop([0, 1], pc=True)
-
-        # TX_2B (0xD5 xx 引闪触发/预闪/试闪) 包装 (buf in r5, len in r6, r4=0x7F)
-        # 抗重放模式下仅取前 2B 零填充至 4B ([0xD5, cmd, 0x00, 0x00])，经 SPECK-64/128 打包为 12B 发送
-        if tx_extra and tx_extra.get("tx2_hook_va"):
-            a.label("cave_tx2_prep")
-            a.push([0, 1], lr=True)
-            a.ldr_lit(0, EXT_RAM_KEY_MODE)
-            a.ldrb_i(0, 0, 0)
-            a.cmp_i(0, 2)
-            a.bcc16("eq", "ct2_ar")
-            a.movs(6, 2)
-            a.movs(4, 0x7F)
-            a.pop([0, 1], pc=True)
-            a.label("ct2_ar")
-            a.sub_sp(4)
-            a.ldrb_i(0, 5, 0)
-            a.ldrb_i(1, 5, 1)
-            a.orr_lsl(0, 0, 1, 8)           # [b0, b1, 0x00, 0x00]，杜绝残余字节污染
-            a.str_sp(0, 0)
-            a.mov_r(0, 13)
-            a.bl("ar_tx_pack_core")
-            a.add_sp(4)
-            a.mov_r(5, 0)
-            a.mov_r(6, 1)
-            a.movs(4, 0x7F)
-            a.pop([0, 1], pc=True)
-
-        # TX_1B_D5 半按预装门控：KEY_MODE==2 时跳过 1B 0xD5 预装，使快门自动走 TX_2B ([0xD5, 0x19]) 12B SPECK
-        if tx_extra and tx_extra.get("tx1_entry_va"):
-            a.label("cave_tx1_guard")
-            a.ldr_lit(0, EXT_RAM_KEY_MODE)
-            a.ldrb_i(0, 0, 0)
-            a.cmp_i(0, 2)
-            a.bcc16("ne", "ct1_orig")
-            a.bx_lr()
-            a.label("ct1_orig")
-            a.raw(bytes.fromhex("70b50121"))
-            a.b(tx_extra["tx1_entry_va"] + 4)
+        _emit_it_radio(a, spec, ext, key, tx_id, tx_extra)
 
     # 7) 状态栏独立 KEY(金) / AR(青) / ATK(红) / STD(灰) 徽标 + 触屏循环切换
     if use_segs and len(ext.ext_cave_segs) >= 3:
@@ -7176,68 +7429,7 @@ def _plan_it_ext(
 
     # 抗重放 CC2500 (TX + RX) 补丁点
     if ar:
-        patches.append((
-            _off(spec.write_reg), bytes.fromhex("73b50446"),
-            t32_bw(spec.write_reg, syms["cave_ar_wr"]),
-            "CC2500 write_reg 拦截（抗重放自动切 PKTLEN=12 与 PKTCTRL0|=0x40 白化）",
-        ))
-        sc_hook_va = ext.set_ch_va + 0x0E
-        sc_orig30 = orig_at(sc_hook_va, 30)
-        sc_new30 = t32_bl(sc_hook_va, syms["cave_ar_setch"]) + t16_b(sc_hook_va + 4, sc_hook_va + 30) + _nop_pad(24)
-        patches.append((
-            _off(sc_hook_va), sc_orig30, sc_new30,
-            "CC2500 set_channel 注入 24 位密钥频偏（抗重放专属）",
-        ))
-        patches.append((
-            _off(ext.rx_1a_va), bytes.fromhex("38781a28"),
-            t32_bl(ext.rx_1a_va, syms["cave_ar_1a"]),
-            "CC2500 RX 0x1A 盲闪旁路拦截（抗重放开启时彻底禁用）",
-        ))
-        rx_b_va = ext.rx_read_va + 10
-        rx_orig24 = orig_at(rx_b_va, 24)
-        rx_new24 = t32_bl(rx_b_va, syms["cave_ar_rx_burst"]) + t16_b(rx_b_va + 4, rx_b_va + 24) + _nop_pad(18)
-        patches.append((
-            _off(rx_b_va), rx_orig24, rx_new24,
-            "CC2500 RX 升级 12 B SPECK-64/128 解密 + MAC + W=4096 + KeeLoq + ATK",
-        ))
-        patches.append((
-            _off(ext.tx4_ldbuf_va + 2), bytes.fromhex("04267f24"),
-            t32_bl(ext.tx4_ldbuf_va + 2, syms["cave_tx4_prep"]),
-            "CC2500 TX_4B 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
-        ))
-        patches.append((
-            _off(ext.tx4_dly_va), bytes.fromhex("4ff41670"), bytes.fromhex("40f2b040"),
-            "CC2500 TX_4B 发射等待延时 600us -> 1200us（确保 8B 前导 + 12B 安全帧完整发出）",
-        ))
-        if ext.tx4_v2_ldbuf_va:
-            patches.append((
-                _off(ext.tx4_v2_ldbuf_va + 2), bytes.fromhex("04257f24"),
-                t32_bl(ext.tx4_v2_ldbuf_va + 2, syms["cave_tx4_v2_prep"]),
-                "iT32 CC2500 TX_4B_v2 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
-            ))
-            patches.append((
-                _off(ext.tx4_v2_dly_va), bytes.fromhex("4ff40270"), bytes.fromhex("40f2b040"),
-                "iT32 CC2500 TX_4B_v2 发射等待延时 520us -> 1200us（确保 8B 前导 + 12B 安全帧完整发出）",
-            ))
-        if tx_extra and tx_extra.get("tx2_hook_va"):
-            tx2_va = tx_extra["tx2_hook_va"]
-            patches.append((
-                _off(tx2_va), bytes.fromhex("02267f24"),
-                t32_bl(tx2_va, syms["cave_tx2_prep"]),
-                "CC2500 TX_2B (0xD5 xx 引闪触发) 升级 12 B SPECK-64/128 滚动码加密封装 (TX_ID=%d)" % tx_id,
-            ))
-            for d_va, d_orig in tx_extra.get("tx2_dly_sites", []):
-                patches.append((
-                    _off(d_va), d_orig, bytes.fromhex("40f2b040"),
-                    "CC2500 TX_2B 发射等待延时扩至 1200us @0x%08X（确保 8B 前导 + 12B 触发帧完整发出）" % d_va,
-                ))
-        if tx_extra and tx_extra.get("tx1_entry_va"):
-            tx1_va = tx_extra["tx1_entry_va"]
-            patches.append((
-                _off(tx1_va), bytes.fromhex("70b50121"),
-                t32_bw(tx1_va, syms["cave_tx1_guard"]),
-                "CC2500 TX_1B_D5 半按预装门控：抗重放模式跳过 1B 盲闪预装，自动走 TX_2B 12B SPECK 触发",
-            ))
+        _patch_it_radio(patches, spec, ext, syms, orig_at, tx_id, tx_extra)
 
     # 主屏状态栏徽标（TX 主控屏 sbar_callers[1] 独占 cave_sbar_wrap_tx，本地/RX 屏走 cave_sbar_wrap 杜绝切屏 UAF）
     if ui or touch or ar:
@@ -8622,6 +8814,8 @@ def _emu_it_poll(
         uc.mem_write(spec.settings_addr + 5, bytes([1 if key_mode else 0]))
     else:
         uc.mem_write(EXT_RAM_KEY_MODE, bytes([key_mode & 0xFF]))
+    if spec.device_id == "it32r":
+        uc.mem_write(EXT_RAM_OPT_HIDE, bytes([int(key_mode == 2)]))
     uc.mem_write(EXT_RAM_AR_SYNCED, bytes([(key_mode if synced_init is None else synced_init) & 0xFF]))
 
     uc.reg_write(UC_ARM_REG_R6 if spec.poll_base_reg == 6 else UC_ARM_REG_R7, spec.rf_state_addr)
@@ -9294,161 +9488,7 @@ def _verify_it_ext(
 
     # 5) 抗重放 3 层防御真机校验 (write_reg + set_ch 频偏 + 0x1A 拦截 + 12B RX 验签/重放/KeeLoq + 12B TX 打包)
     if ar:
-        uc, st, _ = _make_uc(payload)
-        uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
-        uc.mem_write(spec.rf_state_addr + 1, bytes([10]))  # ch_0based=10 -> ch=11
-        uc.mem_write(spec.rf_state_addr + 3, bytes([37]))  # rf_id=37
-
-        # 5a) write_reg 拦截 PKTLEN(4->12, 1->12), PKTCTRL0(0x00->0x40)
-        wr_cap: dict[int, int] = {}
-
-        def h_wr(_uc, addr, _sz, _user):
-            if addr == spec.write_reg + 4:
-                sp = _uc.reg_read(UC_ARM_REG_SP)
-                r0_v, r1_v, r4_v, r5_v, r6_v, lr_v = struct.unpack_from("<6I", bytes(_uc.mem_read(sp, 24)), 0)
-                wr_cap[r0_v & 0xFF] = r1_v & 0xFF
-                _uc.reg_write(UC_ARM_REG_SP, sp + 24)
-                _uc.reg_write(UC_ARM_REG_R4, r4_v)
-                _uc.reg_write(UC_ARM_REG_R5, r5_v)
-                _uc.reg_write(UC_ARM_REG_R6, r6_v)
-                _uc.reg_write(UC_ARM_REG_PC, lr_v)
-
-        uc.hook_add(UC_HOOK_CODE, h_wr, begin=spec.write_reg + 4, end=spec.write_reg + 4)
-        for rg, vl in ((0x06, 4), (0x08, 0x00), (0x13, 0x22)):
-            uc.reg_write(UC_ARM_REG_R0, rg)
-            uc.reg_write(UC_ARM_REG_R1, vl)
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(spec.write_reg | 1, st, count=300)
-        # 5b) set_ch 24 位密钥频偏
-        uc.reg_write(UC_ARM_REG_R4, 10)
-        uc.reg_write(UC_ARM_REG_LR, st | 1)
-        uc.emu_start(syms["cave_ar_setch"] | 1, st, count=500)
-        f_base = (payload[_off(ext.ftbl_f2) + 10] << 16) | (payload[_off(ext.ftbl_f1) + 10] << 8) | payload[_off(ext.ftbl_f0) + 10]
-        f_want = (f_base + antireplay.derive_cc2500_freq_delta(key)) & 0xFFFFFF
-        f_got = (wr_cap.get(0x0D, 0) << 16) | (wr_cap.get(0x0E, 0) << 8) | wr_cap.get(0x0F, 0)
-        # 5c) 0x1A 盲闪拦截
-        uc.mem_write(0x2000C000, b"\x1A")
-        uc.reg_write(UC_ARM_REG_R7, 0x2000C000)
-        uc.reg_write(UC_ARM_REG_LR, st | 1)
-        uc.emu_start(syms["cave_ar_1a"] | 1, st, count=200)
-        r0_1a = uc.reg_read(UC_ARM_REG_R0) & 0xFF
-        check(
-            wr_cap.get(0x06) == 12 and wr_cap.get(0x08) == 0x40 and wr_cap.get(0x13) == 0x42
-            and f_got == f_want and r0_1a == 0,
-            "Unicorn 抗重放物理层: PKTLEN=%d, PKTCTRL0=0x%02X, MDMCFG1=0x%02X(8B前导), FREQ=0x%06X(含频偏), 0x1A盲闪屏蔽=%s"
-            % (wr_cap.get(0x06, 0), wr_cap.get(0x08, 0), wr_cap.get(0x13, 0), f_got, r0_1a == 0),
-        )
-
-        # 5d) TX 12 B SPECK-64/128 加密打包 -> antireplay.unpack_secure_frame 互验
-        tx_orig = 0x2000C100
-        tx_pay = bytes([0xA9, 0x50, 0xBC, 0xFE])
-        uc.mem_write(tx_orig, tx_pay)
-        uc.mem_write(EXT_RAM_AR_TX_CTR, struct.pack("<I", 99))
-        uc.reg_write(UC_ARM_REG_R0, tx_orig)
-        uc.reg_write(UC_ARM_REG_LR, st | 1)
-        uc.emu_start(syms["ar_tx_pack_core"] | 1, st, count=6000)
-        tx_ptr = uc.reg_read(UC_ARM_REG_R0)
-        tx_len = uc.reg_read(UC_ARM_REG_R1) & 0xFF
-        tx_frame = bytes(uc.mem_read(tx_ptr, 12))
-        unp = antireplay.unpack_secure_frame(key, tx_frame, channel=11, rf_id=37)
-        check(
-            tx_len == 12 and unp.get("ok") and unp.get("payload4") == tx_pay
-            and unp.get("ctr") == 100 and unp.get("tx_id") == tx_id,
-            "Unicorn 抗重放 TX 12B SPECK 加密: len=%d ctr=%s tx_id=%s 载荷还原=%s"
-            % (tx_len, unp.get("ctr"), unp.get("tx_id"),
-               unp["payload4"].hex() if unp.get("payload4") else None),
-        )
-
-        # 5d2) TX_2B ([0xD5, 0x19] 引闪触发) 12B SPECK 打包 + TX_1B_D5 门控验证
-        if "cave_tx2_prep" in syms:
-            tx2_buf = 0x2000C120
-            uc.mem_write(tx2_buf, bytes([0xD5, 0x19, 0xAA, 0xBB]))  # 故意放入脏尾字节验证零填充
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
-            uc.reg_write(UC_ARM_REG_R5, tx2_buf)
-            uc.reg_write(UC_ARM_REG_R6, 0)
-            uc.reg_write(UC_ARM_REG_R4, 0)
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(syms["cave_tx2_prep"] | 1, st, count=6000)
-            t2_ptr = uc.reg_read(UC_ARM_REG_R5)
-            t2_len = uc.reg_read(UC_ARM_REG_R6) & 0xFF
-            t2_cmd = uc.reg_read(UC_ARM_REG_R4) & 0xFF
-            t2_fr = bytes(uc.mem_read(t2_ptr, 12))
-            unp2 = antireplay.unpack_secure_frame(key, t2_fr, channel=11, rf_id=37)
-            # 非 AR (KEY_MODE=1) 直通 2B 原版行为
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x01")
-            uc.reg_write(UC_ARM_REG_R5, tx2_buf)
-            uc.reg_write(UC_ARM_REG_R6, 0)
-            uc.reg_write(UC_ARM_REG_R4, 0)
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(syms["cave_tx2_prep"] | 1, st, count=500)
-            t2_off_ok = (
-                uc.reg_read(UC_ARM_REG_R5) == tx2_buf
-                and (uc.reg_read(UC_ARM_REG_R6) & 0xFF) == 2
-                and (uc.reg_read(UC_ARM_REG_R4) & 0xFF) == 0x7F
-            )
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
-            check(
-                t2_len == 12 and t2_cmd == 0x7F and unp2.get("ok")
-                and unp2.get("payload4") == bytes([0xD5, 0x19, 0x00, 0x00])
-                and unp2.get("ctr") == 101 and t2_off_ok,
-                "Unicorn 抗重放 TX_2B (0xD5 0x19 引闪触发): AR->12B SPECK 零填充还原=%s ctr=%s, 非AR直通2B=%s"
-                % (unp2["payload4"].hex() if unp2.get("payload4") else None, unp2.get("ctr"), t2_off_ok),
-            )
-        if "cave_tx1_guard" in syms and "tx1_entry_va" in syms:
-            tx1_va = syms["tx1_entry_va"]
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(tx1_va | 1, st, count=200)
-            tx1_ar_skip = (uc.reg_read(UC_ARM_REG_PC) == st)
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x01")
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(tx1_va | 1, tx1_va + 4, count=200)
-            tx1_norm_ok = (uc.reg_read(UC_ARM_REG_PC) == tx1_va + 4 and (uc.reg_read(UC_ARM_REG_R1) & 0xFF) == 1)
-            uc.mem_write(EXT_RAM_KEY_MODE, b"\x02")
-            check(
-                tx1_ar_skip and tx1_norm_ok,
-                "Unicorn TX_1B_D5 半按预装门控: AR模式安全跳过=%s(回落TX_2B), 非AR正常执行=%s"
-                % (tx1_ar_skip, tx1_norm_ok),
-            )
-
-        # 5e) RX 12 B SPECK-64/128 解密 + 重放拦截 ATK + KeeLoq 双帧重同步
-        rx_fifo = bytearray()
-        rx_pos = [0]
-
-        def h_spirx(_uc, addr, _sz, _user):
-            if addr == ext.spi_rx_va:
-                b = rx_fifo[rx_pos[0]] if rx_pos[0] < len(rx_fifo) else 0
-                rx_pos[0] += 1
-                _uc.reg_write(UC_ARM_REG_R0, b)
-                _uc.reg_write(UC_ARM_REG_PC, _uc.reg_read(UC_ARM_REG_LR))
-
-        uc.hook_add(UC_HOOK_CODE, h_spirx, begin=ext.spi_rx_va, end=ext.spi_rx_va)
-        rx_out = 0x2000C200
-
-        def run_rx_frame(fr: bytes) -> tuple[bytes, int]:
-            rx_fifo[:] = fr
-            rx_pos[0] = 0
-            uc.mem_write(rx_out, b"\xEE" * 4)
-            uc.reg_write(UC_ARM_REG_R6, rx_out)
-            uc.reg_write(UC_ARM_REG_LR, st | 1)
-            uc.emu_start(syms["cave_ar_rx_burst"] | 1, st, count=10000)
-            return bytes(uc.mem_read(rx_out, 4)), uc.mem_read(EXT_RAM_ATK_ALARM, 1)[0]
-
-        uc.mem_write(EXT_RAM_AR_LAST_CTR, bytes(32))
-        f1 = antireplay.pack_secure_frame(key, tx_pay, 100, tx_id=tx_id, channel=11, rf_id=37)
-        o1, atk1 = run_rx_frame(f1)
-        o_rep, atk_rep = run_rx_frame(f1)  # 原包重放 -> 拦截 + ATK=1!
-        f_j1 = antireplay.pack_secure_frame(key, tx_pay, 5200, tx_id=tx_id, channel=11, rf_id=37)
-        f_j2 = antireplay.pack_secure_frame(key, tx_pay, 5201, tx_id=tx_id, channel=11, rf_id=37)
-        o_j1, _ = run_rx_frame(f_j1)       # KeeLoq 第1帧挂起
-        o_j2, atk_j2 = run_rx_frame(f_j2)  # KeeLoq 第2帧连续重同步通过并清 ATK!
-        check(
-            o1 == tx_pay and atk1 == 0
-            and o_rep == b"\x00\x00\x00\x00" and atk_rep == 1
-            and o_j1 == b"\x00\x00\x00\x00" and o_j2 == tx_pay and atk_j2 == 0,
-            "Unicorn 抗重放 RX 12B SPECK: 首帧通过, 重放拦截(ATK=%d), KeeLoq双帧重同步通过(ATK=%d)"
-            % (atk_rep, atk_j2),
-        )
+        _verify_it_radio(payload, spec, ext, key, tx_id, syms, check)
 
     # 0c) 静态反汇编守卫：严防 lv_obj_add_flag_va (orrs 0x4320) 与 lv_obj_clear_flag_va (bics 0x43A0) 颠倒
     if ext.lv_obj_add_flag_va and ext.lv_obj_clear_flag_va:

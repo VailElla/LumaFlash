@@ -286,7 +286,6 @@ def panel_base_options(did: str, options: dict) -> dict:
 AR_LIMITS = {
     **dict.fromkeys(G1_RELAY, ("physical_only", "仅物理层模式，不具备完整滚动码功能")),
     "ad100proii": ("alias", "AR 档与 ON 等效，无独立抗重放开关"),
-    "it32r": ("absent", "本版没有抗重放或机位编号开关"),
 }
 
 # When UI or radio options are absent the default DEVICE.usage text can
@@ -308,7 +307,7 @@ KEY_ROUTES = {
     "x1tc": "C.Fn-11", "x1tn": "C.Fn-12", "x1ts": "C.Fn-12", "x1tf": "C.Fn-13", "x1to": "C.Fn-11",
 }
 ALARM_INDICATORS = (PRO_II | DOT | AVR | V480 | V100 | IT30 |
-                    _ids("it32 it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
+                    _ids("it32 it32r it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
 
 
 def id_switch(did: str, options: dict) -> bool:

@@ -103,7 +103,7 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(radio["ar"], "physical_only")
                 self.assertTrue(caps["controls"]["A13"]["limitation"])
         self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "alias")
-        self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "absent")
+        self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "full")
         p = config.project(self.targets["p2400"])["capabilities"]
         self.assertEqual(p["manual_outputs"], ["ChA", "ChB"])
         self.assertEqual(p["shared_budget_ws"], 2400)
@@ -122,7 +122,7 @@ class CatalogTest(unittest.TestCase):
                 off = config.project(info, {"anti_replay": False})["capabilities"]["controls"]
                 self.assertEqual(off["B02"]["state"], "disabled")
                 self.assertEqual(off["B01"], controls["B01"])
-        self.assertEqual(catalog.TX - slots, {"it32r"})
+        self.assertEqual(catalog.TX, slots)
 
     def test_camera_inputs_and_shoot_modes(self):
         self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
