@@ -64,6 +64,21 @@ def board(did):
 
 
 class SpeedlightMenu(unittest.TestCase):
+    def test_icon_loops(self):
+        from families.speedlite_icons import icons
+
+        for did in MODELS:
+            with self.subTest(device=did):
+                raw, image, _, dm, _, _ = board(did)
+                fb = dm["fb_addr"]
+                old, new = cpu(raw), cpu(image)
+                for entry, x, y in product(icons(raw, fb), (0, 71, 152), (0, 5, 10)):
+                    seed = bytes((i + x + y) & 255 for i in range(2016))
+                    for u in (old, new):
+                        u.mem_write(fb, seed)
+                        call(u, entry, y, x)
+                    self.assertEqual(old.mem_read(fb, 2016), new.mem_read(fb, 2016))
+
     def test_labels_and_source(self):
         self.assertEqual(len(MODELS), 16)
         src = Path(__file__).resolve().parents[1] / "devices/v1s/controls/panel.S"
