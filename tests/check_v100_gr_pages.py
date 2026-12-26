@@ -138,6 +138,7 @@ def check_low(q, reproduce):
 
 def check_v100(stock, reproduce):
     from lvgl import Board
+    from targets import hw
     from verify import OPTIONS, build, verify_group_memory
 
     image = build(stock, OPTIONS)
