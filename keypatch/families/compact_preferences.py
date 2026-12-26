@@ -3,7 +3,9 @@
 On these builds the settings reader masks bytes 1 and 2 to 5 bits. Write an even
 parity code above those bits. Zero matches a stock record. A single torn
 bit or an erased field cannot enable linear transmission. The tail byte
-and its optional V480 S color-temperature writer are left intact.
+uses the two redundant step bits for the manual contact. The alternative
+V480 S color-temperature writer uses the same codec. V100 has its own
+All-Shoot page and room for a checked code in byte 1.
 """
 
 from typing import NamedTuple
@@ -22,6 +24,18 @@ LAYOUT = {
 
 # Below the S CT guard and above its three LVGL pointers, respectively.
 TX, RX, LOW, OD = 0x118, 0x119, 0x11A, 0x11B
+# All pointers are cleared by the menu deletion callback. The flag is
+# outside the row and CT slots, so closing a page never changes the input.
+CENTER_ROW, CENTER = 0x148, 0x154
+CENTER_POINTERS = range(CENTER_ROW, CENTER, 4)
+# Byte 1 store, load and boot mask in RC9.
+RC9 = {
+    "v100s": (0x0800BD52, 0x0802F048, 0x08015388),
+    "v100c": (0x0800B2EE, 0x0802EE7C, 0x08014840),
+    "v100n": (0x0800B226, 0x0802E6AC, 0x08014A68),
+    "v100f": (0x0800B7CA, 0x0802EFE8, 0x08015608),
+    "v100o": (0x0800B336, 0x0802E4EC, 0x08014B6C),
+}
 PANEL_STATE = 0x2005FC00
 POINTERS = range(0x130, 0x148, 4)
 
@@ -33,6 +47,35 @@ class Row(NamedTuple):
     caption: tuple[str, str]
     off: tuple[str, str]
     on: tuple[str, str]
+
+
+CONTACT = Row(
+    CENTER_ROW, CENTER, "C", ("Center pin", "单触点"), ("OFF", "关"), ("M", "手动")
+)
+
+
+def pack_contact(a):
+    # r1 contains the masked Step + Shoot. 110/111 are unreachable with
+    # stock step=0/1. A single damaged bit must never turn this on.
+    a.ldrb_w_i(3, 2, CENTER)
+    a.cmp_i(3, 1)
+    a.bcond("ne", "center_stored")
+    a.and_i(1, 1, 1)
+    a.orr_i(1, 1, 6)
+    a.label("center_stored")
+
+
+def unpack_contact(a):
+    a.and_i(1, 0, 14)
+    a.cmp_i(1, 6)
+    a.bcond("ne", "not_center")
+    a.movs_i(1, 1)
+    a.b("center_read")
+    a.label("not_center")
+    a.movs_i(1, 0)
+    a.label("center_read")
+    a.strb_w_i(1, 2, CENTER)
+    a.and_i(0, 0, 1)
 
 
 def rows(opts):
@@ -56,11 +99,70 @@ def rows(opts):
 
 
 def emit_storage(a, spec):
+    if spec.device_id in RC9:
+        _rc9_storage(a, spec)
+        return
     ram, pack, unpack, _ = LAYOUT[spec.device_id]
     if ram != spec.ext_sl.ext_sram:
         raise ValueError("Mismatched settings memory")
     _pair(a, ram, "proto", pack, unpack, 1, TX)
     _pair(a, ram, "range", pack + 6, unpack + 6, 2, LOW)
+
+
+def _rc9_storage(a, spec):
+    from .shoot_v100 import _rc9
+
+    ram = spec.ext_sl.ext_sram
+    pack, unpack, _ = RC9[spec.device_id]
+    a.label("proto_pack")
+    a.ldrb_i(1, 1, 0)
+    a.and_i(1, 1, 31)
+    a.push([2, 3])
+    a.ldr_lit(2, ram)
+    a.ldrb_i(3, 2, 0x13)
+    a.cmp_i(3, 0x5A)
+    a.bcond("ne", "rc_write")
+    a.ldrb_w_i(3, 2, CENTER)
+    a.cmp_i(3, 1)
+    a.bcond("ne", "rc_write")
+    a.orr_i(1, 1, 0xA0)
+    a.label("rc_write")
+    a.strb_i(1, 0, 1)
+    a.pop([2, 3])
+    a.bw_abs(pack + 4)
+
+    a.label("proto_unpack")
+    a.ldrb_i(1, 0, 1)
+    a.push([3, 4])
+    a.ldr_lit(3, ram)
+    a.lsrs_i(4, 1, 5)
+    a.cmp_i(4, 5)
+    a.bcond("ne", "rc_normal")
+    a.movs_i(4, 1)
+    a.b("rc_ready")
+    a.label("rc_normal")
+    a.movs_i(4, 0)
+    a.label("rc_ready")
+    a.strb_w_i(4, 3, CENTER)
+    a.pop([3, 4])
+    a.and_i(1, 1, 31)
+    if spec.device_id == "v100s":
+        a.strb_i(1, 2, 0)
+    else:
+        a.ldr_lit(7, spec.rf_cfg_base + 1)
+    a.bw_abs(unpack + 4)
+
+    # Keep the RC9 writer, including its error/revert path, unchanged.
+    # Its tile is locked while the single contact owns the shoe.
+    a.label("rc_shoot")
+    a.ldr_lit(0, ram + CENTER)
+    a.ldrb_i(0, 0, 0)
+    a.cbz(0, "rc_digital")
+    a.movs_i(0, 0)
+    a.bx_lr()
+    a.label("rc_digital")
+    a.bw_abs(_rc9(spec.device_id) + 8)
+    a.flush_pool()
 
 
 def _pair(a, ram, tag, pack, unpack, offset, first):
@@ -113,7 +215,21 @@ def _pair(a, ram, tag, pack, unpack, offset, first):
 
 
 def patches(device, labels, bw):
-    _, pack, unpack, _ = LAYOUT[device]
+    if device in RC9:
+        from .cm4_v100 import _t_bl
+        from .shoot_v100 import _rc9
+
+        pack, unpack, _ = RC9[device]
+        start = _rc9(device)
+        site = start + 0x1FE
+        yield (
+            site,
+            _t_bl(site, start + 8),
+            _t_bl(site, labels["rc_shoot"]),
+            "RC9 manual input lock",
+        )
+    else:
+        _, pack, unpack, _ = LAYOUT[device]
     yield (
         pack,
         bytes.fromhex("09784170"),
@@ -122,11 +238,18 @@ def patches(device, labels, bw):
     )
     yield (
         unpack,
-        bytes.fromhex("41781170"),
+        bytes.fromhex(
+            "4178"
+            + {"v100c": "b04f", "v100n": "b04f", "v100f": "8e4f", "v100o": "8e4f"}.get(
+                device, "1170"
+            )
+        ),
         bw(unpack, labels["proto_unpack"]),
         "TTL preferences load",
     )
 
+    if device in RC9:
+        return
     yield (
         pack + 6,
         bytes.fromhex("09788170"),
@@ -164,16 +287,41 @@ def refresh(a, ext, controls, menu_text):
         a.label(prefix + "end")
 
 
-def click(a, ext, controls):
+def click(a, ext, controls, device, *, gr):
     for row in controls:
         after = f"protocol_skip_{row.flag}"
         a.ldr_w_i(1, 0, row.slot)
         a.cbz(1, after)
         a.cmp_r(4, 1)
         a.bcond("ne", after)
+        if row.flag == CENTER and ext.is_v100:
+            from .shoot_v100 import _rc9
+
+            # The RC9 record is written separately. Enter manual input only
+            # from ONE. Always allow the user to return to digital.
+            a.ldrb_w_i(1, 0, CENTER)
+            a.cmp_i(1, 0)
+            a.bcond("ne", "center_switch")
+            a.bl_abs(_rc9(device) + 0x24)
+            a.cbz(0, "center_allowed")
+            a.pop_w(0x81F0)
+            a.label("center_allowed")
+            a.ldr_lit(0, ext.ext_sram)
+            a.label("center_switch")
+        if row.flag == CENTER and not ext.is_v100:
+            from .shoot_touch import FLAG
+
+            a.movs_i(1, 0)
+            a.strb_w_i(1, 0, FLAG)
         a.ldrb_w_i(1, 0, row.flag)
         a.eor_i(1, 1, 1)
-        a.strb_w_i(1, 0, row.flag)
+        if row.flag == CENTER:
+            from .shutter_code import MODULES
+
+            a.mov(0, 1)
+            a.bl_abs(MODULES[device, gr][0]["shot_input"])
+        else:
+            a.strb_w_i(1, 0, row.flag)
         a.ldr_lit(2, ext.save_flag_addr)
         a.movs_i(1, 1)
         a.strb_i(1, 2, 0)

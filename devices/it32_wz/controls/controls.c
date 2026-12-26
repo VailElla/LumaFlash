@@ -1,6 +1,7 @@
 /* WZ V1.18 has a different menu, group layout and EEPROM from Test3. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/manual_power.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -14,7 +15,7 @@ typedef struct {
 } Board;
 #define P ((const Board *)0x080a6700u)
 typedef struct {
-    u8 left,right,hold,focus;
+    u8 left,right,reserved,focus;
     u32 card,view;
     s16 x,y;
     u8 touch,key,drag,ready;
@@ -49,6 +50,11 @@ static void restore_profile(void) {
     }
 }
 
+#define WZ 1
+#define R_MODEL 0
+#define MODES 0x20000afau
+#define MANUALS 0x20000b05u
+#include "../../it32/x5/host.h"
 #define WRITE(name,source,offset,resume) \
 __attribute__((naked)) void wz_##name(void) { \
     __asm__ volatile("push {r2,r3}\n ldr r3,=" source "\n ldrb r3,[r3]\n" \
@@ -61,13 +67,11 @@ __attribute__((naked)) void wz_##name(void) { \
       "ldr r3,=" dest "\n bic r2,r1,#1\n strb r2,[r3]\n and r1,r1,#1\n" \
       "pop {r2,r3}\n ldr pc,=" resume "\n"); \
 }
-WRITE(pack_left,"0x2001fd00","77","0x0801486f")
 WRITE(pack_right,"0x2001fd01","78","0x08014879")
-READ(read_left,"0x2001fd00","77","0x08040bcf")
 READ(read_right,"0x2001fd01","78","0x08040bd9")
 __attribute__((naked)) void wz_reset(void) {
     __asm__ volatile("strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd00\n"
-        "movw r1,#0xba6a\n strh r1,[r0]\n movs r1,#0\n strb r1,[r0,#2]\n"
+        "movw r1,#0xba6a\n strh r1,[r0]\n movs r1,#0\n strb r1,[r0,#2]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n"
         "pop {r0,r1}\n ldr pc,=0x08015349\n");
 }
 
@@ -82,7 +86,7 @@ void wz_emit(unsigned group,unsigned key,unsigned value) {
 
 __attribute__((naked)) void wz_dispatch(void) {
     __asm__ volatile(
-        "cmp r1,#0xe6\n beq 2f\n cmp r1,#0xb1\n bne 3f\n"
+        "cmp r1,#0xe6\n beq 2f\n cmp r1,#0xb1\n beq 2f\n cmp r1,#0xbc\n bne 3f\n"
         "2: push {r0-r3,r12,lr}\n bl wz_echo\n pop {r0-r3,r12,lr}\n"
         "cmp r1,#0xe6\n it eq\n ldreq pc,=0x08026f99\n"
         "3: cmp r1,#224\n blo 1f\n cmp r1,#230\n bhi 1f\n"

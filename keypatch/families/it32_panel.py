@@ -160,16 +160,32 @@ def _controls(d, labels):
     def redirect(pc, expected, name, link=False):
         a = _Asm(F + pc)
         (a.bl if link else a.b_w)(labels["it_" + name])
-        changes.append((F + pc, bytes.fromhex(expected), a.build(), name))
+        original = bytes.fromhex(expected)
+        body = a.build()
+        if len(original) == 6:
+            body += bytes.fromhex("00bf")
+        assert len(original) == len(body)
+        changes.append((F + pc, original, body, name))
 
     for name, a, b, old in (
-        ("pack_low", 0x1486A, 0x147D6, "80f84d20"),
+        ("x5_save", 0x1486A, 0x147D6, "80f84d20"),
         ("pack_od", 0x14874, 0x147E0, "80f84e20"),
-        ("read_low", 0x40A06, 0x4098E, "94f84d10"),
+        ("x5_load", 0x40A06, 0x4098E, "94f84d10"),
         ("read_od", 0x40A10, 0x40998, "94f84e10"),
+        ("x5_frame", 0x287FC, 0x287B4, "9df81710"),
+        ("x5_begin", 0x28A9A, 0x28A52, "20707776"),
+        ("x5_reply", 0x28DA8, 0x28D60, "207800f0"),
+        ("x5_input", 0x17F48, 0x17DAC, "b079dff8"),
         ("reset", 0x15358, 0x152BC, "89f81900"),
     ):
         redirect(b if r else a, old, name)
+    redirect(0x29906 if r else 0x2994E, "f9f7bbfa" if r else "f9f735fa", "round_start", True)
+    redirect(0x16ABE if r else 0x16894, "01f063f9" if r else "7ff0d2fa", "shot_contact", True)
+    redirect(0x2FA06 if r else 0x2FA96, "002808bf", "shot_tcm")
+    redirect(0x13A14 if r else 0x13AAC, "cc480068", "shot_pin", True)
+    redirect(0x29E1A if r else 0x29E62, "26484576", "shot_done")
+    redirect(0x285C2 if r else 0x2860A, "00f0fc00", "x5_f_mount", True)
+    redirect(0x55D3C if r else 0x55DAE, "caf7cef8" if r else "caf785f8", "x5_refresh", True)
     if r:
         redirect(0x2690E, "75f0e7bc", "dispatch")
         redirect(0x8C45A, "17f0bafa", "service", True)
@@ -185,6 +201,8 @@ def _controls(d, labels):
         redirect(0xA6E50, "02f0dbb9", "choose")
         redirect(0xA816C, "01f04db8", "choose")
     else:
+        redirect(0x8D874, "e6290ed0", "dispatch")
+        redirect(0x8D8EC, "f1b506f06ffa", "service")
         redirect(0xD338, "92f052fc", "factory", True)
         redirect(0x96724, "00f0aff8", "header", True)
         redirect(0x9637E, "00f019f8", "target", True)
@@ -259,10 +277,10 @@ def _controls(d, labels):
     redirect(0x8C48C if r else 0xAB17C, "1bf042f8" if r else "f7f760ff", "range", True)
     redirect(0x8C49A if r else 0xAB18A, "17f010fc" if r else "f8f7b3f8", "touch", True)
     redirect(0x1FE14 if r else 0x1FDF4, "05f800e0", "periodic")
-    # Replace (focus + direction) % 5 with a seven-position loop.
+    # Replace (focus + direction) % 5 with an eight-position loop.
     rd = "20" if r else "21"
     before = bytes.fromhex("04" + rd + "084443f234314143090c01eb8101401a")
-    after = bytes.fromhex("06" + rd + "0844072828bf0738" + "00bf" * 4)
+    after = bytes.fromhex("07" + rd + "0844082828bf0838" + "00bf" * 4)
     changes.append((F + (0xA8138 if r else 0x96516), before, after, "dial"))
     return changes
 

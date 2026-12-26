@@ -88,6 +88,7 @@ change:
     ldr r0,cfg_state
     ldrb r1,[r0]
     movs r2,#1
+    ands r1,r2
     eors r1,r2
     strb r1,[r0]
     bl release
@@ -332,6 +333,8 @@ forward:
     bx r12
 
 func policy
+#define SEGMENT_STROBE
+#include "../../../keypatch/families/studio_window.inc"
     cmp r1,#0xe5
     bne 1f
     ldrb r0,[r4]

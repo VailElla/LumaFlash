@@ -2,6 +2,10 @@
  * manufacturer control flow still owns camera and radio I/O. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/x3_round.h"
+#include "../../shared/manual_power.h"
+#include "../../shared/x3_updates.h"
+#define UPDATES ((volatile uint32_t *)0x20182838u)
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -29,13 +33,16 @@ typedef struct {
 } Reading;
 typedef struct {
     u32 magic, staged, expires;
-    u16 hold;
+    u16 padding; /* keep shutter and meter offsets */
     u8 touch, phase, message, reserved;
     s16 x,y;
     Reading draft, complete;
+    u16 draft_id, complete_id;
+    u8 setting[5];
+    X3Curtain curtain;
 } Runtime;
 #define S ((volatile Runtime *)0x20183100u)
-_Static_assert(sizeof(Runtime) <= 256 && sizeof(Group) == 10, "RAM");
+_Static_assert(sizeof(Runtime) <= 160 && offsetof(Runtime, phase) == 15 && sizeof(Group) == 10, "RAM");
 #define MAGIC 0x33504f57u
 #define GROUP(i) (((volatile Group *)P->groups) + (i))
 #define CONFIG(i) B(P->config + (i))
@@ -90,7 +97,7 @@ static unsigned cap(void) {
     return v < limit ? v : limit;
 }
 static int allowed(unsigned power) {
-    return power == BOOST ? boost() : power <= cap();
+    return lf_in_range(power, cap(), boost());
 }
 static unsigned nearest(unsigned value) {
     unsigned rest = value % 10;
@@ -98,27 +105,30 @@ static unsigned nearest(unsigned value) {
 }
 static void guard(unsigned i) {
     volatile Group *g = GROUP(i);
-    if ((g->flags & 0x80) && g->mode == MANUAL && !allowed(g->power)) {
-        g->flags &= ~0x40;
-        S->hold |= BIT(i);
-    } else {
-        S->hold &= ~BIT(i);
-    }
+    if (!(g->flags & 0x80) || g->mode != MANUAL) return;
+    unsigned value = lf_manual(g->power, cap(), boost());
+    if (value == NONE) g->flags &= ~0x40;
+    else g->power = value;
 }
-static void guard_all(void) {
-    for (unsigned i=0; i<16; ++i) guard(i);
-}
-void panel_reconcile(void) {
-    /* Preserve requests outside the active range. The old STEP loop
-     * rounded 0xfe and then silently raised every out-of-range group. */
-    start();
+static void guard_all(int step) {
+    unsigned changed = 0;
     for (unsigned i = 0; i < 16; ++i) {
         volatile Group *g = GROUP(i);
-        if ((g->flags & 0x80) && g->mode == MANUAL && !CONFIG(2) &&
+        unsigned before = g->power, active = (g->flags & 0xc0) == 0xc0;
+        if (step && (g->flags & 0x80) && g->mode == MANUAL && !CONFIG(2) &&
             g->power != BOOST && allowed(g->power))
             g->power = nearest(g->power);
         guard(i);
+        if (active && (before != g->power || !(g->flags & 0x40))) changed |= BIT(i);
     }
+    x3_changed(UPDATES, changed);
+}
+void panel_reconcile(void) {
+    /* Quantize only on a STEP edit. Never round the special OD byte. */
+    start();
+    unsigned irq = enter();
+    guard_all(1);
+    leave(irq);
 }
 static void save_choices(void) {
     if (LOW != ON_LOW) LOW = OFF_LOW;
@@ -128,16 +138,20 @@ static void save_choices(void) {
 void panel_boot(void) {
     FN(P->unpack, void, void)();
     initialize();
+    B(0x201831a0u) = 0;
     if (LOW != ON_LOW) LOW = OFF_LOW;
     if (OVER != ON_OVER) OVER = OFF_OVER;
-    guard_all();
+    guard_all(0);
+    *UPDATES = 0;
 }
 void panel_reset(void) {
     FN(P->factory, void, void)();
     initialize();
+    B(0x201831a0u) = 0;
     LOW = OFF_LOW;
     OVER = OFF_OVER;
     B(P->saved_flags-1) = 0;
+    *UPDATES = 0;
     save_choices();
 }
 void panel_toggle(unsigned button) {
@@ -147,7 +161,7 @@ void panel_toggle(unsigned button) {
         if (button == 1) LOW = low() ? OFF_LOW : ON_LOW;
         else OVER = boost() ? OFF_OVER : ON_OVER;
         reset_measurements();
-        guard_all();
+        guard_all(0);
         save_choices();
         leave(irq);
     }
@@ -192,18 +206,24 @@ void panel_set(u32 model, unsigned group, unsigned key, unsigned value) {
 }
 
 static unsigned limit_packet(unsigned key, unsigned value) {
-    if (key != 0xbc || value == NONE || allowed(value)) return value;
-    start();
-    note(INVALID);
-    return NONE;
+    if (key != 0xbc || value == NONE) return value;
+    unsigned next = lf_manual(value, cap(), boost());
+    if (next == NONE) {
+        start();
+        note(INVALID);
+    }
+    return next;
 }
 u32 panel_queue(unsigned cmd, unsigned group, unsigned key, unsigned value) {
     if (cmd == 0xa9) value = limit_packet(key,value);
     return FN(P->queue,u32,unsigned,unsigned,unsigned,unsigned)(cmd,group,key,value);
 }
 
+static u16 identity(void) {
+    return CONFIG(36) | (CONFIG(37) << 8);
+}
 static int current(const volatile Reading *r) {
-    return r->profile && r->profile == TCM && r->linear == linear() &&
+    return S->draft_id == identity() && r->profile && r->profile == TCM && r->linear == linear() &&
            r->sync == B(P->tcm) && r->hss == !!B(P->hss);
 }
 static int eligible(unsigned i) {
@@ -213,10 +233,15 @@ static int eligible(unsigned i) {
 static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
     int lin = from >= 0x081e8000 && from < 0x081ec000;
     if (!lin && (from < P->receiver || from >= P->receiver + 0xc00)) return;
+    /* Camera-only marker for the interrupt dispatcher. This also runs
+     * in M mode and with conversion disabled. */
+    x3_marker((volatile u8 *)0x201831a1u, group, key, value);
     start();
+    x3_curtain(&S->curtain, group, key, value, lin);
     volatile Reading *r = &S->draft;
     if (group == 80 && key == 0xb3) {
-        reset_measurements();
+        r->mask = S->phase = 0;
+        S->draft_id = identity();
         if (value > 1 || !TCM || (unsigned)lin != linear()) return;
         r->profile = TCM;
         r->sync = B(P->tcm);
@@ -250,7 +275,14 @@ u32 panel_transmit(u32 a,u32 b,u32 c,u32 d) {
         if (next != value) buf[3] = value = next;
     }
     u32 result = FN(P->tx4,u32,u32,u32,u32,u32)(a,b,c,d);
-    if (cmd == 0xa9) observe(group,key,value,caller);
+    if (cmd == 0xa9) {
+        if (key == 0xbc && group < 16) {
+            unsigned i = (group + 6) & 15;
+            volatile Group *g = GROUP(i);
+            if (value == ((g->flags & 0x40) ? g->power : NONE)) x3_sent(UPDATES, i);
+        }
+        observe(group,key,value,caller);
+    }
     return result;
 }
 
@@ -259,14 +291,16 @@ static void done(void) {
     S->phase = 0;
     const volatile Reading *a = &S->draft;
     volatile Reading *b = &S->complete;
-    if (TICKS-S->staged > 250 || !current(a)) return;
-    b->mask = 0;
-    b->profile = a->profile;
-    b->sync = a->sync;
-    b->linear = a->linear;
-    b->hss = a->hss;
+    if (!current(a) || !x3_current(&S->curtain, TICKS-S->staged)) return;
     for (unsigned i=0; i<P->ttl; ++i)
         if ((a->mask & BIT(i)) && eligible(i) && a->fec[i] == GROUP(i)->fec) {
+            if (x3_curtain_changed(&S->curtain) ||
+                S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
+            S->complete_id = S->draft_id;
+            b->profile = a->profile;
+            S->setting[i] = a->sync;
+            b->linear = (b->linear & ~BIT(i)) | (a->linear << i);
+            b->hss = (b->hss & ~BIT(i)) | (a->hss << i);
             b->values[i] = a->values[i];
             b->fec[i] = a->fec[i];
             b->mask |= BIT(i);
@@ -276,7 +310,7 @@ void panel_fire(unsigned command) {
     int busy = B(P->busy);
     FN(P->short_tx,void,unsigned)(command);
     if (!busy && command == 0x19) done();
-    else reset_measurements();
+    else S->phase = 0;
 }
 void panel_fast(unsigned a, unsigned b) {
     FN(P->fast,void,unsigned,unsigned)(a,b);
@@ -291,17 +325,20 @@ void panel_take(unsigned i) {
     unsigned mask = r->mask;
     r->mask &= ~BIT(i);
     if (TCM) {
-        if (current(r) && (mask & BIT(i)) && (g->flags & 0xc0) == 0xc0 && r->fec[i] == g->fec) {
+        if ((mask & BIT(i)) && S->complete_id == identity() && r->profile == TCM &&
+            S->setting[i] == B(P->tcm) && ((r->linear >> i) & 1u) == linear() &&
+            ((r->hss >> i) & 1u) == !!B(P->hss) &&
+            (g->flags & 0xc0) == 0xc0 && r->fec[i] == g->fec) {
             /* The standard calibration reads the menu sync byte. Use
              * the completed shot's B3, even for camera-selected HSS.
              * Conversion is a pure native lookup with no I/O. */
             unsigned irq = enter();
             unsigned saved = B(P->tcm);
-            B(P->tcm) = r->hss;
+            B(P->tcm) = (r->hss >> i) & 1u;
             unsigned v = FN(P->conv,unsigned,unsigned,unsigned)(r->values[i],i);
             B(P->tcm) = saved;
             leave(irq);
-            if (v <= cap()) g->power = v;
+            if (v <= LF_LOWEST) g->power = lf_manual(v, cap(), 0);
             else note(INVALID);
         } else note(RETRY);
     }

@@ -332,7 +332,7 @@ class AD200Tier1Node(BaseSimNode):
             self._sync_hardware_state()
 
     def supported_actions(self) -> list[str]:
-        return [
+        return self._radio_actions([
             "toggle_key",
             "toggle_anti_replay",
             "set_anti_replay",
@@ -347,7 +347,7 @@ class AD200Tier1Node(BaseSimNode):
             "toggle_modeling",
             "refresh_screen",
             "reset",
-        ]
+        ])
 
     def perform_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         act = str(action or "").strip().lower()

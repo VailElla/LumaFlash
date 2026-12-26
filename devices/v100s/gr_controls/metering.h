@@ -7,10 +7,13 @@
 static unsigned context(void) {
     return (SHOT == 26 ? 1 : 0) | TX_LINEAR;
 }
-static void forget_meter(void) {
+static void discard_pending(void) {
     S->armed = S->collect = 0;
-    for (unsigned i = 0; i < 5; i++)
-        S->stage[i] = S->sample[i] = 0;
+    for (unsigned i = 0; i < 5; i++) S->stage[i] = 0;
+}
+static void forget_meter(void) {
+    discard_pending();
+    for (unsigned i = 0; i < 5; i++) S->sample[i] = 0;
 }
 static int main_level(int val) {
     if (TX_LINEAR || MOUNT_C)
@@ -28,7 +31,7 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
     if (wire == 0x50) {
         if (cmd == 0xb3) {
             /* Only B6's accepted exposure path opens a new collection. */
-            forget_meter();
+            discard_pending();
             S->collect = 1;
             S->since = W(K_CLOCK);
         } else if (cmd == 0xb4) {
@@ -42,25 +45,34 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
     unsigned i = wire - 10;
     if (metered(i) && cmd == (TX_LINEAR ? 0xe5u : 0xb9u)) {
         S->stage[i] = 1 + limit(main_level(val), 0, 130);
-        S->sample_fec[i] = *compensation(i);
-        S->source[i] = context();
+        S->staged_fec[i] = *compensation(i);
+        S->staged_source[i] = context();
     }
 }
 /* Entered after the RC9 09/19 selection, ready check and transmit gates.
  * Hand the real short frame to the unmodified driver first. */
 __attribute__((used, noinline)) static void completed(unsigned trigger) {
-    if (trigger != 0x19 || !S->armed)
+    if (!S->armed) return;
+    if (trigger != 0x19) {
+        discard_pending();
         return;
+    }
     S->armed = 0;
     if (!TX || MULTI || (SHOT != 10 && SHOT != 26) || !(S->policy & TCM) ||
         S->identity != identity() || W(K_CLOCK) - S->since > 250) {
-        forget_meter();
+        discard_pending();
         return;
     }
     for (unsigned i = 0; i < 5; i++) {
-        if (metered(i) && S->sample_fec[i] == *compensation(i) && S->source[i] == context())
+        if (S->stage[i] && metered(i) && S->staged_fec[i] == *compensation(i) &&
+            S->staged_source[i] == context()) {
+            S->sample_fec[i] = S->staged_fec[i];
+            S->source[i] = S->staged_source[i];
             S->sample[i] = S->stage[i];
-        if (S->sample[i] && S->warning == i + 1) S->warning = 0;
+            if (S->warning == i + 1) S->warning = 0;
+        } else if (S->source[i] != context()) {
+            S->sample[i] = 0;
+        }
         S->stage[i] = 0;
     }
 }
@@ -68,6 +80,14 @@ __attribute__((naked)) void gr_main(void) {
     __asm__ volatile("push {r4,lr}\n mov r4,r0\n ldr r12,=" STR(K_SHORT_SEND) "+1\n blx r12\n"
                      "push {r0,r1}\n mov r0,r4\n bl completed\n pop {r0,r1}\n pop {r4,pc}\n .ltorg");
 }
+#if K_STROBE
+/* These three mounts dispatch the already loaded D5 instead of passing
+ * 19 to the short-command sender. Stay after the native readiness gate. */
+__attribute__((naked)) void gr_strobe(void) {
+    __asm__ volatile("push {r4,lr}\n ldr r12,=" STR(K_STROBE) "+1\n blx r12\n"
+                     "push {r0,r1}\n movs r0,#25\n bl completed\n pop {r0,r1}\n pop {r4,pc}\n .ltorg");
+}
+#endif
 static unsigned consume(unsigned i) {
     if (i >= 5)
         return 0;

@@ -74,96 +74,234 @@ def _tail(src, dst):
     return bytes(encoded)
 
 
-def _rx_adapter(device, rx):
-    # Run after the native group comparison. At this point the key is
-    # already relative to B0 on X1R-S. XR still needs the group in LR.
+def _g3_adapter(rx):
+    # The panel already handles the shot window before this adapter.
     from native_ttl_rx import t16_b
+    a = _T1Asm(rx.duplicate)
+    a.raw(t16_b(a.pc(), rx.keep))
+    a.ldr_lit(4, 0x20000000 + rx.profile)
+    a.ldr_lit(6, 0x20000000 + rx.saved)
+    a.cmp_imm(1, 0xC0)
+    a.bcc("beq", "clear")
+    a.cmp_imm(1, 0xB9)
+    a.bcc("bne", "check")
+    a.ldrb_imm(5, 6)
+    a.cmp_imm(5, 0)
+    a.bcc("beq", "done")
+    a.adds_imm8(5, 1)
+    a.strb_imm(5, 4)
+    a.label("clear")
+    a.movs(5, 0)
+    a.strb_imm(5, 6)
+    a.label("check")
+    a.cmp_imm(1, 0xE5)
+    a.bcc("bne", "done")
+    a.cmp_imm(0, 80)
+    a.bcc("beq", "done")
+    a.ldrb_imm(5, 4)
+    a.subs_imm8(5, 1)
+    a.bcc("beq", "keep")
+    a.strb_imm(5, 6)
+    a.label("keep")
+    a.movs(7, 1)
+    a.strb_imm(7, 4)
+    a.movs(1, 0xB9)
+    a.label("done")
+    a.ldr_lit(7, 0x20000402)
+    a.subs_imm8(1, 0xB0)
+    a.bx_lr()
+    return a.finish()[0]
 
+
+# The three adjacent delay routines have no literal loads or escaping
+# branches. Use a fourth identical entry and preserve every direct BL at
+# its original width. No delay loop or synchronization interval is tuned.
+_WAIT = {"x1rc": 0x08007A2C, "x1rn": 0x08008888, "x1rs": 0x0800817A}
+
+
+# XR boards have two more duplicate functions, a GPIO bit writer and
+# a delay. Both are entered with B.W and remain available at their old
+# entry points. The short bodies use the same registers and logic as X1R.
+_GPIO = bytes.fromhex("10b5074c00f01f0301229a4004eb10400129016802d09143016010bd1143fbe700100240")
+_SPLIT = {
+    "xr": (0x0800DE84, 0x0800E038, 0x0800E058),
+    "xrs": (0x0800BCF8, 0x0800BEAC, 0x08009B84),
+}
+
+
+def _receiver(device, rx):
+    # A single volatile byte. The top bit marks an open B3 window, the
+    # low bits hold the original profile plus one only after directed E5.
+    # Repeated direct values never overwrite the original profile.
     key = 3 if device == "x1rn" else 1
     group = 3 if device == "x1rc" else 4 if device == "xr" else 0
     adj = 0xB0 if device == "x1rs" else 0
-    ptr, tmp, one = {
-        "x1rc": (5, 4, 3), "x1rn": (4, 6, 0), "x1rs": (4, 6, 0),
-        "xr": (5, 7, 0), "xrs": (4, 7, 6), "v860iin_g3": (4, 5, 7),
-    }[device]
-    a = _T1Asm(rx.duplicate)
-    a.raw(t16_b(a.pc(), rx.keep))
+    ptr, tmp, aux = {"x1rc": (5, 4, 3), "xr": (5, 7, 0), "xrs": (4, 7, 6)}.get(device, (4, 6, 0))
     base = {"x1rc": 0x132, "xr": 0xA8, "xrs": 0x8A}.get(device, min(rx.profile, rx.saved))
+    split = device in _SPLIT
+    a = _T1Asm(rx.duplicate if split else rx.keep)
+    if split:
+        gpio, delay, keep = _SPLIT[device]
+        a.raw(_tail(a.pc(), rx.keep))
+        helpers = {}
+    a.label("entry")
     a.ldr_lit(ptr, 0x20000000 + base)
-    backup, off = ptr, rx.saved - base
-    if device == "v860iin_g3":
-        backup, off = 6, 0
-        a.ldr_lit(backup, 0x20000000 + rx.saved)
-    a.cmp_imm(key, 0xC0 - adj)
-    a.bcc("beq", "clear")
+    a.ldrb_imm(tmp, ptr, rx.saved - base)
+    for op, label in ((0xC0, "reset"), (0xB4, "close"), (0xB3, "restore")):
+        a.cmp_imm(key, op - adj)
+        a.bcc("beq", "restore" if split else label)
     a.cmp_imm(key, 0xB9 - adj)
-    a.bcc("bne", "check")
-    a.ldrb_imm(tmp, backup, off)
-    a.cmp_imm(tmp, 0)
+    a.bcc("bne", "direct")
+    a.cmp_imm(tmp, 128)
     a.bcc("beq", "done")
-    a.adds_imm8(tmp, 1)
+    a.bcc("blo", "restore")
+    a.movs(key, 0xE5 - adj)  # unused case in the native switch
+    a.b("done")
+
+    a.label("restore")
+    if split:
+        a.raw(_tail(a.pc(), gpio + 4))
+        main, a = a, _T1Asm(gpio)
+        a.raw(_tail(gpio, gpio - len(_GPIO)))
+    a.lsls(tmp, tmp, 25)
+    a.lsrs(tmp, tmp, 25)
+    if split:
+        a.cmp_imm(key, 0xB4)
+        a.bcc("beq", "return")
+        a.cmp_imm(tmp, 0)
+    a.bcc("beq", "reset")
+    a.subs_imm8(tmp, 1)
     a.strb_imm(tmp, ptr, rx.profile - base)
-    a.label("clear")
-    a.movs(tmp, 0)
-    a.strb_imm(tmp, backup, off)
-    a.label("check")
-    a.cmp_imm(key, 0xE5 - adj)
-    if device.startswith("x1r"):
-        # Two adjacent delay loops. Keep both entry points callable.
-        a.bcc("beq", "direct")
-        a.b("done")
-        assert a.pc() == rx.duplicate + 32
-        a.raw(t16_b(a.pc(), rx.keep))
-        a.label("direct")
+    if split:
+        a.label("reset")
+        a.movs(tmp, 0)
+        a.cmp_imm(key, 0xB3)
+        a.bcc("bne", "return")
+        a.movs(tmp, 128)
+        a.label("return")
+        helpers["store"] = a, _GPIO
+        a = main
     else:
-        a.bcc("bne", "done")
+        a.label("reset")
+        a.movs(tmp, 0)
+        a.cmp_imm(key, 0xB3 - adj)
+        a.bcc("bne", "store")
+        a.movs(tmp, 128)
+        a.b("store")
+        a.label("close")
+        a.lsls(tmp, tmp, 25)
+        a.lsrs(tmp, tmp, 25)
+    a.label("store")
+    a.strb_imm(tmp, ptr, rx.saved - base)
+    a.b("done")
+
+    a.label("direct")
+    a.cmp_imm(key, 0xE5 - adj)
+    a.bcc("bne", "done")
     a.cmp_imm(group, 80)
     a.bcc("beq", "done")
-    # Encode the old profile minus one. Zero means no restoration is
-    # needed, including a native profile of 1. Repeated E5s preserve it.
-    a.ldrb_imm(tmp, ptr, rx.profile - base)
-    a.subs_imm8(tmp, 1)
-    a.bcc("beq", "keep")
-    a.strb_imm(tmp, backup, off)
-    a.label("keep")
-    a.movs(one, 1)
-    a.strb_imm(one, ptr, rx.profile - base)
+    if split:
+        a.raw(_tail(a.pc(), delay + 4))
+        a = _T1Asm(delay)
+        a.raw(_tail(delay, keep))
+    a.lsls(aux, tmp, 25)
+    a.bcc("bne", "borrowed")
+    a.ldrb_imm(aux, ptr, rx.profile - base)
+    a.adds_imm8(aux, 1)
+    a.adds_reg(tmp, tmp, aux)
+    a.strb_imm(tmp, ptr, rx.saved - base)
+    a.label("borrowed")
+    a.movs(aux, 1)
+    a.strb_imm(aux, ptr, rx.profile - base)
     a.movs(key, 0xB9 - adj)
+    if split:
+        helpers["done"] = a, DELAY32
+        a = main
     a.label("done")
     if device == "x1rc":
-        a.movs(3, 2)  # r5 already points to the displaced literal
+        a.movs(3, 2)
     elif device == "x1rn":
         a.mov(0, 3)
         a.mov(3, 4)
         a.adds_imm8(3, 8)
-    elif device == "x1rs":
-        a.raw(bytes.fromhex(rx.old))
-    elif device == "v860iin_g3":
-        a.ldr_lit(7, 0x20000402)
-        a.subs_imm8(1, 0xB0)
     elif device == "xr":
         a.mov(4, ptr)
         a.ldr_lit(0, 0x200001E8)
-    else:
+    elif device == "xrs":
         a.mov(5, ptr)
         a.ldr_lit(4, 0x200000E2)
+    else:
+        a.raw(bytes.fromhex(rx.old))
     if device == "xr":
         a.raw(_tail(a.pc(), rx.accepted + 4))
     else:
         a.bx_lr()
-    return a.finish()[0]
+    blob, labels = a.finish()
+    if split:
+        for target, (helper, old) in helpers.items():
+            helper.raw(_tail(helper.pc(), labels[target]))
+            code = helper.finish()[0]
+            if len(code) > len(old):
+                raise ValueError(f"{device} {target} {len(code)} > {len(old)}")
+            yield helper.base, old, code.ljust(len(old), bytes(1)), "Frame-local TTL helper"
+        old = _shared_tail(device, rx.duplicate)
+    else:
+        old = DELAY32 * 3
+    if len(blob) > len(old):
+        raise ValueError(f"{device} receiver {len(blob)} > {len(old)}")
+    yield a.base, old, blob.ljust(len(old), bytes(1)), "Frame-local TTL selection"
+    branch = _tail if device == "xr" else t16_bl
+    yield rx.accepted, bytes.fromhex(rx.old), branch(rx.accepted, labels["entry"]), "Addressed TTL"
+
+
+_CALLS = {
+    "x1rc": (
+        (0x080031A8, 0x08003658, 0x08003786, 0x080037BA, 0x08007190, 0x08007B62,),
+        (0x080064D6, 0x080064DC, 0x080064F6, 0x08006510, 0x0800652A, 0x08006544, 0x0800679C,
+         0x080067B6, 0x080067F8, 0x08006812, 0x08006852, 0x0800686C, 0x08008272, 0x0800829E,
+         0x080082B8,),
+        (0x0800638C,),
+    ),
+    "x1rn": (
+        (0x08003184, 0x08003674, 0x080037A2, 0x080037D6, 0x08006664, 0x08006684, 0x080067B6,
+         0x08006EAE, 0x08006F00, 0x08007338, 0x080073B8, 0x080073C2, 0x080073CC, 0x08008468,
+         0x08008472, 0x0800847C, 0x08008486, 0x0800859E,),
+        (0x0800821A, 0x08008232, 0x0800825C, 0x08008546, 0x0800855A, 0x08008580,),
+        (0x080065A6,),
+    ),
+    "x1rs": (
+        (0x08003184, 0x08003634, 0x08003762, 0x08003796, 0x08006676, 0x08006CE6, 0x08006F98,
+         0x08007174, 0x08007EE2, 0x08007EEC, 0x08007EFE, 0x08007F66,),
+        (0x08006570,),
+        (0x08007D86, 0x08007D92, 0x08007DD0, 0x08008902, 0x0800891A, 0x0800892A, 0x0800893A,
+         0x0800894A, 0x08008960, 0x0800897A, 0x0800898A, 0x0800899A, 0x080089AC, 0x080089BA,
+         0x080089D4, 0x080089E4, 0x080089F4,),
+    ),
+}
+
+
+def _x1r_patches(device, rx):
+    keep = _WAIT[device]
+    for i, sites in enumerate(_CALLS[device]):
+        for site in sites:
+            yield site, t16_bl(site, rx.keep + 32 * i), t16_bl(site, keep), "Shared receiver wait"
+    yield from _receiver(device, rx)
 
 
 def receiver_patches(device):
     rx = RECEIVERS[device]
-    space = _shared_tail(device, rx.duplicate)
-    blob = _rx_adapter(device, rx)
-    if len(blob) > len(space):
-        raise ValueError(f"{device} Direct EV adapter too large: {len(blob)}/{len(space)}")
-    yield rx.duplicate, space, blob.ljust(len(space), b"\x00"), "Restore native profile on the next B9"
-    branch = _tail if device == "xr" else t16_bl
-    yield (rx.accepted, bytes.fromhex(rx.old), branch(rx.accepted, rx.duplicate + 2),
-           "Decode a directed E5 after the radio group check")
+    if device in _WAIT:
+        yield from _x1r_patches(device, rx)
+        return
+    if device == "v860iin_g3":
+        space = _shared_tail(device, rx.duplicate)
+        blob = _g3_adapter(rx)
+        if len(blob) > len(space):
+            raise ValueError(f"{device} Direct EV adapter too large: {len(blob)}/{len(space)}")
+        yield rx.duplicate, space, blob.ljust(len(space), bytes(1)), "Restore native profile on the next B9"
+        yield rx.accepted, bytes.fromhex(rx.old), t16_bl(rx.accepted, rx.duplicate + 2), "Addressed TTL"
+        return
+    yield from _receiver(device, rx)
     if device == "xr":
         # Keep the actual group over the BL at A212.
         yield 0x0800A202, bytes.fromhex("8646"), bytes.fromhex("0446"), "XR 保存 A9 分组"

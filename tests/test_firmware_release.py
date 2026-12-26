@@ -70,6 +70,17 @@ class TestArchive(unittest.TestCase):
                 sorted(z.namelist()), ["SHA256SUMS", "firmware/sample.bin", "manifest.json"]
             )
 
+    def test_parts_are_scoped_by_host_and_slot_not_just_mount(self):
+        a = {"id": "X5-3", "host": "sample", "mount": "C", "sha256": rebuild.sha(b"first")}
+        b = dict(a, id="X5-6", sha256=rebuild.sha(b"second"))
+        target = dict(record(), mount="C/N", components=[a, b])
+        self.assertEqual(archive.table(manifest("r2", target))["sample"]["components"], [a, b])
+        self.assertIn("components", archive.compare(self.rows, manifest("r2", target))["details"]["sample"])
+        for parts in (None, [], [a, a], [a, dict(b, host="other")], [dict(a, mount="L")],
+                      [dict(a, sha256="bad")], [a, dict(b, sha256=a["sha256"])]):
+            with self.assertRaisesRegex(ValueError, "component"):
+                archive.table(manifest("r2", dict(target, components=parts)))
+
     def test_mutated_extract(self):
         self.create()
         (self.folder / "firmware/sample.bin").write_bytes(b"mutated")
@@ -267,6 +278,21 @@ class TestArchive(unittest.TestCase):
     def test_all_generated_controls_have_a_recipe(self):
         recipes = rebuild.inventory(ROOT)
         self.assertEqual(set(recipes), {f"{d}/rebuild.py" for d in rebuild.ARM} | rebuild.FONTS.keys())
+        for header, consumers in rebuild.SHARED_HEADERS.items():
+            self.assertTrue((ROOT / "devices" / header).is_file())
+            for name in consumers:
+                self.assertIn((ROOT / "devices" / header).resolve(), rebuild.includes(ROOT / "devices" / name))
+
+    def test_include_paths_are_relative_to_the_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "module"
+            folder.mkdir()
+            header = Path(root) / "shared" / "entry.h"
+            (folder / "meter.c").write_text('#include "../shared/entry.h"\n')
+            (folder / "control.h").write_text('// #include "entry.h"\n')
+            self.assertEqual(rebuild.includes(folder), {header.resolve()})
+            (folder / "meter.c").write_text('#include "elsewhere/entry.h"\n')
+            self.assertNotIn(header.resolve(), rebuild.includes(folder))
 
 
 class TestSourceGate(unittest.TestCase):

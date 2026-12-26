@@ -36,7 +36,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import antireplay  # noqa: E402
-from families import cm0_flash  # noqa: E402
+from families import cm0_flash, manual_cm0  # noqa: E402
 
 DEVICE = {
     "id": "ad600bm_g3",
@@ -288,10 +288,27 @@ def _build_cfn_key_blobs(ar_on: bool) -> dict[str, bytes | int]:
     }
 
 
+def _receiver_bounds():
+    # Only BC and BD call this native 25-position decoder. Keep the
+    # same floor. A manual FE is ordinary full, a Multi FE is disabled.
+    start = 0x0800BC10
+    original = bytearray.fromhex("ff2802d0502801d340207047")
+    for threshold, tick in manual_cm0.thirds(80)[1:-1]:
+        original.extend((threshold, 0x28, 1, 0xD3, tick, 0x20, 0x70, 0x47))
+    original.extend(bytes.fromhex("00207047"))
+    if start + len(original) != 0x0800BCD8:
+        raise ValueError("Unexpected G3 manual decoder length")
+    multi = bytes.fromhex("fe2800d1ff20")  # cmp #254 / bne decode / movs #255
+    code = multi + manual_cm0.eight_ticks(start + len(multi), 80)
+    yield start, bytes(original), code.ljust(len(original), bytes(1)), "BC/BD 1/256, OFF and reserved codes"
+    site = 0x0800BDE4
+    yield site, cm0_flash.t_bl(site, start), cm0_flash.t_bl(site, start + len(multi)), "Manual-only FE"
+
+
 def _build_options_patches(orig_data: bytes, opts: dict) -> list[tuple[int, bytes, bytes, str]]:
     ar_on = bool(opts.get("anti_replay", True))
     blobs = _build_cfn_key_blobs(ar_on)
-    patches: list[tuple[int, bytes, bytes, str]] = []
+    patches = list(_receiver_bounds())
 
     if ar_on:
         patches.append((

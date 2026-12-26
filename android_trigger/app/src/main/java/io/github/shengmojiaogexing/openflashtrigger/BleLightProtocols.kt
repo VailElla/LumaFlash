@@ -94,12 +94,12 @@ object BleLightProtocols {
 
         /** 0x00=1/1 .. 0x64=1/1024 .. 0x82=1/8192, 0xFE=1.1/1, 0xFF=OFF -> 0..100% */
         fun powerRawToDim(powerRaw: Int): Int {
-            val p = powerRaw and 0xFF
+            val p = powerRaw
             return when {
                 p == 0xFF -> 0
                 p == 0xFE -> 100
-                p <= 0x82 -> PWR_TO_DIM[p]
-                else -> 1
+                p in 0..ManualPower.LAST -> PWR_TO_DIM[p]
+                else -> error("Invalid manual power")
             }
         }
 
@@ -124,7 +124,8 @@ object BleLightProtocols {
             if (powerDecimal < 0) 0xFF else (100 - powerDecimal.coerceIn(0, 100))
 
         fun powerRawToDecimal(powerRaw: Int): Int {
-            val p = powerRaw and 0xFF
+            require(ManualPower.valid(powerRaw))
+            val p = powerRaw
             return when {
                 p == 0xFF -> -1
                 p == 0xFE -> 100
@@ -132,15 +133,7 @@ object BleLightProtocols {
             }
         }
 
-        fun formatPowerRaw(powerRaw: Int): String {
-            val p = powerRaw and 0xFF
-            if (p == 0xFF) return "OFF"
-            if (p == 0xFE) return "1.1/1"
-            if (p > 0x82) return "1/8192"
-            val q = p / 10
-            val rem = p % 10
-            return if (rem == 0) "1/${1 shl q}" else "1/${1 shl (q + 1)}+0.${10 - rem}"
-        }
+        fun formatPowerRaw(powerRaw: Int): String = ManualPower.label(powerRaw)
     }
 
     // =========================================================================
@@ -162,25 +155,16 @@ object BleLightProtocols {
         ) : TriggerMirrorEvent()
     }
 
-    fun rfGroupToIndex(rfGroup: Int): Int = when (rfGroup and 0xFF) {
-        in 0x0A..0x0F -> (rfGroup and 0xFF) - 0x0A  // A..F -> 0..5
-        0x50 -> -1                                  // ALL
-        in 0x00..0x09 -> 6 + (rfGroup and 0xFF)     // 0..9 -> 6..15
-        else -> -2
-    }
+    fun rfGroupToIndex(rfGroup: Int): Int = GroupAddress.fromWire(rfGroup).index
 
-    fun indexToRfGroup(groupIndex: Int): Int = when {
-        groupIndex in 0..5 -> 0x0A + groupIndex
-        groupIndex == -1 -> 0x50
-        groupIndex in 6..15 -> groupIndex - 6
-        else -> 0x0A
-    }
+    fun indexToRfGroup(groupIndex: Int): Int = GroupAddress.fromIndex(groupIndex).wire()
 
-    fun groupIndexLabel(groupIndex: Int): String = when (groupIndex) {
-        in 0..5 -> ('A' + groupIndex).toString()
-        -1 -> "ALL"
-        in 6..15 -> (groupIndex - 6).toString()
-        else -> "?"
+    fun groupIndexLabel(groupIndex: Int): String = GroupAddress.fromIndex(groupIndex).label
+
+    private fun mirrorProperty(gid: Int, key: Int, value: Int): TriggerMirrorEvent.GroupProp? {
+        val address = GroupAddress.fromWire(gid)
+        if (!address.addressable || (key == TriggerProtocol.RF_KEY_POWER && !ManualPower.valid(value))) return null
+        return TriggerMirrorEvent.GroupProp(address.index, gid, key, value)
     }
 
     /** 解码 X3 Type-C USB HID IN 64B 上行事件报告：[5A A5 EVT A1 A2 A3 XOR SEQ] */
@@ -197,8 +181,7 @@ object BleLightProtocols {
 
         return when (evt) {
             TriggerProtocol.X3_EVT_PROP -> {
-                val gi = rfGroupToIndex(a1)
-                if (gi >= -1) TriggerMirrorEvent.GroupProp(gi, a1, a2, a3) else null
+                mirrorProperty(a1, a2, a3)
             }
             TriggerProtocol.X3_EVT_SHORT -> when (a1) {
                 0x09, 0x0A, 0x21 -> TriggerMirrorEvent.ShutterFire(a1)
@@ -237,8 +220,7 @@ object BleLightProtocols {
                         else -> null
                     }
                 } else {
-                    val gi = rfGroupToIndex(gid)
-                    if (gi >= -1) TriggerMirrorEvent.GroupProp(gi, gid, pkey, pval) else null
+                    mirrorProperty(gid, pkey, pval)
                 }
             }
             // 0xB8 EVENT_FLASH_PULSE (LEN=9): [fire_cmd, phase, brand_mask, gid, dim, cct_100k, pulse_lo, pulse_hi, mode]
@@ -250,7 +232,9 @@ object BleLightProtocols {
                 val dim = frame[7].toInt() and 0xFF
                 val cct = (frame[8].toInt() and 0xFF) * 100
                 val ticks = (frame[9].toInt() and 0xFF) or ((frame[10].toInt() and 0xFF) shl 8)
-                TriggerMirrorEvent.FlashPulse(fireCmd, phase, rfGroupToIndex(gid), dim, cct, ticks * 5)
+                val address = GroupAddress.fromWire(gid)
+                if (!address.addressable || phase !in 0..1) return null
+                TriggerMirrorEvent.FlashPulse(fireCmd, phase, address.index, dim, cct, ticks * 5)
             }
             // 原版 0xA1 状态回传 (LEN>=7): [rawGrp, mode, pwrByte, modDim, ...]
             0xA1 -> {
@@ -258,8 +242,8 @@ object BleLightProtocols {
                 val rawGrp = frame[3].toInt() and 0xFF
                 val mode = frame[4].toInt() and 0xFF
                 val pwrByte = if (mode == 0) 0xFF else (frame[5].toInt() and 0xFF)
-                val gi = rfGroupToIndex(rawGrp)
-                if (gi >= 0) TriggerMirrorEvent.GroupProp(gi, rawGrp, TriggerProtocol.RF_KEY_POWER, pwrByte) else null
+                if (GroupAddress.fromWire(rawGrp).kind != GroupAddress.Kind.SINGLE) return null
+                mirrorProperty(rawGrp, TriggerProtocol.RF_KEY_POWER, pwrByte)
             }
             else -> null
         }

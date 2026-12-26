@@ -7,6 +7,7 @@ import struct
 from common import normalize_options
 
 from families import avr_direct as ev
+from families import avr_manual, avr_shoe, shoot_avr
 from families import g1_fri as v
 from families import panel_fri as container
 from families.avr_rx_settings import branch, persistence, position, receiver
@@ -15,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 2304
+SIZE = 3072
 LIMIT = 0x20000
 
 
@@ -62,7 +63,7 @@ def rows(mask):
             (OD, "OD", "OFF", "ON"),
         )
         if mask & row[0]
-    ]
+    ] + [(avr_shoe.PIN, "PIN", "OFF", "ON")]
 
 
 # Unused upper bits in the W and X glyphs differ across the small LCDs.
@@ -163,10 +164,6 @@ def _menu(a, ops, rom, spec, mask):
     for ix, (bit, title, off, on) in enumerate(choices, start):
         a.label("row" + str(ix))
         text(136, title, 9 - 2 * (ix % 4))
-        if bit in (LOW, OD):
-            out(v._avr_lds(24, state + 1) + v._avr_sbrc(24, bit.bit_length() - 1))
-            a.rjmp("HLD")
-            values.add("HLD")
         out(v._avr_lds(24, state) + v._avr_sbrc(24, bit.bit_length() - 1))
         a.rjmp(on)
         a.rjmp(off)
@@ -199,14 +196,74 @@ def _menu(a, ops, rom, spec, mask):
         if bit == RX:
             a.rcall("rx_restore")
         if bit in (LOW, OD):
-            out(
-                v._avr_lds(25, state + 1)
-                + v._avr_andi(25, 255 - bit)
-                + v._avr_sts(state + 1, 25)
-            )
+            out(v._avr_sbrs(25, bit.bit_length() - 1))
+            a.rcall("project_rows")
         out(v._avr_ret())
         a.label("other" + str(ix))
     out(v._avr_ret())
+
+
+def _project_rows(a, spec, mask):
+    """r24 identifies the switch. Leave local and receiver power slots intact."""
+    a.label("restore_manual_rows")
+    if not mask & (LOW | OD):
+        a.emit(v._avr_ret())
+        return
+    e = spec["flash_ext"]
+    ps = spec["power_spec"]
+    state = settings(spec)
+    gr = e["gr_ram"]
+    start = int(e["gr_1based"])
+    unit = 8 if ps["is_8ev"] else 6
+    emit = a.emit
+    if mask & LOW:
+        emit(v._avr_lds(24, state) + v._avr_sbrc(24, 2) + v._avr_ret())
+        emit(v._avr_ldi(24, LOW))
+    else:
+        emit(v._avr_ret())
+    a.label("project_rows")
+    emit(v._avr_lds(18, e["wireless_ram"]) + v._avr_cpi(18, 3))
+    a.brne("rows_done")
+    emit(v._avr_ldi(19, start))
+    a.label("row_loop")
+    if start:
+        # A-C are slots 1-3. The head in slot 0 has independent settings.
+        enable, modes, _ = shoot_avr._GROUPS[spec["id"]]
+        emit(position(30, enable - 1, 19) + v._avr_ldd_z(18) + v._avr_cpi(18, 1))
+        a.brne("row_next")
+        emit(position(30, modes - 1, 19) + v._avr_ldd_z(18))
+    else:
+        emit(v._avr_lds(18, gr + 1) + v._avr_cpi(18, 1))
+        a.breq("row_individual")
+        emit(v._avr_cpi(19, 3))
+        a.brcc("rows_done")
+        emit(v._avr_lds(18, gr + 8))
+        a.rjmp("row_mode")
+        a.label("row_individual")
+        emit(position(30, gr - 5, 19) + v._avr_ldd_z(18))
+        a.label("row_mode")
+    emit(v._avr_cpi(18, 1))
+    a.brne("row_next")
+    if mask & OD:
+        emit(v._avr_cpi(24, OD))
+        a.brne("row_low")
+        emit(position(30, state + 2, 19) + v._avr_st_z(1))
+        a.rjmp("row_next")
+    a.label("row_low")
+    if mask & LOW:
+        emit(position(30, ps["pwr_arr"], 19) + v._avr_ldd_z(18))
+        emit(v._avr_cpi(18, 7 * unit + 1))
+        a.brcs("row_next")
+        emit(v._avr_cpi(18, 10 * unit + 1))
+        a.brcc("row_next")
+        avr_manual.detent(a, 18, unit, "row_next")
+        emit(v._avr_ldi(18, 7 * unit) + v._avr_st_z(18))
+        emit(v._avr_std_z(18, ps["disp_arr"] - ps["pwr_arr"]))
+    a.label("row_next")
+    emit(v._avr_inc(19) + v._avr_cpi(19, 4 if start else 5))
+    a.brne("row_loop")
+    a.label("rows_done")
+    emit(v._avr_ret())
 
 
 def _dial(a, ops, rom, spec, mask):
@@ -250,7 +307,6 @@ def _dial(a, ops, rom, spec, mask):
         a.brcs("valid_" + key)
         out(v._avr_jmp(prior["exit"]))
         a.label("valid_" + key)
-        out(v._avr_sts(state + 1, 1))
         out(position(30, state + 2, 24) + v._avr_ldd_z(18) + v._avr_sts(state + 10, 18))
         a.rjmp("select_" + key)
         finish = a.pc
@@ -324,32 +380,7 @@ def _transmit(a, ops, rom, spec, mask):
     out(v._avr_ldd_z(25) + v._avr_pop(31) + v._avr_pop(30) + v._avr_cpi(25, 1))
     a.brne("send")
     out(v._avr_ldi(20, 254))
-    a.label("check_od")
-    if mask & OD:
-        out(v._avr_lds(25, state) + v._avr_sbrc(25, 3))
-        a.rjmp("send")
-    out(v._avr_ldi(25, OD))
-    a.rjmp("hold")
-    a.label("range")
-    out(v._avr_cpi(20, 71))
-    a.brcs("send")
-    out(v._avr_cpi(20, 101))
-    a.brcc("disable")
-    if mask & LOW:
-        out(v._avr_lds(25, state) + v._avr_sbrc(25, 2))
-        a.rjmp("send")
-    out(v._avr_ldi(25, LOW))
-    a.label("hold")
-    out(
-        v._avr_push(24)
-        + v._avr_lds(24, state + 1)
-        + v._avr_or(25, 24)
-        + v._avr_sts(state + 1, 25)
-        + v._avr_pop(24)
-    )
-    a.label("disable")
-    out(v._avr_ldi(20, 255))
-    a.label("send")
+    avr_manual.transmit(a, state, 2 if mask & LOW else None, 3 if mask & OD else None)
     out(v._avr_jmp(gate))
     # Keep malformed UI codes from becoming a valid 1/128 in the
     # shared EEPROM/RF encoder. OFF and real power codes retain their path.
@@ -424,7 +455,11 @@ def _small_display(a, ops, rom, spec, mask):
     out(v._avr_cpi(25, 4 if e["gr_1based"] else 5))
     a.brcc("display_local")
     out(v._avr_push(30) + v._avr_push(31) + position(30, state + 2, 25))
-    out(v._avr_ldd_z(24) + v._avr_inc(24) + v._avr_sts(state + 11, 24))
+    out(v._avr_lds(24, state) + v._avr_andi(24, OD))
+    a.breq("display_normal")
+    out(v._avr_ldd_z(24))
+    a.label("display_normal")
+    out(v._avr_inc(24) + v._avr_sts(state + 11, 24))
     out(v._avr_pop(31) + v._avr_pop(30))
     a.label("display_local")
     out(v._avr_pop(24))
@@ -447,13 +482,16 @@ def program(spec, rom, mask):
     state = settings(spec)
     a = v._AvrAsm(len(rom))
     ops = {}
-    persistence(a, ops, rom, e, state)
+    persistence(a, ops, rom, e, state, allowed=31, on_load="restore_manual_rows")
     _menu(a, ops, rom, spec, mask)
+    _project_rows(a, spec, mask)
     site = e["rf_match"] + (10 if spec["id"][-1] in "sof" else 8)
     receiver(a, ops, rom, spec, mask, site, state)
     _transmit(a, ops, rom, spec, mask)
     _dial(a, ops, rom, spec, mask)
     _small_display(a, ops, rom, spec, mask)
+    avr_shoe.connect(a, ops, rom, spec, mask, state)
+    avr_shoe.digital(a,ops,rom,spec,state)
     return a.link(), ops
 
 

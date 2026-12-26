@@ -4744,7 +4744,7 @@ def _collect_payload_patches(
         patches.append((
             spec["bss_cpi_addr"],
             bytes.fromhex(spec["bss_cpi_orig_hex"]),
-            _avr_cpi(26, (avr_direct.saved_profile(spec, use_ar) + 1) & 255),
+            _avr_cpi(26, (avr_direct.saved_profile(spec, use_ar) + 2) & 255),
             "Initialize the key switch and the volatile TTL profile",
         ))
         cave_blob, boot_load_addr, btn_combo_addr = build_x1r_cave(spec, use_ar=use_ar)
@@ -4811,11 +4811,18 @@ def _collect_payload_patches(
             dg_code += _avr_call(spec["eep_write_fn"])
             dg_code += _avr_lds(24, spec["id_addr"])
             dg_code += _avr_jmp(spec["sync_fn"])
-            assert len(dg_code) <= len(dg_orig), (spec["id"], len(dg_code), len(dg_orig))
-            while len(dg_code) < len(dg_orig):
-                dg_code += _avr_nop()
+            # The native converter saturates ordinary requests at 1/256.
+            # Reuse the ten spare bytes and verify its adjacent RET. BC is
+            # already address-filtered here. Keep FE at normal full output.
+            if len(dg_code) != len(dg_orig) - 10:
+                raise ValueError("X1R manual decoder no longer fits")
+            dg_code += _avr_cpi(20, 131)
+            dg_code += _avr_brcs(dg_addr + len(dg_code), dg_end)
+            dg_code += _avr_subi(20, 254)
+            dg_code += _avr_breq(dg_addr + len(dg_code), dg_end)
+            dg_code += _avr_ldi(20, 255)
             patches.append((
-                dg_addr, dg_orig, bytes(dg_code),
+                dg_addr, dg_orig + _avr_ret(), bytes(dg_code) + _avr_ret(),
                 f"X1R 16 组 14 段显示 (A..F,0..9) + TEST 退出 ID 即时保存生效 @ 0x{id_exit_addr:05X}",
             ))
             patches.append((
@@ -4950,6 +4957,7 @@ class AvrEmu:
         self.rampz = 0
         self.eind = 0
         self.io = bytearray(64)
+        self.watchdog_resets = 0
         self.stubs = dict(stubs or {})
         self.call_stack: list[int] = []
         self.insns = 0
@@ -5055,6 +5063,8 @@ class AvrEmu:
 
             if w == 0x0000:  # nop
                 pass
+            elif w == 0x95A8:  # WDR. The test CPU has no elapsed watchdog time.
+                self.watchdog_resets += 1
             elif w in (0x9508, 0x9518):  # ret / reti
                 self.pc = self.call_stack.pop()
                 continue
@@ -7386,7 +7396,7 @@ def verify_spec(
         # 5a) __do_clear_bss 覆盖 KEY_FLAG_ADDR（验证从 flag_addr-2 起跑循环清零）
         emu_bss = AvrEmu(payload)
         saved = avr_direct.saved_profile(spec, use_ar_x1r)
-        emu_bss.sram[spec["flag_addr"]] = emu_bss.sram[saved] = 0xA5
+        emu_bss.sram[spec["flag_addr"]] = emu_bss.sram[saved] = emu_bss.sram[saved + 1] = 0xA5
         emu_bss.regs[1] = 0
         emu_bss.regs[18] = spec["flag_addr"] >> 8
         emu_bss.regs[26] = spec["flag_addr"] & 0xFF
@@ -7394,7 +7404,7 @@ def verify_spec(
         # 从 st X+, r1 (bss_cpi_addr - 2) 起跑，在 bss_cpi_addr + 6 处停
         emu_bss.stubs[spec["bss_cpi_addr"] + 6] = lambda e: "stop"
         emu_bss.run(spec["bss_cpi_addr"] - 2, max_insns=30)
-        ok_bss = emu_bss.sram[spec["flag_addr"]] == emu_bss.sram[saved] == 0
+        ok_bss = emu_bss.sram[spec["flag_addr"]] == emu_bss.sram[saved] == emu_bss.sram[saved + 1] == 0
         results.append((
             ok_bss,
             "X1R __do_clear_bss 清零 KEY_FLAG(0x%04X)：0xA5 -> 0x%02X（期望 0x00）"

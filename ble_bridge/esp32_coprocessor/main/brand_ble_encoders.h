@@ -1,6 +1,6 @@
 /**
  * @file brand_ble_encoders.h
- * @brief 三品牌蓝牙常亮灯原生协议编码器 + 纯 C99 SIG BLE Mesh 加密栈 (零平台依赖)
+ * @brief 五品牌蓝牙常亮灯原生协议编码器 + 纯 C99 SIG BLE Mesh 加密栈 (零平台依赖)
  *
  * 1. Godox BLE Mesh：
  *    - V2 8B 定长帧 (FE 开关/极性反转, F0 CCT+G/M, F1 HSI-小端Hue, F3 旧FX)
@@ -107,6 +107,8 @@ X3P_API size_t godox_encode_fx_v3_flash(
     uint8_t *out,
     size_t cap
 );
+/* Preset RGB chase used by X3 Pro FX group 4 (red/green/blue). */
+X3P_API size_t godox_encode_rgb_chase(uint8_t pct, uint8_t speed, uint8_t *out, size_t cap);
 X3P_API size_t godox_encode_smoothness(uint8_t mode, uint8_t *out, size_t cap);
 
 /**

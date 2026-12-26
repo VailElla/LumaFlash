@@ -4,6 +4,14 @@ All addresses are for the named stock image. The integration pass also checks
 the exact replacement bytes when composing with a shared feature.
 """
 
+GR_CHOICES = 0x2001FF94
+RETAINED_CHOICES = 0x2001FF9C
+
+
+def preference_address(gr):
+    return GR_CHOICES if gr else RETAINED_CHOICES
+
+
 HOOKS = {
     "it30pros": (
         (0x0804C8C4, "40214a20", "gr_menu_add", True),

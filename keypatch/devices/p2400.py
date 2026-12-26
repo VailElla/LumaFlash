@@ -512,8 +512,112 @@ def _build_always_on_patches(orig: bytes, *, anti_replay: bool = True) -> tuple[
     return patches, addrs
 
 
+def _manual_receiver(orig, start, end, limit, od):
+    """Apply the two matched slots in native A-then-B budget order.
+
+    r4 = incoming byte, r5 = addressed group. Keep r6 and r7 live for
+    the original exit, including the recharge and notification paths.
+    """
+    t = cm0_flash
+    entry, stop = 0x080104D4, 0x0801055E
+    a = t.Asm(entry)
+    groups = (0x08010564, 0x08010560)  # pointers to each selected group
+    powers = (0x08010598, 0x080105A0)
+    for channel in (0, 1):
+        peer = 1 - channel
+        def link(name):
+            return f"{name}_{channel}"
+
+        a.ldr_pc(3, groups[channel])
+        a.emit(t.t_ldrb_imm(3, 3) + t.t_cmp_imm(3, 16))
+        a.branch("bhs", link("next"))
+        a.emit(t.t_cmp_imm(5, 80))
+        a.branch("beq", link("match"))
+        a.emit(t.t_cmp_reg(5, 3))
+        a.branch("bne", link("next"))
+        a.label(link("match"))
+        for ptr, condition in ((0x08010570, "beq"), (0x08010568, "bne")):
+            a.ldr_pc(2, ptr)  # head present, then per-channel inhibit
+            a.emit(t.t_ldrb_imm(2, 2, channel) + t.t_cmp_imm(2, 0))
+            a.branch(condition, link("mute"))
+        a.emit(t.t_mov(0, 4))
+        a.branch("b", link("budget"))
+        a.label(link("mute"))
+        a.emit(t.t_movs_imm(0, 255))
+        a.label(link("budget"))
+        a.emit(t.t_movs_imm(1, 255))
+        a.ldr_pc(2, groups[peer])
+        a.emit(t.t_ldrb_imm(2, 2) + t.t_cmp_imm(2, 16))
+        a.branch("bhs", link("apply"))
+        a.ldr_pc(1, powers[peer])
+        a.emit(t.t_ldrb_reg(1, 1, 2) + t.t_cmp_imm(1, 255))
+        a.branch("beq", link("apply"))
+        a.emit(t.t_cmp_imm(1, limit))
+        a.branch("bls", link("apply"))
+        a.emit(t.t_movs_imm(1, 0))  # unknown peer reserves the full budget
+        a.label(link("apply"))
+        a.emit(t.t_movs_imm(2, channel))
+        a.bl(start)
+        a.label(link("next"))
+    a.branch("b", 0x080107B0)
+    dispatch = a.finish()
+    if entry + len(dispatch) > stop:
+        raise ValueError(f"P2400 BC dispatch overflow: {len(dispatch)}")
+    yield entry, _orig_slice(orig, entry, len(dispatch)), dispatch, "ChA/ChB 地址、灯头与禁止位分别检查"
+
+    # r0 = request, r1 = peer, r2 = channel, r3 = slot. Never expose
+    # raw FE, a reserved byte or a value over budget to the lamp task.
+    a = t.Asm(start)
+    a.emit(t.t_push(0x70, lr=True))
+    a.emit(t.t_mov(4, 2) + t.t_mov(5, 3) + t.t_movs_imm(6, 0))
+    a.emit(t.t_cmp_imm(0, 254))
+    a.branch("bne", "ordinary")
+    a.emit(t.t_movs_imm(0, 0) + t.t_movs_imm(6, int(od)))
+    a.branch("b", "budget")
+    a.label("ordinary")
+    a.emit(t.t_cmp_imm(0, 130))
+    a.branch("bls", "valid")
+    a.emit(t.t_movs_imm(0, 255))
+    a.branch("b", "store")
+    a.label("valid")
+    a.emit(t.t_cmp_imm(0, limit))
+    a.branch("bls", "budget")
+    a.emit(t.t_movs_imm(0, limit))
+    a.label("budget")
+    a.bl(0x0800E460)
+    a.emit(t.t_cmp_imm(0, 0))
+    a.branch("beq", "store")
+    a.emit(t.t_movs_imm(6, 0))
+    a.label("store")
+    a.ldr_pc(2, "overdrive")
+    a.ldr_pc(1, "power_a")
+    a.emit(t.t_cmp_imm(4, 0))
+    a.branch("beq", "write")
+    a.emit(t.t_adds_imm8(2, 16))
+    a.ldr_pc(1, "power_b")
+    a.label("write")
+    a.emit(t.t_strb_reg(0, 1, 5))
+    a.emit(t.t_ldrb_reg(3, 2, 5) + t.t_strb_reg(6, 2, 5))
+    a.emit(t.t_cmp_reg(3, 6))
+    a.branch("beq", "done")
+    a.emit(t.t_movs_imm(3, 1))
+    a.ldr_pc(2, "dirty")
+    a.emit(t.t_strb_imm(3, 2))
+    a.label("done")
+    a.emit(t.t_pop(0x70, pc=True))
+    a.align4()
+    for name, addr in (("overdrive", _OD11_BASE), ("power_a", 0x2000180C),
+                       ("power_b", 0x20000464), ("dirty", 0x20000110)):
+        a.label(name)
+        a.word(addr)
+    guard = a.finish()
+    if start + len(guard) > end:
+        raise ValueError(f"P2400 BC range check overflow: {len(guard)}")
+    yield start, _orig_slice(orig, start, len(guard)), guard, "双路 BC 限幅与总预算，关闭时清除 OD"
+
+
 def _build_power_patches(
-    orig: bytes, is_1024: bool, is_od11: bool, cave_c_free: int, cave_c_end: int
+    orig: bytes, is_1024: bool, is_od11: bool
 ) -> tuple[list[tuple[int, bytes, bytes, str]], dict[str, int]]:
     """构造 1/1024 解锁与 1.1/1 Path A 满放压榨补丁列表（含 RF 0xA9 0xFE 与 ChA/ChB 显示/t0.1 对齐修复）。"""
     if not is_1024 and not is_od11:
@@ -973,42 +1077,6 @@ def _build_power_patches(
         add_p(0x0800FCEE, cm0_flash.t_bl(0x0800FCEE, 0x08003068), "兼容 Flash 载入清除当前组 OD11")
         add_p(0x08013D76, cm0_flash.t_bl(0x08013D76, 0x08003068), "主 Flash 载入清除当前组 OD11")
 
-        # RF 0xA9 (cmd=0xBC) 双路 ChA/ChB 接收 0xFE (1.1/1) 与正常功率清零 OD11 (置于 Cave C 尾槽)
-        ac_rf = cm0_flash.Asm(cave_c_free)
-        ac_rf.label("rf_od_cha"); ac_rf.emit(cm0_flash.t_movs_imm(2, 0)); ac_rf.branch("b", "rf_od_go")
-        ac_rf.label("rf_od_chb"); ac_rf.emit(cm0_flash.t_movs_imm(2, 1))
-        ac_rf.label("rf_od_go")
-        ac_rf.emit(cm0_flash.t_push(0x30, lr=True))
-        ac_rf.emit(cm0_flash.t_mov(4, 2)); ac_rf.emit(cm0_flash.t_movs_imm(5, 0))
-        ac_rf.emit(cm0_flash.t_cmp_imm(0, 0xFE)); ac_rf.branch("bne", "rf_norm")
-        ac_rf.emit(cm0_flash.t_movs_imm(0, 0)); ac_rf.emit(cm0_flash.t_movs_imm(5, 1)); ac_rf.branch("b", "rf_bud")
-        ac_rf.label("rf_norm")
-        ac_rf.emit(cm0_flash.t_cmp_imm(0, max_p)); ac_rf.branch("bls", "rf_bud")
-        ac_rf.emit(cm0_flash.t_movs_imm(0, max_p))
-        ac_rf.label("rf_bud")
-        ac_rf.bl(0x0800E460)
-        ac_rf.emit(cm0_flash.t_cmp_imm(0, 0)); ac_rf.branch("beq", "rf_st")
-        ac_rf.emit(cm0_flash.t_movs_imm(5, 0))
-        ac_rf.label("rf_st")
-        ac_rf.ldr_pc(2, "lit_od"); ac_rf.emit(cm0_flash.t_cmp_imm(4, 0)); ac_rf.branch("beq", "rf_ga")
-        ac_rf.emit(cm0_flash.t_adds_imm8(2, 16)); ac_rf.ldr_pc(1, "lit_grpb"); ac_rf.branch("b", "rf_w")
-        ac_rf.label("rf_ga"); ac_rf.ldr_pc(1, "lit_grpa")
-        ac_rf.label("rf_w")
-        ac_rf.emit(cm0_flash.t_ldrb_imm(1, 1, 0)); ac_rf.emit(cm0_flash.t_ldrb_reg(3, 2, 1))
-        ac_rf.emit(cm0_flash.t_strb_reg(5, 2, 1)); ac_rf.emit(cm0_flash.t_cmp_reg(3, 5)); ac_rf.branch("beq", "rf_ret")
-        ac_rf.emit(cm0_flash.t_movs_imm(3, 1)); ac_rf.ldr_pc(2, "lit_110"); ac_rf.emit(cm0_flash.t_strb_imm(3, 2, 0))
-        ac_rf.label("rf_ret"); ac_rf.emit(cm0_flash.t_pop(0x30, pc=True))
-        ac_rf.align4()
-        ac_rf.label("lit_od"); ac_rf.word(_OD11_BASE)
-        ac_rf.label("lit_grpa"); ac_rf.word(0x200001D4)
-        ac_rf.label("lit_grpb"); ac_rf.word(0x2000010B)
-        ac_rf.label("lit_110"); ac_rf.word(0x20000110)
-        r_rf = ac_rf.finish()
-        assert cave_c_free + len(r_rf) <= cave_c_end, f"rf_od_ch {len(r_rf)} > {cave_c_end - cave_c_free}"
-        add_p(cave_c_free, r_rf, "RF 0xA9 (cmd=0xBC) 双路 0xFE (1.1/1) 与 OD11 清零/重绘洞")
-        add_p(0x08010526, cm0_flash.t_bl(0x08010526, ac_rf.labels["rf_od_cha"]), "RF 0xA9 ChA 接收 0xFE (1.1/1) 与 OD11 同步")
-        add_p(0x08010552, cm0_flash.t_bl(0x08010552, ac_rf.labels["rf_od_chb"]), "RF 0xA9 ChB 接收 0xFE (1.1/1) 与 OD11 同步")
-
     # 11. 1/1024 上限、F.NO 0.0、Ws 预算与回电钳位
     if is_1024:
         adm = cm0_flash.Asm(0x0800E460)
@@ -1115,10 +1183,9 @@ def _build_options_patches(orig: bytes, options: dict) -> list[tuple[int, bytes,
     is_ui = bool(options.get("ui_redesign", True))
     is_ar = bool(options.get("anti_replay", True))
     patches, a_addrs = _build_always_on_patches(orig, anti_replay=is_ar)
-    pwr_patches, _ = _build_power_patches(
-        orig, is_1024=is_1024, is_od11=is_od11,
-        cave_c_free=a_addrs["caveC_free"], cave_c_end=a_addrs["caveC_end"],
-    )
+    patches.extend(_manual_receiver(orig, a_addrs["caveC_free"], a_addrs["caveC_end"],
+                                    100 if is_1024 else 90, is_od11))
+    pwr_patches, _ = _build_power_patches(orig, is_1024=is_1024, is_od11=is_od11)
     patches.extend(pwr_patches)
     if is_ui:
         patches.extend(_build_ui_patches(orig))

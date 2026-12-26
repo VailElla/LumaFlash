@@ -20,7 +20,7 @@ interface TriggerTransport {
     fun fire(repeat: Int = 1): Boolean
     fun setGroupPower(groupIndex: Int, powerDecimal: Int): Boolean
     fun setGroupPowerRaw(groupIndex: Int, powerRaw: Int): Boolean =
-        setGroupPower(groupIndex, BleLightProtocols.GodoxPowerCodec.powerRawToDecimal(powerRaw).coerceAtLeast(0))
+        groupIndex in 0..15 && powerRaw in 0..100 && setGroupPower(groupIndex, 100 - powerRaw)
     fun setGroupCct(groupIndex: Int, kelvin: Int): Boolean = false
     fun setModelingLamp(on: Boolean): Boolean
     fun setChannelId(channel: Int, id: Int): Boolean
@@ -127,9 +127,10 @@ object TriggerHub {
 
     /** 联合调组功率（App 0..100 标度） */
     fun setGroupPower(groupIndex: Int, powerDecimal: Int): Boolean {
+        if (!GroupAddress.fromIndex(groupIndex).addressable) return false
         val raw = BleLightProtocols.GodoxPowerCodec.powerDecimalToRaw(powerDecimal)
-        LightSynergyEngine.setGroupPowerRaw(groupIndex, raw, sendToTrigger = false)
-        return activeTransport?.setGroupPowerRaw(groupIndex, raw) ?: false
+        if (groupIndex in 0..5) return LightSynergyEngine.setGroupPowerRaw(groupIndex, raw)
+        return sendGroupPowerRawOnly(groupIndex, raw)
     }
 
     /** 仅下发给引闪器硬件（避免 LightSynergyEngine 递归回调） */

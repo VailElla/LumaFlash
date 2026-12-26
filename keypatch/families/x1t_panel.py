@@ -14,8 +14,8 @@ from families import x1t_panel_code as asm
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
-SIZE = 848
-TRAILER = 80
+SIZE = 1216
+TRAILER = 96
 TAG = b"X1M1"
 
 
@@ -72,6 +72,46 @@ class Panel:
             "all_up_other": e.all_up_vas[1] - 2,
         }
 
+    def camera(self, start):
+        from .trigger_contact import dispatch
+        from .trigger_sync import F, _T1Asm, bracket
+
+        d = self.spec.device["id"]
+        f = d == "x1tf"
+        routines = (
+            ((0xB04C, 0xBFAE), (0xB178, 0xC02E))
+            if f
+            else ((0xADE0, 0xC324, 0xC3CC), (0xAF00, 0xC32A, 0xC3D6))
+        )
+        a = _T1Asm(start + len(asm.CODE))
+        patches = []
+        dispatch(
+            a,
+            patches,
+            d,
+            start + asm.OFFSETS["shoe"],
+            *((0x5222, 0x5248, 0x53FA) if f else (0x567C, 0x5698, 0x582E)),
+        )
+        bracket(
+            a,
+            patches,
+            d,
+            self.spec.settings_base + 1,
+            layout=(7, routines),
+            preload=0xBB70 if f else None,
+        )
+        if f:
+            pc = F + 0xC032
+            patches.append(
+                (
+                    pc,
+                    thumb.t_bl(pc, F + 0xBB70),
+                    thumb.t_nop() * 2,
+                    "X1T F preload before unmask",
+                )
+            )
+        return a.finish()[0], patches
+
     def replacements(self, start, mask):
         e = self.e
         last = e.cfn_count_orig + len(rows(mask)) // 8
@@ -93,6 +133,8 @@ class Panel:
         # build that also supports 1/1024. Lo temporarily extends both.
         for off, digit in ((10, 2), (18, 5), (26, 6)):
             ops[e.cfn_disp_05_va + off] = bytes([digit])
+        for addr, _, new, _ in self.camera(start)[1]:
+            ops[addr] = new
         return ops
 
     def install(self, data, mask, report=None):
@@ -142,7 +184,16 @@ class Panel:
                 raise ValueError("Unknown X1T literal load")
             return int.from_bytes(original(((site + 4) & ~3) + 4 * n), "little")
 
+        camera, sites = self.camera(start)
+        for addr, expected, _, _ in sites:
+            if original(addr) != expected:
+                raise ValueError(f"Unexpected X1T camera call {addr:#x}")
+        f = self.spec.device["id"] == "x1tf"
         profile = {
+            "shot": 0x200000B6 if f else 0x200000AA,
+            "width": 0x20000037 if f else 0x20000030,
+            "modes": 0x20000058 if f else 0x20000052,
+            "shoot": self.spec.settings_base + (9 if f else 8),
             "draw": call("render"),
             "set": e.lcd_set_seg | 1,
             "index": e.cfn_cur_item_va,
@@ -158,7 +209,9 @@ class Panel:
             "buffer": literal(e.send_a9_va + 4, 0x4B),
             "radio": call("wire"),
         }
-        code = bytearray(asm.CODE)
+        code = bytearray(asm.CODE + camera)
+        if len(code) > SIZE - TRAILER:
+            raise ValueError(f"X1T code overflow {len(code)}")
         for name, value in profile.items():
             struct.pack_into("<I", code, asm.OFFSETS["cfg_" + name], value)
         pos = asm.OFFSETS["cfg_rows"]

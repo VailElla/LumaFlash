@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,9 +18,11 @@ ARM = {
     "ad100/controls": "ad100_panel",
     "ad200/controls": "strobe_segment",
     "ad400/controls": "studio_panel",
-    "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps",
+    "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps it30pros_retained",
     "it32/controls": "it32_panel",
+    "it32/x5": "x5",
     "it32_wz/controls": "it32_wz",
+    "shared/shutter": "shutter",
     "tt350s/controls": "segment_panel",
     "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
     "v1s/controls": "speedlite_menu",
@@ -35,6 +38,16 @@ ARM = {
     "x3s/program": "x3_program",
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
+}
+SHARED_HEADERS = {
+    "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
+                              "x3s/controls", "x3pros/controls", "x2tc/controls", "xpro2c/controls",
+                              "it32/controls", "it32_wz/controls"),
+    "it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
+    "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
+    "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
+    "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
+    "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
 }
 FONTS = {
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
@@ -88,12 +101,32 @@ def tools(root: Path) -> dict:
     return versions
 
 
+def includes(folder: Path) -> set[Path]:
+    """Quoted includes are relative to the including file, including nested headers."""
+    return {
+        (source.parent / ref).resolve()
+        for source in folder.iterdir()
+        if source.suffix in (".c", ".h", ".S")
+        for ref in re.findall(r'^\s*#\s*include\s*"([^"]+)"', source.read_text(), re.MULTILINE)
+    }
+
+
 def inventory(root: Path) -> dict[str, list[str]]:
     devices = root / "devices"
     sources = {f.parent.relative_to(devices).as_posix() for f in devices.glob("*/*/rebuild.py")}
     if sources != set(ARM):
         raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ ARM.keys())}")
     covered = [devices / name for name in (*ARM, "it32/modeling_standby", "it32/preset_page")]
+    for header, consumers in SHARED_HEADERS.items():
+        shared = devices / header
+        for name in consumers:
+            folder = devices / name
+            if not shared.is_file() or name not in ARM or shared.resolve() not in includes(folder):
+                raise ValueError(f"Missing shared include: {header} for {name}")
+            recipe = (folder / "rebuild.py").read_text()
+            if header not in recipe and os.path.relpath(shared, folder) not in recipe:
+                raise ValueError(f"Missing rebuild dependency: {header} for {name}")
+        covered.append(shared)
     for path in devices.rglob("*"):
         if (
             path.suffix.lower() in (".c", ".s", ".ld", ".h", ".inc")

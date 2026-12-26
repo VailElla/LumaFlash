@@ -1,4 +1,5 @@
 """Independent reference fixtures. The machine-code suites run separately."""
+import csv
 from fractions import Fraction
 import itertools
 from pathlib import Path
@@ -6,12 +7,56 @@ import sys
 import unittest
 
 import exposure as exp
+import radio_values as radio
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studio"))
 from sim import protocol
 
 
 class Exposure(unittest.TestCase):
+    def test_shared_radio_vectors(self):
+        path = Path(__file__).resolve().parents[1] / "tests/vectors/radio.csv"
+        with path.open(encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([int(r["byte"]) for r in rows], list(range(256)))
+        for raw, row in enumerate(rows):
+            group = radio.Group.from_wire(raw)
+            self.assertEqual(group.label, row["group_label"])
+            self.assertEqual(group.kind.value, row["group_kind"])
+            self.assertEqual(protocol.decode_group_byte(raw), group.label)
+            self.assertEqual(radio.power_kind(raw), row["power_kind"])
+            self.assertEqual(radio.power_label(raw), row["power_label"])
+            if group.kind == radio.GroupKind.SINGLE:
+                self.assertEqual(group.index, int(row["index"]))
+            if group.kind in (radio.GroupKind.ALL, radio.GroupKind.SINGLE):
+                self.assertEqual(group.address(), raw)
+            else:
+                with self.assertRaises(ValueError):
+                    group.address()
+            selected = [g for g in (*radio.GROUPS, None, "?", "ALL")
+                        if group.selects(radio.Group.from_label(g))]
+            expected = list(radio.GROUPS) if raw == 80 else [f"{raw:X}"] if raw < 16 else []
+            self.assertEqual(selected, expected)
+        for weird in (False, -1, 336, "80", 0.0, None):
+            self.assertEqual(radio.Group.from_wire(weird).kind, radio.GroupKind.INVALID)
+            self.assertEqual(radio.power_kind(weird), "invalid")
+
+    def test_readback_is_not_inferred_from_submission(self):
+        item = radio.resolve_power(130, floor=100, overdrive=False)
+        self.assertEqual((item.requested, item.effective, item.reason), (130, 100, "floor"))
+        self.assertIsNone(item.actual)
+        sent = item.submitted()
+        self.assertIsNone(sent.actual)
+        self.assertEqual(sent.confirmed(90).actual, 90)
+        self.assertIsNone(item.actual)
+        with self.assertRaises(ValueError):
+            item.confirmed(100)
+        for args in ({"protected": True}, {"ready": False}, {"matched": False}, {"floor": None}):
+            blocked = radio.resolve_power(130, **{"overdrive": False, "floor": 100, **args})
+            self.assertIsNone(blocked.effective)
+            with self.assertRaises(ValueError):
+                blocked.submitted()
+
     def test_relative_ev(self):
         for thirds, eighths, tenths in itertools.product(range(-3, 4), range(8), range(10)):
             meter = Fraction(-6) + Fraction(eighths, 8) + Fraction(tenths, 10)

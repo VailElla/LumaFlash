@@ -321,6 +321,8 @@ def emit_cleanup(a, ext, topbar, gr, ar_row, ar_value, *, ct=False):
     a.cmp_r(1, 2)
     a.bcond("ne", "v100_keep_menu")
     a.movs_i(1, 0)
+    for off in compact_preferences.CENTER_POINTERS:
+        a.str_w_i(1, 0, off)
     for off in range(0x14, 0x34, 4):
         a.str_i(1, 0, off)
     if gr:
@@ -377,8 +379,8 @@ def verify(spec, payload, labels, gr, check):
 
     # A delayed deletion from another screen must leave the whole new
     # screen intact. Match the owner and check all bytes, including flags.
-    seed = bytes(range(256)) + bytes(range(84))
-    slots = [*range(0x14, 0x34, 4), 0xC4, 0xC8]
+    seed = bytes(range(256)) + bytes(range(88))
+    slots = [*range(0x14, 0x34, 4), 0xC4, 0xC8, *compact_preferences.CENTER_POINTERS]
     if gr:
         slots += [4, 8, 12, 0x34, 0x38, 0x3C]
     elif not ext.is_v100:

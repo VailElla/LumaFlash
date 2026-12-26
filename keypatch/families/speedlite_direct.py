@@ -51,6 +51,105 @@ _OVERLAY = {
 }
 
 
+def _overlay_window(a, device, release):
+    """RC9 and X5 enter different native handlers before the shared selectors.
+
+    The stamp fits the last byte of the V100 shutter area or the padding
+    between the X5 shoot preference and its aligned tile pointer. Both are
+    volatile. A broadcast mask and a rejected slot never claim a group.
+    """
+    import native_ttl_rx as nttl
+    if device.startswith("v100"):
+        from .cm4_v100 import NATIVE_TTL_RX_SPECS
+        stamp = 0x1000FE17
+        gate, direct = release - 78, release - 24
+        branch, load = "b92923d0", {"o": "2c", "c": "29", "n": "29"}.get(device[-1], "28") + "485978"
+        restore, leave = release - 2, release + 8
+        literal = NATIVE_TTL_RX_SPECS[device]["brand"]
+    else:
+        stamp = 0x1000FF85
+        if device == "it32":
+            gate, direct = release - 14, release - 36
+            branch, load = "b92902d0", "0c48597c"
+            restore, leave, literal = release - 4, 0x08026F04, 0x20000B87
+        else:
+            gate, direct = release - 12, release - 48
+            branch, load = "b92901d0", "10480078"
+            restore, leave, literal = release - 4, 0x08026F08, 0x20000B3D
+    a.label("overlay_check")
+    a.push([3, 4])
+    a.ldr_lit(4, stamp)
+    nttl.window(a, 4, 0, 3, a.bcc16, a.movs, "restore", "drop", "forward")
+    a.cmp_i(1, 0xC0)
+    a.bcc16("ne", "forward")
+    a.cmp_i(2, 1)
+    a.bcc16("eq", "forward")
+    a.movs(3, 0)
+    a.strb_i(3, 4)
+    a.label("forward")
+    a.pop([3, 4])
+    a.b(gate + 4)
+    a.label("restore")
+    a.pop([3, 4])
+    a.b(restore)
+    a.label("drop")
+    a.pop([3, 4])
+    a.b(leave)
+    a.label("overlay_mark")
+    a.push([3, 4])
+    if device == "it32r":
+        a.ldr_lit(3, literal)
+        a.ldrb_i(3, 3)
+        a.cmp_i(3, 16)
+        a.bcc16("hi", "drop")
+    a.ldr_lit(4, stamp)
+    nttl.mark_group(a, 4, 0, 3, a.bcc16, a.movs)
+    a.pop([3, 4])
+    a.ldr_lit(0, literal)
+    a.raw(bytes.fromhex(load)[2:])
+    a.b(direct + 4)
+    hooks = [(gate, bytes.fromhex(branch), "overlay_check"), (direct, bytes.fromhex(load), "overlay_mark")]
+    if device.startswith("v100"):
+        # Standard RX still needs the boundary and profile handlers.
+        # Test the option bit for extended keys only, then rejoin the
+        # original BEQ or proceed directly to the role check.
+        site = gate - 12
+        a.label("rx_choice")
+        a.cmp_i(1, 0xE0)
+        a.bcc("lo", site + 6)
+        a.lsls_i(3, 3, 31)
+        a.b(site + 4)
+        hooks.append((site, bytes.fromhex("13f0010f"), "rx_choice"))
+    return hooks
+
+
+def _it32_preference(device):
+    """Gate E0..E5 only. B3, B4, C0 and B9 must still restore a
+    borrowed meter profile when the user selects standard reception.
+    """
+    from .cm4_proii import t16_bcc, t32_bcc_w
+
+    if device == "it32":
+        # Test3 converts N E5 back to B9 or discards it if the old
+        # profile, HSS flag or rounded B9 differ. Enter the common
+        # direct decoder at 9692C after the existing preference check.
+        site = 0x08096918
+        old = bytes.fromhex("dff86cc0 9cf80cc0 bcf1010f 7ef418ae fff7acba")
+        flags = bytes.fromhex("dff868c0 9cf80cc0 bcf1010f")
+        skip = t32_bcc_w(1, site + 16, 0x08095558)
+        gate = 0x0809696E
+    elif device == "it32r":
+        site = 0x0809C2E0
+        old = bytes.fromhex("dff87cc0 9cf800c0 1cf0010f 34d1 e029 28d3")
+        flags = bytes.fromhex("dff878c0 9cf800c0 1cf0010f")
+        skip = t16_bcc(1, site + 16, 0x0809C358)
+        gate = 0x0809C344
+    else:
+        raise ValueError("Unknown RX overlay")
+    below = bytes.fromhex("e029") + t16_bcc(3, site + 2, gate)
+    return site, old, below + flags + skip
+
+
 def _space(device):
     if device.startswith("it30pro"):
         return 0x080AA000
@@ -84,7 +183,9 @@ def patches(device, cache=None):
     if cache is None:
         raise ValueError(f"missing direct profile state for {device}")
 
-    hooks = []
+    hooks = _overlay_window(a, device, site) if overlay else []
+    if device in ("it32", "it32r"):
+        yield (*_it32_preference(device), "Limit RX preference to direct measurements")
     for hs, (load, scale) in enumerate(SITES[device]):
         name = "hss" if hs else "normal"
         if not hs and device in ("luxmaster", "ad100proii"):

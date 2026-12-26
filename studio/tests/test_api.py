@@ -343,6 +343,23 @@ class StudioApiTest(unittest.TestCase):
         self.assertGreaterEqual(parsed["devices"], 1)
         self.assertTrue(parsed.get("version"))
 
+    def test_read_only_profile_preview(self):
+        route = "/api/options/preview"
+        current = {"led_mgr": False, "tx_id": "2"}
+        status, draft, _, _ = jrequest(self.port, route, "POST", {
+            "device": "x3pros", "current": current, "profile": {"led_prog": True, "mode": "id99"}})
+        self.assertEqual(status, 200, draft)
+        self.assertEqual(draft["saved"], dict(current, mode="id99"))
+        self.assertEqual(draft["states"]["tx_id"]["state"], "unavailable")
+        for invalid in ({"device": "x3s", "profile": draft["profile"]},
+                        {"device": "x3pros", "edits": {"tx_id": "99"}},
+                        {"device": "x3pros", "profile": {"key": "not accepted"}}, {"device": []}):
+            status, _, _, _ = jrequest(self.port, route, "POST", invalid)
+            self.assertEqual(status, 400)
+        status, again, _, _ = jrequest(self.port, route, "POST", {"device": "x3pros", "current": current})
+        self.assertEqual(status, 200)
+        self.assertEqual(again["saved"], current)
+
     def test_ad200_verify_rejects_short_images(self):
         for device_id in ("ad200", "ad200a", "ad200proii_mask"):
             with self.subTest(device=device_id):
@@ -420,19 +437,37 @@ class StudioApiTest(unittest.TestCase):
                 self.assertTrue(any(not ok for ok, _ in mod.verify(bytes(damaged), key, options=normalized)))
         self.assertTrue(any(not ok for ok, _ in mod.verify(image, key, options={**opts, "unlock_8192": False})))
 
-    def test_repack_preserves_embedded_model_and_rejects_bad_md5(self):
+    def test_inspect_rejects_g3_container_without_arm_vectors(self):
         from flasher.firmware_probe import pack_g3_v2_container
         packed = pack_g3_v2_container(b"firmware", "iT30ProSiT30SV480S_V1.07.bin")
-        for data, expected_status in ((packed, 200), (b"\xff" + packed[1:], 400)):
+        status, inspected, _, _ = jrequest(
+            self.port, "/api/flasher/inspect", "POST", data=packed,
+            headers={"Content-Type": "application/octet-stream", "X-Filename": "renamed.bin"})
+        self.assertEqual(status, 400, inspected)
+        self.assertIn("ARM", inspected["error"])
+        self.assertNotIn("token", inspected)
+
+    def test_repack_preserves_embedded_model_and_rejects_bad_md5(self):
+        import struct
+        from flasher.firmware_probe import pack_g3_v2_container
+
+        payload = struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040)
+        packed = pack_g3_v2_container(payload, "iT30ProSiT30SV480S_V1.07.bin")
+        damaged = bytearray(packed)
+        damaged[len(payload) - 1] ^= 1  # Keep the vector table intact and invalidate the digest.
+        for data, expected_status in ((packed, 200), (bytes(damaged), 400)):
             status, inspected, _, _ = jrequest(
                 self.port, "/api/flasher/inspect", "POST", data=data,
                 headers={"Content-Type": "application/octet-stream", "X-Filename": "renamed.bin"})
-            self.assertEqual(status, 200)
-            status, _, raw, _ = jrequest(self.port, "/api/flasher/pack-v2", "POST",
-                                         {"token": inspected["token"]})
+            self.assertEqual(status, 200, inspected)
+            self.assertEqual(inspected["firmware"]["valid"], expected_status == 200)
+            status, result, raw, _ = jrequest(self.port, "/api/flasher/pack-v2", "POST",
+                                              {"token": inspected["token"]})
             self.assertEqual(status, expected_status)
             if status == 200:
                 self.assertEqual(raw, packed)
+            else:
+                self.assertIn("MD5", result["error"])
 
     def test_ad200_extended_power_verification(self):
         """两种硬件版均需按原版镜像校验选项、配对密钥及补丁范围。"""
@@ -606,7 +641,8 @@ class StudioApiTest(unittest.TestCase):
         root = Path(REPO, "devices/it30pros/gr_scroll")
         fonts = Path(REPO, "devices/it32/preset_page/layers/it32-preset-page")
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
-                                           "shoot.h", "menu.h", "menu_font.S", "targets.py")]
+                                           "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
+        sources.append(Path(REPO, "devices/shared/manual_power.h"))
         sources += [fonts / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -652,7 +688,10 @@ class StudioApiTest(unittest.TestCase):
         from families import v100s_gr as gr, v100s_gr_code as code
 
         root = Path(REPO, "devices/v100s/gr_controls")
-        self._assert_control_sources(code, [root / f for f in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h")])
+        sources = [root / f for f in ("groups.c", "metering.h", "extra_meter.h",
+                                      "scenes.h", "targets.py", "lamps.h")]
+        sources.append(Path(REPO, "devices/shared/manual_power.h"))
+        self._assert_control_sources(code, sources)
         self.assertEqual(code.START, 0x080E0000)
         self.assertCountEqual(code.VARIANTS, self.V100_GR[1:])
         for model in self.V100_GR:
@@ -790,6 +829,8 @@ class StudioApiTest(unittest.TestCase):
         from devices import load
         from families import cm4_proii as engine
         from families import it30pros_gr as gr
+        from families import it30pros_retained_code as retained
+        from families import it30pros_header_code as header, shutter, shutter_code
         from flasher.firmware_probe import inspect_firmware, g3_device_id_matches_firmware
 
         for model, base, enabled, filename in self._control_outputs(self.IT_GR, "tx_gr_scroll", "grscroll"):
@@ -804,16 +845,13 @@ class StudioApiTest(unittest.TestCase):
             end = start + len(data)
             self.assertEqual(base[start:end], b"\xff" * len(data))
             self.assertEqual(enabled[start:end], data)
-            # Gr adds a runtime protocol selector to the transmitter.
+            # The two layouts store the same choice in separate RAM slots.
             # Check each complete reservation against its own plan. Keep
             # every gap byte-identical to the input, including unused padding.
             limit = 688128 if model == "it30pros" else spec.ext.ext_cave_va - engine.BASE
             ttl = 0x080A8000 - engine.BASE
             start = spec.ext.ext_cave_va - engine.BASE
             end = start + spec.ext.ext_cave_size
-            if model == "it30pros":
-                # S shares a 32 KiB reservation with Gr and the HSS helper.
-                end = gr.START - engine.BASE
             module = load(model)
             original = (Path(REPO) / module.DEVICE["image"]).read_bytes()[:688128]
             for scroll, image in ((False, base), (True, enabled)):
@@ -826,17 +864,44 @@ class StudioApiTest(unittest.TestCase):
                         planned[address - ttl:address - ttl + len(patch_bytes)] = patch_bytes
                 self.assertEqual(image[ttl:limit], planned)
                 (blob,) = [value for pos, _, value, _ in patches if pos == start]
+                # S can use the omitted Gr area up to the independent lamp
+                # header in compact builds. Other mounts have a separate cave.
+                if model == "it30pros":
+                    end = (gr.START if scroll else header.START) - engine.BASE
                 self.assertLessEqual(start + len(blob), end)
                 self.assertEqual(image[start:end], blob + original[start + len(blob):end])
+                entry = shutter.SITES[model]
+                dispatch = entry.start - engine.BASE
+                stop = entry.limit - engine.BASE
+                raw = shutter_code.MODULES[model, scroll][2]
+                self.assertLessEqual(va + len(data), entry.start)
+                self.assertLessEqual(dispatch + len(raw), stop)
+                self.assertEqual(image[dispatch:stop], raw + original[dispatch + len(raw):stop])
                 self.assertEqual("sht_arm" in labels, not scroll)
                 self.assertEqual("ts_shoot" in labels, not scroll)
+                pos = gr.START - engine.BASE
+                helper = 0x080A7FC0 - engine.BASE
+                self.assertEqual(original[pos:helper], b"\xff" * (helper - pos))
                 if scroll:
-                    linked = gr.bind_code(spec, labels)
-                    pos = gr.START - engine.BASE
-                    self.assertEqual(enabled[pos:pos + len(linked)], linked)
-                    self.assertEqual(base[pos:pos + len(linked)], b"\xff" * len(linked))
-                    if model == "it30pros":
-                        self.assertEqual(base[pos + len(linked):ttl], enabled[pos + len(linked):ttl])
+                    at, linked = pos, gr.bind_code(spec, labels)
+                else:
+                    import struct
+                    at = retained.START - engine.BASE
+                    self.assertEqual(retained.START, 0x080A7000)
+                    _, digest, raw = retained.MODULES[model]
+                    self.assertEqual(common.sha256_hex(raw), digest)
+                    linked = raw
+                    for i, name in enumerate(("cave_eep_pack_tail", "cave_eep_load_pop", "cave_fac_rst_pop")):
+                        marker = struct.pack("<I", 0x51AB0001 + 2 * i)
+                        self.assertEqual(linked.count(marker), 1)
+                        linked = linked.replace(marker, struct.pack("<I", labels[name] | 1))
+                self.assertLessEqual(at + len(linked), helper)
+                gap = max(pos, start + len(blob)) if model == "it30pros" else pos
+                self.assertLessEqual(gap, at)
+                self.assertEqual(image[gap:at], original[gap:at])
+                self.assertEqual(image[at:at + len(linked)], linked)
+                self.assertEqual(image[at + len(linked):helper], original[at + len(linked):helper])
+                self.assertEqual(base[helper:ttl], enabled[helper:ttl])
                 for text in (b"SHT\0", b"Shoot: ONE\0", b"Shoot: ALL\0"):
                     self.assertEqual(blob.count(text), int(not scroll))
 

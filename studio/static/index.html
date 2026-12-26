@@ -573,7 +573,7 @@
             </label>
             <label class="fl-opt-toggle">
               <input type="checkbox" id="fl-opt-force">
-              <span>强制同代写入</span>
+              <span>手动选版（允许型号不匹配）</span>
             </label>
           </div>
         </div>
@@ -618,13 +618,33 @@
             <div class="hub-actions">
               <div class="fl-mode-tabs" role="tablist" aria-label="刷写来源">
                 <button type="button" class="fl-mode-btn is-active" data-fl-src="direct" id="btn-fl-src-direct">自动队列</button>
-                <button type="button" class="fl-mode-btn" data-fl-src="file" id="btn-fl-src-file">本地文件</button>
+                <button type="button" class="fl-mode-btn" data-fl-src="file" id="btn-fl-src-file">在线 / 本地</button>
               </div>
               <button type="button" class="btn btn-ghost btn-xs hidden" id="btn-fl-pack-v2" title="封装为标准 G3 V2.0 容器并下载">
                 <span data-ico="zip" data-size="13"></span>
                 <span>打包 V2.0</span>
               </button>
             </div>
+          </div>
+
+          <div class="fl-file-panel" id="fl-online">
+            <div class="fl-picker-bar">
+              <input id="fl-online-query" class="fl-search-input" type="search" placeholder="搜索在线固件，如 AD200 Pro、X2T" aria-label="搜索在线固件">
+              <button id="fl-online-load" class="btn btn-primary btn-xs" type="button" disabled>下载并载入</button>
+            </div>
+            <select class="fl-search-input" id="fl-online-target" aria-label="固件版本"></select>
+            <span id="fl-online-status" role="status" class="mono"></span>
+            <label id="fl-online-prompt" hidden>
+              <span id="fl-online-hint"></span>
+              <input id="fl-online-base" type="file" accept=".bin,.fri,.dfu" aria-label="选择匹配的本地输入文件">
+            </label>
+            <details>
+              <summary>刷新或更换固件源</summary>
+              <div class="fl-picker-bar">
+                <input id="fl-online-url" type="url" class="fl-search-input" placeholder="HTTPS 清单地址，留空恢复默认" aria-label="HTTPS 清单地址">
+                <button id="fl-online-refresh" class="btn btn-ghost btn-xs" type="button">保存并刷新</button>
+              </div>
+            </details>
           </div>
 
           <!-- 模式 A：搜索即点选入队 + 队列主体 -->
@@ -722,7 +742,7 @@
           <div class="fl-progress-fill" id="fl-progress-fill" style="width:0%"></div>
         </div>
         <div class="fl-progress-meta">
-          <span id="fl-job-msg">配置统一密钥与待刷队列后接入升级模式设备；G1 / G2 / G3 Legacy 刷前将弹窗强制核对机身型号与卡口防变砖</span>
+          <span id="fl-job-msg">接入升级模式设备，选择在线固件、本地文件或自动队列。无法区分硬件版本时可勾选手动选版。</span>
           <span class="mono" id="fl-job-bytes">—</span>
         </div>
         <pre class="fl-log-terminal mono" id="fl-log-terminal">等待刷写任务…</pre>

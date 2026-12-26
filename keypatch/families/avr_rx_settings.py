@@ -28,7 +28,13 @@ def position(pair, base, idx):
     )
 
 
-def persistence(a, ops, rom, fe, state, slot=4, allowed=15):
+def _window(state, studio):
+    # The AD600 has no TX group slots. On speedlights use the last byte
+    # of padding between the saved profile and the twelve panel bytes.
+    return state + 2 if studio else state - 1
+
+
+def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None):
     """Two tagged EEPROM bytes. Leave existing fields and their save cadence alone."""
     out = a.emit
 
@@ -40,18 +46,26 @@ def persistence(a, ops, rom, fe, state, slot=4, allowed=15):
         target = branch(rom, site)
         ops[site] = v._avr_jmp(a.pc)
         if key != "save":
-            for i in range(12):
+            if slot == 4:
+                out(v._avr_sts(_window(state, False), 1))
+            for i in range(13 if allowed == 31 else 12):
                 out(v._avr_sts(state + i, 1))
         out(v._avr_push(16))
         if key == "load":
             read(slot)
-            out(v._avr_mov(16, 24) + v._avr_andi(24, 0xF0) + v._avr_cpi(24, 0xA0))
+            out(
+                v._avr_mov(16, 24)
+                + v._avr_andi(24, 0xE0 if allowed == 31 else 0xF0)
+                + v._avr_cpi(24, 0xA0)
+            )
             a.brne("previous")
             read(slot + 1)
             out(v._avr_com(24) + v._avr_cp(24, 16))
             a.brne("previous")
             out(v._avr_andi(24, allowed) + v._avr_sts(state, 24))
             a.label("previous")
+            if on_load:
+                a.rcall(on_load)
         else:
             a.rcall("store")
         out(v._avr_pop(16) + v._avr_jmp(target))
@@ -77,6 +91,7 @@ def persistence(a, ops, rom, fe, state, slot=4, allowed=15):
 def receiver(a, ops, rom, spec, mask, site, state):
     """Intercept only frames that already passed the device's group selector."""
     profile, energy = ev.RX[spec["id"]]
+    window = _window(state, spec["id"] == "ad600")
     saved = ev.saved_profile(spec, bool(mask & 16))
     original = branch(rom, site, True)
     out = a.emit
@@ -115,6 +130,10 @@ def receiver(a, ops, rom, spec, mask, site, state):
     a.brcs("rx_in_range")
     out(v._avr_pop(18) + v._avr_ret())
     a.label("rx_in_range")
+    out(v._avr_lds(19, window) + v._avr_cpi(19, 0xB3))
+    a.brne("rx_unframed")
+    out(v._avr_mov(19, 24) + v._avr_inc(19) + v._avr_sts(window, 19))
+    a.label("rx_unframed")
     out(v._avr_inc(18) + v._avr_lds(19, state + 9) + v._avr_cp(18, 19))
     a.breq("rx_remembered")
     a.rcall("rx_restore")
@@ -125,12 +144,30 @@ def receiver(a, ops, rom, spec, mask, site, state):
     out(v._avr_pop(18))
     a.rjmp("rx_native")
     a.label("rx_main")
+    out(v._avr_cpi(22, 0xB3))
+    a.breq("rx_boundary")
+    out(v._avr_cpi(22, 0xB4))
+    a.breq("rx_boundary")
+    out(v._avr_cpi(22, 0xC0))
+    a.brne("rx_fallback")
+    out(v._avr_cpi(20, 1))
+    a.breq("rx_native")
+    a.label("rx_boundary")
+    out(v._avr_sts(window, 22))
+    a.rjmp("rx_native")
+    a.label("rx_fallback")
     out(v._avr_cpi(22, 0xB9))
     # X3 Pro S HSS sends broadcast C0=1 *after* the directed E5.
     # Let the existing handler switch the profile without restoring
     # the preceding B9 energy. Only another B9 or an explicit change of
     # receive mode ends the directed assignment.
     a.brne("rx_manual")
+    out(v._avr_lds(19, window) + v._avr_dec(19) + v._avr_cp(19, 24))
+    a.brne("rx_ordinary")
+    # Same inert case as a filtered E5. Returning with B9 would let the
+    # native table write the fallback even after our profile check.
+    out(v._avr_ldi(22, 0xE5) + v._avr_ret())
+    a.label("rx_ordinary")
     a.rcall("rx_restore")
     a.rjmp("rx_native")
     a.label("rx_manual")

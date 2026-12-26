@@ -317,6 +317,9 @@ class SisStreamParser:
         self._max_data_len = max_data_len
         self.invalid_count = 0
 
+    def reset(self) -> None:
+        self._buf.clear()
+
     def feed(self, chunk: bytes) -> List[SisFrame]:
         self._buf.extend(chunk)
         frames: List[SisFrame] = []

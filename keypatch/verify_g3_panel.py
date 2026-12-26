@@ -159,7 +159,7 @@ class G3(unittest.TestCase):
     def test_menu_and_pixels(self):
         for low, ar in product((False, True), repeat=2):
             b = Bench(low, ar)
-            last = 12 + low
+            last = 13 + low
             self.assertEqual(b.menu(last, 0), 0)
             self.assertEqual(b.menu(0, 0, False), last)
             b.set(R + 0x1039, 1)
@@ -168,7 +168,7 @@ class G3(unittest.TestCase):
             for idx in range(11, last + 1):
                 before = b.page(idx)
                 self.assertEqual(b.menu(idx), idx)
-                self.assertEqual(b.byte(PREF), 1 << (idx - 11))
+                self.assertEqual(b.byte(PREF), 8 if idx == last else 1 << (idx - 11))
                 after = b.page(idx)
                 self.assertEqual(b.menu(idx, 1, False), idx)
                 self.assertEqual(b.byte(PREF), 0)
@@ -189,30 +189,37 @@ class G3(unittest.TestCase):
             b.menu(9)
             self.assertEqual(b.byte(R + 0x1039), 2 if ar else 0)
             b.set(POWER + 2, 60)
-            held = b.page(12)
+            before = b.page(12)
             b.set(POWER + 2, 42)
-            normal = b.page(12)
-            self.assertEqual(held != normal, low)
-            self.assertTrue(
-                all(
-                    i // 160 in (6, 7) and 10 <= i % 160 <= 34
-                    for i, (a, c) in enumerate(zip(held, normal))
-                    if a != c
-                )
-            )
+            self.assertEqual(b.page(12), before)
+
+    def test_low_clamps_manual_rows_only(self):
+        b = Bench()
+        b.set(PREF, 4)
+        b.set(R + 0x431, 3)
+        b.uc.mem_write(R + 0x402, bytes((1, 1, 0, 1)))
+        b.uc.mem_write(POWER, bytes([60, 58, 60, 255] + [42] * 4))
+        b.menu(13)
+        self.assertEqual(b.byte(PREF), 0)
+        self.assertEqual(b.uc.mem_read(POWER, 8), bytes([60, 42, 60, 255] + [42] * 4))
+        self.assertEqual(b.uc.mem_read(R + 0x402, 4), bytes([1, 1, 0, 1]))
+        self.assertFalse(b.frames)
 
     def test_native_records_and_reset(self):
         b = Bench()
-        for pref, sht in product(range(8), range(2)):
+        for pref, sht in product(range(16), range(2)):
             b.set(PREF, pref)
             b.set(R + 0xFC, sht)
             b.set(R + 0x1039, 2)
             record = b.save()
-            self.assertEqual(record[55:60], bytes((2, 0xA7, pref, pref ^ 255, sht)))
+            self.assertEqual(
+                record[55:60],
+                bytes((2, 0x58 if pref & 8 else 0xA7, pref, pref ^ 255, sht)),
+            )
             b.set(PREF, 0xFF)
             self.assertEqual(b.load(record), pref)
             self.assertEqual((b.byte(R + 0x1039), b.byte(R + 0xFC)), (2, sht))
-            self.assertEqual(Bench(False).load(record), pref & 3)
+            self.assertEqual(Bench(False).load(record), pref & 11)
             for bit in range(24):
                 damaged = bytearray(record)
                 damaged[56 + bit // 8] ^= 1 << (bit % 8)
@@ -243,10 +250,10 @@ class G3(unittest.TestCase):
                     self.assertEqual(b.send(g, k, 98), expected)
                 for k, v in product((188, 189), (0, 68, 70, 73, 100, 101, 254, 255)):
                     out = v
-                    if v > 100 or (k == 188 and v > 70 and not pref & 4):
-                        out = 255
-                    elif k == 189:
-                        out = min(v, 70)
+                    if k == 188:
+                        out = min(v, 100 if pref & 4 else 70) if v <= 130 else 255
+                    else:
+                        out = min(v, 70) if v <= 100 else 255
                     self.assertEqual(b.send(g, k, v), [(169, addr, k, out)])
 
     def test_dial_limits(self):
@@ -328,6 +335,8 @@ class G3(unittest.TestCase):
             ):
                 result = b.receive(addr, k, v)
             self.assertEqual(result, (108, 1))
+            self.assertEqual(b.receive(g, 185, 47), (108, 1))
+            b.receive(80, 179, 0)
             self.assertEqual(b.receive(g, 185, 47), (47, 1))
             b.receive(g, 229, 92)
             b.receive(80, 192, 3)

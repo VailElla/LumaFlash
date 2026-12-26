@@ -154,7 +154,7 @@ static unsigned store(unsigned n) {
             leave(irq);
             return LIMIT;
         }
-        /* Do not recycle a suspended group as an ordinary OFF scene. */
+        /* Stored values must be legal even when the scene row is OFF. */
         if (!allowed(r->power)) {
             leave(irq);
             return LIMIT;
@@ -186,7 +186,6 @@ static unsigned recall(unsigned n) {
         LAMP(i) = r->lamp;
         FIXED(i) = r->fixed;
         LEVEL(i) = r->level;
-        S->hold &= ~BIT(i);
     }
     leave(irq);
     return DONE;

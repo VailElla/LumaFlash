@@ -12,10 +12,7 @@
 void it_packet(void) {
     volatile u8 *frame=(volatile u8 *)0x20000863u;
     if (frame[0]!=0xa9 || frame[2]!=0xbc || frame[3]==OFF) return;
-    if (!fits(frame[3])) {
-        HOLD=(frame[1]<16?(frame[1]+6)%16+1:17);
-        frame[3]=OFF;
-    }
+    frame[3]=lf_manual(frame[3],cap(),boost());
 }
 #define FILTER "push {r0-r3,r12,lr}\n bl it_packet\n pop {r0-r3,r12,lr}\n"
 __attribute__((naked)) void it_send(void) {
@@ -50,7 +47,7 @@ __attribute__((naked)) void it_v2(void) {
 }
 
 void it_begin(void) {
-    HOLD=0;
+    SCENE_ERROR=0;
     W(POWER+16)=0;
     for (unsigned i=0;i<6;++i) {
         unsigned v=B(MANUALS+i);
@@ -81,50 +78,60 @@ typedef struct {
     u8 active,value,local,pending;
 } Echo;
 #define E ((volatile Echo *)(POWER+8))
-#define ADDRESS W(0x20000828u)
 #define LOCAL B(0x20000b2eu)
 #define AUTO (!(B(0x1000fc00u)&1))
 #define IN_TTL (!(B(0x20000afbu)&3))
 
-void it_echo(unsigned group,unsigned key,unsigned value,unsigned selected) {
-    if (key==0xb1) {
-        if (value) E->pending=E->active=0;
-        return;
-    }
-    if (group!=selected || group<10 || group>13 || value<0xa0 || value>0xb2 ||
-        MODE!=4 || !AUTO || !IN_TTL) return;
-    E->published=ADDRESS;
-    E->pending=(value-0xa0)+1;
-}
+#define ECHO_DONE "0x08026f09"
+#define ECHO_NEXT "0x0809c2e1"
+#define ECHO_VIEW B(0x20000be7u)
+#define ECHO_AUTO AUTO
+#define ECHO_BUSY B(0x20000be2u)
+#define ECHO_WIDGET W(0x20000cb8u)
+#define ECHO_REDRAW 0x08026038u
+#else
+/* Test3 retains the native widget bytes at +4/+5, pending at +8. */
+typedef struct {
+    u32 published;
+    u8 active,value,local,reserved;
+    u8 pending;
+    u32 owner;
+} Echo;
+#define E ((volatile Echo *)0x1000fa24u)
+#define LOCAL B(0x20000b2cu)
+#define IN_TTL (!(B(0x20000af9u)&3))
+#define ECHO_DONE "0x08026f05"
+#define ECHO_NEXT "0x08096919"
+#define ECHO_VIEW B(0x20000be3u)
+#define ECHO_AUTO (B(0x1000fa4cu)==1)
+#define ECHO_BUSY B(0x20000bdeu)
+#define ECHO_WIDGET W(0x20001ba8u)
+#define ECHO_REDRAW 0x08026034u
+_Static_assert(offsetof(Echo,active)==4 && offsetof(Echo,owner)==12, "Test3 echo layout");
+#endif
+#define ECHO_HANDLER it_echo
+#define ADDRESS W(0x20000828u)
+#include "echo_rx.h"
+
 __attribute__((naked)) void it_dispatch(void) {
     __asm__ volatile(
-        "cmp r1,#0xe6\n beq 1f\n cmp r1,#0xb1\n bne 2f\n"
+        "cmp r1,#0xe6\n beq 1f\n cmp r1,#0xb1\n beq 1f\n cmp r1,#0xbc\n bne 2f\n"
         "1: push {r0-r3,r12,lr}\n bl it_echo\n pop {r0-r3,r12,lr}\n"
-        "cmp r1,#0xe6\n it eq\n ldreq pc,=0x08026f09\n"
-        "2: ldr pc,=0x0809c2e1\n");
+        "cmp r1,#0xe6\n it eq\n ldreq pc,=" ECHO_DONE "\n"
+        "2: ldr pc,=" ECHO_NEXT "\n");
 }
+#if !R_MODEL
+unsigned it_service(unsigned arg) {
+    FN(0x08093dd0u,void,void)();
+    it_guard();
+    receive_echo();
+    return FN(0x080533e0u,unsigned,unsigned)(arg);
+}
+#else
 void it_service(void) {
     FN(0x080a39d2u,void,void)();
-    if (B(0x20000be7u)!=2 || MODE!=4 || !IN_TTL) {
-        E->pending=E->active=0;
-        return;
-    }
-    if (B(0x20000be2u)) return;
-    unsigned irq;
-    __asm__ volatile("mrs %0,primask\n cpsid i":"=r"(irq)::"memory");
-    unsigned pending=E->pending;
-    E->pending=0;
-    unsigned before=E->active;
-    unsigned old=E->value;
-    if (pending && pending<=19 && AUTO && E->published==ADDRESS) {
-        E->owner=ADDRESS;
-        E->value=2*(10-(int)pending);
-        E->local=LOCAL;
-        E->active=1;
-    } else if (!AUTO || E->owner!=ADDRESS || E->local!=LOCAL) E->active=0;
-    __asm__ volatile("msr primask,%0"::"r"(irq):"memory");
-    if ((before!=E->active || old!=E->value) && W(0x20000cb8u))
-        FN(0x08026038u,void,void)();
+    it_guard();
+    receive_echo();
 }
 __attribute__((naked)) void it_visibility(void) {
     __asm__ volatile(
@@ -143,3 +150,38 @@ __attribute__((naked)) void it_slider(void) {
         "ldr r5,[r11,#24]\n ldr pc,=0x0805947d\n");
 }
 #endif
+
+
+/* Multi carries its own power bank. Keep BE/BF and the camera's native
+ * shutter-duration cap later in B6. Never install a four-row Gr snapshot
+ * in place of the 16-way Multi refresh. */
+void it_round_start(unsigned g, unsigned key, unsigned value) {
+    u32 send = R_MODEL ? 0x08022e80u : 0x08022dbcu;
+    FN(send,void,unsigned,unsigned,unsigned)(g,key,value);
+    if (B(0x1000ff84u)!=0xa5 || (B(MODES-1)&3)!=2 || MODE!=3 || MOUNT>1 ||
+        B(0x200000a5u)&128 || B(0x20000b70u+2*R_MODEL)) return;
+#if R_MODEL
+    /* F/O emit slots 0..2 themselves in the following native loop. */
+    unsigned n=B(0x200000cfu);
+    if (!n || n>4) return;
+    u8 brand=B(0x200000bcu);
+    FN(send,void,unsigned,unsigned,unsigned)(80,0xb1,2);
+    FN(0x08036be0,void,unsigned)(200);
+    for (unsigned i=(brand==4 || brand==5)?3:0;i<n;i++) {
+        unsigned slot=MOUNT+i;
+        unsigned v=B(0x20000b3eu+slot)==1?B(0x1000ff34u):255;
+        FN(send,void,unsigned,unsigned,unsigned)(slot,0xbd,v);
+        FN(0x08036be0,void,unsigned)(200);
+    }
+#else
+    /* The original queue uses the SPI completion callback as its
+     * acknowledgement. Re-arm every group, including the OFF rows, but
+     * preserve the pending restore and busy guards. The normal B4/D5
+     * gates still reject an incomplete refresh. */
+    if (!FN(0x0808d518,unsigned,void)() || B(0x1000fc5eu)!=1 ||
+        FN(0x0808e674,unsigned,void)() || B(0x1000fc62u)) return;
+    B(0x1000fc5fu)&=~1u;
+    *(volatile u16 *)0x1000fc56u=0xffffu;
+    FN(0x0808e5ee,unsigned,unsigned)(1);
+#endif
+}

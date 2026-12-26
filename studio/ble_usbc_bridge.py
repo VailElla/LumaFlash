@@ -47,7 +47,6 @@ from protocols.x3pro_uart import (  # noqa: E402
     EngineEnableFlags,
     FlashSyncFlags,
     FlashSyncMode,
-    cct_100k_to_kelvin,
     decode_frame as x3pro_decode_frame,
     kelvin_to_cct_100k,
     ms_to_ticks,
@@ -357,28 +356,19 @@ def normalize_brand(brand: Any) -> str:
     return mapped
 
 
-def normalize_group(group: Any, default: str = "A") -> str:
-    if group is None or str(group).strip() == "":
-        return default
-    g = str(group).strip().upper()
-    if g == "*":
-        g = "ALL"
-    if g not in GROUP_COLORS:
+def normalize_group(group: Any) -> str:
+    try:
+        return x3pro_uart.radio.target_label(group)
+    except ValueError as exc:
         raise BridgeError(
             f"不支持的分组: {group!r}（支持 A..F / 0..9 / ALL）",
             status=400,
-        )
-    return g
+        ) from exc
 
 
 def encode_24g_group_byte(group: str) -> int:
     """将 16 分组名编码为Godox 2.4G / X3 Pro 组号字节：0..9->0x00..0x09, A..F->0x0A..0x0F, ALL->0x50。"""
-    g = normalize_group(group, default="ALL")
-    if g == "ALL":
-        return 0x50
-    if g.isdigit():
-        return int(g)
-    return 0x0A + (ord(g) - ord("A"))
+    return x3pro_uart.radio.group_address(normalize_group(group))
 
 
 def normalize_position(position: Any, default: str = "key") -> tuple[str, str]:
@@ -1345,7 +1335,7 @@ class BleLightManager:
     def add_or_connect_light(self, spec: dict[str, Any] | None = None) -> dict[str, Any]:
         cfg = dict(spec or {})
         brand = normalize_brand(cfg.get("brand") or "godox_mesh")
-        group = normalize_group(cfg.get("group"), default="A")
+        group = normalize_group(cfg.get("group", "A"))
         pos, _ = normalize_position(cfg.get("position"), default="key")
         transport = normalize_transport(cfg.get("transport"), brand)
 
@@ -1492,7 +1482,7 @@ class BleLightManager:
             if "address" in patch and patch["address"]:
                 light.address = str(patch["address"])
             if "group" in patch and patch["group"] is not None:
-                light.group = normalize_group(patch["group"], default=light.group)
+                light.group = normalize_group(patch["group"])
             if "position" in patch and patch["position"] is not None:
                 pos, _ = normalize_position(patch["position"], default=light.position)
                 light.position = pos
@@ -1585,7 +1575,7 @@ class BleLightManager:
         return {"ok": True, "deleted": lid}
 
     def trigger_flash_pulse(self, group: str = "ALL", fire_cmd: str = "shutter_fire") -> dict[str, Any]:
-        norm_group = normalize_group(group, default="ALL")
+        norm_group = normalize_group(group)
         fire_code, fire_name = resolve_fire_cmd(fire_cmd)
         now_ms = _now_ms()
 
@@ -1920,7 +1910,7 @@ class UsbCTriggerManager:
             if "hybrid_led_flash" in patch and patch["hybrid_led_flash"] is not None:
                 self._config["hybrid_led_flash"] = bool(patch["hybrid_led_flash"])
             if "group" in patch and patch["group"] is not None:
-                self._config["group"] = normalize_group(patch["group"], default="ALL")
+                self._config["group"] = normalize_group(patch["group"])
             if "power" in patch and patch["power"] is not None:
                 self._config["power"] = str(patch["power"]).strip() or self._config["power"]
 
@@ -1962,7 +1952,7 @@ class UsbCTriggerManager:
         with self._lock:
             ch = _clamp_int(req.get("channel", self._config["channel"]), 1, 32, "channel")
             rf_id = _clamp_int(req.get("rf_id", self._config["rf_id"]), 0, 99, "rf_id")
-            group = normalize_group(req.get("group"), default=self._config["group"])
+            group = normalize_group(req.get("group", self._config["group"]))
             hybrid = bool(req.get("hybrid_led_flash", self._config["hybrid_led_flash"]))
             sync_delay_ms = _clamp_int(req.get("sync_delay_ms", self._config["sync_delay_ms"]), -100, 200, "sync_delay_ms")
             key_hex = self._config["key_hex"]

@@ -138,6 +138,7 @@ toggle:
     ldr r1,=cache
     ldrb r0,[r1,#2]
     movs r2,#1
+    ands r0,r2
     eors r0,r2
     strb r0,[r1,#2]
     bl release

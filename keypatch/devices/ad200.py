@@ -50,6 +50,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
+from feature_catalog import panel_base_options  # noqa: E402
 import antireplay  # noqa: E402
 import ext_8192  # noqa: E402
 from families import hss_cm0  # noqa: E402
@@ -1537,15 +1538,14 @@ def _resolve_flags(full: bool, options: dict | None) -> tuple[bool, bool, bool, 
     """1/8192 包含 1/512 与 1/1024，最高功率、界面和抗重放仍分别由用户选择。"""
     if not full:
         return False, False, False, False, False, False
-    opts = common.normalize_options(DEVICE, options)
-    low = opts["unlock_8192"]
+    opts = panel_base_options(DEVICE["id"], common.normalize_options(DEVICE, options))
     return (
-        low or opts["unlock_512"],
-        low or opts["unlock_1024"],
+        opts["unlock_512"],
+        opts["unlock_1024"],
         bool(opts["ui_redesign"]),
         bool(opts["overdrive_11"]) and opts.get("overdrive_level") != "off",
         bool(opts["anti_replay"]),
-        low,
+        opts["unlock_8192"],
     )
 
 

@@ -46,13 +46,7 @@ page:
     beq done
 1:  ldr r0,cfg_state
     ldrb r1,[r4]
-    ldrb r2,[r0,#1]
-    tst r2,r1
-    beq 2f
-    movs r0,#0xe6
-    movs r5,#0xa1
-    b 4f
-2:  ldrb r0,[r0]
+    ldrb r0,[r0]
     tst r0,r1
     beq 3f
     adds r4,#2
@@ -140,11 +134,33 @@ toggle:
     ldrb r2,[r1]
     eors r2,r0
     strb r2,[r1]
-    ldrb r2,[r1,#1]
-    bics r2,r0
-    strb r2,[r1,#1]
     cmp r0,#1
     beq 2f
+    /* Manual A-E use six UI ticks per stop, independent of the Multi
+     * row at index zero. Neither TTL nor disabled rows are edited. */
+    bl limits
+    ldr r0,cfg_modes
+    movs r2,#5
+4:  ldrb r1,[r0,r2]
+    cmp r1,#1
+    bne 5f
+    adds r0,#12
+    ldrb r1,[r0,r2]
+    cmp r1,#254
+    bne 6f
+    lsls r5,r4,#29
+    bmi 7f
+    movs r1,#0
+    b 8f
+6:  cmp r1,#60
+    bhi 7f
+    cmp r1,r3
+    bls 7f
+    mov r1,r3
+8:  strb r1,[r0,r2]
+7:  subs r0,#12
+5:  subs r2,#1
+    bne 4b
     bl invalidate
 2:  add sp,#28
     pop {r3-r7,pc}
@@ -202,7 +218,7 @@ entry load
     bne 1f
     ldr r2,cfg_state
     movs r1,#0
-    strh r1,[r2]
+    str r1,[r2]
     movs r1,#0xb0
     ands r1,r0
     cmp r1,#128
@@ -229,7 +245,7 @@ entry reset
     push {r0,r1}
     ldr r0,cfg_state
     movs r1,#0
-    strh r1,[r0]
+    str r1,[r0]
     pop {r0,r1}
     ldr r3,cfg_reset
     bx r3
@@ -259,11 +275,6 @@ limits:
 /* R0 = request, R1 = direction, R2 = Multi mode. Preserve normal 1/1. */
 entry step
     push {r3-r5,lr}
-    /* An explicit edit dismisses the hold message. A later out-of-range
-     * group will set it again on transmission. */
-    ldr r3,cfg_state
-    movs r4,#0
-    strb r4,[r3,#1]
     bl limits
     cmp r0,#254
     beq 3f
@@ -344,6 +355,16 @@ entry wire
     ldr r5,cfg_buffer
     ldrb r1,[r5,#2]
     ldrb r2,[r5,#3]
+    cmp r1,#0xb4
+    bne check_manual
+    ldr r0,cfg_state
+    movs r1,#0
+    cmp r2,#2
+    beq 1f
+    movs r1,#1
+1:  strb r1,[r0,#3]
+    b emit
+check_manual:
     cmp r1,#0xbc
     beq manual
     cmp r1,#0xbd
@@ -365,35 +386,29 @@ entry wire
 skip:
     pop {r0-r5,pc}
 manual:
-    cmp r2,#255
-    beq emit
     cmp r2,#254
     bne 1f
     cmp r1,#0xbc
     bne off
     lsls r4,#29
     bmi emit
-    movs r2,#4
-    b hold
-1:  cmp r2,#100
+    movs r2,#0
+    b store
+1:  cmp r2,#130
     bhi off
-    /* UI limits are whole stops. Compare in tenths of a stop. */
-    cmp r2,#70
+    /* floor(ticks*107/64) is exactly 70/80/100 for limits 42/48/60. */
+    movs r0,#107
+    muls r0,r3
+    lsrs r0,#6
+    cmp r2,r0
     bls emit
-    cmp r3,#60
-    beq emit
-    cmp r3,#42
-    beq 2f
-    cmp r2,#80
-    bls emit
-2:  movs r2,#2
-hold:
-    ldr r0,cfg_state
-    ldrb r1,[r0,#1]
-    orrs r1,r2
-    strb r1,[r0,#1]
+    cmp r1,#0xbc
+    bne off
+    mov r2,r0
+    b store
 off:
     movs r2,#255
+store:
     strb r2,[r5,#3]
 emit:
     ldr r0,cfg_radio
@@ -403,6 +418,109 @@ emit:
     pop {r0-r5}
     add sp,#4
     bx r12
+/* EXTI6 only. PC7 belongs to the sync jack. The native input sampler,
+ * OEM timing parameter and final radio wrapper remain in the caller. */
+entry shoe
+    push {r4-r7,lr}
+    mov r7,r0
+    ldr r5,cfg_settings
+    ldrb r1,[r5,#1]
+    cmp r1,#1
+    beq contact
+    cmp r7,#1
+    beq digital
+    movs r7,#0
+    b selected
+digital:
+    ldr r0,cfg_shot
+    ldrb r0,[r0]
+    lsls r0,#28
+    lsrs r0,#28
+    cmp r0,#8
+    beq selected
+    cmp r0,#10
+    bne reject
+    ldr r0,cfg_state
+    ldrb r1,[r0,#3]
+    cmp r1,#1
+    beq reject
+    ldr r1,cfg_pc
+    ldr r1,[r1]
+    lsls r1,#25
+    bmi selected
+    strb r7,[r0,#3]
+    b selected
+contact:
+    ldr r1,cfg_pc
+    ldr r1,[r1]
+    lsls r1,#25
+    bmi reject
+    ldr r1,cfg_shot
+    ldrb r1,[r1]
+    lsls r1,#27
+    bmi reject
+    ldr r1,cfg_shoot
+    ldrb r0,[r1,#1]
+    ldrb r1,[r1]
+    orrs r1,r0
+    cmp r1,#0
+    bne reject
+    ldrb r0,[r5,#4]
+    cmp r0,#0
+    bne reject
+    bl limits
+    ldr r5,cfg_width
+    ldrb r5,[r5]
+    cmp r5,#3
+    beq 1f
+    cmp r5,#5
+    bne reject
+1:  ldr r6,cfg_modes
+    movs r7,#2
+2:  ldrb r0,[r6,r5]
+    cmp r0,#6
+    beq 3f
+    cmp r0,#1
+    bne reject
+    adds r6,#12
+    ldrb r0,[r6,r5]
+    subs r6,#12
+    cmp r0,r3
+    bls 4f
+    cmp r0,#254
+    bne reject
+    lsls r0,r4,#29
+    bpl reject
+4:  movs r7,#0
+3:  subs r5,#1
+    bne 2b
+    cmp r7,#0
+    bne reject
+    ldr r0,cfg_state
+    ldr r1,cfg_clock
+    ldr r1,[r1]
+    ldrb r2,[r0,#2]
+    cmp r2,#1
+    bne 5f
+    ldr r2,[r0,#4]
+    subs r2,r1,r2
+    cmp r2,#4
+    blo reject
+5:  str r1,[r0,#4]
+    movs r1,#1
+    strb r1,[r0,#2]
+selected:
+    mov r0,r7
+    pop {r4-r7,pc}
+reject:
+    movs r0,#2
+    pop {r4-r7,pc}
+field shot
+field modes
+field shoot
+field width
+cfg_pc: .word 0x50000810
+cfg_clock: .word 0x20000000
 field state
 field features
 field settings

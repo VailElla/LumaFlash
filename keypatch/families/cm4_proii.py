@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, manual_cm4, proii_fonts, proii_rx, shoot_touch  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -135,6 +135,7 @@ IT_NTTL_SPECS: dict[str, dict[str, int]] = {
 
 # iT30 Pro 主控全 16 组 (A..F, 0..9) 独立翻页状态区（位于 EXT_RAM_BASE 下方 160 B，开机随 Reset 清零）
 TX16_RAM_BASE = 0x2001FEA0                  # 0x2001FEA0..0x2001FF3F (160 B)
+IT_TILE_CENTER = TX16_RAM_BASE + 0x98        # after the shutter state, native panel only
 TX16_RAM_BANK = TX16_RAM_BASE + 0x00        # 1 B: 当前分组页 (C: 0..3; S/N/F/O/L: 0..5)
 TX16_RAM_INIT = TX16_RAM_BASE + 0x01        # 1 B: 16 组表是否已初始化 (0/1)
 TX16_RAM_LBL = TX16_RAM_BASE + 0x04         # 4 B: 顶栏分组页可点击胶囊 lv_obj_t*
@@ -457,6 +458,21 @@ class _ThumbAsm:
             self._seg_pools[seg_idx].append(v)
         self.ops.append(("ldr_lit", (rt, v)))
 
+    def flush_literals(self, tag: str) -> None:
+        """Place preceding LDR.W literals at a non-fallthrough boundary."""
+        if self.multi_seg or not self.wide_lit:
+            raise ValueError("Inline literals need one wide Thumb segment")
+        names = {val: f"{tag}_{i}" for i, val in enumerate(self._pool)}
+        for i, (kind, args) in enumerate(self.ops):
+            if kind == "ldr_lit":
+                self.ops[i] = ("ldr_local", (args[0], names[args[1]]))
+        self.align(4)
+        for value, name in names.items():
+            self.label(name)
+            self.raw(struct.pack("<I", value))
+        self._pool.clear()
+        self._pool_set.clear()
+
     def adr(self, rt: int, sym: str) -> None:
         assert 0 <= rt <= 7
         self.ops.append(("adr", (rt, sym)))
@@ -737,7 +753,7 @@ class _ThumbAsm:
             elif kind == "align":
                 n = args[0]
                 cur = (cur + n - 1) & ~(n - 1)
-            elif kind == "ldr_lit":
+            elif kind in ("ldr_lit", "ldr_local"):
                 cur += 4 if self.wide_lit else 2
             elif kind in ("b16", "bcc16"):
                 cur += 2
@@ -780,13 +796,14 @@ class _ThumbAsm:
                 pad = ((pc + n - 1) & ~(n - 1)) - pc
                 if pad:
                     out.extend(b"\x00" * pad)
-            elif kind == "ldr_lit":
+            elif kind in ("ldr_lit", "ldr_local"):
                 rt, val = args
                 if self.wide_lit:
+                    literal = self.labels[val] if kind == "ldr_local" else pool_map[val]
                     pc4 = (pc + 4) & ~3
-                    diff = pool_map[val] - pc4
+                    diff = literal - pc4
                     if not (0 <= diff <= 4095):
-                        raise ValueError("LDR.W PC-rel 越界: r%d 0x%08X -> 0x%08X (diff=%d)" % (rt, pc, pool_map[val], diff))
+                        raise ValueError("LDR.W PC-rel 越界: r%d 0x%08X -> 0x%08X (diff=%d)" % (rt, pc, literal, diff))
                     out.extend(struct.pack("<HH", 0xF8DF, ((rt & 0xF) << 12) | diff))
                 else:
                     out.extend(t16_ldr_pc(rt, pc, pool_map[val]))
@@ -2274,12 +2291,22 @@ def _plan_proii_ext(
             def u_prepare(a, _s):
                 proii_direct.emit_prepare(a, spec.device_id)
 
+            def u_metering(a, _s):
+                proii_direct.emit_policy(a, EXT_RAM_NTTL, nttl["brand"])
+
+            units.append(("metering_policy", u_metering))
+
+            def u_radio(a, _s):
+                proii_direct.emit_radio(a, spec.device_id, EXT_RAM_NTTL)
+
             units.append(("ttl_prepare", u_prepare))
+            units.append(("radio_profile", u_radio))
             sites = proii_direct.SITES[spec.device_id]
             start, end = hss_studio.direct_space(spec.device_id, 100 if u1024 else 90)
             decoder = _ThumbAsm(start, end)
-            proii_direct.emit(decoder, EXT_RAM_NTTL, nttl["ttl"], nttl["brand"], sites)
+            proii_direct.emit(decoder, EXT_RAM_NTTL, nttl["ttl"], sites)
             body, direct = decoder.build()
+            cave_chunks.append((start + len(body), end))
             patches.append((_off(start), orig_at(start, len(body)), body, "Direct EV TTL selectors"))
             for name, (site, lookup) in zip(("normal", "hss"), sites, strict=True):
                 # Verify the displaced literal load and destination, and
@@ -2302,6 +2329,8 @@ def _plan_proii_ext(
             a.cmp_r(0, 3)
             a.bcc16("ne", "nttl_ret_exit")
             a.label("nttl_grp_ok")
+            a.cmp_i(1, 0xBC)
+            a.bcc("eq", _s.get("rf_a9_hook", 0x08018000))
             if nttl["brand"] and not ext.mtask_is_bm:
                 a.cmp_i(1, 0xD8)
                 a.bcc16("eq", "cct_set")
@@ -2309,7 +2338,7 @@ def _plan_proii_ext(
             a.subs_i(3, nttl_rx.KEY_MIN)
             a.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
             if nttl["brand"]:
-                a.bcc("hi", direct["standard"])
+                a.bcc("hi", _s.get("standard", 0x08018000))
                 a.push([4], lr=False)
                 a.ldr_lit(4, EXT_RAM_NTTL)
                 if has_rx:
@@ -2322,7 +2351,7 @@ def _plan_proii_ext(
                 a.bcc16("eq", "nttl_e5_mask")
                 a.strb_i(2, 4, nttl_rx.NTTL_OFF_EFF)
                 a.pop([4])
-                a.b(direct["direct"])
+                a.b(_s.get("direct", 0x08018000))
                 a.label("nttl_e5_mask")
                 a.strb_i(2, 4, nttl_rx.NTTL_OFF_MASK)
                 a.b16("nttl_pop_exit")
@@ -2826,36 +2855,41 @@ def _plan_proii_ext(
         units.append(("eep_lr", u_eep_lr))
 
     # --- D) RF 0xA9 0xFE (1.1/1) 遥控接收 + 传统 1/3 档清理 OD11 ---
-    if ext.rf_a9_va and (u1024 or od11):
+    if nttl is not None:
         def u_rf_rx_pwr(a: _ThumbAsm, _s: dict[str, int]) -> None:
+            # Both matched RF entrances branch here before the native switch.
+            # Preserve the original group and key and all head-specific limits.
             a.label("rf_a9_hook")
-            a.cmp_i(2, 0xFE)
-            a.bcc16("ne", "ra9_norm")
-            a.movs(2, 0)                    # mpwr = 0 (1/1 基值)
             if od11:
+                a.push([0], lr=False)
                 a.movs(0, 0)
-                a.lsls_i(1, 3, 27)          # bit 4 = RF HSS 标志
-                a.bcc16("mi", "ra9_st_od")
-                if ext.dial_kind == "ad300":
-                    a.cmp_i(5, 1)
-                    a.bcc16("eq", "ra9_st_od")
-                a.ldr_lit(1, spec.settings_addr)
-                a.ldrb_i(1, 1, 1)           # 本地 HSS 标志
-                a.cmp_i(1, 1)
-                a.bcc16("eq", "ra9_st_od")
-                a.movs(0, 1)                # 非 HSS: 激活 1.1/1
-                a.label("ra9_st_od")
-                a.ldr_lit(1, EXT_RAM_OD11)
-                a.strb_i(0, 1, 0)
-            a.b(ext.rf_a9_va + 4)
-            a.label("ra9_norm")
-            if od11:
-                a.ldr_lit(1, EXT_RAM_OD11)
-                a.movs(0, 0)
-                a.strb_i(0, 1, 0)
-            a.cmp_i(2, 0xFF)
-            a.bcc("eq", ext.rf_a9_ff_va)
-            a.b(ext.rf_a9_va + 4)
+                a.ldr_lit(3, ext.mode_ram)
+                a.ldrb_i(3, 3)
+                a.subs_i(3, 1)
+                a.lsls_i(3, 3, 30)
+                a.bcc16("ne", "ra9_leave")
+                a.cmp_i(2, 254)
+                a.bcc16("ne", "ra9_store")
+                a.movs(2, 0)
+                a.ldr_lit(3, ext.mode_ram)
+                a.ldrb_i(3, 3)
+                a.lsls_i(3, 3, 27)
+                a.bcc16("mi", "ra9_store")
+                a.ldr_lit(3, spec.settings_addr)
+                a.ldrb_i(3, 3, 1)
+                a.cmp_i(3, 1)
+                a.bcc16("eq", "ra9_store")
+                a.movs(0, 1)
+                a.label("ra9_store")
+                a.ldr_lit(3, EXT_RAM_OD11)
+                a.strb_i(0, 3)
+                a.label("ra9_leave")
+                a.pop([0], pc=False)
+            else:
+                manual_cm4.full(a, "ra9")
+            manual_cm4.ordinary(a, 100 if u1024 else 90, "ra9")
+            a.movs(3, 0)
+            a.bx_lr()
 
             if ext.rf_leg_va and od11:
                 a.label("rf_leg_hook")
@@ -3823,6 +3857,12 @@ def _plan_proii_ext(
         ))
     if nttl is not None:
         if nttl["brand"]:
+            for site, old in proii_direct.ARM[spec.device_id]:
+                patches.append((_off(site), bytes.fromhex(old), t32_bw(site, syms[f"arm_{site:x}"]),
+                                "Use the sender profile when arming the radio"))
+            for site, old, reg in proii_direct.RADIO[spec.device_id]:
+                patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms[f"radio_{reg}"]),
+                                "Keep the RF command length independent of linear TTL"))
             for site, old in proii_direct.PREPARE[spec.device_id][4]:
                 patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms["ttl_prepare"]),
                                 "Refresh TTL width when arming the main flash"))
@@ -4049,12 +4089,6 @@ def _plan_proii_ext(
 
     # 4) unlock_1024 / overdrive_11 挂钩
     if u1024 or od11:
-        if ext.rf_a9_va:
-            patches.append((
-                _off(ext.rf_a9_va), ext.rf_a9_orig4,
-                t32_bw(ext.rf_a9_va, syms["rf_a9_hook"]),
-                "RF 0xA9 远程功率挂钩：接收 0xFE 激活 1.1/1，常规功率/HSS 清零 OD11",
-            ))
         if ext.rf_leg_va and od11:
             patches.append((
                 _off(ext.rf_leg_va), ext.rf_leg_orig4,
@@ -4647,6 +4681,9 @@ def _plan_it_ext(
     rsb50_clamp_sites = _find_it_unhooked_rsb50_sites(orig_payload, ext) if u1024 else []
     # The timer lookup owns its 14-byte sequence, including the initial RSB.
     drive_sites = hss_cm4.sites(spec.device_id)
+    rx_index = manual_cm4.receiver_site(spec, BASE, orig_payload)
+    if rx_index is not None:
+        drive_sites.add(rx_index)
     rsb50_clamp_sites = [(va, r) for va, r in rsb50_clamp_sites if va not in drive_sites]
     tx_extra = _detect_it_tx_extra(orig_payload, spec) if ar else None
 
@@ -5031,29 +5068,6 @@ def _plan_it_ext(
         a.uxth(0, 0)
         a.b(ext.rx_hook_va + 6)
 
-        # RF 0xA9 RX 接收 0xFE (1.1/1) 与正常功率清 OD11（钩在 a9_rx_entry + 8，叶安全 B.W）
-        if ext.a9_rx_entry_va:
-            a.label("cave_a9_rx")
-            a.ldrb_i(3, 3, 0)               # 原版 displaced: ldrb r3, [r3] (HSS 标志字节)
-            a.push([4, 5], lr=False)
-            a.ldr_lit(4, EXT_RAM_OD11)
-            a.movs(5, 0)                    # 默认 OD11 = 0
-            if od11:
-                a.cmp_i(2, 0xFE)
-                a.bcc16("ne", "a9r_st")
-                a.movs(2, 0)                # 0xFE -> pwr = 0 (1/1)
-                a.lsls_i(5, 3, 27)          # bit 4 = HSS
-                a.bcc16("mi", "a9r_clr")
-                a.movs(5, 1)                # 非 HSS: 激活 1.1/1
-                a.b16("a9r_st")
-                a.label("a9r_clr")
-                a.movs(5, 0)
-            a.label("a9r_st")
-            a.strb_i(5, 4, 0)
-            a.pop([4, 5], pc=False)
-            a.strb_idx(2, 1, 0)             # 原版 displaced: strb r2, [r1, r0]
-            a.b(ext.a9_rx_entry_va + 12)
-
         # Master TX send_a9 发送 0xFE (1.1/1)（叶函数！严格 B.W 无 BL！）
         if od11 and ext.send_a9_vas:
             for sidx, sva in enumerate(ext.send_a9_vas):
@@ -5073,6 +5087,33 @@ def _plan_it_ext(
                 a.label("sa9_go_%d" % sidx)
                 a.raw(bytes.fromhex("4ff0a90c"))  # displaced: mov.w ip, #0xa9
                 a.b(sva + 0x10)
+
+    # RF 0xA9 RX 接收 0xFE (1.1/1) 与正常功率清 OD11（钩在 a9_rx_entry + 8，叶安全 B.W）
+    if ext.a9_rx_entry_va and (is_it30pro or u1024 or od11):
+        a.label("cave_a9_rx")
+        a.ldrb_i(3, 3, 0)               # 原版 displaced: ldrb r3, [r3] (HSS 标志字节)
+        a.push([4, 5], lr=False)
+        a.ldr_lit(4, EXT_RAM_OD11)
+        a.movs(5, 0)                    # 默认 OD11 = 0
+        if od11:
+            a.cmp_i(2, 0xFE)
+            a.bcc16("ne", "a9r_st")
+            a.movs(2, 0)                # 0xFE -> pwr = 0 (1/1)
+            a.lsls_i(5, 3, 27)          # bit 4 = HSS
+            a.bcc16("mi", "a9r_clr")
+            a.movs(5, 1)                # 非 HSS: 激活 1.1/1
+            a.b16("a9r_st")
+            a.label("a9r_clr")
+            a.movs(5, 0)
+        elif is_it30pro:
+            manual_cm4.full(a, "a9r")
+        a.label("a9r_st")
+        if is_it30pro:
+            manual_cm4.ordinary(a, 100 if u1024 else 70, "a9r")
+        a.strb_i(5, 4, 0)
+        a.pop([4, 5], pc=False)
+        a.strb_idx(2, 1, 0)             # 原版 displaced: strb r2, [r1, r0]
+        a.b(ext.a9_rx_entry_va + 12)
 
     # 3) 16 分组（A..F, 0..9; wire 0x00..0x0F, ALL=0x50）— 徽标读取 wire_ram + 拨轮循环
     if ext.grp_upd_chk_va:
@@ -5166,10 +5207,12 @@ def _plan_it_ext(
             # r1 = saved byte, r2 = OPT/KEY flags. Neither r0 nor the
             # original low nibble may be overwritten on the iT32 tail.
             a.lsrs_i(2, 1, 4)
-            if not add_shoot:
+            if not add_shoot and not is_it30pro:
                 a.cmp_i(2, 8)
                 a.bcc16("lo", done)
                 return
+            # Gr and native layouts both have to understand existing ALL
+            # records. The Gr loader validates its separate selector below.
             a.cmp_i(2, 8)
             a.bcc16("hs", "eu_one")
             a.and_i(3, 2, 3)
@@ -5184,8 +5227,9 @@ def _plan_it_ext(
             a.bcc16("eq", done)
             a.movs(3, 0)
             a.label("eu_shoot")
-            a.ldr_lit(1, EXT_RAM_SHOOT)
-            a.strb_i(3, 1, 0)
+            if add_shoot:
+                a.ldr_lit(1, EXT_RAM_SHOOT)
+                a.strb_i(3, 1, 0)
 
         a.label("cave_eep_unpack")
         if add_shoot:
@@ -5280,12 +5324,18 @@ def _plan_it_ext(
             a.strb_i(1, 0, EXT_RAM_SHOOT - EXT_RAM_BASE)
         a.raw(ext.fac_rst_pop_orig4)        # pop.w {r4..fp/sl, pc}
 
+    if is_it30pro and add_shoot:
+        a.flush_literals("compact_boot")
+
     # 5) Settings 轮播扩展：KEY、隐藏光控、拍摄模式和 28 B 回退字库
     if ext.car_before_spacer_va:
         # All extensions use the existing tile constructor before the real Spacer.
         tiles = [(EXT_RAM_TILE_KEY, 0xC88A00, "ts_key"), (EXT_RAM_TILE_OPT, 0x1E7A5A, "ts_opt")]
         if add_shoot:
             tiles.append((EXT_RAM_TILE_SHOOT, 0x5458C4, "ts_shoot"))
+            if is_it30pro:
+                from .it30pro_gr_hooks import RETAINED_CHOICES
+                tiles.append((IT_TILE_CENTER, 0x386DA5, "ts_center"))
         a.label("cave_car_add_tiles")
         a.push([2, 3, 4, 5], lr=True)
         if ext.car_page_reg == 5:
@@ -5416,12 +5466,46 @@ def _plan_it_ext(
         if add_shoot:
             a.adds_i(2, 1)
             a.cmp_r(0, 2)
-            a.bcc16("ne", "ccs_native")
+            if is_it30pro:
+                a.bcc16("ne", "ccs_center")
+                a.ldr_lit(1, RETAINED_CHOICES)
+                a.ldrb_i(3, 1)
+                a.and_i(3, 3, 2)
+                a.cmp_i(3, 0)
+                a.bcc("ne", ext.car_click_done_va)
+            else:
+                a.bcc16("ne", "ccs_native")
             a.ldr_lit(1, EXT_RAM_SHOOT)
             a.ldrb_i(0, 1, 0)
             a.eor_i(0, 0, 1)
             a.strb_i(0, 1, 0)
             a.b16("ccs_save_ref")
+            if is_it30pro:
+                a.label("ccs_center")
+                a.adds_i(2, 1)
+                a.cmp_r(0, 2)
+                a.bcc16("ne", "ccs_native")
+                from .shutter_code import MODULES as shot_modules
+                a.ldr_lit(1, RETAINED_CHOICES)
+                a.ldrb_i(0, 1)
+                a.eor_i(0, 0, 2)
+                a.and_i(0, 0, 0x7E)
+                a.bl(shot_modules[spec.device_id, False][0]["shot_input"])
+                a.ldr_lit(1, RETAINED_CHOICES)
+                # On an unmarked page, import the native group mask on
+                # first use. Never discard an archived selector.
+                a.ldrb_i(3, 1, 1)
+                a.cmp_i(3, 0x5A)
+                a.bcc16("eq", "ccs_archived")
+                a.movs(3, (1 << (4 - ext.rx_grp_base)) - 1)
+                a.strh_i(3, 1, 2)
+                a.movs(3, 0x5A)
+                a.strb_i(3, 1, 1)
+                a.label("ccs_archived")
+                a.ldr_lit(1, EXT_RAM_SHOOT)
+                a.movs(3, 0)
+                a.strb_i(3, 1)
+                a.b16("ccs_save_ref")
             a.label("ccs_native")
         # 若 OPT_HIDE==1，拦截点击原版 Photocell 磁贴进入子页
         if is_it32:
@@ -5593,6 +5677,21 @@ def _plan_it_ext(
             a.adr(1, "s_shoot_all")
             a.b(ext.lv_label_set_text_va)
             a.label("cct_no_shoot")
+            if is_it30pro:
+                a.adds_i(2, 1)
+                a.cmp_r(1, 2)
+                a.bcc16("ne", "cct_no_center")
+                a.ldr_lit(2, RETAINED_CHOICES)
+                a.ldrb_i(2, 2)
+                a.and_i(2, 2, 2)
+                a.cmp_i(2, 0)
+                a.bcc16("ne", "cct_center")
+                a.adr(1, "s_center_off")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_center")
+                a.adr(1, "s_center_on")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_no_center")
         a.ldr_lit(2, EXT_RAM_OPT_HIDE)
         a.ldrb_i(2, 2, 0)
         a.cmp_i(3, 0)
@@ -6461,6 +6560,10 @@ def _plan_it_ext(
             a.cstr("ts_shoot", "SHT")
             a.cstr("s_shoot_one", "Shoot: ONE")
             a.cstr("s_shoot_all", "Shoot: ALL")
+            if is_it30pro:
+                a.cstr("ts_center", "PIN")
+                a.cstr("s_center_off", "Center pin: OFF")
+                a.cstr("s_center_on", "Center pin: M")
         a.cstr("ts_opt", "OPT")
         a.cstr("s_key_cn0", "KEY模式: 关")
         a.cstr("s_key_cn1", "KEY模式: 开")
@@ -6503,6 +6606,13 @@ def _plan_it_ext(
         a.bcc16("lo", "nttl_stock")
         a.cmp_i(1, nttl_rx.KEY_MAX)
         a.bcc16("hi", "nttl_stock")
+        if is_it30pro and add_shoot:
+            # The original panel can load a previous selection without a Gr page.
+            from .it30pro_gr_hooks import RETAINED_CHOICES
+            a.ldr_lit(3, RETAINED_CHOICES)
+            a.ldrb_i(3, 3, 0)
+            a.lsls_i(3, 3, 27)  # RX_STANDARD is bit 4
+            a.bcc16("mi", "nttl_done")
         a.ldr_lit(3, EXT_RAM_NTTL)
         a.cmp_i(1, nttl_rx.KEY_HDR)
         a.bcc16("ne", "nttl_chk_e1")
@@ -6565,10 +6675,12 @@ def _plan_it_ext(
     #   1) 全路径 rsb #0x50 查表防下溢安全钳位（彻底消除 1/1024 机顶 IGBT 爆大功率与 Multi/HSS 越界）
     #   2) iT30Pro 下拉抽屉尾置顶顶栏胶囊（解除点击遮挡）
     #   3) iT30Pro TX16 RF send_prop 0x50/0xB1/2 全体同步保活 16 组与试闪补发
-    if add_shoot or rsb50_clamp_sites or drw_info is not None or tx16_info is not None:
+    if add_shoot or rx_index or rsb50_clamp_sites or drw_info is not None or tx16_info is not None:
         t2_pad = ((len(ext_blob) + 3) & ~3) - len(ext_blob)
         t2_va = ext.ext_cave_va + len(ext_blob) + t2_pad
         a2 = _ThumbAsm(t2_va, ext.ext_cave_va + ext.ext_cave_size)
+        if rx_index is not None:
+            manual_cm4.receiver_drive(a2, rx_index, u1024, syms)
         for ridx, (rva, rreg) in enumerate(rsb50_clamp_sites):
             a2.label("rsb50_clamp_%d" % ridx)
             a2.cmp_i(rreg, 0x50)
@@ -6751,6 +6863,24 @@ def _plan_it_ext(
             "中文固件版本号显示改为 V9.1.2",
         ))
 
+    if rx_index is not None:
+        patches.append((
+            _off(rx_index), bytes.fromhex("c0f15000"), t32_bw(rx_index, syms["rx_m_index"]),
+            "从灯 M 使用本机低档表，电压和回电仍使用限幅后的索引",
+        ))
+        if od11:
+            lookup = rx_index + 26
+            patches.append((
+                _off(lookup), bytes.fromhex("30f81100"), t32_bw(lookup, syms["mp_core"]),
+                "从灯普通 M 与本机共用满功率及高速限制",
+            ))
+    if ext.a9_rx_entry_va and (is_it30pro or u1024 or od11):
+        patches.append((
+            _off(ext.a9_rx_entry_va + 8), bytes.fromhex("0a541b78"),
+            t32_bw(ext.a9_rx_entry_va + 8, syms["cave_a9_rx"]),
+            "RF 0xA9 RX 接收 0xFE (1.1/1) 与正常档清 OD11",
+        ))
+
     # 1/1024 + 1.1/1 全路径补丁点（含 MTX/RX/Sanitizer/EEPROM/TCM/RF 0xA9 TX+RX）
     if u1024 or od11:
         patches.append((
@@ -6856,11 +6986,6 @@ def _plan_it_ext(
             "fmt_RX 功率显示挂钩（1/1024 FONT_33 动态缩字 + 1.1/1 零豆腐块）",
         ))
         if ext.a9_rx_entry_va:
-            patches.append((
-                _off(ext.a9_rx_entry_va + 8), bytes.fromhex("0a541b78"),
-                t32_bw(ext.a9_rx_entry_va + 8, syms["cave_a9_rx"]),
-                "RF 0xA9 RX 接收 0xFE (1.1/1) 与正常档清 OD11",
-            ))
             if u1024:
                 patches.append((
                     _off(ext.a9_rx_entry_va + 0x22), b"\x46\x2a", b"\x64\x2a",
@@ -6986,6 +7111,8 @@ def _plan_it_ext(
     # Settings 轮播扩展补丁点
     if ext.car_before_spacer_va:
         names = "KEY / OPT / SHT" if add_shoot else "KEY / OPT"
+        if add_shoot and is_it30pro:
+            names += " / PIN"
         last_offset = len(tiles) - 1
         patches.append((
             _off(ext.car_before_spacer_va), bytes.fromhex("40214a20"),
@@ -7310,7 +7437,7 @@ def _plan_it(
 
     if spec.x5_subs:
         from . import shoot_x5
-        patches.extend(shoot_x5.patches(spec, BASE))
+        patches.extend(shoot_x5.patches(spec, BASE, orig_payload))
 
     # These panels use a small 17 px font. The four glyphs advance 17+12+9+13 px,
     # exactly the width of the previous three-character label. Keep adjacent strings fixed.
@@ -7347,11 +7474,15 @@ def _plan_it(
     if (opts or {}).get("tx_gr_scroll"):
         from . import it30pros_gr
         patches = it30pros_gr.integrate(spec, patches, addrs, opts.get("led_mgr", False))
-    elif spec.device_id.startswith("it30pro") and (opts or {}).get("led_mgr"):
+    elif spec.device_id.startswith("it30pro"):
         from . import it30pros_gr
-        patches = it30pros_gr.standalone_header(spec, patches, addrs)
+        patches = it30pros_gr.retain_choices(spec, patches, addrs)
+        if (opts or {}).get("led_mgr"):
+            patches = it30pros_gr.standalone_header(spec, patches, addrs)
 
-    from . import speedlite_direct
+    from . import shutter, speedlite_direct
+    if spec.device_id in shutter.SITES:
+        patches.extend(shutter.patches(spec.device_id, BASE, (opts or {}).get("tx_gr_scroll")))
     for addr, old, new, text in speedlite_direct.patches(spec.device_id, IT_TTL_CACHE):
         patches.append((_off(addr), old, new, text))
 
@@ -8147,30 +8278,6 @@ def _verify_proii_ext(
                 "Unicorn fmt_power 1.1/1 显示: 1.1/1=%s/%s(小数=%s), 原版1/1=%s/%s（零豆腐块）"
                 % (t_fod.get(0x1001), t_fod.get(0x1002), t_dod.get(0x1002), t_f11.get(0x1001), t_f11.get(0x1002)),
             )
-            # RF 0xA9 0xFE 遥控接收 + 传统 1/3 档清理 OD11
-            if ext.rf_a9_va:
-                def run_rfa9(code_r2: int, flags_r3: int, hss_local: int = 0) -> tuple[int, int, int]:
-                    ua, _, _ = _make_uc(payload, flash_size=0x00080000)
-                    ua.mem_write(EXT_RAM_OD11, b"\x01")
-                    ua.mem_write(spec.settings_addr + 1, bytes([hss_local]))
-                    ua.reg_write(UC_ARM_REG_R2, code_r2)
-                    ua.reg_write(UC_ARM_REG_R3, flags_r3)
-                    ua.reg_write(UC_ARM_REG_R5, 0)
-                    ua.emu_start(ext.rf_a9_va | 1, ext.rf_a9_va + 4, count=60)
-                    return (
-                        ua.reg_read(UC_ARM_REG_R2) & 0xFF,
-                        ua.mem_read(EXT_RAM_OD11, 1)[0],
-                        ua.reg_read(UC_ARM_REG_PC) & ~1,
-                    )
-
-                a9_fe = run_rfa9(0xFE, 0x00)       # 非 HSS -> r2=0, OD11=1
-                a9_fe_hss = run_rfa9(0xFE, 0x10)   # RF HSS -> r2=0, OD11=0
-                a9_norm = run_rfa9(0x50, 0x00)     # 常规功率 -> OD11=0
-                check(
-                    a9_fe[:2] == (0, 1) and a9_fe_hss[:2] == (0, 0) and a9_norm[:2] == (0x50, 0),
-                    "Unicorn RF 0xA9 遥控: 0xFE→(pwr=%d,OD11=%d), HSS+0xFE→(%d,%d), 常规0x50→OD11=%d"
-                    % (a9_fe[0], a9_fe[1], a9_fe_hss[0], a9_fe_hss[1], a9_norm[1]),
-                )
 
     # 2) ui_redesign / anti_replay 独立主屏徽标验证（完整保留原版 Mask 图标）
     if (ui or ar) and ext.home_create_img_va:
@@ -8339,6 +8446,25 @@ def _verify_proii_ext(
             ttl_v = u.mem_read(nttl["ttl"], 1)[0] if nttl["ttl"] else 0
             br_v = u.mem_read(nttl["brand"], 1)[0] if nttl["brand"] else 0
             return ttl_v, br_v, bytes(u.mem_read(EXT_RAM_NTTL, 4))
+
+        for bank in ("p1_fn", "p2_fn"):
+            u, sent, stack = _make_uc(payload, flash_size=0x00080000)
+            u.mem_write(nttl["grp_s"] + nttl["grp_off"], bytes([0]))
+            ok = True
+            for flags in (1, 17):
+                u.mem_write(ext.mode_ram, bytes([flags]))
+                for value in (254, 50, 254, 131, 253, 255, 254, 130):
+                    u.reg_write(UC_ARM_REG_R0, 10)
+                    u.reg_write(UC_ARM_REG_R1, 0xBC)
+                    u.reg_write(UC_ARM_REG_R2, value)
+                    u.reg_write(UC_ARM_REG_LR, sent | 1)
+                    u.emu_start(nttl[bank] | 1, sent, count=500)
+                    actual = u.mem_read(ext.mpwr_ram, 1)[0]
+                    ok &= (u.reg_read(UC_ARM_REG_PC) == sent and u.reg_read(UC_ARM_REG_SP) == stack
+                           and actual == (0 if value == 254 else 255 if value > 130
+                                         else min(value, 100 if u1024 else 90))
+                           and u.mem_read(EXT_RAM_OD11, 1)[0] == int(od11 and value == 254 and flags == 1))
+            check(ok, f"{bank} RF M 普通与高速低档、OD、保留码及关闭")
 
         if not ext.mtask_is_bm:
             for name in ("p1_fn", "p2_fn"):
@@ -8878,7 +9004,7 @@ def _verify_it_ext(
             r_00 = run_a9_rx(0x00, 0)
             check(
                 ((r_fe == (0, 1) and r_fe_hss == (0, 0)) if od11 else (r_fe[1] == 0 and r_fe_hss[1] == 0))
-                and r_64 == (0x64, 0) and r_00 == (0, 0),
+                and r_64 == (70 if spec.device_id.startswith("it30pro") and not u1024 else 100, 0) and r_00 == (0, 0),
                 "Unicorn RF 0xA9 RX: 0xFE->%r, HSS+0xFE->%r, 0x64->%r, 0x00->%r"
                 % (r_fe, r_fe_hss, r_64, r_00),
             )
@@ -9115,7 +9241,7 @@ def _verify_it_ext(
         check(
             t_key != 0 and t_opt != 0 and tile_lbls.get(t_key + 0x10) == "KEY" and tile_lbls.get(t_opt + 0x10) == "OPT"
             and aligned.get(t_key) == 128 + n_val * 118 and aligned.get(t_opt) == 128 + (n_val + 1) * 118
-            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot)) * 118
+            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot) + int(add_shoot and not is_it32)) * 118
             and title_cn0 == "KEY模式: 关" and km1 == 1 and t_cn1 == "KEY模式: 开"
             and km2 == want_km2 and t_cn2 == want_t2
             and t_key_en == ("KEY: AR-ON" if ar else "KEY: OFF")
@@ -9146,6 +9272,25 @@ def _verify_it_ext(
                 ok &= uc.mem_read(ext.eep_ctrl_ram + ext.eep_dirty_off, 1)[0] == 1
                 ok &= uc.mem_read(EXT_RAM_KEY_MODE, 2) == bytes([want_km2, 0])
             check(ok, "SHT 磁贴点击、标题、独立存盘 ONE -> ALL -> ONE")
+            if not is_it32:
+                from .it30pro_gr_hooks import RETAINED_CHOICES
+                from .shutter import SITES
+                state = SITES[spec.device_id].state
+                pin = int.from_bytes(uc.mem_read(IT_TILE_CENTER, 4), "little")
+                ok = tile_lbls.get(pin + 0x10) == "PIN" and aligned.get(pin) == 128 + (index + 1) * 118
+                uc.mem_write(EXT_RAM_SHOOT, bytes([1]))
+                for n, label in ((index + 1, "Center pin: M"), (index, "Shoot: ONE"),
+                                 (index + 1, "Center pin: OFF")):
+                    uc.mem_write(state + 4, b"\x03")
+                    uc.mem_write(state + 14, b"\xa0")
+                    read_title(n, 1)
+                    uc.reg_write(UC_ARM_REG_R0, n)
+                    uc.emu_start(ext.car_click_same_va | 1, ext.car_click_done_va, count=2000)
+                    ok &= title_text[0] == label and not uc.mem_read(EXT_RAM_SHOOT, 1)[0]
+                    if n == index + 1:
+                        ok &= uc.mem_read(state + 4, 1)[0] == 5 and not uc.mem_read(state + 14, 1)[0]
+                    ok &= uc.mem_read(RETAINED_CHOICES, 2) == bytes([0 if label.endswith("OFF") else 2, 0x5A])
+                check(ok, "PIN 手动、群拍互斥与退出恢复")
 
     # 5) 抗重放 3 层防御真机校验 (write_reg + set_ch 频偏 + 0x1A 拦截 + 12B RX 验签/重放/KeeLoq + 12B TX 打包)
     if ar:

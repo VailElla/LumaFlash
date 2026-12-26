@@ -424,7 +424,7 @@ class FirmwareStore:
     def __init__(self, max_cache: int = 64):
         self._lock = threading.RLock()
         self._max_cache = max(8, int(max_cache))
-        self._orig_cache: dict[str, bytes] = {}
+        self._orig_cache: dict[str, tuple[tuple, bytes]] = {}
         self._patched_cache: OrderedDict[tuple, tuple[bytes, dict]] = OrderedDict()
 
     def device_ids(self) -> list[str]:
@@ -509,11 +509,16 @@ class FirmwareStore:
         else:
             nom_tier = 3
 
-        # list_devices already projected this version. Direct simulator loads
-        # start from the device module and need the same default resolution.
-        projected = info if "identity" in info and "capabilities" in info else (
-            feature_config.project(dict(info, id=device_id)))
+        # Revalidate any supplied row instead of trusting its cached capabilities.
+        projected = feature_config.project(dict(info, id=device_id))
         device_caps = projected["capabilities"]
+        if not projected["identity"]["matched"]:
+            # A dynamic simulator still needs a renderer. Only explicit style
+            # or the generic role fallback is safe, never an old ID's menus.
+            panel_style = info.get("panel_style") or (
+                "dot_matrix_trigger" if kind == "trigger" else "dot_matrix_flash")
+            switch_label = ""
+            dual_send = False
         caps = catalog.simulator_controls(device_id, device_caps)
 
         return {
@@ -542,18 +547,26 @@ class FirmwareStore:
         rel = info.get("image") or ""
         if not rel:
             return None
-        return rel if os.path.isabs(rel) else os.path.normpath(os.path.join(REPO_ROOT, rel))
+        return kp_common.resolve_repo_path(rel, REPO_ROOT)
 
     def get_original(self, device_id: str) -> bytes | None:
         with self._lock:
-            if device_id in self._orig_cache:
-                return self._orig_cache[device_id]
             path = self.resolve_image_path(device_id)
             if not path or not os.path.isfile(path):
+                self._orig_cache.pop(device_id, None)
                 return None
+            expected = self.get_module(device_id).DEVICE.get("sha256")
             with open(path, "rb") as fh:
+                st = os.fstat(fh.fileno())
+                signature = (path, expected, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+                cached = self._orig_cache.get(device_id)
+                if cached is not None and cached[0] == signature:
+                    return cached[1]
                 data = fh.read()
-            self._orig_cache[device_id] = data
+            if expected and hashlib.sha256(data).hexdigest() != expected:
+                self._orig_cache.pop(device_id, None)
+                raise ValueError(f"{device_id} 底包摘要不匹配，已停止加载")
+            self._orig_cache[device_id] = (signature, data)
             return data
 
     def get_image(
@@ -583,7 +596,7 @@ class FirmwareStore:
             }
 
         k_int = kp_common.validate_key(int(key))
-        cache_key = (device_id, k_int, _freeze_options(options))
+        cache_key = (device_id, hashlib.sha256(orig).digest(), k_int, _freeze_options(options))
         with self._lock:
             cached = self._patched_cache.get(cache_key)
             if cached is not None:

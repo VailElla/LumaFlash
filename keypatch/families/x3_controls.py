@@ -149,7 +149,7 @@ def _glue(spec, limit, od, sender):
         a.label("checked_n")
     a.cmp_imm(1, 0xBC)
     a.beq("manual")
-    for code in (0xB3, 0xB4, 0xB9, 0xE5):
+    for code in (0xB3, 0xB4, 0xB9, 0xE5, 0xE0, 0xE1):
         a.cmp_imm(1, code)
         a.beq("meter")
     a.b_w("send")
@@ -246,7 +246,8 @@ def _glue(spec, limit, od, sender):
     a.align(4)
     board = _board(spec, limit, od, sender, a.labels["native"], a.labels["limits"])
     blob = board + a.build()
-    if BASE + len(blob) > 0x080F3000:
+    from .shutter import TRIGGERS
+    if BASE + len(blob) > TRIGGERS[spec.device_id].start:
         raise ValueError("X3 selector exceeds its reservation")
     return blob, a.labels
 
@@ -269,12 +270,14 @@ def _regions(spec, image, installed):
     hss = {"x3c": 15, "x3o": 13}.get(spec.device_id, 14)
     params = struct.pack(
         "<8I", spec.save_shadow_ram + 0x6F if direct else 0, 0x200000A0 + hss,
-        0x2000030C if short else 0x20000310, 0x08013200, 0x08013600, 0, 0, 0,
+        0x2000030C if short else 0x20000310, 0x08013200, 0x08013600, spec.channel_ram, spec.id_ram, 0,
     )
     control = params + meter.CODE
     if meter.START != 0x080F3A20 or len(control) > 0x600:
         raise ValueError("X3 meter size changed")
     yield 0x080F3A00, b"\xff" * len(control), control, "X3 main flash measurement"
+    from .shutter import trigger_regions
+    yield from trigger_regions(spec.device_id)
     fire = spec.hotshoe_fire
     site = fire + (0xD8 if short else 0xDE)
     prev = "3570bae7" if short else "3570b7e7"

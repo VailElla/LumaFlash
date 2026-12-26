@@ -1885,7 +1885,7 @@ def _build_p0_cave_code(
         a.emit16(0x2A00 | max_idx)
         a.bcc(9, "rf_clr")           # bls rf_clr (0..max_idx)
         a.emit16(0x2AFF)
-        a.bcc(0, "rf_st")            # beq rf_st (0xFF 保留组关闭且不改 OD)
+        a.bcc(0, "rf_clr")           # OFF keeps its sentinel and clears the old OD request
         a.emit16(0x2200 | max_idx)
         a.label("rf_clr")
         a.emit16(0x2400)
@@ -3371,8 +3371,17 @@ def build_all_patches(
     # 6) 16 分组 + 多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) 统一接收钩子 + 机顶原版 TTL 修复与 Master 0xE0..0xE5 双兼容发射
     if native_ttl:
         nttl_patches, _nttl_info = speedlite_nttl.build_native_ttl_patches(orig_rom, spec, dm, ext)
-        patches.extend(nttl_patches)
-    patches.extend(speedlite_nttl.receiver_patches(orig_rom, ext, controls["receive"]))
+        # The camera epilogue already calls the retained delay after
+        # restoring EXTI. Do not redirect that same BL a second time.
+        from .speedlite_sync import TAIL, F
+        tails = {F + offset for offset in TAIL.get(spec["id"], ())}
+        for item in nttl_patches:
+            if item[0] in tails:
+                if item[2] != _t_bl(item[0], spec["delay_us"]):
+                    raise ValueError("Unexpected camera epilogue overlap")
+                continue
+            patches.append(item)
+    patches.extend(speedlite_nttl.receiver_patches(orig_rom, ext, controls))
     patches.append((
         ext["draw_gr_bl"],
         orig_rom[_off(ext["draw_gr_bl"]) : _off(ext["draw_gr_bl"]) + 4],
@@ -4850,14 +4859,14 @@ def verify_dotmatrix_and_extended(
             and _uc_step_all(1, 10, [1, 1, 0, 0], [max_idx, max_idx, 0, 0], 0) == ([max_idx, max_idx, 0, 0], 0)
         )
 
-        # 3) RF 0xA9 Slave RX: 0xFE -> (0x00, OD=1) 1.1/1! 0x00..max_idx -> OD=0! 0xFF -> 保留 OD!
+        # 3) RF 0xA9 Slave RX: 0xFE -> (0x00, OD=1) 1.1/1! 0x00..max_idx -> OD=0! 0xFF -> 关组并清除 OD
         rf0, rf1 = sites["rf_sites"]
         rf_fe_ok = (
             _uc_rf(rf0, sites["rf0_exit"], 0xFE, init_od=0) == (0x00, 1)
             and _uc_rf(rf0, sites["rf0_exit"], 0x00, init_od=1) == (0x00, 0)
             and _uc_rf(rf0, sites["rf0_exit"], 0x0A, init_od=1) == (0x0A, 0)
             and _uc_rf(rf0, sites["rf0_exit"], 0x64, init_od=1) == (max_idx, 0)
-            and _uc_rf(rf0, sites["rf0_exit"], 0xFF, init_od=1) == (0xFF, 1)
+            and _uc_rf(rf0, sites["rf0_exit"], 0xFF, init_od=1) == (0xFF, 0)
             # rf1 (cmd=0xBD RPT/副通道) 收到普通功率时绝不能清零主通道 OD11!
             and _uc_rf(rf1, rf1 + 14, 0x28, init_od=1) == (0x28, 1)
             and _uc_rf(rf1, rf1 + 14, 0x64, init_od=1) == (max_idx, 1)
@@ -4888,9 +4897,15 @@ def verify_dotmatrix_and_extended(
         tx_fe_ok = (
             _uc_tx_a9(0xBC, 0x00, 1) == 0xFE
             and _uc_tx_a9(0xBC, 0x00, 0) == 0x00
-            and _uc_tx_a9(0xBC, 0x64, 1) == (0x64 if p1024_on else 0xff)
-            and _uc_tx_a9(0xBC, 0, 1, 0) == 0xff
-            and _uc_tx_a9(0xBC, 0x64, 0, 0) == 0xff
+            and _uc_tx_a9(0xBC, 254, 1) == 254
+            and _uc_tx_a9(0xBC, 254, 1, 0) == 0
+            and _uc_tx_a9(0xBC, 100, 1) == max_idx
+            and _uc_tx_a9(0xBC, 130, 0) == max_idx
+            and _uc_tx_a9(0xBC, 0, 1, 0) == 0
+            and _uc_tx_a9(0xBC, 100, 0, 0) == 80
+            and _uc_tx_a9(0xBC, 131, 0) == 255
+            and _uc_tx_a9(0xBC, 255, 1) == 255
+            and _uc_tx_a9(0xBD, 100, 0, 0) == 255
             and _uc_tx_a9(0xBC, 0, 0, 0) == 0
             and _uc_tx_a9(0xB9, 0x00, 1) == 0x00
             and _uc_tx_diff_st(0x00, 1) == 0xFE
@@ -5397,7 +5412,7 @@ def verify_spec(
     nav_dec0 = _uc_run_cfn_handler(spec, patched, dec_fn, 0, 0, val_edit=0)
     shoot_idx = opt_idx + 1
     enabled = [bit for bit, on in ((1,nttl_on),(2,True),(4,p1024_on),(8,od_on)) if on]
-    menu_last=shoot_idx+len(enabled)
+    menu_last = shoot_idx + len(enabled) + 1  # CENTER follows the protocol/range rows
     nav_inc_last = _uc_run_cfn_handler(spec, patched, inc_fn, menu_last, 0, val_edit=0)
     nav_inc_key = _uc_run_cfn_handler(spec, patched, inc_fn, key_idx, 0, val_edit=0)
     nav_ok = (

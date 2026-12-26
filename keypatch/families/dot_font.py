@@ -6,7 +6,28 @@ import struct
 from collections import Counter
 
 
-def pack_columns(table: bytes, widths: list[int]) -> tuple[bytes, int]:
+def _join_glyphs(rows: list[bytes]) -> bytes:
+    """Merge encoded suffixes and prefixes. Every glyph keeps its own start
+    and column count, so no end marker or additional decoder is necessary.
+    """
+    unique = sorted(set(rows))
+    pieces = [x for x in unique if not any(x != y and x in y for y in unique)]
+    for size in range(max(map(len, pieces)) - 1, 0, -1):
+        while True:
+            starts = {part[:size]: part for part in pieces}
+            for left in pieces:
+                right = starts.get(left[-size:])
+                if right and left != right:
+                    pieces.remove(left)
+                    pieces.remove(right)
+                    pieces.append(left + right[size:])
+                    break
+            else:
+                break
+    return b"".join(pieces)
+
+
+def pack_columns(table: bytes, widths: list[int], *, overlap=False) -> tuple[bytes, int]:
     """Return the bank and its dictionary offset. 0xff marks a literal pair."""
     if not widths or any(w not in (17, 33) for w in widths) or sum(widths) != len(table):
         raise ValueError("Invalid glyph bank dimensions")
@@ -22,19 +43,17 @@ def pack_columns(table: bytes, widths: list[int]) -> tuple[bytes, int]:
     lookup = {c: i for i, (c, _) in enumerate(pairs.most_common(255))}
     dictionary = b"".join(lookup)
     header = bytearray()
-    compressed = bytearray()
-    for char in columns:
-        offset = 2 * len(columns) + len(dictionary) + len(compressed)
+    rows = [b"".join(bytes([lookup[p]]) if p in lookup else b"\xff" + p for p in char)
+            for char in columns]
+    compressed = _join_glyphs(rows) if overlap else b"".join(rows)
+    cursor = 0
+    for char, row in zip(columns, rows, strict=True):
+        offset = 2 * len(columns) + len(dictionary) + (compressed.index(row) if overlap else cursor)
         if offset > 4095:
             raise ValueError("Glyph overflow")
         header.extend(struct.pack("<H", len(char) << 12 | offset))
-        for pair in char:
-            if pair in lookup:
-                compressed.append(lookup[pair])
-            else:
-                compressed.append(255)
-                compressed.extend(pair)
-    return bytes(header) + dictionary + bytes(compressed), len(header)
+        cursor += len(row)
+    return bytes(header) + dictionary + compressed, len(header)
 
 
 # Only new labels use these letterforms. The stock W/X slots have a

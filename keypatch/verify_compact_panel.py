@@ -100,7 +100,8 @@ class CompactControls(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / "devices/v480s/controls/panel.c"
         for obj in (compact_panel_code, compact_lamps_code):
             self.assertEqual(
-                hashlib.sha256(source.read_bytes()).hexdigest(), obj.SOURCE_SHA256
+                hashlib.sha256(source.read_bytes() + (source.parents[2] / "shared/manual_power.h").read_bytes()).hexdigest(),
+                obj.SOURCE_SHA256
             )
             self.assertEqual(hashlib.sha256(obj.CODE).hexdigest(), obj.SHA256)
         self.assertNotIn(b"FLASH  ", compact_panel_code.CODE)
@@ -115,13 +116,14 @@ class CompactControls(unittest.TestCase):
             image = _image(did)
             ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
             mode = load(did).SPEC.ext_sl.mode_byte_ram
-            for flags in itertools.product((0, 1), repeat=4):
-                with self.subTest(device=did, settings=flags):
+            for pin, *flags in itertools.product((0, 1), repeat=5):
+                with self.subTest(device=did, settings=flags, center=pin):
                     src = _Panel(did, image)
                     pg = src.word(
                         ((unpack - 8) & ~3) + 4 * src.uc.mem_read(unpack - 12, 1)[0]
                     )
                     src.set(ram + 0x13, 0x5A)
+                    src.set(ram + compact_preferences.CENTER, pin)
                     src.set(mode, 1)
                     src.set(mode + 7, 0x17)
                     src.uc.mem_write(ram + compact_preferences.TX, bytes(flags))
@@ -137,6 +139,7 @@ class CompactControls(unittest.TestCase):
                         dst.uc.mem_read(ram + compact_preferences.TX, 4), bytes(flags)
                     )
                     self.assertEqual(dst.uc.mem_read(ram + 0x13, 1)[0], 0x5A)
+                    self.assertEqual(dst.uc.mem_read(ram + compact_preferences.CENTER, 1)[0], pin)
                     self.assertEqual(dst.uc.mem_read(mode, 1)[0], 1)
                     self.assertEqual(dst.uc.mem_read(mode + 7, 1)[0], 0x17)
 
@@ -295,9 +298,9 @@ class CompactControls(unittest.TestCase):
                     u.mem_write(ext.cur_grp_ram, b"\x01")
                     u.mem_write(ext.m_arr_ram, b"\x20" * 6)
                     u.mem_write(ext.mode_byte_ram + 1, b"\x01")
-                    for code, value, flag in ((0, 0, 0), (254, 0 if od else 255, od),
-                                              (255, 255, 0), (254, 0 if od else 255, od),
-                                              (17, 17, 0), (130, 255, 0), (131, 255, 0)):
+                    for code in (*range(256), 254, 17, 254, 131, 254, 130, 0):
+                        flag = int(od and code == 254)
+                        value = min(code, 100) if code <= 130 else 0 if code == 254 else 255
                         u.reg_write(UC_ARM_REG_R2, code)
                         u.emu_start(ext.rf_rx_m_va | 1, ext.rf_rx_m_done_va, count=2000)
                         self.assertEqual(u.reg_read(UC_ARM_REG_PC), ext.rf_rx_m_done_va)
@@ -330,11 +333,11 @@ class CompactControls(unittest.TestCase):
                 self.assertEqual(p.word(p.flags) & 0xFFFF, 257)
                 p.tap_at(192, 18)
                 self.assertEqual(p.word(p.flags) & 0xFFFF, 256)
-                self.assertEqual(p.caption(5), "HOLD")
-                self.assertIn((169, 10, 188, 255), p.idle(2))
-                self.assertEqual(p.byte(p.power), 100)
+                self.assertEqual(p.caption(5), "1/256")
+                self.assertEqual(p.idle(2), [(169, 10, 188, 80)])
+                self.assertEqual((p.byte(p.mode), p.byte(p.power)), (1, 80))
                 p.tap_at(291, 66)
-                self.assertIn((169, 10, 188, 80), p.idle())
+                self.assertEqual(p.idle(), [(169, 10, 188, 79)])
                 p.set(p.power, 1)
                 p.tap_at(292, 66)
                 self.assertEqual(p.idle(), [(169, 10, 188, 0)])
@@ -342,17 +345,16 @@ class CompactControls(unittest.TestCase):
                 self.assertEqual(p.idle(2), [(169, 10, 188, 254)])
                 p.tap_at(279, 18)
                 self.assertEqual(p.word(p.flags) & 0xFFFF, 0)
-                self.assertEqual(p.caption(5), "HOLD")
-                self.assertIn((169, 10, 188, 255), p.idle(2))
+                self.assertEqual(p.caption(5), "1/1")
+                self.assertEqual(p.idle(2), [(169, 10, 188, 0)])
+                self.assertEqual((p.byte(p.mode), p.byte(p.power)), (1, 0))
                 p.tap_at(27, 66)
-                self.assertEqual(
-                    [f for f in p.idle(2) if f[2] == 188], [(169, 10, 188, 0)]
-                )
+                self.assertEqual(p.idle(2), [(169, 10, 188, 1)])
                 p.tap_at(292, 66)
-                self.assertFalse(p.idle(2))
+                self.assertEqual(p.idle(2), [(169, 10, 188, 0)])
                 p.set(p.power, 90)
-                self.assertIn((169, 10, 188, 255), p.idle())
-                self.assertEqual(p.byte(p.mode), 2)
+                self.assertIn((169, 10, 188, 80), p.idle())
+                self.assertEqual((p.byte(p.mode), p.byte(p.power)), (1, 80))
 
     def test_omitted_controls_and_legacy_modes(self):
         for did in POLL:

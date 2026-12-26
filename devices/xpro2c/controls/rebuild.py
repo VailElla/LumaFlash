@@ -56,7 +56,7 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid XPro II section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h")
+        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h")
     )
     return "\n".join(
         [
@@ -86,7 +86,7 @@ def main():
         MODULE.write_text(generated, encoding="utf-8", newline="\n")
     if generated != MODULE.read_text(encoding="utf-8"):
         raise SystemExit("Mismatch. Use Arm GNU 14.2.1 and review the generated module")
-    print("XPro II controls match panel.c and scenes.h")
+    print("XPro II controls match panel.c, scenes.h and shared preferences")
 
 
 if __name__ == "__main__":

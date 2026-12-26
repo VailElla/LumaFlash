@@ -183,6 +183,47 @@ def integrate(spec, patches, symbols, standalone=False):
     return result
 
 
+def retain_choices(spec, patches, symbols):
+    """The small native menu keeps the validated Gr selector without drawing it."""
+    from . import it30pros_retained_code as module
+    from .cm4_proii import BASE, t32_bw
+
+    did, ext = spec.device_id, spec.ext
+    if VERSIONS.get(did) != spec.version or not ext or ext.eep_slot_nibble != (did == "it30pros"):
+        raise ValueError("Unexpected settings layout")
+    entries, digest, raw = module.MODULES[did]
+    if (module.START != 0x080A7000 or not 0 < len(raw) <= 0x080A7FC0 - module.START
+            or hashlib.sha256(raw).hexdigest() != digest):
+        raise ValueError("Invalid compact settings module")
+    result = list(patches)
+    code = bytearray(raw)
+    sites = {name: (va, bytes.fromhex(old)) for va, old, name, _ in HOOKS[did]}
+    for marker, hook, name, target in (
+        (0x51AB0001, "gr_pack", "retain_pack", "cave_eep_pack_tail"),
+        (0x51AB0003, "gr_boot_tail", "retain_boot", "cave_eep_load_pop"),
+        (0x51AB0005, "gr_reset_tail", "retain_reset", "cave_fac_rst_pop"),
+    ):
+        va, before = sites[hook]
+        address = symbols[target]
+        entry = entries[name]
+        literal = struct.pack("<I", marker)
+        if (address & 1 or not ext.ext_cave_va <= address < ext.ext_cave_va + ext.ext_cave_size
+                or entry & 1 or not module.START <= entry < module.START + len(code)
+                or code.count(literal) != 1 or code.index(literal) % 4):
+            raise ValueError(f"Invalid {name} binding")
+        struct.pack_into("<I", code, code.index(literal), address | 1)
+        indices = [i for i, row in enumerate(result) if row[0] == va - BASE]
+        pad = b"\x00\xbf" * ((len(before) - 4) // 2)
+        if len(indices) != 1 or result[indices[0]][1:3] != (before, t32_bw(va, address) + pad):
+            raise ValueError(f"Unexpected native entry for {name}")
+        result[indices[0]] = (va - BASE, before, t32_bw(va, entry) + pad, name)
+    offset = module.START - BASE
+    if any(site < offset + len(code) and offset < site + len(new) for site, _, new, _ in result):
+        raise ValueError("Compact settings overlap another module")
+    result.append((offset, b"\xff" * len(code), bytes(code), "Retain Gr preferences"))
+    return result
+
+
 def standalone_header(spec, patches, symbols):
     """Install the lamp controls on the original settings layout, without Gr."""
     from . import it30pros_header_code as header
@@ -284,7 +325,7 @@ def verify_slots(spec, payload, check, unlock_1024):
         for slot in (first, 0x8D):
             for value in (100, 0xFF, 50):
                 ok &= send(slot, value)
-        ok &= frames == [bytes((0xA9, 13, 0xBC, 255))] * 6
+        ok &= frames == [bytes((0xA9, 13, 0xBC, p)) for p in (70, 255, 50)] * 2
         cpu.mem_write(0x2001FF94, bytes([32]))
         frames.clear()
         for slot in (first, 0x8D):

@@ -1,4 +1,4 @@
-"""Four independent C.Fn preferences for TT350 / V350.
+"""Independent C.Fn preferences for TT350 / V350.
 
 Keep the family builder and verifier authoritative for the original region.
 The extension stores the displaced instructions, so the same verifier can
@@ -17,12 +17,13 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
+from families import segment_space, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
-SIZE = 800
-TRAILER = 60
-TAG = b"SG03"
+SIZE = 844
+TRAILER = 76
+TAG = b"SG04"
 FEATURES = {
     "native_ttl": 1,
     "unlock_1024": 4,
@@ -55,7 +56,104 @@ def rows(value, p):
         (4, 27, 25, 0, 15, 0, 26, 0),  # Lo OF/On
         (8, 25, 13, 0, 15, 0, 26, 0),  # od OF/On
     )
-    return b"".join(bytes(row) for row in entries if row[0] & value)
+    # Ct (center contact) is available even without a radio extension.
+    return b"".join(bytes(row) for row in entries if row[0] & value) + bytes(
+        (16, 12, 21, 0, 15, 0, 26, 0)
+    )
+
+
+# EXTI0 admission, native PC0 recheck, confirmed pulse call, M discharge,
+# D5 sender, tick, ready and inhibit. SRAM addresses are offsets from R.
+F, R = 0x08000000, 0x20000000
+SHOE = {
+    "tt350c": (0x5D16, 0x5D4C, 0x5D78, 0x97F4, 0xA7F8, 0x114, 0x90, 0x4A),
+    "tt350n": (0x5316, 0x5344, 0x5370, 0x8D28, 0x9CF0, 0x4, 0x8C, 0x4F),
+    "tt350s": (0x59F6, 0x5A34, 0x5A60, 0x9494, 0xA3C4, 0x0, 0x94, 0x4F),
+    "tt350o": (0x59AE, 0x5A6C, 0x5A98, 0x961C, 0xA578, 0x4, 0x96, 0x51),
+    "tt350f": (0x5758, 0x57E0, 0x580A, 0x92E8, 0xA260, 0x0, 0xA4, 0x60),
+    "tt350p": (0x56CC, 0x5738, 0x5762, 0x974C, 0xA69C, 0x230, 0x190, 0x151),
+    "v350c": (0x5D92, 0x5DC8, 0x5DF4, 0x98F0, 0xA960, 0x120, 0xAC, 0x68),
+    "v350n": (0x5382, 0x53B0, 0x53DC, 0x8E20, 0x9E70, 0x4, 0x8E, 0x51),
+    "v350s": (0x5A9A, 0x5AD8, 0x5B04, 0x95C0, 0xA57C, 0x12C, 0x8E, 0x49),
+    "v350o": (0x59FA, 0x5AB8, 0x5AE4, 0x96F0, 0xA6E4, 0x4, 0x96, 0x51),
+    "v350f": (0x57A8, 0x5830, 0x585A, 0x93B0, 0xA3A0, 0x22C, 0x19E, 0x15C),
+}
+
+
+# Exact preparation callers. The C entry depends on the command type,
+# the other boards select the ordinary or high-speed entry.
+PREP = {
+    "tt350c": (
+        (0xBE60, 0xDE76),
+        (0xBFB4, 0xDD44, 0xDF16),
+        (0xBE1C, 0xDD66, 0xDF2E),
+        (0xBEF8, 0xDD88, 0xDEBC),
+    ),
+    "tt350n": ((0xB15C, 0xCBA0), (0xB308, 0xCBA6)),
+    "tt350s": ((0xB7C0, 0x3C92, 0xCFDE), (0xB9EC, 0xCFEE)),
+    "tt350o": ((0xB620, 0x5A62, 0xD398, 0xD44C, 0xD4A2), (0xB7C0, 0xD3BC, 0xD4AE)),
+    "tt350f": ((0xB884, 0x57D6, 0xCFA4), (0xBA24, 0xCFAA)),
+    "tt350p": ((0xB9B4, 0xC9DE, 0xD6FC), (0xBB54, 0xD706)),
+    "v350c": (
+        (0xBFD4, 0xDFE6),
+        (0xC128, 0xDEB4, 0xE086),
+        (0xBF90, 0xDED6, 0xE09E),
+        (0xC06C, 0xDEF8, 0xE02C),
+    ),
+    "v350n": ((0xB2EC, 0xCD62), (0xB494, 0xCD68)),
+    "v350s": ((0xB978, 0x3D72, 0xD1AE), (0xBBA4, 0xD1BE)),
+    "v350o": ((0xB798, 0x5AAE, 0xD55C, 0xD610, 0xD666), (0xB938, 0xD580, 0xD672)),
+    "v350f": ((0xB9D0, 0x5826, 0xD140), (0xBB70, 0xD146)),
+}
+PAIR = {
+    "tt350o": (0x5A66, 0x4448),
+    "tt350f": (0x57DA, 0x41B8),
+    "tt350p": (0x5732, 0x411C),
+    "v350o": (0x5AB2, 0x44B8),
+    "v350f": (0x582A, 0x422C),
+}
+
+
+def prep_sites(did):
+    for i, (entry, *sites) in enumerate(PREP[did]):
+        for site in sites:
+            yield f"prep{i}", F + site, F + entry
+    if did in PAIR:
+        site, entry = PAIR[did]
+        yield "pair", F + site, F + entry
+        if did.endswith(("f", "o")):
+            if (
+                shoot_compact._PREP[did][3][0] != site - 8
+                or PREP[did][0][1] != site - 4
+            ):
+                raise ValueError("Unexpected Multi edge calls")
+            yield "multi_edge", F + site - 12, None
+
+
+def place_calls(body, did, second, report=None):
+    for name, site, entry in prep_sites(did):
+        position = site - BASE
+        original = (
+            bytes.fromhex("032803d1") if entry is None else thumb.t_bl(site, entry)
+        )
+        if second is None:
+            body[position : position + 4] = original
+            continue
+        target = second + asm.OFFSETS[name] - asm.OFFSETS["dispatch"]
+        if body[position : position + 4] != original:
+            raise ValueError(f"Unknown {did} digital preparation at {site:#x}")
+        branch = thumb.t_bl(site, target)
+        body[position : position + 4] = branch
+        if report is not None:
+            report.append(
+                dict(
+                    addr=site,
+                    offset=position,
+                    before=original.hex(" "),
+                    after=branch.hex(" "),
+                    desc="Shoe " + name,
+                )
+            )
 
 
 @dataclass(frozen=True)
@@ -74,6 +172,18 @@ class Panel:
     @property
     def size(self):
         return self.spec.image_size if self.p else self.spec.dfu_size
+
+    @property
+    def extra(self):
+        if self.did.endswith("c"):
+            return 0
+        return 2 * segment_space.FREE + (
+            len(asm.CODE) - asm.OFFSETS["pair"] if self.did in PAIR else 0
+        )
+
+    @property
+    def out_size(self):
+        return self.size + SIZE + self.extra
 
     def payload(self, data):
         return data if self.p else unpack_dfu(data)["payload"]
@@ -118,16 +228,18 @@ class Panel:
                 down=e._KD_M if p else e.kd_m,
                 up=e._KU_M if p else e.ku_m + (0 if c else 2),
             )
+        gate, _, fire, *_ = SHOE[self.did]
+        ops.update(pin_check=F + gate, dispatch=F + fire)
         return ops
 
     def install(self, data, value, report=None):
         body = bytearray(self.payload(data))
-        start = BASE + len(body)
+        start = BASE + len(body) + self.extra
         if (
             len(data) != self.size
             or start % 4
             or start + SIZE > LIMIT
-            or len(asm.CODE) > SIZE - TRAILER
+            or asm.OFFSETS["pin_check"] > SIZE - TRAILER
         ):
             raise ValueError("Segment panel would exceed the application window")
         ops = self.sites(value)
@@ -137,6 +249,8 @@ class Panel:
         table = rows(value, p)
         code = bytearray(asm.CODE)
         names = asm.OFFSETS
+        if p:
+            code[names["save_p"]:names["reset"]] = asm.FLASH_STORE
 
         def put(name, data):
             ix = names[name]
@@ -209,6 +323,8 @@ class Panel:
                 od=0x20000FF0,
             )
             for name, hw in (
+                ("modes_offset", 0x3C05 if c else 0x3C04),
+                ("last_remote", 0x2102 if c else 0x2103),
                 ("first_group", 0x2000 if c else 0x2001),
                 ("limit", 0x2400 | (56 if c else 42)),
                 ("p", 0x2200 | int(p)),
@@ -218,19 +334,105 @@ class Panel:
                 ("stride", 0x3005 if c else 0x3004),
             ):
                 put("op_" + name, struct.pack("<H", hw))
+
+        def literal(loc):
+            hw = struct.unpack_from("<H", body, loc - BASE)[0]
+            if hw >> 11 != 9:
+                raise ValueError(f"Expected a PC-relative load at {loc:#x}")
+            return struct.unpack_from(
+                "<I", body, ((loc + 4) & ~3) + 4 * (hw & 255) - BASE
+            )[0]
+
+        gate, resume, _, head, send, tick, ready, block = SHOE[self.did]
+        full = F + shoot_compact._PREP[self.did][0]
+        modes = literal(full + (16 if c else 22))
+        mode = literal(full + 10)
+        if (
+            literal(F + gate) != R + block
+            or old("pin_check")[2:] != thumb.t_ldrb_imm(0, 0)
+            or literal(full + 2) != mode + 15
+            or mode + 15 != cfg["index"] + 1
+            or modes + (5 if c else 4) != (e._UI_MP_ADDR if p else e.ui_mp)
+            or (not c and literal(full + 16) != modes + 20)
+        ):
+            raise ValueError("Unexpected 350 shoe or group layout")
+        rejoin = self.did[-1] in "sno"
+        cfg.update(
+            block=R + block,
+            other_input=R + block + 2,
+            pin_state=RAM,
+            head_enable=R + (0x2E if self.did == "tt350c" else 0x4C) if c else 0,
+            head_power=e._UI_MP_ADDR if p else e.ui_mp,
+            shoot=self.spec.settings_base + first - 1,
+            mode=mode,
+            groups=modes,
+            resume=F + resume + 1,
+            rejoin_ptr=literal(F + gate + 10) if rejoin else 0,
+            dispatch_state=RAM,
+            original=call("dispatch"),
+            ready=R + ready,
+            inhibit=R + {"tt350n": 0xB6, "v350n": 0xBB}.get(self.did, block),
+            tick=R + tick,
+        )
+        put("op_variant", thumb.t_movs_imm(3, int(not c)))
+        op = names["op_rejoin_reg"]
+        put(
+            "op_rejoin_reg",
+            thumb.t_ldr_lit(7, op, names["cfg_rejoin_ptr"])
+            if rejoin
+            else thumb.t_nop(),
+        )
+        for i, (entry, *_) in enumerate(PREP[self.did]):
+            if i == 3:
+                if not c or F + entry + 1 != cfg["entry2"] + 220:
+                    raise ValueError("Unexpected C Multi serializer offset")
+            else:
+                cfg[f"entry{i}"] = F + entry + 1
+        cfg["icer"] = 0xE000E180
+        if self.did in PAIR:
+            cfg.update(
+                pair_tick=R + tick,
+                pair_state=RAM,
+                release=F + PAIR[self.did][1] + 1,
+                pair_shot=_MODEL_SPECS[self.did]["rx"]["ttl_ram"] - 1,
+            )
         for name, word in cfg.items():
             put("cfg_" + name, struct.pack("<I", word))
         put("cfg_rows", table)
         saved = bytearray(
             TAG + bytes((value, value ^ 255)) + struct.pack("<I", crc32(body))
         )
+        if c:
+            regions = segment_space.reserve(body, self.did, value)
+        else:
+            regions = (BASE + len(body), BASE + len(body) + segment_space.FREE)
+            body.extend(bytes(self.extra))
+        locations = dict(zip(("pin_check", "dispatch"), regions))
+        split, second = names["pin_check"], names["dispatch"]
+        put("cfg_row_ptr", struct.pack("<I", regions[1] + names["cfg_rows"] - second))
+        # Both targets are firmware code on the same Thumb image. A
+        # relocated BL leaves their former literal words available.
+        for label, target in (("op_head_call", head), ("op_send_call", send)):
+            put(label, thumb.t_bl(regions[1] + names[label] - second, F + target))
+        place_calls(body, self.did, regions[1], report)
+        if self.did not in PAIR:
+            code = code[: names["pair"]]
+        for address, chunk in zip(regions, (code[split:second], code[second:])):
+            if len(chunk) > segment_space.FREE and (
+                c or address == regions[0] or address + len(chunk) > start
+            ):
+                raise ValueError("Segment shoe helper overflow")
+            body[address - BASE : address - BASE + len(chunk)] = chunk
+        code = code[:split]
         for name, addr in ops.items():
             off = addr - BASE
             if name.endswith("_wrap"):
                 replacement = bytes([first + len(table) // 8 - 1])
             else:
                 target = "save_p" if name == "save_p2" else name
-                replacement = thumb.t_bl(addr, start + names[target])
+                replacement = thumb.t_bl(
+                    addr, locations.get(target, start + names[target])
+                )
             original = old(name)[: len(replacement)]
             saved.extend(original)
             body[off : off + len(replacement)] = replacement
@@ -262,7 +464,7 @@ class Panel:
         )
 
     def restore(self, data):
-        if len(data) != self.size + SIZE:
+        if len(data) != self.out_size:
             raise ValueError("Unexpected output length")
         payload = self.payload(data)
         body = bytearray(payload[:-SIZE])
@@ -275,6 +477,11 @@ class Panel:
             n = 1 if name.endswith("_wrap") else 4
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
+        place_calls(body, self.did, None)
+        if self.did.endswith("c"):
+            segment_space.reserve(body, self.did, value, undo=True)
+        else:
+            del body[-self.extra :]
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
         return self.emit(data, body), value
@@ -297,5 +504,5 @@ class Panel:
         except (ValueError, AssertionError, IndexError, struct.error) as exc:
             return [(False, f"C.Fn {exc}")]
         return verifier(data, key, options=opts) + [
-            (True, "C.Fn TX, RX, LOW and OD profile")
+            (True, "C.Fn TX, RX, LOW, OD and Ct profile")
         ]

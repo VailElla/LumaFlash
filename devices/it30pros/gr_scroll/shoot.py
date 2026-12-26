@@ -92,7 +92,9 @@ class Camera(Menu):
     def prepare(self, hss=0, *, gains=(48, 64, 80, 96), good=True, third=0):
         return self.packet([0xB6, hss, third, *gains, 0], good=good)
 
-    def edge(self):
+    def edge(self, *, elapsed=50):
+        if elapsed and self.byte(FLAGS) & CONTACT:
+            self.call(hw.tick, elapsed)
         self.local.clear()
         self.call(CONTACT_IRQ)
         return self.result(), self.local[:]
@@ -115,7 +117,9 @@ def verify_contact(image):
     d.goto(SHOOT)
     d.click()
     d.goto(PIN)
+    d.byte(0x2001FF28 + 14, 0xA0)
     d.click()
+    check(not d.byte(0x2001FF28 + 14), "Single contact retained a digital local reading")
     check(d.byte(FLAGS) == CONTACT, "Single contact did not suppress All-Shoot")
     d.switch(1)
     d.drain()
@@ -138,6 +142,7 @@ def verify_contact(image):
         check(not d.preflash(64) and not d.prepare(1), "Digital flash while Legacy")
         check(d.byte(SHOT) == 0, "A digital packet armed legacy HSS")
         check(d.edge() == ([b"\xd5\x09"], [LOCAL_M]), "More or fewer than one M/trigger dispatch")
+        check(d.edge(elapsed=0) == ([], []), "Manual contact bounced")
         check(d.byte(SHOE + 6) == signal, "Legacy overwrote shoe type")
     guards = (
         (READY, 0),
@@ -145,6 +150,7 @@ def verify_contact(image):
         (hw.blocking, 1),
         (hw.busy, 1),
         (MODE, 2),
+        (MODE, 17),
         (MODE + 2, 0),
         (SHOT, 0x1A),
         (0x20000079, 0x80),
@@ -471,7 +477,10 @@ def verify_shoot(image):
         check(frames.count(bytes.fromhex(item)) == 1, "Multi group replay: " + item)
     d.byte(SHOT, 0)
     d.byte(FLAGS, 0)
-    check(not any(f[2] in (0xB1, 0xBD, 0xBE, 0xBF) for f in d.prepare()), "One-Shoot Multi")
+    frames = d.prepare()
+    check(not any(f[2] in (0xB1, 0xBD) for f in frames), "One-Shoot Multi uses the active bank")
+    check([f[2:] for f in frames if f[2] in (0xBE, 0xBF)] == [b"\xbe\x14", b"\xbf\x18"],
+          "One-Shoot Multi includes this exposure's duration and rate")
     d.byte(RADIO, 4)
     d.byte(FLAGS, ALL)
     check(not d.prepare(), "RX sent TX group data")

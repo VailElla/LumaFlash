@@ -69,9 +69,9 @@ _CH_BY_REGS = {(row[1], row[2], row[3]): row[0] for row in CHANNEL_TABLE}
 CMD_KEY_BEEP = 0x00       # X3-C 开启密钥模式提示音短帧 [D5 00]
 CMD_TEST_FIRE = 0x09      # TEST 测试引闪
 CMD_SHUTTER_FIRE = 0x19   # 相机快门引闪
-CMD_HSS_FIRE = 0x1A       # 高速同步(HSS)引闪
-CMD_PREFLASH = 0x21       # 预闪 / TTL 测光
-CMD_MULTI_FIRE = 0x29     # 频闪 / 模拟闪光
+CMD_SYNC_SIGNAL = 0x1A   # Some transmitters issue this before D5 19
+CMD_STOP = 0x21          # Timer shutdown
+CMD_AUXILIARY = 0x29     # Does not carry a Multi count or frequency
 CMD_BEEP_OFF = 0x80       # 关闭蜂鸣器
 CMD_BEEP_ON = 0x81        # 开启蜂鸣器
 CMD_MODEL_OFF = 0x88      # 关闭造型灯
@@ -82,9 +82,9 @@ SHORT_CMDS: dict[int, tuple[str, str, str]] = {
     CMD_KEY_BEEP:     ("key_beep",     "密钥开启嘀响提示音", "beep"),
     CMD_TEST_FIRE:    ("test_fire",    "TEST 测试引闪",     "flash"),
     CMD_SHUTTER_FIRE: ("shutter_fire", "快门同步引闪",      "flash"),
-    CMD_HSS_FIRE:     ("hss_fire",     "高速同步 HSS 引闪", "flash"),
-    CMD_PREFLASH:     ("preflash",     "TTL 预闪测光",      "flash"),
-    CMD_MULTI_FIRE:   ("multi_fire",   "频闪 / 模拟引闪",   "flash"),
+    CMD_SYNC_SIGNAL:  ("sync_signal",  "同步信号",          "none"),
+    CMD_STOP:         ("timer_stop",   "停止频闪定时器",    "none"),
+    CMD_AUXILIARY:    ("auxiliary",    "辅助短命令",        "none"),
     CMD_BEEP_OFF:     ("beep_off",     "关闭蜂鸣器",        "beep_config"),
     CMD_BEEP_ON:      ("beep_on",      "开启蜂鸣器",        "beep_config"),
     CMD_MODEL_OFF:    ("model_off",    "关闭造型灯",        "model_lamp"),
@@ -93,8 +93,17 @@ SHORT_CMDS: dict[int, tuple[str, str, str]] = {
 
 # 属性帧 0xA9 键值定义
 PROP_MODE = 0xB1          # 0=TTL, 1=M. Group OFF uses BC FF.
-PROP_PAIR = 0xB4
+PROP_ZOOM = 0xB2          # Focal length in mm, in an A9 property frame only.
+PROP_PREPARE = 0xB3
+PROP_PREPARED = 0xB4
+PROP_PAIR = PROP_PREPARED  # Legacy name retained for callers.
+PROP_STANDARD = 0xB9
+PROP_LINEAR = 0xE5
+PROP_FEC_ECHO = 0xE6
 PROP_POWER = exposure.POWER
+PROP_MULTI_POWER = 0xBD
+PROP_MULTI_COUNT = 0xBE
+PROP_MULTI_HZ = 0xBF
 PROP_LED_DIM = exposure.LED_DIM
 PROP_FLASH_CCT = exposure.FLASH_CCT
 PROP_TTL_COMP = 0xD2      # TTL 曝光补偿 EV (-3.0..+3.0 -> 0..60)
@@ -105,16 +114,25 @@ PROP_LED_CCT = exposure.LED_CCT
 PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_LED_DIM:    ("led_dim", "造型灯亮度"),
     PROP_FLASH_CCT:  ("flash_cct", "闪光色温"),
-    PROP_PAIR:       ("pair",          "配对握手"),
+    PROP_PREPARE:    ("prepare",       "开始测光准备"),
+    PROP_PREPARED:   ("prepared",      "准备结束"),
+    PROP_STANDARD:   ("standard_ttl",  "标准 TTL 主闪值"),
+    PROP_LINEAR:     ("linear_ttl",    "线性 TTL 主闪值"),
+    PROP_FEC_ECHO:   ("fec_echo",      "TTL 补偿回显"),
     PROP_MODE:       ("mode",          "闪光模式"),
+    PROP_ZOOM:       ("zoom",          "变焦目标"),
     PROP_POWER:      ("power",         "手动功率"),
+    PROP_MULTI_POWER: ("multi_power", "频闪功率"),
+    PROP_MULTI_COUNT: ("multi_count", "频闪次数"),
+    PROP_MULTI_HZ:    ("multi_hz",    "频闪频率"),
     PROP_TTL_COMP:   ("ttl_comp",      "TTL 补偿"),
     PROP_LED_SWITCH: ("led_switch",    "常亮灯开关"),
     PROP_LED_MODE:   ("led_mode",      "常亮灯模式"),
     PROP_LED_CCT:    ("led_cct",       "常亮灯色温"),
 }
 
-GROUP_ALL_BYTE = 0x50
+radio = exposure.radio
+GROUP_ALL_BYTE = radio.ALL
 GROUP_NAMES = tuple(exposure.GROUPS)
 GROUP_TO_BYTE = {g: exposure.group_address(g) for g in (*GROUP_NAMES, "ALL")}
 BYTE_TO_GROUP: dict[int, str] = {v: k for k, v in GROUP_TO_BYTE.items()}
@@ -124,8 +142,8 @@ BYTE_TO_GROUP: dict[int, str] = {v: k for k, v in GROUP_TO_BYTE.items()}
 # 向上扩展 91 = 1.1/1 途径 A 安全满放超频档）
 POWER_DENOMS = (512, 256, 128, 64, 32, 16, 8, 4, 2, 1)
 POWER_DENOMS_ALL = (8192, 4096, 2048, 1024) + POWER_DENOMS
-MIN_POWER_TENTHS = -40    # 1/8192 wire limit, separate from active bounds
-MAX_POWER_TENTHS = 91     # 1.1/1 (安全满放超频档)
+MIN_POWER_TENTHS = radio.PANEL_FULL - radio.MAX_ATTENUATION    # 1/8192 wire limit, separate from active bounds
+MAX_POWER_TENTHS = radio.PANEL_OD     # 1.1/1 (安全满放超频档)
 
 
 def clamp_channel(ch: int) -> int:
@@ -234,10 +252,7 @@ def encode_group_byte(group: str | int) -> int:
 
 def decode_group_byte(b: int) -> str:
     """将Godox 2.4G 真实组字节解码为 16 分组名：0x00..0x09->0..9, 0x0A..0x0F->A..F, 0x50->ALL。"""
-    v = int(b) & 0xFF
-    if v in BYTE_TO_GROUP:
-        return BYTE_TO_GROUP[v]
-    return "0x%02X" % v
+    return radio.Group.from_wire(b).label
 
 
 def clamp_power_tenths(tenths: int) -> int:
@@ -250,12 +265,7 @@ def clamp_power_tenths(tenths: int) -> int:
 
 def format_power(tenths: int) -> str:
     """将 -40..91 刻度格式化为 '1/8192' ~ '1/1' 及满放超频 '1.1/1'（0='1/512'..90='1/1' 完全兼容）。"""
-    t = clamp_power_tenths(tenths)
-    if t >= MAX_POWER_TENTHS:
-        return "1.1/1"
-    step, frac = divmod(t, 10)
-    denom = 1 << (9 - step)
-    return "1/%d" % denom if not frac else "1/%d+0.%d" % (denom, frac)
+    return radio.power_label(radio.panel_to_wire(clamp_power_tenths(tenths)))
 
 
 def parse_power(value: str | int | float) -> int:
@@ -299,19 +309,23 @@ def parse_power(value: str | int | float) -> int:
     raise ValueError("无效的手动功率")
 
 
-def encode_power_byte(tenths: int) -> int:
-    """BC uses attenuation below 1/1, FE is the sole remote overdrive code."""
-    if type(tenths) is not int or not MIN_POWER_TENTHS <= tenths <= MAX_POWER_TENTHS:
-        raise ValueError("Invalid power step")
-    return exposure.OVERDRIVE if tenths == 91 else 90 - tenths
+encode_power_byte = radio.panel_to_wire
+decode_power_byte = radio.wire_to_panel
 
 
-def decode_power_byte(b: int) -> int | None:
-    if type(b) is int and 0 <= b <= 130:
-        return 90 - b
-    if b == exposure.OVERDRIVE:
-        return 91
-    return None  # OFF and invalid codes are not a numeric output.
+def encode_fec_frame(group: str, value: float, *, echo=False) -> bytes:
+    """E6 uses thirds around A9. D2 is Studio's legacy tenths control."""
+    if not -3 <= value <= 3:
+        raise ValueError("无效的曝光补偿")
+    if echo:
+        return encode_prop_frame(group, PROP_FEC_ECHO, 0xA9 + round(value * 3))
+    return encode_prop_frame(group, PROP_TTL_COMP, 30 + round(value * 10))
+
+
+def decode_fec_echo(value: int) -> float | None:
+    if type(value) is int and 0xA0 <= value <= 0xB2:
+        return round((value - 0xA9) / 3, 1)
+    return None
 
 
 def encode_mode_frame(group: str, mode: str) -> bytes:
@@ -329,7 +343,9 @@ def encode_short_frame(cmd: int, arg0: int = 0, arg1: int = 0, length: int = 4) 
 
 def encode_prop_frame(group: str | int, prop_key: int, prop_val: int) -> bytes:
     """构造 0xA9 属性帧：[0xA9, group_byte, prop_key, prop_val]。"""
-    return bytes([0xA9, encode_group_byte(group), prop_key & 0xFF, prop_val & 0xFF])
+    if prop_key == PROP_POWER:
+        radio.validate_manual(prop_val)
+    return bytes([0xA9, encode_group_byte(group), prop_key, prop_val])
 
 
 def encode_power_frame(group: str | int, power: str | int) -> bytes:
@@ -381,6 +397,12 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
             label = power_str or ("OFF" if pval == exposure.OFF else "无效")
             summary = "组 %s 手动功率 → %s [%s]" % (grp, label, spaced)
             effect = "power_sync" if power_str or pval == exposure.OFF else "none"
+        elif pkey in (PROP_MULTI_POWER, PROP_MULTI_COUNT, PROP_MULTI_HZ):
+            value = "OFF" if pkey == PROP_MULTI_POWER and pval == exposure.OFF else str(pval)
+            if pkey == PROP_MULTI_HZ:
+                value += " Hz"
+            summary = "组 %s %s → %s [%s]" % (grp, key_zh, value, spaced)
+            effect = "power_sync"
         elif pkey == PROP_LED_DIM:
             summary = "组 %s 造型灯亮度 → %d%% [%s]" % (grp, pval, spaced)
             effect = "model_lamp"
@@ -394,11 +416,29 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         elif pkey in (PROP_LED_CCT, PROP_FLASH_CCT):
             summary = "组 %s %s → %dK [%s]" % (grp, key_zh, pval * 100, spaced)
             effect = "model_lamp" if 18 <= pval <= 100 else "none"
+        elif pkey in (PROP_PREPARE,PROP_PREPARED,PROP_STANDARD,PROP_LINEAR):
+            if pkey == PROP_PREPARED and pval == 1:
+                key_name, key_zh = "preflash", "TTL 预闪"
+            elif pkey == PROP_PREPARED and pval == 3:
+                key_name, key_zh = "preflash_setup", "TTL 预闪准备"
+            if pkey==PROP_LINEAR and grp=="ALL":
+                key_name,key_zh="preflash_mask","预闪掩码"
+            summary = "组 %s %s · %d [%s]" % (grp, key_zh, pval, spaced)
+            effect = "none"
+        elif pkey == PROP_FEC_ECHO:
+            ev = decode_fec_echo(pval)
+            valid = ev is not None and grp in ("A", "B", "C", "D")
+            summary = (f"组 {grp} TTL 补偿回显 {ev:+.1f} EV [{spaced}]"
+                       if valid else f"无效的补偿回显 [{spaced}]")
+            effect = "display" if valid else "none"
         elif pkey == PROP_TTL_COMP:
             ev = round((pval - 30) / 10.0, 1)
             sign = "+" if ev > 0 else ""
             summary = "组 %s TTL 补偿 → %s%.1f EV [%s]" % (grp, sign, ev, spaced)
             effect = "power_sync"
+        elif pkey == PROP_ZOOM:
+            summary = f"组 {grp} 变焦目标 {pval} mm [{spaced}]"
+            effect = "zoom"
         elif pkey == PROP_MODE:
             mode_str = {0: "TTL", 1: "M", 2: "MULTI"}.get(pval, str(pval))
             summary = "组 %s 模式 → %s [%s]" % (grp, mode_str, spaced)
@@ -406,9 +446,14 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         else:
             summary = "组 %s %s = 0x%02X [%s]" % (grp, key_zh, pval, spaced)
             effect = "power_sync"
+        address = radio.Group.from_wire(raw[1])
+        if address.kind not in (radio.GroupKind.SINGLE, radio.GroupKind.ALL):
+            effect = "none"
         return {
             "raw_hex": raw_hex,
             "kind": "prop",
+            "group_kind": address.kind.value,
+            "power_kind": radio.power_kind(pval) if pkey == PROP_POWER else None,
             "frame_type": "0xA9",
             "cmd": None,
             "cmd_int": None,
@@ -435,7 +480,8 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
         "effect_hint": "none",
         "arg0": 0,
         "arg1": 0,
-        "group": "ALL",
+        "group": None,
+        "group_kind": "invalid",
         "prop_key": None,
         "prop_val": None,
         "power": None,

@@ -151,8 +151,10 @@ class XProControls(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(panel.payload.CODE).hexdigest(), panel.payload.SHA256
         )
-        self.assertLessEqual(len(panel.payload.CODE) + 1660 + 3, panel.BANK)
-        for mask in range(8):
+        self.assertLessEqual(
+            panel.payload.OFFSETS["observe"] + panel.PACK_SIZE + 3, panel.BANK
+        )
+        for mask in range(16):
             self.assertEqual(sum(r[0] for r in panel.rows(mask)), mask)
 
     def test_implicit_options(self):
@@ -194,11 +196,11 @@ class XProControls(unittest.TestCase):
                                 (d, off, g, shift),
                             )
 
-    def test_menu_and_held_group(self):
+    def test_menu_uses_only_explicit_flags(self):
         for d, compiled in product(panel.MODELS, (False, True)):
             with self.subTest(device=d, compiled=compiled):
                 p = Bench(d, compiled)
-                items = (1, 2, 4) if compiled else (2, 4)
+                items = (1, 2, 4, 8) if compiled else (2, 4, 8)
                 last = p.first + len(items) - 1
                 self.assertEqual(p.key(0, 0, 0), last)
                 self.assertEqual(p.key(last, 0, 1), 0)
@@ -213,16 +215,19 @@ class XProControls(unittest.TestCase):
                     self.assertEqual(p.byte(panel.RAM), bit)
                     active = p.render(idx, 1)
                     self.assertNotEqual(p.render(idx, 0), active)
-                    self.assertEqual(any(active[:288]), bit != panel.LOW)
+                    self.assertFalse(any(active[:288]))
                     self.assertEqual(p.key(idx, 1, 0), idx)
                     self.assertEqual(p.byte(panel.RAM), 0)
                     self.assertNotEqual(p.render(idx, 1), active)
+                    if bit == panel.LOW:
+                        bound = 80 if p.byte(p.sb + 2) % 2 else 70
+                        original = original[:16] + bytes([bound]) + original[17:]
                     self.assertEqual(p.uc.mem_read(p.sb - 64, 76), original)
 
     def test_both_settings_paths(self):
         for d in panel.MODELS:
             p = Bench(d)
-            for cfn, flags in product((0, 1), range(8)):
+            for cfn, flags in product((0, 1), range(16)):
                 with self.subTest(device=d, flags=flags, cfn=cfn):
                     value = p.record(cfn, flags)
                     self.assertEqual(p.restore(value), (flags, cfn))
@@ -250,7 +255,7 @@ class XProControls(unittest.TestCase):
             sync = {"xprop": 0x15E, "xprof": 0x67, "xproo": 0x5F}.get(d)
             raw = p.sb + {"xproc": 76, "xpros": 94}.get(d, 54)
             sample = {"xproc": 148, "xpros": 16}.get(d, 48)
-            count = 3 if d == "xprop" else 5
+            count = 5
 
             def shoot(high, changed=-1, p=p, d=d, sync=sync, raw=raw, sample=sample):
                 p.uc.mem_write(p.sb - 64, bytes([2] * 10 + [0] * 5 + [2] + [70] * 16))
@@ -305,11 +310,9 @@ class XProControls(unittest.TestCase):
                         for power in (0, 70, 80, 100, 101, 254, 255):
                             p.frames.clear()
                             p.call(p.prop, 10, 188, power)
-                            expected = (
-                                power
-                                if power <= limit or (power == 254 and flags & panel.OD)
-                                else 255
-                            )
+                            expected = min(power, limit) if power <= 130 else 255
+                            if power == 254:
+                                expected = 254 if flags & panel.OD else 0
                             self.assertEqual(p.frames, [(169, 10, 188, expected)])
                         p.uc.reg_write(R3, 123)
                         self.assertEqual(
@@ -339,8 +342,12 @@ class XProControls(unittest.TestCase):
                 p.uc.mem_write(p.sb - 48 + 10, bytes([100, 100, 100, 50]))
                 p.uc.mem_write(cache + 10, bytes([100, 100, 100, 50]))
                 p.set(panel.RAM, 2)
-                for desired in (255, 100):
-                    self.assertEqual(p.key(p.first + 1, 1, 1), p.first + 1)
+                p.set(p.sb + 2, 1)
+                for bit, desired in ((panel.LOW, 80), (panel.OD, 0)):
+                    p.set(panel.RAM, bit)
+                    p.set(p.sb - 48 + 10, 100 if bit == panel.LOW else 254)
+                    idx = p.first + (1 if bit == panel.LOW else 2)
+                    self.assertEqual(p.key(idx, 1, 1), idx)
                     self.assertEqual(
                         p.uc.mem_read(cache + 10, 4), bytes([253, 100, 100, 50])
                     )
@@ -348,7 +355,9 @@ class XProControls(unittest.TestCase):
                     p.uc.reg_write(R0 + (5 if d in ("xproc", "xpron") else 6), 10)
                     p.call(F + send - 18, end=F + send + 14)
                     self.assertEqual(p.frames, [(169, 10, 188, desired)])
-                    self.assertEqual(p.byte(cache + 10), 100)
+                    self.assertEqual(p.byte(cache + 10), desired)
+                    self.assertEqual(p.key(idx, 1, 1), idx)
+                    self.assertEqual(p.byte(p.sb - 48 + 10), desired)
 
     def test_ratio_preflight(self):
         for d in panel.MODELS:

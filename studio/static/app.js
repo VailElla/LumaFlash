@@ -380,6 +380,7 @@
     } else if (typeof u === 'string' && u.trim()) {
       return { on: u.trim(), tip: '', raw: null };
     }
+    if (!state.mock) return { on: '本版操作入口待核实', tip: '', raw: null };
     var fb = USAGE_SWITCH[id] || USAGE_DEFAULT;
     return { on: fb.on, tip: fb.tip || '', raw: null };
   }
@@ -792,7 +793,9 @@
       if (choices.length) {
         if (choices.indexOf(String(val)) === -1) return;  // 非法枚举值：丢弃，由后端补默认
       } else if (typeof optionDefaultOf(spec) === 'boolean') {
-        val = !!val;
+        if (val === false || val === 0 || /^(false|off|no|0)$/i.test(String(val).trim())) val = false;
+        else if (val === true || val === 1 || /^(true|on|yes|1)$/i.test(String(val).trim())) val = true;
+        else return;
       }
       out[oid] = val;
       kept += 1;
@@ -944,7 +947,119 @@
     box.checked = available && state.flasher.unified.led_suite === true;
   }
 
+  function buildChoices(dev) {
+    var values = Object.assign({}, state.deviceOptions[dev.id] || {});
+    if (hasStandaloneLights(dev) && (state.flasher.lightExplicit || state.flasher.unified.led_suite)) {
+      values.led_mgr = state.flasher.unified.led_suite === true;
+    }
+    return values;
+  }
+
+  function optionEffects(states) {
+    return Object.keys(states || {}).filter(function (key) {
+      return !!states[key].reason;
+    }).map(function (key) {
+      var entry = states[key];
+      return (entry.label || key) + ' · ' + entry.reason;
+    }).join(' / ');
+  }
+
+  function refreshOptionEffects(dev, card) {
+    var node = card.querySelector('[data-option-effects]');
+    if (!node || state.mock) return;
+    var current = buildChoices(dev);
+    var revision = JSON.stringify(current);
+    node.dataset.revision = revision;
+    if (!Object.keys(current).length) {
+      node.textContent = optionEffects(dev.option_states);
+      return;
+    }
+    apiPost('/api/options/preview', {device: dev.id, current: current}).then(function (result) {
+      if (node.dataset.revision !== revision || !node.isConnected) return;
+      node.textContent = optionEffects(result.states);
+      card.querySelector('[data-panel-summary]').textContent = result.summary;
+    }).catch(function (err) {
+      if (node.dataset.revision === revision) node.textContent = '未能核对生效条件 · ' + err.message;
+    });
+  }
+
+  function previewBuildProfile(dev, action) {
+    var current = buildChoices(dev);
+    var request = Object.assign({device: dev.id, current: current}, action);
+    return apiPost('/api/options/preview', request).then(function (result) {
+      if (!result.profile) throw new Error('版本待核，暂不适用此配置');
+      var changed = action.profile || action.reset;
+      var title = action.reset ? '恢复默认值' : action.profile ? '导入配置' : '预览与保存';
+      var shared = Object.hasOwn(result.after, 'led_mgr') && result.after.led_mgr !== result.before.led_mgr;
+      var radio = result.capabilities.radio;
+      openModal('<div class="modal-head"><h3>' + title + ' · ' + esc(dev.model || dev.id) + '</h3></div>' +
+        '<div class="modal-body"><p>' + esc(inputLabel(dev)) + ' · 仅含构建选项，不含配对资料。</p>' +
+        '<div class="build-profile-list">' + result.lines.map(function (line) {
+          return '<div>' + esc(line) + '</div>';
+        }).join('') + '</div><p>' + esc(result.summary) + '</p>' +
+        (radio.entry ? '<p>' + esc(radio.entry) + '</p>' : '') +
+        (shared ? '<p class="option-effects">独立常亮灯总开关会同步应用于当前选择和队列中支持它的设备。</p>' : '') +
+        '<div class="modal-actions"><button type="button" class="btn btn-ghost" data-cancel>取消</button>' +
+        '<button type="button" class="btn btn-primary" data-confirm-profile>' +
+        (changed ? '应用配置' : '保存 JSON') + '</button></div></div>');
+      els.modalRoot.querySelector('[data-cancel]').onclick = closeModal;
+      els.modalRoot.querySelector('[data-confirm-profile]').onclick = function () {
+        if (!changed) {
+          var a = document.createElement('a');
+          a.download = 'LumaFlash-' + dev.id + '-' + result.identity.input_sha256.slice(0, 10) + '.json';
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(result.profile, null, 2)], {type: 'application/json'}));
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        } else {
+          if (JSON.stringify(buildChoices(dev)) !== JSON.stringify(current) ||
+              !state.selected.has(dev.id) || deviceById(dev.id).identity.input_sha256 !== result.identity.input_sha256) {
+            closeModal();
+            toast('warning', '设备或配置已变化', '请重新预览后再应用。');
+            return;
+          }
+          var saved = Object.assign({}, result.saved);
+          if (hasStandaloneLights(dev)) {
+            state.flasher.unified.led_suite = result.after.led_mgr === true;
+            state.flasher.lightExplicit = Object.hasOwn(saved, 'led_mgr');
+            delete saved.led_mgr;
+            saveFlasherPrefs();
+            syncStandaloneLights();
+            renderFlasherQueue();
+          }
+          state.deviceOptions[dev.id] = saved;
+          renderDeviceOptions();
+        }
+        closeModal();
+      };
+    }).catch(function (err) { toast('error', '构建配置未应用', err.message); });
+  }
+
+  function bindBuildProfile(card) {
+    var dev = deviceById(card.dataset.profileDevice);
+    var file = card.querySelector('[data-profile-file]');
+    if (!dev || !file) return;
+    card.querySelector('[data-preview-profile]').onclick = function () { previewBuildProfile(dev, {}); };
+    card.querySelector('[data-default-profile]').onclick = function () {
+      previewBuildProfile(dev, {reset: Object.keys(buildChoices(dev))});
+    };
+    card.querySelector('[data-import-profile]').onclick = function () { file.click(); };
+    file.onchange = async function () {
+      var chosen = file.files[0];
+      if (!chosen) return;
+      file.value = '';
+      try {
+        if (chosen.size > 65536) throw new Error('配置文件不能超过 64 KB');
+        var profile = JSON.parse(await chosen.text());
+        await previewBuildProfile(dev, {profile: profile});
+      } catch (err) {
+        toast('error', '构建配置未应用', err.message);
+      }
+    };
+    refreshOptionEffects(dev, card);
+  }
+
   function panelSummary(dev) {
+    if (dev.summary && !Object.keys(state.deviceOptions[dev.id] || {}).length) return dev.summary;
     var caps = dev.capabilities || {};
     var controls = caps.controls || {};
     var opts = {};
@@ -1065,21 +1180,33 @@
             ? '<div class="dev-opt-danger-note" role="alert">' + ico('alert', 13) + ' <strong>1/2048~1/8192 实验档位提醒：</strong>需搭配支持对应档位的闪光灯实验固件；灯端试刷如遇黑屏或主板发热请立即拔电池断电并回刷稳定版。</div>'
             : '');
         return '' +
-          '<div class="dev-options-card">' +
+          '<div class="dev-options-card" data-profile-device="' + esc(g.dev.id) + '">' +
             '<div class="dev-options-card-head">' +
               '<strong>' + esc(g.dev.model || g.dev.name) + '</strong>' +
               '<span class="mono">' + esc(inputLabel(g.dev) || g.dev.id) + '</span>' +
             '</div>' +
             '<div class="cat-meta-line" data-panel-summary>' + esc(panelSummary(g.dev)) + '</div>' +
+            (g.dev.identity && g.dev.identity.matched && !state.mock ?
+              '<div class="option-effects" data-option-effects></div>' +
+              '<div class="build-profile-actions">' +
+                '<button type="button" class="dev-options-mode-btn" data-preview-profile>预览与保存</button>' +
+                '<button type="button" class="dev-options-mode-btn" data-import-profile>导入配置</button>' +
+                '<button type="button" class="dev-options-mode-btn" data-default-profile>恢复默认</button>' +
+                '<input type="file" accept=".json,application/json" data-profile-file hidden>' +
+              '</div>' : '') +
             '<div class="switch-list">' + rows + '</div>' +
             od13Warn +
             p8192Warn +
           '</div>';
       }).join('');
 
+    Array.prototype.forEach.call(root.querySelectorAll('[data-profile-device]'), function (card) {
+      bindBuildProfile(card);
+    });
     var lightBox = root.querySelector('#dev-standalone-lights');
     if (lightBox) lightBox.addEventListener('change', function () {
       state.flasher.unified.led_suite = !!lightBox.checked;
+      state.flasher.lightExplicit = true;
       saveFlasherPrefs();
       syncStandaloneLights();
       renderFlasherQueue();
@@ -1116,6 +1243,8 @@
         }
         if (oid === 'overdrive_level' || oid === 'overdrive_11' || oid === 'unlock_8192' || oid === 'min_power') {
           renderDeviceOptions();
+        } else if (card) {
+          refreshOptionEffects(dev, card);
         }
       });
     });
@@ -3969,6 +4098,7 @@
       if (typeof saved.watchUsb === 'boolean') state.flasher.watchUsb = saved.watchUsb;
       if (typeof saved.autoFlash === 'boolean') state.flasher.autoFlash = saved.autoFlash;
       if (saved.unified && typeof saved.unified === 'object') {
+        state.flasher.lightExplicit = saved.lightScope === "standalone" && saved.lightExplicit === true;
         var legacyPwr = saved.unified.power_ext !== false;
         var minP = String(saved.unified.min_power || (legacyPwr ? '1024' : 'stock'));
         // 统一配置保留 512，落实到各机型时再按其 choices 映射。
@@ -4005,6 +4135,7 @@
         watchUsb: state.flasher.watchUsb,
         autoFlash: state.flasher.autoFlash,
         lightScope: "standalone",
+        lightExplicit: !!state.flasher.lightExplicit,
         unified: state.flasher.unified,
         queue: state.flasher.queue
       }));
@@ -4161,7 +4292,7 @@
   }
 
   function evaluateAutoFlash() {
-    if (state.activeView !== 'flasher' || state.flasher.sourceMode !== 'direct' || !state.flasher.autoFlash || flasherIsJobActive() || !isFlasherUnifiedReady()) {
+    if (($('fl-opt-force') && $('fl-opt-force').checked) || state.activeView !== 'flasher' || state.flasher.sourceMode !== 'direct' || !state.flasher.autoFlash || flasherIsJobActive() || !isFlasherUnifiedReady()) {
       if (state.flasher.countdownTarget) cancelFlasherCountdown(false);
       return;
     }
@@ -4513,9 +4644,123 @@
     });
   }
 
+  function bindOnlineFirmware() {
+    var query = $('fl-online-query'), select = $('fl-online-target'), load = $('fl-online-load');
+    var source = $('fl-online-url'), refresh = $('fl-online-refresh'), status = $('fl-online-status');
+    if (!select || state.mock) return;
+    var prompt = $('fl-online-prompt'), hint = $('fl-online-hint'), base = $('fl-online-base');
+    var catalog, downloading = false, pending = null;
+    function resetInput() {
+      pending = null;
+      prompt.hidden = true;
+      base.value = '';
+    }
+    function filter() {
+      var current = select.value;
+      var words = query.value.toLowerCase().trim().split(/\s+/);
+      select.replaceChildren();
+      if (catalog) catalog.targets.forEach(function (row, index) {
+        var label = [row.model, row.mount, row.input_version, row.generation, row.id, row.filename].filter(Boolean).join(' · ');
+        if (words.every(function (word) { return label.toLowerCase().includes(word); })) {
+          select.add(new Option(label, String(index)));
+        }
+      });
+      if (current && Array.from(select.options).some(function (option) { return option.value === current; })) {
+        select.value = current;
+      }
+      load.disabled = downloading || !select.options.length;
+    }
+    async function update(body) {
+      resetInput();
+      refresh.disabled = source.disabled = true;
+      catalog = null;
+      filter();
+      status.textContent = '正在获取在线清单…';
+      try {
+        catalog = await apiPost('/api/flasher/catalog', body);
+        source.value = catalog.source;
+        status.textContent = (catalog.offline ? '离线缓存 · ' : '在线 · ') + catalog.version + ' · ' + catalog.targets.length + ' 款';
+        filter();
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        refresh.disabled = source.disabled = false;
+      }
+    }
+    async function download(file) {
+      if (flasherIsJobActive() || downloading || !catalog || !select.value) return;
+      var item = catalog.targets[Number(select.value)];
+      if (!item) return;
+      if (file && (!pending || pending.target !== item || pending.request !== firmwareRequest)) {
+        resetInput();
+        status.textContent = '选择已更改，请重新载入';
+        return;
+      }
+      if (!file) resetInput();
+      downloading = load.disabled = select.disabled = source.disabled = refresh.disabled = query.disabled = base.disabled = true;
+      status.textContent = (file ? '正在本机合成并校验 ' : '正在下载并校验 ') + item.filename;
+      setFlasherSourceMode('file');
+      flasherApplyInspectResult({});
+      var request = ++firmwareRequest;
+      try {
+        var body = {source: catalog.source, id: item.id, sha256: item.sha256};
+        if (file) {
+          if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+            throw new Error('请在运行 Studio 的电脑上通过本机地址选择输入文件');
+          }
+          pending.request = request;
+          if (file.size !== pending.expected.base_size || file.size > 16 * 1024 * 1024) {
+            throw new Error('输入文件大小不符，请核对版本');
+          }
+          var bytes = new Uint8Array(await file.arrayBuffer()), pieces = [];
+          for (var i = 0; i < bytes.length; i += 32768) {
+            pieces.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)));
+          }
+          if (request !== firmwareRequest || state.flasher.sourceMode !== 'file') return;
+          body.base = btoa(pieces.join(''));
+        }
+        var result = await apiPost('/api/flasher/download', body);
+        if (request !== firmwareRequest || state.flasher.sourceMode !== 'file') {
+          status.textContent = '已缓存，当前选择已更改';
+          resetInput();
+          return;
+        }
+        if (result.base_required) {
+          var expected = result.base_required;
+          pending = {target: item, request: request, expected: expected};
+          hint.textContent = (expected.base_kind === 'baseline' ? '选择本地外部基线 ' : '选择本地底包 ') +
+            expected.base_name + ' · SHA-256 ' + expected.base_sha256;
+          prompt.hidden = false;
+          status.textContent = '变更文件已校验。输入仅交给本机 Studio，不会发送至下载站。';
+          return;
+        }
+        resetInput();
+        flasherApplyInspectResult(result);
+        status.textContent = '已校验并载入 ' + item.filename + ' · 可手动选版刷写';
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        downloading = select.disabled = source.disabled = refresh.disabled = query.disabled = base.disabled = false;
+        base.value = '';
+        filter();
+      }
+    };
+    load.onclick = function () { return download(null); };
+    base.onchange = function () {
+      if (base.files && base.files[0]) return download(base.files[0]);
+    };
+    select.onchange = resetInput;
+    query.oninput = function () { resetInput(); filter(); };
+    refresh.onclick = function () { update({source: source.value.trim()}); };
+    update({});
+  }
+
+  var firmwareRequest = 0;
+
   function bindFlasherEvents() {
     if (state.flasher.bound) return;
     state.flasher.bound = true;
+    bindOnlineFirmware();
 
     loadFlasherPrefs();
     syncFlasherUnifiedDOM();
@@ -4564,6 +4809,7 @@
           previewPowerRange(item[1], el.value);
           return;
         }
+        if (item[1] === 'led_suite') state.flasher.lightExplicit = true;
         state.flasher.unified[item[1]] = item[2] === 'bool' ? !!el.checked : String(el.value || '');
         saveFlasherPrefs();
         syncFlasherUnifiedDOM();
@@ -4816,7 +5062,10 @@
 
     ['fl-opt-verify', 'fl-opt-dryrun', 'fl-opt-force'].forEach(function (id) {
       var box = $(id);
-      if (box) box.addEventListener('change', renderFlasherCompatibility);
+      if (box) box.addEventListener('change', function () {
+        if (id === 'fl-opt-force') cancelFlasherCountdown(false);
+        renderFlasherCompatibility();
+      });
     });
 
     var btnStart = $('btn-fl-start');
@@ -5106,7 +5355,10 @@
       toast('info', '演示模式', '启动本地引擎后可直接载入并刷写固件。');
       return;
     }
+    var request = ++firmwareRequest;
+    flasherApplyInspectResult({});
     apiPost('/api/flasher/inspect', { build_id: buildId, filename: filename }).then(function (res) {
+      if (request !== firmwareRequest) return;
       flasherApplyInspectResult(res);
       toast('success', '已载入刷机台', (res.firmware && res.firmware.filename) || filename);
     }).catch(function (err) {
@@ -5120,6 +5372,8 @@
       toast('info', '演示模式', '启动本地引擎后可解析并刷写本地固件。');
       return;
     }
+    var request = ++firmwareRequest;
+    flasherApplyInspectResult({});
     file.arrayBuffer().then(function (buf) {
       return fetch('/api/flasher/inspect', {
         method: 'POST',
@@ -5135,6 +5389,7 @@
         return data;
       });
     }).then(function (data) {
+      if (request !== firmwareRequest) return;
       flasherApplyInspectResult(data);
       toast('success', '固件校验完成', data.firmware.filename + ' · ' + data.firmware.protocol);
     }).catch(function (err) {
@@ -5176,6 +5431,11 @@
   function resolveDirectPrimaryTarget() {
     var dev = flasherSelectedDevice();
     var dryRun = !!($('fl-opt-dryrun') && $('fl-opt-dryrun').checked);
+    // An explicitly selected board takes precedence over an ambiguous model hint.
+    var queue = state.flasher.queue || [];
+    if (dev && $('fl-opt-force').checked && queue.length === 1) {
+      return {kind: 'queue_confirm', deviceId: queue[0], usbDev: dev, reason: '手动选版'};
+    }
     // 1. 优先使用当前连接设备的防变砖识别结果
     if (dev && dev.match) {
       if (dev.match.confidence === 'hardware_mismatch' || dev.match.blocked) {
@@ -5287,7 +5547,7 @@
         } else {
           level = 'warning';
           lines.push(
-            '协议匹配（' + res.usbDev.protocol + ' 硬件不上报具体机型）· 目标：' + modelDev.model +
+            '已选择（' + res.usbDev.protocol + '）· 目标：' + modelDev.model +
             ' · 点击下方按钮后将弹窗核对机身铭牌型号与卡口防变砖'
           );
           btnText = isPatch ? ('核对型号并刷入 ' + modelDev.model) : ('核对并恢复原版 ' + modelDev.model);
@@ -5356,11 +5616,11 @@
         canStart = false;
         lines.push(dev.driver_message || '设备 USB 驱动未就绪');
       } else {
-        if (fw.protocol === 'G1' && fw.expected_pid && fw.expected_pid !== dev.pid && !force) {
+        if (fw.protocol === 'G1' && fw.expected_pid && fw.expected_pid !== dev.pid) {
           level = 'error';
           canStart = false;
           lines.push('G1 芯片不匹配：固件目标 ' + fw.expected_pid + '，连接设备 ' + dev.pid);
-        } else if (fw.protocol === 'G3' && fw.g3_is_v2_container && !dev.g3_v2 && !force) {
+        } else if (fw.protocol === 'G3' && fw.g3_is_v2_container && !dev.g3_v2) {
           level = 'error';
           canStart = false;
           lines.push('固件为 G3 V2.0 容器，但当前设备未响应 V2.0 握手（表现为 G3 Legacy），已禁止降级写入防变砖');
@@ -5368,6 +5628,7 @@
         if (canStart) {
           if ((fw.warnings && fw.warnings.length) || dryRun || force || !(dev.protocol === 'G3' && dev.g3_v2)) {
             level = 'warning';
+            if (force) lines.push('手动选版，按所选固件刷写，忽略型号差异');
             if (dryRun) lines.push('演练模式已开启（不向硬件写入数据）');
             else if (!(dev.protocol === 'G3' && dev.g3_v2)) {
               lines.push('该 ' + dev.protocol + ' 设备不上报具体型号，开刷前将弹窗确认机身型号与卡口');
@@ -5419,8 +5680,8 @@
 
     openModal(
       '<div class="modal-head">' +
-        '<h3>防变砖刷前型号核对</h3>' +
-        '<p>该设备底层协议无法自动证明具体机型或相机卡口，请逐项核对后确认写入。</p>' +
+        '<h3>确认所选固件</h3>' +
+        '<p>同一机型可能有多个硬件版本，请确认要写入的版本。</p>' +
       '</div>' +
       '<div class="modal-body">' +
         '<div class="fl-confirm-grid">' +
@@ -5437,11 +5698,11 @@
         '</div>' +
         '<div class="fl-confirm-warn">' +
           '<span>' + ico('alert', 16) + '</span>' +
-          '<div><strong>严防刷砖警告：</strong>请亲眼核对闪光灯/引闪器<strong>机身铭牌印刷型号与卡口（C Canon / N Nikon / S Sony / F Fujifilm / O Olympus / L 徕卡）</strong>，以及硬件版本（如 Z01 / Z02 / VerA），确保与右侧目标固件 100% 完全一致！刷错型号或卡口将直接导致设备变砖。</div>' +
+          '<div>AD200 Pro、X2T 等机型可能无法自动区分硬件版本。确认所选文件后可手动刷写，需要换版时重新选择。刷写期间请保持供电和连接。</div>' +
         '</div>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-ghost" data-close-modal>取消</button>' +
-          '<button type="button" class="btn btn-primary" id="btn-fl-confirm-go">' + ico('shieldCheck', 14) + '<span>我已核对型号与卡口完全一致，立即刷入</span></button>' +
+          '<button type="button" class="btn btn-primary" id="btn-fl-confirm-go">' + ico('shieldCheck', 14) + '<span>确认刷入所选版本</span></button>' +
         '</div>' +
       '</div>'
     );

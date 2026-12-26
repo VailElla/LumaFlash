@@ -6,10 +6,11 @@ Power requests are axes, not a bundle of implicit defaults. Firmware spellings
 from __future__ import annotations
 
 if __package__:
-    from . import common, feature_catalog as catalog, target_identity, ttl_groups
+    from . import common, feature_catalog as catalog, feature_evidence, target_identity, ttl_groups
 else:
     import common
     import feature_catalog as catalog
+    import feature_evidence
     import target_identity
     import ttl_groups
 
@@ -83,6 +84,8 @@ def power_axis(info: dict, axis: str, request: str) -> dict:
     if axis not in AXES or value not in AXES[axis]:
         raise common.PatchError(f"无效功率选项 {axis}={value}")
     specs = {o["id"]: o for o in info.get("options", ()) if isinstance(o, dict) and o.get("id")}
+    if ("sha256" in info or "original_sha256" in info) and not target_identity.identify(info)["matched"]:
+        return {"requested": value, "actual": None, "status": "unmapped", "patch": {}}
     if axis == "min_power":
         patch, actual = _minimum(info.get("id", ""), specs, value)
     else:
@@ -108,14 +111,18 @@ def power_change(info: dict, minimum=None, maximum=None) -> dict:
 
 def map_unified_options(info: dict, request: dict | None) -> dict:
     """Translate only submitted fields, including explicit legacy power_ext."""
-    if not request:
+    if request is None:
         return {}
     if not isinstance(request, dict):
         raise common.PatchError("统一配置必须是对象")
     req = dict(request)
-    for k in ("power_ext", "anti_replay", "touch_ui", "led_suite", "usb_trigger"):
+    for k in ("power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
         if k in req and not isinstance(req[k], bool):
             raise common.PatchError(f"{k} 必须是布尔值")
+    if "led_mgr" in req:
+        req["led_suite"] = req["led_mgr"]
+    elif "led_prog" in req and any("program" in o.get("lighting_features", ()) for o in info.get("options", ())):
+        req.setdefault("led_suite", req["led_prog"])
     if "power_ext" in req:
         req.setdefault("min_power", "1024" if req["power_ext"] else "stock")
         req.setdefault("max_power", "1.1" if req["power_ext"] else "stock")
@@ -137,31 +144,135 @@ def map_unified_options(info: dict, request: dict | None) -> dict:
     return patch
 
 
-def edit_options(info: dict, current: dict, edits: dict) -> dict:
-    """Validate a local edit without replacing the rest of an existing profile."""
-    if not isinstance(edits, dict):
+def option_states(info: dict, requested: dict, explicit: dict, normalized: dict) -> dict:
+    """Explain build effects without overwriting the user's choices or promising output."""
+    did = info["id"] if target_identity.identify(info)["matched"] else ""
+    base = catalog.panel_base_options(did, normalized)
+    prerequisites = catalog.KEY_MENU_DEPENDENCIES.get(did, {})
+    result = {}
+    for key, value in requested.items():
+        state = "selected" if key in explicit else "default"
+        effective, reason, via = normalized[key], "", []
+        if not did:
+            state, effective, reason = "unverified", None, "底包未核实，仅保留构建选择"
+        elif effective != value:
+            state = "derived"
+            via = [o["id"] for o in info["options"] if key in o.get("implies", ())
+                   and common._is_option_active(o, normalized[o["id"]])]
+            reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
+        elif catalog.id_switch(did, normalized) and key in catalog.MODE_DEPENDENT:
+            state, effective, reason, via = "unavailable", None, "ID=99 兼容模式不使用此项", ["mode"]
+        elif key == "ui_redesign":
+            via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
+            if via:
+                reason = "由" + "、".join(catalog.OPTIONS[k][1] for k in via) + "接管界面"
+                state, effective = "overridden", None
+        elif key == "unlock_512" and did in catalog.NATIVE_512:
+            state, effective, reason = "compatibility", None, "本版原生支持 1/512，仅保留旧配置字段"
+        elif key == "tx_id" and not normalized.get("anti_replay"):
+            state, effective, reason, via = "unavailable", None, "开启抗重放后使用机位编号", ["anti_replay"]
+        elif key in prerequisites and not normalized.get(prerequisites[key]):
+            state, effective, reason, via = "unavailable", None, "已保留选择，操作需要第 14 项 KEY 菜单", [prerequisites[key]]
+        elif key == "overdrive_level" and normalized.get("overdrive_11") is False:
+            state, effective, reason, via = "unavailable", None, "超频开关关闭", ["overdrive_11"]
+        elif key == "overdrive_11" and normalized.get("overdrive_level") == "off":
+            state, effective, reason, via = "overridden", False, "上限设为 1/1", ["overdrive_level"]
+        result[key] = {"label": catalog.OPTIONS.get(key, (None, key))[1],
+                       "requested": value, "explicit": key in explicit, "effective": effective,
+                       "state": state, "reason": reason, "via": via}
+        if base[key] != normalized[key] and key in ("unlock_512", "unlock_1024"):
+            result[key].update(base=True, effective=True, via=["unlock_8192"], state="derived",
+                               reason="实验低档已包含此档，保留原面板选择")
+        elif base[key] != normalized[key]:
+            result[key].update(base=base[key], via=["unlock_8192"], state="layered",
+                               reason="实验低档共用底层实现，面板单独记录选择")
+    return result
+
+
+def edit_options(info: dict, current: dict, edits: dict, *, reset=()) -> dict:
+    """Preview an atomic sparse edit. Omission, reset and explicit False are distinct."""
+    if not isinstance(current, dict) or not isinstance(edits, dict):
         raise common.PatchError("选项更新必须为对象")
-    before = common.normalize_options(info, current)
-    # Old lighting records may still carry the retired program key. Resolve it
-    # before merging so an implicit default cannot shadow an explicit choice.
-    supplied = dict(edits)
-    if "led_prog" in supplied and any(
-        o["id"] == "led_mgr" and "program" in o.get("lighting_features", ())
-        for o in info.get("options", ())
-    ):
-        supplied.setdefault("led_mgr", supplied.pop("led_prog"))
-    after = common.normalize_options(info, {**before, **supplied})
+    _, old_saved, before = common.resolve_options(info, current)
+    if (not isinstance(reset, (list, tuple)) or any(not isinstance(k, str) or k not in before for k in reset)
+            or set(reset).intersection(edits) or ("led_mgr" in reset and "led_prog" in edits)):
+        raise common.PatchError("复位项无效或与编辑冲突")
+    base = {k: v for k, v in old_saved.items() if k not in reset}
+    # A legacy program choice is only an import fallback. It cannot override
+    # an explicit suite choice, including an explicit False from an earlier edit.
+    requested, saved, after = common.resolve_options(info, {**base, **edits})
     changed = {k: v for k, v in after.items() if before[k] != v}
-    dependencies = {k: v for k, v in changed.items() if k not in supplied}
-    keys = set(current) | supplied.keys() | dependencies.keys()
-    if "led_prog" in keys and "led_prog" not in after:
-        keys.discard("led_prog")
-        keys.add("led_mgr")
-    # Persist explicit choices and forced dependencies only. Other defaults
-    # should still come from the device when the next version is loaded.
-    saved = {k: v for k, v in after.items() if k in keys}
-    return {"before": before, "after": after, "changed": changed,
-            "dependencies": dependencies, "saved": saved}
+    submitted = set(edits) | set(reset)
+    if "led_prog" in edits:
+        submitted.add("led_mgr")
+    dependencies = {k: v for k, v in changed.items() if k not in submitted or requested[k] != v}
+    states = option_states(info, requested, saved, after)
+    for k, item in states.items():
+        if item["state"] == "derived" and any(name in changed for name in item["via"]):
+            dependencies[k] = item["effective"]
+    return {"before": before, "requested": requested, "after": after, "changed": changed,
+            "dependencies": dependencies, "saved": saved,
+            "states": states}
+
+
+PROFILE_SCHEMA = 1
+
+
+def _binding(info: dict) -> dict:
+    identity = target_identity.identify(info)
+    if not identity["matched"]:
+        raise common.PatchError("当前版本未经核实，不能导入或保存设置")
+    return {"schema": PROFILE_SCHEMA, "target_id": identity["target_id"],
+            "input_sha256": identity["input_sha256"]}
+
+
+def build_profile(info: dict, current: dict) -> dict:
+    """Only explicit build options. Never include pairing material, scene or shot data."""
+    return {**_binding(info), "options": common.resolve_options(info, current)[1]}
+
+
+def import_options(info: dict, data: dict) -> dict:
+    """Read a pinned profile or an explicitly supplied flat legacy option map."""
+    binding = _binding(info)
+    if not isinstance(data, dict):
+        raise common.PatchError("配置必须是对象")
+    if not set(data).intersection((*binding, "options")):
+        return common.resolve_options(info, data)[1]
+    if (set(data) != set(binding) | {"options"} or type(data.get("schema")) is not int
+            or any(data.get(k) != v for k, v in binding.items()) or not isinstance(data["options"], dict)):
+        raise common.PatchError("配置格式、目标或底包摘要不匹配")
+    return common.resolve_options(info, data["options"])[1]
+
+
+def preview_profile(info: dict, current: dict, *, edits=None, profile=None, reset=()) -> dict:
+    """Common caller for read-only previews, imports, explicit edits and reset."""
+    if profile is not None:
+        if edits is not None or reset:
+            raise common.PatchError("导入与局部编辑必须分别预览")
+        choices = import_options(info, profile)
+        if "schema" in profile:
+            # Restoring an exact snapshot removes stale overrides. A legacy
+            # flat object, on the other hand, only supplies a partial edit.
+            reset = list(common.option_choices(info, current)[1].keys() - choices.keys())
+        # An explicit switch takes precedence over the retired field on import.
+        if "led_prog" in profile and "led_mgr" not in profile and "led_mgr" in current:
+            choices.pop("led_mgr", None)
+        edits = choices
+    result = edit_options(info, current, {} if edits is None else edits, reset=reset)
+    row = project(info, result["saved"])
+    return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
+            "summary": row["summary"], "lines": option_lines(row),
+            "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
+
+
+def preview_request(info: dict, data: dict) -> dict:
+    allowed = {"device", "current", "edits", "profile", "reset"}
+    if (not isinstance(data, dict) or set(data) - allowed or data.get("device", info["id"]) != info["id"]
+            or not isinstance(data.get("reset", []), list)
+            or any(not isinstance(data[k], dict) for k in ("current", "edits", "profile") if k in data)):
+        raise common.PatchError("预览请求包含无效字段或目标不匹配")
+    return preview_profile(info, data.get("current", {}), edits=data.get("edits"),
+                           profile=data.get("profile"), reset=data.get("reset", ()))
 
 
 def preview(info: dict, current: dict, *, minimum=None, maximum=None) -> dict:
@@ -173,25 +284,95 @@ def preview(info: dict, current: dict, *, minimum=None, maximum=None) -> dict:
     return {**result, **previewed}
 
 
+def _value(value):
+    if value is None:
+        return "当前不生效"
+    return ("开" if value else "关") if type(value) is bool else str(value)
+
+
+def option_lines(row: dict, *, warnings_only=False) -> list[str]:
+    lines = []
+    for key, entry in row["option_states"].items():
+        if warnings_only and not entry["reason"]:
+            continue
+        label = entry["label"]
+        value = _value(entry["requested"])
+        text = f"{label} · " + ("选择" if entry["explicit"] else "默认") + value
+        if entry["requested"] != entry["effective"]:
+            text += " → " + _value(entry["effective"])
+        if "base" in entry:
+            text += " · 底层 " + _value(entry["base"])
+        if entry["reason"]:
+            text += " · " + entry["reason"]
+        lines.append(text)
+    return lines
+
+
+def panel_summary(row: dict) -> str:
+    caps = row["capabilities"]
+    if not row["identity"]["matched"]:
+        return "版本待核，未列机内入口"
+    labels = {o["id"]: o.get("label") or o["id"] for o in row["options"]}
+    parts = []
+    for code in ("A03", "A04", "B06", "C02", "C03"):
+        control = caps["controls"].get(code)
+        if not control:
+            continue
+        if control["state"] == "unavailable":
+            state = control["condition"]["hint"]
+        elif control["missing"]:
+            state = "需开启" + "和".join(f"「{labels.get(k, k)}」" for k in control["missing"])
+        elif code == "B06":
+            state = f" P1–P{caps['presets']}"
+        else:
+            state = "已编入" if control["requires"] else "内置"
+        parts.append(control["label"] + state)
+    radio = caps["radio"]
+    if radio["touch_switch"] == "disabled":
+        parts.append("触屏快捷入口关闭")
+        if radio["entry"]:
+            parts.append(radio["entry"])
+    if caps["controls"].get("A13", {}).get("state") == "disabled":
+        parts.append("当前未编入抗重放")
+    if radio["ar_limit"]:
+        parts.append(radio["ar_limit"])
+    if radio["pairing"] == "id99":
+        parts.append(radio["entry"])
+    if radio["pairing"] == "unavailable":
+        parts.append("KEY 菜单未编入")
+    parts.extend(item["detail"] for item in radio["resources"] if item["use"] == "replaced")
+    return " · ".join(parts)
+
+
 def project(info: dict, current: dict | None = None) -> dict:
     """One projection for a default or edited build. Leave the device record intact."""
     identity = target_identity.identify(info)
     # New content with a reused ID may have different menu or storage layouts.
     # Keep its build schema; withhold our image-specific claims until reviewed.
-    reviewed = info["id"] not in target_identity.TARGETS or identity["matched"]
+    reviewed = identity["matched"]
     did = info["id"] if reviewed else ""
     row = catalog.describe(info, reviewed=reviewed)
-    options = common.normalize_options(info, current)
+    requested, explicit, options = common.resolve_options(info, current)
+    row["option_states"] = option_states(info, requested, explicit, options)
     row["identity"] = identity
-    row["capabilities"] = catalog.capabilities(did, options)
-    if did in catalog.TX and identity["matched"]:
+    lighting = next((o.get("lighting_features", ()) for o in row["options"] if o["id"] == "led_mgr"), ())
+    row["capabilities"] = catalog.capabilities(did, options, lighting=lighting)
+    row["capabilities"]["radio"] = catalog.radio_profile(row, row["capabilities"], options)
+    row["capabilities"]["assessments"] = feature_evidence.assessments(did)
+    if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {
             mount: {
                 protocol: {sync: ttl_groups.limits(identity, protocol, sync, mount=mount)
-                           for sync in ("FRONT", "HSS")}
+                           for sync in ("FRONT", "REAR", "HSS")}
                 for protocol in ("standard", "linear")
             }
             for mount in identity["mount"].split("/")
         }
-    row["power"] = power_table(info)
+    if did in ttl_groups.C_PACKETS and target_identity.verified(identity):
+        row["capabilities"]["ttl_packet_layouts"] = {
+            layout: {"simultaneous": count, "input_route": route}
+            for layout, (count, route) in ttl_groups.C_LAYOUTS.items()
+        }
+    row["power"] = power_table(info) if reviewed else {}
+    row["summary"] = panel_summary(row)
     return row

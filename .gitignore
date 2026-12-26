@@ -7,6 +7,7 @@
 *.bin
 *.dfu
 *.fri
+*.lfp
 *.hex
 *.s19
 *.elf

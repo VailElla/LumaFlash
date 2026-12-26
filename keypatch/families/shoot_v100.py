@@ -1,14 +1,19 @@
-"""Fill the mixed TTL gap in the V100 RC9 All-Shoot dispatcher.
+"""Fill the mixed TTL and Multi gaps in the V100 RC9 All-Shoot dispatcher.
 
 The short 09/19 trigger already refreshes manual groups when no primary
 group is TTL. It deliberately bypasses that loop when any group is TTL.
 Do the missing work on B6 in that case, before the metered B9/E5 frames.
-The firing interrupt, TEST and the short trigger stay on their RC9 paths.
+Multi has a separate 16-bit dirty set. A different controller cannot
+invalidate it. Force the RC9 radio queue to refresh that set during B6.
+The firing interrupt and TEST keep their original paths. Camera-specific
+caps apply to both the initial queue and its final comparison.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from . import shutter
 
 
 @dataclass(frozen=True)
@@ -23,13 +28,81 @@ class Layout:
 
 SITES = {
     "v100c": Layout(0x08019708, "9bf80000", (0x0801987E,)),
-    "v100s": Layout(0x08019A76, "9af80000", (0x08019B0A,), 0x08019A5E, 0x0800F86C, 0x20000427),
-    "v100n": Layout(0x08018C5E, "9af80000", (0x08018D1E,), 0x08018C1E, 0x0800EDE0, 0x200003E7),
+    "v100s": Layout(
+        0x08019A76, "9af80000", (0x08019B0A,), 0x08019A5E, 0x0800F86C, 0x20000427
+    ),
+    "v100n": Layout(
+        0x08018C5E, "9af80000", (0x08018D1E,), 0x08018C1E, 0x0800EDE0, 0x200003E7
+    ),
     "v100f": Layout(
-        0x08019906, "98f80000", (0x080199F4, 0x08019A0C), 0x080198C8, 0x0800F9C4, 0x200003D7
+        0x08019906,
+        "98f80000",
+        (0x080199F4, 0x08019A0C),
+        0x080198C8,
+        0x0800F9C4,
+        0x200003D7,
     ),
     "v100o": Layout(
-        0x08018DD0, "98f80000", (0x08018EAC, 0x08018EC2), 0x08018D92, 0x0800EF58, 0x20000427
+        0x08018DD0,
+        "98f80000",
+        (0x08018EAC, 0x08018EC2),
+        0x08018D92,
+        0x0800EF58,
+        0x20000427,
+    ),
+}
+
+
+# The native Multi writer records acknowledged B1, BE, BF and BD separately.
+# The pointer at entry - 0x32A is shared by its foreground and short paths.
+_MULTI = {
+    "v100s": 0x0809DF8E,
+    "v100c": 0x0809E012,
+    "v100n": 0x0809D50A,
+    "v100f": 0x0809DFFE,
+    "v100o": 0x0809D2BA,
+}
+
+
+# BF follows the camera's final BE. Drain the dirty set here, before B4.
+_FREQUENCY = {
+    "v100s": 0x08019AC0,
+    "v100c": 0x08019798,
+    "v100n": 0x08018CB4,
+    "v100f": 0x0801998E,
+    "v100o": 0x08018E50,
+}
+
+
+@dataclass(frozen=True)
+class Limit:
+    clamp: int
+    target: int
+    compare: int
+    write: int
+    verify: int
+    before: str
+    confirm: str
+
+
+_CAP = {
+    "v100c": Limit(
+        0x0801977C,
+        0x08018014,
+        0x0809E1AC,
+        0x0809E1DA,
+        0x0809E31A,
+        "9bf86e21",
+        "97f86e11",
+    ),
+    "v100n": Limit(
+        0x08018CC2,
+        0x0800E9AC,
+        0x0809D69C,
+        0x0809D6C4,
+        0x0809D808,
+        "96f87021",
+        "97f87011",
     ),
 }
 
@@ -113,6 +186,13 @@ def emit(a, spec):
     # At the common role check B6 has copied the gains on all paths.
     a.label("vs_arm")
     a.push_w(0x50FF)
+    # Offset 11 is the unused mount byte on these fixed-mount boards.
+    # The local TCM record starts at 12 and the RX stamp lives at 15.
+    state = shutter.SITES[device].state
+    if device in _CAP:
+        a.ldr_lit(0, state)
+        a.movs_i(1, 0)
+        a.strb_i(1, 0, 11)
     a.bl("vs_mixed")
     a.cbz(0, "vs_done")
     a.movs_i(4, first)
@@ -144,15 +224,92 @@ def emit(a, spec):
     a.emit(bytes.fromhex(sites.role))
     a.bx_lr()
     a.flush_pool()
+    a.label("vs_frequency")
+    a.push_w(0x500F)
+    a.bl_abs(send)
+    a.bl_abs(base + 0x24)
+    a.cbz(0, "vs_return")
+    # B1 completion invalidates the 16 cached levels. Leave the native
+    # feedback loop, busy checks, pauses and channel/ID checks intact.
+    a.ldr_lit(0, _MULTI[device] - 0x32A)
+    a.ldr_i(0, 0)
+    a.cbz(0, "vs_return")
+    a.ldrb_i(1, 0, 0x1B)
+    a.cmp_i(1, 0)
+    a.bcond("ne", "vs_return")
+    a.ldrb_i(1, 0, 7)
+    a.bic_i(1, 1, 1)
+    a.strb_i(1, 0, 7)
+    a.movs_i(0, 200)
+    a.bl_abs(spec.delay_us)
+    a.movs_i(0, 1)
+    a.bl_abs(_MULTI[device])
+    a.label("vs_return")
+    a.pop_w(0x500F)
+    a.bx_lr()
+
+    if device in _CAP:
+        cap = _CAP[device]
+        a.label("vs_clamp")
+        a.push([4], lr=True)
+        a.bl_abs(cap.target)
+        a.ldr_lit(1, state)
+        a.strb_i(0, 1, 11)
+        a.pop([4], pc=True)
+
+        # Both consumers compare against the amount for THIS exposure.
+        # No edit to the control's requested count or to a stored preset.
+        for k, reg, original in (
+            ("compare", 2, cap.before),
+            ("confirm", 1, cap.confirm),
+            ("amount", 2, "0278"),
+        ):
+            a.label("vs_" + k)
+            a.ldr_lit(reg, state)
+            a.ldrb_i(reg, reg, 4)
+            a.cmp_i(reg, 6)  # FIRING
+            a.bcond("eq", "vs_live_" + k)
+            a.cmp_i(reg, 3)  # IDLE or past ARMED uses the original count
+            a.bcond("hi", "vs_raw_" + k)
+            a.cbz(reg, "vs_raw_" + k)
+            a.label("vs_live_" + k)
+            a.ldr_lit(reg, state)
+            a.ldrb_i(reg, reg, 11)
+            a.cmp_i(reg, 0)
+            a.bcond("ne", "vs_ret_" + k)
+            a.label("vs_raw_" + k)
+            a.emit(bytes.fromhex(original))
+            a.label("vs_ret_" + k)
+            if k == "amount":
+                a.movs_i(1, 0xBE)
+            a.bx_lr()
+
+    a.flush_pool()
 
 
 def patches(device, labels, bl):
+    from speedlite_cm4_native_ttl import SPEEDLITE_NATIVE_TTL_SPECS
+
     s = SITES[device]
     before = [(s.arm, bytes.fromhex(s.role), "arm")]
+    freq = _FREQUENCY[device]
+    before.append(
+        (freq, bl(freq, SPEEDLITE_NATIVE_TTL_SPECS[device].send_prop_va), "frequency")
+    )
+    if device in _CAP:
+        cap = _CAP[device]
+        before.extend(
+            (
+                (cap.clamp, bl(cap.clamp, cap.target), "clamp"),
+                (cap.compare, bytes.fromhex(cap.before), "compare"),
+                (cap.write, bytes.fromhex("be210278"), "amount"),
+                (cap.verify, bytes.fromhex(cap.confirm), "confirm"),
+            )
+        )
     if s.force:
         before.append((s.force, bl(s.force, s.full), "force"))
     before.extend((va, bl(va, _rc9(device) + 6), "level") for va in s.levels)
     return [
-        (va, raw, bl(va, labels["vs_" + k]), "V100 mixed TTL All-Shoot " + k)
+        (va, raw, bl(va, labels["vs_" + k]), "V100 shot refresh " + k)
         for va, raw, k in before
     ]

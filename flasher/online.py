@@ -1,0 +1,169 @@
+"""Download schema-1 LumaFlash releases into a private, content-addressed cache."""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+import tempfile
+import urllib.request
+import zipfile
+from http.client import HTTPException
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+from .firmware_probe import inspect_firmware
+from . import local_patch
+
+DEFAULT_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json"
+MIB = 1024 * 1024
+
+
+def _https(url):
+    if not isinstance(url, str) or len(url) > 4096:
+        raise ValueError("固件源地址无效")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
+        raise ValueError("请使用 HTTPS 固件源")
+    return url
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, _https(newurl))
+
+
+def download(url, limit):
+    with urllib.request.build_opener(_Redirect()).open(_https(url), timeout=15) as stream:
+        data = stream.read(limit + 1)
+        if stream.status != 200 or len(data) > limit:
+            raise ValueError("固件源响应异常或文件超限")
+        return data
+
+
+def _save(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+    try:
+        temp.write_bytes(data)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _parse(data):
+    doc = json.loads(data.decode("utf-8"))
+    if not isinstance(doc, dict) or doc.get("distribution") not in (None, local_patch.DISTRIBUTION):
+        raise ValueError("未知固件发布格式")
+    patches = doc.get("distribution") == local_patch.DISTRIBUTION
+    rows = doc["targets"]
+    if (type(doc["schema"]) is not int or doc["schema"] != 1
+            or not isinstance(rows, list) or not 1 <= len(rows) <= 256
+            or type(doc["count"]) is not int or doc["count"] != len(rows)
+            or not isinstance(doc["version"], str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,55}", doc["version"])
+            or ".." in doc["version"] or doc["version"].endswith(".")):
+        raise ValueError("发布清单格式错误")
+    ids = set()
+    for row in rows:
+        if not isinstance(row, dict) or ("patch" in row) != patches:
+            raise ValueError("变更包清单不完整")
+        if (not isinstance(row["id"], str) or not row["id"] or row["id"] in ids
+                or not isinstance(row["model"], str) or not row["model"]
+                or row["generation"] not in ("G1", "G2", "G3")
+                or not re.fullmatch(r"[a-z0-9A-Z][a-zA-Z0-9_.-]{0,250}\.(bin|dfu|fri)", row["filename"])
+                or not re.fullmatch("[0-9a-f]{64}", row["sha256"])
+                or type(row["size"]) is not int or not 1 <= row["size"] <= 16 * MIB):
+            raise ValueError("固件目标或摘要无效")
+        if patches:
+            local_patch.validate(row)
+        ids.add(row["id"])
+    return doc
+
+
+class OnlineFirmware:
+    def __init__(self, cache, fetch=download):
+        self.cache = Path(cache)
+        self.cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.fetch = fetch
+        self.preference = self.cache / "source.txt"
+
+    def catalog(self, source=None):
+        if source is None and self.preference.is_file():
+            source = self.preference.read_text(encoding="utf8")
+        source = _https(source or os.getenv("LUMAFLASH_MANIFEST_URL") or DEFAULT_SOURCE)
+        path = self.cache / (hashlib.sha256(source.encode()).hexdigest() + ".json")
+        offline = False
+        try:
+            data = self.fetch(source, MIB)
+            doc = _parse(data)
+        except (OSError, HTTPException, ValueError, TypeError, KeyError):
+            if not path.is_file():
+                raise
+            data = path.read_bytes()
+            doc = _parse(data)
+            offline = True
+        else:
+            _save(path, data)
+        _save(self.preference, source.encode())
+        fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch")
+        return dict(source=source, version=doc["version"], offline=offline,
+                    targets=[{k: row.get(k) for k in fields} for row in doc["targets"]])
+
+    def _change_file(self, source, version, row):
+        spec = row["patch"]
+        file = self.cache / (spec["sha256"] + ".lfp")
+        if file.is_file() and file.stat().st_size == spec["size"]:
+            previous = file.read_bytes()
+            if local_patch.sha(previous) == spec["sha256"]:
+                local_patch.verify_patch(row, previous)
+                return previous
+        url = urljoin(source, f"LumaFlash-{version}.zip")
+        with zipfile.ZipFile(io.BytesIO(self.fetch(url, 32 * MIB))) as bundle:
+            name = "patches/" + spec["filename"]
+            matches = [m for m in bundle.infolist() if m.filename.casefold() == name.casefold()]
+            if (len(bundle.infolist()) > 256 or len(matches) != 1 or matches[0].filename != name
+                    or matches[0].file_size != spec["size"]):
+                raise ValueError("变更文件缺失、重复或长度错误")
+            data = bundle.read(matches[0])
+        local_patch.verify_patch(row, data)
+        _save(file, data)
+        return data
+
+    def load(self, source, target, digest, *, base=None):
+        path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
+        doc = _parse(path.read_bytes())
+        row = next((r for r in doc["targets"] if r["id"] == target and r["sha256"] == digest), None)
+        if not row:
+            raise ValueError("清单已更新，请刷新并重新选版")
+        file = self.cache / (digest + ".fw")
+        size = row["size"]
+        data = file.read_bytes() if file.is_file() and file.stat().st_size == size else None
+        cached = data is not None and hashlib.sha256(data).hexdigest() == digest
+        if base is not None and "patch" not in row:
+            raise ValueError("此固件源不接受输入文件")
+        if "patch" in row and (not cached or base is not None):
+            change = self._change_file(source, doc["version"], row)
+            if base is None:
+                raise local_patch.LocalBaseRequired(row["patch"])
+            data = local_patch.apply(row, change, base)
+        elif not cached:
+            if row.get("url") is not None:
+                data = self.fetch(_https(urljoin(source, row["url"])), size)
+            else:
+                url = urljoin(source, f"LumaFlash-{doc['version']}.zip")
+                with zipfile.ZipFile(io.BytesIO(self.fetch(url, 32 * MIB))) as bundle:
+                    member = bundle.getinfo("firmware/" + row["filename"])
+                    if member.file_size != size:
+                        raise ValueError("包内固件长度错误")
+                    data = bundle.read(member)
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("固件长度或 SHA-256 不符")
+        fw = inspect_firmware(data, filename=row["filename"])
+        if (not fw.valid or fw.from_zip or fw.protocol != row["generation"]
+                or (fw.protocol == "G3" and not fw.arm_vector_ok)):
+            raise ValueError("固件格式或协议错误 " + " ".join(fw.errors))
+        if not cached:
+            _save(file, data)
+        return fw

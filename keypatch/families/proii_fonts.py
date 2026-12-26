@@ -33,6 +33,21 @@ FACES = {
 # repeated rows; 14 is a byte-for-byte duplicate of 2.
 ICON_ORDER = (0, 17, 7, 1, 2, 10, 9, 11, 8, 12, 4, 13, 3, 15, 5, 16, 6, 14)
 ICON_END = 0x08068538
+AD200_MENU = Face(0x08043160, 0x080492DC, 155, 0x080499D8)
+# Pair the longest repeated suffix/prefix first (ascending indices on ties).
+# Store the fixed order for this one face, without a search in every build.
+MENU_ORDER = (
+    0, 1, 5, 7, 2, 3, 12, 9, 8, 10, 11, 13, 14, 34, 51, 15, 17, 42,
+    19, 44, 60, 103, 96, 20, 21, 61, 23, 24, 26, 27, 28, 29, 31, 72, 97, 127,
+    136, 132, 138, 33, 35, 22, 46, 82, 143, 107, 99, 124, 94, 95, 118, 36, 56, 93,
+    119, 123, 152, 37, 16, 38, 30, 18, 4, 6, 39, 40, 25, 47, 84, 81, 75, 41,
+    43, 58, 45, 49, 50, 52, 53, 54, 55, 57, 68, 69, 77, 88, 59, 32, 48, 86,
+    110, 146, 116, 104, 92, 78, 111, 105, 79, 73, 108, 117, 109, 121, 125, 122, 137, 141,
+    134, 62, 63, 71, 98, 144, 114, 89, 112, 64, 106, 102, 153, 133, 131, 65, 66, 76,
+    100, 145, 115, 91, 74, 83, 67, 85, 87, 120, 113, 80, 70, 90, 130, 139, 147, 126,
+    148, 149, 128, 151, 154, 135, 101, 150, 129, 140, 142,
+)
+MENU_FREE = (0x08049150, AD200_MENU.records)
 
 
 def read(image, face):
@@ -70,10 +85,21 @@ def pack(glyphs, order):
 
 
 def arrange(device, image):
-    face = FACES[device]
+    return _arrange(image, FACES[device], device == "ad200proii_mask")
+
+
+def ad200(image):
+    _, icons = arrange("ad200proii_mask", image)
+    gap, labels = _arrange(image, AD200_MENU, False)
+    if gap != MENU_FREE:
+        raise ValueError("Unexpected AD200 menu bank size")
+    return icons + labels
+
+
+def _arrange(image, face, icons):
     glyphs = read(image, face)
-    icons = device == "ad200proii_mask"
-    pixels, offsets = pack(glyphs, ICON_ORDER if icons else range(len(glyphs)))
+    order = ICON_ORDER if icons else MENU_ORDER if face == AD200_MENU else range(len(glyphs))
+    pixels, offsets = pack(glyphs, order)
     address = face.records - len(pixels) if icons else face.bitmap
     if icons:
         free = (0x080682C8, ICON_END)

@@ -46,11 +46,16 @@ data class BoundLight(
     var isLcp: Boolean = false
 )
 
+enum class PowerSource(val description: String) {
+    LOCAL("本地"), SUBMITTED("已提交"), MIRROR("设备回报")
+}
+
 data class TriggerGroupState(
     val groupIndex: Int,              // 0..5 -> A..F
     var powerRaw: Int = 0x1E,         // 0x00=1/1, 0x14=1/4, 0x1E=1/8, 0x32=1/32, 0x64=1/1024, 0xFF=OFF
     var modelingOn: Boolean = false,
-    var cctKelvin: Int = 5600
+    var cctKelvin: Int = 5600,
+    var powerSource: PowerSource = PowerSource.LOCAL
 ) {
     val label: String get() = ('A' + groupIndex).toString()
     val powerText: String get() = BleLightProtocols.GodoxPowerCodec.formatPowerRaw(powerRaw)
@@ -148,7 +153,7 @@ object LightSynergyEngine {
     fun getGroups(): List<TriggerGroupState> = groups.map { it.copy() }
 
     @Synchronized
-    fun getGroup(groupIndex: Int): TriggerGroupState = groups[groupIndex.coerceIn(0, 5)].copy()
+    fun getGroup(groupIndex: Int): TriggerGroupState = groups[groupIndex].copy()
 
     @Synchronized
     fun getBoundLights(): List<BoundLight> = lights.map { it.copy() }
@@ -159,6 +164,7 @@ object LightSynergyEngine {
 
     @Synchronized
     fun upsertLight(light: BoundLight) {
+        if (GroupAddress.fromBinding(light.boundGroup).kind == GroupAddress.Kind.INVALID) return
         val key = light.mac.uppercase()
         val idx = lights.indexOfFirst { it.mac.equals(key, ignoreCase = true) }
         val normalized = light.copy(mac = key)
@@ -179,7 +185,8 @@ object LightSynergyEngine {
     @Synchronized
     fun bindLightToGroup(mac: String, groupIndex: Int) {
         val target = lights.firstOrNull { it.mac.equals(mac, ignoreCase = true) } ?: return
-        target.boundGroup = groupIndex.coerceIn(-1, 5)
+        if (GroupAddress.fromBinding(groupIndex).kind == GroupAddress.Kind.INVALID) return
+        target.boundGroup = groupIndex
         if (target.boundGroup in 0..5) {
             val g = groups[target.boundGroup]
             target.cctKelvin = g.cctKelvin
@@ -250,35 +257,34 @@ object LightSynergyEngine {
     // 正向协同（App / 悬浮窗操作 -> 引闪器 + 绑定常亮灯）
     // =========================================================================
 
-    fun setGroupPowerRaw(groupIndex: Int, powerRaw: Int, sendToTrigger: Boolean = true) {
-        if (groupIndex !in 0..5) return
-        val clampedRaw = when {
-            powerRaw == 0xFF -> 0xFF
-            powerRaw == 0xFE -> 0xFE
-            else -> powerRaw.coerceIn(0x00, 0x64)
-        }
+    fun setGroupPowerRaw(groupIndex: Int, powerRaw: Int, sendToTrigger: Boolean = true): Boolean =
+        applyPower(groupIndex, powerRaw, sendToTrigger, mirror = false)
+
+    private fun applyPower(groupIndex: Int, powerRaw: Int, send: Boolean, mirror: Boolean): Boolean {
+        if (groupIndex !in groups.indices || !ManualPower.valid(powerRaw)) return false
+        val submitted = send && TriggerHub.sendGroupPowerRawOnly(groupIndex, powerRaw)
         synchronized(this) {
-            groups[groupIndex].powerRaw = clampedRaw
+            groups[groupIndex].powerRaw = powerRaw
+            groups[groupIndex].powerSource = when {
+                mirror -> PowerSource.MIRROR
+                submitted -> PowerSource.SUBMITTED
+                else -> PowerSource.LOCAL
+            }
             saveGroups()
         }
-        if (sendToTrigger) {
-            TriggerHub.sendGroupPowerRawOnly(groupIndex, clampedRaw)
-        }
         if (synergyEnabled) {
-            syncGroupLightsForPower(groupIndex, clampedRaw)
+            syncGroupLightsForPower(groupIndex, powerRaw)
         }
         notifyStateChanged()
+        return submitted
     }
 
     fun adjustGroupPowerStep(groupIndex: Int, stepEvTenths: Int, sendToTrigger: Boolean = true) {
         if (groupIndex !in 0..5) return
         val cur = synchronized(this) { groups[groupIndex].powerRaw }
-        val next = when {
-            cur == 0xFF && stepEvTenths > 0 -> 0x64 // OFF -> 1/1024
-            cur == 0xFF -> 0xFF
-            stepEvTenths < 0 && cur >= 0x64 -> 0xFF // 低于 1/1024 -> OFF
-            else -> (cur - stepEvTenths).coerceIn(0x00, 0x64)
-        }
+        // Keep the original 1/1024 control range until an extended value is observed.
+        val floor = if (cur in 101..ManualPower.LAST) ManualPower.LAST else 100
+        val next = ManualPower.step(cur, stepEvTenths, floor)
         setGroupPowerRaw(groupIndex, next, sendToTrigger)
     }
 
@@ -378,11 +384,12 @@ object LightSynergyEngine {
         }
     }
 
-    private fun fireAllBoundFlashLights(targetGroup: Int = -1, peakOverride: Int? = null, cctOverride: Int? = null) {
+    private fun fireAllBoundFlashLights(targetGroup: Int = GroupAddress.ALL, peakOverride: Int? = null, cctOverride: Int? = null) {
+        val target = GroupAddress.fromIndex(targetGroup)
+        if (!target.supportedByPanel) return
         val snapshot = synchronized(this) {
             lights.filter { l ->
-                (targetGroup < 0 || l.boundGroup == targetGroup) &&
-                    l.boundGroup in 0..5 &&
+                target.selects(GroupAddress.fromBinding(l.boundGroup)) &&
                     (l.policy == SyncPolicy.FLASH || l.policy == SyncPolicy.BOTH) &&
                     groups[l.boundGroup].powerRaw != 0xFF
             }.map { it.copy() }
@@ -405,15 +412,18 @@ object LightSynergyEngine {
                 notifyStateChanged()
             }
             is BleLightProtocols.TriggerMirrorEvent.GroupProp -> {
-                val gi = ev.groupIndex
-                val gLbl = BleLightProtocols.groupIndexLabel(gi)
+                val address = GroupAddress.fromWire(ev.rfGroup)
+                if (address.index != ev.groupIndex || !address.supportedByPanel) return
+                if (ev.key == TriggerProtocol.RF_KEY_POWER && !ManualPower.valid(ev.value)) return
+                val gi = address.index
+                val gLbl = address.label
                 when (ev.key) {
                     TriggerProtocol.RF_KEY_POWER -> {
                         lastMirrorLog = "RX $gLbl ${BleLightProtocols.GodoxPowerCodec.formatPowerRaw(ev.value)}"
                         if (gi in 0..5) {
-                            setGroupPowerRaw(gi, ev.value, sendToTrigger = false)
-                        } else if (gi == -1) {
-                            for (i in 0..5) setGroupPowerRaw(i, ev.value, sendToTrigger = false)
+                            applyPower(gi, ev.value, send = false, mirror = true)
+                        } else if (gi == GroupAddress.ALL) {
+                            for (i in 0..5) applyPower(i, ev.value, send = false, mirror = true)
                         }
                     }
                     TriggerProtocol.RF_KEY_MODEL_CCT, TriggerProtocol.RF_KEY_LED_CCT -> {
@@ -421,7 +431,7 @@ object LightSynergyEngine {
                         lastMirrorLog = "RX $gLbl ${kelvin}K"
                         if (gi in 0..5) {
                             setGroupCct(gi, kelvin, sendToTrigger = false)
-                        } else if (gi == -1) {
+                        } else if (gi == GroupAddress.ALL) {
                             for (i in 0..5) setGroupCct(i, kelvin, sendToTrigger = false)
                         }
                     }
@@ -471,6 +481,7 @@ object LightSynergyEngine {
                 notifyStateChanged()
             }
             is BleLightProtocols.TriggerMirrorEvent.FlashPulse -> {
+                if (!GroupAddress.fromIndex(ev.groupIndex).supportedByPanel) return
                 lastMirrorLog = "RX PULSE P${ev.phase} ${ev.dim}% ${ev.cctKelvin}K"
                 if (synergyEnabled && ev.phase == 1) {
                     fireAllBoundFlashLights(ev.groupIndex, ev.dim, ev.cctKelvin)
@@ -489,7 +500,7 @@ object LightSynergyEngine {
 
     @Synchronized
     fun addTimelineStep(step: TimelineStep): Boolean {
-        if (timeline.size >= MAX_TIMELINE_STEPS) return false
+        if (timeline.size >= MAX_TIMELINE_STEPS || !GroupAddress.fromIndex(step.targetGroup).supportedByPanel) return false
         timeline.add(step.copy())
         saveTimeline()
         notifyStateChanged()
@@ -498,7 +509,7 @@ object LightSynergyEngine {
 
     @Synchronized
     fun updateTimelineStep(index: Int, step: TimelineStep) {
-        if (index !in timeline.indices) return
+        if (index !in timeline.indices || !GroupAddress.fromIndex(step.targetGroup).supportedByPanel) return
         timeline[index] = step.copy()
         saveTimeline()
         notifyStateChanged()
@@ -610,8 +621,10 @@ object LightSynergyEngine {
     }
 
     private fun applyTimelineStepToLights(step: TimelineStep) {
+        val target = GroupAddress.fromIndex(step.targetGroup)
+        if (!target.supportedByPanel) return
         val targets = synchronized(this) {
-            lights.filter { step.targetGroup < 0 || it.boundGroup == step.targetGroup }.map { l ->
+            lights.filter { target.selects(GroupAddress.fromBinding(it.boundGroup)) }.map { l ->
                 l.mode = step.mode
                 l.powerOn = step.dim > 0
                 l.dim = step.dim.coerceIn(0, 100)
@@ -707,7 +720,7 @@ object LightSynergyEngine {
                             mac = o.getString("mac").uppercase(),
                             name = o.optString("name", "BLE Light"),
                             brand = runCatching { LightBrand.valueOf(o.optString("brand")) }.getOrDefault(LightBrand.GODOX_MESH),
-                            boundGroup = o.optInt("boundGroup", 0).coerceIn(-1, 5),
+                            boundGroup = (o.opt("boundGroup") as? Int)?.takeIf { it in 0..5 } ?: -1,
                             policy = runCatching { SyncPolicy.valueOf(o.optString("policy")) }.getOrDefault(SyncPolicy.BOTH),
                             mode = runCatching { LightWorkMode.valueOf(o.optString("mode")) }.getOrDefault(LightWorkMode.CCT),
                             powerOn = o.optBoolean("powerOn", true),
@@ -735,8 +748,11 @@ object LightSynergyEngine {
                 val arr = JSONArray(raw)
                 for (i in 0 until minOf(6, arr.length())) {
                     val o = arr.getJSONObject(i)
-                    val gi = o.optInt("groupIndex", i).coerceIn(0, 5)
-                    groups[gi].powerRaw = o.optInt("powerRaw", 0x1E)
+                    val gi = if (o.has("groupIndex")) o.opt("groupIndex") as? Int ?: continue else i
+                    if (gi !in groups.indices) continue
+                    val rawPower = o.opt("powerRaw") as? Int ?: continue
+                    if (!ManualPower.valid(rawPower)) continue
+                    groups[gi].powerRaw = rawPower
                     groups[gi].modelingOn = o.optBoolean("modelingOn", false)
                     groups[gi].cctKelvin = o.optInt("cctKelvin", 5600)
                 }
@@ -748,9 +764,11 @@ object LightSynergyEngine {
                 timeline.clear()
                 for (i in 0 until minOf(MAX_TIMELINE_STEPS, arr.length())) {
                     val o = arr.getJSONObject(i)
+                    val target = o.opt("targetGroup") as? Int ?: continue
+                    if (!GroupAddress.fromIndex(target).supportedByPanel) continue
                     timeline.add(
                         TimelineStep(
-                            targetGroup = o.optInt("targetGroup", 0),
+                            targetGroup = target,
                             mode = runCatching { LightWorkMode.valueOf(o.optString("mode")) }.getOrDefault(LightWorkMode.CCT),
                             dim = o.optInt("dim", 80),
                             cctKelvin = o.optInt("cctKelvin", 5600),

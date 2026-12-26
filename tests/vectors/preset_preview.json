@@ -1,0 +1,109 @@
+{
+  "eight_to_three": {
+    "source": {
+      "schema": "b06-sample/1",
+      "device_id": "x3pros",
+      "slot": 8,
+      "groups": {
+        "A": {"mode": "M", "power_code": 37, "zoom": 50},
+        "B": {"mode": "TTL", "ttl_comp": -0.7},
+        "C": {"mode": "OFF"},
+        "D": {"mode": "TTL", "ttl_comp": 0.3},
+        "E": {"mode": "M", "power_code": 130},
+        "F": {"mode": "M", "power_code": 254},
+        "0": {"mode": "M", "power_code": 0},
+        "3": {"mode": "OFF"}
+      },
+      "key": "synthetic-source-only",
+      "key_enabled": false,
+      "anti_replay": false,
+      "channel": 32,
+      "rf_id": 99,
+      "tx_id": 3,
+      "ttl_protocol": "linear",
+      "ttl_receive": "standard",
+      "options": {"unlock_8192": true, "overdrive_11": true},
+      "min_power": "1/8192",
+      "max_power": "1.1/1",
+      "last_measurement": {"A": 127},
+      "tcm_last": {"group": "A", "power": "1/128"}
+    },
+    "target": {
+      "device_id": "x2ts",
+      "meter_group": "B",
+      "occupied": [2],
+      "config": {
+        "min_power": "1/256",
+        "max_power": "1/1",
+        "selected_groups": ["A", "B", "C", "D", "E", "F"],
+        "groups_state": {
+          "A": {"mode": "M", "power": "1/2", "zoom": 24},
+          "B": {"mode": "TTL", "ttl_comp": 1.0, "power": "1/32", "zoom": 35},
+          "C": {"mode": "TTL", "ttl_comp": 0.7, "power": "1/4"},
+          "D": {"mode": "OFF"},
+          "E": {"mode": "OFF"},
+          "F": {"mode": "OFF"}
+        }
+      }
+    },
+    "source_slot_on_target": "out_of_range",
+    "issues": {
+      "D": "ttl_group",
+      "E": "floor",
+      "F": "overdrive",
+      "0": "unsupported_group",
+      "3": "unsupported_group"
+    },
+    "select": ["C", "A"],
+    "slot": 3,
+    "expected_edits": {
+      "A": {"mode": "M", "power": "1/16+0.3", "power_tenths": 53, "zoom": 50},
+      "C": {"mode": "OFF"}
+    }
+  },
+  "four_to_four": {
+    "source": {
+      "schema": "b06-sample/1",
+      "device_id": "x3s",
+      "slot": 4,
+      "x3_record": "5034030301054bd7 00251ec03700 013223c03c00 000000000000 000000000000 000000000000 00321e800a00 00001ec00a00 000000000000 00501ec00a00 2300 322300000000180069 000000000000000000 0000"
+    },
+    "decoded": {
+      "A": {"mode": "M", "power_code": 37, "zoom": 50},
+      "B": {"mode": "TTL", "ttl_comp": 0.5, "zoom": 35},
+      "F": {"mode": "OFF"},
+      "1": {"mode": "M", "power_code": 0, "zoom": 24},
+      "3": {"mode": "M", "power_code": 80, "zoom": 105}
+    },
+    "target": {
+      "device_id": "v100s",
+      "meter_group": "D",
+      "options": {"tx_gr_scroll": true},
+      "occupied": [1, 2],
+      "config": {
+        "min_power": "1/256",
+        "max_power": "1/1",
+        "selected_groups": ["A", "B", "C", "D", "E", "F", "0", "1", "2", "3", "9"],
+        "groups_state": {
+          "A": {"mode": "OFF", "power": "1/4"},
+          "B": {"mode": "M", "power": "1/2"},
+          "D": {"mode": "TTL", "ttl_comp": -0.3},
+          "F": {"mode": "M", "power": "1/64"},
+          "0": {"mode": "M", "power": "1/8"},
+          "2": {"mode": "M", "power": "1/128"},
+          "9": {"mode": "M", "power": "1/32"}
+        }
+      }
+    },
+    "source_slot_on_target": "available",
+    "issues": {},
+    "select": ["3", "F", "B", "1"],
+    "slot": 4,
+    "expected_edits": {
+      "B": {"mode": "TTL", "ttl_comp": 0.5, "zoom": 35},
+      "F": {"mode": "OFF"},
+      "1": {"mode": "M", "power": "1/1", "power_tenths": 90, "zoom": 24},
+      "3": {"mode": "M", "power": "1/256", "power_tenths": 10, "zoom": 105}
+    }
+  }
+}

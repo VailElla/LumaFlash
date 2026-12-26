@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "OpenFlashMobileFlasher"
+rootProject.name = "LumaFlashFlasher"
 include(":app")

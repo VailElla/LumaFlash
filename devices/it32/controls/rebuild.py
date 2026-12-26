@@ -8,6 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
+DOCK = HERE.parents[1] / "it32/x5/host.h"
+if not DOCK.is_file():
+    raise FileNotFoundError(DOCK)
 MODULE = HERE.parents[2] / "keypatch/families/it32_panel_code.py"
 SITES = {
     "it32": (
@@ -23,7 +26,7 @@ SITES = {
         (0x0808A6D0, 0x0808ABCC),
     ),
 }
-FILES = ("rows.c", "control.c", "power.c", "radio.c")
+FILES = ("rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c")
 BANKS = ("power", "control", "radio", "rows")
 
 
@@ -31,9 +34,12 @@ def assembly(board, tmp):
     ld, elf = tmp / "sections.ld", tmp / "controls.elf"
     parts = ["SECTIONS {"]
     for name, (start, end) in reversed(list(zip(BANKS, SITES[board]))):
+        # Put the switch beside its callback, before placing the rest of
+        # digital.o in the smaller release bank on the R variant.
+        gate = {"control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
         parts.extend(
             [
-                f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) }}",
+                f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) {gate} }}",
                 f'ASSERT(SIZEOF(.{name})<=0x{end - start:x}, "budget for {name}")',
             ]
         )
@@ -112,7 +118,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    source = b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h"))
+    source = (
+        DOCK.read_bytes()
+        + (HERE.parents[1] / "shared/shutter/shutter.c").read_bytes()
+        + b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h", "echo_rx.h", "../../shared/manual_power.h"))
+    )
     lines = [
         '"""Generated iT32 controls only. See devices/it32/controls/rebuild.py."""',
         "",

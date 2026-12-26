@@ -15,13 +15,13 @@ struct Profile {
     u32 config, cursor, frame, glyph, menu, pack, unpack, reset, step;
     u32 erase, unlock, program, lock, settle, pages;
     u32 zoom, build, floor, last, ttl, brand, bias, bias_hs;
-    u32 ticks, begin, end, sync, sync_mask, group_mode, muted, shutter;
+    u32 ticks, begin, end, sync, sync_mask, group_mode, muted, shutter, multi;
 };
 #define P ((const struct Profile *)0x08018800u)
 _Static_assert(sizeof(*P) <= 128, "profile overflow");
 
 enum { TTL, M, OFF };
-enum { LINEAR = 1, LOW = 2, OD = 4, BOOST = 254, NONE = 255, READY = 0x73 };
+enum { READY = 0x73 };
 #define CFG(i) B(P->config + (i))
 #define MODE(i) B(P->config - 64 + (i))
 #define POWER(i) B(P->config - 48 + (i))
@@ -53,31 +53,23 @@ struct Reading {
 };
 struct State {
     u8 ready, flags, note, slot;
-    u16 hold;
-    u8 phase, reserved;
+    u16 reserved; /* preserve native hook offsets */
+    u8 phase, fired_once;
     u32 changed, staged;
     struct Reading draft, completed;
+    u16 target, last_target;
+    u32 fired;
+    u8 cycle;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
 _Static_assert(sizeof(struct State) <= 768, "SRAM exceeds reserved range");
 #define S ((volatile struct State *)0x20003000u)
 
-static void fill(volatile void *p, unsigned count, u8 value) {
-    volatile u8 *d = p;
-    while (count--) *d++ = value;
-}
-static unsigned enter(void) {
-    u32 previous;
-    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(previous) :: "memory");
-    return previous;
-}
-static void leave(unsigned previous) {
-    __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
-}
-static unsigned flags(void) {
-    return S->ready == READY ? S->flags & P->build : 0;
-}
+#define LF_CHECK_SEED 0x93
+#include "../../shared/trigger_preferences.h"
+#include "../../shared/manual_power.h"
+
 static int visible(unsigned i) {
     return i < 16 && (WIDE == 1 || (i >= 10 && i < 15));
 }
@@ -93,23 +85,22 @@ static unsigned maximum(void) {
     return P->floor < limit ? P->floor : limit;
 }
 static int allowed(unsigned value) {
-    return value == BOOST ? !!(flags() & OD) : value <= maximum();
+    return lf_in_range(value, maximum(), flags() & OD);
 }
 static void guard(void) {
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i)) continue;
-        if (MODE(i) != TTL && !allowed(POWER(i))) {
-            MODE(i) = OFF;
-            S->hold |= BIT(i);
+        if (MODE(i) == M) {
+            unsigned value = lf_manual(POWER(i), maximum(), flags() & OD);
+            if (value == NONE) MODE(i) = OFF;
+            else POWER(i) = value;
         } else if (MODE(i) == TTL && !metered(i)) {
             MODE(i) = OFF;
-        } else if (MODE(i) != OFF || allowed(POWER(i))) {
-            S->hold &= ~BIT(i);
         }
     }
 }
 static void forget(void) {
-    S->phase = S->completed.mask = S->draft.mask = 0;
+    S->cycle = S->phase = S->completed.mask = S->draft.mask = 0;
 }
 static void notify(unsigned note, unsigned slot) {
     S->note = note;
@@ -121,23 +112,12 @@ static void notify(unsigned note, unsigned slot) {
 
 /* Byte 3 is padding in the native header. Native pack also emits zeros
  * at 138 and 139. Neither field is consumed by the settings decoder. */
-static unsigned checksum(unsigned value) {
-    unsigned c = 0x93 ^ value;
-    for (unsigned j = 0; j < 8; ++j)
-        c = (c >> 1) ^ (c & 1 ? 0x8c : 0);
-    return c;
-}
-static void init(unsigned value) {
-    fill(S, offsetof(struct State, work), 0);
-    S->flags = value & P->build;
-    S->ready = READY;
-}
 void panel_pack(volatile u8 *dst, unsigned a, unsigned b) {
     FN(P->pack, void, volatile u8 *, unsigned, unsigned)(dst, a, b);
     if (S->ready == READY && dst[0] == 0x55 && dst[1] == 0xaa) {
         dst[3] = 0xd3;
-        dst[138] = 0x50 | flags();
-        dst[139] = checksum(dst[138]);
+        dst[138] = 0x50 | retained(S->flags);
+        dst[139] = preference_check(dst[138]);
     }
 }
 void panel_factory(volatile u8 *dst, unsigned a, unsigned b) {
@@ -152,7 +132,7 @@ void panel_boot(volatile u8 *src) {
     FN(P->unpack, void, volatile u8 *)(src);
     unsigned valid = src[0] == 0x55 && src[1] == 0xaa;
     unsigned known = valid && src[3] == 0xd3 && (src[138] & 0xf8) == 0x50 &&
-                     src[139] == checksum(src[138]);
+                     src[139] == preference_check(src[138]);
     init(known ? (src[138] & 7) : 0);
     if (valid) {
         /* The native unpacker copies bytes 118..119 to levels 0..1 and
@@ -236,11 +216,10 @@ void panel_banner(void) {
     guard();
     unsigned n = S->note;
     if (NOW - S->changed > 1400) S->note = n = 0;
-    if (!n && S->hold) n = HELD;
-    if (!n || n > HELD) return;
-    if (B(P->cursor - 2) == 1 && n == HELD) return;
+    if (!n || n > MANUAL_ONLY) return;
+    if (B(P->cursor - 2) == 1 && n == BAD_POWER) return;
     static const char *const label[] = {"", "SAVED", "LOADED", "EMPTY", "CHECK GROUP",
-                                       "SAVE ERROR", "RETRY TTL", "POWER HOLD"};
+                                       "SAVE ERROR", "RETRY TTL", "CHECK POWER", "M ONE ONLY"};
     fill((volatile void *)(P->frame + 16 * 144), 288, 0);
     text(17, 6, label[n]);
     if (n <= EMPTY && S->slot < 5) {
@@ -255,22 +234,42 @@ void panel_banner(void) {
 static unsigned context(void) {
     return B(P->sync) & P->sync_mask;
 }
+static unsigned target(void) {
+    return B(P->group_mode - 4) | (B(P->group_mode - 3) << 8);
+}
 static int current(const volatile struct Reading *r) {
-    return TCM && TCM == r->tcm && r->linear == (flags() & LINEAR) &&
-           !WIDE && context() == r->context;
+    return target() == (r == &S->draft ? S->target : S->last_target) &&
+           TCM && TCM == r->tcm && r->linear == (flags() & LINEAR) &&
+           !WIDE && (context() == r->context ||
+           /* The shot byte is cleared in the ISR epilogue. Idle is not
+            * a new front-curtain request. A named new mode still wins. */
+           (r == &S->completed && P->sync_mask == 16 && !B(P->sync)));
 }
 static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
     volatile struct Reading *p = &S->draft;
     if (group == 80 && key == 0xb3) {
-        forget();
-        if (origin < P->begin || origin >= P->end || v > 1 || !TCM || WIDE) return;
+        /* Preflash, TEST, cancel and incomplete camera transactions
+         * invalidate only the candidate, never a previous main. */
+        S->phase = p->mask = 0;
+        if (origin < P->begin || origin >= P->end || v > 1) return;
+        S->cycle = 1;
+        if (!TCM || WIDE) return;
         p->linear = flags() & LINEAR;
         p->tcm = TCM;
         p->sync = v;
         p->context = context();
-        p->mask = 0;
+        S->target = target();
         S->phase = 1;
         return;
+    }
+    if (group == 80 && key == 0xb4) {
+        if (v != 2) {
+            S->phase = 0;
+            if (S->cycle == 1 || S->cycle == 2) S->cycle = 3;
+        } else if (S->cycle == 1) {
+            S->staged = NOW;
+            S->cycle = 2;
+        }
     }
     if (S->phase != 1) return;
     if (group == 80 && key == 0xb4) {
@@ -285,24 +284,42 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
         p->mask |= BIT(i);
     }
 }
-void panel_fire(unsigned command, u32 origin) {
-    if (S->ready != READY || S->phase != 2) return;
-    /* Only the native hot-shoe paths. USB, TEST and wireless remote
-     * triggers can all emit identical D5 bytes. */
-    const volatile u32 *sites = (const volatile u32 *)P->shutter;
-    unsigned caller = origin - 0x08000005u;
-    int match = 0;
-    for (unsigned i = 0; i < 5; ++i)
-        if (sites[i] && sites[i] == caller) match = 1;
-    if (!match || (command != 9 && command != 0x19)) {
-        S->phase = 0;
-        return;
+/* The dedicated PE7 interrupt has already woken the board. The original
+ * low-level confirmation and assertion of the PC output remain downstream.
+ * A manual shutter must not consume a pending TTL conversion. */
+unsigned panel_shoe(unsigned digital) {
+    if (CFG(7) != 1) {
+        if (S->ready != READY || digital != 1) return 0;
+        if (S->cycle == 2 && NOW - S->staged > 250) S->cycle = 3;
+        /* F, O and L accept another PE7 edge even after they clear SHOT.
+         * Let the next preflash through. Only camera B3 starts a new main. */
+        unsigned shot = B(P->multi >> 16 | 0x20000000u);
+        return S->cycle == 3 && (shot & 15) != 8 ? 2 : 0;
     }
+    if (S->ready != READY || (W(0x48001010) & BIT(7))) return 2;
+    S->phase = 0;
+    if (S->fired_once && NOW - S->fired < 4) return 2;
+    if (CFG(5) || context() || (B((P->multi & 65535) | 0x20000000u) & 3) == 2) goto blocked;
+    unsigned active = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!visible(i) || MODE(i) == OFF) continue;
+        if (MODE(i) != M || !allowed(POWER(i))) goto blocked;
+        active = 1;
+    }
+    if (active) return 1;
+blocked:
+    notify(MANUAL_ONLY, NONE);
+    return 2;
+}
+static void commit_main(void) {
+    if (S->cycle == 2) S->cycle = 3;
+    if (S->phase != 2) return;
     S->phase = 0;
     volatile struct Reading *p = &S->draft;
     volatile struct Reading *r = &S->completed;
     if (NOW - S->staged > 250 || !current(p)) return;
-    r->mask = 0;
+    if (!current(r) || r->sync != p->sync) r->mask = 0;
+    S->last_target = S->target;
     r->linear = p->linear;
     r->context = p->context;
     r->sync = p->sync;
@@ -315,19 +332,46 @@ void panel_fire(unsigned command, u32 origin) {
         }
     }
 }
+void panel_fast(void) {
+    /* N and L release a preloaded one-byte FIFO with no D5 serializer. */
+    if (S->ready == READY && S->cycle == 2 && CFG(7) != 1) commit_main();
+}
+void panel_fire(unsigned command, u32 origin) {
+    if (CFG(7) == 1 && S->ready == READY) {
+        if (command == 9) {
+            S->fired_once = 1;
+            S->fired = NOW;
+        }
+        S->phase = 0;
+        return;
+    }
+    if (S->ready != READY) return;
+    /* S sends a separate HSS timing command before the camera main. */
+    if (command == 0x1a && origin == 0x08005aadu) return;
+    /* Only the native hot-shoe paths. USB, TEST and wireless remote
+     * triggers can all emit identical D5 bytes. */
+    const volatile u32 *sites = (const volatile u32 *)P->shutter;
+    unsigned caller = origin - 0x08000005u;
+    int match = 0;
+    for (unsigned i = 0; i < 5; ++i)
+        if (sites[i] && sites[i] == caller) match = 1;
+    if (!match || (command != 9 && command != 0x19)) {
+        S->phase = 0;
+        return;
+    }
+    commit_main();
+}
 unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
     /* Suppress even the linear header in the default standard mode. */
     if (key >= 0xe0 && key <= 0xe5 && !(flags() & LINEAR)) return 256;
     if (P->muted && (B(P->muted) == 1 || B(P->muted) == 2)) {
-        forget();
+        S->phase = 0;
         return v;
     }
-    if (key == 0xbc && v != NONE && !allowed(v)) {
-        if (S->ready == READY) {
-            if (group < 16) S->hold |= BIT(group);
-            notify(HELD, NONE);
-        }
-        return NONE;
+    if (key == 0xbc && v != NONE) {
+        if (group >= 16 && group != 80) return NONE;
+        v = lf_manual(v, maximum(), flags() & OD);
+        if (v == NONE && S->ready == READY) notify(BAD_POWER, NONE);
     }
     if (S->ready == READY) sample(group, key, v, origin);
     return v;
@@ -353,10 +397,11 @@ void panel_take(unsigned group) {
     }
     int value = level(r, r->value[i]);
     if (value < 0) value = 0;
-    if ((unsigned)value > maximum()) {
+    if (value > LF_LOWEST) {
         notify(RETRY, NONE);
         return;
     }
+    value = lf_manual(value, maximum(), 0);
     if (CFG(4) < 3) {
         unsigned tenths = value;
         unsigned whole = 0;

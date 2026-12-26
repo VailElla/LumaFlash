@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 DEST = HERE.parents[2] / "keypatch/families"
 BASE = 0x080A6100
 SOURCE = HERE / "panel.c"
+POWER = HERE / "../../shared/manual_power.h"
 
 
 def build(work, standalone):
@@ -71,7 +72,7 @@ SECTIONS {
         [
             '"""Generated from devices/v480s/controls/panel.c by rebuild.py."""',
             f"START = {BASE:#x}",
-            f'SOURCE_SHA256 = "{hashlib.sha256(SOURCE.read_bytes()).hexdigest()}"',
+            f'SOURCE_SHA256 = "{hashlib.sha256(SOURCE.read_bytes() + POWER.read_bytes()).hexdigest()}"',
             f'SHA256 = "{hashlib.sha256(data).hexdigest()}"',
             "ENTRIES = {",
             *(f'    "{name}": {va:#010x},' for name, va in entries.items()),

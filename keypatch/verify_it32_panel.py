@@ -173,7 +173,7 @@ def air(q):
     return f
 
 
-def send_compensation(q, lin=1):
+def send_compensation(q, lin=1, *, after=238):
     u = q.u
     d = q.d
     r = d == "it32r"
@@ -198,10 +198,12 @@ def send_compensation(q, lin=1):
         put(u, 0x1000FFC0 + i * 6, 0)
     put(u, 0x1000FF90, 0, 2)
     call = F + (0xA39D2 if r else 0x93DD0)
+    if after == 0:
+        put(u, R + 0xB27 + 2 * r, 2)
     for t in [200, 201, 235, 255, 330, 340]:
         put(u, R + 0x1104 - 4 * r, t, 4)
         if t == 201:
-            put(u, R + 0xB27 + 2 * r, 238)
+            put(u, R + 0xB27 + 2 * r, after)
         q.call(call)
     return bytes(f)
 
@@ -265,7 +267,7 @@ class Renderer(Board):
 class Panel(unittest.TestCase):
     def test_source(self):
         src = ROOT / "devices/it32/controls"
-        files = ("rows.c", "control.c", "power.c", "radio.c", "controls.h")
+        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h", "echo_rx.h", "../../shared/manual_power.h")
         self.assertEqual(
             SOURCE_SHA256,
             hashlib.sha256(b"".join((src / f).read_bytes() for f in files)).hexdigest(),
@@ -424,6 +426,10 @@ class Panel(unittest.TestCase):
                     put(u, point + 14, int(pressed))
                     q.call(F + 0x962EE, point)
 
+            for expected in (0xA5,0x5A):
+                sample(92, 15, 1)
+                sample(92, 15, 0)
+                self.assertEqual(get(u,R+0x1FDA0),expected)
             for x in (160, 260):
                 sample(x, 15, 1)
                 sample(x + 17, 15, 1)
@@ -442,7 +448,7 @@ class Panel(unittest.TestCase):
             # conditional increment/decrement before the new modulo.
             put(u, 0x40020010, 0xFFFFFFFF, 4)  # released, no button chord
             put(u, 0x40020810, 0xFFFFFFFF, 4)
-            for i in range(7):
+            for i in range(8):
                 for direction in (-1, 1):
                     put(u, focus, i)
                     if r:
@@ -451,7 +457,7 @@ class Panel(unittest.TestCase):
                         put(u, R + 0x94, direction & 0xFFFFFFFF, 4)
                         q.call(F + 0x9647E, 0, point)
                     self.assertEqual(
-                        get(u, focus), (i + direction) % 7, (d, i, direction)
+                        get(u, focus), (i + direction) % 8, (d, i, direction)
                     )
 
     def test_ttl_header(self):
@@ -483,7 +489,7 @@ class Panel(unittest.TestCase):
                 self.assertEqual(
                     [v for _, v in labels[1:4]],
                     [
-                        "TTL",
+                        "X5 OFF?",
                         "LOW ON" if i else "LOW OFF",
                         "OD ON" if i == 6 else "OD OFF",
                     ],
@@ -492,6 +498,33 @@ class Panel(unittest.TestCase):
                 for i in range(3):
                     (a, _), (b, _) = labels[i : i + 2]
                     self.assertLess(a[2], b[0])
+
+    def test_manual_range_preserves_all_sixteen_modes(self):
+        for d in panel.IMAGES:
+            for mount in (0, 1):
+                with self.subTest(device=d, mount=mount):
+                    q = cold(Board(d, pair(d)[1]), mount=mount + 1)
+                    stage(q, mount)
+                    u = q.u
+                    mode = R + 0xAFA + 2 * (d == "it32r")
+                    put(u, mode + mount + 2, 0)  # TTL
+                    put(u, mode + mount + 3, 2)  # OFF
+                    put(u, 0x1000FF22 + mount, 126)
+                    put(u, 0x1000FF23 + mount, 127)
+                    before = bytes(u.mem_read(mode, 5))
+                    if mount:
+                        put(u, 0x1000FF20, 97)  # local head
+                    choose = MODULES[d][0]["it_choose"]
+                    q.call(choose, 5)
+                    self.assertEqual(u.mem_read(0x1000FF20 + mount, 4), bytes([70, 254, 126, 127]))
+                    self.assertEqual(get(u, 0x1000FFA1), 70)
+                    q.call(choose, 6)
+                    self.assertEqual(u.mem_read(0x1000FF20 + mount, 4), bytes([70, 0, 126, 127]))
+                    self.assertEqual(get(u, 0x1000FFB7), 0)
+                    self.assertEqual(u.mem_read(mode, 5), before)
+                    self.assertEqual(u.mem_read(0x1000FFA0, 24)[::2], bytes([1] * 12))
+                    if mount:
+                        self.assertEqual(get(u, 0x1000FF20), 97)
 
     def test_adjust_and_display(self):
         for d in panel.IMAGES:
@@ -578,9 +611,11 @@ class Panel(unittest.TestCase):
                     for command, v in [
                         (188, v) for v in (0, 70, 80, 83, 100, 130, 131, 171, 254, 255)
                     ] + [(185, 211), (229, 136), (230, 27)]:
-                        limited = command == 188 and not (
-                            v <= 70 or (low and v <= 130) or (od and v == 254)
-                        )
+                        want = v
+                        if command == 188:
+                            want = min(v, 130 if low else 70) if v <= 130 else 255
+                            if v == 254:
+                                want = 254 if od else 0
                         for fn in (
                             0x30B40 if r else 0x30B48,
                             0x30BB0 if r else 0x30BBC,
@@ -595,7 +630,7 @@ class Panel(unittest.TestCase):
                                         169,
                                         10,
                                         command,
-                                        255 if limited else v,
+                                        want,
                                         53,
                                         59,
                                     ]
@@ -654,6 +689,66 @@ class Panel(unittest.TestCase):
                     self.assertNotEqual(loadslot(q, 0), 0)
                     self.assertEqual(get(u, 0x1000FF20 + mount), 45)
                     self.assertFalse(f)
+
+    def test_zoom_uses_all_sixteen_host_rows_after_restore(self):
+        # The host's B2 scheduler uses the extended row bank. The X5 D0
+        # power message contains only the first four rows.
+        zoom = 0x1000FD80
+        stops = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
+        values = bytes(1 + i % 9 for i in range(16))
+        for d in panel.IMAGES:
+            r = d == "it32r"
+            for mount in (0, 1):
+                with self.subTest(device=d, offset=mount):
+                    image = pair(d)[1]
+                    q = cold(Board(d, image), mount=mount + 1)
+                    stage(q, mount)
+                    q.u.mem_write(zoom, values)
+                    put(q.u, zoom + 32, 0xFFFF, 2)
+                    self.assertEqual(save(q, 0, 2), 0)
+                    q = cold(Board(d, image), sector(q), mount + 1)
+                    stage(q, mount)
+                    u = q.u
+                    clock = 65524
+                    q.stub(0x08053384 if r else 0x080533FC, lambda *_: clock)
+                    wire = air(q)
+                    u.mem_write(zoom, bytes(34))
+                    self.assertEqual(loadslot(q, 0), 0)
+                    self.assertEqual(u.mem_read(zoom, 16), values)
+                    self.assertEqual(get(u, zoom + 32, 2), 0xFFFF)
+
+                    def poll(ticks):
+                        nonlocal clock
+                        for _ in range(ticks):
+                            clock = (clock + 10) & 0xFFFF
+                            q.call(0x08077608 if r else 0x080A3692)
+
+                    def packet(i, mm):
+                        return bytes((127, 169, (10 + i) & 15, 178, mm, 53, 59))
+
+                    put(u, R + 0xA5, 128)
+                    poll(4)
+                    self.assertFalse(wire)
+                    put(u, R + 0xA5, 0)
+                    poll(40)
+                    expected = b"".join(packet(i, stops[v]) for i, v in enumerate(values))
+                    self.assertEqual(bytes(wire), expected)
+                    wire.clear()
+                    poll(4)
+                    self.assertFalse(wire)
+                    # The OFF numeric row drops out even with a pending edit.
+                    put(u, 0x1000FFB6, 2)
+                    put(u, zoom + 15, 9)
+                    poll(4)
+                    self.assertFalse(wire)
+                    put(u, 0x1000FFB6, 1)
+                    poll(4)
+                    self.assertEqual(bytes(wire), packet(15, 200))
+                    wire.clear()
+                    put(u, R + 0x9F7, 50)
+                    put(u, zoom + 15, 0)
+                    poll(4)
+                    self.assertEqual(bytes(wire), packet(15, 50))
 
     def test_every_field_selection(self):
         for d in panel.IMAGES:

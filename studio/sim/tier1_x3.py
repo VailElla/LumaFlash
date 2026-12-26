@@ -462,6 +462,7 @@ class X3Tier1Node(BaseSimNode):
     def perform_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         act = str(action or "").strip().lower()
         p = dict(params or {})
+        self._check_radio_action(act, p)
         with self._lock:
             if act == "touch_key_mode":
                 want_on = (not self.key_enabled) if "enabled" not in p else bool(p["enabled"])

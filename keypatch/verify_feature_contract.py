@@ -76,6 +76,39 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(row["kind"], "trigger")
             self.assertEqual(row["options"][0]["description"], "说明")
 
+    def test_feature_matrix_and_panel_evidence(self):
+        from scripts.feature_matrix import rows
+        codes = {f"{prefix}{n:02}" for prefix in "ABC" for n in range(1, 15)}
+        matrix = list(rows())
+        self.assertEqual(len(matrix), len(self.targets) * len(codes))
+        self.assertEqual({(r["目标 ID"], r["功能码"]) for r in matrix},
+                         set(itertools.product(self.targets, codes)))
+        self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.STUDIO)
+        self.assertEqual(sum(len(group) for group, *_ in catalog.PREFERENCE_ADAPTERS), len(catalog.PREFERENCE))
+        for did, dev in self.targets.items():
+            caps = config.project(dev)["capabilities"]
+            self.assertEqual(set(caps["assessments"]), codes)
+            self.assertTrue(set(caps["controls"]) <= codes)
+            self.assertTrue(set(caps["unverified"]).isdisjoint(caps["controls"]))
+            radio = caps["radio"]
+            self.assertEqual(radio["touch_hardware"], did in catalog.TOUCH)
+            self.assertEqual(radio["touch_switch"] is not None, "touch_ui" in common.normalize_options(dev))
+            self.assertEqual(bool(radio["preference_adapter"]), bool(caps["ttl_menu"]))
+            self.assertEqual(radio["persistence"], dev["usage"]["persistence"])
+            self.assertEqual(radio["ar_selectable"], "anti_replay" in common.normalize_options(dev))
+            for code, control in caps["controls"].items():
+                self.assertNotEqual(caps["assessments"][code], "不适用", (did, code))
+                self.assertTrue(set(control["requires"]) <= common.normalize_options(dev).keys())
+            if did in catalog.G1_RELAY:
+                self.assertEqual(radio["ar"], "physical_only")
+                self.assertTrue(caps["controls"]["A13"]["limitation"])
+        self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "alias")
+        self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "absent")
+        p = config.project(self.targets["p2400"])["capabilities"]
+        self.assertEqual(p["manual_outputs"], ["ChA", "ChB"])
+        self.assertEqual(p["shared_budget_ws"], 2400)
+        self.assertTrue(all(p["assessments"][k] == "不适用" for k in ("A01", "A02", "A03", "A04", "A05", "A14")))
+
     def test_shoot_menu_is_independent_of_the_numbered_slot(self):
         slots = set()
         for did in catalog.TX:
@@ -90,6 +123,48 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(off["B02"]["state"], "disabled")
                 self.assertEqual(off["B01"], controls["B01"])
         self.assertEqual(catalog.TX - slots, {"it32r"})
+
+    def test_camera_inputs_and_shoot_modes(self):
+        self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
+        self.assertEqual(len(catalog.CENTER_INPUT), 98)
+        self.assertEqual(len(catalog.APP_SHOOT), 38)
+        for did, info in self.targets.items():
+            caps = config.project(info)["capabilities"]
+            self.assertEqual("B07" in caps["controls"], did in catalog.TX)
+            self.assertEqual("B13" in caps["controls"], did in catalog.TX)
+            self.assertEqual(caps["center_input"], catalog.CENTER_INPUT.get(did))
+            self.assertEqual("APP" in caps["shoot_modes"], did in catalog.APP_SHOOT)
+        for enabled in (True,False):
+            caps = config.project(self.targets["it30pros"], {"tx_gr_scroll": enabled})["capabilities"]
+            self.assertTrue(caps["center_input"])
+        legacy = config.project(self.targets["x3pros"], {"mode": "id99"})["capabilities"]
+        self.assertEqual(legacy["center_input"], catalog.CENTER_INPUT["x3pros"])
+        self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
+        self.assertFalse(legacy["linear_tx"] or legacy["radio"]["tx_slot"])
+
+    def test_exposure_paths_and_build_choices(self):
+        from families import shutter, xpro_meter
+
+        heads = set(shutter.SITES) | set(shutter.COMPACT) | catalog.X5
+        groups = catalog.X3 | catalog.X3_PRO | catalog.XPRO_II | catalog.IT30 | catalog.V100
+        banks = set(xpro_meter.METER)
+        self.assertEqual((len(heads), len(groups), len(banks)), (20, 28, 6))
+        for did, info in self.targets.items():
+            caps = config.project(info)["capabilities"]
+            self.assertEqual(caps["tcm"]["local"], did in heads)
+            self.assertEqual(caps["tcm"]["groups"],
+                             "bank" if did in banks else "individual" if did in groups else None)
+            self.assertEqual(caps["fec_echo"], "E6" if did in catalog.X5 else None)
+            self.assertEqual("A14" in caps["controls"], did in heads | groups | banks)
+            self.assertEqual("A05" in caps["controls"], did in groups | banks)
+            self.assertEqual("B14" in caps["controls"], did in catalog.X5)
+            if did in catalog.IT30 | catalog.V100:
+                native = config.project(info, {"tx_gr_scroll": False})["capabilities"]
+                self.assertEqual(native["tcm"], {"local": True, "groups": None})
+                self.assertEqual(native["controls"]["A05"]["state"], "disabled")
+        wz = config.project(self.targets["it32_wz"], {"native_ttl": False})["capabilities"]
+        self.assertIsNone(wz["fec_echo"])
+        self.assertEqual(wz["controls"]["B14"]["state"], "disabled")
 
     def test_panel_paths(self):
         from families import compact_preferences, segment_panel
@@ -143,7 +218,7 @@ class CatalogTest(unittest.TestCase):
         from verify_ttl_matrix import rows
 
         inventory = rows()
-        self.assertEqual(set(target_identity.TARGETS), set(self.targets) - {"p2400"})
+        self.assertEqual(set(target_identity.TARGETS), set(self.targets))
         for did in target_identity.TARGETS:
             raw = self.targets[did]
             identity = config.project(raw)["identity"]
@@ -165,6 +240,93 @@ class CatalogTest(unittest.TestCase):
         self.assertFalse(wrong["identity"]["matched"])
         self.assertFalse(wrong["capabilities"]["ttl_menu"])
         self.assertEqual(config.project(self.targets["x3pros"])["identity"]["input_version"], "V1.11")
+
+    def test_unreviewed_build_keeps_options_without_guessing_menus(self):
+        import target_identity
+        for did, dev in self.targets.items():
+            ext = ".bin" if dev["image"].endswith(".fri") else ".fri"
+            for change, reason in (({"sha256": "0" * 64}, "digest_mismatch"),
+                                  ({"image": "wrong" + ext}, "generation_mismatch"),
+                                  ({"board": "wrong"}, "variant_mismatch")):
+                row = config.project({**dev, **change})
+                identity, caps = row["identity"], row["capabilities"]
+                self.assertEqual(identity["reason"], reason, did)
+                self.assertTrue(identity["registered"])
+                self.assertFalse(identity["matched"] or identity["components"])
+                self.assertFalse(any(caps[k] for k in ("panel", "presets", "preset_capacity",
+                                                       "controls", "ttl_menu", "touch")))
+                self.assertFalse(row.get("usage") or row["power"])
+                self.assertEqual(common.normalize_options(dev), common.normalize_options(row))
+        with patch.dict(target_identity.TARGETS):
+            del target_identity.TARGETS["p2400"]
+            row = config.project(self.targets["p2400"])
+            self.assertEqual(row["identity"]["reason"], "unreviewed")
+            self.assertFalse(row["capabilities"]["receiver"])
+        row = config.project(dict(self.targets["it32"], id="it32_other"))
+        self.assertEqual(row["identity"]["reason"], "unregistered")
+        self.assertFalse(row["identity"]["registered"])
+
+    def test_component_host_slot_and_mount_are_independent(self):
+        import target_identity
+        import ttl_groups
+        for did in catalog.X5:
+            identity = target_identity.identify(self.targets[did])
+            components = identity["components"]
+            self.assertEqual(sum(p["mount"] == "C" for p in components), 2)
+            for part in components:
+                digest = part["sha256"]
+                self.assertEqual(target_identity.resolve_component(identity, digest), part)
+                self.assertEqual(part["host"], did)
+                for field in ("input_sha256", "input_version", "board", "generation", "mount"):
+                    stale = dict(identity, **{field: "incorrect"})
+                    self.assertIsNone(target_identity.resolve_component(stale, digest))
+                    self.assertIsNone(ttl_groups.limits(stale, "standard", "FRONT", component_sha256=digest))
+            other = self.targets["it32r" if did != "it32r" else "it32"]
+            wrong = target_identity.identify(other)["components"][0]["sha256"]
+            self.assertIsNone(target_identity.resolve_component(identity, wrong))
+
+    def test_file_replacement_invalidates_projection_and_cached_images(self):
+        from hashlib import sha256
+        from studio import server
+        from studio.sim.firmware_store import FirmwareStore
+        for did, dev in self.targets.items():
+            bad = {"present": True, "sha256": "0" * 64, "matches": False}
+            row = config.project(dict(dev, firmware=bad))
+            self.assertEqual(row["identity"]["reason"], "file_mismatch", did)
+            self.assertEqual(row["capabilities"]["controls"], {})
+            self.assertEqual(row["capabilities"]["assessments"], {})
+            self.assertEqual(row["power"], {})
+            self.assertFalse(server._build_feature_summary(did, row["kind"], row)["added_features"])
+            self.assertFalse(any(catalog.simulator_controls(did, row["capabilities"]).values()))
+            self.assertEqual(config.power_change(row, "512")["patch"], {})
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "test.bin"
+            path.write_bytes(b"good")
+            info = {"id": "test", "image": str(path), "sha256": sha256(b"good").hexdigest()}
+            mod = SimpleNamespace(DEVICE=info, apply=lambda data, key: (data + b"!", []))
+            store = FirmwareStore()
+            with patch.object(store, "get_module", return_value=mod):
+                self.assertEqual(store.get_image("test")[0], b"good!")
+                old = path.stat()
+                path.write_bytes(b"oops")
+                os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+                with self.assertRaisesRegex(ValueError, "摘要"):
+                    store.get_image("test")
+                info["sha256"] = sha256(b"oops").hexdigest()
+                self.assertEqual(store.get_image("test")[0], b"oops!")
+                path.unlink()
+                self.assertIsNone(store.get_image("test")[0])
+
+    def test_p2400_is_manual_and_rear_group_limits_share_front(self):
+        row = config.project(self.targets["p2400"])
+        self.assertEqual(row["identity"]["input_version"], "V2.7")
+        self.assertEqual(row["identity"]["generation"], "G3")
+        self.assertTrue(row["capabilities"]["receiver"])
+        self.assertFalse(row["capabilities"]["ttl_rx"] or row["capabilities"]["ttl_menu"])
+        for did in catalog.TX:
+            for pair in config.project(self.targets[did])["capabilities"]["ttl_profiles"].values():
+                for limits in pair.values():
+                    self.assertEqual(limits["FRONT"], limits["REAR"])
 
     def test_conditional_pages_without_changing_requested_options(self):
         overrides = {"mode": "id99", "native_ttl": True, "touch_ui": True}
@@ -288,8 +450,21 @@ class CatalogTest(unittest.TestCase):
 import sys, json
 sys.path.insert(0, sys.argv[1])
 import mobile_studio_api as app
+from flasher import auto_match, usb_transport
+assert {v[0] for v in usb_transport.KNOWN_TARGETS.values()} == {'G1', 'G2', 'G3'}
+assert not hasattr(usb_transport, 'open_device_transport')
+try:
+    with usb_transport.usb_step('probe'):
+        raise AssertionError('Mobile Python must not perform USB transfers')
+except usb_transport.TransportError:
+    pass
 rows = json.loads(app.list_devices_json())
 for d in rows:
+    assert auto_match.infer_catalog_protocol(d) == d['protocol'], d['id']
+    result = json.loads(app.preview_options_json(d['id'], '{}'))
+    assert result['saved'] == {} and result['states'] == d['option_states']
+    assert result['capabilities'] == d['capabilities']
+    assert json.loads(app.preview_options_json(d['id'], json.dumps({'profile': result['profile']}))) == result
     for axis in ('min_power', 'max_power'):
         for val, case in d['power'][axis].items():
             patch = app.map_unified_power_json(d['id'], **{axis:val})
@@ -302,7 +477,7 @@ print(json.dumps(rows))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
                 desk = config.project(self.targets[row["id"]])
-                for k in ("role", "kind", "identity", "capabilities", "power"):
+                for k in ("role", "kind", "identity", "capabilities", "power", "option_states"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))
                 for o, m in zip(desk["options"], row["options"], strict=True):
                     for k in ("id", "description", "default"):

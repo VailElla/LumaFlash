@@ -14,7 +14,7 @@ F = 0x08000000
 R = 0x20000000
 BASE = F + 0x3000
 LIMIT = F + 0x1E000
-SIZE = 768
+SIZE = 832
 FLAGS = ("anti_replay", "unlock_512", "unlock_1024", "overdrive_11", "ui_redesign")
 
 

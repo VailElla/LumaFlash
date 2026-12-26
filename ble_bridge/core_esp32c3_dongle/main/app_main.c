@@ -381,39 +381,31 @@ static void uart_x3_rx_task(void *param) {
     (void)param;
     x3p_uart_parser_t parser;
     x3p_uart_parser_init(&parser, X3P_ROLE_COPROCESSOR);
-    uint8_t rx_buf[64];
+    uint8_t byte;
     x3p_frame_t frame;
 
     while (true) {
-        int n = uart_read_bytes(X3_UART_PORT, rx_buf, sizeof(rx_buf), pdMS_TO_TICKS(15));
-        if (n <= 0) {
+        /* A 15 ms bulk read could collapse three valid 5 ms BA steps. */
+        if (uart_read_bytes(X3_UART_PORT, &byte, 1, pdMS_TO_TICKS(15)) != 1) {
             continue;
         }
 
+        bool ready = x3p_uart_parser_feed_byte(&parser, byte, &frame);
         xSemaphoreTake(s_stats_mux, portMAX_DELAY);
-        s_uart_stats.rx_bytes += (uint32_t)n;
-        xSemaphoreGive(s_stats_mux);
-
-        for (int i = 0; i < n; ++i) {
-            uint32_t prev_crc = parser.crc_errors;
-            if (x3p_uart_parser_feed_byte(&parser, rx_buf[i], &frame)) {
-                xSemaphoreTake(s_stats_mux, portMAX_DELAY);
-                s_uart_stats.rx_frames++;
-                s_uart_stats.last_rx_ms = esp_timer_get_time() / 1000LL;
-                if (!frame.is_ack && frame.cmd == X3P_CMD_TELEMETRY_STATUS) {
-                    if (x3p_decode_b9_telemetry(frame.payload, frame.len, &s_uart_stats.last_b9)) {
-                        s_uart_stats.has_b9 = true;
-                    }
-                }
-                xSemaphoreGive(s_stats_mux);
-
-                ble_engine_handle_x3_frame(&frame);
-            } else if (parser.crc_errors != prev_crc) {
-                xSemaphoreTake(s_stats_mux, portMAX_DELAY);
-                s_uart_stats.crc_errors = parser.crc_errors;
-                xSemaphoreGive(s_stats_mux);
+        s_uart_stats.rx_bytes++;
+        for (; ready; ready = x3p_uart_parser_drain(&parser, &frame)) {
+            s_uart_stats.rx_frames++;
+            s_uart_stats.last_rx_ms = esp_timer_get_time() / 1000LL;
+            if (!frame.is_ack && frame.cmd == X3P_CMD_TELEMETRY_STATUS &&
+                x3p_decode_b9_telemetry(frame.payload, frame.len, &s_uart_stats.last_b9)) {
+                s_uart_stats.has_b9 = true;
             }
+            xSemaphoreGive(s_stats_mux);
+            ble_engine_handle_x3_frame(&frame);
+            xSemaphoreTake(s_stats_mux, portMAX_DELAY);
         }
+        s_uart_stats.crc_errors = parser.crc_errors;
+        xSemaphoreGive(s_stats_mux);
     }
 }
 
@@ -724,18 +716,19 @@ static void usb_cli_task(void *param) {
 
             if (in_bin_frame) {
                 bin_last_ms = now_ms;
-                uint32_t prev_err = bin_parser.crc_errors + bin_parser.invalid_bytes;
-                if (x3p_uart_parser_feed_byte(&bin_parser, b, &bin_frame)) {
-                    in_bin_frame = false;
-                    ble_engine_handle_host_cmd_frame(&bin_frame, false, true);
+                bool ready = x3p_uart_parser_feed_byte(&bin_parser, b, &bin_frame);
+                for (; ready; ready = x3p_uart_parser_drain(&bin_parser, &bin_frame)) {
+                    x3_uart_stats_t stats = {0};
+                    dongle_get_uart_stats(&stats);
+                    bool bridge = dongle_get_mode() == DONGLE_MODE_X3_TYPEC || stats.x3_online;
+                    if (!ble_engine_handle_host_cmd_frame(&bin_frame, false, bridge)) continue;
                     uint8_t ack[2];
                     size_t an = x3p_uart_encode_ack(bin_frame.cmd, ack, sizeof(ack));
                     if (an > 0U) {
                         usb_serial_jtag_write_bytes(ack, an, pdMS_TO_TICKS(30));
                     }
-                } else if ((bin_parser.crc_errors + bin_parser.invalid_bytes) != prev_err) {
-                    in_bin_frame = false;
                 }
+                in_bin_frame = bin_parser.pos != 0;
                 continue;
             }
 

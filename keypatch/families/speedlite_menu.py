@@ -1,8 +1,8 @@
 """Independent protocol and remote power choices on 168 x 96 speedlights.
 
 All font bytes are obtained at build time from the device's own pinned input.
-Only the existing two-page draw routines are replaced. No external font,
-additional RAM buffer, extra settings page or change to payload size.
+The replaced renderer bodies hold the center contact selector. The existing
+record, framebuffer and payload size are retained.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import struct
 
-from . import speedlite_menu_code as blob
+from . import speedlite_contact, speedlite_icons, speedlite_menu_code as blob, speedlite_sync
 from .dot_font import LABEL_EXTRAS, menu_label, pack_columns
 
 BASE = 0x08003000
@@ -27,7 +27,7 @@ def word(rom, va):
 def pack_font(table):
     if len(table) != FONT_LENGTH or hashlib.sha256(table).hexdigest() != FONT_SHA256:
         raise ValueError("Unexpected 168x96 font bank")
-    return pack_columns(table + LABEL_EXTRAS, [17] * 79 + [33] * 42 + [17, 17])
+    return pack_columns(table + LABEL_EXTRAS, [17] * 79 + [33] * 42 + [17, 17], overlap=True)
 
 
 def _text(s, n):
@@ -40,6 +40,7 @@ def rows(mask):
         (RX, "TTL RX", "AUTO", "STD"),
         (LOW, "LOW", "OFF", "ON"),
         (OD, "OD", "OFF", "ON"),
+        (speedlite_contact.CENTER, "CENTER", "OFF", "ON"),
     ):
         if mask & bit:
             yield bytes([bit]) + _text(title, 7) + _text(off, 4) + _text(on, 4)
@@ -62,7 +63,14 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     data, dict_off = pack_font(raw(font, FONT_LENGTH))
     if hashlib.sha256(blob.CODE).hexdigest() != blob.SHA256:
         raise ValueError("Speedlight menu digest mismatch")
-    code = bytearray(blob.CODE)
+    mask |= speedlite_contact.CENTER
+    code, patches = speedlite_contact.bind(rom, spec, ext, start, draw_sites(spec, ext), bl)
+    icons, slots = speedlite_icons.share(rom, dm["fb_addr"])
+    patches.extend(icons)
+    variable, reserve = speedlite_icons.share_variable(rom, dm["fb_addr"])
+    patches.extend(variable)
+    patches.extend(speedlite_sync.retire(rom, spec, ext, reserve, start, code, bl))
+    patches.extend(speedlite_sync.bind(rom, spec, ext, slots, bl))
     loc = {name: start + v for name, v in blob.OFFSETS.items()}
     packed = start + len(code)
     if packed + len(data) > font + FONT_LENGTH:
@@ -87,7 +95,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     tx = ext["rf_tx_a9"]
     first = ext["opt_idx"] + 2
     policy = {
-        "screen": dm["fb_addr"],
         "fb": dm["fb_addr"],
         "font": packed,
         "dict": packed + dict_off,
@@ -97,8 +104,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         "maxima": spec["cfn_max_table_addr"],
         "first": first,
         "count": len(controls),
-        "flags": flags,
-        "live": flags,
         "telemetry": 0x200000FA,
         "delta": 14 - ext["opt_idx"],
         "fifo": word(rom, tx + 28),
@@ -112,11 +117,8 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         raise ValueError("Unexpected TX cache pointer")
     cache = word(rom, ((st + 4) & ~3) + 4 * raw(st, 1)[0]) + ext["tx_cache_off"]
     policy.update(
-        status_modes=ext["sa_gmode"],
-        status_values=ext["sa_gpwr"],
         cache=cache,
         slots=4 if ext["is_canon"] else 3,
-        out=0x200000FC,
         role=spec["cfn_idx_ram"] + 1,
         user=flags,
         adjust=dm["step_start"] | 1,
@@ -124,6 +126,16 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         values=ext["sa_gpwr"],
         all=ext["step_all"] | 1,
     )
+    # Encode the short numeric operands in the instructions themselves.
+    # Share the pointers used by the menu, receiver and dial paths.
+    for key, regs in (("visible", (0,)), ("slots", (0, 1)), ("first", (2, 2)),
+                      ("count", (5, 0, 2)), ("delta", (5, 5)), ("features", (3, 3))):
+        value = policy.pop(key)
+        if not 0 <= value <= 255:
+            raise ValueError(f"Unexpected menu operand {key}: {value}")
+        for i, reg in enumerate(regs):
+            off = blob.OFFSETS[f"op_{key}{i}"]
+            struct.pack_into("<H", code, off, 0x2000 | reg << 8 | value)
     for name, value in policy.items():
         struct.pack_into("<I", code, blob.OFFSETS["cfg_" + name], value)
     off = blob.OFFSETS["cfg_rows"]
@@ -148,8 +160,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         raise ValueError("Unexpected TX or menu site")
     if raw(ext["cfn_entry"] + 4, 2) != b"\x8b\xb0":
         raise ValueError("Unexpected menu frame")
-    patches = []
-
     def put(addr, bs, description):
         patches.append((addr, raw(addr, len(bs)), bytes(bs), description))
 

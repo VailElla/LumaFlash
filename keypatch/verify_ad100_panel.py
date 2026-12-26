@@ -82,6 +82,8 @@ class Panel(unittest.TestCase):
     def test_source_and_combinations(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "devices/ad100/controls/panel.S").read_bytes() + (
+            root / "keypatch/families/studio_window.inc"
+        ).read_bytes() + (
             root / "keypatch/families/studio_receiver.inc"
         ).read_bytes()
         self.assertEqual(hashlib.sha256(source).hexdigest(), panel.asm.SOURCE_SHA256)

@@ -8,6 +8,9 @@ import textwrap
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+DOCK = HERE.parents[1] / "it32/x5/host.h"
+if not DOCK.is_file():
+    raise FileNotFoundError(DOCK)
 MODULE = HERE.parents[2] / "keypatch/families/it32_wz_code.py"
 START, END = 0x080A6800, 0x080AC000
 
@@ -40,7 +43,10 @@ def compile_panel(tmp):
             "-Wl,--build-id=none",
             "-T",
             ld,
+            "-DWZ=1",
+            "-DR_MODEL=0",
             HERE / "controls.c",
+            DOCK.with_name("digital.c"),
             "-o",
             elf,
         ],
@@ -56,9 +62,14 @@ def compile_panel(tmp):
     code = binary.read_bytes()
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid iT32 WZ section")
-    source = "".join(
-        (HERE / f).read_text(encoding="utf-8")
-        for f in ("controls.c", "screen.h", "power.h", "echo.h")
+    source = (
+        DOCK.read_text(encoding="utf-8")
+        + DOCK.with_name("digital.c").read_text()
+        + (HERE.parents[1] / "shared/shutter/shutter.c").read_text()
+        + "".join(
+            (HERE / f).read_text(encoding="utf-8")
+            for f in ("controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h", "../../shared/manual_power.h")
+        )
     )
     return "\n".join(
         [

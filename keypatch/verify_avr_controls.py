@@ -191,7 +191,7 @@ class G1Controls(unittest.TestCase):
             )
             self.assertEqual(
                 [r[0] for r in panel.rows(mask)],
-                [bit for bit in (1, 2, 4, 8) if bit & mask],
+                [bit for bit in (1, 2, 4, 8) if bit & mask] + [16],
             )
 
     def test_overlay_and_restore(self):
@@ -242,7 +242,7 @@ class G1Controls(unittest.TestCase):
                     self.assertEqual(b.page(idx), before)
                     if bit in (4, 8):
                         b.r[b.state + 1] = bit
-                        self.assertNotIn(b.page(idx), (before, after))
+                        self.assertEqual(b.page(idx), before)
                         b.r[b.state + 1] = 0
                 # Previously last native extension is SHT.
                 shot = shoot_avr.flag(b.s, bool(mask & 16))
@@ -256,7 +256,7 @@ class G1Controls(unittest.TestCase):
                 b = Bench(d)
                 b.journal = {(1, 0): 1, (1, 1): 13, (1, 3): 1}
                 self.assertEqual(b.storage("load"), 0)
-                for mask in range(16):
+                for mask in range(32):
                     b.r[b.state] = mask
                     b.storage("save")
                     valid = dict(b.journal)
@@ -304,8 +304,8 @@ class G1Controls(unittest.TestCase):
                             )
                     self.assertEqual(b.r[gate], 1)
                     b.r[b.state] = 0
-                    self.assertEqual(b.send(ix - first, 188, 0)[0][3], 255)
-                    self.assertEqual(b.r[b.state + 1], 8)
+                    self.assertEqual(b.send(ix - first, 188, 0)[0][3], 0)
+                    self.assertEqual(b.r[b.state + 1], 0)
                     b.r[b.state] = 8
                     self.assertEqual(b.dial(ix, False), 0)
                     self.assertEqual(b.r[b.state + 1], 0)
@@ -323,16 +323,72 @@ class G1Controls(unittest.TestCase):
                 self.assertEqual(b.dial(0, True, False), 0)
                 self.assertEqual(b.r[gate], 1)
 
+    def test_range_switch_active_rows_only(self):
+        for d in NAMES:
+            b = Bench(d)
+            g = b.e["gr_ram"]
+            r = b.r
+            unit = 8 if b.p["is_8ev"] else 6
+            power = b.p["pwr_arr"] + b.off
+            display = b.p["disp_arr"] + b.off
+            od = b.state + 2 + b.off
+            if b.off:
+                enable, modes, _ = shoot_avr._GROUPS[d]
+                r[enable : enable + 3] = bytes([1, 1, 0])
+            else:
+                r[g + 1] = 1
+                modes = g - 5
+            r[modes : modes + b.count] = bytes([1, 0, 2, 1, 1][:b.count])
+            r[b.p["od11_flag"]] = 1
+            r[power - 1] = 101
+            for role in (0, 4, 3):
+                with self.subTest(d=d, role=role):
+                    r[b.e["wireless_ram"]] = role
+                    r[b.state] = 15
+                    ticks = [unit * 10, unit * 10, unit * 10, 255, unit * 9 + 1]
+                    for addr in (power, display):
+                        r[addr : addr + b.count] = bytes(ticks[:b.count])
+                    r[od : od + b.count] = bytes([1] * b.count)
+                    self.assertEqual(b.edit(b.first + 2), 11)
+                    if role == 3:
+                        ticks[0] = 7 * unit
+                    for addr in (power, display):
+                        self.assertEqual(r[addr : addr + b.count], bytes(ticks[:b.count]))
+                    self.assertEqual(r[od : od + b.count], bytes([1] * b.count))
+                    self.assertEqual(b.edit(b.first + 3, True), 3)
+                    self.assertEqual(r[od], int(role != 3))
+                    self.assertEqual(r[od + 1 : od + 3], b"\x01\x01")
+                    self.assertEqual(r[power - 1], 101)
+                    self.assertEqual(r[b.p["od11_flag"]], 1)
+                    self.assertFalse(b.events)
+                    b.edit(b.first + 2)
+                    self.assertEqual(r[power], ticks[0])
+            r[power] = unit * 10
+            self.assertEqual(b.storage("load"), 0)
+            self.assertEqual(r[power], unit * 7)
+            self.assertEqual(r[display], unit * 7)
+            if not b.off:
+                r[b.state] = 4
+                r[g + 1] = 0
+                r[g + 8] = 1
+                r[power : power + 5] = bytes([10 * unit] * 5)
+                b.edit(b.first + 2)
+                self.assertEqual(r[power : power + 5], bytes([7 * unit] * 3 + [10 * unit] * 2))
+
     def test_lcd_od_isolation(self):
         for d in NAMES:
             with self.subTest(device=d):
                 b = Bench(d)
+                b.r[b.state] = 8
                 normal = b.small(b.off, 0, 0)
                 elevated = b.small(b.off, 1, 0)
                 self.assertNotEqual(normal, elevated)
                 self.assertEqual(b.small(b.off + 1, 0, 1), normal)
                 self.assertEqual(b.small(b.off + 1, 1, 1), elevated)
                 self.assertEqual(b.small(b.off, 0, 1), normal)
+                b.r[b.state] = 0
+                self.assertEqual(b.small(b.off, 1, 1), normal)
+                self.assertEqual(b.r[b.state + 2 + b.off], 1)
 
     def test_minimum_and_wire(self):
         for d, options in product(NAMES, (3, 7, 11, 63)):
@@ -349,21 +405,21 @@ class G1Controls(unittest.TestCase):
                     self.assertEqual(b.dial(b.off, False), 7 * u + (2 if low else 0))
                     b.r[addr] = 255
                     self.assertEqual(b.dial(b.off, True), 255)
-                    for value in (0, 70, 71, 80, 90, 100, 101, 250, 254, 255):
+                    for value in (0, 70, 71, 80, 90, 100, 101, 130, 131, 250, 254, 255):
                         ok = (
                             value <= 70
                             or (value <= 100 and low)
                             or (value == 254 and od)
                         )
-                        self.assertEqual(
-                            b.send(0, 188, value),
-                            [(169, 10, 188, value if ok else 255)],
-                        )
+                        v = min(value, 100 if low else 70) if value <= 130 else 255
+                        if value == 254:
+                            v = 254 if od else 0
+                        self.assertEqual(b.send(0, 188, value), [(169, 10, 188, v)])
                         self.assertEqual(
                             b.send(80, 189, value),
                             [(169, 80, 189, value if ok and value != 254 else 255)],
                         )
-                    self.assertEqual(b.r[b.state + 1], 12 & ~(options & selected))
+                    self.assertEqual(b.r[b.state + 1], 0)
                 b.r[b.p["od11_flag"]] = 0
                 valid = {
                     i * u // 3: (i * 10 + 1) // 3

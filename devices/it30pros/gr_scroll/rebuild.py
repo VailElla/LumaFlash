@@ -17,17 +17,19 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import packed
 from families.it30pro_gr_hooks import HOOKS
+from families.shutter import GR_PREPARE
 from targets import DEVICES, SYMBOLS as NATIVE, profile
 
 SOURCE = HERE / "groups.c"
-HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "menu.h", "menu_font.S", "targets.py")]
+HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
+HEADERS.append(HERE / "../../shared/manual_power.h")
 # Reuse the project's Unifont subsets; see the licenses alongside ui/font.S.
 FONT_ROOT = HERE.parents[1] / "it32/preset_page/layers/it32-preset-page"
 FONTS = [FONT_ROOT / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
 MODULE = HERE.parents[2] / "keypatch/families/it30pros_gr_code.py"
 ASSETS = 0x0809BB00
 OTHER_ASSETS = 0x0809BE00
-START = 0x080A1800
+START = GR_PREPARE["it30"]
 END = 0x080A8000
 
 # Unique, deliberately non-encodable immediates. Require one word per symbol,
@@ -47,9 +49,9 @@ MARKERS = {name: 0x51AB0001 + 2 * i for i, name in enumerate(SYMBOLS)}
 LINKER = f"""SECTIONS {{
   . = {ASSETS:#x};
   .assets : {{ *(.rodata*) }}
-  ASSERT(. <= 0x080a0000, "menu constants too large")
+  ASSERT(. <= 0x0809f800, "menu constants overlap the shutter")
   . = {START:#x};
-  .text : {{ *(.text*) }}
+  .text : {{ *(.prepare) *(.text*) }}
   .data : {{ *(.data*) *(.bss*) *(COMMON) }}
   ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
   ASSERT(. <= {END:#x}, "Gr overlay too large")
@@ -66,7 +68,7 @@ def compile_groups(directory: Path, name, standalone=False):
         STANDALONE=int(standalone), FIRST=hw.first, NATIVE_TILES=hw.tiles, LAST_NATIVE=hw.tiles - 1,
         TOTAL_TILES=hw.tiles + 9, SHOOT_ID=hw.tiles + 2, SHOE_ID=hw.camera,
         FEC_LIMIT=18 if hw.first else 24,
-        K_TCM=hw.other_setting, K_METERED=hw.metered - 6,
+        K_CHANNEL=hw.channel, K_ID=hw.id, K_TCM=hw.other_setting, K_METERED=hw.metered - 6, K_NIBBLE=int(name == "it30pros"),
     )
     (directory / "layout.h").write_text(
         "".join(f"#define {key} {value:#x}\n" for key, value in constants.items()), encoding="ascii"
@@ -149,6 +151,8 @@ def compile_groups(directory: Path, name, standalone=False):
         for addr, kind, symbol in map(str.split, nm)
         if kind == "T" and symbol.startswith("gr_")
     }
+    if f"{START:08x} T prepare_manual" not in nm:
+        raise ValueError("Gr preparation entry moved")
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid overlay")
     slots = {}
@@ -218,23 +222,26 @@ def generate(directory: Path, standalone=False) -> str:
     return "\n".join(rows)
 
 
-def build_header(directory):
-    source = HERE / "lamps.c"
+def build_header(directory, *, retained=False):
+    source = HERE / ("retained.c" if retained else "lamps.c")
+    # The HSS compare helper starts at 0x080a7fc0 on all six mounts.
+    first, last, prefix = (0x080a7000, 0x080a7fc0, "retain_") if retained else (0x080a5000, 0x080a7000, "lamp_")
     result = ['"""Generated from the iT30 Pro settings header. Contains no device image."""',
-              '', 'START = 0x080A5000', 'MODULES = {']
+              '', f'START = 0x{first:08X}', 'MODULES = {']
     script, elf, raw = (directory / name for name in ("header.ld", "header.elf", "header.bin"))
-    script.write_text("""SECTIONS {
-        . = 0x080a5000;
-        .text : { *(.text*) *(.rodata*) }
-        .data : { *(.data*) *(.bss*) *(COMMON) }
+    script.write_text(f"""SECTIONS {{
+        . = {first:#x};
+        .text : {{ *(.text*) *(.rodata*) }}
+        .data : {{ *(.data*) *(.bss*) *(COMMON) }}
         ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
-        ASSERT(. <= 0x080a7000, "settings header too large")
-        /DISCARD/ : { *(.comment) *(.ARM.exidx*) *(.ARM.extab*) }
-    }""", encoding="ascii")
+        ASSERT(. <= {last:#x}, "settings header too large")
+        /DISCARD/ : {{ *(.comment) *(.ARM.exidx*) *(.ARM.extab*) }}
+    }}""", encoding="ascii")
     for dev in DEVICES:
         hw = profile(dev)
         constants = {f"K_{name.upper()}": getattr(hw, name) for name in (*NATIVE, "channel", "id")}
         constants["FIRST"] = hw.first
+        constants["K_NIBBLE"] = int(dev == "it30pros")
         (directory / "layout.h").write_text("".join(
             f"#define {k} {v:#x}\n" for k, v in constants.items()), encoding="ascii")
         subprocess.run(["arm-none-eabi-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
@@ -245,7 +252,7 @@ def build_header(directory):
         code = raw.read_bytes()
         symbols = subprocess.check_output(["arm-none-eabi-nm", "-n", elf], text=True).splitlines()
         entries = {name: int(addr, 16) for addr, kind, name in map(str.split, symbols)
-                   if kind == "T" and name.startswith("lamp_")}
+                   if kind == "T" and name.startswith(prefix)}
         result.extend([f'    "{dev}": (', f'        {entries},',
                        f'        "{hashlib.sha256(code).hexdigest()}",', '        bytes.fromhex(',
                        *(f'            "{line}"' for line in textwrap.wrap(code.hex(), 96)),
@@ -264,13 +271,14 @@ def main():
                 module.write_text(result, encoding="utf-8", newline="\n")
             elif result != module.read_text(encoding="utf-8"):
                 raise SystemExit(f"{module.name} differs. Check compiler version or review rebuild.py --write.")
-        header = MODULE.with_name("it30pros_header_code.py")
-        content = build_header(Path(tmp))
-        if args.write:
-            header.write_text(content, encoding="utf-8", newline="\n")
-        elif header.read_text(encoding="utf-8") != content:
-            raise SystemExit("Settings controls differ, review rebuild.py --write")
-    print("Gr module matches groups.c and lamps.c")
+        for retained, name in ((False, "it30pros_header_code.py"), (True, "it30pros_retained_code.py")):
+            header = MODULE.with_name(name)
+            content = build_header(Path(tmp), retained=retained)
+            if args.write:
+                header.write_text(content, encoding="utf-8", newline="\n")
+            elif header.read_text(encoding="utf-8") != content:
+                raise SystemExit(f"{name} differs, review rebuild.py --write")
+    print("Gr and compact settings modules match their sources")
 
 
 if __name__ == "__main__":

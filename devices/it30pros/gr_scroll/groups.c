@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "layout.h"
+#include "../../shared/manual_power.h"
 /* C uses A-D. The other mounts have a fixed local row followed by A-C. */
 enum { SLOTS = 4 - FIRST, NATIVE_MASK = (1 << SLOTS) - 1 };
 typedef uint8_t u8;
@@ -40,18 +41,21 @@ struct gr_state {
     u8 mode[16], power[16];
     /* Logical A..E, independent of row and native metering slot. Stored
      * as M code + 1: zero means no measurement, 1 means full power. */
-    u8 staged[5], tcm[5], reserved[6], fec[16];
+    u8 staged[5], tcm[5], last_sync, last_channel, last_id, committed, reserved[2], fec[16];
     Obj panel;
     Obj owner;
     u8 pending, loaded, was_multi, ready;
     u16 live; /* radio groups bound to the native slots */
-    u8 reserved_ui[2];
+    u16 updates; /* clamped manual rows awaiting the foreground sender */
     /* Mirror the native mode, power, compensation, enable and flag arrays. */
     u8 vm[5], vp[5], vf[5], ve[5], bits;
     u8 last_m[4], last_p[4], last_f[4];
 };
 #define S ((volatile struct gr_state *)0x2001fea0u)
-_Static_assert(offsetof(struct gr_state, panel) == 0x50 && sizeof(*S) <= 0xa0, "TX16 RAM");
+_Static_assert(offsetof(struct gr_state, staged) == 48 && offsetof(struct gr_state, tcm) == 53 &&
+               offsetof(struct gr_state, last_sync) == 58 && offsetof(struct gr_state, committed) == 61,
+               "shutter sample offsets");
+_Static_assert(offsetof(struct gr_state, panel) == 0x50 && sizeof(*S) <= 0x88, "TX16 overlaps the shutter");
 _Static_assert(offsetof(struct gr_state, vm) == 0x60 && offsetof(struct gr_state, vp) == 0x65 &&
                    offsetof(struct gr_state, vf) == 0x6a && offsetof(struct gr_state, ve) == 0x6f &&
                    offsetof(struct gr_state, bits) == 0x74,
@@ -84,7 +88,6 @@ struct details {
     u8 pressed, mono, draft_mono, param, primed;
     Obj lamps[SLOTS], preset_key;
     u8 selected, confirm, feedback;
-    u16 held;  /* a source value outside the chosen range needs an explicit edit */
 };
 #define D ((volatile struct details *)0x2001fe00u)
 _Static_assert(sizeof(*D) <= 0xa0 && 0x2001fe00u + sizeof(*D) <= 0x2001fea0u,
@@ -102,20 +105,18 @@ static unsigned proxy_for(unsigned value) {
     return value > 100 ? 91 + (value - 101) % 10 : value;
 }
 static int allowed(unsigned p) {
-    return p == BOOST ? OD_ALLOWED : p <= (unsigned)limit();
+    return lf_in_range(p, limit(), OD_ALLOWED);
 }
-static int held(unsigned i) {
-    return (D->held & BIT(i)) || !allowed(output(i));
-}
-static void suspend_outliers(void) {
-    if (!S->init) return;
-    for (unsigned i = 0; i < 16; ++i)
-        if ((S->mask & BIT(i)) && S->mode[i] == MANUAL && !allowed(output(i)))
-            D->held |= BIT(i);
-    /* Only invalidate comparison bytes. A menu callback never transmits,
-     * enters an ISR, or substitutes the brighter boundary for a low group. */
-    S->pending = 1;
-    for (unsigned j = FIRST; j <= 3; ++j) B(K_LAST_POWER + j) = 0xfd;
+/* Update the stored request as well as its display proxy. The native
+ * sender and the extra rows have independent change detectors. */
+static int bound_group(unsigned i) {
+    if (S->mode[i] != MANUAL) return 0;
+    unsigned before = output(i);
+    unsigned p = lf_manual(before, limit(), OD_ALLOWED);
+    if (p == before || p == LF_OFF) return 0;
+    D->group[i].low = 0;
+    S->power[i] = p;
+    return 1;
 }
 #if MOUNT_C
 /* C's Sender Flash setting follows the physical A slot. A scroll must
@@ -125,7 +126,7 @@ static void suspend_outliers(void) {
 __attribute__((used, noinline)) static volatile u8 *sender_mode(void) {
     static const u8 mute = OFF;
     if (S->init && TX && !IS_MULTI &&
-        (!(S->live & S->mask & 1u) || (MODE(0) == MANUAL && (D->group[0].low || held(0)))))
+        (!(S->live & S->mask & 1u) || (MODE(0) == MANUAL && (D->group[0].low || !allowed(output(0))))))
         return (volatile u8 *)&mute;
     return &MODE(0);
 }
@@ -141,6 +142,7 @@ __attribute__((naked)) void gr_sender_source(void) {
 #endif
 static void clear_detail(void) {
     clear_tcm();
+    S->updates = 0;
     for (unsigned i = 0; i < sizeof(*D); ++i) B(0x2001fe00u + i) = 0;
     for (unsigned i = 0; i < 16; ++i) FLASH_K(i) = 0;
 }
@@ -150,7 +152,6 @@ static void queue(unsigned i, unsigned flags) {
 }
 static void retire(unsigned i) {
     if (i < 5) S->tcm[i] = S->staged[i] = 0;
-    D->held &= ~BIT(i);
     volatile struct lamp *l = &D->group[i];
     int lit = l->mode == FIXED || l->mode == FOLLOW || (l->jobs & LAMP_JOB);
     D->manual &= ~BIT(i);
@@ -211,6 +212,10 @@ static void save_slots(void) {
         S->power[i] = POWER(j);
         unsigned low = D->group[i].low;
         if (low && S->power[i] != proxy_for(low)) D->group[i].low = 0;
+        if (bound_group(i) && TX && !IS_MULTI) {
+            POWER(j) = S->power[i];
+            B(K_LAST_POWER + j) = 0xfd;
+        }
         S->fec[i] = FEC(j);
     }
 }
@@ -338,6 +343,7 @@ static void commit_view(void) {
             unsigned ext = D->group[i].low;
             if (ext && p != proxy_for(ext)) D->group[i].low = 0;
         }
+        bound_group(i);
         if (dt) {
             S->fec[i] = t;
             if (i < 5) S->tcm[i] = S->staged[i] = 0;
@@ -375,6 +381,26 @@ static void seed(u16 selection) {
     bind_view();
     S->init = 1;
 }
+/* Called under the menu lock, including while the Gr page is hidden.
+ * Never copy a remote setting into a local head, RX or Multi slot. */
+static void bound_selection(void) {
+    if (!S->init) return;
+    unsigned changed = 0;
+    for (unsigned i = 0; i < 16; ++i)
+        if ((S->mask & BIT(i)) && bound_group(i)) changed |= BIT(i);
+    if (!changed) return;
+    if (changed & ~S->live) S->pending = 1;
+    if (TX && !IS_MULTI) S->updates |= changed;
+    if (!TX || IS_MULTI || !S->loaded) return;
+    for (unsigned j = FIRST; j <= 3; ++j) {
+        unsigned i = idx(j);
+        if (i != EMPTY && (changed & BIT(i))) {
+            POWER(j) = S->power[i];
+            B(K_LAST_POWER + j) = 0xfd;
+        }
+    }
+    bind_view();
+}
 static void apply_mask(u16 mask) {
     mask &= AVAILABLE;
     unsigned irq = lock();
@@ -387,6 +413,7 @@ static void apply_mask(u16 mask) {
     }
     D->camera = 0;
     S->mask = mask;
+    S->updates &= mask;
     S->first = 0;
     load_slots();
     bind_view();
@@ -412,39 +439,19 @@ u8 *gr_pack(u8 *record, unsigned nibble) {
                     t = FEC(j);
                 }
             /* Never persist a UI proxy as a stronger firing power. */
-            if (m == MANUAL && (D->group[i].low || held(i))) m = OFF;
+            if (m == MANUAL && (D->group[i].low || !allowed(p))) m = OFF;
             record[0x10 + FIRST + i] = p;
             record[0x1f + FIRST + i] = m;
             record[0x24 + FIRST + i] = t;
             if (TX && !IS_MULTI) record[0x29 + FIRST + i] = m != OFF;
         }
     }
-    unsigned check = crc(mask | ((flags | 128) << 16), 24);
-    for (unsigned i = 0; i < 4; i++) {
-        unsigned v = (mask >> (4 * i)) & 15;
-        record[0x29 + i] = (record[0x29 + i] & 1) | (v << 1) | (((check >> (2 * i)) & 3) << 5) |
-                           (((flags >> i) & 1) << 7);
-    }
-    unsigned tag = MENU_TAG | (flags >> 4);
-    record[0x2d] = (record[0x2d] & 1) | (tag << 1);
+    write_choices(record, mask, flags);
     return record;
 }
 void gr_loaded(void) {
     clear_options();
-    int mask = decode_choices((const volatile u8 *)K_READ_FLAGS);
-    if (mask < 0 && B(K_READ_RECORD) == 0x5a) {
-        /* A torn final record can have a good native header but no valid
-         * selector. Stop at that record. Never restore older preferences
-         * across an explicit factory reset (unmarked native record). */
-        unsigned last = B(K_RECORD_INDEX);
-        if (last < 25 && (B(K_READ_FLAGS + 4) >> 1) != 0) {
-            while (last && mask < 0) {
-                const volatile u8 *prior = (const volatile u8 *)(0x0800b800u + (--last) * 80);
-                if (prior[0] != 0x5a || !(prior[0x2d] >> 1)) break;
-                mask = decode_choices(prior + 0x29);
-            }
-        }
-    }
+    int mask = load_record_choices();
     seed(mask < 0 ? NATIVE_MASK : mask);
 }
 void gr_reset(void) {
@@ -498,14 +505,18 @@ void gr_wire(unsigned slot, unsigned key, unsigned val, volatile u8 *buf) {
         unsigned i = (wire + 6) & 15;
         /* The local head may still be in overdrive from another role.
          * Restore normal 1/1 here. Only this group's explicit selection
-         * can request FE. A suspended group always sends OFF. */
+         * can request FE. Never interpret a reserved byte as power. */
         if (val == BOOST) val = 0;
         if ((S->mask & BIT(i)) && S->mode[i] == MANUAL) {
             unsigned extra = D->group[i].low;
-            if (held(i)) val = 0xff;
-            else if (extra && val == proxy_for(extra)) val = extra;
+            if (extra && val == proxy_for(extra)) val = extra;
         }
-        if (val != 0xff && !allowed(val)) val = 0xff;
+        val = lf_manual(val, limit(), OD_ALLOWED);
+        if ((S->updates & BIT(i)) && val == output(i)) {
+            unsigned irq = lock();
+            S->updates &= ~BIT(i);
+            unlock(irq);
+        }
     }
     if ((key == 0xb9 || key == 0xe5) && wire >= 10 && wire <= 14 &&
         (!FIRST || slot) && slot <= 3 && TX && S->init && !IS_MULTI &&
@@ -522,6 +533,21 @@ static void send(unsigned slot, unsigned key, unsigned value) {
 static void emit(unsigned i, unsigned key, unsigned value, unsigned us) {
     send(0x80 | ((i + 10) & 15), key, value);
     CALL(K_DELAY, void, unsigned)(us);
+}
+/* The shutter calls this entry only after the native B6 checksum passes.
+ * Re-read the group by logical address, independent of its recycled card. */
+__attribute__((section(".prepare"), used, noinline)) void prepare_manual(void) {
+    if (!S->init || !S->updates || !TX || IS_MULTI || LEGACY || all_shoot()) return;
+    unsigned changed = S->updates & S->mask;
+    /* The high-sync B6 loop always publishes its native M slots. */
+    if (B(K_PACKET + 1) == 1) changed &= ~S->live;
+    S->updates = 0;
+    for (unsigned i = 0; changed; ++i, changed >>= 1) {
+        if (!(changed & 1) || S->mode[i] == TTL) continue;
+        unsigned p = S->mode[i] == MANUAL ? S->power[i] : LF_OFF;
+        emit(i, 0xb1, MANUAL, 200);
+        emit(i, 0xbc, p, 200);
+    }
 }
 static void sync_others(unsigned us) {
     if (!S->init || !TX || IS_MULTI || S->busy) return;
@@ -652,14 +678,13 @@ static void text(Obj o, const char *s) {
  * the real code. The local flash, TTL, RX, OFF and Multi never see it. */
 static unsigned set_output(unsigned i, unsigned value) {
     if (value > 130 && value != BOOST) return S->power[i];
+    value = lf_manual(value, limit(), OD_ALLOWED);
     unsigned low = value > 100 ? value : 0;
     unsigned proxy = proxy_for(value);
-    if (D->group[i].low != low || (D->held & BIT(i)) || !allowed(value)) {
+    if (D->group[i].low != low) {
         unsigned irq = lock();
         /* A shutter interrupt must see either the old pair or the new
          * pair, never a 1/1024 proxy without its remote power code. */
-        if (allowed(value)) D->held &= ~BIT(i);
-        else D->held |= BIT(i);
         D->group[i].low = low;
         S->power[i] = proxy;
         if (S->live & BIT(i)) {
@@ -715,12 +740,12 @@ void gr_mtx(Obj den, Obj num, Obj slash, Obj sub, Obj slider, Obj track, Obj mor
         unsigned i = visible(j);
         if (i == EMPTY) return;
         unsigned v = D->group[i].low;
-        if (held(i) || v == BOOST) {
+        if (v == BOOST) {
             text(num, "");
             text(slash, "");
             text(sub, "");
             style(den, K_FONT, K_VALUE_FONT);
-            text(den, held(i) ? "OFF" : "1.1/1");
+            text(den, "1.1/1");
             return;
         }
         if (v < 101 || v > 130) return;
@@ -819,6 +844,9 @@ static void project(void) {
         Obj row = ROW(j), l = UI(0x34 + 4 * j), pill = UI(0x14 + 4 * j);
         show(row, i != EMPTY);
         if (i == EMPTY) continue;
+        /* The native OFF renderer reuses the previous denominator font.
+         * OD and negative decimal values can leave a small font behind. */
+        if (S->mode[i] == OFF) style(UI(0x54 + 28 * j), K_FONT, K_ROW_FONT);
         align(row, 1, 0, (j + S->first) * PITCH);
         style(l, K_FONT, K_NORMAL);
         text(l, names[i]);
@@ -1041,10 +1069,6 @@ static void power_text(unsigned i) {
         number(p, tenths % 10);
     } else {
         unsigned v = output(i);
-        if (held(i)) {
-            text(child(OUTPUT), "OFF");
-            return;
-        }
         if (v == BOOST) {
             text(child(OUTPUT), B(K_DECIMAL) ? "10.1" : "1.1/1");
             return;
@@ -1120,7 +1144,7 @@ static void draw_detail(void) {
         if (pct) amount = (pct - 10) * 2;
     } else {
         power_text(i);
-        if (mode == MANUAL && !held(i) && output(i) <= 130) {
+        if (mode == MANUAL && output(i) <= 130) {
             amount = 180 - (int)output(i) * 180 / limit();
             if (!(output(i) % 10) && !B(K_DECIMAL)) font = K_LARGE;
         } else if (mode == TTL)

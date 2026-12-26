@@ -147,18 +147,30 @@ def handlers(a, ext, nttl, colors, profile, state):
         a.label(f"lm_rx_next{i}")
     a.label("lm_rx_clear")
     a.movs_i(1, 0)
-    for off in (profile, state, SAVED, SAVED + 4, SAVED + 8):
+    # The B3 round marker must survive a compatibility B9.
+    a.strb_w_i(1, 0, profile)
+    a.strb_w_i(1, 0, profile + 1)
+    for off in (state, SAVED, SAVED + 4, SAVED + 8):
         a.str_w_i(1, 0, off)
     a.bx_lr()
     a.flush_pool()
 
 
-def policy(a, ext, nttl, od, limit):
+def policy(a, ext, nttl, od, limit, profile):
     # Native address filtering precedes this hook. r4 holds the RF object.
     a.label("lm_rx_policy")
     a.push([0, 1, 2], lr=True)
     a.bl("ext_ensure_init")
     a.cmp_i(1, 0xB9)
+    a.bcond("ne", "lm_not_fallback")
+    a.ldr_lit(3, ext.ext_sram + profile)
+    a.ldrb_i(3, 3, 2)
+    a.subs_i8(3, 1)
+    a.cmp_r(3, 0)
+    a.bcond("eq", "lm_rx_ignore")
+    a.b("lm_rx_restore")
+    a.label("lm_not_fallback")
+    a.cmp_i(1, 0xB3)
     a.bcond("eq", "lm_rx_restore")
     a.cmp_i(1, 0xC0)
     a.bcond("ne", "lm_rx_check")

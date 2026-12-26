@@ -1,0 +1,169 @@
+"""Offline round trips for build preferences and their actual dependency boundaries."""
+from __future__ import annotations
+
+import itertools
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import common
+import feature_catalog as catalog
+import feature_config as config
+
+import devices
+
+
+class Profiles(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.devices = {k: devices.load(k).DEVICE for k in devices.DEVICE_IDS}
+
+    def test_sparse_roundtrip_and_cancel(self):
+        for did, info in self.devices.items():
+            defaults = common.normalize_options(info)
+            for key, val in defaults.items():
+                with self.subTest(target=did, key=key):
+                    current = {key: False if isinstance(val, bool) else val}
+                    preview = config.preview_profile(info, {}, edits=current)
+                    self.assertEqual(preview["saved"], current)
+                    wire = json.loads(json.dumps(preview["profile"]))
+                    self.assertEqual(set(wire), {"schema", "target_id", "input_sha256", "options"})
+                    loaded = config.preview_profile(info, {}, profile=wire)
+                    self.assertEqual(preview, loaded)
+                    self.assertTrue(loaded["states"][key]["explicit"])
+                    reset = config.preview_profile(info, current, reset=[key])
+                    self.assertEqual(reset["saved"], {})
+                    self.assertEqual(reset["after"], defaults)
+                    self.assertEqual(current, wire["options"])
+
+    def test_uncover_previously_disabled_choice(self):
+        for did, info in self.devices.items():
+            if "unlock_8192" not in common.normalize_options(info):
+                continue
+            before = {"unlock_1024": False, "anti_replay": False}
+            on = config.preview_profile(info, before, edits={"unlock_8192": True})
+            self.assertTrue(on["states"]["unlock_1024"]["effective"])
+            # The four older panels record the requested bit in their section mask.
+            self.assertEqual(on["after"]["unlock_1024"], did not in catalog.LOW_BASE_FIELDS)
+            self.assertFalse(on["saved"]["unlock_1024"])
+            self.assertEqual(on["states"]["unlock_1024"]["state"], "derived")
+            self.assertTrue(on["dependencies"]["unlock_1024"])
+            reread = config.import_options(info, on["profile"])
+            off = config.edit_options(info, reread, {"unlock_8192": False})
+            self.assertFalse(off["after"]["unlock_1024"])
+            self.assertFalse(off["after"]["anti_replay"])
+            if did in ("ad100", "ad200_v1"):
+                self.assertTrue(on["states"]["anti_replay"]["base"])
+                self.assertFalse(on["states"]["anti_replay"]["effective"])
+
+    def test_legacy_program_only_on_program_targets(self):
+        for did, info in self.devices.items():
+            can_import = any("program" in o.get("lighting_features", ()) for o in info.get("options", ()))
+            if not can_import:
+                with self.assertRaises(common.PatchError):
+                    config.preview_profile(info, {}, profile={"led_prog": True})
+                continue
+            for old, suite in itertools.product((True, False), (None, False, True)):
+                raw = {"led_prog": old}
+                if suite is not None:
+                    raw["led_mgr"] = suite
+                expected = {"led_mgr": old if suite is None else suite}
+                item = config.preview_profile(info, {}, profile=raw)
+                self.assertEqual(item["saved"], expected)
+                self.assertEqual(config.import_options(info, item["profile"]), expected)
+                self.assertEqual(config.map_unified_options(info, raw), expected)
+                self.assertEqual(config.edit_options(info, raw, {})["saved"], expected)
+            self.assertEqual(config.preview_profile(info, {"led_mgr": False}, profile={"led_prog": True})["saved"],
+                             {"led_mgr": False})
+            self.assertFalse(config.edit_options(info, {"led_mgr": False}, {"led_prog": True})["saved"]["led_mgr"])
+
+    def test_conditioned_choices_survive_every_override(self):
+        for did, axes in catalog.UI_OVERRIDES.items():
+            dev = self.devices[did]
+            for values in itertools.product((True, False), repeat=len(axes)):
+                draft = dict(zip(axes, values), ui_redesign=False)
+                result = config.preview_profile(dev, {}, edits=draft)
+                state = result["states"]["ui_redesign"]
+                self.assertEqual(result["saved"], draft)
+                self.assertEqual(state["state"], "overridden" if any(values) else "selected")
+                self.assertEqual(state["via"], [k for k in axes if draft[k]])
+                restored = config.preview_profile(dev, result["saved"], edits=dict.fromkeys(axes, False))
+                self.assertIs(restored["states"]["ui_redesign"]["effective"], False)
+        dev = self.devices["x3pros"]
+        saved = {"tx_id": "2", "native_ttl": True, "anti_replay": True, "touch_ui": True}
+        legacy = config.preview_profile(dev, saved, edits={"mode": "id99"})
+        for k, v in saved.items():
+            self.assertEqual(legacy["states"][k]["state"], "unavailable")
+            self.assertEqual(legacy["saved"][k], v)
+            self.assertIsNone(legacy["states"][k]["effective"])
+        self.assertEqual(config.edit_options(dev, legacy["saved"], {}, reset=["mode"])["saved"], saved)
+        p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
+        self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")
+
+    def test_bad_import_and_edits_preserve_original(self):
+        info = self.devices["it32_wz"]
+        original = {"anti_replay": False}
+        saved = config.build_profile(info, original)
+        invalid = [dict(saved, schema=True), dict(saved, schema=2), dict(saved, key="omitted"),
+                   dict(saved, options=[]), dict(saved, input_sha256="0" * 64),
+                   config.build_profile(self.devices["it32"], original),
+                   {"tx_id": 5}, {"led_mgr": True}, {"anti_replay": "invalid"}]
+        for bad in invalid:
+            with self.assertRaises(common.PatchError):
+                config.preview_profile(info, original, profile=bad)
+        for bad in ({"device": "it32"}, {"edits": None}, {"profile": False},
+                    {"profile": saved, "edits": {"tx_id": 1}}, {"key": "no"},
+                    {"reset": ["tx_id"], "edits": {"tx_id": "0"}}):
+            with self.assertRaises(common.PatchError):
+                config.preview_request(info, {"current": original, **bad})
+        self.assertEqual(original, {"anti_replay": False})
+        imported = config.preview_profile(info, {"tx_id": "2"}, profile=saved)
+        self.assertEqual(imported["saved"], original)
+        partial = config.preview_profile(info, {"tx_id": "2"}, profile=original)
+        self.assertEqual(partial["saved"], dict(original, tx_id="2"))
+
+    def test_image_effects_of_panel_and_compatibility_fields(self):
+        """Exercise both sides of every override when the full input set is installed."""
+        ids = set(catalog.UI_OVERRIDES) | {"p2400", "x3pros"}
+        paths = {did: Path(common.resolve_repo_path(self.devices[did]["image"])) for did in ids}
+        if not all(p.is_file() for p in paths.values()):
+            self.skipTest("Requires the registered panel images")
+        for did in sorted(ids):
+            mod = devices.load(did)
+            raw = common.checked_source(mod.DEVICE, paths[did].read_bytes())
+            defaults = common.normalize_options(mod.DEVICE)
+            if did == "p2400":
+                cases = {"unlock_512": {"unlock_1024": (False, True)}}
+            elif did == "x3pros":
+                cases = {key: {"mode": ("id99", "keybtn")} for key in catalog.MODE_DEPENDENT}
+            else:
+                axes = ("touch_ui", "anti_replay", "tx_gr_scroll")
+                cases = {"ui_redesign": {k: (False, True) for k in axes if k in defaults}}
+            for key, axes in cases.items():
+                for values in itertools.product(*axes.values()):
+                    base = dict(zip(axes, values))
+                    pair = ("0", "2") if key == "tx_id" else (False, True)
+                    results = [config.edit_options(mod.DEVICE, base, {key: value}) for value in pair]
+                    images = [mod.apply(raw, 0x6B21, options=item["after"])[0] for item in results]
+                    changes = results[0]["states"][key]["effective"] != results[1]["states"][key]["effective"]
+                    self.assertEqual(images[0] != images[1], changes, (did, base, key))
+
+    def test_cli_profile_save_reload_and_wrong_board(self):
+        cli = [sys.executable, str(Path(__file__).with_name("keypatch.py")), "preview"]
+        with tempfile.TemporaryDirectory() as folder:
+            file = str(Path(folder) / "saved.json")
+            args = [*cli, "--device", "x2tc_v1", "--opt", "anti_replay=false", "--save-profile", file]
+            first = json.loads(subprocess.check_output(args))
+            self.assertEqual(first["saved"], {"anti_replay": False})
+            self.assertEqual(first, json.loads(subprocess.check_output(
+                [*cli, "--device", "x2tc_v1", "--profile", file])))
+            for command in (args, [*cli, "--device", "x2tc_z01", "--profile", file]):
+                self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
+            self.assertEqual(json.loads(Path(file).read_text())["options"], first["saved"])
+
+
+if __name__ == "__main__":
+    unittest.main()

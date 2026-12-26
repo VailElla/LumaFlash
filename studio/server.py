@@ -13,6 +13,8 @@ API 契约见同目录 API.md。
 from __future__ import annotations
 
 import argparse
+import base64
+import ipaddress
 import json
 import os
 import shutil
@@ -191,8 +193,10 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
     """Describe declared controls only. Free-form notes are never capability flags."""
     opts = {o["id"]: o for o in info.get("options", ()) if isinstance(o, dict) and o.get("id")}
     usage = info.get("usage") or {}
-    caps = info.get("capabilities") or catalog.capabilities(
-        device_id, {k: v.get("default") for k, v in opts.items()})
+    caps = info.get("capabilities") or feature_config.project(dict(info, id=device_id))["capabilities"]
+    if not caps["registered"]:
+        return {"added_features": [], "original_impact": "版本未核实，保留构建说明。",
+                "zero_impact": False, "toggle": "", "persistence": ""}
     features = []
 
     def add(name, effect):
@@ -204,7 +208,7 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
         else:
             add("KEY ON/OFF", "配对、频道、无线 ID 与机位编号分别设置。")
     if "anti_replay" in opts:
-        add("抗重放", "两端选择相同的无线模式。普通模式混用时关闭抗重放。")
+        add("抗重放", caps["radio"]["ar_limit"] or "两端选择相同的无线模式。普通模式混用时关闭抗重放。")
     if set(opts) & feature_config.POWER_FIELDS:
         add("手动功率范围", "原生下限随机型不同。主控显示分组请求值，各灯按自身范围和保护条件执行。")
     if caps["preset_capacity"]:
@@ -241,6 +245,14 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
             "persistence": str(usage.get("persistence") or "")}
 
 
+def _local_declaration(device_id, mod):
+    info = dict(mod.DEVICE, id=device_id)
+    present, size, actual = _cached_file_sha256(_resolve(info.get("image", "")))
+    info["firmware"] = {"present": present, "size": size, "sha256": actual,
+                        "matches": bool(present and actual and actual == info.get("sha256"))}
+    return info
+
+
 def _device_rows() -> list[dict]:
     sources = fw_fetcher.get_sources()
     rows = []
@@ -251,13 +263,11 @@ def _device_rows() -> list[dict]:
             mod = None
         if mod is None:
             continue
-        info = feature_config.project(dict(mod.DEVICE, id=device_id))
+        info = feature_config.project(_local_declaration(device_id, mod))
         fb = _FALLBACK_META.get(device_id, {})
         image = info.get("image", "")
         abs_path = _resolve(image)
-        present, size, actual = _cached_file_sha256(abs_path)
         expected = info.get("sha256")
-        matches = bool(present and expected and actual == expected)
         src_entry = sources.get(device_id) or {}
         src_urls = [u for u in (src_entry.get("urls") or []) if isinstance(u, str) and u.strip()]
         src_page = src_entry.get("page_url") or ""
@@ -279,11 +289,8 @@ def _device_rows() -> list[dict]:
             "out_size": info.get("out_size"),
             "original_sha256": expected,
             "firmware": {
-                "present": present,
+                **info["firmware"],
                 "path": _rel(abs_path),
-                "size": size,
-                "sha256": actual,
-                "matches": matches,
                 "fetchable": fetchable,
                 "official_url": official_url,
             },
@@ -294,6 +301,8 @@ def _device_rows() -> list[dict]:
                 "container": (g3_container is not None) and (not container_builtin),
             },
             "power": info["power"],
+            "option_states": info["option_states"],
+            "summary": info["summary"],
             "identity": info["identity"],
             "capabilities": info["capabilities"],
             "feature_summary": _build_feature_summary(device_id, kind, info),
@@ -594,7 +603,7 @@ def _validate_flash_flags(body: dict) -> None:
 
 
 def _validate_unified_config(cfg: dict) -> None:
-    for name in ("power_ext", "anti_replay", "touch_ui", "led_suite", "usb_trigger"):
+    for name in ("power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
         if name in cfg and not isinstance(cfg[name], bool):
             raise ApiError(f"unified_config.{name} 必须是 JSON 布尔值")
     for name, allowed in (
@@ -1161,6 +1170,36 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError as exc:
                 raise ApiError(str(exc), status=409) from exc
 
+        if method == "POST" and path in ("/api/flasher/catalog", "/api/flasher/download"):
+            from flasher.local_patch import LIMIT, LocalBaseRequired
+            from flasher.online import OnlineFirmware
+
+            body = self._read_json()
+            cache = os.path.join(os.path.expanduser("~"), ".lumaflash", "firmware")
+            try:
+                online = OnlineFirmware(cache)
+                if path.endswith("/catalog"):
+                    self._send_json({"ok": True, **online.catalog(body.get("source"))})
+                    return
+                base = None
+                if "base" in body:
+                    if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                        raise ApiError("仅允许在本机选择输入文件", status=403)
+                    encoded = body["base"]
+                    if not isinstance(encoded, str) or not 0 < len(encoded) <= 4 * ((LIMIT + 2) // 3):
+                        raise ValueError("输入文件超过 16 MiB 或为空")
+                    base = base64.b64decode(encoded, validate=True)
+                fw = online.load(body["source"], body["id"], body["sha256"], base=base)
+            except LocalBaseRequired as exc:
+                self._send_json({"ok": True, "base_required": exc.expected})
+                return
+            except (ValueError, TypeError, KeyError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                raise ApiError(f"在线固件加载失败，请检查固件源或导入本地文件。{exc}") from exc
+            label = f"online:{body['id']}"
+            token = self.server.store_flasher_firmware(fw, label)
+            self._send_json({"ok": True, "firmware": fw.to_dict(), "token": token, "source": label})
+            return
+
         if method == "GET" and path == "/api/flasher/devices":
             probe_q = (query.get("probe") or ["1"])[0]
             probe_g3 = probe_q not in ("0", "false", "False")
@@ -1265,6 +1304,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 raise ApiError(f"固件解析失败: {exc}", status=400)
 
+            if fw.protocol == "G3" and fw.valid and not fw.arm_vector_ok:
+                raise ApiError("G3 镜像缺少有效 ARM 向量表，请检查文件格式")
             token = self.server.store_flasher_firmware(fw, source_label)  # type: ignore[attr-defined]
             # 顺便评估与当前缓存 USB 设备的兼容性
             compat_map = {}
@@ -1820,6 +1861,17 @@ class Handler(BaseHTTPRequestHandler):
             self._dispatch_flasher("POST", path, query)
             return
 
+        if path == "/api/options/preview":
+            body = self._read_json()
+            did = body.get("device")
+            if not isinstance(did, str) or did not in _device_ids():
+                raise ApiError("未知设备")
+            try:
+                preview = feature_config.preview_request(_local_declaration(did, _load_device(did)), body)
+            except common.PatchError as exc:
+                raise ApiError(str(exc)) from exc
+            self._send_json({"ok": True, **preview})
+            return
         if path == "/api/app/bye":
             self._read_body()
             self.server.mark_client_bye()  # type: ignore[attr-defined]

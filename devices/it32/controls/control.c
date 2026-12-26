@@ -24,6 +24,8 @@
 #define INIT 0x08043b64
 #define DRAW 0x0804359c
 #endif
+#define WZ 0
+#include "../x5/host.h"
 #define APPEND(name,addr,offset,on,off,next) \
 __attribute__((naked)) void it_##name(void) { \
     __asm__ volatile( \
@@ -38,20 +40,19 @@ __attribute__((naked)) void it_##name(void) { \
     "cmp r2,#" on "\n it ne\n movne r2,#" off "\n ldr r3,=" addr "\n" \
     "strb r2,[r3]\n and r1,r1,#1\n pop {r2,r3}\n ldr pc,=" next "\n"); \
 }
-APPEND(pack_low,"0x2001fd80","77","150","104",NEXT_LOW)
 APPEND(pack_od,"0x2001fd81","78","74","180",NEXT_OD)
-EXTRACT(read_low,"0x2001fd80","77","150","104",READ_LOW)
 EXTRACT(read_od,"0x2001fd81","78","74","180",READ_OD)
 __attribute__((naked)) void it_reset(void) {
     __asm__ volatile(
     "strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd80\n"
-    "movw r1,#0xb468\n strh r1,[r0]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
+    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
 
 int it_target(int x,int y) {
     if (y>=0 && y<34) {
-        if (x>=115 && x<217) return 5;
-        if (x>=220 && x<319) return 6;
+        if (x>=54 && x<141) return 7;
+        if (x>=143 && x<229) return 5;
+        if (x>=231 && x<319) return 6;
     }
     return FN(TARGET,int,int,int)(x,y);
 }
@@ -61,11 +62,13 @@ void it_choose(unsigned i) {
         FN(CHOOSE,void,unsigned)(i);
         return;
     }
-    if (i>6) return;
+    if (i>7) return;
     FOCUS=i;
     FAILED=0;
     if (i==5) LOW=low()?OFF_LOW:ON_LOW;
+    else if (i==7) x5_toggle();
     else OD=boost()?OFF_OD:ON_OD;
+    SCENE_ERROR=0;
     it_guard();
     DIRTY=1;
 #if R_MODEL
@@ -90,9 +93,9 @@ void it_header(void *ctx) {
         label(ctx,54,316,"Save failed",0xfba0);
         return;
     }
-    label(ctx,54,111,HOLD?"HOLD":"TTL",HOLD?0xfea0:0xffff);
-    label(ctx,115,216,low()?"LOW ON":"LOW OFF",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
-    label(ctx,220,318,boost()?"OD ON":"OD OFF",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
+    label(ctx,54,140,SCENE_ERROR?"RANGE":x5_label(),SCENE_ERROR||FOCUS==7?0xfea0:DOCK->state==2?0x57d0:0xffff);
+    label(ctx,143,228,low()?"LOW ON":"LOW OFF",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
+    label(ctx,231,318,boost()?"OD ON":"OD OFF",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
 }
 
 #if !R_MODEL
@@ -106,3 +109,14 @@ unsigned it_factory(void) {
     return result;
 }
 #endif
+
+void it_x5_refresh(void) {
+#if R_MODEL
+    FN(0x0801fedc,void,void)();
+    if (x5_redraw()) FN(0x080aa314,void,void)();
+#else
+    FN(0x0801febc,void,void)();
+    if (x5_redraw() && W(0x1000fa44u))
+        FN(0x0804e398,void,u32)(W(0x1000fa44u));
+#endif
+}

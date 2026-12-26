@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "app_main.c"
+        "bridge_dispatch.c"
         "x3pro_bridge_proto.c"
         "brand_ble_encoders.c"
     INCLUDE_DIRS

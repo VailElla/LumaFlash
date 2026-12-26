@@ -1,0 +1,42 @@
+{
+  "picker": [
+    {"groups": "",          "mask": "0000"},
+    {"groups": "3",         "mask": "0200"},
+    {"groups": "F1",        "mask": "00a0"},
+    {"groups": "AF3",       "mask": "0221"},
+    {"groups": "BF13",      "mask": "02a2"},
+    {"groups": "ADF23",     "mask": "0329"},
+    {"groups": "ABCDEF123", "mask": "03bf"},
+    {"groups": "F13",       "mask": "02a0"},
+    {"groups": "A",         "mask": "0001"}
+  ],
+  "radio": [
+    {"groups": "",                 "removed": "09"},
+    {"groups": "F013",             "removed": "A9"},
+    {"groups": "ABCDEF123",        "removed": "0"},
+    {"groups": "ABCDEF0123456789", "removed": ""}
+  ],
+  "power": {
+    "C": {"A": 0, "B": 0, "C": 130, "D": 255, "E": 255, "F": 255, "1": 255, "2": 255, "3": 255},
+    "1": {"A": 0, "B": 0, "C": 255, "D": 255, "E": 69, "F": 70, "1": 71, "2": 255, "3": 255}
+  },
+  "off": {"xywh": [132, 17, 76, 32], "rgb": "2fde463838c5eddb51c0004bcccc18f3d7e5ce2db1ab47bbc7bba741c5992501"},
+  "1/128": {"xywh": [115, 18, 101, 33], "rgb": "03897b62f854552e9bcebdb37890c5342c5f9ce88675255cde0f4c9d01b2a6ac"},
+  "1/8192": {"xywh": [109, 19, 112, 30], "rgb": "e4ad2b30abaa8d8a0ffff07a92e8bd30e6b44a3f53b75802e3209ec76ec604fc"},
+  "v100": {
+    "off": "f4908c1a14d303e80bed17b2ba63fb62ee19084352148ecc07d838e928d9769c",
+    "1/256": "aa9b4653e9f4541dee2161b1bfa8e1a9e4c0ed48d00678777b6bef3896ceab1e",
+    "1/8192": "2e5802c56c2656402f97cc91a40f5623e4db3163fac5c3b57f8231d87dfad62e",
+    "hold": "d726b53cc9836895afcc6654750d811a1aa03db7db2dfa043f74fe150a1479b4"
+  },
+  "baseline": {
+    "revision": "964278c",
+    "held": {"list": "OFF", "detail": "OFF", "poll": 255, "shoe": 255, "test": 255},
+    "manual_off": {"xywh": [154, 23, 47, 20], "rgb": "6cb9fb75a01b8484d64a868990103cb78cdd6a89f35123cc63a3fd0fc72a75ef"},
+    "reused_off": {"xywh": [147, 23, 47, 20], "rgb": "9c1ec560bd96f71a5fc2384ae7120a2b257aa5eddc154f0369d27a24dd6c7cd8"},
+    "reused_rows": {
+      "3": {"closed": "C", "swipe": "D", "12": "1", "23": "3", "3": "3", "F1": "F", "CD": "C", "back": "C", "cancel": "C"},
+      "4": {"closed": "C", "swipe": "D", "12": "2", "23": "2", "F1": "F", "CD": "C", "back": "C", "cancel": "C"}
+    }
+  }
+}

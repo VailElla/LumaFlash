@@ -188,7 +188,7 @@ class AD100Tier1Node(BaseSimNode):
             self._sync_hardware_state()
 
     def supported_actions(self) -> list[str]:
-        return [
+        return self._radio_actions([
             "toggle_key",
             "press_key",
             "power_up",
@@ -202,7 +202,7 @@ class AD100Tier1Node(BaseSimNode):
             "clear_atk_alarm",
             "reboot_node",
             "reset",
-        ]
+        ])
 
     def perform_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         act = str(action or "").strip().lower()

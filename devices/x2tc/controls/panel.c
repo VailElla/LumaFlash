@@ -16,12 +16,14 @@ struct Profile {
     u32 ram, config, selection, page2, cursor, frame, glyph, main, menu;
     u32 saved, record, pack, unlock, erase, program, lock, pages;
     u32 zoom, light, send, build, floor, key_index, chip, ttl_groups, thirds, supplement, mode;
+    u32 bounce, shot, pin;
+    u16 mode_offset, repeat;
 };
 #define P ((const struct Profile *)0x08018800)
 _Static_assert(sizeof(*P) <= 128, "Profile crosses first instruction");
 
 enum { TTL, M, OFF };
-enum { LINEAR = 1, LOW = 2, OD = 4, BOOST = 254, NONE = 255, READY = 0x3d };
+enum { READY = 0x3d, PIN = 8 };
 enum { SIX, THREE, WIDE };
 enum { G0, F0, M4 };
 enum { A = 10, D = 13, F = 15 };
@@ -58,29 +60,19 @@ struct Bank {
 struct State {
     u8 ready, flags, slot, draft;
     u8 editing, pending, status, last;
-    u16 hold;
+    u16 reserved; /* preserve native hook offsets */
     u8 browsing, stop;
+    u8 cycle;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
 _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 #define S ((volatile struct State *)P->ram)
 
-static void fill(volatile void *p, unsigned count, u8 value) {
-    volatile u8 *d = p;
-    while (count--) *d++ = value;
-}
-static unsigned enter(void) {
-    u32 previous;
-    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(previous) :: "memory");
-    return previous;
-}
-static void leave(unsigned previous) {
-    __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
-}
-static unsigned flags(void) {
-    return S->ready == READY ? S->flags & P->build : 0;
-}
+#define LF_CHECK_SEED 0x87
+#include "../../shared/trigger_preferences.h"
+#include "../../shared/manual_power.h"
+
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
 }
@@ -91,21 +83,20 @@ static unsigned maximum(void) {
     return (flags() & LOW) ? P->floor : 80;
 }
 static int allowed(unsigned p) {
-    return p == BOOST ? !!(flags() & OD) : p <= maximum();
+    return lf_in_range(p, maximum(), flags() & OD);
 }
 static void check_groups(void) {
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i, GROUP)) continue;
         unsigned m = MODE(i);
-        if ((m == M || m == OFF) && !allowed(POWER(i))) {
-            MODE(i) = OFF;
-            S->hold |= BIT(i);
+        if (m == M) {
+            unsigned value = lf_manual(POWER(i), maximum(), flags() & OD);
+            if (value == NONE) MODE(i) = OFF;
+            else POWER(i) = value;
         } else if (m == TTL && !legal_ttl(i)) {
             /* An old hidden manual row must never turn into an active
              * light solely because the visible range changed. */
             MODE(i) = OFF;
-        } else if (m != OFF) {
-            S->hold &= ~BIT(i);
         }
     }
 }
@@ -121,22 +112,11 @@ static void position(void) {
 
 /* Use only three padding bytes. The two source formats encode them as
  * 00 FF FF, and neither native unpacker reads any of them. */
-static unsigned check_flags(unsigned value) {
-    unsigned c = 0x87 ^ value;
-    for (unsigned j = 0; j < 8; ++j)
-        c = (c >> 1) ^ (c & 1 ? 0x8c : 0);
-    return c;
-}
 void panel_pack(volatile u8 *dst) {
     if (S->ready != READY || (u32)dst != P->record) return;
     dst[168] = 0xad;
-    dst[170] = flags();
-    dst[171] = check_flags(dst[170]);
-}
-static void init(unsigned value) {
-    fill(S, offsetof(struct State, work), 0);
-    S->flags = value & P->build;
-    S->ready = READY;
+    dst[170] = retained(S->flags);
+    dst[171] = preference_check(dst[170]);
 }
 void panel_factory(volatile u8 *dst) {
     init(0);
@@ -145,18 +125,16 @@ void panel_factory(volatile u8 *dst) {
 void panel_boot(void) {
     const volatile u8 *p = (const volatile u8 *)P->saved;
     int known = p[0] == 0x55 && p[1] == 0xaa && p[168] == 0xad &&
-                p[170] <= 7 && p[171] == check_flags(p[170]);
+                p[170] <= 15 && p[171] == preference_check(p[170]);
     init(known ? p[170] : 0);
     if (!known && GROUP != WIDE) MODE(F) = OFF;
-    /* Boot validation can replace an unrecognised 0xff with a bright
-     * factory value. A saved M with an invalid value stays suspended.
-     * Keep the original request so a later opt-in can recover it. */
+    /* Undo native substitution of a bright factory value before enforcing
+     * current limits. Never enable a hidden group or a malformed row. */
     if (p[0] == 0x55 && p[1] == 0xaa) {
         for (unsigned i = 0; i < 16; i++) {
             if (p[4 + i] == M && !allowed(p[36 + i])) {
                 POWER(i) = p[36 + i];
-                MODE(i) = OFF;
-                S->hold |= BIT(i);
+                if (lf_manual(POWER(i), maximum(), flags() & OD) == NONE) MODE(i) = OFF;
             }
         }
     }
@@ -236,10 +214,38 @@ unsigned panel_step(unsigned down, unsigned p) {
 /* Called from the property sender *before* the normal radio driver.
  * Never turn OFF or an invalid command into an in-range bright pulse. */
 unsigned panel_value(unsigned group, unsigned key, unsigned val) {
-    if (key == 0xbc && val != NONE) {
-        if (!allowed(val) || (group < 16 && (S->hold & BIT(group)))) return NONE;
+    if (P->repeat && group == 80) {
+        if (key == 0xb3) S->cycle = 1;
+        if (key == 0xb4 && S->cycle == 1) S->cycle = val == 2 ? 2 : 3;
     }
-    return val;
+    if (key != 0xbc) return val;
+    if (group >= 16 && group != 80) return NONE;
+    return lf_manual(val, maximum(), flags() & OD);
+}
+/* PB2, not the cable input. Preserve the digital fork in the default
+ * mode. F/O can otherwise fire the same preparation twice after SHOT is
+ * cleared. Preflash has its own event, independent of a committed main. */
+unsigned panel_aux(unsigned digital) {
+    return flags() & PIN ? 2 : digital == 1;
+}
+unsigned panel_shoe(unsigned digital) {
+    if (!(flags() & PIN)) {
+        if (digital != 1) return 0;
+        if (P->repeat && (B(P->shot) & 15) != 8 && !(W(P->pin) & 4)) {
+            if (S->cycle == 3) return 2;
+            if (S->cycle == 2) S->cycle = 3;
+        }
+        return 1;
+    }
+    if (W(P->pin) & 4 || B(P->bounce) || CFG(9) || (B(P->shot) & 16)
+        || (B(P->selection + P->mode_offset) & 3) == 2) return 2;
+    unsigned active = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!visible(i, GROUP) || MODE(i) == OFF) continue;
+        if (MODE(i) != M || !allowed(POWER(i))) return 2;
+        active = 1;
+    }
+    return active ? 0 : 2;
 }
 /* N/S/O/P prepare only their native A-E (P: A-C) rows. Send the
  * remaining visible M/OFF rows once when the user selects All-Shoot.
@@ -259,14 +265,6 @@ static void mark(unsigned row, unsigned x, unsigned y) {
     y += row * 20;
     B(P->frame + (7 - y / 8) * 160 + x) |= 128 >> (y & 7);
 }
-static void hold_label(unsigned r) {
-    /* Seven-pixel text, vertically centred with the native OFF dashes. */
-    static const u8 label[] = {127, 8, 8, 8, 127, 0, 62, 65, 65, 65, 62, 0,
-                               127, 64, 64, 64, 64, 0, 127, 65, 65, 34, 28};
-    for (unsigned x = 0; x < sizeof(label); x++)
-        for (unsigned y = 0; y < 7; y++)
-            if (label[x] & BIT(y)) mark(r, x + 57, y + 7);
-}
 void panel_main(void) {
     check_groups();
     position();
@@ -279,13 +277,6 @@ void panel_main(void) {
         for (unsigned i = 0; i < 5; ++i) {
             for (unsigned y = center - 4 + i; y <= center + 4 - i; y++)
                 mark(LAST - TOP, 20 + i, y);
-        }
-    }
-    if (S->hold) {
-        for (unsigned r = 0; r < 3; r++) {
-            unsigned i = (TOP + r) & 15;
-            if (visible(i, GROUP) && (S->hold & BIT(i)))
-                hold_label(r);
         }
     }
 }
@@ -303,7 +294,7 @@ static void text(unsigned line, unsigned x, const char *s) {
 }
 static unsigned setting(unsigned cursor) {
     unsigned j = LOAD_KEY + 1;
-    for (unsigned mask = 1; mask <= OD; mask <<= 1)
+    for (unsigned mask = 1; mask <= PIN; mask <<= 1)
         if ((P->build & mask) && j++ == cursor) return mask;
     return 0;
 }
@@ -341,7 +332,7 @@ void panel_apply(unsigned index) {
     unsigned mask = setting(index);
     if (mask && S->editing == index) {
         unsigned irq = enter();
-        S->flags = (flags() & ~mask) | (S->draft & mask);
+        S->flags = (retained(S->flags) & ~mask) | (S->draft & mask);
         S->editing = 0;
         check_groups();
         leave(irq);
@@ -377,14 +368,15 @@ void panel_menu(void) {
     }
     fill((volatile u8 *)P->frame, 1280, 0);
     unsigned value = S->editing == cur && IN_EDIT ? S->draft : flags();
-    unsigned row = 7;
-    for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 3; idx++) {
+    int row = 7;
+    for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 4; idx++) {
         unsigned mask = setting(idx);
         if (!mask) break;
         if (idx == cur) text(row, 2, ">");
-        text(row, 16, mask == LINEAR ? "TTL TX" : mask == LOW ? "LOW" : "OD");
+        text(row, 16, mask == LINEAR ? "TTL TX" : mask == LOW ? "LOW" : mask == OD ? "OD" : "PIN");
         text(row, 95, mask == LINEAR ? (value & mask ? "LIN" : "STD") : value & mask ? "ON" : "OFF");
         row -= 2;
     }
-    text(1, 16, IN_EDIT ? "SET OK" : "TX");
+    if (row >= 1) text(1, 16, IN_EDIT ? "SET OK" : "TX");
+    else if (IN_EDIT) text(1, 132, "SET");
 }

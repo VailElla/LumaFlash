@@ -6,7 +6,17 @@ Keep this module independent of filesystem paths for bundled Android builds.
 """
 from __future__ import annotations
 
+from hashlib import sha256
+from pathlib import PurePath
 from typing import NamedTuple
+
+if __package__:
+    from . import devices
+else:
+    import devices
+
+
+GENERATIONS = {".fri": "G1", ".dfu": "G2", ".bin": "G3"}
 
 
 class Target(NamedTuple):
@@ -47,6 +57,7 @@ TARGETS = {
     "it32_wz": Target("V1.18", "C/N/S/F/O/L", "WZ 合作版", "G3", "7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea"),
     "it32r": Target("V1.02 Test5", "C/N/S/F/O/L", "Test5 增强底包", "G3", "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213"),
     "luxmaster": Target("V1.02", "", "", "G3", "79e6e1ceb482b26a8aba1b4ccce64890ad7d7ab22fee403455c8103795cd3130"),
+    "p2400": Target("V2.7", "", "", "G3", "fab545092583fc6bcd3ac5f5cb7436c9baf94b5a84d4654073477d89d387f4b3"),
     "tt350c": Target("V1.7", "C", "", "G2", "ddc838dd34aecccd45c2717bc89196c03757fedfdfce29c3150b832703bc8d14"),
     "tt350f": Target("V1.2", "F", "", "G2", "aeaf546b52d34f0b0396be267da9327e9e170a2b1885dddf046d79e4b8123f8d"),
     "tt350n": Target("V1.4", "N", "", "G2", "c76f630eb92b39329cf0a3c279ffe1779a541488de968a2385ad8c1286b1ff8f"),
@@ -171,21 +182,68 @@ _COMPONENTS = {
 
 
 def identify(info: dict) -> dict:
-    did, digest = info["id"], info.get("sha256")
+    """Check a declaration. The local file, if present, is checked separately."""
+    did, digest = info["id"], info.get("sha256", info.get("original_sha256"))
     target = TARGETS.get(did)
-    matched = target is not None and target.sha256 == digest
+    registered = did in devices.DEVICE_IDS
+    local = info.get("firmware") or {}
+    observed = local.get("sha256_actual", local.get("sha256"))
+    reason = None
+    if not registered:
+        reason = "unregistered"
+    elif target is None:
+        reason = "unreviewed"
+    elif digest != target.sha256:
+        reason = "digest_mismatch"
+    elif local.get("present") and (observed != digest or local.get("matches") is False):
+        reason = "file_mismatch"
+    elif ("image" in info and GENERATIONS.get(PurePath(str(info["image"])).suffix.lower()) != target.generation
+          or info.get("generation", target.generation) != target.generation):
+        reason = "generation_mismatch"
+    elif (info.get("board", target.board) != target.board
+          or info.get("mount", target.mount) != target.mount
+          or info.get("input_version", target.version) != target.version):
+        reason = "variant_mismatch"
+    matched = reason is None
     return {
         "target_id": did, "input_sha256": digest, "matched": matched,
+        "registered": registered, "reason": reason,
         "input_version": target.version if matched else None,
         "mount": target.mount if matched else None,
         "board": target.board if matched else None,
         "generation": target.generation if matched else None,
         "firmware_version": info.get("firmware_version"),
         "components": [
-            {"id": name, "mount": mount, "sha256": sha}
+            {"id": name, "mount": mount, "sha256": sha, "host": did}
             for name, mount, sha in _COMPONENTS.get(did, ()) if matched
         ],
     }
+
+
+def verified(identity: dict) -> bool:
+    """Recheck a serialized host. Never trust a cached matched bit on its own."""
+    did = identity.get("target_id")
+    pin = TARGETS.get(did)
+    return (identity.get("matched") is True and identity.get("reason") is None
+            and pin is not None and did in devices.DEVICE_IDS
+            and identity.get("input_sha256") == pin.sha256
+            and identity.get("input_version") == pin.version
+            and identity.get("generation") == pin.generation
+            and identity.get("mount") == pin.mount and identity.get("board") == pin.board)
+
+
+def verify_components(identity: dict, image: bytes, parts) -> None:
+    """Check all slots against the adapter's actual input slices before building."""
+    if not verified(identity):
+        raise ValueError("Unverified host image")
+    expected = _COMPONENTS.get(identity["target_id"], ())
+    if len(parts) != len(expected):
+        raise ValueError("Unexpected component count")
+    for part, (slot, _, digest) in zip(parts, expected):
+        start, size = part.file_off, part.sub_len
+        if (start < 0 or size <= 0 or start + size > len(image)
+                or sha256(image[start:start + size]).hexdigest() != digest):
+            raise ValueError(f"Component digest mismatch for {slot}")
 
 
 def resolve_component(identity: dict, digest: str) -> dict | None:
@@ -194,13 +252,11 @@ def resolve_component(identity: dict, digest: str) -> dict | None:
     The C and Cm labels depend on a different byte than the selected image.
     Never use the displayed name or a previous attachment as a fallback.
     """
-    if not identity.get("matched") or not isinstance(digest, str) or len(digest) != 64:
+    if not verified(identity) or not isinstance(digest, str) or len(digest) != 64:
         return None
     did = identity["target_id"]
-    if did not in _COMPONENTS or identity["input_sha256"] != TARGETS[did].sha256:
-        return None
-    matches = [(slot, mount) for slot, mount, sha in _COMPONENTS[did] if sha == digest]
+    matches = [(slot, mount) for slot, mount, sha in _COMPONENTS.get(did, ()) if sha == digest]
     if len(matches) != 1:
         return None
     slot, mount = matches[0]
-    return {"id": slot, "mount": mount, "sha256": digest}
+    return {"id": slot, "mount": mount, "sha256": digest, "host": did}

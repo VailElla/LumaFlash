@@ -57,7 +57,9 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X3 Pro section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "screen.h")
+        (HERE / f).read_text(encoding="utf-8")
+        for f in ("panel.c", "screen.h", "../../shared/x3_round.h",
+                  "../../shared/manual_power.h", "../../shared/x3_updates.h")
     )
     return "\n".join(
         [
@@ -87,7 +89,7 @@ def main():
         MODULE.write_text(generated, encoding="utf-8", newline="\n")
     if generated != MODULE.read_text(encoding="utf-8"):
         raise SystemExit("Mismatch. Use Arm GNU 14.2.1 and review the generated module")
-    print("X3 Pro controls match panel.c and screen.h")
+    print("X3 Pro controls match their camera and panel sources")
 
 
 if __name__ == "__main__":

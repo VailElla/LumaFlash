@@ -1,6 +1,8 @@
 /* X3 physical buttons, dial, touch range, ALL headroom and saved settings. */
 #include "controls.h"
 #include "detail.h"
+#include "../../shared/x3_updates.h"
+#define UPDATES ((volatile uint32_t *)0x2005fc78u)
 
 static int ticks(unsigned value) {
     if (!*BOARD->step) return value;
@@ -60,10 +62,12 @@ void x3p_room(u16 *down, u16 *up) {
     *up = found ? inc : 0;
 }
 
-/* Quarantine before another frame can be sent. A request outside the
- * new range stays in its group. Turning a switch on never arms a group. */
+/* Apply the new STEP and policy before the next redraw or transmission.
+ * A valid M request never changes its group's enable bit. */
 void x3p_enforce(unsigned floor) {
     if (floor < 70 || floor % 10) floor = 80;
+    unsigned irq, changed = 0;
+    __asm__ volatile ("mrs %0, primask\n cpsid i" : "=r"(irq) :: "memory");
     *BOARD->minimum = floor > cap() ? cap() : floor;
     for (unsigned i = 0; i < 16; ++i) {
         volatile Group *g = BOARD->group + i;
@@ -73,11 +77,17 @@ void x3p_enforce(unsigned floor) {
         } else if (g->mode == 1 && i >= ttl_addresses(BOARD->metered)) {
             if (i >= 5) g->mode = 0;
             g->flags &= ~ENABLED;
-        } else if (!g->mode && !within(g->power))
-            g->flags &= ~ENABLED;
+        } else {
+            unsigned before = g->power, active = (g->flags >> 6) == 3;
+            bound_manual(g);
+            if (active && (before != g->power || !(g->flags & ENABLED)))
+                changed |= 1u << i;
+        }
     }
     if (IN_RAM(0x20000065u) > *BOARD->minimum)
         IN_RAM(0x20000034u) &= 0x80;
+    x3_changed(UPDATES, changed);
+    __asm__ volatile ("msr primask, %0" :: "r"(irq) : "memory");
 }
 
 unsigned x3p_ttl_limit(void) {
@@ -87,15 +97,15 @@ unsigned x3p_ttl_limit(void) {
 void x3p_restore(void) {
     clear_detail();
     *(volatile u32 *)0x2005fda0u = 0;  /* no stale group measurements */
-    /* The old loader substituted 1/256 for a saved out-of-range request.
-     * Recover the raw code before enforcement, including previously hidden
-     * extensions. Do not activate it, even if its new ceiling changed. */
+    /* The old loader substituted 1/256. Recover the original code before
+     * applying the selected limits. Preserve each saved enable bit. */
     for (unsigned i = 0; i < 10; ++i) {
         unsigned before = BOARD->saved[15 + 6 * i];
         if (before > cap() || before > *BOARD->minimum || before == BOOST)
             BOARD->group[i].power = before;
     }
     x3p_enforce(*BOARD->minimum);
+    *UPDATES = 0;
 }
 
 void x3p_reset(void) {
@@ -110,6 +120,7 @@ void x3p_reset(void) {
         }
     }
     x3p_enforce(80);
+    *UPDATES = 0;
 }
 
 static unsigned length(void) {
@@ -138,9 +149,13 @@ const char *x3p_options(Obj roller) {
 }
 
 unsigned x3p_filter(unsigned group, unsigned property, unsigned value) {
-    if (property == 0xbc && group < 16) {
+    if (property != 0xbc) return value;
+    if (group != 0x50 && (group >= 16 || !supported((group + 6) & 15))) return OFF;
+    unsigned next = lf_manual(value, *BOARD->minimum, overdrive());
+    if (group < 16) {
         unsigned i = (group + 6) & 15;
-        if (!supported(i) || !within(value)) return OFF;
+        volatile Group *g = BOARD->group + i;
+        if (next == ((g->flags & ENABLED) ? g->power : OFF)) x3_sent(UPDATES, i);
     }
-    return value;
+    return next;
 }

@@ -8,11 +8,17 @@ import unittest
 from pathlib import Path
 
 from families import xpro2_panel as panel
+from families.trigger_contact import XPRO2
 from families.xpro2_panel import METER, PAGES, SHUTTER, SITES, STATE
 from families.xpro2_panel_code import CODE, ENTRIES, SHA256, SOURCE_SHA256
 from trigger_usb_hid import USB_HID_SPECS
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+from unicorn.arm_const import (
+    UC_ARM_REG_LR,
+    UC_ARM_REG_PC,
+    UC_ARM_REG_PRIMASK,
+    UC_ARM_REG_SP,
+)
 from verify_hss import _original
 from verify_shoot_trigger import F, R, _cpu, _reg, _shoot
 
@@ -217,12 +223,100 @@ class Board:
         self.run(F + pos - 2, end=F + pos + 4)
 
 
+# PE7 is the camera. PE11 / the cable and TEST have separate callers.
+# Entry of the native per-group change loop, I/O wait functions only.
+_SHOE = {
+    "xpro2n": (0xF87A, (0xBF98,)),
+    "xpro2s": (0xFA26, (0xC264, 0x131E4)),
+    "xpro2c": (0xFD62, (0xC3A8, 0x14DE0)),
+    "xpro2l": (0xF6C6, ()),
+    "xpro2f": (0xF792, ()),
+    "xpro2o": (0xF2DA, ()),
+}
+
+
+def shoe_trace(d, power):
+    b = Board(d)
+    # Bootstrap the native bound for LEGACY HOTSHOE, not PC JACK.
+    b.write(b.wide + 8, 1)
+    seen = []
+    b.stub(USB_HID_SPECS[d].d5_fn, lambda u, *_: seen.append(_reg(u, 0)))
+    for wait in _SHOE[d][1]:
+        b.stub(F + wait, b.noop)
+
+    def choose(value):
+        b.write(b.menu_state, [1, 0, 7])
+        b.run(b.set)
+        b.run(b.cw)
+        b.run(b.set)
+        b.write(b.menu_state, 0)
+        assert b.get(b.cfg + 7) == value
+        b.call(b.packs[-1], SCRATCH, 85, 170)
+        b.write(b.cfg + 7, 1 - value)
+        b.call(b.boot, SCRATCH)
+        assert b.get(b.cfg + 7) == value and b.get(b.cfg + 9) == 0
+
+    b.write(b.mode + 10, [1, 2, 2, 2, 2])
+    b.write(b.power + 10, power)
+    choose(1)
+    entry = int.from_bytes(b.data(b.s.base + 4 * 23, 4), "little") & ~1
+
+    def edge(high=0):
+        b.write(0x48001010, high)
+        b.write(0x40010414, [128, 0, 0, 0])
+        seen.clear()
+        b.run(entry)
+        assert not b.u.reg_read(UC_ARM_REG_PRIMASK)
+        return [x for x in seen if x != 33]
+
+    assert not seen
+    if d == "xpro2o":
+        # The board's own three-tick settling time after SET.
+        assert not edge()
+        for _ in range(3):
+            b.run(F + 0x131B2, end=F + 0x131BE)
+    assert not edge(128)
+    base = F + _SHOE[d][0]
+    b.radio.clear()
+    b.run(base, 0, 0, 0, 0, 10, 15, 15, 10, end=base + 0x76)
+    sent = b.radio[:]
+    assert (10, 188, power) in sent and (11, 188, 255) in sent, (d, sent)
+    for addr, val in (
+        (b.cfg + 5, 1),
+        (b.cfg + 5, 2),
+        (b.mode + 10, 0),
+        (b.mode + 10, 2),
+        (R + XPRO2[d][-1], 2),
+        (R + METER[d][-2], METER[d][-1]),
+    ):
+        original = b.get(addr)
+        b.write(addr, val)
+        assert not edge(), (d, hex(addr))
+        b.write(addr, original)
+    b.write(b.tick, struct.pack("<I", 0xFFFFFFFE))
+    release = edge()
+    assert release == [9, 9] and not edge(), (d, release)
+    b.write(b.tick, struct.pack("<I", 5))
+    assert edge() == release and not edge()
+    choose(0)
+    assert not seen
+    b.write(b.mode + 11, 0)
+    b.prepare(0)
+    assert any(g == 11 and k == 185 for g, k, v in b.radio)
+    b.fire()
+    assert b.get(STATE + 41) == 2
+    return sent, release
+
+
 class Controls(unittest.TestCase):
     def test_code_and_layout(self):
         here = Path(__file__).resolve().parents[1] / "devices/xpro2c/controls"
         self.assertEqual(
             hashlib.sha256(
-                (here / "panel.c").read_bytes() + (here / "scenes.h").read_bytes()
+                (here / "panel.c").read_bytes()
+                + (here / "scenes.h").read_bytes()
+                + (here / "../../shared/trigger_preferences.h").read_bytes()
+                + (here / "../../shared/manual_power.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
         )
@@ -235,6 +329,15 @@ class Controls(unittest.TestCase):
             self.assertLessEqual(
                 load(d).SPEC.base + load(d).SPEC.image_size, panel.PROFILE
             )
+
+    def test_legacy_shoe_irq(self):
+        for d in XPRO2:
+            for p in (30, 50, 70):
+                with self.subTest(model=d, power=p):
+                    sent, pulse = shoe_trace(d, p)
+                    self.assertIn((10, 188, p), sent)
+                    self.assertIn((11, 188, 255), sent)
+                    self.assertEqual(pulse, [9, 9])
 
     def test_native_menu_set_and_wrap(self):
         for d in SITES:
@@ -283,6 +386,40 @@ class Controls(unittest.TestCase):
                     self.assertEqual(b.get(b.cur), b.key + len(items))
                     self.assertEqual(b.data(b.cfg, 32), settings)
                     self.assertFalse(b.radio)
+
+    def test_reinstall_preserves_only_the_dormant_protocol(self):
+        def store(board):
+            board.call(board.packs[-1], SCRATCH, 85, 170)
+            return board.data(SCRATCH, 184)
+
+        def boot(board, record):
+            board.write(STATE, bytes(768))
+            board.write(SCRATCH, record)
+            board.call(board.boot, SCRATCH)
+
+        for did in SITES:
+            with self.subTest(device=did):
+                original = Board(did)
+                hidden = Board(
+                    did, native_ttl=False, min_power="256", overdrive_level="off"
+                )
+                restored = Board(did)
+                for choice in (1, 0):
+                    original.write(STATE + 1, choice | 6)
+                    original.write(original.cfg + 18, [42, 1])
+                    boot(hidden, store(original))
+                    saved = store(hidden)
+                    self.assertEqual(saved[138], 0x50 | choice)
+                    boot(restored, saved)
+                    self.assertEqual(restored.get(STATE + 1), choice)
+                    self.assertEqual(
+                        restored.data(restored.cfg + 18, 2), bytes([42, 1])
+                    )
+                original.write(STATE + 1, 1)
+                boot(hidden, store(original))
+                hidden.write(hidden.menu_state, 1)
+                hidden.call(hidden.reset[0])
+                self.assertEqual(store(hidden)[138], 0x50)
 
     def test_restart_and_reset(self):
         for d in SITES:
@@ -342,14 +479,10 @@ class Controls(unittest.TestCase):
                             )
                     for value in (0, 70, 90, 91, 130, 131, 253, 254, 255):
                         b.run(b.s.xpro_rf_a9_fn, 10, 0xBC, value)
-                        allowed = (
-                            value <= 90
-                            or (flags & 2 and value <= 130)
-                            or (flags & 4 and value == 254)
-                        )
-                        self.assertEqual(
-                            b.radio[-1], (10, 0xBC, value if allowed else 255)
-                        )
+                        want = min(value, low) if value <= 130 else 255
+                        if value == 254:
+                            want = 254 if flags & 4 else 0
+                        self.assertEqual(b.radio[-1], (10, 0xBC, want))
                     b.write(b.cfg + 4, 0)
                     b.write(b.cur - 5, 25)  # ALL
                     for wide in (0, 1):
@@ -372,7 +505,7 @@ class Controls(unittest.TestCase):
                         b.run(b.cw)
                         self.assertEqual(b.data(b.power, 16), bytes([40] * 16))
 
-    def test_suspended_groups(self):
+    def test_clamp_only_visible_manual_groups(self):
         for d in SITES:
             with self.subTest(device=d):
                 b = Board(d)
@@ -380,17 +513,16 @@ class Controls(unittest.TestCase):
                 b.write(b.power + 10, [130, 254, 0])
                 b.write(b.power, 130)
                 b.run(ENTRIES["panel_toggle"], b.key + 2)
-                self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 1, 1]))
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([1, 1, 1]))
+                self.assertEqual(b.data(b.power + 10, 3), bytes([70, 254, 0]))
                 b.run(ENTRIES["panel_toggle"], b.key + 3)
-                self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 2, 1]))
-                self.assertEqual(b.data(b.power + 10, 3), bytes([130, 254, 0]))
-                self.assertEqual(b.get(b.mode), 1)
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([1, 1, 1]))
+                self.assertEqual(b.data(b.power + 10, 3), bytes([70, 0, 0]))
+                self.assertEqual((b.get(b.mode), b.get(b.power)), (1, 130))
                 b.draw()
-                self.assertEqual(b.data(STATE + 4, 2), bytes([0, 12]))
-                self.assertEqual(b.scene(0, True), 4)
-                b.write(b.power + 10, [30, 0])
+                self.assertEqual(b.scene(0, True), 1)
+                b.write(b.power + 10, [131, 255])
                 b.draw()
-                self.assertEqual(b.data(STATE + 4, 2), bytes(2))
                 self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 2, 1]))
                 self.assertFalse(b.radio)
 
@@ -549,10 +681,11 @@ class Controls(unittest.TestCase):
                     b.fire(index)
                     self.assertEqual(b.get(STATE + 41), 7)
                 if d != "xpro2c":
+                    previous = b.data(STATE + 31, 15)
                     b.prepare(0)
                     b.write(R + SITES[d][-1][1], 1)
                     b.fire()
-                    self.assertEqual(b.get(STATE + 41), 0)
+                    self.assertEqual(b.data(STATE + 31, 15), previous)
 
     def test_auto_detect_build_options(self):
         from families.trigger_cm0_m4 import _detect_options
@@ -565,6 +698,52 @@ class Controls(unittest.TestCase):
                     detected = _detect_options(b.s, data, 0x4321)
                     self.assertEqual(detected["min_power"], bound)
                     self.assertEqual(detected["overdrive_level"], boost)
+
+    def test_last_main_survives_abandoned_and_partial_round(self):
+        for d in SITES:
+            for linear in (0, 1):
+                with self.subTest(device=d, protocol=linear):
+                    b = Board(d)
+                    b.write(STATE + 1, 2 | linear)
+                    b.write(b.mode + 10, [0, 0, 1])
+                    b.write(b.fec + 10, [0, 6, 0])
+                    b.prepare(0)
+                    b.fire()
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    valid_b = b.get(STATE + 32)
+                    b.write(b.fec + 11, 12)
+                    b.prepare(0)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB4, 0)
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB3, 1)
+                    b.run(b.s.xpro_rf_a9_fn, 11, 0xE5, 0)
+                    b.run(b.s.xpro_rf_a9_fn, 80, 0xB4, 1)
+                    self.assertEqual(b.get(STATE + 41), 3)
+                    b.write(b.mode + 11, [2, 0])
+                    b.prepare(0)
+                    b.fire()
+                    self.assertEqual(b.get(STATE + 41), 7)
+                    self.assertEqual(b.get(STATE + 32), valid_b)
+                    b.write(b.mode + 11, 0)
+                    b.write(b.fec + 11, 6)
+                    b.call(METER[d][1], 11)
+                    self.assertEqual(b.get(STATE + 41), 5)
+                    for offset in (0, 1):
+                        # A channel/ID change between stage and fire must
+                        # not re-label the previous reading with the new ID.
+                        b.write(b.power + 10, 29)
+                        b.prepare(0)
+                        b.write(b.s.xpro_ch_addr + offset, 11)
+                        b.fire()
+                        b.call(METER[d][1], 10)
+                        self.assertEqual(b.get(b.power + 10), 29)
+                        b.write(b.s.xpro_ch_addr + offset, 0)
+                        b.prepare(0)
+                        b.fire()
+                        b.write(b.s.xpro_ch_addr + offset, 13)
+                        b.call(METER[d][1], 10)
+                        self.assertEqual(b.get(b.power + 10), 29)
+                        b.write(b.s.xpro_ch_addr + offset, 0)
 
     def test_no_phantom_tcm(self):
         for d in SITES:

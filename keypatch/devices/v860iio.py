@@ -4,7 +4,7 @@
 100% 保留原版 C.Fn `LIGHT` 不劫持；扩展 C.Fn 菜单新增独立 `KEY` 项（SRAM `0x3876`，`OFF`/`ON`/`AR` 抗重放三态，
 EEPROM Page 1 持久化），集成三层纵深抗重放（AVR SPECK-64/128 12B 滚动码 + 32-bit MAC + 4096 窗口 + KeeLoq
 双帧重同步 + CC2500 白化/8B前导/密钥频偏/PKTLEN=12 锁）、全发火路径 1/1024..1/1..1.1/1、16 组扩展、Ver 9.1.2 与 TX/RX。
-输入与输出均为原版 Godox G1 `.fri` 容器格式（`container_builtin=True`，载荷增加 2304 字节，自动重算 Intel HEX 校验和与头部 MD5）。
+输入与输出均为原版 Godox G1 `.fri` 容器格式（`container_builtin=True`，载荷增加 3072 字节，自动重算 Intel HEX 校验和与头部 MD5）。
 """
 from __future__ import annotations
 
@@ -393,7 +393,7 @@ SPEC = {
 
 DEVICE = _fam.make_device_info(SPEC)
 DEVICE["out_size"] = SPEC["fri_size"] + avr_controls.container.extra_length(avr_controls.SIZE)
-DEVICE["notes"] += " SHT 后新增 TX / RX / LOW / OD。默认标准发射、自动接收，两项功率扩展默认关。G1 载荷增加 2304 字节，升级器与回刷待实测。"
+DEVICE["notes"] += " SHT 后新增 TX / RX / LOW / OD / PIN。默认标准发射、自动接收，两项功率扩展和单触点默认关。G1 载荷增加 3072 字节，升级器与回刷待实测。"
 DEVICE["usage"]["tip"] += " TX 与 RX 各自记忆。LOW 和 OD 只影响外灯，关闭后超范围请求暂停并提示 HLD。"
 
 

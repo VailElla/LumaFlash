@@ -191,7 +191,7 @@ class AVRPanel(unittest.TestCase):
                         self.assertEqual(b.edit(idx, True), 0)
                         self.assertEqual(b.display(idx, v), off)
                         b.u.sram[b.state + 1] = 1 << i
-                        self.assertNotIn(b.display(idx, v), (off, on))
+                        self.assertEqual(b.display(idx, v), off)
                         b.u.sram[b.state + 1] = 0
                 gr = b.e["gr_ram"]
                 patterns = set()
@@ -331,9 +331,13 @@ class AVRPanel(unittest.TestCase):
                 for native in (0, 1):
                     mem[b.s["settings_base"] + 5] = native
                     limit = 100 if mask & 2 else (80 if native else 70)
-                    for v in (0, 70, 71, 80, 90, 100, 101, 253, 254, 255):
+                    for v in (0, 70, 71, 80, 90, 100, 101, 130, 131, 253, 254, 255):
                         for cmd in (188, 189):
-                            valid = v <= limit or (v == 254 and mask & 4 and cmd == 188)
+                            expected = v if v <= limit else 255
+                            if cmd == 188 and v <= 130:
+                                expected = min(v, limit)
+                            if cmd == 188 and v == 254:
+                                expected = 254 if mask & 4 else 0
                             g = 0 if cmd == 188 else 80
                             self.assertEqual(
                                 b.tx_send(cmd, v, g),
@@ -342,7 +346,7 @@ class AVRPanel(unittest.TestCase):
                                         169,
                                         group if g == 0 else 80,
                                         cmd,
-                                        v if valid else 255,
+                                        expected,
                                     )
                                 ],
                             )

@@ -64,6 +64,22 @@ def board(did):
 
 
 class SpeedlightMenu(unittest.TestCase):
+    def test_icon_loops(self):
+        from families.speedlite_icons import BASE, VARIABLE, icons
+
+        for did in MODELS:
+            with self.subTest(device=did):
+                raw, image, _, dm, _, _ = board(did)
+                fb = dm["fb_addr"]
+                old, new = cpu(raw), cpu(image)
+                for entry, col, y in product(icons(raw, fb, (16, *VARIABLE)), (0, 71, 168), (0, 5, 10)):
+                    x = min(col, 168 - raw[entry - BASE + 44])
+                    seed = bytes((i + x + y) & 255 for i in range(2016))
+                    for u in (old, new):
+                        u.mem_write(fb, seed)
+                        call(u, entry, y, x)
+                    self.assertEqual(old.mem_read(fb, 2016), new.mem_read(fb, 2016))
+
     def test_labels_and_source(self):
         self.assertEqual(len(MODELS), 16)
         src = Path(__file__).resolve().parents[1] / "devices/v1s/controls/panel.S"
@@ -131,7 +147,7 @@ class SpeedlightMenu(unittest.TestCase):
                         call(u, read, record + 80, record, end=read + 230)
                         self.assertEqual(u.mem_read(sb + 15, 1), b"\0")
 
-    def test_highlight_follows_edit_and_hold(self):
+    def test_highlight_follows_edit(self):
         for did in MODELS:
             with self.subTest(device=did):
                 _, image, spec, dm, ext, _ = board(did)
@@ -152,7 +168,7 @@ class SpeedlightMenu(unittest.TestCase):
                             call(u, ext["cfn_entry"])
                             area = bytes(u.mem_read(fb, 2016))
                             self.assertTrue(any(area[:336]))
-                            self.assertEqual(any(area[1680:]), mask == 0)
+                            self.assertFalse(any(area[1680:]))
                             for row in range(4):
                                 offset = (row + 1) * 336
                                 for col in range(2):
@@ -163,7 +179,7 @@ class SpeedlightMenu(unittest.TestCase):
                                     )
                                     self.assertTrue(any(area[x : x + 70]))
 
-    def test_hold_excludes_local_head(self):
+    def test_range_switch_excludes_local_head(self):
         for did in MODELS:
             _, image, spec, dm, ext, _ = board(did)
             with self.subTest(device=did):
@@ -172,9 +188,58 @@ class SpeedlightMenu(unittest.TestCase):
                 u.mem_write(ext["sa_gmode"], bytes([1, 2, 2, 2]))
                 u.mem_write(ext["sa_gpwr"], bytes([100, 30, 30, 30]))
                 call(u, ext["cfn_entry"])
-                self.assertEqual(
-                    any(u.mem_read(dm["fb_addr"] + 1680, 336)), bool(ext["is_canon"])
-                )
+                self.assertFalse(any(u.mem_read(dm["fb_addr"] + 1680, 336)))
+                self.assertEqual(u.mem_read(ext["sa_gpwr"], 4), bytes([100, 30, 30, 30]))
+
+    def test_live_toggle_only_bounds_manual_remotes(self):
+        from verify_speedlite_contact import Shoe
+
+        for did in MODELS:
+            with self.subTest(device=did):
+                q = Shoe(did)
+                q.configure(3, 100)
+                q.set(q.flags, menu.LOW | menu.OD)
+                q.u.mem_write(q.mode + 1, bytes([1, 1, 0, 2]))
+                q.u.mem_write(q.power, bytes([100, 99, 100, 98]))
+                q.index = q.ext["opt_idx"] + 4
+                self.assertEqual(q.click(), menu.OD)
+                want = [80 if q.ext["is_canon"] else 100, 80, 100, 98]
+                self.assertEqual(q.u.mem_read(q.power, 4), bytes(want))
+                self.assertEqual(q.u.mem_read(q.mode + 1, 4), bytes([1, 1, 0, 2]))
+                q.set(0x200000FC, 1)
+                q.index += 1
+                self.assertEqual(q.click(False), 0)
+                self.assertEqual(q.u.mem_read(0x200000FC, 1), bytes(1))
+                self.assertEqual(q.u.mem_read(q.power, 4), bytes(want))
+                self.assertFalse(q.rf or q.pulses)
+
+    def test_native_change_poller_sends_od_then_standard_without_muting(self):
+        from verify_speedlite_contact import Shoe
+
+        for did in MODELS:
+            with self.subTest(device=did):
+                q = Shoe(did)
+                q.configure(3, 100)
+                q.set(q.flags, menu.LOW | menu.OD)
+                q.u.mem_write(q.active, bytes([1, 1, 1, 0]))
+                q.u.mem_write(q.mode + 1, bytes([1, 1, 1, 2]))
+                q.u.mem_write(q.power, bytes([100, 100, 0, 255]))
+                q.set(family._OD11_FLAG_ADDR, 1)
+                first = int(not q.ext["is_canon"])
+                for control, values in ((None, [100, 100, 254, 255]), (4, [80, 80, 254, 255]),
+                                        (5, [80, 80, 0, 255]), (None, [])):
+                    if control:
+                        q.index = q.ext["opt_idx"] + control
+                        q.click()
+                    self.assertFalse(q.rf or q.pulses)
+                    for _ in range(260):
+                        call(q.u, q.poll)
+                    expected = [f"a9{group:02x}bc{value:02x}"
+                                for group, value in enumerate(values[first:], start=10)]
+                    self.assertEqual([f for f in q.rf if f[4:6] == "bc"], expected)
+                    self.assertTrue(all(f.startswith("a9") for f in q.rf))
+                    self.assertFalse(q.pulses)
+                    q.rf.clear()
 
     def test_output_limits_master_and_local(self):
         for did in MODELS:
@@ -222,6 +287,10 @@ class SpeedlightMenu(unittest.TestCase):
                         (188, 80, 0),
                         (188, 100, 0),
                         (188, 101, 0),
+                        (188, 130, 0),
+                        (188, 131, 1),
+                        (188, 254, 1),
+                        (188, 254, 0),
                         (188, 255, 1),
                         (185, 60, 1),
                         (224, 33, 0),
@@ -234,9 +303,11 @@ class SpeedlightMenu(unittest.TestCase):
                             self.assertFalse(frames)
                             continue
                         if cmd == 188:
-                            if latch and value == 0:
-                                value = 254 if mask & menu.OD else 255
-                            elif value > 100 or (value > 80 and not mask & menu.LOW):
+                            if value == 254 or (latch and value == 0):
+                                value = 254 if mask & menu.OD else 0
+                            elif value <= 130:
+                                value = min(value, 100 if mask & menu.LOW else 80)
+                            else:
                                 value = 255
                         self.assertEqual(frames, [(169, 10, cmd, value)])
 
@@ -260,8 +331,9 @@ class SpeedlightMenu(unittest.TestCase):
                 # Follow an actual M row through FE, OFF and a normal update.
                 # A latched OD bit is not proof that the driver fired.
                 u.mem_write(ext["sa_gmode"], b"\x01" * 5)
-                for code, value, flag in ((0, 0, 0), (254, 0, od), (255, 255, od),
-                                          (17, 17, 0), (131, 255, 0)):
+                for code, value, flag in ((0, 0, 0), (254, 0, od), (255, 255, 0),
+                                          (254, 0, od), (131, 255, 0), (0, 0, 0),
+                                          (254, 0, od), (17, 17, 0)):
                     call(u, ext["rx_a9"], 10, 188, code)
                     self.assertEqual(u.mem_read(ext["sa_gpwr"], 1)[0], value)
                     self.assertEqual(u.mem_read(family._OD11_FLAG_ADDR, 1)[0], flag)

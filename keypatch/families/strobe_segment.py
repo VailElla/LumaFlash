@@ -13,7 +13,7 @@ from families.panel_section import Section
 F = 0x08000000
 R = 0x20000000
 BASE = F + 0x3000
-SIZE = 768
+SIZE = 832
 LEVELS = ("off", "1.1", "1.3")
 FLAGS = (
     "anti_replay",

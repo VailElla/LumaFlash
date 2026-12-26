@@ -2,6 +2,7 @@
  * The local head, radio driver and native TTL/FEC conversion stay native. */
 #include <stddef.h>
 #include <stdint.h>
+#include "../../shared/manual_power.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -34,7 +35,7 @@ enum { LENS = 1, ENABLE = 2, FOLLOW = 4, LEVEL = 8, KELVIN = 16, PULSE = 32 };
 enum { PRESSED = 1, MOVING = 2, LOST = 3, SHORT = 4, LONG = 5, REPEAT = 6,
        RELEASE = 8, DELETE = 33 };
 typedef struct {
-    u8 zoom, lamp, dim, temp, flash, jobs, od, hold;
+    u8 zoom, lamp, dim, temp, flash, jobs, od, reserved;
 } Remote;
 typedef struct {
     u32 magic, network;
@@ -44,7 +45,7 @@ typedef struct {
     int16_t x, y, start;
 } State;
 #define S ((volatile State *)0x2005fc00u)
-_Static_assert(sizeof(State) <= 256, "panel state overflow");
+_Static_assert(sizeof(State) <= 240, "panel state overflow");
 #define MAGIC 0x354c5056u
 #define PULSE_TARGET (STANDALONE && S->flash)
 static const u8 mm[] = {0, 24, 28, 35, 50, 70, 80, 105, 135, 200};
@@ -77,27 +78,33 @@ static void synchronize(void) {
     if (S->network == current) return;
     for (unsigned i = 0; i < 5; ++i) {
         volatile Remote *g = S->group + i;
-        g->jobs = g->lamp = g->temp = g->dim = g->flash = g->zoom = g->od = g->hold = 0;
+        g->jobs = g->lamp = g->temp = g->dim = g->flash = g->zoom = g->od = 0;
     }
     S->network = current;
 }
 static u8 mode(unsigned i) { return HW->mode[1 + i]; }
 static void changed(void) { *HW->dirty = 1; }
-/* Never turn a local 1/1 selection into a remote overdrive request.
- * A suspended group keeps its requested value but remains OFF until edited. */
-static void suspend(unsigned i) {
+/* OD shares the ordinary 1/1 byte. Queue the new BC even when only the
+ * separate OD bit changed, retaining other pending controls and the mode. */
+static void bound_group(unsigned i) {
+    if (mode(i) != MANUAL) return;
     volatile Remote *g = S->group + i;
-    if (mode(i) == MANUAL &&
-        (HW->power[i] > max_power() || (g->od && !(flags() & OD)))) {
+    unsigned raw = HW->power[i];
+    unsigned before = g->od && !raw ? EXTRA : raw;
+    unsigned p = lf_manual(before, max_power(), flags() & OD);
+    if (p == LF_OFF || raw == EXTRA) {
         HW->mode[i + 1] = OFF;
-        g->hold = 1;
-        g->jobs = 0;
-        changed();
-    }
+        g->jobs = g->od = 0;
+    } else if (p != before || (g->od && raw)) {
+        g->od = 0;
+        HW->power[i] = p;
+        g->jobs |= 64;
+    } else return;
+    changed();
 }
 static void check_groups(void) {
     if (!tx()) return;
-    for (unsigned i = HW->first; i < 5; ++i) suspend(i);
+    for (unsigned i = HW->first; i < 5; ++i) bound_group(i);
 }
 __attribute__((used,noinline)) static void validate(u8 *buf) {
     if (buf[0] != 0xa9 || buf[2] != 0xbc || buf[1] < 10 || buf[3] == 0xff || !tx()) return;
@@ -107,14 +114,14 @@ __attribute__((used,noinline)) static void validate(u8 *buf) {
     synchronize();
     volatile Remote *g = S->group + i;
     if (mode(i) == MANUAL && buf[3] == HW->power[i]) g->jobs &= ~64;
-    if (mode(i) > MANUAL || g->hold || buf[3] > 100) {
-        buf[3] = 0xff;
-    } else if (mode(i) == MANUAL && (buf[3] > max_power() || (g->od && !(flags() & OD)))) {
-        buf[3] = 0xff;
-        suspend(i);
-    } else if (!buf[3] && !HW->power[i] && mode(i) == MANUAL && g->od && (flags() & OD)) {
-        buf[3] = EXTRA;
-    } else g->od = 0;
+    if (mode(i) > MANUAL || buf[3] > LF_LOWEST) {
+        buf[3] = LF_OFF;
+    } else if (mode(i) == MANUAL) {
+        bound_group(i);
+        if (mode(i) != MANUAL) buf[3] = LF_OFF;
+        else if (!buf[3] && !HW->power[i] && g->od && (flags() & OD)) buf[3] = EXTRA;
+        else buf[3] = lf_manual(buf[3], max_power(), 0);
+    }
 }
 __attribute__((naked)) void panel_wire(void) {
     __asm__ volatile("push {r0-r3,r12,lr}\n mov r0,r3\n bl validate\n pop {r0-r3,r12,lr}\n"
@@ -135,7 +142,7 @@ __attribute__((used,noinline)) static void flush(void) {
         unsigned i = (S->next + k) % 5;
         volatile Remote *g = S->group + i;
         if (!g->jobs || !remote(i)) continue;
-        if (mode(i) > MANUAL || g->hold) { g->jobs = 0; continue; }
+        if (mode(i) > MANUAL) { g->jobs = 0; continue; }
         unsigned job = g->jobs & -g->jobs, cmd, v;
         g->jobs &= ~job;
         if (job == 64 && mode(i) == MANUAL) { cmd = 0xbc; v = HW->power[i]; }
@@ -191,8 +198,7 @@ static void paint(void) {
     text(MODE, buf);
     if (HW->available & LOW) text(LO, flags() & LOW ? "LOW +" : "LOW");
     if (HW->available & OD) text(HIGH, flags() & OD ? "OD +" : "OD");
-    if (g->hold) text(OUTPUT,"HOLD");
-    else if (m == MANUAL) {
+    if (m == MANUAL) {
         unsigned n = HW->power[i];
         if (g->od) text(OUTPUT, "OD");
         else if (n > 100) text(OUTPUT, "--");
@@ -228,7 +234,7 @@ static void paint(void) {
     for (unsigned j = 0; j < COUNT; ++j) {
         if (!S->card[j]) continue;
         int enabled = (j == LO && (flags() & LOW)) || (j == HIGH && (flags() & OD));
-        style(S->card[j], HW->bg, j == OUTPUT && g->hold ? 0x98a2 : j == cursor ? (S->edit ? 0x05a6 : 0x2450) :
+        style(S->card[j], HW->bg, j == cursor ? (S->edit ? 0x05a6 : 0x2450) :
               enabled ? 0x1b6b : j < 4 ? 0x2124 : 0x2945);
     }
 }
@@ -256,13 +262,12 @@ static void set(unsigned id, int n) {
     unsigned i = S->selected;
     unsigned m = mode(i);
     volatile Remote *g = S->group + i;
-    if (m > MANUAL && !(g->hold && id == OUTPUT)) return;
+    if (m > MANUAL) return;
     if (id == OUTPUT) {
         if (m == TTL) {
             HW->fec[i] = bound(n, HW->first ? -18 : -24, HW->first ? 18 : 24);
         } else {
             unsigned was_od = g->od;
-            g->hold = 0;
             HW->mode[1+i] = MANUAL;
             g->od = n < 0 && (flags() & OD);
             HW->power[i] = bound(nearest(n),0,max_power());
@@ -293,8 +298,6 @@ static void adjust(unsigned id, int plus) {
     if (id == OUTPUT) {
         if (mode(i) == TTL) {
             n = (int8_t)FN(HW->step_fec, unsigned, unsigned, unsigned)(!plus, (u8)n);
-        } else if (g->hold) {
-            n = g->od ? 0 : max_power();
         } else if (n < 0 || (n == 0 && plus)) {
             n = plus ? -1 : 0;
         } else if (B(0x2000005e)) {
@@ -318,13 +321,12 @@ static void action(unsigned id, int hold) {
         check_groups();
         changed();
     } else if (id == MODE || id == OUTPUT) {
-        if (g->hold) return;
         unsigned m = mode(i);
         HW->mode[1+i] = m == MANUAL ? TTL : m == TTL ? OFF : MANUAL;
         if (m == MANUAL) g->od = 0;
         g->jobs = 0;
         if (g->lamp == 2) g->lamp = 1;
-        suspend(i);
+        bound_group(i);
         changed();
     } else if (id == LAMP && mode(i) <= MANUAL) {
         if (hold && mode(i) != MANUAL) return;

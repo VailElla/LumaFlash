@@ -64,7 +64,9 @@ def prepare(tx, high):
 class Panel(unittest.TestCase):
     def test_source(self):
         folder = ROOT / "devices/x3pros/controls"
-        source = b"".join((folder / f).read_bytes() for f in ("panel.c", "screen.h"))
+        sources = ("panel.c", "screen.h", "../../shared/x3_round.h",
+                   "../../shared/manual_power.h", "../../shared/x3_updates.h")
+        source = b"".join((folder / f).read_bytes() for f in sources)
         self.assertEqual(hashlib.sha256(source).hexdigest(), SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(CODE).hexdigest(), SHA256)
         self.assertLessEqual(panel.START + len(CODE), panel.END)
@@ -119,13 +121,13 @@ class Panel(unittest.TestCase):
                 q.swipe(110, 320, 0, 228, ticks=True)
                 q.tick(48)
                 self.assertEqual(q.read(q.spec.extras.g_sys_cfg + 1), 100)
-                self.assertEqual(q.group(0)[1:4], bytes([130, 30, 0x80]))
+                self.assertEqual(q.group(0)[1:4], bytes([100, 30, 0xC0]))
                 self.assertEqual(tuple(q.cpu.mem_read(SAVED, 2)), READY)
                 q.set_group(1, (0, 254, 30, 0xC0, 40, 0, 50, 1, 42, 56))
                 q.tap(362, 545)
-                self.assertEqual(q.group(1)[1:4], bytes([254, 30, 0x80]))
+                self.assertEqual(q.group(1)[1:4], bytes([0, 30, 0xC0]))
                 q.tap(362, 545)
-                self.assertEqual(q.group(1)[3], 0x80)
+                self.assertEqual(q.group(1)[1:4], bytes([0, 30, 0xC0]))
 
     def test_settings_round_trip_and_corruption(self):
         for d in panel.SITES:
@@ -165,10 +167,8 @@ class Panel(unittest.TestCase):
                         self.assertEqual(_byte(u, TTL_PROTO_RAM), int(bool(flags & 4)))
                         for j, v in enumerate((130, 254)):
                             g = cfg.g_groups + 10 * j
-                            self.assertEqual(_byte(u, g + 1), v)
-                            self.assertEqual(
-                                _byte(u, g + 3), 0xC0 if actual[j] == READY[j] else 0x80
-                            )
+                            self.assertEqual(_byte(u, g + 1), v if actual[j] == READY[j] else (90, 0)[j])
+                            self.assertEqual(_byte(u, g + 3), 0xC0)
                         fresh.call(ENTRIES["panel_reset"])
                         self.assertEqual(_byte(u, TTL_PROTO_RAM), 0)
                         self.assertEqual(tuple(u.mem_read(SAVED, 2)), DISABLED)
@@ -185,7 +185,7 @@ class Panel(unittest.TestCase):
                     floor = 130 if flags & 1 else 90
                     for v in (0, 70, 90, 91, 130, 131, 253, 254, 255):
                         group(tx, 0, v)
-                        want = v if v <= floor or v == 254 and flags & 2 else 255
+                        want = min(v, floor) if v <= 130 else (254 if flags & 2 else 0) if v == 254 else 255
                         tx.fifo.clear()
                         tx.call(GROUP_SEND[d])
                         self.assertIn(bytes([0xA9, 10, 0xBC, want]), tx.fifo)

@@ -69,6 +69,7 @@ import antireplay  # noqa: E402
 import ext_8192  # noqa: E402
 from families import hss_cm0  # noqa: E402
 import common  # noqa: E402
+from feature_catalog import panel_base_options  # noqa: E402
 import native_ttl_rx  # noqa: E402
 from families import studio_direct  # noqa: E402
 
@@ -2450,10 +2451,7 @@ def _apply_base(data: bytes, key: int, options: dict | None = None) -> tuple[byt
     if unlock_8192:
         # 1/8192 复用 CAVE_MD1 钩子与 CC_INIT 尾洞，基础层必须启用 overdrive_11 + anti_replay；
         # 当用户把最高功率选为 off 时，不能让 _all_patches 跳过 CAVE_MD1 入口（否则 1/1 脉宽越界成垃圾值）。
-        eff_lv = "1.3" if opts.get("overdrive_level") == "1.3" else "1.1"
-        opts = {**opts, "unlock_512": True, "unlock_1024": True,
-                "overdrive_11": True, "overdrive_level": eff_lv,
-                "ui_redesign": True, "anti_replay": True}
+        opts = panel_base_options(DEVICE["id"], opts)
     elif opts.get("overdrive_level") == "off":
         opts = {**opts, "overdrive_11": False}
 

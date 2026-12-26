@@ -17,6 +17,7 @@ EXTENSIONS = {".bin": "G3", ".dfu": "G2", ".fri": "G1"}
 
 def registry() -> dict:
     import devices
+    import target_identity
 
     result = {}
     for name in devices.DEVICE_IDS:
@@ -34,6 +35,9 @@ def registry() -> dict:
             or image.suffix.lower() not in EXTENSIONS
         ):
             raise ValueError(f"Invalid registry record: {name}")
+        identity = target_identity.identify(device)
+        if not identity["matched"]:
+            raise ValueError(f"{name}: unverified target ({identity['reason']})")
         result[name] = device
     if not result:
         raise ValueError("Device registry is empty")
@@ -103,6 +107,9 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     info = mod.DEVICE
     source = Path(info["image"])
     raw = common.checked_source(info, source.read_bytes())
+    identity = target_identity.identify(info)
+    parts = getattr(getattr(mod, "SPEC", None), "x5_subs", ())
+    target_identity.verify_components(identity, raw, parts)
     options = common.normalize_options(info, {})
     image, _ = mod.apply(raw, PUBLIC_KEY, options=options)
     common.validate_patch_output(info, raw, image)
@@ -124,9 +131,6 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
                 raise ValueError(f"{name}: option variant ({label}): {why}")
         variants += 1
     suffix = source.suffix.lower()
-    identity = target_identity.identify(info)
-    if name in target_identity.TARGETS and not identity["matched"]:
-        raise ValueError(f"{name}: version catalog has a different input digest")
     filename = f"{source.stem.replace(' ', '_')}_LumaFlash_{name}_{version}{suffix}"
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", filename):
         raise ValueError(f"Unsupported output filename for {name}")
@@ -137,7 +141,8 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
         "model": info["model"],
         "kind": info["kind"],
         "source": source.name,
-        "generation": identity["generation"] or EXTENSIONS[suffix],
+        "generation": identity["generation"],
+        **({"components": identity["components"]} if identity["components"] else {}),
         "board": identity["board"],
         "mount": identity["mount"],
         "input_version": identity["input_version"],

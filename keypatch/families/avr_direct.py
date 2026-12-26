@@ -140,6 +140,67 @@ def group_patch(spec, group, entry):
     return start, before, a.link().ljust(len(before), b"\0"), "A9 group filter and TTL profile handoff"
 
 
+# Each of these receivers has five identical copies of a self-contained
+# delay routine. Share a neighbouring copy, keeping the original CALL /
+# RCALL widths (including cycle counts). Keep both public entries valid.
+_DELAYS = {
+    "x1rc_g1": (0x1F24, 0x1F84, (0x196A, 0x19B6, 0x2BB2, 0x2BBE, 0x2C1C, 0x2C28, 0x2D66,
+                                     0x2DD0, 0x2DD6, 0x2DE8, 0x2DF6, 0x2E02, 0x2E0E), 0x2A60),
+    "x1rn_g1": (0x2034, 0x20D4, (0x1768, 0x178E, 0x17CC, 0x17DE, 0x31B6, 0x31DC, 0x3214), 0x2EB8),
+    "x1rs_g1": (0x1AE4, 0x1B0C, (0x1E82, 0x1E92, 0x1E9E, 0x1EAA, 0x1EB6, 0x1ECA, 0x1EDA,
+                                     0x1EE6, 0x1EF2, 0x1EFE, 0x1F12, 0x1F22, 0x1F2E, 0x1F3A,
+                                     0x1F54, 0x1F64, 0x1F70, 0x1F7C), 0x29CE),
+}
+_DELAY = bytes.fromhex("009789f020e030e0" + "00" * 20 + "2f5f3f4f2817390789f70895")
+
+
+def _x1r_window(spec, patches, entry, stamp):
+    keep, start, callers, second = _DELAYS[spec["id"]]
+    for site in (*callers, second):
+        old = start if site in callers else start + len(_DELAY)
+        before, after = (avr._avr_call_auto(site, dst) for dst in (old, keep))
+        if len(before) != len(after):
+            raise ValueError("Receiver wait call width changed")
+        patches.append((site, before, after, "Shared receiver wait"))
+    a = avr._AvrAsm(start)
+    a.rjmp(keep)
+    hook = a.pc
+    a.emit(avr._avr_cpi(22, 0xBC))
+    a.brne("meter")
+    a.rjmp(spec["x1r_ext"]["draw_gr_end"] - 10)
+    a.label("meter")
+    for key, label in ((0xB9, "fallback"), (0xE5, "claim"), (0xB3, "boundary"), (0xB4, "boundary")):
+        a.emit(avr._avr_cpi(22, key))
+        a.breq(label)
+    a.emit(avr._avr_cpi(22, 0xC0))
+    a.brne("forward")
+    a.emit(avr._avr_cpi(20, 1))
+    a.breq("forward")
+    a.label("boundary")
+    a.emit(avr._avr_sts(stamp, 22))
+    a.label("forward")
+    a.emit(avr._avr_jmp(entry))
+    if a.pc > start + len(_DELAY):
+        raise ValueError("G1 receive window exceeds first slot")
+    a.emit(bytes(start + len(_DELAY) - a.pc))
+    a.rjmp(keep)
+    a.label("fallback")
+    a.emit(avr._avr_lds(19, stamp) + avr._avr_dec(19) + avr._avr_cp(19, 24))
+    a.brne("forward")
+    a.emit(avr._avr_ldi(22, 0xE5) + avr._avr_ret())
+    a.label("claim")
+    a.emit(avr._avr_cpi(24, 80))
+    a.breq("forward")
+    a.emit(avr._avr_lds(19, stamp) + avr._avr_cpi(19, 0xB3))
+    a.brne("forward")
+    a.emit(avr._avr_mov(19, 24) + avr._avr_inc(19) + avr._avr_sts(stamp, 19))
+    a.rjmp("forward")
+    if a.pc > start + 2 * len(_DELAY):
+        raise ValueError("G1 receive window exceeds second slot")
+    patches.append((start, _DELAY * 2, a.link().ljust(2 * len(_DELAY), b"\x00"), "Per-shot TTL selection"))
+    return hook
+
+
 def rx_code(spec, pool, ar_on, patches):
     profile, _ = RX[spec["id"]]
     saved = saved_profile(spec, ar_on)
@@ -159,10 +220,11 @@ def rx_code(spec, pool, ar_on, patches):
         else:
             raise ValueError("missing relocated radio routine")
         if spec.get("x1r_ext"):
-            return spec["sync_fn"] + 4
+            return _x1r_window(spec, patches, spec["sync_fn"] + 4, saved + 1)
     else:
         direct = pool.alloc_code(lambda pc: _direct(pc, profile, saved), "Direct EV group energy")
-    return pool.alloc_code(lambda pc: _dispatch(pc, profile, saved, direct), "A9 metering profile")
+    entry = pool.alloc_code(lambda pc: _dispatch(pc, profile, saved, direct), "A9 metering profile")
+    return _x1r_window(spec, patches, entry, saved + 1) if spec.get("x1r_ext") else entry
 
 
 def _original(tx):
@@ -171,8 +233,8 @@ def _original(tx):
 
 def _mode(spec, ar_on):
     if spec["id"] == "x1tn":
-        # X1T-N sends group B9 before B3. Use the exact selector used by
-        # the Normal/HSS calculation and the B3 emitter at 0xB834.
+        # Use the selector shared by the N camera calculation and B3,
+        # including the stock layout with B9 before the original B3.
         return 0x262F
     return spec["ar_ext"]["sram_base"] + (49 if ar_on else 0)
 

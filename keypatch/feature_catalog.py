@@ -18,6 +18,7 @@ XPRO = _ids("xproc xpron xpros xprof xproo xprop")
 X2T = _ids("x2tc x2ts x2tc_z01 x2tn_z01 x2tc_v1 x2tn x2ts_v1 x2tf x2to x2tp")
 X1T = _ids("x1tc x1ts x1tn x1tf x1to")
 RELAY = _ids("x1rc x1rn x1rs x1rc_g1 x1rn_g1 x1rs_g1 xr xrs")
+G1_RELAY = _ids("x1rc_g1 x1rn_g1 x1rs_g1")
 V100 = _ids("v100c v100n v100s v100f v100o")
 V480 = _ids("v480c v480s v480n v480f v480o v1midn")
 IT30 = _ids("it30proc it30pros it30pron it30prof it30proo it30prol")
@@ -31,6 +32,18 @@ COMPACT = _ids("tt350c tt350n tt350s tt350f tt350o tt350p v350c v350n v350s v350
 PRO_II = _ids("ad200proii_mask ad300proii ad400proii ad600proii")
 STUDIO = PRO_II | _ids("ad100 ad100proii ad200 ad200a ad200_v1 ad300 ad400 ad600pro ad1200 ad600 luxmaster")
 MANUAL = _ids("ad600bmii ad600m ad600bm_g3 p2400")
+MANUAL_OUTPUTS = {
+    "p2400": {
+        "channels": ("ChA", "ChB"), "shared_budget_ws": 2400,
+        "checks": {
+            "A06": "ChA、ChB 本机及无线 1/1024，双路总预算 2400 Ws，光量及保护待实测",
+            "A08": "已登记下限 1/1024，未开放 1/8192",
+            "A09": "高速低档尚无灯头证据",
+            "A10": "上限 1.1/1，普通功率清除该档，双路回电和保护待实测",
+            "B03": "ChA、ChB 使用 16 个组地址，另有 ALL。同组、异组与关组分别实测",
+        },
+    },
+}
 TRIGGERS = X3 | X3_PRO | XPRO | XPRO_II | X2T | X1T
 DUAL = V100 | V480 | IT30 | X5 | DOT | AVR | COMPACT | {"v860iin_g3"}
 TX = TRIGGERS | DUAL
@@ -39,7 +52,7 @@ LAMPS = STUDIO | DUAL | MANUAL
 ALL = TRIGGERS | RELAY | LAMPS
 TOUCH = X3 | X3_PRO | IT30 | X5 | V480 | V100 | {"luxmaster"}
 USB_TRIGGER = X3 | XPRO_II | X2T
-NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii"}
+NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
 HSS_M = LAMPS - V100 - _ids("ad100proii ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
@@ -57,6 +70,38 @@ SHOOT = {
     **dict.fromkeys(IT32, "快捷 / All-Shoot"),
     "it32_wz": "设置 / SHT", "v860iin_g3": "C.Fn 3 / SHT",
 }
+
+# Only confirmed camera inputs. A sync socket or RX group alone never
+# adds a shoe. X5 is a linked component of its host, not an extra target.
+CENTER_INPUT = {
+    **dict.fromkeys(X3 | X3_PRO, "设置 / Legacy Hot Shoe"),
+    **dict.fromkeys(XPRO_II, "C.Fn / 单触点"),
+    **dict.fromkeys(XPRO | X2T | AVR | {"v860iin_g3"}, "C.Fn / PIN"),
+    **dict.fromkeys(X1T, "C.Fn-01"),
+    **dict.fromkeys(DOT, "C.Fn / CENTER"),
+    **dict.fromkeys(COMPACT, "C.Fn / Ct"),
+    **dict.fromkeys(V480 | V100, "设置 / Center pin"),
+    **dict.fromkeys(IT30, "PIN 或 Gr 单触点"),
+    **dict.fromkeys(X5, "合体设置 / X5 M"),
+}
+# On X1T the independent application switch overrides the snapshot flag.
+APP_SHOOT = TRIGGERS
+
+
+def shoot_modes(did: str) -> tuple[str,...]:
+    if did not in TX:
+        return ()
+    return ("ONE","ALL","APP") if did in APP_SHOOT else ("ONE","ALL")
+
+
+# Verified conversion paths, separate from the Studio exposure model.
+# XPro stores individual samples but its button converts a whole set.
+TCM_HEAD = V100 | V480 | IT30 | X5
+TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II
+TCM_BANK = XPRO
+TCM_GR = IT30 | V100
+FEC_ECHO = X5
+
 
 # Current scene storage. A slot count never implies a TTL group count.
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
@@ -113,6 +158,210 @@ _TX_SWITCH = X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | 
 _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
+
+# Adapter declarations. A binding describes where a choice is made and
+# retained, independently from codec availability and measured exposure.
+PREFERENCE_ADAPTERS = (
+    (X3, "x3", "设置 / TTL TX"),
+    (X3_PRO, "x3pro", "触屏设置 / TTL TX"),
+    (XPRO | XPRO_II | X2T, "trigger", "C.Fn / TTL TX"),
+    (X1T, "x1t", "C.Fn / TTL TX"),
+    (IT30, "gr", "Gr 设置"),
+    (V100, "v100", "设置 / TTL 发射、接收"),
+    (V480, "compact", "设置 / TTL TX、RX"),
+    (IT32, "dual_column", "双列协议页"),
+    ({"it32_wz"}, "wz", "TTL / POWER"),
+    (DOT, "speedlite", "C.Fn / TTL TX、RX"),
+    (COMPACT, "segment", "C.Fn / tL、rL"),
+    (AVR, "avr", "C.Fn"),
+    ({"v860iin_g3"}, "g3", "C.Fn"),
+    (PRO_II, "pro_ii", "设置第 17 行"),
+    ({"luxmaster"}, "round", "设置第 3 页 / AUT、STD"),
+    (STUDIO - PRO_II - {"luxmaster"}, "studio", "接收偏好"),
+)
+PREFERENCE = {did: (adapter, path) for targets, adapter, path in PREFERENCE_ADAPTERS for did in targets}
+
+RESOURCE_USE = (
+    ({"ad200a"}, "F8", "replaced", "沿用 F8 标志位，稳定色温不可用"),
+    ({"ad200", "ad300"}, "F8", "preserved", "保留稳定色温"),
+    ({"x1rc", "x1rn", "x1rs"}, "CH", "replaced", "按住 CH 开机改用配对入口，占用段码自检分支"),
+    ({"it32r"}, "trigger_distance", "replaced", "引闪距离存储位用于 KEY，不改变发射功率"),
+    (X3 | X3_PRO | IT30 | {"it32"}, "trigger_distance", "preserved", "保留引闪距离"),
+    (XPRO | XPRO_II | X2T | DOT | AVR | {"ad400", "ad600pro", "ad600bm_g3", "ad1200"},
+     "light", "preserved", "保留背光"),
+    (X1T | X2T, "beeper", "preserved", "保留蜂鸣"),
+    ({"p2400"}, "Inter", "preserved", "保留回电灭灯，KEY 使用第 21 项"),
+    (PRO_II, "mask", "preserved", "保留蒙版"),
+)
+
+# A second builder uses the radio ID as its switch. Other options and the
+# ordinary ID must survive returning to the independent KEY arrangement.
+ID_SWITCH = {"x3pros": ("mode", "id99")}
+MODE_DEPENDENT = ("native_ttl", "anti_replay", "touch_ui", "tx_id")
+UI_OVERRIDES = {
+    **dict.fromkeys(V480 | IT30, ("touch_ui",)),
+    **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
+    **dict.fromkeys({"it32", "it32_wz"}, ("touch_ui", "anti_replay")),
+}
+KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "overdrive_11": "key_menu14"}}
+LOW_BASE_FIELDS = {
+    **dict.fromkeys(("ad100", "ad200_v1"),
+                    ("unlock_512", "unlock_1024", "overdrive_11", "ui_redesign", "anti_replay")),
+    "ad200": ("unlock_512", "unlock_1024"),
+    "ad200a": ("unlock_1024",),
+}
+
+
+ZOOM_STOPS = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
+ZOOM_INDEXED = (DUAL - {"ad360iic", "ad360iin"}) | {"ad100", "ad100proii", "luxmaster"}
+
+
+def zoom_target(did: str, mm: int) -> int | None:
+    """Return the B2 target byte written by the radio handler, not motor position."""
+    if type(mm) is not int or not 0 <= mm <= 255:
+        raise ValueError("Invalid zoom byte")
+    if did in RELAY:
+        if did in {"x1rs", "x1rs_g1", "xrs"}:
+            # Hot-shoe zoom codes. Several focal lengths can share a code.
+            return next(value for end, value in (
+                (20, 38), (24, 42), (28, 46), (35, 55), (50, 62),
+                (70, 66), (80, 72), (135, 78), (255, 88),
+            ) if mm <= end)
+        return mm
+    if did not in ZOOM_INDEXED:
+        return None
+    if did in {"ad100", "ad100proii", "luxmaster"}:
+        return sum(mm >= stop for stop in (35, 50, 70, 85))
+    index = sum(mm >= stop for stop in ZOOM_STOPS[1:])
+    if did in COMPACT | V480:
+        return max(1, min(7, index))
+    if did in V860_III:
+        return max(1, index)
+    if did in AVR or did == "v860iin_g3":
+        return index
+    return max(2, min(7, index))
+
+
+# BC is in tenths of a stop. These receivers first convert it to a third
+# of a stop, even when the internal storage uses six or eight ticks per stop.
+RX_THIRDS = AVR | COMPACT | _ids(
+    "ad200_v1 ad600 ad600m ad600bm_g3 v860iin_g3 x1rc xr x1rc_g1 x1rn_g1 x1rs_g1"
+)
+RX_FORWARD_OD = _ids("x1rn x1rs xrs")
+
+
+def manual_receiver(did: str, normalized: dict) -> tuple[int, bool]:
+    """Return the BC ceiling and FE availability of this built receiver.
+
+    The controller's LOW/OD switches never participate in the RX decision.
+    A relay accepting FE says nothing about a downstream flash's capabilities.
+    """
+    if did not in LAMPS | RELAY:
+        raise ValueError("No receiver on this device")
+    if normalized.get("unlock_8192"):
+        limit = 130
+    elif (normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY)
+          or did == "ad100proii"):
+        limit = 100
+    elif normalized.get("unlock_512") or did in NATIVE_512:
+        limit = 90
+    elif did in IT30 | AVR | COMPACT | {"it32_wz", "ad200_v1", "v860iin_g3"}:
+        limit = 70
+    else:
+        limit = 80
+    od = bool(normalized.get("overdrive_11")) and normalized.get("overdrive_level") != "off"
+    return limit, od or did in RX_FORWARD_OD
+
+
+def panel_base_options(did: str, options: dict) -> dict:
+    """The low-range base needs shared hooks. The panel still records the original choices."""
+    if did not in LOW_BASE_FIELDS or not options.get("unlock_8192"):
+        return options
+    base = {**options, **dict.fromkeys(LOW_BASE_FIELDS[did], True)}
+    if did == "ad100" and options.get("overdrive_level") != "1.3":
+        base["overdrive_level"] = "1.1"
+    return base
+
+
+AR_LIMITS = {
+    **dict.fromkeys(G1_RELAY, ("physical_only", "仅物理层模式，不具备完整滚动码功能")),
+    "ad100proii": ("alias", "AR 档与 ON 等效，无独立抗重放开关"),
+    "it32r": ("absent", "本版没有抗重放或机位编号开关"),
+}
+
+# When UI or radio options are absent the default DEVICE.usage text can
+# describe a control that was not compiled. These routes remain available.
+KEY_ROUTES = {
+    **dict.fromkeys(X3, "长按拨轮或 M/C 键约 1.5 秒"),
+    **dict.fromkeys(X3_PRO, "长按侧键约 1.5 秒"),
+    **dict.fromkeys(IT30 | IT32 | {"it32_wz"}, "设置中的 KEY 磁贴"),
+    **dict.fromkeys(V100 | V480, "设置中的无线密钥"),
+    **dict.fromkeys(COMPACT, "C.Fn 中的 Cd 项"),
+    **dict.fromkeys(G1_RELAY, "同时按 CH 和 GR"),
+    **dict.fromkeys(RELAY - G1_RELAY - {"xr", "xrs"}, "按住 CH 开机"),
+    **dict.fromkeys({"xr", "xrs"}, "菜单中的 KEY 项"),
+    **dict.fromkeys(PRO_II | {"ad600bmii"}, "设置第 16 行 KEY"),
+    **dict.fromkeys({"ad200a", "ad200_v1"}, "C.Fn 的 F8 项"),
+    **dict.fromkeys({"ad200", "ad300"}, "C.Fn 的 F9 项"),
+    "tt350p": "长按 SYNC 进入 C.Fn 的 Ey 项",
+    "luxmaster": "设置第 3 页 KEY",
+    "x1tc": "C.Fn-11", "x1tn": "C.Fn-12", "x1ts": "C.Fn-12", "x1tf": "C.Fn-13", "x1to": "C.Fn-11",
+}
+ALARM_INDICATORS = (PRO_II | DOT | AVR | V480 | V100 | IT30 |
+                    _ids("it32 it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
+
+
+def id_switch(did: str, options: dict) -> bool:
+    mode = ID_SWITCH.get(did)
+    return bool(mode and options.get(mode[0]) == mode[1])
+
+
+def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
+    """Expose only reviewed paths. Usage describes hardware, not live state."""
+    if not caps["registered"]:
+        return {}
+    did = info["id"]
+    controls = caps["controls"]
+    usage = info.get("usage") or {}
+    adapter, path = PREFERENCE.get(did, (None, None))
+    ar, limitation = AR_LIMITS.get(did, ("full", ""))
+    legacy = id_switch(did, opt)
+    key = controls["A12"]["state"] in ("built_in", "enabled")
+    selectable = controls.get("A13", {}).get("state") == "enabled"
+    modes = ["ordinary", "paired"] if key else ["ordinary"]
+    if selectable:
+        modes.append(ar)
+    entry = usage.get("toggle") if key else None
+    indicator = usage.get("indicator") if key and not legacy else None
+    if legacy:
+        entry = "无线 ID 99 启用配对，切回普通 ID 退出"
+    elif key and (opt.get("touch_ui") is False or opt.get("anti_replay") is False):
+        entry = KEY_ROUTES.get(did, "C.Fn 中的 KEY 项") + "切换普通无线和配对模式"
+        indicator = None
+    if opt.get("badge") is False or (opt.get("ui_redesign") is False
+                                     and not any(opt.get(k) for k in UI_OVERRIDES.get(did, ()))):
+        indicator = None
+    roles = (["TX"] if did in TRIGGERS else
+             ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
+             ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
+    return {
+        "roles": roles,
+        "pairing": "id99" if legacy else "key" if key else "unavailable",
+        "long_press": did in X3 | X3_PRO and not legacy,
+        "key_beep": (did == "x3c" or did in X3_PRO) and not legacy,
+        "touch_key": key and did in TOUCH and not legacy and opt.get("touch_ui", True),
+        "ar": ar, "ar_selectable": selectable, "ar_limit": limitation,
+        "tx_slot": controls.get("B02", {}).get("state") == "enabled",
+        "preference_adapter": adapter, "preference_path": path,
+        "panel": caps["panel"], "touch_hardware": caps["touch"],
+        "touch_switch": controls.get("C13", {}).get("state"),
+        "modes": modes, "entry": entry, "indicator": indicator,
+        "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
+        "persistence": usage.get("persistence") if not legacy else "沿用无线 ID",
+        "impact": usage.get("side_effect"),
+        "resources": [{"resource": name, "use": use, "detail": detail}
+                      for targets, name, use, detail in RESOURCE_USE if did in targets],
+    }
 
 
 def _codec_dependencies(did: str, role: str) -> tuple[str, ...]:
@@ -187,6 +436,9 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
     for opt in opts:
         key = opt["id"]
         description = display(opt.get("description") or opt.get("desc") or opt.get("help") or "")
+        if reviewed and key == "anti_replay" and did in AR_LIMITS:
+            opt["label"] = "抗重放（受限）"
+            description = AR_LIMITS[did][1]
         if key in ("native_ttl", "canon_ttl"):
             if tx and did in _RX_SWITCH:
                 opt["label"] = SHARED_TTL_LABEL
@@ -197,6 +449,10 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
         if "desc" in opt:
             opt["desc"] = description
     row = dict(info, options=opts, kind=kind, role=kind)
+    if not reviewed:
+        row.pop("usage", None)
+        row.pop("notes", None)
+        return row
     if "notes" in info:
         row["notes"] = display(info["notes"])
     if isinstance(info.get("usage"), dict):
@@ -208,10 +464,10 @@ def simulator_controls(did: str, caps: dict) -> dict[str, bool]:
     """Simulator UI coverage only. Pro II has a local modeling-light demo."""
     return {"has_bluetooth": caps["bluetooth_control"], "is_touch": caps["touch"],
             "supports_1024": caps["manual_1024"],
-            "supports_led_ctrl": caps["modeling_control"] or did in PRO_II}
+            "supports_led_ctrl": caps["modeling_control"] or (caps["registered"] and did in PRO_II)}
 
 
-def capabilities(did: str, options: dict | None = None) -> dict:
+def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     """Resolve menu availability from the selected build, separate from radio roles."""
     opt = options or {}
     features = {}
@@ -223,9 +479,11 @@ def capabilities(did: str, options: dict | None = None) -> dict:
         features[code] = entry
         # x3pros._apply_base selects a different builder for the legacy ID mode.
         # Retain the requested checkboxes so switching back restores the profile.
-        if did == "x3pros" and code in ("A01", "A03", "A13", "B02", "C13"):
+        # The manual input belongs to the common panel, installed after
+        # both base builders. Only the key-specific controls are gated.
+        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "C13"):
             entry["condition"] = {"key": "mode", "value": "keybtn", "hint": "需选择独立 KEY 模式"}
-            if opt.get("mode", "keybtn") != "keybtn":
+            if id_switch(did, opt):
                 entry["state"] = "unavailable"
                 return False
         entry["state"] = "disabled" if missing else "enabled" if deps else "built_in"
@@ -240,15 +498,33 @@ def capabilities(did: str, options: dict | None = None) -> dict:
         add("A12", "KEY ON/OFF", ("key_menu14",) if did == "ad100proii" else ())
         if "anti_replay" in opt:
             add("A13", "抗重放", ("anti_replay",))
+            if did in AR_LIMITS:
+                features["A13"]["limitation"] = AR_LIMITS[did][1]
 
     if did in SHOOT:
         add("B01", "单拍和群拍")
     if did in TX and "tx_id" in opt:
         add("B02", "机位编号", ("anti_replay",))
-    if did in IT30:
-        add("B07", "Gr 单触点", ("tx_gr_scroll",))
+    center = did in CENTER_INPUT and add("B07", "热靴单触点")
+    if did in TX:
+        add("B13", "外灯 TTL 分组")
+
+    if did in TCM_HEAD | TCM_GROUP | TCM_BANK:
+        add("A14", "TTL 转手动")
+    group_tcm = False
+    if did in TCM_GROUP | TCM_BANK:
+        deps = ("tx_gr_scroll",) if did in TCM_GR else ()
+        group_tcm = add("A05", "逐组记录，长按整组转换" if did in TCM_BANK else "逐组 TCM", deps)
+    tcm = {
+        "local": did in TCM_HEAD,
+        "groups": "bank" if did in TCM_BANK else "individual" if group_tcm else None,
+    }
+    echo = did in FEC_ECHO and add("B14", "E6 补偿回显", _codec_dependencies(did, "rx"))
+
     if did in X5:
         add("B12", "X5 联动")
+    if did in OPTICAL_SKIP:
+        add("B08", "屏蔽光控")
 
     capacity = SLOTS.get(did)
     presets = None
@@ -265,6 +541,18 @@ def capabilities(did: str, options: dict | None = None) -> dict:
         add("C01", OPTIONS["led_flash_mode"][1], ("led_flash_mode",))
     if "led_mgr" in opt and did in MODELING_REMOTE:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
+        if "dual" in lighting:
+            add("C07", "双模式调色", ("led_mgr",))
+        if "program" in lighting:
+            add("C08", "机内灯光编程", ("led_mgr",))
+    if did in USB_TRIGGER and "usb_trigger" in opt:
+        add("C09", "USB 引闪", ("usb_trigger",))
+    if did in X3_PRO:
+        add("C10", "蓝牙直连")
+    if did in X3 | X3_PRO and "devinfo_batt" in opt:
+        add("C11", "信息页电量", ("devinfo_batt",))
+    if did in X3 | X3_PRO:
+        add("C12", "频道扫描")
     if "touch_ui" in opt and did in TOUCH:
         add("C13", OPTIONS["touch_ui"][1], ("touch_ui",))
 
@@ -280,10 +568,14 @@ def capabilities(did: str, options: dict | None = None) -> dict:
 
     return {
         "registered": did in ALL,
+        "manual_outputs": list(MANUAL_OUTPUTS.get(did, {}).get("channels", ())),
+        "shared_budget_ws": MANUAL_OUTPUTS.get(did, {}).get("shared_budget_ws"),
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
         "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
-        "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash"),
+        "shoot_modes": list(shoot_modes(did)), "tcm": tcm, "fec_echo": "E6" if echo else None,
+        "center_input": CENTER_INPUT.get(did) if center else None,
+        "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
         "bluetooth_control": did in X3_PRO,
         "modeling_control": modeling, "modeling_brightness": modeling, "modeling_cct": modeling,

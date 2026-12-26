@@ -27,6 +27,7 @@ SUITES = (
     "verify_x3_inputs",
     "verify_trigger_groups",
     "verify_touch_groups",
+    "verify_meter_inputs",
     "verify_speedlite_groups",
     "verify_compact_groups",
     "verify_receiver_groups",
@@ -79,18 +80,17 @@ class Inventory(unittest.TestCase):
     def test_settings_for_both_protocols_and_sync_modes(self):
         for row in rows():
             did = row["device"]
-            if did == "p2400":
-                continue
             identity = target_identity.identify(load(did).DEVICE)
             self.assertTrue(identity["matched"], did)
             if row["component"] == "主机":
                 expected = {"A–C": "ABC", "A–E": "ABCDE", "A–F/0–9": "ABCDEF0123456789", "—": ""}
                 self.assertEqual(ttl_groups.receive_groups(did), expected[row["rx_ttl"].split()[0]])
-            for linear, high in product((False, True), repeat=2):
-                with self.subTest(device=did, part=row["component"], mount=row["mount"], linear=linear, high=high):
+            for linear, sync in product((False, True), ("FRONT","REAR","HSS")):
+                high = sync == "HSS"
+                with self.subTest(device=did, part=row["component"], mount=row["mount"], linear=linear, sync=sync):
                     c = row["component_sha256"]
                     rule = ttl_groups.limits(identity, "linear" if linear else "standard",
-                                             "HSS" if high else "FRONT", mount=row["mount"],
+                                             sync, mount=row["mount"],
                                              component_sha256=c if c != "—" else None)
                     suffix = "linear" if linear else "std"
                     selectable = row["tx_" + suffix]
@@ -115,7 +115,9 @@ class Inventory(unittest.TestCase):
                     self.assertEqual(rule["compensation_groups"], int(fec[-1 if high else 0]))
                     meter = row["meter_" + suffix]
                     route = rule["input_route"]
-                    if "MI[9]" in meter:
+                    if meter.startswith("B6["):
+                        self.assertEqual(route, "shared" if "共用" in meter else "positions")
+                    elif "MI[9]" in meter:
                         self.assertEqual(route, "MI[9]")
                     elif meter in ("共用 1 项", "公共输入", "MI 共用 1 项", "MI 共享参考，比例模式另核"):
                         self.assertEqual(route, "shared")

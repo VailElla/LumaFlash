@@ -225,7 +225,7 @@ class AmaranStatus:
 
 def amaran_decode_status(payload: bytes) -> Optional[AmaranStatus]:
     """解码 10 字节 Telink 状态回包或下发命令载荷（校验 p[0] 求和）。"""
-    if len(payload) < 10 or payload[0] != amaran_checksum(payload):
+    if len(payload) != 10 or payload[0] != amaran_checksum(payload):
         return None
 
     cmd = payload[9] & 0x7F
@@ -367,7 +367,9 @@ def amaran_pack_proxy_config_pdu(
     可通过 `mic_len=8` 切换标准 8-byte MIC 兼容其他代理节点。
     """
     nid, enc_key, priv_key = godox_mesh.mesh_k2(net_key)
-    seq_b = (seq & 0xFFFFFF).to_bytes(3, "big")
+    if not 0 <= seq <= 0xFFFFFF:
+        raise ValueError("Amaran Mesh sequence out of range")
+    seq_b = seq.to_bytes(3, "big")
     src_b = (src & 0xFFFF).to_bytes(2, "big")
     nonce = bytes([0x03, 0x00]) + seq_b + src_b + b"\x00\x00" + (iv_index & 0xFFFFFFFF).to_bytes(4, "big")
     plain = b"\x00\x00" + bytes([opcode & 0x7F]) + parameters

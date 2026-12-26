@@ -42,6 +42,7 @@ if _KEYPATCH_DIR not in sys.path:
 
 import antireplay  # noqa: E402
 import common  # noqa: E402
+from feature_catalog import panel_base_options  # noqa: E402
 import ext_8192  # noqa: E402
 from families import hss_cm0  # noqa: E402
 import native_ttl_rx  # noqa: E402
@@ -1625,8 +1626,7 @@ def _apply_base(data: bytes, key: int, options: dict | None = None) -> tuple[byt
     eff_ar = bool(norm.get("anti_replay", True))
     if norm.get("unlock_8192"):
         base_opts = {
-            **norm,
-            "unlock_1024": True,
+            **panel_base_options(DEVICE["id"], norm),
             "overdrive_11": eff_od11,
             "anti_replay": eff_ar,
         }

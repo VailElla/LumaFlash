@@ -45,8 +45,14 @@ jobs:
         run: |
           python keypatch/keypatch.py list
           python keypatch/verify_feature_contract.py -v
+          python keypatch/verify_profiles.py -v
           python keypatch/verify_exposure.py -v
+          python keypatch/verify_rounds.py -v
+          python keypatch/verify_shooting.py -v
+          python keypatch/verify_rotation.py -v
+          python keypatch/verify_x5_link.py -v
           python keypatch/verify_settings.py -v
+          python keypatch/verify_radio_settings.py -v
           python keypatch/verify_lighting_options.py -v
           (cd keypatch && python -m unittest -v verify_ttl_matrix.Inventory)
 
@@ -96,6 +102,11 @@ jobs:
       - name: Flasher & Studio security tests
         run: python flasher/tests/test_flasher.py -v
 
+      - name: Release catalog, offline cache and manual firmware selection
+        run: |
+          python -m unittest -v flasher.tests.test_online
+          node studio/tests/probe_online.mjs
+
       - name: Local Studio commands, private exports and simulated USB updates
         run: |
           python studio/tests/test_ai_studio.py -v
@@ -115,6 +126,8 @@ jobs:
           node studio/tests/probe_min_power_ui.mjs
           node studio/tests/probe_preset_option.mjs
           node studio/tests/probe_usb_reliability.mjs
+          node studio/tests/probe_direct_options.mjs
+          node studio/tests/probe_x3_series_consistency.mjs
 
       - name: Studio front-end smoke (server + static)
         run: |

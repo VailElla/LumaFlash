@@ -64,6 +64,7 @@ forward:
 /* This site is reached only for a matched directed value or a stock
  * property. The existing profile handler handles trailing C0 and B9. */
 func policy
+#include "studio_window.inc"
     cmp r1,#0xe5
     bne 1f
     ldrb r0,[r4]

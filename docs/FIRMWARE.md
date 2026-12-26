@@ -2,6 +2,8 @@
 
 [返回项目说明](../README.md) · [源码重建清单](../scripts/firmware/rebuild.py) · [使用风险](../DISCLAIMER.md)
 
+> 本文生成的完整固件和下载目录仅供本机使用。对外分发请按[变更包说明](PUBLIC_RELEASE.md)另行构建。公开 ZIP 只含变更文件、清单和校验和。
+
 每个注册目标生成一份通用固件。全系构建使用公开配对值 `6B21` 和各目标的默认选项。非默认组合在验证时生成，验证后即丢弃。全程无需连接设备。请自行准备有权使用的输入，保留原始文件。
 
 ## 先检查源码
@@ -71,7 +73,7 @@ python scripts/firmware_release.py compare local-01 local-02
 1. 构建前检查工作树。暂存和未提交的文件需先整理，构建从确切的 Git 提交创建临时副本。版本名使用 1 至 56 个英文字母、数字、短横线、下划线或点。首字符须为字母或数字，不允许连续两个点或结尾的点。
 2. 重建全部已登记的 C、汇编、字形模块，逐文件核对生成结果。分别校验 iT32 的 standby、preset 和 stable 历史产物。仅排查这一段可用 `python scripts/firmware_release.py sources`。
 3. 逐目标核对输入、长度、容器、默认输出、机器码行为及非默认选项。首次迁移时可传入 `--expect-images <对照目录>`，目录内应按目标 ID 存放一份无扩展名的参考文件，所有目标必须逐字节相同。
-4. 运行固件专项、桌面工具、升级模拟、桥接、前端和跨端生成测试。三端默认镜像必须分别与归档候选文件的摘要一致。单独运行专项和跨端回归用 `python scripts/firmware_release.py regress`。Android 部分验证独立打包的 Python 生成引擎，应用安装、蓝牙和真机操作需另行验证。
+4. 运行固件专项、桌面工具、升级模拟、桥接、前端和跨端生成测试。iT30 Pro 和 V100 还要在默认与常亮灯管理两种布局通过 Gr 逐版回放，检查分页、关组、功率显示和最终指令。三端默认镜像必须分别与归档候选文件的摘要一致。单独运行专项和跨端回归用 `python scripts/firmware_release.py regress`。Android 部分验证独立打包的 Python 生成引擎，应用安装、蓝牙和真机操作需另行验证。
 5. 校验文件集、ZIP 成员和摘要后，版本才进入下载目录。缺输入、摘要不符、测试失败或跳过均会中止完整构建。已存在的版本不会被覆盖。换用 `--output <目录>` 时，后续验证和比较也要传入同一目录。
 
 `compare` 先校验两个完整版本，再按目标 ID 比较。`added` 和 `removed` 表示目标增减，`changed` 只列镜像字节不同的目标。`details` 也列出仅底包、配置、卡口或硬件标记变化的情况。`inputs` 包括独立基线和字体的差异。版本号引起的文件名变化不影响镜像比较。
@@ -87,6 +89,8 @@ python scripts/firmware_release.py compare local-01 local-02
 shasum -a 256 -c LumaFlash-local-01.zip.sha256
 shasum -a 256 -c SHA256SUMS
 ```
+
+分体目标的清单还包含 `components`。构建会按适配器给出的偏移和长度逐段重算摘要。校验归档时核对主机、槽位、卡口和摘要，允许同一卡口有多个不同部件。旧版未登记部件的清单仍可读取。
 
 保留各版本目录即可保留历史。恢复备份后，在仓库根目录运行 `python scripts/firmware_release.py catalog`。工具会复核全部版本，按源码提交时间和版本名倒序重新生成页面。若有损坏的版本，先用可信备份恢复完整目录。需要独立复测下载行为时，另备本机 Chrome 和 Python 的 Playwright 包，运行 `python tests/check_catalog_ui.py`。测试在离线浏览器中检查实际下载字节、过滤、布局和版本切换。
 

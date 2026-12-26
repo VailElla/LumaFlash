@@ -19,15 +19,15 @@
 #endif
 
 void it_guard(void) {
-    if (MODE!=3 || MOUNT>1) return;
-    HOLD=0;
+    if (MODE!=3 || MOUNT>1 || (B(MODES-1)&3)==2) return;
+    unsigned floor=cap();
     for (unsigned i=0;i<16;++i) {
         unsigned m=i<4?MODES+MOUNT+i:EXTRA+2*(i-4);
-        unsigned v=B(i<4?MANUALS+MOUNT+i:m+1);
-        if (B(m)==1 && !fits(v)) {
-            B(m)=2;
-            if (!HOLD) HOLD=i+1;
-        }
+        if (B(m)!=1) continue;
+        unsigned p=i<4?MANUALS+MOUNT+i:m+1;
+        unsigned v=lf_manual(B(p),floor,boost());
+        if (v==OFF) B(m)=2;
+        else if (v!=B(p)) B(p)=v;
     }
 }
 
@@ -135,7 +135,7 @@ static int compatible(const u8 *rec,int legacy) {
     for (unsigned i=0;i<16;++i) {
         unsigned v=legacy?rec[i<4?3*i+1:16+2*(i-4)]:rec[i<4?i:i+6];
         if (!storable(v) || !fits(v)) {
-            HOLD=i+1;
+            SCENE_ERROR=i+1;
             return 0;
         }
     }
@@ -157,14 +157,14 @@ unsigned it_recall(unsigned slot,const u8 *rec) {
     int old=!(B(0x1000fdc6u)&(1u<<slot));
     if ((old || !rec[36] || rec[36]&1) && !compatible(rec,old)) return 1;
     FN(0x0809fca8,void,unsigned,const u8 *)(slot,rec);
-    HOLD=0;
+    SCENE_ERROR=0;
     return 0;
 }
 #else
 unsigned it_recall(const u8 *rec,unsigned mask) {
     if ((mask&1) && !compatible(rec,0)) return 1;
     unsigned result=FN(0x08094d1c,unsigned,const u8 *,unsigned)(rec,mask);
-    if (!result) HOLD=0;
+    if (!result) SCENE_ERROR=0;
     return result;
 }
 #endif

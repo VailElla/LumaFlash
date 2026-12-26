@@ -1,0 +1,50 @@
+# Camera input
+
+Run `python devices/shared/shutter/rebuild.py` to compare emitted Thumb code with the installed module. The iT32 host panels also compile the fixed-shoe rendezvous. Rebuild both controls modules after changing it. Regenerating a module uses `--write`. Each site is checked against the selected input image during composition.
+
+## Digital
+
+A validated B6 starts a preparation on the fixed-shoe touch flashes. The initial shot code may be visible before all group parameters have been sent. The final parser return publishes the round after the normal B4 and any HSS setup. An interrupt in the intervening window records one falling edge. The code restores the previous interrupt mask before calling the original transmitter. It never waits for a second edge or delays the radio to approximate a shutter speed.
+
+On Gr touch builds a validated B6 also checks for unsent changes after LOW or OD was switched off. The first Thumb function of each complete Gr overlay is a fixed entry for this check. Both link recipes enforce its address. Compact, strip-only and Multi paths do not call it. The edge latch is active before transmission. The foreground task still owns ordinary edits.
+
+X3 and X3 Pro have an upstream shoe controller. Their main CPU starts tracking at the first B6 or BA byte. A marker from the completed preparation is required even when an edge arrived earlier. B4 preflash, discarded checksums and half-press cancellation cannot publish the pending measurement. A radio driver can repeat one request on the air. Count logical dispatches separately from FIFO writes.
+
+## Manual center contact
+
+Use normal sync and manual output. On V100 turn All-Shoot off first, then select Center pin in Settings. On V480 and V1 mid N the same row selects ONE. iT30 Pro uses PIN on the native carousel or the contact tile on the Gr panel. Return to OFF for digital operation. A conflicting TTL group, Multi, HSS, prearm, busy indication or missing ready state inhibits the contact. A menu event never calls a firing routine.
+
+The input override runs at the native analogue/digital fork and leaves the detected shoe type intact. The original pulse qualification, local head settings and D5 09 path remain in use. Distinct manual edges within 10 ms are treated as bounce. The timer is a free-running millisecond counter. No delay is inserted before the edge. The Gr and native iT30 Pro layouts share the validated preference field. RC9 stores the manual input in the redundant upper bits of the mode byte. The other touch flashes retain the step bit and a checked two-bit tag in the last settings byte.
+
+Changing the input clears the local TCM tag. A pending digital release cannot cross the menu switch or even an inhibited center contact. A preloaded high-speed strobe is retired by the existing expiry routine. The iT30 Pro Gr menu also blocks changes during a shot. Confirm the next fresh digital preparation separately.
+
+Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verify_it32_sync.py` and `verify_touch_contact.py` under keypatch with local images. Tests distinguish the head entry, computed duration, radio request and receiver dispatch. They cannot measure light, hot shoe electrical characteristics or the camera's shutter window.
+
+## X3 family
+
+The existing Legacy Hot Shoe setting selects manual output. Selecting it clears Multi, APP, broadcast shooting and HSS. The Pro selector uses the same stored manual group levels as the smaller controller. No TTL measurement is converted by changing the input. Unavailable or inactive groups remain subject to the normal outgoing power and enable checks. The selector accepts changes to other fields. An incomplete digital exposure is retired when switching inputs.
+
+Run `verify_trigger_contact.py` for the two UI implementations, native settings write and boot, IRQ, stored levels, disabled group and digital recovery. A single accepted contact sends two native D5 09 copies. The 10 ms switch debounce only rejects another input edge. It does not wait, alter the spacing between the two packets or require that the receiver hear the first copy.
+
+## Camera-only local head
+
+The same B6 rendezvous covers role 0 and the wireless master. It remembers which role owned the preparation. In camera-only mode the radio ID and channel have no effect. On C and N the native foreground routine can be preempted before the normal pulse width becomes current. Run that calculation after the final camera byte, before accepting the edge. HSS and the other mounts retain their head calculations in the original dispatcher.
+
+The local TTL slot occupies offsets 12 through 14 of the volatile shutter area. Offset 15 remains available to the V100 receive filter. The slot is committed after the native main, when the stored compensation, clock and mode are valid. The local mode button still selects M when there is no history, leaving the previous manual level intact. Only an applicable history can enter the native conversion and limiting path. A half-press or preflash can update the working register without changing this slot. The X5 tag distinguishes the mount and the two C variants.
+
+Run `python keypatch/verify_local_shutter.py` with the image inputs. It covers both Gr and native layouts, all seven X5 slots per host, cancelled and late input, timer wrap, missing readiness, repeated contacts, F sync deactivation and changing compensation. The local head register, pulse command and emitted light have different meanings. These checks do not measure optical output.
+
+## Multi
+
+On X3, Multi uses one bit per active A–E group. The camera receiver accepts either a broadcast B4=2 or a complete set of addressed B4=2 packets for exactly that nonempty mask. Normal, linear and Multi paths share the end-of-parser check. Selecting a different Multi bank discards the old edge. Verify the native receiver timer and GPIO with verify_x3_multi.py and verify_multi.py.
+
+In the V100 Multi bank, All-Shoot invalidates the mode acknowledgement after BF so the native queue refreshes all sixteen levels before B4. The C and N camera count limit in byte 11 of the fixed-mount shutter state applies to this round only. The menu count survives the shot. Run verify_touch_multi.py for the native and Gr panels and verify_dock_multi.py for the seven X5 slots in each host.
+
+## Rear curtain
+
+Only the linear BA samples identify the rear curtain separately. Match
+E0 bit 2 with E1 2D and a non-HSS B3. B4 and the end of preparation
+must arrive normally. A delayed digital edge can then commit the
+applicable samples once. A missing edge, B7 or an incomplete new shot
+leaves the last successful history in place. B6 retains the normal
+age check. Run verify_rear.py with the matching shoe and body inputs.

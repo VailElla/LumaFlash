@@ -409,7 +409,7 @@ class StudioSimManager:
 
         key_int = parse_sim_key(spec.get("key"), default=self.default_key)
         fw_mode = str(spec.get("firmware_mode") or "patched").strip().lower()
-        key_en = bool(spec.get("key_enabled", fw_mode == "patched"))
+        key_en = spec.get("key_enabled", fw_mode == "patched")
         node_kwargs: dict[str, Any] = {
             "label": spec.get("label"),
             "firmware_mode": fw_mode,
@@ -439,12 +439,20 @@ class StudioSimManager:
 
         # 实例化可能耗时 0.2s（AD100/AD200 启动），避免长时间持有全局锁
         node = self._instantiate_node(node_id, device_id, node_kwargs)
-        led_patch = {}
-        for lk in ("led_dim", "led_saved_dim", "led_cct", "led_flash_mode"):
-            if lk in spec and spec[lk] is not None:
-                led_patch[lk] = spec[lk]
-        if led_patch:
-            node.configure(led_patch)
+        # Validate before publication, including direct use outside HTTP.
+        initial = {k: spec[k] for k in (
+            "led_dim", "led_saved_dim", "led_cct", "led_flash_mode", "anti_replay", "tx_id",
+            "wireless_mode", "radio_mode", "hide_optical", "mount", "x5_sha256", "ttl_protocol",
+            "ttl_receive", "shoot_mode", "single_contact", "sync_mode", "selected_groups",
+            "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
+            "groups_state", "three_group_limit", "shifted_groups", "radio_record",
+        ) if k in spec and spec[k] is not None}
+        try:
+            if initial:
+                node.configure(initial)
+        except Exception:
+            node.close()
+            raise
         with self._lock:
             if node_id in self._nodes:
                 node.close()
@@ -526,13 +534,14 @@ class StudioSimManager:
 
         frames: list[dict[str, Any]] = []
         tx_burst = out.get("tx_burst") or []
+        sender = out.get("transmitter", node)
         if tx_burst:
             with self._lock:
                 all_nodes = list(self._nodes.values())
             for item in tx_burst:
                 frame = self.bus.broadcast(
-                    node,
-                    channel=node.channel,
+                    sender,
+                    channel=sender.channel,
                     sync=item["sync"],
                     payload=item["payload"],
                     nodes=all_nodes,

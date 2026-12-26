@@ -70,6 +70,8 @@ selection:
     bl option
     ldr r0,=cache
     ldrb r4,[r0,#2]
+    lsls r4,#31
+    lsrs r4,#31
     lsls r0,r4,#1
     adds r0,#6
     movs r1,#150
@@ -175,6 +177,7 @@ change:
     ldr r4,=cache
     ldrb r2,[r4,#2]
     movs r1,#1
+    ands r2,r1
     eors r2,r1
     strb r2,[r4,#2]
     bl release

@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/manual_power.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -29,7 +30,7 @@ static inline int boost(void) {return OD==ON_OD;}
 #define MODES (R_MODEL?0x20000afcu:0x20000afau)
 #define MANUALS 0x1000ff20u
 #define EXTRA 0x1000ffa0u
-#define HOLD B(POWER+2)
+#define SCENE_ERROR B(POWER+2)
 static inline unsigned cap(void) {
     unsigned selected=LIMIT;
     if (selected<70 || selected>100 || selected%10) selected=100;
@@ -37,6 +38,6 @@ static inline unsigned cap(void) {
     return selected==100?MAX_VALUE:selected;
 }
 static inline int fits(unsigned v) {
-    return v==BOOST?boost():v<=cap();
+    return lf_in_range(v,cap(),boost());
 }
 void it_guard(void);

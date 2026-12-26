@@ -110,17 +110,10 @@ void panel_main_screen(u8 *view,const Rect *clip) {
         *(s16 *)(view+P->drawer)>-640) return;
     if ((int32_t)(TICKS-S->expires)>0) S->message=0;
     const u16 *value;
-    u16 row[]=u"A  HOLD";
     if (S->message == RETRY) value=u"RETRY TTL";
     else if (S->message == INVALID) value=u"CHECK POWER";
     else if (S->message == EMPTY) value=u"EMPTY";
-    else if (S->hold) {
-        unsigned i=0;
-        while (i<16 && !(S->hold & BIT(i))) ++i;
-        if (i==16) return;
-        row[0]=i<6?'A'+i:'0'+i-6;
-        value=row;
-    } else return;
+    else return;
     rect(clip,(Rect){108,0,264,50},0x20c0);
     text(clip,240,25,264,GOLD,value);
 }

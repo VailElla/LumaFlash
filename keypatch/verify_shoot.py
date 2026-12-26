@@ -242,9 +242,10 @@ _GATE = {
 }
 
 
-def _shoe(d, image, spec, direct, hs, ttl):
-    sync = 10 + hs * 16
-    groups = [1 - ttl, 6, 6, 6, 6]
+def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6, rear=False):
+    assert not (hs and rear)
+    sync = 0x2A if rear else 10 + hs * 16
+    groups = [1 - ttl, group_b, 6, 6, 6]
     if d == "x3c":
         s = {
             "b6_fn": F + 0x4BC0,
@@ -338,7 +339,9 @@ class X3(unittest.TestCase):
                             self.assertNotEqual(rx.length, 1)
                         if fast:
                             self.assertEqual(rx.length, 1)
-                        self.assertEqual(rx.feed(shots[0][: rx.length]), "HSS" if hs else "REG")
+                        if not mode:
+                            self.assertEqual(rx.length, 1 if fast or (d == "x3o" and hs and not direct) else 4)
+                        self.assertEqual(rx.feed(shots[0]), "HSS" if hs else "REG")
                         self.assertEqual(len(rx.calls), 1)
                         self.assertEqual(h._byte(rx.u, h.ad.RAM_ATK_ALARM), 0)
                         if all_shoot and not ttl:
@@ -370,11 +373,11 @@ class X3(unittest.TestCase):
                             tx.feed(h._shoe(d, image, direct, hs, ttl))
                             before = len(tx.fifo)
                             tx.fire()
-                            # Count one reception per KEY pair. The radio
-                            # receives only the currently armed packet size.
+                            # Inject one original packet per pair. The native
+                            # handler chooses the IRQ or FIFO path.
                             for packet in tx.fifo[: before : 2 if mode == 1 else 1]:
                                 self.assertIsNone(rx.feed(packet))
-                            shot = tx.fifo[before][: rx.length]
+                            shot = tx.fifo[before]
                             self.assertEqual(rx.feed(shot), "HSS" if hs else "REG")
                             self.assertEqual(len(rx.calls), n)
                             self.assertEqual(rx.length, 12 if mode == 2 else 4)
@@ -569,7 +572,7 @@ class TouchMenus(unittest.TestCase):
                 metered = ttl and i == 0
                 want.append((group, 0xB1, int(not metered)))
                 if not metered:
-                    want.append((group, 0xBC, 255 if i == 2 or not low else 85 + i))
+                    want.append((group, 0xBC, 255 if i == 2 else 85 + i if low else 80))
         self.assertCountEqual([p for p in frames if p[1] in (0xB1, 0xBC)], want)
 
     def test_it32(self):
@@ -595,13 +598,22 @@ class TouchMenus(unittest.TestCase):
                     image = load(d).apply(h._original(d), 0x5261, opts)[0]
                     a = _Touch(d, image, mount)
                     sites = shoot_v100.SITES[d]
+                    from families.compact_preferences import CENTER
+
+                    choice = load(d).SPEC.ext_sl.ext_sram + CENTER
+                    h._put(a.u, choice, 1)
+                    self.assertEqual(a.run(a.click, a.event), [])
+                    self.assertFalse(a.titles)
+                    self.assertEqual(h._byte(a.u, 0x1000FE92), 0)
+                    self.assertEqual(h._byte(a.u, choice), 1)
+                    h._put(a.u, choice, 0)
                     for active in (True, False):
                         a.run(a.click, a.event)
                         self.assertEqual(a.titles[-1], b"ON" if active else b"OFF")
                         h._put(a.u, a.modes, 0)
                         if scroll:
                             # Values 85..100 in this fixture exceed the native 1/256.
-                            # An unconfigured controller must suspend those rows.
+                            # The final BC filter applies even before the first redraw.
                             h._put(a.u, 0x1000FD18 + 154, 0)
                             self.snapshot(a.run(a.test), active, low=False)
                             h._put(a.u, 0x1000FD18 + 154, 1)

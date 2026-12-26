@@ -77,9 +77,10 @@ class Board:
             0x2000005A: 1,
         }.items():
             self.wr(p, n)
-        self.wr(hw.local_mode, bytes([mode]) + b"\1" * 6)
-        self.wr(hw.power_first, bytes([30, 40, 50, 60, 70, 80][1 - hw.first_row:]))
-        self.wr(hw.flag_first, b"\1" * 5)
+        if record is None:
+            self.wr(hw.local_mode, bytes([mode]) + b"\1" * 6)
+            self.wr(hw.power_first, bytes([30, 40, 50, 60, 70, 80][1 - hw.first_row:]))
+            self.wr(hw.flag_first, b"\1" * 5)
         self.call(hw.scene_init)
         self.screen = self.call(hw.get_screen, 0)
         self.top = self.call(hw.get_top, 0)

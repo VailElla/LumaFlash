@@ -178,13 +178,14 @@ class MainFlash(unittest.TestCase):
                     self.check_main(dev, 8, want, aux)
 
 
-def _shoe(model, im, proto, hss, ttl):
+def _shoe(model, im, proto, hss, ttl, *, group_b=6, rear=False):
     s = load(model).SPEC
     spec = native.get_spec(model)
     hs = spec.hs_spec
     loc = hs.hs_main_va_base - s.base
     hsdata = im[loc : loc + hs.hs_img_size]
-    sync = 0x1A if hss else 10
+    assert not (hss and rear)
+    sync = 0x2A if rear else 0x1A if hss else 10
     gr = 0 if ttl else 1
     if model == "x3pro":
         ok, tx = native._emu_hs_m0_frame(
@@ -195,7 +196,7 @@ def _shoe(model, im, proto, hss, ttl):
             mode_sync=16 * hss + gr,
             b4_state=sync,
             stale_179=0,
-            hs_grp_mode=[gr, 6, 6, 6, 6],
+            hs_grp_mode=[gr, group_b, 6, 6, 6],
             fec_canon=[0] * 5,
             raw_b0=[0x90] * 5,
             pre_ref=[0x98] * 5,
@@ -205,7 +206,7 @@ def _shoe(model, im, proto, hss, ttl):
             "x3pros": {
                 0x56: sync,
                 0x44: gr,
-                0x45: 6,
+                0x45: group_b,
                 0x46: 6,
                 0x47: 6,
                 0x48: 6,
@@ -217,7 +218,7 @@ def _shoe(model, im, proto, hss, ttl):
             },
             "x3pron": {
                 0x7C: gr,
-                0x7D: 6,
+                0x7D: group_b,
                 0x7E: 6,
                 0x7F: 6,
                 0x80: 6,
@@ -233,7 +234,7 @@ def _shoe(model, im, proto, hss, ttl):
                 0x61: 0,
                 0x70: 0,
                 0x43: gr,
-                0x44: 6,
+                0x44: group_b,
                 0x45: 6,
                 0x46: 6,
                 0x47: 6,
@@ -244,7 +245,7 @@ def _shoe(model, im, proto, hss, ttl):
                 0x53: 0x26,
                 0x79: sync,
                 0x39: gr,
-                0x3A: 6,
+                0x3A: group_b,
                 0x3B: 6,
                 0x3C: 6,
                 0x3D: 6,
@@ -417,13 +418,28 @@ class _Receiver:
         ch=6,
         ready=1,
         trace_hss=False,
+        trace_regular=False,
     ):
         self.u, uend = ad._make_uc(im)
         u = self.u
         self.end = uend
         self.frame = b""
         self.calls = []
+        self.reads = []
         self.branches = []
+        # The fast interrupt clocks a single byte via the native bit loop.
+        # Supply only the level at the PE10 sampling point. Leave CS, SCK,
+        # the header and the complete byte assembly in the firmware.
+        def pin(cpu, address, size, _):
+            remaining = cpu.reg_read(UC_ARM_REG_R1)
+            assert 1 <= remaining <= 8, remaining
+            if remaining == 8:
+                self.reads.append(1)
+            value = self.frame[0] if self.frame else 0
+            bit = (value >> (remaining - 1)) & 1
+            cpu.mem_write(0x40021010, struct.pack("<I", bit << 10))
+
+        u.hook_add(UC_HOOK_CODE, pin, begin=0x08024ED8, end=0x08024ED8)
         self.length = 12 if mode == 2 else 4
         for a, value in [
             (ad.RAM_RF_GROUP, group),
@@ -453,6 +469,16 @@ class _Receiver:
         # alone does not populate the voltage measurement in emulation.
         u.mem_write(0x20000046, struct.pack("<H", 0x1EF))
 
+        self.gates = []
+        self.widths = []
+        if trace_regular:
+            def gate(cpu, access, addr, size, value, data):
+                if value in (0x80, 0x800000):
+                    self.gates.append(value == 0x80)
+                    if value == 0x80:
+                        self.widths.append(int.from_bytes(cpu.mem_read(0x2000004E, 2), "little"))
+            u.hook_add(UC_HOOK_MEM_WRITE, gate, begin=0x40020018, end=0x40020018)
+
         if trace_hss:
             # Run the real V1.05 timer setup. Record register writes, not
             # the lookup result: the first and later compares are distinct.
@@ -473,7 +499,8 @@ class _Receiver:
         def hook(u, a, s, _):
             if a == ad.FN_CC2500_READ_RX:
                 count = u.reg_read(UC_ARM_REG_R1)
-                u.mem_write(u.reg_read(UC_ARM_REG_R0), self.frame.ljust(count, b"\0"))
+                self.reads.append(count)
+                u.mem_write(u.reg_read(UC_ARM_REG_R0), self.frame[:count].ljust(count, b"\0"))
             if a == ad.HELPER_REG_WRITE + 4:
                 reg = u.reg_read(UC_ARM_REG_R0)
                 v = u.reg_read(UC_ARM_REG_R1)
@@ -486,7 +513,7 @@ class _Receiver:
                 return
             if a in (0x8019BD2, 0x8019A88, 0x8019A80):
                 self.branches.append({0x8019BD2: "HSS", 0x8019A88: "REG", 0x8019A80: "SPECIAL"}[a])
-                if trace_hss and a == 0x8019BD2:
+                if (trace_hss and a == 0x8019BD2) or (trace_regular and a == 0x8019A88):
                     return
                 # All three paths share the same saved register frame.
                 # Return via its POP and run the real command/PKTLEN cleanup
@@ -523,6 +550,7 @@ class _Receiver:
 
     def feed(self, frame):
         self.frame = frame
+        self.u.mem_write(0x40021010, struct.pack("<I", 0x400 if getattr(self, "so_busy", False) else 0))
         before = len(self.branches)
         try:
             ad._call(self.u, self.end, 0x8017474)
@@ -665,6 +693,8 @@ class ShutterToFlash(unittest.TestCase):
             self.assertNotEqual(rx.length, 1)
         if fast:
             self.assertEqual(rx.length, 1)
+        if not mode:
+            self.assertEqual(rx.length, 1 if fast or (dev == "x3proo" and hss and not protocol) else 4)
         self.assertEqual(rx.feed(shots[0]), "HSS" if hss else "REG")
         self.assertEqual(len(rx.calls), 1)
         if power is not None:

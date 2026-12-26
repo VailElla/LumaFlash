@@ -1,12 +1,10 @@
 /* iT30Pro. The 12 bytes immediately after the existing four
  * telemetry bytes are cleared by the shared reset handler. No settings
  * write, serial handshake or I/O in a menu event. */
-enum { ALL_SHOOT = 1, SINGLE_PIN = 2, FLASH_CCT = 4, TX_LINEAR = 8, RX_STANDARD = 16,
-       LOW_POWER = 32, OVERDRIVE = 64 };
-enum { OPTIONS_MASK = 127, MENU_TAG = 0x20, FLAGS_TAG = 0x49, LEGACY_TAG = 0x56 };
 struct options {
-    u8 flags, borrowed, brand, font_changed, last_visibility, meter_context;
+    u8 flags, borrowed, brand, font_changed, last_visibility, reserved;
     u16 archived;
+    u8 rx_round;
 };
 #define PREF ((volatile struct options *)0x2001ff94u)
 #define SHOE_MODE B(K_SHOE_MODE)
@@ -22,11 +20,6 @@ struct options {
 #define LINEAR (DIRECT_AVAILABLE && (PREF->flags & TX_LINEAR))
 #define OD_ALLOWED ((PREF->flags & OVERDRIVE) && OD_AVAILABLE)
 _Static_assert(sizeof(*PREF) <= 12, "settings cross the cleared extension");
-static unsigned clean_flags(unsigned v) {
-    v &= OPTIONS_MASK;
-    if (v & SINGLE_PIN) v &= ~ALL_SHOOT;
-    return v;
-}
 static void restore_rx_brand(void) {
     if (PREF->borrowed && RX_BRAND == 1) RX_BRAND = PREF->brand;
     PREF->borrowed = 0;
@@ -35,52 +28,18 @@ static void clear_options(void) {
     restore_rx_brand();
     for (unsigned j = 0; j < sizeof(*PREF); ++j) B(0x2001ff94u + j) = 0;
 }
-/* Stock consumes only bit zero of the five enable bytes. V1 stored
- * sixteen group bits and V2 reused some of them for options. V3 keeps
- * the entire selector, with the seven options in the four unused high
- * bits plus three bits of the tag. CRC covers both mask and options. */
-static u8 crc(unsigned bits, unsigned count) {
-    u8 c = 0x63;
-    while (count--) {
-        unsigned mix = (c ^ bits) & 1;
-        c = (c >> 1) ^ (mix ? 0x8c : 0);
-        bits >>= 1;
-    }
-    return c;
-}
-static int decode_choices(const volatile u8 *p) {
-    /* The last native byte holds the step and radio choices. Even with
-     * every option set it cannot be FF. Do not accept a torn page. */
-    if (p[79 - 41] == 0xff) return -1;
-    unsigned word = 0, check = 0, tag = p[4] >> 1;
-    unsigned flags = (tag & 7) << 4;
-    for (unsigned i = 0; i < 4; ++i) {
-        word |= ((p[i] >> 1) & 15) << (4 * i);
-        check |= ((p[i] >> 5) & 3) << (2 * i);
-        flags |= (p[i] >> 7) << i;
-    }
-    if ((tag & ~7u) == MENU_TAG) {
-        if (crc(word | ((flags | 128) << 16), 24) != check) return -1;
-    } else {
-        if (crc(word, 16) != check) return -1;
-        if (tag == LEGACY_TAG) flags = 0;
-        else if (tag == FLAGS_TAG && !(word & ~(AVAILABLE | (31 << 10))) && (word >> 10)) {
-            /* Earlier records with a saved protocol bit used the opposite polarity. */
-            flags = (word >> 10) ^ TX_LINEAR;
-            word &= AVAILABLE;
-        } else return -1;
-    }
-    if (flags != clean_flags(flags)) return -1;
-    PREF->flags = STANDALONE ? flags : flags & ~FLASH_CCT;
-    PREF->archived = word & ~AVAILABLE;
-    return word & AVAILABLE;
-}
+#include "choices.h"
 
 /* The stock group compare has already discarded packets
  * for other receivers. Match the V100 S policy: a global E5 is only a
  * preflash mask. A group's E5 can borrow the 8-unit scale until the next
  * ordinary B9/C0. No 8-unit interpretation leaks into a standard frame. */
 __attribute__((used, noinline)) static unsigned rx_skip(unsigned wire, unsigned key, unsigned val) {
+    if (key == 0xb3) {
+        restore_rx_brand();
+        PREF->rx_round = 0xb3;
+    } else if (key == 0xb4 || (key == 0xc0 && val != 1)) PREF->rx_round = 0;
+    if (key == 0xb9 && PREF->rx_round == wire + 1 && PREF->borrowed) return 1;
     if (key == 0xc0 && val == 1 && PREF->borrowed) {
         /* X3 sends this sync profile after the last HSS group energy. */
         PREF->brand = 1;
@@ -93,6 +52,7 @@ __attribute__((used, noinline)) static unsigned rx_skip(unsigned wire, unsigned 
     if (wire == 0x50) return 0;
     if (key != 0xe5 || wire < 10 || wire > 14 || B(K_RX_SLOT) > 4) return 1;
     if (!PREF->borrowed) PREF->brand = RX_BRAND;
+    if (PREF->rx_round) PREF->rx_round = wire + 1;
     PREF->borrowed = 1;
     return 0;
 }
@@ -109,18 +69,15 @@ __attribute__((naked)) void gr_rx_policy(void) {
 static void clear_tcm(void) {
     for (unsigned i = 0; i < 5; ++i) S->tcm[i] = S->staged[i] = 0;
 }
-static unsigned meter_context(void) {
-    return (PREF->flags & TX_LINEAR) | !!B(K_HSS);
-}
 static void check_meter(void) {
-    unsigned now = meter_context();
-    if (now != PREF->meter_context) {
-        clear_tcm();
-        PREF->meter_context = now;
-    }
+    /* K_HSS aliases the second byte of the packet buffer. It is a
+     * synchronization mode only for a completed B6, never for B2/B7. */
+    if (S->last_channel != B(K_CHANNEL) || S->last_id != B(K_ID) ||
+        (S->last_sync & TX_LINEAR) != (PREF->flags & TX_LINEAR) ||
+        (S->committed && B(K_PACKET) == 0xb6 && (S->last_sync & 1) != !!B(K_HSS)))
+        for (unsigned i = 0; i < 5; ++i) S->tcm[i] = 0;
 }
 static void stage_tcm(unsigned i, unsigned key, int value) {
-    check_meter();
     int level;
     if (key == 0xe5) {
         level = ((192 - value) * 10 + 4) / 8;
@@ -157,20 +114,8 @@ static int manual_ready(void) {
 }
 static int contact_active(void) { return LEGACY && (TX || ROLE == 0); }
 __attribute__((used, noinline)) static unsigned contact_gate(void) {
-    if (!contact_active()) {
-        /* Ignore the preflash edge. A cancelled preparation alone must
-         * never replace the last exposure used by TCM. */
-        unsigned signal = B(K_SIGNAL);
-        if (TX && !IS_MULTI && B(K_TCM) && (B(K_SHOT) == 10 || B(K_SHOT) == 26)) {
-            check_meter();
-            int digital = !signal && B(K_READY) == 1;
-            for (unsigned i = 0; i < 5; ++i) {
-                if (digital && S->staged[i]) S->tcm[i] = S->staged[i];
-                S->staged[i] = 0;
-            }
-        }
-        return signal;
-    }
+    /* The shared shutter gate publishes TCM only after digital dispatch. */
+    if (!contact_active()) return B(K_SIGNAL);
     if (!manual_ready() || B(K_READY) != 1 || B(K_SHOT) || (B(0x20000079) & 0x80)) return 256;
     return 1;
 }
@@ -201,8 +146,6 @@ __attribute__((naked)) void gr_contact(void) {
  * second digital shot/TTL/Multi command must not arm another trigger. */
 __attribute__((used, noinline)) static unsigned skip_packet(void) {
     unsigned op = B(K_PACKET);
-    if (op == 0xb6 && TX)
-        for (unsigned i = 0; i < 5; ++i) S->staged[i] = 0;
     return contact_active() && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9);
 }
 __attribute__((naked)) void gr_camera(void) {
@@ -311,5 +254,8 @@ void gr_shot_multi(unsigned group, unsigned key, unsigned level) {
     /* BD has already been sent for every native slot in the snapshot. */
     if (key == 0xbd && all_shoot()) return;
 #endif
-    if (all_shoot() || refresh_shot() || B(K_CAMERA_ID) != SHOE_ID) send(group, key, level);
+    /* The shutter can change the count without any panel edit. BE and
+     * BF are a per-shot pair, even when ONE reuses the BD bank. */
+    if (key == 0xbe || key == 0xbf || all_shoot() || refresh_shot() || B(K_CAMERA_ID) != SHOE_ID)
+        send(group, key, level);
 }
