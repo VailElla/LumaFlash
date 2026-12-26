@@ -87,6 +87,7 @@ __attribute__((used)) void x5_load_low(unsigned encoded) {
     int active=value==(ON_LOW^X5_SHIFT) || value==(OFF_LOW^X5_SHIFT);
     LOW=(active?value^X5_SHIFT:value)==ON_LOW?ON_LOW:OFF_LOW;
 #endif
+    W(0x2001fdb4u)=0;
     DOCK->state=0;
     DOCK->requested=active?X5_ON:X5_OFF;
 }
@@ -202,7 +203,12 @@ __attribute__((naked)) void it_x5_reply(void) {
     __asm__ volatile(
     "ldrb r0,[r4]\n cmp r0,#0xd2\n bne 1f\n ldrb r0,[r4,#1]\n bl x5_confirm\n"
     "strb r5,[r6,#25]\n pop {r3-r11,pc}\n"
-    "1: and r1,r0,#0xf0\n ldr pc,=" X5_REPLY "\n");
+    "1: and r1,r0,#0xf0\n cmp r0,#0xc7\n it ne\n cmpne r1,#0xb0\n bne 3f\n"
+    "push {r0-r3,r12,lr}\n bl x5_shot_begin\n pop {r0-r3,r12,lr}\n"
+    "ldr r2,=0x2001fda0\n ldrb r2,[r2]\n cmp r2,#0xa5\n bne 3f\n"
+    "cmp r0,#0xb1\n blo 3f\n cmp r0,#0xb7\n bhi 3f\n"
+    "strb r5,[r6,#25]\n pop {r3-r11,pc}\n"
+    "3: ldr pc,=" X5_REPLY "\n");
 }
 __attribute__((naked)) void it_x5_input(void) {
     __asm__ volatile(

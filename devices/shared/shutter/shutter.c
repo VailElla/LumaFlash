@@ -2,7 +2,11 @@
  * Record an edge only inside a validated main preparation. Never spin,
  * disable interrupts across a radio call, or count setup as a main flash. */
 #include <stdint.h>
+#ifndef K_DOCK
+#define K_DOCK 0
 #include "layout.h"
+#define K_MOUNT 0
+#endif
 #define STR_(x) #x
 #define STR(x) STR_(x)
 #define B(a) (*(volatile uint8_t *)(a))
@@ -15,6 +19,9 @@ enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH };
 struct round {
     uint32_t started;
     uint8_t phase, channel, id, protocol, mode, expected, preloaded;
+#if K_DOCK
+    uint8_t mount;
+#endif
 };
 #define R ((volatile struct round *)K_STATE)
 _Static_assert(sizeof(*R) <= 15, "overlapping shutter state");
@@ -27,7 +34,9 @@ static unsigned lock(void) {
 static void unlock(unsigned previous) {
     __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
 }
-#if K_COMPACT
+#if K_DOCK
+/* Variable-mount offsets and GPIO come from the host adapter. */
+#elif K_COMPACT
 #define INDEX 0x19
 #define PIN_HIGH (W(0x40021010) & (1u << 8))
 #define RADIO_BLOCKED (B(0x20000039) & 128)
@@ -39,9 +48,11 @@ static void unlock(unsigned previous) {
 #define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
 #endif
 #define GR_FLAGS B(0x2001ff94u)
+#if !K_DOCK
 #define LEGACY (K_IT30 && K_GR && (GR_FLAGS & 2))
+#endif
 #define IT_LINEAR (B(0x080a8000) != 0xff && (B(K_GR ? 0x2001ff94u : 0x2001ff9cu) & 8))
-#if !K_COMPACT
+#if !K_COMPACT && !K_DOCK
 #define PROTOCOL (K_IT30 ? IT_LINEAR : B(0x1000fe88) & 2)
 #endif
 #define STAGE(i) B(0x2001fed0u + (i))
@@ -75,13 +86,16 @@ __attribute__((used, noinline)) static void begin(void) {
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
         R->channel = B(K_CHANNEL);
         R->id = B(K_ID);
+#if K_DOCK
+        R->mount = K_MOUNT;
+#endif
         R->protocol = PROTOCOL;
         R->mode = B(K_SHOE_MODE) & 3;  /* N installs HSS bit 4 after B3. */
         if (K_IT30 && K_GR)
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
         retire_preload();
-    } else if (op == 0xb7) {
+    } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         R->phase = CANCELLED;
         retire_preload();
     } else if (!TX || LEGACY) {
@@ -92,12 +106,19 @@ __attribute__((used, noinline)) static void begin(void) {
     }
 }
 
+#if K_DOCK
+void x5_shot_begin(void) { begin(); }
+#else
 __attribute__((naked)) void shot_packet(void) {
     __asm__ volatile("push {r0-r3,r12,lr}\n bl begin\n pop {r0-r3,r12,lr}\n"
                      "ldr pc,=" STR(K_ORIGINAL) "+1\n .ltorg");
 }
 
+#endif
 static int eligible(void) {
+#if K_DOCK
+    if (K_MOUNT != R->mount || K_MOUNT != B(K_SHOE+10)) return 0;
+#endif
     return TX && !LEGACY && !B(K_SIGNAL) && B(K_READY) == 1 && !B(K_BUSY) &&
            !RADIO_BLOCKED && B(K_CHANNEL) == R->channel && B(K_ID) == R->id &&
            PROTOCOL == R->protocol && (B(K_SHOE_MODE) & 3) == R->mode;
@@ -109,7 +130,9 @@ static int eligible(void) {
  * pulse. Other calls still sample the live GPIO. */
 unsigned shot_pin(void) {
     if (R->phase == FIRING) return 0;
-#if K_COMPACT
+#if K_DOCK
+    return W(0x40020410u);
+#elif K_COMPACT
     return W(0x40021010);
 #else
     return K_IT30 ? W(0x40020010) : W(0x40020410);
@@ -132,7 +155,11 @@ static void dispatch(int deferred) {
         if (!PRELOAD) B(K_SHOE + INDEX - 4) = 1;
         CALL(K_DIGITAL);
         B(K_SHOE + INDEX + 4) = 0;
+#if K_DOCK
+        B(K_SHOE + 0x48) = 0;
+#else
         if (K_MOUNT_C) B(K_SHOE + INDEX + 15) = 0;
+#endif
     } else {
         CALL(K_CONTACT);
     }
@@ -207,5 +234,9 @@ __attribute__((used, noinline)) static void finish(void) {
 }
 
 __attribute__((naked)) void shot_done(void) {
+#if K_DOCK
+    __asm__ volatile("bl finish\n pop.w {r3-r11,pc}");
+#else
     __asm__ volatile("bl finish\n pop.w {r4-r12,pc}");
+#endif
 }

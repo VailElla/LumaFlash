@@ -26,7 +26,7 @@ SITES = {
         (0x0808A6D0, 0x0808ABCC),
     ),
 }
-FILES = ("rows.c", "control.c", "power.c", "radio.c")
+FILES = ("rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c")
 BANKS = ("power", "control", "radio", "rows")
 
 
@@ -34,9 +34,10 @@ def assembly(board, tmp):
     ld, elf = tmp / "sections.ld", tmp / "controls.elf"
     parts = ["SECTIONS {"]
     for name, (start, end) in reversed(list(zip(BANKS, SITES[board]))):
+        gate = "*digital.o(.text* .rodata*)" if name == "power" else ""
         parts.extend(
             [
-                f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) }}",
+                f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) {gate} }}",
                 f'ASSERT(SIZEOF(.{name})<=0x{end - start:x}, "budget for {name}")',
             ]
         )
@@ -115,7 +116,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    source = DOCK.read_bytes()+b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h"))
+    source = (
+        DOCK.read_bytes()
+        + (HERE.parents[1] / "shared/shutter/shutter.c").read_bytes()
+        + b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h"))
+    )
     lines = [
         '"""Generated iT32 controls only. See devices/it32/controls/rebuild.py."""',
         "",

@@ -1,0 +1,54 @@
+/* The iT32 body is the host while docked. Normal X5 camera commands
+ * and EXTI share the same round gate as fixed-shoe touch controllers.
+ * The manual-only X5 profile has its own independent confirmation. */
+#define K_DOCK 1
+#define K_IT30 0
+#define K_GR 0
+#define K_COMPACT 0
+#define K_MOUNT_C 1
+#define K_CLOCK 0
+#define K_TCM 0
+#define K_ROLE 0x20000828u
+#define K_CHANNEL (K_ROLE+1)
+#define K_ID (K_ROLE+3)
+#define K_STATE 0x2001fdb0u
+#define K_SHOE 0x200009ecu
+#define K_SIGNAL (K_SHOE+6)
+#define K_SHOE_MODE (0x20000af9u+2*R_MODEL)
+#define K_SHOT (0x20000b4au+2*R_MODEL)
+#define K_READY (K_SHOT-6)
+#define K_BUSY (0x20000b70u+2*R_MODEL)
+#define K_PRELOAD 0x18
+#define K_MOUNT B(0x200000bcu)
+#define INDEX 25
+#define RADIO_BLOCKED (B(0x200000a5u)&128)
+#define PIN_HIGH (W(0x40020410u)&(1u<<(R_MODEL?5:15)))
+#define LEGACY (B(0x2001fda0u)==0xa5)
+#if WZ
+#define K_PACKET 0x2000142cu
+#define K_CONTACT 0x08017f10u
+#define K_DIGITAL 0x080139dcu
+#define K_EXPIRE 0x08027028u
+#define PROTOCOL (B(0x2001fd00u)&14)
+#define shot_contact wz_shot_contact
+#define shot_done wz_shot_done
+#define shot_pin wz_shot_pin
+#else
+#define shot_contact it_shot_contact
+#define shot_done it_shot_done
+#define shot_pin it_shot_pin
+#if R_MODEL
+#define K_PACKET 0x20001464u
+#define K_CONTACT 0x08017d88u
+#define K_DIGITAL 0x080a9dacu
+#define K_EXPIRE 0x08026f98u
+#define PROTOCOL (B(0x1000fc00u)&2)
+#else
+#define K_PACKET 0x20001420u
+#define K_CONTACT 0x08095e3cu
+#define K_DIGITAL 0x08093696u
+#define K_EXPIRE 0x08026f94u
+#define PROTOCOL B(0x1000fa56u)
+#endif
+#endif
+#include "../../shared/shutter/shutter.c"

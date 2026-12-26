@@ -265,7 +265,7 @@ class Renderer(Board):
 class Panel(unittest.TestCase):
     def test_source(self):
         src = ROOT / "devices/it32/controls"
-        files = ("../x5/host.h", "rows.c", "control.c", "power.c", "radio.c", "controls.h")
+        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h")
         self.assertEqual(
             SOURCE_SHA256,
             hashlib.sha256(b"".join((src / f).read_bytes() for f in files)).hexdigest(),
