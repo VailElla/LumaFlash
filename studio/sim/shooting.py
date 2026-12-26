@@ -281,7 +281,9 @@ def zoom_edit(node, params):
     """
     if node.wireless_mode != "TX" or "set_zoom" not in node.supported_actions():
         raise ValueError("当前角色不支持逐组变焦")
-    layout = sync_groups(node)
+    # iT32 and iT32R publish B2 from the host's full zoom bank. Only
+    # the X5 power request is limited to the docked component's slots.
+    layout = node.selected_groups if node.device_id in catalog.IT32 else sync_groups(node)
     if node.device_id in catalog.X3:
         layout = [g for g in layout if g in PICKER]
     elif node.device_id in catalog.V480:

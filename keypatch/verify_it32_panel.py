@@ -690,6 +690,66 @@ class Panel(unittest.TestCase):
                     self.assertEqual(get(u, 0x1000FF20 + mount), 45)
                     self.assertFalse(f)
 
+    def test_zoom_uses_all_sixteen_host_rows_after_restore(self):
+        # The host's B2 scheduler uses the extended row bank. The X5 D0
+        # power message contains only the first four rows.
+        zoom = 0x1000FD80
+        stops = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
+        values = bytes(1 + i % 9 for i in range(16))
+        for d in panel.IMAGES:
+            r = d == "it32r"
+            for mount in (0, 1):
+                with self.subTest(device=d, offset=mount):
+                    image = pair(d)[1]
+                    q = cold(Board(d, image), mount=mount + 1)
+                    stage(q, mount)
+                    q.u.mem_write(zoom, values)
+                    put(q.u, zoom + 32, 0xFFFF, 2)
+                    self.assertEqual(save(q, 0, 2), 0)
+                    q = cold(Board(d, image), sector(q), mount + 1)
+                    stage(q, mount)
+                    u = q.u
+                    clock = 65524
+                    q.stub(0x08053384 if r else 0x080533FC, lambda *_: clock)
+                    wire = air(q)
+                    u.mem_write(zoom, bytes(34))
+                    self.assertEqual(loadslot(q, 0), 0)
+                    self.assertEqual(u.mem_read(zoom, 16), values)
+                    self.assertEqual(get(u, zoom + 32, 2), 0xFFFF)
+
+                    def poll(ticks):
+                        nonlocal clock
+                        for _ in range(ticks):
+                            clock = (clock + 10) & 0xFFFF
+                            q.call(0x08077608 if r else 0x080A3692)
+
+                    def packet(i, mm):
+                        return bytes((127, 169, (10 + i) & 15, 178, mm, 53, 59))
+
+                    put(u, R + 0xA5, 128)
+                    poll(4)
+                    self.assertFalse(wire)
+                    put(u, R + 0xA5, 0)
+                    poll(40)
+                    expected = b"".join(packet(i, stops[v]) for i, v in enumerate(values))
+                    self.assertEqual(bytes(wire), expected)
+                    wire.clear()
+                    poll(4)
+                    self.assertFalse(wire)
+                    # The OFF numeric row drops out even with a pending edit.
+                    put(u, 0x1000FFB6, 2)
+                    put(u, zoom + 15, 9)
+                    poll(4)
+                    self.assertFalse(wire)
+                    put(u, 0x1000FFB6, 1)
+                    poll(4)
+                    self.assertEqual(bytes(wire), packet(15, 200))
+                    wire.clear()
+                    put(u, R + 0x9F7, 50)
+                    put(u, zoom + 15, 0)
+                    poll(4)
+                    self.assertEqual(bytes(wire), packet(15, 50))
+
     def test_every_field_selection(self):
         for d in panel.IMAGES:
             q = cold(Board(d, pair(d)[1]))

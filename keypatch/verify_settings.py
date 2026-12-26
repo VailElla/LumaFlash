@@ -98,6 +98,34 @@ class Settings(unittest.TestCase):
                     self.assertEqual(got["effect"], "none" if target is None else "zoom")
                 self.assertEqual(before, (rx.power_tenths, rx.mode, rx.tx_count))
 
+    def test_host_zoom_is_independent_of_the_x5_power_record(self):
+        from studio.sim.shooting import sync_groups
+
+        for did in sorted(catalog.IT32):
+            n = node(did, wireless_mode="TX", key_enabled=False)
+            self.assertIn("set_zoom", n.supported_actions())
+            n.configure({"zoom_mm": 50, "groups_state": {g: {"mode": "M"} for g in n.selected_groups}})
+            self.assertEqual(act(n, "set_zoom", group="9", zoom_mm=200)["frames"], ["A909B2C8"])
+            self.assertEqual(act(n, "set_zoom", group="9", zoom_mm=0)["frames"], ["A909B232"])
+            for part in n.profile["identity"]["components"]:
+                with self.subTest(device=did, part=part["id"]):
+                    n.configure({"x5_sha256": part["sha256"]})
+                    self.assertEqual(sync_groups(n), list("ABCD"))
+                    packets = act(n, "set_zoom", group="ALL", zoom_mm=35)["frames"]
+                    self.assertEqual(packets, [f"A9{(i + 10) & 15:02X}B223" for i in range(16)])
+                    self.assertEqual(sync_groups(n), list("ABCD"))
+                    self.assertEqual(act(n, "set_zoom", group=0, zoom_mm=28)["frames"], ["A900B21C"])
+                    self.assertEqual(n.groups_state["E"]["zoom"], 35)
+            n.configure({"groups_state": {"F": {"mode": "OFF"}}})
+            self.assertEqual(act(n, "set_zoom", group="F", zoom_mm=70)["frames"], [])
+            self.assertEqual(n.groups_state["F"]["mode"], "OFF")
+            for role in ("RX", "ONCAM"):
+                n.configure({"wireless_mode": role})
+                self.assertNotIn("set_zoom", n.supported_actions())
+                with self.assertRaises(ValueError):
+                    act(n, "set_zoom", group="9", zoom_mm=200)
+        self.assertNotIn("set_zoom", node("it32_wz", wireless_mode="TX").supported_actions())
+
     def test_partial_edits_are_atomic(self):
         n = node(options={"native_ttl": True, "tx_id": "2"})
         n.configure({"options": {"touch_ui": False}})
