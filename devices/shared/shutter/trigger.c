@@ -3,6 +3,7 @@
  * before a main contact can enter the native dispatcher. */
 #include <stdint.h>
 #include "layout.h"
+#include "../x3_round.h"
 #define STR_(x) #x
 #define STR(x) STR_(x)
 #define B(a) (*(volatile uint8_t *)(a))
@@ -13,6 +14,7 @@ enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, MANUAL };
 struct release {
     uint8_t phase, marker, ch, id, protocol, sync, fast, shoot;
     uint32_t time;
+    uint8_t multi;
 };
 #define R ((volatile struct release *)K_STATE)
 _Static_assert(sizeof(*R) <= 24, "trigger overflow");
@@ -44,7 +46,7 @@ static void unlock(unsigned prior) {
     __asm__ volatile("msr primask,%0" :: "r"(prior) : "memory");
 }
 static int eligible(void) {
-    return !B(K_BLOCK) && !B(K_BLOCK2) && !B(K_MUTE) && !B(K_ALT) &&
+    return x3_multi(B(K_FLAGS)) == R->multi && !B(K_BLOCK) && !B(K_BLOCK2) && !B(K_MUTE) && !B(K_ALT) &&
            (!K_PRO || B(K_CONFIG + 7) != 1) && B(K_CHANNEL) == R->ch &&
            B(K_CHANNEL + 1) == R->id && B(K_PROTOCOL) == R->protocol && B(K_SHOOT) == R->shoot;
 }
@@ -183,6 +185,7 @@ void shot_receive(unsigned data) {
             R->id = B(K_CHANNEL + 1);
             R->protocol = B(K_PROTOCOL);
             R->shoot = B(K_SHOOT);
+            R->multi = x3_multi(B(K_FLAGS));
             R->time = W(K_CLOCK);
             unlock(prior);
             discard();
@@ -196,7 +199,7 @@ void shot_receive(unsigned data) {
     unsigned prior = lock();
     unsigned phase = R->phase;
     int fire = 0;
-    unsigned complete = R->marker == 2;
+    unsigned complete = x3_prepared(R->marker, R->multi);
     R->marker = 0;
     if (complete) R->fast = B(K_PRELOAD);
     if (phase == PENDING || phase == PREPARING) {

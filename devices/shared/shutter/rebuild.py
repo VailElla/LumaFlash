@@ -97,6 +97,9 @@ def trigger_parameters(did, layout):
 
 def build(folder, did, layout, gr):
     if gr is None:
+        header = HERE.parents[1] / "shared/x3_round.h"
+        if not header.is_file():
+            raise FileNotFoundError(header)
         params = trigger_parameters(did, layout)
     else:
         params = parameters(did, layout, gr)
