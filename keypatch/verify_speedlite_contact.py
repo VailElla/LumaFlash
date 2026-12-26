@@ -24,8 +24,10 @@ DELAYS = {
 
 
 class Shoe:
-    def __init__(self, did):
-        raw, image, self.spec, self.dm, self.ext, _ = board(did)
+    def __init__(self, did, image=None):
+        raw, built, self.spec, self.dm, self.ext, _ = board(did)
+        if image is None:
+            image = built
         s = self.spec
         self.did, self.image = did, image
         self.u = u = cpu(image)

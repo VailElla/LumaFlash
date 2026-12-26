@@ -22,8 +22,8 @@ from verify_speedlite_menu import MODELS, call
 
 
 class Digital(sc.Shoe):
-    def __init__(self, d):
-        super().__init__(d)
+    def __init__(self, d, image=None):
+        super().__init__(d, image)
         s, im, e = self.spec, self.image, self.ext
         self.d = d
         self.ch = k = d[-1]
@@ -52,7 +52,7 @@ class Digital(sc.Shoe):
             skip(c)
 
         def fifo(c, *_):
-            assert self.writes == [(CLEAR, 32)] and self.rf[-1] == "a950b402"
+            self.check_preload()
             self.fifo.append(bytes(c.mem_read(c.reg_read(R0), c.reg_read(R0 + 1))))
             skip(c)
 
@@ -110,6 +110,12 @@ class Digital(sc.Shoe):
         if k in "fop":
             self.clock = tick(im)
             self.u.mem_write(STATE, im[32:40])
+
+    def check_preload(self):
+        assert self.writes == [(CLEAR, 32)] and self.rf[-1] == "a950b402"
+
+    def parse(self, site):
+        call(self.u, site, end=site + 4)
 
     def literal(self, addr):
         return ld(self.image, addr)[1]
@@ -207,7 +213,7 @@ class Digital(sc.Shoe):
         sites = CAMERA[d][0][1:]
         site = F + sites[variant % len(sites)]
         self.inject = phase
-        call(u, site, end=site + 4)
+        self.parse(site)
         self.inject = None
         return initial, self.rf[:], self.fifo, self.strobes
 
