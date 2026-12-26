@@ -109,7 +109,7 @@ def data_end(payload):
     return _startup_data_end(payload) or len(payload)
 
 
-def install(data, size, limit, options, program, report=None):
+def install(data, size, limit, options, program, report=None, *, compact=False):
     profile = fri.unpack_fri(data)
     old = profile["payload"]
     payload = bytearray(old)
@@ -124,7 +124,14 @@ def install(data, size, limit, options, program, report=None):
             raise ValueError(f"Invalid AVR menu hook at {start:#x}")
         previous = end
         before = old[start:end]
-        saved.extend(RECORD.pack(start, len(body)) + before)
+        if compact:
+            # X1T-C has eight bytes left below 64 KiB. Encode the length
+            # (one or two words) in the unused address bit for these hooks.
+            if start >= 65536 or len(body) not in (2, 4):
+                raise ValueError("Invalid compact AVR hook")
+            saved.extend(struct.pack("<H", start | (len(body) == 4)) + before)
+        else:
+            saved.extend(RECORD.pack(start, len(body)) + before)
         payload[start:end] = body
         if report is not None:
             report.append(
@@ -136,7 +143,14 @@ def install(data, size, limit, options, program, report=None):
                     "after": body.hex(" "),
                 }
             )
-    footer = FOOTER.pack(MAGIC, len(old), crc32(old), options, len(ops), len(saved))
+    footer = FOOTER.pack(
+        MAGIC,
+        len(old),
+        crc32(old),
+        options,
+        len(ops) | (0x8000 if compact else 0),
+        len(saved),
+    )
     fence = size - len(footer) - len(saved)
     if len(code) > fence:
         raise ValueError(f"AVR menu needs {len(code)} bytes, available {fence}")
@@ -169,9 +183,14 @@ def restore(data, size):
     prev = 0
     if pos < start:
         raise ValueError("Invalid AVR settings backup length")
-    for _ in range(count):
-        addr, n = RECORD.unpack_from(image, pos)
-        pos += RECORD.size
+    for _ in range(count & 0x7FFF):
+        if count & 0x8000:
+            word = struct.unpack_from("<H", image, pos)[0]
+            addr, n = word & ~1, 2 + 2 * (word & 1)
+            pos += 2
+        else:
+            addr, n = RECORD.unpack_from(image, pos)
+            pos += RECORD.size
         if not n or addr < prev or addr + n > start or pos + n > stop:
             raise ValueError("Invalid AVR settings backup address")
         payload[addr : addr + n] = image[pos : pos + n]

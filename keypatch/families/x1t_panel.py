@@ -14,7 +14,7 @@ from families import x1t_panel_code as asm
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
-SIZE = 1216
+SIZE = 1600
 TRAILER = 96
 TAG = b"X1M1"
 
@@ -190,6 +190,14 @@ class Panel:
                 raise ValueError(f"Unexpected X1T camera call {addr:#x}")
         f = self.spec.device["id"] == "x1tf"
         profile = {
+            "group_idx": e.grp_cfn_idx,
+            "group": self.spec.settings_base + e.grp_cfn_idx,
+            "external": 0x20000059 if f else 0x20000053,
+            "spare": RAM + 8,
+            "early_state": RAM,
+            "early_width": 0x20000037 if f else 0x20000030,
+            "early_modes": 0x20000058 if f else 0x20000052,
+            "read": 0x0800509D if f else 0x08005511,
             "shot": 0x200000B6 if f else 0x200000AA,
             "width": 0x20000037 if f else 0x20000030,
             "modes": 0x20000058 if f else 0x20000052,
