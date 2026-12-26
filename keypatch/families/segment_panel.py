@@ -348,8 +348,6 @@ class Panel:
             ready=R + ready,
             inhibit=R + {"tt350n": 0xB6, "v350n": 0xBB}.get(self.did, block),
             tick=R + tick,
-            send=F + send + 1,
-            head=F + head + 1,
         )
         put("op_variant", thumb.t_movs_imm(3, int(not c)))
         op = names["op_rejoin_reg"]
@@ -383,6 +381,10 @@ class Panel:
         locations = dict(zip(("pin_check", "dispatch"), regions))
         split, second = names["pin_check"], names["dispatch"]
         put("cfg_row_ptr", struct.pack("<I", regions[1] + names["cfg_rows"] - second))
+        # Both targets are firmware code on the same Thumb image. A
+        # relocated BL leaves their former literal words available.
+        for label, target in (("op_head_call", head), ("op_send_call", send)):
+            put(label, thumb.t_bl(regions[1] + names[label] - second, F + target))
         place_calls(body, self.did, regions[1], report)
         if self.did not in PAIR:
             code = code[: names["pair"]]

@@ -568,20 +568,18 @@ first_pin:
     lsls r1,r4,#30
     bpl 1f
     movs r0,#9
-    ldr r3,cfg_send
-    blx r3
+    halfslot send_call
+    nop
 1:  lsls r4,#31
     bpl finish_pin
-    ldr r3,cfg_head
-    blx r3
+    halfslot head_call
+    nop
 finish_pin:
     pop {r4,pc}
 wordslot original
 wordslot ready
 wordslot inhibit
 wordslot tick
-wordslot send
-wordslot head
 .global cfg_rows
 cfg_rows: .space 40
 
