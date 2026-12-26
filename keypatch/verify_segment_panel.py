@@ -146,12 +146,13 @@ class SegmentPanel(unittest.TestCase):
             hashlib.sha256(source.read_bytes()).hexdigest(), panel.asm.SOURCE_SHA256
         )
         self.assertEqual(hashlib.sha256(panel.asm.CODE).hexdigest(), panel.asm.SHA256)
-        self.assertLessEqual(len(panel.asm.CODE) + panel.TRAILER, panel.SIZE)
+        self.assertLessEqual(panel.asm.OFFSETS["pin_check"] + panel.TRAILER, panel.SIZE)
         for v in range(256):
             if v & 3 in (0, 3):
                 self.assertEqual(panel.flags(panel.detect(v)), v if v & 16 else v & 63)
                 self.assertEqual(
-                    list(panel.rows(v, False)[::8]), [i for i in (1, 2, 4, 8) if i & v]
+                    list(panel.rows(v, False)[::8]),
+                    [i for i in (1, 2, 4, 8) if i & v] + [16],
                 )
 
     def test_complete_camera_tables(self):
@@ -271,7 +272,9 @@ class SegmentPanel(unittest.TestCase):
                         (4, 27, 25, 0, 15, 0, 26),
                         (8, 25, 13, 0, 15, 0, 26),
                     ]
-                    selected = [row for row in expected if row[0] & value]
+                    selected = [row for row in expected if row[0] & value] + [
+                        (16, 12, 21, 0, 15, 0, 26)
+                    ]
                     for name in ("dec_wrap", "inc_wrap"):
                         self.assertEqual(
                             b.byte(b.ops[name]), b.first + len(selected) - 1
@@ -304,7 +307,7 @@ class SegmentPanel(unittest.TestCase):
         for did in MODELS:
             with self.subTest(device=did):
                 b = Bench(did)
-                for st, mask in product(range(2), range(16)):
+                for st, mask in product(range(2), range(32)):
                     record = b.store(st, mask)
                     self.assertEqual(b.read(record), (st, mask, 0))
                     if b.p:

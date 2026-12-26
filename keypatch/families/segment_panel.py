@@ -1,4 +1,4 @@
-"""Four independent C.Fn preferences for TT350 / V350.
+"""Independent C.Fn preferences for TT350 / V350.
 
 Keep the family builder and verifier authoritative for the original region.
 The extension stores the displaced instructions, so the same verifier can
@@ -17,13 +17,13 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
-from families import segment_space
+from families import segment_space, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
 SIZE = 844
-TRAILER = 60
-TAG = b"SG03"
+TRAILER = 76
+TAG = b"SG04"
 FEATURES = {
     "native_ttl": 1,
     "unlock_1024": 4,
@@ -56,7 +56,28 @@ def rows(value, p):
         (4, 27, 25, 0, 15, 0, 26, 0),  # Lo OF/On
         (8, 25, 13, 0, 15, 0, 26, 0),  # od OF/On
     )
-    return b"".join(bytes(row) for row in entries if row[0] & value)
+    # Ct (center contact) is available even without a radio extension.
+    return b"".join(bytes(row) for row in entries if row[0] & value) + bytes(
+        (16, 12, 21, 0, 15, 0, 26, 0)
+    )
+
+
+# EXTI0 admission, native PC0 recheck, confirmed pulse call, M discharge,
+# D5 sender, tick, ready and inhibit. SRAM addresses are offsets from R.
+F, R = 0x08000000, 0x20000000
+SHOE = {
+    "tt350c": (0x5D16, 0x5D4C, 0x5D78, 0x97F4, 0xA7F8, 0x114, 0x90, 0x4A),
+    "tt350n": (0x5316, 0x5344, 0x5370, 0x8D28, 0x9CF0, 0x4, 0x8C, 0x4F),
+    "tt350s": (0x59F6, 0x5A34, 0x5A60, 0x9494, 0xA3C4, 0x0, 0x94, 0x4F),
+    "tt350o": (0x59AE, 0x5A6C, 0x5A98, 0x961C, 0xA578, 0x4, 0x96, 0x51),
+    "tt350f": (0x5758, 0x57E0, 0x580A, 0x92E8, 0xA260, 0x0, 0xA4, 0x60),
+    "tt350p": (0x56CC, 0x5738, 0x5762, 0x974C, 0xA69C, 0x230, 0x190, 0x151),
+    "v350c": (0x5D92, 0x5DC8, 0x5DF4, 0x98F0, 0xA960, 0x120, 0xAC, 0x68),
+    "v350n": (0x5382, 0x53B0, 0x53DC, 0x8E20, 0x9E70, 0x4, 0x8E, 0x51),
+    "v350s": (0x5A9A, 0x5AD8, 0x5B04, 0x95C0, 0xA57C, 0x12C, 0x8E, 0x49),
+    "v350o": (0x59FA, 0x5AB8, 0x5AE4, 0x96F0, 0xA6E4, 0x4, 0x96, 0x51),
+    "v350f": (0x57A8, 0x5830, 0x585A, 0x93B0, 0xA3A0, 0x22C, 0x19E, 0x15C),
+}
 
 
 @dataclass(frozen=True)
@@ -75,6 +96,12 @@ class Panel:
     @property
     def size(self):
         return self.spec.image_size if self.p else self.spec.dfu_size
+
+    @property
+    def out_size(self):
+        return (
+            self.size + SIZE + (0 if self.did.endswith("c") else 2 * segment_space.FREE)
+        )
 
     def payload(self, data):
         return data if self.p else unpack_dfu(data)["payload"]
@@ -119,16 +146,18 @@ class Panel:
                 down=e._KD_M if p else e.kd_m,
                 up=e._KU_M if p else e.ku_m + (0 if c else 2),
             )
+        gate, _, fire, *_ = SHOE[self.did]
+        ops.update(pin_check=F + gate, dispatch=F + fire)
         return ops
 
     def install(self, data, value, report=None):
         body = bytearray(self.payload(data))
-        start = BASE + len(body)
+        start = BASE + len(body) + self.out_size - self.size - SIZE
         if (
             len(data) != self.size
             or start % 4
             or start + SIZE > LIMIT
-            or len(asm.CODE) > SIZE - TRAILER
+            or asm.OFFSETS["pin_check"] > SIZE - TRAILER
         ):
             raise ValueError("Segment panel would exceed the application window")
         ops = self.sites(value)
@@ -219,6 +248,52 @@ class Panel:
                 ("stride", 0x3005 if c else 0x3004),
             ):
                 put("op_" + name, struct.pack("<H", hw))
+
+        def literal(loc):
+            hw = struct.unpack_from("<H", body, loc - BASE)[0]
+            if hw >> 11 != 9:
+                raise ValueError(f"Expected a PC-relative load at {loc:#x}")
+            return struct.unpack_from(
+                "<I", body, ((loc + 4) & ~3) + 4 * (hw & 255) - BASE
+            )[0]
+
+        gate, resume, _, head, send, tick, ready, block = SHOE[self.did]
+        full = F + shoot_compact._PREP[self.did][0]
+        modes = literal(full + (16 if c else 22))
+        mode = literal(full + 10)
+        if (
+            literal(F + gate) != R + block
+            or old("pin_check")[2:] != thumb.t_ldrb_imm(0, 0)
+            or literal(full + 2) != mode + 15
+            or (not c and literal(full + 16) != modes + 20)
+        ):
+            raise ValueError("Unexpected 350 shoe or group layout")
+        rejoin = self.did[-1] in "sno"
+        cfg.update(
+            block=R + block,
+            other_input=R + block + 2,
+            pin_state=RAM,
+            shoot=self.spec.settings_base + first - 1,
+            mode=mode,
+            groups=modes,
+            resume=F + resume + 1,
+            rejoin_ptr=literal(F + gate + 10) if rejoin else 0,
+            dispatch_state=RAM,
+            original=call("dispatch"),
+            ready=R + ready,
+            inhibit=R + {"tt350n": 0xB6, "v350n": 0xBB}.get(self.did, block),
+            tick=R + tick,
+            send=F + send + 1,
+            head=F + head + 1,
+        )
+        put("op_variant", thumb.t_movs_imm(3, int(not c)))
+        op = names["op_rejoin_reg"]
+        put(
+            "op_rejoin_reg",
+            thumb.t_ldr_lit(7, op, names["cfg_rejoin_ptr"])
+            if rejoin
+            else thumb.t_nop(),
+        )
         for name, word in cfg.items():
             put("cfg_" + name, struct.pack("<I", word))
         put("cfg_rows", table)
@@ -226,14 +301,27 @@ class Panel:
             TAG + bytes((value, value ^ 255)) + struct.pack("<I", crc32(body))
         )
         if c:
-            segment_space.reserve(body, self.did, value)
+            regions = segment_space.reserve(body, self.did, value)
+        else:
+            regions = (BASE + len(body), BASE + len(body) + segment_space.FREE)
+            body.extend(bytes(2 * segment_space.FREE))
+        locations = dict(zip(("pin_check", "dispatch"), regions))
+        split, second = names["pin_check"], names["dispatch"]
+        put("cfg_row_ptr", struct.pack("<I", regions[1] + names["cfg_rows"] - second))
+        for address, chunk in zip(regions, (code[split:second], code[second:])):
+            if len(chunk) > segment_space.FREE:
+                raise ValueError("Segment shoe helper overflow")
+            body[address - BASE : address - BASE + len(chunk)] = chunk
+        code = code[:split]
         for name, addr in ops.items():
             off = addr - BASE
             if name.endswith("_wrap"):
                 replacement = bytes([first + len(table) // 8 - 1])
             else:
                 target = "save_p" if name == "save_p2" else name
-                replacement = thumb.t_bl(addr, start + names[target])
+                replacement = thumb.t_bl(
+                    addr, locations.get(target, start + names[target])
+                )
             original = old(name)[: len(replacement)]
             saved.extend(original)
             body[off : off + len(replacement)] = replacement
@@ -265,7 +353,7 @@ class Panel:
         )
 
     def restore(self, data):
-        if len(data) != self.size + SIZE:
+        if len(data) != self.out_size:
             raise ValueError("Unexpected output length")
         payload = self.payload(data)
         body = bytearray(payload[:-SIZE])
@@ -280,6 +368,8 @@ class Panel:
             pos += n
         if self.did.endswith("c"):
             segment_space.reserve(body, self.did, value, undo=True)
+        else:
+            del body[-2 * segment_space.FREE :]
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
         return self.emit(data, body), value
@@ -302,5 +392,5 @@ class Panel:
         except (ValueError, AssertionError, IndexError, struct.error) as exc:
             return [(False, f"C.Fn {exc}")]
         return verifier(data, key, options=opts) + [
-            (True, "C.Fn TX, RX, LOW and OD profile")
+            (True, "C.Fn TX, RX, LOW, OD and Ct profile")
         ]

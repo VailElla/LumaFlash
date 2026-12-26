@@ -36,7 +36,7 @@ entry render
     cmp r0,r1
     bhs done
     lsls r0,#3
-    adr r4,cfg_rows
+    ldr r4,cfg_row_ptr
     adds r4,r0
     ldr r5,cfg_digit
     ldrb r0,[r4,#1]
@@ -101,7 +101,7 @@ toggle:
 1:  halfslot count1
     cmp r0,r1
     bhs 2f
-    adr r1,cfg_rows
+    ldr r1,cfg_row_ptr
     lsls r0,#3
     ldrb r0,[r1,r0]
     ldr r1,cfg_policy
@@ -133,16 +133,15 @@ wordslot segment
 wordslot digit
 wordslot index
 wordslot blink
-.global cfg_rows
-cfg_rows: .space 32
+wordslot row_ptr
 
 /* Bit 0 belongs to St. Keep its old representation unless a preference
  * is enabled. The tag and even parity reject single-bit damage. */
 encode:
     ldr r3,cfg_policy
     ldrb r3,[r3]
-    lsls r3,#28
-    lsrs r3,#27
+    lsls r3,#27
+    lsrs r3,#26
     beq 1f
     movs r2,#1
     ands r1,r2
@@ -158,17 +157,26 @@ encode:
     lsls r2,#31
     beq 1f
     adds r1,#64
+    /* All five enabled plus St would encode as an erased record.
+       Map that single combination to the unused parity tag for zero. */
+    cmp r1,#255
+    bne 1f
+    movs r1,#192
 1:  bx lr
 decode:
     movs r1,#0
     ldr r3,cfg_telemetry
     strb r1,[r3,#7]
     ldr r3,cfg_policy
-    strh r1,[r3]
-    movs r1,#0xa0
-    ands r1,r0
-    cmp r1,#128
-    bne 1f
+    str r1,[r3]
+    cmp r0,#128
+    blo 1f
+    cmp r0,#255
+    beq 1f
+    cmp r0,#192
+    bne 2f
+    movs r0,#255
+2:
     lsrs r1,r0,#4
     eors r1,r0
     lsrs r2,r1,#2
@@ -177,8 +185,8 @@ decode:
     eors r1,r2
     lsls r1,#31
     bne 1f
-    lsls r1,r0,#27
-    lsrs r1,#28
+    lsls r1,r0,#26
+    lsrs r1,#27
     strb r1,[r3]
     movs r1,#1
     ands r0,r1
@@ -223,7 +231,7 @@ entry reset
     push {r0,r1}
     ldr r0,cfg_policy
     movs r1,#0
-    strh r1,[r0]
+    str r1,[r0]
     ldr r0,cfg_telemetry
     strb r1,[r0,#7]
     pop {r0,r1}
@@ -417,3 +425,153 @@ wordslot down
 wordslot up
 wordslot power
 wordslot od
+
+/* Independently relocatable. The port already qualified EXTI0.
+ * Keep the native low-level recheck and IRQ acknowledgement on every board.
+ * RAM+2 is the manual exposure mask (1 local, 2 radio). */
+entry pin_check
+    ldr r0,cfg_block
+    ldrb r0,[r0]
+    ldr r1,cfg_pin_state
+    ldrb r2,[r1]
+    lsls r2,#27
+    bpl return_native
+    cmp r0,#0
+    bne inhibit
+    ldr r0,cfg_other_input
+    ldrb r0,[r0]
+    cmp r0,#0
+    bne inhibit
+    ldr r0,cfg_shoot
+    ldrb r0,[r0]
+    cmp r0,#0
+    bne inhibit
+    ldr r0,cfg_mode
+    ldrb r2,[r0]
+    movs r3,#19
+    ands r2,r3
+    cmp r2,#1
+    bne inhibit
+    ldrb r0,[r0,#15]
+    cmp r0,#0
+    beq selected
+    cmp r0,#3
+    bne inhibit
+    movs r2,#0
+    ldr r0,cfg_groups
+    halfslot variant
+    cmp r3,#0
+    beq canon
+    /* Separate enable bits and M/TTL bytes for the head and A-C. */
+    ldrb r3,[r0,#20]
+    cmp r3,#1
+    bne 1f
+    ldrb r3,[r0]
+    cmp r3,#1
+    bne inhibit
+    movs r2,#1
+1:  adds r0,#1
+    movs r3,#3
+2:  ldrb r1,[r0,#20]
+    cmp r1,#1
+    bne 3f
+    ldrb r1,[r0]
+    cmp r1,#1
+    bne inhibit
+    movs r1,#2
+    orrs r2,r1
+3:  adds r0,#1
+    subs r3,#1
+    bne 2b
+    b checked
+canon:
+    /* A doubles as the local head. 0 TTL / 1 M / 2 OFF. */
+    ldrb r3,[r0]
+    cmp r3,#1
+    bne 1f
+    movs r2,#1
+1:  movs r3,#3
+2:  ldrb r1,[r0]
+    cmp r1,#2
+    beq 3f
+    cmp r1,#1
+    bne inhibit
+    movs r1,#2
+    orrs r2,r1
+3:  adds r0,#1
+    subs r3,#1
+    bne 2b
+checked:
+    cmp r2,#0
+    beq inhibit
+    ldr r1,cfg_pin_state
+selected:
+    strb r2,[r1,#2]
+    halfslot rejoin_reg
+    ldr r0,cfg_resume
+    bx r0
+inhibit:
+    movs r0,#1
+return_native:
+    bx lr
+wordslot block
+wordslot pin_state
+wordslot shoot
+wordslot other_input
+wordslot mode
+wordslot groups
+wordslot resume
+wordslot rejoin_ptr
+
+.balign 4
+entry dispatch
+    ldr r0,cfg_dispatch_state
+    ldrb r1,[r0]
+    lsls r1,#27
+    bmi manual
+    ldr r0,cfg_original
+    bx r0
+manual:
+    push {r4,lr}
+    ldr r1,cfg_ready
+    ldrb r2,[r1]
+    cmp r2,#1
+    bne finish_pin
+    ldr r2,cfg_inhibit
+    ldrb r2,[r2]
+    cmp r2,#0
+    bne finish_pin
+    ldr r1,cfg_tick
+    ldr r1,[r1]
+    ldrb r2,[r0,#3]
+    cmp r2,#1
+    bne first_pin
+    ldr r2,[r0,#4]
+    subs r2,r1,r2
+    cmp r2,#4
+    blo finish_pin
+first_pin:
+    str r1,[r0,#4]
+    movs r2,#1
+    strb r2,[r0,#3]
+    ldrb r4,[r0,#2]
+    lsls r1,r4,#30
+    bpl 1f
+    movs r0,#9
+    ldr r3,cfg_send
+    blx r3
+1:  lsls r4,#31
+    bpl finish_pin
+    ldr r3,cfg_head
+    blx r3
+finish_pin:
+    pop {r4,pc}
+wordslot dispatch_state
+wordslot original
+wordslot ready
+wordslot inhibit
+wordslot tick
+wordslot send
+wordslot head
+.global cfg_rows
+cfg_rows: .space 40
