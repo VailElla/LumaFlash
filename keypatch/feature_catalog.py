@@ -409,7 +409,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features[code] = entry
         # x3pros._apply_base selects a different builder for the legacy ID mode.
         # Retain the requested checkboxes so switching back restores the profile.
-        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "B07", "C13"):
+        # The manual input belongs to the common panel, installed after
+        # both base builders. Only the key-specific controls are gated.
+        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "C13"):
             entry["condition"] = {"key": "mode", "value": "keybtn", "hint": "需选择独立 KEY 模式"}
             if id_switch(did, opt):
                 entry["state"] = "unavailable"

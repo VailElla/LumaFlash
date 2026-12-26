@@ -104,8 +104,8 @@ def manual_groups(r):
     return r.raw[:]
 
 
-def cases(did, image):
-    for linear, p in product((0, 1), (30, 50, 70)):
+def cases(did, image, *, protocols=(0, 1)):
+    for linear, p in product(protocols, (30, 50, 70)):
         r = sync.setup(did, image, linear, ("M", "OFF"))
         _, shoot, flags, groups, *_ = shoot_x3._config(r.s)
         h._put(r.u, groups + 1, p)
@@ -185,6 +185,18 @@ class Center(unittest.TestCase):
                 self.assertEqual(len(result), 6)
                 self.assertEqual(result[:3], result[3:])
                 self.assertTrue(result[0] > result[1] > result[2] > 0, result)
+
+    def test_id99_keeps_the_standard_shoe(self):
+        d = "x3pros"
+        image = h.load(d).apply(h._original(d), 0x6B21, {"mode": "id99"})[0]
+        rx = _image("ad200proii_mask")
+        levels = [receive(rx, params, burst, p)
+                  for _, p, params, burst in cases(d, image, protocols=(0,))]
+        self.assertTrue(levels[0] > levels[1] > levels[2] > 0)
+        rows = list(sync.matrix(d, image, protocols=(0,)))
+        sync.check(rows)
+        self.assertEqual(len(list(sync.receivers(rows, rx))), 48)
+        sync.guards(d, image, protocols=(0,))
 
     def test_duplicate_and_rearm(self):
         image = _image("ad200proii_mask")

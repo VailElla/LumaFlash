@@ -138,7 +138,9 @@ class CatalogTest(unittest.TestCase):
             caps = config.project(self.targets["it30pros"], {"tx_gr_scroll": enabled})["capabilities"]
             self.assertTrue(caps["center_input"])
         legacy = config.project(self.targets["x3pros"], {"mode": "id99"})["capabilities"]
-        self.assertIsNone(legacy["center_input"])
+        self.assertEqual(legacy["center_input"], catalog.CENTER_INPUT["x3pros"])
+        self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
+        self.assertFalse(legacy["linear_tx"] or legacy["radio"]["tx_slot"])
 
     def test_panel_paths(self):
         from families import compact_preferences, segment_panel

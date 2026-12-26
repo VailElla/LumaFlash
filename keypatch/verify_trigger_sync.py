@@ -93,8 +93,8 @@ def camera_frame(r, high, a="TTL", b="TTL"):
     return _shoe(r.d, r.image, r.s, *args, group_b=mode)
 
 
-def matrix(did, image):
-    for a, b, linear, high in product(("M", "TTL"), ("M", "TTL", "OFF"), range(2), range(2)):
+def matrix(did, image, *, protocols=(0, 1)):
+    for a, b, linear, high in product(("M", "TTL"), ("M", "TTL", "OFF"), protocols, range(2)):
         for phase in ("late", "first", "start", "last"):
             r = setup(did, image, linear, (a, b))
             frame = camera_frame(r, high, a, b)
@@ -191,8 +191,8 @@ def receivers(rows, image):
                            copies=len(packets)-edge, regular=rx.gates, widths=rx.widths)
 
 
-def guards(did, image):
-    for linear in range(2):
+def guards(did, image, *, protocols=(0, 1)):
+    for linear in protocols:
         r = setup(did, image, linear, ("TTL", "TTL"))
         busy = (0x20000F22 if did == "x3proo" else 0x20000F1E) if r.tx else 0x20000022
         channel = r.s.settings if r.tx else r.s.channel_ram
