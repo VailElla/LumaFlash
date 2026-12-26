@@ -316,6 +316,7 @@ class Controls(unittest.TestCase):
                 (here / "panel.c").read_bytes()
                 + (here / "scenes.h").read_bytes()
                 + (here / "../../shared/trigger_preferences.h").read_bytes()
+                + (here / "../../shared/manual_power.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
         )
@@ -478,14 +479,10 @@ class Controls(unittest.TestCase):
                             )
                     for value in (0, 70, 90, 91, 130, 131, 253, 254, 255):
                         b.run(b.s.xpro_rf_a9_fn, 10, 0xBC, value)
-                        allowed = (
-                            value <= 90
-                            or (flags & 2 and value <= 130)
-                            or (flags & 4 and value == 254)
-                        )
-                        self.assertEqual(
-                            b.radio[-1], (10, 0xBC, value if allowed else 255)
-                        )
+                        want = min(value, low) if value <= 130 else 255
+                        if value == 254:
+                            want = 254 if flags & 4 else 0
+                        self.assertEqual(b.radio[-1], (10, 0xBC, want))
                     b.write(b.cfg + 4, 0)
                     b.write(b.cur - 5, 25)  # ALL
                     for wide in (0, 1):
@@ -508,7 +505,7 @@ class Controls(unittest.TestCase):
                         b.run(b.cw)
                         self.assertEqual(b.data(b.power, 16), bytes([40] * 16))
 
-    def test_suspended_groups(self):
+    def test_clamp_only_visible_manual_groups(self):
         for d in SITES:
             with self.subTest(device=d):
                 b = Board(d)
@@ -516,17 +513,16 @@ class Controls(unittest.TestCase):
                 b.write(b.power + 10, [130, 254, 0])
                 b.write(b.power, 130)
                 b.run(ENTRIES["panel_toggle"], b.key + 2)
-                self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 1, 1]))
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([1, 1, 1]))
+                self.assertEqual(b.data(b.power + 10, 3), bytes([70, 254, 0]))
                 b.run(ENTRIES["panel_toggle"], b.key + 3)
-                self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 2, 1]))
-                self.assertEqual(b.data(b.power + 10, 3), bytes([130, 254, 0]))
-                self.assertEqual(b.get(b.mode), 1)
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([1, 1, 1]))
+                self.assertEqual(b.data(b.power + 10, 3), bytes([70, 0, 0]))
+                self.assertEqual((b.get(b.mode), b.get(b.power)), (1, 130))
                 b.draw()
-                self.assertEqual(b.data(STATE + 4, 2), bytes([0, 12]))
-                self.assertEqual(b.scene(0, True), 4)
-                b.write(b.power + 10, [30, 0])
+                self.assertEqual(b.scene(0, True), 1)
+                b.write(b.power + 10, [131, 255])
                 b.draw()
-                self.assertEqual(b.data(STATE + 4, 2), bytes(2))
                 self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 2, 1]))
                 self.assertFalse(b.radio)
 

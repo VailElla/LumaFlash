@@ -53,7 +53,7 @@ struct Reading {
 };
 struct State {
     u8 ready, flags, note, slot;
-    u16 hold;
+    u16 reserved; /* preserve native hook offsets */
     u8 phase, fired_once;
     u32 changed, staged;
     struct Reading draft, completed;
@@ -68,6 +68,7 @@ _Static_assert(sizeof(struct State) <= 768, "SRAM exceeds reserved range");
 
 #define LF_CHECK_SEED 0x93
 #include "../../shared/trigger_preferences.h"
+#include "../../shared/manual_power.h"
 
 static int visible(unsigned i) {
     return i < 16 && (WIDE == 1 || (i >= 10 && i < 15));
@@ -84,18 +85,17 @@ static unsigned maximum(void) {
     return P->floor < limit ? P->floor : limit;
 }
 static int allowed(unsigned value) {
-    return value == BOOST ? !!(flags() & OD) : value <= maximum();
+    return lf_in_range(value, maximum(), flags() & OD);
 }
 static void guard(void) {
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i)) continue;
-        if (MODE(i) != TTL && !allowed(POWER(i))) {
-            MODE(i) = OFF;
-            S->hold |= BIT(i);
+        if (MODE(i) == M) {
+            unsigned value = lf_manual(POWER(i), maximum(), flags() & OD);
+            if (value == NONE) MODE(i) = OFF;
+            else POWER(i) = value;
         } else if (MODE(i) == TTL && !metered(i)) {
             MODE(i) = OFF;
-        } else if (MODE(i) != OFF || allowed(POWER(i))) {
-            S->hold &= ~BIT(i);
         }
     }
 }
@@ -216,11 +216,10 @@ void panel_banner(void) {
     guard();
     unsigned n = S->note;
     if (NOW - S->changed > 1400) S->note = n = 0;
-    if (!n && S->hold) n = HELD;
-    if (!n || n > HELD + 1) return;
-    if (B(P->cursor - 2) == 1 && n == HELD) return;
+    if (!n || n > MANUAL_ONLY) return;
+    if (B(P->cursor - 2) == 1 && n == BAD_POWER) return;
     static const char *const label[] = {"", "SAVED", "LOADED", "EMPTY", "CHECK GROUP",
-                                       "SAVE ERROR", "RETRY TTL", "POWER HOLD", "M ONE ONLY"};
+                                       "SAVE ERROR", "RETRY TTL", "CHECK POWER", "M ONE ONLY"};
     fill((volatile void *)(P->frame + 16 * 144), 288, 0);
     text(17, 6, label[n]);
     if (n <= EMPTY && S->slot < 5) {
@@ -309,7 +308,7 @@ unsigned panel_shoe(unsigned digital) {
     }
     if (active) return 1;
 blocked:
-    notify(HELD + 1, NONE);
+    notify(MANUAL_ONLY, NONE);
     return 2;
 }
 static void commit_main(void) {
@@ -369,12 +368,10 @@ unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
         S->phase = 0;
         return v;
     }
-    if (key == 0xbc && v != NONE && !allowed(v)) {
-        if (S->ready == READY) {
-            if (group < 16) S->hold |= BIT(group);
-            notify(HELD, NONE);
-        }
-        return NONE;
+    if (key == 0xbc && v != NONE) {
+        if (group >= 16 && group != 80) return NONE;
+        v = lf_manual(v, maximum(), flags() & OD);
+        if (v == NONE && S->ready == READY) notify(BAD_POWER, NONE);
     }
     if (S->ready == READY) sample(group, key, v, origin);
     return v;
@@ -400,10 +397,11 @@ void panel_take(unsigned group) {
     }
     int value = level(r, r->value[i]);
     if (value < 0) value = 0;
-    if ((unsigned)value > maximum()) {
+    if (value > LF_LOWEST) {
         notify(RETRY, NONE);
         return;
     }
+    value = lf_manual(value, maximum(), 0);
     if (CFG(4) < 3) {
         unsigned tenths = value;
         unsigned whole = 0;

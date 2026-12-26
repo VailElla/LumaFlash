@@ -152,7 +152,7 @@ class Board:
 class Panel(unittest.TestCase):
     def test_sources(self):
         src = Path(__file__).resolve().parents[1] / "devices/x2tc/controls"
-        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h"))
+        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h"))
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(CODE).hexdigest(), SHA256)
         self.assertEqual(set(_KEYS), set(panel.MODE_KEYS))
@@ -261,7 +261,7 @@ class Panel(unittest.TestCase):
                     original.write(original.ext + 1, choice | 6)
                     original.write(original.cfg + original.key, [1, 0x4d, 0x13])
                     hidden.reboot(original.record())
-                    self.assertEqual(hidden.run(ENTRIES["panel_value"], 10, 0xbc, 100), 255)
+                    self.assertEqual(hidden.run(ENTRIES["panel_value"], 10, 0xbc, 100), 80)
                     saved = hidden.record()
                     self.assertEqual(saved[170], choice)
                     restored.reboot(saved)
@@ -271,6 +271,20 @@ class Panel(unittest.TestCase):
                 hidden.reboot(original.record())
                 hidden.run(ENTRIES["panel_factory"], hidden.layout[4])
                 self.assertEqual(hidden.record()[170], 0)
+
+    def test_manual_limits_preserve_membership(self):
+        for did in _KEYS:
+            with self.subTest(device=did):
+                q = Board(did)
+                q.write(q.power, [130] * 10 + [130, 254, 75, 131, 254, 254])
+                q.write(q.mode + 14, 2)
+                q.run(ENTRIES["panel_main"])
+                self.assertEqual(q.data(q.power, 16), bytes([130] * 10 + [80, 0, 75, 131, 254, 0]))
+                self.assertEqual(q.data(q.mode + 10, 6), bytes([1, 1, 1, 2, 2, 1]))
+                q.write(q.ext + 1, 6)
+                q.run(ENTRIES["panel_main"])
+                self.assertEqual(q.data(q.power + 10, 3), bytes([80, 0, 75]))
+                self.assertEqual(q.data(q.mode + 10, 6), bytes([1, 1, 1, 2, 2, 1]))
 
     def test_cfn_boot_factory(self):
         for did in _KEYS:
@@ -298,8 +312,8 @@ class Panel(unittest.TestCase):
                     q.reboot(record)
                     self.assertEqual(q.data(q.ext, 2), bytes([61, mask]))
                     self.assertEqual(q.data(q.cfg + q.key, 3), protected[q.key:q.key + 3])
-                    for value, expect in ((80, 80), (81, 81 if mask & 2 else 255),
-                                          (254, 254 if mask & 4 else 255), (131, 255), (255, 255)):
+                    for value, expect in ((80, 80), (81, 81 if mask & 2 else 80),
+                                          (254, 254 if mask & 4 else 0), (131, 255), (255, 255)):
                         self.assertEqual(q.run(ENTRIES["panel_value"], 10, 0xbc, value), expect)
                 bad = bytearray(record)
                 bad[171] ^= 1

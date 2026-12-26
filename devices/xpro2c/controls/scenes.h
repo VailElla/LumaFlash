@@ -2,7 +2,7 @@
  * The native 0x0801e800 page stays read-only, including on first use.
  * A valid slot in the new bank has precedence over a legacy scene. */
 enum { MAGIC = 0x32475058, COMMIT = 0x544d4f43, PAGE = 2048, STRIDE = 1024 };
-enum { SAVED = 1, LOADED, EMPTY, RANGE, FAULT, RETRY, HELD };
+enum { SAVED = 1, LOADED, EMPTY, RANGE, FAULT, RETRY, BAD_POWER, MANUAL_ONLY };
 
 static u32 crc(const volatile struct Bank *b) {
     u32 v = ~0u;
@@ -156,8 +156,7 @@ static unsigned restore(unsigned slot) {
         p->wide > 1 || p->wide != WIDE) return RANGE;
     unsigned irq = enter();
     for (unsigned i = 0; i < 16; ++i) {
-        /* A scene never removes an unrelated, suspended request. */
-        if (visible(i) && ((S->hold & BIT(i)) || !valid_row(&p->rows[i], i))) {
+        if (visible(i) && !valid_row(&p->rows[i], i)) {
             leave(irq);
             return RANGE;
         }

@@ -56,7 +56,7 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid XPro II section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h")
+        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h")
     )
     return "\n".join(
         [

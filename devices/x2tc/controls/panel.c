@@ -60,7 +60,7 @@ struct Bank {
 struct State {
     u8 ready, flags, slot, draft;
     u8 editing, pending, status, last;
-    u16 hold;
+    u16 reserved; /* preserve native hook offsets */
     u8 browsing, stop;
     u8 cycle;
     struct Bank work;
@@ -71,6 +71,7 @@ _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 
 #define LF_CHECK_SEED 0x87
 #include "../../shared/trigger_preferences.h"
+#include "../../shared/manual_power.h"
 
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
@@ -82,21 +83,20 @@ static unsigned maximum(void) {
     return (flags() & LOW) ? P->floor : 80;
 }
 static int allowed(unsigned p) {
-    return p == BOOST ? !!(flags() & OD) : p <= maximum();
+    return lf_in_range(p, maximum(), flags() & OD);
 }
 static void check_groups(void) {
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i, GROUP)) continue;
         unsigned m = MODE(i);
-        if ((m == M || m == OFF) && !allowed(POWER(i))) {
-            MODE(i) = OFF;
-            S->hold |= BIT(i);
+        if (m == M) {
+            unsigned value = lf_manual(POWER(i), maximum(), flags() & OD);
+            if (value == NONE) MODE(i) = OFF;
+            else POWER(i) = value;
         } else if (m == TTL && !legal_ttl(i)) {
             /* An old hidden manual row must never turn into an active
              * light solely because the visible range changed. */
             MODE(i) = OFF;
-        } else if (m != OFF) {
-            S->hold &= ~BIT(i);
         }
     }
 }
@@ -128,15 +128,13 @@ void panel_boot(void) {
                 p[170] <= 15 && p[171] == preference_check(p[170]);
     init(known ? p[170] : 0);
     if (!known && GROUP != WIDE) MODE(F) = OFF;
-    /* Boot validation can replace an unrecognised 0xff with a bright
-     * factory value. A saved M with an invalid value stays suspended.
-     * Keep the original request so a later opt-in can recover it. */
+    /* Undo native substitution of a bright factory value before enforcing
+     * current limits. Never enable a hidden group or a malformed row. */
     if (p[0] == 0x55 && p[1] == 0xaa) {
         for (unsigned i = 0; i < 16; i++) {
             if (p[4 + i] == M && !allowed(p[36 + i])) {
                 POWER(i) = p[36 + i];
-                MODE(i) = OFF;
-                S->hold |= BIT(i);
+                if (lf_manual(POWER(i), maximum(), flags() & OD) == NONE) MODE(i) = OFF;
             }
         }
     }
@@ -220,10 +218,9 @@ unsigned panel_value(unsigned group, unsigned key, unsigned val) {
         if (key == 0xb3) S->cycle = 1;
         if (key == 0xb4 && S->cycle == 1) S->cycle = val == 2 ? 2 : 3;
     }
-    if (key == 0xbc && val != NONE) {
-        if (!allowed(val) || (group < 16 && (S->hold & BIT(group)))) return NONE;
-    }
-    return val;
+    if (key != 0xbc) return val;
+    if (group >= 16 && group != 80) return NONE;
+    return lf_manual(val, maximum(), flags() & OD);
 }
 /* PB2, not the cable input. Preserve the digital fork in the default
  * mode. F/O can otherwise fire the same preparation twice after SHOT is
@@ -245,7 +242,7 @@ unsigned panel_shoe(unsigned digital) {
     unsigned active = 0;
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i, GROUP) || MODE(i) == OFF) continue;
-        if (MODE(i) != M || !allowed(POWER(i)) || (S->hold & BIT(i))) return 2;
+        if (MODE(i) != M || !allowed(POWER(i))) return 2;
         active = 1;
     }
     return active ? 0 : 2;
@@ -268,14 +265,6 @@ static void mark(unsigned row, unsigned x, unsigned y) {
     y += row * 20;
     B(P->frame + (7 - y / 8) * 160 + x) |= 128 >> (y & 7);
 }
-static void hold_label(unsigned r) {
-    /* Seven-pixel text, vertically centred with the native OFF dashes. */
-    static const u8 label[] = {127, 8, 8, 8, 127, 0, 62, 65, 65, 65, 62, 0,
-                               127, 64, 64, 64, 64, 0, 127, 65, 65, 34, 28};
-    for (unsigned x = 0; x < sizeof(label); x++)
-        for (unsigned y = 0; y < 7; y++)
-            if (label[x] & BIT(y)) mark(r, x + 57, y + 7);
-}
 void panel_main(void) {
     check_groups();
     position();
@@ -288,13 +277,6 @@ void panel_main(void) {
         for (unsigned i = 0; i < 5; ++i) {
             for (unsigned y = center - 4 + i; y <= center + 4 - i; y++)
                 mark(LAST - TOP, 20 + i, y);
-        }
-    }
-    if (S->hold) {
-        for (unsigned r = 0; r < 3; r++) {
-            unsigned i = (TOP + r) & 15;
-            if (visible(i, GROUP) && (S->hold & BIT(i)))
-                hold_label(r);
         }
     }
 }
