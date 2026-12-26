@@ -13,7 +13,7 @@ import textwrap
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "keypatch"), str(ROOT / "devices/it30pros/gr_scroll")]
-from families.shutter import COMPACT, EXPIRE, PANEL_CLOCKS, SITES, TRIGGERS, contact_route
+from families.shutter import CHOICES, COMPACT, EXPIRE, PANEL_CLOCKS, SITES, SMALL_CONTACT, TRIGGERS, contact_route
 import targets as it30
 
 spec = importlib.util.spec_from_file_location("v100", ROOT / "devices/v100s/gr_controls/targets.py")
@@ -63,6 +63,7 @@ def trigger_parameters(did, layout):
 
     params = dict(fire=layout.fire, parser=layout.parser, state=layout.state, clock=_clock(did),
                   c=int(did == "x3c"), pro=int(did.startswith("x3pro")))
+    params.update(selector=CHOICES[did][0], shoot_ui=CHOICES[did][1], pro_c=int(did=="x3pro"))
     params["expire"] = {
         "x3pros": 0x0802FC88, "x3pro": 0x0802FC28, "x3pron": 0x0802FC04,
         "x3prof": 0x0802FC24, "x3proo": 0x0802FBEC,
@@ -75,7 +76,8 @@ def trigger_parameters(did, layout):
         n = ttl.get_spec(did)
         shift = 4 if did == "x3proo" else 0
         assert n.spi_rx_fn == layout.parser
-        return dict(params, index=0x20000EB2 + shift, block=0x20000F1E + shift,
+        return dict(params, index=0x20000EB2 + shift, length=0x20000EB1 + shift, packet=n.rx_buf_ram,
+                    groups=n.g_groups, flags=n.glob_flags_ram, block=0x20000F1E + shift,
                     block2=n.tcm_en_base_ram - 0x5B, config=n.g_sys_cfg,
                     channel=n.g_sys_cfg + 36, protocol=ttl.TTL_PROTO_RAM, shoot=n.tcm_en_base_ram + 1,
                     mute=n.rf_mute_ram, alt=n.tcm_en_base_ram + 2, control=0x20000084,
@@ -85,7 +87,8 @@ def trigger_parameters(did, layout):
     m = load(did)
     s = m.UI_SPEC if did in ("x3c", "x3s") else m.SPEC
     assert s.hotshoe_fire == layout.fire and s.id_ram == s.channel_ram + 1
-    return dict(params, index=0x200000A2, block=0x20000022, block2=0x20000036, config=0,
+    return dict(params, index=0x200000A2, length=0x200000A3, packet=0x20000C6E if did=="x3o" else 0x20000C72,
+                groups=s.grp_ram, flags=0x20000034, block=0x20000022, block2=0x20000036, config=0,
                 channel=s.channel_ram, protocol=s.save_shadow_ram + 0x6f, shoot=0x20000059,
                 mute=s.tx_gate_ram, alt=0x2000005A, control=0x200000A7 + (did == "x3c") - (did == "x3o"),
                 preload=s.prearm_flag_ram,
@@ -114,9 +117,18 @@ def build(folder, did, layout, gr):
                               persist=ext.ext_sram + 0x13)
     (folder / "layout.h").write_text("".join(f"#define K_{k.upper()} {v:#x}\n" for k, v in params.items()))
     script, elf, binary = (folder / f"shot.{suffix}" for suffix in ("ld", "elf", "bin"))
+    split = gr is None and not params["pro"]
+    if split:
+        contact = f"""
+        .manual {SMALL_CONTACT:#x} : {{ *(.manual) }}
+        ASSERT(SIZEOF(.manual) <= 1024, "contact exceeds TTL tail")
+        """
+    else:
+        contact = ""
     script.write_text(f"""SECTIONS {{
+        {contact}
         . = {layout.start:#x};
-        .text : {{ *(.text*) *(.rodata*) }}
+        .text : {{ *(.text*) *(.rodata*) *(.manual) }}
         .data : {{ *(.data*) *(.bss*) *(COMMON) }}
         ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
         ASSERT(. <= {layout.limit:#x}, "shutter exceeds reserved space")
@@ -130,7 +142,12 @@ def build(folder, did, layout, gr):
     symbols = subprocess.check_output(["arm-none-eabi-nm", "-n", elf], text=True).splitlines()
     entries = {name: int(addr, 16) for addr, kind, name in map(str.split, symbols)
                if kind == "T" and name.startswith("shot_")}
-    return entries, binary.read_bytes()
+    code = binary.read_bytes()
+    menu = b""
+    if split:
+        subprocess.run(["arm-none-eabi-objcopy", "-j", ".manual", "-O", "binary", elf, binary], check=True)
+        menu = binary.read_bytes()
+    return entries, code, menu
 
 
 def generate(folder):
@@ -141,11 +158,16 @@ def generate(folder):
         for did, layout in models.items():
             for gr in layers:
                 key = f'"{did}"' if gr is None else f'("{did}", {gr})'
-                entries, code = build(folder, did, layout, gr)
+                entries, code, menu = build(folder, did, layout, gr)
                 lines.extend([f'    {key}: (', f'        {entries},',
-                              f'        "{hashlib.sha256(code).hexdigest()}",', '        bytes.fromhex(',
+                              f'        "{hashlib.sha256(code + menu).hexdigest()}",', '        bytes.fromhex(',
                               *(f'            "{line}"' for line in textwrap.wrap(code.hex(), 96)),
-                              '        ),', '    ),'])
+                              '        ),'])
+                if gr is None:
+                    lines.extend(['        bytes.fromhex(',
+                                  *(f'            "{line}"' for line in textwrap.wrap(menu.hex(), 96)),
+                                  '        ),'] if menu else ['        b"",'])
+                lines.append('    ),')
     return "\n".join([*lines, "}", ""])
 
 

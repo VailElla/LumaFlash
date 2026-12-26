@@ -15,3 +15,9 @@ Use normal sync and manual output. On V100 turn All-Shoot off first, then select
 The input override runs at the native analogue/digital fork and leaves the detected shoe type intact. The original pulse qualification, local head settings and D5 09 path remain in use. Distinct manual edges within 10 ms are treated as bounce. The timer is a free-running millisecond counter. No delay is inserted before the edge. The Gr and native iT30 Pro layouts share the validated preference field. RC9 stores the manual input in the redundant upper bits of the mode byte. The other touch flashes retain the step bit and a checked two-bit tag in the last settings byte.
 
 Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verify_it32_sync.py` and `verify_touch_contact.py` under keypatch with local images. Tests distinguish the head entry, computed duration, radio request and receiver dispatch. They cannot measure light, hot shoe electrical characteristics or the camera's shutter window.
+
+## X3 family
+
+The existing Legacy Hot Shoe setting selects manual output. Selecting it clears Multi, APP, broadcast shooting and HSS. The Pro selector uses the same stored manual group levels as the smaller controller. No TTL measurement is converted by changing the input. Unavailable or inactive groups remain subject to the normal outgoing power and enable checks. The selector accepts changes to other fields. An incomplete digital exposure is retired when switching inputs.
+
+Run `verify_trigger_contact.py` for the two UI implementations, native settings write and boot, IRQ, stored levels, disabled group and digital recovery. A single accepted contact sends two native D5 09 copies. The 10 ms switch debounce only rejects another input edge. It does not wait, alter the spacing between the two packets or require that the receiver hear the first copy.

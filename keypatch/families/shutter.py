@@ -168,7 +168,8 @@ class Trigger:
 
 
 def _x3(parser, fire, c=False):
-    # After the last selector veneer, before the settings page.
+    # Split the interrupt and menu code between the tail of the TTL
+    # page and the space after the last selector veneer.
     return Trigger(parser, "2de9f84f" if c else "2de9f05f", fire, "2de9f041",
                    0x080F2D30, 0x080F3000, 0x2005FC60)
 
@@ -192,17 +193,44 @@ TRIGGERS = {
 }
 
 
+# Existing Legacy Hot Shoe and SHOOT settings. X3 Pro uses a shared field
+# dispatcher. The other boards have two separate LVGL events.
+CHOICES = {
+    "x3s": (0x08025D8C, 0x0801A0B0), "x3n": (0x08025D8C, 0x0801A0B0),
+    "x3f": (0x08025D8C, 0x0801A0B0), "x3c": (0x08025EA4, 0x0801A1C8),
+    "x3o": (0x08025D48, 0x0801A06C), "x3l": (0x08025DEC, 0x0801A104),
+    "x3pro": (0x08080AD8, 0), "x3pros": (0x0807E4B0, 0), "x3pron": (0x0807E670, 0),
+    "x3prof": (0x0807E390, 0), "x3proo": (0x0807E3F4, 0),
+}
+SMALL_CONTACT = 0x080EDC00
+
+
 def trigger_regions(did):
-    from .cm4_proii import t32_bw
+    from .cm4_proii import t32_bw, t32_bl
     from .shutter_code import TRIGGER_MODULES
 
     s = TRIGGERS[did]
-    entries, digest, raw = TRIGGER_MODULES[did]
-    if (not 0 < len(raw) <= s.limit - s.start or hashlib.sha256(raw).hexdigest() != digest
-            or set(entries) != {"shot_receive", "shot_edge"}
-            or any(addr & 1 or not s.start <= addr < s.start + len(raw) for addr in entries.values())):
+    entries, digest, raw, menu = TRIGGER_MODULES[did]
+    setter, shoot = CHOICES[did]
+    manual = s.start if not shoot else SMALL_CONTACT
+    names = {"shot_receive", "shot_edge", "shot_select"}
+    if shoot:
+        names.add("shot_shoot")
+    def valid(addr):
+        return (s.start <= addr < s.start + len(raw) or manual <= addr < manual + len(menu)) and not addr & 1
+    if (not 0 < len(raw) <= s.limit - s.start or hashlib.sha256(raw+menu).hexdigest() != digest
+            or set(entries) != names or bool(shoot) != bool(menu) or len(menu) > 1024
+            or not all(map(valid, entries.values()))):
         raise ValueError(f"Invalid trigger dispatcher for {did}")
     yield s.start, b"\xff" * len(raw), raw, "Camera trigger"
+    if shoot:
+        yield manual, b"\xff" * len(menu), menu, "Manual input and menu"
+        yield shoot, bytes.fromhex("70b5017a"), t32_bw(shoot, entries["shot_shoot"]), "Legacy SHOOT lock"
+        at = setter + 0x38
+        yield at, bytes.fromhex("08700022"), t32_bl(at, entries["shot_select"]), "Legacy application mode"
+    else:
+        head = "102913d8" if did == "x3pro" else "13290dd8"
+        yield setter, bytes.fromhex(head), t32_bw(setter, entries["shot_select"]), "Legacy selector"
     for site, before, fn in ((s.parser, s.parser_head, "shot_receive"), (s.fire, s.fire_head, "shot_edge")):
         code = t32_bw(site, entries[fn]) + b"\x00\xbf" * (len(before) // 4 - 2)
         yield site, bytes.fromhex(before), code, fn
