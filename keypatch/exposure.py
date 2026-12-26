@@ -446,37 +446,68 @@ class MultiWindow:
     hz: int | None = None
     armed: bool = False
     selected: bool = False
+    framed: bool = False
+    started: int = 0
 
     def clear(self):
         self.owner = self.power = self.times = self.hz = None
-        self.selected = self.armed = False
+        self.selected = self.armed = self.framed = False
+        self.started = 0
 
-    def feed(self, key, value, *, owner, broadcast, ad200=False):
-        if key == 0xB3 and broadcast:
+    def _expire(self, now):
+        if (
+            self.owner is not None
+            and ((now - self.started) & 0xFFFFFFFF) > MAX_PREPARATION_MS
+        ):
             self.clear()
-            if value == 0:
-                self.owner = owner
-        elif owner is not None and self.owner == owner:
-            if key == 0xB1:
-                self.selected = value == 2
-            elif key == 0xBD and not broadcast:
+
+    def feed(self, key, value, *, owner, broadcast, ad200=False, now_ms=None):
+        if owner is None:
+            return
+        now = tick(now_ms)
+        self._expire(now)
+        # X1T and some XPro/flash heads refresh the bank *before* B3.
+        # Older heads may omit B3 entirely. Only one unarmed bank from
+        # this owner can cross the first B3. A second B3 starts over.
+        if key == 0xB3 and broadcast:
+            if value != 0:
+                self.clear()
+                return
+            if self.owner != owner or self.framed or self.armed:
+                self.clear()
+                self.owner, self.started = owner, now
+            self.framed = True
+        elif key == 0xB1:
+            if value != 2:
+                self.clear()
+                return
+            if self.owner != owner or self.armed:
+                self.clear()
+                self.owner, self.started = owner, now
+            self.selected = True
+        elif self.owner == owner:
+            if key == 0xB4:
+                if value == 2:
+                    self.armed = True
+                elif value != 8 or self.armed or self.framed:
+                    # B4 08 is used during the early bank refresh on N.
+                    self.clear()
+            elif key == 0xBD and (not broadcast or self.power is None):
+                # X1T sends a common level followed by addressed OFFs.
                 self.power = value
             elif key == 0xBE:
                 self.times = min(90, max(1, value)) if ad200 else value
             elif key == 0xBF:
                 self.hz = min(99, max(1, value)) if ad200 else value
-            elif key == 0xB4:
-                if value == 2:
-                    self.armed = True
-                else:
-                    self.clear()
 
-    def take(self, owner):
-        if self.owner is None or owner != self.owner or not self.armed:
+    def take(self, owner, *, now_ms=None):
+        self._expire(tick(now_ms))
+        if self.owner is None or owner != self.owner:
             return None
         try:
             if (
-                not self.selected
+                not self.armed
+                or not self.selected
                 or self.power in (None, OFF)
                 or self.times is None
                 or self.hz is None

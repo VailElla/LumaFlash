@@ -109,6 +109,28 @@ class Pair:
         return traces
 
 
+def replay(lamp, frames, owner):
+    """Feed a complete hold to the logical receiver, including RF copies."""
+    from verify_settings import protocol
+
+    before = lamp.flash_count
+    detail = {}
+    for seq, raw in enumerate(frames):
+        result = lamp.on_rf_receive(
+            dict(
+                payload_hex=raw,
+                tx_node_id=owner,
+                tx_label=owner,
+                sync_hex="",
+                seq=seq,
+                decoded=protocol.decode_frame(raw),
+            )
+        )
+        if result["effect"] == "flash":
+            detail = result["detail"]
+    return lamp.flash_count - before, detail
+
+
 def check_pair(row, count=None, *, first_power=45):
     owner = row["owner"]
     n, hz, power = (3, 9, 60) if owner else (5, 7, first_power)
@@ -120,6 +142,17 @@ def check_pair(row, count=None, *, first_power=45):
     assert len(set(lamp["widths"])) == 1, row
     if n > 1:
         assert lamp["period"] == 50000 // hz and lamp["prescaler"] == 1680, row
+    if count is None:
+        # ALL refreshes the full bank. The separate duration fixture
+        # can start from a previously set ONE bank without a refresh.
+        from verify_settings import node
+
+        for i, group in enumerate("AB"):
+            receiver = node("ad200proii_mask", group=group, mode="M", key_enabled=False)
+            pulses, report = replay(receiver, row["frames"], f"master-{owner}")
+            assert pulses == len(row["lamps"][i]["widths"]), (group, report, row)
+            if pulses:
+                assert (report["level"], report["hz"]) == (power, hz), row
 
 
 def traces(image):
@@ -142,6 +175,39 @@ def check(rows):
 
 
 class Multi(unittest.TestCase):
+    def test_preparation_lifetime(self):
+        from exposure import MultiWindow
+
+        a, b = ("a", 0), ("b", 1)
+        bank = (0xB102, 0xB408, 0xBD28, 0xBE05, 0xBF07)
+
+        def feed(w, *words, owner=a, now=0xFFFFFFF0):
+            for word in words:
+                w.feed(word >> 8, word & 255, owner=owner, broadcast=True, now_ms=now)
+
+        w = MultiWindow()
+        for terminal in (0xB400, 0xB401, 0xB403, 0xB101, 0xB301, 0xB300):
+            feed(w, *bank, 0xB300, terminal, 0xB402)
+            self.assertIsNone(w.take(a, now_ms=0))
+        for at in (234, 235):
+            feed(w, *bank)
+            feed(w, 0xB300, 0xB402, now=at)
+            self.assertIsNone(w.take(b, now_ms=at))
+            self.assertEqual(w.take(a, now_ms=at), (40, 5, 7) if at == 234 else None)
+            self.assertIsNone(w.take(a, now_ms=at))
+        for split in range(1, len(bank) + 1):
+            feed(w, *bank[:split])
+            feed(w, *bank[split:], 0xB300, 0xB402, owner=b)
+            self.assertIsNone(w.take(b, now_ms=0))
+        feed(w, *bank)
+        self.assertIsNone(w.take(a, now_ms=0))
+        feed(w, 0xB402, now=1)
+        self.assertIsNone(w.take(a, now_ms=2))
+        feed(w, *bank)
+        w.feed(0xBD, 255, owner=a, broadcast=False, now_ms=0)
+        feed(w, 0xBD2D, 0xB300, 0xB402, now=1)
+        self.assertIsNone(w.take(a, now_ms=2))
+
     def test_train(self):
         check(list(traces(_image("ad200proii_mask"))))
 
