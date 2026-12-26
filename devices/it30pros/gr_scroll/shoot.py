@@ -475,7 +475,10 @@ def verify_shoot(image):
         check(frames.count(bytes.fromhex(item)) == 1, "Multi group replay: " + item)
     d.byte(SHOT, 0)
     d.byte(FLAGS, 0)
-    check(not any(f[2] in (0xB1, 0xBD, 0xBE, 0xBF) for f in d.prepare()), "One-Shoot Multi")
+    frames = d.prepare()
+    check(not any(f[2] in (0xB1, 0xBD) for f in frames), "One-Shoot Multi uses the active bank")
+    check([f[2:] for f in frames if f[2] in (0xBE, 0xBF)] == [b"\xbe\x14", b"\xbf\x18"],
+          "One-Shoot Multi includes this exposure's duration and rate")
     d.byte(RADIO, 4)
     d.byte(FLAGS, ALL)
     check(not d.prepare(), "RX sent TX group data")

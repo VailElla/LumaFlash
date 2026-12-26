@@ -254,5 +254,8 @@ void gr_shot_multi(unsigned group, unsigned key, unsigned level) {
     /* BD has already been sent for every native slot in the snapshot. */
     if (key == 0xbd && all_shoot()) return;
 #endif
-    if (all_shoot() || refresh_shot() || B(K_CAMERA_ID) != SHOE_ID) send(group, key, level);
+    /* The shutter can change the count without any panel edit. BE and
+     * BF are a per-shot pair, even when ONE reuses the BD bank. */
+    if (key == 0xbe || key == 0xbf || all_shoot() || refresh_shot() || B(K_CAMERA_ID) != SHOE_ID)
+        send(group, key, level);
 }
