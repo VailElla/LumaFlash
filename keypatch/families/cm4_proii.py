@@ -4681,6 +4681,9 @@ def _plan_it_ext(
     rsb50_clamp_sites = _find_it_unhooked_rsb50_sites(orig_payload, ext) if u1024 else []
     # The timer lookup owns its 14-byte sequence, including the initial RSB.
     drive_sites = hss_cm4.sites(spec.device_id)
+    rx_index = manual_cm4.receiver_site(spec, BASE, orig_payload)
+    if rx_index is not None:
+        drive_sites.add(rx_index)
     rsb50_clamp_sites = [(va, r) for va, r in rsb50_clamp_sites if va not in drive_sites]
     tx_extra = _detect_it_tx_extra(orig_payload, spec) if ar else None
 
@@ -6672,10 +6675,12 @@ def _plan_it_ext(
     #   1) 全路径 rsb #0x50 查表防下溢安全钳位（彻底消除 1/1024 机顶 IGBT 爆大功率与 Multi/HSS 越界）
     #   2) iT30Pro 下拉抽屉尾置顶顶栏胶囊（解除点击遮挡）
     #   3) iT30Pro TX16 RF send_prop 0x50/0xB1/2 全体同步保活 16 组与试闪补发
-    if add_shoot or rsb50_clamp_sites or drw_info is not None or tx16_info is not None:
+    if add_shoot or rx_index or rsb50_clamp_sites or drw_info is not None or tx16_info is not None:
         t2_pad = ((len(ext_blob) + 3) & ~3) - len(ext_blob)
         t2_va = ext.ext_cave_va + len(ext_blob) + t2_pad
         a2 = _ThumbAsm(t2_va, ext.ext_cave_va + ext.ext_cave_size)
+        if rx_index is not None:
+            manual_cm4.receiver_drive(a2, rx_index, u1024, syms)
         for ridx, (rva, rreg) in enumerate(rsb50_clamp_sites):
             a2.label("rsb50_clamp_%d" % ridx)
             a2.cmp_i(rreg, 0x50)
@@ -6858,6 +6863,17 @@ def _plan_it_ext(
             "中文固件版本号显示改为 V9.1.2",
         ))
 
+    if rx_index is not None:
+        patches.append((
+            _off(rx_index), bytes.fromhex("c0f15000"), t32_bw(rx_index, syms["rx_m_index"]),
+            "从灯 M 使用本机低档表，电压和回电仍使用限幅后的索引",
+        ))
+        if od11:
+            lookup = rx_index + 26
+            patches.append((
+                _off(lookup), bytes.fromhex("30f81100"), t32_bw(lookup, syms["mp_core"]),
+                "从灯普通 M 与本机共用满功率及高速限制",
+            ))
     if ext.a9_rx_entry_va and (is_it30pro or u1024 or od11):
         patches.append((
             _off(ext.a9_rx_entry_va + 8), bytes.fromhex("0a541b78"),
