@@ -1,6 +1,6 @@
 """End-to-end settings regressions for the V100 RC9 images, with and without Gr."""
 
-from families import ttl_labels
+from families import compact_preferences, ttl_labels
 from lvgl import Board, S
 from targets import hw
 from unicorn import UC_HOOK_CODE
@@ -11,7 +11,7 @@ AR = 0xC0
 ALARM = 0xC1
 APPLIED = 0xC2
 BADGES = (4, 8, 12)
-MENU_REFS = (0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0xC4, 0xC8)
+MENU_REFS = (0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0xC4, 0xC8, *compact_preferences.CENTER_POINTERS)
 GR_REFS = BADGES + (0x34, 0x38, 0x3C)
 
 
@@ -50,8 +50,9 @@ class SettingsBoard(Board):
         # N and O omit a native setting. Relative order of the two
         # protocol rows, the three key rows and the Gr rows is unchanged.
         first = self.key_row
-        assert len(rows) == first + (5 if gr else 3), len(rows)
+        assert len(rows) == first + (6 if gr else 4), len(rows)
         assert rows[first:first+3] == [self.rd(hw.status + k) for k in (0x14, 0xC4, 0x20)]
+        assert rows[first+3] == self.rd(hw.status + compact_preferences.CENTER_ROW)
         if gr:
             assert rows[-2:] == [self.rd(hw.status + k) for k in (4, 0x34)]
         else:
@@ -99,8 +100,7 @@ def verify_reentry(image, *, gr):
     q.sync(15)
     for x, dy, ar in ((417, 27, 1), (132, 37, 0)):
         q.enter(gr)
-        q.call(hw.scroll, q.rd(hw.menu), 3200, 0)
-        q.layout()
+        q.show_row(q.key_row + 1)
         assert q.rd(hw.status + AR, 1) != ar
         q.tap(x, q.rect(q.rd(hw.status + 0xC4))[1] + dy)
         q.settle(3)
@@ -146,6 +146,14 @@ def verify_switches(image, *, gr, screens=None):
         assert q.rd(hw.status + 0x11, 1) == 1
         q.tap(240, q.show_row(q.key_row + 2))
         assert not q.rd(hw.status + 0x11, 1)
+        cy = q.show_row(q.key_row + 3)
+        row, title, value = [q.rd(hw.status + k) for k in compact_preferences.CENTER_POINTERS]
+        assert q.label(title) == "单触点" and q.rect(title)[2] < q.rect(value)[0]
+        for enabled, text in ((1, "手动"), (0, "关")):
+            q.tap(210, cy)
+            q.settle(2)
+            assert q.rd(hw.status + compact_preferences.CENTER, 1) == enabled
+            assert q.label(value) == text and q.rect(title)[2] < q.rect(value)[0]
         if visit == 2:
             q.tap(18, 20)
         elif visit == 1:

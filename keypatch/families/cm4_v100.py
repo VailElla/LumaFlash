@@ -1308,6 +1308,9 @@ def _emit_ext_ensure_init(
     if clear_menu_ptrs:
         for off_p in range(0x14, 0x40 if gr_menu or shoot else AR_OFF_TITLE + 4, 4):
             a.str_i(1, 0, off_p)
+    if clear_menu_ptrs:
+        for off in prefs.CENTER_POINTERS:
+            a.str_w_i(1, 0, off)
     if shoot:
         a.ldr_lit(0, prefs.PANEL_STATE)
         a.str_i(1, 0, 0)
@@ -1337,6 +1340,8 @@ def _emit_ext_ensure_init(
     a.movs_i(1, 0)
     a.strb_i(1, 0, 0x10)
     a.strb_i(1, 0, 0x11)
+    if clear_menu_ptrs:
+        a.strb_w_i(1, 0, prefs.CENTER)
     if shoot:
         a.strb_w_i(1, 0, shoot_touch.FLAG)
         a.str_w_i(1, 0, prefs.TX)
@@ -3116,6 +3121,7 @@ def _build_speedlight_ext(
         a.and_i(3, 3, 1)
         a.lsls_i(3, 3, 3)
         a.orrs(1, 3)
+        prefs.pack_contact(a)
         if ar_on:
             a.ldrb_w_i(3, 2, AR_OFF_FLAG)   # AR_FLAG -> bit 5
             a.and_i(3, 3, 1)
@@ -3153,13 +3159,14 @@ def _build_speedlight_ext(
         a.lsrs_i(1, 0, 3)
         a.and_i(1, 1, 1)
         a.strb_w_i(1, 2, shoot_touch.FLAG)
-        a.and_i(0, 0, 7)
+        prefs.unpack_contact(a)
         a.b("cupk_magic")
         a.label("cupk_virgin")
         a.movs_i(1, 0)
         a.strb_i(1, 2, 0x10)
         a.strb_i(1, 2, 0x11)
         a.strb_w_i(1, 2, shoot_touch.FLAG)
+        a.strb_w_i(1, 2, prefs.CENTER)
         if ar_on:
             a.strb_w_i(1, 2, AR_OFF_FLAG)
         a.label("cupk_magic")
@@ -3174,6 +3181,7 @@ def _build_speedlight_ext(
     a.strb_i(1, 0, 0)                   # OD11_FLAG = 0
     a.strb_i(1, 0, 0x10)                # KEY_FLAG = 0
     a.strb_i(1, 0, 0x11)                # OPT_HIDE_FLAG = 0
+    a.strb_w_i(1, 0, prefs.CENTER)
     if not ext.is_v100:
         a.strb_w_i(1, 0, shoot_touch.FLAG)
         a.str_w_i(1, 0, prefs.TX)
@@ -3451,7 +3459,7 @@ def _build_speedlight_ext(
         a.mov(0, 5)
         menu_text("ONE", "单拍", "umr_shoot_one_text")
         a.label("umr_shoot_end")
-        prefs.refresh(a, ext, controls, menu_text)
+    prefs.refresh(a, ext, (*controls, prefs.CONTACT), menu_text)
     if gr_menu:
         v100s_gr_menu.refresh(a, ext, touch, led_fl, menu_text)
     a.bl("apply_opt_hide")
@@ -3560,40 +3568,42 @@ def _build_speedlight_ext(
     a.adr_str(1, "S")
     a.bl_abs(ext.lv_set_text)
 
-    if not ext.is_v100:
-        for slot, icon in [(shoot_touch.ROW, "G"), *((row.slot, row.icon) for row in controls)]:
-            a.ldr_w_i(0, 4, ext.menu_cont_off)
-            a.movw(1, ext.menu_row_w)
-            a.movs_i(2, ext.menu_row_h)
-            a.bl_abs(ext.menu_create_row_va)
-            a.ldr_w_i(0, 4, off_row)
-            a.str_w_i(0, 5, slot)
-            a.ldr_w_i(0, 4, off_val)
-            a.str_w_i(0, 5, slot + 8)
-            menu_value_font(menu_face)
-            a.ldr_w_i(0, 4, off_ttl)
-            a.str_w_i(0, 5, slot + 4)
-            menu_value_font(menu_face)
-            a.ldr_w_i(0, 4, off_ibox)
-            a.movw(1, COL_VIOLET)
-            a.movs_i(2, 0)
-            a.bl_abs(ext.lv_bg_color)
-            a.ldr_w_i(6, 4, off_ilbl)
-            a.mov(0, 6)
-            menu_value_font(ext.ui_font)
-            a.mov(0, 6)
-            a.movw(1, COL_WHITE)
-            a.movs_i(2, 0)
-            a.bl_abs(ext.lv_text_color)
-            a.mov(0, 6)
-            a.adr_str(1, icon)
-            a.bl_abs(ext.lv_set_text)
+    extra_rows = [] if ext.is_v100 else [(shoot_touch.ROW, "G")]
+    extra_rows.extend((row.slot, row.icon) for row in (*controls, prefs.CONTACT))
+    for slot, icon in extra_rows:
+        a.ldr_w_i(0, 4, ext.menu_cont_off)
+        a.movw(1, ext.menu_row_w)
+        a.movs_i(2, ext.menu_row_h)
+        a.bl_abs(ext.menu_create_row_va)
+        a.ldr_w_i(0, 4, off_row)
+        a.str_w_i(0, 5, slot)
+        a.ldr_w_i(0, 4, off_val)
+        a.str_w_i(0, 5, slot + 8)
+        menu_value_font(menu_face)
+        a.ldr_w_i(0, 4, off_ttl)
+        a.str_w_i(0, 5, slot + 4)
+        menu_value_font(menu_face)
+        a.ldr_w_i(0, 4, off_ibox)
+        a.movw(1, COL_VIOLET)
+        a.movs_i(2, 0)
+        a.bl_abs(ext.lv_bg_color)
+        a.ldr_w_i(6, 4, off_ilbl)
+        a.mov(0, 6)
+        menu_value_font(ext.ui_font)
+        a.mov(0, 6)
+        a.movw(1, COL_WHITE)
+        a.movs_i(2, 0)
+        a.bl_abs(ext.lv_text_color)
+        a.mov(0, 6)
+        a.adr_str(1, icon)
+        a.bl_abs(ext.lv_set_text)
     if gr_menu:
         v100s_gr_menu.append(a, ext, touch, led_fl)
     a.bl_abs(ext.menu_titles_va)        # 完整执行原版菜单标题设置
     a.bl("upd_menu_rows")
     a.pop([4, 5, 6], pc=True)
 
+    a.flush_pool()
     a.label("cave_menu_val_wrap")
     a.push([4], lr=True)
     a.bl_abs(ext.menu_val_upd_va)
@@ -3688,6 +3698,10 @@ def _build_speedlight_ext(
         a.ldr_i(1, 0, shoot_touch.ROW)
         a.cmp_r(4, 1)
         a.bcond("ne", "cmc_pass_sht")
+        a.ldrb_w_i(1, 0, prefs.CENTER)
+        a.cbz(1, "cmc_toggle_shoot")
+        a.pop_w(0x81F0)
+        a.label("cmc_toggle_shoot")
         a.ldrb_w_i(1, 0, shoot_touch.FLAG)
         a.eor_i(1, 1, 1)
         a.strb_w_i(1, 0, shoot_touch.FLAG)
@@ -3697,7 +3711,7 @@ def _build_speedlight_ext(
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
         a.label("cmc_pass_sht")
-        prefs.click(a, ext, controls)
+    prefs.click(a, ext, (*controls, prefs.CONTACT), spec.device_id)
     if gr_menu:
         v100s_gr_menu.click(a, ext, touch, led_fl)
     if ext.ph_in_settings:
@@ -4192,7 +4206,7 @@ def _build_speedlight_ext(
         shoot_v100.emit(a, spec)
     else:
         shoot_touch.emit_v(a, spec)
-        prefs.emit_storage(a, spec)
+    prefs.emit_storage(a, spec)
     if ext.is_v100 and ar_on:
         a.flush_pool()
         a.align(4)
@@ -4220,10 +4234,10 @@ def _build_speedlight_ext(
         from . import shutter
         patches.extend(shutter.patches(spec.device_id, 0, False))
         patches.extend(shoot_touch.patches(spec.device_id, labels, 0, _t_bl))
-        patches.extend(prefs.patches(spec.device_id, labels, _t_bw))
         from . import compact_panel
         patches.extend(compact_panel.patches(spec, opts, _t_bl, _t_bw))
         patches.extend(v100_menu.patches(spec, labels))
+    patches.extend(prefs.patches(spec.device_id, labels, _t_bw))
     # V100 的 1/1024 由 RC9 自带，设备层固定关闭通用 unlock_1024。
     if ext.thiery_unpack_va:
         patches.extend(_rc9_slider_patches(spec.device_id))
@@ -7467,6 +7481,7 @@ def _verify_speedlight_ext(
 
     # Factory Reset 归零验证
     u_fr = _uc_create(spec, payload)
+    u_fr.mem_write(ext.ext_sram + prefs.CENTER, bytes([1]))
     u_fr.mem_write(ext.ext_sram, bytes([1, 0, 0, EXT_INIT_MAGIC]))
     u_fr.mem_write(ext.ext_sram + 0x10, bytes([1, 1, 0, PERSIST_MAGIC]))
     if ar_on:
@@ -7483,7 +7498,8 @@ def _verify_speedlight_ext(
     if fres_mask & 0x8000:
         u_fr.mem_write(sp_base + (pop_cnt - 1) * 4, struct.pack("<I", UC_SENTINEL | 1))
     u_fr.emu_start(ext.freset_ret_va | 1, UC_SENTINEL, 0, 500)
-    fr_ok = (u_fr.mem_read(ext.ext_sram, 1)[0] == 0
+    fr_ok = (not u_fr.mem_read(ext.ext_sram + prefs.CENTER, 1)[0]
+             and u_fr.mem_read(ext.ext_sram, 1)[0] == 0
              and bytes(u_fr.mem_read(ext.ext_sram + 0x10, 2)) == b"\x00\x00"
              and (not ar_on or bytes(u_fr.mem_read(ext.ext_sram + AR_OFF_FLAG, 2)) == b"\x00\x00")
              and u_fr.mem_read(spec.prev_id_addr, 1)[0] == 0xFF)
@@ -7591,11 +7607,12 @@ def _verify_speedlight_ext(
     ar_row_ptr = struct.unpack_from("<I", u_ma.mem_read(ext.ext_sram + AR_OFF_ROW, 4), 0)[0] if ar_on else 0
     opt_row_ptr = struct.unpack_from("<I", u_ma.mem_read(ext.ext_sram + 0x20, 4), 0)[0]
     opt_ttl_obj = 0x2003C330 if ar_on else 0x2003C230
+    contact_row = opt_row_ptr + (1 + int(not ext.is_v100) + len(controls)) * 0x100
     gr_rows = {}
     if gr_menu:
         from . import v100s_gr_menu
         for slot, *_ in v100s_gr_menu.rows(touch, led_fl):
-            gr_rows[slot] = opt_row_ptr + (len(gr_rows) + 1) * 0x100
+            gr_rows[slot] = contact_row + (len(gr_rows) + 1) * 0x100
 
     def menu_snapshot() -> tuple:
         state = (m_texts.get(0x2003C130), m_texts.get(0x2003C140),
@@ -7607,6 +7624,7 @@ def _verify_speedlight_ext(
             for i in range(len(controls)):
                 title = opt_ttl_obj + 0x200 + i * 0x100
                 state += (m_texts.get(title), m_texts.get(title + 0x10))
+        state += (m_texts.get(contact_row + 0x30), m_texts.get(contact_row + 0x40))
         for base in gr_rows.values():
             state += (m_texts.get(base + 0x30), m_texts.get(base + 0x40))
         return state
@@ -7623,6 +7641,8 @@ def _verify_speedlight_ext(
         for row in controls:
             en += (row.caption[0], row.off[0])
             cn += (row.caption[1], row.off[1])
+    en += ("Center pin", "OFF")
+    cn += ("单触点", "关")
     if gr_menu and touch:
         en += ("Flash mode", "TTL")
         cn += ("本机闪光", "TTL")
@@ -7636,7 +7656,7 @@ def _verify_speedlight_ext(
         u_ma.reg_write(UC_ARM_REG_LR, UC_SENTINEL | 1)
         u_ma.emu_start(labels["upd_menu_rows"] | 1, 0, 0, 15000)
         snapshots.append(menu_snapshot())
-    want_rows = (3 if ar_on else 2) + (int(touch) + int(led_fl) if gr_menu else 0) + int(not ext.is_v100) + len(controls)
+    want_rows = (4 if ar_on else 3) + (int(touch) + int(led_fl) if gr_menu else 0) + int(not ext.is_v100) + len(controls)
     want_opt_row = 0x2003C300 if ar_on else 0x2003C200
     value_fonts = {0x2003C140 + n * 0x100: ext.menu_font for n in range(want_rows)}
     if ext.is_v100:
@@ -7651,6 +7671,11 @@ def _verify_speedlight_ext(
             value_fonts[want_opt_row + 0x140 + i * 0x100] = v100_menu.COMPACT
         if ar_on:
             value_fonts[0x2003C240] = v100_menu.COMPACT
+    face = v100_menu.MENU if ext.is_v100 else v100_menu.COMPACT
+    value_fonts[contact_row + 0x40] = face
+    check(not _uc_check_font_glyphs(spec, payload, face, "单触点手动")
+          and not _uc_check_font_glyphs(spec, payload, ext.menu_font, "Center pinM"),
+          "单触点和手动状态的中英文字形")
     check(row_seq[0] == want_rows and key_row_ptr == 0x2003C100 and opt_row_ptr == want_opt_row
           and (not ar_on or ar_row_ptr == 0x2003C200) and m_texts.get(0x2003C130) == "KEY"
           and snapshots == [en, cn, en]
@@ -7659,7 +7684,7 @@ def _verify_speedlight_ext(
 
     # 点击 KEY 行 & Anti-Replay 行 & OPT 行 & 非新行穿透（验证 Units 未被劫持）
     def run_menu_click(target_obj: int, init_key: int = 0, init_opt: int = 0, init_ar: int = 0,
-                       atk: int = 0, mode: int = 0, shoot: int = 0, protocol=bytes(2)) -> dict:
+                       atk: int = 0, mode: int = 0, shoot: int = 0, protocol=bytes(2), center=0) -> dict:
         u = _uc_create(spec, payload, extra_stubs=menu_stubs)
         u.mem_write(ext.ext_sram, bytes([0, 0, 0, EXT_INIT_MAGIC]))
         u.mem_write(ext.ext_sram + 0x10, struct.pack("<BBBBIIIIIII",
@@ -7669,7 +7694,14 @@ def _verify_speedlight_ext(
         if ar_on:
             u.mem_write(ext.ext_sram + AR_OFF_FLAG, struct.pack("<BBBBII",
                         init_ar, atk, 0, 0, 0x2003C200, 0x2003C240))
-        if not ext.is_v100:
+        u.mem_write(ext.ext_sram + prefs.CENTER_ROW, bytes(u_ma.mem_read(ext.ext_sram + prefs.CENTER_ROW, 12)))
+        u.mem_write(ext.ext_sram + prefs.CENTER, bytes([center]))
+        if ext.is_v100:
+            u.mem_map(0x10000000, 0x10000)
+            u.mem_write(0x1000FF80, struct.pack("<I", 0x56463032))
+            if shoot:
+                u.mem_write(0x1000FFE4, struct.pack("<I", 0x41534F4E))
+        else:
             u.mem_write(ext.ext_sram + shoot_touch.ROW,
                         bytes(u_ma.mem_read(ext.ext_sram + shoot_touch.ROW, 12)))
             u.mem_write(ext.ext_sram + shoot_touch.FLAG, bytes([shoot]))
@@ -7719,6 +7751,7 @@ def _verify_speedlight_ext(
             "ar": u.mem_read(ext.ext_sram + AR_OFF_FLAG, 1)[0] if ar_on else 0,
             "atk": u.mem_read(ext.ext_sram + AR_OFF_ATK, 1)[0] if ar_on else 0,
             "mode": u.mem_read(ext.mode_byte_ram, 1)[0] if gr_menu else 0,
+            "center": u.mem_read(ext.ext_sram + prefs.CENTER, 1)[0],
             "shoot": u.mem_read(ext.ext_sram + shoot_touch.FLAG, 1)[0],
             "protocol": bytes(u.mem_read(ext.ext_sram + prefs.TX, 2)),
             "led": u.mem_read(ext.ext_sram + 1, 1)[0],
@@ -7730,8 +7763,20 @@ def _verify_speedlight_ext(
             "texts": clk_texts,
         }
 
-    if not ext.is_v100:
+    for center in (0, 1):
+        row = run_menu_click(contact_row, center=center, protocol=bytes([1, 1]))
+        check(row["pc"] == UC_SENTINEL and row["save"] == 1 and row["center"] == 1 - center
+              and row["texts"].get(contact_row + 0x40) == ("关" if center else "手动")
+              and (ext.is_v100 or row["protocol"] == bytes([1, 1])), f"单触点切换 {center} → {1-center}")
+    combo = run_menu_click(contact_row, shoot=1)
+    if ext.is_v100:
+        check(not combo["save"] and not combo["center"], "RC9 群拍时保持数字热靴")
+    else:
         obj = want_opt_row + 0x100
+        locked = run_menu_click(obj, center=1)
+        check(combo["save"] == combo["center"] == locked["center"] == 1 and not combo["shoot"]
+              and not locked["shoot"] and not locked["save"], "单触点强制单拍并锁定")
+
         for start, label in ((0, "群拍"), (1, "单拍")):
             row = run_menu_click(obj, init_key=1, init_opt=1, init_ar=int(ar_on), shoot=start, protocol=b"\x01\x01")
             check(row["pc"] == UC_SENTINEL and row["save"] == row["key"] == row["opt"] == 1

@@ -135,6 +135,7 @@ IT_NTTL_SPECS: dict[str, dict[str, int]] = {
 
 # iT30 Pro 主控全 16 组 (A..F, 0..9) 独立翻页状态区（位于 EXT_RAM_BASE 下方 160 B，开机随 Reset 清零）
 TX16_RAM_BASE = 0x2001FEA0                  # 0x2001FEA0..0x2001FF3F (160 B)
+IT_TILE_CENTER = TX16_RAM_BASE + 0x98        # after the shutter state, native panel only
 TX16_RAM_BANK = TX16_RAM_BASE + 0x00        # 1 B: 当前分组页 (C: 0..3; S/N/F/O/L: 0..5)
 TX16_RAM_INIT = TX16_RAM_BASE + 0x01        # 1 B: 16 组表是否已初始化 (0/1)
 TX16_RAM_LBL = TX16_RAM_BASE + 0x04         # 4 B: 顶栏分组页可点击胶囊 lv_obj_t*
@@ -457,6 +458,21 @@ class _ThumbAsm:
             self._seg_pools[seg_idx].append(v)
         self.ops.append(("ldr_lit", (rt, v)))
 
+    def flush_literals(self, tag: str) -> None:
+        """Place preceding LDR.W literals at a non-fallthrough boundary."""
+        if self.multi_seg or not self.wide_lit:
+            raise ValueError("Inline literals need one wide Thumb segment")
+        names = {val: f"{tag}_{i}" for i, val in enumerate(self._pool)}
+        for i, (kind, args) in enumerate(self.ops):
+            if kind == "ldr_lit":
+                self.ops[i] = ("ldr_local", (args[0], names[args[1]]))
+        self.align(4)
+        for value, name in names.items():
+            self.label(name)
+            self.raw(struct.pack("<I", value))
+        self._pool.clear()
+        self._pool_set.clear()
+
     def adr(self, rt: int, sym: str) -> None:
         assert 0 <= rt <= 7
         self.ops.append(("adr", (rt, sym)))
@@ -737,7 +753,7 @@ class _ThumbAsm:
             elif kind == "align":
                 n = args[0]
                 cur = (cur + n - 1) & ~(n - 1)
-            elif kind == "ldr_lit":
+            elif kind in ("ldr_lit", "ldr_local"):
                 cur += 4 if self.wide_lit else 2
             elif kind in ("b16", "bcc16"):
                 cur += 2
@@ -780,13 +796,14 @@ class _ThumbAsm:
                 pad = ((pc + n - 1) & ~(n - 1)) - pc
                 if pad:
                     out.extend(b"\x00" * pad)
-            elif kind == "ldr_lit":
+            elif kind in ("ldr_lit", "ldr_local"):
                 rt, val = args
                 if self.wide_lit:
+                    literal = self.labels[val] if kind == "ldr_local" else pool_map[val]
                     pc4 = (pc + 4) & ~3
-                    diff = pool_map[val] - pc4
+                    diff = literal - pc4
                     if not (0 <= diff <= 4095):
-                        raise ValueError("LDR.W PC-rel 越界: r%d 0x%08X -> 0x%08X (diff=%d)" % (rt, pc, pool_map[val], diff))
+                        raise ValueError("LDR.W PC-rel 越界: r%d 0x%08X -> 0x%08X (diff=%d)" % (rt, pc, literal, diff))
                     out.extend(struct.pack("<HH", 0xF8DF, ((rt & 0xF) << 12) | diff))
                 else:
                     out.extend(t16_ldr_pc(rt, pc, pool_map[val]))
@@ -5299,12 +5316,18 @@ def _plan_it_ext(
             a.strb_i(1, 0, EXT_RAM_SHOOT - EXT_RAM_BASE)
         a.raw(ext.fac_rst_pop_orig4)        # pop.w {r4..fp/sl, pc}
 
+    if is_it30pro and add_shoot:
+        a.flush_literals("compact_boot")
+
     # 5) Settings 轮播扩展：KEY、隐藏光控、拍摄模式和 28 B 回退字库
     if ext.car_before_spacer_va:
         # All extensions use the existing tile constructor before the real Spacer.
         tiles = [(EXT_RAM_TILE_KEY, 0xC88A00, "ts_key"), (EXT_RAM_TILE_OPT, 0x1E7A5A, "ts_opt")]
         if add_shoot:
             tiles.append((EXT_RAM_TILE_SHOOT, 0x5458C4, "ts_shoot"))
+            if is_it30pro:
+                from .it30pro_gr_hooks import RETAINED_CHOICES
+                tiles.append((IT_TILE_CENTER, 0x386DA5, "ts_center"))
         a.label("cave_car_add_tiles")
         a.push([2, 3, 4, 5], lr=True)
         if ext.car_page_reg == 5:
@@ -5435,12 +5458,44 @@ def _plan_it_ext(
         if add_shoot:
             a.adds_i(2, 1)
             a.cmp_r(0, 2)
-            a.bcc16("ne", "ccs_native")
+            if is_it30pro:
+                a.bcc16("ne", "ccs_center")
+                a.ldr_lit(1, RETAINED_CHOICES)
+                a.ldrb_i(3, 1)
+                a.and_i(3, 3, 2)
+                a.cmp_i(3, 0)
+                a.bcc("ne", ext.car_click_done_va)
+            else:
+                a.bcc16("ne", "ccs_native")
             a.ldr_lit(1, EXT_RAM_SHOOT)
             a.ldrb_i(0, 1, 0)
             a.eor_i(0, 0, 1)
             a.strb_i(0, 1, 0)
             a.b16("ccs_save_ref")
+            if is_it30pro:
+                a.label("ccs_center")
+                a.adds_i(2, 1)
+                a.cmp_r(0, 2)
+                a.bcc16("ne", "ccs_native")
+                a.ldr_lit(1, RETAINED_CHOICES)
+                a.ldrb_i(3, 1)
+                a.eor_i(3, 3, 2)
+                a.and_i(3, 3, 0x7E)
+                a.strb_i(3, 1)
+                # On an unmarked page, import the native group mask on
+                # first use. Never discard an archived selector.
+                a.ldrb_i(3, 1, 1)
+                a.cmp_i(3, 0x5A)
+                a.bcc16("eq", "ccs_archived")
+                a.movs(3, (1 << (4 - ext.rx_grp_base)) - 1)
+                a.strh_i(3, 1, 2)
+                a.movs(3, 0x5A)
+                a.strb_i(3, 1, 1)
+                a.label("ccs_archived")
+                a.ldr_lit(1, EXT_RAM_SHOOT)
+                a.movs(3, 0)
+                a.strb_i(3, 1)
+                a.b16("ccs_save_ref")
             a.label("ccs_native")
         # 若 OPT_HIDE==1，拦截点击原版 Photocell 磁贴进入子页
         if is_it32:
@@ -5612,6 +5667,21 @@ def _plan_it_ext(
             a.adr(1, "s_shoot_all")
             a.b(ext.lv_label_set_text_va)
             a.label("cct_no_shoot")
+            if is_it30pro:
+                a.adds_i(2, 1)
+                a.cmp_r(1, 2)
+                a.bcc16("ne", "cct_no_center")
+                a.ldr_lit(2, RETAINED_CHOICES)
+                a.ldrb_i(2, 2)
+                a.and_i(2, 2, 2)
+                a.cmp_i(2, 0)
+                a.bcc16("ne", "cct_center")
+                a.adr(1, "s_center_off")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_center")
+                a.adr(1, "s_center_on")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_no_center")
         a.ldr_lit(2, EXT_RAM_OPT_HIDE)
         a.ldrb_i(2, 2, 0)
         a.cmp_i(3, 0)
@@ -6480,6 +6550,10 @@ def _plan_it_ext(
             a.cstr("ts_shoot", "SHT")
             a.cstr("s_shoot_one", "Shoot: ONE")
             a.cstr("s_shoot_all", "Shoot: ALL")
+            if is_it30pro:
+                a.cstr("ts_center", "PIN")
+                a.cstr("s_center_off", "Center pin: OFF")
+                a.cstr("s_center_on", "Center pin: M")
         a.cstr("ts_opt", "OPT")
         a.cstr("s_key_cn0", "KEY模式: 关")
         a.cstr("s_key_cn1", "KEY模式: 开")
@@ -7012,6 +7086,8 @@ def _plan_it_ext(
     # Settings 轮播扩展补丁点
     if ext.car_before_spacer_va:
         names = "KEY / OPT / SHT" if add_shoot else "KEY / OPT"
+        if add_shoot and is_it30pro:
+            names += " / PIN"
         last_offset = len(tiles) - 1
         patches.append((
             _off(ext.car_before_spacer_va), bytes.fromhex("40214a20"),
@@ -9145,7 +9221,7 @@ def _verify_it_ext(
         check(
             t_key != 0 and t_opt != 0 and tile_lbls.get(t_key + 0x10) == "KEY" and tile_lbls.get(t_opt + 0x10) == "OPT"
             and aligned.get(t_key) == 128 + n_val * 118 and aligned.get(t_opt) == 128 + (n_val + 1) * 118
-            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot)) * 118
+            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot) + int(add_shoot and not is_it32)) * 118
             and title_cn0 == "KEY模式: 关" and km1 == 1 and t_cn1 == "KEY模式: 开"
             and km2 == want_km2 and t_cn2 == want_t2
             and t_key_en == ("KEY: AR-ON" if ar else "KEY: OFF")
@@ -9176,6 +9252,19 @@ def _verify_it_ext(
                 ok &= uc.mem_read(ext.eep_ctrl_ram + ext.eep_dirty_off, 1)[0] == 1
                 ok &= uc.mem_read(EXT_RAM_KEY_MODE, 2) == bytes([want_km2, 0])
             check(ok, "SHT 磁贴点击、标题、独立存盘 ONE -> ALL -> ONE")
+            if not is_it32:
+                from .it30pro_gr_hooks import RETAINED_CHOICES
+                pin = int.from_bytes(uc.mem_read(IT_TILE_CENTER, 4), "little")
+                ok = tile_lbls.get(pin + 0x10) == "PIN" and aligned.get(pin) == 128 + (index + 1) * 118
+                uc.mem_write(EXT_RAM_SHOOT, bytes([1]))
+                for n, label in ((index + 1, "Center pin: M"), (index, "Shoot: ONE"),
+                                 (index + 1, "Center pin: OFF")):
+                    read_title(n, 1)
+                    uc.reg_write(UC_ARM_REG_R0, n)
+                    uc.emu_start(ext.car_click_same_va | 1, ext.car_click_done_va, count=2000)
+                    ok &= title_text[0] == label and not uc.mem_read(EXT_RAM_SHOOT, 1)[0]
+                    ok &= uc.mem_read(RETAINED_CHOICES, 2) == bytes([0 if label.endswith("OFF") else 2, 0x5A])
+                check(ok, "PIN 手动、群拍互斥与退出恢复")
 
     # 5) 抗重放 3 层防御真机校验 (write_reg + set_ch 频偏 + 0x1A 拦截 + 12B RX 验签/重放/KeeLoq + 12B TX 打包)
     if ar:

@@ -15,7 +15,7 @@
 #define TX (B(K_ROLE) == 3)
 #define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (K_MOUNT_C && B(K_SHOT) == 42))
 #define MULTI ((B(K_SHOE_MODE) & 3) == 2)
-enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH };
+enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL };
 struct round {
     uint32_t started;
     uint8_t phase, channel, id, protocol, mode, expected, preloaded;
@@ -48,7 +48,9 @@ static void unlock(unsigned previous) {
 #define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
 #endif
 #define GR_FLAGS B(0x2001ff94u)
-#if !K_DOCK
+#if K_CENTER
+#define LEGACY (K_IT30 ? (B(K_CENTER) & 2) : B(K_PERSIST) == 0x5a && B(K_CENTER) == 1)
+#elif !K_DOCK
 #define LEGACY (K_IT30 && K_GR && (GR_FLAGS & 2))
 #endif
 #define IT_LINEAR (B(0x080a8000) != 0xff && (B(K_GR ? 0x2001ff94u : 0x2001ff9cu) & 8))
@@ -77,8 +79,14 @@ static void retire_preload(void) {
 
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
-__attribute__((used, noinline)) static void begin(void) {
+__attribute__((used, noinline)) static unsigned begin(void) {
     unsigned op = B(K_PACKET);
+#if K_CENTER
+    if (LEGACY && (TX || !B(K_ROLE)) && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9)) {
+        retire_preload();
+        return 1;
+    }
+#endif
     if (K_IT30 && K_GR) COMMITTED = 0;
     if (op == 0xb6 && TX && !LEGACY) {
         unsigned previous = lock();
@@ -104,13 +112,14 @@ __attribute__((used, noinline)) static void begin(void) {
         R->phase = PREFLASH;
         retire_preload();
     }
+    return 0;
 }
 
 #if K_DOCK
 void x5_shot_begin(void) { begin(); }
 #else
 __attribute__((naked)) void shot_packet(void) {
-    __asm__ volatile("push {r0-r3,r12,lr}\n bl begin\n pop {r0-r3,r12,lr}\n"
+    __asm__ volatile("push {r0-r3,r12,lr}\n bl begin\n cmp r0,#0\n pop {r0-r3,r12,lr}\n bne shot_done\n"
                      "ldr pc,=" STR(K_ORIGINAL) "+1\n .ltorg");
 }
 
@@ -179,11 +188,75 @@ static void dispatch(int deferred) {
     }
 }
 
+#if K_CENTER
+/* Keep the board's original level recheck, debounce, head enable and D5
+ * path. Only the fork inside a claimed manual interrupt is overridden. */
+_Static_assert(MANUAL == 8 && __builtin_offsetof(struct round, phase) == 4, "route ABI");
+__attribute__((naked)) void shot_route(void) {
+    __asm__ volatile(
+        "push {r3}\n ldr r3,=" STR(K_STATE) "\n ldrb r3,[r3,#4]\n cmp r3,#8\n pop {r3}\n beq 1f\n"
+#if K_ALTERNATE
+        "cbz r2,2f\n 1: cmp r1,#0\n"
+#else
+        "cbz r1,2f\n 1: cmp r0,#0\n"
+#endif
+        "ldr pc,=" STR(K_ROUTE_M) "+1\n 2: ldr pc,=" STR(K_ROUTE_D) "+1\n .ltorg");
+}
+
+static int manual_ready(void) {
+    if (B(K_READY) != 1 || B(K_SHOT) || B(K_BUSY) || RADIO_BLOCKED ||
+        PIN_HIGH || MULTI || (B(K_SHOE_MODE) & 16) || PRELOAD) return 0;
+    if (K_IT30 || K_COMPACT) {
+        if (B(K_SHOOT)) return 0;
+    } else if (W(0x1000ff80) == 0x56463032 && W(0x1000ffe4) == 0x41534f4e) return 0;
+    if (!TX) return !B(K_ROLE) && (B(K_SHOE_MODE) & 3) == 1;
+    for (unsigned i = 0; i < K_SLOTS; ++i) {
+        unsigned mode = B(K_SHOE_MODE + 1 + i);
+        if (!mode || mode > 2) return 0;
+    }
+#if K_IT30
+    /* Paged groups A-E outside the visible window can also meter. */
+    if (B(0x2001fea1)) {
+        unsigned count = K_MOUNT_C ? 4 : 3;
+        unsigned first = B(0x2001fea0) * count;
+        for (unsigned i = 0; i < 5; ++i)
+            if ((i < first || i >= first + count) && B(0x2001fef0u+i) && !B(0x2001feb0u+i)) return 0;
+    }
+#elif K_GR && !K_MOUNT_C
+    /* The fifth external group is only metered with an explicit Gr E
+     * choice. Otherwise this old extension byte can legitimately be zero. */
+    if (B(0x1000fd18 + 148) && (B(0x1000fd18) & 16) && !B(K_SHOE_MODE+6)) return 0;
+#endif
+    return 1;
+}
+#elif K_IT30 && K_GR
+static int manual_ready(void) {
+    /* The Gr contact hook additionally checks every selected group. */
+    return !PIN_HIGH && !B(K_BUSY) && !(B(K_SHOE_MODE) & 16) &&
+           (TX || !B(K_ROLE)) && B(K_READY) == 1 && !B(K_SHOT) && !RADIO_BLOCKED;
+}
+#endif
+
 /* Called after EXTI, wake and camera input checks. The edge is consumed
  * before entering a flash routine, even if another edge arrives there. */
 void shot_contact(void) {
     unsigned previous = lock();
     unsigned phase = R->phase;
+#if !K_DOCK
+    if (LEGACY) {
+        unsigned now = W(K_CLOCK);
+        if (!manual_ready() || (phase == MANUAL && now - R->started < 10u)) {
+            unlock(previous);
+            return;
+        }
+        R->started = now;
+        R->phase = MANUAL;
+        unlock(previous);
+        CALL(K_CONTACT);
+        return;
+    }
+    if (phase == MANUAL) R->phase = phase = IDLE;
+#endif
     if (phase == PREFLASH && MAIN) {
         unlock(previous);
         return;

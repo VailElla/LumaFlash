@@ -13,7 +13,7 @@ import textwrap
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "keypatch"), str(ROOT / "devices/it30pros/gr_scroll")]
-from families.shutter import COMPACT, EXPIRE, SITES, TRIGGERS
+from families.shutter import COMPACT, EXPIRE, PANEL_CLOCKS, SITES, TRIGGERS, contact_route
 import targets as it30
 
 spec = importlib.util.spec_from_file_location("v100", ROOT / "devices/v100s/gr_controls/targets.py")
@@ -36,7 +36,7 @@ def parameters(did, layout, gr):
                     role=spec.rf_cfg_base, shoe=shoe, signal=shoe + 6, shot=shot, ready=shot - 6,
                     busy=(0x200005E0, 0x200005DE, 0x2000059C, 0x2000058E, 0x200005D8, 0x2000059C)[i],
                     shoe_mode=spec.ext_sl.mode_byte_ram, channel=spec.rf_cfg_base + 1, id=spec.id_addr,
-                    it30=0, mount_c=int(did == "v480c"), gr=0, clock=0, state=layout.state,
+                    it30=0, mount_c=int(did == "v480c"), gr=0, clock=PANEL_CLOCKS[did], state=layout.state,
                     original=layout.original, contact=layout.contact, digital=layout.digital, tcm=0,
                     compact=1, tx=spec.ext_sl.ext_sram + compact_preferences.TX,
                     preload=22 if did == "v1midn" else 24)
@@ -97,7 +97,21 @@ def build(folder, did, layout, gr):
         params = trigger_parameters(did, layout)
     else:
         params = parameters(did, layout, gr)
+        params.setdefault("compact", 0)
         params["expire"] = EXPIRE.get(did, 0)
+        if not (params["it30"] and gr):
+            from families.compact_preferences import CENTER
+            from families.shoot_touch import FLAG
+            from devices import load
+
+            site, _, digital, alternate = contact_route(did)
+            params.update(route_m=site + 4, route_d=digital, alternate=alternate)
+            if params["it30"]:
+                params.update(center=0x2001FF9C, shoot=0x2001FF94, slots=4, persist=0)
+            else:
+                ext = load(did).SPEC.ext_sl
+                params.update(center=ext.ext_sram + CENTER, shoot=ext.ext_sram + FLAG, slots=5,
+                              persist=ext.ext_sram + 0x13)
     (folder / "layout.h").write_text("".join(f"#define K_{k.upper()} {v:#x}\n" for k, v in params.items()))
     script, elf, binary = (folder / f"shot.{suffix}" for suffix in ("ld", "elf", "bin"))
     script.write_text(f"""SECTIONS {{

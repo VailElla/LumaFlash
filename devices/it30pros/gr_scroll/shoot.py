@@ -92,7 +92,9 @@ class Camera(Menu):
     def prepare(self, hss=0, *, gains=(48, 64, 80, 96), good=True, third=0):
         return self.packet([0xB6, hss, third, *gains, 0], good=good)
 
-    def edge(self):
+    def edge(self, *, elapsed=50):
+        if elapsed and self.byte(FLAGS) & CONTACT:
+            self.call(hw.tick, elapsed)
         self.local.clear()
         self.call(CONTACT_IRQ)
         return self.result(), self.local[:]
@@ -138,6 +140,7 @@ def verify_contact(image):
         check(not d.preflash(64) and not d.prepare(1), "Digital flash while Legacy")
         check(d.byte(SHOT) == 0, "A digital packet armed legacy HSS")
         check(d.edge() == ([b"\xd5\x09"], [LOCAL_M]), "More or fewer than one M/trigger dispatch")
+        check(d.edge(elapsed=0) == ([], []), "Manual contact bounced")
         check(d.byte(SHOE + 6) == signal, "Legacy overwrote shoe type")
     guards = (
         (READY, 0),
@@ -145,6 +148,7 @@ def verify_contact(image):
         (hw.blocking, 1),
         (hw.busy, 1),
         (MODE, 2),
+        (MODE, 17),
         (MODE + 2, 0),
         (SHOT, 0x1A),
         (0x20000079, 0x80),

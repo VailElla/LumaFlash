@@ -74,7 +74,7 @@ for _p in (str(_REPO_ROOT), str(_KEYPATCH_DIR)):
         sys.path.insert(0, _p)
 
 from flasher.firmware_probe import pack_g3_v2_container, unpack_g3_v2_container
-from families import shoot_touch
+from families import compact_preferences as prefs, shoot_touch
 from families.cm4_v100 import (
     COL_AMBER,
     COL_CYAN,
@@ -698,6 +698,7 @@ def _discover_v9_main_hooks(main_img: bytes) -> dict:
     return {
         "cave_va": cave_va,
         "v9_pack": v9_pack,
+        "center": bytes.fromhex("92f85431") in main_img[v9_pack - MAIN_BASE:v9_pack - MAIN_BASE + 48],
         "shoot": _SHOOT_LOAD in main_img[v9_pack - MAIN_BASE:v9_pack - MAIN_BASE + 40],
         "orig_pack": orig_pack,
         "v9_unpack": v9_unpack,
@@ -763,6 +764,8 @@ def _build_main_ct_menu_cave(v9: dict) -> tuple[bytes, dict[str, int]]:
         a.and_i(3, 3, 1)
         a.lsls_i(3, 3, 3)
         a.orrs(1, 3)
+    if v9["center"]:
+        prefs.pack_contact(a)
     a.ldrb_w_i(3, 2, MAIN_CT_OFF_FLAG)      # CT_FLAG -> bit 4
     a.and_i(3, 3, 1)
     a.lsls_i(3, 3, 4)
@@ -807,7 +810,10 @@ def _build_main_ct_menu_cave(v9: dict) -> tuple[bytes, dict[str, int]]:
         a.lsrs_i(1, 0, 3)
         a.and_i(1, 1, 1)
         a.strb_w_i(1, 2, shoot_touch.FLAG)
-    a.and_i(0, 0, 7 if shoot else 15)
+    if v9["center"]:
+        prefs.unpack_contact(a)
+    else:
+        a.and_i(0, 0, 7 if shoot else 15)
     a.b("oupk_magic")
     a.label("oupk_virgin")
     a.movs_i(1, 0)
@@ -817,6 +823,8 @@ def _build_main_ct_menu_cave(v9: dict) -> tuple[bytes, dict[str, int]]:
     a.strb_w_i(1, 2, 0xC0)
     if shoot:
         a.strb_w_i(1, 2, shoot_touch.FLAG)
+    if v9["center"]:
+        a.strb_w_i(1, 2, prefs.CENTER)
     a.label("oupk_magic")
     a.movs_i(1, PERSIST_MAGIC)
     a.strb_i(1, 2, 0x13)

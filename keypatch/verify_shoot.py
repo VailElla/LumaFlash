@@ -597,6 +597,15 @@ class TouchMenus(unittest.TestCase):
                     image = load(d).apply(h._original(d), 0x5261, opts)[0]
                     a = _Touch(d, image, mount)
                     sites = shoot_v100.SITES[d]
+                    from families.compact_preferences import CENTER
+
+                    choice = load(d).SPEC.ext_sl.ext_sram + CENTER
+                    h._put(a.u, choice, 1)
+                    self.assertEqual(a.run(a.click, a.event), [])
+                    self.assertFalse(a.titles)
+                    self.assertEqual(h._byte(a.u, 0x1000FE92), 0)
+                    self.assertEqual(h._byte(a.u, choice), 1)
+                    h._put(a.u, choice, 0)
                     for active in (True, False):
                         a.run(a.click, a.event)
                         self.assertEqual(a.titles[-1], b"ON" if active else b"OFF")

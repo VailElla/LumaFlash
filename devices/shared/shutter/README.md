@@ -1,0 +1,17 @@
+# Camera input
+
+Run `python devices/shared/shutter/rebuild.py` to compare emitted Thumb code with the installed module. The iT32 host panels also compile the fixed-shoe rendezvous. Rebuild both controls modules after changing it. Regenerating a module uses `--write`. Each site is checked against the selected input image during composition.
+
+## Digital
+
+A validated B6 starts a preparation on the fixed-shoe touch flashes. The initial shot code may be visible before all group parameters have been sent. The final parser return publishes the round after the normal B4 and any HSS setup. An interrupt in the intervening window records one falling edge. The code restores the previous interrupt mask before calling the original transmitter. It never waits for a second edge or delays the radio to approximate a shutter speed.
+
+X3 and X3 Pro have an upstream shoe controller. Their main CPU starts tracking at the first B6 or BA byte. A marker from the completed preparation is required even when an edge arrived earlier. B4 preflash, discarded checksums and half-press cancellation cannot publish the pending measurement. A radio driver can repeat one request on the air. Count logical dispatches separately from FIFO writes.
+
+## Manual center contact
+
+Use normal sync and manual output. On V100 turn All-Shoot off first, then select Center pin in Settings. On V480 and V1 mid N the same row selects ONE. iT30 Pro uses PIN on the native carousel or the contact tile on the Gr panel. Return to OFF for digital operation. A conflicting TTL group, Multi, HSS, prearm, busy indication or missing ready state inhibits the contact. A menu event never calls a firing routine.
+
+The input override runs at the native analogue/digital fork and leaves the detected shoe type intact. The original pulse qualification, local head settings and D5 09 path remain in use. Distinct manual edges within 10 ms are treated as bounce. The timer is a free-running millisecond counter. No delay is inserted before the edge. The Gr and native iT30 Pro layouts share the validated preference field. RC9 stores the manual input in the redundant upper bits of the mode byte. The other touch flashes retain the step bit and a checked two-bit tag in the last settings byte.
+
+Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verify_it32_sync.py` and `verify_touch_contact.py` under keypatch with local images. Tests distinguish the head entry, computed duration, radio request and receiver dispatch. They cannot measure light, hot shoe electrical characteristics or the camera's shutter window.

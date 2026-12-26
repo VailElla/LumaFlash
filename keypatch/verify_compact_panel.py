@@ -115,13 +115,14 @@ class CompactControls(unittest.TestCase):
             image = _image(did)
             ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
             mode = load(did).SPEC.ext_sl.mode_byte_ram
-            for flags in itertools.product((0, 1), repeat=4):
-                with self.subTest(device=did, settings=flags):
+            for pin, *flags in itertools.product((0, 1), repeat=5):
+                with self.subTest(device=did, settings=flags, center=pin):
                     src = _Panel(did, image)
                     pg = src.word(
                         ((unpack - 8) & ~3) + 4 * src.uc.mem_read(unpack - 12, 1)[0]
                     )
                     src.set(ram + 0x13, 0x5A)
+                    src.set(ram + compact_preferences.CENTER, pin)
                     src.set(mode, 1)
                     src.set(mode + 7, 0x17)
                     src.uc.mem_write(ram + compact_preferences.TX, bytes(flags))
@@ -137,6 +138,7 @@ class CompactControls(unittest.TestCase):
                         dst.uc.mem_read(ram + compact_preferences.TX, 4), bytes(flags)
                     )
                     self.assertEqual(dst.uc.mem_read(ram + 0x13, 1)[0], 0x5A)
+                    self.assertEqual(dst.uc.mem_read(ram + compact_preferences.CENTER, 1)[0], pin)
                     self.assertEqual(dst.uc.mem_read(mode, 1)[0], 1)
                     self.assertEqual(dst.uc.mem_read(mode + 7, 1)[0], 0x17)
 

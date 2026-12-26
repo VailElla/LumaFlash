@@ -102,6 +102,29 @@ RECHECK = {
 }
 
 
+# lv_tick_get literal (the millisecond word follows its one-byte guard).
+PANEL_CLOCKS = dict(zip(COMPACT, (0x20000B58, 0x20000B5C, 0x20000B1C, 0x20000B0C, 0x20000B54, 0x20000B1C)))
+
+
+def contact_route(did):
+    """Return the CBZ digital/analogue fork and the first busy compare.
+
+    Use the sampled flag only within the current interrupt. Never write a
+    synthetic identification or change the level remembered by the parser.
+    """
+    s = COMPACT.get(did) or SITES[did]
+    alternate = did[-1] in "fol"
+    if did.startswith("v100") or did == "v1midn":
+        offset = 0x2E if did == "v100c" else 0x2A
+        span = 0x3C
+    else:
+        offset = 0x30 if did.endswith("o") else 0x2E
+        span = 0x32 if did.endswith("c") else 0x2C
+    site = s.contact + offset
+    signature = bytes([span * 4 + 1 + int(alternate), 0xB1, 0, 0x28 + int(alternate)])
+    return site, signature, site + 4 + span, int(alternate)
+
+
 def patches(did, base, gr):
     from .cm4_proii import t32_bl, t32_bw
     from .shutter_code import MODULES
@@ -109,6 +132,8 @@ def patches(did, base, gr):
     s = COMPACT[did] if did in COMPACT else SITES[did]
     entries, digest, raw = MODULES[did, bool(gr)]
     expected = {"shot_packet", "shot_done", "shot_contact"}
+    if not (did.startswith("it30") and gr):
+        expected.add("shot_route")
     if did in RECHECK:
         expected.add("shot_pin")
     if (len(raw) > s.limit - s.start or not raw or hashlib.sha256(raw).hexdigest() != digest
@@ -116,6 +141,9 @@ def patches(did, base, gr):
             or any(addr & 1 or not s.start <= addr < s.start + len(raw) for addr in entries.values())):
         raise ValueError(f"Invalid camera dispatcher for {did}")
     yield s.start - base, b"\xff" * len(raw), raw, "Shutter dispatch"
+    if "shot_route" in entries:
+        site, signature, *_ = contact_route(did)
+        yield site - base, signature, t32_bw(site, entries["shot_route"]), "Manual contact route"
     if did in RECHECK:
         site, signature = RECHECK[did]
         yield site - base, bytes.fromhex(signature), t32_bl(site, entries["shot_pin"]), "Latched contact sample"

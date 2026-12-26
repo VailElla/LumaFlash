@@ -445,11 +445,12 @@ class NativeDisplays(unittest.TestCase):
     def test_compact_ttl_rows(self):
         for device in _COMPACT:
             with self.subTest(device=device):
-                b = _Compact(device, 3)
+                b = _Compact(device, 3, manual=True)
                 b.open_menu()
                 for slot, title, default, active, expected in (
                     (0x130, "TTL 发射", "标准", "线性", bytes([1, 0])),
                     (0x13C, "TTL 接收", "自动", "仅标准", bytes([1, 1])),
+                    (compact_preferences.CENTER_ROW, "单触点", "关", "手动", bytes([1, 1])),
                 ):
                     b.reveal(slot)
                     title_obj, value = b.word(b.ram + slot + 4), b.word(b.ram + slot + 8)
@@ -460,6 +461,9 @@ class NativeDisplays(unittest.TestCase):
                     self.assertEqual(b.text(value), active)
                     self.assertLess(b.rect(title_obj)[2], b.rect(value)[0])
                     self.assertEqual(b.uc.mem_read(b.ram + 0x118, 2), expected)
+                self.assertEqual(b.uc.mem_read(b.ram + compact_preferences.CENTER, 1)[0], 1)
+                b.tap(compact_preferences.CENTER_ROW)
+                self.assertEqual(b.text(value), "关")
                 b.lv(0x3DA34, b.screen)
                 b.render()
 
@@ -483,7 +487,7 @@ class NativeDisplays(unittest.TestCase):
                         b.render()
                         b.call(b.select, target, 1)
                         b.advance()
-                        for slot in (0x14, 0x34, 0xC4, 0xC8, *compact_preferences.POINTERS):
+                        for slot in (0x14, 0x34, 0xC4, 0xC8, *compact_preferences.POINTERS, *compact_preferences.CENTER_POINTERS):
                             self.assertEqual(b.word(b.ram + slot), 0)
                         b.lv(0x3DA34, b.screen)
                         b.render()
