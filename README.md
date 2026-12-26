@@ -34,6 +34,7 @@ Studio 和 Android 在设备增强选项中提供“预览与保存”“导入�
 | --- | --- |
 | [设备声明](keypatch/devices) | 型号、板型、输入摘要、构建与验证接口 |
 | [嵌入代码源码](devices) | C、汇编、链接布局与重建入口 |
+| [触发与曝光](docs/SHOOT.md) | 单触点、分体热靴、群拍、同步、测光与 TTL 转手动 |
 | [功能目录](docs/FEATURES.md) | 功能声明、配置和跨端约定 |
 | [构建工具](scripts/firmware) | 源码重建、逐版核对、离线测试、打包和下载目录 |
 | [Studio](studio/README.md) | 继承的本地工作台与模拟功能 |

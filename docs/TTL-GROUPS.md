@@ -8,11 +8,11 @@
 - `meter_std`、`meter_linear` 描述解析器写入或发射端读取的参考值及位置。`camera_independent` 只记机身独立测光结果。未连接相机的项目均待实机，多格字段不能据此换算为多路测光。
 - `fec_std`、`fec_linear` 分别统计能单独改变一个外灯组输出的补偿项。保持读数不变，逐项改变补偿并检查其余各组。FEC 在任一环节饱和、机身已施加补偿或处于比例模式时单独处理。两种协议的数值单位不同。
 - `local` 单列本机灯头。M 行是本机，M 模式是手动。`rx_addresses` 是接收地址范围，`rx_ttl` 是接收程序对定向 TTL 报文的处理范围。收到报文不等于有主控提供该地址的 TTL，也不保证光量。A–F 和 0–9 共 16 个无线地址，不含广播 0x50。
-- `4/3` 表示普通同步 4 组、高速同步 3 组。X3 N 的 `3/5` 特指标准与线性。带“待核”的额外位置不能作为有效组数承诺。所有结果只对所列输入和指定分支成立。手册与软件不一致时，两项证据分别保留。
+- `4/3` 表示未指定报文时的默认值，普通同步 4 组、高速同步 3 组。三款 C 卡口点阵灯另分报文布局。X3 N 的 `3/5` 特指标准与线性。带“待核”的额外位置不能作为有效组数承诺。所有结果只对所列输入和指定分支成立。手册与软件不一致时，两项证据分别保留。
 
 ## 按固件选择回放条件
 
-`feature_config.project` 在匹配输入摘要后提供 `capabilities.ttl_profiles`。依次选择卡口、`standard` 或 `linear`、`FRONT` 或 `HSS`。这份表描述有对应支持时的分组边界，当前构建还要检查 `linear_tx`、`linear_rx` 和 `ttl_menu`。机位和本机灯头均不占用外灯组。
+`feature_config.project` 在匹配输入摘要后提供 `capabilities.ttl_profiles`。依次选择卡口、`standard` 或 `linear`、`FRONT`、`REAR` 或 `HSS`。这份表描述有对应支持时的分组边界，当前构建还要检查 `linear_tx`、`linear_rx` 和 `ttl_menu`。机位和本机灯头均不占用外灯组。后帘沿用前帘的组数限制，快门边沿和历史提交时间见[拍摄说明](SHOOT.md)。
 
 - `selectable` 表示表内的候选组地址。`simultaneous`、`compensation_groups` 分别表示有效并发上限和逐组补偿位置数。只对 `effective` 中有本次有效读数的组生成目标。`pending` 标出仍缺输入证据的位置。
 - `input_route` 描述本次回放的来源。可以是 MI[9]、共用参考、A、逐位置、选组映射、空位复用或随报文类型变化的输入。`unverified` 只接受明确提供的按组读数。相机独立测光路数 `camera_channels` 保持为空。
@@ -46,11 +46,11 @@
 - **普通 X3** 的[手册第 32 页](https://www.godox.com/static/upload/file/20240830/1724984081444048.pdf#page=32)列出 S/N 三组布局。S v1.25 在允许五组时，MI 输入一项供五组分别补偿。C、F、O、L 也须检查各自限制字节。N v1.27 标准路径的 D/E 是占位，线性路径沿用 A 并保留补偿。后者见 #73，A 不工作时要验证机身是否仍送来本次读数。
 - **V100** 的[第 49 页](https://godox.com/Downloads/Godox_V100.pdf#page=49)描述出厂布局。矩阵另记 #74 的 Gr 增强。S v1.06 的 D/E 先借关闭位置，再借手动位置，满员分别沿用 A、B。N v1.05 的 E 满员时沿用 B。F/O 走公共输入。C 使用五个位置，本机跟随 A。接收时 16 个地址可以分别接收手动功率，定向 TTL 限 A–E。
 - **iT30 Pro** 的[机型说明](https://www.godox.com/product-e/iT30Pro.html)与[分组手册](https://godox.com/Downloads/Godox_iT30Pro-S.pdf#page=53)描述常规布局。#72 保留 Gr 的 A–E 地址重映射。C 有四个并发位置，本机跟随 A。S、N、F、O、L 各三个，本机 M 另列。满员后需先释放位置。Gr 接收仅 A–E 处理 B9/E5。关掉该增强时基础分发器能接受全部 16 个匹配地址。
-- **V860 III** 的 [C](https://www.godox.com/static/upload/file/20241203/1733195525704837.pdf#page=30)、[S](https://godox.com/static/upload/file/20241203/1733195643735791.pdf#page=24)、[N](https://godox.com/static/upload/file/20241203/1733195600194346.pdf#page=28)、[F](https://godox.com/static/upload/file/20241203/1733195729744360.pdf#page=28)、[O](https://godox.com/static/upload/file/20241203/1733195803683241.pdf#page=28) 分开核对。C v1.3 普通路径 A–D，高速只输出 A–C 且取第一个参考。S/F/O 的样本是共享输入，N 有三个外灯字段。三组仍各有补偿。
+- **V860 III** 的 [C](https://www.godox.com/static/upload/file/20241203/1733195525704837.pdf#page=30)、[S](https://godox.com/static/upload/file/20241203/1733195643735791.pdf#page=24)、[N](https://godox.com/static/upload/file/20241203/1733195600194346.pdf#page=28)、[F](https://godox.com/static/upload/file/20241203/1733195729744360.pdf#page=28)、[O](https://godox.com/static/upload/file/20241203/1733195803683241.pdf#page=28) 分开核对。C v1.3、V1 C、V1 Pro C 各有两条发送路径。分组报文在普通和高速下都能使用 A–D 四个位置，共用报文在两种同步下都取第一个参考发 A–C。用 `packet_layout` 选择 `grouped` 或 `shared`。未指定时沿用上表的兼容默认值。三款均取同轮 B3 所用的实际同步字节生成 E0。S/F/O 的样本是共享输入，N 有三个外灯字段。三组仍各有补偿。
 - **V860 II** 按输入镜像独立回放，未用 III 的手册代替。C v1.8 的 Gr 遍历五项，比例模式另算。N v1.9 与 G3 v2.0 均验证 A–C 三个补偿，G3 的接收选择在 0x0800C806 比较上限 3。S v1.7 的 MI 基础输入与比例覆盖须分开。F、O 的三组输出已经回放，独立测光来源待核。
 - **X1T C V27、N V25、S V19** 均保留既有 GR 地址偏移。五个位置分别经 16 种偏移在驱动入口核对普通和高速命令。发往某个无线地址只能证明主控的报文映射，不证明该地址的接收端支持 TTL。N 版 D/E 的当前测光来源限制仍然适用。
 - **X1T F V07、O V06** 的 A–C、A–E、B–F 页分别在发送驱动入口观测。增强的 B–F 页把五个位置的无线地址从 0B 排到 0F。两种协议均保留五处独立补偿，只有一个共同输入。F 是偏移后第五个位置，同一页上限仍为五组。测试从 F 的 0x0800BF3E 和 O 的 0x0800C348 相机输入开始，普通与高速分别在 0x0800BB08 和 0x0800B860 对应机型的射频驱动入口记录。接收端执行和实机可选状态待核。
-- **XPro、XPro II、X2T** 的组数按 MODE 键的实际结果核对。XPro II N/S/L 五组页只允许 A–C 选 TTL，C/F/O 允许 A–E。一代 P 允许选择五组，但只观察到三组发射。一代 N 和 X1T N 的 D/E 补偿位置存在，所测相机报文只改写 A–C。不得把未更新的 D/E 字段计作本次测光。X2T 见 #75，各版本独立保留。
+- **XPro、XPro II、X2T** 的组数按 MODE 键的实际结果核对。XPro II N/S/L 五组页只允许 A–C 选 TTL，C/F/O 允许 A–E。一代 P 的五组共用一个参考，各自按补偿发送标准值或线性值。一代 N 和 X1T N 的 D/E 补偿位置存在，所测相机报文只改写 A–C。不得把未更新的 D/E 字段计作本次测光。X2T 见 #75，各版本独立保留。
 - **[V480](https://godox.com/product-e/Flash/V480.html)、[V1 mid N](https://godox.com/Downloads/Godox_V1-mid_EN.pdf)** 的外灯组与本机分列。V480 C 发射循环有五个外灯位置，其余所列版本有四个，均逐组核对补偿。
 - **iT32 系列** 的主机与拆下的 X5 单独记录。主机使用 C 时回放 A–D，其他卡口 A–C。X5 两个 C 镜像在普通路径发 A–D，高速路径取 A 参考发 A–C。另五份镜像在检测入口仅发 A 的 TTL。X5 的单组发送证据不保证有独立可调的补偿控件。手动地址另计。
 

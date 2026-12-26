@@ -32,6 +32,17 @@ The local TTL slot occupies offsets 12 through 14 of the volatile shutter area. 
 
 Run `python keypatch/verify_local_shutter.py` with the image inputs. It covers both Gr and native layouts, all seven X5 slots per host, cancelled and late input, timer wrap, missing readiness, repeated contacts, F sync deactivation and changing compensation. The local head register, pulse command and emitted light have different meanings. These checks do not measure optical output.
 
-Multi uses one bit per active A–E group. The camera receiver accepts either a broadcast B4=2 or a complete set of addressed B4=2 packets for exactly that nonempty mask. Normal, linear and Multi paths share the end-of-parser check. Selecting a different Multi bank discards the old edge. Verify the native receiver timer and GPIO with verify_x3_multi.py and verify_multi.py.
+## Multi
+
+On X3, Multi uses one bit per active A–E group. The camera receiver accepts either a broadcast B4=2 or a complete set of addressed B4=2 packets for exactly that nonempty mask. Normal, linear and Multi paths share the end-of-parser check. Selecting a different Multi bank discards the old edge. Verify the native receiver timer and GPIO with verify_x3_multi.py and verify_multi.py.
 
 In the V100 Multi bank, All-Shoot invalidates the mode acknowledgement after BF so the native queue refreshes all sixteen levels before B4. The C and N camera count limit in byte 11 of the fixed-mount shutter state applies to this round only. The menu count survives the shot. Run verify_touch_multi.py for the native and Gr panels and verify_dock_multi.py for the seven X5 slots in each host.
+
+## Rear curtain
+
+Only the linear BA samples identify the rear curtain separately. Match
+E0 bit 2 with E1 2D and a non-HSS B3. B4 and the end of preparation
+must arrive normally. A delayed digital edge can then commit the
+applicable samples once. A missing edge, B7 or an incomplete new shot
+leaves the last successful history in place. B6 retains the normal
+age check. Run verify_rear.py with the matching shoe and body inputs.
