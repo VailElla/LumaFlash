@@ -94,6 +94,15 @@ def shoot_modes(did: str) -> tuple[str,...]:
     return ("ONE","ALL","APP") if did in APP_SHOOT else ("ONE","ALL")
 
 
+# Verified conversion paths, separate from the Studio exposure model.
+# XPro stores individual samples but its button converts a whole set.
+TCM_HEAD = V100 | V480 | IT30 | X5
+TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II
+TCM_BANK = XPRO
+TCM_GR = IT30 | V100
+FEC_ECHO = X5
+
+
 # Current scene storage. A slot count never implies a TTL group count.
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T, 3)}
@@ -439,6 +448,18 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if did in TX:
         add("B13", "外灯 TTL 分组")
 
+    if did in TCM_HEAD | TCM_GROUP | TCM_BANK:
+        add("A14", "TTL 转手动")
+    group_tcm = False
+    if did in TCM_GROUP | TCM_BANK:
+        deps = ("tx_gr_scroll",) if did in TCM_GR else ()
+        group_tcm = add("A05", "逐组记录，长按整组转换" if did in TCM_BANK else "逐组 TCM", deps)
+    tcm = {
+        "local": did in TCM_HEAD,
+        "groups": "bank" if did in TCM_BANK else "individual" if group_tcm else None,
+    }
+    echo = did in FEC_ECHO and add("B14", "E6 补偿回显", _codec_dependencies(did, "rx"))
+
     if did in X5:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
@@ -491,7 +512,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
         "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
-        "shoot_modes": list(shoot_modes(did)),
+        "shoot_modes": list(shoot_modes(did)), "tcm": tcm, "fec_echo": "E6" if echo else None,
         "center_input": CENTER_INPUT.get(did) if center else None,
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,

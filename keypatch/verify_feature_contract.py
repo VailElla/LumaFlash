@@ -142,6 +142,30 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
         self.assertFalse(legacy["linear_tx"] or legacy["radio"]["tx_slot"])
 
+    def test_exposure_paths_and_build_choices(self):
+        from families import shutter, xpro_meter
+
+        heads = set(shutter.SITES) | set(shutter.COMPACT) | catalog.X5
+        groups = catalog.X3 | catalog.X3_PRO | catalog.XPRO_II | catalog.IT30 | catalog.V100
+        banks = set(xpro_meter.METER)
+        self.assertEqual((len(heads), len(groups), len(banks)), (20, 28, 6))
+        for did, info in self.targets.items():
+            caps = config.project(info)["capabilities"]
+            self.assertEqual(caps["tcm"]["local"], did in heads)
+            self.assertEqual(caps["tcm"]["groups"],
+                             "bank" if did in banks else "individual" if did in groups else None)
+            self.assertEqual(caps["fec_echo"], "E6" if did in catalog.X5 else None)
+            self.assertEqual("A14" in caps["controls"], did in heads | groups | banks)
+            self.assertEqual("A05" in caps["controls"], did in groups | banks)
+            self.assertEqual("B14" in caps["controls"], did in catalog.X5)
+            if did in catalog.IT30 | catalog.V100:
+                native = config.project(info, {"tx_gr_scroll": False})["capabilities"]
+                self.assertEqual(native["tcm"], {"local": True, "groups": None})
+                self.assertEqual(native["controls"]["A05"]["state"], "disabled")
+        wz = config.project(self.targets["it32_wz"], {"native_ttl": False})["capabilities"]
+        self.assertIsNone(wz["fec_echo"])
+        self.assertEqual(wz["controls"]["B14"]["state"], "disabled")
+
     def test_panel_paths(self):
         from families import compact_preferences, segment_panel
         for on in (False, True):

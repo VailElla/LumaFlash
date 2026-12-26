@@ -44,6 +44,26 @@ def rows():
                 detail = radio["ar_limit"] or radio["ar"]
             if code == "C13" and caps["touch"]:
                 detail = "触控硬件，" + ("构建可选" if control else "无独立构建项")
+            if code == "B01" and control:
+                detail = f"{caps['shoot']} · {' / '.join(caps['shoot_modes'])}"
+            if code == "B02" and did in catalog.TX:
+                detail = "构建值 0–3，独立于频道和无线 ID" if control else "无独立机位编号"
+            if code == "B07" and control:
+                detail = caps["center_input"]
+            if code == "B12" and control:
+                detail = f"{len(identity['components'])} 个内置部件，合体回执与分离触发分别验证"
+            if code == "B13" and control:
+                detail = "按卡口、部件、协议和同步分列，机身独立路数待实测"
+            if code == "B14" and did in catalog.TX | catalog.STUDIO:
+                detail = "自动接收，TTL 本组 E6 只回显" if caps["fec_echo"] else "无已核实远端回报，仅显示本地设置"
+            if code in ("A05", "A14") and did in catalog.TX:
+                paths = caps["tcm"]
+                entries = []
+                if code == "A14" and paths["local"]:
+                    entries.append("机顶本机灯头")
+                if paths["groups"]:
+                    entries.append("逐组记录，长按整组转换" if paths["groups"] == "bank" else "逐组记录与转换")
+                detail = "，".join(entries) if entries else "仅验证公共模型，未确认本版机内入口"
             if code == "B06" and caps["preset_capacity"]:
                 detail = f"容量 {caps['preset_capacity']}，当前 {caps['presets'] or 0}"
             if did in catalog.MANUAL_OUTPUTS:

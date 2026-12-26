@@ -47,6 +47,7 @@ jobs:
           python keypatch/verify_feature_contract.py -v
           python keypatch/verify_profiles.py -v
           python keypatch/verify_exposure.py -v
+          python keypatch/verify_rounds.py -v
           python keypatch/verify_shooting.py -v
           python keypatch/verify_rotation.py -v
           python keypatch/verify_x5_link.py -v

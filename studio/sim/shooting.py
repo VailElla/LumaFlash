@@ -314,7 +314,7 @@ def fec_payloads(node, group, *, idle):
     row = node.groups_state[group]
     if row["mode"] != "TTL" or node.wireless_mode != "TX":
         return []
-    if node.device_id not in catalog.X5:
+    if node.build_caps["fec_echo"] != "E6":
         return (
             [wire.encode_fec_frame(group, row["ttl_comp"])]
             if idle and node.kind == "trigger"
@@ -344,7 +344,7 @@ def group_payloads(node, groups, sync=None, *, idle=False):
         frames.append(wire.encode_mode_frame(g, mode))
         if mode == "M":
             frames.append(wire.encode_power_frame(g, row["power_tenths"]))
-        elif mode == "TTL" and node.device_id in catalog.X5 and idle:
+        elif mode == "TTL" and node.build_caps["fec_echo"] == "E6" and idle:
             frames.extend(
                 f for f in fec_payloads(node, g, idle=idle) if f[2] != wire.PROP_MODE
             )
@@ -663,6 +663,7 @@ def _convert(node, params):
     node.tx_count += len(bursts)
     result = dict(
         action="tcm_convert",
+        native_paths=dict(node.build_caps["tcm"]) if node.firmware_mode == "patched" else None,
         converted=changed,
         tcm_last=node.tcm_last,
         payloads_hex=sent,
@@ -843,7 +844,7 @@ def receive_fec(node, frame, detail):
         return "none", "模拟补偿请求，保留接收端本地值"
     value = wire.decode_fec_echo(raw)
     if (
-        node.device_id not in catalog.X5
+        node.build_caps["fec_echo"] != "E6"
         or node.mode != "TTL"
         or node.radio_state()["effective"]["ttl_receive"] != "auto"
         or node.firmware_mode != "patched"
