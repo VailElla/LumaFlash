@@ -83,6 +83,10 @@ static void unlock(unsigned previous) {
 #define LOCAL_RAW B(K_STATE + 12)
 #define LOCAL_FEC B(K_STATE + 13)
 #define LOCAL_TAG B(K_STATE + 14)
+/* In manual mode reuse the aligned sample pair for the SPI edge tick.
+ * The tag encodes the role, distinct from every 0xa0/0xb0 TCM profile. */
+#define EDGE_TICK (*(volatile uint16_t *)(K_STATE + 12))
+#define EDGE_TAG (1u + B(K_ROLE))
 _Static_assert(sizeof(*R) <= 12, "local TCM overlaps shutter state");
 
 static unsigned profile(unsigned high) {
@@ -140,6 +144,8 @@ void shot_input(unsigned value) {
 }
 #endif
 
+void shot_contact(void);
+
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
 #if K_DOCK
@@ -157,6 +163,12 @@ __attribute__((used, noinline)) static unsigned begin(void) {
          * and repeated edges inside this window until B6/B7 or timeout. */
         unsigned previous = lock();
         unsigned phase = R->phase;
+        /* A manual input cannot own a digital conversion. The tag is
+         * reserved for the edge held until this packet is validated. */
+        int fire = op == 0xb6 && LOCAL_TAG == EDGE_TAG &&
+                   (uint16_t)(W(K_CLOCK) - EDGE_TICK) <= 250u;
+        LOCAL_TAG = 0;
+        B(K_SHOE + INDEX) = 0;
         if (op == 0xb1 || op == 0xb2) {
             if (phase != METERING) R->resume = phase == MANUAL ? MANUAL : CANCELLED;
             unsigned now = W(K_CLOCK);
@@ -168,6 +180,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         } else if (phase != MANUAL) R->phase = CANCELLED;
         unlock(previous);
         retire_preload();
+        if (fire) shot_contact();
         return 1;
     }
     if (K_IT30 && K_GR) COMMITTED = 0;
@@ -328,6 +341,11 @@ static int manual_ready(void) {
 #endif
     return 1;
 }
+#elif K_DOCK
+static int manual_ready(void) {
+    /* The dock still checks the complete D2 receipt inside K_CONTACT. */
+    return B(0x2001fda1u) == 2 && !PIN_HIGH;
+}
 #elif K_IT30 && K_GR
 static int manual_ready(void) {
     /* The Gr contact hook additionally checks every selected group. */
@@ -342,6 +360,17 @@ void shot_contact(void) {
     unsigned previous = lock();
     unsigned phase = R->phase;
     int legacy = LEGACY;
+    if (legacy && B(K_SHOE + INDEX)) {
+        unsigned op = B(K_PACKET);
+        if (op == 0xb1 || op == 0xb2 || op == 0xb7 || op == 0xb6) {
+            if (op == 0xb6 && CAMERA && !PIN_HIGH) {
+                EDGE_TICK = W(K_CLOCK);
+                LOCAL_TAG = EDGE_TAG;
+            }
+            unlock(previous);
+            return;
+        }
+    }
     if (phase == METERING) {
         unsigned metered = R->meter_low | ((unsigned)R->meter_high << 16);
         if (legacy && W(K_CLOCK) - metered <= 250u) {
@@ -350,7 +379,6 @@ void shot_contact(void) {
         }
         R->phase = phase = R->resume;
     }
-#if !K_DOCK
     if (legacy) {
         LOCAL_TAG = 0;
         /* A rejected contact still retires the pending digital edge,
@@ -373,7 +401,6 @@ void shot_contact(void) {
         return;
     }
     if (phase == MANUAL) R->phase = phase = IDLE;
-#endif
     if (phase == PREFLASH && MAIN) {
         unlock(previous);
         return;
@@ -399,6 +426,7 @@ void shot_contact(void) {
  * not the early native 0A/1A store used by the exposure calculations. */
 __attribute__((used, noinline)) static void finish(void) {
     B(K_SHOE + INDEX) = 0;
+    if (LOCAL_TAG < 0xa0) LOCAL_TAG = 0;
     /* C/N calculate the normal pulse in a periodic job. A shutter
      * interrupt can preempt that job, so run the same calculation after
      * the last camera byte while the edge can still only be latched.

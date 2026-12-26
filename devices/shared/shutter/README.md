@@ -18,6 +18,8 @@ The input override runs at the native analogue/digital fork and leaves the detec
 
 A dedicated adapter can still present two falling edges. In manual center mode, a valid B1/B2 opens a metering interval. Ignore every edge in it, including repeats more than 10 ms apart. A valid B6 (also BA on X3), B7 cancellation or more than 250 ms without renewal ends the interval. This uses the existing camera preparation horizon. It adds no wait to an ordinary contact. The 10 ms debounce timestamp survives intervening camera packets. On the smaller controllers with a decoded shot byte, reject the metering code (low nibble 8) at the shoe input. The native camera decoder owns that byte.
 
+An EXTI interrupt may preempt the checksum handler. Once the parser has buffered the opcode, suppress edges during B1, B2 and B7. Hold one edge during B6 (or X3 BA) until checksum acceptance, then recheck the manual input and debounce conditions. A failed checksum, cancellation, input change or expired edge cannot supply a later shot. The touch code reuses the inactive TCM sample pair for the low 16 bits of the edge tick during this single packet. The dock rechecks the D2 handshake and shares the 10 ms bounce guard. Ordinary passive contacts still dispatch immediately.
+
 With no digital command or decoded state, two separate closures on a passive shoe are indistinguishable from two exposures. Check the camera's manual flash setting in this case. The guard does not infer intent from the time between shots.
 
 Changing the input clears the local TCM tag. A pending digital release cannot cross the menu switch or even an inhibited center contact. A preloaded high-speed strobe is retired by the existing expiry routine. The iT30 Pro Gr menu also blocks changes during a shot. Confirm the next fresh digital preparation separately.
@@ -26,7 +28,7 @@ Use `verify_sync.py`, `verify_compact_sync.py`, `verify_trigger_sync.py`, `verif
 
 ### Replaying the two edges
 
-On a local tree with the pinned images, run `python keypatch/verify_touch_contact.py --model it30pros`. This executes the camera parser, EXTI10, native manual calculation and PA1 writes in both layouts. For each camera and TX role, the metering edge and its repeat must produce no head gate or RF release. After B6 the next accepted edge must produce one PA1 set/reset pair. Only TX sends D5 09. Also check the digital path, including its intended preflash, with `python keypatch/verify_sync.py --model it30pros`.
+On a local tree with the pinned images, run `python keypatch/verify_touch_contact.py --model it30pros`. This executes the camera parser, EXTI10, native manual calculation and PA1 writes in both layouts. For each camera and TX role, the metering edge and its repeat must produce no head gate or RF release. After B6 the next accepted edge must produce one PA1 set/reset pair. Only TX sends D5 09. The replay also interrupts the checksum handler, resumes the interrupted stack and checks for unexpected output before validation. Also check the digital path, including its intended preflash, with `python keypatch/verify_sync.py --model it30pros`.
 
 Run the following scripts under `keypatch/` without model arguments for the remaining manual input checks.
 

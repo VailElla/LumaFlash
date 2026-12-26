@@ -18,7 +18,7 @@ import verify_sync as sync
 from families import cm4_v100, shutter
 from families import compact_preferences as prefs
 from families.it30pro_gr_hooks import RETAINED_CHOICES
-from shutter_replay import interrupt
+from shutter_replay import checksum_edge, interrupt
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PC as PC
@@ -208,11 +208,23 @@ def traces(did, image, *, gr=False):
     def setb(a, value):
         h._put(u, a, value)
 
+    pin, level = (
+        (0x40020010, 1 << 10)
+        if it
+        else (small.PIN, 1 << 8)
+        if panel
+        else (0x40020410, 1 << 12)
+    )
+
+    def contact_irq():
+        u.mem_write(0x40013C14, level.to_bytes(4, "little"))
+        interrupt(u, irq, end)
+
     def edge():
         radio.clear()
         shots.clear()
         u.reg_write(SP, stack)
-        interrupt(u, irq, end)
+        contact_irq()
         return [x.hex() if isinstance(x, bytes) else x for x in radio], len(shots)
 
     tick = 0xFFFFFF80
@@ -264,13 +276,6 @@ def traces(did, image, *, gr=False):
             setb(selection, 1)
             assert edge() == ([], 0)
             setb(selection, 0)
-        pin, level = (
-            (0x40020010, 1 << 10)
-            if it
-            else (small.PIN, 1 << 8)
-            if panel
-            else (0x40020410, 1 << 12)
-        )
         old_pin = bytes(u.mem_read(pin, 4))
         u.mem_write(pin, level.to_bytes(4, "little"))
         assert edge() == ([], 0)
@@ -316,6 +321,58 @@ def traces(did, image, *, gr=False):
                 # An abandoned meter cannot disable a later plain shoe.
                 meter()
                 tick = (tick + 151) & 0xFFFFFFFF
+            if p == 70:
+                parser = b.board.parser if panel else hw.spi if it else hw.parser
+                index = (b.board.shoe if panel else hw.shoe) + 25 - (did == "v100c")
+
+                def feed(value):
+                    if panel:
+                        b.call(value)
+                    else:
+                        b.call(parser, value)
+
+                def pending():
+                    contact_irq()
+                    assert not shots and not radio and not gates
+
+                for op, good, early, fire in (
+                    (0xB2, False, True, False),
+                    (0xB2, True, True, False),
+                    (0xB6, False, True, False),
+                    (0xB6, True, False, False),  # no stale edge from the bad packet
+                    (0xB6, True, "expired", False),
+                    (0xB1, True, True, False),
+                    (0xB7, True, True, False),
+                    (0xB2, True, True, False),
+                    (0xB6, True, True, True),
+                ):
+                    tick = (tick + 30) & 0xFFFFFFFF
+                    u.mem_write(clock, tick.to_bytes(4, "little"))
+                    setb(ready, 1)
+                    radio.clear()
+                    shots.clear()
+                    feed(op)
+                    size = h._byte(u, index + 1)
+                    assert 1 < size <= 25
+                    for _ in range(size - 2):
+                        feed(0)
+                    if early == "expired":
+                        u.reg_write(SP, stack)
+                        pending()
+                        tick = (tick + 251) & 0xFFFFFFFF
+                        u.mem_write(clock, tick.to_bytes(4, "little"))
+                        feed(op + good)
+                    elif early:
+                        checksum_edge(u, parser, op + good, stack, end, pending)
+                    else:
+                        feed(op + good)
+                    assert len(shots) == int(fire) and len(radio) == int(fire and r == 3), (
+                        did, gr, r, hex(op), good, shots, radio, gates)
+                assert [x.hex() if isinstance(x, bytes) else x for x in radio] == (["d509"] if r else [])
+                assert not it or gates == [2, 2 << 16]
+                gates.clear()
+                setb(ready, 1)
+                assert edge() == ([], 0)
             yield dict(
                 device=did,
                 gr=gr,

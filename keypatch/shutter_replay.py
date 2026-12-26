@@ -89,3 +89,17 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
         edge()
     assert len(writes) == 1, (phase, writes)
     return writes[0]
+
+
+def checksum_edge(u, parser, checksum, stack, end, edge):
+    """Preempt the checksum handler after entry, before it validates the packet."""
+    u.reg_write(UC_ARM_REG_SP, stack)
+    u.reg_write(UC_ARM_REG_LR, end | 1)
+    u.reg_write(UC_ARM_REG_R0, checksum)
+    u.emu_start(parser | 1, end, count=1)
+    pc = u.reg_read(UC_ARM_REG_PC)
+    assert pc != end and not u.reg_read(UC_ARM_REG_PRIMASK)
+    edge()
+    u.emu_start(pc | 1, end, count=2_000_000)
+    assert u.reg_read(UC_ARM_REG_PC) == end and u.reg_read(UC_ARM_REG_SP) == stack
+    assert not u.reg_read(UC_ARM_REG_PRIMASK)
