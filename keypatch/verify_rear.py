@@ -14,6 +14,7 @@ import verify_trigger_sync as sync
 from families.shoot_x3 import _clock
 from verify_hss import MODELS, PRO, _byte, _put, _Receiver
 from verify_panel_ui import _image
+from verify_shooting import act, transmit
 from verify_trigger_contact import advance
 from verify_x3_controls import CARD
 
@@ -146,6 +147,33 @@ def guards(d, im):
 
 
 class Rear(unittest.TestCase):
+    def test_session_headers(self):
+        for d in MODELS:
+            im = _image(d)
+            for curtain in ("FRONT", "REAR", "HSS"):
+                with self.subTest(device=d, curtain=curtain):
+                    r = sync.setup(d, im, 1, ("TTL", "TTL"))
+                    f = (
+                        photo(r)
+                        if curtain == "REAR"
+                        else sync.camera_frame(r, int(curtain == "HSS"))
+                    )
+                    raw = sync.replay(r, f, "late")["frames"]
+                    hdr = [
+                        p.upper()
+                        for p in raw
+                        if p.startswith(("a950e0", "a950e1", "a950b3"))
+                    ]
+                    self.assertEqual(len(hdr), 3)
+                    model = transmit(
+                        d,
+                        groups_state={"A": {"mode": "TTL"}},
+                        sync_mode=curtain,
+                        ttl_protocol="linear",
+                    )
+                    shot = act(model, "shutter_fire", meter_ev={"A": -4})
+                    self.assertEqual(shot["preparation"][:3], hdr)
+
     def test_delayed_main(self):
         rx = _image("ad200proii_mask")
         for d in MODELS:

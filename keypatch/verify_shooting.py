@@ -112,6 +112,48 @@ class Shooting(unittest.TestCase):
                     act(n, "tcm_convert", group="A")["converted"][0]["power"], "1/16"
                 )
 
+    def test_delayed_release_never_extends_preparation(self):
+        for d in sorted(catalog.TX):
+            for proto in ("standard", "linear"):
+                with self.subTest(device=d, protocol=proto):
+                    n = transmit(
+                        d,
+                        groups_state={"A": {"mode": "TTL"}},
+                        sync_mode="REAR",
+                        ttl_protocol=proto,
+                    )
+                    start = dict(now_ms=0xFFFFFFF0, rear_ms=800)
+                    seq = act(n, "begin_exposure", **start)["sequence"]
+                    act(n, "shutter_fire", sequence=seq, now_ms=0xFFFFFFFE)
+                    stale = act(
+                        n,
+                        "prepare_exposure",
+                        sequence=seq,
+                        now_ms=235,
+                        meter_ev={"A": -2},
+                    )
+                    self.assertEqual(stale["ignored"], "expired")
+                    self.assertFalse(n.meter.last)
+                    self.assertFalse(
+                        frames(n, "shutter_fire", sequence=seq, now_ms=784)
+                    )
+                    seq = act(n, "prepare_exposure", meter_ev={"A": -4}, **start)[
+                        "sequence"
+                    ]
+                    out = act(n, "shutter_fire", sequence=seq, now_ms=784)
+                    self.assertEqual(out["remote_pulses_us"], [800000])
+                    self.assertEqual(out["metered"], ["A"])
+                    self.assertEqual(
+                        "A950E12D" in out["preparation"],
+                        d in catalog.X3 | catalog.X3_PRO and proto == "linear",
+                    )
+                    seq = act(n, "prepare_exposure", meter_ev={"A": -2}, **start)[
+                        "sequence"
+                    ]
+                    late = act(n, "shutter_fire", sequence=seq, now_ms=1035)
+                    self.assertEqual(late["ignored"], "expired")
+                    self.assertEqual(n.meter.last["A"].command.manual(), 40)
+
     def test_local_and_remote(self):
         for d in sorted(catalog.DUAL):
             with self.subTest(device=d):

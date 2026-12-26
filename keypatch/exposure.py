@@ -236,7 +236,10 @@ class Meter:
     def _status(self, sequence, now_ms):
         if type(sequence) is not int or sequence != self.pending:
             return "stale"
-        if ((tick(now_ms) - self.started) & 0xFFFFFFFF) > self.window:
+        # A slow curtain can delay the release of an armed shot. It
+        # cannot extend the checksum, metering or preload deadline.
+        limit = self.window if self.armed else MAX_PREPARATION_MS
+        if ((tick(now_ms) - self.started) & 0xFFFFFFFF) > limit:
             self.cancel(sequence)
             return "expired"
         return None

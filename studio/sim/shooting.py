@@ -453,10 +453,27 @@ def _radio_levels(node, seq):
             )
     if not frames:
         return []
+    sync = node.meter.pending_sync
+    header = []
+    if (
+        node.device_id in catalog.X3 | catalog.X3_PRO
+        and node.meter.protocol == "linear"
+    ):
+        # The default X3 BA main header carries the camera protocol
+        # (distinct from the receiver's C0 profile) and curtain. Keep
+        # optional Gr / camera FEC telemetry out of inferred EV samples.
+        mount = node.profile["identity"]["mount"]
+        family = "CSNFOL".index(mount) + 1
+        flags, code = {"FRONT": (0, 0x3D), "REAR": (4, 0x2D), "HSS": (1, 0x25)}[sync]
+        header = [
+            wire.encode_prop_frame("ALL", 0xE0, (family << 4) | flags),
+            wire.encode_prop_frame("ALL", 0xE1, code),
+        ]
     return [
-        wire.encode_prop_frame("ALL", 0xB3, int(node.meter.pending_sync == "HSS")),
+        *header,
+        wire.encode_prop_frame("ALL", wire.PROP_PREPARE, int(sync == "HSS")),
         *frames,
-        wire.encode_prop_frame("ALL", 0xB4, 2),
+        wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2),
     ]
 
 
@@ -663,7 +680,9 @@ def _convert(node, params):
     node.tx_count += len(bursts)
     result = dict(
         action="tcm_convert",
-        native_paths=dict(node.build_caps["tcm"]) if node.firmware_mode == "patched" else None,
+        native_paths=dict(node.build_caps["tcm"])
+        if node.firmware_mode == "patched"
+        else None,
         converted=changed,
         tcm_last=node.tcm_last,
         payloads_hex=sent,
