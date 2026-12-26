@@ -38,7 +38,8 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
-SHARED_HEADERS = {"shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls")}
+SHARED_HEADERS = {"it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
+                  "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls")}
 FONTS = {
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
     "x3pros/group_controls/rebuild_ttl_glyphs.py": "x3_ttl_glyphs.py",

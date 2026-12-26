@@ -117,6 +117,7 @@ static void send_echo(void) {
 }
 void wz_service(void) {
     FN(0x0801fef0u,void,void)();
+    if (x5_redraw()) refresh();
     receive_echo();
     send_echo();
 }

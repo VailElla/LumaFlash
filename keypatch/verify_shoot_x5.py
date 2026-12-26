@@ -84,6 +84,7 @@ class _Shoe:
         entry, uart, stubs = _RX[i]
         self.entry = F + entry
         self.frames = []
+        self.bus = []
         self.uart = iter(())
         fifo = F + it32_direct._SLOTS[i][3] + 20
 
@@ -92,6 +93,8 @@ class _Shoe:
                 self.frames.append(bytes(c.mem_read(c.reg_read(UC_ARM_REG_R3), 4)))
                 c.reg_write(UC_ARM_REG_PC, (pc + 4) | 1)
                 return
+            if pc == F + stubs[1]:
+                self.bus.append(c.reg_read(UC_ARM_REG_R0) & 255)
             if pc == F + uart:
                 c.reg_write(UC_ARM_REG_R0, next(self.uart))
             c.reg_write(UC_ARM_REG_PC, c.reg_read(UC_ARM_REG_LR) | 1)
@@ -100,6 +103,7 @@ class _Shoe:
             u.hook_add(UC_HOOK_CODE, stub, begin=pc, end=pc)
 
     def receive(self, data):
+        self.bus.clear()
         self.uart = iter(data)
         _run(self.u, self.entry)
         return self.u.reg_read(UC_ARM_REG_R0)

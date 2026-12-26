@@ -15,7 +15,7 @@ from native_ttl_rx import t16_bl
 from trigger_native_ttl import _T1Asm
 
 from .it32_direct import _SLOTS
-from . import x5_code
+from . import x5_code, x5_center
 
 _FLASH = 0x08000000
 _RAM = 0x20000000
@@ -168,9 +168,10 @@ def patches(spec, base, payload):
     yield addr - base, b"\xff" * len(code), code, "iT32 Shoot to X5"
     yield at - base, bytes.fromhex("00f01f00"), t16_bl(at, addr), "X5 dock Shoot bit"
     for i, sub in enumerate(spec.x5_subs):
+        yield from x5_center.patches(d, i, sub, payload)
         start = sub.sub_base + sub.sub_len - 0x140
         code = _shoe(d, i, start, sub.delay_va)
-        if len(code) > 0x100:
+        if len(code) > 132:
             raise ValueError(f"{sub.name} Shoot overflow")
         rel = sub.file_off - sub.sub_base
         yield rel + start, b"\xff" * len(code), code, f"X5 {sub.name} All-Shoot"

@@ -38,19 +38,17 @@ x5_status:
     strb r0, [r6, #7]
     /* Expected reply folds these bits from high to low. */
     movs r4, #0
-.macro fold byte, bit
-    ldrb r0, [r6, #\byte]
-    lsrs r0, r0, #(1+\bit)
+    adr r2, masks
+    movs r3, #7
+4:  ldrb r1, [r2,r3]
+    lsrs r0, r1, #4
+    ldrb r0, [r6,r0]
+    movs r7, #15
+    ands r1, r7
+    lsrs r0, r1
     adcs r4, r4
-.endm
-    fold 6, 3
-    fold 5, 5
-    fold 5, 2
-    fold 4, 6
-    fold 3, 1
-    fold 2, 7
-    fold 2, 3
-    fold 1, 0
+    subs r3, #1
+    bpl 4b
     mvns r4, r4
     eors r5, r4
     uxtb r5, r5
@@ -82,3 +80,7 @@ x5_status:
     add sp, #12
     pop {r4-r7,pc}
     .ltorg
+    .balign 4
+masks:
+    /* High nibble = status byte. Low = selected bit plus one. */
+    .byte 0x11,0x24,0x28,0x32,0x47,0x53,0x56,0x64

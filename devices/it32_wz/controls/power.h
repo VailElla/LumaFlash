@@ -2,8 +2,6 @@
 #define OFF 255u
 #define BOOST 254u
 #define MAX_VALUE 130u
-#define MANUALS 0x20000b05u
-#define MODES 0x20000afau
 #define ROWS 0x200019f4u
 #define PREVIOUS 0x20000e24u
 #define RANGE 0x08041b00u

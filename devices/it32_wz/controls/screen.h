@@ -66,15 +66,16 @@ void wz_title(void) {
 
 static Area bounds(unsigned item) {
     if (item==4) return (Area){3,2,61,35};
+    if (item==7) return (Area){62,2,141,35};
     if (item>=5) {
-        int x=item==5?115:220;
-        return (Area){x,2,x+96,35};
+        int x=item==5?143:231;
+        return (Area){x,2,x+84,35};
     }
     int x=item<2?9:164,y=item%2?117:65;
     return (Area){x,y,x+146,y+44};
 }
 static int hit(int x,int y) {
-    for (unsigned i=0;i<7;++i) {
+    for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
         if (x>=a.l && x<=a.r && y>=a.t && y<=a.b) return i;
     }
@@ -99,20 +100,19 @@ static void caption(u32 ctx,Area a,const char *s,u16 color) {
 }
 static int available(unsigned i) {
     if (i<4) return P->linear;
-    return i==4 || (i==5?P->low:P->od);
+    return i==4 || i==7 || (i==5?P->low:P->od);
 }
 static void draw(u32 ctx) {
     const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
-                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF"};
+                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",S->hold?"HOLD":x5_label()};
     box(ctx,(Area){0,0,319,171},0x0841,0);
-    caption(ctx,(Area){62,2,114,35},S->hold?"HOLD":"TTL",S->hold?ORANGE:WHITE);
     caption(ctx,(Area){9,36,155,64},"Receive",WHITE);
     caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
-    for (unsigned i=0;i<7;++i) {
+    for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
         int live=available(i);
         int selected=i<2?i==(unsigned)follow():i<4?i-2==(unsigned)linear():
-                     i==5?low():i==6?boost():0;
+                     i==5?low():i==6?boost():i==7 && DOCK->state==2;
         box(ctx,a,S->focus==i?ORANGE:0x39c7,6);
         a.l+=2;a.t+=2;a.r-=2;a.b-=2;
         box(ctx,a,selected?0x1267:0x18e3,4);
@@ -146,7 +146,7 @@ void wz_open(void) {
     refresh();
 }
 void wz_choose(unsigned item) {
-    if (item>6 || !available(item)) return;
+    if (item>7 || !available(item)) return;
     S->focus=item;
     if (item==4) {
         u32 view=S->view;
@@ -159,6 +159,7 @@ void wz_choose(unsigned item) {
         S->right=(S->right&240)|(item?10:6);
     } else if (item<4) S->left=(S->left&240)|(item==3?6:10);
     else if (item==5) S->left=(S->left&14)|(low()?0x60:0x90);
+    else if (item==7) x5_toggle();
     else S->right=(S->right&14)|(boost()?0xb0:0x40);
     if (item>4) wz_guard();
     DIRTY=1;
@@ -190,7 +191,7 @@ void wz_input(u32 device,Input *e) {
         }
     } else if (type==4) {
         if (wheel) {
-            do { S->focus=(S->focus+(wheel>0?1:6))%7; } while (!available(S->focus));
+            do { S->focus=(S->focus+(wheel>0?1:7))%8; } while (!available(S->focus));
             refresh();
         }
         if (!down && S->key) wz_choose(S->focus);

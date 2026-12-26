@@ -161,7 +161,7 @@ class WZ(unittest.TestCase):
         digest = hashlib.sha256(
             b"".join(
                 (src / f).read_bytes()
-                for f in ("controls.c", "screen.h", "power.h", "echo.h")
+                for f in ("../../it32/x5/host.h", "controls.c", "screen.h", "power.h", "echo.h")
             )
         ).hexdigest()
         self.assertEqual(digest, SOURCE_SHA256)
@@ -324,6 +324,11 @@ class WZ(unittest.TestCase):
             self.assertEqual(get(u, panel.STATE), 6)
             touch(230, 76)
             before = ui.frame()
+            touch(92,18)
+            self.assertEqual(get(u,R+0x1FDA0),0xA5)
+            self.assertNotEqual(ui.frame(),before)
+            touch(92,18)
+            self.assertEqual(get(u,R+0x1FDA0),0x5A)
             for x, y in ((230, 140), (85, 76), (165, 18), (270, 18)):
                 touch(x, y)
             self.assertNotEqual(ui.frame(), before)

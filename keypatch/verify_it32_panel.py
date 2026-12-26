@@ -265,7 +265,7 @@ class Renderer(Board):
 class Panel(unittest.TestCase):
     def test_source(self):
         src = ROOT / "devices/it32/controls"
-        files = ("rows.c", "control.c", "power.c", "radio.c", "controls.h")
+        files = ("../x5/host.h", "rows.c", "control.c", "power.c", "radio.c", "controls.h")
         self.assertEqual(
             SOURCE_SHA256,
             hashlib.sha256(b"".join((src / f).read_bytes() for f in files)).hexdigest(),
@@ -424,6 +424,10 @@ class Panel(unittest.TestCase):
                     put(u, point + 14, int(pressed))
                     q.call(F + 0x962EE, point)
 
+            for expected in (0xA5,0x5A):
+                sample(92, 15, 1)
+                sample(92, 15, 0)
+                self.assertEqual(get(u,R+0x1FDA0),expected)
             for x in (160, 260):
                 sample(x, 15, 1)
                 sample(x + 17, 15, 1)
@@ -442,7 +446,7 @@ class Panel(unittest.TestCase):
             # conditional increment/decrement before the new modulo.
             put(u, 0x40020010, 0xFFFFFFFF, 4)  # released, no button chord
             put(u, 0x40020810, 0xFFFFFFFF, 4)
-            for i in range(7):
+            for i in range(8):
                 for direction in (-1, 1):
                     put(u, focus, i)
                     if r:
@@ -451,7 +455,7 @@ class Panel(unittest.TestCase):
                         put(u, R + 0x94, direction & 0xFFFFFFFF, 4)
                         q.call(F + 0x9647E, 0, point)
                     self.assertEqual(
-                        get(u, focus), (i + direction) % 7, (d, i, direction)
+                        get(u, focus), (i + direction) % 8, (d, i, direction)
                     )
 
     def test_ttl_header(self):
@@ -483,7 +487,7 @@ class Panel(unittest.TestCase):
                 self.assertEqual(
                     [v for _, v in labels[1:4]],
                     [
-                        "TTL",
+                        "X5 OFF?",
                         "LOW ON" if i else "LOW OFF",
                         "OD ON" if i == 6 else "OD OFF",
                     ],

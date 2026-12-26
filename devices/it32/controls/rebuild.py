@@ -8,6 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
+DOCK = HERE.parents[1] / "it32/x5/host.h"
+if not DOCK.is_file():
+    raise FileNotFoundError(DOCK)
 MODULE = HERE.parents[2] / "keypatch/families/it32_panel_code.py"
 SITES = {
     "it32": (
@@ -112,7 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    source = b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h"))
+    source = DOCK.read_bytes()+b"".join((HERE / f).read_bytes() for f in (*FILES, "controls.h"))
     lines = [
         '"""Generated iT32 controls only. See devices/it32/controls/rebuild.py."""',
         "",
