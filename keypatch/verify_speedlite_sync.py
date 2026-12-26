@@ -28,6 +28,7 @@ class Digital(sc.Shoe):
         self.d = d
         self.ch = k = d[-1]
         self.hss = 0
+        self.c_packet = None
         self.val = e["nttl_ttl_ram"] - 1
         self.begin = F + CAMERA[d][0][0]
         self.writes = []
@@ -49,6 +50,17 @@ class Digital(sc.Shoe):
             # its return. Run its full metering, group and shutter code.
             self.point("decoded")
             self.set(self.val, 10 + 16 * self.hss)
+            if self.c_packet is not None:
+                grouped, levels = self.c_packet
+                mode = self.literal(self.begin + 2)
+                self.set(mode + 1, int(grouped))
+                self.set(mode + 3, int(not grouped))
+                self.set(self.mode, 0)
+                c.mem_write(self.mode + 1, bytes(4))
+                # Neutral preflash references avoid saturation in the
+                # native grouped transform (sample + 160 - reference).
+                c.mem_write(self.literal(self.begin + 0x88), bytes([160]) * 5)
+                c.mem_write(self.val + 1, levels)
             skip(c)
 
         def fifo(c, *_):
@@ -253,6 +265,9 @@ class Digital(sc.Shoe):
                 B,
                 frames,
             )
+        for f in frames:
+            if f.startswith("a950e0"):
+                assert int(f[-2:], 16) & 1 == high, (self.d, frames)
         fast = high and self.ch in "nf"
         assert preload == ([b"\xd5"] if fast else [])
         head, release = self.edge_at(0xFFFFFFFE, phase == "late")
@@ -293,7 +308,42 @@ def cases(d):
         yield a.round(*values, i)
 
 
+def c_packets(d, image=None):
+    c = Digital(d, image)
+    for grouped, high, linear, change in product(
+        range(2), range(2), range(2), range(5)
+    ):
+        raw = bytearray([128, 142, 148, 170])
+        if change < 4:
+            raw[change] += 4
+        c.c_packet = grouped, bytes(raw)
+        _, frames, _, _ = c.start(high, "TTL", "TTL", linear, "first")
+        assert frames.count(f"a950b30{high}") == 1 and frames[-1] == "a950b402"
+        expected = list(raw if grouped else [raw[0]] * 3)
+        for key, levels in (("b9", expected), ("e5", expected if linear else [])):
+            assert [f for f in frames if f[4:6] == key] == [
+                f"a9{10 + i:02x}{key}{v:02x}" for i, v in enumerate(levels)
+            ], (d, grouped, high, frames, expected)
+        assert [f for f in frames if f.startswith("a950e0")] == [f"a950e01{high}"] * (
+            linear * len(expected)
+        ), (d, grouped, high, frames)
+        yield dict(
+            device=d,
+            grouped=grouped,
+            high=high,
+            linear=linear,
+            inputs=list(raw),
+            levels=expected,
+            frames=frames,
+        )
+
+
 class Verify(unittest.TestCase):
+    def test_c_packet_layout_is_independent_of_sync(self):
+        for d in _C:
+            with self.subTest(device=d):
+                self.assertEqual(len(list(c_packets(d))), 40)
+
     def test_sync(self):
         image = _image("ad200proii_mask")
         for d in MODELS:

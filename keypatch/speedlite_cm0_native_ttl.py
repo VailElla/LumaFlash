@@ -446,6 +446,17 @@ def discover_native_ttl_sites(orig_rom: bytes, spec: dict, dm: dict, ext: dict) 
             or orig_rom[_off(mv1 - 6) : _off(mv1 + 4)] != bytes.fromhex("395d401ac2b2b9212046")
         ):
             raise ValueError(f"{dev_id}: Canon Master 0xB9 上下文原字节校验失败")
+        # Both the four-slot and the shared three-slot functions send
+        # B3 from their own comparison of the same camera byte to 0x1A.
+        # Either function can be selected at ordinary or high speed.
+        sync_lits = []
+        for pc in (mv0 - 0x4A, mv1 - 0x3C):
+            slot = _dec_ldr_pc(orig_rom, pc)
+            if (not slot or slot[1] != ext["nttl_ttl_ram"] - 1 or
+                    orig_rom[_off(pc+2):_off(pc+6)] != bytes.fromhex("00781a28")):
+                raise ValueError(f"{dev_id}: unexpected C sync input at {pc:#x}")
+            sync_lits.append(slot[0])
+        info["sync_literals"] = sync_lits
         cam_fec_lit = _dec_ldr_pc(orig_rom, mv0 - 8)
         if cam_fec_lit is None:
             raise ValueError(f"{dev_id}: Canon Master cam_fec 字面量解析失败")
@@ -759,10 +770,11 @@ def _build_caves_and_master_tx(info: dict, ext: dict) -> tuple[list[tuple[int, b
         b01 = a01.finish()
         assert len(b01) <= 48
 
-        # dly_hits[2] (48 B): canon_master_nttl_tx (44 B)
+        # dly_hits[2] (48 B): C master, r3 = camera byte minus 0x1A
         a2 = _Asm(c2)
         a2.label("canon_master_nttl_tx")
-        a2.emit16(0xB560, 0x461E)                    # push {r5, r6, lr}; mov r6, r3 (is_hss)
+        # Convert the exact B3 comparison to 0/1 without a timing branch.
+        a2.emit16(0xB560, 0x1E5E, 0x41B6, 0x4276)  # push, subs r6,r3,#1, sbcs r6,r6, negs r6,r6
         a2.bl(a01.labels["canon_sub2_clamp"])        # r0 = clamp(raw - sx8(grp_fec) - sx8(cam_fec), 0, 255)
         a2.emit16(0x4605)                            # mov  r5, r0 (eff == b9_repaired)
         a2.emit16(0x4620, 0x21B9, 0x462A)            # mov r0,r4; movs r1,#0xB9; mov r2,r5
@@ -774,7 +786,7 @@ def _build_caves_and_master_tx(info: dict, ext: dict) -> tuple[list[tuple[int, b
         a2.bl(send_prop)                             # emit (grp, 0xE5, eff) THIRD
         a2.emit16(0xBD60)                            # pop {r5, r6, pc}
         b2 = a2.finish()
-        assert len(b2) == 44, len(b2)
+        assert len(b2) == 48, len(b2)
 
         # dly_hits[3] (48 B): 机顶 HSS 专用 32-bit 有符号饱和 FEC helper（严格只破坏原指令同寄存器组）
         a3 = _Asm(c3)
@@ -1028,38 +1040,23 @@ def build_native_ttl_patches(
 
     # 4) 挂接 Master 0xB9 双站点（Normal [0] & HSS [1]）至双兼容 0xB9/0xE0/0xE5 发射核
     if brand == "canon":
-        # Site 0 (Normal, 20 B @ mv0-12..mv0+7): ldrb r1,[r7,r4]; ldr r2,=cam_fec; ldrb r2,[r2]; movs r3,#0; bl tx; 4x nop
-        mv0 = info["b9_sites"][0]["mov_va"]
-        s0_va = mv0 - 12
-        s0_new = (
-            b"\x39\x5d"
-            + nttl_rx.t16_ldr_pc(2, s0_va + 2, info["canon_cam_fec_lit"])
-            + b"\x12\x78\x00\x23"
-            + nttl_rx.t16_bl(s0_va + 8, labels["canon_master_nttl_tx"])
-            + b"\x00\xbf" * 4
-        )
-        assert len(s0_new) == 20
-        patches.append((
-            s0_va,
-            orig_rom[_off(s0_va) : _off(s0_va) + 20],
-            s0_new,
-            f"Canon Master Normal 0xB9/0xE0(0x10)/0xE5 + 32-bit 饱和挂钩 @0x{s0_va:08X}",
-        ))
-        # Site 1 (HSS, 14 B @ mv1-6..mv1+7): ldrb r1,[r7,r4]; movs r2,#0; movs r3,#1; bl tx; 2x nop
-        mv1 = info["b9_sites"][1]["mov_va"]
-        s1_va = mv1 - 6
-        s1_new = (
-            b"\x39\x5d\x00\x22\x01\x23"
-            + nttl_rx.t16_bl(s1_va + 6, labels["canon_master_nttl_tx"])
-            + b"\x00\xbf" * 2
-        )
-        assert len(s1_new) == 14
-        patches.append((
-            s1_va,
-            orig_rom[_off(s1_va) : _off(s1_va) + 14],
-            s1_new,
-            f"Canon Master HSS 0xB9/0xE0(0x11)/0xE5 + 32-bit 饱和挂钩 @0x{s1_va:08X}",
-        ))
+        # Retain each layout's native FEC inputs. The literal belongs
+        # to the B3 producer of this same preparation.
+        for i, (offset, size) in enumerate(((12, 20), (6, 14))):
+            site = info["b9_sites"][i]["mov_va"] - offset
+            code = bytes.fromhex("395d")  # ldrb r1,[r7,r4]
+            if i == 0:
+                code += nttl_rx.t16_ldr_pc(2, site + len(code), info["canon_cam_fec_lit"])
+                code += bytes.fromhex("1278")
+            else:
+                code += bytes.fromhex("0022")
+            code += nttl_rx.t16_ldr_pc(3, site + len(code), info["sync_literals"][i])
+            code += bytes.fromhex("1b78 1a3b")  # ldrb r3,[r3] / subs r3,#26
+            code += nttl_rx.t16_bl(site + len(code), labels["canon_master_nttl_tx"])
+            code += bytes.fromhex("00bf") * ((size - len(code)) // 2)
+            assert len(code) == size
+            patches.append((site, orig_rom[_off(site):_off(site) + size], code,
+                            f"C Master {4-i} groups / B3-matched E0 @0x{site:08X}"))
     else:
         for is_hss, bs in enumerate(info["b9_sites"]):
             mv = bs["mov_va"]
@@ -1419,6 +1416,7 @@ def verify_native_ttl(
         uc.reg_write(UC_ARM_REG_R5, 0x11111111)
         uc.reg_write(UC_ARM_REG_R6, 0x22222222)
         if brand == "canon":
+            uc.mem_write(ext["nttl_ttl_ram"] - 1, bytes([26 if is_hss else 10]))
             fec_tbl = 0x20003500
             uc.mem_write(fec_tbl + grp_idx, bytes([grp_fec & 0xFF]))
             uc.mem_write(info["canon_cam_fec_ram"], bytes([cam_fec & 0xFF]))
