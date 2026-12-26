@@ -5397,7 +5397,7 @@ def verify_spec(
     nav_dec0 = _uc_run_cfn_handler(spec, patched, dec_fn, 0, 0, val_edit=0)
     shoot_idx = opt_idx + 1
     enabled = [bit for bit, on in ((1,nttl_on),(2,True),(4,p1024_on),(8,od_on)) if on]
-    menu_last=shoot_idx+len(enabled)
+    menu_last = shoot_idx + len(enabled) + 1  # CENTER follows the protocol/range rows
     nav_inc_last = _uc_run_cfn_handler(spec, patched, inc_fn, menu_last, 0, val_edit=0)
     nav_inc_key = _uc_run_cfn_handler(spec, patched, inc_fn, key_idx, 0, val_edit=0)
     nav_ok = (

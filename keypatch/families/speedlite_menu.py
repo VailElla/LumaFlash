@@ -1,8 +1,8 @@
 """Independent protocol and remote power choices on 168 x 96 speedlights.
 
 All font bytes are obtained at build time from the device's own pinned input.
-Only the existing two-page draw routines are replaced. No external font,
-additional RAM buffer, extra settings page or change to payload size.
+The replaced renderer bodies hold the center contact selector. The existing
+record, framebuffer and payload size are retained.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import struct
 
-from . import speedlite_menu_code as blob
+from . import speedlite_contact, speedlite_menu_code as blob
 from .dot_font import LABEL_EXTRAS, menu_label, pack_columns
 
 BASE = 0x08003000
@@ -40,6 +40,7 @@ def rows(mask):
         (RX, "TTL RX", "AUTO", "STD"),
         (LOW, "LOW", "OFF", "ON"),
         (OD, "OD", "OFF", "ON"),
+        (speedlite_contact.CENTER, "CENTER", "OFF", "ON"),
     ):
         if mask & bit:
             yield bytes([bit]) + _text(title, 7) + _text(off, 4) + _text(on, 4)
@@ -62,7 +63,8 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     data, dict_off = pack_font(raw(font, FONT_LENGTH))
     if hashlib.sha256(blob.CODE).hexdigest() != blob.SHA256:
         raise ValueError("Speedlight menu digest mismatch")
-    code = bytearray(blob.CODE)
+    mask |= speedlite_contact.CENTER
+    code, patches = speedlite_contact.bind(rom, spec, ext, start, draw_sites(spec, ext), bl)
     loc = {name: start + v for name, v in blob.OFFSETS.items()}
     packed = start + len(code)
     if packed + len(data) > font + FONT_LENGTH:
@@ -152,8 +154,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         raise ValueError("Unexpected TX or menu site")
     if raw(ext["cfn_entry"] + 4, 2) != b"\x8b\xb0":
         raise ValueError("Unexpected menu frame")
-    patches = []
-
     def put(addr, bs, description):
         patches.append((addr, raw(addr, len(bs)), bytes(bs), description))
 

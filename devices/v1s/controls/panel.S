@@ -87,7 +87,11 @@ entry menu
     movs r6,#0
     strb r2,[r0]
 2:  adr r4,cfg_rows
-    movs r5,#2
+    cmp r6,#4
+    blo 15f
+    adds r4,#16
+    subs r6,#1
+15: movs r5,#2
     ldr r7,cfg_user
     ldrb r7,[r7]
     halfslot visible0
@@ -107,11 +111,13 @@ entry menu
     bl text
     adds r4,#16
     adds r5,#2
+    cmp r5,#8
+    bhi 16f
     halfslot count1
     lsls r0,#1
     cmp r5,r0
     bls 3b
-    /* Warn about suspended M requests without altering the requested values. */
+16: /* Warn about suspended M requests without altering the requested values. */
     ldr r0,cfg_index
     ldrb r0,[r0,#1]
     cmp r0,#3
@@ -216,7 +222,16 @@ toggle:
     ldrb r1,[r0]
     halfslot first1
     cmp r1,r2
-    blo 1f
+    bhs 5f
+    adds r1,#1
+    cmp r1,r2
+    bne 1f
+    ldr r0,cfg_user
+    ldrb r0,[r0]
+    lsls r0,#27
+    bmi 2f  /* SHOOT remains ONE until CENTER is explicitly turned off */
+    bx lr
+5:
     subs r1,r2
     halfslot count2
     cmp r1,r2
@@ -227,7 +242,8 @@ toggle:
     ldr r0,cfg_user
     ldrb r2,[r0]
     eors r2,r1
-    strb r2,[r0]
+.global op_accept
+op_accept: .word 0
     cmp r1,#2
     blo 2f
     beq 3f
@@ -257,7 +273,7 @@ wordslot edit
 wordslot maxima
 wordslot telemetry
 .global cfg_rows
-cfg_rows: .space 64
+cfg_rows: .space 80
 
 /* The native copy loop leaves the settings pointer in r2 and record+60
  * in r4. Keep every unextended record byte-for-byte, including C's A4/A5.
@@ -269,7 +285,15 @@ entry save
     movs r3,#1
     ands r0,r3
     ldrb r1,[r2,#15]
+    lsls r3,r1,#27
+    bpl 8f
     lsls r1,#28
+    lsrs r1,#27
+    adds r0,r1
+    ldr r7,cfg_records
+    ldrb r0,[r7,r0]
+    b write
+8:  lsls r1,#28
     lsrs r1,#25
     cmp r1,#0
     beq old
@@ -329,6 +353,12 @@ entry load
     strb r1,[r2,#15]
     b unpack
 legacy:
+    mov r7,lr
+.global op_lookup
+op_lookup: .word 0
+    mov lr,r7
+    cmp r1,#0
+    bne unpack
     cmp r0,#1
     bls unpack
     cmp r5,#1
@@ -362,6 +392,7 @@ parity:
     bx lr
 
 /* The original group filter and local metering corrections are shared. */
+wordslot records
 entry receive
     mov r3,r1
     subs r3,#0xe0
@@ -540,3 +571,133 @@ selected:
     bx lr
 .balign 4
 profile_flag: .word 0x20000034
+
+/* Separate, word-aligned pieces. The old column renderers have become
+ * entry veneers. The installer verifies their unused interiors and binds
+ * all calls between pieces. */
+entry pin_irq
+    ldr r0,cfg_block
+    ldrb r0,[r0]
+    cmp r0,#0
+    bne 1f
+    ldr r1,cfg_choice
+    ldrb r1,[r1]
+    lsls r1,#27
+    bpl 1f
+    ldr r1,cfg_cooldown
+    ldrb r1,[r1]
+    cmp r1,#0
+    bne 2f
+    push {r3,lr}
+.global op_edge_check
+op_edge_check: .word 0
+    pop {r2,r3}
+    cmp r0,#1
+    bne 3f
+    /* Re-enter the original input checks, not the test key or cable.
+     * The C mount also checks PB8 before sampling PC0. */
+    ldr r0,cfg_port
+    halfslot setup
+    movs r1,#1
+    lsls r1,#8
+    ldr r2,cfg_continue
+    bx r2
+3:  mov lr,r3
+2:  movs r0,#1
+1:  bx lr
+wordslot block
+wordslot choice
+wordslot cooldown
+wordslot port
+wordslot continue
+
+entry pin_manual
+    push {r4,lr}
+    ldr r0,cfg_camera
+    ldrb r0,[r0]
+    ldr r2,cfg_group
+    ldrb r1,[r2]
+    movs r3,#19  /* HSS and the two native mode bits */
+    ands r1,r3
+    cmp r0,#0
+    bne 1f
+    mov r0,r1
+    pop {r4,pc}
+1:  cmp r0,#3
+    bne 3f
+    cmp r1,#2
+    bhs 3f
+    movs r3,#4
+2:
+.global op_slot
+op_slot: .word 0
+    bhi 3f
+    subs r3,#1
+    bne 2b
+    movs r0,#1
+    pop {r4,pc}
+3:  movs r0,#0
+    pop {r4,pc}
+wordslot camera
+wordslot group
+
+entry pin_toggle
+    cmp r1,#16
+    bne 2f
+    cmp r2,#16
+    blo 2f
+    push {r0-r2,lr}
+.global op_menu_check
+op_menu_check: .word 0
+    cmp r0,#1
+    pop {r0-r2}
+    bne 1f
+    ldr r3,cfg_shoot
+    movs r1,#0
+    strb r1,[r3]
+    strb r2,[r0]
+1:  movs r1,#0
+    pop {pc}
+2:  strb r2,[r0]
+    bx lr
+wordslot shoot
+
+entry pin_codes
+    .space 32
+/* C stores OFF in the mode itself. Other mounts retain the disabled
+ * row's old mode and have a separate active mask in the same record. */
+entry pin_slot
+    ldrb r0,[r2,r3]
+    cmp r0,#0
+    bne 1f
+    halfslot active
+    cmp r1,#0
+    beq 1f
+    adds r1,r2
+    ldrb r0,[r1,r3]
+    cmp r0,#0
+    bx lr
+1:  subs r0,#1
+    cmp r0,#1
+    bx lr
+.balign 4
+entry pin_lookup
+    movs r1,#32
+    ldr r4,cfg_map
+6:  subs r1,#1
+    ldrb r3,[r4,r1]
+    cmp r3,r0
+    beq 7f
+    cmp r1,#0
+    bne 6b
+    bx lr
+7:  movs r0,#1
+    ands r0,r1
+    lsrs r1,#1
+    adds r1,#16
+    strb r1,[r2,#15]
+    bx lr
+wordslot map
+
+entry pin_end
+    .word 0
