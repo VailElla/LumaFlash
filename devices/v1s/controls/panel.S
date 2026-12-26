@@ -27,7 +27,7 @@ entry render
     movs r4,#168
     muls r0,r4
     adds r0,r1
-    ldr r4,cfg_screen
+    ldr r4,cfg_fb
     adds r4,r0
     movs r0,#168
     adds r5,r4,r0
@@ -68,7 +68,6 @@ entry render
     subs r6,#1
     bne 1b
 4:  pop {r4-r7,pc}
-wordslot screen
 wordslot font
 wordslot dict
 
@@ -76,22 +75,22 @@ wordslot dict
 entry menu
     ldr r0,cfg_index
     ldrb r1,[r0]
-    ldr r2,cfg_first
+    halfslot first0
     cmp r1,r2
     bhs 1f
     movs r4,#97
     bx lr
 1:  subs r6,r1,r2
-    ldr r5,cfg_count
+    halfslot count0
     cmp r6,r5
     blo 2f
     movs r6,#0
     strb r2,[r0]
 2:  adr r4,cfg_rows
     movs r5,#2
-    ldr r7,cfg_flags
+    ldr r7,cfg_user
     ldrb r7,[r7]
-    ldr r0,cfg_visible
+    halfslot visible0
     ands r7,r0
 3:  movs r1,#7
     adds r2,r4,#1
@@ -108,7 +107,7 @@ entry menu
     bl text
     adds r4,#16
     adds r5,#2
-    ldr r0,cfg_count
+    halfslot count1
     lsls r0,#1
     cmp r5,r0
     bls 3b
@@ -117,12 +116,12 @@ entry menu
     ldrb r0,[r0,#1]
     cmp r0,#3
     bne 9f
-    ldr r1,cfg_status_modes
-    ldr r2,cfg_status_values
+    ldr r1,cfg_modes
+    ldr r2,cfg_values
     movs r3,#3
 10: cmp r3,#0
     bne 14f
-    ldr r0,cfg_slots
+    halfslot slots0
     cmp r0,#3
     beq 9f
 14: ldrb r0,[r1,r3]
@@ -136,7 +135,7 @@ entry menu
     lsls r0,r7,#29
     bpl 13f
     b 11f
-12: ldr r0,cfg_out
+12: ldr r0,cfg_latch
     ldrb r0,[r0]
     cmp r0,#1
     bne 11f
@@ -215,17 +214,17 @@ entry dec
 toggle:
     ldr r0,cfg_index
     ldrb r1,[r0]
-    ldr r2,cfg_first
+    halfslot first1
     cmp r1,r2
     blo 1f
     subs r1,r2
-    ldr r2,cfg_count
+    halfslot count2
     cmp r1,r2
     bhs 2f
     adr r0,cfg_rows
     lsls r1,#4
     ldrb r1,[r0,r1]
-    ldr r0,cfg_flags
+    ldr r0,cfg_user
     ldrb r2,[r0]
     eors r2,r1
     strb r2,[r0]
@@ -233,7 +232,7 @@ toggle:
     blo 2f
     beq 3f
     ldr r0,cfg_cache
-    ldr r1,cfg_slots
+    halfslot slots1
     movs r2,#253
 4:  subs r1,#1
     strb r2,[r0,r1]
@@ -248,12 +247,7 @@ toggle:
 2:  add sp,#20
     pop {r3-r7,pc}
 1:  bx lr
-wordslot visible
-wordslot status_modes
-wordslot status_values
 wordslot cache
-wordslot slots
-wordslot out
 .balign 4
 paused: .byte 17,24,21,13,255
 wordslot fb
@@ -261,9 +255,6 @@ wordslot draw
 wordslot index
 wordslot edit
 wordslot maxima
-wordslot first
-wordslot count
-wordslot flags
 wordslot telemetry
 .global cfg_rows
 cfg_rows: .space 64
@@ -272,7 +263,7 @@ cfg_rows: .space 64
  * in r4. Keep every unextended record byte-for-byte, including C's A4/A5.
  * Tagged values: [odd parity | OD LOW RX TX | C shoot | tag | NO-OPT]. */
 entry save
-    ldr r5,cfg_delta
+    halfslot delta0
     subs r4,r5
     ldrb r0,[r4]
     movs r3,#1
@@ -312,7 +303,7 @@ write:
     bx lr
 
 entry load
-    ldr r5,cfg_delta
+    halfslot delta1
     subs r4,r5
     ldrb r0,[r4]
     movs r1,#0
@@ -369,7 +360,6 @@ parity:
     eors r1,r3
     lsls r1,#31
     bx lr
-wordslot delta
 
 /* The original group filter and local metering corrections are shared. */
 entry receive
@@ -377,7 +367,7 @@ entry receive
     subs r3,#0xe0
     cmp r3,#6
     bhi 1f
-    ldr r3,cfg_live
+    ldr r3,cfg_user
     ldrb r3,[r3]
     lsls r3,#30
     bpl forward
@@ -393,7 +383,7 @@ entry receive
     b forward
 5:  cmp r2,#254
     bne invalid
-    ldr r3,cfg_features
+    halfslot features0
     lsls r3,#28
     bmi forward
     movs r2,#0
@@ -405,9 +395,9 @@ forward:
     bx r3
 
 entry send
-    ldr r3,cfg_live
+    ldr r3,cfg_user
     ldrb r4,[r3]
-    ldr r3,cfg_features
+    halfslot features1
     ands r4,r3
     mov r3,r1
     subs r3,#0xe0
@@ -444,11 +434,9 @@ submit:
     movs r4,#0xa9
     ldr r3,cfg_fifo
     bx lr
-wordslot live
 wordslot fifo
 wordslot rx
 wordslot latch
-wordslot features
 
 /* Native single-row and ALL stepping still own local and RX controls. */
 entry step
@@ -526,3 +514,29 @@ wordslot adjust
 wordslot modes
 wordslot values
 wordslot all
+
+/* The two native selectors save LR and reload r1 before lookup. Share
+ * the boot-cleared profile flag with the post-address receive handler. */
+entry hss
+    ldr r1,profile_flag
+    ldrb r1,[r1]
+    cmp r1,#0
+    bne selected
+    adds r0,#27
+    bx lr
+entry normal
+    ldr r1,profile_flag
+    ldrb r1,[r1]
+    cmp r1,#0
+    bne selected
+    subs r0,#2
+    bx lr
+entry round
+    ldr r1,profile_flag
+    ldrb r1,[r1]
+    lsls r1,#1
+    adds r0,r1
+selected:
+    bx lr
+.balign 4
+profile_flag: .word 0x20000034

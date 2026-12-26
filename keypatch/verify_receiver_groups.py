@@ -114,7 +114,89 @@ def avr(name, image):
         yield entry, index, receive
 
 
+def shot_traces(name, original, image):
+    """Normal and HSS at each receiver entrance, never inferring light output."""
+    handlers = ev._avr(name, image) if name in ev.avr_direct.RX else ev._thumb(name, original, image)
+    for index, rx in enumerate(handlers):
+        for high in (0, 1):
+            for end in (0, 2):
+                rx(80, 0xC0, 3)
+                reference = rx(10, 0xB9, 64)
+                rx(80, 0xB3, high)
+                rx(80, 0xE0, 0x20 | high)
+                direct = rx(10, 0xE5, 156)
+                rx(11, 0xE5, 140)
+                rx(80, 0xE5, 7)
+                fallback = rx(10, 0xB9, 69)
+                # Start a new preparation without finishing the previous one,
+                # as after a lost packet or a cancelled half-press.
+                rx(80, 0xB3, high)
+                next_shot = rx(10, 0xB9, 64)
+                ordinary = rx(10, 0xE5, 156)
+                rx(80, 0xB4, end)
+                legacy = rx(10, 0xB9, 64)
+                yield dict(device=name, path=index, high=high, end=end, reference=reference, direct=direct,
+                           fallback=fallback, next_shot=next_shot, ordinary=ordinary, legacy=legacy)
+
+
 class ReceiveGroups(unittest.TestCase):
+    def test_shared_delay_entries(self):
+        """Verify timing-sensitive replacements against the entire pinned image."""
+        import struct
+        from families import legacy_direct as arm, avr_direct as avr
+
+        for name, target in arm._WAIT.items():
+            data = _original(name)
+            layout = arm.RECEIVERS[name]
+            base = ev.load(name).DEVICE["base"]
+            self.assertEqual(data[target - base:target - base + 32], arm.DELAY32)
+            self.assertEqual(data[layout.keep - base:layout.keep - base + 96], arm.DELAY32 * 3)
+            sites = range(layout.keep, layout.keep + 96, 32)
+            actual = {s: [] for s in sites}
+            for s in sites:
+                self.assertNotIn(struct.pack("<I", s | 1), data)
+            for off in range(0, len(data) - 3, 2):
+                if data[off + 1] & 0xF8 != 0xF0:
+                    continue
+                pc = base + off
+                for s in sites:
+                    if data[off:off + 4] == arm.t16_bl(pc, s):
+                        actual[s].append(pc)
+            self.assertEqual(tuple(map(tuple, actual.values())), arm._CALLS[name])
+        for name, (gpio, _delay, keep) in arm._SPLIT.items():
+            data = _original(name)
+            base = ev.load(name).DEVICE["base"]
+            self.assertEqual(data[keep - base:keep - base + 32], arm.DELAY32)
+            self.assertEqual(data[gpio - base - len(arm._GPIO):gpio - base], arm._GPIO)
+        for name, (keep, first, calls, last) in avr._DELAYS.items():
+            data = ev.fri.unpack_fri(_original(name))["payload"]
+            self.assertEqual(data[keep:keep + 40], avr._DELAY)
+            self.assertEqual(data[first:first + 80], avr._DELAY * 2)
+            for addr in (*calls, last):
+                target = first + 40 if addr == last else first
+                old, new = (ev.g1_fri._avr_call_auto(addr, dest) for dest in (target, keep))
+                self.assertEqual(data[addr:addr + len(old)], old)
+                self.assertEqual(len(old), len(new))
+
+    def test_shot_arbitration(self):
+        count = 0
+        for name in sorted(ev._RECEIVERS):
+            with self.subTest(device=name):
+                original = _original(name)
+                image = ev.load(name).apply(original, 0x5261)[0]
+                for row in shot_traces(name, original, image):
+                    count += 1
+                    expected = (156, 1)
+                    if name in ev._COMPACT:
+                        expected = (ev.compact_direct._slot(name[-1], row["high"], 156), None)
+                    self.assertEqual(row["direct"], expected, row)
+                    self.assertEqual(row["fallback"], expected, row)
+                    self.assertEqual(row["ordinary"], expected, row)
+                    self.assertEqual(row["reference"][0], 64, row)
+                    self.assertEqual(row["next_shot"], row["reference"], row)
+                    self.assertEqual(row["legacy"], row["reference"], row)
+        self.assertEqual(count, 88 * 2 * 2)
+
     def test_it30_gr_filter(self):
         for name in sorted(n for n in ev._RECEIVERS if n.startswith("it30pro")):
             with self.subTest(name=name):
@@ -168,6 +250,14 @@ class ReceiveGroups(unittest.TestCase):
                             )
                         else:
                             self.assertEqual(direct, (160, 1))
+                        self.assertEqual(rx(group, 0xB9, 121), second)
+                        # The same addressed input is a fallback only between
+                        # preparation boundaries, and never consumes a mask.
+                        rx(80, 0xB3, 0)
+                        self.assertEqual(rx(group, 0xE5, 160), direct)
+                        self.assertEqual(rx(80, 0xE5, 9), direct)
+                        self.assertEqual(rx(group, 0xB9, 121), direct)
+                        rx(80, 0xB3, 0)
                         self.assertEqual(rx(group, 0xB9, 121), second)
 
 

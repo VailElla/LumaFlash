@@ -186,7 +186,8 @@ class Strobe(unittest.TestCase):
     def test_source(self):
         path = Path(__file__).resolve().parents[1] / "devices/ad200/controls/panel.S"
         self.assertEqual(
-            hashlib.sha256(path.read_bytes()).hexdigest(), panel.asm.SOURCE_SHA256
+            hashlib.sha256(path.read_bytes() + (Path(__file__).resolve().parent / "families/studio_window.inc").read_bytes()).hexdigest(),
+            panel.asm.SOURCE_SHA256
         )
         self.assertEqual(hashlib.sha256(panel.asm.CODE).hexdigest(), panel.asm.SHA256)
         for d in TARGETS:

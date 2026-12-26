@@ -87,7 +87,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
     tx = ext["rf_tx_a9"]
     first = ext["opt_idx"] + 2
     policy = {
-        "screen": dm["fb_addr"],
         "fb": dm["fb_addr"],
         "font": packed,
         "dict": packed + dict_off,
@@ -97,8 +96,6 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         "maxima": spec["cfn_max_table_addr"],
         "first": first,
         "count": len(controls),
-        "flags": flags,
-        "live": flags,
         "telemetry": 0x200000FA,
         "delta": 14 - ext["opt_idx"],
         "fifo": word(rom, tx + 28),
@@ -112,11 +109,8 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         raise ValueError("Unexpected TX cache pointer")
     cache = word(rom, ((st + 4) & ~3) + 4 * raw(st, 1)[0]) + ext["tx_cache_off"]
     policy.update(
-        status_modes=ext["sa_gmode"],
-        status_values=ext["sa_gpwr"],
         cache=cache,
         slots=4 if ext["is_canon"] else 3,
-        out=0x200000FC,
         role=spec["cfn_idx_ram"] + 1,
         user=flags,
         adjust=dm["step_start"] | 1,
@@ -124,6 +118,16 @@ def create(spec, rom, dm, ext, mask, rx, bl):
         values=ext["sa_gpwr"],
         all=ext["step_all"] | 1,
     )
+    # Encode the short numeric operands in the instructions themselves.
+    # Share the pointers used by the menu, receiver and dial paths.
+    for key, regs in (("visible", (0,)), ("slots", (0, 1)), ("first", (2, 2)),
+                      ("count", (5, 0, 2)), ("delta", (5, 5)), ("features", (3, 3))):
+        value = policy.pop(key)
+        if not 0 <= value <= 255:
+            raise ValueError(f"Unexpected menu operand {key}: {value}")
+        for i, reg in enumerate(regs):
+            off = blob.OFFSETS[f"op_{key}{i}"]
+            struct.pack_into("<H", code, off, 0x2000 | reg << 8 | value)
     for name, value in policy.items():
         struct.pack_into("<I", code, blob.OFFSETS["cfg_" + name], value)
     off = blob.OFFSETS["cfg_rows"]

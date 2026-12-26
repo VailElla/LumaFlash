@@ -2599,6 +2599,7 @@ _RX_RELEASE = 0x08063D00
 _RX_RADIO = 0x08063E00
 _RX_TEXT = 0x08064000
 _RX_PREF = TTL_PROFILE + 2
+_RX_ROUND = TTL_PROFILE + 3
 _RX_POOL = 0x200005B0
 _RX_BACKUP = 0x200005C0
 _RX_ENERGY = 0x20000060
@@ -2823,12 +2824,32 @@ def _rx_radio(f, dest, leave, opts):
     f.movs(2, _sat(opts))
     f.b("forward")
     f.label("protocol")
+    f.load32(3, _RX_ROUND)
+    f.cmp(1, 0xB3)
+    f.bcond(_COND_NE, "rx_finish")
+    f.strb(1, 3, 0)
+    f.b("release")
+    f.label("rx_finish")
+    f.cmp(1, 0xB4)
+    f.bcond(_COND_NE, "rx_value")
+    f.movs(4, 0)
+    f.strb(4, 3, 0)
+    f.b("forward")
+    f.label("rx_value")
     f.cmp(1, 0xB9)
-    f.bcond(_COND_EQ, "release")
+    f.bcond(_COND_NE, "rx_profile")
+    f.ldrb(3, 3, 0)
+    f.adds3(4, 0, 1)
+    f.cmp_r(3, 4)
+    f.bcond(_COND_EQ, "ignore")
+    f.b("release")
+    f.label("rx_profile")
     f.cmp(1, 0xC0)
     f.bcond(_COND_NE, "ext")
     f.cmp(2, 1)
     f.bcond(_COND_EQ, "forward")
+    f.movs(4, 0)
+    f.strb(4, 3, 0)
     f.label("release")
     f.push([0, 1, 2, 3])
     f.bl(_RX_RELEASE)
@@ -2853,6 +2874,13 @@ def _rx_radio(f, dest, leave, opts):
     f.ldrb(3, 3, 0)
     f.cmp(3, _RX_SLOT_COUNT)
     f.bcond(_COND_HS, "ignore")
+    f.load32(4, _RX_ROUND)
+    f.ldrb(5, 4, 0)
+    f.cmp(5, 0)
+    f.bcond(_COND_EQ, "rx_unframed")
+    f.adds3(5, 0, 1)
+    f.strb(5, 4, 0)
+    f.label("rx_unframed")
     f.load32(4, _RX_BACKUP)
     f.raw(bytes.fromhex("e518"))  # adds r5,r4,r3
     f.ldrb(4, 5, _RX_SLOT_COUNT)

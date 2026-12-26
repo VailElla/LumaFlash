@@ -115,6 +115,7 @@ class Studio(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(
                 path.read_bytes()
+                + (Path(__file__).resolve().parent / "families/studio_window.inc").read_bytes()
                 + (
                     Path(__file__).resolve().parent / "families/studio_receiver.inc"
                 ).read_bytes()

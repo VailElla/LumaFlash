@@ -17,7 +17,7 @@ struct round {
     uint8_t phase, channel, id, protocol, mode, expected;
 };
 #define R ((volatile struct round *)K_STATE)
-_Static_assert(sizeof(*R) <= 16, "overlapping shutter state");
+_Static_assert(sizeof(*R) <= 15, "overlapping shutter state");
 
 static unsigned lock(void) {
     unsigned previous;

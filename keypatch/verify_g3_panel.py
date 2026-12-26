@@ -328,6 +328,8 @@ class G3(unittest.TestCase):
             ):
                 result = b.receive(addr, k, v)
             self.assertEqual(result, (108, 1))
+            self.assertEqual(b.receive(g, 185, 47), (108, 1))
+            b.receive(80, 179, 0)
             self.assertEqual(b.receive(g, 185, 47), (47, 1))
             b.receive(g, 229, 92)
             b.receive(80, 192, 3)

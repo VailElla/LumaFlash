@@ -11,6 +11,7 @@ import native_ttl_rx as nttl_rx
 
 # Reserved, boot-cleared bytes following the four telemetry bytes.
 # +4 is reserved for the Shoot setting on other M4 boards.
+WINDOW = 4
 DIRECT_ACTIVE = 6
 DIRECT_BRAND = 7
 
@@ -126,12 +127,13 @@ def emit_prepare(a, device):
     a.bx_lr()
 
 
-def emit(a, state, energy, profile, sites, *, drive=None):
+def emit_policy(a, state, profile):
     # These two tails run only after RF group filtering. Borrow profile 1
     # for the dispatch, remembering the real profile across repeated E5s.
     a.label("direct")
     a.push([4, 5])
     a.ldr_lit(4, state)
+    nttl_rx.mark_group(a, 4, WINDOW, 3, a.bcc16, a.movs)
     a.ldr_lit(5, profile)
     a.ldrb_i(3, 4, DIRECT_ACTIVE)
     a.cmp_i(3, 0)
@@ -151,15 +153,20 @@ def emit(a, state, energy, profile, sites, *, drive=None):
     # Remember it for a subsequent B9, including an explicit profile 1.
     a.push([4, 5])
     a.ldr_lit(4, state)
+    nttl_rx.window(a, 4, WINDOW, 3, a.bcc16, a.movs, "release", "skip", "continue")
     a.cmp_i(1, nttl_rx.KEY_STOCK_BRAND)
-    a.bcc16("ne", "maybe_ttl")
+    a.bcc16("ne", "continue")
     a.strb_i(2, 4, DIRECT_BRAND)
     a.cmp_i(2, 1)
     a.bcc16("eq", "continue")
+    a.movs(3, 0)
+    a.strb_i(3, 4, WINDOW)
     a.b16("clear")
-    a.label("maybe_ttl")
-    a.cmp_i(1, nttl_rx.KEY_STOCK_TTL)
-    a.bcc16("ne", "continue")
+    a.label("skip")
+    a.pop([4, 5])
+    a.movs(3, 1)
+    a.bx_lr()
+    a.label("release")
     a.ldrb_i(3, 4, DIRECT_ACTIVE)
     a.cmp_i(3, 0)
     a.bcc16("eq", "continue")
@@ -174,6 +181,8 @@ def emit(a, state, energy, profile, sites, *, drive=None):
     a.movs(3, 0)
     a.bx_lr()
 
+
+def emit(a, state, energy, sites, *, drive=None):
     # The two native selectors add different camera offsets (up to +29)
     # to their raw input. E5 already includes compensation. Convert it
     # once, with the same rounding as TCM, then rejoin before head lookup.

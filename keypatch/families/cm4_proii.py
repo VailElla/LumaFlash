@@ -2274,6 +2274,11 @@ def _plan_proii_ext(
             def u_prepare(a, _s):
                 proii_direct.emit_prepare(a, spec.device_id)
 
+            def u_metering(a, _s):
+                proii_direct.emit_policy(a, EXT_RAM_NTTL, nttl["brand"])
+
+            units.append(("metering_policy", u_metering))
+
             def u_radio(a, _s):
                 proii_direct.emit_radio(a, spec.device_id, EXT_RAM_NTTL)
 
@@ -2282,8 +2287,9 @@ def _plan_proii_ext(
             sites = proii_direct.SITES[spec.device_id]
             start, end = hss_studio.direct_space(spec.device_id, 100 if u1024 else 90)
             decoder = _ThumbAsm(start, end)
-            proii_direct.emit(decoder, EXT_RAM_NTTL, nttl["ttl"], nttl["brand"], sites)
+            proii_direct.emit(decoder, EXT_RAM_NTTL, nttl["ttl"], sites)
             body, direct = decoder.build()
+            cave_chunks.append((start + len(body), end))
             patches.append((_off(start), orig_at(start, len(body)), body, "Direct EV TTL selectors"))
             for name, (site, lookup) in zip(("normal", "hss"), sites, strict=True):
                 # Verify the displaced literal load and destination, and
@@ -2313,7 +2319,7 @@ def _plan_proii_ext(
             a.subs_i(3, nttl_rx.KEY_MIN)
             a.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
             if nttl["brand"]:
-                a.bcc("hi", direct["standard"])
+                a.bcc("hi", _s.get("standard", 0x08018000))
                 a.push([4], lr=False)
                 a.ldr_lit(4, EXT_RAM_NTTL)
                 if has_rx:
@@ -2326,7 +2332,7 @@ def _plan_proii_ext(
                 a.bcc16("eq", "nttl_e5_mask")
                 a.strb_i(2, 4, nttl_rx.NTTL_OFF_EFF)
                 a.pop([4])
-                a.b(direct["direct"])
+                a.b(_s.get("direct", 0x08018000))
                 a.label("nttl_e5_mask")
                 a.strb_i(2, 4, nttl_rx.NTTL_OFF_MASK)
                 a.b16("nttl_pop_exit")

@@ -1414,7 +1414,7 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
     curve, drive = _direct_drive(manual, micro)
     a = _ThumbAsm(DIRECT_AUX, DIRECT_AUX + HSS_TTL_STRIDE)
     sites = proii_direct.SITES["ad200proii_mask"]
-    proii_direct.emit(a, RAM_NTTL_STATE, RAM_TTL_PWR, RAM_BRAND, sites, drive=drive)
+    proii_direct.emit(a, RAM_NTTL_STATE, RAM_TTL_PWR, sites, drive=drive)
 
     proii_direct.emit_prepare(a, "ad200proii_mask")
     code, labels = a.build()
@@ -1591,6 +1591,7 @@ def _receiver_menu(upper, main):
         a.align(4)
         a.cstr("rx_" + name, text)
     a.align(4)
+    proii_direct.emit_policy(a, RAM_NTTL_STATE, RAM_BRAND)
     return a.build()
 
 
@@ -3114,7 +3115,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     # ------------------------------------------------------------------
     # 7. 多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) 双路径 RF1/RF2 统一接收引擎（106 B 独立去重洞）
     # ------------------------------------------------------------------
-    direct_patches, direct = _direct_ev_patches(max_pwr, extra_labels["direct_pulse"] if unlock_8192 else None)
+    direct_patches, _ = _direct_ev_patches(max_pwr, extra_labels["direct_pulse"] if unlock_8192 else None)
     resolved.extend(direct_patches)
     na = _ThumbAsm(NTTL_DUP_CAVE_ADDR, NTTL_DUP_CAVE_END)
     na.label("nttl_rx_check")
@@ -3128,7 +3129,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.mov_r(3, 1)
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
-    na.bcc("hi", direct["standard"])
+    na.bcc("hi", choices["standard"])
     na.push([4], lr=False)
     na.ldr_lit(4, RAM_NTTL_STATE)
     proii_rx.filter_extensions(na, RAM_NTTL_STATE)
@@ -3140,7 +3141,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.bcc16("eq", "nttl_e5_mask")
     na.strb_i(2, 4, nttl_rx.NTTL_OFF_EFF)
     na.pop([4])
-    na.b(direct["direct"])
+    na.b(choices["direct"])
     na.label("nttl_e5_mask")
     na.strb_i(2, 4, nttl_rx.NTTL_OFF_MASK)
     na.b16("nttl_pop_exit")

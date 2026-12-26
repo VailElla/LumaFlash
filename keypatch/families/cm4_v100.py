@@ -101,7 +101,7 @@ AR_OFF_TX_CTR = 0xCC         # u32: 24-bit 单调发射计数器（冷启动初�
 AR_OFF_LAST_CTR = 0xD0       # 4 x u32 (16B): 4 机位独立接收窗 last_ctr[0..3]
 AR_OFF_CAND_CTR = 0xE0       # 4 x u32 (16B): KeeLoq 双帧重同步候选 cand_ctr[0..3]（初值 0xFFFFFFFF）
 AR_OFF_RX_BUF = 0xF0         # 12B: CC2500 RX FIFO 原始 12 字节帧缓存
-NTTL_PROFILE = 0xFC          # +FC..FD: active, saved profile in the gap between buffers
+NTTL_PROFILE = 0xFC          # +FC..FE: active, saved profile, round in the gap between buffers
 AR_OFF_TX_BUF = 0x100        # 12B: CC2500 TX FIFO 打包 12 字节安全帧缓存
 AR_OFF_XY = 0x10C            # 8B: SPECK-64/128 {x, y} 原地运算区
 NTTL_OFF_STATE = 0x114       # 4B: 多品牌 Native TTL 2.4G RF v1 状态 [hdr, wire, mask, eff]
@@ -5519,7 +5519,7 @@ def _build_luxmaster_ext(
     # 8b) 多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) 统一接收引擎
     nttl_spec = NATIVE_TTL_RX_SPECS[spec.device_id]
     rx.handlers(a, ext, nttl_spec, (COL_CYAN, COL_LM_OFF, COL_WHITE), NTTL_PROFILE, NTTL_OFF_STATE)
-    rx.policy(a, ext, nttl_spec, od11, max_pwr)
+    rx.policy(a, ext, nttl_spec, od11, max_pwr, NTTL_PROFILE)
     _emit_native_ttl_rx(a, ext.ext_sram, nttl_spec)
 
     # ------------------------------------------------------------------

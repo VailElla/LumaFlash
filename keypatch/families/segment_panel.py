@@ -20,7 +20,7 @@ from families import segment_panel_code as asm
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
-SIZE = 800
+SIZE = 844
 TRAILER = 60
 TAG = b"SG03"
 FEATURES = {

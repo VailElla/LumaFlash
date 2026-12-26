@@ -126,15 +126,13 @@ toggle:
 3:  ldr r0,cfg_telemetry
     movs r1,#0
     str r1,[r0]
-    strh r1,[r0,#4]
-    strb r1,[r0,#6]
+    str r1,[r0,#4]
 2:  add sp,#20
     pop {r3-r7,pc}
 wordslot segment
 wordslot digit
 wordslot index
 wordslot blink
-wordslot telemetry
 .global cfg_rows
 cfg_rows: .space 32
 
@@ -162,8 +160,10 @@ encode:
     adds r1,#64
 1:  bx lr
 decode:
-    ldr r3,cfg_policy
     movs r1,#0
+    ldr r3,cfg_telemetry
+    strb r1,[r3,#7]
+    ldr r3,cfg_policy
     strh r1,[r3]
     movs r1,#0xa0
     ands r1,r0
@@ -224,6 +224,8 @@ entry reset
     ldr r0,cfg_policy
     movs r1,#0
     strh r1,[r0]
+    ldr r0,cfg_telemetry
+    strb r1,[r0,#7]
     pop {r0,r1}
     ldr r3,cfg_reset
     bx r3
@@ -287,7 +289,27 @@ submit:
     bx r12
 
 entry receive
-    mov r3,r1
+    /* The last telemetry byte is a volatile B3/B4 window. The group
+       dispatcher turns B3 into 1 only after an accepted directed E5. */
+    ldr r3,cfg_telemetry
+    cmp r1,#0xb9
+    bne 7f
+    ldrb r3,[r3,#7]
+    cmp r3,#1
+    beq drop
+    b forward
+7:  cmp r0,#80
+    bne 9f
+    cmp r1,#0xb3
+    beq 8f
+    cmp r1,#0xb4
+    beq 8f
+    cmp r1,#0xc0
+    bne 9f
+    cmp r2,#1
+    beq forward
+8:  strb r1,[r3,#7]
+9:  mov r3,r1
     subs r3,#0xe0
     cmp r3,#6
     bhi 1f
@@ -295,6 +317,7 @@ entry receive
     ldrb r3,[r3]
     lsls r3,#30
     bpl forward
+drop:
     pop {r3-r7,pc}
 1:  cmp r1,#0xbc
     bne forward
@@ -389,6 +412,7 @@ wordslot buffer
 wordslot radio
 wordslot policy
 wordslot slave
+wordslot telemetry
 wordslot down
 wordslot up
 wordslot power

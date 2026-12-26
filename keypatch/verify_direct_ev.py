@@ -164,6 +164,11 @@ def _thumb(model, original, image, *, stock=False):
     cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
     for start, length in [(0x08000000, 0x200000), (0x20000000, 0x60000), (0x10000000, 0x10000)]:
         cpu.mem_map(start, length)
+    if model in _COMPACT or model == "x1rn":
+        # The B4 HSS path drives a pin on the selected port. No event is
+        # inferred from a RAM write. The assertion here covers RX selection.
+        cpu.mem_map(0x48000000 if model == "tt350p" else 0x50000000, 0x2000)
+        cpu.mem_map(0x40000000, 0x30000)
     cpu.mem_write(d["base"], image)
     for addr, v in memory.items():
         cpu.mem_write(addr, bytes([v]))
@@ -177,7 +182,7 @@ def _thumb(model, original, image, *, stock=False):
             (UC_ARM_REG_SP, stack),
         ):
             cpu.reg_write(reg, arg)
-        cpu.emu_start(entry | 1, end, count=3000)
+        cpu.emu_start(entry | 1, end, count=1_200_000 if model == 'x1rn' and k == 0xB4 else 3000)
         if cpu.reg_read(UC_ARM_REG_PC) != end or cpu.reg_read(UC_ARM_REG_SP) != stack:
             raise AssertionError(f"{model} dispatcher {entry:#x} did not return for {k:#x}")
         return cpu.mem_read(value, 1)[0], cpu.mem_read(profile, 1)[0] if profile else None
@@ -586,6 +591,7 @@ class AD200ProII(unittest.TestCase):
             prop(80, 0xB3, hs)
             if borrow:
                 prop(10, 0xE5, 0x78)
+                prop(80, 0xB3, hs)  # cancelled preparation, next shot without C0
             prop(10, 0xB9, value)
             prop(80, 0xB4, 2)
             if hs or not borrow:  # the patched normal path may see D5 before its next poll
@@ -874,7 +880,10 @@ class DirectEV(unittest.TestCase):
                                     _prop(cpu, handlers[0], 80, 0xC0, 1)
                             expected = min(100, max(0, (5 * (value - 112) + 1) // 4))
                             self.assertEqual(lookup(rx), expected, (hs, value))
+                            _prop(rx, handlers[0], 10, 0xB9, value ^ 255)
+                            self.assertEqual(lookup(rx), expected, (hs, value, "late fallback"))
                             for cpu in (stock, rx):
+                                _prop(cpu, handlers[0], 80, 0xB3, hs)
                                 _prop(cpu, handlers[0], 10, 0xB9, value)
                             self.assertEqual(verify_hss._byte(rx, energy), value)
                             # The X5 overlay moves the iT32 group array.

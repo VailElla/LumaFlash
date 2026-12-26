@@ -4,6 +4,7 @@
 struct options {
     u8 flags, borrowed, brand, font_changed, last_visibility, meter_context;
     u16 archived;
+    u8 rx_round;
 };
 #define PREF ((volatile struct options *)0x2001ff94u)
 #define SHOE_MODE B(K_SHOE_MODE)
@@ -34,6 +35,11 @@ static void clear_options(void) {
  * preflash mask. A group's E5 can borrow the 8-unit scale until the next
  * ordinary B9/C0. No 8-unit interpretation leaks into a standard frame. */
 __attribute__((used, noinline)) static unsigned rx_skip(unsigned wire, unsigned key, unsigned val) {
+    if (key == 0xb3) {
+        restore_rx_brand();
+        PREF->rx_round = 0xb3;
+    } else if (key == 0xb4 || (key == 0xc0 && val != 1)) PREF->rx_round = 0;
+    if (key == 0xb9 && PREF->rx_round == wire + 1 && PREF->borrowed) return 1;
     if (key == 0xc0 && val == 1 && PREF->borrowed) {
         /* X3 sends this sync profile after the last HSS group energy. */
         PREF->brand = 1;
@@ -46,6 +52,7 @@ __attribute__((used, noinline)) static unsigned rx_skip(unsigned wire, unsigned 
     if (wire == 0x50) return 0;
     if (key != 0xe5 || wire < 10 || wire > 14 || B(K_RX_SLOT) > 4) return 1;
     if (!PREF->borrowed) PREF->brand = RX_BRAND;
+    if (PREF->rx_round) PREF->rx_round = wire + 1;
     PREF->borrowed = 1;
     return 0;
 }

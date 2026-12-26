@@ -77,14 +77,56 @@ NTTL_OFF_EFF = 3
 NTTL_STATE_SIZE = 4
 
 
+def mark_group(a, ptr, index, tmp, branch, movs):
+    """Mark a directed, accepted E5. 0 means legacy/unframed, B3 open,
+    1..16 hold wire group + 1. Broadcast masks never reach this point.
+    """
+    a.ldrb_i(tmp, ptr, index)
+    a.cmp_i(tmp, 0)
+    branch("eq", "unframed")
+    movs(tmp, 1)
+    a.adds_r(tmp, tmp, 0)
+    a.strb_i(tmp, ptr, index)
+    a.label("unframed")
+
+
+def window(a, ptr, index, tmp, branch, movs, release, skip, resume):
+    """Handle boundaries and out-of-order fallback after the group filter.
+
+    Preserve a committed E5 through B4 so the ISR still uses its table.
+    A new B3 releases any outstanding borrow, including a cancelled shot.
+    Without a B3, the next B9 can belong to a standard-only controller.
+    """
+    a.cmp_i(1, KEY_STOCK_HSS)
+    branch("ne", "check_end")
+    a.strb_i(1, ptr, index)
+    a.b(release)
+    a.label("check_end")
+    a.cmp_i(1, KEY_STOCK_SYNC)
+    branch("ne", "check_fallback")
+    movs(tmp, 0)
+    a.strb_i(tmp, ptr, index)
+    a.b(resume)
+    a.label("check_fallback")
+    a.cmp_i(1, KEY_STOCK_TTL)
+    branch("ne", "check_profile")
+    a.ldrb_i(tmp, ptr, index)
+    (a.subs_i8 if hasattr(a, "subs_i8") else a.subs_i)(tmp, 1)
+    a.cmp_r(tmp, 0)
+    branch("eq", skip)
+    a.b(release)
+    a.label("check_profile")
+
+
 def emit_borrow(a, cache, profile, branch, movs):
     """After group filtering, save the profile once across repeated E5s.
 
     Both M4 assemblers enter the native B9 case with r1=1. The cache
     occupies two boot-cleared bytes (active, saved profile).
     """
-    a.ldr_lit(0, profile)
     a.ldr_lit(3, cache)
+    mark_group(a, 3, 2, 1, branch, movs)
+    a.ldr_lit(0, profile)
     a.ldrb_i(1, 3)
     a.cmp_i(1, 0)
     branch("ne", "nttl_borrowed")
@@ -98,19 +140,23 @@ def emit_borrow(a, cache, profile, branch, movs):
 
 def emit_release(a, cache, profile, branch, movs):
     """Release only for an accepted B9/C0. Preserve the stock dispatch ABI."""
-    a.cmp_i(1, KEY_STOCK_TTL)
-    branch("eq", "nttl_release")
-    a.cmp_i(1, KEY_STOCK_BRAND)
-    branch("ne", "nttl_original")
-    # An X3 HSS tail refreshes profile 1 without replacing the meter byte.
-    a.cmp_i(2, 1)
-    branch("ne", "nttl_release")
-    a.ldr_lit(0, cache)
-    a.strb_i(2, 0, 1)
-    a.b("nttl_original")
-    a.label("nttl_release")
     a.push([3, 4])
     a.ldr_lit(3, cache)
+    window(a, 3, 2, 4, branch, movs, "nttl_release", "nttl_ignore", "nttl_resume")
+    a.cmp_i(1, KEY_STOCK_BRAND)
+    branch("ne", "nttl_resume")
+    # An X3 HSS tail refreshes profile 1 without replacing the meter byte.
+    a.cmp_i(2, 1)
+    branch("ne", "nttl_reset")
+    a.strb_i(2, 3, 1)
+    a.b("nttl_resume")
+    a.label("nttl_ignore")
+    a.pop([3, 4])
+    a.b("nttl_done")
+    a.label("nttl_reset")
+    movs(4, 0)
+    a.strb_i(4, 3, 2)
+    a.label("nttl_release")
     a.ldrb_i(0, 3)
     a.cmp_i(0, 0)
     branch("eq", "nttl_resume")

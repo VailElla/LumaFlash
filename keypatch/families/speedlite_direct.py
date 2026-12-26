@@ -51,6 +51,66 @@ _OVERLAY = {
 }
 
 
+def _overlay_window(a, device, release):
+    """RC9 and X5 enter different native handlers before the shared selectors.
+
+    The stamp fits the last byte of the V100 shutter area or the padding
+    between the X5 shoot preference and its aligned tile pointer. Both are
+    volatile. A broadcast mask and a rejected slot never claim a group.
+    """
+    import native_ttl_rx as nttl
+    if device.startswith("v100"):
+        from .cm4_v100 import NATIVE_TTL_RX_SPECS
+        stamp = 0x1000FE17
+        gate, direct = release - 78, release - 24
+        branch, load = "b92923d0", {"o": "2c", "c": "29", "n": "29"}.get(device[-1], "28") + "485978"
+        restore, leave = release - 2, release + 8
+        literal = NATIVE_TTL_RX_SPECS[device]["brand"]
+    else:
+        stamp = 0x1000FF85
+        if device == "it32":
+            gate, direct = release - 14, release - 36
+            branch, load = "b92902d0", "0c48597c"
+            restore, leave, literal = release - 4, 0x08026F04, 0x20000B87
+        else:
+            gate, direct = release - 12, release - 48
+            branch, load = "b92901d0", "10480078"
+            restore, leave, literal = release - 4, 0x08026F08, 0x20000B3D
+    a.label("overlay_check")
+    a.push([3, 4])
+    a.ldr_lit(4, stamp)
+    nttl.window(a, 4, 0, 3, a.bcc16, a.movs, "restore", "drop", "forward")
+    a.cmp_i(1, 0xC0)
+    a.bcc16("ne", "forward")
+    a.cmp_i(2, 1)
+    a.bcc16("eq", "forward")
+    a.movs(3, 0)
+    a.strb_i(3, 4)
+    a.label("forward")
+    a.pop([3, 4])
+    a.b(gate + 4)
+    a.label("restore")
+    a.pop([3, 4])
+    a.b(restore)
+    a.label("drop")
+    a.pop([3, 4])
+    a.b(leave)
+    a.label("overlay_mark")
+    a.push([3, 4])
+    if device == "it32r":
+        a.ldr_lit(3, literal)
+        a.ldrb_i(3, 3)
+        a.cmp_i(3, 16)
+        a.bcc16("hi", "drop")
+    a.ldr_lit(4, stamp)
+    nttl.mark_group(a, 4, 0, 3, a.bcc16, a.movs)
+    a.pop([3, 4])
+    a.ldr_lit(0, literal)
+    a.raw(bytes.fromhex(load)[2:])
+    a.b(direct + 4)
+    return [(gate, bytes.fromhex(branch), "overlay_check"), (direct, bytes.fromhex(load), "overlay_mark")]
+
+
 def _space(device):
     if device.startswith("it30pro"):
         return 0x080AA000
@@ -84,7 +144,7 @@ def patches(device, cache=None):
     if cache is None:
         raise ValueError(f"missing direct profile state for {device}")
 
-    hooks = []
+    hooks = _overlay_window(a, device, site) if overlay else []
     for hs, (load, scale) in enumerate(SITES[device]):
         name = "hss" if hs else "normal"
         if not hs and device in ("luxmaster", "ad100proii"):

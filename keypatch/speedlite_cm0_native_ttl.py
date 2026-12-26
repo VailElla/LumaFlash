@@ -486,7 +486,7 @@ def discover_native_ttl_sites(orig_rom: bytes, spec: dict, dm: dict, ext: dict) 
 _TRANSFER = bytes.fromhex("28068021002801daa1")
 _TRANSFER_HASH = "dd0c6ef035b5febe2a288fdf5c881caae1f84faaee362dd2712e89f8da717ed4"
 # Reserved exception 13 is copied as zero to this SRAM word at every boot.
-# Use bytes 0 and 1 for the lifetime of a directed E5. No active vector,
+# Keep active, profile, B3/B4 and the directed group here. No active vector,
 # application setting, flash record or telemetry byte is repurposed.
 _PROFILE_CACHE = 0x20000034
 _SCALE = bytes.fromhex("0a2170384843c117490f08184005")
@@ -532,6 +532,10 @@ def _rx_program(base, profile):
     a.cmp_reg(0, 3)
     a.bcc("bne", "exit")
     a.label("group")
+    a.cmp_imm(1, nttl_rx.KEY_STOCK_HSS)
+    a.bcc("beq", "open")
+    a.cmp_imm(1, nttl_rx.KEY_STOCK_SYNC)
+    a.bcc("beq", "close")
     a.cmp_imm(1, nttl_rx.KEY_STOCK_TTL)
     a.bcc("beq", "release")
     a.cmp_imm(1, nttl_rx.KEY_STOCK_BRAND)
@@ -556,6 +560,7 @@ def _rx_program(base, profile):
     a.label("power")
     a.strb_imm(2, 4, 5)
     a.ldr_lit(4, _PROFILE_CACHE)
+    a.strb_imm(0, 4, 3)
     a.ldrb_imm(3, 4)
     a.cmp_imm(3, 0)
     a.bcc("bne", "borrowed")
@@ -568,16 +573,34 @@ def _rx_program(base, profile):
     a.ldr_lit(4, profile)
     a.strb_imm(3, 4)
     a.movs(1, nttl_rx.KEY_STOCK_TTL)
-    a.b("pass")
+    a.label("pass")
+    a.movs(3, 0)
+    a.bx_lr()
 
     a.label("config")
     a.ldr_lit(4, _PROFILE_CACHE)
     a.strb_imm(2, 4, 1)
     a.cmp_imm(2, 1)  # X3 sends C0=1 immediately before the HSS shutter
     a.bcc("beq", "pass")
+    a.strb_imm(1, 4, 2)
     a.b("clear")
     a.label("release")
     a.ldr_lit(4, _PROFILE_CACHE)
+    a.ldrb_imm(3, 4, 2)
+    a.cmp_imm(3, nttl_rx.KEY_STOCK_HSS)
+    a.bcc("bne", "restore")
+    a.ldrb_imm(3, 4, 3)
+    a.cmp_reg(3, 0)
+    a.bcc("beq", "exit")
+    a.b("restore")
+    a.label("close")
+    a.label("open")
+    a.ldr_lit(4, _PROFILE_CACHE)
+    a.strb_imm(1, 4, 2)
+    a.strb_imm(1, 4, 3)
+    a.cmp_imm(1, nttl_rx.KEY_STOCK_SYNC)
+    a.bcc("beq", "pass")
+    a.label("restore")
     a.ldrb_imm(3, 4)
     a.cmp_imm(3, 0)
     a.bcc("beq", "pass")
@@ -588,43 +611,20 @@ def _rx_program(base, profile):
     a.label("clear")
     a.movs(3, 0)
     a.strb_imm(3, 4)
-    a.label("pass")
-    a.movs(3, 0)
     a.bx_lr()
 
-    # The native B9 routines save LR and reload r1 before the table.
-    # E5 has no HSS +27 or Pro normal -2 correction. Both modes join
-    # the native saturation, and round the 8-to-10 conversion like TCM.
-    for name, delta in (("hss", 27), ("normal", -2)):
-        a.label(name)
-        a.ldr_lit(1, _PROFILE_CACHE)
-        a.ldrb_imm(1, 1)
-        a.cmp_imm(1, 0)
-        a.bcc("bne", "return")
-        if delta > 0:
-            a.adds_imm8(0, delta)
-        else:
-            a.subs_imm8(0, -delta)
-        a.bx_lr()
-    a.label("round")
-    a.ldr_lit(1, _PROFILE_CACHE)
-    a.ldrb_imm(1, 1)
-    a.lsls(1, 1, 1)
-    a.adds_reg(0, 0, 1)
-    a.label("return")
-    a.bx_lr()
     return a.finish()
 
 
-def receiver_patches(rom, ext, entry=None):
+def receiver_patches(rom, ext, labels):
     keep, clone = _profile_space(rom)
-    body, labels = _rx_program(clone + 2, ext["nttl_brand_ram"])
+    body, _ = _rx_program(clone + 2, ext["nttl_brand_ram"])
     if len(body) + 2 > 168:
         raise ValueError(f"receiver too large: {len(body)}")
     patch = nttl_rx.t16_b(clone, keep) + body
     yield clone, rom[_off(clone):_off(clone) + len(patch)], patch, "Shared transfer tail and Direct EV receiver"
     hook = ext["rx_a9"] + 2
-    yield hook, rom[_off(hook):_off(hook) + 12], nttl_rx.t16_bl(hook, entry or clone + 2) + b"\x00\xbf" * 3 + b"\x00\x2b", "A9 group filter"
+    yield hook, rom[_off(hook):_off(hook) + 12], nttl_rx.t16_bl(hook, labels["receive"]) + b"\x00\xbf" * 3 + b"\x00\x2b", "A9 group filter"
 
     if rom.count(_SCALE) != 2:
         raise ValueError("unexpected number of 8-unit selectors")

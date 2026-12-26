@@ -3372,7 +3372,7 @@ def build_all_patches(
     if native_ttl:
         nttl_patches, _nttl_info = speedlite_nttl.build_native_ttl_patches(orig_rom, spec, dm, ext)
         patches.extend(nttl_patches)
-    patches.extend(speedlite_nttl.receiver_patches(orig_rom, ext, controls["receive"]))
+    patches.extend(speedlite_nttl.receiver_patches(orig_rom, ext, controls))
     patches.append((
         ext["draw_gr_bl"],
         orig_rom[_off(ext["draw_gr_bl"]) : _off(ext["draw_gr_bl"]) + 4],

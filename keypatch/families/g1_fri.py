@@ -4744,7 +4744,7 @@ def _collect_payload_patches(
         patches.append((
             spec["bss_cpi_addr"],
             bytes.fromhex(spec["bss_cpi_orig_hex"]),
-            _avr_cpi(26, (avr_direct.saved_profile(spec, use_ar) + 1) & 255),
+            _avr_cpi(26, (avr_direct.saved_profile(spec, use_ar) + 2) & 255),
             "Initialize the key switch and the volatile TTL profile",
         ))
         cave_blob, boot_load_addr, btn_combo_addr = build_x1r_cave(spec, use_ar=use_ar)
@@ -7386,7 +7386,7 @@ def verify_spec(
         # 5a) __do_clear_bss 覆盖 KEY_FLAG_ADDR（验证从 flag_addr-2 起跑循环清零）
         emu_bss = AvrEmu(payload)
         saved = avr_direct.saved_profile(spec, use_ar_x1r)
-        emu_bss.sram[spec["flag_addr"]] = emu_bss.sram[saved] = 0xA5
+        emu_bss.sram[spec["flag_addr"]] = emu_bss.sram[saved] = emu_bss.sram[saved + 1] = 0xA5
         emu_bss.regs[1] = 0
         emu_bss.regs[18] = spec["flag_addr"] >> 8
         emu_bss.regs[26] = spec["flag_addr"] & 0xFF
@@ -7394,7 +7394,7 @@ def verify_spec(
         # 从 st X+, r1 (bss_cpi_addr - 2) 起跑，在 bss_cpi_addr + 6 处停
         emu_bss.stubs[spec["bss_cpi_addr"] + 6] = lambda e: "stop"
         emu_bss.run(spec["bss_cpi_addr"] - 2, max_insns=30)
-        ok_bss = emu_bss.sram[spec["flag_addr"]] == emu_bss.sram[saved] == 0
+        ok_bss = emu_bss.sram[spec["flag_addr"]] == emu_bss.sram[saved] == emu_bss.sram[saved + 1] == 0
         results.append((
             ok_bss,
             "X1R __do_clear_bss 清零 KEY_FLAG(0x%04X)：0xA5 -> 0x%02X（期望 0x00）"

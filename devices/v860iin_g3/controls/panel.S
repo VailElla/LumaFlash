@@ -165,6 +165,8 @@ toggle:
     strb r2, [r4]
     cmp r3, #2
     bne edited
+    movs r2, #0
+    strb r2, [r4,#4]
     bl restore
 edited:
     pop {r3-r7,pc}
@@ -191,6 +193,7 @@ func load
     ldr r4, =state
     movs r2, #0
     str r2, [r4]
+    strb r2, [r4,#4]
     ldr r1, =backup
     strb r2, [r1]
     ldr r1, =record
@@ -221,6 +224,7 @@ clear_common:
     ldr r2, =state
     movs r1, #0
     str r1, [r2]
+    strb r1, [r2,#4]
     pop {r0,r1}
     mov lr, r1
     bx r0
@@ -248,16 +252,33 @@ restore:
     bx lr
 
 func receive
+    /* +4 is reset with the option state and excluded from the record.
+       Record only a directed E5 that passed the local slot check. */
+    ldr r3, =state
+    cmp r1, #0xb3
+    beq boundary
+    cmp r1, #0xb4
+    beq boundary
     cmp r1, #0xe5
     beq direct
     cmp r1, #0xb9
-    beq ordinary
+    beq fallback
     cmp r1, #0xc0
     bne check_manual
     /* The S HSS trailer updates the profile, not the just-read E5. */
     ldr r3, =state
     strb r2, [r3,#3]
+    cmp r2, #1
+    beq dispatch
+boundary:
+    strb r1, [r3,#4]
     b dispatch
+fallback:
+    ldrb r3, [r3,#4]
+    subs r3, #1
+    cmp r3, r0
+    beq ignore
+    b ordinary
 check_manual:
     cmp r1, #0xbc
     beq manual
@@ -296,7 +317,12 @@ direct:
     blo ignore
     cmp r5, #5
     bhi ignore
-    ldrb r3, [r4,#1]
+    ldrb r3, [r4,#4]
+    cmp r3, #0xb3
+    bne 1f
+    adds r3, r0, #1
+    strb r3, [r4,#4]
+1:  ldrb r3, [r4,#1]
     cmp r3, r5
     beq dispatch
     push {r0-r2,lr}

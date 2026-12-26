@@ -63,6 +63,12 @@ def _rx(spec):
     a.label("eff")
     a.ldr_lit(3, compact.NTTL_RAM_ADDR)
     a.strb_imm(2, 3, 5)
+    # Only B3 is odd. B4 and a new profile close the window. Repeated
+    # directed E5s leave it claimed, unframed E5s leave it idle.
+    a.ldrb_imm(1, 3, 7)
+    a.lsls(1, 1, 31)
+    a.lsrs(1, 1, 31)
+    a.strb_imm(1, 3, 7)
     a.ldrb_imm(3, 3)
     a.cmp_imm(2, 192)
     a.bcc("bls", "bounded")
