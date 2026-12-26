@@ -114,7 +114,9 @@ class Inventory(unittest.TestCase):
                     self.assertEqual(rule["compensation_groups"], int(fec[-1 if high else 0]))
                     meter = row["meter_" + suffix]
                     route = rule["input_route"]
-                    if "MI[9]" in meter:
+                    if meter.startswith("B6["):
+                        self.assertEqual(route, "shared" if "共用" in meter else "positions")
+                    elif "MI[9]" in meter:
                         self.assertEqual(route, "MI[9]")
                     elif meter in ("共用 1 项", "公共输入", "MI 共用 1 项", "MI 共享参考，比例模式另核"):
                         self.assertEqual(route, "shared")

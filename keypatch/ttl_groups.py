@@ -23,21 +23,24 @@ _GROUPS = "ABCDE"
 _HIGH_SHARED = _FOUR_THREE | {"tt350c", "v350c"}
 # The distinction here is the sampled packet layout, never the camera's meter.
 _SPLIT = {"x3n", "x3pron", "x2tn", "x2tn_z01", "xpro2n", "xpron"}
-_UNKNOWN_INPUT = catalog.V480 | {"tt685f", "tt685o", "v860iif", "v860iio"}
+_UNKNOWN_INPUT = {"tt685f", "tt685o", "v860iif", "v860iio"}
 _SHARED = frozenset("""
     tt350f tt350o tt350p tt350s v350f v350o v350s v1f v1o v1p v1s v1prof v1proo v1pros
     v860iiif v860iiio v860iiis x1tf x1to x1ts x2tf x2to x2tp x2ts x2ts_v1
     x3f x3l x3o x3prof x3proo xpro2f xpro2l xpro2o xpro2s xprof xproo xprop xpros
-    v100f v100o tt685s v860iis
+    v100f v100o tt685s v860iis v480f v480o
 """.split())
 
 
-def _input_route(did, high, component):
+def _input_route(did, high, component, mount):
     if did in ("x3s", "x3pros"):
         return "MI[9]"
     if did in _SHARED:
         return "shared"
-    if did in _UNKNOWN_INPUT or (did in catalog.X5 and not component):
+    if did in catalog.X5 and not component:
+        # Complete docked B6 packets. Detached modules use another path.
+        return "shared" if mount in ("F", "O", "L") else "positions"
+    if did in _UNKNOWN_INPUT:
         return "unverified"
     if high and (did in _HIGH_SHARED or component):
         return "A"
@@ -111,7 +114,7 @@ def limits(identity: dict, protocol: str, sync: str, *, mount=None, component_sh
         "mount": mount or identity["mount"], "component": component["id"] if component else None,
         "selectable": selectable, "effective": effective, "simultaneous": active,
         "compensation_groups": count if pending else active, "pending": pending,
-        "input_route": _input_route(did, high, component), "camera_channels": None,
+        "input_route": _input_route(did, high, component, mount), "camera_channels": None,
     }
 
 
