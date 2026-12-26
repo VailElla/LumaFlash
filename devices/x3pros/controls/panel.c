@@ -33,9 +33,11 @@ typedef struct {
     u8 touch, phase, message, reserved;
     s16 x,y;
     Reading draft, complete;
+    u16 draft_id, complete_id;
+    u8 setting[5];
 } Runtime;
 #define S ((volatile Runtime *)0x20183100u)
-_Static_assert(sizeof(Runtime) <= 160 && sizeof(Group) == 10, "RAM");
+_Static_assert(sizeof(Runtime) <= 160 && offsetof(Runtime, phase) == 15 && sizeof(Group) == 10, "RAM");
 #define MAGIC 0x33504f57u
 #define GROUP(i) (((volatile Group *)P->groups) + (i))
 #define CONFIG(i) B(P->config + (i))
@@ -204,8 +206,11 @@ u32 panel_queue(unsigned cmd, unsigned group, unsigned key, unsigned value) {
     return FN(P->queue,u32,unsigned,unsigned,unsigned,unsigned)(cmd,group,key,value);
 }
 
+static u16 identity(void) {
+    return CONFIG(36) | (CONFIG(37) << 8);
+}
 static int current(const volatile Reading *r) {
-    return r->profile && r->profile == TCM && r->linear == linear() &&
+    return S->draft_id == identity() && r->profile && r->profile == TCM && r->linear == linear() &&
            r->sync == B(P->tcm) && r->hss == !!B(P->hss);
 }
 static int eligible(unsigned i) {
@@ -225,7 +230,8 @@ static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
     start();
     volatile Reading *r = &S->draft;
     if (group == 80 && key == 0xb3) {
-        reset_measurements();
+        r->mask = S->phase = 0;
+        S->draft_id = identity();
         if (value > 1 || !TCM || (unsigned)lin != linear()) return;
         r->profile = TCM;
         r->sync = B(P->tcm);
@@ -269,13 +275,14 @@ static void done(void) {
     const volatile Reading *a = &S->draft;
     volatile Reading *b = &S->complete;
     if (TICKS-S->staged > 250 || !current(a)) return;
-    b->mask = 0;
-    b->profile = a->profile;
-    b->sync = a->sync;
-    b->linear = a->linear;
-    b->hss = a->hss;
     for (unsigned i=0; i<P->ttl; ++i)
         if ((a->mask & BIT(i)) && eligible(i) && a->fec[i] == GROUP(i)->fec) {
+            if (S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
+            S->complete_id = S->draft_id;
+            b->profile = a->profile;
+            S->setting[i] = a->sync;
+            b->linear = (b->linear & ~BIT(i)) | (a->linear << i);
+            b->hss = (b->hss & ~BIT(i)) | (a->hss << i);
             b->values[i] = a->values[i];
             b->fec[i] = a->fec[i];
             b->mask |= BIT(i);
@@ -285,7 +292,7 @@ void panel_fire(unsigned command) {
     int busy = B(P->busy);
     FN(P->short_tx,void,unsigned)(command);
     if (!busy && command == 0x19) done();
-    else reset_measurements();
+    else S->phase = 0;
 }
 void panel_fast(unsigned a, unsigned b) {
     FN(P->fast,void,unsigned,unsigned)(a,b);
@@ -300,13 +307,16 @@ void panel_take(unsigned i) {
     unsigned mask = r->mask;
     r->mask &= ~BIT(i);
     if (TCM) {
-        if (current(r) && (mask & BIT(i)) && (g->flags & 0xc0) == 0xc0 && r->fec[i] == g->fec) {
+        if ((mask & BIT(i)) && S->complete_id == identity() && r->profile == TCM &&
+            S->setting[i] == B(P->tcm) && ((r->linear >> i) & 1u) == linear() &&
+            ((r->hss >> i) & 1u) == !!B(P->hss) &&
+            (g->flags & 0xc0) == 0xc0 && r->fec[i] == g->fec) {
             /* The standard calibration reads the menu sync byte. Use
              * the completed shot's B3, even for camera-selected HSS.
              * Conversion is a pure native lookup with no I/O. */
             unsigned irq = enter();
             unsigned saved = B(P->tcm);
-            B(P->tcm) = r->hss;
+            B(P->tcm) = (r->hss >> i) & 1u;
             unsigned v = FN(P->conv,unsigned,unsigned,unsigned)(r->values[i],i);
             B(P->tcm) = saved;
             leave(irq);

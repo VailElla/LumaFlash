@@ -71,7 +71,8 @@ def trigger_parameters(did, layout):
     assert s.hotshoe_fire == layout.fire and s.id_ram == s.channel_ram + 1
     return dict(params, index=0x200000A2, block=0x20000022, block2=0x20000036, config=0,
                 channel=s.channel_ram, protocol=s.save_shadow_ram + 0x6f, shoot=0x20000059,
-                mute=s.tx_gate_ram, alt=0x2000005A, control=0x200000A7, preload=s.prearm_flag_ram,
+                mute=s.tx_gate_ram, alt=0x2000005A, control=0x200000A7 + (did == "x3c") - (did == "x3o"),
+                preload=s.prearm_flag_ram,
                 sync=0x200000A0 + {"x3c": 15, "x3o": 13}.get(did, 14))
 
 

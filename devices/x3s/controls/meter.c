@@ -1,11 +1,13 @@
 /* Separate the frame being prepared from a completed digital main flash.
  * The native conversion still owns the calibration and rounding rules. */
 #include "controls.h"
+#include <stddef.h>
 
 typedef struct {
     volatile u8 *protocol, *hss;
     volatile u32 *ticks;
     u32 standard_start, standard_end;
+    volatile u8 *channel, *id;
 } MeterBoard;
 
 typedef struct {
@@ -17,20 +19,25 @@ typedef struct {
     Reading draft, complete;
     u32 staged_at;
     u8 phase;
+    u16 draft_id, complete_id;
 } State;
 
 #define CFG ((const MeterBoard *)0x080f3a00u)
 #define STATE ((volatile State *)0x2005fda0u)
 #define MAGIC 0x324d4354u
 
-_Static_assert(sizeof(State) <= 48, "X3 metering RAM");
+_Static_assert(sizeof(State) <= 48 && offsetof(State, phase) == 36, "X3 metering RAM");
+
+static u16 identity(void) {
+    return *CFG->channel | (*CFG->id << 8);
+}
 
 static unsigned protocol(void) {
     return CFG->protocol && *CFG->protocol == 1;
 }
 
 static int current(const volatile Reading *r) {
-    return r->mode == protocol() && r->sync == !!*CFG->hss &&
+    return STATE->draft_id == identity() && r->mode == protocol() && r->sync == !!*CFG->hss &&
            r->tcm && r->tcm == IN_RAM(0x2000006bu);
 }
 
@@ -60,8 +67,7 @@ void x3m_observe(unsigned group, unsigned key, unsigned value, u32 origin) {
         d->mode = linear;
         d->sync = !!value;
         d->mask = 0;
-        if (STATE->complete.mode != d->mode || STATE->complete.sync != d->sync ||
-            STATE->complete.tcm != d->tcm) STATE->complete.mask = 0;
+        STATE->draft_id = identity();
         if (d->tcm && protocol() == (unsigned)linear) STATE->phase = 1;
         return;
     }
@@ -87,13 +93,17 @@ void x3m_done(void) {
     if (STATE->magic != MAGIC || pending != 2 || *CFG->ticks - STATE->staged_at > 250 ||
         !current(d)) return;
     volatile Reading *r = &STATE->complete;
-    r->mode = d->mode;
-    r->sync = d->sync;
-    r->tcm = d->tcm;
-    unsigned mask = 0;
+    unsigned mask = r->mask;
     for (unsigned i = 0; i < ttl_addresses(BOARD->metered); ++i) {
         const volatile Group *g = BOARD->group + i;
         if ((d->mask & (1u << i)) && g->mode == 1 && (g->flags >> 6) == 3 && d->fec[i] == g->fec) {
+            /* Changing the receiver or head invalidates a complete set.
+             * A new group does not change another group's sync/profile. */
+            if (STATE->complete_id != STATE->draft_id || r->tcm != d->tcm) mask = 0;
+            STATE->complete_id = STATE->draft_id;
+            r->tcm = d->tcm;
+            r->mode = (r->mode & ~(1u << i)) | (d->mode << i);
+            r->sync = (r->sync & ~(1u << i)) | (d->sync << i);
             r->values[i] = d->values[i];
             r->fec[i] = d->fec[i];
             mask |= 1u << i;
@@ -108,11 +118,11 @@ void x3m_cancel(void) {
 
 unsigned x3m_take(unsigned i) {
     volatile Reading *r = &STATE->complete;
-    if (i >= ttl_addresses(BOARD->metered) || STATE->magic != MAGIC || !current(r)) {
-        clear();
+    if (i >= ttl_addresses(BOARD->metered) || STATE->magic != MAGIC ||
+        !(r->mask & (1u << i)) || STATE->complete_id != identity() ||
+        !r->tcm || r->tcm != IN_RAM(0x2000006bu) ||
+        ((r->mode >> i) & 1u) != protocol() || ((r->sync >> i) & 1u) != !!*CFG->hss)
         return 256;  /* native invalid-reading sentinel */
-    }
-    if (!(r->mask & (1u << i))) return 256;
     r->mask &= ~(1u << i);
     const volatile Group *g = BOARD->group + i;
     return (g->flags >> 6) == 3 && g->fec == r->fec[i] ? r->values[i] : 256;

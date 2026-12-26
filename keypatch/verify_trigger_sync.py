@@ -193,24 +193,54 @@ def guards(did, image):
         normal, fast = (camera_frame(r, high) for high in (0, 1))
         initial = replay(r, normal, "late")
         assert initial["mask"] == 3
+        def completed():
+            return bytes(r.u.mem_read(r.cache, 15 if r.tx else 14))
+
+        last = completed()
+        # Exercise the real preflash and its separate input edge. It may
+        # use B4=1, never a main D5 or a new conversion reading.
+        if did in ("x3pron", "x3n", "x3c", "x3pro"):
+            pre = bytes.fromhex("b15002")
+        else:
+            pre = bytes.fromhex("b2500003")
+        r.feed(pre)
+        if r.tx:
+            r.tx.fire()
+        else:
+            r.call(r.fire, 0)
+        assert r.raw[-1] == bytes.fromhex("a950b401") and last == completed(), (did, r.raw)
         for phase in ("first", "start", "last", "late"):
             for address in (busy, channel):
                 saved = h._byte(r.u, address)
                 failed = replay(r, fast, phase, change=lambda r: h._put(r.u, address, saved ^ 1))
                 h._put(r.u, address, saved)
-                assert not failed["dispatch"], (did, phase, failed)
+                assert not failed["dispatch"] and last == completed(), (did, phase, failed)
                 assert replay(r, normal, "first")["frames"] == initial["frames"]
         for cancel in (bytes((0xB7, 0, 0xB8)), fast[:-1] + bytes((fast[-1] ^ 1,))):
             pending = replay(r, fast, "cancel")
-            assert not pending["dispatch"]
+            assert not pending["dispatch"] and last == completed()
             r.feed(cancel)
             r.raw.clear()
             if r.tx:
                 r.tx.fire()
             else:
                 r.call(r.fire, 0)
-            assert not r.raw and not h._byte(r.u, preload), (did, cancel, r.raw)
+            assert not r.raw and not h._byte(r.u, preload) and last == completed(), (did, cancel, r.raw)
             assert replay(r, normal, "late")["frames"] == initial["frames"]
+
+        # A alone fires an HSS main. The last B reading is still a
+        # normal-sync shot. A new context must not relabel it as HSS.
+        second = r.tx.native.g_groups + 10 if r.tx else r.s.grp_ram + 6
+        h._put(r.u, second, 0)
+        changed = replay(r, camera_frame(r, 1, b="M"), "start")
+        assert changed["mask"] == 3 and changed["values"][1] == initial["values"][1], changed
+        assert h._byte(r.u, r.cache + (13 if r.tx else 11)) == 1
+        h._put(r.u, second, 1)
+        h._put(r.u, channel + 1, h._byte(r.u, channel + 1) ^ 1)
+        h._put(r.u, second - (10 if r.tx else 6), 0)
+        # Only B receives a measurement from the new radio pair.
+        moved = replay(r, camera_frame(r, 0, a="M"), "last")
+        assert moved["mask"] == 2, moved
 
 
 class TriggerSync(unittest.TestCase):

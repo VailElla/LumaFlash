@@ -270,7 +270,7 @@ def _regions(spec, image, installed):
     hss = {"x3c": 15, "x3o": 13}.get(spec.device_id, 14)
     params = struct.pack(
         "<8I", spec.save_shadow_ram + 0x6F if direct else 0, 0x200000A0 + hss,
-        0x2000030C if short else 0x20000310, 0x08013200, 0x08013600, 0, 0, 0,
+        0x2000030C if short else 0x20000310, 0x08013200, 0x08013600, spec.channel_ram, spec.id_ram, 0,
     )
     control = params + meter.CODE
     if meter.START != 0x080F3A20 or len(control) > 0x600:
