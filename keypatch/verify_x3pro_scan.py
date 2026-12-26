@@ -143,7 +143,8 @@ class ScanTest(unittest.TestCase):
                     legacy, _ = device.apply(stock, 0xD798, options={"mode": "id99"})
                     self.assertEqual(run_scan(device, legacy, reverse), expected)
 
-    def test_silent_and_two_tails(self):
+    def test_silent_and_trim_boundaries(self):
+        one_tail = (b"\x7f" * 4 + bytes(28)) * (32 * 100)
         row = b"\x7f" * 4 + bytes(24) + b"\x80" * 4
         raw = (row + row[::-1] + bytes(64)) * 800
         expected = X3_PRO.scan(raw)
@@ -152,6 +153,7 @@ class ScanTest(unittest.TestCase):
             with self.subTest(model=device.SPEC.model):
                 patched, _ = device.apply(original(device), 0xD798)
                 self.assertEqual(run_scan(device, patched, raw), expected)
+                self.assertEqual(run_scan(device, patched, one_tail), expected)
 
     def test_cancel_and_restart(self):
         raw = bytes(range(256)) * 400
@@ -162,7 +164,7 @@ class ScanTest(unittest.TestCase):
             with self.subTest(model=device.SPEC.model):
                 patched, _ = device.apply(original(device), 0xD798)
                 self.assertEqual(
-                    run_scan(device, patched, raw, cancellations=(0, 101, 3199)),
+                    run_scan(device, patched, raw, cancellations=(0, 1, 101, 3199)),
                     expected,
                 )
 

@@ -230,6 +230,10 @@ class ScanAlgorithm(unittest.TestCase):
                         profile.score_round(bytes([x]) * n), 75 - int(signed / 2)
                     )
 
+                # Symmetric tails can mask trimming one too few from each end.
+                one_tail = b"\x7f" * trim + bytes(n - trim)
+                self.assertEqual(profile.score_round(one_tail), 75)
+
                 # The ninth (Pro: fifth) outlier survives trimming on its side.
                 kept = n - 2 * trim
                 tails = b"\x7f" * trim + b"\x80" * trim
@@ -333,6 +337,7 @@ class ChannelScan(unittest.TestCase):
         # No variation, plus both extremes of the raw byte range. This
         # deliberately tests ties within and across both channel banks.
         empty = bytes(32 * 81 * 64)
+        one_tail = (b"\x7f" * 8 + bytes(56)) * (32 * 81)
         quiet = X3.scan(empty)
         self.assertEqual(quiet, ((32, 31, 30, 29, 28, 16, 15, 14), (75,) * 32))
         raw = bytearray()
@@ -351,6 +356,7 @@ class ChannelScan(unittest.TestCase):
             with self.subTest(device=d):
                 _, after = images(d)
                 self.assertEqual(scan(d, after, empty, 0xFFFFFFFF), quiet)
+                self.assertEqual(scan(d, after, one_tail), quiet)
                 self.assertEqual(scan(d, after, asc), expected)
                 self.assertEqual(scan(d, after, rev, 77), expected)
 
