@@ -393,11 +393,14 @@ def receiver_rows(rows, image):
         packets = [bytes.fromhex(f) for f in r["frames"]]
         profile = {"s": 3, "c": 1, "n": 2, "f": 5, "o": 4, "l": 7}[r["device"][-1]]
         for g, address in zip("AB", (10, 11)):
-            if r[g] == "OFF":
-                continue
+            # ONE assumes the prior setting has already reached the lamp.
+            # Preserve the actual OFF sentinel when B1 only refreshes M.
+            off = r[g] == "OFF"
             ttl = r[g] == "TTL"
             for standard in (False, True):
-                rx = h._Receiver(image, ttl=ttl, group=address, brand_id=profile, trace_hss=bool(r["high"]))
+                rx = h._Receiver(image, ttl=ttl, group=address, brand_id=profile,
+                                 power=255 if off else 30, trace_hss=bool(r["high"]),
+                                 trace_regular=not r["high"])
                 if standard:
                     h._put(rx.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
                 for p in packets[:-1]:
@@ -407,13 +410,21 @@ def receiver_rows(rows, image):
                 length = rx.length
                 assert length == (1 if packets[-1] == b"\xd5" else 4), (r, g, standard, length)
                 width = int.from_bytes(rx.u.mem_read(0x2000004E, 2), "little")
-                expected = "HSS" if r["high"] else "REG"
-                assert rx.feed(packets[-1]) == expected and rx.branches == [expected], (r, g, rx.state())
-                assert len(rx.calls) == 1, (r, g, rx.calls)
+                assert (rx.state()[1] & 3) == int(not ttl), (r, g, rx.state())
+                expected = None if off else "HSS" if r["high"] else "REG"
+                assert rx.feed(packets[-1]) == expected, (r, g, rx.state())
+                assert rx.branches == ([] if off else [expected]), (r, g, rx.state())
+                if not off:
+                    assert len(rx.calls) == 1, (r, g, rx.calls)
                 if r["high"]:
-                    assert rx.enabled == [1, 0] and rx.compares and all(rx.compares)
-                elif ttl:
-                    assert width > 0
+                    assert rx.enabled == ([] if off else [1, 0]), (r, g, rx.enabled)
+                    assert off or (rx.compares and all(rx.compares))
+                else:
+                    assert rx.gates == ([] if off else [True,False]), (r, g, rx.gates)
+                    if ttl:
+                        assert width > 0
+                if off:
+                    assert h._byte(rx.u, h.ad.RAM_M_POWER)==255
                 yield dict(device=r["device"], A=r["A"], B=r["B"], linear=r["linear"], high=r["high"],
                            group=g, standard_only=standard, source=value, length=length, trigger=expected,
                            output=rx.compares[:2] if r["high"] else width if ttl else None)

@@ -93,6 +93,9 @@ class Camera(Body):
         )
         put(u, self.mode, 0x10 * high)
         u.mem_write(self.mode + 1, bytes([2] * self.first + [a, b, 2, 2]))
+        # The S refresh helper reads the enable array separately from MODE.
+        # A zero-filled array would force manual even for the active TTL row.
+        u.mem_write(R + 0xB3C + 2*self.r, bytes([0] * self.first + [a != 2, b != 2, 0, 0]))
         u.mem_write(self.levels, bytes([20] * self.first + [30, 54, 44, 62]))
         put(u, PIN, 0, 4)
 
@@ -181,7 +184,7 @@ class Digital(unittest.TestCase):
                 with self.subTest(model=d, slot=i):
                     rows = list(series(d, i, im))
                     check_order(rows, compare=("frames",))
-                    self.assertEqual(len(list(check_receivers(rows))), 80)
+                    self.assertEqual(len(list(check_receivers(rows))), 96)
 
     def test_cancel_and_recovery(self):
         for d in SITES:

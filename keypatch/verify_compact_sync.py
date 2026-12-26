@@ -203,7 +203,7 @@ class CompactSync(unittest.TestCase):
                 rows = list(matrix(did, image))
                 check(rows)
                 guards(did, image)
-                self.assertEqual(len(list(sync.check_receivers(rows))), 80)
+                self.assertEqual(len(list(sync.check_receivers(rows))), 96)
 
 
 if __name__ == "__main__":
