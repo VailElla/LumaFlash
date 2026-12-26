@@ -2,7 +2,7 @@
 
 import unittest
 
-from verify_segment_avr import NVM
+from verify_segment_avr import NVM, Shoe
 from verify_x1t_avr import RADIO, Bench, panel
 from verify_x1t_panel import PROFILES, R0, R1, Controller
 
@@ -19,7 +19,7 @@ def arm(d, mem):
         b.skip(u)
 
     b.hook(b.field("read"), read)
-    b.hook(b.field("write"), write)
+    b.hook(b.field("reset"), write)
     b.call(0xA334 if d == "x1tf" else 0xA724)
 
     def save():
@@ -163,6 +163,81 @@ class Groups(unittest.TestCase):
         self.setrow(3, (1, 6, 18, 18))
         self.offset(False)
         self.assertEqual(self.rows()[2], (1, 6, 18, 18))
+
+    def test_mode_key_cancels_parked_ttl(self):
+        # Both native MODE handlers fetch the selected row, cycle its
+        # mode and store it. No intermediate poll or save is required.
+        for start, end in ((0x71F8, 0x725A), (0x728A, 0x72E8)):
+            for position in (4, 5):
+                with self.subTest(start=start, position=position):
+                    self.start("x1tn")
+                    self.setrow(2, (0, 6, 12, 12))
+                    for _ in range(position - 3):
+                        self.offset(True)
+                    b = self.b
+                    b.u.sram[0x2656:0x2658] = bytes([position, 0])
+                    self.assertEqual(self.rows()[position - 1][0], 6)
+                    for mode in (1, 6):
+                        b.run(start, end)
+                        self.assertEqual(self.rows()[position - 1][0], mode)
+                    self.save()
+                    self.boot("x1tn")
+                    for _ in range(position - 3):
+                        self.offset(False)
+                    self.assertEqual(self.rows()[2], (6, 6, 12, 12))
+
+    def test_hidden_range_change(self):
+        for d in (*RADIO, *PROFILES):
+            for low in (True, False):
+                for three in (True, False):
+                    with self.subTest(d=d, low=low, three=three):
+                        self.start(d)
+                        b = self.b
+                        item = b.first + (1 if low else 2)
+                        up, down = (False, True) if d in RADIO else ("inc", "dec")
+                        unit = 8 if d == "x1tc" else 6
+                        b.edit(item, up)
+                        old = 10 * unit if low else 254
+                        bounded = 7 * unit if low else 0
+                        row = 4 if three else 0
+                        self.setrow(row, (1, 0, old, old))
+                        if three:
+                            self.width(True)
+                        else:
+                            self.offset(False)
+                        b.edit(item, down)
+                        b.edit(item, up)
+                        self.save()
+                        self.boot(d)
+                        if three:
+                            self.width(False)
+                        else:
+                            self.offset(True)
+                        self.assertEqual(self.rows()[row], (1, 0, bounded, bounded))
+
+    def test_foreground_resends_equal_values_after_shift(self):
+        for d in RADIO:
+            for ar in (False, True):
+                with self.subTest(d=d, ar=ar):
+                    shoe = Shoe(d, ar, True)
+                    b = shoe.q
+                    b.edit(7 if d == "x1tn" else 6)
+                    # A through F have identical M levels. Only the
+                    # destination changes between successive native polls.
+                    for addr, value in ((shoe.mode, 1), (shoe.power, 3 * b.unit)):
+                        shoe.mem[addr : addr + 5] = bytes([value] * 5)
+                    b.edit(b.first - 1)
+                    shoe.mem[shoe.mode + 4] = 1
+                    shoe.mem[shoe.power + 4] = 3 * b.unit
+                    for offset in (1, 0, 1, 0):
+                        if offset != shoe.mem[b.e["gr_ram"]]:
+                            b.edit(b.first - 1, not offset)
+                        b.frames.clear()
+                        b.run(*shoe.poll)
+                        self.assertEqual(
+                            [(g, p) for _, g, k, p in b.frames if k == 0xBC],
+                            [(n + 10 + offset, 30) for n in range(5)],
+                        )
 
     def test_all_offsets(self):
         for d in RADIO:

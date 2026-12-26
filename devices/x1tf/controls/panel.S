@@ -152,34 +152,53 @@ toggle:
 2:  add sp,#28
     pop {r3-r7,pc}
 clamp_rows:
-    push {r4,r5,lr}
-    /* Manual A-E use six UI ticks per stop, independent of the Multi
-     * row at index zero. Neither TTL nor disabled rows are edited. */
+    push {r4-r7,lr}
+    /* Index zero below is the displaced A/F record, never native Multi.
+     * The three-row page stores D/E modes separately from their powers. */
     bl limits
-    ldr r0,cfg_early_modes
+    ldr r6,cfg_spare
+    ldr r7,cfg_early_width
+    ldrb r7,[r7]
     movs r2,#5
-4:  ldrb r1,[r0,r2]
+4:  ldr r0,cfg_early_modes
+    cmp r2,#0
+    beq displaced
+    ldrb r1,[r0,r2]
+    adds r0,#12
+    cmp r7,#3
+    bne check_mode
+    cmp r2,#4
+    blo check_mode
+    ldrb r1,[r6,r2]
+    b check_mode
+displaced:
+    ldrb r1,[r6]
+    adds r0,r6,#2
+check_mode:
     cmp r1,#1
     bne 5f
-    adds r0,#12
     ldrb r1,[r0,r2]
     cmp r1,#254
     bne 6f
     lsls r5,r4,#29
-    bmi 7f
+    bmi 5f
     movs r1,#0
     b 8f
 6:  cmp r1,#60
-    bhi 7f
+    bhi 5f
     cmp r1,r3
-    bls 7f
+    bls 5f
     mov r1,r3
 8:  strb r1,[r0,r2]
-7:  subs r0,#12
+    adds r0,#1
+    cmp r2,#0
+    beq 9f
+    adds r0,#5
+9:  strb r1,[r0,r2]
 5:  subs r2,#1
-    bne 4b
+    bhs 4b
     bl invalidate
-    pop {r4,r5,pc}
+    pop {r4-r7,pc}
 /* The change-only sender keeps five external group bytes immediately
  * below its radio buffer. Invalidate only these entries. */
 invalidate:
@@ -194,6 +213,7 @@ invalidate:
     bx lr
 field early_state
 field early_modes
+field early_width
 field draw
 field set
 field index
@@ -318,14 +338,13 @@ to_f:
     bne edited
     movs r7,#4
 1:  ldrb r0,[r5]
-    ldrb r1,[r5,#1]
-    strb r1,[r5]
-    ldrb r1,[r5,#2]
-    strb r1,[r5,#1]
-    ldrb r1,[r5,#3]
-    strb r1,[r5,#2]
-    ldrb r1,[r5,#4]
-    strb r1,[r5,#3]
+    movs r2,#0
+2:  adds r3,r2,#1
+    ldrb r1,[r5,r3]
+    strb r1,[r5,r2]
+    adds r2,#1
+    cmp r2,#4
+    blo 2b
     ldrb r1,[r6]
     strb r1,[r5,#4]
     strb r0,[r6]
@@ -337,14 +356,13 @@ to_f:
 to_a:
     movs r7,#4
 1:  ldrb r0,[r5,#4]
-    ldrb r1,[r5,#3]
-    strb r1,[r5,#4]
-    ldrb r1,[r5,#2]
-    strb r1,[r5,#3]
-    ldrb r1,[r5,#1]
-    strb r1,[r5,#2]
-    ldrb r1,[r5]
-    strb r1,[r5,#1]
+    movs r2,#4
+2:  subs r2,#1
+    ldrb r1,[r5,r2]
+    adds r3,r2,#1
+    strb r1,[r5,r3]
+    cmp r2,#0
+    bne 2b
     ldrb r1,[r6]
     strb r1,[r5]
     strb r0,[r6]
@@ -384,7 +402,7 @@ bank_save:
     beq 3f
     mov r0,r4
     adds r0,#56
-    ldr r7,cfg_write
+    ldr r7,cfg_reset
     blx r7
 3:  adds r4,#1
     cmp r4,#8
@@ -425,7 +443,6 @@ field external
 field spare
 field group
 field read
-field write
 field group_idx
 
 field max
