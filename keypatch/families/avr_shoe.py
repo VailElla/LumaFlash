@@ -225,16 +225,16 @@ def connect(a, ops, rom, spec, mask, state):
     emit(v._avr_ret())
 
 
-# C: ordinary A, individual A-E, manual. Other mounts: normal and HSS.
+# C: ordinary A, individual A-E, manual, Multi. Other mounts: normal and HSS.
 PREP = {
-    "ad360iic": (0xE5FA, 0xE682, 0xE6FA),
+    "ad360iic": (0xE5FA, 0xE682, 0xE6FA, 0xE878),
     "ad360iin": (0xCA0E, 0xCB62),
-    "v860iic": (0x10650, 0x106D8, 0x10750),
+    "v860iic": (0x10650, 0x106D8, 0x10750, 0x108CE),
     "v860iin": (0xEA0E, 0xEB62),
     "v860iis": (0xF4D2, 0xF756),
     "v860iif": (0x118C6, 0x11C54),
     "v860iio": (0x10408, 0x1083C),
-    "tt685c": (0x10676, 0x106FE, 0x10776),
+    "tt685c": (0x10676, 0x106FE, 0x10776, 0x108F4),
     "tt685n": (0xEA2C, 0xEB80),
     "tt685s": (0xF010, 0xF294),
     "tt685f": (0x113F4, 0x11782),
@@ -247,6 +247,25 @@ MAIN = {
     "tt685f": (0xEC0E, 0x98F0),
     "tt685o": (0xCB78, 0x9574),
 }
+
+
+def _camera_multi(a, ops, rom, pc, tx):
+    # The three banks (all, A/B and A/B/C) converge on the same native
+    # BE/BF calculator. Execute it after B1 so the camera duration cap is
+    # final before ANY addressed B4. Keep the original BD and B4 loops.
+    rate = pc + 0x8C
+    send = v._avr_rcall(pc + 6, tx)
+    if rom[pc + 4 : pc + 8] != v._avr_ldi(24, 80) + send:
+        raise ValueError("G1 C Multi send changed")
+    for at in (pc + 0x26, pc + 0x58):
+        if rom[at : at + 2] != v._avr_rjmp(at, rate):
+            raise ValueError("G1 C Multi count tail changed")
+        ops[at] = v._avr_ret()
+    at = rate - 2
+    if rom[at:rate] != v._avr_rcall(at, tx):
+        raise ValueError("G1 C Multi final B4 changed")
+    ops[at] = v._avr_rjmp(at, tx)
+    a.emit(rom[pc : pc + 6] + v._avr_call(tx) + v._avr_call(rate) + v._avr_jmp(pc + 8))
 
 
 def digital(a, ops, rom, spec, state):
@@ -262,6 +281,7 @@ def digital(a, ops, rom, spec, state):
                 head.startswith(b"\x80\x91"),
                 head.startswith(v._avr_push(16) + v._avr_push(17)),
                 head.startswith(v._avr_ldi(20, 1) + v._avr_ldi(22, 0xB1)),
+                head.startswith(v._avr_ldi(20, 2) + v._avr_ldi(22, 0xB1)),
             )[i]
         else:
             expected = (
@@ -282,9 +302,24 @@ def digital(a, ops, rom, spec, state):
         a.rcall(f"prepare_{i}")
         emit(v._avr_pop(24) + v._avr_sts(port, 24) + v._avr_ret())
         a.label(f"prepare_{i}")
-        emit(head[:n] + v._avr_jmp(pc + n))
+        if i == 3:
+            _camera_multi(a, ops, rom, pc, PREP[d][0] - 0x7A)
+        else:
+            emit(head[:n] + v._avr_jmp(pc + n))
     if d in MAIN:
         pc, main = MAIN[d]
+        # The Multi path in this ISR synthesizes 0A, then calls the
+        # normal settings and preparation loops. Test the old stamp
+        # before either call. The latter would otherwise rearm itself.
+        refresh = v._avr_call(shoot_avr._REFRESH[d][0])
+        if rom[pc - 8 : pc] != refresh + v._avr_call(PREP[d][0]):
+            raise ValueError("Unknown G1 Multi edge calls")
+        ops[pc - 8] = v._avr_jmp(a.pc)
+        emit(v._avr_lds(24, hold) + v._avr_and(24, 24))
+        a.breq("multi_setup")
+        emit(v._avr_jmp(pc))
+        a.label("multi_setup")
+        emit(v._avr_ldi(24, 3) + refresh + v._avr_jmp(pc - 4))
         if rom[pc : pc + 4] != v._avr_call(main):
             raise ValueError("Unknown G1 digital M call")
         ops[pc] = v._avr_call(a.pc)
