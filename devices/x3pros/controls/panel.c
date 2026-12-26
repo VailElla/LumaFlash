@@ -2,6 +2,7 @@
  * manufacturer control flow still owns camera and radio I/O. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/x3_round.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
@@ -222,11 +223,7 @@ static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
     if (!lin && (from < P->receiver || from >= P->receiver + 0xc00)) return;
     /* Camera-only marker for the interrupt dispatcher. This also runs
      * in M mode and with conversion disabled. */
-    if (group == 80) {
-        if (key == 0xb3) B(0x201831a1u) = 1;
-        if (key == 0xb4 && B(0x201831a1u) == 1)
-            B(0x201831a1u) = value == 2 ? 2 : 0;
-    }
+    x3_marker((volatile u8 *)0x201831a1u, group, key, value);
     start();
     volatile Reading *r = &S->draft;
     if (group == 80 && key == 0xb3) {

@@ -2,6 +2,7 @@
  * The native conversion still owns the calibration and rounding rules. */
 #include "controls.h"
 #include <stddef.h>
+#include "../../shared/x3_round.h"
 
 typedef struct {
     volatile u8 *protocol, *hss;
@@ -54,11 +55,7 @@ void x3m_observe(unsigned group, unsigned key, unsigned value, u32 origin) {
     if (!linear && (origin < CFG->standard_start || origin >= CFG->standard_end)) return;
     /* Camera-only marker for the interrupt dispatcher. This also runs
      * in M mode and with conversion disabled. */
-    if (group == 80) {
-        if (key == 0xb3) IN_RAM(0x2005fc61u) = 1;
-        if (key == 0xb4 && IN_RAM(0x2005fc61u) == 1)
-            IN_RAM(0x2005fc61u) = value == 2 ? 2 : 0;
-    }
+    x3_marker((volatile u8 *)0x2005fc61u, group, key, value);
     volatile Reading *d = &STATE->draft;
     if (group == 0x50 && key == 0xb3) {
         if (STATE->magic != MAGIC) clear();

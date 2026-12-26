@@ -60,6 +60,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
+    marker = HERE.parents[1] / "shared/x3_round.h"
+    if not marker.is_file():
+        raise FileNotFoundError(marker)
     modules = (
         ("x3_detail_code.py", "detail.c", 0x080F5120, "x3d_", "x3d_cards"),
         ("x3_meter_code.py", "meter.c", 0x080F3A20, "x3m_", "x3m_done"),
