@@ -277,6 +277,16 @@ def install(spec, head, patches, options, rom, checking=False):
             body += bytes([idx, 0x32])
         body += t_bl(addr + len(body), loc["render"]) + b"\x10\xbd"
         expect(addr, data(addr, len(body)), body, "Draw XPro columns")
+    # The old column loop is now unreachable. Keep both literal pointers
+    # at +84/+88 for firmware identification and for all adjacent renderers.
+    from .trigger_sync import _T1Asm, bracket
+
+    a = _T1Asm(draw + 12)
+    bracket(a, patches, did)
+    sync, _ = a.finish()
+    if len(sync) > 72 or data(draw + 82, 2) != b"\xff\xbd":
+        raise ValueError("XPro camera wrapper exceeds retired glyph loop")
+    expect(draw + 12, data(draw + 12, len(sync)), sync, "XPro camera wrapper")
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "send")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)
     wrap(spec.xpro_cfn_ccw_max_addr if raw_p else down)

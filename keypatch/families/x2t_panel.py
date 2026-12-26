@@ -51,10 +51,11 @@ def state(spec):
 
 
 def buttons(native_ttl, floor, boost):
-    return int(native_ttl) | (2 if floor > 80 else 0) | (4 if boost else 0)
+    return 8 | int(native_ttl) | (2 if floor > 80 else 0) | (4 if boost else 0)
 
 
 def install(spec, preset, patches, build, floor):
+    from .trigger_contact import X2T, dispatch
     from .trigger_cm0_m4 import _t_bl, _t_b_w
 
     did = spec.device_id
@@ -70,6 +71,7 @@ def install(spec, preset, patches, build, floor):
     mode_site, mode_key = (0x08000000 + off for off in MODE_KEYS[did])
     if offset[100] + 64 != offset[4]:
         raise ValueError("Unexpected D3/D6/D1 arrays")
+    site, digital, end, bounce, shot = X2T[did]
     fields = [
         state(spec), settings, spec.x2t_state_base, spec.x2t_page2_addr, spec.x2t_cursor_addr,
         spec.x2t_fb_addr, spec.x2t_draw_glyph, main, spec.x2t_cfn_draw_fn,
@@ -77,8 +79,12 @@ def install(spec, preset, patches, build, floor):
         offset[20], offset[100], spec.x2t_a9_fn, build, floor, spec.x2t_cfn_orig_count,
         {"g0": 0, "f0": 1, "m4": 2}[chip], groups, 3 if spec.x2t_is_9step else 2,
         13 if did == "x2tp" else 15, mode_key,
+        spec.x2t_ram_base + bounce, spec.x2t_ram_base + shot,
+        {"m4": 0x40010c08,"g0": 0x50000410,"f0": 0x48000410}[chip],
+        (33 if did == "x2tn" else spec.x2t_page2_addr + 1 - spec.x2t_state_base)
+        | (int(did in ("x2tf", "x2to")) << 16),
     ]
-    table = struct.pack("<28I", *fields)
+    table = struct.pack("<32I", *fields)
     old_end = spec.base + (spec.payload_size if spec.container_builtin else spec.image_size)
     if not (old_end <= PROFILE and PROFILE + len(table) <= START and START + len(CODE) <= HELPERS
             and LIMIT + 0x800 <= pages and PROFILE + 128 == START):
@@ -138,6 +144,16 @@ def install(spec, preset, patches, build, floor):
         a.ldrb_imm(3, 3)
         a.pop(0x100)
 
+    from .trigger_sync import bracket, preserve_pending_pb2
+
+    dispatch(a,patches,did,ENTRIES["panel_shoe"],site,digital,end)
+    if did == "x2ts":
+        preserve_pending_pb2(a, patches)
+    pa5 = {"x2tc": (0xA32C,0xA360,0xA33E), "x2tc_v1": (0x804C,0x807C,0x805E),
+           "x2tc_z01": (0x8446,0x845C,0x8420)}
+    if did in pa5:
+        dispatch(a, patches, did + " PA5", ENTRIES["panel_aux"], *pa5[did])
+    bracket(a, patches, spec.device_id,state(spec)+1)
     helpers = a.finish()[0]
     if HELPERS + len(helpers) > LIMIT:
         raise ValueError("X2T stubs overflow")

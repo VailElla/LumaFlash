@@ -16,12 +16,14 @@ struct Profile {
     u32 ram, config, selection, page2, cursor, frame, glyph, main, menu;
     u32 saved, record, pack, unlock, erase, program, lock, pages;
     u32 zoom, light, send, build, floor, key_index, chip, ttl_groups, thirds, supplement, mode;
+    u32 bounce, shot, pin;
+    u16 mode_offset, repeat;
 };
 #define P ((const struct Profile *)0x08018800)
 _Static_assert(sizeof(*P) <= 128, "Profile crosses first instruction");
 
 enum { TTL, M, OFF };
-enum { READY = 0x3d };
+enum { READY = 0x3d, PIN = 8 };
 enum { SIX, THREE, WIDE };
 enum { G0, F0, M4 };
 enum { A = 10, D = 13, F = 15 };
@@ -60,6 +62,7 @@ struct State {
     u8 editing, pending, status, last;
     u16 hold;
     u8 browsing, stop;
+    u8 cycle;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
@@ -122,7 +125,7 @@ void panel_factory(volatile u8 *dst) {
 void panel_boot(void) {
     const volatile u8 *p = (const volatile u8 *)P->saved;
     int known = p[0] == 0x55 && p[1] == 0xaa && p[168] == 0xad &&
-                p[170] <= 7 && p[171] == preference_check(p[170]);
+                p[170] <= 15 && p[171] == preference_check(p[170]);
     init(known ? p[170] : 0);
     if (!known && GROUP != WIDE) MODE(F) = OFF;
     /* Boot validation can replace an unrecognised 0xff with a bright
@@ -213,10 +216,39 @@ unsigned panel_step(unsigned down, unsigned p) {
 /* Called from the property sender *before* the normal radio driver.
  * Never turn OFF or an invalid command into an in-range bright pulse. */
 unsigned panel_value(unsigned group, unsigned key, unsigned val) {
+    if (P->repeat && group == 80) {
+        if (key == 0xb3) S->cycle = 1;
+        if (key == 0xb4 && S->cycle == 1) S->cycle = val == 2 ? 2 : 3;
+    }
     if (key == 0xbc && val != NONE) {
         if (!allowed(val) || (group < 16 && (S->hold & BIT(group)))) return NONE;
     }
     return val;
+}
+/* PB2, not the cable input. Preserve the digital fork in the default
+ * mode. F/O can otherwise fire the same preparation twice after SHOT is
+ * cleared. Preflash has its own event, independent of a committed main. */
+unsigned panel_aux(unsigned digital) {
+    return flags() & PIN ? 2 : digital == 1;
+}
+unsigned panel_shoe(unsigned digital) {
+    if (!(flags() & PIN)) {
+        if (digital != 1) return 0;
+        if (P->repeat && (B(P->shot) & 15) != 8 && !(W(P->pin) & 4)) {
+            if (S->cycle == 3) return 2;
+            if (S->cycle == 2) S->cycle = 3;
+        }
+        return 1;
+    }
+    if (W(P->pin) & 4 || B(P->bounce) || CFG(9) || (B(P->shot) & 16)
+        || (B(P->selection + P->mode_offset) & 3) == 2) return 2;
+    unsigned active = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!visible(i, GROUP) || MODE(i) == OFF) continue;
+        if (MODE(i) != M || !allowed(POWER(i)) || (S->hold & BIT(i))) return 2;
+        active = 1;
+    }
+    return active ? 0 : 2;
 }
 /* N/S/O/P prepare only their native A-E (P: A-C) rows. Send the
  * remaining visible M/OFF rows once when the user selects All-Shoot.
@@ -280,7 +312,7 @@ static void text(unsigned line, unsigned x, const char *s) {
 }
 static unsigned setting(unsigned cursor) {
     unsigned j = LOAD_KEY + 1;
-    for (unsigned mask = 1; mask <= OD; mask <<= 1)
+    for (unsigned mask = 1; mask <= PIN; mask <<= 1)
         if ((P->build & mask) && j++ == cursor) return mask;
     return 0;
 }
@@ -354,14 +386,15 @@ void panel_menu(void) {
     }
     fill((volatile u8 *)P->frame, 1280, 0);
     unsigned value = S->editing == cur && IN_EDIT ? S->draft : flags();
-    unsigned row = 7;
-    for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 3; idx++) {
+    int row = 7;
+    for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 4; idx++) {
         unsigned mask = setting(idx);
         if (!mask) break;
         if (idx == cur) text(row, 2, ">");
-        text(row, 16, mask == LINEAR ? "TTL TX" : mask == LOW ? "LOW" : "OD");
+        text(row, 16, mask == LINEAR ? "TTL TX" : mask == LOW ? "LOW" : mask == OD ? "OD" : "PIN");
         text(row, 95, mask == LINEAR ? (value & mask ? "LIN" : "STD") : value & mask ? "ON" : "OFF");
         row -= 2;
     }
-    text(1, 16, IN_EDIT ? "SET OK" : "TX");
+    if (row >= 1) text(1, 16, IN_EDIT ? "SET OK" : "TX");
+    else if (IN_EDIT) text(1, 132, "SET");
 }

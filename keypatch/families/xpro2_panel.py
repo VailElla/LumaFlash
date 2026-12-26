@@ -179,7 +179,7 @@ def install(spec, patches, linear, floor, boost):
         spec.xpro_ch_addr + 4,
         0 if c else R + scratch,
         LIMIT - 20,
-        R + XPRO2[name][3],
+        XPRO2[name][3] | ({"xpro2f": 0x228, "xpro2n": 0x21B}.get(name, sync) << 16),
     ]
     table = struct.pack("<32I", *items)
     callers = struct.pack("<5I", *(shutter + [0] * (5 - len(shutter))))
@@ -337,7 +337,38 @@ def install(spec, patches, linear, floor, boost):
     a.emit16(0x9903)  # D5 caller LR
     a.bl(controls["panel_fire"])
     a.pop(0x101)
+    if name in ("xpro2n", "xpro2l"):
+        site, fast = (0x56C0, 0x121FC) if name == "xpro2n" else (0x10A48, 0x11DEC)
+        addr = F + site
+        patches.append(
+            (
+                addr,
+                _t_bl(addr, F + fast),
+                _t_bl(addr, a.pc()),
+                "XPro II preloaded camera main",
+            )
+        )
+        a.push(0x110)
+        a.bl(F + fast)
+        a.bl(controls["panel_fast"])
+        a.pop(0x110)
     shoe(a, patches, name, controls["panel_shoe"], *XPRO2[name][:3])
+    from .trigger_sync import bracket
+
+    if c:
+        # PC4 is an independent high-speed edge on this mount.
+        pc = F + 0xAD6A
+        patches.append((pc, _t_bl(pc, F + 0xF380), _t_bl(pc, a.pc()), "XPro II C PC4"))
+        a.ldr_lit(1, cfg + 7)
+        a.ldrb_imm(1, 1)
+        a.cmp_imm(1, 1)
+        a.bcc("beq", "ignore_pc4")
+        a.push(0x110)
+        a.bl(F + 0xF380)
+        a.pop(0x110)
+        a.label("ignore_pc4")
+        a.bx_lr()
+    bracket(a, patches, name, cfg + 7)
     stubs = a.finish()[0]
     if HELPERS + len(stubs) > LIMIT - 20:
         raise ValueError("XPro II helper region full")

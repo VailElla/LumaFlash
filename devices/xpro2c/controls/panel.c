@@ -59,6 +59,7 @@ struct State {
     struct Reading draft, completed;
     u16 target, last_target;
     u32 fired;
+    u8 cycle;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
@@ -99,7 +100,7 @@ static void guard(void) {
     }
 }
 static void forget(void) {
-    S->phase = S->completed.mask = S->draft.mask = 0;
+    S->cycle = S->phase = S->completed.mask = S->draft.mask = 0;
 }
 static void notify(unsigned note, unsigned slot) {
     S->note = note;
@@ -240,7 +241,10 @@ static unsigned target(void) {
 static int current(const volatile struct Reading *r) {
     return target() == (r == &S->draft ? S->target : S->last_target) &&
            TCM && TCM == r->tcm && r->linear == (flags() & LINEAR) &&
-           !WIDE && context() == r->context;
+           !WIDE && (context() == r->context ||
+           /* The shot byte is cleared in the ISR epilogue. Idle is not
+            * a new front-curtain request. A named new mode still wins. */
+           (r == &S->completed && P->sync_mask == 16 && !B(P->sync)));
 }
 static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
     volatile struct Reading *p = &S->draft;
@@ -248,7 +252,9 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
         /* Preflash, TEST, cancel and incomplete camera transactions
          * invalidate only the candidate, never a previous main. */
         S->phase = p->mask = 0;
-        if (origin < P->begin || origin >= P->end || v > 1 || !TCM || WIDE) return;
+        if (origin < P->begin || origin >= P->end || v > 1) return;
+        S->cycle = 1;
+        if (!TCM || WIDE) return;
         p->linear = flags() & LINEAR;
         p->tcm = TCM;
         p->sync = v;
@@ -257,7 +263,15 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
         S->phase = 1;
         return;
     }
-    if (group == 80 && key == 0xb4 && v != 2) S->phase = 0;
+    if (group == 80 && key == 0xb4) {
+        if (v != 2) {
+            S->phase = 0;
+            if (S->cycle == 1 || S->cycle == 2) S->cycle = 3;
+        } else if (S->cycle == 1) {
+            S->staged = NOW;
+            S->cycle = 2;
+        }
+    }
     if (S->phase != 1) return;
     if (group == 80 && key == 0xb4) {
         S->staged = NOW;
@@ -274,12 +288,19 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
 /* The dedicated PE7 interrupt has already woken the board. The original
  * low-level confirmation and assertion of the PC output remain downstream.
  * A manual shutter must not consume a pending TTL conversion. */
-unsigned panel_shoe(void) {
-    if (CFG(7) != 1) return 0;
+unsigned panel_shoe(unsigned digital) {
+    if (CFG(7) != 1) {
+        if (S->ready != READY || digital != 1) return 0;
+        if (S->cycle == 2 && NOW - S->staged > 250) S->cycle = 3;
+        /* F, O and L accept another PE7 edge even after they clear SHOT.
+         * Let the next preflash through. Only camera B3 starts a new main. */
+        unsigned shot = B(P->multi >> 16 | 0x20000000u);
+        return S->cycle == 3 && (shot & 15) != 8 ? 2 : 0;
+    }
     if (S->ready != READY || (W(0x48001010) & BIT(7))) return 2;
     S->phase = 0;
     if (S->fired_once && NOW - S->fired < 4) return 2;
-    if (CFG(5) || context() || (B(P->multi) & 3) == 2) goto blocked;
+    if (CFG(5) || context() || (B((P->multi & 65535) | 0x20000000u) & 3) == 2) goto blocked;
     unsigned active = 0;
     for (unsigned i = 0; i < 16; ++i) {
         if (!visible(i) || MODE(i) == OFF) continue;
@@ -291,27 +312,9 @@ blocked:
     notify(HELD + 1, NONE);
     return 2;
 }
-void panel_fire(unsigned command, u32 origin) {
-    if (CFG(7) == 1 && S->ready == READY) {
-        if (command == 9) {
-            S->fired_once = 1;
-            S->fired = NOW;
-        }
-        S->phase = 0;
-        return;
-    }
-    if (S->ready != READY || S->phase != 2) return;
-    /* Only the native hot-shoe paths. USB, TEST and wireless remote
-     * triggers can all emit identical D5 bytes. */
-    const volatile u32 *sites = (const volatile u32 *)P->shutter;
-    unsigned caller = origin - 0x08000005u;
-    int match = 0;
-    for (unsigned i = 0; i < 5; ++i)
-        if (sites[i] && sites[i] == caller) match = 1;
-    if (!match || (command != 9 && command != 0x19)) {
-        S->phase = 0;
-        return;
-    }
+static void commit_main(void) {
+    if (S->cycle == 2) S->cycle = 3;
+    if (S->phase != 2) return;
     S->phase = 0;
     volatile struct Reading *p = &S->draft;
     volatile struct Reading *r = &S->completed;
@@ -329,6 +332,35 @@ void panel_fire(unsigned command, u32 origin) {
             r->mask |= BIT(i);
         }
     }
+}
+void panel_fast(void) {
+    /* N and L release a preloaded one-byte FIFO with no D5 serializer. */
+    if (S->ready == READY && S->cycle == 2 && CFG(7) != 1) commit_main();
+}
+void panel_fire(unsigned command, u32 origin) {
+    if (CFG(7) == 1 && S->ready == READY) {
+        if (command == 9) {
+            S->fired_once = 1;
+            S->fired = NOW;
+        }
+        S->phase = 0;
+        return;
+    }
+    if (S->ready != READY) return;
+    /* S sends a separate HSS timing command before the camera main. */
+    if (command == 0x1a && origin == 0x08005aadu) return;
+    /* Only the native hot-shoe paths. USB, TEST and wireless remote
+     * triggers can all emit identical D5 bytes. */
+    const volatile u32 *sites = (const volatile u32 *)P->shutter;
+    unsigned caller = origin - 0x08000005u;
+    int match = 0;
+    for (unsigned i = 0; i < 5; ++i)
+        if (sites[i] && sites[i] == caller) match = 1;
+    if (!match || (command != 9 && command != 0x19)) {
+        S->phase = 0;
+        return;
+    }
+    commit_main();
 }
 unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
     /* Suppress even the linear header in the default standard mode. */

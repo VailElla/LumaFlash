@@ -142,7 +142,7 @@ def _glyphs(va, draw, code, end):
     return pc, u.reg_read(UC_ARM_REG_SP), [_reg(u, n) for n in range(4, 8)], calls
 
 
-def _shoot(u, d, cfg, hss, groups):
+def _configure(u, d, cfg, hss, groups):
     def set_byte(addr, x):
         u.mem_write(R + addr, bytes([x]))
 
@@ -174,7 +174,11 @@ def _shoot(u, d, cfg, hss, groups):
         pc = _run(u, start, end)
         if pc != end:
             raise AssertionError(f"prep stopped at {pc:#x}")
-    _run(u, F + (high if hss else normal))
+    return F + (high if hss else normal)
+
+
+def _shoot(u, d, cfg, hss, groups):
+    _run(u, _configure(u, d, cfg, hss, groups))
 
 
 class ShootTrigger(unittest.TestCase):
