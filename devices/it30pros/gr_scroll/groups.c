@@ -40,7 +40,7 @@ struct gr_state {
     u8 mode[16], power[16];
     /* Logical A..E, independent of row and native metering slot. Stored
      * as M code + 1: zero means no measurement, 1 means full power. */
-    u8 staged[5], tcm[5], reserved[6], fec[16];
+    u8 staged[5], tcm[5], last_sync, last_channel, last_id, committed, reserved[2], fec[16];
     Obj panel;
     Obj owner;
     u8 pending, loaded, was_multi, ready;
@@ -51,7 +51,8 @@ struct gr_state {
     u8 last_m[4], last_p[4], last_f[4];
 };
 #define S ((volatile struct gr_state *)0x2001fea0u)
-_Static_assert(offsetof(struct gr_state, staged) == 48 && offsetof(struct gr_state, tcm) == 53,
+_Static_assert(offsetof(struct gr_state, staged) == 48 && offsetof(struct gr_state, tcm) == 53 &&
+               offsetof(struct gr_state, last_sync) == 58 && offsetof(struct gr_state, committed) == 61,
                "shutter sample offsets");
 _Static_assert(offsetof(struct gr_state, panel) == 0x50 && sizeof(*S) <= 0x88, "TX16 overlaps the shutter");
 _Static_assert(offsetof(struct gr_state, vm) == 0x60 && offsetof(struct gr_state, vp) == 0x65 &&

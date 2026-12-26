@@ -14,7 +14,7 @@
 enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH };
 struct round {
     uint32_t started;
-    uint8_t phase, channel, id, protocol, mode, expected;
+    uint8_t phase, channel, id, protocol, mode, expected, preloaded;
 };
 #define R ((volatile struct round *)K_STATE)
 _Static_assert(sizeof(*R) <= 15, "overlapping shutter state");
@@ -36,11 +36,29 @@ static void unlock(unsigned previous) {
 #define PROTOCOL (K_IT30 ? IT_LINEAR : B(0x1000fe88) & 2)
 #define STAGE(i) B(0x2001fed0u + (i))
 #define LAST(i) B(0x2001fed5u + (i))
+/* Offsets checked in the iT30 Gr state. Staging a new measurement
+ * never replaces metadata belonging to the last successful edge. */
+#define LAST_SYNC B(0x2001fedau)
+#define LAST_CHANNEL B(0x2001fedbu)
+#define LAST_ID B(0x2001fedcu)
+#define COMMITTED B(0x2001feddu)
+
+#define PRELOAD B(K_ROLE + (K_IT30 ? 0x16 : 0x15))
+static void retire_preload(void) {
+    if (!K_EXPIRE || !R->preloaded) return;
+    R->preloaded = 0;
+    if (!PRELOAD || !TX) return;
+    /* Run the existing terminal tick. It drops the pending radio byte,
+     * resets the packet length and never enters the firing branch. */
+    PRELOAD = 1;
+    CALL(K_EXPIRE);
+}
 
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
 __attribute__((used, noinline)) static void begin(void) {
     unsigned op = B(K_PACKET);
+    if (K_IT30 && K_GR) COMMITTED = 0;
     if (op == 0xb6 && TX && !LEGACY) {
         unsigned previous = lock();
         R->phase = PREPARING;
@@ -52,12 +70,15 @@ __attribute__((used, noinline)) static void begin(void) {
         if (K_IT30 && K_GR)
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
+        retire_preload();
     } else if (op == 0xb7) {
         R->phase = CANCELLED;
+        retire_preload();
     } else if (!TX || LEGACY) {
         R->phase = IDLE;
     } else if (op == 0xb1 || op == 0xb2) {
         R->phase = PREFLASH;
+        retire_preload();
     }
 }
 
@@ -83,7 +104,7 @@ unsigned shot_pin(void) {
 #endif
 
 static void dispatch(int deferred) {
-    if (!MAIN || !eligible() || R->expected != B(K_SHOT)) {
+    if (!MAIN || !eligible() || R->expected != B(K_SHOT) || (R->preloaded && !PRELOAD)) {
         R->phase = CANCELLED;
         return;
     }
@@ -101,11 +122,18 @@ static void dispatch(int deferred) {
         CALL(K_CONTACT);
     }
     R->phase = CLOSED;
+    R->preloaded = 0;
     if (K_IT30 && K_GR && B(K_TCM) && !MULTI && TX && W(K_CLOCK) - R->started <= 250u) {
+        unsigned mode = (R->protocol ? 8u : 0u) | (R->expected == 26);
+        unsigned matches = LAST_SYNC == mode && LAST_CHANNEL == R->channel && LAST_ID == R->id;
         for (unsigned i = 0; i < 5; ++i) {
-            if (STAGE(i)) LAST(i) = STAGE(i);
+            if (STAGE(i) || !matches) LAST(i) = STAGE(i);
             STAGE(i) = 0;
         }
+        LAST_SYNC = mode;
+        LAST_CHANNEL = R->channel;
+        LAST_ID = R->id;
+        COMMITTED = 1;
     }
 }
 
@@ -142,6 +170,7 @@ __attribute__((used, noinline)) static void finish(void) {
     int claimed = 0;
     /* The parser also takes its done exit on checksum failure. Never
      * pair the new camera edge with a previous unconsumed preparation. */
+    if (K_IT30 && K_GR && B(K_PACKET) == 0xb6) COMMITTED = 0;
     if (phase == ARMED && B(K_PACKET) == 0xb6) R->phase = CANCELLED;
     if (phase == PENDING || phase == PREPARING) {
         if (!MAIN || !TX || B(K_PACKET) != 0xb6) R->phase = CANCELLED;
@@ -151,7 +180,12 @@ __attribute__((used, noinline)) static void finish(void) {
             R->phase = claimed ? CLOSED : ARMED;
         }
     }
+    /* An early rejected edge can precede the actual preload. Track the
+     * driver even if the round was already cancelled by that point. */
+    if (K_EXPIRE && TX && B(K_PACKET) == 0xb6 && PRELOAD) R->preloaded = 1;
+    int discard = R->phase == CANCELLED;
     unlock(previous);
+    if (discard) retire_preload();
     if (claimed) dispatch(1);
 }
 

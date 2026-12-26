@@ -13,7 +13,7 @@ import textwrap
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "keypatch"), str(ROOT / "devices/it30pros/gr_scroll")]
-from families.shutter import SITES
+from families.shutter import EXPIRE, SITES
 import targets as it30
 
 spec = importlib.util.spec_from_file_location("v100", ROOT / "devices/v100s/gr_controls/targets.py")
@@ -44,6 +44,7 @@ def parameters(did, layout, gr):
 
 def build(folder, did, layout, gr):
     params = parameters(did, layout, gr)
+    params["expire"] = EXPIRE.get(did, 0)
     (folder / "layout.h").write_text("".join(f"#define K_{k.upper()} {v:#x}\n" for k, v in params.items()))
     script, elf, binary = (folder / f"shot.{suffix}" for suffix in ("ld", "elf", "bin"))
     script.write_text(f"""SECTIONS {{

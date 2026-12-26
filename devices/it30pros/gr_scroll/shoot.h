@@ -2,7 +2,7 @@
  * telemetry bytes are cleared by the shared reset handler. No settings
  * write, serial handshake or I/O in a menu event. */
 struct options {
-    u8 flags, borrowed, brand, font_changed, last_visibility, meter_context;
+    u8 flags, borrowed, brand, font_changed, last_visibility, reserved;
     u16 archived;
     u8 rx_round;
 };
@@ -69,18 +69,15 @@ __attribute__((naked)) void gr_rx_policy(void) {
 static void clear_tcm(void) {
     for (unsigned i = 0; i < 5; ++i) S->tcm[i] = S->staged[i] = 0;
 }
-static unsigned meter_context(void) {
-    return (PREF->flags & TX_LINEAR) | !!B(K_HSS);
-}
 static void check_meter(void) {
-    unsigned now = meter_context();
-    if (now != PREF->meter_context) {
-        clear_tcm();
-        PREF->meter_context = now;
-    }
+    /* K_HSS aliases the second byte of the packet buffer. It is a
+     * synchronization mode only for a completed B6, never for B2/B7. */
+    if (S->last_channel != B(K_CHANNEL) || S->last_id != B(K_ID) ||
+        (S->last_sync & TX_LINEAR) != (PREF->flags & TX_LINEAR) ||
+        (S->committed && B(K_PACKET) == 0xb6 && (S->last_sync & 1) != !!B(K_HSS)))
+        for (unsigned i = 0; i < 5; ++i) S->tcm[i] = 0;
 }
 static void stage_tcm(unsigned i, unsigned key, int value) {
-    check_meter();
     int level;
     if (key == 0xe5) {
         level = ((192 - value) * 10 + 4) / 8;

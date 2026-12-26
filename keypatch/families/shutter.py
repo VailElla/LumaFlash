@@ -63,6 +63,15 @@ SITES = {
 }
 
 
+# Native expiration of an unsent preloaded strobe. The routine flushes
+# the FIFO and restores normal packet length; zeroing its flag alone
+# would leave a live D5 armed in the peripheral.
+EXPIRE = {
+    "it30pron": 0x0801B90C, "it30prof": 0x0801C1E0, "it30proo": 0x0801BEB8, "it30prol": 0x0801BD2C,
+    "v100n": 0x0801761C, "v100f": 0x08018228, "v100o": 0x0801772C,
+}
+
+
 RECHECK = {
     "it30proc": (0x0800DB62, "34480069"),
     "v100c": (0x0800ABD4, "35480068"),

@@ -18,6 +18,40 @@ MAIN = b"\xd5\x19"
 END = bytes.fromhex("a950b402")
 
 
+def strobe_driver(u, start, emit, did, *, it):
+    """Run the strobe, FIFO cleanup and preload flag clear. Only replace
+    peripheral waits and the bus calls inside this specific driver.
+    """
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_PC
+
+    tail = 0x86 if it else 0x7C
+    calls = (0x1E, 0x26, 0x34, 0x48, 0x4E, 0x54, 0x5E, 0x64, 0x6A, 0x74, 0x7C) if it else (
+        0x14, 0x1C, 0x2C, 0x3E, 0x44, 0x4A, 0x54, 0x5A, 0x60, 0x6A, 0x72)
+    assert u.mem_read(start + tail - 4, 6) == bytes.fromhex("0020887570bd" if it else "0020487570bd")
+
+    def hardware(cpu, pc, size, _ctx):
+        off = pc - start
+        if off == 8:
+            emit()
+        elif off in calls:
+            assert size == 4 and cpu.mem_read(pc + 1, 1)[0] & 0xF8 == 0xF0
+            cpu.reg_write(UC_ARM_REG_PC, (pc + size) | 1)
+
+    u.hook_add(UC_HOOK_CODE, hardware, begin=start, end=start + tail)
+    from families.shutter import EXPIRE
+    expire = EXPIRE[did]
+    assert bytes(u.mem_read(expire + 4, 6)) == bytes.fromhex("887d10b10a78" if it else "487d10b10a78")
+
+    def radio(cpu, pc, size, _ctx):
+        # Keep the entire native cleanup path, including the terminal
+        # decrement and GPIO. Elide only calls across the SPI boundary.
+        if size == 4 and cpu.mem_read(pc + 1, 1)[0] & 0xF8 == 0xF0 and cpu.mem_read(pc + 3, 1)[0] & 0xD0 == 0xD0:
+            cpu.reg_write(UC_ARM_REG_PC, (pc + size) | 1)
+
+    u.hook_add(UC_HOOK_CODE, radio, begin=expire, end=expire + (0x9C if it else 0x98))
+
+
 def it30(did, image, *, compact=False):
     sys.path.insert(0, str(ROOT / "devices/it30pros/gr_scroll"))
     import targets
@@ -40,10 +74,7 @@ def it30(did, image, *, compact=False):
     # Some HSS paths fire a preloaded strobe instead of writing a second FIFO.
     strobe = {"n": 0x08022740, "f": 0x08022FE4, "o": 0x08022DDC, "l": 0x08022B68}.get(did[-1])
     if strobe:
-        def fast(cpu, _pc, *_args):
-            c.frames.append(b"\xd5")
-            cpu.reg_write(s.UC_ARM_REG_PC, cpu.reg_read(s.UC_ARM_REG_LR))
-        u.hook_add(s.UC_HOOK_CODE, fast, begin=strobe, end=strobe)
+        strobe_driver(u, strobe, lambda: c.frames.append(b"\xd5"), did, it=True)
     if hw.digital is None:
         u.hook_add(s.UC_HOOK_CODE, c.hardware, begin=digital, end=digital)
     u.mem_map(0xE000E000, 0x1000)
@@ -154,7 +185,7 @@ def v100(did, image, *, compact=False):
     u.hook_add(UC_HOOK_MEM_READ, lambda _cpu, _acc, addr, *_: q.wr(addr, 0x10001, 4),
                begin=0xE000E010, end=0xE000E010)
     wait = (0x8024FB4, 0x8024DDC, 0x80245FC, 0x8024F34, 0x802440C)[index]
-    fast = (0, 0, 0x801F01C, 0x801F9D4, 0x801EF48)[index]
+    fast = hw.strobe
     digital = (0x800B588, 0x800AB84, 0x800AC6C, 0x800B1EC, 0x800AD24)[index]
     calls = []
 
@@ -164,11 +195,11 @@ def v100(did, image, *, compact=False):
             return
         if pc == hw.short_send:
             q.rf.append(f"d5{cpu.reg_read(UC_ARM_REG_R0):02x}")
-        elif pc == fast:
-            q.rf.append("d5")
         cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
-    for addr in (wait, fast, hw.short_send, digital):
+    if fast:
+        strobe_driver(u, fast, lambda: q.rf.append("d5"), did, it=False)
+    for addr in (wait, hw.short_send, digital):
         if addr:
             u.hook_add(UC_HOOK_CODE, capture, begin=addr, end=addr)
     initial = (bytes(u.mem_read(0x20000000, 0x4000)), bytes(u.mem_read(0x1000FB00, 0x500)))
@@ -287,6 +318,41 @@ def matrix(did, image, *, compact=False, guards=False):
                     did, op, frames)
                 frames.clear()
 
+        # Reuse the same board, including its radio FIFO, pending flags and
+        # per-group readings. Never reset RAM between these boundaries.
+        for linear in layers:
+            configure("TTL", "TTL", linear)
+            initial = replay("first", 0, True)
+            cancelled = replay("cancel", 1, True, reset=False)
+            rejected = replay("first", 1, True, reset=False, ready=0)
+            for step in (cancelled, rejected):
+                assert step["dispatch"] == 0 and step["tcm"] == initial["tcm"], (did, initial, step)
+            recovered = replay("late", 0, True, reset=False)
+            assert recovered["frames"][-1] == MAIN.hex(), (did, recovered)
+            high = replay("late", 1, True, reset=False)
+            normal = replay("late", 0, True, reset=False)
+            assert normal["frames"][-1] == MAIN.hex(), (did, high, normal)
+            if not compact:
+                for high_sync, step in ((0, initial), (0, recovered), (1, high), (0, normal)):
+                    check_meter(dict(device=did, A="TTL", B="TTL", high=high_sync, linear=linear, **step))
+
+
+def check_meter(row):
+    from exposure import Target, b9_ev_it30, choose_measurement
+
+    packets = [bytes.fromhex(f) for f in row["frames"]]
+    expected = [0] * 5
+    for i, g in enumerate("AB"):
+        if row[g] != "TTL":
+            continue
+        key, value = choose_measurement(packets, address=10 + i, standard_only=False)
+        if key == 0xE5:
+            command = Target.linear(value)
+        else:
+            reading = b9_ev_it30(value, row["device"][-1].upper(), bool(row["high"]))
+            command = Target.metered(reading, 0, included=True, source="B9")
+        expected[i] = command.manual() + 1
+    assert row["tcm"] == expected, (row, expected)
 
 
 def check_order(rows):
@@ -372,6 +438,9 @@ def run(did, *, path=None, compact=False):
         print(json.dumps(rows, indent=2))
     else:
         check_order(rows)
+        if not compact:
+            for row in rows:
+                check_meter(row)
         receivers = list(check_receivers(rows))
         print(did, "compact" if compact else "Gr", len(rows), "interrupt schedules,", len(receivers), "receiver traces")
 

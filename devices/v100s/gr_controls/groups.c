@@ -98,6 +98,7 @@ struct State {
     u8 slot, confirm, error, memory, warning, memo_e;
     u8 removed, alt, old_count;
     u8 old_tiles[7];
+    u8 staged_fec[5], staged_source[5];
 };
 #define S ((volatile struct State *)0x1000fd18u)
 #define PULSE (STANDALONE && S->flash_target)
@@ -1809,8 +1810,7 @@ __attribute__((used, noinline)) static void foreground(void) {
     else if (S->policy & TCM) {
         for (unsigned i = 0; i < 5; i++)
             if (S->sample[i] && (!metered(i) || S->sample_fec[i] != *compensation(i) ||
-                (S->source[i] & 2) != TX_LINEAR ||
-                ((SHOT == 10 || SHOT == 26) && S->source[i] != context())))
+                (S->source[i] & 2) != TX_LINEAR))
                 S->sample[i] = 0;
     }
     if (!live())

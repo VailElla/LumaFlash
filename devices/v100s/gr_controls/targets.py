@@ -6,6 +6,7 @@ DEVICES = ("v100s", "v100c", "v100n", "v100f", "v100o")
 SYMBOLS = {
     "flash_lock":          (0x0802B098, 0x0802AECC, 0x0802A6FC, 0x0802B030, 0x0802A534),
     "short_send":          (0x0801FBE4, 0x0801F9C8, 0x0801F128, 0x0801FAE0, 0x0801F054),
+    "strobe":              (0, 0, 0x0801F01C, 0x0801F9D4, 0x0801EF48),
     "short_cmd":           (0x08014F18, 0x080143CC, 0x080145F8, 0x080151A0, 0x080146FC),
     "clock":               (0x20000AE4, 0x20000AE0, 0x20000AA4, 0x20000A94, 0x20000AE0),
     "screen":              (0x20000650, 0x2000064C, 0x20000610, 0x20000600, 0x2000064C),

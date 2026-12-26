@@ -256,15 +256,17 @@ def expected_level(value, linear, hss):
 
 
 def verify_tcm(image):
-    q = Board(image)
-    setup(q)
-    toggle(q, 0)
-    toggle(q, 2)
-    captured = []
-    hook(q, hw.short_send, lambda a, b: captured.append(a))
     modes = [TTL] * 5
     offsets = [(i * 2 - 4) & 255 for i in range(5)]
     for linear, high, outcome in product((0, 2), (0, 1), ("ok", "cancel", "expired", "changed", "protocol", "sync")):
+        # Start each rejection probe with no previous successful exposure.
+        # Reuse a live board for the retention cases in verify_sync.
+        q = Board(image)
+        setup(q)
+        toggle(q, 0)
+        toggle(q, 2)
+        captured = []
+        hook(q, hw.short_send, lambda a, b: captured.append(a))
         q.wr(DIRECT, linear)
         configure(q, modes, offsets)
         packet(q)
