@@ -14,11 +14,15 @@ from .rebuild import checked
 
 TOOLS = (
     "flasher/tests/test_flasher.py",
+    "flasher/tests/test_catalog_flash.py",
+    "flasher/tests/test_online.py",
     "studio/tests/test_ai_studio.py",
     "studio/tests/test_ai_update.py",
     "studio/tests/test_api.py",
     "studio/tests/test_sim_api.py",
     "ble_bridge/tests/test_e2e.py",
+    "tests/test_preset_preview.py",
+    "tests/check_preset_x3.py",
 )
 
 
@@ -65,6 +69,8 @@ def run(root: Path, inputs: Path, jobs: int, expected: dict[str, str] | None = N
             )
         elif script.endswith("verify_x3_usb_trigger.py"):
             out = checked([*python, "-m", "keypatch.verify_x3_usb_trigger"], cwd=root)
+        elif script.startswith("flasher/tests/"):
+            out = checked([*python, "-m", "unittest", script], cwd=root)
         else:
             out = checked([*python, script], cwd=root)
         return script, counts(out, script)
@@ -95,7 +101,7 @@ def run(root: Path, inputs: Path, jobs: int, expected: dict[str, str] | None = N
         raise RuntimeError("Missing Studio UI probes")
     for probe in probes:
         checked(["node", probe], cwd=root)
-    print("Desktop and bridge tests:", sum(tools.values()), "UI probes:", len(probes), flush=True)
+    print("Desktop, bridge and preset tests:", sum(tools.values()), "UI probes:", len(probes), flush=True)
     result = checked([*python, "scripts/check_feature_builds.py", inputs, "--report"], cwd=root)
     report = json.loads(result)
     clients = check_clients(report, report["defaults"] if expected is None else expected)
