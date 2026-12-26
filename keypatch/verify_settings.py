@@ -55,6 +55,49 @@ class Settings(unittest.TestCase):
         self.assertEqual(result["detail"]["effective_code"], 100)
         self.assertIsNone(result["detail"]["actual_code"])
 
+    def test_addressed_zoom_auto_and_radio_receipt(self):
+        for did in ("x3s", "it30pros", "v100c", "v480n"):
+            with self.subTest(did=did):
+                n = node(did, wireless_mode="TX")
+                n.configure({"zoom_mm": 50, "groups_state": {"C": {"mode": "OFF"}}})
+                self.assertIn("set_zoom", n.supported_actions())
+                def edit(group, **changes):
+                    return act(n, "set_zoom", group=group, **changes)["frames"]
+
+                self.assertEqual(edit("A", zoom_mm=80), ["A90AB250"])
+                self.assertEqual(edit("B", zoom_mm=35), ["A90BB223"])
+                self.assertEqual(edit("B"), ["A90BB232"])
+                self.assertEqual(edit("A"), ["A90AB269"])
+                self.assertEqual(edit("C", zoom_mm=24), [])
+                self.assertEqual(n.groups_state["C"]["mode"], "OFF")
+                self.assertEqual(edit("A", zoom_mm=0), ["A90AB232"])
+                n.configure({"zoom_mm": 0})
+                self.assertEqual(edit("B", zoom_mm=0), [])
+                self.assertEqual(n.groups_state["A"]["zoom"], 0)
+                old = n.snapshot()
+                for bad in (False, -1, 201, "35"):
+                    with self.assertRaises(ValueError):
+                        edit("A", zoom_mm=bad)
+                self.assertEqual(n.snapshot()["groups_state"], old["groups_state"])
+                self.assertEqual(n.tx_count, old["tx_count"])
+
+        for did, target in (("v100s", 7), ("ad100", 4), ("v860iiin", 9),
+                            ("ad200proii_mask", None), ("x1rs", 88), ("xr", 200)):
+            with self.subTest(did=did):
+                rx = node(did, group="B")
+                def feed(raw):
+                    return rx.on_rf_receive({"decoded": protocol.decode_frame(raw), "payload_hex": raw,
+                                             "tx_label": "zoom", "sync_hex": "", "seq": 1})
+                before = (rx.power_tenths, rx.mode, rx.tx_count)
+                self.assertEqual(feed("a90ab2c8")["effect"], "none")
+                self.assertEqual(rx.zoom_mm, 0)
+                for group in ("0b", "50"):
+                    got = feed("a9" + group + "b2c8")
+                    self.assertEqual(got["detail"]["target_byte"], target)
+                    self.assertIsNone(got["detail"]["actual_mm"])
+                    self.assertEqual(got["effect"], "none" if target is None else "zoom")
+                self.assertEqual(before, (rx.power_tenths, rx.mode, rx.tx_count))
+
     def test_partial_edits_are_atomic(self):
         n = node(options={"native_ttl": True, "tx_id": "2"})
         n.configure({"options": {"touch_ui": False}})

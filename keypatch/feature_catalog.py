@@ -212,6 +212,36 @@ LOW_BASE_FIELDS = {
 }
 
 
+ZOOM_STOPS = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
+ZOOM_INDEXED = (DUAL - {"ad360iic", "ad360iin"}) | {"ad100", "ad100proii", "luxmaster"}
+
+
+def zoom_target(did: str, mm: int) -> int | None:
+    """Return the B2 target byte written by the radio handler, not motor position."""
+    if type(mm) is not int or not 0 <= mm <= 255:
+        raise ValueError("Invalid zoom byte")
+    if did in RELAY:
+        if did in {"x1rs", "x1rs_g1", "xrs"}:
+            # Hot-shoe zoom codes. Several focal lengths can share a code.
+            return next(value for end, value in (
+                (20, 38), (24, 42), (28, 46), (35, 55), (50, 62),
+                (70, 66), (80, 72), (135, 78), (255, 88),
+            ) if mm <= end)
+        return mm
+    if did not in ZOOM_INDEXED:
+        return None
+    if did in {"ad100", "ad100proii", "luxmaster"}:
+        return sum(mm >= stop for stop in (35, 50, 70, 85))
+    index = sum(mm >= stop for stop in ZOOM_STOPS[1:])
+    if did in COMPACT | V480:
+        return max(1, min(7, index))
+    if did in V860_III:
+        return max(1, index)
+    if did in AVR or did == "v860iin_g3":
+        return index
+    return max(2, min(7, index))
+
+
 # BC is in tenths of a stop. These receivers first convert it to a third
 # of a stop, even when the internal storage uses six or eight ticks per stop.
 RX_THIRDS = AVR | COMPACT | _ids(

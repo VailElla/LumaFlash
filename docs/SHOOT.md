@@ -117,6 +117,14 @@ TCM 取对应灯头或组最近一次适用的 TTL 主闪。半按、取消、�
 
 在上述接收函数中，写入 FF 时观察到 M 模式字节仍为 1。关闭值不能当成查表下标。有效的 0–130 按接收灯当前构建的下限限幅，131–253 和 FF 都写入 FF。回放核对了模式、接收值、独立标志及有效请求的脉宽查表。最终驱动使能、灯头输出与保护动作仍需实机确认。
 
+### 逐组变焦
+
+在 Studio 的主控节点上用 `set_zoom` 选择组别和焦距。手动档位是 24、28、35、50、70、80、105、135、200 mm。设置为 0 时跟随节点的镜头焦距。自动组尚无镜头读数时暂不发令。关闭的组不发变焦请求。选 ALL 时分别发给当前可操作的开启组，以免覆盖隐藏组。
+
+逐组变焦在无线属性帧中使用 `A9 组地址 B2 毫米值`。接收端按自己的档位表转换，外接接收器还可能使用独立的端口编码。`target_byte` 表示本次接收后的目标字节，`actual_mm` 保持未知。模拟操作不能证明该设备有对应的机内按钮或可动灯头。
+
+[变焦回放](../keypatch/verify_zoom.py)从 V480 S 触摸页面读取九个焦距标签和实际发送缓冲，再向 86 个单路版本及 P2400 送入报文。在 61 个灯体版本和 8 个外接接收器中复核目标字节、误组、广播和关组。其余版本只检查对功率的隔离。机构动作、外接端口兼容性和覆盖角等待实机核验。
+
 ## 离线验证
 
 联动用例固定 AD200 Pro II V1.05，依次回放 iT30 Pro S V1.07、V100 S V1.06、X3 Pro S V1.11。捕获主控的 A9 报文，向接收镜像注入一次逻辑主闪边沿。普通与高速、标准与精准线性、−1/0/+1 档分别比较 TTL、转 M 的结果及下一张对应的手动请求。另核 1/128、1/256、1/512、1/1024 的接收状态。这里没有真实相机、空中链路或测光表，无法判定现场漏闪、遮幅或实际曝光差异。
@@ -129,6 +137,10 @@ python keypatch/verify_sync.py -v
 python keypatch/verify_trigger_sync.py -v
 python keypatch/verify_local_shutter.py -v
 python keypatch/verify_receive_choice.py -v
+python keypatch/verify_zoom.py -v
+python keypatch/verify_manual_receive.py -v
+python keypatch/verify_dual_manual.py -v
+python keypatch/verify_manual_drive.py -v
 python keypatch/verify_release.py -v
 python keypatch/verify_rear.py -v
 python keypatch/verify_multi.py -v

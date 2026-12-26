@@ -58,7 +58,6 @@ TRIGGER_GROUPS: tuple[str, ...] = protocol.GROUP_NAMES
 DEFAULT_ACTIVE_GROUPS: tuple[str, ...] = ("A", "B", "C", "D", "E")
 GROUP_MODES: tuple[str, ...] = ("M", "TTL", "MULTI", "OFF")
 SYNC_MODES: tuple[str, ...] = ("FRONT", "REAR", "HSS")
-ZOOM_OPTIONS: tuple[int, ...] = (0, 24, 28, 35, 50, 70, 85, 105, 135, 200)
 
 RADIO_MODES: tuple[str, ...] = ("rx", "on_camera", "tx", "opt_tx", "opt_rx")
 WIRELESS_MODES_ALL = radio_settings.MODES
@@ -739,6 +738,10 @@ class BaseSimNode:
                 if (self.wireless_mode == "TX" and self.device_id in catalog.IT30 | catalog.V100 and self.gr_enabled
                         and self.firmware_mode == "patched"):
                     acts.extend(("preview_groups", "confirm_groups", "cancel_groups"))
+                if (self.wireless_mode == "TX" and self.firmware_mode == "patched"
+                        and (self.device_id in catalog.V480
+                             or self.gr_enabled and self.device_id in catalog.IT30 | catalog.V100)):
+                    acts.append("set_zoom")
             acts.insert(0, "set_hide_optical")
             acts.insert(0, "toggle_hide_optical")
             acts.insert(0, "cycle_sync_mode")
@@ -905,8 +908,7 @@ class BaseSimNode:
                     raise ValueError("无效同步方式")
                 self.sync_mode = sm
             if "zoom_mm" in cfg and cfg["zoom_mm"] is not None:
-                zv = int(cfg["zoom_mm"])
-                self.zoom_mm = 0 if zv <= 0 else min(ZOOM_OPTIONS[1:], key=lambda z: abs(z - zv))
+                self.zoom_mm = shooting.zoom_stop(cfg["zoom_mm"])
             if "multi_times" in cfg and cfg["multi_times"] is not None:
                 self.multi_times = max(1, min(40, int(cfg["multi_times"])))
             if "multi_hz" in cfg and cfg["multi_hz"] is not None:
@@ -935,7 +937,7 @@ class BaseSimNode:
                         if g_val.get("ttl_comp") is not None:
                             cur_e["ttl_comp"] = shooting.compensation(g_val["ttl_comp"])
                         if g_val.get("zoom") is not None:
-                            cur_e["zoom"] = int(g_val["zoom"])
+                            cur_e["zoom"] = shooting.zoom_stop(g_val["zoom"])
             if "beeper" in cfg and cfg["beeper"] is not None:
                 self.beeper = bool(cfg["beeper"])
             if "modeling_lamp" in cfg and cfg["modeling_lamp"] is not None:
@@ -1594,24 +1596,14 @@ class BaseSimNode:
                     result["payload_hex"] = payload.hex().upper()
                 result["sync_mode"] = self.sync_mode
             elif act == "set_zoom":
-                req_z = p.get("zoom_mm")
-                if req_z is not None:
-                    zv = int(req_z)
-                    self.zoom_mm = 0 if zv <= 0 else min(ZOOM_OPTIONS[1:], key=lambda z: abs(z - zv))
-                else:
-                    idx_z = ZOOM_OPTIONS.index(self.zoom_mm) if self.zoom_mm in ZOOM_OPTIONS else 0
-                    self.zoom_mm = ZOOM_OPTIONS[(idx_z + 1) % len(ZOOM_OPTIONS)]
-                z_grp = str(p.get("group") or "ALL").upper()
-                for gk in TRIGGER_GROUPS:
-                    if z_grp == "ALL" or z_grp == gk:
-                        self.groups_state[gk]["zoom"] = self.zoom_mm
-                if self.kind == "trigger":
-                    z_code = 0 if self.zoom_mm == 0 else min(200, self.zoom_mm)
-                    payload = protocol.encode_prop_frame(z_grp, 0xD4, z_code)
-                    tx_burst = self.build_tx_burst(payload, kind="prop")
-                    self.tx_count += len(tx_burst)
-                    result["payload_hex"] = payload.hex().upper()
-                result.update({"zoom_mm": self.zoom_mm, "groups_state": self._export_groups_state()})
+                value, frames = shooting.zoom_edit(self, p)
+                for payload in frames:
+                    tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
+                self.tx_count += len(tx_burst)
+                if len(frames) == 1:
+                    result["payload_hex"] = frames[0].hex().upper()
+                result.update(zoom_mm=value, groups_state=self._export_groups_state(),
+                              frames=[raw.hex().upper() for raw in frames])
             elif act == "set_multi_params":
                 if "times" in p and p["times"] is not None:
                     self.multi_times = max(1, min(40, int(p["times"])))
@@ -1797,6 +1789,14 @@ class BaseSimNode:
                         if pkey == protocol.PROP_MULTI_POWER and grp != "ALL" and pval == exposure.OFF:
                             self.mode = "OFF"
                             self.rx_echo = None
+                elif pkey == protocol.PROP_ZOOM:
+                    target = catalog.zoom_target(self.device_id, pval)
+                    detail.update(requested_mm=pval, target_byte=target, actual_mm=None)
+                    if target is None:
+                        effect, reason = "none", "此版本没有已核对的变焦目标"
+                    else:
+                        self.zoom_mm = pval
+                        effect, reason = "zoom", f"变焦请求 {pval} mm，目标字节 {target}"
                 elif pkey == protocol.PROP_POWER:
                     local = None
                     if protocol.radio.power_kind(pval) == "invalid":

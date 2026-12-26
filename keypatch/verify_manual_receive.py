@@ -96,6 +96,30 @@ class Path:
         self.send(group, 188, value)
         return self.read(self.power), self.read(self.mute) if self.mute is not None else None
 
+    def addresses(self):
+        """Select each supported slot, keeping a separate local M row intact."""
+        from verify_receiver_groups import selector
+
+        d, first = self.device, self.power
+        if d in AVR:
+            s = load(d).SPEC
+            addr = s["x1r_ext"]["gr_addr"] if d in G1 else s["flash_ext"]["ext_gr_ram"]
+            base = int(d in ("ad600", "ad600m"))
+        elif d == "ad600bm_g3":
+            addr, base = RAM + 0x11F, 1
+        else:
+            addr, base = selector(d, ev._arm(d, _original(d))[-1])
+        count = {"v860iin_g3": 3, "ad600bm_g3": 5}.get(d, 16)
+        for i in range(count):
+            group = (i + 10) & 15
+            if d in AVR:
+                self.cpu.sram[addr] = base + i
+            else:
+                self.cpu.mem_write(addr, bytes([group if base == 10 else base + i]))
+            if count != 16:
+                self.power = first + i
+            yield group
+
 
 def paths(d, image):
     m = load(d)
@@ -188,41 +212,21 @@ class ManualIngress(unittest.TestCase):
                         exercise(path, high=high)
 
     def test_address_and_mute(self):
-        from verify_receiver_groups import selector
-
         for d in sorted(set(SLOTS) | AVR):
             image = _image(d)
             for path in paths(d, image):
                 with self.subTest(device=d, entry=hex(path.entry)):
-                    base_slot = path.power
-                    # Keep the local slot unchanged for a separate 16-group selector.
-                    if d in AVR:
-                        s = load(d).SPEC
-                        addr = (s["x1r_ext"]["gr_addr"] if d in G1 else s["flash_ext"]["ext_gr_ram"])
-                        base = int(d in ("ad600", "ad600m"))
-                    elif d == "ad600bm_g3":
-                        addr, base = RAM + 0x11F, 1
-                    else:
-                        addr, base = selector(d, ev._arm(d, _original(d))[-1])
-                    count = {"v860iin_g3": 3, "ad600bm_g3": 5}.get(d, 16)
-                    for i in range(count):
-                        group = (i + 10) & 15
-                        if d in AVR:
-                            path.cpu.sram[addr] = base + i
-                        else:
-                            path.cpu.mem_write(addr, bytes([group if base == 10 else base + i]))
-                        if count != 16:
-                            path.power = base_slot + i
+                    for group in path.addresses():
                         path.send(group, 177, 1)
                         for code in (30, 130, 254, 131, 255, 70):
                             got = path.manual(code, group)
                             want = expected(d, code)
-                            self.assertEqual(got[0], want, (d, i, group, code))
+                            self.assertEqual(got[0], want, (d, group, code))
                             if path.mute is not None:
                                 self.assertEqual(got[1], int(want == 255))
                             for other in ((group + 1) & 15, 0x10, 0x51, 255):
                                 self.assertEqual(path.manual(0 if want else 255, other), got,
-                                                 (d, i, group, other, code))
+                                                 (d, group, other, code))
                         self.assertEqual(path.manual(255, 80)[0], 255)
                         self.assertEqual(path.manual(50, 80)[0], expected(d, 50))
 

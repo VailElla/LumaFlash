@@ -266,6 +266,44 @@ def targets(node, params, sync):
     return targets
 
 
+def zoom_stop(value):
+    if type(value) is not int or not 0 <= value <= 200:
+        raise ValueError("变焦值应为 0（自动）或不超过 200 的正整数")
+    return min(catalog.ZOOM_STOPS[1:], key=lambda z: abs(z - value)) if value else 0
+
+
+def zoom_edit(node, params):
+    """Edit the selected groups without overwriting the camera focal length.
+
+    A zero setting follows the current lens. No focal length is transmitted
+    until one is known. Address automatic rows separately to keep manual
+    overrides and unselected groups intact.
+    """
+    if node.wireless_mode != "TX" or "set_zoom" not in node.supported_actions():
+        raise ValueError("当前角色不支持逐组变焦")
+    layout = sync_groups(node)
+    if node.device_id in catalog.X3:
+        layout = [g for g in layout if g in PICKER]
+    elif node.device_id in catalog.V480:
+        layout = [g for g in layout if g in ("ABCDE" if node.device_id == "v480c" else "ABCD")]
+    group = params.get("group", "ALL")
+    selected = layout if group == "ALL" else [group]
+    if not selected or any(g not in layout for g in selected):
+        raise ValueError("变焦组超出当前主控范围")
+    current = node.groups_state[selected[0]]["zoom"]
+    stops = catalog.ZOOM_STOPS
+    value = (zoom_stop(params["zoom_mm"]) if params.get("zoom_mm") is not None
+             else stops[(stops.index(current) + 1) % len(stops)])
+    effective = value or node.zoom_mm
+    frames = []
+    for g in selected:
+        row = node.groups_state[g]
+        row["zoom"] = value
+        if row["mode"] in ("M", "TTL") and effective:
+            frames.append(wire.encode_prop_frame(g, wire.PROP_ZOOM, effective))
+    return value, frames
+
+
 def manual_code(node, code):
     """Resolve an addressed request to the native display detent."""
     if 130 < code < exposure.OVERDRIVE:

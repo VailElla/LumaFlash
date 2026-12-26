@@ -93,6 +93,7 @@ SHORT_CMDS: dict[int, tuple[str, str, str]] = {
 
 # 属性帧 0xA9 键值定义
 PROP_MODE = 0xB1          # 0=TTL, 1=M. Group OFF uses BC FF.
+PROP_ZOOM = 0xB2          # Focal length in mm, in an A9 property frame only.
 PROP_PREPARE = 0xB3
 PROP_PREPARED = 0xB4
 PROP_PAIR = PROP_PREPARED  # Legacy name retained for callers.
@@ -119,6 +120,7 @@ PROP_KEYS: dict[int, tuple[str, str]] = {
     PROP_LINEAR:     ("linear_ttl",    "线性 TTL 主闪值"),
     PROP_FEC_ECHO:   ("fec_echo",      "TTL 补偿回显"),
     PROP_MODE:       ("mode",          "闪光模式"),
+    PROP_ZOOM:       ("zoom",          "变焦目标"),
     PROP_POWER:      ("power",         "手动功率"),
     PROP_MULTI_POWER: ("multi_power", "频闪功率"),
     PROP_MULTI_COUNT: ("multi_count", "频闪次数"),
@@ -434,6 +436,9 @@ def decode_frame(payload: bytes | bytearray | str) -> dict:
             sign = "+" if ev > 0 else ""
             summary = "组 %s TTL 补偿 → %s%.1f EV [%s]" % (grp, sign, ev, spaced)
             effect = "power_sync"
+        elif pkey == PROP_ZOOM:
+            summary = f"组 {grp} 变焦目标 {pval} mm [{spaced}]"
+            effect = "zoom"
         elif pkey == PROP_MODE:
             mode_str = {0: "TTL", 1: "M", 2: "MULTI"}.get(pval, str(pval))
             summary = "组 %s 模式 → %s [%s]" % (grp, mode_str, spaced)
