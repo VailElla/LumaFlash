@@ -306,10 +306,29 @@ def _speedlite(device, spec):
     m = Master(spec["send_prop"], spec["proto_norm"], (), _OFFSETS[spec["brand"]])
     tx, labels = _master_code(a.pc(), m, _DIV)
     a.raw(tx)
+    normal = labels["normal"]
+    if spec["brand"] == "n":
+        # N can legitimately meter 255. Tag only the stock disabled branch
+        # in r1 until the shared call, then send its original B9 FF directly.
+        # A measured B9 FF must still receive its linear companion.
+        a.labels["measured"] = normal
+        normal = a.pc()
+        a.cmp_imm(1, 0xFF)
+        a.bcc("bne", "measured")
+        a.push(0x170)  # share the normal sender's call and pop
+        a.mov(2, 1)
+        a.movs(1, 0xB9)
+        a.raw(t16_b(a.pc(), labels["pass"]))
+        for site, high in spec["b9_bls"]:
+            if not high:
+                off = site - 32
+                yield (off, b"\xff\x22" + t16_b(off + 2, site - 18),
+                       b"\xff\x21" + t16_b(off + 2, site - 2),
+                       "N disabled group retains B9 FF without E5")
     yield start, old, _pad(a.finish()[0], len(old)), "HSS A/B/C TTL + BC + inactive"
     for va, hss in spec["b9_bls"]:
         if not hss:
-            yield va, t16_bl(va, m.sender), t16_bl(va, labels["normal"]), "Normal TTL group"
+            yield va, t16_bl(va, m.sender), t16_bl(va, normal), "Normal TTL group"
 
 
 def _canon(spec, rx):

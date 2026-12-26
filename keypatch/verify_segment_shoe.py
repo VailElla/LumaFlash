@@ -197,6 +197,25 @@ def cases(d, rx):
 
 
 class TestSegment(unittest.TestCase):
+    def test_off_and_saturated_meter(self):
+        for d, entry in (("tt350n", 0xB15C), ("v350n", 0xB2EC)):
+            a = Segment(d, contact=False)
+            q = a.q
+            q.set(panel.RAM, 1)
+            raw = native._MODEL_SPECS[d]["rx"]["ttl_ram"]
+            q.set(raw - 1, 10)
+            a.u.mem_write(raw + 1, b"\xff" * 3)
+            for enabled in range(8):
+                a.u.mem_write(a.enable + 1, bytes((enabled >> i) & 1 for i in range(3)))
+                a.frames.clear()
+                q.call(entry)
+                for g in range(3):
+                    packets = [p[2:] for p in a.frames if p[1] == g + 10]
+                    self.assertEqual(
+                        packets,
+                        [b"\xb9\xff"] + ([b"\xe5\xf3"] if enabled & (1 << g) else []),
+                    )
+
     def test_center(self):
         rx = _image("ad200proii_mask")
         for d in MODELS:
