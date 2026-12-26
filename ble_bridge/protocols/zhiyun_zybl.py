@@ -109,6 +109,8 @@ class ZhiyunFrame:
     msg_type: int = 0x0100  # 0x0100 (00 01)=请求, 0x0001 (01 00)=响应
 
     def encode(self) -> bytes:
+        if len(self.payload) > 1024 - 6:
+            raise ValueError("Zhiyun body exceeds 1024 bytes")
         body = struct.pack("<HHH", self.msg_type & 0xFFFF, self.seq & 0xFFFF, self.cmd & 0xFFFF) + self.payload
         crc = crc16_xmodem(body)
         return ZHIYUN_MAGIC + struct.pack("<H", len(body)) + body + struct.pack("<H", crc)
@@ -118,7 +120,7 @@ class ZhiyunFrame:
         if len(raw) < 12 or raw[:2] != ZHIYUN_MAGIC:
             raise ValueError("Invalid Zhiyun frame magic or too short")
         body_len = struct.unpack_from("<H", raw, 2)[0]
-        if body_len < 6 or len(raw) != body_len + 6:
+        if not 6 <= body_len <= 1024 or len(raw) != body_len + 6:
             raise ValueError(f"Zhiyun frame length mismatch: body_len={body_len}, total={len(raw)}")
         body = raw[4:-2]
         rx_crc = struct.unpack_from("<H", raw, len(raw) - 2)[0]

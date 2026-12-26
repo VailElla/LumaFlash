@@ -54,7 +54,7 @@ static bool is_ext_cmd(uint8_t cmd) {
 static bool is_u5_ack_cmd(uint8_t cmd) {
     return (cmd == X3P_CMD_GLOBAL_CTRL) ||
            (cmd == X3P_CMD_GROUP_CTRL) ||
-           (cmd == X3P_CMD_DEVICE_NAME) ||
+           (cmd == X3P_CMD_DEVICE_NAME) || (cmd == X3P_CMD_SPLIT_LIGHTING) ||
            (cmd >= X3P_CMD_GLOBAL_ENABLE_MODE && cmd <= X3P_CMD_QUERY_STATUS);
 }
 
@@ -170,84 +170,213 @@ X3P_API void x3p_uart_parser_init(x3p_uart_parser_t *parser, x3p_parser_role_t r
     parser->role = (uint8_t)role;
 }
 
-X3P_API bool x3p_uart_parser_feed_byte(x3p_uart_parser_t *parser, uint8_t byte, x3p_frame_t *out_frame) {
-    if (!parser || !out_frame) {
-        return false;
+static void discard_bytes(x3p_uart_parser_t *p, uint8_t n) {
+    p->pos -= n;
+    if (p->pos) memmove(p->raw_buf, p->raw_buf + n, p->pos);
+    p->state = p->pos < 3U ? p->pos : 3U;
+}
+
+X3P_API bool x3p_uart_parser_feed_byte(x3p_uart_parser_t *p, uint8_t byte, x3p_frame_t *out) {
+    if (!p || !out) return false;
+    /* Retain a possible following header when a short frame consumes part of
+       the next frame. Never resync inside the payload of a valid frame. */
+    if (p->pos >= sizeof(p->raw_buf)) p->pos = 0;
+    p->raw_buf[p->pos++] = byte;
+    return x3p_uart_parser_drain(p, out);
+}
+
+X3P_API bool x3p_uart_parser_drain(x3p_uart_parser_t *p, x3p_frame_t *out) {
+    if (!p || !out) return false;
+    uint8_t *b = p->raw_buf;
+    while (p->pos) {
+        p->state = p->pos < 3U ? p->pos : 3U;
+        if (b[0] != X3P_FRAME_HEADER || (p->pos > 1U && b[1] == X3P_FRAME_HEADER)) {
+            ++p->invalid_bytes;
+            discard_bytes(p, 1U);
+            continue;
+        }
+        if (p->pos < 2U) return false;
+        p->cmd = b[1];
+        if ((p->role == X3P_ROLE_MCU && p->cmd == X3P_CMD_MODULE_CTRL) ||
+            (p->role == X3P_ROLE_COPROCESSOR && is_u5_ack_cmd(p->cmd))) {
+            memset(out, 0, sizeof(*out));
+            out->cmd = p->cmd;
+            out->is_ack = 1U;
+            discard_bytes(p, 2U);
+            return true;
+        }
+        if (p->pos < 3U) return false;
+        p->expected_len = b[2];
+        uint8_t max = is_ext_cmd(p->cmd) ? X3P_EXT_MAX_PAYLOAD_LEN : X3P_PARSER_MAX_PAYLOAD;
+        if (p->expected_len > max) {
+            ++p->invalid_bytes;
+            discard_bytes(p, 1U);
+            continue;
+        }
+        uint8_t total = p->expected_len + 4U;
+        if (p->pos < total) return false;
+        if (x3p_crc8_maxim(b, total - 1U) != b[total - 1U]) {
+            ++p->crc_errors;
+            ++p->invalid_bytes;
+            discard_bytes(p, 1U);
+            continue;
+        }
+        memset(out, 0, sizeof(*out));
+        out->cmd = p->cmd;
+        out->len = p->expected_len;
+        out->crc = b[total - 1U];
+        memcpy(out->payload, b + 3U, out->len);
+        discard_bytes(p, total);
+        return true;
     }
+    return false;
+}
 
-    switch (parser->state) {
-        case 0: /* WAIT_HDR */
-            if (byte == X3P_FRAME_HEADER) {
-                parser->raw_buf[0] = byte;
-                parser->pos = 1U;
-                parser->state = 1U;
-            } else {
-                parser->invalid_bytes++;
-            }
-            return false;
+static uint16_t read_le16(const uint8_t *p) {
+    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
 
-        case 1: /* WAIT_CMD */
-            parser->cmd = byte;
-            parser->raw_buf[1] = byte;
-            parser->pos = 2U;
-            if ((parser->role == (uint8_t)X3P_ROLE_MCU && byte == X3P_CMD_MODULE_CTRL) ||
-                (parser->role == (uint8_t)X3P_ROLE_COPROCESSOR && is_u5_ack_cmd(byte))) {
-                memset(out_frame, 0, sizeof(*out_frame));
-                out_frame->cmd = byte;
-                out_frame->is_ack = 1U;
-                parser->state = 0U;
-                return true;
-            }
-            parser->state = 2U;
-            return false;
+static bool valid_cct(uint8_t v, bool allow_hold) {
+    return (allow_hold && v == 0U) || (v >= 18U && v <= 100U);
+}
 
-        case 2: /* WAIT_LEN */ {
-            uint8_t max_len = is_ext_cmd(parser->cmd) ? X3P_EXT_MAX_PAYLOAD_LEN : X3P_PARSER_MAX_PAYLOAD;
-            if (byte > max_len) {
-                parser->invalid_bytes++;
-                parser->state = (byte == X3P_FRAME_HEADER) ? 1U : 0U;
-                if (parser->state == 1U) {
-                    parser->raw_buf[0] = X3P_FRAME_HEADER;
-                    parser->pos = 1U;
-                }
-                return false;
-            }
-            parser->expected_len = byte;
-            parser->raw_buf[2] = byte;
-            parser->pos = 3U;
-            parser->state = 3U;
-            return false;
-        }
+static bool valid_live(const uint8_t *p) {
+    return p[0] <= 127U && x3p_is_target(p[1]) && p[2] <= 1U &&
+           p[3] <= 100U && valid_cct(p[4], false) && p[5] <= X3P_MODE_FX;
+}
 
-        case 3: /* WAIT_PAYLOAD_AND_CRC */ {
-            size_t total = (size_t)parser->expected_len + 4U;
-            parser->raw_buf[parser->pos++] = byte;
-            if (parser->pos < total) {
-                return false;
-            }
-            uint8_t calc = x3p_crc8_maxim(parser->raw_buf, total - 1U);
-            uint8_t rx_crc = parser->raw_buf[total - 1U];
-            parser->state = 0U;
-            if (calc == rx_crc) {
-                memset(out_frame, 0, sizeof(*out_frame));
-                out_frame->cmd = parser->cmd;
-                out_frame->len = parser->expected_len;
-                out_frame->is_ack = 0U;
-                out_frame->crc = rx_crc;
-                if (parser->expected_len > 0U) {
-                    memcpy(out_frame->payload, &parser->raw_buf[3], parser->expected_len);
-                }
-                return true;
-            }
-            parser->crc_errors++;
-            parser->invalid_bytes++;
-            return false;
-        }
+static bool valid_drive(const uint8_t *p) {
+    return p[1] <= 127U && x3p_is_target(p[2]) && p[3] <= X3P_MODE_FX &&
+           p[4] <= 100U && valid_cct(p[5], p[3] != X3P_MODE_CCT) &&
+           read_le16(p + 6) <= 360U && p[8] <= 100U && p[11] <= 3U;
+}
 
+static bool valid_step(const uint8_t *p) {
+    return p[0] <= 15U && valid_drive(p) && read_le16(p + 9) != 0U;
+}
+
+static bool valid_sync(const uint8_t *p) {
+    return read_le16(p) != 0U && p[2] <= 100U && valid_cct(p[3], false) &&
+           p[4] <= 100U && valid_cct(p[5], false) && p[6] <= 1U;
+}
+
+static bool valid_split(const uint8_t *p, uint8_t len) {
+    if (!len) return false;
+    switch (p[0]) {
+        case 0x11:
+            return len == 8U && valid_live(p + 1) && p[2] <= 15U && valid_cct(p[7], true);
+        case 0x13:
+            return len == 16U && valid_step(p + 1) && p[3] <= 15U && p[6] != 0U &&
+                   (p[15] == 0xffU || valid_cct(p[15], true)); /* FF links C3 to each D8 sample */
+        case 0x14:
+            return len == 4U && p[1] <= 2U && p[2] >= 1U && p[2] <= 16U && p[3] != 0U;
+        case 0x15:
+            return len == 11U && valid_sync(p + 1) && p[8] <= 15U &&
+                   valid_cct(p[9], true) && valid_cct(p[10], true);
         default:
-            parser->state = 0U;
             return false;
     }
+}
+
+static bool valid_downlink_payload(uint8_t cmd, const uint8_t *p, uint8_t len) {
+    switch (cmd) {
+        case X3P_CMD_GLOBAL_CTRL: return len == 10U || len == 12U;
+        case X3P_CMD_GROUP_CTRL: return (len == 7U || len == 10U) && p[0] <= 15U;
+        case X3P_CMD_DEVICE_NAME: return len == 9U;
+        case X3P_CMD_GLOBAL_ENABLE_MODE:
+            return len >= 2U && len <= 4U && p[0] <= 15U && p[1] <= 127U &&
+                   (len < 3U || p[2] <= 2U) && (len < 4U || p[3] <= 1U || p[3] == 255U);
+        case X3P_CMD_REALTIME_LIGHT_CTRL: return len == 6U && valid_live(p);
+        case X3P_CMD_REALTIME_HSI_FX_FLASH: return len == 6U && read_le16(p) <= 360U && p[2] <= 100U;
+        case X3P_CMD_TIMELINE_WRITE_STEP: return len >= 12U && len <= 14U && valid_step(p);
+        case X3P_CMD_TIMELINE_CTRL:
+            return len >= 1U && len <= 4U && p[0] <= X3P_TL_OP_LOAD_PRESET_PLAY &&
+                   (len < 2U || p[1] <= 3U || p[1] == 255U) && (len < 4U || p[3] <= 16U);
+        case X3P_CMD_FLASH_SYNC_CFG:
+            return (len == 7U || (len == 8U && x3p_is_target(p[7]))) && valid_sync(p);
+        case X3P_CMD_QUERY_STATUS: return len <= 1U;
+        case X3P_CMD_SPLIT_LIGHTING: return valid_split(p, len);
+        default: return false;
+    }
+}
+
+static bool valid_write(const uint8_t *raw, size_t length) {
+    return raw && length >= 4U && length <= X3P_EXT_MAX_PAYLOAD_LEN + 4U &&
+           raw[0] == X3P_FRAME_HEADER && raw[2] + 4U == length &&
+           x3p_crc8_maxim(raw, length - 1U) == raw[length - 1U];
+}
+
+X3P_API bool x3p_valid_downlink(const uint8_t *raw, size_t length) {
+    return valid_write(raw, length) && valid_downlink_payload(raw[1], raw + 3, raw[2]);
+}
+
+X3P_API bool x3p_decode_host_write(const uint8_t *raw, size_t length, x3p_frame_t *out) {
+    if (!out || !valid_write(raw, length)) return false;
+    memset(out, 0, sizeof(*out));
+    out->cmd = raw[1];
+    out->len = raw[2];
+    out->crc = raw[length - 1U];
+    memcpy(out->payload, raw + 3, out->len);
+    return x3p_host_route(out, true) != X3P_REJECT;
+}
+
+X3P_API int x3p_host_route(const x3p_frame_t *f, bool forward_to_x3) {
+    if (!f || f->is_ack || f->len > X3P_EXT_MAX_PAYLOAD_LEN) return X3P_REJECT;
+    if (f->cmd == X3P_CMD_GROUP_PROP_MIRROR) {
+        x3p_evt_group_prop_mirror_t prop;
+        return x3p_decode_bb_group_prop(f->payload, f->len, &prop) ? X3P_LOCAL : X3P_REJECT;
+    }
+    if (f->cmd == X3P_CMD_GROUP_BIND_SYNC) {
+        x3p_cmd_group_bind_sync_t bind;
+        if (!x3p_decode_bc_group_bind(f->payload, f->len, &bind)) return X3P_REJECT;
+        /* A slot response (QUERY with extension) must never start another query. */
+        return bind.op == X3P_BIND_OP_QUERY && bind.has_ext ? X3P_REJECT : X3P_LOCAL;
+    }
+    if (!valid_downlink_payload(f->cmd, f->payload, f->len)) return X3P_REJECT;
+    if (forward_to_x3) return X3P_FORWARD;
+    return f->cmd >= X3P_CMD_GLOBAL_ENABLE_MODE && f->cmd <= X3P_CMD_QUERY_STATUS
+           ? X3P_LOCAL : X3P_REJECT;
+}
+
+X3P_API int x3p_filter_uplink(x3p_recent_t recent[5], const x3p_frame_t *f,
+                              uint32_t arrival_ms, x3p_uplink_t *d) {
+    if (!recent || !f || !d || f->len > X3P_PARSER_MAX_PAYLOAD) return X3P_INVALID;
+    if (f->is_ack) {
+        if (f->cmd == X3P_CMD_QUERY_STATUS) recent[1].len = 0;
+        return X3P_ACCEPTED;
+    }
+    uint32_t window = 100U;
+    switch (f->cmd) {
+        case X3P_CMD_EVENT_FLASH_PULSE:
+            if (!x3p_decode_b8_flash_pulse(f->payload, f->len, &d->flash)) return X3P_INVALID;
+            window = 20U; /* same debounce interval as the U5 */
+            break;
+        case X3P_CMD_EVENT_TIMELINE_DRIVE:
+            if (!x3p_decode_ba_timeline_drive(f->payload, f->len, &d->drive)) return X3P_INVALID;
+            window = 5U; /* a one-step loop can repeat on the next tick */
+            break;
+        case X3P_CMD_TELEMETRY_STATUS:
+            if (!x3p_decode_b9_telemetry(f->payload, f->len, &d->status)) return X3P_INVALID;
+            break;
+        case X3P_CMD_GROUP_PROP_MIRROR:
+            if (!x3p_decode_bb_group_prop(f->payload, f->len, &d->prop)) return X3P_INVALID;
+            break;
+        case X3P_CMD_GROUP_BIND_SYNC:
+            if (!x3p_decode_bc_group_bind(f->payload, f->len, &d->bind)) return X3P_INVALID;
+            if (d->bind.op == X3P_BIND_OP_QUERY && !d->bind.has_ext) return X3P_ACCEPTED;
+            break;
+        default:
+            if (f->cmd == X3P_CMD_MODULE_CTRL && f->len == 1U &&
+                (f->payload[0] == 5U || f->payload[0] == 6U)) memset(recent, 0, 5 * sizeof(*recent));
+            return X3P_ACCEPTED;
+    }
+    x3p_recent_t *last = &recent[f->cmd - X3P_CMD_EVENT_FLASH_PULSE];
+    if (last->len == f->len && arrival_ms - last->at_ms < window &&
+        memcmp(last->payload, f->payload, f->len) == 0) return X3P_DUPLICATE;
+    last->len = f->len;
+    last->at_ms = arrival_ms;
+    memcpy(last->payload, f->payload, f->len);
+    return X3P_ACCEPTED;
 }
 
 /* ========================================================================= */
@@ -258,7 +387,9 @@ X3P_API bool x3p_decode_b8_flash_pulse(const uint8_t *payload, uint8_t len, x3p_
     if (!payload || !out_evt || len != 9U) {
         return false;
     }
-    if (!x3p_is_target(payload[3]) || payload[1] > 1U || payload[4] > 100U) {
+    if (!x3p_is_target(payload[3]) || payload[1] > 1U || payload[2] > 127U ||
+        payload[4] > 100U || !valid_cct(payload[5], true) ||
+        read_le16(payload + 6) == 0U || payload[8] > X3P_MODE_CCT) {
         return false;
     }
     out_evt->fire_cmd = payload[0];
@@ -295,7 +426,7 @@ X3P_API bool x3p_decode_ba_timeline_drive(const uint8_t *payload, uint8_t len, x
     if (!payload || !out_evt || len != 12U) {
         return false;
     }
-    if (!x3p_is_target(payload[2]) || payload[4] > 100U || payload[8] > 100U) {
+    if ((payload[0] > 15U && payload[0] != 255U) || !valid_drive(payload)) {
         return false;
     }
     out_evt->step_idx = payload[0];
@@ -309,12 +440,23 @@ X3P_API bool x3p_decode_ba_timeline_drive(const uint8_t *payload, uint8_t len, x
     out_evt->fx_grp = payload[9];
     out_evt->fx_sub = payload[10];
     out_evt->flags = payload[11];
-    return (out_evt->hue <= 360U);
+    return true;
 }
 
 static bool valid_prop(uint8_t gid, uint8_t key, uint8_t value, uint8_t flags) {
-    if (flags & X3P_GPM_FLAG_SHORT_D5) return true; /* global short command, no group byte */
-    return x3p_is_target(gid) && (key != X3P_PROP_GRP_POWER || x3p_valid_power(value));
+    if (flags == X3P_GPM_FLAG_SHORT_D5) return key == X3P_SHORT_LIGHTS_OFF || key == X3P_SHORT_LIGHTS_ON;
+    if (flags != 0U) return false;
+    if (!x3p_is_target(gid)) return false;
+    switch (key) {
+        case X3P_PROP_GRP_MODE_B1:
+        case X3P_PROP_GRP_MODE_B2: return true;
+        case X3P_PROP_GRP_POWER: return x3p_valid_power(value);
+        case X3P_PROP_MODEL_DIM: return value <= 100U;
+        case X3P_PROP_MODEL_ON: return value <= 1U;
+        case X3P_PROP_LED_CCT:
+        case X3P_PROP_MODEL_CCT: return valid_cct(value, false);
+        default: return false;
+    }
 }
 
 X3P_API bool x3p_decode_bb_group_prop(const uint8_t *payload, uint8_t len, x3p_evt_group_prop_mirror_t *out_evt) {
@@ -328,12 +470,18 @@ X3P_API bool x3p_decode_bb_group_prop(const uint8_t *payload, uint8_t len, x3p_e
     return true;
 }
 
+static bool valid_binding(uint8_t op, uint8_t gid, uint8_t slot, uint8_t policy) {
+    return op <= X3P_BIND_OP_UNBIND && policy <= X3P_BIND_POLICY_HYBRID &&
+           (gid <= 15U || gid == X3P_GID_NONE) &&
+           (slot <= 7U || (slot == 255U && op == X3P_BIND_OP_QUERY));
+}
+
 X3P_API bool x3p_decode_bc_group_bind(const uint8_t *payload, uint8_t len, x3p_cmd_group_bind_sync_t *out_cmd) {
-    if (!payload || !out_cmd || len < 4U || len > 8U) {
+    if (!payload || !out_cmd || len < 4U || len == 6U || len > 8U) {
         return false;
     }
-    if (payload[0] > X3P_BIND_OP_UNBIND || payload[3] > X3P_BIND_POLICY_HYBRID ||
-        (payload[1] > 15U && payload[1] != X3P_GID_NONE)) {
+    if (!valid_binding(payload[0], payload[1], payload[2], payload[3]) ||
+        (len >= 5U && payload[4] > 127U) || (len == 8U && payload[7] > 3U)) {
         return false;
     }
     memset(out_cmd, 0, sizeof(*out_cmd));
@@ -344,6 +492,7 @@ X3P_API bool x3p_decode_bc_group_bind(const uint8_t *payload, uint8_t len, x3p_c
     if (len >= 5U) {
         out_cmd->brand_mask = payload[4];
         out_cmd->has_ext = 1U;
+        out_cmd->wire_len = len;
     }
     if (len >= 7U) {
         out_cmd->mesh_dst = (uint16_t)payload[5] | ((uint16_t)payload[6] << 8);
@@ -359,7 +508,8 @@ X3P_API bool x3p_decode_bc_group_bind(const uint8_t *payload, uint8_t len, x3p_c
 /* ========================================================================= */
 
 X3P_API size_t x3p_encode_b0_global(const x3p_cmd_b0_global_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->sync_mode > 2U) {
+    if (!cmd || cmd->sync_mode > 2U || cmd->enable > 15U || cmd->brand_mask > 127U ||
+        (cmd->fl_mode > 1U && cmd->fl_mode != 255U)) {
         return 0;
     }
     uint8_t p[4] = {cmd->enable, cmd->brand_mask, cmd->sync_mode, cmd->fl_mode};
@@ -367,11 +517,11 @@ X3P_API size_t x3p_encode_b0_global(const x3p_cmd_b0_global_t *cmd, uint8_t *out
 }
 
 X3P_API size_t x3p_encode_b1_realtime(const x3p_cmd_b1_realtime_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || !x3p_is_target(cmd->ch_grp) || cmd->dim > 100U || cmd->cct_100k < 0x12U ||
-        cmd->cct_100k > 0x64U || cmd->mode > 3U) {
+    if (!cmd) {
         return 0;
     }
-    uint8_t p[6] = {cmd->brand_mask, cmd->ch_grp, cmd->power_on ? 1U : 0U, cmd->dim, cmd->cct_100k, cmd->mode};
+    uint8_t p[6] = {cmd->brand_mask, cmd->ch_grp, cmd->power_on, cmd->dim, cmd->cct_100k, cmd->mode};
+    if (!valid_live(p)) return 0;
     return x3p_uart_encode_frame(X3P_CMD_REALTIME_LIGHT_CTRL, p, 6U, out_buf, out_cap);
 }
 
@@ -390,8 +540,7 @@ X3P_API size_t x3p_encode_b2_hsi_fx(const x3p_cmd_b2_hsi_fx_t *cmd, uint8_t *out
 }
 
 X3P_API size_t x3p_encode_b3_step(const x3p_cmd_b3_step_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || !x3p_is_target(cmd->gid) || cmd->step_idx > 15U || cmd->mode > 3U || cmd->dim > 100U ||
-        cmd->hue > 360U || cmd->sat > 100U || cmd->dur_ticks == 0U) {
+    if (!cmd) {
         return 0;
     }
     uint8_t p[14];
@@ -409,6 +558,7 @@ X3P_API size_t x3p_encode_b3_step(const x3p_cmd_b3_step_t *cmd, uint8_t *out_buf
     p[11] = cmd->flags;
     p[12] = cmd->fx_grp;
     p[13] = cmd->fx_sub;
+    if (!valid_step(p)) return 0;
     return x3p_uart_encode_frame(X3P_CMD_TIMELINE_WRITE_STEP, p, 14U, out_buf, out_cap);
 }
 
@@ -420,7 +570,7 @@ X3P_API size_t x3p_encode_b4_ctrl(
     uint8_t *out_buf,
     size_t out_cap
 ) {
-    if (op > X3P_TL_OP_LOAD_PRESET_PLAY || total_steps > 16U) {
+    if (op > X3P_TL_OP_LOAD_PRESET_PLAY || (preset_id > 3U && preset_id != 255U) || total_steps > 16U) {
         return 0;
     }
     uint8_t p[4] = {op, preset_id, loop_cnt, total_steps};
@@ -428,9 +578,7 @@ X3P_API size_t x3p_encode_b4_ctrl(
 }
 
 X3P_API size_t x3p_encode_b5_sync_cfg(const x3p_cmd_b5_sync_cfg_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || !x3p_is_target(cmd->sync_gid) || cmd->pulse_ticks == 0U || cmd->peak_dim > 100U || cmd->base_dim > 100U ||
-        cmd->peak_cct_100k < 0x12U || cmd->peak_cct_100k > 0x64U ||
-        cmd->base_cct_100k < 0x12U || cmd->base_cct_100k > 0x64U) {
+    if (!cmd || !x3p_is_target(cmd->sync_gid)) {
         return 0;
     }
     uint8_t p[8];
@@ -442,6 +590,7 @@ X3P_API size_t x3p_encode_b5_sync_cfg(const x3p_cmd_b5_sync_cfg_t *cmd, uint8_t 
     p[5] = cmd->base_cct_100k;
     p[6] = cmd->flags;
     p[7] = cmd->sync_gid;
+    if (!valid_sync(p)) return 0;
     return x3p_uart_encode_frame(X3P_CMD_FLASH_SYNC_CFG, p, 8U, out_buf, out_cap);
 }
 
@@ -458,8 +607,8 @@ X3P_API size_t x3p_encode_bb_group_prop(const x3p_evt_group_prop_mirror_t *evt, 
 }
 
 X3P_API size_t x3p_encode_bc_group_bind(const x3p_cmd_group_bind_sync_t *cmd, uint8_t *out_buf, size_t out_cap) {
-    if (!cmd || cmd->op > X3P_BIND_OP_UNBIND || cmd->sync_policy > X3P_BIND_POLICY_HYBRID ||
-        (cmd->gid > 15U && cmd->gid != X3P_GID_NONE)) {
+    if (!cmd || !valid_binding(cmd->op, cmd->gid, cmd->slot_idx, cmd->sync_policy) ||
+        (cmd->has_ext && (cmd->brand_mask > 127U || cmd->flags > 3U))) {
         return 0;
     }
     uint8_t p[8];
@@ -472,7 +621,11 @@ X3P_API size_t x3p_encode_bc_group_bind(const x3p_cmd_group_bind_sync_t *cmd, ui
         p[5] = (uint8_t)(cmd->mesh_dst & 0xFFU);
         p[6] = (uint8_t)((cmd->mesh_dst >> 8) & 0xFFU);
         p[7] = cmd->flags;
-        return x3p_uart_encode_frame(X3P_CMD_GROUP_BIND_SYNC, p, 8U, out_buf, out_cap);
+        /* Omitted flags are unknown, not an explicit unbound/offline reply. */
+        uint8_t n = cmd->wire_len ? cmd->wire_len : 8U;
+        if ((n != 5U && n != 7U && n != 8U) || (n == 5U && cmd->mesh_dst) ||
+            (n < 8U && cmd->flags)) return 0;
+        return x3p_uart_encode_frame(X3P_CMD_GROUP_BIND_SYNC, p, n, out_buf, out_cap);
     }
     return x3p_uart_encode_frame(X3P_CMD_GROUP_BIND_SYNC, p, 4U, out_buf, out_cap);
 }

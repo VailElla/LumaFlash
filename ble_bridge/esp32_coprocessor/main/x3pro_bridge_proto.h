@@ -2,7 +2,7 @@
  * @file x3pro_bridge_proto.h
  * @brief Godox X3 Pro USART2 (0xF0) 权威扩展协议与全品牌校验算法 (纯 C99 零平台依赖)
  *
- * 100% 逐字节对齐 STM32U5 原版固件 + 全 5 版原位补丁固件 (`keypatch/x3pro_led_prog.py`)
+ * STM32U5 原版协议、桥接扩展和五版常亮灯补丁 (`keypatch/x3pro_led_prog.py`)
  * 与Godox X3 全 6 版 Type-C 外挂蓝牙固件 (`keypatch/x3_typec_ble_led.py`)：
  * - 物理层：USART2/USART6 115200 8N1
  * - 常规帧：[0xF0] [CMD] [LEN] [PAYLOAD: LEN B] [CRC8_MAXIM_DOW]
@@ -26,7 +26,8 @@
  * - 0xBA (U5->Host, LEN=12):     [step_idx][brand_mask][gid][mode][dim][cct]
  *                                [hue:u16le][sat][fx_grp][fx_sub][flags]
  * - 0xBB (U5->Host, LEN=4):      [gid][prop_key][prop_val][flags]  组属性/2.4G短命令实时镜像
- * - 0xBC (BiDir,   LEN=4..8):    [op][gid][slot_idx][sync_policy]([brand_mask][mesh_dst:u16le][flags])
+ * - 0xBC (BiDir,   LEN=4/5/7/8): [op][gid][slot_idx][sync_policy]([brand_mask]([mesh_dst:u16le]([flags])))
+ * - 0xBD (Host->U5, v1):         [11/13/14/15] 独立色温实时控制、步骤、提交、闪光同步
  */
 
 #ifndef X3PRO_BRIDGE_PROTO_H
@@ -63,7 +64,7 @@ extern "C" {
 #define X3P_CMD_LEGACY_STATE     0xE0U
 #define X3P_CMD_MODULE_CTRL      0xE1U
 
-/* 权威扩展命令字 0xB0..0xBC */
+/* 扩展命令字 0xB0..0xBD */
 #define X3P_CMD_GLOBAL_ENABLE_MODE    0xB0U /* Host->U5, LEN=2..4   */
 #define X3P_CMD_REALTIME_LIGHT_CTRL   0xB1U /* Host->U5, LEN=6      */
 #define X3P_CMD_REALTIME_HSI_FX_FLASH 0xB2U /* Host->U5, LEN=6      */
@@ -75,7 +76,8 @@ extern "C" {
 #define X3P_CMD_TELEMETRY_STATUS      0xB9U /* U5->Host, LEN=12     */
 #define X3P_CMD_EVENT_TIMELINE_DRIVE  0xBAU /* U5->Host, LEN=12     */
 #define X3P_CMD_GROUP_PROP_MIRROR     0xBBU /* U5->Host, LEN=4      */
-#define X3P_CMD_GROUP_BIND_SYNC       0xBCU /* BiDir,    LEN=4..8   */
+#define X3P_CMD_GROUP_BIND_SYNC       0xBCU /* BiDir,    LEN=4/5/7/8 */
+#define X3P_CMD_SPLIT_LIGHTING        0xBDU /* Host->U5, v1 live/step/control/sync */
 
 /* 0xB0 enable 位域 */
 #define X3P_EN_LED_TIMELINE           0x01U
@@ -214,16 +216,17 @@ typedef struct {
     uint8_t flags;        /* bit0=0: 0xA9 属性帧, bit0=1: 0xD5 全局短命令 */
 } x3p_evt_group_prop_mirror_t;
 
-/* 0xBC 组绑定双向同步帧 (Host <-> U5, LEN=4..8) */
+/* 0xBC 组绑定双向同步帧 (CORE, LEN=4/5/7/8) */
 typedef struct {
     uint8_t  op;          /* 0=QUERY, 1=SET, 2=UNBIND */
-    uint8_t  gid;         /* 0x0A..0x0F, 0x00..0x09, 0x50, 0xFF=未绑定 */
+    uint8_t  gid;         /* 0x0A..0x0F, 0x00..0x09, 0xFF=未绑定 */
     uint8_t  slot_idx;    /* 绑定槽位 0..7 (或 0xFF 表示全部) */
     uint8_t  sync_policy; /* 0=常亮跟随, 1=快门闪光, 2=常亮+闪光 */
     uint8_t  brand_mask;  /* 可选扩展字节 4 */
+    uint8_t  wire_len;    /* 保留短帧长度 5/7。0 为新建的完整帧，使用原结构对齐留白 */
     uint16_t mesh_dst;    /* 可选扩展字节 5..6 (u16le) */
     uint8_t  flags;       /* 可选扩展字节 7: bit0=valid, bit1=connected */
-    uint8_t  has_ext;     /* 非 0 时编码为 8 字节，否则 4 字节 */
+    uint8_t  has_ext;     /* 非 0 表示存在扩展字段，否则只编 4 字节 */
 } x3p_cmd_group_bind_sync_t;
 
 /* 0xB0 全局使能与模式 (Host -> U5, LEN=4) */
@@ -280,6 +283,28 @@ typedef struct {
     uint8_t  sync_gid;
 } x3p_cmd_b5_sync_cfg_t;
 
+/* The same RX policy is used by both ESP32 adapters. */
+enum { X3P_INVALID = -1, X3P_DUPLICATE = 0, X3P_ACCEPTED = 1 };
+enum { X3P_REJECT, X3P_LOCAL, X3P_FORWARD };
+typedef struct {
+    uint32_t at_ms;
+    uint8_t len;
+    uint8_t payload[12];
+} x3p_recent_t;
+
+typedef union {
+    x3p_evt_flash_pulse_t flash;
+    x3p_evt_timeline_drive_t drive;
+    x3p_telemetry_status_t status;
+    x3p_evt_group_prop_mirror_t prop;
+    x3p_cmd_group_bind_sync_t bind;
+} x3p_uplink_t;
+
+X3P_API int x3p_filter_uplink(x3p_recent_t recent[5], const x3p_frame_t *frame,
+                              uint32_t arrival_ms, x3p_uplink_t *decoded);
+X3P_API int x3p_host_route(const x3p_frame_t *frame, bool forward_to_x3);
+X3P_API bool x3p_decode_host_write(const uint8_t *raw, size_t length, x3p_frame_t *out);
+
 /* 流式状态机上下文 */
 typedef struct {
     uint8_t  role;
@@ -315,8 +340,14 @@ X3P_API size_t x3p_uart_encode_frame(
 X3P_API size_t x3p_uart_encode_ack(uint8_t cmd, uint8_t *out_buf, size_t out_cap);
 X3P_API size_t x3p_uart_encode_c1_name(const char *name9, uint8_t *out_buf, size_t out_cap);
 
+/* Validate a single, complete FEC7 write before forwarding it to the U5. */
+X3P_API bool x3p_valid_downlink(const uint8_t *raw, size_t length);
+
 X3P_API void x3p_uart_parser_init(x3p_uart_parser_t *parser, x3p_parser_role_t role);
 X3P_API bool x3p_uart_parser_feed_byte(x3p_uart_parser_t *parser, uint8_t byte, x3p_frame_t *out_frame);
+/* After a successful feed, drain until false. CRC recovery can expose several
+   complete frames, including the last falling edge on an otherwise idle wire. */
+X3P_API bool x3p_uart_parser_drain(x3p_uart_parser_t *parser, x3p_frame_t *out_frame);
 
 /* 上行事件解码 (0xB8 / 0xB9 / 0xBA / 0xBB / 0xBC) */
 X3P_API bool x3p_decode_b8_flash_pulse(const uint8_t *payload, uint8_t len, x3p_evt_flash_pulse_t *out_evt);

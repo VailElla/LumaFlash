@@ -159,6 +159,8 @@ def build_manufacturer_data(
 ) -> bytes:
     """构造 16 字节影器 Manufacturer Specific Data 载荷（Company ID ``0x004E`` 之后部分）。"""
     u3 = normalize_uuid(uuid)
+    if dev_type not in (INKEE_DEV_TYPE_MFR, INKEE_DEV_TYPE_UUID):
+        raise ValueError("Unsupported INKEE device type")
     if len(data5) != 5:
         raise ValueError(f"影器命令数据区必须恰好 5 字节，实际 {len(data5)} 字节")
     d = bytes(int(x) & 0xFF for x in data5)
@@ -438,6 +440,8 @@ def decode_frame(raw: bytes) -> InkeeFrame:
         raise ValueError(f"影器帧长度异常: {len(buf)} B (期望 16 B 或 20 B)")
     if buf[:4] != INKEE_ADV_HEADER:
         raise ValueError(f"影器帧头不匹配: {buf[:4].hex()} (期望 {INKEE_ADV_HEADER.hex()})")
+    if buf[5] not in (INKEE_DEV_TYPE_MFR, INKEE_DEV_TYPE_UUID):
+        raise ValueError("Unsupported INKEE device type")
     return InkeeFrame(
         seq=buf[4],
         dev_type=buf[5],

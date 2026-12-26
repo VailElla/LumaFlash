@@ -1,6 +1,6 @@
 /**
  * @file brand_ble_encoders.c
- * @brief 三品牌蓝牙常亮灯原生协议编码器 + 纯 C99 FIPS-197 AES-128/CMAC/CCM/SIG Mesh 实现
+ * @brief 五品牌蓝牙常亮灯原生协议编码器 + 纯 C99 FIPS-197 AES-128/CMAC/CCM/SIG Mesh 实现
  */
 
 #include "brand_ble_encoders.h"
@@ -355,7 +355,7 @@ X3P_API size_t godox_encode_cct(
     uint8_t *out,
     size_t cap
 ) {
-    if (pct > 100U || tenths > 9U || kelvin < 100U || kelvin > 25500U || gm < -100 || gm > 100) {
+    if (pct > 100U || tenths > 9U || (pct == 100U && tenths) || kelvin < 100U || kelvin > 25500U || gm < -100 || gm > 100) {
         return 0;
     }
     uint8_t d[5];
@@ -376,7 +376,7 @@ X3P_API size_t godox_encode_hsi(
     uint8_t *out,
     size_t cap
 ) {
-    if (pct > 100U || tenths > 9U || hue > 360U || sat > 100U) {
+    if (pct > 100U || tenths > 9U || (pct == 100U && tenths) || hue > 360U || sat > 100U) {
         return 0;
     }
     uint8_t d[5];
@@ -414,7 +414,7 @@ X3P_API size_t godox_encode_fx_v3_flash(
     uint8_t *out,
     size_t cap
 ) {
-    if (pct > 100U || tenths > 9U) {
+    if (pct > 100U || tenths > 9U || (pct == 100U && tenths)) {
         return 0;
     }
     uint8_t body[10];
@@ -433,6 +433,15 @@ X3P_API size_t godox_encode_fx_v3_flash(
     }
     body[9] = gm_wire;
     return godox_build_v3(0xF7U, body, sizeof(body), out, cap);
+}
+
+X3P_API size_t godox_encode_rgb_chase(uint8_t pct, uint8_t speed, uint8_t *out, size_t cap) {
+    if (pct > 100U || speed > 100U) return 0;
+    const uint8_t body[] = {
+        pct, 0, 0x10, speed, 0, 4, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 3,
+        1, 0, 0, 100, 1, 0, 120, 100, 1, 0, 240, 100
+    };
+    return godox_build_v3(0xf7, body, sizeof(body), out, cap);
 }
 
 X3P_API size_t godox_encode_smoothness(uint8_t mode, uint8_t *out, size_t cap) {
@@ -504,6 +513,8 @@ X3P_API size_t godox_mesh_pack_proxy_pdus(
     access[2] = GODOX_OPCODE_REQ_B2;
     memcpy(&access[3], app_frame, app_len);
     size_t access_len = app_len + 3U;
+    size_t segments = access_len <= 11U ? 1U : (access_len + 4U + 11U) / 12U;
+    if (seq > 0x1000000U - segments) return 0;
 
     /* Upper Transport AES-CCM (Application Nonce Type = 0x01) */
     uint8_t app_nonce[13];
@@ -593,6 +604,7 @@ X3P_API size_t zybl_encode_frame(
     uint8_t *out,
     size_t cap
 ) {
+    if (payload_len > 1024U - 6U) return 0;
     size_t body_len = 6U + payload_len;
     size_t total = body_len + 6U;
     if (!out || cap < total || (payload_len > 0U && !payload) || body_len > 1024U) {
@@ -620,7 +632,7 @@ X3P_API size_t zybl_encode_brightness(
     uint8_t *out,
     size_t cap
 ) {
-    if (brightness < 0.0f || brightness > 100.0f) {
+    if (!(brightness >= 0.0f && brightness <= 100.0f)) {
         return 0;
     }
     uint8_t p[7];
@@ -656,7 +668,7 @@ X3P_API size_t zybl_encode_hue(
     uint8_t *out,
     size_t cap
 ) {
-    if (hue < 0.0f || hue > 360.0f) {
+    if (!(hue >= 0.0f && hue <= 360.0f)) {
         return 0;
     }
     uint8_t p[7];
@@ -674,7 +686,7 @@ X3P_API size_t zybl_encode_saturation(
     uint8_t *out,
     size_t cap
 ) {
-    if (sat < 0.0f || sat > 100.0f) {
+    if (!(sat >= 0.0f && sat <= 100.0f)) {
         return 0;
     }
     uint8_t p[7];
@@ -694,7 +706,7 @@ X3P_API size_t zybl_encode_hsi(
     uint8_t *out,
     size_t cap
 ) {
-    if (hue < 0.0f || hue > 360.0f || sat < 0.0f || sat > 100.0f || intensity > 100U) {
+    if (!(hue >= 0.0f && hue <= 360.0f) || !(sat >= 0.0f && sat <= 100.0f) || intensity > 100U) {
         return 0;
     }
     uint8_t p[13];
@@ -858,9 +870,12 @@ X3P_API size_t sis_encode_custom_flow(
         }
         p[6U + i] = colors[i];
     }
+    if ((flow_mode == 0U && (param1 > 7U || param2 > 1U)) ||
+        (flow_mode == 2U && (param1 < 1U || param1 > 10U)) ||
+        (flow_mode == 3U && param1 > 10U)) return 0;
     p[10] = flow_mode;
-    p[11] = param1;
-    p[12] = param2;
+    p[11] = flow_mode == 1U ? 0U : param1;
+    p[12] = flow_mode == 0U ? param2 : 0U;
     return sis_encode_frame(SIS_CMD_LIGHT_CTRL, p, 13U, SIS_DEFAULT_TARGET_ADDR, out, cap);
 }
 
@@ -993,7 +1008,7 @@ X3P_API size_t amaran_mesh_pack_proxy_pdu(
     uint8_t *out_pdu,
     size_t cap
 ) {
-    if (!ctx || !telink_10b || !out_pdu || cap < 30U) {
+    if (!ctx || !telink_10b || !out_pdu || cap < 30U || seq > 0xffffffU) {
         return 0;
     }
     uint8_t access[11];
@@ -1029,7 +1044,7 @@ X3P_API size_t amaran_mesh_pack_proxy_config_pdu(
     uint8_t *out_pdu,
     size_t cap
 ) {
-    if (!ctx || !out_pdu || (params_len > 0U && !params) || params_len > 12U) {
+    if (!ctx || !out_pdu || seq > 0xffffffU || (params_len > 0U && !params) || params_len > 12U) {
         return 0;
     }
     size_t plain_len = 3U + params_len; /* DST=0x0000 (2B) + opcode (1B) + params */

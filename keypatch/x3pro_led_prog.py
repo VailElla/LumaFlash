@@ -114,7 +114,23 @@ STEP_STRIDE            = 16
 OFF_CMDQ_BASE          = 0x140  # 8 slots × 32 B = 256 B (0x140..0x23F)
 CMDQ_STRIDE            = 32
 OFF_UART_TXBUF         = 0x240  # 64 B UART TX 拼装缓冲 (0x240..0x27F)
-EXT_RAM_CLEAR_SIZE     = dual.END
+# Independent of the upload buffer and command slots, within the reserved 4 KiB.
+# One active pulse owns its original destination and baseline until its falling edge.
+OFF_PULSE_CMD          = dual.END
+OFF_PULSE_MASK         = dual.END + 1
+OFF_PULSE_GID          = dual.END + 2
+OFF_PULSE_ENABLE       = dual.END + 3
+OFF_PULSE_BASE_DIM     = dual.END + 4
+OFF_PULSE_BASE_CCT     = dual.END + 5
+OFF_PULSE_BASE_FLASH   = dual.END + 6
+OFF_TL_TRIGGER         = dual.END + 7    # consumed only during this 5 ms tick
+OFF_PULSE_TICKS        = dual.END + 8    # u16
+OFF_UPLOAD_IDLE        = dual.END + 10   # u16
+OFF_FADE_STEP          = dual.END + 12   # 16-byte scratch, never overwrite a saved step
+OFF_CMD_COPY           = OFF_FADE_STEP + 16  # cmd + len + 16 data bytes + 2 private bytes
+EXT_RAM_CLEAR_SIZE     = OFF_CMD_COPY + 20
+UPLOAD_TIMEOUT_TICKS   = 400             # 2 s between BD commands
+assert EXT_RAM_CLEAR_SIZE <= 0x1000
 
 # Step 内部偏移（16 B）
 SOFF_BRAND_MASK = 0x00
@@ -147,7 +163,7 @@ def build_uart_frame(cmd: int, payload: bytes = b"") -> bytes:
     """构造 X3Pro 原生兼容的 0xF0 扩展帧（强制 LEN <= 16，CRC-8/MAXIM-DOW）。"""
     if len(payload) > 16:
         raise ValueError("扩展帧 payload 超出 16 字节安全上限（LEN=%d）" % len(payload))
-    body = bytes([0xF0, cmd & 0xFF, len(payload)]) + payload
+    body = bytes([0xF0, cmd, len(payload)]) + payload
     return body + bytes([crc8_maxim(body)])
 
 
@@ -521,15 +537,28 @@ def resolve_ver_id(name: str) -> str:
 
 
 def find_official_firmware(spec: X3ProLedSpec, root: str = _ROOT) -> str:
-    """自动从 devices/<id>/firmware/ 或 work/godox_official_fw/extracted/X3Pro*/ 查找原版镜像。"""
-    candidates = [
-        os.path.join(root, "devices", spec.device_dir, "firmware", spec.filename),
-        os.path.join(root, "work", "godox_official_fw", "extracted", spec.extracted_dir, spec.filename),
-    ]
+    """Find a local input without requiring it to be copied into the source tree."""
+    relative = os.path.join("devices", spec.device_dir, "firmware", spec.filename)
+    candidates = [os.path.join(root, relative)]
+    if root == _ROOT:
+        if os.environ.get("GODOX_DATA_DIR"):
+            candidates.insert(0, os.path.join(os.environ["GODOX_DATA_DIR"], relative))
+        candidates.append(os.path.join(root, ".local", "inputs", relative))
+    candidates.append(os.path.join(root, "work", "godox_official_fw", "extracted",
+                                   spec.extracted_dir, spec.filename))
     for p in candidates:
         if os.path.isfile(p):
             return p
     raise FileNotFoundError("找不到 %s 原版固件，已检查: %s" % (spec.ver_id, candidates))
+
+
+def read_official_firmware(spec: X3ProLedSpec) -> bytes:
+    """Only use the registered stock image for reproducible offline verification."""
+    with open(find_official_firmware(spec), "rb") as f:
+        data = f.read()
+    if hashlib.sha256(data).hexdigest() != spec.orig_sha256:
+        raise ValueError(f"{spec.ver_id}: stock firmware SHA-256 mismatch")
+    return data
 
 
 # ===========================================================================
@@ -581,6 +610,13 @@ class Thumb2Asm:
     # --- 16 位指令 ---------------------------------------------------------
     def nop(self) -> None:
         self.emit(b"\x00\xbf")
+
+    def mask_irqs(self, saved: int) -> None:
+        self.emit(_hh(0xF3EF, 0x8010 | (saved << 8)))  # MRS saved, PRIMASK
+        self.emit(_h(0xB672))                          # CPSID i
+
+    def restore_irqs(self, saved: int) -> None:
+        self.emit(_hh(0xF380 | saved, 0x8810))         # MSR PRIMASK, saved
 
     def movs(self, rd: int, imm8: int) -> None:
         assert 0 <= rd <= 7 and 0 <= imm8 <= 0xFF
@@ -1242,6 +1278,99 @@ def _emit_modeling_drag(a: Thumb2Asm, spec: X3ProLedSpec) -> None:
 # ===========================================================================
 # 完整注入引擎构建（0x081D0000 起）
 # ===========================================================================
+def _emit_timeline_fade(a: Thumb2Asm) -> None:
+    """r4 = engine, r5 = target, r6 = index. Leave saved steps untouched.
+
+    Four samples, at least 100 ms apart. The final sample always uses the
+    original step, including hue=360 and independent flash temperature.
+    """
+    a.ldrb(0, 5, SOFF_FLAGS)
+    a.cmp_imm(0, 1)  # WAIT takes priority over FADE
+    a.bne_w("tl_target")
+    a.cmp_imm(6, 0)
+    a.beq_w("tl_target")
+    a.ldrh(1, 5, SOFF_DUR_TICKS)
+    a.cmp_imm(1, 80)
+    a.bcc_w("tl_target")
+    a.ldrb(0, 5, SOFF_MODE)
+    a.cmp_imm(0, 1)
+    a.bcc_w("tl_target")
+    a.cmp_imm(0, 2)
+    a.bhi_w("tl_target")
+    a.subw(7, 5, 16)
+    for offset in (SOFF_BRAND_MASK, SOFF_GID, SOFF_MODE):
+        a.ldrb(0, 5, offset)
+        a.ldrb(2, 7, offset)
+        a.cmp_reg(0, 2)
+        a.bne_w("tl_target")
+    for base in (5, 7):
+        a.ldrb(0, base, SOFF_DIM)
+        a.cmp_imm(0, 0)
+        a.beq_w("tl_target")
+
+    # Only emit on a quarter boundary. Use 32-bit arithmetic up to 65535 ticks.
+    a.ldrh_w(0, 4, OFF_TL_STEP_ELAPSED)
+    a.lsls_imm(0, 0, 2)
+    a.udiv(2, 0, 1)
+    a.adds_imm3(0, 0, 4)
+    a.udiv(3, 0, 1)
+    a.cmp_reg(2, 3)
+    a.beq_w("tl_advance")
+    a.cmp_imm(3, 4)
+    a.beq_w("tl_target")
+    a.addw(1, 4, OFF_FADE_STEP)
+    for offset in (0, 4, 8, 12):
+        a.ldr(0, 5, offset)
+        a.str(0, 1, offset)
+    a.mov(5, 1)
+
+    def blend():
+        a.movs(2, 4)
+        a.subs_reg(2, 2, 3)
+        a.mul(0, 0, 2)
+        a.mul(1, 1, 3)
+        a.adds_reg(0, 0, 1)
+        a.lsrs_imm(0, 0, 2)
+
+    def blend_byte(offset):
+        a.ldrb(0, 7, offset)
+        a.ldrb(1, 5, offset)
+        blend()
+        a.strb(0, 5, offset)
+
+    blend_byte(SOFF_DIM)
+    a.ldrb(0, 5, SOFF_MODE)
+    a.cmp_imm(0, 2)
+    a.beq_w("fade_hsi")
+    blend_byte(SOFF_CCT)
+    a.b_w("tl_output")
+
+    a.label("fade_hsi")
+    blend_byte(SOFF_SAT)
+    a.ldrh(0, 7, SOFF_HUE)
+    a.ldrh(1, 5, SOFF_HUE)
+    # Shortest arc, choosing the direct path for exactly 180 degrees.
+    a.addw(2, 0, 180)
+    a.cmp_reg(2, 1)
+    a.bhs_w("fade_other_arc")
+    a.addw(0, 0, 360)
+    a.b_w("fade_hue")
+    a.label("fade_other_arc")
+    a.addw(2, 1, 180)
+    a.cmp_reg(2, 0)
+    a.bhs_w("fade_hue")
+    a.addw(1, 1, 360)
+    a.label("fade_hue")
+    blend()
+    a.movw(2, 360)
+    a.cmp_reg(0, 2)
+    a.bcc_w("fade_store")
+    a.subs_reg(0, 0, 2)
+    a.label("fade_store")
+    a.strh(0, 5, SOFF_HUE)
+    a.b_w("tl_output")
+
+
 def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     """汇编生成 0x081D0000 起的全部注入代码与常量预设表，返回 (blob, symbols)。"""
     a = Thumb2Asm(INJ_BASE)
@@ -1323,6 +1452,24 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.b_w(spec.ble_cleanup)
 
     a.label("ble_is_c1")
+    # A new module identification is a link boundary. Flush unconsumed input,
+    # retaining a committed standalone program and any scheduled falling edge.
+    a.push(0x07)
+    a.mov32(0, EXT_RAM_BASE)
+    a.ldr(1, 0, OFF_MAGIC)
+    a.mov32(2, EXT_RAM_MAGIC)
+    a.cmp_reg(1, 2)
+    a.bne_w("ble_c1_stock")
+    a.ldrb_w(1, 0, OFF_CMDQ_TAIL)
+    a.strb_w(1, 0, OFF_CMDQ_HEAD)
+    a.movs(1, 0)
+    a.strb_w(1, 0, dual.TOTAL)
+    a.strb_w(1, 0, dual.RECEIVED)
+    a.strb_w(1, 0, OFF_TRIGGER_PENDING)
+    a.strb_w(1, 0, OFF_STATUS_REQ)
+    a.strb_w(1, 0, OFF_CMD_COPY)       # invalidate an already claimed B2/B6
+    a.label("ble_c1_stock")
+    a.pop(0x07)
     a.b_w(spec.ble_handle_c1)
 
     a.label("ble_is_a0")
@@ -1469,7 +1616,20 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.ldr(0, 4, OFF_TICK_5MS_TOTAL)
     a.adds_imm3(0, 0, 1)
     a.str(0, 4, OFF_TICK_5MS_TOTAL)
-    # 4. 排空 BLE ISR 命令队列
+    # An interrupted BD upload must not accept a delayed commit on the next link.
+    a.ldrb_w(0, 4, dual.TOTAL)
+    a.cmp_imm(0, 0)
+    a.beq_w("m5_drain")
+    a.ldrh_w(0, 4, OFF_UPLOAD_IDLE)
+    a.adds_imm3(0, 0, 1)
+    a.strh_w(0, 4, OFF_UPLOAD_IDLE)
+    a.movw(1, UPLOAD_TIMEOUT_TICKS)
+    a.cmp_reg(0, 1)
+    a.bcc_w("m5_drain")
+    a.movs(0, 0)
+    a.strb_w(0, 4, dual.TOTAL)
+    a.strb_w(0, 4, dual.RECEIVED)
+    a.label("m5_drain")
     a.bl("Drain_BleCmdQueue")
     # 5. 处理常亮灯闪光同步（20ms 消抖 + 2.4G 脉冲 + 脉宽倒计时回暗 + 0xB8）
     a.bl("Handle_FlashSync")
@@ -1633,7 +1793,11 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.bl(spec.rf_queue_frame)
     a.movs(0, 0xA9); a.mov(1, 5); a.movs(2, 0xD1); a.mov(3, 7)
     a.bl(spec.rf_queue_frame)
-    a.movs(0, 0xA9); a.mov(1, 5); a.movs(2, 0xD8); a.mov(3, 8); a.uxtb(3, 3)
+    a.mov(3, 8)
+    a.uxtb(3, 3)
+    a.cmp_imm(3, 0)
+    a.beq_w("s24_hold_c3")  # A legacy HSI/FX hold must not transmit 0 K.
+    a.movs(0, 0xA9); a.mov(1, 5); a.movs(2, 0xD8)
     a.bl(spec.rf_queue_frame)
     a.mov(3, 8)
     a.lsrs_imm(3, 3, 8)
@@ -1675,10 +1839,10 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr} (16B, 8B 对齐)
     a.mov(6, 0)                         # r6 = phase
     a.addw(5, 4, OFF_UART_TXBUF + 3)    # r5 = payload_ptr
-    a.ldrb(0, 4, OFF_LAST_FIRE_CMD);  a.strb(0, 5, 0)
+    a.ldrb_w(0, 4, OFF_PULSE_CMD);    a.strb(0, 5, 0)
     a.strb(6, 5, 1)
-    a.ldrb(0, 4, OFF_SYNC_BRAND_MASK); a.strb(0, 5, 2)
-    a.ldrb(0, 4, OFF_SYNC_GID);       a.strb(0, 5, 3)
+    a.ldrb_w(0, 4, OFF_PULSE_MASK);   a.strb(0, 5, 2)
+    a.ldrb_w(0, 4, OFF_PULSE_GID);    a.strb(0, 5, 3)
     a.cmp_imm(6, 0)
     a.beq_w("b8_phase0")
     a.ldrb(0, 4, OFF_SYNC_PEAK_DIM);  a.strb(0, 5, 4)
@@ -1686,15 +1850,15 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.movs(1, 1)                        # mode = 1 (CCT)
     a.b_short("b8_tail")
     a.label("b8_phase0")
-    a.ldrb(0, 4, OFF_SYNC_BASE_DIM);  a.strb(0, 5, 4)
-    a.ldrb(2, 4, OFF_SYNC_BASE_CCT);  a.strb(2, 5, 5)
+    a.ldrb_w(0, 4, OFF_PULSE_BASE_DIM); a.strb(0, 5, 4)
+    a.ldrb_w(2, 4, OFF_PULSE_BASE_CCT); a.strb(2, 5, 5)
     a.movs(1, 0)
     a.cmp_imm(0, 0)
     a.beq_w("b8_tail")
     a.movs(1, 1)
     a.label("b8_tail")
-    a.ldrb(0, 4, OFF_SYNC_PULSE_TICKS);     a.strb(0, 5, 6)
-    a.ldrb(0, 4, OFF_SYNC_PULSE_TICKS + 1); a.strb(0, 5, 7)
+    a.ldrb_w(0, 4, OFF_PULSE_TICKS);     a.strb(0, 5, 6)
+    a.ldrb_w(0, 4, OFF_PULSE_TICKS + 1); a.strb(0, 5, 7)
     a.strb(1, 5, 8)
     a.movs(0, 0xB8)
     a.movs(1, 9)
@@ -1798,6 +1962,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.label("Drain_BleCmdQueue")
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr}
     a.label("dq_loop")
+    # C1 also writes HEAD. Claim and copy the whole slot while the ISR cannot
+    # flush it or recycle it. Restore the caller's PRIMASK before dispatch/I/O.
+    a.mask_irqs(3)
     a.ldrb_w(0, 4, OFF_CMDQ_HEAD)
     a.and_imm8(0, 0, 7)
     a.ldrb_w(1, 4, OFF_CMDQ_TAIL)
@@ -1808,11 +1975,19 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.lsls_imm(2, 0, 5)
     a.addw(5, 4, OFF_CMDQ_BASE)
     a.add_reg(5, 2)
+    a.addw(6, 4, OFF_CMD_COPY)
+    for offset in (0, 4, 8, 12, 16):
+        a.ldr(1, 5, offset)
+        a.str(1, 6, offset)
+    a.mov(5, 6)
     # 推进 head = (head + 1) & 7
     a.adds_imm3(0, 0, 1)
     a.and_imm8(0, 0, 7)
+    a.label("dq_commit")
     a.strb_w(0, 4, OFF_CMDQ_HEAD)
+    a.restore_irqs(3)
 
+    a.label("dq_claimed")
     a.ldrb(6, 5, 0)                     # r6 = cmd
     a.ldrb(7, 5, 1)                     # r7 = len
     a.adds_imm3(5, 5, 2)                # r5 = &payload[0]
@@ -1824,16 +1999,103 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_imm(6, 0xB4); a.beq_w("cmd_b4")
     a.cmp_imm(6, 0xB5); a.beq_w("cmd_b5")
     a.cmp_imm(6, 0xB6); a.beq_w("cmd_b6")
-    a.cmp_imm(6, 0xBD); a.beq_w("cmd_bd")
+    a.cmp_imm(6, 0xBD); a.beq_w("cmd_bd_guard")
     a.b_w("dq_loop")
 
+    # Only read fields covered by the declared length. The BD version handler
+    # validates its own tags, exact lengths, single-group targets and C3 fields.
+    a.label("cmd_bd_guard")
+    a.movs(0, 0)
+    a.strh_w(0, 4, OFF_UPLOAD_IDLE)
+    for tag, length, fields in ((0x11, 8, ((1, 127),)), (0x13, 16, ((2, 127), (12, 3))),
+                                (0x15, 11, ((7, 1),))):
+        skip = f"bd_guard_next_{tag:x}"
+        a.cmp_imm(7, length)
+        a.bne_w(skip)
+        a.ldrb(0, 5, 0)
+        a.cmp_imm(0, tag)
+        a.bne_w(skip)
+        for field, maximum in fields:
+            a.ldrb(0, 5, field)
+            a.cmp_imm(0, maximum)
+            a.bhi_w("bd_abort")
+        if tag == 0x13:
+            # FF links C3 to D8. Keep the wire value in our private copy,
+            # pass a normal CCT through the existing v1 step validator, then
+            # install the engine's linked (zero) representation at b3_write.
+            a.ldrb(0, 5, 15)
+            a.strb(0, 5, 16)
+            a.cmp_imm(0, 255)
+            a.bne_w(skip)
+            a.ldrb(0, 5, 6)
+            a.strb(0, 5, 15)
+        a.label(skip)
     dual.emit_commands(a, loops=OFF_TL_LOOP_REM, count=OFF_TL_TOTAL_STEPS, steps=OFF_STEPS_BASE)
+
+    # B0..B6 share the host/C99 validity rules. Reject before changing any
+    # field, even for a packet whose UART CRC is correct.
+    def guard_len(low, high):
+        if low:
+            a.cmp_imm(7, low)
+            a.bcc_w("dq_loop")
+        a.cmp_imm(7, high)
+        a.bhi_w("dq_loop")
+
+    def guard_byte(offset, maximum, minimum=0):
+        a.ldrb(0, 5, offset)
+        if minimum:
+            a.cmp_imm(0, minimum)
+            a.bcc_w("dq_loop")
+        a.cmp_imm(0, maximum)
+        a.bhi_w("dq_loop")
+
+    def guard_group(offset, done):
+        a.ldrb(0, 5, offset)
+        a.cmp_imm(0, 0x50)
+        a.beq_w(done)
+        a.cmp_imm(0, 15)
+        a.bhi_w("dq_loop")
+        a.label(done)
+
+    def guard_hsi(offset):
+        a.ldrh(0, 5, offset)
+        a.movw(1, 360)
+        a.cmp_reg(0, 1)
+        a.bhi_w("dq_loop")
+        guard_byte(offset + 2, 100)
+
+    def guard_duration(offset):
+        a.ldrb(0, 5, offset)
+        a.ldrb(1, 5, offset + 1)
+        a.orrs(0, 1)
+        a.beq_w("dq_loop")
 
     # --- 0xB0: 设置引擎全局使能/模式 [enable, brand_mask, (sync_mode), (fl_mode)] ---
     a.label("cmd_b0")
-    a.cmp_imm(7, 2)
-    a.bcc_w("dq_loop")
+    guard_len(2, 4)
+    guard_byte(0, 15)
+    guard_byte(1, 127)
+    a.cmp_imm(7, 3)
+    a.bcc_w("b0_valid")
+    guard_byte(2, 2)
+    a.cmp_imm(7, 4)
+    a.bcc_w("b0_valid")
+    a.ldrb(0, 5, 3)
+    a.cmp_imm(0, 255)
+    a.beq_w("b0_valid")
+    guard_byte(3, 1)
+    a.label("b0_valid")
     a.ldrb(0, 5, 0); a.strb(0, 4, OFF_ENGINE_ENABLE)
+    # Disabling playback is a cancellation. Only PAUSE may retain a cursor.
+    a.tst_imm8(0, 1)
+    a.bne_w("b0_timeline_ok")
+    a.movs(0, 0)
+    a.strb_w(0, 4, OFF_TL_STATE)
+    a.strb_w(0, 4, OFF_TL_CUR_STEP)
+    a.strb_w(0, 4, OFF_TL_STEP_APPLIED)
+    a.strh_w(0, 4, OFF_TL_STEP_ELAPSED)
+    a.strb_w(0, 4, dual.TOTAL)
+    a.label("b0_timeline_ok")
     a.ldrb(0, 5, 1); a.strb(0, 4, OFF_BRAND_MASK); a.strb(0, 4, OFF_SYNC_BRAND_MASK)
     a.cmp_imm(7, 3)
     a.bcc_w("dq_loop")
@@ -1849,8 +2111,13 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # --- 0xB1: 实时控制常亮灯 [brand_id, ch_grp, power_on, dim, cct, mode] ---
     a.label("cmd_b1")
-    a.cmp_imm(7, 6)
-    a.bcc_w("dq_loop")
+    guard_len(6, 6)
+    guard_byte(0, 127)
+    guard_group(1, "b1_gid_ok")
+    guard_byte(2, 1)
+    guard_byte(3, 100)
+    guard_byte(4, 100, 18)
+    guard_byte(5, 3)
     a.movs(0, 0)
     a.strb_w(0, 4, dual.CURRENT)
     a.label("b1_apply")
@@ -1873,6 +2140,10 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.tst_imm8(0, 0x01)
     a.beq_w("b1_check_uart")
     a.ldrb(1, 4, OFF_CUR_POWER_ON)
+    a.cmp_imm(3, 0)                   # mode OFF wins over a remembered power flag
+    a.bne_w("b1_output")
+    a.movs(1, 0)
+    a.label("b1_output")
     a.ldrb(2, 4, OFF_CUR_DIM)
     a.ldrb(3, 4, OFF_CUR_CCT)
     dual.add_flash_temperature(a, 4, dual.CURRENT)
@@ -1887,8 +2158,12 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # --- 0xB2: 实时控制 HSI/FX + 单次闪光 [hue_lo, hue_hi, sat, fx_grp, fx_sub, single_flash] ---
     a.label("cmd_b2")
-    a.cmp_imm(7, 6)
-    a.bcc_w("dq_loop")
+    guard_len(6, 6)
+    guard_hsi(0)
+    a.mask_irqs(3)
+    a.ldrb_w(1, 4, OFF_CMD_COPY)
+    a.cmp_imm(1, 0)
+    a.beq_w("dq_unmask")
     a.ldrb(0, 5, 0); a.strb(0, 4, OFF_CUR_HUE)
     a.ldrb(0, 5, 1); a.strb(0, 4, OFF_CUR_HUE + 1)
     a.ldrb(0, 5, 2); a.strb(0, 4, OFF_CUR_SAT)
@@ -1900,9 +2175,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 立即触发单次常亮灯闪光脉冲
     a.movs(1, 1); a.strb(1, 4, OFF_TRIGGER_PENDING)
     a.movs(1, 0x09); a.strb(1, 4, OFF_LAST_FIRE_CMD)
-    a.movs(1, 0); a.strb(1, 4, OFF_DEBOUNCE_TICKS)
-    a.b_w("dq_loop")
+    a.b_w("dq_unmask")
     a.label("b2_broadcast")
+    a.restore_irqs(3)
     a.ldrb(0, 4, OFF_ENGINE_ENABLE)
     a.tst_imm8(0, 0x04)
     a.beq_w("dq_loop")
@@ -1912,8 +2187,23 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # --- 0xB3: 写入 16 步时间轴条目 ---
     # [step_idx, brand_mask, gid, mode, dim, cct, hue_lo, hue_hi, sat, dur_lo, dur_hi, flags, (fx_grp), (fx_sub)]
     a.label("cmd_b3")
-    a.cmp_imm(7, 12)
-    a.bcc_w("dq_loop")
+    guard_len(12, 14)
+    guard_byte(1, 127)
+    guard_group(2, "b3_gid_ok")
+    guard_byte(3, 3)
+    guard_byte(4, 100)
+    a.ldrb(0, 5, 5)
+    a.cmp_imm(0, 0)
+    a.bne_w("b3_check_cct")
+    a.ldrb(0, 5, 3)
+    a.cmp_imm(0, 1)
+    a.bne_w("b3_cct_ok")
+    a.label("b3_check_cct")
+    guard_byte(5, 100, 18)
+    a.label("b3_cct_ok")
+    guard_hsi(6)
+    guard_duration(9)
+    guard_byte(11, 3)
     a.ldrb(0, 5, 0)                     # step_idx
     a.cmp_imm(0, 15)
     a.bhi_w("dq_loop")
@@ -1925,6 +2215,14 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb(0, 6, dual.STEP_FLASH)
     a.strb(0, 6, dual.STEP_VERSION)
     a.label("b3_write")
+    a.cmp_imm(7, 16)                   # only BD/13, r5 now points past the tag
+    a.bne_w("b3_fields")
+    a.ldrb(0, 5, 15)
+    a.cmp_imm(0, 255)
+    a.bne_w("b3_fields")
+    a.movs(0, 0)
+    a.strb(0, 6, dual.STEP_FLASH)
+    a.label("b3_fields")
     a.ldrb(0, 5, 1);  a.strb(0, 6, SOFF_BRAND_MASK)
     a.ldrb(0, 5, 2);  a.strb(0, 6, SOFF_GID)
     a.ldrb(0, 5, 3);  a.strb(0, 6, SOFF_MODE)
@@ -1954,11 +2252,25 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # --- 0xB4: 灯光编程控制 [op, preset_id, loop_cnt, total_steps] ---
     # op: 0=STOP, 1=PLAY, 2=PAUSE, 3=LOAD_PRESET_STOP, 4=LOAD_PRESET_PLAY
     a.label("cmd_b4")
-    a.cmp_imm(7, 1)
-    a.bcc_w("dq_loop")
+    guard_len(1, 4)
+    guard_byte(0, 4)
+    a.cmp_imm(7, 2)
+    a.bcc_w("b4_valid")
+    a.ldrb(0, 5, 1)
+    a.cmp_imm(0, 255)
+    a.beq_w("b4_check_count")
+    guard_byte(1, 3)
+    a.label("b4_check_count")
+    a.cmp_imm(7, 4)
+    a.bcc_w("b4_valid")
+    guard_byte(3, 16)
+    a.label("b4_valid")
     a.movs(0, 0)
     a.strb_w(0, 4, dual.TOTAL)
     a.ldrb(6, 5, 0)                     # op
+    # PAUSE freezes the existing program. Its optional preset, loop and
+    # length fields cannot change what the saved cursor refers to.
+    a.cmp_imm(6, 2); a.beq_w("b4_pause")
     # 可选加载预设 (仅当 len>=2 且 preset_id <= 3 且 op in {3,4} 或 preset_id != 0xFF)
     a.cmp_imm(7, 2)
     a.bcc_w("b4_no_preset")
@@ -1979,18 +2291,38 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.ldrb(0, 5, 3)                     # total_steps (1..16, 0=不变)
     a.cmp_imm(0, 0)
     a.beq_w("b4_no_steps")
-    a.cmp_imm(0, 16)
-    a.bls_w("b4_st_ok")
-    a.movs(0, 16)
-    a.label("b4_st_ok")
     a.strb_w(0, 4, OFF_TL_TOTAL_STEPS)
     a.label("b4_no_steps")
     # 应用 op
     a.cmp_imm(6, 0); a.beq_w("b4_stop")
     a.cmp_imm(6, 3); a.beq_w("b4_stop")
-    a.cmp_imm(6, 2); a.beq_w("b4_pause")
-    # op=1 或 op=4: PLAY
+    # Plain PLAY resumes the exact paused cursor. A preset, explicit loop
+    # count or explicit step count is a new run, as is a BD commit.
+    a.cmp_imm(6, 1)
+    a.bne_w("b4_play")
+    a.ldrb_w(0, 4, OFF_TL_STATE)
+    a.cmp_imm(0, 0)
+    a.beq_w("b4_play")
+    for field, unchanged in ((1, 255), (2, 0), (3, 0)):
+        a.cmp_imm(7, field + 1)
+        a.bcc_w("b4_resume")
+        a.ldrb(0, 5, field)
+        a.cmp_imm(0, unchanged)
+        a.bne_w("b4_play")
+    a.label("b4_resume")
+    a.ldrb_w(0, 4, OFF_TL_TOTAL_STEPS)
+    a.cmp_imm(0, 16)
+    a.bhi_w("b4_stop")
+    a.ldrb_w(1, 4, OFF_TL_CUR_STEP)
+    a.cmp_reg(1, 0)
+    a.bhs_w("b4_stop")
+    a.movs(0, 1)
+    a.strb_w(0, 4, OFF_TL_STATE)
+    a.b_w("dq_loop")
     a.label("b4_play")
+    a.ldrb(0, 4, OFF_ENGINE_ENABLE)
+    a.tst_imm8(0, 1)
+    a.beq_w("b4_stop")
     a.movs(0, 1); a.strb_w(0, 4, OFF_TL_STATE)
     a.movs(0, 0)
     a.strb_w(0, 4, OFF_TL_CUR_STEP)
@@ -1998,6 +2330,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strh_w(0, 4, OFF_TL_STEP_ELAPSED)
     a.b_w("dq_loop")
     a.label("b4_pause")
+    a.ldrb_w(0, 4, OFF_TL_STATE)
+    a.cmp_imm(0, 1)
+    a.bne_w("dq_loop")
     a.movs(0, 2); a.strb_w(0, 4, OFF_TL_STATE)
     a.b_w("dq_loop")
     a.label("b4_stop")
@@ -2010,8 +2345,16 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # --- 0xB5: 常亮灯闪光同步配置 [pulse_lo, pulse_hi, peak_dim, peak_cct, base_dim, base_cct, flags, (gid)] ---
     a.label("cmd_b5")
-    a.cmp_imm(7, 7)
-    a.bcc_w("dq_loop")
+    guard_len(7, 8)
+    guard_duration(0)
+    guard_byte(2, 100)
+    guard_byte(3, 100, 18)
+    guard_byte(4, 100)
+    guard_byte(5, 100, 18)
+    guard_byte(6, 1)
+    a.cmp_imm(7, 8)
+    a.bcc_w("b5_gid_ok")
+    guard_group(7, "b5_gid_ok")
     a.movs(0, 0)
     a.strb_w(0, 4, dual.PEAK)
     a.strb_w(0, 4, dual.BASELINE)
@@ -2033,11 +2376,19 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # --- 0xB6: 查询引擎当前状态 -> 异步回复 0xF0 0xB9 ---
     a.label("cmd_b6")
+    guard_len(0, 1)
+    a.mask_irqs(3)
+    a.ldrb_w(0, 4, OFF_CMD_COPY)
+    a.cmp_imm(0, 0)
+    a.beq_w("dq_unmask")
     a.movs(0, 1)
     a.strb_w(0, 4, OFF_STATUS_REQ)
+    a.label("dq_unmask")
+    a.restore_irqs(3)
     a.b_w("dq_loop")
 
     a.label("dq_exit")
+    a.restore_irqs(3)
     a.pop(0xE0, pc=True)
 
     a.align(4, pad_byte=0xBF)
@@ -2048,6 +2399,8 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # -----------------------------------------------------------------------
     a.label("Handle_FlashSync")
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr} (16B, 8B 对齐)
+    a.movs(0, 0)
+    a.strb_w(0, 4, OFF_TL_TRIGGER)
     # 1. 消抖递减
     a.ldrb(0, 4, OFF_DEBOUNCE_TICKS)
     a.cmp_imm(0, 0)
@@ -2063,26 +2416,33 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strh(0, 4, OFF_SYNC_ACTIVE_REM)
     a.cmp_imm(0, 0)
     a.bne_w("fs_check_trig")
-    # 脉宽刚归零：执行回暗！
-    a.ldrb(0, 4, OFF_SYNC_BRAND_MASK)
+    a.bl("Restore_Pulse")
+    a.b_w("fs_check_trig")
+
+    # Emit the matching falling edge even if B0/B5/BD has since changed.
+    a.label("Restore_Pulse")
+    a.push(0x20, lr=True)
+    a.ldrb_w(0, 4, OFF_PULSE_MASK)
     a.tst_imm8(0, 0x01)
     a.beq_w("fs_end_uart")
-    a.ldrb(2, 4, OFF_SYNC_BASE_DIM)
+    a.ldrb_w(2, 4, OFF_PULSE_BASE_DIM)
     a.movs(1, 0)
     a.cmp_imm(2, 0)
     a.beq_w("fs_end_dim0")
     a.movs(1, 1)
     a.label("fs_end_dim0")
-    a.ldrb(3, 4, OFF_SYNC_BASE_CCT)
-    dual.add_flash_temperature(a, 4, dual.BASELINE)
-    a.ldrb(0, 4, OFF_SYNC_GID)
+    a.ldrb_w(3, 4, OFF_PULSE_BASE_CCT)
+    dual.add_flash_temperature(a, 4, OFF_PULSE_BASE_FLASH)
+    a.ldrb_w(0, 4, OFF_PULSE_GID)
     a.bl("Send_24G_Led")
     a.label("fs_end_uart")
-    a.ldrb(0, 4, OFF_ENGINE_ENABLE)
+    a.ldrb_w(0, 4, OFF_PULSE_ENABLE)
     a.tst_imm8(0, 0x04)
-    a.beq_w("fs_check_trig")
-    a.movs(0, 0)                        # phase = 0 (回暗)
+    a.beq_w("fs_restored")
+    a.movs(0, 0)
     a.bl("Send_FlashSync_B8")
+    a.label("fs_restored")
+    a.pop(0x20, pc=True)
 
     # 3. 消费快门/TEST 触发标志
     a.label("fs_check_trig")
@@ -2095,20 +2455,37 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.ldrb(0, 4, OFF_DEBOUNCE_TICKS)
     a.cmp_imm(0, 0)
     a.bne_w("fs_ret")                   # 20ms 消抖锁生效中 -> 忽略重复触发!
+    a.movs(0, 1)
+    a.strb_w(0, 4, OFF_TL_TRIGGER)
     a.ldrb(0, 4, OFF_ENGINE_ENABLE)
     a.tst_imm8(0, 0x02)                 # bit1 = 闪光同步使能
     a.beq_w("fs_ret")
     a.ldrb(0, 4, OFF_FLASH_SYNC_MODE)
     a.cmp_imm(0, 0)
     a.beq_w("fs_ret")
-    # 正式触发常亮灯闪光脉冲！
-    a.movs(0, 4)                        # 4 × 5ms = 20ms 消抖
+    # Only an actual pulse or accepted WAIT step arms the debounce latch.
+    a.movs(0, 4)
     a.strb(0, 4, OFF_DEBOUNCE_TICKS)
+    # Finish a still-active pulse before replacing its snapshot on a new edge.
+    a.ldrh(0, 4, OFF_SYNC_ACTIVE_REM)
+    a.cmp_imm(0, 0)
+    a.beq_w("fs_capture")
+    a.bl("Restore_Pulse")
+    a.label("fs_capture")
+    for source, target in (
+        (OFF_LAST_FIRE_CMD, OFF_PULSE_CMD), (OFF_SYNC_BRAND_MASK, OFF_PULSE_MASK),
+        (OFF_SYNC_GID, OFF_PULSE_GID), (OFF_ENGINE_ENABLE, OFF_PULSE_ENABLE),
+        (OFF_SYNC_BASE_DIM, OFF_PULSE_BASE_DIM), (OFF_SYNC_BASE_CCT, OFF_PULSE_BASE_CCT),
+        (dual.BASELINE, OFF_PULSE_BASE_FLASH),
+    ):
+        a.ldrb_w(0, 4, source)
+        a.strb_w(0, 4, target)
     a.ldrh(0, 4, OFF_SYNC_PULSE_TICKS)
     a.cmp_imm(0, 0)
     a.bne_w("fs_pt_ok")
     a.movs(0, 12)
     a.label("fs_pt_ok")
+    a.strh_w(0, 4, OFF_PULSE_TICKS)
     a.strh(0, 4, OFF_SYNC_ACTIVE_REM)
     a.ldrb_w(0, 4, OFF_FIRE_COUNT)
     a.adds_imm3(0, 0, 1)
@@ -2149,8 +2526,11 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_imm(0, 1)                     # 1 = PLAY
     a.bne_w("tl_ret")
     a.ldrb_w(6, 4, OFF_TL_CUR_STEP)     # r6 = cur_step
-    a.cmp_imm(6, 15)
+    a.ldrb_w(0, 4, OFF_TL_TOTAL_STEPS)
+    a.cmp_imm(0, 16)
     a.bhi_w("tl_stop_err")
+    a.cmp_reg(6, 0)
+    a.bhs_w("tl_stop_err")
     # step_ptr (r5) = EXT_RAM + 0x40 + cur_step * 16
     a.lsls_imm(0, 6, 4)
     a.addw(5, 4, OFF_STEPS_BASE)
@@ -2158,9 +2538,27 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 若当前步尚未发包 (tl_step_applied == 0)，立即输出！
     a.ldrb_w(0, 4, OFF_TL_STEP_APPLIED)
     a.cmp_imm(0, 0)
-    a.bne_w("tl_advance")
+    a.beq_w("tl_prepare")
+    a.ldrb(0, 5, SOFF_FLAGS)
+    a.tst_imm8(0, 2)
+    a.beq_w("tl_advance")
+    # WAIT holds the already applied step, never a future step. Only an
+    # accepted edge in this tick can release it, even when sync is disabled.
+    a.ldrb_w(0, 4, OFF_TL_TRIGGER)
+    a.cmp_imm(0, 0)
+    a.beq_w("tl_ret")
+    a.movs(0, 4)
+    a.strb(0, 4, OFF_DEBOUNCE_TICKS)
+    a.b_w("tl_next")
+    a.label("tl_prepare")
+    a.ldrh(0, 4, OFF_SYNC_ACTIVE_REM)
+    a.cmp_imm(0, 0)
+    a.bne_w("tl_ret")
+    _emit_timeline_fade(a)
+    a.label("tl_target")
     a.movs(0, 1)
     a.strb_w(0, 4, OFF_TL_STEP_APPLIED)
+    a.label("tl_output")
     # 2.4G 输出
     a.ldrb(0, 5, SOFF_BRAND_MASK)
     a.tst_imm8(0, 0x01)
@@ -2185,6 +2583,12 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # 推进步时长
     a.label("tl_advance")
+    a.ldrb(0, 5, SOFF_FLAGS)
+    a.tst_imm8(0, 2)
+    a.bne_w("tl_ret")
+    a.ldrh(0, 4, OFF_SYNC_ACTIVE_REM)
+    a.cmp_imm(0, 0)
+    a.bne_w("tl_ret")
     a.ldrh_w(0, 4, OFF_TL_STEP_ELAPSED)
     a.adds_imm3(0, 0, 1)
     a.uxth(0, 0)
@@ -2197,6 +2601,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_reg(0, 1)
     a.bcc_w("tl_ret")                   # elapsed < dur_ticks -> 继续当前步
     # 切换至下一步
+    a.label("tl_next")
     a.movs(0, 0)
     a.strh_w(0, 4, OFF_TL_STEP_ELAPSED)
     a.strb_w(0, 4, OFF_TL_STEP_APPLIED)
@@ -2224,6 +2629,8 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.movs(0, 0)
     a.strb_w(0, 4, OFF_TL_STATE)
     a.strb_w(0, 4, OFF_TL_CUR_STEP)
+    a.strb_w(0, 4, OFF_TL_STEP_APPLIED)
+    a.strh_w(0, 4, OFF_TL_STEP_ELAPSED)
     a.strb_w(0, 4, OFF_TL_LOOP_REM)
     a.label("tl_ret")
     a.pop(0xE0, pc=True)
@@ -2665,8 +3072,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"    container ={c_path} ({len(c_blob)} B, md5={c_info['md5']}, name={c_info['name']})")
 
         if args.dump_disasm:
-            from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
-            md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+            from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_MCLASS
+            md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
             rev_syms = {v: k for k, v in meta["symbols"].items() if isinstance(v, int)}
             print(f"    --- Capstone Disassembly ({vid}) ---")
             for start, end in engine_code_ranges(meta["symbols"]):
