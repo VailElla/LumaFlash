@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import exposure
 import x5_link as x5
@@ -89,10 +89,14 @@ def transmitter(node, part):
     sender.x5_sha256 = part["sha256"]
     sender.mount = part["mount"]
     sender.groups_state = deepcopy(node.groups_state)
-    sender.selected_groups = list(node.selected_groups)
+    layout = x5.groups(node.device_id, part["mount"])
+    sender.selected_groups = [g for g in node.selected_groups if g in layout]
     sender.meter = exposure.Meter()
     sender.rx_window = exposure.MeasurementWindow()
-    sender._ar_tx = deepcopy(node._ar_tx)
+    # The dock ID carries KEY in bit 7. Neither the body AR preference
+    # nor its slot and running counters are part of the module record.
+    sender._install_radio(replace(node._radio_choices(), anti_replay=False, tx_id=0))
+    sender._reset_antireplay_key()
     sender.led_flash_mode = False
     sender.pending_manual = frozenset()
     return sender

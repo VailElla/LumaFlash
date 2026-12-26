@@ -8796,15 +8796,8 @@ def _emu_it_poll(
     key_mode: int,
     synced_init: int | None = None,
 ) -> tuple[bool, int, int, dict[int, int]]:
-    from unicorn import UC_HOOK_CODE
-    from unicorn.arm_const import (
-        UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R4, UC_ARM_REG_R5,
-        UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_LR,
-    )
-
     uc, _, _ = _make_uc(payload)
     uc.mem_map(0x40000000, 0x00040000)
-    STOP_VA = poll_va + 18
     uc.mem_write(spec.rf_state_addr + 1, bytes([10]))  # ch_0based = 10 -> channel 11
     uc.mem_write(spec.rf_state_addr + 3, bytes([ident & 0xFF]))
     uc.mem_write(spec.rf_state_addr + spec.poll_cache_off, bytes([cached_init & 0xFF]))
@@ -8818,6 +8811,18 @@ def _emu_it_poll(
         uc.mem_write(EXT_RAM_OPT_HIDE, bytes([int(key_mode == 2)]))
     uc.mem_write(EXT_RAM_AR_SYNCED, bytes([(key_mode if synced_init is None else synced_init) & 0xFF]))
 
+    return _run_it_poll(uc, payload, spec, poll_va)
+
+
+def _run_it_poll(uc, payload: bytes, spec: IT30ProSpec, poll_va: int) -> tuple[bool, int, int, dict[int, int]]:
+    """Observe one poll without replacing retained RAM or configuring the radio."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm_const import (
+        UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R4, UC_ARM_REG_R5,
+        UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_LR,
+    )
+
+    STOP_VA = poll_va + 18
     uc.reg_write(UC_ARM_REG_R6 if spec.poll_base_reg == 6 else UC_ARM_REG_R7, spec.rf_state_addr)
 
     regs: dict[int, int] = {}
@@ -8843,7 +8848,7 @@ def _emu_it_poll(
             regs[_uc.reg_read(UC_ARM_REG_R0) & 0xFF] = _uc.reg_read(UC_ARM_REG_R1) & 0xFF
         _uc.reg_write(UC_ARM_REG_PC, _uc.reg_read(UC_ARM_REG_LR))
 
-    uc.hook_add(UC_HOOK_CODE, hook, begin=spec.s2.fn, end=spec.s2.fn)
+    sites = {spec.s2.fn}
     stubs = {wr_hook_pt, spec.delay_us, spec.cs_wait, spec.strobe, spec.post_fn}
     # 在 set_ch 内也短桩所有除 write_reg/cave_ar_setch 之外的辅助调用 (delay/cs/spi)
     if spec.ext and spec.ext.set_ch_va:
@@ -8858,10 +8863,14 @@ def _emu_it_poll(
                 tgt = (va_t + 4 + imm) & 0xFFFFFFFF
                 if off_d != 0x0E and tgt != spec.write_reg:
                     stubs.add(tgt)
-    for stub in stubs:
-        uc.hook_add(UC_HOOK_CODE, hook, begin=stub, end=stub)
-
-    uc.emu_start(poll_va | 1, STOP_VA, count=4000)
+    handles = [uc.hook_add(UC_HOOK_CODE, hook, begin=va, end=va) for va in sites | stubs]
+    try:
+        uc.emu_start(poll_va | 1, STOP_VA, count=4000)
+        if uc.reg_read(UC_ARM_REG_PC) != STOP_VA:
+            raise RuntimeError("Incomplete radio poll")
+    finally:
+        for handle in handles:
+            uc.hook_del(handle)
     new_cache = uc.mem_read(spec.rf_state_addr + spec.poll_cache_off, 1)[0]
     sync16 = ((regs[4] << 8) | regs[5]) if (4 in regs and 5 in regs) else -1
     return called[0], sync16, new_cache, regs

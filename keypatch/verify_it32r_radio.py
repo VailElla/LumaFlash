@@ -3,6 +3,7 @@
 import unittest
 
 import antireplay
+import common
 from devices import it32r
 from families import cm4_proii as cm
 from unicorn.arm_const import (
@@ -174,14 +175,20 @@ class Sleep(unittest.TestCase):
         put(u, cm.EXT_RAM_AR_TX_CTR, 199, 4)
         put(u, cm.EXT_RAM_AR_LAST_CTR, 117, 4)
         q.call(F + 0xA43B0)
-        # Bypass foreground housekeeping, hardware shutdown, clock and panel
-        # drivers. Keep the actual gate, STOP, wake discriminator and return.
+        # Keep an already matched ID in RAM across STOP.
+        spec = q.s
+        put(u, spec.settings_addr + get(u, spec.dist_idx_addr), 1)
+        put(u, spec.rf_state_addr + 1, 10)
+        put(u, spec.rf_state_addr + 3, 37)
+        put(u, spec.rf_state_addr + spec.poll_cache_off, 165)
+        put(u, spec.rf_state_addr + spec.poll_mode_off, 3)
+        # Stub peripheral drivers, retaining the foreground call and sleep gate.
         for site in (
-            0x2F180, 0x18864, 0x3B98C, 0x3B980, 0x30988, 0x403B0, 0x1F180,
+            0x18864, 0x3B98C, 0x3B980, 0x30988, 0x403B0, 0x1F180,
             0x16B80, 0x1F8F4, 0xAA1E0, 0x579E4, 0x2F7BE, 0x2ED70, 0x142EC,
             0x27764, 0x3FE70, 0xAA434, 0x36BE0, 0x1A704, 0x2F7C4, 0x3FFF0,
             0x27766, 0x2ED6E, 0x30EF0, 0x1E598, 0x42EDC, 0x42F6C, 0x4E43C,
-            0x1F198, 0x579A4, 0x2F7BC, 0xAA1FC, 0x15604, 0x2D34C,
+            0x1F198, 0x579A4, 0x2F7BC, 0x1A334, 0x1AE54, 0x15604, 0x2D34C,
         ):
             q.stub(F + site, lambda *_: 0)
 
@@ -193,10 +200,10 @@ class Sleep(unittest.TestCase):
         q.stub(F + 0x3EDE4, touch)
         u.reg_write(UC_ARM_REG_SP, q.sp)
         u.reg_write(UC_ARM_REG_LR, q.end | 1)
-        pc = F + 0x2EE18
+        pc, after = F + 0x55D40, F + 0x55D44
         events = [source, "button"] if source in ("rtc", "invalid_touch") else [source]
         for event in events:
-            u.emu_start(pc | 1, q.end, count=50000)
+            u.emu_start(pc | 1, after, count=50000)
             pc = u.reg_read(UC_ARM_REG_PC)
             self.assertEqual(pc, F + 0x1A41C)  # instruction following WFI
             self.assertTrue(get(u, 0xE000ED10, 4) & 4)
@@ -211,8 +218,8 @@ class Sleep(unittest.TestCase):
                 put(u, R + 0xAF5, 1)
             else:
                 put(u, 0x1000F907, 1)
-        u.emu_start(pc | 1, q.end, count=50000)
-        self.assertEqual(u.reg_read(UC_ARM_REG_PC), q.end)
+        u.emu_start(pc | 1, after, count=50000)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), after)
         self.assertEqual(u.reg_read(UC_ARM_REG_SP), q.sp)
         self.assertEqual(u.reg_read(UC_ARM_REG_PRIMASK), 0)
         self.assertFalse(get(u, 0xE000ED10, 4) & 4)
@@ -224,6 +231,21 @@ class Sleep(unittest.TestCase):
         self.assertEqual(get(u, PREF), 1)
         if source != "usb":
             self.assertEqual(get(u, R + 0xAB9), 0xA7)
+
+        image = pair("it32r")[1]
+        self.assertEqual(get(u, spec.rf_state_addr + spec.poll_cache_off), 165)
+        poll = (u, image, spec, spec.poll_tx_va)
+        hit, sync, cache, regs = cm._run_it_poll(*poll)
+        self.assertEqual((hit, sync, cache), (True, common.private_sync(KEY, 37), 165))
+        self.assertEqual([regs[r] for r in (6, 8, 19)], [12, 64, 66])
+        radio = it32r.it32r_radio.RADIO
+        base = bytes(get(u, table + 10) for table in (radio.ftbl_f2, radio.ftbl_f1, radio.ftbl_f0))
+        freq = int.from_bytes(base, "big") + antireplay.derive_cc2500_freq_delta(KEY)
+        self.assertEqual(bytes(regs[r] for r in (13, 14, 15)), (freq & 0xFFFFFF).to_bytes(3, "big"))
+        self.assertEqual(get(u, cm.EXT_RAM_AR_SYNCED), 2)
+        self.assertEqual(cm._run_it_poll(*poll), (False, -1, 165, {}))
+        self.assertEqual(get(u, cm.EXT_RAM_AR_TX_CTR, 4), 199)
+        self.assertEqual(get(u, cm.EXT_RAM_AR_LAST_CTR, 4), 117)
 
 
 if __name__ == "__main__":
