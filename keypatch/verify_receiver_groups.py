@@ -157,6 +157,61 @@ def echo_traces(name, original, image):
 
 
 class ReceiveGroups(unittest.TestCase):
+    def test_native_n_header_and_both_arrival_orders(self):
+        # A real N sender carries C0=2 before B3 and E0=30/31. Test3
+        # used to translate such an E5 back into the B9 domain.
+        from itertools import product
+        for name in ("it32", "it32r", "it32_wz"):
+            original = _original(name)
+            image = ev.load(name).apply(original, 0x6B21)[0]
+            for rx in ev._thumb(name, original, image):
+                for high, profile, version, order in product(
+                        (0, 1), (2, 3), (0x30, 0x20), ("only", "first", "last")):
+                    with self.subTest(model=name, hss=high, profile=profile,
+                                      version=version, order=order):
+                        rx(80, 0xC0, profile)
+                        rx(80, 0xB3, high)
+                        rx(80, 0xE0, version | high)
+                        if order == "first":
+                            rx(10, 0xB9, 152)
+                        self.assertEqual(rx(10, 0xE5, 174), (174, 1))
+                        if order == "last":
+                            self.assertEqual(rx(10, 0xB9, 152), (174, 1))
+                        self.assertEqual(rx(80, 0xB4, 2), (174, 1))
+                        rx(80, 0xB3, high)
+                        self.assertEqual(rx(10, 0xB9, 71), (71, profile))
+
+    def test_overlay_return_to_standard(self):
+        import feature_catalog as catalog
+        for name in sorted(catalog.IT32 | catalog.V100):
+            original = _original(name)
+            image = ev.load(name).apply(original, 0x6B21)[0]
+            (entry,), level, profile, memory = ev._arm(name, original)
+            cpu = ev._selector_cpu(image, ev.load(name).DEVICE["base"], memory)
+            cache = ev.speedlite_direct._OVERLAY[name if name in catalog.IT32 else "v100"][0]
+            address, auto, standard = {
+                "it32": (0x1000FA4C, 1, 0),
+                "it32r": (0x1000FC00, 0, 1),
+            }.get(name, (0x1000FE88, 3, 2))
+
+            def feed(*frames):
+                for f in frames:
+                    ev._prop(cpu, entry, *bytes.fromhex(f))
+                return tuple(cpu.mem_read(a, 1)[0] for a in (level, profile, cache))
+
+            for end in ([], ["50b400"], ["50b402"]):
+                for override in ([], ["50c004"]):
+                    with self.subTest(model=name, end=end, profile=override):
+                        _put(cpu, address, auto)
+                        self.assertEqual(feed("50c003","50b300","50e020","0ab930",
+                                              "0ae590",*end), (144,1,1))
+                        _put(cpu, address, standard)
+                        expect = 4 if override else 3
+                        self.assertEqual(feed(*override, "50b300","50e020","0ab94d",
+                                              "0ae5a2","50b402"), (77,expect,0))
+                        _put(cpu, address, auto)
+                        self.assertEqual(feed("50b300","0ab940","50b402"), (64,expect,0))
+
     def test_echo_never_changes_energy(self):
         count=0
         for name in sorted(ev._RECEIVERS):

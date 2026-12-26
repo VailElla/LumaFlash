@@ -108,7 +108,46 @@ def _overlay_window(a, device, release):
     a.ldr_lit(0, literal)
     a.raw(bytes.fromhex(load)[2:])
     a.b(direct + 4)
-    return [(gate, bytes.fromhex(branch), "overlay_check"), (direct, bytes.fromhex(load), "overlay_mark")]
+    hooks = [(gate, bytes.fromhex(branch), "overlay_check"), (direct, bytes.fromhex(load), "overlay_mark")]
+    if device.startswith("v100"):
+        # Standard RX still needs the boundary and profile handlers.
+        # Test the option bit for extended keys only, then rejoin the
+        # original BEQ or proceed directly to the role check.
+        site = gate - 12
+        a.label("rx_choice")
+        a.cmp_i(1, 0xE0)
+        a.bcc("lo", site + 6)
+        a.lsls_i(3, 3, 31)
+        a.b(site + 4)
+        hooks.append((site, bytes.fromhex("13f0010f"), "rx_choice"))
+    return hooks
+
+
+def _it32_preference(device):
+    """Gate E0..E5 only. B3, B4, C0 and B9 must still restore a
+    borrowed meter profile when the user selects standard reception.
+    """
+    from .cm4_proii import t16_bcc, t32_bcc_w
+
+    if device == "it32":
+        # Test3 converts N E5 back to B9 or discards it if the old
+        # profile, HSS flag or rounded B9 differ. Enter the common
+        # direct decoder at 9692C after the existing preference check.
+        site = 0x08096918
+        old = bytes.fromhex("dff86cc0 9cf80cc0 bcf1010f 7ef418ae fff7acba")
+        flags = bytes.fromhex("dff868c0 9cf80cc0 bcf1010f")
+        skip = t32_bcc_w(1, site + 16, 0x08095558)
+        gate = 0x0809696E
+    elif device == "it32r":
+        site = 0x0809C2E0
+        old = bytes.fromhex("dff87cc0 9cf800c0 1cf0010f 34d1 e029 28d3")
+        flags = bytes.fromhex("dff878c0 9cf800c0 1cf0010f")
+        skip = t16_bcc(1, site + 16, 0x0809C358)
+        gate = 0x0809C344
+    else:
+        raise ValueError("Unknown RX overlay")
+    below = bytes.fromhex("e029") + t16_bcc(3, site + 2, gate)
+    return site, old, below + flags + skip
 
 
 def _space(device):
@@ -145,6 +184,8 @@ def patches(device, cache=None):
         raise ValueError(f"missing direct profile state for {device}")
 
     hooks = _overlay_window(a, device, site) if overlay else []
+    if device in ("it32", "it32r"):
+        yield (*_it32_preference(device), "Limit RX preference to direct measurements")
     for hs, (load, scale) in enumerate(SITES[device]):
         name = "hss" if hs else "normal"
         if not hs and device in ("luxmaster", "ad100proii"):
