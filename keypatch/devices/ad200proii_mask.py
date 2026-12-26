@@ -77,7 +77,7 @@ COLOR91_ADDR = 0x080405B6                # Color 模式 91 x 4B 表
 PROP_LUT_ADDR = 0x0804143E               # 91 B PROP 映射表
 PROP_PCT_ADDR = 0x0804024A               # 25 B 亮度百分比表
 
-# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5E3，由启动 scatterload 清零）
+# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5EF，由启动 scatterload 清零）
 SETTINGS_ADDR = 0x200009B4
 SHADOW_SETTINGS_ADDR = 0x20000B2A
 MODE_OFFSET = 0x0E                       # 独立空闲设置字节（0x0803FDF2[0x0E]==1，原版 Mask +0x13/+0x14 完整保留）
@@ -118,7 +118,7 @@ RAM_WIDGET_DEC = 0x20000388
 RAM_WIDGET_NUM = 0x2000038C
 RAM_WIDGET_SLASH = 0x20000390
 RAM_WIDGET_MASK = 0x200003C4
-# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 72 B，包含 Direct EV 状态
+# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 104 B，包含 Direct EV 状态
 RAM_EXT_BASE = 0x2001D588
 RAM_MENU_KEY_BTN = 0x2001D588            # +0x00
 RAM_MENU_KEY_TITLE = 0x2001D58C          # +0x04
@@ -137,6 +137,8 @@ NTTL_DUP_CAVE_ADDR = 0x08028726
 NTTL_DUP_CAVE_END = 0x08028790
 NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
+# STAMP +8 phase, +9 directed standard sample, +12 tick, +16 group/CH/ID.
+OPEN, ARMED, CANCELLED = 1, 2, 3
 REGULAR_GATE = 0x08068480
 RAM_RX_ROW = RAM_EXT_BASE + 0x48         # row, title, value
 RF1_RX_FN = 0x08016930
@@ -368,7 +370,7 @@ BRANCH_ORIG = bytes.fromhex("b1f77cb9")        # b.w 0x08019230 (from 0x08067F34
 ORIG_SITES = {
     0x08019226: bytes.fromhex("4cf26831401cb1fbf0f4"),
     0x08067F1A: b"\xff" * 942,
-    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5E3
+    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5EF
     0x0806A728: bytes.fromhex("80ce0100"),
     # 独立 KEY 持久化 / 即时同步 / 16 项主菜单扩展
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
@@ -459,6 +461,8 @@ ORIG_SITES = {
     # 抗重放（CC2500 写寄存器 / 0x1A 盲闪门控 / RX FIFO 12B 验签 / 信道频偏 / FONT_MENU_23.fallback / 设置上限表+0x0E）
     0x08024EB4: bytes.fromhex("13b50122"),
     0x08017492: bytes.fromhex("38781a280fd0"),
+    0x08016FB0: bytes.fromhex("012080f31088"),
+    0x0801756A: bytes.fromhex("012080f31088"),
     0x0801749C: bytes.fromhex("0df0acfc"),
     0x080191C4: bytes.fromhex("10b50446"),
     0x08049A04: bytes.fromhex("00000000"),
@@ -1491,6 +1495,117 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
     return patches
 
 
+def _rx_round(policy):
+    """Both radios have already filtered the address. D5 cannot open a round.
+
+    Before the first B3 the receiver still accepts legacy senders. Keep
+    the actual HSS profile in the native handler. Do not arm a fast radio
+    for an empty TTL group, a cancelled exposure or a previous address.
+    """
+    a = _ThumbAsm(*proii_fonts.MENU_FREE)
+    a.label("new_round")
+    a.push([4, 5, 6])
+    a.ldr_lit(4, RAM_STAMP)
+    a.cmp_i(1, 0xB3)
+    a.bcc16("ne", "end")
+    a.movs(3, 0)
+    a.str_i(3, 4, 8)
+    a.ldr_lit(5, 0x20000042)
+    a.strb_i(3, 5)
+    a.cmp_i(2, 1)
+    a.bcc16("hi", "cancel")
+    a.str_i(3, 4)     # valid B3 also overrides the retransmission clock
+    a.movs(3, OPEN)
+    a.strb_i(3, 4, 8)
+    a.ldr_lit(5, 0x2000066C)
+    a.ldr_i(3, 5)
+    a.str_i(3, 4, 12)
+    a.ldr_lit(5, RAM_RF_GROUP)
+    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
+        a.strb_i(3, 4, 16 + i)
+    a.b16("resume")
+
+    a.label("end")
+    a.cmp_i(1, 0xB4)
+    a.bcc16("ne", "property")
+    a.cmp_i(2, 8)     # N pre-bank, not a main or a cancellation
+    a.bcc16("eq", "resume")
+    a.cmp_i(2, 2)
+    a.bcc16("eq", "arm")
+    a.label("cancel")
+    a.movs(3, CANCELLED)
+    a.strb_i(3, 4, 8)
+    a.ldr_lit(5, 0x20000042)
+    a.movs(3, 0)
+    a.strb_i(3, 5)
+    a.b16("resume")
+
+    a.label("property")
+    a.cmp_i(1, 0xB9)
+    a.bcc16("ne", "mode")
+    a.cmp_i(0, 80)
+    a.bcc16("eq", "resume")
+    a.strb_i(1, 4, 9)
+    a.b16("resume")
+    a.label("mode")
+    # An unframed B1 starts a fresh bank after a cancellation.
+    a.cmp_i(1, 0xB1)
+    a.bcc16("ne", "resume")
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, CANCELLED)
+    a.bcc16("ne", "resume")
+    a.movs(3, 0)
+    a.str_i(3, 4, 8)
+    a.label("resume")
+    a.pop([4, 5, 6])
+    a.b(policy["standard"])
+
+    a.label("arm")
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "resume")
+    a.cmp_i(3, CANCELLED)
+    a.bcc16("eq", "reject")
+    a.ldr_lit(5, RAM_RF_GROUP)
+    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
+        a.ldrb_i(6, 4, 16 + i)
+        a.cmp_r(3, 6)
+        a.bcc16("ne", "reject")
+    a.ldr_lit(5, 0x2000066C)
+    a.ldr_i(3, 5)
+    a.ldr_i(5, 4, 12)
+    a.subs_r(3, 3, 5)
+    a.cmp_i(3, 250)
+    a.bcc16("hi", "reject")
+    a.ldr_lit(5, RAM_MODE_FLAGS)
+    a.ldrb_i(3, 5)
+    a.lsls_i(3, 3, 30)
+    a.bcc16("ne", "allow")   # manual and Multi have their own OFF tests
+    a.ldrb_i(3, 4, 9)
+    a.cmp_i(3, 0)
+    a.bcc16("ne", "allow")
+    a.ldr_lit(5, RAM_NTTL_STATE)
+    a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "reject")
+    a.label("allow")
+    a.movs(3, ARMED)
+    a.strb_i(3, 4, 8)
+    a.b16("resume")
+    a.label("reject")
+    a.movs(3, CANCELLED)
+    a.strb_i(3, 4, 8)
+    a.ldr_lit(5, 0x20000042)
+    a.movs(3, 0)
+    a.strb_i(3, 5)
+    a.pop([4, 5, 6])
+    a.movs(3, 1)
+    a.bx_lr()
+    return a.build()
+
+
 def _regular_gate():
     """Filter repeated main requests before a normal pulse or a Multi train.
 
@@ -1554,6 +1669,31 @@ def _regular_gate():
     a.pop([0, 1, 2, 3, 4, 5])
     # Follow the real no-output path, including the command clear.
     a.bcc("eq", 0x08019BB2)
+    a.bx_lr()
+
+    # D5 19 enters before the profile-specific readiness handler.
+    # A second copy cannot consume a newly charged head. Preserve the
+    # independent legacy D5 path until a B3 round has actually started.
+    a.label("claim")
+    a.ldr_lit(0, RAM_STAMP)
+    a.ldrb_i(2, 0, 8)
+    a.cmp_i(2, 0)
+    a.bcc16("eq", "admit")
+    a.cmp_i(2, ARMED)
+    a.bcc16("ne", "decline")
+    a.movs(2, CANCELLED)
+    a.strb_i(2, 0, 8)
+    a.ldr_lit(3, RAM_RF_GROUP)
+    for i, addr in enumerate((RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)):
+        a.ldrb_i(2, 3, addr - RAM_RF_GROUP)
+        a.ldrb_i(1, 0, 16 + i)
+        a.cmp_r(1, 2)
+        a.bcc16("ne", "decline")
+    a.label("admit")
+    a.movs(0, 1)
+    a.raw(bytes.fromhex("80f31088"))  # native MSR PRIMASK,r0
+    a.cmp_r(0, 0)  # Z=1 returns to the command load
+    a.label("decline")
     a.bx_lr()
     return a.build()
 
@@ -1661,17 +1801,6 @@ def _receiver_menu(upper, main):
         a.align(4)
         a.cstr("rx_" + name, text)
     a.align(4)
-    a.label("new_round")
-    a.cmp_i(1, 0xB3)
-    a.bcc16("ne", "standard")
-    a.cmp_i(2, 1)
-    a.bcc16("hi", "standard")
-    a.push([4])
-    a.ldr_lit(4, RAM_STAMP)
-    a.movs(3, 0)
-    a.str_i(3, 4)
-    a.pop([4])
-    a.b16("standard")
     proii_direct.emit_policy(a, RAM_NTTL_STATE, RAM_BRAND)
     return a.build()
 
@@ -1702,11 +1831,11 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         build_sync_cave(key),
         "+0x%02X >= %d -> 0x%04X^(ID&0x7F)，否则原版公式（原版 Mask 完整保留）" % (MODE_OFFSET, MODE_THRESHOLD, key),
     ))
-    # Three menu pointers and an eight-byte receive stamp below the next block at 0x2001E000.
+    # Menu pointers and a twenty-byte receive record below the next block at 0x2001E000.
     patches.append((
         0x0806A728,
-        struct.pack("<I", 0x0001CEDC),
-        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEDC（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
+        struct.pack("<I", 0x0001CEE8),
+        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEE8（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
     ))
     # 固件版本号 V9.1.2（设备信息中英文 + 主菜单第 15 项版本行）
     patches.extend([
@@ -3087,8 +3216,15 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
 
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
+    prep, hooks = _rx_round(choices)
+    resolved.append((proii_fonts.MENU_FREE[0], prep, "Radio preparation, addressed reading and cancel"))
     gate, starts = _regular_gate()
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
+    for address, skip in ((0x08016FB0, 0x0801700E), (0x0801756A, 0x080175CA)):
+        select = _ThumbAsm(address, address + 6)
+        select.bl(starts["claim"])
+        select.bcc16("ne", skip)
+        resolved.append((address, select.build()[0], "Consume an addressed main before readiness changes"))
     resolved.append((0x0801A156, _t_b_w(0x0801A156, starts["multi"], link=True),
                      "Filter radio copies before starting a Multi train"))
     meta["labels_rx"] = choices
@@ -3214,7 +3350,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.mov_r(3, 1)
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
-    na.bcc("hi", choices["new_round"])
+    na.bcc("hi", hooks["new_round"])
     na.push([4], lr=False)
     na.ldr_lit(4, RAM_NTTL_STATE)
     proii_rx.filter_extensions(na, RAM_NTTL_STATE)
