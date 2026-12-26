@@ -1,8 +1,10 @@
 """Drive both menu directions and reboot using only the native NVM bytes."""
 
 import unittest
+from functools import partial
 
-from verify_segment_avr import NVM, Shoe
+from verify_segment_avr import BOARDS, NVM, Shoe
+from verify_segment_contact import THUMB, F
 from verify_x1t_avr import RADIO, Bench, panel
 from verify_x1t_panel import PROFILES, R0, R1, Controller
 
@@ -238,6 +240,45 @@ class Groups(unittest.TestCase):
                             [(g, p) for _, g, k, p in b.frames if k == 0xBC],
                             [(n + 10 + offset, 30) for n in range(5)],
                         )
+
+    def test_erased_first_boot_then_poll_without_reload(self):
+        for d in (*RADIO, *PROFILES):
+            with self.subTest(d=d):
+                # No signature, preseeded group data, second boot or injected
+                # modes: execute factory initialization and edit GR directly.
+                self.mem = {}
+                self.boot(d)
+                b = self.b
+                if d in RADIO:
+                    poll, waits = BOARDS[d][-2:]
+                    for wait in waits:
+                        b.u.stubs[wait] = lambda _: None
+                    foreground = partial(b.run, *poll)
+                else:
+                    _, start, end, _, waits, _ = THUMB[d]
+                    for wait in waits:
+                        b.hook(F + wait, b.skip)
+                    foreground = partial(b.call, start, end=end)
+                for reverse in (False, True, False):
+                    self.offset(reverse)
+                    b.frames.clear()
+                    foreground()
+                    self.assertEqual(self.index(), int(not reverse))
+                    if d == "x1ts":
+                        self.assertEqual(b.u.sram[0x21B6], 3)
+                        self.assertEqual([row[0] for row in self.rows()[3:]], [6, 6])
+                    if not reverse:
+                        self.assertEqual(self.rows()[4][0], 6)
+                        muted = (14, 15) if d == "x1ts" else (15,)
+                        for group in muted:
+                            self.assertEqual(
+                                [
+                                    p
+                                    for _, g, k, p in b.frames
+                                    if g == group and k == 0xBC
+                                ],
+                                [255],
+                            )
 
     def test_all_offsets(self):
         for d in RADIO:

@@ -354,6 +354,13 @@ def _settings(a, ops, rom, spec):
             emit(v._avr_sts(state, 1) + v._avr_sts(e["gr_ram"], 1))
             a.rcall("rows")
             a.rcall("blank")
+            if d == "x1ts":
+                # S resets to three positions but initializes all five
+                # modes to M. The normal loader mutes D/E only on reboot.
+                # A first GR shift must never rotate those stale M values
+                # back over the two muted positions in the new window.
+                emit(pointer(30, FIELDS[d][0] + 3) + v._avr_ldi(24, 6))
+                emit(v._avr_st_z_inc(24) + v._avr_st_z(24))
         a.rcall("save")
         emit(v._avr_jmp(target))
     a.label("save")
