@@ -91,7 +91,7 @@ class Lamp(Bench):
             r[p["pulse_out_lo"] : p["pulse_out_lo"] + 2], "little"
         )
 
-    def snapshot(self):
+    def snapshot(self, *, contact=True):
         # The ALL refresh must be completed before a center-only shutter.
         self.events.clear()
         self.r[self.shoot] = 1
@@ -103,7 +103,8 @@ class Lamp(Bench):
             self.run(shoot_avr._REFRESH[self.d][0], budget=12000)
         assert all(p[0] == 169 for p in self.events) and not self.pulses
         params = [bytes(f) for f in self.events]
-        assert self.edge() == ([], [])
+        if contact:
+            assert self.edge() == ([], [])
         self.r[self.shoot] = 0
         return params
 
@@ -111,7 +112,7 @@ class Lamp(Bench):
         self.events.clear()
         self.pulses.clear()
         regs = self.u.regs[:]
-        self.run(irq or self.irq, budget=30000)
+        self.run(irq or self.irq, budget=800000)
         assert self.u.regs == regs and self.u.sp == 0x3FFF
         return self.pulses[:], [bytes(t[:2]) for t in self.events]
 

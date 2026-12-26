@@ -456,6 +456,7 @@ def program(spec, rom, mask):
     _dial(a, ops, rom, spec, mask)
     _small_display(a, ops, rom, spec, mask)
     avr_shoe.connect(a, ops, rom, spec, mask, state)
+    avr_shoe.digital(a,ops,rom,spec,state)
     return a.link(), ops
 
 

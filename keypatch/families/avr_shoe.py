@@ -223,3 +223,79 @@ def connect(a, ops, rom, spec, mask, state):
     emit(v._avr_sbrc(18, 0) + v._avr_jmp(b.head))
     a.label("pin_done")
     emit(v._avr_ret())
+
+
+# C: ordinary A, individual A-E, manual. Other mounts: normal and HSS.
+PREP = {
+    "ad360iic": (0xE5FA, 0xE682, 0xE6FA),
+    "ad360iin": (0xCA0E, 0xCB62),
+    "v860iic": (0x10650, 0x106D8, 0x10750),
+    "v860iin": (0xEA0E, 0xEB62),
+    "v860iis": (0xF4D2, 0xF756),
+    "v860iif": (0x118C6, 0x11C54),
+    "v860iio": (0x10408, 0x1083C),
+    "tt685c": (0x10676, 0x106FE, 0x10776),
+    "tt685n": (0xEA2C, 0xEB80),
+    "tt685s": (0xF010, 0xF294),
+    "tt685f": (0x113F4, 0x11782),
+    "tt685o": (0xFF0C, 0x10340),
+}
+# After the separate half-press/preflash branch in the port ISR.
+MAIN = {
+    "v860iif": (0xF084, 0x9D50),
+    "v860iio": (0xCFE4, 0x99CA),
+    "tt685f": (0xEC0E, 0x98F0),
+    "tt685o": (0xCB78, 0x9574),
+}
+
+
+def digital(a, ops, rom, spec, state):
+    d = spec["id"]
+    board = BOARDS[d]
+    emit = a.emit
+    port = 0x649
+    hold = state + COOLDOWN
+    for i, pc in enumerate(PREP[d]):
+        head = rom[pc : pc + 6]
+        if board.secondary:
+            expected = (
+                head.startswith(b"\x80\x91"),
+                head.startswith(v._avr_push(16) + v._avr_push(17)),
+                head.startswith(v._avr_ldi(20, 1) + v._avr_ldi(22, 0xB1)),
+            )[i]
+        else:
+            expected = (
+                head.startswith(b"\x80\x91")
+                if i
+                else head.startswith(b"\xf8\x94\x10\x92")
+            )
+        if not expected:
+            raise ValueError(f"Unexpected {d} digital entry {pc:#x}")
+        n = 6 if not board.secondary and i == 0 else 4
+        ops[pc] = v._avr_jmp(a.pc) + (v._avr_nop() if n == 6 else b"")
+        # INT0 is PC1. C uses INT1 as well. A pending event must survive
+        # the stock RF wrapper's CLI/SEI transitions and final FIFO preload.
+        emit(v._avr_lds(24, state) + v._avr_sbrc(24, 4) + v._avr_ret())
+        emit(v._avr_lds(24, port) + v._avr_push(24))
+        emit(v._avr_andi(24, 0xF0 if board.secondary else 0xFC) + v._avr_sts(port, 24))
+        emit(v._avr_sts(hold, 1))
+        a.rcall(f"prepare_{i}")
+        emit(v._avr_pop(24) + v._avr_sts(port, 24) + v._avr_ret())
+        a.label(f"prepare_{i}")
+        emit(head[:n] + v._avr_jmp(pc + n))
+    if d in MAIN:
+        pc, main = MAIN[d]
+        if rom[pc : pc + 4] != v._avr_call(main):
+            raise ValueError("Unknown G1 digital M call")
+        ops[pc] = v._avr_call(a.pc)
+        emit(v._avr_lds(24, hold) + v._avr_and(24, 24))
+        a.breq("new_edge")
+        # The port ISR can synthesize 0A/1A *before* calling this site.
+        # Retire the duplicate so it cannot arm a later camera cycle.
+        emit(v._avr_sts(shoot_avr._GROUPS[d][1] - 2, 1) + v._avr_ret())
+        a.label("new_edge")
+        emit(v._avr_lds(24, board.ready) + v._avr_cpi(24, 1))
+        a.brne("release")
+        emit(v._avr_ldi(24, 4) + v._avr_sts(hold, 24))
+        a.label("release")
+        emit(v._avr_jmp(main))
