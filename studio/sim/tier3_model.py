@@ -984,27 +984,6 @@ class BaseSimNode:
             "trace": list(self.last_uc_trace),
         }]
 
-    def _group_payloads(self, groups, sync=None):
-        """Send this controller's own settings. OFF must not revive a previous M level."""
-        frames = []
-        rule = shooting.limits(self, sync)
-        for g in groups:
-            row = self.groups_state[g]
-            mode = row["mode"]
-            if mode == "TTL" and (not rule or g not in rule["effective"]):
-                mode = "OFF"
-            frames.append(protocol.encode_mode_frame(g, mode))
-            if mode == "M":
-                frames.append(protocol.encode_power_frame(g, row["power_tenths"]))
-        return frames
-
-    def _prepare(self, params, sync):
-        if self.wireless_mode != "TX" or self.single_contact:
-            raise ValueError("需要数字主控模式")
-        targets = shooting.targets(self, params, sync)
-        allowed = "BCDEF" if self.shifted_groups else "ABCDE"
-        return self.meter.prepare(targets, sync, shooting.protocol(self), allowed=allowed)
-
     def _group_selection(self, action, params):
         if (self.device_id not in catalog.IT30 | catalog.V100 or self.wireless_mode != "TX"
                 or not self.gr_enabled or self.firmware_mode != "patched"):
@@ -1036,107 +1015,17 @@ class BaseSimNode:
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
 
-        _FIRE_CMDS = {
-            "test_fire": protocol.CMD_TEST_FIRE,
-            "test": protocol.CMD_TEST_FIRE,
-            "shutter_fire": protocol.CMD_SHUTTER_FIRE,
-            "hss_fire": protocol.CMD_HSS_FIRE,
-            "preflash": protocol.CMD_PREFLASH,
-            "multi_fire": protocol.CMD_MULTI_FIRE,
-        }
-
         with self._lock:
             if act in ("preview_groups", "confirm_groups", "cancel_groups"):
                 result.update(self._group_selection(act, p))
             elif act == "receive_preparation":
                 selected = shooting.receive(self, p.get("frames"))
                 result["measurement"] = list(selected) if selected else None
-            elif act == "prepare_exposure":
-                result["sequence"] = self._prepare(p, self.sync_mode)
-            elif act == "cancel_exposure":
-                result["cancelled"] = self.meter.cancel(p.get("sequence"))
-            elif act in _FIRE_CMDS:
-                # 热靴灯只有 2.4G TX 模式可以引闪其他节点，test_flash 始终仅本机试闪。
-                if self.wireless_mode != "TX":
-                    if act not in ("test_fire", "test"):
-                        raise ValueError("无线引闪需要 2.4G TX 模式")
-                    self.flash_count += 1
-                    result["flash_count"] = self.flash_count
-                    if self.led_flash_mode:
-                        result.update(self._trigger_led_pulse())
-                else:
-                    if self.single_contact and (act in ("hss_fire", "preflash", "multi_fire")
-                                                or "sequence" in p):
-                        raise ValueError("单触点仅支持手动触发")
-                    cmd_code = _FIRE_CMDS[act]
-                    arg0 = 0
-                    arg1 = 0
-                    if act == "shutter_fire" and self.sync_mode == "HSS":
-                        cmd_code = protocol.CMD_HSS_FIRE
-                    elif act == "multi_fire":
-                        arg0 = max(1, min(40, int(p.get("times", self.multi_times))))
-                        arg1 = max(1, min(100, int(p.get("hz", self.multi_hz))))
-                        self.multi_times = arg0
-                        self.multi_hz = arg1
-                    sync = "HSS" if cmd_code == protocol.CMD_HSS_FIRE else self.sync_mode
-                    shutter = act in ("shutter_fire", "hss_fire")
-                    digital = shutter and not self.single_contact
-                    resend = []
-                    if shutter and (self.shoot_mode == "ALL" or self.pending_manual):
-                        resend = [g for g in shooting.sync_groups(self) if self.shoot_mode == "ALL"
-                                  or (g in self.pending_manual and self.groups_state[g]["mode"] == "M")]
-                    if shutter and not digital and (p.get("ready", True) is not True or p.get("main", True) is not True):
-                        return {"result": {"action": act, "ignored": "no_main"}, "tx_burst": []}
-                    if digital:
-                        fired = set(shooting.groups(p["fired"])) if "fired" in p else None
-                        if "sequence" in p:
-                            seq = p["sequence"]
-                            if type(seq) is not int or self.meter.pending != seq:
-                                return {"result": {"action": act, "ignored": "stale"}, "tx_burst": []}
-                            if self.meter.pending_sync != sync:
-                                self.meter.cancel(seq)
-                                return {"result": {"action": act, "ignored": "sync"}, "tx_burst": []}
-                        else:
-                            seq = self._prepare(p, sync)
-                        if p.get("ready", True) is not True or p.get("main", True) is not True:
-                            self.meter.cancel(seq)
-                            return {"result": {"action": act, "ignored": "no_main"}, "tx_burst": []}
-                        if fired is None:
-                            fired = set(self.meter.staged)
-                    payload = protocol.encode_short_frame(cmd_code, arg0=arg0, arg1=arg1)
-                    for frame in self._group_payloads(resend, sync):
-                        tx_burst.extend(self.build_tx_burst(frame, kind="prop"))
-                    tx_burst.extend(self.build_tx_burst(payload, kind="short"))
-                    if shutter:
-                        self.pending_manual = frozenset()
-                    if digital:
-                        result["sequence"] = seq
-                        result["metered"] = sorted(self.meter.staged.keys() & fired)
-                        self.meter.finish(seq, main=True, ready=True, fired=fired)
-                    result["payload_hex"] = payload.hex().upper()
-                    result["sync_mode"] = sync
-                    if self.led_flash_mode:
-                        pulse_info = self._trigger_led_pulse()
-                        result.update(pulse_info)
-                        target_grp = str(p.get("group") or "ALL").upper()
-                        pulse_payload = protocol.encode_prop_frame(
-                            target_grp, protocol.PROP_LED_DIM, pulse_info["led_last_restore_dim"]
-                        )
-                        tx_burst.extend(
-                            self._build_tagged_tx_burst(
-                                pulse_payload,
-                                kind="prop",
-                                primary_tag="led_flash_pulse",
-                                compat_tag="led_flash_pulse_compat",
-                            )
-                        )
-                        result["led_pulse_payload_hex"] = pulse_payload.hex().upper()
-                    self.tx_count += len(tx_burst)
-            elif act == "test_flash":
-                self.flash_count += 1
-                result["flash_count"] = self.flash_count
-                if self.led_flash_mode:
-                    result.update(self._trigger_led_pulse())
+            elif act in shooting.EXPOSURE_ACTIONS:
+                outcome = shooting.dispatch(self, act, p)
+                if "ignored" in outcome["result"]:
+                    return outcome
+                result, tx_burst = outcome["result"], outcome["tx_burst"]
             elif act in ("toggle_key", "long_press_wheel", "touch_key_mode"):
                 if self.firmware_mode == "original":
                     result["changed"] = False
@@ -1616,48 +1505,6 @@ class BaseSimNode:
                     "payloads_hex": emitted_hex,
                     "groups_state": self._export_groups_state(),
                 })
-            elif act == "tcm_convert":
-                req_grp = str(p.get("group") or "").strip().upper()
-                if req_grp and req_grp not in (*TRIGGER_GROUPS, "ALL"):
-                    raise ValueError("无效组地址")
-                targets = [req_grp] if req_grp in TRIGGER_GROUPS else [
-                    gk for gk in TRIGGER_GROUPS if self.groups_state[gk].get("mode") == "TTL"
-                ]
-                converted: list[dict[str, Any]] = []
-                emitted_hex_tcm: list[str] = []
-                for gk in targets:
-                    entry = self.groups_state[gk]
-                    shot = self.meter.lookup(gk, self.sync_mode, shooting.protocol(self))
-                    if entry["mode"] != "TTL" or shot is None:
-                        continue
-                    m_tenths = 90 - shot.command.manual()
-                    if not self.min_power_tenths <= m_tenths <= self.max_power_tenths:
-                        continue
-                    self.meter.clear(gk)
-                    entry["mode"] = "M"
-                    entry["power_tenths"] = m_tenths
-                    entry["power"] = protocol.format_power(m_tenths)
-                    entry["ttl_comp"] = 0.0
-                    converted.append({"group": gk, "source": shot.command.source, "mode": "M", "power": entry["power"], "power_tenths": m_tenths})
-                    if self.kind == "trigger":
-                        p_m = protocol.encode_mode_frame(gk, "M")
-                        p_p = protocol.encode_power_frame(gk, m_tenths)
-                        tx_burst.extend(self.build_tx_burst(p_m, kind="prop"))
-                        tx_burst.extend(self.build_tx_burst(p_p, kind="prop"))
-                        emitted_hex_tcm.extend([p_m.hex().upper(), p_p.hex().upper()])
-                if converted and (self.group in targets or self.group == "ALL"):
-                    self._sync_active_trigger_mirror(converted[0]["group"])
-                if tx_burst:
-                    self.tx_count += len(tx_burst)
-                self.tcm_last = {"ts": round(time.time() * 1000), "converted": converted} if converted else None
-                if not converted:
-                    result["reason"] = "需要该组在当前协议和同步方式下的有效主闪指令"
-                result.update({
-                    "converted": converted,
-                    "tcm_last": self.tcm_last,
-                    "payloads_hex": emitted_hex_tcm,
-                    "groups_state": self._export_groups_state(),
-                })
             elif act == "set_sync_mode":
                 previous = self.sync_mode
                 req_sm = str(p.get("sync_mode") or "").strip().upper()
@@ -1707,7 +1554,7 @@ class BaseSimNode:
             elif act == "sync_all_groups":
                 include_off = bool(p.get("include_off") or p.get("all_16"))
                 synced = shooting.sync_groups(self, include_off=include_off)
-                payloads = self._group_payloads(synced)
+                payloads = shooting.group_payloads(self, synced)
                 for frame in payloads:
                     tx_burst.extend(self.build_tx_burst(frame, kind="prop"))
                 if tx_burst:
