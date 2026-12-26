@@ -110,20 +110,8 @@ static int manual_ready(void) {
 }
 static int contact_active(void) { return LEGACY && (TX || ROLE == 0); }
 __attribute__((used, noinline)) static unsigned contact_gate(void) {
-    if (!contact_active()) {
-        /* Ignore the preflash edge. A cancelled preparation alone must
-         * never replace the last exposure used by TCM. */
-        unsigned signal = B(K_SIGNAL);
-        if (TX && !IS_MULTI && B(K_TCM) && (B(K_SHOT) == 10 || B(K_SHOT) == 26)) {
-            check_meter();
-            int digital = !signal && B(K_READY) == 1;
-            for (unsigned i = 0; i < 5; ++i) {
-                if (digital && S->staged[i]) S->tcm[i] = S->staged[i];
-                S->staged[i] = 0;
-            }
-        }
-        return signal;
-    }
+    /* The shared shutter gate publishes TCM only after digital dispatch. */
+    if (!contact_active()) return B(K_SIGNAL);
     if (!manual_ready() || B(K_READY) != 1 || B(K_SHOT) || (B(0x20000079) & 0x80)) return 256;
     return 1;
 }
@@ -154,8 +142,6 @@ __attribute__((naked)) void gr_contact(void) {
  * second digital shot/TTL/Multi command must not arm another trigger. */
 __attribute__((used, noinline)) static unsigned skip_packet(void) {
     unsigned op = B(K_PACKET);
-    if (op == 0xb6 && TX)
-        for (unsigned i = 0; i < 5; ++i) S->staged[i] = 0;
     return contact_active() && ((op >= 0xb0 && op <= 0xb7) || op == 0xb9);
 }
 __attribute__((naked)) void gr_camera(void) {

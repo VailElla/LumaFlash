@@ -101,7 +101,7 @@ struct State {
 };
 #define S ((volatile struct State *)0x1000fd18u)
 #define PULSE (STANDALONE && S->flash_target)
-_Static_assert(sizeof(*S) <= 256, "State overlaps RC9 CCM data");
+_Static_assert(sizeof(*S) <= 240, "State overlaps the shutter");
 _Static_assert(offsetof(struct State, group) == 44, "Status offset");
 /* The image scatter loader zeroes CCM. Reserve 256 bytes for live controls and 512 for scene I/O,
  * preserving the RC9 arena starting at 0x1000fe18, including every preset. */

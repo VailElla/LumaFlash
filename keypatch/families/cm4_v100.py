@@ -4203,6 +4203,14 @@ def _build_speedlight_ext(
     patches: list[tuple[int, bytes, bytes, str]] = []
 
     if ext.is_v100:
+        from . import shutter
+        patches.extend(shutter.patches(spec.device_id, 0, gr_menu))
+        if not gr_menu and not opts.get("led_mgr"):
+            # The scatter loader clears CCM. The other layouts already
+            # reserve the top of the LVGL arena for the panel and shutter.
+            from .v100_gr_hooks import HEAP_LIMIT
+            patches.append((HEAP_LIMIT[spec.device_id], bytes.fromhex("4ff61861"), _t_movw(1, 0xFE08),
+                            "Reserve 16 bytes for shutter state"))
         patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
     else:
         patches.extend(shoot_touch.patches(spec.device_id, labels, 0, _t_bl))

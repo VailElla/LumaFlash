@@ -4,7 +4,7 @@ Only the original Gr implementation, no firmware image or user configuration.
 Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.
 """
 
-SOURCE_SHA256 = "215673e0a802d4dd97e0cef190aaaa27c208dd2d8466ccda120823bb80bfd446"
+SOURCE_SHA256 = "300256c9f2b9098479ab25e4363393fa6c12387be9dd980dedbac5ad40d159c1"
 CODE_SHA256 = "52d88e8e0264ea7a2d20a8095b5ce1541f04fd59d2ff70531f5e67de310ea5a7"
 START = 0x080e0000
 ENTRIES = {

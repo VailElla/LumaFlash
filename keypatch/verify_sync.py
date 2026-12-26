@@ -67,6 +67,7 @@ def it30(did, image, *, compact=False):
             for i, mode in enumerate((a, b, "OFF", "OFF")[:hw.slots]):
                 c.byte(hw.mode + hw.first + i, ("TTL", "M", "OFF").index(mode))
                 c.byte(hw.enabled + hw.first + i, int(mode != "OFF"))
+                c.byte(hw.metered + 6 * (hw.first + i - 1), 0x80 if mode == "TTL" else 0)
         else:
             for name, mode in zip("AB", (a, b)):
                 c.detail(name)
@@ -82,7 +83,7 @@ def it30(did, image, *, compact=False):
 
         saved = bytes(u.mem_read(0x20000000, 0x20000))
 
-    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True):
+    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None):
         if reset:
             u.mem_write(0x20000000, saved)
         c.byte(s.SHOT, 0)
@@ -98,16 +99,21 @@ def it30(did, image, *, compact=False):
         seen = {}
 
         def edge():
+            if before_edge:
+                before_edge()
             seen["before"] = len(c.frames)
             c.byte(s.READY, ready)
             interrupt(u, hw.interrupt, lvgl.STOP)
             seen["edge"] = len(c.frames)
             if duplicate:
                 interrupt(u, hw.interrupt, lvgl.STOP)
+            if release:
+                c.byte(0x40020011, 4)
         armed, pc = interleave(u, s.SPI, (sum(body) + 1) & 255, stack=hw.stack, end=lvgl.STOP,
                                 arm=s.SHOT, send=hw.send, phase=phase, edge=edge)
         if duplicate:
             interrupt(u, hw.interrupt, lvgl.STOP)
+        c.byte(0x40020011, 0)
         c.byte(s.READY, 1)
         frames = c.result()
         seen.update(shot=armed, at=hex(pc), dispatch=c.local.count(digital),
@@ -118,9 +124,116 @@ def it30(did, image, *, compact=False):
     return configure, replay, c
 
 
-def matrix(did, image, *, compact=False):
-    configure, replay, _ = it30(did, image, compact=compact)
-    layers = (0,) if compact else (0, 1)
+V100 = tuple("v100" + m for m in "scnfo")
+
+
+def v100(did, image, *, compact=False):
+    from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+    sys.path.insert(0, str(ROOT / "devices/v100s/gr_controls"))
+    import targets
+    targets.select_device(did)
+    import metering as m
+    import lighting as lamps
+    import lvgl
+
+    hw = m.hw
+    index = V100.index(did)
+    q = m.Board(image)
+    u = q.u
+    m.setup(q)
+    if not compact:
+        lamps.toggle(q, 0)
+        lamps.toggle(q, 2)
+    irq = q.rd(lvgl.BASE + 0xE0) & ~1
+    q.wr(0x40013C14, 0x1000, 4)
+    q.wr(0x40013C00, 0x1000, 4)
+    q.wr(0x40020410, 0, 4)
+    q.wr(hw.flash_state - 6, 1)
+    u.hook_add(UC_HOOK_MEM_READ, lambda _cpu, _acc, addr, *_: q.wr(addr, 0x10001, 4),
+               begin=0xE000E010, end=0xE000E010)
+    wait = (0x8024FB4, 0x8024DDC, 0x80245FC, 0x8024F34, 0x802440C)[index]
+    fast = (0, 0, 0x801F01C, 0x801F9D4, 0x801EF48)[index]
+    digital = (0x800B588, 0x800AB84, 0x800AC6C, 0x800B1EC, 0x800AD24)[index]
+    calls = []
+
+    def capture(cpu, pc, *_args):
+        if pc == digital:
+            calls.append(pc)
+            return
+        if pc == hw.short_send:
+            q.rf.append(f"d5{cpu.reg_read(UC_ARM_REG_R0):02x}")
+        elif pc == fast:
+            q.rf.append("d5")
+        cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+    for addr in (wait, fast, hw.short_send, digital):
+        if addr:
+            u.hook_add(UC_HOOK_CODE, capture, begin=addr, end=addr)
+    initial = (bytes(u.mem_read(0x20000000, 0x4000)), bytes(u.mem_read(0x1000FB00, 0x500)))
+    saved = slots = None
+
+    def restore(state):
+        u.mem_write(0x20000000, state[0])
+        u.mem_write(0x1000FB00, state[1])
+
+    def configure(a, b, linear):
+        nonlocal saved, slots
+        restore(initial)
+        modes = [("TTL", "M", "OFF").index(v) for v in (a, b)] + [2, 2, 2]
+        slots = {i: i for i, v in enumerate(modes) if v == m.TTL}
+        m.configure(q, modes, [0] * 5, overlay=not compact)
+        q.wr(m.DIRECT, 2 * linear)
+        if hw.first_row:
+            q.wr(hw.flag_first, 0)  # sender's own head muted
+        saved = (bytes(u.mem_read(0x20000000, 0x4000)), bytes(u.mem_read(0x1000FB00, 0x500)))
+
+    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None):
+        if reset:
+            restore(saved)
+        q.wr(hw.flash_state, 0)
+        if ttl:
+            if did == "v100s":
+                m.receive(q, [0xB2, 0x50, 37 | (high << 7)])
+            else:
+                m.preflash(q, slots)
+        calls.clear()
+        q.rf.clear()
+        body = [0xB6, high, 12, 16, *(gain or m.READINGS), 69]
+        for value in body:
+            q.call(hw.parser, value)
+        assert not q.rf
+        seen = {}
+
+        def edge():
+            if before_edge:
+                before_edge()
+            seen["before"] = len(q.rf)
+            q.wr(hw.flash_state - 6, ready)
+            interrupt(u, irq, lvgl.STOP)
+            seen["edge"] = len(q.rf)
+            if duplicate:
+                interrupt(u, irq, lvgl.STOP)
+            if release:
+                q.wr(0x40020410, 0x1000, 4)
+
+        armed, pc = interleave(u, hw.parser, (sum(body) + 1) & 255, stack=q.sp, end=lvgl.STOP,
+                                arm=hw.flash_state, send=hw.send, phase=phase, edge=edge)
+        if duplicate:
+            interrupt(u, irq, lvgl.STOP)
+        q.wr(0x40020410, 0, 4)
+        q.wr(hw.flash_state - 6, 1)
+        seen.update(shot=armed, at=hex(pc), dispatch=len(calls), local=[],
+                    tcm=list(u.mem_read(lamps.SAMPLE, 5)), frames=list(q.rf))
+        return seen
+
+    return configure, replay, q
+
+
+def matrix(did, image, *, compact=False, guards=False):
+    factory = it30 if did in IT30 else v100
+    configure, replay, board = factory(did, image, compact=compact)
+    layers = (0,) if compact and did in IT30 else (0, 1)
     for a, b, linear in itertools.product(("M", "TTL"), ("M", "TTL", "OFF"), layers):
         configure(a, b, linear)
         for high in (0, 1):
@@ -130,6 +243,49 @@ def matrix(did, image, *, compact=False):
                 except Exception as exc:
                     raise AssertionError((did, a, b, linear, high, phase)) from exc
                 yield dict(device=did, A=a, B=b, linear=linear, high=high, phase=phase, **data)
+
+
+    if guards:
+        from targets import hw
+
+        def change_channel():
+            h._put(board.u, hw.channel, h._byte(board.u, hw.channel) ^ 1)
+
+        configure("M", "TTL", 0)
+        for high in (0, 1):
+            typical = replay("late", high, True)
+            short = replay("armed", high, True, release=True)
+            assert typical["frames"] == short["frames"] and short["dispatch"] == 1, (did, typical, short)
+            for phase in ("first", "armed", "last", "late"):
+                for ready in (0, 2):
+                    missed = replay(phase, high, True, ready=ready, duplicate=True)
+                    assert not missed["dispatch"] and not any(f.startswith("d5") for f in missed["frames"]), missed
+                changed = replay(phase, high, True, before_edge=change_channel)
+                assert not changed["dispatch"] and not any(f.startswith("d5") for f in changed["frames"]), changed
+            cancelled = replay("cancel", high, True)
+            assert not cancelled["dispatch"] and not any(f.startswith("d5") for f in cancelled["frames"])
+            again = replay("first", high, True, reset=False)
+            assert again["frames"] == typical["frames"], (did, again, typical)
+            # A half-press release, damaged next packet or preflash must
+            # never turn an older, unconsumed main into a new exposure.
+            import lvgl
+            for op, valid in ((0xB7, True), (0xB6, False), (0xB2, True)):
+                replay("cancel", high, True)
+                parser = hw.spi if did in IT30 else hw.parser
+                irq = hw.interrupt if did in IT30 else board.rd(lvgl.BASE + 0xE0) & ~1
+                index = 0x19 - (did == "v100c")
+                board.call(parser, op)
+                size = h._byte(board.u, hw.shoe + index + 1)
+                assert 1 < size <= 25
+                for byte in [0] * (size - 2) + [op + valid]:
+                    board.call(parser, byte)
+                frames = board.frames if did in IT30 else board.rf
+                frames.clear()
+                interrupt(board.u, irq, lvgl.STOP)
+                assert all((f.hex() if isinstance(f, bytes) else f) not in ("d519", "d5") for f in frames), (
+                    did, op, frames)
+                frames.clear()
+
 
 
 def check_order(rows):
@@ -143,7 +299,14 @@ def check_order(rows):
         assert frames.count(END.hex()) == len(triggers) == 1, row
         assert triggers[0] > frames.index(END.hex()), row
         assert row["dispatch"] == 1, row
-        assert frames == baseline[key]["frames"], (row, baseline[key])
+        for field in ("frames", "tcm", "local"):
+            assert row[field] == baseline[key][field], (row, baseline[key])
+        for group in "AB":
+            measurements = [frame[4:6] for frame in frames if frame.startswith("a90" + group.lower())
+                            and frame[4:6] in ("b9", "e5")]
+            expected = (["b9", "e5"] if row["linear"] else ["b9"]) if row[group] == "TTL" else []
+            assert measurements == expected, (row, expected)
+
         assert row["shot"] == (26 if row["high"] else 10), row
 
 
@@ -155,7 +318,7 @@ def run(did, *, path=None, compact=False):
     else:
         opts = common.normalize_options(m.DEVICE, {"tx_gr_scroll": not compact})
         image = m.apply(h._original(did), 0x6B21, options=opts)[0]
-    rows = list(matrix(did, image, compact=compact))
+    rows = list(matrix(did, image, compact=compact, guards=not path))
     if path:
         print(json.dumps(rows, indent=2))
     else:
@@ -165,7 +328,7 @@ def run(did, *, path=None, compact=False):
 
 class Sync(unittest.TestCase):
     def test_shutter_order(self):
-        for did in IT30:
+        for did in (*IT30, *V100):
             h._original(did)
             with self.subTest(device=did):
                 subprocess.run([sys.executable, "-B", __file__, "--model", did], check=True)
@@ -176,5 +339,7 @@ if __name__ == "__main__":
         if not __debug__:
             raise RuntimeError("Run without -O")
         run(sys.argv[2], path=sys.argv[3] if len(sys.argv) > 3 else None)
+        if len(sys.argv) == 3:
+            run(sys.argv[2], compact=True)
     else:
         unittest.main()

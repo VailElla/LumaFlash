@@ -43,8 +43,10 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
     isr = False
 
     def record(cpu, _access, _addr, _size, value, _ctx):
-        if not isr and value in (10, 26):
-            writes.append((value, cpu.reg_read(UC_ARM_REG_PC)))
+        pc = cpu.reg_read(UC_ARM_REG_PC)
+        # The O dispatcher can also store 0A/1A on the edge itself.
+        if not isr and value in (10, 26) and entry <= pc < entry + 0x1200:
+            writes.append((value, pc))
 
     def boundary(cpu, pc, _size, _ctx):
         nonlocal stop

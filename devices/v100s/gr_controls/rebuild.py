@@ -21,7 +21,7 @@ from targets import DEVICES, SYMBOLS, profile
 SOURCE = HERE / "groups.c"
 MODULE = HERE.parents[2] / "keypatch/families/v100s_gr_code.py"
 START = 0x080E0000
-END = 0x080E8000
+END = 0x080E7800
 
 LINKER = f"""SECTIONS {{
   . = {START:#x};

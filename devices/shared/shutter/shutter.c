@@ -1,0 +1,159 @@
+/* The camera parser and contact interrupt may run in either order.
+ * Record an edge only inside a validated main preparation. Never spin,
+ * disable interrupts across a radio call, or count setup as a main flash. */
+#include <stdint.h>
+#include "layout.h"
+#define STR_(x) #x
+#define STR(x) STR_(x)
+#define B(a) (*(volatile uint8_t *)(a))
+#define W(a) (*(volatile uint32_t *)(a))
+#define CALL(a) ((void (*)(void))((a) | 1u))()
+#define TX (B(K_ROLE) == 3)
+#define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (K_MOUNT_C && B(K_SHOT) == 42))
+#define MULTI ((B(K_SHOE_MODE) & 3) == 2)
+enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH };
+struct round {
+    uint32_t started;
+    uint8_t phase, channel, id, protocol, mode, expected;
+};
+#define R ((volatile struct round *)K_STATE)
+_Static_assert(sizeof(*R) <= 16, "overlapping shutter state");
+
+static unsigned lock(void) {
+    unsigned previous;
+    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(previous) :: "memory");
+    return previous;
+}
+static void unlock(unsigned previous) {
+    __asm__ volatile("msr primask,%0" :: "r"(previous) : "memory");
+}
+#define INDEX (0x19 - (!K_IT30 && K_MOUNT_C))
+#define PIN_HIGH (K_IT30 ? W(0x40020010) & (1u << 10) : W(0x40020410) & (1u << 12))
+#define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
+#define GR_FLAGS B(0x2001ff94u)
+#define LEGACY (K_IT30 && K_GR && (GR_FLAGS & 2))
+#define PROTOCOL (K_IT30 ? (K_GR ? GR_FLAGS & 8 : 0) : B(0x1000fe88) & 2)
+#define STAGE(i) B(0x2001fed0u + (i))
+#define LAST(i) B(0x2001fed5u + (i))
+
+/* The displaced call is common to all accepted B commands. The checksum
+ * and packet length have already been checked by the native byte parser. */
+__attribute__((used, noinline)) static void begin(void) {
+    unsigned op = B(K_PACKET);
+    if (op == 0xb6 && TX && !LEGACY) {
+        unsigned previous = lock();
+        R->phase = PREPARING;
+        R->started = W(K_CLOCK);
+        R->channel = B(K_CHANNEL);
+        R->id = B(K_ID);
+        R->protocol = PROTOCOL;
+        R->mode = B(K_SHOE_MODE) & 3;  /* N installs HSS bit 4 after B3. */
+        if (K_IT30 && K_GR)
+            for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
+        unlock(previous);
+    } else if (op == 0xb7) {
+        R->phase = CANCELLED;
+    } else if (!TX || LEGACY) {
+        R->phase = IDLE;
+    } else if (op == 0xb1 || op == 0xb2) {
+        R->phase = PREFLASH;
+    }
+}
+
+__attribute__((naked)) void shot_packet(void) {
+    __asm__ volatile("push {r0-r3,r12,lr}\n bl begin\n pop {r0-r3,r12,lr}\n"
+                     "ldr pc,=" STR(K_ORIGINAL) "+1\n .ltorg");
+}
+
+static int eligible(void) {
+    return TX && !LEGACY && !B(K_SIGNAL) && B(K_READY) == 1 && !B(K_BUSY) &&
+           !RADIO_BLOCKED && B(K_CHANNEL) == R->channel && B(K_ID) == R->id &&
+           PROTOCOL == R->protocol && (B(K_SHOE_MODE) & 3) == R->mode;
+}
+
+#if K_MOUNT_C
+/* C checks the same input a third time during normal digital dispatch.
+ * Use the falling edge already accepted by this round even on a short
+ * pulse. Other calls still sample the live GPIO. */
+unsigned shot_pin(void) {
+    if (R->phase == FIRING) return 0;
+    return K_IT30 ? W(0x40020010) : W(0x40020410);
+}
+#endif
+
+static void dispatch(int deferred) {
+    if (!MAIN || !eligible() || R->expected != B(K_SHOT)) {
+        R->phase = CANCELLED;
+        return;
+    }
+    R->phase = FIRING;
+    /* Normally re-enter the entire native contact routine. A short
+     * already-sampled pulse can be gone by the end of the packet. In
+     * that case continue at its digital dispatcher without re-reading
+     * the released pin, leaving the local head and radio checks intact. */
+    if (deferred && PIN_HIGH) {
+        if (!B(K_ROLE + (K_IT30 ? 0x16 : 0x15))) B(K_SHOE + INDEX - 4) = 1;
+        CALL(K_DIGITAL);
+        B(K_SHOE + INDEX + 4) = 0;
+        if (K_MOUNT_C) B(K_SHOE + INDEX + 15) = 0;
+    } else {
+        CALL(K_CONTACT);
+    }
+    R->phase = CLOSED;
+    if (K_IT30 && K_GR && B(K_TCM) && !MULTI && TX && W(K_CLOCK) - R->started <= 250u) {
+        for (unsigned i = 0; i < 5; ++i) {
+            if (STAGE(i)) LAST(i) = STAGE(i);
+            STAGE(i) = 0;
+        }
+    }
+}
+
+/* Called after EXTI, wake and camera input checks. The edge is consumed
+ * before entering a flash routine, even if another edge arrives there. */
+void shot_contact(void) {
+    unsigned previous = lock();
+    unsigned phase = R->phase;
+    if (phase == PREFLASH && MAIN) {
+        unlock(previous);
+        return;
+    }
+    if (phase == IDLE || phase == PREFLASH || !TX || LEGACY || B(K_SIGNAL)) {
+        if (phase == PREPARING || phase == PENDING || phase == ARMED) R->phase = CANCELLED;
+        unlock(previous);
+        CALL(K_CONTACT);
+        return;
+    }
+    if ((phase == PREPARING || phase == ARMED) && !PIN_HIGH) {
+        if (!eligible()) R->phase = CANCELLED;
+        else R->phase = phase == PREPARING ? PENDING : CLOSED;
+    }
+    int claimed = phase == ARMED && R->phase == CLOSED;
+    unlock(previous);
+    if (claimed) dispatch(0);
+}
+
+/* This is after B4, any HSS preloading and the final preparation call,
+ * not the early native 0A/1A store used by the exposure calculations. */
+__attribute__((used, noinline)) static void finish(void) {
+    B(K_SHOE + INDEX) = 0;
+    unsigned previous = lock();
+    unsigned phase = R->phase;
+    int claimed = 0;
+    /* The parser also takes its done exit on checksum failure. Never
+     * pair the new camera edge with a previous unconsumed preparation. */
+    if (phase == ARMED && B(K_PACKET) == 0xb6) R->phase = CANCELLED;
+    if (phase == PENDING || phase == PREPARING) {
+        if (!MAIN || !TX || B(K_PACKET) != 0xb6) R->phase = CANCELLED;
+        else {
+            R->expected = B(K_SHOT);
+            claimed = phase == PENDING;
+            R->phase = claimed ? CLOSED : ARMED;
+        }
+    }
+    unlock(previous);
+    if (claimed) dispatch(1);
+}
+
+__attribute__((naked)) void shot_done(void) {
+    __asm__ volatile("bl finish\n pop.w {r4-r12,pc}");
+}

@@ -51,7 +51,9 @@ struct gr_state {
     u8 last_m[4], last_p[4], last_f[4];
 };
 #define S ((volatile struct gr_state *)0x2001fea0u)
-_Static_assert(offsetof(struct gr_state, panel) == 0x50 && sizeof(*S) <= 0xa0, "TX16 RAM");
+_Static_assert(offsetof(struct gr_state, staged) == 48 && offsetof(struct gr_state, tcm) == 53,
+               "shutter sample offsets");
+_Static_assert(offsetof(struct gr_state, panel) == 0x50 && sizeof(*S) <= 0x88, "TX16 overlaps the shutter");
 _Static_assert(offsetof(struct gr_state, vm) == 0x60 && offsetof(struct gr_state, vp) == 0x65 &&
                    offsetof(struct gr_state, vf) == 0x6a && offsetof(struct gr_state, ve) == 0x6f &&
                    offsetof(struct gr_state, bits) == 0x74,

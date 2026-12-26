@@ -20,6 +20,7 @@ ARM = {
     "it30pros/gr_scroll": "it30pros_gr it30pros_header it30pros_lamps it30pros_retained",
     "it32/controls": "it32_panel",
     "it32_wz/controls": "it32_wz",
+    "shared/shutter": "shutter",
     "tt350s/controls": "segment_panel",
     "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
     "v1s/controls": "speedlite_menu",
