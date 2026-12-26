@@ -307,7 +307,7 @@ def _base_verify(patched: bytes, key: int, options: dict | None = None) -> list[
 
 _PANEL = segment_panel.Panel(SPEC, TT350_SPEC)
 DEVICE["out_size"] = _PANEL.out_size
-DEVICE["notes"] += " C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 默认关。长度增加 800 字节，待实机验证。"
+DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节，待实机验证。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

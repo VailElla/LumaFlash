@@ -485,11 +485,13 @@ entry pin_check
     bne 2b
     b checked
 canon:
-    /* A doubles as the local head. 0 TTL / 1 M / 2 OFF. */
+    /* A supplies the local power, with a separate head enable. */
     ldrb r3,[r0]
     cmp r3,#1
     bne 1f
-    movs r2,#1
+    ldr r2,cfg_head_enable
+    ldrb r2,[r2]
+    ands r2,r3
 1:  movs r3,#3
 2:  ldrb r1,[r0]
     cmp r1,#2
@@ -502,10 +504,16 @@ canon:
     subs r3,#1
     bne 2b
 checked:
-    cmp r2,#0
-    beq inhibit
     ldr r1,cfg_pin_state
 selected:
+    ldr r3,cfg_head_power
+    ldrb r3,[r3]
+    cmp r3,#255
+    bne 1f
+    movs r3,#1
+    bics r2,r3
+1:  cmp r2,#0
+    beq inhibit
     strb r2,[r1,#2]
     halfslot rejoin_reg
     ldr r0,cfg_resume
@@ -516,6 +524,8 @@ return_native:
     bx lr
 wordslot block
 wordslot pin_state
+wordslot head_power
+wordslot head_enable
 wordslot shoot
 wordslot other_input
 wordslot mode
@@ -566,7 +576,6 @@ first_pin:
     blx r3
 finish_pin:
     pop {r4,pc}
-wordslot dispatch_state
 wordslot original
 wordslot ready
 wordslot inhibit
@@ -575,3 +584,63 @@ wordslot send
 wordslot head
 .global cfg_rows
 cfg_rows: .space 40
+
+/* The high-speed path, and C's ordinary path, leave the shoe interrupt
+ * live during group preparation. Save just its NVIC enable bit. A rising
+ * pending bit survives the radio driver's own PRIMASK transitions. */
+.balign 4
+entry prep0
+    ldr r3,cfg_entry0
+    b prepare
+entry prep1
+    ldr r3,cfg_entry1
+    b prepare
+entry prep2
+    ldr r3,cfg_entry2
+prepare:
+    ldr r2,cfg_dispatch_state
+    ldrb r1,[r2]
+    lsls r1,#27
+    bpl 1f
+    bx lr
+1:  push {r4-r6,lr}
+    ldr r4,cfg_icer
+    ldr r5,[r4]
+    movs r6,#32
+    ands r5,r6
+    str r6,[r4]
+    dsb
+    isb
+    strb r1,[r2,#3]  /* low byte cleared by LSLS, rearm this round */
+    blx r3
+    subs r4,#128
+    str r5,[r4]
+    pop {r4-r6,pc}
+wordslot entry0
+wordslot entry1
+wordslot entry2
+wordslot dispatch_state
+wordslot icer
+
+/* Only F/O/P re-create a manual digital shot from an empty command byte.
+ * PRE (08) has already branched away. Never coalesce these with PRE. */
+entry pair
+    ldr r0,cfg_pair_state
+    ldr r1,cfg_pair_tick
+    ldr r1,[r1]
+    ldrb r2,[r0,#3]
+    cmp r2,#1
+    bne 1f
+    ldr r2,[r0,#4]
+    subs r2,r1,r2
+    cmp r2,#4
+    bhs 1f
+    bx lr
+1:  str r1,[r0,#4]
+    movs r1,#1
+    strb r1,[r0,#3]
+    ldr r3,cfg_release
+    bx r3
+wordslot pair_state
+wordslot pair_tick
+wordslot release

@@ -80,6 +80,63 @@ SHOE = {
 }
 
 
+# Exact preparation callers. The C entry depends on the command type,
+# the other boards select the ordinary or high-speed entry.
+PREP = {
+    "tt350c": ((0xBE60, 0xDE76), (0xBFB4, 0xDD44, 0xDF16), (0xBE1C, 0xDD66, 0xDF2E)),
+    "tt350n": ((0xB15C, 0xCBA0), (0xB308, 0xCBA6)),
+    "tt350s": ((0xB7C0, 0x3C92, 0xCFDE), (0xB9EC, 0xCFEE)),
+    "tt350o": ((0xB620, 0x5A62, 0xD398, 0xD44C, 0xD4A2), (0xB7C0, 0xD3BC, 0xD4AE)),
+    "tt350f": ((0xB884, 0x57D6, 0xCFA4), (0xBA24, 0xCFAA)),
+    "tt350p": ((0xB9B4, 0xC9DE, 0xD6FC), (0xBB54, 0xD706)),
+    "v350c": ((0xBFD4, 0xDFE6), (0xC128, 0xDEB4, 0xE086), (0xBF90, 0xDED6, 0xE09E)),
+    "v350n": ((0xB2EC, 0xCD62), (0xB494, 0xCD68)),
+    "v350s": ((0xB978, 0x3D72, 0xD1AE), (0xBBA4, 0xD1BE)),
+    "v350o": ((0xB798, 0x5AAE, 0xD55C, 0xD610, 0xD666), (0xB938, 0xD580, 0xD672)),
+    "v350f": ((0xB9D0, 0x5826, 0xD140), (0xBB70, 0xD146)),
+}
+PAIR = {
+    "tt350o": (0x5A66, 0x4448),
+    "tt350f": (0x57DA, 0x41B8),
+    "tt350p": (0x5732, 0x411C),
+    "v350o": (0x5AB2, 0x44B8),
+    "v350f": (0x582A, 0x422C),
+}
+
+
+def prep_sites(did):
+    for i, (entry, *sites) in enumerate(PREP[did]):
+        for site in sites:
+            yield f"prep{i}", F + site, F + entry
+    if did in PAIR:
+        site, entry = PAIR[did]
+        yield "pair", F + site, F + entry
+
+
+def place_calls(body, did, second, report=None):
+    for name, site, entry in prep_sites(did):
+        position = site - BASE
+        original = thumb.t_bl(site, entry)
+        if second is None:
+            body[position : position + 4] = original
+            continue
+        target = second + asm.OFFSETS[name] - asm.OFFSETS["dispatch"]
+        if body[position : position + 4] != original:
+            raise ValueError(f"Unknown {did} digital preparation at {site:#x}")
+        branch = thumb.t_bl(site, target)
+        body[position : position + 4] = branch
+        if report is not None:
+            report.append(
+                dict(
+                    addr=site,
+                    offset=position,
+                    before=original.hex(" "),
+                    after=branch.hex(" "),
+                    desc="Shoe " + name,
+                )
+            )
+
+
 @dataclass(frozen=True)
 class Panel:
     spec: object
@@ -98,10 +155,16 @@ class Panel:
         return self.spec.image_size if self.p else self.spec.dfu_size
 
     @property
-    def out_size(self):
-        return (
-            self.size + SIZE + (0 if self.did.endswith("c") else 2 * segment_space.FREE)
+    def extra(self):
+        if self.did.endswith("c"):
+            return 0
+        return 2 * segment_space.FREE + (
+            len(asm.CODE) - asm.OFFSETS["pair"] if self.did in PAIR else 0
         )
+
+    @property
+    def out_size(self):
+        return self.size + SIZE + self.extra
 
     def payload(self, data):
         return data if self.p else unpack_dfu(data)["payload"]
@@ -152,7 +215,7 @@ class Panel:
 
     def install(self, data, value, report=None):
         body = bytearray(self.payload(data))
-        start = BASE + len(body) + self.out_size - self.size - SIZE
+        start = BASE + len(body) + self.extra
         if (
             len(data) != self.size
             or start % 4
@@ -273,6 +336,8 @@ class Panel:
             block=R + block,
             other_input=R + block + 2,
             pin_state=RAM,
+            head_enable=R + (0x2E if self.did == "tt350c" else 0x4C) if c else 0,
+            head_power=e._UI_MP_ADDR if p else e.ui_mp,
             shoot=self.spec.settings_base + first - 1,
             mode=mode,
             groups=modes,
@@ -294,6 +359,13 @@ class Panel:
             if rejoin
             else thumb.t_nop(),
         )
+        for i, (entry, *_) in enumerate(PREP[self.did]):
+            cfg[f"entry{i}"] = F + entry + 1
+        cfg["icer"] = 0xE000E180
+        if self.did in PAIR:
+            cfg.update(
+                pair_tick=R + tick, pair_state=RAM, release=F + PAIR[self.did][1] + 1
+            )
         for name, word in cfg.items():
             put("cfg_" + name, struct.pack("<I", word))
         put("cfg_rows", table)
@@ -304,12 +376,17 @@ class Panel:
             regions = segment_space.reserve(body, self.did, value)
         else:
             regions = (BASE + len(body), BASE + len(body) + segment_space.FREE)
-            body.extend(bytes(2 * segment_space.FREE))
+            body.extend(bytes(self.extra))
         locations = dict(zip(("pin_check", "dispatch"), regions))
         split, second = names["pin_check"], names["dispatch"]
         put("cfg_row_ptr", struct.pack("<I", regions[1] + names["cfg_rows"] - second))
+        place_calls(body, self.did, regions[1], report)
+        if self.did not in PAIR:
+            code = code[: names["pair"]]
         for address, chunk in zip(regions, (code[split:second], code[second:])):
-            if len(chunk) > segment_space.FREE:
+            if len(chunk) > segment_space.FREE and (
+                c or address == regions[0] or address + len(chunk) > start
+            ):
                 raise ValueError("Segment shoe helper overflow")
             body[address - BASE : address - BASE + len(chunk)] = chunk
         code = code[:split]
@@ -366,10 +443,11 @@ class Panel:
             n = 1 if name.endswith("_wrap") else 4
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
+        place_calls(body, self.did, None)
         if self.did.endswith("c"):
             segment_space.reserve(body, self.did, value, undo=True)
         else:
-            del body[-2 * segment_space.FREE :]
+            del body[-self.extra :]
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
         return self.emit(data, body), value

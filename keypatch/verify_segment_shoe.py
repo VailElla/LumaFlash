@@ -119,6 +119,7 @@ class Segment:
         local = where != "remote"
         q.set(self.role, 3 if remote else 0)
         if q.c:
+            q.set(R + (0x2E if self.d == "tt350c" else 0x4C), int(local))
             u.mem_write(self.groups, bytes([1, 2, 2] if local else [2, 1, 2]))
         else:
             u.mem_write(self.groups, bytes([1] * 4))
@@ -132,13 +133,16 @@ class Segment:
         assert not self.commands and not self.pulses
         return self.frames[:]
 
-    def edge(self, ms=0):
+    def edge(self, ms=0, *, pending=False):
         q, u = self.q, self.u
         u.mem_write(self.tick, struct.pack("<I", ms))
         self.pulses.clear()
         self.commands.clear()
         self.ack.clear()
-        q.set(0x40010414, 1)
+        if pending:
+            assert q.byte(0x40010414) & 1
+        else:
+            q.set(0x40010414, 1)
         q.call(self.irq)
         assert u.reg_read(SP) == q.stack and not u.reg_read(PRIMASK)
         assert any(v & 1 for v in self.ack), self.ack
@@ -181,6 +185,13 @@ def cases(d, rx):
         if release:
             addr = 11 if where == "remote" and q.c else 10
             remote = receive(rx, params, release, level, addr)
+        if where == "both":
+            # Suppressing the head must leave an active zone on the air.
+            q.set(R + (0x2E if d == "tt350c" else 0x4C) if q.c else a.enable, 0)
+            assert a.edge(12) == ([], release)
+        if where == "local":
+            q.set(a.power, 255)
+            assert a.edge(12) == ([], [])
         a.pulses.clear()
         a.commands.clear()
         a.select(False)
