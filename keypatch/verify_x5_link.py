@@ -5,6 +5,7 @@ import unittest
 import feature_catalog as catalog
 from verify_settings import act, node
 
+from studio.sim import protocol
 from studio.sim.manager import StudioSimManager
 
 
@@ -121,6 +122,63 @@ class Dock(unittest.TestCase):
                 self.assertEqual(act(n, "contact_fire")["local_pulses_us"], [0])
                 act(n, "x5_detach")
                 self.assertEqual(act(n, "x5_fire")["ignored"], "local_only")
+
+    def test_it32r_detached_key_only(self):
+        bus = StudioSimManager()
+        self.addCleanup(bus.close)
+        radio = dict(channel=17, rf_id=51, key_enabled=True)
+        bus.add_node(dict(
+            device_id="it32r", node_id="host", wireless_mode="TX", **radio,
+            anti_replay=True, selected_groups=list("ABDF"),
+            groups_state={g: dict(mode="M", power="1/32") for g in "ABDF"},
+        ))
+        host = bus._get_node("host")
+        for receiver, ar in (("key", False), ("secure", True)):
+            bus.add_node(dict(
+                device_id="it32r", node_id=receiver, wireless_mode="RX", **radio,
+                anti_replay=ar, group="B", key=host.key,
+            ))
+        parts = host.profile["identity"]["components"]
+        self.assertEqual(len(parts), 7)
+        sync = protocol.encode_private_sync(host.key, 51)
+        fires = 0
+        for part in parts:
+            for slot in range(4):
+                for center in (True, False):
+                    with self.subTest(module=part["id"], slot=slot, center=center):
+                        bus.update_node_config("host", dict(
+                            tx_id=slot, single_contact=center,
+                            shoot_mode="ONE" if center else "ALL",
+                        ))
+                        bus.node_action("host", "x5_connect", {"sha256": part["sha256"]})
+                        attached = bus.node_action("host", "x5_sync")["frames"]
+                        self.assertEqual(len(attached), 8 if center else 0)
+                        for f in attached:
+                            self.assertTrue(f["anti_replay"])
+                            self.assertEqual(f["ar_tx_id"], slot)
+                        bus.node_action("host", "x5_detach")
+                        bus.node_action("host", "x5_reboot")
+                        counter = host.ar_ctr
+                        out = bus.node_action("host", "x5_fire")
+                        self.assertTrue(host.is_anti_replay_active())
+                        self.assertEqual((host.tx_id, host.ar_ctr), (slot, counter))
+                        frames = out["frames"]
+                        for f in frames:
+                            self.assertEqual(f["tx_node_id"], "host." + part["id"])
+                            self.assertEqual(f["sync"], sync)
+                            self.assertFalse(f["anti_replay"])
+                            self.assertFalse(f["white_data"])
+                            self.assertIsNone(f["ar_tx_id"])
+                            self.assertIsNone(f["ar_ctr"])
+                        expected = ["A90AB101", "A90ABC32", "A90BB101", "A90BBC32"]
+                        if center:
+                            expected.extend(["A90CB101", "A90CBCFF"])
+                        expected.extend(["A90DB101", "A90DBC32", "D509" if center else "D5190000"])
+                        self.assertEqual([f["payload_hex"] for f in frames], expected)
+                        fires += 1
+                        nodes = {n["node_id"]: n for n in out["nodes"]}
+                        self.assertEqual(nodes["key"]["flash_count"], fires)
+                        self.assertEqual(nodes["secure"]["flash_count"], 0)
 
     def test_host_and_another_lamp(self):
         bus = StudioSimManager()

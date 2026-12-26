@@ -40,17 +40,54 @@ __attribute__((naked)) void it_##name(void) { \
     "cmp r2,#" on "\n it ne\n movne r2,#" off "\n ldr r3,=" addr "\n" \
     "strb r2,[r3]\n and r1,r1,#1\n pop {r2,r3}\n ldr pc,=" next "\n"); \
 }
+#if R_MODEL
+/* Only the marked radio overlay contributes a fourth header control.
+ * The slot is a build property. Keep the choice separate from KEY.
+ * Both old OD markers are still accepted, bit zero belongs to the device. */
+#define AR_BUILD (B(0x0808abcbu)==0xa5)
+#define AR_SLOT B(0x0808abcau)
+#define AR_PREF B(0x2001ff59u)
+#define AR_ACTIVE (B(0x2001ff58u)==2)
+#define AR_ALERT B(0x2001ff4du)
+__attribute__((naked)) void it_pack_od(void) {
+    __asm__ volatile(
+        "push {r2,r3}\n ldr r3,=0x2001ff59\n ldrb r3,[r3]\n cmp r3,#1\n"
+        "ite eq\n moveq r3,#0x36\n movne r3,#0xb4\n and r2,r2,#1\n orrs r2,r3\n"
+        "ldr r3,=0x2001fd81\n ldrb r3,[r3]\n cmp r3,#74\n it eq\n eoreq r2,r2,#0xfe\n"
+        "strb r2,[r0,#78]\n pop {r2,r3}\n ldr pc,=" NEXT_OD "\n");
+}
+__attribute__((naked)) void it_read_od(void) {
+    __asm__ volatile(
+        "push {r2,r3}\n ldrb r1,[r4,#78]\n bic r2,r1,#1\n and r1,r1,#1\n"
+        "cmp r2,#0x36\n it ne\n cmpne r2,#0xc8\n ite eq\n moveq r3,#1\n movne r3,#0\n"
+        "push {r1}\n ldr r1,=0x2001ff59\n strb r3,[r1]\n pop {r1}\n"
+        "cmp r2,#0x4a\n it ne\n cmpne r2,#0xc8\n ite eq\n moveq r2,#74\n movne r2,#180\n"
+        "ldr r3,=0x2001fd81\n strb r2,[r3]\n pop {r2,r3}\n ldr pc,=" READ_OD "\n");
+}
+#else
 APPEND(pack_od,"0x2001fd81","78","74","180",NEXT_OD)
 EXTRACT(read_od,"0x2001fd81","78","74","180",READ_OD)
+#endif
 __attribute__((naked)) void it_reset(void) {
     __asm__ volatile(
     "strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd80\n"
+#if R_MODEL
+    "ldr r1,=0x2001ff59\n movs r0,#0\n strb r0,[r1]\n ldr r0,=0x2001fd80\n"
+#endif
     "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
 
 int it_target(int x,int y) {
     if (y>=0 && y<34) {
         if (x>=54 && x<141) return 7;
+#if R_MODEL
+        if (AR_BUILD) {
+            if (x>=143 && x<202) return 5;
+            if (x>=204 && x<255) return 8;
+            if (x>=257 && x<319) return 6;
+            return -1;
+        }
+#endif
         if (x>=143 && x<229) return 5;
         if (x>=231 && x<319) return 6;
     }
@@ -62,11 +99,18 @@ void it_choose(unsigned i) {
         FN(CHOOSE,void,unsigned)(i);
         return;
     }
+#if R_MODEL
+    if (i>7 && !(i==8 && AR_BUILD)) return;
+#else
     if (i>7) return;
+#endif
     FOCUS=i;
     FAILED=0;
     if (i==5) LOW=low()?OFF_LOW:ON_LOW;
     else if (i==7) x5_toggle();
+#if R_MODEL
+    else if (i==8) AR_PREF=!AR_PREF;
+#endif
     else OD=boost()?OFF_OD:ON_OD;
     SCENE_ERROR=0;
     it_guard();
@@ -94,6 +138,16 @@ void it_header(void *ctx) {
         return;
     }
     label(ctx,54,140,SCENE_ERROR?"RANGE":x5_label(),SCENE_ERROR||FOCUS==7?0xfea0:DOCK->state==2?0x57d0:0xffff);
+#if R_MODEL
+    if (AR_BUILD) {
+        char ar[]="AR-";
+        if (AR_PREF) ar[2]='0'+(AR_SLOT&3);
+        label(ctx,143,201,low()?"LOW+":"LOW-",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
+        label(ctx,204,254,AR_ACTIVE&&AR_ALERT?"ATK":ar,FOCUS==8?0xfea0:AR_ACTIVE?0x57d0:0xce59);
+        label(ctx,257,318,boost()?"OD+":"OD-",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
+        return;
+    }
+#endif
     label(ctx,143,228,low()?"LOW ON":"LOW OFF",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
     label(ctx,231,318,boost()?"OD ON":"OD OFF",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
 }
