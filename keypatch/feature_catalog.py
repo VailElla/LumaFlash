@@ -181,7 +181,7 @@ _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These heads arm the local lamp separately from D3 / D6 and forget the
 # arm selection on power-off. Changing a remote group never arms the head.
-LOCAL_PULSE = DOT
+LOCAL_PULSE = DOT | X5
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
 MENU_ZOOM = {**MANUAL_BANKS, "it32_wz": "ABC"}
@@ -594,6 +594,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("C01", OPTIONS["led_flash_mode"][1], ("led_flash_mode",))
         if did in DOT:
             features["C01"]["limitation"] = "C.Fn / PULS。先关闭 INTER 并打开本灯，重启后须重新选择。"
+        elif did in X5:
+            features["C01"]["limitation"] = "TTL / LED / FL。先关闭 INTER 并打开本灯，重启后须重新选择。"
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
         if "dual" in lighting:

@@ -9,7 +9,7 @@ import hashlib
 import struct
 
 from . import it32_lights_code, it32r_lights_code
-from .cm4_proii import BASE, t32_bw
+from .cm4_proii import BASE, t32_bl, t32_bw
 
 # Bitmap, font, original bitmap callback, draw entry, local program.
 BOARDS = {
@@ -26,6 +26,50 @@ ALPHABET = bytes(sorted(range(256), key=lambda i: (
 ))[:112])
 DIRECT = {v: i for i, v in enumerate(ALPHABET)}
 HEADER = 125 * 4 + len(ALPHABET)
+
+# Native ramp after thermal protection, delay(8) just before each accepted
+# PA0/PA7 shot (local, TEST, RX, remote test), HSS setup for local and RX.
+RELEASE = {
+    "it32": (0x20AF4, 0x36C28, (0x1F440, 0x20F26, 0x3142C, 0x31684),
+             (0x1F26E, 0x18C80), (0x31256, 0x18DB4)),
+    "it32r": (0x20B6E, 0x36BE0, (0x1F472, 0x20FB6, 0x31426, 0x3167C),
+              (0x1F29C, 0x18C20), (0x3122A, 0x18D54)),
+    "it32_wz": (0x20B7C, 0x36DEC, (0x1F474, 0x20FAE, 0x315F0, 0x31848),
+                (0x1F2A2, 0x18C6C), (0x3141A, 0x18DA0)),
+}
+
+
+# Digital X5 shutter, first local gate only. Paired slots (C/Cm, F/L)
+# share sites. The R variant uses PA7 and a different register allocation.
+GATES = (
+    ("g08", "c8f81800", (0xEE5A, 0xEF1C, 0xEFDC, 0xF388, 0xF5BC, 0xF940, 0xFFC0)),
+    ("g28", "c8f81820", (0x1008A,)),
+    ("g96", "c6f81890", (0x10926, 0x109E6, 0x10AA6, 0x10DDC, 0x10FAA, 0x11A62, 0x12010, 0x120D6)),
+    ("g98", "c8f81890", (0xF9E8, 0x1065C)),
+)
+GATES_R = (
+    ("g95", "c5f81890", (0xEE42, 0xEF04, 0xF350, 0xF538, 0xF8E6, 0xF988, 0xFF60, 0x10026, 0x105F0)),
+    ("g96r", "c6f818a0", (0x108AE, 0x10974, 0x10D64, 0x119F2, 0x11F9C, 0x12062)),
+    ("g97r", "c7f818a0", (0x10A36,)),
+    ("g9br", "cbf818a0", (0x10F3A,)),
+    ("g9b", "cbf81890", (0xEFC2,)),
+)
+
+
+def pulse_parts(d, hooks):
+    task, delay, sites, local, rx = RELEASE[d]
+    label = "wz_lamp_" if d == "it32_wz" else "lamp_"
+    start = 0x08000000
+    old = "dff82c91" if d == "it32r" else "dff8f890"
+    parts = [(start + task, bytes.fromhex(old), t32_bl(start + task, hooks[label + "task"]), "lamp task")]
+    for key, (pc, dst) in [*(("fire", (p, delay)) for p in sites), ("high_tx", local), ("high_rx", rx)]:
+        addr = start + pc
+        parts.append((addr, t32_bl(addr, start + dst), t32_bl(addr, hooks[label + key]), "lamp release"))
+    for key, old, offsets in GATES_R if d == "it32r" else GATES:
+        for offset in offsets:
+            addr = start + offset
+            parts.append((addr, bytes.fromhex(old), t32_bl(addr, hooks[label + key]), "lamp X5 gate"))
+    return parts
 
 
 def _encode(glyph):
@@ -148,7 +192,7 @@ def _unpack(rows, data):
     return bytes(out)
 
 
-def parts(d, payload, reading, enabled, host):
+def parts(d, payload, reading, enabled, host, pulses):
     base, font, callback, draw, program = BOARDS[d]
     if (program.START != base + LIMIT + 32 or program.START + len(program.CODE) > base + RAW
             or hashlib.sha256(program.CODE).hexdigest() != program.SHA256
@@ -164,10 +208,13 @@ def parts(d, payload, reading, enabled, host):
     packed = _pack(rows, pixels).ljust(RAW, b"\xff")
     if reading and enabled is None:
         enabled = data[LIMIT + 12]
-    if enabled not in (0, 1):
+    if reading and pulses is None:
+        pulses = data[LIMIT + 24]
+    if enabled not in (0, 1) or pulses not in (0, 1):
         raise ValueError("iT32 lighting option")
-    struct.pack_into("<6I", packed, LIMIT, host["it_target"] | 1, host["it_choose"] | 1,
-                     host["it_x5_refresh"] | 1, enabled, host["it_boot"] | 1, host["it_reset"] | 1)
+    struct.pack_into("<7I", packed, LIMIT, host["it_target"] | 1, host["it_choose"] | 1,
+                     host["it_x5_refresh"] | 1, enabled, host["it_boot"] | 1, host["it_reset"] | 1,
+                     pulses)
     begin = program.START - base
     packed[begin:begin + len(program.CODE)] = program.CODE
     if reading and packed != data:
@@ -178,4 +225,5 @@ def parts(d, payload, reading, enabled, host):
         (base, pixels, packed, "lighting and glyphs"),
         (font + 4, struct.pack("<I", callback), struct.pack("<I", hooks["lamp_bitmap"] | 1), "bitmap reader"),
         (draw, bytes.fromhex("2de9f04f"), t32_bw(draw, hooks["lamp_draw"]), "lighting page"),
+        *(pulse_parts(d, hooks) if pulses else []),
     ]

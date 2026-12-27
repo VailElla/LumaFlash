@@ -28,6 +28,7 @@ typedef struct {s16 l,t,r,b;} Area;
 #endif
 #define CFG (GLYPH+0x2e60)
 #define PROGRAM (B(CFG+12)==1)
+#define PULSES (B(CFG+24)==1)
 static int visible(void) {
     return R_MODEL?B(0x1000fcdau)==1:W(0x1000fa44u)!=0;
 }
@@ -71,7 +72,7 @@ void lamp_x5_refresh(void) {
     tick();
 }
 __attribute__((naked)) static void render(u32 event __attribute__((unused))) {
-    __asm__ volatile("push.w {r4-r11,lr}\n ldr pc,=" RESUME "\n");
+    __asm__ volatile("push.w {r4-r11,lr}\n ldr pc,=" RESUME "\n .ltorg\n");
 }
 void lamp_draw(u32 event) {
     render(event);
@@ -86,7 +87,7 @@ void lamp_draw(u32 event) {
 #define RESET_HOOK(name,offset) \
 __attribute__((naked)) void lamp_##name(void) { \
     __asm__ volatile("push {r0,r1,r2}\n ldr r0,=0x2001fcc0\n movs r1,#0\n" \
-        "str r1,[r0]\n str r1,[r0,#12]\n ldr r0,=%c0\n ldr r1,[r0]\n" \
+        "str r1,[r0]\n str r1,[r0,#12]\n str r1,[r0,#52]\n ldr r0,=%c0\n ldr r1,[r0]\n" \
         "str r1,[sp,#8]\n pop {r0,r1,pc}\n" : : "i"(CFG+offset)); \
 }
 RESET_HOOK(boot,16)

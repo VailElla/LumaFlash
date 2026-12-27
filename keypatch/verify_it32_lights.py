@@ -102,7 +102,7 @@ class Touch:
 
     def select(self, row):
         if row // 4 + 1 != get(self.u, STATE):
-            self.tap(120 + row // 4 * 80, 16)
+            self.tap(96 + row // 4 * 64, 16)
             if row // 4 + 1 != get(self.u, STATE):
                 raise AssertionError(("tab", row, self.screen()))
 
@@ -140,7 +140,7 @@ class DockLights(unittest.TestCase):
     def test_guards(self):
         for d in sorted(c.X5):
             b = Touch(d, False, 0)
-            for x in (200, 280):
+            for x in (160, 224):
                 b.tap(x, 16)
                 self.assertEqual(get(b.u, STATE), 1)
             b.turn(2)
@@ -227,6 +227,12 @@ class DockLights(unittest.TestCase):
                     head = bytes(ui.frame())
                     self.assertNotEqual(head, before)
                     ui.tap(280, 12)
+                    self.assertEqual(get(ui.uc, STATE + 52), 1)
+                    lit = bytes(ui.frame())
+                    self.assertNotEqual(lit, head)
+                    ui.tap(280, 12)
+                    self.assertEqual(bytes(ui.frame()), head)
+                    ui.tap(224, 12)
                     self.assertEqual(get(ui.uc, STATE), 3)
                     self.assertNotEqual(bytes(ui.frame()), head)
                     ui.tap(30, 12)
@@ -269,11 +275,12 @@ class DockLights(unittest.TestCase):
             first = light.HEADER
             b.u.mem_write(base + first, b"\xc0\0")
             self.assertEqual(b.call(reader, font, 32), 0)
-            for pos in (0, 499, 500, first, light.LIMIT, light.LIMIT + 12, program.START - base):
+            for pos in (0, 499, 500, first, light.LIMIT, light.LIMIT + 12, light.LIMIT + 24,
+                        program.START - base):
                 damaged = bytearray(after[:load(d).SPEC.payload_size])
                 damaged[base - light.BASE + pos] ^= 1
                 with self.assertRaises(ValueError):
-                    light.parts(d, damaged, True, False, panel.MODULES[d][0])
+                    light.parts(d, damaged, True, False, panel.MODULES[d][0], True)
             self.assertEqual(len(before), len(after))
             self.assertEqual(before[0xA0000:load(d).SPEC.payload_size], after[0xA0000:load(d).SPEC.payload_size])
 

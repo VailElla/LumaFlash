@@ -8,7 +8,7 @@ import struct
 import common
 import container
 
-from . import lamp_blanking
+from . import it32_lights, lamp_blanking
 from .cm4_proii import BASE, t32_bl, t32_bw
 from .it32_direct import _CALLS, _MAIN
 from .it32_wz_code import CODE, ENTRIES, SHA256, START
@@ -85,7 +85,7 @@ def _table(payload, opts):
         _forward(payload, F + a, False) if on else 0
         for (a, _, _), on in zip(POWER, active, strict=True)
     )
-    return (*old, linear, low, od, *earlier, int(opts["led_mgr"]))
+    return (*old, linear, low, od, *earlier, int(opts["led_mgr"]), int(opts["led_flash_mode"]))
 
 
 def _parts(table, payload):
@@ -98,9 +98,9 @@ def _parts(table, payload):
         raise ValueError("Invalid WZ program")
     if any(not START <= v < START + len(CODE) or v & 1 for v in ENTRIES.values()):
         raise ValueError("WZ entry out of bounds")
-    if any(x not in (0, 1) for x in (*table[6:9], table[13])):
+    if any(x not in (0, 1) for x in (*table[6:9], *table[13:])):
         raise ValueError("Invalid WZ flags")
-    header = struct.pack("<14I", *table)
+    header = struct.pack("<15I", *table)
     parts = [
         (PROFILE, b"\xff" * len(header), header, "profile"),
         (START, b"\xff" * len(CODE), CODE, "panel"),
@@ -109,6 +109,8 @@ def _parts(table, payload):
     code, hooks = lamp_blanking.dock("it32_wz", lamp)
     parts.append((lamp, b"\xff" * len(code), code, "Lamp hold"))
     parts.extend(hooks)
+    if table[14]:
+        parts.extend(it32_lights.pulse_parts("it32_wz", ENTRIES))
 
     def change(where, old, new, key):
         addr = F + where
@@ -232,7 +234,7 @@ def transform(spec, device, image, opts=None, reading=False):
     payload = image[: spec.payload_size]
     config = common.normalize_options(device, opts)
     table = (
-        struct.unpack_from("<14I", payload, PROFILE - BASE)
+        struct.unpack_from("<15I", payload, PROFILE - BASE)
         if reading
         else _table(payload, config)
     )
@@ -265,6 +267,7 @@ def transform(spec, device, image, opts=None, reading=False):
                 for i, key in enumerate(("native_ttl", "unlock_1024", "overdrive_11"))
             }
             config["led_mgr"] = bool(table[13])
+            config["led_flash_mode"] = bool(table[14])
         if _table(out, config) != table:
             raise ValueError("WZ settings mismatch")
     return container.build(bytes(out), spec.embedded_name), log

@@ -11,7 +11,7 @@ typedef uint32_t u32;
 #define FN(p,result,...) ((result (*)(__VA_ARGS__))((p) | 1u))
 typedef struct {
     u32 create, layout, miss, same, title, receive;
-    u32 linear, low, od, take, manual, send, repeat, program;
+    u32 linear, low, od, take, manual, send, repeat, program, pulses;
 } Board;
 #define P ((const Board *)0x080a6700u)
 typedef struct {
@@ -74,7 +74,7 @@ READ(read_right,"0x2001fd01","78","0x08040bd9")
 __attribute__((naked)) void wz_reset(void) {
     __asm__ volatile("strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd00\n"
         "movw r1,#0xba6a\n strh r1,[r0]\n movs r1,#0\n strb r1,[r0,#2]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n"
-        "ldr r0,=0x2001fcc0\n str r1,[r0]\n str r1,[r0,#12]\n"
+        "ldr r0,=0x2001fcc0\n str r1,[r0]\n str r1,[r0,#12]\n str r1,[r0,#52]\n"
         "ldr r0,=0x2001fd18\n str r1,[r0]\n"
         "ldr r0,=0x2001fc20\n str r1,[r0]\n"
         "pop {r0,r1}\n ldr pc,=0x08015349\n");

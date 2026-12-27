@@ -131,6 +131,7 @@ void wz_zoom(unsigned row,unsigned key,unsigned value) {
     FN(0x08022e44u,void,unsigned,unsigned,unsigned)(row,key,value);
 }
 #define PROGRAM P->program
+#define PULSES P->pulses
 #include "../../it32/lighting/lights.h"
 #include "preset_page.h"
 static int hit(int x,int y) {
