@@ -343,7 +343,11 @@ class BaseSimNode:
         self.led_flash_mode: bool = False
         self.led_saved_dim: int = 80
         self._lamp_mode = self._saved_lamp_mode = 1
-        self.led_live_dim: int = 0
+        self._retained_lamp_level = None
+        self._local_lamp_step = None
+        if self.device_id in modeling.LOCAL_STEP and self.modeling_lamp:
+            self._local_lamp_step = self._retained_lamp_level = 1
+        self.led_live_dim: int | None = 0
         self.led_pulse_count: int = 0
         self.led_pulse_ts: int = 0
         self.led_pulse_ms: int = 260
@@ -512,16 +516,25 @@ class BaseSimNode:
     def _supports_long_press(self) -> bool:
         return self.build_caps["radio"].get("long_press", False)
 
-    def _compute_led_live_dim(self) -> int:
+    def _compute_led_live_dim(self) -> int | None:
         if not self.modeling_lamp:
             return 0
         if self.led_flash_mode:
             return 0
+        if self.device_id in modeling.LOCAL_STEP:
+            return None  # No percent scale for the local three-step button.
         return max(0, min(100, int(self.led_dim)))
 
-    def _sync_led_live_dim(self) -> int:
+    def _sync_led_live_dim(self) -> int | None:
         self.led_live_dim = self._compute_led_live_dim()
         return self.led_live_dim
+
+    def _set_local_lamp(self, enabled):
+        self.modeling_lamp = bool(enabled)
+        if self.device_id in modeling.LOCAL_STEP:
+            self._local_lamp_step = (self._retained_lamp_level or 1) if enabled else 0
+            if enabled:
+                self._retained_lamp_level = self._local_lamp_step
 
     def _trigger_led_pulse(self, level=None) -> dict[str, Any]:
         """在常亮灯闪光模式下记录一次拍摄曝光恢复脉冲（0% -> led_saved_dim -> 0%）。"""
@@ -666,6 +679,10 @@ class BaseSimNode:
         """Digital level from the native dimmer, never a light measurement."""
         if self.wireless_mode == "TX":
             return None
+        if self.device_id in modeling.LOCAL_STEP:
+            return self._local_lamp_step
+        if self.device_id in modeling.THREE and not self.modeling_lamp:
+            return 0
         value = self.led_saved_dim if self.led_flash_mode else self.led_dim
         return modeling.slot(self.device_id, value)
 
@@ -675,12 +692,39 @@ class BaseSimNode:
             return None
         return self._lamp_mode if self.modeling_lamp else 0
 
+    def _receive_switch(self, enabled):
+        if self.device_id in modeling.LOCAL_STEP:
+            if enabled:
+                enabled = self._retained_lamp_level is not None
+                self._local_lamp_step = self._retained_lamp_level
+            elif self._local_lamp_step:
+                self._retained_lamp_level = self._local_lamp_step
+                self._local_lamp_step = 0
+        elif self.device_id in modeling.THREE:
+            if enabled:
+                enabled = self._retained_lamp_level is not None
+                if enabled:
+                    self.led_dim = self.led_saved_dim = self._retained_lamp_level
+            elif self.modeling_lamp:
+                self._retained_lamp_level = self.led_dim
+        elif self.device_id in modeling.RESTORE_DIM:
+            if enabled and not self.modeling_lamp and self._retained_lamp_level is not None:
+                self.led_dim = self.led_saved_dim = self._retained_lamp_level
+            elif not enabled and self.modeling_lamp:
+                self._retained_lamp_level = self.led_dim
+        if enabled and not self.modeling_lamp:
+            self._lamp_mode = self._saved_lamp_mode
+        self.modeling_lamp = enabled
+        self._sync_led_live_dim()
+
     def _receive_level(self, value):
         # Match the RF2 path in verify_studio_cct. RF1 can additionally
         # enable an unlit AD300/400/600 Pro II on a valid D1.
         if self.device_id == "ad200proii_mask":
             self.modeling_lamp = value != 0
             self._lamp_mode = 1
+        elif self.device_id in modeling.THREE:
+            self.modeling_lamp = True
         if modeling.slot(self.device_id, value) is not None:
             self.led_dim = value
             if value > 0:
@@ -906,6 +950,10 @@ class BaseSimNode:
                 acts.append("standby_wait")
         if self.wireless_mode == "RX" and self.device_id in catalog.RX:
             acts.append("receive_preparation")
+        if self.device_id in modeling.LOCAL_STEP:
+            acts.append("cycle_modeling_step")
+        if self.device_id in modeling.QUIET and self.wireless_mode == "RX":
+            acts.remove("toggle_modeling")
         if self.profile.get("is_touch"):
             acts.insert(0, "touch_cycle_mode")
             acts.insert(0, "touch_key_mode")
@@ -1158,7 +1206,7 @@ class BaseSimNode:
             if "beeper" in cfg and cfg["beeper"] is not None:
                 self.beeper = bool(cfg["beeper"])
             if "modeling_lamp" in cfg and cfg["modeling_lamp"] is not None:
-                self.modeling_lamp = bool(cfg["modeling_lamp"])
+                self._set_local_lamp(cfg["modeling_lamp"])
             if "led_dim" in cfg and cfg["led_dim"] is not None:
                 self.led_dim = max(0, min(100, int(cfg["led_dim"])))
                 if not self.led_flash_mode and self.led_dim > 0:
@@ -1909,8 +1957,19 @@ class BaseSimNode:
                     "payloads_hex": [frame.hex().upper() for frame in payloads],
                     "groups_state": self._export_groups_state(),
                 })
+            elif act == "cycle_modeling_step":
+                if self.device_id not in modeling.LOCAL_STEP:
+                    raise ValueError("此设备没有三档造型灯按键")
+                self._local_lamp_step = ((self._local_lamp_step or 0) + 1) % 4
+                if self._local_lamp_step:
+                    self._retained_lamp_level = self._local_lamp_step
+                self.modeling_lamp = bool(self._local_lamp_step)
+                self._sync_led_live_dim()
+                result.update(modeling_lamp=self.modeling_lamp, led_target_slot=self._local_lamp_step)
             elif act == "toggle_modeling":
-                self.modeling_lamp = not self.modeling_lamp if "enabled" not in p else bool(p["enabled"])
+                if act not in self.supported_actions():
+                    raise ValueError("当前角色没有已核对的造型灯开关")
+                self._set_local_lamp(p.get("enabled", not self.modeling_lamp))
                 self._save_light("ALL", switch=True)
                 self._sync_led_live_dim()
                 result["modeling_lamp"] = self.modeling_lamp
@@ -2048,16 +2107,10 @@ class BaseSimNode:
                 self.beeper = False
                 effect = "none"
                 reason = "远程关闭蜂鸣器"
-            elif cmd == protocol.CMD_MODEL_ON:
-                self.modeling_lamp = True
-                self._sync_led_live_dim()
+            elif cmd in (protocol.CMD_MODEL_ON, protocol.CMD_MODEL_OFF) and self.device_id not in modeling.QUIET:
+                self._receive_switch(cmd == protocol.CMD_MODEL_ON)
                 effect = "model_lamp"
-                reason = "远程开启造型灯"
-            elif cmd == protocol.CMD_MODEL_OFF:
-                self.modeling_lamp = False
-                self._sync_led_live_dim()
-                effect = "model_lamp"
-                reason = "远程关闭造型灯"
+                reason = "远程开启造型灯" if self.modeling_lamp else "造型灯关闭"
         elif dec["kind"] == "prop":
             grp = dec.get("group")
             address = protocol.radio.Group.from_label(grp)
@@ -2146,12 +2199,9 @@ class BaseSimNode:
                         detail["led_target_slot"] = self._modeling_level_slot()
                         detail["led_dim"] = self.led_dim
                         detail["led_live_dim"] = self.led_live_dim
-                elif (pkey == protocol.PROP_LED_SWITCH and pval in (0, 1)
-                      and self.device_id in modeling.SWITCH):
-                    if pval and not self.modeling_lamp:
-                        self._lamp_mode = self._saved_lamp_mode
-                    self.modeling_lamp = bool(pval)
-                    self._sync_led_live_dim()
+                elif (pkey == protocol.PROP_LED_SWITCH
+                      and (enabled := modeling.switch(self.device_id, pval)) is not None):
+                    self._receive_switch(enabled)
                     effect = "model_lamp"
                     reason = "常亮灯开关 → %s" % ("ON" if self.modeling_lamp else "OFF")
                     detail["modeling_lamp"] = self.modeling_lamp

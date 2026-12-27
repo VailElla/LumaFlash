@@ -482,6 +482,12 @@ class Followup(unittest.TestCase):
                         self.assertEqual((after["led_target_slot"], after["flash_count"]), (expected, 0))
                     before = self.shoot("send_raw", hex="A90AD300")
                     self.assertFalse(before["modeling_lamp"])
+                    if did in modeling.THREE:
+                        self.assertEqual(before["led_target_slot"], 0)
+                        restored = self.shoot("send_raw", hex="A90AD301")
+                        self.assertEqual((restored["modeling_lamp"], restored["led_target_slot"]), (True, 3))
+                        before = self.shoot("send_raw", hex="A90AD300")
+                        self.assertEqual(before["led_target_slot"], 0)
                     for packet in ("A90BD828", "A90AD811", "A90AD865", "A90AC32B", "A90AD602"):
                         got = self.shoot("send_raw", hex=packet)
                         self.assertEqual((got["led_cct"], got["flash_cct"], got["led_flash_mode"]),
