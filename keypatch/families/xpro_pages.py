@@ -18,6 +18,12 @@ BOARDS = {
     "xpros": (0xD49C, 0xB3D8, 0x725C, 0x72, 0x1F),
 }
 HIGHLIGHT = "2ba4b8a93c9de3e87c4bc91e1a127f91a7c7f4502762671e0e23b7ddd7ac52d9"
+# The manual channel task also runs after the menu returns. Its tuner, unlike
+# the button controllers' newer one, relies on the caller to issue SIDLE.
+MANUAL_CH = {
+    "xproc": 0xAC78, "xprof": 0xA59C, "xpron": 0xA7E8,
+    "xproo": 0xA9B4, "xprop": 0xAA20, "xpros": 0xA720,
+}
 LABELS = ("HEAD", "MODE", "VAL", "SEND", "LED", "MODE", "VAL", "SEND",
           "STEP", "GAP", "SAVE", "RUN", "BANK", "KEEP", "LOAD", "SCAN",
           "BEST", "LAMP", "DIM", "CCT", "ON", "OFF", "PLAY", "STOP", "DONE",
@@ -112,6 +118,18 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
         service = tail + offsets["pages"]
     struct.pack_into("<II", head, pos["old_tick"], F+tick+1, service+1)
     tune = spec.xpro_rf_ch_fn if p else spec.ar_spec.set_ch_va
+    cmd = spec.strobe if p else spec.write_cmd
+    entry = F + MANUAL_CH[did]
+    if data(entry+40, 4) != struct.pack("<I", R+channel):
+        raise ValueError("XPro manual channel pointer changed")
+    # Move the existing strobe ahead of the frequency writes. Reread CH
+    # after that call and keep the calibrate, wait and FIFO tail intact.
+    expect(
+        entry+2,
+        bytes.fromhex("09480078") + bl(entry+6, tune) + b"\x36\x20" + bl(entry+12, cmd),
+        b"\x36\x20" + bl(entry+4, cmd) + bytes.fromhex("07480078") + bl(entry+12, tune),
+        "XPro manual channel idle",
+    )
     read = spec.write_reg - 0x82
     if data(read, 10) != bytes.fromhex("08b58021084301226946"):
         raise ValueError("XPro radio status reader changed")
@@ -121,7 +139,7 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
     struct.pack_into(
         "<18I4B112s", head, pos["profile"], WORK, cfg["index"], settings, cfg["user"], cfg["cache"],
         R+channel, key, cfg["sync"], cfg["countdown"], cfg["multi"], R+timer, cfg["draw"],
-        _MODEL_SPECS[did]["send_prop"]+1, F+write+1, tune+1, (spec.strobe if p else spec.write_cmd)+1,
+        _MODEL_SPECS[did]["send_prop"]+1, F+write+1, tune+1, cmd+1,
         spec.delay_us+1, read+1, first, 134 if program else 6, mask, 8 if did == "xproc" else 6, labels,
     )
     expect(start, old, head.ljust(624, b"\xff"), "XPro highlight and dial routing")
