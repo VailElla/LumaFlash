@@ -5795,21 +5795,36 @@ def verify_xpro_model(
 
     # C.Fn STEP 文案实跑
     st_ok = True
-    for mode_v in (0, 1, 2, 3):
+    compact_menu = spec.device["id"] == "xproc"
+    for mode_v in range(6 if compact_menu else 4):
         mu = new_mu()
         sc: list[int] = []
         def hk_st(uc, addr, sz, _u):
             if addr == xspec.draw_char_va:
+                if compact_menu and (uc.reg_read(UC_ARM_REG_R0) != 9 or uc.reg_read(UC_ARM_REG_R1) <= 70):
+                    return
                 sc.append(uc.reg_read(UC_ARM_REG_R2))
-        mu.hook_add(UC_HOOK_CODE, hk_st)
-        mu.reg_write(UC_ARM_REG_R0, mode_v)
-        mu.reg_write(UC_ARM_REG_R4 if xspec.step_disp_row_reg == 4 else UC_ARM_REG_R5, 0x0B)
-        mu.emu_start(xspec.step_disp_va | 1, xspec.step_disp_va + 202 + 0x6A, count=50000)
+        mu.hook_add(UC_HOOK_CODE, hk_st, begin=xspec.draw_char_va, end=xspec.draw_char_va)
+        if compact_menu:
+            # The C display shares its label loop with all other C.Fn
+            # fields. Enter the actual screen and stop at the KEY footer.
+            mu.mem_write(xspec.cur_item_addr, b"\x02")
+            mu.mem_write(spec.settings_base+2, bytes([mode_v]))
+            mu.emu_start((xspec.ver_va-4) | 1, 0x08004532, count=150000)
+            st_ok &= mu.reg_read(UC_ARM_REG_PC) == 0x08004532
+        else:
+            mu.reg_write(UC_ARM_REG_R0, mode_v)
+            mu.reg_write(UC_ARM_REG_R4 if xspec.step_disp_row_reg == 4 else UC_ARM_REG_R5, 0x0B)
+            mu.emu_start(xspec.step_disp_va | 1, xspec.step_disp_va + 202 + 0x6A, count=50000)
         exp_sd = 3 if mode_v < 2 else 1
         if mode_v % 2 == 0:
             exp_seq = [1, 0x44, 1, 2, 8, 0x48, 0, 0x40, exp_sd]
         else:
             exp_seq = [1, 0x44, 2, 5, 6, 0x48, 0, 0x40, exp_sd]
+        if compact_menu:
+            if mode_v >= 4:
+                exp_seq = [3 if mode_v == 4 else 2, 64, 0, 72, 0, 64, 1]
+            exp_seq.append(73)
         st_ok &= (sc == exp_seq)
     checks.append((st_ok, "C.Fn STEP 文案实跑 (mode 0..3 -> 1/128 & 1/256)"))
 

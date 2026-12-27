@@ -4,7 +4,7 @@ typedef unsigned char u8;
 typedef volatile u8 *Bytes;
 struct Screen { Bytes fb, first, selected, modes, focus, map; };
 
-static void invert(Bytes fb, u8 index, u8 col, u8 count) {
+void invert(Bytes fb, u8 index, u8 col, u8 count) {
     Bytes p = fb + (14-5*(index>>1))*144 + col;
     if (index & 1) p -= 3*144;
     for (u8 i = 0; i < count; ++i, ++p) {

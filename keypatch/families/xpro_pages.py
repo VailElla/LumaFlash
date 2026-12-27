@@ -10,6 +10,7 @@ WORK = R + 0x1C00
 # Foreground BL and target, native EEPROM/flash writer, dirty countdown
 # and current channel. The P journal has two erase and two append sites.
 BOARDS = {
+    "xproc": (0xEA02, 0xB910, 0x77D0, 0x84, 0x2D),
     "xprof": (0xD9DE, 0xB450, 0x7070, 0x70, 0x23),
     "xpron": (0xD3BE, 0xB284, 0x717C, 0x66, 0x1D),
     "xproo": (0xD546, 0xB204, 0x74A4, 0x66, 0x1B),
@@ -24,7 +25,7 @@ LABELS = ("HEAD", "MODE", "VAL", "SEND", "LED", "MODE", "VAL", "SEND",
 
 
 def size(did):
-    if did not in BOARDS:
+    if did not in BOARDS or did == "xproc":
         return 0
     return len(image.P if did == "xprop" else image.EEPROM)
 
@@ -44,6 +45,37 @@ def enabled(draw, payload):
     return payload[draw - 0x71C - BASE + image.PANEL_OFFSETS["profile"] + 73] == 134
 
 
+def split_display(expect, data, patches, bl):
+    # The STEP and SHOOT patches contain data/foreground helpers between
+    # unrolled drawing sequences. Keep only these exact intervals. Each
+    # display row still records its original bytes for reverse verification.
+    keep = {0x3D76: (0x3DB4, 0x3DFC, 0x3E40), 0x4094: (0x40D6, 0x4130, 0x4130)}
+    for index, (addr, before, after, text) in enumerate(patches):
+        offset = addr-F
+        if offset in keep:
+            start, end, limit = keep.pop(offset)
+            if len(before) != len(after) or offset + len(after) != limit:
+                raise ValueError("XPro-C display helper moved")
+            part = slice(start-offset, end-offset)
+            patches[index] = F+start, before[part], after[part], text
+    if keep:
+        raise ValueError("Missing XPro-C display helper")
+    rows = [(F+s, data(F+s, e-s), code.ljust(e-s, b"\xff")) for s, e, code in image.C_ROWS]
+    digest = hashlib.sha256(b"".join(old for _, old, _ in rows)).hexdigest()
+    if digest != "799c0195b9c3f86ac68d36691d019d033bf9e3c28a29ab72cee180692b1018a6":
+        raise ValueError("XPro-C display range changed")
+    for address, original, code in rows:
+        expect(address, original, code, "XPro-C C.Fn and LCD")
+    for at, previous, name in (
+        (0x5188, 0x6368, "radio_icon"), (0x539C, 0x63A8, "battery_icon"),
+        (0x53B6, 0x63E8, "speaker"), (0x5278, 0x6424, "status_icon"),
+        (0x46AC, 0x6460, "footer_icon"), (0x7620, 0x64FC, "hot_icon"),
+        (0x7616, 0x6538, "fast_icon"), (0x5268, 0x7058, "single_group"),
+    ):
+        expect(F+at, bl(F+at, F+previous), bl(F+at, image.C_SYMBOLS[name]), "XPro-C " + name)
+    return image.C_SYMBOLS["pages"]
+
+
 def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patches, bl, checking):
     p = did == "xprop"
     site, tick, write, timer, channel = BOARDS[did]
@@ -51,7 +83,7 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
     start = draw - 0x71C
     tail = BASE + (spec.image_size if p else spec.payload_size)
     code, offsets = (image.P, image.P_OFFSETS) if p else (image.EEPROM, image.EEPROM_OFFSETS)
-    if tail + len(code) > LIMIT or tail % 4:
+    if tail + size(did) > LIMIT or tail % 4:
         raise ValueError("XPro control overlay exceeds the program window")
     # Leave the native pointers at the end of the old highlight routine
     # untouched. Every variant reads the same 4x5 selection dimensions.
@@ -74,7 +106,11 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
     ):
         struct.pack_into("<I", head, pos[label], loc[previous]+1)
         loc[previous] = start + pos[target]
-    struct.pack_into("<II", head, pos["old_tick"], F+tick+1, tail+offsets["pages"]+1)
+    if did == "xproc":
+        service = split_display(expect, data, patches, bl)
+    else:
+        service = tail + offsets["pages"]
+    struct.pack_into("<II", head, pos["old_tick"], F+tick+1, service+1)
     tune = spec.xpro_rf_ch_fn if p else spec.ar_spec.set_ch_va
     read = spec.write_reg - 0x82
     if data(read, 10) != bytes.fromhex("08b58021084301226946"):
@@ -96,4 +132,5 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
             (0xA8C0, 0xB8A4, "save_page"), (0xAD30, 0xB8A4, "save_page"),
         ):
             expect(F+at, bl(F+at,F+target), bl(F+at,tail+offsets[handler]), "XPro settings journal")
-    patches.append((tail, b"\xff"*len(code), code, "XPro scenes, lamp and survey"))
+    if did != "xproc":
+        patches.append((tail, b"\xff"*len(code), code, "XPro scenes, lamp and survey"))
