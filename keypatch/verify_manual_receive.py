@@ -193,6 +193,8 @@ class ManualIngress(unittest.TestCase):
             disabled = {opt: False for opt in ("unlock_512", "unlock_1024", "overdrive_11")
                         if opt in defaults}
             variants = [disabled]
+            if d == "ad100proii":
+                variants.extend({"min_power": floor} for floor in ("256", "512", "1024"))
             for key in ("unlock_512", "unlock_8192"):
                 if key in defaults:
                     variants.append({**disabled, key: True})

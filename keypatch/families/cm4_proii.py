@@ -1079,8 +1079,13 @@ class ProIIExtSpec:
     mtask_gate_va: int = 0
     mtask_gate_orig: bytes = b""
     mtask_poff_va: int = 0
+    mtask_off_calls: tuple[int, ...] = ()
     mtask_cont_va: int = 0
     mtask_is_bm: bool = False
+    mtask_ramp_va: int = 0
+    mtask_ramp_orig4: bytes = b""
+    mtask_pwm_va: int = 0
+    mtask_settings_lit_va: int = 0
     mtask_prop_va: int = 0
     mtask_prop_orig4: bytes = b""
     trig_sites: tuple[tuple[int, bytes, int], ...] = ()  # (cmp_va, orig8, skip_va)
@@ -3612,29 +3617,37 @@ def _plan_proii_ext(
         def u_mtask_gate(a: _ThumbAsm, _s: dict[str, int]) -> None:
             a.label("mtask_gate")
             if ext.mtask_is_bm:
-                a.push([1], lr=False)
-                a.ldr_lit(1, spec.settings_addr)
-                a.ldrb_i(1, 1, 4)
-                a.cmp_i(1, 2)
+                # Displaced LDRB. The caller passes &flashing, not its value.
+                a.ldrb_i(0, 0, 0)
+                a.push([1, 2], lr=False)
+                a.ldr_lit(1, ext.supp_ram - 2)
+                a.ldrb_i(2, 1, 1)   # mode copied by the task at entry
+                a.cmp_i(2, 2)
                 a.bcc16("eq", "mg_flash")
-                a.cmp_i(12, 0)
-                a.bcc16("ne", "mg_off")
-                a.cmp_i(1, 1)
-                a.bcc16("ne", "mg_on")
+                # The original BM II task restarts its suppression timer
+                # for each active flashing tick in Inter, and also while
+                # a previous suppression is still counting down.
                 a.cmp_i(0, 1)
-                a.bcc16("eq", "mg_off")
-                a.label("mg_on")
-                a.movs(0, 0)
-                a.pop([1], pc=False)
-                a.bx_lr()
-                a.label("mg_flash")
+                a.bcc16("ne", "mg_countdown")
                 a.cmp_i(12, 0)
-                a.bcc16("ne", "mg_on")
-                a.cmp_i(0, 0)
-                a.bcc16("ne", "mg_on")
-                a.label("mg_off")
+                a.bcc16("ne", "mg_restart")
+                a.cmp_i(2, 1)
+                a.bcc16("ne", "mg_countdown")
+                a.label("mg_restart")
+                a.movs(0, 0x32)
+                a.strh_i(0, 1, 2)
+                a.b16("mg_done")
+                a.label("mg_countdown")
+                a.mov_r(0, 12)      # caller uses CBZ, nonzero means off
+                a.b16("mg_done")
+                a.label("mg_flash")
+                a.mov_r(1, 12)
+                a.orrs_r(0, 1)       # flashing or holding
+                a.raw(bytes.fromhex("0cbf"))  # ite eq
                 a.movs(0, 1)
-                a.pop([1], pc=False)
+                a.movs(0, 0)
+                a.label("mg_done")
+                a.pop([1, 2], pc=False)
                 a.bx_lr()
             else:
                 a.ldrh_i(8, 8, 0)
@@ -3658,9 +3671,30 @@ def _plan_proii_ext(
                 a.movw(8, 1)
                 a.bx_lr()
 
+        def u_mtask_off(a: _ThumbAsm, _s: dict[str, int]) -> None:
+            # A stop in Flash mode cancels the hold. Clearing an inhibit
+            # or turning the lamp back on is not a new trigger. Inter uses
+            # the same counter for suppression and must keep it intact.
+            a.label("mtask_off")
+            if ext.mtask_is_bm:
+                # BM copies the mode beside its counter at task entry.
+                a.ldr_lit(1, ext.supp_ram - 2)
+                a.ldrb_i(0, 1, 1)
+            else:
+                a.ldr_lit(1, spec.settings_addr)
+                a.ldrb_i(0, 1, 4)
+            a.cmp_i(0, 2)
+            a.bcc16("ne", "mtask_off_end")
+            if not ext.mtask_is_bm:
+                a.ldr_lit(1, ext.supp_ram)
+            a.movs(0, 0)
+            a.strh_i(0, 1, 2 if ext.mtask_is_bm else 0)
+            a.label("mtask_off_end")
+            a.b(ext.poff_va)
+
         def u_trig_led(a: _ThumbAsm, _s: dict[str, int]) -> None:
             a.label("trig_led_helper")
-            a.push([0, 1, 2, 3], lr=True)
+            a.push([0, 1, 2, 3, 4], lr=True)
             a.cmp_i(0, 1)
             a.bcc16("eq", "tl_inter")
             a.cmp_i(0, 2)
@@ -3670,25 +3704,12 @@ def _plan_proii_ext(
             a.cmp_i(1, 0)
             a.bcc16("eq", "tl_ret")
             a.ldr_lit(1, ext.supp_ram)
-            a.movs(0, 0x32)
+            # The cached PWM target is stale while idle. Let the original
+            # task select the live DIM/PROP value and apply all its limits.
+            # This first invocation consumes one tick, leaving 50 to hold.
+            a.movs(0, 0x33)
             a.strh_i(0, 1, 0)
-            if ext.led_gpio_fn:
-                a.ldr_lit(0, ext.led_gpio_port)
-                a.movw(1, ext.led_gpio_pin)
-                a.movs(2, 1)
-                a.bl(ext.led_gpio_fn)
-            a.ldr_lit(2, ext.mod_state_ram)
-            a.ldrb_i(0, 2, ext.target_pct_off)
-            if ext.mtask_is_bm:
-                a.ldr_lit(1, ext.ct_ram)
-                a.ldrb_idx(0, 1, 0)
-                a.bl(ext.spwm_va)
-            else:
-                a.ldr_lit(1, ext.ct_ram)
-                a.ldrb_i(1, 1, 0)
-                a.subs_i(1, 0x1C)
-                a.uxtb(1, 1)
-                a.bl(ext.spwm_va)
+            a.bl(ext.mtask_fn_va)
             a.b16("tl_ret")
             a.label("tl_inter")
             a.bl(ext.poff_va)
@@ -3696,7 +3717,7 @@ def _plan_proii_ext(
             a.movs(0, 0x32)
             a.strh_i(0, 1, 0)
             a.label("tl_ret")
-            a.pop([0, 1, 2, 3], pc=True)
+            a.pop([0, 1, 2, 3, 4], pc=True)
 
         def u_mmod_cn(a: _ThumbAsm, _s: dict[str, int]) -> None:
             a.label("mmod_cn_sel")
@@ -3732,6 +3753,7 @@ def _plan_proii_ext(
             a.cstr("s_flash", "Flash")
 
         units.append(("mtask_gate", u_mtask_gate))
+        units.append(("mtask_off", u_mtask_off))
         units.append(("trig_led", u_trig_led))
         units.append(("mmod_cn", u_mmod_cn))
         units.append(("mmod_en", u_mmod_en))
@@ -4227,11 +4249,30 @@ def _plan_proii_ext(
         ))
         # mtask 门控挂钩
         if ext.mtask_is_bm:
+            # Keep the two paths in the original gate's 26 bytes. The ramp
+            # first loads R1=limited target. Cont/Inter resume the stock
+            # comparison with R0=current. Flash uses the target immediately.
+            gate = ext.mtask_gate_va
+            ramp = ext.mtask_ramp_va
             mg_seq = (
-                t32_bl(ext.mtask_gate_va, syms["mtask_gate"])
-                + t16_cbz(0, ext.mtask_gate_va + 4, ext.mtask_cont_va)
-                + t32_bw(ext.mtask_gate_va + 6, ext.mtask_poff_va)
+                t32_bl(gate, syms["mtask_gate"])
+                + t16_cbz(0, gate + 4, ext.mtask_cont_va)
+                + t16_b(gate + 6, ext.mtask_poff_va)
+                + t16_ldr_pc(0, gate + 8, ext.mtask_settings_lit_va)
+                + t16_ldrb_imm(0, 0, 4)
+                + bytes.fromhex("0228")  # cmp r0, #2
+                + t16_ldrb_imm(0, 4, 6)
+                + t16_bcc(_COND["ne"], gate + 16, ramp + 4)
+                + bytes.fromhex("6429")  # cmp r1, #100
+                + t16_bcc(_COND["hi"], gate + 20, gate + 6)
+                + bytes.fromhex("a171")  # strb r1, [r4, #6]
+                + t16_b(gate + 24, ext.mtask_pwm_va)
             )
+            patches.append((
+                _off(ramp), ext.mtask_ramp_orig4,
+                t16_ldrb_imm(1, 4, ext.target_pct_off) + t16_b(ramp + 2, gate + 8),
+                "造型灯 Flash 模式直接应用限幅后档位，Cont 与 Inter 保留原渐变",
+            ))
             mg_seq += _nop_pad(len(ext.mtask_gate_orig) - len(mg_seq))
         else:
             mg_seq = (
@@ -4244,6 +4285,11 @@ def _plan_proii_ext(
             _off(ext.mtask_gate_va), ext.mtask_gate_orig, mg_seq,
             "mtask 造型灯 Flash 门控（空闲 0% 保留目标亮度，触发瞬间恢复目标亮度，结束归 0%）",
         ))
+        for off_call in ext.mtask_off_calls:
+            patches.append((
+                _off(off_call), t32_bl(off_call, ext.poff_va), t32_bl(off_call, syms["mtask_off"]),
+                "造型灯 Flash 关灯或被禁止时取消当前脉冲，不在恢复后补亮",
+            ))
         # 全部引闪触发点挂钩
         for tva, torig8, skip_va in ext.trig_sites:
             tnew = t32_bl(tva, syms["trig_led_helper"]) + t16_b(tva + 4, skip_va) + _nop_pad(2)
@@ -8567,10 +8613,12 @@ def _verify_proii_ext(
             u.mem_write(spec.settings_addr + 4, bytes([mode_val]))
             u.mem_write(ext.supp_ram, struct.pack("<H", supp_val))
             if ext.mtask_is_bm:
-                u.reg_write(UC_ARM_REG_R0, flashing)
+                u.mem_write(ext.supp_ram - 1, bytes([mode_val]))
+                u.mem_write(ext.mod_on_ram, bytes([flashing]))
+                u.reg_write(UC_ARM_REG_R0, ext.mod_on_ram)
                 u.reg_write(UC_ARM_REG_R12, supp_val)
                 u.emu_start(syms["mtask_gate"] | 1, sent, count=200)
-                return u.reg_read(UC_ARM_REG_R0)
+                return int(u.reg_read(UC_ARM_REG_R0) != 0)  # CBZ at the task call site
             u.reg_write(UC_ARM_REG_R8, ext.supp_ram)
             u.reg_write(UC_ARM_REG_R12, mode_val)
             u.reg_write(UC_ARM_REG_R9, flashing)
@@ -8588,10 +8636,14 @@ def _verify_proii_ext(
             % (g_fl_idle, g_fl_trig, g_fl_end, g_in_idle, g_in_trig),
         )
 
-        # 引闪触发器：Flash 模式下瞬间以目标亮度 75% 调用 spwm 且保留 target_pct=75 不变！
+        # Start with a stale live value and a new selection. Run the complete
+        # task, including the receiver's own brightness limits.
         u, sent, _ = _make_uc(payload, flash_size=0x00080000)
-        u.mem_write(ext.mod_on_ram, b"\x01")
-        u.mem_write(ext.mod_state_ram + ext.target_pct_off, bytes([75]))
+        u.mem_write(spec.settings_addr + 4, b"\x02")
+        # D1 updates both the retained selection and the live DIM byte
+        # immediately before mod_on_ram. The task consumes the latter.
+        u.mem_write(ext.mod_on_ram - 1, bytes([75, 1]))
+        u.mem_write(ext.mod_state_ram + ext.target_pct_off, bytes([25]))
         if not ext.mtask_is_bm:
             u.mem_write(ext.ct_ram, bytes([0x1C + 20]))
         u.reg_write(UC_ARM_REG_R0, 2)       # model_mode = Flash
@@ -8617,7 +8669,7 @@ def _verify_proii_ext(
         check(
             (not poff_called[0]) and spwm_got[0] == want_spwm and supp_after == 0x32 and tgt_after == 75
             and (ext.mtask_is_bm or spwm_got[1] == 20),
-            "Unicorn led_flash_mode 触发瞬时点亮: spwm(%d)==%d, supp=0x%02X, target_pct 保留 %d%%"
+            "Unicorn led_flash_mode 触发瞬时点亮: spwm(%d)==%d, supp=0x%02X, target_pct 更新为 %d%%"
             % (spwm_got[0], want_spwm, supp_after, tgt_after),
         )
 

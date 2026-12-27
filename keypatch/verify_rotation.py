@@ -251,6 +251,26 @@ def controller_settings(d):
             }
         )
         check()
+        # A stock build with a 1/128 floor cannot select 1/256. Check
+        # the failed edit, then re-enable LOW before narrowing its range.
+        if d in catalog.AVR | catalog.COMPACT | {"v860iin_g3", "x1tf", "x1to"}:
+            assert n.groups_state["B"]["power"] == "1/128", d
+            try:
+                frames(n, "set_power_bounds", min_power="1/256", max_power="1/1")
+            except ValueError as exc:
+                assert "功率范围" in str(exc), (d, exc)
+            else:
+                raise AssertionError((d, "accepted 1/256 below the stock floor"))
+            assert n.groups_state["B"]["power"] == "1/128", d
+            check()
+            n.configure({
+                "options": feature_config.map_unified_options(
+                    n._device_info, {"min_power": "1024"}
+                ),
+                "groups_state": {"B": dict(mode="M", power="1/1024")},
+            })
+            assert n.groups_state["B"]["power"] == "1/1024", d
+            check()
         assert not frames(n, "set_power_bounds", min_power="1/256", max_power="1/1")
         assert n.groups_state["B"]["power"] == "1/256"
         check()

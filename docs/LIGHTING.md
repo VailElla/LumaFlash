@@ -17,11 +17,37 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 - 老版配置中明确设置的 `led_mgr` 优先于编程字段。旧版自动缓存的合并勾选状态不作为启用凭据。命令行对支持的机型使用 `--opt led_mgr=true`。批量刷写使用 `led_suite`，仅映射到已声明的 `led_mgr`。机型原有的造型灯选项保留默认值。
 - 新机型如支持独立灯具，使用 `families.lighting.option` 声明支持的功能，只暴露一个开关。没有独立灯具控制时不声明它。固件验证同时覆盖关闭与开启。添加接收端时还需验证同组与异组、关灯调色、灯头边界和重启。
 
+## Studio 操作回放
+
+对已启用独立灯具管理的主控，向 `/api/sim/nodes/{id}/action` 依次提交下面的操作。第一步只生成草稿，第二步才发送。用 `cancel_light` 放弃草稿。切组、切换角色或变更无线地址会清除尚未确认的编辑。
+
+```json
+{"action":"preview_light","params":{"group":"A","field":"cct","value":4300}}
+```
+
+```json
+{"action":"confirm_light"}
+```
+
+- `on` 使用布尔值，`dim` 使用 1–100 整数。常亮色温 `cct` 发 D8，独立灯具的闪光色温 `flash_cct` 发 C3，按本页范围以 100 K 为步长。仅支持双模式调色的构建接受 C3。状态里的 `light_requests` 是已提交请求，不能证明独立灯具已执行。当前登记的闪光灯体没有已验证的 C3 调色目标。
+- 闪光灯造型灯仍用 `led_control`。远端分组与本机设置分开保存。接收端的 `led_target_slot` 是 D1 的数字档位，三档、十档及百分比机型使用不同的换算。D8 只更新 AD300 与四款 Pro II 的已核实目标。例中的 4300 K 到 AD300 后取 4500 K。
+- 9 款接收灯的 `led_mode_slot` 记录 D3 与 D6 的模式档。开灯时 D6 的 0 和 1 分别选档 1 和 2，关灯后显示 0，重新开灯恢复所选档。单独发送 D6 的 2 不会开启本机造型灯闪光。Studio 的同步脉冲是专门标记的回放事件，`led_live_dim` 和保持时间没有经过实灯标定。
+- P2400 的两个通道只按各自地址接收 D1、D3、D6，广播不改变这些值。两个通道设为同组时 D1 和 D3 同时更新，D6 只更新第一路。双路行为在固件专项内核对，单个 Studio 节点只呈现一个地址。
+
+## 造型灯闪光的输出检查
+
+AD300 Pro II、AD400 Pro II、AD600 Pro II 和 AD600BM II 在本机 Flash 模式触发时立即运行灯光任务。任务按当前亮度、模式和禁止输出条件决定首帧，避免继续使用待机前的旧值。关灯或禁止输出时同时取消保持计数，恢复后不补亮。AD600BM II 读取实际触发标志，在 Flash 模式直接使用已限幅的目标，常亮和闪灭模式保留原有渐变。
+
+回放从两路无线接收进入，核对待机、首帧、保持 50 个任务周期、结束及关灯。另有 11 款机顶灯检查 DAC 设置与使能，AD200 Pro II 检查双色温灯头的控制值。驱动调用、传感器输入和灯头通信在模拟边界停止。
+
 ## 离线复核
 
 ```sh
 python keypatch/verify_lighting_options.py -v
 node studio/tests/probe_preset_option.mjs
+python keypatch/verify_lamp_properties.py -v
+python keypatch/verify_lamp_pulse.py -v
+python keypatch/verify_studio_cct.py -v
 python keypatch/verify_x3pro_cct.py -v
 python keypatch/verify_x3pro_link.py -v
 python devices/x3pros/group_controls/verify.py --device x3pros --matrix

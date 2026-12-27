@@ -122,6 +122,34 @@ def manual_layout(device_id, mount=None):
     return exposure.GROUPS
 
 
+def manual_ranges(did, normalized):
+    """Return local and external panel bounds, independent of the RX clamp.
+
+    Only the external LOW switch on the Gr and X5 hosts reaches BC 130.
+    BC FE represents a single request even on a build with a 1.3 ceiling.
+    """
+    if did in catalog.TRIGGERS:
+        if "min_power" in normalized:
+            value = normalized["min_power"]
+            low = wire.parse_power("1/" + ("512" if value == "stock" else value))
+        elif normalized.get("unlock_1024") is False:
+            low = 20 if did in catalog.X1T else 10
+        else:
+            low = -10
+        od = normalized.get("overdrive_11", True) and normalized.get("overdrive_level") != "off"
+    elif did in catalog.LAMPS:
+        floor, od = catalog.manual_receiver(did, normalized)
+        low = 90 - floor
+    else:
+        # No local flash output on an external receiver.
+        low, od = -10, True
+    head = (low, 91 if od else 90)
+    external = head
+    if did in catalog.X5 or (did in catalog.IT30 | catalog.V100 and normalized.get("tx_gr_scroll")):
+        external = (-40, 91)
+    return head, external
+
+
 def check_panel_group(device_id, group):
     if device_id in catalog.X3 and group != "ALL" and group not in PICKER:
         raise ValueError("X3 面板只能选择 A–F 和 1–3 组")
@@ -717,7 +745,8 @@ def _convert(node, params):
         if shot is None or (node.mode if head else row["mode"]) != "TTL":
             continue
         code = 90 - shot.command.manual()
-        if not node.min_power_tenths <= code <= node.max_power_tenths:
+        low, high = node.local_bounds() if head else (node.min_power_tenths, node.max_power_tenths)
+        if not low <= code <= high:
             continue
         power = wire.format_power(code)
         if head:
@@ -965,6 +994,8 @@ def rx_prepare(node, frame):
 def rx_release(node, frame, detail):
     decoded = frame["decoded"]
     cmd = decoded["cmd_int"]
+    if cmd == wire.CMD_TEST_FIRE and frame.get("usb_retry"):
+        return "none", "同一 USB 引闪请求的补发帧"
     preflash = (
         decoded["kind"] == "prop"
         and decoded.get("prop_key_int") == wire.PROP_PREPARED

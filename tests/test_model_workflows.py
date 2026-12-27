@@ -824,7 +824,7 @@ def inventory():
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(["目标 ID", "型号", "输入版本", "卡口", "板型", "协议模型流程", "本地固件回放",
-                     "输出观察点", "部分覆盖功能码", "本套未覆盖的适用功能码", "实机"])
+                     "输出观察点", "首轮部分覆盖功能码", "转入第二轮的适用功能码", "实机"])
     for did in sorted(devices.DEVICE_IDS):
         target = target_identity.TARGETS[did]
         scenarios, native, observed, partial = workflow_evidence(did)

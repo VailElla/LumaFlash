@@ -13,6 +13,29 @@ from . import shooting
 
 ACTIONS = ("x5_connect", "x5_sync", "x5_detach", "x5_reboot", "x5_fire")
 FAULTS = (None, "before_write", "readback", "before_ack", "corrupt_ack")
+STANDBY = ("standby_wait", "standby_wake")
+
+
+def standby(node, action, params):
+    """Replay one uninterrupted idle interval, not wall-clock time."""
+    if not node.dock or node.firmware_mode != "patched" or node.wireless_mode not in ("TX", "ONCAM", "RX"):
+        raise ValueError("当前构建或角色没有登记待机流程")
+    if action == "standby_wait":
+        setting, ticks = params.get("setting"), params.get("idle_ticks")
+        if type(setting) is not int or setting not in (1, 2, 3) or type(ticks) is not int or ticks < 0:
+            raise ValueError("请指定待机档位 1–3 和本次连续空闲的非负计数")
+        threshold = (4749, 6249, 9249)[setting - 1]
+        if node.meter.pending is not None or node.contact_down:
+            raise ValueError("准备曝光或触点未释放，不能进入待机")
+        node.standby = node.wireless_mode != "RX" and ticks >= threshold
+        if node.standby:
+            node.light_draft = None
+        return {"standby": node.standby, "threshold": threshold}
+    source = params.get("source")
+    if not node.standby or source not in ("button", "usb", "maintenance"):
+        raise ValueError("请在待机时指定按键、USB 或维护事件")
+    node.standby = source == "maintenance"
+    return {"standby": node.standby, "source": source}
 
 
 def capture(node, component):

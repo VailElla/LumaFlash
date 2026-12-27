@@ -1004,6 +1004,7 @@ def verify_trigger_usb_hid(
     payload: bytes,
     *,
     cfn_chr_fn: int = 0,
+    shot_trace: list[tuple[str, tuple[int, ...]]] | None = None,
 ) -> list[tuple[bool, str]]:
     """对打完补丁的固件运行完整虚拟 USB 2.0 主机枚举 + 双向命令派发仿真测试。"""
     sp = USB_HID_SPECS[device_id]
@@ -1271,6 +1272,21 @@ def verify_trigger_usb_hid(
     ]
     cmd_ok = (rf_only == expected) and (((ep_regs[1] >> 12) & 3) == 3)
     results.append((cmd_ok, "EP1 射频派发全通: FIRE×2 + PROP(A,BC,32) + SHORT(89) + CH_ID(12,45) + 畸形帧拦截"))
+
+    if shot_trace is not None:
+        # Capture the arguments at the native radio entries, in shooting order.
+        # The separate receiver test observes both the retry and the output gate.
+        rf_calls.clear()
+        send_ep1_out(0x02, 0x0A, 0xBC, 50, 7)
+        send_ep1_out(0x01, 1, 0, 0, 8, bad_xor=True)
+        send_ep1_out(0x01, 2, 0, 0, 9)
+        for seq, (group, prop, value) in enumerate((
+            (10, 0xD3, 1), (10, 0xD1, 55), (10, 0xD8, 42),
+            (11, 0xD1, 99), (11, 0xD8, 60), (10, 0xD8, 86),
+            (10, 0xC3, 48), (10, 0xD3, 0),
+        ), 10):
+            send_ep1_out(0x02, group, prop, value, seq)
+        shot_trace.extend(c for c in rf_calls if c[0] != "orig_bl")
 
     # --- Test 5 (XProII): 像素级校验 STBY / LIGHT / GROUPS 表驱动压缩 100% 复现原版字符 ---
     if device_id in XPRO2_CFN_CAVES:

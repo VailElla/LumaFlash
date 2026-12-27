@@ -139,7 +139,7 @@ def check_low(q, reproduce):
 def check_v100(stock, reproduce):
     from lvgl import Board
     from targets import hw
-    from verify import OPTIONS, build, verify_group_memory
+    from verify import OPTIONS, build, verify_group_memory, verify_lights
 
     image = build(stock, OPTIONS)
     board = Board(image)
@@ -148,6 +148,7 @@ def check_v100(stock, reproduce):
     check_low(Board(image), reproduce)
     if not reproduce:
         extended = build(stock, {**OPTIONS, "led_mgr": True})
+        verify_lights(stock, image, extended)
         board = Board(extended)
         check_rows(board)
         check_old(board)
