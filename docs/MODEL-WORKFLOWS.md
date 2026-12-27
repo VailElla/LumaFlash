@@ -6,6 +6,39 @@
 - **本地固件回放**需要相应输入，在 ARM 或 AVR 模拟器上运行目标代码。同步字、热靴、接收入口、功率槽和输出驱动各有独立的检查点。某一步运行目标代码不代表整机从上电起全程仿真。
 - **覆盖范围**只计表中列出的具体步骤，包括已验证的限幅和明确拒绝。某个型号出现功能码，不保证有对应菜单或硬件。所有实机栏均为未测。
 
+## 第三轮逐项核对
+
+[操作与输出清单](device-controls.csv)逐行对应第二轮标为“入口待核”的 549 个组合，涉及 117 个目标和 12 项功能。按目标 ID 与功能码连接两表。每行列出实际操作、观察点、离线专项和仍无法确认的部分。旧表保留当时的判断，便于追溯。
+
+32 项从具体的设备入口跑到回执、显示或灯具驱动。317 项核实了部分步骤或相邻功能。19 项不适用于当前角色，157 项在所测版本和构建中没有相应入口，24 项在指定接收路径上没有响应。后两类都做了正向对照。单凭这些结果无法判断硬件配置，或排除其他固件、协议和附件提供不同的功能。
+
+| 核对结论 | 组合数 | 操作与边界 |
+| --- | ---: | --- |
+| 固件操作 | 32 | X2T 和 XPro II 的 16 个版本各查两项。C10 从模块串口接收到应答和灯具输出，C12 从按键确认、采样和排序到屏显与取消。 |
+| 仅当前设置 | 58 | B06 调整当前分组，保存并重新启动，检查发包、接收和实际门控指令。P1、P3、P8 仅作客户端预览，未确认机内多场景切换。 |
+| 角色不适用 | 19 | B08 逐版核对角色和设置恢复，拒绝跨角色写入。这里的选项针对双角色灯的光控模式轮换，独立光感及 S1/S2 另计。 |
+| 仅全组变焦 | 1 | B09 的 iT32 WZ 从七种数字快门回放到 B2，ALL 广播，ONE 不广播。焦距为输入。 |
+| 仅接收与组帧 | 38 | B09 手动提供地址和焦距，核对本版组帧、本组与广播更新、异组保持。未确认发射端逐组编辑页。 |
+| 仅发送组帧 | 104 | B09 的两款外接灯头、C02 的 48 款和 C03 的 54 款，分别从发送函数到对端焦距目标、调光或调色。数值由测试给定。 |
+| 仅分组开关与组帧 | 6 | C02 一代 XPro 的面板总开关和分组开关可达，亮度值从发送函数输入。 |
+| 仅常亮与避光 | 26 | C01 检查灯光任务、闪光期间的熄灭和恢复。避光不能证明会另发一次造型灯脉冲。 |
+| 仅连续照明 | 6 | C01 查到连续灯光驱动，独立同步脉冲未确认。 |
+| 仅命令状态 | 7 | C01 有灯控状态写入，未定位独立造型灯输出。 |
+| 未响应灯控 | 24 | C01 先验证手动功率可达，再送总开关及 D1、D3、D6，所查应用状态无对应变化。 |
+| 仅模块调光 | 16 | C06 模块能控制闪光灯的造型灯，缺少独立灯具管理页。 |
+| 仅单次编辑 | 17 | C08 分次编辑、取消和确认，观察输出及空闲。下一次编辑由测试发起，未确认机内时间轴执行。 |
+| 仅电量指示 | 27 | C11 以模拟采样验证电池图标或低电量段码、闪烁和恢复，未确认百分比页。 |
+| 仅手动选频 | 11 | C12 在 X1T 和一代 XPro 双向遍历 32 个频道，核对频率寄存器，未确认自动推荐。 |
+| 本版未接入 | 157 | C06 独立灯具 54 项、C08 编程 70 项、C09 运行期 USB 引闪 16 项、C10 模块收包 17 项。查拒绝和现有可用路径，逐版范围见清单。 |
+
+### 从操作复查结果
+
+- **闪光与常亮**。V1、V1 Pro、V860 III 和 iT32 系列共 19 款，开启避光后在主闪准备时立即关断常亮输出。以七种 WZ 接口及 V1-P 的数字快门分别送出普通、高速序列，准备和释放之间不运行灯光任务。检查首个非零亮度、错误分组、预闪、试闪、恢复，以及开关避光前后的高速定时器写入。V1-P 对协议 7 使用短释放帧，自己的协议 6 继续使用长帧。另见[灯光回放](LIGHTING.md)。
+- **当前设置**。TT350-P 检查首次存储、变焦恢复和四行参数边界。AD360II-N、TT685-N、V860II-N 的 G1 版本分别检查本灯与远端组的恢复。iT32 WZ 逐字模拟写入失败、回读不符、同值重试、冷启动和写满换页。单页擦除时突然掉电的旧记录恢复没有保证。
+- **频道与电量**。Studio 以发射角色执行 `channel_scan`，`rssi_hex` 按频道、轮、样本顺序提供完整十六进制采样。X2T 和 XPro II 每频道 50 轮、每轮 64 字节，X3 为 81 轮、64 字节，X3 Pro 为 100 轮、32 字节。用可选的 `cancel_after` 在指定轮数后放弃结果。扫描保留手设频道。按键机型每轮排序后清零累加值，再对中间 48 个样本求平均。X2T-N Z01 另查低采样不会回绕成满格。
+
+机内菜单、外部命令和直接调用发送函数分别计证。只有找到实际入口才回放对应动作，不能由编码器能发送某个字节推断用户可在面板编辑它。无线配对、空口时序、马达运动、电池余量、实际亮度与色温均未实测。
+
 ## 如何读第二轮明细
 
 5,250 个型号与功能组合中，首轮已有 1,856 个组合的部分操作证据，2,110 个不适用。其余 1,284 个涉及 117 个目标、23 项功能，按主要观察点逐行计数。同一目标可有多个功能，合计不能当作设备数或支持数。“原评估”保留最初的核查结果。
@@ -18,9 +51,9 @@
 | 协议操作 | 257 | 在虚拟总线操作、接收并核对状态。仅有专项列出的步骤执行原生程序 |
 | 限制回放 | 314 | 超界、禁用、错组或无对应接收变化。结果限于指定版本、灯头和上下文 |
 | 构建选项 | 6 | X3 信息页电量开关与显示路径，不测实际电池电压 |
-| 入口待核 | 549 | 在已登记的控制中检查拒绝、回滚或可用的相反角色。缺少证据的机内入口或端口继续保留为待核 |
+| 入口待核 | 549 | 第二轮检查拒绝、回滚或可用的相反角色。后续逐项结论见[第三轮清单](device-controls.csv) |
 
-例如，B09 中 41 个主控没有已核实的逐组变焦入口，其中 39 个切回接收角色后可以改变本组 B2 目标。B06 的 58 个目标只做客户端预览，不写入未知的机内槽位。C02、C03 可通过 USB 发送的操作单列，不能据此推断机内有调光页。C08 不将外部实时指令当作机内编程。
+第二轮的 B09 中 41 个主控没有已核实的逐组变焦入口，其中 39 个切回接收角色后可以改变本组 B2 目标。第三轮另查到其中一款可从数字快门广播焦距。B06 的 58 个目标继续保留客户端预览，同时另测当前设置的持久化。C02、C03 可通过 USB 发送的操作单列，不能据此推断机内有调光页。C08 不将外部实时指令当作机内编程。
 
 ## 怎样复核
 
@@ -30,6 +63,7 @@
 python scripts/feature_matrix.py > features.csv
 python tests/test_model_workflows.py -v
 python tests/test_workflow_followup.py -v
+python tests/test_device_controls.py -v
 python tests/test_preset_preview.py -v
 python -m unittest discover -s tests -v
 ```
@@ -39,6 +73,16 @@ python -m unittest discover -s tests -v
 ```sh
 python keypatch/verify_all_model_workflows.py -v
 python keypatch/verify_followup_workflows.py -v
+python keypatch/verify_device_controls.py -v
+python keypatch/verify_button_scan.py -v
+python keypatch/verify_button_battery.py -v
+python keypatch/verify_button_channel.py -v
+python keypatch/verify_saved_triggers.py -v
+python keypatch/verify_saved_segments.py -v
+python keypatch/verify_saved_avr.py -v
+python keypatch/verify_saved_panels.py -v
+python keypatch/verify_saved_wz.py -v
+python keypatch/verify_transmitter_controls.py -v
 python keypatch/verify_model_operations.py -v
 python keypatch/verify_external_limits.py -v
 python keypatch/verify_low_hss.py -v
@@ -52,7 +96,7 @@ python keypatch/verify_studio_cct.py -v
 python keypatch/verify_ad200proii_cct.py -v
 ```
 
-变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`。第二轮只在各场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
+变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`、`python tests/test_device_controls.py --write`。第二、三轮只在各场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
 
 ## 从操作到接收
 

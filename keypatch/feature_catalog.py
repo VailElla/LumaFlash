@@ -54,6 +54,10 @@ LAMPS = STUDIO | DUAL | MANUAL
 ALL = TRIGGERS | RELAY | LAMPS
 TOUCH = X3 | X3_PRO | IT30 | X5 | V480 | V100 | {"luxmaster"}
 USB_TRIGGER = X3 | XPRO_II | X2T
+# The module interface and the extended X3 Pro commands are distinct.
+BUTTON_MODULE = X2T | XPRO_II
+BLUETOOTH = X3_PRO | BUTTON_MODULE
+CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
@@ -550,9 +554,12 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("C09", "USB 引闪", ("usb_trigger",))
     if did in X3_PRO:
         add("C10", "蓝牙直连")
+    elif did in BUTTON_MODULE:
+        add("C10", "蓝牙模块控制")
+        features["C10"]["limitation"] = "已核对模块串口收发与分组输出，未测无线配对"
     if did in X3 | X3_PRO and "devinfo_batt" in opt:
         add("C11", "信息页电量", ("devinfo_batt",))
-    if did in X3 | X3_PRO:
+    if did in CHANNEL_SCAN:
         add("C12", "频道扫描")
     if "touch_ui" in opt and did in TOUCH:
         add("C13", OPTIONS["touch_ui"][1], ("touch_ui",))
@@ -578,7 +585,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "center_input": CENTER_INPUT.get(did) if center else None,
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
-        "bluetooth_control": did in X3_PRO,
+        "bluetooth_control": did in BLUETOOTH, "channel_scan": did in CHANNEL_SCAN,
         "modeling_control": modeling, "modeling_brightness": modeling, "modeling_cct": modeling,
         "standalone_lights": "C06" in features and opt["led_mgr"] is True,
         "manual_1024": did in LOW_M, "manual_hss_driver": did in HSS_M,

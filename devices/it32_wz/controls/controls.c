@@ -79,6 +79,51 @@ void wz_emit(unsigned group,unsigned key,unsigned value) {
     FN(linear()?0x080a6000u:0x08022e44u,void,unsigned,unsigned,unsigned)(group,key,value);
 }
 
+/* The boot scanner accepts a record as soon as its first byte is 0x5a.
+ * Keep the existing 25 x 80-byte layout, erase policy and flash lock pair.
+ * Publish the header only after the other nineteen words read back. */
+#define RECORDS 0x0800b800u
+#define SAVED 0x200011b4u
+#define INDEX B(0x2000081eu)
+#define WRITE_PTR W(0x20000824u)
+
+static inline int erased_record(u32 addr) {
+    for (unsigned i=0;i<80;i+=4)
+        if (W(addr+i)!=UINT32_MAX) return 0;
+    return 1;
+}
+
+/* A restart can leave unfinished slots after the last accepted record.
+ * Skip those before the existing end-of-page check and interrupt mask. */
+__attribute__((section(".text.wz_commit"))) unsigned wz_next(void) {
+    unsigned slot=INDEX+1u;
+    while (slot<25 && !erased_record(RECORDS+80u*slot)) slot++;
+    return slot;
+}
+
+__attribute__((section(".text.wz_commit"))) void wz_commit(void) {
+    u32 addr=WRITE_PTR;
+    if (INDEX>=25 || addr!=RECORDS+80u*INDEX || B(SAVED)!=0x5a ||
+        !erased_record(addr)) goto failed;
+    for (unsigned i=1;i<=20;i++) {
+        unsigned offset=(i==20)?0:4*i;
+        u32 word=W(SAVED+offset);
+        W(0x40023c0cu)=0xf3;
+        if (FN(0x08019da8u,u32,u32,u32,uint64_t)(2,addr+offset,word) ||
+            W(addr+offset)!=word) {
+            /* A completely rejected save must not consume a slot. */
+            if (INDEX && erased_record(addr)) INDEX--;
+            goto failed;
+        }
+    }
+    WRITE_PTR=addr+80;
+    return;
+failed:
+    /* The caller has already copied the requested state to its cache.
+     * Invalidate that comparison, but do not schedule a write loop. */
+    B(SAVED)=0;
+}
+
 #include "screen.h"
 
 #include "power.h"

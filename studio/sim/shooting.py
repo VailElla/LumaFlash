@@ -279,11 +279,17 @@ def targets(node, params, sync):
             )
             continue
         if group in params.get("b9", {}):
-            if node.device_id not in catalog.IT30:
+            if node.device_id in catalog.IT30:
+                value = exposure.b9_ev_it30(
+                    params["b9"][group], profile["mount"], sync == "HSS"
+                )
+            elif (node.device_id == "it32_wz" and protocol(node) == "standard"
+                  and group in by_group and group in included):
+                # WZ can replay a recorded standard byte paired with a
+                # final reading. The byte alone has no shared EV scale.
+                value = reading(by_group[group])
+            else:
                 raise ValueError("该版没有此 B9 标定，请提供分组 EV")
-            value = exposure.b9_ev_it30(
-                params["b9"][group], profile["mount"], sync == "HSS"
-            )
             targets[group] = exposure.Target.metered(
                 value,
                 fec,
@@ -516,6 +522,66 @@ def _protocol_tag(node, sync):
     return family << 4
 
 
+def _wz_digital(node, sync, seq):
+    """Project the WZ digital shutter onto selected Studio groups.
+
+    Keep the camera identification and the short HSS strobe on the
+    native bench. Both ONE and ALL open a fresh B3/B4 exposure. ONE
+    interleaves active manual levels with the metered groups. ALL
+    refreshes the entire bank and broadcasts zoom before metering.
+    """
+    rule = limits(node, sync)
+    prefix, bank, readings = [], [], []
+    all_shoot = node.shoot_mode == "ALL"
+    for group in sync_groups(node):
+        row = node.groups_state[group]
+        mode = row["mode"]
+        if mode == "TTL" and group not in rule["effective"]:
+            mode = "OFF"
+        select = wire.encode_mode_frame(group, "TTL" if mode == "TTL" else "M")
+        if all_shoot:
+            bank.append(select)
+        elif rule["mount"] == "S" or node.restore_after_multi:
+            prefix.append(select)
+        if mode == "M":
+            bank.append(wire.encode_power_frame(group, row["power_tenths"]))
+        elif mode == "OFF" and (all_shoot or node.restore_after_multi):
+            bank.append(wire.encode_mode_frame(group, "OFF"))
+        elif mode == "TTL" and seq is not None and group in node.meter.staged:
+            target = readings if all_shoot else bank
+            target.extend(_metered(node, group, node.meter.staged[group], sync))
+    if all_shoot:
+        bank.append(wire.encode_prop_frame("ALL", wire.PROP_ZOOM, node.zoom_mm))
+    return [
+        *prefix,
+        wire.encode_prop_frame("ALL", wire.PROP_PREPARE, int(sync == "HSS")),
+        *bank,
+        *readings,
+        wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2),
+    ]
+
+
+def _metered(node, group, shot, sync, *, early_header=False):
+    """Encode only measurements supplied for this group."""
+    direct = shot.protocol == "linear" and shot.command.source != "B9"
+    x3 = node.device_id in catalog.X3 | catalog.X3_PRO
+    # TT350/V350 select normal or HSS from E0, independently of B3.
+    # Dot-matrix speedlights put it after the standard byte.
+    marker = None
+    if direct and not early_header:
+        marker = wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | int(sync == "HSS"))
+        if node.device_id not in catalog.DOT:
+            yield marker
+    # X3 linear mode sends E5 alone. A standard-only lamp has no
+    # eligible measurement, even if the caller supplied both bytes.
+    if shot.command.standard_byte is not None and not (direct and x3):
+        yield wire.encode_prop_frame(group, wire.PROP_STANDARD, shot.command.standard_byte)
+    if direct:
+        if marker is not None and node.device_id in catalog.DOT:
+            yield marker
+        yield wire.encode_prop_frame(group, wire.PROP_LINEAR, shot.command.linear_byte())
+
+
 def _radio_levels(node, seq):
     """Only encode known levels. Standard EV readings do not imply a
     calibration for the bytes used by every camera family.
@@ -531,30 +597,7 @@ def _radio_levels(node, seq):
     for group, shot in node.meter.staged.items():
         if group == exposure.LOCAL:
             continue
-        direct = shot.protocol == "linear" and shot.command.source != "B9"
-        # TT350/V350 select normal or HSS from E0, independently of B3.
-        # Dot-matrix speedlights put it after the standard byte.
-        marker = None
-        if direct and not early_header:
-            marker = wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | int(sync == "HSS"))
-            if node.device_id not in catalog.DOT:
-                frames.append(marker)
-        # X3 linear mode sends E5 alone. A standard-only lamp has no
-        # eligible measurement, even if the caller supplied both bytes.
-        if shot.command.standard_byte is not None and not (direct and x3):
-            frames.append(
-                wire.encode_prop_frame(
-                    group, wire.PROP_STANDARD, shot.command.standard_byte
-                )
-            )
-        if direct:
-            if marker is not None and node.device_id in catalog.DOT:
-                frames.append(marker)
-            frames.append(
-                wire.encode_prop_frame(
-                    group, wire.PROP_LINEAR, shot.command.linear_byte()
-                )
-            )
+        frames.extend(_metered(node, group, shot, sync, early_header=early_header))
     if not frames:
         return []
     header = []
@@ -661,6 +704,9 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
             setup = _train(node, len(pulses), hz)
             payload = wire.encode_short_frame(wire.CMD_SHUTTER_FIRE)
             node.restore_after_multi = True
+        elif kind == "main" and node.device_id == "it32_wz":
+            setup = _wz_digital(node, sync, sequence)
+            payload = wire.encode_short_frame(wire.CMD_SHUTTER_FIRE)
         else:
             setup = _refresh(node, sync) if refresh else []
             levels = _radio_levels(node, sequence)

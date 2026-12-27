@@ -1,4 +1,4 @@
-"""X3 and X3 Pro channel scoring for offline replay, plus the X3 sort patch."""
+"""Shared channel scoring for offline replay and checked native sort fixes."""
 
 from __future__ import annotations
 
@@ -91,6 +91,32 @@ class _ScanProfile(NamedTuple):
 
 X3 = _ScanProfile(samples=64, rounds=81, trim=8)
 X3_PRO = _ScanProfile(samples=32, rounds=100, trim=4)
+BUTTON_SCAN = _ScanProfile(samples=64, rounds=50, trim=8)
+
+
+# The X2T and XPro II button menus use 50 rounds and a byte scratch
+# array. R5 holds the last swapped value, or the caller's R5 when a
+# round is already sorted. Clear it before averaging the middle 48.
+BUTTON_SITES = {
+    "x2tc": 0xF680, "x2tc_v1": 0xC6F0, "x2tc_z01": 0xB2B4,
+    "x2tf": 0xC10C, "x2tn": 0xBFE8, "x2tn_z01": 0xAB50,
+    "x2to": 0xBAA4, "x2tp": 0xBD30, "x2ts": 0xABB4, "x2ts_v1": 0xC1DC,
+    "xpro2c": 0xFACC, "xpro2f": 0xF4DC, "xpro2l": 0xF410,
+    "xpro2n": 0xF5C4, "xpro2o": 0xF024, "xpro2s": 0xF770,
+}
+
+
+def button_region(spec):
+    # The outer pass counter R1 is always in 1..64, so its UXTB can
+    # become MOVS R5,#0. The following CMP supplies all branch flags.
+    m4 = spec.device_id in {"x2tc_z01", "x2tn_z01", "x2ts"}
+    before = bytes.fromhex(
+        "02d923541546" + ("7a70" if m4 else "7270")
+        + "401cc0b23f28f3d3491cc9b24029eed30820215c401c"
+        + ("2944" if m4 else "4919") + "c0b28db23828f8d3"
+    )
+    address = 0x08000000 + BUTTON_SITES[spec.device_id] - 18
+    return address, before, before[:18] + b"\x00\x25" + before[20:], "Clear RSSI round sum"
 
 
 SITES = {

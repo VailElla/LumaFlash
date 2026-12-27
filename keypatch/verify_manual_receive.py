@@ -82,15 +82,15 @@ class Path:
     def read(self, addr):
         return self.cpu.sram[addr] if self.device in AVR else self.cpu.mem_read(addr, 1)[0]
 
-    def send(self, group, key, value):
+    def send(self, group, key, value, *, budget=None):
         if self.device in AVR:
             cpu = self.cpu
             sp = cpu.sp
             cpu.regs[24], cpu.regs[22], cpu.regs[20] = group, key, value
-            if not cpu.run(self.entry, max_insns=2500) or cpu.sp != sp:
+            if not cpu.run(self.entry, max_insns=2500 if budget is None else budget) or cpu.sp != sp:
                 raise AssertionError((self.device, group, key, value, cpu.stop_reason))
         else:
-            ev._prop(self.cpu, self.entry, group, key, value)
+            ev._prop(self.cpu, self.entry, group, key, value, budget=500 if budget is None else budget)
 
     def manual(self, value, group=10):
         self.send(group, 188, value)

@@ -87,7 +87,7 @@ SITES = {
 
 
 class Body:
-    def __init__(self, d, im, i, role=3, level=30):
+    def __init__(self, d, im, i, role=3, level=30, *, booted=None):
         self.s = s = SITES[d]
         self.d = d
         self.slot = i
@@ -96,8 +96,12 @@ class Body:
         self.wz = wz
         self.first = first = int(x5._SLOTS[i][0] != 1)
         m = load(d)
-        self.u = u = _cpu(m.DEVICE["base"], im)
-        u.mem_map(0x40000000, 0x30000)
+        if booted is None:
+            self.u = u = _cpu(m.DEVICE["base"], im)
+            u.mem_map(0x40000000, 0x30000)
+        else:
+            assert booted.d == d
+            self.u = u = booted.u
         u.mem_map(0xE0000000, 0x100000)
         spi = 0x40013000 if r else 0x40003800
         put(u, R + s.spi, spi, 4)
@@ -116,6 +120,8 @@ class Body:
             (0xBE7 if r else 0xBE3, 1),
             (0xDB0 if r else 0xDB4, 1),
         ):
+            if booted is not None and addr in (0x828, 0x829, 0x82B):
+                continue  # use the saved radio configuration
             put(u, R + addr, v)
         self.mode = R + 0xAF9 + 2 * r
         self.levels = R + 0xB05 if wz else 0x1000FF20
@@ -124,8 +130,9 @@ class Body:
         self.digital = R + 0x9F2
         self.all = R + 0x1FF94 if wz else 0x1000FF84
         put(u, self.ready - 2, 495, 2)
-        u.mem_write(self.mode, bytes([1] + [1] * first + [1, 1, 2, 1]))
-        u.mem_write(self.levels, bytes([level] * first + [level, 55, 42, 66]))
+        if booted is None:
+            u.mem_write(self.mode, bytes([1] + [1] * first + [1, 1, 2, 1]))
+            u.mem_write(self.levels, bytes([level] * first + [level, 55, 42, 66]))
         u.mem_write(0x1000FFA0, bytes([2, 45]) * 12)
         self.choose = ENTRIES["wz_choose"] if wz else MODULES[d][0]["it_choose"]
         self.tx = []

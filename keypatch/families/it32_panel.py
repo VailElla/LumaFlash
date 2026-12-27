@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 import container
 
+from . import lamp_blanking
 from .it32_panel_code import MODULES
 from .x3pro_family import _Asm
 
@@ -324,6 +325,15 @@ def _parts(d, payload, reading=False):
             addr <= entry < addr + len(code) for addr, _, code in banks
         ):
             raise ValueError("iT32 entry mismatch")
+    # Leave the fourth region available for the R radio overlay.
+    img = IMAGES[d][1]
+    lo, end, block = free[img.start]
+    lamp = (end - lamp_blanking.SPACE) & ~3
+    code, hooks = lamp_blanking.dock(d, lamp)
+    if lamp < lo or any(addr < end and addr + len(data) > lamp for addr, _, data in banks):
+        raise ValueError("iT32 lamp program overlap")
+    block[lamp - img.start:lamp - img.start + len(code)] = code
+    changes.extend(hooks)
     branch = _Asm(ROW[d])
     branch.b_w(labels["it_row"])
     changes.append((ROW[d], bytes.fromhex("60688068"), branch.build(), "row reader"))

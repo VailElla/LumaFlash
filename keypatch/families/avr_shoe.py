@@ -216,7 +216,11 @@ def connect(a, ops, rom, spec, mask, state):
         enable, modes, _ = shoot_avr._GROUPS[d]
         emit(lds(24, enable - 1) + v._avr_cpi(24, 1))
         a.brne("pin_remote")
-        require(modes - 1, 1)
+        # On N the byte just before group A is the camera command,
+        # normally zero after boot. The head uses the gr+8 mode checked
+        # above. The other boards also have a separate head mode.
+        if modes - 1 != SHOT[d]:
+            require(modes - 1, 1)
         emit(v._avr_ori(18, 1))
         a.label("pin_remote")
         manual("remote", enable, modes, 1, 3)

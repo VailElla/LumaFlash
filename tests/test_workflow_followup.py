@@ -140,10 +140,17 @@ class Followup(unittest.TestCase):
                         once = act("master", "shutter_fire")
                         self.assertIn("A90ABC50", payloads(once))
                         self.assertEqual(once["nodes"][1]["power"], "1/256")
-                        self.assertEqual(payloads(act("master", "shutter_fire")), ["D5190000"])
+                        again = act("master", "shutter_fire")
+                        if did == "it32_wz":
+                            self.assertEqual(payloads(again), ["A90AB101", "A90BB101", "A950B300",
+                                                              "A90ABC50", "A950B402", "D5190000"])
+                            self.assertEqual(again["nodes"][1]["flash_count"], once["nodes"][1]["flash_count"] + 1)
+                        else:
+                            self.assertEqual(payloads(again), ["D5190000"])
                     dial = did in c.X2T | c.XPRO_II
                     self.note(did, "A07", "固件发包" if dial else "协议操作" if enabled else "限制回放",
-                              ("外灯 1/8192，收窄后 ONE 仅刷新一次" if enabled else
+                              ("外灯 1/8192，收窄后 ONE 每次准备发送启用组功率" if did == "it32_wz" else
+                               "外灯 1/8192，收窄后 ONE 仅刷新一次" if enabled else
                                "拒绝越界，保留组表，改用 1/1024") + "，普通和高速均只释放一次",
                               "verify_external_limits" if dial else "verify_manual_receive",
                               "拨轮值和快门之间的整机调度、实际能量" if dial else "主控面板与灯端实际能量")
@@ -482,6 +489,12 @@ class Followup(unittest.TestCase):
                         self.assertEqual((after["led_target_slot"], after["flash_count"]), (expected, 0))
                     before = self.shoot("send_raw", hex="A90AD300")
                     self.assertFalse(before["modeling_lamp"])
+                    if did in modeling.THREE:
+                        self.assertEqual(before["led_target_slot"], 0)
+                        restored = self.shoot("send_raw", hex="A90AD301")
+                        self.assertEqual((restored["modeling_lamp"], restored["led_target_slot"]), (True, 3))
+                        before = self.shoot("send_raw", hex="A90AD300")
+                        self.assertEqual(before["led_target_slot"], 0)
                     for packet in ("A90BD828", "A90AD811", "A90AD865", "A90AC32B", "A90AD602"):
                         got = self.shoot("send_raw", hex=packet)
                         self.assertEqual((got["led_cct"], got["flash_cct"], got["led_flash_mode"]),
@@ -787,7 +800,7 @@ class Followup(unittest.TestCase):
                     controls = active["controls"]
                     self.assertEqual(active["usb_trigger"], did in c.USB_TRIGGER)
                     self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_TRIGGER)
-                    self.assertEqual(master["has_bluetooth"], did in c.X3_PRO)
+                    self.assertEqual(master["has_bluetooth"], did in c.BLUETOOTH)
                     for code, known, key, boundary in (
                         ("C09", c.USB_TRIGGER, "usb_trigger", "USB 接口、枚举及引闪指令"),
                         ("C10", c.X3_PRO, "bluetooth_control", "直连端口、配对与回传"),
@@ -797,7 +810,13 @@ class Followup(unittest.TestCase):
                         if did in known:
                             self.assertIn(code, controls)
                             continue
-                        self.assertNotIn(code, controls)
+                        # Preserve this historical check of build overrides.
+                        # The follow-on device replay has since established
+                        # two built-in functions on these button controllers.
+                        if code in ("C10", "C12") and did in c.X2T | c.XPRO_II:
+                            self.assertEqual(controls[code]["state"], "built_in")
+                        else:
+                            self.assertNotIn(code, controls)
                         self.assertNotIn(key, {opt["id"] for opt in master["available_options"]})
                         with self.assertRaises(ValueError):
                             cfg("master", {"options": {key: True}})

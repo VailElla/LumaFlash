@@ -12,6 +12,7 @@ import hashlib
 import struct
 
 from . import cm0_flash as m
+from . import lamp_blanking
 
 F = 0x08000000
 
@@ -129,12 +130,15 @@ def build(rom, spec, ext, header, controls):
     for asm, end in ((write, end_save), (read, end_load)):
         _copy(asm, fields, asm is write, controls["save" if asm is write else "load"], end)
     _row(write, idx, header["draw_str_r"], header["tbl_ext_off"])
+    out.extend(lamp_blanking.dot(write, spec))
     ext["shoot_row"] = write.labels["row"]
     ext["shoot_storage"] = (save, end_save, load, end_load, fields)
     if ext["is_canon"]:
         calls = _canon(read, spec["id"], fields, ext)
     else:
         calls = _normal(read, rom, spec["id"], fields, ext)
+    if spec["id"] == "v1p":
+        out.extend(_profile_seven(read))
     for va, label in calls:
         out.append(
             (va, m.t_bl(va, ext["rf_tx_a9"]), m.t_bl(va, read.labels[label]), "SHOOT: " + label)
@@ -146,6 +150,39 @@ def build(rom, spec, ext, header, controls):
         pos = asm.base - m.BASE
         out.append((asm.base, rom[pos : pos + len(code)], code, "C.Fn SHOOT storage and menu"))
     return out
+
+
+def _profile_seven(a):
+    """Use the one-byte high-speed release for profile 7 on V1-P.
+
+    The other boards already include 7 alongside 2, 4 and 5. Both the
+    radio width at main preparation and the IRQ dispatch must agree.
+    Preserve the stored profile, metering and the local P profile (6).
+    """
+    prepare = F + 0xF348
+    dispatch = F + 0xEBA4
+    shifts = m.t_lsls_imm(1, 1, 30) + m.t_lsrs_imm(1, 1, 30)
+    main = a.here()
+    a.emit(shifts + m.t_cmp_imm(2, 2))
+    a.branch("bne", "profile_done")
+    a.emit(m.t_cmp_imm(3, 7))
+    a.branch("bne", "profile_done")
+    a.emit(m.t_movs_imm(3, 5))
+    a.label("profile_done")
+    a.emit(m.t_bx_lr())
+    irq = a.here()
+    # Profile 2 has already branched. Return Z for 4, 5 and 7 only.
+    for profile in (4, 5):
+        a.emit(m.t_cmp_imm(0, profile))
+        a.branch("beq", "profile_irq_done")
+    a.emit(m.t_cmp_imm(0, 7))
+    a.label("profile_irq_done")
+    a.emit(m.t_bx_lr())
+    return [
+        (prepare, shifts, m.t_bl(prepare, main), "V1-P main packet width"),
+        (dispatch, bytes.fromhex("042801d00528"), m.t_bl(dispatch, irq) + m.t_nop(),
+         "V1-P short HSS release"),
+    ]
 
 
 # Offsets from the flash base. On the five non-C mounts, mode refresh

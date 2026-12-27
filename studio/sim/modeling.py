@@ -8,13 +8,25 @@ from __future__ import annotations
 
 import feature_catalog as catalog
 
-# The early three-step receivers have no separate confirmed D3 switch.
+# Three-step heads share the live byte between the switch and the step.
+# OFF saves a nonzero step, ON copies the saved byte even when it is zero.
 THREE = {"ad200", "ad200_v1", "ad200a", "ad600bm_g3"}
+# These two use the same saved-step switch but edit levels locally.
+LOCAL_STEP = {"ad600", "ad600m"}
+QUIET = catalog.AVR | catalog.COMPACT | {"v860iin_g3"}
+RESTORE_DIM = {"ad100proii", "ad1200", "ad400", "ad600pro", "p2400"}
 TEN = catalog.DOT | catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5
 TEN_WITH_ZERO = {"ad100", "ad100proii", "ad300", "luxmaster"}
 PERCENT = catalog.PRO_II | {"ad1200", "ad400", "ad600bmii", "ad600pro", "p2400"}
 SWITCH = TEN | TEN_WITH_ZERO | PERCENT
 LEVEL = SWITCH | THREE
+
+
+def switch(did: str, value: int) -> bool | None:
+    """Decode D3 only for boards with a confirmed destination."""
+    if did not in LEVEL | LOCAL_STEP or (did == "ad200proii_mask" and value not in (0, 1)):
+        return None
+    return bool(value & 3)
 
 
 def slot(did: str, value: int) -> int | None:

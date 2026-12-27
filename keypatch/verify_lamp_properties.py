@@ -22,6 +22,8 @@ MODE_SAVED = {"ad200proii_mask": 0x038, "ad300proii": 0x0D1,
               "ad400proii": 0x061, "ad600proii": 0x0D9, "ad1200": 0x15F,
               "ad400": 0x127, "ad600bmii": 0x145, "ad600pro": 0x133, "p2400": 0x1D8}
 
+THREE_SAVED = {"ad200": 0x1F4, "ad200_v1": 0x031, "ad200a": 0x031, "ad600bm_g3": 0x121}
+
 # Independently observed D1 and D3 destinations in the selected A bank.
 # A value at D1 does not guarantee an independent on/off control.
 LEVELS = {
@@ -71,6 +73,42 @@ def memory(path):
 
 
 class LampProperties(unittest.TestCase):
+    def test_saved_step_and_switch_payload(self):
+        self.assertEqual(set(THREE_SAVED), modeling.THREE)
+        for did, (dim, switch) in LEVELS.items():
+            for p in receivers(did):
+                with self.subTest(device=did, entry=hex(p.entry)):
+                    if did in THREE_SAVED:
+                        saved = RAM + THREE_SAVED[did]
+                        for key, val, step, stored in (
+                            (0xD3, 1, 0, 0), (0xD1, 45, 2, 0), (0xD3, 0, 0, 2),
+                            (0xD3, 0, 0, 2), (0xD3, 1, 2, 2), (0xD1, 75, 3, 2),
+                            (0xD3, 1, 2, 2), (0xD1, 0, 1, 2), (0xD3, 0, 0, 1),
+                        ):
+                            p.send(10, key, val)
+                            p.send(11, 0xD3, 1 - int(bool(step)))
+                            self.assertEqual((p.read(RAM + dim), p.read(saved)), (step, stored))
+                    p.send(10, 0xD3, 1)
+                    p.send(10, 0xD1, 45)
+                    p.send(10, 0xD3, 0)
+                    state = RAM + (switch or dim)
+                    lit = 2 if switch is None else 1
+                    for value in (0, 1, 2, 3, 4, 5, 254, 255):
+                        for initial in (0, 1):
+                            p.send(10, 0xD3, initial)
+                            p.send(10, 0xD3, value)
+                            expected = initial if did == "ad200proii_mask" and value > 1 else bool(value & 3)
+                            self.assertEqual(p.read(state), lit * expected)
+                            decoded = modeling.switch(did, value)
+                            self.assertEqual(initial if decoded is None else decoded, expected)
+                    p.send(10, 0xD3, 1)
+                    p.send(10, 0xD1, 45)
+                    p.send(10, 0xD3, 0)
+                    p.send(10, 0xD1, 75)
+                    p.send(10, 0xD3, 1)
+                    expected = 45 if did in modeling.RESTORE_DIM | modeling.THREE else 75
+                    self.assertEqual(p.read(RAM + dim), modeling.slot(did, expected))
+
     def quiet(self, path, address, prop, values):
         before = memory(path)
         for value in values:
@@ -127,6 +165,9 @@ class LampProperties(unittest.TestCase):
                 path.send(12, 0xD3, 1 - on)
                 self.assertEqual(path.read(RAM + switch), on)
         else:
+            # With an empty restore slot ON is silent. The saved-step
+            # test above also exercises ON after a nonzero level and OFF.
+            self.assertIn(did, THREE_SAVED)
             self.quiet(path, 10, 0xD3, (1, 0))
         for value in range(101):
             path.cpu.mem_write(RAM + dim, b"\x41")

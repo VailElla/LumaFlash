@@ -24,6 +24,7 @@ TOOLS = (
     "ble_bridge/tests/test_e2e.py",
     "tests/test_model_workflows.py",
     "tests/test_workflow_followup.py",
+    "tests/test_device_controls.py",
     "tests/test_preset_preview.py",
     "tests/check_preset_x3.py",
 )

@@ -19,6 +19,41 @@ from verify_studio_cct import modeling_paths
 
 
 class Ports(unittest.TestCase):
+    def test_usb_and_module_are_distinct(self):
+        from verify_x3pro_split_program import Engine, lp, timeline
+        from verify_module_control import Module, PORTS
+
+        fire = x3_usb.build_usb_packet(1, 1, 0, 0).ljust(64, b"\0")
+        command = bytes.fromhex("f0a1060a012a37460217")
+        for did in sorted(catalog.X3):
+            with self.subTest(device=did):
+                image, spec = _image(did), x3_usb.SPECS[did]
+                # Non-HID bytes take the pre-existing service route. A
+                # correctly formed USB fire report does reach the queue.
+                self.assertEqual(x3_usb.run_out_hook(image, spec, command.ljust(64, b"\0"))[:3],
+                                 (spec.hook_out + 6, 1, 0))
+                self.assertEqual(x3_usb.run_out_hook(image, spec, fire)[:3], (spec.rearm_va, 0, 1))
+        for did in sorted(catalog.X3_PRO):
+            with self.subTest(device=did):
+                spec = lp.SPECS[lp.resolve_ver_id(did)]
+                engine = Engine(spec, _image(did, led_mgr=True))
+                engine.native(fire)
+                self.assertFalse(engine.out or engine.rf)
+                for frame in timeline():
+                    engine.native(frame)
+                engine.tick(2)
+                self.assertEqual([x.cmd for x in engine.out if x.is_ack], [0xBD] * 4)
+                self.assertEqual(engine.colors(), [(0, 0xD8, 18), (0, 0xC3, 100),
+                                                   (1, 0xD8, 19), (1, 0xC3, 99)])
+        for did in PORTS:
+            with self.subTest(device=did):
+                module = Module(did)
+                before = module.row(10)
+                self.assertEqual(module.receive(fire), b"")
+                self.assertEqual(module.row(10), before)
+                self.assertEqual(module.receive(command), b"\xf0\xa1")
+                self.assertIn(b"\xa9\x0a\xbc\x2a", module.poll())
+
     def test_x3_ep1_to_fifo_and_gate(self):
         studio = StudioSimManager(default_key=KEY)
         self.addCleanup(studio.close)

@@ -50,6 +50,17 @@ MODELS = {
 }
 
 
+# D5 call, short packet entry, D3 enabled value, group shadow in SRAM.
+LAMP = {
+    "xproc": (0xB4C8, 0xAC64, 0xB56A, 0xD7A),
+    "xprof": (0xAD94, 0xA588, 0xAE1A, 0xE44),
+    "xpron": (0xAFA2, 0xA7D4, 0xB094, 0xE64),
+    "xproo": (0xB0F6, 0xA9A0, 0xB17C, 0xD28),
+    "xprop": (0xB1B8, 0xAA0C, 0xB23E, 0xE84),
+    "xpros": (0xAF36, 0xA70C, 0xAFBC, 0xD6C),
+}
+
+
 # Digital fork, digital branch, IRQ cleanup, camera state, MULTI,
 # and native contact countdown. PB14 uses a different GPIO bank on P.
 SHOE = {
@@ -320,6 +331,26 @@ def install(spec, head, patches, options, rom, checking=False):
 
     a = _T1Asm(draw + 12)
     dispatch(a, patches, did, loc["shoe"], site, digital, end)
+    # A D5 start can turn a receiver back on even if its row stayed
+    # disabled. Reconcile the active 5 or 16 rows on every rising edge.
+    edge, short, enabled, mirror = LAMP[did]
+    expect(F + edge, t_bl(F + edge, F + short), t_bl(F + edge, a.pc()), "XPro lamp refresh")
+    a.cmp_imm(0, 0x89)
+    a.bcc("bne", "send_master")
+    a.ldr_lit(1, 0x20000000 + mirror)
+    a.mov(2, 4)
+    a.movs(3, 255)
+    a.label("invalidate_lamps")
+    a.cmp_reg(2, 6 if did in ("xproc", "xpron") else 5)
+    a.bcc("bhi", "send_master")
+    a.emit16(0x548B)  # STRB r3, [r1, r2]
+    a.adds_imm8(2, 1)
+    a.b("invalidate_lamps")
+    a.label("send_master")
+    a.ldr_lit(3, (F + short) | 1)
+    a.emit16(0x4718)  # BX r3
+    # AD200 Pro II accepts D3=1. Mode is a separate property (D6).
+    expect(F + enabled, b"\x02\x22", b"\x01\x22", "XPro group lamp on")
     sync, _ = a.finish()
     if len(sync) > 72 or (not checking and data(draw + 82, 2) != b"\xff\xbd"):
         raise ValueError("XPro camera wrapper exceeds retired glyph loop")

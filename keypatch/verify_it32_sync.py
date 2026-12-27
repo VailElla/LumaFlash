@@ -25,8 +25,8 @@ ARMED = R + 0x840
 
 
 class Camera(Body):
-    def __init__(self, d, im, i):
-        super().__init__(d, im, i)
+    def __init__(self, d, im, i, *, booted=None):
+        super().__init__(d, im, i, booted=booted)
         u = self.u
         self.r = d == "it32r"
         irq, digital, normal, fast, clear, self.expire = MAP[d]
