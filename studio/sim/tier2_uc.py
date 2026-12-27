@@ -567,7 +567,8 @@ class Tier2UnicornNode(BaseSimNode):
                 bool(kon),
                 self.key,
                 self.exec_mode,
-                panel_limits=family_bridge.x3_panel_limits(self) if self.x3_range else None,
+                panel_limits=(family_bridge.x3_panel_limits(self) if self._family_name in
+                              ("families.x3_family", "families.x3pro_family") else None),
             )
             if fam_frames:
                 fam_frames = self._filter_antireplay_burst(fam_frames)
@@ -796,6 +797,8 @@ class Tier2UnicornNode(BaseSimNode):
         p = dict(params or {})
         self._check_radio_action(act, p)
         with self._lock:
+            if self.standby:
+                return super().perform_action(act, p)
             if self._uc_cap == "uc_x3pro" and act == "touch_key_mode":
                 want_on = (not self.key_enabled) if "enabled" not in p else bool(p["enabled"])
                 info, tx_burst = self._uc_x3pro_touch_key(want_on)

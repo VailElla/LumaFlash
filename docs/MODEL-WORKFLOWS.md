@@ -1,10 +1,26 @@
 # 全型号操作与输出回归
 
-[逐版记录](model-workflows.csv)按目标 ID、底包版本、卡口和板型列出 125 个目标。按目标 ID 可与 `scripts/feature_matrix.py` 导出的 42 项功能对照。先看“输出观察点”，再看同一行的流程和未覆盖项。发射端列出的 AD200 Pro II、iT30 Pro 和 WZ 门控描述对端的数字输出，不能用来判断主控自身的灯头。
+[逐版记录](model-workflows.csv)按目标 ID、底包版本、卡口和板型列出 125 个目标。[第二轮明细](workflow-followup.csv)逐项记录首轮转入的 1,284 个组合。用目标 ID 和功能码关联 `scripts/feature_matrix.py` 的 42 项功能。发射端列出的 AD200 Pro II、iT30 Pro 和 WZ 门控描述对端的数字输出，不能用来判断主控自身的灯头。
 
 - **协议模型流程**在 Studio 虚拟总线上执行用户操作，检查发包、投递、状态和拒绝路径。预设走预览格式。
 - **本地固件回放**需要相应输入，在 ARM 或 AVR 模拟器上运行目标代码。同步字、热靴、接收入口、功率槽和输出驱动各有独立的检查点。某一步运行目标代码不代表整机从上电起全程仿真。
-- **部分覆盖功能码**只计表中列出的具体步骤，包括已验证的限幅和明确拒绝。**本套未覆盖的适用功能码**保留目录中尚待查证的项目。某个型号出现功能码，不保证有对应菜单或硬件。所有实机栏均为未测。
+- **覆盖范围**只计表中列出的具体步骤，包括已验证的限幅和明确拒绝。某个型号出现功能码，不保证有对应菜单或硬件。所有实机栏均为未测。
+
+## 如何读第二轮明细
+
+5,250 个型号与功能组合中，首轮已有 1,856 个组合的部分操作证据，2,110 个不适用。其余 1,284 个涉及 117 个目标、23 项功能，按主要观察点逐行计数。同一目标可有多个功能，合计不能当作设备数或支持数。“原评估”保留最初的核查结果。
+
+| 回放范围 | 组合数 | 证据边界 |
+| --- | ---: | --- |
+| 固件档位 | 77 | 接收槽、低档高速查表、造型灯 DAC 或 PWM 调用，详见每行的专项 |
+| 固件发包 | 49 | 设备的拨轮或页面到发送缓冲区、序列化参数或 FIFO |
+| USB 转发 | 32 | X2T、XPro II 经 EP1 的亮度或色温控制，机内编辑入口仍待核 |
+| 协议操作 | 257 | 在虚拟总线操作、接收并核对状态。仅有专项列出的步骤执行原生程序 |
+| 限制回放 | 314 | 超界、禁用、错组或无对应接收变化。结果限于指定版本、灯头和上下文 |
+| 构建选项 | 6 | X3 信息页电量开关与显示路径，不测实际电池电压 |
+| 入口待核 | 549 | 在已登记的控制中检查拒绝、回滚或可用的相反角色。缺少证据的机内入口或端口继续保留为待核 |
+
+例如，B09 中 41 个主控没有已核实的逐组变焦入口，其中 39 个切回接收角色后可以改变本组 B2 目标。B06 的 58 个目标只做客户端预览，不写入未知的机内槽位。C02、C03 可通过 USB 发送的操作单列，不能据此推断机内有调光页。C08 不将外部实时指令当作机内编程。
 
 ## 怎样复核
 
@@ -13,6 +29,7 @@
 ```sh
 python scripts/feature_matrix.py > features.csv
 python tests/test_model_workflows.py -v
+python tests/test_workflow_followup.py -v
 python tests/test_preset_preview.py -v
 python -m unittest discover -s tests -v
 ```
@@ -21,14 +38,21 @@ python -m unittest discover -s tests -v
 
 ```sh
 python keypatch/verify_all_model_workflows.py -v
+python keypatch/verify_followup_workflows.py -v
 python keypatch/verify_model_operations.py -v
+python keypatch/verify_external_limits.py -v
+python keypatch/verify_low_hss.py -v
+python keypatch/verify_lamp_properties.py -v
+python keypatch/verify_lamp_pulse.py -v
+python keypatch/verify_trigger_ports.py -v
+python keypatch/verify_it32_standby.py -v
 python keypatch/verify_manual_gate.py -v
 python keypatch/verify_manual_release.py -v
 python keypatch/verify_studio_cct.py -v
 python keypatch/verify_ad200proii_cct.py -v
 ```
 
-变更机型或场景后，先核对测试和 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再用 `python tests/test_model_workflows.py --write` 重建表格。写表只记录范围。重新运行测试才能确认结果。
+变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`。第二轮只在各场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
 
 ## 从操作到接收
 
@@ -56,8 +80,12 @@ python keypatch/verify_ad200proii_cct.py -v
 
 ## 其他专项与尚待验证的内容
 
+- 16 个 X2T、XPro II 版本从拨轮调节到 LOW、OD 端点，再把读取的实际发送值交给 AD200 Pro II，在虚拟快门下检查普通、高速、普通三轮。A09 的 71 个补查目标中，59 个把接收结果继续送入高速查表，12 个只到协议和接收槽。AD100 Pro II 两个接收入口另核三种构建下的周期和比较值。
+- 79 款灯体先用可变的手动功率确认接收入口，再检查造型灯属性和补偿。D1 观察到 53 个亮度档位目标，其中 49 个有 D3 开关，9 个可用 D6 选择模式。P2400 另核对双口，细节见[灯光回放](LIGHTING.md)。无变化的结论仅限测试所比较的内存窗口。
+- 22 款引闪器在虚拟 USB 端点接收命令。X2T 和 XPro II 取无线函数入口参数，普通 X3 进一步运行发射代码，交给 AD200 Pro II 接收中断检查试闪补发、未就绪和输出门控。iT32 和 WZ 另运行至 WFI，模拟唤醒输入，检查恢复后的首条 A 组报文及接收档位。
+
 - V860II-N G3 的单触点检查见 `verify_g3_shoe.py`。两种低档构建、本机发光、仅远端和两者同时启用共 1,536 组状态，测光阶段不得触发。两种构建的 G3 负载均为 81,920 字节，按 1,024 字节分为 80 块。`verify_g3_panel.py` 在本地检查内容、填充和设置区边界。
 - 机位、光控和测光分组分别见 `verify_transmitter_number.py`、`verify_radio_settings.py`、`verify_settings.py` 及[分组限制](TTL-GROUPS.md)。地址能收到报文与面板上可以选择该地址是两项检查。
 - 本机测光计算见 `verify_local_shutter.py`，触控与 Gr 选组见 `verify_touch_power.py`、`verify_v100_slider.py` 和两个 `tests/check_*gr_pages.py`。X5 对接、补偿回显和 iT32R 唤醒见 `verify_x5_chain.py`、`verify_fec.py`、`verify_it32r_radio.py`。
-- X3 和 X3 Pro 的面板、扫描、信息页、灯光编程和预设存储按各自的 `verify_x3*.py` 专项计证。USB 检查到固件回调为止。独立灯具与造型灯的区别见[灯光说明](LIGHTING.md)。
+- X3 和 X3 Pro 的面板、扫描、信息页、灯光编程和预设存储按各自的 `verify_x3*.py` 专项计证。独立灯具与造型灯的区别见[灯光说明](LIGHTING.md)。
 - 外接转接器后的灯头、变焦马达位置、真实测光、闪光能量、色温、回电时长、散热保护、无线丢包、实体按键和 USB、蓝牙链路都需要另验。

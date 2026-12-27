@@ -74,6 +74,7 @@ class VirtualRFBus:
         nodes: list,
         *,
         burst_tag: str = "single",
+        usb_retry: bool = False,
         uc_source: str = "unicorn",
         tx_trace: list[str] | None = None,
         is_replay_attack: bool = False,
@@ -199,6 +200,8 @@ class VirtualRFBus:
             "deliveries": [],
         }
 
+        if usb_retry:
+            frame["usb_retry"] = True
         deliveries: list[dict[str, Any]] = []
         c_acc = c_bsync = c_bch = c_bar = c_breplay = c_bmac = c_muted = 0
 

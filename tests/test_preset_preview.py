@@ -301,6 +301,8 @@ class PresetPreview(unittest.TestCase):
 
     def test_power_requests_do_not_change_target_permissions_or_clamp(self):
         node = target_model(self.eight["target"])
+        # The X2T panel can narrow its range, but cannot override a build limit.
+        node.configure({"options": {"min_power": "8192"}})
         for minimum, maximum, floor, od in (
             ("1/256", "1/1", 80, False),
             ("1/8192", "1.1/1", 130, True),

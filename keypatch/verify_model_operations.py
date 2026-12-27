@@ -178,6 +178,12 @@ class Operations(unittest.TestCase):
         for tx in sorted(catalog.TX):
             _original(tx)
             for high, packets in enumerate(shutters(tx)):
+                # These are shutter traces only. D2 is a Studio request,
+                # E6 an idle display update on the paired iT32 controllers.
+                # Neither should be folded into these other TTL shutters.
+                if tx not in catalog.X5:
+                    self.assertFalse([p.hex() for p in packets if len(p) == 4 and p[0] == 0xA9
+                                      and p[2] in (0xD2, 0xE6)], (tx, high))
                 for standard in (False, True):
                     with self.subTest(tx=tx, high=high, standard=standard):
                         self.ad200_gate(image, packets, 10, high, standard, standard and tx in X3)
