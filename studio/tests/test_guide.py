@@ -136,6 +136,43 @@ class GuideHttp(unittest.TestCase):
                 guide._automatic_input(row, spec)
         self.post("prepare", dict(id="it32", mode="auto", data=encoded(raw)), 400)
 
+    def test_n_shoe_revisions_are_exact_and_mount_bound(self):
+        import fw_fetcher
+        row = guide.target("x3pron")
+        spec = dict(base_kind="device", base_size=1939048, base_sha256=local_patch.X3_PRO_SOURCES["x3pron"].digest)
+        # A same-sized file is never sufficient, including a file in the cache.
+        folder = guide.cache_dir() / "inputs"
+        folder.mkdir()
+        (folder / guide._N_CURRENT).write_bytes(bytes(1938720))
+        with patch.object(fw_fetcher, "REPO", str(guide.cache_dir())), patch.object(
+                fw_fetcher, "_download_to_temp", side_effect=OSError) as fetch:
+            with self.assertRaises(ValueError):
+                guide._automatic_input(row, spec)
+            self.assertTrue(fetch.called)
+        for name in ("x3pron", "x3pros"):
+            with self.assertRaises(ValueError):
+                guide._build(guide.target(name), bytes(1938720), panel=False)
+        for mode in ("offline", "online"):
+            self.post("prepare", dict(id="x3pron", mode=mode), 400)
+
+    def test_n_shoe_preservation_and_working_length(self):
+        mod = guide.devices.load("x3pron")
+        for size in guide._N_INPUTS.values():
+            data = bytes(guide._N_SHOE) + bytes([37]) * (size - guide._N_SHOE)
+            for panel in (False, True):
+                def apply(spec, device, raw, key, options):
+                    self.assertEqual(options, {"native_ttl": False, "led_mgr": panel})
+                    self.assertEqual(len(raw), mod.SPEC.image_size)
+                    self.assertEqual(local_patch.sha(raw), spec.sha256)
+                    return b"X" + raw[1:], []
+                with patch.object(mod.x3pros_group, "apply_device", side_effect=apply), patch.object(
+                        mod.x3pros_group, "verify_device", return_value=[(True, "checked")]):
+                    output, _ = guide._n_image(mod, data, panel)
+                    self.assertEqual(output, b"X" + data[1:])
+                with patch.object(mod.x3pros_group, "apply_device", return_value=(bytes(mod.SPEC.image_size), [])):
+                    with self.assertRaisesRegex(ValueError, "热靴"):
+                        guide._n_image(mod, data, panel)
+
     def test_practice_roles_without_firmware_or_usb(self):
         from sim.firmware_store import FirmwareStore
 

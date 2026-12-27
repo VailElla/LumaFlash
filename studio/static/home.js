@@ -166,6 +166,8 @@ function versionHint(family, row) {
       row.id === "ad200a" ? "仅用于带 Version A 贴纸的 AD200 Pro。" : "仅用于没有 Version A 贴纸的 AD200 Pro。";
   } else if (family === "X2T") {
     note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
+  } else if (row?.id === "x3pron") {
+    note = "两种 V1.14 均可在本机制作。普通版与联动版都会保留原热靴固件，不启用双芯片 TTL 改动。";
   } else if (row?.board) {
     note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
   }
@@ -241,6 +243,8 @@ function selectDevice(row) {
   state.target = row;
   versionHint(row.family, row);
   $("local").hidden = !row.local;
+  $("online").hidden = row.id === "x3pron";
+  $("offline").hidden = $("automatic").hidden || row.id === "x3pron";
   showPreparation();
 }
 
