@@ -27,9 +27,19 @@ DRIVERS = {
     "tt685o": (0xCAC2, 0xEE08, 0xDF7E, 0xE076),
 }
 
+# Full foreground power dispatcher. Entering the receiver calculation
+# part-way through can apply the selected group's power to the local head.
+METER = {
+    "ad360iic": 0x7988, "ad360iin": 0x6608,
+    "tt685c": 0x88E6, "tt685f": 0x7BD0, "tt685n": 0x7650,
+    "tt685o": 0x78EE, "tt685s": 0x7A02,
+    "v860iic": 0x894A, "v860iif": 0x7DD2, "v860iin": 0x76B4,
+    "v860iio": 0x7AE4, "v860iis": 0x7BF2,
+}
+
 
 class Lamp(Bench):
-    def __init__(self, d, mask=63):
+    def __init__(self, d, mask=63, *, contact=True):
         super().__init__(d, mask)
         self.b = avr_shoe.BOARDS[d]
         self.hold = self.state + avr_shoe.COOLDOWN
@@ -38,7 +48,8 @@ class Lamp(Bench):
         self.role = self.e["wireless_ram"]
         self.pin = self.first + len(self.options) - 1
         self.pulses = []
-        self.select(True)
+        if contact:
+            self.select(True)
 
     def select(self, on):
         assert self.edit(self.pin, not on) & 16 == 16 * on
@@ -46,9 +57,14 @@ class Lamp(Bench):
         self.boot()
         assert self.storage("load") & 16 == 16 * on and self.r[self.hold] == 0
         assert not self.events
+        self.attach()
+
+    def attach(self):
         self.irq, radio, timer, delay = DRIVERS[self.d]
         self.u.stubs[radio] = self.record
         self.u.stubs[delay] = lambda _: None
+        if self.off and (pause := shoot_avr._GROUPS[self.d][2]):
+            self.u.stubs[pause] = lambda _: None
 
         def wait(cpu):
             if cpu.sram[0x644] & 8:
@@ -59,11 +75,7 @@ class Lamp(Bench):
     def groups(self, where, power):
         g = self.e["gr_ram"]
         r = self.r
-        r[0x648] = 4
-        r[self.b.ready] = 1
-        r[self.b.busy] = 0
         r[self.mode] = 1
-        r[self.b.link] = 1
         r[self.role] = 0 if where == "local" else 3
         en = int(where != "remote")
         if not self.off:
@@ -72,22 +84,30 @@ class Lamp(Bench):
             self.zones = g - 5
             r[g - 5 : g] = bytes([1, 2, 2, 2, 2])
         else:
-            enable, self.zones, delay = shoot_avr._GROUPS[self.d]
+            enable, self.zones, _ = shoot_avr._GROUPS[self.d]
             r[enable - 1 : enable + 3] = bytes([en, 1, 0, 0])
-            r[self.zones - 1 : self.zones + 3] = bytes([1] * 4)
-            if delay:
-                self.u.stubs[delay] = lambda _: None
+            r[self.zones : self.zones + 3] = bytes([1] * 3)
+            if self.zones - 1 != avr_shoe.SHOT[self.d]:
+                r[self.zones - 1] = 1
         p = self.p
-        r[p["pwr_arr"] : p["pwr_arr"] + 5] = bytes(
-            [power * (8 if p["is_8ev"] else 6) // 10] * 5
+        size = self.off + self.count
+        r[p["pwr_arr"] : p["pwr_arr"] + size] = bytes(
+            [power * (8 if p["is_8ev"] else 6) // 10] * size
         )
+        self.meter()
+
+    def meter(self):
+        r, p = self.r, self.p
+        r[0x648] = 4
+        r[self.b.ready] = 1
+        r[self.b.busy] = 0
+        r[self.b.link] = 1
         r[p["vcap_addr"] : p["vcap_addr"] + 2] = (330).to_bytes(2, "little")
         if p.get("tbl2_ram"):
             r[p["tbl2_ram"]] = 1
-        self.u.regs[30] = 0
         before = self.u.sp
-        self.run(p["normal_m_entry"], p["clamp"]["addr"] + 22, 5000)
-        self.u.sp = before
+        self.run(METER[self.d], budget=5000)
+        assert self.u.sp == before
         self.width = int.from_bytes(
             r[p["pulse_out_lo"] : p["pulse_out_lo"] + 2], "little"
         )
@@ -145,6 +165,8 @@ def cases(d, rx):
         ]
         if where != "local":
             limits.append((a.zones, 0))
+            if where == "both" and a.off and not d.endswith("n"):
+                limits.append((a.zones - 1, 0))
         if where == "local":
             limits.append((a.p["pwr_arr"], 255))
         for pos, value in limits:
