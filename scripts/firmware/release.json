@@ -1,0 +1,1266 @@
+{
+  "pairing": "D798",
+  "targets": {
+    "ad100": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD100 Pro/AD100 Pro · G3 · V1.2",
+      "family": "AD100 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "3a3d3b917615bb20339f6c355ebe66d8d94e8199509c1e820007542c1ebf4e7c",
+      "plan": "e3b9b33e1d177c4962e9b58407c66e49dd8ede2c33fea16299545c56e37e02f1",
+      "sha256": "068ebc517b6aab5a4d2c667b231cc8323f1d64bac98c7b182752d887dc206c93",
+      "size": 51976
+    },
+    "ad100proii": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD100 Pro II/AD100 Pro II · RF433 · G3 · V1.07",
+      "family": "AD100 Pro II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc",
+      "plan": "91b0e1093fb054522cdf9ee640e12092f76ace2ed85c0310ff816b5dd59e29d4",
+      "sha256": "ee15611e3780c06934a15fad3ad11207563c8cdfd07628745cd17e5591a8bcbd",
+      "size": 368640
+    },
+    "ad1200": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD1200 Pro/AD1200 Pro · G3 · V1.2",
+      "family": "AD1200 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "10568f9f98dbfc638e5bbcd916a31cb24edea0664e80c1e0c6ee4e0df5c44d98",
+      "plan": "28ddc6765eeb514c019d121898c57fea7bcd6b99007725158f0bfe6ad4f73659",
+      "sha256": "0a21b10e01b02b091b88ecb4963bf66400d171e5e453bbef0c54084f3f213d43",
+      "size": 73012
+    },
+    "ad200": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 无 Version A 贴纸 · G3 · V1.60",
+      "family": "AD200 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "fc0f77f1eb1c9f9d6f1f96d15daa5722ae33a57fceffe1da02739530dd798bd0",
+      "plan": "d55eba022b6ca476f7431482f0885a229d28ed2dbb8b7dfae87c83d0e195d6f7",
+      "sha256": "4dcf0f5c49a181e0b988b5e2f87b55831118f039dc13928028da73519db55078",
+      "size": 48172
+    },
+    "ad200_v1": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD200/AD200 · 初代 · G2 · V2.6",
+      "family": "AD200",
+      "format": "G2_DFU",
+      "input_sha256": "aafad9dc8fc739c1681ad473366bdd10b36ffa1fac91737218f0cf133a1b4af2",
+      "plan": "fc3ad4d1d4f95a0230e0a9755ba5791d73d93f29c02a6d5668dfcf189467074d",
+      "sha256": "4fe6c34fa4662b5df6f56da839fd528e3796a428b12cb11f6ea16af2d028a81e",
+      "size": 42713
+    },
+    "ad200a": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 有 Version A 贴纸 · G3 · V1.60",
+      "family": "AD200 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a",
+      "plan": "73ace081ef14b3ffcc3bb823e1c33a199e3115b219d400d99d2c8abd62055879",
+      "sha256": "45d7b8b1b670a62cca40560e82dbf9c67f284f4a4772a696347479624807f61d",
+      "size": 47428
+    },
+    "ad200proii_mask": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD200 Pro II/AD200 Pro II · G3 · V1.05",
+      "family": "AD200 Pro II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b",
+      "plan": "f2ca4f126ee158f397868df98d9650f9eb057566b5bb1e1aaf96cc93ccac02a2",
+      "sha256": "c9d945feeb47b24fb6007b1becb393f8855a879e3e41f8a5f377bd627d286971",
+      "size": 387248
+    },
+    "ad300": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD300 Pro/AD300 Pro · G3 · V1.30",
+      "family": "AD300 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "e3be6a63581adb2b3d3225286706ee14d185f8a8ddd18c50ea50069a98765932",
+      "plan": "85304724e0a3ec77f10cfa2ca0192d3cd9db4c7f9a6fc19d053c3ec0740b1fcb",
+      "sha256": "eaee9f1d59db89f84f07887fc42638b5250bf65c5be8b4789b3b489e30f22638",
+      "size": 46012
+    },
+    "ad300proii": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD300Pro II/AD300Pro II · G3 · V1.05",
+      "family": "AD300Pro II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "04ce6640f12da299bb205165900fa09228f5352e26184bef778b267fa5a718b3",
+      "plan": "6baeabc5d7dd9b3552dd7e0f7b907814ed2208b89b17e618f11bdbce55c3fe74",
+      "sha256": "f921f17b0039049bb9a6544afef2c9fb42142eeda2973e8808e4fb93ed82a33f",
+      "size": 423504
+    },
+    "ad360iic": {
+      "category": "机顶闪",
+      "directory": "机顶闪/AD360II/AD360II-C · C 卡口 · G1 · V2.8",
+      "family": "AD360II",
+      "format": "G1_FRI",
+      "input_sha256": "a40b992962207b1e6d80ede3b38e2e6df62ed6e88b148400f45c4c219893763a",
+      "plan": "6e93fa2fd7f679b2de3df14694675351a1c3c57a0367cc4fb98c744a588a4e02",
+      "sha256": "29f64b806e8e25192222699fe65e917483c4ffef2483a63b93bc82e439300fb3",
+      "size": 265775
+    },
+    "ad360iin": {
+      "category": "机顶闪",
+      "directory": "机顶闪/AD360II/AD360II-N · N 卡口 · G1 · V2.7",
+      "family": "AD360II",
+      "format": "G1_FRI",
+      "input_sha256": "ae5c07cf2b49d259793d620ca7accfeb8a9703d906826a85347966b1e22e56ad",
+      "plan": "31fbf5ec1d9639d7be039683d5d1358f52e510bdc559f5102ad60e4eb00f8a88",
+      "sha256": "05fe5aced048c78a901f1e9af07e010d7331652dfde5033d27a83bc1759fd291",
+      "size": 224854
+    },
+    "ad400": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD400 Pro/AD400 Pro · G3 · V1.50",
+      "family": "AD400 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7eea75d17dea9d0ab8345ea4410148305ffb755b241132e3c5facd936a429dcb",
+      "plan": "f9298fc0f696eff202743b85461feb7db71f8d41cd9d4d25eaff419054d28933",
+      "sha256": "4131b6bf40e7010aac920846d1fbd9a5bff2944060c27aa5bc791329a25f0789",
+      "size": 74784
+    },
+    "ad400proii": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD400Pro II/AD400Pro II · G3 · V1.21",
+      "family": "AD400Pro II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "627081f7e06caa2a66120f9f0628823779b3197beb33c6118ca295f22f129112",
+      "plan": "7fa6e2d19ffe5cb418caa1aa8a5e029e5fb00144195c281d19c8fb6144e38924",
+      "sha256": "1c0c37b3dee12f305f671f287dce84b9aae1d0235b2204611ba7c51d9d55b35e",
+      "size": 422012
+    },
+    "ad600": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600／AD600B/AD600／AD600B · AD600 ／ B 共包 · G1 · V2.6",
+      "family": "AD600/AD600B",
+      "format": "G1_FRI",
+      "input_sha256": "2fc705b51231f3d3305272c7c5c4defefe2eebcf111c4a1afb015dd776571f47",
+      "plan": "719441d97a1786f67a85353311789e3c2f7ee225ba902701f2f4609d46385ca8",
+      "sha256": "0aababc444710ff820718fb909b3f69c69d019dbda08d6034805f74edc10e072",
+      "size": 156159
+    },
+    "ad600bm_g3": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600BM · BM 新板 · G3 · V1.3",
+      "family": "AD600M / AD600BM",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "f7c3927c439a17238a560b593dfff70f91ca80ef919a913de77a6f06e01ab5d7",
+      "plan": "a01fc28477364569b9fc4c927bed50e0a000154d92d027f975f253a8de9ce9da",
+      "sha256": "bf634209f6acfe245a4c688f0ea7c302915cc1279ab2cb4ff175e286e83592cd",
+      "size": 54060
+    },
+    "ad600bmii": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600BM II/AD600BM II · G3 · V1.06",
+      "family": "AD600BM II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "3ef3f07671c04d146811e4366a9d52df0587607b08c1febd9ea610e2048233e0",
+      "plan": "10a02939e552fdf49eacbd627b8364449d4537caeec366b1e9fa29bf58c6f3b8",
+      "sha256": "eec2ad79bc76e4b82e20c0b4a9d61da8cd4955b268a06995380d6b652ba55ee7",
+      "size": 407280
+    },
+    "ad600m": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600M／AD600BM · M ／ BM 旧板共包 · G1 · V1.9",
+      "family": "AD600M / AD600BM",
+      "format": "G1_FRI",
+      "input_sha256": "1676a2008487bd7260e7eb728087982a698911c6f2a806c7249d984fd0c2daba",
+      "plan": "aa2e16add2cca1c0f436011365619f2b3c4ec3180ec379742d8e384f1c84a5f9",
+      "sha256": "efb4a5ae589ff6f032f775f2ec511ab443770852b6589b4785b88e96d9a4a664",
+      "size": 129576
+    },
+    "ad600pro": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600Pro/AD600Pro · G2 · V1.9",
+      "family": "AD600Pro",
+      "format": "G2_DFU",
+      "input_sha256": "c5ee8043cb2dc86ae2c54558820f21cc44d4b80067bd462a22e72687e72649ac",
+      "plan": "35422c906982bc7e3ae1c48df65e84563ad77b6b6a52c0c1ef8c69a742a71580",
+      "sha256": "71bfebf126c7f6d665c2cb645f56d7579b6f88890284a1f8107fa502aaebfc10",
+      "size": 70201
+    },
+    "ad600proii": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/AD600Pro II/AD600Pro II · G3 · V1.13",
+      "family": "AD600Pro II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "388518e9d8ef666dde5d36d8a70aa2038ee50ba535705c0390284a6fd3868c0e",
+      "plan": "67e451b06a8faaea3ae5ec571bce03a7be8f5ac533145d6685541564a2fc6b99",
+      "sha256": "81960e7760e6f667ab9a3f96a770ade9622f4543f343f2f78cafff81ee389a5b",
+      "size": 416116
+    },
+    "it30proc": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro C · C 卡口 · G3 · V1.02",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "2d52743d84fe6f23eb4fefae8a426e56eeee9b1ec02ce28e84df06da26e36bed",
+      "plan": "9960460d30f7842c0b78428f5bda676dc57e40b0819b534d1b50426ef43a03dd",
+      "sha256": "1e09b94238a7fd3f7725fa7ef5a55ef9ec9b5aea4d98a22afda118d0421475d0",
+      "size": 688172
+    },
+    "it30prof": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro F · F 卡口 · G3 · V1.02",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "ab5ff861068a9e12b114a1c8bfac944b582773305b32876a3970fc883385525a",
+      "plan": "02096129520e8fd92239b949bf6498bd2cb0f84d93c3a3e71e2e4359832a8e36",
+      "sha256": "b103615827b6cd5297cfb6aa8dab792c7581c9d8bea525d8c69d9434ecd78089",
+      "size": 688172
+    },
+    "it30prol": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro L · L 卡口 · G3 · V1.01",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "c2ff69653a063d888b77bea478fd56461832b020e82600b18c6c935224d06820",
+      "plan": "a0276a3bab499477a5ef5b895a9328c8b5cc2eaeb16d635cd7d8ab687f122e46",
+      "sha256": "e3523d329d5410978580f585886345f87a99af3ac8e0523588a2978b8bca5a10",
+      "size": 688172
+    },
+    "it30pron": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro N · N 卡口 · G3 · V1.02",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "a6920833d267834e7ff41f537ce8b897bab47234013731ae79b4affcbf41847e",
+      "plan": "9b29965baa6098b82e1f82d73afb3f0d9ba49ce92ed9bb227d2df2502f53565e",
+      "sha256": "83373c29dc08b1fe6a6c8059d9de37afc0f56ad6df7b28c5eb9827172553af5e",
+      "size": 688172
+    },
+    "it30proo": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro O · O 卡口 · G3 · V1.01",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "e79a76931020e9ac15b10fe73706ff32571db577d284ad2bc08e2ca25347e8d1",
+      "plan": "bcc42bfb4bed48d59b74687695746c4ac9834af249527498f34d6d758e605dae",
+      "sha256": "fcc37ff32d0f50c1ba6f607134e4db8c34ee778f48b0d258a32cd62f65eef552",
+      "size": 688172
+    },
+    "it30pros": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT30Pro/iT30Pro S · S 卡口 · G3 · V1.07",
+      "family": "iT30Pro",
+      "format": "G3_CONTAINER",
+      "input_sha256": "f54deb64665cadb4927bfdf74553402cd33b6f392c3e74a5129bc2377fd16f55",
+      "plan": "a194f5092893ad8443e648a66bb61c963cc995a648beeac06ee97ea69acdfdda",
+      "sha256": "20bea06a2a7674a65b88aee0ce268cbf7772fc8c1a47d0f869bad2edde743757",
+      "size": 688182
+    },
+    "it32": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT32/iT32 · C／N／S／F／O／L 卡口 · 普通版 · G3 · V1.18",
+      "family": "iT32",
+      "format": "G3_CONTAINER",
+      "input_sha256": "34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2",
+      "plan": "e2a871d3c00aafa8bc27cab11b86d2d91010d17a5f7c4811b574c56a4a49fd19",
+      "sha256": "29ea8f9bc922b075d183f76fdeeae626a691477f04c850f97de4b33ec5e16eab",
+      "size": 921640
+    },
+    "it32_wz": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT32/iT32 王者荣耀版 · C／N／S／F／O／L 卡口 · WZ 合作版 · G3 · V1.18",
+      "family": "iT32",
+      "format": "G3_CONTAINER",
+      "input_sha256": "7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea",
+      "plan": "213202458f353fd1a1bf5e1418e3190eeab2b17bc12ec8a562d81b5b872e3df2",
+      "sha256": "ec9bc243d770b8773542ecfba98bce572794e20991d74855e3d0d677e0b3ca74",
+      "size": 921653
+    },
+    "it32r": {
+      "category": "机顶闪",
+      "directory": "机顶闪/iT32R/iT32R · C／N／S／F／O／L 卡口 · Test5 增强底包 · G3 · V1.02 Test5",
+      "family": "iT32R",
+      "format": "G3_CONTAINER",
+      "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
+      "plan": "c9af8452088075bc73d940e466b83ba73af0bba2cb91b1324519dea56734b88f",
+      "sha256": "786c919a31a1b30d17d1d3e5fd455e2023147b7a5ceeb6805f25f66553bdc01c",
+      "size": 921641
+    },
+    "luxmaster": {
+      "category": "机顶闪",
+      "directory": "机顶闪/Lux Master/Lux Master · G3 · V1.02",
+      "family": "Lux Master",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "79e6e1ceb482b26a8aba1b4ccce64890ad7d7ab22fee403455c8103795cd3130",
+      "plan": "c9d8eabe476090194ecd8dc3dd8c4f18266c630d45a2e1eb2554f37fa177cd0a",
+      "sha256": "62dda11445bf5b45bc08ecdcb0ebbee46a3ad4896e9e60e774df6e94b3d1cd3c",
+      "size": 740358
+    },
+    "p2400": {
+      "category": "独立闪光灯",
+      "directory": "独立闪光灯/P2400/P2400 · G3 · V2.7",
+      "family": "P2400",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "fab545092583fc6bcd3ac5f5cb7436c9baf94b5a84d4654073477d89d387f4b3",
+      "plan": "839f82bbd83fe1870512d27cb2d8cb73a7bce64102185e4090e77e154afb21aa",
+      "sha256": "7019e64678e21f1745e602a06091d05666c7e324868987498b733c072ca6563f",
+      "size": 87300
+    },
+    "tt350c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350C · C 卡口 · G2 · V1.7",
+      "family": "TT350",
+      "format": "G2_DFU",
+      "input_sha256": "ddc838dd34aecccd45c2717bc89196c03757fedfdfce29c3150b832703bc8d14",
+      "plan": "e0a54f4d54e0095dea6bbd1faeb0d20cbbf98e10412da12e388805149d94d8c4",
+      "sha256": "c898a8d36676083ad75a6338507547673ffdf916354dba347753dcf1582638f0",
+      "size": 53137
+    },
+    "tt350f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350F · F 卡口 · G2 · V1.2",
+      "family": "TT350",
+      "format": "G2_DFU",
+      "input_sha256": "aeaf546b52d34f0b0396be267da9327e9e170a2b1885dddf046d79e4b8123f8d",
+      "plan": "09925b3bc94ce3d61c48a025b1903d6bbb391fd86b5d65b84780a460c26edf31",
+      "sha256": "d9a35f8c893afd8e53792b7c73eeafe09b8f95065c783b0059099f7667715d67",
+      "size": 52425
+    },
+    "tt350n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350N · N 卡口 · G2 · V1.4",
+      "family": "TT350",
+      "format": "G2_DFU",
+      "input_sha256": "c76f630eb92b39329cf0a3c279ffe1779a541488de968a2385ad8c1286b1ff8f",
+      "plan": "f78cda7c8e0cf1d7d9f7ef959a6aaca7b3e47545afd3254f94298349edd83232",
+      "sha256": "5c9492fc92700b78763dfa54879878cbe9bf1beb92aa04c529f6f2b910a6238a",
+      "size": 49385
+    },
+    "tt350o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350O · O 卡口 · G2 · V1.2",
+      "family": "TT350",
+      "format": "G2_DFU",
+      "input_sha256": "68a44fbe215b155c5733b57c8a9c3934df9f65abe5664faa70852e8573b0df44",
+      "plan": "62257d531d955f95d114bc3892f1567a7c85ea7ee60c03a7b430dc0058a0d84a",
+      "sha256": "1f6634da6a044e81b2595e7347f978e3bb152837e39bc45e6f075414973b50aa",
+      "size": 51161
+    },
+    "tt350p": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350P · P 卡口 · G3 · V1.2",
+      "family": "TT350",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "6bbab90f9808fd0cfb18b650c888459af46c94c25b0242eb9c5d871c84965658",
+      "plan": "dff8d05d2d97032b9c3251ab491c4792bcb6be513e304e18d238a00553f9ae27",
+      "sha256": "ea7156d189908318c1fc72daa21bc0f1729b7cfce0fe3852c54e81dd79869e1b",
+      "size": 51636
+    },
+    "tt350s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT350/TT350S · S 卡口 · G2 · V1.8",
+      "family": "TT350",
+      "format": "G2_DFU",
+      "input_sha256": "961bb38e6231d5ec9d38ea9bc30af29b4432f07b15fd4c9046a4fffe03d44316",
+      "plan": "a85b065d001e21e93d8b1549c4a6289317854816b634ef384788fccf186496a5",
+      "sha256": "409ce2836f7b56baa51224ea0a5d25ede87b4c492def638e9815e56e2e9bf033",
+      "size": 51069
+    },
+    "tt685c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT685/TT685C · C 卡口 · G1 · V3.4",
+      "family": "TT685",
+      "format": "G1_FRI",
+      "input_sha256": "6da886c6fe899771b8f71ea44620a633fe2ed2542be7106cd98c5aa9e987c65b",
+      "plan": "2bd78d84df6c01b6ed3b63752522fcb0d214ee61fe54346070ad887fcce96877",
+      "sha256": "cda6497334adcd7ac31ffccf2943dd9e8ac415808abc4a580457adf47e2e428d",
+      "size": 292677
+    },
+    "tt685f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT685/TT685F · F 卡口 · G1 · V1.1",
+      "family": "TT685",
+      "format": "G1_FRI",
+      "input_sha256": "1d996d7ad35ae6ae90211f1c7c46cb763a1812fd0d72594e5a718e692d9c3a2f",
+      "plan": "139d0a8d1078518cd30f34c6bd669bc38cded9e4cc1753461cb615a554212d21",
+      "sha256": "b021ba2de18a388fd53df320d438c5321a91536360e8798409bb9a158666d14f",
+      "size": 243881
+    },
+    "tt685n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT685/TT685N · N 卡口 · G1 · V3.3",
+      "family": "TT685",
+      "format": "G1_FRI",
+      "input_sha256": "b8e6d90d535f1fbc4c0b4e7bc70ffbe867b0bf6fa0d39d240d90e6cdc1345fb6",
+      "plan": "d7881c5850c0be33e1ddad52bffe0b7695fdf43cd10bfb48bfacbf6be9694d35",
+      "sha256": "5ffaa1c03485bcfe995f352a4fcdd28f72f4e2c398a394a5eee19ea522c6239d",
+      "size": 252779
+    },
+    "tt685o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT685/TT685O · O 卡口 · G1 · V1.2",
+      "family": "TT685",
+      "format": "G1_FRI",
+      "input_sha256": "693cb81108f0c695c2255c25922f5d1f937e9ca39e011f03f02ac2b7c427622a",
+      "plan": "8e2ce46beaaf52f6a269c0f18dfaf58bc522a029eaabef59c8a9688c9401e9c3",
+      "sha256": "472c43bd807a8eebf72eaf95e84bff01ec6b442f9560ce850b677bed992a4b32",
+      "size": 229002
+    },
+    "tt685s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/TT685/TT685S · S 卡口 · G1 · V2.1",
+      "family": "TT685",
+      "format": "G1_FRI",
+      "input_sha256": "95e51a6c4ab2a784ba249caceace20ad869b090a590047f84c28e7c890dcda89",
+      "plan": "49e5c537d5df5e30aac83cba585d037c2f587582d2b742171e7d966446b1ed1b",
+      "sha256": "d94a5a077a039d86c7abaf8be2902899673d2abffd1ffeca6be57ffb7bc4daf4",
+      "size": 244883
+    },
+    "v100c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V100/V100 C · C 卡口 · G3 · V1.11",
+      "family": "V100",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "a3a3107a7198eca7a5b642b299f27e99ccb7f002c29e19f21b48f1b22def75cd",
+      "plan": "aa5d0c0f78f0dfba0d3400812a593c342a07e81910e602735a0e9f331ed5a921",
+      "sha256": "559db74b24bf1eaf45e0ac38e0792944a5834d5dad4d214ddf73fa9058711f27",
+      "size": 1007224
+    },
+    "v100f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V100/V100 F · F 卡口 · G3 · V1.03",
+      "family": "V100",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "fe92fbacce29e2ec22784371900f73bbe3e5052c49cc7e66845c276ab5fc7787",
+      "plan": "6a40250ad831287d7925f2c2ccf48c02012e59455bba553c5a10e4a01f2e2510",
+      "sha256": "cf7475207a74c7dd47a472c55cf3773b35fba1e07410cb08473db20c5f24c425",
+      "size": 1002732
+    },
+    "v100n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V100/V100 N · N 卡口 · G3 · V1.05",
+      "family": "V100",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "f0c033412ac92a062c59f664fb933203c93386da3c80f405988ff4d421ee7b00",
+      "plan": "a4b4bc7ebad92377988af00e7dd81037b6aee2df42d837d2a260106fb77bf872",
+      "sha256": "1a09bf626890ca18913560148e703be510198c1a5d5afd613cfbdaecf488f84b",
+      "size": 1015808
+    },
+    "v100o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V100/V100 O · O 卡口 · G3 · V1.04",
+      "family": "V100",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "ed75d761ba9ddc52f9bbc8855480a75298de539f2f48582d0157390e85c3b732",
+      "plan": "8ec6480f84e38dd7ac6d66f01ba60dc18481102ba25aa2d419bb7ada79f6f4e8",
+      "sha256": "e60a8d7d0db555f3b7d1341c7a4e3baa2c69e757fd27e9b61d6c69daffa7e000",
+      "size": 999956
+    },
+    "v100s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V100/V100 S · S 卡口 · G3 · V1.06",
+      "family": "V100",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "f11908d90e71f53fa5cf19329d27b330bffbe12ed5172376b5f82a1b977ecd02",
+      "plan": "ab3fd2803277dc724d8a0b3728f00db167e706e4b035ea37bc5a0d534b22f8da",
+      "sha256": "0cb96bd944156d5b750fe6a2e12ddc630dddce056ff8117470ae4d160e71cfdc",
+      "size": 1013192
+    },
+    "v1c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1C · C 卡口 · G3 · V2.0",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "4435dda84903cb97cfaf34f7eeb15ecb6168771d60b57da1c346e6a9ca36edfb",
+      "plan": "f18464c56d7448ae90147e1fd1bd0095f489ca0734a8b21428c30ceb16d9019a",
+      "sha256": "89d98be14ed729e66673dfaba16e2d9c829bdd2afa72eaac9bdea7a901daa912",
+      "size": 92928
+    },
+    "v1f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1F · F 卡口 · G3 · V1.3",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "8b84e5b631df274f7314271cf82419aabd8524e073a031bc1d94c2b32e76fe22",
+      "plan": "8c66b86cda3ec488d5e0b836fe7b637b20b8c458e1125eaffeb527528a13ab40",
+      "sha256": "a505003ce92078b0331f6a4c7703dd6d5ba94b33605f85dc4a9035f3fa0ec797",
+      "size": 84248
+    },
+    "v1midn": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1mid/V1mid N · N 卡口 · G3 · V1.01",
+      "family": "V1mid",
+      "format": "G3_CONTAINER",
+      "input_sha256": "438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074",
+      "plan": "e47073a11d4c1eb5bf5179ccff2ad3a2f5eb6fee59897dfbe8c5efe2fc85da3e",
+      "sha256": "27cbd64f28826561b7f739257b8a54e3c6f2acf0b72e18023a070e4ca79175ef",
+      "size": 753706
+    },
+    "v1n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1N · N 卡口 · G3 · V1.6",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "496a4b867e2e455ae228874229e45d6fa7b6478d0cd4ebaa7040f77ba2f0365b",
+      "plan": "a4873231847ade6b170e18ae5328988e991de1831f2af5595272357a28ba145e",
+      "sha256": "5e57b9d15ce31ff24c88c5590db872f646e5472fd568b58df566d11cf8b1a137",
+      "size": 82628
+    },
+    "v1o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1O · O 卡口 · G3 · V1.3",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "9ed1c310f4f398a5bd55e9a0832f3e75fc84bc206eb8ea6f2cb80093c2acd2fe",
+      "plan": "899341230b46a65014ce0b06a4034b88d497de39694bb2ae038b053ad9e3e83f",
+      "sha256": "f53ada6193b980d6bfadbc2f229252d9094e06d28d2b260e38d331de333365dc",
+      "size": 79992
+    },
+    "v1p": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1P · P 卡口 · G3 · V1.2",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "d2a1604af8125606d7cff46a4b6775be6263ef036e02f295ea562e4d957fe3e4",
+      "plan": "ea70302fb4ff012f8e7b580c7a298a3e5252bcdec9054059d022a777220c9097",
+      "sha256": "2c378dc84458770741de2f68e494f775df242b287a4cb1e1700e27b724d167e4",
+      "size": 81328
+    },
+    "v1proc": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1Pro/V1Pro-C · C 卡口 · G3 · V1.2",
+      "family": "V1Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "613ab0834694c34cd0802a12e11c9885be0d69df4b96006a5a9487f8e02c110c",
+      "plan": "dff2cd1db8aa732525e1f1ad72538f535b34876c6012fe4423c869f1d455eddd",
+      "sha256": "1472a4ce419d76bdc1a72242fa24087ddaa871a8b9c8008ccf30ea8626317b34",
+      "size": 94828
+    },
+    "v1prof": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1Pro/V1Pro-F · F 卡口 · G3 · V1.1",
+      "family": "V1Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7fed345cacb3767304f99e1cce362cabf7c48f4ee8349ebbf2e5592b8bd32aee",
+      "plan": "a7d1e99c3a05eb6b429720806ffd9357dabf33b854bc1c197c628a0d2a106f75",
+      "sha256": "bcbe311990f9be9e6a6ccec2177e353c5e7eaaa44d1b5043b486fb1a4eb58bc7",
+      "size": 87556
+    },
+    "v1pron": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1Pro/V1Pro-N · N 卡口 · G3 · V1.2",
+      "family": "V1Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "00cf8eb8e143bd594aed736428ba3bdc80d0488c5d2f04c08b86c714a9f8b024",
+      "plan": "e6d28b8aecf1af82d4ea7e3d4dec4fff95c9fa2b0ddbbc447093626c3a1e8339",
+      "sha256": "15745f2b2b550dc8d2d41ca7f588b621c3dcae72ee46b7522adec227e4a784c2",
+      "size": 85724
+    },
+    "v1proo": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1Pro/V1Pro-O · O 卡口 · G3 · V1.1",
+      "family": "V1Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "dbb35727149594c62957659e3d423aa5689eb3517e3b4a2a4d4e5305f9d90e67",
+      "plan": "22072f029fc84dae0a975c55db6bf834cc1dfe080ed279f7e5b3c8c9d6b7cfb6",
+      "sha256": "ca85d174c3c4b34efe7932088fe340232a3830256f74b7b9522bfd77ae43aaef",
+      "size": 83324
+    },
+    "v1pros": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1Pro/V1Pro-S · S 卡口 · G3 · V1.2",
+      "family": "V1Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "c655d98f744b362841219841fff869f2ff57053be6ff721c7298da0c7f7ce92a",
+      "plan": "6803806fb884383a6bf656f32d3aa672a21d792bb32bdf8f257e7368b7c91640",
+      "sha256": "dc675211194ee555660966c0934536862623f995de79c2f427fa0e4c541a94b2",
+      "size": 86628
+    },
+    "v1s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1/V1S · S 卡口 · G3 · V1.8",
+      "family": "V1",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "87a0600046e1b7c2198a7ac8fac15959bb3a5d582edf44d8e0df38706dcb917a",
+      "plan": "9f17574f78669dc78de24beb4a9b46e27b676d8898ec3ae55fa92b41ef97262e",
+      "sha256": "9a0726e61d9b46ae1a4ff1d010a61ef5966b657710fa1732748b2d3713cfdc33",
+      "size": 83396
+    },
+    "v350c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V350/V350C · C 卡口 · G2 · V1.1",
+      "family": "V350",
+      "format": "G2_DFU",
+      "input_sha256": "f0b9bb709e501d4f0048bd0f80e2abcd6f0804f164e7102bd11a5a0796ee318c",
+      "plan": "93bfc4c5034e7137906c7783e1ff4aa700e0cb2a2cdfe31cc8591d00383d327e",
+      "sha256": "1b9a65db78d8f8caab905dde9c5ac9bf8b4965b507017362758f3283eca608af",
+      "size": 53557
+    },
+    "v350f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V350/V350F · F 卡口 · G2 · V1.0",
+      "family": "V350",
+      "format": "G2_DFU",
+      "input_sha256": "4849573fa9d7386cb2706ad2b606c771e1ce87bdab1268a12b362b53e2ccb97a",
+      "plan": "fc541bf048890f2a7409379bceb74394c40a97fbc7ebfaf500d5314c32c7a537",
+      "sha256": "c47463384179c323bfde06cc0243cf947a35c6d4dfacd1dd683a274da75ebff0",
+      "size": 52845
+    },
+    "v350n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V350/V350N · N 卡口 · G2 · V1.1",
+      "family": "V350",
+      "format": "G2_DFU",
+      "input_sha256": "2a63146d766a401b46b8601dd14248c7dbd48ee16bd3e86de2baa6cac3e18b2f",
+      "plan": "62a4dcd9a398aff974d1666ec6b5dc64e39e840efb5c28bfecfc217d3b440282",
+      "sha256": "f2c0267358c9b122da84bbe0d838d870c8effb44ac4375797fab7cdfd06253ce",
+      "size": 49837
+    },
+    "v350o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V350/V350O · O 卡口 · G2 · V1.0",
+      "family": "V350",
+      "format": "G2_DFU",
+      "input_sha256": "a44e8836e4342a5da915be4fe215c24fb67f23aac42372b62626134af7c7d383",
+      "plan": "f2e040caa876f99248726215264cf1652abb8557c3ca4d688c99a261a4aa383b",
+      "sha256": "f21b2932e8ad9a680b7c8b4795f8826c7579f2f8174007d7717012d2735ec678",
+      "size": 51649
+    },
+    "v350s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V350/V350S · S 卡口 · G2 · V1.0",
+      "family": "V350",
+      "format": "G2_DFU",
+      "input_sha256": "a5675da2bc429e725ea012b0ad8ffafbecd4b6fee6859f93e35df64541ca6d0b",
+      "plan": "321b6536640f1f6bfe094de44f93e75c82279a860a532ebef812911ae30f7162",
+      "sha256": "36b90aaf55378dbabf805b22b3127627807eb257814b5c245132515c637bc66a",
+      "size": 51285
+    },
+    "v480c": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V480/V480 C · C 卡口 · G3 · V1.03",
+      "family": "V480",
+      "format": "G3_CONTAINER",
+      "input_sha256": "eb699a6e9b91036d2f28fcf7d45581d9f404d4a2025b274384f5ecb55eb47618",
+      "plan": "f64a7115bf68480f02b1f855eb2ea1f096ec62c048693c00c9ab35ce627bf4bc",
+      "sha256": "48f77667a342de8f197a2404897a55e8ae01cacfbe0d988cc6a873368b9ad980",
+      "size": 753705
+    },
+    "v480f": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V480/V480 F · F 卡口 · G3 · V1.03",
+      "family": "V480",
+      "format": "G3_CONTAINER",
+      "input_sha256": "84ca232f50a62ceb2d9b24017a3b447a7154bf63f6461ef546a30a6b29077ebf",
+      "plan": "8cfd53ccbc682e1720e2d76ee463a78d775eb0afc072d509630d0186934322dc",
+      "sha256": "eaca318cf74d3bb5c09bf24bb6e3bbc252243a7aa8346c198e9544a70bb917a1",
+      "size": 753705
+    },
+    "v480n": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V480/V480 N · N 卡口 · G3 · V1.04",
+      "family": "V480",
+      "format": "G3_CONTAINER",
+      "input_sha256": "05c99d39df6b06c7f3918e2ce8be678ed4525069e38ccca29375050e8a4c2e37",
+      "plan": "a0728c696a71bff8ca71b539edff4e7fc7f0a925820bbadff093971b15fabb44",
+      "sha256": "485d5efa80afc7080ee0dc830aa0cb806bf8e23a60eb670e09a8728540d6fa4f",
+      "size": 753705
+    },
+    "v480o": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V480/V480 O · O 卡口 · G3 · V1.03",
+      "family": "V480",
+      "format": "G3_CONTAINER",
+      "input_sha256": "8363b98b347953716bbdaf331ec6873111012082139eee78f443708222ce358d",
+      "plan": "a8073aaeb7b1d6ed2c0d093d187962a627c53f0da00bd22e23763fbee4546f49",
+      "sha256": "655a011af4a431d72f77512bdc025cafaac7efbd1e0c6beb8117864503bf886a",
+      "size": 753705
+    },
+    "v480s": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V480/V480 S · S 卡口 · G3 · V1.03",
+      "family": "V480",
+      "format": "G3_CONTAINER",
+      "input_sha256": "5697f2778c237750ba16f6c5020090ceda26f31c859f133f900abdc52ce727ae",
+      "plan": "d32100adff5f982f71378e84a769a3f6e50a762a48b8f15cf81a73c92679a6cb",
+      "sha256": "dd3285b4ced267c4c854c1b4fb1bc3301ed4cef70ea02996eb367dc0283bd0ff",
+      "size": 753705
+    },
+    "v860iic": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860IIC · C 卡口 · G1 · V1.8",
+      "family": "V860II",
+      "format": "G1_FRI",
+      "input_sha256": "9fcf897f1ccf924438ad17d79d6f636bc07e05c1243e1c69d5c444c9d36c96df",
+      "plan": "562c5ad10b21587d4c3b67dbe09c4396fabf2523db4d9c1f521954adc907283c",
+      "sha256": "0e177953c69698358a8f74f42b2e9d16dcacd0697bb4dbdea8c889688e8e6c91",
+      "size": 292485
+    },
+    "v860iif": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860IIF · F 卡口 · G1 · V1.2",
+      "family": "V860II",
+      "format": "G1_FRI",
+      "input_sha256": "7c3555a002d66e93f90d38a31f794dba2e41719ab5c9801aa1f2e95efe1d0ea4",
+      "plan": "7b1360d8bbd6dc0a7ec71b9aa2281880a53c7f018a8b1702779adffa63a21b8b",
+      "sha256": "c85e2861399330635b6735abaa8ead6ec0491bf6c2d8d216674d31f137eb0782",
+      "size": 248815
+    },
+    "v860iiic": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860III/V860III-C · C 卡口 · G3 · V1.3",
+      "family": "V860III",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "8530a7e85ce1098d64d72d7ea4a28f3fdfb489e3d39da49be1ffa166f6ba270d",
+      "plan": "51b65d2b5a15ed9974b362e69fb0152368ec7a7eb1e5d5ef28929e3bd1c75ca4",
+      "sha256": "bd1668ea86002317e9b4fc977dfa0e5b263a7013f9a9c48badef4bbe3016d21c",
+      "size": 92508
+    },
+    "v860iiif": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860III/V860III-F · F 卡口 · G3 · V1.1",
+      "family": "V860III",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7f83b9dac413f8d16b4838aff079ffb10b5056718b5c86482c3097ef227d5308",
+      "plan": "2348183540059cf9016dbb17b5cf9c179dbd31c5b7dcfcd6b4a7e4c46ebb40b8",
+      "sha256": "0edb89e0e3ed115ee495ed15d8bbb81be1a9224480a2763b5c548bae1a0b607e",
+      "size": 85328
+    },
+    "v860iiin": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860III/V860III-N · N 卡口 · G3 · V1.1",
+      "family": "V860III",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "8237c55dc83153085c1d7090caf840ec744372807d52245a2362f88522974586",
+      "plan": "a08b00a153ea87244cf8ad522f0bc234642c377de9e7b83c919de0bdfd12c016",
+      "sha256": "0f606d9bbfa2e9ad54976781b50b32ad8c5bfe0577036a44ad15d2c36ca32a51",
+      "size": 83480
+    },
+    "v860iiio": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860III/V860III-O · O 卡口 · G3 · V1.1",
+      "family": "V860III",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "ee0fc201ef0b22a106ad6ecc86d36abc91743932beaa64a6fa672a9e45afafed",
+      "plan": "700d2e2c3ee147bf7aa7daa5a691b5624ab1046b0966ca1b83378668477878a8",
+      "sha256": "a64b708089b2588ac199e32032b9665f3ab51d3a02e347978f3147e26877c11e",
+      "size": 80976
+    },
+    "v860iiis": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860III/V860III-S · S 卡口 · G3 · V1.1",
+      "family": "V860III",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "bdc8f3547808d121f15a6c58b9363c5792c957c2dce2a16b203276ab078d0b20",
+      "plan": "952135195b78516e6b50eed00a19e358baa48a51bf76c11db4111ab90c634455",
+      "sha256": "29faa48827a46bf131ea0fde2138a2a4003eee71dcc8e6567db4ab3a9ce5e179",
+      "size": 84196
+    },
+    "v860iin": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860IIN · N 卡口 · N 旧板 · G1 · V1.9",
+      "family": "V860II",
+      "format": "G1_FRI",
+      "input_sha256": "3e96019c8292ad4be09d8532572899f617dc2eed2625f742b34b6d9d4077f643",
+      "plan": "a6c176875cf36c092c6514b8f0c487f88416d7a41637601b52af9fb7c6481b89",
+      "sha256": "c8bb61f7c4b4967f49b2a1a220d0c27d52ab6b539cc9294b5ee3977fdbef65f6",
+      "size": 252607
+    },
+    "v860iin_g3": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860II-N · N 卡口 · N 新板 · G3 · V2.0",
+      "family": "V860II",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
+      "plan": "2561fcf5bced636aa6c41f595ab78a43a0c795e429cc4cd63c242c9259740360",
+      "sha256": "99dec06deeabef42fe2d16633ffea0cb65e9031c02b58a06b3a5753f68c7cdb7",
+      "size": 85984
+    },
+    "v860iio": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860IIO · O 卡口 · G1 · V1.4",
+      "family": "V860II",
+      "format": "G1_FRI",
+      "input_sha256": "bacbbb78674d3a697032bdca11fa5be3e0c68eaea0bfdedcd98772c86e91f385",
+      "plan": "bed6afaa15b68b34deb931212a293a1ab6b1c034e1b4a496673d141a522ed750",
+      "sha256": "3d668c58633092e84c2f8a67da7aa3b5192abb44c635fc20e5b43d2c660f8169",
+      "size": 234022
+    },
+    "v860iis": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V860II/V860IIS · S 卡口 · G1 · V1.7",
+      "family": "V860II",
+      "format": "G1_FRI",
+      "input_sha256": "4d09e5ec63d3e9789b2bbb26ba250bafd4fffe9018d11dcfd92f4293d14c598c",
+      "plan": "858d62d178198a67e4f6b71b413c18b4ecd8e975f6f9da98c81c3994e349aa19",
+      "sha256": "bb9e773fff506242689c2b95bf10a837a608e7f6ebe14664995d0ec4182057d1",
+      "size": 249706
+    },
+    "x1rc": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-C · C 卡口 · 新板 · G3 · V26",
+      "family": "X1R",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "caceafa3695ecb6ca02743c80350d5d852974fde5c0556ef4985a9f89bc95559",
+      "plan": "b32c4b80410166292a9327e09f57714e67fad44e874bca573057af8724f7ede1",
+      "sha256": "609085c8dd7387b6f67bca6992d370bfc1b3f8e8f14bfbb57851ad71cb2e61ae",
+      "size": 24024
+    },
+    "x1rc_g1": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-C · C 卡口 · 旧板 · G1 · V18",
+      "family": "X1R",
+      "format": "G1_FRI",
+      "input_sha256": "3ee7b9e7d5468dfe3f3622e86d688012f5d4df963250508172306502829179a6",
+      "plan": "fcc095a6765366d1103b7c0cb752f3d4156cb05db4938e34711a7a3da1368b4d",
+      "sha256": "a7e29b93223ca038cbd201355824ec4535a2e5d39a011dedd4d695d669c0621e",
+      "size": 41921
+    },
+    "x1rn": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-N · N 卡口 · 新板 · G3 · V22",
+      "family": "X1R",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7acda1a174715e2d04ccd3eacf6c26eac6857e811865bfdf08edc2c929833c82",
+      "plan": "1960f4fc9db27c09c9502dd95cf50d84bf81840cb01bb6fe4c63836bac8aea7a",
+      "sha256": "914f5c9536335db228168d3e3efdeb393d4150bce186c5342a2a9bcc7ad95554",
+      "size": 25040
+    },
+    "x1rn_g1": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-N · N 卡口 · 旧板 · G1 · V22",
+      "family": "X1R",
+      "format": "G1_FRI",
+      "input_sha256": "d57b9ac277fd1767edbbfa59ac1455c4ec4804eddc9b7bbe5b33915cc1bc86ec",
+      "plan": "f6d00212df98c33446c7e10965fac57bc600137f078e77243d39355abc5424c1",
+      "sha256": "fe2e8e928bac8a79885d46a8514c65eaf38083abadc2181dea7b281a097f9e43",
+      "size": 45320
+    },
+    "x1rs": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-S · S 卡口 · 新板 · G3 · V05",
+      "family": "X1R",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "fd9a48f69b6df59f99df97c803e767b6101a57ebb2856394e54d1c677bf913f3",
+      "plan": "e8f82752ad855bb705fe8da90b3aba50af1bb8521f1a521a5c549eaea508b5ac",
+      "sha256": "66dd60c01e3029dedb8f2c476191473226122e953a71aee2bdcd9456c8b19d1d",
+      "size": 23884
+    },
+    "x1rs_g1": {
+      "category": "接收器",
+      "directory": "接收器/X1R/X1R-S · S 卡口 · 旧板 · G1 · V05",
+      "family": "X1R",
+      "format": "G1_FRI",
+      "input_sha256": "140da97b37c5c18380bddf50510c6fab235fa191a95cbb7b6b818d83383b76d0",
+      "plan": "8fbb76faf2e79d36e329f74da55e141aedad31a231cb9df51fca218d1c3ee2b3",
+      "sha256": "637a8dcaf903a180ebd4b9042d98c410a856473ee108be51f7aa151ef3553131",
+      "size": 40996
+    },
+    "x1tc": {
+      "category": "引闪器",
+      "directory": "引闪器/X1T/X1T-C · C 卡口 · G1 · V27",
+      "family": "X1T",
+      "format": "G1_FRI",
+      "input_sha256": "a7cc725f0348a013b4255d6e89c6732076720f747b468e93a01958361547c21b",
+      "plan": "54f43e4461e9c75a8aec981ea107d1c30ec0a02488cf55a1fee3b026afdef678",
+      "sha256": "cf1a5a012394ff88e438238bb2c25f1d48569449236336cc3798f85de6d453f5",
+      "size": 184349
+    },
+    "x1tf": {
+      "category": "引闪器",
+      "directory": "引闪器/X1T/X1T-F · F 卡口 · G2 · V07",
+      "family": "X1T",
+      "format": "G2_DFU",
+      "input_sha256": "d86a43c563d9601d274018973dc958f720ea63f52bfcdb20fe794b49a8fde8b7",
+      "plan": "16ec618acbab837a982295badfb5b2cf75c35941f00b19149cb6db70039daf3e",
+      "sha256": "6cb7a50982ae08e3f47a6766cca4d289c12dac23feb53c9bd4aa8216995ae120",
+      "size": 49841
+    },
+    "x1tn": {
+      "category": "引闪器",
+      "directory": "引闪器/X1T/X1T-N · N 卡口 · G1 · V25",
+      "family": "X1T",
+      "format": "G1_FRI",
+      "input_sha256": "e158589b9d21e832ba90ee9a6f83bcd17b5a8558f5cc04181295da9d4636aba8",
+      "plan": "e5cb3b0b9df937829a5ba29ffdcdec6def5d98b8e5e910184016f80d737d24c0",
+      "sha256": "c6d156e225687d8f249a5d26172c5ff3b2320e6c00eb23a7204283679bdb2859",
+      "size": 182361
+    },
+    "x1to": {
+      "category": "引闪器",
+      "directory": "引闪器/X1T/X1T-O · O 卡口 · G2 · V06",
+      "family": "X1T",
+      "format": "G2_DFU",
+      "input_sha256": "c435539eca682f2ebfcc59cea08c34be07724fad0933604f2a86913167dbc0e1",
+      "plan": "038c68abfdbd1783a2608de4a3f3be648d662a26ca1f988e473381c5e99bf692",
+      "sha256": "83713a1e37ea2d68956c587e011599c25eac7c514a65557009c4c658650720f4",
+      "size": 48509
+    },
+    "x1ts": {
+      "category": "引闪器",
+      "directory": "引闪器/X1T/X1T-S · S 卡口 · G1 · V19",
+      "family": "X1T",
+      "format": "G1_FRI",
+      "input_sha256": "133ae9603a415bfd85f312c22636fd513c5b689a5406618921795edfd733d0de",
+      "plan": "daf99cd4364a597c464d63b1dda5c7dd2b003d802ce1f8b57f06a6cd90c0d7d1",
+      "sha256": "fa3310a6900539a72531fe949c7cff94ac186d839a104ca14c1f385fe18460e5",
+      "size": 132137
+    },
+    "x2tc": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-C Z02 · C 卡口 · G3 · V1.01",
+      "family": "X2T",
+      "format": "G3_CONTAINER",
+      "input_sha256": "d185e4101ad61422f2ac2bc9ee7ade1e6c245c6002361dfd50ed5f9e7b90210b",
+      "plan": "0b16d1a81e329513399fc9cc8b93a9964e3a7f164765c9cd4b190baf0ad6d832",
+      "sha256": "6d5473b264ed5746eba4245cebe60865af4e4dd54cfe1024c35d1c8556a9132f",
+      "size": 88108
+    },
+    "x2tc_v1": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-C · C 卡口 · 早期无标 · G3 · V1.4",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "81fe5ad50d9d97c1948c91c9b1037cf0d5fb68b0cd61a2c64eb84c426f2c8378",
+      "plan": "636ffcd7902838ea79c311846a91b0bc0ccaa211317ca29ac341b9faacf11b3c",
+      "sha256": "131d6e70e41193d996381ff96a30c4d189ea1db050daaaf1535ef872d73d63a1",
+      "size": 96256
+    },
+    "x2tc_z01": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-C Z01 · C 卡口 · G3 · V1.4",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "98b7c58ec4ccefdfd179e1ed18b9a622517ec8c4ca875a3f382ea71145b0d2eb",
+      "plan": "f322107f632763f799a08d556a6694378b5222c0eb9ab6c04a5a7579d19c8527",
+      "sha256": "6fa4f3c4eeb4194f085d889d9f0488592dd773babb1df2e98880e43a694dc66a",
+      "size": 96256
+    },
+    "x2tf": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-F · F 卡口 · G3 · V1.40",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "b9db231c8d11a35ea6c26c3ca51b3c77fa62e5dd4b432edb4d421c6c95f8cecf",
+      "plan": "b647414493609d0d8a4da1d3da2d8c29cee11617b807f4aeb208b5e6cc937d26",
+      "sha256": "d7bca2a1bc08efc7508f74e5cd7c3184d7e2ca8170867356ebb1b1cdc5f3f48f",
+      "size": 96256
+    },
+    "x2tn": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-N · N 卡口 · 无 Z01 · G3 · V1.43",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "8c8b4832ca24a5fe4198fa30246c40cab6439d000ad3c6801c97dfb8778e72ed",
+      "plan": "c3002279acfb3de454a22320542e51a30d6804a2c02c9bd1477df8c127bfc6d5",
+      "sha256": "f897d9b73df8b29e406d13d719ec9283eb76e04d914ab0d550b42f0775b2371f",
+      "size": 96256
+    },
+    "x2tn_z01": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-N Z01 · N 卡口 · G3 · V1.33",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "55b8f3562de277cdf91fa398b0bcb3a5f5b5d59265d2e6041d8891304baa7b7d",
+      "plan": "e5495f920453328fbae1abfed3381a41ed820b3a74b91b502fc77bd911b68e23",
+      "sha256": "003c70e0add1b52328d24d0ae51cd0649f8283e8ca8a2c0332a8ce443af80ab3",
+      "size": 96256
+    },
+    "x2to": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-O · O 卡口 · G3 · V1.3",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "ef518d14eff1870c3f88d8ea2fa7430a23813ec95537edb7c2dc44e948d32142",
+      "plan": "35f1d1b1caaf243d80730bea048ab65ba8cecfd80880b2ce7653a40a54249307",
+      "sha256": "16575319d598b3ac0ae4fdf415010e9df45d1383bdb4d5cc3b1b9591fbe96f48",
+      "size": 96256
+    },
+    "x2tp": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-P · P 卡口 · G3 · V1.3",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "02a95365858abe80072639e4113b910b0c4e56bf94cb8a33f085627c2c9c55d1",
+      "plan": "787b47a6d42b9cee4043f9610bda28cac07528b3e8fcd2421a52b2a20e1d58a6",
+      "sha256": "c731d876c07c6e286ddd97087ff323f514d1822ec451595427f090498b4d2588",
+      "size": 96256
+    },
+    "x2ts": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-S Z01 · S 卡口 · G3 · V1.4",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "478476447ff8d55496180facf578662dcbf9a1af0cf21f79df048b7df0a76efc",
+      "plan": "e357c323a58885b818c8956a4a041aeef41551355e02588621534b8b163c179a",
+      "sha256": "a846847124ea942cbc5147fe562cd297ae6f69b030b3ef22dc40ffed0835ff3a",
+      "size": 96256
+    },
+    "x2ts_v1": {
+      "category": "引闪器",
+      "directory": "引闪器/X2T/X2T-S · S 卡口 · 无 Z01 · G3 · V1.4",
+      "family": "X2T",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "5ef99293fb2182bd2b686e49b767b96384935efbd7a5a0323eae293d85f35c98",
+      "plan": "a1a115066584f78e90831d2cdaf9f472134eb2d933ee7537a15314fd4b278273",
+      "sha256": "f9394545989d3b77b06215a7067f6dbbadba8ee43d15dd272b4ef5501c7b4f9c",
+      "size": 96256
+    },
+    "x3c": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-C · C 卡口 · G3 · V1.38",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "45fdd9522c432f4be60a470741d3e5c12a7ee629eb2b277aed5187639f85ef62",
+      "plan": "d63b175e40298af81bc77e96e9c70dc1457b3d599bcc3f78a00fdc1d73aa2b76",
+      "sha256": "f5851c076428aad6a73383ac5c7837ad310059f267788cce806e5ab076083947",
+      "size": 1021468
+    },
+    "x3f": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-F · F 卡口 · G3 · V1.21",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "b6ae2e80a1ac053414f27eb77965661f8fdf8781b01922260e19c2dbe28c8889",
+      "plan": "e461b37f709658af81c7783ef58562ab3b89d2ec2d8bde0987ca5d3fe7a9e5f5",
+      "sha256": "761e4e9851123e10749b20beda7ae5d3d15d16c751185c5cba7226a439125700",
+      "size": 1016340
+    },
+    "x3l": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-L · L 卡口 · G3 · V1.12",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "c8b248f5ff5495c8c522908ebcea4d57fef8ac473e2b9989fdf41bde86ddfc2a",
+      "plan": "e638fdc8401f9ecad99fc8fddd9545d91d1722dd36767dd64026d1ba648bf476",
+      "sha256": "e13aff1f3812e024ab35c0315f306205b92a2167b6695410258d7cdde7de653f",
+      "size": 1013468
+    },
+    "x3n": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-N · N 卡口 · G3 · V1.27",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "7bb6f844e2e4bfe2730f8d94c4a23ae56cd21767ad6b16cf2bee36311eb2bc5c",
+      "plan": "a1abc37b2a6f0c406d79c8220e1067b12777ce901901c2c2c8e5d96ee7ab608b",
+      "sha256": "c730b53eb1f4c32fbf5f159e15605d3e60fb087e0642e14e0f267c86bb1aeb7e",
+      "size": 1019248
+    },
+    "x3o": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-O · O 卡口 · G3 · V1.09",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "bf75182a1525695797ef405c35efa1a492af156d4a87e6a9f87773599e938396",
+      "plan": "94a9cea4d4259f16af8879085ce60a117d00d02f14f2dd11076ad716bf8270ee",
+      "sha256": "a140d79a8bf653c48c77febe6fee09cf2c9fb73fe7c27d0b43133fcae052fd43",
+      "size": 1011672
+    },
+    "x3pro": {
+      "category": "引闪器",
+      "directory": "引闪器/X3 Pro/X3 Pro-C · C 卡口 · G3 · V1.22",
+      "family": "X3 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "2e2b8a3b5ff70e62c4acddc406b055ea2625e4833a213e81863f96c0da5a911b",
+      "linked": "deceba281473d4e078021ca4f4d0b91c6b87f92bfdfc6845b8ab48e34c265f5f",
+      "linked_plan": "317dbb75e290153813c4443236d577e3c6a4fdd47c9328ea35e23f1eea30a105",
+      "plan": "72e24907d72f67307849d66aa477c8b7f25d5e4ac2df09df9d6ed77de7ac81ac",
+      "sha256": "859eb4834e08546ba09b2d520e2bea93f8ec657e1eb1e68d6cba02476808e770",
+      "size": 1941020
+    },
+    "x3prof": {
+      "category": "引闪器",
+      "directory": "引闪器/X3 Pro/X3 Pro-F · F 卡口 · G3 · V1.08",
+      "family": "X3 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8",
+      "linked": "abd412993ee1c8487f361bffe8f8bcdce98e193100c95f3301be3292a8c4e2a6",
+      "linked_plan": "884cf5ac3e6a6aa4bb60c66d80ae4bafc140c03a6b777f6c396d86e42bd196e3",
+      "plan": "30ad291fc6709787ecdf40be46c4851733eddae65e4a2424eb58e4f4b8e70166",
+      "sha256": "b8b5ae47edbf185656dff2dd014c809acb72560b22c50d0ec34d1c6160e9b0b2",
+      "size": 1935892
+    },
+    "x3pron": {
+      "category": "引闪器",
+      "directory": "引闪器/X3 Pro/X3 Pro-N · N 卡口 · G3 · V1.14",
+      "family": "X3 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5",
+      "linked": "498e5a6b75e0c018acd393c7cd76fa56e43d34b18221c5ce200566c38dc20ca1",
+      "linked_plan": "9ae464cae073eebbf05a108dd71fdfcb54444d43dfcb95ddf07c3d1bb7365d6e",
+      "plan": "85388372cc368e6c4d151eb61e006d16da826b116bfc4e8e36258cbbb79682db",
+      "sha256": "cb7ba7f2ad2140c434c5c19cc32ceb3f355961ea7c670a9ebaad2a095e9ff39e",
+      "size": 1939048
+    },
+    "x3proo": {
+      "category": "引闪器",
+      "directory": "引闪器/X3 Pro/X3 Pro-O · O 卡口 · G3 · V1.08",
+      "family": "X3 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "875206b6716e1c3f81b4d6306a3433c4efcea9834b78ca97dd48784e2da1606d",
+      "linked": "7aeddd933a6e1efefef0642a40ed147dce57f063753caab926862fd03a24295b",
+      "linked_plan": "2334d3ffd8e21cdf7a263944dc4cc055aef42ec2df356d44c816918252a4c529",
+      "plan": "15adf1281138915fe38cc66429a201677fd5b879475b36ffeda53a30538d1980",
+      "sha256": "4046d6243feaacda2c8034c1b33a29cddba21791be8c6d375a153b81b2caeddb",
+      "size": 1931404
+    },
+    "x3pros": {
+      "category": "引闪器",
+      "directory": "引闪器/X3 Pro/X3 Pro S · S 卡口 · G3 · V1.11",
+      "family": "X3 Pro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103",
+      "linked": "350892c7aa617ab881ebb0706642843e9d04343188c998340104190cc1030f2b",
+      "linked_plan": "230d5befa5addec92effecca979615425041279f354778057592b177a278662c",
+      "plan": "99f0eb1797e82cfd12d1f0579634c08caca360f94409f7250875da01e88de902",
+      "sha256": "d75e163a7d8d9c99e193f7921f0295bca8094ede1c4c6fa2c2e88be04aa81e5b",
+      "size": 1931868
+    },
+    "x3s": {
+      "category": "引闪器",
+      "directory": "引闪器/X3/X3-S · S 卡口 · G3 · V1.25",
+      "family": "X3",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "3cd40ef3f91369d3147c538cf6745f9308d82e14ad94c9bad9c8f129e0753e4d",
+      "plan": "48a068197c2575fb2a8db903e6d341df1b9990747fb230be492d84cc029d3fdd",
+      "sha256": "86f50aa1de9eed742141ebb48ecdcd4afbd33ada5e84fa9250ddda3b42bd9ce4",
+      "size": 1012268
+    },
+    "xpro2c": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-C · C 卡口 · G3 · V1.52",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "b21988ee0325a14b515acbba7171a08ee1fe507a6835800d2ae19a86f48b2f5d",
+      "plan": "60eee3402a6ded3534f463709eaa29e77e893ac9f05a8be4a6ede66c76003133",
+      "sha256": "7c1d113c58a4a0d1a270b81e75e803a0e2611374f801de691afe3edea2e19cd4",
+      "size": 100352
+    },
+    "xpro2f": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-F · F 卡口 · G3 · V1.48",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "e06c0bef8478c2831b81a3984015178994a433fba91db3571cd2dc7e38eb9258",
+      "plan": "de5e1c982ff4cb215a653bf99f08078ee07e36b568d80d0b2ae2be8ba3dfd6f6",
+      "sha256": "d76bcb0350018d08608fcb47e4184b5fc2713c7fea5e5d5f6e6dd0d6aef8fd3b",
+      "size": 100352
+    },
+    "xpro2l": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-L · L 卡口 · G3 · V1.51",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "58c3b4c43dc0070e9406f05a8973302d57d3f828839a49537684dc6958f6aa85",
+      "plan": "28726be39f741cd4c13217b2c0ffb6d34b0a56ca363ea1daa7ba74045834fc85",
+      "sha256": "075a147e100cb89e0e8e319e8c09a5d6515a797e6f332368adac2020c9574da5",
+      "size": 100352
+    },
+    "xpro2n": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-N · N 卡口 · G3 · V1.56",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "2b2e1174573f0cfa6fae8659aff7707ee833f87cdada0c47032660835908a6bc",
+      "plan": "e0eb8f0877b5da071eca56aa5f5a2eaa15065a61f0d2a5d17bbbcbd48111169e",
+      "sha256": "f7d46d4c857d782f97d2b312d12306e849b53725e6e466dad8d7a335756129d2",
+      "size": 100352
+    },
+    "xpro2o": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-O · O 卡口 · G3 · V1.48",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "ca420d386c0e52972f2da0e858f5fbefa12b7adb673a0601c27acfe124efde7a",
+      "plan": "d640fb505459d9ac87b45c252d40c80fc7d4faad86c78e387292804c430004d6",
+      "sha256": "f132ee8d0ab3c665e8f5a106d1f7834474993cd55b1fe29be6583f9141468df1",
+      "size": 100352
+    },
+    "xpro2s": {
+      "category": "引闪器",
+      "directory": "引闪器/XProII/XProII-S · S 卡口 · G3 · V1.39",
+      "family": "XProII",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "f82e1943e18a7b5cc99484bd05ba2476da0db399659af4db668bd9c3426d4dc2",
+      "plan": "737febec958c4e55f8fe074cf792c0bb6febb0e47c52db8eda40d89eb73bc981",
+      "sha256": "181a298deecdb0c439601ac1ddaac5fc9ab3aa2f472c4ceb036dcd12a147f7e4",
+      "size": 100352
+    },
+    "xproc": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-C · C 卡口 · G2 · V2.0",
+      "family": "XPro",
+      "format": "G2_DFU",
+      "input_sha256": "acdc5215076dde18bd245b13934c58b737f42ece7f2e20cc184329b38a4408ea",
+      "plan": "42e63b7ad717bc816cc501aea2f59b175b307df25ec99d41ed3433d8792ab1b7",
+      "sha256": "fae5c8adb482025ece551c21cd6e2fe93dbf80d51027ee23b96c4ec1a7c40860",
+      "size": 53545
+    },
+    "xprof": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-F · F 卡口 · G2 · V1.3",
+      "family": "XPro",
+      "format": "G2_DFU",
+      "input_sha256": "152c655cd02088fe40d2077cd2fc8972864dc474af943043f080e62efeff5f9f",
+      "plan": "47e21e99cd05d1b6b09b9d72b2330986a8a807190c5aa83f6080f8e2996c200d",
+      "sha256": "e357f936bc6ca94bfba2de9aa3ebea88192da24e9d4e0adf40b7441528879b37",
+      "size": 53401
+    },
+    "xpron": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-N · N 卡口 · G2 · V1.7",
+      "family": "XPro",
+      "format": "G2_DFU",
+      "input_sha256": "f5e163b2abe5ed33eb8faeb3e2e99d44ff492111bec7f8c2a13ba4b5a324737c",
+      "plan": "43a6b1295297554668bc179225d390c2723d3b8f13e6e8e4f9b1211257dbb5f6",
+      "sha256": "cd64aa4f766707c5384799ca4ceb94bba956893d123e2f05bfe683895586cb7d",
+      "size": 52757
+    },
+    "xproo": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-O · O 卡口 · G2 · V1.3",
+      "family": "XPro",
+      "format": "G2_DFU",
+      "input_sha256": "33b08ed78dbd937680dbc6477c387c07653361c3148bfbef0984931c759d3d3a",
+      "plan": "3f29dac1b87fbf737f5d1aeade7a72e99c9df05858eca9675f5dffa7d8f8f561",
+      "sha256": "026a1bc8356ff9ffab533c4b6042bdcc13ddc088082bb69a587ec627e6ef3ff2",
+      "size": 53325
+    },
+    "xprop": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-P · P 卡口 · G3 · V1.2",
+      "family": "XPro",
+      "format": "G3_RAW_BIN",
+      "input_sha256": "771f2fa6ee2ee073caf34f4b192deee2992bb6f3420800f82ee41ebd62dd0922",
+      "plan": "f33c894641171b2aa1d670842c24423c6ca3446ac7fd8ef7b56e290c4684c8a0",
+      "sha256": "5ebcf3b514a2468065f8210bf525711f1d6138a560a6e6d466d0687790112262",
+      "size": 53176
+    },
+    "xpros": {
+      "category": "引闪器",
+      "directory": "引闪器/XPro/XPro-S · S 卡口 · G2 · V1.3",
+      "family": "XPro",
+      "format": "G2_DFU",
+      "input_sha256": "67317bc335b66333e466a87cb4b3a01640a1a938ef58409cba8f67e3884e03f7",
+      "plan": "0f47e0bdce52264bfb065a01a727e03fb2d8c2694d791474411939480a065d8c",
+      "sha256": "3cdb488c908a8a7a631885283760fef649a4428201ac1c43a8a348df8471fb1a",
+      "size": 53165
+    },
+    "xr": {
+      "category": "接收器",
+      "directory": "接收器/XR/XR · G3 · V1.04",
+      "family": "XR",
+      "format": "G3_CONTAINER",
+      "input_sha256": "53e3ba0abbc9e6229dfb9221236831d0a11685a637744690a8af1239de750a58",
+      "plan": "b8680a45cef33966e9cd2556caff7cdf75590ca80962507fd04781f85be8c269",
+      "sha256": "5b19e59d0008a70a60cf37ac41d7a7e2404209baf960ce4415a7dfbf97bed646",
+      "size": 63126
+    },
+    "xrs": {
+      "category": "接收器",
+      "directory": "接收器/XRS/XRS · G3 · V1.04",
+      "family": "XRS",
+      "format": "G3_CONTAINER",
+      "input_sha256": "e941eec0106db5a35865d3809c402310eb37de60dd8d42758be85efea8c53422",
+      "plan": "06579b7e60dd23377f80546871979d086b34f86c572dbc113966ad10bd67c67a",
+      "sha256": "74ee705b37a65c8483356b7b6357021e5fdc5b85201685d13c125f76c0770e53",
+      "size": 54335
+    }
+  },
+  "version": "2026.12.28.1"
+}

@@ -3,8 +3,8 @@ import argparse
 from pathlib import Path
 
 import firmware_release as release
-import full_release
-import public_release
+import subprocess
+import sys
 from firmware import archive, build
 
 
@@ -31,5 +31,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     dest, source = args.output.resolve(), args.inputs.resolve()
     local = compile_images(args.version, source, dest, args.jobs)
-    public_release.build(local, dest / "legacy", source, args.denylist)
-    full_release.package(local, source, dest / "full", full_release.rules(args.denylist))
+    # The compiler imports devices from a disposable checkout. Package in fresh
+    # processes so lazy module imports cannot refer back to a deleted snapshot.
+    common = ["--inputs", source] + (["--denylist", args.denylist] if args.denylist else [])
+    subprocess.run([sys.executable, "scripts/public_release.py", "build", local,
+                    "--output", dest / "legacy", *common], check=True)
+    subprocess.run([sys.executable, "scripts/full_release.py", local, dest / "full", *common], check=True)
