@@ -1,44 +1,48 @@
 <h1 align="center">LumaFlash</h1>
 
 <p align="center">
-<strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a><br>
+<a href="README.en.md">English</a> · <strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a><br>
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
-Build and verify firmware for flashes, radio triggers and receivers. LumaFlash covers **125 hardware targets** across three update protocols.
+LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种升级协议共覆盖 **125 个硬件目标**。
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Download the apps**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
-## Choose an image
+## 打开后怎么用
 
-On desktop, choose the model, then the mount and board revision. **一键准备固件** checks local files first. All 125 targets have a download source. AD100 Pro II RF433 V1.07, AD600BM G3 V1.3 and V860II-N G3 V2.0 use individual public OneDrive links without sign-in. Other inputs come from the manufacturer or baseline author. The app verifies the exact file size and SHA-256 before use. X3 Pro N accepts both verified V1.14 inputs and preserves each shoe controller by default. Optional dual-controller TTL is experimental and rewrites the shoe. Never substitute a similar revision.
+[刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
 
-The desktop home screen and Android app separate device updates from on-screen flash practice. Choose the full model and board marking, prepare your file locally, then check the connected device. A real write requires a separate confirmation. The optional X3 Pro panel output has been exercised up to the emulated UART. Bluetooth delivery to LumaSync and light response still need hardware verification. See the [workflow guide](docs/USAGE.zh-CN.md) and [panel protocol](docs/X3PRO-LUMASYNC.md) in Chinese.
+使用 X3 Pro 时，请先核对机身上的 C、S、N、F 或 O 标记。要试用常亮灯联动，在选定机身后点 **LumaSync 联动试用版**，再按提示提供匹配的本机文件。N 卡口用桌面向导一键准备或本机制作，默认保留热靴。安卓的 N 卡口更新包会同时修改热靴。普通版不发送联动操作。使用联动版时，请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待实测。
 
-For an X3 Pro C, S, N, F or O, choose **LumaSync 联动试用版** after selecting your mount. For N, use automatic preparation or a local build in the desktop guide to preserve the shoe. The N changes bundled for Android also update the shoe. See the [mount-specific instructions](docs/PUBLIC_RELEASE.md). The standard edition keeps its original behavior.
+在桌面首页或 Android 应用选择 **模拟引闪**，无需连接设备即可练习分组、功率和频道。要更换设备固件，选择 **刷写固件**，按机身标记选版，准备文件后再连接设备。真机写入前会另行确认。
 
-1. Check the model, mount, board revision and input firmware version in the manifest. A single model can have several hardware revisions.
-2. Use the [desktop flasher](flasher/ONLINE.md) or the [Android app](android_flasher/README.md) to download the change file. When prompted, select your own matching base file. The client rebuilds the image locally, verifies its SHA-256 and caches the result.
-3. For offline use, download `LumaFlash-<version>.zip` and its `.zip.sha256` file. Verify the ZIP before extracting it. The included `SHA256SUMS` covers the manifest and 125 change files. Follow the [offline instructions](docs/PUBLIC_RELEASE.md) to build a single image.
+## 选择固件
 
-> [Before writing](DISCLAIMER.md), check the board label, especially on AD200 Pro and X2T units. Manual selection can override a model warning. An offline check cannot confirm compatibility with your unit.
+桌面版先选型号，再选卡口和板型，点 **一键准备固件**。125 个硬件版本均有下载来源。程序先查本机，缺少时只下载所选版本，核对长度和 SHA-256 后再使用。AD100 Pro II RF433 V1.07、AD600BM G3 新板 V1.3 和 V860II-N G3 新板 V2.0 从 OneDrive 公开分享获取，无需登录。其他版本使用设备官网或指定基线作者的发布页。请勿用相近版本代替。以下为手动方式。
 
-## Try Studio without hardware
+1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
+2. 在[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)下载变更文件。按提示选择您有权使用的匹配底包或基线。客户端在本机合成固件，核对 SHA-256 后缓存结果。
+3. 离线使用请下载 `LumaFlash-<version>.zip` 和同名的 `.zip.sha256` 文件。核对整包摘要后再解压。包内的 `SHA256SUMS` 覆盖清单和 125 份变更文件。按[离线说明](docs/PUBLIC_RELEASE.md)可单独生成指定目标的固件。
 
-From the project root, run the commands below with Python 3.12, then open `http://127.0.0.1:18780/?view=practice` in a browser. The demo needs no USB device or firmware files. Advanced tools remain available at `/advanced`.
+> [写入前](DISCLAIMER.md)请核实机身上的硬件标记，尤其是 AD200 Pro 和 X2T。手动选版可以忽略型号警告。离线校验无法确认实机兼容性。
+
+## 无需设备即可试用 Studio
+
+在项目根目录用 Python 3.12 运行以下命令，然后在浏览器中打开 `http://127.0.0.1:18780/?view=practice`。演示模式无需 USB 设备或固件文件。原有定制工具可从首页右上角的 **高级工具** 打开。
 
 ```sh
 python -m pip install -r requirements.txt
 python studio/server.py --port 18780
 ```
 
-## Build from source
+## 从源码构建
 
-The release contains no base firmware or ready-to-flash images. The five V100 targets and the standard iT32 require a separate local baseline. For a full rebuild, prepare the tools and authorized inputs in the [build guide](docs/FIRMWARE.md). The shared profile uses the public pairing value `6B21`. Use the [CLI](keypatch/README.md) to choose your own.
+发布包不含底包或可直接写入的完整镜像。V100 系列的 5 个目标和普通版 iT32 需要另备指定基线。全量重建请按[构建指南](docs/FIRMWARE.md)准备工具链和输入文件。通用配置使用公开配对值 `6B21`，自定义配对值请用[命令行](keypatch/README.md)。
 
-- [Developer guide](docs/DEVELOPMENT.zh-CN.md) · [Features and presets](docs/FEATURES.md) · [Shooting and exposure](docs/SHOOT.md)
+- [开发指南](docs/DEVELOPMENT.zh-CN.md) · [功能与预设](docs/FEATURES.md) · [触发与曝光](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)
 
-Source license [GPL-3.0-or-later](LICENSE) · [Credits](NOTICE) · [Rights and contact](LEGAL.md)
+源码许可 [GPL-3.0-or-later](LICENSE) · [贡献者](NOTICE) · [权利与联系](LEGAL.md)
