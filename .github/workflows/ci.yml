@@ -118,7 +118,9 @@ jobs:
       - name: Studio API tests
         # 原版固件不在仓库里，涉及固件/生成的用例会自动 skip；
         # 这里覆盖设备注册、密钥校验、静态资源、路径穿越防护等逻辑。
-        run: python studio/tests/test_api.py -v
+        run: |
+          python studio/tests/test_api.py -v
+          python studio/tests/test_guide.py -v
 
       - name: Studio configuration and simulator checks without device images
         env:
@@ -126,6 +128,7 @@ jobs:
         run: |
           python studio/tests/test_sim_api.py -v SimRadioModeTest SimLazyInitTest
           node --check studio/static/app.js
+          node --check studio/static/home.js
           node studio/tests/probe_min_power_ui.mjs
           node studio/tests/probe_preset_option.mjs
           node studio/tests/probe_usb_reliability.mjs
@@ -138,5 +141,10 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:18780/api/health
-          curl -fsS http://127.0.0.1:18780/ -o "$RUNNER_TEMP/studio.html"
+          curl -fsS http://127.0.0.1:18780/ -o "$RUNNER_TEMP/home.html"
+          grep -q "刷写固件和模拟引闪" "$RUNNER_TEMP/home.html"
+          grep -q "/static/home.js" "$RUNNER_TEMP/home.html"
+          curl -fsS http://127.0.0.1:18780/static/home.js -o "$RUNNER_TEMP/home.js"
+          test -s "$RUNNER_TEMP/home.js"
+          curl -fsS http://127.0.0.1:18780/advanced -o "$RUNNER_TEMP/studio.html"
           grep -q "密钥工坊" "$RUNNER_TEMP/studio.html"

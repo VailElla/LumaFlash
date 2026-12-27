@@ -184,15 +184,17 @@ def _existing(row, source, filename):
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()
     if digest == mod.DEVICE["sha256"]:
         return fw, "设备原版"
-    if pack_path().is_file():
-        _, doc = _bundle(pack_path())
-        if digest == _release_entry(doc, row)["sha256"]:
-            return fw, "增强固件"
+    # A verified download can be newer than the embedded release. Check its
+    # exact target + digest receipt before consulting that unrelated bundle.
     record = _receipt(row, digest)
     if record.is_file() and record.stat().st_size <= 12:
         mode = record.read_text(encoding="ascii")
         if mode in _LABELS and (mode != "panel" or row["panel"]):
             return fw, _LABELS[mode]
+    if pack_path().is_file():
+        _, doc = _bundle(pack_path())
+        if digest == _release_entry(doc, row)["sha256"]:
+            return fw, "增强固件"
     raise ValueError("无法确认这个文件属于所选版本。请核对机身标记和版本，自定义文件请使用高级工具。")
 
 

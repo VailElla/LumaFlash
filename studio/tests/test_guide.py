@@ -272,6 +272,15 @@ class GuideHttp(unittest.TestCase):
             self.assertEqual(result["digest"], digest)
             reopen = dict(id="ad200", mode="file", filename="AD200pro.bin", data=encoded(output))
             self.assertEqual(self.post("prepare", reopen)["digest"], digest)
+            # A packaged desktop app also has an offline bundle. Here it has
+            # a different input revision, even though the output hash agrees.
+            row = doc["targets"][0]
+            older = {**row, "patch": {**row["patch"], "base_sha256": "f" * 64}}
+            with patch.object(guide, "pack_path", return_value=Path(__file__)), \
+                    patch.object(guide, "_bundle", return_value=(b"", {"targets": [older]})):
+                self.assertEqual(self.post("prepare", reopen)["digest"], digest)
+                guide._receipt(row, digest).unlink()
+                self.post("prepare", reopen, 400)
             self.post("prepare", {**reopen, "id": "ad200a"}, 400)
             self.post("prepare", {**reopen, "data": encoded(output[:-1] + b"\x7f")}, 400)
             self.assertTrue(urls)
