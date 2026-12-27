@@ -406,7 +406,6 @@ class MainActivity : AppCompatActivity() {
         flashCard.addView(tvSafetyBanner)
 
         cbManualConfirm = CheckBox(this).apply {
-            text = "我已亲自核对机身、卡口和版本标记，确认所选文件匹配。"
             setTextColor(COLOR_WARN)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             visibility = View.GONE
@@ -550,22 +549,28 @@ class MainActivity : AppCompatActivity() {
     private fun confirmWrite() {
         val file = session.firmware ?: return
         val device = session.device ?: return
-        if (showingPractice || !session.safety(false, permitted(device)).allowed) return
-        val model = file.target?.choiceLabel() ?: file.filename
-        val note = if (session.confirmed) "本次由你手动核对型号。请再次确认卡口和机身标记。\n\n" else ""
-        AlertDialog.Builder(this)
-            .setTitle("确认写入真机？")
-            .setMessage("$model\n\n${note}写入会更换设备中的固件。版本不符或中途断电可能导致设备无法启动。请保持供电，不要拔线。")
+        if (showingPractice || swDryRun.isChecked) return
+        val review = session.reviewWrite(permitted(device)) ?: return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(review.title)
+            .setMessage(review.message)
             .setNegativeButton("取消", null)
-            .setPositiveButton("确认写入真机") { _, _ ->
+            .setPositiveButton(review.action) { _, _ ->
                 if (session.device !== device || session.firmware !== file || swDryRun.isChecked ||
-                    showingPractice || !session.safety(false, permitted(device)).allowed) {
+                    showingPractice || session.reviewWrite(permitted(device)) != review) {
                     tvStage.text = "设备或固件已经变化，请重新核对。"
                     refreshUiState()
                 } else {
                     startFlashing()
                 }
-            }.show()
+            }.create()
+        if (review.conflict) {
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(COLOR_BAD)
+            }
+        }
+        dialog.show()
     }
 
     private fun loadBundledArchive() {
@@ -948,7 +953,7 @@ class MainActivity : AppCompatActivity() {
             else -> safety.message
         }
         tvSafetyBanner.setTextColor(when {
-            attempt?.stopped == true || fw?.valid == false -> COLOR_BAD
+            attempt?.stopped == true || fw?.valid == false || (attempt == null && safety.conflict) -> COLOR_BAD
             swDryRun.isChecked -> COLOR_ACCENT
             safety.allowed -> COLOR_OK
             else -> COLOR_WARN
@@ -957,6 +962,11 @@ class MainActivity : AppCompatActivity() {
         practiceTab.isEnabled = !busy
         offlineButton.isEnabled = !busy
         cbManualConfirm.isChecked = session.confirmed
+        cbManualConfirm.text = if (safety.conflict) {
+            "我已对照机身核实这两个型号和版本，确认所选固件适用。"
+        } else {
+            "我已亲自核对机身、卡口和版本标记，确认所选文件匹配。"
+        }
         cbManualConfirm.visibility = if (!busy && safety.manual) View.VISIBLE else View.GONE
         btnScanUsb.isEnabled = hasUsbHost && !busy && !swDryRun.isChecked
         btnPickFw.isEnabled = !busy
@@ -965,7 +975,11 @@ class MainActivity : AppCompatActivity() {
         swVerify.isEnabled = !busy && fw?.protocol != "G3" && !swDryRun.isChecked
         swVerify.visibility = if (fw != null && fw.protocol != "G3" && !swDryRun.isChecked) View.VISIBLE else View.GONE
         swDryRun.isEnabled = !busy
-        btnFlash.text = if (swDryRun.isChecked) "开始模拟刷写" else "核对并写入真机…"
+        btnFlash.text = when {
+            swDryRun.isChecked -> "开始模拟刷写"
+            safety.conflict -> "再次核对型号…"
+            else -> "核对并写入真机…"
+        }
         btnFlash.isEnabled = !busy && safety.allowed
         btnFlash.alpha = if (btnFlash.isEnabled) 1f else 0.45f
         btnCancel.isEnabled = attempt?.canStop == true

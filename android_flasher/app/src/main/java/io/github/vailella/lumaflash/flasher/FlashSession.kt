@@ -46,9 +46,18 @@ internal class FlashSession(
     class Scan(val id: Int, val candidate: GodoxUsbDeviceInfo) {
         @Volatile var obsolete = false
     }
-    data class Safety(val message: String, val allowed: Boolean = false, val manual: Boolean = false)
+    data class Safety(
+        val message: String, val allowed: Boolean = false, val manual: Boolean = false,
+        val conflict: Boolean = false
+    )
+
+    data class WriteReview(
+        val title: String, val message: String, val action: String,
+        val conflict: Boolean, private val revision: Long
+    )
 
     private var nextId = 0
+    private var reviewRevision = 0L
     var scan: Scan? = null
         private set
     var device: GodoxUsbDeviceInfo? = null
@@ -65,6 +74,7 @@ internal class FlashSession(
 
     fun beginImport() {
         check(active == null && !importing)
+        reviewRevision++
         firmware = null
         confirmed = false
         importing = true
@@ -78,7 +88,9 @@ internal class FlashSession(
     }
 
     fun confirm(checked: Boolean) {
-        confirmed = checked && active == null && !importing && device != null && firmware?.valid == true
+        val next = checked && active == null && !importing && device != null && firmware?.valid == true
+        if (next != confirmed) reviewRevision++
+        confirmed = next
     }
 
     fun beginScan(devices: List<GodoxUsbDeviceInfo>): Scan? {
@@ -92,6 +104,7 @@ internal class FlashSession(
     }
 
     private fun invalidate() {
+        reviewRevision++
         scan?.obsolete = true
         scan = null
         device = null
@@ -104,7 +117,7 @@ internal class FlashSession(
         invalidate()
         if (result == null || !permitted || result.identity != live || result.identity != ticket.candidate.identity ||
             result.protocol != ticket.candidate.protocol || GodoxUsbCatalog.protocol(result.vid, result.pid) != result.protocol ||
-            result.g3V2 && result.g3DeviceId.isBlank()) return false
+            result.g3V2 && !result.g3DeviceId.safeDisplayText()) return false
         device = result
         return true
     }
@@ -114,6 +127,39 @@ internal class FlashSession(
         active?.takeUnless { it.dryRun }?.stop(detached = true)
         invalidate()
         return true
+    }
+
+    /** Keep the device report separate from the selected target and the actual file. */
+    private fun modelComparison(dev: GodoxUsbDeviceInfo, fw: FirmwareProbe.FirmwareInfo) = buildString {
+        val reported = dev.g3DeviceId.takeIf { dev.g3V2 && it.safeDisplayText() }
+        val embedded = fw.g3ContainerName.takeIf { fw.g3IsV2Container && it.safeDisplayText() }
+        val selected = fw.target?.choiceLabel() ?: when {
+            embedded != null -> embedded + "（文件内标注）"
+            fw.modelHint.safeDisplayText() -> fw.modelHint + "（根据文件名推测）"
+            else -> "无法识别，请核对文件来源"
+        }
+        append("设备型号　").append(reported ?: "设备未报告，请查看机身")
+        append("\n固件型号　").append(selected)
+        if (fw.target != null && embedded != null) append("\n文件内标注　").append(embedded)
+        append("\n所选文件　").append(fw.filename)
+    }
+
+    fun reviewWrite(permitted: Boolean): WriteReview? {
+        val dev = device ?: return null
+        val fw = firmware ?: return null
+        val check = safety(false, permitted)
+        if (!check.allowed || active != null || scan != null) return null
+        val warning = when {
+            check.conflict -> "设备报告的型号和所选固件无法匹配。选错可能导致设备无法启动。不确定时请取消，重新选择固件。"
+            check.manual -> "请再次核对机身型号、卡口和版本标记。选错可能导致设备无法启动。"
+            else -> "写入会更换设备中的固件。"
+        }
+        return WriteReview(
+            if (check.conflict) "型号不一致，请再次核对" else "确认写入真机？",
+            modelComparison(dev, fw) + "\n\n" + warning + "\n\n写入期间请保持供电，不要拔线。",
+            if (check.conflict) "仍要写入真机" else "确认写入真机",
+            check.conflict, reviewRevision
+        )
     }
 
     fun safety(dryRun: Boolean, permitted: Boolean): Safety {
@@ -140,7 +186,11 @@ internal class FlashSession(
             "G3" -> {
                 if (dev.g3V2) {
                     if (!FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
-                        return Safety("设备上报「${dev.g3DeviceId}」，与所选版本不能自动匹配。可手动选版刷写。", confirmed, manual = true)
+                        return Safety(
+                            "型号无法自动匹配\n" + modelComparison(dev, fw) +
+                                "\n请核对机身、卡口和版本标记。不确定时请重新选择固件。",
+                            allowed = confirmed, manual = true, conflict = true
+                        )
                     }
                     // A ZIP checksum alone cannot bind a bare ARM image to the selected model.
                     if (recovery == null && fw.target?.catalogMatched != false && ((!fw.fromZip && fw.target == null) || fw.g3IsV2Container)) {
@@ -175,6 +225,7 @@ internal class FlashSession(
             rescanPending = true
         }
         val manual = confirmed
+        reviewRevision++
         confirmed = false
         return FlashAttempt(requireNotNull(firmware), if (dryRun) null else requireNotNull(device),
             recovery, manual, persistRecovery).also { active = it }

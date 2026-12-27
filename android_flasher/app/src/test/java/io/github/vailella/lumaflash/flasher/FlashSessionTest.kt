@@ -184,6 +184,90 @@ class FlashSessionTest {
         assertTrue(session.safety(false, true).allowed)
     }
 
+    @Test fun modelConflictKeepsBothNamesVisibleEvenAfterManualConfirmation() {
+        val other = g3.copy(g3DeviceId = "iT32R")
+        for (fw in listOf(raw, v2)) {
+            connect(other)
+            load(fw)
+            val blocked = session.safety(false, true)
+            assertTrue(blocked.conflict && blocked.manual && !blocked.allowed)
+            assertNull(session.reviewWrite(true))
+            assertNull(session.beginFlash(false, other.identity, true))
+            session.confirm(true)
+            val checked = session.safety(false, true)
+            assertTrue(checked.allowed && checked.conflict && checked.manual)
+            val review = requireNotNull(session.reviewWrite(true))
+            assertTrue(review.conflict)
+            assertTrue(review.title.contains("核对"))
+            assertTrue(review.action.contains("仍要"))
+            for (text in listOf(blocked.message, checked.message, review.message)) {
+                assertTrue(text.contains("设备型号　iT32R\n"))
+                assertTrue(text.contains("固件型号　iT32"))
+                assertTrue(text.contains(raw.filename))
+            }
+            assertTrue(review.message.contains(if (fw.g3IsV2Container) "文件内标注" else "根据文件名推测"))
+            assertNull(session.reviewWrite(false))
+            val attempt = requireNotNull(session.beginFlash(false, other.identity, true))
+            assertTrue(attempt.manual)
+            assertNull(session.reviewWrite(true))
+            session.finish(attempt)
+        }
+    }
+
+    @Test fun neitherRenameNorReleaseLabelHidesEmbeddedModel() {
+        val renamed = v2.copy(filename = "iT32R_V1.18.bin")
+        connect(g3.copy(g3DeviceId = "iT32R"))
+        load(renamed)
+        session.confirm(true)
+        val review = requireNotNull(session.reviewWrite(true))
+        assertTrue(review.conflict)
+        assertTrue(review.message.contains("设备型号　iT32R"))
+        assertTrue(review.message.contains("固件型号　iT32_V1.18.bin"))
+        assertTrue(review.message.contains("所选文件　iT32R_V1.18.bin"))
+        val target = ReleaseTarget("test", "ad200a", "AD200 Pro (VerA)", "V1.0", "G3", "", true)
+        load(renamed.copy(target = target, checksumVerified = true))
+        session.confirm(true)
+        val details = requireNotNull(session.reviewWrite(true)).message
+        assertTrue(details.contains("AD200 Pro"))
+        assertTrue(details.contains("有 Version A 贴纸"))
+        assertTrue(details.contains("文件内标注　iT32_V1.18.bin"))
+    }
+
+    @Test fun matchedAndUnreportedModelsHaveDifferentPromptsAndStaleReviewsExpire() {
+        connect(g3)
+        load(v2)
+        val original = requireNotNull(session.reviewWrite(true))
+        assertFalse(original.conflict || session.safety(false, true).manual)
+        assertEquals("确认写入真机", original.action)
+        assertTrue(original.message.contains("设备型号　iT32\n"))
+        assertEquals(original, session.reviewWrite(true))
+        connect(g3)
+        assertNotEquals(original, session.reviewWrite(true))
+        val fresh = requireNotNull(session.reviewWrite(true))
+        load(v2)
+        assertNotEquals(fresh, session.reviewWrite(true))
+        assertTrue(session.detach(g3.identity))
+        assertNull(session.reviewWrite(true))
+        connect(legacy)
+        for ((id, model, marker) in listOf(
+            Triple("ad200", "AD200 Pro", "没有 Version A 贴纸"),
+            Triple("x2ts_v1", "X2T-S", "无 Z01")
+        )) {
+            val target = ReleaseTarget("test", id, model, "V1.0", "G3", "", true)
+            load(raw.copy(target = target, checksumVerified = true))
+            assertNull(session.reviewWrite(true))
+            session.confirm(true)
+            val manual = requireNotNull(session.reviewWrite(true))
+            assertFalse(manual.conflict)
+            assertTrue(manual.message.contains("设备未报告"))
+            assertTrue(manual.message.contains(model) && manual.message.contains(marker))
+            session.confirm(false)
+            assertNull(session.reviewWrite(true))
+            session.confirm(true)
+            assertNotEquals(manual, session.reviewWrite(true))
+        }
+    }
+
     @Test fun cancellationIsTerminalAndNeverTurnsIntoSuccess() {
         connect(g1)
         load(fri)
