@@ -649,7 +649,13 @@ class Workflows(unittest.TestCase):
                     self.assertEqual(restored["led_cct"], expected)
                     self.assertEqual((restored["tx_count"], restored["flash_count"]), (0, 0))
                 if did == "ad300":
-                    self.assertNotIn("toggle_led_flash_mode", restored["supported_actions"])
+                    self.assertIn("toggle_led_flash_mode", restored["supported_actions"])
+                    armed = act("lamp", "toggle_led_flash_mode", {"enabled": True})
+                    self.assertFalse(armed["frames"])
+                    self.assertEqual((armed["node"]["led_live_dim"], armed["node"]["led_cct"]), (0, 6000))
+                    disabled = self.studio.update_node_config(
+                        "lamp", {"options": {"led_flash_mode": False}})["node"]
+                    self.assertNotIn("toggle_led_flash_mode", disabled["supported_actions"])
                     with self.assertRaises(SimError):
                         act("lamp", "led_control", {"on": False, "cct": 3300, "flash_mode": True})
                     unchanged = self.studio.update_node_config("lamp", {})["node"]

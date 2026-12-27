@@ -359,8 +359,12 @@ class BaseSimNode:
         self.led_live_dim: int | None = 0
         self.led_pulse_count: int = 0
         self.led_pulse_ts: int = 0
-        self.led_pulse_ms: int = 260
+        # The local programs count lamp service calls. Their elapsed
+        # time and emitted light require an instrumented head.
+        self.led_pulse_ms: int | None = None if self.device_id in catalog.LOCAL_PULSE else 260
+        self.led_pulse_ticks = 16 if self.device_id in catalog.LOCAL_PULSE else None
         self.led_last_restore_dim: int = 0
+        self.led_last_restore_slot: int | None = None
         self._local_lamp = None
         self._sync_lamp_role()
         self._sync_led_live_dim()
@@ -557,18 +561,21 @@ class BaseSimNode:
                 self._retained_lamp_level = self._local_lamp_step
 
     def _trigger_led_pulse(self, level=None) -> dict[str, Any]:
-        """在常亮灯闪光模式下记录一次拍摄曝光恢复脉冲（0% -> led_saved_dim -> 0%）。"""
+        """记录释放时的设定值和本机档位。亮度请求不代表灯头实际光量。"""
         now_ms = round(time.time() * 1000)
         restore_dim = max(1, min(100, int(level or self.led_saved_dim or self.led_dim or 80)))
         self.led_pulse_count += 1
         self.led_pulse_ts = now_ms
         self.led_last_restore_dim = restore_dim
+        self.led_last_restore_slot = self._modeling_level_slot() if level is None else None
         self._sync_led_live_dim()
         return {
             "led_pulse_count": self.led_pulse_count,
             "led_pulse_ts": self.led_pulse_ts,
             "led_pulse_ms": self.led_pulse_ms,
+            "led_pulse_ticks": self.led_pulse_ticks,
             "led_last_restore_dim": self.led_last_restore_dim,
+            "led_last_restore_slot": self.led_last_restore_slot,
         }
 
     def _build_tagged_tx_burst(
@@ -726,12 +733,12 @@ class BaseSimNode:
                 if enabled:
                     self.led_dim = self.led_saved_dim = self._retained_lamp_level
             elif self.modeling_lamp:
-                self._retained_lamp_level = self.led_dim
+                self._retained_lamp_level = self.led_saved_dim if self.led_flash_mode else self.led_dim
         elif self.device_id in modeling.RESTORE_DIM:
             if enabled and not self.modeling_lamp and self._retained_lamp_level is not None:
                 self.led_dim = self.led_saved_dim = self._retained_lamp_level
             elif not enabled and self.modeling_lamp:
-                self._retained_lamp_level = self.led_dim
+                self._retained_lamp_level = self.led_saved_dim if self.led_flash_mode else self.led_dim
         if enabled and not self.modeling_lamp:
             self._lamp_mode = self._saved_lamp_mode
         self.modeling_lamp = enabled
@@ -823,6 +830,12 @@ class BaseSimNode:
         tx_burst: list[dict[str, Any]] = []
         emitted_hex: list[str] = []
         if want_fm:
+            if self.device_id in catalog.STUDIO_KEY and not self.led_flash_mode:
+                # The OFF and immediate ON selection ends with a live
+                # switch. Three-step heads restart their local cycle at 1.
+                self._set_local_lamp(True)
+                if self.device_id in modeling.THREE:
+                    self.led_dim = 10
             if self.led_dim > 0:
                 self.led_saved_dim = max(1, min(100, int(self.led_dim)))
             self.led_flash_mode = True
@@ -838,6 +851,8 @@ class BaseSimNode:
                 tx_burst.extend(self._build_tagged_tx_burst(p_mode, kind="prop"))
                 emitted_hex.append(p_mode.hex().upper())
         else:
+            if self.device_id in catalog.STUDIO_KEY and self.led_flash_mode:
+                self._set_local_lamp(False)
             self.led_flash_mode = False
             restore_dim = max(1, min(100, int(self.led_saved_dim or self.led_dim or 80)))
             self.led_dim = restore_dim
@@ -1618,6 +1633,7 @@ class BaseSimNode:
                     "led_pulse_count": self.led_pulse_count,
                     "led_pulse_ts": self.led_pulse_ts,
                     "led_pulse_ms": self.led_pulse_ms,
+                    "led_pulse_ticks": self.led_pulse_ticks,
                     "payloads_hex": emitted_hex,
                     "frames_emitted": len(tx_burst),
                 })
@@ -1712,6 +1728,7 @@ class BaseSimNode:
                     "led_pulse_count": self.led_pulse_count,
                     "led_pulse_ts": self.led_pulse_ts,
                     "led_pulse_ms": self.led_pulse_ms,
+                    "led_pulse_ticks": self.led_pulse_ticks,
                     "payloads_hex": emitted_hex,
                     "frames_emitted": len(tx_burst),
                 })
@@ -2010,6 +2027,8 @@ class BaseSimNode:
                 if act not in self.supported_actions():
                     raise ValueError("当前角色没有已核对的造型灯开关")
                 self._set_local_lamp(p.get("enabled", not self.modeling_lamp))
+                if not self.modeling_lamp and self.device_id in catalog.STUDIO_KEY and self.led_flash_mode:
+                    self._apply_led_flash_mode(False, self.group)
                 self._save_light("ALL", switch=True)
                 self._sync_led_live_dim()
                 result["modeling_lamp"] = self.modeling_lamp
@@ -2071,6 +2090,7 @@ class BaseSimNode:
                 self.led_pulse_count = 0
                 self.led_pulse_ts = 0
                 self.led_last_restore_dim = 0
+                self.led_last_restore_slot = None
                 self._sync_led_live_dim()
                 self.last_event = None
                 self.refresh_sync()
@@ -2231,7 +2251,8 @@ class BaseSimNode:
                             return {"effect": "none", "reason": "本组未启用造型灯闪光", "detail": detail}
                         restore = max(1, min(100, pval))
                         self.led_saved_dim = restore
-                        self.led_last_restore_dim = restore
+                        if self.device_id not in catalog.LOCAL_PULSE:
+                            self.led_last_restore_dim = restore
                         self.led_dim = 0
                         self._sync_led_live_dim()
                         effect = "model_lamp"
@@ -2388,7 +2409,9 @@ class BaseSimNode:
                     "led_pulse_count": self.led_pulse_count,
                     "led_pulse_ts": self.led_pulse_ts,
                     "led_pulse_ms": self.led_pulse_ms,
+                    "led_pulse_ticks": self.led_pulse_ticks,
                     "led_last_restore_dim": self.led_last_restore_dim,
+                    "led_last_restore_slot": self.led_last_restore_slot,
                     "has_bluetooth": bool(self.profile.get("has_bluetooth")),
                     "standalone_lights": self.build_caps["standalone_lights"],
                     "light_draft": deepcopy(self.light_draft),
@@ -2559,7 +2582,9 @@ class BaseSimNode:
                 "led_pulse_count": self.led_pulse_count,
                 "led_pulse_ts": self.led_pulse_ts,
                 "led_pulse_ms": self.led_pulse_ms,
+                "led_pulse_ticks": self.led_pulse_ticks,
                 "led_last_restore_dim": self.led_last_restore_dim,
+                "led_last_restore_slot": self.led_last_restore_slot,
                 "has_bluetooth": bool(self.profile.get("has_bluetooth")),
                 "standalone_lights": self.build_caps["standalone_lights"],
                 "light_draft": deepcopy(self.light_draft),

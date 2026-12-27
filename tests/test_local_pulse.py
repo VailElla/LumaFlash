@@ -4,6 +4,7 @@ import unittest
 import test_model_workflows as first
 import feature_catalog as c
 from studio.sim.manager import SimError
+from studio.sim import modeling
 
 
 class LocalPulse(unittest.TestCase):
@@ -23,13 +24,21 @@ class LocalPulse(unittest.TestCase):
         self.assertIn("toggle_led_flash_mode", initial["supported_actions"])
         self.assertFalse(initial["led_flash_mode"])
         armed = act("lamp", "toggle_led_flash_mode", {"enabled": True})
-        self.assertFalse(armed["frames"] or armed["node"]["modeling_lamp"])
+        self.assertFalse(armed["frames"])
+        self.assertEqual(armed["node"]["modeling_lamp"], did in c.STUDIO_KEY)
         self.assertTrue(armed["node"]["led_flash_mode"])
+        self.assertEqual(armed["node"]["led_pulse_ticks"], 16)
+        self.assertIsNone(armed["node"]["led_pulse_ms"])
+        if did in c.STUDIO_KEY:
+            if did in modeling.THREE:
+                self.assertEqual(armed["node"]["led_target_slot"], 1)
+            self.shoot("send_raw", hex="A90AD300")
         self.assertEqual(self.shoot()["led_pulse_count"], 0)
         self.shoot("send_raw", hex="A90AD301")
         got = self.shoot("send_raw", hex="A90AD12D")
         self.assertEqual((got["modeling_lamp"], got["led_saved_dim"], got["led_live_dim"]),
                          (True, 45, 0))
+        self.assertEqual(got["led_target_slot"], modeling.slot(did, 45))
         count = 0
         for action in ("test_fire", "shutter_fire"):
             for ready, protected in ((False, False), (True, True), (True, False)):
@@ -39,11 +48,19 @@ class LocalPulse(unittest.TestCase):
                 self.assertEqual((out["led_pulse_count"], out["led_live_dim"]), (count, 0))
                 if count:
                     self.assertEqual(out["led_last_restore_dim"], 45)
+                    self.assertEqual(out["led_last_restore_slot"], modeling.slot(did, 45))
+        changed = self.shoot("send_raw", hex="A90AD155")
+        self.assertEqual(changed["led_last_restore_slot"], modeling.slot(did, 45))
+        self.assertEqual(changed["led_target_slot"], modeling.slot(did, 85))
         self.assertTrue(self.shoot("send_raw", hex="A90BD300")["modeling_lamp"])
         self.assertFalse(self.shoot("send_raw", hex="A90AD300")["modeling_lamp"])
         self.assertEqual(self.shoot()["led_pulse_count"], count)
         off = act("lamp", "reboot_node")["node"]
         self.assertFalse(off["led_flash_mode"])
+        # Restart clears the switch. The Studio session keeps the
+        # recorded events and their actual digital settings until reset.
+        self.assertEqual(off["led_last_restore_slot"], modeling.slot(did, 45))
+        self.assertEqual(off["led_pulse_count"], count)
         for packet in ("A90AD301", "A90AD602"):
             self.assertFalse(self.shoot("send_raw", hex=packet)["led_flash_mode"])
         self.assertFalse(self.shoot("led_control", group="A", flash_mode=True)["led_flash_mode"])
@@ -53,6 +70,7 @@ class LocalPulse(unittest.TestCase):
         self.assertNotIn("toggle_led_flash_mode", disabled["supported_actions"])
         with self.assertRaises(SimError):
             act("lamp", "toggle_led_flash_mode", {"enabled": True})
+        self.assertIsNone(act("lamp", "reset")["node"]["led_last_restore_slot"])
 
     def test_release(self):
         for did in sorted(c.LOCAL_PULSE):

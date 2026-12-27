@@ -73,7 +73,7 @@ from feature_catalog import panel_base_options  # noqa: E402
 import native_ttl_rx  # noqa: E402
 from families import studio_direct  # noqa: E402
 
-from families import ad100_panel  # noqa: E402
+from families import ad100_panel, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad100",
@@ -3835,7 +3835,7 @@ def verify_id0(patched: bytes, key: int) -> list[tuple[bool, str]]:
     return results
 
 
-_PANEL = ad100_panel.SECTION
+_PANEL = studio_lamp.section(DEVICE, ad100_panel.SECTION)
 DEVICE["out_size"] = IMAGE_SIZE + _PANEL.size
 DEVICE["notes"] += " C.Fn 第 3 页新增独立 TTL 接收项。初始自动接收。"
 DEVICE["usage"]["tip"] = DEVICE["usage"].get("tip", "") + " 在 TTL 中选择 AUT 或 STD，仅标准只用 B9 读数。"
