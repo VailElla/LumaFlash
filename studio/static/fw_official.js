@@ -39,7 +39,7 @@ const officialFirmware = (() => {
     return [...candidates].sort((a,b) => score(a) - score(b))[0];
   }
 
-  function choices(rows, add, choose) {
+  function choices(rows, add, choose, region) {
     const mounts = new Set(rows.map(r => r.mount));
     for (const mount of mounts) {
       const matching = rows.filter(r => r.mount === mount);
@@ -48,6 +48,7 @@ const officialFirmware = (() => {
       const quick = add(row, [row.family, mount, "自动优选"].filter(Boolean).join(" · "),
         "检查已连接设备。未连接时仅建议版本，请核对机身标记。");
       quick.onclick = () => choose(matching);
+      region.append(quick);
     }
   }
 

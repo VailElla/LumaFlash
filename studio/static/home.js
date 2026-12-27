@@ -178,6 +178,7 @@ function versionHint(family, row) {
 
 function list() {
   versionHint(state.family);
+  $("boardChoices").replaceChildren();
   const query = $("query").value;
   const groups = new Map();
   for (const row of state.models) {
@@ -205,7 +206,7 @@ function list() {
   for (const [family, rows] of groups) {
     count += rows.length;
     if (state.family) {
-      officialFirmware.choices(rows, add, chooseBoard);
+      officialFirmware.choices(rows, add, chooseBoard, $("boardChoices"));
       rows.sort((a,b) => a.mount.localeCompare(b.mount) || a.board.localeCompare(b.board));
       for (const row of rows) {
         const item = add(row, row.name, describe(row));

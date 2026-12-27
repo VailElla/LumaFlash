@@ -18,9 +18,8 @@ const buttons = [];
 const groups = [];
 feed.choices(rows, (_, title) => {
   const button = {title};
-  buttons.push(button);
   return button;
-}, group => groups.push(group));
+}, group => groups.push(group), {append: button => buttons.push(button)});
 buttons.forEach(b => b.onclick());
 assert.equal(groups.length, 2);
 assert.ok(groups[0].every(r => r.mount === "C"));
