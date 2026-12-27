@@ -1,6 +1,6 @@
 # 刷写固件和模拟引闪
 
-[桌面刷写器 2026.12.27.6](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
+[桌面刷写器 2026.12.27.7](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.7) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.7/LumaFlash-2026.12.27.7-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.7/LumaFlash-2026.12.27.7-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
 
 下载后先核对发布页上的校验值。macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。安卓请选择发布页中的签名安装包。若系统拦截安装，请先核对来源和设备管理规定。更新包仅含改动，不能当作应用安装。
 
@@ -10,7 +10,7 @@ macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无�
 
 ## 先试试模拟引闪
 
-桌面版 2026.12.27.6 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
+桌面版 2026.12.27.7 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
 
 1. 点 **模拟试闪**。示例影棚中 A 组 AD200 Pro 应显示 1/16，B 组 AD100 Pro 应显示 1/32。把 B 组关闭，再试一次。
 2. 点 **添加灯或接收器**，展开任意设备即可换型号、模拟固件、频道、无线 ID 和接收组。可重复选择同款，最多 32 台。把其中一台改到频道 2，观察哪些灯仍然响应。
@@ -45,7 +45,11 @@ AD100 Pro 可另看 OLED 帧缓冲，AD200 Pro 可看段码矩阵，X3 C 可看�
 
 ## 准备固件
 
-桌面选择型号后默认显示 **已有完整固件**。例如选择 iT30 Pro S，点 **选择完整固件并校验**，选择对应的 iT30ProS_V1.07.bin 或已核验的完整增强固件。校验通过后自动进入 **连接与刷写**，可先点 **模拟刷写**。若要从设备原版制作增强固件，先切换到 **制作增强固件**，再选制作方式。
+桌面版 2026.12.27.7 先按 **机顶闪、独立闪光灯、引闪器、接收器** 筛选，再选型号和卡口、板型。可以搜索 `X2T S Z01`、`iT30 Pro S` 等组合。点 **返回型号列表** 会保留筛选条件。
+
+点 **一键准备固件** 即可使用随附更新包。程序优先检查本机缓存和登记路径，缺少时从设备官网或指定基线的作者发布页下载。下载只涉及所选版本，输入和生成结果都按 SHA-256 核对。校验通过后自动进入 **连接与刷写**，可先点 **模拟刷写**。真机写入仍需单独确认。
+
+公开下载源目前缺少 AD100 Pro II、AD600BM 新板、V860II-N 新板的登记文件。X3 Pro N 官网同名文件与登记摘要不符，普通版和联动版均会停止。请勿用相近版本替代。保留 **已有完整固件** 和 **制作增强固件** 两个手动入口。未附带更新包的源码环境默认显示完整固件入口。
 
 Android 可从 **联网选择设备** 或 **用随附更新包制作** 进入目录，按机身标记搜索。两端都在本机处理你提供的文件。
 

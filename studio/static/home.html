@@ -45,18 +45,25 @@
       <div class="card work">
         <section id="step1">
           <label class="search" for="query"><svg><use href="#search"/></svg>
-            <input id="query" type="search" autocomplete="off" placeholder="输入型号，例如 AD200 Pro 或 X3 Pro" aria-label="按机身型号搜索">
+            <input id="query" type="search" autocomplete="off" placeholder="搜索型号、卡口或板型，例如 X2T S Z01" aria-label="搜索型号、卡口或板型">
           </label>
           <div class="filter" id="categories" role="group" aria-label="按设备类型筛选">
-            <button aria-pressed="true">全部</button><button aria-pressed="false">闪光灯</button>
+            <button aria-pressed="true">全部</button><button aria-pressed="false">机顶闪</button><button aria-pressed="false">独立闪光灯</button>
             <button aria-pressed="false">引闪器</button><button aria-pressed="false">接收器</button>
           </div>
+          <button class="link" id="families" hidden><svg><use href="#back"/></svg>返回型号列表</button>
           <p class="small" id="count" role="status">正在读取设备目录…</p>
           <div id="results" aria-label="设备型号"></div>
           <button id="retryLoad" class="secondary" hidden>重新读取</button>
         </section>
 
         <section id="step2" hidden>
+          <div id="automatic" class="file-box" hidden>
+            <h2>自动准备增强固件</h2>
+            <p id="autoTip">优先使用本机资源，缺少时联网下载并校验。准备完成后可先模拟刷写，不会自动写入设备。</p>
+            <button id="auto" class="primary">一键准备固件</button>
+            <button id="autoPanel" class="secondary" hidden>准备 LumaSync 联动试用版</button>
+          </div>
           <div id="sourceKind" class="filter" role="group" aria-label="准备方式">
             <button id="file" aria-pressed="true">已有完整固件</button>
             <button id="make" aria-pressed="false">制作增强固件</button>
@@ -172,7 +179,7 @@
       <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
     </template>
   </section>
-  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.6</p>
+  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.7</p>
 </main>
 <dialog id="confirm">
   <h2>确认写入这台设备？</h2>

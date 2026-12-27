@@ -336,8 +336,50 @@ async function main() {
   if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 
   if (advanced.searchParams.get("view") === "home") {
-    await waitFor('设备目录已加载', 'document.querySelector("[data-device=it30pros]")');
+    await waitFor('设备目录已加载', 'document.querySelector("[data-family]")');
+    check('一级型号唯一，二级覆盖全部硬件版本', await evalJs(`(() => {
+      const families = buttons("results").map(b => b.dataset.family);
+      const ids = [];
+      for (const family of families) {
+        buttons("results").find(b => b.dataset.family === family).click();
+        ids.push(...buttons("results").map(b => b.dataset.device));
+        $("families").click();
+      }
+      return families.length === 40 && new Set(families).size === families.length &&
+        ids.length === state.models.length && state.models.every(m => ids.includes(m.id)) && !state.target;
+    })()`));
+    check('类别、卡口、板型联合搜索与返回', await evalJs(`(() => {
+      const category = name => buttons("categories").find(b => b.textContent === name).click();
+      const search = value => { $("query").value = value; $("query").oninput(); };
+      category("机顶闪");
+      search("AD200");
+      if (buttons("results").length) return false;
+      category("独立闪光灯");
+      if (!buttons("results").some(b => b.dataset.family === "AD200 Pro")) return false;
+      category("引闪器");
+      search("X2T S Z01");
+      buttons("results")[0].click();
+      if (buttons("results").length !== 1 || buttons("results")[0].dataset.device !== "x2ts") return false;
+      $("families").click();
+      if ($("query").value !== "X2T S Z01" || state.role !== "引闪器") return false;
+      category("全部");
+      search("iT30 Pro S");
+      buttons("results")[0].click();
+      return buttons("results").length === 1 && buttons("results")[0].dataset.device === "it30pros";
+    })()`));
     await evalJs('document.querySelector("[data-device=it30pros]").click()');
+    if (await evalJs('!$("automatic").hidden')) {
+      check('默认提供自动准备，不自动写入', await evalJs('state.mode === "auto" && !state.file && $("auto").offsetHeight > 0'));
+      if (opts.all) {
+        await evalJs('$("auto").click()');
+        await waitFor('自动准备完成', '!state.busy && state.file && !$("step3").hidden');
+        await evalJs('$("rehearse").click()');
+        await waitFor('虚拟设备刷写通过', '!state.busy && $("message").textContent.includes("模拟刷写通过")');
+        await evalJs('$("changeFile").click()');
+        check('重选固件清除旧令牌', await evalJs('!state.file && !state.connection && !state.target.panel'));
+      }
+      await evalJs('$("file").click()');
+    }
     check('完整固件入口及下一步在首屏', await evalJs(`(() => {
       const button = document.querySelector('#choose');
       const rect = button.getBoundingClientRect();
