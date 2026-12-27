@@ -17,7 +17,8 @@ from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STUDIO_DIR = os.path.dirname(HERE)
-REPO_ROOT = os.path.dirname(STUDIO_DIR)
+# Frozen apps import sim as a top-level package alongside devices/.
+REPO_ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(STUDIO_DIR)
 KEYPATCH_DIR = os.path.join(REPO_ROOT, "keypatch")
 
 if KEYPATCH_DIR not in sys.path:
