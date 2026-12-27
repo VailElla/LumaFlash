@@ -43,9 +43,10 @@
     </ol>
     <div class="columns">
       <div class="card work">
+        <p class="notice" id="modelWarning" hidden></p>
         <section id="step1">
           <label class="search" for="query"><svg><use href="#search"/></svg>
-            <input id="query" type="search" autocomplete="off" placeholder="搜索型号、卡口或板型，例如 X2T S Z01" aria-label="搜索型号、卡口或板型">
+            <input id="query" type="search" autocomplete="off" placeholder="搜索型号、卡口或板型" aria-label="搜索型号、卡口或板型">
           </label>
           <div class="filter" id="categories" role="group" aria-label="按设备类型筛选">
             <button aria-pressed="true">全部</button><button aria-pressed="false">机顶闪</button><button aria-pressed="false">独立闪光灯</button>
@@ -123,17 +124,6 @@
           <details id="details" hidden><summary>查看详细信息</summary><p id="detail"></p></details>
         </div>
       </div>
-      <aside>
-        <div class="illustration">
-          <div id="art"><img src="/static/lights.svg" alt="" width="420" height="254"></div>
-          <div class="aside-copy" id="selection">
-            <h2 id="selectedName">同名设备也可能有不同版本</h2>
-            <p id="selectedInfo">例如 AD200 Pro 要看机身上有没有 Version A 贴纸，X2T 要核对 Z01 标记。</p>
-            <p class="notice" id="modelWarning" hidden></p>
-          </div>
-        </div>
-        <button class="try" id="try"><svg><use href="#bolt"/></svg><span><b>没带设备？试试模拟引闪</b><small>调整组别、功率和频道，看看灯会不会亮。</small></span><svg><use href="#arrow"/></svg></button>
-      </aside>
     </div>
   </section>
 
