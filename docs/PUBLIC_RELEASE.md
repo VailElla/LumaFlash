@@ -1,10 +1,12 @@
 # Using a LumaFlash release
 
-[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest)
+[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest)
 
 The public ZIP contains **125 change files**, `manifest.json` and `SHA256SUMS`. The manifest can also carry an optional LumaSync change set for each of the five X3 Pro mounts. Every choice requires the matching local input. The archive contains no base firmware, external baselines or complete images. Do not send a ZIP or an `.lfp` file to a device.
 
 For X3 Pro, choose the matching mount, then **LumaSync 联动试用版** on the desktop or Android device. On desktop, select the edition before the preparation method. On Android, choose a source first. Earlier packages offer only the standard edition. The linked edition outputs panel events. Bluetooth forwarding and physical light response remain unverified. [Panel workflow](X3PRO-LUMASYNC.md)
+
+**X3 Pro N** accepts two verified V1.14 inputs in the desktop guide. Use automatic preparation or a local build with the dual-controller TTL trial unchecked to keep the shoe firmware intact. The N change sets in this ZIP and on Android require the 1,939,048-byte input and modify the shoe in both editions.
 
 ## Choose a local input
 
@@ -29,13 +31,13 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 Use Python 3.12 from the repository root. Place the four assets in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
-python scripts/public_release.py verify downloads/2026.12.27.3
+python scripts/public_release.py verify downloads/2026.12.28.1
 ```
 
 For the `ad100` target, replace the input path below with the matching file on your computer. The final path must be new and have the correct extension.
 
 ```sh
-python scripts/public_release.py apply downloads/2026.12.27.3/LumaFlash-2026.12.27.3.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
+python scripts/public_release.py apply downloads/2026.12.28.1/LumaFlash-2026.12.28.1.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
@@ -46,11 +48,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four distributable files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/2026.12.27.3
-python scripts/public_release.py verify .artifacts/public/2026.12.27.3 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/2026.12.28.1
+python scripts/public_release.py verify .artifacts/public/2026.12.28.1 --inputs .local/inputs
 ```
 
-Only the four files under `.artifacts/public/2026.12.27.3/` belong in a public release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
+Only the four files under `.artifacts/public/2026.12.28.1/` belong in a public release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

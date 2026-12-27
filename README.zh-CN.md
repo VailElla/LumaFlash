@@ -9,13 +9,13 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## 打开后怎么用
 
 [刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
 
-使用 X3 Pro 时，请先核对机身上的 C、S、N、F 或 O 标记。要试用常亮灯联动，在选定机身后点 **LumaSync 联动试用版**，再按提示提供匹配的本机文件。桌面和安卓均支持联网或随附更新包。普通版不发送联动操作。使用联动版时，请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待实测。
+使用 X3 Pro 时，请先核对机身上的 C、S、N、F 或 O 标记。要试用常亮灯联动，在选定机身后点 **LumaSync 联动试用版**，再按提示提供匹配的本机文件。N 卡口用桌面向导一键准备或本机制作，默认保留热靴。安卓的 N 卡口更新包会同时修改热靴。普通版不发送联动操作。使用联动版时，请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待实测。
 
 在桌面首页或 Android 应用选择 **模拟引闪**，无需连接设备即可练习分组、功率和频道。要更换设备固件，选择 **刷写固件**，按机身标记选版，准备文件后再连接设备。真机写入前会另行确认。
 

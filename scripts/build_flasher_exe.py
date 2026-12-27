@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.28"
+DESKTOP_VERSION = "2026.12.28.1"
 
 
 def _draw_icon_image(sz: int):
@@ -169,6 +169,21 @@ def main() -> int:
         if src.is_file():
             shutil.copy2(src, st_stage / extra_name)
 
+    if sys.platform == "win32":
+        # Firmware-backed practice runs out of process. Use this build's
+        # CPython host, with only the libraries shipped in this application.
+        host = Path(sys.base_prefix) / "python.exe"
+        runtime = BUILD_TMP / "stage" / "practice"
+        runtime.mkdir()
+        shutil.copyfile(host, runtime / "LumaFlashSim.exe")
+        (runtime / "LumaFlashSim._pth").write_text(
+            "base_library.zip\nstudio\nkeypatch\n.\n", encoding="ascii")
+        shutil.copyfile(REPO / "studio" / "practice_worker.py", st_stage / "practice_worker.py")
+        # Preserve the source layout used to locate the three display adapters.
+        (st_stage / "sim").mkdir()
+        for module in (REPO / "studio" / "sim").glob("*.py"):
+            shutil.copyfile(module, st_stage / "sim" / module.name)
+
     # 收集 ble_bridge 五品牌协议栈（Godox / 智云 / 斯丹德 / 爱图仕 Amaran / 影器 INKEE）
     bb_stage = BUILD_TMP / "stage" / "ble_bridge"
     bb_stage.mkdir(parents=True, exist_ok=True)
@@ -282,6 +297,11 @@ def main() -> int:
         for dylib in _find_macos_usb_dylibs():
             cmd += ["--add-binary", f"{dylib}{data_sep}."]
 
+    if sys.platform == "win32":
+        # Keep the one-file distribution but extract importable bytecode
+        # alongside its native libraries for the isolated CPython host.
+        cmd += ["--debug=noarchive", "--noupx", "--add-data", f"{runtime}{data_sep}."]
+
     if icon_path and icon_path.is_file():
         cmd += ["--icon", str(icon_path)]
     for mod in excludes:
@@ -305,7 +325,8 @@ def main() -> int:
             metadata = plistlib.loads(plist.read_bytes())
             metadata["CFBundleShortVersionString"] = ".".join(parts[:3])
             metadata["LSMinimumSystemVersion"] = "11.3"
-            metadata["CFBundleVersion"] = parts[-1]
+            # Keep the day when adding a same-day revision, e.g. 28 becomes 28.1.
+            metadata["CFBundleVersion"] = ".".join(parts[2:])
             metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version
             plist.write_bytes(plistlib.dumps(metadata))
             if shutil.which("codesign"):

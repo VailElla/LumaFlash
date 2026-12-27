@@ -1,8 +1,10 @@
 # 桌面刷写与手动选版
 
-[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28) · [查看使用步骤](../docs/USAGE.zh-CN.md)
+[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [查看使用步骤](../docs/USAGE.zh-CN.md)
 
 日常使用请从 **刷写固件** 开始。选型号和卡口、板型，点 **一键准备固件**。程序先查本机，AD100 Pro II RF433、AD600BM G3 和 V860II-N G3 缺少匹配文件时会从 OneDrive 公开分享下载并校验。也可选择本机制作、联网获取、随附更新包或已有文件。先模拟刷写，核对实物后点 **检查设备连接**。首页对能明确识别的错误板型停止操作，设备未报告完整型号时要求人工核对。详见[操作指南](../docs/USAGE.zh-CN.md)。
+
+X3 Pro N 的一键准备和本机制作可选普通版或联动版，默认保留对应的热靴固件。勾选「双芯片 TTL 试用」会修改热靴。本版公开差分包的 N 卡口只接受登记的 1,939,048 字节输入，两个版本均含热靴改动。
 
 ## 高级工具中的在线固件与手动选版
 
