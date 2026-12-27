@@ -17,7 +17,8 @@ struct Profile {
     u32 saved, record, pack, unlock, erase, program, lock, pages;
     u32 zoom, light, send, build, floor, key_index, chip, ttl_groups, thirds, supplement, mode;
     u32 bounce, shot, pin;
-    u16 mode_offset, repeat;
+    u8 mode_offset, repeat;
+    u16 battery;
 };
 #define P ((const struct Profile *)0x08018800)
 _Static_assert(sizeof(*P) <= 128, "Profile crosses first instruction");
@@ -368,6 +369,9 @@ void panel_menu(void) {
         return;
     }
     fill((volatile u8 *)P->frame, 1280, 0);
+    unsigned bars = B(P->ram - 0x3000 + P->battery);
+    char meter[] = {'B', 'A', 'T', '0' + bars, 0};
+    if (bars <= 4) text(7, 126, meter);
     unsigned value = S->editing == cur && IN_EDIT ? S->draft : flags();
     int row = 7;
     for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 4; idx++) {

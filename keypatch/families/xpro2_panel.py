@@ -209,6 +209,7 @@ def size(spec):
 
 
 def install(spec, patches, linear, floor, boost):
+    from .button_power import LEVEL
     from .trigger_cm0_m4 import _XPRO2_PRESET_LOAD_BL, _t_bl
     from .trigger_contact import XPRO2, shoe
     from .x3_scan import button_region
@@ -264,7 +265,7 @@ def install(spec, patches, linear, floor, boost):
         floor,
         key,
         3 if name in ("xpro2n", "xpro2s", "xpro2l") else 5,
-        ttl.stock_brand,
+        ttl.stock_brand | (LEVEL[name] << 16),
         ttl.norm_off,
         ttl.hss_off,
         R + tick,

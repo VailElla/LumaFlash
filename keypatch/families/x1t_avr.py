@@ -20,6 +20,34 @@ def menu(spec):
     return spec["x1t_ext"]["cfn_count_orig"] + 2
 
 
+def battery(pool, spec, patches):
+    """Include the existing low-battery segment in the Fn refresh branch."""
+    site, render, finish, low, blink, segment = {
+        "x1tc": (0x4DC2, 0x47B4, 0x5296, 0x237C, 0x23D9, 0x1AC2),
+        "x1tn": (0x5600, 0x4FF6, 0x626E, 0x2683, 0x26E0, 0x18AC),
+        "x1ts": (0x3160, 0x2DDA, 0x3CDE, 0x21D2, 0x222B, 0x0E8A),
+    }[spec["id"]]
+    old = v._AvrAsm(site)
+    old.rcall(render)
+    old.rjmp(finish)
+    a = v._AvrAsm(0)
+    a.emit(v._avr_call(render))
+    a.emit(v._avr_lds(24, low) + v._avr_lds(25, blink) + v._avr_and(24, 25))
+    a.breq("battery_done")
+    a.emit(v._avr_ldi(22, 0x1A))
+    if spec["id"] != "x1ts":
+        # C/N have a second glass layout where (1, 26) is a digit.
+        a.emit(v._avr_lds(25, blink - 1) + v._avr_and(25, 25))
+        a.brne("battery_icon")
+        a.emit(v._avr_ldi(24, 3) + v._avr_ldi(22, 0x11))
+        a.label("battery_icon")
+    a.emit(v._avr_call(segment))
+    a.label("battery_done")
+    a.emit(v._avr_jmp(finish))
+    addr = pool.alloc_fixed(a.link(), "X1T Fn battery segment", prefer="ar_1")
+    patches.append((site, old.link(), v._avr_jmp(addr), "X1T Fn battery refresh"))
+
+
 def jump(data, at):
     op, lo = struct.unpack_from("<HH", data, at)
     if op != 0x940C:

@@ -146,6 +146,7 @@ def buttons(native_ttl, floor, boost):
 
 
 def install(spec, preset, patches, build, floor):
+    from .button_power import LEVEL
     from .trigger_contact import X2T, dispatch
     from .trigger_cm0_m4 import _t_bl, _t_b_w
     from .x3_scan import button_region
@@ -175,7 +176,8 @@ def install(spec, preset, patches, build, floor):
         spec.x2t_ram_base + bounce, spec.x2t_ram_base + shot,
         {"m4": 0x40010c08,"g0": 0x50000410,"f0": 0x48000410}[chip],
         (33 if did == "x2tn" else spec.x2t_page2_addr + 1 - spec.x2t_state_base)
-        | (int(did in ("x2tf", "x2to")) << 16),
+        | (int(did in ("x2tf", "x2to")) << 8)
+        | (LEVEL[did] << 16),
     ]
     table = struct.pack("<32I", *fields)
     old_end = spec.base + (spec.payload_size if spec.container_builtin else spec.image_size)

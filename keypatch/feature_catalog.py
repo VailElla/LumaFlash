@@ -56,6 +56,7 @@ TOUCH = X3 | X3_PRO | IT30 | X5 | V480 | V100 | {"luxmaster"}
 USB_TRIGGER = X3 | XPRO_II | X2T
 # The module interface and the extended X3 Pro commands are distinct.
 BUTTON_MODULE = X2T | XPRO_II
+BATTERY_BARS = BUTTON_MODULE | XPRO
 BLUETOOTH = X3_PRO | BUTTON_MODULE
 CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
@@ -559,6 +560,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features["C10"]["limitation"] = "已核对模块串口收发与分组输出，未测无线配对"
     if did in X3 | X3_PRO and "devinfo_batt" in opt:
         add("C11", "信息页电量", ("devinfo_batt",))
+    elif did in BATTERY_BARS:
+        add("C11", "设置页电量")
+        features["C11"]["limitation"] = "显示当前电量格数 0–4，无百分比估算"
     if did in CHANNEL_SCAN:
         add("C12", "频道扫描")
     if "touch_ui" in opt and did in TOUCH:

@@ -811,9 +811,9 @@ class Followup(unittest.TestCase):
                             self.assertIn(code, controls)
                             continue
                         # Preserve this historical check of build overrides.
-                        # The follow-on device replay has since established
-                        # two built-in functions on these button controllers.
-                        if code in ("C10", "C12") and did in c.X2T | c.XPRO_II:
+                        # Several later controls are built in, with no switch.
+                        if ((code in ("C10", "C12") and did in c.BUTTON_MODULE)
+                                or (code == "C11" and did in c.BATTERY_BARS)):
                             self.assertEqual(controls[code]["state"], "built_in")
                         else:
                             self.assertNotIn(code, controls)

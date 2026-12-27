@@ -22,6 +22,17 @@ entry render
     push {r3,lr}
     ldr r3,cfg_draw
     blx r3
+    /* The native Fn path skips the battery segment in the main view. */
+    ldr r0,cfg_low
+    ldrb r0,[r0]
+    ldr r1,cfg_blink
+    ldrb r1,[r1]
+    ands r0,r1
+    beq 1f
+    movs r1,#26
+    ldr r3,cfg_set
+    blx r3
+1:
     bl selection
     bhs page
     pop {r3,pc}
@@ -218,6 +229,7 @@ field draw
 field set
 field index
 field blink
+field low
 field first
 field count
 .global cfg_rows

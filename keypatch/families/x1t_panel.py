@@ -14,7 +14,7 @@ from families import x1t_panel_code as asm
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
-SIZE = 1600
+SIZE = 1632
 TRAILER = 96
 TAG = b"X1M1"
 
@@ -206,6 +206,7 @@ class Panel:
             "set": e.lcd_set_seg | 1,
             "index": e.cfn_cur_item_va,
             "blink": literal(e.cfn_disp_va + 54, 0x48),
+            "low": 0x200000C0 if f else 0x200000B4,
             "first": e.cfn_count_orig + 1,
             "count": len(rows(mask)) // 8,
             "state": RAM,

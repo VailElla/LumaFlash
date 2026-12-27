@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import channel_scan, modeling, panel_lights, shooting, usb, x5
+from . import battery, channel_scan, modeling, panel_lights, shooting, usb, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -295,6 +295,7 @@ class BaseSimNode:
         self.multi_times: int = 5
         self.multi_hz: int = 10
         self.meter = exposure.Meter()
+        self.battery = battery.Indicator()
         self.rx_window = exposure.MeasurementWindow()
         self.rx_multi = exposure.MultiWindow()
         self.rx_echo = None
@@ -432,6 +433,8 @@ class BaseSimNode:
             actions.append("module_lamp")
         if "shutter_fire" in actions and channel_scan.available(self):
             actions.append("channel_scan")
+        if battery.available(self):
+            actions.append("battery_sample")
         disabled = set()
         if self.firmware_mode != "patched" or not radio.get("ar_selectable"):
             disabled.update(("toggle_anti_replay", "set_anti_replay", "advance_ar_counter", "clear_atk_alarm"))
@@ -1382,6 +1385,8 @@ class BaseSimNode:
                 result.update(response)
             elif act == "channel_scan":
                 result.update(channel_scan.replay(self, p))
+            elif act == "battery_sample":
+                result.update(self.battery.sample(self, p))
             elif act in modeling.ACTIONS:
                 tx_burst = modeling.edit(self, act, p)
                 result.update(preview=deepcopy(self.light_draft), frames_emitted=len(tx_burst))

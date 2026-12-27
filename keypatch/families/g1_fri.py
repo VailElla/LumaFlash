@@ -4789,8 +4789,11 @@ def _collect_x1t_ext_patches(
             patches.append((eep["addr"], ee_orig, ee_new, f"X1T EEPROM 功率校验 #{idx_ep+1} 放行 1/1024..1.1/1(0xFE)"))
     if kind == "x1tn":
         patches.extend(shoot_avr.x1tn())
-    if ar_pool is not None:
-        patches = ar_pool.allocs + patches
+    # All three dial handlers were replaced above in both builds.
+    if ar_pool is None:
+        ar_pool = _CavePool(spec, use_dial=False, use_eep=False)
+    x1t_avr.battery(ar_pool, spec, patches)
+    patches = ar_pool.allocs + patches
     patches.sort(key=lambda item: item[0])
     for i in range(len(patches) - 1):
         a0, o0, n0, _ = patches[i]

@@ -127,6 +127,7 @@ def rows(mask):
 
 
 def install(spec, head, patches, options, rom, checking=False):
+    from .button_power import LEVEL
     from cm0_dfuse_native_ttl import _MODEL_SPECS
 
     from .cm0_dfuse import t_bl
@@ -269,7 +270,7 @@ def install(spec, head, patches, options, rom, checking=False):
         "multi": 0x20000000 + multi,
         "countdown": 0x20000000 + bounce,
         "settings": settings,
-        "screen": fb,
+        "battery": 0x20000000 + LEVEL[did],
         "fb": fb,
         "font": table,
         "dict": table + dict_off,
@@ -278,8 +279,6 @@ def install(spec, head, patches, options, rom, checking=False):
         "index": index,
         "first": first,
         "count": len(controls),
-        "flags": RAM,
-        "mask": mask,
         "modes": settings - 64,
         "cache": settings + {"xproc": 0x62, "xpros": 0x94}.get(did, 0x6C),
         "user": RAM,

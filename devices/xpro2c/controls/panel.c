@@ -14,7 +14,9 @@ typedef uint32_t u32;
 struct Profile {
     u32 config, cursor, frame, glyph, menu, pack, unpack, reset, step;
     u32 erase, unlock, program, lock, settle, pages;
-    u32 zoom, build, floor, last, ttl, brand, bias, bias_hs;
+    u32 zoom, build, floor, last, ttl;
+    u16 brand, battery;
+    u32 bias, bias_hs;
     u32 ticks, begin, end, sync, sync_mask, group_mode, muted, shutter, multi;
 };
 #define P ((const struct Profile *)0x08018800u)
@@ -198,6 +200,13 @@ void panel_menu(void) {
         return;
     }
     text(17, 4, EDIT ? "SET TO RETURN" : "LIGHT SETTINGS");
+    unsigned bars = B(0x20000000u + P->battery);
+    if (bars <= 4) {
+        char digit[] = {'0' + bars, 0};
+        text(1, 10, "BAT");
+        text(1, 42, digit);
+        text(1, 58, "OF 4");
+    }
     for (unsigned j = 1; j <= 3; ++j) {
         unsigned mask = setting(P->last + j);
         if (!mask) break;
