@@ -111,7 +111,10 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
-MANUAL_BANKS = {did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR}
+MANUAL_BANKS = {
+    **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
+    **{did: "ABCD" if did.endswith("c") else "ABC" for did in DOT},
+}
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
 SLOT_DEPS = {**dict.fromkeys(X3, ("preset",)),
@@ -167,8 +170,8 @@ _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
-MENU_ZOOM = {did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR}
-HEAD_EDITOR = BUTTON_MODULE | AVR
+MENU_ZOOM = dict(MANUAL_BANKS)
+HEAD_EDITOR = BUTTON_MODULE | AVR | DOT
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 
@@ -544,7 +547,10 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
                         SLOT_DEPS.get(did, ())):
         presets = capacity
         if did in MANUAL_BANKS:
-            features["B06"]["limitation"] = "仅无线主控的手动与关闭组，C 口须关闭本灯并使用独立分组"
+            features["B06"]["limitation"] = (
+                f"仅无线主控的手动与关闭组，范围 A–{MANUAL_BANKS[did][-1]}"
+                + ("，须关闭本灯并使用独立分组" if did in AVR and did.endswith("c") else "")
+            )
 
     # These controls address the flash head. They never require led_mgr.
     modeling = False

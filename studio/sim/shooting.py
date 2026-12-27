@@ -332,6 +332,8 @@ def zoom_edit(node, params):
     if node.wireless_mode != "TX" or "set_zoom" not in node.supported_actions():
         raise ValueError("当前角色不支持逐组变焦")
     if node.device_id in catalog.MENU_ZOOM:
+        if node.device_id in catalog.DOT and node.mode != "M":
+            raise ValueError("请先选择手动主控模式")
         group = params.get("group")
         value = params.get("zoom_mm")
         if (not isinstance(group, str) or len(group) != 1

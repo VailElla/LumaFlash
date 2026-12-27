@@ -457,7 +457,7 @@ class PresetPreview(unittest.TestCase):
 
     def test_capacity_is_not_build_availability(self):
         families = (
-            (catalog.X2T | catalog.AVR, 3),
+            (catalog.X2T | catalog.MANUAL_BANKS.keys(), 3),
             (catalog.X3 | catalog.V100 | catalog.IT30, 4),
             (catalog.XPRO_II, 5),
             (catalog.X3_PRO | catalog.IT32, 8),

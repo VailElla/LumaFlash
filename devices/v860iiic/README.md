@@ -1,5 +1,7 @@
 # Godox V860III-C 固件逆向档案（V1.3 · 私有密钥补丁 · C.Fn `LIGHT` 开关版）
 
+> 当前构建含 C.Fn 的[分组灯光与变焦](../../docs/LIGHTING.md)和[三套手动预设](../../docs/MANUAL-BANKS.md)。输入 87,612 字节，输出 91,808 字节。以下同长度说明仅适用于基础层。
+
 > 目标固件：`V860IIIC_V1.3.bin`（**87,612 字节**，sha256 `8530a7e8…`）
 > 目标设备：GodoxV860III-C 闪光灯（Cortex-M0 / Thumb-1，2.4 GHz CC2500 兼容射频）
 > 本目录内容：V860III-C 的静态逆向证据、「ID → CC2500 同步字」补丁点分析、

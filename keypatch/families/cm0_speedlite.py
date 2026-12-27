@@ -322,6 +322,7 @@ DOTMATRIX_OVERDRIVE_OPTION = {
 
 def make_device_info(spec: dict) -> dict:
     """按 keypatch/INTERFACE.md 构造标准 DEVICE 字典（严格 0 Emoji）。"""
+    from . import lighting, speedlite_pages
     dev_id = spec["id"]
     model = spec["model"]
     ver = spec["firmware_version"]
@@ -344,6 +345,7 @@ def make_device_info(spec: dict) -> dict:
         "firmware_version": ver,
         "image": f"devices/{dev_id}/firmware/{spec['fw_filename']}",
         "base": BASE,
+        "out_size": speedlite_pages.output_size(spec),
         "sha256": spec["sha256"],
         "out_name": f"{stem}_key{{key:04X}}{ext}",
         "container_name": f"{stem}_key{{key:04X}}_container{ext}",
@@ -382,6 +384,7 @@ def make_device_info(spec: dict) -> dict:
             dict(DOTMATRIX_OVERDRIVE_OPTION),
             dict(speedlite_nttl.NATIVE_TTL_OPTION),
             number_option(),
+            lighting.option("control", "program"),
         ],
     }
 
@@ -3711,6 +3714,8 @@ def apply_spec(
         tx_id=int(norm_opts["tx_id"]),
     )
 
+    from . import speedlite_pages
+    extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"], norm_opts["unlock_1024"])
     buf = bytearray(data)
     written: set[int] = set()
     log: list[dict] = []
@@ -3737,8 +3742,10 @@ def apply_spec(
             "desc": desc,
         })
 
-    patched = bytes(buf)
-    assert len(patched) == len(data)
+    log.append({"addr": BASE + len(data), "offset": len(data), "before": "", "after": extension.hex(" "),
+                "desc": "C.Fn 分组、变焦、灯光和手动预设"})
+    patched = bytes(buf) + extension
+    assert len(patched) == device_info["out_size"]
     return patched, log
 
 
@@ -5284,11 +5291,14 @@ def verify_spec(
     options: dict | None = None,
 ) -> list[tuple[bool, str]]:
     """离线全量验证：静态字节/边界/差异 + Unicorn 全链路执行校验。"""
+    from . import speedlite_pages
     key = common.validate_key(key)
     if options:
         options = {k: v for k, v in options.items() if k not in ("rename_label", "menu_key_label")}
     norm_opts = common.normalize_options(device_info, options)
     orig = load_verified_orig(device_info)
+    if len(patched) != speedlite_pages.output_size(spec):
+        return [(False, "点阵面板输出长度不符")]
     if options is None:
         ui_on, p1024_on, od_on, ar_on, dm_sites = detect_dotmatrix_options(patched, orig, spec)
         ext = _discover_extended_sites(orig, spec, dm_sites)
@@ -5300,6 +5310,7 @@ def verify_spec(
             "overdrive_11": od_on,
             "anti_replay": ar_on,
             "native_ttl": nttl_on,
+            "led_mgr": speedlite_pages.detected(patched, spec),
         }
     else:
         ui_on = bool(norm_opts.get("ui_redesign", True))
@@ -5311,16 +5322,16 @@ def verify_spec(
         ext = _discover_extended_sites(orig, spec, dm_sites)
     results: list[tuple[bool, str]] = []
 
-    expected_size = spec["image_size"]
+    expected_size = speedlite_pages.output_size(spec)
     sync_fn = spec["sync_fn"]
     flag_addr = ext["key_flag_addr"]
     key_idx = ext["key_idx"]
     opt_idx = ext["opt_idx"]
 
-    # 1) 长度不变
+    # 1) 追加的控制项必须止于设置区之前
     results.append((
-        len(patched) == expected_size,
-        "固件长度 %d 字节（应为 %d，原位同长度补丁）" % (len(patched), expected_size),
+        len(patched) == expected_size and BASE + len(patched) <= speedlite_pages.SETTINGS,
+        "固件长度 %d 字节（应为 %d，设置区之前）" % (len(patched), expected_size),
     ))
 
     # 2) C.Fn 最大值表完整保留 (开启抗重放时 KEY 槽 1 -> 2, LIGHT 仍为 2, NO-OPT 为 1)
@@ -5355,8 +5366,8 @@ def verify_spec(
 
     # 4) 全镜像精确差异校验（差异之外 0 处变化）
     rebuilt, rebuilt_log = apply_spec(spec, device_info, orig, key, options=norm_opts)
-    diffs = [i for i in range(len(patched)) if patched[i] != orig[i]]
-    expected = {i for i in range(len(rebuilt)) if rebuilt[i] != orig[i]}
+    diffs = [i for i in range(len(patched)) if i >= len(orig) or patched[i] != orig[i]]
+    expected = {i for i in range(len(rebuilt)) if i >= len(orig) or rebuilt[i] != orig[i]}
     outside = [i for i in diffs if i not in expected]
     results.append((
         patched == rebuilt and set(diffs) == expected and not outside,
@@ -5412,7 +5423,7 @@ def verify_spec(
     nav_dec0 = _uc_run_cfn_handler(spec, patched, dec_fn, 0, 0, val_edit=0)
     shoot_idx = opt_idx + 1
     enabled = [bit for bit, on in ((1,nttl_on),(2,True),(4,p1024_on),(8,od_on)) if on]
-    menu_last = shoot_idx + len(enabled) + 1  # CENTER follows the protocol/range rows
+    menu_last = shoot_idx + len(enabled) + 1 + speedlite_pages.rows(norm_opts["led_mgr"])
     nav_inc_last = _uc_run_cfn_handler(spec, patched, inc_fn, menu_last, 0, val_edit=0)
     nav_inc_key = _uc_run_cfn_handler(spec, patched, inc_fn, key_idx, 0, val_edit=0)
     nav_ok = (

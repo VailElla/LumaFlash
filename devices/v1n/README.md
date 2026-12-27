@@ -1,5 +1,7 @@
 # Godox V1N 固件逆向档案（V1.6 · 私有密钥补丁 · C.Fn `KEY` 开关版）
 
+> 当前构建含 C.Fn 的[分组灯光与变焦](../../docs/LIGHTING.md)和[三套手动预设](../../docs/MANUAL-BANKS.md)。输入 77,732 字节，输出 81,928 字节。以下同长度说明仅适用于基础层。
+
 > 目标固件：`devices/v1n/firmware/V1N_V1.6.bin`（**77,732 字节**，sha256 `496a4b867e2e455ae228874229e45d6fa7b6478d0cd4ebaa7040f77ba2f0365b`）
 > 目标设备：Godox V1N（Nikon 卡口，STM32F0 / Cortex-M0 Thumb-1，2.4G CC2500 射频）
 > 补丁模块：[`keypatch/devices/v1n.py`](../../keypatch/devices/v1n.py)（共用引擎 [`keypatch/families/cm0_speedlite.py`](../../keypatch/families/cm0_speedlite.py)）

@@ -23,6 +23,7 @@ ARM = {
     "it32/x5": "x5",
     "it32_wz/controls": "it32_wz",
     "shared/shutter": "shutter",
+    "shared/m0_dial": "m0_dial",
     "tt350s/controls": "segment_panel",
     "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
     "v1s/controls": "speedlite_menu",
@@ -51,8 +52,8 @@ SHARED_HEADERS = {
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
-                               "v100s/gr_controls", "v480s/controls", "tt685c/controls"),
-    "shared/dial_menu.h": ("tt685c/controls",),
+                               "v100s/gr_controls", "v480s/controls", "tt685c/controls", "shared/m0_dial"),
+    "shared/dial_menu.h": ("tt685c/controls", "shared/m0_dial"),
     "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
 }
