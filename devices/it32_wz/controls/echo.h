@@ -14,7 +14,11 @@ typedef struct {
 #define VIEW B(0x20000be4u)
 #define TICK W(0x20001110u)
 _Static_assert(sizeof(State)<=32 && sizeof(Echo)<=96,"WZ state overflow");
-void wz_clear(void) {clear((void *)S,128);clear((void *)L,sizeof(*L));}
+void wz_clear(void) {
+    clear((void *)S,128);
+    clear((void *)L,sizeof(*L));
+    clear((void *)PRESETS,sizeof(*PRESETS));
+}
 __attribute__((naked)) void wz_start(void) {
     __asm__ volatile(
     "push {r0-r3,r12,lr}\n bl wz_clear\n pop {r0-r3,r12,lr}\n"
@@ -92,7 +96,9 @@ static void send_echo(void) {
     }
 }
 void wz_service(void) {
+    unsigned pending=PRESETS->pending;
     FN(0x0801fef0u,void,void)();
+    if (pending && !PRESETS->pending && PRESETS->page) refresh();
     wz_guard();
     if (x5_redraw()) refresh();
     receive_echo();

@@ -132,7 +132,12 @@ void wz_zoom(unsigned row,unsigned key,unsigned value) {
 }
 #define PROGRAM P->program
 #include "../../it32/lighting/lights.h"
+#include "preset_page.h"
 static int hit(int x,int y) {
+    if (!L->page) {
+        int j=scene_hit(x,y);
+        if (j>=0 || PRESETS->page) return j;
+    }
     int i=lamp_hit(x,y);
     return L->page || i>=0 ? i : native_hit(x,y);
 }
@@ -141,11 +146,13 @@ static int available(unsigned i) {
     return i==4 || i==7 || (i==5?P->low:P->od);
 }
 static void draw(u32 ctx) {
+    if (PRESETS->page) { draw_scene(ctx); return; }
     if (L->page) { display_led(ctx); return; }
     const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
                          low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
     box(ctx,(Area){0,0,319,171},0x0841,0);
-    caption(ctx,(Area){9,36,155,64},"Receive",WHITE);
+    caption(ctx,(Area){9,36,76,64},"RX",WHITE);
+    tile(ctx,(Area){77,36,127,63},"P",0);
     caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
     for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
@@ -162,7 +169,11 @@ static void draw(u32 ctx) {
 void wz_event(const Event *event) {
     if (event->target!=S->view || event->target!=event->current) return;
     unsigned kind=event->type&127;
-    if (kind==33) { leave(); S->view=S->touch=S->key=0; }
+    if (kind==33) {
+        leave();
+        PRESETS->page=PRESETS->confirm=0;
+        S->view=S->touch=S->key=0;
+    }
     else if (kind==22) {
         u32 ctx=W((u32)event+16);
         if (ctx) draw(ctx);
@@ -174,6 +185,7 @@ void wz_open(void) {
     u32 v=FN(0x0804c3a4,u32,u32)(ACTIVE);
     if (!v) return;
     leave();
+    PRESETS->page=PRESETS->confirm=0;
     S->view=v;
     S->focus=available(0)?follow():4;
     S->touch=S->key=0;
@@ -187,6 +199,7 @@ void wz_open(void) {
     refresh();
 }
 void wz_choose(unsigned item) {
+    if (PRESETS->page || item>=PRESET) { choose_scene(item); return; }
     if (L->page || item>=LIGHT_OPEN) { lamp_touch(item); return; }
     if (item>7 || !available(item)) return;
     S->focus=item;
@@ -232,7 +245,7 @@ void wz_input(u32 device,Input *e) {
             S->touch=0;
         }
     } else if (type==4) {
-        if (wheel && !L->page) {
+        if (wheel && !L->page && !PRESETS->page) {
             do { S->focus=(S->focus+(wheel>0?1:7))%8; } while (!available(S->focus));
             refresh();
         }

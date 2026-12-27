@@ -167,7 +167,8 @@ class WZ(unittest.TestCase):
             b"".join(
                 (src / f).read_bytes()
                 for f in ("../../it32/x5/host.h", "../../it32/x5/digital.c", "../../shared/shutter/shutter.c", "controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h", "../../shared/manual_power.h",
-                          "../../it32/lighting/lights.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h")
+                          "../../it32/lighting/lights.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h",
+                          "scenes.h", "preset_page.h")
             )
         ).hexdigest()
         self.assertEqual(digest, SOURCE_SHA256)

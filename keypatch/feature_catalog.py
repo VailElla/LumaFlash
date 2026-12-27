@@ -118,6 +118,7 @@ MANUAL_BANKS = {
     **{did: "ABCD" if did.endswith("c") else "ABC" for did in MANUAL_DIAL},
 }
 MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
+MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
 SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),

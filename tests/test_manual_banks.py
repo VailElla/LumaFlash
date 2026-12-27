@@ -136,6 +136,27 @@ class ManualBanks(unittest.TestCase):
                 finally:
                     self.studio.close()
 
+    def test_wz_presets_follow_the_remote_row_count(self):
+        self.controller("it32_wz", mount="C", selected_groups=list("ABCD"),
+                        groups_state={"A": {"mode": "TTL", "ttl_comp": -1},
+                                      "B": {"mode": "OFF"}, "C": {"mode": "OFF"},
+                                      "D": {"mode": "M", "power": "1/4"}})
+        self.act("save_scene", slot=2)
+        cfg = self.studio.update_node_config
+        cfg("master", {"mount": "S", "selected_groups": list("ABC"),
+                       "groups_state": {"A": {"mode": "M"}, "D": {"mode": "OFF"}}})
+        with self.assertRaises(SimError):
+            self.act("load_scene", slot=2)
+        self.assertEqual(cfg("master", {})["node"]["groups_state"]["A"]["mode"], "M")
+        self.act("save_scene", slot=1)
+        cfg("master", {"mount": "C"})
+        self.assertEqual(self.act("reboot_node")["node"]["scene_slots_used"], [1, 2])
+        with self.assertRaises(SimError):
+            self.act("load_scene", slot=1)
+        restored = self.act("load_scene", slot=2)["node"]["groups_state"]
+        self.assertEqual((restored["A"]["mode"], restored["A"]["ttl_comp"]), ("TTL", -1))
+        self.assertEqual((restored["D"]["mode"], restored["D"]["power"]), ("M", "1/4"))
+
     def test_dock_menu_keeps_the_native_camera_path(self):
         for did in sorted(c.X5):
             for mount, order in (("S", "BCA"), ("C", "BCDA")):

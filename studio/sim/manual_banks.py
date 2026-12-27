@@ -7,6 +7,14 @@ from . import protocol, shooting
 ACTIONS = ("save_scene", "load_scene")
 
 
+def layout(node):
+    if node.device_id == "it32_wz":
+        rule = shooting.limits(node)
+        if rule:
+            return shooting.manual_layout(node.device_id, rule["mount"])
+    return c.SCENE_PAGES[node.device_id]
+
+
 def available(node):
     return (node.device_id in c.SCENE_PAGES and node.firmware_mode == "patched"
             and node.wireless_mode == "TX"
@@ -32,7 +40,7 @@ def capture(node):
     # A bank is a complete physical page. A row hidden in the simulator's
     # picker must come back as OFF so the next ALL flush retires it.
     if node.device_id in c.MIXED_BANKS:
-        rows = dict.fromkeys(c.MIXED_BANKS[node.device_id], ("OFF", None))
+        rows = dict.fromkeys(layout(node), ("OFF", None))
         for key in node.selected_groups:
             entry = node.groups_state[key]
             mode = entry["mode"]
@@ -53,15 +61,19 @@ def capture(node):
 
 
 def check_mixed(node, rows):
-    if tuple(rows) != tuple(c.MIXED_BANKS[node.device_id]):
+    if tuple(rows) != tuple(layout(node)):
         raise ValueError("预设组别与当前机型不符")
     low, high = node.group_bounds
+    if node.device_id != "it32_wz":
+        low, high = max(low, -10), min(high, 90)
     for mode, value in rows.values():
         if mode == "OFF" and value is None:
             continue
-        if mode == "M" and type(value) is int and max(low,-10) <= value <= min(high,90):
+        if mode == "M" and type(value) is int and low <= value <= high:
             continue
         if mode == "TTL" and type(value) in (float, int) and shooting.compensation(value) == value:
+            if node.device_id == "it32_wz" and round(round(value * 3) / 3, 1) != value:
+                raise ValueError("该预设的 TTL 补偿只接受三分之一档")
             continue
         raise ValueError("预设超出可用功率或曝光补偿范围")
 
@@ -85,7 +97,7 @@ def edit(node, action, params):
         else:
             capture(node)
             validate(node, saved)
-        for g in c.SCENE_PAGES[node.device_id]:
+        for g in layout(node):
             if mixed:
                 mode, level = saved[g]
             else:

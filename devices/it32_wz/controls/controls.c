@@ -76,6 +76,7 @@ __attribute__((naked)) void wz_reset(void) {
         "movw r1,#0xba6a\n strh r1,[r0]\n movs r1,#0\n strb r1,[r0,#2]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n"
         "ldr r0,=0x2001fcc0\n str r1,[r0]\n str r1,[r0,#12]\n"
         "ldr r0,=0x2001fd18\n str r1,[r0]\n"
+        "ldr r0,=0x2001fc20\n str r1,[r0]\n"
         "pop {r0,r1}\n ldr pc,=0x08015349\n");
 }
 
@@ -96,13 +97,12 @@ static inline int erased_record(u32 addr) {
         if (W(addr+i)!=UINT32_MAX) return 0;
     return 1;
 }
+#include "scenes.h"
 
 /* A restart can leave unfinished slots after the last accepted record.
  * Skip those before the existing end-of-page check and interrupt mask. */
 __attribute__((section(".text.wz_commit"))) unsigned wz_next(void) {
-    unsigned slot=INDEX+1u;
-    while (slot<25 && !erased_record(RECORDS+80u*slot)) slot++;
-    return slot;
+    return reserve(INDEX+1u);
 }
 
 __attribute__((section(".text.wz_commit"))) void wz_commit(void) {
@@ -112,17 +112,17 @@ __attribute__((section(".text.wz_commit"))) void wz_commit(void) {
     for (unsigned i=1;i<=20;i++) {
         unsigned offset=(i==20)?0:4*i;
         u32 word=W(SAVED+offset);
-        W(0x40023c0cu)=0xf3;
-        if (FN(0x08019da8u,u32,u32,u32,uint64_t)(2,addr+offset,word) ||
-            W(addr+offset)!=word) {
+        if (!write_word(addr+offset,word)) {
             /* A completely rejected save must not consume a slot. */
             if (INDEX && erased_record(addr)) INDEX--;
             goto failed;
         }
     }
     WRITE_PTR=addr+80;
+    finish_bank(1);
     return;
 failed:
+    finish_bank(0);
     /* The caller has already copied the requested state to its cache.
      * Invalidate that comparison, but do not schedule a write loop. */
     B(SAVED)=0;

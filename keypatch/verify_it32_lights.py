@@ -26,13 +26,15 @@ def image(d, enabled):
 
 
 class Touch:
-    def __init__(self, d, enabled, offset):
+    def __init__(self, d, enabled, offset, *, saved=None, profile=None):
         self.d = d
         self.r = r = d == "it32r"
         self.wz = d == "it32_wz"
         if self.wz:
-            q = wz.cold(wz.Board(image(d, enabled)), mount=offset + 1)
+            q = wz.cold(wz.Board(image(d, enabled)), mount=profile or offset + 1,
+                        **({"sector": saved} if saved is not None else {}))
             self.wire = wz.tx(q, offset)
+            put(q.u, R + 0xBC, profile or offset + 1)
             q.stub(F + 0x32814, lambda *_: None)
             q.stub(F + 0x4E55C, lambda *_: None)
             put(q.u, wz.panel.STATE + 8, PAGE, 4)

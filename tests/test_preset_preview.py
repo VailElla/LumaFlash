@@ -143,7 +143,8 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
     status = slot_status(target.build_caps, slot, occupied)
     allowed = set(target.selected_groups)
     if target.device_id in catalog.SCENE_PAGES:
-        allowed.intersection_update(catalog.SCENE_PAGES[target.device_id])
+        from studio.sim import manual_banks
+        allowed.intersection_update(manual_banks.layout(target))
     if target.device_id in catalog.X3 | catalog.V100 | catalog.IT30:
         allowed.intersection_update(shooting.PICKER)
     ttl = shooting.limits(target)
@@ -348,8 +349,7 @@ class PresetPreview(unittest.TestCase):
     def test_unverified_or_disabled_target_still_allows_client_review(self):
         scene = parse_sample(json.dumps(self.eight["source"]))
         for did, options, status in (
-            ("x1tc", {}, "client_only"),
-            ("it32_wz", {}, "client_only"),
+            *((did, {}, "client_only") for did in sorted(catalog.TX - catalog.SLOTS.keys())),
             ("x3s", {"preset": False}, "disabled"),
             ("v100s", {"tx_gr_scroll": False}, "disabled"),
         ):
@@ -453,9 +453,11 @@ class PresetPreview(unittest.TestCase):
                     target.configure({"groups_state": plan["edits"]})
                     self.assertEqual(target.snapshot()["radio_record"], current["radio_record"])
                     out = target.perform_action("shutter_fire")
-                    self.assertEqual([f["payload"].hex() for f in out["tx_burst"]], [
-                        "a90ab101", f"a90abc{level:02x}", "a90bbcff", "a90cb101", "a90cbc1e", "d5190000",
-                    ])
+                    expected = ["a90ab101", f"a90abc{level:02x}", "a90bbcff", "a90cb101", "a90cbc1e"]
+                    if did == "it32_wz":
+                        expected.insert(2, "a90bb101")
+                        expected = ["a950b300", *expected, "a950b200", "a950b402"]
+                    self.assertEqual([f["payload"].hex() for f in out["tx_burst"]], [*expected, "d5190000"])
 
     def test_capacity_is_not_build_availability(self):
         families = (

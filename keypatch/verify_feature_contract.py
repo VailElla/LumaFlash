@@ -178,7 +178,8 @@ class CatalogTest(unittest.TestCase):
             wz = catalog.capabilities("it32_wz", opts)
             for role in ("tx", "rx"):
                 self.assertEqual(wz["ttl_menu"][role]["enabled"], on)
-            self.assertIsNone(wz["presets"])
+            self.assertEqual(wz["presets"], 4)
+            self.assertEqual(wz["preset_slots"], [1, 2, 3, 4])
             self.assertTrue(catalog.capabilities("it32r", opts)["ttl_menu"]["rx"]["enabled"])
             for did in compact_preferences.LAYOUT:
                 caps = catalog.capabilities(did, opts)
