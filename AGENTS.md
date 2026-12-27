@@ -1,0 +1,44 @@
+# LumaFlash 开发代理指南
+
+帮用户刷机或定制固件时，请读 [AI-HELP.md](AI-HELP.md)，按 `scripts/ai_studio.py` 的向导操作。修改代码、测试或文档时，请按本文件工作。
+
+## 从改动入口找代码
+
+| 任务 | 先看这里 |
+| --- | --- |
+| 桌面 Studio | `studio/server.py` 提供本地 API，`studio/static/` 是前端，`studio/sim/` 负责模拟。向导和会话逻辑见 `guide.py`、`guide_session.py`。 |
+| 型号、功能与固件 | `keypatch/keypatch.py` 是命令行入口，`keypatch/devices/` 定义目标，`keypatch/families/` 共享系列逻辑。改嵌入代码先查 `devices/` 下的源码与重建脚本，同步检查生成模块。 |
+| 下载与 USB 刷写 | `flasher/online.py` 处理在线目录，`local_patch.py` 处理本地合成，`engine.py` 协调刷写，`proto_g1.py`、`proto_g2.py`、`proto_g3.py` 实现各协议。 |
+| Android | `android_flasher/` 是独立的 LumaFlash OTG 刷写与模拟应用。`android_trigger/` 是含引闪、拍摄和灯光控制的综合应用。先确认需求对应哪个客户端。 |
+| 工具与回归 | `scripts/` 放向导、构建和审查入口，`scripts/firmware/` 实现重建、回归和归档。`tests/` 覆盖设备操作、发布和跨模块行为。客户端用例另见 `studio/tests/`、`flasher/tests/` 和 `keypatch/verify_*.py`。 |
+
+## 本地验证
+
+在仓库根目录使用 CPython 3.12。以下命令适用于 macOS 和 Linux，无需设备或原版固件。
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+按改动补跑对应检查。根目录测试不覆盖全部 [CI 步骤](.github/workflows/ci.yml)。
+
+- 改跨端功能声明，运行 `python keypatch/verify_feature_contract.py -v`。
+- 改终端向导或升级流程，运行 `python studio/tests/test_ai_studio.py -v` 和 `python studio/tests/test_ai_update.py -v`。
+- 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。报告跳过项，区分模拟与实测。
+- 改首页，安装 Node.js 后运行 `node --check studio/static/home.js`，再按 CI 选择相关的前端探针。
+
+## 构建与发布物
+
+- 单模块重建示例：将 Arm GCC 工具链加入 PATH，运行 `python devices/ad100/controls/rebuild.py`。它在临时目录编译 AD100 菜单并比对已提交模块，默认不改源码。
+- 全系重建先运行 `python scripts/firmware_release.py inputs --list`，按相对路径和 SHA-256 准备有权使用的输入。另建环境，按[构建指南](docs/FIRMWARE.md)配置 `requirements-firmware.txt` 和交叉工具链。用 `python scripts/firmware_release.py build --help` 核对版本和目录参数。构建读取干净的 Git 提交，产物留在本机。
+- `main` 维护源码。[firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本存放完整增强固件。目前 40 个型号对应 125 个硬件目标。核对根目录的 `manifest.json`、`SHA256SUMS` 和版本目录的 `info.json`，区分卡口、板型、基版和可选联动版。
+- [兼容差分包](docs/PUBLIC_RELEASE.md)中的 `.lfp` 仅含变更，须匹配底包长度和摘要，在本机合成并校验完整镜像。禁止直接写入 ZIP、清单或 `.lfp`。修改源码不代表获准发布固件或更新发布分支。
+
+## 安全与提交
+
+未经用户明确授权，不连接或操作实体设备。写入前核实目标、协议、镜像和本次授权，保留回退文件。离线回放、USB 模拟和设备逐块确认均不能证明实机功能正常。详见[风险说明](DISCLAIMER.md)。
+
+从最新 `main` 建独立分支，保留已有改动。只暂存相关文件，排除底包、外部基线、个人密钥、缓存与构建产物。运行 `git diff --cached --check` 和 `python scripts/check_compliance.py` 检查暂存区。提交后用完整历史运行 `python scripts/check_compliance.py --ref HEAD --history`。在 PR 中列出影响范围、验证结果与未测项，合并前确认 CI 和 Source audit 通过。

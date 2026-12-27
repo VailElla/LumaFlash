@@ -315,6 +315,14 @@ class TestArchive(unittest.TestCase):
 
 
 class TestSourceGate(unittest.TestCase):
+    def test_only_root_agent_guide_is_public(self):
+        audit.safe_path("AGENTS.md")
+        for name in ("agents.md", "studio/AGENTS.md", "docs/Agents.md"):
+            with self.subTest(path=name), self.assertRaises(ValueError):
+                audit.safe_path(name)
+        with self.assertRaises(ValueError):
+            audit.check_blob("AGENTS.md", b"private-note", ("private-note",))
+
     def test_local_paths_and_binary_files(self):
         for name in (
             ".local/terms.txt",

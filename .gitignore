@@ -96,6 +96,7 @@ desktop.ini
 
 # ---------- Agent 工作区内部文件（仅本机）----------
 AGENTS.md
+!/AGENTS.md
 PLAN_REPO.md
 scripts/*.local.ps1
 
