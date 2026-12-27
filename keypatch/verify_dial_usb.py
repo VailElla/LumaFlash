@@ -7,7 +7,11 @@ at the SPI boundary before replaying their output in a receiving flash.
 from __future__ import annotations
 
 from itertools import product
+from pathlib import Path
+import sys
 import unittest
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0 as R0, UC_ARM_REG_R1 as R1

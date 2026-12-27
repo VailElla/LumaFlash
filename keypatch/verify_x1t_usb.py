@@ -10,7 +10,10 @@ from hashlib import sha256
 from itertools import product
 from pathlib import Path
 import struct
+import sys
 import unittest
+
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import common
 import feature_catalog as catalog
