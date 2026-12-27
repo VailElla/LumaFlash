@@ -5,7 +5,7 @@ import io
 import os
 from pathlib import Path
 import secrets
-import sys
+import tempfile
 import zipfile
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -16,9 +16,11 @@ CONTEXT = b"LumaFlash CI inputs 1"
 
 
 def run(action, inputs, cache):
+    cipher = AESGCM(bytes.fromhex(os.environ.pop("FIRMWARE_CACHE_KEY")))
     build.configure(Path(__file__).resolve().parents[1])
     hashes = build.expected()
-    cipher = AESGCM(bytes.fromhex(os.environ.pop("FIRMWARE_CACHE_KEY")))
+    if any(Path(name).is_absolute() or ".." in Path(name).parts or "\\" in name for name in hashes):
+        raise ValueError("Invalid input path")
     if action == "seal":
         build.check_inputs(inputs, hashes)
         buf = io.BytesIO()
@@ -34,21 +36,25 @@ def run(action, inputs, cache):
     else:
         raw = cache.read_bytes()
         buf = io.BytesIO(cipher.decrypt(raw[:12], raw[12:], CONTEXT))
-        inputs.mkdir(mode=0o700)
-        with zipfile.ZipFile(buf) as z:
-            if sorted(z.namelist()) != sorted(hashes):
-                raise ValueError("CI cache and registry differ")
-            for name, digest in hashes.items():
-                if Path(name).is_absolute() or ".." in Path(name).parts:
-                    raise ValueError("Invalid input path")
-                data = z.read(name)
-                if build.sha(data) != digest:
-                    raise ValueError("Input digest mismatch")
-                path = inputs / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with path.open("xb") as stream:
-                    stream.write(data)
-        build.check_inputs(inputs, hashes)
+        if inputs.exists() or inputs.is_symlink():
+            raise FileExistsError(inputs)
+        # Failed validation must not leave a partial plaintext input directory.
+        with tempfile.TemporaryDirectory(dir=inputs.parent) as tmp:
+            stage = Path(tmp) / "verified"
+            stage.mkdir(mode=0o700)
+            with zipfile.ZipFile(buf) as z:
+                if sorted(z.namelist()) != sorted(hashes):
+                    raise ValueError("CI cache and registry differ")
+                for name, digest in hashes.items():
+                    data = z.read(name)
+                    if build.sha(data) != digest:
+                        raise ValueError("Input digest mismatch")
+                    path = stage / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with path.open("xb") as stream:
+                        stream.write(data)
+            build.check_inputs(stage, hashes)
+            stage.rename(inputs)
     print(f"{action}: {len(hashes)} verified inputs")
 
 

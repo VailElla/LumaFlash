@@ -1,5 +1,6 @@
 """Rebuild all images from committed generated modules on hosted workers without the native SDKs."""
 import argparse
+import os
 from pathlib import Path
 
 import firmware_release as release
@@ -26,7 +27,7 @@ if __name__ == "__main__":
     parser.add_argument("version")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
-    parser.add_argument("--denylist", type=Path)
+    parser.add_argument("--denylist", type=Path, default=os.environ.get("LOCAL_DENYLIST_FILE"))
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     dest, source = args.output.resolve(), args.inputs.resolve()

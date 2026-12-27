@@ -6,10 +6,16 @@ import argparse
 import json
 from pathlib import Path
 import re
+import stat
 import subprocess
+import sys
 import tempfile
+from urllib.parse import quote
+import zipfile
 
-from firmware import archive
+from firmware import archive, build
+import full_release as full
+from flasher import pairing
 
 REPO = "VailElla/LumaFlash"
 REMOTE = "https://github.com/" + REPO + ".git"
@@ -29,31 +35,101 @@ def hashes(root):
     return {p.relative_to(root).as_posix(): archive.file_sha(p) for p in root.rglob("*") if p.is_file()}
 
 
+def verify_bundle(path, tree, files):
+    """Each ZIP must contain just its part of the verified tree, with its own checksum list."""
+    sums = archive.checksums(files)
+    with zipfile.ZipFile(path) as z:
+        if sorted(z.namelist()) != sorted([*files, "SHA256SUMS"]):
+            raise ValueError(f"Unexpected archive members in {path.name}")
+        for entry in z.infolist():
+            name = entry.filename
+            expected = sums if name == "SHA256SUMS" else (tree / name).read_bytes()
+            if (not stat.S_ISREG(entry.external_attr >> 16) or entry.file_size != len(expected)
+                    or z.read(entry) != expected):
+                raise ValueError(f"Archive differs from tree: {name}")
+
+
+def verify_catalog(doc, tree, files):
+    build.configure(full.ROOT)
+    sys.path.insert(0, str(full.ROOT / "studio"))
+    import guide
+
+    models, devices = guide.models(), build.registry()
+    paths = full.menu_paths(models)
+    targets = archive.table(doc)
+    forbidden = set(build.expected().values())
+    if (targets.keys() != devices.keys() or targets.keys() != models.keys()
+            or {k for k, r in targets.items() if "linked" in r} != set(full.compat.patch.PANEL_MOUNTS)
+            or forbidden.intersection(files.values())):
+        raise ValueError("Unexpected device set, linked edition or original input")
+    expected = {"manifest.json", "README.md", "SHA256SUMS"}
+    seen = set()
+    for key, row in targets.items():
+        device, model = devices[key], models[key]
+        src = Path(device["image"])
+        if (row["input_sha256"] != device["sha256"] or row["source"] != src.name
+                or row["input_version"] != model["version"] or not row["catalog_matched"]
+                or row["model"] != device["model"] or row["kind"] != device["kind"]
+                or row["directory"] != paths[key]
+                or any(row[k] != model[k] for k in (*full.MENU, "generation"))):
+            raise ValueError(f"Target differs from Studio: {key}")
+        stem = f"{src.stem.replace(' ', '_')}_LumaFlash_{key}_{doc['version']}"
+        for linked, image in ((False, row), (True, row.get("linked"))):
+            if image is None:
+                continue
+            directory = paths[key] + ("/LumaSync联动" if linked else "")
+            filename = stem + ("_LumaSync" if linked else "") + src.suffix.lower()
+            name = directory + "/" + filename
+            url = f"https://raw.githubusercontent.com/{REPO}/fw-{doc['version']}/{quote(name)}"
+            digest = image["sha256"]
+            if (image["path"] != name or image["filename"] != filename or image["url"] != url
+                    or files.get(name) != digest or digest in seen):
+                raise ValueError(f"Unexpected image, URL or hash for {key}")
+            seen.add(digest)
+            data = (tree / name).read_bytes()
+            fw = full.compat.inspect_firmware(data, filename=filename)
+            plan = image["pairing_plan"]
+            if (len(data) != image["size"] or not fw.valid or fw.from_zip
+                    or fw.protocol != row["generation"] or fw.format_id != image["format"]
+                    or fw.g3_is_v2_container != model["container"] or not fw.flash_segments(fw.protocol)
+                    or (fw.protocol == "G3" and not fw.arm_vector_ok) or plan["source"] != digest
+                    or pairing.rewrite(fw, plan, pairing.PROBE).sha256 != plan["test_sha256"]):
+                raise ValueError(f"Invalid D798 image or pairing record for {key}")
+            info = {k: row[k] for k in ("id", *full.MENU, "generation", "input_sha256")}
+            info.update({k: image[k] for k in ("filename", "size", "sha256", "path", "format", "url")},
+                        release=doc["version"], commit=doc["commit"], pairing=doc["pairing"],
+                        edition="LumaSync 联动试用版" if linked else "普通版")
+            metadata = directory + "/info.json"
+            if (tree / metadata).read_bytes() != archive.json_bytes(info):
+                raise ValueError(f"Incorrect metadata for {key}")
+            expected.update((name, metadata))
+    if len(seen) != 130 or files.keys() != expected or (tree / "README.md").read_bytes() != full.readme(doc):
+        raise ValueError("Unexpected publication tree")
+
+
 def verify(folder):
     tree, assets = folder / "tree", folder / "assets"
+    if folder.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in folder.rglob("*")):
+        raise ValueError("Only regular files and directories may be published")
     manifest = (tree / "manifest.json").read_bytes()
-    doc = json.loads(manifest)
+    doc = full.online._parse(manifest)
     version = doc["version"]
-    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version) or doc["pairing"] != "D798":
+    if (not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version) or doc["pairing"] != "D798"
+            or doc["profile"] != "author-default" or not re.fullmatch("[a-f0-9]{40}", doc["commit"])
+            or len(manifest) > full.online.MIB or (assets / "manifest.json").read_bytes() != manifest):
         raise ValueError("Unexpected firmware version or profile")
     files = hashes(tree)
-    expected = {"manifest.json", "README.md", "SHA256SUMS"}
-    for row in doc["targets"]:
-        for image in (row, row.get("linked")):
-            if not image:
-                continue
-            name = image["path"]
-            if files.get(name) != image["sha256"] or image["sha256"] == row["input_sha256"]:
-                raise ValueError(f"Not a verified enhanced image: {row['id']}")
-            expected.update((name, str(Path(name).with_name("info.json"))))
-    if (len(expected) != 263 or files.keys() != expected or (assets / "manifest.json").read_bytes() != manifest
-            or any(p.is_symlink() for p in folder.rglob("*"))):
-        raise ValueError("Unexpected publication tree")
+    verify_catalog(doc, tree, files)
     files.pop("SHA256SUMS")
     if (tree / "SHA256SUMS").read_bytes() != archive.checksums(files):
         raise ValueError("Tree checksum mismatch")
-    names = {f"LumaFlash-Firmware-{version}{s}.zip" for s in
-             ("", "-triggers", "-speedlights", "-receivers", "-strobes")}
+    prefix = f"LumaFlash-Firmware-{version}"
+    names = {prefix + ".zip"}
+    verify_bundle(assets / (prefix + ".zip"), tree, files)
+    for category, (slug, _) in full.CATEGORIES.items():
+        name = f"{prefix}-{slug}.zip"
+        names.add(name)
+        verify_bundle(assets / name, tree, {p: h for p, h in files.items() if p.startswith(category + "/")})
     sums = hashes(assets)
     sums.pop("SHA256SUMS")
     if sums.keys() != names | {"manifest.json"} or (assets / "SHA256SUMS").read_bytes() != archive.checksums(sums):
@@ -61,27 +137,72 @@ def verify(folder):
     return doc
 
 
-def release(tag, folder, notes, *, legacy=False, commit=None):
-    # Releases are immutable. A retry can reuse an identically staged asset set.
+def verify_legacy(folder, doc):
+    full.compat.verify(folder, None)
+    old = json.loads((folder / "manifest.json").read_bytes())
+    rows = archive.table(old)
+    if (old["commit"] != doc["commit"] or old["version"] != doc["version"]
+            or old["pairing"] != "6B21" or old["profile"] != "shared-default"
+            or rows.keys() != archive.table(doc).keys()):
+        raise ValueError("Compatibility bundle does not belong to this snapshot")
+    for row in doc["targets"]:
+        compat = rows[row["id"]]
+        if (any(compat[k] != row[k] for k in ("filename", "input_sha256", "generation", "board", "mount"))
+                or ("lumasync" in compat) != ("linked" in row)):
+            raise ValueError(f"Wrong compatibility target: {row['id']}")
+
+
+def latest():
+    return run("gh", "release", "view", "-R", REPO, "--json", "tagName", "--jq", ".tagName")
+
+
+def check_legacy_tag(version, source):
+    tag = "refs/tags/v" + version
+    rows = run("git", "ls-remote", REMOTE, tag, tag + "^{}")
+    remote = {line.split()[1]: line.split()[0] for line in rows.splitlines()}
+    if remote and remote.get(tag + "^{}", remote.get(tag)) != source:
+        raise ValueError("Compatibility tag belongs to another commit")
+
+
+def release(tag, folder, notes, *, commit=None):
+    # Only fill missing assets of an interrupted draft. Never clobber existing assets.
     command = ["gh", "release"]
-    data = json.loads(run(*command, "list", "-R", REPO, "--limit", "100", "--json", "tagName,isDraft"))
+    data = json.loads(run(*command, "list", "-R", REPO, "--limit", "1000", "--json", "tagName,isDraft"))
     existing = next((r for r in data if r["tagName"] == tag), None)
     if not existing:
-        target = ["--target", commit] if legacy else ["--verify-tag"]
+        target = ["--target", commit] if commit else ["--verify-tag"]
         run(*command, "create", tag, "-R", REPO, "--draft", *target, "--title", "LumaFlash " + tag,
             "--notes", notes, *sorted(folder.iterdir()))
+    elif existing["isDraft"]:
+        draft = json.loads(run(*command, "view", tag, "-R", REPO, "--json", "assets,targetCommitish"))
+        if commit and draft["targetCommitish"] != commit:
+            raise ValueError(f"Different draft source for {tag}")
+        present = {item["name"] for item in draft["assets"]}
+        wanted = hashes(folder)
+        if not present <= wanted.keys():
+            raise ValueError(f"Unexpected draft assets for {tag}")
+        missing = wanted.keys() - present
+        if missing:
+            if present:
+                with tempfile.TemporaryDirectory() as tmp:
+                    run(*command, "download", tag, "-R", REPO, "--dir", tmp)
+                    if hashes(Path(tmp)) != {n: wanted[n] for n in present}:
+                        raise ValueError(f"Different draft assets for {tag}")
+            run(*command, "upload", tag, "-R", REPO, *(folder / n for n in sorted(missing)))
     with tempfile.TemporaryDirectory() as tmp:
         run(*command, "download", tag, "-R", REPO, "--dir", tmp)
         if hashes(Path(tmp)) != hashes(folder):
             raise ValueError(f"Release assets differ for {tag}")
     if not existing or existing["isDraft"]:
-        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest=" + str(legacy).lower())
+        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest=false")
     print(f"Verified https://github.com/{REPO}/releases/tag/{tag}")
 
 
 def publish(folder, *, execute=False, legacy=None):
     doc = verify(folder)
     version = doc["version"]
+    if legacy:
+        verify_legacy(legacy / version, doc)
     tag = "fw-" + version
     tag_ref = "refs/tags/" + tag
     with tempfile.TemporaryDirectory() as tmp:
@@ -94,9 +215,19 @@ def publish(folder, *, execute=False, legacy=None):
         git("--work-tree", str(folder / "tree"), "add", "-f", "-A")
         tree = git("write-tree")
         commit = git("commit-tree", tree, "-m", "Publish complete firmware " + version)
-        print(f"Parentless tree {tree}, {len(git('ls-tree', '-r', commit).splitlines())} files")
+        entries = git("ls-tree", "-rz", commit).rstrip("\0").split("\0")
+        paths = sorted(p for p in (folder / "tree").rglob("*") if p.is_file())
+        objects = git("hash-object", "--no-filters", "--", *paths).splitlines()
+        expected = [f"100644 blob {oid}\t{p.relative_to(folder / 'tree').as_posix()}"
+                    for oid, p in zip(objects, paths, strict=True)]
+        if sorted(entries) != sorted(expected):
+            raise ValueError("Staged bytes, file set or modes differ from the verified tree")
+        print(f"Parentless tree {tree}, {len(entries)} files")
         if not execute:
             return
+        previous_latest = latest()
+        if legacy:
+            check_legacy_tag(version, doc["commit"])
         remote = refs()
         before = remote.get(BRANCH, "")
         if tag_ref in remote:
@@ -107,9 +238,12 @@ def publish(folder, *, execute=False, legacy=None):
         if before and before != commit:
             git("fetch", "-q", "--no-tags", REMOTE, BRANCH)
             old = json.loads(git("show", before + ":manifest.json"))
-            if tuple(map(int, old["version"].split("."))) >= tuple(map(int, version.split("."))):
+            if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
+                    and not git("show", "-s", "--format=%P", before)):
+                commit = before
+            elif tuple(map(int, old["version"].split("."))) >= tuple(map(int, version.split("."))):
                 raise ValueError("Refusing a firmware rollback")
-        if before != commit:
+        if before != commit or tag_ref not in remote:
             git("push", "--atomic", "--force-with-lease=" + BRANCH + ":" + before,
                 REMOTE, commit + ":" + BRANCH, commit + ":" + tag_ref)
         after = refs()
@@ -122,7 +256,9 @@ def publish(folder, *, execute=False, legacy=None):
             f"[源码](https://github.com/{REPO}/commit/{doc['commit']})")
     if legacy:
         release("v" + version, legacy / version, "Compatibility changes for local assembly (6B21).",
-                legacy=True, commit=doc["commit"])
+                commit=doc["commit"])
+    if latest() != previous_latest:
+        raise RuntimeError("Latest release changed during publication")
 
 
 if __name__ == "__main__":
