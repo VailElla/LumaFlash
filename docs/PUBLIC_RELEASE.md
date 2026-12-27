@@ -1,12 +1,41 @@
 # Using a LumaFlash release
 
-[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest)
+[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware library](https://github.com/VailElla/LumaFlash/tree/firmware)
 
-The public ZIP contains **125 change files**, `manifest.json` and `SHA256SUMS`. The manifest can also carry an optional LumaSync change set for each of the five X3 Pro mounts. Every choice requires the matching local input. The archive contains no base firmware, external baselines or complete images. Do not send a ZIP or an `.lfp` file to a device.
+## Download complete firmware
 
-For X3 Pro, choose the matching mount, then **LumaSync 联动试用版** on the desktop or Android device. On desktop, select the edition before the preparation method. On Android, choose a source first. Earlier packages offer only the standard edition. The linked edition outputs panel events. Bluetooth forwarding and physical light response remain unverified. [Panel workflow](X3PRO-LUMASYNC.md)
+Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
-**X3 Pro N** accepts two verified V1.14 inputs in the desktop guide. Use automatic preparation or a local build with the dual-controller TTL trial unchecked to keep the shoe firmware intact. The N change sets in this ZIP and on Android require the 1,939,048-byte input and modify the shoe in both editions.
+**Both X3 Pro N downloads update the shoe controller.** They use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
+
+The [fw-2026.12.28.1 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-2026.12.28.1) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
+
+The updated Studio and Android source uses a [fixed manifest](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json). Each schema 1 row omits `distribution` and `patch` and points to a complete file pinned to the release tag. Its optional `linked` object describes a second complete image. The default pairing KEY is `D798`. Use the same KEY throughout the kit. For a custom four-digit hexadecimal KEY, the client updates the verified image in memory, checks the typed field map against a test digest and rebuilds the container. It keeps the public cached bytes intact. A 16-bit pairing value is public configuration and provides no confidentiality.
+
+## Build and maintain the firmware branch
+
+Use the [source build instructions](FIRMWARE.md) for toolchain verification. From a clean commit with authorized inputs, package the native build using this command.
+
+```sh
+python scripts/full_release.py .artifacts/firmware/2026.12.28.1 .artifacts/full --inputs .local/inputs
+python scripts/publish_firmware.py .artifacts/full
+```
+
+The second command performs a dry run. The verified output has separate `tree/` and `assets/` directories. The builder compiles the default, linked and comparison profiles, compares local customization with independent builds, checks G1 records, G2 CRC and G3 containers, and replays transfers on virtual bootloaders. Unmodified inputs and external baselines are excluded.
+
+For a change affecting firmware, run the same image checks as the hosted job and commit the updated build record with your source change. Use a fresh output directory each time.
+
+```sh
+version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+python scripts/firmware_snapshot.py "$version" --inputs .local/inputs --output .artifacts/snapshot
+python scripts/firmware_ci.py .artifacts/snapshot/full --record
+```
+
+The [firmware workflow](../.github/workflows/firmware.yml) uses committed generated modules and a pinned, encrypted private input cache. Only trusted jobs receive the dedicated read-only key and decryption secret. Fork code has no access. Run native source regeneration and regression separately when changing native modules. The workflow compares the rebuilt target hashes with the record and published tree. A changed image set on main opens a version PR. Review it independently and check CI before merging. The merged version publishes a parentless snapshot on `firmware`, with a lease on the previous branch tip. Version tags retain past releases. Run the workflow manually with simulation enabled to exercise a one-model change without uploading anything.
+
+## Compatibility change packages
+
+Earlier applications still read the [legacy release](https://github.com/VailElla/LumaFlash/releases/tag/v2026.12.28.1) and use the `6B21` profile. This ZIP contains 125 change files and optional X3 Pro changes, along with its own manifest and checksums. The instructions below apply only to this legacy format.
 
 ## Choose a local input
 
@@ -52,7 +81,7 @@ python scripts/public_release.py build .artifacts/firmware/2026.12.28.1
 python scripts/public_release.py verify .artifacts/public/2026.12.28.1 --inputs .local/inputs
 ```
 
-Only the four files under `.artifacts/public/2026.12.28.1/` belong in a public release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/2026.12.28.1/` belong to the compatibility release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

@@ -1,0 +1,78 @@
+"""Synthetic checks for directory safety, linked editions and in-memory pairing."""
+import copy
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+from zlib import crc32
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from firmware.pairing_plan import plan
+from flasher import local_patch, online, pairing
+from flasher.firmware_probe import inspect_firmware, pack_g3_v2_container
+from full_release import component, directory
+
+
+class FullImages(unittest.TestCase):
+    def test_safe_studio_directories(self):
+        base = dict(category="引闪器", family="X2T", mount="C", name="X2T-C",
+                    generation="G3", version="V1.4")
+        names = {directory(dict(base, board=b)) for b in ("Z01", "Z02", "早期无标")}
+        self.assertEqual(len(names), 3)
+        self.assertTrue(all(n.startswith("引闪器/X2T/") and n.endswith("V1.4") for n in names))
+        self.assertEqual(component("AD600/AD600B"), "AD600／AD600B")
+        for bad in ("..", "NUL", "PRN.txt"):
+            with self.assertRaises(ValueError):
+                component(bad)
+
+    @staticmethod
+    def synthetic(key):
+        body = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
+        values = pairing.fields(key)
+        for i, value in enumerate(values.values(), 1):
+            body[i * 32:i * 32 + len(value)] = value
+        struct.pack_into("<I", body, len(body) - 4, crc32(body[:1024]))
+        return inspect_firmware(pack_g3_v2_container(body, "Test.bin"), filename="Test.bin")
+
+    def test_all_fields_footer_and_container(self):
+        public = self.synthetic(pairing.PUBLIC)
+        recipe = plan(public, self.synthetic(pairing.PROBE), 1024)
+        for key in ("D798", "A17C", "6B21", "94de"):
+            fw = pairing.personalize(public, recipe, key)
+            self.assertEqual(fw.raw_bytes, self.synthetic(int(key, 16)).raw_bytes)
+            self.assertTrue(fw.g3_is_v2_container)
+        for bad in ("", "123", "0000", "fFfF", "C368", "62!!", None):
+            with self.assertRaises(ValueError):
+                pairing.personalize(public, recipe, bad)
+        for update in (dict(source="0" * 64), dict(test_sha256="0" * 64),
+                       dict(sites=[[-1, "sync"]]), dict(crc=[6, 5])):
+            with self.assertRaises(ValueError):
+                pairing.personalize(public, dict(recipe, **update), "6B21")
+
+    def test_client_keeps_public_bytes_and_rejects_cross_mount_link(self):
+        ref = local_patch.X3_PRO_SOURCES["x3pros"]
+        main = struct.pack("<II", 0x20004000, 0x08004101) + bytes(ref.size - 8)
+        linked = main[:-1] + b"\x01"
+        url = "https://example.org/fw.bin"
+        row = dict(id="x3pros", model=ref.model, mount="S", generation="G3", input_version=ref.version,
+                   input_sha256=ref.digest, filename="fw.bin", sha256=local_patch.sha(main), size=len(main),
+                   url=url, linked=dict(size=len(linked), sha256=local_patch.sha(linked),
+                                        filename="fw_LumaSync.bin", url=url + "?linked"))
+        doc = dict(schema=1, count=1, targets=[row], version="test")
+        data = {online.DEFAULT_SOURCE: json.dumps(doc).encode(), url: main, url + "?linked": linked}
+        with tempfile.TemporaryDirectory() as folder:
+            client = online.OnlineFirmware(folder, fetch=lambda path, limit: data[path])
+            catalog = client.catalog()
+            for panel, expected in ((True, linked), (False, main)):
+                item = row["linked"] if panel else row
+                fw = client.load(catalog["source"], row["id"], item["sha256"], panel=panel)
+                self.assertEqual(fw.raw_bytes, expected)
+            with self.assertRaises(ValueError):
+                client.load(catalog["source"], row["id"], row["sha256"], panel=True)
+        for update in (dict(mount="N"), dict(id="x3pron"), dict(input_sha256="0" * 64)):
+            invalid = copy.deepcopy(doc)
+            invalid["targets"][0].update(update)
+            with self.assertRaises(ValueError):
+                online._parse(json.dumps(invalid).encode())

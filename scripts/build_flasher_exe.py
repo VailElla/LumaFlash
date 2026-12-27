@@ -163,6 +163,7 @@ def main() -> int:
         st_stage / "static",
         ignore=shutil.ignore_patterns("__pycache__", "*.map"),
     )
+    shutil.copyfile(REPO / "scripts/firmware/release.json", st_stage / "firmware_release.json")
     for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
                        "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
