@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import modeling, shooting, usb, x5
+from . import channel_scan, modeling, shooting, usb, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -418,6 +418,8 @@ class BaseSimNode:
             actions.extend(modeling.ACTIONS)
         if usb.available(self) and "shutter_fire" in actions:
             actions.append("usb_report")
+        if channel_scan.available(self):
+            actions.append("channel_scan")
         disabled = set()
         if self.firmware_mode != "patched" or not radio.get("ar_selectable"):
             disabled.update(("toggle_anti_replay", "set_anti_replay", "advance_ar_counter", "clear_atk_alarm"))
@@ -1322,6 +1324,8 @@ class BaseSimNode:
             elif act == "usb_report":
                 response, tx_burst = usb.dispatch(self, p)
                 result.update(response)
+            elif act == "channel_scan":
+                result.update(channel_scan.replay(self, p))
             elif act in modeling.ACTIONS:
                 tx_burst = modeling.edit(self, act, p)
                 result.update(preview=deepcopy(self.light_draft), frames_emitted=len(tx_burst))

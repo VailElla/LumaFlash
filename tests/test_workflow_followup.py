@@ -787,7 +787,7 @@ class Followup(unittest.TestCase):
                     controls = active["controls"]
                     self.assertEqual(active["usb_trigger"], did in c.USB_TRIGGER)
                     self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_TRIGGER)
-                    self.assertEqual(master["has_bluetooth"], did in c.X3_PRO)
+                    self.assertEqual(master["has_bluetooth"], did in c.BLUETOOTH)
                     for code, known, key, boundary in (
                         ("C09", c.USB_TRIGGER, "usb_trigger", "USB 接口、枚举及引闪指令"),
                         ("C10", c.X3_PRO, "bluetooth_control", "直连端口、配对与回传"),
@@ -797,7 +797,13 @@ class Followup(unittest.TestCase):
                         if did in known:
                             self.assertIn(code, controls)
                             continue
-                        self.assertNotIn(code, controls)
+                        # Preserve this historical check of build overrides.
+                        # The follow-on device replay has since established
+                        # two built-in functions on these button controllers.
+                        if code in ("C10", "C12") and did in c.X2T | c.XPRO_II:
+                            self.assertEqual(controls[code]["state"], "built_in")
+                        else:
+                            self.assertNotIn(code, controls)
                         self.assertNotIn(key, {opt["id"] for opt in master["available_options"]})
                         with self.assertRaises(ValueError):
                             cfg("master", {"options": {key: True}})
