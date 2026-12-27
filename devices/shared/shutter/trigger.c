@@ -14,7 +14,8 @@ enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, MANUAL };
 struct release {
     uint8_t phase, marker, ch, id, protocol, sync, fast, shoot;
     uint32_t time;
-    uint8_t multi;
+    uint8_t multi, metering, waiting;
+    uint32_t meter_time, edge_time;
 };
 #define R ((volatile struct release *)K_STATE)
 _Static_assert(sizeof(*R) <= 24, "trigger overflow");
@@ -72,6 +73,7 @@ static void dispatch(void) {
 __attribute__((used)) static SHOE void change_input(unsigned on) {
     unsigned saved = lock();
     B(K_ALT) = on;
+    R->waiting = R->metering = 0;
     R->phase = CLOSED;
     R->marker = 0;
     if (on) {
@@ -138,13 +140,30 @@ static SHOE int manual(void) {
 /* The legacy page changes the upstream shoe controller as well. If a
  * digital exposure packet was still in flight, consume its payload but
  * do not accept its checksum. Retain status, reply and upgrade traffic. */
-static SHOE int suppress(void) {
+void shot_edge(void);
+static SHOE int suppress(unsigned data) {
     if (!B(K_ALT) || !B(K_INDEX) || B(K_INDEX)+1 != B(K_LENGTH)) return 0;
     unsigned cmd = B(K_PACKET);
     if (cmd < 0xb0 || cmd > 0xba) return 0;
+    /* The native checksum handler is bypassed on this input. Only a
+     * complete, valid packet may change the meaning of the next edge. */
+    unsigned sum = 1;
+    for (unsigned i = 0; i < B(K_INDEX); ++i) sum += B(K_PACKET + i);
+    unsigned prior = lock();
+    int fire = 0;
+    if ((uint8_t)sum == data) {
+        fire = (cmd == 0xb6 || cmd == 0xba) && R->waiting == 1 && W(K_CLOCK) - R->edge_time <= 250u;
+        if (cmd == 0xb1 || cmd == 0xb2) {
+            R->meter_time = W(K_CLOCK);
+            R->metering = 1;
+        } else if (cmd == 0xb6 || cmd == 0xba || cmd == 0xb7) R->metering = 0;
+    }
+    R->waiting = 0;
     B(K_INDEX) = 0;
     if (R->phase != MANUAL) R->phase = CLOSED;
     R->marker = 0;
+    unlock(prior);
+    if (fire) shot_edge();
     return 1;
 }
 
@@ -153,7 +172,26 @@ SHOE void shot_edge(void) {
     unsigned phase = R->phase;
     if (B(K_ALT)) {
         unsigned now = W(K_CLOCK);
-        int valid = manual() && (phase != MANUAL || now - R->time >= 10);
+        if (B(K_INDEX)) {
+            unsigned cmd = B(K_PACKET);
+            if (cmd == 0xb1 || cmd == 0xb2 || cmd == 0xb7 || cmd == 0xb6 || cmd == 0xba) {
+                /* Time the first edge, including a rejected one. Repeats
+                 * cannot renew a truncated packet or outlive debounce. */
+                if (!R->waiting) {
+                    R->edge_time = now;
+                    R->waiting = (cmd == 0xb6 || cmd == 0xba) && manual() &&
+                                 (phase != MANUAL || now - R->time >= 10) ? 1 : 2;
+                }
+                if (now - R->edge_time <= 250u) {
+                    unlock(prior);
+                    return;
+                }
+                B(K_INDEX) = 0;
+                R->waiting = 0;
+            }
+        }
+        if (R->metering && now - R->meter_time > 250u) R->metering = 0;
+        int valid = !R->metering && manual() && (phase != MANUAL || now - R->time >= 10);
         if (valid) {
             R->time = now;
             R->phase = MANUAL;
@@ -175,7 +213,7 @@ SHOE void shot_edge(void) {
 }
 
 void shot_receive(unsigned data) {
-    if (suppress()) return;
+    if (suppress(data)) return;
     if (!B(K_INDEX) && !B(K_ALT)) {
         if (data == 0xb6 || data == 0xba) {
             unsigned prior = lock();

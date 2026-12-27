@@ -6,7 +6,7 @@ import itertools
 import unittest
 
 from families.it32_direct import _MAIN_TEST
-from shutter_replay import interleave, interrupt
+from shutter_replay import manual_timing, checksum_edge, interleave, interrupt
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 from verify_shoot_x5 import _run
@@ -177,6 +177,87 @@ def series(d, i, im):
 
 
 class Digital(unittest.TestCase):
+    def test_manual_meter_edge(self):
+        from verify_x5_chain import Rail, STATUS
+
+        for d in SITES:
+            m = load(d)
+            image = m.apply(h._original(d), 0x5261)[0]
+            for i, slot in enumerate(m.SPEC.x5_subs):
+                with self.subTest(model=d, slot=i):
+                    a = Body(d, image, i)
+                    u = a.u
+                    put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                    put(u, 0x40020810, 1 << 13, 4)
+                    a.toggle()
+                    # Keep the remote lamp ready while the head charges.
+                    put(u, a.ready, 0)
+                    shoe = Rail(i, image, slot)
+                    self.assertEqual(shoe.receive(a.frame()), 0)
+                    a.parse(shoe.bus[1:])
+                    a.prepare()
+                    self.assertEqual(get(u, STATUS + 1), 2)
+
+                    def pending():
+                        put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                        interrupt(u, F + MAP[d][0], STOP)
+                        self.assertFalse(a.tx or a.outputs)
+
+                    for op, good, early, expected in (
+                        (0xB2, False, True, []),
+                        (0xB2, True, True, []),
+                        (0xB6, False, True, []),
+                        (0xB6, True, False, []),
+                        (0xB2, True, True, []),
+                        (0xB7, True, True, []),
+                        (0xB2, True, True, []),
+                        (0xB6, True, True, [9]),
+                    ):
+                        a.parse([op])
+                        n = get(u, R + 0x9EC + 26)
+                        self.assertTrue(1 < n <= 25)
+                        a.parse([0] * (n - 2))
+                        if early:
+                            checksum_edge(u, F + 0x289B8 + a.s.shift, op + good, R + 0xF000, STOP,
+                                          pending)
+                        else:
+                            a.parse([op + good])
+                        if expected:
+                            put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                            interrupt(u, F + MAP[d][0], STOP)
+                        self.assertEqual(a.tx, expected, (op, good, early))
+                        self.assertFalse(a.outputs)
+                    clock = {"it32": 0x20001104, "it32r": 0x20001100, "it32_wz": 0x20001110}[d]
+                    a.tx.clear()
+                    for op, expected in ((0xB2, []), (0xB6, [9])):
+                        a.parse([op])
+                        n = get(u, R + 0x9EC + 26)
+                        a.parse([0] * (n - 2) + [op + 1])
+                        put(u, clock, get(u, clock, 4) + 30, 4)
+                        put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                        interrupt(u, F + MAP[d][0], STOP)
+                        self.assertEqual(a.tx, expected)
+                        self.assertFalse(a.outputs)
+
+                    def advance(ms):
+                        put(u, clock, get(u, clock, 4) + ms, 4)
+                        a.tx.clear()
+
+                    def packet(kind, good):
+                        nonlocal op
+                        if kind:
+                            op = {"meter": 0xB2, "main": 0xB6, "cancel": 0xB7}[kind]
+                            a.parse([op])
+                            a.parse([0] * (get(u, R + 0x9EC + 26) - 2))
+                        if good is not None:
+                            a.parse([op + good])
+
+                    def edge():
+                        put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                        interrupt(u, F + MAP[d][0], STOP)
+
+                    manual_timing(advance, packet, edge, lambda: len(a.tx))
+
     def test_sync(self):
         for d in SITES:
             im = load(d).apply(h._original(d), 0x5261)[0]

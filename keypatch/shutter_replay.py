@@ -89,3 +89,63 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
         edge()
     assert len(writes) == 1, (phase, writes)
     return writes[0]
+
+
+def checksum_edge(u, parser, checksum, stack, end, edge):
+    """Preempt the checksum handler after entry, before it validates the packet."""
+    u.reg_write(UC_ARM_REG_SP, stack)
+    u.reg_write(UC_ARM_REG_LR, end | 1)
+    u.reg_write(UC_ARM_REG_R0, checksum)
+    u.emu_start(parser | 1, end, count=1)
+    pc = u.reg_read(UC_ARM_REG_PC)
+    assert pc != end and not u.reg_read(UC_ARM_REG_PRIMASK)
+    edge()
+    u.emu_start(pc | 1, end, count=2_000_000)
+    assert u.reg_read(UC_ARM_REG_PC) == end and u.reg_read(UC_ARM_REG_SP) == stack
+    assert not u.reg_read(UC_ARM_REG_PRIMASK)
+
+
+def manual_timing(clock, packet, edge, outputs):
+    """Start just after a real manual release, with the lamp recharged."""
+    for elapsed, expected in ((9, 0), (10, 1)):
+        clock(elapsed)
+        packet("meter", True)
+        packet("main", None)
+        edge()
+        assert outputs() == 0
+        clock(1)
+        packet(None, True)
+        assert outputs() == expected, ("bounce", elapsed, outputs())
+        if not expected:
+            edge()
+            assert outputs() == 1, "a fresh edge at 10 ms must pass"
+    for delay in (251, 65536):
+        clock(30)
+        packet("main", None)
+        edge()
+        assert outputs() == 0
+        clock(delay)
+        packet(None, True)
+        assert outputs() == 0, ("stale checksum", delay)
+        edge()
+        assert outputs() == 1
+    for op in ("meter", "main", "cancel"):
+        clock(30)
+        packet(op, None)
+        edge()
+        assert outputs() == 0
+        clock(200)
+        edge()
+        assert outputs() == 0
+        clock(51)
+        edge()
+        assert outputs() == 1, ("truncated", op)
+        clock(30)
+        packet("main", None)
+        edge()
+        packet(None, False)
+        assert outputs() == 0
+        packet("main", True)
+        assert outputs() == 0
+        edge()
+        assert outputs() == 1, ("bad checksum recovery", op)

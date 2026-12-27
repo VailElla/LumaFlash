@@ -33,12 +33,12 @@ class Layout:
 def _it(accepted, original, done, exit_bytes, edge, contact, digital, clock):
     # Above all Gr constants, below the normal extension. The last 24 bytes
     # in the TX16 arena are cleared on every reset, also with Gr disabled.
-    return Layout(0x0809F800, 0x080A0000, 0x2001FF28, accepted, original, done, exit_bytes,
+    return Layout(0x0809F600, 0x080A0000, 0x2001FF28, accepted, original, done, exit_bytes,
                   edge, contact, digital, clock)
 
 
 def _v(accepted, original, done, exit_bytes, edge, contact, digital, clock):
-    return Layout(0x080E7800, 0x080E8000, 0x1000FE08, accepted, original, done, exit_bytes,
+    return Layout(0x080E7600, 0x080E8000, 0x1000FE08, accepted, original, done, exit_bytes,
                   edge, contact, digital, clock)
 
 

@@ -450,22 +450,23 @@ wordslot od
  * Keep the native low-level recheck and IRQ acknowledgement on every board.
  * RAM+2 is the manual exposure mask (1 local, 2 radio). */
 entry pin_check
-    ldr r0,cfg_block
-    ldrb r0,[r0]
+    ldr r3,cfg_block
+    ldrb r0,[r3]
     ldr r1,cfg_pin_state
     ldrb r2,[r1]
     lsls r2,#27
     bpl return_native
-    cmp r0,#0
+    ldrb r2,[r3,#2]
+    orrs r0,r2
+    ldr r2,cfg_shoot
+    ldrb r2,[r2]
+    orrs r0,r2
     bne inhibit
-    ldr r0,cfg_other_input
+    ldr r0,cfg_meter
     ldrb r0,[r0]
-    cmp r0,#0
-    bne inhibit
-    ldr r0,cfg_shoot
-    ldrb r0,[r0]
-    cmp r0,#0
-    bne inhibit
+    subs r0,#8
+    lsls r0,#28
+    beq inhibit
     ldr r0,cfg_mode
     ldrb r2,[r0]
     movs r3,#19
@@ -479,8 +480,7 @@ entry pin_check
     bne inhibit
     movs r2,#0
     ldr r0,cfg_groups
-    halfslot variant
-    cmp r3,#0
+    halfslot variant  /* MOVS sets Z for the C layout */
     beq canon
     /* Separate enable bits and M/TTL bytes for the head and A-C. */
     ldrb r3,[r0,#20]
@@ -547,7 +547,7 @@ wordslot pin_state
 wordslot head_power
 wordslot head_enable
 wordslot shoot
-wordslot other_input
+wordslot meter
 wordslot mode
 wordslot groups
 wordslot resume

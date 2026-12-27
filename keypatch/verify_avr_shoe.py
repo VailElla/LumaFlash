@@ -8,6 +8,7 @@ from itertools import product
 from families import avr_shoe, shoot_avr
 from verify_avr_controls import NAMES, Bench
 from verify_panel_ui import _image
+from verify_speedlite_groups import LEGACY
 from verify_trigger_contact import receive
 
 # PORTC_INT0, low level D5 handoff, pulse timer, contact delay.
@@ -129,7 +130,10 @@ def cases(d, rx):
         b = a.b
         a.groups(where, p)
         params = [] if where == "local" else a.snapshot()
+        # Same camera command byte as the digital shutter replay.
+        sync = LEGACY[d][2] - (1 if d.endswith("n") else 2) if a.off else b.ready + 0x4F
         limits = [
+            (sync, 8),
             (0x648, 6),
             (b.busy, 1),
             (b.ready, 0),

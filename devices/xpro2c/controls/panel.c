@@ -288,15 +288,15 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
  * low-level confirmation and assertion of the PC output remain downstream.
  * A manual shutter must not consume a pending TTL conversion. */
 unsigned panel_shoe(unsigned digital) {
+    unsigned shot = B(P->multi >> 16 | 0x20000000u);
     if (CFG(7) != 1) {
         if (S->ready != READY || digital != 1) return 0;
         if (S->cycle == 2 && NOW - S->staged > 250) S->cycle = 3;
         /* F, O and L accept another PE7 edge even after they clear SHOT.
          * Let the next preflash through. Only camera B3 starts a new main. */
-        unsigned shot = B(P->multi >> 16 | 0x20000000u);
         return S->cycle == 3 && (shot & 15) != 8 ? 2 : 0;
     }
-    if (S->ready != READY || (W(0x48001010) & BIT(7))) return 2;
+    if (S->ready != READY || (shot & 15) == 8 || (W(0x48001010) & BIT(7))) return 2;
     S->phase = 0;
     if (S->fired_once && NOW - S->fired < 4) return 2;
     if (CFG(5) || context() || (B((P->multi & 65535) | 0x20000000u) & 3) == 2) goto blocked;

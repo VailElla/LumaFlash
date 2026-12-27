@@ -1,7 +1,7 @@
 """Single-contact input through EXTI, native head and RF on the touch panels.
 
 External memory, timers and radio pins are emulated. On iT30 the local
-dispatch is observed at the board's M entry, not an optical measurement.
+manual path runs through the head GPIO. No optical output is measured.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import verify_sync as sync
 from families import cm4_v100, shutter
 from families import compact_preferences as prefs
 from families.it30pro_gr_hooks import RETAINED_CHOICES
-from shutter_replay import interrupt
+from shutter_replay import manual_timing, checksum_edge, interrupt
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PC as PC
@@ -117,12 +117,17 @@ def traces(did, image, *, gr=False):
         clock = shutter.PANEL_CLOCKS[did]
         signal = b.board.shoe + 6
 
+        def meter():
+            b.feed({1: [0xB1, 80], 2: [0xB2, 1, 1], 3: [0xB2, 80, 37],
+                    4: [0xB1, 37, 1], 5: [0xB1, 37]}[b.mount])
+
         def prepare():
             b.feed([0xB6, 1, 12, 16, 32, 45, 56, 69])
     else:
-        configure, replay, b = (sync.it30 if it else sync.v100)(
-            did, image, compact=not gr
-        )
+        if it:
+            configure, replay, b = sync.it30(did, image, compact=not gr, run_head=True)
+        else:
+            configure, replay, b = sync.v100(did, image, compact=not gr)
         configure("M", "M", 0)
         import lvgl
         from targets import hw
@@ -133,11 +138,22 @@ def traces(did, image, *, gr=False):
             stack, irq, radio = hw.stack, hw.interrupt, b.frames
             signal = hw.signal
 
+            def meter():
+                assert not b.preflash(32)
+
             def prepare():
                 assert not b.prepare(1)
         else:
             stack, irq, radio = b.sp, b.rd(lvgl.BASE + 0xE0) & ~1, b.rf
             signal = hw.shoe + 5 + hw.first_row
+
+            def meter():
+                import metering
+
+                if did == "v100s":
+                    assert not metering.receive(b, [0xB2, 0x50, 37])
+                else:
+                    metering.preflash(b, {0: 0})
 
             def prepare():
                 import metering
@@ -145,16 +161,18 @@ def traces(did, image, *, gr=False):
                 assert not metering.receive(b, [0xB6, 1, 12, 16, 32, 45, 56, 69])
 
     u = b.u
-    storage(did, image)
+    if not (it and gr):
+        storage(did, image)
     if it:
         mode, role, power, ready, center = (
             hw.shoe_mode,
             hw.role,
             hw.power,
             hw.ready,
-            RETAINED_CHOICES,
+            0x2001FF94 if gr else RETAINED_CHOICES,
         )
-        head, calculate = hw.local_m, 0
+        head = hw.local_m
+        calculate = {"it30proc": 0x0800CE58, "it30pron": 0x080173F0}.get(did, 0)
     else:
         e = spec.ext_sl
         mode, role, power, center = (
@@ -171,7 +189,14 @@ def traces(did, image, *, gr=False):
     shots = []
     durations = []
     u.hook_add(UC_HOOK_CODE, lambda *_: shots.append(head), begin=head, end=head)
-    if not it:
+    gates = []
+    if it:
+        def gate(cpu, _, addr, size, value, ctx):
+            if value in (2, 2 << 16):
+                gates.append(value)
+
+        u.hook_add(UC_HOOK_MEM_WRITE, gate, begin=0x40020018, end=0x40020018)
+    else:
         pulse = ready + (22 if did[-1] in "fo" else 20)
 
         def write(cpu, _, addr, size, value, ctx):
@@ -183,11 +208,23 @@ def traces(did, image, *, gr=False):
     def setb(a, value):
         h._put(u, a, value)
 
+    pin, level = (
+        (0x40020010, 1 << 10)
+        if it
+        else (small.PIN, 1 << 8)
+        if panel
+        else (0x40020410, 1 << 12)
+    )
+
+    def contact_irq():
+        u.mem_write(0x40013C14, level.to_bytes(4, "little"))
+        interrupt(u, irq, end)
+
     def edge():
         radio.clear()
         shots.clear()
         u.reg_write(SP, stack)
-        interrupt(u, irq, end)
+        contact_irq()
         return [x.hex() if isinstance(x, bytes) else x for x in radio], len(shots)
 
     tick = 0xFFFFFF80
@@ -203,6 +240,17 @@ def traces(did, image, *, gr=False):
                 1,
             )
         radio.clear()
+        # The camera drives a separate falling edge after metering.
+        # This edge and its repeats must not become manual main shots.
+        u.mem_write(clock, tick.to_bytes(4, "little"))
+        u.mem_write(ready - 2, (495).to_bytes(2, "little"))
+        meter()
+        assert not radio and not shots and not gates, (did, gr, r, radio, shots, gates)
+        if it:
+            assert not b.prepare(good=False)
+        for delay in (0, 25):
+            u.mem_write(clock, ((tick + delay) & 0xFFFFFFFF).to_bytes(4, "little"))
+            assert edge() == ([], 0) and not gates, (did, gr, r, "meter", radio, shots, gates)
         prepare()
         assert not radio and not h._byte(u, ready + 6), (did, r, radio)
         for addr, value in (
@@ -223,18 +271,11 @@ def traces(did, image, *, gr=False):
             u.mem_write(0x1000FFE4, bytes.fromhex("4e4f5341"))
             assert edge() == ([], 0), (did, "conflicting settings")
             u.mem_write(0x1000FF80, old)
-        else:
+        elif not (it and gr):
             selection = 0x2001FF94 if it else e.ext_sram + 0xC3
             setb(selection, 1)
             assert edge() == ([], 0)
             setb(selection, 0)
-        pin, level = (
-            (0x40020010, 1 << 10)
-            if it
-            else (small.PIN, 1 << 8)
-            if panel
-            else (0x40020410, 1 << 12)
-        )
         old_pin = bytes(u.mem_read(pin, 4))
         u.mem_write(pin, level.to_bytes(4, "little"))
         assert edge() == ([], 0)
@@ -247,8 +288,7 @@ def traces(did, image, *, gr=False):
             tick = (tick + 100) & 0xFFFFFFFF
             u.mem_write(clock, tick.to_bytes(4, "little"))
             durations.clear()
-            if not it:
-                u.mem_write(ready - 2, (495).to_bytes(2, "little"))
+            u.mem_write(ready - 2, (495).to_bytes(2, "little"))
             if calculate:
                 u.reg_write(SP, stack)
                 u.reg_write(LR, end | 1)
@@ -265,12 +305,103 @@ def traces(did, image, *, gr=False):
             )
             assert h._byte(u, signal) == int(p == 50)
             assert h._byte(u, center) == (2 if it else 1)
+            if it:
+                assert gates == [2, 2 << 16], (did, gr, r, p, gates)
+                gates.clear()
             duration = None if it else durations[-1]
             if not it:
                 assert 0 < duration < previous, (did, gr, r, p, durations, previous)
                 previous = duration
             setb(ready, 1)
             assert edge() == ([], 0), (did, r, p, "bounce")
+            if p == 50:
+                meter()
+                prepare()
+                assert edge() == ([], 0), (did, r, p, "meter reset debounce")
+                # An abandoned meter cannot disable a later plain shoe.
+                meter()
+                tick = (tick + 151) & 0xFFFFFFFF
+            if p == 70:
+                parser = b.board.parser if panel else hw.spi if it else hw.parser
+                index = (b.board.shoe if panel else hw.shoe) + 25 - (did == "v100c")
+
+                def feed(value):
+                    if panel:
+                        # A deferred V480 C release runs the native head delay
+                        # on the parser stack, just as in checksum_edge.
+                        b.call(value, budget=2_000_000)
+                    else:
+                        b.call(parser, value)
+
+                def pending():
+                    contact_irq()
+                    assert not shots and not radio and not gates
+
+                for op, good, early, fire in (
+                    (0xB2, False, True, False),
+                    (0xB2, True, True, False),
+                    (0xB6, False, True, False),
+                    (0xB6, True, False, False),  # no stale edge from the bad packet
+                    (0xB6, True, "expired", False),
+                    (0xB1, True, True, False),
+                    (0xB7, True, True, False),
+                    (0xB2, True, True, False),
+                    (0xB6, True, True, True),
+                ):
+                    tick = (tick + 30) & 0xFFFFFFFF
+                    u.mem_write(clock, tick.to_bytes(4, "little"))
+                    setb(ready, 1)
+                    radio.clear()
+                    shots.clear()
+                    feed(op)
+                    size = h._byte(u, index + 1)
+                    assert 1 < size <= 25
+                    for _ in range(size - 2):
+                        feed(0)
+                    if early == "expired":
+                        u.reg_write(SP, stack)
+                        pending()
+                        tick = (tick + 251) & 0xFFFFFFFF
+                        u.mem_write(clock, tick.to_bytes(4, "little"))
+                        feed(op + good)
+                    elif early:
+                        checksum_edge(u, parser, op + good, stack, end, pending)
+                    else:
+                        feed(op + good)
+                    assert len(shots) == int(fire) and len(radio) == int(fire and r == 3), (
+                        did, gr, r, hex(op), good, shots, radio, gates)
+                assert [x.hex() if isinstance(x, bytes) else x for x in radio] == (["d509"] if r else [])
+                assert not it or gates == [2, 2 << 16]
+                gates.clear()
+                setb(ready, 1)
+                assert edge() == ([], 0)
+
+                def advance(ms):
+                    nonlocal tick
+                    tick = (tick + ms) & 0xFFFFFFFF
+                    u.mem_write(clock, tick.to_bytes(4, "little"))
+                    setb(ready, 1)
+                    radio.clear()
+                    shots.clear()
+                    gates.clear()
+
+                def packet(kind, good):
+                    nonlocal op
+                    if kind:
+                        op = {"meter": 0xB2, "main": 0xB6, "cancel": 0xB7}[kind]
+                        feed(op)
+                        for _ in range(h._byte(u, index + 1) - 2):
+                            feed(0)
+                    if good is not None:
+                        feed(op + good)
+
+                def outputs():
+                    assert len(radio) == (len(shots) if r else 0)
+                    assert not it or gates == [2, 2 << 16] * len(shots)
+                    return len(shots)
+
+                manual_timing(advance, packet, contact_irq, outputs)
+                advance(30)
             yield dict(
                 device=did,
                 gr=gr,
@@ -357,7 +488,6 @@ def run(did):
             import shoot
 
             print(json.dumps(shoot.verify_contact(image)), flush=True)
-            continue
         rows = list(traces(did, image, gr=gr))
         assert len(rows) == 6
         print(json.dumps(rows), flush=True)
