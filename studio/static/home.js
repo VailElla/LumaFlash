@@ -395,6 +395,9 @@ function fillSelect(select, rows) {
 const rig = {senders: [], lamps: [], active: 0};
 // Keep local file metadata and UI state out of the simulation request.
 const profiles = new WeakMap();
+const identifying = new WeakMap();
+const profileErrors = new WeakMap();
+const checkingFiles = () => [current(), ...rig.lamps].some(item => identifying.has(item));
 const cardItems = new WeakMap();
 const current = () => rig.senders[rig.active];
 const modelFor = item => state.models.find(m => m.id === item.model);
@@ -428,26 +431,34 @@ function settings(item, remove) {
   const identify = form.querySelector(".identify");
   const status = form.querySelector(".file-profile small");
   const profile = profiles.get(item);
-  status.textContent = profile ? profile.description : "可选 · 仅识别配置，不执行固件";
+  identify.disabled = identifying.has(item);
+  status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
+    (profileErrors.get(item) || "") + (profile?.description || "可选 · 仅识别配置，不执行固件");
   identify.onclick = () => input.click();
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
     input.value = "";
-    identify.disabled = true;
-    status.textContent = "正在本机核对型号和文件…";
+    // A sibling result rebuilds the DOM. Bind completion to this device
+    // and selection, never to the lifetime of the file input.
+    const ticket = {};
+    identifying.set(item, ticket);
+    profileErrors.delete(item);
+    renderScene();
     try {
       const result = await request("/api/guide/practice-profile",
         {id: row.id, filename: file.name, data: await binary(file)});
-      if (!input.isConnected) return;
+      if (identifying.get(item) !== ticket) return;
       item.firmware = result.firmware;
       profiles.set(item, {description: file.name + " · " + result.label + " · " +
         result.digest.slice(0, 12) + " · 仅模拟配置"});
-      renderScene();
     } catch (err) {
-      status.textContent = err.message + " 原配置未变。" + (profile?.description || "");
+      if (identifying.get(item) === ticket) profileErrors.set(item, err.message + " 原配置未变。");
     } finally {
-      identify.disabled = false;
+      if (identifying.get(item) === ticket) {
+        identifying.delete(item);
+        if (item === current() || rig.lamps.includes(item)) renderScene();
+      }
     }
   };
   for (const field of form.querySelectorAll("select")) {
@@ -466,6 +477,10 @@ function settings(item, remove) {
     }
     field.value = item[key] ?? "1/16";
     field.onchange = () => {
+      if (key === "model" || key === "firmware") {
+        identifying.delete(item);
+        profileErrors.delete(item);
+      }
       if (key === "model" || (key === "firmware" &&
           (item.firmware === "original" || field.value === "original"))) profiles.delete(item);
       item[key] = typeof item[key] === "number" ? Number(field.value) : field.value;
@@ -493,10 +508,11 @@ function deviceScreen(item, result) {
   if (item.group) {
     const mode = result?.mode || "M";
     const power = result?.displayPower || item.localPower || "1/16";
-    const relay = result?.received ? "已收信" : "监听";
+    const relay = !result ? "监听" : mode === "OFF" ? "OFF" : result.received ? "已收信" : "未收信";
     values.append(element("span", item.group + " 组"),
       element("b", row.relay ? relay : mode === "OFF" ? "OFF" : mode + "  " + power),
-      element("span", result ? (result.received ? "● 触发" : "未触发") : "待机"));
+      element("span", !result ? "待机" : mode === "OFF" ? "已关组" :
+        row.relay ? (result.received ? "触发信号" : "无触发信号") : result.fired ? "● 触发" : "未触发"));
   } else {
     for (const g of row.groups) {
       const group = element("span", g);
@@ -582,8 +598,8 @@ function renderScene(expand = -1) {
   text("outside", "此机位无法控制 " + outside.join("、") + " 组。组外灯仍可能按灯端初始功率闪光。");
   $("addLamp").disabled = rig.lamps.length >= 32;
   const off = !Object.keys(sender.powers).length;
-  $("fire").disabled = off || !!rig.pending;
-  text("shotResult", off ? "请先开启至少一个组。" :
+  $("fire").disabled = off || !!rig.pending || checkingFiles();
+  text("shotResult", checkingFiles() ? "正在本机核对固件，请稍候…" : off ? "请先开启至少一个组。" :
     rig.lamps.length + " 台设备 · 展开设备可调整型号、固件和接收设置");
   if (selector) (index < 0 ? $("practice") : $("heads").children[index])?.querySelector(selector)?.focus({preventScroll:true});
 }
@@ -624,7 +640,7 @@ async function shoot() {
     if (revision === state.sceneRevision) { renderScene(); text("shotResult", err.message); }
   } finally {
     rig.pending = false;
-    $("fire").disabled = !Object.keys(current().powers).length;
+    $("fire").disabled = !Object.keys(current().powers).length || checkingFiles();
   }
 }
 

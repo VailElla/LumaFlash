@@ -185,6 +185,67 @@ async function practiceChecks() {
   check('未响应设备仍保留本机初始功率', await evalJs(`
     document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4') &&
     document.querySelector('#heads details:last-child .device-screen').textContent.includes('未触发')`));
+  await click('#resetScene');
+  await select('#heads details:first-child [data-field=model]', 'x1rc');
+  await click('#fire');
+  await waitFor('接收器仅显示收到触发信号',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "已收信"');
+  await select('[data-level=A]', '');
+  await click('#fire');
+  await waitFor('接收器收到关组后面板同步 OFF',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "OFF"');
+  await select('#heads details:first-child [data-field=channel]', '2');
+  await click('#fire');
+  await waitFor('接收器频道不同显示未收信',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "未收信"');
+  await click('#resetScene');
+  // Control completion order without requiring any firmware on disk.
+  const results = await evalJs(`(async () => {
+    const realFetch = window.fetch;
+    const queue = [];
+    window.fetch = (url, options) => url !== '/api/guide/practice-profile' ?
+      realFetch(url, options) : new Promise(resolve => queue.push(() => resolve(new Response(
+        JSON.stringify({ok:true, firmware:'patched', label:'增强', digest:'123456789abc'})))));
+    const pick = (target, name) => {
+      const input = document.querySelector(target + ' input');
+      const files = new DataTransfer();
+      files.items.add(new File(['sample'], name));
+      input.files = files.files;
+      return input.onchange();
+    };
+    const lamp = '#heads details:first-child';
+    const tx = '#senderSettings';
+    const queued = async count => {
+      for (let i = 0; queue.length < count && i < 100; i++) await new Promise(r => setTimeout(r, 10));
+      if (queue.length !== count) throw new Error('profile requests not queued');
+    };
+    try {
+      const first = pick(tx, 'sender.bin');
+      await queued(1);
+      const second = pick(lamp, 'lamp.bin');
+      await queued(2);
+      queue[1]();
+      await second;
+      const blocked = document.querySelector('#fire').disabled;
+      queue[0]();
+      await first;
+      const retained = [tx, lamp].every((target, i) =>
+        document.querySelector(target + ' .file-profile small').textContent.includes(i ? 'lamp.bin' : 'sender.bin') &&
+        document.querySelector(target + ' [data-field=firmware]').value === 'patched');
+      const late = pick(lamp, 'late.bin');
+      await queued(3);
+      const model = document.querySelector(lamp + ' [data-field=model]');
+      model.value = 'ad100';
+      model.dispatchEvent(new Event('change'));
+      queue[2]();
+      await late;
+      return [blocked, retained, !document.querySelector('#fire').disabled &&
+        !document.querySelector(lamp + ' .file-profile small').textContent.includes('.bin')];
+    } finally { window.fetch = realFetch; }
+  })()`);
+  check('识别未完成时暂停试闪', results[0]);
+  check('逆序完成后保留两台设备的固件配置', results[1]);
+  check('更换型号后忽略旧识别结果', results[2]);
   check('浏览器无报错', consoleErrors.length === 0, consoleErrors.join(' | '));
 }
 
