@@ -126,7 +126,7 @@ class Panel:
 
     def replacements(self, start, mask):
         e = self.e
-        last = e.cfn_count_orig + len(rows(mask)) // 8 + (17 if mask & 64 else 9)
+        last = e.cfn_count_orig + len(rows(mask)) // 8 + (18 if mask & 64 else 10)
         ops = {
             addr: thumb.t_bl(
                 addr, start + asm.OFFSETS["step" if name == "single" else name]

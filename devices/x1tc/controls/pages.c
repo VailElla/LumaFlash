@@ -47,6 +47,9 @@ static u8 survey(void) {
 #define ON PAIR(19,17)
 #define OFF PAIR(18,18)
 #define ERR PAIR(14,31)
+
+/* The read-only monitor also draws the two high digits on the Fn field. */
+extern u16 battery(void);
 static u16 show(u8 row, u8 base) {
     volatile struct DialMenu *m = &S->dial;
     volatile struct LampCue *p = row < DM_LED ? &m->head : &m->led;
@@ -209,7 +212,7 @@ u16 _start(u8 action, u8 options) {
         if (action >= DM_POLL) return 0;
     }
     u8 row = ROW, base = tm_count(options);
-    if (action == DM_VIEW) return show(row,base);
+    if (action == DM_VIEW) return row == base+TM_ROWS ? battery() : show(row,base);
     if (action == DM_POLL && !S->action && !S->dial.armed) return 0;
     if (row >= base+TM_ROWS || !ready()) goto stop;
     if (action != DM_POLL) {

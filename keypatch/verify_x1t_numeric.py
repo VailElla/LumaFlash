@@ -27,8 +27,8 @@ WORK = 0x2900
 
 
 class Rotary(Bench):
-    def __init__(self, d, led=False, mem=None, ar=True):
-        super().__init__(d, ar, led)
+    def __init__(self, d, led=False, mem=None, ar=True, usb=False):
+        super().__init__(d, ar, led, usb)
         if mem is not None:
             self.mem = dict(mem)
         (self.open_fn, self.key, self.up, self.down, self.menu, self.editing,
@@ -64,7 +64,7 @@ class Rotary(Bench):
         if self.r[self.index] != self.begin+row:
             if self.r[self.editing]:
                 self.set_key()
-            for _ in range(self.begin+self.preset+5):
+            for _ in range(self.begin+self.preset+6):
                 self.run(self.up)
                 if self.r[self.index] == self.begin+row:
                     break
@@ -245,7 +245,7 @@ class Numeric(unittest.TestCase):
     def test_sources_and_dial(self):
         folder = Path(__file__).resolve().parents[1] / "devices/x1tc/controls"
         source = b"".join((folder / name).read_bytes() for name in (
-            "pages.c", "board.h", "glass.h", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
+            "pages.c", "board.h", "glass.h", "monitor.S", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
             "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h",
         ))
         self.assertEqual(set(INPUT), set(pages.MODULES))
@@ -254,10 +254,10 @@ class Numeric(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(source).hexdigest(), pages.MODULES[d].SOURCE_SHA256)
                 b = Rotary(d, led)
                 b.run(b.down)
-                self.assertEqual(b.r[b.index], b.begin+b.preset+4)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+5)
                 b.run(b.up)
                 self.assertEqual(b.r[b.index], 0)
-                for row in range(b.preset+5):
+                for row in range(b.preset+6):
                     b.select(row)
                     for version in (0, 1) if "v2_flag_ram" in b.e else (1,):
                         if "v2_flag_ram" in b.e:

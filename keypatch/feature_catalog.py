@@ -645,6 +645,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     elif did in BATTERY_BARS:
         add("C11", "设置页电量")
         features["C11"]["limitation"] = "显示当前电量格数 0–4，无百分比估算"
+    elif did in X1T:
+        add("C11", "电池采样与低电提示")
+        features["C11"]["limitation"] = "在 Fn 最后一页按 SET 查看四位滤波读数。保留低电提醒，无格数、电压或百分比估算。"
     if did in CHANNEL_SCAN:
         add("C12", "频道扫描")
         if did in SHORT_SURVEY:
@@ -664,8 +667,6 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         unverified["C01"] = "可保存灯控请求，未确认本机造型灯输出。"
     if did in TRIGGERS - BLUETOOTH:
         unverified["C10"] = "未找到模块直连入口。USB、热靴和无线引闪另计。"
-    if did in X1T:
-        unverified["C11"] = "设置页保留低电闪烁提示，无电量格数或百分比。"
     if did in TX and did not in MODELING_REMOTE | HEAD_EDITOR:
         unverified["C02"] = "未确认亮度遥控入口"
         unverified["C03"] = "未确认色温遥控入口"

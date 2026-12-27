@@ -20,14 +20,16 @@ RADIO = {"x1tc": 0xA6CA, "x1tn": 0xB4F2, "x1ts": 0x7D00}
 
 
 @lru_cache(maxsize=12)
-def build(did, ar, led=False):
+def build(did, ar, led=False, usb=False):
     device = load(did)
     source = _original(did)
     options = {"anti_replay": ar}
     if led:
         options["led_mgr"] = True
+    if usb:
+        options["usb_trigger"] = True
     raw = device.apply(source, KEY, options=options)[0]
-    common.validate_patch_output(device.DEVICE, source, raw)
+    common.validate_patch_output(device.DEVICE, source, raw, options=options)
     return raw
 
 
@@ -36,7 +38,7 @@ def stop(_):
 
 
 class Bench:
-    def __init__(self, did, ar=True, led=False):
+    def __init__(self, did, ar=True, led=False, usb=False):
         self.d = did
         self.m = load(did)
         self.s = self.m.SPEC
@@ -44,7 +46,7 @@ class Bench:
         self.p = self.e["pwr_ext"]
         self.state = panel.STATE[did]
         self.first = panel.menu(self.s)
-        self.data = build(did, ar, led)
+        self.data = build(did, ar, led, usb)
         self.image = fri.unpack_fri(self.data)["payload"]
         self.frames = []
         self.mem = {}

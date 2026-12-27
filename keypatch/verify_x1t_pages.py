@@ -22,14 +22,14 @@ EEPROM = F + 0x80000
 
 
 class Rotary(Controller):
-    def __init__(self, did, led=False, stored=None):
-        super().__init__(did, 79 if led else 15)
+    def __init__(self, did, led=False, stored=None, ar=True, usb=False):
+        super().__init__(did, 7 | (8 if ar else 0) | (64 if led else 0) | (128 if usb else 0))
         self.uc.mem_map(0x50000000, 0x10000)
         self.stored = []
         self.cut = None
         self.preset = 12 if led else 4
         self.begin = self.first + 3
-        self.last = self.begin + self.preset + 4
+        self.last = self.begin + self.preset + 5
         self.index = self.e.cfn_cur_item_va
         self.dial_up, self.dial_down = DIAL[did][:2]
         self.boot, self.menu, self.key, self.wipe = (

@@ -872,7 +872,7 @@ class Followup(unittest.TestCase):
                         # Several later controls are built in, with no switch.
                         if ((code in ("C10", "C12") and did in c.BUTTON_MODULE)
                                 or (code == "C12" and did in c.SHORT_SURVEY)
-                                or (code == "C11" and did in c.BATTERY_BARS)):
+                                or (code == "C11" and did in c.BATTERY_BARS | c.X1T)):
                             self.assertEqual(controls[code]["state"], "built_in")
                         else:
                             self.assertNotIn(code, controls)

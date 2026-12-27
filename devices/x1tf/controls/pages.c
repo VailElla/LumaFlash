@@ -33,7 +33,23 @@ static u8 ready(const struct Board *b) {
 }
 static void show(const struct Board *b, u8 row) {
     u16 name, digits;
-    x1t_screen(b->s, row, b->options, &name, &digits);
+    if (row == tm_count(b->options)+TM_ROWS) {
+        /* Read the filtered halfword used by the low and recovery tests.
+         * It is a comparator code, not a percentage or battery voltage. */
+        u8 f = b->version == 0x52;
+        u16 n = *(volatile u16 *)(f ? 0x200000d4u : 0x200000ccu);
+        u8 low = *(volatile u8 *)(f ? 0x200000c0u : 0x200000b4u);
+        name = PAIR(B,T);
+        digits = low ? PAIR(L,O) : PAIR(DASH,DASH);
+        if (b->index[-1] == 1 && *b->blink && n <= 1023) {
+            u8 h = 0;
+            while (n >= 100) { ++h; n -= 100; }
+            name = h < 10 ? h : pair(h);
+            digits = n < 10 ? n : pair(n);
+        }
+    } else {
+        x1t_screen(b->s, row, b->options, &name, &digits);
+    }
     if ((name >> 8) >= sizeof(b->segments) || (name & 255) >= sizeof(b->segments)) return;
     b->glyph(b->segments[name >> 8], 14);
     b->glyph(b->segments[name & 255], 16);
@@ -199,12 +215,12 @@ void trigger_event(const struct Board *b, u32 action) {
         }
         if (action >= DM_POLL) return;
     }
-    if (row >= tm_count(b->options) + TM_ROWS) {
-        tm_stop(s);
+    if (action == DM_VIEW && row <= tm_count(b->options) + TM_ROWS) {
+        show(b, row);
         return;
     }
-    if (action == DM_VIEW) {
-        show(b, row);
+    if (row >= tm_count(b->options) + TM_ROWS) {
+        tm_stop(s);
         return;
     }
     if (action == DM_POLL && !s->action && !s->dial.armed) return;

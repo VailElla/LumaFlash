@@ -48,7 +48,7 @@ Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使
 | X1T-F、O | Hd、tY、Ad、Sd | LE、tY、Ad、Sd、St、dt、SA、rn | bA、bS、bL、SC、C1–C8 |
 | XPro 一代 | HEAD、MODE、VAL、SEND | LED、MODE、VAL、SEND、STEP、GAP、SAVE、RUN | BANK、KEEP、LOAD、SCAN、BEST |
 
-数字编号的行与表中同列的文字行顺序一致。色温显示两位数时乘 100，亮度 FL 表示 100。四步程序用后四行依次选步、设间隔、保存或清除、运行或停止，保存和运行用顺时针。最后五行依次选预设、保存、读取、扫描和查看八个推荐频道。扫描完成后仍保留当前频道。退出编辑会中止未完成的播放或扫描。
+数字编号的行与表中同列的文字行顺序一致。色温显示两位数时乘 100，亮度 FL 表示 100。四步程序用后四行依次选步、设间隔、保存或清除、运行或停止，保存和运行用顺时针。表中最后一列依次选预设、保存、读取、扫描和查看八个推荐频道。扫描完成后仍保留当前频道。退出编辑会中止未完成的播放或扫描。X1T 在推荐频道后还有一页[电池采样](MODEL-WORKFLOWS.md#按键机型的设置页电量)。
 
 ## 灯具的 C.Fn 拨轮
 

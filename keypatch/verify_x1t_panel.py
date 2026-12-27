@@ -262,7 +262,7 @@ class X1T(unittest.TestCase):
                 q = Controller(d, mask)
                 active = [b for b in (1, 2, 4) if b & mask]
                 for addr in (q.e.kd_wrap_va, q.e.ku_wrap_va):
-                    pages = 17 if mask & 64 else 9
+                    pages = 18 if mask & 64 else 10
                     self.assertEqual(q.byte(addr), q.first + len(active) + pages - 1)
                 group = q.settings + q.e.grp_cfn_idx
                 displays = set()

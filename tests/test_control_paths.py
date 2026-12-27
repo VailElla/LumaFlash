@@ -25,8 +25,8 @@ LEDGER = first.ROOT / "docs" / "control-paths.csv"
 COLUMNS = (*third.COLUMNS[:6], "前次结论", "本轮结论", "操作与观察点", "本地专项", "范围与边界")
 WRITE = __name__ == "__main__" and sys.argv[1:] == ["--write"]
 BUILT, SWITCH, OPTION = "内置操作", "默认构建可选", "需选用构建项"
-LOW, STORED, QUIET, SERIAL = "仅低电提示", "仅存灯控请求", "所测灯控无响应", "未见模块直连"
-TOTALS = {BUILT: 240, SWITCH: 32, OPTION: 173, LOW: 5, STORED: 7, QUIET: 24, SERIAL: 17}
+MONITOR, STORED, QUIET, SERIAL = "电池采样页", "仅存灯控请求", "所测灯控无响应", "未见模块直连"
+TOTALS = {BUILT: 240, SWITCH: 32, OPTION: 173, MONITOR: 5, STORED: 7, QUIET: 24, SERIAL: 17}
 
 
 def previous():
@@ -184,7 +184,7 @@ class Paths(unittest.TestCase):
         for (d, code), (scope, *_) in stored.items():
             with self.subTest(board=d, feature=code):
                 row = current[d, code]
-                self.assertEqual(row["默认构建"], {BUILT: "built_in", SWITCH: "enabled",
+                self.assertEqual(row["默认构建"], {BUILT: "built_in", MONITOR: "built_in", SWITCH: "enabled",
                                                OPTION: "disabled"}.get(scope, ""))
                 self.assertTrue(row["补充说明"])
                 self.assertEqual(row["输入版本"], OPEN[d, code][2])
@@ -424,8 +424,14 @@ class Paths(unittest.TestCase):
                     else:
                         self.assertIsNone(low["bars"])
                         self.assertIsNone(high["bars"])
-                        self.note(d, "C11", LOW, "ADC 持续低电 201 周期，主屏和设置页保留低电闪烁，回升后清除",
-                                  "verify_button_battery", "只有低电标志，未登记分档和百分比")
+                        arm = d not in c.NUMERIC_X1T
+                        self.assertEqual(low["monitor_display"], "0000")
+                        self.assertEqual(high["monitor_display"], "1023" if arm else "7860")
+                        raw = [4095, 591, 0, 593] if arm else [4095, 1924, 0, 1926]
+                        reading = self.expect("battery_sample", samples=raw)["action_result"]
+                        self.assertEqual(reading["monitor_display"], "0148" if arm else "3520")
+                        self.note(d, "C11", MONITOR, "Fn 最后一页按 SET 查看滤波值，持续低电 201 周期闪烁并核对回升",
+                                  "verify_button_battery", "四位诊断值用于本机低电判定，无电量格数、电压或百分比")
                     if d in c.SHORT_SURVEY:
                         third.Controls.scan(self, d)
                         self.note(d, "C12", BUILT, "操作扫描与推荐页，32 频道各四轮，核对八个推荐、取消和恢复",

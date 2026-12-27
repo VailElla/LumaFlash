@@ -9,7 +9,7 @@ import textwrap
 
 HERE = Path(__file__).resolve().parent
 FAMILY = HERE.parents[2] / "keypatch/families"
-SOURCES = ("pages.c", "board.h", "glass.h", "../../shared/trigger_menu.h",
+SOURCES = ("pages.c", "board.h", "glass.h", "monitor.S", "../../shared/trigger_menu.h",
            "../../shared/dial_menu.h", "../../shared/lamp_sequence.h",
            "../../shared/quiet_channels.h")
 
@@ -27,8 +27,8 @@ BOARDS = {
         (0x3FC6, 0x4152, ".fixed_lookup .text.dm_copy .text.dm_stop .text.dm_lens .text.cue_stop "
                          ".text.tm_count .text.tm_turn"),
         (0x4172, 0x4192, ".fixed_merge"),
-        (0x4192, 0x43A4, ".start"),
-        (0x43A4, 0x444A, ".off"),
+        (0x4192, 0x43A4, ".start .text.battery"),
+        (0x43A4, 0x444A, ".off .text.monitor_digits"),
     )),
     "x1tn": (0xECF4, (
         (0x1EFC, 0x214A, ".comp .text.fraction .text.digits"),
@@ -93,7 +93,7 @@ SECTIONS {{
         "zig", "cc", "-target", "avr-freestanding", "-mcpu=atxmega128a1", "-mmcu=atxmega128a1",
         "-std=gnu11", "-Oz", "-nostdlib", "-ffreestanding", "-fno-builtin", "-fno-unwind-tables",
         "-fno-jump-tables", "-ffunction-sections", "-fno-inline-functions",
-        "-DX1" + did[-1].upper(), "-T", script, HERE / "pages.c", "-o", elf,
+        "-DX1" + did[-1].upper(), "-T", script, HERE / "pages.c", HERE / "monitor.S", "-o", elf,
     ], check=True)
     image = elf.read_bytes()
     if image[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<I", image, 24)[0] != entry:

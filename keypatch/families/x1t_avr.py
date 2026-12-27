@@ -262,7 +262,7 @@ def _settings(a, ops, rom, spec, mask):
         addr = e[name]
         if rom[addr : addr + 2] != op(24, i):
             raise ValueError("X1T Fn number changed")
-        more = (17 if mask & pages.PROGRAM else 9) if numeric else 0
+        more = (18 if mask & pages.PROGRAM else 10) if numeric else 0
         ops[addr] = op(24, i + 3 + more)
 
     bit = e["pwr_ext"]["enc_pwr"]["end"] - len(group_code(spec)[1])
