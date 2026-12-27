@@ -130,40 +130,40 @@
   </section>
 
   <section id="practice" hidden>
-    <div class="page-title"><div><h1 tabindex="-1" id="practiceTitle">模拟引闪</h1>
-      <p>把两台设备调到同一频道，再按模拟试闪。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
+    <div class="page-title"><div><h1 tabindex="-1" id="practiceTitle">模拟工作室</h1>
+      <p>选择一个机位，调整各组功率，再试闪查看每盏灯的响应。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
     <div class="practice-layout">
-      <div class="scene" id="scene">
-        <div class="stage-header"><span>模拟影棚</span><span id="shots">试闪 0 次</span></div>
-        <div class="equipment">
-          <div class="glow"></div>
-          <img src="/static/lights.svg" width="420" height="254" alt="模拟引闪器和闪光灯">
-          <div class="lcd" aria-hidden="true"><div id="displayTrigger"></div><div id="displayPower"></div><div id="displayChannel"></div></div>
-        </div>
-        <div class="readouts">
-          <div><small id="senderRole">引闪器</small><b id="senderName"></b><span id="senderChannel"></span></div>
-          <span class="radio-link" aria-hidden="true"><svg><use href="#radio"/></svg></span>
-          <div><small id="lampRole">闪光灯</small><b id="lampName"></b><span id="lampChannel"></span></div>
-        </div>
-        <p id="shotResult" role="status">灯光已就绪。按下「模拟试闪」查看结果。</p>
-      </div>
       <div class="card controls">
-        <div class="two"><label>发出信号的设备<select id="sender"></select></label><label>闪光灯或接收器<select id="lamp"></select></label></div>
-        <div class="control"><div class="caption"><b>控制组</b><span id="groupInfo">调整 A 组的灯</span></div>
-          <div class="groups" id="groups" role="group" aria-label="控制组">
-            <button aria-pressed="true">A</button><button aria-pressed="false">B</button><button aria-pressed="false">C</button><button aria-pressed="false">D</button><button aria-pressed="false">E</button>
-          </div>
+        <div class="caption"><h2>引闪器与主控</h2><button class="link" id="addSender">＋ 添加机位</button></div>
+        <div id="positions" class="groups" role="group" aria-label="当前机位"></div>
+        <div id="senderSettings"></div>
+        <div><div class="caption"><b>分组功率</b><span>关闭的组不参与试闪</span></div>
+          <div id="levels"></div>
         </div>
-        <label class="control" for="power"><span class="caption"><b>闪光功率</b><output id="powerText" for="power"></output></span>
-          <input type="range" id="power" min="0" max="7" value="3" step="1"><span class="caption small"><span>弱</span><span>强</span></span>
-        </label>
-        <div class="two"><label>发送频道<select id="sendChannel"></select></label><label>接收频道<select id="receiveChannel"></select></label></div>
-        <button id="align" class="link" hidden>把闪光灯调到同一频道</button>
         <button class="primary" id="fire"><svg><use href="#bolt"/></svg>模拟试闪</button>
-        <button class="link" id="resetScene">恢复默认设置</button>
+        <button class="link" id="resetScene">恢复示例影棚</button>
+      </div>
+      <div class="scene" id="scene">
+        <div class="stage-header"><h2>接收设备</h2><button id="addLamp">＋ 添加灯或接收器</button></div>
+        <p id="shotResult" role="status"></p>
+        <div id="heads"></div>
       </div>
     </div>
-    <p class="demo-foot">这是操作演示，画面亮度不代表实际出光量。模拟试闪不会触发相机、闪光灯或常亮灯。</p>
+    <p class="demo-foot">按机型与固件配置模拟手动引闪，不加载固件文件。增强配对设备共用一套模拟配对值，部分主控也兼容公开信号。接收器只显示收信情况。亮度示意不代表实际出光量。</p>
+    <template id="settings">
+      <div class="two">
+        <label>型号<select data-field="model"></select></label>
+        <label>模拟固件<select data-field="firmware">
+          <option value="original">原版</option><option value="patched">增强 · 公开</option><option value="paired">增强 · 配对</option>
+        </select></label>
+      </div>
+      <div class="radio-fields">
+        <label>频道<select data-field="channel"></select></label>
+        <label>无线 ID<select data-field="radioId"></select></label>
+        <label>接收组<select data-field="group"></select></label>
+      </div>
+      <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
+    </template>
   </section>
 </main>
 <dialog id="confirm">

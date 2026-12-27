@@ -275,10 +275,78 @@ def validate_device(row, fw, dev):
         raise ValueError("设备和固件不匹配，已停止。请核对完整型号、卡口和版本。")
 
 
+def _practice_node(config, role):
+    if not isinstance(config, dict):
+        raise ValueError("请选择设备。")
+    row = target(config.get("model"))
+    channel, ident = config.get("channel"), config.get("radioId")
+    firmware = config.get("firmware")
+    if (not row[role] or type(channel) is not int or not 1 <= channel <= 32
+            or type(ident) is not int or not 0 <= ident <= 99
+            or firmware not in ("original", "patched", "paired")):
+        raise ValueError("请核对设备角色、固件、频道和无线 ID。")
+    return row, dict(device_id=row["id"], channel=channel, rf_id=ident,
+                     firmware_mode="original" if firmware == "original" else "patched",
+                     key_enabled=firmware == "paired")
+
+
+def _simulate_rig(body):
+    """One camera position fires into a shared virtual airspace."""
+    from sim.manager import StudioSimManager
+
+    sender, tx = _practice_node(body.get("sender"), "transmitter")
+    bank, lamps = body.get("powers"), body.get("lamps")
+    if (not isinstance(bank, dict) or not bank or not set(bank) <= set(sender["groups"])
+            or any(p not in POWERS for p in bank.values())
+            or not isinstance(lamps, list) or not 1 <= len(lamps) <= 32):
+        raise ValueError("请选择可用的组别和功率，并添加 1 到 32 台接收设备。")
+    groups = {g: dict(mode="M", power=bank[g]) if g in bank else dict(mode="OFF")
+              for g in sender["groups"]}
+    sim = StudioSimManager(protocol_only=True)
+    try:
+        sim.add_node(dict(tx, node_id="trigger", wireless_mode="TX", shoot_mode="ALL",
+                          selected_groups=list(groups), groups_state=groups,
+                          **({"mount": "S"} if sender["attachment"] else {})))
+        receivers = {}
+        for i, config in enumerate(lamps):
+            row, rx = _practice_node(config, "receiver")
+            group = config.get("group")
+            if group not in tuple("ABCDE"):
+                raise ValueError("接收组请选择 A 到 E。")
+            name = f"lamp{i}"
+            receivers[name] = row
+            sim.add_node(dict(rx, node_id=name, group=group,
+                              mode="M" if group in bank else "OFF"))
+        snapshot = sim.node_action("trigger", "shutter_fire")
+        nodes = {n["node_id"]: n for n in snapshot["nodes"]}
+        results = []
+        for name, row in receivers.items():
+            node = nodes[name]
+            received = bool(node["flash_count"])
+            reason = ""
+            if not received:
+                if node["channel"] != tx["channel"]:
+                    reason = "频道不同"
+                elif node["rf_id"] != tx["rf_id"]:
+                    reason = "无线 ID 不同"
+                elif node["group"] not in bank:
+                    reason = "本组未启用"
+                else:
+                    reason = "未响应，请检查固件配对"
+            results.append(dict(received=received, fired=received and not row["relay"],
+                                relay=row["relay"], group=node["group"], reason=reason,
+                                power=node["power"] if received else None))
+        return dict(simulated=True, lamps=results)
+    finally:
+        sim.close()
+
+
 def simulate(body):
     """One isolated exposure on the existing in-memory bus, no physical I/O."""
     from sim.manager import StudioSimManager
 
+    if "lamps" in body:
+        return _simulate_rig(body)
     sender, lamp = target(body.get("trigger")), target(body.get("lamp"))
     if not sender["transmitter"] or not lamp["receiver"]:
         raise ValueError("请选择可发送和接收引闪信号的设备。")
