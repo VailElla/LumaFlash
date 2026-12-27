@@ -21,8 +21,9 @@ from unicorn.arm_const import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "keypatch"))
-from verify_x3pro_led_prog import UC_SENTINEL, make_uc
+if str(ROOT / "keypatch") not in sys.path:
+    sys.path.insert(0, str(ROOT / "keypatch"))
+from x3pro_machine import UC_SENTINEL, make_uc
 
 from devices import load
 

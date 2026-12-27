@@ -233,6 +233,9 @@ class BaseSimNode:
         fallback_reason: str | None = None,
     ):
         self._lock = threading.RLock()
+        self._display = None
+        self._display_fault = None
+        self._display_changes = set()
         self.node_id = str(node_id)
         self.device_id = str(device_id)
         self.store = store
@@ -282,6 +285,7 @@ class BaseSimNode:
             "tx_id": normalized.get("tx_id", 0) if tx_id is None else tx_id,
         }, self.build_caps, patched=self.firmware_mode == "patched")
         self._install_radio(start)
+        self._ar_offset = antireplay.derive_freq_offset_steps(self.key)
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
         self.group = normalize_node_group(group, is_trigger=(self.kind == "trigger"))
@@ -504,9 +508,10 @@ class BaseSimNode:
     def freq_offset_khz(self) -> int:
         if not self.is_anti_replay_active():
             return 0
-        return int(antireplay.derive_freq_offset_steps(self.key) * 200)
+        return int(self._ar_offset * 200)
 
     def _reset_antireplay_key(self) -> None:
+        self._ar_offset = antireplay.derive_freq_offset_steps(self.key)
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
 
@@ -1083,6 +1088,8 @@ class BaseSimNode:
                 self._ar_rx.clear_alarm()
             if self.dock and not self.dock.ready(self):
                 self.dock.confirmed = None
+            if rebuild_needed:
+                self.reset_display()
             self._on_config_applied(rebuild_needed)
             return rebuild_needed
 
@@ -2374,6 +2381,23 @@ class BaseSimNode:
         with self._lock:
             return self._apply_rx_frame_state(frame)
 
+    def reset_display(self):
+        with self._lock:
+            if self._display is not None:
+                self._display.close()
+            self._display = None
+            self._display_fault = None
+            self._display_changes.clear()
+
+    def display_changed(self, fields):
+        with self._lock:
+            if self._display is not None:
+                self._display_changes.update(fields)
+
+    def native_display(self, event=None, *, refresh=False):
+        from .panels import capture
+        return capture(self, event, refresh=refresh)
+
     def get_screen(self, fmt: str = "json", **kwargs) -> tuple[Any, str]:
         """返回 (data, content_type)。json 返回 dict；png 返回 bytes。"""
         with self._lock:
@@ -2457,10 +2481,7 @@ class BaseSimNode:
                 },
             }
         if fmt == "png":
-            w, h = 160, 80
-            bg = (16, 22, 32) if not self.key_enabled else (18, 34, 28)
-            rgb = bytearray(bytes(bg) * (w * h))
-            return encode_rgb_png(w, h, bytes(rgb)), "image/png"
+            return self.native_display().frame.png(), "image/png"
         return info, "application/json"
 
     def mcu_command(self, cmd: str, params: dict[str, Any] | None = None) -> dict[str, Any]:

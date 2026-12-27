@@ -1,0 +1,306 @@
+"""Persistent, loopback-only workspaces. Each card owns one CPU and a radio node."""
+from __future__ import annotations
+
+import base64
+import re
+import secrets
+import sys
+import threading
+import time
+from pathlib import Path
+
+import antireplay
+import common
+
+from . import protocol, shooting
+from .panels import ScreenUnavailable
+from .practice import Practice
+from .tier3_model import ProtocolModelNode
+
+NODES = re.compile(r"(tx|rx)[0-9]{1,8}")
+MAX_NODES = 40
+MAX_DESKS = 4
+IDLE = 1800
+BUILD_OPTIONS = {"led_mgr", "usb_trigger", "unlock_8192", "min_power", "overdrive_level",
+                 "overdrive_11", "led_flash_mode", "tx_gr_scroll", "native_ttl", "group_controls",
+                 "touch_ui", "ui_redesign"}
+SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "power", "tx_id",
+            "shoot_mode", "ttl_protocol", "ttl_receive", "selected_groups", "groups_state", "mount",
+            "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
+            "zoom_mm", "multi_times", "multi_hz", "led_dim", "led_cct", "led_flash_mode", "modeling_lamp",
+            "beeper", "wireless_mode", "local_fec", "three_group_limit", "shifted_groups"}
+DETAILS = ("device_id", "model", "tier", "exec_mode", "firmware_mode", "key_enabled", "anti_replay",
+           "anti_replay_active", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
+           "dual_send", "channel", "rf_id", "group", "power", "min_power", "max_power", "mode",
+           "wireless_mode", "sync_mode", "zoom_mm", "multi_times", "multi_hz", "beeper", "modeling_lamp",
+           "led_dim", "led_cct", "ttl_protocol", "ttl_receive", "mount", "standby", "shoot_mode", "shoot_modes",
+           "single_contact", "head_ready", "protected", "muted", "led_flash_mode", "scene_slots_used",
+           "selected_groups", "sync_hex", "sync_source", "flash_count", "tx_count", "rx_count", "led_live_dim",
+           "wireless_mode_choices", "hide_optical", "ttl_limits", "local_fec")
+FRAME_FIELDS = ("seq", "tx_node_id", "channel", "sync_hex", "payload_hex", "pktlen", "ar_ctr",
+                "ar_tx_id", "anti_replay", "is_replay_attack", "burst_tag", "uc_source", "now_ms")
+
+
+def _display_state(n):
+    """The bridge invalidates only registers that changed outside the display CPU."""
+    state = {k: getattr(n, k) for k in ("channel", "rf_id", "key_enabled", "anti_replay", "group", "mode",
+                                        "power_tenths", "head_ready", "protected", "muted", "led_dim", "led_cct",
+                                        "modeling_lamp", "beeper", "atk_alarm", "shoot_mode", "sync_mode")}
+    if n.wireless_mode == "TX":
+        state["selected_groups"] = tuple(n.selected_groups)
+        state["groups_state"] = tuple(tuple(row.items()) for row in n.groups_state.values())
+    return state
+
+
+def _frame(row):
+    return {**{k: row.get(k) for k in FRAME_FIELDS},
+            "summary": row.get("decoded", {}).get("summary", ""),
+            "deliveries": [{k: r.get(k) for k in ("node_id", "status", "effect", "reason")}
+                           for r in row.get("deliveries", [])]}
+
+
+def _identifier(body):
+    name = body.get("node")
+    if not isinstance(name, str) or not NODES.fullmatch(name):
+        raise ValueError("无效的设备编号。")
+    return name
+
+
+def _node_spec(name, config):
+    import guide
+
+    sender = name.startswith("tx")
+    row, spec = guide._practice_node(config, "transmitter" if sender else "receiver")
+    spec.update(node_id=name, anti_replay=config.get("ar", False))
+    if type(spec["anti_replay"]) is not bool:
+        raise ValueError("请检查抗重放选项。")
+    if sender:
+        if row["attachment"]:
+            spec["mount"] = config.get("mount", "S")
+        allowed = shooting.manual_layout(row["id"], spec.get("mount"))
+        bank = config.get("powers", {})
+        if not isinstance(bank, dict) or not set(bank) <= set(allowed):
+            raise ValueError("所选机型没有这个分组。")
+        rows = {g: dict(mode="M", power=bank[g]) if g in bank else dict(mode="OFF")
+                for g in allowed}
+        spec.update(wireless_mode="TX", shoot_mode="ALL", groups_state=rows,
+                    selected_groups=list(allowed))
+    else:
+        group = config.get("group")
+        if group not in protocol.GROUP_NAMES:
+            raise ValueError("接收组请选择 A–F 或 0–9。")
+        spec.update(group=group, mode="M", power=config.get("localPower", "1/16"))
+    return row, spec
+
+
+def _credentials(config):
+    import guide
+
+    key = config.get("pairKey", "")
+    secret = config.get("arSecret", "")
+    if not isinstance(key, str) or key and not re.fullmatch(r"[a-fA-F0-9]{4}", key):
+        raise ValueError("配对密钥须为四位十六进制数。")
+    if not isinstance(secret, str) or len(secret) > 128:
+        raise ValueError("抗重放密钥不能超过 128 个字符。")
+    options = config.get("options", {})
+    if not isinstance(options, dict) or options.keys() - BUILD_OPTIONS:
+        raise ValueError("未知模拟构建选项。")
+    if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
+        raise ValueError("自定义构建需要自动准备增强固件。")
+    return common.validate_key(int(key, 16)) if key else guide.PROFILE, antireplay.normalize_ar_secret(secret), options
+
+
+class Desk:
+    def __init__(self, files):
+        import guide
+
+        self.lock = threading.RLock()
+        self.touched = time.monotonic()
+        self.files = files
+        self.sim = Practice(files, guide.PROFILE, resolver=guide.practice_selection)
+        self.closed = False
+        self.serial = {}
+        self.generation = 0
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            self.sim.close()
+
+    def _attach(self, name, config):
+        import guide
+
+        _, spec = _node_spec(name, config)
+        key, secret, options = _credentials(config)
+        spec.update(key=key, options=options)
+        if name not in self.sim._nodes and len(self.sim._nodes) >= MAX_NODES:
+            raise ValueError("模拟工作室最多可同时使用 40 台设备。")
+        # Prepare privately before swapping. Rejected edits leave the previous
+        # CPU, cursor, display, counter and replay window intact.
+        with antireplay.ar_secret_context(secret):
+            def resolve(model, mode):
+                return guide.practice_selection(model, mode, key=key, options=options, private=bool(secret))
+
+            candidate = Practice(self.files, key, resolver=resolve)
+            candidate.bind(name, config, spec)
+            if (secret or options or key != guide.PROFILE) and name not in candidate.images:
+                raise ValueError("自定义镜像未完成校验，请检查本机输入和构建选项。")
+            candidate.add_node(spec)
+            node = candidate._nodes.pop(name)
+            if ("imageToken" in config or secret or options or key != guide.PROFILE) and isinstance(node, ProtocolModelNode):
+                node.close()
+                raise ValueError("指定固件未能启动，请检查镜像和构建选项。")
+            if name in self.sim._nodes:
+                self._remove(name)
+            self.sim._nodes[name] = node
+            if name in candidate.images:
+                self.sim.images[name] = candidate.images.pop(name)
+        self.generation += 1
+        self.serial[name] = self.generation
+        return {"node": self.describe(name, include_caps=True)}
+
+    def _remove(self, name):
+        self.sim.remove_node(name)
+        self.sim.images.pop(name, None)
+        self.sim.reasons.pop(name, None)
+        self.serial.pop(name, None)
+
+    def describe(self, name, *, event=None, refresh=False, known=None, include_caps=False, image=True):
+        n = self.sim._get_node(name)
+        selection = self.sim.images.get(name)
+        native = selection is not None and not isinstance(n, ProtocolModelNode)
+        out = dict(node=name, generation=self.serial[name], execution="firmware" if native else "model")
+        if native:
+            out["digest"] = selection.digest
+            if image:
+                try:
+                    panel = n.native_display(event, refresh=refresh)
+                    out.update(panel.describe())
+                    out["displayExecution"] = "firmware"
+                    if panel.frame.digest != known:
+                        out["screen"] = base64.b64encode(panel.frame.png()).decode("ascii")
+                    if panel.packets:
+                        out["panelPackets"] = panel.packets[-16:]
+                        panel.packets.clear()
+                except ScreenUnavailable as exc:
+                    out.update(displayExecution="unavailable", reason=str(exc), controls=[])
+        else:
+            out.update(displayExecution="unavailable", reason=n.fallback_reason or "没有可执行的固件。", controls=[])
+        data = n.snapshot()
+        out.update({k: data[k] for k in DETAILS if k in data})
+        out["actions"] = n.supported_actions()
+        out["radioPolicy"] = n.build_caps["radio"]
+        if n.wireless_mode == "TX":
+            out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}
+        if include_caps:
+            out["capabilities"] = n.build_caps
+            out["buildOptions"] = [item for item in n.available_options if item["id"] in BUILD_OPTIONS]
+        return out
+
+    def exchange(self, body):
+        with self.lock:
+            if self.closed:
+                raise ValueError("模拟工作室已关闭，请重新载入。")
+            self.touched = time.monotonic()
+            op = body.get("op")
+            if op == "log":
+                return {"frames": [_frame(frame) for frame in self.sim.bus.get_log(80)],
+                        "stats": self.sim.bus.stats()}
+            name = _identifier(body)
+            if op == "attach":
+                return self._attach(name, body.get("config"))
+            n = self.sim._get_node(name)
+            if body.get("generation") != self.serial[name]:
+                raise ValueError("设备已被替换，请刷新屏幕。")
+            if op == "remove":
+                self._remove(name)
+                return {}
+            if op in ("frame", "input"):
+                event = body.get("input") if op == "input" else None
+                if op == "input" and (not isinstance(event, dict) or not event.get("key")):
+                    raise ValueError("请选择触摸或按键输入。")
+                return {"node": self.describe(name, event=event, refresh=op == "frame", known=body.get("known"))}
+            params = body.get("params", {})
+            if not isinstance(params, dict):
+                raise ValueError("设备参数无效。")
+            frames, result = [], {}
+            prior = {k: _display_state(v) for k, v in self.sim._nodes.items() if v._display is not None}
+            if op == "configure":
+                if not params or params.keys() - SETTINGS:
+                    raise ValueError("设置项目不可用。")
+                n.configure(params)
+            elif op == "action":
+                action = body.get("action")
+                if action not in n.supported_actions():
+                    raise ValueError("该机型当前没有此操作。")
+                before = {k: v.flash_count for k, v in self.sim._nodes.items()}
+                record = self.sim.node_action(name, action, params)
+                result = record["action_result"]
+                frames = record["frames"]
+                if action == "battery_sample":
+                    result["sampleExecution"] = "model"
+                    if n._display is not None:
+                        from .panels import capture
+                        try:
+                            panel = capture(n, battery=params)
+                            result.update(panel.reading, sampleExecution="firmware")
+                        except ScreenUnavailable as exc:
+                            result.update(sampleExecution="unavailable", note=str(exc))
+                if action in ("reset", "reboot_node", "power_cycle"):
+                    n.reset_display()
+                result["flashes"] = {k: v.flash_count - before[k] for k, v in self.sim._nodes.items()}
+            elif op == "replay":
+                seq = params.get("seq")
+                if type(seq) is not int or seq < 1:
+                    raise ValueError("请选择当前工作室中的同步帧。")
+                result = self.sim.bus.replay_attack(list(self.sim._nodes.values()), frame_seq=seq)
+                if result.get("frame"):
+                    frames = [result.pop("frame")]
+            else:
+                raise ValueError("未知的模拟操作。")
+            for key, previous in prior.items():
+                node = self.sim._nodes[key]
+                changed = {k for k, v in _display_state(node).items() if previous.get(k) != v}
+                node.display_changed(changed)
+            return {"node": self.describe(name, known=body.get("known")), "result": result,
+                    "nodes": {k: self.describe(k, image=bool(v._display_changes))
+                              for k, v in self.sim._nodes.items() if k != name},
+                    "frames": [_frame(f) for f in frames], "stats": self.sim.bus.stats()}
+
+
+def exchange(files, body):
+    """Bound session lifetime and resident CPUs, with separate locks for each tab."""
+    if body.get("op") == "begin":
+        key = secrets.token_urlsafe(24)
+        if sys.platform == "win32" and getattr(sys, "frozen", False):
+            from practice_worker import IsolatedDesk
+            desk = IsolatedDesk(files, Path(sys._MEIPASS))
+        else:
+            desk = Desk(files)
+        expired = []
+        with files.lock:
+            for token, existing in list(files.desks.items()):
+                if time.monotonic() - existing.touched > IDLE:
+                    expired.append(files.desks.pop(token))
+            while len(files.desks) >= MAX_DESKS:
+                expired.append(files.desks.popitem(last=False)[1])
+            files.desks[key] = desk
+        for old in expired:
+            old.close()
+        return {"session": key}
+    key = body.get("session")
+    with files.lock:
+        desk = files.desks.get(key) if isinstance(key, str) else None
+        if desk is None:
+            raise ValueError("模拟工作室已过期，请重新载入。")
+        expired = time.monotonic() - desk.touched > IDLE
+        if expired or body.get("op") == "end":
+            files.desks.pop(key)
+        else:
+            files.desks.move_to_end(key)
+    if expired or body.get("op") == "end":
+        desk.close()
+        if expired:
+            raise ValueError("模拟工作室已过期，请重新载入。")
+        return {}
+    return desk.exchange(body)

@@ -1,4 +1,4 @@
-"""An isolated exposure with exact, verified files bound by device instance."""
+"""Image identity and execution for isolated exposures and live desks."""
 from __future__ import annotations
 
 import base64
@@ -31,6 +31,7 @@ class Selections:
         self.lock = threading.Lock()
         self.running = threading.BoundedSemaphore(1)
         self.files = OrderedDict()
+        self.desks = OrderedDict()
 
     def remember(self, selection):
         token = secrets.token_urlsafe(24)
@@ -50,6 +51,15 @@ class Selections:
         raise ValueError("模拟文件已过期或型号、配置已更换，请重新选择本地固件。")
 
 
+    def close(self):
+        with self.lock:
+            desks = list(self.desks.values())
+            self.desks.clear()
+            self.files.clear()
+        for desk in desks:
+            desk.close()
+
+
 class SelectedStore(FirmwareStore):
     def __init__(self, item):
         super().__init__()
@@ -67,8 +77,10 @@ class SelectedStore(FirmwareStore):
 
 
 class Practice(StudioSimManager):
-    def __init__(self, selections, key):
-        super().__init__(default_key=key, protocol_only=True)
+    def __init__(self, selections, key, *, resolver=None):
+        super().__init__(default_key=key)
+        self.resolver = resolver
+        self.reasons = {}
         self.selections = selections
         self.images = {}
 
@@ -76,10 +88,16 @@ class Practice(StudioSimManager):
         if "imageToken" in config:
             self.images[node_id] = self.selections.lookup(
                 config["imageToken"], spec["device_id"], spec["firmware_mode"])
+        elif self.resolver:
+            try:
+                self.images[node_id] = self.resolver(spec["device_id"], spec["firmware_mode"])
+            except (ImportError, ValueError, RuntimeError, OSError) as exc:
+                self.reasons[node_id] = str(exc) if isinstance(exc, ValueError) else "无法准备已核验的固件。"
 
     def _instantiate_node(self, node_id, device_id, kwargs):
         if node_id not in self.images:
-            return super()._instantiate_node(node_id, device_id, kwargs)
+            return ProtocolModelNode(node_id, device_id, self.store,
+                                     fallback_reason=self.reasons.get(node_id, "未绑定已核验的固件。"), **kwargs)
         store = SelectedStore(self.images[node_id])
         try:
             if device_id == "ad100":
@@ -92,10 +110,10 @@ class Practice(StudioSimManager):
             if node.sync_from_firmware:
                 return node
             node.close()
-        except (ImportError, RuntimeError, ValueError, OSError, AttributeError, TypeError):
-            pass
+        except Exception as exc:
+            self.reasons[node_id] = f"固件执行未完成 · {type(exc).__name__}"
         return ProtocolModelNode(node_id, device_id, self.store,
-                                 fallback_reason="此文件未取得固件执行结果", **kwargs)
+                                 fallback_reason=self.reasons.get(node_id, "未捕获固件同步字。"), **kwargs)
 
     def evidence(self, name):
         node = self._get_node(name)
@@ -107,18 +125,16 @@ class Practice(StudioSimManager):
         result = {"execution": "radio", "digest": item.digest}
         if node.device_id in ("x3c", "x3s"):
             result["execution"] = "tx"
-        if node.device_id in ("ad100", "ad200", "x3c"):
-            try:
-                screen, _ = node.get_screen(boot_lcd=True)
-                pixels = (screen.get("nonzero_bytes") or screen.get("segment_buffer", {}).get("lit_segments")
-                          or screen.get("lcd_emu", {}).get("n_pixels"))
-                if pixels:
-                    if node.device_id == "x3c" and not any(node._lcd_bus.fb):
-                        return result
-                    image, _ = node.get_screen("png", scale=2, rotate=0)
-                    result["screen"] = base64.b64encode(image).decode("ascii")
-                    result["source"] = {"ad100": "OLED 帧缓冲", "ad200": "段码矩阵",
-                                        "x3c": "启动 LCD 总线"}[node.device_id]
-            except (ImportError, RuntimeError, ValueError, OSError, AttributeError, TypeError):
-                pass
+        from .panels import ScreenUnavailable
+        try:
+            panel = node.native_display()
+            result.update(panel.describe())
+            result["screen"] = base64.b64encode(panel.frame.png()).decode("ascii")
+        except ScreenUnavailable as exc:
+            result["screenReason"] = str(exc)
         return result
+
+    def close(self):
+        super().close()
+        self.images.clear()
+        self.reasons.clear()

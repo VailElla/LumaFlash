@@ -171,9 +171,27 @@ def _make_memory_machine(rom_bytes: bytes):
             self._code_hook = None
             self._last_pc = None
             self.max_slice_rate = 4000
-            self.fast_delays = True
+            # Two formerly identical delay slots contain native TTL code in
+            # current builds. Never rewrite the image using legacy symbol names.
+            self.fast_delays = False
             self._install_hooks()
             self.reset()
+            from unicorn import UC_HOOK_CODE
+            from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC
+            from native_ttl_rx import CM0_DELAY_US_ORIG48
+
+            def wake(uc, address, size, _):
+                target = (address + size) | 1 if address == 0x08007118 else uc.reg_read(UC_ARM_REG_LR)
+                uc.reg_write(UC_ARM_REG_PC, target)
+
+            for address, prefix in (
+                (0x08007118, b"\x30\xbf"),  # WFI, virtual interrupt already pending
+                (0x0800C768, CM0_DELAY_US_ORIG48), (0x0800C798, CM0_DELAY_US_ORIG48),
+                (0x0800C7C8, b"\x00\xbf" * 8), (0x0800C808, b"\x10\xb5\x03\x46"),
+                (0x0800C828, CM0_DELAY_US_ORIG48),
+            ):
+                if self.uc.mem_read(address, len(prefix)) == prefix:
+                    self.uc.hook_add(UC_HOOK_CODE, wake, begin=address, end=address)
 
     return _MemAD200Machine(rom_bytes)
 
