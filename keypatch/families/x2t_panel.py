@@ -248,6 +248,17 @@ def install(spec, preset, patches, build, floor):
         dispatch(a, patches, did + " PA5", ENTRIES["panel_aux"], *pa5[did])
     bracket(a, patches, spec.device_id,state(spec)+1)
     _lamp_changes(a, patches, spec, offset[100])
+    if did == "x2tn_z01":
+        # This revision subtracts an additional ADC offset. UXTH turned
+        # a reading below that offset into a full-battery indication.
+        site = 0x08003B14
+        patches.append((site, bytes.fromhex("743880b2"), _t_bl(site, a.pc()),
+                        "X2T-N bound battery offset at zero"))
+        a.subs_imm8(0, 0x74)
+        a.bcc("bhs", "battery_ok")
+        a.movs(0, 0)
+        a.label("battery_ok")
+        a.bx_lr()
     helpers = a.finish()[0]
     if HELPERS + len(helpers) > LIMIT:
         raise ValueError("X2T stubs overflow")
