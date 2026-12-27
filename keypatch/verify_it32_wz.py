@@ -87,16 +87,21 @@ def cold(q, sector=b"\xff" * 0x4000, mount=1):
     u.mem_write(F + 0x8000, sector)
     u.mem_map(0x40030000, 0x10000)
     q.ops = []
-    q.fail = False
+    q.attempts = []
+    q.reject_after = None
+    q.drop_after = None
 
     def program(a, b, c, d):
-        if q.fail:
-            return 1
         assert a == 2 and 0x800B800 <= b <= 0x800BFCF and not b % 4, (
             hex(a),
             hex(b),
             hex(c),
         )
+        q.attempts.append(b)
+        if q.reject_after is not None and len(q.ops) >= q.reject_after:
+            return 1
+        if q.drop_after is not None and len(q.ops) >= q.drop_after:
+            return 0
         assert get(u, b, 4) & c == c
         put(u, b, c, 4)
         q.ops.append(b)
@@ -232,10 +237,8 @@ class WZ(unittest.TestCase):
                         u.mem_write(addr, expected)
                         put(u, R + 0x820, 1)
                         q.call(F + 0x1FEF0)
-                        self.assertEqual(
-                            q.ops[-1],
-                            F + (0xB84C if expected == bytes([0x6A, 0xBA]) else 0xB89C),
-                        )
+                        base = F + (0xB800 if expected == bytes([0x6A, 0xBA]) else 0xB850)
+                        self.assertEqual(q.ops[-20:], [*range(base + 4, base + 80, 4), base])
                         b = Board()
                         b.u.mem_write(addr, b"X" * 128)
                         cold(b, sector(q))

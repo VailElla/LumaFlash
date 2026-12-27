@@ -132,6 +132,7 @@ def _parts(table):
         (0x4979C, "e9f73af8", "input", True),
         (0x1486A, "80f84d20", "x5_save", False),
         (0x14874, "80f84e20", "pack_right", False),
+        (0x1FF5E, "a078401c", "next", True),
         (0x40BCA, "94f84d10", "x5_load", False),
         (0x40BD4, "94f84e10", "read_right", False),
         (0x16880, "01f046fb", "shot_contact", True),
@@ -167,6 +168,14 @@ def _parts(table):
         bytes.fromhex("70b5f1f7e5fb"),
         t32_bw(F + 0x30D0C, ENTRIES["wz_send"]) + bytes.fromhex("00bf"),
         "send",
+    )
+    # Replace just the record program loop between unlock and lock.
+    change(
+        0x2A2DC,
+        bytes.fromhex("c6f8008057f82420"),
+        t32_bl(F + 0x2A2DC, ENTRIES["wz_commit"])
+        + t32_bw(F + 0x2A2E0, F + 0x2A2FC),
+        "commit",
     )
     for index, (site, raw, key) in enumerate(POWER):
         fn = table[9 + index]
