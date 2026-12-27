@@ -3,6 +3,7 @@
  * studio/tests/test_ui.mjs — 可视化密钥工坊的 UI 回归（无头浏览器 + CDP）。
  *
  * 用法：
+ *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18780/?view=practice
  *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18780/
  *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18903/?mock=1 --out %TEMP%\studio.png
  *
@@ -137,6 +138,41 @@ async function httpJson(url, init) {
   try { return { status: res.status, json: JSON.parse(text) }; } catch { return { status: res.status, json: null }; }
 }
 
+async function practiceChecks() {
+  await waitFor('示例影棚载入', 'document.querySelectorAll("#heads details").length === 2');
+  const click = selector => evalJs(`document.querySelector('${selector}').click()`);
+  const select = (selector, value) => evalJs(`(() => {
+    const field = document.querySelector('${selector}');
+    field.value = '${value}';
+    if (field.value !== '${value}') throw new Error('missing option');
+    field.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await click('#addLamp');
+  await click('#heads details:first-child summary');
+  await click('#heads details:first-child .remove');
+  check('删除首灯后，仅原第三灯展开', await evalJs(`
+    document.querySelectorAll('#heads details').length === 2 &&
+    !document.querySelector('#heads details:first-child').open &&
+    document.querySelector('#heads details:last-child').open`));
+  await select('#heads details:last-child [data-field=group]', 'E');
+  await select('#heads details:last-child [data-field=localPower]', '1/4');
+  await select('#senderSettings [data-field=model]', 'it32');
+  check('受限机位提示组外响应', await evalJs('!document.querySelector("#outside").hidden'));
+  await click('#fire');
+  await waitFor('组外 E 灯按初始 M 功率响应',
+    'document.querySelector("#heads details:last-child strong").textContent === "组外 · 闪光 1/4"');
+  await click('#addSender');
+  await click('#fire');
+  await waitFor('第二机位关闭 E 组',
+    'document.querySelector("#heads details:last-child strong").textContent === "已收到关组指令"');
+  await click('#positions button:first-child');
+  await select('#heads details:last-child [data-field=firmware]', 'paired');
+  await click('#fire');
+  await waitFor('配对灯不响应原版主控',
+    'document.querySelector("#heads details:last-child.miss strong")?.textContent.includes("配对")');
+  check('浏览器无报错', consoleErrors.length === 0, consoleErrors.join(' | '));
+}
+
 async function main() {
   if (!fs.existsSync(EDGE)) throw new Error('找不到可用浏览器（Edge/Chrome/Chromium，可用 EDGE_PATH 指定）: ' + EDGE);
   console.log('[info] Browser:', EDGE);
@@ -220,6 +256,8 @@ async function main() {
   if (advanced.pathname === '/' && !advanced.search) advanced.pathname = '/advanced';
   await cdp('Page.navigate', { url: advanced.toString() });
   await sleep(1200);
+
+  if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 
   // 4) 断言
   const title = await evalJs('document.title + " | " + (document.querySelector("h1")?.textContent || "")');

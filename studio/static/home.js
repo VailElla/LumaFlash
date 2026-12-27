@@ -393,6 +393,9 @@ function fillSelect(select, rows) {
 }
 
 const rig = {senders: [], lamps: [], active: 0};
+// Keep local file metadata and UI state out of the simulation request.
+const profiles = new WeakMap();
+const cardItems = new WeakMap();
 const current = () => rig.senders[rig.active];
 const modelFor = item => state.models.find(m => m.id === item.model);
 const radio = model => ({model, firmware: "original", channel: 1, radioId: 0});
@@ -402,7 +405,7 @@ function resetScene() {
   rig.senders = [position("x3pros")];
   rig.active = state.attempts = 0;
   rig.lamps = [{...radio("ad200"), group: "A"}, {...radio("ad100"), group: "B"}];
-  renderScene(-2);
+  renderScene();
 }
 
 function element(tag, content, className) {
@@ -421,10 +424,39 @@ function settings(item, remove) {
   const button = form.querySelector(".remove");
   button.hidden = !remove;
   button.onclick = remove;
+  const input = form.querySelector("input");
+  const identify = form.querySelector(".identify");
+  const status = form.querySelector(".file-profile small");
+  const profile = profiles.get(item);
+  status.textContent = profile ? profile.description : "可选 · 仅识别配置，不执行固件";
+  identify.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    identify.disabled = true;
+    status.textContent = "正在本机核对型号和文件…";
+    try {
+      const result = await request("/api/guide/practice-profile",
+        {id: row.id, filename: file.name, data: await binary(file)});
+      if (!input.isConnected) return;
+      item.firmware = result.firmware;
+      profiles.set(item, {description: file.name + " · " + result.label + " · " +
+        result.digest.slice(0, 12) + " · 仅模拟配置"});
+      renderScene();
+    } catch (err) {
+      status.textContent = err.message + " 原配置未变。" + (profile?.description || "");
+    } finally {
+      identify.disabled = false;
+    }
+  };
   for (const field of form.querySelectorAll("select")) {
     const key = field.dataset.field;
     if (key === "model") {
       fillSelect(field, rig.catalog.filter(m => sender ? m.transmitter : m.receiver));
+    } else if (key === "localPower") {
+      if (sender || row.relay) { field.parentElement.remove(); continue; }
+      for (const p of powers) field.add(new Option(p, p));
     } else if (key === "group") {
       if (sender) { field.parentElement.remove(); continue; }
       for (const g of "ABCDE") field.add(new Option(g, g));
@@ -432,8 +464,10 @@ function settings(item, remove) {
       const ch = key === "channel";
       for (let i = ch ? 1 : 0; i <= (ch ? 32 : 99); i++) field.add(new Option(i || "关闭", i));
     }
-    field.value = item[key];
+    field.value = item[key] ?? "1/16";
     field.onchange = () => {
+      if (key === "model" || (key === "firmware" &&
+          (item.firmware === "original" || field.value === "original"))) profiles.delete(item);
       item[key] = typeof item[key] === "number" ? Number(field.value) : field.value;
       if (sender && key === "model") {
         for (const g of Object.keys(item.powers)) if (!modelFor(item).groups.includes(g)) delete item.powers[g];
@@ -447,6 +481,7 @@ function settings(item, remove) {
 function lampCard(item, i, open) {
   const row = modelFor(item);
   const card = element("details");
+  cardItems.set(card, item);
   card.open = open;
   const line = element("summary");
   const info = element("span");
@@ -505,8 +540,12 @@ function renderScene(expand = -1) {
     label.append(level);
     return label;
   }));
+  const expanded = new Set(previous.filter(card => card.open).map(card => cardItems.get(card)));
   $("heads").replaceChildren(...rig.lamps.map((lamp, i) => lampCard(lamp, i,
-    i === expand || (expand === -1 && previous[i]?.open))));
+    i === expand || expanded.has(lamp))));
+  const outside = [...new Set(rig.lamps.map(l => l.group).filter(g => !modelFor(sender).groups.includes(g)))];
+  $("outside").hidden = !outside.length;
+  text("outside", "此机位无法控制 " + outside.join("、") + " 组。组外灯仍可能按灯端初始功率闪光。");
   $("addLamp").disabled = rig.lamps.length >= 32;
   const off = !Object.keys(sender.powers).length;
   $("fire").disabled = off || !!rig.pending;
@@ -533,7 +572,8 @@ async function shoot() {
       const head = $("heads").children[i];
       head.className = r.fired ? "lit" : r.received ? "received" : "miss";
       head.style.setProperty("--intensity", 0.35 + powers.indexOf(r.power) * 0.09);
-      head.querySelector("strong").textContent = r.fired ? "闪光 " + r.power : r.received ? "已收信" : r.reason;
+      const outcome = r.fired ? "闪光 " + r.power : r.received ? "已收信" : r.reason;
+      head.querySelector("strong").textContent = r.controlled ? outcome : "组外 · " + outcome;
       if (r.fired) fired++;
       else if (r.received) relays++;
     });

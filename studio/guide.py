@@ -275,6 +275,15 @@ def validate_device(row, fw, dev):
         raise ValueError("设备和固件不匹配，已停止。请核对完整型号、卡口和版本。")
 
 
+def practice_profile(body):
+    """Identify a local file without creating a flashable session or loading code."""
+    row = target(body.get("id"))
+    fw, label, _ = prepare(dict(id=row["id"], mode="file", data=body.get("data"),
+                                filename=body.get("filename", "")))
+    original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"]
+    return dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
+
+
 def _practice_node(config, role):
     if not isinstance(config, dict):
         raise ValueError("请选择设备。")
@@ -315,8 +324,11 @@ def _simulate_rig(body):
                 raise ValueError("接收组请选择 A 到 E。")
             name = f"lamp{i}"
             receivers[name] = row
-            sim.add_node(dict(rx, node_id=name, group=group,
-                              mode="M" if group in bank else "OFF"))
+            # Only a received mode frame may silence a ready manual head.
+            power = config.get("localPower", "1/16")
+            if power not in POWERS:
+                raise ValueError("请选择有效的灯端初始功率。")
+            sim.add_node(dict(rx, node_id=name, group=group, mode="M", power=power))
         snapshot = sim.node_action("trigger", "shutter_fire")
         nodes = {n["node_id"]: n for n in snapshot["nodes"]}
         results = []
@@ -329,11 +341,12 @@ def _simulate_rig(body):
                     reason = "频道不同"
                 elif node["rf_id"] != tx["rf_id"]:
                     reason = "无线 ID 不同"
-                elif node["group"] not in bank:
-                    reason = "本组未启用"
+                elif node["mode"] == "OFF":
+                    reason = "已收到关组指令"
                 else:
                     reason = "未响应，请检查固件配对"
             results.append(dict(received=received, fired=received and not row["relay"],
+                                controlled=node["group"] in groups,
                                 relay=row["relay"], group=node["group"], reason=reason,
                                 power=node["power"] if received else None))
         return dict(simulated=True, lamps=results)

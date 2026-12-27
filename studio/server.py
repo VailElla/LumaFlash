@@ -1858,6 +1858,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if operation == "simulate":
                 result = guide.simulate(body)
+            elif operation == "practice-profile":
+                result = guide.practice_profile(body)
             else:
                 session = self.server.guide_session()
                 if operation == "prepare":
