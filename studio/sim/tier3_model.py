@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import channel_scan, modeling, shooting, usb, x5
+from . import channel_scan, modeling, panel_lights, shooting, usb, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -320,6 +320,7 @@ class BaseSimNode:
         self.group_draft = None
         self.light_draft = None
         self.light_requests = {}
+        self.panel_lamp_bank = 6 if self.device_id in catalog.X2T else 5
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
@@ -336,6 +337,9 @@ class BaseSimNode:
             }
             for g in TRIGGER_GROUPS
         }
+        if self.device_id in catalog.BUTTON_MODULE:
+            for row in self.groups_state.values():
+                row.update(lamp_mode="PROP" if self.device_id in catalog.X2T else "FREE", led_dim=25)
         self.beeper = bool(beeper)
         self.modeling_lamp = bool(modeling_lamp)
         self.led_dim = 80
@@ -422,6 +426,9 @@ class BaseSimNode:
             actions.extend(modeling.ACTIONS)
         if usb.available(self) and "shutter_fire" in actions:
             actions.append("usb_report")
+        if (self.device_id in catalog.BUTTON_MODULE and panel_lights.available(self)
+                and "shutter_fire" in actions):
+            actions.append("module_lamp")
         if channel_scan.available(self):
             actions.append("channel_scan")
         disabled = set()
@@ -1966,6 +1973,9 @@ class BaseSimNode:
                 self.modeling_lamp = bool(self._local_lamp_step)
                 self._sync_led_live_dim()
                 result.update(modeling_lamp=self.modeling_lamp, led_target_slot=self._local_lamp_step)
+            elif act == "module_lamp" or (act == "toggle_modeling" and panel_lights.available(self)):
+                response, tx_burst = panel_lights.dispatch(self, act, p)
+                result.update(response)
             elif act == "toggle_modeling":
                 if act not in self.supported_actions():
                     raise ValueError("当前角色没有已核对的造型灯开关")
