@@ -140,6 +140,7 @@ def contact(rx):
         for addr, value in (
             (0x48000810, 1),
             (R + 0x455, 8),
+            (R + 0x455, 24),
             (R + 0x402, 0),
             (R + 0x402, 17),
             (R + 0x402, 2),
@@ -225,6 +226,21 @@ def digital():
 
 
 class Verify(unittest.TestCase):
+    def test_metering_tag_never_releases(self):
+        # The low nibble selects the camera phase. Exercise every flag
+        # combination and ensure a regular edge after metering still fires.
+        for low, where, flags in product((False, True), ("local", "remote", "both"), range(16)):
+            a = Shoe(low)
+            a.choose(True)
+            a.groups(where)
+            for phase in range(16):
+                value = flags << 4 | phase
+                a.set(R + 0x455, value)
+                head, remote = a.edge(10 * (phase + 1))
+                context = (low, where, value)
+                self.assertEqual(len(head), int(phase != 8 and where != "remote"), context)
+                self.assertEqual(remote, [b"\xd5\x09"] if phase != 8 and where != "local" else [], context)
+
     def test_manual(self):
         rows = list(contact(_image("ad200proii_mask")))
         self.assertEqual(len(rows), 18)

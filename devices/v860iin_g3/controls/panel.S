@@ -15,6 +15,10 @@
 .equ power,    0x2000040d
 .equ group,    0x20000434
 .equ frame,    0x20000501
+.equ pin_busy, 0x2000047a
+.equ shot,     0x20000455
+.equ modes,    0x20000402
+.equ enabled,  0x20000445
 
 .macro func name
 .global \name
@@ -460,7 +464,7 @@ compiled: .word 15
 /* PORTC0. Keep the factory PC0 level check. In manual mode do not
  * enter the stale digital fork or the multi-strobe preparation. */
 func pin
-    ldr r0, =0x2000047a
+    ldr r0, =pin_busy
     ldrb r0, [r0]
     cmp r0, #0
     bne native
@@ -471,16 +475,17 @@ func pin
     ldrb r2, [r1,#12] /* SHT */
     cmp r2, #0
     bne block
-    ldr r2, =0x2000047a
-    ldrb r2, [r2,#10]
-    cmp r2, #0
+    /* Walk between the nearby fields without three more pool words. */
+    ldr r2, =pin_busy
+    ldrb r0, [r2,#10]
+    cmp r0, #0
     bne block
-    ldr r2, =0x20000455
-    ldrb r2, [r2]
-    subs r2, #8
-    lsls r2, #28
+    subs r2, #(pin_busy - shot)
+    ldrb r0, [r2]
+    subs r0, #8
+    lsls r0, #28
     beq block
-    ldr r2, =0x20000402
+    subs r2, #(shot - modes)
     ldrb r0, [r2]
     movs r3, #19
     ands r0, r3
@@ -492,11 +497,11 @@ func pin
     beq check_head
     cmp r3, #3
     bne block
-    /* M row and remote A-C are separate on this board. */
+    /* TX role 3 in r3 also counts down the three remote rows. */
     movs r0, #0
-    movs r3, #3
     push {r4,r5}
-    ldr r4, =0x20000445
+    mov r4, r2
+    adds r4, #(enabled - modes)
 1:  ldrb r5, [r4,r3]
     cmp r5, #0
     beq 2f
@@ -544,7 +549,7 @@ single_input:
     ldrb r2, [r1,#27]
     cmp r2, #1
     bne finished
-    ldr r1, =0x2000047a
+    ldr r1, =pin_busy
     ldrb r1, [r1,#13]
     cmp r1, #0
     bne finished

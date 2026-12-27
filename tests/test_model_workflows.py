@@ -634,6 +634,22 @@ class Workflows(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(LEDGER.read_text(encoding="utf-8"), inventory())
 
+    def test_g3_panel_stays_within_eighty_blocks_without_local_images(self):
+        # A small change in the contact ISR can move the padded output
+        # into another erase/write block. Catch it in source-only CI.
+        import hashlib
+        from families import g3_panel
+        from flasher.proto_g3 import G3_BLOCK_SIZE
+
+        info = devices.load("v860iin_g3").DEVICE
+        source = ROOT / "devices/v860iin_g3/controls/panel.S"
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), g3_panel.asm.SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(g3_panel.asm.CODE).hexdigest(), g3_panel.asm.SHA256)
+        self.assertEqual(80736 + g3_panel.SIZE, info["out_size"])
+        self.assertEqual(info["out_size"], 80 * G3_BLOCK_SIZE)
+        self.assertEqual(info["base"] + info["out_size"], 0x08017000)
+        self.assertLessEqual(0x08017000, g3_panel.LIMIT)
+
 
 LEDGER = ROOT / "docs" / "model-workflows.csv"
 
