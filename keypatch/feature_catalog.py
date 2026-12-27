@@ -58,7 +58,8 @@ USB_TRIGGER = X3 | XPRO_II | X2T
 BUTTON_MODULE = X2T | XPRO_II
 BATTERY_BARS = BUTTON_MODULE | XPRO
 BLUETOOTH = X3_PRO | BUTTON_MODULE
-CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE
+SHORT_SURVEY = _ids("x1tf x1to")
+CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE | SHORT_SURVEY
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
@@ -119,6 +120,7 @@ MANUAL_BANKS = {
 }
 MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
 MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
+MIXED_BANKS.update(dict.fromkeys(SHORT_SURVEY, "ABCDEF"))
 SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),
@@ -177,8 +179,8 @@ MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
 MENU_ZOOM = {**MANUAL_BANKS, "it32_wz": "ABC"}
-HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE")}
-HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5
+HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE"), **dict.fromkeys(SHORT_SURVEY, "ABCDEF")}
+HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5 | SHORT_SURVEY
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 
@@ -561,7 +563,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         elif did in MIXED_BANKS:
             features["B06"]["limitation"] = (
                 f"无线主控 A–{MIXED_BANKS[did][-1]}，保存手动功率、TTL 补偿与关闭状态。"
-                "长按组详情模式栏进入，选槽后长按保存或轻触读取。"
+                + ("在 C.Fn 的 bA 选槽，bS 保存，bL 读取。不含多重闪光与超频。"
+                   if did in X1T else "长按组详情模式栏进入，选槽后长按保存或轻触读取。")
             )
 
     # These controls address the flash head. They never require led_mgr.
@@ -595,6 +598,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features["C11"]["limitation"] = "显示当前电量格数 0–4，无百分比估算"
     if did in CHANNEL_SCAN:
         add("C12", "频道扫描")
+        if did in SHORT_SURVEY:
+            features["C12"]["limitation"] = "仅推荐，32 个频道各采样四轮，扫描后保留手选频道"
     if "touch_ui" in opt and did in TOUCH:
         add("C13", OPTIONS["touch_ui"][1], ("touch_ui",))
 

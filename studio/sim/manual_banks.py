@@ -70,9 +70,11 @@ def check_mixed(node, rows):
         if mode == "OFF" and value is None:
             continue
         if mode == "M" and type(value) is int and low <= value <= high:
+            if node.device_id in c.X1T and (90 - value) % 10 not in (0, 3, 7):
+                raise ValueError("该预设的手动功率只接受常规三分之一档")
             continue
         if mode == "TTL" and type(value) in (float, int) and shooting.compensation(value) == value:
-            if node.device_id == "it32_wz" and round(round(value * 3) / 3, 1) != value:
+            if node.device_id in c.X1T | {"it32_wz"} and round(round(value * 3) / 3, 1) != value:
                 raise ValueError("该预设的 TTL 补偿只接受三分之一档")
             continue
         raise ValueError("预设超出可用功率或曝光补偿范围")

@@ -22,7 +22,7 @@ class ManualBanks(unittest.TestCase):
             self.assertFalse(out["frames"])
         return out
 
-    def test_four_touch_banks(self):
+    def test_four_mixed_banks(self):
         for did, layout in sorted(c.MIXED_BANKS.items()):
             with self.subTest(device=did):
                 try:

@@ -5,7 +5,7 @@
 --------
 * 原版文件：``devices/x1tf/firmware/X1T-F_V07.dfu``（42,437 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 42,128 B，加载基址 ``0x08003000``）。
-* 保留 ST DfuSe v1.1a 格式，增长 848 字节并更新长度和 CRC。设备升级待实测。
+* 保留 ST DfuSe v1.1a 格式，按菜单模块长度扩展并更新长度和 CRC。设备升级待实测。
 
 核心改造
 --------
@@ -27,7 +27,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 from families import cm0_dfuse as fam  # noqa: E402
-from families import x1t_panel  # noqa: E402
+from families import lighting, x1t_panel  # noqa: E402
 
 DEVICE = {
     "id": "x1tf",
@@ -41,7 +41,7 @@ DEVICE = {
     "out_name": "X1T-F_V07_key{key:04X}.dfu",
     "container_builtin": True,
     "dfuse_builtin": True,
-    "options": fam.X1T_OPTIONS,
+    "options": [*fam.X1T_OPTIONS, lighting.option("control", "program")],
     "notes": (
         "独立 C.Fn-13 (KEY) 项 (RAM 0x20000469 / EEPROM 0x37)：--(OFF) / on(ON) / Ar(SPECK-64/128 抗重放)，"
         "原版 C.Fn-08 (BEEP) 100% 恢复；版本号改为 U- 9.1；"
@@ -51,7 +51,7 @@ DEVICE = {
         "完整保留原版 Wireless ID (00..99)。ST DfuSe .dfu 扩展重封 + CRC32 重算。"
     ),
     "usage": {
-        "on": "进入 C.Fn 翻至末尾独立 C.Fn-13 项：-- (原版) / on (私有密钥) / Ar (SPECK-64/128 抗重放)",
+        "on": "进入 C.Fn 翻至独立 C.Fn-13 项：-- (原版) / on (私有密钥) / Ar (SPECK-64/128 抗重放)",
         "tip": "改值即时刷新 SYNC 与 CC2500 物理层并自动保存至 EEPROM；原版 C.Fn-08 (BEEP) 与 ID 01..99 全部完好；C.Fn-07 可选 03/05/bF 切换 B..F 组",
         "toggle": "C.Fn-13 (KEY)：-- (OFF) / on (ON) / Ar (抗重放)",
         "on_state": "on: SYNC = KEY ^ (ID & 0x7F)；Ar: 启用 12B SPECK-64/128 滚动码加密 + 白化 + 8B 前导 + 密钥频偏 + 单发防重",
@@ -239,7 +239,11 @@ SPEC = fam.ModelSpec(
 
 _PANEL = x1t_panel.Panel(SPEC, X1T_SPEC)
 DEVICE["out_size"] = SPEC.dfu_size + x1t_panel.SIZE
-DEVICE["notes"] += " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。A–F 分别记忆，最多同时控制五组。增加 1600 字节，升级兼容性待实机确认。"
+DEVICE["notes"] += (
+    " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。A–F 分别记忆，最多同时控制五组。"
+    "Hd 单组调灯，bA 选择四个预设之一，bS 保存，bL 读取。SC 扫描，C1–C8 查看建议，手选频道不变。"
+    f"增加 {x1t_panel.SIZE} 字节，升级兼容性待实机确认。"
+)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

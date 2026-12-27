@@ -12,12 +12,14 @@ def available(node):
 def replay(node, params):
     if not available(node):
         raise ValueError("当前构建或角色未提供频道扫描")
-    if node.meter.pending is not None:
+    if node.meter.pending is not None or node.contact_down:
         raise ValueError("拍摄准备中不能扫描频道")
     if node.device_id in catalog.X3_PRO:
         profile = x3_scan.X3_PRO
     elif node.device_id in catalog.X3:
         profile = x3_scan.X3
+    elif node.device_id in catalog.SHORT_SURVEY:
+        profile = x3_scan.SHORT_SCAN
     else:
         profile = x3_scan.BUTTON_SCAN
     text = params.get("rssi_hex")

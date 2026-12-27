@@ -105,6 +105,7 @@ class Controls(unittest.TestCase):
     def scan(self, did):
         act = self.studio.node_action
         profile = (x3_scan.X3 if did in c.X3 else x3_scan.X3_PRO if did in c.X3_PRO
+                   else x3_scan.SHORT_SCAN if did in c.SHORT_SURVEY
                    else x3_scan.BUTTON_SCAN)
         if did not in c.CHANNEL_SCAN:
             with self.assertRaises(SimError):
@@ -129,7 +130,7 @@ class Controls(unittest.TestCase):
         act = self.studio.node_action
         edit = self.studio.update_node_config
         self.assertEqual(c.BLUETOOTH, c.X3_PRO | c.X2T | c.XPRO_II)
-        self.assertEqual(c.CHANNEL_SCAN, c.X3 | c.X3_PRO | c.X2T | c.XPRO_II)
+        self.assertEqual(c.CHANNEL_SCAN, c.X3 | c.X3_PRO | c.X2T | c.XPRO_II | c.SHORT_SURVEY)
         for did in sorted(c.TRIGGERS):
             with self.subTest(master=did):
                 try:

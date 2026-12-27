@@ -1,4 +1,4 @@
-"""X1T-F/O compact Fn menu and final A9 policy. No changes to the radio driver."""
+"""X1T-F/O Fn pages, passive RSSI survey and final A9 policy."""
 
 from __future__ import annotations
 
@@ -14,9 +14,15 @@ from families import x1t_panel_code as asm
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
-SIZE = 1632
+PAGES = RAM + 32
 TRAILER = 96
-TAG = b"X1M1"
+SIZE = len(asm.CODE) + 128 + TRAILER
+TAG = b"X1M2"
+# 0..9, A..F, blank, n, -, U, S, t, Y, O, L, H, P, r.
+SEGMENTS = bytes.fromhex(
+    "af 06 6d 4f c6 cb eb 0e ef cf ee e3 a9 67 e9 e8 "
+    "00 62 40 a7 cb e1 c7 af a1 e6 ec 60"
+)
 
 
 def flags(opts):
@@ -26,6 +32,7 @@ def flags(opts):
         | (int(opts["overdrive_11"]) << 2)
         | (int(opts["anti_replay"]) << 3)
         | ((int(opts["tx_id"]) if opts["anti_replay"] else 0) << 4)
+        | (int(opts.get("led_mgr", False)) << 6)
     )
 
 
@@ -34,7 +41,8 @@ def detect(mask):
         "unlock_1024": bool(mask & 2),
         "overdrive_11": bool(mask & 4),
         "anti_replay": bool(mask & 8),
-        "tx_id": str(mask >> 4),
+        "tx_id": str(mask >> 4 & 3),
+        "led_mgr": bool(mask & 64),
     }
 
 
@@ -70,6 +78,7 @@ class Panel:
             "all_limit": e.all_dn_vas[2] - 4,
             "all_up_first": e.all_up_vas[0] - 2,
             "all_up_other": e.all_up_vas[1] - 2,
+            "poll": 0x0800D190 if self.spec.device["id"] == "x1tf" else 0x0800CCF4,
         }
 
     def camera(self, start):
@@ -114,7 +123,7 @@ class Panel:
 
     def replacements(self, start, mask):
         e = self.e
-        last = e.cfn_count_orig + len(rows(mask)) // 8
+        last = e.cfn_count_orig + len(rows(mask)) // 8 + (17 if mask & 64 else 9)
         ops = {
             addr: thumb.t_bl(
                 addr, start + asm.OFFSETS["step" if name == "single" else name]
@@ -189,6 +198,8 @@ class Panel:
             if original(addr) != expected:
                 raise ValueError(f"Unexpected X1T camera call {addr:#x}")
         f = self.spec.device["id"] == "x1tf"
+        if call("poll") != (0x0800ADC1 if f else 0x0800ABB1):
+            raise ValueError("X1T settings service changed")
         profile = {
             "group_idx": e.grp_cfn_idx,
             "group": self.spec.settings_base + e.grp_cfn_idx,
@@ -216,7 +227,9 @@ class Panel:
             "settings": self.spec.settings_base,
             "step": call("step"),
             "buffer": literal(e.send_a9_va + 4, 0x4B),
+            "cache": literal(e.send_a9_va + 4, 0x4B) - 11,
             "radio": call("wire"),
+            "tick": call("poll"),
         }
         code = bytearray(asm.CODE + camera)
         if len(code) > SIZE - TRAILER:
@@ -225,6 +238,20 @@ class Panel:
             struct.pack_into("<I", code, asm.OFFSETS["cfg_" + name], value)
         pos = asm.OFFSETS["cfg_rows"]
         code[pos : pos + len(rows(mask))] = rows(mask)
+        ar = self.spec.ar_spec
+        struct.pack_into(
+            "<24I4B28s", code, asm.OFFSETS["cfg_pages"],
+            PAGES, profile["index"], profile["blink"], self.spec.settings_base,
+            RAM, profile["modes"], profile["spare"], profile["group"], profile["width"],
+            0x200000C4 if f else 0x200000B8, profile["buffer"] - 5,
+            ar.cc_init_ch_va, self.spec.settings_base + self.spec.id_idx, profile["shot"],
+            0x200000BE if f else 0x200000B2, profile["shoot"] + 1,
+            start + asm.OFFSETS["glyph"] + 1, e.send_a9_va + 1,
+            profile["read"], profile["reset"], ar.set_ch_va + 1, self.spec.write_cmd + 1,
+            self.spec.delay_us + 1, ar.spi_rd_va + 1,
+            profile["first"] + profile["count"], 6 | ((mask & 64) << 1),
+            profile["features"], 0x52 if f else 0x53, SEGMENTS,
+        )
         saved = bytearray(
             TAG + bytes([mask, mask ^ 255]) + struct.pack("<I", crc32(body))
         )
@@ -270,7 +297,7 @@ class Panel:
         body = bytearray(payload[:-SIZE])
         saved = payload[-TRAILER:]
         mask = saved[4]
-        if saved[:4] != TAG or mask ^ saved[5] != 255 or not mask & 1 or mask > 63:
+        if saved[:4] != TAG or mask ^ saved[5] != 255 or not mask & 1 or mask > 127:
             raise ValueError("Invalid X1T menu header")
         pos = 10
         for addr, new in self.replacements(BASE + len(body), mask).items():

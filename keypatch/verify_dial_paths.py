@@ -128,7 +128,7 @@ class Addressed(unittest.TestCase):
         other = idle()
         self.assertEqual(other, ["a90bd828"])
         turn(0, -1)
-        turn(1, 2)
+        turn(1, 1 if b.d in c.TRIGGERS else 2)
         turn(3)
         off = idle()
         self.assertEqual(off, ["a90ad300"])

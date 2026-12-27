@@ -188,15 +188,19 @@ class X1T(unittest.TestCase):
                     self.assertEqual(len(outputs), count)
 
     def test_source_and_settings_mask(self):
-        path = Path(__file__).resolve().parents[1] / "devices/x1tf/controls/panel.S"
+        folder = Path(__file__).resolve().parents[1] / "devices/x1tf/controls"
+        source = b"".join((folder / name).read_bytes() for name in (
+            "panel.S", "pages.c", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
+            "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h", "../../shared/x1t_screen.h",
+        ))
         self.assertEqual(
-            hashlib.sha256(path.read_bytes()).hexdigest(), panel.asm.SOURCE_SHA256
+            hashlib.sha256(source).hexdigest(), panel.asm.SOURCE_SHA256
         )
         self.assertEqual(hashlib.sha256(panel.asm.CODE).hexdigest(), panel.asm.SHA256)
         self.assertLessEqual(len(panel.asm.CODE) + panel.TRAILER, panel.SIZE)
-        for mask in range(1, 64, 2):
+        for mask in range(1, 128, 2):
             self.assertEqual(
-                panel.flags(panel.detect(mask)), mask if mask & 8 else mask & 15
+                panel.flags(panel.detect(mask)), mask if mask & 8 else mask & 79
             )
             self.assertEqual(
                 list(panel.rows(mask)[::8]), [v for v in (1, 2, 4) if mask & v]
@@ -253,12 +257,13 @@ class X1T(unittest.TestCase):
                 self.assertEqual(q.uc.reg_read(R1), 1)
 
     def test_edit_blink_and_original_rows(self):
-        for d, mask in product(PROFILES, (1, 3, 5, 7, 15)):
+        for d, mask in product(PROFILES, (1, 3, 5, 7, 15, 65, 79)):
             with self.subTest(device=d, build=mask):
                 q = Controller(d, mask)
                 active = [b for b in (1, 2, 4) if b & mask]
                 for addr in (q.e.kd_wrap_va, q.e.ku_wrap_va):
-                    self.assertEqual(q.byte(addr), q.first + len(active) - 1)
+                    pages = 17 if mask & 64 else 9
+                    self.assertEqual(q.byte(addr), q.first + len(active) + pages - 1)
                 group = q.settings + q.e.grp_cfn_idx
                 displays = set()
                 for bank in (0, 1, 2):
