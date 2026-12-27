@@ -1,6 +1,6 @@
 """Generated iT32 lighting only. Rebuild with devices/it32/lighting/rebuild.py."""
 
-SOURCE_SHA256 = "094dc6e26aa1cf3f4f35379bcacc13878c6a4cbf959af7fde974e65e33df0724"
+SOURCE_SHA256 = "1860cb070cfe4419b2bf93c7183e979d19d33457f9f2cc27356a0d41b50c93c0"
 SHA256 = "01d3e8925d13b6eac861259786ff5b2cd6c34b3d5ca4a20d860354081f5e3c90"
 START = 0x0806de50
 ENTRIES = {

@@ -3,7 +3,7 @@
 import struct
 
 from families import cm0_dfuse as thumb
-from families import m0_segment_code, m0_segment_p_code
+from families import m0_segment_code, m0_segment_p_code, segment_c
 from families.panel_image import BASE
 
 F, R = 0x08000000, 0x20000000
@@ -20,6 +20,8 @@ BOARDS = {
     "v350n":  (0xAFA0, 0xA108, 0x52E8, 0xB2, 7),
     "v350o":  (0xB458, 0xA97C, 0x5958, 0xBA, 8),
     "v350s":  (0xB640, 0xA810, 0x59F8, 0xBA, 9),
+    "tt350c": (0xBA34, 0xAA80, 0x5C7C, 0xB2, 10),
+    "v350c":  (0xBBA4, 0xABF4, 0x5CFC, 0xD0, 11),
 }
 PROGRAM = 1 << 8
 
@@ -29,7 +31,7 @@ def module(did):
 
 
 def size(did):
-    return len(module(did).CODE) if did in BOARDS else 0
+    return len(module(did).CODE) if did in BOARDS and did not in segment_c.ROWS else 0
 
 
 def rows(did, value):
@@ -54,7 +56,9 @@ def calls(did, body, start, report=None, *, undo=False):
         site = F + where
         pos = site - BASE
         before = thumb.t_bl(site, F + original)
-        after = thumb.t_bl(site, address + module(did).OFFSETS[label])
+        target = (segment_c.LABELS[did][label] if did in segment_c.ROWS
+                  else address + module(did).OFFSETS[label])
+        after = thumb.t_bl(site, target)
         if undo:
             before, after = after, before
         if body[pos:pos+4] != before:
@@ -67,9 +71,14 @@ def calls(did, body, start, report=None, *, undo=False):
 
 def install(self, body, start, cfg, value, first, tx, names, locations, report):
     did = self.did
-    image = module(did)
-    address = start - len(image.CODE)
-    offsets, code = image.OFFSETS, bytearray(image.CODE)
+    if did in segment_c.ROWS:
+        segment_c.place(self, body, value, report)
+        address, code = BASE, body
+        offsets = {name: pc - BASE for name, pc in segment_c.LABELS[did].items()}
+    else:
+        image = module(did)
+        address = start - len(image.CODE)
+        offsets, code = image.OFFSETS, bytearray(image.CODE)
     for old, new in (("inc", "inc"), ("dec", "dec"), ("render", "menu"), ("reset", "clear")):
         struct.pack_into("<I", code, offsets["old_" + new], start + names[old] + 1)
         locations[old] = address + offsets[new]
@@ -86,8 +95,10 @@ def install(self, body, start, cfg, value, first, tx, names, locations, report):
         F + io["read_slot"][1] + 1, F + write + 1 if write else 0,
         0xB900 | family, first, options, value & 4,
     )
-    body[address - BASE : start - BASE] = code
     calls(did, body, start, report)
+    if code is body:
+        return
+    body[address - BASE : start - BASE] = code
     if report is not None:
         report.append(dict(addr=address, offset=address - BASE, before="", after=f"+{len(code)} B",
                            desc="C.Fn 分组灯光、变焦和三组手动预设"))

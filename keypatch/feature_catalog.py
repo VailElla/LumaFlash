@@ -114,11 +114,11 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
-SEGMENT_DIAL = COMPACT - {"tt350c", "v350c"}
+SEGMENT_DIAL = COMPACT
 MANUAL_DIAL = DOT | SEGMENT_DIAL | {"v860iin_g3"}
 MANUAL_BANKS = {
     **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
-    **{did: "ABCD" if did.endswith("c") else "ABC" for did in MANUAL_DIAL},
+    **{did: "ABCD" if did in DOT and did.endswith("c") else "ABC" for did in MANUAL_DIAL},
 }
 MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
 MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
@@ -562,6 +562,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             features["B06"]["limitation"] = (
                 f"仅无线主控的手动与关闭组，范围 A–{MANUAL_BANKS[did][-1]}"
                 + ("，须关闭本灯并使用独立分组" if did in AVR and did.endswith("c") else "")
+                + ("，本灯与 A 组共用一行，须先关闭本灯" if did in COMPACT and did.endswith("c") else "")
             )
         elif did in MIXED_BANKS:
             groups = "A–F、0–9" if did in NUMERIC_X1T | DOT_SURVEY else f"A–{MIXED_BANKS[did][-1]}"

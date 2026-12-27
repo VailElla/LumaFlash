@@ -1,8 +1,8 @@
 """Independent C.Fn preferences for TT350 / V350.
 
 Keep the family builder and verifier authoritative for the original region.
-The extension stores the displaced instructions, so the same verifier can
-also inspect a finished image without the original DFU on disk.
+The extension stores displaced instructions. The C layouts additionally
+use the local reference for their compact LCD and settings rows.
 """
 
 from __future__ import annotations
@@ -486,10 +486,11 @@ class Panel:
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
         place_calls(body, self.did, None)
+        segment_dial.calls(self.did, body, BASE + len(body), undo=True)
         if self.did.endswith("c"):
+            segment_dial.segment_c.place(self, body, value, undo=True)
             segment_space.reserve(body, self.did, value, undo=True)
         else:
-            segment_dial.calls(self.did, body, BASE + len(body), undo=True)
             del body[-self.extra :]
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
@@ -510,7 +511,7 @@ class Panel:
             )
             if flags(opts) != value or self.install(data, value) != patched:
                 raise ValueError("C.Fn panel, hooks, or build options differ")
-        except (ValueError, AssertionError, IndexError, struct.error) as exc:
+        except (ValueError, AssertionError, IndexError, OSError, struct.error) as exc:
             return [(False, f"C.Fn {exc}")]
         return verifier(data, key, options=opts) + [
             (True, "C.Fn TX, RX, LOW, OD and Ct profile")

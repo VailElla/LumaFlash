@@ -24,9 +24,6 @@ KEYS = {
     "v350n":  (0x3B70, 0xB798, 0x819C, 0x4298, 0x420),
     "v350o":  (0x4010, 0xBB5C, 0x8A68, 0x4860, 0x2FC),
     "v350s":  (0x3EC4, 0xBE44, 0x8944, 0x4970, 0x318),
-}
-ALL_KEYS = {
-    **KEYS,
     "tt350c": (0x4014, 0xC25C, 0x8B68, 0x4B1C, 0x304),
     "v350c":  (0x40B4, 0xC3CC, 0x8BF8, 0x4BA8, 0x30C),
 }
@@ -53,7 +50,7 @@ class PowerDial(unittest.TestCase):
             self.assertEqual(b.u.reg_read(SP), q.stack)
             return bytes(b.u.mem_read(first, 99))
 
-        for did, (_, _, cw, ccw, _) in ALL_KEYS.items():
+        for did, (_, _, cw, ccw, _) in KEYS.items():
             stock, _ = Saved().boot(did, build=0)
             stock.q.set(stock.mode, 1)
             stock.prepare("remote", 30)
@@ -74,8 +71,8 @@ class PowerDial(unittest.TestCase):
     def test_dial_returns_to_refresh(self):
         from verify_saved_segments import Saved
 
-        self.assertEqual(set(ALL_KEYS), c.COMPACT)
-        for did, (_, _, cw, ccw, _) in ALL_KEYS.items():
+        self.assertEqual(set(KEYS), c.COMPACT)
+        for did, (_, _, cw, ccw, _) in KEYS.items():
             for build, flags in ((0, 0), (4, 0), (8, 0), (8, 8), (12, 4), (63, 12)):
                 b, _ = Saved().boot(did, build=build)
                 q = b.q
@@ -117,7 +114,7 @@ class Dial(Segment):
         self.boot = p.events[:]
         p.events.clear()
         q.set(self.mode, 1)
-        self.prepare("both", 30)
+        self.prepare("remote" if q.c else "both", 30)
         self.frames.clear()
         self.top = self.row + 1
         self.length = 15 if value & 256 else 7
@@ -209,8 +206,9 @@ class Controls(unittest.TestCase):
                     self.assertFalse(b.idle())
                     q.set(addr, old)
                     self.assertFalse(b.idle(2))
-                for addr, value in ((b.groups+1, 0), (b.enable+1, 0), (b.power+1, 43),
-                                    (b.power+1, 60), (R+0xFF0, 1)):
+                off = (q.index-23, 1) if q.c else (b.enable+1, 0)
+                for addr, value in ((b.groups+1, 0), off, (b.power+1, 43),
+                                    (b.power+1, 80 if q.c else 60), (R+0xFF0, 1)):
                     old = q.byte(addr)
                     q.set(addr, value)
                     b.turn(13)
@@ -229,11 +227,16 @@ class Controls(unittest.TestCase):
                 b = Dial(d, 319)
                 q = b.q
                 q.set(panel.RAM, 4)
-                b.u.mem_write(b.enable+1, b"\1\0\1")
-                for slot, level in enumerate((30, 12, 60)):
+                if q.c:
+                    b.u.mem_write(b.groups, b"\1\2\1")
+                else:
+                    b.u.mem_write(b.enable+1, b"\1\0\1")
+                at = int(not q.c)
+                unit = 8 if q.c else 6
+                for slot, level in enumerate((5*unit, 2*unit, 10*unit)):
                     if slot:
                         b.turn(12)
-                    b.u.mem_write(b.power+1, bytes([level, 16, 18]))
+                    b.u.mem_write(b.power+at, bytes([level, 16, 3*unit]))
                     b.turn(13)
                     self.assertFalse(b.idle())
                     self.assertTrue(b.store.events)
@@ -249,21 +252,25 @@ class Controls(unittest.TestCase):
                 b.turn(4, -1)
                 b.turn(6)
                 self.assertFalse(b.idle())
-                self.assertEqual(q.byte(b.power+1), 18)
+                self.assertEqual(q.byte(b.power+at), 3*unit)
                 q.set(panel.RAM, 20)
                 b.turn(6)
                 self.assertFalse(b.idle())
-                self.assertEqual(q.byte(b.power+1), 60)
-                self.assertEqual(q.byte(q.base+1), 42)
+                self.assertEqual(q.byte(b.power+at), 10*unit)
+                self.assertEqual(q.byte(q.base+at), 7*unit)
                 b.turn(4, -1)
                 b.turn(6)
                 self.assertFalse(b.idle())
-                self.assertEqual(q.byte(b.power+1), 12)
+                self.assertEqual(q.byte(b.power+at), 2*unit)
                 b.turn(4, -1)
                 b.turn(6)
                 self.assertFalse(b.idle())
-                self.assertEqual(b.u.mem_read(b.enable, 4), b"\1\1\0\1")
-                self.assertEqual(b.u.mem_read(b.power, 4), bytes([18, 30, 18, 18]))
+                if q.c:
+                    self.assertEqual(b.u.mem_read(b.groups, 3), b"\1\2\1")
+                    self.assertEqual(b.u.mem_read(b.power, 4), bytes([40, 24, 24, 24]))
+                else:
+                    self.assertEqual(b.u.mem_read(b.enable, 4), b"\1\1\0\1")
+                    self.assertEqual(b.u.mem_read(b.power, 4), bytes([18, 30, 18, 18]))
                 if b.calc:
                     q.call(b.calc)
                 for _ in range(65):
@@ -271,7 +278,7 @@ class Controls(unittest.TestCase):
                 self.assertEqual([x.hex() for x in b.frames if x[2] == 0xBC],
                                  ["a90abc32", "a90bbcff", "a90cbc1e"])
                 pulses, commands = b.edge()
-                self.assertEqual((pulses, commands), ([159, 0], [b"\xd5\x09"]))
+                self.assertEqual((pulses, commands), ([] if q.c else [159, 0], [b"\xd5\x09"]))
                 self.assertEqual(receive(lamp, b.frames, commands, 50, 10), 134)
                 self.assertEqual(receive(lamp, b.frames, commands, 30, 12, off_address=11), 295)
                 site = F + b.store.boot + 24
@@ -307,10 +314,13 @@ class Controls(unittest.TestCase):
         for d in KEYS:
             with self.subTest(device=d):
                 b = Dial(d)
-                for level in (24, 30, 42):
+                prior, last = (40, 56) if b.q.c else (30, 42)
+                if b.q.c:
+                    b.u.mem_write(b.groups, b"\1\2\2")
+                for level in (24, prior, last):
                     start = bytearray(b.store.snapshot())
                     b.store.events.clear()
-                    b.q.set(b.power+1, level)
+                    b.q.set(b.power+int(not b.q.c), level)
                     b.turn(5)
                     self.assertFalse(b.idle())
                 end = b.store.snapshot()
@@ -331,12 +341,12 @@ class Controls(unittest.TestCase):
                     for i, pos in enumerate(events):
                         start[pos] = end[pos] if i else 0
                         boot = Dial(d, data=bytes(start))
-                        self.assertEqual(boot.q.byte(dial.WORK+44), 42 if i+1 == len(events) else 30)
+                        self.assertEqual(boot.q.byte(dial.WORK+44), last if i+1 == len(events) else prior)
                     for pos in range(64, 80):
                         bad = bytearray(end)
                         bad[pos] ^= 1
                         boot = Dial(d, data=bytes(bad))
-                        self.assertEqual(boot.q.byte(dial.WORK+44), 30)
+                        self.assertEqual(boot.q.byte(dial.WORK+44), prior)
 
 
 if __name__ == "__main__":

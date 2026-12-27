@@ -1,12 +1,16 @@
 /* Four seven-segment digits, with one pair blinking while editing.
- * Non-C panels have an independent local head and three remote rows.
- * Eight boards write EEPROM bytes. P rolls 20 records at 100-byte steps.
+ * C shares its first row with the local head and uses eighths internally.
+ * Other panels have an independent local head and three remote rows.
+ * Ten boards write EEPROM bytes. P rolls 20 records at 100-byte steps.
  * Never change the stock record size or copy an unverified layout. */
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 typedef volatile u8 *Bytes;
 #define DM_SEGMENTS
+#ifdef SEG_CANON
+#define DM_FIXED_STOPS
+#endif
 #include "../dial_menu.h"
 
 enum { PICK, KEEP, LOAD, ERR = 4, WAITING = 8 };
@@ -36,10 +40,16 @@ _Static_assert(sizeof(struct State) <= 80, "workspace");
 _Static_assert(sizeof(struct Banks) == 16, "record size");
 _Static_assert(sizeof(struct Board) <= 128, "profile");
 extern const struct Board *binding(void);
+#ifdef SEG_CANON
+/* The cursor is checked against count() before an event is dispatched. */
+#define DIAL_OPTIONS(b) (3 | DM_LENS | DM_PROGRAM)
+#else
+#define DIAL_OPTIONS(b) ((b)->options)
+#endif
 static u8 count(const struct Board *b) { return b->options & DM_PROGRAM ? 12 : 4; }
 static void reset(const struct Board *b) {
     volatile struct State *s = b->s;
-    dm_event(&s->dial, 0, DM_RESET, b->options);
+    dm_event(&s->dial, 0, DM_RESET, DIAL_OPTIONS(b));
     s->slot = s->feedback = s->dirty = 0;
     for (u8 i = 0; i < sizeof(s->banks); ++i) ((Bytes)&s->banks)[i] = 255;
 }
@@ -155,19 +165,32 @@ static u8 ready(const struct Board *b) {
         && (*b->mode & 0x13) == 1 && !*b->busy && !b->busy[2] && !(*b->meter & 8);
 }
 static u8 legal(const struct Board *b, u8 v) {
+#ifdef SEG_CANON
+    u8 part = v & 7;
+    return (part == 0 || part == 2 || part == 5)
+        && v <= ((*b->flags & b->low & 4) ? 80 : 56);
+#else
     return !(v & 1) && v <= ((*b->flags & b->low & 4) ? 60 : 42);
+#endif
 }
 static u8 bank(const struct Board *b, u8 key) {
     volatile struct State *s = b->s;
     Bytes g = b->groups;
     if (s->slot >= 3 || (s->dirty && key != KEEP) || !ready(b)) return key | ERR;
+#ifdef SEG_CANON
+    if (b->index[-23]) return key | ERR;  /* local tube shares A */
+#endif
     for (u8 i = 0; i < OVER_COUNT; ++i) if (b->over[i]) return key | ERR;
     struct Banks fresh;
     copy(&fresh, &s->banks);
     Bytes row = fresh.row[s->slot];
     u8 active = 0, different = 0;
     for (u8 i = 1; i < 4; ++i) {
+#ifdef SEG_CANON
+        u8 mode = g[i-1], on = mode != 2, level = g[4+i];
+#else
         u8 mode = g[i], on = g[20+i], level = g[4+i];
+#endif
         if (on > 1 || mode > 2 || (on && (mode != 1 || !legal(b, level)))) return key | ERR;
         if (key == KEEP) {
             u8 val = on ? level : 255;
@@ -204,6 +227,14 @@ static u8 bank(const struct Board *b, u8 key) {
     if (ok) {
         for (u8 i = 1; i < 4; ++i) {
             u8 v = row[i-1];
+#ifdef SEG_CANON
+            if (v != 255) {
+                g[4+i] = v;
+                g[9+i] = v > 56 ? 56 : (v+7)&~7;
+            }
+            g[i-1] = v != 255 ? 1 : 2;
+            b->cache[i-4] = 253;
+#else
             if (v != 255) {
                 u8 base = 0;
                 while (base < 42 && base + 2 <= v) base += 6;
@@ -212,6 +243,7 @@ static u8 bank(const struct Board *b, u8 key) {
             }
             g[20+i] = v != 255;
             g[i] = 1;
+#endif
             b->cache[i-1] = 253;
         }
         *b->pending = 1;
@@ -220,6 +252,11 @@ static u8 bank(const struct Board *b, u8 key) {
     return ok ? LOAD : LOAD | ERR;
 }
 
+#ifdef SEG_CANON
+extern void render(const struct Board *b, u32 row);
+_Static_assert(__builtin_offsetof(struct Board, options) == 79, "panel options");
+_Static_assert(__builtin_offsetof(struct State, slot) == 60, "bank layout");
+#else
 enum { A=10, B, C, D, E, F, BLANK, N, DASH, U, S, T, Y=23, O=25, ON, L, H, P,
 #ifdef SEG_PAGE
        R=31
@@ -277,6 +314,7 @@ static void render(const struct Board *b, u8 row) {
         b->digit(value & 255,11);
     }
 }
+#endif
 u32 dial_entry(u32 action) {
     const struct Board *b = binding();
     volatile struct State *s = b->s;
@@ -294,7 +332,7 @@ u32 dial_entry(u32 action) {
         s->feedback = (row - count(b)) | ERR;
         return 1;
     }
-    if (row < count(b)) dm_event(&s->dial, row, action, b->options);
+    if (row < count(b)) dm_event(&s->dial, row, action, DIAL_OPTIONS(b));
     else {
         u8 armed = s->dial.armed;
         dm_stop(&s->dial);
@@ -322,7 +360,7 @@ void foreground(void) {
     if (row >= count(b)) {
         dm_stop(&s->dial);
         if (row > count(b)) s->feedback = bank(b, row - count(b));
-    } else if (dm_event(&s->dial, row, DM_POLL, b->options)) {
+    } else if (dm_event(&s->dial, row, DM_POLL, DIAL_OPTIONS(b))) {
         volatile struct LampCue *p = &s->dial.packet;
         b->send(p->group - 10, p->key, p->value);
     }

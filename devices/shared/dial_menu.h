@@ -24,6 +24,11 @@ static u8 dm_next(u8 n, u8 lo, u8 hi, u8 up) {
     return up ? (n == hi ? lo : n + 1) : (n == lo ? hi : n - 1);
 }
 static u8 dm_lens(u8 n) {
+#ifdef DM_FIXED_STOPS
+    /* Only a fixed-address image can place a direct table reference. */
+    static const u8 mm[] = {0,24,28,35,50,70,80,105,135,200};
+    return mm[n < 9 ? n : 9];
+#else
     if (!n) return 0;
     if (n == 1) return 24;
     if (n == 2) return 28;
@@ -33,6 +38,7 @@ static u8 dm_lens(u8 n) {
     if (n == 6) return 80;
     if (n == 7) return 105;
     return n == 8 ? 135 : 200;
+#endif
 }
 static void dm_copy(volatile struct LampCue *a, const volatile struct LampCue *b) {
     a->group = b->group;

@@ -24,7 +24,7 @@ ARM = {
     "it32/x5": "x5",
     "it32_wz/controls": "it32_wz",
     "shared/shutter": "shutter",
-    "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p",
+    "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
     "tt350s/controls": "segment_panel",
     "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
     "v1s/controls": "speedlite_menu",

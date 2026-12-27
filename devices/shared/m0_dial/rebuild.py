@@ -52,12 +52,15 @@ def build(folder, variant):
 
 
 if __name__ == "__main__":
+    from c_layout import compact
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    for variant, name in enumerate(("m0_dial", "m0_g3_dial", "m0_segment", "m0_segment_p")):
+    targets = ("m0_dial", "m0_g3_dial", "m0_segment", "m0_segment_p", "m0_segment_c")
+    for variant, name in enumerate(targets):
         with tempfile.TemporaryDirectory() as tmp:
-            generated = build(Path(tmp), variant)
+            generated = compact(Path(tmp)) if name == "m0_segment_c" else build(Path(tmp), variant)
         output = FAMILY / f"{name}_code.py"
         if args.write:
             output.write_text(generated, encoding="utf-8", newline="\n")
