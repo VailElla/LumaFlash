@@ -220,6 +220,8 @@ _MD_EV = 0x080051DE
 _MD_EV_MID_SAFE = 0x080051F4    # 68 B (0x080051F4..0x08005238)
 _MD_POP = 0x08005238
 
+_ZOOM_INDEX = 0x20000140
+_ZOOM_CHECK = 0x0800A97E
 _EE_HOOK = 0x0800A992
 _EE_NEXT = 0x0800A9FA
 
@@ -1090,7 +1092,7 @@ def _build_block2(u1024: bool, od11: bool) -> tuple[bytes, int, int]:
     return _pad_nops(a.finish(), len(_ORIG_TX)), kd_va, ku_va
 
 
-def _build_ee_cave(u1024: bool, restore: int) -> tuple[bytes, int]:
+def _build_ee_cave(u1024: bool, restore: int) -> tuple[bytes, int, int]:
     """Cave EE (0x0800A992..0x0800A9FA, 104 B)：ui_mp 校验 + load_ext_grp_hook (常驻)。"""
     max_ui = 0x3C if u1024 else 0x2A
     a = cm0_flash.Asm(_EE_HOOK)
@@ -1146,6 +1148,11 @@ def _build_ee_cave(u1024: bool, restore: int) -> tuple[bytes, int]:
     a.bl(_FLASH_LOAD_NEXT_FN)
     a.emit(cm0_flash.t_pop(0, pc=True))
 
+    # The two preceding zoom checks used to branch into the middle of
+    # this region. Preserve their default index and resume the power loop.
+    zoom_default = a.here()
+    a.emit(cm0_flash.t_strb_imm(2, 0, 0))
+    a.branch("b", _EE_HOOK - 6)
     a.align4()
     a.label("lit_ext")
     a.word(_EXT_RAM_ADDR)
@@ -1154,7 +1161,7 @@ def _build_ee_cave(u1024: bool, restore: int) -> tuple[bytes, int]:
     a.label("lit_wm")
     a.word(_WMODE_ADDR)
 
-    return _pad_nops(a.finish(), len(_ORIG_EE)), load_va
+    return _pad_nops(a.finish(), len(_ORIG_EE)), load_va, zoom_default
 
 
 def _build_options_patches(orig_data: bytes, opts: dict) -> list[tuple[int, bytes, bytes, str]]:
@@ -1174,7 +1181,12 @@ def _build_options_patches(orig_data: bytes, opts: dict) -> list[tuple[int, byte
     save_patch, labels = shoot_compact.p_storage(orig_data)
     patches.append(save_patch)
     patches.extend(shoot_compact.calls("tt350p", labels["prep"]))
-    ee_blob, load_ext_va = _build_ee_cave(u1024, labels["restore"])
+    ee_blob, load_ext_va, zoom_default = _build_ee_cave(u1024, labels["restore"])
+    zoom_branches = (
+        cm0_flash.t_b_cond(0x8, _ZOOM_CHECK + 8, zoom_default)
+        + cm0_flash.t_cmp_imm(1, 0)
+        + cm0_flash.t_b_cond(0x0, _ZOOM_CHECK + 12, zoom_default)
+    )
     blk1, rst_va, cfn_post_va, mdev_va, md11_va = _build_block1(u1024, od11)
     blk2, kd_va, ku_va = _build_block2(u1024, od11)
 
@@ -1247,6 +1259,11 @@ def _build_options_patches(orig_data: bytes, opts: dict) -> list[tuple[int, byte
         (_VEC_RESET_ADDR, struct.pack("<I", _ORIG_RESET_ADDR), struct.pack("<I", rst_va | 1),
          "vec[1] Reset 挂钩初始化 OD11_FLAGS/HW_EXT/EXT_GRP"),
         (_H22_START, _ORIG_H22, h22_blob, "Helper22_new + factory_rst_ext + 31 项 IGBT 脉宽表"),
+        # Each array holds the head and A/B/C. A fifth pass aliases
+        # element zero of the next array, including head power and enable.
+        (0x08004C74, cm0_flash.t_cmp_imm(0, 5), cm0_flash.t_cmp_imm(0, 4), "Initialize head and three groups"),
+        (0x0800AA80, cm0_flash.t_cmp_imm(4, 5), cm0_flash.t_cmp_imm(4, 4), "Validate head and three groups"),
+        (_ZOOM_CHECK + 8, bytes.fromhex("1fd800291dd0"), zoom_branches, "Restore default zoom on settings load"),
         (_EE_HOOK, _ORIG_EE, ee_blob, "EEPROM_Load 档位校验 + load_ext_grp_hook"),
         (_RX_START, _ORIG_RX, blk1, "Block 1 (RF_Rx + reset_stub + md_ev_fn/md_11_fn)"),
         (_TX_START, _ORIG_TX, blk2, "Block 2 (RF_Tx + 全模式 4 槽 kd/ku 步进枢纽)"),
@@ -1987,11 +2004,12 @@ def _verify_options(patched: bytes, orig_data: bytes | None, opts: dict) -> list
     ee_cases = [(0, max_ui, max_ui, 0x2A), (1, 0x2A, 0x2A, 0x2A), (2, 0x03, 0x2A, 0x2A), (3, 0x42, 0x2A, 0x2A)]
     ee_ok = True
     got_vals = []
-    for grp, raw_v, want_u, want_b in ee_cases:
+    for zoom, (grp, raw_v, want_u, want_b) in zip((0, 1, 9, 10), ee_cases, strict=True):
         mu_ee = cm0_flash.run_uc_call(
-            patched, 0x0800A98C,
+            patched, _ZOOM_CHECK,
             regs={UC_ARM_REG_R4: grp, UC_ARM_REG_R5: 0x2000021C, UC_ARM_REG_R6: 0},
-            ram_init={_UI_MP_ADDR + grp: bytes([raw_v]), _UI_BASE_ADDR + grp: b"\x00"},
+            ram_init={_UI_MP_ADDR + grp: bytes([raw_v]), _UI_BASE_ADDR + grp: b"\x00",
+                      _ZOOM_INDEX: bytes([zoom])},
             stop_addr=_EE_NEXT,
         )
         gu = mu_ee.mem_read(_UI_MP_ADDR + grp, 1)[0]
@@ -2002,6 +2020,7 @@ def _verify_options(patched: bytes, orig_data: bytes | None, opts: dict) -> list
             and mu_ee.reg_read(UC_ARM_REG_R2) == _UI_BASE_ADDR
             and mu_ee.reg_read(UC_ARM_REG_R4) == grp
             and mu_ee.reg_read(UC_ARM_REG_R6) == 0
+            and mu_ee.mem_read(_ZOOM_INDEX, 1)[0] == (zoom if 1 <= zoom <= 9 else 4)
         )
         got_vals.append(gu)
         if gu != want_u or gb != want_b or not inv_ok:
