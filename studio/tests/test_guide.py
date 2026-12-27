@@ -155,6 +155,42 @@ class GuideHttp(unittest.TestCase):
         for mode in ("offline", "online"):
             self.post("prepare", dict(id="x3pron", mode=mode), 400)
 
+    def test_signed_app_offline_inputs_require_exact_digest(self):
+        import fw_fetcher
+        root = guide.cache_dir()
+        row = guide.target("ad100proii")
+        raw = b"test local media"
+        digest = local_patch.sha(raw)
+        spec = dict(base_kind="device", base_size=len(raw), base_sha256=digest)
+        path = root / "LumaFlash-Inputs" / digest
+        path.parent.mkdir()
+        for platform, exe in (("darwin", "LumaFlash.app/Contents/MacOS/LumaFlash"), ("win32", "LumaFlash.exe")):
+            with patch.object(sys, "platform", platform), patch.object(sys, "executable", str(root / exe)), patch.object(
+                    sys, "frozen", True, create=True), patch.object(sys, "_MEIPASS", str(root / "bundle"), create=True), patch.object(
+                    fw_fetcher, "REPO", str(root)), patch.object(fw_fetcher, "get_sources", return_value={}):
+                path.write_bytes(raw)
+                self.assertEqual(guide._automatic_input(row, spec), (raw, True))
+                path.write_bytes(bytes(len(raw)))
+                with self.assertRaisesRegex(ValueError, "公开下载源"):
+                    guide._automatic_input(row, spec)
+
+    def test_ttl_requires_explicit_mount_and_version(self):
+        import x3pro_native_ttl as ttl
+        for name, mode, value in [("x3pros", "auto", True), ("x3pron", "file", True), ("x3pron", "auto", 1)]:
+            with self.assertRaisesRegex(ValueError, "双芯片 TTL"):
+                guide.prepare(dict(id=name, mode=mode, nativeTtl=value))
+        old = ttl.get_spec("x3pron")
+        current = ttl.get_spec("x3pron", source_sha=ttl._N_CURRENT_WORK_SHA)
+        self.assertEqual(current.hs_spec.hs_img_size, 21792)
+        self.assertEqual(old.hs_spec.hs_img_size, 22120)
+        self.assertIs(ttl.get_spec("x3pron"), old)
+        self.assertIs(ttl.get_spec("x3pros", source_sha=ttl._N_CURRENT_WORK_SHA), ttl.get_spec("x3pros"))
+        for spec in (old, current):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                ttl._build_hotshoe_regions(spec, bytes(1939048))
+        self.assertEqual(len({digest for outputs in (guide._N_OUTPUTS, guide._N_TTL_OUTPUTS)
+                              for pair in outputs.values() for digest in pair}), 8)
+
     def test_n_shoe_preservation_and_working_length(self):
         mod = guide.devices.load("x3pron")
         for size in guide._N_INPUTS.values():

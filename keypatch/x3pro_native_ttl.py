@@ -21,7 +21,7 @@ Shadow Flash 环形存储区 0x081EC000..0x081F3FFF 均 0 字节重叠）：
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import os
@@ -302,6 +302,23 @@ _NIKON_X3PRON_HS_SPEC = HotshoePatchSpec(
     dly0_orig2_hex="0021",
     cave2_orig_hex=("00bf" * 9) + "00",
     b6_noop_stubs=(0x080024A8, 0x08002B98),
+)
+
+# V1.14 with the 21,792-byte shoe. Its B6 routine reads HSS directly
+# from 0x200000E3, then releases CS *after* the retry check. Resume at
+# that release sequence, not at the register restore used by the older build.
+_N_CURRENT_WORK_SHA = "8b68909543b61bf925a172a6996df26973c4b544509c491c5ff58200cd91f380"
+_N_CURRENT_HS_SPEC = replace(
+    _NIKON_X3PRON_HS_SPEC,
+    hs_img_size=21792,
+    hs_sha256="845d39f4f5d6918063a64f7be6fda34b346cc58f36527f4eb352748128279dfd",
+    hs_hook_va=0x08004C12, hook_orig_hex="43480078",
+    mode0_restore_op="ldrb_add_imm", mode0_restore_delta=0xE3 - 0x5E,
+    b6_fn_va=0x08004BC8, epilog_va=0x08004CDE, epilog_releases_cs=True,
+    hs_cave_va=0x08004756, spi0_va=0x08004754, spi1_va=0x080047CC,
+    dly0_va=0x08004844, dly1_va=0x08004866, cave2_va=0x08004848,
+    spi0_orig96_hex=_NIKON_X3PRON_HS_SPEC.spi0_orig96_hex.replace("01f060fa", "01f072fa"),
+    b6_noop_stubs=(0x080024A8, 0x08002B8C, 0x08002C8A),
 )
 
 _FUJI_X3PROF_HS_SPEC = HotshoePatchSpec(
@@ -683,8 +700,10 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
 _VER_ID_TO_DEV_ID = {s.ver_id: s.device_id for s in X3PRO_NATIVE_TTL_SPECS.values()}
 
 
-def get_spec(device_or_ver_id: str) -> X3ProNativeTtlSpec | None:
+def get_spec(device_or_ver_id: str, *, source_sha=None) -> X3ProNativeTtlSpec | None:
     key = _VER_ID_TO_DEV_ID.get(device_or_ver_id, device_or_ver_id)
+    if key == "x3pron" and source_sha == _N_CURRENT_WORK_SHA:
+        return replace(X3PRO_NATIVE_TTL_SPECS[key], hs_spec=_N_CURRENT_HS_SPEC)
     return X3PRO_NATIVE_TTL_SPECS.get(key)
 
 
@@ -2307,9 +2326,9 @@ def detect_native_ttl(patched: bytes, base: int = 0x08020000) -> bool:
 def overlay_native_ttl(patched: bytes, device_or_ver_id: str, log: list[dict],
                        kp_regions: list[tuple[int, bytes, bytes, str]],
                        base: int = 0x08020000,
-                       check_led_prog: bool = True) -> bytes:
+                       check_led_prog: bool = True, *, source_sha=None) -> bytes:
     """在 keypatch 与 x3pro_led_prog 之后无冲突叠加原版 TTL 双 MCU 补丁，并严格断言 0 字节重叠。"""
-    nspec = get_spec(device_or_ver_id)
+    nspec = get_spec(device_or_ver_id, source_sha=source_sha)
     if nspec is None or nspec.hs_spec is None:
         raise ValueError("机型 %s 尚未启用原版 TTL 热靴配置" % device_or_ver_id)
 
@@ -2359,9 +2378,9 @@ def overlay_native_ttl(patched: bytes, device_or_ver_id: str, log: list[dict],
     return out
 
 
-def unpatch_native_ttl(patched: bytes, device_or_ver_id: str, base: int = 0x08020000) -> bytes:
+def unpatch_native_ttl(patched: bytes, device_or_ver_id: str, base: int = 0x08020000, *, source_sha=None) -> bytes:
     """精确还原 native_ttl 的全部主控与热靴补丁字节（须在 unpatch_led_prog 之前调用）。"""
-    nspec = get_spec(device_or_ver_id)
+    nspec = get_spec(device_or_ver_id, source_sha=source_sha)
     if nspec is None or nspec.hs_spec is None:
         return patched
     nttl_regions, _meta = native_ttl_patched_regions(nspec, orig_image=None, base=base)
@@ -2372,9 +2391,9 @@ def unpatch_native_ttl(patched: bytes, device_or_ver_id: str, base: int = 0x0802
     return bytes(buf)
 
 
-def expected_native_ttl_offsets(device_or_ver_id: str, base: int = 0x08020000) -> set[int]:
+def expected_native_ttl_offsets(device_or_ver_id: str, base: int = 0x08020000, *, source_sha=None) -> set[int]:
     """返回 native_ttl 产生差异的全部文件偏移集合（含热靴区）。"""
-    nspec = get_spec(device_or_ver_id)
+    nspec = get_spec(device_or_ver_id, source_sha=source_sha)
     if nspec is None or nspec.hs_spec is None:
         return set()
     nttl_regions, _meta = native_ttl_patched_regions(nspec, orig_image=None, base=base)
@@ -2505,7 +2524,7 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
         UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_CPSR,
     )
 
-    nspec = get_spec(spec.device_id)
+    nspec = get_spec(spec.device_id, source_sha=spec.sha256)
     assert nspec is not None and nspec.hs_spec is not None
     hs = nspec.hs_spec
     base = spec.base
@@ -2596,6 +2615,8 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
         m0_rest_ok = (r_m0["pc"] == hs.hs_hook_va + 4 and r_m0["tx"] == b"")
         if hs.mode0_restore_op == "ptr_add_imm_and_r1":
             m0_rest_ok &= (r_m0["r0"] == hs.mode_ram + hs.mode0_restore_delta and r_m0["r1"] == hs.mode0_restore_r1_imm)
+        elif hs.mode0_restore_op == "ldrb_add_imm":
+            m0_rest_ok &= (r_m0["r0"] == r_m0["exp"][1])
         elif hs.mode0_restore_op == "ldrb_sub_imm":
             m0_rest_ok &= (r_m0["r0"] == r_m0["exp"][18])
         elif hs.mode0_restore_op == "ptr_add_imm_and_r5_sp":

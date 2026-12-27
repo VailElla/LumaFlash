@@ -4571,7 +4571,7 @@ def apply(spec: X3ProSpec, data: bytes, key: int,
         patched = overlay_led_prog(patched, spec.extras.ver_id, log, kp_regions, base=spec.base)
     if native_ttl:
         patched = _native_ttl.overlay_native_ttl(
-            patched, spec.device_id, log, kp_regions, base=spec.base, check_led_prog=eff_lp,
+            patched, spec.device_id, log, kp_regions, base=spec.base, check_led_prog=eff_lp, source_sha=spec.sha256,
         )
     if len(patched) != len(data):
         raise ValueError("原位补丁改变了长度（%d -> %d）" % (len(data), len(patched)))
@@ -4674,7 +4674,7 @@ def _unpatch(spec: X3ProSpec, patched: bytes, key: int, touch_ui: bool | None = 
             overdrive_level = det_od
     cur = patched
     if native_ttl and _native_ttl.is_enabled_device(spec.device_id):
-        cur = _native_ttl.unpatch_native_ttl(cur, spec.device_id, base=spec.base)
+        cur = _native_ttl.unpatch_native_ttl(cur, spec.device_id, base=spec.base, source_sha=spec.sha256)
     if led_mgr and led_prog and spec.extras is not None:
         cur = unpatch_led_prog(cur, spec.extras.ver_id, base=spec.base)
     buf = bytearray(cur)
@@ -4710,7 +4710,7 @@ def _expected_diff_offsets(spec: X3ProSpec, key: int, touch_ui: bool = True,
     if led_mgr and led_prog and spec.extras is not None:
         offs |= expected_led_prog_offsets(spec.extras.ver_id, base=spec.base)
     if native_ttl and _native_ttl.is_enabled_device(spec.device_id):
-        offs |= _native_ttl.expected_native_ttl_offsets(spec.device_id, base=spec.base)
+        offs |= _native_ttl.expected_native_ttl_offsets(spec.device_id, base=spec.base, source_sha=spec.sha256)
     return offs
 
 
@@ -7446,7 +7446,7 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
         if ex.pdm_ctor_tail:
             results += _check_pulldown_preset(spec, patched)
     if eff_led_prog and ex is not None:
-        nttl_offs = _native_ttl.expected_native_ttl_offsets(spec.device_id, base=spec.base) if eff_nttl else None
+        nttl_offs = _native_ttl.expected_native_ttl_offsets(spec.device_id, base=spec.base, source_sha=spec.sha256) if eff_nttl else None
         results += check_led_prog_joint_common(
             patched, orig, spec.base, key, ex.ver_id,
             spec.settings, spec.busy_flag, spec.tx_buf,
