@@ -3,6 +3,7 @@
  * studio/tests/test_ui.mjs — 可视化密钥工坊的 UI 回归（无头浏览器 + CDP）。
  *
  * 用法：
+ *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18780/?view=practice
  *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18780/
  *   node studio/tests/test_ui.mjs --url http://127.0.0.1:18903/?mock=1 --out %TEMP%\studio.png
  *
@@ -137,6 +138,117 @@ async function httpJson(url, init) {
   try { return { status: res.status, json: JSON.parse(text) }; } catch { return { status: res.status, json: null }; }
 }
 
+async function practiceChecks() {
+  await waitFor('示例影棚载入', 'document.querySelectorAll("#heads details").length === 2');
+  const click = selector => evalJs(`document.querySelector('${selector}').click()`);
+  const select = (selector, value) => evalJs(`(() => {
+    const field = document.querySelector('${selector}');
+    field.value = '${value}';
+    if (field.value !== '${value}') throw new Error('missing option');
+    field.dispatchEvent(new Event('change', {bubbles: true}));
+  })()`);
+  await click('#addLamp');
+  await click('#heads details:first-child summary');
+  await click('#heads details:first-child .remove');
+  check('删除首灯后，仅原第三灯展开', await evalJs(`
+    document.querySelectorAll('#heads details').length === 2 &&
+    !document.querySelector('#heads details:first-child').open &&
+    document.querySelector('#heads details:last-child').open`));
+  await select('#heads details:last-child [data-field=group]', 'E');
+  await select('#heads details:last-child [data-field=localPower]', '1/4');
+  await select('#senderSettings [data-field=model]', 'it32');
+  check('受限机位提示组外响应', await evalJs('!document.querySelector("#outside").hidden'));
+  await click('#fire');
+  await waitFor('组外 E 灯按初始 M 功率响应',
+    'document.querySelector("#heads details:last-child strong").textContent === "组外 · 闪光 1/4"');
+  check('组外灯面板显示本机功率', await evalJs(`
+    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4')`));
+  await click('#addSender');
+  await select('[data-level=A]', '1/2');
+  check('两台主控屏幕分别保留组功率和待机状态', await evalJs(`
+    document.querySelectorAll('#positions .device-screen').length === 2 &&
+    document.querySelectorAll('#heads .device-screen').length === 2 &&
+    document.querySelector('#positions button:first-child .tx-state').textContent === '待机' &&
+    document.querySelector('#positions button:first-child .screen-values b').textContent === '1/16' &&
+    document.querySelector('#positions button:last-child .screen-values b').textContent === '1/2'`));
+  await click('#fire');
+  await waitFor('第二机位关闭 E 组',
+    'document.querySelector("#heads details:last-child strong").textContent === "已收到关组指令"');
+  check('接收屏分别显示组功率与 OFF', await evalJs(`
+    document.querySelector('#heads details:first-child .screen-values b').textContent.includes('1/32') &&
+    document.querySelector('#heads details:last-child .screen-values b').textContent === 'OFF'`));
+  await click('#positions button:first-child');
+  await select('#heads details:last-child [data-field=firmware]', 'paired');
+  await click('#fire');
+  await waitFor('配对灯不响应原版主控',
+    'document.querySelector("#heads details:last-child.miss strong")?.textContent.includes("配对")');
+  check('未响应设备仍保留本机初始功率', await evalJs(`
+    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4') &&
+    document.querySelector('#heads details:last-child .device-screen').textContent.includes('未触发')`));
+  await click('#resetScene');
+  await select('#heads details:first-child [data-field=model]', 'x1rc');
+  await click('#fire');
+  await waitFor('接收器仅显示收到触发信号',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "已收信"');
+  await select('[data-level=A]', '');
+  await click('#fire');
+  await waitFor('接收器收到关组后面板同步 OFF',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "OFF"');
+  await select('#heads details:first-child [data-field=channel]', '2');
+  await click('#fire');
+  await waitFor('接收器频道不同显示未收信',
+    'document.querySelector("#heads details:first-child .screen-values b").textContent === "未收信"');
+  await click('#resetScene');
+  // Control completion order without requiring any firmware on disk.
+  const results = await evalJs(`(async () => {
+    const realFetch = window.fetch;
+    const queue = [];
+    window.fetch = (url, options) => url !== '/api/guide/practice-profile' ?
+      realFetch(url, options) : new Promise(resolve => queue.push(() => resolve(new Response(
+        JSON.stringify({ok:true, firmware:'patched', label:'增强', digest:'123456789abc'})))));
+    const pick = (target, name) => {
+      const input = document.querySelector(target + ' input');
+      const files = new DataTransfer();
+      files.items.add(new File(['sample'], name));
+      input.files = files.files;
+      return input.onchange();
+    };
+    const lamp = '#heads details:first-child';
+    const tx = '#senderSettings';
+    const queued = async count => {
+      for (let i = 0; queue.length < count && i < 100; i++) await new Promise(r => setTimeout(r, 10));
+      if (queue.length !== count) throw new Error('profile requests not queued');
+    };
+    try {
+      const first = pick(tx, 'sender.bin');
+      await queued(1);
+      const second = pick(lamp, 'lamp.bin');
+      await queued(2);
+      queue[1]();
+      await second;
+      const blocked = document.querySelector('#fire').disabled;
+      queue[0]();
+      await first;
+      const retained = [tx, lamp].every((target, i) =>
+        document.querySelector(target + ' .file-profile small').textContent.includes(i ? 'lamp.bin' : 'sender.bin') &&
+        document.querySelector(target + ' [data-field=firmware]').value === 'patched');
+      const late = pick(lamp, 'late.bin');
+      await queued(3);
+      const model = document.querySelector(lamp + ' [data-field=model]');
+      model.value = 'ad100';
+      model.dispatchEvent(new Event('change'));
+      queue[2]();
+      await late;
+      return [blocked, retained, !document.querySelector('#fire').disabled &&
+        !document.querySelector(lamp + ' .file-profile small').textContent.includes('.bin')];
+    } finally { window.fetch = realFetch; }
+  })()`);
+  check('识别未完成时暂停试闪', results[0]);
+  check('逆序完成后保留两台设备的固件配置', results[1]);
+  check('更换型号后忽略旧识别结果', results[2]);
+  check('浏览器无报错', consoleErrors.length === 0, consoleErrors.join(' | '));
+}
+
 async function main() {
   if (!fs.existsSync(EDGE)) throw new Error('找不到可用浏览器（Edge/Chrome/Chromium，可用 EDGE_PATH 指定）: ' + EDGE);
   console.log('[info] Browser:', EDGE);
@@ -220,6 +332,8 @@ async function main() {
   if (advanced.pathname === '/' && !advanced.search) advanced.pathname = '/advanced';
   await cdp('Page.navigate', { url: advanced.toString() });
   await sleep(1200);
+
+  if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 
   // 4) 断言
   const title = await evalJs('document.title + " | " + (document.querySelector("h1")?.textContent || "")');

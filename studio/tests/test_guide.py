@@ -211,6 +211,73 @@ class GuideHttp(unittest.TestCase):
                                   headers={"Origin": "https://example.org"})
         self.assertEqual(code, 403)
 
+    def test_practice_identification_does_not_prepare_a_flash_job(self):
+        body = dict(id="ad200", filename=self.fw.filename, data=encoded(sample()), mode="online")
+        device = guide.devices.load("ad200").DEVICE
+        with patch.object(self.httpd, "guide_session", side_effect=AssertionError("session access")), \
+                patch.object(guide, "_online", side_effect=AssertionError("online access")):
+            with patch.dict(device, sha256=self.fw.sha256):
+                result = self.post("practice-profile", body)
+                self.assertEqual(result["firmware"], "original")
+                self.assertNotIn("token", result)
+            receipt = guide._receipt(guide.target("ad200"), self.fw.sha256)
+            receipt.parent.mkdir(parents=True, exist_ok=True)
+            receipt.write_text("local", encoding="ascii")
+            self.assertEqual(self.post("practice-profile", body)["firmware"], "patched")
+            self.post("practice-profile", dict(body, id="ad200a"), 400)
+            self.post("practice-profile", dict(body, data=encoded(sample() + b"x")), 400)
+
+    def test_shared_rig(self):
+        from sim.firmware_store import FirmwareStore
+
+        sender = dict(model="x3pros", channel=32, radioId=99, firmware="original")
+        lamp = dict(sender, model="ad200", group="A")
+        bank = {"A": "1/8", "B": "1/32"}
+        lamps = [lamp, dict(lamp, group="B"), dict(lamp, group="C"),
+                 dict(lamp, channel=1), dict(lamp, radioId=0),
+                 dict(lamp, firmware="paired"), dict(lamp, model="x1rc")]
+        scene = dict(sender=sender, lamps=lamps, powers=bank)
+        with patch.object(FirmwareStore, "get_original", side_effect=AssertionError("firmware read")):
+            result = self.post("simulate", scene)["lamps"]
+            self.assertEqual([r["power"] for r in result], ["1/8", "1/32", None, None, None, None, "1/8"])
+            self.assertEqual([r["reason"] for r in result[2:5]], ["已收到关组指令", "频道不同", "无线 ID 不同"])
+            self.assertTrue(result[-1]["received"] and not result[-1]["fired"])
+            paired = dict(scene, sender=dict(sender, firmware="paired"))
+            mixed = self.post("simulate", paired)["lamps"]
+            self.assertTrue(mixed[0]["fired"] and mixed[5]["fired"])
+            self.assertFalse(self.post("simulate", scene)["lamps"][5]["fired"])
+        for change in (dict(lamps=[]), dict(lamps=[lamp] * 33), dict(lamps=[None]),
+                       dict(lamps=[dict(lamp, localPower="2/1")]),
+                       dict(lamps=[dict(lamp, model="x3pros")]), dict(lamps=[dict(lamp, group="F")]),
+                       dict(sender=dict(sender, radioId=False)), dict(sender=dict(sender, channel=33)),
+                       dict(sender=dict(sender, firmware="unknown")), dict(powers={}),
+                       dict(powers={"A": "2/1"}), dict(sender=dict(sender, model="it32"), powers={"E": "1/8"})):
+            self.post("simulate", dict(scene, **change), 400)
+
+    def test_rig_model_coverage(self):
+        sender = dict(model="x3pros", channel=1, radioId=0, firmware="original")
+        lamp = dict(sender, model="ad200", group="A")
+        bank = {"A": "1/8", "B": "1/32"}
+        for model, row in guide.models().items():
+            if row["transmitter"]:
+                with self.subTest(sender=model):
+                    # Start every head in M. Disabled rows must be silenced by
+                    # a received OFF frame, while untouched rows keep local M.
+                    scene = dict(sender=dict(sender, model=model), powers=bank,
+                                 lamps=[dict(lamp, group=g, localPower="1/4") for g in "ABCDE"])
+                    for g, result in zip("ABCDE", guide.simulate(scene)["lamps"], strict=True):
+                        controlled = g in row["groups"]
+                        self.assertEqual(result["controlled"], controlled)
+                        self.assertEqual(result["power"], bank.get(g) if controlled else "1/4")
+                        self.assertEqual(result["fired"], g in bank or not controlled)
+        for mode in ("original", "patched", "paired"):
+            lamps = [dict(lamp, model=k, firmware=mode) for k, r in guide.models().items() if r["receiver"]]
+            for start in range(0, len(lamps), 32):
+                batch = lamps[start:start + 32]
+                scene = dict(sender=dict(sender, firmware=mode), powers=bank, lamps=batch)
+                result = guide.simulate(scene)["lamps"]
+                self.assertEqual([r["power"] for r in result], ["1/8"] * len(batch))
+
     def test_virtual_channel_and_invalid_controls(self):
         args = dict(trigger="x3pros", lamp="ad200a", group="C", power="1/32",
                     sendChannel=2, receiveChannel=2)

@@ -5,7 +5,7 @@ const buttons = id => Array.from($(id).querySelectorAll("button"));
 const text = (id, value) => { $(id).textContent = value; };
 const params = new URLSearchParams(location.search);
 const state = { models: [], role: "全部", target: null, file: null, mode: "", revision: "",
-  connection: null, busy: false, writing: false, lastWrite: null, group: "A", attempts: 0, sceneRevision: 0 };
+  connection: null, busy: false, writing: false, lastWrite: null, attempts: 0, sceneRevision: 0 };
 const powers = ["1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1"];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const preferred = ["ad100", "ad200", "ad200a", "x3pros", "x3pro", "x2ts", "x2ts_v1", "it30pros"];
@@ -392,86 +392,269 @@ function fillSelect(select, rows) {
   }));
 }
 
-function sceneSettings() {
-  return { trigger: $("sender").value, lamp: $("lamp").value, group: state.group,
-    power: powers[Number($("power").value)], sendChannel: Number($("sendChannel").value),
-    receiveChannel: Number($("receiveChannel").value) };
-}
-
-function renderScene() {
-  state.sceneRevision++;
-  const sender = state.models.find(m => m.id === $("sender").value);
-  const groups = buttons("groups");
-  for (const item of groups) item.hidden = !sender.groups.includes(item.textContent);
-  if (!sender.groups.includes(state.group)) {
-    state.group = sender.groups[0];
-    pressOne(groups, groups.find(item => item.textContent === state.group));
-  }
-  const s = sceneSettings();
-  const mismatch = s.sendChannel !== s.receiveChannel;
-  $("scene").classList.remove("lit");
-  $("scene").classList.toggle("mismatch", mismatch);
-  $("align").hidden = !mismatch;
-  const lamp = state.models.find(m => m.id === s.lamp);
-  text("senderName", sender.name);
-  text("senderRole", sender.attachment ? "配模拟 S 卡口模块" : sender.role === "闪光灯" ? "主控闪光灯" : sender.role);
-  text("lampName", lamp.name);
-  text("lampRole", lamp.role);
-  text("align", lamp.relay ? "把接收器调到同一频道" : "把闪光灯调到同一频道");
-  text("senderChannel", "频道 " + s.sendChannel + " · " + s.group + " 组");
-  text("lampChannel", "频道 " + s.receiveChannel + " · " + s.group + " 组");
-  text("displayTrigger", s.group + " 组");
-  text("displayPower", s.power);
-  text("displayChannel", "频道 " + s.sendChannel);
-  text("powerText", s.power);
-  $("power").setAttribute("aria-valuetext", s.power);
-  text("groupInfo", "调整 " + s.group + " 组" +
-    (sender.groups.length < 5 ? " · 支持 A–" + sender.groups.at(-1) : ""));
-  text("shotResult", mismatch ? "两边频道不同。可以先试闪，再把两边调到同一频道。" : "已在同一频道。按下「模拟试闪」查看结果。");
-}
+const rig = {senders: [], lamps: [], active: 0};
+// Keep local file metadata and UI state out of the simulation request.
+const profiles = new WeakMap();
+const identifying = new WeakMap();
+const profileErrors = new WeakMap();
+const checkingFiles = () => [current(), ...rig.lamps].some(item => identifying.has(item));
+const cardItems = new WeakMap();
+const current = () => rig.senders[rig.active];
+const modelFor = item => state.models.find(m => m.id === item.model);
+const radio = model => ({model, firmware: "original", channel: 1, radioId: 0});
+const position = model => ({...radio(model), powers: {A: "1/16", B: "1/32"}});
 
 function resetScene() {
-  $("sender").value = "x3pros";
-  $("lamp").value = "ad200";
-  $("power").value = "3";
-  $("sendChannel").value = $("receiveChannel").value = "1";
-  state.attempts = 0;
-  state.group = "A";
-  pressOne(buttons("groups"), buttons("groups")[0]);
-  text("shots", "试闪 0 次");
+  rig.senders = [position("x3pros")];
+  rig.active = state.attempts = 0;
+  rig.lamps = [{...radio("ad200"), group: "A"}, {...radio("ad100"), group: "B"}];
   renderScene();
 }
 
-async function shoot() {
-  const s = sceneSettings();
-  const revision = state.sceneRevision;
-  $("fire").disabled = true;
-  $("scene").classList.remove("lit");
-  text("shotResult", "正在模拟这一组的闪光…");
-  try {
-    const result = await request("/api/guide/simulate", s);
-    if (revision !== state.sceneRevision) return;
-    if (!result.simulated) throw new Error("未能确认模拟结果。");
-    text("shots", "试闪 " + (++state.attempts) + " 次");
-    if (result.relay) {
-      text("shotResult", result.received ?
-        s.group + " 组接收器已模拟收到信号。外接灯是否闪光需另行确认。" :
-        "接收器没有收到信号。请把接收频道调到 " + s.sendChannel + "，再试一次。");
-    } else if (result.fired) {
-      $("scene").style.setProperty("--intensity", 0.35 + Number($("power").value) * 0.09);
-      $("scene").classList.add("lit");
-      text("shotResult", result.group + " 组已模拟闪光 · 功率 " + result.power + " · 频道 " + result.channel);
-    } else {
-      text("shotResult", s.sendChannel !== s.receiveChannel ? "灯没有闪。请把闪光灯调到频道 " + s.sendChannel + "，再试一次。" :
-        "灯没有闪。请核对这组设备的设置。");
+function element(tag, content, className) {
+  const el = document.createElement(tag);
+  if (content !== undefined) el.textContent = content;
+  if (className) el.className = className;
+  return el;
+}
+
+function settings(item, remove) {
+  const form = $("settings").content.cloneNode(true);
+  const sender = !item.group;
+  const row = modelFor(item);
+  form.querySelector(".variant").textContent = [row.board, "基版 " + row.version,
+    row.attachment ? "模拟 S 卡口模块" : row.role].filter(Boolean).join(" · ");
+  const button = form.querySelector(".remove");
+  button.hidden = !remove;
+  button.onclick = remove;
+  const input = form.querySelector("input");
+  const identify = form.querySelector(".identify");
+  const status = form.querySelector(".file-profile small");
+  const profile = profiles.get(item);
+  identify.disabled = identifying.has(item);
+  status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
+    (profileErrors.get(item) || "") + (profile?.description || "可选 · 仅识别配置，不执行固件");
+  identify.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    // A sibling result rebuilds the DOM. Bind completion to this device
+    // and selection, never to the lifetime of the file input.
+    const ticket = {};
+    identifying.set(item, ticket);
+    profileErrors.delete(item);
+    renderScene();
+    try {
+      const result = await request("/api/guide/practice-profile",
+        {id: row.id, filename: file.name, data: await binary(file)});
+      if (identifying.get(item) !== ticket) return;
+      item.firmware = result.firmware;
+      profiles.set(item, {description: file.name + " · " + result.label + " · " +
+        result.digest.slice(0, 12) + " · 仅模拟配置"});
+    } catch (err) {
+      if (identifying.get(item) === ticket) profileErrors.set(item, err.message + " 原配置未变。");
+    } finally {
+      if (identifying.get(item) === ticket) {
+        identifying.delete(item);
+        if (item === current() || rig.lamps.includes(item)) renderScene();
+      }
     }
+  };
+  for (const field of form.querySelectorAll("select")) {
+    const key = field.dataset.field;
+    if (key === "model") {
+      fillSelect(field, rig.catalog.filter(m => sender ? m.transmitter : m.receiver));
+    } else if (key === "localPower") {
+      if (sender || row.relay) { field.parentElement.remove(); continue; }
+      for (const p of powers) field.add(new Option(p, p));
+    } else if (key === "group") {
+      if (sender) { field.parentElement.remove(); continue; }
+      for (const g of "ABCDE") field.add(new Option(g, g));
+    } else if (key === "channel" || key === "radioId") {
+      const ch = key === "channel";
+      for (let i = ch ? 1 : 0; i <= (ch ? 32 : 99); i++) field.add(new Option(i || "关闭", i));
+    }
+    field.value = item[key] ?? "1/16";
+    field.onchange = () => {
+      if (key === "model" || key === "firmware") {
+        identifying.delete(item);
+        profileErrors.delete(item);
+      }
+      if (key === "model" || (key === "firmware" &&
+          (item.firmware === "original" || field.value === "original"))) profiles.delete(item);
+      item[key] = typeof item[key] === "number" ? Number(field.value) : field.value;
+      if (sender && key === "model") {
+        for (const g of Object.keys(item.powers)) if (!modelFor(item).groups.includes(g)) delete item.powers[g];
+      }
+      renderScene();
+    };
+  }
+  return form;
+}
+
+// The screen is a projection of settings before a shot and the receiver
+// snapshot afterwards. It never reads a hardware framebuffer.
+function deviceScreen(item, result) {
+  const row = modelFor(item);
+  const screen = element("span", undefined, "device-screen");
+  screen.dataset.display = row.display;
+  const top = element("span", undefined, "screen-top");
+  const profile = {original:"原版", patched:"增强公开", paired:"增强配对"}[item.firmware];
+  top.append(element("span", item.group ? "RX" : "TX · M"),
+    element("span", "CH " + item.channel + "   ID " + (item.radioId || "关")),
+    element("span", profile));
+  const values = element("span", undefined, "screen-values");
+  if (item.group) {
+    const mode = result?.mode || "M";
+    const power = result?.displayPower || item.localPower || "1/16";
+    const relay = !result ? "监听" : mode === "OFF" ? "OFF" : result.received ? "已收信" : "未收信";
+    values.append(element("span", item.group + " 组"),
+      element("b", row.relay ? relay : mode === "OFF" ? "OFF" : mode + "  " + power),
+      element("span", !result ? "待机" : mode === "OFF" ? "已关组" :
+        row.relay ? (result.received ? "触发信号" : "无触发信号") : result.fired ? "● 触发" : "未触发"));
+  } else {
+    for (const g of row.groups) {
+      const group = element("span", g);
+      group.append(element("b", item.powers[g] || "OFF"));
+      if (!item.powers[g]) group.className = "off";
+      values.append(group);
+    }
+  }
+  screen.append(top, values);
+  return screen;
+}
+
+function lampCard(item, i, open) {
+  const row = modelFor(item);
+  const card = element("details");
+  cardItems.set(card, item);
+  card.open = open;
+  const line = element("summary");
+  const info = element("span");
+  info.append(element("b", [i + 1, row.name, row.board].filter(Boolean).join(" · ")));
+  line.append(icon(row.relay ? "radio" : "bulb"), info, element("strong", "待试闪"),
+    icon("down"), deviceScreen(item));
+  card.append(line, settings(item, rig.lamps.length > 1 ? () => {
+    rig.lamps.splice(i, 1);
+    renderScene();
+  } : null));
+  const {channel, radioId} = current();
+  if (item.channel !== channel || item.radioId !== radioId) {
+    const align = element("button", "跟随当前机位的频道和 ID", "align");
+    align.onclick = () => {
+      Object.assign(item, {channel, radioId});
+      renderScene();
+      $("heads").children[i].querySelector("summary").focus();
+    };
+    card.append(align);
+  }
+  return card;
+}
+
+function renderScene(expand = -1) {
+  state.sceneRevision++;
+  const focus = document.activeElement;
+  const selector = focus.dataset.field ? '[data-field="' + focus.dataset.field + '"]' :
+    focus.dataset.level ? '[data-level="' + focus.dataset.level + '"]' : null;
+  const previous = Array.from($("heads").children);
+  const index = previous.indexOf(focus.closest("details"));
+  const sender = current();
+  $("positions").replaceChildren(...rig.senders.map((item, i) => {
+    const b = element("button");
+    const title = element("span", undefined, "caption");
+    title.append(element("b", (i + 1) + " · " + modelFor(item).name),
+      element("span", i === rig.active ? "当前主控" : "待机", "tx-state"));
+    b.append(title, deviceScreen(item));
+    b.setAttribute("aria-pressed", String(i === rig.active));
+    b.onclick = () => { rig.active = i; renderScene(); $("positions").children[i].focus(); };
+    return b;
+  }));
+  $("senderSettings").replaceChildren(settings(sender, rig.senders.length > 1 ? () => {
+    rig.senders.splice(rig.active, 1);
+    rig.active = Math.max(0, rig.active - 1);
+    renderScene();
+  } : null));
+  $("levels").replaceChildren(...Array.from(modelFor(sender).groups, g => {
+    const label = element("label", g);
+    const level = element("select");
+    level.dataset.level = g;
+    level.add(new Option("关闭", ""));
+    for (const power of powers) level.add(new Option(power, power));
+    level.value = sender.powers[g] || "";
+    level.onchange = () => {
+      if (level.value) sender.powers[g] = level.value;
+      else delete sender.powers[g];
+      renderScene();
+    };
+    label.append(level);
+    return label;
+  }));
+  const expanded = new Set(previous.filter(card => card.open).map(card => cardItems.get(card)));
+  $("heads").replaceChildren(...rig.lamps.map((lamp, i) => lampCard(lamp, i,
+    i === expand || expanded.has(lamp))));
+  const outside = [...new Set(rig.lamps.map(l => l.group).filter(g => !modelFor(sender).groups.includes(g)))];
+  $("outside").hidden = !outside.length;
+  text("outside", "此机位无法控制 " + outside.join("、") + " 组。组外灯仍可能按灯端初始功率闪光。");
+  $("addLamp").disabled = rig.lamps.length >= 32;
+  const off = !Object.keys(sender.powers).length;
+  $("fire").disabled = off || !!rig.pending || checkingFiles();
+  text("shotResult", checkingFiles() ? "正在本机核对固件，请稍候…" : off ? "请先开启至少一个组。" :
+    rig.lamps.length + " 台设备 · 展开设备可调整型号、固件和接收设置");
+  if (selector) (index < 0 ? $("practice") : $("heads").children[index])?.querySelector(selector)?.focus({preventScroll:true});
+}
+
+async function shoot() {
+  const revision = state.sceneRevision;
+  const {powers: bank, ...sender} = current();
+  rig.pending = $("fire").disabled = true;
+  const txState = $("positions").children[rig.active].querySelector(".tx-state");
+  txState.textContent = "发送中";
+  text("shotResult", "正在模拟引闪…");
+  for (const head of $("heads").children) {
+    head.className = "";
+    head.querySelector(".device-screen").replaceWith(deviceScreen(cardItems.get(head)));
+    head.querySelector("strong").textContent = "等待";
+  }
+  try {
+    const result = await request("/api/guide/simulate", {sender, powers: bank, lamps: rig.lamps});
+    if (revision !== state.sceneRevision) return;
+    if (!result.simulated || result.lamps?.length !== rig.lamps.length) throw new Error("未能确认模拟结果。");
+    txState.textContent = "已发出 · " + (state.attempts + 1);
+    let fired = 0, relays = 0, disabled = 0;
+    result.lamps.forEach((r, i) => {
+      const head = $("heads").children[i];
+      head.querySelector(".device-screen").replaceWith(deviceScreen(rig.lamps[i], r));
+      head.className = r.fired ? "lit" : r.received ? "received" : "miss";
+      head.style.setProperty("--intensity", 0.35 + powers.indexOf(r.power) * 0.09);
+      const outcome = r.fired ? "闪光 " + r.power : r.received ? "已收信" : r.reason;
+      head.querySelector("strong").textContent = r.controlled ? outcome : "组外 · " + outcome;
+      if (r.fired) fired++;
+      else if (r.received) relays++;
+      else if (r.mode === "OFF") disabled++;
+    });
+    text("shotResult", "第 " + (++state.attempts) + " 次 · " + fired + " 盏闪光 · " + relays +
+      " 台接收器收信 · " + disabled + " 台关组 · " + (rig.lamps.length - fired - relays - disabled) + " 台未响应");
+    if (matchMedia("(max-width: 860px)").matches) $("scene").scrollIntoView({block:"start"});
   } catch (err) {
-    if (revision === state.sceneRevision) text("shotResult", err.message);
+    if (revision === state.sceneRevision) { renderScene(); text("shotResult", err.message); }
   } finally {
-    await wait(550);
-    $("fire").disabled = false;
+    rig.pending = false;
+    $("fire").disabled = !Object.keys(current().powers).length || checkingFiles();
   }
 }
+
+$("addSender").onclick = () => {
+  rig.active = rig.senders.push(position("x2ts")) - 1;
+  renderScene();
+  $("senderSettings").querySelector("select").focus();
+};
+$("addLamp").onclick = () => {
+  const {channel, radioId, firmware, powers} = current();
+  rig.lamps.push({model: "ad200", channel, radioId, firmware, group: Object.keys(powers)[0] || "A"});
+  renderScene(rig.lamps.length - 1);
+  $("heads").lastElementChild.querySelector("select").focus();
+};
 
 async function init() {
   $("retryLoad").hidden = true;
@@ -479,14 +662,10 @@ async function init() {
   try {
     const result = await request("/api/guide/models");
     const sorted = result.models.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", {numeric: true}));
-    fillSelect($("sender"), sorted.filter(r => r.transmitter));
-    fillSelect($("lamp"), sorted.filter(r => r.receiver));
+    rig.catalog = sorted.slice();
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
     $("offline").hidden = !result.offline;
-    for (const id of ["sendChannel", "receiveChannel"]) {
-      $(id).replaceChildren(...Array.from({length: 32}, (_, i) => new Option("频道 " + (i + 1), i + 1)));
-    }
     list();
     resetScene();
     $("simTab").disabled = $("try").disabled = false;
@@ -530,12 +709,6 @@ $("commit").onclick = () => {
   $("confirm").close();
   perform(() => runJob(false));
 };
-for (const id of ["sender", "lamp", "sendChannel", "receiveChannel"]) $(id).onchange = renderScene;
-$("power").oninput = renderScene;
-for (const button of buttons("groups")) button.onclick = () => {
-  pressOne(buttons("groups"), button); state.group = button.textContent; renderScene();
-};
-$("align").onclick = () => { $("receiveChannel").value = $("sendChannel").value; renderScene(); };
 $("resetScene").onclick = resetScene;
 $("fire").onclick = shoot;
 window.addEventListener("beforeunload", e => {
