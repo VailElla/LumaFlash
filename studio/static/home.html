@@ -6,6 +6,7 @@
   <title>LumaFlash · 刷写固件和模拟引闪</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/home.css">
+  <script src="/static/fw_official.js" defer></script>
   <script src="/static/home.js" defer></script>
 </head>
 <body>
@@ -61,12 +62,20 @@
         <section id="step2" hidden>
           <div id="ttlChoice" hidden>
             <label class="confirm-row"><input type="checkbox" id="nativeTtl">
-              <span>双芯片 TTL 试用（X3 Pro N）<br>勾选后会同时修改主控和热靴固件，仅通过模拟验证。保持未勾选可保留原热靴。</span>
+              <span>本机制作时启用双芯片 TTL（X3 Pro N）<br>仅影响本机制作，关闭可保留热靴。下载的完整固件同时修改主控和热靴。</span>
             </label>
           </div>
           <div id="automatic" class="file-box" hidden>
-            <h2>自动准备增强固件</h2>
-            <p id="autoTip">优先使用本机资源，缺少时联网下载并校验。准备完成后可先模拟刷写，不会自动写入设备。</p>
+            <h2>下载完整增强固件</h2>
+            <label>配对 KEY
+              <select id="pairingPreset">
+                <option value="D798">默认配置</option>
+                <option value="custom">自定义 KEY</option>
+              </select>
+            </label>
+            <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4"
+                   placeholder="4 位十六进制" aria-label="自定义配对 KEY">
+            <p id="autoTip">从 LumaFlash 下载并校验完整固件，配对 KEY 仅在本机处理。</p>
             <button id="auto" class="primary">一键准备固件</button>
             <button id="autoPanel" class="secondary" hidden>准备 LumaSync 联动试用版</button>
           </div>
@@ -84,7 +93,7 @@
           </div>
           <div class="actions" id="makeActions">
             <button id="local" class="pick" hidden><svg><use href="#device"/></svg><span><b>用本机程序制作</b><small>使用这版程序的改动，需要对应的设备固件。无需联网。</small></span><svg><use href="#arrow"/></svg></button>
-            <button id="online" class="pick"><svg><use href="#down"/></svg><span><b>联网获取更新</b><small>下载本型号的更新内容，按提示选择本机文件。</small></span><svg><use href="#arrow"/></svg></button>
+            <button id="online" class="pick"><svg><use href="#down"/></svg><span><b>联网获取更新</b><small>直接下载本型号的完整增强固件。</small></span><svg><use href="#arrow"/></svg></button>
             <button id="offline" class="pick" hidden><svg><use href="#device"/></svg><span><b>用随附更新包制作</b><small>使用 2026.12.28.1 版，无需联网。</small></span><svg><use href="#arrow"/></svg></button>
           </div>
           <div id="fileBox" class="file-box" hidden>

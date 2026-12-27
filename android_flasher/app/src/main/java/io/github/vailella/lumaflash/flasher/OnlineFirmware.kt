@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.zip.ZipFile
 
-internal const val DEFAULT_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json"
+internal const val DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
 private const val MANIFEST_LIMIT = 1024 * 1024
 
 internal class OnlineFirmware(
@@ -16,7 +16,8 @@ internal class OnlineFirmware(
 ) {
     data class Entry(val target: ReleaseTarget, val filename: String, val size: Int, val digest: String,
                      val url: URI, val bundled: Boolean, val patch: LocalPatch? = null,
-                     val panel: PanelVariant? = null) {
+                     val panel: PanelVariant? = null, val linked: Entry? = null,
+                     val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "") {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
     }
 
@@ -65,7 +66,23 @@ internal class OnlineFirmware(
             val path = if (bundled) "LumaFlash-$version.zip" else row.getString("url")
             require(row.has("patch") == patches) { "变更包清单不完整" }
             val spec = if (patches) LocalPatch.parse(row) else null
-            Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec, PanelVariant.parse(row, spec))
+            val linked = if (row.has("linked")) {
+                val source = requireNotNull(x3ProSources[target.id])
+                val item = row.getJSONObject("linked")
+                val other = item.getString("sha256")
+                require(!patches && !bundled && !row.has("lumasync") && target.generation == "G3" &&
+                    target.mount == source.mount && target.model == source.model &&
+                    target.inputVersion == source.version && row.opt("input_sha256") == source.digest &&
+                    size == source.size && item.opt("size") == size && name.endsWith(".bin") &&
+                    item.getString("filename") == name.dropLast(4) + "_LumaSync.bin" &&
+                    other != digest && other.matches(Regex("[a-f0-9]{64}")) &&
+                    item.getString("url") != path) { "联动版与型号或卡口不符。" }
+                Entry(target.copy(panel = true), item.getString("filename"), size, other,
+                    https(URI(item.getString("url"))), false, pairingPlan = item.optJSONObject("pairing_plan"))
+            } else null
+            Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec,
+                PanelVariant.parse(row, spec), linked, row.optJSONObject("pairing_plan"),
+                row.optString("family"), row.optString("board"))
         }
     }
 
@@ -75,8 +92,14 @@ internal class OnlineFirmware(
         return info
     }
 
-    fun load(entry: Entry, base: ByteArray? = null, panel: Boolean = false): FirmwareProbe.FirmwareInfo {
-        if (!panel) return loadSelected(entry, base, null)
+    fun load(entry: Entry, base: ByteArray? = null, panel: Boolean = false,
+             pairingKey: String = Pairing.PUBLIC): FirmwareProbe.FirmwareInfo {
+        if (!panel || entry.linked != null) {
+            val selected = if (panel) requireNotNull(entry.linked) else entry
+            require(pairingKey == Pairing.PUBLIC || selected.pairingPlan != null) { "请使用完整固件源设置 KEY。" }
+            return Pairing.apply(loadSelected(selected, base, null), selected.pairingPlan, pairingKey)
+        }
+        require(pairingKey == Pairing.PUBLIC) { "请使用完整固件源设置 KEY。" }
         val option = requireNotNull(entry.panel) { "该更新包没有对应的联动试用版。" }
         val spec = option.patch
         return loadSelected(entry.copy(target = entry.target.copy(panel = true),

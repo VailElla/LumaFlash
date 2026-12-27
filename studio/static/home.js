@@ -167,7 +167,7 @@ function versionHint(family, row) {
   } else if (family === "X2T") {
     note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
   } else if (row?.id === "x3pron") {
-    note = "两种 V1.14 均可在本机制作。普通版与联动版默认保留原热靴，下一步可选双芯片 TTL 试用。";
+    note = "下载版将改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
     note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
   }
@@ -204,6 +204,7 @@ function list() {
   for (const [family, rows] of groups) {
     count += rows.length;
     if (state.family) {
+      officialFirmware.choices(rows, add, selectDevice);
       rows.sort((a,b) => a.mount.localeCompare(b.mount) || a.board.localeCompare(b.board));
       for (const row of rows) {
         const item = add(row, row.name, describe(row));
@@ -231,9 +232,6 @@ function list() {
 
 function showPreparation() {
   prepareFromFile(true);
-  text("autoTip", state.target.shared_input
-    ? "优先使用本机文件。缺少时从 OneDrive 公开分享下载此版本并核对 SHA-256。无需登录，不会自动写入设备。"
-    : "优先使用本机资源，缺少时联网下载并校验。准备完成后可先模拟刷写，不会自动写入设备。");
   $("autoPanel").hidden = !state.target.panel;
   if (!$("automatic").hidden) {
     pressOne(buttons("sourceKind"), null);
@@ -249,7 +247,7 @@ function selectDevice(row) {
   versionHint(row.family, row);
   $("local").hidden = !row.local;
   $("online").hidden = row.id === "x3pron";
-  $("offline").hidden = $("automatic").hidden || row.id === "x3pron";
+  $("offline").hidden = !state.bundled || row.id === "x3pron";
   showPreparation();
 }
 
@@ -324,7 +322,7 @@ async function prepare(file) {
     body.data = await binary(file);
     body.filename = file.name;
   }
-  const data = await request("/api/guide/prepare", body);
+  const data = await request("/api/guide/prepare", officialFirmware.request(body));
   show("");
   if (data.required) {
     state.revision = data.required.revision || "";
@@ -746,7 +744,8 @@ async function init() {
     rig.catalog = sorted.slice();
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
-    $("offline").hidden = $("automatic").hidden = !result.offline;
+    state.bundled = result.offline;
+    $("automatic").hidden = false;
     list();
     resetScene();
     $("simTab").disabled = false;

@@ -141,7 +141,7 @@ def _release_entry(doc, row):
             or entry.get("input_version") != row["version"]
             or entry.get("mount", "") != row["mount"]):
         raise ValueError("更新包没有对应的硬件版本。请核对型号或使用匹配的完整文件。")
-    if entry.get("patch", {}).get("base_kind") == "device":
+    if (entry.get("patch") or {}).get("base_kind") == "device":
         if entry["patch"]["base_sha256"] != devices.load(row["id"]).DEVICE["sha256"]:
             raise ValueError("更新包对应另一版固件。请更新应用后再试。")
     return entry
@@ -386,6 +386,9 @@ def _automatic_input(row, spec):
 
 
 def prepare(body):
+    if body.get("mode") == "full":
+        import fw_official_feed
+        return fw_official_feed.prepare(body)
     row = target(body.get("id"))
     mode = body.get("mode")
     ttl = body.get("nativeTtl", False)

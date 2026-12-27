@@ -353,6 +353,25 @@ class MainActivity : AppCompatActivity() {
         onlineButton = makeButton("正在获取固件清单…", COLOR_ACCENT).apply {
             setOnClickListener { chooseOnline() }
         }
+        pairingPreset = android.widget.Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("默认配置", "自定义 KEY"))
+        }
+        customKey = EditText(this).apply {
+            hint = "4 位十六进制配对 KEY"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            visibility = View.GONE
+        }
+        pairingPreset.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                customKey.visibility = if (position == 1) View.VISIBLE else View.GONE
+                if (position != 1) customKey.text.clear()
+            }
+        }
+        fwCard.addView(pairingPreset)
+        fwCard.addView(customKey)
         fwCard.addView(onlineButton)
         sourceButton = makeButton("更换下载地址", COLOR_CARD, COLOR_ACCENT).apply {
             setOnClickListener {
@@ -766,6 +785,8 @@ class MainActivity : AppCompatActivity() {
 
     private val network = Executors.newSingleThreadExecutor()
     private val online by lazy { OnlineFirmware(cacheDir) }
+    private lateinit var pairingPreset: android.widget.Spinner
+    private lateinit var customKey: EditText
     private lateinit var onlineButton: Button
     private lateinit var sourceButton: Button
     private var entries = emptyList<OnlineFirmware.Entry>()
@@ -802,17 +823,39 @@ class MainActivity : AppCompatActivity() {
             if (!refreshing) refreshCatalog()
             return
         }
+        val keyText = when (pairingPreset.selectedItemPosition) {
+            0 -> Pairing.PUBLIC
+            else -> customKey.text.toString().trim()
+        }
+        val pairingKey = runCatching { Pairing.validate(keyText) }.getOrElse {
+            tvStage.text = it.message
+            return
+        }
         val options = entries.associateBy { it.target.id }
+        val recommended = entries.filter { it.family.isNotBlank() }
+            .groupBy { it.family to it.target.mount }.values.filter { it.size > 1 }
+            .map { rows -> rows.minBy { entry ->
+                when {
+                    Regex("新板|Z02|有 Version A").containsMatchIn(entry.board) -> 0
+                    Regex("旧板|早期|无 ").containsMatchIn(entry.board) -> 2
+                    else -> 1
+                }
+            }.target.id }.toSet()
+        fun label(id: String): String {
+            val prefix = if (id in recommended) "自动优选 · " else ""
+            return prefix + options.getValue(id).target.choiceLabel()
+        }
+        if (recommended.isNotEmpty()) tvStage.text = "若刷后无法正常使用，请换同型号同卡口的另一硬件版本再刷一次。"
         session.beginImport()
         refreshUiState()
-        chooseFirmware(options.keys.toList(), { options.getValue(it).target.choiceLabel() }, { query ->
+        chooseFirmware(options.keys.sortedBy { it !in recommended }, ::label, { query ->
             val words = query.trim().split(Regex("""\s+"""))
             options.keys.filter { id ->
                 val row = options.getValue(id)
                 row.target.matchesChoice(words, row.filename)
             }
-        }, { key -> options.getValue(key).panel != null }) { key, panel ->
-            online.load(options.getValue(key), panel = panel)
+        }, { key -> options.getValue(key).let { it.panel != null || it.linked != null } }) { key, panel ->
+            online.load(options.getValue(key), panel = panel, pairingKey = pairingKey)
         }
     }
 
@@ -987,6 +1030,8 @@ class MainActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (!busy && safety.manual) View.VISIBLE else View.GONE
         btnScanUsb.isEnabled = hasUsbHost && !busy && !swDryRun.isChecked
         btnPickFw.isEnabled = !busy
+        pairingPreset.isEnabled = !busy
+        customKey.isEnabled = !busy
         onlineButton.isEnabled = !busy && !refreshing
         sourceButton.isEnabled = !busy && !refreshing
         swVerify.isEnabled = !busy && fw?.protocol != "G3" && !swDryRun.isChecked

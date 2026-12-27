@@ -163,7 +163,7 @@ def main() -> int:
         st_stage / "static",
         ignore=shutil.ignore_patterns("__pycache__", "*.map"),
     )
-    for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py",
+    for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
                        "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
         if src.is_file():
@@ -237,6 +237,8 @@ def main() -> int:
         "--hidden-import", "server",
         "--hidden-import", "guide",
         "--hidden-import", "guide_session",
+        "--hidden-import", "fw_official_feed",
+        "--hidden-import", "flasher.pairing",
         "--hidden-import", "flasher.online",
         "--hidden-import", "flasher.local_patch",
         "--collect-submodules", "sim",
