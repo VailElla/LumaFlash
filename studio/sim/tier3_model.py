@@ -363,7 +363,9 @@ class BaseSimNode:
         # time and emitted light require an instrumented head.
         self.led_pulse_ms: int | None = None if self.device_id in catalog.LOCAL_PULSE else 260
         self.led_pulse_ticks = 16 if self.device_id in catalog.LOCAL_PULSE else None
-        self.led_last_restore_dim: int = 0
+        if self.device_id in modeling.LOCAL_STEP:
+            self.led_pulse_ticks = 400
+        self.led_last_restore_dim: int | None = None if self.device_id in modeling.LOCAL_STEP else 0
         self.led_last_restore_slot: int | None = None
         self._local_lamp = None
         self._sync_lamp_role()
@@ -566,7 +568,7 @@ class BaseSimNode:
         restore_dim = max(1, min(100, int(level or self.led_saved_dim or self.led_dim or 80)))
         self.led_pulse_count += 1
         self.led_pulse_ts = now_ms
-        self.led_last_restore_dim = restore_dim
+        self.led_last_restore_dim = None if self.device_id in modeling.LOCAL_STEP else restore_dim
         self.led_last_restore_slot = self._modeling_level_slot() if level is None else None
         self._sync_led_live_dim()
         return {
@@ -836,6 +838,8 @@ class BaseSimNode:
                 self._set_local_lamp(True)
                 if self.device_id in modeling.THREE:
                     self.led_dim = 10
+                elif self.device_id in modeling.LOCAL_STEP:
+                    self._local_lamp_step = self._retained_lamp_level = 1
             if self.led_dim > 0:
                 self.led_saved_dim = max(1, min(100, int(self.led_dim)))
             self.led_flash_mode = True
@@ -2018,6 +2022,8 @@ class BaseSimNode:
                 if self._local_lamp_step:
                     self._retained_lamp_level = self._local_lamp_step
                 self.modeling_lamp = bool(self._local_lamp_step)
+                if not self.modeling_lamp and self.led_flash_mode:
+                    self._apply_led_flash_mode(False, self.group)
                 self._sync_led_live_dim()
                 result.update(modeling_lamp=self.modeling_lamp, led_target_slot=self._local_lamp_step)
             elif act == "module_lamp" or (act == "toggle_modeling" and panel_lights.available(self)):
@@ -2089,7 +2095,7 @@ class BaseSimNode:
                 self.rx_count = 0
                 self.led_pulse_count = 0
                 self.led_pulse_ts = 0
-                self.led_last_restore_dim = 0
+                self.led_last_restore_dim = None if self.device_id in modeling.LOCAL_STEP else 0
                 self.led_last_restore_slot = None
                 self._sync_led_live_dim()
                 self.last_event = None

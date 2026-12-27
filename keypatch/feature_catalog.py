@@ -181,7 +181,7 @@ _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These heads arm the local lamp separately from D3 / D6 and forget the
 # arm selection on power-off. Changing a remote group never arms the head.
-STUDIO_KEY = _ids("ad100 ad300 ad200 ad200a ad200_v1 ad400 ad600pro ad1200 ad600bm_g3 p2400")
+STUDIO_KEY = _ids("ad100 ad300 ad200 ad200a ad200_v1 ad400 ad600 ad600m ad600pro ad1200 ad600bm_g3 p2400")
 LOCAL_PULSE = DOT | X5 | STUDIO_KEY
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
@@ -598,7 +598,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         elif did in X5:
             features["C01"]["limitation"] = "TTL / LED / FL。先关闭 INTER 并打开本灯，重启后须重新选择。"
         elif did in STUDIO_KEY:
-            prompt = "先关闭 INTER。" if did in {"ad400", "ad600pro", "ad1200", "ad600bm_g3"} else ""
+            prompt = "先关闭 INTER。" if did in {"ad400", "ad600", "ad600m", "ad600pro", "ad1200", "ad600bm_g3"} else ""
             features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))

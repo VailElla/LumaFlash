@@ -49,8 +49,9 @@ LEVELS = {
 }
 
 
-def receivers(did):
-    image = _image(did)
+def receivers(did, image=None):
+    if image is None:
+        image = _image(did)
     if did == "p2400":
         pack = dual.Pack(image)
         yield Receiver(did, dual.RX, pack.u, dual.POWER[0] + 10)

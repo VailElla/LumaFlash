@@ -6,15 +6,15 @@ import struct
 
 from common import normalize_options
 
-from families import avr_rx_settings as rx
+from families import ad600_lamp, avr_rx_settings as rx
 from families import g1_fri as v
 from families import panel_fri as container
 
 LIMIT = 0x10000
 STATE = 0x3445
 ITEM = 13
-SIZES = {"ad600": 960, "ad600m": 224}
-BITS = {"unlock_1024": 4, "overdrive_11": 8, "anti_replay": 16, "ui_redesign": 32}
+SIZES = {"ad600": 1424, "ad600m": 704}
+BITS = {"unlock_1024": 4, "overdrive_11": 8, "anti_replay": 16, "ui_redesign": 32, "led_flash_mode": 64}
 
 
 def options_byte(opts):
@@ -129,6 +129,8 @@ def program(spec, rom, mask):
     out(v._avr_ldi(24, 80))
     a.label("decode")
     out(v._avr_jmp(spec["power_spec"]["dec_eep"]["start"]))
+    if mask & BITS["led_flash_mode"]:
+        ad600_lamp.install(a, ops, rom, ad600_lamp.BOARDS[spec["id"]])
     return a.link(), ops
 
 

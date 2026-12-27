@@ -73,11 +73,52 @@ class LocalPulse(unittest.TestCase):
         self.assertIsNone(act("lamp", "reset")["node"]["led_last_restore_slot"])
 
     def test_release(self):
-        for did in sorted(c.LOCAL_PULSE):
+        for did in sorted(c.LOCAL_PULSE - modeling.LOCAL_STEP):
             with self.subTest(device=did):
                 try:
                     self.controller("x3pros")
                     self.check_release(did)
+                finally:
+                    self.studio.close()
+
+    def test_three_local_steps(self):
+        self.assertLessEqual(modeling.LOCAL_STEP, c.LOCAL_PULSE)
+        act, cfg = self.studio.node_action, self.studio.update_node_config
+        for did in sorted(modeling.LOCAL_STEP):
+            with self.subTest(device=did):
+                try:
+                    self.controller("x3pros")
+                    self.add("lamp", did, group="A", power="1/8", modeling_lamp=False)
+                    for _ in range(3):
+                        act("lamp", "cycle_modeling_step")
+                    armed = act("lamp", "toggle_led_flash_mode", {"enabled": True})["node"]
+                    self.assertEqual((armed["led_target_slot"], armed["led_pulse_ticks"]), (1, 400))
+                    self.assertIsNone(armed["led_pulse_ms"])
+                    count = 0
+                    for step in (1, 2, 3):
+                        self.shoot("send_raw", hex="A90AD300")
+                        self.assertEqual(self.shoot()["led_pulse_count"], count)
+                        self.shoot("send_raw", hex="A90AD301")
+                        for packet in ("A90AD12D", "A90AD600", "A90BD300"):
+                            info = self.shoot("send_raw", hex=packet)
+                            self.assertTrue(info["led_flash_mode"])
+                            self.assertEqual((info["led_target_slot"], info["led_live_dim"]), (step, 0))
+                        for action in ("test_fire", "shutter_fire"):
+                            for ready, protect in ((False, False), (True, True), (True, False)):
+                                cfg("lamp", {"head_ready": ready, "protected": protect})
+                                out = self.shoot(action)
+                                count += int(ready and not protect)
+                                self.assertEqual((out["led_pulse_count"], out["led_live_dim"]), (count, 0))
+                                self.assertIsNone(out["led_last_restore_dim"])
+                            self.assertEqual(out["led_last_restore_slot"], step)
+                        here = act("lamp", "cycle_modeling_step")["node"]
+                        self.assertEqual(here["led_flash_mode"], step != 3)
+                    self.assertFalse(here["modeling_lamp"])
+                    act("lamp", "toggle_led_flash_mode", {"enabled": True})
+                    self.assertFalse(act("lamp", "reboot_node")["node"]["led_flash_mode"])
+                    cfg("lamp", {"options": {"led_flash_mode": False}})
+                    with self.assertRaises(SimError):
+                        act("lamp", "toggle_led_flash_mode", {"enabled": True})
                 finally:
                     self.studio.close()
 

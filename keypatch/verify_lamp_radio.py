@@ -53,9 +53,9 @@ BUTTON = {
 
 
 class Radio:
-    def __init__(self, did):
+    def __init__(self, did, image=None):
         self.did = did
-        self.path = next(receivers(did))
+        self.path = next(receivers(did, image))
         self.u = u = self.path.cpu
         self.pending = None
         self.commands = []
