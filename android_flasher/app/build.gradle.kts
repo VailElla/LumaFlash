@@ -42,7 +42,7 @@ android {
 
 // Only a byte-for-byte copy of the published change package may ship offline.
 // A verified device input or an archive of complete images must never be added.
-val changePack = rootProject.file("../changes/LumaFlash-2026.12.27.zip")
+val changePack = rootProject.file("../changes/LumaFlash-2026.12.27.1.zip")
 if (changePack.isFile) {
     val stageChanges by tasks.registering(Sync::class) {
         inputs.file(changePack)
@@ -52,7 +52,7 @@ if (changePack.isFile) {
             check(changePack.length() in 1..(32 * 1024 * 1024L))
             val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
                 .joinToString("") { "%02x".format(it) }
-            check(digest == "e93aca3f9b1349c00c811e0b2dfd53ee0e5d0ae4180a5d8619aa9ff4266f1363") {
+            check(digest == "594874c72c63a4050d78d0d62129e07d83a56b42b8eb187fc40e7983ce0aa3d6") {
                 "Unrecognized change package"
             }
         }

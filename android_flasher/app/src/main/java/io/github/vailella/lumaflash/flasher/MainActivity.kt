@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val CHANGE_PACK = "LumaFlash-2026.12.27.zip"
+        private const val CHANGE_PACK = "LumaFlash-2026.12.27.1.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
         private const val COLOR_BG = 0xFF0B1018.toInt()
@@ -809,8 +809,7 @@ class MainActivity : AppCompatActivity() {
             val words = query.trim().split(Regex("""\s+"""))
             options.keys.filter { id ->
                 val row = options.getValue(id)
-                val label = row.target.choiceLabel() + " " + row.toString()
-                words.all { label.contains(it, ignoreCase = true) }
+                row.target.matchesChoice(words, row.filename)
             }
         }) { key -> online.load(options.getValue(key)) }
     }

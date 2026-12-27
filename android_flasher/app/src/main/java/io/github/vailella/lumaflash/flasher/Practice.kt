@@ -27,6 +27,9 @@ internal fun ReleaseTarget.choiceLabel(): String {
         "ad200" -> "没有 Version A 贴纸"
         "ad200a" -> "有 Version A 贴纸"
         "ad200_v1" -> "初代"
+        "ad600m" -> "M 和 BM 旧板共用"
+        "ad600bm_g3", "v860iin_g3" -> "新板"
+        "v860iin" -> "旧板"
         "x2ts_v1", "x2tn" -> "无 Z01"
         "x2tc_v1" -> "无 Z01 或 Z02"
         "x1rc_g1", "x1rn_g1", "x1rs_g1" -> "旧版"
@@ -37,6 +40,23 @@ internal fun ReleaseTarget.choiceLabel(): String {
         .replace("AD100Pro II", "AD100 Pro II")
     return listOf(display, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
         board, inputVersion ?: "请核对版本").filterNot { it.isNullOrBlank() }.joinToString(" · ")
+}
+
+private val choiceSeparators = Regex("""[\s._()/·-]+""")
+
+internal fun ReleaseTarget.matchesChoice(words: List<String>, filename: String): Boolean {
+    // A separate mount letter must match the actual mount, even when every
+    // archive filename contains the same letter in the product name.
+    val searchable = choiceLabel() + " " + label() + " " + id + " " + filename
+    val compact = searchable.replace(choiceSeparators, "")
+    return words.all { word ->
+        if (word.length == 1 && word[0].uppercaseChar() in "CNSFOLP") {
+            mount.split('/').any { it.equals(word, ignoreCase = true) }
+        } else {
+            searchable.contains(word, ignoreCase = true) ||
+                compact.contains(word.replace(choiceSeparators, ""), ignoreCase = true)
+        }
+    }
 }
 
 internal fun friendlyProgress(stage: String, dryRun: Boolean): String {
