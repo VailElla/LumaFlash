@@ -12,7 +12,9 @@ import unittest
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
+import feature_catalog as c
 from devices import load
+from families.xpro2_panel import _LAMP_BANK
 from verify_lamp_properties import LEVELS, MODE_SAVED, receivers
 from verify_lamp_pulse import capture, pwm_calls
 from verify_low_hss import FLASH, RAM, read, run
@@ -93,6 +95,70 @@ class LampRadio:
 
 
 class MasterControl(unittest.TestCase):
+    def test_edit_while_master_off(self):
+        # AD100 Pro II restores its saved brightness after the global
+        # start timer expires. Reapply the switch before the new level.
+        for did in PORTS:
+            for index in (0, 1):
+                with self.subTest(device=did, radio=index):
+                    m = Module(did)
+                    q = LampRadio("ad100proii")
+                    m.poll()
+
+                    def apply():
+                        calls = []
+                        for frame in m.poll():
+                            if frame[0] == 0xD5 or frame[2] in (0xD1, 0xD3, 0xD6):
+                                q.send(frame, index)
+                                if frame[0] == 0xD5 or frame[1] == 10:
+                                    calls.append(frame)
+                        return calls
+
+                    m.group(10, 85, 2)
+                    m.master(True)
+                    self.assertEqual(apply(), [ON, SET, b"\xa9\x0a\xd6\0", b"\xa9\x0a\xd1\x55"])
+                    q.tick(101)
+                    self.assertEqual(q.state(), (8, 1, 0))
+                    m.master(False)
+                    self.assertEqual(apply(), [OFF])
+                    q.tick(1, dark=True)
+                    m.group(10, 35, 2)
+                    self.assertEqual(apply(), [])
+                    m.master(True)
+                    refreshed = apply()
+                    q.tick(101)
+                    self.assertEqual(q.state(), (3, 1, 0), (did, refreshed))
+                    self.assertEqual(refreshed, [ON, SET, b"\xa9\x0a\xd6\0", b"\xa9\x0a\xd1\x23"])
+                    self.assertEqual(apply(), [])
+
+    def test_second_generation_bank_refresh(self):
+        for did in sorted(c.XPRO_II):
+            for bank, rows in enumerate((range(10, 15), range(16))):
+                with self.subTest(device=did, bank=bank):
+                    m = Module(did)
+                    m.set(RAM + (0x1C7 if did == "xpro2l" else 0x1BF), bank)
+                    m.group(10, 35, 2)
+                    m.group(11, 40, 1)
+                    m.group(12, 80, 0)
+                    m.poll()
+                    shadow = RAM + _LAMP_BANK[did][1]
+                    dormant = {g: 0x40 + g for g in range(16) if g not in rows}
+                    for g, value in dormant.items():
+                        m.set(shadow + g, value)
+                    for _ in range(2):
+                        m.master(True)
+                        frames = m.lights()
+                        for g in rows:
+                            want = ([(0xD3, 1), (0xD6, 0), (0xD1, 35)] if g == 10 else
+                                    [(0xD3, 1), (0xD6, 1)] if g == 11 else [(0xD3, 0)])
+                            self.assertEqual([(k, v) for group, k, v in frames if group == g], want)
+                        self.assertTrue(all(g in rows for g, k, v in frames))
+                        self.assertEqual(m.lights(), [])
+                        m.master(False)
+                        self.assertEqual(m.lights(), [])
+                        for g, value in dormant.items():
+                            self.assertEqual(m.uc.mem_read(shadow + g, 1)[0], value)
+
     def test_cancel_before_and_after_start(self):
         for did in RADIOS:
             for index in (0, 1):

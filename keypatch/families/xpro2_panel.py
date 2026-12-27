@@ -108,6 +108,42 @@ SHUTTER = {
 }
 
 
+# Master switch D5 call in the periodic apply loop, D3 shadow in SRAM.
+_LAMP_BANK = {
+    "xpro2c": (0xFEFE, 0x16E0),
+    "xpro2f": (0xF8E6, 0x1810),
+    "xpro2l": (0xF860, 0x1704),
+    "xpro2n": (0xFA06, 0x18A8),
+    "xpro2o": (0xF42E, 0x1708),
+    "xpro2s": (0xFBB6, 0x1700),
+}
+
+
+def _refresh_lamps(a, patches, name, short):
+    from .trigger_cm0_m4 import _t_bl
+
+    # D5 ON already forces OFF rows dark. Mark active rows as needing
+    # D3, D6 and (in manual) D1 too. Otherwise a head that was dark
+    # restores its old level after the new D1 has already arrived.
+    site, shadow = _LAMP_BANK[name]
+    site += F
+    patches.append((site, _t_bl(site, short), _t_bl(site, a.pc()), "XPro II lamp bank refresh"))
+    a.cmp_imm(0, 0x89)
+    a.bcc("bne", "send_master")
+    a.ldr_lit(1, R + shadow)
+    a.mov(2, 4)
+    a.movs(3, 0)
+    a.label("clear_switch")
+    a.cmp_reg(2, 5 if name == "xpro2l" else 6)
+    a.bcc("bhs", "send_master")
+    a.emit16(0x548B)  # strb r3, [r1, r2]
+    a.adds_imm8(2, 1)
+    a.b("clear_switch")
+    a.label("send_master")
+    a.ldr_lit(3, short | 1)
+    a.emit16(0x4718)  # bx r3
+
+
 def _xpro2l_lamp(a, patches, spec):
     """Qualify D6/D1 by the switch, as on the other five II revisions."""
     from .trigger_cm0_m4 import _t_bl
@@ -429,6 +465,7 @@ def install(spec, patches, linear, floor, boost):
         a.label("ignore_pc4")
         a.bx_lr()
     bracket(a, patches, name, cfg + 7)
+    _refresh_lamps(a, patches, name, USB_HID_SPECS[name].d5_fn)
     if name == "xpro2l":
         _xpro2l_lamp(a, patches, spec)
     stubs = a.finish()[0]
