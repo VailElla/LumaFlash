@@ -1,6 +1,6 @@
 # 刷写固件和模拟引闪
 
-[桌面刷写器 2026.12.27.6](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
+[桌面刷写器 2026.12.27.7](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.7) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.7/LumaFlash-2026.12.27.7-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.7/LumaFlash-2026.12.27.7-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
 
 下载后先核对发布页上的校验值。macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。安卓请选择发布页中的签名安装包。若系统拦截安装，请先核对来源和设备管理规定。更新包仅含改动，不能当作应用安装。
 
@@ -10,7 +10,7 @@ macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无�
 
 ## 先试试模拟引闪
 
-桌面版 2026.12.27.6 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
+桌面版 2026.12.27.7 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
 
 1. 点 **模拟试闪**。示例影棚中 A 组 AD200 Pro 应显示 1/16，B 组 AD100 Pro 应显示 1/32。把 B 组关闭，再试一次。
 2. 点 **添加灯或接收器**，展开任意设备即可换型号、模拟固件、频道、无线 ID 和接收组。可重复选择同款，最多 32 台。把其中一台改到频道 2，观察哪些灯仍然响应。

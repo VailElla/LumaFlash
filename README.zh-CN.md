@@ -9,7 +9,7 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.7) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## 打开后怎么用
 
@@ -20,6 +20,8 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 在桌面首页或 Android 应用选择 **模拟引闪**，无需连接设备即可练习分组、功率和频道。要更换设备固件，选择 **刷写固件**，按机身标记选版，准备文件后再连接设备。真机写入前会另行确认。
 
 ## 选择固件
+
+桌面版先选型号，再选卡口和板型，点 **一键准备固件**。程序先查本机，再从官网或基线作者发布页下载并校验。干净环境实测 121/125 个目标通过。AD100 Pro II、AD600BM 新板、V860II-N 新板暂无匹配公开源，X3 Pro N 同名下载与登记摘要不符。请勿用相近版本代替。以下为手动方式。
 
 1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
 2. 在[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)下载变更文件。按提示选择您有权使用的匹配底包或基线。客户端在本机合成固件，核对 SHA-256 后缓存结果。

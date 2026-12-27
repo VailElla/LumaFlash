@@ -9,7 +9,7 @@ LumaFlash permite compilar y verificar firmware para flashes, disparadores de ra
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Descargar aplicaciones**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Actualizaciones de firmware](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Descargar aplicaciones**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.7) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Actualizaciones de firmware](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## Elegir una imagen
 
