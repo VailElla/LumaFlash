@@ -47,6 +47,7 @@ ACTIONS = ("preview_light", "confirm_light", "cancel_light")
 
 def available(node):
     return (node.firmware_mode == "patched" and node.wireless_mode == "TX"
+            and (node.device_id not in catalog.AVR or node.mode != "MULTI")
             and node.build_caps["standalone_lights"])
 
 
@@ -71,6 +72,8 @@ def preview(node, params):
     if group not in wire.GROUP_NAMES:
         raise ValueError("请选择一个灯具组")
     if node.device_id in catalog.IT30 | catalog.V100 | catalog.X3 and group not in "ABCDEF123":
+        raise ValueError("灯具组不在本页范围内")
+    if node.device_id in catalog.AVR and group not in "ABCDEF":
         raise ValueError("灯具组不在本页范围内")
     if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
         raise ValueError("灯具组不在本页范围内")

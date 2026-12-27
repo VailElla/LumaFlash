@@ -987,6 +987,7 @@ class BaseSimNode:
                     acts.extend(("preview_groups", "confirm_groups", "cancel_groups"))
                 if (self.wireless_mode == "TX" and self.firmware_mode == "patched"
                         and (self.device_id in catalog.V480 | catalog.IT32
+                             or self.device_id in catalog.MENU_ZOOM and self.mode != "MULTI"
                              or self.gr_enabled and self.device_id in catalog.IT30 | catalog.V100)):
                     acts.append("set_zoom")
             if self.firmware_mode == "patched" and self.build_caps["optical_skip"]:

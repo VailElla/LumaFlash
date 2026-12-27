@@ -14,6 +14,7 @@ STEPS = ("store_light_step", "clear_light_step", "run_lights", "step_lights", "s
 
 def head_available(node):
     return (node.device_id in catalog.HEAD_EDITOR and node.wireless_mode == "TX"
+            and (node.device_id not in catalog.AVR or node.mode != "MULTI")
             and node.firmware_mode == "patched")
 
 
@@ -25,7 +26,10 @@ def enabled(node):
 def head_draft(node, params):
     draft = modeling.preview(node, params)
     group = draft["group"]
-    if node.panel_lamp_bank != 16 and group not in "ABCDEF"[:node.panel_lamp_bank]:
+    if node.device_id in catalog.MENU_ZOOM:
+        if group not in catalog.MENU_ZOOM[node.device_id]:
+            raise ValueError("组号不在当前造型灯组页")
+    elif node.panel_lamp_bank != 16 and group not in "ABCDEF"[:node.panel_lamp_bank]:
         raise ValueError("组号不在当前造型灯组页")
     if draft["field"] == "dim" and draft["value"] < 10:
         raise ValueError("造型灯亮度范围为 10–100")

@@ -34,7 +34,7 @@ def _window(state, studio):
     return state + 2 if studio else state - 1
 
 
-def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None):
+def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None, clear=()):
     """Two tagged EEPROM bytes. Leave existing fields and their save cadence alone."""
     out = a.emit
 
@@ -46,6 +46,8 @@ def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None):
         target = branch(rom, site)
         ops[site] = v._avr_jmp(a.pc)
         if key != "save":
+            for addr in clear:
+                out(v._avr_sts(addr, 1))
             if slot == 4:
                 out(v._avr_sts(_window(state, False), 1))
             for i in range(13 if allowed == 31 else 12):

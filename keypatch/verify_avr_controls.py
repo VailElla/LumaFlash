@@ -218,7 +218,7 @@ class G1Controls(unittest.TestCase):
         for d, mask in product(NAMES, (3, 7, 11, 63)):
             with self.subTest(device=d, mask=mask):
                 b = Bench(d, mask)
-                count = b.first + len(b.options)
+                count = b.first + len(b.options) + 4
                 for key, op, v in (
                     ("cfn_up_wrap", avr._avr_cpi, count),
                     ("cfn_dn_wrap", avr._avr_ldi, count - 1),

@@ -665,6 +665,9 @@ def make_device_info(spec: dict) -> dict:
         ]
         if (spec.get("ar_ext") or {}).get("tx_fifo_addr"):
             info["options"].append(number_option())
+        if spec.get("flash_ext") and not spec["power_spec"]["is_ad600"]:
+            from . import lighting
+            info["options"].append(lighting.option("control", "program"))
     elif spec.get("x1t_ext"):
         tx_opt = {
             "id": antireplay.TX_ID_OPTION["id"],

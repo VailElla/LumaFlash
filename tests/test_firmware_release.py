@@ -277,7 +277,7 @@ class TestArchive(unittest.TestCase):
 
     def test_all_generated_controls_have_a_recipe(self):
         recipes = rebuild.inventory(ROOT)
-        self.assertEqual(set(recipes), {f"{d}/rebuild.py" for d in rebuild.ARM} | rebuild.FONTS.keys())
+        self.assertEqual(set(recipes), {f"{d}/rebuild.py" for d in rebuild.MODULES} | rebuild.FONTS.keys())
         for header, consumers in rebuild.SHARED_HEADERS.items():
             self.assertTrue((ROOT / "devices" / header).is_file())
             for name in consumers:

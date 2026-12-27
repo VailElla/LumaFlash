@@ -331,6 +331,16 @@ def zoom_edit(node, params):
     """
     if node.wireless_mode != "TX" or "set_zoom" not in node.supported_actions():
         raise ValueError("当前角色不支持逐组变焦")
+    if node.device_id in catalog.MENU_ZOOM:
+        group = params.get("group")
+        value = params.get("zoom_mm")
+        if (not isinstance(group, str) or len(group) != 1
+                or group not in catalog.MENU_ZOOM[node.device_id]
+                or type(value) is not int or value not in catalog.ZOOM_STOPS):
+            raise ValueError("在变焦设置页选择一个远程组和一个可用的焦距档位")
+        if node.meter.pending is not None:
+            raise ValueError("拍摄准备中不能发送单组变焦")
+        return value, [wire.encode_prop_frame(group, wire.PROP_ZOOM, value)]
     # iT32 and iT32R publish B2 from the host's full zoom bank. Only
     # the X5 power request is limited to the docked component's slots.
     layout = node.selected_groups if node.device_id in catalog.IT32 else sync_groups(node)

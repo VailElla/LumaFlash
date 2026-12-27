@@ -6,6 +6,7 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 | --- | --- | --- |
 | 闪光灯自带的造型灯 | 保留机型支持的开关、亮度、跟随、联动及调色 | 不变 |
 | X2T、XPro II | C.Fn 的 HEAD 页 | 增加 LED 页和四步播放 |
+| TT685、V860 II 的 G1 版与 AD360 II | C.Fn 的 HEAD 页含单组变焦 | 增加 LED 页和四步播放 |
 | V480、V1mid N、V100、iT30 Pro | 保留原有分组操作 | 增加单项灯具调节与四步播放 |
 | 普通 X3 的独立灯具页 | 不安装额外页面及联动 | 开放分组控制、亮度、色温和联动。带有编程模块的版本同时安装时间轴 |
 | X3 Pro 的独立灯具 | 保留设备原有功能，不安装独立灯具增强引擎 | 启用独立灯具菜单、联动、调色、机内编程及受支持的控制命令 |
@@ -31,6 +32,12 @@ C.Fn 的 HEAD 页使用 GROUP 选择本页组，FIELD 在开关、亮度和色�
 4. 在 RUN 编辑状态顺时针开始。逆时针、再转一次、退出编辑或离开菜单会停止后续发送。停止保留最后发出的灯光状态。步骤仅存于运行内存，重启清空，不循环播放。
 
 Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使用下方的 `preview_light` 后可用 `store_light_step` 保存，参数为 `slot` 与 `gap`。用 `clear_light_step` 清除指定 `slot`，`run_lights` 启动，`step_lights` 的 `periods` 指定经过的任务周期数，`stop_lights` 停止。
+
+## G1 灯具的拨轮
+
+在无线主控模式进入 C.Fn，转过 PIN 后用 SET 编辑。HEAD 选远端组，C 口支持 A–E，其他接口支持 A–C。MODE 选 LAMP 开关、DIM 亮度、CCT 色温或 ZOOM 焦距。通过 VAL 设置数值，在 SEND 顺时针转动一次才发出请求。手动亮度 10–100，色温 2800–6500 K，变焦含 AUTO 和 24–200 mm 九个档位。AUTO 发送值 0。此页逐次指定组，保留相机焦距。组内接收设备是否有变焦机构或可调光源需单独核实。
+
+启用独立灯具后，LED 选 A–F，亮度从 1 起。用 STEP 选步骤，MODE 和 VAL 设单项，GAP 设间隔，SAVE 顺时针保存、逆时针清空。RUN 顺时针从第一步播放一次，逆时针或退出编辑停止。最多四步，须从第一步连续填写。间隔单位为前台任务运行 100 次。重启清空步骤。切换频道、无线 ID 或角色以及拍摄忙时，取消余下的发送。
 
 ## 触屏机型的四步播放
 
@@ -105,6 +112,7 @@ python keypatch/verify_lamp_blanking.py -v
 python keypatch/verify_touch_lights.py -v
 python keypatch/verify_touch_steps.py -v
 python keypatch/verify_button_lights.py -v
+python keypatch/verify_dial_paths.py -v
 python keypatch/verify_lamp_steps.py -v
 python keypatch/verify_lamp_pulse.py -v
 python keypatch/verify_studio_cct.py -v

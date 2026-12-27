@@ -39,6 +39,8 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
+AVR = {"tt685c/controls": "avr_dial"}
+MODULES = ARM | AVR
 SHARED_HEADERS = {
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
                               "x3s/controls", "x3pros/controls", "x2tc/controls", "xpro2c/controls",
@@ -49,7 +51,8 @@ SHARED_HEADERS = {
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
-                               "v100s/gr_controls", "v480s/controls"),
+                               "v100s/gr_controls", "v480s/controls", "tt685c/controls"),
+    "shared/dial_menu.h": ("tt685c/controls",),
     "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
 }
@@ -127,14 +130,14 @@ def includes(folder: Path) -> set[Path]:
 def inventory(root: Path) -> dict[str, list[str]]:
     devices = root / "devices"
     sources = {f.parent.relative_to(devices).as_posix() for f in devices.glob("*/*/rebuild.py")}
-    if sources != set(ARM):
-        raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ ARM.keys())}")
-    covered = [devices / name for name in (*ARM, "it32/modeling_standby", "it32/preset_page")]
+    if sources != set(MODULES):
+        raise ValueError(f"Rebuild entries differ from the inventory: {sorted(sources ^ MODULES.keys())}")
+    covered = [devices / name for name in (*MODULES, "it32/modeling_standby", "it32/preset_page")]
     for header, consumers in SHARED_HEADERS.items():
         shared = devices / header
         for name in consumers:
             folder = devices / name
-            if not shared.is_file() or name not in ARM or shared.resolve() not in includes(folder):
+            if not shared.is_file() or name not in MODULES or shared.resolve() not in includes(folder):
                 raise ValueError(f"Missing shared include: {header} for {name}")
             recipe = (folder / "rebuild.py").read_text()
             if header not in recipe and os.path.relpath(shared, folder) not in recipe:
@@ -148,7 +151,7 @@ def inventory(root: Path) -> dict[str, list[str]]:
         ):
             raise ValueError(f"No source recipe for {path.relative_to(root)}")
     recipes = {
-        f"{name}/rebuild.py": [f"{key}_code.py" for key in keys.split()] for name, keys in ARM.items()
+        f"{name}/rebuild.py": [f"{key}_code.py" for key in keys.split()] for name, keys in MODULES.items()
     }
     outputs = [out for group in recipes.values() for out in group]
     actual = {f.name for f in (root / "keypatch/families").glob("*_code.py")}
@@ -211,7 +214,7 @@ def rebuild(root: Path, inputs: Path, jobs: int) -> dict:
             if sha(path.read_bytes()) != HISTORICAL[name]:
                 raise ValueError(f"Unexpected historical image: {name}")
     print(
-        f"Source matches: {len(ARM)} Arm projects, {len(FONTS)} font generators, "
+        f"Source matches: {len(ARM)} Arm projects, {len(AVR)} AVR projects, {len(FONTS)} font generators, "
         f"{len(old)} generated modules, {len(HISTORICAL)} historical builds",
         flush=True,
     )

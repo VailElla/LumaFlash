@@ -324,11 +324,12 @@ class Controls(unittest.TestCase):
             with self.subTest(tx=did):
                 try:
                     tx = self.controller(did)
-                    self.assertNotIn("set_zoom", tx["supported_actions"])
+                    single = did in c.MENU_ZOOM
+                    self.assertEqual("set_zoom" in tx["supported_actions"], single)
                     self.add("lamp", "tt350s", group="A")
                     self.add("b", "v480c", group="B")
                     with self.assertRaises(SimError):
-                        act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
+                        act("master", "set_zoom", {"group": "ALL" if single else "A", "zoom_mm": 105})
                     cfg("master", {"zoom_mm": 105})
                     result = act("master", "shutter_fire")
                     shared = did == "it32_wz"

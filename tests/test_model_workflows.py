@@ -297,14 +297,16 @@ class Workflows(unittest.TestCase):
         for tx in sorted(catalog.TX):
             with self.subTest(master=tx):
                 master = self.controller(tx)
-                self.assertEqual("set_zoom" in master["supported_actions"], tx in ZOOM)
+                single = tx in catalog.MENU_ZOOM
+                self.assertEqual("set_zoom" in master["supported_actions"], tx in ZOOM or single)
                 act = self.studio.node_action
                 try:
-                    if tx not in ZOOM:
+                    if tx not in ZOOM and not single:
                         with self.assertRaises(SimError):
                             act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
                         continue
-                    self.assertFalse(act("master", "set_zoom", {"group": "B", "zoom_mm": 24})["frames"])
+                    frames = act("master", "set_zoom", {"group": "B", "zoom_mm": 24})["frames"]
+                    self.assertEqual([p["payload_hex"] for p in frames], ["A90BB218"] if single else [])
                     out = act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
                     frame, = out["frames"]
                     self.assertEqual(frame["payload_hex"], "A90AB269")

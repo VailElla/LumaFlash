@@ -406,9 +406,10 @@ class Followup(unittest.TestCase):
                     self.note(did, "B06", "入口待核", "向 P1、P3、P8 预览，容量未确认，不应用覆盖或写入",
                               "test_preset_preview", "存储容量、持久化及断电恢复")
                     if (did, "B09") in OPEN:
-                        self.assertNotIn("set_zoom", before["supported_actions"])
+                        single = did in c.MENU_ZOOM
+                        self.assertEqual("set_zoom" in before["supported_actions"], single)
                         self.add("lamp", "v1s", group="A")
-                        for group in ("A", "ALL"):
+                        for group in (("0", "ALL") if single else ("A", "ALL")):
                             with self.assertRaises(SimError):
                                 act("master", "set_zoom", {"group": group, "zoom_mm": 105})
                         self.assertEqual(cfg("lamp", {})["node"]["rx_count"], 0)
