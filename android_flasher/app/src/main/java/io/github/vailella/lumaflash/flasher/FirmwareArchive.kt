@@ -204,8 +204,8 @@ internal class FirmwareArchive private constructor(
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return members
         return members.filter { member ->
-            val text = choiceLabel(member) + " " + label(member)
-            words.all { text.contains(it, ignoreCase = true) }
+            targets[member]?.matchesChoice(words, member.substringAfterLast('/'))
+                ?: words.all { member.contains(it, ignoreCase = true) }
         }
     }
 

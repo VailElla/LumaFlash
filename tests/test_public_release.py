@@ -2,6 +2,7 @@
 
 import copy
 from pathlib import Path
+import re
 import struct
 import sys
 import tempfile
@@ -14,6 +15,25 @@ from firmware import archive
 from flasher import local_patch as patch
 from flasher.firmware_probe import pack_g3_v2_container
 from flasher.online import OnlineFirmware, _parse
+
+
+class BundledReleaseTests(unittest.TestCase):
+    def test_clients_use_the_same_verified_update(self):
+        root = Path(__file__).resolve().parents[1]
+        android = root / "android_flasher/app"
+        desktop = (root / "studio/guide.py").read_text(encoding="utf-8")
+        gradle = (android / "build.gradle.kts").read_text(encoding="utf-8")
+        activity = (android / "src/main/java/io/github/vailella/lumaflash/flasher/MainActivity.kt").read_text(
+            encoding="utf-8"
+        )
+        home = (root / "studio/static/home.html").read_text(encoding="utf-8")
+        version, = re.findall(r'^PACK = "LumaFlash-([0-9.]+)\.zip"$', desktop, re.MULTILINE)
+        digest, = re.findall(r'^PACK_SHA = "([0-9a-f]{64})"$', desktop, re.MULTILINE)
+        archive = f"LumaFlash-{version}.zip"
+        self.assertIn(f'rootProject.file("../changes/{archive}")', gradle)
+        self.assertIn(f'check(digest == "{digest}")', gradle)
+        self.assertIn(f'const val CHANGE_PACK = "{archive}"', activity)
+        self.assertIn(version, home)
 
 
 class LocalPatchTests(unittest.TestCase):
