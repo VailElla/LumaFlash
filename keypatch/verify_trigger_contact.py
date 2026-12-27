@@ -9,7 +9,7 @@ import verify_hss as h
 import verify_trigger_sync as sync
 from families import shoot_x3, shutter, x3pro_panel
 from families.x3pro_family import SHADOW_RAM
-from shutter_replay import interrupt
+from shutter_replay import manual_timing, checksum_edge, interrupt
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PC as PC
@@ -76,7 +76,7 @@ def power_cycle(r, linear, value):
     return fresh
 
 
-def edge(r):
+def edge(r, *, nested=False):
     """Real EXTI7 interrupt (NVIC shared on X3, dedicated on Pro)."""
     u = r.u
     line = 18 if r.tx else 23
@@ -89,7 +89,8 @@ def edge(r):
     else:
         h._put(u, 0x40013C14, 128)
     r.raw.clear()
-    u.reg_write(SP, 0x2003FE00)
+    if not nested:
+        u.reg_write(SP, 0x2003FE00)
     interrupt(u, handler, 0x2003FF00)
     return r.raw[:]
 
@@ -121,8 +122,14 @@ def cases(did, image, *, protocols=(0, 1)):
             bytes([169, 10, 188, p]) in snapshot
             and bytes([169, 11, 188, 255]) in snapshot
         )
-        for high in (0, 1):
-            assert not r.feed(sync.camera_frame(r, high)) and not r.raw
+        pre = "b15002" if did in ("x3pron", "x3n", "x3c", "x3pro") else "b2500003"
+        assert not r.feed(bytes.fromhex(pre)) and not r.raw
+        assert not edge(r), (did, "meter", r.raw)
+        main = sync.camera_frame(r, 0)
+        assert not r.feed(main[:-1] + bytes([main[-1] ^ 1]))
+        assert not edge(r), (did, "bad checksum", r.raw)
+        assert not r.feed(main) and not r.raw
+        assert not r.feed(sync.camera_frame(r, 1)) and not r.raw
         for addr, val in ((groups, 1), (flags, 128), (shoot - 1, 1), (shoot, 1)):
             before = h._byte(u, addr)
             h._put(u, addr, val)
@@ -174,6 +181,68 @@ def receive(image, snapshot, release, level, address=10):
 
 
 class Center(unittest.TestCase):
+    def test_checksum_edge(self):
+        for did in shutter.TRIGGERS:
+            with self.subTest(device=did):
+                r = sync.setup(did, _image(did), 0, ("M", "OFF"))
+                set_contact(r, 1)
+                pre = bytes.fromhex("b15002" if did in ("x3pron", "x3n", "x3c", "x3pro") else "b2500003")
+                main = sync.camera_frame(r, 0)
+                cancel = bytes.fromhex("b700b8")
+
+                def pending():
+                    self.assertFalse(edge(r, nested=True))
+
+                tick = 0
+                for packet, good, early, fire in (
+                    (pre, False, True, False),
+                    (pre, True, True, False),
+                    (main, False, True, False),
+                    (main, True, False, False),
+                    (pre, True, True, False),
+                    (cancel, True, True, False),
+                    (main, True, "expired", False),
+                    (pre, True, True, False),
+                    (main, True, True, True),
+                ):
+                    tick += 30
+                    r.u.mem_write(shoot_x3._clock(did), tick.to_bytes(4, "little"))
+                    r.raw.clear()
+                    r.feed(packet[:-1])
+                    last = packet[-1] ^ (not good)
+                    if early == "expired":
+                        self.assertFalse(edge(r))
+                        tick += 251
+                        r.u.mem_write(shoot_x3._clock(did), tick.to_bytes(4, "little"))
+                        r.feed(bytes([last]))
+                    elif early:
+                        checksum_edge(r.u, r.rx, last, 0x2003FE00, 0x2003FF00, pending)
+                    else:
+                        r.feed(bytes([last]))
+                    self.assertEqual(r.raw, [bytes.fromhex("d509")] * (2 * fire), (did, packet, good))
+                    if fire:
+                        self.assertFalse(edge(r))
+
+                def advance(ms):
+                    nonlocal tick
+                    tick += ms
+                    r.u.mem_write(shoot_x3._clock(did), tick.to_bytes(4, "little"))
+                    r.raw.clear()
+
+                def send(kind, good):
+                    nonlocal packet
+                    if kind:
+                        packet = {"meter": pre, "main": main, "cancel": cancel}[kind]
+                        r.feed(packet[:-1])
+                    if good is not None:
+                        r.feed(bytes([packet[-1] ^ (not good)]))
+
+                def outputs():
+                    assert len(r.raw) % 2 == 0
+                    return len(r.raw) // 2
+
+                manual_timing(advance, send, lambda: edge(r), outputs)
+
     def test_native(self):
         image = _image("ad200proii_mask")
         for did in shutter.TRIGGERS:

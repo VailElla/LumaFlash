@@ -475,6 +475,11 @@ func pin
     ldrb r2, [r2,#10]
     cmp r2, #0
     bne block
+    ldr r2, =0x20000455
+    ldrb r2, [r2]
+    subs r2, #8
+    lsls r2, #28
+    beq block
     ldr r2, =0x20000402
     ldrb r0, [r2]
     movs r3, #19

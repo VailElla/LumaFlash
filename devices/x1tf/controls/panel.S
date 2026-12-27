@@ -619,6 +619,8 @@ emit:
 entry shoe
     push {r4-r7,lr}
     mov r7,r0
+    ldr r0,cfg_shot
+    ldrb r0,[r0]
     ldr r5,cfg_settings
     ldrb r1,[r5,#1]
     cmp r1,#1
@@ -628,8 +630,6 @@ entry shoe
     movs r7,#0
     b selected
 digital:
-    ldr r0,cfg_shot
-    ldrb r0,[r0]
     lsls r0,#28
     lsrs r0,#28
     cmp r0,#8
@@ -651,18 +651,17 @@ contact:
     ldr r1,[r1]
     lsls r1,#25
     bmi reject
-    ldr r1,cfg_shot
-    ldrb r1,[r1]
-    lsls r1,#27
+    lsls r1,r0,#27
     bmi reject
+    subs r0,#8  /* low nibble 8 is metering, 10 is main */
+    lsls r0,#28
+    beq reject
     ldr r1,cfg_shoot
     ldrb r0,[r1,#1]
     ldrb r1,[r1]
     orrs r1,r0
-    cmp r1,#0
-    bne reject
     ldrb r0,[r5,#4]
-    cmp r0,#0
+    orrs r1,r0
     bne reject
     bl limits
     ldr r5,cfg_width

@@ -86,6 +86,7 @@ def x2trace(d, p):
         (pin, 4),
         (unit.cfg + 9, 1),
         (unit.cfg + 9, 2),
+        (unit.shot, 8),
         (unit.shot, 26),
         (board.mode + 10, 0),
         (board.mode + 10, 2),
@@ -178,6 +179,7 @@ def protrace(d, p):
         (unit.cfg - 54, 0),
         (unit.cfg - 54, 2),
         (0x20000000 + multi, 2),
+        (0x20000000 + shot, 8),
         (0x20000000 + shot, 26),
     ):
         original = bytes(u.mem_read(ptr, 1))

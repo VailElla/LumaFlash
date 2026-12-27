@@ -511,8 +511,11 @@ entry shoe
     bne 8f
     ldr r2,cfg_sync
     ldrb r2,[r2]
-    lsls r2,#27
+    lsls r0,r2,#27
     bmi 8f
+    subs r2,#8  /* low nibble 8 is metering, 10 is main */
+    lsls r2,#28
+    beq 8f
     ldr r2,cfg_multi
     ldrb r2,[r2]
     lsls r2,#30

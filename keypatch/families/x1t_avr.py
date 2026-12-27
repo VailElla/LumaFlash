@@ -672,10 +672,6 @@ def _shoe(a, ops, rom, spec):
             raise ValueError(f"Unknown {d} shoe instruction at {site:#x}")
         ops[site] = v._avr_jmp(a.pc)
 
-    def clear(addr):
-        emit(v._avr_lds(24, addr) + v._avr_and(24, 24))
-        a.brne("release_done")
-
     native = v._avr_lds(24, link)
     replace(site, native)
     emit(selected)
@@ -684,10 +680,15 @@ def _shoe(a, ops, rom, spec):
     a.label("center")
     emit(v._avr_lds(24, pin) + v._avr_sbrc(24, bit))
     a.rjmp("release_done")
-    for addr in (busy, settings + 4, shoot, shoot + 1):
-        clear(addr)
+    # Share the zero test to keep the contact guard inside the C image.
+    emit(v._avr_lds(24, busy))
+    for addr in (settings + 4, shoot, shoot + 1):
+        emit(v._avr_lds(25, addr) + v._avr_or(24, 25))
+    a.brne("release_done")
     emit(v._avr_lds(24, sync) + v._avr_sbrc(24, 4))
     a.rjmp("release_done")
+    emit(v._avr_andi(24, 15) + v._avr_cpi(24, 8))
+    a.breq("release_done")
     # M/OFF only, with at least one M. The poller visits all five
     # addresses, including the unused slots on a three-group page.
     emit(v._avr_ldi(30, groups & 255) + v._avr_ldi(31, groups >> 8))

@@ -287,6 +287,7 @@ def shoe_trace(d, power):
         (b.mode + 10, 0),
         (b.mode + 10, 2),
         (R + XPRO2[d][-1], 2),
+        (R + int.from_bytes(b.data(panel.PROFILE + 126, 2), "little"), 8),
         (R + METER[d][-2], METER[d][-1]),
     ):
         original = b.get(addr)

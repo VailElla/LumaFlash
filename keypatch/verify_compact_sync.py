@@ -104,12 +104,12 @@ class Camera:
         self.slots = [i for i, mode in enumerate((a, b)) if mode == "TTL"]
         self.saved = self.save()
 
-    def call(self, value):
+    def call(self, value, *, budget=200000):
         u = self.u
         u.reg_write(SP, STACK)
         u.reg_write(LR, END | 1)
         u.reg_write(R0, value)
-        u.emu_start(self.board.parser | 1, END, count=200000)
+        u.emu_start(self.board.parser | 1, END, count=budget)
         assert u.reg_read(PC) == END and u.reg_read(SP) == STACK, (self.did, hex(u.reg_read(PC)))
 
     def feed(self, body):

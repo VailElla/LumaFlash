@@ -82,7 +82,7 @@ def bind(rom, spec, ext, start, draw_sites, bl):
     call("slot", "pin_manual", "pin_slot")
     call("edge_check", "pin_irq", "pin_manual")
     call("menu_check", "pin_toggle", "pin_manual")
-    ptr("block", block)
+    ptr("meter", ext["nttl_ttl_ram"] - 1)
     ptr("cooldown", block - 14)
     ptr("choice", spec["settings_base"] + 15)
     ptr("port", port)

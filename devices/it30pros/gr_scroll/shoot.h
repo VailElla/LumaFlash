@@ -167,7 +167,9 @@ __attribute__((naked)) void gr_camera(void) {
 #endif
 #endif
         "ldr r12,=" STR(K_CAMERA_RESUME) "\n bx r12\n"
-        "1: ldr r12,=" STR(K_CAMERA_DONE) "\n bx r12\n .ltorg");
+        /* Enter the shared packet gate at the displaced BL. It consumes
+         * legacy commands before the native exposure decoder runs. */
+        "1: ldr r12,=" STR(K_CAMERA_ACCEPTED) "\n bx r12\n .ltorg");
 }
 
 /* Handle the B6 preparation message, never block the contact

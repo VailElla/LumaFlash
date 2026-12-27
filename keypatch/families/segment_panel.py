@@ -359,7 +359,7 @@ class Panel:
         rejoin = self.did[-1] in "sno"
         cfg.update(
             block=R + block,
-            other_input=R + block + 2,
+            meter=_MODEL_SPECS[self.did]["rx"]["ttl_ram"] - 1,
             pin_state=RAM,
             head_enable=R + (0x2E if self.did == "tt350c" else 0x4C) if c else 0,
             head_power=e._UI_MP_ADDR if p else e.ui_mp,
