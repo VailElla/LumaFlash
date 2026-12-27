@@ -78,3 +78,38 @@ old_dec: .word 0
 old_menu: .word 0
 .global profile
 profile: .space 128
+#ifdef LOCAL_PULSE
+/* The foreground task has already run its normal stop checks. Continue
+ * with the two displaced instructions or return from its original frame. */
+entry lamp_poll
+    push {r3,lr}
+    bl pulse_tick
+    cmp r0,#0
+    beq 1f
+    add sp,#8
+    pop {r3-r7,pc}
+1:  ldr r0,lamp_profile
+    movs r7,#1
+    pop {r3,pc}
+
+/* The selected calls precede the gate, once per accepted local exposure.
+ * Preserve the original GPIO arguments, LR and interrupt state. */
+entry lamp_release
+    push {r0-r4,lr}
+    bl pulse_fire
+    ldr r4,lamp_gpio
+    mov r12,r4
+    ldr r4,[sp,#20]
+    mov lr,r4
+    pop {r0-r4}
+    add sp,#4
+    bx r12
+
+entry lamp_binding
+    adr r0,lamp_profile
+    bx lr
+.balign 4
+.global lamp_gpio,lamp_profile
+lamp_gpio: .word 0
+lamp_profile: .space 48
+#endif

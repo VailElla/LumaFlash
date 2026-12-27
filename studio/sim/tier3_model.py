@@ -826,7 +826,8 @@ class BaseSimNode:
             if self.led_dim > 0:
                 self.led_saved_dim = max(1, min(100, int(self.led_dim)))
             self.led_flash_mode = True
-            self.modeling_lamp = True
+            if self.device_id not in catalog.LOCAL_PULSE:
+                self.modeling_lamp = True
             self.led_dim = 0
             self._sync_led_live_dim()
             if self._remote_lighting():
@@ -1232,7 +1233,7 @@ class BaseSimNode:
                 self._set_local_lamp(cfg["modeling_lamp"])
             if "led_dim" in cfg and cfg["led_dim"] is not None:
                 self.led_dim = max(0, min(100, int(cfg["led_dim"])))
-                if not self.led_flash_mode and self.led_dim > 0:
+                if (not self.led_flash_mode or self.device_id in catalog.LOCAL_PULSE) and self.led_dim > 0:
                     self.led_saved_dim = self.led_dim
             if "led_saved_dim" in cfg and cfg["led_saved_dim"] is not None:
                 self.led_saved_dim = max(0, min(100, int(cfg["led_saved_dim"])))
@@ -1249,7 +1250,7 @@ class BaseSimNode:
                 if want_fm and not self.led_flash_mode and self.led_dim > 0:
                     self.led_saved_dim = self.led_dim
                 self.led_flash_mode = want_fm
-                if self.led_flash_mode:
+                if self.led_flash_mode and self.device_id not in catalog.LOCAL_PULSE:
                     self.modeling_lamp = True
             self._save_light("ALL", switch="modeling_lamp" in cfg, mode="led_flash_mode" in cfg,
                              dim="led_dim" in cfg or "led_saved_dim" in cfg, cct="led_cct" in cfg)
@@ -2079,6 +2080,11 @@ class BaseSimNode:
 
             if act not in lamp_sequence.STEPS and act != "battery_sample":
                 self.light_editor.stop()
+            if act in ("power_cycle", "reboot_node", "reset") and self.device_id in catalog.LOCAL_PULSE:
+                if self.led_flash_mode:
+                    self.led_flash_mode = False
+                    self.led_dim = self.led_saved_dim
+                    self._sync_led_live_dim()
             if self.dock:
                 if act in ("power_cycle", "reboot_node", "reset"):
                     self.standby = False
@@ -2251,6 +2257,7 @@ class BaseSimNode:
                     reason = "常亮灯开关 → %s" % ("ON" if self.modeling_lamp else "OFF")
                     detail["modeling_lamp"] = self.modeling_lamp
                 elif (pkey == protocol.PROP_LED_MODE and pval <= 2 and self._local_flash_mode()
+                      and self.device_id not in catalog.LOCAL_PULSE
                       and btag in ("led_frame", "led_compat_frame")):
                     # Studio can coordinate a simulated pulse. A bare D6
                     # property does not prove that the local FL option is armed.

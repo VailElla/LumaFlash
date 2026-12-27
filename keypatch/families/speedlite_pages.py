@@ -10,6 +10,27 @@ from .speedlite_menu import BASE, word
 SETTINGS = 0x0801F000
 WORK = 0x20001700
 PROGRAM = 128
+PULSE = 16
+# Lamp task, charge-ready byte and PB13 setup calls preceding actual
+# gate trains. Do not redirect preflash, preparation, or TX-only calls.
+LAMP = {
+    "v1c": (0xEB88, 0x50A, (0x556E, 0x563E, 0x5720, 0x57CE, 0xE3C4, 0x14C14, 0x14C84)),
+    "v1f": (0xDD74, 0x49E, (0x4CD4, 0x4D46, 0x4ECE, 0x4FDC, 0xD5B8, 0x12180, 0x12248)),
+    "v1n": (0xD608, 0x5C4, (0x4A80, 0x4ADE, 0x4C08, 0x4C66, 0xCE3A, 0x1210C, 0x121D4)),
+    "v1o": (0xD4C4, 0x1B8, (0x4C3C, 0x4CAE, 0x4DFA, 0x4EEC, 0xCD20, 0x11AC8, 0x11B90)),
+    "v1p": (0xD8AC, 0x406, (0x4D9C, 0x4EBC, 0xD0B0, 0x1225C, 0x12324)),
+    "v1proc": (0xF334, 0x51E, (0x5568, 0x56B0, 0x57C2, 0x58F0, 0xEB14, 0x15364, 0x15430)),
+    "v1prof": (0xE654, 0x4AC, (0x4D10, 0x4D6E, 0x4F2E, 0x5022, 0xDE3E, 0x12BB4, 0x12C80)),
+    "v1pron": (0xDE64, 0x5D0, (0x4ABC, 0x4B0C, 0x4C6C, 0x4CBC, 0xD63C, 0x12A94, 0x12B60)),
+    "v1proo": (0xDDB0, 0x1C6, (0x4C78, 0x4CD6, 0x4E76, 0x4F4E, 0xD5B2, 0x1250C, 0x125D8)),
+    "v1pros": (0xE20C, 0x4F6, (0x4E4E, 0x4EBC, 0x5074, 0x50E0, 0xD9EC, 0x12C2C, 0x12CF8)),
+    "v1s": (0xD9CC, 0x4E8, (0x4E0A, 0x4E98, 0x5018, 0x50A0, 0xD206, 0x122BC, 0x12384)),
+    "v860iiic": (0xECDC, 0x50C, (0x550E, 0x565C, 0x5754, 0x5872, 0xE51A, 0x14CD4, 0x14D9C)),
+    "v860iiif": (0xE040, 0x5AE, (0x4CD4, 0x4D46, 0x4ED6, 0x4FCC, 0xD882, 0x12564, 0x1262C)),
+    "v860iiin": (0xD814, 0x5C2, (0x4A80, 0x4ADE, 0x4C08, 0x4C66, 0xD048, 0x12410, 0x124D8)),
+    "v860iiio": (0xD72C, 0x534, (0x4C3C, 0x4CAE, 0x4E02, 0x4ED8, 0xCF86, 0x11E1C, 0x11EE4)),
+    "v860iiis": (0xDBA8, 0x4EE, (0x4E0A, 0x4E98, 0x5018, 0x50A0, 0xD3E4, 0x1256C, 0x12634)),
+}
 # Foreground settings service. Its first call advances the delayed-save counter.
 TICK = {
     "v1c": 0xE9A0, "v1f": 0xDB94, "v1n": 0xD428, "v1o": 0xD2E4, "v1p": 0xD6CC, "v1s": 0xD7EC,
@@ -18,8 +39,8 @@ TICK = {
 }
 
 
-def rows(led):
-    return 15 if led else 7
+def rows(led, pulse=True):
+    return (15 if led else 7) + int(pulse)
 
 
 def output_size(spec):
@@ -33,7 +54,11 @@ def detected(image, spec):
     return bool(image[spec["image_size"] + dial.OFFSETS["profile"] + 126] & PROGRAM)
 
 
-def attach(spec, rom, dm, ext, patches, led, low):
+def pulse_enabled(image, spec):
+    return bool(image[spec["image_size"] + dial.OFFSETS["profile"] + 126] & PULSE)
+
+
+def attach(spec, rom, dm, ext, patches, led, low, pulse):
     from speedlite_cm0_native_ttl import _dec_ldr_pc
     from .cm0_speedlite import _dec_bl, _t_bl
 
@@ -65,6 +90,34 @@ def attach(spec, rom, dm, ext, patches, led, low):
                    for (v,) in struct.iter_unpack("<I", rom))):
         raise ValueError("Unexpected menu workspace or image boundary")
     did = spec["id"]
+    if pulse:
+        from .lamp_blanking import DOT, F, R
+
+        task, ready, gates = LAMP[did]
+        _, _, inter, ramp, timer, stop, _ = DOT[did]
+        # V860 III uses a physical switch and omits the V1 timeout BL.
+        base = F + task - (4 if did.startswith("v860iii") else 0)
+        at = base + 0x1E
+        gpio, table = target(at-4), literal(base+0x6E)
+        if (raw(F+task, 2) != b"\xf8\xb5" or literal(at) != R+inter
+                or raw(at+2, 2) != b"\x01\x27" or raw(base+10, 4) != b"\x00\x78\x01\x28"
+                or literal(base+0x26) != R+ramp-3 or literal(base+0x9E) != R+timer
+                or target(base+0xA0) != F+stop-112 or target(base+0xA8) != F+stop-84
+                or target(base+0xBA) != F+stop
+                or raw(table, 10) != bytes((59, 62, 66, 70, 75, 80, 85, 90, 95, 100))):
+            raise ValueError(f"Unexpected {did} lamp task")
+        patches.append((at, raw(at, 4), _t_bl(at, end + offsets["lamp_poll"]), "C.Fn PULS task"))
+        for gate in gates:
+            if target(F + gate) != gpio:
+                raise ValueError(f"Unexpected {did} lamp release at {gate:#x}")
+            redirect(F + gate, "lamp_release")
+        struct.pack_into("<I", code, offsets["lamp_gpio"], gpio | 1)
+        struct.pack_into(
+            "<12I", code, offsets["lamp_profile"], R+inter, R+ramp, literal(base+8),
+            literal(base+0x6C), literal(base+6), R+ready, table, R+timer,
+            target(base+0xA0) | 1, target(base+0xA8) | 1, F+stop+1,
+            16 if did.startswith("v1pro") else 0,
+        )
     tick = 0x08000000 + TICK[did]
     boot = ext["fl_caller"] - 0x3C
     write = target(target(tick + 62) + 40)
@@ -106,7 +159,7 @@ def attach(spec, rom, dm, ext, patches, led, low):
         elif addr in limits:
             limits.remove(addr)
             previous.add(after[0])
-            after = bytes([after[0] + rows(led)])
+            after = bytes([after[0] + rows(led, pulse)])
         else:
             continue
         patches[i] = (addr, before, after, desc)
@@ -124,7 +177,7 @@ def attach(spec, rom, dm, ext, patches, led, low):
         redirect(tick + 32, "changed"), redirect(boot + 30, "read_slot"), reset | 1,
         target(write + 26) | 1, redirect(write + 48, "finish_slot"),
         0x4c460000 | TICK[did], first,
-        4 if low else 0, first_group, 4 - first_group | 64 | (PROGRAM if led else 0), 100,
+        4 if low else 0, first_group, 4 - first_group | 64 | (PROGRAM if led else 0) | (PULSE if pulse else 0), 100,
     )
     struct.pack_into("<31I4B", code, offsets["profile"], *args)
     return bytes(code)

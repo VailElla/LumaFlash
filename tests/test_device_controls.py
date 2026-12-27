@@ -270,6 +270,9 @@ class Controls(unittest.TestCase):
             with self.subTest(lamp=did):
                 try:
                     initial = self.add("lamp", did, group="A", power="1/8")
+                    # Reproduce the prior inventory without the new local pulse option.
+                    if did in c.LOCAL_PULSE:
+                        cfg("lamp", {"options": {"led_flash_mode": False}})
                     with self.assertRaises(ValueError):
                         cfg("lamp", {"led_flash_mode": True})
                     with self.assertRaises(SimError):

@@ -549,6 +549,8 @@ class Followup(unittest.TestCase):
             self.note(did, "C01", "固件档位", "试闪与待机切换，本组接收、异组隔离，核对" + trace,
                       "verify_lamp_pulse", "实际脉冲、亮度与保持时间")
         else:
+            if did in c.LOCAL_PULSE:
+                cfg("lamp", {"options": {"led_flash_mode": False}})
             self.note(did, "C01", "入口待核", "D6 不自动启用本机闪光，未登记独立闪光开关",
                       "verify_lamp_properties", "本机灯头、闪光模式入口及实际响应")
         with self.assertRaises(SimError):

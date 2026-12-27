@@ -10,6 +10,17 @@ LABELS = {
 }
 
 
+def pulse(path: str) -> dict:
+    return {
+        "id": "led_flash_mode",
+        "label": "LED 造型灯闪光模式",
+        "desc": f"{path}。开机默认关闭。启用后待机熄灯，主闪释放时按当前亮度短暂点亮，仍受本机开关和保护限制。",
+        "type": "bool",
+        "default": True,
+        "filename_tag": {False: "noflash"},
+    }
+
+
 def option(*features: str) -> dict:
     if not features or len(set(features)) != len(features):
         raise ValueError("A supported light requires distinct capabilities")

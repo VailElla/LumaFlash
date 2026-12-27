@@ -30,7 +30,7 @@ class Dial(Shoe):
         self.page = p = Page(self.u, d, stored)
         self.tick = F + p.tick
         self.top = self.ext["opt_idx"] + 7
-        self.height = 15 if enabled else 7
+        self.height = 16 if enabled else 8
         self.first = int(not self.ext["is_canon"])
         self.cursor = self.spec["cfn_idx_ram"]
         self.edit = self.spec["val_edit_ram"]
@@ -110,7 +110,7 @@ class Dial(Shoe):
         return frames
 
     def preset(self, key):
-        self.turn(self.height - 3 + key)
+        self.turn(self.height - 4 + key)
         if self.idle():
             raise AssertionError("Preset edit emitted a radio packet")
 
@@ -171,7 +171,7 @@ class Pages(unittest.TestCase):
                             for col in (0, 1):
                                 x = (line + 1)*336 + col*84 + 4
                                 self.assertEqual(area[x], 255 if line == row % 4 and col == edit else 0)
-                                self.assertEqual(any(area[x:x+70]), row < 12 or line < 3)
+                                self.assertTrue(any(area[x:x+70]))
                         call(b.u, b.set_key)
 
     def test_interlocks(self):

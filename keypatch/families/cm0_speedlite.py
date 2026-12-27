@@ -385,6 +385,7 @@ def make_device_info(spec: dict) -> dict:
             dict(speedlite_nttl.NATIVE_TTL_OPTION),
             number_option(),
             lighting.option("control", "program"),
+            lighting.pulse("C.Fn / PULS，先关闭 INTER"),
         ],
     }
 
@@ -3715,7 +3716,8 @@ def apply_spec(
     )
 
     from . import speedlite_pages
-    extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"], norm_opts["unlock_1024"])
+    extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"],
+                                       norm_opts["unlock_1024"], norm_opts["led_flash_mode"])
     buf = bytearray(data)
     written: set[int] = set()
     log: list[dict] = []
@@ -5311,6 +5313,7 @@ def verify_spec(
             "anti_replay": ar_on,
             "native_ttl": nttl_on,
             "led_mgr": speedlite_pages.detected(patched, spec),
+            "led_flash_mode": speedlite_pages.pulse_enabled(patched, spec),
         }
     else:
         ui_on = bool(norm_opts.get("ui_redesign", True))
@@ -5423,7 +5426,7 @@ def verify_spec(
     nav_dec0 = _uc_run_cfn_handler(spec, patched, dec_fn, 0, 0, val_edit=0)
     shoot_idx = opt_idx + 1
     enabled = [bit for bit, on in ((1,nttl_on),(2,True),(4,p1024_on),(8,od_on)) if on]
-    menu_last = shoot_idx + len(enabled) + 1 + speedlite_pages.rows(norm_opts["led_mgr"])
+    menu_last = shoot_idx + len(enabled) + 1 + speedlite_pages.rows(norm_opts["led_mgr"], norm_opts["led_flash_mode"])
     nav_inc_last = _uc_run_cfn_handler(spec, patched, inc_fn, menu_last, 0, val_edit=0)
     nav_inc_key = _uc_run_cfn_handler(spec, patched, inc_fn, key_idx, 0, val_edit=0)
     nav_ok = (

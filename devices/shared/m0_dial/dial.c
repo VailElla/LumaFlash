@@ -16,6 +16,9 @@ struct State {
     struct DialMenu dial;
     struct Banks banks;
     u8 slot, feedback, channel, id, dirty;
+#ifdef LOCAL_PULSE
+    u8 pulse, remain;
+#endif
 };
 struct Board {
     volatile struct State *s;
@@ -38,13 +41,107 @@ _Static_assert(sizeof(struct State) <= 80, "workspace");
 _Static_assert(sizeof(struct Board) == 128, "profile");
 extern const struct Board *binding(void);
 
+#ifdef LOCAL_PULSE
+/* Local LED only. A9 lamp edits and D6 never arm this mode. Keep the
+ * existing continuous/intermittent options and the native thermal checks.
+ * Drive the same timer and lookup table as the normal brightness ramp. */
+enum { PULSE_BUILD = 16, PULSE_ON = 0xd6, PULSE_TICKS = 16 };
+struct Lamp {
+    Bytes inter, ramp, on, level, stop, ready;
+    const u8 *levels;
+    volatile u32 *timer;
+    u32 (*set)(volatile u32 *, u32, u32, u32);
+    u32 (*enable)(volatile u32 *, u32);
+    u32 (*disable)(volatile u32 *, u32);
+    u32 channel;
+};
+extern const struct Lamp *lamp_binding(void);
+_Static_assert(sizeof(struct Lamp) == 48, "lamp profile");
+_Static_assert(__builtin_offsetof(struct State, pulse) == 69, "local lamp");
+
+static u32 lock(void) {
+    u32 status;
+    __asm__ volatile("mrs %0,primask\n\tcpsid i" : "=r"(status) :: "memory");
+    return status;
+}
+static void unlock(u32 status) {
+    __asm__ volatile("msr primask,%0" :: "r"(status) : "memory");
+}
+static u8 allowed(const struct Lamp *p) {
+    return *p->inter == 0 && !p->inter[1] && *p->on == 1 && *p->level < 10
+        && !*p->stop && *p->timer;
+}
+static void dark(const struct Lamp *p, volatile struct State *s) {
+    if (*p->timer && (s->remain || *p->ramp != 1)) p->disable(p->timer, p->channel);
+    *p->ramp = 1;
+    s->remain = 0;
+}
+static void select_pulse(const struct Board *b, u32 action) {
+    volatile struct State *s = b->s;
+    const struct Lamp *p = lamp_binding();
+    dm_stop(&s->dial);
+    if (*b->menu != 1 || *b->editing != 1 || *b->busy || *b->irq || *b->shot) return;
+    u32 status = lock();
+    if (action == DM_PLUS && !*p->inter) {
+        /* A ramp value of 1 can still be a live output at entry. */
+        if (*p->timer) p->disable(p->timer, p->channel);
+        *p->ramp = 1;
+        s->remain = 0;
+        s->pulse = PULSE_ON;
+    } else if (s->pulse == PULSE_ON) {
+        dark(p, s);
+        s->pulse = 0;
+    }
+    unlock(status);
+}
+void pulse_fire(u32 port, u32 pin, u32 state) {
+    volatile struct State *s = binding()->s;
+    if (s->pulse != PULSE_ON || s->dial.tag != 0xb7 || port != 0x48000400 || pin != 8192 || state != 1)
+        return;
+    const struct Lamp *p = lamp_binding();
+    u32 status = lock();
+    if (*p->ready == 1 && allowed(p)) {
+        u8 n = p->levels[*p->level];
+        if (!p->set(p->timer, p->channel, 8, n) && !p->enable(p->timer, p->channel)) {
+            *p->ramp = n;
+            s->remain = PULSE_TICKS;
+        }
+    } else dark(p, s);
+    unlock(status);
+}
+u32 pulse_tick(void) {
+    volatile struct State *s = binding()->s;
+    if (s->pulse != PULSE_ON || s->dial.tag != 0xb7) return 0;
+    const struct Lamp *p = lamp_binding();
+    u32 status = lock();
+    if (!allowed(p) || s->remain <= 1 || s->remain > PULSE_TICKS) dark(p, s);
+    else --s->remain;
+    if (*p->inter) s->pulse = 0;
+    /* Finish an earlier INTER hold in the native task. Its countdown
+     * branch cannot enable the timer, even when it consumes the last tick. */
+    u32 own = s->pulse == PULSE_ON && !p->inter[1];
+    unlock(status);
+    return own;
+}
+#endif
+
 static void reset(const struct Board *b) {
     volatile struct State *s = b->s;
     dm_event(&s->dial, 0, DM_RESET, b->options);
     s->slot = s->feedback = s->dirty = 0;
+#ifdef LOCAL_PULSE
+    s->pulse = s->remain = 0;
+#endif
     for (u8 i = 0; i < sizeof(s->banks); ++i) ((Bytes)&s->banks)[i] = 255;
 }
 static u8 count(const struct Board *b) { return b->options & DM_PROGRAM ? 12 : 4; }
+#ifdef LOCAL_PULSE
+static u8 total(const struct Board *b) {
+    return count(b) + 3 + !!(b->options & PULSE_BUILD);
+}
+#else
+#define total(b) (count(b) + 3)
+#endif
 #ifdef V860_G3
 #define width(b) 3
 #define start(b) 0
@@ -234,6 +331,15 @@ static void show_field(const struct Board *b, u8 row) {
     }
     Bytes n = s->dial.name, v = s->dial.value;
     u8 key = row - first;
+#ifdef LOCAL_PULSE
+    if (key == 3) {
+        label(n,'P','U','L','S');
+        if (*lamp_binding()->inter) label(v,'I','N','T',0);
+        else if (s->pulse == PULSE_ON) label(v,'O','N',0,0);
+        else label(v,'O','F','F',0);
+        return;
+    }
+#endif
     if (key == PICK) label(n,'B','A','N','K');
     else if (key == KEEP) label(n,'K','E','E','P');
     else label(n,'L','O','A','D');
@@ -262,7 +368,7 @@ static void text(const struct Board *b, u8 line, u8 x, Bytes word) {
 }
 static void render(const struct Board *b, u8 row) {
     volatile struct DialMenu *s = &b->s->dial;
-    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < count(b) + 3; ++i) {
+    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < total(b); ++i) {
         show_field(b, i);
 #ifdef V860_G3
         u8 line = 9 - 2*(i & 3);
@@ -287,7 +393,7 @@ u32 dial_entry(u32 action) {
     volatile struct State *s = b->s;
     if (*b->index < b->first) return 0;
     u8 row = *b->index - b->first;
-    if (row >= count(b) + 3) {
+    if (row >= total(b)) {
         dm_stop(&s->dial);
         *b->index = b->first;
         return 1;
@@ -301,6 +407,12 @@ u32 dial_entry(u32 action) {
         return 1;
 #endif
     }
+#ifdef LOCAL_PULSE
+    if (row == count(b) + 3) {
+        select_pulse(b, action);
+        return 1;
+    }
+#endif
     if (!ready(b)) {
         dm_stop(&s->dial);
         s->dial.status = DM_CHECK;

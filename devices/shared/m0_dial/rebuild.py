@@ -13,7 +13,7 @@ SOURCES = ("entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h")
 
 def link(folder, base, variant):
     elf, binary = folder / "dial.elf", folder / "dial.bin"
-    options = (["-Os"], ["-Oz", "-DV860_G3", "-fno-tree-forwprop", "-fno-tree-loop-optimize"],
+    options = (["-Os", "-DLOCAL_PULSE"], ["-Oz", "-DV860_G3", "-fno-tree-forwprop", "-fno-tree-loop-optimize"],
                ["-Oz", "-DSEGMENTS"], ["-Oz", "-DSEGMENTS", "-DSEG_PAGE"])[variant]
     subprocess.run([
         "arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-nostdlib", "-ffreestanding",
