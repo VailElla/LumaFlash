@@ -8,17 +8,18 @@ import random
 import unittest
 
 import fri
-from families import x1t_avr as panel, x1t_numeric as pages
+from families import g1_fri as avr, x1t_avr as panel, x1t_numeric as pages
 from families.x3_scan import SHORT_SCAN
 from verify_button_channel import channel_to_regs
 import verify_dial_paths as rotary
 from verify_hss import _original
 import verify_saved_triggers as saved
 from verify_segment_avr import NVM, BOARDS
-from verify_x1t_avr import Bench
+from verify_x1t_avr import Bench, KEY
 
 # Open, SET, up, down, Fn mode, edit flag, display, blink, device role.
 INPUT = {
+    "x1tc": (0x69CC, 0x608C, 0x74DE, 0x8368, 0x2353, 0x23FB, 0x47B4, 0x23D9, 0x23A7),
     "x1tn": (0x757C, 0x6C48, 0x8048, 0x8C6E, 0x2639, 0x270F, 0x4FF6, 0x26E0, 0x26A4),
     "x1ts": (0x4D2A, 0x466E, 0x56CA, 0x625A, 0x21B1, 0x2245, 0x2DDA, 0x222B, 0x21F2),
 }
@@ -172,7 +173,63 @@ def scale(d, old):
     return run
 
 
+def glass(before):
+    """Compare the final 4x40 segment bitmap, including overlaid indicators."""
+    b = Bench("x1tc")
+    if before:
+        base, _ = avr.apply_spec(b.s, b.m.DEVICE, _original(b.d), KEY, options={"anti_replay": True})
+        b.image = fri.unpack_fri(base)["payload"]
+        b.u = b.new()
+    u, at = b.u, b.e["lcd_buf"]
+    waits = []
+    u.stubs[0x9B56] = lambda u: waits.append(tuple(u.regs[24:26]))
+
+    def render(pc, line, version, fixed, power, index=0, width=5, mode=0, blink=1, d6=0, e3=0):
+        waits.clear()
+        u.sram[at:at+20] = bytes([0xAA if power & 1 else 0] * 20)
+        controls = (0x23D8, 0x23C6, 0x2370, 0x235A, 0x2369, 0x23D9, 0x23D6, 0x23E3)
+        for addr, value in zip(controls, (version, fixed, index, width, mode, blink, d6, e3)):
+            u.sram[addr] = value
+        u.regs[24], u.regs[22], u.regs[20] = line, power, index
+        saved = u.regs[2:18] + u.regs[28:30]
+        b.run(pc)
+        if u.sp != 0x3FFF or u.regs[1] or saved != u.regs[2:18] + u.regs[28:30]:
+            raise AssertionError("segment renderer ABI")
+        return bytes(u.sram[at:at+20]), tuple(waits)
+
+    return render
+
+
 class Numeric(unittest.TestCase):
+    def test_c_display_rows(self):
+        before, after = glass(True), glass(False)
+        for line, version, fixed in product((1, 2, 3), range(2), range(2)):
+            def check(pc, *args):
+                case = (pc, line, version, fixed, *args)
+                self.assertEqual(after(*case), before(*case), case)
+
+            for width, k, mode, blink in product((3, 5), range(5), (0, 1, 2, 6, 15, 16, 17, 18, 19), range(2)):
+                check(0x312E, 0, k, width, mode, blink)
+            for i in range(6):
+                check(0x43A4, i)
+            entry = 0x3FA8 if fixed else 0x3CD2
+            for p in range(256):
+                check(entry, p, p % 5, 5, p % 2, p % 2, p % 3, (p//3) % 3)
+            for k, blink, mode, flags in product(range(5), range(2), (2, 6, 15, 16, 17, 18), range(4)):
+                check(entry, (2, 5, 56, 254)[flags], k, 5, mode, blink, flags >> 1, flags & 1)
+
+    def test_guarded_placement(self):
+        for d in pages.SCALES:
+            b = Bench(d)
+            base, _ = panel.image.restore(b.data, pages.size(b.s))
+            payload = fri.unpack_fri(base)["payload"]
+            for start, end, _, _ in pages.replacements(b.s, payload):
+                changed = bytearray(payload)
+                changed[end-1] ^= 1
+                with self.assertRaises(ValueError, msg=(d, start, end)):
+                    pages.check(b.s, fri.repack_fri(base, bytes(changed)), KEY,
+                                {"anti_replay": True, "tx_id": "0"})
+
     def test_compensation_scale(self):
         for did in pages.SCALES:
             before, after = scale(did, True), scale(did, False)
@@ -186,7 +243,7 @@ class Numeric(unittest.TestCase):
     def test_sources_and_dial(self):
         folder = Path(__file__).resolve().parents[1] / "devices/x1tc/controls"
         source = b"".join((folder / name).read_bytes() for name in (
-            "pages.c", "board.h", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
+            "pages.c", "board.h", "glass.h", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
             "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h",
         ))
         self.assertEqual(set(INPUT), set(pages.MODULES))

@@ -238,6 +238,47 @@ stop:
 }
 
 #ifndef X1S
+static void fraction(u8 line, u8 minus, u8 third) {
+    if (M(V2)) {
+        u8 col = 24 - 6*line;
+        PAINT(SEG)(0,col-1);
+        if (!minus) PAINT(SEG)(0,col-3);
+        PAINT(SEG)(0,col);
+        PAINT(SEG)(1,col);
+        if (third) PAINT(SEG)(2,col);
+        PAINT(SEG)(3,col);
+    } else if (!line) {
+        PAINT(SEG)(0,22);
+        if (!minus) PAINT(SEG)(1,22);
+        PAINT(SEG)(2,22);
+        PAINT(SEG)(3,21);
+        if (third) PAINT(SEG)(3,22);
+    } else {
+        u8 row = line == 1 ? 0 : 2;
+        PAINT(SEG)(row+1,14);
+        if (!minus) PAINT(SEG)(row,14);
+        PAINT(SEG)(line == 1 ? 0 : 3,15);
+        PAINT(SEG)(row,line == 1 ? 17 : 16);
+        if (third) PAINT(SEG)(line,15);
+    }
+}
+static void digits(u8 line, u8 left, u8 right) {
+    if (M(V2)) {
+        u8 col = 20 - line*6;
+        PAINT(GLASS2)(left,col);
+        PAINT(GLASS2)(right,col+2);
+    } else if (!line) {
+        PAINT(UPPER)(left,25);
+        PAINT(UPPER)(right,23);
+    } else {
+        PAINT(LEFT)(left,2-line);
+        PAINT(RIGHT)(right,2-line);
+    }
+}
+
+#ifdef X1C
+#include "glass.h"
+#endif
 /* Three rows share the same signed scale in thirds. Retain the native
  * digit functions and fraction electrodes on both generations of glass. */
 __attribute__((section(".comp"), used))
@@ -253,39 +294,7 @@ void comp(u8 n, u8 focused, u8 line) {
             if (n != 18 || !focused || (mode != 6 && (u8)(mode-16) > 2)) whole = 16;
         }
     }
-    if (M(V2)) {
-        u8 col = 24 - 6*line;
-        if (f) {
-            PAINT(SEG)(0,col-1);
-            if (!minus) PAINT(SEG)(0,col-3);
-            PAINT(SEG)(0,col);
-            PAINT(SEG)(1,col);
-            if (f == 1) PAINT(SEG)(2,col);
-            PAINT(SEG)(3,col);
-        }
-        PAINT(GLASS2)(mark,col-4);
-        PAINT(GLASS2)(whole,col-2);
-    } else if (line == 0) {
-        if (f) {
-            PAINT(SEG)(0,22);
-            if (!minus) PAINT(SEG)(1,22);
-            PAINT(SEG)(2,22);
-            PAINT(SEG)(3,21);
-            if (f == 1) PAINT(SEG)(3,22);
-        }
-        PAINT(UPPER)(mark,25);
-        PAINT(UPPER)(whole,23);
-    } else {
-        u8 row = line == 1 ? 0 : 2;
-        if (f) {
-            PAINT(SEG)(row+1,14);
-            if (!minus) PAINT(SEG)(row,14);
-            PAINT(SEG)(line == 1 ? 0 : 3,15);
-            PAINT(SEG)(row,line == 1 ? 17 : 16);
-            if (f == 1) PAINT(SEG)(line,15);
-        }
-        PAINT(LEFT)(mark,2-line);
-        PAINT(RIGHT)(whole,2-line);
-    }
+    if (f) fraction(line,minus,f == 1);
+    digits(line,mark,whole);
 }
 #endif

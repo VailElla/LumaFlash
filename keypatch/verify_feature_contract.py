@@ -215,7 +215,11 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(caps["presets"], 4 if enabled else None)
                 self.assertEqual(caps["preset_capacity"], 4)
                 self.assertEqual(caps["preset_slots"], [1, 2, 3, 4] if enabled else [])
-        self.assertIsNone(catalog.capabilities("x1tc")["preset_capacity"])
+        for did in catalog.X1T:
+            caps = catalog.capabilities(did)
+            self.assertEqual(caps["preset_capacity"], 4, did)
+            self.assertEqual(caps["preset_slots"], [1, 2, 3, 4], did)
+        self.assertIsNone(catalog.capabilities("x1rs")["preset_capacity"])
 
     def test_image_identity_and_unknown_versions(self):
         import target_identity

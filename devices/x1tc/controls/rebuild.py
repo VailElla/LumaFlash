@@ -9,15 +9,29 @@ import textwrap
 
 HERE = Path(__file__).resolve().parent
 FAMILY = HERE.parents[2] / "keypatch/families"
-SOURCES = ("pages.c", "board.h", "../../shared/trigger_menu.h",
+SOURCES = ("pages.c", "board.h", "glass.h", "../../shared/trigger_menu.h",
            "../../shared/dial_menu.h", "../../shared/lamp_sequence.h",
            "../../shared/quiet_channels.h")
 
 # Leave six bytes for LDI line / JMP compensation at each of the three
 # original entries. Do not shift any camera, settings or display callers.
 BOARDS = {
+    "x1tc": (0x4192, (
+        (0x233E, 0x2596, ".comp .text.fraction .text.digits .text.dm_check"),
+        (0x2596, 0x27EE, ".display .text.cue_advance"),
+        (0x27EE, 0x2A2C, ".text.survey_add .text.survey_sort .text.cue_arm"),
+        (0x312E, 0x3CD2, ".groups .text.dm_event .text.bank .text.survey .text.show .text.tm_turn"),
+        (0x3CEC, 0x3E0E, ".normal_lookup .lookup .text.read_bank"),
+        (0x3E22, 0x3FA8, ".normal_merge .text.level_ok .text.checksum .text.put .text.indicator "
+                         ".text.tm_reset .text.dm_next .text.tm_stop"),
+        (0x3FC6, 0x4152, ".fixed_lookup .text.dm_copy .text.dm_stop .text.dm_lens .text.cue_stop "
+                         ".text.cue_valid .text.tm_count .text.ready"),
+        (0x4172, 0x4192, ".fixed_merge"),
+        (0x4192, 0x43A4, ".start"),
+        (0x43A4, 0x444A, ".off"),
+    )),
     "x1tn": (0xECF4, (
-        (0x1EFC, 0x214A, ".comp"),
+        (0x1EFC, 0x214A, ".comp .text.fraction .text.digits"),
         (0x214A, 0x23A2, ".text.show .text.level_ok .text.checksum"),
         (0x23A2, 0x25E0, ".text.survey .text.survey_add"),
     )),
@@ -32,13 +46,19 @@ def build(folder, did):
     output = folder / "pages.bin"
     layout = []
     for i, (pos, end, sections) in enumerate(slots):
-        layout.append(f".row{i} {pos+6:#x} : {{ KEEP(*({sections})) }}")
-        layout.append(f'ASSERT(SIZEOF(.row{i}) <= {end-pos-6}, "row {i} overflow")')
+        skip = 6 if i < 3 else 0
+        keep = " ".join(f"KEEP(*({s}))" for s in sections.split())
+        layout.append(f".row{i} {pos+skip:#x} : {{ {keep} }}")
+        layout.append(f'ASSERT(SIZEOF(.row{i}) <= {end-pos-skip}, "row {i} overflow")')
         layout.append(f'ASSERT(SIZEOF(.row{i}) > 0, "missing row {i}")')
+    internal = did == "x1tc"
+    if internal:
+        layout.append('.text : { *(.text*) } ASSERT(SIZEOF(.text) == 0, "orphan AVR code")')
+    else:
+        layout.append(f".text {entry:#x} : {{ *(.start) *(.text*) }}")
     script.write_text(f"""ENTRY(_start)
 SECTIONS {{
     {chr(10).join(layout)}
-    .text {entry:#x} : {{ *(.start) *(.text*) }}
     .data : {{ *(.data*) *(.bss*) *(.rodata*) *(COMMON) }}
     ASSERT(SIZEOF(.data) == 0, "unexpected AVR state")
 }}""")
@@ -60,13 +80,13 @@ SECTIONS {{
         return data
 
     def encoded(data, pad):
-        return [f'{pad}"{s}"' for s in textwrap.wrap(data.hex(), 96)]
+        return [f'{pad}"{s}"' for s in textwrap.wrap(data.hex(), 96) or [""]]
 
-    code = extract(".text")
+    code = b"" if internal else extract(".text")
     blocks = []
     for i, (start, end, _) in enumerate(slots):
         segment = extract(f".row{i}")
-        if len(segment) > end-start-6:
+        if len(segment) > end-start-(6 if i < 3 else 0):
             raise ValueError("LCD row overflow")
         blocks += [f"    ({start:#x}, {end:#x}, bytes.fromhex(",
                    *encoded(segment, "        "), "    )),"]

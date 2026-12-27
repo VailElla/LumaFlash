@@ -836,7 +836,10 @@ def program(spec, rom, mask=0):
     _rows(a, spec)
     _settings(a, ops, rom, spec, mask)
     for func in (_power, _preflight, _transmit, _shoe):
-        func(a, ops, rom, spec)
+        if spec["id"] == "x1tc" and func is _preflight:
+            func(v._AvrAsm(pages.ALL_GUARD), ops, rom, spec)
+        else:
+            func(a, ops, rom, spec)
     if spec["id"] in pages.MODULES:
         return pages.finish(a, ops, rom, spec["id"], mask), ops
     return a.link(), ops

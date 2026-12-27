@@ -41,7 +41,7 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
-AVR = {"tt685c/controls": "avr_dial", "x1tc/controls": "x1tn_pages x1ts_pages"}
+AVR = {"tt685c/controls": "avr_dial", "x1tc/controls": "x1tc_pages x1tn_pages x1ts_pages"}
 MODULES = ARM | AVR
 SHARED_HEADERS = {
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
