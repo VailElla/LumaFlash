@@ -1,6 +1,6 @@
 # 桌面刷写与手动选版
 
-[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.7) · [查看使用步骤](../docs/USAGE.zh-CN.md)
+[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.8) · [查看使用步骤](../docs/USAGE.zh-CN.md)
 
 日常使用请从 **刷写固件** 开始。选型号和卡口、板型，点 **一键准备固件**。可用范围及三个例外见操作指南。也可选择本机制作、联网获取、随附更新包或已有文件。先模拟刷写，核对实物后点 **检查设备连接**。首页对能明确识别的错误板型停止操作，设备未报告完整型号时要求人工核对。详见[操作指南](../docs/USAGE.zh-CN.md)。
 

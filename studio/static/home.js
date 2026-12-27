@@ -167,7 +167,7 @@ function versionHint(family, row) {
   } else if (family === "X2T") {
     note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
   } else if (row?.id === "x3pron") {
-    note = "两种 V1.14 均可在本机制作。普通版与联动版都会保留原热靴固件，不启用双芯片 TTL 改动。";
+    note = "两种 V1.14 均可在本机制作。普通版与联动版默认保留原热靴，下一步可选双芯片 TTL 试用。";
   } else if (row?.board) {
     note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
   }
@@ -241,6 +241,8 @@ function showPreparation() {
 
 function selectDevice(row) {
   state.target = row;
+  $("ttlChoice").hidden = row.id !== "x3pron";
+  $("nativeTtl").checked = false;
   versionHint(row.family, row);
   $("local").hidden = !row.local;
   $("online").hidden = row.id === "x3pron";
@@ -313,6 +315,7 @@ async function binary(file) {
 
 async function prepare(file) {
   const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
+  if (state.target.id === "x3pron" && state.mode !== "file") body.nativeTtl = $("nativeTtl").checked;
   show(file ? "正在本机校验和准备固件…" : state.mode === "auto" ? "正在获取并校验对应版本，请稍候…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
     body.data = await binary(file);

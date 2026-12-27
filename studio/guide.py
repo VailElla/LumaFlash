@@ -201,22 +201,38 @@ _N_OUTPUTS = {
 }
 
 
-def _n_image(mod, source, panel):
+_N_TTL_OUTPUTS = {
+    _N_CURRENT: (
+        "ad02866805cdaedb406a4bd9916e490454201e5c4f281ff541832f6d8428e644",
+        "f07b821253b204a8da8f801522d38103c8e6ab54a7fe7e6b3ebd6af0c98d5dab",
+    ),
+    local_patch.X3_PRO_SOURCES["x3pron"].digest: (
+        "bf1f2647d3c230bcdc610b118a2d41728335d8c9481d071d1211428acdf0d9c9",
+        "b559d8cbb4054e477bc7e999a1f9bc2a6160abe30b6f23de0d6dc44064ff630d",
+    ),
+}
+
+
+def _n_label(ttl):
+    return " · 双芯片 TTL 试用（含热靴改动）" if ttl else " · 保留原热靴"
+
+
+def _n_image(mod, source, panel, ttl=False):
     # The caller has checked the entire input against the two registered digests.
     # The layout validators require a fixed-length working buffer. Only
     # the verified input is extended, and the extension must remain untouched.
     working = source.ljust(mod.SPEC.image_size, b"\xff")
     spec = replace(mod.SPEC, sha256=local_patch.sha(working))
-    options = {"native_ttl": False, "led_mgr": panel}
+    options = {"native_ttl": ttl, "led_mgr": panel}
     image, _ = mod.x3pros_group.apply_device(spec, mod.DEVICE, working, PROFILE, options)
-    if image[_N_SHOE:] != working[_N_SHOE:]:
+    if image[len(source):] != working[len(source):] or (not ttl and image[_N_SHOE:] != working[_N_SHOE:]):
         raise ValueError("X3 Pro N 热靴内容发生变化，已停止制作。")
     result = image[:len(source)]
-    expected = _N_OUTPUTS[local_patch.sha(source)][panel]
+    expected = (_N_TTL_OUTPUTS if ttl else _N_OUTPUTS)[local_patch.sha(source)][panel]
     return result, [(local_patch.sha(result) == expected, "X3 Pro N 输出 SHA-256")]
 
 
-def _build(row, source, *, panel):
+def _build(row, source, *, panel, ttl=False):
     if panel and not row["panel"]:
         raise ValueError("面板联动仅适用于 X3 Pro。")
     if not row["local"]:
@@ -225,8 +241,8 @@ def _build(row, source, *, panel):
         raise ValueError("检测到自定义配对设置。请使用高级工具，避免不同设备无法配对。")
     mod = devices.load(row["id"])
     info = mod.DEVICE
-    preserve_shoe = row["id"] == "x3pron"
-    if preserve_shoe:
+    nikon_pro = row["id"] == "x3pron"
+    if nikon_pro:
         if _N_INPUTS.get(local_patch.sha(source)) != len(source):
             raise ValueError("X3 Pro N 仅支持两份已登记的 V1.14 设备固件。")
         base = source
@@ -239,8 +255,8 @@ def _build(row, source, *, panel):
         path = Path(temp) / info["image"]
         path.parent.mkdir(parents=True)
         path.write_bytes(base)
-        if preserve_shoe:
-            image, checks = _n_image(mod, base, panel)
+        if nikon_pro:
+            image, checks = _n_image(mod, base, panel, ttl)
         else:
             image, _ = common.call_with_options(mod.apply, base, PROFILE, options=options or None)
             checks = list(common.call_with_options(mod.verify, image, PROFILE, options=options or None))
@@ -249,8 +265,8 @@ def _build(row, source, *, panel):
         raise ValueError("制作结果未通过校验，已停止。请重新选择对应版本的文件。")
     original = Path(row["base"])
     suffix = "LumaSync" if panel else "LumaFlash"
-    if preserve_shoe:
-        suffix += "_shoe_" + local_patch.sha(source)[:8]
+    if nikon_pro:
+        suffix += ("_ttl_" if ttl else "_shoe_") + local_patch.sha(source)[:8]
     filename = f"{original.stem}_{suffix}_{row['id']}{original.suffix}"
     return inspect_firmware(image, filename=filename)
 
@@ -270,9 +286,10 @@ def _existing(row, source, filename):
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
         return fw, "设备原版"
     if row["id"] == "x3pron":
-        for standard, linked in _N_OUTPUTS.values():
-            if digest in (standard, linked):
-                return fw, _LABELS["panel" if digest == linked else "local"] + " · 保留原热靴"
+        for ttl, outputs in ((False, _N_OUTPUTS), (True, _N_TTL_OUTPUTS)):
+            for standard, linked in outputs.values():
+                if digest in (standard, linked):
+                    return fw, _LABELS["panel" if digest == linked else "local"] + _n_label(ttl)
     # A verified download can be newer than the embedded release. Check its
     # exact target + digest receipt before consulting that unrelated bundle.
     record = _receipt(row, digest)
@@ -320,6 +337,11 @@ def _automatic_input(row, spec):
     paths = [folder / sha for sha in inputs] + [local]
     if getattr(sys, "frozen", False):
         paths.extend(Path(sys._MEIPASS) / "inputs" / sha for sha in inputs)
+        # Licensed offline deployments can accompany a signed desktop build
+        # with a digest-named sidecar, without rebuilding or modifying it.
+        exe = Path(sys.executable).resolve()
+        home = exe.parents[3] if sys.platform == "darwin" and exe.parent.name == "MacOS" else exe.parent
+        paths.extend(home / "LumaFlash-Inputs" / sha for sha in inputs)
     for path in paths:
         if path.is_file() and path.stat().st_size in inputs.values():
             raw = path.read_bytes()
@@ -337,7 +359,7 @@ def _automatic_input(row, spec):
     elif not baseline:
         urls = fw_fetcher.get_sources().get(name, {}).get("urls", [])
         if not urls:
-            raise ValueError("此硬件版本暂无可验证的公开下载源。请使用包含此版本的离线安装包。")
+            raise ValueError("此硬件版本暂无已验证的公开下载源，本机也缺少配套离线资源。请勿使用相近型号或其他主板的文件。")
         # Download to scratch space so an existing, different revision is never overwritten.
         for url in urls:
             try:
@@ -362,6 +384,9 @@ def _automatic_input(row, spec):
 def prepare(body):
     row = target(body.get("id"))
     mode = body.get("mode")
+    ttl = body.get("nativeTtl", False)
+    if type(ttl) is not bool or (ttl and (row["id"] != "x3pron" or mode not in ("local", "panel", "auto"))):
+        raise ValueError("双芯片 TTL 试用仅适用于 X3 Pro N 自动准备或本机制作。")
     panel = body.get("panel", False)
     if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("auto", "local", "online", "offline", "panel"))):
         raise ValueError("请选择 X3 Pro 及联动版的制作方式。")
@@ -381,7 +406,7 @@ def prepare(body):
         source, offline = _automatic_input(row, entry["patch"])
         if row["id"] == "x3pron":
             mode = "panel" if panel else "local"
-            fw, label = _build(row, source, panel=panel), _LABELS[mode]
+            fw, label = _build(row, source, panel=panel, ttl=ttl), _LABELS[mode]
         else:
             fw, version = _offline(row, source, panel=panel)
             label = (_LABELS["panel"] if panel else "增强固件") + " " + version
@@ -399,7 +424,7 @@ def prepare(body):
         if mode != "file":
             if row["id"] != "x3pron" and local_patch.sha(source) != devices.load(row["id"]).DEVICE["sha256"]:
                 raise ValueError("文件和所选版本不符。请选用 " + row["base"] + "。")
-            fw, label = _build(row, source, panel=mode == "panel"), _LABELS[mode]
+            fw, label = _build(row, source, panel=mode == "panel", ttl=ttl), _LABELS[mode]
         else:
             fw, label = _existing(row, source, body.get("filename", ""))
     else:
@@ -409,7 +434,7 @@ def prepare(body):
         raise ValueError("固件和所选设备的升级方式不一致，已停止。")
     fw.flash_segments(fw.protocol)
     if row["id"] == "x3pron" and mode in ("local", "panel"):
-        label += " · 保留原热靴"
+        label += _n_label(ttl)
     if row["panel"] and label != "设备原版" and not label.startswith(_LABELS["panel"]):
         label = "普通版 · " + label
     if panel or mode in _LABELS:
@@ -449,7 +474,8 @@ def practice_profile(body, selections=None):
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"] or (row["id"] == "x3pron" and fw.sha256 == _N_CURRENT)
     result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
     # A local receipt is sufficient for identification, never for emulation.
-    trusted = original or (row["id"] == "x3pron" and any(fw.sha256 in pair for pair in _N_OUTPUTS.values()))
+    trusted = original or (row["id"] == "x3pron" and any(
+        fw.sha256 in pair for outputs in (_N_OUTPUTS, _N_TTL_OUTPUTS) for pair in outputs.values()))
     if not trusted and pack_path().is_file():
         entry = _release_entry(_bundle(pack_path())[1], row)
         trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))

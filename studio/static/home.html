@@ -59,6 +59,11 @@
         </section>
 
         <section id="step2" hidden>
+          <div id="ttlChoice" hidden>
+            <label class="confirm-row"><input type="checkbox" id="nativeTtl">
+              <span>双芯片 TTL 试用（X3 Pro N）<br>勾选后会同时修改主控和热靴固件，仅通过模拟验证。保持未勾选可保留原热靴。</span>
+            </label>
+          </div>
           <div id="automatic" class="file-box" hidden>
             <h2>自动准备增强固件</h2>
             <p id="autoTip">优先使用本机资源，缺少时联网下载并校验。准备完成后可先模拟刷写，不会自动写入设备。</p>
@@ -169,7 +174,7 @@
       <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
     </template>
   </section>
-  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.7</p>
+  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.8</p>
 </main>
 <dialog id="confirm">
   <h2>确认写入这台设备？</h2>
