@@ -9,6 +9,7 @@ from unittest.mock import patch
 import common
 import dfuse
 from families import cm0_dfuse as family
+from families import xpro_pages_code
 
 from devices import load
 
@@ -114,7 +115,17 @@ class DfuInputTests(unittest.TestCase):
                     )
                     self.assertTrue(log)
                     self.assertNotEqual(patched, data)
-                    self.assertEqual(len(patched), len(data))
+                    # Four first-generation DfuSe controllers place their
+                    # C.Fn service after the original application. Check
+                    # every appended byte and both container lengths.
+                    extension = (xpro_pages_code.EEPROM
+                                 if name in ("xpron", "xpros", "xprof", "xproo") else b"")
+                    self.assertEqual(len(patched), len(data) + len(extension))
+                    unpacked = dfuse.unpack_dfu(patched, verify_crc=True)
+                    self.assertEqual(unpacked["base_addr"], family.BASE)
+                    self.assertEqual(unpacked["payload_size"], spec.payload_size + len(extension))
+                    self.assertEqual(unpacked["payload"][spec.payload_size:], extension)
+                    self.assertLessEqual(family.BASE + unpacked["payload_size"], 0x08010000)
                     self.assertTrue(dfuse.is_dfuse(patched, check_crc=True))
                     self.assertIsNone(spec.original_payload)
                     self.assertIsNone(original.original_payload)
