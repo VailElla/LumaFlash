@@ -96,6 +96,17 @@ def _sha256(data: bytes) -> str:
     return common.sha256_hex(data)
 
 
+def _trigger_project() -> tuple[str, str]:
+    """Resolve the application and its build metadata from the same project."""
+    for root in dict.fromkeys((REPO, _BUNDLE_ROOT)):
+        project = os.path.join(root, "android_trigger")
+        apk = os.path.join(project, "out", "GodoxX3FloatingTrigger-debug.apk")
+        gradle = os.path.join(project, "app", "build.gradle.kts")
+        if os.path.isfile(apk) or os.path.isfile(gradle):
+            return apk, gradle
+    return apk, gradle
+
+
 def _key_obj(key: int) -> dict:
     return {
         "hex": "0x%04X" % key,
@@ -1733,10 +1744,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/android-trigger/info":
             import hashlib as _hashlib
             import re as _re
-            apk_path = os.path.join(
-                REPO, "android_trigger", "out", "GodoxX3FloatingTrigger-debug.apk"
-            )
-            gradle_path = os.path.join(REPO, "android_trigger", "app", "build.gradle.kts")
+            apk_path, gradle_path = _trigger_project()
             app_version = "3.0.0"
             if os.path.isfile(gradle_path):
                 try:
@@ -1764,7 +1772,8 @@ class Handler(BaseHTTPRequestHandler):
                 "sha256": sha,
                 "download": "/api/android-trigger/apk",
                 "supports": [
-                    "X3 / X2T / XProII 全系共 22 款 (Type-C USB HID 亚毫秒直连手机引闪)",
+                    "X3 / X2T / XPro II 共 22 款默认启用 USB 引闪",
+                    "X1T / XPro / X3 Pro 共 16 款可选 USB 引闪。已模拟 HID，实机连接和延迟待测。",
                     "X3 Pro 全系 (BLE 蓝牙直连引闪)",
                     "Godox BLE Mesh / 智云 ZYBL / 斯丹德 SIS & Nor_Photo / 爱图仕 Amaran Mesh / 影器 INKEE 金乌",
                     "Group A-F 绑定 + 闪光同步 + 16 步编程",
@@ -1772,9 +1781,7 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         if path == "/api/android-trigger/apk":
-            apk_path = os.path.join(
-                REPO, "android_trigger", "out", "GodoxX3FloatingTrigger-debug.apk"
-            )
+            apk_path, _ = _trigger_project()
             if not os.path.isfile(apk_path):
                 raise ApiError("未找到编译好的 Android 悬浮引闪 APK", status=404)
             with open(apk_path, "rb") as fh:

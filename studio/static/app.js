@@ -164,7 +164,6 @@
         anti_replay: true,
         touch_ui: true,
         led_suite: false,
-        usb_trigger: true,
         tx_id: '0'
       },
       queue: [],
@@ -3465,7 +3464,8 @@
               ok: true, available: true, version: '3.0.0', filename: 'GodoxX3FloatingTrigger-debug.apk',
               size: 5684120, sha256: fakeSha('apk-3.0.0'), download: '/api/android-trigger/apk',
               supports: [
-                'X3 / X2T / XProII 全系 (Type-C USB HID 亚毫秒手机直连引闪)',
+                'X3 / X2T / XPro II 共 22 款默认启用 USB 引闪',
+                'X1T / XPro / X3 Pro 共 16 款可选 USB 引闪。已模拟 HID，实机连接和延迟待测。',
                 'X3 Pro 全系 (BLE 蓝牙直连引闪)',
                 'Godox BLE Mesh / 智云 ZYBL / 斯丹德 SIS & Nor_Photo',
                 'Group A-F 绑定 + 闪光同步 + 16 步编程'
@@ -4111,9 +4111,14 @@
           anti_replay: saved.unified.anti_replay !== false,
           touch_ui: saved.unified.touch_ui !== false,
           led_suite: saved.lightScope === "standalone" && saved.unified.led_suite === true,
-          usb_trigger: saved.unified.usb_trigger !== false,
           tx_id: String(saved.unified.tx_id || '0')
         };
+        // Older versions saved true even when the checkbox was never
+        // touched. Do not silently enable HID on newly supported boards.
+        if (saved.unified.usb_trigger === false ||
+            (saved.usbScope === 'per-model' && saved.unified.usb_trigger === true)) {
+          state.flasher.unified.usb_trigger = saved.unified.usb_trigger;
+        }
       }
       if (Array.isArray(saved.queue)) {
         var seen = {};
@@ -4136,6 +4141,7 @@
         autoFlash: state.flasher.autoFlash,
         lightScope: "standalone",
         lightExplicit: !!state.flasher.lightExplicit,
+        usbScope: 'per-model',
         unified: state.flasher.unified,
         queue: state.flasher.queue
       }));
@@ -4175,7 +4181,7 @@
     if (arEl) arEl.checked = u.anti_replay !== false;
     if (touchEl) touchEl.checked = u.touch_ui !== false;
     syncStandaloneLights();
-    if (usbTrigEl) usbTrigEl.checked = u.usb_trigger !== false;
+    if (usbTrigEl) usbTrigEl.value = u.usb_trigger === true ? 'on' : u.usb_trigger === false ? 'off' : 'default';
 
     var isStock = state.flasher.directKind === 'stock';
     if (keyRow) keyRow.classList.toggle('hidden', isStock);
@@ -4446,12 +4452,18 @@
       else if (secInfo.level === 'passphrase') arTag += '·口令';
       caps.push({ text: arTag, cls: secInfo.level === 'hex128' ? 'is-pwr' : '' });
     }
-    if (has.led_flash_mode && optionDefaultOf(has.led_flash_mode)) caps.push({ text: '造型灯', cls: '' });
+    var perDevice = (state.deviceOptions && state.deviceOptions[dev.id]) || {};
+    if (has.led_flash_mode && (typeof perDevice.led_flash_mode === 'boolean'
+        ? perDevice.led_flash_mode : optionDefaultOf(has.led_flash_mode))) {
+      caps.push({ text: '造型灯', cls: '' });
+    }
     if (has.led_mgr && u.led_suite === true) {
       caps.push({ text: '独立常亮灯', cls: '' });
     }
-    if (has.usb_trigger && u.usb_trigger !== false) {
-      caps.push({ text: 'USB触发', cls: '' });
+    if (has.usb_trigger) {
+      var usb = typeof perDevice.usb_trigger === 'boolean' ? perDevice.usb_trigger
+        : typeof u.usb_trigger === 'boolean' ? u.usb_trigger : optionDefaultOf(has.usb_trigger);
+      if (usb) caps.push({ text: 'USB 引闪', cls: '' });
     }
     return caps;
   }
@@ -4799,7 +4811,7 @@
       ['fl-cfg-ar', 'anti_replay', 'bool'],
       ['fl-cfg-touch', 'touch_ui', 'bool'],
       ['fl-cfg-led', 'led_suite', 'bool'],
-      ['fl-cfg-usbtrig', 'usb_trigger', 'bool']
+      ['fl-cfg-usbtrig', 'usb_trigger', 'optional']
     ];
     unifiedBindings.forEach(function (item) {
       var el = $(item[0]);
@@ -4810,7 +4822,12 @@
           return;
         }
         if (item[1] === 'led_suite') state.flasher.lightExplicit = true;
-        state.flasher.unified[item[1]] = item[2] === 'bool' ? !!el.checked : String(el.value || '');
+        if (item[2] === 'optional') {
+          if (el.value === 'on' || el.value === 'off') state.flasher.unified[item[1]] = el.value === 'on';
+          else delete state.flasher.unified[item[1]];
+        } else {
+          state.flasher.unified[item[1]] = item[2] === 'bool' ? !!el.checked : String(el.value || '');
+        }
         saveFlasherPrefs();
         syncFlasherUnifiedDOM();
         if (item[1] === 'led_suite') renderDeviceOptions();

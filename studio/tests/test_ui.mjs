@@ -463,6 +463,16 @@ async function main() {
   check('一次只显示当前步骤', step2Shown);
 
   if (opts.all) {
+    const usbDefaults = await evalJs(`(() => {
+      const options = [...document.querySelectorAll('[data-opt-id="usb_trigger"]')];
+      const defaultOn = options.filter(x => x.checked).map(x => x.getAttribute('data-opt-dev'));
+      const optional = options.filter(x => !x.checked).map(x => x.getAttribute('data-opt-dev'));
+      return document.querySelector('#fl-cfg-usbtrig')?.value === 'default'
+        && defaultOn.length === 22 && optional.length === 16
+        && defaultOn.every(id => /^(x2t|xpro2|x3[cfslno]$)/.test(id))
+        && optional.every(id => /^(x1t|xpro[cfnsop]$|x3pro)/.test(id));
+    })()`);
+    check('批量直刷按机型默认，22 款默认启用和 16 款选配 USB 引闪', usbDefaults);
     const catalog = await evalJs(`(() => {
       function checkToggle(id, key, before, after) {
         const box = document.querySelector('[data-opt-dev="' + id + '"][data-opt-id="' + key + '"]');
@@ -553,6 +563,7 @@ async function main() {
       links: nodes.map(n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href') || '')),
     };
   })()`);
+  if (opts.all) check('全选时逐台生成文件', resultInfo.count === selected, resultInfo.count + '/' + selected);
   check('结果卡片包含文件名/描述', /keyD798|\.bin|固件/i.test(resultInfo.text), (resultInfo.text || '').slice(0, 200));
 
   // 固件卡片默认缩略，sha256 等详情在展开后显示

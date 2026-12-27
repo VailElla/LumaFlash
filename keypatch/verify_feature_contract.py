@@ -53,6 +53,24 @@ class CatalogTest(unittest.TestCase):
             cap = catalog.capabilities(lookalike)
             self.assertFalse(any(cap[k] for k in ("registered", "transmitter", "receiver", "ttl_menu", "touch")))
 
+    def test_direct_queue_usb_defaults(self):
+        from flasher.auto_match import map_unified_options
+
+        self.assertEqual(catalog.USB_OPTIONAL, catalog.X1T | catalog.XPRO | catalog.X3_PRO)
+        self.assertEqual(catalog.USB_TRIGGER, catalog.TRIGGERS)
+        for d, info in self.targets.items():
+            for selected in (None, False, True):
+                with self.subTest(device=d, choice=selected):
+                    req = {"led_suite": False}
+                    if selected is not None:
+                        req["usb_trigger"] = selected
+                    mapped = map_unified_options(info, req)
+                    self.assertEqual("usb_trigger" in mapped, d in catalog.TRIGGERS and selected is not None)
+                    normalized = common.normalize_options(info, mapped)
+                    enabled = d in catalog.TRIGGERS and (selected if selected is not None else d in catalog.USB_DEFAULT)
+                    self.assertEqual(normalized.get("usb_trigger", False), enabled)
+                    self.assertEqual(config.project(info, mapped)["capabilities"]["usb_trigger"], enabled)
+
     def test_menu_dependencies_and_aliases(self):
         # These roles come from the independent radio replay fixtures. A receiver
         # bridge having a codec does not prove that it exposes a preference.
