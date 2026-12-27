@@ -63,7 +63,10 @@ class Shooting(unittest.TestCase):
                 self.assertFalse(frames(n, "contact_fire", closed=False))
                 self.assertFalse(n.meter.last)
                 n.configure({"single_contact": False})
-                self.assertEqual(frames(n, "shutter_fire"), ["d5190000"])
+                digital = (["a90ab101", "a90bb101", "a90cb101", "a950b300", "a90abc28",
+                            "a90bbc28", "a90cbc28", "a950b402", "d5190000"]
+                           if d == "it32_wz" else ["d5190000"])
+                self.assertEqual(frames(n, "shutter_fire"), digital)
                 with self.assertRaises(ValueError):
                     act(n, "contact_fire")
 
@@ -431,9 +434,31 @@ class Shooting(unittest.TestCase):
                     ],
                 )
                 self.assertFalse(n.meter.last)
-                self.assertEqual(
-                    frames(n, "hss_fire")[-3:], ["a950b301", "a950b402", "d5190000"]
-                )
+                high = frames(n, "hss_fire")
+                if d == "it32_wz":
+                    self.assertEqual(high, ["a90ab100", "a90bb101", "a950b301",
+                                            "a90bbcff", "a950b402", "d5190000"])
+                else:
+                    self.assertEqual(high[-3:], ["a950b301", "a950b402", "d5190000"])
+
+    def test_wz_recorded_standard(self):
+        n = transmit("it32_wz", ttl_protocol="standard", mount="S", shoot_mode="ONE",
+                     selected_groups=["A"], groups_state={"A": {"mode": "TTL", "ttl_comp": "1"}})
+        final = {"meter_ev": {"A": -3}, "fec_included": ["A"]}
+        for params in ({}, {"meter_ev": {"A": -3}}, {"fec_included": ["A"]},
+                       {**final, "fec_included": ["B"]}, {**final, "b9": {"A": True}},
+                       {**final, "b9": {"A": 256}}):
+            with self.assertRaises(ValueError):
+                frames(n, "shutter_fire", **{"b9": {"A": 67}, **params})
+            self.assertIsNone(n.meter.pending)
+            self.assertFalse(n.meter.last)
+            self.assertEqual(n.tx_count, 0)
+        for level in (67, 152):
+            self.assertEqual(frames(n, "shutter_fire", b9={"A": level}, **final),
+                             ["a90ab100", "a950b300", f"a90ab9{level:02x}", "a950b402", "d5190000"])
+            target = n.meter.last["A"].command
+            self.assertEqual((target.ev, target.standard_byte, target.compensation), (-3, level, 1))
+            self.assertTrue(target.included)
 
     def test_rx_order_and_owner(self):
         from studio.sim import protocol
@@ -580,7 +605,8 @@ class Shooting(unittest.TestCase):
                 n.configure({"shoot_mode": "ALL"})
                 expected = ["a90ab101", "a90abc32", "a90bbcff", "d5190000"]
                 if d == "it32_wz":
-                    expected = ["a950b300", *expected[:-1], "a950b200", "a950b402", "d5190000"]
+                    expected = ["a950b300", "a90ab101", "a90abc32", "a90bb101", "a90bbcff",
+                                "a950b200", "a950b402", "d5190000"]
                 self.assertEqual(
                     frames(n, "shutter_fire"),
                     expected,
@@ -588,7 +614,10 @@ class Shooting(unittest.TestCase):
                 n.configure({"shoot_mode": "ONE"})
                 with self.assertRaises(ValueError):
                     act(n, "app_fire")
-                self.assertEqual(frames(n, "shutter_fire"), ["d5190000"])
+                one = (["a90ab101", "a90bb101", "a950b300", "a90abc32", "a950b402", "d5190000"]
+                       if d == "it32_wz" else ["d5190000"])
+                for _ in range(2):
+                    self.assertEqual(frames(n, "shutter_fire"), one)
 
 
 if __name__ == "__main__":

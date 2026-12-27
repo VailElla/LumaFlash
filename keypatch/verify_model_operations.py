@@ -11,6 +11,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import devices
@@ -76,6 +78,12 @@ class Operations(unittest.TestCase):
             ):
                 result = self.studio.node_action("master", action, params)
                 actual = result["frames"]
+                if did == "it32_wz" and action == "shutter_fire":
+                    if level == 30:
+                        frames = ["A950B300", "A90AB101", "A90ABC1E", "A90BB101", "A90BBCFF",
+                                  "A950B200", "A950B402", "D5190000"]
+                    else:
+                        frames = ["A90AB101", "A90BB101", "A950B300", "A90ABC64", "A950B402", "D5190000"]
                 self.assertEqual([f["payload_hex"] for f in actual], frames, (did, action))
                 self.assertTrue(all(f["sync"] == node["sync_word"] for f in actual))
                 if did in X3:
@@ -86,6 +94,31 @@ class Operations(unittest.TestCase):
                     self.studio.update_node_config("master", {"shoot_mode": "ONE"})
         finally:
             self.studio.remove_node("master")
+
+    @staticmethod
+    def relay_pins(path):
+        """Supply the GPIO and down-counter reached by WZ main preparation."""
+        u = path.cpu
+        writes = []
+        if path.device not in ("x1rc", "x1rn", "xr"):
+            return writes
+        if path.device == "xr":
+            pins = 0x40010C10
+            u.mem_map(0x40010000, 8192)
+            u.mem_map(0xE000E000, 4096)
+            u.mem_write(0x20000008, (1).to_bytes(4, "little"))
+
+            def clock(cpu, _, addr, *args):
+                current = int.from_bytes(cpu.mem_read(addr, 4), "little")
+                cpu.mem_write(addr, ((current - 1) & 0xFFFFFF).to_bytes(4, "little"))
+
+            u.hook_add(UC_HOOK_MEM_READ, clock, begin=0xE000E018, end=0xE000E018)
+        else:
+            pins = 0x50000418
+            u.mem_map(0x50000000, 4096)
+        u.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, t, addr, size, value, _: writes.append((addr, value)),
+                   begin=pins, end=pins + 16)
+        return writes
 
     def test_edit_to_native_slots(self):
         # Keep each receiver alive across controller changes to expose stale
@@ -104,10 +137,18 @@ class Operations(unittest.TestCase):
             handlers = list(paths(rx, image))
             self.assertTrue(handlers, rx)
             for path in handlers:
+                pins = self.relay_pins(path)
                 for tx, steps in edits.items():
                     for frames, level in steps:
                         for args in frames:
-                            path.send(*args)
+                            # Keep the actual GPIO program and delay loops.
+                            # X1R-N alone counts down 10,000 iterations.
+                            timed = args[1] == 0xB4 and rx in ("x1rc", "x1rn", "xr", "x1rc_g1")
+                            pins.clear()
+                            path.send(*args, budget=250_000 if timed else None)
+                            if timed and rx != "x1rc_g1":
+                                count = {"x1rc": 8, "x1rn": 2, "xr": 46}[rx]
+                                self.assertEqual(len(pins), count, (tx, rx, args))
                         context = (tx, rx, hex(path.entry), frames)
                         self.assertEqual(path.read(path.power), expected(rx, level), context)
                         if path.mute is not None:
@@ -265,7 +306,9 @@ class Operations(unittest.TestCase):
                 body[:0] = [marker, "a950e13d"]
             else:
                 body.insert(2 if tx in catalog.DOT else 1, marker)
-            self.assertEqual([f.hex() for f in frames], ["a90ab100", *body], tx)
+            expected = (["a950b300", "a90ab100", "a950b200", *body[1:]]
+                        if tx == "it32_wz" else ["a90ab100", *body])
+            self.assertEqual([f.hex() for f in frames], expected, tx)
             yield 0, frames[:-2], 160
         finally:
             self.studio.remove_node("master")

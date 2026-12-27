@@ -140,10 +140,17 @@ class Followup(unittest.TestCase):
                         once = act("master", "shutter_fire")
                         self.assertIn("A90ABC50", payloads(once))
                         self.assertEqual(once["nodes"][1]["power"], "1/256")
-                        self.assertEqual(payloads(act("master", "shutter_fire")), ["D5190000"])
+                        again = act("master", "shutter_fire")
+                        if did == "it32_wz":
+                            self.assertEqual(payloads(again), ["A90AB101", "A90BB101", "A950B300",
+                                                              "A90ABC50", "A950B402", "D5190000"])
+                            self.assertEqual(again["nodes"][1]["flash_count"], once["nodes"][1]["flash_count"] + 1)
+                        else:
+                            self.assertEqual(payloads(again), ["D5190000"])
                     dial = did in c.X2T | c.XPRO_II
                     self.note(did, "A07", "固件发包" if dial else "协议操作" if enabled else "限制回放",
-                              ("外灯 1/8192，收窄后 ONE 仅刷新一次" if enabled else
+                              ("外灯 1/8192，收窄后 ONE 每次准备发送启用组功率" if did == "it32_wz" else
+                               "外灯 1/8192，收窄后 ONE 仅刷新一次" if enabled else
                                "拒绝越界，保留组表，改用 1/1024") + "，普通和高速均只释放一次",
                               "verify_external_limits" if dial else "verify_manual_receive",
                               "拨轮值和快门之间的整机调度、实际能量" if dial else "主控面板与灯端实际能量")

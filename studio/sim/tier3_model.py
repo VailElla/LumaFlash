@@ -321,6 +321,7 @@ class BaseSimNode:
         self.light_draft = None
         self.light_requests = {}
         self.panel_lamp_bank = 6 if self.device_id in catalog.X2T else 5
+        self.panel_module_connected = False
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
@@ -429,7 +430,7 @@ class BaseSimNode:
         if (self.device_id in catalog.BUTTON_MODULE and panel_lights.available(self)
                 and "shutter_fire" in actions):
             actions.append("module_lamp")
-        if channel_scan.available(self):
+        if "shutter_fire" in actions and channel_scan.available(self):
             actions.append("channel_scan")
         disabled = set()
         if self.firmware_mode != "patched" or not radio.get("ar_selectable"):
@@ -455,7 +456,7 @@ class BaseSimNode:
     def _check_radio_action(self, action, params):
         if action in ("toggle_key", "touch_key_mode", "long_press_wheel", "toggle_anti_replay",
                       "set_anti_replay", "set_tx_id", "advance_ar_counter", "clear_atk_alarm"):
-            if self.firmware_mode == "patched" and not self._radio_actions([action]):
+            if self.firmware_mode == "patched" and action not in self._radio_actions([action]):
                 raise ValueError("当前版本不支持此无线操作")
             if any(type(params[k]) is not bool for k in ("enabled", "anti_replay") if k in params):
                 raise ValueError("无线开关必须使用布尔值")
@@ -1450,6 +1451,7 @@ class BaseSimNode:
                 result.update({"atk_alarm": self.atk_alarm, "atk_count": self.atk_count})
             elif act in ("reboot_node", "power_cycle"):
                 self.light_draft = None
+                self.panel_module_connected = False
                 if self.profile["identity"]["matched"]:
                     record = self._radio_choices().record(self.profile["identity"])
                     self._edit_radio(self._radio_defaults(), {"radio_record": record})
@@ -2012,6 +2014,7 @@ class BaseSimNode:
                 result["payload_hex"] = payload.hex().upper()
             elif act == "reset":
                 self.light_draft = None
+                self.panel_module_connected = False
                 self.light_requests = {}
                 self.meter.clear()
                 self.rx_window.clear()

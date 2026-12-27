@@ -36,7 +36,9 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 
 ### 面板按键与外部模块
 
-一代 XPro、XPro II 和 X2T 可在 Studio 发射模式用 `toggle_modeling` 回放面板总开关。打开总开关后，XPro 两代还可指定单组。X2T 的普通按键只回放总开关。X2T 和 XPro II 另有 `module_lamp`，按已确认的模块串口字段执行，未模拟手机与模块配对。
+一代 XPro、XPro II 和 X2T 可在 Studio 发射模式用 `toggle_modeling` 回放面板总开关。打开总开关后，XPro 两代还可指定单组。X2T 和 XPro II 另有 `module_lamp`，按已确认的模块串口字段执行，未模拟手机与模块配对。
+
+模块命令成功后，后续按键按已连接状态回放。用 `toggle_modeling` 的布尔参数 `module_connected` 指定按键时的连接状态，重启后按断开处理。X2T 断开时按键只发总开关，连接时打开总开关还会重发各组状态，包括明确关闭的组。
 
 下例先在总关时编辑 A 组，再打开总开关，最后切到比例模式。对应 A1、A0 和 A1。手动模式接受一个字节，亮度限于 10–100。指定 `OFF` 可单独关闭一组。总关时可以先修改 `bank`，X2T 提供 3、6 和 16 组，XPro 两代提供 5 和 16 组。
 

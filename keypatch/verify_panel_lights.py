@@ -160,6 +160,38 @@ class Keys(unittest.TestCase):
                     master(False)
                     master(True)
 
+    def test_panel_after_module(self):
+        for did in BUTTON:
+            for bank in ((3, 6, 16) if did in c.X2T else (5, 16)):
+                with self.subTest(tx=did, bank=bank):
+                    self.start(did)
+                    m = fixture(did, bank, True)
+
+                    def press(connected=None):
+                        args = dict(bank=bank)
+                        if connected is not None:
+                            m.set(m.link, 2 if connected else 0)
+                            args["module_connected"] = connected
+                        packets = key(m, MASTER)
+                        self.compare("toggle_modeling", args, packets)
+                        return packets
+
+                    m.group(10, 35, 2, power=50)
+                    self.compare("module_lamp", dict(group="A", bank=bank, mode="FREE", dim=35), poll(m))
+                    self.assertIn(bytes.fromhex("a90ad123"), press())
+                    self.assertEqual(press(), [OFF])
+                    detached = press(False)
+                    if did in c.X2T:
+                        self.assertEqual(detached, [ON])
+                    else:
+                        self.assertIn(bytes.fromhex("a90ad123"), detached)
+                    self.assertEqual(press(), [OFF])
+                    self.assertIn(bytes.fromhex("a90ad123"), press(True))
+                    self.assertEqual(press(), [OFF])
+                    m.group(10, 35, 0, power=50)
+                    self.compare("module_lamp", dict(group="A", bank=bank, mode="OFF"), poll(m))
+                    self.assertEqual(DARK in press(), did in c.X2T)
+
     def test_program_frames_are_not_a_lamp_edit(self):
         for did in BUTTON:
             with self.subTest(tx=did):

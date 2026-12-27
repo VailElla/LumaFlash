@@ -125,8 +125,18 @@ class Rotation:
                 continue
             self.masters[0].configure({"shoot_mode": mode})
             out, frames = self.send(0, "app_fire" if mode == "APP" else "shutter_fire")
-            assert set(frames) == {"d5190000"} and b.flash_count == hits + 1
-            assert protocol.format_power(a.power_tenths) == "1/8"
+            if self.d == "it32_wz":
+                # S sends the modes before preparation in ONE. Only A is
+                # active here, so B keeps the previous controller's level.
+                assert frames == ["a90ab101", "a90bb101", "a950b300", "a90abc32",
+                                  "a950b402", "d5190000"], frames
+                assert protocol.format_power(a.power_tenths) == "1/32"
+                assert protocol.format_power(b.power_tenths) == "1/2"
+                assert a.flash_count == 5
+            else:
+                assert set(frames) == {"d5190000"}
+                assert protocol.format_power(a.power_tenths) == "1/8"
+            assert b.flash_count == hits + 1, (self.d, frames, b.last_event)
             hits += 1
 
     def ttl(self):

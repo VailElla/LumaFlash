@@ -435,6 +435,28 @@ class Controls(unittest.TestCase):
                         self.assertEqual(second.payloads(out), frames)
                     self.assertEqual(second.payloads(module(group="0", mode="FREE", dim=77)),
                                      ["A900D301", "A900D600", "A900D14D"])
+                    self.assertEqual(second.payloads(key()), ["D5880000"])
+                    with self.assertRaises(SimError):
+                        key(module_connected=1)
+                    with self.assertRaises(SimError):
+                        module(enabled=True, module_connected=False)
+                    linked = key()
+                    self.assertTrue(linked["action_result"]["module_connected"])
+                    self.assertIn("A900D14D", second.payloads(linked))
+                    self.assertIn("A90AD300", second.payloads(linked))
+                    self.assertFalse(linked["nodes"][1]["modeling_lamp"])
+                    key()
+                    detached = key(module_connected=False)
+                    self.assertFalse(detached["action_result"]["module_connected"])
+                    if did in c.X2T:
+                        self.assertEqual(second.payloads(detached), ["D5890000"])
+                    else:
+                        self.assertIn("A900D14D", second.payloads(detached))
+                    key()
+                    self.assertIn("A900D14D", second.payloads(key(module_connected=True)))
+                    key()
+                    act("master", "reboot_node")
+                    self.assertFalse(key()["action_result"]["module_connected"])
                     for g in tx["groups_state"]:
                         before = tx["groups_state"][g]
                         after = out["node"]["groups_state"][g]

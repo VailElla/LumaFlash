@@ -33,18 +33,19 @@ def _row_frames(did, group, new, old=None):
     return frames
 
 
-def _master(node, groups, module, enabled):
+def _master(node, groups, module, enabled, connected):
     if node.modeling_lamp == enabled:
         return []
     node._set_local_lamp(enabled)
     node._sync_led_live_dim()
     frames = [wire.encode_short_frame(wire.CMD_MODEL_ON if enabled else wire.CMD_MODEL_OFF)]
-    if not enabled or (not module and node.device_id in catalog.X2T):
+    x2 = node.device_id in catalog.X2T
+    if not enabled or (x2 and not connected):
         return frames
     rows = node.groups_state
-    # A second press on the panel with no enabled rows lights the bank.
-    # Module commands preserve an explicitly dark bank.
-    if not module and not any(rows[g]["modeling"] for g in groups):
+    # XPro keys light an empty bank. An X2T key with a connected
+    # module replays its rows even when all of them are disabled.
+    if not module and not x2 and not any(rows[g]["modeling"] for g in groups):
         for g in groups:
             rows[g]["modeling"] = True
     if node.device_id == "xpro2l":
@@ -88,6 +89,11 @@ def dispatch(node, action, params):
     if node.meter.pending is not None:
         raise ValueError("拍摄准备中不能发送造型灯设置")
     p = {k: v for k, v in params.items() if k not in ("action", "cmd")}
+    connected = module or node.panel_module_connected
+    if "module_connected" in p:
+        if module or node.device_id not in catalog.BUTTON_MODULE or type(p["module_connected"]) is not bool:
+            raise ValueError("仅带模块的面板按键可指定布尔连接状态")
+        connected = p.pop("module_connected")
     bank = p.pop("bank", node.panel_lamp_bank)
     choices = (3, 6, 16) if node.device_id in catalog.X2T else (5, 16)
     if type(bank) is not int or bank not in choices:
@@ -103,13 +109,14 @@ def dispatch(node, action, params):
         if p.keys() - {"enabled"} or type(enabled) is not bool:
             raise ValueError("造型灯开关只接受布尔值")
     if group == "ALL":
-        packets = _master(node, groups, module, enabled)
+        packets = _master(node, groups, module, enabled, connected)
     else:
         packets = _edit(node, group, module, p)
     node.panel_lamp_bank = bank
+    node.panel_module_connected = connected
     frames = []
     for payload in packets:
         frames.extend(node.build_tx_burst(payload, kind="short" if payload[0] == 0xD5 else "prop"))
     node.tx_count += len(frames)
-    return dict(group=group, bank=bank, modeling_lamp=node.modeling_lamp,
+    return dict(group=group, bank=bank, module_connected=connected, modeling_lamp=node.modeling_lamp,
                 led_live_dim=node.led_live_dim, frames_emitted=len(frames)), frames

@@ -156,7 +156,8 @@ class Workflows(unittest.TestCase):
                     accepted = [f for f in out["frames"] if f["deliveries"][0]["status"] == "accepted"]
                     expected = ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"]
                     if tx == "it32_wz":
-                        expected = ["A950B300", *expected[:-1], "A950B200", "A950B402", "D5190000"]
+                        expected = ["A950B300", "A90AB101", "A90ABC1E", "A90BB101", "A90BBCFF",
+                                    "A950B200", "A950B402", "D5190000"]
                     self.assertEqual([f["plaintext_hex"] for f in accepted], expected)
                     if full:
                         self.assertEqual(len(out["frames"]), len(expected))
@@ -410,9 +411,19 @@ class Workflows(unittest.TestCase):
                             self.assertEqual(out["node"]["power"], master["power"])
                         if event == "all_power_step":
                             self.assertEqual(out["action_result"]["updated_groups"], ["A"])
-                        lamp = self.shoot(**({"meter_ev": {"A": -2}} if mode == "TTL" else {}))
+                        readings = {"meter_ev": {"A": -2}} if mode == "TTL" else {}
+                        if tx == "it32_wz" and mode == "TTL":
+                            # Standard EV alone cannot supply a native B9
+                            # on this board. An empty bracket stays dark.
+                            self.assertEqual(self.shoot(**readings)["flash_count"], count - 1)
+                            readings.update(b9={"A": 67}, fec_included=["A"])
+                        lamp = self.shoot(**readings)
                         self.assertEqual((lamp["mode"], lamp["power"], lamp["flash_count"]),
                                          (mode, power, count), event)
+                        if tx == "it32_wz" and mode == "TTL":
+                            sample = lamp["last_measurement"]
+                            self.assertEqual((sample["source"], sample["value"], sample["applied_fec"]),
+                                             ("B9", 67, 0))
                     if tx in catalog.DUAL:
                         self.studio.update_node_config("master", {"wireless_mode": "RX"})
                         for action in ("set_group_mode", "set_group_power", "all_power_step", "sync_all_groups"):

@@ -7,6 +7,7 @@ The WZ broadcast test starts at the digital shoe and uses the real release.
 from __future__ import annotations
 
 import unittest
+from itertools import product
 
 import feature_catalog as c
 from devices import load
@@ -18,6 +19,7 @@ from verify_lamp_master import LampRadio
 from verify_manual_receive import paths
 from verify_panel_ui import F, R, R0, SP, _image, _original, _Panel
 from verify_segment_shoe import RADIO, native
+from verify_shooting import frames as studio_frames, transmit
 from verify_speedlite_groups import engine, family
 from verify_studio_cct import modeling_paths
 from verify_x1t_avr import Bench as AvrTrigger
@@ -165,6 +167,48 @@ class Transmit(unittest.TestCase):
                             rx.send(*tx.packet(80, 0xB2, 105)[1:])
                             checked(rx, 105)
                             self.assertEqual(rx.read(rx.power), before)
+
+    def test_wz_digital_groups(self):
+        """Replay native readings and compare the entire Studio group train."""
+        did = "it32_wz"
+        image = _image(did)
+        for slot, profile in enumerate((2, 5, 4, 1, 3, 7, 1)):
+            keys = list("ABCD" if profile == 1 else "ABC")
+            identity = [f"a950c0{profile:02x}"]
+            if profile in (1, 2):
+                identity.append("a950b600")
+            for a, b, high, full, linear in product((0, 1), (0, 1, 2), (0, 1), (0, 1), (0, 1)):
+                with self.subTest(slot=slot, a=a, b=b, high=high, full=full, linear=linear):
+                    camera = Camera(did, image, slot)
+                    camera.configure(a, b, linear, high)
+                    put(camera.u, camera.all, full)
+                    put(camera.u, R + 0x9F7, 105)
+                    shot = camera.shutter(high, "late")
+                    self.assertEqual(shot["dispatch"], 1)
+                    raw = shot["frames"]
+                    # Identification and the fast strobe are native-only.
+                    self.assertEqual([f for f in raw if f[4:6] in ("c0", "b6")], identity)
+                    self.assertEqual(raw[-1], "d5" if high and slot in (0, 1, 2, 5) else "d519")
+                    group_frames = [f for f in raw[:-1] if f not in identity]
+                    values = {}
+                    for frame in group_frames:
+                        _, address, command, value = bytes.fromhex(frame)
+                        if command in (0xB9, 0xE5):
+                            values.setdefault(f"{command:02x}", {})[keys[address - 10]] = value
+                    rows = {k: {"mode": "OFF"} for k in keys}
+                    rows["A"] = {"mode": ("TTL", "M")[a], "power": "1/8"}
+                    rows["B"] = {"mode": ("TTL", "M", "OFF")[b], "power": "1/32-0.4"}
+                    if not linear and "b9" in values:
+                        # EV is supplied independently. Check byte replay,
+                        # not a conversion from this camera's B9 to EV.
+                        values["meter_ev"] = {g: -3 for g in values["b9"]}
+                        values["fec_included"] = list(values["b9"])
+                    node = transmit(did, ttl_protocol="linear" if linear else "standard",
+                                    mount=camera.mount_label.upper(),
+                                    selected_groups=keys, groups_state=rows, zoom_mm=105,
+                                    shoot_mode="ALL" if full else "ONE")
+                    action = "hss_fire" if high else "shutter_fire"
+                    self.assertEqual(studio_frames(node, action, **values), [*group_frames, "d5190000"])
 
     def test_wz_shoe_broadcast(self):
         did = "it32_wz"
