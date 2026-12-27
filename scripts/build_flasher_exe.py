@@ -24,6 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
+DESKTOP_VERSION = "2026.12.27.4"
 
 
 def _draw_icon_image(sz: int):
@@ -280,8 +281,8 @@ def main() -> int:
         app_path = DIST_DIR / f"{EXE_NAME}.app"
         arch = platform.machine().lower()
         if app_path.is_dir():
-            # Identify the bundled package in Finder even when the app is offline.
-            version = PACK.removeprefix("LumaFlash-").removesuffix(".zip")
+            # Desktop and firmware package releases can advance independently.
+            version = DESKTOP_VERSION
             parts = [str(int(n)) for n in version.split(".")]
             plist = app_path / "Contents" / "Info.plist"
             metadata = plistlib.loads(plist.read_bytes())
