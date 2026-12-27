@@ -28,8 +28,8 @@ from flasher.usb_transport import DeviceInfo
 
 # Only the publicly distributed change package can be bundled with the app.
 # This is its published file digest, not a digest of a device image.
-PACK = "LumaFlash-2026.12.27.2.zip"
-PACK_SHA = "55a10c8aad9fef2efa4b5a4b68cf0969c76a2bb3d53e0fa50563f57dbc5b215c"
+PACK = "LumaFlash-2026.12.27.3.zip"
+PACK_SHA = "82645a9ff35111cdf159e2220339f6b896ac9235c2c5f76385f8d27737543cbc"
 PROFILE = 0x6B21  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()

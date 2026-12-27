@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val CHANGE_PACK = "LumaFlash-2026.12.27.2.zip"
+        private const val CHANGE_PACK = "LumaFlash-2026.12.27.3.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
         private const val COLOR_BG = 0xFF0B1018.toInt()

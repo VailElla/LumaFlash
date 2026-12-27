@@ -9,7 +9,7 @@ LumaFlash permet de compiler et de vérifier les micrologiciels des flashs, déc
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Télécharger les applications**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.2) · [Mises à jour du micrologiciel](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Télécharger les applications**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Mises à jour du micrologiciel](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## Choisir une image
 
