@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1)
 
 这是独立的 Android USB OTG 刷写应用，支持在手机上下载、校验固件和刷写 G1、G2、G3 设备。最低系统为 Android 8.0（API 26）。没有 USB Host 的设备仍可导入固件和演练进度。
 
@@ -11,6 +11,8 @@
 从首页切换到 **模拟引闪**，可练习同组试闪、频道是否一致和功率调节。该页面不会申请设备权限或操作真机。
 
 **X3 Pro** 用户可点 **联网选择设备** 或 **用随附更新包制作**，选定机身和卡口，再点 **LumaSync 联动试用版**。也可导入支持该选项的公开 ZIP。选择对应的设备文件，制作后核对版本名称，再模拟刷写。找不到选项时请更新应用和更新包。普通版不发送面板操作。请用 LumaSync 连接引闪器和灯具。实体设备间的通信与出光仍待验证。[查看五版操作步骤](../docs/X3PRO-LUMASYNC.md)
+
+**X3 Pro N** 的本版变更包只适配已登记的 1,939,048 字节 V1.14 输入，普通版和联动版均会修改热靴固件。需要保留热靴时，请使用桌面向导一键准备或本机制作，保持「双芯片 TTL 试用」关闭。
 
 ## 联网选择设备
 

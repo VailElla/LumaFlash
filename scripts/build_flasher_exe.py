@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.28"
+DESKTOP_VERSION = "2026.12.28.1"
 
 
 def _draw_icon_image(sz: int):
@@ -305,7 +305,8 @@ def main() -> int:
             metadata = plistlib.loads(plist.read_bytes())
             metadata["CFBundleShortVersionString"] = ".".join(parts[:3])
             metadata["LSMinimumSystemVersion"] = "11.3"
-            metadata["CFBundleVersion"] = parts[-1]
+            # Keep the day when adding a same-day revision, e.g. 28 becomes 28.1.
+            metadata["CFBundleVersion"] = ".".join(parts[2:])
             metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version
             plist.write_bytes(plistlib.dumps(metadata))
             if shutil.which("codesign"):
