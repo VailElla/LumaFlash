@@ -663,7 +663,7 @@ def workflow_evidence(did):
     if did in catalog.TX:
         scenarios.extend(("主控", "组编辑", "机位", "单触点", "TCM"))
         native.extend(("快门发包", "机位"))
-        observed.append("发包至AD200ProII门控")
+        observed.extend(("发包至AD200ProII门控", "测光至iT30Pro及WZ门控"))
         partial.update(("A01", "A03", "A05", "A14", "B01", "B02", "B07", "B13"))
     if did in catalog.RX:
         scenarios.append("转接" if did in catalog.RELAY else "测光接收")
@@ -713,11 +713,12 @@ def workflow_evidence(did):
         native.append("休眠唤醒")
         partial.add("C14")
     if did in catalog.IT30 | {"it32_wz", "ad200proii_mask"}:
-        native.append("手动普通及高速")
+        native.extend(("手动普通及高速", "测光主闪"))
         observed.append("本机GPIO与定时器")
         partial.add("A09")
+    if did in catalog.IT30 | {"it32_wz"}:
+        observed.append("线性测光表索引")
     if did == "ad200proii_mask":
-        native.append("测光主闪")
         partial.update(("A08", "A10"))
     if did == "p2400":
         native.append("双路预算")

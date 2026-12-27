@@ -11,10 +11,12 @@ import struct
 import unittest
 
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
 
 from devices import load
-from verify_direct_ev import _prop
+from families import speedlite_direct
+from verify_direct_ev import _arm, _prop
+from verify_hss import _original
 from verify_manual_drive import Drive, END, LOCAL, _literal
 from verify_panel_ui import _image
 
@@ -86,15 +88,86 @@ class Output(Drive):
             raise AssertionError((self.device, "incomplete release", hex(self.entry)))
         return list(self.events)
 
+    def check_gate(self, test, events, high, target):
+        test.assertGreater(target, 0)
+        gate = 1 if self.wz else 2
+        on, off = (GPIO, gate), (GPIO, gate << 16)
+        # WZ can wait 42 us before raising the gate.
+        if self.wz and events[:1] == [(TICK, 42 * 168)]:
+            events = events[1:]
+        if high:
+            compare = COMPARE_A if self.wz else COMPARE_B
+            expected = [on, off] * 4 + [(compare, target), (TIMER, 1)]
+            expected += [(TICK, 119 * 168), (compare, target)] * 80
+            expected += [(compare, 0), (TIMER, 0), off, off]
+        else:
+            expected = [on, (TICK, 168 * target), off]
+        test.assertEqual(events, expected)
+        test.assertEqual(self.fire(), [], "duplicate release")
+
+
+class LinearOutput(Output):
+    """Read the unmodified TTL tables independently of the running image."""
+
+    def __init__(self, device):
+        super().__init__(device, _image(device))
+        source = _original(device)
+        base = load(device).DEVICE["base"]
+        _, self.energy, self.profile, _ = _arm(device, source)
+        self.indices = []
+        self.tables_ttl = []
+
+        def observe(cpu, _pc, _size, high):
+            self.indices.append((high, cpu.reg_read(UC_ARM_REG_R0)))
+
+        for high, (_, scale) in enumerate(speedlite_direct.SITES[device]):
+            # At scale + 20 the native routine has the selected index in r0.
+            # The normal table includes 101 words per head. Use bank 0 and
+            # the nominal ADC reading so no voltage correction is needed.
+            site = 0x08000000 + scale + 20
+            offset = 2 if high else (12 if self.wz else 8)
+            ptr = _literal(source, base, site + offset)
+            self.tables_ttl.append(struct.unpack_from("<101H", source, ptr - base))
+            self.rx.hook_add(UC_HOOK_CODE, observe, high, begin=site, end=site)
+
+    def check_shot(self, test, high, packets):
+        self.indices.clear()
+        self.events.clear()
+        self.configure(0, 495)
+        self.path.send(80, 0xC0, 3)
+        self.path.send(10, 0xB1, 0)
+        value, = [p[3] for p in packets if p[:3] == b"\xa9\x0a\xe5"]
+        for p in packets:
+            test.assertEqual(p[0], 0xA9)
+            _prop(self.rx, self.path.entry, *p[1:], budget=50000)
+        test.assertEqual((self.path.read(self.energy), self.path.read(self.profile)), (value, 1))
+        test.assertEqual(self.events, [], "gate before release")
+        events = self.fire()
+        index = min(100, max(0, (5 * (value - 112) + 1) // 4))
+        test.assertEqual(self.indices, [(high, index)])
+        target = self.tables_ttl[high][index]
+        if high:
+            test.assertEqual(int.from_bytes(self.rx.mem_read(self.period, 2), "little"), target >> 10)
+            target &= 1023
+        self.check_gate(test, events, high, target)
+
 
 class ManualGate(unittest.TestCase):
+    def test_linear_table(self):
+        for device in LOCAL:
+            x = LinearOutput(device)
+            for value in range(256):
+                for high in (0, 1):
+                    with self.subTest(device=device, value=value, high=high):
+                        packets = (bytes([0xA9, 80, 0xB3, high]),
+                                   bytes([0xA9, 10, 0xE5, value]), b"\xa9P\xb4\x02")
+                        x.check_shot(self, high, packets)
+
     def test_normal_hss_normal(self):
         for device in LOCAL:
             for extended in (False, True):
                 x = Output(device, _image(device, unlock_1024=extended))
                 limit = 100 if extended else 70
-                gate = 1 if x.wz else 2
-                compare = COMPARE_A if x.wz else COMPARE_B
                 for profile in range(1, 8):
                     for phase, high in enumerate((False, True, False)):
                         with self.subTest(device=device, extended=extended, profile=profile, phase=phase):
@@ -105,18 +178,7 @@ class ManualGate(unittest.TestCase):
                                 if stored == 255:
                                     self.assertEqual(events, [], code)
                                     continue
-                                target = x.on_camera(stored, high)[0]
-                                self.assertGreater(target, 0, code)
-                                if high:
-                                    self.assertEqual([v for a, v in events if a == compare], [target] * 81 + [0], code)
-                                    self.assertEqual([v & 1 for a, v in events if a == TIMER], [1, 0], code)
-                                else:
-                                    # WZ can wait 42 us before raising the gate.
-                                    if x.wz and events[:1] == [(TICK, 42 * 168)]:
-                                        events = events[1:]
-                                    self.assertEqual(events, [(GPIO, gate), (TICK, 168 * target),
-                                                              (GPIO, gate << 16)], code)
-                                self.assertEqual(x.fire(), [], "duplicate release")
+                                x.check_gate(self, events, high, x.on_camera(stored, high)[0])
                             x.prepare(100, high, profile)
                             self.assertEqual(x.fire(False), [], "not ready")
 

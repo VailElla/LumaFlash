@@ -22,6 +22,7 @@ from families import proii_rx
 from native_shots import shutters
 from verify_dual_manual import Pack, RX
 from verify_hss import _original
+from verify_manual_gate import LinearOutput, LOCAL
 from verify_manual_receive import expected, paths
 from verify_panel_ui import _image
 from studio.sim.manager import StudioSimManager
@@ -171,6 +172,18 @@ class Operations(unittest.TestCase):
                         self.assertEqual(unit.enabled, [1, 0] if high and not silent else [])
                         if high and not silent:
                             self.assertTrue(unit.compares and all(unit.compares))
+
+    def test_native_metering_to_gate(self):
+        """Run all captured A9 records through B4, then invoke the release routine."""
+        self.assertEqual(set(LOCAL), catalog.IT30 | {"it32_wz"})
+        for rx in LOCAL:
+            unit = LinearOutput(rx)
+            for tx in sorted(catalog.TX):
+                for high, packets in enumerate(shutters(tx)):
+                    with self.subTest(tx=tx, rx=rx, high=high):
+                        edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
+                        self.assertIn(packets[edge - 1], (b"\xa9P\xb4\x02", b"\xa9\x0a\xb4\x02"))
+                        unit.check_shot(self, high, packets[:edge])
 
     @staticmethod
     def levels(frames):
