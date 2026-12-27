@@ -140,7 +140,7 @@ class Controls(unittest.TestCase):
                     self.assertEqual("channel_scan" in actions, did in c.CHANNEL_SCAN)
                     self.assertEqual(initial["has_bluetooth"], did in c.BLUETOOTH)
                     self.scan(did)
-                    if did not in c.USB_TRIGGER:
+                    if did not in c.USB_DEFAULT:
                         self.assertNotIn("usb_report", actions)
                         with self.assertRaises(SimError):
                             act("master", "usb_report", second.Followup.hid(1, 1))
@@ -157,7 +157,7 @@ class Controls(unittest.TestCase):
                     self.assertEqual(self.shoot()["flash_count"], 0)
                     edit("master", {"channel": 32})
                     self.assertEqual(self.shoot()["flash_count"], 1)
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         fire = act("master", "usb_report", second.Followup.hid(1, 1))
                         self.assertEqual(fire["nodes"][1]["flash_count"], 2)
                     if (did, "C09") in OPEN:

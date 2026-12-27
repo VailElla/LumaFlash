@@ -234,6 +234,7 @@ SPEC = fam.ModelSpec(
 
 
 _PANEL = x1t_panel.Panel(SPEC, X1T_SPEC)
+DEVICE["options"] = [*DEVICE["options"], x1t_panel.dial_usb.option()]
 DEVICE["out_size"] = SPEC.dfu_size + x1t_panel.SIZE
 DEVICE["notes"] += (
     " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。A–F 分别记忆，最多同时控制五组。"

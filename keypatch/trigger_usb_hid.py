@@ -55,7 +55,7 @@ OFF_ZERO_WORD = 20     # 4 B: 恒 0 字（GET_STATUS 回包）
 @dataclass(frozen=True)
 class UsbHidSpec:
     device_id: str
-    mcu: str                # "f0" | "g0" | "m4"
+    mcu: str                # "f0" | "l0" | "g0" | "m4"
     hook_va: int            # 主循环 while(1) 顶部 4B 钩子点
     hook_kind: str          # "msr_primask" | "bl_wrap"
     orig_bl_tgt: int        # hook_kind=="bl_wrap" 时原始 BL 目标
@@ -66,6 +66,9 @@ class UsbHidSpec:
     sync_fn: int            # rf_set_sync(r0=id)
     ram_base: int           # 24 B 专属空白 RAM
     product_str: str        # 展示标签
+    id_ram: int = 0         # Older controllers keep CH and ID separately.
+    idle_fn: int = 0        # Radio strobe for tuners which rely on their caller.
+    group_ram: int = 0      # Native X1T row numbering depends on C.Fn GROUP.
 
 
 USB_HID_SPECS: dict[str, UsbHidSpec] = {
@@ -176,8 +179,8 @@ def make_usb_trigger_option(device_id: str) -> dict[str, Any]:
         "label": "Type-C 手机直连引闪（USB HID）",
         "description": (
             "启用片上 Type-C USB 2.0 Full-Speed HID 引擎（VID 0x0483 / PID 0x572B，"
-            "与 X3 手机端完全同协议，%s）：手机 Type-C OTG 线直连即可亚毫秒级触发引闪、"
-            "调 A–F/0–9 功率、控造型灯与双向握手，关机 G3 刷机 100%% 保留。"
+            "%s）。支持试闪、分组属性、造型灯、频道与 ID，另有开关应答。"
+            "枚举与指令经离线模拟，实际接线、物理连接及延迟仍需实测。"
             % sp.product_str
         ),
         "filename_tag": {False: "nousb"},
@@ -596,7 +599,19 @@ def _build_init_block(va: int, mcu: str) -> bytes:
     a = _T1UsbAsm(va)
     a.push(0x130)  # {r4, r5, lr}
     a.ldr_lit(4, RCC_BASE)
-    if mcu == "f0":
+    if mcu == "l0":
+        # STM32L0 has a separate HSI48 reference buffer. Preserve SYSCLK,
+        # RTC and unrelated APB gates. Never wait in the foreground loop.
+        a.ldr_i(0, 4, 0x34); a.movs(1, 1); a.orrs(0, 1); a.str_i(0, 4, 0x34)
+        a.ldr_lit(3, 0x40010020); a.ldr_i(0, 3, 0); a.ldr_lit(2, 0x2001); a.orrs(0, 2); a.str_i(0, 3, 0)
+        a.ldr_i(0, 4, 8); a.orrs(0, 1); a.str_i(0, 4, 8)
+        a.ldr_i(0, 4, 8); a.lsls(1, 1, 1); a.tst(0, 1); a.bne("l0_ok")
+        a.pop(0x130)
+        a.label("l0_ok")
+        a.ldr_i(0, 4, 0x4C); a.lsls(1, 1, 25); a.orrs(0, 1); a.str_i(0, 4, 0x4C)
+        a.ldr_i(0, 4, 0x38); a.movs(1, 0x88); a.lsls(1, 1, 20); a.orrs(0, 1); a.str_i(0, 4, 0x38)
+        a.ldr_lit(3, CRS_BASE); a.ldr_i(0, 3, 0); a.movs(1, 0x60); a.orrs(0, 1); a.str_i(0, 3, 0)
+    elif mcu == "f0":
         a.ldr_i(0, 4, 0x34); a.movs(1, 1); a.lsls(1, 1, 16); a.orrs(0, 1); a.str_i(0, 4, 0x34)
         # Leave USB gated until HSI48 is ready. Normal foreground work
         # continues between attempts, including on a failed oscillator.
@@ -629,7 +644,7 @@ def _build_init_block(va: int, mcu: str) -> bytes:
     a.movs(0, 0); a.str_i(0, 5, 0x40); a.str_i(0, 5, 0x44)
     if mcu != "g0":
         a.str_i(0, 5, 0x50)
-    if mcu in ("f0", "g0"):
+    if mcu in ("f0", "g0", "l0"):
         a.movs(1, 0x80); a.lsls(1, 1, 8); a.str_i(1, 5, 0x58)
     a.pop(0x130)
     return a.finish()
@@ -790,6 +805,15 @@ def _build_ep1_block(
     a.cmp_i(2, 130); a.bls("prop_send")
     a.cmp_i(2, 254); a.blo("e1_ret")
     a.label("prop_send")
+    if sp.group_ram:
+        # X1T adds ten (eleven with the offset group layout) before
+        # storing the low byte. The on-wire ALL code bypasses that map.
+        a.cmp_i(0, 80); a.beq("row_ready")
+        a.emit16(0x380A)  # subs r0, #10
+        a.ldr_lit(3, sp.group_ram); a.ldrb_i(3, 3, 0)
+        a.cmp_i(3, 2); a.bne("row_ready")
+        a.subs_i3(0, 0, 1)
+        a.label("row_ready")
     a.bl(sp.a9_fn); a.b("e1_ret")
 
     a.label("c03")
@@ -803,7 +827,14 @@ def _build_ep1_block(
     a.cmp_i(1, 99); a.bcond(8, "e1_ret")
     # The native sync tail retunes from the panel's live channel. Keep
     # that value and the ID used by the next send in sync with the tuner.
-    a.ldr_lit(3, channel_ram); a.strb_i(0, 3, 0); a.strb_i(1, 3, 1)
+    a.ldr_lit(3, channel_ram); a.strb_i(0, 3, 0)
+    if sp.id_ram:
+        a.ldr_lit(3, sp.id_ram); a.strb_i(1, 3, 0)
+    else:
+        a.strb_i(1, 3, 1)
+    if sp.idle_fn:
+        a.movs(0, 0x36); a.bl(sp.idle_fn)
+        a.ldrb_i(0, 5, 3); a.ldrb_i(1, 5, 4)
     a.mov(7, 1); a.bl(sp.ch_fn); a.mov(0, 7); a.bl(sp.sync_fn); a.b("e1_ret")
 
     a.label("c05")
@@ -838,14 +869,16 @@ def _build_poll_block(
         a.push(0x1FF)
     else:
         a.push(0x1FF)
+        a.push(1)  # original foreground BL expects an eight-byte aligned stack
         a.bl(sp.orig_bl_tgt)
+        a.pop(1)
 
     # 硬件级惰性初始化检查
     a.ldr_lit(0, RCC_BASE)
     if sp.mcu == "g0":
         a.ldr_i(1, 0, 0x3C); a.movs(2, 1); a.lsls(2, 2, 13)
     else:
-        a.ldr_i(1, 0, 0x1C); a.movs(2, 1); a.lsls(2, 2, 23)
+        a.ldr_i(1, 0, 0x38 if sp.mcu == "l0" else 0x1C); a.movs(2, 1); a.lsls(2, 2, 23)
     a.tst(1, 2); a.bne("up_poll")
     a.bl(init_va)
     a.pop(0x1FF)
@@ -915,9 +948,13 @@ def build_multi_cave(
     device_id: str,
     caves: list[tuple[int, int]],
     channel_ram: int,
+    *,
+    profile: UsbHidSpec | None = None,
 ) -> tuple[list[tuple[int, bytes]], tuple[int, bytes, bytes, str], dict[str, Any]]:
     """将 10 个解耦微模块精确装入原位多洞（零文件长度变化）。"""
-    sp = USB_HID_SPECS[device_id]
+    sp = profile or USB_HID_SPECS[device_id]
+    if sp.device_id != device_id:
+        raise ValueError("USB build profile mismatch")
     data_blob, dmeta = build_usb_data_block()
 
     dummy = 0x08008000
@@ -1002,7 +1039,7 @@ def build_multi_cave(
         sp.hook_va,
         bytes.fromhex(sp.hook_orig_hex),
         encode_bl(sp.hook_va, entry_va),
-        "主循环挂载 Type-C USB HID 手机引闪轮询 (0x%08X -> 0x%08X)" % (sp.hook_va, entry_va),
+        "主循环挂载 USB HID 手机引闪轮询 (0x%08X -> 0x%08X)" % (sp.hook_va, entry_va),
     )
     meta = {
         "entry_va": entry_va,
@@ -1040,9 +1077,12 @@ def verify_trigger_usb_hid(
     cfn_chr_fn: int = 0,
     shot_trace: list[tuple[str, tuple[int, ...]]] | None = None,
     radio_probe=None,
+    profile: UsbHidSpec | None = None,
 ) -> list[tuple[bool, str]]:
     """对打完补丁的固件运行完整虚拟 USB 2.0 主机枚举 + 双向命令派发仿真测试。"""
-    sp = USB_HID_SPECS[device_id]
+    sp = profile or USB_HID_SPECS[device_id]
+    if sp.device_id != device_id:
+        raise ValueError("USB replay profile mismatch")
     results: list[tuple[bool, str]] = []
 
     off = sp.hook_va - base
@@ -1083,7 +1123,9 @@ def verify_trigger_usb_hid(
     rf_calls: list[tuple[str, tuple[int, ...]]] = []
 
     def _on_mem_write(uc, access, addr, size, value, ud):
-        if addr == RCC_BASE + 0x34 and sp.mcu == "f0":
+        if addr == RCC_BASE + 8 and sp.mcu == "l0":
+            rcc_rdy[0] = value | (2 if clock_ready and value & 1 else 0)
+        elif addr == RCC_BASE + 0x34 and sp.mcu == "f0":
             rcc_rdy[0] = value | ((1 << 17) if clock_ready and (value & (1 << 16)) else 0)
         elif addr == RCC_BASE + 0x00 and sp.mcu == "g0":
             rcc_rdy[0] = value | ((1 << 23) if clock_ready and (value & (1 << 22)) else 0)
@@ -1105,7 +1147,9 @@ def verify_trigger_usb_hid(
             usb_bcdr[0] = value & 0xFFFF
 
     def _on_mem_read(uc, access, addr, size, value, ud):
-        if addr == RCC_BASE + 0x34 and sp.mcu == "f0":
+        if addr == RCC_BASE + 8 and sp.mcu == "l0":
+            uc.mem_write(addr, struct.pack("<I", rcc_rdy[0]))
+        elif addr == RCC_BASE + 0x34 and sp.mcu == "f0":
             uc.mem_write(addr, struct.pack("<I", rcc_rdy[0]))
         elif addr == RCC_BASE + 0x00 and sp.mcu == "g0":
             uc.mem_write(addr, struct.pack("<I", rcc_rdy[0]))
@@ -1118,6 +1162,8 @@ def verify_trigger_usb_hid(
     mu.hook_add(UC_HOOK_MEM_READ, _on_mem_read)
 
     stubs = {sp.d5_fn: "d5", sp.a9_fn: "a9", sp.ch_fn: "ch", sp.sync_fn: "sync"}
+    if sp.idle_fn:
+        stubs[sp.idle_fn] = "idle"
     if sp.hook_kind == "bl_wrap" and sp.orig_bl_tgt:
         stubs[sp.orig_bl_tgt] = "orig_bl"
 
@@ -1127,9 +1173,13 @@ def verify_trigger_usb_hid(
             r0 = uc.reg_read(UC_ARM_REG_R0)
             r1 = uc.reg_read(UC_ARM_REG_R1)
             r2 = uc.reg_read(UC_ARM_REG_R2)
+            if uc.reg_read(UC_ARM_REG_SP) & 7:
+                raise AssertionError(("Unaligned native call", tag))
             if tag == "d5":
                 rf_calls.append(("d5", (r0 & 0xFF,)))
             elif tag == "a9":
+                if sp.group_ram and r0 != 80:
+                    r0 += 10 + (uc.mem_read(sp.group_ram, 1)[0] == 2)
                 rf_calls.append(("a9", (r0 & 0xFF, r1 & 0xFF, r2 & 0xFF)))
             elif tag == "ch":
                 rf_calls.append(("ch", (r0 & 0xFF,)))
@@ -1178,7 +1228,10 @@ def verify_trigger_usb_hid(
 
     def run_poll(sentinel: tuple[int, ...] = (0, 0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777)) -> None:
         stop_va = base + 0x3FFE0
-        mu.reg_write(UC_ARM_REG_SP, 0x20001000)
+        # Use the board's initial stack on the older transmitters. 0x1000
+        # overlaps the settings cache on some of the larger LCD variants.
+        stack = struct.unpack_from("<I", payload)[0] if profile else 0x20001000
+        mu.reg_write(UC_ARM_REG_SP, stack)
         mu.reg_write(UC_ARM_REG_LR, stop_va | 1)
         regs = (
             UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
@@ -1187,7 +1240,7 @@ def verify_trigger_usb_hid(
         for idx, reg in enumerate(regs):
             mu.reg_write(reg, sentinel[idx])
         mu.emu_start(entry_va | 1, stop_va, count=15000)
-        if mu.reg_read(UC_ARM_REG_PC) != stop_va or mu.reg_read(UC_ARM_REG_SP) != 0x20001000:
+        if mu.reg_read(UC_ARM_REG_PC) != stop_va or mu.reg_read(UC_ARM_REG_SP) != stack:
             raise AssertionError("USB foreground return")
         if (mu.mem_read(sp.ram_base - len(guard), len(guard)) != guard
                 or mu.mem_read(sp.ram_base + 24, len(guard)) != guard):
@@ -1206,14 +1259,21 @@ def verify_trigger_usb_hid(
         mu.mem_write(USB_BASE + ep * 4, struct.pack("<I", val))
 
     # --- Test 1: 冷启动延迟初始化 ---
-    if sp.mcu in ("f0", "g0"):
+    if sp.mcu in ("f0", "g0", "l0"):
         for _ in range(2):
             run_poll()
             if usb_bcdr[0] or usb_daddr[0]:
                 raise AssertionError("USB started before the oscillator")
     clock_ready = True
     run_poll()
-    if sp.mcu == "f0":
+    if sp.mcu == "l0":
+        def word(addr):
+            return int.from_bytes(mu.mem_read(addr, 4), "little")
+
+        init_ok = (word(RCC_BASE + 0x34) & 1 and word(RCC_BASE + 0x38) & 0x08800000 == 0x08800000
+                   and word(RCC_BASE + 0x4C) & (1 << 26) and word(0x40010020) & 0x2001 == 0x2001
+                   and word(CRS_BASE) & 0x60 == 0x60 and usb_bcdr[0] == 0x8000)
+    elif sp.mcu == "f0":
         apb1 = struct.unpack("<I", mu.mem_read(RCC_BASE + 0x1C, 4))[0]
         crs = struct.unpack("<I", mu.mem_read(CRS_BASE, 4))[0]
         init_ok = bool((apb1 & (1 << 23)) and (apb1 & (1 << 27)) and (crs & 0x60) == 0x60 and usb_bcdr[0] == 0x8000)
@@ -1364,6 +1424,8 @@ def verify_trigger_usb_hid(
         # Run the actual radio routines with a simulated SPI peripheral
         # on the same enumerated host used for the boundary checks above.
         del stubs[sp.ch_fn], stubs[sp.sync_fn], stubs[sp.d5_fn], stubs[sp.a9_fn]
+        if sp.idle_fn:
+            del stubs[sp.idle_fn]
         radio_probe(mu, send_ep1_out)
 
     # --- Test 5 (XProII): 像素级校验 STBY / LIGHT / GROUPS 表驱动压缩 100% 复现原版字符 ---

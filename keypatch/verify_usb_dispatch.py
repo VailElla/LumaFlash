@@ -237,7 +237,7 @@ class Dispatch(unittest.TestCase):
 
     def test_channel_and_id(self):
         from itertools import product
-        for did, replay in product(sorted(c.USB_TRIGGER), (True, False)):
+        for did, replay in product(sorted(c.USB_DEFAULT), (True, False)):
             with self.subTest(board=did, anti_replay=replay):
                 if did in c.X3:
                     x = X3(did, radio=True, replay=replay)

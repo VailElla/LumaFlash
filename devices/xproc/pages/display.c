@@ -1,4 +1,4 @@
-/* The C LCD has the same four-row C.Fn layout and five-row group
+/* The C/F/P LCD has the same four-row C.Fn layout and five-row group
  * columns as the original application. Keep its font, glyph primitives,
  * title/version, KEY, cursor, footer and scroll bar. Reuse one walker for
  * the repetitions instead of separate calls at each pixel position. */
@@ -13,6 +13,21 @@ extern void invert_menu(u32);
 extern void standby(u32,u32,const u8 *,u32);
 extern void beeper(u32,u32,u32,u32);
 extern void lamp_icon(u32,u32,const u8 *,u32);
+
+#if defined(MENU_P)
+extern void p_key(u32,u32,u32,u32);
+#define CURSOR 0x12e
+#define SETTINGS 0xdf8
+#define MIDDLE 4,87,0
+#elif defined(MENU_F)
+#define CURSOR 0x32
+#define SETTINGS 0xdb8
+#define MIDDLE 3,87,6
+#else
+#define CURSOR 0x3a
+#define SETTINGS 0xcf8
+#define MIDDLE 3,87,6
+#endif
 
 #define LINE(n) (224+(n))
 static const u8 title[] = {LINE(17),15,12,22,64,25,15,32,49,0};
@@ -34,7 +49,7 @@ static const u8 group[] = {LINE(11),83,5,98,72,103,10,111,69,117,14,125,73,
 static const u8 shoot[] = {LINE(11),80,71,LINE(9),80,71,88,71,96,71,LINE(7),80,10,87,25,94,25,0};
 static const u8 dist[] = {LINE(11),80,1,86,62,93,1,99,0,106,0,115,48,
                           LINE(9),80,0,87,62,94,3,101,0,115,48,0};
-static const u8 tcm[] = {LINE(9),80,2,87,0,94,0,102,45,LINE(7),80,3,87,6,94,0,102,45,
+static const u8 tcm[] = {LINE(9),80,2,87,0,94,0,102,45,LINE(7),80,MIDDLE,94,0,102,45,
                          LINE(5),80,6,87,0,94,0,102,45,0};
 static const u8 step[] = {LINE(9),96,64,99,0,107,72,112,0,119,64,121,1,128,73,0};
 static const u8 *const options[] = {stby,beep,0,light,sync,group,0,shoot,dist,0,tcm,0};
@@ -44,14 +59,27 @@ static void text(const u8 *p) {
     while (*p) {
         u8 x = *p++;
         if (x >= LINE(0)) y = x-LINE(0);
+#ifdef MENU_P
+        else if (y == 8 && x == 33 && *p == 22) p_key(y,x,*p++,0);
+#endif
         else glyph(y,x,*p++,0);
     }
 }
 
 static void fraction(u8 value) {
-    /* The original STEP field already contains two x/glyph lists. */
+    /* Only the DfuSe STEP fields already contain both x/glyph lists. */
     if (value < 4) {
+#ifdef MENU_P
+        static const u8 ratios[][20] = {
+            {77,1,83,68,89,1,96,2,103,8,111,72,116,0,123,64,126,255,0},
+            {77,1,83,68,89,2,96,5,103,6,111,72,116,0,123,64,126,255,0},
+        };
+        const u8 *p = ratios[value & 1];
+#elif defined(MENU_F)
+        const u8 *p = ROM(0x3a60) + 20*(value & 1);
+#else
         const u8 *p = ROM(0x3db4) + 20*(value & 1);
+#endif
         for (; *p; p += 2) glyph(9,p[0],p[1] == 255 ? (value < 2 ? 3 : 1) : p[1],0);
         glyph(9,133,73,0);
     } else {
@@ -61,9 +89,9 @@ static void fraction(u8 value) {
 }
 
 u32 menu_fields(void) {
-    u8 k = *RAM(0x3a);
+    u8 k = *RAM(CURSOR);
     if (k >= 12) return 0;
-    u8 v = RAM(0xcf8)[k];
+    u8 v = RAM(SETTINGS)[k];
     text(title);
     text(labels[k>>2]);
     if (k == 11) return 3;  /* existing KEY renderer */
@@ -99,6 +127,7 @@ u32 menu_fields(void) {
     return k & 3;
 }
 
+#if !defined(MENU_P) && !defined(MENU_F)
 extern void group_name(u32,u32,u32,u32);
 extern void bulb(u32,u32,u32,u32);
 extern void mode_label(u32,u32,u32,u32);
@@ -352,3 +381,4 @@ void times_hz(void) {
     fb[14*144+49] |= 7;
     fb[14*144+105] |= 7;
 }
+#endif

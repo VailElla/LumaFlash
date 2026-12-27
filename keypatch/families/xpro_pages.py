@@ -2,7 +2,7 @@
 import hashlib
 import struct
 
-from . import lighting, xpro_pages_code as image
+from . import dial_usb, lighting, xpro_pages_code as image
 from .panel_image import BASE, LIMIT
 
 F, R = 0x08000000, 0x20000000
@@ -33,7 +33,7 @@ LABELS = ("HEAD", "MODE", "VAL", "SEND", "LED", "MODE", "VAL", "SEND",
 def size(did):
     if did not in BOARDS or did == "xproc":
         return 0
-    return len(image.P if did == "xprop" else image.EEPROM)
+    return len(image.P if did == "xprop" else image.EEPROM) + (dial_usb.SLOT if did in dial_usb.TAIL else 0)
 
 
 def add(device, original):
@@ -41,6 +41,8 @@ def add(device, original):
     if did in BOARDS:
         device["out_size"] = original + size(did)
         device["options"] = list(device["options"]) + [lighting.option("control", "program")]
+        if did in dial_usb.TAIL or did in dial_usb.MENU:
+            device["options"].append(dial_usb.option())
         device["notes"] += (
             " 在 C.Fn 的 PIN 后调灯、选用四个预设或扫描频道。预设分别记录五组或十六组，"
             "请在相同组数下读取。扫描只显示推荐频道，保留手选值。"
@@ -51,7 +53,7 @@ def enabled(draw, payload):
     return payload[draw - 0x71C - BASE + image.PANEL_OFFSETS["profile"] + 73] == 134
 
 
-def split_display(expect, data, patches, bl):
+def split_display(expect, data, patches, bl, usb=False):
     # The STEP and SHOOT patches contain data/foreground helpers between
     # unrolled drawing sequences. Keep only these exact intervals. Each
     # display row still records its original bytes for reverse verification.
@@ -71,6 +73,12 @@ def split_display(expect, data, patches, bl):
     if digest != "799c0195b9c3f86ac68d36691d019d033bf9e3c28a29ab72cee180692b1018a6":
         raise ValueError("XPro-C display range changed")
     for address, original, code in rows:
+        if usb and address == F+0x68A0:
+            start = 0x6D0C - 0x68A0
+            banner = dict(image.USB_C)[0x6D0C]
+            if len(code)-start < len(banner) or any(b != 0xff for b in code[start:]):
+                raise ValueError("XPro-C USB banner exceeds available LCD space")
+            code = code[:start] + banner + code[start+len(banner):]
         expect(address, original, code, "XPro-C C.Fn and LCD")
     for at, previous, name in (
         (0x5188, 0x6368, "radio_icon"), (0x539C, 0x63A8, "battery_icon"),
@@ -82,7 +90,7 @@ def split_display(expect, data, patches, bl):
     return image.C_SYMBOLS["pages"]
 
 
-def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patches, bl, checking):
+def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patches, bl, checking, usb=False):
     p = did == "xprop"
     site, tick, write, timer, channel = BOARDS[did]
     draw = cfg["draw"] - 1
@@ -113,7 +121,7 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
         struct.pack_into("<I", head, pos[label], loc[previous]+1)
         loc[previous] = start + pos[target]
     if did == "xproc":
-        service = split_display(expect, data, patches, bl)
+        service = split_display(expect, data, patches, bl, usb)
     else:
         service = tail + offsets["pages"]
     struct.pack_into("<II", head, pos["old_tick"], F+tick+1, service+1)
@@ -152,3 +160,12 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
             expect(F+at, bl(F+at,F+target), bl(F+at,tail+offsets[handler]), "XPro settings journal")
     if did != "xproc":
         patches.append((tail, b"\xff"*len(code), code, "XPro scenes, lamp and survey"))
+    if did in dial_usb.TAIL:
+        block, hook = dial_usb.appended(did, spec, tail + len(code))
+        if usb:
+            expect(*hook)
+        else:
+            block = b"\xff" * len(block)
+        patches.append((tail + len(code), b"\xff" * len(block), block, "XPro USB HID"))
+    elif did in dial_usb.MENU and usb:
+        dial_usb.in_menu(did, spec, data, expect, checking)

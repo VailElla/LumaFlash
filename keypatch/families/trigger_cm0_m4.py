@@ -635,6 +635,9 @@ def make_device_dict(spec: TriggerSpec) -> dict:
             opts_list.append(trigger_native_ttl.make_native_ttl_option(spec.device_id))
         if spec.device_id in trigger_usb_hid.SUPPORTED_DEVICE_IDS:
             opts_list.append(trigger_usb_hid.make_usb_trigger_option(spec.device_id))
+        elif spec.device_id == "xprop":
+            from . import dial_usb
+            opts_list.append(dial_usb.option())
         if spec.x2t_enabled or spec.xpro_kind == "xpro2" or spec.device_id == "xprop":
             from . import lighting
             opts_list.append(lighting.option("control", "program"))

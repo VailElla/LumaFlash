@@ -41,7 +41,10 @@ class CatalogTest(unittest.TestCase):
             self.assertTrue(config.project(self.targets[did])["capabilities"]["manual_hss_driver"], did)
         self.assertTrue(config.project(self.targets["ad100proii"])["capabilities"]["manual_hss_driver"])
         self.assertEqual(len(catalog.LOW_M), 116)
-        self.assertEqual(len(catalog.USB_TRIGGER), 22)
+        self.assertEqual(len(catalog.USB_DEFAULT), 22)
+        self.assertEqual(catalog.USB_TRIGGER, {
+            d for d, info in self.targets.items() if any(o["id"] == "usb_trigger" for o in info.get("options", ()))
+        })
         self.assertEqual(set(catalog.OPTIONS), {o["id"] for d in self.targets.values() for o in d.get("options", [])})
         for did, dev in self.targets.items():
             self.assertEqual(dev["kind"], "trigger" if did in catalog.TRIGGERS | catalog.RELAY else "flash")

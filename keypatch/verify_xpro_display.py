@@ -1,4 +1,4 @@
-"""Compare all LCD bytes against the same XPro-C without the extra pages.
+"""Compare all LCD bytes before and after compacting XPro C/F/P renderers.
 
 Both builds retain their original version, power extensions, radio options,
 battery, KEY, camera preparation and native font. Only the repeated drawing
@@ -14,7 +14,7 @@ from devices import load
 from dfuse import unpack_dfu
 from families import xpro_pages
 from families.xpro_pages_code import C_SYMBOLS
-from verify_xpro_panel import Bench, R, SP, _original
+from verify_xpro_panel import Bench, R, R0, SP, _original
 
 DEVICE = "xproc"
 
@@ -29,10 +29,15 @@ def previous(extensions):
     return unpack_dfu(out, verify_crc=True)["payload"]
 
 
-class Display(unittest.TestCase):
+class FrameComparison(unittest.TestCase):
+    usb = False
+
     def setUp(self):
         self.before, self.after = Bench(DEVICE), Bench(DEVICE)
         self.before.uc.mem_write(xpro_pages.BASE, previous(True))
+        if self.usb:
+            image, _ = load(DEVICE).apply(_original(DEVICE), 0x6523, options={"usb_trigger": True})
+            self.after.uc.mem_write(xpro_pages.BASE, unpack_dfu(image, verify_crc=True)["payload"])
         self.rand = random.Random(3328)
         self.ram = bytearray(0x1100)
 
@@ -52,6 +57,28 @@ class Display(unittest.TestCase):
             diffs = [(i, x, y) for i, (x, y) in enumerate(zip(*out)) if x != y]
             self.fail(f"{site:#x} {context or args}: {len(diffs)} differences, first {diffs[:4]}")
 
+
+class OtherMenus(FrameComparison):
+    def test_usb_menu_values_and_edit_highlights(self):
+        for did, entry, held in (("xprof", 0x3804, 0x7D), ("xprop", 0x36DC, 0x16F)):
+            self.before, self.after = Bench(did), Bench(did)
+            image, _ = load(did).apply(_original(did), 0x6523, options={"usb_trigger": True})
+            if did == "xprof":
+                image = unpack_dfu(image, verify_crc=True)["payload"]
+            self.after.uc.mem_write(xpro_pages.BASE, image)
+            cursor, fb, settings = (a-R for a in (self.before.index, self.before.fb, self.before.sb))
+            self.ram = bytearray(0x1100)
+            for item, maximum in enumerate((1, 1, 5, 2, 1, 1, 6, 2, 1, 99, 3, 2)):
+                self.ram[settings:settings+12] = bytes(12)
+                for value, edit, phase in product(range(maximum+1), range(2), range(2)):
+                    self.ram[fb:fb+2592] = self.rand.randbytes(2592)
+                    self.ram[settings+item] = value
+                    self.ram[cursor-1:cursor+1] = bytes([edit, item])
+                    self.ram[held] = phase
+                    self.compare(entry, context=(did, item, value, edit, phase))
+
+
+class Display(FrameComparison):
     def test_all_menu_values_and_edit_highlights(self):
         for item, maximum in enumerate((1, 1, 5, 2, 1, 1, 6, 2, 1, 99, 3, 2)):
             self.ram[0xCF8:0xD04] = bytes(12)
@@ -112,7 +139,7 @@ class Display(unittest.TestCase):
     def test_restricted_build(self):
         self.before.uc.mem_write(xpro_pages.BASE, previous(False))
         raw, _ = load(DEVICE).apply(_original(DEVICE), 0x6523, options={
-            "unlock_1024": False, "overdrive_11": False,
+            "unlock_1024": False, "overdrive_11": False, "usb_trigger": self.usb,
         })
         self.after.uc.mem_write(xpro_pages.BASE, unpack_dfu(raw, verify_crc=True)["payload"])
         for step, focus, power in product(range(6), (3, 4, 24), (0, 3, 10, 60, 70, 80)):
@@ -134,6 +161,47 @@ class Display(unittest.TestCase):
             for i in range(count):
                 self.background()
                 self.compare(addr, 17, 12, i, target=C_SYMBOLS[name])
+
+
+class UsbDisplay(Display):
+    usb = True
+
+    def test_all_packed_glyphs(self):
+        for entry, count in ((0x5F78, 14), (0x5FD4, 68), (0x600C, 10), (0x6044, 10), (0x6094, 68)):
+            for k in range(count):
+                for x in (0, 63, 128):
+                    self.background()
+                    self.compare(entry, 11, x, k)
+
+    def test_lock_reset_and_error(self):
+        for entry in (0x61F4, 0x65B0):
+            for visible in (0, 1, 255):
+                self.background()
+                self.compare(entry, visible)
+        for flag in range(256):
+            self.ram[0x1D] = flag
+            self.background()
+            self.compare(0x770C, context=flag)
+
+    def test_radio_display_and_lcd_start(self):
+        trace = [[], []]
+        for board, events in zip((self.before, self.after), trace):
+            board.uc.mem_map(0x50000000, 0x10000)
+
+            def event(u, pc, _, _data, log=events):
+                log.append((pc, u.reg_read(R0)))
+                Bench.skip(u)
+
+            for addr in (0xE388, 0xEA90, 0xEAD0, 0xE524):
+                board.hook(addr, event)
+        for flag in (0, 1):
+            self.ram[0x3C] = flag
+            self.compare(0x9E40)
+            self.assertEqual(trace[0], trace[1])
+        for channel in range(32):
+            self.ram[0x2D] = channel
+            self.background()
+            self.compare(0x7630, context=channel)
 
 
 if __name__ == "__main__":

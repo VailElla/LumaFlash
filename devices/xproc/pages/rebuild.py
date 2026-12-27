@@ -11,7 +11,7 @@ TARGET = HERE.parents[2] / "keypatch/families/xpro_pages_code.py"
 SOURCES = ("entry.S", "highlight.c", "pages.c", "banks.h", "journal.h",
            "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
            "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h",
-           "display.c", "display.S")
+           "display.c", "display.S", "usb_display.c", "usb_display.S")
 
 
 def link(folder, kind, base):
@@ -111,6 +111,88 @@ def canon(folder, panel):
     return [*out, ")"]
 
 
+def small_menu(folder, model):
+    """Keep the title/version, KEY, editing, scroll bar and native settings."""
+    p = model == "P"
+    entry, body, end = (0x3728, 0x3734, 0x3c18) if p else (0x3850, 0x3ddc, 0x41de)
+    addresses = {
+        "glyph": 0x59d8 if p else 0x5a0c, "invert_menu": 0x425c if p else 0x4384,
+        "beeper": 0x4c6c if p else 0x4ca0, "standby": 0x5e18 if p else 0x5e4c,
+        "lamp_icon": 0x5d44 if p else 0x5d78, "finish_menu": 0x40b6 if p else 0x41de,
+        "p_key": 0x4044,
+    }
+    elf, binary, script = (folder / name for name in ("menu.elf", "menu.bin", "menu.ld"))
+    lines = [f"{k} = {0x08000001+v:#x};" for k, v in addresses.items()]
+    lines.extend([
+        "ENTRY(menu_entry)", "SECTIONS {",
+        f"  .entry {0x08000000+entry:#x} : {{ *(.text.menu_entry) }}",
+        f"  .body {0x08000000+body:#x} : {{ *(.text*) *(.rodata*) }}",
+        f'  ASSERT(SIZEOF(.body) <= {end-body}, "C.Fn field overflow")',
+        "  .rest : { *(.data*) *(.bss*) *(COMMON) }",
+        '  ASSERT(SIZEOF(.rest) == 0, "unexpected menu state")', "}",
+    ])
+    script.write_text("\n".join(lines)+"\n")
+    subprocess.run([
+        "arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-nostdlib", "-Oz", "-ffreestanding",
+        "-fno-jump-tables", "-fno-tree-switch-conversion", "-ffunction-sections", "-fdata-sections",
+        "-Wall", "-Wextra", "-Werror", "-DMENU_" + model, "-Wl,--gc-sections,--build-id=none",
+        "-T", script, HERE / "display.S", HERE / "display.c", "-o", elf,
+    ], check=True)
+    result = [f"MENU_{model} = ("]
+    for name, start in ((".entry", entry), (".body", body)):
+        subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", "-j", name, elf, binary], check=True)
+        raw = binary.read_bytes()
+        if not raw:
+            raise ValueError(f"missing {name}")
+        result.extend([f"    ({start:#x}, bytes.fromhex(",
+                       *(f'        "{s}"' for s in wrap(raw.hex(), 96)), "    )),"])
+    return [*result, ")"]
+
+
+def usb_lcd(folder):
+    """Preserve each original C entry. Keep separate bounds for the font tables."""
+    rows = (
+        (0x5de8, 0x5ec4, ".text.footer .text.footer_fields"),
+        (0x5f78, 0x600c, ".text.large"),
+        (0x600c, 0x6044, ".text.digit_unit"),
+        (0x6044, 0x6094, ".text.small"),
+        (0x6094, 0x60e4, ".text.unit_half .text.error_label"),
+        (0x61f4, 0x627c, ".text.lock_entry"),
+        (0x65b0, 0x662c, ".text.reset_entry"),
+        (0x6d0c, 0x6d72, ".text.banner"),
+        (0x7630, 0x76c0, ".text.radio_test .rodata.label.1 .rodata.banners"),
+        (0x7730, 0x77be, ".text.error_entry"),
+        (0x9e56, 0x9ef8, ".text.lcd_prefix .text.lcd_entry"),
+        (0xece4, 0xede7, ".rodata.label.0"),
+    )
+    targets = {"glyph": 0x6134, "digit": 0x60e4, "fill": 0x52e0, "flush": 0xe388,
+               "command": 0xea90, "data": 0xead0, "resume": 0x9ef8}
+    lines = [f"{k} = {0x08000001+v:#x};" for k, v in targets.items()]
+    lines.append("SECTIONS {")
+    for i, (start, end, names) in enumerate(rows):
+        pieces = " ".join(f"*({name})" for name in names.split())
+        lines.append(f"  .part{i} {0x08000000+start:#x} : {{ {pieces} }}")
+        lines.append(f'  ASSERT(SIZEOF(.part{i}) <= {end-start}, "USB LCD {i} overflow")')
+    lines.extend(["  .rest : { *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) }",
+                  '  ASSERT(SIZEOF(.rest) == 0, "unplaced USB LCD section")', "}"])
+    elf, binary, script = (folder / name for name in ("lcd.elf", "lcd.bin", "lcd.ld"))
+    script.write_text("\n".join(lines)+"\n")
+    subprocess.run([
+        "arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-nostdlib", "-Oz", "-ffreestanding",
+        "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra", "-Werror",
+        "-Wl,--build-id=none", "-T", script, HERE/"usb_display.S", HERE/"usb_display.c", "-o", elf,
+    ], check=True)
+    result = ["USB_C = ("]
+    for i, (start, end, _) in enumerate(rows):
+        subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", "-j", f".part{i}", elf, binary], check=True)
+        raw = binary.read_bytes()
+        if not 0 < len(raw) <= end-start:
+            raise ValueError(f"invalid USB LCD range {i}")
+        result.extend([f"    ({start:#x}, bytes.fromhex(",
+                       *(f'        "{s}"' for s in wrap(raw.hex(), 96)), "    )),"])
+    return [*result, ")"]
+
+
 def build(folder):
     raw = b"".join((HERE / path).read_bytes() for path in SOURCES)
     result = ['"""Generated by devices/xproc/pages/rebuild.py. No device input."""',
@@ -124,6 +206,9 @@ def build(folder):
         result.extend([f"{kind}_OFFSETS = {{", *(f'    "{n}": {v},' for n, v in offsets.items()),
                        "}", f"{kind} = bytes.fromhex(", *(f'    "{s}"' for s in wrap(code.hex(), 96)), ")"])
     result.extend(canon(folder, panel))
+    for model in ("F", "P"):
+        result.extend(small_menu(folder, model))
+    result.extend(usb_lcd(folder))
     return "\n".join(result) + "\n"
 
 

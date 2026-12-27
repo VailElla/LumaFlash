@@ -11,12 +11,13 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import x1t_panel_code as asm
+from families import dial_usb
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
 PAGES = RAM + 32
 TRAILER = 96
-SIZE = len(asm.CODE) + 128 + TRAILER
+SIZE = len(asm.CODE) + 128 + TRAILER + dial_usb.SLOT
 TAG = b"X1M2"
 # 0..9, A..F, blank, n, -, U, S, t, Y, O, L, H, P, r.
 SEGMENTS = bytes.fromhex(
@@ -33,6 +34,7 @@ def flags(opts):
         | (int(opts["anti_replay"]) << 3)
         | ((int(opts["tx_id"]) if opts["anti_replay"] else 0) << 4)
         | (int(opts.get("led_mgr", False)) << 6)
+        | (int(opts.get("usb_trigger", False)) << 7)
     )
 
 
@@ -43,6 +45,7 @@ def detect(mask):
         "anti_replay": bool(mask & 8),
         "tx_id": str(mask >> 4 & 3),
         "led_mgr": bool(mask & 64),
+        "usb_trigger": bool(mask & 128),
     }
 
 
@@ -232,7 +235,8 @@ class Panel:
             "tick": call("poll"),
         }
         code = bytearray(asm.CODE + camera)
-        if len(code) > SIZE - TRAILER:
+        limit = SIZE - TRAILER - dial_usb.SLOT
+        if len(code) > limit:
             raise ValueError(f"X1T code overflow {len(code)}")
         for name, value in profile.items():
             struct.pack_into("<I", code, asm.OFFSETS["cfg_" + name], value)
@@ -255,6 +259,15 @@ class Panel:
         saved = bytearray(
             TAG + bytes([mask, mask ^ 255]) + struct.pack("<I", crc32(body))
         )
+        if mask & 128:
+            usb, (addr, old, new, why) = dial_usb.appended(self.spec.device["id"], self.spec, start + limit, e)
+            if original(addr) != old:
+                raise ValueError("Unexpected X1T USB foreground site")
+            body[addr - BASE:addr - BASE + 4] = new
+            code = code.ljust(limit, b"\xff") + usb
+            if report is not None:
+                report.append(dict(addr=addr, offset=addr - BASE, desc=why,
+                                   before=old.hex(" "), after=new.hex(" ")))
         for addr, new in self.replacements(start, mask).items():
             old = original(addr, len(new))
             saved.extend(old)
@@ -297,8 +310,12 @@ class Panel:
         body = bytearray(payload[:-SIZE])
         saved = payload[-TRAILER:]
         mask = saved[4]
-        if saved[:4] != TAG or mask ^ saved[5] != 255 or not mask & 1 or mask > 127:
+        if saved[:4] != TAG or mask ^ saved[5] != 255 or not mask & 1:
             raise ValueError("Invalid X1T menu header")
+        if mask & 128:
+            _, board = dial_usb.profile(self.spec.device["id"], self.spec, self.e)
+            off = board.hook_va - BASE
+            body[off:off + 4] = bytes.fromhex(board.hook_orig_hex)
         pos = 10
         for addr, new in self.replacements(BASE + len(body), mask).items():
             body[addr - BASE : addr - BASE + len(new)] = saved[pos : pos + len(new)]

@@ -181,8 +181,9 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
 
     # Preserve inferred settings when verification has no build request.
     if options is None:
-        from families import xpro_pages
+        from families import dial_usb, xpro_pages
         norm["led_mgr"] = xpro_pages.enabled(SPEC.xpro_cfn_chr_fn, base_bytes)
+        norm["usb_trigger"] = dial_usb.detected("xprop", base_bytes)
         norm.update(_fam._detect_options(SPEC, base_bytes, key) or {})
     results = _fam.verify(SPEC, base_bytes, key, options=norm)
     if nttl_on:

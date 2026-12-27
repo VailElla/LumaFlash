@@ -97,13 +97,14 @@ def describe(did, step, body, opts):
         | (int(opts["tx_id"]) if opts["anti_replay"] else 0) << 3
     )
     marker |= int(bool(opts.get("led_mgr"))) << 5
+    marker |= int(bool(opts.get("usb_trigger"))) << 7
     return body[:138] + bytes([marker, marker ^ 255]) + body[140:]
 
 
 def recorded(did, body):
     start = F + STEPPERS[did] - BASE + 138
     marker, check = body[start : start + 2]
-    if check != marker ^ 255 or marker & 0xC0 != 0x40:
+    if check != marker ^ 255 or not marker & 0x40:
         return {}
     return {
         "unlock_1024": bool(marker & 1),
@@ -111,6 +112,7 @@ def recorded(did, body):
         "anti_replay": bool(marker & 4),
         "tx_id": str((marker >> 3) & 3),
         **({"led_mgr": bool(marker & 32)} if did in pages.BOARDS else {}),
+        **({"usb_trigger": bool(marker & 128)} if did in pages.dial_usb.TAIL or did in pages.dial_usb.MENU else {}),
     }
 
 
@@ -388,7 +390,7 @@ def install(spec, head, patches, options, rom, checking=False):
     if did in pages.BOARDS:
         program = bool(opts.get("led_mgr"))
         pages.install(spec, did, mask, last+1, program, loc, values, key_flag, expect, data,
-                      patches, t_bl, checking)
+                      patches, t_bl, checking, usb=bool(opts.get("usb_trigger")))
         last += 17 if program else 9
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "observe")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)

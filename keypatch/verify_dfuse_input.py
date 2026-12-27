@@ -120,6 +120,10 @@ class DfuInputTests(unittest.TestCase):
                     # every appended byte and both container lengths.
                     extension = (xpro_pages_code.EEPROM
                                  if name in ("xpron", "xpros", "xprof", "xproo") else b"")
+                    if name in ("xpron", "xpros", "xproo"):
+                        # The default build leaves the complete optional
+                        # HID slot erased. F uses its existing C.Fn space.
+                        extension += b"\xff" * 1120
                     self.assertEqual(len(patched), len(data) + len(extension))
                     unpacked = dfuse.unpack_dfu(patched, verify_crc=True)
                     self.assertEqual(unpacked["base_addr"], family.BASE)

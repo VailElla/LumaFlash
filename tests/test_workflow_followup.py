@@ -574,7 +574,7 @@ class Followup(unittest.TestCase):
                             with self.assertRaises(SimError):
                                 act("master", "led_control", {"group": "A", "on": True, field: value})
                             self.assertEqual(cfg("lamp", {})["node"]["rx_count"], 0)
-                            if did not in c.USB_TRIGGER:
+                            if did not in c.USB_DEFAULT:
                                 self.note(did, code, "入口待核", f"拒绝未登记的 {field} 复合编辑，接收灯无报文",
                                           "—", "机内入口与发射路径")
                         if did in c.HEAD_EDITOR:
@@ -605,7 +605,7 @@ class Followup(unittest.TestCase):
                     self.assertEqual(self.shoot()["power"], "1/8")
                     self.note(did, "C08", "入口待核", "无编程控件，拒绝旧版编程开关，重启后手动快门正常",
                               "verify_lighting_options", "时间轴入口、存储和播放")
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.usb_lighting(did)
                 finally:
                     self.studio.close()
@@ -849,17 +849,24 @@ class Followup(unittest.TestCase):
                     info = devices.load(did).DEVICE
                     active = feature_config.project(info)["capabilities"]
                     controls = active["controls"]
-                    self.assertEqual(active["usb_trigger"], did in c.USB_TRIGGER)
-                    self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_TRIGGER)
+                    self.assertEqual(active["usb_trigger"], did in c.USB_DEFAULT)
+                    self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_DEFAULT)
                     self.assertEqual(master["has_bluetooth"], did in c.BLUETOOTH)
                     for code, known, key, boundary in (
-                        ("C09", c.USB_TRIGGER, "usb_trigger", "USB 接口、枚举及引闪指令"),
+                        ("C09", c.USB_DEFAULT, "usb_trigger", "USB 接口、枚举及引闪指令"),
                         ("C10", c.X3_PRO, "bluetooth_control", "直连端口、配对与回传"),
                         ("C11", c.X3 | c.X3_PRO, "devinfo_batt", "电量来源、取样与信息页"),
                         ("C12", c.X3 | c.X3_PRO, "channel_scan", "频道采样及选频页面"),
                     ):
                         if did in known:
                             self.assertIn(code, controls)
+                            continue
+                        if code == "C09" and did in c.USB_DIAL:
+                            self.assertEqual(controls[code]["state"], "disabled")
+                            with self.assertRaises(SimError):
+                                self.studio.node_action("master", "usb_report", self.hid(1, 1))
+                            # Retain the original review before this opt-in route.
+                            self.note(did, code, "入口待核", f"未登记 {key}，拒绝强开，配置和发送数不变", "—", boundary)
                             continue
                         # Preserve this historical check of build overrides.
                         # Several later controls are built in, with no switch.
@@ -888,7 +895,7 @@ class Followup(unittest.TestCase):
                             self.assertTrue(caps["usb_trigger"])
                         self.note(did, "C11", "构建选项", "信息页电量关闭和恢复，独立于 USB 开关",
                                   "verify_trigger_ports", "实际电池电压、温度与读数误差")
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.check_usb(did)
                         if (did, "C09") in OPEN:
                             self.note(did, "C09", "协议操作", "USB 应答、错包、频道与 ID、分组功率、造型灯和试闪补发",
@@ -982,7 +989,7 @@ class Followup(unittest.TestCase):
                     self.assertTrue(cancel["action_result"]["cancelled"])
                     if model["standalone_lights"]:
                         self.assertEqual(payloads(act("master", "confirm_light")), ["A90AD301"])
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.assertEqual(payloads(act("master", "usb_report", self.hid(1, 1))), ["D5090000"])
                 finally:
                     self.studio.close()

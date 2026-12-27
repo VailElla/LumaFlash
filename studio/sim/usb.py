@@ -24,7 +24,7 @@ def dispatch(node, params):
     result = {"command": cmd, "seq": seq}
     if report[:2] != b"\x5a\xa5" or check != cmd ^ a ^ b ^ c:
         return {**result, "ignored": "header"}, []
-    if cmd == 5 and node.device_id in catalog.X2T | catalog.XPRO_II:
+    if cmd == 5 and node.device_id in catalog.BUTTON_MODULE | catalog.USB_DIAL:
         flag = int(bool(a))
         reply = bytes((0x5A, 0xA5, 0x85, flag, 2, 0, 0x85 ^ flag ^ 2, seq)).ljust(64, b"\0")
         return {**result, "reply_hex": reply.hex().upper()}, []
@@ -38,6 +38,15 @@ def dispatch(node, params):
         return {**result, "channel": node.channel, "rf_id": node.rf_id}, []
     if cmd == 2:
         packet = protocol.encode_prop_frame(a, b, c)
+        if node.device_id in catalog.USB_DIAL and b == protocol.PROP_POWER:
+            # A USB edit uses the same working LOW and OD settings as
+            # the manual groups on this controller.
+            low, high = node.group_bounds
+            if c == 254 and high <= 90:
+                c = 0
+            elif c <= 130:
+                c = min(90 - low, c)
+            packet = protocol.encode_prop_frame(a, b, c)
         if (node.device_id in catalog.X3 and node.exec_mode == "protocol_model"
                 and b == protocol.PROP_POWER):
             # The real X3 send_prop routine applies the built-in limits,
