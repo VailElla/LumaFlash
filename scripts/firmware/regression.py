@@ -25,6 +25,11 @@ TOOLS = (
     "tests/test_model_workflows.py",
     "tests/test_workflow_followup.py",
     "tests/test_device_controls.py",
+    "tests/test_control_paths.py",
+    "tests/test_local_pulse.py",
+    "tests/test_button_power.py",
+    "tests/test_lamp_steps.py",
+    "tests/test_manual_banks.py",
     "tests/test_preset_preview.py",
     "tests/check_preset_x3.py",
 )

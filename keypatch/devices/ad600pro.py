@@ -50,7 +50,7 @@ from families import studio_direct  # noqa: E402
 from families import hss_cm0  # noqa: E402
 from families import cm0_dfuse as fam  # noqa: E402
 
-from families import studio_panel  # noqa: E402
+from families import studio_panel, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad600pro",
@@ -2273,7 +2273,7 @@ def _verify_base(patched: bytes, key: int, options: dict | None = None) -> list[
     return fam.verify_model(SPEC, patched, key, options=options)
 
 
-_PANEL = studio_panel.section(DEVICE["id"], SPEC)
+_PANEL = studio_lamp.section(DEVICE, studio_panel.section(DEVICE["id"], SPEC))
 DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
 DEVICE["notes"] += " C.Fn 第 4 页增加 TTL 接收，默认自动。按本机范围处理手动请求。"
 DEVICE["usage"]["tip"] += " 第 4 页 TTL 的 AUT 按组接收，STD 仅使用标准读数，独立保存。"

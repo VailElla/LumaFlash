@@ -331,6 +331,27 @@ def zoom_edit(node, params):
     """
     if node.wireless_mode != "TX" or "set_zoom" not in node.supported_actions():
         raise ValueError("当前角色不支持逐组变焦")
+    if node.device_id in catalog.MENU_ZOOM or (
+        node.device_id in catalog.IT32 and params.get("source") == "menu"
+    ):
+        if node.x5_sha256:
+            raise ValueError("分离的 X5 没有灯体变焦设置页")
+        group = params.get("group")
+        value = params.get("zoom_mm")
+        if (not isinstance(group, str) or len(group) != 1
+                or group not in catalog.HEAD_ROWS[node.device_id]
+                or type(value) is not int or value not in catalog.ZOOM_STOPS):
+            raise ValueError("在变焦设置页选择一个远程组和一个可用的焦距档位")
+        if node.meter.pending is not None:
+            raise ValueError("拍摄准备中不能发送单组变焦")
+        if node.device_id == "it32_wz":
+            editor = node.light_editor
+            if value:
+                editor.zoom[group] = value
+            else:
+                editor.zoom.pop(group, None)
+            editor.next_zoom = ord(group) - ord("A")
+        return value, [wire.encode_prop_frame(group, wire.PROP_ZOOM, value)]
     # iT32 and iT32R publish B2 from the host's full zoom bank. Only
     # the X5 power request is limited to the docked component's slots.
     layout = node.selected_groups if node.device_id in catalog.IT32 else sync_groups(node)
@@ -551,7 +572,14 @@ def _wz_digital(node, sync, seq):
             target = readings if all_shoot else bank
             target.extend(_metered(node, group, node.meter.staged[group], sync))
     if all_shoot:
-        bank.append(wire.encode_prop_frame("ALL", wire.PROP_ZOOM, node.zoom_mm))
+        # Keep the native single-frame slot. Broadcast resumes when the last
+        # manual row returns to AUTO. Other rows follow the lens in rotation.
+        editor = node.light_editor
+        target = "ALL"
+        if editor.zoom:
+            target = "ABCD"[editor.next_zoom]
+            editor.next_zoom = (editor.next_zoom + 1) % (4 if rule["mount"] == "C" else 3)
+        bank.append(wire.encode_prop_frame(target, wire.PROP_ZOOM, editor.zoom.get(target, node.zoom_mm)))
     return [
         *prefix,
         wire.encode_prop_frame("ALL", wire.PROP_PREPARE, int(sync == "HSS")),
@@ -1068,7 +1096,7 @@ def rx_release(node, frame, detail):
     elif preflash:
         if node.mode != "TTL":
             return "none", "非 TTL 组忽略预闪"
-    multi = node.rx_multi.take(_owner(frame)) if train else None
+    multi = node.rx_multi.take(_owner(frame), now_ms=frame.get("now_ms")) if train else None
     if node.mode == "OFF":
         return "none", "本机组处于 OFF 模式"
     if not node.head_ready or node.protected:

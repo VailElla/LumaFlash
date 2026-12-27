@@ -5,7 +5,13 @@ Godox P2400 是Godox 2400Ws 影室电箱，2.4 GHz 无线链路使用 TI CC2500 
 本目录记录 **P2400_GODOX_V2.7.bin**（86,340 B，sha256 `fab54509…d89d387f4b3`）的静态逆向与私有密钥补丁规格；补丁实现见 [`keypatch/devices/p2400.py`](../../keypatch/devices/p2400.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
 > ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
-> **本设备尚未真机实测**；离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（**12/12 PASS**）。
+> **本设备尚未真机实测**。下方早期设计记录中的开关复用和补丁范围仅用于追溯。当前使用独立 KEY 项，保留 Inter。
+
+## 当前双路操作与离线验证
+
+输入为 86,340 字节，加入造型灯控制后的应用为 87,300 字节。先关闭 Inter，在 A 或 B 路用本机造型灯键关灯后立即再开，进入本路闪光模式。按到关闭退出，重启不保留。两路可分别设置。参见[灯光说明](../../docs/LIGHTING.md)。
+
+低档扩展修正了双路功率计算中的两处调用。用 `python keypatch/verify_dual_manual.py -v` 检查双路功率、顺序交换与共享预算，用 `python keypatch/verify_pack_lamp.py -v` 检查本机按键、两路输出和保护。回放核对数字计算与驱动调用，未测电容、灯头和实际能量。
 
 ---
 

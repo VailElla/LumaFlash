@@ -24,7 +24,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
-from families import x3pro_battery, x3pro_family, x3pros_group, x3pro_panel, x3pro_scene
+from families import x3pro_battery, x3pro_family, x3pros_group, x3pro_panel, x3pro_scene, x3pro_usb
 
 SPEC = x3pro_family.X3ProSpec(
     device_id="x3pros",
@@ -273,6 +273,7 @@ DEVICE["options"] = [
     *_BASE_DEVICE["options"],
     x3pros_group.OPTION,
     x3pro_battery.OPTION,
+    x3pro_usb.OPTION,
 ]
 
 # 兼容 verify_x3pro_led_prog.py 外部常量引用
@@ -552,6 +553,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     opts = common.normalize_options(DEVICE, options)
     controls = opts.pop("group_controls")
     battery = opts.pop("devinfo_batt")
+    usb = opts.pop("usb_trigger")
     patched, log = _apply_base(data, key, opts)
     if battery:
         patched = x3pro_battery.install(SPEC, patched, log)
@@ -559,6 +561,8 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.ENTRIES["panel_main_screen"])
     if controls:
         patched = x3pros_group.apply(patched, log)
+    if usb:
+        patched = x3pro_usb.install(SPEC, patched, log)
     return patched, log
 
 
@@ -597,7 +601,12 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     key = common.validate_key(key)
     opts = common.normalize_options(DEVICE, options) if options is not None else None
     controls = opts.pop("group_controls") if opts is not None else None
-    base, checks = x3pros_group.verify_and_restore(patched, controls)
+    usb = opts.pop("usb_trigger") if opts is not None else None
+    base, checks = x3pro_usb.restore(SPEC, patched, usb)
+    if not all(ok for ok, _ in checks):
+        return checks
+    base, group_checks = x3pros_group.verify_and_restore(base, controls)
+    checks.extend(group_checks)
     if not all(ok for ok, _ in checks):
         return checks
     base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.ENTRIES["panel_main_screen"])

@@ -92,6 +92,7 @@ class _ScanProfile(NamedTuple):
 X3 = _ScanProfile(samples=64, rounds=81, trim=8)
 X3_PRO = _ScanProfile(samples=32, rounds=100, trim=4)
 BUTTON_SCAN = _ScanProfile(samples=64, rounds=50, trim=8)
+SHORT_SCAN = _ScanProfile(samples=6, rounds=4, trim=1)
 
 
 # The X2T and XPro II button menus use 50 rounds and a byte scratch

@@ -1,5 +1,7 @@
 # Godox V1S 固件逆向档案（V1.8 · 私有密钥补丁 · C.Fn `LIGHT` 开关版）
 
+> 当前构建含 C.Fn 的[分组灯光与变焦](../../docs/LIGHTING.md)和[三套手动预设](../../docs/MANUAL-BANKS.md)。输入 78,500 字节，输出 82,696 字节。以下同长度说明仅适用于基础层。
+
 > 设备：Godox **V1S**（Godox V1 的Sony / Sony 版），闪光灯。
 > 固件：`V1S_V1.8.bin`，**78,500 B**，sha256 `87a0600046e1b7c2198a7ac8fac15959bb3a5d582edf44d8e0df38706dcb917a`，
 > 镜像基址 **`0x08003000`**（`0x08003000–0x080162A3`；前 12 KB 为 bootloader）。

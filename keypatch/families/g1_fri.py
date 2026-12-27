@@ -665,6 +665,9 @@ def make_device_info(spec: dict) -> dict:
         ]
         if (spec.get("ar_ext") or {}).get("tx_fifo_addr"):
             info["options"].append(number_option())
+        if spec.get("flash_ext") and not spec["power_spec"]["is_ad600"]:
+            from . import lighting
+            info["options"].append(lighting.option("control", "program"))
     elif spec.get("x1t_ext"):
         tx_opt = {
             "id": antireplay.TX_ID_OPTION["id"],
@@ -4789,8 +4792,11 @@ def _collect_x1t_ext_patches(
             patches.append((eep["addr"], ee_orig, ee_new, f"X1T EEPROM 功率校验 #{idx_ep+1} 放行 1/1024..1.1/1(0xFE)"))
     if kind == "x1tn":
         patches.extend(shoot_avr.x1tn())
-    if ar_pool is not None:
-        patches = ar_pool.allocs + patches
+    # All three dial handlers were replaced above in both builds.
+    if ar_pool is None:
+        ar_pool = _CavePool(spec, use_dial=False, use_eep=False)
+    x1t_avr.battery(ar_pool, spec, patches)
+    patches = ar_pool.allocs + patches
     patches.sort(key=lambda item: item[0])
     for i in range(len(patches) - 1):
         a0, o0, n0, _ = patches[i]
@@ -5111,6 +5117,8 @@ class AvrEmu:
         self.v = 0
         self.h = 0
         self.t = 0
+        self.interrupts = 0
+        self.production_row = None
         self.rampz = 0
         self.eind = 0
         self.io = bytearray(64)
@@ -5151,7 +5159,7 @@ class AvrEmu:
     def _sreg(self) -> int:
         return (
             self.c | (self.z << 1) | (self.n << 2) | (self.v << 3)
-            | (self._s_flag() << 4) | (self.h << 5) | (self.t << 6)
+            | (self._s_flag() << 4) | (self.h << 5) | (self.t << 6) | (self.interrupts << 7)
         )
 
     def _set_sreg(self, val: int) -> None:
@@ -5161,6 +5169,12 @@ class AvrEmu:
         self.v = (val >> 3) & 1
         self.h = (val >> 5) & 1
         self.t = (val >> 6) & 1
+        self.interrupts = (val >> 7) & 1
+
+    def _lpm(self, address):
+        if self.production_row is not None and self.sram[0x1CA] == 2:
+            return self.production_row[address]
+        return self.flash[address]
 
     def _set_sub_flags(self, a: int, b: int, r: int, carry_in: int = 0, propagate_z: bool = False) -> None:
         r8 = r & 0xFF
@@ -5226,7 +5240,7 @@ class AvrEmu:
                 self.pc = self.call_stack.pop()
                 continue
             elif w == 0x95C8:  # lpm
-                regs[0] = flash[self._get16(30)]
+                regs[0] = self._lpm(self._get16(30))
             elif w == 0x95D8:  # elpm
                 regs[0] = flash[(self.rampz << 16) | self._get16(30)]
             elif (w & 0xFF00) == 0x0100:  # movw Rd, Rr
@@ -5357,11 +5371,11 @@ class AvrEmu:
                 regs[d] = self.sram[z]
             elif (w & 0xFE0F) == 0x9004:  # lpm Rd, Z
                 d = (w >> 4) & 0x1F
-                regs[d] = flash[self._get16(30)]
+                regs[d] = self._lpm(self._get16(30))
             elif (w & 0xFE0F) == 0x9005:  # lpm Rd, Z+
                 d = (w >> 4) & 0x1F
                 z = self._get16(30)
-                regs[d] = flash[z]
+                regs[d] = self._lpm(z)
                 self._set16(30, (z + 1) & 0xFFFF)
             elif (w & 0xFE0F) == 0x9006:  # elpm Rd, Z
                 d = (w >> 4) & 0x1F
@@ -5463,6 +5477,7 @@ class AvrEmu:
                 elif b == 3: self.v = val
                 elif b == 5: self.h = val
                 elif b == 6: self.t = val
+                elif b == 7: self.interrupts = val
             elif (w & 0xFE0F) == 0x9400:  # com Rd
                 d = (w >> 4) & 0x1F
                 regs[d] = (~regs[d]) & 0xFF

@@ -560,7 +560,14 @@
             <label class="fl-feat-chip"><input type="checkbox" id="fl-cfg-ar" checked><span>抗重放</span></label>
             <label class="fl-feat-chip"><input type="checkbox" id="fl-cfg-touch" checked><span>独立/触摸 KEY</span></label>
             <label class="fl-feat-chip hidden" title="对队列中支持独立常亮灯的机型生效。闪光灯自带的造型灯不受影响。"><input type="checkbox" id="fl-cfg-led" disabled><span>独立常亮灯管理</span></label>
-            <label class="fl-feat-chip"><input type="checkbox" id="fl-cfg-usbtrig" checked><span>Type-C 触发</span></label>
+            <label class="fl-feat-chip" title="运行期 USB 引闪与升级接口分开。单独设置的机型选项优先。">
+              <span>USB 引闪</span>
+              <select id="fl-cfg-usbtrig" aria-label="USB 引闪">
+                <option value="default">按机型默认</option>
+                <option value="on">启用</option>
+                <option value="off">关闭</option>
+              </select>
+            </label>
           </div>
           <div class="fl-opts-bar">
             <label class="fl-opt-toggle">
@@ -772,12 +779,12 @@
           <div class="hub-badges" id="syn-apk-caps"></div>
         </section>
 
-        <!-- 右卡：Type-C 手机引闪固件（X3 / X2T / XProII）& X3 Pro 快捷入口 -->
+        <!-- 右卡：六款 X3 的独立 USB 包和定制快捷入口 -->
         <section class="hub-card" id="synergy-x3-card">
           <div class="hub-head">
             <div class="hub-title">
               <span class="hub-ico is-pink" data-ico="usb" data-size="17"></span>
-              <h2>Type-C 手机引闪固件（X3 / X2T / XProII）</h2>
+              <h2>X3 手机引闪固件（USB HID）</h2>
               <span class="pill mono" id="syn-x3-ver">v1</span>
             </div>
             <div class="hub-actions">

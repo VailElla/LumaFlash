@@ -9,6 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path, PurePosixPath
 
 from .rebuild import FONT_SHA256, LEGACY_SHA256, sha
+from . import call_sites
 
 PUBLIC_KEY = 0x6B21  # same public pairing value as selftest and the client matrix
 TARGET = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
@@ -113,6 +114,9 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     options = common.normalize_options(info, {})
     image, _ = mod.apply(raw, PUBLIC_KEY, options=options)
     common.validate_patch_output(info, raw, image)
+    program = call_sites.payload(mod, raw)
+    avr = source.suffix.lower() == ".fri"
+    call_sites.check(program, call_sites.payload(mod, image), avr=avr)
     if image == raw:
         raise ValueError(f"{name}: unchanged input")
     if reference is not None and image != (reference / name).read_bytes():
@@ -125,10 +129,11 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     if failed:
         raise ValueError(f"{name}: failed {len(failed)} checks, first: {failed[0]}")
     variants = 0
-    for label, _, _, results in selftest.verify_variants(mod, raw, PUBLIC_KEY):
+    for label, _, variant, results in selftest.verify_variants(mod, raw, PUBLIC_KEY):
         for passed, why in results:
             if not passed:
                 raise ValueError(f"{name}: option variant ({label}): {why}")
+        call_sites.check(program, call_sites.payload(mod, variant), avr=avr)
         variants += 1
     suffix = source.suffix.lower()
     filename = f"{source.stem.replace(' ', '_')}_LumaFlash_{name}_{version}{suffix}"

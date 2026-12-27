@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[2] / "keypatch/families/xpro2_panel_code.py"
-START, END = 0x08018880, 0x0801B400
+START, END = 0x08018880, 0x0801B3F0
 
 
 def compile_panel(tmp):
@@ -35,6 +35,7 @@ def compile_panel(tmp):
             "-ffreestanding",
             "-fno-builtin",
             "-fno-stack-protector",
+            "-fno-jump-tables",
             "-nostdlib",
             "-Wl,--build-id=none",
             "-T",
@@ -56,7 +57,8 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid XPro II section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h")
+        (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
+            "../../shared/lamp_sequence.h", "../../shared/button_lights.h")
     )
     return "\n".join(
         [

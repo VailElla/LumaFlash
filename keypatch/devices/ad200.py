@@ -58,7 +58,7 @@ import native_ttl_rx  # noqa: E402
 from families import studio_direct  # noqa: E402
 
 # ---------------------------------------------------------------- 设备描述
-from families import strobe_segment  # noqa: E402
+from families import strobe_segment, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad200",
@@ -3233,10 +3233,10 @@ def _verify_base(patched: bytes, key: int, full: bool = True,
     return results
 
 
-_PANEL = strobe_segment.section(DEVICE["id"], 46380)
+_PANEL = studio_lamp.section(DEVICE, strobe_segment.section(DEVICE["id"], 46380))
 DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
 DEVICE["notes"] += " 末项 F0 单独控制 TTL 接收。AU 自动，St 仅标准。"
-DEVICE["usage"]["tip"] = "F0 选择 TTL 接收方式，首次和复位默认为 AU。"
+DEVICE["usage"]["tip"] += " F0 选择 TTL 接收方式，首次和复位默认为 AU。"
 
 
 def apply(data: bytes, key: int, full: bool = True, options: dict | None = None) -> tuple[bytes, list[dict]]:

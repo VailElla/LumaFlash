@@ -1,5 +1,5 @@
 """Generated from devices/v860iin_g3/controls/panel.S by rebuild.py."""
-SOURCE_SHA256 = "504c969cb7e10784a12b4e25e884434a2423460bbe5379182d8aabed4600915d"
+SOURCE_SHA256 = "894d195f7694b99a53c0837465a66b11c69e452259ceb3e025c4b9d85ffbb9e9"
 SHA256 = "bae440c3f9eaed4b0bdc608db3a7d5a18c4f0608ecfb4b893ea58284065b6d95"
 OFFSETS = {
     "render": 0,

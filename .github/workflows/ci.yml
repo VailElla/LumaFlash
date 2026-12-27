@@ -129,6 +129,7 @@ jobs:
           node studio/tests/probe_min_power_ui.mjs
           node studio/tests/probe_preset_option.mjs
           node studio/tests/probe_usb_reliability.mjs
+          node studio/tests/probe_usb_choices.mjs
           node studio/tests/probe_direct_options.mjs
           node studio/tests/probe_x3_series_consistency.mjs
 

@@ -5,7 +5,7 @@
 - **设备 ID**：`tt685n`
 - **设备类型**：`flash`（闪光灯）
 - **官方固件文件**：`devices/tt685n/firmware/TT685N V3.3.fri`
-- **`.fri` 文件长度**：227,579 字节（原位补丁后长度 100% 不变）
+- 输入 `.fri` 为 227,579 字节，含菜单及[手动分组预设](../../docs/MANUAL-BANKS.md)的输出为 252,779 字节。下文原位修改的长度仅指基础层。
 - **`.fri` SHA-256**：`b8e6d90d535f1fbc4c0b4e7bc70ffbe867b0bf6fa0d39d240d90e6cdc1345fb6`
 - **容器头型号 / 标志**：`TT685N` / `arch_flag=0`（ATxmega128 系列（>64 KiB Flash，IHEX 含 type 02 段记录））
 - **展开 AVR 镜像长度**：80,888 字节（基址 `0x00000` 连续无空洞）

@@ -9,6 +9,8 @@ from common import normalize_options
 from families import avr_direct, avr_manual
 from families import g1_fri as v
 from families import panel_fri as image
+from families import x1t_numeric as pages
+from families import x1t_usb as usb
 
 SIZE = 1120
 LIMIT = 0x10000
@@ -18,6 +20,34 @@ STATE = {"x1tc": 0x2469, "x1tn": 0x277A, "x1ts": 0x22B3}
 
 def menu(spec):
     return spec["x1t_ext"]["cfn_count_orig"] + 2
+
+
+def battery(pool, spec, patches):
+    """Include the existing low-battery segment in the Fn refresh branch."""
+    site, render, finish, low, blink, segment = {
+        "x1tc": (0x4DC2, 0x47B4, 0x5296, 0x237C, 0x23D9, 0x1AC2),
+        "x1tn": (0x5600, 0x4FF6, 0x626E, 0x2683, 0x26E0, 0x18AC),
+        "x1ts": (0x3160, 0x2DDA, 0x3CDE, 0x21D2, 0x222B, 0x0E8A),
+    }[spec["id"]]
+    old = v._AvrAsm(site)
+    old.rcall(render)
+    old.rjmp(finish)
+    a = v._AvrAsm(0)
+    a.emit(v._avr_call(render))
+    a.emit(v._avr_lds(24, low) + v._avr_lds(25, blink) + v._avr_and(24, 25))
+    a.breq("battery_done")
+    a.emit(v._avr_ldi(22, 0x1A))
+    if spec["id"] != "x1ts":
+        # C/N have a second glass layout where (1, 26) is a digit.
+        a.emit(v._avr_lds(25, blink - 1) + v._avr_and(25, 25))
+        a.brne("battery_icon")
+        a.emit(v._avr_ldi(24, 3) + v._avr_ldi(22, 0x11))
+        a.label("battery_icon")
+    a.emit(v._avr_call(segment))
+    a.label("battery_done")
+    a.emit(v._avr_jmp(finish))
+    addr = pool.alloc_fixed(a.link(), "X1T Fn battery segment", prefer="ar_1")
+    patches.append((site, old.link(), v._avr_jmp(addr), "X1T Fn battery refresh"))
 
 
 def jump(data, at):
@@ -210,11 +240,12 @@ def _rows(a, spec):
         emit(write_row(spec))
 
 
-def _settings(a, ops, rom, spec):
+def _settings(a, ops, rom, spec, mask):
     d = spec["id"]
     e = spec["x1t_ext"]
     state = STATE[d]
     first = menu(spec)
+    numeric = d in pages.MODULES
     if d == "x1tn":
         _, n_labels = n_mode_code(spec)
     emit = a.emit
@@ -231,7 +262,8 @@ def _settings(a, ops, rom, spec):
         addr = e[name]
         if rom[addr : addr + 2] != op(24, i):
             raise ValueError("X1T Fn number changed")
-        ops[addr] = op(24, i + 3)
+        more = (18 if mask & pages.PROGRAM else 10) if numeric else 0
+        ops[addr] = op(24, i + 3 + more)
 
     bit = e["pwr_ext"]["enc_pwr"]["end"] - len(group_code(spec)[1])
     # Both directions enter the same handler with the direction in r25.
@@ -276,10 +308,13 @@ def _settings(a, ops, rom, spec):
     a.label("native_edit")
     emit(v._avr_jmp(original))
     a.label("edit")
+    if numeric:
+        pages.edit(a, e, d, first, mask)
     emit(v._avr_call(bit))
     emit(v._avr_lds(18, state) + v._avr_eor(18, 24) + v._avr_sts(state, 18))
     emit(v._avr_sbrs(24, 0))
     a.rcall("rows")
+    a.label("return_edit")
     emit(v._avr_sbrs(25, 0) + v._avr_jmp(e["cfn_val_up_exit"]))
     emit(v._avr_jmp(e["cfn_val_dn_exit"]))
     for ver in ("v1", "v2"):
@@ -291,6 +326,8 @@ def _settings(a, ops, rom, spec):
         a.brcc("draw_" + ver)
         emit(v._avr_jmp(target))
         a.label("draw_" + ver)
+        if numeric:
+            pages.draw(a, e, d, first, mask, ver)
         emit(v._avr_mov(24, 30))
         emit(v._avr_call(bit))
         emit(v._avr_lds(18, state) + v._avr_and(18, 24))
@@ -317,6 +354,8 @@ def _settings(a, ops, rom, spec):
         jump(rom, e["ee_save_end"]) + 80,
     )
     target = hook(e["ee_load_end"])
+    if numeric:
+        pages.invoke(a, d, mask, 6)
     emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
     emit(v._avr_mov(16, 24) + v._avr_andi(24, 0xF8) + v._avr_cpi(24, 0xA0))
@@ -351,6 +390,8 @@ def _settings(a, ops, rom, spec):
     for name in ("ee_save_end", "ee_reset_end"):
         target = hook(e[name])
         if name == "ee_reset_end":
+            if numeric:
+                pages.invoke(a, d, mask, 7)
             emit(v._avr_sts(state, 1) + v._avr_sts(e["gr_ram"], 1))
             a.rcall("rows")
             a.rcall("blank")
@@ -790,12 +831,21 @@ def _shoe(a, ops, rom, spec):
         emit(old + v._avr_jmp(entry + 4))
 
 
-def program(spec, rom):
+def program(spec, rom, mask=0):
     a = v._AvrAsm(len(rom))
     ops = {}
     _rows(a, spec)
-    for func in (_settings, _power, _preflight, _transmit, _shoe):
-        func(a, ops, rom, spec)
+    _settings(a, ops, rom, spec, mask)
+    for func in (_power, _preflight, _transmit, _shoe):
+        if spec["id"] == "x1tc" and func is _preflight:
+            func(v._AvrAsm(pages.ALL_GUARD), ops, rom, spec)
+        else:
+            func(a, ops, rom, spec)
+    if spec["id"] in pages.MODULES:
+        code = pages.finish(a, ops, rom, spec["id"], mask)
+        if mask & usb.USB:
+            code = usb.attach(spec, code, rom, ops)
+        return code, ops
     return a.link(), ops
 
 
@@ -803,14 +853,19 @@ def _pack(options):
     return (
         int(options["anti_replay"])
         | (int(options["tx_id"]) if options["anti_replay"] else 0) << 1
+        | (pages.PROGRAM if options.get("led_mgr") else 0)
+        | (usb.USB if options.get("usb_trigger") else 0)
     )
 
 
 def apply(spec, device, data, key, options):
     opts = normalize_options(device, options)
     base, report = v.apply_spec(spec, device, data, key, options=opts)
+    mask = _pack(opts)
+    enabled = bool(mask & usb.USB)
     result = image.install(
-        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report, compact=True
+        pages.fit(spec, base, report), usb.size(spec, enabled), usb.LIMIT if enabled else LIMIT, mask,
+        lambda b: program(spec, b, mask), report, compact=True, second_bank=enabled,
     )
     return result, report
 
@@ -819,16 +874,22 @@ def verify(spec, device, data, key, options):
     if len(data) == spec["fri_size"]:
         return v.verify_spec(spec, device, data, key, options=options)
     try:
-        base, mask = image.restore(data, SIZE)
+        enabled = len(data) == device.get("out_size_usb")
+        size = usb.size(spec, enabled)
+        base, mask = image.restore(data, size)
+        detected = {"anti_replay": bool(mask & 1), "tx_id": str(mask >> 1 & 3)}
+        if spec["id"] in pages.MODULES:
+            detected["led_mgr"] = bool(mask & pages.PROGRAM)
+            detected["usb_trigger"] = bool(mask & usb.USB)
         opts = normalize_options(
-            device,
-            {"anti_replay": bool(mask & 1), "tx_id": str(mask >> 1)}
-            | dict(options or {}),
+            device, detected | dict(options or {}),
         )
+        pages.check(spec, base, key, opts)
         if (
-            mask != _pack(opts)
+            mask != _pack(opts) or enabled != bool(mask & usb.USB)
             or image.install(
-                base, SIZE, LIMIT, mask, lambda b: program(spec, b), compact=True
+                base, size, usb.LIMIT if enabled else LIMIT, mask, lambda b: program(spec, b, mask),
+                compact=True, second_bank=enabled,
             )
             != data
         ):

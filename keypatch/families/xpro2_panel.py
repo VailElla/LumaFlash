@@ -208,7 +208,9 @@ def size(spec):
     return LIMIT - spec.base
 
 
-def install(spec, patches, linear, floor, boost):
+def install(spec, patches, linear, floor, boost, program=False):
+    from . import button_lights
+    from .button_power import LEVEL
     from .trigger_cm0_m4 import _XPRO2_PRESET_LOAD_BL, _t_bl
     from .trigger_contact import XPRO2, shoe
     from .x3_scan import button_region
@@ -227,7 +229,8 @@ def install(spec, patches, linear, floor, boost):
     original = _XPRO2_PRESET_LOAD_BL[name] - 40
     key = spec.xpro_key_cur
     supported = int(linear) | (2 if floor > 90 else 0) | (4 if boost else 0)
-    limit = key + supported.bit_count()
+    first_light = key + supported.bit_count() + 1
+    limit = button_lights.install(spec, patches, HELPERS, controls["panel_period"], first_light, program)
     c = name == "xpro2c"
     if tuple(ptr - cfg for i, ptr in enumerate(spec.xpro_unpack_dsts) if i != 1) != (
         -64,
@@ -240,7 +243,7 @@ def install(spec, patches, linear, floor, boost):
         raise ValueError("XPro II group array layout changed")
     if (
         START != PROFILE + 128
-        or START + len(CODE) > HELPERS
+        or START + len(CODE) > HELPERS - 16
         or any(not START <= v < START + len(CODE) or v & 1 for v in controls.values())
         or hashlib.sha256(CODE).hexdigest() != SHA256
     ):
@@ -264,7 +267,7 @@ def install(spec, patches, linear, floor, boost):
         floor,
         key,
         3 if name in ("xpro2n", "xpro2s", "xpro2l") else 5,
-        ttl.stock_brand,
+        ttl.stock_brand | (LEVEL[name] << 16),
         ttl.norm_off,
         ttl.hss_off,
         R + tick,
@@ -350,6 +353,7 @@ def install(spec, patches, linear, floor, boost):
         a.pop(0x108)
         a.label(dest)
         a.mov(0, reg)
+        a.movs(1, int(cw))
         a.bl(controls["panel_toggle"])
         a.pop(0x1F8)
     if pending:

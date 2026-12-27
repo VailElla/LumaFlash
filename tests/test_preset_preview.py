@@ -142,6 +142,9 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
     chosen = shooting.groups(selected)
     status = slot_status(target.build_caps, slot, occupied)
     allowed = set(target.selected_groups)
+    if target.device_id in catalog.SCENE_PAGES:
+        from studio.sim import manual_banks
+        allowed.intersection_update(manual_banks.layout(target))
     if target.device_id in catalog.X3 | catalog.V100 | catalog.IT30:
         allowed.intersection_update(shooting.PICKER)
     ttl = shooting.limits(target)
@@ -157,11 +160,18 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
         edit = dict(row)
         if group not in allowed:
             issues[group] = "unsupported_group"
+        elif target.device_id in catalog.MANUAL_BANKS and (row["mode"] == "TTL" or row.get("zoom")):
+            issues[group] = "manual_only"
+        elif target.device_id in catalog.MIXED_BANKS and row.get("zoom"):
+            issues[group] = "zoom_not_retained"
         elif row["mode"] == "TTL":
             if not ttl or group not in ttl["selectable"] or target.single_contact:
                 issues[group] = "ttl_group"
         elif row["mode"] == "M":
             code = edit.pop("power_code")
+            if target.device_id in catalog.MANUAL_BANKS and (code > 100 or code % 10 not in (0, 3, 7)):
+                issues[group] = "manual_range"
+                continue
             decision = radio.resolve_power(
                 code,
                 floor=radio.panel_to_wire(target.min_power_tenths),
@@ -339,8 +349,7 @@ class PresetPreview(unittest.TestCase):
     def test_unverified_or_disabled_target_still_allows_client_review(self):
         scene = parse_sample(json.dumps(self.eight["source"]))
         for did, options, status in (
-            ("x1tc", {}, "client_only"),
-            ("it32_wz", {}, "client_only"),
+            *((did, {}, "client_only") for did in sorted(catalog.TX - catalog.SLOTS.keys())),
             ("x3s", {"preset": False}, "disabled"),
             ("v100s", {"tx_gr_scroll": False}, "disabled"),
         ):
@@ -428,7 +437,7 @@ class PresetPreview(unittest.TestCase):
             target = target_model(spec)
             for slot in range(1, count + 1):
                 with self.subTest(device=did, slot=slot):
-                    level = 30 + 5 * slot
+                    level = 30 + (10 if did in catalog.MANUAL_BANKS else 5) * slot
                     scene = parse_sample(json.dumps({
                         "schema": "b06-sample/1", "device_id": did, "slot": slot,
                         "groups": {"A": {"mode": "M", "power_code": level},
@@ -444,14 +453,16 @@ class PresetPreview(unittest.TestCase):
                     target.configure({"groups_state": plan["edits"]})
                     self.assertEqual(target.snapshot()["radio_record"], current["radio_record"])
                     out = target.perform_action("shutter_fire")
-                    self.assertEqual([f["payload"].hex() for f in out["tx_burst"]], [
-                        "a90ab101", f"a90abc{level:02x}", "a90bbcff", "a90cb101", "a90cbc1e", "d5190000",
-                    ])
+                    expected = ["a90ab101", f"a90abc{level:02x}", "a90bbcff", "a90cb101", "a90cbc1e"]
+                    if did == "it32_wz":
+                        expected.insert(2, "a90bb101")
+                        expected = ["a950b300", *expected, "a950b200", "a950b402"]
+                    self.assertEqual([f["payload"].hex() for f in out["tx_burst"]], [*expected, "d5190000"])
 
     def test_capacity_is_not_build_availability(self):
         families = (
-            (catalog.X2T, 3),
-            (catalog.X3 | catalog.V100 | catalog.IT30, 4),
+            (catalog.X2T | catalog.MANUAL_BANKS.keys(), 3),
+            (catalog.X3 | catalog.V100 | catalog.IT30 | catalog.MIXED_BANKS.keys(), 4),
             (catalog.XPRO_II, 5),
             (catalog.X3_PRO | catalog.IT32, 8),
         )
@@ -462,7 +473,7 @@ class PresetPreview(unittest.TestCase):
                     known.add(did)
                     info = devices.load(did).DEVICE
                     switch = (
-                        "preset" if did in catalog.X3 else "tx_gr_scroll" if count == 4 else None
+                        "preset" if did in catalog.X3 else "tx_gr_scroll" if did in catalog.IT30 | catalog.V100 else None
                     )
                     if switch:
                         off = feature_config.project(info, {switch: False})["capabilities"]

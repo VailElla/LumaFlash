@@ -41,7 +41,10 @@ class CatalogTest(unittest.TestCase):
             self.assertTrue(config.project(self.targets[did])["capabilities"]["manual_hss_driver"], did)
         self.assertTrue(config.project(self.targets["ad100proii"])["capabilities"]["manual_hss_driver"])
         self.assertEqual(len(catalog.LOW_M), 116)
-        self.assertEqual(len(catalog.USB_TRIGGER), 22)
+        self.assertEqual(len(catalog.USB_DEFAULT), 22)
+        self.assertEqual(catalog.USB_TRIGGER, {
+            d for d, info in self.targets.items() if any(o["id"] == "usb_trigger" for o in info.get("options", ()))
+        })
         self.assertEqual(set(catalog.OPTIONS), {o["id"] for d in self.targets.values() for o in d.get("options", [])})
         for did, dev in self.targets.items():
             self.assertEqual(dev["kind"], "trigger" if did in catalog.TRIGGERS | catalog.RELAY else "flash")
@@ -49,6 +52,24 @@ class CatalogTest(unittest.TestCase):
         for lookalike in ("it32_wz_other", "x3proS_old", "ad200proii_not_registered"):
             cap = catalog.capabilities(lookalike)
             self.assertFalse(any(cap[k] for k in ("registered", "transmitter", "receiver", "ttl_menu", "touch")))
+
+    def test_direct_queue_usb_defaults(self):
+        from flasher.auto_match import map_unified_options
+
+        self.assertEqual(catalog.USB_OPTIONAL, catalog.X1T | catalog.XPRO | catalog.X3_PRO)
+        self.assertEqual(catalog.USB_TRIGGER, catalog.TRIGGERS)
+        for d, info in self.targets.items():
+            for selected in (None, False, True):
+                with self.subTest(device=d, choice=selected):
+                    req = {"led_suite": False}
+                    if selected is not None:
+                        req["usb_trigger"] = selected
+                    mapped = map_unified_options(info, req)
+                    self.assertEqual("usb_trigger" in mapped, d in catalog.TRIGGERS and selected is not None)
+                    normalized = common.normalize_options(info, mapped)
+                    enabled = d in catalog.TRIGGERS and (selected if selected is not None else d in catalog.USB_DEFAULT)
+                    self.assertEqual(normalized.get("usb_trigger", False), enabled)
+                    self.assertEqual(config.project(info, mapped)["capabilities"]["usb_trigger"], enabled)
 
     def test_menu_dependencies_and_aliases(self):
         # These roles come from the independent radio replay fixtures. A receiver
@@ -178,7 +199,8 @@ class CatalogTest(unittest.TestCase):
             wz = catalog.capabilities("it32_wz", opts)
             for role in ("tx", "rx"):
                 self.assertEqual(wz["ttl_menu"][role]["enabled"], on)
-            self.assertIsNone(wz["presets"])
+            self.assertEqual(wz["presets"], 4)
+            self.assertEqual(wz["preset_slots"], [1, 2, 3, 4])
             self.assertTrue(catalog.capabilities("it32r", opts)["ttl_menu"]["rx"]["enabled"])
             for did in compact_preferences.LAYOUT:
                 caps = catalog.capabilities(did, opts)
@@ -214,7 +236,11 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(caps["presets"], 4 if enabled else None)
                 self.assertEqual(caps["preset_capacity"], 4)
                 self.assertEqual(caps["preset_slots"], [1, 2, 3, 4] if enabled else [])
-        self.assertIsNone(catalog.capabilities("x1tc")["preset_capacity"])
+        for did in catalog.X1T:
+            caps = catalog.capabilities(did)
+            self.assertEqual(caps["preset_capacity"], 4, did)
+            self.assertEqual(caps["preset_slots"], [1, 2, 3, 4], did)
+        self.assertIsNone(catalog.capabilities("x1rs")["preset_capacity"])
 
     def test_image_identity_and_unknown_versions(self):
         import target_identity

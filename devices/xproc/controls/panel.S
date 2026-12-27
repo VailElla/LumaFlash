@@ -27,7 +27,7 @@ entry render
     movs r4,#144
     muls r0,r4
     adds r0,r1
-    ldr r4,cfg_screen
+    ldr r4,cfg_fb
     adds r4,r0
     movs r0,#144
     subs r5,r4,r0
@@ -85,7 +85,6 @@ entry render
     subs r6,#1
     bne 1b
 4:  pop {r4-r7,pc}
-wordslot screen
 wordslot font
 wordslot dict
 
@@ -115,9 +114,9 @@ entry menu
     bl text
     adr r4,cfg_rows
     movs r5,#13
-    ldr r7,cfg_flags
+    ldr r7,cfg_user
     ldrb r7,[r7]
-    ldr r0,cfg_mask
+    ldr r0,cfg_available
     ands r7,r0
 3:  movs r1,#8
     adds r2,r4,#1
@@ -182,7 +181,13 @@ text:
     beq 2f
     cmp r2,#254
     beq 3f
-    mov r0,r5
+    cmp r2,#253
+    bne 4f
+    ldr r2,cfg_battery
+    ldrb r2,[r2]
+    cmp r2,#4
+    bhi 3f
+4:  mov r0,r5
     mov r1,r6
     movs r3,#0
     blx r7
@@ -214,7 +219,7 @@ toggle:
     adr r0,cfg_rows
     lsls r1,#4
     ldrb r1,[r0,r1]
-    ldr r0,cfg_flags
+    ldr r0,cfg_user
     ldrb r2,[r0]
     eors r2,r1
     str r2,[r0]  /* retire drafts and history when changing protocol */
@@ -260,12 +265,11 @@ wordslot menu
 wordslot index
 wordslot first
 wordslot count
-wordslot flags
-wordslot mask
+wordslot battery
 wordslot modes
 wordslot cache
 .balign 4
-title: .byte 12,64,15,49,255
+title: .byte 12,64,15,49,254,11,10,29,253,255  /* C.Fn BAT + native bars */
 .balign 4
 version: .byte 9,64,1,64,2,255
 .balign 4

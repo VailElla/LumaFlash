@@ -194,6 +194,11 @@ import hashlib
 import os
 import struct
 
+if __package__ == "keypatch.devices":
+    from ..families import ad100ii_lamp_code as _lamp_code, lighting as _lighting
+else:
+    from families import ad100ii_lamp_code as _lamp_code, lighting as _lighting
+
 BASE = 0x0800C000
 IMAGE_SIZE = 357004
 IMAGE_SHA256 = "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc"
@@ -780,6 +785,10 @@ DEVICE = {
 # DEVICE 的 sha256 是显式字面量（grep/评审友好，与仓库其余设备写法一致）；
 # 内部断言仍用 IMAGE_SHA256 —— 二者必须同值，换固件时这两处一起改。
 assert DEVICE["sha256"] == IMAGE_SHA256, "DEVICE sha256 与 IMAGE_SHA256 漂移"
+
+_LAMP_HINT = "先关闭 INTER。造型灯页按键关灯后立即再开，或在主界面连续两次长按完成关灯和开灯。再次关灯或重启退出"
+DEVICE["options"].append(_lighting.pulse(_LAMP_HINT))
+DEVICE["usage"]["tip"] += "。" + _LAMP_HINT + "。"
 
 
 # ---------------------------------------------------------------- 机器码编码
@@ -2899,7 +2908,38 @@ def _rx_radio(f, dest, leave, opts):
     f.bw(leave)
 
 
+def _lamp_edits():
+    # This area follows the radio strings and ends before the menu.
+    start = 0x08064200
+    code = _lamp_code.CODE
+    if start + len(code) > TAIL_BASE or hashlib.sha256(code).hexdigest() != _lamp_code.SHA256:
+        raise ValueError("Invalid AD100 Pro II modeling code")
+    yield start, b"\xff" * len(code), code
+
+    def edit(site, old, target, link=True):
+        addr = 0x08000000 + site
+        expected = _branch(addr, 0x08000000 + old, link) if isinstance(old, int) else bytes.fromhex(old)
+        return addr, expected, _branch(addr, start + _lamp_code.OFFSETS["lamp_" + target], link)
+
+    yield edit(0x2C11E, 0xDEB8, "boot")
+    yield edit(0x11A12, "7e480178", "key")
+    yield edit(0x16AAC, "22490878", "menu")
+    yield edit(0x2C1F6, 0x13568, "task")
+    yield edit(0x13658, 0x10EF0, "enable", False)
+    yield edit(0x1366A, 0x10F34, "disable", False)
+    # First PA7 rising edges only. Keep the extra HSS edges and all
+    # B4 metering, calibration and standby paths unchanged.
+    for site in (0xDFF0, 0x1237E, 0x1247C, 0x13EEA, 0x13F6A, 0x17AC2, 0x17BD8, 0x17CA4):
+        yield edit(site, 0x100A2, "shot")
+
+
 def _rx_edits(opts):
+    # The release may interrupt a menu edit before the next lamp task
+    # copies INTER to 1ac. All three gate tests must read the live value.
+    for site in (0x0800EA54, 0x08017CE0, 0x08017DC4):
+        yield site, struct.pack("<I", 0x200001AC), struct.pack("<I", SETTINGS_ADDR + 4)
+    if opts["led_flash_mode"]:
+        yield from _lamp_edits()
     # D5 OFF during the 100-tick start delay must also reach the native
     # timer clear. Skip saving the still-dark state on both radios.
     yield 0x080150A8, bytes.fromhex("84d0"), bytes.fromhex("06d0")  # BEQ 150B8
@@ -3058,7 +3098,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
             "desc": "镜像填充带 0x%08X..0x%08X" % (FILL_BAND_LO, FILL_BAND_HI),
         })
     for site, old, new in _rx_edits(opts):
-        _apply_one(buf, log, site, old, new, "TTL RX · AUT / STD")
+        _apply_one(buf, log, site, old, new, "TTL RX / INTER / LED")
     patched = bytes(buf)
     assert len(patched) == IMAGE_OUT_SIZE
     return patched, log
@@ -5755,7 +5795,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         patched = _rx_base(actual, opts)
     except ValueError as ex:
         return [(False, str(ex))]
-    results.append((True, "TTL RX 菜单、保存与双路接收逐字节验证"))
+    results.append((True, "TTL RX 菜单、保存、双路接收和造型灯控制逐字节验证"))
     if full:
         results += _verify_direct_hss(actual, opts)
     results.append((patched[_off(FILL_BAND_LO):_off(FILL_BAND_HI)] == _fill_band_image(opts)

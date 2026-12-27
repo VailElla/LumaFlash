@@ -68,6 +68,8 @@ def rows():
                 detail = f"容量 {caps['preset_capacity']}，当前 {caps['presets'] or 0}"
             if did in catalog.MANUAL_OUTPUTS:
                 detail = catalog.MANUAL_OUTPUTS[did]["checks"].get(code, detail)
+            if control.get("limitation") and control["limitation"] not in detail:
+                detail = "。".join(x.rstrip("。") for x in (detail, control["limitation"]) if x)
             yield {
                 "目标 ID": did,
                 "机型": row["model"],

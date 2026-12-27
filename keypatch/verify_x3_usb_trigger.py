@@ -2,7 +2,7 @@
 """
 Godox X3 全系（C / S / N / F / O / L）USB HID 手机引闪补丁 Unicorn 2.1.4 机器码离线验证套件。
 
-验证覆盖（每型号 8 项，全 6 型号共 48 项 + 叠加 keypatch 0 冲突测试）：
+验证覆盖（每型号 10 项，全 6 型号共 60 项 + 叠加 keypatch 0 冲突测试）：
 1. 反汇编合法性检查（Capstone 解码全部注入指令无非法/未定义指令）。
 2. USB EP1 OUT 收到 FIRE 帧 [5A A5 01 01 00 00 00] -> 不置原版 rx_flag (0x2000002C=0)、
    置 USB_CMD_RAM[8]=1、正确跳转到 rearm_va 重挂 EP1 OUT。
@@ -23,8 +23,8 @@ import pathlib
 import struct
 import sys
 
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+from capstone import Cs, CS_ARCH_ARM, CS_MODE_MCLASS, CS_MODE_THUMB
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R4,
     UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
@@ -53,7 +53,7 @@ RX_BUF_ADDR = 0x20000F38
 
 
 def make_uc(patched: bytes) -> Uc:
-    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(FLASH_BASE, FLASH_SIZE)
     uc.mem_map(SRAM_BASE, SRAM_SIZE)
     uc.mem_write(APP_BASE, patched)
@@ -151,11 +151,16 @@ def verify_model(model: str) -> tuple[int, int]:
         else:
             print(f"  [FAIL] {model}: {desc}")
 
-    # 1. Capstone disassembly sanity
-    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    # 1. PRIMASK access is M-profile specific. Require the entire executable
+    # region and every branch label to decode before the three literal words.
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_MCLASS)
     inj_bytes = patched[INJ_BASE - APP_BASE:INJ_BASE - APP_BASE + info["inj_len"]]
-    insns = list(md.disasm(inj_bytes[:info["inj_len"] - 8], INJ_BASE))
-    check(len(insns) >= 40, f"disasm count={len(insns)}")
+    code = inj_bytes[:-12]
+    insns = list(md.disasm(code, INJ_BASE))
+    decoded = sum(i.size for i in insns)
+    check(decoded == len(code) and set(info["labels"].values()) <= {i.address for i in insns}
+          and not any(i.mnemonic == "udf" for i in insns),
+          f"disasm bytes={decoded}/{len(code)} instructions={len(insns)}")
 
     # 2. FIRE single
     pkt_fire1 = build_usb_packet(0x01, 0x01, 0x00, 0x00, seq=1)
@@ -187,7 +192,7 @@ def verify_model(model: str) -> tuple[int, int]:
     check(calls == [("orig_main", 0, 0, 0), ("send_short", 0x89, 0, 0)] and pend_after == 0,
           f"SHORT poll: calls={calls}")
 
-    # 6. CH_ID (CH=15, ID=37)
+    # 6. CH_ID (index 15 = CH16, ID=37)
     pkt_chid = build_usb_packet(0x04, 15, 37, 0x00, seq=5)
     pc, orig_f, pend, cbuf = run_out_hook(patched, spec, pkt_chid)
     calls, pend_after = run_poll_hook(patched, spec, cbuf, pend)

@@ -11,6 +11,7 @@ import struct
 from typing import NamedTuple
 
 from . import xpro_panel_code as payload
+from . import xpro_pages as pages
 from .dot_font import LABEL_EXTRAS, menu_label, pack_columns
 
 F = 0x08000000
@@ -95,19 +96,23 @@ def describe(did, step, body, opts):
         int(bool(opts["anti_replay"])) << 2
         | (int(opts["tx_id"]) if opts["anti_replay"] else 0) << 3
     )
+    marker |= int(bool(opts.get("led_mgr"))) << 5
+    marker |= int(bool(opts.get("usb_trigger"))) << 7
     return body[:138] + bytes([marker, marker ^ 255]) + body[140:]
 
 
 def recorded(did, body):
     start = F + STEPPERS[did] - BASE + 138
     marker, check = body[start : start + 2]
-    if check != marker ^ 255 or marker & 0xE0 != 0x40:
+    if check != marker ^ 255 or not marker & 0x40:
         return {}
     return {
         "unlock_1024": bool(marker & 1),
         "overdrive_11": bool(marker & 2),
         "anti_replay": bool(marker & 4),
         "tx_id": str((marker >> 3) & 3),
+        **({"led_mgr": bool(marker & 32)} if did in pages.BOARDS else {}),
+        **({"usb_trigger": bool(marker & 128)} if did in pages.dial_usb.TAIL or did in pages.dial_usb.MENU else {}),
     }
 
 
@@ -127,6 +132,7 @@ def rows(mask):
 
 
 def install(spec, head, patches, options, rom, checking=False):
+    from .button_power import LEVEL
     from cm0_dfuse_native_ttl import _MODEL_SPECS
 
     from .cm0_dfuse import t_bl
@@ -269,7 +275,7 @@ def install(spec, head, patches, options, rom, checking=False):
         "multi": 0x20000000 + multi,
         "countdown": 0x20000000 + bounce,
         "settings": settings,
-        "screen": fb,
+        "battery": 0x20000000 + LEVEL[did],
         "fb": fb,
         "font": table,
         "dict": table + dict_off,
@@ -278,8 +284,6 @@ def install(spec, head, patches, options, rom, checking=False):
         "index": index,
         "first": first,
         "count": len(controls),
-        "flags": RAM,
-        "mask": mask,
         "modes": settings - 64,
         "cache": settings + {"xproc": 0x62, "xpros": 0x94}.get(did, 0x6C),
         "user": RAM,
@@ -383,6 +387,11 @@ def install(spec, head, patches, options, rom, checking=False):
     expect(
         tail, data(tail, len(guard)), guard, "XPro normal and high-speed preparation"
     )
+    if did in pages.BOARDS:
+        program = bool(opts.get("led_mgr"))
+        pages.install(spec, did, mask, last+1, program, loc, values, key_flag, expect, data,
+                      patches, t_bl, checking, usb=bool(opts.get("usb_trigger")))
+        last += 17 if program else 9
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "observe")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)
     wrap(spec.xpro_cfn_ccw_max_addr if raw_p else down)

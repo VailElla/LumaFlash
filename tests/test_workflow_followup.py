@@ -397,18 +397,24 @@ class Followup(unittest.TestCase):
                 try:
                     before = self.controller(did)
                     node = self.studio._get_node("master")
-                    self.assertIsNone(node.build_caps["preset_capacity"])
+                    native = did in c.SCENE_PAGES
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if native else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
+                        if native:
+                            self.assertEqual(plan["slot_status"],
+                                             {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
+                        else:
+                            self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
                     with self.assertRaises(ValueError):
                         cfg("master", {"options": {"preset": True}})
                     self.note(did, "B06", "入口待核", "向 P1、P3、P8 预览，容量未确认，不应用覆盖或写入",
                               "test_preset_preview", "存储容量、持久化及断电恢复")
                     if (did, "B09") in OPEN:
-                        self.assertNotIn("set_zoom", before["supported_actions"])
+                        single = did in c.MENU_ZOOM
+                        self.assertEqual("set_zoom" in before["supported_actions"], single)
                         self.add("lamp", "v1s", group="A")
-                        for group in ("A", "ALL"):
+                        for group in (("0", "ALL") if single else ("A", "ALL")):
                             with self.assertRaises(SimError):
                                 act("master", "set_zoom", {"group": group, "zoom_mm": 105})
                         self.assertEqual(cfg("lamp", {})["node"]["rx_count"], 0)
@@ -543,6 +549,8 @@ class Followup(unittest.TestCase):
             self.note(did, "C01", "固件档位", "试闪与待机切换，本组接收、异组隔离，核对" + trace,
                       "verify_lamp_pulse", "实际脉冲、亮度与保持时间")
         else:
+            if did in c.LOCAL_PULSE:
+                cfg("lamp", {"options": {"led_flash_mode": False}})
             self.note(did, "C01", "入口待核", "D6 不自动启用本机闪光，未登记独立闪光开关",
                       "verify_lamp_properties", "本机灯头、闪光模式入口及实际响应")
         with self.assertRaises(SimError):
@@ -566,11 +574,15 @@ class Followup(unittest.TestCase):
                             with self.assertRaises(SimError):
                                 act("master", "led_control", {"group": "A", "on": True, field: value})
                             self.assertEqual(cfg("lamp", {})["node"]["rx_count"], 0)
-                            if did not in c.USB_TRIGGER:
+                            if did not in c.USB_DEFAULT:
                                 self.note(did, code, "入口待核", f"拒绝未登记的 {field} 复合编辑，接收灯无报文",
                                           "—", "机内入口与发射路径")
-                        with self.assertRaises(ValueError):
-                            cfg("master", {"options": {"led_mgr": True}})
+                        if did in c.HEAD_EDITOR:
+                            self.assertTrue(cfg("master", {"options": {"led_mgr": True}})["node"]["standalone_lights"])
+                            cfg("master", {"options": {"led_mgr": False}})
+                        else:
+                            with self.assertRaises(ValueError):
+                                cfg("master", {"options": {"led_mgr": True}})
                         with self.assertRaises(SimError):
                             act("master", "preview_light", {"group": "A", "field": "dim", "value": 40})
                         self.assertEqual(cfg("master", {})["node"]["standalone_lights"], False)
@@ -579,15 +591,21 @@ class Followup(unittest.TestCase):
                     else:
                         cfg("master", {"options": {"led_mgr": True}})
                     node = self.studio._get_node("master")
-                    self.assertNotIn("C08", node.build_caps["controls"])
-                    with self.assertRaises(ValueError):
+                    if did in c.LAMP_STEPS:
+                        self.assertIn("C08", node.build_caps["controls"])
+                        previous = node.build_caps["standalone_lights"]
                         cfg("master", {"options": {"led_prog": True}})
+                        self.assertEqual(node.build_caps["standalone_lights"], previous)
+                    else:
+                        self.assertNotIn("C08", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_prog": True}})
                     after = act("master", "reboot_node")["node"]
                     self.assertEqual((after["groups_state"], after["tx_count"]), (master["groups_state"], 0))
                     self.assertEqual(self.shoot()["power"], "1/8")
                     self.note(did, "C08", "入口待核", "无编程控件，拒绝旧版编程开关，重启后手动快门正常",
                               "verify_lighting_options", "时间轴入口、存储和播放")
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.usb_lighting(did)
                 finally:
                     self.studio.close()
@@ -744,17 +762,20 @@ class Followup(unittest.TestCase):
             self.assertEqual(pong["action_result"]["reply_hex"], "5AA58501020086B2" + "00" * 56)
             self.assertEqual(ep(5, 0)["action_result"]["reply_hex"], "5AA58500020087B2" + "00" * 56)
         self.assertEqual(pong["node"]["tx_count"], 0)
-        for ch, id_ in ((0, 9), (33, 9), (5, 100)):
+        for ch, id_ in ((32, 9), (33, 9), (255, 9), (5, 100), (5, 255)):
             with self.assertRaises(SimError):
                 ep(4, ch, id_)
         original = cfg("master", {})["node"]
         self.assertEqual((original["channel"], original["rf_id"]), (32, 98))
-        for ch, id_, status in ((12, 45, "blocked_channel"), (32, 45, "blocked_sync")):
-            self.assertFalse(ep(4, ch, id_)["frames"])
+        for ch, id_, status in ((1, 0, "blocked_channel"), (12, 45, "blocked_channel"),
+                                (32, 45, "blocked_sync")):
+            tuned = ep(4, ch - 1, id_)
+            self.assertFalse(tuned["frames"])
+            self.assertEqual((tuned["node"]["channel"], tuned["node"]["rf_id"]), (ch, id_))
             blocked = ep(1, 1)
             self.assertEqual(blocked["frames"][0]["deliveries"][0]["status"], status)
             self.assertEqual(blocked["nodes"][1]["flash_count"], 0)
-        self.assertFalse(ep(4, 32, 98)["frames"])
+        self.assertFalse(ep(4, 31, 98)["frames"])
         for group, code in ((16, 50), (255, 30), (10, 131), (10, 253)):
             with self.assertRaises(SimError):
                 ep(2, group, 188, code)
@@ -788,6 +809,36 @@ class Followup(unittest.TestCase):
         self.assertIn("usb_report", enabled["supported_actions"])
         self.assertEqual(payloads(ep(2, 10, 188, 30)), ["A90ABC1E"])
 
+    def test_sender_width_and_copies(self):
+        # Compare the same edits and releases in the model and native adapters.
+        for did in sorted(c.TRIGGERS):
+            with self.subTest(master=did):
+                try:
+                    self.controller(did)
+                    node = self.studio._get_node("master")
+                    touch = did in c.X3 | c.X3_PRO
+                    for led in ((False, True) if touch else (False,)):
+                        if touch:
+                            self.studio.update_node_config("master", {"options": {"led_mgr": led}})
+                            node = self.studio._get_node("master")
+                        for ident, key in ((98, False), (99, False), (37, True)):
+                            if key and not touch:
+                                continue
+                            self.studio.update_node_config("master", {"rf_id": ident, "key_enabled": key})
+                            dual = key or (did in c.X3 and ident == 99)
+                            for code in ("d5090000", "d5190000", "d5880000", "d5890000", "a90ad301"):
+                                short = code.startswith("d5")
+                                frames = node.build_tx_burst(bytes.fromhex(code), kind="short" if short else "prop")
+                                single_lamp = did in c.X3 and not led and code in ("d5880000", "d5890000")
+                                copies = 2 if dual and not single_lamp else 1
+                                self.assertEqual([f["payload"].hex() for f in frames], [code] * copies,
+                                                 (did, ident, key, led))
+                                if did in c.X3_PRO and node.exec_mode != "protocol_model":
+                                    for frame in frames:
+                                        self.assertIn("TX_FIFO(2B)" if short else "TX_FIFO(4B)", frame["trace"][-1])
+                finally:
+                    self.studio.close()
+
     def test_trigger_ports(self):
         cfg = self.studio.update_node_config
         for did in sorted(c.TRIGGERS):
@@ -798,11 +849,11 @@ class Followup(unittest.TestCase):
                     info = devices.load(did).DEVICE
                     active = feature_config.project(info)["capabilities"]
                     controls = active["controls"]
-                    self.assertEqual(active["usb_trigger"], did in c.USB_TRIGGER)
-                    self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_TRIGGER)
+                    self.assertEqual(active["usb_trigger"], did in c.USB_DEFAULT)
+                    self.assertEqual("usb_report" in master["supported_actions"], did in c.USB_DEFAULT)
                     self.assertEqual(master["has_bluetooth"], did in c.BLUETOOTH)
                     for code, known, key, boundary in (
-                        ("C09", c.USB_TRIGGER, "usb_trigger", "USB 接口、枚举及引闪指令"),
+                        ("C09", c.USB_DEFAULT, "usb_trigger", "USB 接口、枚举及引闪指令"),
                         ("C10", c.X3_PRO, "bluetooth_control", "直连端口、配对与回传"),
                         ("C11", c.X3 | c.X3_PRO, "devinfo_batt", "电量来源、取样与信息页"),
                         ("C12", c.X3 | c.X3_PRO, "channel_scan", "频道采样及选频页面"),
@@ -810,10 +861,18 @@ class Followup(unittest.TestCase):
                         if did in known:
                             self.assertIn(code, controls)
                             continue
+                        if code == "C09" and did in c.USB_OPTIONAL:
+                            self.assertEqual(controls[code]["state"], "disabled")
+                            with self.assertRaises(SimError):
+                                self.studio.node_action("master", "usb_report", self.hid(1, 1))
+                            # Retain the original review before this opt-in route.
+                            self.note(did, code, "入口待核", f"未登记 {key}，拒绝强开，配置和发送数不变", "—", boundary)
+                            continue
                         # Preserve this historical check of build overrides.
-                        # The follow-on device replay has since established
-                        # two built-in functions on these button controllers.
-                        if code in ("C10", "C12") and did in c.X2T | c.XPRO_II:
+                        # Several later controls are built in, with no switch.
+                        if ((code in ("C10", "C12") and did in c.BUTTON_MODULE)
+                                or (code == "C12" and did in c.SHORT_SURVEY)
+                                or (code == "C11" and did in c.BATTERY_BARS | c.X1T)):
                             self.assertEqual(controls[code]["state"], "built_in")
                         else:
                             self.assertNotIn(code, controls)
@@ -836,7 +895,7 @@ class Followup(unittest.TestCase):
                             self.assertTrue(caps["usb_trigger"])
                         self.note(did, "C11", "构建选项", "信息页电量关闭和恢复，独立于 USB 开关",
                                   "verify_trigger_ports", "实际电池电压、温度与读数误差")
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.check_usb(did)
                         if (did, "C09") in OPEN:
                             self.note(did, "C09", "协议操作", "USB 应答、错包、频道与 ID、分组功率、造型灯和试闪补发",
@@ -930,7 +989,7 @@ class Followup(unittest.TestCase):
                     self.assertTrue(cancel["action_result"]["cancelled"])
                     if model["standalone_lights"]:
                         self.assertEqual(payloads(act("master", "confirm_light")), ["A90AD301"])
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         self.assertEqual(payloads(act("master", "usb_report", self.hid(1, 1))), ["D5090000"])
                 finally:
                     self.studio.close()

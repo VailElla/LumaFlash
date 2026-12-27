@@ -7,7 +7,7 @@
 - **官方固件文件**：`devices/x1ts/firmware/X1T-S_V19.fri`
 - **`.fri` 文件长度**：114,542 字节（原位补丁后长度 100% 不变）
 - **`.fri` SHA-256**：`133ae9603a415bfd85f312c22636fd513c5b689a5406618921795edfd733d0de`
-- **容器头型号 / 标志**：`X1T-S` / `arch_flag=1`（ATxmega64/32 系列（<=64 KiB Flash））
+- **容器头型号 / 标志**：`X1T-S` / `arch_flag=1`（G1 B1，128 KiB 应用区，首个地址窗口为 64 KiB）
 - **展开 AVR 镜像长度**：40,706 字节（基址 `0x00000` 连续无空洞）
 - **容器编解码**：整文件按 4 字节循环右移 `ROR8(plain[i], (2, 3, 4, 5)[i % 4])`，明文结构为 `15B 型号 + 1B arch_flag + 16B MD5(ihex) + 大写 CRLF Intel HEX`（见 `keypatch/fri.py`）。
 

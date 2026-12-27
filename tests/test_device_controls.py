@@ -105,6 +105,7 @@ class Controls(unittest.TestCase):
     def scan(self, did):
         act = self.studio.node_action
         profile = (x3_scan.X3 if did in c.X3 else x3_scan.X3_PRO if did in c.X3_PRO
+                   else x3_scan.SHORT_SCAN if did in c.SHORT_SURVEY
                    else x3_scan.BUTTON_SCAN)
         if did not in c.CHANNEL_SCAN:
             with self.assertRaises(SimError):
@@ -129,7 +130,7 @@ class Controls(unittest.TestCase):
         act = self.studio.node_action
         edit = self.studio.update_node_config
         self.assertEqual(c.BLUETOOTH, c.X3_PRO | c.X2T | c.XPRO_II)
-        self.assertEqual(c.CHANNEL_SCAN, c.X3 | c.X3_PRO | c.X2T | c.XPRO_II)
+        self.assertEqual(c.CHANNEL_SCAN, c.X3 | c.X3_PRO | c.X2T | c.XPRO_II | c.SHORT_SURVEY)
         for did in sorted(c.TRIGGERS):
             with self.subTest(master=did):
                 try:
@@ -139,7 +140,7 @@ class Controls(unittest.TestCase):
                     self.assertEqual("channel_scan" in actions, did in c.CHANNEL_SCAN)
                     self.assertEqual(initial["has_bluetooth"], did in c.BLUETOOTH)
                     self.scan(did)
-                    if did not in c.USB_TRIGGER:
+                    if did not in c.USB_DEFAULT:
                         self.assertNotIn("usb_report", actions)
                         with self.assertRaises(SimError):
                             act("master", "usb_report", second.Followup.hid(1, 1))
@@ -156,7 +157,7 @@ class Controls(unittest.TestCase):
                     self.assertEqual(self.shoot()["flash_count"], 0)
                     edit("master", {"channel": 32})
                     self.assertEqual(self.shoot()["flash_count"], 1)
-                    if did in c.USB_TRIGGER:
+                    if did in c.USB_DEFAULT:
                         fire = act("master", "usb_report", second.Followup.hid(1, 1))
                         self.assertEqual(fire["nodes"][1]["flash_count"], 2)
                     if (did, "C09") in OPEN:
@@ -269,13 +270,20 @@ class Controls(unittest.TestCase):
             with self.subTest(lamp=did):
                 try:
                     initial = self.add("lamp", did, group="A", power="1/8")
+                    # Reproduce the prior inventory without the new local pulse option.
+                    if did in c.LOCAL_PULSE:
+                        cfg("lamp", {"options": {"led_flash_mode": False}})
                     with self.assertRaises(ValueError):
                         cfg("lamp", {"led_flash_mode": True})
                     with self.assertRaises(SimError):
                         act("lamp", "led_control", {"flash_mode": True})
-                    if did in modeling.QUIET:
+                    if did in modeling.QUIET | modeling.STATE_ONLY:
+                        self.assertNotIn("toggle_modeling", initial["supported_actions"])
+                        self.assertNotIn("led_control", initial["supported_actions"])
                         with self.assertRaises(SimError):
                             act("lamp", "toggle_modeling")
+                        with self.assertRaises(SimError):
+                            act("lamp", "led_control", {"on": True, "dim": 55})
                     if did in modeling.LOCAL_STEP:
                         for step in (1, 2, 3, 0):
                             out = act("lamp", "cycle_modeling_step")["node"]
@@ -302,6 +310,8 @@ class Controls(unittest.TestCase):
                     lit = self.shoot("send_raw", hex="D5890000")
                     self.assertEqual((lit["modeling_lamp"], lit["led_target_slot"]),
                                      (did not in modeling.QUIET, step))
+                    if did in modeling.QUIET | modeling.STATE_ONLY:
+                        self.assertIsNone(lit["led_live_dim"])
                     count = 0
                     for action in ("test_fire", "shutter_fire"):
                         for ready, protected in ((False, False), (True, True), (True, False)):
@@ -324,11 +334,12 @@ class Controls(unittest.TestCase):
             with self.subTest(tx=did):
                 try:
                     tx = self.controller(did)
-                    self.assertNotIn("set_zoom", tx["supported_actions"])
+                    single = did in c.MENU_ZOOM
+                    self.assertEqual("set_zoom" in tx["supported_actions"], single)
                     self.add("lamp", "tt350s", group="A")
                     self.add("b", "v480c", group="B")
                     with self.assertRaises(SimError):
-                        act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
+                        act("master", "set_zoom", {"group": "ALL" if single else "A", "zoom_mm": 105})
                     cfg("master", {"zoom_mm": 105})
                     result = act("master", "shutter_fire")
                     shared = did == "it32_wz"
@@ -550,16 +561,22 @@ class Controls(unittest.TestCase):
                     initial = self.controller(did)
                     self.add("lamp", "ad300proii", group="A")
                     node = self.studio._get_node("master")
-                    self.assertNotIn("C08", node.build_caps["controls"])
-                    with self.assertRaises(ValueError):
-                        cfg("master", {"options": {"led_prog": True}})
+                    if did in c.LAMP_STEPS:
+                        self.assertEqual(node.build_caps["controls"]["C08"]["state"], "disabled")
+                    else:
+                        self.assertNotIn("C08", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_prog": True}})
                     if did in c.MODELING_REMOTE:
                         self.manual_strip(did)
                         continue
-                    self.assertNotIn("C06", node.build_caps["controls"])
                     self.assertFalse(initial["standalone_lights"])
-                    with self.assertRaises(ValueError):
-                        cfg("master", {"options": {"led_mgr": True}})
+                    if did in c.HEAD_EDITOR:
+                        self.assertEqual(node.build_caps["controls"]["C06"]["state"], "disabled")
+                    else:
+                        self.assertNotIn("C06", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_mgr": True}})
                     with self.assertRaises(SimError):
                         act("master", "preview_light", {"group": "A", "field": "dim", "value": 51})
                     if did in c.BUTTON_MODULE:
@@ -609,7 +626,7 @@ class Controls(unittest.TestCase):
     def test_current_settings(self):
         from test_preset_preview import preview
 
-        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS))
+        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS) | c.SCENE_PAGES.keys())
         act = self.studio.node_action
         cfg = self.studio.update_node_config
         sample = {"slot": 1, "groups": {"A": {"mode": "M", "power_code": 50}}}
@@ -618,10 +635,15 @@ class Controls(unittest.TestCase):
                 try:
                     initial = self.controller(did, group="A")
                     node = self.studio._get_node("master")
-                    self.assertIsNone(node.build_caps["preset_capacity"])
+                    native = did in c.SCENE_PAGES
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if native else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
+                        if native:
+                            self.assertEqual(plan["slot_status"],
+                                             {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
+                        else:
+                            self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
                     with self.assertRaises(ValueError):
                         cfg("master", {"options": {"preset": True}})
                     self.assertEqual(self.current_record(cfg("master", {})["node"]), self.current_record(initial))

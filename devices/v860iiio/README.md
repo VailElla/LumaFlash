@@ -1,5 +1,7 @@
 # Godox V860III-O 固件逆向档案（V1.1 · 私有密钥补丁 · C.Fn `KEY` 开关版）
 
+> 当前构建含 C.Fn 的[分组灯光与变焦](../../docs/LIGHTING.md)和[三套手动预设](../../docs/MANUAL-BANKS.md)。输入 76,080 字节，输出 80,276 字节。以下同长度说明仅适用于基础层。
+
 > 目标固件：`devices/v860iiio/firmware/V860IIIO_V1.1.bin`（**76,080 字节**，sha256 `ee0fc201ef0b22a106ad6ecc86d36abc91743932beaa64a6fa672a9e45afafed`）
 > 目标设备：Godox V860III-O（Olympus / Panasonic 卡口，STM32F0 / Cortex-M0 Thumb-1，2.4G CC2500 射频）
 > 补丁模块：[`keypatch/devices/v860iiio.py`](../../keypatch/devices/v860iiio.py)（共用引擎 [`keypatch/families/cm0_speedlite.py`](../../keypatch/families/cm0_speedlite.py)）

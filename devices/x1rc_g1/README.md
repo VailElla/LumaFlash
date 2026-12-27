@@ -7,7 +7,7 @@
 - **官方固件文件**：`devices/x1rc_g1/firmware/X1R-C_V18.fri`
 - **`.fri` 文件长度**：39,564 字节（关闭 AR 构建选项时长度不变）
 - **`.fri` SHA-256**：`3ee7b9e7d5468dfe3f3622e86d688012f5d4df963250508172306502829179a6`
-- **容器头型号 / 标志**：`X1R-C` / `arch_flag=1`（ATxmega64/32 系列（<=64 KiB Flash））
+- **容器头型号 / 标志**：`X1R-C` / `arch_flag=1`（G1 B1，128 KiB 应用区，首个地址窗口为 64 KiB）
 - **展开 AVR 镜像长度**：14,046 字节（基址 `0x00000` 连续无空洞）
 - **容器编解码**：整文件按 4 字节循环右移 `ROR8(plain[i], (2, 3, 4, 5)[i % 4])`，明文结构为 `15B 型号 + 1B arch_flag + 16B MD5(ihex) + 大写 CRLF Intel HEX`（见 `keypatch/fri.py`）。
 

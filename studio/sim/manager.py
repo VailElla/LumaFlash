@@ -31,6 +31,7 @@ from .tier1_ad200 import AD200Tier1Node
 from .tier1_x3 import X3Tier1Node
 from .tier2_uc import Tier2UnicornNode
 from .tier3_model import BaseSimNode, ProtocolModelNode
+import exposure
 
 DEFAULT_KEY = 0xD798
 _SAFE_NODE_ID = re.compile(r"^[0-9A-Za-z_.-]{1,64}$")
@@ -547,6 +548,10 @@ class StudioSimManager:
     def node_action(self, node_id: str, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         node = self._get_node(node_id)
         try:
+            # One shutter request produces one logical radio burst. Time
+            # spent emulating other receivers is not a pause on the wire.
+            # Separate actions (including raw packets) still advance time.
+            burst_tick = exposure.tick((params or {}).get("now_ms"))
             out = node.perform_action(action, params or {})
         except ValueError as exc:
             raise SimError(str(exc), status=400)
@@ -566,6 +571,7 @@ class StudioSimManager:
                     nodes=all_nodes,
                     burst_tag=item.get("burst_tag", "single"),
                     usb_retry=item.get("usb_retry", False),
+                    now_ms=burst_tick,
                     uc_source=item.get("uc_source", node.exec_mode),
                     tx_trace=item.get("trace"),
                 )

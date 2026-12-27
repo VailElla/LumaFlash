@@ -32,7 +32,7 @@ def build(did, mask):
 
 
 class Bench:
-    def __init__(self, did="ad600", mask=60):
+    def __init__(self, did="ad600", mask=124):
         self.d = did
         self.m = load(did)
         self.s = self.m.SPEC
@@ -114,7 +114,7 @@ class Receive(unittest.TestCase):
             sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]
         ):
             from flasher.firmware_probe import inspect_firmware
-        for d, mask in product(NAMES, range(0, 64, 4)):
+        for d, mask in product(NAMES, range(0, 128, 4)):
             with self.subTest(d=d, mask=mask):
                 b = Bench(d, mask)
                 old = _original(d)
@@ -147,7 +147,7 @@ class Receive(unittest.TestCase):
                 self.assertFalse(all(ok for ok, _ in b.m.verify(b.data[:-1], KEY)))
 
     def test_native_menu(self):
-        for mask in (0, 60):
+        for mask in (0, 60, 124):
             b = Bench(mask=mask)
             first = b.e["cfn_sel_ram"]
             b.u.regs[24] = 14
@@ -173,7 +173,8 @@ class Receive(unittest.TestCase):
             self.assertEqual(b.edit(True), 0)
             self.assertEqual(before, b.page(13))
             self.assertEqual((b.r[b.e["key_ram"]], b.r[b.slot]), (1, 15))
-        b = Bench("ad600m")
+        # With the output option removed there is still no AD600M menu.
+        b = Bench("ad600m", 60)
         base, _ = panel.container.restore(b.data, panel.SIZES[b.d])
         pristine = fri.unpack_fri(base)["payload"]
         self.assertEqual(b.image[: b.e["rf_entry"]], pristine[: b.e["rf_entry"]])

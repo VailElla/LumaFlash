@@ -1,8 +1,8 @@
 """Independent C.Fn preferences for TT350 / V350.
 
 Keep the family builder and verifier authoritative for the original region.
-The extension stores the displaced instructions, so the same verifier can
-also inspect a finished image without the original DFU on disk.
+The extension stores displaced instructions. The C layouts additionally
+use the local reference for their compact LCD and settings rows.
 """
 
 from __future__ import annotations
@@ -17,13 +17,14 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
-from families import segment_space, shoot_compact
+from families import segment_dial, segment_space, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
 SIZE = 844
 TRAILER = 76
 TAG = b"SG04"
+LED_TAG = b"SG05"
 FEATURES = {
     "native_ttl": 1,
     "unlock_1024": 4,
@@ -39,13 +40,14 @@ def flags(opts):
         (2 if opts["native_ttl"] else 0)
         | sum(bit for name, bit in FEATURES.items() if opts[name])
         | (int(opts["tx_id"]) if opts["anti_replay"] else 0) << 6
+        | (segment_dial.PROGRAM if opts.get("led_mgr") else 0)
     )
 
 
 def detect(value):
     return {name: bool(value & bit) for name, bit in FEATURES.items()} | {
-        "tx_id": str(value >> 6)
-    }
+        "tx_id": str((value >> 6) & 3)
+    } | ({"led_mgr": True} if value & segment_dial.PROGRAM else {})
 
 
 def rows(value, p):
@@ -177,7 +179,7 @@ class Panel:
     def extra(self):
         if self.did.endswith("c"):
             return 0
-        return 2 * segment_space.FREE + (
+        return segment_dial.size(self.did) + 2 * segment_space.FREE + (
             len(asm.CODE) - asm.OFFSETS["pair"] if self.did in PAIR else 0
         )
 
@@ -399,9 +401,9 @@ class Panel:
         for name, word in cfg.items():
             put("cfg_" + name, struct.pack("<I", word))
         put("cfg_rows", table)
-        saved = bytearray(
-            TAG + bytes((value, value ^ 255)) + struct.pack("<I", crc32(body))
-        )
+        tag = LED_TAG if value & segment_dial.PROGRAM else TAG
+        low = value & 255
+        saved = bytearray(tag + bytes((low, low ^ 255)) + struct.pack("<I", crc32(body)))
         if c:
             regions = segment_space.reserve(body, self.did, value)
         else:
@@ -419,15 +421,18 @@ class Panel:
             code = code[: names["pair"]]
         for address, chunk in zip(regions, (code[split:second], code[second:])):
             if len(chunk) > segment_space.FREE and (
-                c or address == regions[0] or address + len(chunk) > start
+                c or address == regions[0] or address + len(chunk) > start - segment_dial.size(self.did)
             ):
                 raise ValueError("Segment shoe helper overflow")
             body[address - BASE : address - BASE + len(chunk)] = chunk
         code = code[:split]
+        end = first + len(table) // 8
+        if self.did in segment_dial.BOARDS:
+            segment_dial.install(self, body, start, cfg, value, end, tx, names, locations, report)
         for name, addr in ops.items():
             off = addr - BASE
             if name.endswith("_wrap"):
-                replacement = bytes([first + len(table) // 8 - 1])
+                replacement = bytes([end + segment_dial.rows(self.did, value) - 1])
             else:
                 target = "save_p" if name == "save_p2" else name
                 replacement = thumb.t_bl(
@@ -470,15 +475,20 @@ class Panel:
         body = bytearray(payload[:-SIZE])
         undo = payload[-TRAILER:]
         value = undo[4]
-        if undo[:4] != TAG or value ^ undo[5] != 255 or value & 3 not in (0, 3):
+        led = undo[:4] == LED_TAG and self.did in segment_dial.BOARDS
+        if (not led and undo[:4] != TAG) or value ^ undo[5] != 255 or value & 3 not in (0, 3):
             raise ValueError("Damaged segment settings header")
+        if led:
+            value |= segment_dial.PROGRAM
         pos = 10
         for name, addr in self.sites(value).items():
             n = 1 if name.endswith("_wrap") else 4
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
         place_calls(body, self.did, None)
+        segment_dial.calls(self.did, body, BASE + len(body), undo=True)
         if self.did.endswith("c"):
+            segment_dial.segment_c.place(self, body, value, undo=True)
             segment_space.reserve(body, self.did, value, undo=True)
         else:
             del body[-self.extra :]
@@ -501,7 +511,7 @@ class Panel:
             )
             if flags(opts) != value or self.install(data, value) != patched:
                 raise ValueError("C.Fn panel, hooks, or build options differ")
-        except (ValueError, AssertionError, IndexError, struct.error) as exc:
+        except (ValueError, AssertionError, IndexError, OSError, struct.error) as exc:
             return [(False, f"C.Fn {exc}")]
         return verifier(data, key, options=opts) + [
             (True, "C.Fn TX, RX, LOW, OD and Ct profile")

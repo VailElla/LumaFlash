@@ -159,9 +159,9 @@ def advance(lamp, ms):
     assert lamp.u.reg_read(PC) == lamp.end
 
 
-def receive(image, snapshot, release, level, address=10):
+def receive(image, snapshot, release, level, address=10, *, off_address=None):
     rx = h._Receiver(image, group=address, trace_regular=True)
-    off = h._Receiver(image, group=address + 1, trace_regular=True)
+    off = h._Receiver(image, group=address + 1 if off_address is None else off_address, trace_regular=True)
     for unit in (rx, off):
         # Timer handle used by the D5 21 shutdown tail on segment TX.
         unit.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))

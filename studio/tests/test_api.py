@@ -643,7 +643,8 @@ class StudioApiTest(unittest.TestCase):
         fonts = Path(REPO, "devices/it32/preset_page/layers/it32-preset-page")
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
                                            "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
-        sources.append(Path(REPO, "devices/shared/manual_power.h"))
+        sources.extend(Path(REPO, "devices/shared", name)
+                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h"))
         sources += [fonts / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -691,7 +692,8 @@ class StudioApiTest(unittest.TestCase):
         root = Path(REPO, "devices/v100s/gr_controls")
         sources = [root / f for f in ("groups.c", "metering.h", "extra_meter.h",
                                       "scenes.h", "targets.py", "lamps.h")]
-        sources.append(Path(REPO, "devices/shared/manual_power.h"))
+        sources.extend(Path(REPO, "devices/shared", name)
+                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.START, 0x080E0000)
         self.assertCountEqual(code.VARIANTS, self.V100_GR[1:])
@@ -815,7 +817,7 @@ class StudioApiTest(unittest.TestCase):
             # Generate just the settings menu, then check every hook against its input.
             module = load(model)
             with patch.object(v100s_gr, "patches", return_value=[]):
-                menu_only, _ = module.apply((Path(REPO) / module.DEVICE["image"]).read_bytes(),
+                menu_only, _ = module.apply(Path(studio_server._resolve(module.DEVICE["image"])).read_bytes(),
                                             0xD798, {"tx_gr_scroll": True})
             self.assertNotEqual(menu_only, base)
             expected = bytearray(menu_only)
@@ -854,7 +856,7 @@ class StudioApiTest(unittest.TestCase):
             start = spec.ext.ext_cave_va - engine.BASE
             end = start + spec.ext.ext_cave_size
             module = load(model)
-            original = (Path(REPO) / module.DEVICE["image"]).read_bytes()[:688128]
+            original = Path(studio_server._resolve(module.DEVICE["image"])).read_bytes()[:688128]
             for scroll, image in ((False, base), (True, enabled)):
                 opts = common.normalize_options(module.DEVICE, {"tx_gr_scroll": scroll})
                 patches, labels = engine._plan_it(spec, 0xD798, original, opts)
@@ -1125,16 +1127,19 @@ class StudioApiTest(unittest.TestCase):
         self._require_ready()
         for device_id in self.ready_ids:
             info = self.devices[device_id]
-            src = os.path.join(REPO, info["firmware"]["path"].replace("/", os.sep))
+            src = studio_server._resolve(info["firmware"]["path"].replace("/", os.sep))
             with open(src, "rb") as fh:
                 original = fh.read()
-            status, parsed, _, _ = jrequest(
-                self.port, "/api/firmware/upload?device=" + device_id, "POST",
-                data=original,
-                headers={"Content-Type": "application/octet-stream",
-                         "X-Filename": os.path.basename(src)},
-                timeout=60)
-            self.assertEqual(status, 200, parsed)
+            # Exercise the write without replacing any registered local input.
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.object(studio_server, "REPO", tmp):
+                status, parsed, _, _ = jrequest(
+                    self.port, "/api/firmware/upload?device=" + device_id, "POST",
+                    data=original,
+                    headers={"Content-Type": "application/octet-stream",
+                             "X-Filename": os.path.basename(src)},
+                    timeout=60)
+                self.assertEqual(status, 200, parsed)
+                self.assertEqual(Path(tmp, info["firmware"]["path"]).read_bytes(), original)
             self.assertTrue(parsed["matches"])
             self.assertEqual(parsed["sha256"], info["firmware"]["sha256"])
             # 错误内容必须被拒绝
@@ -1174,6 +1179,8 @@ class StudioApiTest(unittest.TestCase):
         self.assertTrue(info["ok"])
         self.assertRegex(str(info["version"]), r"^\d+\.\d+\.\d+$")
         self.assertGreaterEqual(tuple(int(x) for x in str(info["version"]).split(".")), (4, 0, 0))
+        self.assertIn("22 款默认启用 USB 引闪", " ".join(info["supports"]))
+        self.assertIn("16 款可选 USB 引闪", " ".join(info["supports"]))
         status, apk_raw, hdrs = request(self.port, "/api/android-trigger/apk")
         if info["available"]:
             self.assertGreater(info["size"], 100_000)

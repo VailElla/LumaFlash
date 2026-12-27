@@ -19,7 +19,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 from families import g1_fri as _fam  # noqa: E402
-from families import x1t_avr  # noqa: E402
+from families import lighting, x1t_avr  # noqa: E402
 
 SPEC = {
     "id": 'x1tn',
@@ -297,8 +297,14 @@ SPEC = {
 }
 
 DEVICE = _fam.make_device_info(SPEC)
-DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.SIZE)
-DEVICE["notes"] += " GR 之后三项为精准线性发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。G1 载荷增加 1120 字节，升级器与回刷待实测。"
+DEVICE["options"].append(lighting.option("control", "program"))
+x1t_avr.usb.add(DEVICE, SPEC)
+DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.pages.size(SPEC))
+DEVICE["notes"] += (
+    " GR 之后三项为精准线性发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。"
+    "继续滚动可调灯、选择四个分组预设和扫描频道。扫描只显示建议，保留手选频道。"
+    f"G1 载荷增加 {x1t_avr.pages.size(SPEC)} 字节，升级器与回刷待实测。"
+)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

@@ -10,8 +10,8 @@ from trigger_native_ttl import _T1Asm
 from .x2t_panel_code import CODE, ENTRIES, SHA256, START
 
 PROFILE = 0x08018800
-HELPERS = 0x08019C00
-LIMIT = 0x0801A000
+HELPERS = 0x0801A400
+LIMIT = 0x0801A800
 # Factory pack, C.Fn dispatch, native three-row draw, TTL-capable addresses.
 # The last element counts the legal external groups beginning at A.
 LAYOUTS = {
@@ -145,7 +145,9 @@ def buttons(native_ttl, floor, boost):
     return 8 | int(native_ttl) | (2 if floor > 80 else 0) | (4 if boost else 0)
 
 
-def install(spec, preset, patches, build, floor):
+def install(spec, preset, patches, build, floor, lights=False):
+    from . import button_lights
+    from .button_power import LEVEL
     from .trigger_contact import X2T, dispatch
     from .trigger_cm0_m4 import _t_bl, _t_b_w
     from .x3_scan import button_region
@@ -175,11 +177,12 @@ def install(spec, preset, patches, build, floor):
         spec.x2t_ram_base + bounce, spec.x2t_ram_base + shot,
         {"m4": 0x40010c08,"g0": 0x50000410,"f0": 0x48000410}[chip],
         (33 if did == "x2tn" else spec.x2t_page2_addr + 1 - spec.x2t_state_base)
-        | (int(did in ("x2tf", "x2to")) << 16),
+        | (int(did in ("x2tf", "x2to")) << 8)
+        | (LEVEL[did] << 16),
     ]
     table = struct.pack("<32I", *fields)
     old_end = spec.base + (spec.payload_size if spec.container_builtin else spec.image_size)
-    if not (old_end <= PROFILE and PROFILE + len(table) <= START and START + len(CODE) <= HELPERS
+    if not (old_end <= PROFILE and PROFILE + len(table) <= START and START + len(CODE) <= HELPERS - 16
             and LIMIT + 0x800 <= pages and PROFILE + 128 == START):
         raise ValueError("X2T panel crosses a reserved region")
     if (hashlib.sha256(CODE).hexdigest() != SHA256 or
@@ -266,3 +269,5 @@ def install(spec, preset, patches, build, floor):
         (PROFILE, table, "profile"), (START, CODE, "controls"), (HELPERS, helpers, "stubs")
     ):
         patches.append((address, b"\xff" * len(data), data, "X2T " + label))
+    first = spec.x2t_cfn_orig_count + 3 + build.bit_count()
+    return button_lights.install(spec, patches, HELPERS, ENTRIES["panel_period"], first, lights)

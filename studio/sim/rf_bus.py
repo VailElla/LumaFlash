@@ -28,6 +28,7 @@ _KEYPATCH_DIR = os.path.join(REPO_ROOT, "keypatch")
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 import antireplay  # noqa: E402
+import exposure  # noqa: E402
 
 
 class _ReplayAttackerProxy:
@@ -75,6 +76,7 @@ class VirtualRFBus:
         *,
         burst_tag: str = "single",
         usb_retry: bool = False,
+        now_ms: int | None = None,
         uc_source: str = "unicorn",
         tx_trace: list[str] | None = None,
         is_replay_attack: bool = False,
@@ -82,6 +84,7 @@ class VirtualRFBus:
         replay_meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         ch = protocol.clamp_channel(channel)
+        tick = exposure.tick(now_ms)
         sync_int = int(sync) & 0xFFFF
         raw_payload = bytes(payload)
 
@@ -167,6 +170,7 @@ class VirtualRFBus:
         frame: dict[str, Any] = {
             "seq": seq,
             "ts": round(now * 1000),
+            "now_ms": tick,
             "ts_iso": ts_iso,
             "tx_node_id": tx_node.node_id,
             "tx_device": tx_node.device_id,

@@ -13,6 +13,7 @@ from unicorn.arm_const import (
 )
 
 from verify_direct_ev import _selector_cpu
+from verify_hss import _original
 from verify_panel_ui import _image
 
 BASE = 0x08003000
@@ -59,6 +60,20 @@ class Pack:
         return tuple(self.u.mem_read(ptr + g, 1)[0] if g < 16 else None
                      for cells in (POWER, OD) for ptr, g in zip(cells, self.group))
 
+    def exposure(self, a, b):
+        """Run both native lookups and the two compensation interpolations."""
+        self.put(0x200001E5, 1)
+        for address, group, level in zip(POWER, self.group, (a, b)):
+            self.put(address + group, level)
+        u = self.u
+        u.reg_write(UC_ARM_REG_SP, END)
+        u.reg_write(UC_ARM_REG_LR, END | 1)
+        u.emu_start(0x08004E61, END, count=23000)
+        if u.reg_read(UC_ARM_REG_PC) != END or u.reg_read(UC_ARM_REG_SP) != END:
+            raise AssertionError(("dual exposure", a, b, hex(u.reg_read(UC_ARM_REG_PC))))
+        return tuple(int.from_bytes(u.mem_read(p, 2), "little")
+                     for p in (0x2000021C, 0x2000021E, 0x2000012A, 0x2000012C))
+
     def call(self, target, a, b, c=0):
         u = self.u
         for reg, v in ((UC_ARM_REG_R0, a), (UC_ARM_REG_R1, b), (UC_ARM_REG_R2, c),
@@ -94,6 +109,49 @@ class Pack:
 
 
 class DualManual(unittest.TestCase):
+    def test_both_compensation_axes_and_durations(self):
+        original = Pack(_original("p2400"))
+        reference = {}
+        for extended, od in product((False, True), repeat=2):
+            with self.subTest(extended=extended, overdrive=od):
+                q = Pack(build(extended, od))
+                levels = (*range(101 if extended else 91), OFF)
+                # Each single-channel duration is independent. Above 90
+                # the dual correction table stops at its native endpoint.
+                first = {a: q.exposure(a, OFF)[0] for a in levels}
+                second = {b: q.exposure(OFF, b)[1] for b in levels}
+                count = 0
+                for a, b in product(levels, repeat=2):
+                    if q.energy[a] + q.energy[b] > 24000:
+                        continue
+                    key = tuple(min(n, 90) if n != OFF else OFF for n in (a, b))
+                    if key not in reference:
+                        reference[key] = original.exposure(*key)
+                    raw = reference[key]
+                    expected = (first[a] + raw[2], second[b] + raw[3], *raw[2:])
+                    measured = q.exposure(a, b)
+                    self.assertEqual(measured, expected, (a, b))
+                    if key == (a, b):
+                        self.assertEqual(measured, raw, (a, b))
+                    count += 1
+                if extended:
+                    self.assertEqual(count, 9882)
+
+    def test_other_heads_and_reversed_channels(self):
+        for left, right, od in product((1, 2, 3, 7), (1, 2, 3, 7), (False, True)):
+            with self.subTest(heads=(left, right), overdrive=od):
+                base, q = Pack(_original("p2400")), Pack(build(True, od))
+                for side in (base, q):
+                    side.bind(11, 10)
+                    side.put(HEAD, left)
+                    side.put(HEAD + 1, right)
+                for a, b in product((10, 45, 69, 89, 90, 91, 100, OFF), repeat=2):
+                    x, y = (min(k, 90) if k != OFF else OFF for k in (a, b))
+                    required = base.exposure(x, y)
+                    self.assertEqual(q.exposure(a, b)[2:], required[2:], (a, b))
+                    if (x, y) == (a, b):
+                        self.assertEqual(q.exposure(a, b), required, (a, b))
+
     def test_budget_and_local_steps(self):
         for extended in (False, True):
             limit = 100 if extended else 90

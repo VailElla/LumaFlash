@@ -74,7 +74,7 @@ static Area bounds(unsigned item) {
     int x=item<2?9:164,y=item%2?117:65;
     return (Area){x,y,x+146,y+44};
 }
-static int hit(int x,int y) {
+static int native_hit(int x,int y) {
     for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
         if (x>=a.l && x<=a.r && y>=a.t && y<=a.b) return i;
@@ -98,15 +98,62 @@ static void caption(u32 ctx,Area a,const char *s,u16 color) {
     a.t+=(a.b-a.t+1-*(const s16 *)(FACE+8))/2;
     FN(0x08043760,void,u32,void *,const Area *,const char *,void *)(ctx,&style,&a,s,0);
 }
+static int visible(void) {return S->view!=0;}
+static void check_lens(void) {
+    if (S->owner!=W(0x20000828u) || S->mount!=MOUNT || S->profile!=B(0x200000bcu)) {
+        S->lens[0]=S->lens[1]=S->lens[2]=S->cursor=0;
+        S->owner=W(0x20000828u);
+        S->mount=MOUNT;
+        S->profile=B(0x200000bcu);
+    }
+}
+static void emit_addressed(unsigned row,unsigned key,unsigned value) {
+    unsigned index=row-MOUNT;
+    if (key==0xb2 && index<3) {
+        check_lens();
+        S->lens[index]=value;
+        S->cursor=index;
+    }
+    FN(0x08022e44u,void,unsigned,unsigned,unsigned)(row,key,value);
+}
+/* Preserve the single scheduled B2 packet in an ALL preparation. A global
+ * camera update would overwrite all overrides on the very next exposure. */
+void wz_zoom(unsigned row,unsigned key,unsigned value) {
+    check_lens();
+    if (MODE==3 && MOUNT<=1 && row==80 && key==0xb2 &&
+        (S->lens[0] || S->lens[1] || S->lens[2])) {
+        unsigned count=4-MOUNT, i=S->cursor;
+        if (i>=count) i=0;
+        row=MOUNT+i;
+        if (i<3 && S->lens[i]) value=S->lens[i];
+        S->cursor=i+1==count?0:i+1;
+    }
+    FN(0x08022e44u,void,unsigned,unsigned,unsigned)(row,key,value);
+}
+#define PROGRAM P->program
+#define PULSES P->pulses
+#include "../../it32/lighting/lights.h"
+#include "preset_page.h"
+static int hit(int x,int y) {
+    if (!L->page) {
+        int j=scene_hit(x,y);
+        if (j>=0 || PRESETS->page) return j;
+    }
+    int i=lamp_hit(x,y);
+    return L->page || i>=0 ? i : native_hit(x,y);
+}
 static int available(unsigned i) {
     if (i<4) return P->linear;
     return i==4 || i==7 || (i==5?P->low:P->od);
 }
 static void draw(u32 ctx) {
+    if (PRESETS->page) { draw_scene(ctx); return; }
+    if (L->page) { display_led(ctx); return; }
     const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
                          low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
     box(ctx,(Area){0,0,319,171},0x0841,0);
-    caption(ctx,(Area){9,36,155,64},"Receive",WHITE);
+    caption(ctx,(Area){9,36,76,64},"RX",WHITE);
+    tile(ctx,(Area){77,36,127,63},"P",0);
     caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
     for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
@@ -118,11 +165,16 @@ static void draw(u32 ctx) {
         box(ctx,a,selected?0x1267:0x18e3,4);
         caption(ctx,a,names[i],!live?GREY:selected?GREEN:WHITE);
     }
+    display_led(ctx);
 }
 void wz_event(const Event *event) {
     if (event->target!=S->view || event->target!=event->current) return;
     unsigned kind=event->type&127;
-    if (kind==33) S->view=S->touch=S->key=0;
+    if (kind==33) {
+        leave();
+        PRESETS->page=PRESETS->confirm=0;
+        S->view=S->touch=S->key=0;
+    }
     else if (kind==22) {
         u32 ctx=W((u32)event+16);
         if (ctx) draw(ctx);
@@ -133,6 +185,8 @@ void wz_open(void) {
     if (!ACTIVE || S->view) return;
     u32 v=FN(0x0804c3a4,u32,u32)(ACTIVE);
     if (!v) return;
+    leave();
+    PRESETS->page=PRESETS->confirm=0;
     S->view=v;
     S->focus=available(0)?follow():4;
     S->touch=S->key=0;
@@ -146,6 +200,8 @@ void wz_open(void) {
     refresh();
 }
 void wz_choose(unsigned item) {
+    if (PRESETS->page || item>=PRESET) { choose_scene(item); return; }
+    if (L->page || item>=LIGHT_OPEN) { lamp_touch(item); return; }
     if (item>7 || !available(item)) return;
     S->focus=item;
     if (item==4) {
@@ -190,7 +246,7 @@ void wz_input(u32 device,Input *e) {
             S->touch=0;
         }
     } else if (type==4) {
-        if (wheel) {
+        if (wheel && !L->page && !PRESETS->page) {
             do { S->focus=(S->focus+(wheel>0?1:7))%8; } while (!available(S->focus));
             refresh();
         }

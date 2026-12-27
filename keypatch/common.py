@@ -365,6 +365,8 @@ def validate_patch_output(info: dict, src: bytes, patched: bytes, *, options: di
     expected = info.get("out_size", len(src))
     if "out_size_no_ar" in info and not normalize_options(info, options)["anti_replay"]:
         expected = info["out_size_no_ar"]
+    if "out_size_usb" in info and normalize_options(info, options)["usb_trigger"]:
+        expected = info["out_size_usb"]
     if len(patched) != expected:
         raise PatchError("%s 输出固件长度 %d 与期望 %d 不符（原版 %d）"
                          % (info["id"], len(patched), expected, len(src)))

@@ -17,7 +17,8 @@ struct Profile {
     u32 saved, record, pack, unlock, erase, program, lock, pages;
     u32 zoom, light, send, build, floor, key_index, chip, ttl_groups, thirds, supplement, mode;
     u32 bounce, shot, pin;
-    u16 mode_offset, repeat;
+    u8 mode_offset, repeat;
+    u16 battery;
 };
 #define P ((const struct Profile *)0x08018800)
 _Static_assert(sizeof(*P) <= 128, "Profile crosses first instruction");
@@ -57,12 +58,14 @@ struct Bank {
     struct Scene slots[3];
     u32 crc, reserved, commit;
 };
+#include "../../shared/lamp_sequence.h"
 struct State {
     u8 ready, flags, slot, draft;
     u8 editing, pending, status, last;
     u16 reserved; /* preserve native hook offsets */
     u8 browsing, stop;
     u8 cycle;
+    struct ButtonLights lights;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
@@ -76,6 +79,13 @@ _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
 }
+#define LIGHT_TABLE 0x0801a3f0u
+#define LIGHT_TOP 7
+#define LIGHT_STRIDE 2
+#define LIGHT_SIZE 1280
+#define LIGHT_EDIT IN_EDIT
+#define HEAD_GROUP(i) visible(i, GROUP)
+#include "../../shared/button_lights.h"
 static int legal_ttl(unsigned i) {
     return i >= A && i < A + P->ttl_groups && visible(i, GROUP) && GROUP != WIDE;
 }
@@ -302,6 +312,10 @@ static unsigned setting(unsigned cursor) {
 void panel_dial(unsigned index, unsigned forward) {
     S->last = index;
     S->pending = S->status = 0;
+    if (light_row(index) != 255) {
+        light_turn(light_row(index), forward);
+        return;
+    }
     if (index == SAVE_KEY || index == LOAD_KEY) {
         unsigned n = S->slot;
         if (n >= 3) n = 0;
@@ -357,6 +371,10 @@ void panel_menu(void) {
     if (cur != S->last || !IN_EDIT) S->editing = S->pending = 0;
     if (cur != S->last) S->status = 0;
     S->last = cur;
+    if (light_row(cur) != 255) {
+        light_draw(light_row(cur));
+        return;
+    }
     if (cur <= LOAD_KEY) {
         FN(P->menu, void, void)();
         if (cur == 12) {
@@ -368,6 +386,9 @@ void panel_menu(void) {
         return;
     }
     fill((volatile u8 *)P->frame, 1280, 0);
+    unsigned bars = B(P->ram - 0x3000 + P->battery);
+    char meter[] = {'B', 'A', 'T', '0' + bars, 0};
+    if (bars <= 4) text(7, 126, meter);
     unsigned value = S->editing == cur && IN_EDIT ? S->draft : flags();
     int row = 7;
     for (unsigned idx = LOAD_KEY + 1; idx <= LOAD_KEY + 4; idx++) {

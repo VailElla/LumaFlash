@@ -130,8 +130,8 @@ class Board:
 
 
 class Dock(Body):
-    def __init__(self, did):
-        super().__init__(did, _image(did), 4, 4)
+    def __init__(self, did, *, booted=None):
+        super().__init__(did, _image(did), 4, 4, booted=booted)
         u = self.u
         _, _, profile, memory = ev._arm(did, h._original(did))
         for address, value in memory.items():

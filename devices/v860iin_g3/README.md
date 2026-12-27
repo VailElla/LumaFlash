@@ -1,5 +1,7 @@
 # Godox V860II-N (G3 主板，Nikon，V2.0) 固件补丁档案
 
+> 当前构建输入 80,736 字节，输出 85,984 字节。C.Fn 在 PIN 后提供[分组灯光与变焦](../../docs/LIGHTING.md)和[三套手动预设](../../docs/MANUAL-BANKS.md)。下文同长度说明仅指基础层。
+
 Godox V860II-N（G3 改版主板，STM32F0 Cortex-M0）2.4 GHz 无线链路使用 TI CC2500 兼容收发芯片，支持 Master TX 主控与 Slave RX 从机双模式；原版固件将引闪 ID 换算为 16 位硬件同步字（`sync = 50024 / (ID + 1)`）。
 
 本目录对应 **V860N2_V2.0.bin**（80,736 B，sha256 `a77016486670a3c4...`）的私有密钥与 **Master TX + Slave RX 双端三层纵深抗重放**原位补丁规格；实现位于 [`keypatch/devices/v860iin_g3.py`](../../keypatch/devices/v860iin_g3.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。

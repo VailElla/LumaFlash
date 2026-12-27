@@ -4,15 +4,18 @@ from __future__ import annotations
 import csv
 import io
 import json
+from itertools import count
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "keypatch"))
 
 import devices
+import exposure
 import feature_catalog as catalog
 import feature_evidence
 import target_identity
@@ -297,14 +300,16 @@ class Workflows(unittest.TestCase):
         for tx in sorted(catalog.TX):
             with self.subTest(master=tx):
                 master = self.controller(tx)
-                self.assertEqual("set_zoom" in master["supported_actions"], tx in ZOOM)
+                single = tx in catalog.MENU_ZOOM
+                self.assertEqual("set_zoom" in master["supported_actions"], tx in ZOOM or single)
                 act = self.studio.node_action
                 try:
-                    if tx not in ZOOM:
+                    if tx not in ZOOM and not single:
                         with self.assertRaises(SimError):
                             act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
                         continue
-                    self.assertFalse(act("master", "set_zoom", {"group": "B", "zoom_mm": 24})["frames"])
+                    frames = act("master", "set_zoom", {"group": "B", "zoom_mm": 24})["frames"]
+                    self.assertEqual([p["payload_hex"] for p in frames], ["A90BB218"] if single else [])
                     out = act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
                     frame, = out["frames"]
                     self.assertEqual(frame["payload_hex"], "A90AB269")
@@ -385,6 +390,39 @@ class Workflows(unittest.TestCase):
                         self.assertIsNone(sample, context)
                         self.assertEqual((lamp["mode"], lamp["power"]), ("M", "1/16"), context)
             self.studio.remove_node("master")
+
+    def test_receiver_deadlines_use_burst_time(self):
+        # Deliberately advance the host clock beyond the complete receive
+        # window on every read. Dispatch time cannot invalidate one burst.
+        lamps = {"ad100", "ad200", "ad400", "v1c", "tt350n", "it32"}
+        for rx in lamps:
+            self.add(rx, rx, group="A")
+        for tx in ("xpro2c", "x2tc", "x1tn", "x3proo", "v1c"):
+            self.controller(tx, ttl_protocol="linear", selected_groups=["A"],
+                            groups_state={"A": {"mode": "TTL"}})
+            for event, args in (("hss_fire", {"e5": {"A": 152}, "b9": {"A": 67}}),
+                                ("multi_fire", {"times": 4, "hz": 12})):
+                with self.subTest(master=tx, event=event), patch.object(exposure, "time") as clock:
+                    clock.monotonic_ns.side_effect = count(0, 300_000_000)
+                    out = self.studio.node_action("master", event, args)
+                    self.assertEqual(len({f["now_ms"] for f in out["frames"]}), 1)
+                    self.assertEqual({d["node_id"] for d in out["frames"][-1]["deliveries"]
+                                      if d["effect"] == "flash"}, lamps)
+            self.studio.remove_node("master")
+
+    def test_separate_packets_still_expire(self):
+        self.controller("xpro2c")
+        self.add("lamp", "ad400", group="A")
+        for burst in (("A950B300", "A90AB100", "A90AE598", "A950B402", "D5190000"),
+                      ("A950B300", "A950B102", "A90ABD28", "A950BE04", "A950BF0C", "A950B402", "D5190000")):
+            for elapsed in (250, 251):
+                with self.subTest(burst=burst, elapsed=elapsed):
+                    for i, raw in enumerate(burst):
+                        now = (0xFFFFFFF0 + (elapsed if i >= len(burst) - 2 else 0)) & 0xFFFFFFFF
+                        out = self.studio.node_action("master", "send_raw", {"hex": raw, "now_ms": now})
+                        self.assertEqual(out["frames"][0]["now_ms"], now)
+                    last = out["frames"][0]["deliveries"][0]
+                    self.assertEqual(last["effect"], "flash" if elapsed == 250 else "none")
 
     def test_live_group_controls_and_recovery(self):
         for tx in sorted(catalog.TX):
@@ -647,7 +685,13 @@ class Workflows(unittest.TestCase):
                     self.assertEqual(restored["led_cct"], expected)
                     self.assertEqual((restored["tx_count"], restored["flash_count"]), (0, 0))
                 if did == "ad300":
-                    self.assertNotIn("toggle_led_flash_mode", restored["supported_actions"])
+                    self.assertIn("toggle_led_flash_mode", restored["supported_actions"])
+                    armed = act("lamp", "toggle_led_flash_mode", {"enabled": True})
+                    self.assertFalse(armed["frames"])
+                    self.assertEqual((armed["node"]["led_live_dim"], armed["node"]["led_cct"]), (0, 6000))
+                    disabled = self.studio.update_node_config(
+                        "lamp", {"options": {"led_flash_mode": False}})["node"]
+                    self.assertNotIn("toggle_led_flash_mode", disabled["supported_actions"])
                     with self.assertRaises(SimError):
                         act("lamp", "led_control", {"on": False, "cct": 3300, "flash_mode": True})
                     unchanged = self.studio.update_node_config("lamp", {})["node"]
@@ -718,7 +762,7 @@ class Workflows(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(LEDGER.read_text(encoding="utf-8"), inventory())
 
-    def test_g3_panel_stays_within_eighty_blocks_without_local_images(self):
+    def test_g3_panel_write_extent_without_local_images(self):
         # A small change in the contact ISR can move the padded output
         # into another erase/write block. Catch it in source-only CI.
         import hashlib
@@ -730,9 +774,16 @@ class Workflows(unittest.TestCase):
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), g3_panel.asm.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.asm.CODE).hexdigest(), g3_panel.asm.SHA256)
         self.assertEqual(80736 + g3_panel.SIZE, info["out_size"])
-        self.assertEqual(info["out_size"], 80 * G3_BLOCK_SIZE)
-        self.assertEqual(info["base"] + info["out_size"], 0x08017000)
-        self.assertLessEqual(0x08017000, g3_panel.LIMIT)
+        folder = ROOT / "devices/shared/m0_dial"
+        src = b"".join((folder / f).read_bytes() for f in (
+            "entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h"))
+        self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
+        self.assertEqual(info["out_size"], 85984)
+        extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
+        self.assertEqual(extent, 84 * G3_BLOCK_SIZE)
+        self.assertEqual(info["base"] + extent, 0x08018000)
+        self.assertLessEqual(info["base"] + extent, g3_panel.LIMIT)
 
 
 LEDGER = ROOT / "docs" / "model-workflows.csv"
@@ -774,7 +825,7 @@ def workflow_evidence(did):
     if did in ZOOM:
         scenarios.append("逐组变焦")
         partial.add("B09")
-    if did in catalog.SLOTS:
+    if did in catalog.SLOTS and did not in catalog.SCENE_PAGES:
         scenarios.append(f"预览{catalog.SLOTS[did]}槽")
         partial.add("B06")
     if did in catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5:

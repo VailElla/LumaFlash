@@ -7,7 +7,7 @@
 - **官方固件文件**：`devices/x1tn/firmware/X1T-N_V25.fri`
 - **`.fri` 文件长度**：167,511 字节（原位补丁后长度 100% 不变）
 - **`.fri` SHA-256**：`e158589b9d21e832ba90ee9a6f83bcd17b5a8558f5cc04181295da9d4636aba8`
-- **容器头型号 / 标志**：`X1T-N` / `arch_flag=1`（ATxmega64/32 系列（<=64 KiB Flash））
+- **容器头型号 / 标志**：`X1T-N` / `arch_flag=1`（G1 B1，128 KiB 应用区，首个地址窗口为 64 KiB）
 - **展开 AVR 镜像长度**：59,540 字节（基址 `0x00000` 连续无空洞）
 - **容器编解码**：整文件按 4 字节循环右移 `ROR8(plain[i], (2, 3, 4, 5)[i % 4])`，明文结构为 `15B 型号 + 1B arch_flag + 16B MD5(ihex) + 大写 CRLF Intel HEX`（见 `keypatch/fri.py`）。
 

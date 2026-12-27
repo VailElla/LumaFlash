@@ -68,11 +68,12 @@ SECTIONS {
         or not all(BASE <= v < BASE + len(data) for v in entries.values())
     ):
         raise ValueError("Invalid compact control entry")
+    steps = b"".join((HERE / f).read_bytes() for f in ("../../shared/lamp_sequence.h", "../../shared/touch_steps.h"))
     return "\n".join(
         [
             '"""Generated from devices/v480s/controls/panel.c by rebuild.py."""',
             f"START = {BASE:#x}",
-            f'SOURCE_SHA256 = "{hashlib.sha256(SOURCE.read_bytes() + POWER.read_bytes()).hexdigest()}"',
+            f'SOURCE_SHA256 = "{hashlib.sha256(SOURCE.read_bytes() + (HERE / "scenes.h").read_bytes() + POWER.read_bytes() + steps).hexdigest()}"',
             f'SHA256 = "{hashlib.sha256(data).hexdigest()}"',
             "ENTRIES = {",
             *(f'    "{name}": {va:#010x},' for name, va in entries.items()),

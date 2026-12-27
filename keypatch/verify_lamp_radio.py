@@ -53,9 +53,9 @@ BUTTON = {
 
 
 class Radio:
-    def __init__(self, did):
+    def __init__(self, did, image=None):
         self.did = did
-        self.path = next(receivers(did))
+        self.path = next(receivers(did, image))
         self.u = u = self.path.cpu
         self.pending = None
         self.commands = []
@@ -125,16 +125,22 @@ class Switch(unittest.TestCase):
         for did in QUIET:
             with self.subTest(device=did):
                 q = Radio(did)
-                q.send(0xA9, 10, 0xB1, 1)
-                for value in (30, 60):
-                    q.send(0xA9, 10, 0xBC, value)
-                    self.assertEqual(q.path.read(q.path.power), expected(did, value))
-                before = q.memory()
-                for value in (0x89, 0x88, 0x89):
-                    q.send(0xD5, value)
-                    self.assertTrue(q.memory() == before, (did, value))
-                q.send(0xA9, 10, 0xBC, 30)
-                self.assertEqual(q.path.read(q.path.power), expected(did, 30))
+                for group in q.path.addresses():
+                    q.send(0xA9, group, 0xB1, 1)
+                    for value in (30, 60):
+                        q.send(0xA9, group, 0xBC, value)
+                        self.assertEqual(q.path.read(q.path.power), expected(did, value))
+                    before = q.memory()
+                    for address in (group, (group + 1) & 15, 80):
+                        for key, value in ((0xD3, 1), (0xD1, 99), (0xD6, 1), (0xD8, 50),
+                                           (0xD8, 0), (0xD3, 0), (0xD6, 0), (0xD1, 10)):
+                            q.send(0xA9, address, key, value)
+                            self.assertTrue(q.memory() == before, (did, group, address, key, value))
+                    for value in (0x89, 0x88, 0x89):
+                        q.send(0xD5, value)
+                        self.assertTrue(q.memory() == before, (did, group, value))
+                    q.send(0xA9, group, 0xBC, 30)
+                    self.assertEqual(q.path.read(q.path.power), expected(did, 30))
 
     def test_button_memory_and_blank(self):
         self.assertEqual(set(BUTTON), modeling.LOCAL_STEP)

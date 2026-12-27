@@ -5,7 +5,7 @@
 - **设备 ID**：`v860iio`
 - **设备类型**：`flash`（闪光灯）
 - **官方固件文件**：`devices/v860iio/firmware/V860IIO_V1.4.fri`
-- **`.fri` 文件长度**：208,822 字节（原位补丁后长度 100% 不变）
+- 输入 `.fri` 为 208,822 字节，含菜单及[手动分组预设](../../docs/MANUAL-BANKS.md)的输出为 234,022 字节。下文原位修改的长度仅指基础层。
 - **`.fri` SHA-256**：`bacbbb78674d3a697032bdca11fa5be3e0c68eaea0bfdedcd98772c86e91f385`
 - **容器头型号 / 标志**：`V860IIO` / `arch_flag=0`（ATxmega128 系列（>64 KiB Flash，IHEX 含 type 02 段记录））
 - **展开 AVR 镜像长度**：74,220 字节（基址 `0x00000` 连续无空洞）

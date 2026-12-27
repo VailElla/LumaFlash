@@ -110,7 +110,8 @@ class Profiles(unittest.TestCase):
         invalid = [dict(saved, schema=True), dict(saved, schema=2), dict(saved, key="omitted"),
                    dict(saved, options=[]), dict(saved, input_sha256="0" * 64),
                    config.build_profile(self.devices["it32"], original),
-                   {"tx_id": 5}, {"led_mgr": True}, {"anti_replay": "invalid"}]
+                   {"tx_id": 5}, {"usb_trigger": True}, {"led_mgr": "invalid"}, {"anti_replay": "invalid"}]
+        self.assertTrue(config.preview_profile(info, original, profile={"led_mgr": True})["saved"]["led_mgr"])
         for bad in invalid:
             with self.assertRaises(common.PatchError):
                 config.preview_profile(info, original, profile=bad)

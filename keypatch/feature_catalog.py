@@ -53,11 +53,19 @@ RX = STUDIO | DUAL | RELAY
 LAMPS = STUDIO | DUAL | MANUAL
 ALL = TRIGGERS | RELAY | LAMPS
 TOUCH = X3 | X3_PRO | IT30 | X5 | V480 | V100 | {"luxmaster"}
-USB_TRIGGER = X3 | XPRO_II | X2T
+USB_DEFAULT = X3 | XPRO_II | X2T
+USB_ARM_DIAL = _ids("x1tf x1to") | XPRO
+USB_DIAL = X1T | XPRO
+USB_OPTIONAL = USB_DIAL | X3_PRO
+USB_TRIGGER = USB_DEFAULT | USB_OPTIONAL
 # The module interface and the extended X3 Pro commands are distinct.
 BUTTON_MODULE = X2T | XPRO_II
+BATTERY_BARS = BUTTON_MODULE | XPRO
 BLUETOOTH = X3_PRO | BUTTON_MODULE
-CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE
+NUMERIC_X1T = _ids("x1tc x1tn x1ts")
+DOT_SURVEY = XPRO
+SHORT_SURVEY = X1T | DOT_SURVEY
+CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE | SHORT_SURVEY
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
@@ -110,8 +118,20 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
+SEGMENT_DIAL = COMPACT
+MANUAL_DIAL = DOT | SEGMENT_DIAL | {"v860iin_g3"}
+MANUAL_BANKS = {
+    **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
+    **{did: "ABCD" if did in DOT and did.endswith("c") else "ABC" for did in MANUAL_DIAL},
+}
+MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
+MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
+MIXED_BANKS.update(dict.fromkeys(SHORT_SURVEY, "ABCDEF"))
+MIXED_BANKS.update(dict.fromkeys(NUMERIC_X1T | DOT_SURVEY, "ABCDEF0123456789"))
+SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
-         **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T, 3)}
+         **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),
+         **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
 SLOT_DEPS = {**dict.fromkeys(X3, ("preset",)),
              **dict.fromkeys(IT30 | V100, ("tx_gr_scroll",))}
 PANEL = {**dict.fromkeys(TOUCH, "amoled_touch"),
@@ -163,6 +183,20 @@ BUILD_HELP = "生成固件时选择是否启用精准线性协议。关闭后使
 _TX_SWITCH = X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | {"it32_wz"}
 _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
+# These heads arm the local lamp separately from D3 / D6 and forget the
+# arm selection on power-off. Changing a remote group never arms the head.
+STUDIO_KEY = _ids("ad100 ad100proii ad300 ad200 ad200a ad200_v1 ad400 ad600 ad600m ad600pro ad1200 ad600bm_g3 p2400")
+LOCAL_PULSE = DOT | X5 | STUDIO_KEY
+# The same target may contain a working transmitter page and have no
+# confirmed actuator at the receiving end. Do not infer one from the other.
+LAMP_QUIET = AVR | COMPACT | {"v860iin_g3"}
+LAMP_STATE_ONLY = IT30 | {"luxmaster"}
+# These C.Fn pages send a single addressed request. They do not replace
+# the saved camera focal length or add a continuously tracking zoom bank.
+MENU_ZOOM = {**MANUAL_BANKS, "it32_wz": "ABC"}
+HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE"), **dict.fromkeys(SHORT_SURVEY, "ABCDEF")}
+HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5 | SHORT_SURVEY
+LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 
 # Adapter declarations. A binding describes where a choice is made and
@@ -530,11 +564,37 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
+    if did in MENU_ZOOM or did in IT32:
+        add("B09", "设置页单组变焦")
+        groups = HEAD_ROWS[did]
+        action = ("按组轮流使用快门中的焦距位置，清除后恢复自动"
+                  if did == "it32_wz" else "单次发出 B2，不改相机焦距")
+        features["B09"]["limitation"] = f"无线主控 A–{groups[-1]}，{action}。仅核对目标值。"
 
     capacity = SLOTS.get(did)
     presets = None
-    if capacity and add("B06", "布光预设", SLOT_DEPS.get(did, ())):
+    if capacity and add("B06", "手动分组预设" if did in MANUAL_BANKS else "布光预设",
+                        SLOT_DEPS.get(did, ())):
         presets = capacity
+        if did in MANUAL_BANKS:
+            features["B06"]["limitation"] = (
+                f"仅无线主控的手动与关闭组，范围 A–{MANUAL_BANKS[did][-1]}"
+                + ("，须关闭本灯并使用独立分组" if did in AVR and did.endswith("c") else "")
+                + ("，本灯与 A 组共用一行，须先关闭本灯" if did in COMPACT and did.endswith("c") else "")
+            )
+        elif did in MIXED_BANKS:
+            groups = "A–F、0–9" if did in NUMERIC_X1T | DOT_SURVEY else f"A–{MIXED_BANKS[did][-1]}"
+            if did in DOT_SURVEY:
+                controls = "在 C.Fn 用 BANK 选槽、KEEP 保存、LOAD 读取。须在相同组数下读取，仅 A–E 支持 TTL。"
+            elif did in NUMERIC_X1T:
+                controls = "在 C.Fn 扫描前的三页选槽、保存与读取。不含多重闪光与超频。"
+            elif did in X1T:
+                controls = "在 C.Fn 的 bA 选槽，bS 保存，bL 读取。不含多重闪光与超频。"
+            else:
+                controls = "长按组详情模式栏进入，选槽后长按保存或轻触读取。"
+            features["B06"]["limitation"] = (
+                f"无线主控 {groups}，保存手动功率、TTL 补偿与关闭状态。" + controls
+            )
 
     # These controls address the flash head. They never require led_mgr.
     modeling = False
@@ -542,16 +602,39 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         deps = ("tx_gr_scroll",) if did in IT30 | V100 else ()
         modeling = add("C02", "造型灯亮度遥控", deps)
         add("C03", "造型灯色温遥控", deps)
+    if did in HEAD_EDITOR:
+        add("C02", "设置页单组亮度")
+        add("C03", "设置页单组色温")
+        features["C02"]["limitation"] = "确认后发送常亮模式与亮度请求。需接收端支持。"
+        features["C03"]["limitation"] = "确认后发送 D8 色温请求。需接收端支持。"
     if "led_flash_mode" in opt and did in LAMPS:
         add("C01", OPTIONS["led_flash_mode"][1], ("led_flash_mode",))
-    if "led_mgr" in opt and did in MODELING_REMOTE:
+        if did in DOT:
+            features["C01"]["limitation"] = "C.Fn / PULS。先关闭 INTER 并打开本灯，重启后须重新选择。"
+        elif did in X5:
+            features["C01"]["limitation"] = "TTL / LED / FL。先关闭 INTER 并打开本灯，重启后须重新选择。"
+        elif did == "ad100proii":
+            features["C01"]["limitation"] = "先关闭 INTER，在造型灯页关灯后立即再开。再次关灯或重启退出。"
+        elif did == "p2400":
+            features["C01"]["limitation"] = "先关闭 INTER，A、B 两路分别用造型灯键关灯后立即再开。再次关灯或重启退出。"
+        elif did in STUDIO_KEY:
+            prompt = "先关闭 INTER。" if did in {"ad400", "ad600", "ad600m", "ad600pro", "ad1200", "ad600bm_g3"} else ""
+            features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
+    if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
+        if did in HEAD_EDITOR:
+            groups = "A–F" if did in HEAD_ROWS else "A–F 与 0–9"
+            features["C06"]["limitation"] = f"独立灯具页可选 {groups}，单次编辑开关、亮度或色温。"
         if "dual" in lighting:
             add("C07", "双模式调色", ("led_mgr",))
         if "program" in lighting:
             add("C08", "机内灯光编程", ("led_mgr",))
+            if did in LAMP_STEPS:
+                features["C08"]["limitation"] = "连续 1–4 步，每步选一组的开关、亮度或色温。重启清空。"
     if did in USB_TRIGGER and "usb_trigger" in opt:
         add("C09", "USB 引闪", ("usb_trigger",))
+        if did in USB_OPTIONAL:
+            features["C09"]["limitation"] = "构建时选用。已模拟运行期 HID，接口接线和主机兼容性待实测。"
     if did in X3_PRO:
         add("C10", "蓝牙直连")
     elif did in BUTTON_MODULE:
@@ -559,8 +642,16 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features["C10"]["limitation"] = "已核对模块串口收发与分组输出，未测无线配对"
     if did in X3 | X3_PRO and "devinfo_batt" in opt:
         add("C11", "信息页电量", ("devinfo_batt",))
+    elif did in BATTERY_BARS:
+        add("C11", "设置页电量")
+        features["C11"]["limitation"] = "显示当前电量格数 0–4，无百分比估算"
+    elif did in X1T:
+        add("C11", "电池采样与低电提示")
+        features["C11"]["limitation"] = "在 Fn 最后一页按 SET 查看四位滤波读数。保留低电提醒，无格数、电压或百分比估算。"
     if did in CHANNEL_SCAN:
         add("C12", "频道扫描")
+        if did in SHORT_SURVEY:
+            features["C12"]["limitation"] = "仅推荐，32 个频道各采样四轮，扫描后保留手选频道"
     if "touch_ui" in opt and did in TOUCH:
         add("C13", OPTIONS["touch_ui"][1], ("touch_ui",))
 
@@ -570,7 +661,13 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         unverified["B06"] = "本版预设容量待核实"
     if did in RELAY:
         unverified["A04"] = "转发能力与接收偏好入口分别核对"
-    if did in TX and did not in MODELING_REMOTE:
+    if did in LAMP_QUIET:
+        unverified["C01"] = "本组功率可调，所测无线灯控指令无响应。未确认本机造型灯输出。"
+    if did in LAMP_STATE_ONLY:
+        unverified["C01"] = "可保存灯控请求，未确认本机造型灯输出。"
+    if did in TRIGGERS - BLUETOOTH:
+        unverified["C10"] = "未找到模块直连入口。USB、热靴和无线引闪另计。"
+    if did in TX and did not in MODELING_REMOTE | HEAD_EDITOR:
         unverified["C02"] = "未确认亮度遥控入口"
         unverified["C03"] = "未确认色温遥控入口"
 
@@ -586,7 +683,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
         "bluetooth_control": did in BLUETOOTH, "channel_scan": did in CHANNEL_SCAN,
-        "modeling_control": modeling, "modeling_brightness": modeling, "modeling_cct": modeling,
+        "modeling_control": modeling,
+        "modeling_brightness": modeling or did in HEAD_EDITOR,
+        "modeling_cct": modeling or did in HEAD_EDITOR,
         "standalone_lights": "C06" in features and opt["led_mgr"] is True,
         "manual_1024": did in LOW_M, "manual_hss_driver": did in HSS_M,
         "preset_capacity": capacity, "presets": presets,

@@ -623,6 +623,9 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     elif spec.xpro_kind == "xpro2":
         from . import xpro2_panel
         d["out_size"] = xpro2_panel.size(spec)
+    elif spec.device_id == "xprop":
+        from . import xpro_pages
+        d["out_size"] = spec.image_size + xpro_pages.size(spec.device_id)
     if spec.xpro_cc_init_fn or spec.x2t_enabled:
         opts_list = [antireplay.ANTI_REPLAY_OPTION, _TX_ID_ENUM_OPTION]
         if _supports_custom_power(spec):
@@ -632,6 +635,12 @@ def make_device_dict(spec: TriggerSpec) -> dict:
             opts_list.append(trigger_native_ttl.make_native_ttl_option(spec.device_id))
         if spec.device_id in trigger_usb_hid.SUPPORTED_DEVICE_IDS:
             opts_list.append(trigger_usb_hid.make_usb_trigger_option(spec.device_id))
+        elif spec.device_id == "xprop":
+            from . import dial_usb
+            opts_list.append(dial_usb.option())
+        if spec.x2t_enabled or spec.xpro_kind == "xpro2" or spec.device_id == "xprop":
+            from . import lighting
+            opts_list.append(lighting.option("control", "program"))
         d["options"] = opts_list
     elif spec.rx_ar_cc_init_fn:
         d["options"] = [antireplay.ANTI_REPLAY_OPTION]
@@ -3838,7 +3847,7 @@ def _build_x2t_patches(
     usb_trigger = trigger_usb_hid.parse_usb_trigger_option(spec.device_id, options)
     nttl_hooks: list[tuple] = []
     build = buttons(native_ttl, max_pwr_code, overdrive_en)
-    install(spec, preset_info, patches, build, max_pwr_code)
+    cmax_new = install(spec, preset_info, patches, build, max_pwr_code, (options or {}).get("led_mgr", False))
     # 记录各原位洞 (patch_idx, base_va, cap, used_len, bytearray_buf)，供 Type-C USB HID 多洞精确装箱
     x2t_usb_caves: list[tuple[int, int, int, int, bytearray]] = []
     if native_ttl and preset_info is None:
@@ -4544,7 +4553,7 @@ def _build_x2t_patches(
             if f_cap >= 24:
                 free_slices.append((f_va, f_cap))
         usb_placements, usb_hook_patch, _usb_meta = trigger_usb_hid.build_multi_cave(
-            spec.device_id, free_slices,
+            spec.device_id, free_slices, spec.id_addr - 1,
         )
         touched_caves: set[int] = set()
         for p_va, p_blob in usb_placements:
@@ -4666,7 +4675,6 @@ def _build_x2t_patches(
         "C.Fn GROUP 绘制点 -> 追加第 3 选项 y=1 '16(0-F)'",
     ))
     # 7) C.Fn 光标上限（+KEY +SAVE +LOAD）与 inc/dec/SET 值调节钩子
-    cmax_new = load_idx + build.bit_count()
     patches.append((
         spec.x2t_inc_cmax_addr, bytes([key_idx - 1]), bytes([cmax_new]),
         "C.Fn CW 光标上限 %d -> %d（包含独立 KEY%s）"
@@ -4904,7 +4912,7 @@ def _compute_patches(
                             free_slices.append((fva, fcap))
 
                         usb_placements, usb_hook_patch, _usb_meta = trigger_usb_hid.build_multi_cave(
-                            spec.device_id, free_slices,
+                            spec.device_id, free_slices, spec.xpro_ch_addr,
                         )
                         for u_va, u_blob in usb_placements:
                             placed = False
@@ -5325,7 +5333,7 @@ def _compute_patches(
 
     if spec.xpro_kind == "xpro2":
         from . import xpro2_panel
-        xpro2_panel.install(spec, patches, nttl_on, max_pwr_code, overdrive_en)
+        xpro2_panel.install(spec, patches, nttl_on, max_pwr_code, overdrive_en, (options or {}).get("led_mgr", False))
     if spec.device_id in legacy_direct.RECEIVERS:
         patches.extend(legacy_direct.receiver_patches(spec.device_id))
 
@@ -5378,6 +5386,9 @@ def apply(
     elif spec.xpro_kind == "xpro2":
         from . import xpro2_panel
         payload.extend(b"\xff" * (xpro2_panel.size(spec) - len(payload)))
+    elif spec.device_id == "xprop":
+        from . import xpro_pages
+        payload.extend(b"\xff" * xpro_pages.size(spec.device_id))
 
     patches = _compute_patches(spec, key, options)
     if spec.device_id=="xprop":
@@ -7611,6 +7622,9 @@ def _run_unicorn_suite(
 def _detect_options(spec: TriggerSpec, payload: bytes, key: int) -> dict | None:
     """当 verify(..., options=None) 时，从已打补丁镜像自动反推构建选项（anti_replay/tx_id/min_power/overdrive_level/native_ttl/usb_trigger）。"""
     detected: dict = {}
+    if spec.x2t_enabled or spec.xpro_kind == "xpro2":
+        from . import button_lights
+        detected["led_mgr"] = button_lights.enabled(spec, payload)
     if spec.x2t_enabled:
         if spec.device_id in trigger_native_ttl.SUPPORTED_DEVICE_IDS:
             detected["native_ttl"] = trigger_native_ttl.detect_native_ttl(

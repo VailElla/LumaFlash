@@ -32,6 +32,16 @@ typedef void *Obj;
 #define ROW(i) UI(4u + 4u * (i))
 #define EDIT B(K_DIAL)
 #define BIT(i) (1u << (i))
+#if STANDALONE
+#define TS_MASK 0xfc0eu
+#define TS_MIN 18
+#define TS_MAX 100
+#define STEP_FN __attribute__((section(".cuetext"), noinline))
+#include "../../shared/touch_steps.h"
+/* Uses the same scratch area as the mutually exclusive compact strip. */
+#define STEPS ((volatile struct TouchSteps *)0x2001fd40u)
+static unsigned step_network(void) { return B(K_CHANNEL) | (B(K_ID) << 8); }
+#endif
 enum { TTL = 0, MANUAL = 1, OFF = 2, GROUPS = 16, EMPTY = 16, PITCH = 71 };
 struct gr_state {
     u8 first, init, busy, guard; /* first is a list offset, never a radio address. */
@@ -145,6 +155,9 @@ static void clear_detail(void) {
     S->updates = 0;
     for (unsigned i = 0; i < sizeof(*D); ++i) B(0x2001fe00u + i) = 0;
     for (unsigned i = 0; i < 16; ++i) FLASH_K(i) = 0;
+#if STANDALONE
+    for (unsigned i = 0; i < sizeof(*STEPS); ++i) B(0x2001fd40u + i) = 0;
+#endif
 }
 static void queue(unsigned i, unsigned flags) {
     D->group[i].jobs |= flags;
@@ -648,6 +661,20 @@ void gr_test(void) {
 /* Never touch the radio from an LVGL callback. This epilogue runs after
    the firmware's existing TX busy checks and native slot update. */
 __attribute__((used, noinline)) void gr_deferred(void) {
+#if STANDALONE
+    if (STEPS->seq.count) {
+        volatile struct LampCue *p = ts_poll(
+            STEPS, step_network(), S->init && !S->busy && TX && !IS_MULTI &&
+            S->owner == SCREEN && S->open == DETAIL && S->panel &&
+            !(B(0x20000079) & 0x80) && !B(K_SHOT));
+        if (p) {
+            S->busy = 1;
+            emit((p->group + 6) & 15, p->key, p->value, 500);
+            S->busy = 0;
+            return;
+        }
+    }
+#endif
 #if MOUNT_F || MOUNT_O || MOUNT_L
     /* These native pollers use a separate radio-busy flag. */
     if (B(K_SHOT)) return;
@@ -916,6 +943,9 @@ static void drop_panel(void) {
     if (EDIT == 0xff) EDIT = 0;
 }
 static void close_picker(int commit) {
+#if STANDALONE
+    ts_close(STEPS);
+#endif
     S->guard = 1;
     unsigned origin = S->open == DETAIL ? D->slot : (FIRST ? 0 : EMPTY);
     int presets = S->open == PRESETS, recalled = presets && commit;
@@ -1129,6 +1159,10 @@ static void draw_detail(void) {
     colors(child(LIGHT), active == LIGHT ? ACTIVE : TILE,
            active == LIGHT || l->mode == FIXED ? WHITE : MUTED);
     colors(child(PROP), l->mode == FOLLOW ? ACTIVE : TILE, l->mode == FOLLOW ? WHITE : MUTED);
+#if STANDALONE
+    if (STEPS->page) text(child(KELVIN), "STEP");
+    else
+#endif
     value_text(KELVIN, k * 100, " K");
     colors(child(KELVIN), active == KELVIN ? ACTIVE : TILE, k || active == KELVIN ? WHITE : MUTED);
     int amount = -1;
@@ -1137,8 +1171,16 @@ static void draw_detail(void) {
         zoom_text(OUTPUT, z);
         if (z) amount = (focal_index(z) - 1) * 180 / 8;
     } else if (active == KELVIN) {
-        value_text(OUTPUT, k * 100, " K");
-        if (k) amount = (k - 18) * 180 / 82;
+#if STANDALONE
+        if (STEPS->page) {
+            char label[10];
+            text(child(OUTPUT), ts_text(STEPS, label));
+        } else
+#endif
+        {
+            value_text(OUTPUT, k * 100, " K");
+            if (k) amount = (k - 18) * 180 / 82;
+        }
     } else if (active == LIGHT) {
         value_text(OUTPUT, pct, "%");
         if (pct) amount = (pct - 10) * 2;
@@ -1233,6 +1275,9 @@ static void set_zoom(unsigned i, unsigned mm) {
  * A tap on an unknown field only selects it. No invented receiver value
  * is transmitted until there is an explicit edit. */
 static void edit_detail(unsigned id, int dir, int pos, int fast) {
+#if STANDALONE
+    if (STEPS->page) return;
+#endif
     unsigned i = D->group_id;
     if (i >= 16 || !(S->mask & BIT(i))) return;
     volatile struct lamp *l = &D->group[i];
@@ -1309,6 +1354,22 @@ static void detail_event(void *e) {
         return;
     }
     if (D->drag) return;
+#if STANDALONE
+    if (touch && id == KELVIN && code == 5) {
+        ts_toggle(STEPS, (D->group_id + 10) & 15);
+        D->param = KELVIN;
+        D->drag = 2;
+        draw_detail();
+        return;
+    }
+    if (STEPS->page && id != BACK) {
+        if (code == 4 && (dir || id == KELVIN || id == OUTPUT)) {
+            ts_change(STEPS, dir, step_network());
+            draw_detail();
+        }
+        return;
+    }
+#endif
     if (dir && (code == 5 || code == 6)) {
         edit_detail(D->param, dir, -1, code == 6);
         return;

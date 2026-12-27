@@ -1,19 +1,16 @@
-"""Replay native ADC inputs, filtering, battery indicators and low alerts.
-
-An icon or a flashing segment is not a numeric percentage. Exercise the
-real display paths independently of the information page on other remotes.
-"""
+"""Replay ADC inputs, filtering, native icons, C.Fn readings and low alerts."""
 from __future__ import annotations
 
 import struct
 import unittest
+from itertools import product
 
 from unicorn import UC_HOOK_MEM_READ
 
 import dfuse
 import feature_catalog as c
 from devices import load
-from families import trigger_cm0_m4
+from families import button_power, trigger_cm0_m4, x2t_panel, xpro_panel, xpro2_panel
 from verify_panel_ui import R, R0, R1, R2, SP, _Panel, _image
 from verify_x1t_avr import Bench
 from verify_x1t_panel import Controller
@@ -136,15 +133,61 @@ class Indicator(_Panel):
         self.call(self.draw, end=self.draw + 8)
         return int.from_bytes(b"".join(self.uc.mem_read(p, 7) for p in self.pages), "little")
 
+    def settings(self, did, edit):
+        mod = load(did)
+        s = mod.SPEC
+        if did in c.X2T:
+            site = x2t_panel.LAYOUTS[did][1]
+            cursor, first = s.x2t_cursor_addr, s.x2t_cfn_orig_count + 3
+            fb, draw = s.x2t_fb_addr, s.x2t_draw_glyph
+            line, x, size = 7, 150, 1280
+        elif did in c.XPRO_II:
+            site = xpro2_panel.SITES[did][4][1]
+            cursor, first = s.xpro_cfn_cur_addr, s.xpro_key_cur + 1
+            fb, draw = s.xpro_fb_addr, s.xpro_cfn_chr_fn
+            line, x, size = 1, 42, 2592
+        else:
+            site = xpro_panel.MODELS[did].menu
+            if did == "xprop":
+                cursor, fb, draw = s.xpro_cfn_cur_addr, s.xpro_fb_addr, s.xpro_cfn_chr_fn
+            else:
+                e = mod.XPRO_SPEC
+                cursor, fb, draw = e.cur_item_addr, e.fb_addr, e.draw_char_va
+            first = 13 if did == "xpros" else 12
+            line, x, size = 17, 64, 2592
+        glyphs = {}
+
+        def record(u, *_):
+            glyphs[u.reg_read(R0), u.reg_read(R1)] = u.reg_read(R2)
+
+        self.hook(draw, record)
+
+        def render():
+            glyphs.clear()
+            self.uc.mem_write(fb, bytes(size))
+            self.uc.mem_write(cursor - 1, bytes([edit, first]))
+            if did in ("x2tc_z01", "x2tn_z01", "x2ts"):
+                self.call(site)  # Tail branch on M4
+            else:
+                self.call(site, end=site + 4)
+            if self.uc.reg_read(SP) != self.stack or len(glyphs) < 6:
+                raise AssertionError("incomplete C.Fn rendering")
+            return glyphs.get((line, x)), bytes(self.uc.mem_read(fb, size))
+
+        return render
+
 
 class Converter(bytearray):
     raw = 0
     count = 0
+    series = None
 
     def __getitem__(self, key):
         if key == 0x206:
             return 1  # CH0 conversion complete
         if key == 0x210:
+            if self.series is not None:
+                self.raw = self.series[self.count % 4]
             self.count += 1
             return self.raw & 255
         if key == 0x211:
@@ -153,12 +196,29 @@ class Converter(bytearray):
 
 
 class Battery(unittest.TestCase):
+    def test_settings_follow_native_adc(self):
+        for did in BARS:
+            with self.subTest(device=did):
+                board = Indicator(did)
+                for edit in (0, 1):
+                    render = board.settings(did, edit)
+                    frames = set()
+                    for bars, raw in enumerate((0, *edges(did))):
+                        self.assertEqual(board.sample(raw), bars)
+                        digit, pixels = render()
+                        self.assertEqual(digit, bars)
+                        frames.add(pixels)
+                    self.assertEqual(len(frames), 5)
+                    board.set(R + board.level, 255)
+                    self.assertIsNone(render()[0])
+
     def test_adc_lcd_thresholds(self):
         self.assertEqual(set(BARS), c.X2T | c.XPRO | c.XPRO_II)
         for did in BARS:
             with self.subTest(device=did):
                 board = Indicator(did)
                 icons = [0]
+                self.assertEqual(button_power.thresholds(did), edges(did))
                 for level, edge in enumerate(edges(did), 1):
                     self.assertEqual(board.sample(edge - 1), level - 1)
                     self.assertEqual(board.sample(edge), level)
@@ -190,22 +250,154 @@ class Battery(unittest.TestCase):
                     board.skip(u)
 
                 board.hook(transfer, lcd)
-                for raw, expected in ((588, 1), (600, 1), (632, 0)):
+                for raw, expected in ((591, 1), (592, 1), (631, 1), (632, 0)):
                     adc.raw = raw
                     adc.count = 0
                     for _ in range(200):
                         board.call(sample)
                         board.call(check)
-                    self.assertEqual(board.byte(R + flag), int(raw != 588))
+                    self.assertEqual(board.byte(R + flag), int(raw != 591))
                     board.call(sample)
                     board.call(check)
                     self.assertEqual(adc.count, 804)
                     self.assertEqual(board.byte(R + flag), expected)
-                    frames.clear()
-                    for _ in range(200):
-                        board.call(display)
-                    self.assertEqual(len(frames), 20)
-                    self.assertEqual(frames.count(2), expected * 10)
+                    for menu in (0, 1):
+                        board.set(board.e.cfn_cur_item_va - 2, menu)
+                        board.set(board.e.cfn_cur_item_va, board.first)
+                        frames.clear()
+                        for _ in range(200):
+                            board.call(display)
+                        self.assertEqual(len(frames), 20)
+                        self.assertEqual(frames.count(2), expected * 10)
+
+    def test_battery_preserves_fn_digits(self):
+        for did, (_, low, display, phase) in SEGMENT.items():
+            done = {"x1tc": 0x5296, "x1tn": 0x626E, "x1ts": 0x3CDE}[did]
+            for ar, led in product((False, True), repeat=2):
+                with self.subTest(device=did, anti_replay=ar, led=led):
+                    b = Bench(did, ar, led)
+                    fb, m = b.e["lcd_buf"], b.u.sram
+                    for layout in ((1,) if did == "x1ts" else (0, 1)):
+                        if did != "x1ts":
+                            m[phase - 1] = layout
+                        # Include HEAD, optional LED, banks, SCAN, BEST and the monitor.
+                        for item in range(b.first + 3 + (12 if led else 4) + 6):
+                            m[b.e["cfn_sel_ram"]] = item
+                            for warning, blink in ((0, 1), (1, 1), (1, 0)):
+                                m[fb:fb + 20] = bytes(20)
+                                m[low], m[phase] = warning, blink
+                                b.run(display - 14, done)
+                                frame = m[fb:fb + 20]
+                                byte, bit = (8, 4) if layout else (17, 2)
+                                if not warning:
+                                    self.assertFalse(frame[byte] & bit, (layout, item))
+                                    clean = frame
+                                    continue
+                                expected = clean.copy()
+                                if blink:
+                                    expected[byte] |= bit
+                                self.assertEqual(frame, expected, (layout, item))
+
+    def test_arm_fn_warning_has_its_own_segment(self):
+        for did, (_, _, _, _, _, flag, _, _) in WARNING.items():
+            for mask in (15, 79, 143, 207):
+                with self.subTest(device=did, mask=mask):
+                    b = Controller(did, mask)
+                    b.set(b.e.cfn_cur_item_va - 2, 1)
+                    last = b.first + 3 + (12 if mask & 64 else 4) + 5
+                    for item in range(last + 1):
+                        for edit, blink in product((0, 1), repeat=2):
+                            b.set(R + flag, 0)
+                            expected = bytearray(b.render(item, edit, blink))
+                            self.assertFalse(expected[4] & 2, (item, edit, blink))
+                            if blink:
+                                expected[4] |= 2
+                            if item == last and not edit:
+                                self.assertEqual(expected[11:13], b"@@")
+                                # LO uses the L of the Lo settings row and
+                                # a full-height O matching the zero digit.
+                                expected[11] = b.render(b.first + 1)[14]
+                                expected[12] = 0xAF
+                            b.set(R + flag, 1)
+                            self.assertEqual(b.render(item, edit, blink), expected, (item, edit, blink))
+
+    def test_monitor_arm(self):
+        from verify_x1t_pages import Rotary
+        # LCD RAM masks, after routing the segments onto the physical glass.
+        digits = bytes.fromhex("af a0 6d e9 e2 cb cf a1 ef eb")
+        for did, led, ar, usb in product(WARNING, (False, True), (False, True), (False, True)):
+            with self.subTest(board=did, program=led, ar=ar, usb=usb):
+                b = Rotary(did, led, ar=ar, usb=usb)
+                sample, start, delay, stop, check, flag, *_ = WARNING[did]
+                adc = ADC(b, start, delay, stop)
+                b.set(R + flag + 1, 0x7B)
+                b.call(b.dial_down)
+                self.assertEqual(b.byte(b.index), b.last)
+                self.assertEqual(b.render(b.last)[14:16], b"\xce\x4e")  # bt
+                b.call(b.key, 1)
+                self.assertEqual(b.byte(b.index-1), 1)
+                initial = b.memory()
+                for raw in (0, 4, 39, 40, 399, 400, 591, 592, 631, 632, 3999, 4000, 4095):
+                    adc.raw = raw
+                    before = adc.count
+                    b.call(sample)
+                    b.call(check)
+                    frame = b.screen()
+                    expect = bytes(digits[int(i)] for i in f"{raw // 4:04d}")
+                    self.assertEqual(frame[14:16] + frame[11:13], expect, raw)
+                    self.assertEqual(adc.count, before + 4)
+                for direction in (-1, 1):
+                    b.turn(b.preset+5, direction)
+                    self.assertFalse(b.idle())
+                    self.assertEqual(b.screen(), frame)
+                self.assertEqual(b.memory(), initial)
+                self.assertFalse(b.stored)
+
+    def test_monitor_avr(self):
+        from verify_x1t_numeric import Rotary
+        # Repaint Fn and the four reference digits with the actual board
+        # glyph routines, starting with a blank buffer, not a previous label.
+        old_glass = {"x1tc": (0x1F2C, 0x1FD6), "x1tn": (0x1BA4, 0x1C10)}
+
+        def reference(b, layout, number):
+            nums = list(map(int, f"{number:04d}"))
+            if layout:
+                calls = [(b.e["draw7_v2_fn"], k, pos)
+                         for k, pos in zip([15, 17, *nums], (20, 22, 14, 16, 8, 10))]
+            else:
+                calls = [(b.e["draw7_v1_fn"], 15, 25), (b.e["draw7_v1_fn"], 17, 23)]
+                calls.extend(zip(old_glass[b.d]*2, nums, (1, 1, 0, 0)))
+            fb = b.e["lcd_buf"]
+            b.r[fb:fb+20] = bytes(20)
+            for pc, digit, column in calls:
+                b.u.regs[24], b.u.regs[22] = digit, column
+                b.run(pc)
+            return bytes(b.r[fb:fb+20])
+
+        for did, led, ar, usb in product(SEGMENT, (False, True), (False, True), (False, True)):
+            with self.subTest(board=did, program=led, ar=ar, usb=usb):
+                b = Rotary(did, led, ar=ar, usb=usb)
+                b.r = b.u.sram = memory = Converter(b.u.sram)
+                b.run(b.down)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+5)
+                b.set_key()
+                self.assertEqual(b.r[b.editing], 1)
+                for layout in ((0, 1) if did in old_glass else (1,)):
+                    if did in old_glass:
+                        memory[b.e["v2_flag_ram"]] = layout
+                    for code in (0, 1, 9, 10, 99, 100, 999, 1000, 3519, 3520, 3521, 7860):
+                        memory.series = (4095, 165 + code//2, 0, 165 + (code+1)//2)
+                        before = memory.count
+                        b.run(SEGMENT[did][0])
+                        actual = b.screen()
+                        self.assertEqual(actual, reference(b, layout, code), (layout, code))
+                        self.assertEqual(memory.count, before + 4)
+                        self.assertEqual((b.u.sp, b.u.regs[1]), (0x3FFF, 0))
+                    for direction in (-1, 1):
+                        b.turn(b.preset+5, direction)
+                        self.assertFalse(b.idle())
+                        self.assertEqual(b.screen(), actual)
+                self.assertFalse(b.writes)
 
     def test_segment_avr(self):
         for did, (task, low, display, phase) in SEGMENT.items():
@@ -224,7 +416,7 @@ class Battery(unittest.TestCase):
                         b.run(display, display + 48, display + 66)
                     return bool(memory[fb + 8] & 4)
 
-                memory.raw = 1200
+                memory.raw = 1924
                 for _ in range(200):
                     b.run(task)
                 self.assertEqual(memory[low], 0)
@@ -233,7 +425,7 @@ class Battery(unittest.TestCase):
                 self.assertEqual(memory.count, 804)
                 self.assertFalse(visible(False))
                 self.assertTrue(visible(True))
-                memory.raw = 2600
+                memory.raw = 1925
                 b.run(task)
                 self.assertEqual(memory[low], 0)
                 self.assertFalse(visible(True))

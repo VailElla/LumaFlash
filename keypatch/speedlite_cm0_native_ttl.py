@@ -1565,7 +1565,9 @@ def verify_native_ttl(
             if bytes(restored[o : o + len(after_b)]) != after_b:
                 restored = bytearray()
                 break
-            restored[o : o + len(before_b)] = before_b
+            # A newly appended control module has an empty before-image.
+            # Remove the exact span already checked against the patch log.
+            restored[o : o + len(after_b)] = before_b
         got_sha = hashlib.sha256(bytes(restored)).hexdigest().lower()
         want_sha = str(spec["sha256"]).lower()
         rev_ok = (len(restored) == len(orig_rom) and got_sha == want_sha)

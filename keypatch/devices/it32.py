@@ -25,7 +25,7 @@ if _KEYPATCH_DIR not in sys.path:
 
 import common  # noqa: E402
 from devices import it32_pr3_delta  # noqa: E402
-from families import it32_panel  # noqa: E402
+from families import it32_panel, lighting  # noqa: E402
 from families.cm4_proii import (  # noqa: E402
     BASE,
     IT_OPTIONS,
@@ -67,7 +67,8 @@ DEVICE = {
         "关(0) -> 原版 50024/(ID+1)；开(1) -> SYNC=KEY^(ID&0x7F)；抗重放(2) -> 12B SPECK-64/128 滚动码 + 白化 + 24 位频偏 + 禁 0x1A 盲闪 + ATK 告警；"
         "原版 G3 V2.0 容器等长重算 MD5 封回；磁吸热靴 pogo-pin 同步 bit7 及全部 7 份 X5 子固件同步字。"
     ),
-    "options": _IT32_PR3_OPTIONS,
+    "options": [*_IT32_PR3_OPTIONS, lighting.option("control", "program"),
+                lighting.pulse("TTL / LED / FL，先关闭 INTER")],
     "usage": {
         "on": "Settings 轮播滑至独立 KEY 磁贴居中点击循环 关 -> 开 -> 抗重放；或直接点击主屏状态栏 STD/KEY/AR 胶囊",
         "tip": "由 T.hiery (@ggssghatsys-beep) 开发最新 X5 联动与 TTL 刷新版基线（it32-v1.18-x5-gr-test3：X5 联动、TTL 模式刷新、从灯数值与橙条同步、快慢拖动、主控/X5/从属节电、USB 充电熄屏保护、P1–P8 预设、造型灯手势待机、联调、16 组与 1/1024）；本工坊叠加独立 KEY/AR 三层抗重放、OPT 磁贴隐藏光控与 7 份 X5 子固件同步字",
@@ -305,6 +306,8 @@ _APPLY_DEVICE = {**DEVICE, "options": IT_OPTIONS}
 
 def _effective_opts(options: dict | None) -> dict:
     norm = common.normalize_options(DEVICE, options)
+    norm.pop("led_mgr")
+    norm.pop("led_flash_mode")
     # 1/1024、16 组与 Direct EV TTL 均已由 T.hiery mounted-idle 基线原生实现，关闭旧版覆写避免冲突
     norm["unlock_1024"] = False
     norm["overdrive_11"] = False
@@ -322,7 +325,9 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
         "after": "T.hiery X5 Gr Test3 baseline (%d chunks, %d B)" % (it32_pr3_delta.PR3_CHUNK_COUNT, it32_pr3_delta.PR3_DIFF_BYTES),
         "desc": "应用 T.hiery (@ggssghatsys-beep) 开发的 iT32 V1.18 X5 联动与 TTL 刷新版基线 (it32-v1.18-x5-gr-test3 · ff7c4ed)",
     }]
-    patched, controls = it32_panel.transform(SPEC, patched)
+    menu = common.normalize_options(DEVICE, options)
+    patched, controls = it32_panel.transform(
+        SPEC, patched, program=menu["led_mgr"], pulses=menu["led_flash_mode"])
     return patched, pr3_entry + log + controls
 
 
@@ -331,7 +336,8 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     eff = _effective_opts(options) if options is not None else _effective_opts({})
     stock_file = cm4_proii._resolve_original(DEVICE)
     pr3_base = it32_pr3_delta.apply_pr3_baseline(stock_file) if stock_file is not None else None
-    image, checks = it32_panel.restore(SPEC, patched)
+    menu = {} if options is None else common.normalize_options(DEVICE, options)
+    image, checks = it32_panel.restore(SPEC, patched, menu.get("led_mgr"), menu.get("led_flash_mode"))
     if not all(ok for ok, _ in checks):
         return checks
     return checks + verify_spec(SPEC, _APPLY_DEVICE, image, key, options=eff, orig_image=pr3_base)

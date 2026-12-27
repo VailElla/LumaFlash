@@ -33,15 +33,15 @@ H = m.SPEC.cfn_handlers
 
 
 @lru_cache(maxsize=8)
-def build(low=True, ar=True):
-    return m.apply(_original(D), KEY, options={"unlock_1024": low, "anti_replay": ar})[
+def build(low=True, ar=True, steps=False):
+    return m.apply(_original(D), KEY, options={"unlock_1024": low, "anti_replay": ar, "led_mgr": steps})[
         0
     ]
 
 
 class Bench(_Panel):
-    def __init__(self, low=True, ar=True):
-        super().__init__(D, build(low, ar))
+    def __init__(self, low=True, ar=True, steps=False):
+        super().__init__(D, build(low, ar, steps))
         for fn in (*H.stubs, m.SPEC.write_reg, m.SPEC.write_cmd, m.SPEC.delay_us):
             self.hook(fn, self.skip)
         self.frames = []
@@ -108,11 +108,12 @@ class G3(unittest.TestCase):
             from flasher.firmware_probe import inspect_firmware
             from flasher.proto_g3 import G3_BLOCK_SIZE, pad_g3_block
         name, outer = common.format_output_names(m.DEVICE, KEY)
-        # The metering guard shares its panel literals. Both builds must
-        # end exactly at block 80 without a padded 81st write.
+        # The shared editor stays in four additional blocks. Verify the
+        # last partial block and both opt-in states without an 85th write.
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
-            (_original(D), 80736, 79), (build(False), 81920, 80), (build(), 81920, 80)
+            (_original(D), 80736, 79),
+            *((build(low, ar, steps), 85984, 84) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)
@@ -127,16 +128,16 @@ class G3(unittest.TestCase):
             self.assertEqual(packed[len(data) :], b"\xff" * (len(packed) - len(data)))
             self.assertLessEqual(m.DEVICE["base"] + len(packed), panel.LIMIT)
             self.assertEqual(len(packed), blocks * G3_BLOCK_SIZE)
-            if blocks == 80:
-                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08017000)
+            if blocks == 84:
+                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08018000)
 
     def test_build_roundtrip(self):
         source = _original(D)
-        for low, ar in product((False, True), repeat=2):
-            with self.subTest(low=low, ar=ar):
+        for low, ar, steps in product((False, True), repeat=3):
+            with self.subTest(low=low, ar=ar, steps=steps):
                 results = set()
                 for tx in range(4):
-                    opts = {"unlock_1024": low, "anti_replay": ar, "tx_id": str(tx)}
+                    opts = {"unlock_1024": low, "anti_replay": ar, "tx_id": str(tx), "led_mgr": steps}
                     image = m.apply(source, KEY, options=opts)[0]
                     common.validate_patch_output(m.DEVICE, source, image)
                     results.add(image)
@@ -156,7 +157,8 @@ class G3(unittest.TestCase):
                         )
                     )
                 )
-                for i in (0x43AE - 0x3000, 0xF36E - 0x3000, -panel.SIZE, -1):
+                self.assertFalse(all(ok for ok, _ in m.verify(image, KEY, options=opts | {"led_mgr": not steps})))
+                for i in (0x43AE - 0x3000, 0xF36E - 0x3000, -panel.SIZE, -512, -1):
                     damaged = bytearray(image)
                     damaged[i] ^= 1
                     self.assertFalse(all(ok for ok, _ in m.verify(bytes(damaged), KEY)))
@@ -166,8 +168,9 @@ class G3(unittest.TestCase):
         for low, ar in product((False, True), repeat=2):
             b = Bench(low, ar)
             last = 13 + low
-            self.assertEqual(b.menu(last, 0), 0)
-            self.assertEqual(b.menu(0, 0, False), last)
+            self.assertEqual(b.menu(last, 0), last + 1)
+            self.assertEqual(b.menu(last + 7, 0), 0)
+            self.assertEqual(b.menu(0, 0, False), last + 7)
             b.set(R + 0x1039, 1)
             b.set(R + 0xFC, 1)
             b.set(R + 0x103A, 79)

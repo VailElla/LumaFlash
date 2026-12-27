@@ -124,7 +124,17 @@ class Settings(unittest.TestCase):
                 self.assertNotIn("set_zoom", n.supported_actions())
                 with self.assertRaises(ValueError):
                     act(n, "set_zoom", group="9", zoom_mm=200)
-        self.assertNotIn("set_zoom", node("it32_wz", wireless_mode="TX").supported_actions())
+        wz = node("it32_wz", wireless_mode="TX", key_enabled=False)
+        self.assertIn("set_zoom", wz.supported_actions())
+        for index, group in enumerate("ABC"):
+            self.assertEqual(act(wz, "set_zoom", group=group, zoom_mm=70)["frames"],
+                             [f"A9{10+index:02X}B246"])
+        for group in ("ALL", "D", "9"):
+            with self.assertRaises(ValueError):
+                act(wz, "set_zoom", group=group, zoom_mm=70)
+        for role in ("RX", "ONCAM"):
+            wz.configure({"wireless_mode": role})
+            self.assertNotIn("set_zoom", wz.supported_actions())
 
     def test_partial_edits_are_atomic(self):
         n = node(options={"native_ttl": True, "tx_id": "2"})

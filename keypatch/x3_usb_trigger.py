@@ -9,8 +9,8 @@ Godox X3 全系（C / S / N / F / O / L）Type-C USB HID 手机引闪固件补�
    - 独占空白高区 RAM 0x2005FD80..0x2005FD8F（位于 PRESET_STATE_RAM 之后，全 6 型号 0 引用，与 LED_STATE_RAM 0x200010A0..0x200010F7 零重叠）
    - 主循环 Hook 选在 keyscan_fn 之后的下一个 BL，不碰 keyscan_fn 本身
    - 调用 send_short / send_prop 入口，因此叠加 keypatch 后自动穿透私有密钥双发！
-3. ISR 安全：USB EP1 OUT 中断仅做魔术头 + XOR 校验并拷贝 8B 到 RAM + 置位 pending（< 0.5 us），
-   实际 2.4GHz CC2500 发射由主循环轮询立即派发。
+3. USB EP1 OUT 中断校验报告并入队。主循环取出快照后恢复中断，再调用射频入口。
+   一次最多缓存两条命令，队满丢弃新报告，保留先到的命令。
 
 自定义 USB HID OUT 协议（64B Report，EP1 OUT = 0x01，VID=0x0483 PID=0x572B）：
   Byte 0: 0x5A (Magic 0)
@@ -19,7 +19,7 @@ Godox X3 全系（C / S / N / F / O / L）Type-C USB HID 手机引闪固件补�
           0x01 = FIRE（触发引闪：send_short(0x09)；ARG1>=2 时补发第 2 帧）
           0x02 = PROP（4B 属性帧：send_prop(grp=ARG1, key=ARG2, val=ARG3)）
           0x03 = SHORT（2B 短命令：send_short(subcmd=ARG1)）
-          0x04 = CH_ID（切信道与 ID：set_channel(ARG1), sync_fn(ARG2)）
+          0x04 = CH_ID（ARG1=0..31 对应 CH1..32，ARG2=0..99）
   Byte 3: ARG1
   Byte 4: ARG2
   Byte 5: ARG3
@@ -39,7 +39,7 @@ from dataclasses import dataclass
 APP_BASE = 0x08004800
 INJ_BASE = 0x080F5000
 INJ_SIZE = 0x100
-USB_CMD_RAM = 0x2005FD80  # [0..7]=8B cmd buf, [8]=pending flag（避开 LED_STATE_RAM 0x200010A0..0x200010F7，位于 PRESET_STATE_RAM 之后）
+USB_CMD_RAM = 0x2005FD80  # [0:8] first report header, [8] count, [10:16] next header without magic
 ORIG_RX_FLAG_RAM = 0x2000002C
 ORIG_HOOK_OUT_BYTES = bytes.fromhex("0d4801210170")  # ldr r0,[pc,#0x34]; movs r1,#1; strb r1,[r0]
 
@@ -317,19 +317,16 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a = MiniThumbAsm(INJ_BASE)
 
     # ------------------------------------------------------------------
-    # 1. inj_usb_out: Hooked at out_handler + 0x1E (ISR context, <0.5us)
+    # 1. inj_usb_out: Hooked at out_handler + 0x1E (ISR context)
     #    r4 = rx_buf, r6 = udev, r7 = rx_len
     # ------------------------------------------------------------------
     a.label("inj_usb_out")
-    a.cmp_imm(7, 7)
-    a.blo("orig_out")
-
-    a.ldrb_imm(0, 4, 0)
-    a.cmp_imm(0, 0x5A)
+    a.cmp_imm(7, 64)
     a.bne("orig_out")
 
-    a.ldrb_imm(0, 4, 1)
-    a.cmp_imm(0, 0xA5)
+    a.emit16(0x8820)  # ldrh r0, [r4]
+    a.ldr_lit(1, 0xA55A)
+    a.cmp_reg(0, 1)
     a.bne("orig_out")
 
     # XOR checksum: r4[2] ^ r4[3] ^ r4[4] ^ r4[5] == r4[6]
@@ -344,14 +341,25 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a.cmp_reg(0, 1)
     a.bne("orig_out")
 
-    # Copy 8B command packet to USB_CMD_RAM and set pending=1
+    # Keep a following release behind its property edit. Never overwrite
+    # the first report or evict a queued command when both slots are full.
     a.ldr_lit(0, USB_CMD_RAM)
-    a.ldr_imm(1, 4, 0)
-    a.str_imm(1, 0, 0)
-    a.ldr_imm(1, 4, 4)
-    a.str_imm(1, 0, 4)
-    a.movs_imm(1, 1)
+    a.ldrb_imm(1, 0, 8)
+    a.cmp_imm(1, 2)
+    a.beq("accepted")
+    a.blo("enqueue")
+    a.movs_imm(1, 0)
+    a.label("enqueue")
+    a.emit16(0x00CA)  # lsls r2, r1, #3
+    a.emit16(0x1882)  # adds r2, r0, r2
+    a.ldr_imm(3, 4, 0)
+    a.str_imm(3, 2, 0)
+    a.ldr_imm(3, 4, 4)
+    a.str_imm(3, 2, 4)
+    # If this was a second entry, count now replaces its first magic byte.
+    a.emit16(0x3101)  # adds r1, #1
     a.strb_imm(1, 0, 8)
+    a.label("accepted")
     # Skip original IAP rx_flag/copy, jump directly to EP1 OUT re-arm
     a.bw_abs(spec.rearm_va)
 
@@ -365,49 +373,72 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     # ------------------------------------------------------------------
     # 2. inj_usb_poll: Hooked at main_bl (Main loop context, safe for RF)
     # ------------------------------------------------------------------
-    while len(a.buf) % 4 != 0:
-        a.nop()
     a.label("inj_usb_poll")
-    a.push([4, 5], lr=True)
+    a.push([4, 5, 6], lr=True)
     a.bl_abs(spec.orig_main_fn)
 
     a.ldr_lit(4, USB_CMD_RAM)
+    # Snapshot and advance the queue as one operation. A report arriving
+    # during send_short or set_channel can no longer change this command.
+    a.emit16(0xF3EF); a.emit16(0x8610)  # mrs r6, primask
+    a.emit16(0xB672)  # cpsid i
+    a.ldr_imm(2, 4, 0)
+    a.ldr_imm(3, 4, 4)
+    a.push([2, 3])
     a.ldrb_imm(0, 4, 8)
-    a.cbz(0, "poll_done")
     a.movs_imm(1, 0)
+    a.cmp_imm(0, 2)
+    a.bne("dequeue")
+    a.emit16(0x8961)  # ldrh r1, [r4, #10]
+    a.emit16(0x8061)  # strh r1, [r4, #2]
+    a.ldr_imm(1, 4, 12)
+    a.str_imm(1, 4, 4)
+    a.movs_imm(1, 1)
+    a.movs_imm(0, 1)
+    a.label("dequeue")
     a.strb_imm(1, 4, 8)
+    a.emit16(0xF386); a.emit16(0x8810)  # msr primask, r6
+    a.emit16(0x466C)  # mov r4, sp
     # 校验魔数头 0x5A 0xA5 且 pending==1，防止高区 SRAM 冷启动未清零随机值误触发
     a.cmp_imm(0, 1)
     a.bne("poll_done")
-    a.ldrb_imm(0, 4, 0)
-    a.cmp_imm(0, 0x5A)
+    a.emit16(0x8820)  # ldrh r0, [r4]
+    a.ldr_lit(1, 0xA55A)
+    a.cmp_reg(0, 1)
     a.bne("poll_done")
-    a.ldrb_imm(0, 4, 1)
-    a.cmp_imm(0, 0xA5)
-    a.bne("poll_done")
-    a.strb_imm(1, 4, 0)  # 消费后清零魔数字节
 
     a.ldrb_imm(5, 4, 2)  # CMD
+    a.ldrb_imm(0, 4, 3)
+    a.ldrb_imm(1, 4, 4)
+    a.ldrb_imm(2, 4, 5)
 
     # CMD 0x01: FIRE (send_short(0x09), optionally twice if ARG1 >= 2)
     a.cmp_imm(5, 1)
     a.bne("chk_prop")
-    a.movs_imm(0, 0x09)
-    a.bl_abs(spec.send_short)
-    a.ldrb_imm(0, 4, 3)  # ARG1 = repeat
     a.cmp_imm(0, 2)
-    a.blo("poll_done")
+    a.blo("last_fire")
     a.movs_imm(0, 0x09)
     a.bl_abs(spec.send_short)
-    a.b_short("poll_done")
+    a.label("last_fire")
+    a.movs_imm(0, 0x09)
+    a.b_short("short_send")
 
     # CMD 0x02: PROP (send_prop(grp=ARG1, key=ARG2, val=ARG3))
     a.label("chk_prop")
     a.cmp_imm(5, 2)
     a.bne("chk_short")
-    a.ldrb_imm(0, 4, 3)
-    a.ldrb_imm(1, 4, 4)
-    a.ldrb_imm(2, 4, 5)
+    a.cmp_imm(0, 80)
+    a.beq("prop_addr")
+    a.cmp_imm(0, 15)
+    a.bcc(8, "poll_done")  # HI
+    a.label("prop_addr")
+    a.cmp_imm(1, 188)
+    a.bne("prop_send")
+    a.cmp_imm(2, 130)
+    a.bcc(9, "prop_send")  # LS
+    a.cmp_imm(2, 254)
+    a.blo("poll_done")
+    a.label("prop_send")
     a.bl_abs(spec.send_prop)
     a.b_short("poll_done")
 
@@ -415,7 +446,7 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a.label("chk_short")
     a.cmp_imm(5, 3)
     a.bne("chk_chid")
-    a.ldrb_imm(0, 4, 3)
+    a.label("short_send")
     a.bl_abs(spec.send_short)
     a.b_short("poll_done")
 
@@ -423,13 +454,28 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a.label("chk_chid")
     a.cmp_imm(5, 4)
     a.bne("poll_done")
-    a.ldrb_imm(0, 4, 3)
+    a.cmp_imm(0, 31)
+    a.bcc(8, "poll_done")
+    a.cmp_imm(1, 99)
+    a.bcc(8, "poll_done")
+    # The tuner takes an index. The panel and subsequent sends read CH1..32
+    # and the effective ID from live settings, including the ID-OFF switch.
+    a.ldr_lit(3, ORIG_RX_FLAG_RAM)
+    a.emit16(0x3328)  # adds r3, #0x28 -> 0x20000054
+    a.emit16(0x1C42)  # adds r2, r0, #1
+    a.strb_imm(2, 3, 0)
+    a.strb_imm(1, 3, 1)
+    a.emit16(0x1E4A)  # subs r2, r1, #1
+    a.emit16(0x0FD2)  # lsrs r2, r2, #31 -> ID == 0
+    a.emit16(0x3300 | (0xEB if spec.model == "x3o" else 0xEF))
+    a.strb_imm(2, 3, 0)
     a.bl_abs(spec.set_channel)
     a.ldrb_imm(0, 4, 4)
     a.bl_abs(spec.sync_fn)
 
     a.label("poll_done")
-    a.pop([4, 5], pc=True)
+    a.emit16(0xB002)  # add sp, #8
+    a.pop([4, 5, 6], pc=True)
 
     code, labels = a.finalize()
     if len(code) > INJ_SIZE:

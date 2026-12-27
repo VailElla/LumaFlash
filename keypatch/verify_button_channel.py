@@ -1,7 +1,8 @@
-"""Exercise manual CH selection on controllers without a verified SCAN entry.
+"""Keep manual CH and the hardware boundary of every scan path under test.
 
-Trace both directions through wraparound to the actual three RF register
-writes. A working tuner on its own does not constitute a spectrum scan.
+The short surveys already run the full tuner. The longer sweeps record its
+arguments to keep SPI replay cheap. Exercise that same function below on all
+32 channels, including its IDLE and calibration strobes around the writes.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import feature_catalog as c
 from devices import load
-from verify_panel_ui import R, R0, R1, SP
+from verify_panel_ui import F, R, R0, R1, R2, SP, _image
 from verify_x1t_avr import Bench as AVR
 from verify_x1t_panel import Controller
 from verify_xpro_panel import Bench as XPro
@@ -46,6 +47,71 @@ def turns():
         yield True, channel
 
 
+def radio(did):
+    """Same entry points as the three native sweep benches."""
+    from families import trigger_cm0_m4
+    from trigger_usb_hid import USB_HID_SPECS
+    from verify_x3_scan import spec_for
+
+    image = _image(did)
+    s = load(did).SPEC if did not in c.X3 else spec_for(did)
+    if did in c.X3:
+        return image, s.set_channel, s.write_cmd, s.write_reg, s.delay
+    if did in c.X3_PRO:
+        return image, s.extras.set_ch_fn, s.strobe, s.write_reg, s.delay_us
+    if s.container_builtin:
+        image = trigger_cm0_m4.split_container(image)["payload"]
+    return image, F | USB_HID_SPECS[did].ch_fn, F | s.strobe, F | s.write_reg, F | s.delay_us
+
+
+class ScanChannel(unittest.TestCase):
+    def test_native_tuners(self):
+        from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
+        from unicorn.arm_const import UC_ARM_REG_LR as LR, UC_ARM_REG_PC as PC
+        from verify_button_scan import LAYOUT
+        from verify_x3_scan import BOARDS
+        from verify_x3pro_scan import SCANS
+
+        targets = set(BOARDS) | {m.DEVICE["id"] for m in SCANS} | set(LAYOUT)
+        self.assertEqual(targets, c.CHANNEL_SCAN - c.SHORT_SURVEY)
+        self.assertEqual(targets | set(DIAL) | set(SEGMENT), c.TRIGGERS)
+        end = R + 0x10000
+        for did in sorted(targets):
+            with self.subTest(device=did):
+                image, tuner, cmd, reg, delay = radio(did)
+                u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+                u.mem_map(F, 0x200000)
+                u.mem_write(load(did).DEVICE["base"], image)
+                u.mem_map(R, 0x80000)
+                events = []
+
+                def spi(cpu, pc, *_):
+                    index, value = cpu.reg_read(R0), cpu.reg_read(R1)
+                    if pc == cmd:
+                        events.append(index)
+                    elif pc == reg:
+                        if did in c.X3_PRO:
+                            self.assertEqual(cpu.reg_read(R2), 1)
+                            value = cpu.mem_read(value, 1)[0]
+                        events.append((index, value))
+                    cpu.reg_write(PC, cpu.reg_read(LR))
+
+                for address in (cmd, reg, delay):
+                    u.hook_add(UC_HOOK_CODE, spi, begin=address, end=address)
+                for channel in range(1, 33):
+                    events.clear()
+                    u.reg_write(SP, R + 0x7FFF0)
+                    u.reg_write(LR, end | 1)
+                    u.reg_write(R0, channel - 1)
+                    u.emu_start(tuner | 1, end, count=10000)
+                    self.assertEqual((u.reg_read(PC), u.reg_read(SP)), (end, R + 0x7FFF0))
+                    extra = [(6, 4), (8, 0), (19, 0x22)] if did in c.BUTTON_MODULE else []
+                    self.assertEqual(
+                        events, [0x36, *enumerate(channel_to_regs(channel), 13), *extra, 0x33],
+                        (did, channel),
+                    )
+
+
 class ManualChannel(unittest.TestCase):
     def test_dial_and_apply(self):
         self.assertEqual(set(DIAL) | set(SEGMENT), c.X1T | c.XPRO)
@@ -66,17 +132,22 @@ class ManualChannel(unittest.TestCase):
                         writes.append((address, u.reg_read(R1) & 255))
                     board.skip(u)
 
+                def cmd(u, *_):
+                    writes.append(u.reg_read(R0))
+                    board.skip(u)
+
                 board.hook(s.write_reg, record)
-                board.hook(s.strobe if did == "xprop" else s.write_cmd, board.skip)
+                board.hook(s.strobe if did == "xprop" else s.write_cmd, cmd)
                 board.hook(s.delay_us, board.skip)
                 board.set(R + cursor, 10)
+                tail = [0x33, 0x3B] if did in c.XPRO else ([0x35, 0x3B, 0x36] if did == "x1to" else [])
                 for up, channel in turns():
                     writes.clear()
                     board.call(cw if up else ccw)
                     self.assertEqual(board.byte(R + setting), channel - 1)
                     board.call(task)
                     self.assertEqual(board.uc.reg_read(SP), board.stack)
-                    self.assertEqual(writes, list(enumerate(channel_to_regs(channel), 13)))
+                    self.assertEqual(writes, [0x36, *enumerate(channel_to_regs(channel), 13), 0x33, *tail])
                     writes.clear()
                     board.call(task)
                     self.assertEqual(writes, [])
@@ -93,8 +164,8 @@ class ManualChannel(unittest.TestCase):
                         writes.append((u.regs[24], u.regs[22]))
 
                 b.u.stubs[b.s["write_reg_fn"]] = record
-                for key in ("delay_fn", "write_cmd_fn"):
-                    b.u.stubs[b.s[key]] = lambda _: None
+                b.u.stubs[b.s["delay_fn"]] = lambda _: None
+                b.u.stubs[b.s["write_cmd_fn"]] = lambda u: writes.append(u.regs[24])
                 for up, channel in turns():
                     writes.clear()
                     if up:
@@ -104,7 +175,7 @@ class ManualChannel(unittest.TestCase):
                     self.assertEqual(b.u.sram[addr], channel - 1)
                     # Stop after the tuner, before waiting for the radio.
                     b.run(apply, apply + (14 if did == "x1ts" else 16))
-                    self.assertEqual(writes, list(enumerate(channel_to_regs(channel), 13)))
+                    self.assertEqual(writes, [0x36, *enumerate(channel_to_regs(channel), 13), 0x33])
                     # Resume after the peripheral wait and execute the
                     # native cache write as well.
                     cache = apply + (16 if did == "x1ts" else 24)

@@ -35,7 +35,7 @@ if _KEYPATCH_DIR not in sys.path:
 
 import antireplay  # noqa: E402
 import native_ttl_rx  # noqa: E402
-from families import cm0_flash  # noqa: E402
+from families import cm0_flash, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "p2400",
@@ -760,7 +760,7 @@ def _build_power_patches(
     a680.label("ok1_ret"); a680.emit(cm0_flash.t_bx_lr())
     if not is_od11:
         a680.label("ws_sub5a_div")
-        a680.emit(cm0_flash.t_push(0, lr=True)); a680.bl("ws_sub5a_r0"); a680.bl(_DIV_SPEC); a680.emit(cm0_flash.t_pop(0, pc=True))
+        a680.emit(cm0_flash.t_push(0x10, lr=True)); a680.bl("ws_sub5a_r0"); a680.bl(_DIV_SPEC); a680.emit(cm0_flash.t_pop(0x10, pc=True))
     a680.label("disp_tbl"); a680.emit(_DISP_TBL)
     scale11_addr = a680.here()
 
@@ -899,7 +899,7 @@ def _build_power_patches(
     if is_od11:
         a1ea.emit(cm0_flash.t_b(a1ea.here(), scale11_addr))
         a1ea.label("ws_sub5a_div")
-        a1ea.emit(cm0_flash.t_push(0, lr=True)); a1ea.bl(ws_sub5a_r0); a1ea.bl(_DIV_SPEC); a1ea.emit(cm0_flash.t_pop(0, pc=True))
+        a1ea.emit(cm0_flash.t_push(0x10, lr=True)); a1ea.bl(ws_sub5a_r0); a1ea.bl(_DIV_SPEC); a1ea.emit(cm0_flash.t_pop(0x10, pc=True))
     else:
         a1ea.emit(cm0_flash.t_bx_lr())
     r1ea = a1ea.finish()
@@ -1122,10 +1122,20 @@ def _build_power_patches(
 
         add_p(0x0800800E, b"\x00\xbf", "dispB F.NO q=0..10 (adds r0,#1 -> nop)")
         add_p(0x080084A0, b"\x00\xbf", "dispA F.NO q=0..10 (adds r0,#1 -> nop)")
-        add_p(0x080050B4, b"\x00\xbf" + cm0_flash.t_bl(0x080050B6, ws_sub5a_div), "ws_disp ChB EV1 钳位")
-        add_p(0x080050CE, cm0_flash.t_bl(0x080050CE, ws_sub5a_r0) + b"\x07\x90", "ws_disp ChA EV1 钳位")
-        add_p(0x0800517A, cm0_flash.t_bl(0x0800517A, ws_sub5a_div), "ws_disp ChA EV2 钳位")
-        add_p(0x08005192, cm0_flash.t_bl(0x08005192, ws_sub5a_r0), "ws_disp ChB EV2 钳位")
+        # The dual-head compensation table is consumed by the exposure
+        # calculation, not just the screen. Replace whole instructions.
+        # EV1 keeps both native divides. EV2 A replaces SUB + BL in full,
+        # and EV2 B must keep the clamped dividend in r5 for interpolation.
+        for site, old, target, tail, channel in (
+            (0x080050B4, "0a21201a", ws_sub5a_r0, b"", "ChB EV1"),
+            (0x080050CE, "0a21201a0790", ws_sub5a_r0, b"\x07\x90", "ChA EV1"),
+            (0x0800517A, "281afef798f8", ws_sub5a_div, b"\x00\xbf", "ChA EV2"),
+            (0x08005192, "0a212d1a2846", ws_sub5a_r0, cm0_flash.t_mov(5, 0), "ChB EV2"),
+        ):
+            call = cm0_flash.t_bl(site, target) + tail
+            if _orig_slice(orig, site, len(call)) != bytes.fromhex(old):
+                raise ValueError(f"Unexpected dual calculation at {site:#x}")
+            add_p(site, call, f"ws_disp {channel} 钳位")
         add_p(0x08012322, cm0_flash.t_bl(0x08012322, ws_lkp) + struct.pack("<HHH", 0x4602, 0xBF00, 0xBF00), "总预算 ChA Ws 查表")
         add_p(0x0801233E, cm0_flash.t_bl(0x0801233E, ws_lkp) + struct.pack("<HHH", 0x4601, 0xBF00, 0xBF00), "总预算 ChB Ws 查表")
 
@@ -1685,9 +1695,21 @@ SPEC = cm0_flash.Cm0FlashSpec(
 )
 
 
-def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+_PANEL = studio_lamp.section(DEVICE, size=SPEC.image_size, end=0x1D000)
+DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
+
+
+def _apply_base(data, key, options=None):
     return cm0_flash.apply(SPEC, data, key, options=options)
 
 
-def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+def _verify_base(patched, key, options=None):
     return cm0_flash.verify(SPEC, patched, key, options=options)
+
+
+def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+    return _PANEL.apply(DEVICE, _apply_base, data, key, options)
+
+
+def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+    return _PANEL.verify(DEVICE, _verify_base, patched, key, options)

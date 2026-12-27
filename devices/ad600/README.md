@@ -7,7 +7,7 @@
 - **官方固件文件**：`devices/ad600/firmware/AD600_V2.6.fri`
 - **`.fri` 文件长度**：输入 152,154 字节，输出 154,854 字节
 - **`.fri` SHA-256**：`2fc705b51231f3d3305272c7c5c4defefe2eebcf111c4a1afb015dd776571f47`
-- **容器头型号 / 标志**：`AD600` / `arch_flag=1`（ATxmega64/32 系列（<=64 KiB Flash））
+- **容器头型号 / 标志**：`AD600` / `arch_flag=1`（G1 B1，128 KiB 应用区，首个地址窗口为 64 KiB）
 - **展开 AVR 镜像长度**：54,078 字节（输入），55,038 字节（输出），基址 `0x00000`
 - **容器编解码**：整文件按 4 字节循环右移 `ROR8(plain[i], (2, 3, 4, 5)[i % 4])`，明文结构为 `15B 型号 + 1B arch_flag + 16B MD5(ihex) + 大写 CRLF Intel HEX`（见 `keypatch/fri.py`）。
 

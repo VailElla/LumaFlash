@@ -1546,7 +1546,9 @@ def apply_model(spec: ModelSpec, data: bytes, key: int,
     if hashlib.sha256(info["payload"]).hexdigest() != spec.payload_sha256:
         raise ValueError("DfuSe payload sha256 与声明不符")
 
-    payload = bytearray(info["payload"])
+    from . import panel_image, xpro_pages
+    extra = xpro_pages.size(spec.device["id"])
+    payload = bytearray(info["payload"]) + b"\xff" * extra
 
     # 可选静态校验 C.Fn 最大值表（防止同型号不同版本）
     if spec.cfn_max_table_addr is not None and spec.cfn_max_table is not None:
@@ -1581,8 +1583,9 @@ def apply_model(spec: ModelSpec, data: bytes, key: int,
             "desc": desc,
         })
 
-    patched_dfu = dfuse.repack_dfu(data, bytes(payload))
-    assert len(patched_dfu) == len(data), "DfuSe 原位重封不应改变文件长度"
+    repack = panel_image.resize if extra else dfuse.repack_dfu
+    patched_dfu = repack(data, bytes(payload))
+    assert len(patched_dfu) == len(data) + extra, "DfuSe 程序区长度不符"
     new_info = dfuse.unpack_dfu(patched_dfu, verify_crc=True)
     log.append({
         "addr": len(patched_dfu) - 4,
@@ -1827,11 +1830,14 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
     results: list[tuple[bool, str]] = []
 
     # 1) 文件总长与 ST DfuSe v1.1a 完整性 + CRC32
+    from . import panel_image, xpro_pages
+    extra = xpro_pages.size(spec.device["id"])
+    expected = spec.dfu_size + extra
     results.append((
-        len(patched) == spec.dfu_size,
-        "DfuSe 文件长度 %d B（应为 %d B，原位重封）" % (len(patched), spec.dfu_size),
+        len(patched) == expected,
+        "DfuSe 文件长度 %d B（应为 %d B）" % (len(patched), expected),
     ))
-    if len(patched) != spec.dfu_size:
+    if len(patched) != expected:
         return results
 
     try:
@@ -1840,7 +1846,7 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
             dfuse.is_dfuse(patched, check_crc=True)
             and info["crc_ok"]
             and info["base_addr"] == BASE
-            and info["payload_size"] == spec.payload_size
+            and info["payload_size"] == spec.payload_size + extra
         )
         results.append((
             dfu_ok,
@@ -1890,9 +1896,10 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
     for va, before, _after, _desc in regions:
         off = va - BASE
         restored_pay[off:off + len(before)] = before
-    restored_pay_bytes = bytes(restored_pay)
+    restored_pay_bytes = bytes(restored_pay[:spec.payload_size])
     pay_sha_ok = hashlib.sha256(restored_pay_bytes).hexdigest() == spec.payload_sha256
-    restored_dfu = dfuse.repack_dfu(patched, restored_pay_bytes)
+    restore = panel_image.resize if extra else dfuse.repack_dfu
+    restored_dfu = restore(patched, restored_pay_bytes)
     dfu_sha_ok = hashlib.sha256(restored_dfu).hexdigest() == spec.device["sha256"]
     diff_cnt = sum(1 for a, b in zip(payload, restored_pay_bytes) if a != b)
     results.append((
@@ -3608,11 +3615,20 @@ def tt350_extra_patches(tspec: Tt350Spec, spec: ModelSpec,
         ms_new = t_bl(tspec.md_slash, md11_va) + t_cmp_imm(0, 0) + t_bcond(tspec.md_slash + 6, tspec.md_pop, 0x0)
         assert len(ms_new) == len(tspec.orig_md_slash)
         patches.append((tspec.md_slash, tspec.orig_md_slash, ms_new, "M_disp '/' 钩子：机顶/从属/主控全支持独立 1.1 显示"))
-        # Master TX 0xFE 钩子（位于 kd_l+len(orig_kd_l) 40 B 死分支洞）
+        # On both C panels, three entries of the CCW dispatch table land
+        # inside the old local power switch (zoom, Multi Hz and count).
+        # Only the bypassed master switch has 40 contiguous unused bytes.
         if tspec.send_a9 and tspec.orig_kdl_cave:
             kdl_cave_va = tspec.kd_l + len(tspec.orig_kd_l)
-            tx_hook_bytes = _tt350_build_tx_od11_hook(tspec, kdl_cave_va, len(tspec.orig_kdl_cave))
-            patches.append((kdl_cave_va, tspec.orig_kdl_cave, tx_hook_bytes, "Master TX 0xFE 钩子子程序 (kd_l 死分支洞)"))
+            region = tspec.orig_kdl_cave
+            if tspec.variant == "VarA":
+                kdl_cave_va = tspec.kd_m + len(tspec.orig_kd_m)
+                start = kdl_cave_va - BASE
+                region = _original_payload(spec)[start:start+40]
+                if hashlib.sha256(region).hexdigest() != "313fb155ff38ebd4148cd207d9ee0e5757d0be287dc844a3bb8605671245d2fb":
+                    raise ValueError("Unexpected 350-C master dial layout")
+            tx_hook_bytes = _tt350_build_tx_od11_hook(tspec, kdl_cave_va, len(region))
+            patches.append((kdl_cave_va, region, tx_hook_bytes, "Master TX 0xFE 钩子子程序"))
             patches.append((
                 tspec.send_a9 + 0x10, b"\x99\x70\xda\x70",
                 t_bl(tspec.send_a9 + 0x10, kdl_cave_va),
@@ -5788,21 +5804,36 @@ def verify_xpro_model(
 
     # C.Fn STEP 文案实跑
     st_ok = True
-    for mode_v in (0, 1, 2, 3):
+    compact_menu = spec.device["id"] == "xproc"
+    for mode_v in range(6 if compact_menu else 4):
         mu = new_mu()
         sc: list[int] = []
         def hk_st(uc, addr, sz, _u):
             if addr == xspec.draw_char_va:
+                if compact_menu and (uc.reg_read(UC_ARM_REG_R0) != 9 or uc.reg_read(UC_ARM_REG_R1) <= 70):
+                    return
                 sc.append(uc.reg_read(UC_ARM_REG_R2))
-        mu.hook_add(UC_HOOK_CODE, hk_st)
-        mu.reg_write(UC_ARM_REG_R0, mode_v)
-        mu.reg_write(UC_ARM_REG_R4 if xspec.step_disp_row_reg == 4 else UC_ARM_REG_R5, 0x0B)
-        mu.emu_start(xspec.step_disp_va | 1, xspec.step_disp_va + 202 + 0x6A, count=50000)
+        mu.hook_add(UC_HOOK_CODE, hk_st, begin=xspec.draw_char_va, end=xspec.draw_char_va)
+        if compact_menu:
+            # The C display shares its label loop with all other C.Fn
+            # fields. Enter the actual screen and stop at the KEY footer.
+            mu.mem_write(xspec.cur_item_addr, b"\x02")
+            mu.mem_write(spec.settings_base+2, bytes([mode_v]))
+            mu.emu_start((xspec.ver_va-4) | 1, 0x08004532, count=150000)
+            st_ok &= mu.reg_read(UC_ARM_REG_PC) == 0x08004532
+        else:
+            mu.reg_write(UC_ARM_REG_R0, mode_v)
+            mu.reg_write(UC_ARM_REG_R4 if xspec.step_disp_row_reg == 4 else UC_ARM_REG_R5, 0x0B)
+            mu.emu_start(xspec.step_disp_va | 1, xspec.step_disp_va + 202 + 0x6A, count=50000)
         exp_sd = 3 if mode_v < 2 else 1
         if mode_v % 2 == 0:
             exp_seq = [1, 0x44, 1, 2, 8, 0x48, 0, 0x40, exp_sd]
         else:
             exp_seq = [1, 0x44, 2, 5, 6, 0x48, 0, 0x40, exp_sd]
+        if compact_menu:
+            if mode_v >= 4:
+                exp_seq = [3 if mode_v == 4 else 2, 64, 0, 72, 0, 64, 1]
+            exp_seq.append(73)
         st_ok &= (sc == exp_seq)
     checks.append((st_ok, "C.Fn STEP 文案实跑 (mode 0..3 -> 1/128 & 1/256)"))
 

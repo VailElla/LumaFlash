@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import container
 
-from . import lamp_blanking
+from . import it32_lights, lamp_blanking
 from .it32_panel_code import MODULES
 from .x3pro_family import _Asm
 
@@ -286,10 +286,11 @@ def _controls(d, labels):
     return changes
 
 
-def _parts(d, payload, reading=False):
+def _parts(d, payload, reading=False, program=False, pulses=True):
     labels, banks = MODULES[d]
+    redirects, lights = it32_lights.parts(d, payload, reading, program, labels, pulses)
     free = {}
-    changes = _controls(d, labels)
+    changes = _controls(d, redirects) + lights
     for img in IMAGES[d]:
         start = img.start - BASE
         desc = struct.unpack_from("<3I", payload, F + img.descriptor - BASE)
@@ -340,7 +341,7 @@ def _parts(d, payload, reading=False):
     return changes
 
 
-def transform(spec, image, reading=False):
+def transform(spec, image, reading=False, program=False, pulses=True):
     info = container.verify(image)
     if (
         len(image) != spec.file_size
@@ -352,7 +353,7 @@ def transform(spec, image, reading=False):
     payload = image[: spec.payload_size]
     buf = bytearray(payload)
     log = []
-    for addr, before, after, key in _parts(spec.device_id, payload, reading):
+    for addr, before, after, key in _parts(spec.device_id, payload, reading, program, pulses):
         off = addr - BASE
         if reading:
             before, after = after, before
@@ -376,9 +377,9 @@ def transform(spec, image, reading=False):
     return container.build(bytes(buf), spec.embedded_name), log
 
 
-def restore(spec, image):
+def restore(spec, image, program=None, pulses=None):
     try:
-        before, log = transform(spec, image, True)
+        before, log = transform(spec, image, True, program, pulses)
     except (ValueError, struct.error) as exc:
         return image, [(False, f"iT32 runtime {exc}")]
     return before, [(True, entry["desc"] + f" 0x{entry['addr']:08x}") for entry in log]

@@ -2,9 +2,46 @@
 
 [逐版记录](model-workflows.csv)按目标 ID、底包版本、卡口和板型列出 125 个目标。[第二轮明细](workflow-followup.csv)逐项记录首轮转入的 1,284 个组合。用目标 ID 和功能码关联 `scripts/feature_matrix.py` 的 42 项功能。发射端列出的 AD200 Pro II、iT30 Pro 和 WZ 门控描述对端的数字输出，不能用来判断主控自身的灯头。
 
-- **协议模型流程**在 Studio 虚拟总线上执行用户操作，检查发包、投递、状态和拒绝路径。预设走预览格式。
+- **协议模型流程**在 Studio 虚拟总线上执行用户操作，检查发包、投递、状态和拒绝路径。客户端预览与机内预设的存取分开验证。
 - **本地固件回放**需要相应输入，在 ARM 或 AVR 模拟器上运行目标代码。同步字、热靴、接收入口、功率槽和输出驱动各有独立的检查点。某一步运行目标代码不代表整机从上电起全程仿真。
 - **覆盖范围**只计表中列出的具体步骤，包括已验证的限幅和明确拒绝。某个型号出现功能码，不保证有对应菜单或硬件。所有实机栏均为未测。
+
+## 第四轮逐项核对
+
+[当前操作清单](control-paths.csv)覆盖第三轮中 317 项部分或相邻路径、157 项当时未接入和 24 项未响应，共 112 个目标、11 个功能码、498 个组合。前几轮表格记录当时的观察，按目标 ID 和功能码连接后以本轮结论为准。`scripts/feature_matrix.py` 的「迁移判定」保留初评，「默认构建」「构建依赖」和「补充说明」列出当前选择及其边界。
+
+| 本轮结论 | 项数 | 操作范围 |
+| --- | ---: | --- |
+| 内置操作 | 240 | B06 机内分组预设 58，B09 设置页单组变焦 41，C02 造型灯亮度和 C03 色温各 54，C11 电量格数 22，C12 扫描 11。 |
+| 默认构建可选 | 32 | C01 构建包含本机造型灯闪光开关，运行时默认关闭，重启须重新选择。 |
+| 需选用构建项 | 173 | C06 独立灯具管理 70 和 C08 四步编程 87 使用 `led_mgr`，C09 运行期 USB 引闪 16 使用 `usb_trigger`。两项默认关闭。 |
+| 电池采样页 | 5 | X1T 从 Fn 最后一页按 SET 查看实际低电判断值，保留低电闪烁。没有格数、电压或百分比读数。 |
+| 仅存灯控请求 | 7 | iT30 Pro 六款和 Lux Master 可写入、保存及恢复请求。改变请求时未找到对应的本机灯光驱动。 |
+| 所测灯控无响应 | 24 | TT350、V350、TT685、V860 II 与 AD360 II。手动功率可达，所测本组、异组和广播灯控包未使本机灯光状态改变。 |
+| 未见模块直连 | 17 | X1T、XPro 一代、X3。已查串口中断和已知模块帧。热靴通信、USB 引闪和模块收发单独核对。 |
+
+前 445 项能回放所列操作，另 5 项提供本机诊断，48 项保留具体限制。检查点可能是屏显、存储、无线字节、定时器或驱动引脚，均未测实物。没有把诊断码当作电量估算，也没有把串口存在、请求写入或主闪正常当作蓝牙直连或造型灯输出的证据。
+
+### 预设与焦距
+
+- 40 款拨轮灯在无线手动主控模式下保存三个手动槽，记录各组功率或关组。V480、V1mid N、iT32 WZ、X1T 和一代 XPro 共 18 款保存四个混合槽，另含 TTL 补偿。WZ 须与当前热靴部件的组宽相符，一代 XPro 读取时须匹配五组或十六组布局。载入前检查组宽和当前功率范围。单页日志写满后的整体擦除存在断电窗口。
+- 设置页变焦通过 B2 指定一组。普通页只发送一次，WZ 复用快门原有的焦距位置，在各组间轮换，清空设置后恢复自动。机内预设不覆盖相机焦距。Studio 可在 `save_scene`、`load_scene` 之间重启，再用 `set_zoom` 和快门核对两台接收端的目标值与功率。
+- 在 Studio 中，X1T 和一代 XPro 的宽预设页默认关闭 F 与数字组。读取混合预设时，Studio 会先核对单触点模式、TTL 组数和当前卡口。不兼容时整套拒绝并保留现值。读取成功后，外灯组需重新测光才能执行 TCM。
+- 三款 iT32 灯体更换卡口时会丢弃待确认的灯光编辑、灯光程序与 WZ 的变焦轮换。分离的 X5 不继承灯体设置页，独立拍摄也不会推进灯体的轮换位置。iT32 与 iT32R 的灯体仍可单独使用十六组变焦。
+- 造型灯和独立常亮灯分别使用 HEAD 与 LED 入口。即使预设能保存十六组，X1T 与一代 XPro 的独立灯具页也只接受 A–F。详见[灯光设置、播放和本机闪光](LIGHTING.md)。
+
+### 引闪器接口与频道
+
+- 16 款可选 USB 引闪的目标是 X1T 五款、XPro 一代六款和 X3 Pro 五款。原有 X2T、XPro II 和 X3 共 22 款继续默认启用。运行期 HID 测试经过枚举、报文校验、频道、组属性、试闪与接收门控。频道字段 0–31 对应屏上 CH1–32。升级模式另测，未测接口布线、主机驱动、实际时钟和线缆。
+- Studio 批量直刷中的 USB 引闪初始为「按机型默认」。选「启用」或「关闭」会覆盖队列中支持该选项的机型，设备增强面板的单机显式选择优先。旧版缓存的默认勾选不会自动打开新增的 16 款。要逐台导出，请在设备增强面板确认各自的 USB 开关。命令行使用 `--opt usb_trigger=true` 或 `--opt usb_trigger=false`。
+- 17 款没有确认模块入口的目标逐个检查接收向量，X3 主程序与热靴子程序分别检查。X1T-O、XPro-O、XPro-P 和 X3-O 热靴共四处有效中断分别送入 83 字节已知模块数据和等长空数据，比较执行位置和写入，再用热靴指令验证状态改变。另在已支持的 16 款按键机型和五款 X3 Pro 回放同类有效会话，核对应答与灯控包。检查范围不含未知协议和无线配对。向量编号参见 [B1](https://github.com/avrdudes/avr-libc/blob/main/include/avr/iox128b1.h)、[L0](https://github.com/STMicroelectronics/cmsis-device-l0/blob/master/Include/stm32l052xx.h)、[F0](https://github.com/STMicroelectronics/cmsis-device-f0/blob/master/Include/stm32f072xb.h) 和 [AT32](https://github.com/ArteryTek/AT32F435_437_Firmware_Library/blob/master/libraries/cmsis/cm4/device_support/at32f435_437.h) 的设备定义。
+- X1T 与一代 XPro 的扫描入口依次采集 32 个频道各四轮，推荐八个频道。结束、取消、无线忙碌或状态异常均不自动更改手选频道。模拟输入由 SPI 提供，尚未测量现场噪声。
+
+## 按键机型的设置页电量
+
+X2T、XPro、XPro II 的扩展设置页显示 BAT 和当前 0–4 格，沿用机身采样和滤波。X1T 的 Fn 最后一页显示 bA 或 bt，按一次 SET 查看四位诊断值，再按退出。各页保留原有的低电闪烁段。不同版本有不同的采样尺度，读数不能跨机型比较。以上机型不提供剩余电量百分比。
+
+Studio 的 `battery_sample` 接受稳定的 `adc` 输入（0–4095）和可选的连续采样周期数 `periods`。返回 `bars`（X1T 为 null）、`low_blink` 和 `pending_periods`。X1T 还可以用含四个数的 `samples` 代替 `adc`，通过 `monitor_display` 对照屏幕。X1T 连续低读数 201 个周期才报警。C、N、S 低于 3520 告警，回升至 3520 清除。F、O 低于 0148 告警，回升至 0158 也需连续 201 个周期。运行 `python keypatch/verify_button_battery.py` 可检查采样、边界、字符和屏幕缓冲。未校准电压、剩余时间或实际电池容量。
 
 ## 第三轮逐项核对
 
@@ -64,6 +101,7 @@ python scripts/feature_matrix.py > features.csv
 python tests/test_model_workflows.py -v
 python tests/test_workflow_followup.py -v
 python tests/test_device_controls.py -v
+python tests/test_control_paths.py -v
 python tests/test_preset_preview.py -v
 python -m unittest discover -s tests -v
 ```
@@ -74,6 +112,14 @@ python -m unittest discover -s tests -v
 python keypatch/verify_all_model_workflows.py -v
 python keypatch/verify_followup_workflows.py -v
 python keypatch/verify_device_controls.py -v
+python keypatch/verify_control_paths.py -v
+python keypatch/verify_manual_banks.py -v
+python keypatch/verify_lamp_steps.py -v
+python keypatch/verify_trigger_serial.py -v
+python keypatch/verify_dial_usb.py -v
+python keypatch/verify_x1t_usb.py -v
+python keypatch/verify_x3pro_usb.py -v
+python keypatch/verify_usb_dispatch.py -v
 python keypatch/verify_button_scan.py -v
 python keypatch/verify_button_battery.py -v
 python keypatch/verify_button_channel.py -v
@@ -96,7 +142,7 @@ python keypatch/verify_studio_cct.py -v
 python keypatch/verify_ad200proii_cct.py -v
 ```
 
-变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`、`python tests/test_device_controls.py --write`。第二、三轮只在各场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
+变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`、`python tests/test_device_controls.py --write`、`python tests/test_control_paths.py --write`。第二至四轮只在场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
 
 ## 从操作到接收
 
@@ -126,9 +172,9 @@ python keypatch/verify_ad200proii_cct.py -v
 
 - 16 个 X2T、XPro II 版本从拨轮调节到 LOW、OD 端点，再把读取的实际发送值交给 AD200 Pro II，在虚拟快门下检查普通、高速、普通三轮。A09 的 71 个补查目标中，64 个把接收结果继续送入高速查表，7 个只到协议和接收槽。V100 C/F/N/O/S 五版直接从本组接收槽读取 101 档，核对索引、周期和比较值，另查异组隔离、超限钳位和关组后恢复。关组值不送入查表，未验证释放门控或实测能量。AD100 Pro II 两个接收入口另核三种构建下的周期和比较值。
 - 79 款灯体先用可变的手动功率确认接收入口，再检查造型灯属性和补偿。D1 观察到 53 个亮度档位目标，其中 49 个有 D3 开关，9 个可用 D6 选择模式。P2400 另核对双口，细节见[灯光回放](LIGHTING.md)。无变化的结论仅限测试所比较的内存窗口。
-- 22 款引闪器在虚拟 USB 端点接收命令。X2T 和 XPro II 取无线函数入口参数，普通 X3 进一步运行发射代码，交给 AD200 Pro II 接收中断检查试闪补发、未就绪和输出门控。iT32 和 WZ 另运行至 WFI，模拟唤醒输入，检查恢复后的首条 A 组报文及接收档位。
+- 22 款默认启用和 16 款选配的引闪器在虚拟 USB 端点接收命令。分机型核对握手、短包拒绝、频道和组地址、无线发送与试闪。用 AD200 Pro II 接收中断检查试闪补发、未就绪和输出门控，具体构建和观察点见上方引闪器接口专项。iT32 和 WZ 另运行至 WFI，模拟唤醒输入，检查恢复后的首条 A 组报文及接收档位。
 
-- V860II-N G3 的单触点检查见 `verify_g3_shoe.py`。两种低档构建、本机发光、仅远端和两者同时启用共 1,536 组状态，测光阶段不得触发。两种构建的 G3 负载均为 81,920 字节，按 1,024 字节分为 80 块。`verify_g3_panel.py` 在本地检查内容、填充和设置区边界。
+- V860II-N G3 的单触点检查见 `verify_g3_shoe.py`。两种低档构建、本机发光、仅远端和两者同时启用共 1,536 组状态，测光阶段不得触发。新增拨轮页后各构建的 G3 负载均为 85,984 字节，按 1,024 字节分为 84 块。`verify_g3_panel.py` 在本地检查内容、填充和设置区边界，`verify_g3_pages.py` 检查预设恢复和接收端门控。
 - 机位、光控和测光分组分别见 `verify_transmitter_number.py`、`verify_radio_settings.py`、`verify_settings.py` 及[分组限制](TTL-GROUPS.md)。地址能收到报文与面板上可以选择该地址是两项检查。
 - 本机测光计算见 `verify_local_shutter.py`，触控与 Gr 选组见 `verify_touch_power.py`、`verify_v100_slider.py` 和两个 `tests/check_*gr_pages.py`。X5 对接、补偿回显和 iT32R 唤醒见 `verify_x5_chain.py`、`verify_fec.py`、`verify_it32r_radio.py`。
 - X3 和 X3 Pro 的面板、扫描、信息页、灯光编程和预设存储按各自的 `verify_x3*.py` 专项计证。独立灯具与造型灯的区别见[灯光说明](LIGHTING.md)。

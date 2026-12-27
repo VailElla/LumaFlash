@@ -28,6 +28,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 from families import cm0_dfuse as fam  # noqa: E402
+from families import xpro_pages  # noqa: E402
 
 DEVICE = {
     "id": "xproc",
@@ -200,6 +201,9 @@ SPEC = fam.ModelSpec(
     extra_patches_fn=lambda spec, opts: fam.build_xpro_patches(spec, XPRO_SPEC, opts),
     extra_verify_fn=lambda spec, p, o, k, opts: fam.verify_xpro_model(spec, XPRO_SPEC, p, o, k, opts),
 )
+
+
+xpro_pages.add(DEVICE, SPEC.dfu_size)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

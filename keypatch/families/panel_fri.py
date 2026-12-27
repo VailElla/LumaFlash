@@ -1,8 +1,9 @@
 """Bounded AVR application extensions using the source IHEX address window.
 
 The G1 base builder and verifier still run on the original-length image.
-Keep its IHEX layout, header and untouched records, and add only full rows
-before EOF in the last window. Do not extend the startup data copy.
+Keep its IHEX layout, header and untouched records. When a B1 application
+explicitly permits the next window, split the boundary row and insert its
+segment selector before the next byte. Do not extend the startup data copy.
 """
 
 from __future__ import annotations
@@ -14,15 +15,21 @@ from zlib import crc32
 import fri
 
 EOF = b":00000001FF\r\n"
+HIGH = b":020000021000EC\r\n"
 MAGIC = b"LFP1"
 FOOTER = struct.Struct("<4sIIIHH")
 RECORD = struct.Struct("<IB")
 
 
-def extra_length(size):
+def extra_length(size, start=0):
     if size <= 0 or size % 16:
         raise ValueError("AVR extension must consist of whole 16-byte records")
-    return size // 16 * 45
+    length = size // 16 * 45
+    if start <= 65536 < start+size:
+        # The extra row header and checksum cost 13 ASCII bytes. Its
+        # payload bytes were already counted in the unsplit record.
+        length += len(HIGH) + (13 if start % 16 else 0)
+    return length
 
 
 def _frame(info, ihex):
@@ -36,21 +43,29 @@ def _tail(info):
     return text[: -len(EOF)]
 
 
-def extend(data, extra, limit):
-    added = extra_length(len(extra))
+def extend(data, extra, limit, *, second_bank=False):
     info = fri.unpack_fri(data)
     start = len(info["payload"])
     end = start + len(extra)
-    if end > limit or start % 2 or (start >> 16) != ((end - 1) >> 16):
+    added = extra_length(len(extra), start)
+    cross = start <= 65536 < end
+    permit = second_bank and info["arch_flag"] == 1 and cross and end <= 0x20000
+    if end > limit or start % 2 or ((cross or (start >> 16) != ((end-1) >> 16)) and not permit):
         raise ValueError("AVR menu is outside the last program window")
     rows = bytearray(_tail(info))
-    for offset in range(0, len(extra), 16):
+    offset = 0
+    while offset < len(extra):
+        address = start + offset
+        if cross and address == 65536:
+            rows.extend(HIGH)
+        n = min(16, len(extra)-offset, 65536-(address & 65535))
         entry = (
-            struct.pack(">BHB", 16, (start + offset) & 65535, 0)
-            + extra[offset : offset + 16]
+            struct.pack(">BHB", n, address & 65535, 0)
+            + extra[offset : offset + n]
         )
         entry += bytes([-sum(entry) & 255])
         rows.extend(b":" + entry.hex().upper().encode("ascii") + b"\r\n")
+        offset += n
     out = _frame(info, bytes(rows) + EOF)
     if (
         len(out) != len(data) + added
@@ -109,7 +124,7 @@ def data_end(payload):
     return _startup_data_end(payload) or len(payload)
 
 
-def install(data, size, limit, options, program, report=None, *, compact=False):
+def install(data, size, limit, options, program, report=None, *, compact=False, second_bank=False):
     profile = fri.unpack_fri(data)
     old = profile["payload"]
     payload = bytearray(old)
@@ -165,7 +180,7 @@ def install(data, size, limit, options, program, report=None, *, compact=False):
                 "after": f"+{size} B",
             }
         )
-    return extend(fri.repack_fri(data, bytes(payload)), bytes(extra), limit)
+    return extend(fri.repack_fri(data, bytes(payload)), bytes(extra), limit, second_bank=second_bank)
 
 
 def restore(data, size):
@@ -198,7 +213,7 @@ def restore(data, size):
         pos += n
     if pos != stop or crc32(payload) != check:
         raise ValueError("Damaged AVR settings backup")
-    old = _frame(info, _tail(info)[: -extra_length(size)] + EOF)
+    old = _frame(info, _tail(info)[: -extra_length(size, start)] + EOF)
     if fri.unpack_fri(old)["payload"] != image[:start]:
         raise ValueError("Source IHEX layout changed")
     return fri.repack_fri(old, bytes(payload)), opts

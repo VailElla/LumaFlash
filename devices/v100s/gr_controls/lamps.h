@@ -29,21 +29,22 @@ static void draw_lamps(void *ctx) {
         box(ctx, edge[j] + 2, y + 2, edge[j + 1] - edge[j] - 4, 78,
             j == 3 ? RGB(0x126b5c) : CARD, 7);
     char id[2] = {names[tile_index[s->index]], 0};
-    label(ctx, 36, y + 41, NORMAL, WHITE, id);
-    label(ctx, 129, y + 41, NORMAL, WHITE, labels[s->channel]);
+    label(ctx, 36, y + 41, NORMAL, WHITE, STEPS->page ? "P" : id);
+    label(ctx, 129, y + 41, NORMAL, WHITE, STEPS->page ? "STEP" : labels[s->channel]);
     sign(ctx, 220, y + 41, 0, WHITE);
     sign(ctx, 446, y + 41, 1, WHITE);
     unsigned m = s->channel, n = s->values[s->index][m];
     char buf[12], *end = decimal(buf, m > 1 ? n * 100 : n);
     *end++ = m > 1 ? 'K' : '%';
     *end = 0;
-    label(ctx, 333, y + 41, NORMAL, WHITE, m ? buf : n ? "ON" : "OFF");
+    label(ctx, 333, y + 41, NORMAL, WHITE, STEPS->page ? ts_text(STEPS, buf) : m ? buf : n ? "ON" : "OFF");
 }
 static void lamp_event(Event *e) {
     volatile Strip *s = STRIP_STATE;
     if (e->target != e->current || e->current != s->strip) return;
     unsigned code = e->code & 127;
     if (code == DELETE) {
+        ts_close(STEPS);
         s->strip = 0;
         s->pending = 0;
         return;
@@ -53,10 +54,20 @@ static void lamp_event(Event *e) {
         draw_lamps(e->param);
         return;
     }
-    if (code != SHORT || e->param != TOUCH || !e->param || s->busy) return;
+    if ((code != SHORT && code != LONG) || e->param != TOUCH || !e->param || s->busy) return;
     const Pointer *p = e->param;
     if (p->x < 0 || p->x >= 480) return;
     unsigned x = p->x, m = s->channel;
+    if (code == LONG || STEPS->page) {
+        s->pending = 0;
+        if (code == LONG) {
+            if (x < 72 || x >= 186) return;
+            ts_toggle(STEPS, (tile_index[s->index] + 10) & 15);
+        } else if (x < 186) ts_close(STEPS);
+        else ts_change(STEPS, x < 254 ? -1 : x >= 412 ? 1 : 0, identity());
+        invalidate(s->strip);
+        return;
+    }
     if (x >= 254 && x < 412) {
         if (!occupied() && !s->pending) {
             s->radio = identity();
@@ -76,6 +87,7 @@ static void lamp_event(Event *e) {
 __attribute__((used, noinline)) static void lamp_mount(void) {
     volatile Strip *s = STRIP_STATE;
     memset((void *)s, 0, sizeof(*s));
+    memset((void *)STEPS, 0, sizeof(*STEPS));
     if (!TX || MULTI || SCENE != 1 || !SCREEN || !LIST ||
         FN(K_COUNT, unsigned, Obj)(LIST) != 16 + FIRST_ROW) return;
     for (unsigned i = 0; i < 9; ++i) {
@@ -95,6 +107,16 @@ __attribute__((used, noinline)) static void lamp_mount(void) {
 }
 __attribute__((used, noinline)) static void lamp_flush(void) {
     volatile Strip *s = STRIP_STATE;
+    if (STEPS->seq.count) {
+        volatile struct LampCue *p = ts_poll(STEPS, identity(),
+            lamp_active() && !s->busy && !occupied() && !zooming());
+        if (p) {
+            s->busy = 1;
+            emit((p->group + 6) & 15, p->key, p->value);
+            s->busy = 0;
+        }
+        return;
+    }
     if (!s->pending || s->busy) return;
     s->pending = 0;
     if (!lamp_active() || s->radio != identity() || occupied() || zooming()) return;

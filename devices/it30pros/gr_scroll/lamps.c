@@ -10,13 +10,21 @@
 #define PTR(a) (*(Obj volatile *)(a))
 typedef void *Obj;
 typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+#define TS_MASK 0xfc0eu
+#define TS_MIN 18
+#define TS_MAX 100
+#include "../../shared/touch_steps.h"
 enum { GROUP, TARGET, LESS, APPLY, MORE, BUTTONS };
 enum { POWER, DIM, TEMP, FLASH, MODES };
 typedef struct {
     Obj screen, card[BUTTONS];
     unsigned ready;
-    u8 level[9][MODES];
-    u8 group, target, pending, channel, address, index, value, command;
+    u16 on;
+    u8 level[9][MODES-1];
+    u8 group, target, pending, channel, address, value;
+    struct TouchSteps steps;
 } State;
 #define S ((volatile State *)0x2001fd40u)
 _Static_assert(sizeof(State) <= 96, "outside reserved controls memory");
@@ -24,6 +32,11 @@ static const char *const names[] = {"A","B","C","D","E","F","1","2","3"};
 static const char *const modes[] = {"LED","DIM","CCT","FLASH"};
 static const u8 commands[] = {0xd3,0xd1,0xd8,0xc3};
 static const u8 minimum[] = {0,1,18,18}, maximum[] = {1,100,100,100};
+#define STEPS (&S->steps)
+static unsigned network(void) { return B(K_CHANNEL) | (B(K_ID) << 8); }
+static unsigned level(unsigned g, unsigned m) {
+    return m ? S->level[g][m-1] : (S->on >> g) & 1;
+}
 static int current(void) {
     return S->ready == 0x4c4d5031 && B(K_ROLE) == 3 && B(K_PAGE) == 3 && (B(K_SHOE_MODE) & 3) != 2 &&
            !B(K_TRANSITION) && S->screen && PTR(K_MENU_SCREEN) == S->screen &&
@@ -41,7 +54,14 @@ static void text(unsigned i, const char *s) {
     CALL(K_TEXT, void, Obj, const char *)(S->card[i], s);
 }
 static void refresh(void) {
-    unsigned g = S->group, m = S->target, v = S->level[g][m];
+    unsigned g = S->group, m = S->target, v = level(g, m);
+    if (STEPS->page) {
+        char label[9];
+        text(GROUP, "P");
+        text(TARGET, "STEP");
+        text(APPLY, ts_text(STEPS, label));
+        return;
+    }
     text(GROUP, names[g]);
     text(TARGET, modes[m]);
     if (!m) {
@@ -60,16 +80,22 @@ static void refresh(void) {
 }
 static void click(Obj e) {
     unsigned id = ((unsigned *)e)[3];
+    unsigned code = ((u8 *)e)[8] & 127;
     if (id >= BUTTONS || ((Obj *)e)[1] != S->card[id] ||
-        (((u8 *)e)[8] & 127) != 7 || !current()) return;
+        (id == TARGET ? code != 4 && code != 5 : code != 4) || !current()) return;
     unsigned g = S->group, m = S->target;
+    if (STEPS->page || code == 5) {
+        S->pending = 0;
+        if (id == TARGET || id == GROUP) ts_toggle(STEPS, g < 6 ? g + 10 : g - 5);
+        else ts_change(STEPS, (int)id - APPLY, network());
+        refresh();
+        return;
+    }
     if (id == APPLY) {
         if (S->pending || B(K_SHOT) || (B(0x20000079) & 128)) return;
         S->channel = B(K_CHANNEL);
         S->address = B(K_ID);
-        S->index = g < 6 ? g + 10 : g - 5;
-        S->value = S->level[g][m];
-        S->command = commands[m];
+        S->value = level(g, m);
         S->pending = 1;
         return;
     }
@@ -77,8 +103,10 @@ static void click(Obj e) {
     if (id == GROUP) S->group = (g + 1) % 9;
     else if (id == TARGET) S->target = (m + 1) % MODES;
     else {
-        int n = S->level[g][m] + (id == MORE ? 1 : -1);
-        S->level[g][m] = n < minimum[m] ? minimum[m] : n > maximum[m] ? maximum[m] : n;
+        int n = (int)level(g, m) + (id == MORE ? 1 : -1);
+        if (m) S->level[g][m-1] = n < minimum[m] ? minimum[m] : n > maximum[m] ? maximum[m] : n;
+        else if (n > 0) S->on |= 1u << g;
+        else S->on &= ~(1u << g);
     }
     refresh();
 }
@@ -87,9 +115,9 @@ __attribute__((used, noinline)) static void mount(void) {
     Obj screen = PTR(K_MENU_SCREEN);
     if (!screen || B(K_ROLE) != 3 || (B(K_SHOE_MODE) & 3) == 2) return;
     for (unsigned g = 0; g < 9; ++g) {
-        S->level[g][DIM] = 50;
-        S->level[g][TEMP] = 42;
-        S->level[g][FLASH] = 56;
+        S->level[g][DIM-1] = 50;
+        S->level[g][TEMP-1] = 42;
+        S->level[g][FLASH-1] = 56;
     }
     /* The drawer owns rows 0..23 on all six boards. Move the menu
      * as one object to keep the native wheel and hit rectangles aligned. */
@@ -109,7 +137,7 @@ __attribute__((used, noinline)) static void mount(void) {
         style(o, K_PAD_TOP, 3);
         CALL(K_SIZE, void, Obj, unsigned, unsigned)(o, width[i], 31);
         CALL(K_ALIGN, void, Obj, int, int, int)(o, 1, x, 25);
-        CALL(K_LISTEN, void, Obj, void (*)(Obj), unsigned, unsigned)(o, click, 7, i);
+        CALL(K_LISTEN, void, Obj, void (*)(Obj), unsigned, unsigned)(o, click, i == TARGET ? 0 : 4, i);
         x += width[i] + 3;
     }
     text(LESS, "-"); text(MORE, "+");
@@ -121,22 +149,31 @@ __attribute__((naked)) void lamp_header(void) {
     __asm__ volatile("push {r4,lr}\n ldr r3,=0x51ab0001\n blx r3\n bl mount\n pop {r4,pc}\n .ltorg");
 }
 __attribute__((used, noinline)) static void dispatch(void) {
-    if (S->pending != 1) return;
-    S->pending = 0;
-    if (!current() || B(K_SHOT) || (B(0x20000079) & 128) ||
-        S->channel != B(K_CHANNEL) || S->address != B(K_ID)) return;
-    unsigned m = S->target;
-    if (S->group >= 9 || S->index != (S->group < 6 ? S->group + 10 : S->group - 5) ||
-        m >= MODES || S->command != commands[m] || S->index > 15 ||
-        S->value < minimum[m] || S->value > maximum[m]) return;
+    unsigned dest, command, value;
+    if (!S->pending && !STEPS->seq.count) return;
+    unsigned ready = current() && !B(K_SHOT) && !(B(0x20000079) & 128);
+    if (STEPS->seq.count) {
+        volatile struct LampCue *p = ts_poll(STEPS, network(), ready);
+        if (!p) return;
+        dest = p->group;
+        command = p->key;
+        value = p->value;
+    } else {
+        S->pending = 0;
+        if (!ready || S->channel != B(K_CHANNEL) || S->address != B(K_ID)) return;
+        unsigned m = S->target, g = S->group;
+        if (g >= 9 || m >= MODES || S->value < minimum[m] || S->value > maximum[m]) return;
+        dest = g < 6 ? g + 10 : g - 5;
+        command = commands[m];
+        value = S->value;
+    }
     /* Decoded at build time: paged send_prop accepts a direct address;
      * in the fixed layout the native emitter adds the mount's A offset. */
-    unsigned dest = S->index;
     unsigned banked;
     __asm__ volatile("ldr %0,=0x51ab0003" : "=r"(banked));
     if (banked) dest |= 0x80;
     else dest -= 10 - FIRST;
-    CALL(K_SEND, void, unsigned, unsigned, unsigned)(dest, S->command, S->value);
+    CALL(K_SEND, void, unsigned, unsigned, unsigned)(dest, command, value);
 }
 __attribute__((naked)) void lamp_tail(void) {
     __asm__ volatile("bl dispatch\n pop.w {r4-r10,pc}");

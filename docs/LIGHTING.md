@@ -5,6 +5,13 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 | 控制对象 | 默认构建 | 勾选独立常亮灯管理 |
 | --- | --- | --- |
 | 闪光灯自带的造型灯 | 保留机型支持的开关、亮度、跟随、联动及调色 | 不变 |
+| X2T、XPro II | C.Fn 的 HEAD 页 | 增加 LED 页和四步播放 |
+| X1T、XPro 一代 | C.Fn 的分组灯头设置 | 在灯头页与预设页之间加入独立灯具和四步播放 |
+| TT685、V860 II 的 G1 版与 AD360 II | C.Fn 的 HEAD 页含单组变焦 | 增加 LED 页和四步播放 |
+| TT350、V350 | 在无线手动主控的段码页设置灯头和单组变焦 | 增加 LE 页和四步播放 |
+| V1、V1 Pro、V860 III 和 V860II-N G3 | 无线手动主控下使用 HEAD 页和单组变焦 | 增加 LED 页和四步播放 |
+| iT32、iT32R、iT32 WZ | 在主控的 TTL 设置页点 LED，进入 Head | 增加 LED、Steps 两页 |
+| V480、V1mid N、V100、iT30 Pro | 保留原有分组操作 | 增加单项灯具调节与四步播放 |
 | 普通 X3 的独立灯具页 | 不安装额外页面及联动 | 开放分组控制、亮度、色温和联动。带有编程模块的版本同时安装时间轴 |
 | X3 Pro 的独立灯具 | 保留设备原有功能，不安装独立灯具增强引擎 | 启用独立灯具菜单、联动、调色、机内编程及受支持的控制命令 |
 
@@ -16,6 +23,56 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 - X3 Pro 的组字段 8 控制造型灯色温。默认构建单独包含原生详情页与分组页的滑条校正、触摸和拨轮限幅。可选同屏页保留造型灯控制。字段 9 对应独立 LED 的闪光色温，独立灯具增强开启后才提供这一行。设置范围不等同于接收端可实现的色温。
 - 老版配置中明确设置的 `led_mgr` 优先于编程字段。旧版自动缓存的合并勾选状态不作为启用凭据。命令行对支持的机型使用 `--opt led_mgr=true`。批量刷写使用 `led_suite`，仅映射到已声明的 `led_mgr`。机型原有的造型灯选项保留默认值。
 - 新机型如支持独立灯具，使用 `families.lighting.option` 声明支持的功能，只暴露一个开关。没有独立灯具控制时不声明它。固件验证同时覆盖关闭与开启。添加接收端时还需验证同组与异组、关灯调色、灯头边界和重启。
+
+## X2T 和 XPro II 的拨轮
+
+C.Fn 的 HEAD 页使用 GROUP 选择本页组，FIELD 在开关、亮度和色温间切换，VALUE 设值。按 SET 进入或退出一行，显示 E 时拨轮改变数值。只有编辑 SEND 时顺时针转动才发送。亮度范围 10–100，先发手动模式，再发亮度。色温范围 2800–6500 K，步长 100 K。接收灯会按自身能力取整或限幅。单次发送不改模块保存的灯组和总开关。
+
+构建时打开独立常亮灯管理后，LED 页可选 0–9、A–F，亮度范围 1–100。它与 HEAD 页各有草稿，同组灯具可能同时响应。可直接 SEND，也可以编排一次播放。
+
+1. 在 STEP 选 1–4，已有步骤会读回 LED 草稿。回到 LED 页编辑当前组、属性和值。
+2. GAP 设本步发出后等待的间隔，范围 1–99，每单位为前台定时任务运行 100 次。未校准为实际秒数。
+3. 在 STORE 编辑状态顺时针保存当前步骤，逆时针清除。从第 1 步起连续填写，断档显示 CHECK。
+4. 在 RUN 编辑状态顺时针开始。逆时针、再转一次、退出编辑或离开菜单会停止后续发送。停止保留最后发出的灯光状态。步骤仅存于运行内存，重启清空，不循环播放。
+
+Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使用下方的 `preview_light` 后可用 `store_light_step` 保存，参数为 `slot` 与 `gap`。用 `clear_light_step` 清除指定 `slot`，`run_lights` 启动，`step_lights` 的 `periods` 指定经过的任务周期数，`stop_lights` 停止。
+
+## X1T 和一代 XPro 的拨轮
+
+进入发射模式，打开 C.Fn。按 SET 编辑，先选组、属性和值，再在发送行顺时针转动。灯头和独立灯具分别保留上次的草稿。两页都选 A–F，亮度上限 100，灯头下限 10，独立灯具下限 1。色温每步 100 K，范围 2800–6500 K。这里的组号是实际无线地址，预设能保存的组数不影响这两个页面。
+
+| 机型 | 分组灯头 | 启用独立灯具后增加的八行 | 随后的五行 |
+| --- | --- | --- | --- |
+| X1T-C | Fn 16–19 | Fn 20–27 | Fn 20–24，启用后为 28–32 |
+| X1T-N、S | Fn 17–20 | Fn 21–28 | Fn 21–25，启用后为 29–33 |
+| X1T-F、O | Hd、tY、Ad、Sd | LE、tY、Ad、Sd、St、dt、SA、rn | bA、bS、bL、SC、C1–C8 |
+| XPro 一代 | HEAD、MODE、VAL、SEND | LED、MODE、VAL、SEND、STEP、GAP、SAVE、RUN | BANK、KEEP、LOAD、SCAN、BEST |
+
+数字编号的行与表中同列的文字行顺序一致。色温显示两位数时乘 100，亮度 FL 表示 100。四步程序用后四行依次选步、设间隔、保存或清除、运行或停止，保存和运行用顺时针。表中最后一列依次选预设、保存、读取、扫描和查看八个推荐频道。扫描完成后仍保留当前频道。退出编辑会中止未完成的播放或扫描。X1T 在推荐频道后还有一页[电池采样](MODEL-WORKFLOWS.md#按键机型的设置页电量)。
+
+## 灯具的 C.Fn 拨轮
+
+选择无线手动主控，进入 C.Fn，用 SET 编辑。G1 在 PIN 后进入 HEAD，C 口支持 A–E，其他接口支持 A–C。V1、V1 Pro 和 V860 III 在 CENTER 后进入 HEAD，C 口支持 A–D，其他接口支持 A–C。V860II-N G3 在 PIN 后进入 HEAD，支持 A–C。
+
+HEAD 选远端组，MODE 选 LAMP 开关、DIM 亮度、CCT 色温或 ZOOM 焦距。通过 VAL 设置数值，在 SEND 顺时针转动一次才发出请求。手动亮度 10–100，色温 2800–6500 K，变焦含 AUTO 和 24–200 mm 九个档位。AUTO 发送值 0。此页逐次指定组，保留相机焦距。组内接收设备是否有变焦机构或可调光源需单独核实。
+
+启用独立灯具后，LED 选 A–F，亮度从 1 起。用 STEP 选步骤，MODE 和 VAL 设单项，GAP 设间隔，SAVE 顺时针保存、逆时针清空。RUN 顺时针从第一步播放一次，逆时针或退出编辑停止。最多四步，须从第一步连续填写。间隔单位为前台任务运行 100 次。重启清空步骤。切换频道、无线 ID 或角色以及拍摄忙时，取消余下的发送。
+
+TT350 和 V350 的 Hd 选 A–C，tY 选 LP 开关、dL 亮度、Ct 色温或 2o 变焦，Ad 改值，Sd 顺时针发送。变焦 AU 代表自动，1–9 依次为 24、28、35、50、70、80、105、135、200 mm。独立灯具的八行与 X1T-F、O 同序。随后 bA 选三个手动预设之一，bS 保存，bL 读取。C 口的本灯与 A 共用一行，存取预设前须关闭本灯。
+
+## iT32 系列的触屏
+
+进入无线主控的 TTL 设置页，点 LED。用 Head 选组、属性、数值，点 Go 发送，Stop 取消。iT32、iT32R 可选 A–E，WZ 可选 A–C。WZ 手调焦距占用原有快门中的变焦位置，每次轮到一组，全部改回 AUTO 后恢复自动广播。启用独立灯具后，在 LED 页选 A–F，在 Steps 页依次保存最多四步，点 Go 播放一次。[页面和版本差异](../devices/it32/lighting/README.md)另列。
+
+## 触屏机型的四步播放
+
+V480、V1mid N 在远端分组详情长按色温值。V100 和 iT30 Pro 在滚动分组详情长按色温值，使用原生列表时长按独立灯光栏的属性名。
+
+1. 短按数值逐页前进，用 − 或 + 改值。先在 S 选步骤 1–4，在 G 选灯组，再选 POWER、DIM 或 CCT，接着设置开关、亮度或常亮色温。闪光色温仅用于单项调节。
+2. T 设发出后的间隔，范围 1–99，每单位为 100 次前台发送任务。到 SAVE 按 + 保存，按 − 清空。再短按数值到 RUN，继续短按即可回到 S。
+3. 在 RUN 按 + 播放一次，缺步时显示 CHECK。按 −、离开编辑或更改无线地址会停止后续发送。停止时灯具保持上次发出的设置。步骤存于内存，重启后清空。
+
+V480-C 可选 A–E，其余 V480 与 V1mid N 可选 A–D。V100 和 iT30 Pro 可选 A–F、1–3。拨轮页和触屏页均可用下方的 Studio 操作回放。
 
 ## Studio 操作回放
 
@@ -30,7 +87,7 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 ```
 
 - `on` 使用布尔值，`dim` 使用 1–100 整数。常亮色温 `cct` 发 D8，独立灯具的闪光色温 `flash_cct` 发 C3，按本页范围以 100 K 为步长。仅支持双模式调色的构建接受 C3。状态里的 `light_requests` 是已提交请求，不能证明独立灯具已执行。当前登记的闪光灯体没有已验证的 C3 调色目标。
-- 具备造型灯编辑页的主控使用 `led_control`。远端分组与本机设置分开保存。接收端的 `led_target_slot` 是 D1 的数字档位，三档、十档及百分比机型使用不同的换算。D8 只更新 AD300 与四款 Pro II 的已核实目标。例中的 4300 K 到 AD300 后取 4500 K。
+- 具备 HEAD 页的主控使用 `preview_head` 和 `confirm_head`，参数与上例相同。可用 `cancel_head` 放弃编辑。原有分组控制使用 `led_control`。远端分组与本机设置分开保存。接收端的 `led_target_slot` 是 D1 的数字档位，三档、十档及百分比机型使用不同的换算。D8 只更新 AD300 与四款 Pro II 的已核实目标。例中的 4300 K 到 AD300 后取 4500 K。
 - 9 款接收灯的 `led_mode_slot` 记录 D3 与 D6 的模式档。开灯时 D6 的 0 和 1 分别选档 1 和 2，关灯后显示 0，重新开灯恢复所选档。单独发送 D6 的 2 不会开启本机造型灯闪光。Studio 的同步脉冲是专门标记的回放事件，`led_live_dim` 和保持时间没有经过实灯标定。
 - P2400 的两个通道只按各自地址接收 D1、D3、D6，广播不改变这些值。两个通道设为同组时 D1 和 D3 同时更新，D6 只更新第一路。双路行为在固件专项内核对，单个 Studio 节点只呈现一个地址。
 
@@ -58,6 +115,17 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 
 ## 造型灯闪光的输出检查
 
+以下 32 款的默认构建保留 `led_flash_mode` 选项。运行时默认关闭，重启后须重新选择。有 INTER 避光设置的机型须先关闭 INTER。手动开关本机模式与发往远端的灯控命令分开处理。
+
+| 机型 | 本机操作 |
+| --- | --- |
+| V1、V1 Pro、V860 III | 打开本机造型灯，在 C.Fn 选择 PULS。 |
+| iT32、iT32R、iT32 WZ | 打开本机造型灯，在 TTL 设置页点 LED，再选 FL。 |
+| AD100 Pro II | 在造型灯页关灯后立即再开。再次关灯退出。 |
+| AD100 Pro、AD200、AD200 Pro 及 VerA、AD300 Pro、AD400 Pro、AD600/AD600B、AD600M/AD600BM、AD600 Pro、AD600BM G3、AD1200 Pro、P2400 | 用本机造型灯键按到关闭后立即再开。按到关闭退出。P2400 两路分别选择。 |
+
+在 Studio 的灯体节点使用 `{"action":"toggle_led_flash_mode","params":{"enabled":true}}`。开灯后触发一次主闪，核对 `led_pulse_count`、`led_last_restore_slot` 和 `led_pulse_ticks`。计数单位是任务周期，不表示毫秒。`led_flash_mode=false` 的构建不提供此操作。iT30 Pro 和 Lux Master 仅验证了请求的写入与恢复。另有 24 款在功率调整有效时仍未响应所测灯控请求，详见[本轮清单](control-paths.csv)。
+
 AD300 Pro II、AD400 Pro II、AD600 Pro II 和 AD600BM II 在本机 Flash 模式触发时立即运行灯光任务。任务按当前亮度、模式和禁止输出条件决定首帧，避免继续使用待机前的旧值。关灯或禁止输出时同时取消保持计数，恢复后不补亮。AD600BM II 读取实际触发标志，在 Flash 模式直接使用已限幅的目标，常亮和闪灭模式保留原有渐变。
 
 回放从两路无线接收进入，核对待机、首帧、保持 50 个任务周期、结束及关灯。另有 11 款机顶灯检查 DAC 设置与使能，AD200 Pro II 检查双色温灯头的控制值。驱动调用、传感器输入和灯头通信在模拟边界停止。
@@ -78,7 +146,19 @@ python keypatch/verify_lamp_radio.py -v
 python keypatch/verify_legacy_lamp.py -v
 python keypatch/verify_lamp_blanking.py -v
 python keypatch/verify_touch_lights.py -v
+python keypatch/verify_touch_steps.py -v
+python keypatch/verify_button_lights.py -v
+python keypatch/verify_dial_paths.py -v
+python keypatch/verify_lamp_steps.py -v
 python keypatch/verify_lamp_pulse.py -v
+python keypatch/verify_speedlite_pulse.py -v
+python keypatch/verify_it32_pulse.py -v
+python keypatch/verify_studio_lamp.py -v
+python keypatch/verify_pack_lamp.py -v
+python keypatch/verify_ad600_lamp.py -v
+python keypatch/verify_ad100ii_lamp.py -v
+python keypatch/verify_lamp_state.py -v
+python keypatch/verify_control_paths.py -v
 python keypatch/verify_studio_cct.py -v
 python keypatch/verify_x3pro_cct.py -v
 python keypatch/verify_x3pro_link.py -v

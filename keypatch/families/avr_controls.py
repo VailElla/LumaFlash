@@ -7,7 +7,7 @@ import struct
 from common import normalize_options
 
 from families import avr_direct as ev
-from families import avr_manual, avr_shoe, shoot_avr
+from families import avr_dial, avr_manual, avr_shoe, shoot_avr
 from families import g1_fri as v
 from families import panel_fri as container
 from families.avr_rx_settings import branch, persistence, position, receiver
@@ -16,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 3072
+SIZE = 8960
 LIMIT = 0x20000
 
 
@@ -34,6 +34,7 @@ def options_byte(opts):
         | (OD if opts["overdrive_11"] else 0)
         | (16 if opts["anti_replay"] else 0)
         | (32 if opts["ui_redesign"] else 0)
+        | (avr_dial.PROGRAM if opts.get("led_mgr") else 0)
         | ((int(opts["tx_id"]) if opts["anti_replay"] else 0) << 6)
     )
 
@@ -44,7 +45,8 @@ def detect(mask):
         "overdrive_11": bool(mask & OD),
         "anti_replay": bool(mask & 16),
         "ui_redesign": bool(mask & 32),
-        "tx_id": str(mask >> 6),
+        "tx_id": str((mask & ~avr_dial.PROGRAM) >> 6),
+        "led_mgr": bool(mask & avr_dial.PROGRAM),
     }
 
 
@@ -98,6 +100,7 @@ def _menu(a, ops, rom, spec, mask):
     e = spec["flash_ext"]
     start = first(spec)
     choices = rows(mask)
+    first_dial = start + len(choices)
     state = settings(spec)
     select = e["cfn_sel_ram"]
     out = a.emit
@@ -108,7 +111,7 @@ def _menu(a, ops, rom, spec, mask):
         site = e[name]
         if rom[site : site + 2] != op(24, old):
             raise ValueError("Unexpected AVR page count")
-        ops[site] = op(24, old + len(choices))
+        ops[site] = op(24, old + len(choices) + avr_dial.count(mask))
 
     # Preserve the device's original page dispatcher for every page
     # containing native rows. Later pages must never fall back to page 2.
@@ -159,6 +162,7 @@ def _menu(a, ops, rom, spec, mask):
         out(v._avr_ldi(17, 9 - r * 2))
         a.rcall("row" + str(ix))
         a.label("skip" + str(ix))
+    avr_dial.draw_rows(a, first_dial, mask)
     out(v._avr_pop(17) + v._avr_pop(16) + v._avr_jmp(branch(rom, e["cfn_hl"])))
     values = set()
     for ix, (bit, title, off, on) in enumerate(choices, start):
@@ -181,6 +185,7 @@ def _menu(a, ops, rom, spec, mask):
         a.brcc("edit" + direction)
         out(v._avr_jmp(branch(rom, site)))
         a.label("edit" + direction)
+        avr_dial.intercept(a, first_dial, direction, e[name + "_exit"])
         a.rcall("toggle")
         out(v._avr_jmp(e[name + "_exit"]))
     a.label("toggle")
@@ -480,10 +485,14 @@ def _small_display(a, ops, rom, spec, mask):
 def program(spec, rom, mask):
     e = spec["flash_ext"]
     state = settings(spec)
-    a = v._AvrAsm(len(rom))
+    dial = avr_dial.relocate(len(rom))
+    a = v._AvrAsm(len(rom) + len(dial))
     ops = {}
-    persistence(a, ops, rom, e, state, allowed=31, on_load="restore_manual_rows")
+    s = avr_dial.base(state)
+    persistence(a, ops, rom, e, state, allowed=31, on_load="restore_manual_rows",
+                clear=(s + 4, s + 7), on_reset="bank_reset")
     _menu(a, ops, rom, spec, mask)
+    avr_dial.install(a, ops, rom, spec, state, first(spec) + len(rows(mask)), mask)
     _project_rows(a, spec, mask)
     site = e["rf_match"] + (10 if spec["id"][-1] in "sof" else 8)
     receiver(a, ops, rom, spec, mask, site, state)
@@ -492,7 +501,7 @@ def program(spec, rom, mask):
     _small_display(a, ops, rom, spec, mask)
     avr_shoe.connect(a, ops, rom, spec, mask, state)
     avr_shoe.digital(a,ops,rom,spec,state)
-    return a.link(), ops
+    return dial + a.link(), ops
 
 
 def apply(spec, device, data, key, options):

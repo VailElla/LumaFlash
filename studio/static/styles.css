@@ -4387,6 +4387,15 @@ select,
   color: #a7f3d0;
 }
 .fl-feat-chip input { accent-color: #6fa8a5; cursor: pointer; }
+.fl-feat-chip select {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  color-scheme: dark;
+}
 .fl-pill-switch {
   display: inline-flex;
   align-items: center;

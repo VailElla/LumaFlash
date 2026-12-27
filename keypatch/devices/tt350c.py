@@ -29,7 +29,7 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
-from families import segment_panel  # noqa: E402
+from families import lighting, segment_panel  # noqa: E402
 from families import cm0_dfuse as fam  # noqa: E402
 
 DEVICE = {
@@ -80,7 +80,7 @@ TT350_SPEC = fam.Tt350Spec(
     ui_mp=0x20000063,
     ui_base=0x20000068,
     kd_m=0x08004BEA, kd_l=0x08004D20, kd_exit=0x08005060,
-    ku_m=0x08008C40, ku_l=0x08008D30, ku_exit=0x08008EFE,
+    ku_m=0x08008C40, ku_l=0x08008D30, ku_exit=0x0800906E,
     md_base_start=0x08005670, md_base_end=0x0800571C,
     md_slash=0x0800573C, md_ev=0x0800579E, md_pop=0x080056AA,
     ee_hook=0x0800AB10, ee_next=0x0800ABA6,
@@ -311,6 +311,7 @@ def _base_verify(patched: bytes, key: int, options: dict | None = None) -> list[
 
 
 _PANEL = segment_panel.Panel(SPEC, TT350_SPEC)
+DEVICE["options"] = [*DEVICE["options"], lighting.option("control", "program")]
 DEVICE["out_size"] = _PANEL.out_size
 DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节，待实机验证。"
 

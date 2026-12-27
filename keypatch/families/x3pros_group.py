@@ -6,7 +6,7 @@ import hashlib
 import struct
 
 import common
-from . import x3pro_battery, x3pro_family, x3pro_panel, x3pro_scene
+from . import x3pro_battery, x3pro_family, x3pro_panel, x3pro_scene, x3pro_usb
 from .control_code import expand
 from .x3pro_layout import LAYOUTS
 
@@ -107,13 +107,14 @@ def device_dict(spec):
     device = x3pro_family.make_device_dict(spec)
     if LAYOUTS[spec.device_id].size != spec.image_size:
         raise ValueError("X3 Pro 单组调节版本不匹配")
-    return {**device, "options": [*device["options"], OPTION, x3pro_battery.OPTION]}
+    return {**device, "options": [*device["options"], OPTION, x3pro_battery.OPTION, x3pro_usb.OPTION]}
 
 
 def apply_device(spec, device, data, key, options):
     opts = common.normalize_options(device, options)
     enabled = opts.pop("group_controls")
     battery = opts.pop("devinfo_batt")
+    usb = opts.pop("usb_trigger")
     patched, log = x3pro_family.apply(spec, data, key, options=opts)
     if battery:
         patched = x3pro_battery.install(spec, patched, log)
@@ -121,13 +122,20 @@ def apply_device(spec, device, data, key, options):
     patched = x3pro_scene.install(spec, patched, log, x3pro_panel.ENTRIES["panel_main_screen"])
     if enabled:
         patched = apply(patched, log, spec.device_id)
+    if usb:
+        patched = x3pro_usb.install(spec, patched, log)
     return patched, log
 
 
 def verify_device(spec, device, patched, key, options):
     opts = common.normalize_options(device, options) if options is not None else None
     enabled = opts.pop("group_controls") if opts is not None else None
-    base, checks = verify_and_restore(patched, enabled, spec.device_id)
+    usb = opts.pop("usb_trigger") if opts is not None else None
+    base, checks = x3pro_usb.restore(spec, patched, usb)
+    if not all(ok for ok, _ in checks):
+        return checks
+    base, group_checks = verify_and_restore(base, enabled, spec.device_id)
+    checks.extend(group_checks)
     if not all(ok for ok, _ in checks):
         return checks
     base, scene_checks = x3pro_scene.restore(spec, base, x3pro_panel.ENTRIES["panel_main_screen"])

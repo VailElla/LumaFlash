@@ -13,7 +13,10 @@ import feature_catalog as catalog
 THREE = {"ad200", "ad200_v1", "ad200a", "ad600bm_g3"}
 # These two use the same saved-step switch but edit levels locally.
 LOCAL_STEP = {"ad600", "ad600m"}
-QUIET = catalog.AVR | catalog.COMPACT | {"v860iin_g3"}
+QUIET = catalog.LAMP_QUIET
+# The receiver retains D1 and D3, but the native settings and the release
+# output are independent. Do not turn a stored request into an LED reading.
+STATE_ONLY = catalog.LAMP_STATE_ONLY
 RESTORE_DIM = {"ad100proii", "ad1200", "ad400", "ad600pro", "p2400"}
 TEN = catalog.DOT | catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5
 TEN_WITH_ZERO = {"ad100", "ad100proii", "ad300", "luxmaster"}
@@ -45,9 +48,14 @@ def slot(did: str, value: int) -> int | None:
 ACTIONS = ("preview_light", "confirm_light", "cancel_light")
 
 
+def panel_available(node):
+    return (node.firmware_mode == "patched" and node.wireless_mode == "TX" and not node.x5_sha256
+            and (node.device_id not in catalog.AVR or node.mode != "MULTI")
+            and (node.device_id not in catalog.MANUAL_DIAL or node.mode == "M"))
+
+
 def available(node):
-    return (node.firmware_mode == "patched" and node.wireless_mode == "TX"
-            and node.build_caps["standalone_lights"])
+    return panel_available(node) and node.build_caps["standalone_lights"]
 
 
 def color_limits(node, flash=False):
@@ -71,6 +79,8 @@ def preview(node, params):
     if group not in wire.GROUP_NAMES:
         raise ValueError("请选择一个灯具组")
     if node.device_id in catalog.IT30 | catalog.V100 | catalog.X3 and group not in "ABCDEF123":
+        raise ValueError("灯具组不在本页范围内")
+    if node.device_id in catalog.HEAD_ROWS and group not in "ABCDEF":
         raise ValueError("灯具组不在本页范围内")
     if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
         raise ValueError("灯具组不在本页范围内")

@@ -5,7 +5,7 @@
 --------------
 * 原版文件：``devices/ad600bm_g3/firmware/AD600BM_V1.3.bin``（53,100 B，STM32F0 Cortex-M0，
   基址 ``0x08003000``，sha256 ``f7c3927c439a1723...``）。
-* 输出保持原位同长度（53,100 B），可直接通过 Godox G3（或 OpenFlash Studio 内置 G3 刷机台）刷入。
+* 保留 53,100 B 主体，附加可核验的造型灯控制。G3 写入块须在设置区前结束。
 
 核心功能（零占用原版 C.Fn 项）
 ------------------------------
@@ -36,7 +36,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import antireplay  # noqa: E402
-from families import cm0_flash, manual_cm0  # noqa: E402
+from families import cm0_flash, manual_cm0, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad600bm_g3",
@@ -576,9 +576,21 @@ SPEC = cm0_flash.Cm0FlashSpec(
 )
 
 
-def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+_PANEL = studio_lamp.section(DEVICE, size=SPEC.image_size, end=0x1E000)
+DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
+
+
+def _apply_base(data, key, options=None):
     return cm0_flash.apply(SPEC, data, key, options=options)
 
 
-def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+def _verify_base(patched, key, options=None):
     return cm0_flash.verify(SPEC, patched, key, options=options)
+
+
+def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+    return _PANEL.apply(DEVICE, _apply_base, data, key, options)
+
+
+def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+    return _PANEL.verify(DEVICE, _verify_base, patched, key, options)

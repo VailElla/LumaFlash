@@ -22,12 +22,27 @@ entry render
     push {r3,lr}
     ldr r3,cfg_draw
     blx r3
+    /* The native Fn path skips the battery segment in the main view. */
+    ldr r0,cfg_low
+    ldrb r0,[r0]
+    ldr r1,cfg_blink
+    ldrb r1,[r1]
+    ands r0,r1
+    beq 1f
+    movs r1,#26
+    ldr r3,cfg_set
+    blx r3
+1:
     bl selection
     bhs page
     pop {r3,pc}
 page:
     cmp r0,#0
-    beq done
+    bne 2f
+    movs r1,#3
+    bl pages
+    b done
+2:
     mov r4,r0
     ldrb r0,[r4,#1]
     movs r1,#14
@@ -62,7 +77,7 @@ done:
     pop {r3-r7,pc}
 
 /* Same bit order and LCD addresses as the local 7-segment character ROM. */
-glyph:
+entry glyph
     push {r3-r7,lr}
     mov r4,r0
     mov r5,r1
@@ -130,7 +145,7 @@ check_page:
     b page_edit
 1:  bx lr
 toggle:
-    push {r3,lr}
+    push {r0,lr}
     bl selection
     bhs 1f
     ldr r0,cfg_index
@@ -140,7 +155,14 @@ toggle:
     bl invalidate
 3:  pop {r3,pc}
 1:  cmp r0,#0
-    beq 2f
+    bne 4f
+    ldr r1,[sp]
+    adds r1,#1
+    sub sp,#4
+    bl pages
+    add sp,#4
+    b 2f
+4:
     ldrb r0,[r0]
     ldr r1,cfg_early_state
     ldrb r2,[r1]
@@ -202,8 +224,7 @@ check_mode:
 /* The change-only sender keeps five external group bytes immediately
  * below its radio buffer. Invalidate only these entries. */
 invalidate:
-    ldr r0,cfg_buffer
-    subs r0,#5
+    ldr r0,cfg_pages+40  /* Board.cache */
     movs r1,#253
     strb r1,[r0]
     strb r1,[r0,#1]
@@ -218,10 +239,29 @@ field draw
 field set
 field index
 field blink
+field low
 field first
 field count
 .global cfg_rows
 cfg_rows: .space 24
+
+entry poll
+    push {r4,lr}
+    ldr r4,cfg_tick
+    blx r4
+    mov r4,r0
+    movs r1,#4
+    bl pages
+    mov r0,r4
+    pop {r4,pc}
+pages:
+    push {r3,lr}
+    adr r0,cfg_pages
+    bl trigger_event
+    pop {r3,pc}
+field tick
+.global cfg_pages
+cfg_pages: .space 128
 
 /* Only the high bits in the on-disk copy of C.Fn-01 carry settings.
  * The live single-contact byte is still exactly 0/1. */
@@ -264,6 +304,10 @@ entry load
     bl bank_load
 3:  cmp r3,#1
     bne 1f
+    push {r0}
+    movs r1,#6
+    bl pages
+    pop {r0}
     ldr r2,cfg_state
     movs r1,#0
     str r1,[r2]
@@ -297,6 +341,10 @@ entry reset
     bne 1f
     bl bank_blank
     bl bank_save
+    sub sp,#4
+    movs r1,#7
+    bl pages
+    add sp,#4
 1:  ldr r0,cfg_state
     movs r1,#0
     str r1,[r0]
@@ -371,6 +419,15 @@ to_a:
     subs r7,#1
     bne 1b
 refreshed:
+    /* Address window changed. A previously disabled group at a new
+     * address also needs a fresh B1/BC pair even if its mode matches. */
+    ldr r0,cfg_cache
+    movs r1,#253
+    strb r1,[r0]
+    strb r1,[r0,#1]
+    strb r1,[r0,#2]
+    strb r1,[r0,#3]
+    strb r1,[r0,#4]
     bl clamp_rows
 edited:
     pop {r4-r7,pc}
@@ -441,6 +498,7 @@ bank_blank:
     bx lr
 field external
 field spare
+field cache
 field group
 field read
 field group_idx
