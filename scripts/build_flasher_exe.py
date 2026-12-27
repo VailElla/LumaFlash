@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.27.5"
+DESKTOP_VERSION = "2026.12.27.6"
 
 
 def _draw_icon_image(sz: int):
@@ -260,6 +260,7 @@ def main() -> int:
             raise ValueError("Unrecognized change package")
         cmd += ["--add-data", f"{pack}{data_sep}changes"]
     if is_mac:
+        import AppKit  # noqa: F401  macOS launcher needs pyobjc-framework-Cocoa
         hooks = _portable_sysconfig(BUILD_TMP)
         if hooks:
             cmd += ["--additional-hooks-dir", str(hooks)]
