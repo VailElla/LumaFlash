@@ -30,9 +30,29 @@ X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校�
 ```
 
 - `on` 使用布尔值，`dim` 使用 1–100 整数。常亮色温 `cct` 发 D8，独立灯具的闪光色温 `flash_cct` 发 C3，按本页范围以 100 K 为步长。仅支持双模式调色的构建接受 C3。状态里的 `light_requests` 是已提交请求，不能证明独立灯具已执行。当前登记的闪光灯体没有已验证的 C3 调色目标。
-- 闪光灯造型灯仍用 `led_control`。远端分组与本机设置分开保存。接收端的 `led_target_slot` 是 D1 的数字档位，三档、十档及百分比机型使用不同的换算。D8 只更新 AD300 与四款 Pro II 的已核实目标。例中的 4300 K 到 AD300 后取 4500 K。
+- 具备造型灯编辑页的主控使用 `led_control`。远端分组与本机设置分开保存。接收端的 `led_target_slot` 是 D1 的数字档位，三档、十档及百分比机型使用不同的换算。D8 只更新 AD300 与四款 Pro II 的已核实目标。例中的 4300 K 到 AD300 后取 4500 K。
 - 9 款接收灯的 `led_mode_slot` 记录 D3 与 D6 的模式档。开灯时 D6 的 0 和 1 分别选档 1 和 2，关灯后显示 0，重新开灯恢复所选档。单独发送 D6 的 2 不会开启本机造型灯闪光。Studio 的同步脉冲是专门标记的回放事件，`led_live_dim` 和保持时间没有经过实灯标定。
 - P2400 的两个通道只按各自地址接收 D1、D3、D6，广播不改变这些值。两个通道设为同组时 D1 和 D3 同时更新，D6 只更新第一路。双路行为在固件专项内核对，单个 Studio 节点只呈现一个地址。
+
+### 面板按键与外部模块
+
+一代 XPro、XPro II 和 X2T 可在 Studio 发射模式用 `toggle_modeling` 回放面板总开关。打开总开关后，XPro 两代还可指定单组。X2T 的普通按键只回放总开关。X2T 和 XPro II 另有 `module_lamp`，按已确认的模块串口字段执行，未模拟手机与模块配对。
+
+下例先在总关时编辑 A 组，再打开总开关，最后切到比例模式。对应 A1、A0 和 A1。手动模式接受一个字节，亮度限于 10–100。指定 `OFF` 可单独关闭一组。总关时可以先修改 `bank`，X2T 提供 3、6 和 16 组，XPro 两代提供 5 和 16 组。
+
+```json
+{"action":"module_lamp","params":{"group":"A","mode":"FREE","dim":35}}
+```
+
+```json
+{"action":"module_lamp","params":{"enabled":true}}
+```
+
+```json
+{"action":"module_lamp","params":{"group":"A","mode":"PROP"}}
+```
+
+本轮检查总关后调暗、重开及重复编辑，核对启用组和关闭组各自的 D3、D6、D1。AD100 Pro II、AD300 Pro II、AD400 Pro II、AD600 Pro II 和 AD600BM II 收到关闭命令后会取消未到期的延后点亮，防止关灯后自行复亮。
 
 ## 造型灯闪光的输出检查
 
@@ -40,12 +60,22 @@ AD300 Pro II、AD400 Pro II、AD600 Pro II 和 AD600BM II 在本机 Flash 模式
 
 回放从两路无线接收进入，核对待机、首帧、保持 50 个任务周期、结束及关灯。另有 11 款机顶灯检查 DAC 设置与使能，AD200 Pro II 检查双色温灯头的控制值。驱动调用、传感器输入和灯头通信在模拟边界停止。
 
+V1、V1 Pro、V860 III 和 iT32 系列可选择主闪避光。收到有效的普通或高速主闪准备后，立即停止常亮输出，后续由灯光任务计时恢复。即使准备与释放帧紧邻，或刚开灯只升到第一个非零档，也应在主闪时熄灭。此项只验证数字关断、恢复和主闪驱动。各版的连续照明、避光、仅有命令状态及未响应路径分别列在[操作与输出清单](device-controls.csv)。
+
 ## 离线复核
 
 ```sh
 python keypatch/verify_lighting_options.py -v
 node studio/tests/probe_preset_option.mjs
 python keypatch/verify_lamp_properties.py -v
+python keypatch/verify_module_control.py -v
+python keypatch/verify_panel_lights.py -v
+python keypatch/verify_xpro_lamp.py -v
+python keypatch/verify_lamp_master.py -v
+python keypatch/verify_lamp_radio.py -v
+python keypatch/verify_legacy_lamp.py -v
+python keypatch/verify_lamp_blanking.py -v
+python keypatch/verify_touch_lights.py -v
 python keypatch/verify_lamp_pulse.py -v
 python keypatch/verify_studio_cct.py -v
 python keypatch/verify_x3pro_cct.py -v
