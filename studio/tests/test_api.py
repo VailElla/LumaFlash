@@ -598,8 +598,9 @@ class StudioApiTest(unittest.TestCase):
         # Read the bundled labels even when the active content pack predates them.
         import runpy
         menu = runpy.run_path(os.path.join(KEYPATCH, "families", "ttl_labels.py"))
-        status, raw, _ = request(self.port, "/")
+        status, raw, _ = request(self.port, "/advanced")
         self.assertEqual(status, 200)
+        self.assertIn(b'id="ttl-switch-hint"', raw)
         text = raw.decode("utf-8").split('id="ttl-switch-hint"', 1)[1].split("</details>", 1)[0]
         for label in (f"{menu['TX_CN']} → {menu['STANDARD_CN']}", f"{menu['TX_CN']} → {menu['LINEAR_CN']}",
                       f"{menu['RX_CN']} → {menu['AUTO_CN']}", menu["STANDARD_ONLY_CN"],
