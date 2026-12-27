@@ -3615,11 +3615,20 @@ def tt350_extra_patches(tspec: Tt350Spec, spec: ModelSpec,
         ms_new = t_bl(tspec.md_slash, md11_va) + t_cmp_imm(0, 0) + t_bcond(tspec.md_slash + 6, tspec.md_pop, 0x0)
         assert len(ms_new) == len(tspec.orig_md_slash)
         patches.append((tspec.md_slash, tspec.orig_md_slash, ms_new, "M_disp '/' 钩子：机顶/从属/主控全支持独立 1.1 显示"))
-        # Master TX 0xFE 钩子（位于 kd_l+len(orig_kd_l) 40 B 死分支洞）
+        # On both C panels, three entries of the CCW dispatch table land
+        # inside the old local power switch (zoom, Multi Hz and count).
+        # Only the bypassed master switch has 40 contiguous unused bytes.
         if tspec.send_a9 and tspec.orig_kdl_cave:
             kdl_cave_va = tspec.kd_l + len(tspec.orig_kd_l)
-            tx_hook_bytes = _tt350_build_tx_od11_hook(tspec, kdl_cave_va, len(tspec.orig_kdl_cave))
-            patches.append((kdl_cave_va, tspec.orig_kdl_cave, tx_hook_bytes, "Master TX 0xFE 钩子子程序 (kd_l 死分支洞)"))
+            region = tspec.orig_kdl_cave
+            if tspec.variant == "VarA":
+                kdl_cave_va = tspec.kd_m + len(tspec.orig_kd_m)
+                start = kdl_cave_va - BASE
+                region = _original_payload(spec)[start:start+40]
+                if hashlib.sha256(region).hexdigest() != "313fb155ff38ebd4148cd207d9ee0e5757d0be287dc844a3bb8605671245d2fb":
+                    raise ValueError("Unexpected 350-C master dial layout")
+            tx_hook_bytes = _tt350_build_tx_od11_hook(tspec, kdl_cave_va, len(region))
+            patches.append((kdl_cave_va, region, tx_hook_bytes, "Master TX 0xFE 钩子子程序"))
             patches.append((
                 tspec.send_a9 + 0x10, b"\x99\x70\xda\x70",
                 t_bl(tspec.send_a9 + 0x10, kdl_cave_va),

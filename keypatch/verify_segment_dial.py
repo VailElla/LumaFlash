@@ -9,7 +9,7 @@ from families import segment_dial as dial, segment_panel as panel
 from verify_saved_panels import Page
 from verify_saved_segments import Bytes, EEPROM
 from verify_segment_shoe import Segment
-from verify_panel_ui import F, R, SP, _image
+from verify_panel_ui import F, R, SP, _image, _original
 from verify_trigger_contact import receive
 
 # C.Fn entry, SET, CW, CCW and first display byte. Start before native
@@ -34,6 +34,42 @@ ALL_KEYS = {
 
 class PowerDial(unittest.TestCase):
     """Run the detent through its full return, including the shared epilogue."""
+
+    def test_other_dial_positions(self):
+        from verify_saved_segments import Saved
+
+        # A switch can enter the middle of an apparently unused block.
+        # Exercise both physical entry points with the same initial panel
+        # state in the reference and in every LOW/OD combination.
+        def turn(b, initial, key, cursor, value):
+            q = b.q
+            first = b.mode - (11 if q.c else 10)
+            b.u.mem_write(R, initial)
+            q.set(b.mode+6, cursor)
+            q.set(b.mode+1, value)
+            q.set(first, value)
+            q.set(first+1, value)
+            q.call(key)
+            self.assertEqual(b.u.reg_read(SP), q.stack)
+            return bytes(b.u.mem_read(first, 99))
+
+        for did, (_, _, cw, ccw, _) in ALL_KEYS.items():
+            stock, _ = Saved().boot(did, build=0)
+            stock.q.set(stock.mode, 1)
+            stock.prepare("remote", 30)
+            initial = bytes(stock.u.mem_read(R, 0x1000))
+            stock.u.mem_write(stock.q.m.DEVICE["base"], stock.q.panel.payload(_original(did)))
+            stock.u.ctl_flush_tb()
+            cases = {
+                (key, cursor, value): turn(stock, initial, key, cursor, value)
+                for key in (cw, ccw) for cursor in range(1, 12)
+                for value in (0, 1, 3, 17, 20, 23, 25, 50, 80, 90, 99)
+            }
+            for build in (0, 4, 8, 63):
+                with self.subTest(device=did, build=build):
+                    b, _ = Saved().boot(did, build=build)
+                    for args, expected in cases.items():
+                        self.assertEqual(turn(b, initial, *args), expected, (did, build, args))
 
     def test_dial_returns_to_refresh(self):
         from verify_saved_segments import Saved
