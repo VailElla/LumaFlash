@@ -327,7 +327,9 @@ def traces(did, image, *, gr=False):
 
                 def feed(value):
                     if panel:
-                        b.call(value)
+                        # A deferred V480 C release runs the native head delay
+                        # on the parser stack, just as in checksum_edge.
+                        b.call(value, budget=2_000_000)
                     else:
                         b.call(parser, value)
 
