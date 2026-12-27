@@ -1,23 +1,27 @@
 """Distinguish exposure blanking from a flash-synchronous modeling pulse.
 
 Feed the board's FIFO, select manual flash, and operate the continuous LED.
-Observe the timer enable at both PB4 edges, throughout blanking and on
-recovery. Only the radio bus, clock and peripheral register banks are virtual.
+Observe the timer at both PB4 edges, throughout blanking and on recovery.
+Supply virtual buses, ADC samples, clock and peripheral register banks.
 """
 from __future__ import annotations
 
+import re
 import unittest
 
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR as LR, UC_ARM_REG_PC as PC, UC_ARM_REG_R0 as R0, UC_ARM_REG_SP as SP,
 )
 
 import feature_catalog as c
 from devices import load
+from verify_it32_sync import Camera
 from verify_lamp_properties import LEVELS, receivers
 from verify_low_hss import FLASH, RAM, STOP, read, run
+from verify_manual_drive import _literal
 from verify_panel_ui import _image
+from verify_speedlite_sync import Digital
 from verify_x5_chain import Body, ev, h, put
 
 # Lamp task, complete receive routine, FIFO, timer handle, blank option
@@ -62,6 +66,7 @@ class Board:
         task, rx, fifo, pwm, blank, ready, gpio = DOT[did]
         self.task, self.rx = FLASH + task, FLASH + rx
         self.blank, self.ready = RAM + blank, RAM + ready
+        self.hold = self.blank + 1
         self.level, self.switch = (RAM + i for i in LEVELS[did])
         self.mask, self.compare = (1 << 16, 28) if did.startswith("v1pro") else (1, 16)
         self.pending = None
@@ -107,7 +112,9 @@ class Board:
         self.commands.clear()
         self.gates.clear()
         self.delays.clear()
-        self.pending = bytes(values).ljust(4, b"\0")
+        # The one-byte main strobe triggers directly in the short-packet
+        # ISR. Reading an ordinary four-byte FIFO here would be an error.
+        self.pending = None if values == (0xD5,) else bytes(values).ljust(4, b"\0")
         u = self.u
         u.reg_write(SP, STOP - 256)
         u.reg_write(LR, STOP | 1)
@@ -122,31 +129,215 @@ class Board:
             run(self.u, self.task)
 
 
+class Dock(Body):
+    def __init__(self, did):
+        super().__init__(did, _image(did), 4, 4)
+        u = self.u
+        _, _, profile, memory = ev._arm(did, h._original(did))
+        for address, value in memory.items():
+            put(u, address, value)
+        put(u, RAM + 0x82A, 10)
+        put(u, profile, 1)
+        task, settings, handle = DOCK[did]
+        if handle:
+            put(u, RAM + handle, TIMER, 4)
+        u.hook_add(UC_HOOK_MEM_READ, tick, begin=CLOCK, end=CLOCK)
+        self.task = FLASH + task
+        self.blank = RAM + settings + 28
+        self.compare = TIMER + 28 if handle else 0x40000034
+        self.hold = RAM + (0xAF2 if handle else 0xAF4)
+
+    def enabled(self):
+        return read(self.u, self.compare, 4)
+
+    def send(self, *values):
+        return self.receive([bytes(values)])
+
+    def steps(self, count=1):
+        for _ in range(count):
+            run(self.u, self.task)
+
+
+def hss_timer(did, u):
+    """Bind the flash PWM independently of the continuous-light timer."""
+    im = _image(did)
+    base = load(did).DEVICE["base"]
+
+    def unique(pattern):
+        match, = re.finditer(pattern, im, re.DOTALL)
+        return base + match.start()
+
+    def skip_adc(cpu, pc, *_):
+        cpu.reg_write(PC, cpu.reg_read(LR) if did in DOT else pc + 5)
+
+    if did in DOT:
+        timer = 0x40000400
+        setup = unique(b"\x10\xb5.\x4a\x40\x1e\x13\x68\xd8\x62")
+        put(u, _literal(im, base, setup + 2), timer, 4)
+        adc = unique(b"\x7f\xb5[\x0c\x14]\x22.\x49.\x48")
+        u.hook_add(UC_HOOK_CODE, skip_adc, begin=adc, end=adc)
+    else:
+        timer = 0x40002000 if did == "it32r" else 0x40000C00
+        handle = {"it32": 0x16D8, "it32_wz": 0x16E4, "it32r": 0x17F4}[did]
+        put(u, RAM + handle, timer, 4)
+        adc = unique(b"\x10\xb5\x84\xb0\x16\x48")
+        for site in (adc + 6, adc + 88):  # DMA stop and start only
+            u.hook_add(UC_HOOK_CODE, skip_adc, begin=site, end=site)
+        for offset in (8, 32, 56, 80):
+            put(u, _literal(im, base, adc + 10) + offset, 2048, 4)
+    return timer
+
+
+def sequences():
+    """Use native shutter outputs. The P body supplies the missing C0=6."""
+    image = _image("it32_wz")
+    for slot in range(8):
+        for high in (0, 1):
+            if slot == 7:
+                shot = Digital("v1p").round("M", "M", high, 0, "late", 0)
+            else:
+                sender = Camera("it32_wz", image, slot)
+                sender.configure(1, 2, 0, high)
+                put(sender.u, sender.all, 1)
+                shot = sender.shutter(high, "late")
+            yield slot, high, [bytes.fromhex(f) for f in shot["frames"]]
+
+
 class Blanking(unittest.TestCase):
+    def test_first_nonzero_step(self):
+        for did in (*DOT, *DOCK):
+            with self.subTest(device=did):
+                board = Board(did) if did in DOT else Dock(did)
+                u = board.u
+                if did in DOT:
+                    put(u, load(did).SPEC["cfn_idx_ram"] + 1, 4)
+                    put(u, board.ready - 2, 500, 2)
+                put(u, board.ready, 1)
+                put(u, board.blank, 1)
+                for group, key, value in (
+                    (80, 0xC0, 1), (80, 0xB3, 0), (10, 0xB1, 1),
+                    (10, 0xBC, 30), (10, 0xD3, 1), (10, 0xD1, 10),
+                ):
+                    board.send(0xA9, group, key, value)
+                board.steps(2)
+                self.assertTrue(board.enabled())
+                compare = TIMER + board.compare if did in DOT else board.compare
+                self.assertEqual(read(u, compare, 4), 20 if did == "it32r" else 1)
+                for _ in range(2):
+                    board.send(0xA9, 80, 0xB4, 2)
+                    self.assertEqual((board.enabled(), read(u, board.hold)), (0, 50))
+                widths = board.send(0xD5, 0x19)
+                if did in DOT:
+                    self.assertEqual(board.gates, [(1, 0), (0, 0)])
+                else:
+                    self.assertEqual(widths, [106 * 168])
+                self.assertFalse(board.enabled())
+
+    def test_camera_sequences(self):
+        frames = list(sequences())
+        self.assertEqual(len(frames), 16)
+        for slot, high, train in frames:
+            profile = (2, 5, 4, 1, 3, 7, 1, 6)[slot]
+            self.assertIn(bytes((0xA9, 80, 0xC0, profile)), train)
+            self.assertIn(bytes((0xA9, 80, 0xB3, high)), train)
+            self.assertIn(b"\xa9\x0a\xbc\x1e", train)
+            end = b"\xd5" if high and profile in (2, 4, 5, 7) else b"\xd5\x19"
+            self.assertEqual(train[-2:], [b"\xa9\x50\xb4\x02", end])
+        for did in (*DOT, *DOCK):
+            with self.subTest(device=did):
+                self.check_camera(did, frames)
+
+    def check_camera(self, did, frames):
+        dot = did in DOT
+        board = Board(did) if dot else Dock(did)
+        u = board.u
+        if dot:
+            put(u, load(did).SPEC["cfn_idx_ram"] + 1, 4)
+            put(u, board.ready - 2, 500, 2)
+        timer = hss_timer(did, u)
+        trace = []
+
+        def observe(cpu, _, address, size, value, user):
+            if address in (timer, timer + 52):
+                trace.append((address - timer, value, board.enabled()))
+
+        u.hook_add(UC_HOOK_MEM_WRITE, observe, begin=timer, end=timer + 52)
+        board.send(0xA9, 80, 0xC0, 1)
+        board.send(0xA9, 10, 0xD3, 1)
+        board.send(0xA9, 10, 0xD1, 45 if dot else 75)
+        board.steps(250)
+        put(u, board.ready, 1)
+        put(u, board.blank, 1)
+        lit = board.enabled()
+        self.assertGreater(lit, 0)
+        # Restore the same lit RX, including the separate iT32 level bank,
+        # before each real train. No polling between preparation and main.
+        regions = [(RAM, 0x2000), (TIMER, 256), (timer, 256), (0x40000000, 256)]
+        if not dot:
+            regions.append((0x1000FF00, 256))
+        saved = [(p, bytes(u.mem_read(p, n))) for p, n in regions]
+        context = u.context_save()
+        for group, command in ((11, 2), (80, 1), (80, 0)):
+            board.send(0xA9, group, 0xB4, command)
+            self.assertEqual((board.enabled(), read(u, board.hold)), (lit, 0))
+        for slot, high, train in frames:
+            expected = None
+            for blank in (0, 1):
+                with self.subTest(slot=slot, high=high, blank=blank):
+                    u.context_restore(context)
+                    for address, raw in saved:
+                        u.mem_write(address, raw)
+                    put(u, board.blank, blank)
+                    trace.clear()
+                    for frame in train[:-2]:
+                        board.send(*frame)
+                    self.assertEqual((board.enabled(), read(u, board.hold)), (lit, 0))
+                    board.send(*train[-2])
+                    active = 0 if blank else lit
+                    self.assertEqual((board.enabled(), read(u, board.hold)), (active, 50 * blank))
+                    self.assertFalse(trace)
+                    result = board.send(*train[-1])
+                    self.assertEqual(board.enabled(), active)
+                    if dot:
+                        on = sum(edge for edge, _ in board.gates)
+                        self.assertGreaterEqual(on, 5 if high else 1)
+                        self.assertEqual({val for _, val in board.gates}, {active})
+                        self.assertEqual(board.gates[-1][0], 0)
+                        if not high:
+                            self.assertEqual(board.gates, [(1, active), (0, active)])
+                    elif not high:
+                        self.assertEqual(result, [106 * 168])
+                    if high:
+                        periods = [value for reg, value, _ in trace if reg == 52]
+                        self.assertEqual({val for _, _, val in trace}, {active})
+                        self.assertEqual(len(periods), 81 if dot else 82)
+                        self.assertTrue(all(periods[:81]))
+                        if not dot:
+                            self.assertEqual(periods[-1], 0)
+                        self.assertEqual([v for reg, v, _ in trace if not reg], [1] if dot else [1, 0])
+                        # Same complete flash command sequence with INTER on or off.
+                        actual = [(reg, value) for reg, value, _ in trace]
+                        if blank:
+                            self.assertEqual(actual, expected)
+                            if slot in (5, 7):
+                                board.steps(265)
+                                self.assertEqual((board.enabled(), read(u, board.hold)), (lit, 0))
+                        else:
+                            expected = actual
+                    else:
+                        self.assertFalse(trace)
+
     def test_dock_receiver(self):
         self.assertEqual(set(DOCK), c.X5)
-        for did, (task, settings, handle) in DOCK.items():
+        for did, (_, _, handle) in DOCK.items():
             with self.subTest(device=did):
-                body = Body(did, _image(did), 4, 4)
+                body = Dock(did)
                 u = body.u
-                _, _, profile, memory = ev._arm(did, h._original(did))
-                for address, value in memory.items():
-                    put(u, address, value)
-                put(u, RAM + 0x82A, 10)
-                put(u, profile, 1)
-                if handle:
-                    put(u, RAM + handle, TIMER, 4)
-                u.hook_add(UC_HOOK_MEM_READ, tick, begin=CLOCK, end=CLOCK)
-                compare = TIMER + 28 if handle else 0x40000034
-                hold = RAM + (0xAF2 if handle else 0xAF4)
                 lit = 90 if handle else 1011
-
-                def steps(n):
-                    for _ in range(n):
-                        run(u, FLASH + task)
+                steps = body.steps
 
                 def output(left, pwm):
-                    self.assertEqual((read(u, hold), read(u, compare, 4)), (left, pwm))
+                    self.assertEqual((read(u, body.hold), body.enabled()), (left, pwm))
                     if handle:
                         self.assertEqual(bool(read(u, TIMER, 4) & (1 << 16)), bool(pwm))
 
@@ -154,13 +345,13 @@ class Blanking(unittest.TestCase):
                               for k, v in ((0xB1, 1), (0xBC, 45), (0xD3, 1), (0xD1, 75))])
                 body.receive([b"\xa9\x0b\xd3\x00"])
 
-                # TEST blanks in the interrupt. MAIN lets the periodic task
-                # see the B4 preparation. Include the zero task interval too.
+                # TEST and accepted MAIN both blank before any lamp task.
+                # While prepared, the periodic task keeps the hold at 49.
                 for blank, cancel, wait in (
                     (True, False, 0), (True, False, 8), (False, False, 1),
                     (False, False, None), (True, False, None), (True, True, None),
                 ):
-                    put(u, RAM + settings + 28, int(blank))
+                    put(u, body.blank, int(blank))
                     put(u, body.ready, 1)
                     steps(250)
                     output(0, lit)
@@ -173,7 +364,7 @@ class Blanking(unittest.TestCase):
                             (80, 0xB3, 0), (10, 0xB1, 1), (10, 0xBC, power), (80, 0xB4, 2),
                         )])
                         steps(wait)
-                        left = 49 if blank and wait else 0
+                        left = (49 if wait else 50) if blank else 0
                         output(left, 0 if left else lit)
                         self.assertEqual(body.receive([b"\xd5\x19"]), [6216 if wait else 9744])
                     output(left, 0 if left else lit)
@@ -206,15 +397,14 @@ class Blanking(unittest.TestCase):
                 q.steps(210)
                 pro = did.startswith("v1pro")
                 widths = (131, 86) if pro else (116 if did.startswith("v860") else 115, 71)
-                # A preparation interval keeps the timer armed at 49. A
-                # back-to-back pair can expose with the lamp still enabled.
+                # Even a back-to-back pair must blank before both gate edges.
                 for blank, wait, power in ((1, 1, 45), (1, 0, 60), (0, 2, 45), (1, 65, 60)):
                     q.u.mem_write(q.ready, b"\1")
                     q.u.mem_write(q.blank, bytes([blank]))
                     for fields in ((80, 0xB3, 0), (10, 0xB1, 1), (10, 0xBC, power), (80, 0xB4, 2)):
                         q.send(0xA9, *fields)
                     q.steps(wait)
-                    hold = 49 if blank and wait else 0
+                    hold = (49 if wait else 50) if blank else 0
                     active = 0 if hold else q.mask
                     self.assertEqual(q.state(), (1, 4, hold, active, 75))
                     q.send(0xD5, 0x19)

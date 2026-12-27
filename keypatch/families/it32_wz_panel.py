@@ -8,6 +8,7 @@ import struct
 import common
 import container
 
+from . import lamp_blanking
 from .cm4_proii import BASE, t32_bl, t32_bw
 from .it32_direct import _CALLS, _MAIN
 from .it32_wz_code import CODE, ENTRIES, SHA256, START
@@ -91,7 +92,7 @@ def _parts(table):
     if (
         not CODE
         or START != PROFILE + 256
-        or START + len(CODE) > END
+        or START + len(CODE) > END - lamp_blanking.SPACE
         or hashlib.sha256(CODE).hexdigest() != SHA256
     ):
         raise ValueError("Invalid WZ program")
@@ -104,6 +105,10 @@ def _parts(table):
         (PROFILE, b"\xff" * len(header), header, "profile"),
         (START, b"\xff" * len(CODE), CODE, "panel"),
     ]
+    lamp = END - lamp_blanking.SPACE
+    code, hooks = lamp_blanking.dock("it32_wz", lamp)
+    parts.append((lamp, b"\xff" * len(code), code, "Lamp hold"))
+    parts.extend(hooks)
 
     def change(where, old, new, key):
         addr = F + where
