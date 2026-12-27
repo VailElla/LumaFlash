@@ -1,0 +1,23 @@
+{
+  "base": "TT350N V1.4.dfu",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "617709e5ae8d61b38aa9c74469cc970dfa63f182",
+  "container": false,
+  "edition": "普通版",
+  "family": "TT350",
+  "filename": "TT350N_V1.4_LumaFlash_tt350n_2026.12.28.1.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "tt350n",
+  "input_sha256": "c76f630eb92b39329cf0a3c279ffe1779a541488de968a2385ad8c1286b1ff8f",
+  "mount": "N",
+  "name": "TT350N",
+  "pairing": "D798",
+  "path": "机顶闪/TT350/TT350N · N 卡口 · G2 · V1.4/TT350N_V1.4_LumaFlash_tt350n_2026.12.28.1.dfu",
+  "release": "2026.12.28.1",
+  "sha256": "5c9492fc92700b78763dfa54879878cbe9bf1beb92aa04c529f6f2b910a6238a",
+  "size": 49385,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-2026.12.28.1/%E6%9C%BA%E9%A1%B6%E9%97%AA/TT350/TT350N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V1.4/TT350N_V1.4_LumaFlash_tt350n_2026.12.28.1.dfu",
+  "version": "V1.4"
+}

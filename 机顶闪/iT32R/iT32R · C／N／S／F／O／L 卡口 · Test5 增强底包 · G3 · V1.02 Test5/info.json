@@ -1,0 +1,23 @@
+{
+  "base": "iT32R_V1.02.bin",
+  "board": "Test5 增强底包",
+  "category": "机顶闪",
+  "commit": "617709e5ae8d61b38aa9c74469cc970dfa63f182",
+  "container": true,
+  "edition": "普通版",
+  "family": "iT32R",
+  "filename": "iT32R_V1.02_LumaFlash_it32r_2026.12.28.1.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "it32r",
+  "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
+  "mount": "C/N/S/F/O/L",
+  "name": "iT32R",
+  "pairing": "D798",
+  "path": "机顶闪/iT32R/iT32R · C／N／S／F／O／L 卡口 · Test5 增强底包 · G3 · V1.02 Test5/iT32R_V1.02_LumaFlash_it32r_2026.12.28.1.bin",
+  "release": "2026.12.28.1",
+  "sha256": "786c919a31a1b30d17d1d3e5fd455e2023147b7a5ceeb6805f25f66553bdc01c",
+  "size": 921641,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-2026.12.28.1/%E6%9C%BA%E9%A1%B6%E9%97%AA/iT32R/iT32R%20%C2%B7%20C%EF%BC%8FN%EF%BC%8FS%EF%BC%8FF%EF%BC%8FO%EF%BC%8FL%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20Test5%20%E5%A2%9E%E5%BC%BA%E5%BA%95%E5%8C%85%20%C2%B7%20G3%20%C2%B7%20V1.02%20Test5/iT32R_V1.02_LumaFlash_it32r_2026.12.28.1.bin",
+  "version": "V1.02 Test5"
+}
