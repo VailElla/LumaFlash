@@ -9,7 +9,7 @@ LumaFlash помогает собирать и проверять прошивк
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.5) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## Выбор прошивки
 

@@ -1,14 +1,16 @@
 # 刷写固件和模拟引闪
 
-[桌面刷写器 2026.12.27.5](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.5) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.5/LumaFlash-2026.12.27.5-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.5/LumaFlash-2026.12.27.5-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
+[桌面刷写器 2026.12.27.6](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.6) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.6/LumaFlash-2026.12.27.6-Windows-x64.exe) · [Android 2026.12.27.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.3/LumaFlash-2026.12.27.3-Android.apk)
 
 下载后先核对发布页上的校验值。macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。安卓请选择发布页中的签名安装包。若系统拦截安装，请先核对来源和设备管理规定。更新包仅含改动，不能当作应用安装。
+
+macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无需另开浏览器。再次打开可恢复最小化的窗口并保留当前步骤。退出前请等待正在进行的操作完成。
 
 桌面应用和 Android 应用打开后有两个入口。**刷写固件**可以更换实体设备的固件。**模拟引闪**仅在屏幕中练习，不操作相机或灯具。
 
 ## 先试试模拟引闪
 
-桌面版 2026.12.27.5 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
+桌面版 2026.12.27.6 打开 **模拟引闪** 即可使用多设备工作室。此次仅更新桌面应用，随附的固件更新包仍为 2026.12.27.3。Android 版仍使用示意图。
 
 1. 点 **模拟试闪**。示例影棚中 A 组 AD200 Pro 应显示 1/16，B 组 AD100 Pro 应显示 1/32。把 B 组关闭，再试一次。
 2. 点 **添加灯或接收器**，展开任意设备即可换型号、模拟固件、频道、无线 ID 和接收组。可重复选择同款，最多 32 台。把其中一台改到频道 2，观察哪些灯仍然响应。
@@ -43,7 +45,9 @@ AD100 Pro 可另看 OLED 帧缓冲，AD200 Pro 可看段码矩阵，X3 C 可看�
 
 ## 准备固件
 
-桌面先选择型号，再选择文件来源。Android 可从 **联网选择设备** 或 **用随附更新包制作** 进入目录，按机身标记搜索。两端都在本机处理你提供的文件。
+桌面选择型号后默认显示 **已有完整固件**。例如选择 iT30 Pro S，点 **选择完整固件并校验**，选择对应的 iT30ProS_V1.07.bin 或已核验的完整增强固件。校验通过后自动进入 **连接与刷写**，可先点 **模拟刷写**。若要从设备原版制作增强固件，先切换到 **制作增强固件**，再选制作方式。
+
+Android 可从 **联网选择设备** 或 **用随附更新包制作** 进入目录，按机身标记搜索。两端都在本机处理你提供的文件。
 
 **使用 X3 Pro 控制常亮灯** 时，请在选定卡口后选择 **LumaSync 联动试用版**。普通版不发送面板操作。桌面可选本机、联网或随附更新包制作，安卓可选联网或随附更新包制作。旧包没有联动选项，请更新后再试。请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证，详见[操作步骤](X3PRO-LUMASYNC.md)。
 

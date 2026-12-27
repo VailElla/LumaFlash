@@ -58,8 +58,8 @@
 
         <section id="step2" hidden>
           <div id="sourceKind" class="filter" role="group" aria-label="准备方式">
-            <button id="make" aria-pressed="true">制作固件</button>
-            <button id="file" aria-pressed="false">导入完整固件</button>
+            <button id="file" aria-pressed="true">已有完整固件</button>
+            <button id="make" aria-pressed="false">制作增强固件</button>
           </div>
           <div id="panelChoice" hidden>
             <b>选择要制作的版本</b>
@@ -80,6 +80,7 @@
             <p id="fileName" class="filename"></p>
             <button id="choose" class="primary">选择本机文件</button>
             <input type="file" id="localFile" accept=".bin,.dfu,.fri,.zip" hidden>
+            <p class="small">校验通过后自动进入第 3 步「连接与刷写」，可先模拟刷写。选择文件不会写入设备。</p>
             <p class="small">文件仅在这台电脑上处理，不会上传到网络。</p>
           </div>
           <button id="changeDevice" class="link back"><svg><use href="#back"/></svg>重新选择设备</button>
@@ -171,7 +172,7 @@
       <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
     </template>
   </section>
-  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.5</p>
+  <p class="demo-foot">LumaFlash 桌面版 2026.12.27.6</p>
 </main>
 <dialog id="confirm">
   <h2>确认写入这台设备？</h2>

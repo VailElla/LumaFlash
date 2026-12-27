@@ -4,7 +4,7 @@
 双击直接运行（无黑框、零 Python/驱动配置依赖）：
 1. 自动探测可写数据目录（优先 .exe 所在目录；若位于只读位置则退至 %LOCALAPPDATA%\\OpenFlashStudio）；
 2. 在本机 127.0.0.1 动态监听空闲端口启动 Aurora Studio + G1/G2/G3 刷机引擎；
-3. 优先以 Windows 系统自带 Edge / Chrome 独立 App 窗口（无地址栏）直达「G1-G3 一键直刷」页面，
+3. macOS 使用独立的 LumaFlash 窗口，支持从 Finder 或程序坞再次打开；Windows 优先以 系统自带 Edge / Chrome 独立 App 窗口（无地址栏）直达「G1-G3 一键直刷」页面，
    无 Chromium 浏览器时自动退回系统默认浏览器；
 4. 自动监听页面心跳：关闭桌面窗口后自动优雅退出（若正在刷写芯片则严格保护，绝不中途终止）；
 5. 也支持直接命令行用法：`OpenFlashStudio.exe --cli scan|inspect|flash|pack-v2 ...`
@@ -75,16 +75,6 @@ def _choose_data_dir() -> str:
 def _find_chromium_app_browser() -> str | None:
     """查找系统自带 Edge 或 Chrome，用于以独立桌面应用窗口打开（无地址栏/标签栏）。"""
     if sys.platform == "darwin":
-        mac_cands = [
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-            os.path.expanduser("~/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
-        ]
-        for path in mac_cands:
-            if os.path.isfile(path):
-                return path
         return None
     if sys.platform != "win32":
         return shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("microsoft-edge")
@@ -125,6 +115,30 @@ def _open_desktop_window(url: str, data_dir: str) -> bool:
             pass
     webbrowser.open(url)
     return False
+
+
+def _writing(httpd) -> bool:
+    manager = getattr(httpd, "_flasher_manager", None)
+    active = getattr(manager, "_active_job_id", None)
+    job = manager.get_job(active) if active else None
+    return bool(job and job.status in ("queued", "running"))
+
+
+def _run_mac(httpd, url: str) -> None:
+    """Run the bundled Cocoa window on the main thread, independent of tab timers."""
+    import ctypes
+    from pathlib import Path
+
+    library = Path(sys._MEIPASS) / "studio_window.dylib"
+    shell = ctypes.CDLL(str(library))
+    check = ctypes.CFUNCTYPE(ctypes.c_int)
+    shell.runStudio.argtypes = [ctypes.c_char_p, check]
+    shell.runStudio.restype = None
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        shell.runStudio(url.encode(), check(lambda: int(_writing(httpd))))
+    finally:
+        httpd.shutdown()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -179,13 +193,8 @@ def main(argv: list[str] | None = None) -> int:
     def _watchdog() -> None:
         while not stop_event.wait(1.0):
             # 如果有正在执行的刷写任务，绝对禁止退出
-            fm = getattr(httpd, "_flasher_manager", None)
-            if fm is not None:
-                active_id = getattr(fm, "_active_job_id", None)
-                if active_id:
-                    job = fm.get_job(active_id)
-                    if job and job.status in ("queued", "running"):
-                        continue
+            if _writing(httpd):
+                continue
 
             now = time.monotonic()
             last_ping = getattr(httpd, "_last_client_ping", 0.0)
@@ -204,6 +213,12 @@ def main(argv: list[str] | None = None) -> int:
                 httpd.shutdown()
                 return
 
+    if open_ui and sys.platform == "darwin" and getattr(sys, "frozen", False):
+        try:
+            _run_mac(httpd, url)
+        finally:
+            httpd.server_close()
+        return 0
     if open_ui:
         threading.Thread(target=_watchdog, daemon=True).start()
         threading.Timer(0.25, lambda: _open_desktop_window(url, data_dir)).start()

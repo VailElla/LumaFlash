@@ -130,7 +130,9 @@ class BundledReleaseTests(unittest.TestCase):
         self.assertIn('id="standard" aria-pressed="true"', home)
         self.assertIn('id="panel" aria-pressed="false"', home)
         self.assertLess(home.index('id="file"'), home.index('id="panelChoice"'))
-        self.assertIn("导入完整固件", home)
+        self.assertIn('id="file" aria-pressed="true">已有完整固件', home)
+        self.assertIn('id="make" aria-pressed="false">制作增强固件', home)
+        self.assertIn("校验通过后自动进入第 3 步", home)
 
     def test_x3_pro_input_bindings_match_the_device_registry_and_android(self):
         from firmware.build import configure, registry

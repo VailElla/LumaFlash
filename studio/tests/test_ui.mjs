@@ -335,6 +335,24 @@ async function main() {
 
   if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 
+  if (advanced.searchParams.get("view") === "home") {
+    await waitFor('设备目录已加载', 'document.querySelector("[data-device=it30pros]")');
+    await evalJs('document.querySelector("[data-device=it30pros]").click()');
+    check('完整固件入口及下一步在首屏', await evalJs(`(() => {
+      const button = document.querySelector('#choose');
+      const rect = button.getBoundingClientRect();
+      return rect.height > 0 && rect.bottom <= innerHeight &&
+        button.innerText.includes('选择完整固件') &&
+        document.querySelector('#fileBox').innerText.includes('连接与刷写') &&
+        document.querySelector('#fileName').innerText.includes('iT30ProS_V1.07.bin');
+    })()`));
+    await evalJs('document.querySelector("#make").click()');
+    check('可切换到增强制作', await evalJs('document.querySelector("#local").offsetHeight > 0'));
+    await evalJs('document.querySelector("#file").click()');
+    check('切回导入时保持型号', await evalJs('document.querySelector("#choose").offsetHeight > 0 && state.mode === "file" && state.target.id === "it30pros"'));
+    return;
+  }
+
   // 4) 断言
   const title = await evalJs('document.title + " | " + (document.querySelector("h1")?.textContent || "")');
   check('页面标题包含品牌名', String(title || '').includes('Godox 密钥工坊'), String(title));
