@@ -501,7 +501,8 @@ class Panel(unittest.TestCase):
                         "OD ON" if i == 6 else "OD OFF",
                     ],
                 )
-                self.assertEqual(len(labels), 10 + r)
+                self.assertEqual(labels[-1][1], "LED")
+                self.assertEqual(len(labels), 11 + r)
                 for i in range(3 + r):
                     (a, _), (b, _) = labels[i : i + 2]
                     self.assertLess(a[2], b[0])

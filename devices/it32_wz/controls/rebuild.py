@@ -37,6 +37,7 @@ def compile_panel(tmp):
             "-mthumb",
             "-mfloat-abi=soft",
             "-ffreestanding",
+            "-ffunction-sections",
             "-fno-builtin",
             "-fno-stack-protector",
             "-nostdlib",
@@ -68,7 +69,8 @@ def compile_panel(tmp):
         + (HERE.parents[1] / "shared/shutter/shutter.c").read_text()
         + "".join(
             (HERE / f).read_text(encoding="utf-8")
-            for f in ("controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h", "../../shared/manual_power.h")
+            for f in ("controls.c", "screen.h", "power.h", "echo.h", "../../it32/controls/echo_rx.h", "../../shared/manual_power.h",
+                      "../../it32/lighting/lights.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h")
         )
     )
     return "\n".join(

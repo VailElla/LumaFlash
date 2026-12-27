@@ -136,6 +136,29 @@ class ManualBanks(unittest.TestCase):
                 finally:
                     self.studio.close()
 
+    def test_dock_menu_keeps_the_native_camera_path(self):
+        for did in sorted(c.X5):
+            for mount, order in (("S", "BCA"), ("C", "BCDA")):
+                with self.subTest(device=did, mount=mount):
+                    try:
+                        self.controller(did, mount=mount, zoom_mm=35)
+                        cfg = self.studio.update_node_config
+                        for group, mm, packet in (("A", 105, "A90AB269"), ("B", 135, "A90BB287")):
+                            out = self.act("set_zoom", source="menu", group=group, zoom_mm=mm)
+                            self.assertEqual(second.payloads(out), [packet])
+                        if did in c.IT32:
+                            self.assertEqual(second.payloads(self.act("set_zoom", group="ALL", zoom_mm=70)),
+                                             ["A90AB246"])
+                            continue
+                        expected = {"A": "A90AB269", "B": "A90BB287", "C": "A90CB223", "D": "A90DB223"}
+                        for g in order:
+                            self.assertEqual(second.payloads(self.act("shutter_fire"))[-3:],
+                                             [expected[g], "A950B402", "D5190000"])
+                        cfg("master", {"channel": 2})
+                        self.assertEqual(second.payloads(self.act("shutter_fire"))[-3], "A950B223")
+                    finally:
+                        self.studio.close()
+
     def test_direct_zoom(self):
         for did, groups in sorted(c.MENU_ZOOM.items()):
             with self.subTest(device=did):
@@ -153,8 +176,8 @@ class ManualBanks(unittest.TestCase):
                             self.assertEqual([n["zoom_mm"] for n in out["nodes"][1:]], [105, 0])
                     self.assertEqual(second.payloads(self.act("set_zoom", group="A", zoom_mm=0)),
                                      ["A90AB200"])
-                    self.assertFalse([p for p in second.payloads(self.act("shutter_fire"))
-                                      if p[4:6] == "B2"])
+                    zoom = [p for p in second.payloads(self.act("shutter_fire")) if p[4:6] == "B2"]
+                    self.assertEqual(zoom, ["A90AB200"] if did == "it32_wz" else [])
                 finally:
                     self.studio.close()
 

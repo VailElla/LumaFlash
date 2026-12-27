@@ -85,10 +85,10 @@ def _table(payload, opts):
         _forward(payload, F + a, False) if on else 0
         for (a, _, _), on in zip(POWER, active, strict=True)
     )
-    return (*old, linear, low, od, *earlier)
+    return (*old, linear, low, od, *earlier, int(opts["led_mgr"]))
 
 
-def _parts(table):
+def _parts(table, payload):
     if (
         not CODE
         or START != PROFILE + 256
@@ -98,9 +98,9 @@ def _parts(table):
         raise ValueError("Invalid WZ program")
     if any(not START <= v < START + len(CODE) or v & 1 for v in ENTRIES.values()):
         raise ValueError("WZ entry out of bounds")
-    if any(x not in (0, 1) for x in table[6:9]):
+    if any(x not in (0, 1) for x in (*table[6:9], table[13])):
         raise ValueError("Invalid WZ flags")
-    header = struct.pack("<13I", *table)
+    header = struct.pack("<14I", *table)
     parts = [
         (PROFILE, b"\xff" * len(header), header, "profile"),
         (START, b"\xff" * len(CODE), CODE, "panel"),
@@ -123,9 +123,18 @@ def _parts(table):
         if not fn & 1 or not F + 0x9DA00 <= fn < F + 0x9F000:
             raise ValueError("WZ handler range")
         change(site, branch(addr, fn - 1), branch(addr, ENTRIES["wz_" + key]), key)
+    # The previous build's group routine moves with its selected options.
+    # Check both the setup instructions and its sole call to the B2 writer.
+    begin, end = F + 0x9DA00 - BASE, F + 0x9F000 - BASE
+    setup = bytes.fromhex("5020b221")
+    if payload.count(setup, begin, end) != 1:
+        raise ValueError("WZ digital zoom site")
+    pc = BASE + payload.index(setup, begin, end) + 4
+    change(pc - F, t32_bl(pc, F + 0x22E44), t32_bl(pc, ENTRIES["wz_zoom"]), "digital zoom")
     for site, old, key, link in (
         (0x23A38, "2de9f04f", "start", False),
         (0x55FA0, "c9f7a6ff", "service", True),
+        (0x1903C, "09f002ff", "zoom", True),
         (0x5464E, "7149ba7e", "watch", False),
         (0x26232, "51480078", "visibility", False),
         (0x3034E, "90480078", "number", False),
@@ -223,13 +232,13 @@ def transform(spec, device, image, opts=None, reading=False):
     payload = image[: spec.payload_size]
     config = common.normalize_options(device, opts)
     table = (
-        struct.unpack_from("<13I", payload, PROFILE - BASE)
+        struct.unpack_from("<14I", payload, PROFILE - BASE)
         if reading
         else _table(payload, config)
     )
     out = bytearray(payload)
     log = []
-    for addr, a, b, key in _parts(table):
+    for addr, a, b, key in _parts(table, payload):
         off = addr - BASE
         if reading:
             a, b = b, a
@@ -255,6 +264,7 @@ def transform(spec, device, image, opts=None, reading=False):
                 key: bool(table[6 + i])
                 for i, key in enumerate(("native_ttl", "unlock_1024", "overdrive_11"))
             }
+            config["led_mgr"] = bool(table[13])
         if _table(out, config) != table:
             raise ValueError("WZ settings mismatch")
     return container.build(bytes(out), spec.embedded_name), log

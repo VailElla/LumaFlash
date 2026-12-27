@@ -24,7 +24,8 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import antireplay
-from families import it32_panel, it32r_radio
+import common
+from families import it32_panel, it32r_radio, lighting
 from families.transmitter import number_option
 from families.cm4_proii import (  # noqa: E402
     BASE,
@@ -58,7 +59,7 @@ DEVICE = {
         "将引闪距离改为引闪 KEY（KEY ON=私有密钥 KEY^(ID&0x7F)，KEY OFF=标准 50024/(ID+1)）并旁路 PA 衰减保持满功率发射，"
         "磁吸 pogo-pin 自动同步 bit7 与全部 7 份 X5 子固件；标准 G3 V2.0 容器等长重算 MD5 封回。"
     ),
-    "options": [dict(antireplay.ANTI_REPLAY_OPTION), number_option()],
+    "options": [dict(antireplay.ANTI_REPLAY_OPTION), number_option(), lighting.option("control", "program")],
     "usage": {
         "on": "设置 → 引闪 KEY（Wireless KEY）→ KEY ON",
         "tip": "生成时选机位 0–3，灯体在 TTL 页切换 AR。分离 X5 只同步 KEY，使用前请关闭接收端 AR。",
@@ -133,7 +134,8 @@ SPEC = IT30ProSpec(
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """在 T.hiery 开发的 iT32R V1.02 Test5 基线上叠加私有密钥与 7 份 X5 子固件同步字。"""
     patched, log = apply_spec(SPEC, DEVICE, data, key, options=options)
-    patched, controls = it32_panel.transform(SPEC, patched)
+    program = common.normalize_options(DEVICE, options)["led_mgr"]
+    patched, controls = it32_panel.transform(SPEC, patched, program=program)
     patched, radio = it32r_radio.transform(SPEC, DEVICE, patched, key, options)
     return patched, log + controls + radio
 
@@ -144,7 +146,8 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
         patched, radio = it32r_radio.transform(SPEC, DEVICE, patched, key, options, undo=True)
     except ValueError as exc:
         return [(False, str(exc))]
-    image, checks = it32_panel.restore(SPEC, patched)
+    program = None if options is None else common.normalize_options(DEVICE, options)["led_mgr"]
+    image, checks = it32_panel.restore(SPEC, patched, program)
     checks = radio + checks
     if not all(ok for ok, _ in checks):
         return checks

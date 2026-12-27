@@ -27,8 +27,8 @@ def enabled(node):
 def head_draft(node, params):
     draft = modeling.preview(node, params)
     group = draft["group"]
-    if node.device_id in catalog.MENU_ZOOM:
-        if group not in catalog.MENU_ZOOM[node.device_id]:
+    if node.device_id in catalog.HEAD_ROWS:
+        if group not in catalog.HEAD_ROWS[node.device_id]:
             raise ValueError("组号不在当前造型灯组页")
     elif node.panel_lamp_bank != 16 and group not in "ABCDEF"[:node.panel_lamp_bank]:
         raise ValueError("组号不在当前造型灯组页")
@@ -55,6 +55,8 @@ def transmit(node, draft, head=False):
 @dataclass
 class Editor:
     head: dict | None = None
+    zoom: dict = field(default_factory=dict)
+    next_zoom: int = 0
     steps: list = field(default_factory=lambda: [None] * 4)
     current: int | None = None
     remaining: int = 0

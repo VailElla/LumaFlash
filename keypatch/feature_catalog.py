@@ -175,8 +175,9 @@ _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
-MENU_ZOOM = dict(MANUAL_BANKS)
-HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL
+MENU_ZOOM = {**MANUAL_BANKS, "it32_wz": "ABC"}
+HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE")}
+HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 

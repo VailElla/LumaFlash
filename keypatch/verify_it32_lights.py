@@ -1,0 +1,280 @@
+"""Replay host touch, draw and foreground handlers through the normal RF serializer."""
+from __future__ import annotations
+
+import hashlib
+from functools import lru_cache
+from pathlib import Path
+import struct
+import unittest
+
+import feature_catalog as c
+from devices import load
+from families import it32_lights as light
+import verify_dial_paths as rotary
+import verify_it32_panel as panel
+import verify_it32_wz as wz
+from verify_it32_panel import F, R, get, put
+from verify_panel_ui import _original
+
+PAGE, CTX, EVENT, POINT = R + 0x8300, R + 0x8100, R + 0x8200, R + 0x9000
+STATE = R + 0x1FCC0
+
+
+@lru_cache(maxsize=8)
+def image(d, enabled):
+    return load(d).apply(_original(d), 0x5261, options={"led_mgr": enabled})[0]
+
+
+class Touch:
+    def __init__(self, d, enabled, offset):
+        self.d = d
+        self.r = r = d == "it32r"
+        self.wz = d == "it32_wz"
+        if self.wz:
+            q = wz.cold(wz.Board(image(d, enabled)), mount=offset + 1)
+            self.wire = wz.tx(q, offset)
+            q.stub(F + 0x32814, lambda *_: None)
+            q.stub(F + 0x4E55C, lambda *_: None)
+            put(q.u, wz.panel.STATE + 8, PAGE, 4)
+            put(q.u, POINT + 32, POINT + 64, 4)
+            put(q.u, POINT + 64, 1)
+            self.page = wz.panel.STATE + 8
+        else:
+            q = panel.cold(panel.Board(d, image(d, enabled)), mount=offset + 1)
+            panel.stage(q, offset)
+            self.wire = panel.air(q)
+            self.page = 0x1000FCDA if r else 0x1000FA44
+            put(q.u, self.page, 1 if r else PAGE, 1 if r else 4)
+        self.q = q
+        self.u = u = q.u
+        self.poll = F + (0x55FA0 if self.wz else 0x55D3C if r else 0x55DAE)
+        put(u, CTX + 16, F + 0x301, 4)
+        put(u, EVENT, PAGE, 4)
+        put(u, EVENT + 4, PAGE, 4)
+        put(u, EVENT + 8, 22)
+        put(u, EVENT + 16, CTX, 4)
+        self.labels = []
+
+        def caption(ctx, style, rect, string):
+            if ctx != CTX:
+                raise AssertionError(hex(ctx))
+            self.labels.append(bytes(u.mem_read(string, 64)).split(b"\0")[0])
+
+        q.stub(F + 0x300, lambda *_: None)
+        q.stub(F + (0x43760 if self.wz else 0x43524 if r else 0x4359C), caption)
+        if self.screen()[-1] != b"LED":
+            raise AssertionError(self.labels)
+        self.tap(160, 50)
+        if get(u, STATE) != 1 or b"Head" not in self.screen():
+            raise AssertionError(self.labels)
+
+    def screen(self):
+        self.labels.clear()
+        if self.wz:
+            self.q.call(wz.ENTRIES["wz_event"], EVENT)
+        else:
+            self.q.call(F + (0x980F0 if self.r else 0x9658E), CTX if self.r else EVENT)
+        return tuple(self.labels)
+
+    def site(self, address, *args):
+        stop = self.q.end
+        try:
+            self.q.end = address + 4
+            self.q.call(address, *args, count=100000)
+        finally:
+            self.q.end = stop
+
+    def sample(self, x, y, pressed):
+        if self.r:
+            self.q.call(F + 0xA6DB4, x, y, pressed)
+        else:
+            self.u.mem_write(POINT, struct.pack("<hh10xBB", x, y, pressed, 0))
+            if self.wz:
+                self.site(F + 0x4979C, POINT + 32, POINT)
+            else:
+                self.q.call(F + 0x962EE, POINT)
+
+    def tap(self, x, y):
+        self.sample(x, y, 1)
+        self.sample(x, y, 0)
+
+    def select(self, row):
+        if row // 4 + 1 != get(self.u, STATE):
+            self.tap(120 + row // 4 * 80, 16)
+            if row // 4 + 1 != get(self.u, STATE):
+                raise AssertionError(("tab", row, self.screen()))
+
+    def turn(self, row, amount=1):
+        self.select(row)
+        for _ in range(abs(amount)):
+            self.tap(290 if amount > 0 else 30, 51 + row % 4 * 34)
+        if self.wire:
+            raise AssertionError(("unexpected output during touch", self.wire))
+
+    def idle(self, n=1):
+        for _ in range(n):
+            self.site(self.poll)
+        data = bytes(self.wire)
+        self.wire.clear()
+        if len(data) % 7 or any(data[i:i+2] != b"\x7f\xa9" or data[i+5:i+7] != b"\x35\x3b"
+                                for i in range(0, len(data), 7)):
+            raise AssertionError(("unexpected RF traffic", data.hex()))
+        return [data[i+1:i+5].hex() for i in range(0, len(data), 7)]
+
+
+class DockLights(unittest.TestCase):
+    def test_touch_and_outputs(self):
+        for d in sorted(c.X5):
+            for offset in (0, 1):
+                with self.subTest(device=d, offset=offset):
+                    b = Touch(d, True, offset)
+                    rotary.Addressed.check_head(self, b)
+                    rotary.Addressed.check_zoom(self, b)
+                    rotary.Addressed.check_program(self, b)
+                    b.tap(30, 16)
+                    self.assertFalse(b.idle(110))
+                    self.assertEqual(b.screen()[-1], b"LED")
+
+    def test_guards(self):
+        for d in sorted(c.X5):
+            b = Touch(d, False, 0)
+            for x in (200, 280):
+                b.tap(x, 16)
+                self.assertEqual(get(b.u, STATE), 1)
+            b.turn(2)
+            b.sample(290, 153, 1)
+            b.sample(260, 153, 1)
+            b.sample(290, 153, 0)
+            self.assertFalse(b.idle(3))
+            for addr in (0x828, 0x82A, 0x82B, 0xC9, 0xBC, 0x1FDB4, 0xA5, 0x9D, 0xAB7 + 2*b.r):
+                prior = get(b.u, R + addr)
+                b.turn(3)
+                put(b.u, R + addr, prior ^ {0xA5: 128, 0x9D: 16}.get(addr, 1))
+                self.assertFalse(b.idle())
+                put(b.u, R + addr, prior)
+                self.assertFalse(b.idle())
+            b.turn(3)
+            self.assertEqual(b.idle(), ["a90ad301"])
+            b.turn(3)
+            put(b.u, b.page, 0, 1 if b.r else 4)
+            self.assertFalse(b.idle(2))
+            self.assertEqual(get(b.u, STATE), 0)
+
+    def test_package_boundary_and_option(self):
+        for d in sorted(c.X5):
+            m = load(d)
+            plain, steps = image(d, False), image(d, True)
+            self.assertNotEqual(plain, steps)
+            self.assertEqual(len(plain), len(steps))
+            self.assertEqual(plain[0xA0000:m.SPEC.payload_size], steps[0xA0000:m.SPEC.payload_size])
+            for enabled, data in ((True, plain), (False, steps)):
+                self.assertFalse(all(ok for ok, _ in m.verify(data, 0x5261, {"led_mgr": enabled})))
+
+    def test_scheduled_wz_zoom(self):
+        from verify_it32_sync import Camera
+
+        d = "it32_wz"
+        for slot, profile in enumerate((2, 5, 4, 1, 3, 7, 1)):
+            with self.subTest(slot=slot):
+                b = Touch(d, False, int(profile != 1))
+                put(b.u, R + 0xBC, profile)
+                b.turn(1, -1)
+                b.turn(2, 7)
+                b.turn(3)
+                self.assertEqual(b.idle(), ["a90ab269"])
+                b.turn(0)
+                b.turn(2)
+                b.turn(3)
+                self.assertEqual(b.idle(), ["a90bb287"])
+                b.tap(30, 16)
+                camera = Camera(d, image(d, False), slot, booted=b.q)
+                camera.configure(1, 1, 1, 0)
+                put(b.u, camera.all, 1)
+                put(b.u, R + 0x9F7, 35)
+                expected = ["a90bb287", "a90cb223"]
+                if profile == 1:
+                    expected.append("a90db223")
+                expected.append("a90ab269")
+                for packet in expected:
+                    frames = camera.shutter(0, "late")["frames"]
+                    self.assertEqual([f for f in frames if f[4:6] == "b2"], [packet])
+                    self.assertEqual(frames[-3:], [packet, "a950b402", "d519"])
+                put(b.u, R + 0x829, 1 + get(b.u, R + 0x829))
+                self.assertEqual(camera.shutter(0, "late")["frames"][-3:], ["a950b223", "a950b402", "d519"])
+
+    def test_native_screen(self):
+        from verify_it32_ui import _Settings
+
+        class Menu(_Settings):
+            def call(self, a, *args, **kw):
+                if a in (F + 0x5D560, F + 0x96000):
+                    put(self.uc, self.ext.cur_setting_ram, 14 if self.delta else 12)
+                    put(self.uc, R + 0x828, 3)
+                return super().call(a, *args, **kw)
+
+        for d in ("it32", "it32_wz"):
+            for language in (0, 1):
+                with self.subTest(device=d, language=language):
+                    ui = Menu(image(d, True), load(d).SPEC, language)
+                    if d == "it32":
+                        ui.tap(278)
+                    ui.tap(160)
+                    before = bytes(ui.frame())
+                    ui.tap(160, 50)
+                    self.assertEqual(get(ui.uc, STATE), 1)
+                    head = bytes(ui.frame())
+                    self.assertNotEqual(head, before)
+                    ui.tap(280, 12)
+                    self.assertEqual(get(ui.uc, STATE), 3)
+                    self.assertNotEqual(bytes(ui.frame()), head)
+                    ui.tap(30, 12)
+                    self.assertEqual(bytes(ui.frame()), before)
+
+    def test_all_glyphs(self):
+        folder = Path(__file__).resolve().parents[1] / "devices/it32/lighting"
+        source = b"".join((folder / p).read_bytes()
+                           for p in ("panel.c", "lights.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h"))
+        self.assertEqual(set(light.BOARDS), c.IT32)
+        for d, (base, font, original, _, program) in light.BOARDS.items():
+            self.assertEqual(hashlib.sha256(source).hexdigest(), program.SOURCE_SHA256)
+            before, after = panel.pair(d)
+            a, b = panel.Board(d, before), panel.Board(d, after)
+            rows = light._rows(before, base, font)
+            spans = dict(zip(rows, rows[1:]))
+            cmap = get(a.u, font - 16, 4)
+            reader = get(b.u, font + 4, 4)
+            touched = set()
+            for row in range(5):
+                first, count, _, ids, _, sparse, kind = struct.unpack("<IHHIIHH", a.u.mem_read(cmap + row * 20, 20))
+                self.assertEqual(kind, 3 if sparse else 2)
+                for i in range(sparse or count):
+                    cp = first + (get(a.u, ids + 2*i, 2) if sparse else i)
+                    pos = a.call(original, font, cp) - base
+                    self.assertIn(pos, spans)
+                    length = spans[pos] - pos
+                    scratch = R + 0x1FBC0
+                    b.u.mem_write(scratch - 1, b"\xaa" * 257)
+                    self.assertEqual(b.call(reader, font, cp), scratch)
+                    self.assertEqual(b.u.mem_read(scratch, length), a.u.mem_read(base + pos, length))
+                    self.assertEqual(get(b.u, scratch - 1), 0xAA)
+                    self.assertEqual(b.u.mem_read(scratch + length, 256 - length), b"\xaa" * (256 - length))
+                    touched.add(pos)
+            self.assertEqual(touched, set(spans))
+            self.assertEqual(b.call(reader, font, 0), 0)
+            self.assertEqual(b.call(reader, font, 0x10FFFF), 0)
+            self.assertEqual(b.call(reader, font, 9), b.call(reader, font, 32))
+            # Corrupt a single glyph, never reading an invalid back reference.
+            first = light.HEADER
+            b.u.mem_write(base + first, b"\xc0\0")
+            self.assertEqual(b.call(reader, font, 32), 0)
+            for pos in (0, 499, 500, first, light.LIMIT, light.LIMIT + 12, program.START - base):
+                damaged = bytearray(after[:load(d).SPEC.payload_size])
+                damaged[base - light.BASE + pos] ^= 1
+                with self.assertRaises(ValueError):
+                    light.parts(d, damaged, True, False, panel.MODULES[d][0])
+            self.assertEqual(len(before), len(after))
+            self.assertEqual(before[0xA0000:load(d).SPEC.payload_size], after[0xA0000:load(d).SPEC.payload_size])
+
+
+if __name__ == "__main__":
+    unittest.main()

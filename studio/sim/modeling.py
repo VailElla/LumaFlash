@@ -74,7 +74,7 @@ def preview(node, params):
         raise ValueError("请选择一个灯具组")
     if node.device_id in catalog.IT30 | catalog.V100 | catalog.X3 and group not in "ABCDEF123":
         raise ValueError("灯具组不在本页范围内")
-    if node.device_id in catalog.AVR | catalog.MANUAL_DIAL and group not in "ABCDEF":
+    if node.device_id in catalog.AVR | catalog.MANUAL_DIAL | catalog.X5 and group not in "ABCDEF":
         raise ValueError("灯具组不在本页范围内")
     if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
         raise ValueError("灯具组不在本页范围内")

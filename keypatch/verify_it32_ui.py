@@ -108,9 +108,9 @@ class _Settings:
         uc.mem_write(uc.reg_read(UC_ARM_REG_R1), self.sample)
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    def tap(self, x):
+    def tap(self, x, y=72):
         for pressed, ms in ((0, 20), (1, 40), (1, 40), (0, 40), (0, 80), (0, 180), (0, 180)):
-            self.sample = struct.pack("<hh10xBB", x, 72, pressed, 0)
+            self.sample = struct.pack("<hh10xBB", x, y, pressed, 0)
             self.lv(0x08053410, ms)
             self.lv(0x08049588, self.timer)
             self.lv(0x08034A08, self.animation)

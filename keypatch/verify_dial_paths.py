@@ -170,7 +170,7 @@ class Addressed(unittest.TestCase):
             target = read_targets(rx)
             rx.send(*bytes.fromhex(packets[0])[1:])
             self.assertEqual(read_targets(rx), target)
-        turn(0, len(c.MENU_ZOOM[b.d]) - 1)
+        turn(0, len(c.HEAD_ROWS[b.d]) - 1)
         turn(3)
         self.assertEqual(idle(), ["a90ab2c8"])
 
