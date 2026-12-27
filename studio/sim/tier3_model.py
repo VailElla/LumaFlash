@@ -2201,7 +2201,7 @@ class BaseSimNode:
                              or (pkey == protocol.PROP_MODE and pval in (1, 2)))):
                     self.rx_echo = None
                 self.rx_multi.feed(pkey, pval, owner=shooting._owner(frame), broadcast=grp=="ALL",
-                                   ad200=self.device_id=="ad200proii_mask")
+                                   ad200=self.device_id=="ad200proii_mask", now_ms=frame.get("now_ms"))
                 shooting.rx_prepare(self, frame)
                 if pkey == protocol.PROP_PREPARED and pval == 1:
                     effect, reason = shooting.rx_release(self, frame, detail)

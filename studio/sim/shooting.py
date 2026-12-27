@@ -1094,7 +1094,7 @@ def rx_release(node, frame, detail):
     elif preflash:
         if node.mode != "TTL":
             return "none", "非 TTL 组忽略预闪"
-    multi = node.rx_multi.take(_owner(frame)) if train else None
+    multi = node.rx_multi.take(_owner(frame), now_ms=frame.get("now_ms")) if train else None
     if node.mode == "OFF":
         return "none", "本机组处于 OFF 模式"
     if not node.head_ready or node.protected:

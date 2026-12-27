@@ -4,15 +4,18 @@ from __future__ import annotations
 import csv
 import io
 import json
+from itertools import count
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "keypatch"))
 
 import devices
+import exposure
 import feature_catalog as catalog
 import feature_evidence
 import target_identity
@@ -387,6 +390,39 @@ class Workflows(unittest.TestCase):
                         self.assertIsNone(sample, context)
                         self.assertEqual((lamp["mode"], lamp["power"]), ("M", "1/16"), context)
             self.studio.remove_node("master")
+
+    def test_receiver_deadlines_use_burst_time(self):
+        # Deliberately advance the host clock beyond the complete receive
+        # window on every read. Dispatch time cannot invalidate one burst.
+        lamps = {"ad100", "ad200", "ad400", "v1c", "tt350n", "it32"}
+        for rx in lamps:
+            self.add(rx, rx, group="A")
+        for tx in ("xpro2c", "x2tc", "x1tn", "x3proo", "v1c"):
+            self.controller(tx, ttl_protocol="linear", selected_groups=["A"],
+                            groups_state={"A": {"mode": "TTL"}})
+            for event, args in (("hss_fire", {"e5": {"A": 152}, "b9": {"A": 67}}),
+                                ("multi_fire", {"times": 4, "hz": 12})):
+                with self.subTest(master=tx, event=event), patch.object(exposure, "time") as clock:
+                    clock.monotonic_ns.side_effect = count(0, 300_000_000)
+                    out = self.studio.node_action("master", event, args)
+                    self.assertEqual(len({f["now_ms"] for f in out["frames"]}), 1)
+                    self.assertEqual({d["node_id"] for d in out["frames"][-1]["deliveries"]
+                                      if d["effect"] == "flash"}, lamps)
+            self.studio.remove_node("master")
+
+    def test_separate_packets_still_expire(self):
+        self.controller("xpro2c")
+        self.add("lamp", "ad400", group="A")
+        for burst in (("A950B300", "A90AB100", "A90AE598", "A950B402", "D5190000"),
+                      ("A950B300", "A950B102", "A90ABD28", "A950BE04", "A950BF0C", "A950B402", "D5190000")):
+            for elapsed in (250, 251):
+                with self.subTest(burst=burst, elapsed=elapsed):
+                    for i, raw in enumerate(burst):
+                        now = (0xFFFFFFF0 + (elapsed if i >= len(burst) - 2 else 0)) & 0xFFFFFFFF
+                        out = self.studio.node_action("master", "send_raw", {"hex": raw, "now_ms": now})
+                        self.assertEqual(out["frames"][0]["now_ms"], now)
+                    last = out["frames"][0]["deliveries"][0]
+                    self.assertEqual(last["effect"], "flash" if elapsed == 250 else "none")
 
     def test_live_group_controls_and_recovery(self):
         for tx in sorted(catalog.TX):
