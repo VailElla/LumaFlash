@@ -21,7 +21,7 @@ import sys
 import threading
 from typing import Any
 
-from . import protocol
+from . import family_bridge, protocol
 from .firmware_store import FirmwareStore, REPO_ROOT
 from .tier3_model import BaseSimNode, encode_rgb_png, get_group_color
 
@@ -66,49 +66,6 @@ def _load_x3c_emu_modules() -> dict[str, Any]:
         _X3C_MODS["machine"] = mach_mod
         _X3C_MODS["demo"] = demo_ns
         return _X3C_MODS
-
-
-def _parse_x3_calls_to_frames(
-    calls: list[tuple],
-    payload: bytes,
-    default_sync: int,
-    private_key: int,
-    exec_mode: str,
-    ident: int = 0,
-) -> list[dict[str, Any]]:
-    """把 X3-C / X3-S Unicorn 捕获的 (wreg / send_short / send_prop) 序列转为空中帧列表。"""
-    sync_hi = (default_sync >> 8) & 0xFF
-    sync_lo = default_sync & 0xFF
-    priv_sync = protocol.encode_private_sync(private_key, ident)
-    frames: list[dict[str, Any]] = []
-    trace_lines: list[str] = []
-
-    for kind, a, b in calls:
-        if kind == "wreg":
-            if a == 4:
-                sync_hi = b & 0xFF
-            elif a == 5:
-                sync_lo = b & 0xFF
-            trace_lines.append("WriteReg(%d, 0x%02X)" % (a, b))
-        elif kind in ("send_short", "send_prop"):
-            cur_sync = (sync_hi << 8) | sync_lo
-            trace_lines.append(kind.upper() + " (SYNC=0x%04X)" % cur_sync)
-            tag = "single"
-            if cur_sync == priv_sync:
-                tag = "key_frame"
-            elif frames and frames[0]["burst_tag"] == "key_frame":
-                tag = "compat_public_frame"
-            frames.append({
-                "sync": cur_sync,
-                "payload": payload,
-                "burst_tag": tag,
-                "uc_source": exec_mode,
-                "trace": list(trace_lines),
-            })
-        elif kind == "delay":
-            trace_lines.append("delay(%d)" % a)
-
-    return frames
 
 
 class X3Tier1Node(BaseSimNode):
@@ -163,7 +120,7 @@ class X3Tier1Node(BaseSimNode):
                 )
             except TypeError:
                 return default_ram
-            frames = _parse_x3_calls_to_frames(
+            frames = family_bridge.extract_x3_frames(
                 res.get("calls") or [],
                 protocol.encode_short_frame(protocol.CMD_TEST_FIRE),
                 default_sync=pub_sync,
@@ -198,17 +155,16 @@ class X3Tier1Node(BaseSimNode):
 
     def _run_uc_tx(self, entry: int, args: tuple) -> dict[str, Any]:
         """在真实 Unicorn 里执行 X3-C / X3-S 的 SEND_SHORT 或 SEND_PROP 机器码。"""
-        key_on_int = 1 if (self.firmware_mode == "patched" and self.key_enabled) else 0
-        if self.device_id == "x3c":
-            res = self._mod._uc_run(
-                self._image, entry, args, self.rf_id, id_off=0, key_on=key_on_int,
-                flag_ram=self._active_flag_ram,
-            )
-        else:
-            res = self._mod._uc_core_run(
-                self._image, entry, args, self.rf_id, id_off=0, key_on=key_on_int,
-                flag_ram=self._active_flag_ram,
-            )
+        # Older per-mount hooks see only the send call, not its contents.
+        from families import x3_family
+
+        res = x3_family._uc_core_run(
+            self._mod.UI_SPEC, self._image, entry, args, self.rf_id,
+            key_on=int(self.firmware_mode == "patched" and self.key_enabled),
+            flag_ram=self._active_flag_ram, panel_limits=family_bridge.x3_panel_limits(self),
+        )
+        if res.get("error"):
+            raise RuntimeError("%s Unicorn TX 执行失败: %s" % (self.device_id, res["error"]))
         self._uc_insn_total += 2500
         return res
 
@@ -217,7 +173,7 @@ class X3Tier1Node(BaseSimNode):
         pub_sync = protocol.encode_public_sync(self.rf_id)
         res = self._run_uc_tx(self._mod.SEND_SHORT, (protocol.CMD_TEST_FIRE,))
         calls = res.get("calls") or []
-        frames = _parse_x3_calls_to_frames(
+        frames = family_bridge.extract_x3_frames(
             calls,
             protocol.encode_short_frame(protocol.CMD_TEST_FIRE),
             default_sync=pub_sync,
@@ -237,26 +193,20 @@ class X3Tier1Node(BaseSimNode):
                 )
             ] + (frames[-1]["trace"] if frames else [])
         else:
-            self.sync_word = pub_sync
-            self.last_uc_trace = ["Unicorn fallback sync=0x%04X" % pub_sync]
+            raise RuntimeError(f"{self.device_id}: 固件未写入同步测试帧")
         return self.sync_word
 
     def build_tx_burst(self, payload: bytes, kind: str = "short") -> list[dict[str, Any]]:
         """真正跑固件 SEND_SHORT / SEND_PROP 机器码，捕获 1 帧（单发）或 2 帧（双发）！"""
         pub_sync = protocol.encode_public_sync(self.rf_id)
         if kind == "prop" and len(payload) >= 4:
-            entry = self._mod.SEND_PROP
-            args = (payload[1], payload[2], payload[3])
+            res = self._run_uc_tx(self._mod.SEND_PROP, tuple(payload[1:4]))
         else:
             entry = self._mod.SEND_SHORT
             cmd = payload[1] if len(payload) >= 2 else protocol.CMD_TEST_FIRE
-            args = (cmd,)
-
-        res = self._run_uc_tx(entry, args)
-        if res.get("error"):
-            raise RuntimeError("%s Unicorn TX 执行失败: %s" % (self.device_id, res["error"]))
+            res = self._run_uc_tx(entry, (cmd,))
         calls = res.get("calls") or []
-        frames = _parse_x3_calls_to_frames(
+        frames = family_bridge.extract_x3_frames(
             calls,
             payload,
             default_sync=pub_sync,
@@ -265,13 +215,7 @@ class X3Tier1Node(BaseSimNode):
             ident=self.rf_id,
         )
         if not frames:
-            frames = [{
-                "sync": pub_sync,
-                "payload": payload,
-                "burst_tag": "single",
-                "uc_source": self.exec_mode,
-                "trace": ["SEND (default SYNC=0x%04X)" % pub_sync],
-            }]
+            raise RuntimeError(f"{self.device_id}: 固件未写入发送缓冲区")
         frames = self._filter_antireplay_burst(frames)
         self.sync_word = frames[0]["sync"]
         self.last_uc_trace = frames[-1]["trace"]

@@ -5430,7 +5430,7 @@ def verify_version_brand(spec: X3Spec, patched: bytes) -> list[tuple[bool, str]]
 
 def _uc_core_run(spec: X3Spec, image: bytes, entry: int, args: tuple, ident: int,
                  id_off: int = 0, key_on: int = 0, count: int = 200000,
-                 flag_ram: int | None = None) -> dict:
+                 flag_ram: int | None = None, *, panel_limits: tuple[int, bool] | None = None) -> dict:
     from unicorn import (Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS,
                          UC_HOOK_CODE)
     from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
@@ -5447,6 +5447,13 @@ def _uc_core_run(spec: X3Spec, image: bytes, entry: int, args: tuple, ident: int
     uc.mem_write(spec.id_off_flag_ram, bytes([id_off & 0xFF]))
     uc.mem_write(ram, bytes([key_on & 0xFF]))
     uc.mem_write(spec.tx_gate_ram, b"\x00")
+    if panel_limits is not None:
+        # A function-only replay starts after the panel restore routine.
+        # Seed the live selector and both saved switches (controls.h).
+        floor, boost = panel_limits
+        uc.mem_write(spec.min_power_ram, bytes([floor]))
+        uc.mem_write(spec.save_shadow_ram + 0x37, bytes([0xB4 if floor > 90 else 0]))
+        uc.mem_write(spec.save_shadow_ram + 0x4F, bytes([0xB4 if boost else 0]))
 
     calls: list[tuple] = []
     state = {"error": None}

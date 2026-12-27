@@ -464,6 +464,14 @@ def _report(samples):
     }
 
 
+def _protocol_tag(node, sync):
+    mount = limits(node, sync)["mount"]
+    # E0 is a protocol tag, not the C0 camera number. The P variants
+    # of X2T and V1 share 0x60 with L, while XPro P and TT350 P use 0x70.
+    family = 6 if node.device_id in ("x2tp", "v1p") else "CSNFOLP".index(mount) + 1
+    return family << 4
+
+
 def _radio_levels(node, seq):
     """Only encode known levels. Standard EV readings do not imply a
     calibration for the bytes used by every camera family.
@@ -471,16 +479,28 @@ def _radio_levels(node, seq):
     if seq is None:
         return []
     frames = []
+    sync = node.meter.pending_sync
+    x3 = node.device_id in catalog.X3 | catalog.X3_PRO
     for group, shot in node.meter.staged.items():
         if group == exposure.LOCAL:
             continue
+        direct = shot.protocol == "linear" and shot.command.source != "B9"
+        # TT350/V350 select normal or HSS from E0, independently of B3.
+        # Dot-matrix speedlights put it after the standard byte.
+        marker = None
+        if direct and not x3:
+            marker = wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | int(sync == "HSS"))
+            if node.device_id not in catalog.DOT:
+                frames.append(marker)
         if shot.command.standard_byte is not None:
             frames.append(
                 wire.encode_prop_frame(
                     group, wire.PROP_STANDARD, shot.command.standard_byte
                 )
             )
-        if shot.protocol == "linear" and shot.command.source != "B9":
+        if direct:
+            if marker is not None and node.device_id in catalog.DOT:
+                frames.append(marker)
             frames.append(
                 wire.encode_prop_frame(
                     group, wire.PROP_LINEAR, shot.command.linear_byte()
@@ -488,20 +508,14 @@ def _radio_levels(node, seq):
             )
     if not frames:
         return []
-    sync = node.meter.pending_sync
     header = []
-    if (
-        node.device_id in catalog.X3 | catalog.X3_PRO
-        and node.meter.protocol == "linear"
-    ):
+    if x3 and node.meter.protocol == "linear":
         # The default X3 BA main header carries the camera protocol
         # (distinct from the receiver's C0 profile) and curtain. Keep
         # optional Gr / camera FEC telemetry out of inferred EV samples.
-        mount = node.profile["identity"]["mount"]
-        family = "CSNFOL".index(mount) + 1
         flags, code = {"FRONT": (0, 0x3D), "REAR": (4, 0x2D), "HSS": (1, 0x25)}[sync]
         header = [
-            wire.encode_prop_frame("ALL", 0xE0, (family << 4) | flags),
+            wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | flags),
             wire.encode_prop_frame("ALL", 0xE1, code),
         ]
     return [
@@ -638,13 +652,12 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
         node.meter.finish(
             sequence, main=True, ready=True, fired=fired, now_ms=params.get("now_ms")
         )
-    if node.led_flash_mode:
-        result.update(node._trigger_led_pulse())
-        if edge.remote:
-            target = str(params.get("group") or "ALL").upper()
-            pulse = wire.encode_prop_frame(
-                target, wire.PROP_LED_DIM, result["led_last_restore_dim"]
-            )
+    if edge.remote and node._remote_lighting():
+        levels = node._light_pulses(params.get("group", "ALL"))
+        if levels:
+            result.update(node._trigger_led_pulse(next(iter(levels.values()))))
+        for target, level in levels.items():
+            pulse = wire.encode_prop_frame(target, wire.PROP_LED_DIM, level)
             bursts.extend(
                 node._build_tagged_tx_burst(
                     pulse,
@@ -654,6 +667,8 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
                 )
             )
             result["led_pulse_payload_hex"] = pulse.hex().upper()
+    elif edge.local and node.led_flash_mode and node.modeling_lamp:
+        result.update(node._trigger_led_pulse())
     node.tx_count += len(bursts)
     return {"result": result, "tx_burst": bursts}
 
@@ -994,7 +1009,7 @@ def rx_release(node, frame, detail):
         pulses_us=list(pulses),
         power=wire.format_power(node.power_tenths),
     )
-    if node.led_flash_mode:
+    if node.led_flash_mode and node.modeling_lamp:
         detail["led_pulse"] = node._trigger_led_pulse()
     return (
         "flash",

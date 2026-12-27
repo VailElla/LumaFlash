@@ -1129,7 +1129,8 @@ class SimApiFullTest(unittest.TestCase):
             {"action": "set_group_power", "group": "F", "power": "1/1024"},
         )
         self.assertEqual(st, 200, g_f_min)
-        self.assertEqual(g_f_min["frames"][0]["payload_hex"], "A90FBC64")
+        self.assertEqual([f["payload_hex"] for f in g_f_min["frames"] if f["sync"] == g_f_min["frames"][0]["sync"]],
+                         ["A90FB101", "A90FBC64"])
         v1_now = {n["node_id"]: n for n in g_f_min["nodes"]}["v1c-rx-test"]
         self.assertEqual(v1_now["power"], "1/1024")
 

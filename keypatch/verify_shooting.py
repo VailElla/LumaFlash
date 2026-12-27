@@ -223,7 +223,7 @@ class Shooting(unittest.TestCase):
         out = act(n, "shutter_fire", sequence=seq, now_ms=800)
         self.assertEqual(out["remote_pulses_us"], [800000])
         self.assertEqual(out["exposure"]["B"]["applied_fec"], "0")
-        self.assertEqual(out["preparation"], ["A950B300", "A90BE598", "A950B402"])
+        self.assertEqual(out["preparation"], ["A950B300", "A950E020", "A90BE598", "A950B402"])
         self.assertFalse(
             frames(n, "shutter_fire", rear_ms=800, cancel_us=799999, meter_ev={"B": -3})
         )
@@ -289,6 +289,7 @@ class Shooting(unittest.TestCase):
                     "A90ABCFF",
                     "A90BB100",
                     "A950B300",
+                    "A950E020",
                     f"A90BB9{ordinary:02X}",
                     f"A90BE5{direct:02X}",
                     "A950B402",

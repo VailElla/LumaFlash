@@ -567,6 +567,7 @@ class Tier2UnicornNode(BaseSimNode):
                 bool(kon),
                 self.key,
                 self.exec_mode,
+                panel_limits=family_bridge.x3_panel_limits(self) if self.x3_range else None,
             )
             if fam_frames:
                 fam_frames = self._filter_antireplay_burst(fam_frames)

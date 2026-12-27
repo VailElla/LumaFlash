@@ -339,7 +339,7 @@ def eval_family_sync(
         res = fmod._uc_core_run(spec, payload, spec.send_short, (protocol.CMD_TEST_FIRE,), ident, 0, kon)
         if res.get("error"):
             return {"sync": None, "trace": [], "insn": 0, "error": res["error"]}
-        frames = _extract_x3_frames(
+        frames = extract_x3_frames(
             res.get("calls") or [],
             protocol.encode_short_frame(protocol.CMD_TEST_FIRE),
             protocol.encode_public_sync(ident),
@@ -347,8 +347,10 @@ def eval_family_sync(
             "core_uc",
             ident=ident,
         )
-        sync = frames[0]["sync"] if frames else protocol.encode_public_sync(ident)
-        trace = frames[-1]["trace"] if frames else []
+        if not frames:
+            return {"sync": None, "trace": [], "insn": 400, "error": "固件未写入同步测试帧"}
+        sync = frames[0]["sync"]
+        trace = frames[-1]["trace"]
         return {"sync": sync, "trace": trace, "insn": 400, "error": None}
 
     if family_name == "families.x3pro_family":
@@ -369,7 +371,15 @@ def eval_family_sync(
     return {"sync": None, "trace": [], "insn": 0, "error": "未知家族: %s" % family_name}
 
 
-def _extract_x3_frames(
+def x3_panel_limits(node) -> tuple[int, bool]:
+    """Translate the configured Studio range to the native full-stop selector."""
+    # Fractional Studio limits are enforced by the editor. The firmware
+    # selector must contain the weakest selectable step.
+    floor = 90 - node.min_power_tenths
+    return max(70, (floor + 9) // 10 * 10), node.max_power_tenths > 90
+
+
+def extract_x3_frames(
     calls: list[tuple],
     payload: bytes,
     default_sync: int,
@@ -390,6 +400,11 @@ def _extract_x3_frames(
                 sync_lo = b & 0xFF
             trace.append("WriteReg(%d, 0x%02X)" % (a, b))
         elif kind in ("send_short", "send_prop"):
+            # The flag probe on C/S reports no bytes. The shared sender
+            # captures two or four. Preserve Studio's zero-padded D5 form.
+            sent = payload if a is None else bytes(a)
+            if kind == "send_short" and len(sent) == 2:
+                sent = sent.ljust(len(payload), b"\x00")
             cur_sync = (sync_hi << 8) | sync_lo
             trace.append("%s (SYNC=0x%04X)" % (kind.upper(), cur_sync))
             tag = "single"
@@ -399,7 +414,7 @@ def _extract_x3_frames(
                 tag = "compat_public_frame"
             frames.append({
                 "sync": cur_sync,
-                "payload": payload,
+                "payload": sent,
                 "burst_tag": tag,
                 "uc_source": exec_mode,
                 "trace": list(trace),
@@ -445,6 +460,8 @@ def eval_family_tx(
     key_on: bool,
     private_key: int,
     exec_mode: str,
+    *,
+    panel_limits: tuple[int, bool] | None = None,
 ) -> list[dict[str, Any]] | None:
     """对 X3 / X3 Pro 家族执行真实 Unicorn 双发帧捕获；其他家族返回 None 走单发同步。"""
     fmod = importlib.import_module(family_name)
@@ -458,19 +475,29 @@ def eval_family_tx(
         else:
             entry = spec.send_short
             args = (tx_bytes[1] if len(tx_bytes) >= 2 else protocol.CMD_TEST_FIRE,)
-        res = fmod._uc_core_run(spec, payload, entry, args, ident, 0, kon)
+        res = fmod._uc_core_run(spec, payload, entry, args, ident, 0, kon, panel_limits=panel_limits)
         if res.get("error"):
             raise RuntimeError("%s TX Unicorn 失败: %s" % (spec.device_id, res["error"]))
-        return _extract_x3_frames(res.get("calls") or [], tx_bytes, pub_sync, private_key, exec_mode, ident=ident)
+        frames = extract_x3_frames(res.get("calls") or [], tx_bytes, pub_sync, private_key, exec_mode, ident=ident)
+        if not frames:
+            raise RuntimeError(f"{spec.device_id}: 固件未写入发送缓冲区")
+        return frames
 
     if family_name == "families.x3pro_family":
         entry = spec.tx4 if len(tx_bytes) >= 4 else spec.tx2
         fifo4 = (tx_bytes + b"\x00\x00\x00\x00")[:4]
+        mem = [(spec.settings, bytes([channel & 0xFF, ident & 0xFF, 2, 3])), (spec.tx_buf, fifo4)]
+        if panel_limits is not None:
+            from families.x3pro_panel import SAVED
+
+            floor, boost = panel_limits
+            mem.extend(((spec.extras.g_sys_cfg + 1, bytes([floor])),
+                        (SAVED, bytes([0x96 if floor > 90 else 0x69, 0x4B if boost else 0xB4]))))
         res = fmod._uc_run(
             spec,
             payload,
             entry,
-            regs={"mem": [(spec.settings, bytes([channel & 0xFF, ident & 0xFF, 2, 3])), (spec.tx_buf, fifo4)]},
+            regs={"mem": mem},
             key_on=kon,
         )
         if res.get("error"):
@@ -491,6 +518,10 @@ def eval_family_tx(
                     cur_sync = (cur_sync & 0xFF00) | (int(item[2]) & 0xFF)
                 trace.append("WriteReg(%d, 0x%02X)" % (item[1], int(item[2]) & 0xFF))
             elif k == "fifo":
+                # The panel may limit BC before writing to the radio.
+                sent = res["fifo_payloads"][len(frames)]
+                if len(sent) != item[1]:
+                    raise RuntimeError(f"{spec.device_id}: inconsistent FIFO length")
                 trace.append("TX_FIFO(%dB) @ SYNC=0x%04X" % (int(item[1]), cur_sync))
                 tag = "single"
                 if cur_sync == priv_sync:
@@ -499,12 +530,14 @@ def eval_family_tx(
                     tag = "compat_public_frame"
                 frames.append({
                     "sync": cur_sync,
-                    "payload": tx_bytes,
+                    "payload": sent,
                     "burst_tag": tag,
                     "uc_source": exec_mode,
                     "trace": list(trace),
                 })
-        return frames or None
+        if not frames:
+            raise RuntimeError(f"{spec.device_id}: 固件未写入发送缓冲区")
+        return frames
 
     return None
 

@@ -12,6 +12,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+import common
 import x3_brand_ttl as brand
 import x3c_canon_ttl as canon
 import x3pro_native_ttl as native
@@ -573,7 +574,7 @@ class _Receiver:
 
 def _original(device):
     info = load(device).DEVICE
-    path = Path(__file__).resolve().parents[1] / info["image"]
+    path = Path(common.resolve_repo_path(info["image"]))
     if not path.is_file():
         raise unittest.SkipTest(f"no local firmware for {device}")
     data = path.read_bytes()

@@ -694,13 +694,13 @@ def _selector_cpu(image, base, memory):
     return u
 
 
-def _prop(u, handler, group, key, value):
+def _prop(u, handler, group, key, value, *, budget=500):
     end = 0x20004000
     for reg, arg in ((UC_ARM_REG_R0, group), (UC_ARM_REG_R1, key),
                      (UC_ARM_REG_R2, value), (UC_ARM_REG_SP, end),
                      (UC_ARM_REG_LR, end | 1)):
         u.reg_write(reg, arg)
-    u.emu_start(handler | 1, end, count=500)
+    u.emu_start(handler | 1, end, count=budget)
     if u.reg_read(UC_ARM_REG_PC) != end or u.reg_read(UC_ARM_REG_SP) != end:
         raise AssertionError(f"incomplete A9 at {handler:#x}, {key:#x}")
 

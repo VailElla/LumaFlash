@@ -20,6 +20,7 @@ from studio.sim.manager import SimError, StudioSimManager
 from studio.sim.tier3_model import ProtocolModelNode
 
 D8 = {"ad300", "ad200proii_mask", "ad300proii", "ad400proii", "ad600proii"}
+ZOOM = catalog.TRIGGERS | catalog.V480 | catalog.IT32 | catalog.IT30 | catalog.V100
 
 
 class ModelStudio(StudioSimManager):
@@ -61,11 +62,15 @@ class Workflows(unittest.TestCase):
         self.assertTrue(out["frames"])
         return next(n for n in out["nodes"] if n["node_id"] == "lamp")
 
+    def controller(self, tx, **changes):
+        settings = dict(wireless_mode="TX", shoot_mode="ALL", selected_groups=["A", "B"],
+                        groups_state={"A": {"mode": "M", "power": "1/8"}, "B": {"mode": "OFF"}})
+        if tx in catalog.X5:
+            settings["mount"] = "S"
+        return self.add("master", tx, **{**settings, **changes})
+
     def pair(self, tx, rx):
-        self.add("master", tx, wireless_mode="TX", shoot_mode="ALL",
-                 selected_groups=["A", "B"], groups_state={
-                     "A": {"mode": "M", "power": "1/8"}, "B": {"mode": "OFF"}},
-                 **({"mount": "S"} if tx in catalog.X5 else {}))
+        self.controller(tx)
         self.add("lamp", rx, group="A")
         edit = self.studio.update_node_config
         for change, status in (({"channel": 1}, "blocked_channel"),
@@ -122,6 +127,172 @@ class Workflows(unittest.TestCase):
                 finally:
                     self.studio.close()
 
+    def test_slot_to_delivery_and_return_to_ordinary(self):
+        pairs = {(d, "ad200proii_mask") for d in catalog.TX}
+        pairs.update(("x3pros", d) for d in catalog.RX | catalog.MANUAL)
+        for tx, rx in sorted(pairs):
+            with self.subTest(master=tx, receiver=rx):
+                try:
+                    master = self.controller(tx)
+                    lamp = self.add("lamp", rx, group="A")
+                    self.assertIn("set_tx_id", master["supported_actions"])
+                    edit = self.studio.update_node_config
+                    act = self.studio.node_action
+                    full = rx != "ad100proii"
+                    if not full:
+                        self.assertNotIn("toggle_anti_replay", lamp["supported_actions"])
+                        with self.assertRaises(ValueError):
+                            edit("lamp", {"anti_replay": True})
+                    for name in ("master", "lamp"):
+                        edit(name, {"key_enabled": True, "anti_replay": full})
+                    act("master", "set_tx_id", {"tx_id": 3})
+                    restored = act("master", "reboot_node")["node"]
+                    self.assertEqual(restored["tx_id"], 3)
+                    out = act("master", "shutter_fire")
+                    self.assertEqual(out["nodes"][1]["flash_count"], 1)
+                    self.assertEqual({f["anti_replay"] for f in out["frames"]}, {full})
+                    accepted = [f for f in out["frames"] if f["deliveries"][0]["status"] == "accepted"]
+                    self.assertEqual([f["plaintext_hex"] for f in accepted],
+                                     ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"])
+                    if full:
+                        self.assertEqual(len(out["frames"]), 4)
+                        self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
+                    for name in ("master", "lamp"):
+                        edit(name, {"key_enabled": False})
+                    out = act("master", "shutter_fire")
+                    self.assertFalse(any(f["anti_replay"] for f in out["frames"]))
+                    self.assertEqual(out["nodes"][1]["flash_count"], 2)
+                    self.assertEqual(out["node"]["tx_id"], 3)
+                finally:
+                    self.studio.close()
+
+    def test_dial_and_build_change_reach_one_once(self):
+        for tx in sorted(catalog.TRIGGERS):
+            with self.subTest(master=tx):
+                try:
+                    self.controller(tx, group="A")
+                    self.add("lamp", "ad200proii_mask", group="A")
+                    self.assertEqual(self.shoot()["power"], "1/8")
+                    self.studio.update_node_config("master", {"shoot_mode": "ONE"})
+                    act = self.studio.node_action
+                    for direction, power in (("power_down", "1/16"), ("power_up", "1/8")):
+                        dial = act("master", direction, {"step": 10})
+                        self.assertFalse(dial["frames"])
+                        self.assertEqual(dial["node"]["power"], power)
+                        self.assertFalse(act("master", "shutter_fire", {"ready": False})["frames"])
+                        self.assertEqual(self.shoot()["power"], power)
+                        self.assertEqual([f["payload_hex"] for f in act("master", "shutter_fire")["frames"]],
+                                         ["D5190000"])
+                    if tx in catalog.X3 | catalog.X3_PRO:
+                        self.shoot("set_group_power", group="A", power="1/1024")
+                        self.studio.update_node_config("master", {"options": {"min_power": "stock"}})
+                        with self.assertRaises(SimError):
+                            act("master", "set_power_bounds", {"min_power": "1/1024"})
+                        self.assertEqual(self.shoot()["power"], "1/512")
+                        self.assertEqual([f["payload_hex"] for f in act("master", "shutter_fire")["frames"]],
+                                         ["D5190000"])
+                finally:
+                    self.studio.close()
+
+    def test_rejected_edits_preserve_state(self):
+        before = self.controller("x3s", group="A")
+        for action, params in (("set_group_mode", {"group": "A", "mode": "bad"}),
+                               ("set_sync_mode", {"sync_mode": "bad"}),
+                               ("toggle_led_flash_mode", {"enabled": "false"}),
+                               ("set_multi_params", {"times": 11, "hz": "bad"})):
+            with self.assertRaises(SimError):
+                self.studio.node_action("master", action, params)
+            after = self.studio.update_node_config("master", {})["node"]
+            for key in ("mode", "sync_mode", "multi_times", "multi_hz", "groups_state",
+                        "led_flash_mode", "tx_count"):
+                self.assertEqual(before[key], after[key], (action, key))
+
+    def test_local_release_and_status_panel(self):
+        for did in sorted(catalog.LAMPS):
+            with self.subTest(device=did):
+                self.add("lamp", did, mode="M", power="1/8")
+                act = self.studio.node_action
+                adjusted = act("lamp", "power_down", {"step": 10})
+                self.assertFalse(adjusted["frames"])
+                self.assertEqual(adjusted["node"]["power"], "1/16")
+                for change, count in (({}, 1), ({"protected": True}, 1),
+                                      ({"protected": False, "head_ready": False}, 1),
+                                      ({"head_ready": True}, 2)):
+                    self.studio.update_node_config("lamp", change)
+                    out = act("lamp", "test_flash")
+                    self.assertFalse(out["frames"])
+                    self.assertEqual(out["node"]["flash_count"], count)
+                    screen, _ = self.studio.node_screen("lamp")
+                    status = screen["status_panel"]
+                    self.assertEqual((status["power"], status["flash_count"]), ("1/16", count))
+                self.studio.remove_node("lamp")
+
+    def test_contact_on_bus_and_detached_x5(self):
+        count = 0
+        for tx in sorted(catalog.TX):
+            parts = target_identity.identify(devices.load(tx).DEVICE)["components"] if tx in catalog.X5 else [None]
+            for part in parts:
+                with self.subTest(master=tx, component=part and part["id"]):
+                    try:
+                        self.controller(tx, shoot_mode="ONE", single_contact=True)
+                        self.add("lamp", "ad200proii_mask", group="A")
+                        act = self.studio.node_action
+                        if part:
+                            count += 1
+                            act("master", "x5_connect", {"sha256": part["sha256"]})
+                            self.assertFalse(act("master", "contact_fire")["frames"])
+                            self.assertFalse(act("master", "x5_sync", {"interrupt": "before_ack"})["frames"])
+                            self.assertFalse(act("master", "contact_fire")["frames"])
+                            self.assertTrue(act("master", "x5_sync")["action_result"]["dock"]["confirmed"])
+                        else:
+                            self.shoot("sync_all_groups")
+                        out = act("master", "contact_fire", {"closed": True})
+                        self.assertEqual([f["payload_hex"] for f in out["frames"]], ["D5090000"])
+                        self.assertEqual((out["nodes"][1]["power"], out["nodes"][1]["flash_count"]), ("1/8", 1))
+                        for held in (True, False):
+                            self.assertFalse(act("master", "contact_fire", {"closed": held})["frames"])
+                        if part:
+                            act("master", "x5_detach")
+                            act("master", "x5_reboot")
+                            out = act("master", "x5_fire", {"closed": True})
+                            self.assertEqual(out["action_result"]["source"], "detached_center")
+                            self.assertEqual(out["frames"][-1]["payload_hex"], "D509")
+                            self.assertFalse(act("master", "x5_fire", {"closed": True})["frames"])
+                        else:
+                            out = act("master", "contact_fire", {"closed": True})
+                        self.assertEqual(out["nodes"][1]["flash_count"], 2)
+                    finally:
+                        self.studio.close()
+        self.assertEqual(count, 21)
+
+    def test_zoom_projection_on_bus(self):
+        for rx in sorted(catalog.RX | catalog.MANUAL):
+            self.add(rx, rx, group="A")
+        for tx in sorted(catalog.TX):
+            with self.subTest(master=tx):
+                master = self.controller(tx)
+                self.assertEqual("set_zoom" in master["supported_actions"], tx in ZOOM)
+                act = self.studio.node_action
+                try:
+                    if tx not in ZOOM:
+                        with self.assertRaises(SimError):
+                            act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
+                        continue
+                    self.assertFalse(act("master", "set_zoom", {"group": "B", "zoom_mm": 24})["frames"])
+                    out = act("master", "set_zoom", {"group": "A", "zoom_mm": 105})
+                    frame, = out["frames"]
+                    self.assertEqual(frame["payload_hex"], "A90AB269")
+                    self.assertEqual(len(frame["deliveries"]), len(catalog.RX | catalog.MANUAL))
+                    for delivery in frame["deliveries"]:
+                        rx = delivery["device_id"]
+                        expected = catalog.zoom_target(rx, 105)
+                        self.assertEqual(delivery["effect"], "none" if expected is None else "zoom", rx)
+                        self.assertEqual(delivery["detail"]["target_byte"], expected, rx)
+                        self.assertIsNone(delivery["detail"]["actual_mm"], rx)
+                    self.assertFalse(any(n["flash_count"] for n in out["nodes"]))
+                finally:
+                    self.studio.remove_node("master")
+
     def test_every_manual_pair(self):
         # Leave all receivers running while the controller changes. Each
         # controller swaps the enabled group, so stale OFF state is observable.
@@ -146,6 +317,129 @@ class Workflows(unittest.TestCase):
                         else:
                             self.assertEqual(lamp["mode"], "OFF")
             self.studio.remove_node("master")
+
+    def test_every_linear_pair(self):
+        # Leave each lamp on the same bus across controller changes. Check
+        # delivery, measurement selection, conversion and the next release.
+        receivers = sorted(catalog.RX)
+        for rx in receivers:
+            self.add(rx, rx, group="A")
+        for i, tx in enumerate(sorted(catalog.TX)):
+            self.controller(tx, ttl_protocol="linear", selected_groups=["A"],
+                            groups_state={"A": {"mode": "TTL"}})
+            for j, (event, params, source, value) in enumerate((
+                ("shutter_fire", {"meter_ev": {"A": -2}}, "E5", 176),
+                ("hss_fire", {"e5": {"A": 152}, "b9": {"A": 67}}, "E5", 152),
+                ("shutter_fire", {"e5": {"A": 160}}, "E5", 160),
+                ("shutter_fire", {}, None, None),
+            )):
+                if j == 3:
+                    converted = self.studio.node_action("master", "tcm_convert")
+                    self.assertEqual([f["payload_hex"] for f in converted["frames"]],
+                                     ["A90AB101", "A90ABC28"], tx)
+                    self.assertFalse(self.studio.node_action("master", "tcm_convert")["frames"], tx)
+                    self.studio.update_node_config("master", {"shoot_mode": "ONE"})
+                out = self.studio.node_action("master", event, params)
+                last = out["frames"][-1]
+                self.assertEqual(last["payload_hex"], "D5190000")
+                self.assertEqual({d["node_id"] for d in last["deliveries"] if d["effect"] == "flash"},
+                                 set(receivers), (tx, event))
+                nodes = {n["node_id"]: n for n in out["nodes"]}
+                for rx in receivers:
+                    lamp = nodes[rx]
+                    context = (tx, rx, event, params)
+                    self.assertEqual(lamp["flash_count"], i * 4 + j + 1, context)
+                    sample = lamp["last_measurement"]
+                    if source:
+                        self.assertEqual(lamp["mode"], "TTL", context)
+                        self.assertIsNotNone(sample, context)
+                        self.assertEqual((sample["source"], sample["value"], sample["applied_fec"]),
+                                         (source, value, 0), context)
+                    else:
+                        self.assertIsNone(sample, context)
+                        self.assertEqual((lamp["mode"], lamp["power"]), ("M", "1/16"), context)
+            self.studio.remove_node("master")
+
+    def test_live_group_controls_and_recovery(self):
+        for tx in sorted(catalog.TX):
+            with self.subTest(master=tx):
+                try:
+                    master = self.controller(tx)
+                    self.add("lamp", "ad200proii_mask", group="A")
+                    self.assertIn("set_group_power", master["supported_actions"])
+                    self.assertEqual(self.shoot()["flash_count"], 1)
+                    self.shoot("set_group_mode", group="A", mode="OFF")
+                    self.assertEqual(self.shoot()["flash_count"], 1)
+                    self.studio.update_node_config("master", {"shoot_mode": "ONE"})
+                    for event, params, mode, power, count in (
+                        ("set_group_power", {"power": "1/32"}, "M", "1/32", 2),
+                        ("set_group_mode", {"mode": "OFF"}, "OFF", "1/32", 2),
+                        ("set_group_mode", {"mode": "M"}, "M", "1/32", 3),
+                        ("all_power_step", {"step": 10}, "M", "1/16", 4),
+                        ("set_group_mode", {"mode": "OFF"}, "OFF", "1/16", 4),
+                        ("set_group_ev", {"ev": 1}, "TTL", "1/16", 5),
+                        ("set_group_mode", {"mode": "M"}, "M", "1/16", 6),
+                    ):
+                        out = self.studio.node_action("master", event, {"group": "A", **params})
+                        if tx in catalog.DUAL:
+                            self.assertEqual(out["node"]["power"], master["power"])
+                        if event == "all_power_step":
+                            self.assertEqual(out["action_result"]["updated_groups"], ["A"])
+                        lamp = self.shoot(**({"meter_ev": {"A": -2}} if mode == "TTL" else {}))
+                        self.assertEqual((lamp["mode"], lamp["power"], lamp["flash_count"]),
+                                         (mode, power, count), event)
+                    if tx in catalog.DUAL:
+                        self.studio.update_node_config("master", {"wireless_mode": "RX"})
+                        for action in ("set_group_mode", "set_group_power", "all_power_step", "sync_all_groups"):
+                            with self.assertRaises(SimError):
+                                self.studio.node_action("master", action, {"group": "A"})
+                finally:
+                    self.studio.close()
+
+    def test_remote_light_control(self):
+        for tx in sorted(catalog.MODELING_REMOTE):
+            with self.subTest(master=tx):
+                try:
+                    master = self.controller(tx)
+                    self.assertIn("led_control", master["supported_actions"])
+                    self.add("lamp", "ad200proii_mask", group="A")
+                    other = self.add("other", "ad300proii", group="B")
+                    lamp = self.shoot("led_control", group="A", on=True, dim=45, cct=3800)
+                    self.assertEqual((lamp["modeling_lamp"], lamp["led_live_dim"], lamp["led_cct"]),
+                                     (True, 45, 3800))
+                    lamp = self.shoot("led_control", group="A", flash_mode=True)
+                    self.assertEqual((lamp["led_flash_mode"], lamp["led_live_dim"]), (True, 0))
+                    lamp = self.shoot()
+                    self.assertEqual((lamp["led_pulse_count"], lamp["led_live_dim"]), (1, 0))
+                    lamp = self.shoot("led_control", group="A", flash_mode=False)
+                    self.assertEqual((lamp["led_flash_mode"], lamp["led_live_dim"]), (False, 45))
+                    lamp = self.shoot("led_control", group="A", on=False)
+                    self.assertEqual((lamp["modeling_lamp"], lamp["led_live_dim"]), (False, 0))
+                    after = self.studio.update_node_config("other", {})["node"]
+                    for field in ("modeling_lamp", "led_flash_mode", "led_pulse_count", "led_dim", "led_cct"):
+                        self.assertEqual(after[field], other[field], field)
+                finally:
+                    self.studio.close()
+
+    def test_lighting_keeps_distinct_levels(self):
+        self.controller("x3pros", groups_state={g: {"mode": "M"} for g in "AB"})
+        self.add("lamp", "ad200proii_mask", group="A")
+        self.add("second", "ad300proii", group="B")
+        self.shoot("led_control", group="A", flash_mode=True, dim=23)
+        self.shoot("led_control", group="B", flash_mode=True, dim=57)
+        self.shoot("led_control", group="ALL", cct=3800)
+        first = self.studio.node_action("master", "shutter_fire")
+        self.assertEqual([(n["led_last_restore_dim"], n["led_pulse_count"]) for n in first["nodes"][1:]],
+                         [(23, 1), (57, 1)])
+        self.shoot("led_control", group="B", flash_mode=False)
+        # A flash-mode level is deferred until the shutter.
+        delayed = self.studio.node_action("master", "led_control", {"group": "A", "dim": 80})
+        self.assertFalse(delayed["frames"])
+        second = self.studio.node_action("master", "shutter_fire")
+        self.assertEqual([(n["led_live_dim"], n["led_last_restore_dim"], n["led_pulse_count"])
+                          for n in second["nodes"][1:]], [(0, 80, 2), (57, 57, 1)])
+        self.shoot("led_control", group="A", on=False)
+        self.assertEqual(self.shoot()["led_pulse_count"], 2)
 
     def test_receive_preference(self):
         self.add("master", "it30pros", wireless_mode="TX", shoot_mode="ALL", ttl_protocol="linear",
