@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_compliance as audit
 import firmware_release as cli
-from firmware import archive, build, rebuild, regression
+from firmware import archive, build, call_sites, rebuild, regression
 from firmware.catalog import render_catalog
 
 
@@ -44,6 +44,20 @@ def manifest(version, *rows):
         "targets": list(rows),
         "count": len(rows),
     }
+
+
+class CallSites(unittest.TestCase):
+    def test_moved_call_returns(self):
+        for avr, original, broken, fixed in (
+            (False, "004600f000f87047", "00f000f800f87047", "00f000f800bf7047"),
+            (True, "00000e9401000895", "000000d001000895", "000000d000000895"),
+        ):
+            with self.subTest(avr=avr):
+                data = bytes.fromhex(original)
+                with self.assertRaisesRegex(ValueError, "offset 0x4"):
+                    call_sites.check(data, bytes.fromhex(broken), avr=avr)
+                call_sites.check(data, bytes.fromhex(fixed), avr=avr)
+                call_sites.check(data, data, avr=avr)
 
 
 class TestArchive(unittest.TestCase):
