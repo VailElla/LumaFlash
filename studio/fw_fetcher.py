@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""studio/fw_fetcher.py — Godox官方固件自动拉取与 SHA-256 校验安装引擎。
+"""studio/fw_fetcher.py — 设备固件自动拉取与 SHA-256 校验安装引擎。
 
 纯 Python 3.11 标准库实现（零外部 pip 依赖）：
-  - 读取 studio/official_sources.json 中的 122 台设备官方下载源；
+  - 使用 122 个官网来源，另有三款 G3 通过公开分享获取；
   - 单设备粒度互斥锁，避免并发请求重复下载同一设备固件；
   - 支持直接二进制（.bin/.dfu/.fri）、.zip（含嵌套 zip 与 CP437/GB18030 文件名解码）、
     .rar（自动探测系统 tar.exe / 7z / UnRAR / WinRAR）以及官网实时页面抓取兜底；
@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib
 import html
+import http.cookiejar
+import http.client
 import io
 import json
 import os
@@ -58,6 +60,49 @@ MAX_NESTED_DEPTH = 4
 _CRAWL_CACHE_TTL = 120.0
 _CRAWL_MAX_PAGES = 12
 _CRAWL_MAX_CANDIDATES = 6
+
+# Public, read-only file links. Keep community sources separate from the vendor
+# catalog. The trusted SHA-256 always comes from the built-in device registry.
+_PUBLIC_INPUTS = {
+    "ad100proii": (357004, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQDlFm3nFOOUS7lA_ntTyzDuAdbZvvbMZ2-3pO0ZE9WLt_Q?download=1"),
+    "ad600bm_g3": (53100, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQBJxhFcw5AuQLZddbWi5WiKAbaF7MA0XatjuQ6bZi_-C4c?download=1"),
+    "v860iin_g3": (80736, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQC8isC3w1IxQJDHVprZLKXRAcoQ6NEBak78fFF2w0hOLl8?download=1"),
+}
+
+
+def has_public_input(device_id: str) -> bool:
+    return device_id in _PUBLIC_INPUTS
+
+
+class _ShareRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        dest = urllib.parse.urlsplit(newurl)
+        if dest.scheme != "https" or dest.netloc.lower() not in (
+                "onedrive.live.com", "my.microsoftpersonalcontent.com"):
+            raise ValueError("OneDrive 下载地址异常")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_public_input(device_id: str, digest: str, size: int, *, timeout: float = 15.0) -> bytes:
+    """Fetch one registered input in a fresh anonymous context, without touching the user's files."""
+    entry = _PUBLIC_INPUTS.get(device_id)
+    if not entry or size != entry[0] or digest != dev_registry.load(device_id).DEVICE["sha256"]:
+        raise ValueError("公开下载源与登记的硬件版本不符，请核对型号。")
+    # The short link sets temporary cookies for its HTTPS redirects. Never
+    # import browser state, reuse or persist cookies, or log redirected URLs.
+    opener = urllib.request.build_opener(
+        _ShareRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    try:
+        with opener.open(entry[1], timeout=timeout) as response:
+            if response.status != 200 or response.length not in (None, size):
+                raise ValueError("下载长度不符")
+            data = response.read(size + 1)
+    except (OSError, ValueError, http.client.HTTPException):
+        raise ValueError("OneDrive 公开分享暂时无法下载，请检查网络后重试，或选择匹配的本机文件。") from None
+    if len(data) != size or _sha256_hex(data) != digest:
+        raise ValueError("OneDrive 文件的长度或 SHA-256 与登记版本不符，已停止准备。")
+    return data
+
 
 _FALLBACK_META = {
     "ad100": {"kind": "flash", "model": "AD100 Pro", "firmware_version": "V9.1.2"},
@@ -220,7 +265,8 @@ def _build_device_status(device_id: str, mod, src_entry: dict | None) -> dict:
 
     urls = [u for u in ((src_entry or {}).get("urls") or []) if isinstance(u, str) and u.strip()]
     page_url = (src_entry or {}).get("page_url") or ""
-    fetchable = bool(expected_sha and len(expected_sha) == 64 and abs_path and (urls or page_url))
+    shared = has_public_input(device_id)
+    fetchable = bool(expected_sha and len(expected_sha) == 64 and abs_path and (urls or page_url or shared))
     version = meta["version"] or (src_entry or {}).get("version", "")
 
     return {
@@ -237,6 +283,7 @@ def _build_device_status(device_id: str, mod, src_entry: dict | None) -> dict:
         "present": present,
         "matches": matches,
         "fetchable": fetchable,
+        "shared_input": shared,
         "official_url": urls[0] if urls else None,
         "alt_urls": urls[1:] if len(urls) > 1 else [],
         "page_url": page_url or None,
@@ -273,6 +320,8 @@ def get_firmware_status() -> dict:
 
 def get_source_info(device_id: str) -> dict:
     """快速查询单台设备的 fetchable 与 official_url 元信息。"""
+    if has_public_input(device_id):
+        return {"fetchable": True, "official_url": None, "shared_input": True}
     sources = _load_sources()
     entry = sources.get(device_id)
     if not entry:
@@ -947,7 +996,7 @@ def fetch_one(
     crawl_fallback: bool = True,
     timeout: float = 30.0,
 ) -> dict:
-    """单设备官方固件拉取：校验本地 -> 尝试官方直链 -> 实时页面抓取兜底 -> SHA-256 原子落盘。"""
+    """优先校验本机文件，再按设备选择单一公开分享或官网来源，校验后原子落盘。"""
     mod = _load_device(device_id)
     if mod is None:
         raise ValueError("未知设备: %s" % device_id)
@@ -988,6 +1037,16 @@ def fetch_one(
                     }
             except OSError:
                 pass
+
+        if has_public_input(device_id):
+            try:
+                payload = download_public_input(device_id, expected_sha, _PUBLIC_INPUTS[device_id][0],
+                                                timeout=timeout)
+                atomic_write_firmware(dst_path, payload, expected_sha)
+            except (ValueError, OSError) as exc:
+                return {"ok": False, "device": device_id, "status": "failed", "error": str(exc)}
+            return {"ok": True, "device": device_id, "status": "downloaded",
+                    "source": "onedrive", "path": rel_dst, "sha256": expected_sha, "size": len(payload)}
 
         urls = [u for u in ((src_entry or {}).get("urls") or []) if isinstance(u, str) and u.strip()]
         tried_urls: set[str] = set()
@@ -1066,7 +1125,7 @@ def fetch_devices(
     max_workers: int = 6,
     timeout: float = 30.0,
 ) -> dict:
-    """并发批量拉取多台设备的官方固件（支持 'missing' / 'all' / 设备 ID 列表）。"""
+    """并发拉取设备固件（支持 'missing' / 'all' / 设备 ID 列表）。"""
     all_ids = _device_ids()
     known_set = set(all_ids)
 

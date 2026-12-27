@@ -13,7 +13,8 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+import urllib.request
+from unittest.mock import MagicMock, patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +136,108 @@ class GuideHttp(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "不符"):
                 guide._automatic_input(row, spec)
         self.post("prepare", dict(id="it32", mode="auto", data=encoded(raw)), 400)
+
+    def test_public_files_are_bound_to_three_exact_revisions(self):
+        import fw_fetcher
+
+        expected = {"ad100proii": 357004, "ad600bm_g3": 53100, "v860iin_g3": 80736}
+        self.assertEqual({k for k, r in guide.models().items() if r["shared_input"]}, set(expected))
+        self.assertFalse(expected.keys() & fw_fetcher.get_sources().keys())
+        self.assertEqual(len({url for _, url in fw_fetcher._PUBLIC_INPUTS.values()}), 3)
+        for name, size in expected.items():
+            with self.subTest(name=name):
+                length, url = fw_fetcher._PUBLIC_INPUTS[name]
+                self.assertEqual(length, size)
+                self.assertTrue(url.startswith("https://1drv.ms/u/") and url.endswith("?download=1"))
+                self.assertIsNone(fw_fetcher.get_source_info(name)["official_url"])
+                self.assertTrue(fw_fetcher.get_source_info(name)["fetchable"])
+                with patch("urllib.request.build_opener", side_effect=AssertionError("no request")):
+                    with self.assertRaises(ValueError):
+                        fw_fetcher.download_public_input(name, "0" * 64, size)
+                    with self.assertRaises(ValueError):
+                        fw_fetcher.download_public_input(name, guide.devices.load(name).DEVICE["sha256"], size + 1)
+        for name in ("ad100", "ad600m", "v860iin"):
+            self.assertFalse(fw_fetcher.has_public_input(name))
+            with self.assertRaises(ValueError):
+                fw_fetcher.download_public_input(name, "0" * 64, 128)
+
+    def test_public_share_transport_and_verified_cache(self):
+        import fw_fetcher
+
+        name = "ad600bm_g3"
+        root = guide.cache_dir()
+        row = guide.target(name)
+        size, url = fw_fetcher._PUBLIC_INPUTS[name]
+        raw = b"x" * size
+        digest = local_patch.sha(raw)
+        spec = dict(base_kind="device", base_sha256=digest, base_size=size)
+        response = MagicMock(status=200, length=size)
+        response.read.return_value = raw
+        with patch.object(fw_fetcher, "REPO", str(root)), patch.dict(guide.devices.load(name).DEVICE,
+                sha256=digest), patch("urllib.request.build_opener") as build:
+            build.return_value.open.return_value.__enter__.return_value = response
+            self.assertEqual(guide._automatic_input(row, spec), (raw, False))
+            build.return_value.open.assert_called_once_with(url, timeout=15.0)
+            response.read.assert_called_once_with(size + 1)
+            self.assertEqual(guide._automatic_input(row, spec), (raw, True))
+            self.assertEqual(build.call_count, 1)
+            cache = root / "inputs" / digest
+            cache.write_bytes(bytes(size))
+            self.assertEqual(guide._automatic_input(row, spec), (raw, False))
+            self.assertEqual(cache.read_bytes(), raw)
+            self.assertIsNot(build.call_args_list[0].args[1].cookiejar, build.call_args_list[1].args[1].cookiejar)
+            result = fw_fetcher.fetch_one(name)
+            self.assertEqual(result["source"], "onedrive")
+            self.assertNotIn("url", result)
+            self.assertEqual((root / result["path"]).read_bytes(), raw)
+            self.assertEqual(fw_fetcher.fetch_one(name)["status"], "already_ready")
+            self.assertEqual(build.call_count, 3)
+            response.read.return_value = bytes(size)
+            self.assertEqual(fw_fetcher.fetch_one(name, force=True)["status"], "failed")
+            self.assertEqual((root / result["path"]).read_bytes(), raw)
+
+    def test_public_share_failures_do_not_fall_through_or_poison_the_cache(self):
+        import fw_fetcher
+
+        name = "v860iin_g3"
+        root = guide.cache_dir()
+        row = guide.target(name)
+        size, _ = fw_fetcher._PUBLIC_INPUTS[name]
+        digest = guide.devices.load(name).DEVICE["sha256"]
+        spec = dict(base_kind="device", base_sha256=digest, base_size=size)
+        with patch.object(fw_fetcher, "REPO", str(root)), patch.object(
+                fw_fetcher, "_download_to_temp", side_effect=AssertionError("wrong source")), patch(
+                "urllib.request.build_opener") as build:
+            for status, length, body in ((200, None, b"<html>login</html>"), (200, size, bytes(size)),
+                                         (200, size, bytes(size - 1)), (200, None, bytes(size + 1)),
+                                         (200, size + 1, b""), (403, size, b"")):
+                with self.subTest(status=status, length=length, actual=len(body)):
+                    response = MagicMock(status=status, length=length)
+                    response.read.return_value = body
+                    build.return_value.open.return_value.__enter__.return_value = response
+                    with self.assertRaisesRegex(ValueError, "OneDrive"):
+                        guide._automatic_input(row, spec)
+                    if length == size + 1 or status != 200:
+                        response.read.assert_not_called()
+                    self.assertFalse((root / "inputs" / digest).exists())
+            build.return_value.open.side_effect = OSError("private redirect details")
+            error = fw_fetcher.fetch_one(name)
+            self.assertFalse(error["ok"])
+            self.assertIn("OneDrive", error["error"])
+            self.assertNotIn("private redirect", str(error))
+            self.assertFalse((root / "inputs" / digest).exists())
+
+    def test_public_share_rejects_unexpected_redirects(self):
+        import fw_fetcher
+
+        handler = fw_fetcher._ShareRedirect()
+        req = urllib.request.Request("https://1drv.ms/u/example")
+        for url in ("http://onedrive.live.com/other", "https://onedrive.live.com.example.com/file",
+                    "https://example.com/", "https://x@onedrive.live.com/", "https://onedrive.live.com:81/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                handler.redirect_request(req, None, 302, "", {}, url)
+        valid = "https://onedrive.live.com/file"
+        self.assertEqual(handler.redirect_request(req, None, 302, "", {}, valid).full_url, valid)
 
     def test_n_shoe_revisions_are_exact_and_mount_bound(self):
         import fw_fetcher

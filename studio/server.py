@@ -283,7 +283,8 @@ def _device_rows() -> list[dict]:
         src_entry = sources.get(device_id) or {}
         src_urls = [u for u in (src_entry.get("urls") or []) if isinstance(u, str) and u.strip()]
         src_page = src_entry.get("page_url") or ""
-        fetchable = bool(expected and len(str(expected)) == 64 and abs_path and (src_urls or src_page))
+        shared = fw_fetcher.has_public_input(device_id)
+        fetchable = bool(expected and len(str(expected)) == 64 and abs_path and (src_urls or src_page or shared))
         official_url = src_urls[0] if src_urls else None
         base = info.get("base")
         container_builtin = bool(info.get("container_builtin"))
@@ -304,6 +305,7 @@ def _device_rows() -> list[dict]:
                 **info["firmware"],
                 "path": _rel(abs_path),
                 "fetchable": fetchable,
+                "shared_input": shared,
                 "official_url": official_url,
             },
             # 原版文件即 G3 V2.0 容器（如 X2T-C）：输出已内嵌容器，不再二次打包
@@ -2241,7 +2243,7 @@ def main(argv=None) -> int:
     missing = [r for r in devices if not r["firmware"]["matches"]]
     if missing:
         print("-" * 62)
-        print("  待补齐固件 (%d 台，可在网页一键拉取官方固件):" % len(missing))
+        print("  待补齐固件 (%d 台，可在网页一键拉取设备固件):" % len(missing))
         for row in missing[:10]:
             state = "缺失" if not row["firmware"]["present"] else "sha256 不匹配"
             print("  - %-12s %-26s %s" % (row["id"], row["name"], state))

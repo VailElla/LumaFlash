@@ -9,7 +9,7 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.8) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## 打开后怎么用
 
@@ -21,7 +21,7 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 ## 选择固件
 
-桌面版先选型号，再选卡口和板型，点 **一键准备固件**。程序先查本机，再从官网或基线作者发布页下载并校验。干净环境实测 122/125 个目标通过。AD100 Pro II、AD600BM 新板、V860II-N 新板暂无匹配公开源。请勿用相近版本代替。以下为手动方式。
+桌面版先选型号，再选卡口和板型，点 **一键准备固件**。125 个硬件版本均有下载来源。程序先查本机，缺少时只下载所选版本，核对长度和 SHA-256 后再使用。AD100 Pro II RF433 V1.07、AD600BM G3 新板 V1.3 和 V860II-N G3 新板 V2.0 从 OneDrive 公开分享获取，无需登录。其他版本使用设备官网或指定基线作者的发布页。请勿用相近版本代替。以下为手动方式。
 
 1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
 2. 在[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)下载变更文件。按提示选择您有权使用的匹配底包或基线。客户端在本机合成固件，核对 SHA-256 后缓存结果。
