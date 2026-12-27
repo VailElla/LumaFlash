@@ -176,6 +176,7 @@ SPEC = ProIIStudioSpec(
         mtask_gate_va=0x08016F1E,
         mtask_gate_orig=bytes.fromhex('b8f80080b8f1000f4bd1bcf1010f02d1b9f1010f45d0'),
         mtask_poff_va=0x08016FC0,
+        mtask_off_calls=(0x08016FC0, 0x080170C8),
         mtask_cont_va=0x08016F34,
         mtask_is_bm=False,
         mtask_prop_va=0x0801704C,
