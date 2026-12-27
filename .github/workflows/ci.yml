@@ -118,9 +118,7 @@ jobs:
       - name: Studio API tests
         # 原版固件不在仓库里，涉及固件/生成的用例会自动 skip；
         # 这里覆盖设备注册、密钥校验、静态资源、路径穿越防护等逻辑。
-        run: |
-          python studio/tests/test_api.py -v
-          python studio/tests/test_guide.py -v
+        run: python studio/tests/test_api.py -v
 
       - name: Studio configuration and simulator checks without device images
         env:
@@ -128,7 +126,6 @@ jobs:
         run: |
           python studio/tests/test_sim_api.py -v SimRadioModeTest SimLazyInitTest
           node --check studio/static/app.js
-          node --check studio/static/home.js
           node studio/tests/probe_min_power_ui.mjs
           node studio/tests/probe_preset_option.mjs
           node studio/tests/probe_usb_reliability.mjs

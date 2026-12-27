@@ -6,6 +6,8 @@ and send at most one snapshot per 20 ms from the existing main-loop sender.
 No writes to the radio, no changes to the Bluetooth module, no downlink.
 """
 
+import hashlib
+
 # TouchGFX Model::setGroupParam(this, group, field, value), all five builds.
 # The installer checks the overwritten PUSH/MOV before applying the branch.
 SETTERS = {
@@ -23,6 +25,38 @@ CURSOR = PENDING + 2          # next group, round-robin
 SEQ = CURSOR + 1              # wraps independently of B8/B9/BA
 EPOCH = SEQ + 1               # u32 link generation
 END = EPOCH + 4
+USART2 = 0x40004400
+UART_STATE = 0x88
+READY, BUSY_TX = 0x20, 0x21
+ISR, TDR = 0x1C, 0x28
+FRAME_LEN = 12
+TX_MS = 3
+
+
+def tick_address(spec):
+    # All five transmitters call the same millisecond clock at HAL + 0x2c.
+    return spec.hal_uart_transmit - 0x5D3C
+
+
+def uart_init(spec):
+    return tick_address(spec) - 0x290
+
+
+def validate_uart(data, spec, base):
+    """Pin the byte path, handle offsets, flag tests and clock before use."""
+    start = spec.hal_uart_transmit - base
+    tick = tick_address(spec) - base
+    init = uart_init(spec) - base
+    # Pin the native 115200, 8-bit setup as well as its handle and peripheral.
+    setup = hashlib.sha256(data[init:init + 0x2C]).hexdigest()
+    pair = spec.huart2.to_bytes(4, "little") + USART2.to_bytes(4, "little")
+    digest = hashlib.sha256(data[start:start + 0x94]).hexdigest()
+    if (digest != "2fc04858beae43ff62f5a56250fdcc29dd871c5f783eb986695fc2ce1c5fa831"
+            or setup != "d2435ced5ce13754ff6b2dae40a82f1ec2fea360358a57b353dd03d3e8fb1172"
+            or data[init + 0x98:init + 0xA0] != pair
+            or data[tick:tick + 6] != bytes.fromhex("014b18687047")
+            or data[tick + 8:tick + 12] != (spec.huart2 + 0x94).to_bytes(4, "little")):
+        raise ValueError(f"{spec.ver_id}: unrecognized UART byte path or clock")
 
 
 def flush(a, base, zero, tmp):
@@ -189,6 +223,7 @@ def emit(a, spec, *, ram, magic, enabled, ticks, tx):
     a.ldr_w(0, 4, EPOCH)
     a.cmp_reg(0, 8)
     a.bne_w("panel_done")
+    a.label("panel_claimed")
     a.movs(0, CMD)
     a.movs(1, 8)
     a.bl("Send_Uart_Frame")
@@ -199,3 +234,100 @@ def emit(a, spec, *, ram, magic, enabled, ticks, tx):
     a.pop_w(0x81F0)
     a.label("panel_idle")
     a.bx_lr()
+    _emit_transmit(a, spec)
+
+
+def _emit_transmit(a, spec):
+    """Commit each BE byte with the generation check, never mask a UART wait.
+
+    The ordinary blocking HAL has no cancellation point between checking the
+    epoch and writing the checksum. Keep it unchanged for all other traffic.
+    r4 = engine, r5 = frame, r8 = claimed epoch. Byte 11 holds the running CRC.
+    """
+    a.align(4)
+    a.label("Panel_Transmit")
+    a.push_w(0x4FF8)  # r3..r11, lr
+    a.mov32(6, spec.huart2)
+    a.mov32(11, USART2)
+    a.mask_irqs(0)
+    a.cmp_imm(0, 0)  # A masked caller cannot safely wait for the clock.
+    a.bne_w("panel_tx_refuse")
+    a.ldr(1, 6)
+    a.cmp_reg(1, 11)
+    a.bne_w("panel_tx_refuse")
+    a.ldr(1, 6, 8)  # eight data bits
+    a.cmp_imm(1, 0)
+    a.bne_w("panel_tx_refuse")
+    a.ldr_w(1, 6, UART_STATE)
+    a.cmp_imm(1, READY)
+    a.bne_w("panel_tx_refuse")
+    a.movs(1, BUSY_TX)
+    a.str_w(1, 6, UART_STATE)
+    a.restore_irqs(0)
+    a.movs(7, 0)
+    a.strb(7, 5, FRAME_LEN - 1)
+    a.movw(10, 16384)  # also terminate if the millisecond clock stalls
+    a.bl(tick_address(spec))
+    a.mov(9, 0)
+    a.label("panel_tx_poll")
+    a.bl(tick_address(spec))
+    a.mov(1, 9)
+    a.subs_reg(0, 0, 1)
+    a.cmp_imm(0, TX_MS)
+    a.bcs_w("panel_tx_release")
+    a.mov(0, 10)
+    a.subs_imm8(0, 1)
+    a.beq_w("panel_tx_release")
+    a.mov(10, 0)
+    a.ldr_w(1, 11, ISR)
+    a.cmp_imm(7, FRAME_LEN)
+    a.beq_w("panel_tx_wait_complete")
+    a.tst_imm8(1, 0x80)  # TXE
+    a.beq_w("panel_tx_poll")
+    a.ldrb_reg(2, 5, 7)
+    a.label("panel_tx_ready")
+    a.mask_irqs(0)
+    a.ldr_w(1, 4, EPOCH)
+    a.cmp_reg(1, 8)
+    a.beq_w("panel_tx_commit")
+    # A reset before the first byte emits nothing. If a prefix has already
+    # left the MCU, finish the header, blank the remaining payload and send
+    # a deliberately invalid CRC. A later F0 must not complete a stale frame.
+    a.cmp_imm(7, 0)
+    a.beq_w("panel_tx_cancel")
+    a.cmp_imm(7, 3)
+    a.bcc_w("panel_tx_commit")
+    a.cmp_imm(7, FRAME_LEN - 1)
+    a.beq_w("panel_tx_poison")
+    a.movs(2, 0)
+    a.b_w("panel_tx_commit")
+    a.label("panel_tx_poison")
+    a.movs(1, 1)
+    a.eors(2, 1)
+    a.label("panel_tx_commit")
+    a.str_w(2, 11, TDR)
+    a.restore_irqs(0)
+    a.label("panel_tx_after_byte")
+    a.adds_imm8(7, 1)
+    a.cmp_imm(7, FRAME_LEN)
+    a.beq_w("panel_tx_poll")
+    a.label("panel_tx_crc")
+    a.ldrb(3, 5, FRAME_LEN - 1)
+    a.eors(3, 2)
+    a.mov32(1, spec.crc8_table)
+    a.ldrb_reg(3, 1, 3)
+    a.strb(3, 5, FRAME_LEN - 1)
+    a.b_w("panel_tx_poll")
+    a.label("panel_tx_wait_complete")
+    a.tst_imm8(1, 0x40)  # TC
+    a.beq_w("panel_tx_poll")
+    a.b_w("panel_tx_release")
+    a.label("panel_tx_cancel")
+    a.restore_irqs(0)
+    a.label("panel_tx_release")
+    a.movs(1, READY)
+    a.str_w(1, 6, UART_STATE)
+    a.pop_w(0x8FF8)
+    a.label("panel_tx_refuse")
+    a.restore_irqs(0)
+    a.pop_w(0x8FF8)

@@ -1750,6 +1750,8 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb(2, 5, 0)                     # [0] = 0xF0
     a.strb(0, 5, 1)                     # [1] = cmd
     a.strb(1, 5, 2)                     # [2] = len
+    a.cmp_imm(0, panel.CMD)
+    a.beq_w("su_panel")
     # 计算 CRC-8/MAXIM-DOW over tx_buf[0 .. len+2]
     a.adds_imm3(6, 1, 3)                # r6 = 3 + len (CRC 输入字节数)
     a.mov32(7, spec.crc8_table)         # r7 = 原版 256B CRC8 表
@@ -1763,23 +1765,18 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_reg(2, 6)
     a.bcc_w("su_crc_loop")
     a.strb_reg(0, 5, 6)                 # tx_buf[3 + len] = crc
-    # Keep the existing telemetry sequence separate from panel changes.
-    a.ldrb(0, 5, 1)
-    a.cmp_imm(0, panel.CMD)
-    a.beq_w("su_panel")
     a.ldrb_w(0, 4, OFF_TX_SEQ)
     a.adds_imm3(0, 0, 1)
     a.uxtb(0, 0)
     a.strb_w(0, 4, OFF_TX_SEQ)
     a.movs(3, 100)
-    a.b_w("su_transmit")
-    a.label("su_panel")
-    a.movs(3, 3)                       # bound panel-only waits below one tick
-    a.label("su_transmit")
     a.mov32(0, spec.huart2)
     a.mov(1, 5)
     a.adds_imm3(2, 6, 1)                # total_len = len + 4
     a.bl(spec.hal_uart_transmit)
+    a.pop(0xE0, pc=True)
+    a.label("su_panel")
+    a.bl("Panel_Transmit")
     a.pop(0xE0, pc=True)
 
     a.align(4, pad_byte=0xBF)
@@ -2980,6 +2977,7 @@ def apply_led_prog(data: bytes, ver_id: str) -> Tuple[bytes, Dict]:
         raise ValueError("%s 注入安全区 0x%08X..0x%08X 非全 0xFF（是否已打过本补丁或镜像受损？）"
                          % (vid, INJ_BASE, FREE_CHECK_END - 1))
 
+    panel.validate_uart(data, spec, FLASH_BASE)
     patches, syms = build_patch_plan(spec)
     buf = bytearray(data)
     patch_log = []

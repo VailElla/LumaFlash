@@ -1,10 +1,15 @@
-"""Replay actual X3 Pro editing paths up to (but not through) the UART HAL."""
+"""Replay X3 Pro editing and reset interrupts down to emulated UART writes."""
 from __future__ import annotations
 
 import unittest
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PRIMASK
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+from unicorn.arm_const import (
+    UC_ARM_REG_CPSR, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK,
+    UC_ARM_REG_R0, UC_ARM_REG_R3, UC_ARM_REG_SP,
+)
 
 from verify_x3pro_cct import Screen, SCREENS
+from verify_x3pro_led_prog import UC_SENTINEL, UC_STACK_TOP
 from verify_x3pro_split_program import Engine, lp, uart
 from verify_hss import _original
 from devices import load
@@ -42,17 +47,106 @@ class Decoder(unittest.TestCase):
 class Board(Engine):
     def __init__(self, spec, image):
         self.raw = []
-        self.timeouts = []
+        self.wire = bytearray()
+        self.rejected = []
         super().__init__(spec, image)
         self.labels["set"] = SCREENS[spec.ver_id][6]
-        self.screen = Screen(image, False, spec, cpu=self.cpu)
+        self.screen = Screen(image, False, spec, cpu=self.cpu) if image is not None else None
+        self.cpu.mem_map(lp.panel.USART2 & ~4095, 4096)
+        if image is None:
+            # Public CI has no device images. Provide only a clock and handle.
+            self.cpu.mem_write(lp.panel.tick_address(spec), b"\x00\x20\x70\x47")  # return 0
+            self.word(spec.huart2, lp.panel.USART2)
+        else:
+            # Execute the actual initialization up to its first HAL call.
+            init = lp.panel.uart_init(spec)
+            saved = self.cpu.context_save()
+            self.cpu.emu_start(init | 1, init + 0x2C, count=40)
+            assert self.cpu.reg_read(UC_ARM_REG_PC) == init + 0x2C
+            self.cpu.context_restore(saved)
+            assert self.word(spec.huart2) == lp.panel.USART2
+            assert self.word(spec.huart2 + 4) == 115200 and self.word(spec.huart2 + 8) == 0
+        self.state = spec.huart2 + lp.panel.UART_STATE
+        self.word(self.state, lp.panel.READY)
+        self.status = lp.panel.USART2 + lp.panel.ISR
+        self.word(self.status, 0xC0)  # TXE + TC
+        tdr = lp.panel.USART2 + lp.panel.TDR
+        self.cpu.hook_add(UC_HOOK_MEM_WRITE, self.store, begin=tdr, end=tdr)
+
+    def word(self, address, value=None):
+        if value is not None:
+            self.cpu.mem_write(address, value.to_bytes(4, "little"))
+        return int.from_bytes(self.cpu.mem_read(address, 4), "little")
+
+    def store(self, cpu, access, addr, size, value, _):
+        assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 1 and size == 4
+        assert self.word(self.state) == lp.panel.BUSY_TX
+        self.wire.append(value)
+        if len(self.wire) % 12 == 0:
+            packet = bytes(self.wire[-12:])
+            try:
+                frame = uart.decode_frame(packet)
+            except ValueError:
+                self.rejected.append(packet)
+            else:
+                self.raw.append(packet)
+                self.out.append(frame)
 
     def io(self, cpu, pc, *args):
         if pc == self.spec.hal_uart_transmit:
-            ptr, size, timeout = (cpu.reg_read(UC_ARM_REG_R0 + i) for i in (1, 2, 3))
-            self.raw.append(bytes(cpu.mem_read(ptr, size)))
-            self.timeouts.append(timeout)
+            ptr, size = (cpu.reg_read(UC_ARM_REG_R0 + i) for i in (1, 2))
+            packet = bytes(cpu.mem_read(ptr, size))
+            assert not (packet[:2] == b"\xf0\xbe" and len(packet) > 2)
+            self.raw.append(packet)
         super().io(cpu, pc, *args)
+
+    def arm_edit(self):
+        self.initial(0)
+        self.edit(0, 4, 0x85)
+        self.tick(2)
+        assert self.read(lp.panel.PENDING, 2) == b"\1\0"
+
+    def interrupt(self, label, skip=0):
+        """Request a real C1 interrupt, respecting any short PRIMASK window."""
+        u = self.cpu
+        u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP)
+        u.reg_write(UC_ARM_REG_LR, UC_SENTINEL | 1)
+        u.reg_write(UC_ARM_REG_CPSR, 0x01000000)
+
+        def stop_at(start, name, count):
+            addr = self.labels[name]
+
+            def visit(cpu, *args):
+                nonlocal count
+                if count == 0:
+                    cpu.emu_stop()
+                count -= 1
+
+            hook = u.hook_add(UC_HOOK_CODE, visit, begin=addr, end=addr)
+            try:
+                u.emu_start(start | 1, UC_SENTINEL, count=30000)
+            finally:
+                u.hook_del(hook)
+            assert u.reg_read(UC_ARM_REG_PC) == addr, name
+
+        stop_at(self.labels["Hook_Main5msTick"], label, skip)
+        if label == "panel_tx_commit":
+            assert u.reg_read(UC_ARM_REG_PRIMASK) == 1
+            stop_at(u.reg_read(UC_ARM_REG_PC), "panel_tx_after_byte", 0)
+        assert u.reg_read(UC_ARM_REG_PRIMASK) == 0
+        saved = u.context_save()
+        before = len(self.wire)
+        u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP - 0x400)
+        u.reg_write(UC_ARM_REG_R3, 0xC1)
+        u.emu_start(self.labels["Hook_BLE_Dispatch"] | 1, self.spec.ble_handle_c1, count=1000)
+        assert u.reg_read(UC_ARM_REG_PC) == self.spec.ble_handle_c1
+        assert self.read(lp.panel.EPOCH, 4) == b"\1\0\0\0" and len(self.wire) == before
+        u.context_restore(saved)
+        u.emu_start(u.reg_read(UC_ARM_REG_PC) | 1, UC_SENTINEL, count=30000)
+        assert u.reg_read(UC_ARM_REG_PC) == UC_SENTINEL
+        assert u.reg_read(UC_ARM_REG_SP) == UC_STACK_TOP
+        assert u.reg_read(UC_ARM_REG_PRIMASK) == 0
+        return before
 
     def initial(self, group):
         self.cpu.mem_write(self.spec.g_groups + group * 10, bytes(
@@ -73,6 +167,32 @@ class Board(Engine):
         self.edit(0, 4, 5)
         self.tick(4)
         return [raw.hex().upper() for raw in self.raw]
+
+
+class GeneratedSender(unittest.TestCase):
+    def test_reset_after_claim_without_private_images(self):
+        for spec in lp.SPECS.values():
+            for site, byte in (("panel_claimed", 0), ("su_panel", 0),
+                               ("panel_tx_ready", 0), ("panel_tx_crc", 7),
+                               ("panel_tx_commit", 8), ("panel_tx_ready", 11)):
+                with self.subTest(variant=spec.ver_id, site=site, byte=byte):
+                    b = Board(spec, None)
+
+                    def enqueue(power):
+                        b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SLOTS, bytes((power << 7 | 5, 46, 1, 0)))
+                        b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.PENDING, b"\1\0")
+
+                    enqueue(1)
+                    b.tick(2)
+                    written = b.interrupt(site, byte)
+                    self.assertFalse(b.out or b.raw or b.rf)
+                    self.assertEqual(len(b.wire), 12 if written else 0)
+                    self.assertEqual(len(b.rejected), int(bool(written)))
+                    self.assertEqual(b.word(b.state), lp.panel.READY)
+                    enqueue(0)
+                    b.tick(4)
+                    self.assertEqual(len(b.out), 1)
+                    self.assertEqual(uart.decode_ext_payload(b.out[0]).power, 0)
 
 
 class Panel:
@@ -108,7 +228,8 @@ class Panel:
         cct, dim = map(uart.decode_ext_payload, b.out)
         self.assertEqual((cct.gid, cct.power, cct.dim, cct.cct_100k, cct.changed), (10, 1, 40, 43, 4))
         self.assertEqual((dim.gid, dim.power, dim.dim, dim.cct_100k, dim.changed), (10, 1, 52, 42, 2))
-        self.assertEqual(b.timeouts, [3, 3])
+        self.assertEqual(len(b.wire), 24)
+        self.assertEqual(b.word(b.state), lp.panel.READY)
         self.assertEqual(b.read(lp.OFF_TX_SEQ), b"\0")
 
     def test_wire_samples(self):
@@ -188,6 +309,85 @@ class Panel:
         self.assertEqual([f.encode() for f in replies], [b"\xf0\xbe"])
         self.assertIsNone(uart.decode_ext_payload(replies[0]))
         self.assertEqual(b.read(lp.panel.PENDING, 2), b"\0\0")
+
+    def test_reset_while_sending_and_recovery(self):
+        # The first site is exactly the old race after the last epoch check.
+        cuts = [(name, 0, 0) for name in (
+            "panel_claimed", "Send_Uart_Frame", "su_panel", "Panel_Transmit", "panel_tx_poll")]
+        cuts += [("panel_tx_ready", i, i) for i in range(12)]
+        cuts += [("panel_tx_crc", i, i + 1) for i in range(11)]
+        cuts += [("panel_tx_commit", i, i + 1) for i in range(11)]
+        for label, skip, written in cuts:
+            with self.subTest(point=label, byte=skip):
+                b = Board(self.spec, self.image)
+                b.arm_edit()
+                self.assertEqual(b.interrupt(label, skip), written)
+                self.assertFalse(b.raw or b.out or b.rf)
+                self.assertEqual(b.word(b.state), lp.panel.READY)
+                self.assertEqual(b.read(lp.panel.PENDING, 2), b"\0\0")
+                if written:
+                    self.assertEqual(len(b.wire), 12)
+                    self.assertEqual(b.rejected, [bytes(b.wire)])
+                    self.assertEqual(b.wire[:3], b"\xf0\xbe\x08")
+                    start = max(3, written)
+                    self.assertEqual(b.wire[start:11], bytes(11 - start))
+                    self.assertEqual(b.wire[-1], lp.crc8_maxim(b.wire[:11]) ^ 1)
+                else:
+                    self.assertFalse(b.wire)
+                b.tick(4)
+                self.assertFalse(b.out)
+                b.edit(0, 4, 5)
+                b.tick(4)
+                self.assertEqual(len(b.out), 1)
+                self.assertEqual(uart.decode_ext_payload(b.out[0]).power, 0)
+
+    def test_uart_busy_timeout_and_mask(self):
+        for case in ("busy", "other", "width", "masked", "timeout", "tc", "paused"):
+            with self.subTest(case=case):
+                b = Board(self.spec, self.image)
+                b.arm_edit()
+                u = b.cpu
+                if case == "busy":
+                    b.word(b.state, 0x22)
+                elif case == "other":
+                    b.word(self.spec.huart2, 0)
+                elif case == "width":
+                    b.word(self.spec.huart2 + 8, 0x1000)
+                elif case == "masked":
+                    u.reg_write(UC_ARM_REG_PRIMASK, 1)
+                else:
+                    b.word(b.status, 0x80 if case == "tc" else 0)
+                    clock = lp.panel.tick_address(self.spec)
+                    tick = b.word(clock + 8)
+                    b.word(tick, 0xFFFFFFFE)
+
+                    def elapsed(cpu, *_):
+                        assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 0
+                        if case != "paused" and (case != "tc" or len(b.wire) == 12):
+                            b.word(tick, (b.word(tick) + 1) & 0xFFFFFFFF)
+
+                    hook = u.hook_add(UC_HOOK_CODE, elapsed, begin=clock, end=clock)
+                if case == "paused":
+                    u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP)
+                    u.reg_write(UC_ARM_REG_LR, UC_SENTINEL | 1)
+                    u.reg_write(UC_ARM_REG_CPSR, 0x01000000)
+                    u.emu_start(b.labels["Hook_Main5msTick"] | 1, UC_SENTINEL, count=500000)
+                    self.assertEqual(u.reg_read(UC_ARM_REG_PC), UC_SENTINEL)
+                else:
+                    b.tick()
+                if case in ("timeout", "tc", "paused"):
+                    u.hook_del(hook)
+                self.assertEqual(len(b.wire), 12 if case == "tc" else 0)
+                self.assertEqual(b.word(b.state), 0x22 if case == "busy" else lp.panel.READY)
+                self.assertEqual(u.reg_read(UC_ARM_REG_PRIMASK), int(case == "masked"))
+
+    def test_refuse_unknown_uart_layout(self):
+        for address in (self.spec.hal_uart_transmit + 0x62, lp.panel.tick_address(self.spec),
+                        lp.panel.tick_address(self.spec) + 8, lp.panel.uart_init(self.spec) + 0x9c):
+            data = bytearray(self.source)
+            data[address - lp.FLASH_BASE] ^= 1
+            with self.assertRaisesRegex(ValueError, "UART"):
+                lp.apply_led_prog(bytes(data), self.spec.ver_id)
 
 
 for _id, _s in lp.SPECS.items():
