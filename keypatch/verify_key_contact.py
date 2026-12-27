@@ -79,9 +79,11 @@ def x2trace(d, p):
         return [b[1] for b, *_ in unit.rx if b != b"\xd5\x21"]
 
     pin = int.from_bytes(u.mem_read(panel.PROFILE + 120, 4), "little")
-    multi = spec.x2t_state_base + int.from_bytes(
-        u.mem_read(panel.PROFILE + 124, 2), "little"
-    )
+    # The mode offset and the F/O repeat flag are separate profile bytes.
+    offset, repeat = u.mem_read(panel.PROFILE + 124, 2)
+    multi = spec.x2t_state_base + offset
+    assert multi == (spec.x2t_state_base + 33 if d == "x2tn" else spec.x2t_page2_addr + 1)
+    assert repeat == int(d in ("x2tf", "x2to"))
     for ptr, bad in (
         (pin, 4),
         (unit.cfg + 9, 1),
