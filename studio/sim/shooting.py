@@ -669,7 +669,18 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
                     wire.encode_prop_frame("ALL", wire.PROP_PREPARE, 1),
                     wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2),
                 ]
-            setup.extend(levels)
+            if kind == "main" and node.device_id == "it32_wz" and node.shoot_mode == "ALL":
+                # The digital shoe sends one lens report after the group
+                # refresh, between B3 and B4. Zero is transmitted too.
+                # The center contact and TEST do not use this hook.
+                prepare = wire.encode_prop_frame("ALL", wire.PROP_PREPARE, int(sync == "HSS"))
+                if not levels:
+                    levels = [prepare, wire.encode_prop_frame("ALL", wire.PROP_PREPARED, 2)]
+                setup.append(wire.encode_prop_frame("ALL", wire.PROP_ZOOM, node.zoom_mm))
+                at = levels.index(prepare) + 1
+                setup = [*levels[:at], *setup, *levels[at:]]
+            else:
+                setup.extend(levels)
             payload = wire.encode_short_frame(
                 wire.CMD_TEST_FIRE
                 if kind in ("test", "center")

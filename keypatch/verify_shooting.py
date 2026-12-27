@@ -578,9 +578,12 @@ class Shooting(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         n.configure({"shoot_mode": "APP"})
                 n.configure({"shoot_mode": "ALL"})
+                expected = ["a90ab101", "a90abc32", "a90bbcff", "d5190000"]
+                if d == "it32_wz":
+                    expected = ["a950b300", *expected[:-1], "a950b200", "a950b402", "d5190000"]
                 self.assertEqual(
                     frames(n, "shutter_fire"),
-                    ["a90ab101", "a90abc32", "a90bbcff", "d5190000"],
+                    expected,
                 )
                 n.configure({"shoot_mode": "ONE"})
                 with self.assertRaises(ValueError):

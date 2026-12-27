@@ -154,10 +154,12 @@ class Workflows(unittest.TestCase):
                     self.assertEqual(out["nodes"][1]["flash_count"], 1)
                     self.assertEqual({f["anti_replay"] for f in out["frames"]}, {full})
                     accepted = [f for f in out["frames"] if f["deliveries"][0]["status"] == "accepted"]
-                    self.assertEqual([f["plaintext_hex"] for f in accepted],
-                                     ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"])
+                    expected = ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"]
+                    if tx == "it32_wz":
+                        expected = ["A950B300", *expected[:-1], "A950B200", "A950B402", "D5190000"]
+                    self.assertEqual([f["plaintext_hex"] for f in accepted], expected)
                     if full:
-                        self.assertEqual(len(out["frames"]), 4)
+                        self.assertEqual(len(out["frames"]), len(expected))
                         self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
                     for name in ("master", "lamp"):
                         edit(name, {"key_enabled": False})
