@@ -41,6 +41,13 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 
+internal fun FlashSession.invalidatePairing(): Boolean {
+    if (firmware == null || importing || active != null) return false
+    beginImport() // Clears the previous confirmation and invalidates any open write review.
+    finishImport(null)
+    return true
+}
+
 /**
  * LumaFlash 刷写器（Android USB-C OTG G1 / G2 / G3 三代合一防变砖刷固件工具）。
  */
@@ -353,6 +360,28 @@ class MainActivity : AppCompatActivity() {
         onlineButton = makeButton("正在获取固件清单…", COLOR_ACCENT).apply {
             setOnClickListener { chooseOnline() }
         }
+        pairingPreset = android.widget.Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("联网下载 · 默认配置", "联网下载 · 自定义 KEY"))
+        }
+        customKey = EditText(this).apply {
+            hint = "4 位十六进制配对 KEY"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            visibility = View.GONE
+        }
+        customKey.doAfterTextChanged { pairingChanged() }
+        pairingPreset.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val visibility = if (position == 1) View.VISIBLE else View.GONE
+                if (customKey.visibility != visibility) pairingChanged()
+                customKey.visibility = visibility
+                if (position != 1) customKey.text.clear()
+            }
+        }
+        fwCard.addView(pairingPreset)
+        fwCard.addView(customKey)
         fwCard.addView(onlineButton)
         sourceButton = makeButton("更换下载地址", COLOR_CARD, COLOR_ACCENT).apply {
             setOnClickListener {
@@ -549,7 +578,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmWrite() {
         val file = session.firmware ?: return
         val device = session.device ?: return
-        if (showingPractice || swDryRun.isChecked) return
+        if (showingPractice || swDryRun.isChecked || reportedMismatch()) return
         val review = session.reviewWrite(permitted(device)) ?: return
         val dialog = AlertDialog.Builder(this)
             .setTitle(review.title)
@@ -766,6 +795,8 @@ class MainActivity : AppCompatActivity() {
 
     private val network = Executors.newSingleThreadExecutor()
     private val online by lazy { OnlineFirmware(cacheDir) }
+    private lateinit var pairingPreset: android.widget.Spinner
+    private lateinit var customKey: EditText
     private lateinit var onlineButton: Button
     private lateinit var sourceButton: Button
     private var entries = emptyList<OnlineFirmware.Entry>()
@@ -797,22 +828,52 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun pairingChanged() {
+        if (!session.invalidatePairing()) return
+        importError = "配对 KEY 已更改，请重新选择固件。"
+        tvStage.text = importError
+        refreshUiState()
+    }
+
+    private fun reportedMismatch(): Boolean {
+        val fw = session.firmware ?: return false
+        val device = session.device ?: return false
+        return fw.target != null && device.g3V2 &&
+            (!fw.g3IsV2Container || !FirmwareProbe.g3DeviceIdMatchesFirmware(device.g3DeviceId, fw))
+    }
+
     private fun chooseOnline() {
         if (entries.isEmpty()) {
             if (!refreshing) refreshCatalog()
             return
         }
+        val keyText = when (pairingPreset.selectedItemPosition) {
+            0 -> Pairing.PUBLIC
+            else -> customKey.text.toString().trim()
+        }
+        val pairingKey = runCatching { Pairing.validate(keyText) }.getOrElse {
+            tvStage.text = it.message
+            return
+        }
         val options = entries.associateBy { it.target.id }
+        val device = session.device.takeUnless { swDryRun.isChecked }
+        val recommended = recommendedBoards(entries, device)
+        val ordered = options.keys.sortedBy { it !in recommended }
+        fun label(id: String): String {
+            val prefix = if (id in recommended) "自动优选建议 · " else ""
+            return prefix + options.getValue(id).target.choiceLabel()
+        }
         session.beginImport()
         refreshUiState()
-        chooseFirmware(options.keys.toList(), { options.getValue(it).target.choiceLabel() }, { query ->
+        chooseFirmware(ordered, ::label, { query ->
             val words = query.trim().split(Regex("""\s+"""))
-            options.keys.filter { id ->
+            ordered.filter { id ->
                 val row = options.getValue(id)
                 row.target.matchesChoice(words, row.filename)
             }
-        }, { key -> options.getValue(key).panel != null }) { key, panel ->
-            online.load(options.getValue(key), panel = panel)
+        }, { key -> options.getValue(key).let { it.panel != null || it.linked != null } },
+            showAdvice = recommended.isNotEmpty()) { key, panel ->
+            online.load(options.getValue(key), panel = panel, pairingKey = pairingKey)
         }
     }
 
@@ -825,7 +886,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun chooseFirmware(
         names: List<String>, label: (String) -> String, filter: (String) -> List<String>,
-        hasPanel: (String) -> Boolean, load: (String, Boolean) -> FirmwareProbe.FirmwareInfo
+        hasPanel: (String) -> Boolean, showAdvice: Boolean = false,
+        load: (String, Boolean) -> FirmwareProbe.FirmwareInfo
     ) {
         fun cancelSelection() {
             pendingArchive?.close()
@@ -865,6 +927,11 @@ class MainActivity : AppCompatActivity() {
         val list = ListView(this).apply { adapter = results }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            if (showAdvice) addView(TextView(this@MainActivity).apply {
+                setPadding(dp(16), dp(8), dp(16), 0)
+                text = "自动优选仅供参考，未识别实物板型。以设备上报和机身标记为准。" +
+                    "若刷后异常，请先核对板号，仅在确认匹配后换同型号、同卡口的另一版本重刷。"
+            })
             addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = dp(16); marginEnd = dp(16) })
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
@@ -958,11 +1025,14 @@ class MainActivity : AppCompatActivity() {
                     append("\n文件本身不含校验信息。请先核对来源及详细信息。")
                 if (fw.target?.panel == true)
                     append("\n联动试用版需用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
+                if (fw.target?.id == "x3pron") append("\n此版本会同时改写主控和热靴。")
             }
         }
 
         val attempt = session.active
-        val safety = session.safety(swDryRun.isChecked, hasPermission)
+        val safety = if (!swDryRun.isChecked && reportedMismatch())
+            FlashSession.Safety("设备上报型号或硬件版本与所选固件不符，请重新核对型号和卡口。", conflict = true)
+        else session.safety(swDryRun.isChecked, hasPermission)
         tvSafetyBanner.text = when {
             attempt?.detached == true -> "连接中断。请等待传输结束，重连后重新核对设备并完整刷写。"
             attempt?.stopped == true -> "正在停止传输，请稍候。"
@@ -987,6 +1057,8 @@ class MainActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (!busy && safety.manual) View.VISIBLE else View.GONE
         btnScanUsb.isEnabled = hasUsbHost && !busy && !swDryRun.isChecked
         btnPickFw.isEnabled = !busy
+        pairingPreset.isEnabled = !busy
+        customKey.isEnabled = !busy
         onlineButton.isEnabled = !busy && !refreshing
         sourceButton.isEnabled = !busy && !refreshing
         swVerify.isEnabled = !busy && fw?.protocol != "G3" && !swDryRun.isChecked
@@ -1004,6 +1076,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startFlashing() {
         val dryRun = swDryRun.isChecked
+        if (!dryRun && reportedMismatch()) return
         val verify = swVerify.isChecked
         val live = if (dryRun) null else connectedDevices().singleOrNull()
         val attempt = session.beginFlash(dryRun, live?.identity, permitted(live))

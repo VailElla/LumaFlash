@@ -9,23 +9,23 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
 
 ## 打开后怎么用
 
 [刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
 
-使用 X3 Pro 时，请先核对机身上的 C、S、N、F 或 O 标记。要试用常亮灯联动，在选定机身后点 **LumaSync 联动试用版**，再按提示提供匹配的本机文件。N 卡口用桌面向导一键准备或本机制作，默认保留热靴。安卓的 N 卡口更新包会同时修改热靴。普通版不发送联动操作。使用联动版时，请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待实测。
+X3 Pro 的五个卡口各有一个 **LumaSync 联动试用版**，可在对应版本的 `LumaSync联动` 子目录下载。普通版不发送联动操作。**X3 Pro N 两种下载版都会修改热靴**。如需保留热靴，请在桌面选择本机制作，关闭双芯片 TTL。蓝牙转发与灯具响应仍待实测。
 
 在桌面首页或 Android 应用选择 **模拟引闪**，无需连接设备即可练习分组、功率和频道。要更换设备固件，选择 **刷写固件**，按机身标记选版，准备文件后再连接设备。真机写入前会另行确认。
 
 ## 选择固件
 
-桌面版先选型号，再选卡口和板型，点 **一键准备固件**。125 个硬件版本均有下载来源。程序先查本机，缺少时只下载所选版本，核对长度和 SHA-256 后再使用。AD100 Pro II RF433 V1.07、AD600BM G3 新板 V1.3 和 V860II-N G3 新板 V2.0 从 OneDrive 公开分享获取，无需登录。其他版本使用设备官网或指定基线作者的发布页。请勿用相近版本代替。以下为手动方式。
+[完整固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本排列，共 40 个型号、125 个版本。每份成品对应的 `info.json` 记录硬件版本、文件大小、SHA-256 和源码提交。
 
-1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
-2. 在[桌面刷写器](flasher/ONLINE.md)或 [Android 应用](android_flasher/README.md)下载变更文件。按提示选择您有权使用的匹配底包或基线。客户端在本机合成固件，核对 SHA-256 后缓存结果。
-3. 离线使用请下载 `LumaFlash-<version>.zip` 和同名的 `.zip.sha256` 文件。核对整包摘要后再解压。包内的 `SHA256SUMS` 覆盖清单和 125 份变更文件。按[离线说明](docs/PUBLIC_RELEASE.md)可单独生成指定目标的固件。
+1. 新版桌面和 Android 客户端可直接下载完整增强固件。**默认配置**和手动下载均使用公开配对 KEY `D798`。选 **自定义 KEY** 时，输入四位十六进制值，客户端只在本机改写并重算校验。同组设备请保持一致。
+2. 手动下载可在网页点 **Download raw file**，或先解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-2026.12.28.1)。核对卡口、板型与 SHA-256，再选择对应的 `.bin`、`.dfu` 或 `.fri`。不能直接写入 ZIP。
+3. 已安装的旧版应用继续使用[兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/v2026.12.28.1)，仍需匹配的输入，配对值为 `6B21`。详见[发布说明](docs/PUBLIC_RELEASE.md)。
 
 > [写入前](DISCLAIMER.md)请核实机身上的硬件标记，尤其是 AD200 Pro 和 X2T。手动选版可以忽略型号警告。离线校验无法确认实机兼容性。
 
@@ -42,7 +42,7 @@ python studio/server.py --port 18780
 
 ## 从源码构建
 
-发布包不含底包或可直接写入的完整镜像。V100 系列的 5 个目标和普通版 iT32 需要另备指定基线。全量重建请按[构建指南](docs/FIRMWARE.md)准备工具链和输入文件。通用配置使用公开配对值 `6B21`，自定义配对值请用[命令行](keypatch/README.md)。
+公开仓库与附件不单独分发未修改的设备底包或外部基线。源码重建请按[构建指南](docs/FIRMWARE.md)准备工具链和输入文件。普通回归构建沿用 `6B21`，完整成品构建使用 `D798`。
 
 - [开发指南](docs/DEVELOPMENT.zh-CN.md) · [功能与预设](docs/FEATURES.md) · [触发与曝光](docs/SHOOT.md)
 - [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)

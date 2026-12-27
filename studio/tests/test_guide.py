@@ -411,6 +411,67 @@ class GuideHttp(unittest.TestCase):
             self.assertIn("设备已经变化", self.post("flash", choice, 400)["error"])
             start.assert_not_called()
 
+    def test_packaged_download_index_is_model_bound_and_offline(self):
+        row = guide.target("ad200")
+        body = dict(mode="file", id="ad200", filename=row["base"], data=encoded(sample()))
+        record = dict(pairing="D798", version="test", targets={"ad200": dict(
+            input_sha256=guide.devices.load("ad200").DEVICE["sha256"], size=len(sample()),
+            format=self.fw.format_id, sha256=self.fw.sha256)})
+        with tempfile.TemporaryDirectory() as root, patch.object(sys, "_MEIPASS", root, create=True), \
+                patch.object(online, "OnlineFirmware", side_effect=AssertionError("unexpected network")):
+            index = Path(root) / "studio/firmware_release.json"
+            index.parent.mkdir()
+            self.post("prepare", body, 400)
+            index.write_text(json.dumps(record))
+            result = self.post("prepare", body)
+            self.assertIn("D798", result["name"])
+            self.assertEqual(self.fw.sha256, result["digest"])
+            self.post("prepare", dict(body, id="ad200a"), 400)
+            self.post("prepare", dict(body, data=encoded(sample()[:-1] + b"x")), 400)
+            record["targets"]["ad200"]["input_sha256"] = "f" * 64
+            index.write_text(json.dumps(record))
+            self.post("prepare", body, 400)
+
+    def test_full_downloads_import_without_receipts(self):
+        # The native regression stage runs before packaging. Exercise the pinned
+        # registry there, then replay every actual file in the release workflow.
+        if not os.getenv("LUMAFLASH_FULL_TREE"):
+            from types import SimpleNamespace
+            from fw_official_feed import downloaded_label
+
+            record = json.loads((ROOT / "scripts/firmware/release.json").read_bytes())
+            self.assertEqual(record["targets"].keys(), guide.models().keys())
+            for target, item in record["targets"].items():
+                row = guide.target(target)
+                source = guide.devices.load(target).DEVICE["sha256"]
+                for field in (["sha256", "linked"] if row["panel"] else ["sha256"]):
+                    fw = SimpleNamespace(sha256=item[field], file_size=item["size"], format_id=item["format"])
+                    label = downloaded_label(row, fw, source)
+                    self.assertIsNotNone(label, target)
+                    self.assertEqual("LumaSync" in label, field == "linked")
+            return
+        tree = Path(os.environ["LUMAFLASH_FULL_TREE"])
+        doc = json.loads((tree / "manifest.json").read_bytes())
+        count = 0
+        with patch.object(guide, "pack_path", return_value=guide.cache_dir() / "absent.zip"), \
+                patch.object(online, "OnlineFirmware", side_effect=AssertionError("unexpected network")):
+            for row in doc["targets"]:
+                for img in (row, row.get("linked")):
+                    if not img:
+                        continue
+                    with self.subTest(target=row["id"], image=img["filename"]):
+                        raw = (tree / img["path"]).read_bytes()
+                        fw, label, _ = guide.prepare(dict(mode="file", id=row["id"], filename=img["filename"],
+                                                         data=encoded(raw)))
+                        self.assertEqual(fw.raw_bytes, raw)
+                        self.assertEqual(fw.sha256, img["sha256"])
+                        self.assertIn("D798", label)
+                        self.assertEqual("LumaSync" in label, img is not row)
+                        if row["id"] == "x3pron":
+                            self.assertIn("热靴改动", label)
+                        count += 1
+        self.assertEqual(count, 130)
+
     def test_reject_forged_files_and_web_origins(self):
         for mode, file in (("file", sample()), ("panel", sample()), ("local", sample())):
             self.post("prepare", dict(id="ad200", mode=mode, filename="AD200pro_V1.60.bin",
@@ -628,9 +689,9 @@ class GuideHttp(unittest.TestCase):
                 z.writestr("manifest.json", json.dumps(doc))
                 z.writestr("patches/x3pros.lfp", delta)
             def fetch(url, limit):
-                if url == online.DEFAULT_SOURCE:
+                if url == online.PATCH_SOURCE:
                     return json.dumps(doc).encode()
-                self.assertEqual(url, online.DEFAULT_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
+                self.assertEqual(url, online.PATCH_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
                 return backup.read_bytes()
             client = online.OnlineFirmware(cache, fetch)
             source = local_patch.X3_PRO_SOURCES["x3pros"]._replace(size=len(base), digest=local_patch.sha(base))
@@ -693,9 +754,9 @@ class GuideHttp(unittest.TestCase):
 
         def fetch(url, limit):
             urls.append(url)
-            if url == online.DEFAULT_SOURCE:
+            if url == online.PATCH_SOURCE:
                 return json.dumps(doc).encode()
-            self.assertEqual(url, online.DEFAULT_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
+            self.assertEqual(url, online.PATCH_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
             return data.getvalue()
 
         with tempfile.TemporaryDirectory() as cache:

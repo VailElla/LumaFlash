@@ -141,7 +141,7 @@ def _release_entry(doc, row):
             or entry.get("input_version") != row["version"]
             or entry.get("mount", "") != row["mount"]):
         raise ValueError("更新包没有对应的硬件版本。请核对型号或使用匹配的完整文件。")
-    if entry.get("patch", {}).get("base_kind") == "device":
+    if (entry.get("patch") or {}).get("base_kind") == "device":
         if entry["patch"]["base_sha256"] != devices.load(row["id"]).DEVICE["sha256"]:
             raise ValueError("更新包对应另一版固件。请更新应用后再试。")
     return entry
@@ -163,7 +163,7 @@ def _offline(row, source, *, panel=False):
 
 def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
-    catalog = client.catalog(online.DEFAULT_SOURCE)
+    catalog = client.catalog(online.PATCH_SOURCE)
     entry = _release_entry(catalog, row)
     if panel and "lumasync" not in entry:
         raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")
@@ -287,6 +287,10 @@ def _existing(row, source, filename):
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
         return fw, "设备原版"
+    import fw_official_feed
+    label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"])
+    if label:
+        return fw, label
     if row["id"] == "x3pron":
         for ttl, outputs in ((False, _N_OUTPUTS), (True, _N_TTL_OUTPUTS)):
             for standard, linked in outputs.values():
@@ -386,6 +390,9 @@ def _automatic_input(row, spec):
 
 
 def prepare(body):
+    if body.get("mode") == "full":
+        import fw_official_feed
+        return fw_official_feed.prepare(body)
     row = target(body.get("id"))
     mode = body.get("mode")
     ttl = body.get("nativeTtl", False)
@@ -439,7 +446,7 @@ def prepare(body):
     fw.flash_segments(fw.protocol)
     if row["id"] == "x3pron" and mode in ("local", "panel"):
         label += _n_label(ttl)
-    if row["panel"] and label != "设备原版" and not label.startswith(_LABELS["panel"]):
+    if row["panel"] and label != "设备原版" and not label.startswith((_LABELS["panel"], "普通版 · ")):
         label = "普通版 · " + label
     if panel or mode in _LABELS:
         record = _receipt(row, fw.sha256)

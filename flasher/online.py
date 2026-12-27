@@ -18,7 +18,8 @@ from urllib.parse import urljoin, urlsplit
 from .firmware_probe import inspect_firmware
 from . import local_patch
 
-DEFAULT_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json"
+DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
+PATCH_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json"
 MIB = 1024 * 1024
 
 
@@ -72,6 +73,22 @@ def _save(path, data):
         temp.unlink(missing_ok=True)
 
 
+def _linked(row):
+    source = local_patch.X3_PRO_SOURCES.get(row["id"])
+    linked = row.get("linked")
+    if (not source or not isinstance(linked, dict) or "patch" in row or "lumasync" in row
+            or row.get("mount") != source.mount or row.get("model") != source.model
+            or row.get("input_version") != source.version or row.get("input_sha256") != source.digest
+            or row.get("generation") != "G3" or row.get("size") != source.size
+            or linked.get("size") != source.size or linked.get("sha256") == row["sha256"]
+            or not re.fullmatch("[a-f0-9]{64}", linked.get("sha256", ""))
+            or linked.get("filename") != row["filename"][:-4] + "_LumaSync.bin"
+            or not row["filename"].endswith(".bin") or _https(linked.get("url")) == row.get("url")):
+        raise ValueError("联动版与型号或卡口不符。")
+    return {**row, **{k: linked[k] for k in ("filename", "size", "sha256", "url")},
+            "pairing_plan": linked.get("pairing_plan")}
+
+
 def _parse(data):
     doc = json.loads(data.decode("utf-8"))
     if not isinstance(doc, dict) or doc.get("distribution") not in (None, local_patch.DISTRIBUTION):
@@ -100,6 +117,8 @@ def _parse(data):
             local_patch.validate(row)
         if "lumasync" in row:
             local_patch.panel_variant(row)
+        if "linked" in row:
+            _linked(row)
         ids.add(row["id"])
     return doc
 
@@ -129,12 +148,14 @@ class OnlineFirmware:
         else:
             _save(path, data)
         _save(self.preference, source.encode())
-        fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch")
+        fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch", "input_sha256", "board")
         targets = []
         for row in doc["targets"]:
             entry = {k: row.get(k) for k in fields}
             if "lumasync" in row:
                 entry["lumasync"] = {"sha256": row["lumasync"]["sha256"]}
+            if "linked" in row:
+                entry["linked"] = {"sha256": row["linked"]["sha256"]}
             targets.append(entry)
         return dict(source=source, version=doc["version"], offline=offline, targets=targets)
 
@@ -158,13 +179,16 @@ class OnlineFirmware:
         _save(file, data)
         return data
 
-    def load(self, source, target, digest, *, base=None, panel=False):
+    def load(self, source, target, digest, *, base=None, panel=False, pairing_key="D798"):
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
         row = next((r for r in doc["targets"] if r["id"] == target), None)
         inline = None
         if row and panel:
-            row, inline = local_patch.panel_variant(row)
+            if "linked" in row:
+                row = _linked(row)
+            else:
+                row, inline = local_patch.panel_variant(row)
         if not row or row["sha256"] != digest:
             raise ValueError("清单已更新，请刷新并重新选版")
         file = self.cache / (digest + ".fw")
@@ -196,4 +220,7 @@ class OnlineFirmware:
             raise ValueError("固件格式或协议错误 " + " ".join(fw.errors))
         if not cached:
             _save(file, data)
+        if pairing_key != "D798":
+            from .pairing import personalize
+            fw = personalize(fw, row.get("pairing_plan"), pairing_key)
         return fw

@@ -1,0 +1,156 @@
+name: Firmware images
+
+on:
+  pull_request:
+    paths: &inputs
+      - 'keypatch/**'
+      - 'devices/**'
+      - 'flasher/**'
+      - 'scripts/firmware/**'
+      - 'scripts/firmware*.py'
+      - 'scripts/*release.py'
+      - 'scripts/publish_firmware.py'
+      - 'tests/test_firmware_automation.py'
+      - 'studio/guide.py'
+      - 'studio/static/home.js'
+      - 'studio/fw_official_feed.py'
+      - 'studio/static/fw_official.js'
+      - 'studio/tests/probe_fw_official.mjs'
+      - 'studio/tests/test_guide.py'
+      - 'requirements*.txt'
+      - '.github/workflows/firmware.yml'
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+    inputs:
+      simulate:
+        description: 'Exercise a one-model change and print the version PR without pushing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rebuild:
+    # Never run untrusted fork code with the input reader or decryption key.
+    if: >-
+      github.repository == 'VailElla/LumaFlash' &&
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login == github.repository_owner ||
+         github.event.pull_request.user.login == 'github-actions[bot]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt cryptography
+      - run: python -m unittest discover -s tests -p test_firmware_automation.py -v
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.FIRMWARE_INPUT_REPOSITORY }}
+          ref: ${{ secrets.FIRMWARE_INPUT_REVISION }}
+          ssh-key: ${{ secrets.FIRMWARE_CACHE_READER }}
+          persist-credentials: false
+          path: .local/sealed
+      - name: Verify the encrypted cache against the registry
+        env:
+          FIRMWARE_CACHE_KEY: ${{ secrets.FIRMWARE_CACHE_KEY }}
+        run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc
+      - name: Rebuild and replay every target, including shared profiles
+        run: |
+          version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+          python scripts/firmware_snapshot.py "$version" --inputs "$RUNNER_TEMP/inputs" --output "$RUNNER_TEMP/snapshot"
+      - id: plan
+        name: Compare the release record and the published tree
+        env:
+          SIMULATE: ${{ inputs.simulate }}
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          fetch_ref() {
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth 1 origin "$1"
+          }
+          if [[ "$SIMULATE" == true ]]; then
+            baseline=(--simulate)
+          else
+            fetch_ref refs/heads/firmware
+            git show FETCH_HEAD:manifest.json > "$RUNNER_TEMP/published.json"
+            baseline=(--previous "$RUNNER_TEMP/published.json")
+            if [[ "$GITHUB_EVENT_NAME" == pull_request || ("$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main) ]]; then
+              git cat-file -e "$BASE_SHA^{commit}" || fetch_ref "$BASE_SHA"
+              baseline+=(--base "$BASE_SHA")
+            fi
+            if [[ "$SOURCE_BRANCH" == automation/firmware-* ]]; then
+              baseline+=(--version-pr)
+              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+                fetch_ref refs/heads/main
+                baseline+=(--base "$(git rev-parse FETCH_HEAD)")
+              fi
+            fi
+          fi
+          unset GH_TOKEN
+          python scripts/firmware_ci.py "$RUNNER_TEMP/snapshot/full" "${baseline[@]}" --output "$GITHUB_OUTPUT"
+          python scripts/publish_firmware.py "$RUNNER_TEMP/snapshot/full" --legacy "$RUNNER_TEMP/snapshot/legacy"
+      - name: Check offline imports and board selection against the built firmware
+        run: |
+          LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
+          node studio/tests/probe_fw_official.mjs
+      - name: Open a reviewed firmware version PR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.plan.outputs.action == 'propose'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          proposal="$RUNNER_TEMP/snapshot/proposal"
+          branch="automation/firmware-$GITHUB_SHA"
+          existing=$(git ls-remote origin "refs/heads/$branch")
+          if [[ -z "$existing" ]]; then
+            git switch -c "$branch"
+            cp "$proposal/release.json" scripts/firmware/release.json
+            git add scripts/firmware/release.json
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -F "$proposal/title"
+            git push origin "$branch"
+          else
+            git fetch --no-tags --depth 1 origin "refs/heads/$branch"
+            test "$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD)" = scripts/firmware/release.json
+            git show FETCH_HEAD:scripts/firmware/release.json | cmp - "$proposal/release.json"
+          fi
+          pr=$(gh pr list --base main --head "$branch" --state all --json state --jq '.[0].state')
+          if [[ -z "$pr" ]]; then
+            gh pr create --base main --head "$branch" --title "$(cat "$proposal/title")" --body-file "$proposal/body"
+          else
+            test "$pr" = OPEN
+          fi
+          # Explicit dispatch covers PRs created by the repository token.
+          gh workflow run ci.yml --ref "$branch"
+          gh workflow run compliance-check.yml --ref "$branch"
+          gh workflow run firmware.yml --ref "$branch" -f simulate=false
+      - name: Publish after the version PR merges
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          (steps.plan.outputs.action == 'publish' || steps.plan.outputs.action == 'resume')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          python scripts/publish_firmware.py "$RUNNER_TEMP/snapshot/full" --execute --legacy "$RUNNER_TEMP/snapshot/legacy"

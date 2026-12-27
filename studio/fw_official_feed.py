@@ -1,0 +1,65 @@
+"""Studio's ready-to-flash source. Legacy local and offline preparation stays separate."""
+import json
+from pathlib import Path
+import sys
+
+from flasher import online, pairing
+
+
+def _label(row, panel, version, default):
+    import guide
+
+    label = "LumaSync 联动试用版" if panel else "普通版"
+    label += " · " + version + (" · 默认配置 D798" if default else " · 自定义 KEY")
+    if row["id"] == "x3pron":
+        label += guide._n_label(True)
+    return label
+
+
+def downloaded_label(row, fw, input_digest):
+    """Only the app's own release record can identify a fresh offline download."""
+    root = getattr(sys, "_MEIPASS", None)
+    path = (Path(root) / "studio/firmware_release.json" if root else
+            Path(__file__).resolve().parents[1] / "scripts/firmware/release.json")
+    try:
+        record = json.loads(path.read_bytes())
+        target = record["targets"][row["id"]]
+        version = record["version"]
+        if (record["pairing"] != "D798" or not isinstance(version, str) or not version
+                or target["input_sha256"] != input_digest or target["format"] != fw.format_id
+                or target["size"] != fw.file_size):
+            return None
+        if fw.sha256 == target["sha256"]:
+            return _label(row, False, version, True)
+        if row["panel"] and fw.sha256 == target.get("linked"):
+            return _label(row, True, version, True)
+    except (OSError, ValueError, KeyError, TypeError):
+        # Missing records must not block separately verified legacy inputs.
+        return None
+    return None
+
+
+def prepare(body):
+    import guide
+
+    row = guide.target(body.get("id"))
+    panel = body.get("panel", False)
+    key = body.get("pairingKey", "D798")
+    pairing.parse(key)
+    if (type(panel) is not bool or (panel and not row["panel"]) or "data" in body or body.get("nativeTtl")):
+        raise ValueError("请选择对应的完整增强固件。")
+    client = online.OnlineFirmware(guide.cache_dir())
+    catalog = client.catalog(online.DEFAULT_SOURCE)
+    entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
+    if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
+            or entry["input_version"] != row["version"] or (panel and not entry.get("linked"))
+            or any(entry[k] != row[k] for k in ("mount", "board", "generation"))):
+        raise ValueError("完整固件与当前硬件版本不符。")
+    digest = (entry["linked"] if panel else entry)["sha256"]
+    fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key)
+    if fw.g3_is_v2_container != row["container"] or not fw.flash_segments(row["generation"]):
+        raise ValueError("固件与设备升级方式不匹配。")
+    receipt = guide._receipt(row, fw.sha256)
+    receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    online._save(receipt, b"panel" if panel else b"online")
+    return fw, _label(row, panel, catalog["version"], key.upper() == "D798"), catalog["offline"]
