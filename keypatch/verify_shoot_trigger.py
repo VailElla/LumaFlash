@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 import cm0_dfuse_native_ttl as compact
+import common
 from dfuse import unpack_dfu
 from families import shoot_trigger as shoot
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
@@ -203,8 +204,7 @@ class ShootTrigger(unittest.TestCase):
                 self.assertEqual(baseline, _glyphs(va, draw, ui + body, end))
 
     def test_shutter(self):
-        root = Path(__file__).resolve().parents[1]
-        if not any((root / load(d).DEVICE["image"]).is_file() for d in _PHASES):
+        if not any(Path(common.resolve_repo_path(load(d).DEVICE["image"])).is_file() for d in _PHASES):
             self.skipTest("no local trigger images")
         for d in _PHASES:
             with self.subTest(device=d):

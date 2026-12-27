@@ -2900,6 +2900,10 @@ def _rx_radio(f, dest, leave, opts):
 
 
 def _rx_edits(opts):
+    # D5 OFF during the 100-tick start delay must also reach the native
+    # timer clear. Skip saving the still-dark state on both radios.
+    yield 0x080150A8, bytes.fromhex("84d0"), bytes.fromhex("06d0")  # BEQ 150B8
+    yield 0x080157D8, bytes.fromhex("b0b1"), bytes.fromhex("30b1")  # CBZ r0,157E8
     key_row = bool(opts["key_menu14"])
     row = 13 + int(key_row)
     menu = {a: b for a, b, _ in build_menu14_patches()} if key_row else {}

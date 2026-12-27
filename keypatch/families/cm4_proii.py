@@ -2184,6 +2184,42 @@ _STUDIO_DISPLAY = {
 }
 
 
+# D5 ON starts a delayed modeling lamp. D5 OFF must cancel it even while
+# the lamp is still dark. Primary OFF, alternate OFF (CBZ), saved DIM
+# offset from the switch. Both handlers use the same timer.
+_LAMP_OFF = {
+    "ad300proii": (0x08017ADC, 0x0801845E, 5),
+    "ad400proii": (0x08018F62, 0x08019912, 5),
+    "ad600proii": (0x08018A0A, 0x08019382, 5),
+    "ad600bmii":  (0x08016F1C, 0x080178A2, 4),
+}
+
+
+def _lamp_off_edits(did):
+    primary, alternate, saved = _LAMP_OFF[did]
+    # Reuse the two literal slots from ON (at -14) and OFF (at +14).
+    # The switch in r1 is one byte past DIM. Addressing both DIM values
+    # from r1 makes room for the timer clear without moving any code.
+    aligned = primary % 4 == 0
+    old = bytes.fromhex("0878002888d01278012a00d13570234a10702348"
+                        + ("234a" if aligned else "244a") + "00781070")
+    new = struct.pack(
+        "<13H",
+        0x4825 if aligned else 0x4826, 0x7004,  # load timer; strb r4,[r0]
+        0x7808, 0xB150,  # ldrb r0,[r1]; cbz r0, existing return at +30
+        0x7812, 0x2A01, 0xD100, 0x7035,  # native indication on a lit lamp
+        0x4A22 if aligned else 0x4A23, 0x7010,  # retain mode
+        0x1E48, 0x7800, 0x7008 | (saved << 6),  # retain DIM
+    )
+    yield primary, old, new
+    # The alternate handler already clears the pending byte on a lit
+    # lamp. Branch there, bypassing the save when it is still dark.
+    if did == "ad400proii":
+        yield alternate, bytes.fromhex("70b1"), bytes.fromhex("68b1")
+    else:
+        yield alternate, bytes.fromhex("88b1"), bytes.fromhex("60b1")
+
+
 def _plan_proii_ext(
     spec: ProIIStudioSpec,
     key: int,
@@ -3865,6 +3901,8 @@ def _plan_proii_ext(
     # ==========================================================================
 
     # 1) 写入去重桩 + 各洞机器码
+    for site, old, new in _lamp_off_edits(spec.device_id):
+        patches.append((_off(site), old, new, "Cancel pending modeling start on master OFF"))
     for fn_va, bias in ext.dedup_fns[:-1]:
         stub = struct.pack("<H", 0x2000 | bias) + t32_bw(fn_va + 2, syms["shared_entry"])
         assert len(stub) == 6

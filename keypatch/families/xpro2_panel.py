@@ -108,6 +108,64 @@ SHUTTER = {
 }
 
 
+def _xpro2l_lamp(a, patches, spec):
+    """Qualify D6/D1 by the switch, as on the other five II revisions."""
+    from .trigger_cm0_m4 import _t_bl
+
+    # L compares three independent shadows, even while a group is OFF.
+    # D1 itself turns on several receivers.  Preserve the native row (r4),
+    # D3 shadow (r7), previous (r1) and pending (r2) at the comparison.
+    site = F + 0xF88E
+    patches.append((site, bytes.fromhex("914206d0"), _t_bl(site, a.pc()),
+                    "XPro II-L active lamp changes"))
+
+    def emit(key):
+        a.push(0x84)  # Keep the transmitted byte across a native A9 call.
+        a.mov(0, 4)
+        a.movs(1, key)
+        a.bl(spec.xpro_rf_a9_fn)
+        a.pop(0x84)
+        a.emit16(0x553A)  # strb r2, [r7, r4]
+
+    def read_mode():
+        a.adds_imm8(7, 16)
+        a.ldr_lit(0, spec.xpro_settings_base - 96)
+        a.ldrb_reg(2, 0, 4)
+
+    a.cmp_reg(1, 2)
+    a.bcc("beq", "steady_lamp")
+    emit(0xD3)
+    a.cmp_imm(2, 1)
+    a.bcc("bne", "next_lamp")
+    read_mode()
+    a.b("restore_mode")
+    a.label("steady_lamp")
+    a.cmp_imm(2, 1)
+    a.bcc("bne", "next_lamp")
+    read_mode()
+    a.ldrb_reg(1, 7, 4)
+    a.cmp_reg(1, 2)
+    a.bcc("bne", "restore_mode")
+    a.cmp_imm(2, 0)
+    a.bcc("bne", "next_lamp")
+    a.ldr_lit(3, F + 0xF8BF)  # Steady manual: native D1 comparison.
+    a.emit16(0x4718)  # bx r3
+    a.label("restore_mode")
+    emit(0xD6)
+    a.cmp_imm(2, 0)
+    a.bcc("bne", "next_lamp")
+    # Reassert the level on entering manual, even with an unchanged
+    # shadow. D6 in PROP and D3 OFF must never be followed by D1.
+    a.adds_imm8(7, 16)
+    a.ldr_lit(0, spec.xpro_settings_base - 80)
+    a.ldrb_reg(2, 0, 4)
+    a.ldr_lit(3, F + 0xF8CD)  # Native D1 send and shadow write.
+    a.emit16(0x4718)
+    a.label("next_lamp")
+    a.ldr_lit(3, F + 0xF8DB)
+    a.emit16(0x4718)
+
+
 def size(spec):
     if spec.base + spec.image_size > PROFILE or LIMIT > PAGES:
         raise ValueError("XPro II panel overlaps native flash")
@@ -369,6 +427,8 @@ def install(spec, patches, linear, floor, boost):
         a.label("ignore_pc4")
         a.bx_lr()
     bracket(a, patches, name, cfg + 7)
+    if name == "xpro2l":
+        _xpro2l_lamp(a, patches, spec)
     stubs = a.finish()[0]
     if HELPERS + len(stubs) > LIMIT - 20:
         raise ValueError("XPro II helper region full")
