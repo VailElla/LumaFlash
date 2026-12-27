@@ -224,8 +224,46 @@ class LowHSS(unittest.TestCase):
         # Other targets have their own end-to-end tests in verify_manual_gate
         # and verify_manual_release. This subset is the A09 follow-up.
         wanted = catalog.HSS_M - catalog.IT30 - {"ad200proii_mask", "it32_wz"}
-        self.assertEqual(len(wanted), 59)
-        self.assertEqual(LOW | HOTSHOE | SERIES | set(hss_cm0._STUDIO) | {"ad100proii"}, wanted)
+        self.assertEqual(len(wanted), 64)
+        self.assertEqual(LOW | HOTSHOE | SERIES | catalog.V100 | set(hss_cm0._STUDIO) | {"ad100proii"}, wanted)
+
+    def test_v100_group_lookup(self):
+        # Native lookup reads the selected group directly, including the
+        # byte written by BC 82. No register injection or copied power.
+        # Entry, index, period and compare offsets from the board images.
+        boards = {
+            "v100c": (0x0800EF30, 0x532, 0x574, 0x588),
+            "v100f": (0x0800F8DC, 0x4E4, 0x526, 0x53A),
+            "v100n": (0x0800ECF8, 0x4F4, 0x534, 0x548),
+            "v100o": (0x0800EE70, 0x52E, 0x570, 0x584),
+            "v100s": (0x0800F784, 0x534, 0x576, 0x58A),
+        }
+        self.assertEqual(set(boards), catalog.V100)
+        anchors = {70: 49, 80: 40, 90: 33, 100: 27}
+        for d, (entry, index, period, compare) in boards.items():
+            handlers = list(paths(d, _image(d)))
+            self.assertTrue(handlers)
+            for p in handlers:
+                u = p.cpu
+                p.send(10, 0xB1, 1)
+                p.send(80, 0xB3, 1)
+                for code in (*range(101), 130, 255, 100, 70):
+                    with self.subTest(board=d, code=code):
+                        value = p.manual(code)[0]
+                        self.assertEqual(value, 255 if code == 255 else min(code, 100))
+                        self.assertEqual(p.manual(30, 11)[0], value)
+                        if value == 255:
+                            continue  # OFF is not a valid lookup input.
+                        for offset, size in ((index, 1), (period, 2), (compare, 2)):
+                            u.mem_write(RAM + offset, b"\xff" * size)
+                        run(u, entry)
+                        self.assertEqual(read(u, RAM + index), 100 - value)
+                        actual = (read(u, RAM + period, 2), read(u, RAM + compare, 2))
+                        packed = read(u, 0x080BD0CC + 2 * (100 - value), 2)
+                        self.assertEqual(actual, divmod(packed, 1024))
+                        if value in anchors:
+                            self.assertEqual(actual, (20, anchors[value]))
+                        self.assertEqual(p.read(p.power), value)
 
     def test_ad100_pro_ii(self):
         # Both radio entries feed the actual slot read by the period/compare

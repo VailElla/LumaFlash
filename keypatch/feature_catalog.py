@@ -61,7 +61,7 @@ CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
-HSS_M = LAMPS - V100 - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
+HSS_M = LAMPS - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
 SHOOT = {
     **dict.fromkeys(X3 | X3_PRO, "设置 / 拍摄模式"),
     **dict.fromkeys(XPRO_II | XPRO | X2T, "C.Fn / SHOOT"),
