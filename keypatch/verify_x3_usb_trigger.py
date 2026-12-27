@@ -33,10 +33,16 @@ from unicorn.arm_const import (
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from keypatch.x3_usb_trigger import (
-    APP_BASE, INJ_BASE, USB_CMD_RAM, ORIG_RX_FLAG_RAM,
-    SPECS, apply_patch, build_usb_packet,
-)
+if __package__:
+    from .x3_usb_trigger import (
+        APP_BASE, INJ_BASE, USB_CMD_RAM, ORIG_RX_FLAG_RAM,
+        SPECS, apply_patch, build_usb_packet,
+    )
+else:
+    from x3_usb_trigger import (
+        APP_BASE, INJ_BASE, USB_CMD_RAM, ORIG_RX_FLAG_RAM,
+        SPECS, apply_patch, build_usb_packet,
+    )
 
 SENTINEL_RET = 0x080FFFE0
 FLASH_BASE = 0x08000000
@@ -227,7 +233,10 @@ def verify_model(model: str) -> tuple[int, int]:
 
 def verify_combo_with_keypatch() -> tuple[int, int]:
     """验证 keypatch (x3c) 默认已集成 usb_trigger=True 且 Unicorn 执行通过。"""
-    from keypatch.devices import x3c as kp_x3c
+    if __package__:
+        from .devices import x3c as kp_x3c
+    else:
+        from devices import x3c as kp_x3c
     fw_path = REPO_ROOT / SPECS["x3c"].fw_relpath
     raw = fw_path.read_bytes()
     res = kp_x3c.apply(raw, key=0xD798)

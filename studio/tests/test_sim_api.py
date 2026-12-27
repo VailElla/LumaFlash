@@ -281,6 +281,53 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(st, 200, data)
         self.assertFalse(data["frames"])
 
+    def test_02_workflow_actions_and_status(self):
+        path = "/api/sim/nodes"
+
+        def request(suffix, data, status=200):
+            st, result, _, _ = http_req(self.port, path + suffix, "POST", data)
+            self.assertEqual(st, status, (suffix, result))
+            return result
+
+        def add(name, device, **options):
+            result = request("", {"device_id": device, "node_id": name, "channel": 32,
+                                  "rf_id": 98, "key_enabled": False, **options})
+            self.addCleanup(http_req, self.port, path + "/" + name, "DELETE")
+            return result["node"]
+
+        request("", {"device_id": "x2tc", "node_id": "host-usb", "min_power": "1/8192"}, 400)
+        lamp = add("lamp-api", "ad300", group="A")
+        host = add("host-usb", "x2tc", min_power="1/512")
+        self.assertFalse(host["supports_1024"])
+        self.assertIn("usb_report", host["supported_actions"])
+        self.assertFalse(lamp["modeling_lamp"])
+        report = {"action": "usb_report", "report_hex": "5AA5010200000301" + "00" * 56}
+        out = request("/host-usb/action", report)
+        self.assertEqual([f["payload_hex"] for f in out["frames"]], ["D5090000"] * 2)
+        self.assertEqual(out["nodes"][0]["flash_count"], 1)
+        request("/host-usb/config", {"options": {"usb_trigger": False}})
+        request("/host-usb/action", report, 400)
+        item = "/host-light/action"
+        add("host-light", "it30pros", wireless_mode="TX", options={"led_mgr": True})
+        request(item, {"action": "preview_light", "group": "A", "field": "on", "value": 1}, 400)
+        out = request(item, {"action": "preview_light", "params": {"group": "A", "field": "cct", "value": 4300}})
+        self.assertFalse(out["frames"])
+        self.assertEqual(out["node"]["light_draft"]["payload_hex"], "A90AD82B")
+        request(item, {"action": "confirm_light", "group": "B"}, 400)
+        out = request(item, {"action": "confirm_light"})
+        self.assertEqual(out["nodes"][0]["led_cct"], 4500)
+        self.assertIsNone(out["node"]["light_draft"])
+        add("host-sleep", "it32_wz", wireless_mode="TX", mount="S")
+        item = "/host-sleep/action"
+        out = request(item, {"action": "standby_wait", "setting": 1, "idle_ticks": 4749})
+        self.assertTrue(out["node"]["standby"])
+        request(item, {"action": "shutter_fire"}, 400)
+        request("/host-sleep/config", {"channel": 12}, 400)
+        out = request(item, {"action": "standby_wake", "source": "button"})
+        self.assertFalse(out["node"]["standby"])
+        self.assertEqual(out["node"]["channel"], 32)
+        self.assertFalse(out["frames"])
+
     # ------------------------------------------------------------ 3. 密钥隔离与频道隔离
     def test_03_key_isolation_and_channel_blocking(self):
         st, preset, _, _ = http_req(

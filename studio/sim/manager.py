@@ -450,6 +450,7 @@ class StudioSimManager:
             "ttl_receive", "shoot_mode", "single_contact", "sync_mode", "selected_groups",
             "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
             "groups_state", "three_group_limit", "shifted_groups", "radio_record",
+            "min_power", "max_power", "min_power_tenths", "max_power_tenths",
         ) if k in spec and spec[k] is not None}
         try:
             if initial:
@@ -550,6 +551,7 @@ class StudioSimManager:
                     payload=item["payload"],
                     nodes=all_nodes,
                     burst_tag=item.get("burst_tag", "single"),
+                    usb_retry=item.get("usb_retry", False),
                     uc_source=item.get("uc_source", node.exec_mode),
                     tx_trace=item.get("trace"),
                 )

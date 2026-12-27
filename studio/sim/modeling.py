@@ -1,0 +1,103 @@
+"""Model the D1 and D3 destinations observed in the registered A9 handlers.
+
+A level slot is a digital setting. It does not predict emitted light, and it
+does not grant access to a controller page or a flash-synchronous LED mode.
+"""
+
+from __future__ import annotations
+
+import feature_catalog as catalog
+
+# The early three-step receivers have no separate confirmed D3 switch.
+THREE = {"ad200", "ad200_v1", "ad200a", "ad600bm_g3"}
+TEN = catalog.DOT | catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5
+TEN_WITH_ZERO = {"ad100", "ad100proii", "ad300", "luxmaster"}
+PERCENT = catalog.PRO_II | {"ad1200", "ad400", "ad600bmii", "ad600pro", "p2400"}
+SWITCH = TEN | TEN_WITH_ZERO | PERCENT
+LEVEL = SWITCH | THREE
+
+
+def slot(did: str, value: int) -> int | None:
+    """Return the target for a valid D1 request, or None to retain the slot."""
+    if not 0 <= value <= 100:
+        return None
+    if did in PERCENT:
+        return value if value >= 10 else None
+    if did in THREE:
+        return 1 + int(value > 30) + int(value > 60)
+    if did in TEN_WITH_ZERO or (value and did in TEN):
+        return max(0, value - 1) // 10
+    return None
+
+
+ACTIONS = ("preview_light", "confirm_light", "cancel_light")
+
+
+def available(node):
+    return (node.firmware_mode == "patched" and node.wireless_mode == "TX"
+            and node.build_caps["standalone_lights"])
+
+
+def color_limits(node, flash=False):
+    """Bounds for the selected controller, distinct from the receiving head."""
+    if flash or node.device_id in catalog.IT30 | catalog.X3_PRO:
+        return 1800, 10000
+    if node.device_id in catalog.V480 | catalog.V100:
+        if node.device_id in catalog.V100 and not node.gr_enabled:
+            return 1800, 10000
+        return 2800, 6000
+    return 2800, 6500
+
+
+def preview(node, params):
+    """Validate one addressed lamp-strip edit without transmitting it."""
+    from . import protocol as wire
+
+    group = params.get("group")
+    field = params.get("field")
+    value = params.get("value")
+    if group not in wire.GROUP_NAMES:
+        raise ValueError("请选择一个灯具组")
+    if node.device_id in catalog.IT30 | catalog.V100 | catalog.X3 and group not in "ABCDEF123":
+        raise ValueError("灯具组不在本页范围内")
+    if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
+        raise ValueError("灯具组不在本页范围内")
+    if field == "on" and type(value) is bool:
+        key, raw = wire.PROP_LED_SWITCH, int(value)
+    elif field == "dim" and type(value) is int and 1 <= value <= 100:
+        key, raw = wire.PROP_LED_DIM, value
+    elif field in ("cct", "flash_cct") and type(value) is int:
+        flash = field == "flash_cct"
+        if flash and node.build_caps["controls"].get("C07", {}).get("state") != "enabled":
+            raise ValueError("当前构建未提供独立灯具的闪光色温")
+        low, high = color_limits(node, flash)
+        if value % 100 or not low <= value <= high:
+            raise ValueError("色温超出本页范围或步进不符")
+        key, raw = (wire.PROP_FLASH_CCT if flash else wire.PROP_LED_CCT), value // 100
+    else:
+        raise ValueError("无效灯具属性或取值")
+    packet = wire.encode_prop_frame(group, key, raw)
+    return {"group": group, "field": field, "value": value, "payload_hex": packet.hex().upper()}
+
+
+def edit(node, action, params):
+    """The journal records requests only. A D8 can also reach a flash on this group."""
+    if not available(node):
+        raise ValueError("当前角色或构建未提供独立常亮灯管理")
+    frames = []
+    if action == "preview_light":
+        node.light_draft = preview(node, params)
+    elif action == "cancel_light":
+        node.light_draft = None
+    else:
+        draft = node.light_draft
+        if not draft or params.keys() - {"action", "cmd"}:
+            raise ValueError("请先预览本次灯具编辑，确认时不再更改参数")
+        if node.meter.pending is not None:
+            raise ValueError("拍摄准备中不能发送灯具设置")
+        frames = node.build_tx_burst(bytes.fromhex(draft["payload_hex"]), kind="prop")
+        group = draft["group"]
+        node.light_requests.setdefault(group, {})[draft["field"]] = draft["value"]
+        node.light_draft = None
+        node.tx_count += len(frames)
+    return frames

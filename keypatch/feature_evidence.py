@@ -53,7 +53,8 @@ FEATURES = {
     "A06": ("手动 1/1024", _assessment(_RADIO, _BASE, ({"ad600bm_g3"}, "手动灯专项"))),
     "A07": ("外灯 1/8192", _assessment(_TX, _BOUND, (c.USB_TRIGGER | _GR | c.X3_PRO, _COND), (c.X5, _PROOF))),
     "A08": ("本灯 1/8192", _assessment(_HEAD, _TEST, (_LOW, _COND), (c.IT30 | {"it32_wz"}, _LIMIT))),
-    "A09": ("低档手动高速同步", _assessment(_HEAD, _TEST, (c.HSS_M, _BASE))),
+    # The original assessment predates the AD100 Pro II RX-to-HSS replay.
+    "A09": ("低档手动高速同步", _assessment(_HEAD, _TEST, (c.HSS_M - {"ad100proii"}, _BASE))),
     "A10": ("实验上限", _assessment(_RADIO, _LIMIT, (c.USB_TRIGGER | c.X3_PRO | _LOW, _COND))),
     "A11": ("低档转发", _assessment(c.RELAY, _BASE, (c.G1_RELAY, "接收专项"))),
     "A12": ("KEY 切换", _assessment(c.ALL, _BASE)),

@@ -480,6 +480,14 @@ def check_it30(stock, reproduce):
         plain = build_and_check(stock, {"tx_gr_scroll": True, "led_mgr": False})
         equal(check_display(plain), {}, "default layout")
         check_font_restore(plain)
+        from menu import verify_header, verify_modelling
+        from shoot import verify_flash_cct
+        verify_modelling(image, plain)
+        verify_flash_cct(image)
+        for banked in (False, True):
+            strip = build_and_check(stock, {"tx_gr_scroll": False, "led_mgr": True,
+                                             "ui_redesign": banked, "touch_ui": banked})
+            verify_header(strip)
         from gr_updates import check as check_updates
         for current in (image, plain):
             check_updates(hw.device, current)

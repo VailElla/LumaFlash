@@ -57,7 +57,7 @@ USB_TRIGGER = X3 | XPRO_II | X2T
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
-HSS_M = LAMPS - V100 - _ids("ad100proii ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
+HSS_M = LAMPS - V100 - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
 SHOOT = {
     **dict.fromkeys(X3 | X3_PRO, "设置 / 拍摄模式"),
     **dict.fromkeys(XPRO_II | XPRO | X2T, "C.Fn / SHOOT"),
@@ -260,10 +260,11 @@ def manual_receiver(did: str, normalized: dict) -> tuple[int, bool]:
     """
     if did not in LAMPS | RELAY:
         raise ValueError("No receiver on this device")
-    if normalized.get("unlock_8192"):
+    if did == "ad100proii":
+        limit = {"256": 80, "512": 90, "1024": 100}[normalized.get("min_power", "1024")]
+    elif normalized.get("unlock_8192"):
         limit = 130
-    elif (normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY)
-          or did == "ad100proii"):
+    elif normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY):
         limit = 100
     elif normalized.get("unlock_512") or did in NATIVE_512:
         limit = 90

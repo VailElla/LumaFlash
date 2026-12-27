@@ -178,8 +178,13 @@ SPEC = ProIIStudioSpec(
         mtask_gate_va=0x080158E4,
         mtask_gate_orig=bytes.fromhex('bcf1000f007802d001283bd0bde0012803d166480078012834d0'),
         mtask_poff_va=0x08015A6E,
+        mtask_off_calls=(0x08015A6E,),
         mtask_cont_va=0x080158FE,
         mtask_is_bm=True,
+        mtask_ramp_va=0x080159CC,
+        mtask_ramp_orig4=bytes.fromhex('a079e179'),
+        mtask_pwm_va=0x08015A46,
+        mtask_settings_lit_va=0x08015A8C,
         mtask_prop_va=0x080159FC,
         mtask_prop_orig4=bytes.fromhex('11f80810'),
         trig_sites=(
@@ -197,6 +202,8 @@ SPEC = ProIIStudioSpec(
         led_gpio_port=0,
         led_gpio_pin=0x0000,
         untouched_anchors=(
+            (0x08015A8C, bytes.fromhex('180f0020'), '造型灯设置指针'),
+            (0x08015A46, bytes.fromhex('2148a1796538405c'), '造型灯 PWM 查表入口'),
             (0x08018506, bytes.fromhex('4ff4fa720988fff7'), 'HV 标称电压参考 0x1F4'),
             (0x08012748, bytes.fromhex('0000014000040040'), 'TIM1/TIM3 外设基址锚点'),
         ),
