@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.27.4"
+DESKTOP_VERSION = "2026.12.27.5"
 
 
 def _draw_icon_image(sz: int):
@@ -242,6 +242,15 @@ def main() -> int:
         "--hidden-import", "protocols.sidande_sis",
         "--hidden-import", "sqlite3",
     ]
+    # Only the source files used by the three isolated display adapters.
+    for folder, modules in {
+        "ad100pro/emu": "cc2500 core render_screen",
+        "ad200pro/sim": "firmware device tracer cc2500 peripherals machine",
+        "x3c/emu": "xmc machine demo_x3",
+    }.items():
+        for module in modules.split():
+            path = REPO / "devices" / folder / (module + ".py")
+            cmd += ["--add-data", f"{path}{data_sep}devices/{folder}"]
     # Do not copy any parent directory containing user firmware into the app.
     sys.path[:0] = [str(REPO), str(REPO / "studio"), str(REPO / "keypatch")]
     from guide import PACK, PACK_SHA

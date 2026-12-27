@@ -1857,9 +1857,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("请选择设备和固件。")
         try:
             if operation == "simulate":
-                result = guide.simulate(body)
+                result = guide.simulate(body, self.server.practice_files)
             elif operation == "practice-profile":
-                result = guide.practice_profile(body)
+                result = guide.practice_profile(body, self.server.practice_files)
             else:
                 session = self.server.guide_session()
                 if operation == "prepare":
@@ -2074,6 +2074,8 @@ class StudioHTTPServer(ThreadingHTTPServer):
         self._flasher_fw_cache = {}
         self._flasher_devices_cache = []
         self._guide_session = None
+        from sim.practice import Selections
+        self.practice_files = Selections()
         self._desktop_started_at = time.monotonic()
         self._last_client_ping = 0.0
         self._client_bye_at = 0.0

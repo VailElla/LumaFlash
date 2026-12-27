@@ -1,6 +1,6 @@
 # Using a LumaFlash release
 
-[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.4) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest)
+[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.5) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [Firmware updates](https://github.com/VailElla/LumaFlash/releases/latest)
 
 The public ZIP contains **125 change files**, `manifest.json` and `SHA256SUMS`. The manifest can also carry an optional LumaSync change set for each of the five X3 Pro mounts. Every choice requires the matching local input. The archive contains no base firmware, external baselines or complete images. Do not send a ZIP or an `.lfp` file to a device.
 

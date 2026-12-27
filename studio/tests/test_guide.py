@@ -220,12 +220,49 @@ class GuideHttp(unittest.TestCase):
                 result = self.post("practice-profile", body)
                 self.assertEqual(result["firmware"], "original")
                 self.assertNotIn("token", result)
+                token = result["imageToken"]
+                table = self.httpd.practice_files
+                self.assertEqual(table.lookup(token, "ad200", "original").image, sample())
+                for model, mode in (("ad200a", "original"), ("ad200", "patched")):
+                    with self.assertRaises(ValueError):
+                        table.lookup(token, model, mode)
+                with patch("sim.practice.time.monotonic", return_value=float("inf")):
+                    with self.assertRaises(ValueError):
+                        table.lookup(token, "ad200", "original")
             receipt = guide._receipt(guide.target("ad200"), self.fw.sha256)
             receipt.parent.mkdir(parents=True, exist_ok=True)
             receipt.write_text("local", encoding="ascii")
-            self.assertEqual(self.post("practice-profile", body)["firmware"], "patched")
+            identified = self.post("practice-profile", body)
+            self.assertEqual(identified["firmware"], "patched")
+            self.assertNotIn("imageToken", identified)
             self.post("practice-profile", dict(body, id="ad200a"), 400)
             self.post("practice-profile", dict(body, data=encoded(sample() + b"x")), 400)
+
+    def test_same_model_uses_independent_selected_images(self):
+        from sim.practice import Selection
+        from sim.tier3_model import ProtocolModelNode
+        files = self.httpd.practice_files
+        sender = dict(model="x3pros", channel=1, radioId=0, firmware="original")
+        lamp = dict(sender, model="ad300", group="A")
+        images = [b"first", b"second"]
+        lamps = [dict(lamp, imageToken=files.remember(Selection(
+            "ad300", "original", data, hashlib.sha256(data).hexdigest()))) for data in images]
+        seen = []
+
+        def adapter(name, model, store, **kwargs):
+            seen.append(store.get_image(model, "original")[0])
+            node = ProtocolModelNode(name, model, store, **kwargs)
+            node.sync_from_firmware = False
+            return node
+
+        scene = dict(sender=sender, lamps=lamps + [lamp], powers={"A": "1/8"})
+        with patch("sim.practice.Tier2UnicornNode", side_effect=adapter):
+            result = self.post("simulate", scene)
+        self.assertEqual(seen, images)
+        self.assertEqual([r["execution"] for r in result["lamps"]], ["fallback", "fallback", "model"])
+        self.assertEqual(result["sender"]["execution"], "model")
+        self.post("simulate", dict(scene, lamps=[dict(lamps[0], model="ad100")]), 400)
+        self.post("simulate", dict(scene, lamps=[dict(lamp, imageToken="missing")]), 400)
 
     def test_shared_rig(self):
         from sim.firmware_store import FirmwareStore

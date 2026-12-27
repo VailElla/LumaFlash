@@ -277,13 +277,23 @@ def validate_device(row, fw, dev):
         raise ValueError("设备和固件不匹配，已停止。请核对完整型号、卡口和版本。")
 
 
-def practice_profile(body):
+def practice_profile(body, selections=None):
     """Identify a local file without creating a flashable session or loading code."""
     row = target(body.get("id"))
     fw, label, _ = prepare(dict(id=row["id"], mode="file", data=body.get("data"),
                                 filename=body.get("filename", "")))
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"]
-    return dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
+    result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
+    # A local receipt is sufficient for identification, never for emulation.
+    trusted = original
+    if not trusted and pack_path().is_file():
+        entry = _release_entry(_bundle(pack_path())[1], row)
+        trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))
+    if trusted and selections is not None:
+        from sim.practice import Selection
+        result["imageToken"] = selections.remember(Selection(
+            row["id"], result["firmware"], fw.raw_bytes, fw.sha256))
+    return result
 
 
 def _practice_node(config, role):
@@ -301,9 +311,9 @@ def _practice_node(config, role):
                      key_enabled=firmware == "paired")
 
 
-def _simulate_rig(body):
+def _simulate_rig(body, selections=None):
     """One camera position fires into a shared virtual airspace."""
-    from sim.manager import StudioSimManager
+    from sim.practice import Practice, Selections
 
     sender, tx = _practice_node(body.get("sender"), "transmitter")
     bank, lamps = body.get("powers"), body.get("lamps")
@@ -313,8 +323,9 @@ def _simulate_rig(body):
         raise ValueError("请选择可用的组别和功率，并添加 1 到 32 台接收设备。")
     groups = {g: dict(mode="M", power=bank[g]) if g in bank else dict(mode="OFF")
               for g in sender["groups"]}
-    sim = StudioSimManager(protocol_only=True)
+    sim = Practice(selections or Selections(), PROFILE)
     try:
+        sim.bind("trigger", body["sender"], tx)
         sim.add_node(dict(tx, node_id="trigger", wireless_mode="TX", shoot_mode="ALL",
                           selected_groups=list(groups), groups_state=groups,
                           **({"mount": "S"} if sender["attachment"] else {})))
@@ -325,6 +336,7 @@ def _simulate_rig(body):
             if group not in tuple("ABCDE"):
                 raise ValueError("接收组请选择 A 到 E。")
             name = f"lamp{i}"
+            sim.bind(name, config, rx)
             receivers[name] = row
             # Only a received mode frame may silence a ready manual head.
             power = config.get("localPower", "1/16")
@@ -348,21 +360,29 @@ def _simulate_rig(body):
                 else:
                     reason = "未响应，请检查固件配对"
             results.append(dict(received=received, fired=received and not row["relay"],
+                                **sim.evidence(name),
                                 controlled=node["group"] in groups,
                                 mode=node["mode"], displayPower=node["power"],
                                 relay=row["relay"], group=node["group"], reason=reason,
                                 power=node["power"] if received else None))
-        return dict(simulated=True, lamps=results)
+        return dict(simulated=True, lamps=results, sender=sim.evidence("trigger"))
     finally:
         sim.close()
 
 
-def simulate(body):
+def simulate(body, selections=None):
     """One isolated exposure on the existing in-memory bus, no physical I/O."""
     from sim.manager import StudioSimManager
 
     if "lamps" in body:
-        return _simulate_rig(body)
+        if selections is not None:
+            if not selections.running.acquire(blocking=False):
+                raise ValueError("另一次试闪尚未完成，请稍后再试。")
+            try:
+                return _simulate_rig(body, selections)
+            finally:
+                selections.running.release()
+        return _simulate_rig(body, selections)
     sender, lamp = target(body.get("trigger")), target(body.get("lamp"))
     if not sender["transmitter"] or not lamp["receiver"]:
         raise ValueError("请选择可发送和接收引闪信号的设备。")
