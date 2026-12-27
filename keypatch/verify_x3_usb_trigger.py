@@ -24,7 +24,7 @@ import struct
 import sys
 
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R4,
     UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC,
@@ -53,7 +53,7 @@ RX_BUF_ADDR = 0x20000F38
 
 
 def make_uc(patched: bytes) -> Uc:
-    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(FLASH_BASE, FLASH_SIZE)
     uc.mem_map(SRAM_BASE, SRAM_SIZE)
     uc.mem_write(APP_BASE, patched)
@@ -154,7 +154,7 @@ def verify_model(model: str) -> tuple[int, int]:
     # 1. Capstone disassembly sanity
     md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
     inj_bytes = patched[INJ_BASE - APP_BASE:INJ_BASE - APP_BASE + info["inj_len"]]
-    insns = list(md.disasm(inj_bytes[:info["inj_len"] - 8], INJ_BASE))
+    insns = list(md.disasm(inj_bytes[:info["inj_len"] - 12], INJ_BASE))
     check(len(insns) >= 40, f"disasm count={len(insns)}")
 
     # 2. FIRE single
@@ -187,7 +187,7 @@ def verify_model(model: str) -> tuple[int, int]:
     check(calls == [("orig_main", 0, 0, 0), ("send_short", 0x89, 0, 0)] and pend_after == 0,
           f"SHORT poll: calls={calls}")
 
-    # 6. CH_ID (CH=15, ID=37)
+    # 6. CH_ID (index 15 = CH16, ID=37)
     pkt_chid = build_usb_packet(0x04, 15, 37, 0x00, seq=5)
     pc, orig_f, pend, cbuf = run_out_hook(patched, spec, pkt_chid)
     calls, pend_after = run_poll_hook(patched, spec, cbuf, pend)

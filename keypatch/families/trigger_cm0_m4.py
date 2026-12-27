@@ -4550,7 +4550,7 @@ def _build_x2t_patches(
             if f_cap >= 24:
                 free_slices.append((f_va, f_cap))
         usb_placements, usb_hook_patch, _usb_meta = trigger_usb_hid.build_multi_cave(
-            spec.device_id, free_slices,
+            spec.device_id, free_slices, spec.id_addr - 1,
         )
         touched_caves: set[int] = set()
         for p_va, p_blob in usb_placements:
@@ -4909,7 +4909,7 @@ def _compute_patches(
                             free_slices.append((fva, fcap))
 
                         usb_placements, usb_hook_patch, _usb_meta = trigger_usb_hid.build_multi_cave(
-                            spec.device_id, free_slices,
+                            spec.device_id, free_slices, spec.xpro_ch_addr,
                         )
                         for u_va, u_blob in usb_placements:
                             placed = False

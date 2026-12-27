@@ -323,7 +323,7 @@ class Tier2UnicornNode(BaseSimNode):
         params = inspect.signature(mod._uc_run).parameters
         mem = list(extra_mem or [])
         if hasattr(mod, "SETTINGS"):
-            mem.insert(0, (mod.SETTINGS, bytes([self.channel & 0xFF, self.rf_id & 0xFF, 2, 3])))
+            mem.insert(0, (mod.SETTINGS, bytes([self.channel - 1, self.rf_id & 0xFF, 2, 3])))
         if hasattr(mod, "TX_BUF"):
             mem.append((mod.TX_BUF, (fifo + b"\x00\x00\x00\x00")[:4]))
 
@@ -511,7 +511,8 @@ class Tier2UnicornNode(BaseSimNode):
                 return frames
 
         if cap == "uc_x3pro":
-            entry = mod.TX4 if len(payload) >= 4 else getattr(mod, "TX2", mod.TX4)
+            short = len(payload) < 4 or (kind == "short" and payload[:1] == b"\xD5")
+            entry = getattr(mod, "TX2", mod.TX4) if short else mod.TX4
             res = self._run_x3pro_uc(entry, fifo=payload, key_on=kon)
             if res.get("error"):
                 raise RuntimeError("%s TX Unicorn 失败: %s" % (self.device_id, res["error"]))
@@ -729,7 +730,7 @@ class Tier2UnicornNode(BaseSimNode):
         btn_id = 1 if target_on else 2
         dist_off = int(getattr(mod, "DIST_OFF", 2))
         extra_mem = [
-            (mod.SETTINGS, bytes([self.channel & 0xFF, self.rf_id & 0xFF, prev_on & 0xFF, 3])),
+            (mod.SETTINGS, bytes([self.channel - 1, self.rf_id & 0xFF, prev_on & 0xFF, 3])),
             (mod.BUSY_FLAG, bytes([0])),
             (model_addr, b"\x00" * 0x220),
             (pres_addr, struct.pack("<III", mod.UI_DIST_PRESENTER_VTBL, 0, model_addr)),

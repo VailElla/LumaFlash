@@ -1326,10 +1326,16 @@ class BaseSimNode:
                 ],
             }]
         dual = bool(self.profile.get("dual_send"))
-        if self.firmware_mode == "patched" and self.key_enabled and dual:
-            if kind == "short" and len(payload) >= 2 and payload[0] == 0xD5:
+        # The six X3 senders recognize ID 99 independently of the panel
+        # toggle. X3 Pro wraps both low-level senders without a command list.
+        compatible = self.device_id in catalog.X3 and self.rf_id == 99
+        if self.firmware_mode == "patched" and (self.key_enabled or compatible) and dual:
+            if (self.device_id not in catalog.X3_PRO and kind == "short"
+                    and len(payload) >= 2 and payload[0] == 0xD5):
                 cmd = payload[1]
-                if cmd not in (0x09, 0x19, 0x1A, 0x21, 0x29):
+                lamp_pair = (self.device_id in catalog.X3 and self.options.get("led_mgr")
+                             and cmd in (0x88, 0x89))
+                if cmd not in (0x09, 0x19, 0x1A, 0x21, 0x29) and not lamp_pair:
                     return [{
                         "sync": pub_sync,
                         "payload": payload,

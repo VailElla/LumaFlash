@@ -762,17 +762,20 @@ class Followup(unittest.TestCase):
             self.assertEqual(pong["action_result"]["reply_hex"], "5AA58501020086B2" + "00" * 56)
             self.assertEqual(ep(5, 0)["action_result"]["reply_hex"], "5AA58500020087B2" + "00" * 56)
         self.assertEqual(pong["node"]["tx_count"], 0)
-        for ch, id_ in ((0, 9), (33, 9), (5, 100)):
+        for ch, id_ in ((32, 9), (33, 9), (255, 9), (5, 100), (5, 255)):
             with self.assertRaises(SimError):
                 ep(4, ch, id_)
         original = cfg("master", {})["node"]
         self.assertEqual((original["channel"], original["rf_id"]), (32, 98))
-        for ch, id_, status in ((12, 45, "blocked_channel"), (32, 45, "blocked_sync")):
-            self.assertFalse(ep(4, ch, id_)["frames"])
+        for ch, id_, status in ((1, 0, "blocked_channel"), (12, 45, "blocked_channel"),
+                                (32, 45, "blocked_sync")):
+            tuned = ep(4, ch - 1, id_)
+            self.assertFalse(tuned["frames"])
+            self.assertEqual((tuned["node"]["channel"], tuned["node"]["rf_id"]), (ch, id_))
             blocked = ep(1, 1)
             self.assertEqual(blocked["frames"][0]["deliveries"][0]["status"], status)
             self.assertEqual(blocked["nodes"][1]["flash_count"], 0)
-        self.assertFalse(ep(4, 32, 98)["frames"])
+        self.assertFalse(ep(4, 31, 98)["frames"])
         for group, code in ((16, 50), (255, 30), (10, 131), (10, 253)):
             with self.assertRaises(SimError):
                 ep(2, group, 188, code)
@@ -805,6 +808,36 @@ class Followup(unittest.TestCase):
         enabled = cfg("master", {"options": {"usb_trigger": True}})["node"]
         self.assertIn("usb_report", enabled["supported_actions"])
         self.assertEqual(payloads(ep(2, 10, 188, 30)), ["A90ABC1E"])
+
+    def test_sender_width_and_copies(self):
+        # Compare the same edits and releases in the model and native adapters.
+        for did in sorted(c.TRIGGERS):
+            with self.subTest(master=did):
+                try:
+                    self.controller(did)
+                    node = self.studio._get_node("master")
+                    touch = did in c.X3 | c.X3_PRO
+                    for led in ((False, True) if touch else (False,)):
+                        if touch:
+                            self.studio.update_node_config("master", {"options": {"led_mgr": led}})
+                            node = self.studio._get_node("master")
+                        for ident, key in ((98, False), (99, False), (37, True)):
+                            if key and not touch:
+                                continue
+                            self.studio.update_node_config("master", {"rf_id": ident, "key_enabled": key})
+                            dual = key or (did in c.X3 and ident == 99)
+                            for code in ("d5090000", "d5190000", "d5880000", "d5890000", "a90ad301"):
+                                short = code.startswith("d5")
+                                frames = node.build_tx_burst(bytes.fromhex(code), kind="short" if short else "prop")
+                                single_lamp = did in c.X3 and not led and code in ("d5880000", "d5890000")
+                                copies = 2 if dual and not single_lamp else 1
+                                self.assertEqual([f["payload"].hex() for f in frames], [code] * copies,
+                                                 (did, ident, key, led))
+                                if did in c.X3_PRO and node.exec_mode != "protocol_model":
+                                    for frame in frames:
+                                        self.assertIn("TX_FIFO(2B)" if short else "TX_FIFO(4B)", frame["trace"][-1])
+                finally:
+                    self.studio.close()
 
     def test_trigger_ports(self):
         cfg = self.studio.update_node_config

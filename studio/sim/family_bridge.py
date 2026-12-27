@@ -484,9 +484,11 @@ def eval_family_tx(
         return frames
 
     if family_name == "families.x3pro_family":
-        entry = spec.tx4 if len(tx_bytes) >= 4 else spec.tx2
+        # Studio stores a padded four-byte D5 record. The radio sends two.
+        short = len(tx_bytes) < 4 or (kind == "short" and tx_bytes[:1] == b"\xD5")
+        entry = spec.tx2 if short else spec.tx4
         fifo4 = (tx_bytes + b"\x00\x00\x00\x00")[:4]
-        mem = [(spec.settings, bytes([channel & 0xFF, ident & 0xFF, 2, 3])), (spec.tx_buf, fifo4)]
+        mem = [(spec.settings, bytes([channel - 1, ident & 0xFF, 2, 3])), (spec.tx_buf, fifo4)]
         if panel_limits is not None:
             from families.x3pro_panel import SAVED
 
@@ -522,6 +524,8 @@ def eval_family_tx(
                 sent = res["fifo_payloads"][len(frames)]
                 if len(sent) != item[1]:
                     raise RuntimeError(f"{spec.device_id}: inconsistent FIFO length")
+                if short and len(sent) == 2:
+                    sent = sent.ljust(len(tx_bytes), b"\x00")
                 trace.append("TX_FIFO(%dB) @ SYNC=0x%04X" % (int(item[1]), cur_sync))
                 tag = "single"
                 if cur_sync == priv_sync:
@@ -574,7 +578,7 @@ def eval_family_long_press(
         captured_seq: list[tuple] = []
         for _ in range(ticks):
             mem = [
-                (spec.settings, bytes([channel & 0xFF, ident & 0xFF, 2, 3])),
+                (spec.settings, bytes([channel - 1, ident & 0xFF, 2, 3])),
                 (spec.key_on_flag_ram, bytes([key_on])),
                 (spec.btn_cnt_ram, cnt.to_bytes(2, "little")),
                 (spec.btn_latch_ram, bytes([latch])),
@@ -727,7 +731,7 @@ def eval_family_touch_key(
         view_addr = 0x20005000
         btn_id = 1 if target_on else 2
         mem = [
-            (spec.settings, bytes([channel & 0xFF, ident & 0xFF, prev_on & 0xFF, 3])),
+            (spec.settings, bytes([channel - 1, ident & 0xFF, prev_on & 0xFF, 3])),
             (spec.busy_flag, bytes([0])),
             (model_addr, b"\x00" * 0x220),
             (pres_addr, struct.pack("<III", spec.ui_dist_presenter_vtbl, 0, model_addr)),

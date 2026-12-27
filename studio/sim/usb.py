@@ -33,9 +33,8 @@ def dispatch(node, params):
     if node.meter.pending is not None:
         raise ValueError("拍摄准备期间不能通过 USB 修改无线状态或释放")
     if cmd == 4:
-        # Use the same domain checks as the session's radio controls. This
-        # models the live channel and ID, not a write to device nonvolatile memory.
-        node.configure({"channel": a, "rf_id": b})
+        # The host sends a zero-based tuner index. Studio shows CH1..32.
+        node.configure({"channel": a + 1, "rf_id": b})
         return {**result, "channel": node.channel, "rf_id": node.rf_id}, []
     if cmd == 2:
         packet = protocol.encode_prop_frame(a, b, c)
