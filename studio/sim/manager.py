@@ -411,6 +411,28 @@ class StudioSimManager:
         if not device_id:
             raise SimError("缺少 device_id 参数", status=400)
 
+        with self._lock:
+            req_id = spec.get("node_id")
+            if req_id:
+                node_id = str(req_id).strip()
+                if not _SAFE_NODE_ID.match(node_id):
+                    raise SimError("非法 node_id: %r" % req_id, status=400)
+                if node_id in self._nodes:
+                    raise SimError("node_id 已存在: %s" % node_id, status=409)
+            else:
+                node_id = self._next_node_id(device_id)
+
+        node, snap = self._prepare_node(node_id, device_id, spec)
+        with self._lock:
+            if node_id in self._nodes:
+                node.close()
+                raise SimError("node_id 并发冲突: %s" % node_id, status=409)
+            self._nodes[node_id] = node
+        return {"ok": True, "node": snap}
+
+    def _prepare_node(
+        self, node_id: str, device_id: str, spec: dict[str, Any]
+    ) -> tuple[BaseSimNode, dict[str, Any]]:
         key_int = parse_sim_key(spec.get("key"), default=self.default_key)
         fw_mode = str(spec.get("firmware_mode") or "patched").strip().lower()
         key_en = spec.get("key_enabled", fw_mode == "patched")
@@ -430,17 +452,6 @@ class StudioSimManager:
             "options": spec.get("options"),
         }
 
-        with self._lock:
-            req_id = spec.get("node_id")
-            if req_id:
-                node_id = str(req_id).strip()
-                if not _SAFE_NODE_ID.match(node_id):
-                    raise SimError("非法 node_id: %r" % req_id, status=400)
-                if node_id in self._nodes:
-                    raise SimError("node_id 已存在: %s" % node_id, status=409)
-            else:
-                node_id = self._next_node_id(device_id)
-
         # 实例化可能耗时 0.2s（AD100/AD200 启动），避免长时间持有全局锁
         node = self._instantiate_node(node_id, device_id, node_kwargs)
         # Validate before publication, including direct use outside HTTP.
@@ -448,23 +459,17 @@ class StudioSimManager:
             "led_dim", "led_saved_dim", "led_cct", "led_flash_mode", "anti_replay", "tx_id",
             "wireless_mode", "radio_mode", "hide_optical", "mount", "x5_sha256", "ttl_protocol",
             "ttl_receive", "shoot_mode", "single_contact", "sync_mode", "selected_groups",
-            "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
+            "zoom_mm", "power_tenths", "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
             "groups_state", "three_group_limit", "shifted_groups", "radio_record",
             "min_power", "max_power", "min_power_tenths", "max_power_tenths",
         ) if k in spec and spec[k] is not None}
         try:
             if initial:
                 node.configure(initial)
+            return node, node.snapshot()
         except Exception:
             node.close()
             raise
-        with self._lock:
-            if node_id in self._nodes:
-                node.close()
-                raise SimError("node_id 并发冲突: %s" % node_id, status=409)
-            self._nodes[node_id] = node
-            snap = node.snapshot()
-        return {"ok": True, "node": snap}
 
     def _get_node(self, node_id: str) -> BaseSimNode:
         with self._lock:
@@ -491,22 +496,31 @@ class StudioSimManager:
             )
         key_int = parse_sim_key(key, default=self.default_key)
 
+        # Prepare the entire scene before retiring any live nodes or RF history.
+        staged: OrderedDict[str, BaseSimNode] = OrderedDict()
+        created: list[dict[str, Any]] = []
+        try:
+            for spec in preset["nodes"]:
+                node_id = spec["node_id"]
+                if not _SAFE_NODE_ID.match(node_id) or node_id in staged:
+                    raise SimError("预设节点 ID 无效或重复: %s" % node_id, status=500)
+                node, snap = self._prepare_node(node_id, spec["device_id"], dict(spec, key=key_int))
+                staged[node_id] = node
+                created.append(snap)
+        except Exception:
+            for node in staged.values():
+                node.close()
+            raise
+
         with self._lock:
-            old_nodes = list(self._nodes.values())
-            self._nodes.clear()
+            old_nodes = self._nodes
+            self._nodes = staged
             self._counters.clear()
             self.default_key = key_int
             self.active_preset = pid
-        for old in old_nodes:
+            self.bus.clear()
+        for old in old_nodes.values():
             old.close()
-        self.bus.clear()
-
-        created: list[dict[str, Any]] = []
-        for nspec in preset["nodes"]:
-            item = dict(nspec)
-            item["key"] = key_int
-            res = self.add_node(item)
-            created.append(res["node"])
 
         return {
             "ok": True,
