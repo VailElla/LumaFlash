@@ -39,7 +39,8 @@ internal fun ReleaseTarget.choiceLabel(): String {
     val display = model.removeSuffix(" ($generation)").removeSuffix(" (VerA)")
         .replace("AD100Pro II", "AD100 Pro II")
     return listOf(display, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
-        board, inputVersion ?: "请核对版本").filterNot { it.isNullOrBlank() }.joinToString(" · ")
+        board, inputVersion ?: "请核对版本", "LumaSync 联动试用版".takeIf { panel })
+        .filterNot { it.isNullOrBlank() }.joinToString(" · ")
 }
 
 private val choiceSeparators = Regex("""[\s._()/·-]+""")

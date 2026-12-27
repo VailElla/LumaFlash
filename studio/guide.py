@@ -122,26 +122,33 @@ def _release_entry(doc, row):
     return entry
 
 
-def _offline(row, source):
+def _offline(row, source, *, panel=False):
     raw, doc = _bundle(pack_path())
     entry = _release_entry(doc, row)
+    if panel:
+        entry, changes = local_patch.panel_variant(entry)
     if source is None:
         raise local_patch.LocalBaseRequired(entry["patch"])
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        data = local_patch.apply(entry, z.read("patches/" + entry["patch"]["filename"]), source)
+    if not panel:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            changes = z.read("patches/" + entry["patch"]["filename"])
+    data = local_patch.apply(entry, changes, source)
     return inspect_firmware(data, filename=entry["filename"]), doc["version"]
 
 
-def _online(row, source, pinned):
+def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
     catalog = client.catalog(online.DEFAULT_SOURCE)
     entry = _release_entry(catalog, row)
-    if pinned and pinned != entry["sha256"]:
+    if panel and "lumasync" not in entry:
+        raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")
+    digest = (entry["lumasync"] if panel else entry)["sha256"]
+    if pinned and pinned != digest:
         raise ValueError("刚刚有新版本发布。为免用错文件，请重新获取固件。")
     try:
-        fw = client.load(catalog["source"], row["id"], entry["sha256"], base=source)
+        fw = client.load(catalog["source"], row["id"], digest, base=source, panel=panel)
     except local_patch.LocalBaseRequired as exc:
-        exc.expected["revision"] = entry["sha256"]
+        exc.expected["revision"] = digest
         raise
     return fw, catalog["version"], catalog["offline"]
 
@@ -197,22 +204,30 @@ def _existing(row, source, filename):
             return fw, _LABELS[mode]
     if pack_path().is_file():
         _, doc = _bundle(pack_path())
-        if digest == _release_entry(doc, row)["sha256"]:
+        entry = _release_entry(doc, row)
+        if digest == entry["sha256"]:
             return fw, "增强固件"
+        if row["panel"] and digest == entry.get("lumasync", {}).get("sha256"):
+            return fw, _LABELS["panel"]
     raise ValueError("无法确认这个文件属于所选版本。请核对机身标记和版本，自定义文件请使用高级工具。")
 
 
 def prepare(body):
     row = target(body.get("id"))
     mode = body.get("mode")
+    panel = body.get("panel", False)
+    if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("local", "online", "offline", "panel"))):
+        raise ValueError("请选择 X3 Pro 及联动版的制作方式。")
+    if panel and mode == "local":
+        mode = "panel"
     source = _input(body["data"]) if "data" in body else None
     offline = False
     if mode == "online":
-        fw, version, offline = _online(row, source, body.get("revision"))
-        label = "增强固件 " + version
+        fw, version, offline = _online(row, source, body.get("revision"), panel=panel)
+        label = (_LABELS["panel"] if panel else "增强固件") + " " + version
     elif mode == "offline":
-        fw, version = _offline(row, source)
-        label = "增强固件 " + version
+        fw, version = _offline(row, source, panel=panel)
+        label = (_LABELS["panel"] if panel else "增强固件") + " " + version
         offline = True
     elif mode in ("panel", "local", "file"):
         if not source:
@@ -229,10 +244,12 @@ def prepare(body):
             or (fw.protocol == "G3" and (not fw.arm_vector_ok or fw.g3_is_v2_container != row["container"]))):
         raise ValueError("固件和所选设备的升级方式不一致，已停止。")
     fw.flash_segments(fw.protocol)
-    if mode in _LABELS:
+    if row["panel"] and label != "设备原版" and not label.startswith(_LABELS["panel"]):
+        label = "普通版 · " + label
+    if panel or mode in _LABELS:
         record = _receipt(row, fw.sha256)
         record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        online._save(record, mode.encode("ascii"))
+        online._save(record, b"panel" if panel else mode.encode("ascii"))
     return fw, label, offline
 
 

@@ -78,6 +78,8 @@ def _parse(data):
             raise ValueError("固件目标或摘要无效")
         if patches:
             local_patch.validate(row)
+        if "lumasync" in row:
+            local_patch.panel_variant(row)
         ids.add(row["id"])
     return doc
 
@@ -108,8 +110,13 @@ class OnlineFirmware:
             _save(path, data)
         _save(self.preference, source.encode())
         fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch")
-        return dict(source=source, version=doc["version"], offline=offline,
-                    targets=[{k: row.get(k) for k in fields} for row in doc["targets"]])
+        targets = []
+        for row in doc["targets"]:
+            entry = {k: row.get(k) for k in fields}
+            if "lumasync" in row:
+                entry["lumasync"] = {"sha256": row["lumasync"]["sha256"]}
+            targets.append(entry)
+        return dict(source=source, version=doc["version"], offline=offline, targets=targets)
 
     def _change_file(self, source, version, row):
         spec = row["patch"]
@@ -131,11 +138,14 @@ class OnlineFirmware:
         _save(file, data)
         return data
 
-    def load(self, source, target, digest, *, base=None):
+    def load(self, source, target, digest, *, base=None, panel=False):
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
-        row = next((r for r in doc["targets"] if r["id"] == target and r["sha256"] == digest), None)
-        if not row:
+        row = next((r for r in doc["targets"] if r["id"] == target), None)
+        inline = None
+        if row and panel:
+            row, inline = local_patch.panel_variant(row)
+        if not row or row["sha256"] != digest:
             raise ValueError("清单已更新，请刷新并重新选版")
         file = self.cache / (digest + ".fw")
         size = row["size"]
@@ -144,7 +154,7 @@ class OnlineFirmware:
         if base is not None and "patch" not in row:
             raise ValueError("此固件源不接受输入文件")
         if "patch" in row and (not cached or base is not None):
-            change = self._change_file(source, doc["version"], row)
+            change = inline if inline is not None else self._change_file(source, doc["version"], row)
             if base is None:
                 raise local_patch.LocalBaseRequired(row["patch"])
             data = local_patch.apply(row, change, base)

@@ -717,7 +717,7 @@ class MainActivity : AppCompatActivity() {
                 val input = contentResolver.openInputStream(uri) ?: error("无法打开所选文件")
                 if (filename.endsWith(".zip", ignoreCase = true)) {
                     val archive = input.use { FirmwareArchive.open(it, cacheDir) }
-                    if (archive.members.size == 1) {
+                    if (archive.members.size == 1 && !archive.hasPanel(archive.members.single())) {
                         val info = archive.use { it.inspect() }
                         onUi { finishImport(info) }
                     } else {
@@ -811,20 +811,42 @@ class MainActivity : AppCompatActivity() {
                 val row = options.getValue(id)
                 row.target.matchesChoice(words, row.filename)
             }
-        }) { key -> online.load(options.getValue(key)) }
+        }, { key -> options.getValue(key).panel != null }) { key, panel ->
+            online.load(options.getValue(key), panel = panel)
+        }
     }
 
     private fun chooseMember(archive: FirmwareArchive) {
         pendingArchive = archive
-        chooseFirmware(archive.members, archive::choiceLabel, archive::search) { selected ->
-            archive.use { it.inspect(selected) }
+        chooseFirmware(archive.members, archive::choiceLabel, archive::search, archive::hasPanel) { selected, panel ->
+            archive.use { it.inspect(selected, panel) }
         }
     }
 
     private fun chooseFirmware(
         names: List<String>, label: (String) -> String, filter: (String) -> List<String>,
-        load: (String) -> FirmwareProbe.FirmwareInfo
+        hasPanel: (String) -> Boolean, load: (String, Boolean) -> FirmwareProbe.FirmwareInfo
     ) {
+        fun cancelSelection() {
+            pendingArchive?.close()
+            pendingArchive = null
+            finishImport(null, "已取消选择，请重新导入。")
+        }
+        fun loadSelection(selected: String, panel: Boolean) {
+            val executor = if (pendingArchive == null) network else worker
+            pendingArchive = null
+            tvStage.text = "正在载入并校验所选固件…"
+            executor.execute {
+                try {
+                    val info = load(selected, panel)
+                    onUi { finishImport(info) }
+                } catch (request: LocalInputRequired) {
+                    onUi { askForLocalInput(request) }
+                } catch (e: Exception) {
+                    onUi { finishImport(null, importFailure(e)) }
+                }
+            }
+        }
         val results = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, names.toMutableList()) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val row = super.getView(position, convertView, parent) as TextView
@@ -851,12 +873,8 @@ class MainActivity : AppCompatActivity() {
             .setTitle("按机身型号选择（${names.size} 个版本）")
             .setView(content)
             .setNegativeButton("取消") { d, _ -> d.cancel() }
-            .setOnCancelListener {
-                pendingArchive?.close()
-                pendingArchive = null
-                finishImport(null, "已取消选择，请重新导入。")
-            }
-            .setOnDismissListener { memberDialog = null }
+            .setOnCancelListener { cancelSelection() }
+            .setOnDismissListener { if (memberDialog === it) memberDialog = null }
             .create()
         search.doAfterTextChanged { text ->
             val matches = filter(text.toString())
@@ -868,19 +886,19 @@ class MainActivity : AppCompatActivity() {
         }
         list.setOnItemClickListener { _, _, index, _ ->
             val selected = requireNotNull(results.getItem(index))
-            val executor = if (pendingArchive == null) network else worker
-            pendingArchive = null
             dialog.dismiss()
-            tvStage.text = "正在载入并校验所选固件…"
-            executor.execute {
-                try {
-                    val info = load(selected)
-                    onUi { finishImport(info) }
-                } catch (request: LocalInputRequired) {
-                    onUi { askForLocalInput(request) }
-                } catch (e: Exception) {
-                    onUi { finishImport(null, importFailure(e)) }
-                }
+            if (!hasPanel(selected)) {
+                loadSelection(selected, false)
+            } else {
+                memberDialog = AlertDialog.Builder(this)
+                    .setTitle("选择要制作的版本")
+                    .setMessage(label(selected) + "\n\n普通版不发送联动操作。联动试用版可发送调光、调色和开关操作。请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
+                    .setPositiveButton("普通版") { _, _ -> loadSelection(selected, false) }
+                    .setNeutralButton("LumaSync 联动试用版") { _, _ -> loadSelection(selected, true) }
+                    .setNegativeButton("取消") { d, _ -> d.cancel() }
+                    .setOnCancelListener { cancelSelection() }
+                    .setOnDismissListener { if (memberDialog === it) memberDialog = null }
+                    .show()
             }
         }
         memberDialog = dialog
@@ -939,7 +957,7 @@ class MainActivity : AppCompatActivity() {
                 if (fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified)
                     append("\n文件本身不含校验信息。请先核对来源及详细信息。")
                 if (fw.filename.contains("LumaSync", ignoreCase = true))
-                    append("\n面板联动试用版。手机接收和真实灯光响应仍待验证。")
+                    append("\n联动试用版需用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
             }
         }
 

@@ -1,5 +1,6 @@
 """Synthetic tests for the distributable archive, independent of device inputs."""
 
+import base64
 import copy
 from pathlib import Path
 import re
@@ -7,6 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -34,6 +36,31 @@ class BundledReleaseTests(unittest.TestCase):
         self.assertIn(f'check(digest == "{digest}")', gradle)
         self.assertIn(f'const val CHANGE_PACK = "{archive}"', activity)
         self.assertIn(version, home)
+        control_ids = re.findall(r'\bid="([^"]+)"', home)
+        self.assertEqual(len(control_ids), len(set(control_ids)))
+        self.assertIn('id="standard" aria-pressed="true"', home)
+        self.assertIn('id="panel" aria-pressed="false"', home)
+        self.assertLess(home.index('id="file"'), home.index('id="panelChoice"'))
+        self.assertIn("导入完整固件", home)
+
+    def test_x3_pro_input_bindings_match_the_device_registry_and_android(self):
+        from firmware.build import configure, registry
+        configure(release.ROOT)
+        import devices
+        import target_identity
+        catalog = registry()
+        android = (release.ROOT / "android_flasher/app/src/main/java/io/github/vailella/"
+                   "lumaflash/flasher/LocalPatch.kt").read_text(encoding="utf-8")
+        self.assertEqual(set(patch.X3_PRO_SOURCES), {k for k in catalog if k.startswith("x3pro")})
+        for name, source in patch.X3_PRO_SOURCES.items():
+            record = catalog[name]
+            identity = target_identity.identify(record)
+            self.assertEqual(source, (
+                identity["mount"], record["model"], identity["input_version"], Path(record["image"]).name,
+                devices.load(name).SPEC.image_size, record["sha256"]))
+            kotlin = (f'"{name}" to X3ProSource("{source.mount}", "{source.model}", "{source.version}", '
+                      f'"{source.filename}", {source.size}, "{source.digest}")')
+            self.assertIn(kotlin, " ".join(android.split()))
 
 
 class LocalPatchTests(unittest.TestCase):
@@ -60,7 +87,7 @@ class LocalPatchTests(unittest.TestCase):
         self.make_zip()
 
     def make_zip(self, extra=None):
-        files = {"patches/ad200.lfp": self.delta, "manifest.json": archive.json_bytes(self.doc)}
+        files = {"patches/" + self.spec["filename"]: self.delta, "manifest.json": archive.json_bytes(self.doc)}
         files["SHA256SUMS"] = archive.checksums({k: patch.sha(v) for k, v in files.items()})
         if extra:
             files.update(extra)
@@ -78,6 +105,108 @@ class LocalPatchTests(unittest.TestCase):
         self.assertEqual(patch.apply(self.row, self.delta, self.base), self.image)
         with self.assertRaises(ValueError):
             patch.encode(self.base, self.base)
+
+    def panel_fixture(self, name="x3pros", mount="S"):
+        self.base = struct.pack("<II", 0x20004000, 0x08020101) + bytes(2040)
+        self.image = self.base[:-1] + b"\x02"
+        self.delta = patch.encode(self.base, self.image)
+        linked = self.base[:-1] + b"\x03"
+        changes = patch.encode(self.base, linked)
+        source = patch.X3_PRO_SOURCES[name]._replace(digest=patch.sha(self.base), size=len(self.base))
+        binding = mock.patch.dict(patch.X3_PRO_SOURCES, {name: source})
+        binding.start()
+        self.addCleanup(binding.stop)
+        self.spec.update(filename=name + ".lfp", size=len(self.delta), base_name=source.filename,
+                         base_size=len(self.base), base_sha256=patch.sha(self.base), sha256=patch.sha(self.delta))
+        self.row.update(id=name, model=source.model, mount=mount, input_sha256=patch.sha(self.base),
+                        catalog_matched=True, input_version=source.version, source=source.filename,
+                        size=len(self.image), filename=name + ".bin", sha256=patch.sha(self.image),
+                        lumasync=dict(format=patch.FORMAT, sha256=patch.sha(linked),
+                                      data=base64.b64encode(changes).decode(), patch_sha256=patch.sha(changes)))
+        self.make_zip()
+        return linked
+
+    def test_repacked_s_input_cannot_be_relabelled_as_another_mount(self):
+        self.panel_fixture()
+        for name, source in patch.X3_PRO_SOURCES.items():
+            if name == "x3pros":
+                continue
+            # Even the size and all visible names agree. Only the trusted input digest differs.
+            replacement = source._replace(size=len(self.base))
+            with self.subTest(target=name), mock.patch.dict(patch.X3_PRO_SOURCES, {name: replacement}):
+                self.row.update(id=name, model=source.model, mount=source.mount, source=source.filename,
+                                input_version=source.version, filename=name + ".bin")
+                self.spec.update(filename=name + ".lfp", base_name=source.filename)
+                self.make_zip()
+                base = self.root / source.filename
+                base.write_bytes(self.base)
+                for panel in (True, False):
+                    output = self.root / f"wrong-{name}-{panel}.bin"
+                    with self.assertRaisesRegex(ValueError, "X3 Pro"):
+                        release.apply_one(self.bundle, name, base, output, panel=panel)
+                    self.assertFalse(output.exists())
+                with self.assertRaisesRegex(ValueError, "X3 Pro"):
+                    _parse(archive.json_bytes(self.doc))
+
+    def test_all_mounts_explicit_assembly_preserves_standard_and_member_count(self):
+        for name, mount in patch.PANEL_MOUNTS.items():
+            with self.subTest(name=name):
+                linked = self.panel_fixture(name, mount)
+                doc, files = release.unpack(self.bundle)
+                self.assertEqual(doc["count"], 1)
+                self.assertEqual(len(files), 3)
+                source = self.root / "input.bin"
+                source.write_bytes(self.base)
+                for panel, expected in [(False, self.image), (True, linked)]:
+                    output = self.root / f"{name}-{panel}.bin"
+                    release.apply_one(self.bundle, name, source, output, panel=panel)
+                    self.assertEqual(output.read_bytes(), expected)
+
+    def test_panel_metadata_must_bind_to_target_base_and_distinct_result(self):
+        self.panel_fixture()
+        for attrs in [dict(mount="C"), dict(generation="G2"), dict(lumasync=None),
+                      dict(input_sha256="1"*64), dict(id="ad200", patch={**self.spec,"filename":"ad200.lfp"})]:
+            with self.subTest(attrs=attrs), self.assertRaises(ValueError):
+                _parse(archive.json_bytes({**self.doc, "targets":[{**self.row, **attrs}]}))
+        for changes in [dict(data="bad+"), dict(data="!"*131073), dict(format="unknown"),
+                        dict(sha256=self.row["sha256"]), dict(sha256="a"*64),
+                        dict(patch_sha256="a"*64), dict(url="https://example.org/other")]:
+            row = {**self.row, "lumasync": {**self.row["lumasync"], **changes}}
+            with self.subTest(fields=list(changes)), self.assertRaises(ValueError):
+                _parse(archive.json_bytes({**self.doc, "targets":[row]}))
+
+    def test_linked_download_never_aliases_normal_cache_or_sends_input(self):
+        linked = self.panel_fixture()
+        def fetch(url, limit):
+            if url == self.url:
+                return archive.json_bytes(self.doc)
+            self.assertEqual(url, self.url.replace("manifest.json", self.bundle.name))
+            return self.bundle.read_bytes()
+        client = OnlineFirmware(self.root, fetch)
+        row, = client.catalog(self.url)["targets"]
+        self.assertEqual(row["lumasync"], {"sha256": patch.sha(linked)})
+        args = self.url, row["id"]
+        self.assertEqual(client.load(*args, row["sha256"], base=self.base).sha256, patch.sha(self.image))
+        with self.assertRaises(patch.LocalBaseRequired):
+            client.load(*args, patch.sha(linked), panel=True)
+        with self.assertRaises(ValueError):
+            client.load(*args, row["sha256"], panel=True)
+        with self.assertRaises(ValueError):
+            client.load(*args, patch.sha(linked))
+        with self.assertRaises(ValueError):
+            client.load(*args, patch.sha(linked), panel=True, base=self.image)
+        self.assertEqual(client.load(*args, patch.sha(linked), panel=True, base=self.base).sha256, patch.sha(linked))
+        def offline(*args):
+            raise OSError("offline")
+        client.fetch = offline
+        self.assertTrue(client.catalog()["offline"])
+        self.assertEqual(client.load(*args, patch.sha(linked), panel=True).raw_bytes, linked)
+        self.assertEqual(client.load(*args, row["sha256"]).raw_bytes, self.image)
+        self.row.pop("lumasync")
+        client.fetch = fetch
+        client.catalog(self.url)
+        with self.assertRaisesRegex(ValueError, "没有对应的联动版"):
+            client.load(*args, patch.sha(linked), panel=True)
 
     def test_growth_padding_and_truncation(self):
         for result in (self.image + b"\xff\xff\x00\x81", self.image[:-18]):

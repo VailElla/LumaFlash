@@ -3,10 +3,46 @@ package io.github.vailella.lumaflash.flasher
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Base64
 
 internal const val PATCH_DISTRIBUTION = "local-patches-v1"
 private const val HEADER_SIZE = 76
 private const val MAX_RUNS = 131072
+
+internal data class X3ProSource(
+    val mount: String, val model: String, val version: String,
+    val filename: String, val size: Int, val digest: String
+)
+
+// This trust anchor ships with the app. Never derive it from a downloaded manifest.
+internal val x3ProSources = mapOf(
+    "x3pro" to X3ProSource("C", "X3 Pro-C", "V1.22", "X3pro_C_v1.22_app.bin", 1941020,
+        "2e2b8a3b5ff70e62c4acddc406b055ea2625e4833a213e81863f96c0da5a911b"),
+    "x3pros" to X3ProSource("S", "X3 Pro S", "V1.11", "X3pro_S_v1.11_app.bin", 1931868,
+        "4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103"),
+    "x3pron" to X3ProSource("N", "X3 Pro-N", "V1.14", "X3pro_N_v1.14_app.bin", 1939048,
+        "3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5"),
+    "x3prof" to X3ProSource("F", "X3 Pro-F", "V1.08", "X3pro_F_v1.08_app.bin", 1935892,
+        "182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8"),
+    "x3proo" to X3ProSource("O", "X3 Pro-O", "V1.08", "X3pro_O_v1.08_app.bin", 1931404,
+        "875206b6716e1c3f81b4d6306a3433c4efcea9834b78ca97dd48784e2da1606d"),
+)
+
+private fun checkX3Pro(row: JSONObject, spec: LocalPatch, id: String, input: String) {
+    val source = x3ProSources[id]
+    val matches = if (source == null) {
+        x3ProSources.values.none { spec.baseDigest == it.digest || input == it.digest } &&
+            !Regex("^X3[ _-]*Pro", RegexOption.IGNORE_CASE).containsMatchIn(row.optString("model"))
+    } else {
+        row.opt("mount") == source.mount && row.opt("model") == source.model &&
+            row.opt("generation") == "G3" && row.opt("input_version") == source.version &&
+            row.opt("catalog_matched") == true && spec.baseKind == "device" &&
+            row.opt("source") == source.filename && spec.baseName == source.filename &&
+            spec.baseSize == source.size && spec.resultSize == source.size &&
+            spec.baseDigest == source.digest && input == source.digest
+    }
+    require(matches) { "更新包与登记的 X3 Pro 型号、卡口或设备文件不符，请重新获取更新包。" }
+}
 
 /** A data-only change file. The base and the complete result are both hash pinned. */
 internal data class LocalPatch(
@@ -38,6 +74,7 @@ internal data class LocalPatch(
                 listOf(input, spec.digest, spec.baseDigest, spec.resultDigest).all { hash.matches(it) } &&
                 spec.baseDigest != spec.resultDigest && (spec.baseKind == "device") == (input == spec.baseDigest)
             ) { "变更包输入、长度或摘要无效" }
+            checkX3Pro(row, spec, id, input)
             return spec
         }
     }
@@ -76,6 +113,36 @@ internal data class LocalPatch(
         }
         require(count > 0 && FirmwareProbe.sha256Hex(result) == resultDigest) { "合成固件 SHA-256 不符" }
         return result
+    }
+}
+
+/** One opt-in result attached to an existing X3 Pro target, never an additional device. */
+internal class PanelVariant private constructor(val patch: LocalPatch, val changes: ByteArray) {
+    companion object {
+        private val hash = Regex("[a-f0-9]{64}")
+
+        fun parse(row: JSONObject, normal: LocalPatch?): PanelVariant? {
+            if (!row.has("lumasync")) return null
+            val id = row.getString("id")
+            val option = row.getJSONObject("lumasync")
+            val encoded = option.opt("data") as? String
+            val result = option.getString("sha256")
+            val digest = option.getString("patch_sha256")
+            require(normal != null && normal.baseKind == "device" && id in x3ProSources &&
+                option.length() == 4 && option.opt("format") == "LFP1" &&
+                encoded != null && encoded.length <= 128 * 1024 &&
+                hash.matches(result) && hash.matches(digest) &&
+                result != normal.resultDigest && result != normal.baseDigest) {
+                "联动版与所选设备不符，已停止。"
+            }
+            val raw = Base64.getDecoder().decode(encoded)
+            require(raw.size in (HEADER_SIZE + 9) until normal.resultSize &&
+                Base64.getEncoder().encodeToString(raw) == encoded) { "联动版更新内容无效。" }
+            val spec = normal.copy(size = raw.size, digest = digest,
+                resultName = id + "_LumaSync.bin", resultDigest = result)
+            spec.verify(raw)
+            return PanelVariant(spec, raw)
+        }
     }
 }
 

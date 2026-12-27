@@ -232,6 +232,66 @@ class GuideHttp(unittest.TestCase):
             with patch.object(guide, "pack_path", return_value=p):
                 self.post("prepare", {"id": "ad200", "mode": "offline"}, 400)
 
+    def test_panel_is_explicit_and_rehearsable_for_both_release_paths(self):
+        base = struct.pack("<II", 0x20004000, 0x08020101) + bytes(2040)
+        normal, linked = base[:-1] + b"\x01", base[:-1] + b"\x02"
+        delta = local_patch.encode(base, normal)
+        panel = local_patch.encode(base, linked)
+        info = guide.models()["x3pros"]
+        spec = dict(base_size=len(base), base_name=info["base"], base_kind="device",
+                    base_sha256=local_patch.sha(base), filename="x3pros.lfp", format="LFP1",
+                    size=len(delta), sha256=local_patch.sha(delta))
+        row = dict(id="x3pros", model=info["name"], mount="S", input_version=info["version"],
+                   source=info["base"], catalog_matched=True,
+                   filename="x3pros.bin", input_sha256=local_patch.sha(base), patch=spec,
+                   generation="G3", sha256=local_patch.sha(normal), size=len(normal),
+                   lumasync=dict(format="LFP1", data=encoded(panel),
+                                 sha256=local_patch.sha(linked), patch_sha256=local_patch.sha(panel)))
+        doc = dict(schema=1, distribution=local_patch.DISTRIBUTION, count=1, version="test", targets=[row])
+        with tempfile.TemporaryDirectory() as cache:
+            backup = Path(cache) / "backup.zip"
+            with zipfile.ZipFile(backup, "w") as z:
+                z.writestr("manifest.json", json.dumps(doc))
+                z.writestr("patches/x3pros.lfp", delta)
+            def fetch(url, limit):
+                if url == online.DEFAULT_SOURCE:
+                    return json.dumps(doc).encode()
+                self.assertEqual(url, online.DEFAULT_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
+                return backup.read_bytes()
+            client = online.OnlineFirmware(cache, fetch)
+            source = local_patch.X3_PRO_SOURCES["x3pros"]._replace(size=len(base), digest=local_patch.sha(base))
+            with patch.dict(local_patch.X3_PRO_SOURCES, {"x3pros": source}), \
+                    patch.dict(guide.devices.load("x3pros").DEVICE, {"sha256": local_patch.sha(base)}), \
+                    patch.object(guide, "pack_path", return_value=backup), \
+                    patch.object(guide, "PACK_SHA", local_patch.sha(backup.read_bytes())), \
+                    patch.object(online, "OnlineFirmware", side_effect=lambda _: client):
+                for mode in ("online", "offline"):
+                    args = dict(id="x3pros", mode=mode, panel=True)
+                    need = self.post("prepare", args)["required"]
+                    self.assertEqual(need["base_sha256"], spec["base_sha256"])
+                    if mode == "online":
+                        self.assertEqual(need["revision"], local_patch.sha(linked))
+                        self.post("prepare", dict(args, revision=row["sha256"], data=encoded(base)), 400)
+                    self.post("prepare", dict(args, data=encoded(normal)), 400)
+                    selected = self.post("prepare", dict(args, data=encoded(base), revision=need.get("revision")))
+                    self.assertEqual(selected["digest"], local_patch.sha(linked))
+                    self.assertIn("LumaSync", selected["name"])
+                    self.finish(self.post("rehearse", dict(id="x3pros", token=selected["token"])))
+                    ordinary = self.post("prepare", dict(args, data=encoded(base), panel=False))
+                    self.assertEqual(ordinary["digest"], local_patch.sha(normal))
+                    self.assertNotIn("LumaSync", ordinary["name"])
+                    self.assertIn("普通版", ordinary["name"])
+                    imported = self.post("prepare", dict(id="x3pros", mode="file", data=encoded(normal)))
+                    self.assertIn("普通版", imported["name"])
+                    self.assertNotIn("LumaSync", imported["name"])
+                guide._receipt(row, local_patch.sha(linked)).unlink()
+                reopened = self.post("prepare", dict(id="x3pros", mode="file", data=encoded(linked)))
+                self.assertIn("LumaSync", reopened["name"])
+                row.pop("lumasync")
+                self.post("prepare", dict(id="x3pros", mode="online", panel=True), 400)
+        for values in [dict(id="ad200", panel=True), dict(id="x3pros", panel="false")]:
+            self.post("prepare", dict(values, mode="online"), 400)
+
     def test_online_manifest_binding_and_local_file_never_uploaded(self):
         raw = bytearray(sample())
         raw[-1] = 1

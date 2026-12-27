@@ -357,6 +357,29 @@ class Panel:
                              ((255 + g) & 255, (g + 10) & 15, 1, 50 + g, 18 + g, 7))
         self.assertEqual(b.read(lp.panel.PENDING, 2), b"\0\0")
 
+    def test_group_a_off_after_255_group_b_edits(self):
+        # Sequence is global. A receiver filtering out B must still accept
+        # A's new OFF after a complete cycle, even with the same sequence.
+        b = self.board
+        b.initial(0)
+        b.initial(1)
+        b.edit(0, 4, 128 + 52)
+        b.tick(4)
+        for i in range(255):
+            b.edit(1, 4, 128 + (i % 100 + 1))
+            b.tick(4)
+        b.edit(0, 4, 52)
+        b.tick(20)
+        events = [uart.decode_ext_payload(f) for f in b.out]
+        self.assertEqual(bytes(b.wire), b"".join(b.raw))
+        self.assertEqual(len(b.wire), 257 * 12)
+        self.assertEqual([e.seq for e in events], [(1 + i) & 255 for i in range(257)])
+        self.assertEqual([(e.gid, e.power, e.dim) for e in events],
+                         [(10, 1, 52)] + [(11, 1, i % 100 + 1) for i in range(255)] + [(10, 0, 52)])
+        self.assertEqual(events[-1].changed, 1)
+        self.assertFalse(b.rejected)
+        self.assertFalse(b.rf)
+
     def test_mute_reset_repeats_and_invalid(self):
         b = self.board
         b.initial(0)

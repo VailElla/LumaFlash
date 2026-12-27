@@ -18,7 +18,6 @@
   <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
   <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-  <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
   <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
 </svg>
 <header>
@@ -58,12 +57,22 @@
         </section>
 
         <section id="step2" hidden>
-          <div class="actions">
+          <div id="sourceKind" class="filter" role="group" aria-label="准备方式">
+            <button id="make" aria-pressed="true">制作固件</button>
+            <button id="file" aria-pressed="false">导入完整固件</button>
+          </div>
+          <div id="panelChoice" hidden>
+            <b>选择要制作的版本</b>
+            <div id="edition" class="filter" role="group" aria-label="固件版本">
+              <button id="standard" aria-pressed="true">普通版</button>
+              <button id="panel" aria-pressed="false">LumaSync 联动试用版</button>
+            </div>
+            <p class="small" id="editionTip"></p>
+          </div>
+          <div class="actions" id="makeActions">
             <button id="local" class="pick" hidden><svg><use href="#device"/></svg><span><b>用本机程序制作</b><small>使用这版程序的改动，需要对应的设备固件。无需联网。</small></span><svg><use href="#arrow"/></svg></button>
             <button id="online" class="pick"><svg><use href="#down"/></svg><span><b>联网获取更新</b><small>下载本型号的更新内容，按提示选择本机文件。</small></span><svg><use href="#arrow"/></svg></button>
             <button id="offline" class="pick" hidden><svg><use href="#device"/></svg><span><b>用随附更新包制作</b><small>使用 2026.12.27.1 版，无需联网。</small></span><svg><use href="#arrow"/></svg></button>
-            <button id="file" class="pick"><svg><use href="#file"/></svg><span><b>使用已有的完整固件</b><small>导入设备原版或已制作好的固件，先检查再写入。</small></span><svg><use href="#arrow"/></svg></button>
-            <button id="panel" class="pick" hidden><svg><use href="#radio"/></svg><span><b>制作 LumaSync 联动版 <em>试用</em></b><small>为 X3 Pro 加入面板输出。实灯联动仍需验证。</small></span><svg><use href="#arrow"/></svg></button>
           </div>
           <div id="fileBox" class="file-box" hidden>
             <h2 id="fileHeading">选择文件</h2>
@@ -82,7 +91,7 @@
             <div><h2 id="firmwareName"></h2><p id="fileStatus"></p></div>
             <button id="save" class="link">另存固件</button>
           </div>
-          <p id="panelInfo" class="notice" hidden>联动试用版只负责输出面板操作。需另用 LumaSync 连接灯具，手机接收和实灯响应仍待验证。</p>
+          <p id="panelInfo" class="notice" hidden>联动试用版只发送面板操作。请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。</p>
           <div class="practice-box">
             <div><h2>先熟悉刷写流程</h2><p>使用虚拟设备，检查文件和写入步骤。不会访问真机。</p></div>
             <button id="rehearse" class="secondary">模拟刷写</button>

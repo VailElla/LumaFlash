@@ -15,7 +15,8 @@ internal class OnlineFirmware(
     private val fetch: (URI, (InputStream) -> Unit) -> Unit = ::download
 ) {
     data class Entry(val target: ReleaseTarget, val filename: String, val size: Int, val digest: String,
-                     val url: URI, val bundled: Boolean, val patch: LocalPatch? = null) {
+                     val url: URI, val bundled: Boolean, val patch: LocalPatch? = null,
+                     val panel: PanelVariant? = null) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
     }
 
@@ -63,8 +64,8 @@ internal class OnlineFirmware(
             val bundled = row.isNull("url")
             val path = if (bundled) "LumaFlash-$version.zip" else row.getString("url")
             require(row.has("patch") == patches) { "变更包清单不完整" }
-            Entry(target, name, size, digest, https(uri.resolve(path)), bundled,
-                if (patches) LocalPatch.parse(row) else null)
+            val spec = if (patches) LocalPatch.parse(row) else null
+            Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec, PanelVariant.parse(row, spec))
         }
     }
 
@@ -74,7 +75,16 @@ internal class OnlineFirmware(
         return info
     }
 
-    fun load(entry: Entry, base: ByteArray? = null): FirmwareProbe.FirmwareInfo {
+    fun load(entry: Entry, base: ByteArray? = null, panel: Boolean = false): FirmwareProbe.FirmwareInfo {
+        if (!panel) return loadSelected(entry, base, null)
+        val option = requireNotNull(entry.panel) { "该更新包没有对应的联动试用版。" }
+        val spec = option.patch
+        return loadSelected(entry.copy(target = entry.target.copy(panel = true),
+            filename = spec.resultName, size = spec.resultSize, digest = spec.resultDigest,
+            patch = spec, panel = null), base, option.changes)
+    }
+
+    private fun loadSelected(entry: Entry, base: ByteArray?, inlineChanges: ByteArray?): FirmwareProbe.FirmwareInfo {
         require(base == null || entry.patch != null) { "此固件源不接受输入文件" }
         val file = File(cache, entry.digest + ".fw")
         val cached = file.takeIf { it.length() == entry.size.toLong() }
@@ -83,7 +93,7 @@ internal class OnlineFirmware(
         val spec = entry.patch
         if (spec != null && (cached == null || base != null)) {
             val path = File(cache, spec.digest + ".lfp")
-            val saved = path.takeIf { it.length() == spec.size.toLong() }
+            val saved = inlineChanges ?: path.takeIf { it.length() == spec.size.toLong() }
                 ?.inputStream()?.use { it.readFirmwareBytes(spec.size) }
                 ?.takeIf { FirmwareProbe.sha256Hex(it) == spec.digest }
             val request = LocalInputRequired(spec, entry.target, saved ?: extract(entry))
