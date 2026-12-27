@@ -78,6 +78,10 @@ input::placeholder { color: #748482; }
 .filter button:hover, .groups button:hover { border-color: var(--teal); }
 .filter button[aria-pressed=true], .groups button[aria-pressed=true] { color: #fff; border-color: var(--teal); background: var(--teal); font-weight: 600; }
 .small, small, .caption span { font-size: .84rem; color: var(--muted); font-weight: 400; }
+#categories { flex-wrap: wrap; }
+#categories button { padding-inline: 12px; }
+#families svg { width: 17px; }
+#automatic button { margin-top: 8px; }
 #count { margin-bottom: 6px; }
 #results { max-height: clamp(275px,43vh,482px); overflow-y: auto; overscroll-behavior: contain; padding: 0 5px 0 1px; scrollbar-color: #bdd0ca transparent; scrollbar-width: thin; }
 .result, .try, .pick { display: flex; text-align: left; align-items: center; gap: 13px; width: 100%; }

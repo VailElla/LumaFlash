@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const buttons = id => Array.from($(id).querySelectorAll("button"));
 const text = (id, value) => { $(id).textContent = value; };
 const params = new URLSearchParams(location.search);
-const state = { models: [], role: "全部", target: null, file: null, mode: "", revision: "",
+const state = { models: [], family: "", role: "全部", target: null, file: null, mode: "", revision: "",
   connection: null, busy: false, writing: false, lastWrite: null, attempts: 0, sceneRevision: 0 };
 const powers = ["1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1"];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -141,45 +141,87 @@ function compact(value) {
 
 function describe(row) {
   const marker = row.board && !row.name.includes(row.board) ? row.board.replace(" " + row.version, "") : "";
-  return [row.role, row.mount && row.mount + " 卡口", marker, "版本 " + row.version].filter(Boolean).join(" · ");
+  return [row.category, row.mount && row.mount + " 卡口", marker, row.generation, "版本 " + row.version].filter(Boolean).join(" · ");
+}
+
+const isMount = token => /^[cnsfolp]$/i.test(token);
+
+function matches(row, query) {
+  const term = compact(query);
+  if (!term) return true;
+  if (term.includes("z01") && !term.includes("无z01") && row.board === "无 Z01") return false;
+  const mounts = row.mount.split("/");
+  const fields = [row.id, row.family, row.name, row.board, row.role, describe(row)].map(compact);
+  if (isMount(term)) return mounts.includes(term.toUpperCase());
+  return fields.some(value => value.includes(term)) ||
+    query.trim().split(/\s+/).every(word => {
+      const token = compact(word);
+      if (isMount(token)) return mounts.includes(token.toUpperCase());
+      return fields.some(value => value.includes(token));
+    });
 }
 
 function list() {
-  const needle = compact($("query").value);
-  const found = state.models.filter(row => {
-    if (state.role !== "全部" && row.role !== state.role) return false;
-    return !needle || compact(row.name + " " + describe(row)).includes(needle) || compact(row.id).includes(needle);
-  });
+  const query = $("query").value;
+  const groups = new Map();
+  for (const row of state.models) {
+    if (state.role !== "全部" && row.category !== state.role) continue;
+    if (state.family && row.family !== state.family) continue;
+    if (!matches(row, query)) continue;
+    if (!groups.has(row.family)) groups.set(row.family, []);
+    groups.get(row.family).push(row);
+  }
   const results = document.createDocumentFragment();
-  for (const row of found) {
-    const item = document.createElement("button");
+  function add(row, title, note) {
+    const item = element("button", undefined, "result");
     item.type = "button";
-    item.className = "result";
-    item.dataset.device = row.id;
-    const badge = document.createElement("span");
     const lamp = row.role === "闪光灯";
     const rx = row.role === "接收器";
-    badge.className = "item-icon" + (lamp ? " light" : rx ? " receive" : "");
+    const badge = element("span", undefined, "item-icon" + (lamp ? " light" : rx ? " receive" : ""));
     badge.append(icon(lamp ? "bulb" : rx ? "radio" : "device"));
-    const copy = document.createElement("span");
-    const model = document.createElement("b");
-    model.textContent = row.name;
-    const notes = document.createElement("small");
-    notes.textContent = describe(row);
-    copy.append(model, notes);
+    const copy = element("span");
+    copy.append(element("b", title), element("small", note));
     item.append(badge, copy, icon("arrow"));
-    item.onclick = () => selectDevice(row);
     results.append(item);
+    return item;
   }
-  if (!found.length) {
-    const note = document.createElement("p");
-    note.className = "no-results";
-    note.textContent = "没有匹配的型号。请试试较短的型号或切换设备类型，切勿用相似型号代替。";
-    results.append(note);
+  let count = 0;
+  for (const [family, rows] of groups) {
+    count += rows.length;
+    if (state.family) {
+      rows.sort((a,b) => a.mount.localeCompare(b.mount) || a.board.localeCompare(b.board));
+      for (const row of rows) {
+        const item = add(row, row.name, describe(row));
+        item.dataset.device = row.id;
+        item.onclick = () => selectDevice(row);
+      }
+    } else {
+      const mounts = [...new Set(rows.map(row => row.mount).filter(Boolean))].join(" / ");
+      const item = add(rows[0], family, [rows[0].category, mounts, rows.length + " 个版本"].filter(Boolean).join(" · "));
+      item.dataset.family = family;
+      item.onclick = () => {
+        state.family = family;
+        list();
+        $("results").firstElementChild.focus();
+      };
+    }
   }
+  if (!count) results.append(element("p", "没有匹配的型号。请缩短关键词或切换设备类型，切勿用相似型号代替。", "no-results"));
+  $("families").hidden = !state.family;
+  $("results").setAttribute("aria-label", state.family ? "选择卡口和版本" : "选择型号");
   $("results").replaceChildren(results);
   $("results").scrollTop = 0;
-  text("count", found.length + " 个设备版本" + (needle || state.role !== "全部" ? "" : " · 可向下滚动查看"));
+  text("count", (state.family ? state.family + " · 核对卡口和机身标记" : groups.size + " 个型号") + " · " + count + " 个版本");
+}
+
+function showPreparation() {
+  prepareFromFile(true);
+  $("autoPanel").hidden = !state.target.panel;
+  if (!$("automatic").hidden) {
+    pressOne(buttons("sourceKind"), null);
+    $("fileBox").hidden = true;
+    state.mode = "auto";
+  }
 }
 
 function selectDevice(row) {
@@ -196,7 +238,7 @@ function selectDevice(row) {
   text("modelWarning", note);
   $("modelWarning").hidden = !note;
   $("local").hidden = !row.local;
-  prepareFromFile(true);
+  showPreparation();
 }
 
 function prepareFromFile(importing) {
@@ -264,7 +306,7 @@ async function binary(file) {
 
 async function prepare(file) {
   const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
-  show(file ? "正在本机校验和准备固件…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
+  show(file ? "正在本机校验和准备固件…" : state.mode === "auto" ? "正在获取并校验对应版本，请稍候…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
     body.data = await binary(file);
     body.filename = file.name;
@@ -691,7 +733,7 @@ async function init() {
     rig.catalog = sorted.slice();
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
-    $("offline").hidden = !result.offline;
+    $("offline").hidden = $("automatic").hidden = !result.offline;
     list();
     resetScene();
     $("simTab").disabled = $("try").disabled = false;
@@ -707,12 +749,29 @@ $("simTab").onclick = $("try").onclick = () => chooseTab(true);
 $("advanced").onclick = event => { if (state.busy) event.preventDefault(); };
 document.querySelector(".brand").onclick = event => { if (state.busy) event.preventDefault(); };
 $("retryLoad").onclick = init;
-$("query").oninput = list;
+$("query").oninput = () => { state.family = ""; list(); };
+$("families").onclick = () => {
+  const last = state.family;
+  state.family = "";
+  list();
+  buttons("results").find(b => b.dataset.family === last)?.focus();
+};
+for (const id of ["auto", "autoPanel"]) {
+  $(id).onclick = () => {
+    if (state.busy) return;
+    step(2);
+    pressOne(buttons("sourceKind"), null);
+    $("panelChoice").hidden = $("makeActions").hidden = true;
+    state.mode = "auto";
+    state.panel = id === "autoPanel";
+    perform(() => prepare(null));
+  };
+}
 for (const button of buttons("categories")) {
-  button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; list(); };
+  button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; state.family = ""; list(); };
 }
 $("changeDevice").onclick = () => step(1);
-$("changeFile").onclick = () => prepareFromFile(state.mode === "file");
+$("changeFile").onclick = () => state.mode === "auto" ? showPreparation() : prepareFromFile(state.mode === "file");
 $("make").onclick = () => chooseEdition(false);
 $("file").onclick = () => prepareFromFile(true);
 $("standard").onclick = () => chooseEdition(false);

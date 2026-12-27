@@ -109,6 +109,33 @@ class GuideHttp(unittest.TestCase):
         for device in rows.values():
             self.assertNotRegex(device["name"], r"\(G[123]\)|\(VerA\)")
 
+    def test_picker_preserves_hardware_identity(self):
+        rows = guide.models()
+        self.assertEqual(len({r["family"] for r in rows.values()}), 40)
+        for family, count in {"X2T": 10, "X1R": 6, "X3": 6, "X3 Pro": 5, "AD200 Pro": 2,
+                              "iT32": 2, "iT32R": 1, "V860II": 6, "V860III": 5}.items():
+            self.assertEqual(sum(r["family"] == family for r in rows.values()), count, family)
+        for name in ("luxmaster", "it32", "ad360iin", "v100c"):
+            self.assertEqual(rows[name]["category"], "机顶闪")
+        for name in ("ad100proii", "ad200a", "p2400", "ad600bm_g3"):
+            self.assertEqual(rows[name]["category"], "独立闪光灯")
+
+    def test_auto_verifies_cached_inputs_and_downloads(self):
+        row = guide.target("it32")
+        raw = sample()
+        digest = local_patch.sha(raw)
+        spec = dict(base_sha256=digest, base_size=len(raw), base_name="it32.bin", base_kind="baseline")
+        with patch.dict(os.environ, {"LUMAFLASH_BASELINES": str(guide.cache_dir())}), patch.object(
+                online, "download", return_value=raw) as fetch:
+            self.assertEqual(guide._automatic_input(row, spec), (raw, False))
+            self.assertEqual(guide._automatic_input(row, spec), (raw, True))
+            fetch.assert_called_once()
+            (guide.cache_dir() / "inputs" / digest).write_bytes(bytes(len(raw)))
+            fetch.return_value = bytes(len(raw))
+            with self.assertRaisesRegex(ValueError, "不符"):
+                guide._automatic_input(row, spec)
+        self.post("prepare", dict(id="it32", mode="auto", data=encoded(raw)), 400)
+
     def test_practice_roles_without_firmware_or_usb(self):
         from sim.firmware_store import FirmwareStore
 
@@ -369,6 +396,11 @@ class GuideHttp(unittest.TestCase):
                     patch.object(guide, "pack_path", return_value=backup), \
                     patch.object(guide, "PACK_SHA", local_patch.sha(backup.read_bytes())), \
                     patch.object(online, "OnlineFirmware", side_effect=lambda _: client):
+                with patch.object(guide, "_automatic_input", return_value=(base, True)):
+                    auto = self.post("prepare", dict(id="x3pros", mode="auto", panel=True))
+                    self.assertEqual(auto["digest"], local_patch.sha(linked))
+                    self.assertTrue(auto["offline"])
+                    self.post("rehearse", dict(id="x3pro", token=auto["token"]), 400)
                 for mode in ("online", "offline"):
                     args = dict(id="x3pros", mode=mode, panel=True)
                     need = self.post("prepare", args)["required"]

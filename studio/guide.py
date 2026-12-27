@@ -15,6 +15,7 @@ import tempfile
 import threading
 import zipfile
 from functools import lru_cache
+from http.client import HTTPException
 from pathlib import Path
 
 import common
@@ -36,6 +37,24 @@ _BUILD_LOCK = threading.Lock()
 _LABELS = {"local": "本机制作的增强固件", "panel": "LumaSync 联动试用版", "online": "已下载的增强固件"}
 
 
+def _picker(name, title, role, mount):
+    # Strip only the registered suffix. Preserve model generations (II, Pro, R).
+    family = title
+    if name in features.X2T:
+        family = "X2T"
+    elif name in {"it32", "it32_wz"}:
+        family = "iT32"
+    elif name in {"ad600m", "ad600bm_g3"}:
+        family = "AD600M / AD600BM"
+    elif len(mount) == 1:
+        family = title.removesuffix(mount).rstrip(" -")
+    category = role
+    if role == "闪光灯":
+        standalone = name in features.MANUAL or (name in features.STUDIO and name != "luxmaster")
+        category = "独立闪光灯" if standalone else "机顶闪"
+    return {"family": family, "category": category}
+
+
 @lru_cache(maxsize=1)
 def models():
     from sim.firmware_store import infer_panel_style
@@ -54,6 +73,7 @@ def models():
         title = title.removesuffix(" (VerA)").replace("AD100Pro II", "AD100 Pro II")
         rows[name] = {
             "id": name, "name": title, "role": role,
+            **_picker(name, title, role, target["mount"]),
             "version": target["input_version"], "board": target["board"],
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
@@ -214,17 +234,93 @@ def _existing(row, source, filename):
     raise ValueError("无法确认这个文件属于所选版本。请核对机身标记和版本，自定义文件请使用高级工具。")
 
 
+# External baselines are the authors' original release assets. Their hashes
+# and the resulting image hashes come exclusively from the pinned change pack.
+_BASELINES = {
+    "it32": "it32-v1.18-x5-gr-test3/iT32_V1.18.bin",
+    "v100c": "v100-rc9-rtc-standby-test1/V100C_V1.11.bin",
+    "v100n": "v100-rc9-rtc-standby-test1/V100N_V1.05.bin",
+    "v100s": "v100-rc9-rtc-standby-test1/V100S_V1.06.bin",
+    "v100f": "v100-rc9-rtc-standby-test1/V100F_V1.03.bin",
+    "v100o": "v100-rc9-rtc-standby-test1/V100O_V1.04.bin",
+}
+
+
+def _automatic_input(row, spec):
+    import fw_fetcher
+
+    name = row["id"]
+    digest = spec["base_sha256"]
+    size = spec["base_size"]
+    baseline = spec["base_kind"] == "baseline"
+    cache = cache_dir() / "inputs" / digest
+    if baseline:
+        root = Path(os.environ.get("LUMAFLASH_BASELINES") or Path(fw_fetcher.REPO) / "baselines")
+        local = root / spec["base_name"]
+    else:
+        local = Path(fw_fetcher._safe_target_path(devices.load(name).DEVICE["image"]))
+    # A private offline installation may supply inputs outside the writable cache.
+    paths = [cache, local]
+    if getattr(sys, "frozen", False):
+        paths.append(Path(sys._MEIPASS) / "inputs" / digest)
+    for path in paths:
+        if path.is_file() and path.stat().st_size == size:
+            raw = path.read_bytes()
+            if local_patch.sha(raw) == digest:
+                return raw, True
+    if baseline and name in _BASELINES:
+        url = "https://github.com/ggssghatsys-beep/godox-low-power-firmware/releases/download/"
+        try:
+            raw = online.download(url + _BASELINES[name], size)
+        except (HTTPException, OSError, ValueError, RuntimeError) as exc:
+            raise ValueError("暂时无法下载该版本的增强基线，请检查网络后重试。") from exc
+    elif not baseline:
+        urls = fw_fetcher.get_sources().get(name, {}).get("urls", [])
+        if not urls:
+            raise ValueError("此硬件版本暂无可验证的公开下载源。请使用包含此版本的离线安装包。")
+        # Download to scratch space so an existing, different revision is never overwritten.
+        for url in urls:
+            try:
+                with tempfile.TemporaryDirectory(prefix="lumaflash-source-") as temp:
+                    path, _ = fw_fetcher._download_to_temp(url, temp, timeout=15)
+                    raw, _ = fw_fetcher._extract_matching_payload(path, url.rsplit("/", 1)[-1],
+                                                                  digest, row["base"], temp)
+                break
+            except (HTTPException, OSError, ValueError, RuntimeError, zipfile.BadZipFile):
+                continue
+        else:
+            raise ValueError("官网暂未返回匹配的固件。请检查网络后重试，或使用离线安装包。")
+    else:
+        raise ValueError("此版本尚无可验证的增强基线来源。")
+    if len(raw) != size or local_patch.sha(raw) != digest:
+        raise ValueError("下载内容与登记版本不符，已停止准备。")
+    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    online._save(cache, raw)
+    return raw, False
+
+
 def prepare(body):
     row = target(body.get("id"))
     mode = body.get("mode")
     panel = body.get("panel", False)
-    if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("local", "online", "offline", "panel"))):
+    if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("auto", "local", "online", "offline", "panel"))):
         raise ValueError("请选择 X3 Pro 及联动版的制作方式。")
     if panel and mode == "local":
         mode = "panel"
     source = _input(body["data"]) if "data" in body else None
     offline = False
-    if mode == "online":
+    if mode == "auto":
+        if source is not None:
+            raise ValueError("自动准备不接受上传文件。")
+        if not pack_path().is_file():
+            raise ValueError("缺少随附更新包，请安装完整桌面版。")
+        _, doc = _bundle(pack_path())
+        entry = _release_entry(doc, row)
+        source, offline = _automatic_input(row, entry["patch"])
+        fw, version = _offline(row, source, panel=panel)
+        label = (_LABELS["panel"] if panel else "增强固件") + " " + version
+        mode = "offline"
+    elif mode == "online":
         fw, version, offline = _online(row, source, body.get("revision"), panel=panel)
         label = (_LABELS["panel"] if panel else "增强固件") + " " + version
     elif mode == "offline":
