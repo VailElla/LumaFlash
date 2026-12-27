@@ -134,44 +134,68 @@ class Operations(unittest.TestCase):
                     finally:
                         self.studio.remove_node("master")
 
+    def ad200_gate(self, image, packets, group, high, standard, silent):
+        edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
+        self.assertIn(packets[edge - 1], (b"\xa9P\xb4\x02", b"\xa9\x0a\xb4\x02"))
+        # Start with a known profile. Settings bursts in the trace may
+        # then select a different camera via C0.
+        unit = hss._Receiver(image, group=group, ttl=True, brand_id=3,
+                             trace_hss=True, trace_regular=not high)
+        if b"\xd5\x21" in packets:
+            # D5 21 stops a separate timer (verify_key_sync).
+            unit.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
+        if standard:
+            hss._put(unit.u, hss.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+        for packet in packets[:edge]:
+            self.assertIsNone(unit.feed(packet), packet)
+        value = choose_measurement(packets[:edge], address=group, standard_only=standard)
+        if silent:
+            self.assertIsNone(value)
+            self.assertEqual(unit.state()[4], 0)
+        else:
+            self.assertEqual(value, (0xB9 if standard else 0xE5, unit.state()[4]))
+        for packet in packets[edge:]:
+            unit.feed(packet)
+        self.assertEqual(unit.branches, [] if silent else ["HSS" if high else "REG"])
+        self.assertEqual(unit.gates, [] if silent or high else [True, False])
+        if not high and not silent:
+            self.assertEqual(len(unit.widths), 1)
+            self.assertGreater(unit.widths[0], 0)
+        self.assertEqual(unit.enabled, [1, 0] if high and not silent else [])
+        if high and not silent:
+            self.assertTrue(unit.compares and all(unit.compares))
+        return value
+
     def test_native_shutter_to_gate(self):
         """Deliver every native packet through the same AD200 Pro II radio ISR."""
         image = _image("ad200proii_mask")
         for tx in sorted(catalog.TX):
             _original(tx)
             for high, packets in enumerate(shutters(tx)):
-                edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
-                self.assertIn(packets[edge - 1], (b"\xa9P\xb4\x02", b"\xa9\x0a\xb4\x02"))
                 for standard in (False, True):
                     with self.subTest(tx=tx, high=high, standard=standard):
-                        # Start with a known profile. Settings bursts in the
-                        # trace may then select a different camera via C0.
-                        unit = hss._Receiver(image, group=10, ttl=True, brand_id=3,
-                                             trace_hss=True, trace_regular=not high)
-                        if b"\xd5\x21" in packets:
-                            # D5 21 stops a separate timer (verify_key_sync).
-                            unit.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
-                        if standard:
-                            hss._put(unit.u, hss.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
-                        for packet in packets[:edge]:
-                            self.assertIsNone(unit.feed(packet), packet)
-                        value = choose_measurement(packets[:edge], address=10, standard_only=standard)
-                        silent = standard and tx in X3
-                        if silent:
-                            self.assertIsNone(value)
-                            self.assertEqual(unit.state()[4], 0)
-                        else:
-                            self.assertEqual(value, (0xB9 if standard else 0xE5, unit.state()[4]))
-                        for packet in packets[edge:]:
-                            unit.feed(packet)
-                        self.assertEqual(unit.branches, [] if silent else ["HSS" if high else "REG"])
-                        self.assertEqual(unit.gates, [] if silent or high else [True, False])
-                        if not high and not silent:
-                            self.assertEqual(len(unit.widths), 1)
-                            self.assertGreater(unit.widths[0], 0)
-                        self.assertEqual(unit.enabled, [1, 0] if high and not silent else [])
-                        if high and not silent:
-                            self.assertTrue(unit.compares and all(unit.compares))
+                        self.ad200_gate(image, packets, 10, high, standard, standard and tx in X3)
+
+    def test_studio_metering_groups_to_gate(self):
+        """Keep distinct A/B readings and a muted C on the same Studio shutter."""
+        image = _image("ad200proii_mask")
+        for tx in sorted(catalog.TX):
+            self.native(dict(controller(tx), ttl_protocol="linear", selected_groups=list("ABC"),
+                             groups_state={g: {"mode": "OFF" if g == "C" else "TTL"} for g in "ABC"}))
+            try:
+                for high, action in enumerate(("shutter_fire", "hss_fire")):
+                    out = self.studio.node_action("master", action,
+                                                  {"e5": {"A": 152, "B": 168}, "b9": {"A": 67, "B": 100}})
+                    packets = [bytes.fromhex(f["payload_hex"]) for f in out["frames"]]
+                    for group, e5, b9 in ((10, 152, 67), (11, 168, 100), (12, None, None)):
+                        for standard in (False, True):
+                            with self.subTest(tx=tx, high=high, group=group, standard=standard):
+                                silent = group == 12 or (standard and tx in X3)
+                                value = self.ad200_gate(image, packets, group, high, standard, silent)
+                                if not silent:
+                                    self.assertEqual(value, (0xB9, b9) if standard else (0xE5, e5))
+            finally:
+                self.studio.remove_node("master")
 
     def test_native_metering_to_gate(self):
         """Run all captured A9 records through B4, then invoke the release routine."""

@@ -462,6 +462,41 @@ class Workflows(unittest.TestCase):
         self.shoot("led_control", group="A", on=False)
         self.assertEqual(self.shoot()["led_pulse_count"], 2)
 
+    def test_mixed_light_modes_and_group_restores(self):
+        for tx in sorted(catalog.MODELING_REMOTE):
+            for order in ("AB", "BA"):
+                with self.subTest(master=tx, order=order):
+                    try:
+                        self.controller(tx, groups_state={g: {"mode": "M"} for g in "AB"})
+                        self.add("lamp", "ad200proii_mask", group="A")
+                        self.add("other", "ad300proii", group="B")
+                        for g in order:
+                            self.shoot("led_control", group=g, on=True, dim=23 if g == "A" else 57,
+                                       flash_mode=g == "A")
+                        edit = self.studio.node_action("master", "led_control", {"group": "ALL", "dim": 55})
+                        frames = [f["payload_hex"] for f in edit["frames"]]
+                        self.assertIn("A90BD137", frames)
+                        self.assertFalse(any(f.startswith(("A950", "A90A")) for f in frames))
+                        self.assertEqual([(n["led_flash_mode"], n["led_live_dim"]) for n in edit["nodes"][1:]],
+                                         [(True, 0), (False, 55)])
+                        shot = self.studio.node_action("master", "shutter_fire")
+                        self.assertEqual([(n["led_pulse_count"], n["led_last_restore_dim"])
+                                          for n in shot["nodes"][1:]], [(1, 55), (0, 0)])
+                        self.shoot("toggle_led_flash_mode", group="ALL", enabled=True)
+                        for g in order:
+                            pending = self.studio.node_action("master", "led_control",
+                                                              {"group": g, "dim": 31 if g == "A" else 67})
+                            self.assertFalse(pending["frames"])
+                        restore = self.studio.node_action("master", "toggle_led_flash_mode",
+                                                          {"group": "ALL", "enabled": False})
+                        self.assertEqual([n["led_live_dim"] for n in restore["nodes"][1:]], [31, 67])
+                        bank = restore["node"]["groups_state"]
+                        self.assertEqual([bank[g]["led_dim"] for g in "AB"], [31, 67])
+                        both = self.studio.node_action("master", "led_control", {"group": "ALL", "dim": 29})
+                        self.assertEqual([f["payload_hex"] for f in both["frames"]], ["A950D600", "A950D11D"])
+                    finally:
+                        self.studio.close()
+
     def test_native_linear_headers_and_standard_lamp(self):
         for did in sorted(catalog.X3 | catalog.X3_PRO | {"v100f", "v100o"}):
             with self.subTest(target=did):
@@ -571,6 +606,9 @@ class Workflows(unittest.TestCase):
                         act("lamp", "led_control", {"on": False, "cct": 3300, "flash_mode": True})
                     unchanged = self.studio.update_node_config("lamp", {})["node"]
                     self.assertEqual((unchanged["modeling_lamp"], unchanged["led_cct"]), (True, 6000))
+                else:
+                    off = act("lamp", "led_control", {"on": False, "flash_mode": True})["node"]
+                    self.assertEqual((off["modeling_lamp"], off["led_live_dim"]), (False, 0))
                 self.studio.remove_node("lamp")
 
     def test_brightness_driver_slots_and_switch_order(self):

@@ -627,7 +627,14 @@ class BaseSimNode:
 
     def _load_light(self, target):
         """Show the addressed light's own settings before a relative edit."""
-        if not self._remote_lighting() or target == "ALL":
+        if not self._remote_lighting():
+            return
+        if target == "ALL":
+            # A mixed selection switches on as a whole. The last group
+            # visited must not decide the next broadcast or its mode.
+            self.modeling_lamp = all(row["modeling"] for row in self.groups_state.values())
+            self.led_flash_mode = all(row.get("led_flash_mode") for row in self.groups_state.values())
+            self._sync_led_live_dim()
             return
         row = self.groups_state[target]
         self.modeling_lamp = row["modeling"]
@@ -645,20 +652,45 @@ class BaseSimNode:
             row = self.groups_state[g]
             if switch or (mode and self.led_flash_mode):
                 row["modeling"] = self.modeling_lamp
-            if dim or mode:
+            if dim:
                 row.update(led_dim=self.led_dim, led_saved_dim=self.led_saved_dim)
             if mode:
                 row["led_flash_mode"] = self.led_flash_mode
+                row["led_saved_dim"] = row.get("led_saved_dim") or 80
+                row["led_dim"] = 0 if self.led_flash_mode else row["led_saved_dim"]
             if cct:
                 row["led_cct"] = self.led_cct
 
-    def _light_pulses(self, target):
+    @staticmethod
+    def _coalesce_levels(levels):
         """Only coalesce a broadcast when all groups need the same level."""
-        levels = {g: row["led_saved_dim"] for g, row in self.groups_state.items()
-                  if (target == "ALL" or target == g) and row["modeling"] and row.get("led_flash_mode")}
         if len(levels) == len(TRIGGER_GROUPS) and len(set(levels.values())) == 1:
             return {"ALL": next(iter(levels.values()))}
         return levels
+
+    def _light_pulses(self, target):
+        return self._coalesce_levels({
+            g: row["led_saved_dim"] for g, row in self.groups_state.items()
+            if (target == "ALL" or target == g) and row["modeling"] and row.get("led_flash_mode")
+        })
+
+    def _edit_light_level(self, target, level):
+        """Queue flash-mode levels for the shutter. Only dim continuous lights now."""
+        if level > 0:
+            self.led_saved_dim = level
+        self.led_dim = 0 if self.led_flash_mode else level
+        if not self._remote_lighting():
+            return {}
+        live = {}
+        for group in TRIGGER_GROUPS if target == "ALL" else (target,):
+            row = self.groups_state[group]
+            if level > 0:
+                row["led_saved_dim"] = level
+            if row.get("led_flash_mode"):
+                row["led_dim"] = 0
+            else:
+                row["led_dim"] = live[group] = level
+        return self._coalesce_levels(live)
 
     def _apply_led_flash_mode(self, want_fm: bool, target_grp: str) -> tuple[list[dict[str, Any]], list[str]]:
         """开启/关闭常亮灯闪光模式，并在引闪器侧生成对应空中帧。"""
@@ -687,9 +719,14 @@ class BaseSimNode:
                 p_mode = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_MODE, 0)
                 tx_burst.extend(self._build_tagged_tx_burst(p_mode, kind="prop"))
                 emitted_hex.append(p_mode.hex().upper())
-                p_dim = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_DIM, restore_dim)
-                tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
-                emitted_hex.append(p_dim.hex().upper())
+                restored = self._coalesce_levels({
+                    g: row.get("led_saved_dim") or 80 for g, row in self.groups_state.items()
+                    if target_grp == "ALL" or target_grp == g
+                })
+                for group, level in restored.items():
+                    p_dim = protocol.encode_prop_frame(group, protocol.PROP_LED_DIM, level)
+                    tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
+                    emitted_hex.append(p_dim.hex().upper())
         return tx_burst, emitted_hex
 
     # ---- 子类可覆写 ----
@@ -1425,19 +1462,14 @@ class BaseSimNode:
                         emitted_hex.append(payload.hex().upper())
                 if "dim" in p and p["dim"] is not None:
                     any_cmd = True
-                    dim_val = max(0, min(100, p["dim"]))
-                    if dim_val > 0:
-                        self.led_saved_dim = dim_val
-                    if self.led_flash_mode:
-                        # 闪光模式下维持待机 0%，仅更新目标亮度 led_saved_dim
-                        self.led_dim = 0
-                    else:
-                        self.led_dim = dim_val
-                        if self._remote_lighting():
-                            p_mode = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_MODE, 0)
+                    levels = self._edit_light_level(target_grp, max(0, min(100, p["dim"])))
+                    # Leaving flash mode below already sends D6 and the saved D1.
+                    if p.get("flash_mode") is not False:
+                        for group, level in levels.items():
+                            p_mode = protocol.encode_prop_frame(group, protocol.PROP_LED_MODE, 0)
                             tx_burst.extend(self._build_tagged_tx_burst(p_mode, kind="prop"))
                             emitted_hex.append(p_mode.hex().upper())
-                            p_dim = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_DIM, self.led_dim)
+                            p_dim = protocol.encode_prop_frame(group, protocol.PROP_LED_DIM, level)
                             tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
                             emitted_hex.append(p_dim.hex().upper())
                 if "cct" in p and p["cct"] is not None:
@@ -1453,11 +1485,12 @@ class BaseSimNode:
                     fm_burst, fm_hex = self._apply_led_flash_mode(bool(p["flash_mode"]), target_grp)
                     tx_burst.extend(fm_burst)
                     emitted_hex.extend(fm_hex)
-                if final_off and self._remote_lighting():
+                if final_off:
                     self.modeling_lamp = False
-                    payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 0)
-                    tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
-                    emitted_hex.append(payload.hex().upper())
+                    if self._remote_lighting():
+                        payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 0)
+                        tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
+                        emitted_hex.append(payload.hex().upper())
                 if not any_cmd:
                     self.modeling_lamp = not self.modeling_lamp
                     if self._remote_lighting():
@@ -1465,8 +1498,7 @@ class BaseSimNode:
                         tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
                 self._save_light(target_grp, switch=not any_cmd or p.get("on") is not None,
-                                 dim=p.get("dim") is not None, mode=p.get("flash_mode") is not None,
-                                 cct=p.get("cct") is not None)
+                                 mode=p.get("flash_mode") is not None, cct=p.get("cct") is not None)
                 self._sync_led_live_dim()
                 if tx_burst:
                     self.tx_count += len(tx_burst)
