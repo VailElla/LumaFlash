@@ -328,7 +328,7 @@ class BaseSimNode:
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
-        initial_rows = catalog.MANUAL_BANKS.get(self.device_id, DEFAULT_ACTIVE_GROUPS)
+        initial_rows = catalog.SCENE_PAGES.get(self.device_id, DEFAULT_ACTIVE_GROUPS)
         self.groups_state: dict[str, dict[str, Any]] = {
             g: {
                 "group": g,

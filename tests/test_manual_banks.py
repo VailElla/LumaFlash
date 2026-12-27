@@ -22,6 +22,46 @@ class ManualBanks(unittest.TestCase):
             self.assertFalse(out["frames"])
         return out
 
+    def test_four_touch_banks(self):
+        for did, layout in sorted(c.MIXED_BANKS.items()):
+            with self.subTest(device=did):
+                try:
+                    self.controller(did, selected_groups=list("ABC"))
+                    self.add("left", "ad200proii_mask", group="A")
+                    self.add("right", "tt350s", group="B")
+                    cfg = self.studio.update_node_config
+                    for invalid in (0, 5, "1", True):
+                        with self.assertRaises(SimError):
+                            self.act("save_scene", slot=invalid)
+                    for slot in range(1, 5):
+                        cfg("master", {"groups_state": {
+                            "A": {"mode": "M", "power": f"1/{2**slot}"},
+                            "B": {"mode": "OFF"},
+                            "C": {"mode": "TTL", "ttl_comp": -1.0},
+                        }})
+                        self.act("save_scene", slot=slot)
+                    for slot in range(4, 0, -1):
+                        cfg("master", {"groups_state": {
+                            "A": {"mode": "OFF"}, "B": {"mode": "M", "power": "1/32"},
+                            "C": {"mode": "M", "ttl_comp": 0},
+                        }})
+                        result = self.act("load_scene", slot=slot)["node"]
+                        state = result["groups_state"]
+                        self.assertEqual(result["selected_groups"], list(layout))
+                        self.assertEqual(state["A"]["power"], f"1/{2**slot}")
+                        self.assertEqual(state["B"]["mode"], "OFF")
+                        self.assertEqual((state["C"]["mode"], state["C"]["ttl_comp"]), ("TTL", -1))
+                        shot = self.act("shutter_fire")
+                        self.assertIn(f"A90ABC{slot*10:02X}", second.payloads(shot))
+                        self.assertEqual(shot["nodes"][1]["power"], f"1/{2**slot}")
+                        self.assertEqual(shot["nodes"][2]["flash_count"], 0)
+                    self.act("reset")
+                    cfg("master", {"wireless_mode": "TX", "mode": "M"})
+                    with self.assertRaises(SimError):
+                        self.act("load_scene", slot=1)
+                finally:
+                    self.studio.close()
+
     def test_three_banks(self):
         for did in sorted(c.MANUAL_BANKS):
             with self.subTest(device=did):

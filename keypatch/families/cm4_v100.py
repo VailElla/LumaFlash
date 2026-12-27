@@ -3207,6 +3207,8 @@ def _build_speedlight_ext(
         a.str_w_i(1, 0, prefs.TX)
         a.ldr_lit(0, prefs.PANEL_STATE)
         a.str_i(1, 0, 0)
+        a.str_w_i(1, 0, 0xB0)  # Invalidate the four compact scene slots.
+        a.str_w_i(1, 0, 0xE0)  # Clear saved-state feedback and dirty bit.
         for offset in range(0xF0, 0x100, 4):
             a.str_w_i(1, 0, offset)
         a.ldr_lit(0, ext.ext_sram)

@@ -142,8 +142,8 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
     chosen = shooting.groups(selected)
     status = slot_status(target.build_caps, slot, occupied)
     allowed = set(target.selected_groups)
-    if target.device_id in catalog.MANUAL_BANKS:
-        allowed.intersection_update(catalog.MANUAL_BANKS[target.device_id])
+    if target.device_id in catalog.SCENE_PAGES:
+        allowed.intersection_update(catalog.SCENE_PAGES[target.device_id])
     if target.device_id in catalog.X3 | catalog.V100 | catalog.IT30:
         allowed.intersection_update(shooting.PICKER)
     ttl = shooting.limits(target)
@@ -161,6 +161,8 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
             issues[group] = "unsupported_group"
         elif target.device_id in catalog.MANUAL_BANKS and (row["mode"] == "TTL" or row.get("zoom")):
             issues[group] = "manual_only"
+        elif target.device_id in catalog.MIXED_BANKS and row.get("zoom"):
+            issues[group] = "zoom_not_retained"
         elif row["mode"] == "TTL":
             if not ttl or group not in ttl["selectable"] or target.single_contact:
                 issues[group] = "ttl_group"
@@ -458,7 +460,7 @@ class PresetPreview(unittest.TestCase):
     def test_capacity_is_not_build_availability(self):
         families = (
             (catalog.X2T | catalog.MANUAL_BANKS.keys(), 3),
-            (catalog.X3 | catalog.V100 | catalog.IT30, 4),
+            (catalog.X3 | catalog.V100 | catalog.IT30 | catalog.MIXED_BANKS.keys(), 4),
             (catalog.XPRO_II, 5),
             (catalog.X3_PRO | catalog.IT32, 8),
         )
@@ -469,7 +471,7 @@ class PresetPreview(unittest.TestCase):
                     known.add(did)
                     info = devices.load(did).DEVICE
                     switch = (
-                        "preset" if did in catalog.X3 else "tx_gr_scroll" if count == 4 else None
+                        "preset" if did in catalog.X3 else "tx_gr_scroll" if did in catalog.IT30 | catalog.V100 else None
                     )
                     if switch:
                         off = feature_config.project(info, {switch: False})["capabilities"]

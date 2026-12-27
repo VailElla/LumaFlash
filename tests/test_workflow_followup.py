@@ -397,11 +397,11 @@ class Followup(unittest.TestCase):
                 try:
                     before = self.controller(did)
                     node = self.studio._get_node("master")
-                    manual = did in c.MANUAL_BANKS
-                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if manual else None)
+                    native = did in c.SCENE_PAGES
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if native else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        if manual:
+                        if native:
                             self.assertEqual(plan["slot_status"],
                                              {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
                         else:

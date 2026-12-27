@@ -1,15 +1,16 @@
-"""Power-only scene slots with explicit remote M/OFF rows."""
+"""Remote group presets on C.Fn dials and compact touch boards."""
 from __future__ import annotations
 
 import feature_catalog as c
-from . import protocol
+from . import protocol, shooting
 
 ACTIONS = ("save_scene", "load_scene")
 
 
 def available(node):
-    return (node.device_id in c.MANUAL_BANKS and node.firmware_mode == "patched"
-            and node.wireless_mode == "TX" and node.mode == "M")
+    return (node.device_id in c.SCENE_PAGES and node.firmware_mode == "patched"
+            and node.wireless_mode == "TX"
+            and (node.mode == "M" or node.mode == "TTL" and node.device_id in c.MIXED_BANKS))
 
 
 def validate(node, rows):
@@ -30,6 +31,15 @@ def validate(node, rows):
 def capture(node):
     # A bank is a complete physical page. A row hidden in the simulator's
     # picker must come back as OFF so the next ALL flush retires it.
+    if node.device_id in c.MIXED_BANKS:
+        rows = dict.fromkeys(c.MIXED_BANKS[node.device_id], ("OFF", None))
+        for key in node.selected_groups:
+            entry = node.groups_state[key]
+            mode = entry["mode"]
+            if mode != "OFF":
+                rows[key] = (mode, entry["ttl_comp" if mode == "TTL" else "power_tenths"])
+        check_mixed(node, rows)
+        return rows
     rows = dict.fromkeys(c.MANUAL_BANKS[node.device_id])
     for key in node.selected_groups:
         entry = node.groups_state[key]
@@ -42,27 +52,51 @@ def capture(node):
     return rows
 
 
+def check_mixed(node, rows):
+    if tuple(rows) != tuple(c.MIXED_BANKS[node.device_id]):
+        raise ValueError("预设组别与当前机型不符")
+    low, high = node.group_bounds
+    for mode, value in rows.values():
+        if mode == "OFF" and value is None:
+            continue
+        if mode == "M" and type(value) is int and max(low,-10) <= value <= min(high,90):
+            continue
+        if mode == "TTL" and type(value) in (float, int) and shooting.compensation(value) == value:
+            continue
+        raise ValueError("预设超出可用功率或曝光补偿范围")
+
+
 def edit(node, action, params):
     if not available(node) or node.meter.pending is not None or node.contact_down:
-        raise ValueError("请在无线手动主控空闲时使用分组预设")
+        raise ValueError("请在无线主控空闲时使用分组预设")
     slot = params.get("slot")
     if (set(params) - {"slot", "action", "cmd"} or type(slot) is not int
             or slot not in node.build_caps["preset_slots"]):
         raise ValueError("请选择有效的预设槽位")
-    current = capture(node)
+    mixed = node.device_id in c.MIXED_BANKS
     if action == "save_scene":
-        node.manual_scenes[slot] = current
+        node.manual_scenes[slot] = capture(node)
     elif action == "load_scene":
         saved = node.manual_scenes.get(slot)
         if not saved:
-            raise ValueError("该槽位没有已保存的手动预设")
-        validate(node, saved)
-        for g in c.MANUAL_BANKS[node.device_id]:
-            level = saved.get(g)
+            raise ValueError("该槽位没有已保存的预设")
+        if mixed:
+            check_mixed(node, saved)
+        else:
+            capture(node)
+            validate(node, saved)
+        for g in c.SCENE_PAGES[node.device_id]:
+            if mixed:
+                mode, level = saved[g]
+            else:
+                level = saved.get(g)
+                mode = "OFF" if level is None else "M"
             entry = node.groups_state[g]
-            entry["mode"] = "OFF" if level is None else "M"
-            if level is not None:
+            entry["mode"] = mode
+            if mode == "M":
                 entry.update(power_tenths=level, power=protocol.format_power(level))
+            elif mode == "TTL":
+                entry["ttl_comp"] = level
         node.selected_groups = list(saved)
         node.pending_manual = frozenset()
         node.tcm_last = None

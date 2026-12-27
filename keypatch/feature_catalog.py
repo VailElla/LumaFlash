@@ -117,8 +117,11 @@ MANUAL_BANKS = {
     **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
     **{did: "ABCD" if did.endswith("c") else "ABC" for did in MANUAL_DIAL},
 }
+MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
+SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
-         **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
+         **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),
+         **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
 SLOT_DEPS = {**dict.fromkeys(X3, ("preset",)),
              **dict.fromkeys(IT30 | V100, ("tx_gr_scroll",))}
 PANEL = {**dict.fromkeys(TOUCH, "amoled_touch"),
@@ -552,6 +555,11 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             features["B06"]["limitation"] = (
                 f"仅无线主控的手动与关闭组，范围 A–{MANUAL_BANKS[did][-1]}"
                 + ("，须关闭本灯并使用独立分组" if did in AVR and did.endswith("c") else "")
+            )
+        elif did in MIXED_BANKS:
+            features["B06"]["limitation"] = (
+                f"无线主控 A–{MIXED_BANKS[did][-1]}，保存手动功率、TTL 补偿与关闭状态。"
+                "长按组详情模式栏进入，选槽后长按保存或轻触读取。"
             )
 
     # These controls address the flash head. They never require led_mgr.

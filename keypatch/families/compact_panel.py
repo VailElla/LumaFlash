@@ -7,9 +7,21 @@ import struct
 from typing import NamedTuple
 
 from . import compact_preferences as preferences
+from . import shoot_touch
 
 TABLE = 0x080A6000
 POWER = preferences.LOW
+
+# RAM shadow, poll/serializer, boot/unpack, writer/lock and the two
+# existing word-program helpers. Scene and settings use the same sector.
+SCENES = {
+    "v1midn": (0x0FFC, 0x1137C, 0xB1A0, 0x148CE, 0x2EFEC, 0x190C2, 0x2B028, 0x2B120, 0x2B01C, 1),
+    "v480c":  (0x1038, 0x11608, 0xB320, 0x14A82, 0x2FDBC, 0x1A136, 0x2BDF8, 0x2BEF0, 0x2BDEC, 2),
+    "v480f":  (0x0FEC, 0x121C4, 0xB748, 0x1560A, 0x2FB7C, 0x19F9E, 0x2BBAC, 0x2BCA4, 0x2BBA0, 3),
+    "v480n":  (0x0FFC, 0x113F8, 0xB19C, 0x14ACE, 0x2F2F8, 0x19362, 0x2B334, 0x2B42C, 0x2B328, 4),
+    "v480o":  (0x1034, 0x112AC, 0xB2AC, 0x14B5E, 0x2EFB0, 0x1942E, 0x2AFE0, 0x2B0D8, 0x2AFD4, 5),
+    "v480s":  (0x103C, 0x11ED8, 0xBCE0, 0x15332, 0x2FD70, 0x1A17E, 0x2BDAC, 0x2BEA4, 0x2BDA0, 6),
+}
 
 
 class Profile(NamedTuple):
@@ -91,6 +103,8 @@ def patches(spec, opts, bl, bw):
 
     b = BOARDS[did]
     e = spec.ext_sl
+    shadow, poll, pack, boot, unpack, done, finish, program, status, family = SCENES[did]
+    flash = 0x08000000
     delta = e.lv_text_font - 0x0803F5F0
     if e.ext_sram != preferences.LAYOUT[did][0] or e.grp_cur_base != int(
         did != "v480c"
@@ -135,8 +149,12 @@ def patches(spec, opts, bl, bw):
         b.rows - 0xBD8,
         e.grp_cur_base,
         int(opts.get("unlock_1024", False)) | 2 * int(opts.get("overdrive_11", False)),
+        0x20000000 + shadow,
+        flash + pack, flash + unpack, flash + finish, flash + program, flash + status,
+        0x53434E00 | family,
+        shoot_touch._LAYOUTS[did].enabled,
     )
-    raw = struct.pack("<38I", *config)
+    raw = struct.pack("<46I", *config)
     blob = raw.ljust(256, b"\xff") + panel.CODE
     symbols = panel.ENTRIES
     if (
@@ -150,6 +168,10 @@ def patches(spec, opts, bl, bw):
     ):
         raise ValueError("Invalid compact controls")
     yield TABLE, b"\xff" * len(blob), blob, "Compact remote group controls"
+    for where, old, label in ((poll, pack, "panel_collect"), (boot, unpack, "panel_restore"),
+                              (done, finish, "panel_finish")):
+        site = flash + where
+        yield site, bl(site, flash + old), bl(site, symbols[label]), "Scene settings " + label
     hook, sig = {
         "v480c": ("panel_tick_c", "98f80200"),
         "v1midn": ("panel_tick_mid", "2078f97b"),

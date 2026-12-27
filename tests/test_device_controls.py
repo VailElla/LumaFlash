@@ -616,7 +616,7 @@ class Controls(unittest.TestCase):
     def test_current_settings(self):
         from test_preset_preview import preview
 
-        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS) | c.MANUAL_BANKS.keys())
+        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS) | c.SCENE_PAGES.keys())
         act = self.studio.node_action
         cfg = self.studio.update_node_config
         sample = {"slot": 1, "groups": {"A": {"mode": "M", "power_code": 50}}}
@@ -625,11 +625,11 @@ class Controls(unittest.TestCase):
                 try:
                     initial = self.controller(did, group="A")
                     node = self.studio._get_node("master")
-                    manual = did in c.MANUAL_BANKS
-                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if manual else None)
+                    native = did in c.SCENE_PAGES
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if native else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        if manual:
+                        if native:
                             self.assertEqual(plan["slot_status"],
                                              {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
                         else:
