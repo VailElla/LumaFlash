@@ -195,20 +195,31 @@ function selectDevice(row) {
   }
   text("modelWarning", note);
   $("modelWarning").hidden = !note;
-  $("panelChoice").hidden = !row.panel;
   $("local").hidden = !row.local;
   chooseEdition(false);
 }
 
+function prepareFromFile(importing) {
+  if (state.busy) return;
+  step(2);
+  pressOne(buttons("sourceKind"), $(importing ? "file" : "make"));
+  $("makeActions").hidden = importing;
+  $("panelChoice").hidden = importing || !state.target.panel;
+  if (importing) {
+    state.panel = false;
+    state.mode = "file";
+    filePrompt("file");
+  }
+}
+
 function chooseEdition(linked) {
   if (state.busy) return;
+  prepareFromFile(false);
   state.panel = !!state.target?.panel && linked;
   pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
   text("editionTip", state.panel ?
-    "试用面板调光、调色和开关。需配合手机上的 LumaSync，手机接收和实灯响应仍待验证。请选择下方的制作方式。" :
+    "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。实际连接和灯光响应仍待验证。" :
     "普通版不发送联动操作。要配合 LumaSync 试用常亮灯控制，请先选择联动试用版。");
-  $("file").hidden = state.panel;
-  step(2);
 }
 
 function filePrompt(mode, required) {
@@ -216,8 +227,9 @@ function filePrompt(mode, required) {
   const complete = mode === "file";
   const alternate = required && required.base_kind === "baseline";
   text("fileHeading", complete ? "选择完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
-  text("fileTip", complete ? "请使用与这个版本完全匹配的原版或已制作好的文件。自定义固件请使用高级工具。" :
-    panel ? "此版本为面板联动试用版。需另用 LumaSync 连接常亮灯，手机接收和实灯响应仍待验证。请勿用于正式拍摄。" :
+  text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" +
+    (state.target.panel ? "要制作联动版，请先点「制作固件」，再选「LumaSync 联动试用版」。" : "") :
+    panel ? "请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证，请勿用于正式拍摄。" :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
     "更新包只包含改动部分。请从设备支持页面取得你有权使用的下列文件，解压后选择。");
@@ -495,7 +507,9 @@ for (const button of buttons("categories")) {
   button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; list(); };
 }
 $("changeDevice").onclick = () => step(1);
-$("changeFile").onclick = () => step(2);
+$("changeFile").onclick = () => prepareFromFile(state.mode === "file");
+$("make").onclick = () => chooseEdition(false);
+$("file").onclick = () => prepareFromFile(true);
 $("standard").onclick = () => chooseEdition(false);
 $("panel").onclick = () => chooseEdition(true);
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);

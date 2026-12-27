@@ -37,7 +37,7 @@ python scripts/public_release.py apply downloads/2026.12.27.1/LumaFlash-2026.12.
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
-For another target, change the ID, input and output extension together. A filename alone cannot identify a hardware revision. Compare the standard result with the target’s top-level `sha256`. For an X3 Pro row that has a `lumasync` field, add `--lumasync` to the apply command and compare the result with `lumasync.sha256`. The ZIP sidecar covers the complete archive. The 126 entries in `SHA256SUMS` cover the manifest and change files. Hashes check integrity. Choose a trusted source.
+For another target, change the ID, input and output extension together. A filename alone cannot identify a hardware revision. Compare the standard result with the target’s top-level `sha256`. For an X3 Pro row that has a `lumasync` field, add `--lumasync` to the apply command and compare the result with `lumasync.sha256`. The clients check the five X3 Pro input digests and mount details against their built-in device records. A new device revision needs a matching client update. The ZIP sidecar covers the complete archive. The 126 entries in `SHA256SUMS` cover the manifest and change files. Hashes check integrity. Choose a trusted source.
 
 ## Reproduce a distribution
 

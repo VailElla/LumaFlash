@@ -13,7 +13,7 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 ## Choose an image
 
-The desktop home screen and Android app separate device updates from on-screen flash practice. Choose the full model and board marking, prepare your file locally, then check the connected device. A real write requires a separate confirmation. The optional X3 Pro panel output has been exercised up to the emulated UART. Phone delivery and light response still need hardware verification. See the [workflow guide](docs/USAGE.zh-CN.md) and [panel protocol](docs/X3PRO-LUMASYNC.md) in Chinese.
+The desktop home screen and Android app separate device updates from on-screen flash practice. Choose the full model and board marking, prepare your file locally, then check the connected device. A real write requires a separate confirmation. The optional X3 Pro panel output has been exercised up to the emulated UART. Bluetooth delivery to LumaSync and light response still need hardware verification. See the [workflow guide](docs/USAGE.zh-CN.md) and [panel protocol](docs/X3PRO-LUMASYNC.md) in Chinese.
 
 For an X3 Pro C, S, N, F or O, choose **LumaSync 联动试用版** after selecting your mount. Desktop and Android can both prepare the trial from compatible online or bundled updates. The standard edition keeps its original behavior.
 

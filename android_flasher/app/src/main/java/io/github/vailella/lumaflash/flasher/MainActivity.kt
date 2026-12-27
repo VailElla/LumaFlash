@@ -892,7 +892,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 memberDialog = AlertDialog.Builder(this)
                     .setTitle("选择要制作的版本")
-                    .setMessage(label(selected) + "\n\n普通版不发送联动操作。联动试用版可输出面板调光、调色和开关操作，需要配合 LumaSync。手机接收和实灯响应仍待验证。")
+                    .setMessage(label(selected) + "\n\n普通版不发送联动操作。联动试用版可发送调光、调色和开关操作。请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
                     .setPositiveButton("普通版") { _, _ -> loadSelection(selected, false) }
                     .setNeutralButton("LumaSync 联动试用版") { _, _ -> loadSelection(selected, true) }
                     .setNegativeButton("取消") { d, _ -> d.cancel() }
@@ -957,7 +957,7 @@ class MainActivity : AppCompatActivity() {
                 if (fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified)
                     append("\n文件本身不含校验信息。请先核对来源及详细信息。")
                 if (fw.filename.contains("LumaSync", ignoreCase = true))
-                    append("\n面板联动试用版。手机接收和真实灯光响应仍待验证。")
+                    append("\n联动试用版需用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
             }
         }
 

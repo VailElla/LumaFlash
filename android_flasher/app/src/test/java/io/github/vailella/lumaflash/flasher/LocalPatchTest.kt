@@ -62,58 +62,117 @@ class LocalPatchTest {
     }
 
     private val linked = base.copyOf().apply { this[655] = (this[655].toInt() xor 73).toByte() }
-    private fun panelDocument(id: String = "x3pros", mount: String = "S"): JSONObject {
-        val data = change(value = 73).apply { bytes(linked).copyInto(this, 44) }
-        val doc = document(change())
+    // Build synthetic headers that describe each registered input without copying any device file.
+    // The dummy output bytes also let us exercise the normal and trial cache paths independently.
+    private fun panelImage(id: String, trial: Boolean) =
+        (if (trial) linked else image).copyOf(x3ProSources.getValue(id).size)
+
+    private fun panelChange(id: String, trial: Boolean): ByteArray {
+        val entry = x3ProSources.getValue(id)
+        val data = change(value = if (trial) 73 else 37)
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).apply {
+            position(4)
+            putInt(entry.size)
+            putInt(entry.size)
+            put(entry.digest.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+            put(bytes(panelImage(id, trial)))
+        }
+        return data
+    }
+
+    private fun panelDocument(id: String = "x3pros"): JSONObject {
+        val entry = x3ProSources.getValue(id)
+        val data = panelChange(id, true)
+        val doc = document(panelChange(id, false))
         val row = doc.getJSONArray("targets").getJSONObject(0)
-        row.put("id", id).put("mount", mount).put("model", "X3 Pro $mount")
-            .put("input_version", "V1.11").put("filename", "$id.bin")
-        row.getJSONObject("patch").put("filename", "$id.lfp").put("base_name", "input.bin")
-        row.put("lumasync", JSONObject().put("format", "LFP1").put("sha256", sha(linked))
+        row.put("id", id).put("mount", entry.mount).put("model", entry.model)
+            .put("input_version", entry.version).put("filename", "$id.bin")
+            .put("catalog_matched", true).put("source", entry.filename)
+            .put("size", entry.size).put("input_sha256", entry.digest)
+            .put("sha256", sha(panelImage(id, false)))
+        row.getJSONObject("patch").put("filename", "$id.lfp").put("base_name", entry.filename)
+            .put("base_size", entry.size).put("base_sha256", entry.digest)
+        row.put("lumasync", JSONObject().put("format", "LFP1").put("sha256", sha(panelImage(id, true)))
             .put("patch_sha256", sha(data)).put("data", Base64.getEncoder().encodeToString(data)))
         return doc
     }
 
     @Test fun allPanelMountsKeepTheOrdinaryImageAndRequireAnExplicitChoice() {
-        for ((id, mount) in mapOf("x3pro" to "C", "x3pros" to "S", "x3pron" to "N",
-            "x3prof" to "F", "x3proo" to "O")) {
-            val blob = zip(change(), doc = panelDocument(id, mount))
-            val request = FirmwareArchive.open(blob.inputStream()).use { archive ->
-                val member = archive.search("X3 Pro $mount").single()
+        assertEquals(5, x3ProSources.size)
+        for ((id, entry) in x3ProSources) {
+            val blob = zip(panelChange(id, false), doc = panelDocument(id))
+            FirmwareArchive.open(blob.inputStream()).use { archive ->
+                val member = archive.search(entry.model).single()
                 assertTrue(archive.hasPanel(member))
-                val standard = assertThrows(LocalInputRequired::class.java) { archive.inspect(member) }
-                assertFalse(standard.target.panel)
-                assertArrayEquals(image, standard.assemble(base).first)
-                assertThrows(LocalInputRequired::class.java) { archive.inspect(member, panel = true) }
+                for (trial in listOf(false, true)) {
+                    val request = assertThrows(LocalInputRequired::class.java) { archive.inspect(member, panel = trial) }
+                    assertEquals(trial, request.target.panel)
+                    assertEquals(entry.digest, request.spec.baseDigest)
+                    assertEquals(sha(panelImage(id, trial)), request.spec.resultDigest)
+                    assertEquals(trial, request.target.choiceLabel().contains("LumaSync 联动试用版"))
+                    assertThrows(IllegalArgumentException::class.java) { request.assemble(base) }
+                    assertThrows(IllegalArgumentException::class.java) { request.assemble(ByteArray(entry.size)) }
+                }
             }
-            val (bytes, info) = request.assemble(base)
-            assertArrayEquals(linked, bytes)
-            assertTrue(info.valid && info.fromZip && info.checksumVerified)
-            assertTrue(info.target!!.choiceLabel().contains("LumaSync 联动试用版"))
-            assertThrows(IllegalArgumentException::class.java) { request.assemble(image) }
+        }
+    }
+
+    @Test fun relabelledSMountRejectedByBothArchiveAndOnlineReader() {
+        val data = panelChange("x3pros", false)
+        for (id in x3ProSources.keys - "x3pros") {
+            val doc = panelDocument(id)
+            val row = doc.getJSONArray("targets").getJSONObject(0)
+            val actual = panelDocument().getJSONArray("targets").getJSONObject(0)
+            // Recompute every archive checksum. The S file and its digest still belong to S.
+            row.put("input_sha256", actual.getString("input_sha256")).put("lumasync", actual.getJSONObject("lumasync"))
+            row.put("sha256", actual.getString("sha256")).put("size", actual.getInt("size"))
+            val spec = row.getJSONObject("patch")
+            for (field in listOf("base_size", "base_sha256", "sha256"))
+                spec.put(field, actual.getJSONObject("patch").get(field))
+            for (trial in listOf(true, false)) {
+                if (!trial) row.remove("lumasync")
+                val blob = zip(data, doc = doc)
+                val error = assertThrows(IllegalArgumentException::class.java) {
+                    FirmwareArchive.open(blob.inputStream()).close()
+                }
+                assertTrue(error.message.orEmpty().contains("X3 Pro"))
+                val cache = Files.createTempDirectory("wrong-mount").toFile()
+                try {
+                    val client = OnlineFirmware(cache) { _, consume -> consume(doc.toString().byteInputStream()) }
+                    assertThrows(IllegalArgumentException::class.java) { client.catalog(source) }
+                    assertTrue(cache.listFiles().orEmpty().isEmpty())
+                } finally {
+                    cache.deleteRecursively()
+                }
+            }
         }
     }
 
     @Test fun onlinePanelCacheIsSeparateAndReopensOffline() {
         val cache = Files.createTempDirectory("panel-test").toFile()
         try {
+            val id = "x3pros"
             val doc = panelDocument()
+            val normal = panelImage(id, false)
+            val trial = panelImage(id, true)
             val client = OnlineFirmware(cache) { url, consume ->
                 if (url.toString() == source) consume(doc.toString().byteInputStream())
-                else consume(zip(change(), doc = doc).inputStream())
+                else consume(zip(panelChange(id, false), doc = doc).inputStream())
             }
             val entry = client.catalog(source).entries.single()
-            assertEquals(sha(image), client.load(entry, base).sha256)
+            assertThrows(LocalInputRequired::class.java) { client.load(entry) }
+            cache.resolve(sha(normal) + ".fw").writeBytes(normal)
+            assertEquals(sha(normal), client.load(entry).sha256)
             assertThrows(LocalInputRequired::class.java) { client.load(entry, panel = true) }
             assertThrows(IllegalArgumentException::class.java) { client.load(entry, image, panel = true) }
-            assertEquals(sha(linked), client.load(entry, base, panel = true).sha256)
+            cache.resolve(sha(trial) + ".fw").writeBytes(trial)
             val offline = OnlineFirmware(cache) { _, _ -> error("offline") }
             val saved = offline.catalog(source).entries.single()
             val info = offline.load(saved, panel = true)
-            assertEquals(sha(linked), info.sha256)
+            assertEquals(sha(trial), info.sha256)
             assertTrue(info.target!!.panel && info.checksumVerified)
-            assertEquals(sha(image), offline.load(saved).sha256)
-            cache.resolve(sha(linked) + ".fw").writeBytes(image)
+            assertEquals(sha(normal), offline.load(saved).sha256)
+            cache.resolve(sha(trial) + ".fw").writeBytes(normal)
             assertThrows(LocalInputRequired::class.java) { offline.load(saved, panel = true) }
             doc.getJSONArray("targets").getJSONObject(0).remove("lumasync")
             val old = client.catalog(source).entries.single()
@@ -128,7 +187,7 @@ class LocalPatchTest {
         for (mutate in listOf<(JSONObject) -> Unit>(
             { it.put("mount", "C") },
             { it.put("id", "ad200"); it.getJSONObject("patch").put("filename", "ad200.lfp") },
-            { it.getJSONObject("lumasync").put("sha256", sha(image)) },
+            { it.getJSONObject("lumasync").put("sha256", it.getString("sha256")) },
             { it.getJSONObject("lumasync").put("format", "unknown") },
             { it.getJSONObject("lumasync").put("data", "!") },
             { it.getJSONObject("lumasync").put("patch_sha256", "a".repeat(64)) },
@@ -137,7 +196,7 @@ class LocalPatchTest {
             val doc = panelDocument()
             mutate(doc.getJSONArray("targets").getJSONObject(0))
             assertThrows(IllegalArgumentException::class.java) {
-                FirmwareArchive.open(zip(change(), doc = doc).inputStream()).close()
+                FirmwareArchive.open(zip(panelChange("x3pros", false), doc = doc).inputStream()).close()
             }
         }
     }

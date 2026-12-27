@@ -6,6 +6,7 @@ import base64
 import hashlib
 import re
 import struct
+from typing import NamedTuple
 
 FORMAT = "LFP1"
 DISTRIBUTION = "local-patches-v1"
@@ -14,8 +15,49 @@ HEADER = struct.Struct("<4sII32s32s")
 RUN = struct.Struct("<II")
 MAX_RUNS = 131072
 DIGEST = re.compile("[0-9a-f]{64}")
-PANEL_MOUNTS = {"x3pro": "C", "x3pros": "S", "x3pron": "N", "x3prof": "F", "x3proo": "O"}
 MAX_PANEL_BYTES = 96 * 1024
+
+
+class X3ProSource(NamedTuple):
+    mount: str
+    model: str
+    version: str
+    filename: str
+    size: int
+    digest: str
+
+
+# Independent of downloaded metadata. Tests compare both clients with the device registry.
+X3_PRO_SOURCES = {
+    "x3pro": X3ProSource("C", "X3 Pro-C", "V1.22", "X3pro_C_v1.22_app.bin", 1941020,
+            "2e2b8a3b5ff70e62c4acddc406b055ea2625e4833a213e81863f96c0da5a911b"),
+    "x3pros": X3ProSource("S", "X3 Pro S", "V1.11", "X3pro_S_v1.11_app.bin", 1931868,
+            "4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103"),
+    "x3pron": X3ProSource("N", "X3 Pro-N", "V1.14", "X3pro_N_v1.14_app.bin", 1939048,
+            "3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5"),
+    "x3prof": X3ProSource("F", "X3 Pro-F", "V1.08", "X3pro_F_v1.08_app.bin", 1935892,
+            "182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8"),
+    "x3proo": X3ProSource("O", "X3 Pro-O", "V1.08", "X3pro_O_v1.08_app.bin", 1931404,
+            "875206b6716e1c3f81b4d6306a3433c4efcea9834b78ca97dd48784e2da1606d"),
+}
+PANEL_MOUNTS = {name: source.mount for name, source in X3_PRO_SOURCES.items()}
+
+
+def _check_x3_pro(row: dict, spec: dict) -> None:
+    source = X3_PRO_SOURCES.get(row["id"])
+    if source is None:
+        if (all(spec["base_sha256"] != s.digest and row["input_sha256"] != s.digest
+                for s in X3_PRO_SOURCES.values())
+                and not re.match(r"X3[ _-]*Pro", str(row.get("model", "")), re.I)):
+            return
+    elif (row.get("mount") == source.mount and row.get("model") == source.model
+          and row.get("generation") == "G3" and row.get("input_version") == source.version
+          and row.get("catalog_matched") is True and spec["base_kind"] == "device"
+          and row.get("source") == spec["base_name"] == source.filename
+          and row["size"] == spec["base_size"] == source.size
+          and spec["base_sha256"] == row["input_sha256"] == source.digest):
+        return
+    raise ValueError("更新包与登记的 X3 Pro 型号、卡口或设备文件不符，请重新获取更新包。")
 
 
 def sha(data: bytes) -> str:
@@ -47,6 +89,7 @@ def validate(row: dict) -> dict:
             or (patch["base_kind"] == "device") != (patch["base_sha256"] == row["input_sha256"])
             or patch["base_sha256"] == row["sha256"]):
         raise ValueError("变更包输入、长度或摘要无效")
+    _check_x3_pro(row, patch)
     return patch
 
 

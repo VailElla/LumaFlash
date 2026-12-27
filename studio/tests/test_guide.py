@@ -242,6 +242,7 @@ class GuideHttp(unittest.TestCase):
                     base_sha256=local_patch.sha(base), filename="x3pros.lfp", format="LFP1",
                     size=len(delta), sha256=local_patch.sha(delta))
         row = dict(id="x3pros", model=info["name"], mount="S", input_version=info["version"],
+                   source=info["base"], catalog_matched=True,
                    filename="x3pros.bin", input_sha256=local_patch.sha(base), patch=spec,
                    generation="G3", sha256=local_patch.sha(normal), size=len(normal),
                    lumasync=dict(format="LFP1", data=encoded(panel),
@@ -258,7 +259,9 @@ class GuideHttp(unittest.TestCase):
                 self.assertEqual(url, online.DEFAULT_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
                 return backup.read_bytes()
             client = online.OnlineFirmware(cache, fetch)
-            with patch.dict(guide.devices.load("x3pros").DEVICE, {"sha256": local_patch.sha(base)}), \
+            source = local_patch.X3_PRO_SOURCES["x3pros"]._replace(size=len(base), digest=local_patch.sha(base))
+            with patch.dict(local_patch.X3_PRO_SOURCES, {"x3pros": source}), \
+                    patch.dict(guide.devices.load("x3pros").DEVICE, {"sha256": local_patch.sha(base)}), \
                     patch.object(guide, "pack_path", return_value=backup), \
                     patch.object(guide, "PACK_SHA", local_patch.sha(backup.read_bytes())), \
                     patch.object(online, "OnlineFirmware", side_effect=lambda _: client):
@@ -277,6 +280,10 @@ class GuideHttp(unittest.TestCase):
                     ordinary = self.post("prepare", dict(args, data=encoded(base), panel=False))
                     self.assertEqual(ordinary["digest"], local_patch.sha(normal))
                     self.assertNotIn("LumaSync", ordinary["name"])
+                    self.assertIn("普通版", ordinary["name"])
+                    imported = self.post("prepare", dict(id="x3pros", mode="file", data=encoded(normal)))
+                    self.assertIn("普通版", imported["name"])
+                    self.assertNotIn("LumaSync", imported["name"])
                 guide._receipt(row, local_patch.sha(linked)).unlink()
                 reopened = self.post("prepare", dict(id="x3pros", mode="file", data=encoded(linked)))
                 self.assertIn("LumaSync", reopened["name"])

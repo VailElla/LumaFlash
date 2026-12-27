@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -39,6 +40,27 @@ class BundledReleaseTests(unittest.TestCase):
         self.assertEqual(len(control_ids), len(set(control_ids)))
         self.assertIn('id="standard" aria-pressed="true"', home)
         self.assertIn('id="panel" aria-pressed="false"', home)
+        self.assertLess(home.index('id="file"'), home.index('id="panelChoice"'))
+        self.assertIn("导入完整固件", home)
+
+    def test_x3_pro_input_bindings_match_the_device_registry_and_android(self):
+        from firmware.build import configure, registry
+        configure(release.ROOT)
+        import devices
+        import target_identity
+        catalog = registry()
+        android = (release.ROOT / "android_flasher/app/src/main/java/io/github/vailella/"
+                   "lumaflash/flasher/LocalPatch.kt").read_text(encoding="utf-8")
+        self.assertEqual(set(patch.X3_PRO_SOURCES), {k for k in catalog if k.startswith("x3pro")})
+        for name, source in patch.X3_PRO_SOURCES.items():
+            record = catalog[name]
+            identity = target_identity.identify(record)
+            self.assertEqual(source, (
+                identity["mount"], record["model"], identity["input_version"], Path(record["image"]).name,
+                devices.load(name).SPEC.image_size, record["sha256"]))
+            kotlin = (f'"{name}" to X3ProSource("{source.mount}", "{source.model}", "{source.version}", '
+                      f'"{source.filename}", {source.size}, "{source.digest}")')
+            self.assertIn(kotlin, " ".join(android.split()))
 
 
 class LocalPatchTests(unittest.TestCase):
@@ -90,14 +112,41 @@ class LocalPatchTests(unittest.TestCase):
         self.delta = patch.encode(self.base, self.image)
         linked = self.base[:-1] + b"\x03"
         changes = patch.encode(self.base, linked)
-        self.spec.update(filename=name + ".lfp", size=len(self.delta), base_name="panel.bin",
+        source = patch.X3_PRO_SOURCES[name]._replace(digest=patch.sha(self.base), size=len(self.base))
+        binding = mock.patch.dict(patch.X3_PRO_SOURCES, {name: source})
+        binding.start()
+        self.addCleanup(binding.stop)
+        self.spec.update(filename=name + ".lfp", size=len(self.delta), base_name=source.filename,
                          base_size=len(self.base), base_sha256=patch.sha(self.base), sha256=patch.sha(self.delta))
-        self.row.update(id=name, model="X3 Pro " + mount, mount=mount, input_sha256=patch.sha(self.base),
+        self.row.update(id=name, model=source.model, mount=mount, input_sha256=patch.sha(self.base),
+                        catalog_matched=True, input_version=source.version, source=source.filename,
                         size=len(self.image), filename=name + ".bin", sha256=patch.sha(self.image),
                         lumasync=dict(format=patch.FORMAT, sha256=patch.sha(linked),
                                       data=base64.b64encode(changes).decode(), patch_sha256=patch.sha(changes)))
         self.make_zip()
         return linked
+
+    def test_repacked_s_input_cannot_be_relabelled_as_another_mount(self):
+        self.panel_fixture()
+        for name, source in patch.X3_PRO_SOURCES.items():
+            if name == "x3pros":
+                continue
+            # Even the size and all visible names agree. Only the trusted input digest differs.
+            replacement = source._replace(size=len(self.base))
+            with self.subTest(target=name), mock.patch.dict(patch.X3_PRO_SOURCES, {name: replacement}):
+                self.row.update(id=name, model=source.model, mount=source.mount, source=source.filename,
+                                input_version=source.version, filename=name + ".bin")
+                self.spec.update(filename=name + ".lfp", base_name=source.filename)
+                self.make_zip()
+                base = self.root / source.filename
+                base.write_bytes(self.base)
+                for panel in (True, False):
+                    output = self.root / f"wrong-{name}-{panel}.bin"
+                    with self.assertRaisesRegex(ValueError, "X3 Pro"):
+                        release.apply_one(self.bundle, name, base, output, panel=panel)
+                    self.assertFalse(output.exists())
+                with self.assertRaisesRegex(ValueError, "X3 Pro"):
+                    _parse(archive.json_bytes(self.doc))
 
     def test_all_mounts_explicit_assembly_preserves_standard_and_member_count(self):
         for name, mount in patch.PANEL_MOUNTS.items():

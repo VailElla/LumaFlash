@@ -244,6 +244,8 @@ def prepare(body):
             or (fw.protocol == "G3" and (not fw.arm_vector_ok or fw.g3_is_v2_container != row["container"]))):
         raise ValueError("固件和所选设备的升级方式不一致，已停止。")
     fw.flash_segments(fw.protocol)
+    if row["panel"] and label != "设备原版" and not label.startswith(_LABELS["panel"]):
+        label = "普通版 · " + label
     if panel or mode in _LABELS:
         record = _receipt(row, fw.sha256)
         record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
