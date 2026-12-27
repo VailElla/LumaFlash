@@ -215,6 +215,7 @@ class G3Flasher:
         *,
         sent_cmd: int | None = None,
         device_id: str = "",
+        status_ack: bytes | None = None,
         timeout_sec: float = 10.0,
         poll_ms: int = 400,
         cancel_check: Callable[[], bool] | None = None,
@@ -260,6 +261,16 @@ class G3Flasher:
                 paired = resp_cmd == (sent_cmd | 1)
                 ready = sent_cmd == resp_cmd == G3_CMD_PREPARE and payload[0] == 1
                 legacy = (sent_cmd & 0x0F) == G3_CMD_BLOCK_LEGACY and resp_cmd == 0x05
+                # iT30ProS sends 05 with a fixed status instead of a block number.
+                # Only accept the status learned from both setup replies in this session.
+                if (sent_cmd == G3_CMD_BLOCK_V2 and resp_cmd == 0x05
+                        and device_id.lower() == "it30pros"):
+                    if status_ack is None or payload != status_ack:
+                        raise G3ProtocolError(
+                            f"G3 {step_name} 收到 0x05，但状态与准备或启动阶段不一致。"
+                            "已停止传输。已确认字节数不代表实际写入量，请保持供电并保留日志。"
+                        )
+                    return resp_cmd, payload
                 if not (paired or ready or legacy):
                     unexpected = resp_cmd
                     continue
@@ -267,7 +278,10 @@ class G3Flasher:
         hint = f"（末次非标准回包前缀: {last_unparsed.hex()}）" if last_unparsed else ""
         if unexpected is not None:
             hint += f"（收到其他阶段的回包 0x{unexpected:02X}）"
-        raise G3ProtocolError(f"G3 {step_name} 等待设备 ACK 超时（{timeout_sec:.1f}s）{hint}。{RECONNECT_HINT}")
+        advice = RECONNECT_HINT
+        if sent_cmd == G3_CMD_BLOCK_V2:
+            advice = "块数据已发送，实际写入量未知。请保持供电和连接，保留日志，勿重复点击刷写。"
+        raise G3ProtocolError(f"G3 {step_name} 等待设备 ACK 超时（{timeout_sec:.1f}s）{hint}。{advice}")
 
     def flash(
         self,
@@ -365,7 +379,7 @@ class G3Flasher:
             raise G3ProtocolError("已在擦除前取消")
         self._drain_rx(device_id, "擦除前")
         _send_report(self.tx, build_g3_frame(G3_CMD_PREPARE), "G3 准备/擦除")
-        self._wait_ack(
+        prepare_cmd, prepare_status = self._wait_ack(
             "准备/擦除 (cmd=0x00)",
             sent_cmd=G3_CMD_PREPARE,
             device_id=device_id,
@@ -383,8 +397,15 @@ class G3Flasher:
             raise G3ProtocolError("用户中止了 G3 刷写（芯片已擦除，请重新完整刷入）")
         self._drain_rx(device_id, "启动前")
         _send_report(self.tx, build_g3_frame(G3_CMD_START), "G3 启动传输")
-        self._wait_ack("启动传输 (cmd=0x02)", sent_cmd=G3_CMD_START, device_id=device_id,
-                       timeout_sec=12.0, cancel_check=cancel_check)
+        _, start_status = self._wait_ack(
+            "启动传输 (cmd=0x02)", sent_cmd=G3_CMD_START, device_id=device_id,
+            timeout_sec=12.0, cancel_check=cancel_check,
+        )
+        status_ack = None
+        if (v2_mode and device_id.lower() == "it30pros" and prepare_cmd == 0x01
+                and start_status.startswith(b"Go") and start_status == prepare_status):
+            status_ack = start_status
+        block_command = None
 
         # 6. 逐 1024B 块发送（state 8 & 9）
         report("write", 0, total_bytes, f"开始发送 {total_blocks} 块数据")
@@ -417,15 +438,20 @@ class G3Flasher:
                 _send_report(self.tx, pkt, f"{block_label} 分片 {sub + 1}/16")
 
             # 等该块 ACK
-            _, echo = self._wait_ack(
+            ack_cmd, echo = self._wait_ack(
                 step,
                 sent_cmd=hdr_frame[3],
+                status_ack=status_ack,
                 device_id=device_id,
                 timeout_sec=10.0,
                 cancel_check=cancel_check,
             )
             # 部分 Bootloader 只回空 ACK。确认有块号回显后，后续的全零也必须按块号 0 核对。
-            if numbered_ack or any(echo):
+            if v2_mode:
+                if block_command is not None and block_command != ack_cmd:
+                    raise G3ProtocolError(f"{block_label} ACK 命令发生变化，已停止写入。{RECONNECT_HINT}")
+                block_command = ack_cmd
+            if not (v2_mode and ack_cmd == 0x05) and (numbered_ack or any(echo)):
                 numbered_ack = True
                 width = 4 if v2_mode else 1
                 if echo[:width] != hdr_frame[4:4 + width]:

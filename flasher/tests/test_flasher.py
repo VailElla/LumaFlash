@@ -2964,6 +2964,51 @@ class TestUsbReliability(unittest.TestCase):
                 self.assertEqual(tx.started, early != "start")
                 self.assertNotIn(1, tx.blocks)
 
+    def test_g3_it30pros_fixed_status_ack(self):
+        from flasher.proto_g3 import G3ProtocolError
+
+        # Archived traces record only AA 55 01/03/05 47 6F. The tail is synthetic.
+        class FixedStatus(MockG3HidDevice):
+            def _enqueue_resp(self, cmd, payload=b""):
+                if cmd in (1, 3, 9):
+                    payload = b"Godox"
+                    if cmd == 9:
+                        cmd = 5
+                        if case == "changed" and len(self.blocks) == 2:
+                            cmd, payload = 9, b""
+                        if case == "different":
+                            payload += b"!"
+                    elif case == "setup" and cmd == 3:
+                        payload += b"!"
+                super()._enqueue_resp(cmd, payload)
+                if cmd == 5 and case == "corrupt":
+                    frame = self._rx_queue.pop()
+                    self._rx_queue.append(frame[:-1] + bytes([frame[-1] ^ 1]))
+
+            def read_report(self, timeout_ms=1000):
+                if self.blocks and not self._rx_queue and timeout_ms > 1:
+                    raise DeviceDisconnected("mock timeout")
+                return super().read_report(timeout_ms)
+
+        for case in ("ok", "setup", "different", "other_model", "changed", "corrupt"):
+            model = "iT30ProC" if case == "other_model" else "iT30ProS"
+            name = model + "_V1.07.bin"
+            data = bytes(range(256)) * (4 * 672)
+            fw = inspect_firmware(pack_g3_v2_container(data, name), filename=name)
+            dev = DeviceInfo("g3:0", "G3", 0x0483, 0x572B, "mock", "p", "G3",
+                             g3_v2=True, g3_device_id=model)
+            tx = FixedStatus(v2_mode=True, device_id=model)
+            history = []
+            with self.subTest(case=case), patch("flasher.proto_g3.time.sleep"):
+                if case == "ok":
+                    result = flash_firmware(fw, dev, transport=tx)
+                    self.assertEqual(result["blocks"], 672)
+                    self.assertEqual(tx.reconstructed_flash(len(data)), data)
+                else:
+                    with self.assertRaises(G3ProtocolError):
+                        flash_firmware(fw, dev, transport=tx, progress_cb=history.append)
+                    self.assertEqual(history[-1].done_bytes, 1024 if case == "changed" else 0)
+
     def test_g3_numbered_ack_must_confirm_current_block(self):
         from flasher.proto_g3 import G3ProtocolError
 
