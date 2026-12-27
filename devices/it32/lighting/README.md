@@ -4,6 +4,8 @@
 
 构建时开启独立常亮灯管理后增加 LED、Steps 两页。LED 可编辑 A–F，Steps 有四步，按步骤编号连续保存。间隔 1–99，每单位 100 次前台服务。按 Go 执行一轮，离开页面或进入拍摄忙碌状态会停止播放。步骤仅保留在运行内存。
 
+FL 是本机造型灯闪光开关。默认构建保留此项，重启时关闭。先关闭 INTER 并打开本机造型灯，进入 TTL → LED 后选择 FL。Head、LED 的远端命令不会切换本机 FL。`python keypatch/verify_it32_pulse.py` 核对三款主机、七种热靴部件与无线接收时的主闪门控、造型灯输出、保护和重新上电。
+
 ## 构建与核对
 
 - 用 Arm GNU 14.2.1 执行 `python devices/it32/lighting/rebuild.py`。WZ 还需要 `python devices/it32_wz/controls/rebuild.py`。

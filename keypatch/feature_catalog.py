@@ -615,6 +615,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             features["C01"]["limitation"] = "TTL / LED / FL。先关闭 INTER 并打开本灯，重启后须重新选择。"
         elif did == "ad100proii":
             features["C01"]["limitation"] = "先关闭 INTER，在造型灯页关灯后立即再开。再次关灯或重启退出。"
+        elif did == "p2400":
+            features["C01"]["limitation"] = "先关闭 INTER，A、B 两路分别用造型灯键关灯后立即再开。再次关灯或重启退出。"
         elif did in STUDIO_KEY:
             prompt = "先关闭 INTER。" if did in {"ad400", "ad600", "ad600m", "ad600pro", "ad1200", "ad600bm_g3"} else ""
             features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
