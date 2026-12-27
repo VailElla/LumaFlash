@@ -481,6 +481,9 @@ def _radio_levels(node, seq):
     frames = []
     sync = node.meter.pending_sync
     x3 = node.device_id in catalog.X3 | catalog.X3_PRO
+    # These V100 camera fixtures carry the header before B3 for front
+    # and high speed sync. They still send both measurements per group.
+    early_header = x3 or (node.device_id in {"v100f", "v100o"} and sync in {"FRONT", "HSS"})
     for group, shot in node.meter.staged.items():
         if group == exposure.LOCAL:
             continue
@@ -488,11 +491,13 @@ def _radio_levels(node, seq):
         # TT350/V350 select normal or HSS from E0, independently of B3.
         # Dot-matrix speedlights put it after the standard byte.
         marker = None
-        if direct and not x3:
+        if direct and not early_header:
             marker = wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | int(sync == "HSS"))
             if node.device_id not in catalog.DOT:
                 frames.append(marker)
-        if shot.command.standard_byte is not None:
+        # X3 linear mode sends E5 alone. A standard-only lamp has no
+        # eligible measurement, even if the caller supplied both bytes.
+        if shot.command.standard_byte is not None and not (direct and x3):
             frames.append(
                 wire.encode_prop_frame(
                     group, wire.PROP_STANDARD, shot.command.standard_byte
@@ -509,8 +514,8 @@ def _radio_levels(node, seq):
     if not frames:
         return []
     header = []
-    if x3 and node.meter.protocol == "linear":
-        # The default X3 BA main header carries the camera protocol
+    if early_header and node.meter.protocol == "linear":
+        # The main header carries the camera protocol
         # (distinct from the receiver's C0 profile) and curtain. Keep
         # optional Gr / camera FEC telemetry out of inferred EV samples.
         flags, code = {"FRONT": (0, 0x3D), "REAR": (4, 0x2D), "HSS": (1, 0x25)}[sync]

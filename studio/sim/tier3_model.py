@@ -594,10 +594,36 @@ class BaseSimNode:
                 self.mode = str(ref["mode"])
 
     def _remote_lighting(self) -> bool:
-        return self.wireless_mode == "TX" and (
-            self.kind == "trigger" or
-            (self.firmware_mode == "patched" and self.build_caps["modeling_control"])
-        )
+        return (self.wireless_mode == "TX" and self.build_caps["modeling_control"]
+                and (self.kind == "trigger" or self.firmware_mode == "patched"))
+
+    def _modeling_cct(self, kelvin):
+        # Match the native AD300 and Pro II driver slots on local edits,
+        # option restores and D8 receipt. Controllers retain the wider range.
+        if self.device_id == "ad300":
+            return max(3000, min(6000, (kelvin + 250) // 500 * 500))
+        if self.device_id in catalog.PRO_II:
+            return max(2800, min(6000, (kelvin + 50) // 100 * 100))
+        return max(2800, min(6500, kelvin))
+
+    def _modeling_level_slot(self):
+        """Digital level from the native dimmer, never a light measurement."""
+        if self.device_id == "ad300":
+            return max(self.led_dim - 1, 0) // 10
+        if self.device_id in catalog.PRO_II:
+            return self.led_saved_dim if self.led_flash_mode else self.led_dim
+        return None
+
+    def _receive_level(self, value):
+        # Match the RF2 path in verify_studio_cct. RF1 can additionally
+        # enable an unlit AD300/400/600 Pro II on a valid D1.
+        if self.device_id == "ad200proii_mask":
+            self.modeling_lamp = value != 0
+        if self.device_id not in catalog.PRO_II or value >= 10:
+            self.led_dim = value
+            if value > 0:
+                self.led_saved_dim = value
+        self._sync_led_live_dim()
 
     def _load_light(self, target):
         """Show the addressed light's own settings before a relative edit."""
@@ -798,7 +824,8 @@ class BaseSimNode:
             acts.insert(0, "set_radio_mode")
             acts.insert(0, "toggle_radio_mode")
         if self.profile.get("supports_led_ctrl") and (self.wireless_mode != "TX" or self._remote_lighting()):
-            acts.insert(0, "toggle_led_flash_mode")
+            if self.device_id != "ad300":
+                acts.insert(0, "toggle_led_flash_mode")
             acts.insert(0, "led_control")
         return self._radio_actions(acts)
 
@@ -1013,9 +1040,11 @@ class BaseSimNode:
             if "led_saved_dim" in cfg and cfg["led_saved_dim"] is not None:
                 self.led_saved_dim = max(0, min(100, int(cfg["led_saved_dim"])))
             if "led_cct" in cfg and cfg["led_cct"] is not None:
-                self.led_cct = max(2800, min(6500, int(cfg["led_cct"])))
+                self.led_cct = self._modeling_cct(int(cfg["led_cct"]))
             if "led_flash_mode" in cfg and cfg["led_flash_mode"] is not None:
                 want_fm = bool(cfg["led_flash_mode"])
+                if want_fm and self.device_id == "ad300":
+                    raise ValueError("此灯未提供造型灯闪光模式")
                 if want_fm and not self.led_flash_mode and self.led_dim > 0:
                     self.led_saved_dim = self.led_dim
                 self.led_flash_mode = want_fm
@@ -1143,9 +1172,11 @@ class BaseSimNode:
             if act in ("set_group_mode", "set_group_power", "set_group_ev", "all_power_step", "sync_all_groups"):
                 if self.wireless_mode != "TX":
                     raise ValueError("需要无线主控模式")
-            if (act in ("led_control", "toggle_led_flash_mode") and self.wireless_mode == "TX"
-                    and not self._remote_lighting()):
-                raise ValueError("当前构建没有造型灯遥控入口")
+            if act in ("led_control", "toggle_led_flash_mode"):
+                if act not in self.supported_actions():
+                    raise ValueError("当前设备或模式不支持此造型灯操作")
+                if self.device_id == "ad300" and p.get("flash_mode") is not None:
+                    raise ValueError("此灯未提供造型灯闪光模式")
             if act in x5.ACTIONS:
                 if not self.dock:
                     raise ValueError("当前设备不支持 X5")
@@ -1372,6 +1403,10 @@ class BaseSimNode:
                 self._load_light(target_grp)
                 emitted_hex: list[str] = []
                 any_cmd = False
+                # A D1 brightness edit can enable a dark head. If this
+                # request also switches it off, send that switch last.
+                final_off = ((p.get("dim") is not None or p.get("flash_mode") is not None)
+                             and (p.get("on") is False or (p.get("on") is None and p.get("global_on") is False)))
                 if "global_on" in p and p["global_on"] is not None:
                     any_cmd = True
                     self.modeling_lamp = bool(p["global_on"])
@@ -1384,7 +1419,7 @@ class BaseSimNode:
                 if "on" in p and p["on"] is not None:
                     any_cmd = True
                     self.modeling_lamp = bool(p["on"])
-                    if self._remote_lighting():
+                    if self._remote_lighting() and not final_off:
                         payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 1 if self.modeling_lamp else 0)
                         tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
@@ -1407,7 +1442,7 @@ class BaseSimNode:
                             emitted_hex.append(p_dim.hex().upper())
                 if "cct" in p and p["cct"] is not None:
                     any_cmd = True
-                    self.led_cct = max(2800, min(6500, p["cct"]))
+                    self.led_cct = self._modeling_cct(p["cct"])
                     cct_code = round(self.led_cct / 100)
                     if self._remote_lighting():
                         p_cct = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_CCT, cct_code)
@@ -1418,6 +1453,11 @@ class BaseSimNode:
                     fm_burst, fm_hex = self._apply_led_flash_mode(bool(p["flash_mode"]), target_grp)
                     tx_burst.extend(fm_burst)
                     emitted_hex.extend(fm_hex)
+                if final_off and self._remote_lighting():
+                    self.modeling_lamp = False
+                    payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 0)
+                    tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
+                    emitted_hex.append(payload.hex().upper())
                 if not any_cmd:
                     self.modeling_lamp = not self.modeling_lamp
                     if self._remote_lighting():
@@ -1942,13 +1982,14 @@ class BaseSimNode:
                         detail["led_flash_mode"] = True
                         detail["led_saved_dim"] = self.led_saved_dim
                     else:
-                        dim_v = max(0, min(100, pval))
-                        self.led_dim = dim_v
-                        if dim_v > 0:
-                            self.led_saved_dim = dim_v
-                        self._sync_led_live_dim()
+                        if self.device_id in catalog.PRO_II - {"ad200proii_mask"} and pval < 10:
+                            return {"effect": "none", "reason": "亮度低于接收范围，保留当前档位",
+                                    "detail": {"requested_dim": pval, "led_target_slot": self._modeling_level_slot()}}
+                        self._receive_level(pval)
                         effect = "model_lamp"
                         reason = "常亮灯亮度同步 → %d%%" % self.led_dim
+                        detail["requested_dim"] = pval
+                        detail["led_target_slot"] = self._modeling_level_slot()
                         detail["led_dim"] = self.led_dim
                         detail["led_live_dim"] = self.led_live_dim
                 elif pkey == protocol.PROP_LED_SWITCH:
@@ -1975,12 +2016,7 @@ class BaseSimNode:
                     effect = "model_lamp"
                     detail["led_flash_mode"] = self.led_flash_mode
                 elif pkey == protocol.PROP_LED_CCT and 18 <= pval <= 100:
-                    if self.device_id == "ad300":
-                        # Original AD300 PWM uses 500 K steps (verify_studio_cct).
-                        self.led_cct = max(30, min(60, (pval + 2) // 5 * 5)) * 100
-                    else:
-                        ceiling = 6000 if self.device_id in catalog.PRO_II else 6500
-                        self.led_cct = max(2800, min(ceiling, pval * 100))
+                    self.led_cct = self._modeling_cct(pval * 100)
                     effect = "model_lamp"
                     reason = "常亮灯色温同步 → %dK" % self.led_cct
                     detail["led_cct"] = self.led_cct
@@ -2078,11 +2114,13 @@ class BaseSimNode:
                     "led_flash_mode": self.led_flash_mode,
                     "led_saved_dim": self.led_saved_dim,
                     "led_live_dim": self._compute_led_live_dim(),
+                    "led_target_slot": self._modeling_level_slot(),
                     "led_pulse_count": self.led_pulse_count,
                     "led_pulse_ts": self.led_pulse_ts,
                     "led_pulse_ms": self.led_pulse_ms,
                     "led_last_restore_dim": self.led_last_restore_dim,
                     "has_bluetooth": bool(self.profile.get("has_bluetooth")),
+                    "standalone_lights": self.build_caps["standalone_lights"],
                     "is_touch": bool(self.profile.get("is_touch")),
                     "supports_1024": True if (self.firmware_mode == "patched" or self.kind == "trigger") else bool(self.profile.get("supports_1024")),
                     "supports_led_ctrl": bool(self.profile.get("supports_led_ctrl")),
@@ -2242,11 +2280,13 @@ class BaseSimNode:
                 "led_flash_mode": self.led_flash_mode,
                 "led_saved_dim": self.led_saved_dim,
                 "led_live_dim": self._compute_led_live_dim(),
+                "led_target_slot": self._modeling_level_slot(),
                 "led_pulse_count": self.led_pulse_count,
                 "led_pulse_ts": self.led_pulse_ts,
                 "led_pulse_ms": self.led_pulse_ms,
                 "led_last_restore_dim": self.led_last_restore_dim,
                 "has_bluetooth": bool(self.profile.get("has_bluetooth")),
+                "standalone_lights": self.build_caps["standalone_lights"],
                 "is_touch": bool(self.profile.get("is_touch")),
                 "supports_1024": True if (self.firmware_mode == "patched" or self.kind == "trigger") else bool(self.profile.get("supports_1024")),
                 "supports_led_ctrl": bool(self.profile.get("supports_led_ctrl")),

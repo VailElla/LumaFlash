@@ -414,6 +414,38 @@ class PresetPreview(unittest.TestCase):
         self.assertTrue(preview(scene, node, selected=["A"], slot=3)["edits"])
         self.assertEqual(scene["slot"], 8)
 
+    def test_each_slot_to_shutter(self):
+        # Importing a valid selection must reach the virtual radio. This
+        # exercises the preview format, not writes to physical scene memory.
+        for did, count in sorted(catalog.SLOTS.items()):
+            options = {k: True for k in catalog.SLOT_DEPS.get(did, ())}
+            spec = dict(device_id=did, options=options, config=dict(
+                key_enabled=False, shoot_mode="ALL", selected_groups=list("ABC"),
+                groups_state={g: {"mode": "M", "power": "1/8"} for g in "ABC"},
+                **({"mount": "S"} if did in catalog.X5 else {})))
+            target = target_model(spec)
+            for slot in range(1, count + 1):
+                with self.subTest(device=did, slot=slot):
+                    level = 30 + 5 * slot
+                    scene = parse_sample(json.dumps({
+                        "schema": "b06-sample/1", "device_id": did, "slot": slot,
+                        "groups": {"A": {"mode": "M", "power_code": level},
+                                   "B": {"mode": "OFF"}, "C": {"mode": "M", "power_code": 70}},
+                    }))
+                    current = deepcopy(target.snapshot())
+                    occupied = preview(scene, target, selected=["A", "B"], slot=slot, occupied=[slot])
+                    self.assertEqual(occupied["slot_status"], "confirm_overwrite")
+                    self.assertFalse(occupied["edits"])
+                    self.assertEqual(target.snapshot(), current)
+                    plan = preview(scene, target, selected=["A", "B"], slot=slot)
+                    self.assertEqual(set(plan["edits"]), {"A", "B"})
+                    target.configure({"groups_state": plan["edits"]})
+                    self.assertEqual(target.snapshot()["radio_record"], current["radio_record"])
+                    out = target.perform_action("shutter_fire")
+                    self.assertEqual([f["payload"].hex() for f in out["tx_burst"]], [
+                        "a90ab101", f"a90abc{level:02x}", "a90bbcff", "a90cb101", "a90cbc1e", "d5190000",
+                    ])
+
     def test_capacity_is_not_build_availability(self):
         families = (
             (catalog.X2T, 3),

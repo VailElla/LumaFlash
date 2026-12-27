@@ -1,8 +1,8 @@
 """Bridge real Studio edits to the registered firmware entry points.
 
-Require the radio sync function for every image. Only X3 and X3 Pro A9
-senders below use a native TX adapter. All A9 receive handlers run on the
-target CPU emulator. Stored detents and relay flags do not measure light.
+Require the radio sync function for every image. Studio manual edits use
+native X3 adapters. Native camera fixtures drive every TTL transmitter.
+Stored detents, relay flags and digital gate edges do not measure light.
 """
 
 from __future__ import annotations
@@ -16,6 +16,10 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 import devices
 import feature_catalog as catalog
 import verify_direct_ev as ev
+import verify_hss as hss
+from exposure import choose_measurement
+from families import proii_rx
+from native_shots import shutters
 from verify_dual_manual import Pack, RX
 from verify_hss import _original
 from verify_manual_receive import expected, paths
@@ -129,37 +133,102 @@ class Operations(unittest.TestCase):
                     finally:
                         self.studio.remove_node("master")
 
-    def test_linear_to_native_slots(self):
-        """Replay the captured preparation, stopping before B4 releases a lamp."""
-        edits = {}
+    def test_native_shutter_to_gate(self):
+        """Deliver every native packet through the same AD200 Pro II radio ISR."""
+        image = _image("ad200proii_mask")
         for tx in sorted(catalog.TX):
-            spec = dict(controller(tx), ttl_protocol="linear", selected_groups=["A"],
-                        groups_state={"A": {"mode": "TTL"}})
-            node = self.native(spec)
-            edits[tx] = []
-            for event, value in (("shutter_fire", 176), ("hss_fire", 152), ("shutter_fire", 160)):
-                high = event == "hss_fire"
-                out = self.studio.node_action("master", event, {"e5": {"A": value}, "b9": {"A": 67}})
-                frames = [bytes.fromhex(f["payload_hex"]) for f in out["frames"]]
-                mount = node["ttl_limits"]["mount"]
-                family = {"C": 1, "S": 2, "N": 3, "F": 4, "O": 5, "L": 6, "P": 7}[mount]
-                if tx in {"v1p", "x2tp"}:
-                    family = 6
-                marker = f"a950e0{family}{int(high)}"
-                body = [f"a950b30{int(high)}", "a90ab943", f"a90ae5{value:02x}", "a950b402", "d5190000"]
-                if tx in X3:
-                    body[:0] = [marker, "a950e125" if high else "a950e13d"]
-                else:
-                    body.insert(2 if tx in catalog.DOT else 1, marker)
-                self.assertEqual([f.hex() for f in frames], ["a90ab100", *body], (tx, event))
-                edits[tx].append((high, frames[:-2], value))
+            _original(tx)
+            for high, packets in enumerate(shutters(tx)):
+                edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
+                self.assertIn(packets[edge - 1], (b"\xa9P\xb4\x02", b"\xa9\x0a\xb4\x02"))
+                for standard in (False, True):
+                    with self.subTest(tx=tx, high=high, standard=standard):
+                        # Start with a known profile. Settings bursts in the
+                        # trace may then select a different camera via C0.
+                        unit = hss._Receiver(image, group=10, ttl=True, brand_id=3,
+                                             trace_hss=True, trace_regular=not high)
+                        if b"\xd5\x21" in packets:
+                            # D5 21 stops a separate timer (verify_key_sync).
+                            unit.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
+                        if standard:
+                            hss._put(unit.u, hss.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+                        for packet in packets[:edge]:
+                            self.assertIsNone(unit.feed(packet), packet)
+                        value = choose_measurement(packets[:edge], address=10, standard_only=standard)
+                        silent = standard and tx in X3
+                        if silent:
+                            self.assertIsNone(value)
+                            self.assertEqual(unit.state()[4], 0)
+                        else:
+                            self.assertEqual(value, (0xB9 if standard else 0xE5, unit.state()[4]))
+                        for packet in packets[edge:]:
+                            unit.feed(packet)
+                        self.assertEqual(unit.branches, [] if silent else ["HSS" if high else "REG"])
+                        self.assertEqual(unit.gates, [] if silent or high else [True, False])
+                        if not high and not silent:
+                            self.assertEqual(len(unit.widths), 1)
+                            self.assertGreater(unit.widths[0], 0)
+                        self.assertEqual(unit.enabled, [1, 0] if high and not silent else [])
+                        if high and not silent:
+                            self.assertTrue(unit.compares and all(unit.compares))
+
+    @staticmethod
+    def levels(frames):
+        """Main metering records for A only. Exclude other groups and D5 cleanup."""
+        for packet in frames:
+            if packet[0] == 0xD5:
+                break
+            if packet[:2] in (b"\xa9P", b"\xa9\x0a") and packet[2] in (0xE0, 0xE1, 0xB3, 0xB9, 0xE5):
+                yield packet
+
+    def linear_shots(self, tx):
+        spec = dict(controller(tx), ttl_protocol="linear", selected_groups=["A"],
+                    groups_state={"A": {"mode": "TTL"}})
+        node = self.native(spec)
+        try:
+            for high, packets in enumerate(shutters(tx)):
+                # Compare the Studio metering substream to real native
+                # shutter packets, including out-of-display-range E5 bytes.
+                levels = list(self.levels(packets))
+                value, = [p[3] for p in levels if p[:3] == b"\xa9\x0a\xe5"]
+                legacy = [p[3] for p in levels if p[:3] == b"\xa9\x0a\xb9"]
+                self.assertEqual(len(legacy), int(tx not in X3), tx)
+                params = {"e5": {"A": value}, "b9": {"A": legacy[0] if legacy else 67}}
+                event = "hss_fire" if high else "shutter_fire"
+                out = self.studio.node_action("master", event, params)
+                actual = [bytes.fromhex(f["payload_hex"]) for f in out["frames"]]
+                self.assertEqual(list(self.levels(actual)), levels, (tx, event))
+                self.assertEqual(actual[-2:], [b"\xa9P\xb4\x02", b"\xd5\x19\0\0"])
+                self.assertIn(bytes((0xA9, 80, 0xB3, high)), levels)
+                yield high, levels, value
+
+            # The next normal Studio shot must clear HSS state on the
+            # same receiver. A supplied B9 must not invent an X3 fallback.
+            out = self.studio.node_action("master", "shutter_fire", {"e5": {"A": 160}, "b9": {"A": 67}})
+            frames = [bytes.fromhex(f["payload_hex"]) for f in out["frames"]]
+            mount = node["ttl_limits"]["mount"]
+            family = 6 if tx in {"v1p", "x2tp"} else "CSNFOLP".index(mount) + 1
+            marker = f"a950e0{family}0"
+            body = ["a950b300", "a90ab943", "a90ae5a0", "a950b402", "d5190000"]
+            if tx in X3:
+                body.remove("a90ab943")
+            if tx in X3 | {"v100f", "v100o"}:
+                body[:0] = [marker, "a950e13d"]
+            else:
+                body.insert(2 if tx in catalog.DOT else 1, marker)
+            self.assertEqual([f.hex() for f in frames], ["a90ab100", *body], tx)
+            yield 0, frames[:-2], 160
+        finally:
             self.studio.remove_node("master")
 
+    def test_linear_to_native_slots(self):
+        """Replay native metering records, stopping before B4 releases a lamp."""
+        edits = {tx: list(self.linear_shots(tx)) for tx in sorted(catalog.TX)}
         self.assertEqual(ev._RECEIVERS, catalog.RX)
         for rx in sorted(catalog.RX):
-            original, image = _original(rx), _image(rx)
+            image = _image(rx)
             handlers = (ev._avr(rx, image) if rx in ev.avr_direct.RX else
-                        ev._thumb(rx, original, image))
+                        ev._thumb(rx, _original(rx), image))
             count = 0
             for receive in handlers:
                 count += 1
@@ -171,7 +240,7 @@ class Operations(unittest.TestCase):
                         for raw in frames:
                             energy, profile = receive(*raw[1:])
                             if raw[2] == 0xB9:
-                                self.assertEqual(energy, 67, (tx, rx, high, raw))
+                                self.assertEqual(energy, raw[3], (tx, rx, high, raw))
                         if rx in ev._COMPACT:
                             expected_slot = ev.compact_direct._slot(rx[-1], high, value)
                             self.assertEqual(energy, expected_slot, (tx, rx, high, value))

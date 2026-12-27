@@ -227,6 +227,27 @@ class Workflows(unittest.TestCase):
                     self.assertEqual((status["power"], status["flash_count"]), ("1/16", count))
                 self.studio.remove_node("lamp")
 
+    def test_group_picker_retains_saved_addresses(self):
+        for tx in sorted(catalog.IT30 | catalog.V100):
+            with self.subTest(master=tx):
+                self.controller(tx, selected_groups=list("AE09"),
+                                groups_state={"A": {"mode": "M"}, "E": {"mode": "M", "power": "1/32"}})
+                self.add("lamp", "ad200proii_mask", group="E")
+                act = self.studio.node_action
+                before = self.shoot()
+                self.assertEqual((before["power"], before["flash_count"]), ("1/32", 1))
+                draft = act("master", "preview_groups", {"groups": ["A"]})
+                self.assertEqual(draft["action_result"]["retained" if tx in catalog.V100 else "archived"], ["0", "9"])
+                act("master", "cancel_groups")
+                self.assertEqual(self.shoot()["flash_count"], 2)
+                act("master", "preview_groups", {"groups": ["A", "E", "F"]})
+                act("master", "confirm_groups")
+                restored = act("master", "reboot_node")["node"]
+                self.assertEqual(restored["saved_groups"], list("AEF09"))
+                self.assertEqual(restored["groups_state"]["E"]["power"], "1/32")
+                self.assertEqual(self.shoot()["flash_count"], 3)
+                self.studio.close()
+
     def test_contact_on_bus_and_detached_x5(self):
         count = 0
         for tx in sorted(catalog.TX):
@@ -441,6 +462,30 @@ class Workflows(unittest.TestCase):
         self.shoot("led_control", group="A", on=False)
         self.assertEqual(self.shoot()["led_pulse_count"], 2)
 
+    def test_native_linear_headers_and_standard_lamp(self):
+        for did in sorted(catalog.X3 | catalog.X3_PRO | {"v100f", "v100o"}):
+            with self.subTest(target=did):
+                self.controller(did, ttl_protocol="linear", selected_groups=["A"],
+                                groups_state={"A": {"mode": "TTL"}})
+                self.add("lamp", "ad200proii_mask", group="A", ttl_receive="standard")
+                fallback = did in {"v100f", "v100o"}
+                for i, (event, header) in enumerate((("shutter_fire", "3D"), ("hss_fire", "25")), 1):
+                    shot = self.studio.node_action("master", event, {"e5": {"A": 152}, "b9": {"A": 67}})
+                    frames = [f["payload_hex"] for f in shot["frames"]]
+                    self.assertLess(frames.index("A950E1" + header), frames.index(f"A950B30{i-1}"))
+                    self.assertEqual("A90AB943" in frames, fallback)
+                    lamp = next(n for n in shot["nodes"] if n["node_id"] == "lamp")
+                    self.assertEqual(lamp["flash_count"], i if fallback else 0)
+                    if fallback:
+                        self.assertEqual(lamp["last_measurement"]["source"], "B9")
+                    else:
+                        self.assertIsNone(lamp["last_measurement"])
+                self.studio.update_node_config("lamp", {"ttl_receive": "auto"})
+                lamp = self.shoot(e5={"A": 152}, b9={"A": 67})
+                self.assertEqual(lamp["last_measurement"]["source"], "E5")
+                self.studio.remove_node("lamp")
+                self.studio.remove_node("master")
+
     def test_receive_preference(self):
         self.add("master", "it30pros", wireless_mode="TX", shoot_mode="ALL", ttl_protocol="linear",
                  selected_groups=["A"], groups_state={"A": {"mode": "TTL"}})
@@ -477,6 +522,80 @@ class Workflows(unittest.TestCase):
                     same = self.shoot("set_power", group=f"{address:X}", power="1/8")
                     self.assertEqual(same["power"], "1/8")
                 self.studio.remove_node("lamp")
+
+    def test_standalone_lights_leave_modeling_independent(self):
+        for tx in sorted(catalog.TX):
+            with self.subTest(master=tx):
+                try:
+                    master = self.controller(tx)
+                    self.assertFalse(master["standalone_lights"])
+                    self.assertEqual(master["has_bluetooth"], tx in catalog.X3_PRO)
+                    if tx not in catalog.MODELING_REMOTE:
+                        self.assertNotIn("led_control", master["supported_actions"])
+                        with self.assertRaises(SimError):
+                            self.studio.node_action("master", "led_control", {"group": "A", "on": True})
+                        continue
+                    self.add("lamp", "ad300", group="A")
+                    for enabled in (False, True, False):
+                        self.studio.update_node_config("master", {"options": {"led_mgr": enabled}})
+                        boot = self.studio.node_action("master", "reboot_node")
+                        self.assertFalse(boot["frames"])
+                        self.assertEqual(boot["node"]["standalone_lights"], enabled)
+                        lamp = self.shoot("led_control", group="A", on=True, dim=55, cct=4800)
+                        self.assertEqual((lamp["modeling_lamp"], lamp["led_cct"]), (True, 5000))
+                        self.assertFalse(self.shoot("led_control", group="A", on=False)["modeling_lamp"])
+                finally:
+                    self.studio.close()
+
+    def test_local_bicolor_without_radio(self):
+        self.assertEqual(catalog.MODELING_CCT, D8)
+        for did in sorted(D8):
+            with self.subTest(lamp=did):
+                self.add("lamp", did)
+                act = self.studio.node_action
+                for kelvin, old, pro in ((1800, 3000, 2800), (3200, 3000, 3200), (3300, 3500, 3300),
+                                         (4800, 5000, 4800), (6500, 6000, 6000)):
+                    expected = old if did == "ad300" else pro
+                    off = act("lamp", "led_control", {"on": False, "cct": kelvin, "dim": 40})
+                    self.assertFalse(off["frames"])
+                    self.assertEqual((off["node"]["led_live_dim"], off["node"]["led_cct"]), (0, expected))
+                    on = act("lamp", "led_control", {"on": True})
+                    self.assertFalse(on["frames"])
+                    self.assertEqual((on["node"]["led_live_dim"], on["node"]["led_cct"]), (40, expected))
+                    restored = self.studio.update_node_config("lamp", {"led_cct": kelvin})["node"]
+                    self.assertEqual(restored["led_cct"], expected)
+                    self.assertEqual((restored["tx_count"], restored["flash_count"]), (0, 0))
+                if did == "ad300":
+                    self.assertNotIn("toggle_led_flash_mode", restored["supported_actions"])
+                    with self.assertRaises(SimError):
+                        act("lamp", "led_control", {"on": False, "cct": 3300, "flash_mode": True})
+                    unchanged = self.studio.update_node_config("lamp", {})["node"]
+                    self.assertEqual((unchanged["modeling_lamp"], unchanged["led_cct"]), (True, 6000))
+                self.studio.remove_node("lamp")
+
+    def test_brightness_driver_slots_and_switch_order(self):
+        self.controller("x3pros")
+        for did in sorted(D8):
+            self.add(did, did, group="A")
+        act = self.studio.node_action
+        for on in (False, True):
+            for value in range(101):
+                for did in D8:
+                    self.studio.update_node_config(did, {"modeling_lamp": on, "led_dim": 65})
+                out = act("master", "send_raw", {"hex": f"A90AD1{value:02X}"})
+                for lamp in out["nodes"][1:]:
+                    did = lamp["device_id"]
+                    slot = (max(value - 1, 0) // 10 if did == "ad300" else
+                            value if value >= 10 else 65)
+                    enabled = value != 0 if did == "ad200proii_mask" else on
+                    self.assertEqual((lamp["led_target_slot"], lamp["modeling_lamp"]),
+                                     (slot, enabled), (did, on, value))
+        for change in ({"on": False, "dim": 40}, {"global_on": False, "dim": 60},
+                       {"on": False, "flash_mode": False, "dim": 45}):
+            out = act("master", "led_control", {"group": "A", **change})
+            self.assertEqual(out["frames"][-1]["payload_hex"], "A90AD300")
+            self.assertTrue(all(not n["modeling_lamp"] and n["led_live_dim"] == 0
+                                for n in out["nodes"][1:]))
 
     def test_lighting_edit_is_atomic(self):
         original = self.add("master", "x3pros")
@@ -519,36 +638,114 @@ class Workflows(unittest.TestCase):
 LEDGER = ROOT / "docs" / "model-workflows.csv"
 
 
+def workflow_evidence(did):
+    """Scopes of specific checks, independent of the results of any one run."""
+    scenarios = ["设置", "无线切换"]
+    native = ["同步字"]
+    observed = []
+    partial = {"A12", "A13", "B03"}
+    if did in catalog.TX:
+        scenarios.extend(("主控", "组编辑", "机位", "单触点", "TCM"))
+        native.extend(("快门发包", "机位"))
+        observed.append("发包至AD200ProII门控")
+        partial.update(("A01", "A03", "A05", "A14", "B01", "B02", "B07", "B13"))
+    if did in catalog.RX:
+        scenarios.append("转接" if did in catalog.RELAY else "测光接收")
+        native.append("测光接收")
+        observed.append("测光槽")
+        partial.update(("A02", "A04"))
+    if did in catalog.RX | catalog.MANUAL:
+        scenarios.append("手动接收")
+        native.append("手动接收")
+        observed.append("双路功率槽" if did == "p2400" else "手动功率槽")
+    if did in catalog.RELAY:
+        native.append("静音位")
+        partial.add("A11")
+    else:
+        # Includes the 1/256 clamp on ad600bm_g3.
+        partial.add("A06")
+    if did in catalog.LAMPS:
+        scenarios.append("本机试闪")
+    if did in catalog.DUAL or did == "luxmaster":
+        scenarios.append("切换角色")
+    if did in catalog.DUAL:
+        scenarios.append("光控开关或拒绝")
+        partial.add("B08")
+    if did in ZOOM:
+        scenarios.append("逐组变焦")
+        partial.add("B09")
+    if did in catalog.SLOTS:
+        scenarios.append(f"预览{catalog.SLOTS[did]}槽")
+        partial.add("B06")
+    if did in catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5:
+        native.append("本机测光")
+        observed.append("灯头计算")
+    if did in catalog.IT30 | catalog.V100:
+        scenarios.append("选组重启")
+        native.append("Gr页面")
+        partial.update(("B04", "B11", "C13"))
+    if did in catalog.V100:
+        partial.add("B10")
+    if did in catalog.V480 | catalog.X5:
+        native.append("触控滑条")
+        partial.add("C13")
+    if did in catalog.X5:
+        scenarios.append("合体与拆分")
+        native.extend(("组件联动", "补偿回显"))
+        partial.update(("B12", "B14"))
+    if did == "it32r":
+        native.append("休眠唤醒")
+        partial.add("C14")
+    if did in catalog.IT30 | {"it32_wz", "ad200proii_mask"}:
+        native.append("手动普通及高速")
+        observed.append("本机GPIO与定时器")
+        partial.add("A09")
+    if did == "ad200proii_mask":
+        native.append("测光主闪")
+        partial.update(("A08", "A10"))
+    if did == "p2400":
+        native.append("双路预算")
+        partial.add("A10")
+    if did in catalog.MODELING_REMOTE:
+        scenarios.extend(("灯光编辑", "独立灯具开关"))
+        partial.update(("C02", "C03", "C06"))
+    if did in {"ad200proii_mask", "ad300proii"}:
+        scenarios.append("造型灯脉冲")
+        partial.add("C01")
+    if did in D8:
+        scenarios.append("本机及无线调色")
+        native.append("亮度与D8接收")
+        observed.append("造型灯档位")
+        partial.update(("C04", "C05"))
+    if did in catalog.X3 | catalog.X3_PRO:
+        native.extend(("功率边界", "触控", "频道扫描", "灯光编程"))
+        observed.append("射频FIFO")
+        partial.update(("A07", "A10", "C08", "C12", "C13"))
+    if did in catalog.X3:
+        native.extend(("单组调节", "旧组", "USB回调"))
+        partial.update(("B05", "B11", "C09"))
+    if did in catalog.X3_PRO:
+        native.extend(("预设存储", "信息页电量", "灯光调色", "蓝牙串口命令"))
+        observed.append("串口回执至灯端档位")
+        partial.update(("C07", "C10", "C11"))
+    return scenarios, native, observed, partial
+
+
 def inventory():
     """List partial workflow coverage separately from unexercised applicable codes."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(["目标 ID", "型号", "输入版本", "卡口", "板型", "协议模型流程", "部分覆盖功能码",
-                     "本套未覆盖的适用功能码", "实机"])
+    writer.writerow(["目标 ID", "型号", "输入版本", "卡口", "板型", "协议模型流程", "本地固件回放",
+                     "输出观察点", "部分覆盖功能码", "本套未覆盖的适用功能码", "实机"])
     for did in sorted(devices.DEVICE_IDS):
         target = target_identity.TARGETS[did]
-        scenarios = ["设置"]
-        partial = {"A12", "B03"}
-        if did in catalog.TX:
-            scenarios.append("主控")
-            partial.update(("A01", "A03", "A05", "A14", "B01"))
-        if did in catalog.RX:
-            scenarios.append("转接" if did in catalog.RELAY else "接收")
-            partial.update(("A02", "A04"))
-        if did in catalog.MANUAL:
-            scenarios.append("手动接收")
-        if did in catalog.DUAL or did == "luxmaster":
-            scenarios.append("切换角色")
-        if did in D8:
-            scenarios.append("调色")
-            partial.add("C05")
-        if did == "x3pros":
-            scenarios.append("灯光编辑")
-            partial.update(("C02", "C03"))
+        scenarios, native, observed, partial = workflow_evidence(did)
         applicable = {k for k, v in feature_evidence.assessments(did).items() if v != "不适用"}
+        if not partial <= applicable or not observed:
+            raise ValueError((did, sorted(partial - applicable), observed))
         writer.writerow([did, devices.load(did).DEVICE["model"], target.version, target.mount,
-                         target.board, " ".join(scenarios), " ".join(sorted(partial)),
-                         " ".join(sorted(applicable - partial)), "未测"])
+                         target.board, " ".join(scenarios), " ".join(native), " ".join(observed),
+                         " ".join(sorted(partial)), " ".join(sorted(applicable - partial)), "未测"])
     return out.getvalue()
 
 

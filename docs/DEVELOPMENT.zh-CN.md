@@ -28,6 +28,8 @@ python scripts/firmware_release.py verify local-01
 
 用 `python scripts/feature_matrix.py > .local/features.csv` 导出逐版功能表。每个目标列出 42 个功能码，迁移判定、构建依赖、机内入口和待核项目分栏显示。设备登记以后还要核对底包及部件摘要，才能使用该版本的菜单与存储声明。
 
+按目标 ID 查看[全型号操作与输出回归](MODEL-WORKFLOWS.md)及[逐型号清单](model-workflows.csv)，可以区分 Studio 操作、固件接收槽、数字门控和仍需实机复核的项目。
+
 Studio 和 Android 在设备增强选项中提供“预览与保存”“导入配置”和“恢复默认”。命令行的 `preview`、`patch` 和 `verify` 可使用相同的构建配置文件。详见[配置与升级兼容](../docs/FEATURES.md#保存与导入构建配置)和[公共基础维护说明](../docs/FOUNDATIONS.md)。
 
 ## 工程导航
