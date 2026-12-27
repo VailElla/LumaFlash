@@ -7,21 +7,26 @@ import unittest
 
 import feature_catalog as c
 from families import avr_dial, avr_dial_code, avr_shoe, g1_fri as v
-from verify_avr_controls import Bench
+from verify_avr_shoe import Lamp
+from verify_saved_avr import STORE
 from verify_lamp_master import LampRadio
 from verify_manual_receive import paths
 from verify_panel_ui import _image
 from verify_zoom import checked, read_targets
 
 
-class Rotary(Bench):
-    def __init__(self, did, enabled):
-        super().__init__(did, 63 | (avr_dial.PROGRAM if enabled else 0))
+class Rotary(Lamp):
+    def __init__(self, did, enabled, journal=None):
+        super().__init__(did, 63 | (avr_dial.PROGRAM if enabled else 0), contact=False)
+        if journal is not None:
+            self.journal = dict(journal)
+            self.run(STORE[did][0], budget=30000)
+            self.attach()
         self.enabled = enabled
         self.site, _, self.menu, self.editing, self.channel = avr_dial.BOARDS[did]
         self.cursor = self.e["cfn_sel_ram"]
         self.top = self.first + len(self.options)
-        self.heights = 12 if enabled else 4
+        self.heights = 15 if enabled else 7
         self.cw = self.e["cfn_up_wrap"] - 14
         self.ccw = self.e["cfn_dn_wrap"] - 16
         self.r[self.e["wireless_ram"]] = 3
@@ -88,7 +93,7 @@ class Addressed(unittest.TestCase):
     def test_source(self):
         folder = Path(__file__).resolve().parents[1] / "devices/tt685c/controls"
         src = b"".join((folder / f).read_bytes()
-                       for f in ("dial.c", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h"))
+                       for f in ("dial.c", "scenes.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), avr_dial_code.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(avr_dial_code.CODE).hexdigest(), avr_dial_code.SHA256)
         self.assertEqual(set(avr_dial.BOARDS), c.AVR)

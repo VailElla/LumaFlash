@@ -69,6 +69,9 @@ class TestCatalogFlash(unittest.TestCase):
         if not any((inputs / d["image"]).is_file() for d in registry().values()):
             self.skipTest("缺少本地登记底包，跳过本机制作回放")
         sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch")]
+        import common
+        import devices
+        import feature_catalog
         import guide
 
         rows = guide.models()
@@ -91,6 +94,20 @@ class TestCatalogFlash(unittest.TestCase):
                                                             filename=fw.filename, data=saved))
                         self.assertEqual(readback.raw_bytes, fw.raw_bytes)
                         self.replay(index, target_id, meta, readback)
+                        if mode == "local" and target_id in feature_catalog.LAMP_STEPS:
+                            # Opt-in programs come from the advanced builder.
+                            # Exercise that actual container as well as the default file.
+                            module = devices.load(target_id)
+                            options = common.normalize_options(module.DEVICE, {"led_mgr": True})
+                            source = common.checked_source(module.DEVICE, source)
+                            with common.local_input_dir(inputs):
+                                built, _ = module.apply(source, guide.PROFILE, options=options)
+                                common.validate_patch_output(module.DEVICE, source, built, options=options)
+                                checks = list(module.verify(built, guide.PROFILE, options=options))
+                            self.assertNotEqual(built, fw.raw_bytes)
+                            self.assertTrue(checks)
+                            self.assertTrue(all(ok for ok, _ in checks), [msg for ok, msg in checks if not ok])
+                            self.replay(index, target_id, meta, inspect_firmware(built, filename=fw.filename))
                         counts[mode] += 1
         self.assertEqual(counts, {"local": 119, "panel": 5})
 
@@ -125,8 +142,11 @@ class TestCatalogFlash(unittest.TestCase):
                 self.assertEqual(result["verified"], fw.payload_size)
                 if fw.protocol == "G2":
                     self.assertEqual(tx.flash[:0x3000], b"\x55" * 0x3000)
+                    offset = fw.base_addr - 0x08000000
+                    self.assertEqual(tx.flash[offset:offset + fw.payload_size], fw.payload)
                     self.assertEqual(tx.leave_addr, fw.base_addr)
                 else:
+                    self.assertEqual(tx.flash[fw.base_addr:fw.base_addr + fw.payload_size], fw.payload)
                     self.assertTrue(tx.zero_dnload_after_start)
 
 

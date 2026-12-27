@@ -34,7 +34,7 @@ def _window(state, studio):
     return state + 2 if studio else state - 1
 
 
-def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None, clear=()):
+def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None, clear=(), on_reset=None):
     """Two tagged EEPROM bytes. Leave existing fields and their save cadence alone."""
     out = a.emit
 
@@ -69,6 +69,8 @@ def persistence(a, ops, rom, fe, state, slot=4, allowed=15, on_load=None, clear=
             if on_load:
                 a.rcall(on_load)
         else:
+            if key == "reset" and on_reset:
+                a.rcall(on_reset)
             a.rcall("store")
         out(v._avr_pop(16) + v._avr_jmp(target))
 

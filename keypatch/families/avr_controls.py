@@ -16,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 6656
+SIZE = 8960
 LIMIT = 0x20000
 
 
@@ -490,7 +490,7 @@ def program(spec, rom, mask):
     ops = {}
     s = avr_dial.base(state)
     persistence(a, ops, rom, e, state, allowed=31, on_load="restore_manual_rows",
-                clear=(s + 4, s + 7))
+                clear=(s + 4, s + 7), on_reset="bank_reset")
     _menu(a, ops, rom, spec, mask)
     avr_dial.install(a, ops, rom, spec, state, first(spec) + len(rows(mask)), mask)
     _project_rows(a, spec, mask)

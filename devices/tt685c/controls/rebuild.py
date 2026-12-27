@@ -9,7 +9,7 @@ import textwrap
 
 HERE = Path(__file__).resolve().parent
 TARGET = HERE.parents[2] / "keypatch/families/avr_dial_code.py"
-SOURCES = ("dial.c", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h")
+SOURCES = ("dial.c", "scenes.h", "../../shared/dial_menu.h", "../../shared/lamp_sequence.h")
 
 
 def compile_at(folder, start):

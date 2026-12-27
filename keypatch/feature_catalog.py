@@ -111,8 +111,9 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
+MANUAL_BANKS = {did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR}
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
-         **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T, 3)}
+         **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
 SLOT_DEPS = {**dict.fromkeys(X3, ("preset",)),
              **dict.fromkeys(IT30 | V100, ("tx_gr_scroll",))}
 PANEL = {**dict.fromkeys(TOUCH, "amoled_touch"),
@@ -539,8 +540,11 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
 
     capacity = SLOTS.get(did)
     presets = None
-    if capacity and add("B06", "布光预设", SLOT_DEPS.get(did, ())):
+    if capacity and add("B06", "手动分组预设" if did in MANUAL_BANKS else "布光预设",
+                        SLOT_DEPS.get(did, ())):
         presets = capacity
+        if did in MANUAL_BANKS:
+            features["B06"]["limitation"] = "仅无线主控的手动与关闭组，C 口须关闭本灯并使用独立分组"
 
     # These controls address the flash head. They never require led_mgr.
     modeling = False

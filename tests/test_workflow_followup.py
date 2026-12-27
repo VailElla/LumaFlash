@@ -397,10 +397,15 @@ class Followup(unittest.TestCase):
                 try:
                     before = self.controller(did)
                     node = self.studio._get_node("master")
-                    self.assertIsNone(node.build_caps["preset_capacity"])
+                    manual = did in c.MANUAL_BANKS
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if manual else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
+                        if manual:
+                            self.assertEqual(plan["slot_status"],
+                                             {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
+                        else:
+                            self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
                     with self.assertRaises(ValueError):
                         cfg("master", {"options": {"preset": True}})
                     self.note(did, "B06", "入口待核", "向 P1、P3、P8 预览，容量未确认，不应用覆盖或写入",

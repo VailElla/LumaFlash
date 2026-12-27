@@ -616,7 +616,7 @@ class Controls(unittest.TestCase):
     def test_current_settings(self):
         from test_preset_preview import preview
 
-        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS))
+        self.assertEqual(set(targets("B06")), c.TX - set(c.SLOTS) | c.MANUAL_BANKS.keys())
         act = self.studio.node_action
         cfg = self.studio.update_node_config
         sample = {"slot": 1, "groups": {"A": {"mode": "M", "power_code": 50}}}
@@ -625,10 +625,15 @@ class Controls(unittest.TestCase):
                 try:
                     initial = self.controller(did, group="A")
                     node = self.studio._get_node("master")
-                    self.assertIsNone(node.build_caps["preset_capacity"])
+                    manual = did in c.MANUAL_BANKS
+                    self.assertEqual(node.build_caps["preset_capacity"], c.SLOTS[did] if manual else None)
                     for slot in (1, 3, 8):
                         plan = preview(sample, node, selected=["A"], slot=slot, occupied=[1])
-                        self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
+                        if manual:
+                            self.assertEqual(plan["slot_status"],
+                                             {1: "confirm_overwrite", 3: "available", 8: "out_of_range"}[slot])
+                        else:
+                            self.assertEqual((plan["slot_status"], plan["edits"]), ("client_only", {}))
                     with self.assertRaises(ValueError):
                         cfg("master", {"options": {"preset": True}})
                     self.assertEqual(self.current_record(cfg("master", {})["node"]), self.current_record(initial))

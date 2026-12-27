@@ -776,7 +776,7 @@ def workflow_evidence(did):
     if did in ZOOM:
         scenarios.append("逐组变焦")
         partial.add("B09")
-    if did in catalog.SLOTS:
+    if did in catalog.SLOTS and did not in catalog.MANUAL_BANKS:
         scenarios.append(f"预览{catalog.SLOTS[did]}槽")
         partial.add("B06")
     if did in catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5:

@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import struct
 
-from . import avr_direct, avr_dial_code as dial, avr_shoe, g1_fri as v
+from . import avr_direct, avr_dial_code as dial, avr_shoe, g1_fri as v, shoot_avr
 from .avr_rx_settings import branch
 
 PROGRAM = 1 << 31
+# Stored tags remain fixed even if more boards join the menu family.
+MARKER = {
+    "ad360iic": 0x81, "ad360iin": 0x84, "tt685c": 0x87, "tt685f": 0x8A,
+    "tt685n": 0x8D, "tt685o": 0x90, "tt685s": 0x93, "v860iic": 0x96,
+    "v860iif": 0x99, "v860iin": 0x9C, "v860iio": 0x9F, "v860iis": 0xA2,
+}
 # Foreground CALL, original service, Fn menu, edit flag, radio channel.
 BOARDS = {
     "ad360iic": (0xD00A, 0x6A7C, 0x31A5, 0x39AC, 0x317B),
@@ -25,7 +31,7 @@ BOARDS = {
 
 
 def count(mask):
-    return 12 if mask & PROGRAM else 4
+    return (12 if mask & PROGRAM else 4) + 3
 
 
 def base(state):
@@ -71,7 +77,7 @@ def install(a, ops, rom, spec, state, first, mask):
     did, e = spec["id"], spec["flash_ext"]
     site, service, menu, editing, channel = BOARDS[did]
     s = base(state)
-    if s < state + 13 or s + 46 > 0x3C40:
+    if s < state + 13 or s + 108 > 0x3C70:
         raise ValueError("G1 dial state outside reserved window")
     cursor = e["cfn_sel_ram"]
     wrap = e["cfn_up_wrap"]
@@ -130,6 +136,10 @@ def install(a, ops, rom, spec, state, first, mask):
     a.rcall("dial_check")
     out(v._avr_lds(22, s + 4) + v._avr_and(22, 22))
     a.breq("dial_end")
+    out(v._avr_cpi(22, count(mask) - 3))
+    a.brcs("dial_regular")
+    a.rcall("bank_bind")
+    a.label("dial_regular")
     out(v._avr_ldi(20, 4))
     command()
     out(v._avr_and(24, 24))
@@ -158,4 +168,26 @@ def install(a, ops, rom, spec, state, first, mask):
     a.label("dial_stop")
     out(v._avr_ldi(20, 5))
     command()
+    out(v._avr_ret())
+
+    a.label("bank_reset")
+    a.rcall("bank_bind")
+    out(v._avr_ldi(20, 7))
+    command()
+    out(v._avr_ret())
+    a.label("bank_bind")
+    # Bind on each bank access, including a factory reset before Fn opens.
+    power, g = spec["power_spec"], e["gr_ram"]
+    offset = int(e["gr_1based"])
+    board = avr_shoe.BOARDS[did]
+    enable, modes = shoot_avr._GROUPS[did][:2] if offset else (0, g - 5)
+    params = struct.pack(
+        "<14H3B", e["ee_rd_fn"] // 2, e["ee_wr_fn"] // 2, e["wireless_ram"], g,
+        board.local, power["pwr_arr"] + offset, power["disp_arr"] + offset, modes, enable,
+        state + 2 + offset, avr_shoe.SHOT[did], board.busy, state + avr_shoe.COOLDOWN, state,
+        8 if power["is_8ev"] else 6, MARKER[did], int(bool(mask & 4)),
+    )
+    literal(26, s + 48)
+    for x in params:
+        out(v._avr_ldi(24, x) + v._avr_st_x_inc(24))
     out(v._avr_ret())

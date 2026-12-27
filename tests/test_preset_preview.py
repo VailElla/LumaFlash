@@ -142,6 +142,8 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
     chosen = shooting.groups(selected)
     status = slot_status(target.build_caps, slot, occupied)
     allowed = set(target.selected_groups)
+    if target.device_id in catalog.MANUAL_BANKS:
+        allowed.intersection_update(catalog.MANUAL_BANKS[target.device_id])
     if target.device_id in catalog.X3 | catalog.V100 | catalog.IT30:
         allowed.intersection_update(shooting.PICKER)
     ttl = shooting.limits(target)
@@ -157,11 +159,16 @@ def preview(scene, target, *, selected=(), slot=None, occupied=()):
         edit = dict(row)
         if group not in allowed:
             issues[group] = "unsupported_group"
+        elif target.device_id in catalog.MANUAL_BANKS and (row["mode"] == "TTL" or row.get("zoom")):
+            issues[group] = "manual_only"
         elif row["mode"] == "TTL":
             if not ttl or group not in ttl["selectable"] or target.single_contact:
                 issues[group] = "ttl_group"
         elif row["mode"] == "M":
             code = edit.pop("power_code")
+            if target.device_id in catalog.MANUAL_BANKS and (code > 100 or code % 10 not in (0, 3, 7)):
+                issues[group] = "manual_range"
+                continue
             decision = radio.resolve_power(
                 code,
                 floor=radio.panel_to_wire(target.min_power_tenths),
@@ -428,7 +435,7 @@ class PresetPreview(unittest.TestCase):
             target = target_model(spec)
             for slot in range(1, count + 1):
                 with self.subTest(device=did, slot=slot):
-                    level = 30 + 5 * slot
+                    level = 30 + (10 if did in catalog.MANUAL_BANKS else 5) * slot
                     scene = parse_sample(json.dumps({
                         "schema": "b06-sample/1", "device_id": did, "slot": slot,
                         "groups": {"A": {"mode": "M", "power_code": level},
@@ -450,7 +457,7 @@ class PresetPreview(unittest.TestCase):
 
     def test_capacity_is_not_build_availability(self):
         families = (
-            (catalog.X2T, 3),
+            (catalog.X2T | catalog.AVR, 3),
             (catalog.X3 | catalog.V100 | catalog.IT30, 4),
             (catalog.XPRO_II, 5),
             (catalog.X3_PRO | catalog.IT32, 8),

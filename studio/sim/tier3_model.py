@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import battery, channel_scan, lamp_sequence, modeling, panel_lights, shooting, usb, x5
+from . import battery, channel_scan, lamp_sequence, manual_banks, modeling, panel_lights, shooting, usb, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -322,16 +322,18 @@ class BaseSimNode:
         self.light_draft = None
         self.light_editor = lamp_sequence.Editor()
         self.light_requests = {}
+        self.manual_scenes = {}
         self.panel_lamp_bank = 6 if self.device_id in catalog.X2T else 5
         self.panel_module_connected = False
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
+        initial_rows = catalog.MANUAL_BANKS.get(self.device_id, DEFAULT_ACTIVE_GROUPS)
         self.groups_state: dict[str, dict[str, Any]] = {
             g: {
                 "group": g,
                 "color": get_group_color(g),
-                "mode": init_grp_mode if (g in DEFAULT_ACTIVE_GROUPS or g == self.group) else "OFF",
+                "mode": init_grp_mode if (g in initial_rows or g == self.group) else "OFF",
                 "power_tenths": self.power_tenths,
                 "power": protocol.format_power(self.power_tenths),
                 "ttl_comp": 0.0,
@@ -431,6 +433,8 @@ class BaseSimNode:
                 actions.extend(lamp_sequence.STEPS)
         if lamp_sequence.head_available(self) and "shutter_fire" in actions:
             actions.extend(lamp_sequence.HEAD)
+        if manual_banks.available(self) and "shutter_fire" in actions:
+            actions.extend(manual_banks.ACTIONS)
         if usb.available(self) and "shutter_fire" in actions:
             actions.append("usb_report")
         if (self.device_id in catalog.BUTTON_MODULE and panel_lights.available(self)
@@ -1395,6 +1399,8 @@ class BaseSimNode:
                 result.update(channel_scan.replay(self, p))
             elif act == "battery_sample":
                 result.update(self.battery.sample(self, p))
+            elif act in manual_banks.ACTIONS:
+                result.update(manual_banks.edit(self, act, p))
             elif act in lamp_sequence.HEAD + lamp_sequence.STEPS:
                 tx_burst = self.light_editor.edit(self, act, p)
                 if act in lamp_sequence.HEAD:
@@ -2034,6 +2040,7 @@ class BaseSimNode:
                 self.tx_count += len(tx_burst)
                 result["payload_hex"] = payload.hex().upper()
             elif act == "reset":
+                self.manual_scenes.clear()
                 self.light_draft = None
                 self.panel_module_connected = False
                 self.light_requests = {}
@@ -2550,6 +2557,7 @@ class BaseSimNode:
                 "standalone_lights": self.build_caps["standalone_lights"],
                 "light_draft": deepcopy(self.light_draft),
                 "light_requests": deepcopy(self.light_requests),
+                "scene_slots_used": sorted(self.manual_scenes),
                 "is_touch": bool(self.profile.get("is_touch")),
                 "supports_1024": self.min_power_tenths <= -10,
                 "supports_led_ctrl": "led_control" in self.supported_actions(),
