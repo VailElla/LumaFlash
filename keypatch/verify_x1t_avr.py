@@ -19,11 +19,14 @@ KEY = 0x6631
 RADIO = {"x1tc": 0xA6CA, "x1tn": 0xB4F2, "x1ts": 0x7D00}
 
 
-@lru_cache(maxsize=6)
-def build(did, ar):
+@lru_cache(maxsize=12)
+def build(did, ar, led=False):
     device = load(did)
     source = _original(did)
-    raw = device.apply(source, KEY, options={"anti_replay": ar})[0]
+    options = {"anti_replay": ar}
+    if led:
+        options["led_mgr"] = True
+    raw = device.apply(source, KEY, options=options)[0]
     common.validate_patch_output(device.DEVICE, source, raw)
     return raw
 
@@ -33,7 +36,7 @@ def stop(_):
 
 
 class Bench:
-    def __init__(self, did, ar=True):
+    def __init__(self, did, ar=True, led=False):
         self.d = did
         self.m = load(did)
         self.s = self.m.SPEC
@@ -41,7 +44,7 @@ class Bench:
         self.p = self.e["pwr_ext"]
         self.state = panel.STATE[did]
         self.first = panel.menu(self.s)
-        self.data = build(did, ar)
+        self.data = build(did, ar, led)
         self.image = fri.unpack_fri(self.data)["payload"]
         self.frames = []
         self.mem = {}
@@ -159,23 +162,24 @@ class AVRPanel(unittest.TestCase):
         for d in RADIO:
             with self.subTest(d=d):
                 b = Bench(d)
-                self.assertEqual(len(b.image), b.s["payload_size"] + panel.SIZE)
+                size = panel.pages.size(b.s)
+                self.assertEqual(len(b.image), b.s["payload_size"] + size)
                 self.assertLessEqual(len(b.image), panel.LIMIT)
                 self.assertEqual(panel_fri.data_end(b.image), b.s["payload_size"])
                 self.assertEqual(b.u.sram[b.state : b.state + 2], bytes(2))
                 self.assertTrue(all(ok for ok, _ in b.m.verify(b.data, KEY)))
-                base, mask = panel_fri.restore(b.data, panel.SIZE)
+                base, mask = panel_fri.restore(b.data, size)
                 self.assertEqual(mask, 1)
                 self.assertEqual(
-                    base, avr.apply_spec(b.s, b.m.DEVICE, _original(d), KEY)[0]
+                    base, panel.pages.fit(b.s, avr.apply_spec(b.s, b.m.DEVICE, _original(d), KEY)[0])
                 )
-                for i in (b.tx.entry, -panel.SIZE, -18, -2):
+                for i in (b.tx.entry, -size, -18, -2):
                     bad = bytearray(b.image)
                     bad[i] ^= 1
                     corrupt = fri.repack_fri(b.data, bad)
                     self.assertFalse(all(ok for ok, _ in b.m.verify(corrupt, KEY)))
                 with self.assertRaises(ValueError):
-                    panel_fri.extend(base, bytes(panel.SIZE), len(b.image) - 1)
+                    panel_fri.extend(base, bytes(size), len(b.image) - 1)
 
     def test_menu_and_existing_offsets(self):
         for d, ar in product(RADIO, (False, True)):

@@ -9,6 +9,7 @@ from common import normalize_options
 from families import avr_direct, avr_manual
 from families import g1_fri as v
 from families import panel_fri as image
+from families import x1t_numeric as pages
 
 SIZE = 1120
 LIMIT = 0x10000
@@ -238,11 +239,12 @@ def _rows(a, spec):
         emit(write_row(spec))
 
 
-def _settings(a, ops, rom, spec):
+def _settings(a, ops, rom, spec, mask):
     d = spec["id"]
     e = spec["x1t_ext"]
     state = STATE[d]
     first = menu(spec)
+    numeric = d in pages.MODULES
     if d == "x1tn":
         _, n_labels = n_mode_code(spec)
     emit = a.emit
@@ -259,7 +261,8 @@ def _settings(a, ops, rom, spec):
         addr = e[name]
         if rom[addr : addr + 2] != op(24, i):
             raise ValueError("X1T Fn number changed")
-        ops[addr] = op(24, i + 3)
+        more = (17 if mask & pages.PROGRAM else 9) if numeric else 0
+        ops[addr] = op(24, i + 3 + more)
 
     bit = e["pwr_ext"]["enc_pwr"]["end"] - len(group_code(spec)[1])
     # Both directions enter the same handler with the direction in r25.
@@ -304,10 +307,13 @@ def _settings(a, ops, rom, spec):
     a.label("native_edit")
     emit(v._avr_jmp(original))
     a.label("edit")
+    if numeric:
+        pages.edit(a, e, d, first, mask)
     emit(v._avr_call(bit))
     emit(v._avr_lds(18, state) + v._avr_eor(18, 24) + v._avr_sts(state, 18))
     emit(v._avr_sbrs(24, 0))
     a.rcall("rows")
+    a.label("return_edit")
     emit(v._avr_sbrs(25, 0) + v._avr_jmp(e["cfn_val_up_exit"]))
     emit(v._avr_jmp(e["cfn_val_dn_exit"]))
     for ver in ("v1", "v2"):
@@ -319,6 +325,8 @@ def _settings(a, ops, rom, spec):
         a.brcc("draw_" + ver)
         emit(v._avr_jmp(target))
         a.label("draw_" + ver)
+        if numeric:
+            pages.draw(a, e, d, first, mask, ver)
         emit(v._avr_mov(24, 30))
         emit(v._avr_call(bit))
         emit(v._avr_lds(18, state) + v._avr_and(18, 24))
@@ -345,6 +353,8 @@ def _settings(a, ops, rom, spec):
         jump(rom, e["ee_save_end"]) + 80,
     )
     target = hook(e["ee_load_end"])
+    if numeric:
+        pages.invoke(a, d, mask, 6)
     emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
     emit(v._avr_mov(16, 24) + v._avr_andi(24, 0xF8) + v._avr_cpi(24, 0xA0))
@@ -379,6 +389,8 @@ def _settings(a, ops, rom, spec):
     for name in ("ee_save_end", "ee_reset_end"):
         target = hook(e[name])
         if name == "ee_reset_end":
+            if numeric:
+                pages.invoke(a, d, mask, 7)
             emit(v._avr_sts(state, 1) + v._avr_sts(e["gr_ram"], 1))
             a.rcall("rows")
             a.rcall("blank")
@@ -818,12 +830,15 @@ def _shoe(a, ops, rom, spec):
         emit(old + v._avr_jmp(entry + 4))
 
 
-def program(spec, rom):
+def program(spec, rom, mask=0):
     a = v._AvrAsm(len(rom))
     ops = {}
     _rows(a, spec)
-    for func in (_settings, _power, _preflight, _transmit, _shoe):
+    _settings(a, ops, rom, spec, mask)
+    for func in (_power, _preflight, _transmit, _shoe):
         func(a, ops, rom, spec)
+    if spec["id"] in pages.MODULES:
+        return pages.finish(a, ops, rom, spec["id"], mask), ops
     return a.link(), ops
 
 
@@ -831,14 +846,17 @@ def _pack(options):
     return (
         int(options["anti_replay"])
         | (int(options["tx_id"]) if options["anti_replay"] else 0) << 1
+        | (pages.PROGRAM if options.get("led_mgr") else 0)
     )
 
 
 def apply(spec, device, data, key, options):
     opts = normalize_options(device, options)
     base, report = v.apply_spec(spec, device, data, key, options=opts)
+    mask = _pack(opts)
     result = image.install(
-        base, SIZE, LIMIT, _pack(opts), lambda b: program(spec, b), report, compact=True
+        pages.fit(spec, base, report), pages.size(spec), LIMIT, mask,
+        lambda b: program(spec, b, mask), report, compact=True
     )
     return result, report
 
@@ -847,16 +865,18 @@ def verify(spec, device, data, key, options):
     if len(data) == spec["fri_size"]:
         return v.verify_spec(spec, device, data, key, options=options)
     try:
-        base, mask = image.restore(data, SIZE)
+        base, mask = image.restore(data, pages.size(spec))
+        detected = {"anti_replay": bool(mask & 1), "tx_id": str(mask >> 1 & 3)}
+        if spec["id"] in pages.MODULES:
+            detected["led_mgr"] = bool(mask & pages.PROGRAM)
         opts = normalize_options(
-            device,
-            {"anti_replay": bool(mask & 1), "tx_id": str(mask >> 1)}
-            | dict(options or {}),
+            device, detected | dict(options or {}),
         )
+        pages.check(spec, base, key, opts)
         if (
             mask != _pack(opts)
             or image.install(
-                base, SIZE, LIMIT, mask, lambda b: program(spec, b), compact=True
+                base, pages.size(spec), LIMIT, mask, lambda b: program(spec, b, mask), compact=True
             )
             != data
         ):

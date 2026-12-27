@@ -41,7 +41,7 @@ ARM = {
     "xpro2c/controls": "xpro2_panel",
     "xproc/controls": "xpro_panel",
 }
-AVR = {"tt685c/controls": "avr_dial"}
+AVR = {"tt685c/controls": "avr_dial", "x1tc/controls": "x1tn_pages x1ts_pages"}
 MODULES = ARM | AVR
 SHARED_HEADERS = {
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
@@ -54,11 +54,11 @@ SHARED_HEADERS = {
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
                                "v100s/gr_controls", "v480s/controls", "tt685c/controls", "shared/m0_dial",
-                               "it32/lighting", "it32_wz/controls", "x1tf/controls"),
+                               "it32/lighting", "it32_wz/controls", "x1tf/controls", "x1tc/controls"),
     "shared/dial_menu.h": ("tt685c/controls", "shared/m0_dial", "it32/lighting",
-                           "it32_wz/controls", "x1tf/controls"),
-    "shared/trigger_menu.h": ("x1tf/controls",),
-    "shared/quiet_channels.h": ("x1tf/controls",),
+                           "it32_wz/controls", "x1tf/controls", "x1tc/controls"),
+    "shared/trigger_menu.h": ("x1tf/controls", "x1tc/controls"),
+    "shared/quiet_channels.h": ("x1tf/controls", "x1tc/controls"),
     "shared/x1t_screen.h": ("x1tf/controls",),
     "it32/lighting/lights.h": ("it32/lighting", "it32_wz/controls"),
     "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
