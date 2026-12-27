@@ -35,7 +35,7 @@ if _KEYPATCH_DIR not in sys.path:
 
 import antireplay  # noqa: E402
 import native_ttl_rx  # noqa: E402
-from families import cm0_flash  # noqa: E402
+from families import cm0_flash, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "p2400",
@@ -1695,9 +1695,21 @@ SPEC = cm0_flash.Cm0FlashSpec(
 )
 
 
-def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+_PANEL = studio_lamp.section(DEVICE, size=SPEC.image_size, end=0x1D000)
+DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
+
+
+def _apply_base(data, key, options=None):
     return cm0_flash.apply(SPEC, data, key, options=options)
 
 
-def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+def _verify_base(patched, key, options=None):
     return cm0_flash.verify(SPEC, patched, key, options=options)
+
+
+def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
+    return _PANEL.apply(DEVICE, _apply_base, data, key, options)
+
+
+def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+    return _PANEL.verify(DEVICE, _verify_base, patched, key, options)

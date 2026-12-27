@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 import hashlib
 import struct
 
-from . import lighting, studio_lamp_code as asm
+from . import lighting, pack_lamp_code as dual, studio_lamp_code as asm
 from .cm0_flash import t_bl
 from .panel_section import Section
 
@@ -79,7 +79,41 @@ HEADS = {
 }
 
 
+PACK = Head(0x2038, 0x2040, 0x1D7, (0x13C0C, 0xD430), (0x145C4, 0xE968),
+            0xB282, (), inter=0x1834, start=0x31A4)
+PACK_LOADS = {
+    0xDDA0: ("main", "3548364f"), 0x11B9E: ("main", "3748374f"),
+    0xEE14: ("alternate", "33493248"), 0xEF7E: ("alternate", "31492f48"),
+    0x11D38: ("alternate", "36493548"),
+}
+
+
+def pack_parts(payload, start):
+    if (hashlib.sha256(dual.CODE).hexdigest() != dual.SHA256 or start & 3
+            or struct.unpack_from("<I", payload)[0] != R + PACK.sp):
+        raise ValueError("Unexpected pack lamp program or stack")
+    ops = {}
+
+    def assign(offset, label, old, *, pointer=False):
+        addr = F + offset
+        dest = start + dual.OFFSETS["lamp_" + label]
+        if payload[offset - 0x3000:offset - 0x3000 + 4] != old or addr in ops:
+            raise ValueError(f"Unexpected dual modeling site {addr:#x}")
+        ops[addr] = struct.pack("<I", dest + 1) if pointer else t_bl(addr, dest)
+
+    assign(PACK.start, "boot", struct.pack("<I", F + 0x30C1), pointer=True)
+    for label, (site, target) in (("key", PACK.key), ("key_b", (0x13C18, 0xD488)), ("task", PACK.task)):
+        assign(site, label, t_bl(F + site, F + target))
+    for site in (0xEADC, 0xEB30, 0xEBD2, 0xEC0E):
+        assign(site, "compare", t_bl(F + site, F + 0xABB8))
+    for site, (label, pair) in PACK_LOADS.items():
+        assign(site, label, bytes.fromhex(pair))
+    return dual.CODE, ops
+
+
 def parts(h, payload, start):
+    if h is PACK:
+        return pack_parts(payload, start)
     if (hashlib.sha256(asm.CODE).hexdigest() != asm.SHA256 or start & 3
             or h.state < h.sp or struct.unpack_from("<I", payload)[0] != R + h.sp):
         raise ValueError("Unexpected studio lamp program or stack")
@@ -117,8 +151,10 @@ def parts(h, payload, start):
 
 def section(device, original=None, *, size=0, end=0):
     """Keep old menu masks and the native panel's absolute load address."""
-    h = HEADS[device["id"]]
+    h = PACK if device["id"] == "p2400" else HEADS[device["id"]]
     info = "用本机造型灯键关灯后立即再开，进入闪光模式。再次按到关闭退出。"
+    if h is PACK:
+        info = "A、B 两路分别设置。" + info
     if h.inter:
         info = "先关闭 INTER。" + info
     opt = lighting.pulse("本机造型灯键")

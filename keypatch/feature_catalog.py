@@ -181,7 +181,7 @@ _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These heads arm the local lamp separately from D3 / D6 and forget the
 # arm selection on power-off. Changing a remote group never arms the head.
-STUDIO_KEY = _ids("ad100 ad300 ad200 ad200a ad200_v1 ad400 ad600pro ad1200 ad600bm_g3")
+STUDIO_KEY = _ids("ad100 ad300 ad200 ad200a ad200_v1 ad400 ad600pro ad1200 ad600bm_g3 p2400")
 LOCAL_PULSE = DOT | X5 | STUDIO_KEY
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
