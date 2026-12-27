@@ -2,7 +2,8 @@
 
 import base64
 import copy
-from http.client import IncompleteRead
+from http.client import HTTPResponse, IncompleteRead
+import io
 from pathlib import Path
 import re
 import ssl
@@ -25,12 +26,55 @@ from flasher.online import OnlineFirmware, _parse, download
 class ReleaseDownloadTests(unittest.TestCase):
     url = "https://updates.example/releases/latest/download/manifest.json"
 
+    @staticmethod
+    def response(body, length=None):
+        header = f"Content-Length: {length}\r\n" if length is not None else ""
+        wire = f"HTTP/1.1 200 OK\r\n{header}Connection: close\r\n\r\n".encode() + body
+        sock = mock.Mock()
+        sock.makefile.return_value = io.BytesIO(wire)
+        response = HTTPResponse(sock)
+        response.begin()
+        return response
+
+    @mock.patch("flasher.online.urllib.request.build_opener")
+    def test_bounded_http_response_read_rejects_early_eof(self, opener):
+        get = opener.return_value.open
+        for name, body in (("manifest.json", b'{"schema":1}'), ("changes.zip", b"PK\x03\x04data")):
+            with self.subTest(name=name):
+                get.reset_mock()
+                first = self.response(body[:2], len(body))
+                second = self.response(body, len(body))
+                get.side_effect = [first, second]
+                url = self.url.replace("manifest.json", name)
+                self.assertEqual(download(url, len(body)), body)
+                self.assertEqual(get.call_count, 2)
+                self.assertTrue(first.closed and second.closed)
+
+    @mock.patch("flasher.online.urllib.request.build_opener")
+    def test_real_responses_obey_bounds_and_retry_budget(self, opener):
+        get = opener.return_value.open
+        get.side_effect = [self.response(b"x", 4) for _ in range(3)]
+        with self.assertRaises(IncompleteRead):
+            download(self.url, 4)
+        self.assertEqual(get.call_count, 3)
+        for length, body in ((5, b"x"), (None, b"12345")):
+            get.reset_mock()
+            get.side_effect = [self.response(body, length)]
+            with self.assertRaises(ValueError):
+                download(self.url, 4)
+            self.assertEqual(get.call_count, 1)
+        get.side_effect = [self.response(b"data")]
+        self.assertEqual(download(self.url, 4), b"data")
+
     @mock.patch("flasher.online.urllib.request.build_opener")
     def test_interrupted_get_restarts_with_no_partial_bytes(self, opener):
         partial = mock.MagicMock()
+        partial.__enter__.return_value.status = 200
+        partial.__enter__.return_value.length = None
         partial.__enter__.return_value.read.side_effect = IncompleteRead(b"stale")
         valid = mock.MagicMock()
         valid.__enter__.return_value.status = 200
+        valid.__enter__.return_value.length = 5
         valid.__enter__.return_value.read.return_value = b"fresh"
         get = opener.return_value.open
         get.side_effect = [URLError(ssl.SSLEOFError()), partial, valid]
@@ -57,6 +101,7 @@ class ReleaseDownloadTests(unittest.TestCase):
         get.reset_mock()
         get.side_effect = None
         get.return_value.__enter__.return_value.status = 200
+        get.return_value.__enter__.return_value.length = None
         get.return_value.__enter__.return_value.read.return_value = b"large"
         with self.assertRaises(ValueError):
             download(self.url, 4)

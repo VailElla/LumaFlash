@@ -44,9 +44,17 @@ def download(url, limit):
     for attempt in range(3):
         try:
             with urllib.request.build_opener(_Redirect()).open(url, timeout=15) as stream:
-                data = stream.read(limit + 1)
-                if stream.status != 200 or len(data) > limit:
+                # HTTPResponse.read(n) can return a short body without raising.
+                # Save the parsed length before read() mutates it. Chunked and
+                # close-delimited responses have no declared length.
+                expected = stream.length
+                if stream.status != 200 or (expected is not None and expected > limit):
                     raise ValueError("固件源响应异常或文件超限")
+                data = stream.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError("固件源响应异常或文件超限")
+                if expected is not None and len(data) < expected:
+                    raise IncompleteRead(data, expected - len(data))
                 return data
         except (OSError, HTTPException) as exc:
             cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
