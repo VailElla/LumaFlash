@@ -74,7 +74,6 @@ BLOCKED_SUFFIXES = {
 LOCAL_FILES = {
     "keypatch/key.txt",
     "key_presets.json",
-    "agents.md",
     "terms.txt",
     ".env",
     "local.properties",
@@ -127,6 +126,7 @@ def safe_path(name: str) -> None:
         or "\\" in name
         or any(ord(c) < 32 for c in name)
         or path.suffix in BLOCKED_SUFFIXES
+        or (path.name == "agents.md" and name != "AGENTS.md")
         or path.name in LOCAL_FILES
         or path.as_posix() in LOCAL_FILES
         or path.name.startswith(".env.")
