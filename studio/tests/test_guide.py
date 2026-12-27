@@ -102,6 +102,12 @@ class GuideHttp(unittest.TestCase):
         self.assertNotEqual(rows["ad200"]["board"], rows["ad200a"]["board"])
         self.assertNotEqual(rows["x2ts"]["board"], rows["x2ts_v1"]["board"])
         self.assertEqual(rows["x1rc"]["role"], "接收器")
+        self.assertEqual(rows["x1rc_g1"]["name"], rows["x1rc"]["name"])
+        self.assertNotEqual(rows["x1rc_g1"]["board"], rows["x1rc"]["board"])
+        self.assertEqual(rows["ad200a"]["name"], "AD200 Pro")
+        self.assertEqual(rows["ad100proii"]["name"], "AD100 Pro II")
+        for device in rows.values():
+            self.assertNotRegex(device["name"], r"\(G[123]\)|\(VerA\)")
 
     def test_practice_roles_without_firmware_or_usb(self):
         from sim.firmware_store import FirmwareStore

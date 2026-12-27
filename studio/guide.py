@@ -47,8 +47,12 @@ def models():
         if not target["matched"] or target["target_id"] != name:
             raise ValueError("设备目录需要更新。请重新安装完整的 LumaFlash。")
         role = "接收器" if name in features.RELAY else "引闪器" if name in features.TRIGGERS else "闪光灯"
+        # The board and sticker are shown separately. Keep transport names
+        # for validation and advanced tools, out of everyday device labels.
+        title = info["model"].removesuffix(" (" + target["generation"] + ")")
+        title = title.removesuffix(" (VerA)").replace("AD100Pro II", "AD100 Pro II")
         rows[name] = {
-            "id": name, "name": info["model"], "role": role,
+            "id": name, "name": title, "role": role,
             "version": target["input_version"], "board": target["board"],
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
