@@ -327,7 +327,7 @@ _BASELINES = {
 }
 
 
-def _automatic_input(row, spec):
+def _automatic_input(row, spec, *, download=True):
     import fw_fetcher
 
     name = row["id"]
@@ -355,6 +355,8 @@ def _automatic_input(row, spec):
             raw = path.read_bytes()
             if inputs.get(local_patch.sha(raw)) == len(raw):
                 return raw, True
+    if not download:
+        raise ValueError("本机缺少与更新包匹配的已核验输入。")
     if name == "x3pron":
         digest, size = _N_CURRENT, inputs[_N_CURRENT]
     cache = folder / digest
@@ -548,10 +550,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             data = cached.read_bytes()
             if local_patch.sha(data) == digest:
                 return Selection(name, mode, data, digest)
-        if download:
-            base = _automatic_input(row, entry["patch"])[0]
-        else:
-            base = _practice_original(row, download=False)
+        base = _automatic_input(row, entry["patch"], download=download)[0]
         if name == "x3pron" and local_patch.sha(base) == _N_CURRENT:
             image, checks = _n_image(devices.load(name), base, False)
             if not all(ok for ok, _ in checks):

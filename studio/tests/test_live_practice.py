@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -46,6 +47,32 @@ def images_available():
 
 
 class Boundary(unittest.TestCase):
+    def test_offline_patch_uses_only_the_declared_baseline(self):
+        base, output = b"verified input", b"patched image"
+        digest = hashlib.sha256(output).hexdigest()
+        spec = dict(base_kind="baseline", base_name="v100n.bin", base_size=len(base),
+                    base_sha256=hashlib.sha256(base).hexdigest())
+        entry = dict(sha256=digest, size=len(output), patch=spec)
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.dict(os.environ, {"LUMAFLASH_BASELINES": tmp, "LUMAFLASH_CACHE_DIR": tmp}),
+              patch.object(guide, "pack_path", return_value=Path(__file__)),
+              patch.object(guide, "_bundle", return_value=(b"", {})),
+              patch.object(guide, "_release_entry", return_value=entry),
+              patch.object(guide, "_offline", return_value=(SimpleNamespace(raw_bytes=output), "test")) as apply,
+              patch.object(guide.online, "download") as fetch):
+            path = Path(tmp) / spec["base_name"]
+            for data in (None, bytes(len(base))):
+                if data is not None:
+                    path.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "已核验输入"):
+                    guide.practice_selection("v100n", "patched", download=False)
+            apply.assert_not_called()
+            path.write_bytes(base)
+            selected = guide.practice_selection("v100n", "patched", download=False)
+            self.assertEqual(selected.image, output)
+            apply.assert_called_once_with(guide.target("v100n"), base)
+            fetch.assert_not_called()
+
     def test_rgb565_and_all_com4_bits(self):
         frame = Frame(3, 1, "RGB565", bytes.fromhex("00f8e0071f00"))
         image = Image.open(io.BytesIO(frame.png()))
