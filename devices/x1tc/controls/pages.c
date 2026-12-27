@@ -23,6 +23,7 @@ static u8 survey(void) {
     __asm__ volatile("cli" ::: "memory");
     u8 before = radio_read(0xf5) & 31, ok = 0;
     if ((before == 1 || before == 13) && before == (radio_read(0xf5) & 31)) {
+        command(0x36);  /* SIDLE before changing FREQ and calibrating */
         tune(n / QS_ROUNDS);
         command(0x34);
         wait_us(600);

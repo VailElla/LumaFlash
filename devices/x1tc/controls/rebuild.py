@@ -20,12 +20,12 @@ BOARDS = {
         (0x233E, 0x2596, ".comp .text.fraction .text.digits .text.dm_check"),
         (0x2596, 0x27EE, ".display .text.cue_advance"),
         (0x27EE, 0x2A2C, ".text.survey_add .text.survey_sort .text.cue_arm"),
-        (0x312E, 0x3CD2, ".groups .text.dm_event .text.bank .text.survey .text.show .text.tm_turn"),
+        (0x312E, 0x3CD2, ".groups .text.dm_event .text.bank .text.survey .text.show .text.cue_valid .text.ready"),
         (0x3CEC, 0x3E0E, ".normal_lookup .lookup .text.read_bank"),
         (0x3E22, 0x3FA8, ".normal_merge .text.level_ok .text.checksum .text.put .text.indicator "
                          ".text.tm_reset .text.dm_next .text.tm_stop"),
         (0x3FC6, 0x4152, ".fixed_lookup .text.dm_copy .text.dm_stop .text.dm_lens .text.cue_stop "
-                         ".text.cue_valid .text.tm_count .text.ready"),
+                         ".text.tm_count .text.tm_turn"),
         (0x4172, 0x4192, ".fixed_merge"),
         (0x4192, 0x43A4, ".start"),
         (0x43A4, 0x444A, ".off"),

@@ -165,6 +165,7 @@ static u8 sample(const struct Board *b) {
     __asm__ volatile("mrs %0,primask\n\tcpsid i" : "=r"(flags) :: "memory");
     u8 original = radio_state(b);
     if (ready(b) && (original == 1 || original == 13) && original == radio_state(b)) {
+        b->cmd(0x36);  /* SIDLE before changing FREQ and calibrating */
         b->tune(q->completed / QS_ROUNDS);
         b->cmd(0x34);
         b->wait(600);

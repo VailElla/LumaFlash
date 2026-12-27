@@ -137,6 +137,8 @@ class Survey:
 
     def reg(self, u):
         if 13 <= u.regs[24] <= 15:
+            if self.state != 1:
+                raise AssertionError("retune outside idle state")
             self.tuning.append((u.regs[24], u.regs[22]))
 
     def read(self, u):

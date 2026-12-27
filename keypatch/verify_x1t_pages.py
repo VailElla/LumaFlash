@@ -118,6 +118,8 @@ class Survey:
     def reg(self, u, *_):
         index = u.reg_read(R0)
         if index in (13, 14, 15):
+            if self.state != 1:
+                raise AssertionError("retune outside idle state")
             if index != 13 + len(self.registers):
                 raise AssertionError("partial channel write")
             self.registers.append(u.reg_read(R1) & 255)
