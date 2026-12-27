@@ -164,6 +164,8 @@ BUILD_HELP = "生成固件时选择是否启用精准线性协议。关闭后使
 _TX_SWITCH = X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | {"it32_wz"}
 _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
+HEAD_EDITOR = BUTTON_MODULE
+LAMP_STEPS = BUTTON_MODULE
 SHARED_TTL_LABEL = "TTL 收发"
 
 # Adapter declarations. A binding describes where a choice is made and
@@ -543,9 +545,12 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         deps = ("tx_gr_scroll",) if did in IT30 | V100 else ()
         modeling = add("C02", "造型灯亮度遥控", deps)
         add("C03", "造型灯色温遥控", deps)
+    if did in HEAD_EDITOR:
+        add("C02", "设置页单组亮度")
+        add("C03", "设置页单组色温")
     if "led_flash_mode" in opt and did in LAMPS:
         add("C01", OPTIONS["led_flash_mode"][1], ("led_flash_mode",))
-    if "led_mgr" in opt and did in MODELING_REMOTE:
+    if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
         if "dual" in lighting:
             add("C07", "双模式调色", ("led_mgr",))
@@ -574,7 +579,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         unverified["B06"] = "本版预设容量待核实"
     if did in RELAY:
         unverified["A04"] = "转发能力与接收偏好入口分别核对"
-    if did in TX and did not in MODELING_REMOTE:
+    if did in TX and did not in MODELING_REMOTE | HEAD_EDITOR:
         unverified["C02"] = "未确认亮度遥控入口"
         unverified["C03"] = "未确认色温遥控入口"
 
@@ -590,7 +595,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,
         "bluetooth_control": did in BLUETOOTH, "channel_scan": did in CHANNEL_SCAN,
-        "modeling_control": modeling, "modeling_brightness": modeling, "modeling_cct": modeling,
+        "modeling_control": modeling,
+        "modeling_brightness": modeling or did in HEAD_EDITOR,
+        "modeling_cct": modeling or did in HEAD_EDITOR,
         "standalone_lights": "C06" in features and opt["led_mgr"] is True,
         "manual_1024": did in LOW_M, "manual_hss_driver": did in HSS_M,
         "preset_capacity": capacity, "presets": presets,

@@ -58,12 +58,14 @@ struct Bank {
     struct Scene slots[3];
     u32 crc, reserved, commit;
 };
+#include "../../shared/lamp_sequence.h"
 struct State {
     u8 ready, flags, slot, draft;
     u8 editing, pending, status, last;
     u16 reserved; /* preserve native hook offsets */
     u8 browsing, stop;
     u8 cycle;
+    struct ButtonLights lights;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
@@ -77,6 +79,13 @@ _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
 }
+#define LIGHT_TABLE 0x0801a3f0u
+#define LIGHT_TOP 7
+#define LIGHT_STRIDE 2
+#define LIGHT_SIZE 1280
+#define LIGHT_EDIT IN_EDIT
+#define HEAD_GROUP(i) visible(i, GROUP)
+#include "../../shared/button_lights.h"
 static int legal_ttl(unsigned i) {
     return i >= A && i < A + P->ttl_groups && visible(i, GROUP) && GROUP != WIDE;
 }
@@ -303,6 +312,10 @@ static unsigned setting(unsigned cursor) {
 void panel_dial(unsigned index, unsigned forward) {
     S->last = index;
     S->pending = S->status = 0;
+    if (light_row(index) != 255) {
+        light_turn(light_row(index), forward);
+        return;
+    }
     if (index == SAVE_KEY || index == LOAD_KEY) {
         unsigned n = S->slot;
         if (n >= 3) n = 0;
@@ -358,6 +371,10 @@ void panel_menu(void) {
     if (cur != S->last || !IN_EDIT) S->editing = S->pending = 0;
     if (cur != S->last) S->status = 0;
     S->last = cur;
+    if (light_row(cur) != 255) {
+        light_draw(light_row(cur));
+        return;
+    }
     if (cur <= LOAD_KEY) {
         FN(P->menu, void, void)();
         if (cur == 12) {

@@ -29,7 +29,7 @@ import common
 import radio_settings
 import exposure
 import feature_config
-from . import battery, channel_scan, modeling, panel_lights, shooting, usb, x5
+from . import battery, channel_scan, lamp_sequence, modeling, panel_lights, shooting, usb, x5
 import feature_catalog as catalog
 import antireplay  # noqa: E402
 
@@ -320,6 +320,7 @@ class BaseSimNode:
         self.archived_groups = []
         self.group_draft = None
         self.light_draft = None
+        self.light_editor = lamp_sequence.Editor()
         self.light_requests = {}
         self.panel_lamp_bank = 6 if self.device_id in catalog.X2T else 5
         self.panel_module_connected = False
@@ -426,6 +427,10 @@ class BaseSimNode:
         radio = self.build_caps["radio"]
         if modeling.available(self) and "shutter_fire" in actions:
             actions.extend(modeling.ACTIONS)
+            if lamp_sequence.enabled(self):
+                actions.extend(lamp_sequence.STEPS)
+        if lamp_sequence.head_available(self) and "shutter_fire" in actions:
+            actions.extend(lamp_sequence.HEAD)
         if usb.available(self) and "shutter_fire" in actions:
             actions.append("usb_report")
         if (self.device_id in catalog.BUTTON_MODULE and panel_lights.available(self)
@@ -891,6 +896,7 @@ class BaseSimNode:
             self.tcm_last = None
             self.group_draft = None
             self.light_draft = None
+            self.light_editor = lamp_sequence.Editor()
         self.wireless_mode = wm
         self.radio_mode = _WIRELESS_TO_RADIO[wm]
         self._sync_lamp_role()
@@ -1082,6 +1088,7 @@ class BaseSimNode:
             if (rebuild_needed or shooting.destination(self) != destination
                     or any(k in cfg for k in ("group", "selected_groups"))):
                 self.light_draft = None
+                self.light_editor = lamp_sequence.Editor()
             if not self.build_caps["standalone_lights"]:
                 self.light_requests = {}
             if "shoot_mode" in cfg:
@@ -1387,6 +1394,12 @@ class BaseSimNode:
                 result.update(channel_scan.replay(self, p))
             elif act == "battery_sample":
                 result.update(self.battery.sample(self, p))
+            elif act in lamp_sequence.HEAD + lamp_sequence.STEPS:
+                tx_burst = self.light_editor.edit(self, act, p)
+                if act in lamp_sequence.HEAD:
+                    self.light_editor.stop()
+                result.update(head_preview=deepcopy(self.light_editor.head),
+                              program=self.light_editor.snapshot(), frames_emitted=len(tx_burst))
             elif act in modeling.ACTIONS:
                 tx_burst = modeling.edit(self, act, p)
                 result.update(preview=deepcopy(self.light_draft), frames_emitted=len(tx_burst))
@@ -1456,6 +1469,8 @@ class BaseSimNode:
                 result.update({"atk_alarm": self.atk_alarm, "atk_count": self.atk_count})
             elif act in ("reboot_node", "power_cycle"):
                 self.light_draft = None
+                self.light_editor = lamp_sequence.Editor()
+                self.battery = battery.Indicator()
                 self.panel_module_connected = False
                 if self.profile["identity"]["matched"]:
                     record = self._radio_choices().record(self.profile["identity"])
@@ -2021,6 +2036,8 @@ class BaseSimNode:
                 self.light_draft = None
                 self.panel_module_connected = False
                 self.light_requests = {}
+                self.light_editor = lamp_sequence.Editor()
+                self.battery = battery.Indicator()
                 self.meter.clear()
                 self.rx_window.clear()
                 self.rx_multi.clear()
@@ -2052,6 +2069,8 @@ class BaseSimNode:
             else:
                 raise ValueError("不支持的动作: %s" % act)
 
+            if act not in lamp_sequence.STEPS and act != "battery_sample":
+                self.light_editor.stop()
             if self.dock:
                 if act in ("power_cycle", "reboot_node", "reset"):
                     self.standby = False

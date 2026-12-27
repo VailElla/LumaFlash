@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[2] / "keypatch/families/x2t_panel_code.py"
-START, END = 0x08018880, 0x08019C00
+START, END = 0x08018880, 0x0801A3F0
 
 
 def compile_panel(tmp):
@@ -25,7 +25,7 @@ def compile_panel(tmp):
     subprocess.run([
         "arm-none-eabi-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
         "-mcpu=cortex-m0", "-mthumb", "-ffreestanding", "-fno-builtin",
-        "-fno-stack-protector", "-nostdlib", "-Wl,--build-id=none",
+        "-fno-stack-protector", "-fno-jump-tables", "-nostdlib", "-Wl,--build-id=none",
         "-T", ld, HERE / "panel.c", "-o", elf,
     ], check=True)
     subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", elf, binary], check=True)
@@ -35,7 +35,8 @@ def compile_panel(tmp):
     code = binary.read_bytes()
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X2T section")
-    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h"))
+    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
+            "../../shared/lamp_sequence.h", "../../shared/button_lights.h"))
     return "\n".join([
         '"""Generated X2T controls only. Rebuild with devices/x2tc/controls/rebuild.py."""',
         "",

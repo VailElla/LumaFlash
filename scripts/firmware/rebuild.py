@@ -48,6 +48,8 @@ SHARED_HEADERS = {
     "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
+    "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls"),
+    "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
 }
 FONTS = {
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",

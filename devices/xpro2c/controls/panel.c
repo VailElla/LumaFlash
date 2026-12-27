@@ -53,6 +53,7 @@ struct Bank {
 struct Reading {
     u8 value[5], fec[5], mask, sync, context, linear, tcm;
 };
+#include "../../shared/lamp_sequence.h"
 struct State {
     u8 ready, flags, note, slot;
     u16 reserved; /* preserve native hook offsets */
@@ -62,6 +63,7 @@ struct State {
     u16 target, last_target;
     u32 fired;
     u8 cycle;
+    struct ButtonLights lights;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
@@ -75,6 +77,13 @@ _Static_assert(sizeof(struct State) <= 768, "SRAM exceeds reserved range");
 static int visible(unsigned i) {
     return i < 16 && (WIDE == 1 || (i >= 10 && i < 15));
 }
+#define LIGHT_TABLE 0x0801b3f0u
+#define LIGHT_TOP 17
+#define LIGHT_STRIDE 4
+#define LIGHT_SIZE 2592
+#define LIGHT_EDIT EDIT
+#define HEAD_GROUP(i) visible(i)
+#include "../../shared/button_lights.h"
 static int metered(unsigned i) {
     return i >= 10 && i < 10 + P->ttl && WIDE == 0;
 }
@@ -171,7 +180,11 @@ static unsigned setting(unsigned index) {
         if ((P->build & mask) && ++n == index) return mask;
     return 0;
 }
-void panel_toggle(unsigned index) {
+void panel_toggle(unsigned index, unsigned forward) {
+    if (light_row(index) != 255) {
+        light_turn(light_row(index), forward);
+        return;
+    }
     unsigned mask = setting(index);
     if (!mask) return;
     unsigned irq = enter();
@@ -195,6 +208,15 @@ static void inverse(unsigned line) {
     for (unsigned i = 0; i < 288; ++i) B(P->frame + 144 * line + i) ^= 255;
 }
 void panel_menu(void) {
+    if (EDIT <= 1 && light_row(CURSOR) != 255) {
+        light_draw(light_row(CURSOR));
+        unsigned bars = B(0x20000000u + P->battery);
+        if (bars <= 4) {
+            text(1, 10, "BAT");
+            light_number(1, 42, bars);
+        }
+        return;
+    }
     if (CURSOR <= P->last || EDIT > 1) {
         FN(P->menu, void, void)();
         return;

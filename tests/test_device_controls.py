@@ -550,16 +550,22 @@ class Controls(unittest.TestCase):
                     initial = self.controller(did)
                     self.add("lamp", "ad300proii", group="A")
                     node = self.studio._get_node("master")
-                    self.assertNotIn("C08", node.build_caps["controls"])
-                    with self.assertRaises(ValueError):
-                        cfg("master", {"options": {"led_prog": True}})
+                    if did in c.LAMP_STEPS:
+                        self.assertEqual(node.build_caps["controls"]["C08"]["state"], "disabled")
+                    else:
+                        self.assertNotIn("C08", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_prog": True}})
                     if did in c.MODELING_REMOTE:
                         self.manual_strip(did)
                         continue
-                    self.assertNotIn("C06", node.build_caps["controls"])
                     self.assertFalse(initial["standalone_lights"])
-                    with self.assertRaises(ValueError):
-                        cfg("master", {"options": {"led_mgr": True}})
+                    if did in c.HEAD_EDITOR:
+                        self.assertEqual(node.build_caps["controls"]["C06"]["state"], "disabled")
+                    else:
+                        self.assertNotIn("C06", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_mgr": True}})
                     with self.assertRaises(SimError):
                         act("master", "preview_light", {"group": "A", "field": "dim", "value": 51})
                     if did in c.BUTTON_MODULE:

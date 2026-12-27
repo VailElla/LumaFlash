@@ -569,8 +569,12 @@ class Followup(unittest.TestCase):
                             if did not in c.USB_TRIGGER:
                                 self.note(did, code, "入口待核", f"拒绝未登记的 {field} 复合编辑，接收灯无报文",
                                           "—", "机内入口与发射路径")
-                        with self.assertRaises(ValueError):
-                            cfg("master", {"options": {"led_mgr": True}})
+                        if did in c.HEAD_EDITOR:
+                            self.assertTrue(cfg("master", {"options": {"led_mgr": True}})["node"]["standalone_lights"])
+                            cfg("master", {"options": {"led_mgr": False}})
+                        else:
+                            with self.assertRaises(ValueError):
+                                cfg("master", {"options": {"led_mgr": True}})
                         with self.assertRaises(SimError):
                             act("master", "preview_light", {"group": "A", "field": "dim", "value": 40})
                         self.assertEqual(cfg("master", {})["node"]["standalone_lights"], False)
@@ -579,9 +583,15 @@ class Followup(unittest.TestCase):
                     else:
                         cfg("master", {"options": {"led_mgr": True}})
                     node = self.studio._get_node("master")
-                    self.assertNotIn("C08", node.build_caps["controls"])
-                    with self.assertRaises(ValueError):
+                    if did in c.LAMP_STEPS:
+                        self.assertIn("C08", node.build_caps["controls"])
+                        previous = node.build_caps["standalone_lights"]
                         cfg("master", {"options": {"led_prog": True}})
+                        self.assertEqual(node.build_caps["standalone_lights"], previous)
+                    else:
+                        self.assertNotIn("C08", node.build_caps["controls"])
+                        with self.assertRaises(ValueError):
+                            cfg("master", {"options": {"led_prog": True}})
                     after = act("master", "reboot_node")["node"]
                     self.assertEqual((after["groups_state"], after["tx_count"]), (master["groups_state"], 0))
                     self.assertEqual(self.shoot()["power"], "1/8")
