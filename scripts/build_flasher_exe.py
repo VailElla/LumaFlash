@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import hashlib
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,32 @@ def _find_macos_usb_dylibs() -> list[Path]:
                     seen_real.add(real)
                     found.append(cand)
     return found
+
+
+def _portable_sysconfig(build_dir: Path) -> Path | None:
+    """Keep the developer's Python installation path out of the frozen runtime."""
+    import importlib
+    import sysconfig
+
+    module_name = sysconfig._get_sysconfigdata_name()
+    config = importlib.import_module(module_name).build_time_vars
+    prefix = sys.base_prefix
+    if not prefix or prefix == os.sep or prefix not in repr(config):
+        return None
+    portable = {k: v.replace(prefix, "/usr/local") if isinstance(v, str) else v
+                for k, v in config.items()}
+    root = build_dir / "portable-hooks"
+    hooks = root / "pre_find_module_path"
+    hooks.mkdir(parents=True, exist_ok=True)
+    (root / (module_name + ".py")).write_text("build_time_vars = " + repr(portable) + "\n", encoding="utf-8")
+    # Redirect only the frozen module. PyInstaller itself still needs the real
+    # build paths to locate the interpreter and its dynamic libraries.
+    (hooks / ("hook-" + module_name + ".py")).write_text(
+        "from pathlib import Path\n\ndef pre_find_module_path(api):\n"
+        "    api.search_dirs = [str(Path(__file__).resolve().parents[1])]\n",
+        encoding="utf-8",
+    )
+    return root
 
 
 def main() -> int:
@@ -223,6 +250,9 @@ def main() -> int:
             raise ValueError("Unrecognized change package")
         cmd += ["--add-data", f"{pack}{data_sep}changes"]
     if is_mac:
+        hooks = _portable_sysconfig(BUILD_TMP)
+        if hooks:
+            cmd += ["--additional-hooks-dir", str(hooks)]
         cmd += ["--osx-bundle-identifier", "io.github.vailella.lumaflash"]
         cmd += ["--collect-all", "libusb_package"]
         for opt_mod in ("hid", "usb", "usb.core", "usb.util", "usb.backend.libusb1"):
@@ -250,6 +280,15 @@ def main() -> int:
         app_path = DIST_DIR / f"{EXE_NAME}.app"
         arch = platform.machine().lower()
         if app_path.is_dir():
+            # Identify the bundled package in Finder even when the app is offline.
+            version = PACK.removeprefix("LumaFlash-").removesuffix(".zip")
+            parts = [str(int(n)) for n in version.split(".")]
+            plist = app_path / "Contents" / "Info.plist"
+            metadata = plistlib.loads(plist.read_bytes())
+            metadata["CFBundleShortVersionString"] = ".".join(parts[:3])
+            metadata["CFBundleVersion"] = parts[-1]
+            metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version
+            plist.write_bytes(plistlib.dumps(metadata))
             if shutil.which("codesign"):
                 subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
             print(f"\n[OK] 已生成 macOS 应用包: {app_path}")

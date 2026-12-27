@@ -1,5 +1,7 @@
 # LumaFlash 刷写器
 
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.2/LumaFlash-2026.12.27.2-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.2)
+
 这是独立的 Android USB OTG 刷写应用，支持在手机上下载、校验固件和刷写 G1、G2、G3 设备。最低系统为 Android 8.0（API 26）。没有 USB Host 的设备仍可导入固件和演练进度。
 
 应用标识为 `io.github.vailella.lumaflash.flasher`，可与旧版 OpenFlash 分开安装。应用有独立的数据目录和 USB 授权，不自动读取旧版配置，不使用旧版更新服务，使用网络权限读取发布清单和固件，不申请共享存储权限。若系统已将其他应用设为 USB 默认处理程序，请先关闭占用接口的应用，再打开 LumaFlash 重新扫描。
