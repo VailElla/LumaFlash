@@ -2,13 +2,16 @@
 
 import base64
 import copy
+from http.client import IncompleteRead
 from pathlib import Path
 import re
+import ssl
 import struct
 import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.error import HTTPError, URLError
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -16,7 +19,48 @@ import public_release as release
 from firmware import archive
 from flasher import local_patch as patch
 from flasher.firmware_probe import pack_g3_v2_container
-from flasher.online import OnlineFirmware, _parse
+from flasher.online import OnlineFirmware, _parse, download
+
+
+class ReleaseDownloadTests(unittest.TestCase):
+    url = "https://updates.example/releases/latest/download/manifest.json"
+
+    @mock.patch("flasher.online.urllib.request.build_opener")
+    def test_interrupted_get_restarts_with_no_partial_bytes(self, opener):
+        partial = mock.MagicMock()
+        partial.__enter__.return_value.read.side_effect = IncompleteRead(b"stale")
+        valid = mock.MagicMock()
+        valid.__enter__.return_value.status = 200
+        valid.__enter__.return_value.read.return_value = b"fresh"
+        get = opener.return_value.open
+        get.side_effect = [URLError(ssl.SSLEOFError()), partial, valid]
+        self.assertEqual(download(self.url, 5), b"fresh")
+        self.assertEqual(get.call_args_list, [mock.call(self.url, timeout=15)] * 3)
+        partial.__exit__.assert_called_once()
+        valid.__enter__.return_value.read.assert_called_once_with(6)
+
+    @mock.patch("flasher.online.urllib.request.build_opener")
+    def test_fail_closed_on_permanent_errors_and_limit_disconnects(self, opener):
+        get = opener.return_value.open
+        for error, attempts in (
+            (ConnectionResetError(), 3),
+            (URLError(ssl.SSLCertVerificationError()), 1),
+            (HTTPError(self.url, 403, "denied", {}, None), 1),
+            (TimeoutError(), 1),
+        ):
+            with self.subTest(error=repr(error)):
+                get.reset_mock()
+                get.side_effect = error
+                with self.assertRaises(type(error)):
+                    download(self.url, 4)
+                self.assertEqual(get.call_count, attempts)
+        get.reset_mock()
+        get.side_effect = None
+        get.return_value.__enter__.return_value.status = 200
+        get.return_value.__enter__.return_value.read.return_value = b"large"
+        with self.assertRaises(ValueError):
+            download(self.url, 4)
+        self.assertEqual(get.call_count, 1)
 
 
 class BundledReleaseTests(unittest.TestCase):
