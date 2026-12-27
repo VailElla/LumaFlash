@@ -9,7 +9,7 @@ from families import segment_dial as dial, segment_panel as panel
 from verify_saved_panels import Page
 from verify_saved_segments import Bytes, EEPROM
 from verify_segment_shoe import Segment
-from verify_panel_ui import F, R, _image
+from verify_panel_ui import F, R, SP, _image
 from verify_trigger_contact import receive
 
 # C.Fn entry, SET, CW, CCW and first display byte. Start before native
@@ -25,6 +25,48 @@ KEYS = {
     "v350o":  (0x4010, 0xBB5C, 0x8A68, 0x4860, 0x2FC),
     "v350s":  (0x3EC4, 0xBE44, 0x8944, 0x4970, 0x318),
 }
+ALL_KEYS = {
+    **KEYS,
+    "tt350c": (0x4014, 0xC25C, 0x8B68, 0x4B1C, 0x304),
+    "v350c":  (0x40B4, 0xC3CC, 0x8BF8, 0x4BA8, 0x30C),
+}
+
+
+class PowerDial(unittest.TestCase):
+    """Run the detent through its full return, including the shared epilogue."""
+
+    def test_dial_returns_to_refresh(self):
+        from verify_saved_segments import Saved
+
+        self.assertEqual(set(ALL_KEYS), c.COMPACT)
+        for did, (_, _, cw, ccw, _) in ALL_KEYS.items():
+            for build, flags in ((0, 0), (4, 0), (8, 0), (8, 8), (12, 4), (63, 12)):
+                b, _ = Saved().boot(did, build=build)
+                q = b.q
+                first = 0 if q.c else 1
+                width = 8 if q.c else 6
+                last = 30 if flags & 4 else 21
+                for group in (None, first, first+1, first+2):
+                    with self.subTest(device=did, build=build, flags=flags, group=group):
+                        q.set(b.mode, 1)
+                        b.prepare("local" if group is None else "remote", 30)
+                        at = group or 0
+                        q.set(q.index + (2 if q.c else 3), at)
+                        q.set(panel.RAM, flags)
+                        q.set(b.groups+at, 1)
+                        if not q.c:
+                            q.set(b.enable+at, 1)
+                        # The C layout uses 0, 2 and 5 eighths for manual
+                        # thirds. Its FEC editor has a different middle stop.
+                        levels = bytearray(b.u.mem_read(b.power, 4))
+                        for key, steps in ((cw, range(8, -1, -1)), (ccw, range(1, last+1)),
+                                           (cw, range(last-1, -1, -1))):
+                            for step in steps:
+                                q.call(key)
+                                self.assertEqual(q.uc.reg_read(SP), q.stack)
+                                levels[at] = step * width // 3
+                                self.assertEqual(b.u.mem_read(b.power, 4), levels)
+                        self.assertFalse(b.pulses or b.commands)
 
 
 class Dial(Segment):

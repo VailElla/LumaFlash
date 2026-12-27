@@ -80,7 +80,7 @@ TT350_SPEC = fam.Tt350Spec(
     ui_mp=0x2000007F,
     ui_base=0x20000084,
     kd_m=0x08004C76, kd_l=0x08004DAC, kd_exit=0x080050EC,
-    ku_m=0x08008CD0, ku_l=0x08008DC0, ku_exit=0x08008F8E,
+    ku_m=0x08008CD0, ku_l=0x08008DC0, ku_exit=0x080090FE,
     md_base_start=0x080056FC, md_base_end=0x080057A8,
     md_slash=0x080057C8, md_ev=0x0800582A, md_pop=0x08005736,
     ee_hook=0x0800AC84, ee_next=0x0800AD1A,
