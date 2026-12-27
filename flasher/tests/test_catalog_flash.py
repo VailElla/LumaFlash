@@ -97,7 +97,7 @@ class TestCatalogFlash(unittest.TestCase):
                         variants = []
                         if target_id in feature_catalog.LAMP_STEPS:
                             variants.append({"led_mgr": True})
-                        if target_id in feature_catalog.USB_DIAL:
+                        if target_id in feature_catalog.USB_OPTIONAL:
                             variants.append({"usb_trigger": True})
                         # Replay the advanced builder's optional containers too.
                         for selection in variants if mode == "local" else ():

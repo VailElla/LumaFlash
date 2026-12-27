@@ -37,6 +37,7 @@ ARM = {
     "x3pros/controls": "x3pro_panel",
     "x3pros/group_controls": "x3pros_group x3pros_plain",
     "x3pros/scenes": "x3pro_scene",
+    "x3pros/usb": "x3pro_usb",
     "x3s/controls": "x3_detail x3_group x3_meter x3_power x3_scene",
     "x3s/program": "x3_program",
     "xpro2c/controls": "xpro2_panel",

@@ -861,7 +861,7 @@ class Followup(unittest.TestCase):
                         if did in known:
                             self.assertIn(code, controls)
                             continue
-                        if code == "C09" and did in c.USB_DIAL:
+                        if code == "C09" and did in c.USB_OPTIONAL:
                             self.assertEqual(controls[code]["state"], "disabled")
                             with self.assertRaises(SimError):
                                 self.studio.node_action("master", "usb_report", self.hid(1, 1))
