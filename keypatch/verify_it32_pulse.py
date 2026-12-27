@@ -125,17 +125,27 @@ class LampRelease(unittest.TestCase):
                         self.assertFalse(get(u, TIMER, 4) & (1 << 16))
 
     def test_protection(self):
-        for d, condition in itertools.product(sorted(c.X5), ("switch", "stop", "warmup", "inter", "hold")):
-            with self.subTest(device=d, reason=condition):
+        for d, condition, active in itertools.product(
+            sorted(c.X5), ("switch", "stop", "warmup", "inter", "hold", "level"), (False, True)
+        ):
+            with self.subTest(device=d, reason=condition, active=active):
                 b = selected(d, True)
                 u = b.u
                 lamp(d, u)
                 r = d == "it32r"
                 for key, value in ((0xB1, 1), (0xBC, 45), (0xD3, 1)):
                     b.send(0xA9, 10, key, value)
-                addr = {"switch": R + 0xAE8 + 2*r, "stop": R + 0xB67 + 2*r,
+                if active:
+                    put(u, b.ready, 1)
+                    self.assertEqual(b.send(0xD5, 9), [9744])
+                    end = F + b.s.rx_done
+                    u.emu_start((F + b.s.rx_output + 2) | 1, end, count=300000)
+                    self.assertEqual((u.reg_read(PC), get(u, TICKS)), (end, 16))
+                    self.assertTrue(b.enabled())
+                addr = {"switch": R + 0xAE8 + 2*r, "stop": R + 0xB67 + 2*r, "level": R + 0xAE9 + 2*r,
                         "warmup": R + 0x10E, "hold": b.hold, "inter": b.blank}[condition]
-                put(u, addr, int(condition != "switch"))
+                put(u, addr, 10 if condition == "level" else int(condition != "switch"))
+                put(u, b.ready, 1)
                 self.assertEqual(b.send(0xD5, 9), [9744])
                 self.assertEqual((b.enabled(), get(u, TICKS)), (0, 0))
 

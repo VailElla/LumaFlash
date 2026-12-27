@@ -148,7 +148,7 @@ class PackLamp(unittest.TestCase):
                                  [512 >> n for n in range(2) if groups & (1 << n)])
 
     def test_blank_and_disconnect(self):
-        for channel, active in product(range(2), (False, True)):
+        for channel, (active, immediate) in product(range(2), ((False, True), (True, True), (True, False))):
             for address, value in ((0x24E + channel, 0), (0x13C + channel, 1),
                                    (0x134, 1), (0x144, 1), (0x1834, 1)):
                 with self.subTest(channel=channel, active=active, offset=hex(address)):
@@ -158,16 +158,28 @@ class PackLamp(unittest.TestCase):
                         q.route(0xDD24)
                         self.assertEqual(q.duties(), DUTY)
                     q.put(address, value)
-                    if active:
-                        q.steps()
-                    else:
+                    if immediate:
                         q.route(0xDD24)
-                    if active and address == 0x1834:
+                    else:
+                        q.steps()
+                    if not immediate and address == 0x1834:
                         self.assertEqual(q.armed(), (0, 0))
                     else:
                         self.assertEqual(q.duties()[channel], DARK)
                     if address in (0x24E + channel, 0x13C + channel):
                         self.assertEqual(q.duties()[1 - channel], DUTY[1 - channel])
+
+    def test_inter_before_next_task(self):
+        for enabled in (False, True):
+            q = Pair(enabled)
+            q.select(3)
+            q.route(0xDD24)
+            self.assertEqual(q.duties(), DUTY)
+            q.put(0x1834, 1)
+            q.release()
+            self.assertEqual(read(q.u, R + 0x22E, 2), 100)
+            q.steps()
+            self.assertEqual((read(q.u, R + 0x22E, 2), q.duties()), (98, (DARK, DARK)))
 
     def test_remote_and_local_off(self):
         for channel, remote in product(range(2), (False, True)):

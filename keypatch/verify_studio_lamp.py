@@ -309,7 +309,7 @@ class StudioLamp(unittest.TestCase):
                 if not offset:
                     continue
                 with self.subTest(device=d, offset=hex(offset)):
-                    for active in (False, True):
+                    for active, immediate in ((False, True), (True, False), (True, True)):
                         q = Bench(d)
                         q.select()
                         q.level(45)
@@ -317,12 +317,13 @@ class StudioLamp(unittest.TestCase):
                             q.release()
                             self.assertTrue(q.lit())
                         q.put(offset, 0 if offset in (h.on, h.connected, h.head) else 1)
-                        if not active:
+                        if immediate:
                             # Receiving a new packet clears the native RF
                             # timeout. A contact release leaves it asserted.
                             q.route(4)
                             self.assertEqual(q.gates(), [0x18, 0x28])
                             self.assertFalse(q.lit())
+                            self.assertEqual(read(q.u, q.state + 2), 0)
                         q.steps()
                         self.assertFalse(q.lit())
                         self.assertEqual(read(q.u, q.state + 2), 0)
@@ -355,6 +356,22 @@ class StudioLamp(unittest.TestCase):
                     self.assertEqual(read(q.u, q.state, 3), 0)
                     q.release()
                     self.assertFalse(q.lit())
+
+    def test_inter_before_next_task(self):
+        for d in HEADS.keys() & BLANKING.keys():
+            inter, counter, step = BLANKING[d]
+            for enabled in (False, True):
+                with self.subTest(device=d, option=enabled):
+                    q = Bench(d, enabled)
+                    q.select()
+                    q.level(45)
+                    q.release()
+                    self.assertTrue(q.lit())
+                    q.put(inter, 1)
+                    q.release()
+                    self.assertEqual((read(q.u, R + counter, 2), q.lit()), (100, False))
+                    q.steps()
+                    self.assertEqual((read(q.u, R + counter, 2), q.lit()), (100 - step, False))
 
     def test_radio_cannot_arm(self):
         for d in HEADS:

@@ -81,6 +81,14 @@ HEADS = {
 
 PACK = Head(0x2038, 0x2040, 0x1D7, (0x13C0C, 0xD430), (0x145C4, 0xE968),
             0xB282, (), inter=0x1834, start=0x31A4)
+# Only these literals feed release/hold tests. Preserve the cached byte
+# used by the display and storage, but avoid a one-task delay at a shot.
+INTER = {
+    "ad400": (0x188, (0x772C, 0xAD24, 0xDD5C)),
+    "ad600pro": (0x198, (0x7544, 0xAAB0, 0xDBCC)),
+    "ad1200": (0x1ED, (0x7AC4, 0xDD3C)),
+    "p2400": (0x22C, (0x9430, 0x12048)),
+}
 PACK_LOADS = {
     0xDDA0: ("main", "3548364f"), 0x11B9E: ("main", "3748374f"),
     0xEE14: ("alternate", "33493248"), 0xEF7E: ("alternate", "31492f48"),
@@ -172,6 +180,12 @@ def section(device, original=None, *, size=0, end=0):
 
     def build(payload, start, mask):
         code, ops = original.build(payload, start, mask & ~DISABLED) if original else (b"", {})
+        if device["id"] in INTER:
+            cached, reads = INTER[device["id"]]
+            for slot in reads:
+                if F + slot in ops or struct.unpack_from("<I", payload, slot - 0x3000)[0] != R + cached:
+                    raise ValueError(f"Unexpected INTER selector at {slot:#x}")
+                ops[F + slot] = struct.pack("<I", R + h.inter)
         if not mask & DISABLED:
             code = code.ljust((len(code) + 3) & ~3, b"\xff")
             data, extra = parts(h, payload, start + len(code))
@@ -185,7 +199,7 @@ def section(device, original=None, *, size=0, end=0):
             old = payload[pc - 0x3000:pc - 0x3000 + 4]
             if old != t_bl(F + pc, F + dest):
                 raise ValueError("Unexpected modeling key")
-            return b"OFF\0", {F + pc: old}
+            return b"OFF\0", {**ops, F + pc: old}
         return code, ops
 
     if original:

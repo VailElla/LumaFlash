@@ -132,7 +132,7 @@ class LocalLight(unittest.TestCase):
                 # end of a board-level stop may resurrect the old release.
                 p = pages.BASE + len(_original(d)) + pages.dial.OFFSETS["lamp_profile"]
                 stop = read(u, p+16, 4)
-                for why in ("off", "stop"):
+                for why, immediate in (("off", False), ("stop", False), ("off", True), ("stop", True)):
                     put(u, a.ready, 1)
                     a.send(0xD5, 9)
                     self.assertTrue(a.enabled())
@@ -140,11 +140,13 @@ class LocalLight(unittest.TestCase):
                         a.send(0xA9, 10, 0xD3, 0)
                     else:
                         put(u, stop, 1)
-                    a.steps()
-                    self.assertEqual((a.enabled(), read(u, COUNT)), (0, 0))
+                    if not immediate:
+                        a.steps()
+                        self.assertEqual((a.enabled(), read(u, COUNT)), (0, 0))
                     put(u, a.ready, 1)
                     a.send(0xD5, 9)
                     self.assertEqual(a.gates, [(1, 0), (0, 0)])
+                    self.assertEqual((a.enabled(), read(u, COUNT)), (0, 0))
                     put(u, stop, 0)
                     a.send(0xA9, 10, 0xD3, 1)
                     a.steps(20)

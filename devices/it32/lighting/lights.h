@@ -42,9 +42,15 @@ static int allow_light(void) {
     return LAMP_SW==1 && !LAMP_STOP && !B(LAMP_HOLD) && !LAMP_WAIT;
 }
 __attribute__((used)) static void light_release(void) {
-    if (L->pulse!=1 || LAMP_INTER || !allow_light()) return;
+    if (L->pulse!=1) return;
     unsigned n=LAMP_LEVEL;
-    if (n>9) return;
+    if (LAMP_INTER || !allow_light() || n>9) {
+        if (L->ticks) {
+            L->ticks=0;
+            local_pwm(0);
+        }
+        return;
+    }
     unsigned duty=R_MODEL?(n?140+(1120*n)/9:182):B((WZ?0x08062716u:0x080622eeu)+n);
     if (local_pwm(duty)) L->ticks=16;
 }

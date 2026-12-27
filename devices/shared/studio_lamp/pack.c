@@ -37,8 +37,8 @@ static void output(unsigned n, u8 value) {
 }
 
 __attribute__((naked)) void lamp_boot(void) {
-    __asm__ volatile("ldr r0,=0x20002040\n movs r1,#0\n str r1,[r0]\n str r1,[r0,#4]\n"
-                     "movs r1,#255\n strb r1,[r0,#3]\n strb r1,[r0,#7]\n"
+    __asm__ volatile("ldr r0,=0x20002040\n movs r1,#255\n lsl r1,r1,#24\n"
+                     "str r1,[r0]\n str r1,[r0,#4]\n"
                      "ldr r0,=0x080030c1\n bx r0\n .ltorg");
 }
 
@@ -96,7 +96,14 @@ u32 lamp_compare(volatile u32 *timer, u32 channel, u32 offset, u32 value) {
 __attribute__((used)) static void prepare(unsigned alternate) {
     for (unsigned n=0;n<2;n++) {
         volatile Lamp *s=RECORD+n;
-        if (s->armed!=MODE || s->duty==DARK || !allowed(n)) continue;
+        if (s->armed!=MODE) continue;
+        if (s->duty==DARK || !allowed(n)) {
+            if (s->remaining) {
+                s->remaining=0;
+                output(n,DARK);
+            }
+            continue;
+        }
         if (!alternate && BYTE(0x126+n)) continue;
         unsigned group=BYTE(n ? 0x10b : 0x1d4);
         if (group>=16 || BYTE((n ? 0x464 : 0x180c)+group+alternate*16)==255) continue;

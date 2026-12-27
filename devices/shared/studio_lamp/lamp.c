@@ -122,9 +122,14 @@ u32 lamp_disable(volatile u32 *timer,u32 channel) {
 __attribute__((used)) static void prepare(void) {
     const Board *b=board();
     volatile State *s=b->state;
-    if (s->mode==ARMED && s->channels && allowed(b)) {
+    if (s->mode!=ARMED) return;
+    if (s->channels && allowed(b)) {
         s->remaining=PERIODS;
         drive(b,1);
+    } else if (s->remaining) {
+        /* A second release can precede the next lamp task. */
+        s->remaining=0;
+        drive(b,0);
     }
 }
 /* This is the call immediately before an accepted leading edge. The

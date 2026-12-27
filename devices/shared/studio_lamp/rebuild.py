@@ -7,15 +7,16 @@ from tempfile import TemporaryDirectory
 from textwrap import wrap
 
 HERE = Path(__file__).resolve().parent
-PROJECTS = {"lamp": "studio_lamp", "pack": "pack_lamp"}
+PROJECTS = {"lamp": "studio_lamp", "pack": "pack_lamp", "hundred": "ad100ii_lamp"}
 
 
 def build(tmp, source):
     elf = Path(tmp) / (source.stem + ".elf")
     binary = elf.with_suffix(".bin")
+    cpu = "cortex-m4" if source.stem == "hundred" else "cortex-m0"
     subprocess.run(
         ["arm-none-eabi-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-ffreestanding",
-         "-fno-stack-protector", "-mcpu=cortex-m0", "-mthumb", "-nostdlib",
+         "-fno-stack-protector", "-mcpu=" + cpu, "-mthumb", "-nostdlib",
          "-Wl,-Ttext=0,-e,lamp_key,--build-id=none", source, "-o", elf], check=True,
     )
     subprocess.run(
