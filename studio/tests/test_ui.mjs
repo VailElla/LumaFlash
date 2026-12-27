@@ -337,6 +337,17 @@ async function main() {
 
   if (advanced.searchParams.get("view") === "home") {
     await waitFor('设备目录已加载', 'document.querySelector("[data-family]")');
+    check('首页无插画或通用版本提示，选中对应型号才显示', await evalJs(`(() => {
+      const hint = $("modelWarning");
+      if (document.querySelector("#update aside, #update img") || !hint.hidden || hint.textContent) return false;
+      for (const [name, marker] of [["AD200 Pro", "Version A"], ["X2T", "Z02"], ["X3", ""]]) {
+        buttons("results").find(b => b.dataset.family === name).click();
+        if (marker ? hint.hidden || !hint.textContent.includes(marker) : !hint.hidden) return false;
+        $("families").click();
+        if (!hint.hidden || hint.textContent) return false;
+      }
+      return true;
+    })()`));
     check('一级型号唯一，二级覆盖全部硬件版本', await evalJs(`(() => {
       const families = buttons("results").map(b => b.dataset.family);
       const ids = [];

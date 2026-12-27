@@ -106,9 +106,7 @@ function step(index) {
   }
   if (index === 1) {
     state.target = null;
-    text("selectedName", "同名设备也可能有不同版本");
-    text("selectedInfo", "例如 AD200 Pro 要看机身上有没有 Version A 贴纸，X2T 要核对 Z01 标记。");
-    $("modelWarning").hidden = true;
+    versionHint(state.family);
   }
   $("heading").focus({preventScroll: true});
   window.scrollTo(0, 0);
@@ -161,7 +159,22 @@ function matches(row, query) {
     });
 }
 
+function versionHint(family, row) {
+  let note = "";
+  if (family === "AD200 Pro") {
+    note = !row ? "请查看机身是否带有 Version A 贴纸。" :
+      row.id === "ad200a" ? "仅用于带 Version A 贴纸的 AD200 Pro。" : "仅用于没有 Version A 贴纸的 AD200 Pro。";
+  } else if (family === "X2T") {
+    note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
+  } else if (row?.board) {
+    note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
+  }
+  text("modelWarning", note);
+  $("modelWarning").hidden = !note;
+}
+
 function list() {
+  versionHint(state.family);
   const query = $("query").value;
   const groups = new Map();
   for (const row of state.models) {
@@ -226,17 +239,7 @@ function showPreparation() {
 
 function selectDevice(row) {
   state.target = row;
-  text("selectedName", row.name);
-  text("selectedInfo", describe(row));
-  let note = row.board ? "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。" : "";
-  if (["ad200", "ad200a"].includes(row.id)) {
-    note = row.id === "ad200a" ? "仅用于带 Version A 贴纸的 AD200 Pro。"
-      : "仅用于没有 Version A 贴纸的 AD200 Pro。";
-  } else if (row.id.startsWith("x2t")) {
-    note = "请按机身卡口和 Z01 等标记选择。部分版本的文件名相同，不能混用。";
-  }
-  text("modelWarning", note);
-  $("modelWarning").hidden = !note;
+  versionHint(row.family, row);
   $("local").hidden = !row.local;
   showPreparation();
 }
@@ -726,7 +729,7 @@ $("addLamp").onclick = () => {
 
 async function init() {
   $("retryLoad").hidden = true;
-  $("simTab").disabled = $("try").disabled = true;
+  $("simTab").disabled = true;
   try {
     const result = await request("/api/guide/models");
     const sorted = result.models.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", {numeric: true}));
@@ -736,7 +739,7 @@ async function init() {
     $("offline").hidden = $("automatic").hidden = !result.offline;
     list();
     resetScene();
-    $("simTab").disabled = $("try").disabled = false;
+    $("simTab").disabled = false;
     chooseTab(params.get("view") === "practice", false);
   } catch (e) {
     text("count", "设备目录未能载入。请确认本机程序正在运行。");
@@ -745,7 +748,7 @@ async function init() {
 }
 
 $("firmwareTab").onclick = () => chooseTab(false);
-$("simTab").onclick = $("try").onclick = () => chooseTab(true);
+$("simTab").onclick = () => chooseTab(true);
 $("advanced").onclick = event => { if (state.busy) event.preventDefault(); };
 document.querySelector(".brand").onclick = event => { if (state.busy) event.preventDefault(); };
 $("retryLoad").onclick = init;
