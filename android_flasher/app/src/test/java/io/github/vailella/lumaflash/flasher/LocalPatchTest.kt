@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -41,9 +42,10 @@ class LocalPatchTest {
             .put("count", 1).put("targets", JSONArray().put(row))
     }
 
-    private fun zip(data: ByteArray, extra: Boolean = false): ByteArray {
-        val raw = document(data).toString().toByteArray()
-        val sums = (sha(raw) + "  manifest.json\n" + sha(data) + "  patches/ad200.lfp\n").toByteArray()
+    private fun zip(data: ByteArray, extra: Boolean = false, doc: JSONObject = document(data)): ByteArray {
+        val raw = doc.toString().toByteArray()
+        val filename = doc.getJSONArray("targets").getJSONObject(0).getJSONObject("patch").getString("filename")
+        val sums = (sha(raw) + "  manifest.json\n" + sha(data) + "  patches/$filename\n").toByteArray()
         val buffer = ByteArrayOutputStream()
         ZipOutputStream(buffer).use { zip ->
             fun add(name: String, content: ByteArray) {
@@ -51,12 +53,93 @@ class LocalPatchTest {
                 zip.write(content)
                 zip.closeEntry()
             }
-            add("patches/ad200.lfp", data)
+            add("patches/$filename", data)
             add("manifest.json", raw)
             add("SHA256SUMS", sums)
             if (extra) add("firmware/unexpected.bin", image)
         }
         return buffer.toByteArray()
+    }
+
+    private val linked = base.copyOf().apply { this[655] = (this[655].toInt() xor 73).toByte() }
+    private fun panelDocument(id: String = "x3pros", mount: String = "S"): JSONObject {
+        val data = change(value = 73).apply { bytes(linked).copyInto(this, 44) }
+        val doc = document(change())
+        val row = doc.getJSONArray("targets").getJSONObject(0)
+        row.put("id", id).put("mount", mount).put("model", "X3 Pro $mount")
+            .put("input_version", "V1.11").put("filename", "$id.bin")
+        row.getJSONObject("patch").put("filename", "$id.lfp").put("base_name", "input.bin")
+        row.put("lumasync", JSONObject().put("format", "LFP1").put("sha256", sha(linked))
+            .put("patch_sha256", sha(data)).put("data", Base64.getEncoder().encodeToString(data)))
+        return doc
+    }
+
+    @Test fun allPanelMountsKeepTheOrdinaryImageAndRequireAnExplicitChoice() {
+        for ((id, mount) in mapOf("x3pro" to "C", "x3pros" to "S", "x3pron" to "N",
+            "x3prof" to "F", "x3proo" to "O")) {
+            val blob = zip(change(), doc = panelDocument(id, mount))
+            val request = FirmwareArchive.open(blob.inputStream()).use { archive ->
+                val member = archive.search("X3 Pro $mount").single()
+                assertTrue(archive.hasPanel(member))
+                val standard = assertThrows(LocalInputRequired::class.java) { archive.inspect(member) }
+                assertFalse(standard.target.panel)
+                assertArrayEquals(image, standard.assemble(base).first)
+                assertThrows(LocalInputRequired::class.java) { archive.inspect(member, panel = true) }
+            }
+            val (bytes, info) = request.assemble(base)
+            assertArrayEquals(linked, bytes)
+            assertTrue(info.valid && info.fromZip && info.checksumVerified)
+            assertTrue(info.target!!.choiceLabel().contains("LumaSync 联动试用版"))
+            assertThrows(IllegalArgumentException::class.java) { request.assemble(image) }
+        }
+    }
+
+    @Test fun onlinePanelCacheIsSeparateAndReopensOffline() {
+        val cache = Files.createTempDirectory("panel-test").toFile()
+        try {
+            val doc = panelDocument()
+            val client = OnlineFirmware(cache) { url, consume ->
+                if (url.toString() == source) consume(doc.toString().byteInputStream())
+                else consume(zip(change(), doc = doc).inputStream())
+            }
+            val entry = client.catalog(source).entries.single()
+            assertEquals(sha(image), client.load(entry, base).sha256)
+            assertThrows(LocalInputRequired::class.java) { client.load(entry, panel = true) }
+            assertThrows(IllegalArgumentException::class.java) { client.load(entry, image, panel = true) }
+            assertEquals(sha(linked), client.load(entry, base, panel = true).sha256)
+            val offline = OnlineFirmware(cache) { _, _ -> error("offline") }
+            val saved = offline.catalog(source).entries.single()
+            val info = offline.load(saved, panel = true)
+            assertEquals(sha(linked), info.sha256)
+            assertTrue(info.target!!.panel && info.checksumVerified)
+            assertEquals(sha(image), offline.load(saved).sha256)
+            cache.resolve(sha(linked) + ".fw").writeBytes(image)
+            assertThrows(LocalInputRequired::class.java) { offline.load(saved, panel = true) }
+            doc.getJSONArray("targets").getJSONObject(0).remove("lumasync")
+            val old = client.catalog(source).entries.single()
+            assertNull(old.panel)
+            assertThrows(IllegalArgumentException::class.java) { client.load(old, panel = true) }
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test fun rejectsWrongPanelMountUnknownProfileAndAlteredContents() {
+        for (mutate in listOf<(JSONObject) -> Unit>(
+            { it.put("mount", "C") },
+            { it.put("id", "ad200"); it.getJSONObject("patch").put("filename", "ad200.lfp") },
+            { it.getJSONObject("lumasync").put("sha256", sha(image)) },
+            { it.getJSONObject("lumasync").put("format", "unknown") },
+            { it.getJSONObject("lumasync").put("data", "!") },
+            { it.getJSONObject("lumasync").put("patch_sha256", "a".repeat(64)) },
+            { it.getJSONObject("lumasync").put("url", "https://example.org/other") }
+        )) {
+            val doc = panelDocument()
+            mutate(doc.getJSONArray("targets").getJSONObject(0))
+            assertThrows(IllegalArgumentException::class.java) {
+                FirmwareArchive.open(zip(change(), doc = doc).inputStream()).close()
+            }
+        }
     }
 
     @Test fun downloadsChangesBeforeAskingForInputThenWorksOffline() {

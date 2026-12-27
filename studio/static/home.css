@@ -67,6 +67,10 @@ h1 { font-size: clamp(1.65rem, 3.1vw, 2.12rem); letter-spacing: -.04em; line-hei
 .search input:focus-visible { outline: none; }
 input::placeholder { color: #748482; }
 .filter { gap: 8px; margin: 17px 0; }
+#panelChoice { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 16px; }
+#edition { margin: 10px 0; display: flex; flex-wrap: wrap; }
+#edition button { padding-inline: 13px; min-height: 40px; }
+#editionTip { line-height: 1.6; margin: 0; }
 .filter button, .groups button { padding: 7px 16px; color: var(--muted); font-size: .9rem; border: 1px solid var(--line); }
 .filter button { border-radius: 40px; }
 .filter button:hover, .groups button:hover { border-color: var(--teal); }

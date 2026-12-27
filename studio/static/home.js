@@ -195,13 +195,24 @@ function selectDevice(row) {
   }
   text("modelWarning", note);
   $("modelWarning").hidden = !note;
-  $("panel").hidden = !row.panel;
+  $("panelChoice").hidden = !row.panel;
   $("local").hidden = !row.local;
+  chooseEdition(false);
+}
+
+function chooseEdition(linked) {
+  if (state.busy) return;
+  state.panel = !!state.target?.panel && linked;
+  pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
+  text("editionTip", state.panel ?
+    "试用面板调光、调色和开关。需配合手机上的 LumaSync，手机接收和实灯响应仍待验证。请选择下方的制作方式。" :
+    "普通版不发送联动操作。要配合 LumaSync 试用常亮灯控制，请先选择联动试用版。");
+  $("file").hidden = state.panel;
   step(2);
 }
 
 function filePrompt(mode, required) {
-  const panel = mode === "panel";
+  const panel = state.panel;
   const complete = mode === "file";
   const alternate = required && required.base_kind === "baseline";
   text("fileHeading", complete ? "选择完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
@@ -239,7 +250,7 @@ async function binary(file) {
 }
 
 async function prepare(file) {
-  const body = { id: state.target.id, mode: state.mode, revision: state.revision };
+  const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
   show(file ? "正在本机校验和准备固件…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
     body.data = await binary(file);
@@ -485,6 +496,8 @@ for (const button of buttons("categories")) {
 }
 $("changeDevice").onclick = () => step(1);
 $("changeFile").onclick = () => step(2);
+$("standard").onclick = () => chooseEdition(false);
+$("panel").onclick = () => chooseEdition(true);
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);
 $("choose").onclick = () => $("localFile").click();
 $("localFile").onchange = () => {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
 import struct
@@ -13,6 +14,8 @@ HEADER = struct.Struct("<4sII32s32s")
 RUN = struct.Struct("<II")
 MAX_RUNS = 131072
 DIGEST = re.compile("[0-9a-f]{64}")
+PANEL_MOUNTS = {"x3pro": "C", "x3pros": "S", "x3pron": "N", "x3prof": "F", "x3proo": "O"}
+MAX_PANEL_BYTES = 96 * 1024
 
 
 def sha(data: bytes) -> str:
@@ -75,6 +78,35 @@ def verify_patch(row: dict, data: bytes) -> dict:
     if HEADER.unpack_from(data) != header:
         raise ValueError("变更文件与目标不匹配")
     return patch
+
+
+def panel_variant(row: dict) -> tuple[dict, bytes]:
+    """Resolve an explicit choice, never a replacement for the normal image.
+
+    Keep the optional sparse delta in the checksummed manifest. Earlier clients
+    require exactly one ZIP member per device and safely ignore the extra field.
+    Both variants must use the same local device file and output length.
+    """
+    if "lumasync" not in row:
+        raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")
+    option = row["lumasync"]
+    spec = validate(row)
+    if (row["id"] not in PANEL_MOUNTS or row.get("mount") != PANEL_MOUNTS[row["id"]]
+            or row.get("generation") != "G3" or spec["base_kind"] != "device"
+            or not isinstance(option, dict) or set(option) != {"format", "sha256", "patch_sha256", "data"}
+            or option["format"] != FORMAT or not isinstance(option["data"], str)
+            or len(option["data"]) > MAX_PANEL_BYTES * 4 // 3
+            or not isinstance(option["sha256"], str) or not DIGEST.fullmatch(option["sha256"])
+            or option["sha256"] == row["sha256"]):
+        raise ValueError("联动版与所选设备不符，已停止。")
+    raw = base64.b64decode(option["data"], validate=True)
+    if base64.b64encode(raw).decode("ascii") != option["data"]:
+        raise ValueError("联动版更新内容无效。")
+    linked = dict(row, sha256=option["sha256"], filename=row["id"] + "_LumaSync.bin",
+                  patch=dict(spec, size=len(raw), sha256=option["patch_sha256"]))
+    del linked["lumasync"]
+    verify_patch(linked, raw)
+    return linked, raw
 
 
 def apply(row: dict, data: bytes, base: bytes) -> bytes:

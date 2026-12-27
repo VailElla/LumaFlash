@@ -50,7 +50,8 @@ data class ReleaseTarget(
     val inputVersion: String?,
     val generation: String,
     val mount: String,
-    val catalogMatched: Boolean
+    val catalogMatched: Boolean,
+    val panel: Boolean = false
 ) {
     fun label(): String = listOf(model, mount, inputVersion ?: "版本未登记", generation)
         .filter { it.isNotBlank() }.joinToString(" · ")
@@ -93,6 +94,7 @@ internal class FirmwareArchive private constructor(
     private val checksums = mutableMapOf<String, String>()
     private val targets = mutableMapOf<String, ReleaseTarget>()
     private val patches = mutableMapOf<String, LocalPatch>()
+    private val panels = mutableMapOf<String, PanelVariant>()
     val members: List<String>
 
     init {
@@ -191,6 +193,7 @@ internal class FirmwareArchive private constructor(
             }
             targets[name] = target
             if (spec != null) patches[name] = spec
+            PanelVariant.parse(row, spec)?.let { panels[name] = it }
         }
     }
 
@@ -209,9 +212,15 @@ internal class FirmwareArchive private constructor(
         }
     }
 
-    fun inspect(member: String? = null): FirmwareProbe.FirmwareInfo {
+    fun hasPanel(member: String): Boolean = member in panels
+
+    fun inspect(member: String? = null, panel: Boolean = false): FirmwareProbe.FirmwareInfo {
         val name = requireNotNull(member ?: members.singleOrNull()) { "压缩包中有多个固件，请明确选择目标" }
         require(name in members) { "所选固件不在压缩包中" }
+        if (panel) {
+            val choice = requireNotNull(panels[name]) { "该更新包没有对应的联动试用版。" }
+            throw LocalInputRequired(choice.patch, targets.getValue(name).copy(panel = true), choice.changes, name)
+        }
         val data = readEntry(name, MAX_FIRMWARE_BYTES)
         patches[name]?.let { throw LocalInputRequired(it, targets.getValue(name), data, name) }
         val result = FirmwareProbe.inspect(data, name.substringAfterLast('/'))

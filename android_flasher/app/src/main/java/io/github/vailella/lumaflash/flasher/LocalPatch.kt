@@ -3,6 +3,7 @@ package io.github.vailella.lumaflash.flasher
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Base64
 
 internal const val PATCH_DISTRIBUTION = "local-patches-v1"
 private const val HEADER_SIZE = 76
@@ -76,6 +77,39 @@ internal data class LocalPatch(
         }
         require(count > 0 && FirmwareProbe.sha256Hex(result) == resultDigest) { "合成固件 SHA-256 不符" }
         return result
+    }
+}
+
+/** One opt-in result attached to an existing X3 Pro target, never an additional device. */
+internal class PanelVariant private constructor(val patch: LocalPatch, val changes: ByteArray) {
+    companion object {
+        private val mounts = mapOf("x3pro" to "C", "x3pros" to "S", "x3pron" to "N",
+            "x3prof" to "F", "x3proo" to "O")
+        private val hash = Regex("[a-f0-9]{64}")
+
+        fun parse(row: JSONObject, normal: LocalPatch?): PanelVariant? {
+            if (!row.has("lumasync")) return null
+            val id = row.getString("id")
+            val option = row.getJSONObject("lumasync")
+            val encoded = option.opt("data") as? String
+            val result = option.getString("sha256")
+            val digest = option.getString("patch_sha256")
+            require(normal != null && normal.baseKind == "device" && id in mounts &&
+                row.opt("mount") == mounts[id] && row.opt("generation") == "G3" &&
+                option.length() == 4 && option.opt("format") == "LFP1" &&
+                encoded != null && encoded.length <= 128 * 1024 &&
+                hash.matches(result) && hash.matches(digest) &&
+                result != normal.resultDigest && result != normal.baseDigest) {
+                "联动版与所选设备不符，已停止。"
+            }
+            val raw = Base64.getDecoder().decode(encoded)
+            require(raw.size in (HEADER_SIZE + 9) until normal.resultSize &&
+                Base64.getEncoder().encodeToString(raw) == encoded) { "联动版更新内容无效。" }
+            val spec = normal.copy(size = raw.size, digest = digest,
+                resultName = id + "_LumaSync.bin", resultDigest = result)
+            spec.verify(raw)
+            return PanelVariant(spec, raw)
+        }
     }
 }
 
