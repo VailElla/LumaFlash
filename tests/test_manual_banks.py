@@ -47,7 +47,7 @@ class ManualBanks(unittest.TestCase):
                         }})
                         result = self.act("load_scene", slot=slot)["node"]
                         state = result["groups_state"]
-                        self.assertEqual(result["selected_groups"], list(layout))
+                        self.assertEqual(result["selected_groups"], list("ABCDE" if did in c.DOT_SURVEY else layout))
                         self.assertEqual(state["A"]["power"], f"1/{2**slot}")
                         self.assertEqual(state["B"]["mode"], "OFF")
                         self.assertEqual((state["C"]["mode"], state["C"]["ttl_comp"]), ("TTL", -1))
@@ -55,6 +55,16 @@ class ManualBanks(unittest.TestCase):
                         self.assertIn(f"A90ABC{slot*10:02X}", second.payloads(shot))
                         self.assertEqual(shot["nodes"][1]["power"], f"1/{2**slot}")
                         self.assertEqual(shot["nodes"][2]["flash_count"], 0)
+                    if did in c.DOT_SURVEY:
+                        cfg("master", {"selected_groups": list(layout)})
+                        with self.assertRaises(SimError):
+                            self.act("load_scene", slot=1)
+                        cfg("master", {"groups_state": {"9": {"mode": "M", "power": "1/2"}}})
+                        self.act("save_scene", slot=1)
+                        cfg("master", {"groups_state": {"9": {"mode": "OFF"}}})
+                        restored = self.act("load_scene", slot=1)["node"]
+                        self.assertEqual(restored["groups_state"]["9"]["mode"], "M")
+                        self.assertEqual(restored["selected_groups"], list(layout))
                     self.act("reset")
                     cfg("master", {"wireless_mode": "TX", "mode": "M"})
                     with self.assertRaises(SimError):

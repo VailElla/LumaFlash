@@ -157,14 +157,14 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
                 "desc": desc,
             })
         patched = bytes(buf)
-        assert len(patched) == len(data)
+        assert len(patched) == DEVICE["out_size"]
     return patched, log
 
 
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     norm = common.normalize_options(DEVICE, options)
-    if len(patched) != SPEC.image_size:
-        return [(False, f"XPro-P 镜像长度 {len(patched)} != {SPEC.image_size}")]
+    if len(patched) != DEVICE["out_size"]:
+        return [(False, f"XPro-P 镜像长度 {len(patched)} != {DEVICE['out_size']}")]
     if options is None or "native_ttl" not in options:
         norm["native_ttl"] = native_ttl_mod.detect_native_ttl("xprop", patched)
     nttl_on = bool(norm.get("native_ttl", True))
@@ -181,6 +181,8 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
 
     # Preserve inferred settings when verification has no build request.
     if options is None:
+        from families import xpro_pages
+        norm["led_mgr"] = xpro_pages.enabled(SPEC.xpro_cfn_chr_fn, base_bytes)
         norm.update(_fam._detect_options(SPEC, base_bytes, key) or {})
     results = _fam.verify(SPEC, base_bytes, key, options=norm)
     if nttl_on:

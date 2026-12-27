@@ -28,14 +28,14 @@ PRO = {
 
 
 class SavedPro(Remote):
-    def __init__(self, did, data=None):
-        super().__init__(did)
+    def __init__(self, did, data=None, *, bus=None, **options):
+        super().__init__(did, **options)
         self.tick, read, write, timer = PRO[did]
         self.timer = R + timer
         self.writes = []
         spec = load(did).SPEC
-        self.hook(spec.write_reg, self.skip)
-        self.hook(spec.strobe if self.is_p else spec.write_cmd, self.skip)
+        self.hook(spec.write_reg, bus.reg if bus else self.skip)
+        self.hook(spec.strobe if self.is_p else spec.write_cmd, bus.strobe if bus else self.skip)
         if self.is_p:
             self.base, self.size = F + 0x1E000, 16 * 120
             self.hook(0x7DF0, self.skip)

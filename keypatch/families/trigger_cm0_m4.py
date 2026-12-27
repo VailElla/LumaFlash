@@ -623,6 +623,9 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     elif spec.xpro_kind == "xpro2":
         from . import xpro2_panel
         d["out_size"] = xpro2_panel.size(spec)
+    elif spec.device_id == "xprop":
+        from . import xpro_pages
+        d["out_size"] = spec.image_size + xpro_pages.size(spec.device_id)
     if spec.xpro_cc_init_fn or spec.x2t_enabled:
         opts_list = [antireplay.ANTI_REPLAY_OPTION, _TX_ID_ENUM_OPTION]
         if _supports_custom_power(spec):
@@ -632,7 +635,7 @@ def make_device_dict(spec: TriggerSpec) -> dict:
             opts_list.append(trigger_native_ttl.make_native_ttl_option(spec.device_id))
         if spec.device_id in trigger_usb_hid.SUPPORTED_DEVICE_IDS:
             opts_list.append(trigger_usb_hid.make_usb_trigger_option(spec.device_id))
-        if spec.x2t_enabled or spec.xpro_kind == "xpro2":
+        if spec.x2t_enabled or spec.xpro_kind == "xpro2" or spec.device_id == "xprop":
             from . import lighting
             opts_list.append(lighting.option("control", "program"))
         d["options"] = opts_list
@@ -5380,6 +5383,9 @@ def apply(
     elif spec.xpro_kind == "xpro2":
         from . import xpro2_panel
         payload.extend(b"\xff" * (xpro2_panel.size(spec) - len(payload)))
+    elif spec.device_id == "xprop":
+        from . import xpro_pages
+        payload.extend(b"\xff" * xpro_pages.size(spec.device_id))
 
     patches = _compute_patches(spec, key, options)
     if spec.device_id=="xprop":

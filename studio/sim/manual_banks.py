@@ -8,6 +8,8 @@ ACTIONS = ("save_scene", "load_scene")
 
 
 def layout(node):
+    if node.device_id in c.DOT_SURVEY and set(node.selected_groups) <= set("ABCDE"):
+        return "ABCDE"
     if node.device_id == "it32_wz":
         rule = shooting.limits(node)
         if rule:
@@ -66,7 +68,7 @@ def check_mixed(node, rows):
     low, high = node.group_bounds
     if node.device_id != "it32_wz":
         low, high = max(low, -10), min(high, 90)
-    for mode, value in rows.values():
+    for group, (mode, value) in rows.items():
         if mode == "OFF" and value is None:
             continue
         if mode == "M" and type(value) is int and low <= value <= high:
@@ -74,7 +76,9 @@ def check_mixed(node, rows):
                 raise ValueError("该预设的手动功率只接受常规三分之一档")
             continue
         if mode == "TTL" and type(value) in (float, int) and shooting.compensation(value) == value:
-            if node.device_id in c.X1T | {"it32_wz"} and round(round(value * 3) / 3, 1) != value:
+            if node.device_id in c.DOT_SURVEY and group not in "ABCDE":
+                raise ValueError("该预设只支持 A 至 E 的 TTL 组")
+            if node.device_id in c.SHORT_SURVEY | {"it32_wz"} and round(round(value * 3) / 3, 1) != value:
                 raise ValueError("该预设的 TTL 补偿只接受三分之一档")
             continue
         raise ValueError("预设超出可用功率或曝光补偿范围")

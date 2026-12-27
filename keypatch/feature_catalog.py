@@ -59,7 +59,8 @@ BUTTON_MODULE = X2T | XPRO_II
 BATTERY_BARS = BUTTON_MODULE | XPRO
 BLUETOOTH = X3_PRO | BUTTON_MODULE
 NUMERIC_X1T = _ids("x1tc x1tn x1ts")
-SHORT_SURVEY = _ids("x1tf x1to") | NUMERIC_X1T
+DOT_SURVEY = XPRO - {"xproc"}
+SHORT_SURVEY = X1T | DOT_SURVEY
 CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE | SHORT_SURVEY
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
@@ -122,7 +123,7 @@ MANUAL_BANKS = {
 MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
 MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
 MIXED_BANKS.update(dict.fromkeys(SHORT_SURVEY, "ABCDEF"))
-MIXED_BANKS.update(dict.fromkeys(NUMERIC_X1T, "ABCDEF0123456789"))
+MIXED_BANKS.update(dict.fromkeys(NUMERIC_X1T | DOT_SURVEY, "ABCDEF0123456789"))
 SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),
@@ -563,8 +564,10 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
                 + ("，须关闭本灯并使用独立分组" if did in AVR and did.endswith("c") else "")
             )
         elif did in MIXED_BANKS:
-            groups = "A–F、0–9" if did in NUMERIC_X1T else f"A–{MIXED_BANKS[did][-1]}"
-            if did in NUMERIC_X1T:
+            groups = "A–F、0–9" if did in NUMERIC_X1T | DOT_SURVEY else f"A–{MIXED_BANKS[did][-1]}"
+            if did in DOT_SURVEY:
+                controls = "在 C.Fn 用 BANK 选槽、KEEP 保存、LOAD 读取。须在相同组数下读取，仅 A–E 支持 TTL。"
+            elif did in NUMERIC_X1T:
                 controls = "在 C.Fn 扫描前的三页选槽、保存与读取。不含多重闪光与超频。"
             elif did in X1T:
                 controls = "在 C.Fn 的 bA 选槽，bS 保存，bL 读取。不含多重闪光与超频。"

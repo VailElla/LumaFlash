@@ -21,21 +21,22 @@ from devices import load
 
 
 @lru_cache(maxsize=24)
-def build(did, linear=True):
+def build(did, linear=True, led=False):
     m = load(did)
     source = _original(did)
-    output = m.apply(source, 0x6523, options={"native_ttl": linear})[0]
-    if len(source) != len(output):
-        raise AssertionError("container size changed")
+    options = {"native_ttl": linear, **({"led_mgr": True} if led else {})}
+    output = m.apply(source, 0x6523, options=options)[0]
+    if len(output) != len(source) + panel.pages.size(did) or len(output) != m.DEVICE.get("out_size", len(source)):
+        raise AssertionError("unexpected XPro output size")
     if did == "xprop":
         return source, output
     return unpack_dfu(source)["payload"], unpack_dfu(output)["payload"]
 
 
 class Bench(_Panel):
-    def __init__(self, did, linear=True, stock=False):
+    def __init__(self, did, linear=True, stock=False, led=False):
         self.d = did
-        self.raw, image = build(did, linear)
+        self.raw, image = build(did, linear, led)
         super().__init__(did, self.raw if stock else image)
         self.cfg = panel.MODELS[did]
         self.model = native._MODEL_SPECS[did]
@@ -201,7 +202,7 @@ class XProControls(unittest.TestCase):
             with self.subTest(device=d, compiled=compiled):
                 p = Bench(d, compiled)
                 items = (1, 2, 4, 8) if compiled else (2, 4, 8)
-                last = p.first + len(items) - 1
+                last = p.first + len(items) - 1 + (9 if d in panel.pages.BOARDS else 0)
                 self.assertEqual(p.key(0, 0, 0), last)
                 self.assertEqual(p.key(last, 0, 1), 0)
                 self.assertEqual(p.key(p.first - 1, 0, 1), p.first)

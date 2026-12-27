@@ -1546,7 +1546,9 @@ def apply_model(spec: ModelSpec, data: bytes, key: int,
     if hashlib.sha256(info["payload"]).hexdigest() != spec.payload_sha256:
         raise ValueError("DfuSe payload sha256 与声明不符")
 
-    payload = bytearray(info["payload"])
+    from . import panel_image, xpro_pages
+    extra = xpro_pages.size(spec.device["id"])
+    payload = bytearray(info["payload"]) + b"\xff" * extra
 
     # 可选静态校验 C.Fn 最大值表（防止同型号不同版本）
     if spec.cfn_max_table_addr is not None and spec.cfn_max_table is not None:
@@ -1581,8 +1583,9 @@ def apply_model(spec: ModelSpec, data: bytes, key: int,
             "desc": desc,
         })
 
-    patched_dfu = dfuse.repack_dfu(data, bytes(payload))
-    assert len(patched_dfu) == len(data), "DfuSe 原位重封不应改变文件长度"
+    repack = panel_image.resize if extra else dfuse.repack_dfu
+    patched_dfu = repack(data, bytes(payload))
+    assert len(patched_dfu) == len(data) + extra, "DfuSe 程序区长度不符"
     new_info = dfuse.unpack_dfu(patched_dfu, verify_crc=True)
     log.append({
         "addr": len(patched_dfu) - 4,
@@ -1827,11 +1830,14 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
     results: list[tuple[bool, str]] = []
 
     # 1) 文件总长与 ST DfuSe v1.1a 完整性 + CRC32
+    from . import panel_image, xpro_pages
+    extra = xpro_pages.size(spec.device["id"])
+    expected = spec.dfu_size + extra
     results.append((
-        len(patched) == spec.dfu_size,
-        "DfuSe 文件长度 %d B（应为 %d B，原位重封）" % (len(patched), spec.dfu_size),
+        len(patched) == expected,
+        "DfuSe 文件长度 %d B（应为 %d B）" % (len(patched), expected),
     ))
-    if len(patched) != spec.dfu_size:
+    if len(patched) != expected:
         return results
 
     try:
@@ -1840,7 +1846,7 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
             dfuse.is_dfuse(patched, check_crc=True)
             and info["crc_ok"]
             and info["base_addr"] == BASE
-            and info["payload_size"] == spec.payload_size
+            and info["payload_size"] == spec.payload_size + extra
         )
         results.append((
             dfu_ok,
@@ -1890,9 +1896,10 @@ def verify_model(spec: ModelSpec, patched: bytes, key: int,
     for va, before, _after, _desc in regions:
         off = va - BASE
         restored_pay[off:off + len(before)] = before
-    restored_pay_bytes = bytes(restored_pay)
+    restored_pay_bytes = bytes(restored_pay[:spec.payload_size])
     pay_sha_ok = hashlib.sha256(restored_pay_bytes).hexdigest() == spec.payload_sha256
-    restored_dfu = dfuse.repack_dfu(patched, restored_pay_bytes)
+    restore = panel_image.resize if extra else dfuse.repack_dfu
+    restored_dfu = restore(patched, restored_pay_bytes)
     dfu_sha_ok = hashlib.sha256(restored_dfu).hexdigest() == spec.device["sha256"]
     diff_cnt = sum(1 for a, b in zip(payload, restored_pay_bytes) if a != b)
     results.append((
