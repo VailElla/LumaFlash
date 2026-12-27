@@ -179,7 +179,7 @@ class Pages(unittest.TestCase):
             b = Dial(d, True)
             b.turn(2)
             for addr, value in (
-                (b.open, 0), (b.edit, 0), (b.role, 2), (b.mode, 2), (b.cooldown, 2),
+                (b.open, 0), (b.edit, 0), (b.role, 2), (b.mode, 2), (b.mode, 17), (b.cooldown, 2),
                 (b.busy, 1), (b.spec["busy_ram"], 1), (b.ext["nttl_ttl_ram"] - 1, 8),
                 (b.spec["settings_base"] + 5, 4), (b.spec["settings_base"] + 6, 7),
             ):

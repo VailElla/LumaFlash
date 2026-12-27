@@ -134,7 +134,7 @@ python keypatch/verify_ad200proii_cct.py -v
 - 79 款灯体先用可变的手动功率确认接收入口，再检查造型灯属性和补偿。D1 观察到 53 个亮度档位目标，其中 49 个有 D3 开关，9 个可用 D6 选择模式。P2400 另核对双口，细节见[灯光回放](LIGHTING.md)。无变化的结论仅限测试所比较的内存窗口。
 - 22 款引闪器在虚拟 USB 端点接收命令。X2T 和 XPro II 取无线函数入口参数，普通 X3 进一步运行发射代码，交给 AD200 Pro II 接收中断检查试闪补发、未就绪和输出门控。iT32 和 WZ 另运行至 WFI，模拟唤醒输入，检查恢复后的首条 A 组报文及接收档位。
 
-- V860II-N G3 的单触点检查见 `verify_g3_shoe.py`。两种低档构建、本机发光、仅远端和两者同时启用共 1,536 组状态，测光阶段不得触发。两种构建的 G3 负载均为 81,920 字节，按 1,024 字节分为 80 块。`verify_g3_panel.py` 在本地检查内容、填充和设置区边界。
+- V860II-N G3 的单触点检查见 `verify_g3_shoe.py`。两种低档构建、本机发光、仅远端和两者同时启用共 1,536 组状态，测光阶段不得触发。新增拨轮页后各构建的 G3 负载均为 85,984 字节，按 1,024 字节分为 84 块。`verify_g3_panel.py` 在本地检查内容、填充和设置区边界，`verify_g3_pages.py` 检查预设恢复和接收端门控。
 - 机位、光控和测光分组分别见 `verify_transmitter_number.py`、`verify_radio_settings.py`、`verify_settings.py` 及[分组限制](TTL-GROUPS.md)。地址能收到报文与面板上可以选择该地址是两项检查。
 - 本机测光计算见 `verify_local_shutter.py`，触控与 Gr 选组见 `verify_touch_power.py`、`verify_v100_slider.py` 和两个 `tests/check_*gr_pages.py`。X5 对接、补偿回显和 iT32R 唤醒见 `verify_x5_chain.py`、`verify_fec.py`、`verify_it32r_radio.py`。
 - X3 和 X3 Pro 的面板、扫描、信息页、灯光编程和预设存储按各自的 `verify_x3*.py` 专项计证。独立灯具与造型灯的区别见[灯光说明](LIGHTING.md)。

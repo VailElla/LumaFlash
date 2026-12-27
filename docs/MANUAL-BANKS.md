@@ -11,9 +11,11 @@
 
 预设在关机后保留。恢复出厂设置清除预设。旧版保存的当前设置不自动生成预设。常亮灯步骤只保留在运行内存中，操作见[独立常亮灯管理与闪光灯造型灯](LIGHTING.md)。
 
-## V1、V1 Pro、V860 III
+## V1、V1 Pro、V860 III、V860II-N G3
 
 16 款点阵屏灯具在 C.Fn 的 CENTER 和 HEAD 后面使用同样的 BANK、KEEP、LOAD 三行。构建时启用独立常亮灯管理，预设页位于 RUN 之后。选择无线手动主控，C 口记录 A–D，其余接口记录 A–C。本灯和频闪设置不随预设切换。KEEP 显示 WAIT 时请等待前台写入。出现 CHK 时请检查角色、当前手动组、可用功率范围和记录。LOAD 不触发快门，按需选 ALL 刷新远端。双键 CLEAR 清空全部三套预设。
+
+V860II-N G3 在 PIN、HEAD 和可选的 LED 页后使用 BANK、KEEP、LOAD。BUSY 表示待写入。各槽记录 A–C 的开关和手动档，LOW 关闭时不套用低于 1/128 的记录。恢复后继续使用设备的整档与微调显示。
 
 本版在应用尾部追加控制页，仍在设置区 `0x0801F000` 之前。沿用每页 20 条、每条间隔 100 字节的设置记录。已有的 72 字节保持布局，偏移 72–91 存放三套手动组、校验值和反码，最后写入版本与机型标记。旧记录、末尾不全或校验不符时保留可用的当前设置，忽略预设。设置页沿用设备原有的擦写过程，擦除后掉电仍可能丢失当前设置和全部预设。
 
@@ -31,6 +33,7 @@ python keypatch/verify_dial_paths.py
 python keypatch/verify_dial_banks.py
 python devices/shared/m0_dial/rebuild.py
 python keypatch/verify_speedlite_pages.py
+python keypatch/verify_g3_pages.py
 python tests/test_manual_banks.py
 python keypatch/verify_manual_banks.py
 ```

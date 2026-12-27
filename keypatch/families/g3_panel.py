@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import struct
 
 import common
 
 from families import cm0_flash as family
 from families import g3_panel_code as asm
+from families import m0_g3_dial_code as dial
 
 F = 0x08000000
 RAM = 0x200000F0
 LIMIT = 0x0801F000  # First settings bank. Firmware and records never share a page.
-SIZE = ((len(asm.CODE) + 8 + 31) // 32) * 32
+SIZE = ((len(asm.CODE) + len(dial.CODE) + 8 + 31) // 32) * 32
+PROGRAM = 16
+WORK = 0x20001700
 # Check the output of the preceding patch, not just the input. The last
 # two calls only exist in a build with extended manual steps.
 HOOKS = {
@@ -31,11 +35,16 @@ HOOKS = {
     "receive": (0xF36E, "f7f7d7fa"),
     "dim": (0x5272, "09f0d8ff"),
     "bright": (0xBE32, "03f006fa"),
+    "foreground": (0xD3DE, "02f065ff"),
+    "changed": (0xD3FC, "06f0b4fa"),
+    "read_slot": (0xE8F2, "faf71df8"),
+    "finish_slot": (0x89C8, "01f0daf9"),
+    "factory": (0xCB46, "f6f763fa"),
 }
 
 
 def flags(opts):
-    return (4 if opts["unlock_1024"] else 0) | (
+    return (PROGRAM if opts.get("led_mgr") else 0) | (4 if opts["unlock_1024"] else 0) | (
         8 + int(opts["tx_id"]) if opts["anti_replay"] else 0
     )
 
@@ -45,7 +54,31 @@ def detect(mask):
         "unlock_1024": bool(mask & 4),
         "anti_replay": bool(mask & 8),
         "tx_id": str(mask & 3),
+        "led_mgr": bool(mask & PROGRAM),
     }
+
+
+def dial_image(start, mask):
+    """G3 uses six ticks per stop, a separate M enable and bottom-up glyphs."""
+    if hashlib.sha256(dial.CODE).hexdigest() != dial.SHA256:
+        raise ValueError("G3 dial module differs from the checked build")
+    code = bytearray(dial.CODE)
+    labels = dial.OFFSETS
+    for label in ("inc", "dec", "menu", "clear"):
+        old = "render" if label == "menu" else label
+        struct.pack_into("<I", code, labels["old_" + label], start + asm.OFFSETS[old] + 1)
+    # Role, camera, contact, radio and flash-service guards mirror the
+    # native control paths. Group rows begin one byte past the local head.
+    r = 0x20000000
+    fields = (
+        WORK, r+0x42E, r+0x42F, r+0x430, r+0x431, r+0x1030, RAM, r+0x476,
+        r+0x402, r+0x40E, r+0x446, 0, r+0x497, r+0x47A, r+0x46C, r+0x455, r+0x4D1,
+        r+0x4FB, r+0x7E4, r+0xF64, r+0x39C, F+0x64C5, F+0xE5B1, F+0x102AD,
+        F+0x13969, F+0x8931, F+0x3011, F+0x9D95, F+0x9D81,
+        0x4C46D3DC, 14 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
+    )
+    struct.pack_into("<31I4B", code, labels["profile"], *fields)
+    return bytes(code)
 
 
 def ops(start, mask):
@@ -54,14 +87,20 @@ def ops(start, mask):
         if name in ("dim", "bright") and not low:
             continue
         addr = F + offset
-        yield addr, bytes.fromhex(old), family.t_bl(addr, start + asm.OFFSETS[name])
+        label = "menu" if name == "render" else name
+        dest = (start + len(asm.CODE) + dial.OFFSETS[label] if label in dial.OFFSETS
+                else start + asm.OFFSETS[name])
+        yield addr, bytes.fromhex(old), family.t_bl(addr, dest)
     for addr in (0x5196, 0xBD68):
-        yield F + addr, b"\x0a", bytes((14 if low else 13,))
+        yield F + addr, b"\x0a", bytes(((14 if low else 13) + (15 if mask & PROGRAM else 7),))
 
 
 def install(spec, data, mask, report=None):
     start = spec.base + spec.image_size
-    if len(data) != spec.image_size or start != 0x08016B60 or start + SIZE > LIMIT:
+    if (len(data) != spec.image_size or start != 0x08016B60
+            or start + SIZE > LIMIT or mask & ~31 or int.from_bytes(data[:4], "little") > WORK
+            or any(WORK <= v < WORK + 80 or start < v < start + SIZE
+                   for (v,) in struct.iter_unpack("<I", data))):
         raise ValueError("G3 panel outside the application area")
     out = bytearray(data)
     for addr, old, new in ops(start, mask):
@@ -81,6 +120,7 @@ def install(spec, data, mask, report=None):
             )
     code = bytearray(asm.CODE)
     code[asm.OFFSETS["compiled"]] = 11 | (mask & 4)
+    code.extend(dial_image(start, mask))
     out.extend(code.ljust(SIZE - 8, b"\xff"))
     out.extend(struct.pack("<6sBB", b"PG3V02", mask, mask ^ 255))
     if report is not None:

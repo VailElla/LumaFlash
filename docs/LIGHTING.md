@@ -7,7 +7,7 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 | 闪光灯自带的造型灯 | 保留机型支持的开关、亮度、跟随、联动及调色 | 不变 |
 | X2T、XPro II | C.Fn 的 HEAD 页 | 增加 LED 页和四步播放 |
 | TT685、V860 II 的 G1 版与 AD360 II | C.Fn 的 HEAD 页含单组变焦 | 增加 LED 页和四步播放 |
-| V1、V1 Pro 和 V860 III | 无线手动主控下使用 HEAD 页和单组变焦 | 增加 LED 页和四步播放 |
+| V1、V1 Pro、V860 III 和 V860II-N G3 | 无线手动主控下使用 HEAD 页和单组变焦 | 增加 LED 页和四步播放 |
 | V480、V1mid N、V100、iT30 Pro | 保留原有分组操作 | 增加单项灯具调节与四步播放 |
 | 普通 X3 的独立灯具页 | 不安装额外页面及联动 | 开放分组控制、亮度、色温和联动。带有编程模块的版本同时安装时间轴 |
 | X3 Pro 的独立灯具 | 保留设备原有功能，不安装独立灯具增强引擎 | 启用独立灯具菜单、联动、调色、机内编程及受支持的控制命令 |
@@ -36,7 +36,7 @@ Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使
 
 ## 灯具的 C.Fn 拨轮
 
-选择无线手动主控，进入 C.Fn，用 SET 编辑。G1 在 PIN 后进入 HEAD，C 口支持 A–E，其他接口支持 A–C。V1、V1 Pro 和 V860 III 在 CENTER 后进入 HEAD，C 口支持 A–D，其他接口支持 A–C。
+选择无线手动主控，进入 C.Fn，用 SET 编辑。G1 在 PIN 后进入 HEAD，C 口支持 A–E，其他接口支持 A–C。V1、V1 Pro 和 V860 III 在 CENTER 后进入 HEAD，C 口支持 A–D，其他接口支持 A–C。V860II-N G3 在 PIN 后进入 HEAD，支持 A–C。
 
 HEAD 选远端组，MODE 选 LAMP 开关、DIM 亮度、CCT 色温或 ZOOM 焦距。通过 VAL 设置数值，在 SEND 顺时针转动一次才发出请求。手动亮度 10–100，色温 2800–6500 K，变焦含 AUTO 和 24–200 mm 九个档位。AUTO 发送值 0。此页逐次指定组，保留相机焦距。组内接收设备是否有变焦机构或可调光源需单独核实。
 

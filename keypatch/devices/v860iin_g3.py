@@ -38,7 +38,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import antireplay  # noqa: E402
-from families import cm0_flash, g3_panel, hss_g3, legacy_direct, shoot_g3  # noqa: E402
+from families import cm0_flash, g3_panel, hss_g3, legacy_direct, lighting, shoot_g3  # noqa: E402
 
 DEVICE = {
     "id": "v860iin_g3",
@@ -72,6 +72,7 @@ DEVICE = {
     },
     "options": [
         antireplay.ANTI_REPLAY_OPTION,
+        lighting.option("control", "program"),
         {
             "id": "unlock_1024",
             "type": "bool",

@@ -720,7 +720,7 @@ class Workflows(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(LEDGER.read_text(encoding="utf-8"), inventory())
 
-    def test_g3_panel_stays_within_eighty_blocks_without_local_images(self):
+    def test_g3_panel_write_extent_without_local_images(self):
         # A small change in the contact ISR can move the padded output
         # into another erase/write block. Catch it in source-only CI.
         import hashlib
@@ -732,9 +732,16 @@ class Workflows(unittest.TestCase):
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), g3_panel.asm.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.asm.CODE).hexdigest(), g3_panel.asm.SHA256)
         self.assertEqual(80736 + g3_panel.SIZE, info["out_size"])
-        self.assertEqual(info["out_size"], 80 * G3_BLOCK_SIZE)
-        self.assertEqual(info["base"] + info["out_size"], 0x08017000)
-        self.assertLessEqual(0x08017000, g3_panel.LIMIT)
+        folder = ROOT / "devices/shared/m0_dial"
+        src = b"".join((folder / f).read_bytes() for f in (
+            "entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h"))
+        self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
+        self.assertEqual(info["out_size"], 85984)
+        extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
+        self.assertEqual(extent, 84 * G3_BLOCK_SIZE)
+        self.assertEqual(info["base"] + extent, 0x08018000)
+        self.assertLessEqual(info["base"] + extent, g3_panel.LIMIT)
 
 
 LEDGER = ROOT / "docs" / "model-workflows.csv"

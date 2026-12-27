@@ -15,7 +15,7 @@ STEPS = ("store_light_step", "clear_light_step", "run_lights", "step_lights", "s
 def head_available(node):
     return (node.device_id in catalog.HEAD_EDITOR and node.wireless_mode == "TX"
             and (node.device_id not in catalog.AVR or node.mode != "MULTI")
-            and (node.device_id not in catalog.DOT or node.mode == "M")
+            and (node.device_id not in catalog.MANUAL_DIAL or node.mode == "M")
             and node.firmware_mode == "patched")
 
 

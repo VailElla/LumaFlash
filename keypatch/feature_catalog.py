@@ -111,9 +111,10 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
+MANUAL_DIAL = DOT | {"v860iin_g3"}
 MANUAL_BANKS = {
     **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
-    **{did: "ABCD" if did.endswith("c") else "ABC" for did in DOT},
+    **{did: "ABCD" if did.endswith("c") else "ABC" for did in MANUAL_DIAL},
 }
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100, 4), **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
@@ -171,7 +172,7 @@ MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
 MENU_ZOOM = dict(MANUAL_BANKS)
-HEAD_EDITOR = BUTTON_MODULE | AVR | DOT
+HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 

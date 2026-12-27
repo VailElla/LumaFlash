@@ -1,4 +1,4 @@
-/* The 168 x 96 dial boards store their settings in 20 records at
+/* The 168 x 96 and 160 x 96 boards store their settings in 20 records at
  * 100-byte intervals. Keep the original 72 bytes and their boot loader
  * intact. An optional 20-byte trailer carries three manual layouts. */
 typedef unsigned char u8;
@@ -45,15 +45,27 @@ static void reset(const struct Board *b) {
     for (u8 i = 0; i < sizeof(s->banks); ++i) ((Bytes)&s->banks)[i] = 255;
 }
 static u8 count(const struct Board *b) { return b->options & DM_PROGRAM ? 12 : 4; }
-static u8 width(const struct Board *b) { return b->options & 15; }
+#ifdef V860_G3
+#define width(b) 3
+#define start(b) 0
+#define use_enable(b) 1
+#else
+#define width(b) ((b)->options & 15)
+#define start(b) ((b)->start)
+#define use_enable(b) start(b)
+#endif
 static u8 ready(const struct Board *b) {
-    return *b->menu == 1 && *b->editing == 1 && *b->role == 3 && (*b->mode & 3) == 1
+    return *b->menu == 1 && *b->editing == 1 && *b->role == 3 && (*b->mode & 0x13) == 1
         && !*b->busy && !*b->irq && !*b->hold && !*b->shot && !*b->guard;
 }
 static u8 legal(const struct Board *b, u8 level) {
+#ifdef V860_G3
+    return !(level & 1) && level <= ((*b->flags & b->flags_mask & 4) ? 60 : 42);
+#else
     if (level > ((*b->flags & b->flags_mask & 4) ? b->low : 80)) return 0;
     while (level >= 10) level -= 10;
     return level == 0 || level == 3 || level == 7;
+#endif
 }
 
 static u32 checksum(volatile const struct Banks *p) {
@@ -82,6 +94,18 @@ void read_slot(u32 address) {
         for (u8 i = 0; i < sizeof(*src); ++i)
             ((Bytes)&b->s->banks)[i] = ((volatile const u8 *)src)[i];
 }
+#ifdef V860_G3
+void wipe(void) {
+    const struct Board *b = binding();
+    reset(b);
+    b->s->dirty = 1;
+    *b->pending = 1;
+}
+void factory(void) {
+    wipe();
+    binding()->reset();
+}
+#else
 void factory(void) {
     const struct Board *b = binding();
     reset(b);
@@ -90,6 +114,7 @@ void factory(void) {
     b->s->dirty = 1;
     *b->pending = 1;
 }
+#endif
 u32 changed(void) {
     const struct Board *b = binding();
     return b->changed() | b->s->dirty;
@@ -129,19 +154,23 @@ u32 finish_slot(void) {
 
 static u8 bank(const struct Board *b, u8 key) {
     volatile struct State *s = b->s;
+#ifdef V860_G3
+    if (s->slot >= 3 || (s->dirty && key != KEEP) || !ready(b)) return key | ERR;
+#else
     if (s->slot >= 3 || (s->dirty && key != KEEP) || *b->over || !ready(b)) return key | ERR;
+#endif
     Bytes dst = s->banks.row[s->slot];
     u8 fresh[4], active = 0, lit = 0, different = 0;
     for (u8 j = 0; j < 4; ++j) {
-        u8 i = j + b->start;
+        u8 i = j + start(b);
         fresh[j] = 255;
         if (j < width(b)) {
             u8 mode = b->mode[i+1], on = b->on[i];
             /* C uses the mode itself for OFF. Its on[] array belongs
              * to Multi and must survive an ordinary manual recall.
              * Other mounts can leave stale TTL values in inactive rows. */
-            if ((b->start && on > 1) || mode > 2) return key | ERR;
-            if (b->start ? on : mode != 2) {
+            if ((use_enable(b) && on > 1) || mode > 2) return key | ERR;
+            if (use_enable(b) ? on : mode != 2) {
                 if (mode != 1 || !legal(b, b->level[i])) return key | ERR;
                 fresh[j] = b->level[i];
                 active = 1;
@@ -169,9 +198,18 @@ static u8 bank(const struct Board *b, u8 key) {
     u8 ok = ready(b);
     if (ok) {
         for (u8 j = 0; j < width(b); ++j) {
-            u8 i = j + b->start, n = dst[j];
-            if (n != 255) b->level[i] = n;
-            if (b->start) b->on[i] = n != 255;
+            u8 i = j + start(b), n = dst[j];
+            if (n != 255) {
+                b->level[i] = n;
+#ifdef V860_G3
+                /* Keep the base-stop selector consistent with the native
+                 * 6-tick full stops and the existing 42-tick LOW display. */
+                u8 base = 0;
+                while (base < 42 && base + 2 <= n) base += 6;
+                b->level[i+4] = base;
+#endif
+            }
+            if (use_enable(b)) b->on[i] = n != 255;
             b->mode[i+1] = n == 255 ? 2 : 1;
             b->cache[j] = 253;
         }
@@ -202,7 +240,11 @@ static void show_field(const struct Board *b, u8 row) {
     label(v,'1'+s->slot,0,0,0);
     if (!key || (s->feedback & 3) != key) return;
     if (s->feedback & ERR) label(v,'C','H','K',0);
+#ifdef V860_G3
+    else if (s->feedback & WAITING) label(v,'B','U','S','Y');
+#else
     else if (s->feedback & WAITING) label(v,'W','A','I','T');
+#endif
     else label(v,'O','K',0,0);
 }
 static void text(const struct Board *b, u8 line, u8 x, Bytes word) {
@@ -211,23 +253,34 @@ static void text(const struct Board *b, u8 line, u8 x, Bytes word) {
         if (ch >= '0' && ch <= '9') ch -= '0';
         else if (ch >= 'A' && ch <= 'Z') ch = ch == 'W' ? 121 : ch - 55;
         else continue;
+#ifdef V860_G3
+        b->draw(line, x-7*i, ch, 0);
+#else
         b->draw(line, x+8*i, ch, 1);
+#endif
     }
 }
 static void render(const struct Board *b, u8 row) {
     volatile struct DialMenu *s = &b->s->dial;
-    u8 line = 2;
     for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < count(b) + 3; ++i) {
         show_field(b, i);
+#ifdef V860_G3
+        u8 line = 9 - 2*(i & 3);
+        text(b, line, 138, s->name);
+        text(b, line, 61, s->value);
+#else
+        u8 line = 2 + 2*(i & 3);
         text(b, line, 7, s->name);
         text(b, line, 93, s->value);
-        line += 2;
+#endif
     }
+#ifndef V860_G3
     Bytes p = b->fb + (2 + 2*(row & 3))*168 + (*b->editing ? 86 : 2);
     for (u8 i = 0; i < 78; ++i) {
         p[i] ^= 255;
         p[i+168] ^= 255;
     }
+#endif
 }
 u32 dial_entry(u32 action) {
     const struct Board *b = binding();
@@ -242,7 +295,11 @@ u32 dial_entry(u32 action) {
     if (s->dial.tag != 0xb7) reset(b);
     if (action == DM_VIEW) {
         render(b, row);
+#ifdef V860_G3
+        return 1 + (row & 3);
+#else
         return 1;
+#endif
     }
     if (!ready(b)) {
         dm_stop(&s->dial);
@@ -280,6 +337,6 @@ void foreground(void) {
         if (row > count(b)) s->feedback = bank(b, row - count(b));
     } else if (dm_event(&s->dial, row, DM_POLL, b->options)) {
         volatile struct LampCue *p = &s->dial.packet;
-        b->send(p->group - 10 + b->start, p->key, p->value);
+        b->send(p->group - 10 + start(b), p->key, p->value);
     }
 }

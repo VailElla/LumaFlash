@@ -1,6 +1,6 @@
 /* V860II-N V2.0 (G3 only). The packer pins every displaced call.
  * The first new instruction follows the fixed 80,736-byte application.
- * Use direct calls for returning routines to keep the 80-block layout. */
+ * Keep the shared dial module immediately after these routines. */
 .equ panel_start, 0x08016b60
 .syntax unified
 .cpu cortex-m0

@@ -7,14 +7,15 @@ import textwrap
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUTPUT = HERE.parents[2] / "keypatch/families/m0_dial_code.py"
+FAMILY = HERE.parents[2] / "keypatch/families"
 SOURCES = ("entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h")
 
 
-def link(folder, base):
+def link(folder, base, g3):
     elf, binary = folder / "dial.elf", folder / "dial.bin"
     subprocess.run([
-        "arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-Os", "-nostdlib", "-ffreestanding",
+        "arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-nostdlib", "-ffreestanding",
+        *(["-Oz", "-DV860_G3", "-fno-tree-forwprop", "-fno-tree-loop-optimize"] if g3 else ["-Os"]),
         "-fno-jump-tables", "-fno-tree-switch-conversion", "-Wall", "-Wextra", "-Werror",
         f"-Wl,-Ttext={base:#x},-e,inc,--build-id=none",
         HERE / "entry.S", HERE / "dial.c", "-o", elf,
@@ -29,9 +30,9 @@ def link(folder, base):
     return code + b"\xff" * (-len(code) % 4), labels
 
 
-def build(folder):
-    code, labels = link(folder, 0)
-    if (code, labels) != link(folder, 0x080187e0):
+def build(folder, g3):
+    code, labels = link(folder, 0, g3)
+    if (code, labels) != link(folder, 0x080187e0, g3):
         raise ValueError("Dial code depends on the link address")
     source = b"".join((HERE / name).read_bytes() for name in SOURCES)
     return "\n".join([
@@ -51,10 +52,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        generated = build(Path(tmp))
-    if args.write:
-        OUTPUT.write_text(generated, encoding="utf-8", newline="\n")
-    if OUTPUT.read_text(encoding="utf-8") != generated:
-        raise SystemExit("Run rebuild.py with Arm GNU 14.2.1 and check generated code")
+    for g3, name in enumerate(("m0_dial", "m0_g3_dial")):
+        with tempfile.TemporaryDirectory() as tmp:
+            generated = build(Path(tmp), g3)
+        output = FAMILY / f"{name}_code.py"
+        if args.write:
+            output.write_text(generated, encoding="utf-8", newline="\n")
+        if output.read_text(encoding="utf-8") != generated:
+            raise SystemExit(f"Rebuild {name} with Arm GNU 14.2.1 and check generated code")
     print("M0 lighting and scene pages match their sources")
