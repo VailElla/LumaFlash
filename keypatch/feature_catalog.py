@@ -111,7 +111,8 @@ FEC_ECHO = X5
 
 
 # Current scene storage. A slot count never implies a TTL group count.
-MANUAL_DIAL = DOT | {"v860iin_g3"}
+SEGMENT_DIAL = COMPACT - {"tt350c", "v350c"}
+MANUAL_DIAL = DOT | SEGMENT_DIAL | {"v860iin_g3"}
 MANUAL_BANKS = {
     **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
     **{did: "ABCD" if did.endswith("c") else "ABC" for did in MANUAL_DIAL},

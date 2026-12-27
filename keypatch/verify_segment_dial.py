@@ -1,0 +1,265 @@
+"""350 C.Fn entry, SET, both detents, segment RAM, settings poll and A9/D5."""
+from __future__ import annotations
+
+import unittest
+
+import feature_catalog as c
+import verify_dial_paths as rotary
+from families import segment_dial as dial, segment_panel as panel
+from verify_saved_panels import Page
+from verify_saved_segments import Bytes, EEPROM
+from verify_segment_shoe import Segment
+from verify_panel_ui import F, R, _image
+from verify_trigger_contact import receive
+
+# C.Fn entry, SET, CW, CCW and first display byte. Start before native
+# navigation, including the edit flag and its wrap in both directions.
+KEYS = {
+    "tt350f": (0x3CBC, 0xBC60, 0x86E0, 0x45A8, 0x468),
+    "tt350n": (0x3ADC, 0xB614, 0x811C, 0x4214, 0x418),
+    "tt350o": (0x3F88, 0xB9E4, 0x8A0C, 0x47F4, 0x2F4),
+    "tt350p": (0x3B48, 0xBDA0, 0x8B3C, 0x4690, 0x48C),
+    "tt350s": (0x3DE4, 0xBC8C, 0x888C, 0x48B8, 0x30C),
+    "v350f":  (0x3D48, 0xBDAC, 0x8734, 0x4618, 0x418),
+    "v350n":  (0x3B70, 0xB798, 0x819C, 0x4298, 0x420),
+    "v350o":  (0x4010, 0xBB5C, 0x8A68, 0x4860, 0x2FC),
+    "v350s":  (0x3EC4, 0xBE44, 0x8944, 0x4970, 0x318),
+}
+
+
+class Dial(Segment):
+    def __init__(self, d, value=63, data=None):
+        super().__init__(d, value, contact=False)
+        q = self.q
+        for fn in (q.m.SPEC.write_reg, q.m.SPEC.write_cmd, q.m.SPEC.delay_us):
+            q.hook(fn, q.skip)
+        self.store = p = Page(self.u, d, data) if q.p else Bytes(self, data)
+        self.u.mem_write(dial.WORK, b"\xb7" * 80)
+        q.call(p.boot)
+        self.boot = p.events[:]
+        p.events.clear()
+        q.set(self.mode, 1)
+        self.prepare("both", 30)
+        self.frames.clear()
+        self.top = self.row + 1
+        self.length = 15 if value & 256 else 7
+        enter, self.press, self.cw, self.ccw, fb = KEYS[d]
+        self.fb = R + fb
+        q.call(enter)
+        if q.byte(q.index - 2) != 1 or q.byte(q.index - 1) or q.byte(q.index):
+            raise AssertionError(("C.Fn", d, self.u.mem_read(q.index-2, 3)))
+        q.call(self.ccw)
+        if q.byte(q.index) != self.top + self.length - 1:
+            raise AssertionError(("last", d, q.byte(q.index)))
+        q.call(self.cw)
+        if q.byte(q.index) != 0:
+            raise AssertionError(("first", d, q.byte(q.index)))
+
+    def select(self, row):
+        if not 0 <= row < self.length:
+            raise AssertionError(row)
+        q = self.q
+        delta = self.top + row - q.byte(q.index)
+        if q.byte(q.index - 1):
+            if not delta:
+                return
+            q.call(self.press)
+        # O hides native row 1 on this page.
+        for _ in range(abs(delta) - int(self.d.endswith("o") and not q.byte(q.index))):
+            q.call(self.cw if delta > 0 else self.ccw)
+        q.call(self.press)
+        if q.byte(q.index-1) != 1 or q.byte(q.index) != self.top + row:
+            raise AssertionError(("SET", self.d, row, q.byte(q.index)))
+
+    def turn(self, row, amount=1):
+        self.select(row)
+        for _ in range(abs(amount)):
+            self.q.call(self.cw if amount > 0 else self.ccw)
+        if self.frames or self.commands or self.pulses:
+            raise AssertionError("Unexpected output while editing")
+
+    def screen(self, blink=1):
+        self.u.mem_write(self.fb, bytes(10))
+        self.q.set(self.q.field("blink")+1, blink)
+        self.q.call(self.q.ops["render"] - 14)
+        return bytes(self.u.mem_read(self.fb, 10))
+
+    def idle(self, n=1):
+        for _ in range(n):
+            self.q.call(self.store.tick)
+        frames = [p.hex() for p in self.frames]
+        self.frames.clear()
+        return frames
+
+
+class Controls(unittest.TestCase):
+    def test_editor(self):
+        self.assertEqual(set(KEYS), c.SEGMENT_DIAL)
+        self.assertEqual(set(dial.BOARDS), c.SEGMENT_DIAL)
+        for d in KEYS:
+            for value in (0, 63, 319):
+                with self.subTest(device=d, value=value):
+                    b = Dial(d, value)
+                    power = b.u.mem_read(b.power, 8)
+                    for row in range(b.length):
+                        b.select(row)
+                        self.assertNotEqual(b.screen(), b.screen(0))
+                    rotary.Addressed.check_head(self, b)
+                    rotary.Addressed.check_zoom(self, b)
+                    if value & 256:
+                        rotary.Addressed.check_program(self, b)
+                    self.assertEqual(b.u.mem_read(b.power, 8), power)
+                    self.assertFalse(b.commands or b.pulses)
+
+    def test_guard(self):
+        for d in KEYS:
+            with self.subTest(device=d):
+                b = Dial(d, 319)
+                q = b.q
+                b.turn(6)
+                b.turn(10)
+                spec = q.m.SPEC
+                for addr, value in (
+                    (q.index - 2, 0), (q.index - 1, 0), (q.index, b.top),
+                    (b.role, 4), (b.mode, 17), (b.block, 1), (b.block+2, 1),
+                    (q.rx["ttl_ram"]-1, 8), (q.index+10+int(d.endswith("f")), 9),
+                    (spec.settings_base + (spec.cfn_id_idx if q.p else spec.id_idx), 37),
+                ):
+                    b.turn(11)
+                    old = q.byte(addr)
+                    q.set(addr, value)
+                    self.assertFalse(b.idle())
+                    q.set(addr, old)
+                    self.assertFalse(b.idle(2))
+                for addr, value in ((b.groups+1, 0), (b.enable+1, 0), (b.power+1, 43),
+                                    (b.power+1, 60), (R+0xFF0, 1)):
+                    old = q.byte(addr)
+                    q.set(addr, value)
+                    b.turn(13)
+                    self.assertFalse(b.idle())
+                    q.set(addr, old)
+                # P also saves normal role, level, channel and ID edits.
+                # None of these rejected actions can commit a bank.
+                self.assertEqual(b.u.mem_read(dial.WORK+44, 9), b"\xff"*9)
+                self.assertTrue(all(x == "erase" or x % 100 < 52 for x in b.store.events))
+                self.assertFalse(b.pulses or b.commands)
+
+    def test_retained_banks(self):
+        lamp = _image("ad200proii_mask")
+        for d in KEYS:
+            with self.subTest(device=d):
+                b = Dial(d, 319)
+                q = b.q
+                q.set(panel.RAM, 4)
+                b.u.mem_write(b.enable+1, b"\1\0\1")
+                for slot, level in enumerate((30, 12, 60)):
+                    if slot:
+                        b.turn(12)
+                    b.u.mem_write(b.power+1, bytes([level, 16, 18]))
+                    b.turn(13)
+                    self.assertFalse(b.idle())
+                    self.assertTrue(b.store.events)
+                    b.store.events.clear()
+                    b.turn(13)
+                    self.assertFalse(b.idle())
+                    self.assertFalse(b.store.events)
+                data = b.store.snapshot()
+                # Disable LOW for the second boot. Only slot 3 needs it.
+                b = Dial(d, 63, data)
+                q = b.q
+                q.set(panel.RAM, 16)
+                b.turn(4, -1)
+                b.turn(6)
+                self.assertFalse(b.idle())
+                self.assertEqual(q.byte(b.power+1), 18)
+                q.set(panel.RAM, 20)
+                b.turn(6)
+                self.assertFalse(b.idle())
+                self.assertEqual(q.byte(b.power+1), 60)
+                self.assertEqual(q.byte(q.base+1), 42)
+                b.turn(4, -1)
+                b.turn(6)
+                self.assertFalse(b.idle())
+                self.assertEqual(q.byte(b.power+1), 12)
+                b.turn(4, -1)
+                b.turn(6)
+                self.assertFalse(b.idle())
+                self.assertEqual(b.u.mem_read(b.enable, 4), b"\1\1\0\1")
+                self.assertEqual(b.u.mem_read(b.power, 4), bytes([18, 30, 18, 18]))
+                if b.calc:
+                    q.call(b.calc)
+                for _ in range(65):
+                    q.call(0xB0E0 if q.p else EEPROM[d][-1])
+                self.assertEqual([x.hex() for x in b.frames if x[2] == 0xBC],
+                                 ["a90abc32", "a90bbcff", "a90cbc1e"])
+                pulses, commands = b.edge()
+                self.assertEqual((pulses, commands), ([159, 0], [b"\xd5\x09"]))
+                self.assertEqual(receive(lamp, b.frames, commands, 50, 10), 134)
+                self.assertEqual(receive(lamp, b.frames, commands, 30, 12, off_address=11), 295)
+                site = F + b.store.boot + 24
+                factory = 0x4C3C if q.p else panel.thumb._xpro_decode_bl(
+                    bytes(b.u.mem_read(site, 4)), site)
+                q.call(factory)
+                b.idle()
+                after = Dial(d, 319, b.store.snapshot())
+                self.assertEqual(after.u.mem_read(dial.WORK+44, 9), b"\xff"*9)
+
+    def test_page_wrap(self):
+        b = Dial("tt350p")
+        for i in range(1, 23):
+            b.q.set(b.power+1, 2*i if i <= 21 else 4)
+            b.turn(5)
+            self.assertFalse(b.idle())
+            start = 100 * (i % 20)
+            events = b.store.events
+            self.assertEqual(events[0], start or "erase")
+            self.assertEqual(events[-1], start + 64)
+            self.assertTrue(all(x == "erase" or start <= x < start+68 for x in events))
+            events.clear()
+        data = b.store.snapshot()
+        for pos in range(252, 268):
+            bad = bytearray(data)
+            bad[pos] ^= 1
+            boot = Dial(b.d, data=bytes(bad))
+            self.assertEqual(boot.u.mem_read(dial.WORK+44, 9), b"\xff"*9)
+        boot = Dial(b.d, data=data)
+        self.assertEqual(boot.q.byte(dial.WORK+44), 4)
+
+    def test_interruption(self):
+        for d in KEYS:
+            with self.subTest(device=d):
+                b = Dial(d)
+                for level in (24, 30, 42):
+                    start = bytearray(b.store.snapshot())
+                    b.store.events.clear()
+                    b.q.set(b.power+1, level)
+                    b.turn(5)
+                    self.assertFalse(b.idle())
+                end = b.store.snapshot()
+                events = b.store.events
+                if b.q.p:
+                    self.assertEqual(events[0], 300)
+                    self.assertEqual(events[-1], 364)
+                    self.assertTrue(all(300 <= pos <= 364 for pos in events))
+                    # A torn trailer must never validate. Boot may still
+                    # select the entire previous record before the first word.
+                    for i, pos in enumerate(events):
+                        start[pos:pos+4] = end[pos:pos+4]
+                        boot = Dial(d, data=bytes(start))
+                        self.assertEqual(boot.q.byte(dial.WORK+44), 42 if i+1 == len(events) else 255)
+                else:
+                    self.assertEqual((events[0], events[-1]), (75, 75))
+                    self.assertTrue(all(64 <= pos < 80 for pos in events))
+                    for i, pos in enumerate(events):
+                        start[pos] = end[pos] if i else 0
+                        boot = Dial(d, data=bytes(start))
+                        self.assertEqual(boot.q.byte(dial.WORK+44), 42 if i+1 == len(events) else 30)
+                    for pos in range(64, 80):
+                        bad = bytearray(end)
+                        bad[pos] ^= 1
+                        boot = Dial(d, data=bytes(bad))
+                        self.assertEqual(boot.q.byte(dial.WORK+44), 30)
+
+
+if __name__ == "__main__":
+    unittest.main()

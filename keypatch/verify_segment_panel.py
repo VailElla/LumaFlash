@@ -277,7 +277,7 @@ class SegmentPanel(unittest.TestCase):
                     ]
                     for name in ("dec_wrap", "inc_wrap"):
                         self.assertEqual(
-                            b.byte(b.ops[name]), b.first + len(selected) - 1
+                            b.byte(b.ops[name]), b.first + len(selected) - 1 + (0 if b.c else 7)
                         )
                     for ix, (bit, x, y, a, k, v, w) in enumerate(selected, b.first):
                         b.set(b.index, ix)

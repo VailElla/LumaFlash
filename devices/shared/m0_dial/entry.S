@@ -39,6 +39,8 @@ entry \name
     subs r1,r0,#1
     movs r2,#8
     bx lr
+#elif defined(SEGMENTS)
+    pop {r4-r6,pc}
 #else
     add sp,#44
     pop {r4-r7,pc}
@@ -51,7 +53,7 @@ entry \name
 handle inc,1
 handle dec,2
 handle menu,3
-#ifdef V860_G3
+#if defined(V860_G3) || defined(SEGMENTS)
 entry clear
     push {r0-r4,lr}
     bl wipe

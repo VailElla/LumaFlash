@@ -51,6 +51,7 @@ static u8 dm_check(const volatile struct LampCue *p, u8 limit, u8 lens) {
     return cue_valid(p, 28, 65);
 }
 
+#ifndef DM_SEGMENTS
 #define DM_WORD(p,a,b,c,d) do { (p)[0]=a; (p)[1]=b; (p)[2]=c; (p)[3]=d; } while (0)
 static void dm_number(volatile u8 *p, u8 n, u8 color) {
     u8 i = 0, x = 0;
@@ -104,6 +105,7 @@ static void dm_view(volatile struct DialMenu *s, volatile struct LampCue *p, u8 
     }
 }
 #undef DM_WORD
+#endif
 
 /* low nibble: number of head groups starting at A. DM_LENS and DM_PROGRAM
  * are independent opt-ins. A nonzero return grants one validated packet. */
@@ -124,7 +126,9 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
     u8 lens = !ext && (options & DM_LENS);
     volatile struct LampCue *p = ext ? &s->led : &s->head;
     if (action == DM_VIEW) {
+#ifndef DM_SEGMENTS
         dm_view(s, p, row);
+#endif
         return 0;
     }
     if (action == DM_POLL) {
