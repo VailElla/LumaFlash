@@ -6,10 +6,12 @@ import io
 import json
 import os
 import re
+import ssl
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead, RemoteDisconnected
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -35,11 +37,29 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
 
 
 def download(url, limit):
-    with urllib.request.build_opener(_Redirect()).open(_https(url), timeout=15) as stream:
-        data = stream.read(limit + 1)
-        if stream.status != 200 or len(data) > limit:
-            raise ValueError("固件源响应异常或文件超限")
-        return data
+    url = _https(url)
+    # A release redirect can close during TLS setup. Restart only the GET,
+    # never a device operation, and never reuse a partial response.
+    interrupted = (ssl.SSLEOFError, ConnectionResetError, RemoteDisconnected, IncompleteRead)
+    for attempt in range(3):
+        try:
+            with urllib.request.build_opener(_Redirect()).open(url, timeout=15) as stream:
+                # HTTPResponse.read(n) can return a short body without raising.
+                # Save the parsed length before read() mutates it. Chunked and
+                # close-delimited responses have no declared length.
+                expected = stream.length
+                if stream.status != 200 or (expected is not None and expected > limit):
+                    raise ValueError("固件源响应异常或文件超限")
+                data = stream.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError("固件源响应异常或文件超限")
+                if expected is not None and len(data) < expected:
+                    raise IncompleteRead(data, expected - len(data))
+                return data
+        except (OSError, HTTPException) as exc:
+            cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+            if attempt == 2 or not isinstance(cause, interrupted):
+                raise
 
 
 def _save(path, data):

@@ -47,7 +47,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val CHANGE_PACK = "LumaFlash-2026.12.27.1.zip"
+        private const val CHANGE_PACK = "LumaFlash-2026.12.27.2.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
         private const val COLOR_BG = 0xFF0B1018.toInt()
@@ -956,7 +956,7 @@ class MainActivity : AppCompatActivity() {
                 if (fw.checksumVerified) append("\n已核对文件内容，校验通过。")
                 if (fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified)
                     append("\n文件本身不含校验信息。请先核对来源及详细信息。")
-                if (fw.filename.contains("LumaSync", ignoreCase = true))
+                if (fw.target?.panel == true)
                     append("\n联动试用版需用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。")
             }
         }

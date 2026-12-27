@@ -1,5 +1,9 @@
 # 刷写固件和模拟引闪
 
+[下载刷写器 2026.12.27.2](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.2) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.2/LumaFlash-2026.12.27.2-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.2/LumaFlash-2026.12.27.2-Windows-x64.exe) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.27.2/LumaFlash-2026.12.27.2-Android.apk)
+
+下载后先核对发布页上的校验值。macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。安卓请选择发布页中的签名安装包。若系统拦截安装，请先核对来源和设备管理规定。更新包仅含改动，不能当作应用安装。
+
 桌面应用和 Android 应用打开后有两个入口。**刷写固件**可以更换实体设备的固件。**模拟引闪**仅在屏幕中练习，不操作相机或灯具。
 
 ## 先试试模拟引闪
@@ -31,7 +35,7 @@
 | --- | --- |
 | 用本机程序制作 | 桌面按当前程序的默认配置制作和检查增强固件，使用对应设备文件。支持 119 个目标。当前开发版可能包含已发布更新包中没有的改动 |
 | 联网获取更新 | 下载已发布的改动，按提示提供你有权使用的匹配文件。已经校验并缓存的版本可复用 |
-| 用随附更新包制作 | 安装包自带已核验的更新内容时才显示。随附的 2026.12.27.1 版支持 125 个设备版本。普通版 iT32 和五款 V100 需要指定的外部基线 |
+| 用随附更新包制作 | 安装包自带已核验的更新内容时才显示。随附的 2026.12.27.2 版支持 125 个设备版本。普通版 iT32 和五款 V100 需要指定的外部基线 |
 | 使用已有的完整固件 | 桌面首页核对所选型号的登记文件、随附版本或本机已校验的制作记录。其他来源用高级工具。Android 在 **选择手机里的固件或压缩包** 导入，核对文件来源和版本 |
 
 公开更新包只包含改动，单独的变更文件不能写入设备。保存桌面制作结果时请保留文件名。普通配置使用公开配对值，若同组设备已有自定义设置，请在高级工具里核对。制作或保存固件不会启动写入。
@@ -55,4 +59,4 @@ python -m pip install -r requirements.txt
 python studio/server.py --host 127.0.0.1 --port 18780
 ```
 
-打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。若要随附离线内容，将[已发布的更新包](https://github.com/VailElla/LumaFlash/releases/download/v2026.12.27.1/LumaFlash-2026.12.27.1.zip)原样放在项目根目录下的 `changes/LumaFlash-2026.12.27.1.zip`。桌面和 Android 打包时会核对整包摘要。不要将自备设备文件或完整镜像放入此目录。
+打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。若要随附离线内容，将[已发布的更新包](https://github.com/VailElla/LumaFlash/releases/download/v2026.12.27.2/LumaFlash-2026.12.27.2.zip)原样放在项目根目录下的 `changes/LumaFlash-2026.12.27.2.zip`。桌面和 Android 打包时会核对整包摘要。不要将自备设备文件或完整镜像放入此目录。
