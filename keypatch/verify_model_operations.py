@@ -125,6 +125,12 @@ class Operations(unittest.TestCase):
                     try:
                         self.studio.node_action("master", "toggle_key", {"enabled": True})
                         node = self.studio._get_node("master")
+                        for group in range(16):
+                            frame = bytes([0xA9, group, 0xBC, 30])
+                            packets = node.build_tx_burst(frame, kind="prop")
+                            hidden = did in catalog.X3 and group in (0, 4, 5, 6, 7, 8, 9)
+                            expected_frame = frame[:3] + b"\xff" if hidden else frame
+                            self.assertEqual([p["payload"] for p in packets], [expected_frame] * 2, group)
                         for requested, actual in ((30, 30), (100, min(100, floor)), (130, floor),
                                                   (254, 254 if boost else 0), (255, 255)):
                             frame = bytes([0xA9, 10, 188, requested])

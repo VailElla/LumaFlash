@@ -285,6 +285,7 @@ class BaseSimNode:
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
         self.group = normalize_node_group(group, is_trigger=(self.kind == "trigger"))
+        shooting.check_panel_group(self.device_id, self.group)
         self.min_power_tenths = -40 if self.options.get("unlock_8192") else -10
         self.max_power_tenths: int = protocol.MAX_POWER_TENTHS  # 91 = 1.1/1 (OD)
         if self.x3_range:
@@ -316,7 +317,8 @@ class BaseSimNode:
         self.mount = None
         self.x5_sha256 = None
         self.dock = x5.Dock() if self.device_id in catalog.X5 else None
-        self.selected_groups = list(shooting.PICKER if self.gr_enabled else TRIGGER_GROUPS)
+        self.selected_groups = list(shooting.PICKER if self.gr_enabled or self.device_id in catalog.X3
+                                    else TRIGGER_GROUPS)
         self.archived_groups = []
         self.group_draft = None
         self.flash_cct = 5600
@@ -972,6 +974,7 @@ class BaseSimNode:
                         entry["mode"] = "OFF"
             if "group" in cfg:
                 self.group = protocol.radio.target_label(cfg["group"], allow_all=self.kind == "trigger")
+                shooting.check_panel_group(self.device_id, self.group)
             bounds_changed = False
             if "min_power" in cfg and cfg["min_power"] is not None:
                 self.min_power_tenths = protocol.parse_power(cfg["min_power"])
@@ -1201,6 +1204,8 @@ class BaseSimNode:
         # emitting the first frame of a compound action. Numeric group 0 is valid.
         if "group" in p:
             p["group"] = protocol.radio.target_label(p["group"])
+            if act in ("set_power", "touch_cycle_mode"):
+                shooting.check_panel_group(self.device_id, p["group"])
         self._check_radio_action(act, p)
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}

@@ -29,7 +29,7 @@ def groups(raw, allowed=exposure.GROUPS):
 
 def restore(node, raw):
     """The iT30 record archives seven bits, while V100 can retain live old rows."""
-    selected = groups(raw)
+    selected = groups(raw, PICKER if node.device_id in catalog.X3 else exposure.GROUPS)
     if node.device_id in catalog.IT30 and node.gr_enabled:
         return [g for g in selected if g in PICKER], [
             g for g in selected if g not in PICKER
@@ -111,11 +111,20 @@ def limits(node, sync=None):
 
 
 def manual_layout(device_id, mount=None):
+    if device_id in catalog.X3:
+        # The X3 panel reserves 0 and 4–9. Its BC filter
+        # replaces a manual power request for those rows with OFF.
+        return PICKER
     if device_id in catalog.X5:
         return x5_link.groups(device_id, mount)
     if device_id == "v860iin_g3":
         return "ABC"
     return exposure.GROUPS
+
+
+def check_panel_group(device_id, group):
+    if device_id in catalog.X3 and group != "ALL" and group not in PICKER:
+        raise ValueError("X3 面板只能选择 A–F 和 1–3 组")
 
 
 def sync_groups(node, *, include_off=True):

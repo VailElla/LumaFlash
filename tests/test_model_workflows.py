@@ -29,8 +29,10 @@ class ModelStudio(StudioSimManager):
 
 
 class Workflows(unittest.TestCase):
+    manager_class = ModelStudio
+
     def setUp(self):
-        self.studio = ModelStudio()
+        self.studio = self.manager_class()
         self.addCleanup(self.studio.close)
 
     def add(self, name, did, **settings):
@@ -546,7 +548,8 @@ class Workflows(unittest.TestCase):
                 self.studio.remove_node("lamp")
 
     def test_group_addresses(self):
-        self.add("master", "x3s")
+        # Pro exposes the complete 16-address bank. X3 hides 0 and 4–9.
+        self.add("master", "x3pros")
         for did in sorted(catalog.RX | catalog.MANUAL):
             with self.subTest(target=did):
                 self.add("lamp", did)
@@ -557,6 +560,36 @@ class Workflows(unittest.TestCase):
                     same = self.shoot("set_power", group=f"{address:X}", power="1/8")
                     self.assertEqual(same["power"], "1/8")
                 self.studio.remove_node("lamp")
+
+    def test_x3_panel_rejects_hidden_manual_groups(self):
+        for tx in sorted(catalog.X3 | catalog.X3_PRO):
+            with self.subTest(master=tx):
+                if tx in catalog.X3:
+                    with self.assertRaises(ValueError):
+                        self.add("master", tx, group=0)
+                node = self.add("master", tx)
+                visible = "ABCDEF123" if tx in catalog.X3 else "ABCDEF0123456789"
+                self.assertEqual(node["selected_groups"], list(visible))
+                for g in "ABCDEF0123456789":
+                    if g in visible:
+                        out = self.studio.node_action("master", "set_power", {"group": g, "power": "1/8"})
+                        self.assertEqual(out["frames"][-1]["payload_hex"], f"A90{g}BC1E")
+                        continue
+                    before = self.studio.update_node_config("master", {})["node"]
+                    for action in ("set_power", "set_group_power", "set_group_mode", "touch_cycle_mode"):
+                        with self.assertRaises(SimError):
+                            self.studio.node_action("master", action, {"group": g, "power": "1/8", "mode": "M"})
+                    for change in ({"group": g}, {"selected_groups": ["A", g]},
+                                   {"groups_state": {g: {"mode": "M"}}}):
+                        with self.assertRaises(ValueError):
+                            self.studio.update_node_config("master", change)
+                    after = self.studio.update_node_config("master", {})["node"]
+                    for field in ("group", "mode", "power", "groups_state", "selected_groups", "tx_count"):
+                        self.assertEqual(before[field], after[field], (tx, g, field))
+                    raw = f"A90{g}BC1E"
+                    direct = self.studio.node_action("master", "send_raw", {"hex": raw})
+                    self.assertEqual([f["payload_hex"] for f in direct["frames"]], [raw])
+                self.studio.remove_node("master")
 
     def test_standalone_lights_leave_modeling_independent(self):
         for tx in sorted(catalog.TX):
