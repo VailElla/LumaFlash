@@ -13,7 +13,7 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 ## Choose an image
 
-On desktop, choose the model, then the mount and board revision. **一键准备固件** checks local files first and downloads missing inputs from the manufacturer or baseline author. Clean-install tests passed for 121 of 125 targets. AD100 Pro II, AD600BM G3 and V860II-N G3 lack verified public sources. The available X3 Pro N download fails the registered checksum. Never substitute a similar revision.
+On desktop, choose the model, then the mount and board revision. **一键准备固件** checks local files first and downloads missing inputs from the manufacturer or baseline author. Clean-install tests passed for 122 of 125 targets. AD100 Pro II, AD600BM G3 and V860II-N G3 lack verified public sources. X3 Pro N accepts both verified V1.14 inputs and preserves each shoe controller. Never substitute a similar revision.
 
 The desktop home screen and Android app separate device updates from on-screen flash practice. Choose the full model and board marking, prepare your file locally, then check the connected device. A real write requires a separate confirmation. The optional X3 Pro panel output has been exercised up to the emulated UART. Bluetooth delivery to LumaSync and light response still need hardware verification. See the [workflow guide](docs/USAGE.zh-CN.md) and [panel protocol](docs/X3PRO-LUMASYNC.md) in Chinese.
 
