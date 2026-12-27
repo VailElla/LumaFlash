@@ -48,14 +48,18 @@ class Board(Engine):
     def __init__(self, spec, image):
         self.raw = []
         self.wire = bytearray()
+        self.stream = bytearray()
         self.rejected = []
+        self.native_busy = False
         super().__init__(spec, image)
         self.labels["set"] = SCREENS[spec.ver_id][6]
         self.screen = Screen(image, False, spec, cpu=self.cpu) if image is not None else None
         self.cpu.mem_map(lp.panel.USART2 & ~4095, 4096)
         if image is None:
             # Public CI has no device images. Provide only a clock and handle.
-            self.cpu.mem_write(lp.panel.tick_address(spec), b"\x00\x20\x70\x47")  # return 0
+            clock = lp.panel.tick_address(spec)
+            self.cpu.mem_write(clock, b"\x00\x48\x70\x47")  # return the following word
+            self.clock_word = clock + 4
             self.word(spec.huart2, lp.panel.USART2)
         else:
             # Execute the actual initialization up to its first HAL call.
@@ -66,6 +70,7 @@ class Board(Engine):
             self.cpu.context_restore(saved)
             assert self.word(spec.huart2) == lp.panel.USART2
             assert self.word(spec.huart2 + 4) == 115200 and self.word(spec.huart2 + 8) == 0
+            self.clock_word = self.word(lp.panel.tick_address(spec) + 8)
         self.state = spec.huart2 + lp.panel.UART_STATE
         self.word(self.state, lp.panel.READY)
         self.status = lp.panel.USART2 + lp.panel.ISR
@@ -82,6 +87,7 @@ class Board(Engine):
         assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 1 and size == 4
         assert self.word(self.state) == lp.panel.BUSY_TX
         self.wire.append(value)
+        self.stream.append(value)
         if len(self.wire) % 12 == 0:
             packet = bytes(self.wire[-12:])
             try:
@@ -94,9 +100,13 @@ class Board(Engine):
 
     def io(self, cpu, pc, *args):
         if pc == self.spec.hal_uart_transmit:
+            if self.native_busy:
+                return  # let the unmodified native HAL execute its BUSY branch
             ptr, size = (cpu.reg_read(UC_ARM_REG_R0 + i) for i in (1, 2))
             packet = bytes(cpu.mem_read(ptr, size))
             assert not (packet[:2] == b"\xf0\xbe" and len(packet) > 2)
+            assert self.read(lp.panel.TAIL_NEXT) == b"\0"
+            self.stream.extend(packet)
             self.raw.append(packet)
         super().io(cpu, pc, *args)
 
@@ -106,7 +116,7 @@ class Board(Engine):
         self.tick(2)
         assert self.read(lp.panel.PENDING, 2) == b"\1\0"
 
-    def interrupt(self, label, skip=0):
+    def interrupt(self, label, skip=0, *, expire=False, reset=True):
         """Request a real C1 interrupt, respecting any short PRIMASK window."""
         u = self.cpu
         u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP)
@@ -136,11 +146,17 @@ class Board(Engine):
         assert u.reg_read(UC_ARM_REG_PRIMASK) == 0
         saved = u.context_save()
         before = len(self.wire)
-        u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP - 0x400)
-        u.reg_write(UC_ARM_REG_R3, 0xC1)
-        u.emu_start(self.labels["Hook_BLE_Dispatch"] | 1, self.spec.ble_handle_c1, count=1000)
-        assert u.reg_read(UC_ARM_REG_PC) == self.spec.ble_handle_c1
-        assert self.read(lp.panel.EPOCH, 4) == b"\1\0\0\0" and len(self.wire) == before
+        if reset:
+            epoch = self.word(lp.EXT_RAM_BASE + lp.panel.EPOCH)
+            u.reg_write(UC_ARM_REG_SP, UC_STACK_TOP - 0x400)
+            u.reg_write(UC_ARM_REG_R3, 0xC1)
+            u.emu_start(self.labels["Hook_BLE_Dispatch"] | 1, self.spec.ble_handle_c1, count=1000)
+            assert u.reg_read(UC_ARM_REG_PC) == self.spec.ble_handle_c1
+            assert self.word(lp.EXT_RAM_BASE + lp.panel.EPOCH) == (epoch + 1) & 0xFFFFFFFF
+        if expire:
+            self.word(self.status, 0)
+            self.word(self.clock_word, (self.word(self.clock_word) + lp.panel.TX_MS) & 0xFFFFFFFF)
+        assert len(self.wire) == before
         u.context_restore(saved)
         u.emu_start(u.reg_read(UC_ARM_REG_PC) | 1, UC_SENTINEL, count=30000)
         assert u.reg_read(UC_ARM_REG_PC) == UC_SENTINEL
@@ -169,7 +185,83 @@ class Board(Engine):
         return [raw.hex().upper() for raw in self.raw]
 
 
+def check_partial(test, b, cut, *, reset=True, repeat=False, status=False):
+    """Make a valid ON frame ending in F0, then interrupt its byte stream."""
+    model = lp.panel.SETTERS[b.spec.ver_id][1]
+    seq = {1: 182, 2: 84, 3: 10, 4: 137, 5: 215}[model]
+    on = uart.BEPanelChange(model, seq, 10, 1, 5, 56, 3).encode()
+    test.assertEqual(on[-1], 0xF0)
+    b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SEQ, bytes([seq - 1]))
+
+    def edit(power):
+        value = power << 7 | 5
+        if b.screen is not None:
+            b.edit(0, 4, value)
+        else:
+            b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SLOTS, bytes((value, 56, 3 if power else 1, 0)))
+            b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.PENDING, b"\1\0")
+
+    if b.screen is not None:
+        b.initial(0)
+    edit(1)
+    b.tick(2)
+    test.assertEqual(b.interrupt("panel_tx_poll", cut, expire=True, reset=reset), cut)
+    test.assertEqual(b.stream, on[:cut])
+    test.assertEqual(b.word(b.state), lp.panel.BUSY_TX)
+    test.assertEqual(b.read(lp.panel.TAIL_NEXT), bytes([cut]))
+    if b.screen is not None:
+        # Even an ordinary native transmission cannot acquire the UART here.
+        b.native_busy = True
+        b.labels["native_tx"] = b.spec.hal_uart_transmit
+        for i, arg in enumerate((b.spec.huart2, lp.EXT_RAM_BASE + lp.OFF_UART_TXBUF, 2, 3)):
+            b.cpu.reg_write(UC_ARM_REG_R0 + i, arg)
+        b.run("native_tx")
+        b.native_busy = False
+        test.assertEqual(b.cpu.reg_read(UC_ARM_REG_R0), 2)
+    if repeat and cut < 11:
+        b.word(b.status, 0xC0)
+        b.interrupt("panel_tx_poll", 1, expire=True)
+        test.assertEqual(b.read(lp.panel.TAIL_NEXT), bytes([cut + 1]))
+    if not reset:
+        b.cpu.reg_write(UC_ARM_REG_R3, 0xC1)
+        b.run("Hook_BLE_Dispatch", b.spec.ble_handle_c1)
+    # B0 and other producers may clear pending edits and reuse the scratch
+    # buffer. Neither may clear the wire cursor or insert a new header.
+    b.send(uart.B0GlobalConfig(enable=3, sync_mode=0).encode())
+    b.send(uart.B0GlobalConfig(enable=7, sync_mode=0).encode())
+    b.send(uart.B6QueryStatus().encode())
+    b.cpu.mem_write(lp.EXT_RAM_BASE + lp.OFF_UART_TXBUF, b"\xff" * 32)
+    edit(0)
+    b.tick(5)
+    test.assertFalse(b.out)
+    test.assertEqual(b.word(b.state), lp.panel.BUSY_TX)
+    test.assertEqual(b.read(lp.panel.PENDING, 2), b"\1\0")
+    if status:
+        b.send(uart.B6QueryStatus().encode(), tick=False)
+    b.word(b.status, 0xC0)
+    b.tick(4)
+    test.assertEqual(b.word(b.state), lp.panel.READY)
+    test.assertEqual(b.read(lp.panel.TAIL_NEXT), b"\0")
+    test.assertEqual(b.cpu.reg_read(UC_ARM_REG_PRIMASK), 0)
+    test.assertEqual(b.stream[:cut], on[:cut])
+    test.assertEqual(b.stream[:3], b"\xf0\xbe\x08")
+    test.assertEqual(b.stream[max(3, cut):11], bytes(11 - max(3, cut)))
+    test.assertEqual(b.stream[11], lp.crc8_maxim(b.stream[:11]) ^ 1)
+    test.assertNotIn(on, b.stream)
+    test.assertEqual(b.rejected, [bytes(b.stream[:12])])
+    test.assertEqual([f.cmd for f in b.out], [0xB9, 0xBE] if status else [0xBE])
+    off = uart.BEPanelChange(model, seq + 1, 10, 0, 5, 56, 1).encode()
+    test.assertEqual(b.stream[12:], b"".join(frame.encode() for frame in b.out))
+    test.assertEqual(b.wire[12:], off)
+
+
 class GeneratedSender(unittest.TestCase):
+    def test_timeout_never_completes_on_with_the_next_header(self):
+        for spec in lp.SPECS.values():
+            for cut in range(1, 12):
+                with self.subTest(variant=spec.ver_id, sent=cut):
+                    check_partial(self, Board(spec, None), cut)
+
     def test_reset_after_claim_without_private_images(self):
         for spec in lp.SPECS.values():
             for site, byte in (("panel_claimed", 0), ("su_panel", 0),
@@ -380,6 +472,13 @@ class Panel:
                 self.assertEqual(len(b.wire), 12 if case == "tc" else 0)
                 self.assertEqual(b.word(b.state), 0x22 if case == "busy" else lp.panel.READY)
                 self.assertEqual(u.reg_read(UC_ARM_REG_PRIMASK), int(case == "masked"))
+
+    def test_timeout_reset_and_repeated_interruption(self):
+        for cut in range(1, 12):
+            for reset, repeat, status in ((True, False, False), (False, False, True), (True, True, True)):
+                with self.subTest(sent=cut, reset=reset, repeat=repeat, status=status):
+                    check_partial(self, Board(self.spec, self.image), cut,
+                                  reset=reset, repeat=repeat, status=status)
 
     def test_refuse_unknown_uart_layout(self):
         for address in (self.spec.hal_uart_transmit + 0x62, lp.panel.tick_address(self.spec),

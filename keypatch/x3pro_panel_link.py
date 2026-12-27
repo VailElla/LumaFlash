@@ -24,7 +24,9 @@ PENDING = SLOTS + 16 * 4      # u16 ready bit per group
 CURSOR = PENDING + 2          # next group, round-robin
 SEQ = CURSOR + 1              # wraps independently of B8/B9/BA
 EPOCH = SEQ + 1               # u32 link generation
-END = EPOCH + 4
+TAIL_NEXT = EPOCH + 4         # unfinished UART frame, 0 or next byte 1..11
+TAIL_CRC = TAIL_NEXT + 1      # CRC of the prefix already written
+END = TAIL_NEXT + 4
 USART2 = 0x40004400
 UART_STATE = 0x88
 READY, BUSY_TX = 0x20, 0x21
@@ -61,6 +63,7 @@ def validate_uart(data, spec, base):
 
 def flush(a, base, zero, tmp):
     """Invalidate unsent and in-progress edits across a module reset or mute."""
+    # Do not clear TAIL_NEXT. A module reset cannot recall bytes in flight.
     a.strh_w(zero, base, PENDING)
     a.ldr_w(tmp, base, EPOCH)
     a.adds_imm8(tmp, 1)
@@ -166,6 +169,9 @@ def emit(a, spec, *, ram, magic, enabled, ticks, tx):
     # Main tick owns the UART buffer. Neither the setter nor an interrupt
     # touches it. The search uses a fixed bitmap and cannot spin on reset.
     a.label("Panel_Drain")
+    a.ldrb_w(3, 4, TAIL_NEXT)
+    a.cmp_imm(3, 0)
+    a.bne_w("panel_idle")  # keep the fresh edit pending until the wire is clean
     a.ldrh_w(3, 4, PENDING)
     a.cmp_imm(3, 0)
     a.beq_w("panel_idle")
@@ -234,10 +240,10 @@ def emit(a, spec, *, ram, magic, enabled, ticks, tx):
     a.pop_w(0x81F0)
     a.label("panel_idle")
     a.bx_lr()
-    _emit_transmit(a, spec)
+    _emit_transmit(a, spec, tx)
 
 
-def _emit_transmit(a, spec):
+def _emit_transmit(a, spec, tx):
     """Commit each BE byte with the generation check, never mask a UART wait.
 
     The ordinary blocking HAL has no cancellation point between checking the
@@ -245,10 +251,23 @@ def _emit_transmit(a, spec):
     r4 = engine, r5 = frame, r8 = claimed epoch. Byte 11 holds the running CRC.
     """
     a.align(4)
+    # A timeout can leave eleven bytes whose expected CRC is F0. Letting
+    # any new header follow would finish that old command successfully.
+    # Retain UART ownership and resume *only* invalid padding on the next
+    # tick, before any ordinary telemetry. Never retain the old payload.
+    a.label("Panel_FinishCancelled")
+    a.ldrb_w(3, 4, TAIL_NEXT)
+    a.cmp_imm(3, 0)
+    a.beq_w("panel_idle")
+    a.push_w(0x4FF8)
+    a.addw(5, 4, tx)
+    a.b_w("panel_tx_enter")
     a.label("Panel_Transmit")
     a.push_w(0x4FF8)  # r3..r11, lr
+    a.label("panel_tx_enter")
     a.mov32(6, spec.huart2)
     a.mov32(11, USART2)
+    a.ldrb_w(7, 4, TAIL_NEXT)
     a.mask_irqs(0)
     a.cmp_imm(0, 0)  # A masked caller cannot safely wait for the clock.
     a.bne_w("panel_tx_refuse")
@@ -260,12 +279,32 @@ def _emit_transmit(a, spec):
     a.bne_w("panel_tx_refuse")
     a.ldr_w(1, 6, UART_STATE)
     a.cmp_imm(1, READY)
+    a.beq_w("panel_tx_take")
+    a.cmp_imm(7, 0)
+    a.beq_w("panel_tx_refuse")
+    a.cmp_imm(1, BUSY_TX)
     a.bne_w("panel_tx_refuse")
+    a.label("panel_tx_take")
     a.movs(1, BUSY_TX)
     a.str_w(1, 6, UART_STATE)
     a.restore_irqs(0)
-    a.movs(7, 0)
+    a.cmp_imm(7, 0)
+    a.beq_w("panel_tx_new")
+    # A stalled UART costs just one readiness check per subsequent tick.
+    a.ldr_w(1, 11, ISR)
+    a.tst_imm8(1, 0x80)
+    a.beq_w("panel_tx_return")
+    # Other producers can reuse the main-loop scratch buffer between ticks.
+    a.movs(1, CMD)
+    a.strb(1, 5, 1)
+    a.movs(1, FRAME_LEN - 4)
+    a.strb(1, 5, 2)
+    a.ldrb_w(1, 4, TAIL_CRC)
+    a.strb(1, 5, FRAME_LEN - 1)
+    a.b_w("panel_tx_start")
+    a.label("panel_tx_new")
     a.strb(7, 5, FRAME_LEN - 1)
+    a.label("panel_tx_start")
     a.movw(10, 16384)  # also terminate if the millisecond clock stalls
     a.bl(tick_address(spec))
     a.mov(9, 0)
@@ -274,10 +313,10 @@ def _emit_transmit(a, spec):
     a.mov(1, 9)
     a.subs_reg(0, 0, 1)
     a.cmp_imm(0, TX_MS)
-    a.bcs_w("panel_tx_release")
+    a.bcs_w("panel_tx_timeout")
     a.mov(0, 10)
     a.subs_imm8(0, 1)
-    a.beq_w("panel_tx_release")
+    a.beq_w("panel_tx_timeout")
     a.mov(10, 0)
     a.ldr_w(1, 11, ISR)
     a.cmp_imm(7, FRAME_LEN)
@@ -287,12 +326,16 @@ def _emit_transmit(a, spec):
     a.ldrb_reg(2, 5, 7)
     a.label("panel_tx_ready")
     a.mask_irqs(0)
+    a.ldrb_w(1, 4, TAIL_NEXT)
+    a.cmp_imm(1, 0)
+    a.bne_w("panel_tx_invalid")
     a.ldr_w(1, 4, EPOCH)
     a.cmp_reg(1, 8)
     a.beq_w("panel_tx_commit")
     # A reset before the first byte emits nothing. If a prefix has already
     # left the MCU, finish the header, blank the remaining payload and send
     # a deliberately invalid CRC. A later F0 must not complete a stale frame.
+    a.label("panel_tx_invalid")
     a.cmp_imm(7, 0)
     a.beq_w("panel_tx_cancel")
     a.cmp_imm(7, 3)
@@ -322,11 +365,23 @@ def _emit_transmit(a, spec):
     a.tst_imm8(1, 0x40)  # TC
     a.beq_w("panel_tx_poll")
     a.b_w("panel_tx_release")
+    a.label("panel_tx_timeout")
+    a.cmp_imm(7, 0)
+    a.beq_w("panel_tx_release")
+    a.cmp_imm(7, FRAME_LEN)
+    a.beq_w("panel_tx_release")
+    a.ldrb(1, 5, FRAME_LEN - 1)
+    a.strb_w(1, 4, TAIL_CRC)
+    a.strb_w(7, 4, TAIL_NEXT)
+    a.b_w("panel_tx_return")  # keep BUSY_TX until the invalid suffix is written
     a.label("panel_tx_cancel")
     a.restore_irqs(0)
     a.label("panel_tx_release")
+    a.movs(1, 0)
+    a.strb_w(1, 4, TAIL_NEXT)
     a.movs(1, READY)
     a.str_w(1, 6, UART_STATE)
+    a.label("panel_tx_return")
     a.pop_w(0x8FF8)
     a.label("panel_tx_refuse")
     a.restore_irqs(0)

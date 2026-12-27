@@ -1615,6 +1615,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.beq_w("m5_inited")
     a.bl("Init_Engine_Once")
     a.label("m5_inited")
+    a.bl("Panel_FinishCancelled")
     # 3. tick_5ms_total++
     a.ldr(0, 4, OFF_TICK_5MS_TOTAL)
     a.adds_imm3(0, 0, 1)
@@ -1744,6 +1745,10 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 调用前已将 payload 写入 EXT_RAM + OFF_UART_TXBUF + 3
     # -----------------------------------------------------------------------
     a.label("Send_Uart_Frame")
+    # Do not interleave telemetry with an interrupted panel frame.
+    a.ldrb_w(3, 4, panel.TAIL_NEXT)
+    a.cmp_imm(3, 0)
+    a.bne_w("panel_idle")
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr}
     a.addw(5, 4, OFF_UART_TXBUF)        # r5 = tx_buf
     a.movs(2, 0xF0)
