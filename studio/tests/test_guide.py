@@ -432,8 +432,24 @@ class GuideHttp(unittest.TestCase):
             index.write_text(json.dumps(record))
             self.post("prepare", body, 400)
 
-    @unittest.skipUnless(os.getenv("LUMAFLASH_FULL_TREE"), "requires verified release files")
     def test_full_downloads_import_without_receipts(self):
+        # The native regression stage runs before packaging. Exercise the pinned
+        # registry there, then replay every actual file in the release workflow.
+        if not os.getenv("LUMAFLASH_FULL_TREE"):
+            from types import SimpleNamespace
+            from fw_official_feed import downloaded_label
+
+            record = json.loads((ROOT / "scripts/firmware/release.json").read_bytes())
+            self.assertEqual(record["targets"].keys(), guide.models().keys())
+            for target, item in record["targets"].items():
+                row = guide.target(target)
+                source = guide.devices.load(target).DEVICE["sha256"]
+                for field in (["sha256", "linked"] if row["panel"] else ["sha256"]):
+                    fw = SimpleNamespace(sha256=item[field], file_size=item["size"], format_id=item["format"])
+                    label = downloaded_label(row, fw, source)
+                    self.assertIsNotNone(label, target)
+                    self.assertEqual("LumaSync" in label, field == "linked")
+            return
         tree = Path(os.environ["LUMAFLASH_FULL_TREE"])
         doc = json.loads((tree / "manifest.json").read_bytes())
         count = 0

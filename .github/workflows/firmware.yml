@@ -14,6 +14,9 @@ on:
       - 'studio/guide.py'
       - 'studio/static/home.js'
       - 'studio/fw_official_feed.py'
+      - 'studio/static/fw_official.js'
+      - 'studio/tests/probe_fw_official.mjs'
+      - 'studio/tests/test_guide.py'
       - 'requirements*.txt'
       - '.github/workflows/firmware.yml'
   push:
@@ -106,6 +109,10 @@ jobs:
           unset GH_TOKEN
           python scripts/firmware_ci.py "$RUNNER_TEMP/snapshot/full" "${baseline[@]}" --output "$GITHUB_OUTPUT"
           python scripts/publish_firmware.py "$RUNNER_TEMP/snapshot/full" --legacy "$RUNNER_TEMP/snapshot/legacy"
+      - name: Check offline imports and board selection against the built firmware
+        run: |
+          LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
+          node studio/tests/probe_fw_official.mjs
       - name: Open a reviewed firmware version PR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.plan.outputs.action == 'propose'
         env:
