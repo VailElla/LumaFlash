@@ -260,7 +260,14 @@ def main() -> int:
             raise ValueError("Unrecognized change package")
         cmd += ["--add-data", f"{pack}{data_sep}changes"]
     if is_mac:
-        import AppKit  # noqa: F401  macOS launcher needs pyobjc-framework-Cocoa
+        shell = BUILD_TMP / "studio_window.dylib"
+        subprocess.run([
+            "clang", "-fobjc-arc", "-dynamiclib", "-mmacosx-version-min=11.3",
+            "-framework", "Cocoa", "-framework", "WebKit", "-install_name",
+            "@rpath/studio_window.dylib", str(REPO / "flasher" / "mac_window.m"),
+            "-o", str(shell),
+        ], check=True)
+        cmd += ["--add-binary", f"{shell}{data_sep}."]
         hooks = _portable_sysconfig(BUILD_TMP)
         if hooks:
             cmd += ["--additional-hooks-dir", str(hooks)]
@@ -297,6 +304,7 @@ def main() -> int:
             plist = app_path / "Contents" / "Info.plist"
             metadata = plistlib.loads(plist.read_bytes())
             metadata["CFBundleShortVersionString"] = ".".join(parts[:3])
+            metadata["LSMinimumSystemVersion"] = "11.3"
             metadata["CFBundleVersion"] = parts[-1]
             metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version
             plist.write_bytes(plistlib.dumps(metadata))

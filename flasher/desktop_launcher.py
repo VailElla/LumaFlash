@@ -4,7 +4,7 @@
 双击直接运行（无黑框、零 Python/驱动配置依赖）：
 1. 自动探测可写数据目录（优先 .exe 所在目录；若位于只读位置则退至 %LOCALAPPDATA%\\OpenFlashStudio）；
 2. 在本机 127.0.0.1 动态监听空闲端口启动 Aurora Studio + G1/G2/G3 刷机引擎；
-3. macOS 通过系统默认浏览器打开，支持从 Finder 或程序坞再次打开；Windows 优先以 系统自带 Edge / Chrome 独立 App 窗口（无地址栏）直达「G1-G3 一键直刷」页面，
+3. macOS 使用独立的 LumaFlash 窗口，支持从 Finder 或程序坞再次打开；Windows 优先以 系统自带 Edge / Chrome 独立 App 窗口（无地址栏）直达「G1-G3 一键直刷」页面，
    无 Chromium 浏览器时自动退回系统默认浏览器；
 4. 自动监听页面心跳：关闭桌面窗口后自动优雅退出（若正在刷写芯片则严格保护，绝不中途终止）；
 5. 也支持直接命令行用法：`OpenFlashStudio.exe --cli scan|inspect|flash|pack-v2 ...`
@@ -125,67 +125,19 @@ def _writing(httpd) -> bool:
 
 
 def _run_mac(httpd, url: str) -> None:
-    """Keep the main thread available for Finder/Dock reopen events."""
-    from AppKit import (NSAlert, NSApplication, NSObject, NSTerminateCancel,
-                        NSTerminateNow, NSTimer, NSURL, NSWorkspace)
+    """Run the bundled Cocoa window on the main thread, independent of tab timers."""
+    import ctypes
+    from pathlib import Path
 
-    class DesktopDelegate(NSObject):
-        def applicationDidFinishLaunching_(self, notification):
-            self.openPage_(None)
-
-        def applicationShouldHandleReopen_hasVisibleWindows_(self, app, visible):
-            self.openPage_(None)
-            return False
-
-        def openPage_(self, sender):
-            # A reopen can arrive just after the old tab's pagehide beacon.
-            self.reopened = hasattr(self, "opened")
-            self.opened = time.monotonic()
-            self.warned = False
-            if not NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(url)):
-                self.showAddress_(None)
-
-        def showAddress_(self, sender):
-            self.warned = True
-            alert = NSAlert.alloc().init()
-            alert.setMessageText_("请在默认浏览器中打开 LumaFlash")
-            alert.setInformativeText_("若页面没有显示，请复制以下地址到浏览器地址栏。")
-            from AppKit import NSTextField
-            field = NSTextField.alloc().initWithFrame_(((0, 0), (420, 26)))
-            field.setStringValue_(url)
-            field.setEditable_(False)
-            field.setSelectable_(True)
-            alert.setAccessoryView_(field)
-            app.activateIgnoringOtherApps_(True)
-            alert.runModal()
-
-        def applicationShouldTerminate_(self, sender):
-            return NSTerminateCancel if _writing(httpd) else NSTerminateNow
-
-        def checkPage_(self, timer):
-            now = time.monotonic()
-            ping = httpd._last_client_ping
-            bye = httpd._client_bye_at
-            if not self.warned and ping < self.opened and now - self.opened > 12:
-                self.showAddress_(None)
-                return
-            # A background tab can be throttled for a minute. Allow it to
-            # signal that another page still needs this server after reopen.
-            if now - max(ping, self.opened) > 180 or (
-                bye > max(ping, self.opened) and now - bye > (65 if self.reopened else 4)
-            ):
-                app.terminate_(None)
-
-    app = NSApplication.sharedApplication()
-    delegate = DesktopDelegate.alloc().init()
-    app.setDelegate_(delegate)
+    library = Path(sys._MEIPASS) / "studio_window.dylib"
+    shell = ctypes.CDLL(str(library))
+    check = ctypes.CFUNCTYPE(ctypes.c_int)
+    shell.runStudio.argtypes = [ctypes.c_char_p, check]
+    shell.runStudio.restype = None
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
-        1.0, delegate, b"checkPage:", None, True)
     try:
-        app.run()
+        shell.runStudio(url.encode(), check(lambda: int(_writing(httpd))))
     finally:
-        timer.invalidate()
         httpd.shutdown()
 
 
@@ -261,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
                 httpd.shutdown()
                 return
 
-    if open_ui and sys.platform == "darwin":
+    if open_ui and sys.platform == "darwin" and getattr(sys, "frozen", False):
         try:
             _run_mac(httpd, url)
         finally:

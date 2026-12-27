@@ -6,6 +6,3 @@ pillow>=10.0
 hidapi>=0.14; sys_platform != 'win32'
 pyusb>=1.2.1; sys_platform != 'win32'
 libusb-package>=1.0.26; sys_platform != 'win32'
-
-# macOS 桌面启动与再次打开
-pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'
