@@ -36,7 +36,9 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual((len(catalog.TX), len(catalog.RX), len(catalog.DUAL)), (98, 83, 60))
         self.assertEqual(catalog.TX, set(catalog.SHOOT))
         self.assertEqual((len(catalog.MANUAL), len(catalog.RELAY)), (4, 8))
-        self.assertEqual(len(catalog.HSS_M), 67)
+        self.assertEqual(len(catalog.HSS_M), 72)
+        for did in catalog.V100:
+            self.assertTrue(config.project(self.targets[did])["capabilities"]["manual_hss_driver"], did)
         self.assertTrue(config.project(self.targets["ad100proii"])["capabilities"]["manual_hss_driver"])
         self.assertEqual(len(catalog.LOW_M), 116)
         self.assertEqual(len(catalog.USB_TRIGGER), 22)
