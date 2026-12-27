@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Godox G1 / G2 / G3 零第三方依赖 USB 传输层与设备枚举器。
+"""Godox G1 / G2 / G3 USB 传输层与设备枚举器。
 
 Windows 平台纯标准库 ctypes 直连系统 DLL / 原版驱动 IOCTL：
 - G3 (0483:572B):  hid.dll + setupapi.dll + kernel32.dll（100% 免驱，支持 Overlapped 超时）
@@ -1336,6 +1336,13 @@ def _get_pyusb_backend() -> Any:
         return None
 
     be = libusb1.get_backend(find_library=_find_lib)
+    if be:
+        return be
+    try:
+        import libusb_package
+        be = libusb_package.get_libusb1_backend()
+    except (ImportError, OSError, AttributeError):
+        pass
     return be or libusb1.get_backend()
 
 

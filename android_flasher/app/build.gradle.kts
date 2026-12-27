@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -36,6 +38,27 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+// Only a byte-for-byte copy of the published change package may ship offline.
+// A verified device input or an archive of complete images must never be added.
+val changePack = rootProject.file("../changes/LumaFlash-2026.12.27.zip")
+if (changePack.isFile) {
+    val stageChanges by tasks.registering(Sync::class) {
+        inputs.file(changePack)
+        from(changePack)
+        into(layout.buildDirectory.dir("verified-changes"))
+        doFirst {
+            check(changePack.length() in 1..(32 * 1024 * 1024L))
+            val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            check(digest == "e93aca3f9b1349c00c811e0b2dfd53ee0e5d0ae4180a5d8619aa9ff4266f1363") {
+                "Unrecognized change package"
+            }
+        }
+    }
+    android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("verified-changes"))
+    tasks.named("preBuild") { dependsOn(stageChanges) }
 }
 
 // Changing the optional local archive must invalidate the JVM test result.

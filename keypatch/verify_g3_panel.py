@@ -108,7 +108,13 @@ class G3(unittest.TestCase):
             from flasher.firmware_probe import inspect_firmware
             from flasher.proto_g3 import G3_BLOCK_SIZE, pad_g3_block
         name, outer = common.format_output_names(m.DEVICE, KEY)
-        for data in (_original(D), build(False), build()):
+        # The qualified center-contact handler pushed the authored image
+        # 32 bytes past block 80. Pin both the size and the final write extent.
+        self.assertEqual(G3_BLOCK_SIZE, 1024)
+        for data, size, blocks in (
+            (_original(D), 80736, 79), (build(False), 81952, 81), (build(), 81952, 81)
+        ):
+            self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)
             self.assertTrue(manifest.valid, manifest.errors)
             self.assertEqual(manifest.format_id, "G3_CONTAINER")
@@ -120,9 +126,7 @@ class G3(unittest.TestCase):
             self.assertEqual(packed[: len(data)], data)
             self.assertEqual(packed[len(data) :], b"\xff" * (len(packed) - len(data)))
             self.assertLessEqual(m.DEVICE["base"] + len(packed), panel.LIMIT)
-            self.assertEqual(
-                len(packed) // G3_BLOCK_SIZE, 79 if len(data) == 80736 else 80
-            )
+            self.assertEqual(len(packed), blocks * G3_BLOCK_SIZE)
 
     def test_build_roundtrip(self):
         source = _original(D)

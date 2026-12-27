@@ -106,6 +106,9 @@ jobs:
         run: |
           python -m unittest -v flasher.tests.test_online
           node studio/tests/probe_online.mjs
+          node --check studio/static/home.js
+          python studio/tests/test_guide.py -v
+          python keypatch/verify_x3pro_link.py -v
 
       - name: Local Studio commands, private exports and simulated USB updates
         run: |
@@ -135,5 +138,10 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:18780/api/health
-          curl -fsS http://127.0.0.1:18780/ -o "$RUNNER_TEMP/studio.html"
+          curl -fsS http://127.0.0.1:18780/ -o "$RUNNER_TEMP/home.html"
+          grep -q "刷写固件和模拟引闪" "$RUNNER_TEMP/home.html"
+          grep -q "/static/home.js" "$RUNNER_TEMP/home.html"
+          curl -fsS http://127.0.0.1:18780/static/home.js -o "$RUNNER_TEMP/home.js"
+          test -s "$RUNNER_TEMP/home.js"
+          curl -fsS http://127.0.0.1:18780/advanced -o "$RUNNER_TEMP/studio.html"
           grep -q "密钥工坊" "$RUNNER_TEMP/studio.html"

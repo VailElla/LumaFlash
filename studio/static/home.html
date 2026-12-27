@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LumaFlash · 刷写固件和模拟引闪</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/home.css">
+  <script src="/static/home.js" defer></script>
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+  <symbol id="device" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="16" rx="4"/><path d="M8 8h8M8 12h4m-4 9h8"/><circle cx="16" cy="14.5" r="1.5"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M9 15c0-3-3.5-3-3.5-7a6.5 6.5 0 0 1 13 0C18.5 12 15 12 15 15z"/></symbol>
+  <symbol id="radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7a6.5 6.5 0 0 0 0 10m8-10a6.5 6.5 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
+</svg>
+<header>
+  <div class="nav frame">
+    <a class="brand" href="/" aria-label="LumaFlash 首页"><span><svg><use href="#bolt"/></svg></span>LumaFlash</a>
+    <nav aria-label="主要功能">
+      <button id="firmwareTab" aria-pressed="true">刷写固件</button>
+      <button id="simTab" aria-pressed="false">模拟引闪</button>
+    </nav>
+    <a id="advanced" class="advanced" href="/advanced">高级工具 <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+<main class="frame">
+  <section id="update">
+    <div class="page-title"><div><h1 id="heading" tabindex="-1">选择要刷写的设备</h1>
+      <p id="subheading">查看机身上的完整型号和版本标记，确认后再选择。</p></div>
+      <span class="quiet-tag" id="writeStatus">尚未写入设备</span>
+    </div>
+    <ol class="steps" aria-label="刷写步骤">
+      <li aria-current="step"><span>1</span>选择设备</li>
+      <li><span>2</span>准备固件</li>
+      <li><span>3</span>连接与刷写</li>
+    </ol>
+    <div class="columns">
+      <div class="card work">
+        <section id="step1">
+          <label class="search" for="query"><svg><use href="#search"/></svg>
+            <input id="query" type="search" autocomplete="off" placeholder="输入型号，例如 AD200 Pro 或 X3 Pro" aria-label="按机身型号搜索">
+          </label>
+          <div class="filter" id="categories" role="group" aria-label="按设备类型筛选">
+            <button aria-pressed="true">全部</button><button aria-pressed="false">闪光灯</button>
+            <button aria-pressed="false">引闪器</button><button aria-pressed="false">接收器</button>
+          </div>
+          <p class="small" id="count" role="status">正在读取设备目录…</p>
+          <div id="results" aria-label="设备型号"></div>
+          <button id="retryLoad" class="secondary" hidden>重新读取</button>
+        </section>
+
+        <section id="step2" hidden>
+          <div class="actions">
+            <button id="local" class="pick" hidden><svg><use href="#device"/></svg><span><b>用本机程序制作</b><small>使用这版程序的改动，需要对应的设备固件。无需联网。</small></span><svg><use href="#arrow"/></svg></button>
+            <button id="online" class="pick"><svg><use href="#down"/></svg><span><b>联网获取更新</b><small>下载本型号的更新内容，按提示选择本机文件。</small></span><svg><use href="#arrow"/></svg></button>
+            <button id="offline" class="pick" hidden><svg><use href="#device"/></svg><span><b>用随附更新包制作</b><small>使用已发布的 2026.12.27 版，保留当时的功能。</small></span><svg><use href="#arrow"/></svg></button>
+            <button id="file" class="pick"><svg><use href="#file"/></svg><span><b>使用已有的完整固件</b><small>导入设备原版或已制作好的固件，先检查再写入。</small></span><svg><use href="#arrow"/></svg></button>
+            <button id="panel" class="pick" hidden><svg><use href="#radio"/></svg><span><b>制作 LumaSync 联动版 <em>试用</em></b><small>为 X3 Pro 加入面板输出。实灯联动仍需验证。</small></span><svg><use href="#arrow"/></svg></button>
+          </div>
+          <div id="fileBox" class="file-box" hidden>
+            <h2 id="fileHeading">选择文件</h2>
+            <p id="fileTip"></p>
+            <p id="fileName" class="filename"></p>
+            <button id="choose" class="primary">选择本机文件</button>
+            <input type="file" id="localFile" accept=".bin,.dfu,.fri,.zip" hidden>
+            <p class="small">文件仅在这台电脑上处理，不会上传到网络。</p>
+          </div>
+          <button id="changeDevice" class="link back"><svg><use href="#back"/></svg>重新选择设备</button>
+        </section>
+
+        <section id="step3" hidden>
+          <div class="receipt">
+            <span class="success-icon"><svg><use href="#check"/></svg></span>
+            <div><h2 id="firmwareName"></h2><p id="fileStatus"></p></div>
+            <button id="save" class="link">另存固件</button>
+          </div>
+          <p id="panelInfo" class="notice" hidden>联动试用版只负责输出面板操作。需另用 LumaSync 连接灯具，手机接收和实灯响应仍待验证。</p>
+          <div class="practice-box">
+            <div><h2>先熟悉刷写流程</h2><p>使用虚拟设备，检查文件和写入步骤。不会访问真机。</p></div>
+            <button id="rehearse" class="secondary">模拟刷写</button>
+          </div>
+          <div id="connection">
+            <h2>准备写入真机</h2>
+            <ol class="instructions"><li>请确保电量充足，只连接这一台设备。</li><li>用可传输数据的线连接电脑，按设备说明进入升级模式。</li></ol>
+            <button id="connect" class="primary">检查设备连接</button>
+            <p class="small">检查只读取设备信息。写入前还会请你确认。</p>
+            <div id="connected" class="file-box" hidden>
+              <h2 id="connectionTitle"></h2><p id="connectionTip"></p>
+              <button id="review" class="danger">核对并刷写…</button>
+            </div>
+          </div>
+          <button id="changeFile" class="link back"><svg><use href="#back"/></svg>重新选择固件</button>
+        </section>
+        <div id="feedback" role="status" tabindex="-1" hidden>
+          <b id="message"></b>
+          <progress id="progress" max="100" hidden></progress>
+          <p id="advice"></p>
+          <details id="details" hidden><summary>查看详细信息</summary><p id="detail"></p></details>
+        </div>
+      </div>
+      <aside>
+        <div class="illustration">
+          <div id="art"><img src="/static/lights.svg" alt="" width="420" height="254"></div>
+          <div class="aside-copy" id="selection">
+            <h2 id="selectedName">同名设备也可能有不同版本</h2>
+            <p id="selectedInfo">例如 AD200 Pro 要看机身上有没有 Version A 贴纸，X2T 要核对 Z01 标记。</p>
+            <p class="notice" id="modelWarning" hidden></p>
+          </div>
+        </div>
+        <button class="try" id="try"><svg><use href="#bolt"/></svg><span><b>没带设备？试试模拟引闪</b><small>调整组别、功率和频道，看看灯会不会亮。</small></span><svg><use href="#arrow"/></svg></button>
+      </aside>
+    </div>
+  </section>
+
+  <section id="practice" hidden>
+    <div class="page-title"><div><h1 tabindex="-1" id="practiceTitle">模拟引闪</h1>
+      <p>把两台设备调到同一频道，再按模拟试闪。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
+    <div class="practice-layout">
+      <div class="scene" id="scene">
+        <div class="stage-header"><span>模拟影棚</span><span id="shots">试闪 0 次</span></div>
+        <div class="equipment">
+          <div class="glow"></div>
+          <img src="/static/lights.svg" width="420" height="254" alt="模拟引闪器和闪光灯">
+          <div class="lcd" aria-hidden="true"><div id="displayTrigger"></div><div id="displayPower"></div><div id="displayChannel"></div></div>
+        </div>
+        <div class="readouts">
+          <div><small id="senderRole">引闪器</small><b id="senderName"></b><span id="senderChannel"></span></div>
+          <span class="radio-link" aria-hidden="true"><svg><use href="#radio"/></svg></span>
+          <div><small id="lampRole">闪光灯</small><b id="lampName"></b><span id="lampChannel"></span></div>
+        </div>
+        <p id="shotResult" role="status">灯光已就绪。按下「模拟试闪」查看结果。</p>
+      </div>
+      <div class="card controls">
+        <div class="two"><label>发出信号的设备<select id="sender"></select></label><label>闪光灯或接收器<select id="lamp"></select></label></div>
+        <div class="control"><div class="caption"><b>控制组</b><span id="groupInfo">调整 A 组的灯</span></div>
+          <div class="groups" id="groups" role="group" aria-label="控制组">
+            <button aria-pressed="true">A</button><button aria-pressed="false">B</button><button aria-pressed="false">C</button><button aria-pressed="false">D</button><button aria-pressed="false">E</button>
+          </div>
+        </div>
+        <label class="control" for="power"><span class="caption"><b>闪光功率</b><output id="powerText" for="power"></output></span>
+          <input type="range" id="power" min="0" max="7" value="3" step="1"><span class="caption small"><span>弱</span><span>强</span></span>
+        </label>
+        <div class="two"><label>发送频道<select id="sendChannel"></select></label><label>接收频道<select id="receiveChannel"></select></label></div>
+        <button id="align" class="link" hidden>把闪光灯调到同一频道</button>
+        <button class="primary" id="fire"><svg><use href="#bolt"/></svg>模拟试闪</button>
+        <button class="link" id="resetScene">恢复默认设置</button>
+      </div>
+    </div>
+    <p class="demo-foot">这是操作演示，画面亮度不代表实际出光量。模拟试闪不会触发相机、闪光灯或常亮灯。</p>
+  </section>
+</main>
+<dialog id="confirm">
+  <h2>确认写入这台设备？</h2>
+  <p id="confirmName"></p><p id="confirmFirmware"></p>
+  <p class="notice">写入会更换设备中的固件。选错版本或中途断电可能导致设备无法启动。写入时请勿拔线或关闭程序。</p>
+  <label class="confirm-row"><input id="agreement" type="checkbox"><span id="confirmCopy"></span></label>
+  <div class="dialog-buttons"><button id="decline" class="secondary" autofocus>取消</button><button id="commit" class="danger" disabled>确认写入真机</button></div>
+</dialog>
+</body>
+</html>

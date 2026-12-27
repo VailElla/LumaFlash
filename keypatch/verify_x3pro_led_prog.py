@@ -664,6 +664,8 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
     V.log(f"{'=' * 78}")
 
     import devices as kp_devs  # noqa: E402
+    from families import x3pro_panel as controls
+    from verify_x3pro_cct import SCREENS
 
     overlay_pairs = [
         ("x3pro",  "x3pro_c"),
@@ -684,6 +686,22 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         combo, _ = mod.apply(orig, key, options={"led_mgr": True})
         lp_bin, _ = lp.apply_led_prog(orig, lp_id)
         plain = bytearray(kp_bin)
+        composed = bytearray(combo)
+        # The native entry must still reach the power guard in BOTH images.
+        # Check its exact continuation before comparing the underlying engines.
+        setter = SCREENS[lp_id][6]
+        site = setter - mod.SPEC.base
+        ret = controls.SET - mod.SPEC.base
+        jump = lp.Thumb2Asm.enc_bw
+        guard = jump(setter, controls.ENTRIES["panel_set"])
+        observer = lp.build_engine_injection(spec)[1]["Panel_SetGroup"]
+        V.check(kp_bin[site:site+4] == combo[site:site+4] == guard
+                and kp_bin[ret:ret+8] == orig[site:site+4] + jump(controls.SET+4, setter+4)
+                and combo[ret:ret+8] == jump(controls.SET, observer) + b"\x00\xbf" * 2
+                and lp_bin[site:site+4] == jump(setter, observer),
+                f"{lp_id} + {kp_id}: 功率保护与面板输出按序衔接")
+        plain[site:site+4] = orig[site:site+4]
+        composed[site:site+4] = jump(setter, observer)
         for va, before, after, desc in lp.modeling_regions(lp_id):
             off = va - mod.SPEC.base
             if plain[off:off+len(after)] != after:
@@ -693,7 +711,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         lp_diffs = {i for i in range(len(orig)) if lp_bin[i] != orig[i]}
         V.check(not kp_diffs & lp_diffs,
                 f"{lp_id} + {kp_id}: 造型灯以外的补丁地址不重叠")
-        V.check(all(combo[i] == lp_bin[i] for i in lp_diffs),
+        V.check(all(composed[i] == lp_bin[i] for i in lp_diffs),
                 f"{lp_id} + {kp_id}: 开启独立灯管理后完整包含编程引擎")
         for state, image in ((False, kp_bin), (True, combo)):
             results = mod.verify(image, key, options={"led_mgr": state})

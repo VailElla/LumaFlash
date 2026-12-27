@@ -142,6 +142,7 @@ work/
 /baselines/
 /inputs/
 /firmware-archive/
+/changes/
 /docs/COMPLIANCE-*.md
 *.xor.z
 *.tar

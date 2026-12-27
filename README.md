@@ -13,6 +13,8 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 ## Choose an image
 
+The desktop home screen and Android app separate device updates from on-screen flash practice. Choose the full model and board marking, prepare your file locally, then check the connected device. A real write requires a separate confirmation. The optional X3 Pro panel output has been exercised up to the emulated UART. Phone delivery and light response still need hardware verification. See the [workflow guide](docs/USAGE.zh-CN.md) and [panel protocol](docs/X3PRO-LUMASYNC.md) in Chinese.
+
 1. Check the model, mount, board revision and input firmware version in the manifest. A single model can have several hardware revisions.
 2. Use the [desktop flasher](flasher/ONLINE.md) or the [Android app](android_flasher/README.md) to download the change file. When prompted, select your own matching base file. The client rebuilds the image locally, verifies its SHA-256 and caches the result.
 3. For offline use, download `LumaFlash-<version>.zip` and its `.zip.sha256` file. Verify the ZIP before extracting it. The included `SHA256SUMS` covers the manifest and 125 change files. Follow the [offline instructions](docs/PUBLIC_RELEASE.md) to build a single image.
@@ -21,9 +23,10 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 ## Try Studio without hardware
 
-From the project root, run the command below with Python 3.12, then open `http://127.0.0.1:18780/?mock=1` in a browser. The demo needs no USB device or firmware files.
+From the project root, run the commands below with Python 3.12, then open `http://127.0.0.1:18780/?view=practice` in a browser. The demo needs no USB device or firmware files. Advanced tools remain available at `/advanced`.
 
 ```sh
+python -m pip install -r requirements.txt
 python studio/server.py --port 18780
 ```
 

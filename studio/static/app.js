@@ -6115,6 +6115,7 @@
       setView(viewParam);
     }
     if (/(?:^|[?&])desktop=1(?:&|$)/.test(window.location.search)) {
+      if ($('back-home')) $('back-home').href = '/?desktop=1';
       var pingDesktop = function () { fetch('/api/app/ping', { cache: 'no-store' }).catch(function () {}); };
       pingDesktop();
       setInterval(pingDesktop, 5000);

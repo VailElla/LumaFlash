@@ -1,0 +1,52 @@
+package io.github.vailella.lumaflash.flasher
+
+/** Local teaching model. No transport, USB permission, radio or firmware state. */
+internal data class Practice(
+    val group: Char = 'A',
+    val power: Int = 3,
+    val sender: Int = 1,
+    val receiver: Int = 1
+) {
+    init {
+        require(group in 'A'..'E' && power in 0..7)
+        require(sender in 1..32 && receiver in 1..32)
+    }
+
+    val level get() = "1/${1 shl (7 - power)}"
+    val aligned get() = sender == receiver
+    fun align() = copy(receiver = sender)
+    fun result() = if (aligned) {
+        "$group 组已模拟闪光 · 功率 $level · 频道 $sender"
+    } else {
+        "灯没有闪。请把闪光灯调到频道 $sender，再试一次。"
+    }
+}
+
+internal fun ReleaseTarget.choiceLabel(): String {
+    val board = when (id) {
+        "ad200" -> "没有 Version A 贴纸"
+        "ad200a" -> "有 Version A 贴纸"
+        "ad200_v1" -> "初代"
+        "x2ts_v1", "x2tn" -> "无 Z01"
+        "x2tc_v1" -> "无 Z01 或 Z02"
+        "x1rc_g1", "x1rn_g1", "x1rs_g1" -> "旧版"
+        "x1rc", "x1rn", "x1rs" -> "新版"
+        else -> ""
+    }
+    val display = model.removeSuffix(" ($generation)").removeSuffix(" (VerA)")
+        .replace("AD100Pro II", "AD100 Pro II")
+    return listOf(display, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
+        board, inputVersion ?: "请核对版本").filterNot { it.isNullOrBlank() }.joinToString(" · ")
+}
+
+internal fun friendlyProgress(stage: String, dryRun: Boolean): String {
+    val action = when (stage) {
+        "erase" -> "清除旧固件"
+        "write" -> "写入固件"
+        "verify" -> "核对写入内容"
+        "boot", "reset" -> "重启设备"
+        "done" -> "完成"
+        else -> "准备刷写"
+    }
+    return if (dryRun) "模拟 · $action" else action
+}
