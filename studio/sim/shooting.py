@@ -334,6 +334,8 @@ def zoom_edit(node, params):
     if node.device_id in catalog.MENU_ZOOM or (
         node.device_id in catalog.IT32 and params.get("source") == "menu"
     ):
+        if node.x5_sha256:
+            raise ValueError("分离的 X5 没有灯体变焦设置页")
         group = params.get("group")
         value = params.get("zoom_mm")
         if (not isinstance(group, str) or len(group) != 1

@@ -328,7 +328,9 @@ class BaseSimNode:
         self.flash_cct = 5600
         self.tcm_last: dict[str, Any] | None = None
         init_grp_mode = self.mode if self.mode in GROUP_MODES else "M"
-        initial_rows = catalog.SCENE_PAGES.get(self.device_id, DEFAULT_ACTIVE_GROUPS)
+        # Extra addresses in a preset start disabled until selected.
+        page = catalog.SCENE_PAGES.get(self.device_id, TRIGGER_GROUPS)
+        initial_rows = set(DEFAULT_ACTIVE_GROUPS).intersection(page)
         self.groups_state: dict[str, dict[str, Any]] = {
             g: {
                 "group": g,
@@ -542,8 +544,14 @@ class BaseSimNode:
     def _supports_long_press(self) -> bool:
         return self.build_caps["radio"].get("long_press", False)
 
+    def _lamp_status_available(self) -> bool:
+        """A TX row can display a request independently of local light output."""
+        return not self.x5_sha256 and (
+            self.wireless_mode == "TX" or self.device_id not in modeling.STATE_ONLY | modeling.QUIET
+        )
+
     def _compute_led_live_dim(self) -> int | None:
-        if self.wireless_mode != "TX" and self.device_id in modeling.STATE_ONLY | modeling.QUIET:
+        if not self._lamp_status_available():
             return None
         if not self.modeling_lamp:
             return 0
@@ -664,7 +672,7 @@ class BaseSimNode:
                 and (self.kind == "trigger" or self.firmware_mode == "patched"))
 
     def _local_flash_mode(self) -> bool:
-        return (self.firmware_mode == "patched"
+        return (self.firmware_mode == "patched" and not self.x5_sha256
                 and self.build_caps["controls"].get("C01", {}).get("state") == "enabled")
 
     def _lamp_color(self) -> bool:
@@ -995,8 +1003,7 @@ class BaseSimNode:
             acts.append("receive_preparation")
         if self.device_id in modeling.LOCAL_STEP:
             acts.append("cycle_modeling_step")
-        state_only = self.wireless_mode != "TX" and self.device_id in modeling.STATE_ONLY | modeling.QUIET
-        if state_only:
+        if not self._lamp_status_available():
             acts.remove("toggle_modeling")
         if self.profile.get("is_touch"):
             acts.insert(0, "touch_cycle_mode")
@@ -1024,7 +1031,7 @@ class BaseSimNode:
             acts.insert(0, "cycle_wireless_mode")
             acts.insert(0, "set_radio_mode")
             acts.insert(0, "toggle_radio_mode")
-        if self._remote_lighting() or (self.wireless_mode != "TX" and not state_only and (
+        if self._remote_lighting() or (self.wireless_mode != "TX" and self._lamp_status_available() and (
                 self.profile.get("supports_led_ctrl") or self._local_flash_mode())):
             if self._remote_lighting() or self._local_flash_mode():
                 acts.insert(0, "toggle_led_flash_mode")
@@ -1113,10 +1120,6 @@ class BaseSimNode:
                 if change["changed"]:
                     rebuild_needed = True
             self._edit_radio(choices, cfg)
-            if (rebuild_needed or shooting.destination(self) != destination
-                    or any(k in cfg for k in ("group", "selected_groups"))):
-                self.light_draft = None
-                self.light_editor = lamp_sequence.Editor()
             if not self.build_caps["standalone_lights"]:
                 self.light_requests = {}
             if "shoot_mode" in cfg:
@@ -1282,7 +1285,13 @@ class BaseSimNode:
             changed = {g for g, row in self.groups_state.items()
                        if (row["mode"], row["ttl_comp"]) != original[g]}
             shooting.validate(self, changed)
-            if rebuild_needed or shooting.destination(self) != destination or rx_before != (self.group, self.ttl_receive, self.mode):
+            # Compare only after applying the mount and component fields.
+            # Pending edits and WZ lens overrides belong to the old radio.
+            moved = shooting.destination(self) != destination
+            if rebuild_needed or moved or "group" in cfg or "selected_groups" in cfg:
+                self.light_draft = None
+                self.light_editor = lamp_sequence.Editor()
+            if rebuild_needed or moved or rx_before != (self.group, self.ttl_receive, self.mode):
                 self.rx_window.clear()
                 self.rx_multi.clear()
                 self.rx_echo = None
@@ -1291,7 +1300,7 @@ class BaseSimNode:
                 self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
                 # Do not carry an unsent request to another controller/channel.
-                if shooting.destination(self) != destination or (rebuild_needed and not range_changed):
+                if moved or (rebuild_needed and not range_changed):
                     self.pending_manual = frozenset()
                 self.group_draft = None
                 self.meter.clear()

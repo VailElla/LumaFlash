@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import exposure
 import x5_link as x5
 
+from . import lamp_sequence
 from . import protocol as wire
 from . import shooting
 
@@ -112,6 +113,11 @@ def transmitter(node, part):
     sender.x5_sha256 = part["sha256"]
     sender.mount = part["mount"]
     sender.groups_state = deepcopy(node.groups_state)
+    # The dock record carries no host editor, lens rotation or scene slots.
+    sender.light_editor = lamp_sequence.Editor()
+    sender.light_draft = None
+    sender.light_requests = {}
+    sender.manual_scenes = {}
     layout = x5.groups(node.device_id, part["mount"])
     sender.selected_groups = [g for g in node.selected_groups if g in layout]
     sender.meter = exposure.Meter()

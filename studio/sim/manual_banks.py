@@ -1,6 +1,8 @@
 """Remote group presets on C.Fn dials and compact touch boards."""
 from __future__ import annotations
 
+from copy import copy
+
 import feature_catalog as c
 from . import protocol, shooting
 
@@ -19,7 +21,7 @@ def layout(node):
 
 def available(node):
     return (node.device_id in c.SCENE_PAGES and node.firmware_mode == "patched"
-            and node.wireless_mode == "TX"
+            and node.wireless_mode == "TX" and not node.x5_sha256
             and (node.mode == "M" or node.mode == "TTL" and node.device_id in c.MIXED_BANKS))
 
 
@@ -103,19 +105,32 @@ def edit(node, action, params):
         else:
             capture(node)
             validate(node, saved)
-        for g in layout(node):
+        # A compatible bank can still conflict with the current contact
+        # mode, TTL group limit or shoe. Validate the entire proposed table
+        # before replacing any live rows or retiring their meter readings.
+        draft = copy(node)
+        draft.groups_state = {g: dict(row) for g, row in node.groups_state.items()}
+        draft.selected_groups = list(saved)
+        for g in draft.selected_groups:
             if mixed:
                 mode, level = saved[g]
             else:
                 level = saved.get(g)
                 mode = "OFF" if level is None else "M"
-            entry = node.groups_state[g]
+            entry = draft.groups_state[g]
             entry["mode"] = mode
             if mode == "M":
                 entry.update(power_tenths=level, power=protocol.format_power(level))
             elif mode == "TTL":
                 entry["ttl_comp"] = level
-        node.selected_groups = list(saved)
+        shooting.validate(draft, draft.selected_groups)
+        node.groups_state = draft.groups_state
+        node.selected_groups = draft.selected_groups
+        if node.kind == "trigger" and node.group in saved:
+            node._sync_active_trigger_mirror()
+        # A preset replaces the remote table, not the local head.
+        for group in node.groups_state:
+            node.meter.clear(group)
         node.pending_manual = frozenset()
         node.tcm_last = None
     else:

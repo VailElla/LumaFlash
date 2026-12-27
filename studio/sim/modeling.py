@@ -48,11 +48,14 @@ def slot(did: str, value: int) -> int | None:
 ACTIONS = ("preview_light", "confirm_light", "cancel_light")
 
 
-def available(node):
-    return (node.firmware_mode == "patched" and node.wireless_mode == "TX"
+def panel_available(node):
+    return (node.firmware_mode == "patched" and node.wireless_mode == "TX" and not node.x5_sha256
             and (node.device_id not in catalog.AVR or node.mode != "MULTI")
-            and (node.device_id not in catalog.MANUAL_DIAL or node.mode == "M")
-            and node.build_caps["standalone_lights"])
+            and (node.device_id not in catalog.MANUAL_DIAL or node.mode == "M"))
+
+
+def available(node):
+    return panel_available(node) and node.build_caps["standalone_lights"]
 
 
 def color_limits(node, flash=False):
