@@ -175,8 +175,10 @@ def size(spec):
 def install(spec, patches, linear, floor, boost):
     from .trigger_cm0_m4 import _XPRO2_PRESET_LOAD_BL, _t_bl
     from .trigger_contact import XPRO2, shoe
+    from .x3_scan import button_region
 
     name = spec.device_id
+    patches.append(button_region(spec))
     loads, saves, resets, packs, (boot, display), steps, flash, (line, scratch) = SITES[
         name
     ]

@@ -148,8 +148,10 @@ def buttons(native_ttl, floor, boost):
 def install(spec, preset, patches, build, floor):
     from .trigger_contact import X2T, dispatch
     from .trigger_cm0_m4 import _t_bl, _t_b_w
+    from .x3_scan import button_region
 
     did = spec.device_id
+    patches.append(button_region(spec))
     factory, menu, main, groups = LAYOUTS[did]
     _, _, _, saved, pack, chip, unlock, erase, program, lock, pages, _, segments = preset
     cm4 = chip == "m4"
