@@ -573,6 +573,9 @@ def simulate(body, selections=None):
             if not selections.running.acquire(blocking=False):
                 raise ValueError("另一次试闪尚未完成，请稍后再试。")
             try:
+                if sys.platform == "win32" and getattr(sys, "frozen", False):
+                    from practice_worker import simulate_isolated
+                    return simulate_isolated(body, selections, Path(sys._MEIPASS))
                 return _simulate_rig(body, selections)
             finally:
                 selections.running.release()

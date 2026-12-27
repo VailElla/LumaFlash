@@ -169,6 +169,21 @@ def main() -> int:
         if src.is_file():
             shutil.copy2(src, st_stage / extra_name)
 
+    if sys.platform == "win32":
+        # Firmware-backed practice runs out of process. Use this build's
+        # CPython host, with only the libraries shipped in this application.
+        host = Path(sys.base_prefix) / "python.exe"
+        runtime = BUILD_TMP / "stage" / "practice"
+        runtime.mkdir()
+        shutil.copyfile(host, runtime / "LumaFlashSim.exe")
+        (runtime / "LumaFlashSim._pth").write_text(
+            "base_library.zip\nstudio\nkeypatch\n.\n", encoding="ascii")
+        shutil.copyfile(REPO / "studio" / "practice_worker.py", st_stage / "practice_worker.py")
+        # Preserve the source layout used to locate the three display adapters.
+        (st_stage / "sim").mkdir()
+        for module in (REPO / "studio" / "sim").glob("*.py"):
+            shutil.copyfile(module, st_stage / "sim" / module.name)
+
     # 收集 ble_bridge 五品牌协议栈（Godox / 智云 / 斯丹德 / 爱图仕 Amaran / 影器 INKEE）
     bb_stage = BUILD_TMP / "stage" / "ble_bridge"
     bb_stage.mkdir(parents=True, exist_ok=True)
@@ -281,6 +296,11 @@ def main() -> int:
                 pass
         for dylib in _find_macos_usb_dylibs():
             cmd += ["--add-binary", f"{dylib}{data_sep}."]
+
+    if sys.platform == "win32":
+        # Keep the one-file distribution but extract importable bytecode
+        # alongside its native libraries for the isolated CPython host.
+        cmd += ["--debug=noarchive", "--noupx", "--add-data", f"{runtime}{data_sep}."]
 
     if icon_path and icon_path.is_file():
         cmd += ["--icon", str(icon_path)]

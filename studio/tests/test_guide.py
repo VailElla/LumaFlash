@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -472,6 +473,66 @@ class GuideHttp(unittest.TestCase):
         self.assertEqual(result["sender"]["execution"], "model")
         self.post("simulate", dict(scene, lamps=[dict(lamps[0], model="ad100")]), 400)
         self.post("simulate", dict(scene, lamps=[dict(lamp, imageToken="missing")]), 400)
+
+    def test_windows_practice_preserves_file_identity_in_private_pipes(self):
+        import practice_worker
+        from sim.practice import Selection, Selections
+        files = Selections()
+        scene = dict(model="ad200", firmware="original", channel=5, radioId=12, group="A")
+        sender = dict(model="x3pros", firmware="original", channel=5, radioId=12)
+        images = [b"one", b"two"]
+        items = [Selection("ad200", "original", data, local_patch.sha(data)) for data in images]
+        lamps = [dict(scene, imageToken=files.remember(item), filename="never-send.bin") for item in items]
+        body = dict(sender=sender, lamps=lamps, powers={"A": "1/8"})
+        result = dict(simulated=True, sender=dict(execution="model"),
+                      lamps=[dict(execution="radio", digest=item.digest) for item in items])
+        root = guide.cache_dir()
+        with patch.object(sys, "platform", "win32"), patch.object(sys, "frozen", True, create=True), \
+                patch.object(sys, "_MEIPASS", str(root), create=True), \
+                patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(practice_worker.subprocess, "run") as run:
+            run.return_value.stdout = json.dumps(result).encode()
+            self.assertEqual(guide.simulate(body, files), result)
+            args, options = run.call_args
+            self.assertEqual(args[0][0], str(root / "LumaFlashSim.exe"))
+            self.assertIn("-I", args[0])
+            self.assertNotIn("shell", options)
+            header, raw = options["input"].split(b"\n", 1)
+            self.assertEqual(raw, b"onetwo")
+            self.assertEqual(json.loads(header), [dict(sender=sender, lamps=[scene, scene], powers=body["powers"]),
+                                                  [[1, 3], [2, 3]]])
+            self.assertNotIn("imageToken", str(run.call_args))
+            self.assertNotIn("never-send.bin", str(run.call_args))
+            run.reset_mock()
+            with self.assertRaises(ValueError):
+                guide.simulate(dict(body, lamps=[dict(lamps[0], model="ad100")]), files)
+            with self.assertRaises(ValueError):
+                guide.simulate(dict(body, lamps=[dict(scene, imageToken="expired")]), files)
+            self.assertEqual(guide.simulate(dict(body, lamps=[scene]), files)["lamps"][0]["execution"], "model")
+            run.assert_not_called()
+
+    def test_windows_practice_fault_falls_back_without_retrying_native_code(self):
+        import practice_worker
+        from sim.practice import Selection, Selections
+        files = Selections()
+        image = Selection("ad200", "original", b"demo", local_patch.sha(b"demo"))
+        sender = dict(model="x3pros", firmware="original", channel=1, radioId=0)
+        lamp = dict(sender, model="ad200", group="A")
+        body = dict(sender=sender, lamps=[dict(lamp, imageToken=files.remember(image)), dict(lamp, group="B")],
+                    powers={"A": "1/8"})
+        with patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(practice_worker.subprocess, "run") as run, \
+                patch("sim.practice.SelectedStore.get_image", side_effect=AssertionError("native retry")):
+            for err in (subprocess.CalledProcessError(1, "sim"), subprocess.TimeoutExpired("sim", 90),
+                        FileNotFoundError(), None):
+                run.side_effect = err
+                run.return_value.stdout = b"{}"
+                result = practice_worker.simulate_isolated(body, files, guide.cache_dir())
+                self.assertEqual(result["sender"]["execution"], "model")
+                self.assertEqual([r["execution"] for r in result["lamps"]], ["fallback", "model"])
+                self.assertEqual(result["lamps"][0]["digest"], image.digest)
+                self.assertEqual([r["power"] for r in result["lamps"]], ["1/8", None])
+            self.assertEqual(run.call_count, 4)
 
     def test_shared_rig(self):
         from sim.firmware_store import FirmwareStore
