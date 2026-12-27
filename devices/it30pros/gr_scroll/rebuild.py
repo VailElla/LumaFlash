@@ -49,7 +49,7 @@ MARKERS = {name: 0x51AB0001 + 2 * i for i, name in enumerate(SYMBOLS)}
 LINKER = f"""SECTIONS {{
   . = {ASSETS:#x};
   .assets : {{ *(.rodata*) }}
-  ASSERT(. <= 0x0809f700, "menu constants overlap the shutter")
+  ASSERT(. <= 0x0809f600, "menu constants overlap the shutter")
   . = {START:#x};
   .text : {{ *(.prepare) *(.text*) }}
   .data : {{ *(.data*) *(.bss*) *(COMMON) }}

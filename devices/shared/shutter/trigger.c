@@ -152,7 +152,7 @@ static SHOE int suppress(unsigned data) {
     unsigned prior = lock();
     int fire = 0;
     if ((uint8_t)sum == data) {
-        fire = (cmd == 0xb6 || cmd == 0xba) && R->waiting && W(K_CLOCK) - R->edge_time <= 250u;
+        fire = (cmd == 0xb6 || cmd == 0xba) && R->waiting == 1 && W(K_CLOCK) - R->edge_time <= 250u;
         if (cmd == 0xb1 || cmd == 0xb2) {
             R->meter_time = W(K_CLOCK);
             R->metering = 1;
@@ -171,18 +171,25 @@ SHOE void shot_edge(void) {
     unsigned prior = lock();
     unsigned phase = R->phase;
     if (B(K_ALT)) {
+        unsigned now = W(K_CLOCK);
         if (B(K_INDEX)) {
             unsigned cmd = B(K_PACKET);
             if (cmd == 0xb1 || cmd == 0xb2 || cmd == 0xb7 || cmd == 0xb6 || cmd == 0xba) {
-                if (cmd == 0xb6 || cmd == 0xba) {
-                    R->edge_time = W(K_CLOCK);
-                    R->waiting = 1;
+                /* Time the first edge, including a rejected one. Repeats
+                 * cannot renew a truncated packet or outlive debounce. */
+                if (!R->waiting) {
+                    R->edge_time = now;
+                    R->waiting = (cmd == 0xb6 || cmd == 0xba) && manual() &&
+                                 (phase != MANUAL || now - R->time >= 10) ? 1 : 2;
                 }
-                unlock(prior);
-                return;
+                if (now - R->edge_time <= 250u) {
+                    unlock(prior);
+                    return;
+                }
+                B(K_INDEX) = 0;
+                R->waiting = 0;
             }
         }
-        unsigned now = W(K_CLOCK);
         if (R->metering && now - R->meter_time > 250u) R->metering = 0;
         int valid = !R->metering && manual() && (phase != MANUAL || now - R->time >= 10);
         if (valid) {

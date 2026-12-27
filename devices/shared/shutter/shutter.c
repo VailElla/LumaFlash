@@ -83,9 +83,9 @@ static void unlock(unsigned previous) {
 #define LOCAL_RAW B(K_STATE + 12)
 #define LOCAL_FEC B(K_STATE + 13)
 #define LOCAL_TAG B(K_STATE + 14)
-/* In manual mode reuse the aligned sample pair for the SPI edge tick.
- * The tag encodes the role, distinct from every 0xa0/0xb0 TCM profile. */
-#define EDGE_TICK (*(volatile uint16_t *)(K_STATE + 12))
+/* Manual-only tags share the inactive TCM slot. A blocked packet
+ * has a deadline but cannot supply an edge to the checksum handler. */
+#define BLOCKED_TAG 5u
 #define EDGE_TAG (1u + B(K_ROLE))
 _Static_assert(sizeof(*R) <= 12, "local TCM overlaps shutter state");
 
@@ -100,6 +100,9 @@ static unsigned profile(unsigned high) {
     return context;
 }
 
+#if K_DOCK
+__attribute__((section(".text.sample")))
+#endif
 __attribute__((used, noinline)) static int take_local(unsigned enabled) {
     unsigned tag = LOCAL_TAG;
     LOCAL_TAG = 0;
@@ -166,7 +169,7 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         /* A manual input cannot own a digital conversion. The tag is
          * reserved for the edge held until this packet is validated. */
         int fire = op == 0xb6 && LOCAL_TAG == EDGE_TAG &&
-                   (uint16_t)(W(K_CLOCK) - EDGE_TICK) <= 250u;
+                   W(K_CLOCK) - R->started <= 250u;
         LOCAL_TAG = 0;
         B(K_SHOE + INDEX) = 0;
         if (op == 0xb1 || op == 0xb2) {
@@ -354,22 +357,40 @@ static int manual_ready(void) {
 }
 #endif
 
+/* Keep the first edge's deadline even if a truncated packet never
+ * completes. The previous release tick is reusable only after debounce.
+ * No digital preparation or local conversion can own this manual slot. */
+static int hold_edge(unsigned phase) {
+    if (!B(K_SHOE + INDEX)) return 0;
+    unsigned op = B(K_PACKET);
+    if (op != 0xb1 && op != 0xb2 && op != 0xb7 && op != 0xb6) return 0;
+    unsigned now = W(K_CLOCK);
+    unsigned tag = LOCAL_TAG;
+    if (tag && tag <= BLOCKED_TAG) {
+        if (now - R->started <= 250u) return 1;
+        B(K_SHOE + INDEX) = 0;
+        LOCAL_TAG = 0;
+        return 0;
+    }
+    unsigned last = phase == METERING ? R->resume : phase;
+    LOCAL_TAG = BLOCKED_TAG;
+    if (last == MANUAL && now - R->started < 10u) return 1;
+    if (phase == METERING) R->resume = CANCELLED;
+    else R->phase = CANCELLED;
+    R->started = now;
+    if (op == 0xb6 && CAMERA && manual_ready()) LOCAL_TAG = EDGE_TAG;
+    return 1;
+}
+
 /* Called after EXTI, wake and camera input checks. The edge is consumed
  * before entering a flash routine, even if another edge arrives there. */
 void shot_contact(void) {
     unsigned previous = lock();
     unsigned phase = R->phase;
     int legacy = LEGACY;
-    if (legacy && B(K_SHOE + INDEX)) {
-        unsigned op = B(K_PACKET);
-        if (op == 0xb1 || op == 0xb2 || op == 0xb7 || op == 0xb6) {
-            if (op == 0xb6 && CAMERA && !PIN_HIGH) {
-                EDGE_TICK = W(K_CLOCK);
-                LOCAL_TAG = EDGE_TAG;
-            }
-            unlock(previous);
-            return;
-        }
+    if (legacy && hold_edge(phase)) {
+        unlock(previous);
+        return;
     }
     if (phase == METERING) {
         unsigned metered = R->meter_low | ((unsigned)R->meter_high << 16);

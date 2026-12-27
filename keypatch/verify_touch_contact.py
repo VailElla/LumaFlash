@@ -18,7 +18,7 @@ import verify_sync as sync
 from families import cm4_v100, shutter
 from families import compact_preferences as prefs
 from families.it30pro_gr_hooks import RETAINED_CHOICES
-from shutter_replay import checksum_edge, interrupt
+from shutter_replay import manual_timing, checksum_edge, interrupt
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PC as PC
@@ -373,6 +373,33 @@ def traces(did, image, *, gr=False):
                 gates.clear()
                 setb(ready, 1)
                 assert edge() == ([], 0)
+
+                def advance(ms):
+                    nonlocal tick
+                    tick = (tick + ms) & 0xFFFFFFFF
+                    u.mem_write(clock, tick.to_bytes(4, "little"))
+                    setb(ready, 1)
+                    radio.clear()
+                    shots.clear()
+                    gates.clear()
+
+                def packet(kind, good):
+                    nonlocal op
+                    if kind:
+                        op = {"meter": 0xB2, "main": 0xB6, "cancel": 0xB7}[kind]
+                        feed(op)
+                        for _ in range(h._byte(u, index + 1) - 2):
+                            feed(0)
+                    if good is not None:
+                        feed(op + good)
+
+                def outputs():
+                    assert len(radio) == (len(shots) if r else 0)
+                    assert not it or gates == [2, 2 << 16] * len(shots)
+                    return len(shots)
+
+                manual_timing(advance, packet, contact_irq, outputs)
+                advance(30)
             yield dict(
                 device=did,
                 gr=gr,

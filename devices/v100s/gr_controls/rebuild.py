@@ -22,7 +22,7 @@ from targets import DEVICES, SYMBOLS, profile
 SOURCE = HERE / "groups.c"
 MODULE = HERE.parents[2] / "keypatch/families/v100s_gr_code.py"
 START = GR_PREPARE["v100"]
-END = 0x080E7700
+END = 0x080E7600
 
 LINKER = f"""SECTIONS {{
   . = {START:#x};

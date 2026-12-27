@@ -9,7 +9,7 @@ import verify_hss as h
 import verify_trigger_sync as sync
 from families import shoot_x3, shutter, x3pro_panel
 from families.x3pro_family import SHADOW_RAM
-from shutter_replay import checksum_edge, interrupt
+from shutter_replay import manual_timing, checksum_edge, interrupt
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR as LR
 from unicorn.arm_const import UC_ARM_REG_PC as PC
@@ -222,6 +222,26 @@ class Center(unittest.TestCase):
                     self.assertEqual(r.raw, [bytes.fromhex("d509")] * (2 * fire), (did, packet, good))
                     if fire:
                         self.assertFalse(edge(r))
+
+                def advance(ms):
+                    nonlocal tick
+                    tick += ms
+                    r.u.mem_write(shoot_x3._clock(did), tick.to_bytes(4, "little"))
+                    r.raw.clear()
+
+                def send(kind, good):
+                    nonlocal packet
+                    if kind:
+                        packet = {"meter": pre, "main": main, "cancel": cancel}[kind]
+                        r.feed(packet[:-1])
+                    if good is not None:
+                        r.feed(bytes([packet[-1] ^ (not good)]))
+
+                def outputs():
+                    assert len(r.raw) % 2 == 0
+                    return len(r.raw) // 2
+
+                manual_timing(advance, send, lambda: edge(r), outputs)
 
     def test_native(self):
         image = _image("ad200proii_mask")

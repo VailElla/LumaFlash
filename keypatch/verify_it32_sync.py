@@ -6,7 +6,7 @@ import itertools
 import unittest
 
 from families.it32_direct import _MAIN_TEST
-from shutter_replay import checksum_edge, interleave, interrupt
+from shutter_replay import manual_timing, checksum_edge, interleave, interrupt
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 from verify_shoot_x5 import _run
@@ -238,6 +238,25 @@ class Digital(unittest.TestCase):
                         interrupt(u, F + MAP[d][0], STOP)
                         self.assertEqual(a.tx, expected)
                         self.assertFalse(a.outputs)
+
+                    def advance(ms):
+                        put(u, clock, get(u, clock, 4) + ms, 4)
+                        a.tx.clear()
+
+                    def packet(kind, good):
+                        nonlocal op
+                        if kind:
+                            op = {"meter": 0xB2, "main": 0xB6, "cancel": 0xB7}[kind]
+                            a.parse([op])
+                            a.parse([0] * (get(u, R + 0x9EC + 26) - 2))
+                        if good is not None:
+                            a.parse([op + good])
+
+                    def edge():
+                        put(u, 0x40013C14, 1 << (5 if d == "it32r" else 15), 4)
+                        interrupt(u, F + MAP[d][0], STOP)
+
+                    manual_timing(advance, packet, edge, lambda: len(a.tx))
 
     def test_sync(self):
         for d in SITES:
