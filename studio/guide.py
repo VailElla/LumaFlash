@@ -38,6 +38,7 @@ _LABELS = {"local": "本机制作的增强固件", "panel": "LumaSync 联动试�
 
 @lru_cache(maxsize=1)
 def models():
+    from sim.firmware_store import infer_panel_style
     from sim.shooting import manual_layout
 
     rows = {}
@@ -57,6 +58,7 @@ def models():
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
             "panel": name in features.X3_PRO,
+            "display": infer_panel_style(name, info),
             "local": name != "it32" and name not in features.V100,
             "transmitter": name in features.TX,
             "receiver": name in features.RX or name in features.MANUAL,
@@ -347,6 +349,7 @@ def _simulate_rig(body):
                     reason = "未响应，请检查固件配对"
             results.append(dict(received=received, fired=received and not row["relay"],
                                 controlled=node["group"] in groups,
+                                mode=node["mode"], displayPower=node["power"],
                                 relay=row["relay"], group=node["group"], reason=reason,
                                 power=node["power"] if received else None))
         return dict(simulated=True, lamps=results)

@@ -161,15 +161,30 @@ async function practiceChecks() {
   await click('#fire');
   await waitFor('组外 E 灯按初始 M 功率响应',
     'document.querySelector("#heads details:last-child strong").textContent === "组外 · 闪光 1/4"');
+  check('组外灯面板显示本机功率', await evalJs(`
+    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4')`));
   await click('#addSender');
+  await select('[data-level=A]', '1/2');
+  check('两台主控屏幕分别保留组功率和待机状态', await evalJs(`
+    document.querySelectorAll('#positions .device-screen').length === 2 &&
+    document.querySelectorAll('#heads .device-screen').length === 2 &&
+    document.querySelector('#positions button:first-child .tx-state').textContent === '待机' &&
+    document.querySelector('#positions button:first-child .screen-values b').textContent === '1/16' &&
+    document.querySelector('#positions button:last-child .screen-values b').textContent === '1/2'`));
   await click('#fire');
   await waitFor('第二机位关闭 E 组',
     'document.querySelector("#heads details:last-child strong").textContent === "已收到关组指令"');
+  check('接收屏分别显示组功率与 OFF', await evalJs(`
+    document.querySelector('#heads details:first-child .screen-values b').textContent.includes('1/32') &&
+    document.querySelector('#heads details:last-child .screen-values b').textContent === 'OFF'`));
   await click('#positions button:first-child');
   await select('#heads details:last-child [data-field=firmware]', 'paired');
   await click('#fire');
   await waitFor('配对灯不响应原版主控',
     'document.querySelector("#heads details:last-child.miss strong")?.textContent.includes("配对")');
+  check('未响应设备仍保留本机初始功率', await evalJs(`
+    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4') &&
+    document.querySelector('#heads details:last-child .device-screen').textContent.includes('未触发')`));
   check('浏览器无报错', consoleErrors.length === 0, consoleErrors.join(' | '));
 }
 

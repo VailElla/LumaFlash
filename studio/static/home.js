@@ -478,6 +478,37 @@ function settings(item, remove) {
   return form;
 }
 
+// The screen is a projection of settings before a shot and the receiver
+// snapshot afterwards. It never reads a hardware framebuffer.
+function deviceScreen(item, result) {
+  const row = modelFor(item);
+  const screen = element("span", undefined, "device-screen");
+  screen.dataset.display = row.display;
+  const top = element("span", undefined, "screen-top");
+  const profile = {original:"原版", patched:"增强公开", paired:"增强配对"}[item.firmware];
+  top.append(element("span", item.group ? "RX" : "TX · M"),
+    element("span", "CH " + item.channel + "   ID " + (item.radioId || "关")),
+    element("span", profile));
+  const values = element("span", undefined, "screen-values");
+  if (item.group) {
+    const mode = result?.mode || "M";
+    const power = result?.displayPower || item.localPower || "1/16";
+    const relay = result?.received ? "已收信" : "监听";
+    values.append(element("span", item.group + " 组"),
+      element("b", row.relay ? relay : mode === "OFF" ? "OFF" : mode + "  " + power),
+      element("span", result ? (result.received ? "● 触发" : "未触发") : "待机"));
+  } else {
+    for (const g of row.groups) {
+      const group = element("span", g);
+      group.append(element("b", item.powers[g] || "OFF"));
+      if (!item.powers[g]) group.className = "off";
+      values.append(group);
+    }
+  }
+  screen.append(top, values);
+  return screen;
+}
+
 function lampCard(item, i, open) {
   const row = modelFor(item);
   const card = element("details");
@@ -485,10 +516,9 @@ function lampCard(item, i, open) {
   card.open = open;
   const line = element("summary");
   const info = element("span");
-  info.append(element("b", [i + 1, row.name, row.board].filter(Boolean).join(" · ")),
-    element("small", item.group + " 组 · CH " + item.channel + " · ID " + (item.radioId || "关") +
-      " · " + ({original:"原版", patched:"增强公开", paired:"增强配对"})[item.firmware]));
-  line.append(icon(row.relay ? "radio" : "bulb"), info, element("strong", "待试闪"), icon("down"));
+  info.append(element("b", [i + 1, row.name, row.board].filter(Boolean).join(" · ")));
+  line.append(icon(row.relay ? "radio" : "bulb"), info, element("strong", "待试闪"),
+    icon("down"), deviceScreen(item));
   card.append(line, settings(item, rig.lamps.length > 1 ? () => {
     rig.lamps.splice(i, 1);
     renderScene();
@@ -515,7 +545,11 @@ function renderScene(expand = -1) {
   const index = previous.indexOf(focus.closest("details"));
   const sender = current();
   $("positions").replaceChildren(...rig.senders.map((item, i) => {
-    const b = element("button", (i + 1) + " · " + modelFor(item).name);
+    const b = element("button");
+    const title = element("span", undefined, "caption");
+    title.append(element("b", (i + 1) + " · " + modelFor(item).name),
+      element("span", i === rig.active ? "当前主控" : "待机", "tx-state"));
+    b.append(title, deviceScreen(item));
     b.setAttribute("aria-pressed", String(i === rig.active));
     b.onclick = () => { rig.active = i; renderScene(); $("positions").children[i].focus(); };
     return b;
@@ -558,27 +592,33 @@ async function shoot() {
   const revision = state.sceneRevision;
   const {powers: bank, ...sender} = current();
   rig.pending = $("fire").disabled = true;
+  const txState = $("positions").children[rig.active].querySelector(".tx-state");
+  txState.textContent = "发送中";
   text("shotResult", "正在模拟引闪…");
   for (const head of $("heads").children) {
     head.className = "";
+    head.querySelector(".device-screen").replaceWith(deviceScreen(cardItems.get(head)));
     head.querySelector("strong").textContent = "等待";
   }
   try {
     const result = await request("/api/guide/simulate", {sender, powers: bank, lamps: rig.lamps});
     if (revision !== state.sceneRevision) return;
     if (!result.simulated || result.lamps?.length !== rig.lamps.length) throw new Error("未能确认模拟结果。");
-    let fired = 0, relays = 0;
+    txState.textContent = "已发出 · " + (state.attempts + 1);
+    let fired = 0, relays = 0, disabled = 0;
     result.lamps.forEach((r, i) => {
       const head = $("heads").children[i];
+      head.querySelector(".device-screen").replaceWith(deviceScreen(rig.lamps[i], r));
       head.className = r.fired ? "lit" : r.received ? "received" : "miss";
       head.style.setProperty("--intensity", 0.35 + powers.indexOf(r.power) * 0.09);
       const outcome = r.fired ? "闪光 " + r.power : r.received ? "已收信" : r.reason;
       head.querySelector("strong").textContent = r.controlled ? outcome : "组外 · " + outcome;
       if (r.fired) fired++;
       else if (r.received) relays++;
+      else if (r.mode === "OFF") disabled++;
     });
     text("shotResult", "第 " + (++state.attempts) + " 次 · " + fired + " 盏闪光 · " + relays +
-      " 台接收器收信 · " + (rig.lamps.length - fired - relays) + " 台未响应");
+      " 台接收器收信 · " + disabled + " 台关组 · " + (rig.lamps.length - fired - relays - disabled) + " 台未响应");
     if (matchMedia("(max-width: 860px)").matches) $("scene").scrollIntoView({block:"start"});
   } catch (err) {
     if (revision === state.sceneRevision) { renderScene(); text("shotResult", err.message); }
