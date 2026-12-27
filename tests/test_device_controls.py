@@ -277,9 +277,13 @@ class Controls(unittest.TestCase):
                         cfg("lamp", {"led_flash_mode": True})
                     with self.assertRaises(SimError):
                         act("lamp", "led_control", {"flash_mode": True})
-                    if did in modeling.QUIET:
+                    if did in modeling.QUIET | modeling.STATE_ONLY:
+                        self.assertNotIn("toggle_modeling", initial["supported_actions"])
+                        self.assertNotIn("led_control", initial["supported_actions"])
                         with self.assertRaises(SimError):
                             act("lamp", "toggle_modeling")
+                        with self.assertRaises(SimError):
+                            act("lamp", "led_control", {"on": True, "dim": 55})
                     if did in modeling.LOCAL_STEP:
                         for step in (1, 2, 3, 0):
                             out = act("lamp", "cycle_modeling_step")["node"]
@@ -306,6 +310,8 @@ class Controls(unittest.TestCase):
                     lit = self.shoot("send_raw", hex="D5890000")
                     self.assertEqual((lit["modeling_lamp"], lit["led_target_slot"]),
                                      (did not in modeling.QUIET, step))
+                    if did in modeling.QUIET | modeling.STATE_ONLY:
+                        self.assertIsNone(lit["led_live_dim"])
                     count = 0
                     for action in ("test_fire", "shutter_fire"):
                         for ready, protected in ((False, False), (True, True), (True, False)):

@@ -14,6 +14,9 @@ THREE = {"ad200", "ad200_v1", "ad200a", "ad600bm_g3"}
 # These two use the same saved-step switch but edit levels locally.
 LOCAL_STEP = {"ad600", "ad600m"}
 QUIET = catalog.AVR | catalog.COMPACT | {"v860iin_g3"}
+# The receiver retains D1 and D3, but the native settings and the release
+# output are independent. Do not turn a stored request into an LED reading.
+STATE_ONLY = catalog.IT30 | {"luxmaster"}
 RESTORE_DIM = {"ad100proii", "ad1200", "ad400", "ad600pro", "p2400"}
 TEN = catalog.DOT | catalog.IT30 | catalog.V100 | catalog.V480 | catalog.X5
 TEN_WITH_ZERO = {"ad100", "ad100proii", "ad300", "luxmaster"}

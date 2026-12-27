@@ -543,6 +543,8 @@ class BaseSimNode:
         return self.build_caps["radio"].get("long_press", False)
 
     def _compute_led_live_dim(self) -> int | None:
+        if self.wireless_mode != "TX" and self.device_id in modeling.STATE_ONLY | modeling.QUIET:
+            return None
         if not self.modeling_lamp:
             return 0
         if self.led_flash_mode:
@@ -993,7 +995,8 @@ class BaseSimNode:
             acts.append("receive_preparation")
         if self.device_id in modeling.LOCAL_STEP:
             acts.append("cycle_modeling_step")
-        if self.device_id in modeling.QUIET and self.wireless_mode == "RX":
+        state_only = self.wireless_mode != "TX" and self.device_id in modeling.STATE_ONLY | modeling.QUIET
+        if state_only:
             acts.remove("toggle_modeling")
         if self.profile.get("is_touch"):
             acts.insert(0, "touch_cycle_mode")
@@ -1021,7 +1024,7 @@ class BaseSimNode:
             acts.insert(0, "cycle_wireless_mode")
             acts.insert(0, "set_radio_mode")
             acts.insert(0, "toggle_radio_mode")
-        if self._remote_lighting() or (self.wireless_mode != "TX" and (
+        if self._remote_lighting() or (self.wireless_mode != "TX" and not state_only and (
                 self.profile.get("supports_led_ctrl") or self._local_flash_mode())):
             if self._remote_lighting() or self._local_flash_mode():
                 acts.insert(0, "toggle_led_flash_mode")
@@ -1642,6 +1645,8 @@ class BaseSimNode:
                     "frames_emitted": len(tx_burst),
                 })
             elif act == "led_control":
+                if self.wireless_mode != "TX" and self.device_id in modeling.STATE_ONLY | modeling.QUIET:
+                    raise ValueError("当前灯头没有已核对的本机常亮灯入口")
                 # A single request can change several fields and emit several
                 # frames. Validate all its inputs before touching the first one.
                 if "flash_cct" in p:
@@ -2188,6 +2193,8 @@ class BaseSimNode:
                 self._receive_switch(cmd == protocol.CMD_MODEL_ON)
                 effect = "model_lamp"
                 reason = "远程开启造型灯" if self.modeling_lamp else "造型灯关闭"
+                if self.device_id in modeling.STATE_ONLY:
+                    reason = "已记录造型灯开关，未确认灯光输出"
         elif dec["kind"] == "prop":
             grp = dec.get("group")
             address = protocol.radio.Group.from_label(grp)
@@ -2273,6 +2280,8 @@ class BaseSimNode:
                         self._receive_level(pval)
                         effect = "model_lamp"
                         reason = "常亮灯亮度同步 → %d%%" % self.led_dim
+                        if self.device_id in modeling.STATE_ONLY:
+                            reason = "已记录亮度档位，未确认灯光输出"
                         detail["requested_dim"] = pval
                         detail["led_target_slot"] = self._modeling_level_slot()
                         detail["led_dim"] = self.led_dim
@@ -2282,6 +2291,8 @@ class BaseSimNode:
                     self._receive_switch(enabled)
                     effect = "model_lamp"
                     reason = "常亮灯开关 → %s" % ("ON" if self.modeling_lamp else "OFF")
+                    if self.device_id in modeling.STATE_ONLY:
+                        reason = "已记录造型灯开关，未确认灯光输出"
                     detail["modeling_lamp"] = self.modeling_lamp
                 elif (pkey == protocol.PROP_LED_MODE and pval <= 2 and self._local_flash_mode()
                       and self.device_id not in catalog.LOCAL_PULSE
