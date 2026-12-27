@@ -2,9 +2,37 @@
 
 [逐版记录](model-workflows.csv)按目标 ID、底包版本、卡口和板型列出 125 个目标。[第二轮明细](workflow-followup.csv)逐项记录首轮转入的 1,284 个组合。用目标 ID 和功能码关联 `scripts/feature_matrix.py` 的 42 项功能。发射端列出的 AD200 Pro II、iT30 Pro 和 WZ 门控描述对端的数字输出，不能用来判断主控自身的灯头。
 
-- **协议模型流程**在 Studio 虚拟总线上执行用户操作，检查发包、投递、状态和拒绝路径。预设走预览格式。
+- **协议模型流程**在 Studio 虚拟总线上执行用户操作，检查发包、投递、状态和拒绝路径。客户端预览与机内预设的存取分开验证。
 - **本地固件回放**需要相应输入，在 ARM 或 AVR 模拟器上运行目标代码。同步字、热靴、接收入口、功率槽和输出驱动各有独立的检查点。某一步运行目标代码不代表整机从上电起全程仿真。
 - **覆盖范围**只计表中列出的具体步骤，包括已验证的限幅和明确拒绝。某个型号出现功能码，不保证有对应菜单或硬件。所有实机栏均为未测。
+
+## 第四轮逐项核对
+
+[当前操作清单](control-paths.csv)覆盖第三轮中 317 项部分或相邻路径、157 项当时未接入和 24 项未响应，共 112 个目标、11 个功能码、498 个组合。前几轮表格记录当时的观察，按目标 ID 和功能码连接后以本轮结论为准。`scripts/feature_matrix.py` 的「迁移判定」保留初评，「默认构建」「构建依赖」和「补充说明」列出当前选择及其边界。
+
+| 本轮结论 | 项数 | 操作范围 |
+| --- | ---: | --- |
+| 内置操作 | 240 | B06 机内分组预设 58，B09 设置页单组变焦 41，C02 造型灯亮度和 C03 色温各 54，C11 电量格数 22，C12 扫描 11。 |
+| 默认构建可选 | 32 | C01 构建包含本机造型灯闪光开关，运行时默认关闭，重启须重新选择。 |
+| 需选用构建项 | 173 | C06 独立灯具管理 70 和 C08 四步编程 87 使用 `led_mgr`，C09 运行期 USB 引闪 16 使用 `usb_trigger`。两项默认关闭。 |
+| 仅低电提示 | 5 | X1T 的 Fn 菜单保留低电闪烁，包括新页，没有分档读数。 |
+| 仅存灯控请求 | 7 | iT30 Pro 六款和 Lux Master 可写入、保存及恢复请求。改变请求时未找到对应的本机灯光驱动。 |
+| 所测灯控无响应 | 24 | TT350、V350、TT685、V860 II 与 AD360 II。手动功率可达，所测本组、异组和广播灯控包未使本机灯光状态改变。 |
+| 未见模块直连 | 17 | X1T、XPro 一代、X3。已查串口中断和已知模块帧。热靴通信、USB 引闪和模块收发单独核对。 |
+
+共 445 项能回放所列操作。检查点可能是屏显、存储、无线字节、定时器或驱动引脚，均未测实物。另 53 项保留具体限制。没有把串口存在、请求写入或主闪正常当作蓝牙直连或造型灯输出的证据。
+
+### 预设与焦距
+
+- 40 款拨轮灯在无线手动主控模式下保存三个手动槽，记录各组功率或关组。V480、V1mid N、iT32 WZ、X1T 和一代 XPro 共 18 款保存四个混合槽，另含 TTL 补偿。WZ 须与当前热靴部件的组宽相符，一代 XPro 读取时须匹配五组或十六组布局。载入前检查组宽和当前功率范围。单页日志写满后的整体擦除存在断电窗口。
+- 设置页变焦通过 B2 指定一组。普通页只发送一次，WZ 复用快门原有的焦距位置，在各组间轮换，清空设置后恢复自动。机内预设不覆盖相机焦距。Studio 可在 `save_scene`、`load_scene` 之间重启，再用 `set_zoom` 和快门核对两台接收端的目标值与功率。
+- 造型灯和独立常亮灯分别使用 HEAD 与 LED 入口。即使预设能保存十六组，X1T 与一代 XPro 的独立灯具页也只接受 A–F。详见[灯光设置、播放和本机闪光](LIGHTING.md)。
+
+### 引闪器接口与频道
+
+- 16 款可选 USB 引闪的目标是 X1T 五款、XPro 一代六款和 X3 Pro 五款。原有 X2T、XPro II 和 X3 共 22 款继续默认启用。运行期 HID 测试经过枚举、报文校验、频道、组属性、试闪与接收门控。频道字段 0–31 对应屏上 CH1–32。升级模式另测，未测接口布线、主机驱动、实际时钟和线缆。
+- 17 款没有确认模块入口的目标逐个检查接收向量，X3 主程序与热靴子程序分别检查。X1T-O、XPro-O、XPro-P 和 X3-O 热靴共四处有效中断分别送入 83 字节已知模块数据和等长空数据，比较执行位置和写入，再用热靴指令验证状态改变。另在已支持的 16 款按键机型和五款 X3 Pro 回放同类有效会话，核对应答与灯控包。检查范围不含未知协议和无线配对。向量编号参见 [B1](https://github.com/avrdudes/avr-libc/blob/main/include/avr/iox128b1.h)、[L0](https://github.com/STMicroelectronics/cmsis-device-l0/blob/master/Include/stm32l052xx.h)、[F0](https://github.com/STMicroelectronics/cmsis-device-f0/blob/master/Include/stm32f072xb.h) 和 [AT32](https://github.com/ArteryTek/AT32F435_437_Firmware_Library/blob/master/libraries/cmsis/cm4/device_support/at32f435_437.h) 的设备定义。
+- X1T 与一代 XPro 的扫描入口依次采集 32 个频道各四轮，推荐八个频道。结束、取消、无线忙碌或状态异常均不自动更改手选频道。模拟输入由 SPI 提供，尚未测量现场噪声。
 
 ## 按键机型的设置页电量
 
@@ -70,6 +98,7 @@ python scripts/feature_matrix.py > features.csv
 python tests/test_model_workflows.py -v
 python tests/test_workflow_followup.py -v
 python tests/test_device_controls.py -v
+python tests/test_control_paths.py -v
 python tests/test_preset_preview.py -v
 python -m unittest discover -s tests -v
 ```
@@ -80,6 +109,14 @@ python -m unittest discover -s tests -v
 python keypatch/verify_all_model_workflows.py -v
 python keypatch/verify_followup_workflows.py -v
 python keypatch/verify_device_controls.py -v
+python keypatch/verify_control_paths.py -v
+python keypatch/verify_manual_banks.py -v
+python keypatch/verify_lamp_steps.py -v
+python keypatch/verify_trigger_serial.py -v
+python keypatch/verify_dial_usb.py -v
+python keypatch/verify_x1t_usb.py -v
+python keypatch/verify_x3pro_usb.py -v
+python keypatch/verify_usb_dispatch.py -v
 python keypatch/verify_button_scan.py -v
 python keypatch/verify_button_battery.py -v
 python keypatch/verify_button_channel.py -v
@@ -102,7 +139,7 @@ python keypatch/verify_studio_cct.py -v
 python keypatch/verify_ad200proii_cct.py -v
 ```
 
-变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`、`python tests/test_device_controls.py --write`。第二、三轮只在各场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
+变更机型或场景后，先核对 `tests/test_model_workflows.py` 的 `workflow_evidence()`，再依次运行 `python tests/test_model_workflows.py --write`、`python tests/test_workflow_followup.py --write`、`python tests/test_device_controls.py --write`、`python tests/test_control_paths.py --write`。第二至四轮只在场景断言和组合核对通过后写表。表格记录范围，本地固件专项需另行运行。
 
 ## 从操作到接收
 
