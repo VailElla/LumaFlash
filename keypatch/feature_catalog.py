@@ -165,7 +165,7 @@ _TX_SWITCH = X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | 
 _RX_SWITCH = COMPACT | {"it32_wz"}
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 HEAD_EDITOR = BUTTON_MODULE
-LAMP_STEPS = BUTTON_MODULE
+LAMP_STEPS = BUTTON_MODULE | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
 
 # Adapter declarations. A binding describes where a choice is made and

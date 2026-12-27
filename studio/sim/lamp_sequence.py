@@ -97,6 +97,8 @@ class Editor:
                     raise ValueError("间隔须为 1–99 个单位")
                 if not node.light_draft or params.keys() - {"slot", "gap"}:
                     raise ValueError("请先预览本步的灯具设置")
+                if node.light_draft.get("field") not in ("dim", "on", "cct"):
+                    raise ValueError("步骤仅支持常亮灯开关、亮度或色温")
                 record = dict(modeling.preview(node, node.light_draft), gap=gap)
             self.stop()
             self.steps[index - 1] = record

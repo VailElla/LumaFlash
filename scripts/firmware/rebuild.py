@@ -48,7 +48,9 @@ SHARED_HEADERS = {
     "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
-    "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls"),
+    "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
+                               "v100s/gr_controls", "v480s/controls"),
+    "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
 }
 FONTS = {
@@ -105,12 +107,21 @@ def tools(root: Path) -> dict:
 
 def includes(folder: Path) -> set[Path]:
     """Quoted includes are relative to the including file, including nested headers."""
-    return {
-        (source.parent / ref).resolve()
-        for source in folder.iterdir()
-        if source.suffix in (".c", ".h", ".S")
-        for ref in re.findall(r'^\s*#\s*include\s*"([^"]+)"', source.read_text(), re.MULTILINE)
-    }
+    root = folder.resolve().parents[1]
+    pending = [p.resolve() for p in folder.iterdir() if p.suffix in (".c", ".h", ".S")]
+    seen = set()
+    headers = set()
+    while pending:
+        source = pending.pop()
+        if source in seen or not source.is_relative_to(root) or not source.is_file():
+            continue
+        seen.add(source)
+        for ref in re.findall(r'^\s*#\s*include\s*"([^"]+)"', source.read_text(), re.MULTILINE):
+            header = (source.parent / ref).resolve()
+            headers.add(header)
+            if header.suffix == ".h":
+                pending.append(header)
+    return headers
 
 
 def inventory(root: Path) -> dict[str, list[str]]:

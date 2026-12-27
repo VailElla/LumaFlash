@@ -6,6 +6,7 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 | --- | --- | --- |
 | 闪光灯自带的造型灯 | 保留机型支持的开关、亮度、跟随、联动及调色 | 不变 |
 | X2T、XPro II | C.Fn 的 HEAD 页 | 增加 LED 页和四步播放 |
+| V480、V1mid N、V100、iT30 Pro | 保留原有分组操作 | 增加单项灯具调节与四步播放 |
 | 普通 X3 的独立灯具页 | 不安装额外页面及联动 | 开放分组控制、亮度、色温和联动。带有编程模块的版本同时安装时间轴 |
 | X3 Pro 的独立灯具 | 保留设备原有功能，不安装独立灯具增强引擎 | 启用独立灯具菜单、联动、调色、机内编程及受支持的控制命令 |
 
@@ -30,6 +31,16 @@ C.Fn 的 HEAD 页使用 GROUP 选择本页组，FIELD 在开关、亮度和色�
 4. 在 RUN 编辑状态顺时针开始。逆时针、再转一次、退出编辑或离开菜单会停止后续发送。停止保留最后发出的灯光状态。步骤仅存于运行内存，重启清空，不循环播放。
 
 Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使用下方的 `preview_light` 后可用 `store_light_step` 保存，参数为 `slot` 与 `gap`。用 `clear_light_step` 清除指定 `slot`，`run_lights` 启动，`step_lights` 的 `periods` 指定经过的任务周期数，`stop_lights` 停止。
+
+## 触屏机型的四步播放
+
+V480、V1mid N 在远端分组详情长按色温值。V100 和 iT30 Pro 在滚动分组详情长按色温值，使用原生列表时长按独立灯光栏的属性名。
+
+1. 短按数值逐页前进，用 − 或 + 改值。先在 S 选步骤 1–4，在 G 选灯组，再选 POWER、DIM 或 CCT，接着设置开关、亮度或常亮色温。闪光色温仅用于单项调节。
+2. T 设发出后的间隔，范围 1–99，每单位为 100 次前台发送任务。到 SAVE 按 + 保存，按 − 清空。再短按数值到 RUN，继续短按即可回到 S。
+3. 在 RUN 按 + 播放一次，缺步时显示 CHECK。按 −、离开编辑或更改无线地址会停止后续发送。停止时灯具保持上次发出的设置。步骤存于内存，重启后清空。
+
+V480-C 可选 A–E，其余 V480 与 V1mid N 可选 A–D。V100 和 iT30 Pro 可选 A–F、1–3。拨轮页和触屏页均可用下方的 Studio 操作回放。
 
 ## Studio 操作回放
 
@@ -92,6 +103,9 @@ python keypatch/verify_lamp_radio.py -v
 python keypatch/verify_legacy_lamp.py -v
 python keypatch/verify_lamp_blanking.py -v
 python keypatch/verify_touch_lights.py -v
+python keypatch/verify_touch_steps.py -v
+python keypatch/verify_button_lights.py -v
+python keypatch/verify_lamp_steps.py -v
 python keypatch/verify_lamp_pulse.py -v
 python keypatch/verify_studio_cct.py -v
 python keypatch/verify_x3pro_cct.py -v

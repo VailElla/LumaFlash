@@ -100,7 +100,10 @@ class CompactControls(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / "devices/v480s/controls/panel.c"
         for obj in (compact_panel_code, compact_lamps_code):
             self.assertEqual(
-                hashlib.sha256(source.read_bytes() + (source.parents[2] / "shared/manual_power.h").read_bytes()).hexdigest(),
+                hashlib.sha256(source.read_bytes() + b"".join(
+                    (source.parents[2] / "shared" / name).read_bytes()
+                    for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h")
+                )).hexdigest(),
                 obj.SOURCE_SHA256
             )
             self.assertEqual(hashlib.sha256(obj.CODE).hexdigest(), obj.SHA256)

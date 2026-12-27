@@ -64,3 +64,7 @@ class Buttons(unittest.TestCase):
         if arm:
             self.assertTrue(self.sample(high, 200)["low_blink"])
         self.assertFalse(self.sample(high)["low_blink"])
+
+
+if __name__ == "__main__":
+    unittest.main()

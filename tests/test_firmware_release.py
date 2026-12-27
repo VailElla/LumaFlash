@@ -291,6 +291,11 @@ class TestArchive(unittest.TestCase):
             (folder / "meter.c").write_text('#include "../shared/entry.h"\n')
             (folder / "control.h").write_text('// #include "entry.h"\n')
             self.assertEqual(rebuild.includes(folder), {header.resolve()})
+            header.parent.mkdir()
+            header.write_text('#include "steps.h"\n')
+            nested = header.with_name("steps.h")
+            nested.write_text('#include "entry.h"\n')
+            self.assertEqual(rebuild.includes(folder), {header.resolve(), nested.resolve()})
             (folder / "meter.c").write_text('#include "elsewhere/entry.h"\n')
             self.assertNotIn(header.resolve(), rebuild.includes(folder))
 

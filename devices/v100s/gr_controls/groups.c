@@ -12,6 +12,14 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 typedef int16_t i16;
 typedef void *Obj;
+#if STANDALONE
+#define TS_MASK 0xfc0eu
+#define TS_MIN (STRIP ? 18 : 28)
+#define TS_MAX (STRIP ? 100 : 60)
+#include "../../shared/touch_steps.h"
+#define STEPS ((volatile struct TouchSteps *)0x1000fcc0u)
+_Static_assert(0x1000fcc0u + sizeof(*STEPS) <= 0x1000fd18u, "steps overlap Gr controls");
+#endif
 void *memset(void *dst, int value, size_t n) {
     volatile u8 *p = dst;
     for (size_t i = 0; i < n; i++)
@@ -212,6 +220,10 @@ static void clear_remote(unsigned i) {
         S->e_ttl = S->e_fec = 0;
 }
 static void init(void) {
+#if STANDALONE && !STRIP
+    if (!S->ready) memset((void *)STEPS, 0, sizeof(*STEPS));
+    if (S->identity != identity()) ts_close(STEPS);
+#endif
     if (!S->ready) {
         S->mask = ALPHABET;
         S->updates = 0;
@@ -683,6 +695,14 @@ static void paint_detail(void *ctx) {
                 label(ctx, x, y - 6, LARGE, WHITE, r->lamp == DARK ? (cn ? "关闭" : "OFF") : s);
             line(ctx, c.x + 15, y + 23, c.w - 30, r->lamp == FREE ? (int)pct - 10 : -1, 90, WHITE, 1);
         } else if (id == CCT_VALUE) {
+#if STANDALONE && !STRIP
+            if (STEPS->page) {
+                char caption[10];
+                label(ctx, c.x + 45, y - 6, SMALL, ACCENT, "STEP");
+                label(ctx, x, y - 6, LARGE, WHITE, ts_text(STEPS, caption));
+                continue;
+            }
+#endif
             char s[10] = "-- K";
             if (k) {
                 char *p = decimal(s, k * 100);
@@ -895,6 +915,19 @@ __attribute__((naked)) void gr_wire(void) {
                      "ldr r12,=" STR(K_WIRE_TAIL) "\n bx r12\n .ltorg");
 }
 __attribute__((used, noinline)) static void flush(void) {
+#if STANDALONE && !STRIP
+    if (STEPS->seq.count) {
+        volatile struct LampCue *p = ts_poll(STEPS, identity(),
+            live() && !zooming() && !S->busy && S->view == DETAIL && S->panel &&
+            !(FLAGS & 128) && !(B(0x20000031) & 8) && !(B(0x20000036) & 2) && B(K_BLOCKED) != 1);
+        if (p) {
+            S->busy = 1;
+            emit((p->group + 6) & 15, p->key, p->value);
+            S->busy = 0;
+            return;
+        }
+    }
+#endif
     if (!TX || MULTI || S->busy || !S->pending || (FLAGS & 128) || S->identity != identity())
         return;
     unsigned irq = lock();
@@ -1212,6 +1245,9 @@ static Obj surface(Obj parent, int y, int height) {
     return o;
 }
 static void close_panel(void) {
+#if STANDALONE && !STRIP
+    ts_close(STEPS);
+#endif
     Obj o = S->panel;
     S->view = LIST_VIEW;
     S->panel = 0;
@@ -1437,6 +1473,22 @@ static void panel_event(Event *e) {
         return;
     }
     int same = hit(v, x, y) == id;
+#if STANDALONE && !STRIP
+    if (v == DETAIL && (STEPS->page || (code == LONG && id == CCT_VALUE && S->drag == TAP))) {
+        if (!same || distance(x - S->x) > 12 || distance(y - S->y) > 12) S->drag = NO_TAP;
+        if (S->drag == TAP) {
+            if (code == LONG && id == CCT_VALUE) {
+                ts_toggle(STEPS, (S->index + 10) & 15);
+                S->drag = HELD;
+            } else if (code == RELEASE && id >= CCT_VALUE - 1) {
+                ts_change(STEPS, (int)id - CCT_VALUE, identity());
+            } else if (code == RELEASE) ts_close(STEPS);
+        }
+        if (code == RELEASE) S->pressed = NONE;
+        if (code != PRESSING) invalidate(e->current);
+        return;
+    }
+#endif
     int is_slider = v == DETAIL && slider(id);
     if (code == PRESSING || code == RELEASE) {
         int dx = distance(x - S->x), dy = distance(y - S->y);
@@ -1824,6 +1876,16 @@ void gr_encoder(Obj driver, u8 *data) {
         delta = queued;
     *(i16 *)(data + 12) = 0;
     data[14] = 0;
+#if STANDALONE && !STRIP
+    if (S->view == DETAIL && STEPS->page) {
+        if (delta || (S->held && !down)) {
+            ts_change(STEPS, delta > 0 ? 1 : delta < 0 ? -1 : 0, identity());
+            invalidate(S->panel);
+        }
+        S->held = down != 0;
+        return;
+    }
+#endif
     if (delta) {
         int id = S->cursor, n = key_count(S->view);
         if (S->editing && id < n) {

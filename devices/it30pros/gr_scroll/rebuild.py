@@ -23,6 +23,7 @@ from targets import DEVICES, SYMBOLS as NATIVE, profile
 SOURCE = HERE / "groups.c"
 HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
 HEADERS.append(HERE / "../../shared/manual_power.h")
+HEADERS.extend(HERE / name for name in ("../../shared/lamp_sequence.h", "../../shared/touch_steps.h"))
 # Reuse the project's Unifont subsets; see the licenses alongside ui/font.S.
 FONT_ROOT = HERE.parents[1] / "it32/preset_page/layers/it32-preset-page"
 FONTS = [FONT_ROOT / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
@@ -48,7 +49,7 @@ SYMBOLS = {
 MARKERS = {name: 0x51AB0001 + 2 * i for i, name in enumerate(SYMBOLS)}
 LINKER = f"""SECTIONS {{
   . = {ASSETS:#x};
-  .assets : {{ *(.rodata*) }}
+  .assets : {{ *(.rodata*) *(.cuetext*) }}
   ASSERT(. <= 0x0809f600, "menu constants overlap the shutter")
   . = {START:#x};
   .text : {{ *(.prepare) *(.text*) }}

@@ -24,6 +24,9 @@ struct Bank {
 #define BANK ((volatile struct Bank *)0x1000fb18u)
 _Static_assert(sizeof(struct Scene) == 76, "V100 scene layout mismatch");
 _Static_assert(sizeof(struct Bank) <= 512, "Scene workspace exceeds CCM allocation");
+#if STANDALONE
+_Static_assert(0x1000fb18u + sizeof(struct Bank) <= 0x1000fcc0u, "scene workspace overlaps steps");
+#endif
 
 static u32 check_bank(const volatile struct Bank *bank) {
     u32 a = ~0u;

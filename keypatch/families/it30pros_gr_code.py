@@ -4,7 +4,7 @@ Includes Unifont and Noto Sans CJK subsets. See gr_scroll/README.md for licenses
 Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.
 """
 
-SOURCE_SHA256 = "0543e09d4912f9ebca3088180672d8984aef64772a495578bcbf1581f0ffbb4a"
+SOURCE_SHA256 = "de0a01a1c43d047d83d68ec6b6342354f05b54b0105a7523ffdd87e886b42657"
 CODE_SHA256 = "9a9421c8fe43da601444c5c6e7f4adea1550457aa56fb10f88c4abd1a34e2a10"
 ASSETS = 0x0809bb00
 OTHER_ASSETS = 0x0809be00

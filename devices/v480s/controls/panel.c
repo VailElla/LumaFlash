@@ -24,6 +24,13 @@ typedef struct {
 } Board;
 _Static_assert(sizeof(Board) == 38 * 4, "Board table mismatch");
 #define HW ((const Board *)0x080a6000u)
+#if STANDALONE
+#define TS_MASK (HW->first ? 0x3c00u : 0x7c00u)
+#define TS_MIN 28
+#define TS_MAX 60
+#include "../../shared/touch_steps.h"
+#define STEPS (&S->steps)
+#endif
 #define FN(addr, type, ...) ((type (*)(__VA_ARGS__))((addr) | 1u))
 #define B(addr) (*(volatile u8 *)(addr))
 #define W(addr) (*(volatile u32 *)(addr))
@@ -43,6 +50,9 @@ typedef struct {
     Remote group[5];
     u8 cursor, selected, flash, edit, pressing, drag, repeat, wheel, next, busy;
     int16_t x, y, start;
+#if STANDALONE
+    struct TouchSteps steps;
+#endif
 } State;
 #define S ((volatile State *)0x2005fc00u)
 _Static_assert(sizeof(State) <= 240, "panel state overflow");
@@ -76,6 +86,9 @@ static void initialize(void) {
 static void synchronize(void) {
     unsigned current = network();
     if (S->network == current) return;
+#if STANDALONE
+    ts_close(STEPS);
+#endif
     for (unsigned i = 0; i < 5; ++i) {
         volatile Remote *g = S->group + i;
         g->jobs = g->lamp = g->temp = g->dim = g->flash = g->zoom = g->od = 0;
@@ -132,6 +145,20 @@ __attribute__((naked)) void panel_wire(void) {
 __attribute__((used,noinline)) static void flush(void) {
     initialize();
     synchronize();
+#if STANDALONE
+    if (STEPS->seq.count) {
+        volatile struct LampCue *p = ts_poll(STEPS, network(),
+            active() && !blocked() && !(B(0x20000039) & 0x80));
+        if (p) {
+            S->busy = 1;
+            FN(HW->send, void, unsigned, unsigned, unsigned)(
+                p->group - 10 + HW->first, p->key, p->value);
+            FN(HW->delay, void, unsigned)(500);
+            S->busy = 0;
+            return;
+        }
+    }
+#endif
     if (!tx()) {
         for (unsigned i = 0; i < 5; ++i) S->group[i].jobs = 0;
         return;
@@ -230,7 +257,11 @@ static void paint(void) {
     unsigned n = PULSE_TARGET ? g->flash : g->temp;
     p = copy(buf, PULSE_TARGET ? "FLASH  " : "CCT  ");
     if (n) copy(digits(p, n * 100)," K"); else copy(p,"-- K");
-    text(COLOR,buf);
+#if STANDALONE
+    if (STEPS->page) text(COLOR,ts_text(STEPS,buf));
+    else
+#endif
+        text(COLOR,buf);
     for (unsigned j = 0; j < COUNT; ++j) {
         if (!S->card[j]) continue;
         int enabled = (j == LO && (flags() & LOW)) || (j == HIGH && (flags() & OD));
@@ -240,6 +271,9 @@ static void paint(void) {
 }
 
 static void close(void) {
+#if STANDALONE
+    ts_close(STEPS);
+#endif
     Obj old = S->panel;
     S->panel = 0;
     S->pressing = S->edit = S->wheel = 0;
@@ -349,7 +383,13 @@ static void choose(unsigned id) {
 }
 static void on_input(Event *e) {
     unsigned code = e->code & 127, id = e->id;
-    if (code == DELETE && e->current == S->panel) { S->panel = 0; return; }
+    if (code == DELETE && e->current == S->panel) {
+#if STANDALONE
+        ts_close(STEPS);
+#endif
+        S->panel = 0;
+        return;
+    }
     if (id >= COUNT || e->target != e->current || S->card[id] != e->current ||
         !active() || blocked() || e->param != *HW->touch || !e->param) return;
     const int16_t *point = (const int16_t *)((u8 *)e->param + 8);
@@ -365,6 +405,22 @@ static void on_input(Event *e) {
     if (code == LOST) { S->pressing = 0; return; }
     if (code != RELEASE && code != MOVING && code != LONG && code != REPEAT) return;
     int dx = point[0] - S->x, dy = point[1] - S->y;
+#if STANDALONE
+    if (STEPS->page || (code == LONG && id == COLOR && !S->drag)) {
+        if (dx < -12 || dx > 12 || dy < -16 || dy > 16) S->drag = 1;
+        if (!S->drag && !S->repeat) {
+            if (code == LONG && id == COLOR) {
+                ts_toggle(STEPS, S->selected + 10 - HW->first);
+                S->repeat = 1;
+            } else if (code == RELEASE && id >= K_MINUS) {
+                ts_change(STEPS, (int)id - COLOR, network());
+            } else if (code == RELEASE || code == LONG) ts_close(STEPS);
+        }
+        if (code == RELEASE) S->pressing = 0;
+        if (code != MOVING) paint();
+        return;
+    }
+#endif
     int center = id == OUTPUT || id == ZOOM || id == LAMP || id == COLOR;
     if (dy < -28 || dy > 28 || (!center && (dx < -22 || dx > 22))) {
         S->pressing = 0;
@@ -467,6 +523,15 @@ void panel_wheel(Obj driver, u8 *data) {
     data[14] = 0;
     S->wheel = down;
     if (blocked() || S->pressing) return;
+#if STANDALONE
+    if (STEPS->page) {
+        if (delta || (!down && old)) {
+            ts_change(STEPS, delta > 0 ? 1 : delta < 0 ? -1 : 0, network());
+            paint();
+        }
+        return;
+    }
+#endif
     if (delta) {
         if (S->edit) adjust(id, delta > 0);
         else do {

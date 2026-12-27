@@ -75,6 +75,11 @@ class LampSteps(unittest.TestCase):
                     self.assertIn("run_lights", n["supported_actions"])
                     with self.assertRaises(SimError):
                         self.act("store_light_step", slot=1)
+                    if did in c.IT30 | c.V100 | c.V480:
+                        self.act("preview_light", group="A", field="flash_cct", value=5600)
+                        with self.assertRaises(SimError):
+                            self.act("store_light_step", slot=1)
+                        self.act("cancel_light")
                     self.put(1, "A", "on", True)
                     self.put(3, "B", "cct", 4000, 2)
                     with self.assertRaises(SimError):
@@ -106,3 +111,7 @@ class LampSteps(unittest.TestCase):
                         self.act("preview_light", group="A", field="on", value=True)
                 finally:
                     self.studio.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

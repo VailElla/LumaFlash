@@ -107,7 +107,8 @@ class Lighting(unittest.TestCase):
                     b.edit(3, -1)
                     self.assertEqual(b.frames(), [])
                     b.edit(3)
-                    self.assertEqual(b.frames(), ["a90ad301"])
+                    on = b.frames()
+                    self.assertEqual(on, ["a90ad301"])
                     b.edit(1)
                     b.edit(2, 30)
                     self.assertNotEqual(b.screen(), base)
@@ -131,7 +132,7 @@ class Lighting(unittest.TestCase):
                     off = b.frames()
                     self.assertEqual(off, ["a90ad300"])
                     for radio in (0, 1):
-                        for packet in ["a90ad301", *dim, *color, *other]:
+                        for packet in [*on, *dim, *color, *other]:
                             q.send(bytes.fromhex(packet), radio)
                         self.assertEqual(q.tick(101), [("gpio", 1), ("set", 55, 11)])
                         q.send(bytes.fromhex(off[0]), radio)
