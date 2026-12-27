@@ -46,6 +46,7 @@ function show(message, advice = "", detail = "", error = false) {
 function lock(active) {
   state.busy = active;
   document.querySelectorAll("#update button,nav button").forEach(b => { b.disabled = active; });
+  $("pairingPreset").disabled = $("privateKey").disabled = $("query").disabled = active;
   $("advanced").setAttribute("aria-disabled", String(active));
   $("update").setAttribute("aria-busy", String(active));
 }
@@ -204,7 +205,7 @@ function list() {
   for (const [family, rows] of groups) {
     count += rows.length;
     if (state.family) {
-      officialFirmware.choices(rows, add, selectDevice);
+      officialFirmware.choices(rows, add, chooseBoard);
       rows.sort((a,b) => a.mount.localeCompare(b.mount) || a.board.localeCompare(b.board));
       for (const row of rows) {
         const item = add(row, row.name, describe(row));
@@ -240,11 +241,25 @@ function showPreparation() {
   }
 }
 
-function selectDevice(row) {
+async function chooseBoard(rows) {
+  let suggestion;
+  await perform(async () => {
+    show("正在检查设备信息…");
+    const scan = await request("/api/flasher/scan-match", {probe: true, force_probe: true});
+    suggestion = officialFirmware.preferred(rows, scan);
+  });
+  if (suggestion) selectDevice(suggestion, true);
+}
+
+function selectDevice(row, suggested = false) {
   state.target = row;
   $("ttlChoice").hidden = row.id !== "x3pron";
   $("nativeTtl").checked = false;
   versionHint(row.family, row);
+  if (suggested) {
+    text("modelWarning", [officialFirmware.reminder, $("modelWarning").textContent].filter(Boolean).join(" "));
+    $("modelWarning").hidden = false;
+  }
   $("local").hidden = !row.local;
   $("online").hidden = row.id === "x3pron";
   $("offline").hidden = !state.bundled || row.id === "x3pron";

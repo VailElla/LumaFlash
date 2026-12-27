@@ -1,5 +1,42 @@
 """Studio's ready-to-flash source. Legacy local and offline preparation stays separate."""
+import json
+from pathlib import Path
+import sys
+
 from flasher import online, pairing
+
+
+def _label(row, panel, version, default):
+    import guide
+
+    label = "LumaSync 联动试用版" if panel else "普通版"
+    label += " · " + version + (" · 默认配置 D798" if default else " · 自定义 KEY")
+    if row["id"] == "x3pron":
+        label += guide._n_label(True)
+    return label
+
+
+def downloaded_label(row, fw, input_digest):
+    """Only the app's own release record can identify a fresh offline download."""
+    root = getattr(sys, "_MEIPASS", None)
+    path = (Path(root) / "studio/firmware_release.json" if root else
+            Path(__file__).resolve().parents[1] / "scripts/firmware/release.json")
+    try:
+        record = json.loads(path.read_bytes())
+        target = record["targets"][row["id"]]
+        version = record["version"]
+        if (record["pairing"] != "D798" or not isinstance(version, str) or not version
+                or target["input_sha256"] != input_digest or target["format"] != fw.format_id
+                or target["size"] != fw.file_size):
+            return None
+        if fw.sha256 == target["sha256"]:
+            return _label(row, False, version, True)
+        if row["panel"] and fw.sha256 == target.get("linked"):
+            return _label(row, True, version, True)
+    except (OSError, ValueError, KeyError, TypeError):
+        # Missing records must not block separately verified legacy inputs.
+        return None
+    return None
 
 
 def prepare(body):
@@ -25,8 +62,4 @@ def prepare(body):
     receipt = guide._receipt(row, fw.sha256)
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     online._save(receipt, b"panel" if panel else b"online")
-    label = "LumaSync 联动试用版" if panel else "普通版"
-    label += " · " + catalog["version"] + (" · 默认配置" if key.upper() == "D798" else " · 自定义 KEY")
-    if row["id"] == "x3pron":
-        label += guide._n_label(True)
-    return fw, label, catalog["offline"]
+    return fw, _label(row, panel, catalog["version"], key.upper() == "D798"), catalog["offline"]

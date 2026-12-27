@@ -17,8 +17,16 @@ internal class OnlineFirmware(
     data class Entry(val target: ReleaseTarget, val filename: String, val size: Int, val digest: String,
                      val url: URI, val bundled: Boolean, val patch: LocalPatch? = null,
                      val panel: PanelVariant? = null, val linked: Entry? = null,
-                     val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "") {
+                     val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "",
+                     val container: Boolean? = null) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
+
+        fun compatibleWith(device: GodoxUsbDeviceInfo): Boolean {
+            if (target.generation != device.protocol) return false
+            if (device.protocol != "G3") return true
+            if (container != null && container != device.g3V2) return false
+            return !device.g3V2 || FirmwareProbe.g3DeviceIdMatchesText(device.g3DeviceId, filename)
+        }
     }
 
     data class Catalog(val entries: List<Entry>, val offline: Boolean)
@@ -78,11 +86,12 @@ internal class OnlineFirmware(
                     other != digest && other.matches(Regex("[a-f0-9]{64}")) &&
                     item.getString("url") != path) { "联动版与型号或卡口不符。" }
                 Entry(target.copy(panel = true), item.getString("filename"), size, other,
-                    https(URI(item.getString("url"))), false, pairingPlan = item.optJSONObject("pairing_plan"))
+                    https(URI(item.getString("url"))), false, pairingPlan = item.optJSONObject("pairing_plan"),
+                    container = row.opt("container") as? Boolean)
             } else null
             Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec,
                 PanelVariant.parse(row, spec), linked, row.optJSONObject("pairing_plan"),
-                row.optString("family"), row.optString("board"))
+                row.optString("family"), row.optString("board"), row.opt("container") as? Boolean)
         }
     }
 
@@ -127,7 +136,10 @@ internal class OnlineFirmware(
         val bytes = cached ?: if (entry.bundled) extract(entry) else receive(entry.url, entry.size)
         require(bytes.size == entry.size && FirmwareProbe.sha256Hex(bytes) == entry.digest) { "固件长度或 SHA-256 不符" }
         val fw = FirmwareProbe.inspect(bytes, entry.filename)
-        require(fw.valid && fw.protocol == entry.target.generation) { "固件格式或协议错误：${fw.errors.joinToString()}" }
+        require(fw.valid && fw.protocol == entry.target.generation &&
+            (entry.container == null || entry.container == fw.g3IsV2Container)) {
+            "固件格式或协议错误：${fw.errors.joinToString()}"
+        }
         if (cached == null) save(file, bytes)
         return fw.copy(target = entry.target, checksumVerified = true)
     }
@@ -167,6 +179,21 @@ internal class OnlineFirmware(
         }
     }
 }
+
+/** A suggestion never overrides a reported device or chooses between distinct editions. */
+internal fun recommendedBoards(entries: List<OnlineFirmware.Entry>, device: GodoxUsbDeviceInfo?): Set<String> =
+    entries.filter { it.family.isNotBlank() }
+        .groupBy { it.family to it.target.mount }.values.mapNotNull { group ->
+            if (group.size < 2 || group.any { it.target.id in setOf("it32", "it32_wz", "ad600m", "ad600bm_g3") })
+                return@mapNotNull null
+            group.filter { device == null || it.compatibleWith(device) }.minByOrNull { entry ->
+                when {
+                    Regex("新板|Z02|有 Version A").containsMatchIn(entry.board) -> 0
+                    Regex("旧板|早期|无 ").containsMatchIn(entry.board) -> 2
+                    else -> 1
+                }
+            }?.target?.id
+        }.toSet()
 
 private fun https(uri: URI): URI {
     require(uri.scheme == "https" && uri.host != null && uri.userInfo == null) { "请使用 HTTPS 固件源" }
