@@ -58,6 +58,7 @@ def _picker(name, title, role, mount):
 
 @lru_cache(maxsize=1)
 def models():
+    import fw_fetcher
     from sim.firmware_store import infer_panel_style
     from sim.shooting import manual_layout
 
@@ -78,6 +79,7 @@ def models():
             "version": target["input_version"], "board": target["board"],
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
+            "shared_input": fw_fetcher.has_public_input(name),
             "panel": name in features.X3_PRO,
             "display": infer_panel_style(name, info),
             "local": name != "it32" and name not in features.V100,
@@ -356,6 +358,8 @@ def _automatic_input(row, spec):
             raw = online.download(url + _BASELINES[name], size)
         except (HTTPException, OSError, ValueError, RuntimeError) as exc:
             raise ValueError("暂时无法下载该版本的增强基线，请检查网络后重试。") from exc
+    elif not baseline and fw_fetcher.has_public_input(name):
+        raw = fw_fetcher.download_public_input(name, digest, size)
     elif not baseline:
         urls = fw_fetcher.get_sources().get(name, {}).get("urls", [])
         if not urls:

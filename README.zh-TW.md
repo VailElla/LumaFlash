@@ -9,7 +9,7 @@ LumaFlash 可用來建置及驗證閃光燈、引閃器與接收器的韌體，�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下載刷寫程式**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.8) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [韌體更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下載刷寫程式**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28) · [Android](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.27.3) · [韌體更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
 ## 選擇韌體
 

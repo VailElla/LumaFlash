@@ -300,6 +300,10 @@
 
   function firmwareBadge(dev) {
     var fw = dev.firmware || {};
+    if (!fw.matches && fw.fetchable && fw.shared_input) {
+      return '<span class="device-status status-fetchable" title="从 OneDrive 公开分享下载此版本并校验 SHA-256">' +
+        ico('cloudDownload', 13, 'dot') + 'OneDrive 可自动拉取</span>';
+    }
     if (!fw.present) {
       if (fw.fetchable) {
         return '<span class="device-status status-fetchable" title="' + esc(fw.official_url || '支持从Godox官网自动拉取并校验 SHA-256') + '">' +
@@ -2008,7 +2012,7 @@
     reader.readAsArrayBuffer(file);
   }
 
-  /* --------------------------------------------------------- 自动拉取官网固件 */
+  /* --------------------------------------------------------- 自动拉取设备固件 */
   function updateFwSyncStatus(overrideText, kind) {
     var statusEl = els.fwSyncStatus;
     var btn = els.btnAutoFetch;
@@ -2025,7 +2029,7 @@
     if (lbl) {
       lbl.textContent = state.fetchingFirmware
         ? '正在拉取…'
-        : (fetchableMissing > 0 ? ('拉取官方固件 (' + fetchableMissing + ')') : '拉取官方固件');
+        : (fetchableMissing > 0 ? ('拉取设备固件 (' + fetchableMissing + ')') : '拉取设备固件');
     }
     if (!statusEl) return;
     if (!total && !overrideText) {
@@ -2054,7 +2058,7 @@
     if (!deviceId || state.fetchingDeviceIds[deviceId] || state.fetchingFirmware) return;
     state.fetchingDeviceIds[deviceId] = true;
     renderDevices();
-    updateFwSyncStatus('正在从Godox官网拉取 ' + deviceId + '...', 'busy');
+    updateFwSyncStatus('正在拉取 ' + deviceId + '...', 'busy');
     apiPost('/api/firmware/fetch', { devices: [deviceId], force: false }).then(function (res) {
       delete state.fetchingDeviceIds[deviceId];
       var okCnt = Number(res.downloaded || 0) + Number(res.already_ready || 0);
@@ -2063,14 +2067,14 @@
         if (failCnt > 0) {
           toast('warning', '固件拉取未完全成功', deviceId + ' 拉取失败，可尝试手动上传 .bin。');
         } else {
-          toast('success', '官方固件已就绪', deviceId + (okCnt ? ' 已校验 SHA-256 并写入本地。' : ' 已完成同步。'));
+          toast('success', '设备固件已就绪', deviceId + (okCnt ? ' 已校验 SHA-256 并写入本地。' : ' 已完成同步。'));
         }
       });
     }).catch(function (err) {
       delete state.fetchingDeviceIds[deviceId];
       renderDevices();
       updateFwSyncStatus();
-      toast('error', '拉取官方固件失败', err.message || '请稍后重试或手动上传 .bin');
+      toast('error', '拉取设备固件失败', err.message || '请稍后重试或手动上传 .bin');
     });
   }
 
@@ -2104,7 +2108,7 @@
     }
 
     state.fetchingFirmware = true;
-    updateFwSyncStatus('正在从Godox官网拉取...', 'busy');
+    updateFwSyncStatus('正在拉取...', 'busy');
     renderDevices();
     apiPost('/api/firmware/fetch', { devices: 'missing', force: false }).then(function (res) {
       state.fetchingFirmware = false;
@@ -2115,9 +2119,9 @@
       return loadDevices().then(function () {
         updateFwSyncStatus('已就绪 ' + ready + '/' + total, failed === 0 && ready === total ? 'ok' : 'warn');
         if (failed > 0) {
-          toast('warning', '部分官方固件拉取失败', '本次下载 ' + downloaded + ' 台，失败 ' + failed + ' 台。');
+          toast('warning', '部分设备固件拉取失败', '本次下载 ' + downloaded + ' 台，失败 ' + failed + ' 台。');
         } else {
-          toast('success', '官方固件拉取完成', '新增下载 ' + downloaded + ' 台，当前就绪 ' + ready + '/' + total + '。');
+          toast('success', '设备固件拉取完成', '新增下载 ' + downloaded + ' 台，当前就绪 ' + ready + '/' + total + '。');
         }
       });
     }).catch(function (err) {
@@ -2125,7 +2129,7 @@
       renderDevices();
       updateFwSyncStatus();
       var hint = fetchableMissing > 0 ? (err.message || '拉取失败') : '后端暂不支持自动拉取或暂无可拉取镜像';
-      toast('error', '拉取官方固件失败', hint);
+      toast('error', '拉取设备固件失败', hint);
     });
   }
 
@@ -2155,7 +2159,7 @@
           '<div class="progress-head">' +
             '<span class="spinner-lg spinning" aria-hidden="true"></span>' +
             '<div><h3>正在生成固件…</h3><p class="progress-note">' +
-              (hasAutoFetch ? '含缺失原版固件自动从Godox官网拉取、SHA-256 校验、补丁与打包，请稍候。' : '补丁、打包与离线验证在服务端完成，请稍候。') +
+              (hasAutoFetch ? '正在下载缺少的设备文件，核对 SHA-256 后制作固件并打包。' : '补丁、打包与离线验证在服务端完成，请稍候。') +
             '</p></div>' +
           '</div>' +
           '<ul class="progress-steps" id="progress-steps">' +
@@ -2208,7 +2212,7 @@
       if (fetchedList.length) loadDevices().catch(function () {});
       gotoStep(3);
       var msg = fetchedList.length
-        ? ('自动拉取 ' + fetchedList.length + ' 台官网原版固件并生成 ' + data.build.files.length + ' 个文件。')
+        ? ('自动拉取 ' + fetchedList.length + ' 台设备的底包并生成 ' + data.build.files.length + ' 个文件。')
         : (data.build.files.length + ' 个文件，向下查看下载与刷写步骤。');
       toast('success', '固件生成完成', msg);
     }).catch(function (err) {
@@ -3335,7 +3339,7 @@
         return { device: m.id, status: 'downloaded', ok: true, size: fw.size };
       }
       failed += 1;
-      return { device: m.id, status: 'failed', ok: false, error: '未配置官方下载源' };
+      return { device: m.id, status: 'failed', ok: false, error: '未配置下载源' };
     });
     var st = mockFwStatus();
     return {

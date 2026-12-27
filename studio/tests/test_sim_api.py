@@ -1089,7 +1089,10 @@ class SimApiFullTest(unittest.TestCase):
         st, fws, _, _ = http_req(self.port, "/api/firmware/status")
         self.assertEqual(st, 200)
         self.assertEqual(fws["total"], 125)
-        self.assertEqual(fws["fetchable"], 122)
+        self.assertEqual(fws["fetchable"], 125)
+        self.assertEqual({row["id"] for row in fws["devices"] if row["shared_input"]},
+                         {"ad100proii", "ad600bm_g3", "v860iin_g3"})
+        self.assertEqual(sum(bool(row["official_url"]) for row in fws["devices"]), 122)
         st, bl, _, _ = http_req(
             self.port, "/api/ble/lights", "POST",
             {"name": "UL60Bi", "brand": "godox_mesh", "group": "A", "position": "key", "dim": 80, "cct": 5600, "flash_mode": True},

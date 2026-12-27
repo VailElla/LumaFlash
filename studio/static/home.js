@@ -231,6 +231,9 @@ function list() {
 
 function showPreparation() {
   prepareFromFile(true);
+  text("autoTip", state.target.shared_input
+    ? "优先使用本机文件。缺少时从 OneDrive 公开分享下载此版本并核对 SHA-256。无需登录，不会自动写入设备。"
+    : "优先使用本机资源，缺少时联网下载并校验。准备完成后可先模拟刷写，不会自动写入设备。");
   $("autoPanel").hidden = !state.target.panel;
   if (!$("automatic").hidden) {
     pressOne(buttons("sourceKind"), null);
