@@ -432,7 +432,7 @@ class X3Tier1Node(BaseSimNode):
             return super().perform_action(act, p)
 
     # ---- X3-C 真实 368x448 XMC 8080 LCD 预览（懒启动）----
-    def _ensure_x3c_lcd_booted(self, max_insns: int = 3_500_000) -> dict[str, Any]:
+    def _ensure_x3c_lcd_booted(self, max_insns: int = 6_500_000) -> dict[str, Any]:
         if self.device_id != "x3c":
             return {"supported": False, "reason": "仅 X3-C 具备 XMC 8080 全机 LCD 预览"}
         if self._lcd_booted and self._lcd_bus is not None:
@@ -449,10 +449,7 @@ class X3Tier1Node(BaseSimNode):
         from unicorn import UC_HOOK_MEM_WRITE
 
         # 构造内存镜像启动（不写盘）
-        img_path = self.store.resolve_image_path("x3c")
-        m = mach_mod.Machine(image=img_path, log_fn=lambda _s: None, trace=False)
-        # 覆盖为当前内存固件（支持原版/补丁切换）
-        m.uc.mem_write(self._mod.BASE, self._image)
+        m = mach_mod.Machine(image=self._image, log_fn=lambda _s: None, trace=False)
         demo["patch_option_bytes"](m)
         demo["patch_adc"](m, 2600)
         demo["patch_delays"](m)

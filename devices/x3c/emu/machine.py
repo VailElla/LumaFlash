@@ -1722,7 +1722,9 @@ class Machine:
         # ---- flash
         self.uc.mem_map(self.flash_base, self.flash_size)
         data = b""
-        if self.image:
+        if isinstance(self.image, bytes):
+            data = self.image
+        elif self.image:
             with open(self.image, "rb") as f:
                 data = f.read()
         # fake bootloader area before the app image

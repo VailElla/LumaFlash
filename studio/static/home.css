@@ -165,6 +165,8 @@ input[type=checkbox] { width: 19px; height: 19px; flex: none; accent-color: var(
 .screen-top { font-size: .8rem; padding-bottom: 5px; border-bottom: 1px solid currentColor; white-space: pre; }
 .screen-values b { display: block; font-size: 1.1rem; }
 .screen-values .off { opacity: .64; }
+.device-screen .execution { font: 500 .78rem/1.5 system-ui, sans-serif; text-align: left; }
+.device-screen img { max-width: 100%; max-height: 210px; justify-self: center; image-rendering: pixelated; }
 #heads .screen-values b { font-size: 1.45rem; letter-spacing: .03em; }
 .device-screen:is([data-display^="seg"]) { background: #f3c482; color: #342514; border-radius: 7px; }
 .device-screen[data-display="oled_128x64"] { background: #07131c; color: #def6ff; }

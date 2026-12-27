@@ -470,6 +470,7 @@ class Tier2UnicornNode(BaseSimNode):
             trace = list(res.get("trace") or [])
             self._uc_insn_total += int(res.get("insn") or 120)
 
+        self.sync_from_firmware = sync is not None
         if sync is None:
             sync = protocol.encode_public_sync(self.rf_id)
         self.sync_word = sync

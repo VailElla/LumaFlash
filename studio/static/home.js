@@ -433,8 +433,18 @@ function settings(item, remove) {
   const profile = profiles.get(item);
   identify.disabled = identifying.has(item);
   status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
-    (profileErrors.get(item) || "") + (profile?.description || "可选 · 仅识别配置，不执行固件");
+    (profileErrors.get(item) || "") + (profile?.description || "可选 · 不选文件时按协议模拟");
   identify.onclick = () => input.click();
+  if (profile || identify.disabled) {
+    const clear = element("button", "取消绑定", "identify");
+    clear.onclick = () => {
+      profiles.delete(item);
+      identifying.delete(item);
+      profileErrors.delete(item);
+      renderScene();
+    };
+    status.after(clear);
+  }
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
@@ -450,8 +460,8 @@ function settings(item, remove) {
         {id: row.id, filename: file.name, data: await binary(file)});
       if (identifying.get(item) !== ticket) return;
       item.firmware = result.firmware;
-      profiles.set(item, {description: file.name + " · " + result.label + " · " +
-        result.digest.slice(0, 12) + " · 仅模拟配置"});
+      profiles.set(item, {imageToken: result.imageToken, description: file.name + " · " + result.label + " · " +
+        result.digest.slice(0, 12) + (result.imageToken ? " · 试闪时执行固件函数" : " · 仅模拟配置")});
     } catch (err) {
       if (identifying.get(item) === ticket) profileErrors.set(item, err.message + " 原配置未变。");
     } finally {
@@ -522,6 +532,17 @@ function deviceScreen(item, result) {
     }
   }
   screen.append(top, values);
+  const source = {model:"协议模拟", fallback:"固件未返回结果 · 已用协议模拟",
+    radio:"已执行固件无线函数", tx:"已执行固件发射函数"};
+  const bound = profiles.get(item)?.imageToken;
+  screen.append(element("span", source[result?.execution] ||
+    (bound ? "已绑定固件 · 待试闪" : "协议模拟"), "execution"));
+  if (result?.screen) {
+    const preview = element("img");
+    preview.alt = result.source;
+    preview.src = "data:image/png;base64," + result.screen;
+    screen.append(preview, element("span", result.source + " · 仿真快照，可能与上方设置不同", "execution"));
+  }
   return screen;
 }
 
@@ -606,10 +627,13 @@ function renderScene(expand = -1) {
 
 async function shoot() {
   const revision = state.sceneRevision;
-  const {powers: bank, ...sender} = current();
+  const device = item => ({...item, imageToken: profiles.get(item)?.imageToken});
+  const {powers: bank, ...sender} = device(current());
   rig.pending = $("fire").disabled = true;
   const txState = $("positions").children[rig.active].querySelector(".tx-state");
   txState.textContent = "发送中";
+  const active = $("positions").children[rig.active];
+  active.querySelector(".device-screen").replaceWith(deviceScreen(current()));
   text("shotResult", "正在模拟引闪…");
   for (const head of $("heads").children) {
     head.className = "";
@@ -617,10 +641,11 @@ async function shoot() {
     head.querySelector("strong").textContent = "等待";
   }
   try {
-    const result = await request("/api/guide/simulate", {sender, powers: bank, lamps: rig.lamps});
+    const result = await request("/api/guide/simulate", {sender, powers: bank, lamps: rig.lamps.map(device)});
     if (revision !== state.sceneRevision) return;
     if (!result.simulated || result.lamps?.length !== rig.lamps.length) throw new Error("未能确认模拟结果。");
     txState.textContent = "已发出 · " + (state.attempts + 1);
+    active.querySelector(".device-screen").replaceWith(deviceScreen(current(), result.sender));
     let fired = 0, relays = 0, disabled = 0;
     result.lamps.forEach((r, i) => {
       const head = $("heads").children[i];
