@@ -216,7 +216,9 @@ async function main() {
   await cdp('Page.enable');
   await cdp('Runtime.enable');
   await cdp('Log.enable');
-  await cdp('Page.navigate', { url: opts.url });
+  const advanced = new URL(opts.url);
+  if (advanced.pathname === '/' && !advanced.search) advanced.pathname = '/advanced';
+  await cdp('Page.navigate', { url: advanced.toString() });
   await sleep(1200);
 
   // 4) 断言

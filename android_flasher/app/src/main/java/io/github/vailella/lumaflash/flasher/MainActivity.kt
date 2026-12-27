@@ -47,6 +47,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        private const val CHANGE_PACK = "LumaFlash-2026.12.27.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
         private const val COLOR_BG = 0xFF0B1018.toInt()
@@ -76,7 +77,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingArchive: FirmwareArchive? = null
     private var pendingInput: LocalInputRequired? = null
     private var memberDialog: AlertDialog? = null
-    private var usbMessage = "请用 OTG 数据线连接已进入升级模式的设备。"
+    private var usbMessage = "用可传输数据的线连接手机和设备，按设备说明进入升级模式。"
     private var importError: String? = null
 
     // UI refs
@@ -96,6 +97,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCancel: Button
     private lateinit var tvLog: TextView
     private lateinit var svLog: ScrollView
+    private lateinit var practiceTab: Button
+    private lateinit var firmwareTab: Button
+    private lateinit var practice: PracticePage
+    private lateinit var chooser: LinearLayout
+    private lateinit var offlineButton: Button
+    private var showingPractice = false
 
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
@@ -188,7 +195,7 @@ class MainActivity : AppCompatActivity() {
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         appendLog("LumaFlash 刷写器 ${BuildConfig.VERSION_NAME} 已就绪 · 支持 G1、G2、G3")
-        scanUsbDevices(requestPermissionIfMissing = true)
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) scanUsbDevices(requestPermissionIfMissing = true)
         refreshCatalog()
     }
 
@@ -288,47 +295,56 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(COLOR_BG)
             isFillViewport = true
         }
-        val root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(24))
         }
-        outer.addView(root)
+        outer.addView(page)
 
         // Header
-        root.addView(TextView(this).apply {
-            text = "LumaFlash 刷写器"
+        page.addView(TextView(this).apply {
+            text = "LumaFlash"
             setTextColor(COLOR_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             setTypeface(Typeface.DEFAULT_BOLD)
         })
-        root.addView(TextView(this).apply {
-            text = "Godox 闪光灯与引闪器 · G1 / G2 / G3 USB OTG"
-            setTextColor(COLOR_SUB)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setPadding(0, dp(2), 0, dp(14))
-        })
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, dp(14))
+        }
+        firmwareTab = makeButton("刷写固件", COLOR_OK)
+        practiceTab = makeButton("模拟引闪", COLOR_CARD, COLOR_TEXT)
+        tabs.addView(firmwareTab, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        tabs.addView(practiceTab, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+        page.addView(tabs)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        chooser = root
+        page.addView(root)
+        practice = PracticePage(this)
+        page.addView(practice)
+        firmwareTab.setOnClickListener { showPractice(false) }
+        practiceTab.setOnClickListener { showPractice(true) }
 
         // Card 1: USB OTG 设备
         tvUsbBadge = makePill("未连接", 0xFF334155.toInt(), COLOR_TEXT)
-        val usbCard = makeCard("1. USB-C OTG 设备检测", tvUsbBadge)
+        val usbCard = makeCard("2. 连接设备", tvUsbBadge)
         tvUsbDetail = TextView(this).apply {
-            text = "请用 USB-C OTG 数据线连接已进入升级模式的闪光灯/引闪器（部分设备需拆下电池）。"
+            text = usbMessage
             setTextColor(COLOR_SUB)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, 0, 0, dp(10))
         }
         usbCard.addView(tvUsbDetail)
-        btnScanUsb = makeButton("重新扫描 USB 设备", 0xFF1E293B.toInt(), COLOR_ACCENT).apply {
+        btnScanUsb = makeButton("检查设备连接", 0xFF1E293B.toInt(), COLOR_ACCENT).apply {
             setOnClickListener { scanUsbDevices(requestPermissionIfMissing = true) }
         }
         usbCard.addView(btnScanUsb)
-        root.addView(usbCard)
 
         // Card 2: 固件文件
         tvFwBadge = makePill("未选择", 0xFF334155.toInt(), COLOR_TEXT)
-        val fwCard = makeCard("2. 固件与校验", tvFwBadge)
+        val fwCard = makeCard("1. 选择设备和固件", tvFwBadge)
         tvFwDetail = TextView(this).apply {
-            text = "支持直接导入 .bin / .dfu / .fri 或官方 .zip 压缩包，自动校验 MD5 / CRC32 / ARM 向量表。"
+            text = "按机身型号、卡口和版本标记选择。"
             setTextColor(COLOR_SUB)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextIsSelectable(true)
@@ -338,7 +354,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { chooseOnline() }
         }
         fwCard.addView(onlineButton)
-        sourceButton = makeButton("刷新或更换固件源", COLOR_CARD, COLOR_ACCENT).apply {
+        sourceButton = makeButton("更换下载地址", COLOR_CARD, COLOR_ACCENT).apply {
             setOnClickListener {
                 val field = EditText(this@MainActivity).apply { setText(source()); selectAll() }
                 AlertDialog.Builder(this@MainActivity).setTitle("HTTPS 清单地址（留空恢复默认）")
@@ -350,9 +366,17 @@ class MainActivity : AppCompatActivity() {
                     }.show()
             }
         }
-        fwCard.addView(sourceButton)
-        fwCard.addView(tvFwDetail)
-        btnPickFw = makeButton("选择本地固件或 ZIP 包", 0xFF1E293B.toInt(), COLOR_ACCENT).apply {
+        offlineButton = makeButton("用随附更新包制作", 0xFF1E293B.toInt(), COLOR_OK).apply {
+            visibility = if (assets.list("")?.contains(CHANGE_PACK) == true) View.VISIBLE else View.GONE
+            setOnClickListener { loadBundledArchive() }
+        }
+        fun addChoice(button: Button) {
+            fwCard.addView(button, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+        }
+        addChoice(offlineButton)
+        btnPickFw = makeButton("选择手机里的固件或压缩包", 0xFF1E293B.toInt(), COLOR_ACCENT).apply {
             setOnClickListener {
                 try {
                     pickFirmwareLauncher.launch(arrayOf("*/*"))
@@ -361,8 +385,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        fwCard.addView(btnPickFw)
+        addChoice(btnPickFw)
+        fwCard.addView(tvFwDetail.apply { setPadding(0, dp(10), 0, 0) })
         root.addView(fwCard)
+        root.addView(usbCard)
 
         // Card 3: 防变砖联锁 & 刷写控制
         val flashCard = makeCard("3. 核对目标并刷写")
@@ -380,7 +406,6 @@ class MainActivity : AppCompatActivity() {
         flashCard.addView(tvSafetyBanner)
 
         cbManualConfirm = CheckBox(this).apply {
-            text = "手动选版，按所选固件刷写（允许型号无法匹配）"
             setTextColor(COLOR_WARN)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             visibility = View.GONE
@@ -402,14 +427,14 @@ class MainActivity : AppCompatActivity() {
             ).apply { topMargin = dp(4); bottomMargin = dp(10) }
         }
         swVerify = Switch(this).apply {
-            text = "G1/G2 回读校验"
+            text = "写入后再次读取并核对"
             minHeight = dp(44)
             isChecked = true
             setTextColor(COLOR_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         }
         swDryRun = Switch(this).apply {
-            text = "模拟演练（不写入设备）"
+            text = "模拟刷写（只演示进度，不写入真机）"
             minHeight = dp(44)
             isChecked = false
             setTextColor(COLOR_SUB)
@@ -418,10 +443,11 @@ class MainActivity : AppCompatActivity() {
                 session.confirm(false)
                 if (dryRun) {
                     session.beginScan(emptyList())
-                    usbMessage = "演练期间暂停 USB 探测。"
+                    usbMessage = "模拟刷写不会访问真机。"
                     refreshUiState()
                 } else {
-                    scanUsbDevices(requestPermissionIfMissing = true)
+                    usbMessage = "请连接设备并点「检查设备连接」。"
+                    refreshUiState()
                 }
             }
         }
@@ -454,7 +480,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(8)
             }
-            setOnClickListener { startFlashing() }
+            setOnClickListener { if (swDryRun.isChecked) startFlashing() else confirmWrite() }
         }
         btnCancel = makeButton("中止", 0xFF3F1D24.toInt(), COLOR_BAD).apply {
             isEnabled = false
@@ -471,7 +497,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(flashCard)
 
         // Card 4: 实时刷写日志
-        val logCard = makeCard("刷写日志")
+        val logCard = makeCard("详细信息")
+        logCard.visibility = View.GONE
+        logCard.addView(sourceButton)
         svLog = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -488,10 +516,79 @@ class MainActivity : AppCompatActivity() {
         }
         svLog.addView(tvLog)
         logCard.addView(svLog)
+        root.addView(makeButton("显示详细信息", COLOR_BG, COLOR_SUB).apply {
+            setOnClickListener {
+                val open = logCard.visibility != View.VISIBLE
+                logCard.visibility = if (open) View.VISIBLE else View.GONE
+                text = if (open) "收起详细信息" else "显示详细信息"
+            }
+        })
         root.addView(logCard)
 
         refreshUiState()
         return outer
+    }
+
+    private fun showPractice(show: Boolean) {
+        if (show == showingPractice || session.active != null || session.importing) return
+        if (show) {
+            session.beginScan(emptyList())
+            usbMessage = "返回刷写时，请重新检查设备连接。"
+        }
+        showingPractice = show
+        practice.visibility = if (show) View.VISIBLE else View.GONE
+        chooser.visibility = if (show) View.GONE else View.VISIBLE
+        for ((tab, active) in listOf(firmwareTab to !show, practiceTab to show)) {
+            tab.isSelected = active
+            (tab.background as GradientDrawable).setColor(if (active) COLOR_OK else COLOR_CARD)
+            tab.setTextColor(if (active) COLOR_BG else COLOR_TEXT)
+        }
+        refreshUiState()
+    }
+
+    private fun confirmWrite() {
+        val file = session.firmware ?: return
+        val device = session.device ?: return
+        if (showingPractice || swDryRun.isChecked) return
+        val review = session.reviewWrite(permitted(device)) ?: return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(review.title)
+            .setMessage(review.message)
+            .setNegativeButton("取消", null)
+            .setPositiveButton(review.action) { _, _ ->
+                if (session.device !== device || session.firmware !== file || swDryRun.isChecked ||
+                    showingPractice || session.reviewWrite(permitted(device)) != review) {
+                    tvStage.text = "设备或固件已经变化，请重新核对。"
+                    refreshUiState()
+                } else {
+                    startFlashing()
+                }
+            }.create()
+        if (review.conflict) {
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(COLOR_BAD)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun loadBundledArchive() {
+        if (session.active != null || session.importing) return
+        session.beginImport()
+        importError = null
+        pbProgress.progress = 0
+        refreshUiState()
+        worker.execute {
+            try {
+                val archive = assets.open(CHANGE_PACK).use { FirmwareArchive.open(it, cacheDir) }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) archive.close() else chooseMember(archive)
+                }
+            } catch (e: Exception) {
+                onUi { finishImport(null, importFailure(e)) }
+            }
+        }
     }
 
     private fun appendLog(msg: String) = onUi {
@@ -527,9 +624,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scanUsbDevices(requestPermissionIfMissing: Boolean) {
-        if (swDryRun.isChecked) return
+        if (swDryRun.isChecked || showingPractice) return
         if (!hasUsbHost) {
-            usbMessage = "本机未提供 USB Host。仍可导入、校验固件和模拟演练。"
+            usbMessage = "这台手机不支持连接升级设备。仍可检查文件或模拟刷写。"
             refreshUiState()
             return
         }
@@ -537,7 +634,7 @@ class MainActivity : AppCompatActivity() {
         val ticket = session.beginScan(devices)
         if (session.active != null) return
         if (ticket == null) {
-            usbMessage = if (devices.isEmpty()) "未检测到升级设备。请确认 OTG 供电、数据线和升级模式。"
+            usbMessage = if (devices.isEmpty()) "没有找到设备。请检查供电和数据线，并确认设备已进入升级模式。"
                 else "发现 ${devices.size} 台升级设备。请只保留本次要刷写的一台，然后重新扫描。"
             appendLog(usbMessage)
             refreshUiState()
@@ -546,7 +643,7 @@ class MainActivity : AppCompatActivity() {
         if (permitted(ticket.candidate)) {
             inspectDevice(ticket)
         } else {
-            usbMessage = "发现 ${ticket.candidate.protocol} 设备。请授权 USB 访问或点击重新扫描。"
+            usbMessage = "发现设备。请允许手机访问设备，或重新检查连接。"
             appendLog(usbMessage)
             refreshUiState()
             if (requestPermissionIfMissing) requestUsbPermission(ticket)
@@ -559,7 +656,7 @@ class MainActivity : AppCompatActivity() {
             finishScan(ticket, candidate)
             return
         }
-        usbMessage = "正在执行 G3 握手，读取设备型号…"
+        usbMessage = "正在读取设备型号…"
         refreshUiState()
         worker.execute {
             if (ticket.obsolete) return@execute
@@ -643,16 +740,16 @@ class MainActivity : AppCompatActivity() {
     private fun askForLocalInput(request: LocalInputRequired) {
         pendingInput = request
         val spec = request.spec
-        val kind = if (spec.baseKind == "baseline") "外部基线" else "设备底包"
-        tvStage.text = "变更文件已校验，等待本地输入"
+        val kind = if (spec.baseKind == "baseline") "指定的增强版文件" else "匹配的设备固件"
+        tvStage.text = "已核对更新内容，请选择手机里的文件。"
+        appendLog("输入文件 ${spec.baseName} · SHA-256 ${spec.baseDigest}")
         fun cancel() {
             pendingInput = null
             finishImport(null, "已取消选择输入文件。")
         }
         memberDialog = AlertDialog.Builder(this)
-            .setTitle("选择本地$kind")
-            .setMessage("变更文件已校验。请提供您有权使用的匹配文件，仅在本机读取。\n\n" +
-                spec.baseName + "\nSHA-256\n" + spec.baseDigest)
+            .setTitle("选择$kind")
+            .setMessage("${request.target.choiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的下列文件，应用只在手机上读取和制作固件。\n\n" + spec.baseName)
             .setPositiveButton("选择文件") { _, _ ->
                 try {
                     pickBaseLauncher.launch(arrayOf("*/*"))
@@ -690,10 +787,10 @@ class MainActivity : AppCompatActivity() {
                 entries = catalog?.entries.orEmpty()
                 onlineButton.text = if (catalog == null) {
                     appendLog("固件清单加载失败：${result.exceptionOrNull()?.message}")
-                    "清单不可用，请刷新或本地导入"
+                    "重新联网获取设备列表"
                 } else {
-                    val prefix = if (catalog.offline) "缓存清单" else "在线选版"
-                    "$prefix · ${entries.first().target.version} · ${entries.size} 款"
+                    val prefix = if (catalog.offline) "从已下载列表选择" else "联网选择设备"
+                    "$prefix · ${entries.size} 个版本"
                 }
                 refreshUiState()
             }
@@ -701,18 +798,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun chooseOnline() {
-        val options = entries.associateBy { it.toString() }
+        if (entries.isEmpty()) {
+            if (!refreshing) refreshCatalog()
+            return
+        }
+        val options = entries.associateBy { it.target.id }
         session.beginImport()
         refreshUiState()
-        chooseFirmware(options.keys.toList(), { it }, { query ->
+        chooseFirmware(options.keys.toList(), { options.getValue(it).target.choiceLabel() }, { query ->
             val words = query.trim().split(Regex("""\s+"""))
-            options.keys.filter { label -> words.all { label.contains(it, ignoreCase = true) } }
+            options.keys.filter { id ->
+                val row = options.getValue(id)
+                val label = row.target.choiceLabel() + " " + row.toString()
+                words.all { label.contains(it, ignoreCase = true) }
+            }
         }) { key -> online.load(options.getValue(key)) }
     }
 
     private fun chooseMember(archive: FirmwareArchive) {
         pendingArchive = archive
-        chooseFirmware(archive.members, archive::label, archive::search) { selected ->
+        chooseFirmware(archive.members, archive::choiceLabel, archive::search) { selected ->
             archive.use { it.inspect(selected) }
         }
     }
@@ -744,7 +849,7 @@ class MainActivity : AppCompatActivity() {
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("选择固件（共 ${names.size} 个）")
+            .setTitle("按机身型号选择（${names.size} 个版本）")
             .setView(content)
             .setNegativeButton("取消") { d, _ -> d.cancel() }
             .setOnCancelListener {
@@ -760,7 +865,7 @@ class MainActivity : AppCompatActivity() {
             results.clear()
             results.addAll(matches)
             results.notifyDataSetChanged()
-            dialog.setTitle(if (matches.isEmpty()) "未找到匹配固件" else "选择固件（${matches.size} 个）")
+            dialog.setTitle(if (matches.isEmpty()) "没有匹配的设备" else "选择设备（${matches.size} 个版本）")
         }
         list.setOnItemClickListener { _, _, index, _ ->
             val selected = requireNotNull(results.getItem(index))
@@ -790,7 +895,7 @@ class MainActivity : AppCompatActivity() {
         when {
             info == null -> appendLog("未载入固件。${error.orEmpty()}")
             !info.valid -> info.errors.forEach { appendLog("校验失败。$it") }
-            else -> appendLog("已导入 ${info.protocol} 固件 · ${info.payloadSize} 字节")
+            else -> appendLog("已导入 ${info.protocol} 固件 · ${info.payloadSize} 字节\n${info.filename}\nSHA-256 ${info.sha256}")
         }
         refreshUiState()
     }
@@ -800,18 +905,24 @@ class MainActivity : AppCompatActivity() {
         val hasPermission = permitted(dev)
         val detecting = session.scan != null
         tvUsbBadge.text = when {
-            dev != null && hasPermission -> dev.protocol
+            dev != null && hasPermission -> "已连接"
             dev != null || detecting -> "识别中"
             else -> "未连接"
         }
         (tvUsbBadge.background as GradientDrawable).setColor(if (hasPermission) 0xFF065F46.toInt() else 0xFF334155.toInt())
-        tvUsbDetail.text = dev?.displayTitle() ?: usbMessage
+        tvUsbDetail.text = when {
+            swDryRun.isChecked -> "模拟刷写不会访问真机。"
+            !hasUsbHost -> "本机不支持连接升级设备。仍可选择文件和模拟刷写。"
+            dev == null -> usbMessage
+            dev.g3DeviceId.isNotBlank() -> "设备报告的型号为 ${dev.g3DeviceId}，请核对机身。"
+            else -> "设备已连接，未报告完整型号。请手动核对机身、卡口和版本标记。"
+        }
 
         val fw = session.firmware
         tvFwBadge.text = when {
             session.importing -> "读取中"
-            fw?.valid == true && fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified -> "G3 · 格式通过"
-            fw?.valid == true -> "${fw.protocol} · 已校验"
+            fw?.valid == true && fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified -> "格式通过"
+            fw?.valid == true -> "已校验"
             fw != null || importError != null -> "未载入"
             else -> "未选择"
         }
@@ -822,17 +933,14 @@ class MainActivity : AppCompatActivity() {
         })
         tvFwDetail.text = when {
             session.importing -> "正在读取所选固件，请稍候。"
-            fw == null -> importError ?: "从本机选择 .bin、.dfu、.fri 或 ZIP 包。请核对固件来源、型号和卡口。"
+            fw == null -> importError ?: "按机身型号、卡口和版本标记选择。AD200 Pro 请核对 Version A 贴纸，X2T 请核对 Z01 或 Z02 标记。"
             else -> buildString {
-                append(if (fw.fromZip) "ZIP 成员：${fw.zipMember}" else "文件：${fw.filename}")
-                fw.target?.let { append("\n${it.label()} · LumaFlash ${it.version}") }
-                append("\n${fw.formatId} · 载荷 ${fw.payloadSize} 字节")
-                if (fw.modelHint.isNotEmpty()) append("\n型号提示：${fw.modelHint}")
-                if (fw.g3ContainerName.isNotEmpty()) append("\n内嵌名：${fw.g3ContainerName}")
-                if (fw.targetMcu.isNotEmpty()) append("\n目标芯片：${fw.targetMcu}")
-                if (fw.checksumVerified) append("\n已核对清单 SHA-256")
-                if (fw.formatId == "G3_RAW_BIN") append("\n裸镜像无内置校验和，请对照来源核对摘要。")
-                append("\nSHA-256\n${fw.sha256}")
+                append(fw.target?.choiceLabel() ?: fw.filename)
+                if (fw.checksumVerified) append("\n已核对文件内容，校验通过。")
+                if (fw.formatId == "G3_RAW_BIN" && !fw.checksumVerified)
+                    append("\n文件本身不含校验信息。请先核对来源及详细信息。")
+                if (fw.filename.contains("LumaSync", ignoreCase = true))
+                    append("\n面板联动试用版。手机接收和真实灯光响应仍待验证。")
             }
         }
 
@@ -841,25 +949,37 @@ class MainActivity : AppCompatActivity() {
         tvSafetyBanner.text = when {
             attempt?.detached == true -> "连接中断。请等待传输结束，重连后重新核对设备并完整刷写。"
             attempt?.stopped == true -> "正在停止传输，请稍候。"
-            attempt?.dryRun == false -> "正在刷写，请保持供电和 OTG 连接。"
+            attempt?.dryRun == false -> "正在写入真机，请保持供电，不要拔线。"
             else -> safety.message
         }
         tvSafetyBanner.setTextColor(when {
-            attempt?.stopped == true || fw?.valid == false -> COLOR_BAD
+            attempt?.stopped == true || fw?.valid == false || (attempt == null && safety.conflict) -> COLOR_BAD
             swDryRun.isChecked -> COLOR_ACCENT
             safety.allowed -> COLOR_OK
             else -> COLOR_WARN
         })
         val busy = attempt != null || session.importing
+        practiceTab.isEnabled = !busy
+        offlineButton.isEnabled = !busy
         cbManualConfirm.isChecked = session.confirmed
+        cbManualConfirm.text = if (safety.conflict) {
+            "我已对照机身核实这两个型号和版本，确认所选固件适用。"
+        } else {
+            "我已亲自核对机身、卡口和版本标记，确认所选文件匹配。"
+        }
         cbManualConfirm.visibility = if (!busy && safety.manual) View.VISIBLE else View.GONE
         btnScanUsb.isEnabled = hasUsbHost && !busy && !swDryRun.isChecked
         btnPickFw.isEnabled = !busy
-        onlineButton.isEnabled = !busy && entries.isNotEmpty()
+        onlineButton.isEnabled = !busy && !refreshing
         sourceButton.isEnabled = !busy && !refreshing
         swVerify.isEnabled = !busy && fw?.protocol != "G3" && !swDryRun.isChecked
+        swVerify.visibility = if (fw != null && fw.protocol != "G3" && !swDryRun.isChecked) View.VISIBLE else View.GONE
         swDryRun.isEnabled = !busy
-        btnFlash.text = if (swDryRun.isChecked) "开始演练" else "开始刷入固件"
+        btnFlash.text = when {
+            swDryRun.isChecked -> "开始模拟刷写"
+            safety.conflict -> "再次核对型号…"
+            else -> "核对并写入真机…"
+        }
         btnFlash.isEnabled = !busy && safety.allowed
         btnFlash.alpha = if (btnFlash.isEnabled) 1f else 0.45f
         btnCancel.isEnabled = attempt?.canStop == true
@@ -920,7 +1040,7 @@ class MainActivity : AppCompatActivity() {
             onUi {
                 if (session.active === attempt && !attempt.stopped) {
                     pbProgress.progress = pct
-                    tvStage.text = "$msg (${pct / 10}%)"
+                    tvStage.text = "${friendlyProgress(stage, attempt.dryRun)}（${pct / 10}%）"
                     if (stage == "reset") btnCancel.isEnabled = false
                     if (stage != "write" && stage != "verify" && stage != "done") appendLog(msg)
                 }

@@ -110,16 +110,23 @@ def limits(node, sync=None):
     )
 
 
+def manual_layout(device_id, mount=None):
+    if device_id in catalog.X5:
+        return x5_link.groups(device_id, mount)
+    if device_id == "v860iin_g3":
+        return "ABC"
+    return exposure.GROUPS
+
+
 def sync_groups(node, *, include_off=True):
     """Do not replay an undocked host or rows outside the linked radio layout."""
-    layout = exposure.GROUPS
+    mount = None
     if node.device_id in catalog.X5:
         profile = limits(node)
         if not profile:
             raise ValueError("请先选择配对卡口或 X5 子镜像")
-        layout = x5_link.groups(node.device_id, profile["mount"])
-    elif node.device_id == "v860iin_g3":
-        layout = "ABC"
+        mount = profile["mount"]
+    layout = manual_layout(node.device_id, mount)
     return [
         g
         for g in node.selected_groups

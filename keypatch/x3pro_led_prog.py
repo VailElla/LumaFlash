@@ -43,6 +43,7 @@ if _HERE not in sys.path:
 
 import container  # noqa: E402
 import x3pro_cct_program as dual  # noqa: E402
+import x3pro_panel_link as panel  # noqa: E402
 
 # ===========================================================================
 # 常量与内存地图（全 5 版统一）
@@ -128,7 +129,8 @@ OFF_PULSE_TICKS        = dual.END + 8    # u16
 OFF_UPLOAD_IDLE        = dual.END + 10   # u16
 OFF_FADE_STEP          = dual.END + 12   # 16-byte scratch, never overwrite a saved step
 OFF_CMD_COPY           = OFF_FADE_STEP + 16  # cmd + len + 16 data bytes + 2 private bytes
-EXT_RAM_CLEAR_SIZE     = OFF_CMD_COPY + 20
+assert OFF_CMD_COPY + 20 <= panel.SLOTS
+EXT_RAM_CLEAR_SIZE     = panel.END
 UPLOAD_TIMEOUT_TICKS   = 400             # 2 s between BD commands
 assert EXT_RAM_CLEAR_SIZE <= 0x1000
 
@@ -1468,6 +1470,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb_w(1, 0, OFF_TRIGGER_PENDING)
     a.strb_w(1, 0, OFF_STATUS_REQ)
     a.strb_w(1, 0, OFF_CMD_COPY)       # invalidate an already claimed B2/B6
+    panel.flush(a, 0, 1, 2)
     a.label("ble_c1_stock")
     a.pop(0x07)
     a.b_w(spec.ble_handle_c1)
@@ -1612,6 +1615,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.beq_w("m5_inited")
     a.bl("Init_Engine_Once")
     a.label("m5_inited")
+    a.bl("Panel_FinishCancelled")
     # 3. tick_5ms_total++
     a.ldr(0, 4, OFF_TICK_5MS_TOTAL)
     a.adds_imm3(0, 0, 1)
@@ -1645,6 +1649,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.strb_w(0, 4, OFF_STATUS_REQ)
     a.bl("Send_Status_B9")
     a.label("m5_done")
+    a.bl("Panel_Drain")
     a.pop_w(0x81F0)                     # pop.w {r4,r5,r6,r7,r8,pc}
 
     a.align(4, pad_byte=0xBF)
@@ -1740,12 +1745,18 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 调用前已将 payload 写入 EXT_RAM + OFF_UART_TXBUF + 3
     # -----------------------------------------------------------------------
     a.label("Send_Uart_Frame")
+    # Do not interleave telemetry with an interrupted panel frame.
+    a.ldrb_w(3, 4, panel.TAIL_NEXT)
+    a.cmp_imm(3, 0)
+    a.bne_w("panel_idle")
     a.push(0xE0, lr=True)               # push {r5, r6, r7, lr}
     a.addw(5, 4, OFF_UART_TXBUF)        # r5 = tx_buf
     a.movs(2, 0xF0)
     a.strb(2, 5, 0)                     # [0] = 0xF0
     a.strb(0, 5, 1)                     # [1] = cmd
     a.strb(1, 5, 2)                     # [2] = len
+    a.cmp_imm(0, panel.CMD)
+    a.beq_w("su_panel")
     # 计算 CRC-8/MAXIM-DOW over tx_buf[0 .. len+2]
     a.adds_imm3(6, 1, 3)                # r6 = 3 + len (CRC 输入字节数)
     a.mov32(7, spec.crc8_table)         # r7 = 原版 256B CRC8 表
@@ -1759,17 +1770,18 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_reg(2, 6)
     a.bcc_w("su_crc_loop")
     a.strb_reg(0, 5, 6)                 # tx_buf[3 + len] = crc
-    # tx_seq++
     a.ldrb_w(0, 4, OFF_TX_SEQ)
     a.adds_imm3(0, 0, 1)
     a.uxtb(0, 0)
     a.strb_w(0, 4, OFF_TX_SEQ)
-    # HAL_UART_Transmit(huart2, tx_buf, len + 4, 100)
+    a.movs(3, 100)
     a.mov32(0, spec.huart2)
     a.mov(1, 5)
     a.adds_imm3(2, 6, 1)                # total_len = len + 4
-    a.movs(3, 100)
     a.bl(spec.hal_uart_transmit)
+    a.pop(0xE0, pc=True)
+    a.label("su_panel")
+    a.bl("Panel_Transmit")
     a.pop(0xE0, pc=True)
 
     a.align(4, pad_byte=0xBF)
@@ -2086,6 +2098,11 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     guard_byte(3, 1)
     a.label("b0_valid")
     a.ldrb(0, 5, 0); a.strb(0, 4, OFF_ENGINE_ENABLE)
+    a.tst_imm8(0, 4)
+    a.bne_w("b0_keep_panel")
+    a.movs(1, 0)
+    panel.flush(a, 4, 1, 2)
+    a.label("b0_keep_panel")
     # Disabling playback is a cancellation. Only PAUSE may retain a cursor.
     a.tst_imm8(0, 1)
     a.bne_w("b0_timeline_ok")
@@ -2814,8 +2831,10 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.emit(_build_presets_blob())
     a.align(4, pad_byte=0xFF)
 
-    # 追加在常量表后面，既有引擎、预设内容和引用地址全部不变。
+    # Additional executable code after the preset table.
     _emit_modeling_drag(a, spec)
+    panel.emit(a, spec, ram=EXT_RAM_BASE, magic=EXT_RAM_MAGIC,
+               enabled=OFF_ENGINE_ENABLE, ticks=OFF_TICK_5MS_TOTAL, tx=OFF_UART_TXBUF)
 
     code = a.build()
     if INJ_BASE + len(code) > INJ_LIMIT:
@@ -2864,6 +2883,9 @@ def build_patch_plan(spec: X3ProLedSpec) -> Tuple[List[Tuple[int, bytes, bytes, 
     """返回 ([(va, before, after, desc), ...], symbols)。"""
     inj_blob, syms = build_engine_injection(spec)
     patches: List[Tuple[int, bytes, bytes, str]] = []
+    setter, _ = panel.SETTERS[spec.ver_id]
+    patches.append((setter, panel.PROLOGUE, Thumb2Asm.enc_bw(setter, syms["Panel_SetGroup"]),
+                    "LumaSync 面板联动：转发本机造型灯操作"))
 
     # 1) 模块 1: Bug #1 入口跳转 (4B)
     patches.append((
@@ -2960,6 +2982,7 @@ def apply_led_prog(data: bytes, ver_id: str) -> Tuple[bytes, Dict]:
         raise ValueError("%s 注入安全区 0x%08X..0x%08X 非全 0xFF（是否已打过本补丁或镜像受损？）"
                          % (vid, INJ_BASE, FREE_CHECK_END - 1))
 
+    panel.validate_uart(data, spec, FLASH_BASE)
     patches, syms = build_patch_plan(spec)
     buf = bytearray(data)
     patch_log = []

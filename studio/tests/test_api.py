@@ -598,8 +598,9 @@ class StudioApiTest(unittest.TestCase):
         # Read the bundled labels even when the active content pack predates them.
         import runpy
         menu = runpy.run_path(os.path.join(KEYPATCH, "families", "ttl_labels.py"))
-        status, raw, _ = request(self.port, "/")
+        status, raw, _ = request(self.port, "/advanced")
         self.assertEqual(status, 200)
+        self.assertIn(b'id="ttl-switch-hint"', raw)
         text = raw.decode("utf-8").split('id="ttl-switch-hint"', 1)[1].split("</details>", 1)[0]
         for label in (f"{menu['TX_CN']} → {menu['STANDARD_CN']}", f"{menu['TX_CN']} → {menu['LINEAR_CN']}",
                       f"{menu['RX_CN']} → {menu['AUTO_CN']}", menu["STANDARD_ONLY_CN"],
@@ -1147,6 +1148,13 @@ class StudioApiTest(unittest.TestCase):
     # --------------------------------------------------------------- static
     def test_static_index(self):
         status, raw, _ = request(self.port, "/")
+        self.assertEqual(status, 200)
+        text = raw.decode("utf-8", "replace")
+        self.assertIn("LumaFlash", text)
+        self.assertIn("刷写固件", text)
+        self.assertIn("模拟引闪", text)
+        self.assertIn("home.js", text)
+        status, raw, _ = request(self.port, "/advanced")
         self.assertEqual(status, 200)
         text = raw.decode("utf-8", "replace")
         self.assertRegex(text, r"<title>[^<]*密钥工坊 · Aurora Godox Studio</title>")

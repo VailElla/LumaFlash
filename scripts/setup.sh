@@ -6,7 +6,7 @@
 #  不下载便携运行时）：
 #     1. 建仓库内 .venv（已存在则复用）；
 #     2. pip install -r requirements.txt；
-#     3. 顺带安装 tools/macflash 需要的 hidapi（可选，失败只提示）；
+#     3. 检查 USB 连接支持；
 #     4. 打印下一步命令。
 #
 #  用法（仓库根目录或任意位置均可）：
@@ -49,24 +49,16 @@ fi
 step "升级 pip ..."
 "$PY" -m pip install --upgrade pip
 
-step "安装/更新依赖（capstone / unicorn / pillow）..."
+step "安装或更新模拟器与设备连接支持…"
 "$PY" -m pip install -r "$REQ"
 
-# hidapi 仅 mac 原生刷写器需要；装不上不阻断环境准备
-if "$PY" -c 'import hid' >/dev/null 2>&1; then
-  step "hidapi 已就绪（tools/macflash 可用）"
-else
-  step "安装 hidapi（mac 原生刷写器依赖，可选）..."
-  if "$PY" -m pip install hidapi; then
-    step "hidapi 安装完成"
-  else
-    step "警告: hidapi 安装失败，tools/macflash 暂不可用（可稍后重试: $PY -m pip install hidapi）"
-  fi
-fi
+cd "$ROOT"
+"$PY" -c 'import hid, usb.core; from flasher.usb_transport import _get_pyusb_backend; assert callable(hid.enumerate) and _get_pyusb_backend() is not None'
+step "设备连接支持已就绪"
 
 # ------------------------------------------------------------
 # 3) 下一步
 # ------------------------------------------------------------
 step "完成。Python: $PY"
-step "运行密钥工坊: $PY studio/server.py --port 18780 --open"
+step "启动 LumaFlash: $PY studio/server.py --port 18780 --open"
 step "或直接双击仓库根目录的 LumaFlash.command"

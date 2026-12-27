@@ -11,6 +11,12 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 [**下载最新版本**](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
 
+## 打开后怎么用
+
+[刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
+
+在桌面首页或 Android 应用选择 **模拟引闪**，无需连接设备即可练习分组、功率和频道。要更换设备固件，选择 **刷写固件**，按机身标记选版，准备文件后再连接设备。真机写入前会另行确认。
+
 ## 选择固件
 
 1. 在清单中核对型号、卡口、板型和底包版本。同一型号可能对应多种硬件。
@@ -21,9 +27,10 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 ## 无需设备即可试用 Studio
 
-在项目根目录用 Python 3.12 运行以下命令，然后在浏览器中打开 `http://127.0.0.1:18780/?mock=1`。演示模式无需 USB 设备或固件文件。
+在项目根目录用 Python 3.12 运行以下命令，然后在浏览器中打开 `http://127.0.0.1:18780/?view=practice`。演示模式无需 USB 设备或固件文件。原有定制工具可从首页右上角的 **高级工具** 打开。
 
 ```sh
+python -m pip install -r requirements.txt
 python studio/server.py --port 18780
 ```
 

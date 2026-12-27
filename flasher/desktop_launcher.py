@@ -134,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     # 配置环境与路径（必须在导入 studio / keypatch 之前执行）
     data_dir = _choose_data_dir()
     os.environ["GODOX_DATA_DIR"] = data_dir
+    os.environ.setdefault("LUMAFLASH_CACHE_DIR", os.path.join(data_dir, ".local", "firmware"))
 
     bundle_root = getattr(sys, "_MEIPASS", None) or os.path.dirname(
         os.path.dirname(os.path.abspath(__file__))
@@ -150,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     # 支持无头测试模式（--port 0 --no-open）用于自动化验收
     port = 0
     open_ui = True
-    default_view = "flasher"
+    default_view = "home"
     i = 0
     while i < len(args):
         if args[i] == "--port" and i + 1 < len(args):
