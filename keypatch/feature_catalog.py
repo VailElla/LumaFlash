@@ -54,7 +54,8 @@ LAMPS = STUDIO | DUAL | MANUAL
 ALL = TRIGGERS | RELAY | LAMPS
 TOUCH = X3 | X3_PRO | IT30 | X5 | V480 | V100 | {"luxmaster"}
 USB_DEFAULT = X3 | XPRO_II | X2T
-USB_DIAL = _ids("x1tf x1to") | XPRO
+USB_ARM_DIAL = _ids("x1tf x1to") | XPRO
+USB_DIAL = X1T | XPRO
 USB_TRIGGER = USB_DEFAULT | USB_DIAL
 # The module interface and the extended X3 Pro commands are distinct.
 BUTTON_MODULE = X2T | XPRO_II

@@ -10,6 +10,7 @@ from families import avr_direct, avr_manual
 from families import g1_fri as v
 from families import panel_fri as image
 from families import x1t_numeric as pages
+from families import x1t_usb as usb
 
 SIZE = 1120
 LIMIT = 0x10000
@@ -841,7 +842,10 @@ def program(spec, rom, mask=0):
         else:
             func(a, ops, rom, spec)
     if spec["id"] in pages.MODULES:
-        return pages.finish(a, ops, rom, spec["id"], mask), ops
+        code = pages.finish(a, ops, rom, spec["id"], mask)
+        if mask & usb.USB:
+            code = usb.attach(spec, code, rom, ops)
+        return code, ops
     return a.link(), ops
 
 
@@ -850,6 +854,7 @@ def _pack(options):
         int(options["anti_replay"])
         | (int(options["tx_id"]) if options["anti_replay"] else 0) << 1
         | (pages.PROGRAM if options.get("led_mgr") else 0)
+        | (usb.USB if options.get("usb_trigger") else 0)
     )
 
 
@@ -857,9 +862,10 @@ def apply(spec, device, data, key, options):
     opts = normalize_options(device, options)
     base, report = v.apply_spec(spec, device, data, key, options=opts)
     mask = _pack(opts)
+    enabled = bool(mask & usb.USB)
     result = image.install(
-        pages.fit(spec, base, report), pages.size(spec), LIMIT, mask,
-        lambda b: program(spec, b, mask), report, compact=True
+        pages.fit(spec, base, report), usb.size(spec, enabled), usb.LIMIT if enabled else LIMIT, mask,
+        lambda b: program(spec, b, mask), report, compact=True, second_bank=enabled,
     )
     return result, report
 
@@ -868,18 +874,22 @@ def verify(spec, device, data, key, options):
     if len(data) == spec["fri_size"]:
         return v.verify_spec(spec, device, data, key, options=options)
     try:
-        base, mask = image.restore(data, pages.size(spec))
+        enabled = len(data) == device.get("out_size_usb")
+        size = usb.size(spec, enabled)
+        base, mask = image.restore(data, size)
         detected = {"anti_replay": bool(mask & 1), "tx_id": str(mask >> 1 & 3)}
         if spec["id"] in pages.MODULES:
             detected["led_mgr"] = bool(mask & pages.PROGRAM)
+            detected["usb_trigger"] = bool(mask & usb.USB)
         opts = normalize_options(
             device, detected | dict(options or {}),
         )
         pages.check(spec, base, key, opts)
         if (
-            mask != _pack(opts)
+            mask != _pack(opts) or enabled != bool(mask & usb.USB)
             or image.install(
-                base, pages.size(spec), LIMIT, mask, lambda b: program(spec, b, mask), compact=True
+                base, size, usb.LIMIT if enabled else LIMIT, mask, lambda b: program(spec, b, mask),
+                compact=True, second_bank=enabled,
             )
             != data
         ):

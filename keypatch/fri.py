@@ -12,9 +12,9 @@
 
     [0..14]   15 字节：ASCII 型号标识（如 "V860IIC" / "AD600" / "X1T-C"），
               以 0x00 结尾，其余字节填 0xFF（注：0x00/0xFF 为循环移位不动点）。
-    [15]       1 字节：MCU Flash 类别标志：
-                       0x00 = >64 KiB（ATxmega128 系列，Intel HEX 含 02 段记录）
-                       0x01 = <=64 KiB（ATxmega64/32 系列，纯 00/01 记录）
+    [15]       1 字节：G1 更新目标，与 flasher/firmware_probe.py 一致：
+                       0x00 = ATxmega128A1U，0x01 = ATxmega128B1。
+                       两者应用区均为 128 KiB，跨 64 KiB 时使用 02 段记录。
     [16..31]  16 字节：MD5(plain[32:])（对 Intel HEX ASCII 正文求 MD5）。
     [32..EOF] 变长  ：标准大写 Intel HEX 文本（CRLF 换行，地址 0x00000 起连续
                       ATxmega AVR 机器码镜像，以 `:00000001FF\\r\\n` 结尾）。
@@ -159,7 +159,7 @@ def unpack_fri(data: bytes) -> dict[str, Any]:
 
         {
             "model": str,         # 头部型号字符串（如 "V860IIC"）
-            "arch_flag": int,     # 头部 byte[15]（0=ATxmega128, 1=ATxmega64/32）
+            "arch_flag": int,     # 头部 byte[15]（0=A1U, 1=B1）
             "header16": bytes,    # 解混淆后的前 16 字节头
             "md5": str,           # 头部记录的 Intel HEX MD5（hex）
             "ihex": bytes,        # 解混淆后的原始 Intel HEX 正文

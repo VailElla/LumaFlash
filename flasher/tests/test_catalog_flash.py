@@ -94,11 +94,15 @@ class TestCatalogFlash(unittest.TestCase):
                                                             filename=fw.filename, data=saved))
                         self.assertEqual(readback.raw_bytes, fw.raw_bytes)
                         self.replay(index, target_id, meta, readback)
-                        if mode == "local" and target_id in feature_catalog.LAMP_STEPS:
-                            # Opt-in programs come from the advanced builder.
-                            # Exercise that actual container as well as the default file.
+                        variants = []
+                        if target_id in feature_catalog.LAMP_STEPS:
+                            variants.append({"led_mgr": True})
+                        if target_id in feature_catalog.USB_DIAL:
+                            variants.append({"usb_trigger": True})
+                        # Replay the advanced builder's optional containers too.
+                        for selection in variants if mode == "local" else ():
                             module = devices.load(target_id)
-                            options = common.normalize_options(module.DEVICE, {"led_mgr": True})
+                            options = common.normalize_options(module.DEVICE, selection)
                             source = common.checked_source(module.DEVICE, source)
                             with common.local_input_dir(inputs):
                                 built, _ = module.apply(source, guide.PROFILE, options=options)
@@ -107,7 +111,11 @@ class TestCatalogFlash(unittest.TestCase):
                             self.assertNotEqual(built, fw.raw_bytes)
                             self.assertTrue(checks)
                             self.assertTrue(all(ok for ok, _ in checks), [msg for ok, msg in checks if not ok])
-                            self.replay(index, target_id, meta, inspect_firmware(built, filename=fw.filename))
+                            variant = inspect_firmware(built, filename=fw.filename)
+                            if "usb_trigger" in selection and variant.protocol == "G1":
+                                self.assertEqual(variant.expected_pid, 0x2FEA)
+                                self.assertEqual(variant.payload_size > 0x10000, target_id in ("x1tc", "x1tn"))
+                            self.replay(index, target_id, meta, variant)
                         counts[mode] += 1
         self.assertEqual(counts, {"local": 119, "panel": 5})
 

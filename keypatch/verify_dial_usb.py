@@ -29,11 +29,30 @@ def payload(did, image):
     return image if did == "xprop" else unpack_dfu(image, verify_crc=True)["payload"]
 
 
+def check_release(case, lamp, packets):
+    for group, ready in ((10, 1), (10, 0), (11, 1)):
+        unit = hss._Receiver(lamp, group=group, ready=ready, power=30,
+                             trace_hss=True, trace_regular=True)
+        edges = [unit.feed(p.ljust(4, b"\0")) for p in packets]
+        case.assertEqual(hss._byte(unit.u, hss.ad.RAM_M_POWER), 50 if group == 10 else 30)
+        case.assertEqual(edges, [None, "REG" if ready else None, None])
+        case.assertEqual(unit.gates, [True, False] if ready else [])
+
+
+def check_lighting(case, packets):
+    for rx in modeling_paths():
+        for i, packet in enumerate(packets):
+            rx.send(*packet[1:])
+            if i >= 2:
+                dim, color = (5, 40) if rx.did == "ad300" else (55, 42)
+                case.assertEqual(rx.read(), (dim, int(i < 7), color if i < 5 else 60), (rx.did, i))
+
+
 class DialUsb(unittest.TestCase):
     def test_option_and_image_extent(self):
-        self.assertEqual(set(usb.FOREGROUND), c.USB_DIAL)
-        self.assertEqual(set(usb.MENU) | usb.TAIL, c.USB_DIAL)
-        for did in sorted(c.USB_DIAL):
+        self.assertEqual(set(usb.FOREGROUND), c.USB_ARM_DIAL)
+        self.assertEqual(set(usb.MENU) | usb.TAIL, c.USB_ARM_DIAL)
+        for did in sorted(c.USB_ARM_DIAL):
             m = load(did)
             source = _original(did)
             default = payload(did, _image(did))
@@ -130,13 +149,7 @@ class DialUsb(unittest.TestCase):
         self.assertEqual(packets, [b"\xa9\x0a\xbc\x32", b"\xd5\x09", b"\xd5\x09"])
         short = [0x35, 0x3B, 0x36] if did == "x1to" else [0x35, 0x3B]
         self.assertEqual(events, [0x35, 0x3B, *short, *short])
-        for group, ready in ((10, 1), (10, 0), (11, 1)):
-            unit = hss._Receiver(self.lamp, group=group, ready=ready, power=30,
-                                 trace_hss=True, trace_regular=True)
-            edges = [unit.feed(p.ljust(4, b"\0")) for p in packets]
-            self.assertEqual(hss._byte(unit.u, hss.ad.RAM_M_POWER), 50 if group == 10 else 30)
-            self.assertEqual(edges, [None, "REG" if ready else None, None])
-            self.assertEqual(unit.gates, [True, False] if ready else [])
+        check_release(self, self.lamp, packets)
 
         packets.clear()
         send(3, 0x89, 0, 0, 9)
@@ -149,16 +162,11 @@ class DialUsb(unittest.TestCase):
             send(2, group, key, value, 9)
             self.assertEqual(packets[-1], bytes((169, group, key, value)))
         self.assertEqual(len(packets), 8)
-        for rx in modeling_paths():
-            for i, packet in enumerate(packets):
-                rx.send(*packet[1:])
-                if i >= 2:
-                    dim, color = (5, 40) if rx.did == "ad300" else (55, 42)
-                    self.assertEqual(rx.read(), (dim, int(i < 7), color if i < 5 else 60), (rx.did, i))
+        check_lighting(self, packets)
 
     def test_host_to_fifo_and_receiver(self):
         self.lamp = _image("ad200proii_mask")
-        for did, replay in product(sorted(c.USB_DIAL), (False, True)):
+        for did, replay in product(sorted(c.USB_ARM_DIAL), (False, True)):
             with self.subTest(device=did, anti_replay=replay):
                 m = load(did)
                 channel, profile = usb.profile(did, m.SPEC, getattr(m, "X1T_SPEC", None))

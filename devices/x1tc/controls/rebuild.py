@@ -37,6 +37,33 @@ BOARDS = {
     )),
     "x1ts": (0xA362, ()),
 }
+USB = {"x1tc": 0x10000, "x1tn": 0xfd00, "x1ts": 0xb700}
+
+
+def usb(folder, did):
+    start = USB[did]
+    elf, script, binary = (folder/name for name in ("usb.elf", "usb.ld", "usb.bin"))
+    script.write_text(f"""ENTRY(_start)
+SECTIONS {{
+    .text {start+128:#x} : {{ *(.start) *(.text*) }}
+    .data : {{ *(.data*) *(.bss*) *(.rodata*) *(COMMON) }}
+    ASSERT(SIZEOF(.data) == 0, "unexpected AVR USB state")
+}}""")
+    subprocess.run([
+        "zig", "cc", "-target", "avr-freestanding", "-mcpu=atxmega128b1", "-mmcu=atxmega128b1",
+        "-std=gnu11", "-Oz", "-nostdlib", "-ffreestanding", "-fno-builtin", "-fno-unwind-tables",
+        "-fno-jump-tables", "-ffunction-sections", "-fno-inline-functions", "-Wall", "-Werror",
+        "-DX1" + did[-1].upper(), f"-DUSB_FLASH={start}", "-T", script, HERE/"usb.c", "-o", elf,
+    ], check=True)
+    if struct.unpack_from("<I", elf.read_bytes(), 24)[0] != start+128:
+        raise ValueError("unexpected USB entry")
+    subprocess.run(["zig", "objcopy", "-O", "binary", "-j", ".text", elf, binary], check=True)
+    body = binary.read_bytes()
+    if not body or len(body) % 2:
+        raise ValueError("invalid USB image")
+    sha = hashlib.sha256((HERE/"usb.c").read_bytes()+(HERE/"board.h").read_bytes()).hexdigest()
+    return "\n".join([f'USB_SHA256 = "{sha}"', f"USB_BASE = {start:#x}", "USB = bytes.fromhex(",
+                      *(f'    "{s}"' for s in textwrap.wrap(body.hex(), 96)), ")", ""])
 
 
 def build(folder, did):
@@ -106,7 +133,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for target in BOARDS:
         with TemporaryDirectory() as tmp:
-            generated = build(Path(tmp), target)
+            generated = build(Path(tmp), target) + usb(Path(tmp), target)
         path = FAMILY / f"{target}_pages_code.py"
         if args.write:
             path.write_text(generated, encoding="utf-8", newline="\n")
