@@ -30,6 +30,8 @@ DOT = V1_PRO | V860_III | _ids("v1c v1s v1n v1f v1o v1p")
 AVR = _ids("v860iic v860iin v860iis v860iif v860iio tt685c tt685n tt685s tt685f tt685o ad360iic ad360iin")
 COMPACT = _ids("tt350c tt350n tt350s tt350f tt350o tt350p v350c v350n v350s v350f v350o")
 PRO_II = _ids("ad200proii_mask ad300proii ad400proii ad600proii")
+# Local bicolor modeling heads with verified digital setpoints.
+MODELING_CCT = PRO_II | {"ad300"}
 STUDIO = PRO_II | _ids("ad100 ad100proii ad200 ad200a ad200_v1 ad300 ad400 ad600pro ad1200 ad600 luxmaster")
 MANUAL = _ids("ad600bmii ad600m ad600bm_g3 p2400")
 MANUAL_OUTPUTS = {
@@ -459,10 +461,10 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
 
 
 def simulator_controls(did: str, caps: dict) -> dict[str, bool]:
-    """Simulator UI coverage only. Pro II has a local modeling-light demo."""
+    """Local modeling controls do not imply a remote controller."""
     return {"has_bluetooth": caps["bluetooth_control"], "is_touch": caps["touch"],
             "supports_1024": caps["manual_1024"],
-            "supports_led_ctrl": caps["modeling_control"] or (caps["registered"] and did in PRO_II)}
+            "supports_led_ctrl": caps["modeling_control"] or (caps["registered"] and did in MODELING_CCT)}
 
 
 def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:

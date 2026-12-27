@@ -112,11 +112,11 @@ def thumb_cases(d, image):
         )
 
 
-def digital(d):
+def digital(d, *, ttl_row=2):
     for build, bank, hs, linear in product((7, 15), range(3), range(2), range(2)):
         unit = Segment(d, build, bank, 30, linear, 0)
         q, u = unit.q, unit.u
-        q.set(q.field("modes") + 2, 0)
+        q.set(q.field("modes") + ttl_row, 0)
         addr = 11 if bank == 2 else 10
         u.mem_write(R + PROFILES[d][-2], b"\x2a" * 6)
         q.set(q.field("shoot"), 1)
@@ -141,7 +141,7 @@ def digital(d):
                 180,
                 2,
             )
-            assert [k for a, g, k, v in q.frames if g == addr + 1] == (
+            assert [k for a, g, k, v in q.frames if g == addr + ttl_row - 1] == (
                 [185, 229] if linear else [185]
             ), q.frames
             commands = unit.edge()

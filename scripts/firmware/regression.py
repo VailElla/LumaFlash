@@ -22,6 +22,7 @@ TOOLS = (
     "studio/tests/test_guide.py",
     "studio/tests/test_sim_api.py",
     "ble_bridge/tests/test_e2e.py",
+    "tests/test_model_workflows.py",
     "tests/test_preset_preview.py",
     "tests/check_preset_x3.py",
 )

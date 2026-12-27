@@ -4,8 +4,13 @@ import unittest
 
 import common
 import devices
+import feature_catalog as catalog
+from devices import ad200proii_mask as ad200
+from families.cm4_proii import PROII_NTTL_SPECS
 from verify_direct_ev import _arm, _prop, _selector_cpu
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_PC
+from verify_hss import _original
+from verify_panel_ui import _image
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_PC, UC_ARM_REG_SP
 
 # Independent native field addresses and PWM argument loaders, pinned by image.
 # Initial AD300: level (0..9), enable, temperature byte; other three store
@@ -26,7 +31,113 @@ def expected(did, hundred, prior):
     return min(steps, key=lambda value: abs(value - hundred))
 
 
+class ModelingPath:
+    """Group A, using the same native fields as the PWM argument checks."""
+    def __init__(self, did, image, handler, memory):
+        self.did = did
+        self.entry = handler
+        if did == "ad200proii_mask":
+            self.cpu, self.end = ad200._make_uc(image)
+            self.fields = (ad200.RAM_MOD_PCT, ad200.RAM_MOD_MODE, ad200.RAM_MOD_CCT)
+            for addr, value in ((ad200.RAM_HEAD_TYPE, 1), (ad200.RAM_HEAD_SUB, 6),
+                                (ad200.RAM_RF_GROUP, 10)):
+                self.put(addr, value)
+        else:
+            module = devices.load(did)
+            self.cpu = _selector_cpu(image, module.DEVICE["base"], memory)
+            self.fields = tuple(RAM + v for v in BOARDS[did][:3])
+            if did == "ad300":
+                self.put(module.EXT_GRP_ADDR, 1)
+                self.put(RAM + 0x1A9, 1)
+            else:
+                self.put(next(iter(memory)), 0)
+
+    def put(self, addr, value):
+        self.cpu.mem_write(addr, bytes([value]))
+
+    def read(self):
+        level, mode, color = (self.cpu.mem_read(addr, 1)[0] for addr in self.fields)
+        return level, mode, color + (28 if self.did == "ad200proii_mask" else 0)
+
+    def send(self, group, key, value):
+        if self.did == "ad200proii_mask":
+            ad200._call(self.cpu, self.end, self.entry, {0: group, 1: key, 2: value})
+            if self.cpu.reg_read(UC_ARM_REG_PC) != self.end or self.cpu.reg_read(UC_ARM_REG_SP) != 0x1000E000:
+                raise AssertionError((self.did, self.entry, group, key, value))
+        else:
+            _prop(self.cpu, self.entry, group, key, value, budget=5000)
+
+
+def modeling_paths():
+    for did in sorted(catalog.MODELING_CCT):
+        image = _image(did)
+        if did == "ad200proii_mask":
+            entries, memory = (ad200.RF1_RX_FN, ad200.RF2_RX_FN), {}
+        else:
+            entries, _, _, memory = _arm(did, _original(did))
+        for entry in entries:
+            yield ModelingPath(did, image, entry, memory)
+
+
 class ModelingTemperature(unittest.TestCase):
+    def test_brightness_slots(self):
+        for rx in modeling_paths():
+            with self.subTest(receiver=rx.did, entry=hex(rx.entry)):
+                initial = 3 if rx.did == "ad300" else 65
+                for on in (0, 1):
+                    for dim in range(101):
+                        rx.put(rx.fields[0], initial)
+                        rx.put(rx.fields[1], on)
+                        rx.send(10, 0xD1, dim)
+                        if rx.did == "ad300":
+                            target = max(0, dim - 1) // 10, on
+                        else:
+                            if rx.did == "ad200proii_mask":
+                                enabled = int(dim != 0)
+                            else:
+                                # On these three boards only RF1 enables a
+                                # dark lamp on a bare valid brightness byte.
+                                rf1 = rx.entry == PROII_NTTL_SPECS[rx.did]["p1_fn"]
+                                enabled = int(on or (rf1 and dim >= 10))
+                            target = (dim if dim >= 10 else initial), enabled
+                        self.assertEqual(rx.read()[:2], target, (on, dim))
+
+    def test_uart_to_light(self):
+        """Start at the original MCU's BLE byte parser. No Bluetooth stack or lamp hardware."""
+        from verify_x3pro_split_program import Engine, lp, uart
+
+        receivers = list(modeling_paths())
+        self.assertEqual(len(receivers), 9)
+        for tx in sorted(catalog.X3_PRO):
+            engine = Engine(lp.SPECS[lp.resolve_ver_id(tx)], _image(tx, led_mgr=True))
+            # A damaged command must not change the output or consume the
+            # following valid command. Observe both ACK and status report.
+            corrupt = bytearray(uart.B1RealtimeLightCtrl(1, 10, 1, 70, 50).encode())
+            corrupt[-1] ^= 1
+            engine.native(corrupt)
+            self.assertFalse(engine.out or engine.rf, tx)
+            for group, on, dim, color, legacy, pro in (
+                (10, 1, 42, 48, (4, 1, 50), (42, 1, 48)),
+                (11, 1, 99, 60, (4, 1, 50), (42, 1, 48)),
+                (10, 1, 28, 33, (2, 1, 35), (28, 1, 33)),
+                (10, 0, 18, 28, (0, 0, 35), (28, 0, 33)),
+                (10, 1, 45, 77, (4, 1, 60), (45, 1, 60)),
+            ):
+                engine.rf.clear()
+                engine.out.clear()
+                engine.native(uart.B1RealtimeLightCtrl(1, group, on, dim, color).encode())
+                self.assertEqual([(m.is_ack, m.cmd) for m in engine.out], [(True, 0xB1), (False, 0xBA)])
+                self.assertEqual(engine.out[1].payload[2:6], bytes([group, on, dim, color]))
+                want = [(0xD3, on), (0xD1, dim if on else 0)]
+                if on:
+                    want.extend(((0xD8, color), (0xC3, color)))
+                self.assertEqual(engine.rf, [(0xA9, group, k, v) for k, v in want], tx)
+                for rx in receivers:
+                    for _, g, k, v in engine.rf:
+                        rx.send(g, k, v)
+                    self.assertEqual(rx.read(), legacy if rx.did == "ad300" else pro,
+                                     (tx, rx.did, hex(rx.entry), group, on, color))
+
     def test_ad300_uses_local_steps(self):
         self.assertEqual([expected("ad300", i, 45) for i in (0, 18, 30, 32, 33, 47, 48, 59, 100, 255)],
                          [45, 30, 30, 30, 35, 45, 50, 60, 60, 45])

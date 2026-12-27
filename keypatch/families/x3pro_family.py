@@ -4738,6 +4738,9 @@ def _uc_run(spec: X3ProSpec, image: bytes, entry: int, regs: dict | None = None,
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(UC_FLASH, UC_FLASH_SIZE)
     uc.mem_map(UC_RAM, UC_RAM_SIZE)
+    # TX4 also visits the foreground update mask and metering state in
+    # controls/panel.c, including OFF (BC FF) and camera preparation frames.
+    uc.mem_map(0x20182000, 0x2000)
     uc.mem_write(spec.base, image)
     uc.mem_write(UC_SENTINEL, bytes.fromhex("fee7"))
     uc.mem_write(spec.settings, bytes([0, ident & 0xFF, 0, 3]))

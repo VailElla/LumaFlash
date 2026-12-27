@@ -285,8 +285,11 @@ class BaseSimNode:
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
         self.group = normalize_node_group(group, is_trigger=(self.kind == "trigger"))
+        shooting.check_panel_group(self.device_id, self.group)
         self.min_power_tenths = -40 if self.options.get("unlock_8192") else -10
         self.max_power_tenths: int = protocol.MAX_POWER_TENTHS  # 91 = 1.1/1 (OD)
+        if self.x3_range:
+            self.min_power_tenths, self.max_power_tenths = self.x3_range
         self.power_tenths = _clamp_in_bounds(protocol.parse_power(power), self.min_power_tenths, self.max_power_tenths)
         self.mode = str(mode or "M").upper()
         self.ttl_comp: float = 0.0
@@ -314,7 +317,8 @@ class BaseSimNode:
         self.mount = None
         self.x5_sha256 = None
         self.dock = x5.Dock() if self.device_id in catalog.X5 else None
-        self.selected_groups = list(shooting.PICKER if self.gr_enabled else TRIGGER_GROUPS)
+        self.selected_groups = list(shooting.PICKER if self.gr_enabled or self.device_id in catalog.X3
+                                    else TRIGGER_GROUPS)
         self.archived_groups = []
         self.group_draft = None
         self.flash_cct = 5600
@@ -511,10 +515,10 @@ class BaseSimNode:
         self.led_live_dim = self._compute_led_live_dim()
         return self.led_live_dim
 
-    def _trigger_led_pulse(self) -> dict[str, Any]:
+    def _trigger_led_pulse(self, level=None) -> dict[str, Any]:
         """在常亮灯闪光模式下记录一次拍摄曝光恢复脉冲（0% -> led_saved_dim -> 0%）。"""
         now_ms = round(time.time() * 1000)
-        restore_dim = max(1, min(100, int(self.led_saved_dim or self.led_dim or 80)))
+        restore_dim = max(1, min(100, int(level or self.led_saved_dim or self.led_dim or 80)))
         self.led_pulse_count += 1
         self.led_pulse_ts = now_ms
         self.led_last_restore_dim = restore_dim
@@ -591,6 +595,105 @@ class BaseSimNode:
             if ref.get("mode") in ("M", "TTL", "MULTI"):
                 self.mode = str(ref["mode"])
 
+    def _remote_lighting(self) -> bool:
+        return (self.wireless_mode == "TX" and self.build_caps["modeling_control"]
+                and (self.kind == "trigger" or self.firmware_mode == "patched"))
+
+    def _modeling_cct(self, kelvin):
+        # Match the native AD300 and Pro II driver slots on local edits,
+        # option restores and D8 receipt. Controllers retain the wider range.
+        if self.device_id == "ad300":
+            return max(3000, min(6000, (kelvin + 250) // 500 * 500))
+        if self.device_id in catalog.PRO_II:
+            return max(2800, min(6000, (kelvin + 50) // 100 * 100))
+        return max(2800, min(6500, kelvin))
+
+    def _modeling_level_slot(self):
+        """Digital level from the native dimmer, never a light measurement."""
+        if self.device_id == "ad300":
+            return max(self.led_dim - 1, 0) // 10
+        if self.device_id in catalog.PRO_II:
+            return self.led_saved_dim if self.led_flash_mode else self.led_dim
+        return None
+
+    def _receive_level(self, value):
+        # Match the RF2 path in verify_studio_cct. RF1 can additionally
+        # enable an unlit AD300/400/600 Pro II on a valid D1.
+        if self.device_id == "ad200proii_mask":
+            self.modeling_lamp = value != 0
+        if self.device_id not in catalog.PRO_II or value >= 10:
+            self.led_dim = value
+            if value > 0:
+                self.led_saved_dim = value
+        self._sync_led_live_dim()
+
+    def _load_light(self, target):
+        """Show the addressed light's own settings before a relative edit."""
+        if not self._remote_lighting():
+            return
+        if target == "ALL":
+            # A mixed selection switches on as a whole. The last group
+            # visited must not decide the next broadcast or its mode.
+            self.modeling_lamp = all(row["modeling"] for row in self.groups_state.values())
+            self.led_flash_mode = all(row.get("led_flash_mode") for row in self.groups_state.values())
+            self._sync_led_live_dim()
+            return
+        row = self.groups_state[target]
+        self.modeling_lamp = row["modeling"]
+        self.led_dim = row.get("led_dim", 80)
+        self.led_saved_dim = row.get("led_saved_dim", 80)
+        self.led_flash_mode = row.get("led_flash_mode", False)
+        self.led_cct = row.get("led_cct", 5600)
+        self._sync_led_live_dim()
+
+    def _save_light(self, target, *, switch=False, dim=False, mode=False, cct=False):
+        """An ALL edit only overwrites the fields it actually sent."""
+        if not (switch or dim or mode or cct) or not self._remote_lighting():
+            return
+        for g in TRIGGER_GROUPS if target == "ALL" else (target,):
+            row = self.groups_state[g]
+            if switch or (mode and self.led_flash_mode):
+                row["modeling"] = self.modeling_lamp
+            if dim:
+                row.update(led_dim=self.led_dim, led_saved_dim=self.led_saved_dim)
+            if mode:
+                row["led_flash_mode"] = self.led_flash_mode
+                row["led_saved_dim"] = row.get("led_saved_dim") or 80
+                row["led_dim"] = 0 if self.led_flash_mode else row["led_saved_dim"]
+            if cct:
+                row["led_cct"] = self.led_cct
+
+    @staticmethod
+    def _coalesce_levels(levels):
+        """Only coalesce a broadcast when all groups need the same level."""
+        if len(levels) == len(TRIGGER_GROUPS) and len(set(levels.values())) == 1:
+            return {"ALL": next(iter(levels.values()))}
+        return levels
+
+    def _light_pulses(self, target):
+        return self._coalesce_levels({
+            g: row["led_saved_dim"] for g, row in self.groups_state.items()
+            if (target == "ALL" or target == g) and row["modeling"] and row.get("led_flash_mode")
+        })
+
+    def _edit_light_level(self, target, level):
+        """Queue flash-mode levels for the shutter. Only dim continuous lights now."""
+        if level > 0:
+            self.led_saved_dim = level
+        self.led_dim = 0 if self.led_flash_mode else level
+        if not self._remote_lighting():
+            return {}
+        live = {}
+        for group in TRIGGER_GROUPS if target == "ALL" else (target,):
+            row = self.groups_state[group]
+            if level > 0:
+                row["led_saved_dim"] = level
+            if row.get("led_flash_mode"):
+                row["led_dim"] = 0
+            else:
+                row["led_dim"] = live[group] = level
+        return self._coalesce_levels(live)
+
     def _apply_led_flash_mode(self, want_fm: bool, target_grp: str) -> tuple[list[dict[str, Any]], list[str]]:
         """开启/关闭常亮灯闪光模式，并在引闪器侧生成对应空中帧。"""
         tx_burst: list[dict[str, Any]] = []
@@ -602,7 +705,7 @@ class BaseSimNode:
             self.modeling_lamp = True
             self.led_dim = 0
             self._sync_led_live_dim()
-            if self.kind == "trigger":
+            if self._remote_lighting():
                 p_zero = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_DIM, 0)
                 tx_burst.extend(self._build_tagged_tx_burst(p_zero, kind="prop"))
                 emitted_hex.append(p_zero.hex().upper())
@@ -614,13 +717,18 @@ class BaseSimNode:
             restore_dim = max(1, min(100, int(self.led_saved_dim or self.led_dim or 80)))
             self.led_dim = restore_dim
             self._sync_led_live_dim()
-            if self.kind == "trigger":
+            if self._remote_lighting():
                 p_mode = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_MODE, 0)
                 tx_burst.extend(self._build_tagged_tx_burst(p_mode, kind="prop"))
                 emitted_hex.append(p_mode.hex().upper())
-                p_dim = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_DIM, restore_dim)
-                tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
-                emitted_hex.append(p_dim.hex().upper())
+                restored = self._coalesce_levels({
+                    g: row.get("led_saved_dim") or 80 for g, row in self.groups_state.items()
+                    if target_grp == "ALL" or target_grp == g
+                })
+                for group, level in restored.items():
+                    p_dim = protocol.encode_prop_frame(group, protocol.PROP_LED_DIM, level)
+                    tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
+                    emitted_hex.append(p_dim.hex().upper())
         return tx_burst, emitted_hex
 
     # ---- 子类可覆写 ----
@@ -736,6 +844,10 @@ class BaseSimNode:
             if self.device_id in catalog.DUAL and self.wireless_mode in ("TX", "ONCAM"):
                 acts.extend(("test_fire", "shutter_fire", "hss_fire", "preflash", "multi_fire",
                              "prepare_exposure", "cancel_exposure", "tcm_convert"))
+                if self.wireless_mode == "TX":
+                    acts.extend(("set_group_mode", "set_group_power", "set_group_ev",
+                                 "all_power_step", "sync_all_groups", "set_tx_id",
+                                 "set_sync_mode", "set_multi_params"))
                 if (self.wireless_mode == "TX" and self.device_id in catalog.IT30 | catalog.V100 and self.gr_enabled
                         and self.firmware_mode == "patched"):
                     acts.extend(("preview_groups", "confirm_groups", "cancel_groups"))
@@ -750,13 +862,19 @@ class BaseSimNode:
             acts.insert(0, "cycle_wireless_mode")
             acts.insert(0, "set_radio_mode")
             acts.insert(0, "toggle_radio_mode")
-        if self.profile.get("supports_led_ctrl"):
-            acts.insert(0, "toggle_led_flash_mode")
+        if self.profile.get("supports_led_ctrl") and (self.wireless_mode != "TX" or self._remote_lighting()):
+            if self.device_id != "ad300":
+                acts.insert(0, "toggle_led_flash_mode")
             acts.insert(0, "led_control")
         return self._radio_actions(acts)
 
     def _build_settings(self, normalized):
         self.build_caps = feature_config.project(self._device_info, self.options)["capabilities"]
+        self.x3_range = None
+        if self.device_id in catalog.X3 | catalog.X3_PRO:
+            floor = normalized["min_power"]
+            self.x3_range = (protocol.parse_power("1/" + ("512" if floor == "stock" else floor)),
+                             90 if normalized["overdrive_level"] == "off" else 91)
         self.gr_enabled = bool(normalized.get("tx_gr_scroll"))
         self.receiver_floor, self.receiver_od = (
             catalog.manual_receiver(self.device_id, normalized)
@@ -795,6 +913,7 @@ class BaseSimNode:
 
     def _edit_config(self, cfg):
         rebuild_needed = False
+        range_changed = False
         with self._lock:
             before = shooting.context(self)
             old_local = (self.mode, self.local_fec)
@@ -818,7 +937,12 @@ class BaseSimNode:
             if "options" in cfg:
                 change = feature_config.edit_options(self._device_info, self.options, cfg["options"])
                 self.options = change["saved"]
+                old_range = self.x3_range
                 self._build_settings(change["after"])
+                if self.x3_range and self.x3_range != old_range:
+                    range_changed = True
+                    self.min_power_tenths, self.max_power_tenths = self.x3_range
+                    self._apply_bounds()
                 if change["changed"]:
                     rebuild_needed = True
             self._edit_radio(choices, cfg)
@@ -850,6 +974,7 @@ class BaseSimNode:
                         entry["mode"] = "OFF"
             if "group" in cfg:
                 self.group = protocol.radio.target_label(cfg["group"], allow_all=self.kind == "trigger")
+                shooting.check_panel_group(self.device_id, self.group)
             bounds_changed = False
             if "min_power" in cfg and cfg["min_power"] is not None:
                 self.min_power_tenths = protocol.parse_power(cfg["min_power"])
@@ -867,6 +992,10 @@ class BaseSimNode:
                 raise ValueError("最低功率不能大于最高功率")
             if self.min_power_tenths > 90:
                 raise ValueError("最低功率不能设为超频")
+            if self.x3_range:
+                low, high = self.x3_range
+                if self.min_power_tenths < low or self.max_power_tenths > high:
+                    raise ValueError("功率范围超过当前构建的可用范围")
             if bounds_changed:
                 self._apply_bounds()
             if "power" in cfg and cfg["power"] is not None:
@@ -951,14 +1080,18 @@ class BaseSimNode:
             if "led_saved_dim" in cfg and cfg["led_saved_dim"] is not None:
                 self.led_saved_dim = max(0, min(100, int(cfg["led_saved_dim"])))
             if "led_cct" in cfg and cfg["led_cct"] is not None:
-                self.led_cct = max(2800, min(6500, int(cfg["led_cct"])))
+                self.led_cct = self._modeling_cct(int(cfg["led_cct"]))
             if "led_flash_mode" in cfg and cfg["led_flash_mode"] is not None:
                 want_fm = bool(cfg["led_flash_mode"])
+                if want_fm and self.device_id == "ad300":
+                    raise ValueError("此灯未提供造型灯闪光模式")
                 if want_fm and not self.led_flash_mode and self.led_dim > 0:
                     self.led_saved_dim = self.led_dim
                 self.led_flash_mode = want_fm
                 if self.led_flash_mode:
                     self.modeling_lamp = True
+            self._save_light("ALL", switch="modeling_lamp" in cfg, mode="led_flash_mode" in cfg,
+                             dim="led_dim" in cfg or "led_saved_dim" in cfg, cct="led_cct" in cfg)
             if "muted" in cfg and cfg["muted"] is not None:
                 self.muted = bool(cfg["muted"])
 
@@ -974,7 +1107,7 @@ class BaseSimNode:
                 self.last_measurement = None
             if rebuild_needed or shooting.context(self) != before:
                 # Do not carry an unsent request to another controller/channel.
-                if rebuild_needed or shooting.destination(self) != destination:
+                if shooting.destination(self) != destination or (rebuild_needed and not range_changed):
                     self.pending_manual = frozenset()
                 self.group_draft = None
                 self.meter.clear()
@@ -1071,11 +1204,21 @@ class BaseSimNode:
         # emitting the first frame of a compound action. Numeric group 0 is valid.
         if "group" in p:
             p["group"] = protocol.radio.target_label(p["group"])
+            if act in ("set_power", "touch_cycle_mode"):
+                shooting.check_panel_group(self.device_id, p["group"])
         self._check_radio_action(act, p)
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
 
         with self._lock:
+            if act in ("set_group_mode", "set_group_power", "set_group_ev", "all_power_step", "sync_all_groups"):
+                if self.wireless_mode != "TX":
+                    raise ValueError("需要无线主控模式")
+            if act in ("led_control", "toggle_led_flash_mode"):
+                if act not in self.supported_actions():
+                    raise ValueError("当前设备或模式不支持此造型灯操作")
+                if self.device_id == "ad300" and p.get("flash_mode") is not None:
+                    raise ValueError("此灯未提供造型灯闪光模式")
             if act in x5.ACTIONS:
                 if not self.dock:
                     raise ValueError("当前设备不支持 X5")
@@ -1247,6 +1390,8 @@ class BaseSimNode:
                     raise ValueError("单触点仅支持手动触发")
                 modes = ("M", "TTL", "MULTI")
                 req_mode = str(p.get("mode") or "").strip().upper()
+                if "mode" in p and req_mode not in modes:
+                    raise ValueError("无效闪光模式")
                 if req_mode in modes:
                     self.mode = req_mode
                 else:
@@ -1261,8 +1406,12 @@ class BaseSimNode:
                     result["payload_hex"] = payload.hex().upper()
             elif act == "toggle_led_flash_mode":
                 target_grp = str(p.get("group") or ("ALL" if self.kind == "trigger" else self.group)).upper()
+                if "enabled" in p and type(p["enabled"]) is not bool:
+                    raise ValueError("enabled 必须为布尔值")
+                self._load_light(target_grp)
                 want_fm = (not self.led_flash_mode) if "enabled" not in p else bool(p["enabled"])
                 fm_burst, emitted_hex = self._apply_led_flash_mode(want_fm, target_grp)
+                self._save_light(target_grp, mode=True)
                 tx_burst.extend(fm_burst)
                 if tx_burst:
                     self.tx_count += len(tx_burst)
@@ -1293,12 +1442,18 @@ class BaseSimNode:
                             raise ValueError(f"{field} 必须为整数")
                         p[field] = int(value)
                 target_grp = str(p.get("group") or ("ALL" if self.kind == "trigger" else self.group)).upper()
+                self._load_light(target_grp)
                 emitted_hex: list[str] = []
                 any_cmd = False
+                # A D1 brightness edit can enable a dark head. If this
+                # request also switches it off, send that switch last.
+                final_off = ((p.get("dim") is not None or p.get("flash_mode") is not None)
+                             and (p.get("on") is False or (p.get("on") is None and p.get("global_on") is False)))
                 if "global_on" in p and p["global_on"] is not None:
                     any_cmd = True
                     self.modeling_lamp = bool(p["global_on"])
-                    if self.kind == "trigger":
+                    self._save_light("ALL", switch=True)
+                    if self._remote_lighting():
                         cmd = protocol.CMD_MODEL_ON if self.modeling_lamp else protocol.CMD_MODEL_OFF
                         payload = protocol.encode_short_frame(cmd)
                         tx_burst.extend(self._build_tagged_tx_burst(payload, kind="short"))
@@ -1306,32 +1461,27 @@ class BaseSimNode:
                 if "on" in p and p["on"] is not None:
                     any_cmd = True
                     self.modeling_lamp = bool(p["on"])
-                    if self.kind == "trigger":
+                    if self._remote_lighting() and not final_off:
                         payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 1 if self.modeling_lamp else 0)
                         tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
                 if "dim" in p and p["dim"] is not None:
                     any_cmd = True
-                    dim_val = max(0, min(100, p["dim"]))
-                    if dim_val > 0:
-                        self.led_saved_dim = dim_val
-                    if self.led_flash_mode:
-                        # 闪光模式下维持待机 0%，仅更新目标亮度 led_saved_dim
-                        self.led_dim = 0
-                    else:
-                        self.led_dim = dim_val
-                        if self.kind == "trigger":
-                            p_mode = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_MODE, 0)
+                    levels = self._edit_light_level(target_grp, max(0, min(100, p["dim"])))
+                    # Leaving flash mode below already sends D6 and the saved D1.
+                    if p.get("flash_mode") is not False:
+                        for group, level in levels.items():
+                            p_mode = protocol.encode_prop_frame(group, protocol.PROP_LED_MODE, 0)
                             tx_burst.extend(self._build_tagged_tx_burst(p_mode, kind="prop"))
                             emitted_hex.append(p_mode.hex().upper())
-                            p_dim = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_DIM, self.led_dim)
+                            p_dim = protocol.encode_prop_frame(group, protocol.PROP_LED_DIM, level)
                             tx_burst.extend(self._build_tagged_tx_burst(p_dim, kind="prop"))
                             emitted_hex.append(p_dim.hex().upper())
                 if "cct" in p and p["cct"] is not None:
                     any_cmd = True
-                    self.led_cct = max(2800, min(6500, p["cct"]))
+                    self.led_cct = self._modeling_cct(p["cct"])
                     cct_code = round(self.led_cct / 100)
-                    if self.kind == "trigger":
+                    if self._remote_lighting():
                         p_cct = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_CCT, cct_code)
                         tx_burst.extend(self._build_tagged_tx_burst(p_cct, kind="prop"))
                         emitted_hex.append(p_cct.hex().upper())
@@ -1340,12 +1490,20 @@ class BaseSimNode:
                     fm_burst, fm_hex = self._apply_led_flash_mode(bool(p["flash_mode"]), target_grp)
                     tx_burst.extend(fm_burst)
                     emitted_hex.extend(fm_hex)
+                if final_off:
+                    self.modeling_lamp = False
+                    if self._remote_lighting():
+                        payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 0)
+                        tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
+                        emitted_hex.append(payload.hex().upper())
                 if not any_cmd:
                     self.modeling_lamp = not self.modeling_lamp
-                    if self.kind == "trigger":
+                    if self._remote_lighting():
                         payload = protocol.encode_prop_frame(target_grp, protocol.PROP_LED_SWITCH, 1 if self.modeling_lamp else 0)
                         tx_burst.extend(self._build_tagged_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
+                self._save_light(target_grp, switch=not any_cmd or p.get("on") is not None,
+                                 mode=p.get("flash_mode") is not None, cct=p.get("cct") is not None)
                 self._sync_led_live_dim()
                 if tx_burst:
                     self.tx_count += len(tx_burst)
@@ -1373,6 +1531,7 @@ class BaseSimNode:
                     if target_grp in TRIGGER_GROUPS:
                         if self.groups_state[target_grp].get("mode") == "OFF":
                             self.groups_state[target_grp]["mode"] = "M"
+                            tx_burst.extend(self.build_tx_burst(protocol.encode_mode_frame(target_grp, "M"), kind="prop"))
                         self.groups_state[target_grp]["power_tenths"] = self.power_tenths
                         self.groups_state[target_grp]["power"] = result["power"]
                     elif target_grp == "ALL":
@@ -1381,7 +1540,7 @@ class BaseSimNode:
                                 self.groups_state[gk]["power_tenths"] = self.power_tenths
                                 self.groups_state[gk]["power"] = result["power"]
                     payload = protocol.encode_power_frame(target_grp, self.power_tenths)
-                    tx_burst = self.build_tx_burst(payload, kind="prop")
+                    tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                     self.tx_count += len(tx_burst)
                     result["group"] = target_grp
                     result["payload_hex"] = payload.hex().upper()
@@ -1398,32 +1557,22 @@ class BaseSimNode:
                     "power_tenths": self.power_tenths,
                     "groups_state": self._export_groups_state(),
                 })
-            elif act == "power_up":
-                delta = abs(int(p.get("step", 1)))
-                self.power_tenths = _step_power_tenths(self.power_tenths, delta, self.min_power_tenths, self.max_power_tenths)
+            elif act in ("power_up", "power_down"):
+                delta = abs(int(p.get("step", 1))) * (1 if act == "power_up" else -1)
+                current = self.power_tenths
+                if self.kind == "trigger" and self.group in TRIGGER_GROUPS:
+                    current = self.groups_state[self.group]["power_tenths"]
+                self.power_tenths = _step_power_tenths(current, delta, self.min_power_tenths, self.max_power_tenths)
                 if self.kind == "trigger":
-                    if self.group in TRIGGER_GROUPS:
-                        self.groups_state[self.group]["power_tenths"] = self.power_tenths
-                        self.groups_state[self.group]["power"] = protocol.format_power(self.power_tenths)
-                    elif self.group == "ALL":
-                        for gk in TRIGGER_GROUPS:
-                            if self.groups_state[gk]["mode"] != "OFF":
-                                self.groups_state[gk]["power_tenths"] = self.power_tenths
-                                self.groups_state[gk]["power"] = protocol.format_power(self.power_tenths)
-                result["power"] = protocol.format_power(self.power_tenths)
-                result["power_tenths"] = self.power_tenths
-            elif act == "power_down":
-                delta = abs(int(p.get("step", 1)))
-                self.power_tenths = _step_power_tenths(self.power_tenths, -delta, self.min_power_tenths, self.max_power_tenths)
-                if self.kind == "trigger":
-                    if self.group in TRIGGER_GROUPS:
-                        self.groups_state[self.group]["power_tenths"] = self.power_tenths
-                        self.groups_state[self.group]["power"] = protocol.format_power(self.power_tenths)
-                    elif self.group == "ALL":
-                        for gk in TRIGGER_GROUPS:
-                            if self.groups_state[gk]["mode"] != "OFF":
-                                self.groups_state[gk]["power_tenths"] = self.power_tenths
-                                self.groups_state[gk]["power"] = protocol.format_power(self.power_tenths)
+                    # Dial edits have no immediate burst. ONE must carry
+                    # changed manual rows exactly once on the next shutter.
+                    for g in shooting.sync_groups(self):
+                        row = self.groups_state[g]
+                        if self.group not in (g, "ALL") or row["mode"] != "M":
+                            continue
+                        if row["power_tenths"] != self.power_tenths:
+                            self.pending_manual |= {g}
+                            row.update(power_tenths=self.power_tenths, power=protocol.format_power(self.power_tenths))
                 result["power"] = protocol.format_power(self.power_tenths)
                 result["power_tenths"] = self.power_tenths
             elif act == "set_group_mode":
@@ -1432,6 +1581,8 @@ class BaseSimNode:
                     raise ValueError("无效组地址")
                 entry = self.groups_state[grp]
                 req_m = str(p.get("mode") or "").strip().upper()
+                if "mode" in p and req_m not in GROUP_MODES:
+                    raise ValueError("无效组模式")
                 if req_m in GROUP_MODES:
                     next_m = req_m
                 else:
@@ -1440,22 +1591,29 @@ class BaseSimNode:
                     next_m = GROUP_MODES[(idx + 1) % len(GROUP_MODES)]
                 if next_m == "M" and not self.min_power_tenths <= entry["power_tenths"] <= self.max_power_tenths:
                     raise ValueError("请先选择范围内的手动功率")
-                if grp not in self.selected_groups and next_m != "OFF":
-                    raise ValueError("请先选择此组")
+                if grp not in shooting.sync_groups(self):
+                    raise ValueError("分组超出当前主控范围")
                 if next_m == "TTL":
                     shooting.require_ttl(self, grp)
                 if next_m == "MULTI" and self.single_contact:
                     raise ValueError("单触点模式不能使用频闪")
-                if next_m != entry["mode"]:
+                previous_mode = entry["mode"]
+                if next_m != previous_mode:
                     self.meter.clear(grp)
                 entry["mode"] = next_m
                 if self.kind == "trigger" and self.group == grp and next_m in ("M", "TTL", "MULTI"):
-                    self.mode = next_m
-                if self.kind == "trigger":
-                    payload = protocol.encode_mode_frame(grp, next_m)
-                    tx_burst = self.build_tx_burst(payload, kind="prop")
-                    self.tx_count += len(tx_burst)
-                    result["payload_hex"] = payload.hex().upper()
+                    self._sync_active_trigger_mirror()
+                payload = protocol.encode_mode_frame(grp, next_m)
+                tx_burst = self.build_tx_burst(payload, kind="prop")
+                if next_m == "M" and previous_mode != "M":
+                    # An OFF receiver waits for a fresh M level from the
+                    # owner of B1. ONE does not resend the entire group bank.
+                    level = protocol.encode_power_frame(grp, entry["power_tenths"])
+                    tx_burst.extend(self.build_tx_burst(level, kind="prop"))
+                if next_m != previous_mode:
+                    self.pending_manual -= {grp}
+                self.tx_count += len(tx_burst)
+                result["payload_hex"] = payload.hex().upper()
                 result.update({
                     "group": grp,
                     "mode": next_m,
@@ -1465,9 +1623,10 @@ class BaseSimNode:
                 grp = str(p.get("group") or (self.group if self.group in TRIGGER_GROUPS else "A")).strip().upper()
                 if grp not in TRIGGER_GROUPS:
                     raise ValueError("无效组地址")
-                if grp not in self.selected_groups:
-                    raise ValueError("请先选择此组")
+                if grp not in shooting.sync_groups(self):
+                    raise ValueError("分组超出当前主控范围")
                 entry = dict(self.groups_state[grp])
+                previous_mode = entry["mode"]
                 cur_t = int(entry.get("power_tenths", self.power_tenths))
                 has_ttl_delta = ("ttl_delta" in p and p["ttl_delta"] is not None)
                 if has_ttl_delta:
@@ -1499,8 +1658,11 @@ class BaseSimNode:
                 packets = []
                 if has_ttl_delta and entry["mode"] == "TTL" and all(p.get(k) is None for k in ("power", "delta", "step")):
                     packets = shooting.fec_payloads(self, grp, idle=True)
-                elif self.kind == "trigger":
+                else:
                     packets = [protocol.encode_power_frame(grp, new_t)]
+                if previous_mode == "OFF" and not any(pkt[2] == protocol.PROP_MODE for pkt in packets):
+                    packets.insert(0, protocol.encode_mode_frame(grp, entry["mode"]))
+                self.pending_manual -= {grp}
                 for payload in packets:
                     tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                     result["payload_hex"] = payload.hex().upper()
@@ -1529,6 +1691,7 @@ class BaseSimNode:
                     d_ev = float(p.get("delta", p.get("ttl_delta", p.get("step", 0.3))))
                     comp = float(entry.get("ttl_comp", 0.0)) + d_ev
                 new_comp = shooting.compensation(comp)
+                was_off = entry["mode"] == "OFF"
                 if entry["mode"] == "OFF" or entry["ttl_comp"] != new_comp:
                     self.meter.clear(grp)
                 if entry["mode"] == "OFF":
@@ -1536,7 +1699,10 @@ class BaseSimNode:
                 entry["ttl_comp"] = new_comp
                 if self.kind == "trigger" and self.group in (grp,"ALL"):
                     self.ttl_comp = entry["ttl_comp"]
-                for payload in shooting.fec_payloads(self, grp, idle=True):
+                packets = shooting.fec_payloads(self, grp, idle=True)
+                if was_off and not any(pkt[2] == protocol.PROP_MODE for pkt in packets):
+                    packets.insert(0, protocol.encode_mode_frame(grp, "TTL"))
+                for payload in packets:
                     tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                     result["payload_hex"] = payload.hex().upper()
                 self.tx_count += len(tx_burst)
@@ -1552,7 +1718,7 @@ class BaseSimNode:
                     delta = 3
                 emitted_hex: list[str] = []
                 updated_groups: list[str] = []
-                for gk in TRIGGER_GROUPS:
+                for gk in shooting.sync_groups(self):
                     entry = self.groups_state[gk]
                     if entry.get("mode") == "OFF":
                         continue
@@ -1566,15 +1732,15 @@ class BaseSimNode:
                                                    self.min_power_tenths, self.max_power_tenths)
                         entry["power_tenths"] = new_t
                         entry["power"] = protocol.format_power(new_t)
-                        packets = [protocol.encode_power_frame(gk, new_t)] if self.kind == "trigger" else []
+                        packets = [protocol.encode_power_frame(gk, new_t)]
                     updated_groups.append(gk)
+                    self.pending_manual -= {gk}
                     for payload in packets:
                         tx_burst.extend(self.build_tx_burst(payload, kind="prop"))
                         emitted_hex.append(payload.hex().upper())
-                if self.group in TRIGGER_GROUPS:
-                    self.power_tenths = self.groups_state[self.group]["power_tenths"]
-                elif updated_groups:
-                    self.power_tenths = self.groups_state[updated_groups[0]]["power_tenths"]
+                if self.kind == "trigger" and updated_groups:
+                    active = self.group if self.group in TRIGGER_GROUPS else updated_groups[0]
+                    self.power_tenths = self.groups_state[active]["power_tenths"]
                 if tx_burst:
                     self.tx_count += len(tx_burst)
                 result.update({
@@ -1588,6 +1754,8 @@ class BaseSimNode:
             elif act == "set_sync_mode":
                 previous = self.sync_mode
                 req_sm = str(p.get("sync_mode") or "").strip().upper()
+                if "sync_mode" in p and req_sm not in SYNC_MODES:
+                    raise ValueError("无效同步方式")
                 if req_sm in SYNC_MODES:
                     self.sync_mode = req_sm
                 else:
@@ -1616,10 +1784,7 @@ class BaseSimNode:
                 result.update(zoom_mm=value, groups_state=self._export_groups_state(),
                               frames=[raw.hex().upper() for raw in frames])
             elif act == "set_multi_params":
-                if "times" in p and p["times"] is not None:
-                    self.multi_times = max(1, min(40, int(p["times"])))
-                if "hz" in p and p["hz"] is not None:
-                    self.multi_hz = max(1, min(100, int(p["hz"])))
+                self.configure({"multi_times": p.get("times"), "multi_hz": p.get("hz")})
                 result.update({"multi_times": self.multi_times, "multi_hz": self.multi_hz})
             elif act == "sync_all_groups":
                 include_off = bool(p.get("include_off") or p.get("all_16"))
@@ -1627,6 +1792,7 @@ class BaseSimNode:
                 payloads = shooting.group_payloads(self, synced, idle=True)
                 for frame in payloads:
                     tx_burst.extend(self.build_tx_burst(frame, kind="prop"))
+                self.pending_manual -= set(synced)
                 if tx_burst:
                     self.tx_count += len(tx_burst)
                 result.update({
@@ -1636,10 +1802,11 @@ class BaseSimNode:
                 })
             elif act == "toggle_modeling":
                 self.modeling_lamp = not self.modeling_lamp if "enabled" not in p else bool(p["enabled"])
+                self._save_light("ALL", switch=True)
                 self._sync_led_live_dim()
                 result["modeling_lamp"] = self.modeling_lamp
                 result["led_live_dim"] = self.led_live_dim
-                if self.kind == "trigger":
+                if self._remote_lighting():
                     cmd = protocol.CMD_MODEL_ON if self.modeling_lamp else protocol.CMD_MODEL_OFF
                     payload = protocol.encode_short_frame(cmd)
                     tx_burst = self.build_tx_burst(payload, kind="short")
@@ -1658,7 +1825,11 @@ class BaseSimNode:
                 raw_hex = str(p.get("hex") or p.get("payload") or "D5090000").replace(" ", "")
                 payload = bytes.fromhex(raw_hex)
                 kind = "prop" if (payload and payload[0] == 0xA9) else "short"
-                tx_burst = self.build_tx_burst(payload, kind=kind)
+                # Raw injection explicitly bypasses the native panel filter.
+                # Keep it distinguishable from captured firmware output.
+                tx_burst = BaseSimNode.build_tx_burst(self, payload, kind=kind)
+                for packet in tx_burst:
+                    packet.update(uc_source="raw_injection", trace=["Studio raw injection"])
                 self.tx_count += len(tx_burst)
                 result["payload_hex"] = payload.hex().upper()
             elif act == "reset":
@@ -1833,28 +2004,29 @@ class BaseSimNode:
                         reason = "手动功率 → " + detail["power"]
                 elif pkey == protocol.PROP_LED_DIM and pval <= 100:
                     if btag in ("led_flash_pulse", "led_flash_pulse_compat"):
+                        # The shutter is the only release edge. A tagged
+                        # restore updates its level, never arming an idle
+                        # lamp or creating a second pulse after a long gap.
+                        if not self.led_flash_mode or not self.modeling_lamp:
+                            return {"effect": "none", "reason": "本组未启用造型灯闪光", "detail": detail}
                         restore = max(1, min(100, pval))
-                        self.led_flash_mode = True
-                        self.modeling_lamp = True
                         self.led_saved_dim = restore
                         self.led_last_restore_dim = restore
                         self.led_dim = 0
                         self._sync_led_live_dim()
-                        now_ms = round(time.time() * 1000)
-                        if (now_ms - self.led_pulse_ts) > 80:
-                            detail["led_pulse"] = self._trigger_led_pulse()
                         effect = "model_lamp"
                         reason = "常亮灯闪光恢复脉冲 → %d%% → 0%%" % restore
                         detail["led_flash_mode"] = True
                         detail["led_saved_dim"] = self.led_saved_dim
                     else:
-                        dim_v = max(0, min(100, pval))
-                        self.led_dim = dim_v
-                        if dim_v > 0:
-                            self.led_saved_dim = dim_v
-                        self._sync_led_live_dim()
+                        if self.device_id in catalog.PRO_II - {"ad200proii_mask"} and pval < 10:
+                            return {"effect": "none", "reason": "亮度低于接收范围，保留当前档位",
+                                    "detail": {"requested_dim": pval, "led_target_slot": self._modeling_level_slot()}}
+                        self._receive_level(pval)
                         effect = "model_lamp"
                         reason = "常亮灯亮度同步 → %d%%" % self.led_dim
+                        detail["requested_dim"] = pval
+                        detail["led_target_slot"] = self._modeling_level_slot()
                         detail["led_dim"] = self.led_dim
                         detail["led_live_dim"] = self.led_live_dim
                 elif pkey == protocol.PROP_LED_SWITCH:
@@ -1881,12 +2053,7 @@ class BaseSimNode:
                     effect = "model_lamp"
                     detail["led_flash_mode"] = self.led_flash_mode
                 elif pkey == protocol.PROP_LED_CCT and 18 <= pval <= 100:
-                    if self.device_id == "ad300":
-                        # Original AD300 PWM uses 500 K steps (verify_studio_cct).
-                        self.led_cct = max(30, min(60, (pval + 2) // 5 * 5)) * 100
-                    else:
-                        ceiling = 6000 if self.device_id in catalog.PRO_II else 6500
-                        self.led_cct = max(2800, min(ceiling, pval * 100))
+                    self.led_cct = self._modeling_cct(pval * 100)
                     effect = "model_lamp"
                     reason = "常亮灯色温同步 → %dK" % self.led_cct
                     detail["led_cct"] = self.led_cct
@@ -1984,11 +2151,13 @@ class BaseSimNode:
                     "led_flash_mode": self.led_flash_mode,
                     "led_saved_dim": self.led_saved_dim,
                     "led_live_dim": self._compute_led_live_dim(),
+                    "led_target_slot": self._modeling_level_slot(),
                     "led_pulse_count": self.led_pulse_count,
                     "led_pulse_ts": self.led_pulse_ts,
                     "led_pulse_ms": self.led_pulse_ms,
                     "led_last_restore_dim": self.led_last_restore_dim,
                     "has_bluetooth": bool(self.profile.get("has_bluetooth")),
+                    "standalone_lights": self.build_caps["standalone_lights"],
                     "is_touch": bool(self.profile.get("is_touch")),
                     "supports_1024": True if (self.firmware_mode == "patched" or self.kind == "trigger") else bool(self.profile.get("supports_1024")),
                     "supports_led_ctrl": bool(self.profile.get("supports_led_ctrl")),
@@ -2148,11 +2317,13 @@ class BaseSimNode:
                 "led_flash_mode": self.led_flash_mode,
                 "led_saved_dim": self.led_saved_dim,
                 "led_live_dim": self._compute_led_live_dim(),
+                "led_target_slot": self._modeling_level_slot(),
                 "led_pulse_count": self.led_pulse_count,
                 "led_pulse_ts": self.led_pulse_ts,
                 "led_pulse_ms": self.led_pulse_ms,
                 "led_last_restore_dim": self.led_last_restore_dim,
                 "has_bluetooth": bool(self.profile.get("has_bluetooth")),
+                "standalone_lights": self.build_caps["standalone_lights"],
                 "is_touch": bool(self.profile.get("is_touch")),
                 "supports_1024": True if (self.firmware_mode == "patched" or self.kind == "trigger") else bool(self.profile.get("supports_1024")),
                 "supports_led_ctrl": bool(self.profile.get("supports_led_ctrl")),

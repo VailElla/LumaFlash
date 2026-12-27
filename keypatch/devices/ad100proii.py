@@ -3135,8 +3135,21 @@ def _call_sync(uc, sp: int, trap: int, captured: dict[int, int], ident: int) -> 
     uc.reg_write(UC_ARM_REG_SP, sp)
     uc.reg_write(UC_ARM_REG_R0, ident)
     uc.reg_write(UC_ARM_REG_LR, trap | 1)
-    uc.emu_start(SYNC_FN | 1, 0, count=200_000)
-    return ((captured.get(4, -1) << 8) | captured.get(5, -2)) & 0xFFFF
+    uc.emu_start(SYNC_FN | 1, trap, count=200_000)
+    if 4 not in captured or 5 not in captured:
+        raise RuntimeError("RF2 sync_writer 未写齐 SYNC1/SYNC0")
+    return ((captured[4] << 8) | captured[5]) & 0xFFFF
+
+
+def sim_eval_sync(image: bytes, ident: int, key_on: bool):
+    """Studio 的 2.4 GHz 总线使用 RF2，读取原版或补丁镜像的实际寄存器写入。"""
+    uc, sp, trap, captured = _make_uc(image)
+    uc.mem_write(STATE_BYTE, bytes([int(key_on)]))
+    sync = _call_sync(uc, sp, trap, captured, ident)
+    return sync, [
+        f"RF2 sync_writer @0x{SYNC_FN:08X} id={ident} key_on={int(key_on)}",
+        f"CC2500 SYNC1=0x{captured[4]:02X} SYNC0=0x{captured[5]:02X}",
+    ]
 
 
 # ---- 第 14 项菜单：尾部汇编回读（capstone） ----
