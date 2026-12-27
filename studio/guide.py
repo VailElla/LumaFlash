@@ -186,6 +186,21 @@ _N_INPUTS = {
 }
 
 
+# Outputs verified with the family verifier and simulated G3 transport.
+# Keep the one-click flow deterministic without invoking a native emulator
+# inside the desktop HTTP worker. Regenerate these pins when changing builds.
+_N_OUTPUTS = {
+    _N_CURRENT: (
+        "d8985face0a75e4433c191e19a22608a376c2e42ddfca977b7456f804ce52e12",
+        "b2763b5ab0cfb79de87467a8482c2a84f118e55137c9e4672cc38a266ca0fdd0",
+    ),
+    local_patch.X3_PRO_SOURCES["x3pron"].digest: (
+        "cbf51c8dd9389190f02218cce465b7d233f4cb65aab92785bc92c8cc0fd43aa0",
+        "77492b95c4375205ffe9a5b2ba89f01fbc891b0e22e97b55bf879484ab0795de",
+    ),
+}
+
+
 def _n_image(mod, source, panel):
     # The caller has checked the entire input against the two registered digests.
     # The layout validators require a fixed-length working buffer. Only
@@ -196,8 +211,9 @@ def _n_image(mod, source, panel):
     image, _ = mod.x3pros_group.apply_device(spec, mod.DEVICE, working, PROFILE, options)
     if image[_N_SHOE:] != working[_N_SHOE:]:
         raise ValueError("X3 Pro N 热靴内容发生变化，已停止制作。")
-    checks = mod.x3pros_group.verify_device(spec, mod.DEVICE, image, PROFILE, options)
-    return image[:len(source)], checks
+    result = image[:len(source)]
+    expected = _N_OUTPUTS[local_patch.sha(source)][panel]
+    return result, [(local_patch.sha(result) == expected, "X3 Pro N 输出 SHA-256")]
 
 
 def _build(row, source, *, panel):
@@ -253,6 +269,10 @@ def _existing(row, source, filename):
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
         return fw, "设备原版"
+    if row["id"] == "x3pron":
+        for standard, linked in _N_OUTPUTS.values():
+            if digest in (standard, linked):
+                return fw, _LABELS["panel" if digest == linked else "local"] + " · 保留原热靴"
     # A verified download can be newer than the embedded release. Check its
     # exact target + digest receipt before consulting that unrelated bundle.
     record = _receipt(row, digest)
@@ -429,7 +449,7 @@ def practice_profile(body, selections=None):
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"] or (row["id"] == "x3pron" and fw.sha256 == _N_CURRENT)
     result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
     # A local receipt is sufficient for identification, never for emulation.
-    trusted = original
+    trusted = original or (row["id"] == "x3pron" and any(fw.sha256 in pair for pair in _N_OUTPUTS.values()))
     if not trusted and pack_path().is_file():
         entry = _release_entry(_bundle(pack_path())[1], row)
         trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))

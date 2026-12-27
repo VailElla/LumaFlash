@@ -165,10 +165,16 @@ class GuideHttp(unittest.TestCase):
                     self.assertEqual(len(raw), mod.SPEC.image_size)
                     self.assertEqual(local_patch.sha(raw), spec.sha256)
                     return b"X" + raw[1:], []
-                with patch.object(mod.x3pros_group, "apply_device", side_effect=apply), patch.object(
-                        mod.x3pros_group, "verify_device", return_value=[(True, "checked")]):
-                    output, _ = guide._n_image(mod, data, panel)
-                    self.assertEqual(output, b"X" + data[1:])
+                expected = b"X" + data[1:]
+                pair = [None, None]
+                pair[panel] = local_patch.sha(expected)
+                with patch.object(mod.x3pros_group, "apply_device", side_effect=apply), patch.dict(
+                        guide._N_OUTPUTS, {local_patch.sha(data): pair}):
+                    output, checks = guide._n_image(mod, data, panel)
+                    self.assertEqual(output, expected)
+                    self.assertTrue(all(ok for ok, _ in checks))
+                    pair[panel] = "0" * 64
+                    self.assertFalse(guide._n_image(mod, data, panel)[1][0][0])
                 with patch.object(mod.x3pros_group, "apply_device", return_value=(bytes(mod.SPEC.image_size), [])):
                     with self.assertRaisesRegex(ValueError, "热靴"):
                         guide._n_image(mod, data, panel)
