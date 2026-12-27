@@ -241,6 +241,18 @@ class Groups(unittest.TestCase):
                             [(n + 10 + offset, 30) for n in range(5)],
                         )
 
+    def foreground(self):
+        b, d = self.b, self.d
+        if d in RADIO:
+            poll, waits = BOARDS[d][-2:]
+            for wait in waits:
+                b.u.stubs[wait] = lambda _: None
+            return partial(b.run, *poll)
+        _, start, end, _, waits, _ = THUMB[d]
+        for wait in waits:
+            b.hook(F + wait, b.skip)
+        return partial(b.call, start, end=end)
+
     def test_erased_first_boot_then_poll_without_reload(self):
         for d in (*RADIO, *PROFILES):
             with self.subTest(d=d):
@@ -249,16 +261,7 @@ class Groups(unittest.TestCase):
                 self.mem = {}
                 self.boot(d)
                 b = self.b
-                if d in RADIO:
-                    poll, waits = BOARDS[d][-2:]
-                    for wait in waits:
-                        b.u.stubs[wait] = lambda _: None
-                    foreground = partial(b.run, *poll)
-                else:
-                    _, start, end, _, waits, _ = THUMB[d]
-                    for wait in waits:
-                        b.hook(F + wait, b.skip)
-                    foreground = partial(b.call, start, end=end)
+                foreground = self.foreground()
                 for reverse in (False, True, False):
                     self.offset(reverse)
                     b.frames.clear()
