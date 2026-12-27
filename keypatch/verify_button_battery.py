@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import struct
 import unittest
+from itertools import product
 
 from unicorn import UC_HOOK_MEM_READ
 
@@ -269,27 +270,46 @@ class Battery(unittest.TestCase):
     def test_battery_preserves_fn_digits(self):
         for did, (_, low, display, phase) in SEGMENT.items():
             done = {"x1tc": 0x5296, "x1tn": 0x626E, "x1ts": 0x3CDE}[did]
-            for ar in (False, True):
-                with self.subTest(device=did, anti_replay=ar):
-                    b = Bench(did, ar)
+            for ar, led in product((False, True), repeat=2):
+                with self.subTest(device=did, anti_replay=ar, led=led):
+                    b = Bench(did, ar, led)
                     fb, m = b.e["lcd_buf"], b.u.sram
                     for layout in ((1,) if did == "x1ts" else (0, 1)):
                         if did != "x1ts":
                             m[phase - 1] = layout
-                        for item in range(b.first + 3):
+                        # Include HEAD, optional LED, banks, SCAN and BEST.
+                        for item in range(b.first + 3 + (12 if led else 4) + 5):
                             m[b.e["cfn_sel_ram"]] = item
                             for warning, blink in ((0, 1), (1, 1), (1, 0)):
                                 m[fb:fb + 20] = bytes(20)
                                 m[low], m[phase] = warning, blink
                                 b.run(display - 14, done)
                                 frame = m[fb:fb + 20]
+                                byte, bit = (8, 4) if layout else (17, 2)
                                 if not warning:
+                                    self.assertFalse(frame[byte] & bit, (layout, item))
                                     clean = frame
                                     continue
                                 expected = clean.copy()
                                 if blink:
-                                    expected[8 if layout else 17] |= 4 if layout else 2
+                                    expected[byte] |= bit
                                 self.assertEqual(frame, expected, (layout, item))
+
+    def test_arm_fn_warning_has_its_own_segment(self):
+        for did, (_, _, _, _, _, flag, _, _) in WARNING.items():
+            for mask in (15, 79, 143, 207):
+                with self.subTest(device=did, mask=mask):
+                    b = Controller(did, mask)
+                    b.set(b.e.cfn_cur_item_va - 2, 1)
+                    for item in range(b.first + 3 + (12 if mask & 64 else 4) + 5):
+                        for edit, blink in product((0, 1), repeat=2):
+                            b.set(R + flag, 0)
+                            expected = bytearray(b.render(item, edit, blink))
+                            self.assertFalse(expected[4] & 2, (item, edit, blink))
+                            if blink:
+                                expected[4] |= 2
+                            b.set(R + flag, 1)
+                            self.assertEqual(b.render(item, edit, blink), expected, (item, edit, blink))
 
     def test_segment_avr(self):
         for did, (task, low, display, phase) in SEGMENT.items():

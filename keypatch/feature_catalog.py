@@ -187,6 +187,10 @@ MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # arm selection on power-off. Changing a remote group never arms the head.
 STUDIO_KEY = _ids("ad100 ad100proii ad300 ad200 ad200a ad200_v1 ad400 ad600 ad600m ad600pro ad1200 ad600bm_g3 p2400")
 LOCAL_PULSE = DOT | X5 | STUDIO_KEY
+# The same target may contain a working transmitter page and have no
+# confirmed actuator at the receiving end. Do not infer one from the other.
+LAMP_QUIET = AVR | COMPACT | {"v860iin_g3"}
+LAMP_STATE_ONLY = IT30 | {"luxmaster"}
 # These C.Fn pages send a single addressed request. They do not replace
 # the saved camera focal length or add a continuously tracking zoom bank.
 MENU_ZOOM = {**MANUAL_BANKS, "it32_wz": "ABC"}
@@ -560,6 +564,12 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
+    if did in MENU_ZOOM or did in IT32:
+        add("B09", "设置页单组变焦")
+        groups = HEAD_ROWS[did]
+        action = ("按组轮流使用快门中的焦距位置，清除后恢复自动"
+                  if did == "it32_wz" else "单次发出 B2，不改相机焦距")
+        features["B09"]["limitation"] = f"无线主控 A–{groups[-1]}，{action}。仅核对目标值。"
 
     capacity = SLOTS.get(did)
     presets = None
@@ -595,6 +605,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if did in HEAD_EDITOR:
         add("C02", "设置页单组亮度")
         add("C03", "设置页单组色温")
+        features["C02"]["limitation"] = "确认后发送常亮模式与亮度请求。需接收端支持。"
+        features["C03"]["limitation"] = "确认后发送 D8 色温请求。需接收端支持。"
     if "led_flash_mode" in opt and did in LAMPS:
         add("C01", OPTIONS["led_flash_mode"][1], ("led_flash_mode",))
         if did in DOT:
@@ -608,12 +620,19 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
+        if did in HEAD_EDITOR:
+            groups = "A–F" if did in HEAD_ROWS else "A–F 与 0–9"
+            features["C06"]["limitation"] = f"独立灯具页可选 {groups}，单次编辑开关、亮度或色温。"
         if "dual" in lighting:
             add("C07", "双模式调色", ("led_mgr",))
         if "program" in lighting:
             add("C08", "机内灯光编程", ("led_mgr",))
+            if did in LAMP_STEPS:
+                features["C08"]["limitation"] = "连续 1–4 步，每步选一组的开关、亮度或色温。重启清空。"
     if did in USB_TRIGGER and "usb_trigger" in opt:
         add("C09", "USB 引闪", ("usb_trigger",))
+        if did in USB_OPTIONAL:
+            features["C09"]["limitation"] = "构建时选用。已模拟运行期 HID，接口接线和主机兼容性待实测。"
     if did in X3_PRO:
         add("C10", "蓝牙直连")
     elif did in BUTTON_MODULE:
@@ -637,6 +656,14 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         unverified["B06"] = "本版预设容量待核实"
     if did in RELAY:
         unverified["A04"] = "转发能力与接收偏好入口分别核对"
+    if did in LAMP_QUIET:
+        unverified["C01"] = "本组功率可调，所测无线灯控指令无响应。未确认本机造型灯输出。"
+    if did in LAMP_STATE_ONLY:
+        unverified["C01"] = "可保存灯控请求，未确认本机造型灯输出。"
+    if did in TRIGGERS - BLUETOOTH:
+        unverified["C10"] = "未找到模块直连入口。USB、热靴和无线引闪另计。"
+    if did in X1T:
+        unverified["C11"] = "设置页保留低电闪烁提示，无电量格数或百分比。"
     if did in TX and did not in MODELING_REMOTE | HEAD_EDITOR:
         unverified["C02"] = "未确认亮度遥控入口"
         unverified["C03"] = "未确认色温遥控入口"

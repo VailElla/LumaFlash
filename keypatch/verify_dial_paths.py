@@ -176,6 +176,13 @@ class Addressed(unittest.TestCase):
 
     def check_program(self, b):
         turn, idle = b.turn, b.idle
+        # The lamp page wraps from A back to F even on controllers
+        # where the flash preset editor also exposes numeric rows.
+        turn(4, -1)
+        for address in "fabcdef":
+            turn(7)
+            self.assertEqual(idle(), [f"a90{address}d300"])
+            turn(4)
         turn(6)
         turn(7)
         self.assertEqual(idle(), ["a90ad301"])
