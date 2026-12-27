@@ -19,6 +19,7 @@ TOOLS = (
     "studio/tests/test_ai_studio.py",
     "studio/tests/test_ai_update.py",
     "studio/tests/test_api.py",
+    "studio/tests/test_guide.py",
     "studio/tests/test_sim_api.py",
     "ble_bridge/tests/test_e2e.py",
     "tests/test_preset_preview.py",
@@ -96,6 +97,7 @@ def run(root: Path, inputs: Path, jobs: int, expected: dict[str, str] | None = N
     for script in ("verify.py", "verify_c.py"):
         checked([*python, "research/x3pro_gc150/" + script], cwd=root)
     checked(["node", "--check", "studio/static/app.js"], cwd=root)
+    checked(["node", "--check", "studio/static/home.js"], cwd=root)
     probes = sorted((root / "studio/tests").glob("probe_*.mjs"))
     if not probes:
         raise RuntimeError("Missing Studio UI probes")

@@ -68,10 +68,10 @@ class Screen:
     """执行原版 ClickEvent、DragEvent、Presenter 及 Model，桩代父类和显示驱动。"""
     view, event, presenter, model = 0x20003000, 0x20002040, 0x20002400, 0x20002700
 
-    def __init__(self, image, inline, spec):
+    def __init__(self, image, inline, spec, *, cpu=None):
         self.spec = spec
         detail, dp, group, gp, state, refresh, setter, click, inv, alpha = SCREENS[spec.ver_id]
-        self.cpu = cpu = make_uc(image)
+        self.cpu = cpu = make_uc(image) if cpu is None else cpu
         self.table = group if inline else detail
         self.state = self.view + (state if inline else 0x2990)
         self.inline = inline

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import platform
 import shutil
 import subprocess
@@ -21,7 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
-EXE_NAME = "OpenFlashStudio"
+EXE_NAME = "LumaFlash"
 
 
 def _draw_icon_image(sz: int):
@@ -134,7 +135,8 @@ def main() -> int:
         st_stage / "static",
         ignore=shutil.ignore_patterns("__pycache__", "*.map"),
     )
-    for extra_name in ("official_sources.json", "server.py", "fw_fetcher.py", "ble_usbc_bridge.py"):
+    for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py",
+                       "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
         if src.is_file():
             shutil.copy2(src, st_stage / extra_name)
@@ -153,11 +155,11 @@ def main() -> int:
     # 严格排除本机环境中体积庞大的无关第三方库，保持产物轻巧
     excludes = [
         "torch", "torchvision", "torchaudio", "ultralytics", "numpy", "scipy",
-        "matplotlib", "PIL", "cv2", "pandas", "sympy", "sklearn", "tensorflow",
+        "matplotlib", "cv2", "pandas", "sympy", "sklearn", "tensorflow",
         "PyQt5", "PyQt6", "PySide2", "PySide6", "tkinter", "wx", "lxml",
-        "cryptography", "unicorn", "capstone", "keystone", "pefile", "frida",
+        "cryptography", "keystone", "pefile", "frida",
         "selenium", "aiohttp", "fastapi", "starlette", "uvicorn", "sqlalchemy",
-        "bleak", "winsdk", "winrt", "win32com", "pythoncom", "pywintypes",
+        "win32com", "pythoncom", "pywintypes",
         "requests", "urllib3", "httpx", "certifi", "beautifulsoup4", "bs4",
         "yaml", "jinja2", "pydantic", "pytest", "unittest", "pydoc", "doctest",
     ]
@@ -190,6 +192,16 @@ def main() -> int:
         "--hidden-import", "flasher.usb_transport",
         "--hidden-import", "flasher.godox_flash",
         "--hidden-import", "server",
+        "--hidden-import", "guide",
+        "--hidden-import", "guide_session",
+        "--hidden-import", "flasher.online",
+        "--hidden-import", "flasher.local_patch",
+        "--collect-submodules", "sim",
+        "--collect-all", "unicorn",
+        "--collect-all", "capstone",
+        "--hidden-import", "PIL.Image",
+        "--hidden-import", "PIL.ImageDraw",
+        "--hidden-import", "PIL.ImageFont",
         "--hidden-import", "fw_fetcher",
         "--hidden-import", "ble_usbc_bridge",
         "--hidden-import", "protocols",
@@ -202,8 +214,17 @@ def main() -> int:
         "--hidden-import", "protocols.sidande_sis",
         "--hidden-import", "sqlite3",
     ]
+    # Do not copy any parent directory containing user firmware into the app.
+    sys.path[:0] = [str(REPO), str(REPO / "studio"), str(REPO / "keypatch")]
+    from guide import PACK, PACK_SHA
+    pack = REPO / "changes" / PACK
+    if pack.is_file():
+        if pack.stat().st_size > 32 * 1024 * 1024 or hashlib.sha256(pack.read_bytes()).hexdigest() != PACK_SHA:
+            raise ValueError("Unrecognized change package")
+        cmd += ["--add-data", f"{pack}{data_sep}changes"]
     if is_mac:
-        cmd += ["--osx-bundle-identifier", "online.zezero.openflashstudio"]
+        cmd += ["--osx-bundle-identifier", "io.github.vailella.lumaflash"]
+        cmd += ["--collect-all", "libusb_package"]
         for opt_mod in ("hid", "usb", "usb.core", "usb.util", "usb.backend.libusb1"):
             try:
                 __import__(opt_mod)
@@ -230,7 +251,7 @@ def main() -> int:
         arch = platform.machine().lower()
         if app_path.is_dir():
             if shutil.which("codesign"):
-                subprocess.call(["codesign", "--force", "--deep", "--sign", "-", str(app_path)])
+                subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
             print(f"\n[OK] 已生成 macOS 应用包: {app_path}")
             # 顺手封装可分发的 .dmg 与 .zip（使用 ditto 保留符号链接与代码签名）
             dmg_path = DIST_DIR / f"{EXE_NAME}-macOS-{arch}.dmg"

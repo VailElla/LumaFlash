@@ -10,6 +10,8 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 
 ## 功能边界
 
+X3 Pro 的[面板联动试用版](X3PRO-LUMASYNC.md)由 LumaFlash 制作、校验和刷写。独立面板输出由 LumaSync 接收并转给绑定的真实常亮灯。现有回放验证到主控串口发送入口，手机侧收帧和实灯响应仍待现场验证。
+
 - 按操作对象区分。同一个 D8 命令可以来自闪光分组的造型灯，也可以来自独立灯具程序。造型灯使用的路径始终可用。组地址相同时，实际接收端可能同时响应，界面开关不提供无线隔离。
 - X3 Pro 的组字段 8 控制造型灯色温。默认构建单独包含原生详情页与分组页的滑条校正、触摸和拨轮限幅。可选同屏页保留造型灯控制。字段 9 对应独立 LED 的闪光色温，独立灯具增强开启后才提供这一行。设置范围不等同于接收端可实现的色温。
 - 老版配置中明确设置的 `led_mgr` 优先于编程字段。旧版自动缓存的合并勾选状态不作为启用凭据。命令行对支持的机型使用 `--opt led_mgr=true`。批量刷写使用 `led_suite`，仅映射到已声明的 `led_mgr`。机型原有的造型灯选项保留默认值。
@@ -21,6 +23,7 @@ Studio 在支持的机型上显示一个「独立常亮灯管理」总开关，�
 python keypatch/verify_lighting_options.py -v
 node studio/tests/probe_preset_option.mjs
 python keypatch/verify_x3pro_cct.py -v
+python keypatch/verify_x3pro_link.py -v
 python devices/x3pros/group_controls/verify.py --device x3pros --matrix
 python keypatch/verify_x3pro_led_prog.py
 ```

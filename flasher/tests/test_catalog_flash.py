@@ -6,11 +6,13 @@ The simulated G2 layout exercises protected sectors, not physical capacity.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -54,42 +56,78 @@ class TestCatalogFlash(unittest.TestCase):
         if not any((inputs / d["image"]).is_file() for d in targets.values()):
             self.skipTest("缺少本地登记底包，请指定 GODOX_DATA_DIR 或准备 .local/inputs")
         for index, (target_id, meta) in enumerate(targets.items()):
-            clock = _Clock()
-            with self.subTest(target=target_id), patch.object(proto_g1, "time", clock), \
-                    patch.object(proto_g2, "time", clock), patch.object(proto_g3, "time", clock):
+            with self.subTest(target=target_id):
                 path = inputs / meta["image"]
                 raw = path.read_bytes()
                 self.assertEqual(hashlib.sha256(raw).hexdigest(), meta["sha256"])
                 fw = inspect_firmware(raw, filename=path.name)
-                self.assertTrue(fw.valid, fw.errors)
-                self.assertEqual(fw.protocol, EXTENSIONS[path.suffix.lower()])
-                # G1 FRI、G2 DFU 也有内置容器。只有 G3 的该字段表示 V2。
-                v2 = fw.protocol == "G3" and bool(meta.get("container_builtin"))
-                self.assertEqual(fw.g3_is_v2_container, v2)
-                # 从登记型号独立生成虚拟 A1，不能用解析结果反向生成预期值。
-                model = re.sub("[^A-Za-z0-9]", "", meta["model"]) if v2 else ""
-                dev = DeviceInfo(target_id, fw.protocol, fw.expected_vid, fw.expected_pid, "mock",
-                                 "mock://" + target_id, meta["model"], g3_v2=v2, g3_device_id=model)
-                if fw.protocol == "G1":
-                    tx = MockG1XmegaDevice()
-                elif fw.protocol == "G2":
-                    tx = MockG2Stm32DfuSeDevice(
-                        layout="@Internal Flash /0x08000000/12*001Ka,244*001Kg",
-                        transfer_size=(1024, 2048, 4096)[index % 3],
-                    )
+                self.replay(index, target_id, meta, fw)
+
+    def test_prepared_desktop_outputs(self):
+        # The six external baselines use the separate distribution replay.
+        inputs = Path(os.environ.get("GODOX_DATA_DIR") or ROOT / ".local/inputs")
+        if not any((inputs / d["image"]).is_file() for d in registry().values()):
+            self.skipTest("缺少本地登记底包，跳过本机制作回放")
+        sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch")]
+        import guide
+
+        rows = guide.models()
+        counts = dict(local=0, panel=0)
+        with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, {
+            "LUMAFLASH_CACHE_DIR": scratch, "GODOX_DATA_DIR": scratch, "GODOX_AR_SECRET": "",
+        }), patch.object(guide, "pack_path", return_value=Path(scratch) / "absent.zip"):
+            for index, (target_id, meta) in enumerate(registry().items()):
+                row = rows[target_id]
+                for mode in counts:
+                    if not row[mode]:
+                        continue
+                    with self.subTest(target=target_id, mode=mode):
+                        source = (inputs / meta["image"]).read_bytes()
+                        data = base64.b64encode(source).decode("ascii")
+                        fw, _, _ = guide.prepare(dict(id=target_id, mode=mode, data=data))
+                        self.assertNotEqual(fw.raw_bytes, source)
+                        saved = base64.b64encode(fw.raw_bytes).decode("ascii")
+                        readback, _, _ = guide.prepare(dict(id=target_id, mode="file",
+                                                            filename=fw.filename, data=saved))
+                        self.assertEqual(readback.raw_bytes, fw.raw_bytes)
+                        self.replay(index, target_id, meta, readback)
+                        counts[mode] += 1
+        self.assertEqual(counts, {"local": 119, "panel": 5})
+
+    def replay(self, index, target_id, meta, fw):
+        path = Path(meta["image"])
+        clock = _Clock()
+        with patch.object(proto_g1, "time", clock), patch.object(proto_g2, "time", clock), \
+                patch.object(proto_g3, "time", clock):
+            self.assertTrue(fw.valid, fw.errors)
+            self.assertEqual(fw.protocol, EXTENSIONS[path.suffix.lower()])
+            # G1 FRI、G2 DFU 也有内置容器。只有 G3 的该字段表示 V2。
+            v2 = fw.protocol == "G3" and bool(meta.get("container_builtin"))
+            self.assertEqual(fw.g3_is_v2_container, v2)
+            # 从登记型号独立生成虚拟 A1，不能用解析结果反向生成预期值。
+            model = re.sub("[^A-Za-z0-9]", "", meta["model"]) if v2 else ""
+            dev = DeviceInfo(target_id, fw.protocol, fw.expected_vid, fw.expected_pid, "mock",
+                             "mock://" + target_id, meta["model"], g3_v2=v2, g3_device_id=model)
+            if fw.protocol == "G1":
+                tx = MockG1XmegaDevice()
+            elif fw.protocol == "G2":
+                tx = MockG2Stm32DfuSeDevice(
+                    layout="@Internal Flash /0x08000000/12*001Ka,244*001Kg",
+                    transfer_size=(1024, 2048, 4096)[index % 3],
+                )
+            else:
+                tx = _TimedHid(clock, v2_mode=v2, device_id=model)
+            result = flash_firmware(fw, dev, verify=True, transport=tx)
+            self.assertEqual(result["bytes_written"], fw.payload_size)
+            if fw.protocol == "G3":
+                self.assertEqual(tx.reconstructed_flash(fw.payload_size), fw.payload)
+            else:
+                self.assertEqual(result["verified"], fw.payload_size)
+                if fw.protocol == "G2":
+                    self.assertEqual(tx.flash[:0x3000], b"\x55" * 0x3000)
+                    self.assertEqual(tx.leave_addr, fw.base_addr)
                 else:
-                    tx = _TimedHid(clock, v2_mode=v2, device_id=model)
-                result = flash_firmware(fw, dev, verify=True, transport=tx)
-                self.assertEqual(result["bytes_written"], fw.payload_size)
-                if fw.protocol == "G3":
-                    self.assertEqual(tx.reconstructed_flash(fw.payload_size), fw.payload)
-                else:
-                    self.assertEqual(result["verified"], fw.payload_size)
-                    if fw.protocol == "G2":
-                        self.assertEqual(tx.flash[:0x3000], b"\x55" * 0x3000)
-                        self.assertEqual(tx.leave_addr, fw.base_addr)
-                    else:
-                        self.assertTrue(tx.zero_dnload_after_start)
+                    self.assertTrue(tx.zero_dnload_after_start)
 
 
 if __name__ == "__main__":

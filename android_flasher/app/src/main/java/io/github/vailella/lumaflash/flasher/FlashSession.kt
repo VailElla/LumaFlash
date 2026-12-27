@@ -119,23 +119,23 @@ internal class FlashSession(
     fun safety(dryRun: Boolean, permitted: Boolean): Safety {
         if (importing) return Safety("正在读取固件，请等待校验完成。")
         val fw = firmware ?: return Safety(recovery?.let {
-            "上次 ${it.protocol} 刷写未确认完成。请重新导入原固件（SHA-256 前 16 位 ${it.sha256.take(16)}），重连后从头刷写。"
-        } ?: "请先选择 .bin、.dfu、.fri 或 .zip 固件文件。")
+            "上次写入未确认完成。请重新导入相同固件（文件指纹以 ${it.sha256.take(16)} 开头），重连后从头刷写。"
+        } ?: "请先选择设备和固件。也可以切换到「模拟引闪」练习灯光控制。")
         if (!fw.valid) return Safety("固件校验未通过：${fw.errors.joinToString("；")}")
         if (fw.target != null && (!fw.checksumVerified || fw.target.generation != fw.protocol)) {
             return Safety("清单校验失败或固件协议不符，请重新导入。")
         }
-        if (dryRun) return Safety("仅演示 ${fw.protocol} 刷写进度，不连接或写入硬件。", allowed = true)
-        val dev = device ?: return Safety("等待 ${fw.protocol} 设备完成授权和识别。")
-        if (!permitted) return Safety("USB 授权失效，请重新扫描。")
-        if (fw.protocol != dev.protocol) return Safety("协议不匹配。设备为 ${dev.protocol}，固件为 ${fw.protocol}。")
+        if (dryRun) return Safety("仅演示刷写进度，不会连接或写入真机。", allowed = true)
+        val dev = device ?: return Safety("准备写入时请先连接设备，允许手机读取设备信息。")
+        if (!permitted) return Safety("设备访问权限已失效，请重新检查连接。")
+        if (fw.protocol != dev.protocol) return Safety("固件与设备的升级方式不一致。请核对型号和版本。")
         val retry = recovery?.takeIf { it.sha256 == fw.sha256 }
         if (retry != null && !retry.matchesTransport(dev)) {
             return Safety("重连设备与中断前的目标不符，请接回原设备并重新扫描。")
         }
         when (fw.protocol) {
             "G1", "G2" -> if (fw.expectedVid != dev.vid || fw.expectedPid != dev.pid) {
-                return Safety("${fw.protocol} 目标芯片或 USB 标识与设备不匹配，请检查固件。")
+                return Safety("设备和固件不匹配。请检查型号和硬件版本。")
             }
             "G3" -> {
                 if (dev.g3V2) {
@@ -144,10 +144,10 @@ internal class FlashSession(
                     }
                     // A ZIP checksum alone cannot bind a bare ARM image to the selected model.
                     if (recovery == null && fw.target?.catalogMatched != false && ((!fw.fromZip && fw.target == null) || fw.g3IsV2Container)) {
-                        return Safety("G3 V2.0 型号「${dev.g3DeviceId}」匹配。开刷前将再次握手。", true)
+                        return Safety("型号「${dev.g3DeviceId}」匹配。写入前将再次检查连接。", true)
                     }
                 } else if (!FirmwareProbe.isG3RawImage(fw)) {
-                    return Safety("设备未响应 G3 V2.0 握手，无法写入 V2.0 容器。请重连并重新扫描。")
+                    return Safety("设备未报告此固件需要的硬件版本。请重新连接并检查。")
                 }
             }
             else -> return Safety("协议不受支持。")
@@ -156,8 +156,8 @@ internal class FlashSession(
             retry != null -> "上次刷写中断。请再次核对原设备和固件，确认后从头完整刷写。"
             recovery != null -> "此次固件与上次中断时不同。请核对目标和文件，确认要开始新的完整刷写。"
             fw.target?.catalogMatched == false -> "历史清单未核实该目标的版本，请核对机身型号、版本和文件来源后确认。"
-            confirmed -> "已手动选定版本。请在刷写期间保持 OTG 连接。"
-            dev.g3V2 && fw.fromZip -> "包内裸镜像没有内嵌型号，请核对所选文件、机身型号、卡口及硬件版本。"
+            confirmed -> "已手动选定版本。写入时请保持供电，不要拔线。"
+            dev.g3V2 && fw.fromZip -> "文件没有内嵌型号，请核对机身型号、卡口及硬件版本。"
             else -> "设备无法上报准确型号，请核对「${fw.filename}」与机身型号、卡口及硬件版本。"
         }
         return Safety(prompt, allowed = confirmed, manual = true)

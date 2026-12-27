@@ -106,6 +106,9 @@ jobs:
         run: |
           python -m unittest -v flasher.tests.test_online
           node studio/tests/probe_online.mjs
+          node --check studio/static/home.js
+          python studio/tests/test_guide.py -v
+          python keypatch/verify_x3pro_link.py -v
 
       - name: Local Studio commands, private exports and simulated USB updates
         run: |

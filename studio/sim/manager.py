@@ -304,8 +304,9 @@ def parse_sim_key(value: Any, default: int = DEFAULT_KEY) -> int:
 class StudioSimManager:
     """全系（14 + 100+ 官网扩展）设备硬件模拟器影棚总控。"""
 
-    def __init__(self, default_key: int = DEFAULT_KEY):
+    def __init__(self, default_key: int = DEFAULT_KEY, *, protocol_only: bool = False):
         self._lock = threading.RLock()
+        self.protocol_only = protocol_only
         self.store = FirmwareStore()
         self.bus = VirtualRFBus(maxlen=500)
         self._nodes: OrderedDict[str, BaseSimNode] = OrderedDict()
@@ -368,6 +369,9 @@ class StudioSimManager:
             if device_id not in known:
                 raise SimError("未知设备: %s" % device_id, status=400)
             raise SimError("设备模块加载失败: %s" % device_id, status=500)
+
+        if self.protocol_only:
+            return ProtocolModelNode(node_id, device_id, self.store, **kwargs)
 
         has_uc = unicorn_available()
         has_fw = self.store.get_original(device_id) is not None

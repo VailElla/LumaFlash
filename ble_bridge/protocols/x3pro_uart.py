@@ -86,6 +86,7 @@ class X3ProCmd(IntEnum):
     TELEMETRY_STATUS = 0xB9       # U5->Host (LEN=12):     引擎状态遥测回复
     EVENT_TIMELINE_DRIVE = 0xBA   # U5->Host (LEN=12):     步进/实时广播帧（step_idx=0..15 或 0xFF）
     SPLIT_LIGHTING = 0xBD         # Host->U5, versioned independent D8 and C3
+    PANEL_CHANGE = 0xBE           # U5->Host, local modelling controls only
     GROUP_PROP_MIRROR = 0xBB      # U5->Host (LEN=4):      引闪器 2.4G 组属性/全局短命令实时镜像
     GROUP_BIND_SYNC = 0xBC        # BiDir    (LEN=4/5/7/8):   引闪器组别 ↔ 蓝牙灯具双向绑定同步
 
@@ -1138,7 +1139,38 @@ def _decode_split(payload: bytes) -> Union[BDLighting, BDTimeline]:
     return obj
 
 
+@dataclass(frozen=True)
+class BEPanelChange:
+    """Panel-only snapshot. Never treat a timeline, echo or status as input."""
+
+    model: int
+    seq: int
+    gid: int
+    power: int
+    dim: int
+    cct_100k: int
+    changed: int  # bit 0 power, bit 1 dim, bit 2 colour temperature
+
+    def to_payload(self) -> bytes:
+        X3ProVerCode(_uint(self.model))
+        _validate_cct_100k(_uint(self.cct_100k), allow_zero=False)
+        if not _uint(self.changed, 7):
+            raise ValueError("A panel event requires at least one changed field")
+        return bytes((1, self.model, _uint(self.seq), _uint(self.gid, 15),
+                      _uint(self.power, 1), _uint(self.dim, 100), self.cct_100k, self.changed))
+
+    def encode(self) -> bytes:
+        return encode_frame(X3ProCmd.PANEL_CHANGE, self.to_payload())
+
+    @classmethod
+    def from_payload(cls, payload: bytes) -> "BEPanelChange":
+        if len(payload) != 8 or payload[0] != 1:
+            raise ValueError("Unsupported panel event version or length")
+        return _checked(cls(*payload[1:]))
+
+
 ParsedExtPayload = Union[
+    BEPanelChange,
     BDLighting,
     BDTimeline,
     B0GlobalConfig,
@@ -1156,6 +1188,7 @@ ParsedExtPayload = Union[
 ]
 
 _EXT_DECODERS = {
+    X3ProCmd.PANEL_CHANGE: BEPanelChange.from_payload,
     X3ProCmd.SPLIT_LIGHTING: _decode_split,
     X3ProCmd.GLOBAL_ENABLE_MODE: B0GlobalConfig.from_payload,
     X3ProCmd.REALTIME_LIGHT_CTRL: B1RealtimeLightCtrl.from_payload,
@@ -1361,6 +1394,7 @@ __all__ = [
     "BCGroupBindSync",
     "BDLighting",
     "BDTimeline",
+    "BEPanelChange",
     "GroupPropFlags",
     "GodoxPropKey",
     "GroupBindOp",

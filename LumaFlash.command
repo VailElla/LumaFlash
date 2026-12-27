@@ -33,6 +33,9 @@ SCRIPT_DIR="$(dirname "$0")"
 cd "$SCRIPT_DIR" || abort "[错误] 无法进入脚本所在目录: ${SCRIPT_DIR:-<空>}"
 
 REPO_ROOT="$PWD"
+if [ -z "$LUMAFLASH_CACHE_DIR" ]; then
+  export LUMAFLASH_CACHE_DIR="$REPO_ROOT/.local/firmware"
+fi
 PY="$REPO_ROOT/.venv/bin/python"
 REQ="$REPO_ROOT/requirements.txt"
 SERVER="$REPO_ROOT/studio/server.py"
@@ -65,7 +68,7 @@ PY
 }
 
 echo "============================================================"
-echo "  LumaFlash Studio (Godox Key Studio) · macOS 启动器"
+echo "  LumaFlash · 刷写固件和模拟引闪"
 echo "============================================================"
 echo
 
@@ -87,15 +90,15 @@ if [ ! -x "$PY" ]; then
     abort "[错误] 虚拟环境创建后仍找不到 $PY，请删除 .venv 后重试。"
   fi
 
-  echo "[信息] 安装依赖（capstone / unicorn / pillow）..."
-  "$PY" -m pip install --upgrade pip || echo "[提示] pip 自更新失败，继续尝试安装依赖。"
-  if ! "$PY" -m pip install -r "$REQ"; then
-    abort "[错误] 依赖安装失败。请检查网络后重试，或手动执行：$PY -m pip install -r \"$REQ\""
-  fi
+fi
 
-  # hidapi 只被 mac 原生刷写器（tools/macflash）使用；装不上不影响密钥工坊 UI
-  "$PY" -m pip install -q hidapi \
-    || echo "[提示] hidapi 安装失败：密钥工坊可正常使用，但 tools/macflash 刷写器暂不可用（可稍后执行 $PY -m pip install hidapi）。"
+# Older environments may only have the simulator. A complete environment
+# launches offline without a package index query or any USB device access.
+if ! "$PY" -c 'import capstone, unicorn, PIL, hid, usb.core; from flasher.usb_transport import _get_pyusb_backend; assert callable(hid.enumerate) and _get_pyusb_backend() is not None' >/dev/null 2>&1; then
+  echo "[信息] 正在准备模拟器与设备连接支持…"
+  if ! "$PY" -m pip install --disable-pip-version-check --retries 1 -r "$REQ"; then
+    echo "[提示] 部分功能未安装。可先使用模拟演示，联网后重新启动以连接设备。"
+  fi
 fi
 
 echo "[信息] Python : $PY"

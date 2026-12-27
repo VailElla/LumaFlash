@@ -28,6 +28,7 @@ import webbrowser
 import zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 MAX_BODY = 32 * 1024 * 1024      # 32 MB 请求体上限
@@ -1175,7 +1176,7 @@ class Handler(BaseHTTPRequestHandler):
             from flasher.online import OnlineFirmware
 
             body = self._read_json()
-            cache = os.path.join(os.path.expanduser("~"), ".lumaflash", "firmware")
+            cache = os.environ.get("LUMAFLASH_CACHE_DIR") or os.path.join(os.path.expanduser("~"), ".lumaflash", "firmware")
             try:
                 online = OnlineFirmware(cache)
                 if path.endswith("/catalog"):
@@ -1693,8 +1694,15 @@ class Handler(BaseHTTPRequestHandler):
             self._dispatch_flasher("GET", path, query)
             return
 
-        if path in ("/", "/index.html"):
-            self._send_static("index.html")
+        if path == "/api/guide/models":
+            import guide
+            self._send_json({"ok": True, "models": list(guide.models().values()),
+                             "offline": guide.pack_path().is_file()})
+            return
+        if path in ("/", "/index.html", "/advanced"):
+            view = (query.get("view") or ["home"])[0]
+            advanced = path == "/advanced" or view not in ("home", "practice") or "mock" in query
+            self._send_static("index.html" if advanced else "home.html")
             return
         if path == "/favicon.svg":
             self._send_static("favicon.svg", optional=True)
@@ -1838,6 +1846,48 @@ class Handler(BaseHTTPRequestHandler):
             return
         raise ApiError("未知接口: %s" % path, status=404)
 
+    def _guide(self, operation: str):
+        import guide
+        from flasher.local_patch import LocalBaseRequired
+        from sim.manager import SimError
+        if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+            raise ApiError("请在连接设备的电脑上打开 LumaFlash。", status=403)
+        body = self._read_json()
+        if not isinstance(body, dict):
+            raise ApiError("请选择设备和固件。")
+        try:
+            if operation == "simulate":
+                result = guide.simulate(body)
+            else:
+                session = self.server.guide_session()
+                if operation == "prepare":
+                    result = session.select(body)
+                elif operation == "save":
+                    fw = session.lookup(body).firmware
+                    self._send_bytes(fw.raw_bytes, "application/octet-stream", 200,
+                                     os.path.basename(fw.filename))
+                    return
+                else:
+                    result = session.action(operation, body, self.server.get_flasher_manager(),
+                                            _device_rows, REPO)
+        except LocalBaseRequired as exc:
+            self._send_json({"ok": True, "required": exc.expected})
+            return
+        except (SimError, ValueError, RuntimeError, OSError, KeyError, TypeError, ImportError,
+                zipfile.BadZipFile) as exc:
+            if isinstance(exc, OSError) and body.get("mode") == "online":
+                message = "暂时无法联网。请检查网络，或使用离线更新包。"
+            elif isinstance(exc, SimError):
+                message = "这组设置在所选设备上不可用。请调整组别或功率后重试。"
+            elif isinstance(exc, ValueError) and str(exc).endswith("。"):
+                message = str(exc)
+            elif body.get("data"):
+                message = "文件校验未通过。请核对型号、版本和文件是否完整。"
+            else:
+                message = "操作没有完成，请重新检查设备和文件。"
+            raise ApiError(message, status=400, detail=str(exc)) from exc
+        self._send_json({"ok": True, **result})
+
     def _route_post(self):
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
@@ -1845,6 +1895,9 @@ class Handler(BaseHTTPRequestHandler):
         builds_dir = self.server.builds_dir  # type: ignore[attr-defined]
         dev = (query.get("device") or [""])[0]
 
+        if path.startswith("/api/guide/"):
+            self._guide(path[len("/api/guide/"):])
+            return
         if path.startswith("/api/sim/"):
             body = self._read_json()
             self._dispatch_sim("POST", path, query, body)
@@ -1998,6 +2051,15 @@ def mimetypes_guess(path: str) -> tuple[str, str]:
 class StudioHTTPServer(ThreadingHTTPServer):
     """带惰性初始化 sim_manager / ble_manager / usbc_manager 的本地服务实例。"""
 
+    def server_bind(self):
+        # HTTPServer usually asks the DNS resolver for this machine's name.
+        # On an offline laptop that can block the first window for 40 seconds.
+        if self.server_address[0] in _LOOPBACK_HOSTS:
+            TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address[:2]
+        else:
+            super().server_bind()
+
     def __init__(self, server_address, handler_cls, builds_dir: str):
         self.builds_dir = builds_dir
         self._sim_lock = threading.Lock()
@@ -2009,6 +2071,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         self._flasher_manager = None
         self._flasher_fw_cache = {}
         self._flasher_devices_cache = []
+        self._guide_session = None
         self._desktop_started_at = time.monotonic()
         self._last_client_ping = 0.0
         self._client_bye_at = 0.0
@@ -2062,6 +2125,13 @@ class StudioHTTPServer(ThreadingHTTPServer):
                     from ble_usbc_bridge import UsbCTriggerManager  # noqa: E402
                     self._usbc_manager = UsbCTriggerManager()
         return self._usbc_manager
+
+    def guide_session(self):
+        with self._flasher_lock:
+            if self._guide_session is None:
+                from guide_session import Session
+                self._guide_session = Session()
+            return self._guide_session
 
     def get_flasher_manager(self):
         if self._flasher_manager is None:

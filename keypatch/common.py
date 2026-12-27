@@ -20,6 +20,8 @@ Godox 2.4G 链路使用 TI CC2500 兼容收发芯片。固件把 "ID" 编码成 
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 import inspect
 import os
@@ -457,12 +459,25 @@ def parse_opt_specs(opt_args: list[str] | None, *, allow_device_prefix: bool = F
     return global_opts, per_device
 
 
+_input_root = contextvars.ContextVar("firmware_input_root", default=None)
+
+
+@contextlib.contextmanager
+def local_input_dir(folder: str):
+    """Resolve a request's temporary inputs without changing other threads' data paths."""
+    token = _input_root.set(os.path.abspath(folder))
+    try:
+        yield
+    finally:
+        _input_root.reset(token)
+
+
 def resolve_repo_path(rel_path: str, fallback_root: str | None = None) -> str:
     """解析原版固件等相对路径，兼容源码运行与 PyInstaller 独立打包（Windows .exe / macOS .app）。
 
     查找优先级（首个实际存在的文件命中即返回）：
     1. 绝对路径直接返回；
-    2. `GODOX_DATA_DIR` 环境变量指定的数据根目录（桌面版/打包版下载或上传的原版固件所在位置）；
+    2. 当前操作的临时输入目录，其次是 GODOX_DATA_DIR 指定的数据目录；
     3. `sys.frozen` 模式下可执行文件所在目录；
     4. `fallback_root` 或 `keypatch/` 的上级仓库目录（源码开发模式）；
     5. 当前工作目录。
@@ -475,6 +490,9 @@ def resolve_repo_path(rel_path: str, fallback_root: str | None = None) -> str:
         return os.path.normpath(norm_rel)
 
     roots: list[str] = []
+    active = _input_root.get()
+    if active:
+        roots.append(active)
     env_dir = os.environ.get("GODOX_DATA_DIR")
     if env_dir:
         roots.append(env_dir)

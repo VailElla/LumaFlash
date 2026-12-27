@@ -1,0 +1,281 @@
+"""Exercise the everyday UI endpoints without access to any physical device."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch"), str(ROOT)]
+import server
+import guide
+from flasher import engine, local_patch, online, proto_g3
+from flasher.tests.test_catalog_flash import _Clock, _TimedHid
+from flasher.usb_transport import DeviceInfo
+from studio.tests.test_api import jrequest
+
+
+def encoded(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def sample():
+    return struct.pack("<II", 0x20008000, 0x08020101) + bytes(2040)
+
+
+class GuideHttp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.httpd = server.make_server("127.0.0.1", 0, builds_dir=cls.tmp.name)
+        cls.port = cls.httpd.server_address[1]
+        cls.worker = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.worker.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.worker.join(5)
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        config = patch.dict(os.environ, {"LUMAFLASH_CACHE_DIR": temp.name})
+        config.start()
+        self.addCleanup(config.stop)
+        for name in ("scan_devices", "open_device_transport"):
+            guard = patch.object(engine, name, side_effect=AssertionError("Physical USB is forbidden"))
+            guard.start()
+            self.addCleanup(guard.stop)
+        self.manager = self.httpd.get_flasher_manager()
+        self.dev = DeviceInfo("only", "G3", 0x0483, 0x572B, "mock", "mock://only", "Test",
+                              hardware_key="socket-1")
+        self.fw = guide.inspect_firmware(sample(), filename="AD200pro_V1.60.bin")
+
+    def post(self, op, body, status=200):
+        code, doc, _, _ = jrequest(self.port, "/api/guide/" + op, "POST", body)
+        self.assertEqual(code, status, doc)
+        self.assertEqual(doc["ok"], status == 200)
+        return doc
+
+    def selection(self):
+        with patch.object(guide, "prepare", return_value=(self.fw, "Test", False)):
+            file = self.post("prepare", {"id": "ad200"})
+        return {"id": "ad200", "token": file["token"]}
+
+    def finish(self, result):
+        for _ in range(100):
+            job = self.manager.get_job(result["job"])
+            if job.status in ("done", "cancelled", "error"):
+                self.assertEqual(job.status, "done", job.error)
+                return job
+            time.sleep(0.02)
+        self.fail("job did not terminate")
+
+    def test_offline_start_has_no_reverse_dns_dependency(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected name lookup")):
+            with server.make_server("127.0.0.1", 0, builds_dir=self.tmp.name) as httpd:
+                self.assertEqual(httpd.server_name, "127.0.0.1")
+                self.assertEqual(httpd.server_port, httpd.server_address[1])
+                self.assertGreater(httpd.server_port, 0)
+
+    def test_models_and_controls(self):
+        code, doc, _, _ = jrequest(self.port, "/api/guide/models")
+        self.assertEqual(code, 200)
+        rows = {row["id"]: row for row in doc["models"]}
+        self.assertEqual(rows.keys(), guide.target_identity.TARGETS.keys())
+        self.assertEqual({k for k, r in rows.items() if r["panel"]}, guide.features.X3_PRO)
+        self.assertEqual({k for k, r in rows.items() if not r["local"]}, guide.features.V100 | {"it32"})
+        self.assertNotEqual(rows["ad200"]["board"], rows["ad200a"]["board"])
+        self.assertNotEqual(rows["x2ts"]["board"], rows["x2ts_v1"]["board"])
+        self.assertEqual(rows["x1rc"]["role"], "接收器")
+
+    def test_practice_roles_without_firmware_or_usb(self):
+        from sim.firmware_store import FirmwareStore
+
+        rows = guide.models()
+        senders = {k for k, row in rows.items() if row["transmitter"]}
+        receivers = {k for k, row in rows.items() if row["receiver"]}
+        self.assertEqual(senders | receivers, set(rows))
+        self.assertEqual((len(senders), len(receivers)), (98, 87))
+        self.assertEqual({k: rows[k]["groups"] for k in senders if rows[k]["groups"] != "ABCDE"},
+                         {"it32": "ABCD", "it32r": "ABCD", "it32_wz": "ABC", "v860iin_g3": "ABC"})
+        pairs = {(name, "ad200") for name in senders}
+        pairs.update(("x3pros", name) for name in receivers)
+        with patch.object(FirmwareStore, "get_original", side_effect=AssertionError("unexpected firmware read")):
+            for tx, rx in sorted(pairs):
+                with self.subTest(sender=tx, receiver=rx):
+                    last = rows[tx]["groups"][-1]
+                    scene = dict(trigger=tx, lamp=rx, group=last, power="1/32",
+                                 sendChannel=32, receiveChannel=32)
+                    result = guide.simulate(scene)
+                    self.assertTrue(result["received"])
+                    self.assertEqual(result["fired"], not rows[rx]["relay"])
+                    self.assertEqual((result["group"], result["power"]), (last, "1/32"))
+                    if last != "E":
+                        with self.assertRaises(ValueError):
+                            guide.simulate({**scene, "group": "E"})
+                    self.assertFalse(guide.simulate({**scene, "receiveChannel": 1})["received"])
+
+    def test_files_remain_bound_to_the_model_and_expire(self):
+        choice = self.selection()
+        self.post("rehearse", {**choice, "id": "ad200a"}, 400)
+        self.post("save", {**choice, "id": "x2ts"}, 400)
+        code, _, data, _ = jrequest(self.port, "/api/guide/save", "POST", choice)
+        self.assertEqual((code, data), (200, sample()))
+        session = self.httpd.guide_session()
+        session.lookup(choice).expires = 0
+        self.post("save", choice, 400)
+        self.post("rehearse", choice, 400)
+
+    def test_rehearsal_is_virtual_even_with_a_connected_device(self):
+        with patch.object(self.manager, "list_devices", side_effect=AssertionError("a rehearsal cannot scan")):
+            result = self.post("rehearse", {**self.selection(), "force": True, "dry_run": False})
+            self.assertTrue(result["simulated"])
+            job = self.finish(result)
+            self.assertEqual(job.device["backend"], "dry_run")
+
+    def test_explicit_confirm_reprobe_and_single_use_with_bootloader(self):
+        choice = self.selection()
+        clock = _Clock()
+        tx = _TimedHid(clock, v2_mode=False, device_id="")
+        with patch.object(self.manager, "list_devices", return_value=[self.dev]) as scan, \
+                patch.object(engine, "open_device_transport", return_value=tx) as opened, \
+                patch.object(proto_g3, "time", clock):
+            check = self.post("connect", choice)
+            self.assertTrue(check["manual"])
+            choice.update(confirmation=check["confirmation"], model="AD200 Pro")
+            for flag in (False, "yes", 1):
+                self.post("flash", {**choice, "confirmed": flag}, 400)
+            self.post("flash", {**choice, "model": "AD200 Pro A", "confirmed": True}, 400)
+            opened.assert_not_called()
+            result = self.post("flash", {**choice, "confirmed": True})
+            self.assertFalse(result["simulated"])
+            self.finish(result)
+            self.assertEqual(scan.call_count, 2)
+            for call in scan.call_args_list:
+                self.assertEqual(call.kwargs, dict(probe_g3=True, force_probe=True, allow_cached=False))
+            self.assertEqual(tx.reconstructed_flash(self.fw.payload_size), self.fw.payload)
+            self.post("flash", {**choice, "confirmed": True}, 400)
+            opened.assert_called_once()
+
+    def test_unavailable_driver_differs_from_missing_device(self):
+        choice = self.selection()
+        with patch.object(self.manager, "list_devices", return_value=[]), \
+                patch.object(self.manager, "scan_warnings", []):
+            self.assertIn("没有找到", self.post("connect", choice, 400)["error"])
+            self.manager.scan_warnings.append("G3 unavailable")
+            self.assertIn("驱动", self.post("connect", choice, 400)["error"])
+
+    def test_ambiguous_devices_or_swaps_are_blocked(self):
+        from dataclasses import replace
+        choice = self.selection()
+        swap = replace(self.dev, hardware_key="socket-2")
+        with patch.object(self.manager, "list_devices", side_effect=[
+                [self.dev, swap], [replace(self.dev, protocol="G2")],
+                [replace(self.dev, g3_v2=True, g3_device_id="AD200PRO")], [self.dev], [swap]]), \
+                patch.object(self.manager, "start_job") as start:
+            for _ in range(3):
+                self.post("connect", choice, 400)
+            check = self.post("connect", choice)
+            choice.update(confirmation=check["confirmation"], model="AD200 Pro", confirmed=True, force=True)
+            self.assertIn("设备已经变化", self.post("flash", choice, 400)["error"])
+            start.assert_not_called()
+
+    def test_reject_forged_files_and_web_origins(self):
+        for mode, file in (("file", sample()), ("panel", sample()), ("local", sample())):
+            self.post("prepare", dict(id="ad200", mode=mode, filename="AD200pro_V1.60.bin",
+                                       data=encoded(file)), 400)
+        self.post("prepare", {"id": "x3pros", "mode": "panel", "data": "?"}, 400)
+        self.post("prepare", {"id": "x3pros", "mode": "panel", "data": encoded(sample())}, 400)
+        code, _, _, _ = jrequest(self.port, "/api/guide/flash", "POST", {},
+                                  headers={"Origin": "https://example.org"})
+        self.assertEqual(code, 403)
+
+    def test_virtual_channel_and_invalid_controls(self):
+        args = dict(trigger="x3pros", lamp="ad200a", group="C", power="1/32",
+                    sendChannel=2, receiveChannel=2)
+        match = self.post("simulate", args)
+        self.assertEqual((match["simulated"], match["fired"], match["power"]), (True, True, "1/32"))
+        self.assertFalse(self.post("simulate", {**args, "sendChannel": 4})["fired"])
+        relay = self.post("simulate", {**args, "lamp": "x1rc"})
+        self.assertTrue(relay["relay"] and relay["received"])
+        self.assertFalse(relay["fired"])
+        self.assertTrue(self.post("simulate", {**args, "lamp": "p2400"})["fired"])
+        for change in ({"sendChannel": True}, {"receiveChannel": 33}, {"group": "F"},
+                       {"trigger": "ad200"}, {"lamp": "x1tc"}, {"power": "1/0"}):
+            self.post("simulate", {**args, **change}, 400)
+
+    def test_offline_archive_rejects_tampering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p = Path(folder) / guide.PACK
+            p.write_bytes(b"not a package")
+            with patch.object(guide, "pack_path", return_value=p):
+                self.post("prepare", {"id": "ad200", "mode": "offline"}, 400)
+
+    def test_online_manifest_binding_and_local_file_never_uploaded(self):
+        raw = bytearray(sample())
+        raw[-1] = 1
+        output = sample()
+        base = bytes(raw)
+        digest = hashlib.sha256(output).hexdigest()
+        change = local_patch.encode(base, output)
+        info = guide.models()["ad200"]
+        patch_info = dict(base_size=len(base), base_name=info["base"], base_kind="device",
+                          base_sha256=local_patch.sha(base), filename="ad200.lfp", format="LFP1",
+                          size=len(change), sha256=local_patch.sha(change))
+        row = dict(id="ad200", model=info["name"], mount=info["mount"], input_version=info["version"],
+                   filename="AD200pro.bin", input_sha256=local_patch.sha(base), patch=patch_info,
+                   generation="G3", sha256=digest, size=len(output))
+        doc = dict(schema=1, distribution=local_patch.DISTRIBUTION, count=1, version="test", targets=[row])
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("patches/ad200.lfp", change)
+        urls = []
+
+        def fetch(url, limit):
+            urls.append(url)
+            if url == online.DEFAULT_SOURCE:
+                return json.dumps(doc).encode()
+            self.assertEqual(url, online.DEFAULT_SOURCE.replace("manifest.json", "LumaFlash-test.zip"))
+            return data.getvalue()
+
+        with tempfile.TemporaryDirectory() as cache:
+            client = online.OnlineFirmware(cache, fetch)
+            self._online_import(client, doc, digest, output, base, urls)
+
+    def _online_import(self, client, doc, digest, output, base, urls):
+        with \
+                patch.dict(guide.devices.load("ad200").DEVICE, {"sha256": local_patch.sha(base)}), \
+                patch.object(online, "OnlineFirmware", side_effect=lambda _: client):
+            from flasher.online import _parse
+            _parse(json.dumps(doc).encode())
+            args = dict(id="ad200", mode="online")
+            required = self.post("prepare", args)["required"]
+            self.assertEqual(required["revision"], digest)
+            self.post("prepare", {**args, "data": encoded(output), "revision": digest}, 400)
+            self.post("prepare", {**args, "data": encoded(base), "revision": "bad"}, 400)
+            result = self.post("prepare", {**args, "data": encoded(base), "revision": digest})
+            self.assertEqual(result["digest"], digest)
+            reopen = dict(id="ad200", mode="file", filename="AD200pro.bin", data=encoded(output))
+            self.assertEqual(self.post("prepare", reopen)["digest"], digest)
+            self.post("prepare", {**reopen, "id": "ad200a"}, 400)
+            self.post("prepare", {**reopen, "data": encoded(output[:-1] + b"\x7f")}, 400)
+            self.assertTrue(urls)
+
+
+if __name__ == "__main__":
+    unittest.main()

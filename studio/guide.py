@@ -1,0 +1,284 @@
+"""Guided device selection, local preparation and isolated lighting practice.
+
+A prepared file stays bound to a registry target. No function in this module
+opens a physical connection or writes to a device.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import io
+import os
+import sys
+import tempfile
+import threading
+import zipfile
+from functools import lru_cache
+from pathlib import Path
+
+import common
+import antireplay
+import devices
+import feature_catalog as features
+import target_identity
+from flasher import local_patch, online
+from flasher.firmware_probe import check_compatibility, inspect_firmware
+from flasher.usb_transport import DeviceInfo
+
+# Only the publicly distributed change package can be bundled with the app.
+# This is its published file digest, not a digest of a device image.
+PACK = "LumaFlash-2026.12.27.zip"
+PACK_SHA = "e93aca3f9b1349c00c811e0b2dfd53ee0e5d0ae4180a5d8619aa9ff4266f1363"
+PROFILE = 0x6B21  # Public regression profile.
+POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
+_BUILD_LOCK = threading.Lock()
+_LABELS = {"local": "本机制作的增强固件", "panel": "LumaSync 联动试用版", "online": "已下载的增强固件"}
+
+
+@lru_cache(maxsize=1)
+def models():
+    from sim.shooting import manual_layout
+
+    rows = {}
+    for name in devices.DEVICE_IDS:
+        info = devices.load(name).DEVICE
+        target = target_identity.identify(info)
+        if not target["matched"] or target["target_id"] != name:
+            raise ValueError("设备目录需要更新。请重新安装完整的 LumaFlash。")
+        role = "接收器" if name in features.RELAY else "引闪器" if name in features.TRIGGERS else "闪光灯"
+        rows[name] = {
+            "id": name, "name": info["model"], "role": role,
+            "version": target["input_version"], "board": target["board"],
+            "mount": target["mount"], "generation": target["generation"],
+            "base": Path(info["image"]).name,
+            "panel": name in features.X3_PRO,
+            "local": name != "it32" and name not in features.V100,
+            "transmitter": name in features.TX,
+            "receiver": name in features.RX or name in features.MANUAL,
+            "relay": name in features.RELAY,
+            "attachment": name in features.X5,
+            "groups": "".join(g for g in "ABCDE" if g in manual_layout(name, "S"))
+                      if name in features.TX else "",
+            "container": target["generation"] == "G3" and bool(info.get("container_builtin")),
+        }
+    return rows
+
+
+def target(name):
+    if not isinstance(name, str) or name not in models():
+        raise ValueError("请先选择设备型号和版本。")
+    return models()[name]
+
+
+def _input(data):
+    if not isinstance(data, str) or not 0 < len(data) <= 4 * ((local_patch.LIMIT + 2) // 3):
+        raise ValueError("请选择不超过 16 MB 的固件文件。")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except binascii.Error as exc:
+        raise ValueError("无法读取这个文件。请重新选择。") from exc
+    if len(raw) > local_patch.LIMIT:
+        raise ValueError("文件超过 16 MB。")
+    return raw
+
+
+def cache_dir():
+    return Path(os.environ.get("LUMAFLASH_CACHE_DIR") or Path.home() / ".lumaflash" / "firmware")
+
+
+def pack_path():
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return root / "changes" / PACK
+
+
+@lru_cache(maxsize=1)
+def _bundle(path):
+    if not path.is_file():
+        raise ValueError("这里没有离线更新包。请先联网获取固件，或选择已有的完整文件。")
+    if path.stat().st_size > 32 * online.MIB:
+        raise ValueError("离线更新包大小不符，请重新安装。")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != PACK_SHA:
+        raise ValueError("离线更新包校验未通过，请重新安装。")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        doc = online._parse(z.read("manifest.json"))
+    return raw, doc
+
+
+def _release_entry(doc, row):
+    entry = next((t for t in doc["targets"] if t["id"] == row["id"]), None)
+    if (not entry or entry["generation"] != row["generation"]
+            or entry.get("input_version") != row["version"]
+            or entry.get("mount", "") != row["mount"]):
+        raise ValueError("更新包没有对应的硬件版本。请核对型号或使用匹配的完整文件。")
+    if entry.get("patch", {}).get("base_kind") == "device":
+        if entry["patch"]["base_sha256"] != devices.load(row["id"]).DEVICE["sha256"]:
+            raise ValueError("更新包对应另一版固件。请更新应用后再试。")
+    return entry
+
+
+def _offline(row, source):
+    raw, doc = _bundle(pack_path())
+    entry = _release_entry(doc, row)
+    if source is None:
+        raise local_patch.LocalBaseRequired(entry["patch"])
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        data = local_patch.apply(entry, z.read("patches/" + entry["patch"]["filename"]), source)
+    return inspect_firmware(data, filename=entry["filename"]), doc["version"]
+
+
+def _online(row, source, pinned):
+    client = online.OnlineFirmware(cache_dir())
+    catalog = client.catalog(online.DEFAULT_SOURCE)
+    entry = _release_entry(catalog, row)
+    if pinned and pinned != entry["sha256"]:
+        raise ValueError("刚刚有新版本发布。为免用错文件，请重新获取固件。")
+    try:
+        fw = client.load(catalog["source"], row["id"], entry["sha256"], base=source)
+    except local_patch.LocalBaseRequired as exc:
+        exc.expected["revision"] = entry["sha256"]
+        raise
+    return fw, catalog["version"], catalog["offline"]
+
+
+def _build(row, source, *, panel):
+    if panel and not row["panel"]:
+        raise ValueError("面板联动仅适用于 X3 Pro。")
+    if not row["local"]:
+        raise ValueError("此型号还需要指定的增强版本，请使用更新包。")
+    if antireplay.get_ar_secret():
+        raise ValueError("检测到自定义配对设置。请使用高级工具，避免不同设备无法配对。")
+    mod = devices.load(row["id"])
+    info = mod.DEVICE
+    base = common.checked_source(info, source)
+    options = common.normalize_options(info, {"led_mgr": True} if panel else {})
+    # Some legacy validators reopen the original to check untouched bytes.
+    # Scope it to this request. Never overwrite the user's registered inputs.
+    with _BUILD_LOCK, tempfile.TemporaryDirectory(prefix="lumaflash-") as temp, common.local_input_dir(temp):
+        path = Path(temp) / info["image"]
+        path.parent.mkdir(parents=True)
+        path.write_bytes(base)
+        image, _ = common.call_with_options(mod.apply, base, PROFILE, options=options or None)
+        common.validate_patch_output(info, base, image, options=options)
+        checks = list(common.call_with_options(mod.verify, image, PROFILE, options=options or None))
+    if not checks or not all(ok for ok, _ in checks):
+        raise ValueError("制作结果未通过校验，已停止。请重新选择对应版本的文件。")
+    original = Path(row["base"])
+    suffix = "LumaSync" if panel else "LumaFlash"
+    filename = f"{original.stem}_{suffix}_{row['id']}{original.suffix}"
+    return inspect_firmware(image, filename=filename)
+
+
+def _receipt(row, digest):
+    # This mapping records provenance on this computer only. Never accept an
+    # image by its name, a partial signature or just a valid vector table.
+    return cache_dir() / "prepared" / (row["id"] + "-" + digest + ".txt")
+
+
+def _existing(row, source, filename):
+    # A filename alone cannot distinguish AD200 Pro revisions or X2T boards.
+    # Accept only an exact registered original or a verified prepared output.
+    fw = inspect_firmware(source, filename=Path(str(filename)).name or row["base"])
+    mod = devices.load(row["id"])
+    digest = hashlib.sha256(fw.raw_bytes).hexdigest()
+    if digest == mod.DEVICE["sha256"]:
+        return fw, "设备原版"
+    if pack_path().is_file():
+        _, doc = _bundle(pack_path())
+        if digest == _release_entry(doc, row)["sha256"]:
+            return fw, "增强固件"
+    record = _receipt(row, digest)
+    if record.is_file() and record.stat().st_size <= 12:
+        mode = record.read_text(encoding="ascii")
+        if mode in _LABELS and (mode != "panel" or row["panel"]):
+            return fw, _LABELS[mode]
+    raise ValueError("无法确认这个文件属于所选版本。请核对机身标记和版本，自定义文件请使用高级工具。")
+
+
+def prepare(body):
+    row = target(body.get("id"))
+    mode = body.get("mode")
+    source = _input(body["data"]) if "data" in body else None
+    offline = False
+    if mode == "online":
+        fw, version, offline = _online(row, source, body.get("revision"))
+        label = "增强固件 " + version
+    elif mode == "offline":
+        fw, version = _offline(row, source)
+        label = "增强固件 " + version
+        offline = True
+    elif mode in ("panel", "local", "file"):
+        if not source:
+            raise ValueError("请先选择文件。")
+        if mode != "file":
+            if hashlib.sha256(source).hexdigest() != devices.load(row["id"]).DEVICE["sha256"]:
+                raise ValueError("文件和所选版本不符。请选用 " + row["base"] + "。")
+            fw, label = _build(row, source, panel=mode == "panel"), _LABELS[mode]
+        else:
+            fw, label = _existing(row, source, body.get("filename", ""))
+    else:
+        raise ValueError("请选择固件来源。")
+    if (not fw.valid or fw.protocol != row["generation"]
+            or (fw.protocol == "G3" and (not fw.arm_vector_ok or fw.g3_is_v2_container != row["container"]))):
+        raise ValueError("固件和所选设备的升级方式不一致，已停止。")
+    fw.flash_segments(fw.protocol)
+    if mode in _LABELS:
+        record = _receipt(row, fw.sha256)
+        record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        online._save(record, mode.encode("ascii"))
+    return fw, label, offline
+
+
+def rehearsal(fw):
+    return DeviceInfo(
+        id="practice", path="virtual", backend="dry_run", description="模拟设备",
+        protocol=fw.protocol, vid=fw.expected_vid, pid=fw.expected_pid,
+        driver_status="ready", driver_message="仅演练",
+        g3_v2=fw.g3_is_v2_container,
+        g3_device_id=fw.model_hint if fw.g3_is_v2_container else "",
+    )
+
+
+def validate_device(row, fw, dev):
+    if dev.driver_status != "ready":
+        raise ValueError("电脑暂时无法使用这个设备。请检查连接、驱动和访问权限。")
+    if row["generation"] != fw.protocol or dev.protocol != fw.protocol:
+        raise ValueError("设备和固件的升级方式不一致。请核对机身版本，尤其是背面贴纸。")
+    if fw.protocol == "G3" and row["container"] != bool(dev.g3_v2):
+        raise ValueError("这台设备返回的硬件版本不符。请检查机身标记并重新连接。")
+    result = check_compatibility(fw, dev, expected_g3_v2=row["container"])
+    if not result["compatible"]:
+        raise ValueError("设备和固件不匹配，已停止。请核对完整型号、卡口和版本。")
+
+
+def simulate(body):
+    """One isolated exposure on the existing in-memory bus, no physical I/O."""
+    from sim.manager import StudioSimManager
+
+    sender, lamp = target(body.get("trigger")), target(body.get("lamp"))
+    if not sender["transmitter"] or not lamp["receiver"]:
+        raise ValueError("请选择可发送和接收引闪信号的设备。")
+    group, power = body.get("group"), body.get("power")
+    channels = (body.get("sendChannel"), body.get("receiveChannel"))
+    if (group not in tuple(sender["groups"]) or power not in POWERS
+            or not all(type(ch) is int and 1 <= ch <= 32 for ch in channels)):
+        raise ValueError("请选用这台设备支持的组别、功率和 1 到 32 之间的频道。")
+    sim = StudioSimManager(protocol_only=True)
+    try:
+        sim.add_node(dict(device_id=sender["id"], node_id="trigger", key_enabled=False,
+                          channel=channels[0], wireless_mode="TX", shoot_mode="ALL",
+                          selected_groups=[group], groups_state={group: {"mode": "M", "power": power}},
+                          **({"mount": "S"} if sender["attachment"] else {})))
+        sim.add_node(dict(device_id=lamp["id"], node_id="lamp", key_enabled=False,
+                          group=group, channel=channels[1]))
+        result = sim.node_action("trigger", "shutter_fire")
+        head = next(n for n in result["nodes"] if n["node_id"] == "lamp")
+        received = bool(head["flash_count"])
+        return {
+            "fired": received and not lamp["relay"], "received": received, "relay": lamp["relay"],
+            "power": head["power"], "group": head["group"],
+            "channel": head["channel"], "simulated": True,
+        }
+    finally:
+        sim.close()
