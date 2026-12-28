@@ -354,7 +354,8 @@ class StudioApiTest(unittest.TestCase):
         usage = draft["usage"]
         self.assertEqual(usage["toggle"], draft["capabilities"]["radio"]["entry"])
         self.assertIn("ID 99", usage["toggle"])
-        self.assertIn("原版 TTL", usage["tip"])
+        self.assertIn("STEP", usage["tip"])
+        self.assertTrue(draft["capabilities"]["ttl_menu"]["tx"]["enabled"])
         self.assertNotIn("抗重放", usage["toggle"])
         self.assertEqual(usage["side_effect"], draft["capabilities"]["radio"]["impact"])
         for invalid in ({"device": "x3s", "profile": draft["profile"]},

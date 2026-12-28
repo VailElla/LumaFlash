@@ -92,7 +92,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     const text = await evalJs(`[...Bench.$("sheetBody").querySelectorAll("details")]
       .find(d=>d.querySelector("summary")?.textContent==="机内操作与保存方式")?.textContent || ""`);
     check("操作说明跟随当前构建 " + mode, mode === "id99" ?
-      text.includes("无线 ID 99") && text.includes("原版 TTL 发射") && !text.includes("抗重放") :
+      text.includes("无线 ID 99") && text.includes("STEP") && !text.includes("抗重放") :
       text.includes("KEY Mode") && !text.includes("无线 ID 99 启用配对"));
     await click("#dismiss");
   }
