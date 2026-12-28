@@ -214,8 +214,8 @@ class CatalogTest(unittest.TestCase):
         legacy = config.project(self.targets["x3pros"], {"mode": "id99"})["capabilities"]
         self.assertEqual(legacy["center_input"], catalog.CENTER_INPUT["x3pros"])
         self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
-        self.assertFalse(legacy["linear_tx"])
-        self.assertFalse(legacy["ttl_menu"]["tx"]["enabled"])
+        self.assertTrue(legacy["linear_tx"])
+        self.assertTrue(legacy["ttl_menu"]["tx"]["enabled"])
         self.assertFalse(legacy["radio"]["tx_slot"])
 
     def test_exposure_paths_and_build_choices(self):
@@ -264,7 +264,7 @@ class CatalogTest(unittest.TestCase):
             self.assertTrue(catalog.capabilities("v1s", opts)["ttl_menu"]["rx"]["enabled"])
             self.assertEqual(catalog.capabilities("x2tc", opts)["ttl_menu"]["tx"]["enabled"], on)
             self.assertTrue(catalog.capabilities("x1tc", opts)["ttl_menu"]["tx"]["enabled"])
-            self.assertFalse(catalog.capabilities("x3pros", opts)["ttl_menu"]["tx"]["enabled"])
+            self.assertEqual(catalog.capabilities("x3pros", opts)["ttl_menu"]["tx"]["enabled"], on)
             self.assertEqual(catalog.capabilities("x3pros", opts)["linear_tx"], on)
             flags = segment_panel.flags(opts)
             visible = segment_panel.rows(flags, False)[::8]
@@ -410,7 +410,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(limits["FRONT"], limits["REAR"])
 
     def test_conditional_pages_without_changing_requested_options(self):
-        overrides = {"mode": "id99", "id99_ttl": True, "native_ttl": True, "touch_ui": True}
+        overrides = {"mode": "id99", "id99_ttl": True, "native_ttl": True, "touch_ui": False}
         legacy = config.project(self.targets["x3pros"], overrides)["capabilities"]
         self.assertTrue(legacy["linear_tx"])
         self.assertIsNone(legacy["radio"]["mode_link_entry"])
@@ -478,7 +478,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(cap["linear_tx"], options["canon_ttl"])
                 if did == "x3pros":
                     self.assertEqual(cap["ttl_menu"]["tx"]["enabled"],
-                                     options["touch_ui"] and options["native_ttl"])
+                                     options["native_ttl"])
                 if "led_mgr" in defaults:
                     lights = config.project(info, dict(options, led_mgr=True))["capabilities"]
                     self.assertTrue(lights["standalone_lights"])

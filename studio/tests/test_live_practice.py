@@ -600,7 +600,7 @@ class LiveImages(unittest.TestCase):
         self.assertEqual(self.desk.serial["tx0"], before["generation"])
         self.assertEqual(self.run_op("tx0", "frame")["node"]["digest"], before["digest"])
 
-        legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99"})
+        legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": False})
         self.assertEqual(legacy["displayExecution"], "firmware")
         self.assertEqual(legacy["radioPolicy"]["pairing"], "id99")
         self.assertFalse(legacy["radioPolicy"]["ar_selectable"])
@@ -610,7 +610,7 @@ class LiveImages(unittest.TestCase):
         image = self.desk.sim.images["tx0"].image
         self.assertFalse(x3pro_panel.has_legacy_ttl(load("x3pros").SPEC, image))
 
-        linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": True})
+        linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "touch_ui": False})
         self.assertEqual(linear["displayExecution"], "firmware")
         self.assertTrue(linear["dual_send"])
         self.assertEqual(linear["radioPolicy"]["pairing"], "id99")
@@ -635,6 +635,35 @@ class LiveImages(unittest.TestCase):
         after = self.attach("tx0", "x3pros", paired=True, options={"mode": "keybtn"})
         self.assertEqual(after["digest"], before["digest"])
         self.assertFalse(after["dual_send"])
+
+    def test_x3pro_native_step_changes_the_studio_output_without_enhanced_ui(self):
+        builds = [(did, {"touch_ui": False}, 295) for did in sorted(catalog.X3_PRO)]
+        builds.append(("x3pros", {"mode": "id99", "touch_ui": False}, 240))
+        for did, opts, x in builds:
+            with self.subTest(model=did, options=opts):
+                row = self.attach("tx0", did, options=opts)
+                self.assertEqual(row["displayExecution"], "firmware")
+                self.assertEqual(row["ttl_protocol"], "standard")
+                self.assertTrue(row["capabilities"]["ttl_menu"]["tx"]["enabled"])
+                self.touch("settings")
+                self.touch("swipe", 100, 520, 100, 171)
+                actual = self.touch("tap", 150, 351)  # stock power display settings / STEP
+                self.assertEqual(actual["page"], 8)
+                enabled = self.touch("tap", x, 560)
+                self.assertEqual(enabled["ttl_protocol"], "linear")
+                self.assertNotEqual(enabled["pixelHash"], actual["pixelHash"])
+                self.run_op("tx0", "configure", params={"groups_state": {"A": {"mode": "TTL"}}})
+                def has_linear_shot():
+                    shot = self.run_op("tx0", "action", action="shutter_fire", params={"meter_ev": {"A": -4}})
+                    self.assertTrue(shot["frames"])
+                    return any(f["payload_hex"].replace(" ", "")[4:6] == "E5" for f in shot["frames"])
+                self.assertTrue(has_linear_shot())
+                off = self.touch("tap", x, 560)
+                self.assertEqual(off["ttl_protocol"], "standard")
+                self.assertFalse(has_linear_shot())
+                readback = self.run_op("tx0", "configure", params={"ttl_protocol": "linear"})["node"]
+                self.assertEqual(readback["page"], 8)
+                self.assertNotEqual(readback["pixelHash"], off["pixelHash"])
 
     def test_practice_rejects_x3pro_s_modes_outside_applicable_builds(self):
         for did, kwargs, reason in (

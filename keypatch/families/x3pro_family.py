@@ -384,11 +384,11 @@ def make_device_dict(spec: X3ProSpec) -> dict:
     has_nttl = _native_ttl.is_enabled_device(spec.device_id)
     notes_extra = (
         "；完整启用双 MCU 精准线性 TTL 协议引擎（%s，主控 0x081E8000 + 内嵌热靴自动更新），"
-        "设置页底部新增独立第 16 项「%s / %s」实时切换原版协议与增强协议（掉电记忆 + 异步 0xA0 热推）"
+        "增强触屏版在设置页「%s / %s」切换，简洁界面在 STEP 页点按 TTL；首启为原版协议，切换掉电记忆"
         % (nttl_spec.brand_proto_name, nttl_spec.menu_cn, nttl_spec.menu_en)
     ) if (has_nttl and nttl_spec is not None) else ""
     usage_tip_extra = (
-        "；设置页第 16 项「%s / %s」可一键实时切换「%s / %s」（掉电保存并异步热推热靴）"
+        "；增强触屏版从「%s / %s」切换「%s / %s」，简洁界面使用 STEP 页 TTL（掉电保存并异步更新热靴）"
         % (nttl_spec.menu_cn, nttl_spec.menu_en, nttl_spec.stock_cn, nttl_spec.native_cn)
     ) if (has_nttl and nttl_spec is not None) else ""
     options = [
@@ -2290,6 +2290,22 @@ def build_led_mgr_strings(str_patches: tuple[tuple[int, str, str], ...],
 # ===========================================================================
 # 注入代码生成（含独立 KEY Mode 第 15 项 + 三层抗重放 SPECK-64/128 + Font 补全 + 1/1024 动态缩放）
 # ===========================================================================
+def emit_drawer_preset_tick(assembler, extras):
+    """Emit the normal main-view preset callback (without optional TTL UI)."""
+    addr = DRAWER_PRESET_REQ_RAM
+    assembler.movw(2, addr & 0xFFFF)
+    assembler.movt(2, (addr >> 16) & 0xFFFF)
+    assembler.ldrb(1, 2, 0)
+    assembler.cmp_imm(1, 0)
+    assembler.beq("s1t_orig")
+    assembler.movs(3, 0)
+    assembler.strb(3, 2, 0)
+    assembler.movs(1, 9)
+    assembler.b_w(extras.s1_pdm_cb)
+    assembler.label("s1t_orig")
+    assembler.b_w(extras.s1_tick_orig & ~1)
+
+
 def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
                     led_mgr: bool = False, base_image: bytes | None = None,
                     anti_replay: bool = True, tx_id: int = 0,
@@ -4116,16 +4132,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.mov(0, 4)
             a.pop_w(0x4010)
             a.label("s1t_chk_pdm")
-        _emit_addr(2, DRAWER_PRESET_REQ_RAM)
-        a.ldrb(1, 2, 0)
-        a.cmp_imm(1, 0)
-        a.beq("s1t_orig")
-        a.movs(3, 0)
-        a.strb(3, 2, 0)
-        a.movs(1, 9)                     # r0 仍是 Screen1_1View *this -> 尾调 s1_pdm_cb(this, 9)
-        a.b_w(ex.s1_pdm_cb)
-        a.label("s1t_orig")
-        a.b_w(ex.s1_tick_orig & ~1)
+        emit_drawer_preset_tick(a, ex)
 
         # 9) SetView_PresetView 退出路由（右滑返回 / 实体 MENU 返回共用）：来自下滑菜单直返主屏，来自设置页仍回设置页
         a.label("inj_preset_exit")

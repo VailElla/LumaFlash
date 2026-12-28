@@ -10,7 +10,7 @@ export async function ttlSelectorChecks({evalJs, check}) {
     };
     const tx = cards.get(current()), rx = cards.get(rig.lamps[0]);
     const cases = [
-      ["x3pros",{native_ttl:true,touch_ui:false},false,false],
+      ["x3pros",{native_ttl:true,touch_ui:false},true,false],
       ["x3pros",{native_ttl:true,touch_ui:true},true,false],
       ["it30pros",{native_ttl:true,tx_gr_scroll:false},true,true],
       ["it30pros",{native_ttl:false,tx_gr_scroll:false},false,true],
