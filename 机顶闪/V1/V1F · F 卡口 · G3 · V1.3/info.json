@@ -1,0 +1,23 @@
+{
+  "base": "V1F_V1.3.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "5475da813930830ee638d1fa8efb4940081e769d",
+  "container": false,
+  "edition": "普通版",
+  "family": "V1",
+  "filename": "V1F_V1.3_LumaFlash_v1f_26.12.28.3.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v1f",
+  "input_sha256": "8b84e5b631df274f7314271cf82419aabd8524e073a031bc1d94c2b32e76fe22",
+  "mount": "F",
+  "name": "V1F",
+  "pairing": "D798",
+  "path": "机顶闪/V1/V1F · F 卡口 · G3 · V1.3/V1F_V1.3_LumaFlash_v1f_26.12.28.3.bin",
+  "release": "26.12.28.3",
+  "sha256": "a505003ce92078b0331f6a4c7703dd6d5ba94b33605f85dc4a9035f3fa0ec797",
+  "size": 84248,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.3/%E6%9C%BA%E9%A1%B6%E9%97%AA/V1/V1F%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.3/V1F_V1.3_LumaFlash_v1f_26.12.28.3.bin",
+  "version": "V1.3"
+}

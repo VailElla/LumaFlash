@@ -1,0 +1,23 @@
+{
+  "base": "AD300pro_V1.30.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "5475da813930830ee638d1fa8efb4940081e769d",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD300 Pro",
+  "filename": "AD300pro_V1.30_LumaFlash_ad300_26.12.28.3.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad300",
+  "input_sha256": "e3be6a63581adb2b3d3225286706ee14d185f8a8ddd18c50ea50069a98765932",
+  "mount": "",
+  "name": "AD300 Pro",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD300 Pro/AD300 Pro · G3 · V1.30/AD300pro_V1.30_LumaFlash_ad300_26.12.28.3.bin",
+  "release": "26.12.28.3",
+  "sha256": "eaee9f1d59db89f84f07887fc42638b5250bf65c5be8b4789b3b489e30f22638",
+  "size": 46012,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.3/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD300%20Pro/AD300%20Pro%20%C2%B7%20G3%20%C2%B7%20V1.30/AD300pro_V1.30_LumaFlash_ad300_26.12.28.3.bin",
+  "version": "V1.30"
+}

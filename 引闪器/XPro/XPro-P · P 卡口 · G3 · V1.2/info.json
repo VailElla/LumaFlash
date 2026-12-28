@@ -1,0 +1,23 @@
+{
+  "base": "XproP_V1.2.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "5475da813930830ee638d1fa8efb4940081e769d",
+  "container": false,
+  "edition": "普通版",
+  "family": "XPro",
+  "filename": "XproP_V1.2_LumaFlash_xprop_26.12.28.3.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "xprop",
+  "input_sha256": "771f2fa6ee2ee073caf34f4b192deee2992bb6f3420800f82ee41ebd62dd0922",
+  "mount": "P",
+  "name": "XPro-P",
+  "pairing": "D798",
+  "path": "引闪器/XPro/XPro-P · P 卡口 · G3 · V1.2/XproP_V1.2_LumaFlash_xprop_26.12.28.3.bin",
+  "release": "26.12.28.3",
+  "sha256": "5ebcf3b514a2468065f8210bf525711f1d6138a560a6e6d466d0687790112262",
+  "size": 53176,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.3/%E5%BC%95%E9%97%AA%E5%99%A8/XPro/XPro-P%20%C2%B7%20P%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.2/XproP_V1.2_LumaFlash_xprop_26.12.28.3.bin",
+  "version": "V1.2"
+}
