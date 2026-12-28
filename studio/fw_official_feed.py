@@ -20,7 +20,9 @@ def library():
         return None
     if not path.exists() and not lib.source_path().exists():
         return None  # Lightweight build without a staged library.
-    cache = guide.cache_dir() / "libraries-v1"
+    # A new data engine must never overwrite an older app's signed pointers,
+    # even when its first release still includes the same device roster.
+    cache = guide.cache_dir() / f"libraries-v{lib.ENGINE}"
     with _library_lock:
         if (path, cache) not in _libraries:
             embedded = lib.Embedded(path)

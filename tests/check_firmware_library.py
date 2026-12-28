@@ -123,6 +123,7 @@ def run(base, folder, current_path, *, install=False):
         return data
 
     with patch.object(app_release, "SIGNER", fingerprint), tempfile.TemporaryDirectory() as tmp, \
+            patch.dict(os.environ, LOCALAPPDATA=tmp), \
             patch.object(socket, "create_connection", side_effect=AssertionError("Unexpected network")), \
             patch.object(engine, "open_device_transport", side_effect=AssertionError("Unexpected USB")):
         cache = Path(tmp)

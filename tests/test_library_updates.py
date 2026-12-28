@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gc
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -72,6 +73,9 @@ class LibraryUpdates(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.cache = self.root / "private"
+        # Keep the OS-level barrier real and shared with our subprocess, without
+        # treating another test suite or a desktop owned by this account as ours.
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
         self.enterContext(patch.object(app_release, "SIGNER", lib.sha(self.key)))
         self.seed = bundle(self.root, "26.12.28", 1)
         self.next = bundle(self.root, "26.12.28.1", 2)
@@ -87,8 +91,8 @@ class LibraryUpdates(unittest.TestCase):
         self.client = None
         # HTTPError tracebacks can retain the rejected candidate in a reference cycle.
         gc.collect()
-        for lease in self.cache.glob(".use-*"):
-            with slot_lock(self.cache, lease.name.removeprefix(".use-"), shared=False):
+        for lease in self.cache.rglob(".use-*"):
+            with slot_lock(lease.parent, lease.name.removeprefix(".use-"), shared=False):
                 pass
 
     def sign(self, body, domain=updates.DOMAIN):
@@ -235,6 +239,29 @@ class LibraryUpdates(unittest.TestCase):
         old._run()
         old.activate(self.manager)
         self.assertEqual(reopen().active.catalog.digest, future.catalog.digest)
+
+    def test_same_seed_with_an_incompatible_engine_uses_an_independent_cache(self):
+        from studio import fw_official_feed, guide
+
+        with patch.dict(sys.modules, guide=guide), patch.object(guide, "cache_dir", return_value=self.cache), \
+                patch.object(lib, "embedded_path", return_value=self.root / lib.filename(self.seed.catalog.version)), \
+                patch.object(lib, "Embedded", return_value=self.seed), patch.object(fw_official_feed, "_libraries", {}):
+            current = fw_official_feed.library()
+            current.fetch = self.fetch
+            current._run()
+            old_pointer = (current.root / "ready.json").read_bytes()
+            new_engine = lib.ENGINE + 1
+            with patch.object(lib, "ENGINE", new_engine), patch.object(updates, "ENGINE", new_engine):
+                newer = fw_official_feed.library()
+                self.assertNotEqual(current.root, newer.root)
+                self.publish(self.seed, self.last, engine_version=new_engine)
+                newer.fetch = self.fetch
+                newer._run()
+                newer.activate(self.manager)
+                self.assertEqual(newer.active.catalog.digest, self.last.catalog.digest)
+            self.assertEqual((current.root / "ready.json").read_bytes(), old_pointer)
+            current.activate(self.manager)
+            self.assertEqual(current.active.catalog.digest, self.next.catalog.digest)
 
     def test_signature_domain_version_engine_and_index(self):
         for key in ("draft", "prerelease"):
