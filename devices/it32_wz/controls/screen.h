@@ -89,14 +89,17 @@ static void box(u32 ctx,Area a,u16 color,u8 radius) {
     style.h[2]=color;
     FN(W(ctx+16),void,u32,void *,const Area *)(ctx,&style,&a);
 }
-static void caption(u32 ctx,Area a,const char *s,u16 color) {
+static void caption_face(u32 ctx,Area a,const char *s,u16 color,u32 face) {
     union {u32 w[8];u16 h[16];u8 b[32];} style;
     FN(0x08043d28,void,void *)(&style);
-    style.w[0]=FACE;
+    style.w[0]=face;
     style.h[6]=color;
     style.b[28]=2;
-    a.t+=(a.b-a.t+1-*(const s16 *)(FACE+8))/2;
+    a.t+=(a.b-a.t+1-*(const s16 *)(face+8))/2;
     FN(0x08043760,void,u32,void *,const Area *,const char *,void *)(ctx,&style,&a,s,0);
+}
+static void caption(u32 ctx,Area a,const char *s,u16 color) {
+    caption_face(ctx,a,s,color,FACE);
 }
 static int visible(void) {return S->view!=0;}
 static void check_lens(void) {
@@ -149,9 +152,10 @@ static int available(unsigned i) {
 static void draw(u32 ctx) {
     if (PRESETS->page) { draw_scene(ctx); return; }
     if (L->page) { display_led(ctx); return; }
-    const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
-                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
     int zh=B(0x20001538u+B(0x200000d8u))==0;
+    const char *names[]={zh?"标准":"Stock only",zh?"增强":"Auto",
+                         zh?"原版协议":"Standard",zh?"增强协议":"Direct EV","Back",
+                         low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
     box(ctx,(Area){0,0,319,171},0x0841,0);
     caption(ctx,(Area){zh?4:9,36,76,64},zh?"TTL 接收":"RX",WHITE);
     tile(ctx,(Area){77,36,127,63},"P",0);
@@ -164,7 +168,7 @@ static void draw(u32 ctx) {
         box(ctx,a,S->focus==i?ORANGE:0x39c7,6);
         a.l+=2;a.t+=2;a.r-=2;a.b-=2;
         box(ctx,a,selected?0x1267:0x18e3,4);
-        caption(ctx,a,names[i],!live?GREY:selected?GREEN:WHITE);
+        caption_face(ctx,a,names[i],!live?GREY:selected?GREEN:WHITE,i<4 && zh?TTL_VALUE_FACE:FACE);
     }
     display_led(ctx);
 }

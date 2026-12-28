@@ -684,12 +684,12 @@ class ShutterToFlash(unittest.TestCase):
         else:
             self.assertTrue(all(pkt == (b"\xd5" if fast else b"\xd5\x19") for pkt in shots))
         if hss:
-            self.assertEqual(len(shots), 2 if mode == 1 else 1)
+            self.assertEqual(len(shots), 1)
 
-        # The first copy of each KEY pair is for this receiver. Feed only
-        # one copy of the shutter command, as a real interrupt would do.
+        # The default X3 Pro sends one ordinary HSS command. Deliver all
+        # preceding setup entries in order, without skipping valid groups.
         rx = _Receiver(light if light is not None else self.light, ttl, mode, profile)
-        for pkt in tx.fifo[: setup_count : 2 if mode == 1 else 1]:
+        for pkt in tx.fifo[:setup_count]:
             self.assertIsNone(rx.feed(pkt))
         if protocol and hss:
             self.assertEqual(_byte(rx.u, ad.RAM_BRAND), 1)
@@ -729,7 +729,9 @@ class ShutterToFlash(unittest.TestCase):
                         before = len(tx.fifo)
                         tx.fire()
                         rx = _Receiver(extended, ttl=proto, mode=mode, trace_hss=True)
-                        for packet in tx.fifo[:before:2 if mode == 1 else 1]:
+                        # Feed every normal setup in order. X3 Pro sends one paired
+                        # copy here; skipping alternate entries loses group settings.
+                        for packet in tx.fifo[:before]:
                             self.assertIsNone(rx.feed(packet))
                         self.assertEqual(rx.feed(tx.fifo[before][:rx.length]), "HSS")
                         self.assertEqual(_byte(rx.u, ad.RAM_M_POWER), level)
