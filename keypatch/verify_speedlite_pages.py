@@ -53,7 +53,7 @@ class Dial(Shoe):
         self.set(self.edit, 0)
         self.set(self.cursor, 0)
         call(self.u, self.down)
-        if self.get(self.cursor) != self.top + self.height - 1:
+        if self.get(self.cursor) != self.top + self.height:  # LINK follows the lamp pages in TX
             raise AssertionError("Unexpected C.Fn maximum")
         call(self.u, self.up)
         if self.get(self.cursor):
@@ -129,7 +129,8 @@ class Pages(unittest.TestCase):
     def test_layout(self):
         folder = Path(__file__).resolve().parents[1] / "devices/shared/m0_dial"
         src = b"".join((folder / f).read_bytes()
-                       for f in ("entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h"))
+                       for f in ("entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h",
+                                 "../mode_link/codec.h", "../mode_link/dot.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), code.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(code.CODE).hexdigest(), code.SHA256)
         self.assertEqual(set(pages.TICK), c.DOT)
@@ -139,7 +140,7 @@ class Pages(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(raw[:4], "little"), pages.WORK)
                 for enabled in (False, True):
                     data = image_for(d, enabled)
-                    self.assertEqual(len(data) - len(raw), len(code.CODE))
+                    self.assertEqual(len(data) - len(raw), len(code.CODE) + pages.mode_dot.EXTRA)
                     self.assertLessEqual(BASE + (len(data)+2047)//2048*2048, F + 0x1f000)
                     self.assertEqual(pages.detected(data, load(d).SPEC), enabled)
 

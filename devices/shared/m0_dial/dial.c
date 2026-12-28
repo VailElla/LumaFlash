@@ -1,9 +1,7 @@
 /* The 168 x 96 and 160 x 96 boards store their settings in 20 records at
  * 100-byte intervals. Keep the original 72 bytes and their boot loader
  * intact. An optional 20-byte trailer carries three manual layouts. */
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned int u32;
+#include "../mode_link/codec.h"
 typedef volatile u8 *Bytes;
 #include "../dial_menu.h"
 
@@ -40,6 +38,7 @@ _Static_assert(sizeof(struct Banks) == 20, "bank layout");
 _Static_assert(sizeof(struct State) <= 80, "workspace");
 _Static_assert(sizeof(struct Board) == 128, "profile");
 extern const struct Board *binding(void);
+#include "../mode_link/dot.h"
 
 #ifdef LOCAL_PULSE
 /* Local LED only. A9 lamp edits and D6 never arm this mode. Keep the
@@ -128,6 +127,7 @@ u32 pulse_tick(void) {
 static void reset(const struct Board *b) {
     volatile struct State *s = b->s;
     dm_event(&s->dial, 0, DM_RESET, b->options);
+    reset_link();
     s->slot = s->feedback = s->dirty = 0;
 #ifdef LOCAL_PULSE
     s->pulse = s->remain = 0;
@@ -151,6 +151,13 @@ static u8 total(const struct Board *b) {
 #define start(b) ((b)->start)
 #define use_enable(b) start(b)
 #endif
+u32 mode_limit(void) {
+    const struct Board *b = binding();
+    return b->first + total(b) - 1 + (*b->role == 3);
+}
+void mode_wrap(void) {
+    *binding()->index = mode_limit();
+}
 static u8 ready(const struct Board *b) {
     return *b->menu == 1 && *b->editing == 1 && *b->role == 3 && (*b->mode & 0x13) == 1
         && !*b->busy && !*b->irq && !*b->hold && !*b->shot && !*b->guard;
@@ -186,6 +193,7 @@ void read_slot(u32 address) {
     b->read(address);
     reset(b);
     if (!actual_slot(address) || *b->record != 0x5c) return;
+    read_link(b, address);
     volatile const struct Banks *src = (volatile const struct Banks *)(address + 72);
     if (valid(b, src))
         for (u8 i = 0; i < sizeof(*src); ++i)
@@ -214,7 +222,7 @@ void factory(void) {
 #endif
 u32 changed(void) {
     const struct Board *b = binding();
-    return b->changed() | b->s->dirty;
+    return b->changed() | b->s->dirty | LINK_RAM->dirty;
 }
 /* The native writer advances its cursor only on a successful word.
  * Check the cursor, the full 72-byte record and the empty trailer.
@@ -224,24 +232,27 @@ static u8 write_tail(const struct Board *b) {
     if (!actual_slot(addr)) return 0;
     for (u8 i = 0; i < 72; ++i)
         if (((Bytes)addr)[i] != b->record[i]) return 0;
+    LINK_RAM->previous = 0;  /* All 72 bytes including KEY read back. */
     volatile struct Banks *p = &b->s->banks;
     volatile struct Banks *dst = (volatile struct Banks *)(addr + 72);
     for (u8 i = 0; i < sizeof(*dst); ++i)
         if (((Bytes)dst)[i] != 255) return 0;
-    if (p->tag == 0xffffffffu) return 1;
+    if (p->tag == 0xffffffffu) return save_link(b, addr);
     if (!valid(b, p)) return 0;
     for (u8 i = 0; i < sizeof(*p); i += 4) {
         u32 word = 0;
         for (u8 j = 0; j < 4; ++j) word |= (u32)((Bytes)p)[i+j] << (8*j);
         if (word != 0xffffffffu && b->program(2, addr + 72 + i, word, 0)) return 0;
     }
-    return valid(b, dst) && dst->checksum == p->checksum;
+    return valid(b, dst) && dst->checksum == p->checksum && save_link(b, addr);
 }
 u32 finish_slot(void) {
     const struct Board *b = binding();
     u8 ok = write_tail(b);
     u32 result = b->lock();
-    if (b->s->dirty || !ok) {
+    int link_change = LINK_RAM->previous || LINK_RAM->dirty;
+    committed(b, ok);
+    if (b->s->dirty || (!ok && !link_change)) {
         if (b->s->feedback == (KEEP | WAITING) || !ok)
             b->s->feedback = ok ? KEEP : (KEEP | ERR);
         b->s->dirty = !ok;
@@ -331,6 +342,12 @@ static void show_field(const struct Board *b, u8 row) {
     }
     Bytes n = s->dial.name, v = s->dial.value;
     u8 key = row - first;
+    if (row == total(b)) {
+        label(n,'L','I','N','K');
+        if (LINK_RAM->enabled) label(v,'O','N',0,0);
+        else label(v,'O','F','F',0);
+        return;
+    }
 #ifdef LOCAL_PULSE
     if (key == 3) {
         label(n,'P','U','L','S');
@@ -368,7 +385,7 @@ static void text(const struct Board *b, u8 line, u8 x, Bytes word) {
 }
 static void render(const struct Board *b, u8 row) {
     volatile struct DialMenu *s = &b->s->dial;
-    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < total(b); ++i) {
+    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < total(b) + (*b->role == 3); ++i) {
         show_field(b, i);
 #ifdef V860_G3
         u8 line = 9 - 2*(i & 3);
@@ -391,9 +408,13 @@ static void render(const struct Board *b, u8 row) {
 u32 dial_entry(u32 action) {
     const struct Board *b = binding();
     volatile struct State *s = b->s;
-    if (*b->index < b->first) return 0;
+    if (*b->index < b->first) {
+        if (action != DM_VIEW && b->settings + *b->index == RADIO(b)->mode)
+            arm_link(b, action);
+        return 0;
+    }
     u8 row = *b->index - b->first;
-    if (row >= total(b)) {
+    if (row >= total(b) + (*b->role == 3)) {
         dm_stop(&s->dial);
         *b->index = b->first;
         return 1;
@@ -406,6 +427,13 @@ u32 dial_entry(u32 action) {
 #else
         return 1;
 #endif
+    }
+    if (row == total(b)) {
+        LINK_RAM->enabled ^= 1;
+        LINK_RAM->dirty = LINK_RAM->enabled != LINK_RAM->stored;
+        *b->pending = 1;
+        arm_link(b, 0);
+        return 1;
     }
 #ifdef LOCAL_PULSE
     if (row == count(b) + 3) {
@@ -437,6 +465,7 @@ void foreground(void) {
     const struct Board *b = binding();
     volatile struct State *s = b->s;
     b->tick();
+    mode_service(b);
     if (s->dial.tag != 0xb7 || !s->dial.armed) return;
     u8 row = s->dial.armed;
     if (!ready(b) || s->channel != b->settings[5] || s->id != b->settings[6]

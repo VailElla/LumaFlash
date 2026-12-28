@@ -602,9 +602,10 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(act_pro["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 5))
         self.assertEqual(act_pro["frames"][1]["sync_hex"], "0x2091")
 
-        # X3 Pro-C 真机长按切关密钥
+        # Dedicated KEY page. The untouched PA6 long press retains its power function.
+        self.assertNotIn("long_press_wheel", act_pro["node"]["supported_actions"])
         st, lp_pro, _, _ = http_req(
-            self.port, "/api/sim/nodes/x3pro-sub/action", "POST", {"action": "long_press_wheel"}
+            self.port, "/api/sim/nodes/x3pro-sub/action", "POST", {"action": "touch_key_mode"}
         )
         self.assertEqual(st, 200, lp_pro)
         self.assertFalse(lp_pro["node"]["key_enabled"])

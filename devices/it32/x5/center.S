@@ -48,7 +48,12 @@ entry restore
     beq 3f                     /* erased legacy bytes */
     movs r0, #0xc3
 3:  strh r0, [r4,#22]
-2:  bl load_settings
+2:
+#if WITH_AR
+    bl x5_reload
+#else
+    bl load_settings
+#endif
     pop {r4,pc}
     .ltorg
 
@@ -73,6 +78,11 @@ entry accept
     bne 8f
     ldr r6, =ACCEPTED
     ldr r7, =WORK
+#if WITH_AR
+    bl x5_request
+    cmp r5,#0
+    beq 8f
+#else
     ldrb r5, [r6,#10]
     cmp r5, #0xa5
     beq 1f
@@ -85,6 +95,7 @@ entry accept
     b 8f
 0:  movs r5, #0x60
 1:  strb r5, [r7,#6]
+#endif
     movs r2, #0xff
     /* Offset to the first power byte. Always store all four cells.
      * The host fills unaddressed and disabled cells with ff. */
@@ -114,7 +125,13 @@ entry accept
     adds r1, #1
     cmp r1, #12
     blo 4b
+#if WITH_AR
+    ldrb r0,[r7,#6]
+    lsls r0,#27
+    bmi 7f
+#endif
     strb r6, [r7,#7]
+7:
     ldr r2, [r7,#8]
     ldrh r1, [r7,#2]
     eors r2, r1
@@ -141,9 +158,13 @@ entry accept
     bpl 5b
     movs r0, #0x80
     strb r0, [r4,#3]
+#if WITH_AR
+    bl x5_reply
+#else
     uxtb r1, r6
     movs r0, #0xd2
     bl command
+#endif
     b 8f
 6:  movs r0, #0xc3
     strb r0, [r7,#6]
@@ -160,6 +181,17 @@ entry irq
     bne 9f
     ldr r1, =WORK
     ldrb r0, [r1,#6]
+#if WITH_AR
+    lsrs r0,#5
+    beq 9f
+    cmp r0,#5
+    beq 1f
+    cmp r0,#3
+    bne 8f
+    ldr r1, =CAMERA
+    ldrb r0, [r1]
+    subs r0,#1
+#else
     cmp r0, #0xa5
     beq 1f
     cmp r0, #0xc3
@@ -171,6 +203,7 @@ entry irq
     cmp r0, #1
     bne 8f
 6:  movs r0, #0
+#endif
 9:  bx lr
 1:  sample r0
     bmi 8f
@@ -209,10 +242,19 @@ entry irq
 
 entry tick
     push {r4-r7,lr}
+#if WITH_AR
+    bl x5_scan
+#else
     bl sense
+#endif
     ldr r4, =WORK
     ldrb r0, [r4,#6]
+#if WITH_AR
+    lsrs r0,#5
+    cmp r0,#5
+#else
     cmp r0, #0xa5
+#endif
     bne 8f
     sample r0
     bpl 8f
@@ -250,6 +292,10 @@ entry tick
     movs r0, #1
 7:  strb r0, [r5,#3]
 8:  pop {r4-r7,pc}
+#if WITH_AR
+    .ltorg
+    .section .radio,"ax"
+#endif
 .thumb_func
 x5_prop:
     push {r4,lr}
@@ -259,3 +305,21 @@ x5_prop:
     bl wait_us
     pop {r4,pc}
     .ltorg
+
+#if WITH_AR
+.section .accept,"ax"
+/* Fold the new page into the original full-width complement. The
+ * normal journal writer commits the next page in the foreground well
+ * before reaching it, never from a shutter interrupt. */
+.global x5_record
+.thumb_func
+x5_record:
+    ldrh r0,[r4,#6]
+    strh r2,[r4,#6]
+    eors r0,r2
+    lsls r0,#16
+    ldr r1,[r4,#12]
+    eors r1,r0
+    str r1,[r4,#12]
+    bx lr
+#endif

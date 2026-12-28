@@ -133,7 +133,8 @@ def _lamp_changes(a, patches, spec, light):
 def size(spec):
     if not spec.x2t_enabled:
         return spec.image_size
-    return LIMIT - spec.base + (spec.image_size - spec.payload_size if spec.container_builtin else 0)
+    from .mode_button import END
+    return END - spec.base + (spec.image_size - spec.payload_size if spec.container_builtin else 0)
 
 
 def state(spec):
@@ -147,6 +148,7 @@ def buttons(native_ttl, floor, boost):
 
 def install(spec, preset, patches, build, floor, lights=False):
     from . import button_lights
+    from .mode_button import END
     from .button_power import LEVEL
     from .trigger_contact import X2T, dispatch
     from .trigger_cm0_m4 import _t_bl, _t_b_w
@@ -171,7 +173,7 @@ def install(spec, preset, patches, build, floor, lights=False):
         state(spec), settings, spec.x2t_state_base, spec.x2t_page2_addr, spec.x2t_cursor_addr,
         spec.x2t_fb_addr, spec.x2t_draw_glyph, main, spec.x2t_cfn_draw_fn,
         saved, pack, spec.pack_fn, unlock, erase, program, lock, pages,
-        offset[20], offset[100], spec.x2t_a9_fn, build, floor, spec.x2t_cfn_orig_count,
+        offset[20], offset[100], spec.x2t_a9_fn, build | 16, floor, spec.x2t_cfn_orig_count,
         {"g0": 0, "f0": 1, "m4": 2}[chip], groups, 3 if spec.x2t_is_9step else 2,
         13 if did == "x2tp" else 15, mode_key,
         spec.x2t_ram_base + bounce, spec.x2t_ram_base + shot,
@@ -183,7 +185,7 @@ def install(spec, preset, patches, build, floor, lights=False):
     table = struct.pack("<32I", *fields)
     old_end = spec.base + (spec.payload_size if spec.container_builtin else spec.image_size)
     if not (old_end <= PROFILE and PROFILE + len(table) <= START and START + len(CODE) <= HELPERS - 16
-            and LIMIT + 0x800 <= pages and PROFILE + 128 == START):
+            and LIMIT <= END and END + 0x800 <= pages and PROFILE + 128 == START):
         raise ValueError("X2T panel crosses a reserved region")
     if (hashlib.sha256(CODE).hexdigest() != SHA256 or
             any(v & 1 or not START <= v < START + len(CODE) for v in ENTRIES.values())):

@@ -15,6 +15,7 @@
 - [完整离线固件库、配对 KEY 与增量更新](OFFLINE_LIBRARY.md)
 - [各型号操作与测试范围](MODEL-WORKFLOWS.md) · [机型目录与设置](FEATURES.md)
 - [桌面刷写器](../flasher/ONLINE.md) · [Android 刷写器](../android_flasher/README.md) · [应用更新与回退](APP_UPDATES.md)
+- [同频道、同 ID 的无线模式联动](MODE-LINK.md)
 - [手动分组预设](MANUAL-BANKS.md) · [热靴、群拍与曝光](SHOOT.md) · [TTL 分组](TTL-GROUPS.md)
 - [常亮灯和造型灯](LIGHTING.md) · [X3 Pro 与 LumaSync 联动试用](X3PRO-LUMASYNC.md)
 - [AI 操作指南](../AI-HELP.md) · [在本机更新定制固件](AI-UPDATE.md)

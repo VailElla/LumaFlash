@@ -125,7 +125,8 @@ function settings(item, remove) {
       const ch = key === "channel";
       for (let i = ch ? 1 : 0; i <= (ch ? 32 : 99); i++) field.add(new Option(i || "关闭", i));
     }
-    if (key === "firmware" && row.id === "ad100proii") field.querySelector('[value="ar"]')?.remove();
+    if (key === "firmware" && cards.get(item)?.data?.radioPolicy?.ar_selectable === false)
+      field.querySelector('[value="ar"]')?.remove();
     setRadioField(field, item);
     field.onchange = () => {
       if (key === "model" || key === "firmware") {
@@ -135,6 +136,15 @@ function settings(item, remove) {
       if (key === "model" || (key === "firmware" &&
           (item.firmware === "original" || field.value === "original"))) profiles.delete(item);
       if (key === "firmware") {
+        const card = cards.get(item);
+        if (item.firmware !== "original" && field.value !== "original" &&
+            card?.data?.actions.includes("set_pairing_mode")) {
+          const mode = field.value === "ar" ? "AR" : field.value === "paired" ? "KEY" : "OFF";
+          dispatch(card, "action", {action:"set_pairing_mode", params:{mode}}).then(reply => {
+            if (!reply) setRadioField(field, item);
+          });
+          return;
+        }
         item.ar = field.value === "ar";
         item.firmware = item.ar ? "paired" : field.value;
         if (field.value === "original") credentials.delete(item);
@@ -143,7 +153,6 @@ function settings(item, remove) {
       }
       if (key === "model") {
         credentials.delete(item);
-        if (item.model === "ad100proii") item.ar = false;
       }
       if (sender && key === "model") {
         for (const g of Object.keys(item.powers)) if (!modelFor(item).panelGroups.includes(g)) delete item.powers[g];
@@ -362,7 +371,10 @@ async function dispatch(card, op, fields = {}) {
     const reply = await request(endpoint, {session, node: card.id, generation: card.data.generation,
       known: card.data.pixelHash, op, ...fields});
     if (version !== card.version || !cards.has(card.item)) return;
-    recordFrames(reply.frames || []);
+    const radioEdit = ["set_pairing_mode","set_mode_link","toggle_key","long_press_wheel",
+      "touch_key_mode","toggle_anti_replay","set_anti_replay"].includes(fields.action) ||
+      reply.frames?.some(frame => frame.burst_tag?.startsWith("mode_link_"));
+    recordFrames((reply.frames || []).filter(f => !f.burst_tag?.startsWith("mode_link_")));
     if (op === "power") {
       card.turns = null;
       card.dragging = card.automatic = false;
@@ -371,11 +383,11 @@ async function dispatch(card, op, fields = {}) {
     updateNode(card, reply.node, op !== "frame");
     for (const other of cards.values()) {
       const update = reply.nodes?.[other.id];
-      if (update && other.data?.generation === update.generation) updateNode(other, update);
+      if (update && other.data?.generation === update.generation) updateNode(other, update, radioEdit);
     }
     if (inspected === card && op !== "frame") {
       $("deviceMessage").classList.remove("failure");
-      text("deviceMessage", reply.result?.sampleExecution ?
+      text("deviceMessage", radioEdit ? "" : reply.result?.sampleExecution ?
         (reply.result.note || ((reply.result.sampleExecution === "firmware" ? "固件采样" : "协议采样") +
         (reply.result.monitor_display ? " · 比较值 " + reply.result.monitor_display : " · " + reply.result.bars + " 格") +
         (reply.result.low_blink ? " · 低电告警" : ""))) :
@@ -1050,11 +1062,20 @@ function inspector(card) {
   const rows = [];
   const radio = section("无线与配对", true);
   const fields = fieldGroup(radio);
-  if (d.firmware_mode === "patched" && d.radioPolicy.pairing !== "unavailable") {
-    const modes = [["off","KEY OFF"],["on","KEY ON"]];
-    if (d.radioPolicy.ar_selectable) modes.push(["ar","KEY ON + AR"]);
-    field(fields, "配对模式", modes, d.anti_replay_active ? "ar" : d.key_enabled ? "on" : "off",
-      v => set({key_enabled:v !== "off", anti_replay:v === "ar"}));
+  if (can("set_mode_link")) {
+    field(fields, "模式联动", [["0","关"],["1","开"]], +d.mode_link,
+      v => action("set_mode_link", {enabled:v === "1"}));
+  }
+  if (can("set_pairing_mode")) {
+    const selected = d.anti_replay_active ? "AR" : d.key_enabled ? "KEY" : "OFF";
+    const choices = d.radioPolicy.ar_selectable ? ["OFF","KEY","AR"] : ["OFF","KEY"];
+    const buttons = element("div", undefined, "action-row");
+    for (const mode of choices) {
+      const option = control(mode, () => action("set_pairing_mode", {mode}));
+      option.setAttribute("aria-pressed",String(selected === mode));
+      buttons.append(option);
+    }
+    radio.append(buttons);
   }
   const range = (len, first=0) => Array.from({length:len}, (_, i) => first + i);
   field(fields, "频道", range(32,1), d.channel, v => set({channel:Number(v)}));

@@ -12,6 +12,19 @@ enum { LF_GROUP, LF_FIELD, LF_VALUE, LF_SEND, LF_SLOT, LF_GAP, LF_STORE, LF_PLAY
 enum { LF_NONE, LF_SENT, LF_SAVED, LF_CLEAR, LF_RUNNING, LF_DONE, LF_STOP, LF_INVALID };
 static void text(unsigned line, unsigned x, const char *s);
 
+/* This row follows the last light control in both menu variants. */
+static unsigned link_row(unsigned index) {
+    return index == LP->first + (LP->program ? 12u : 4u);
+}
+static void link_draw(unsigned value) {
+    fill((volatile u8 *)P->frame, LIGHT_SIZE, 0);
+    text(LIGHT_TOP, 0, LIGHT_EDIT ? "E" : ">");
+    text(LIGHT_TOP, 12, "MODE LINK");
+    text(LIGHT_TOP, 96, (value & MODE_LINK) ? "ON" : "OFF");
+}
+static void link_edited(void) {
+    FN(0x0801b800u, void, void)();
+}
 static unsigned light_row(unsigned index) {
     unsigned i = index - LP->first;
     return i < (LP->program ? 12u : 4u) ? i : 255;
@@ -49,6 +62,7 @@ static void next_lamp(void) {
 }
 void panel_period(void) {
     FN(LP->poll, void, void)();
+    if (S->ready == READY) FN(0x0801b820u, void, void)();
     if (!LP->program || !LS->seq.count) return;
     if (!light_active() || light_row(CURSOR) != 11) {
         cue_stop(&LS->seq);

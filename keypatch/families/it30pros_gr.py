@@ -150,7 +150,7 @@ def integrate(spec, patches, symbols, standalone=False):
             if index is None or result[index][1:3] != (old, branch(va, previous) + tail):
                 raise ValueError("Unexpected Gr hook to replace: " + entry)
             result[index] = row
-    # KEY/OPT and five Gr settings follow 11 or 12 built-in tiles.
+    # KEY, OPT and eight additional settings follow the built-in tiles.
     # Never let the native snap handler focus the trailing spacer.
     def clamp(last):
         return bytes((last, 0x2C, 0x84, 0xBF, last, 0x20))
@@ -160,7 +160,7 @@ def integrate(spec, patches, symbols, standalone=False):
     index = by_offset.get(offset)
     if index is None or result[index][1:3] != (clamp(count - 1), clamp(count + 1)):
         raise ValueError("Unexpected menu snap clamp")
-    result[index] = (offset, clamp(count - 1), clamp(count + 8), "Settings: last real tile")
+    result[index] = (offset, clamp(count - 1), clamp(count + 9), "Settings: last real tile")
     result.append((address - BASE, b"\xff" * len(data), data, "iT30Pro: UI data and fonts"))
     for before, after, sites in VIEW[spec.device_id]:
         for va in sites:

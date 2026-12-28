@@ -105,7 +105,7 @@ class Head:
             raise AssertionError((hex(pc), hex(u.reg_read(PC)), hex(u.reg_read(SP))))
 
     def send(self, *packet, radio=0):
-        self.pending = (b"" if radio else b"\x19") + bytes(packet).ljust(4, b"\0")
+        self.pending = (b"" if radio else bytes([self.get(0x9BD)])) + bytes(packet).ljust(4, b"\0")
         self.run(RADIOS[DEVICE][radio + 1][0])
         if self.pending is not None:
             raise AssertionError("No receive")

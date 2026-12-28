@@ -34,9 +34,8 @@ def install(spec, patches, helpers, period, first, program):
     send = USB_HID_SPECS[spec.device_id].a9_fn
     table = struct.pack("<IIBB", task, send, first, int(program))
     patches.append((helpers - 16, b"\xff" * len(table), table, "C.Fn light menu profile"))
-    if program:
-        patches.append((site, _t_bl(site, task), _t_bl(site, period), "C.Fn lamp steps"))
-    return first + (12 if program else 4) - 1
+    patches.append((site, _t_bl(site, task), _t_bl(site, period), "C.Fn radio service"))
+    return first + (12 if program else 4)
 
 
 def enabled(spec, payload):

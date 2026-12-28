@@ -457,7 +457,7 @@ class StudioSimManager:
         node = self._instantiate_node(node_id, device_id, node_kwargs)
         # Validate before publication, including direct use outside HTTP.
         initial = {k: spec[k] for k in (
-            "led_dim", "led_saved_dim", "led_cct", "led_flash_mode", "anti_replay", "tx_id",
+            "led_dim", "led_saved_dim", "led_cct", "led_flash_mode", "anti_replay", "tx_id", "mode_link",
             "wireless_mode", "radio_mode", "hide_optical", "mount", "x5_sha256", "ttl_protocol",
             "ttl_receive", "shoot_mode", "single_contact", "sync_mode", "selected_groups",
             "zoom_mm", "power_tenths", "local_fec", "multi_times", "multi_hz", "head_ready", "protected",
@@ -465,6 +465,10 @@ class StudioSimManager:
             "min_power", "max_power", "min_power_tenths", "max_power_tenths",
         ) if k in spec and spec[k] is not None}
         try:
+            # A restored AR selection on the older AD100 Pro II was a KEY
+            # alias. Only normalize the initial selection, never a live edit.
+            if initial.get("anti_replay") is True and node.build_caps["radio"]["ar"] == "alias":
+                initial["anti_replay"] = False
             if initial:
                 node.configure(initial)
             return node, node.snapshot()
@@ -567,7 +571,8 @@ class StudioSimManager:
                 panel = node.native_display(params or {})
             except (ValueError, ScreenUnavailable) as exc:
                 raise SimError(str(exc), status=400) from exc
-            return {"ok": True, "node": node.snapshot(), "screen": panel.describe(), "frames": []}
+            frames = self.panel_frames(node, panel)
+            return {"ok": True, "node": node.snapshot(), "screen": panel.describe(), "frames": frames}
         try:
             # One shutter request produces one logical radio burst. Time
             # spent emulating other receivers is not a pause on the wire.
@@ -577,27 +582,7 @@ class StudioSimManager:
         except ValueError as exc:
             raise SimError(str(exc), status=400)
 
-        frames: list[dict[str, Any]] = []
-        tx_burst = out.get("tx_burst") or []
-        sender = out.get("transmitter", node)
-        if tx_burst:
-            with self._lock:
-                all_nodes = list(self._nodes.values())
-            for item in tx_burst:
-                frame = self.bus.broadcast(
-                    sender,
-                    channel=sender.channel,
-                    sync=item["sync"],
-                    payload=item["payload"],
-                    nodes=all_nodes,
-                    burst_tag=item.get("burst_tag", "single"),
-                    usb_retry=item.get("usb_retry", False),
-                    now_ms=burst_tick,
-                    uc_source=item.get("uc_source", node.exec_mode),
-                    tx_trace=item.get("trace"),
-                )
-                frames.append(frame)
-
+        frames = self._transmit(out.get("transmitter", node), out.get("tx_burst"), burst_tick)
         with self._lock:
             nodes_snap = [n.snapshot() for n in self._nodes.values()]
         return {
@@ -608,6 +593,34 @@ class StudioSimManager:
             "nodes": nodes_snap,
             "rf_stats": self.bus.stats(),
         }
+
+    def panel_frames(self, node, panel):
+        with node._lock:
+            if not panel.mode_request:
+                return []
+            panel.mode_request = False
+            burst = node.link.burst(node)
+        return self._transmit(node, burst, exposure.tick(None))
+
+    def _transmit(self, sender, tx_burst, burst_tick):
+        frames = []
+        if tx_burst:
+            with self._lock:
+                all_nodes = list(self._nodes.values())
+            for item in tx_burst:
+                frames.append(self.bus.broadcast(
+                    sender,
+                    channel=sender.channel,
+                    sync=item["sync"],
+                    payload=item["payload"],
+                    nodes=all_nodes,
+                    burst_tag=item.get("burst_tag", "single"),
+                    usb_retry=item.get("usb_retry", False),
+                    now_ms=burst_tick,
+                    uc_source=item.get("uc_source", sender.exec_mode),
+                    tx_trace=item.get("trace"),
+                ))
+        return frames
 
     def node_screen(self, node_id: str, fmt: str = "json", **kwargs) -> tuple[Any, str]:
         node = self._powered_node(node_id)

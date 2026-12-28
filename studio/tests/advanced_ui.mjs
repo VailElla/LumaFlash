@@ -179,4 +179,36 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await waitFor("切换设备后原确认无效",`!Bench.$('sheet').open && Bench.$('fault').textContent.includes('改变')`);
   check("全程没有真机请求",await evalJs(`window.requests.filter(r=>r.path.endsWith('/start') ||
     r.path.endsWith('/direct-flash')).every(r=>r.body.dry_run===true)`));
+
+  // Use the local simulator for radio controls, including an inactive AR preference
+  // and a build with the AR receive route omitted.
+  await evalJs(`(async () => {
+    for(const [id,device,role,initial,opts] of [
+      ["link-tx","x3pros","TX",false,{}],
+      ["link-rx","it30pros","RX",true,{}],
+      ["link-pair","ad100proii","RX",false,{anti_replay:false}]]) {
+      await Bench.api("/api/sim/nodes",{node_id:id,device_id:device,wireless_mode:role,group:"B",
+        channel:18,rf_id:5,firmware_mode:"patched",key_enabled:initial,options:opts,
+        anti_replay:id!=="link-pair"});
+    }
+    window.linkToggle=()=>[...document.querySelectorAll("#sim label.check-line")]
+      .find(n=>n.textContent==="模式联动")?.querySelector("input");
+    window.linkMode=id=>document.querySelector('#sim [data-unit="'+id+'"] small')?.textContent.split(" · ").at(-1);
+    location.hash="sim";
+  })()`);
+  await waitFor("实验页载入模式联动场景", '!!document.querySelector("#sim [data-unit=link-tx]")');
+  await click('#sim [data-unit=link-tx]');
+  check("保留的抗重放偏好不冒充当前 AR", await evalJs(`linkToggle() && !linkToggle().checked &&
+    linkMode("link-tx")==="OFF" && linkMode("link-rx")==="AR" &&
+    byText("OFF","#sim").getAttribute("aria-pressed")==="true"`));
+  await evalJs("linkToggle().click()");
+  await waitFor("开启时接收设备跟随当前有效档", 'linkToggle()?.checked && linkMode("link-rx")==="OFF"');
+  await evalJs('byText("AR","#sim").click()');
+  await waitFor("仅支持相应档位的设备切为 AR", `linkMode("link-rx")==="AR" &&
+    linkMode("link-pair")==="OFF" && linkMode("link-tx")==="AR"`);
+  check("实验页不呈现联动帧、成功消息或操作结果", await evalJs(`!Bench.$("toast").textContent.includes("发送完成") &&
+    !Bench.$("sim").innerText.includes("上次操作结果") && !Bench.$("sim").innerText.includes("mode_link_")`));
+  await click("#sim [data-unit=link-pair]");
+  check("关闭 AR 的接收设备没有无效控件",await evalJs(`!linkToggle() && !byText("AR","#sim") &&
+    !!byText("KEY","#sim") && !!byText("OFF","#sim")`));
 }

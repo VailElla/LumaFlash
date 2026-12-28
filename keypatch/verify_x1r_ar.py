@@ -7,7 +7,7 @@ import unittest
 import common
 import fri
 from devices import load
-from families import panel_fri
+from families import panel_fri, x1r_mode
 from families.g1_fri import AvrEmu
 
 KEY = 0x6B21
@@ -99,8 +99,13 @@ class LegacyReceiver(unittest.TestCase):
                 with self.subTest(name=name, ar=enabled):
                     spec, data, image = build(name, enabled)
                     opts = {"anti_replay": enabled}
-                    self.assertEqual(len(image), spec["payload_size"] + (834 if enabled else 0))
-                    self.assertLessEqual(len(image), 16 * 1024)
+                    base, mask = panel_fri.restore(data, x1r_mode.SIZE)
+                    old = fri.unpack_fri(base)["payload"]
+                    self.assertEqual(len(old), spec["payload_size"] + (834 if enabled else 0))
+                    self.assertEqual(mask, enabled)
+                    self.assertLessEqual(len(old), 16 * 1024)
+                    self.assertEqual(len(image), len(old) + x1r_mode.SIZE)
+                    self.assertLessEqual(len(image), 18 * 1024)
                     self.assertTrue(all(ok for ok, _ in mod.verify(data, KEY, opts)))
                     for index in (32, -1):
                         damaged = bytearray(image)

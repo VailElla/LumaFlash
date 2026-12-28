@@ -60,7 +60,12 @@ __attribute__((used)) static void load_choices(void) {
 
 u8 *retain_pack(u8 *record, unsigned nibble) {
     ((void (*)(u8 *, unsigned))0x51ab0001u)(record, nibble);
-    if (record != (u8 *)K_RECORD || PREF->valid != VALID) return record;
+    if (record != (u8 *)K_RECORD || (PREF->valid != VALID && !LINKED)) return record;
+    if (PREF->valid != VALID) {
+        PREF->flags = 0;
+        PREF->archived = NATIVE_MASK;
+        PREF->valid = VALID;
+    }
     unsigned flags = PREF->flags & ~ALL_SHOOT;
     if (SHOOT == 1) flags = (flags | ALL_SHOOT) & ~SINGLE_PIN;
     write_choices(record, PREF->archived, clean_flags(flags));

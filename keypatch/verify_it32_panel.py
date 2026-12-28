@@ -281,7 +281,7 @@ class Panel(unittest.TestCase):
             for addr, digest, code in blocks:
                 self.assertEqual(digest, hashlib.sha256(code).hexdigest())
                 self.assertTrue(
-                    any(
+                    (addr == panel.DOCK[d] and len(code) <= 0x2B4) or any(
                         img.start <= addr and addr + len(code) <= img.end
                         for img in panel.IMAGES[d]
                     )

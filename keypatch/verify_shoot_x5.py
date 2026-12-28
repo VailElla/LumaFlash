@@ -49,10 +49,10 @@ def _cpu(base, image):
     return u
 
 
-def _run(u, pc, stop=R + 0x10000):
+def _run(u, pc, stop=R + 0x10000, *, count=10000):
     u.reg_write(UC_ARM_REG_SP, R + 0xF000)
     u.reg_write(UC_ARM_REG_LR, (R + 0x10000) | 1)
-    u.emu_start(pc | 1, stop, count=10000)
+    u.emu_start(pc | 1, stop, count=count)
     if u.reg_read(UC_ARM_REG_PC) != stop:
         raise AssertionError(f"stopped at {u.reg_read(UC_ARM_REG_PC):#x} from {pc:#x}")
 
@@ -90,6 +90,8 @@ class _Shoe:
 
         def stub(c, pc, size, ctx):
             if pc == fifo:
+                if getattr(self, "trace_radio", False):
+                    return
                 self.frames.append(bytes(c.mem_read(c.reg_read(UC_ARM_REG_R3), 4)))
                 c.reg_write(UC_ARM_REG_PC, (pc + 4) | 1)
                 return

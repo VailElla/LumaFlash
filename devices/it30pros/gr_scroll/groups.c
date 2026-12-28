@@ -439,7 +439,7 @@ static void apply_mask(u16 mask) {
 u8 *gr_pack(u8 *record, unsigned nibble) {
     CALL(GR_PACK, void, u8 *, unsigned)(record, nibble);
     if (record != (u8 *)K_RECORD) return record;
-    if (!S->init && !PREF->flags) return record;
+    if (!S->init && !PREF->flags && !LINKED) return record;
     u16 mask = (S->init ? S->mask : NATIVE_MASK) | PREF->archived;
     unsigned flags = clean_flags(PREF->flags);
     if (S->loaded) {

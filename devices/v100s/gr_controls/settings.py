@@ -50,7 +50,10 @@ class SettingsBoard(Board):
         # N and O omit a native setting. Relative order of the two
         # protocol rows, the three key rows and the Gr rows is unchanged.
         first = self.key_row
-        assert len(rows) == first + (6 if gr else 4), len(rows)
+        master = self.rd(hw.role, 1) == 3
+        assert len(rows) == first + (6 if gr else 4) + int(master), len(rows)
+        link = self.rd(hw.status + compact_preferences.LINK.slot)
+        assert (rows[first+4] == link if master else link == 0)
         assert rows[first:first+3] == [self.rd(hw.status + k) for k in (0x14, 0xC4, 0x20)]
         assert rows[first+3] == self.rd(hw.status + compact_preferences.CENTER_ROW)
         if gr:
@@ -238,3 +241,21 @@ def verify_languages(image, screens=None):
     q.tap(420, 300)
     assert not q.rd(S + 7, 1)
     print("ZH/EN/ZH, four TTL protocol buttons, failed save and localized Gr controls passed")
+
+
+def verify_mode_link(image, key, *, gr):
+    """Tap real rows and replay each packet through a second board's FIFO."""
+    from mode_touch_replay import Radio
+    from families import mode_radio
+
+    q = SettingsBoard(image, role=3, mode=1)
+    q.enter(gr)
+    tx = Radio(hw.device, image, key, u=q.u)
+    assert not tx.byte(tx.state)
+    for goal, index in enumerate((4, 0, 1)):
+        q.tap(210, q.show_row(q.key_row + index), poll=False)
+        assert q.label(q.rd(hw.status + mode_radio.ROW + 4)) == "Mode Link"
+        assert q.label(q.rd(hw.status + mode_radio.ROW + 8)) == "开"
+        tx.verify_receivers(image, goal)
+    q.tap(210, q.show_row(q.key_row + 4), poll=False)
+    assert not tx.byte(tx.state) and not tx.byte(tx.state + 1)

@@ -1320,6 +1320,7 @@ def build_ar_injection(spec: X3Spec, key: int, tx_id: int = 0) -> tuple[bytes, d
     a.lsrs_imm(1, 6, 8); a.uxtb(1, 1); a.movs(0, 0x0E); a.bl(spec.write_reg)
     a.uxtb(1, 6); a.movs(0, 0x0F); a.bl(spec.write_reg)
     a.movs(0, 0x08); a.movs(1, antireplay.CC2500_WHITE_DATA_BIT); a.bl(spec.write_reg)
+    a.movs(0, 0x13); a.movs(1, 0x42); a.bl(spec.write_reg)  # MDMCFG1
     a.movs(0, 0x06); a.movs(1, antireplay.SECURE_PKTLEN); a.bl(spec.write_reg)
     a.movs(0, 0x33); a.bl(spec.write_cmd)                  # SCAL
     a.movw(0, 700); a.bl(spec.delay)
@@ -1341,6 +1342,7 @@ def build_ar_injection(spec: X3Spec, key: int, tx_id: int = 0) -> tuple[bytes, d
     # 发射完毕在临界区内立刻恢复原版 CC2500 寄存器（WHITE_DATA=0 / PKTLEN=4 / 原版频点 / 原版 SYNC / SCAL），
     # 随后释放 PRIMASK 再等待 700us 校准完成，降低最坏情况热靴快门中断延迟 700us
     a.movs(0, 0x08); a.movs(1, 0x00); a.bl(spec.write_reg)
+    a.movs(0, 0x13); a.movs(1, 0x22); a.bl(spec.write_reg)  # MDMCFG1
     a.movs(0, 0x06); a.movs(1, 4); a.bl(spec.write_reg)
     a.ldr_sp(6, 24)
     a.lsrs_imm(1, 6, 16); a.uxtb(1, 1); a.movs(0, 0x0D); a.bl(spec.write_reg)
@@ -1621,6 +1623,8 @@ def build_core_injection(spec: X3Spec, key: int,
         "prop_keymode": a.labels["prop_keymode"],
         "tramp_short": a.labels["tramp_short"],
         "tramp_prop": a.labels["tramp_prop"],
+        "hlp_sync_priv": a.labels["hlp_sync_priv"],
+        "hlp_sync_ord": a.labels["hlp_sync_ord"],
         "whitelist_cmds": tuple(cmds),
         "size": len(code),
     }
@@ -1736,6 +1740,8 @@ def build_btn_injection(spec: X3Spec, key: int,
     a.strh(5, 6, 0)                   # 恢复原 TX_BUF[0..1]
     a.bl("hlp_sync_ord")
     a.label("toggle_done")
+    from .mode_x3 import EVENT
+    a.emit(EVENT)
     a.pop(0x70, pc=True)
 
     _emit_sync_helpers(a, spec, key)
@@ -1890,11 +1896,14 @@ def build_ui_injection(spec: X3Spec, key: int,
     a.str(6, 1, 8)                    # extra+8  = pill_key_badge
     a.str(0, 1, 12)                   # extra+12 = lbl_key_badge
 
-    # 2c) 底部信息条 (14, 366, 340, 54, r=16, bg=#111113, bdr=1px #222226)
+    # 2c) 底部联动开关，对应原信息条 (14, 366, 340, 54, r=16, bg=#111113, bdr=1px #222226)
     a.movw(0, 340); a.str_sp(0, 0); a.movs(0, 54); a.str_sp(0, 4)
     a.mov(0, 4); a.movs(1, 1); a.movs(2, 14); a.movw(3, 366)
-    a.bl(spec.obj_rect_fn); a.str_sp(0, 12)
-    a.movs(1, 2); a.bl(spec.lv_obj_clear_flag)
+    a.bl(spec.obj_card_fn); a.str_sp(0, 12)
+    _emit_addr(a, 1, KEY_UI_EXTRA_RAM)
+    a.str(0, 1, 20)
+    a.addr_label(1, "key_page_cb", add=1)
+    a.movs(2, 0); a.movs(3, 0); a.bl(spec.lv_obj_add_event_cb)
     a.ldr_sp(0, 12); a.movs(1, 16); a.movs(2, 0); a.bl(spec.lv_obj_set_radius)
     a.movs(0, 0x11); a.movs(1, 0x11); a.movs(2, 0x13); a.bl(spec.lv_color_rgb); a.mov(6, 0)
     a.movs(0, 0x22); a.movs(1, 0x22); a.movs(2, 0x26); a.bl(spec.lv_color_rgb); a.mov(2, 0)
@@ -1903,6 +1912,9 @@ def build_ui_injection(spec: X3Spec, key: int,
     _emit_addr(a, 0, spec.font_16_addr or spec.font_en_addr); a.str_sp(0, 0)
     a.addr_label(0, "s_key_info"); a.str_sp(0, 8)
     a.ldr_sp(0, 12); a.movs(1, 9); a.movs(2, 0); a.movs(3, 0); a.bl(spec.lbl_create_fn)
+
+    _emit_addr(a, 1, KEY_UI_EXTRA_RAM)
+    a.str(0, 1, 24)
 
     # 2d) 交互控件循环（Back / Title / KEY ON / KEY OFF / [Anti-Replay]）
     a.movs(6, 0)
@@ -2115,6 +2127,18 @@ def build_ui_injection(spec: X3Spec, key: int,
         a.label("rk_ar_txt")
         a.bl(spec.lv_label_set_text)
     a.label("rk_done")
+    a.ldr(0, 6, 24)
+    a.cmp_imm(0, 0); a.beq("no_link_label")
+    _emit_addr(a, 2, spec.save_shadow_ram+0x55)
+    a.ldrb(2, 2)
+    a.movs(3, 254); a.ands(2, 3)
+    a.cmp_imm(2, 0xB4); a.beq("linked")
+    a.addr_label(1, "s_key_info"); a.b_w("set_link_label")
+    a.label("linked")
+    a.addr_label(1, "s_key_link")
+    a.label("set_link_label")
+    a.bl(spec.lv_label_set_text)
+    a.label("no_link_label")
     a.add_sp(24)
     a.pop(0xF8, pc=True)
 
@@ -2130,6 +2154,23 @@ def build_ui_injection(spec: X3Spec, key: int,
     a.cmp_imm(4, 0); a.beq_far("kcb_ret")
     _emit_addr(a, 5, spec.key_ui_state_ram)
 
+    from .mode_x3 import EVENT
+    _emit_addr(a, 1, KEY_UI_EXTRA_RAM)
+    a.ldr(0, 1, 20)
+    a.cmp_reg(4, 0); a.bne("kcb_back")
+    _emit_addr(a, 1, spec.save_shadow_ram+0x55)
+    a.ldrb(0, 1)
+    a.mov(2, 0); a.movs(3, 254); a.ands(2, 3)
+    a.movs(3, 1); a.ands(0, 3)
+    a.cmp_imm(2, 0xb4); a.beq("kcb_link_store")
+    a.movs(2, 0xb4); a.orrs(0, 2)
+    a.label("kcb_link_store")
+    a.strb_imm(0, 1, 0)
+    a.emit(EVENT)
+    a.bl("hlp_refresh_key_ui")
+    a.bl(spec.save_wrap)
+    a.b_w("kcb_ret")
+    a.label("kcb_back")
     # < 返回设置页
     a.ldr(0, 5, 0)
     a.cmp_reg(4, 0); a.bne("kcb_chk_on")
@@ -2162,6 +2203,10 @@ def build_ui_injection(spec: X3Spec, key: int,
         a.movs(2, 1)
         a.eors(0, 2)
         a.strb_imm(0, 1, 0)
+        _emit_addr(a, 1, key_ram)
+        a.ldrb(0, 1); a.cmp_imm(0, 1); a.bne("kcb_preference")
+        a.emit(EVENT)
+        a.label("kcb_preference")
         a.bl("hlp_refresh_key_ui")
         a.bl(spec.save_wrap)
         a.b_w("kcb_ret")
@@ -2170,6 +2215,7 @@ def build_ui_injection(spec: X3Spec, key: int,
     _emit_addr(a, 1, key_ram)
     a.ldrb(7, 1, 0)                   # r7 = old_val
     a.strb_imm(6, 1, 0)               # *key_ram = new_val
+    a.emit(EVENT)
     a.bl("hlp_refresh_key_ui")
     a.cmp_imm(6, 0); a.beq("kcb_off")
 
@@ -2223,7 +2269,8 @@ def build_ui_injection(spec: X3Spec, key: int,
     a.cstr("s_key_sec_cap", "PRIVATE KEY")
     a.cstr("s_badge_on", "ON")
     a.cstr("s_badge_off", "OFF")
-    a.cstr("s_key_info", "KEY 0x%04X  |  CH+ID" % key)
+    a.cstr("s_key_info", "KEY %04X  |  Mode Link OFF" % key)
+    a.cstr("s_key_link", "KEY %04X  |  Mode Link ON" % key)
     if use_ar:
         a.cstr("s_ar_off_cn", AR_STR_OFF_CN)
         a.cstr("s_ar_on_cn", AR_STR_ON_CN)
@@ -5839,7 +5886,7 @@ def verify_touch_ui_suite(spec: X3Spec, orig: bytes, patched: bytes, key: int,
     inact_565 = ((0x22 >> 3) << 11) | ((0x22 >> 2) << 5) | (0x26 >> 3)
     off_act_565 = ((0x2D >> 3) << 11) | ((0x2D >> 2) << 5) | (0x33 >> 3)
     ar_off_565 = ((0x16 >> 3) << 11) | ((0x16 >> 2) << 5) | (0x18 >> 3)
-    want_cards = 5 if use_ar else 4
+    want_cards = 6 if use_ar else 5
     lang_ok = True
     for lang, want_title in ((0, KEY_STR_TILE_CN), (1, KEY_STR_TILE_EN)):
         uc_l, st_l = _uc_led_env(spec, patched, key_on=0, ident=5, flag_ram=key_ram, lang=lang)
@@ -5861,7 +5908,9 @@ def verify_touch_ui_suite(spec: X3Spec, orig: bytes, patched: bytes, key: int,
             ar_card_ok = (b_ar != 0 and l_ar != 0
                           and st_l["bg_colors"].get(b_ar) == ar_off_565
                           and st_l["lbl_texts"].get(l_ar) == want_ar)
-        if not (len(st_l["cards"]) == want_cards and len(st_l["rects"]) >= 4
+        link_label = int.from_bytes(uc_l.mem_read(KEY_UI_EXTRA_RAM + 24, 4), "little")
+        if not (len(st_l["cards"]) == want_cards and len(st_l["rects"]) >= 3
+                and st_l["lbl_texts"].get(link_label, "").endswith("Mode Link OFF")
                 and want_title in lbls_l and KEY_STR_OPT_ON in lbls_l and KEY_STR_OPT_OFF in lbls_l
                 and st_l["bg_colors"].get(b_on) == inact_565
                 and st_l["bg_colors"].get(b_off) == off_act_565
@@ -8677,6 +8726,7 @@ def verify_ar_suite(spec: X3Spec, patched: bytes, key: int,
         if not (pre_regs.get(4) == (priv >> 8) and pre_regs.get(5) == (priv & 0xFF)
                 and pre_regs.get(0x0D) == sf2 and pre_regs.get(0x0E) == sf1 and pre_regs.get(0x0F) == sf0
                 and pre_regs.get(0x08) == antireplay.CC2500_WHITE_DATA_BIT
+                and pre_regs.get(0x13) == 0x42 and post_regs.get(0x13) == 0x22
                 and pre_regs.get(0x06) == antireplay.SECURE_PKTLEN
                 and post_regs.get(0x08) == 0x00 and post_regs.get(0x06) == 4
                 and post_regs.get(0x0D) == f2 and post_regs.get(0x0E) == f1 and post_regs.get(0x0F) == f0

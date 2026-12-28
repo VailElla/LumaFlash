@@ -9,6 +9,7 @@
   const chosen = () => studio?.nodes.find(n => n.node_id === focus);
   const values = arr => arr.map(v => [v,v]);
   const actions = {
+    set_mode_link:"模式联动", set_pairing_mode:"配对模式",
     test_fire:"试闪", test_flash:"单灯试闪", shutter_fire:"模拟快门", hss_fire:"高速同步", preflash:"预闪",
     multi_fire:"频闪", toggle_key:"切换 KEY", touch_key_mode:"触屏 KEY", long_press_wheel:"长按拨轮",
     toggle_anti_replay:"切换抗重放", advance_ar_counter:"推进计数器", clear_atk_alarm:"清除告警",
@@ -21,6 +22,10 @@
     led_control:"常亮灯控制", set_tx_id:"机位编号", set_anti_replay:"抗重放设置", all_power_step:"全组步进",
     receive_preparation:"接收准备", send_raw:"虚拟原始帧", usb_report:"虚拟 USB 报文"
   };
+
+  const pairing = n => n.anti_replay_active ? "AR" : n.key_enabled ? "KEY" : "OFF";
+  const modeEdit = action => ["set_mode_link","set_pairing_mode","toggle_key","touch_key_mode",
+    "long_press_wheel","toggle_anti_replay","set_anti_replay"].includes(action);
 
   function json(data) { return el("pre","",JSON.stringify(data,null,2)); }
   function number(value,min,max) {
@@ -43,18 +48,19 @@
     const [scene,frames] = await Promise.all([api(path + "studio"),api(path + "rf/log?limit=200")]);
     if (ticket !== generation || state.room !== "sim") return;
     studio = scene;
-    log = frames.frames;
+    log = frames.frames.filter(frame => !frame.burst_tag?.startsWith("mode_link_"));
     if (!chosen()) focus = studio.nodes[0]?.node_id || "";
     render();
   }
 
   async function change(url, body, message) {
     const previous = new Map(studio.nodes.map(n => [n.node_id,n.flash_count]));
-    const reply = await locked(message,() => api(path + url,body));
+    const reply = modeEdit(body.action) ? await api(path + url,body) : await locked(message,() => api(path + url,body));
     if (reply.node?.node_id) focus = reply.node.node_id;
-    last = reply.action_result || reply.mcu || reply.screen || null;
+    last = modeEdit(body.action) ? null : reply.action_result || reply.mcu || reply.screen || null;
     if (reply.cmd) last = {...reply, node:undefined};
     await reload();
+    if (modeEdit(body.action)) return reply;
     const direct = body.action === "test_flash";
     if ((reply.frames?.length || direct) && state.room === "sim") {
       const hits = new Set((reply.frames || []).flatMap(f => f.deliveries || [])
@@ -141,9 +147,9 @@
     add("sync_mode","同步方式",select(values(["FRONT","REAR","HSS"]),node.sync_mode));
     if (node.shoot_modes?.length) add("shoot_mode","拍摄设置",select(values(node.shoot_modes),node.shoot_mode));
     add("key","配对 KEY",input("text",node.key_hex));
-    add("tx_id","机位编号",number(node.tx_id,0,3));
+    if (node.supported_actions.includes("set_tx_id")) add("tx_id","机位编号",number(node.tx_id,0,3));
     const toggles = el("div","wrap");
-    for (const [key,title] of Object.entries({key_enabled:"配对",anti_replay:"抗重放",beeper:"蜂鸣",modeling_lamp:"造型灯",muted:"静默"})) {
+    for (const [key,title] of Object.entries({beeper:"蜂鸣",modeling_lamp:"造型灯",muted:"静默"})) {
       if (typeof node[key] === "boolean") toggles.append(checkbox(title,node[key],value => { updated[key] = value; }));
     }
     const extra = el("textarea"); extra.rows = 4; extra.placeholder = '{"zoom_mm": 50}';
@@ -178,6 +184,7 @@
     const params = el("textarea");
     params.rows = 5;
     const defaults = {
+      set_mode_link:{enabled:!node.mode_link}, set_pairing_mode:{mode:pairing(node)},
       set_group_power:{group:"A",power:"1/16"}, set_group_mode:{group:"A",mode:"M"},
       set_group_ev:{group:"A",ev:0}, set_tx_id:{tx_id:0}, set_zoom:{zoom:50},
       set_power:{power:"1/16"}, set_sync_mode:{sync_mode:"FRONT"},set_multi_params:{times:3,hz:5}
@@ -311,11 +318,24 @@
       return body;
     }
     const fields = [["频道","CH " + node.channel],["无线 ID",node.rf_id],["分组",node.group],["功率",node.power],
-      ["配对",node.key_enabled ? "开启" : "关闭"],["模式",node.mode],["试闪",node.flash_count],["接收",node.rx_count]];
+      ["配对",pairing(node)],["模式",node.mode],["试闪",node.flash_count],["接收",node.rx_count]];
     const metrics = el("div","metrics",...fields.map(([name,value]) => el("div","",hint(name),el("strong","mono",String(value ?? "—")))));
     const quick = el("div","wrap");
+    if (node.supported_actions.includes("set_mode_link")) {
+      quick.append(checkbox("模式联动",node.mode_link,enabled =>
+        attempt(() => operate(node,"action",{action:"set_mode_link",params:{enabled}}))));
+    }
+    if (node.supported_actions.includes("set_pairing_mode")) {
+      const modes = node.supported_actions.includes("set_anti_replay") ? ["OFF","KEY","AR"] : ["OFF","KEY"];
+      for (const mode of modes) {
+        const choose = button(mode,() => operate(node,"action",{action:"set_pairing_mode",params:{mode}}),
+          mode === pairing(node) ? "primary small" : "small");
+        choose.setAttribute("aria-pressed",String(mode === pairing(node)));
+        quick.append(choose);
+      }
+    }
     const order = ["shutter_fire","preflash","hss_fire","multi_fire","toggle_key","touch_key_mode",
-      "power_down","power_up","toggle_modeling","toggle_beeper","toggle_anti_replay","tcm_convert","sync_all_groups"];
+      "power_down","power_up","toggle_modeling","toggle_beeper","tcm_convert","sync_all_groups"];
     for (const action of order) {
       if (!node.supported_actions.includes(action)) continue;
       quick.append(button(actions[action],() => operate(node,"action",{action,params:{}}),
@@ -381,7 +401,7 @@
       b.setAttribute("aria-pressed", String(focus === node.node_id));
       b.append(Luma.instrument(device?.family || node.model,device?.category),
         el("span","",el("b","",node.label),el("small","",["CH " + node.channel, "ID " + node.rf_id, node.group,
-          "KEY " + (node.key_enabled ? "ON" : "OFF")].join(" · "))),
+          pairing(node)].join(" · "))),
         stamp(!node.powered ? "已关机" : node.radio_mode === "tx" ? "发射 " + node.tx_count :
           state.models.get(node.device_id)?.relay ? "收信 " + node.flash_count : "闪光 " + node.flash_count));
       nodes.append(b);

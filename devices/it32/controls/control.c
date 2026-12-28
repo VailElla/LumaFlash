@@ -74,7 +74,7 @@ __attribute__((naked)) void it_reset(void) {
 #if R_MODEL
     "ldr r1,=0x2001ff59\n movs r0,#0\n strb r0,[r1]\n ldr r0,=0x2001fd80\n"
 #endif
-    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
+    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n ldr r0,=0x2001fee0\n str r1,[r0]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
 
 int it_target(int x,int y) {
@@ -109,7 +109,10 @@ void it_choose(unsigned i) {
     if (i==5) LOW=low()?OFF_LOW:ON_LOW;
     else if (i==7) x5_toggle();
 #if R_MODEL
-    else if (i==8) AR_PREF=!AR_PREF;
+    else if (i==8) {
+        AR_PREF=!AR_PREF;
+        if (B(0x20001570u+B(0x200000d0u))) FN(LINK_EDIT,void,void)();
+    }
 #endif
     else OD=boost()?OFF_OD:ON_OD;
     SCENE_ERROR=0;
@@ -141,7 +144,7 @@ void it_header(void *ctx) {
 #if R_MODEL
     if (AR_BUILD) {
         char ar[]="AR-";
-        if (AR_PREF) ar[2]='0'+(AR_SLOT&3);
+        if (AR_ACTIVE) ar[2]='0'+(AR_SLOT&3);
         label(ctx,143,201,low()?"LOW+":"LOW-",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
         label(ctx,204,254,AR_ACTIVE&&AR_ALERT?"ATK":ar,FOCUS==8?0xfea0:AR_ACTIVE?0x57d0:0xce59);
         label(ctx,257,318,boost()?"OD+":"OD-",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);

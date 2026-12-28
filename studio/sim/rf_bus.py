@@ -29,6 +29,8 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 import antireplay  # noqa: E402
 import exposure  # noqa: E402
+import mode_link  # noqa: E402
+from .mode_control import CARRIERS
 
 
 class _ReplayAttackerProxy:
@@ -93,6 +95,11 @@ class VirtualRFBus:
             and callable(getattr(tx_node, "is_anti_replay_active", None))
             and bool(tx_node.is_anti_replay_active())
         )
+        # A mode command has three physical transmissions. The ordinary
+        # shot path can never opt out of AR through a tag alone.
+        linking = not is_replay_attack and burst_tag in CARRIERS and mode_link.fragment(raw_payload)
+        if linking:
+            ar_active_tx = burst_tag == CARRIERS[mode_link.AR]
 
         ar_ctr: int | None = None
         ar_tx_id: int | None = None
@@ -132,7 +139,7 @@ class VirtualRFBus:
             pktlen = antireplay.SECURE_PKTLEN
             white_data = True
             airtime_us = antireplay.AIRTIME_250K_12B_4PRE_US
-            freq_offset_khz = int(tx_node.freq_offset_khz())
+            freq_offset_khz = int(tx_node._ar_offset * 200 if linking else tx_node.freq_offset_khz())
             ar_ctr = int(ctr_val)
             ar_tx_id = int(getattr(tx_node, "tx_id", 0)) & 0x03
             ar_epoch = int(getattr(tx_node, "ar_epoch", 1))
@@ -231,7 +238,7 @@ class VirtualRFBus:
             }
 
             off = not getattr(rx, "powered", True)
-            if off or rx.muted or rx.kind == "trigger":
+            if off or rx.muted or rx.kind == "trigger" or getattr(rx, "standby", False):
                 c_muted += 1
                 reason = "模拟设备已关机" if off else "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)"
                 deliveries.append({

@@ -12,8 +12,8 @@ from lvgl import FOCUS, MASK, TX_SCREEN, check
 PAGE, CURRENT, CAPTION, CONTAINER = hw.scene, hw.menu_id, hw.title, hw.menu_cont
 LANG, OPT, OPT_RAM, TCM, HIDDEN = hw.language, hw.optical_setting, hw.optical, hw.other_setting, 0x2001FF59
 FLAGS, DIRTY = 0x2001FF94, hw.dirty
-KEY_TILE, OPT_TILE, SHOOT, PIN, LAMP, TX, RX, LOW, OD = range(hw.tiles, hw.tiles + 9)
-IDS = (0, SHOOT, PIN, LAMP, TX, RX, LOW, OD, 1, 2, KEY_TILE, OPT_TILE, *range(3, hw.tiles))
+KEY_TILE, OPT_TILE, SHOOT, PIN, LAMP, TX, RX, LOW, OD, LINK = range(hw.tiles, hw.tiles + 10)
+IDS = (0, SHOOT, PIN, LAMP, TX, RX, LOW, OD, 1, 2, KEY_TILE, LINK, OPT_TILE, *range(3, hw.tiles))
 CN = (
     ("拍摄模式 · 单拍", "拍摄模式 · 群拍"),
     ("单触点 · 关", "单触点 · 开"),
@@ -22,6 +22,7 @@ CN = (
     (f"{ttl.RX_CN} · {ttl.AUTO_CN}", f"{ttl.RX_CN} · {ttl.STANDARD_ONLY_CN}"),
     ("低功率扩展 · 关", "低功率扩展 · 开"),
     ("超频 · 关", "超频 · 开"),
+    ("Mode Link OFF", "Mode Link ON"),
 )
 EN = (
     ("Shoot: One-Shoot", "Shoot: All-Shoot"),
@@ -31,10 +32,14 @@ EN = (
     (f"{ttl.RX_EN}: {ttl.AUTO_EN}", f"{ttl.RX_EN}: {ttl.STANDARD_ONLY_EN}"),
     ("Low power: OFF", "Low power: ON"),
     ("Overdrive: OFF", "Overdrive: ON"),
+    ("Mode Link OFF", "Mode Link ON"),
 )
 
 
 class Menu(Controller):
+    # The optional lamp strip raises the space required above the carousel.
+    tile_top = 40
+
     def byte(self, addr, value=None):
         if value is not None:
             self.u.mem_write(addr, bytes([value]))
@@ -78,15 +83,17 @@ class Menu(Controller):
         obj = self.tile(idx)
         check(self.rd(CURRENT, 1) == self.rd(PAGE + 5, 1) == idx, f"Tile {idx} logical focus")
         check(self.call(hw.focused, self.rd(FOCUS)) == obj, f"Tile {idx} encoder focus")
-        check(self.rect(obj) == (128, 40, 191, 103), f"Tile {idx} position: {self.rect(obj)}")
-        check(self.hit(160, 72) == obj, f"Tile {idx} touch hit")
+        top = self.tile_top
+        check(self.rect(obj) == (128, top, 191, top + 63), f"Tile {idx} position: {self.rect(obj)}")
+        check(self.hit(160, top + 32) == obj, f"Tile {idx} touch hit")
         x, y, end, bottom = self.rect(self.rd(CAPTION))
-        check(0 <= x < end < 320 and 103 < y < bottom < 172, "Title clipped: " + self.caption())
+        check(0 <= x < end < 320 and top + 63 < y < bottom < 172, "Title clipped: " + self.caption())
 
     def check_order(self, show_optical, direct=True, low=True, overdrive=True, standalone=True):
         check(self.call(hw.count, self.rd(CONTAINER)) == len(IDS) + 1, "Wrong carousel length")
         order = [i for i in IDS if (i != hw.optical_id or show_optical) and (i != TX or direct)
-                 and (i != LOW or low) and (i != OD or overdrive) and (i != LAMP or standalone)]
+                 and (i != LOW or low) and (i != OD or overdrive) and (i != LAMP or standalone)
+                 and (i != LINK or self.byte(hw.role) == 3)]
         for i in IDS:
             o = self.tile(i)
             check(bool(self.byte(o + 0x1C) & 1) == (i not in order), f"Hidden tile {i}")
@@ -100,7 +107,7 @@ class Menu(Controller):
         self.centered(idx)
 
     def menu_press(self, x=160):
-        self.press(x, 70)
+        self.press(x, self.tile_top + 30)
         self.settle()
         self.settle()
 

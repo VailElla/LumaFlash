@@ -87,7 +87,9 @@ static void note(unsigned message) {
     S->expires = TICKS + 1500;
 }
 static unsigned low(void) { return P->limit > 90 && LOW == ON_LOW; }
-static unsigned boost(void) { return P->boost && OVER == ON_OVER; }
+static unsigned linked(void) { return OVER==0x77 || OVER==0x88; }
+static unsigned has_link(void) { return W(0x081cf83cu)==0x4b4e494cu; }
+static unsigned boost(void) { return P->boost && (OVER == ON_OVER || OVER==0x77); }
 static unsigned linear(void) { return P->protocol && B(P->protocol) == 1; }
 static unsigned cap(void) {
     unsigned limit = P->limit;
@@ -132,15 +134,16 @@ void panel_reconcile(void) {
 }
 static void save_choices(void) {
     if (LOW != ON_LOW) LOW = OFF_LOW;
-    if (OVER != ON_OVER) OVER = OFF_OVER;
+    if (OVER!=ON_OVER && !linked()) OVER=OFF_OVER;
     SAVE = 1;
 }
 void panel_boot(void) {
     FN(P->unpack, void, void)();
     initialize();
     B(0x201831a0u) = 0;
+    clear((volatile void *)0x20183500u,32);
     if (LOW != ON_LOW) LOW = OFF_LOW;
-    if (OVER != ON_OVER) OVER = OFF_OVER;
+    if (OVER!=ON_OVER && !linked()) OVER=OFF_OVER;
     guard_all(0);
     *UPDATES = 0;
 }
@@ -148,6 +151,7 @@ void panel_reset(void) {
     FN(P->factory, void, void)();
     initialize();
     B(0x201831a0u) = 0;
+    clear((volatile void *)0x20183500u,32);
     LOW = OFF_LOW;
     OVER = OFF_OVER;
     B(P->saved_flags-1) = 0;
@@ -155,11 +159,17 @@ void panel_reset(void) {
     save_choices();
 }
 void panel_toggle(unsigned button) {
+    if (button==3 && has_link()) {
+        OVER=(OVER==ON_OVER || OVER==0x77 ? ON_OVER : OFF_OVER) ^ (linked()?0:0x3c);
+        SAVE=1;
+        FN(0x081cf800u,void,void)();
+        return;
+    }
     start();
     if ((button == 1 && P->limit > 90) || (button == 2 && P->boost)) {
         unsigned irq = enter();
         if (button == 1) LOW = low() ? OFF_LOW : ON_LOW;
-        else OVER = boost() ? OFF_OVER : ON_OVER;
+        else OVER = (boost() ? OFF_OVER : ON_OVER) ^ (linked()?0x3c:0);
         reset_measurements();
         guard_all(0);
         save_choices();

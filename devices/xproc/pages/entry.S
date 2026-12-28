@@ -51,7 +51,7 @@ dispatch:
     movs r3,#72
     ldrb r3,[r0,r3]
     cmp r2,r3
-    blo previous
+    blo invoke
     cmp r1,#3
     bne invoke
     movs r4,#0

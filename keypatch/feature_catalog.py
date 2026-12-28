@@ -243,7 +243,7 @@ UI_OVERRIDES = {
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
     **dict.fromkeys({"it32", "it32_wz"}, ("touch_ui", "anti_replay")),
 }
-KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "overdrive_11": "key_menu14"}}
+KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "overdrive_11": "key_menu14", "anti_replay": "key_menu14"}}
 LOW_BASE_FIELDS = {
     **dict.fromkeys(("ad100", "ad200_v1"),
                     ("unlock_512", "unlock_1024", "overdrive_11", "ui_redesign", "anti_replay")),
@@ -324,10 +324,6 @@ def panel_base_options(did: str, options: dict) -> dict:
     return base
 
 
-AR_LIMITS = {
-    "ad100proii": ("alias", "AR 档与 ON 等效，无独立抗重放开关"),
-}
-
 # When UI or radio options are absent the default DEVICE.usage text can
 # describe a control that was not compiled. These routes remain available.
 KEY_ROUTES = {
@@ -346,6 +342,17 @@ KEY_ROUTES = {
     "luxmaster": "设置第 3 页 KEY",
     "x1tc": "C.Fn-11", "x1tn": "C.Fn-12", "x1ts": "C.Fn-12", "x1tf": "C.Fn-13", "x1to": "C.Fn-11",
 }
+MODE_LINK_ROUTES = {
+    **dict.fromkeys(X3, "KEY 页底部 Mode Link"),
+    **dict.fromkeys(X3_PRO, "STEP 页中间 LINK"),
+    **dict.fromkeys(X2T | XPRO_II, "C.Fn / MODE LINK"),
+    **dict.fromkeys(XPRO | DOT | AVR | {"v860iin_g3"}, "C.Fn / LINK"),
+    **dict.fromkeys(COMPACT | {"x1tf", "x1to"}, "C.Fn / Ln"),
+    **dict.fromkeys(NUMERIC_X1T, "Fn 电量监视下一项"),
+    **dict.fromkeys(IT30 | V100 | V480, "设置 / Mode Link"),
+    **dict.fromkeys(X5, "TTL 页 / TX Link"),
+}
+
 ALARM_INDICATORS = (PRO_II | DOT | AVR | V480 | V100 | IT30 |
                     _ids("it32 it32r it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
 
@@ -363,17 +370,18 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     controls = caps["controls"]
     usage = info.get("usage") or {}
     adapter, path = PREFERENCE.get(did, (None, None))
-    ar, limitation = AR_LIMITS.get(did, ("full", ""))
     legacy = id_switch(did, opt)
     key = controls["A12"]["state"] in ("built_in", "enabled")
     selectable = controls.get("A13", {}).get("state") == "enabled"
     modes = ["ordinary", "paired"] if key else ["ordinary"]
     if selectable:
-        modes.append(ar)
+        modes.append("full")
     entry = usage.get("toggle") if key else None
     indicator = usage.get("indicator") if key and not legacy else None
     if legacy:
         entry = "无线 ID 99 启用配对，切回普通 ID 退出"
+    elif key and did in X3_PRO and opt.get("touch_ui", True) and not selectable:
+        entry = "在独立 KEY Mode 页用触摸或旋钮切换普通无线和配对模式"
     elif key and (opt.get("touch_ui") is False or opt.get("anti_replay") is False):
         entry = KEY_ROUTES.get(did, "C.Fn 中的 KEY 项") + "切换普通无线和配对模式"
         indicator = None
@@ -383,13 +391,21 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     roles = (["TX"] if did in TRIGGERS else
              ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
              ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
+    sender = key and not legacy and "TX" in roles
+    link_entry = MODE_LINK_ROUTES[did] if sender else None
+    if sender and did in X3 and opt.get("touch_ui") is False:
+        link_entry = "分组设置 / Link"
     return {
         "roles": roles,
         "pairing": "id99" if legacy else "key" if key else "unavailable",
-        "long_press": did in X3 | X3_PRO and not legacy,
-        "key_beep": (did == "x3c" or did in X3_PRO) and not legacy,
+        # The dedicated Pro page retains the factory PA6 power action.
+        "long_press": key and not legacy and (did in X3 or
+                                               did in X3_PRO and opt.get("touch_ui") is False),
+        "key_beep": did in X3 | X3_PRO and not legacy,
+        "mode_link_tx": sender, "mode_link_entry": link_entry,
+        "mode_link_rx": key and "RX" in roles,
         "touch_key": key and did in TOUCH and not legacy and opt.get("touch_ui", True),
-        "ar": ar, "ar_selectable": selectable, "ar_limit": limitation,
+        "ar": "full", "ar_selectable": selectable, "ar_limit": "",
         "tx_slot": controls.get("B02", {}).get("state") == "enabled",
         "preference_adapter": adapter, "preference_path": path,
         "panel": caps["panel"], "touch_hardware": caps["touch"],
@@ -475,9 +491,6 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
     for opt in opts:
         key = opt["id"]
         description = display(opt.get("description") or opt.get("desc") or opt.get("help") or "")
-        if reviewed and key == "anti_replay" and did in AR_LIMITS:
-            opt["label"] = "抗重放（受限）"
-            description = AR_LIMITS[did][1]
         if key in ("native_ttl", "canon_ttl"):
             if tx and did in _RX_SWITCH:
                 opt["label"] = SHARED_TTL_LABEL
@@ -536,9 +549,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if did in ALL:
         add("A12", "KEY ON/OFF", ("key_menu14",) if did == "ad100proii" else ())
         if "anti_replay" in opt:
-            add("A13", "抗重放", ("anti_replay",))
-            if did in AR_LIMITS:
-                features["A13"]["limitation"] = AR_LIMITS[did][1]
+            deps = ("anti_replay", "key_menu14") if did == "ad100proii" else ("anti_replay",)
+            add("A13", "抗重放", deps)
 
     if did in SHOOT:
         add("B01", "单拍和群拍")

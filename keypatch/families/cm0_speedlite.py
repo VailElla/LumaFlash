@@ -2478,8 +2478,7 @@ def _build_p2_ar_cave(
         a.ldr_lit(6, "p2_idx")
     elif ext["orig_cnt"] == 11:
         a.emit16(0x2461, 0x2520, 0x265A, 0x272A)
-    a.ldr_lit(0, "p2_after")
-    a.emit16(0x4700)
+    a.b(ar["after_lcd"])  # Local continuation, no literal pool entry needed.
 
     # 2) ar_sync_phy(r0=sync16, r1=key_mode): 写 SYNC1/0 + PKTCTRL0 + PKTLEN + 刷新频偏
     a.label("ar_sync_phy")
@@ -2488,17 +2487,20 @@ def _build_p2_ar_cave(
     a.bl(wreg)
     a.emit16(0xB2E1, 0x2005)
     a.bl(wreg)
-    a.emit16(0x2400, 0x2104, 0x2D02)
+    a.emit16(0x2400, 0x2D02)
     a.bcc(1, "sp_clr")
-    a.emit16(0x2440, 0x210C)
+    a.emit16(0x2440)
     a.b("sp_wr")
     a.label("sp_clr")
     a.ldr_lit(0, "p2_buf12")
     a.emit16(0x7504)                 # strb r4(=0), [buf12, #20] (_AR_ATK_FLAG = 0, 省 4 B!)
     a.label("sp_wr")
-    a.emit16(0xB402, 0x4621, 0x2008)
+    a.emit16(0x4621, 0x2008)
     a.bl(wreg)
-    a.emit16(0xBC02, 0x2006)
+    a.emit16(0x08E1, 0x3104, 0x2006)  # PKTLEN = 4 + (PKTCTRL0 >> 3)
+    a.bl(wreg)
+    # MDMCFG1 = 0x22 + (PKTCTRL0 >> 1), four or eight preamble bytes.
+    a.emit16(0x0861, 0x3122, 0x2013)
     a.bl(wreg)
     a.ldr_lit(0, "p2_sb")
     a.emit16(0x7940)
@@ -2562,8 +2564,6 @@ def _build_p2_ar_cave(
     a.u32(hdr_lbl["tbl_ext_off"])
     a.label("p2_buf12")
     a.u32(_AR_BUF12)
-    a.label("p2_after")
-    a.u32(ar["after_lcd"] | 1)
     a.label("p2_str")
     # 紧贴拼接: LIGHT(11B) + 12sec(11B) [+22] + LCD(7B) [+29] + lcd_tbl(14B) = 43 B 零填充!
     a.bytes_data(
@@ -3717,7 +3717,8 @@ def apply_spec(
 
     from . import speedlite_pages
     extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"],
-                                       norm_opts["unlock_1024"], norm_opts["led_flash_mode"])
+                                       norm_opts["unlock_1024"], norm_opts["led_flash_mode"], key,
+                                       norm_opts["anti_replay"], int(norm_opts["tx_id"]))
     buf = bytearray(data)
     written: set[int] = set()
     log: list[dict] = []
@@ -4021,6 +4022,7 @@ def _check_sync_patched(
             wregs.get(4) == hi
             and wregs.get(5) == lo
             and wregs.get(8) == want_w8
+            and wregs.get(0x13) == (0x42 if ar_mode else 0x22)
             and wregs.get(6) == want_w6
             and ("cmd", 0x33, None) in calls
         )
@@ -4304,7 +4306,8 @@ def verify_dotmatrix_and_extended(
         hw_bne = struct.unpack_from("<H", patched, _off(ext["rx_a9"] + 14))[0]
         miss_pc = ext["rx_a9"] + 14 + 4 + ((hw_bne & 0xFF) << 1)
         uc.hook_add(UC_HOOK_CODE, lambda u, a, _s, _d: u.emu_stop() if a in (match_pc, miss_pc) else None)
-        uc.emu_start(ext["rx_a9"] | 1, 0, count=40)
+        # The reserved property check precedes group routing (4 or 6 Thumb instructions).
+        uc.emu_start(ext["rx_a9"] | 1, 0, count=46)
         return uc.reg_read(UC_ARM_REG_PC) == match_pc
 
     rxa9_16_ok = all([

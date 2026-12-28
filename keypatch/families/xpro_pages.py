@@ -45,7 +45,7 @@ def add(device, original):
             device["options"].append(dial_usb.option())
         device["notes"] += (
             " 在 C.Fn 的 PIN 后调灯、选用四个预设或扫描频道。预设分别记录五组或十六组，"
-            "请在相同组数下读取。扫描只显示推荐频道，保留手选值。"
+            "请在相同组数下读取。扫描只显示推荐频道，保留手选值。BEST 后的 LINK 开启模式联动。"
         )
 
 
@@ -90,7 +90,7 @@ def split_display(expect, data, patches, bl, usb=False):
     return image.C_SYMBOLS["pages"]
 
 
-def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patches, bl, checking, usb=False):
+def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patches, bl, checking, pairing, opts, usb=False):
     p = did == "xprop"
     site, tick, write, timer, channel = BOARDS[did]
     draw = cfg["draw"] - 1
@@ -124,6 +124,11 @@ def install(spec, did, mask, first, program, loc, cfg, key, expect, data, patche
         service = split_display(expect, data, patches, bl, usb)
     else:
         service = tail + offsets["pages"]
+    from . import mode_pro
+    service = mode_pro.install(
+        did, pairing, spec, opts, cfg, key, R+channel, service,
+        first + (17 if program else 9), data, expect, checking,
+    )
     struct.pack_into("<II", head, pos["old_tick"], F+tick+1, service+1)
     tune = spec.xpro_rf_ch_fn if p else spec.ar_spec.set_ch_va
     cmd = spec.strobe if p else spec.write_cmd

@@ -9,6 +9,7 @@ import ext_8192
 from families import x3_family as x3
 from families import x3_detail_code as detail
 from families import x3_group_code as grid
+from families import x3_link_code as toggle
 from families import x3_meter_code as meter
 from families import x3_power_code as power
 
@@ -50,7 +51,7 @@ def _board(spec, limit, od, sender, restricted, extended):
 
 
 def _glue(spec, limit, od, sender):
-    for code in (grid, power, meter, detail):
+    for code in (grid, power, meter, detail, toggle):
         if hashlib.sha256(code.CODE).hexdigest() != code.SHA256:
             raise ValueError("X3 controls data changed")
     if not (grid.START == BASE + 128 and power.START == 0x080EE600
@@ -77,6 +78,8 @@ def _glue(spec, limit, od, sender):
     a.label("footer")
     a.ldr_sp(0, 20)
     a.bl(GRID["x3g_footer"])
+    a.ldr_sp(0, 20)
+    a.bl(toggle.ENTRIES["x3p_link"])
     a.add_sp(36)
     a.emit(bytes.fromhex("bde8f08f"))
     for key, dest in (("restore", 0x20000069), ("reset", 0x2000006F)):
@@ -110,7 +113,9 @@ def _glue(spec, limit, od, sender):
     a.add_sp(0x8C)
     a.emit(bytes.fromhex("bde8f08f"))
     a.label("queue")
+    from .mode_x3 import X3
     a.bl(detail.ENTRIES["x3d_tick"])
+    a.bl(X3+8)
     a.emit(bytes.fromhex("bde8f09f"))
     a.label("detail_focus")
     a.push(0x10, lr=True)
@@ -328,7 +333,7 @@ def _regions(spec, image, installed):
     import x3_preset
     add = x3_preset._X3_PRESET_MODELS[spec.device_id]["lv_group_add_obj"]
     focus += 16
-    yield focus, _branch(focus, add, True), _branch(focus, GRID["x3g_focus"], True), "X3 dial switches"
+    yield focus, _branch(focus, add, True), _branch(focus, toggle.ENTRIES["x3p_focus"], True), "X3 dial switches"
 
     # Detail cards use the 56px left below the existing modelling-light row.
     # No queue entries are created by page construction or focus changes.
@@ -350,6 +355,9 @@ def _regions(spec, image, installed):
     if spec.has_batt_num or detail.START != 0x080F5120 or len(blob) > 0x900:
         raise ValueError("X3 detail overlaps hardware bindings")
     yield 0x080F5100, b"\xff" * len(blob), blob, "X3 zoom and continuous CCT controls"
+    if toggle.START != 0x080F5820 or toggle.START + len(toggle.CODE) > 0x080F5A00:
+        raise ValueError("X3 switch bounds")
+    yield toggle.START, b"\xff"*len(toggle.CODE), toggle.CODE, "X3 switch without KEY page"
     if spec.device_id == "x3n":
         yield 0x0800B9BA, bytes.fromhex("052928d2"), (
             _branch(0x0800B9BA, hook["ttl_select"])), "X3 N protocol-specific TTL selection"
@@ -393,10 +401,13 @@ def _regions(spec, image, installed):
     yield tail, bytes.fromhex("09b0bde8f08f"), _branch(tail, hook["footer"]) + b"\x00\xbf", "X3 footer"
 
 
-def _edit(spec, image, log=None):
+def _edit(spec, key, image, log=None):
     installed = log is None
     data = bytearray(image)
-    for va, before, after, name in _regions(spec, image, installed):
+    from . import mode_x3
+    from itertools import chain
+    for va, before, after, name in chain(_regions(spec, image, installed),
+                                         mode_x3.ordinary(spec, image, key, installed)):
         expected, patch = (after, before) if installed else (before, after)
         start = va - spec.base
         if (len(before) != len(after) or start < 0 or
@@ -409,9 +420,9 @@ def _edit(spec, image, log=None):
     return bytes(data)
 
 
-def apply(spec, image, log):
-    return _edit(spec, image, log), log
+def apply(spec, key, image, log):
+    return _edit(spec, key, image, log), log
 
 
-def previous(spec, image):
-    return _edit(spec, image)
+def previous(spec, key, image):
+    return _edit(spec, key, image)

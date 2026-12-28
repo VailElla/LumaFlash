@@ -203,9 +203,10 @@ def _xpro2l_lamp(a, patches, spec):
 
 
 def size(spec):
-    if spec.base + spec.image_size > PROFILE or LIMIT > PAGES:
+    from .mode_button import END
+    if spec.base + spec.image_size > PROFILE or LIMIT > END or END > PAGES:
         raise ValueError("XPro II panel overlaps native flash")
-    return LIMIT - spec.base
+    return END - spec.base
 
 
 def install(spec, patches, linear, floor, boost, program=False):
@@ -263,7 +264,7 @@ def install(spec, patches, linear, floor, boost, program=False):
         F + 0x137B4 if name == "xpro2n" else 0,
         PAGES,
         spec.xpro_unpack_dsts[1],
-        supported,
+        supported | 16,
         floor,
         key,
         3 if name in ("xpro2n", "xpro2s", "xpro2l") else 5,

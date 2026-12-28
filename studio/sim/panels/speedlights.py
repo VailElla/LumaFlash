@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import struct
 
-from families.cm4_proii import EXT_RAM_KEY_MODE
+from families.cm4_proii import EXT_RAM_KEY_MODE, EXT_RAM_OPT_HIDE
+from families.cm4_v100 import AR_OFF_FLAG, PERSIST_MAGIC
 from .. import protocol
 from .base import F, R, WHEEL, TOUCH, LVGL, resource
 
@@ -17,21 +18,56 @@ COMPACT = {
 
 
 class Speedlight(LVGL):
-    controls = (*TOUCH, *WHEEL, "long_press")
+    controls = (*TOUCH, *WHEEL, "long_press", "settings")
 
     def __init__(self, node, payload):
         super().__init__(node, payload)
         self.spec = s = self.mod.SPEC
-        self.role = 3 if node.wireless_mode == "TX" else 4
+        self.role = {"TX": 3, "RX": 4}.get(node.wireless_mode, 0)
         self.level = protocol.encode_power_byte(node.power_tenths)
-        self.key_address = getattr(s, "flag_addr", EXT_RAM_KEY_MODE if getattr(s, "ext", None) else getattr(s, "settings_addr", 0) + 5)
+        self.key_address = getattr(s, "flag_addr", EXT_RAM_KEY_MODE)
+        self.ar_address = (s.ext_sl.ext_sram + AR_OFF_FLAG if getattr(s, "ext_sl", None)
+                           else EXT_RAM_OPT_HIDE if self.device == "it32r" else None)
         self.write(0x40020010, 0x2000, 4)
         self.write(0x40020810, 0x4020, 4)
         self.start()
 
+    def key_fields(self):
+        if self.device == "it32r":
+            return self.spec.settings_addr + self.read(self.spec.dist_idx_addr), self.ar_address
+        return self.key_address, self.ar_address
+
+    def get_key(self):
+        paired, replay = self.key_fields()
+        status = self.read(paired)
+        return bool(status), bool(self.read(replay)) if replay else status == 2
+
     def seed_key(self):
-        if not self.stock:
-            self.write(self.key_address, 0 if not self.node.key_enabled else 1 + int(self.node.anti_replay))
+        if self.stock:
+            return
+        n = self.node
+        paired, replay = self.key_fields()
+        if replay:
+            # The display CPU starts after the settings loader. Seed its valid
+            # record marker so the first native poll keeps the restored mode.
+            if getattr(self.spec, "ext_sl", None):
+                self.write(self.spec.ext_sl.ext_sram + 0x13, PERSIST_MAGIC)
+            self.write(paired, int(n.key_enabled))
+            self.write(replay, int(n.anti_replay and n.build_caps["radio"]["ar_selectable"]))
+        if not replay or self.device == "it32r":
+            self.write(self.key_address, int(n.key_enabled) + int(n.is_anti_replay_active()))
+
+    def synchronize(self, fields):
+        if fields & {"key_enabled", "anti_replay"}:
+            self.seed_key()
+        if fields & {"channel", "rf_id"}:
+            s = self.spec
+            if hasattr(s, "rf_state_addr"):
+                self.write(s.rf_state_addr + 1, self.node.channel - 1)
+                self.write(s.rf_state_addr + 3, self.node.rf_id)
+            else:
+                self.write(s.rf_cfg_base + 1, self.node.channel - 1)
+                self.write(s.id_addr, self.node.rf_id)
 
     def hardware(self, h):
         # Keyboard and pointer are two different LVGL input devices.
@@ -55,7 +91,10 @@ class Speedlight(LVGL):
         raise NotImplementedError
 
     def input(self, key, x, y, x2, y2):
-        before = self.read(self.key_address)
+        if key == "settings":
+            self.open_settings()
+            return
+        before = self.get_key()
         if key in TOUCH:
             self.gesture(key, x, y, x2, y2)
         elif key in ("press", "long_press"):
@@ -66,12 +105,20 @@ class Speedlight(LVGL):
         else:
             self.dial(-1 if key == "left" else 1, False, 40)
         self.advance()
-        mode = self.read(self.key_address)
-        if not self.stock and mode != before and mode <= 2:
-            self.node.configure({"key_enabled": mode != 0, "anti_replay": mode == 2})
+        paired, replay = self.get_key()
+        if not self.stock and (paired, replay) != before:
+            self.node.configure({"key_enabled": paired, "anti_replay": replay})
 
 
 class V100(Speedlight):
+    def open_settings(self):
+        if self.read(self.hw.scene) == 3:
+            return
+        for scene in (5, 3):
+            self.call(self.hw.scene_select, scene, 1)
+            for _ in range(8):
+                self.advance()
+
     def start(self):
         self.hw = h = resource("v100s/gr_controls/targets.py").profile(self.device)
         self.buffer = h.buffer
@@ -130,6 +177,13 @@ class V100(Speedlight):
 
 
 class IT30(Speedlight):
+    def open_settings(self):
+        h = self.hw
+        if self.read(h.scene + 7) != 3:
+            self.call(h.switch, 3, 0)
+            for _ in range(10):
+                self.advance()
+
     def start(self):
         self.hw = h = resource("it30pros/gr_scroll/targets.py").profile(self.device)
         self.buffer = h.buf
@@ -170,6 +224,13 @@ class IT30(Speedlight):
         h = self.hw
         self.call(h.tick, 100)
         self.call(h.anim, self.word(h.animation))
+        # The scene timers belong to the normal LVGL task, outside this display loop.
+        for offset, flag, target in ((0x80, 14, h.switch_timer), (0x7C, 13, h.exit_timer)):
+            if self.read(h.scene + flag):
+                timer = self.word(h.scene + offset)
+                if timer and self.word(timer + 8) == target + 1 and self.word(timer + 16) == 1:
+                    self.call(target, timer)
+                    self.call(h.timer_delete, timer)
         if self.read(h.scrolling + 1):
             timer = self.word(h.timer)
             if timer and self.word(timer + 8) == h.refresh_timer + 1 and self.word(timer + 16) == 1:
@@ -180,6 +241,12 @@ class IT30(Speedlight):
 
 
 class Compact(Speedlight):
+    def open_settings(self):
+        for scene in (5, 3):
+            self.call(self.select, scene, 1)
+            for _ in range(8):
+                self.advance()
+
     def start(self):
         from families import shoot_touch
 

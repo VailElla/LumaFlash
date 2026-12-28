@@ -69,7 +69,7 @@ class Bench(_Panel):
 
     def edit(self, row, direction):
         self.set(self.index, row)
-        self.uc.reg_write(R4, self.index - 24)
+        self.uc.reg_write(R4, self.index - 24 - int(self.c))
         self.uc.mem_write(self.stack + 20, struct.pack("<I", END | 1))
         self.call(self.ops[direction])
         if self.uc.reg_read(SP) != self.stack + 24:
@@ -275,10 +275,12 @@ class SegmentPanel(unittest.TestCase):
                     selected = [row for row in expected if row[0] & value] + [
                         (16, 12, 21, 0, 15, 0, 26)
                     ]
-                    for name in ("dec_wrap", "inc_wrap"):
-                        self.assertEqual(
-                            b.byte(b.ops[name]), b.first + len(selected) - 1 + 7
-                        )
+                    # CCW now returns directly from a role-aware wrapper.
+                    self.assertEqual(b.byte(b.ops["inc_wrap"]), b.first + len(selected) + 7)
+                    for role in (0, 3, 4):
+                        b.set(b.index+1, role)
+                        b.edit(0, "dec_wrap")
+                        self.assertEqual(b.byte(b.index), b.first + len(selected) + 6 + (role == 3))
                     for ix, (bit, x, y, a, k, v, w) in enumerate(selected, b.first):
                         b.set(b.index, ix)
                         self.assertEqual(render(), (x, y, a, k))

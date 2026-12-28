@@ -52,12 +52,11 @@ v2 方案（原版 Type 项同款"值循环"思路，每点击一次循环切换
 - tail_sync_dispatch（S1）：按状态字节分支——0（关）→ adds/udiv 走原版算法
   50024/(ID+1)；1/2（开/抗重放）→ KEY^(ID&0x7F)（KEY 存尾部数据区 word，apply 时写入）。
   开机 RAM 清零 → 状态默认 0 = 原版算法，与 EEPROM 无关保持一致。
-  **阶段划分：抗重放（状态 2）本阶段行为 = 开（同 KEY 算法），值标签显示 AR；
-  完整 SPECK-64/128 双发为下一轮**（可移植 AD200 的 antireplay.emit_speck64_128_thumb1）。
+  AR 使用独立安全帧。两路接收都在进入原有命令分派前校验完整帧。
 
 == KEY 三态掉电持久化（12_persistence.md §8，修复「重启回关」）==
 
-三态值 0/1/2 存 EEPROM 影子块 +0x1D（RAM 0x20000A01，pack 不写/boot 不读/diff 不比/
+普通档 0、KEY 1 和带标记的 AR 0xA2 与 OD11 位共用 EEPROM 影子块 +0x1D（RAM 0x20000A01，pack 不写/boot 不读/diff 不比/
 全镜像零字面量引用的唯一自由字节），两个触点：
 
 | 点 | VA | 原版字节 | 补丁后 |
@@ -68,7 +67,7 @@ v2 方案（原版 Type 项同款"值循环"思路，每点击一次循环切换
 - K1 照原版 UI 立即保存范式（0x08011968/0x0801491A 同款调用对）：pack_fill 重建影子块
   32B 但唯独不写 +0x1D（刚写的状态保留），commit 走页环写 Flash（自带临界区+读回校验）。
 - K2 尾钩（0x08015C22 是 4B 槽、指令边界、无分支入点，已扫描确认）：读 0x20000A01 →
-  钳 ≤2（>2 归 0，覆盖首刷垃圾值）→ 写 0x200005A0 → 重放 `ldrb.w r0,[ip,#0x1a]` →
+  旧档 2 迁移为 KEY，未识别值归 0→ 写 0x200005A0 → 重放 `ldrb.w r0,[ip,#0x1a]` →
   `b.w 0x08015C26` 回原流（ip=r12 与 r2=0x20000034 均不受影响；下一条 strb 不依赖标志位）。
   时序：K2 在 boot 解包 0x08015BC0 内联校验段生效，早于 APPLY_A（0x0802C11E）与首次 sync。
 - 首刷/无有效页：boot 走 0x08015ED2 路径跳过解包（K2 不执行），状态回落 0（关），
@@ -195,9 +194,11 @@ import os
 import struct
 
 if __package__ == "keypatch.devices":
-    from ..families import ad100ii_lamp_code as _lamp_code, lighting as _lighting
+    from .. import antireplay, mode_link
+    from ..families import ad100ii_lamp_code as _lamp_code, ad100ii_radio_code as _radio_code, lighting as _lighting
 else:
-    from families import ad100ii_lamp_code as _lamp_code, lighting as _lighting
+    import antireplay, mode_link
+    from families import ad100ii_lamp_code as _lamp_code, ad100ii_radio_code as _radio_code, lighting as _lighting
 
 BASE = 0x0800C000
 IMAGE_SIZE = 357004
@@ -208,7 +209,7 @@ IMAGE_SHA256 = "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc
 TAIL_BASE = 0x08065000        # 尾部代码/数据镜像起点（0xFF 延长区内）
 TAIL_END = 0x08066000         # 镜像延长终点（OD11 实施：0x08065C00 -> 0x08066000，第四次延长）
 IMAGE_OUT_SIZE = TAIL_END - BASE          # 0x5A000 = 368640 B
-TAIL_DATA_VA = 0x08065440     # 尾部数据区（字符串），代码段必须结束于此之前（K1 位域扩展后菜单段增长，0x08065400 -> 0x08065440）
+TAIL_DATA_VA = 0x08065444     # 尾部数据区（字符串），代码段必须结束于此之前（K1 位域扩展后菜单段增长，0x08065400 -> 0x08065440）
 STR_ICON14_VA = TAIL_DATA_VA            # 图标字符 EE A4 8C 00
 STR_TITLE14_VA = TAIL_DATA_VA + 4       # "KEY"
 STR_OFF_VA = TAIL_DATA_VA + 8           # "OFF"
@@ -734,8 +735,15 @@ DEVICE = {
             "label": "第 14 项 KEY 三态菜单",
             "default": True,
             "filename_tag": {False: "nomenu"},
-            "desc": "菜单里加第 14 项，OFF / ON / AR 三态，点一下立即生效并掉电保存，重启后保持。"
-                    "AR 目前与 ON 相同，抗重放尚未启用。关掉则不加菜单，私有同步字照常生效。",
+            "desc": "在第 14 项选择 OFF、ON 或 AR。禁用菜单时只用普通无线，不接受模式联动。",
+        },
+        {
+            "id": "anti_replay",
+            "type": "bool",
+            "label": "抗重放保护",
+            "default": True,
+            "filename_tag": {False: "noar"},
+            "desc": "开启第 14 项菜单后可选 AR。两路接收都校验滚动码，旧版 AR 标记升级后按 KEY 恢复。",
         },
         {
             "id": "badge",
@@ -768,17 +776,17 @@ DEVICE = {
     "notes": (
         "同步字改为 KEY^(ID&0x7F)，菜单加第 14 项 KEY 开关，三态（OFF/ON/AR）掉电保存。"
         "最低功率可到 1/512 或 1/1024，另加 1.1/1 满放档，主屏显示对应档位。"
-        "刷入后只有打过同样密钥的引闪器能引闪本灯。"
+        "普通模式兼容原版。配对模式需要双方使用相同的配对设置。"
     ),
     "usage": {
         "on": "进入菜单第 14 项「KEY」切到 ON（私有同步字生效）或 AR（抗重放）",
         "tip": "点击任一状态立即重写两路 CC2500 同步字并掉电保存；切回 OFF 免重启即可被原版引闪器引闪",
-        "toggle": "菜单第 14 项：OFF = 原版模式；ON / AR = 私有密钥模式（本版 AR 与 ON 同值，滚动码待接入）",
+        "toggle": "菜单第 14 项选择 OFF（普通）、ON（KEY）或 AR（抗重放）",
         "on_state": "双通道同步字 = KEY^(ID&0x7F)，主屏显示金色 KEY / 青色 AR 徽标",
         "off_state": "立即恢复原版同步字公式 50024/(ID+1)，徽标隐藏",
         "indicator": "菜单第 14 项当前值（OFF/ON/AR）与主屏顶部徽标",
         "side_effect": "不占用任何原版菜单；切态瞬间 CC2500 短暂回到 IDLE（约 2 ms），与原版改通道行为一致",
-        "persistence": "是（EEPROM 影子块 +0x1D 位域 KEY&3 | OD11<<2，恢复出厂自动复位为 OFF）",
+        "persistence": "保存至本机设置。旧版的 AR 与 KEY 等效，升级后恢复为 KEY。",
     },
 }
 
@@ -1423,6 +1431,10 @@ def _asm_click14(f: _Fn) -> None:
     f.and_i(6, 6, 1)
     f.lsls_i(6, 6, 2)                         # OD11<<2
     f.orrs(6, 4)                              # | KEY 三态
+    f.cmp(4, 2)
+    f.bcond(_COND_NE, "encoded")
+    f.adds_i(6, 0xA0)                         # Only new, authenticated AR uses this marker.
+    f.label("encoded")
     f.load32(5, KEY_PERSIST_ADDR)
     f.strb(6, 5, 0)
     f.bl(PACK_FILL_FN)
@@ -1557,17 +1569,26 @@ def _asm_restore_key(f: _Fn) -> None:
     + 14 号 §5 位域扩展）。
 
     进入时 r2=0x20000034（0x08015C20 刚装好）、ip=r12=影子块基址（未受影响）。
-    读影子块 +0x1D = KEY三态&3 | OD11<<2（合法 0..6）→ 解码：v>6（首刷垃圾/0xFF）双 0；
-    key=v&3（>2 归 0，覆盖 v==3）、od=(v>>2)&1 → 写 0x200005A0 / OD11_FLAG 0x200005AA →
-    pop 恢复 r0-r2 → 重放被替换指令 ldrb.w r0,[ip,#0x1a] → b.w 0x08015C26 回原流。
+    仅 0xA2 / 0xA6 对应真正的 AR。旧值 2 / 6 是 KEY，保留 OD11 位。
     不触碰 ip/r2/r3-r12；返回点下一条 strb 不依赖标志位（lsrs/cmp 破坏 NZCV 无碍）。
     """
     f.push([0, 1, 2])
     f.load32(0, KEY_PERSIST_ADDR)
     f.ldrb(1, 0, 0)                           # v = +0x1D
     f.movs(2, 0)                              # od 默认 0
+    f.cmp(1, 0xA2)
+    f.bcond(_COND_EQ, "ok")
+    f.cmp(1, 0xA6)
+    f.bcond(_COND_EQ, "ok")
+    f.cmp(1, 2)
+    f.bcond(_COND_EQ, "legacy")
     f.cmp(1, 6)
-    f.bcond(_COND_LS, "ok")
+    f.bcond(_COND_LO, "ok")
+    f.bcond(_COND_NE, "invalid")
+    f.label("legacy")
+    f.raw(bytes.fromhex("0139"))              # subs r1, #1 (2 → 1, 6 → 5)
+    f.b("ok")
+    f.label("invalid")
     f.movs(1, 0)                              # >6（首刷垃圾/0xFF）→ key 0
     f.b("store")
     f.label("ok")
@@ -2990,9 +3011,64 @@ def _rx_edits(opts):
     yield _RX_TEXT, b"\xff" * len(strings), strings
 
 
-def _rx_base(image, opts):
+RADIO_START = 0x08064530
+RADIO_CONFIG = 0x08064F50
+RADIO_BLOCK = RADIO_CONFIG + 48
+RADIO_RAM = 0x200005D8
+
+
+def _radio_edits(key, opts):
+    """Installed last. Both short-frame decisions are guarded before any release."""
+    if not opts["key_menu14"]:
+        return
+    ar = opts["anti_replay"]
+    code = _radio_code.CODE
+    block = antireplay.emit_speck64_128_thumb1()
+    if (RADIO_START < 0x08064200 + len(_lamp_code.CODE) or RADIO_START + len(code) > RADIO_CONFIG
+            or RADIO_BLOCK + len(block) > TAIL_BASE or hashlib.sha256(code).hexdigest() != _radio_code.SHA256):
+        raise ValueError("Invalid AD100 Pro II radio section")
+    shot = antireplay.derive_master_key_128(key) if ar else (0, 0, 0, 0)
+    control = antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN)
+    config = struct.pack("<12I", RADIO_BLOCK | 1, *shot, RADIO_BLOCK | 1, *control,
+                         antireplay.derive_cc2500_freq_delta(key) & 0xFFFFFFFF, ar)
+    yield RADIO_CONFIG, b"\xff" * len(config), config
+    yield RADIO_BLOCK, b"\xff" * len(block), block
+    yield RADIO_START, b"\xff" * len(code), code
+
+    def call(site, old, name):
+        target = RADIO_START + _radio_code.OFFSETS["radio_" + name]
+        before = _branch(site, old, True) if isinstance(old, int) else bytes.fromhex(old)
+        return site, before, _branch(site, target, True)
+
+    yield call(0x08014F06, 0x08015452, "one_read")
+    yield call(0x080156D4, 0x0801FCC4, "two_read")
+    yield call(0x0802C206, 0x0800D38C, "task")
+    if not ar:
+        # Only OFF and KEY are selectable. Both tagged values take the
+        # migration path (subtract one, then mask off the shared OD bit).
+        yield _TAIL["click14"] + 14, bytes.fromhex("032c"), bytes.fromhex("022c")
+        yield TAIL_RESTORE_KEY + 16, bytes.fromhex("0ad0"), bytes.fromhex("06d0")
+        yield TAIL_RESTORE_KEY + 20, bytes.fromhex("08d0"), bytes.fromhex("04d0")
+        return
+
+    yield call(0x0800CEDC, 0x08015536, "one_sync")
+    yield call(0x08016BE4, CC_WRITE_REG, "two_sync")
+    yield call(0x08014EF8, "99f80000", "prepared")
+    yield call(0x080156C8, "30781a28", "two_prepared")
+    for site in (0x08014BA6, 0x08014F4C, 0x08017E1C):
+        yield call(site, 0x08015536, "one_length")
+    for site in (0x080161EC, 0x08015702, 0x08017E90):
+        yield call(site, CC_WRITE_REG, "two_length")
+    # Preserve the native SIDLE, calibration and SRX on channel changes.
+    before = bytes.fromhex("1248015d0d2009f007f90f482130015d0e2009f001f90c484230015d0f2009f0fbf8")
+    target = RADIO_START + _radio_code.OFFSETS["radio_frequency"]
+    replacement = bytes.fromhex("2046") + _branch(0x08016B68, target, True)
+    yield 0x08016B66, before, replacement + _nop() * ((len(before) - len(replacement)) // 2)
+
+
+def _rx_base(image, opts, key):
     buf = bytearray(image)
-    for site, old, new in _rx_edits(opts):
+    for site, old, new in (*_radio_edits(key, opts), *_rx_edits(opts)):
         off = _off(site)
         if buf[off:off + len(new)] != new:
             raise ValueError(f"AD100Pro II RX 字节不符 @0x{site:08X}")
@@ -3099,6 +3175,8 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
         })
     for site, old, new in _rx_edits(opts):
         _apply_one(buf, log, site, old, new, "TTL RX / INTER / LED")
+    for site, old, new in _radio_edits(key, opts):
+        _apply_one(buf, log, site, old, new, "AD100 Pro II radio / mode link")
     patched = bytes(buf)
     assert len(patched) == IMAGE_OUT_SIZE
     return patched, log
@@ -3536,12 +3614,12 @@ def _verify_menu14_uc(patched: bytes) -> list[tuple[bool, str]]:
             seq.append(uc.mem_read(STATE_BYTE, 1)[0])
             saved.append(uc.mem_read(KEY_PERSIST_ADDR, 1)[0])
             commits.append(sum(1 for c in calls if c[0] == COMMIT_FN))
-        ok = seq == [1, 2, 0] and saved == [1, 2, 0] and commits == [1, 1, 1]
+        ok = seq == [1, 2, 0] and saved == [1, 0xA2, 0] and commits == [1, 1, 1]
         ok = ok and uc.mem_read(SHADOW_BASE, 4) == bytes([0x1D, 0x2C, 0x3B, 0x4A])
         ok = ok and uc.mem_read(KEY_PERSIST_ADDR, 1)[0] == 0        # 末次切回 0
         ok = ok and all(w[0] == KEY_PERSIST_ADDR and w[1] == 1 for w in persist_writes)
         out.append((ok, "Unicorn K1 点击持久化：3 次点击 切态 0→1→2→0 且影子块 +0x1D "
-                    "(0x20000A01) 同步 1→2→0，每击恰好 1 次 bl commit(0x08016738)（打桩记录），"
+                    "(0x20000A01) 同步 1→0xA2→0，每击恰好 1 次 bl commit(0x08016738)（打桩记录），"
                     "pack_fill(0x0801676C) 真实执行重建影子块（魔数 1D 2C 3B 4A）且不覆盖 +0x1D，"
                     "持久化写入仅 0x20000A01 单字节"))
     except Exception as e:  # noqa: BLE001
@@ -3621,24 +3699,24 @@ def _verify_persist_uc(patched: bytes, key: int, opts: dict) -> list[tuple[bool,
     key &= 0xFFFF
     out: list[tuple[bool, str]] = []
 
-    # ---- P1：完整 boot 解包流程走尾钩——有效页 +0x1D=2 → 0x200005A0==2
+    # ---- P1：完整 boot 解包流程走尾钩——有效页 +0x1D=0xA2 → 0x200005A0==2
     try:
         uc, _trap, calls, sw, preset, boot_unpack, _cf = _make_boot_uc(patched)
-        preset(100, 2)
+        preset(100, 0xA2)
         boot_unpack()
         ok = uc.mem_read(STATE_BYTE, 1) == b"\x02"
-        ok = ok and uc.mem_read(KEY_PERSIST_ADDR, 1) == b"\x02"   # 影子块已装载
+        ok = ok and uc.mem_read(KEY_PERSIST_ADDR, 1) == b"\xa2"   # 影子块已装载
         ok = ok and [(w[0], w[2]) for w in sw] == [(STATE_BYTE, 2)]  # 恰 1 次写=恢复值
         out.append((ok, "Unicorn K2 开机恢复：完整 boot 解包（页扫描→装载→内联校验）经 "
-                    "0x08015C22 尾钩，有效页 +0x1D=2 → 0x200005A0==2，"
-                    "运行字节恰被写 1 次（恢复值 2），影子块 0x20000A01==2"))
+                    "0x08015C22 尾钩，有效页 +0x1D=0xA2 → 0x200005A0==2，"
+                    "运行字节恰被写 1 次（恢复值 2），影子块 0x20000A01==0xA2"))
     except Exception as e:  # noqa: BLE001
         out.append((False, "Unicorn K2 开机恢复(=2) 异常: %s" % e))
 
     # ---- P2：+0x1D 位域编码（KEY&3 | OD11<<2）：1→(1,0)；4/5/6 → OD11=1；垃圾 7/0xFF → 双 0
     try:
         ok, detail = True, []
-        for val, want_key, want_od in ((1, 1, 0), (4, 0, 1), (5, 1, 1), (6, 2, 1),
+        for val, want_key, want_od in ((1, 1, 0), (4, 0, 1), (5, 1, 1), (6, 1, 1), (2, 1, 0), (0xA6, 2, 1),
                                        (3, 0, 0), (7, 0, 0), (0xFF, 0, 0)):
             uc, _trap, _calls, sw, preset, boot_unpack, _cf = _make_boot_uc(patched)
             preset(100, val)
@@ -3668,7 +3746,7 @@ def _verify_persist_uc(patched: bytes, key: int, opts: dict) -> list[tuple[bool,
     # ---- P4：恢复时序——boot 恢复后 APPLY_A 的 sync（0x0800DF22 同款调用）用恢复后档位
     try:
         uc, _trap, calls, _sw, preset, boot_unpack, call_fn = _make_boot_uc(patched)
-        preset(100, 2)
+        preset(100, 0xA2)
         boot_unpack()
         calls.clear()
         call_fn(SYNC_FN, r0=5)
@@ -3697,7 +3775,7 @@ def _verify_persist_uc(patched: bytes, key: int, opts: dict) -> list[tuple[bool,
             snap = []
             for img in (orig, patched):
                 uc, _trap, _calls, _sw, preset, boot_unpack, _cf = _make_boot_uc(img)
-                preset(100, 2)
+                preset(100, 0xA2)
                 boot_unpack()
                 snap.append(bytes(uc.mem_read(0x20000000, 0x1000)))
             diffs = [0x20000000 + i for i, (a, b) in enumerate(zip(*snap)) if a != b]
@@ -4422,7 +4500,7 @@ def _verify_power_uc(patched: bytes, opts: dict) -> list[tuple[bool, str]]:
                      (0x50, 0x3F, 0x50, 0x50), (0x50, 0x13, 0x50, 0x50)]
         for b4, b6, want116, want117 in cases:
             uc, _t, _c, _sw, preset, boot_unpack, _cf = _make_boot_uc(patched)
-            preset(100, 2)                                # 影子块 +0x1D=2（K2 共存前提）
+            preset(100, 0xA2)                                # 影子块 +0x1D=2（K2 共存前提）
             pbase = 0x08008000 + 100 * 32
             uc.mem_write(pbase + 4, bytes([b4]))          # shadow+4 = settings[+4]
             uc.mem_write(pbase + 6, bytes([b6]))          # shadow+6 = settings[+6]
@@ -5293,10 +5371,10 @@ def _verify_od11_uc(patched: bytes, opts: dict | None = None) -> list[tuple[bool
         for _ in range(3):
             call(P4_FUNNEL_ENTRY, r0=5)
             saved.append(uc.mem_read(KEY_PERSIST_ADDR, 1)[0])
-        ok = ok and saved == [1 | 4, 2 | 4, 0 | 4]
+        ok = ok and saved == [1 | 4, 0xA2 | 4, 0 | 4]
         detail.append("K1 落盘 %s（OD11 位随写）" % saved)
         out.append((ok, "Unicorn OD11·持久化位域（+0x1D = KEY&3 | OD11<<2）：K2 boot 解包 "
-                    "5→(1,1)/4→(0,1)/0xFF→(0,0) 双字节落位；K1 点击循环 OD11=1 时落盘 5/6/4"
+                    "5→(1,1)/4→(0,1)/0xFF→(0,0) 双字节落位；K1 点击循环 OD11=1 时落盘 5/0xA6/4"
                     "（orr bit2 同步，pack_fill 不覆盖 +0x1D）[%s]" % ", ".join(detail)))
     except Exception as e:  # noqa: BLE001
         out.append((False, "Unicorn OD11·持久化异常: %s" % e))
@@ -5318,7 +5396,7 @@ def _verify_od11_uc(patched: bytes, opts: dict | None = None) -> list[tuple[bool
                         (0x13, 0x50), (0x6E, 0x50))
         for b6, want in o7_cases:
             uc, _t, _c, _sw, preset, boot_unpack, _cf = _make_boot_uc(patched)
-            preset(100, 2)
+            preset(100, 0xA2)
             uc.mem_write(0x08008000 + 100 * 32 + 6, bytes([b6]))
             boot_unpack()
             got = uc.mem_read(RAM_VAL117, 1)[0]
@@ -5792,7 +5870,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
 
     actual = patched
     try:
-        patched = _rx_base(actual, opts)
+        patched = _rx_base(actual, opts, key)
     except ValueError as ex:
         return [(False, str(ex))]
     results.append((True, "TTL RX 菜单、保存、双路接收和造型灯控制逐字节验证"))

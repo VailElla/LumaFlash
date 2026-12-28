@@ -157,7 +157,7 @@ def _transport(sub, payload):
         yield at, previous[:len(code)], code, f"X5 S dock {name}"
 
 
-def patches(spec, base, payload):
+def patches(spec, base, payload, key=None, tx_id=0):
     d = spec.device_id
     if d not in _CAVES or len(spec.x5_subs) != len(SHOES):
         raise ValueError("unknown dock layout")
@@ -168,7 +168,7 @@ def patches(spec, base, payload):
     yield addr - base, b"\xff" * len(code), code, "iT32 Shoot to X5"
     yield at - base, bytes.fromhex("00f01f00"), t16_bl(at, addr), "X5 dock Shoot bit"
     for i, sub in enumerate(spec.x5_subs):
-        yield from x5_center.patches(d, i, sub, payload)
+        yield from x5_center.patches(d, i, sub, payload, key, tx_id)
         start = sub.sub_base + sub.sub_len - 0x140
         code = _shoe(d, i, start, sub.delay_va)
         if len(code) > 132:

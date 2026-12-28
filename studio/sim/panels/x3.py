@@ -47,6 +47,8 @@ class X3(LVGL):
         self.hook(s.low_send_short, self.radio)
         self.down = False
         self.hook(s.read_key, self.key_driver)
+        self.key_address = (s.persisted_key_ram if node.build_caps["radio"].get("touch_key")
+                            else s.legacy_key_on_flag_ram)
         self._seed()
         self.call(cfg["ret_main"], 0, count=120_000_000)
         self.write(R + 0x3E7 + offset, 2)  # foreground display active
@@ -63,7 +65,7 @@ class X3(LVGL):
         self.write(s.channel_ram, node.channel)
         self.write(s.id_ram, node.rf_id)
         if not self.stock:
-            self.write(s.persisted_key_ram, int(node.key_enabled))
+            self.write(self.key_address, int(node.key_enabled))
             self.write(s.persisted_ar_ram, int(node.anti_replay))
 
     def synchronize(self, fields):
@@ -131,7 +133,7 @@ class X3(LVGL):
         self.advance()
         changes = {}
         if not self.stock:
-            on, ar = bool(self.read(s.persisted_key_ram)), bool(self.read(s.persisted_ar_ram))
+            on, ar = bool(self.read(self.key_address)), bool(self.read(s.persisted_ar_ram))
             if (on, ar) != (self.node.key_enabled, self.node.anti_replay):
                 changes.update(key_enabled=on, anti_replay=ar)
         ch, ident = self.read(s.channel_ram), self.read(s.id_ram)

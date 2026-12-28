@@ -143,28 +143,23 @@ class Workflows(unittest.TestCase):
                     self.assertIn("set_tx_id", master["supported_actions"])
                     edit = self.studio.update_node_config
                     act = self.studio.node_action
-                    full = rx != "ad100proii"
-                    if not full:
-                        self.assertNotIn("toggle_anti_replay", lamp["supported_actions"])
-                        with self.assertRaises(ValueError):
-                            edit("lamp", {"anti_replay": True})
+                    self.assertIn("toggle_anti_replay", lamp["supported_actions"])
                     for name in ("master", "lamp"):
-                        edit(name, {"key_enabled": True, "anti_replay": full})
+                        edit(name, {"key_enabled": True, "anti_replay": True})
                     act("master", "set_tx_id", {"tx_id": 3})
                     restored = act("master", "reboot_node")["node"]
                     self.assertEqual(restored["tx_id"], 3)
                     out = act("master", "shutter_fire")
                     self.assertEqual(out["nodes"][1]["flash_count"], 1)
-                    self.assertEqual({f["anti_replay"] for f in out["frames"]}, {full})
+                    self.assertEqual({f["anti_replay"] for f in out["frames"]}, {True})
                     accepted = [f for f in out["frames"] if f["deliveries"][0]["status"] == "accepted"]
                     expected = ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"]
                     if tx == "it32_wz":
                         expected = ["A950B300", "A90AB101", "A90ABC1E", "A90BB101", "A90BBCFF",
                                     "A950B200", "A950B402", "D5190000"]
                     self.assertEqual([f["plaintext_hex"] for f in accepted], expected)
-                    if full:
-                        self.assertEqual(len(out["frames"]), len(expected))
-                        self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
+                    self.assertEqual(len(out["frames"]), len(expected))
+                    self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
                     for name in ("master", "lamp"):
                         edit(name, {"key_enabled": False})
                     out = act("master", "shutter_fire")
@@ -776,13 +771,14 @@ class Workflows(unittest.TestCase):
         self.assertEqual(80736 + g3_panel.SIZE, info["out_size"])
         folder = ROOT / "devices/shared/m0_dial"
         src = b"".join((folder / f).read_bytes() for f in (
-            "entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h"))
+            "entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h",
+            "../mode_link/codec.h", "../mode_link/dot.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
-        self.assertEqual(info["out_size"], 85984)
+        self.assertEqual(info["out_size"], 88128)
         extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
-        self.assertEqual(extent, 84 * G3_BLOCK_SIZE)
-        self.assertEqual(info["base"] + extent, 0x08018000)
+        self.assertEqual(extent, 87 * G3_BLOCK_SIZE)
+        self.assertEqual(info["base"] + extent, 0x08018C00)
         self.assertLessEqual(info["base"] + extent, g3_panel.LIMIT)
 
 

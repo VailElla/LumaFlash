@@ -7,7 +7,7 @@ import struct
 from common import normalize_options
 
 from families import avr_direct as ev
-from families import avr_dial, avr_manual, avr_shoe, shoot_avr
+from families import avr_dial, avr_manual, avr_mode, avr_shoe, shoot_avr
 from families import g1_fri as v
 from families import panel_fri as container
 from families.avr_rx_settings import branch, persistence, position, receiver
@@ -16,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 8960
+SIZE = 13056
 LIMIT = 0x20000
 
 
@@ -163,6 +163,14 @@ def _menu(a, ops, rom, spec, mask):
         a.rcall("row" + str(ix))
         a.label("skip" + str(ix))
     avr_dial.draw_rows(a, first_dial, mask)
+    page_id, offset = divmod(first_dial + avr_dial.count(mask), 4)
+    out(v._avr_cpi(16, page_id))
+    a.brne("no_link")
+    out(v._avr_lds(24, e["wireless_ram"]) + v._avr_cpi(24, 3))
+    a.brne("no_link")
+    out(v._avr_ldi(17, 9 - 2*offset))
+    a.rcall("link_row")
+    a.label("no_link")
     out(v._avr_pop(17) + v._avr_pop(16) + v._avr_jmp(branch(rom, e["cfn_hl"])))
     values = set()
     for ix, (bit, title, off, on) in enumerate(choices, start):
@@ -172,6 +180,11 @@ def _menu(a, ops, rom, spec, mask):
         a.rjmp(on)
         a.rjmp(off)
         values.update((off, on))
+    a.label("link_row")
+    text(136, "LINK")
+    out(v._avr_lds(24, state) + v._avr_sbrc(24, 6))
+    a.rjmp("ON")
+    a.rjmp("OFF")
     for name in sorted(values):
         a.label(name)
         text(61 if len(name) == 3 else 57, name)
@@ -482,14 +495,14 @@ def _small_display(a, ops, rom, spec, mask):
     out(old + v._avr_ret())
 
 
-def program(spec, rom, mask):
+def program(spec, rom, mask, key):
     e = spec["flash_ext"]
     state = settings(spec)
     dial = avr_dial.relocate(len(rom))
     a = v._AvrAsm(len(rom) + len(dial))
     ops = {}
     s = avr_dial.base(state)
-    persistence(a, ops, rom, e, state, allowed=31, on_load="restore_manual_rows",
+    persistence(a, ops, rom, e, state, allowed=31 | avr_mode.ENABLE, on_load="restore_manual_rows",
                 clear=(s + 4, s + 7), on_reset="bank_reset")
     _menu(a, ops, rom, spec, mask)
     avr_dial.install(a, ops, rom, spec, state, first(spec) + len(rows(mask)), mask)
@@ -501,7 +514,11 @@ def program(spec, rom, mask):
     _small_display(a, ops, rom, spec, mask)
     avr_shoe.connect(a, ops, rom, spec, mask, state)
     avr_shoe.digital(a,ops,rom,spec,state)
-    return dial + a.link(), ops
+    return avr_mode.attach(
+        spec, rom, dial + a.link(), ops, key, secure=bool(mask & 16),
+        station=(mask >> 6) & 3, state=state,
+        last=first(spec) + len(rows(mask)) + avr_dial.count(mask),
+    )
 
 
 def apply(spec, device, data, key, options):
@@ -509,7 +526,7 @@ def apply(spec, device, data, key, options):
     base, report = v.apply_spec(spec, device, data, key, options=opts)
     mask = options_byte(opts)
     out = container.install(
-        base, SIZE, LIMIT, mask, lambda rom: program(spec, rom, mask), report
+        base, SIZE, LIMIT, mask, lambda rom: program(spec, rom, mask, key), report
     )
     return out, report
 
@@ -523,7 +540,7 @@ def verify(spec, device, data, key, options):
         if (
             mask != options_byte(opts)
             or container.install(
-                base, SIZE, LIMIT, mask, lambda rom: program(spec, rom, mask)
+                base, SIZE, LIMIT, mask, lambda rom: program(spec, rom, mask, key)
             )
             != data
         ):

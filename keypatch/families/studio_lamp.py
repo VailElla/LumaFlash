@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 import hashlib
 import struct
 
-from . import lighting, pack_lamp_code as dual, studio_lamp_code as asm
+from . import lighting, mode_strobe, pack_lamp_code as dual, studio_lamp_code as asm
 from .cm0_flash import t_bl
 from .panel_section import Section
 
@@ -171,11 +171,11 @@ def section(device, original=None, *, size=0, end=0):
     device["usage"]["tip"] = device["usage"].get("tip", "") + " " + info
 
     def pack(opts):
-        flags = original.pack(opts) if original else 0
+        flags = original.pack(opts) if original else int(opts["anti_replay"])
         return flags | (0 if opts["led_flash_mode"] else DISABLED)
 
     def detect(mask):
-        flags = original.detect(mask & ~DISABLED) if original else {}
+        flags = original.detect(mask & ~DISABLED) if original else {"anti_replay": bool(mask & 1)}
         return dict(flags, led_flash_mode=not bool(mask & DISABLED))
 
     def build(payload, start, mask):
@@ -202,6 +202,10 @@ def section(device, original=None, *, size=0, end=0):
             return b"OFF\0", {**ops, F + pc: old}
         return code, ops
 
+    def radio(payload, start, code, ops, mask, key):
+        return mode_strobe.build(device["id"], h, payload, start, code, ops, mask, key)
+
+    extra = EXTRA + mode_strobe.EXTRA
     if original:
-        return replace(original, size=original.size + EXTRA, build=build, pack=pack, detect=detect)
-    return Section(b"LMP1", size, EXTRA, F + 0x3000, F + end, False, build, pack, detect)
+        return replace(original, size=original.size + extra, build=build, pack=pack, detect=detect, radio=radio)
+    return Section(b"LMP1", size, extra, F + 0x3000, F + end, False, build, pack, detect, radio)

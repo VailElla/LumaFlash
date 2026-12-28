@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
 
 internal class PracticePage(context: Context) : LinearLayout(context) {
     private var rig = initialRig()
@@ -29,7 +30,19 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
         rig.align()
         render()
     }
-    private val channel = ChannelPicker(context, "主控频道", rig.state.sender) {
+    private val modeLink = SwitchCompat(context).apply {
+        minimumHeight = context.dp(48)
+        text = "模式联动"
+        inset(0, 10)
+        setTextColor(StudioColors.ink)
+        setOnClickListener { rig.link(isChecked); render() }
+    }
+    private val mode = ModePicker(context, rig.state.radioMode) { rig.select(it); render() }
+    private val idPicker = AddressPicker(context, "无线 ID", rig.state.radioId, 0..99) {
+        rig.id(it)
+        render()
+    }
+    private val channel = AddressPicker(context, "主控频道", rig.state.sender) {
         rig.channel(true, it)
         render()
     }
@@ -82,12 +95,15 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
                 slot(context.label("1/1", 12, StudioColors.muted))
             })
             slot(channel, top = 8)
+            slot(idPicker, top = 8)
+            slot(modeLink, top = 8)
+            slot(mode)
         }, top = 12)
         slot(context.action("重置练习") {
             rig = initialRig()
             render()
         }, top = 12)
-        slot(context.label("轻点灯具可修改频道和接收组。练习不操作真机。", 13, StudioColors.muted).apply {
+        slot(context.label("轻点灯具可设置频道、ID、接收组和无线模式。练习不操作真机。", 13, StudioColors.muted).apply {
             gravity = Gravity.CENTER
             inset(0, 14)
         })
@@ -121,12 +137,16 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
 
     private fun configure(index: Int) {
         val lamp = rig.lamps[index]
-        val receiver = ChannelPicker(context, "灯具频道", lamp.channel) {}
+        val receiver = AddressPicker(context, "灯具频道", lamp.channel) {}
+        val receiverId = AddressPicker(context, "无线 ID", lamp.id, 0..99) {}
+        val receiverMode = ModePicker(context, lamp.mode) {}
         val group = GroupPicker(context, "接收组", lamp.group) {}
         val settings = context.column().apply {
             inset(18, 10)
             slot(group)
             slot(receiver, top = 12)
+            slot(receiverId, top = 12)
+            slot(receiverMode, top = 12)
             slot(context.action("跟随主控") {
                 receiver.show(rig.state.sender)
                 group.show(rig.state.group)
@@ -136,7 +156,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
             .setView(ScrollView(context).apply { addView(settings) })
             .setNegativeButton("取消", null)
             .setPositiveButton("应用") { _, _ ->
-                rig.configure(index, receiver.value, group.value)
+                rig.configure(index, receiver.value, group.value, receiverId.value, receiverMode.value)
                 render()
             }
         if (rig.lamps.size > 1) dialog.setNeutralButton("移除灯具") { _, _ ->
@@ -154,22 +174,24 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
         masterTest.available(rig.masterOn)
         powerDial.available(rig.masterOn)
         controls.available(rig.masterOn)
-        transmitter.text = "主控 · CH ${state.sender} · ${state.group} 组"
+        transmitter.text = "主控 · CH ${state.sender} · ${state.group} 组\n${radioLabel(state.radioId, state.radioMode)}"
         controls.progress = state.power
         powerDial.power = state.power
         channel.show(state.sender, rig.masterOn)
+        idPicker.show(state.radioId, rig.masterOn)
+        modeLink.isChecked = rig.modeLink
+        modeLink.available(rig.masterOn)
+        mode.show(state.radioMode, rig.masterOn)
         groups.show(state.group, rig.masterOn)
         add.shown(rig.canAdd)
-        val online = rig.lamps.count { it.on }
-        val misses = online - rig.matches
-        align.shown(rig.masterOn && misses > 0)
+        val canAlign = rig.lamps.any { it.on && (it.channel != state.sender || it.group != state.group) }
+        align.shown(rig.masterOn && canAlign)
         result.text = message ?: when {
             !rig.masterOn -> "灯具仍可单独试闪。"
-            online == 0 -> "请先打开接收灯具。"
-            misses > 0 -> "${misses} 盏灯的频道或组别不同。"
-            else -> "$online 盏灯就绪"
+            rig.lamps.none { it.on } -> "请先打开接收灯具。"
+            else -> "按闪电键试闪"
         }
-        result.setTextColor(if (misses > 0) StudioColors.orange else StudioColors.mist)
+        result.setTextColor(StudioColors.mist)
         if (tiles.size != rig.lamps.size) {
             lamps.removeAllViews()
             tiles.clear()
@@ -186,24 +208,29 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
                 }, top = 6)
             }
         }
-        for ((i, lamp) in rig.lamps.withIndex()) tiles[i].bind(i, lamp, state)
+        for ((i, lamp) in rig.lamps.withIndex()) tiles[i].bind(i, lamp)
     }
 }
 
-private class ChannelPicker(
+private fun idLabel(id: Int) = if (id == 0) "OFF" else id.toString().padStart(2, '0')
+private fun radioLabel(id: Int, mode: PracticeMode) = "ID ${idLabel(id)} · $mode"
+
+private class AddressPicker(
     context: Context,
     private val title: String,
     current: Int,
+    private val range: IntRange = 1..32,
     private val change: (Int) -> Unit
 ) : LinearLayout(context) {
     var value = current
         private set
     private val minus = context.action("−") { update(value - 1) }
     private val plus = context.action("+") { update(value + 1) }
+    private fun label(value: Int) = if (range.first == 0) idLabel(value) else "CH $value"
     private val number = context.action("", StudioColors.paper) {
         AlertDialog.Builder(context).setTitle(title)
-            .setSingleChoiceItems(Array(32) { "CH " + (it + 1) }, value - 1) { dialog, index ->
-                update(index + 1)
+            .setSingleChoiceItems(range.map(::label).toTypedArray(), value - range.first) { dialog, index ->
+                update(index + range.first)
                 dialog.dismiss()
             }.setNegativeButton("取消", null).show()
     }
@@ -223,17 +250,46 @@ private class ChannelPicker(
     }
 
     private fun update(next: Int) {
-        show(next.coerceIn(1, 32))
+        show(next.coerceIn(range))
         change(value)
     }
 
     fun show(channel: Int, enabled: Boolean = true) {
         value = channel
-        number.text = "CH $channel"
-        number.contentDescription = "$title $channel"
-        minus.available(enabled && channel > 1)
+        number.text = label(channel)
+        number.contentDescription = "$title ${number.text}"
+        minus.available(enabled && channel > range.first)
         number.available(enabled)
-        plus.available(enabled && channel < 32)
+        plus.available(enabled && channel < range.last)
+    }
+}
+
+private class ModePicker(context: Context, current: PracticeMode, change: (PracticeMode) -> Unit) :
+    LinearLayout(context) {
+    var value = current
+        private set
+    private val buttons = PracticeMode.entries.map { mode ->
+        context.action(mode.name) { show(mode); change(mode) }.apply {
+            contentDescription = "无线模式 $mode"
+            inset(3, 8)
+        }
+    }
+
+    init {
+        orientation = HORIZONTAL
+        buttons.forEachIndexed { i, button -> slot(button, weight = 1f, start = if (i == 0) 0 else 5) }
+        show(current)
+    }
+
+    fun show(mode: PracticeMode, enabled: Boolean = true) {
+        value = mode
+        buttons.forEachIndexed { i, button ->
+            val selected = i == mode.ordinal
+            button.available(enabled)
+            button.isSelected = selected
+            button.background = context.clickSurface(if (selected) StudioColors.night else StudioColors.soft)
+            button.setTextColor(if (selected) Color.WHITE else StudioColors.ink)
+        }
     }
 }
 
@@ -242,10 +298,26 @@ private class GroupPicker(context: Context, title: String, current: Char, change
     var value = current
         private set
     private val buttons = mutableListOf<Button>()
+    private val more = context.action("F 和数字组") {
+        val choices = PRACTICE_GROUPS.drop(5)
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setSingleChoiceItems(choices.map { "$it 组" }.toTypedArray(), choices.indexOf(value)) { dialog, index ->
+                val group = choices[index]
+                show(group)
+                change(group)
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
 
     init {
         orientation = VERTICAL
-        slot(context.label(title, 16, bold = true))
+        slot(context.row().apply {
+            slot(context.label(title, 16, bold = true), weight = 1f)
+            slot(more, start = 6)
+        })
         slot(context.row().apply {
             for (group in 'A'..'E') {
                 val button = context.action(group.toString()) { show(group); change(group) }
@@ -260,6 +332,12 @@ private class GroupPicker(context: Context, title: String, current: Char, change
 
     fun show(group: Char, enabled: Boolean = true) {
         value = group
+        more.available(enabled)
+        val extended = group !in 'A'..'E'
+        more.text = if (extended) "已选 $group 组" else "F 和数字组"
+        more.isSelected = extended
+        more.background = context.clickSurface(if (extended) StudioColors.night else StudioColors.soft)
+        more.setTextColor(if (extended) Color.WHITE else StudioColors.ink)
         buttons.forEachIndexed { i, button ->
             val selected = 'A' + i == group
             button.available(enabled)
@@ -277,6 +355,7 @@ private class LampControl(
     private val power = PowerKey(context, "灯 $number", switch)
     private val name = context.label("", 14, bold = true)
     private val status = context.label("", 14, StudioColors.muted)
+    private val radio = context.label("", 14, StudioColors.ink)
     private var channelText = ""
     private var responseText = ""
     private val symbol = Symbol(context, Mark.FLASH, StudioColors.muted)
@@ -298,7 +377,8 @@ private class LampControl(
             slot(name, weight = 1f, start = 4)
             slot(Symbol(context, Mark.NEXT, StudioColors.muted), width = context.dp(16), height = context.dp(16))
         })
-        slot(status, top = 6)
+        slot(radio, top = 6)
+        slot(status, top = 4)
         slot(context.row().apply {
             slot(pilot, weight = 1f, height = context.dp(48))
             slot(power, weight = 1f, height = context.dp(48), start = 8)
@@ -328,12 +408,12 @@ private class LampControl(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun bind(index: Int, lamp: PracticeRig.Lamp, source: Practice) {
+    fun bind(index: Int, lamp: PracticeRig.Lamp) {
         animation.cancel()
         burst.alpha = 0
         val lit = lamp.response == PracticeRig.Response.FLASH
-        val response = if (lamp.response != PracticeRig.Response.WAITING) lamp.response
-            else lamp.receive(source).takeUnless { it == PracticeRig.Response.FLASH } ?: PracticeRig.Response.WAITING
+        val response = if (lamp.on) lamp.response else PracticeRig.Response.OFF
+        radio.text = radioLabel(lamp.id, lamp.mode)
         val tone = when (response) {
             PracticeRig.Response.FLASH -> StudioColors.copper
             PracticeRig.Response.WAITING, PracticeRig.Response.OFF -> StudioColors.muted
@@ -350,7 +430,7 @@ private class LampControl(
         symbol.tint(tone)
         background = context.clickSurface(if (lit) StudioColors.warm else StudioColors.paper, 14,
             if (lit) StudioColors.orange else StudioColors.line)
-        contentDescription = "${name.text}，$channelText，$responseText，接收设置"
+        contentDescription = "${name.text}，$channelText，${radio.text}，$responseText，接收设置"
     }
 
     fun light() {

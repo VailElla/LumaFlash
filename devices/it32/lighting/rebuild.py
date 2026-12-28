@@ -13,7 +13,7 @@ FILES = ("panel.c", "lights.h", "../../shared/dial_menu.h", "../../shared/lamp_s
 
 
 def compile_panel(tmp, name, start):
-    end = start + 17585 - 0x2E80
+    end = start + 17585 - 0x2E10
     ld, elf, binary = (tmp / f"panel.{suffix}" for suffix in ("ld", "elf", "bin"))
     ld.write_text(f"""SECTIONS {{
     . = {start:#x};
@@ -82,7 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    for name, start in (("it32", 0x0806E0C8), ("it32r", 0x0806DE50)):
+    for name, start in (("it32", 0x0806E058), ("it32r", 0x0806DDE0)):
         with tempfile.TemporaryDirectory() as tmp:
             generated = compile_panel(Path(tmp), name, start)
         module = FAMILY / f"{name}_lights_code.py"

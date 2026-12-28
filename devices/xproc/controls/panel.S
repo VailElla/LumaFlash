@@ -93,14 +93,14 @@ wordslot dict
 entry menu
     ldr r0,cfg_index
     ldrb r1,[r0]
-    ldr r2,cfg_first
+    halfslot menu_first
     cmp r1,r2
     bhs 1f
     ldr r0,cfg_menu
     bx r0
 1:  push {r3-r7,lr}
     subs r6,r1,r2
-    ldr r5,cfg_count
+    halfslot menu_count
     cmp r6,r5
     blo 2f
     movs r6,#0
@@ -137,11 +137,7 @@ entry menu
     bl text
     adds r4,#16
     subs r5,#3
-    ldr r0,cfg_count
-    movs r1,#3
-    muls r0,r1
-    adds r0,r5
-    cmp r0,#13
+    halfslot last_baseline
     bhi 3b
 
 5:  movs r0,#3
@@ -207,13 +203,13 @@ toggle:
     push {r0-r3}
     ldr r0,cfg_index
     ldrb r1,[r0]
-    ldr r2,cfg_first
+    halfslot dial_first
     cmp r1,r2
     bhs 1f
     pop {r0-r3}
     bx lr
 1:  subs r1,r2
-    ldr r2,cfg_count
+    halfslot dial_count
     cmp r1,r2
     bhs 2f
     adr r0,cfg_rows
@@ -263,8 +259,6 @@ wordslot fb
 wordslot draw
 wordslot menu
 wordslot index
-wordslot first
-wordslot count
 wordslot battery
 wordslot modes
 wordslot cache
@@ -278,38 +272,45 @@ extended: .byte 1,68,1,0,2,4,255
 .global cfg_rows
 cfg_rows: .space 64
 
-/* Native 0/1 and all previously issued words stay unchanged. For PIN
- * replace the tagged complement (high nibble XOR flags = 15) with code
- * 5. The two code families and an empty record differ in >= 2 bits. */
+/* Native 0/1 and existing 15 / 5 syndromes stay unchanged.
+ * PIN and LINK select two additional even parity syndromes. No
+ * single bit fault in bits 1..7 may activate either option. */
 encode:
     ldr r3,cfg_user
     ldrb r3,[r3]
     cmp r3,#0
     beq 2f
-    movs r2,#15
-    cmp r3,#8
-    blo 1f
-    subs r3,#8
-    movs r2,#5
-1:  eors r2,r3
-    lsls r2,#4
-    lsls r3,#1
-    orrs r3,r2
+    lsrs r2,r3,#3
+    lsls r3,#29
+    lsrs r3,#28
     orrs r1,r3
+    lsls r3,#3
+    eors r1,r3
+    adr r3,syndromes
+    ldrb r2,[r3,r2]
+    eors r1,r2
 2:  bx lr
+.balign 4
+syndromes: .byte 240,80,144,48
 decode:
     ldr r3,cfg_user
     movs r1,#0
-    str r1,[r3] /* also clear volatile meter masks */
+    str r1,[r3]
     lsls r1,r0,#28
     lsrs r1,#29
     lsrs r2,r0,#4
     eors r2,r1
     cmp r2,#15
     beq 1f
-    cmp r2,#5
-    bne 2f
     adds r1,#8
+    cmp r2,#5
+    beq 1f
+    adds r1,#8
+    cmp r2,#9
+    beq 1f
+    adds r1,#8
+    cmp r2,#3
+    bne 2f
 1:  strb r1,[r3]
     movs r2,#1
     ands r0,r2
@@ -498,8 +499,8 @@ entry maximum
 entry shoe
     ldr r1,cfg_user
     ldrb r1,[r1]
-    cmp r1,#8
-    bhs 1f
+    lsls r1,#28
+    bmi 1f
     cmp r0,#1
     beq 9f
     movs r0,#0

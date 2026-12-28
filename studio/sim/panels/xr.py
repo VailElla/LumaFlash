@@ -29,7 +29,7 @@ class XR(ArmPanel):
         self.write(s.xr_ui_dirty_addr, 0x60)
         self.write(s.xr_fg_addr, 0xFFFF, 2)
         if not self.stock:
-            self.write(s.flag_addr, 1 + int(node.anti_replay) if node.key_enabled else 0)
+            self.write(s.flag_addr, int(node.key_enabled) + int(node.is_anti_replay_active()))
         self.hook(s.xr_lcd_win, self.select)
         self.hook(s.xr_lcd_wr16, self.transfer)
         for address in (s.xr_fill_rect, s.xr_fill_low):
@@ -80,7 +80,7 @@ class XR(ArmPanel):
 
     def synchronize(self, fields):
         if not self.stock:
-            self.write(self.spec.flag_addr, int(self.node.key_enabled) * (1 + int(self.node.anti_replay)))
+            self.write(self.spec.flag_addr, int(self.node.key_enabled) + int(self.node.is_anti_replay_active()))
 
     def capture(self):
         self.call(self.draw)

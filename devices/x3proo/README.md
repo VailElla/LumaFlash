@@ -1,6 +1,8 @@
 # X3 Pro-O（Godox X3 Pro 引闪器 · Olympus / Panasonic 热靴）
 
 > 本版的「独立常亮灯管理」默认关闭。需要管理独立灯具时勾选该项或用 `--opt led_mgr=true`。闪光灯自带的造型灯增强默认开启。下文涉及旧版本的选项组合、文件名和字节统计仅供历史对照。
+>
+> 当前构建在 STEP 页提供 [LINK](../../docs/MODE-LINK.md)。默认独立 KEY Mode 页保留 PA6 长按关机，只有关闭触摸入口时才使用下文的 PA6 切换路径。
 
 Godox **X3 Pro-O**（Olympus / Panasonic M43 热靴版）无线引闪器固件逆向档案与「CH+ID 双区分私有密钥 + 主屏 KEY 徽标 + 功率 1/1024~1.1/1 + 常亮灯专业引擎」补丁说明。
 

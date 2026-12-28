@@ -103,9 +103,10 @@ def plan(spec, key, slot):
     }
     cm._patch_it_radio(patches, spec, RADIO, labels, lambda va, n: displaced[va, n], slot, SHORT)
     old = cm.build_it_cave(spec, key)[1]["poll"]
-    for site in (spec.poll_tx_va, spec.poll_rx_va):
-        patches.append((site - cm.BASE, cm.t32_bl(site, old),
-                        cm.t32_bl(site, labels["cave_it_poll"]), "iT32R KEY / AR"))
+    from .mode_host import ENTRIES
+    site = ENTRIES["it32r"] + 18
+    patches.append((site - cm.BASE, cm.t32_bw(site, old),
+                    cm.t32_bw(site, labels["cave_it_poll"]), "iT32R KEY / AR"))
     return patches, labels
 
 

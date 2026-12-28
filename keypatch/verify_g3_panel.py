@@ -108,12 +108,12 @@ class G3(unittest.TestCase):
             from flasher.firmware_probe import inspect_firmware
             from flasher.proto_g3 import G3_BLOCK_SIZE, pad_g3_block
         name, outer = common.format_output_names(m.DEVICE, KEY)
-        # The shared editor stays in four additional blocks. Verify the
-        # last partial block and both opt-in states without an 85th write.
+        # The radio binding adds three blocks. Both variants must stay
+        # below the first settings sector even after block padding.
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
             (_original(D), 80736, 79),
-            *((build(low, ar, steps), 85984, 84) for low, ar, steps in product((False, True), repeat=3)),
+            *((build(low, ar, steps), 88128, 87) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)
@@ -128,8 +128,8 @@ class G3(unittest.TestCase):
             self.assertEqual(packed[len(data) :], b"\xff" * (len(packed) - len(data)))
             self.assertLessEqual(m.DEVICE["base"] + len(packed), panel.LIMIT)
             self.assertEqual(len(packed), blocks * G3_BLOCK_SIZE)
-            if blocks == 84:
-                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08018000)
+            if blocks == 87:
+                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08018C00)
 
     def test_build_roundtrip(self):
         source = _original(D)

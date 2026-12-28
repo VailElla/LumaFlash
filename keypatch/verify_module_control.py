@@ -44,7 +44,7 @@ PORTS = {
 
 
 class Module(_Panel):
-    def __init__(self, did, **options):
+    def __init__(self, did, *, capture_radio=True, **options):
         self.did = did
         spec = load(did).SPEC
         image = _image(did, **options)
@@ -66,8 +66,9 @@ class Module(_Panel):
             self.sent.append(bytes(cpu.mem_read(R + packet, n)))
             self.skip(cpu)
 
-        self.hook(long, record)
-        self.hook(short, record)
+        if capture_radio:
+            self.hook(long, record)
+            self.hook(short, record)
         tx = USART + (4 if self.direct else 0x28)
         u.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, t, a, s, v, ctx: self.ack.append(v),
                    begin=tx, end=tx)

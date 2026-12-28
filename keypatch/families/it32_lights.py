@@ -19,7 +19,7 @@ BOARDS = {
     "it32r": (0x0806AFD0, 0x0806FD58, 0x08047921, 0x080980F0, it32r_lights_code),
 }
 RAW = 17585
-LIMIT = 0x2E60
+LIMIT = 0x2DF0
 PIXELS = "3a95558fb5bd0dbda0e3501ce92670922d4efe13cf0002b0f4f8d103551e81aa"
 METRICS = "84f020e637ed3e6ee20bd16e708a89d214a15c34ed0fe19ea92a78ebdc4a2a59"
 # Antialiasing tends to leave one half-byte transparent or opaque.
@@ -27,7 +27,7 @@ ALPHABET = bytes(sorted(range(256), key=lambda i: (
     (i >> 4) not in (0, 15) and (i & 15) not in (0, 15), i
 ))[:112])
 DIRECT = {v: i for i, v in enumerate(ALPHABET)}
-HEADER = 125 * 4 + len(ALPHABET)
+HEADER = 125 * 4
 
 # Native ramp after thermal protection, delay(8) just before each accepted
 # PA0/PA7 shot (local, TEST, RX, remote test), HSS setup for local and RX.
@@ -172,7 +172,7 @@ def _rows(payload, base, font):
 def _pack(rows, pixels):
     if hashlib.sha256(pixels).hexdigest() != PIXELS:
         raise ValueError("iT32 glyph pixels")
-    out = bytearray(500) + ALPHABET
+    out = bytearray(HEADER)
     struct.pack_into("<HH", out, 0, 0, len(out))
     for i, (start, end) in enumerate(zip(rows, rows[1:])):
         out.extend(_encode(pixels[start:end]))
@@ -184,8 +184,6 @@ def _pack(rows, pixels):
 
 def _unpack(rows, data):
     out = bytearray()
-    if data[500:HEADER] != ALPHABET:
-        raise ValueError("iT32 glyph alphabet")
     for i, (start, end) in enumerate(zip(rows, rows[1:])):
         x, a, y, b = struct.unpack_from("<4H", data, 4 * i)
         if (x, y) != (start, end) or not HEADER <= a < b <= min(LIMIT, len(data)) or (not i and a != HEADER):
@@ -223,6 +221,9 @@ def parts(d, payload, reading, enabled, host, pulses):
     # glyphs before its original fallback, in the unused tail of this bank.
     ttl, parent, dsc = ((0x08096C2C, 0x0806AC48, 0x08047A95) if d == "it32" else
                         (0x080A197C, 0x0806A9D0, 0x08047A1D))
+    alphabet = parent - BASE - 12860
+    if payload[alphabet:alphabet+len(ALPHABET)] != ALPHABET:
+        raise ValueError("iT32 shared glyph alphabet")
     start = (begin + len(program.CODE) + 3) & ~3
     extra = bytearray(build_menu_font(base + start, dsc, callback, 20, 2, 2, IT32, large_glyphs=True))
     struct.pack_into("<I", extra, 20, parent)

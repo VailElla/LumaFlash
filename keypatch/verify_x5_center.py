@@ -80,6 +80,8 @@ class Rail(_Shoe):
             elif site == b.sense:
                 h._put(cpu, R + b.docked, int(not self.detached))
             elif site == sender + 42:
+                if getattr(self, "trace_radio", False):
+                    return
                 self.frames.append(bytes(cpu.mem_read(cpu.reg_read(UC_ARM_REG_R1), 2)))
                 cpu.reg_write(UC_ARM_REG_PC, (pc + 4) | 1)
                 return

@@ -2,7 +2,7 @@
  * encoder group. IDs stay stable (including the native subpage switch).
  * Only visual positions change. The old list left a full empty step when
  * the photocell tile was hidden. Never include the end spacer as a tile. */
-enum { KEY_TILE = NATIVE_TILES, OPT_TILE, SHOOT, CONTACT, LAMPS, TTL_TX, TTL_RX, LOW_TILE, OD_TILE, TILE_COUNT };
+enum { KEY_TILE = NATIVE_TILES, OPT_TILE, SHOOT, CONTACT, LAMPS, TTL_TX, TTL_RX, LOW_TILE, OD_TILE, LINK_TILE, TILE_COUNT };
 enum { MENU_PITCH = 104, MENU_X = 128 };
 #define MENU_ID B(K_MENU_ID)
 #define MENU_SCREEN PTR(K_MENU_SCREEN)
@@ -12,7 +12,7 @@ enum { MENU_PITCH = 104, MENU_X = 128 };
 #define MENU_ACTIVE (B(K_PAGE) == 3)
 extern const char menu_font, menu_icons;
 static const u8 menu_order[TILE_COUNT] = {
-    0, SHOOT, CONTACT, LAMPS, TTL_TX, TTL_RX, LOW_TILE, OD_TILE, 1, 2, KEY_TILE, OPT_TILE, 3, 4, 5, 6, 7, 8, 9, 10,
+    0, SHOOT, CONTACT, LAMPS, TTL_TX, TTL_RX, LOW_TILE, OD_TILE, 1, 2, KEY_TILE, LINK_TILE, OPT_TILE, 3, 4, 5, 6, 7, 8, 9, 10,
 #if NATIVE_TILES == 12
     11,
 #endif
@@ -41,6 +41,9 @@ void gr_menu_title(void) {
             PREF->font_changed = 0;
         }
         CALL(GR_TITLE, void, void)();
+    } else if (id == LINK_TILE && TX) {
+        const char *label = LINKED ? "Mode Link ON" : "Mode Link OFF";
+        caption(label, label);
     } else if (id == SHOOT) {
         if (f & ALL_SHOOT) caption("拍摄模式 · 群拍", "Shoot: All-Shoot");
         else caption("拍摄模式 · 单拍", "Shoot: One-Shoot");
@@ -65,19 +68,24 @@ void gr_menu_title(void) {
     }
 }
 static int missing(unsigned id) {
-    return (id == LAMPS && !STANDALONE) || (id == TTL_TX && !DIRECT_AVAILABLE) || (id == LOW_TILE && !LOW_AVAILABLE) ||
+    return (id == LINK_TILE && !TX) || (id == LAMPS && !STANDALONE) || (id == TTL_TX && !DIRECT_AVAILABLE) || (id == LOW_TILE && !LOW_AVAILABLE) ||
            (id == OD_TILE && !OD_AVAILABLE);
 }
 __attribute__((used, noinline)) static void menu_create(void) {
-    static const u32 bg[] = {0x2872e8, 0x317f9c, 0xc97c16, 0x7760da, 0x128375, 0x1f78aa, 0xa85e2a};
+    static const u32 bg[] = {0x2872e8, 0x317f9c, 0xc97c16, 0x7760da, 0x128375, 0x1f78aa, 0xa85e2a, 0x157f83};
     static const char glyph[][2] = {"A", "B", "C", "D", "E", "F", "G"};
     PREF->font_changed = 0;
     for (unsigned i = 0; i < TILE_COUNT - SHOOT; ++i) {
         CALL(K_TILE, void, Obj, unsigned, unsigned)(MENU_CONT, 64, 64);
         Obj b = PTR(K_MENU_TILE), label = PTR(K_MENU_LABEL);
         style(b, K_BG, CALL(K_COLOR, u16, unsigned)(bg[i]));
-        style(label, K_FONT, (u32)&menu_icons);
-        text(label, glyph[i]);
+        if (i + SHOOT == LINK_TILE) {
+            style(label, K_FONT, K_NORMAL);
+            text(label, "LINK");
+        } else {
+            style(label, K_FONT, (u32)&menu_icons);
+            text(label, glyph[i]);
+        }
         if (missing(i + SHOOT)) show(b, 0);
     }
 }
@@ -159,6 +167,14 @@ __attribute__((naked)) void gr_menu_match(void) {
 __attribute__((used, noinline)) static void menu_change(unsigned id) {
     if (id < SHOOT || id >= TILE_COUNT || missing(id)) return;
     unsigned irq = lock();
+    if (id == LINK_TILE) {
+        LINKED ^= 1;
+        CALL(K_LINK_EDIT, void, void)();
+        B(K_DIRTY) = 1;
+        unlock(irq);
+        gr_menu_title();
+        return;
+    }
     unsigned flags = PREF->flags ^ BIT(id - SHOOT);
     unsigned error = 0;
     if (id == SHOOT && (flags & SINGLE_PIN)) error = 1;

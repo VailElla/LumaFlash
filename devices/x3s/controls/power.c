@@ -96,6 +96,7 @@ unsigned x3p_ttl_limit(void) {
 
 void x3p_restore(void) {
     clear_detail();
+    for (unsigned i=0;i<8;i++) ((volatile u32 *)0x2005ff00u)[i]=0;
     *(volatile u32 *)0x2005fda0u = 0;  /* no stale group measurements */
     /* The old loader substituted 1/256. Recover the original code before
      * applying the selected limits. Preserve each saved enable bit. */
@@ -110,9 +111,11 @@ void x3p_restore(void) {
 
 void x3p_reset(void) {
     clear_detail();
+    for (unsigned i=0;i<8;i++) ((volatile u32 *)0x2005ff00u)[i]=0;
     *(volatile u32 *)0x2005fda0u = 0;  /* no stale group measurements */
     choose(LOW, 0);
     choose(OD, 0);
+    choose(LINK_PREF, 0);
     for (unsigned i = 6; i < 16; ++i) {
         if (!supported(i)) {
             BOARD->saved[17 + i * 6] = 0;

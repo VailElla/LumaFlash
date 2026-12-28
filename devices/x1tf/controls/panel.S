@@ -150,7 +150,15 @@ toggle:
     bhs 1f
     ldr r0,cfg_index
     ldrb r0,[r0]
-    cmp r0,#5
+    ldr r1,cfg_first
+    subs r1,#1
+    cmp r0,r1
+    bne 5f
+    ldr r0,[sp]
+    adds r0,#1
+    bl mode_event
+    b 3f
+5:  cmp r0,#5
     bne 3f
     bl invalidate
 3:  pop {r3,pc}
@@ -259,6 +267,10 @@ pages:
     adr r0,cfg_pages
     bl trigger_event
     pop {r3,pc}
+entry mode_event
+    ldr r2,cfg_link
+    bx r2
+field link
 field tick
 .global cfg_pages
 cfg_pages: .space 128
@@ -311,7 +323,7 @@ entry load
     ldr r2,cfg_state
     movs r1,#0
     str r1,[r2]
-    movs r1,#0xb0
+    movs r1,#0x90
     ands r1,r0
     cmp r1,#128
     bne 1f
@@ -323,8 +335,8 @@ entry load
     eors r1,r3
     lsls r1,#31
     bne 1f
-    lsls r1,r0,#28
-    lsrs r1,#29
+    lsls r1,r0,#26
+    lsrs r1,#27
     strb r1,[r2]
     movs r1,#1
     ands r0,r1

@@ -9,6 +9,8 @@ from .firmware_probe import inspect_firmware, pack_g3_v2_container
 
 PUBLIC = 0xD798
 PROBE = 0x2867
+# The panel checksum is computed before its own authenticated link profile is installed.
+PANEL_FIELDS = frozenset({"link", "avr_link"})
 
 
 def parse(text):
@@ -23,6 +25,7 @@ def parse(text):
 
 def fields(key):
     import antireplay
+    import mode_link
 
     def movw(reg, value):
         return struct.pack("<HH", 0xf240 | (value >> 12) | ((value & 0x800) >> 1),
@@ -32,6 +35,7 @@ def fields(key):
         return struct.pack("<H", code | (value & 15) | ((value & 240) << 4))
 
     delta = antireplay.derive_cc2500_freq_delta(key, secret="")
+    link = struct.pack("<4I", *antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN, secret=""))
     return {
         "sync": struct.pack("<H", key),
         "x5": struct.pack("<H", key ^ 128),
@@ -43,6 +47,9 @@ def fields(key):
         "avr": avr(0xe060, key) + bytes((97, 39)) + avr(0xe070, key >> 8),
         "shift": avr(0x50c0, -delta) + avr(0x4000, -delta >> 8) + avr(0x4010, -delta >> 16),
         **{f"r{reg}": movw(reg, key) for reg in (0, 1, 4, 7)},
+        "link": link,
+        # G1 binding table loads each octet with LDI r19 and ST X+, r19.
+        "avr_link": b"".join(avr(0xe030, n) + struct.pack("<H", 0x933d) for n in link),
     }
 
 
@@ -55,21 +62,35 @@ def rewrite(fw, plan, key):
     sites = plan["sites"]
     if not isinstance(sites, list) or not 1 <= len(sites) <= 32:
         raise ValueError("配对记录无效。")
+    limit = prefix = len(body)
+    if "crc" in plan:
+        limit, prefix = plan["crc"]
+        if (type(limit) is not int or type(prefix) is not int
+                or not 0 < prefix <= limit <= len(body) - 4):
+            raise ValueError("配对校验位置无效。")
     end = 0
+    panel = []
     for pos, kind in sites:
+        if kind not in before:
+            raise ValueError("未知配对字段，请更新应用。")
         old = before[kind]
-        if type(pos) is not int or pos < end or body[pos:pos + len(old)] != old:
+        if (type(pos) is not int or pos < end or pos + len(old) > limit
+                or body[pos:pos + len(old)] != old):
             raise ValueError("固件与配对位置不符。")
         end = pos + len(old)
-        body[pos:end] = after[kind]
-    if "crc" in plan:
-        pos, n = plan["crc"]
-        if type(pos) is not int or type(n) is not int or not end <= n <= pos <= len(body) - 4:
+        if kind in PANEL_FIELDS:
+            panel.append((pos, end, kind))
+        elif end <= prefix:
+            body[pos:end] = after[kind]
+        else:
             raise ValueError("配对校验位置无效。")
-        # The panel footer covers the pre-panel application. Its unchanged hooks
-        # cancel when taking the difference of CRCs over equal-length prefixes.
-        value = struct.unpack_from("<I", body, pos)[0] ^ crc32(fw.payload[:n]) ^ crc32(body[:n])
-        struct.pack_into("<I", body, pos, value)
+    if "crc" in plan:
+        # The saved CRC covers the pre-panel application. The panel may
+        # occupy a new tail or reuse a slot inside that application.
+        value = struct.unpack_from("<I", body, limit)[0] ^ crc32(fw.payload[:prefix]) ^ crc32(body[:prefix])
+        struct.pack_into("<I", body, limit, value)
+    for pos, end, kind in panel:
+        body[pos:end] = after[kind]
     if fw.protocol == "G1":
         data = fri.repack_fri(fw.raw_bytes, bytes(body))
     elif fw.protocol == "G2":

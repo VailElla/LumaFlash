@@ -64,7 +64,7 @@ class Rotary(Bench):
         if self.r[self.index] != self.begin+row:
             if self.r[self.editing]:
                 self.set_key()
-            for _ in range(self.begin+self.preset+6):
+            for _ in range(self.begin+self.preset+7):
                 self.run(self.up)
                 if self.r[self.index] == self.begin+row:
                     break
@@ -254,10 +254,10 @@ class Numeric(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(source).hexdigest(), pages.MODULES[d].SOURCE_SHA256)
                 b = Rotary(d, led)
                 b.run(b.down)
-                self.assertEqual(b.r[b.index], b.begin+b.preset+5)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+6)
                 b.run(b.up)
                 self.assertEqual(b.r[b.index], 0)
-                for row in range(b.preset+6):
+                for row in range(b.preset+7):
                     b.select(row)
                     for version in (0, 1) if "v2_flag_ram" in b.e else (1,):
                         if "v2_flag_ram" in b.e:

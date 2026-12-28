@@ -153,7 +153,10 @@ def check_v100(stock, reproduce):
         check_rows(board)
         check_old(board)
         check_low(Board(extended), False)
+        from settings import verify_mode_link
+        from verify import KEY
         from gr_updates import check as check_updates
+        verify_mode_link(image, KEY, gr=True)
         for current in (image, extended):
             verify_group_memory(current)
             check_updates(hw.device, current)

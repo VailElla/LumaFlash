@@ -91,6 +91,12 @@ class Panel(unittest.TestCase):
                 q.tick(16)
                 q.damage()
                 old = q.frame()
+                q.tap(240,560)
+                self.assertEqual(q.read(SAVED+1), 0x88)
+                self.assertEqual(q.read(0x20183500), 1)
+                q.tap(240,560)
+                self.assertEqual(q.read(SAVED+1), DISABLED[1])
+                self.assertEqual(q.read(0x20183500), 0)
                 q.tap(114, 560)
                 self.assertEqual(
                     tuple(q.cpu.mem_read(SAVED, 2)), (READY[0], DISABLED[1])

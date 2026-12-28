@@ -65,7 +65,10 @@ def attach(node, payload=None):
                 raise ScreenUnavailable("尚未绑定已校验的设备固件。")
             payload, _ = unpack_firmware_container(image, node.store.get_module(node.device_id))
     implementation = adapter(node.device_id)
-    return implementation(node, payload)
+    from . import radio
+    panel = implementation(node, payload)
+    radio.connect(panel)
+    return panel
 
 
 def capture(node, event=None, *, refresh=False, battery=None):
@@ -87,8 +90,12 @@ def capture(node, event=None, *, refresh=False, battery=None):
                 refresh = True
             changed = node._display_changes
             if changed:
+                if changed & {"mode_link", "wireless_mode"}:
+                    from .radio import seed
+                    seed(panel)
                 panel.synchronize(changed)
                 node._display_changes = set()
+            panel.mode_request = False
             if event is not None or refresh or changed:
                 repeat = event.get("repeat", 1) if isinstance(event, dict) else 1
                 if type(repeat) is not int or not 1 <= repeat <= 6 or (

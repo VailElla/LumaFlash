@@ -220,24 +220,24 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "a6f6cbf6fc373ca94ecb830a640baffeb8adcd75378299e4f7222119f98717ba",
-        "6c3c774175cd37313c501b7db028a01434be293913ea01d6aa76d93cb8b9f226",
+        "521a9d294870f5fd5dd2a5aead92e9c0c5d145b41d5d409ca03b8852136fda76",
+        "a735cfe57c153e7c78913341fc38c18fea3521e663e898f143e09c11f308ca91",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "2fce745285ffebfd349b5b5d0faacb67f6093109f387147e5090005005971171",
-        "b13fa589a7329371a93f28d2af46a00cdf32b8b0990af0d68cd48a03f619354d",
+        "238efc5d8b2e6f38349977f35d3acacd68cfb9e702e50493df283ca9793bacef",
+        "2cc4b3bf1685eb2f1008c74ac9483482b20be0927136e7a8387477e34d02b49e",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "9dfe17e4cc3d03bdfc566db03af16f90194eb6d440dcbeada71848d22c9d288f",
-        "50cde836d781f2c1090ca7438c978d4aa75049a88c01dc6a079fa61ea72c747b",
+        "f243cc11e4ad7dc8fdb243635aab9d88e5a021f3b3f84137c795b16ff448f546",
+        "ca048e77159d4deb076b80364615038e27168588478842cf140c79562f91ab52",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "3588d4b7b8f1d6d83f8d3c0bc2a1351473cc9eca34357003d9405775ed1c0543",
-        "53277ba135ee1db1174b89783f6ea9b36e81eafa117b3e9c3d0462f76b57b8dc",
+        "fe9c1d8c643851b163e22d49ab502ec645fa909f1fad10de500332f9e01fb516",
+        "2fbbfd924dcfb5a515d70603fa9175faf4fbc1c0941cfc0684e89c6e38e51c85",
     ),
 }
 
@@ -516,13 +516,16 @@ def practice_profile(body, selections=None):
     # A local receipt is sufficient for identification, never for emulation.
     trusted = original or (row["id"] == "x3pron" and any(
         fw.sha256 in pair for outputs in (_N_OUTPUTS, _N_TTL_OUTPUTS) for pair in outputs.values()))
+    release = None
     if not trusted and row["id"] in bundled_targets():
-        entry = _release_entry(_bundle(pack_path())[1], row)
+        manifest = _bundle(pack_path())[1]
+        entry = _release_entry(manifest, row)
+        release = manifest.get("version")
         trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))
     if trusted and selections is not None:
         from sim.practice import Selection
         result["imageToken"] = selections.remember(Selection(
-            row["id"], result["firmware"], fw.raw_bytes, fw.sha256))
+            row["id"], result["firmware"], fw.raw_bytes, fw.sha256, release))
     return result
 
 
@@ -563,20 +566,25 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
     from sim.practice import Selection
 
     row = target(name)
+    release = None
     if mode not in ("original", "patched"):
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
         image = _practice_original(row, download=download)
     elif key == PROFILE and not options and not private and name in bundled_targets():
-        entry = _release_entry(_bundle(pack_path())[1], row)
+        manifest = _bundle(pack_path())[1]
+        entry = _release_entry(manifest, row)
+        release = manifest.get("version")
         digest = entry["sha256"]
         cached = cache_dir() / (digest + ".fw")
         if cached.is_file() and cached.stat().st_size == entry["size"]:
             data = cached.read_bytes()
             if local_patch.sha(data) == digest:
-                return Selection(name, mode, data, digest)
+                return Selection(name, mode, data, digest, release)
         base = _automatic_input(row, entry["patch"], download=download)[0]
         if name == "x3pron" and local_patch.sha(base) == _N_CURRENT:
+            # The short input is rebuilt with this checkout, outside the archive.
+            release = None
             image, checks = _n_image(devices.load(name), base, False)
             if not all(ok for ok, _ in checks):
                 raise ValueError("X3 Pro N 校验未通过。")
@@ -595,7 +603,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             path.write_bytes(original)
             image, _ = common.call_with_options(mod.apply, original, key, options=saved or None)
             common.validate_patch_output(info, original, image, options=normalized)
-    return Selection(name, mode, image, local_patch.sha(image))
+    return Selection(name, mode, image, local_patch.sha(image), release)
 
 
 def _practice_node(config, role):

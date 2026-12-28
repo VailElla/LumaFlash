@@ -6,14 +6,14 @@ import struct
 
 from common import normalize_options
 
-from families import ad600_lamp, avr_rx_settings as rx
+from families import ad600_lamp, avr_mode, avr_rx_settings as rx
 from families import g1_fri as v
 from families import panel_fri as container
 
 LIMIT = 0x10000
 STATE = 0x3445
 ITEM = 13
-SIZES = {"ad600": 1424, "ad600m": 704}
+SIZES = {"ad600": 3728, "ad600m": 3008}
 BITS = {"unlock_1024": 4, "overdrive_11": 8, "anti_replay": 16, "ui_redesign": 32, "led_flash_mode": 64}
 
 
@@ -88,7 +88,7 @@ def menu(a, ops, rom, fe):
     out(v._avr_call(fe["sel_box_fn"]) + v._avr_jmp(fe["cfn_disp_done"]))
 
 
-def program(spec, rom, mask):
+def program(spec, rom, mask, key):
     ttl = spec["id"] == "ad600"
     fe = spec["flash_ext"]
     a = v._AvrAsm(len(rom))
@@ -131,7 +131,7 @@ def program(spec, rom, mask):
     out(v._avr_jmp(spec["power_spec"]["dec_eep"]["start"]))
     if mask & BITS["led_flash_mode"]:
         ad600_lamp.install(a, ops, rom, ad600_lamp.BOARDS[spec["id"]])
-    return a.link(), ops
+    return avr_mode.attach(spec, rom, a.link(), ops, key, secure=bool(mask & 16))
 
 
 def apply(spec, device, data, key, options):
@@ -143,7 +143,7 @@ def apply(spec, device, data, key, options):
         SIZES[spec["id"]],
         LIMIT,
         mask,
-        lambda rom: program(spec, rom, mask),
+        lambda rom: program(spec, rom, mask, key),
         report,
     )
     return out, report
@@ -159,7 +159,7 @@ def verify(spec, device, data, key, options):
         if (
             mask != options_byte(opts)
             or container.install(
-                base, size, LIMIT, mask, lambda rom: program(spec, rom, mask)
+                base, size, LIMIT, mask, lambda rom: program(spec, rom, mask, key)
             )
             != data
         ):

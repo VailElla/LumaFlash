@@ -127,7 +127,7 @@ void panel_pack(volatile u8 *dst, unsigned a, unsigned b) {
     FN(P->pack, void, volatile u8 *, unsigned, unsigned)(dst, a, b);
     if (S->ready == READY && dst[0] == 0x55 && dst[1] == 0xaa) {
         dst[3] = 0xd3;
-        dst[138] = 0x50 | retained(S->flags);
+        dst[138] = 0x50 ^ retained(S->flags);
         dst[139] = preference_check(dst[138]);
     }
 }
@@ -142,9 +142,9 @@ void panel_reset(void) {
 void panel_boot(volatile u8 *src) {
     FN(P->unpack, void, volatile u8 *)(src);
     unsigned valid = src[0] == 0x55 && src[1] == 0xaa;
-    unsigned known = valid && src[3] == 0xd3 && (src[138] & 0xf8) == 0x50 &&
+    unsigned known = valid && src[3] == 0xd3 && (src[138] & 0xe8) == 0x40 &&
                      src[139] == preference_check(src[138]);
-    init(known ? (src[138] & 7) : 0);
+    init(known ? (src[138] ^ 0x50) : 0);
     if (valid) {
         /* The native unpacker copies bytes 118..119 to levels 0..1 and
          * skips levels 2..3. Pack writes all sixteen in group order. */
@@ -181,6 +181,12 @@ static unsigned setting(unsigned index) {
     return 0;
 }
 void panel_toggle(unsigned index, unsigned forward) {
+    if (link_row(index)) {
+        if (S->ready != READY) init(0);
+        S->flags ^= MODE_LINK;
+        link_edited();
+        return;
+    }
     if (light_row(index) != 255) {
         light_turn(light_row(index), forward);
         return;
@@ -208,6 +214,10 @@ static void inverse(unsigned line) {
     for (unsigned i = 0; i < 288; ++i) B(P->frame + 144 * line + i) ^= 255;
 }
 void panel_menu(void) {
+    if (EDIT <= 1 && link_row(CURSOR)) {
+        link_draw(flags());
+        return;
+    }
     if (EDIT <= 1 && light_row(CURSOR) != 255) {
         light_draw(light_row(CURSOR));
         unsigned bars = B(0x20000000u + P->battery);

@@ -136,8 +136,8 @@ class Choice(unittest.TestCase):
                     for row in traces(d, orig, im, gr=gr):
                         self.assertTrue(row["ok"], row)
                         coverage[d, gr] += 1
-        self.assertEqual(len(coverage), 75 + 11)
-        self.assertEqual(sum(coverage.values()), (80 + 11) * 2 * 3)
+        self.assertEqual(len(coverage), 77 + 11)
+        self.assertEqual(sum(coverage.values()), (82 + 11) * 2 * 3)
 
 
 if __name__ == "__main__":

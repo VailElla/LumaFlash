@@ -2,6 +2,7 @@
 
 import unittest
 
+import antireplay
 import feature_catalog as catalog
 from verify_settings import act, node
 
@@ -123,7 +124,7 @@ class Dock(unittest.TestCase):
                 act(n, "x5_detach")
                 self.assertEqual(act(n, "x5_fire")["ignored"], "local_only")
 
-    def test_it32r_detached_key_only(self):
+    def test_it32r_detached_ar_and_slot(self):
         bus = StudioSimManager()
         self.addCleanup(bus.close)
         radio = dict(channel=17, rf_id=51, key_enabled=True)
@@ -166,19 +167,23 @@ class Dock(unittest.TestCase):
                         for f in frames:
                             self.assertEqual(f["tx_node_id"], "host." + part["id"])
                             self.assertEqual(f["sync"], sync)
-                            self.assertFalse(f["anti_replay"])
-                            self.assertFalse(f["white_data"])
-                            self.assertIsNone(f["ar_tx_id"])
-                            self.assertIsNone(f["ar_ctr"])
-                        expected = ["A90AB101", "A90ABC32", "A90BB101", "A90BBC32"]
+                            self.assertTrue(f["anti_replay"])
+                            self.assertTrue(f["white_data"])
+                            self.assertEqual(f["ar_tx_id"], slot)
+                            self.assertGreater(f["ar_ctr"], counter)
+                        expected = ["A9507B00", "A90AB101", "A90ABC32", "A90BB101", "A90BBC32"]
                         if center:
                             expected.extend(["A90CB101", "A90CBCFF"])
-                        expected.extend(["A90DB101", "A90DBC32", "D509" if center else "D5190000"])
-                        self.assertEqual([f["payload_hex"] for f in frames], expected)
+                        expected.extend(["A90DB101", "A90DBC32", "D5090000" if center else "D5190000"])
+                        payloads = [antireplay.unpack_secure_frame(
+                            host.key, bytes.fromhex(f["payload_hex"]), channel=17, rf_id=51)
+                            for f in frames]
+                        self.assertTrue(all(p["ok"] for p in payloads))
+                        self.assertEqual([p["payload4"].hex().upper() for p in payloads], expected)
                         fires += 1
                         nodes = {n["node_id"]: n for n in out["nodes"]}
-                        self.assertEqual(nodes["key"]["flash_count"], fires)
-                        self.assertEqual(nodes["secure"]["flash_count"], 0)
+                        self.assertEqual(nodes["key"]["flash_count"], 0)
+                        self.assertEqual(nodes["secure"]["flash_count"], fires)
 
     def test_host_and_another_lamp(self):
         bus = StudioSimManager()

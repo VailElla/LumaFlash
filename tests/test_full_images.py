@@ -31,14 +31,20 @@ class FullImages(unittest.TestCase):
     def synthetic(key):
         body = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
         values = pairing.fields(key)
-        for i, value in enumerate(values.values(), 1):
-            body[i * 32:i * 32 + len(value)] = value
+        for i, (name, value) in enumerate(values.items(), 1):
+            if name not in pairing.PANEL_FIELDS:
+                body[i * 32:i * 32 + len(value)] = value
         struct.pack_into("<I", body, len(body) - 4, crc32(body[:1024]))
+        # Segment images can reuse a slot inside the CRC boundary.
+        # AVR controls live after that boundary. Neither is in the original panel CRC.
+        for pos, name in ((800, "link"), (1600, "avr_link")):
+            body[pos:pos + len(values[name])] = values[name]
         return inspect_firmware(pack_g3_v2_container(body, "Test.bin"), filename="Test.bin")
 
     def test_all_fields_footer_and_container(self):
         public = self.synthetic(pairing.PUBLIC)
         recipe = plan(public, self.synthetic(pairing.PROBE), 1024)
+        self.assertEqual({kind for _, kind in recipe["sites"]}, set(pairing.fields(pairing.PUBLIC)))
         for key in ("D798", "A17C", "6B21", "94de"):
             fw = pairing.personalize(public, recipe, key)
             self.assertEqual(fw.raw_bytes, self.synthetic(int(key, 16)).raw_bytes)
@@ -47,9 +53,22 @@ class FullImages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pairing.personalize(public, recipe, bad)
         for update in (dict(source="0" * 64), dict(test_sha256="0" * 64),
-                       dict(sites=[[-1, "sync"]]), dict(crc=[6, 5])):
+                       dict(sites=[[-1, "sync"]]), dict(crc=[6, 5]), dict(crc=[1608, 1024]),
+                       dict(sites=[[32, "unknown"]])):
             with self.assertRaises(ValueError):
                 pairing.personalize(public, dict(recipe, **update), "6B21")
+
+    def test_relay_link_overlaps_an_unrelated_footer_offset(self):
+        def relay(key):
+            raw = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
+            raw[-92:-76] = pairing.fields(key)["link"]
+            return inspect_firmware(bytes(raw), filename="relay.bin")
+
+        public = relay(pairing.PUBLIC)
+        recipe = plan(public, relay(pairing.PROBE), 1024)
+        self.assertNotIn("crc", recipe)
+        actual = pairing.personalize(public, recipe, "6B21")
+        self.assertEqual(actual.raw_bytes, relay(0x6B21).raw_bytes)
 
     def test_client_keeps_public_bytes_and_rejects_cross_mount_link(self):
         ref = local_patch.X3_PRO_SOURCES["x3pros"]

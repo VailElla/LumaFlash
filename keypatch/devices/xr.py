@@ -3,7 +3,7 @@
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm4_xr'）：
 * 原版文件：``devices/xr/firmware/XR_V1.04.bin``（63,126 B，sha256 ``53e3ba0abbc9e622…``，基址 ``0x08005000``）。
-* 开关机制：菜单中将 STBY（自动休眠）设为 OFF 开启私有密钥；设为 60 / 30 / 90 恢复原版公式。
+* 使用独立 KEY 菜单和无线模式联动，保留 STBY 自动休眠。
 * 兼容性：官方 CH 与 ID 100% 保持原版功能。
 """
 from __future__ import annotations

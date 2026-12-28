@@ -177,7 +177,12 @@ class Receive(unittest.TestCase):
         b = Bench("ad600m", 60)
         base, _ = panel.container.restore(b.data, panel.SIZES[b.d])
         pristine = fri.unpack_fri(base)["payload"]
-        self.assertEqual(b.image[: b.e["rf_entry"]], pristine[: b.e["rf_entry"]])
+        before = bytearray(b.image[:b.e["rf_entry"]])
+        poll, _, _, _, skip = panel.avr_mode.RX_ONLY[b.d]
+        for site in (poll, panel.avr_mode.startup(b.s, pristine), b.e["rf_entry"] - skip):
+            self.assertNotEqual(before[site:site+4], pristine[site:site+4])
+            before[site:site+4] = pristine[site:site+4]
+        self.assertEqual(before, pristine[:len(before)])
 
     def test_storage_compatibility_and_reset(self):
         b = Bench()

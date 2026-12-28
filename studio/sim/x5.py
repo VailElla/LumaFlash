@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import copy, deepcopy
 from dataclasses import dataclass, replace
 
+import antireplay
 import exposure
 import x5_link as x5
 
@@ -67,8 +68,8 @@ def capture(node, component):
     return x5.Request(
         component["sha256"],
         tag,
-        node.channel,
-        node.rf_id,
+        node.channel - 1,
+        node.rf_id | (128 if node.key_enabled else 0),
         tuple(levels) if tag == x5.CENTER else (255,) * 4,
     )
 
@@ -76,6 +77,8 @@ def capture(node, component):
 def signature(node, component):
     return (
         capture(node, component),
+        node.is_anti_replay_active(),
+        node.tx_id,
         shooting.context(node),
         node.mode,
         node.power_tenths,
@@ -103,7 +106,14 @@ def refresh(sender, record):
     return packets
 
 
-def transmitter(node, part):
+def _reserve(sender, page):
+    if not 0 < page < 4095:
+        raise ValueError("X5 计数超出范围")
+    sender._ar_tx.epoch = page << (12 - antireplay.EPOCH_SHIFT)
+    sender._ar_tx.seq = 0
+
+
+def transmitter(node, part, page=0):
     # Model the persisted module as a separate radio endpoint. Do not
     # mutate a detached record when the host is edited or re-connected.
     sender = copy(node)
@@ -122,10 +132,10 @@ def transmitter(node, part):
     sender.selected_groups = [g for g in node.selected_groups if g in layout]
     sender.meter = exposure.Meter()
     sender.rx_window = exposure.MeasurementWindow()
-    # The dock ID carries KEY in bit 7. Neither the body AR preference
-    # nor its slot and running counters are part of the module record.
-    sender._install_radio(replace(node._radio_choices(), anti_replay=False, tx_id=0))
+    sender._install_radio(replace(node._radio_choices(), anti_replay=bool(page), mode_link=False))
     sender._reset_antireplay_key()
+    if page:
+        _reserve(sender, page)
     sender.led_flash_mode = False
     sender.pending_manual = frozenset()
     return sender
@@ -180,8 +190,10 @@ class Dock:
             if not saved
             else dict(
                 center=saved.settings.tag == x5.CENTER,
-                channel=saved.settings.channel,
-                radio_id=saved.settings.radio_id,
+                channel=saved.settings.channel + 1,
+                radio_id=saved.settings.radio_id & 127,
+                effective_mode=("AR" if saved.settings.page else "KEY" if saved.sender.key_enabled else "OFF"),
+                tx_id=saved.sender.tx_id if saved.settings.page else None,
                 levels=list(saved.settings.levels),
             ),
         )
@@ -226,8 +238,15 @@ class Dock:
             if fault not in ("before_write", "readback"):
                 # The whole journal record has passed readback. A lost
                 # reply can leave the host unaware of a successful write.
+                if node.is_anti_replay_active():
+                    page = (node.ar_ctr >> 12) + 1
+                    prior = self.current()
+                    if prior and prior.settings.page:
+                        previous, used = divmod(prior.sender.ar_ctr, 4096)
+                        page = max(page, previous + (2 if used else 0))
+                    settings = replace(settings, page=page)
                 self.records[settings.digest] = Saved(
-                    settings, transmitter(node, self.component)
+                    settings, transmitter(node, self.component, settings.page)
                 )
                 if fault != "before_ack":
                     reply = settings.receipt()
@@ -235,6 +254,8 @@ class Dock:
                         reply = reply[:-1] + bytes([reply[-1] ^ 1])
                     result["reply"] = reply.hex().upper()
                     if settings.accepts(reply) and settings.tag != x5.INHIBIT:
+                        if settings.page > (node.ar_ctr >> 12) + 1:
+                            _reserve(node, settings.page - 1)
                         if settings.tag == x5.CENTER and node.wireless_mode == "TX":
                             packets = refresh(node, settings)
                         self.confirmed = signature(node, self.component)
@@ -246,8 +267,12 @@ class Dock:
             node.meter.clear()
         elif act == "x5_reboot":
             self.reset()
-            if self.current():
-                self.current().sender.meter.clear()
+            if saved := self.current():
+                saved.sender.meter.clear()
+                if saved.settings.page:
+                    page = (saved.sender.ar_ctr >> 12) + 1
+                    _reserve(saved.sender, page)
+                    saved.settings = replace(saved.settings, page=page)
         elif act == "x5_fire":
             if self.attached:
                 raise ValueError("合体时请使用灯体快门")
@@ -288,6 +313,8 @@ class Dock:
                     local_pulses_us=[],
                     remote_pulses_us=[0],
                 )
+        if source is not node and packets and source.is_anti_replay_active() and not source.ar_ctr % 4096:
+            packets[:0] = source.build_tx_burst(bytes.fromhex("a9507b00"), kind="prop")
         if source is node:
             node.tx_count += len(packets)
         result["dock"] = self.snapshot(node)

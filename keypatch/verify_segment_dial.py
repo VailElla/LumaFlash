@@ -117,7 +117,7 @@ class Dial(Segment):
         self.prepare("remote" if q.c else "both", 30)
         self.frames.clear()
         self.top = self.row + 1
-        self.length = 15 if value & 256 else 7
+        self.length = 16 if value & 256 else 8
         enter, self.press, self.cw, self.ccw, fb = KEYS[d]
         self.fb = R + fb
         q.call(enter)

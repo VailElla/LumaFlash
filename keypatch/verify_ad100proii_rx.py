@@ -122,13 +122,16 @@ class Receiver(unittest.TestCase):
             q.call(F + 0x15C20)
             self.assertEqual(q.read(m._RX_PREF), 1)
             self.assertEqual(q.read(m.RAM_MODE34), mode)
-            self.assertEqual(q.read(m.STATE_BYTE), 2 if key else 0)
+            self.assertEqual(q.read(m.STATE_BYTE), 1 if key else 0)
             self.assertEqual(q.read(m.OD11_FLAG), int(key))
             if key:
                 q.set(m.RAM_SEL_ROW, 13)
                 q.call(m.P3_REFRESH_ENTRY, PAGE)
                 h = unpack("<I", q.u.mem_read(m.POOL_ROW14, 4))[0]
                 self.assertEqual(q.values(F + 0x2A332, h), [1])
+                q.click()
+                self.assertEqual(q.read(m.STATE_BYTE), 2)
+                self.assertEqual(q.read(m.KEY_PERSIST_ADDR), 0xA6)
                 q.click()
                 self.assertEqual(q.read(m.STATE_BYTE), 0)
                 self.assertEqual(q.read(m._RX_PREF), 1)

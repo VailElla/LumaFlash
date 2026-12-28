@@ -15,7 +15,7 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
-from families import g1_fri as _fam  # noqa: E402
+from families import g1_fri as _fam, x1r_mode  # noqa: E402
 
 SPEC = {
     "id": 'x1rs_g1',
@@ -119,13 +119,14 @@ SPEC = {
 }
 
 DEVICE = _fam.make_device_info(SPEC)
+x1r_mode.configure(DEVICE)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """解包 G1 `.fri` -> 原位打上私有密钥补丁 -> 无损重打包 `.fri`。"""
-    return _fam.apply_spec(SPEC, DEVICE, data, key, options=options)
+    return x1r_mode.apply(SPEC, DEVICE, data, key, options=options)
 
 
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """校验 `.fri` 容器完整性、静态字节/差异范围与 ATxmega AVR 真机码全链路执行。"""
-    return _fam.verify_spec(SPEC, DEVICE, patched, key, options=options)
+    return x1r_mode.verify(SPEC, DEVICE, patched, key, options=options)

@@ -8,10 +8,9 @@
    - `inj_sync(id)`：`KEY_ON != 0` 时写 `KEY ^ (ID & 0x7F)`；`KEY_ON == 0` 时保留原版 `50024 // (ID + 1)`；
    - `TX4` / `TX2` 与 **RF 发送队列 `RF_PUMP`**（`[D5 89/88]`、`[A9 grp D3/D6/D1/D8]`、`[D5 00]` 等全部命令）
      在 `KEY_ON != 0` 时均先以 `KEY ^ ID` 发第 1 帧，再以 `50024 // (ID + 1)` 发第 2 帧，发完恢复 `KEY ^ ID`；
-   - 长按 PA6 与触摸点击 `KEY ON` 的 `[D5 00]` 提示音同样使用 `KEY ^ ID`。
-2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）与长按 PA6 ≈1.5s 实时同步**：
-   - 将设置菜单「引闪距离 / Trigger Dist」改名为 **「锁频模式 / KEY Mode」**，列表页 `KEY ON / KEY OFF`；
-   - 旁路 `PA_POWER_FN` 衰减分支，锁定 CC2500 `PATABLE = 0xFF`（1-100m 满发射功率）。
+   - 进入 KEY 时原有的 `[D5 00]` 提示帧使用 `KEY ^ ID`。
+2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）**：
+   - 独立第 15 项保留原版引闪距离设置和 PA6 长按关机。移除独立页时才用长按 PA6 切换 KEY。
 3. **常亮灯灯具管理优化（默认关闭，开启后含机内编程）**：
    - 重构易误导的「闪光灯模式 / FlashLight Mode」与「LED 闪光灯 / Xenon FlashLight」标签为
      **「常亮灯管理 / LED Lamp Mgr」** 及 **「LED常亮灯 / 闪光灯模式」/「LED Lamp / Flash Mode」**；
@@ -398,8 +397,8 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "default": True,
             "label": "独立触摸屏 KEY Mode 入口 + 主屏金黄 KEY 徽标",
             "desc": "开启（默认）：在设置页新增独立第 15 项「锁频模式 / KEY Mode」（不占用引闪距离），内置 KEY ON / KEY OFF 与抗重放开关（Flash 掉电记忆），"
-                    "主屏左上角实时显示金黄色 KEY 锁定徽标（Font[4] 补全 E/K/Y 零豆腐块），并与长按 PA6 实时同步；"
-                    "关闭：纯物理长按 PA6 RAM 模式，不新增触摸屏入口与主屏徽标",
+                    "主屏左上角显示金黄色 KEY 徽标。保留 PA6 原有长按关机功能。"
+                    "关闭：长按 PA6 约 1.5 秒切换 KEY，状态仅保存在 RAM 中，无独立 KEY 页和主屏徽标",
             "risk": "low",
             "filename_tag": {False: "notouch"},
         },
@@ -425,7 +424,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
         "notes": (
             "全面支持 CH + ID 双区分私有同步字（SYNC = KEY ^ (ID & 0x7F)，ID=0 等同 KEY）与三层抗重放保护；"
             "设置页新增独立第 15 项「锁频模式 / KEY Mode」入口（100% 保留原版「引闪距离 / Trigger Dist」0-30m/1-100m 与 PA 功率控制，绝不占用），"
-            "页面内提供 KEY ON / KEY OFF 与独立「抗重放:关/开 (Anti-Replay: OFF/ON)」开关（独立 Flash 持久化，与长按 PA6 约 1.5s 实时同步）；"
+            "页面内提供 KEY ON / KEY OFF 与独立「抗重放:关/开 (Anti-Replay: OFF/ON)」开关（独立保存，保留 PA6 原有长按关机功能）；"
             "开启抗重放后发射 12B SPECK-64/128 滚动码 + 32-bit MAC + CC2500 硬件白化 + 密钥频偏 + 严格纯单发（640us 击穿 esp-sdr）；"
             "主屏左上角实时高亮金黄色 KEY 锁定徽标（KEY 1..32 <-> CH 1..32，零豆腐块），机内版本号升级为 v9.1.2；"
             "主屏下滑快捷菜单底部新增原生「预设 / Preset」直达入口（保留全部 9 格原版快捷卡片，支持触屏点选与旋钮选中确认，从下滑菜单进入预设后返回直达主屏）；"
@@ -2570,6 +2569,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.movs(2, 1)
     a.strb(2, 1)
     a.bl("btn_toggle_rf")
+    from .mode_x3 import PRO
+    a.bl(PRO)
     a.b_w("btn_scan")
     # 松开态：清计数与 latch
     a.label("btn_released")
@@ -2579,6 +2580,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, spec.btn_latch_ram)
     a.strb(2, 1)
     a.label("btn_scan")
+    a.bl(PRO+8)
     a.bl("tramp_btn")
     a.pop(0x10, pc=True)
 
@@ -2696,6 +2698,9 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(0, 0x08)
         a.movs(1, 0x00)
         a.bl("ar_wreg1")             # PKTCTRL0 = 0x00
+        a.movs(0, 0x13)
+        a.movs(1, 0x22)
+        a.bl("ar_wreg1")             # MDMCFG1
         a.movs(0, 0x06)
         a.movs(1, 4)
         a.bl("ar_wreg1")             # PKTLEN = 4
@@ -2870,6 +2875,9 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(0, 0x08)
         a.movs(1, antireplay.CC2500_WHITE_DATA_BIT)
         a.bl("ar_wreg1")             # PKTCTRL0 = 0x40 (WHITE_DATA=1)
+        a.movs(0, 0x13)
+        a.movs(1, 0x42)
+        a.bl("ar_wreg1")             # MDMCFG1
         a.movs(0, 0x06)
         a.movs(1, antireplay.SECURE_PKTLEN)
         a.bl("ar_wreg1")             # PKTLEN = 12 (640us > 403.2us esp-sdr 上限)
@@ -3238,6 +3246,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.ldrb(6, 3, 0)              # r6 = old KEY_ON
         a.and_imm(4, 2, 1)           # r4 = new KEY_ON (0/1)
         a.strb(4, 3, 0)
+        a.bl(PRO)
         _emit_addr(3, FORCE_SAVE_RAM)
         a.movs(2, 1)
         a.strb(2, 3, 0)
@@ -3510,6 +3519,10 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.ldr_imm(3, 3, 0x20)
             a.blx(3)
             a.label("dclk_ar_ref")
+            _emit_addr(3, flag_ram)
+            a.ldrb(0, 3); a.cmp_imm(0, 1); a.bne("dclk_ar_pref")
+            a.bl(PRO)
+            a.label("dclk_ar_pref")
             a.mov(0, 4)
             a.bl(ex.dist_ref_fn)
         a.label("dclk_end")
@@ -3732,6 +3745,10 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
                 a.ldr_imm(3, 3, 0x20)
                 a.blx(3)
                 a.label("dt_ar_ref")
+                _emit_addr(3, flag_ram)
+                a.ldrb(0, 3); a.cmp_imm(0, 1); a.bne("dt_ar_pref")
+                a.bl(PRO)
+                a.label("dt_ar_pref")
                 a.mov(0, 4)
                 a.bl(ex.dist_ref_fn)
             a.label("dt_pop")
@@ -4251,6 +4268,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         "set_key": a.labels["set_key"],
         "set_ord": a.labels["set_ord"],
         "tramp_btn": a.labels["tramp_btn"],
+        "tramp4_key": a.labels["tramp4_key"],
+        "tramp4_ord": a.labels["tramp4_ord"],
         "eff_ar": eff_ar,
         "eff_ded_ui": eff_ded_ui,
         "eff_pdm_preset": eff_pdm_preset,
@@ -4330,7 +4349,9 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
             asm.nop()
         return asm.build()
 
+    from . import mode_x3
     regions = [
+        mode_x3.pro(spec, key, layout),
         (spec.tx4, spec.tx4_orig, _bw(spec.tx4, layout["inj_tx4"]),
          "TX4(0x%08X) 4B 帧发送入口 -> inj_tx4（抗重放=ON 12B SPECK 纯单发，否则 KEY^ID+ORD 双发）" % spec.tx4),
         (spec.tx2, spec.tx2_orig, _bw(spec.tx2, layout["inj_tx2"]),
@@ -6120,6 +6141,7 @@ def _check_anti_replay_tx(spec: X3ProSpec, patched: bytes, key: int,
         cc_ok = (
             r["syncs"] == [common.private_sync(key, ident)]
             and pktctrl_seq == [0x40]
+            and [d[0] for reg, d in r["wregs"] if reg == 0x13] == [0x42]
             and pktlen_seq == [12]
             and f2_seq == [ar_f2]
             and f1_seq == [ar_f1]
@@ -6170,6 +6192,7 @@ def _check_anti_replay_tx(spec: X3ProSpec, patched: bytes, key: int,
     rst_ok = (
         r_rst["phy_cache_after"] == 0
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x08] == [0x00]
+        and [d[0] for reg, d in r_rst["wregs"] if reg == 0x13] == [0x22]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x06] == [4]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x0D] == [orig_f2]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x0E] == [orig_f1]
@@ -7377,9 +7400,12 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
     results.append((patched[o_inj:o_inj + len(inj_code)] == inj_code,
                     "注入区 0x%08X 起 %d 字节（touch_ui=%s ar=%s tx_id=%d led_mgr=%s min=1/%s od=%s nttl=%s，共 %d/%d B，严格 < 0x081D0000）"
                     % (spec.inj_base, len(inj_code), touch_ui, eff_ar, tx_id, led_mgr, min_power, overdrive_level, eff_nttl, len(inj_code), spec.inj_size)))
-    from families import shoot_x3
+    from families import mode_x3, shoot_x3
     core_end = min(o_inj + spec.inj_size, shoot_x3.PRO - spec.base)
-    rest = patched[o_inj + len(inj_code):core_end]
+    switch = mode_x3.PRO - spec.base
+    rest = patched[o_inj + len(inj_code):min(core_end, switch)]
+    if switch < core_end:
+        rest += patched[switch+len(mode_x3.pro(spec, key, _layout)[2]):core_end]
     results.append((rest == b"\xff" * len(rest),
                     "注入区剩余 %d 字节保持擦除态 0xFF（不越界）" % len(rest)))
 

@@ -18,16 +18,18 @@ SITES = {
         (0x08098490, 0x08099261),
         (0x08089D50, 0x0808A24C),
         (0x0808AA50, 0x0808AF4C),
+        (0x0806A24C, 0x0806A500),
     ),
     "it32r": (
         (0x080948A0, 0x080956D9),
         (0x08095FC0, 0x08096D8D),
         (0x080899C0, 0x08089EC0),
         (0x0808A6D0, 0x0808A7D0),
+        (0x08069FD4, 0x0806A288),
     ),
 }
 FILES = ("rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c")
-BANKS = ("power", "control", "radio", "rows")
+BANKS = ("power", "control", "radio", "rows", "linked")
 
 
 def assembly(board, tmp):
@@ -36,7 +38,7 @@ def assembly(board, tmp):
     for name, (start, end) in reversed(list(zip(BANKS, SITES[board]))):
         # Put the switch beside its callback, before placing the rest of
         # digital.o in the smaller release bank on the R variant.
-        gate = {"radio": "*digital.o(.text.sample)", "control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
+        gate = {"linked": "*control.o(.text.linked)", "radio": "*digital.o(.text.sample)", "control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
         parts.extend(
             [
                 f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) {gate} }}",

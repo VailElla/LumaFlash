@@ -46,6 +46,7 @@ class Preferences:
     tx_id: int = 0
     key_enabled: bool = False
     anti_replay: bool = False
+    mode_link: bool = False
     ttl_protocol: str = "standard"
     ttl_receive: str = "auto"
     wireless_mode: str = "RX"
@@ -54,7 +55,7 @@ class Preferences:
     def __post_init__(self):
         for key, lo, hi in (("channel", 1, 32), ("rf_id", 0, 99), ("tx_id", 0, 3)):
             object.__setattr__(self, key, number(getattr(self, key), lo, hi, key))
-        if any(type(v) is not bool for v in (self.key_enabled, self.anti_replay, self.hide_optical)):
+        if any(type(v) is not bool for v in (self.key_enabled, self.anti_replay, self.mode_link, self.hide_optical)):
             raise ValueError("无线开关必须使用布尔值")
         if self.ttl_protocol not in ("standard", "linear") or self.ttl_receive not in ("auto", "standard"):
             raise ValueError("无效的发射或接收偏好")
@@ -71,6 +72,9 @@ class Preferences:
                 raise ValueError("当前构建没有对应的收发偏好入口")
         if proposed.tx_id != self.tx_id and "B02" not in caps["controls"]:
             raise ValueError("当前版本没有独立机位编号")
+        if "mode_link" in changes and not (patched and radio.get("mode_link_tx")
+                                          and proposed.wireless_mode == "TX"):
+            raise ValueError("只有无线主控可以设置模式联动")
         if proposed.anti_replay and not self.anti_replay and not (patched and radio.get("ar_selectable")):
             raise ValueError("当前版本未提供独立抗重放开关")
         if proposed.key_enabled and not self.key_enabled and radio.get("pairing") == "unavailable":
@@ -97,12 +101,14 @@ class Preferences:
         tx = self.ttl_protocol if patched and caps["linear_tx"] else "standard"
         rx = self.ttl_receive if patched and caps["linear_rx"] else "standard"
         hide = bool(patched and caps.get("optical_skip") and self.hide_optical)
+        role = wireless_mode(self.wireless_mode, hide_optical=hide)
         active = {**asdict(self), "rf_id": rf_id, "key_enabled": key_on, "anti_replay": ar,
+                  "mode_link": bool(patched and radio.get("mode_link_tx") and role == "TX" and self.mode_link),
                   "hide_optical": hide,
                   "tx_id": self.tx_id if ar and radio.get("tx_slot") else None,
                   "ttl_protocol": tx if caps["ttl_tx"] else None,
                   "ttl_receive": rx if caps["ttl_rx"] else None,
-                  "wireless_mode": wireless_mode(self.wireless_mode, hide_optical=hide)}
+                  "wireless_mode": role}
         mode = radio["ar"] if ar else "paired" if key_on else "ordinary"
         return {"requested": asdict(self), "effective": active, "pairing_mode": mode,
                 "selectable": {role: can_select(caps, role, patched) for role in ("tx", "rx")}}
@@ -149,6 +155,7 @@ def restore(record: dict, identity: dict, caps: dict, *, defaults: Preferences) 
             or (preference.ttl_receive == "standard" and "rx" not in caps["ttl_menu"])
             or (preference.tx_id and "B02" not in caps["controls"])
             or (preference.anti_replay and "A13" not in caps["controls"])
+            or (preference.mode_link and "TX" not in caps["radio"]["roles"])
             or (preference.hide_optical and not caps.get("optical_skip"))
             or preference.wireless_mode not in caps["radio"]["roles"]):
         raise ValueError("记录包含当前设备没有的设置")

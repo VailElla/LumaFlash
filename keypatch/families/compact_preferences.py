@@ -10,6 +10,7 @@ All-Shoot page and room for a checked code in byte 1.
 
 from typing import NamedTuple
 
+from . import mode_radio
 from . import ttl_labels as text
 
 # Extension base, byte-1 store, byte-1 load, boot mask.
@@ -29,7 +30,7 @@ TX, RX, LOW, OD = 0x118, 0x119, 0x11A, 0x11B
 # All pointers are cleared by the menu deletion callback. The flag is
 # outside the row and CT slots, so closing a page never changes the input.
 CENTER_ROW, CENTER = 0x148, 0x154
-CENTER_POINTERS = range(CENTER_ROW, CENTER, 4)
+CENTER_POINTERS = (*range(CENTER_ROW, CENTER, 4), *range(mode_radio.ROW, mode_radio.ROW + 12, 4))
 # Byte 1 store, load and boot mask in RC9.
 RC9 = {
     "v100s": (0x0800BD52, 0x0802F048, 0x08015388),
@@ -53,6 +54,11 @@ class Row(NamedTuple):
 
 CONTACT = Row(
     CENTER_ROW, CENTER, "C", ("Center pin", "单触点"), ("OFF", "关"), ("M", "手动")
+)
+
+
+LINK = Row(
+    mode_radio.ROW, mode_radio.STATE, "L", ("Mode Link", "Mode Link"), ("OFF", "关"), ("ON", "开")
 )
 
 
@@ -126,8 +132,15 @@ def _rc9_storage(a, spec):
     a.bcond("ne", "rc_write")
     a.ldrb_w_i(3, 2, CENTER)
     a.cmp_i(3, 1)
-    a.bcond("ne", "rc_write")
+    a.bcond("ne", "rc_link")
     a.orr_i(1, 1, 0xA0)
+    # Even parity for all four states. The previous codes 0 and 5 are
+    # unchanged. LINK maps them to 3 and 6, respectively.
+    a.label("rc_link")
+    a.ldrb_w_i(3, 2, mode_radio.STATE)
+    a.cmp_i(3, 1)
+    a.bcond("ne", "rc_write")
+    a.eor_i(1, 1, 0x60)
     a.label("rc_write")
     a.strb_i(1, 0, 1)
     a.pop([2, 3])
@@ -138,6 +151,17 @@ def _rc9_storage(a, spec):
     a.push([3, 4])
     a.ldr_lit(3, ram)
     a.lsrs_i(4, 1, 5)
+    a.movs_i(1, 0)
+    a.cmp_i(4, 3)
+    a.bcond("eq", "rc_link_on")
+    a.cmp_i(4, 6)
+    a.bcond("ne", "rc_decoded")
+    a.label("rc_link_on")
+    a.movs_i(1, 1)
+    a.eor_i(4, 4, 3)
+    a.label("rc_decoded")
+    a.strb_w_i(1, 3, mode_radio.STATE)
+    a.ldrb_i(1, 0, 1)
     a.cmp_i(4, 5)
     a.bcond("ne", "rc_normal")
     a.movs_i(4, 1)
@@ -186,6 +210,13 @@ def _pair(a, ram, tag, pack, unpack, offset, first):
     for reg, shift in ((2, 7), (3, 5), (4, 6)):
         a.lsls_i(reg, reg, shift)
         a.orrs(1, reg)
+    # Compact pages already use both parity fields. Flip them together
+    # for LINK, leaving four choices and both native low fields intact.
+    a.ldr_lit(2, ram + mode_radio.STATE)
+    a.ldrb_i(2, 2)
+    a.cmp_i(2, 1)
+    a.bcond("ne", tag + "_write")
+    a.eor_i(1, 1, 128)
     a.label(tag + "_write")
     a.strb_i(1, 0, offset)
     a.pop([2, 3, 4])
@@ -200,8 +231,27 @@ def _pair(a, ram, tag, pack, unpack, offset, first):
     a.lsrs_i(2, 3, 2)
     a.eors(4, 2)
     a.and_i(4, 4, 1)
+    if offset == 1:
+        a.ldr_lit(2, ram + mode_radio.STATE)
+        a.strb_i(4, 2)
     a.cbz(4, tag + "_valid")
+    # Never interpret one damaged high field as an enabled switch.
+    a.ldrb_i(2, 0)
+    a.cmp_i(2, 255)
+    a.bcond("eq", tag + "_bad")
+    a.ldrb_i(2, 0, 3 - offset)
+    a.lsrs_i(4, 2, 5)
+    a.lsrs_i(2, 4, 1)
+    a.eors(2, 4)
+    a.lsrs_i(4, 4, 2)
+    a.eors(4, 2)
+    a.and_i(4, 4, 1)
+    a.cmp_i(4, 1)
+    a.bcond("eq", tag + "_valid")
+    a.label(tag + "_bad")
     a.movs_i(3, 0)
+    a.ldr_lit(2, ram + mode_radio.STATE)
+    a.strb_i(3, 2)
     a.label(tag + "_valid")
     a.ldr_lit(2, ram)
     a.and_i(4, 3, 1)
@@ -315,6 +365,11 @@ def click(a, ext, controls, device, *, gr):
 
             a.movs_i(1, 0)
             a.strb_w_i(1, 0, FLAG)
+        if row == LINK:
+            a.ldr_lit(1, ext.ar.ch_ram_addr - 1)
+            a.ldrb_i(1, 1)
+            a.cmp_i(1, 3)
+            a.bcond("ne", after)
         a.ldrb_w_i(1, 0, row.flag)
         a.eor_i(1, 1, 1)
         if row.flag == CENTER:
@@ -324,6 +379,8 @@ def click(a, ext, controls, device, *, gr):
             a.bl_abs(MODULES[device, gr][0]["shot_input"])
         else:
             a.strb_w_i(1, 0, row.flag)
+            if row == LINK:
+                a.bl_abs(mode_radio.v_code(device))
         a.ldr_lit(2, ext.save_flag_addr)
         a.movs_i(1, 1)
         a.strb_i(1, 2, 0)

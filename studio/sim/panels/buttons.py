@@ -28,7 +28,7 @@ class ButtonPanel(ArmPanel):
         if not self.stock and self.device in catalog.BATTERY_BARS | catalog.X1T:
             self.controls = (*self.controls, "battery")
         if self.key_addr and not self.stock:
-            self.write(self.key_addr, 1 + int(node.anti_replay) if node.key_enabled else 0)
+            self.write(self.key_addr, int(node.key_enabled) + int(node.is_anti_replay_active()))
 
     def describe(self):
         return {**super().describe(), "address": hex(self.fb), "cursor": self.read(self.cursor),
@@ -60,12 +60,13 @@ class ButtonPanel(ArmPanel):
                 self.press("menu")
             if self.read(self.cursor - 1):
                 self.press("press")
-            # On X1T the voltage monitor is the final entry. Reach it by
-            # turning left from Fn 00, even on builds with extra lamp rows.
+            # X1T wraps from Fn 00 to Ln, followed by the battery monitor.
             for _ in range(64):
                 if self.read(self.cursor) == self.monitor:
                     if self.device in catalog.X1T:
                         self.press("left")
+                        if self.link_binding:
+                            self.press("left")
                         self.press("press")
                     return
                 self.press("right")
@@ -79,7 +80,7 @@ class ButtonPanel(ArmPanel):
 
     def synchronize(self, fields):
         if self.key_addr and not self.stock and fields & {"key_enabled", "anti_replay"}:
-            self.write(self.key_addr, int(self.node.key_enabled) * (1 + int(self.node.anti_replay)))
+            self.write(self.key_addr, int(self.node.key_enabled) + int(self.node.is_anti_replay_active()))
 
 
 class Strobe(ButtonPanel):
@@ -199,7 +200,11 @@ class X2T(GroupPanel):
         self.fb, self.cursor, self.key_addr = s.x2t_fb_addr, s.x2t_cursor_addr, s.flag_addr
         self.monitor = s.x2t_cfn_orig_count + 3
         self.left, self.right, press, menu, self.refresh, _, *keys = sites.X2T[d]
-        mode = x2t_panel.MODE_KEYS[d][1] if self.stock else x2t_panel.ENTRIES["panel_mode"]
+        self.entries = x2t_panel.ENTRIES
+        if getattr(self.node.store, "legacy_radio", False):
+            # Linked addresses from the pinned 26.12.28.5 panel build.
+            self.entries = dict(panel_mode=0x08019124, panel_main=0x080194A8, panel_menu=0x08019D90)
+        mode = x2t_panel.MODE_KEYS[d][1] if self.stock else self.entries["panel_mode"]
         self.keys = dict(left=self.left, right=self.right, press=press, mode=mode, menu=menu,
                          **dict(zip("ABCDE", keys)))
         self.cfg = cfg = s.id_addr - 6
@@ -219,7 +224,7 @@ class X2T(GroupPanel):
         if self.stock:
             self.call(self.spec.x2t_cfn_draw_fn if menu else x2t_panel.LAYOUTS[self.device][2])
         else:
-            self.call(x2t_panel.ENTRIES["panel_menu" if menu else "panel_main"])
+            self.call(self.entries["panel_menu" if menu else "panel_main"])
 
 
 class XProII(GroupPanel):
@@ -352,6 +357,7 @@ class X1R(ButtonPanel):
         s = self.spec
         self.fb = R + {"x1rc": 0x191, "x1rn": 0x1AD, "x1rs": 0x194}[self.device]
         self.cursor = s.x1r_gr_addr
+        self.key_addr = s.flag_addr
         self.render = s.x1r_gr_draw_start - 0x1E
         self.left, self.right = s.x1r_gr_dec_wrap - 0x4C, s.x1r_gr_inc_wrap - 0x46
         for pc in (s.write_reg, s.strobe, s.delay_us):
@@ -367,6 +373,7 @@ class X1R(ButtonPanel):
                              "channel": self.read(s.id_addr - 1) + 1})
 
     def synchronize(self, fields):
+        super().synchronize(fields)
         self.write(self.spec.x1r_gr_addr, protocol.GROUP_NAMES.index(self.node.group))
         self.write(self.spec.id_addr - 1, [self.node.channel - 1, self.node.rf_id])
 

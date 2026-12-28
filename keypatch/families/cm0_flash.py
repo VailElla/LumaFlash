@@ -960,6 +960,12 @@ def build_antireplay_patches(
     ax.emit(t_mov(1, 5))
     ax.emit(t_movs_imm(0, 0x08))                       # PKTCTRL0
     ax.bl(spec.write_reg)
+    if ar.write_fifo_fn:
+        # TX preamble follows the active carrier. Keep channel spacing bits.
+        ax.emit(t_lsrs_imm(1, 5, 1))
+        ax.emit(t_adds_imm8(1, 0x22))
+        ax.emit(t_movs_imm(0, 0x13))
+        ax.bl(spec.write_reg)
     ax.emit(t_mov(1, 7))
     ax.emit(t_movs_imm(0, 0x06))                       # PKTLEN
     ax.bl(spec.write_reg)
@@ -1977,6 +1983,7 @@ def verify_antireplay(
         and rm_ar.get(5) == (want_sync & 0xFF)
         and (rm_ar.get(0x0D), rm_ar.get(0x0E), rm_ar.get(0x0F)) == ar_f
         and rm_ar.get(0x08) == 0x40
+        and (not ar.write_fifo_fn or rm_ar.get(0x13) == 0x42)
         and rm_ar.get(0x06) == 12
         and cw_ar == [0x33]
         and mu_ar.mem_read(ar.state_addr + 3, 1)[0] == 1
@@ -2004,6 +2011,7 @@ def verify_antireplay(
         and rm_ex.get(5) == (want_orig_sync & 0xFF)
         and (rm_ex.get(0x0D), rm_ex.get(0x0E), rm_ex.get(0x0F)) == stock_f
         and rm_ex.get(0x08) == 0x00
+        and (not ar.write_fifo_fn or rm_ex.get(0x13) == 0x22)
         and rm_ex.get(0x06) == 4
         and cw_exit == [0x33]
         and mu_exit.mem_read(ar.state_addr + 3, 1)[0] == 0

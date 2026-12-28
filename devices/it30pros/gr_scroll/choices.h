@@ -3,7 +3,8 @@
 #define LF_IT30_CHOICES_H
 enum { ALL_SHOOT = 1, SINGLE_PIN = 2, FLASH_CCT = 4, TX_LINEAR = 8, RX_STANDARD = 16,
        LOW_POWER = 32, OVERDRIVE = 64 };
-enum { OPTIONS_MASK = 127, MENU_TAG = 0x20, FLAGS_TAG = 0x49, LEGACY_TAG = 0x56 };
+enum { OPTIONS_MASK = 127, MENU_TAG = 0x20, LINK_BIT = 8, FLAGS_TAG = 0x49, LEGACY_TAG = 0x56 };
+#define LINKED (*(volatile u8 *)K_LINK_STATE)
 static unsigned clean_flags(unsigned v) {
     v &= OPTIONS_MASK;
     if (v & SINGLE_PIN) v &= ~ALL_SHOOT;
@@ -33,8 +34,11 @@ static int decode_choices(const volatile u8 *p) {
         check |= ((p[i] >> 5) & 3) << (2 * i);
         flags |= (p[i] >> 7) << i;
     }
-    if ((tag & ~7u) == MENU_TAG) {
-        if (crc(word | ((flags | 128) << 16), 24) != check) return -1;
+    if ((tag & ~15u) == MENU_TAG) {
+        /* Preserve v3 records verbatim while disabled. The new tag also
+         * changes the high bit of the CRC input to detect torn toggles. */
+        unsigned marker = tag & LINK_BIT ? 0 : 128;
+        if (crc(word | ((flags | marker) << 16), 24) != check) return -1;
     } else {
         if (crc(word, 16) != check) return -1;
         if (tag == LEGACY_TAG) flags = 0;
@@ -45,6 +49,7 @@ static int decode_choices(const volatile u8 *p) {
         } else return -1;
     }
     if (flags != clean_flags(flags)) return -1;
+    LINKED = (tag & ~7u) == (MENU_TAG | LINK_BIT);
     PREF->flags = STANDALONE ? flags : flags & ~FLASH_CCT;
     PREF->archived = word & ~AVAILABLE;
     return word & AVAILABLE;
@@ -54,6 +59,7 @@ static int decode_choices(const volatile u8 *p) {
  * the radio byte. Do not recover an older selector past a factory record. */
 static int load_record_choices(void) {
     const volatile u8 *record = (const volatile u8 *)K_READ_RECORD;
+    LINKED = 0;
     if (record[0] != 0x5a) return -1;
     if (!(record[0x2d] >> 1)) {
         for (unsigned i = 0x29; i <= 0x2d; ++i)
@@ -87,13 +93,14 @@ static int load_record_choices(void) {
 }
 
 static inline __attribute__((always_inline)) void write_choices(u8 *record, u16 mask, unsigned flags) {
-    unsigned check = crc(mask | ((flags | 128) << 16), 24);
+    unsigned link = LINKED == 1;
+    unsigned check = crc(mask | ((flags | (link ? 0 : 128)) << 16), 24);
     for (unsigned i = 0; i < 4; i++) {
         unsigned v = (mask >> (4 * i)) & 15;
         record[0x29 + i] = (record[0x29 + i] & 1) | (v << 1) | (((check >> (2 * i)) & 3) << 5) |
                            (((flags >> i) & 1) << 7);
     }
-    unsigned tag = MENU_TAG | (flags >> 4);
+    unsigned tag = MENU_TAG | (flags >> 4) | (link ? LINK_BIT : 0);
     record[0x2d] = (record[0x2d] & 1) | (tag << 1);
 }
 #endif

@@ -206,13 +206,13 @@ class PackLamp(unittest.TestCase):
         panel = mod._PANEL
         base, mask = panel.restore(data)
         self.assertEqual(base, panel.restore(disabled("p2400"))[0])
-        self.assertEqual(len(data), 87300)
-        self.assertEqual(panel.install(base, mask), data)
+        self.assertEqual(len(data), 88260)
+        self.assertEqual(panel.install(base, mask, key=0x5261), data)
         for site in (PACK.start, PACK.key[0], 0x13C18, PACK.task[0], 0xEADC, 0xEB30, 0xEBD2, 0xEC0E, *PACK_LOADS):
             modified = bytearray(base)
             modified[site - 0x3000] ^= 1
             with self.assertRaises(ValueError):
-                panel.install(modified, mask)
+                panel.install(modified, mask, key=0x5261)
 
 
 if __name__ == "__main__":

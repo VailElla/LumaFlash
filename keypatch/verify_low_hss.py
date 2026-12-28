@@ -224,7 +224,7 @@ class LowHSS(unittest.TestCase):
         # Other targets have their own end-to-end tests in verify_manual_gate
         # and verify_manual_release. This subset is the A09 follow-up.
         wanted = catalog.HSS_M - catalog.IT30 - {"ad200proii_mask", "it32_wz"}
-        self.assertEqual(len(wanted), 64)
+        self.assertEqual(len(wanted), 66)
         self.assertEqual(LOW | HOTSHOE | SERIES | catalog.V100 | set(hss_cm0._STUDIO) | {"ad100proii"}, wanted)
 
     def test_v100_group_lookup(self):
