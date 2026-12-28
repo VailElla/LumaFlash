@@ -29,6 +29,7 @@ internal class FlashWorkspace(
         val project: () -> Unit,
         val chooseOnline: () -> Unit,
         val chooseFile: () -> Unit,
+        val lookupReference: () -> Unit,
         val choosePack: () -> Unit,
         val chooseKey: () -> Unit,
         val fileInfo: () -> Unit,
@@ -62,6 +63,8 @@ internal class FlashWorkspace(
     private val key = context.action("默认 KEY", StudioColors.soft, StudioColors.ink, events.chooseKey)
     private val online = SourceItem(context, Mark.ONLINE, "选择设备", "正在读取固件清单…")
     private val local = SourceItem(context, Mark.FILE, "按原配置导入本机文件", "支持 BIN、DFU、FRI 和 ZIP")
+    private val reference = context.action("按已有固件文件查版本", StudioColors.soft, StudioColors.ink,
+        events.lookupReference).apply { shown(false) }
     private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "沿用发布配对配置；选择机型后提供匹配的底包")
     private val selected = context.panel()
     private val name = context.label("", 17, bold = true)
@@ -136,6 +139,7 @@ internal class FlashWorkspace(
             })
             slot(online, top = 3)
             slot(libraryButton, top = 2)
+            slot(reference, top = 4)
             divider()
             slot(local)
             if (hasBundle) {
@@ -248,6 +252,11 @@ internal class FlashWorkspace(
 
     fun top() { scroll.post { scroll.scrollTo(0, 0) } }
 
+    fun referenceAvailable(show: Boolean) { reference.shown(show) }
+    fun referenceLoading(loading: Boolean) {
+        reference.text = if (loading) "正在核对本机固件目录…" else "按已有固件文件查版本"
+    }
+
     fun catalog(busy: Boolean, total: Int, cached: Boolean, libraryVersion: String? = null) {
         online.titleView.text = when {
             busy -> "正在读取设备清单"
@@ -332,6 +341,7 @@ internal class FlashWorkspace(
         key.text = if (custom) "完整固件 · 自定义 KEY" else "完整固件 · 默认 KEY"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
+        reference.available(guide.allowSource)
         pack.available(guide.allowSource)
         key.available(guide.allowSource)
         brandButton.available(guide.allowSource)
