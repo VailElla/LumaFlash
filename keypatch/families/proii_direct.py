@@ -15,6 +15,44 @@ WINDOW = 4
 DIRECT_ACTIVE = 6
 DIRECT_BRAND = 7
 
+
+def check_manual_meter(a, mode, conflict):
+    """A directed reading while set to M can mean the TTL B1 was lost.
+
+    Run before filtering extensions on a standard-only receiver. Retain
+    the conflict across an N prefix's B3. A fresh B1 or BC resolves the
+    ambiguity. B4 consumes any remaining conflict without changing M.
+    """
+    a.cmp_i(1, 0xB1)
+    a.bcc16("eq", "meter_reset")
+    a.cmp_i(1, 0xBC)
+    a.bcc16("eq", "meter_reset")
+    a.cmp_i(0, 80)  # a broadcast B9 can set preflash power
+    a.bcc16("eq", "meter_checked")
+    a.cmp_i(1, 0xB9)
+    a.bcc16("eq", "meter_key")
+    a.cmp_i(1, 0xE5)
+    a.bcc16("ne", "meter_checked")
+    # After B4, an accepted E5 will reopen the bank with its own
+    # sample, while a standard-only receiver must ignore the extension.
+    a.ldrb_i(3, 4, 8)  # both receiver layouts put PHASE at +8
+    a.cmp_i(3, 2)
+    a.bcc16("eq", "meter_checked")
+    a.label("meter_key")
+    a.ldr_lit(3, mode)
+    a.ldrb_i(3, 3)
+    a.subs_i(3, 1)
+    a.lsls_i(3, 3, 30)
+    a.bcc16("ne", "meter_checked")
+    a.movs(3, 1)
+    a.b16("meter_store")
+    a.label("meter_reset")
+    a.movs(3, 0)
+    a.label("meter_store")
+    a.ldr_lit(5, conflict)
+    a.strb_i(3, 5)
+    a.label("meter_checked")
+
 # (energy load, start of lookup) for normal and high-speed sync.
 SITES = {
     "ad200proii_mask": ((0x0800CFCC, 0x0800D00C), (0x0800D0A8, 0x0800D0EE)),

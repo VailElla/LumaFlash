@@ -147,6 +147,7 @@ OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
 # The N prefix uses its own tick at +20 and the same group/CH/ID.
 # Every property checks that identity before either can advance.
 IDENTITY_SET = 24
+MODE_CONFLICT = 25
 PREFIX_TAG = 27
 # An A9 seen through a one-byte FIFO might have been the new C0.
 # Use the spare byte after the three identity bytes until C0 arrives.
@@ -1724,7 +1725,7 @@ def _rx_preamble(a):
     a.bx_lr()
 
 
-def _rx_round(policy, compare, expire):
+def _rx_round(policy):
     """Both radios have already filtered the address. D5 cannot open a round.
 
     Before the first B3 the receiver still accepts legacy senders. Keep
@@ -1768,7 +1769,8 @@ def _rx_round(policy, compare, expire):
     a.ldr_lit(5, 0x20000042)
     a.movs(3, 0)
     a.strb_i(3, 5)
-    a.cbz(6, "resume")
+    a.cmp_i(6, 0)
+    a.bcc16("eq", "resume")
     a.pop([4, 5, 6])
     a.movs(3, 1)
     a.bx_lr()
@@ -1792,6 +1794,11 @@ def _rx_round(policy, compare, expire):
     a.cmp_i(2, 0xFF)
     a.bcc16("ne", "resume")
     a.label("retire_sample")
+    # A new C0 also invalidates an armed manual main, which has no
+    # directed TTL latch. The open X3 E5 tail has already branched out.
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, ARMED)
+    a.bcc16("eq", "cancel")
     a.ldrb_i(3, 4, 9)
     a.cbz(3, "resume")
     a.b16("cancel")
@@ -1824,6 +1831,10 @@ def _rx_round(policy, compare, expire):
     a.b16("regular")
 
     a.label("arm")
+    a.ldrb_i(3, 4, MODE_CONFLICT)
+    a.strb_i(5, 4, MODE_CONFLICT)  # B4 enters with r5 == 0
+    a.cmp_i(3, 0)
+    a.bcc16("ne", "reject")
     a.ldrb_i(3, 4, 8)
     a.cbz(3, "unframed")
     a.cmp_i(3, CANCELLED)
@@ -1837,7 +1848,12 @@ def _rx_round(policy, compare, expire):
     a.ldr_lit(5, RAM_MODE_FLAGS)
     a.ldrb_i(3, 5)
     a.lsls_i(3, 3, 30)
-    a.bcc16("ne", "allow")   # manual and Multi have their own OFF tests
+    a.bcc16("mi", "allow")  # Multi has its own level and timing bank
+    a.bcc16("eq", "ttl_reading")
+    a.ldrb_i(3, 4, 9)
+    a.cbz(3, "allow")
+    a.b16("reject")
+    a.label("ttl_reading")
     a.ldrb_i(3, 4, 9)
     a.cbz(3, "reject")
     a.label("allow")
@@ -1849,24 +1865,38 @@ def _rx_round(policy, compare, expire):
     a.label("reject")
     a.movs(6, 1)
     a.b16("invalidate")
+    return a.build()
 
+
+def _rx_observer(compare, expire):
     # RF1 and RF2 observe the current identity before *every* property,
     # including E5 and B4. A reading acquired at a different address
     # cannot follow the lamp back to an earlier open or armed round.
-    a.label("observe")
+    a = _ThumbAsm(*proii_fonts.SMALL_FREE)
     a.push([0, 1, 2, 4, 5], lr=True)
-    a.ldr_lit(0, RAM_NTTL_STATE)
-    a.adds_i(0, RAM_STAMP - RAM_NTTL_STATE)
+    a.ldr_lit(4, RAM_STAMP)
+    a.cmp_i(0, 80)
+    a.bcc16("eq", "addressed")
+    a.ldr_lit(3, RAM_MODE_FLAGS)
+    a.ldrb_i(3, 3, RAM_RF_GROUP - RAM_MODE_FLAGS)
+    a.cmp_r(0, 3)
+    a.bcc16("ne", "identity")
+    a.label("addressed")
+    proii_direct.check_manual_meter(a, RAM_MODE_FLAGS, RAM_STAMP + MODE_CONFLICT)
+    a.label("identity")
+    a.mov_r(0, 4)
     a.ldrb_i(4, 0, IDENTITY_SET)
     a.cbz(4, "observed")
     a.bl(compare)
     a.bcc16("eq", "observed")
+    a.movs(4, 0)
+    a.strb_i(4, 0, MODE_CONFLICT)
     a.ldr_lit(1, 0x20000042)
     a.movs(0, 0)
     a.bl(expire)
     a.label("observed")
     a.pop([0, 1, 2, 4, 5], pc=True)
-    return a.build()
+    return a.build()[0]
 
 
 def _b9_gate(resume):
@@ -3502,7 +3532,9 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
     direct_patches, direct = _direct_ev_patches(max_pwr, extra_labels["direct_pulse"] if unlock_8192 else None)
     gate, starts = _regular_gate()
-    prep, hooks = _rx_round(choices, starts["compare"], direct["expire"])
+    prep, hooks = _rx_round(choices)
+    observer = _rx_observer(starts["compare"], direct["expire"])
+    resolved.append((proii_fonts.SMALL_FREE[0], observer, "Check receiver address and mode before TTL filtering"))
     resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
     resolved.append((B9_GATE, _b9_gate(hooks["resume"]), "Require a fresh profile after a truncated radio property"))
     resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
@@ -3691,7 +3723,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     for p_lbl, hva in (("RF1", RF1_RX_HOOK), ("RF2", RF2_RX_HOOK)):
         resolved.append((
             hva,
-            _t_b_w(hva, hooks["observe"], link=True)
+            _t_b_w(hva, proii_fonts.SMALL_FREE[0], link=True)
             + _t_b_w(hva + 4, nttl_labels["nttl_rx_check"], link=True) + b"\x00\x2b",
             "多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) %s 接收挂钩 @ 0x%08X" % (p_lbl, hva),
         ))
@@ -5031,6 +5063,8 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
               "原版 Mask 蒙版状态栏与逻辑 100% 保持原版（未占用）")
         icons = proii_fonts.ad200(orig)
         patches.extend(icons)
+        check(proii_fonts.read(patched, proii_fonts.AD200_SMALL) == proii_fonts.read(orig, proii_fonts.AD200_SMALL),
+              "LVGL 小号 56 个字形逐像素与输入一致")
         check(all(patched[_off(addr):_off(addr) + len(data)] == data for addr, data, _ in icons),
               "指示图标和菜单字形与程序区隔离")
         diff = {i for i in range(ORIGINAL_SIZE) if patched[i] != orig[i]}

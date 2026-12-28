@@ -80,6 +80,7 @@ def sample(a):
 
 def observe(a, spec, state, clock, symbols):
     board = BOARDS[spec.device_id]
+    conflict = clock - 2  # +0x1A, unused on studio receivers
     a.label("rx_observe")
     a.push([4, 5, 6, 7])
     a.ldr_lit(4, state)
@@ -93,6 +94,8 @@ def observe(a, spec, state, clock, symbols):
     a.movs(3, 0)
     a.strb_i(3, 6)
     a.strb_i(3, 4, PREFIX)
+    a.ldr_lit(5, conflict)
+    a.strb_i(3, 5)
     a.ldrb_i(5, 4, PHASE)
     a.cmp_i(5, 0)
     a.raw(bytes.fromhex("18bf"))  # IT NE
@@ -104,6 +107,7 @@ def observe(a, spec, state, clock, symbols):
     a.cmp_r(0, 7)
     a.bcc("ne", "ignore")
     a.label("addressed")
+    direct.check_manual_meter(a, spec.ext.mode_ram, conflict)
     a.ldrb_i(7, 4, PREFIX)
     a.cmp_i(1, 0xE0)
     a.bcc("hs", "resume")  # an E5 may follow a legacy N reading
@@ -123,11 +127,11 @@ def observe(a, spec, state, clock, symbols):
     a.label("profile")
     # Only the X3 C0=1 tail in an open E5 window may keep the sample.
     a.cmp_i(2, 1)
-    a.bcc16("ne", "retire")
+    a.bcc("ne", "retire")
     a.ldrb_i(3, 4, direct.WINDOW)
     a.subs_i(3, 1)
     a.cmp_i(3, 16)
-    a.bcc16("lo", "resume")
+    a.bcc("lo", "resume")
     a.b16("retire")
 
     a.label("mode")
@@ -139,7 +143,7 @@ def observe(a, spec, state, clock, symbols):
     a.bcc16("ne", "check_prefix")
     a.ldrb_i(7, 4, PHASE)
     a.cmp_i(7, CANCELLED)
-    a.bcc16("ne", "retire")
+    a.bcc("ne", "retire")
     a.ldr_lit(7, spec.ext.mode_ram)
     a.ldrb_i(7, 7)
     a.lsls_i(7, 7, 27)
@@ -216,6 +220,15 @@ def observe(a, spec, state, clock, symbols):
     a.bcc16("ne", "power")
     a.cmp_i(2, 2)
     a.bcc16("ne", "cancel")
+    a.ldr_lit(7, conflict)
+    a.ldrb_i(5, 7)
+    a.cmp_i(5, 0)
+    a.bcc16("eq", "mode_check")
+    a.movs(5, 0)
+    a.strb_i(5, 7)
+    a.b16("reject")
+    a.label("mode_check")
+    a.ldr_lit(5, clock)
     a.ldr_lit(7, spec.ext.mode_ram)
     a.ldrb_i(7, 7)
     a.lsls_i(7, 7, 30)
@@ -237,6 +250,9 @@ def observe(a, spec, state, clock, symbols):
     a.ldrb_i(7, 7)
     a.lsls_i(7, 7, 30)
     a.bcc16("eq", "meter")
+    a.ldrb_i(3, 4, SAMPLE)
+    a.cmp_i(3, 0)
+    a.bcc16("ne", "reject")
     a.ldr_lit(7, 0x20000000 + direct.MANUAL_LEVEL[spec.device_id])
     a.ldrb_i(3, 7)
     a.cmp_i(3, 255)

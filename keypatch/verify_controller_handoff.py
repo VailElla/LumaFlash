@@ -158,7 +158,9 @@ class Handoff(unittest.TestCase):
                         context = (device, radio, rev, standard, did, slot, linear, high, address, meter_b)
                         lamp.advance(100)
                         lamp.feed(*(p for p in bank if p[0] == 0xA9))
-                        out = lamp.release(fast=frames[edge] == b"\xd5")
+                        # O transmits D5 19 even when the receiver has
+                        # preloaded a one-byte FIFO. Check its first byte.
+                        out = lamp.release(fast=lamp.preloaded, byte=frames[edge][0])
                         command = 26 if high else 10
                         if address == 10 + meter_b:
                             value = choose_measurement(bank, address=address, standard_only=standard)

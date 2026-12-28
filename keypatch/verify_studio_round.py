@@ -96,6 +96,10 @@ class Lamp:
     def command(self):
         return h._byte(self.u, self.board.command)
 
+    @property
+    def preloaded(self):
+        return self.command == 26 and bool(h._byte(self.u, self.board.countdown))
+
     def feed(self, *packets):
         for packet in packets:
             if isinstance(packet, str):
@@ -149,6 +153,8 @@ class Lamp:
         assert u.reg_read(MASK) == 1
         u.reg_write(MASK, 0)
         h._put(u, self.board.command, 0)  # native cleanup after the dispatch
+        if fast:
+            h._put(u, self.board.countdown, 0)
         return self.calls[before:]
 
     def output(self, fast=False, byte=0xD5):
@@ -366,6 +372,24 @@ class StudioRound(unittest.TestCase):
                         self.assertEqual(pulses[0][0], "HSS" if high else "REG")
                         self.assertGreater(pulses[0][-1], 0)
                         self.assertEqual(pulses, [pulses[0]] * 3)
+
+    def test_missing_ttl_mode_before_or_after_sync(self):
+        for device, image, radio, rev in models():
+            for high, standard, prefix, reading in product(
+                    (0, 1), (False, True), (False, True), ("a90ab958", "a90ae584")):
+                with self.subTest(device=device, radio=radio, rev=rev, high=high,
+                                  standard=standard, prefix=prefix, reading=reading):
+                    lamp = Lamp(device, image, radio, rev, standard)
+                    lamp.feed("a950c003", "a950b300", "a90ab101", "a90abc1f", "a950b402")
+                    self.assertTrue(lamp.release())
+                    lamp.feed("a950c002")
+                    sync = f"a950b30{high}"
+                    lamp.feed(*((reading, sync) if prefix else (sync, reading)), "a950b402")
+                    self.assertFalse(lamp.command)
+                    self.assertFalse(lamp.release())
+                    self.assertEqual(h._byte(lamp.u, 0x20000000 + direct.MANUAL_LEVEL[device]), 31)
+                    lamp.feed("a950b300", "a950b402")
+                    self.assertEqual(lamp.output()[0], "REG")
 
 
 if __name__ == "__main__":

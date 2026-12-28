@@ -118,6 +118,39 @@ class Release(unittest.TestCase):
                 else:
                     rejected(unit)
 
+    def test_lost_ttl_mode_cannot_fire_an_earlier_manual_power(self):
+        image = _image("ad200proii_mask")
+        for high, standard, prefix, meter in product(
+                (0, 1), (False, True), (False, True),
+                (("a90ab958",), ("a90ae584",), ("a90ab958", "a90ae584"))):
+            with self.subTest(high=high, standard=standard, prefix=prefix, meter=meter):
+                unit = receiver(image, 0, ttl=False, standard=standard)
+                unit.feed("a90ab101", "a90abc1f", "a950b402")
+                self.assertEqual(release(unit), "REG")
+                h._put(unit.u, 0x20000048, 1)
+                unit.r.gates.clear()
+                unit.feed("a950c002")
+                if prefix:
+                    unit.feed(*meter, f"a950b30{high}")
+                else:
+                    unit.feed(f"a950b30{high}", *meter)
+                unit.feed("a950b402")
+                rejected(unit)
+                self.assertEqual(h._byte(unit.u, ad.RAM_M_POWER), 31)
+                # The conflict belongs to one bank. ONE can still use
+                # the saved manual level when the next shot has no meter.
+                unit.feed("a950b300", "a950b402")
+                self.assertEqual(release(unit), "REG")
+
+    def test_new_camera_profile_retires_an_armed_manual_main(self):
+        image = _image("ad200proii_mask")
+        for high, profile in product((0, 1), range(1, 8)):
+            unit = receiver(image, high, ttl=False)
+            unit.feed("a90ab101", "a90abc1f", "a950b402", f"a950c00{profile}")
+            rejected(unit)
+            unit.feed("a950b300", "a90ab101", "a90abc21", "a950b402")
+            self.assertEqual(release(unit), "REG")
+
     def test_old_n_meter_before_b3(self):
         image = _image("ad200proii_mask")
         for high, standard, scenario in product(
