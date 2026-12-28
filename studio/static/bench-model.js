@@ -135,7 +135,7 @@ const BenchModel = (() => {
   }
 
   class JobMonitor {
-    constructor(fetchJob, render, later = setTimeout) {
+    constructor(fetchJob, render, later = (callback, delay) => setTimeout(callback, delay)) {
       this.fetchJob = fetchJob;
       this.render = render;
       this.later = later;

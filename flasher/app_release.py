@@ -74,8 +74,8 @@ def _object(data):
     return obj
 
 
-def verify(envelope: bytes, expected: str | None = None) -> dict[str, Asset]:
-    """Verify exact bytes before parsing the signed portion, including on cache hits."""
+def verified_payload(envelope: bytes, domain: bytes) -> dict:
+    """Check the release signer and a caller-selected, fixed protocol domain first."""
     if len(envelope) > MANIFEST_LIMIT:
         raise ValueError("Oversized application manifest")
     try:
@@ -89,8 +89,16 @@ def verify(envelope: bytes, expected: str | None = None) -> dict[str, Asset]:
         public = serialization.load_der_public_key(key)
         if not isinstance(public, rsa.RSAPublicKey):
             raise ValueError("Unexpected key type")
-        public.verify(signature, DOMAIN + payload, padding.PKCS1v15(), hashes.SHA256())
-        body = _object(payload)
+        public.verify(signature, domain + payload, padding.PKCS1v15(), hashes.SHA256())
+        return _object(payload)
+    except (KeyError, TypeError, binascii.Error, InvalidSignature, RecursionError) as exc:
+        raise ValueError("Invalid release manifest or signature") from exc
+
+
+def verify(envelope: bytes, expected: str | None = None) -> dict[str, Asset]:
+    """Verify exact bytes before parsing the signed portion, including on cache hits."""
+    try:
+        body = verified_payload(envelope, DOMAIN)
         if body.keys() != {"schema", "version", "assets"} or body["schema"] != "lumaflash-apps-1":
             raise ValueError("Invalid application schema")
         version = body["version"]

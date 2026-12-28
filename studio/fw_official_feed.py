@@ -2,8 +2,29 @@
 import json
 from pathlib import Path
 import sys
+import threading
 
 from flasher import online, pairing
+
+_library_lock = threading.Lock()
+_libraries = {}
+
+
+def library():
+    """Use exactly one snapshot manager for the launcher, Studio routes and guide."""
+    import guide
+    from flasher import firmware_library as lib, library_updates
+
+    path = lib.embedded_path()
+    if not path.exists() and not getattr(sys, "frozen", False):
+        return None
+    if not path.exists() and not lib.source_path().exists():
+        return None  # Lightweight build without a staged library.
+    cache = guide.cache_dir() / "libraries-v1"
+    with _library_lock:
+        if (path, cache) not in _libraries:
+            _libraries[path, cache] = library_updates.Updates(cache, lib.Embedded(path))
+        return _libraries[path, cache]
 
 
 def _label(row, panel, version, default):
@@ -48,18 +69,29 @@ def prepare(body):
     pairing.parse(key)
     if (type(panel) is not bool or (panel and not row["panel"]) or "data" in body or body.get("nativeTtl")):
         raise ValueError("请选择对应的完整增强固件。")
-    client = online.OnlineFirmware(guide.cache_dir())
-    catalog = client.catalog(online.DEFAULT_SOURCE)
-    entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
+    updates = library()
+    if updates:
+        # Keep this immutable snapshot through selection, personalization and rehearsal.
+        snapshot = updates.active
+        entry = snapshot.catalog.targets.get(row["id"])
+        version, offline = snapshot.catalog.version, True
+    else:
+        client = online.OnlineFirmware(guide.cache_dir())
+        catalog = client.catalog(online.DEFAULT_SOURCE)
+        entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
+        version, offline = catalog["version"], catalog["offline"]
     if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
             or entry["input_version"] != row["version"] or (panel and not entry.get("linked"))
             or any(entry[k] != row[k] for k in ("mount", "board", "generation"))):
         raise ValueError("完整固件与当前硬件版本不符。")
-    digest = (entry["linked"] if panel else entry)["sha256"]
-    fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key)
+    if updates:
+        fw = snapshot.select(row["id"], panel, key)
+    else:
+        digest = (entry["linked"] if panel else entry)["sha256"]
+        fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key)
     if fw.g3_is_v2_container != row["container"] or not fw.flash_segments(row["generation"]):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     online._save(receipt, b"panel" if panel else b"online")
-    return fw, _label(row, panel, catalog["version"], key.upper() == "D798"), catalog["offline"]
+    return fw, _label(row, panel, version, key.upper() == "D798"), offline

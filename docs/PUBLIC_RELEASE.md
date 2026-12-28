@@ -1,10 +1,11 @@
 # Using a LumaFlash release
 
-**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4).
+**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5).
 
 | Release tag | What to use it for |
 | --- | --- |
 | `apps-` | Install or update the app. GitHub [Latest](https://github.com/VailElla/LumaFlash/releases/latest) points to the current app. |
+| `library-` | Use the [in-app library update](#installed-firmware-library) to refresh offline images. No manual download is needed. |
 | `fw-` | Choose [complete firmware](#download-complete-firmware) for a specific flash, trigger or receiver. |
 | `v` followed by a date | Use a [compatibility change package](#compatibility-change-packages) with the exact required input file. |
 
@@ -15,6 +16,14 @@ For first-time installation, pairing, practice and USB instructions, follow the 
 ## Application updates
 
 Packaged clients with the update control can fetch authenticated `apps-` releases. The [application update guide](APP_UPDATES.md) covers first installation, hot Studio refreshes, native upgrades, Android consent, offline recovery and signing the release manifest.
+
+## Installed firmware library
+
+All three installers include **离线固件库** version 26.12.28.1 with all 125 standard images, the five X3 Pro linked editions and a source snapshot of the firmware project. Select an exact hardware revision, optionally set a four-digit hexadecimal pairing KEY and rehearse without a first download or device input. Writing either X3 Pro N edition to the device changes the hot shoe firmware. The older change pack still requires a matching input.
+
+The [26.12.28.1 delta](https://github.com/VailElla/LumaFlash/releases/tag/library-26.12.28.1) is for a matching 26.12.28 library only. These installers already contain the target version. Never flash a library ZIP or manifest.
+
+The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign a separate `library-` release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
 ## Download complete firmware
 

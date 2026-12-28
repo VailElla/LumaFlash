@@ -206,6 +206,14 @@ def main(argv: list[str] | None = None) -> int:
             acknowledge()
     if updates and open_ui:
         updates.check()
+        import fw_official_feed
+        try:
+            library = fw_official_feed.library()
+            if library:
+                library.check()
+        except (OSError, ValueError, KeyError, TypeError):
+            # An invalid local package must not block file import or silently use the network.
+            pass
     actual_port = httpd.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/?view={default_view}&desktop=1"
 

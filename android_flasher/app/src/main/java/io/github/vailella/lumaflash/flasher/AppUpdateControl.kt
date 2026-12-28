@@ -44,9 +44,11 @@ internal class AppUpdateControl(
         else PackageManager.GET_SIGNATURES
     @Suppress("DEPRECATION")
     private val installed by lazy { pm.getPackageInfo(activity.packageName, flags) }
-    private val updates by lazy {
-        val signer = CertificateFactory.getInstance("X.509")
+    internal val signer by lazy {
+        CertificateFactory.getInstance("X.509")
             .generateCertificate(installed.certificate().inputStream()).publicKey
+    }
+    private val updates by lazy {
         AppUpdates(File(activity.cacheDir, "app-updates"), BuildConfig.VERSION_NAME, signer)
     }
     private var ready: AppUpdate? = null
