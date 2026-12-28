@@ -138,7 +138,7 @@ def run(base, folder, current_path, *, install=False):
         import guide
         import fw_official_feed
         changed = 0
-        with patch.object(fw_official_feed, "library", new=lambda: restarted), \
+        with patch.object(fw_official_feed, "library", new=lambda client=restarted: client), \
                 patch.object(guide, "cache_dir", return_value=cache):
             for (name, panel), row in current.catalog.images.items():
                 fw, label, offline = guide.prepare(dict(id=name, panel=panel, mode="full", pairingKey="A17C"))

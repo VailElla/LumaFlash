@@ -228,7 +228,7 @@ class LibraryUpdates(unittest.TestCase):
         with lib.verified_zip(raw) as z:
             files = {name: z.read(name) for name in z.namelist()}
         for changes in ({"board": "another"}, {"mount": "N"}, {"input_sha256": "2" * 64}):
-            bad = bundle(self.root, "26.12.29", 2, lambda rows: rows[0].update(changes))
+            bad = bundle(self.root, "26.12.29", 2, lambda rows, fields=changes: rows[0].update(fields))
             with self.assertRaises(lib.UpgradeRequired):
                 package.delta(self.seed, bad)
         corrupt = bundle(self.root, "26.12.29", 2,

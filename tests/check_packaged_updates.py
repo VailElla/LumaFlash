@@ -1,4 +1,4 @@
-"""Exercise the real release signer, native slot and frozen app without USB or a UI."""
+"""Exercise a fixture or a signed public release in a private slot, without USB or a UI."""
 from __future__ import annotations
 
 import hashlib
@@ -24,6 +24,13 @@ sys.path.insert(0, str(ROOT))
 from flasher import app_release, app_updates, firmware_library
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
+
+
+def published_asset(version, target):
+    app_release.version_key(version)
+    url = f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
+    signed = app_release.get(url, app_release.MANIFEST_LIMIT)
+    return app_release.verify(signed, version)[target], signed
 
 
 def fixture_key(folder):
@@ -179,10 +186,28 @@ def run(tmp):
         print("Verified signed release and fallback for", target)
 
 
+def run_published(tmp, previous):
+    """Manual post-release check. Keep the compiled-in trust root and use fresh public assets."""
+    assert app_release.version_key(previous) < app_release.version_key(DESKTOP_VERSION)
+    target = app_updates.platform_name()
+    asset, signed = published_asset(DESKTOP_VERSION, target)
+    home = tmp / "home"
+    with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home)):
+        app = app_updates.Updates(app_updates._root(target), target, previous, "0" * 64)
+    assert app._prepare(asset, signed) == asset
+    smoke(app, home)
+    print("Verified public download, signature and launch", asset.name, asset.sha256)
+
+
 if __name__ == "__main__":
     work = Path(tempfile.mkdtemp())
     try:
-        run(work)
+        if len(sys.argv) == 3 and sys.argv[1] == "--published":
+            run_published(work, sys.argv[2])
+        elif len(sys.argv) == 1:
+            run(work)
+        else:
+            raise SystemExit("Expected [--published PREVIOUS_VERSION]")
     finally:
         # A Windows one-file bootloader can retain its image mapping briefly
         # after taskkill reports the process tree terminated. Still require a

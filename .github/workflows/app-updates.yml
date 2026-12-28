@@ -8,6 +8,10 @@ on:
         description: Keep the tested Windows executable for the reviewed application release
         type: boolean
         default: false
+      published_from:
+        description: After publication only, also test the public packages against this previous app version
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -51,10 +55,16 @@ jobs:
       - run: python scripts/build_flasher_exe.py --offline-library
       - name: Verify a local fixture release and start the packaged app offline
         run: python tests/check_packaged_updates.py
+      - name: Reopen the published Windows or macOS package and rehearse offline
+        if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os != 'Linux'
+        env:
+          PREVIOUS_VERSION: ${{ inputs.published_from }}
+        run: python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"
+        shell: bash
       - name: Retain only the verified Windows executable for local signing
         if: >-
           runner.os == 'Windows' && github.event_name == 'workflow_dispatch' &&
-          inputs.windows_asset && github.ref == 'refs/heads/main' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
           github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -92,7 +102,9 @@ jobs:
         env:
           LUMAFLASH_LIBRARY_TEST: ${{ runner.temp }}/cross-client
         working-directory: android_flasher
-      - name: Prepare a temporary previous version and a signed release APK
+      - name: Prepare the installer test with disposable signing or verify the two published APKs
+        env:
+          LUMAFLASH_TEST_PUBLISHED_FROM: ${{ inputs.published_from }}
         run: python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test"
       - name: Confirm the actual system update on a disposable Android 14 emulator
         timeout-minutes: 10

@@ -25,9 +25,53 @@ def command(*args, **kwargs):
     return subprocess.check_output(list(map(str, args)), text=True, **kwargs).strip()
 
 
+def offline_cases(rows):
+    """Exercise distinct mounts with matching base versions, even when search groups them."""
+    targets = {row["id"]: row for row in rows}
+    names = ["ad100", "v1midn"]
+    if {"v1midf", "v1mids"} & targets.keys():
+        names.extend(["v1midf", "v1mids"])
+    cases = []
+    for name in names:
+        target = targets[name]
+        labels = [target["model"]]
+        if target["mount"]:
+            labels.append(target["mount"] + " 卡口")
+        labels.append(target["input_version"])
+        cases.append({"family": target["family"], "label": " · ".join(labels),
+                      "custom": target["pairing_plan"]["test_sha256"]})
+    assert len({row["custom"] for row in cases}) == len(cases)
+    return cases
+
+
+def prepare_public(work, previous):
+    """Fetch only the signed, public APKs and require a genuine same-signer upgrade."""
+    from check_packaged_updates import DESKTOP_VERSION, published_asset
+    from flasher import app_payload, app_release
+
+    assert app_release.version_key(previous) < app_release.version_key(DESKTOP_VERSION)
+    certificates = []
+    codes = []
+    for version, filename in ((previous, "previous.apk"), (DESKTOP_VERSION, "published.apk")):
+        asset, _ = published_asset(version, "Android")
+        apk = work / filename
+        apk.write_bytes(app_payload.checked(app_release.get(asset.url, asset.size), asset))
+        verified = command(TOOLS / "apksigner", "verify", "--print-certs", apk)
+        certificate, = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})", verified)
+        certificates.append(certificate)
+        package = command(TOOLS / "aapt", "dump", "badging", apk).splitlines()[0]
+        assert f"name='{PACKAGE}'" in package and f"versionName='{version}'" in package
+        codes.append(int(re.search(r"versionCode='([0-9]+)'", package)[1]))
+        print("Verified public APK", asset.name, asset.sha256, certificate)
+    assert certificates[0] == certificates[1] and codes[0] < codes[1]
+    write_expected(work, work / "published.apk", DESKTOP_VERSION, published=True)
+
+
 def prepare(work):
-    """Sign the actual release APK. Construct a previous build with a fixture transport only."""
+    """Use public APKs on request. The default tests an application update with disposable signing."""
     work.mkdir(parents=True, exist_ok=False)
+    if previous := os.getenv("LUMAFLASH_TEST_PUBLISHED_FROM"):
+        return prepare_public(work, previous)
     store = work / "fixture.p12"
     secret = secrets.token_hex(24)
     env = dict(os.environ, LUMAFLASH_STORE_PASSWORD=secret, LUMAFLASH_KEY_PASSWORD=secret)
@@ -83,16 +127,21 @@ def prepare(work):
         }"""))
     subprocess.run(["gradle", "--offline", "--no-daemon", ":app:assembleRelease"], cwd=project, check=True)
     sign(project / unsigned, work / "previous.apk")
-    spec = json.loads((work / "studio/firmware_library.json").read_bytes())
+    write_expected(work, apk, version, published=False)
+
+
+def write_expected(work, apk, version, *, published):
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    spec = json.loads((ROOT / "studio/firmware_library.json").read_bytes())
     with zipfile.ZipFile(apk) as package:
+        assert json.loads(package.read("assets/firmware_library.json")) == spec
         for kind, expected in [("Firmware", "sha256"), ("Sources", "sourceSha256")]:
             name = f"assets/LumaFlash-{kind}-{spec['version']}.zip"
             assert hashlib.sha256(package.read(name)).hexdigest() == spec[expected]
     with zipfile.ZipFile(ROOT / "changes" / f"LumaFlash-Firmware-{spec['version']}.zip") as library:
         rows = json.loads(library.read("manifest.json"))["targets"]
-        target = next(row for row in rows if row["id"] == "ad100")
-    (work / "expected.json").write_text(json.dumps({"version": version, "digest": digest,
-        "custom": target["pairing_plan"]["test_sha256"], "label": target["model"] + " · " + target["input_version"]}))
+    expected = {"version": version, "digest": digest, "cases": offline_cases(rows), "published": published}
+    (work / "expected.json").write_text(json.dumps(expected))
     print("Prepared offline upgrade to", version, digest)
 
 
@@ -110,7 +159,6 @@ def install(work):
     expected = json.loads((work / "expected.json").read_text())
     adb("shell", "wm", "dismiss-keyguard")
     print(adb("install", work / "previous.apk"))
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
     def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False):
         until = time.monotonic() + 60
@@ -154,13 +202,19 @@ def install(work):
             time.sleep(.5)
         raise TimeoutError(f"Missing {labels} in {visible[:30]}")
 
-    tap({PACKAGE}, {"新版已就绪"})
-    if tap({PACKAGE}, {"打开设置", "系统安装"}) == "打开设置":
-        tap({"com.android.settings"}, set(), switch=True)
-        adb("shell", "input", "keyevent", "BACK")
+    if expected["published"]:
+        # The release APKs have no test transport. Test the actual Android package
+        # manager's upgrade decision independently of GitHub's anonymous quota.
+        print(adb("install", "-r", work / "published.apk"))
+    else:
+        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
         tap({PACKAGE}, {"新版已就绪"})
-        tap({PACKAGE}, {"系统安装"})
-    tap({"com.android.packageinstaller", "com.google.android.packageinstaller"}, {"update", "更新"})
+        if tap({PACKAGE}, {"打开设置", "系统安装"}) == "打开设置":
+            tap({"com.android.settings"}, set(), switch=True)
+            adb("shell", "input", "keyevent", "BACK")
+            tap({PACKAGE}, {"新版已就绪"})
+            tap({PACKAGE}, {"系统安装"})
+        tap({"com.android.packageinstaller", "com.google.android.packageinstaller"}, {"update", "更新"})
     for _ in range(45):
         if f"versionName={expected['version']}\n" in adb("shell", "dumpsys", "package", PACKAGE):
             installed = adb("shell", "pm", "path", PACKAGE).removeprefix("package:")
@@ -172,29 +226,40 @@ def install(work):
             adb("shell", "svc", "wifi", "disable")
             adb("shell", "svc", "data", "disable")
             assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
-            assert adb("shell", "pm", "clear", PACKAGE) == "Success"
-            # After replacement the installer can still own the foreground task.
-            # Wait for a real control in the newly installed activity instead of
-            # waiting on am's activity transition, which may never report fully drawn.
-            adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
-            adb("shell", "wm", "dismiss-keyguard")
-            adb("shell", "input", "keyevent", "HOME")
-            print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
-            tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
-            tap({PACKAGE}, set(), edit=True)
-            adb("shell", "input", "text", "2867")
-            tap({PACKAGE}, {"使用自定义"})
-            tap({PACKAGE}, {"离线选择设备"})
-            tap({PACKAGE}, {"ad100 pro"})
-            tap({PACKAGE}, {expected["label"].casefold()})
-            digest = expected["custom"]
-            tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
-            tap({PACKAGE}, {"模拟演练"}, scroll=True)
-            tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
-            print("Fresh, offline Android selection, custom KEY digest and rehearsal passed")
-            return
+            break
         time.sleep(1)
-    raise RuntimeError("System installer did not complete the upgrade")
+    else:
+        raise RuntimeError("System installer did not complete the upgrade")
+
+    for case in expected["cases"]:
+        assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
+        fresh_offline_selection(adb, tap, case)
+
+
+def fresh_offline_selection(adb, tap, case):
+    assert adb("shell", "pm", "clear", PACKAGE) == "Success"
+    # After replacement the installer can still own the foreground task.
+    # Wait for a real control in the newly installed activity instead of
+    # waiting on am's activity transition, which may never report fully drawn.
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    adb("shell", "input", "keyevent", "HOME")
+    print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
+    tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
+    tap({PACKAGE}, set(), edit=True)
+    adb("shell", "input", "text", "2867")
+    tap({PACKAGE}, {"使用自定义"})
+    tap({PACKAGE}, {"离线选择设备"})
+    if case["family"] == "V1mid":
+        tap({PACKAGE}, set(), edit=True)
+        adb("shell", "input", "text", "mid")
+    tap({PACKAGE}, {case["family"].casefold()})
+    tap({PACKAGE}, {case["label"].casefold()})
+    digest = case["custom"]
+    tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
+    tap({PACKAGE}, {"模拟演练"}, scroll=True)
+    tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
+    print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
 
 
 if __name__ == "__main__":
