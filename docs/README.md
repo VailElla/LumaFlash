@@ -2,7 +2,13 @@
 
 [**返回中文首页**](../README.md) · [其他语言](readme/) · [写入风险](../DISCLAIMER.md)
 
-第一次使用请从[刷写固件和模拟引闪](USAGE.zh-CN.md)开始。只想练习操作时，可在桌面或 Android 应用中选择「模拟引闪」，无需连接设备。
+第一次使用请打开[分步指南](USAGE.zh-CN.md)。电脑和 Android 手机均可先不接设备，直接练习。
+
+- 我还没装应用，先看[下载与安装](USAGE.zh-CN.md#install)。
+- 我想在屏幕上试试两盏灯，打开[模拟引闪练习](USAGE.zh-CN.md#practice)。
+- 我要更新真机，先[认型号和硬件版本](USAGE.zh-CN.md#flash)，再[选配对 KEY](USAGE.zh-CN.md#key)。
+- 我已经有文件，先[分清完整固件和差分包](USAGE.zh-CN.md#files)。
+- 我找不到设备或写入中断，先看[常见问题](USAGE.zh-CN.md#help)。
 
 ## 使用与更新
 

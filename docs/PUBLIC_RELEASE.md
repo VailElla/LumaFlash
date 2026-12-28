@@ -1,6 +1,8 @@
 # Using a LumaFlash release
 
-[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) · [Firmware library](https://github.com/VailElla/LumaFlash/tree/firmware)
+[Application 2026.12.28.5](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5) · [Mac (Apple silicon)](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) · [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) · [Firmware library](https://github.com/VailElla/LumaFlash/tree/firmware)
+
+For first-time installation, pairing, practice and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
 ## Application updates
 
@@ -8,7 +10,9 @@ Packaged clients with the update control can fetch authenticated `apps-` release
 
 ## Installed firmware library
 
-Builds with **离线固件库** include all 125 standard images, the five X3 Pro linked editions and a source snapshot of the firmware project. Select an exact hardware revision, optionally set a four-digit hexadecimal pairing KEY and rehearse without a first download or device input. Both X3 Pro N editions change the shoe controller. The older change pack still requires a matching input.
+All three installers include **离线固件库** version 26.12.28.1 with all 125 standard images, the five X3 Pro linked editions and a source snapshot of the firmware project. Select an exact hardware revision, optionally set a four-digit hexadecimal pairing KEY and rehearse without a first download or device input. Writing either X3 Pro N edition to the device changes the hot shoe firmware. The older change pack still requires a matching input.
+
+The [26.12.28.1 delta](https://github.com/VailElla/LumaFlash/releases/tag/library-26.12.28.1) is for a matching 26.12.28 library only. These installers already contain the target version. Never flash a library ZIP or manifest.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign a separate `library-` release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
@@ -16,7 +20,7 @@ The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application
 
 Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
-**Both X3 Pro N downloads update the shoe controller.** They use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
+**Writing either downloaded X3 Pro N image to the device updates the hot shoe firmware.** Downloading or rehearsing leaves the device unchanged. Both images use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
 The [fw-26.12.28.1 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
 
@@ -65,7 +69,7 @@ Check the hardware label, mount and board revision first. Find your target ID in
 
 The baseline entries refer to work by T.hiery. Those files must be supplied separately. A full [source rebuild](FIRMWARE.md) also verifies the registered device inputs.
 
-1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **选择手机里的固件或压缩包**. Select the exact target. The default online selector downloads complete images with pairing KEY `D798`.
+1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **导入本机文件**. Select the exact target. The default online selector downloads complete images with pairing KEY `D798`.
 2. After the client validates the change file, select the requested input. Studio sends the selected file only to its loopback service. Android reads it on the device. Neither client sends this file to GitHub.
 3. The client checks the input, applies the changes locally, then checks the resulting file’s size, SHA-256, container and protocol. A verified image can be reused from the local cache. No write starts as part of this process.
 
