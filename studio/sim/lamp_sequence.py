@@ -29,8 +29,10 @@ def head_draft(node, params):
             raise ValueError("组号不在当前造型灯组页")
     elif node.panel_lamp_bank != 16 and group not in "ABCDEF"[:node.panel_lamp_bank]:
         raise ValueError("组号不在当前造型灯组页")
-    if draft["field"] == "dim" and draft["value"] < 10:
-        raise ValueError("造型灯亮度范围为 10–100")
+    if draft["field"] == "dim":
+        low, high = modeling.DIM_RANGES["head"]
+        if not low <= draft["value"] <= high:
+            raise ValueError(f"造型灯亮度范围为 {low}–{high}")
     return draft
 
 

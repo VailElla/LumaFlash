@@ -15,6 +15,7 @@
 import { advancedChecks } from './advanced_ui.mjs';
 import { interactionChecks, lightingAndPresetChecks, ttlSelectorChecks } from './practice_ui.mjs';
 import { guideWorkflowChecks } from './guide_ui.mjs';
+import { brightnessChecks } from './brightness_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -158,6 +159,7 @@ async function practiceChecks() {
   await ttlSelectorChecks({evalJs, check});
   if (opts.only === 'practice-ttl') return;
   await lightingAndPresetChecks({evalJs, check});
+  await brightnessChecks({evalJs, check});
   if (opts.only === 'practice-controls') return;
   check('每台卡片只显示显存或明确缺少屏幕', await evalJs(`
     document.querySelectorAll('#practice .live-display').length===3 &&

@@ -244,6 +244,45 @@ class Boundary(unittest.TestCase):
                 for valid in (2800, 2900, 6500):
                     action("preview_" + entry, row, valid, group="A", field="cct")
 
+    def test_practice_brightness_ranges_follow_the_action(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        def attach(name, model):
+            return desk.exchange(dict(op="attach", node=name, config=config(model)))["node"]
+
+        def action(row, name, **params):
+            return desk.exchange(dict(op="action", node=row["node"], generation=row["generation"],
+                                      action=name, params=params))
+
+        def limits(low):
+            return dict(min=low, max=100, step=1)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            row = attach("rx1", "ad300")
+            self.assertEqual(row["modelingDimRanges"], {"direct": limits(0)})
+            action(row, "led_control", dim=50)
+            dark = action(row, "led_control", dim=0)["result"]
+            self.assertEqual((dark["led_dim"], dark["led_saved_dim"]), (0, 50))
+
+            row = attach("tx1", "x2ts")
+            self.assertEqual(row["modelingDimRanges"], {"head": limits(10)})
+            desk.sim._get_node("tx1").configure({"options": {"led_mgr": True}})
+            row = desk.describe("tx1")
+            self.assertEqual(row["modelingDimRanges"], {"head": limits(10), "light": limits(1)})
+            for entry, low in (("head", 10), ("light", 1)):
+                for invalid in (low - 1, 101, 10.5):
+                    with self.subTest(entry=entry, value=invalid), self.assertRaises(SimError):
+                        action(row, "preview_" + entry, group="A", field="dim", value=invalid)
+                for valid in (low, 100):
+                    with self.subTest(entry=entry, value=valid):
+                        preview = action(row, "preview_" + entry, group="A", field="dim", value=valid)
+                        self.assertFalse(preview["frames"])
+                        key = "head_preview" if entry == "head" else "preview"
+                        self.assertEqual(preview["result"][key]["value"], valid)
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)

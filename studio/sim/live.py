@@ -240,6 +240,12 @@ class Desk:
             kind: {"min": low, "max": high, "step": step}
             for kind, (low, high, step) in ranges.items()
         }
+        dim_actions = {"direct": "led_control", "head": "preview_head", "light": "preview_light"}
+        out["modelingDimRanges"] = {
+            kind: {"min": low, "max": high, "step": 1}
+            for kind, (low, high) in modeling.DIM_RANGES.items()
+            if dim_actions[kind] in out["actions"]
+        }
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}

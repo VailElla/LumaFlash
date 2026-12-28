@@ -1782,7 +1782,8 @@ class BaseSimNode:
                         emitted_hex.append(payload.hex().upper())
                 if "dim" in p and p["dim"] is not None:
                     any_cmd = True
-                    levels = self._edit_light_level(target_grp, max(0, min(100, p["dim"])))
+                    low, high = modeling.DIM_RANGES["direct"]
+                    levels = self._edit_light_level(target_grp, max(low, min(high, p["dim"])))
                     # Leaving flash mode below already sends D6 and the saved D1.
                     if p.get("flash_mode") is not False:
                         for group, level in levels.items():
