@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.vailella.lumaflash.flasher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "2026.12.28.3"
+        versionCode = 6
+        versionName = "2026.12.28.4"
     }
 
     buildFeatures {
