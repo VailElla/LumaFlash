@@ -7,8 +7,10 @@ import datetime
 import hashlib
 import json
 import re
+import threading
 import urllib.error
 import urllib.request
+from concurrent.futures import Future
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -31,6 +33,22 @@ SUFFIXES = {
 MIB = 1024 * 1024
 MANIFEST_LIMIT = 16 * 1024
 DIGEST = re.compile(r"[a-f0-9]{64}")
+
+
+class StartupIndex:
+    """One public release listing for both automatic checks in this launch only."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._result = Future()
+
+    def read(self, fetch):
+        with self._lock:
+            if not self._result.done():
+                try:
+                    self._result.set_result(fetch(INDEX, 2 * MIB))
+                except Exception as exc:
+                    self._result.set_exception(exc)
+        return self._result.result()
 
 
 def version_key(value: str) -> tuple[int, int, int, int]:

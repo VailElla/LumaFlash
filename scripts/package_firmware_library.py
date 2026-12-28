@@ -9,7 +9,6 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import zipfile
 
@@ -17,40 +16,55 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
 from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch
+from check_compliance import MAX_BYTES, check_blob, safe_path
 from firmware import archive as release_archive
 from publish_firmware import record, verify_catalog
 
 
-def git(*args):
-    return subprocess.check_output(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args], cwd=REPO)
+def git(*args, data=None):
+    return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=REPO)
 
 
-def add(archive, name, data, *, compress=False):
+def add(archive, name, data, *, compress=False, executable=False):
     info = zipfile.ZipInfo(name)
     info.create_system = 3
-    info.external_attr = 0o100644 << 16
+    info.external_attr = (0o100755 if executable else 0o100644) << 16
     archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED)
 
 
 def sources(commit):
-    """Only the reviewed project's tracked source. Never use the working tree or build inputs."""
-    paths = ["devices", "keypatch", "flasher", "scripts", "requirements.txt", "requirements-firmware.txt",
-             "docs/FIRMWARE.md", "docs/PUBLIC_RELEASE.md", "LICENSE", "NOTICE", "LEGAL.md", "DISCLAIMER.md"]
-    raw = git("archive", "--format=tar", commit, "--", *paths)
+    """Archive exact source blobs, including the Studio registry and firmware regression tests."""
+    entries = []
+    names = {"source_commit.txt"}
+    for row in git("ls-tree", "-rz", "--full-tree", commit).split(b"\0"):
+        if not row:
+            continue
+        header, raw_name = row.split(b"\t", 1)
+        mode, kind, oid = header.split()
+        name = raw_name.decode("utf-8")
+        safe_path(name)
+        if mode not in {b"100644", b"100755"} or kind != b"blob" or name.casefold() in names:
+            raise ValueError("Unexpected source entry")
+        names.add(name.casefold())
+        entries.append((name, oid, mode == b"100755"))
+
+    # Read the commit, never the working tree. This also avoids platform-specific
+    # checkout filters, archive substitutions and line endings on Windows.
+    objects = io.BytesIO(git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid, _ in entries)))
     out = io.BytesIO()
-    # Stored members keep this digest independent of the host's zlib. Outer installers compress it.
-    with tarfile.open(fileobj=io.BytesIO(raw)) as tar, zipfile.ZipFile(out, "w") as archive:
+    with zipfile.ZipFile(out, "w") as archive:
         add(archive, "SOURCE_COMMIT.txt", (commit + "\n").encode())
-        for item in sorted(tar, key=lambda row: row.name):
-            if item.isdir():
-                continue
-            if not item.isfile() or item.name.startswith("/") or ".." in item.name.split("/"):
-                raise ValueError("Unexpected source entry")
-            data = tar.extractfile(item).read()
-            if b"\0" in data:
-                raise ValueError("Unexpected binary in firmware source")
-            data.decode("utf-8")
-            add(archive, item.name, data)
+        for name, oid, executable in entries:
+            found, kind, size = objects.readline().split()
+            if found != oid or kind != b"blob" or int(size) > MAX_BYTES:
+                raise ValueError("Unexpected source object")
+            data = objects.read(int(size))
+            if len(data) != int(size) or objects.read(1) != b"\n":
+                raise ValueError("Incomplete source object")
+            check_blob(name, data, ())
+            add(archive, name, data, executable=executable)
+    if not entries or objects.read(1) or out.tell() > lib.MAX_PACKAGE:
+        raise ValueError("Unexpected source archive size")
     return out.getvalue()
 
 

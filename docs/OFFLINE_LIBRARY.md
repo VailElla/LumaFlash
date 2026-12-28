@@ -22,15 +22,16 @@
 3. 下载中断、断网、校验失败或空间不足时继续使用当前库，恢复后重新检查。未完成的包不会激活。下载并验证完成后可以断网重启再启用。启动时会再次验签并检查文件，必要时回退到上一份可用库或内置版。若内置包受损，请重新安装完整应用。
 4. 型号、硬件定义或配对处理程序不兼容时，请先[更新应用](APP_UPDATES.md)。新硬件支持与程序代码通过完整应用交付。固件库更新不会刷新界面、安装程序、扫描设备或自动刷写。
 
-**内置版源码** 导出的是随安装包的固件源码快照。源码 ZIP 中的 `SOURCE_COMMIT.txt` 标记构建来源。更新后的版本可在 [firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)对应的 `info.json` 中查到源码提交。源码归档包含项目设备代码、补丁工具、构建脚本和许可证。其中不含未修改的设备固件、外部基线、私钥或编译器。若要自行编译，请按[构建指南](FIRMWARE.md)准备有权使用的输入。
+**内置版源码** 导出的是随安装包的固件源码快照。源码 ZIP 中的 `SOURCE_COMMIT.txt` 标记构建来源。更新后的版本可在 [firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)对应的 `info.json` 中查到源码提交。新增 V1mid S、F 的完整应用及后续版本会导出该固件源码提交的全部项目文件，包括设备代码、Studio 机型目录、蓝牙桥、构建脚本、回归测试和许可证。要获取安装应用本身的对应代码，请查看该应用的 `apps-` 标签。源码 ZIP 不包含 Git 历史。其中不含未修改的设备固件、外部基线、私钥或编译器。若要自行编译，请按[构建指南](FIRMWARE.md)准备有权使用的输入。
 
 ## 数据和信任边界
 
+- 同一次启动中，应用和固件库的自动检查共用一次公开发布列表查询。两个通道仍分别下载并验证各自的签名清单。断网时可以继续使用当前库，恢复联网后手动检查会重新查询。若服务暂时限流，请稍后再试。
 - [内置固定记录](../studio/firmware_library.json)分别绑定整包、完整清单和源码 ZIP。打包时会核对 `fw-` 版本标签的校验表、全部文件、源码发行记录、设备定义、容器、摘要和配对探针。仅从明确指定的已发布增强成品生成安装资源。请按 [NOTICE](../NOTICE) 和 [LEGAL.md](../LEGAL.md) 核对许可范围。项目源码的 GPL 许可不授予第三方内容权利。发布记录和哈希用于追溯来源，无法证明制造商授权。
 - 客户端从最近 30 条公开发布中识别 `library-<固件版本>`，忽略草稿与预发布。它从固定仓库拼接 HTTPS 地址，沿用应用更新器的主机限制和现有签名身份。私钥留在签发环境。签名覆盖独立前缀 `LumaFlash firmware library v1`、一个换行和清单的原始字节。应用清单不能代替固件库清单。
 - `LumaFlash-library.json` 绑定数据引擎版本、目标版本、目标清单摘要，以及以旧清单 SHA-256 为键的各增量包长度和摘要。优先从当前库更新，跨版可从内置库直接更新。没有匹配基线时提示升级应用。更改协议解释或配对算法时，须提高两端的引擎版本并先发完整应用。
-- 每个 ZIP 只含 `manifest.json` 和变化的目标。能使用稀疏差分时采用 `edits/<id>.lfp`，否则传输该目标的成品 `edits/<id>.fw`。联动版的标识追加 `-linked`。不通过此通道安装脚本或执行远端代码。应用先核对签名、版本、硬件和成员，再重建并验证全部目标，包括镜像不变时的配对记录。
-- 缓存以内容摘要命名。桌面存入固件缓存的 `libraries-v1` 子目录，Android 使用私有非备份目录。刷写期间只可准备更新。切换时原子替换签名记录，保留上一版，桌面另保护其他进程仍在使用的旧数据。回退库只影响之后准备的文件，不能恢复已写入的设备。
+- 每个 ZIP 只含 `manifest.json` 和变化的目标。若仅更正配对记录，ZIP 中只有清单，应用复用原镜像并验证新记录。能使用稀疏差分时采用 `edits/<id>.lfp`，否则传输该目标的成品 `edits/<id>.fw`。联动版的标识追加 `-linked`。不通过此通道安装脚本或执行远端代码。应用先核对签名、版本、硬件和成员，再重建并验证全部目标。
+- 缓存以内容摘要命名。桌面按数据引擎版本和内置清单摘要分目录保存，当前使用固件缓存下的 `libraries-v1`。内置库变化时从新库开始检查更新，旧应用仍可使用自己的缓存，不能覆盖或清理新应用的更新。Android 使用私有非备份目录。刷写期间只可准备更新。切换时原子替换签名记录，保留上一版，桌面另保护其他进程仍在使用的旧数据。回退库只影响之后准备的文件，不能恢复已写入的设备。
 
 ## 构建离线应用
 
@@ -53,12 +54,14 @@ python tests/check_packaged_updates.py
 PREVIOUS=changes/LumaFlash-Firmware-26.12.28.zip
 CURRENT=changes/LumaFlash-Firmware-26.12.28.1.zip
 python scripts/package_firmware_library.py build --current "$CURRENT" --base "$PREVIOUS" --folder .artifacts/trial
-python tests/check_firmware_library.py "$PREVIOUS" .local/library-test
+python tests/check_firmware_library.py "$PREVIOUS" .local/library-test --current "$CURRENT"
 export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 (cd android_flasher && gradle --offline -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest)
 ```
 
 上面的跨端测试生成一次性证书，不会生成可供正式客户端信任的更新。正式签发只在已获授权的发布环境进行，沿用应用签名密钥库和口令管理方式。不得将口令、私钥、测试证书或原始输入放进发布目录。
+
+硬件集合发生变化时，先发行包含全部新目标的完整应用。首次扩容不能把旧库当作新库的增量基线。执行 `python tests/check_firmware_library.py --download-history .local/rotation-test` 可补齐两份固定摘要的历史整包，先回放兼容的 49 份镜像更新，再用当前安装包的内置库打开同一缓存。将 `LUMAFLASH_LIBRARY_TEST` 指向该输出目录可在 Android 重放这两步。测试会检查旧数据不会覆盖新库，且所有内置镜像仍能离线改配对 KEY。后续增量应选择硬件集合和处理逻辑都兼容的基线。
 
 ```sh
 python scripts/package_firmware_library.py sign --current "$CURRENT" --base "$PREVIOUS" \

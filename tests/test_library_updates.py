@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gc
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -21,7 +22,7 @@ import zipfile
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+from flasher import app_release, app_updates, engine, firmware_library as lib, library_updates as updates
 from flasher.file_lock import slot_lock
 from scripts import package_firmware_library as package
 
@@ -34,22 +35,22 @@ def archive(files):
     return out.getvalue()
 
 
-def bundle(root, version, revision, modify=None):
+def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200"), site=512):
     files, rows = {}, []
-    for i, name in enumerate(("ad100", "ad200")):
+    for i, name in enumerate(targets):
         image = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
-        image[50] = revision if i == 0 else 100
-        image[512:514] = struct.pack("<H", 0xD798)
+        image[50] = revision if i == 0 else 99 + i
+        image[512:516] = struct.pack("<HH", 0xD798, 0xD798)
         digest = lib.sha(image)
         filename = f"demo_LumaFlash_{name}_{version}.bin"
         path = "images/" + filename
         files[path] = bytes(image)
-        image[512:514] = struct.pack("<H", 0x2867)
+        image[site:site + 2] = struct.pack("<H", 0x2867)
         rows.append(dict(id=name, model=name, mount="", board="", container=False, family=name,
                          generation="G3", kind="flash", category="test", catalog_matched=True,
                          input_sha256="c" * 64, input_version="V1.1", format="G3_RAW_BIN", source="a.bin",
                          size=len(image), filename=filename, path=path, sha256=digest,
-                         pairing_plan=dict(source=digest, sites=[[512, "sync"]], test_sha256=lib.sha(image))))
+                         pairing_plan=dict(source=digest, sites=[[site, "sync"]], test_sha256=lib.sha(image))))
     if modify:
         modify(rows)
     raw = json.dumps(dict(schema=1, count=len(rows), profile="author-default", pairing="D798",
@@ -72,6 +73,9 @@ class LibraryUpdates(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.cache = self.root / "private"
+        # Keep the OS-level barrier real and shared with our subprocess, without
+        # treating another test suite or a desktop owned by this account as ours.
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
         self.enterContext(patch.object(app_release, "SIGNER", lib.sha(self.key)))
         self.seed = bundle(self.root, "26.12.28", 1)
         self.next = bundle(self.root, "26.12.28.1", 2)
@@ -87,8 +91,8 @@ class LibraryUpdates(unittest.TestCase):
         self.client = None
         # HTTPError tracebacks can retain the rejected candidate in a reference cycle.
         gc.collect()
-        for lease in self.cache.glob(".use-*"):
-            with slot_lock(self.cache, lease.name.removeprefix(".use-"), shared=False):
+        for lease in self.cache.rglob(".use-*"):
+            with slot_lock(lease.parent, lease.name.removeprefix(".use-"), shared=False):
                 pass
 
     def sign(self, body, domain=updates.DOMAIN):
@@ -123,6 +127,38 @@ class LibraryUpdates(unittest.TestCase):
         self.client._run()
         self.assertEqual(self.client.status()["state"], "ready")
 
+    def test_startup_workers_share_only_the_listing_and_manual_check_is_fresh(self):
+        app = app_updates.Updates(self.root / "apps", "Windows-x64", "2026.12.28.4", "0" * 64)
+        startup = app_release.StartupIndex()
+        barrier = threading.Barrier(2, timeout=10)
+
+        def start(client):
+            barrier.wait()
+            client._run(startup)
+
+        with patch.object(app_release, "get", self.fetch), ThreadPoolExecutor(2) as pool:
+            list(pool.map(start, [app, self.client]))
+            self.assertEqual(app.status()["state"], "current")
+            self.assertEqual(self.client.status()["state"], "ready")
+            self.assertEqual(self.requests, [app_release.INDEX, self.catalog, self.asset])
+            app._run()
+            self.assertEqual(self.requests.count(app_release.INDEX), 2)
+
+    def test_shared_startup_failure_preserves_the_seed_and_can_be_retried(self):
+        startup = app_release.StartupIndex()
+        index = self.files.pop(app_release.INDEX)
+        self.client._run(startup)
+        self.files[app_release.INDEX] = index
+        app = app_updates.Updates(self.root / "apps", "Windows-x64", "2026.12.28.4", "0" * 64)
+        with patch.object(app_release, "get", self.fetch):
+            app._run(startup)
+        self.assertEqual(self.requests, [app_release.INDEX])
+        self.assertIs(self.client.active, self.seed)
+        self.assertEqual(self.client.status()["state"], "failed")
+        self.assertEqual(app.status()["state"], "failed")
+        self.stage()
+        self.assertEqual(self.requests.count(app_release.INDEX), 2)
+
     def test_custom_key_first_run_without_network_and_cache_is_immutable(self):
         normal = self.client.active.select("ad100")
         custom = self.client.active.select("ad100", key="A17C")
@@ -151,6 +187,20 @@ class LibraryUpdates(unittest.TestCase):
         self.assertEqual(restored.active.select("ad200").raw_bytes, self.seed.select("ad200").raw_bytes)
         self.assertEqual(len(self.requests), 3)
 
+    def test_pairing_only_update_needs_no_image_and_changes_future_custom_selections(self):
+        before = self.seed.select("ad100", key="A17C")
+        corrected = bundle(self.root, "26.12.28.3", 1, site=514)
+        self.publish(self.seed, corrected)
+        with lib.verified_zip(self.files[self.asset]) as archive:
+            self.assertEqual(archive.namelist(), ["manifest.json"])
+        self.stage()
+        self.client.activate(self.manager)
+        self.assertFalse(list(self.cache.glob("*.fw")))
+        active = self.restart().active
+        self.assertEqual(active.select("ad100").raw_bytes, self.seed.select("ad100").raw_bytes)
+        self.assertEqual(before.payload[512:516], struct.pack("<HH", 0xA17C, 0xD798))
+        self.assertEqual(active.select("ad100", key="A17C").payload[512:516], struct.pack("<HH", 0xD798, 0xA17C))
+
     def test_disconnect_corruption_or_disk_failure_never_changes_active(self):
         data = self.files[self.asset]
         for bad in (data[:-1], bytes(len(data))):
@@ -171,6 +221,93 @@ class LibraryUpdates(unittest.TestCase):
         self.assertIs(self.restart().active, self.seed)
         self.client.activate(self.manager)
         self.assertEqual(self.restart().active.catalog.version, self.next.catalog.version)
+
+    def test_expanded_app_seed_supersedes_old_active_and_ready_then_accepts_its_own_delta(self):
+        self.stage()
+        self.client.activate(self.manager)
+        self.publish(self.next, self.last)
+        self.stage()
+        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
+        future = bundle(self.root, "26.12.28.4", 5, targets=targets)
+        with self.assertRaises(lib.UpgradeRequired):
+            package.delta(self.last, installed)
+        self.publish(installed, future)
+        self.requests.clear()
+        upgraded = updates.Updates(self.cache, installed, self.fetch)
+        self.assertIs(upgraded.active, installed)
+        self.assertEqual(upgraded.status()["state"], "idle")
+        self.assertEqual(self.requests, [])
+        old = self.restart()
+        self.assertEqual(old.status()["version"], self.last.catalog.version)
+        old.activate(self.manager)
+        old._run()
+        self.assertEqual(old.status()["state"], "upgrade")
+        self.assertNotIn(self.asset, self.requests)
+        self.assertEqual(old.active.catalog.digest, self.last.catalog.digest)
+
+        upgraded._run()
+        upgraded.activate(self.manager)
+        reboot = updates.Updates(self.cache, installed, self.fetch)
+        self.assertEqual(reboot.active.catalog.digest, future.catalog.digest)
+        for name in targets:
+            self.assertEqual(reboot.active.select(name, key="2867").raw_bytes,
+                             future.select(name, key="2867").raw_bytes)
+
+    def test_old_desktop_cannot_displace_an_expanded_seeds_ready_or_active_update(self):
+        from studio import fw_official_feed, guide
+
+        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
+        future = bundle(self.root, "26.12.28.4", 5, targets=targets)
+        # Released desktops still write directly into libraries-v1, even after
+        # a new copy of the app has started. Simulate their late responses.
+        old = updates.Updates(self.cache / "libraries-v1", self.seed, self.fetch)
+
+        def reopen():
+            with patch.dict(sys.modules, guide=guide), patch.object(guide, "cache_dir", return_value=self.cache), \
+                    patch.object(lib, "embedded_path", return_value=self.root / lib.filename(installed.catalog.version)), \
+                    patch.object(lib, "Embedded", return_value=installed), patch.object(fw_official_feed, "_libraries", {}):
+                client = fw_official_feed.library()
+                client.fetch = self.fetch
+                return client
+
+        self.publish(installed, future)
+        reopen()._run()
+        self.publish(self.seed, self.next)
+        old._run()
+        old.activate(self.manager)
+        current = reopen()
+        self.assertEqual(current.status()["version"], future.catalog.version)
+        current.activate(self.manager)
+        del current
+        self.publish(self.next, self.last)
+        old._run()
+        old.activate(self.manager)
+        self.assertEqual(reopen().active.catalog.digest, future.catalog.digest)
+
+    def test_same_seed_with_an_incompatible_engine_uses_an_independent_cache(self):
+        from studio import fw_official_feed, guide
+
+        with patch.dict(sys.modules, guide=guide), patch.object(guide, "cache_dir", return_value=self.cache), \
+                patch.object(lib, "embedded_path", return_value=self.root / lib.filename(self.seed.catalog.version)), \
+                patch.object(lib, "Embedded", return_value=self.seed), patch.object(fw_official_feed, "_libraries", {}):
+            current = fw_official_feed.library()
+            current.fetch = self.fetch
+            current._run()
+            old_pointer = (current.root / "ready.json").read_bytes()
+            new_engine = lib.ENGINE + 1
+            with patch.object(lib, "ENGINE", new_engine), patch.object(updates, "ENGINE", new_engine):
+                newer = fw_official_feed.library()
+                self.assertNotEqual(current.root, newer.root)
+                self.publish(self.seed, self.last, engine_version=new_engine)
+                newer.fetch = self.fetch
+                newer._run()
+                newer.activate(self.manager)
+                self.assertEqual(newer.active.catalog.digest, self.last.catalog.digest)
+            self.assertEqual((current.root / "ready.json").read_bytes(), old_pointer)
+            current.activate(self.manager)
+            self.assertEqual(current.active.catalog.digest, self.next.catalog.digest)
 
     def test_signature_domain_version_engine_and_index(self):
         for key in ("draft", "prerelease"):
@@ -196,7 +333,7 @@ class LibraryUpdates(unittest.TestCase):
         with lib.verified_zip(raw) as z:
             files = {name: z.read(name) for name in z.namelist()}
         for changes in ({"board": "another"}, {"mount": "N"}, {"input_sha256": "2" * 64}):
-            bad = bundle(self.root, "26.12.29", 2, lambda rows: rows[0].update(changes))
+            bad = bundle(self.root, "26.12.29", 2, lambda rows, fields=changes: rows[0].update(fields))
             with self.assertRaises(lib.UpgradeRequired):
                 package.delta(self.seed, bad)
         corrupt = bundle(self.root, "26.12.29", 2,

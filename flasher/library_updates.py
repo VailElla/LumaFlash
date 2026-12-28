@@ -191,17 +191,17 @@ class Updates:
                     "images": len(self.active.catalog.images), "size": self._size,
                     "retrySeconds": max(0, self._retry_at - int(time.time()))}
 
-    def check(self):
+    def check(self, startup=None):
         with self._lock:
             if (self._ready or self._state in ("checking", "downloading", "verifying")
                     or time.time() < self._retry_at):
                 return
             self._state, self._size = "checking", 0
-        threading.Thread(target=self._run, name="firmware-library", daemon=True).start()
+        threading.Thread(target=self._run, args=(startup,), name="firmware-library", daemon=True).start()
 
-    def _run(self):
+    def _run(self, startup=None):
         try:
-            result = self._download()
+            result = self._download(startup)
             with self._lock:
                 self._ready = result
                 self._state = "ready" if result else "current"
@@ -214,8 +214,8 @@ class Updates:
                 self._retry_at = app_release.retry_at(error, int(time.time()))
                 self._state = "failed"
 
-    def _download(self):
-        index = self.fetch(app_release.INDEX, 2 * app_release.MIB)
+    def _download(self, startup=None):
+        index = (startup or app_release.StartupIndex()).read(self.fetch)
         version = latest(index, self.active.catalog.version)
         if not version:
             return None

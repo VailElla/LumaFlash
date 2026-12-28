@@ -4,7 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.UnknownHostException
 import java.security.PublicKey
 import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipFile
@@ -18,6 +21,18 @@ private const val SIGNED_LIMIT = 16 * 1024
 private val publishLock = ReentrantLock()
 
 internal val FlashSession.libraryBusy get() = active != null || importing || scan != null
+
+/** Show a useful recovery step without exposing a URL, filename or server response. */
+internal fun libraryFailureMessage(error: Throwable): String = when (error) {
+    is LibraryUpgradeRequired -> "请先升级完整应用，再更新固件库。"
+    is AppQuota -> "更新检查次数已达上限，请稍后再试。当前固件库仍可离线使用。"
+    is UnknownHostException, is SocketException, is SocketTimeoutException ->
+        "无法连接更新服务，请检查网络。当前固件库仍可离线使用。"
+    is javax.net.ssl.SSLException -> "无法验证更新服务的安全连接。当前固件库仍可离线使用。"
+    is IllegalArgumentException, is java.security.GeneralSecurityException ->
+        "固件库更新未通过校验。当前固件库仍可离线使用。"
+    else -> "无法获取或验证更新，当前固件库仍可离线使用。"
+}
 
 /** All retrieval and verification runs on a worker. Only publish() runs on the UI thread. */
 internal class LibraryUpdates(
@@ -89,10 +104,10 @@ internal class LibraryUpdates(
         return result
     }
 
-    fun check(progress: (String) -> Unit = {}): FirmwareLibrary? {
+    fun check(startup: StartupIndex = StartupIndex(), progress: (String) -> Unit = {}): FirmwareLibrary? {
         ready?.let { return it }
-        val version = latest(JSONArray(receive(INDEX, 2 * CATALOG_LIMIT)
-            .decodeToString(throwOnInvalidSequence = true))) ?: return null
+        val index = startup.read { receive(INDEX, 2 * CATALOG_LIMIT).decodeToString(throwOnInvalidSequence = true) }
+        val version = latest(JSONArray(index)) ?: return null
         val url = "https://github.com/VailElla/LumaFlash/releases/download/$PREFIX$version/"
         val signed = receive(url + ENVELOPE, SIGNED_LIMIT)
         val meta = verify(signed, version)

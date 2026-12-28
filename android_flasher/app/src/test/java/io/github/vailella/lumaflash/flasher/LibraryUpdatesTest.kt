@@ -47,11 +47,14 @@ class LibraryUpdatesTest {
         this[40] = rev.toByte()
         this[512] = 0x98.toByte()
         this[513] = 0xD7.toByte()
+        this[514] = this[512]
+        this[515] = this[513]
     }
 
     private fun rowName(v: String) = "images/AD100_LumaFlash_ad100_$v.bin"
-    private fun catalog(v: String, bytes: ByteArray, board: String = "", badPlan: Boolean = false): ByteArray {
-        val probe = bytes.copyOf().apply { this[512] = 0x67; this[513] = 0x28 }
+    private fun catalog(v: String, bytes: ByteArray, board: String = "", badPlan: Boolean = false,
+                        site: Int = 512): ByteArray {
+        val probe = bytes.copyOf().apply { this[site] = 0x67; this[site + 1] = 0x28 }
         val row = JSONObject().put("id", "ad100").put("model", "AD100 Pro").put("board", board)
             .put("generation", "G3").put("family", "AD100 Pro").put("source", "AD100.bin")
             .put("kind", "flash").put("category", "demo").put("catalog_matched", true)
@@ -60,19 +63,21 @@ class LibraryUpdatesTest {
             .put("mount", "").put("filename", rowName(v).substringAfterLast('/')).put("path", rowName(v))
             .put("url", "https://invalid.invalid/unused").put("pairing_plan", JSONObject()
                 .put("source", sha(bytes)).put("test_sha256", if (badPlan) "a".repeat(64) else sha(probe))
-                .put("sites", JSONArray().put(JSONArray().put(512).put("sync"))))
+                .put("sites", JSONArray().put(JSONArray().put(site).put("sync"))))
         return JSONObject().put("schema", 1).put("count", 1).put("version", v)
             .put("profile", "author-default").put("pairing", Pairing.PUBLIC).put("commit", "c".repeat(40))
             .put("targets", JSONArray().put(row)).toString().toByteArray()
     }
 
-    private val seed by lazy {
-        val body = image(1)
-        val catalog = catalog(previous, body)
-        val data = zip("manifest.json" to catalog, rowName(previous) to body)
+    private val seed by lazy { embedded(previous, 1) }
+
+    private fun embedded(v: String, revision: Int): FirmwareLibrary {
+        val body = image(revision)
+        val catalog = catalog(v, body)
+        val data = zip("manifest.json" to catalog, rowName(v) to body)
         val spec = JSONObject().put("size", data.size).put("sha256", sha(data))
-            .put("manifest", sha(catalog)).put("version", previous)
-        FirmwareLibrary.open(temp.root, spec) { data.inputStream() }
+            .put("manifest", sha(catalog)).put("version", v)
+        return FirmwareLibrary.open(temp.root, spec) { data.inputStream() }
     }
 
     private val files = mutableMapOf<String, ByteArray>()
@@ -80,10 +85,12 @@ class LibraryUpdatesTest {
     private val asset get() = remote + "LumaFlash-Library-$version-" + seed.catalog.digest + ".zip"
 
     private fun publish(engine: Int = 1, domain: String = "LumaFlash firmware library v1\n",
-                        board: String = "", badPlan: Boolean = false, extra: Boolean = false, revision: Int = 2) {
-        val image = image(revision)
-        val meta = catalog(version, image, board, badPlan)
-        val members = mutableListOf("manifest.json" to meta, "edits/ad100.fw" to image)
+                        board: String = "", badPlan: Boolean = false, extra: Boolean = false, revision: Int = 2,
+                        pairingOnly: Boolean = false) {
+        val image = image(if (pairingOnly) 1 else revision)
+        val meta = catalog(version, image, board, badPlan, if (pairingOnly) 514 else 512)
+        val members = mutableListOf("manifest.json" to meta)
+        if (!pairingOnly) members += "edits/ad100.fw" to image
         if (extra) members += "../bad" to byteArrayOf(1)
         val data = zip(*members.toTypedArray())
         val body = JSONObject().put("version", version).put("schema", "lumaflash-library-1")
@@ -119,6 +126,51 @@ class LibraryUpdatesTest {
         session.finish(job)
     }
 
+    @Test fun onlyTheInitialListingIsSharedAcrossTheTwoUpdateChannels() {
+        publish()
+        val store = client()
+        val app = AppUpdates(temp.newFolder(), "2026.12.28.4", key.public) { uri, consume ->
+            requests += uri.toString()
+            files.getValue(uri.toString()).inputStream().use(consume)
+        }
+        val startup = StartupIndex()
+        assertNull(app.prepare(startup))
+        assertEquals(version, store.check(startup)!!.catalog.version)
+        assertEquals(listOf(INDEX, remote + manifest, asset), requests)
+        assertNull(app.prepare())
+        assertEquals(2, requests.count { it == INDEX })
+    }
+
+    @Test fun sharedOfflineStartupDoesNotBlockAFreshManualCheck() {
+        val startup = StartupIndex()
+        val store = client()
+        assertTrue(runCatching { store.check(startup) }.exceptionOrNull() is IOException)
+        val app = AppUpdates(temp.newFolder(), "2026.12.28.4", key.public) { _, _ -> fail("Duplicate listing") }
+        assertTrue(runCatching { app.prepare(startup) }.exceptionOrNull() is IOException)
+        assertSame(seed, store.active)
+        publish()
+        assertNotNull(store.check())
+        assertEquals(2, requests.count { it == INDEX })
+    }
+
+    @Test fun distinguishRateLimitsNetworkAndValidationFailuresWithoutExposingDetails() {
+        val privateDetail = "private.example/path"
+        val failures = listOf(
+            AppQuota(1) to "上限", java.net.UnknownHostException(privateDetail) to "检查网络",
+            java.net.SocketTimeoutException(privateDetail) to "检查网络",
+            javax.net.ssl.SSLHandshakeException(privateDetail) to "安全连接",
+            IllegalArgumentException(privateDetail) to "未通过校验",
+            java.security.SignatureException(privateDetail) to "未通过校验",
+            IOException(privateDetail) to "无法获取或验证"
+        )
+        for ((failure, hint) in failures) {
+            val message = libraryFailureMessage(failure)
+            assertTrue(message.contains(hint) && message.contains("仍可离线使用"))
+            assertFalse(message.contains(privateDetail))
+        }
+        assertTrue(libraryFailureMessage(LibraryUpgradeRequired()).contains("升级完整应用"))
+    }
+
     @Test fun disconnectedFirstUseAndCorruptionKeepSeed() {
         val store = client()
         val normal = store.active.select("ad100", false, Pairing.PUBLIC)
@@ -139,6 +191,24 @@ class LibraryUpdatesTest {
         temp.root.resolve(sha(image(2)) + ".fw").writeText("truncated")
         assertTrue(runCatching { store.revalidate() }.isFailure)
         assertSame(seed, client().active)
+    }
+
+    @Test fun pairingOnlyUpdateReusesImageButChangesFutureCustomSelections() {
+        val old = seed.select("ad100", false, "A17C")
+        publish(pairingOnly = true)
+        val store = client()
+        store.check()
+        store.publish(store.revalidate(), FlashSession())
+        files.clear()
+        val current = client().active
+        assertEquals(version, current.catalog.version)
+        assertFalse(temp.root.listFiles()!!.any { it.extension == "fw" })
+        assertArrayEquals(seed.bytes("ad100"), current.bytes("ad100"))
+        val custom = current.select("ad100", false, "A17C")
+        assertNotEquals(old.sha256, custom.sha256)
+        assertEquals(0x7C.toByte(), old.payload[512])
+        assertEquals(0x7C.toByte(), custom.payload[514])
+        rehearsal(custom)
     }
 
     @Test fun rejectDifferentEngineDomainHardwarePairingAndTraversal() {
@@ -227,6 +297,26 @@ class LibraryUpdatesTest {
         assertEquals("26.12.28.6", client().active.catalog.version)
     }
 
+    @Test fun newApkSeedSupersedesDistinctActiveAndReadyUpdatesOffline() {
+        publish()
+        val old = client()
+        old.check()
+        old.publish(old.revalidate(), FlashSession())
+        version = "26.12.28.2"
+        publish(revision = 3)
+        old.check()
+        val before = client()
+        assertEquals("26.12.28.1", before.active.catalog.version)
+        assertEquals(version, before.ready!!.catalog.version)
+
+        val installed = embedded("26.12.28.3", 4)
+        val upgraded = LibraryUpdates(temp.root, installed, key.public) { _, _ -> fail("Unexpected network") }
+        assertSame(installed, upgraded.active)
+        assertNull(upgraded.ready)
+        assertArrayEquals(image(4), upgraded.active.bytes("ad100"))
+        verifySelections(upgraded.active)
+    }
+
     @Test fun replaySignedDesktopDeltaAndAllOfflineSelections() {
         val path = System.getenv("LUMAFLASH_LIBRARY_TEST")
         assumeTrue("requires two reviewed public releases", path != null)
@@ -246,8 +336,34 @@ class LibraryUpdatesTest {
         store.publish(store.revalidate(), FlashSession())
         val offline = LibraryUpdates(temp.root, embedded, signer) { _, _ -> fail("Unexpected network") }.active
         assertEquals(version, offline.catalog.version)
-        assertEquals(125, offline.catalog.entries.size)
-        assertEquals(130, offline.catalog.images.size)
+        assertEquals(embedded.catalog.images.keys, offline.catalog.images.keys)
+        verifySelections(offline)
+        val changes = offline.catalog.images.count { (id, row) -> row.digest != embedded.catalog.images.getValue(id).digest }
+        assertEquals(changes, temp.root.listFiles()!!.count { it.name.endsWith(".fw") })
+        println("Replayed ${offline.catalog.images.size} offline images, $changes changed")
+
+        // CI installs the current APK's complete seed over this verified, older cache.
+        val pin = folder.resolve("installed.json")
+        if (pin.isFile) {
+            val installed = FirmwareLibrary.open(temp.root, JSONObject(pin.readText())) {
+                folder.resolve("installed.zip").inputStream()
+            }
+            val upgraded = LibraryUpdates(temp.root, installed, signer) { _, _ -> fail("Unexpected network") }
+            assertSame(installed, upgraded.active)
+            assertNull(upgraded.ready)
+            assertEquals(1, temp.root.listFiles()!!.count { it.extension == "zip" })
+            val catalog = installed.catalog
+            if (catalog.images.keys != offline.catalog.images.keys) {
+                assertThrows(LibraryUpgradeRequired::class.java) {
+                    LibraryCatalog(catalog.version, catalog.digest, catalog.raw, OnlineFirmware(temp.root), offline.catalog)
+                }
+            }
+            verifySelections(upgraded.active)
+            println("Verified ${catalog.images.size} bundled images after application update")
+        }
+    }
+
+    private fun verifySelections(offline: FirmwareLibrary) {
         for (image in offline.catalog.images.values) {
             val entry = image.entry
             val normal = offline.select(entry.target.id, entry.target.panel, Pairing.PUBLIC)
@@ -257,8 +373,5 @@ class LibraryUpdatesTest {
             assertEquals(entry.target, custom.target)
             rehearsal(custom)
         }
-        val changes = offline.catalog.images.count { (id, row) -> row.digest != embedded.catalog.images.getValue(id).digest }
-        assertEquals(changes, temp.root.listFiles()!!.count { it.name.endsWith(".fw") })
-        println("Replayed 130 offline images, $changes changed")
     }
 }

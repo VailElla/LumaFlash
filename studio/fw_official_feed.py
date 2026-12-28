@@ -20,10 +20,16 @@ def library():
         return None
     if not path.exists() and not lib.source_path().exists():
         return None  # Lightweight build without a staged library.
-    cache = guide.cache_dir() / "libraries-v1"
+    # A new data engine must never overwrite an older app's signed pointers,
+    # even when its first release still includes the same device roster.
+    cache = guide.cache_dir() / f"libraries-v{lib.ENGINE}"
     with _library_lock:
         if (path, cache) not in _libraries:
-            _libraries[path, cache] = library_updates.Updates(cache, lib.Embedded(path))
+            embedded = lib.Embedded(path)
+            # A delta can omit any image supplied by its exact seed. An older
+            # desktop cannot validate those snapshots and may replace or prune
+            # them if it shares the same active/ready pointers and blob store.
+            _libraries[path, cache] = library_updates.Updates(cache / embedded.catalog.digest, embedded)
         return _libraries[path, cache]
 
 

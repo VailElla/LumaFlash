@@ -42,7 +42,7 @@ internal fun FlashSession.invalidatePairing(): Boolean {
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val CHANGE_PACK = "LumaFlash-26.12.28.1.zip"
+        private const val CHANGE_PACK = "LumaFlash-26.12.28.5.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
     }
@@ -155,11 +155,12 @@ class MainActivity : AppCompatActivity() {
         appUpdates = AppUpdateControl(this, screen.updateButton) {
             session.active != null || session.importing || session.scan != null
         }
-        appUpdates.start()
+        val startup = StartupIndex()
+        appUpdates.start(startup)
         library = LibraryControl(this, screen.libraryButton, session, { appUpdates.signer }) {
             if (source() == DEFAULT_SOURCE) refreshCatalog()
         }
-        library.start()
+        library.start(startup)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true

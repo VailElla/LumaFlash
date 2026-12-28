@@ -1,4 +1,4 @@
-"""Exercise the real release signer, native slot and frozen app without USB or a UI."""
+"""Exercise a fixture or a signed public release in a private slot, without USB or a UI."""
 from __future__ import annotations
 
 import hashlib
@@ -21,9 +21,27 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat,
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from flasher import app_release, app_updates, firmware_library
+from flasher import app_release, app_updates, firmware_library, library_updates
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
+
+
+def published_asset(version, target):
+    app_release.version_key(version)
+    url = f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
+    signed = app_release.get(url, app_release.MANIFEST_LIMIT)
+    return app_release.verify(signed, version)[target], signed
+
+
+def published_catalog(version):
+    """Obtain expected image and custom KEY digests independently of the installed client."""
+    app_release.version_key(version)
+    base = firmware_library.Embedded().catalog
+    url = f"{library_updates.DOWNLOAD}{library_updates.PREFIX}{version}/{library_updates.MANIFEST}"
+    meta = library_updates.verify(app_release.get(url, app_release.MANIFEST_LIMIT), version)
+    assert base.digest in meta["deltas"] and app_release.version_key(version) > app_release.version_key(base.version)
+    raw = app_release.get(f"{library_updates.DOWNLOAD}fw-{version}/manifest.json", firmware_library.MAX_CATALOG)
+    return firmware_library.Catalog.parse(raw, version, meta["manifest"], base)
 
 
 def fixture_key(folder):
@@ -38,30 +56,73 @@ def fixture_key(folder):
     return store, password, hashlib.sha256(spki).hexdigest()
 
 
-def replay_library(port):
-    """Cold, offline selection and dry-run through the installed client's actual API."""
+def client(port):
     origin = f"http://127.0.0.1:{port}"
 
     def request(path, body=None):
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(origin + path, data=data,
-                                     headers={"Content-Type": "application/json", "Origin": origin})
+        req = urllib.request.Request(origin + path, data=data, headers={
+            "Content-Type": "application/json", "Origin": origin, "X-LumaFlash-App": "update"})
         with urllib.request.urlopen(req, timeout=15) as response:
             return json.load(response)
 
+    return request
+
+
+def check_online(request, topic, timeout):
+    """One bounded retry for shared runner quotas, through the unmodified installed client."""
+    for attempt in range(2):
+        info = request(topic + "/check", {})
+        end = time.monotonic() + timeout
+        while info["state"] in {"idle", "checking", "downloading", "verifying"} and time.monotonic() < end:
+            time.sleep(.25)
+            info = request(topic)
+        retry = info.get("retrySeconds", 0)
+        if attempt or info["state"] not in {"limited", "failed"} or not 0 < retry <= 600:
+            return info
+        print("Waiting for the advertised rate limit before a single retry", retry, flush=True)
+        time.sleep(retry + 1)
+
+
+def download_application(port, previous):
+    """The previous published program, including its own trust root, must do the download."""
+    info = check_online(client(port), "/api/app/update", 150)
+    assert info["current"] == previous and info["state"] == "ready" and not info["hot"], info
+    assert info["version"] == DESKTOP_VERSION, info
+    print("Previous published application staged the new native package", info)
+
+
+def replay_library(port, *, stage=None, activate=None):
+    """Cold, offline selection and dry-run through the installed client's actual API."""
+    origin = f"http://127.0.0.1:{port}"
+    request = client(port)
     info = request("/api/library")
     if not firmware_library.embedded_path().is_file():
-        assert not info["enabled"]
+        assert not info["enabled"] and not stage and not activate
         return
     spec = firmware_library.pin()
-    assert info["current"] == spec["version"] and info["state"] == "idle"
+    assert info["current"] == spec["version"]
+    if stage:
+        info = check_online(request, "/api/library", 90)
+        assert info["state"] == "ready" and info["version"] == stage and info["current"] == spec["version"], info
+        print("Downloaded verified public data before restart", info)
+        return
+    if activate:
+        assert info["state"] == "ready" and info["version"] == activate.version, info
+        info = request("/api/library/activate", {})
+        assert info["current"] == activate.version
+        rows = list(activate.targets.values())
+        print("Activated public library after offline restart", activate.version)
+    else:
+        assert info["state"] == "idle"
+        with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
+            rows = json.loads(archive.read("manifest.json"))["targets"]
     with urllib.request.urlopen(origin + "/api/library/source", timeout=15) as response:
         firmware_library.checked(response.read(), spec["sourceSha256"], spec["sourceSize"])
-    with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
-        rows = json.loads(archive.read("manifest.json"))["targets"]
     catalog = request("/api/guide/models")
     supported = {r["id"] for r in catalog["models"]}
     assert {r["id"] for r in rows} == set(catalog["libraryTargets"]) <= supported
+    assert {"v1midf", "v1midn", "v1mids"} <= set(catalog["libraryTargets"])
     count = 0
     for row in rows:
         for panel in (False, True) if "linked" in row else (False,):
@@ -86,7 +147,7 @@ def replay_library(port):
     print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
-def smoke(app, home):
+def smoke(app, home, *, stage=None, activate=None, upgrade_from=None):
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -100,8 +161,10 @@ def smoke(app, home):
         return proc
 
     try:
+        online = stage or upgrade_from
+        proxy = (os.getenv("https_proxy") or os.getenv("HTTPS_PROXY", "")) if online else "http://127.0.0.1:1"
         with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home),
-                        LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY="http://127.0.0.1:1",
+                        LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY=proxy, https_proxy=proxy,
                         GODOX_DATA_DIR=str(home / "data")), patch.object(subprocess, "Popen", record):
             assert app.boot(["--no-open", "--port", str(port)])
         assert len(children) == 1
@@ -116,14 +179,17 @@ def smoke(app, home):
                 time.sleep(.2)
         else:
             raise TimeoutError("The packaged app did not start")
-        assert status["enabled"] and status["current"] == DESKTOP_VERSION and status["state"] == "idle"
+        assert status["enabled"] and status["current"] == (upgrade_from or DESKTOP_VERSION) and status["state"] == "idle"
+        if upgrade_from:
+            download_application(port, upgrade_from)
+            return
         # Both TTL option screens and the update control must match this build.
         for path, resource in (("/advanced", "index.html"), ("/static/practice.js", "practice.js"),
                                ("/static/app_updates.js", "app_updates.js")):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
                 assert response.read() == (ROOT / "studio/static" / resource).read_bytes(), resource
         print("Validated headless handoff and packaged UI:", status)
-        replay_library(port)
+        replay_library(port, stage=stage, activate=activate)
     finally:
         for proc in children:
             if proc.poll() is None:
@@ -181,10 +247,43 @@ def run(tmp):
         print("Verified signed release and fallback for", target)
 
 
+def run_published(tmp, previous):
+    """Manual post-release check. Keep the compiled-in trust root and use fresh public assets."""
+    assert app_release.version_key(previous) < app_release.version_key(DESKTOP_VERSION)
+    target = app_updates.platform_name()
+    asset, signed = published_asset(DESKTOP_VERSION, target)
+    home = tmp / "home"
+    with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home)):
+        app = app_updates.Updates(app_updates._root(target), target, previous, "0" * 64)
+    version = os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY")
+    if version:
+        # An older application release may still have a compatible data feed.
+        # Exercise that release directly, independent of later app releases.
+        assert app._prepare(asset, signed) == asset
+    else:
+        old, manifest = published_asset(previous, target)
+        installer = app_updates.Updates(app.root, target, "2000.01.01", "0" * 64)
+        assert installer._prepare(old, manifest) == old
+        smoke(installer, home, upgrade_from=previous)
+        assert app._pointer(target).read_bytes() == signed
+        assert app._pointer(target, previous=True).read_bytes() == manifest
+    smoke(app, home)
+    print("Verified public download, signature and launch", asset.name, asset.sha256)
+    if version:
+        expected = published_catalog(version)
+        smoke(app, home, stage=version)
+        smoke(app, home, activate=expected)
+
+
 if __name__ == "__main__":
     work = Path(tempfile.mkdtemp())
     try:
-        run(work)
+        if len(sys.argv) == 3 and sys.argv[1] == "--published":
+            run_published(work, sys.argv[2])
+        elif len(sys.argv) == 1:
+            run(work)
+        else:
+            raise SystemExit("Expected [--published PREVIOUS_VERSION]")
     finally:
         # A Windows one-file bootloader can retain its image mapping briefly
         # after taskkill reports the process tree terminated. Still require a
