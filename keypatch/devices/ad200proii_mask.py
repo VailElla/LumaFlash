@@ -142,7 +142,7 @@ NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
 # STAMP +8 phase, +9 directed sample, +10 repeat, +12 tick, +16 group/CH/ID.
 # Values at or above CANCELLED cannot arm: BC is cancelled, BD/BE
-# still lack fresh timing fields, E5 arrived after preparation.
+# still lack fresh timing fields.
 OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
 # The N prefix uses its own tick at +20 and the same group/CH/ID.
 # Every property checks that identity before either can advance.
@@ -1499,7 +1499,7 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
     sites = proii_direct.SITES["ad200proii_mask"]
     proii_direct.emit(a, RAM_NTTL_STATE, RAM_TTL_PWR, sites, drive=drive)
 
-    proii_direct.emit_prepare(a, "ad200proii_mask")
+    proii_direct.emit_prepare(a, "ad200proii_mask", max_power)
     tail = _fast_release(a)
     code, labels = a.build()
     (normal, _), (hss, _) = sites
@@ -1514,7 +1514,7 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
           for site, _ in proii_direct.ARM["ad200proii_mask"]),
         *((site, _t_b_w(site, drive[f"radio_{reg}"], link=True), "按发射端同步方式选择触发长度")
           for site, _, reg in proii_direct.RADIO["ad200proii_mask"]),
-        *((site, _t_b_w(site, labels["ttl_prepare"], link=True), "普通 TTL 准备时更新主闪脉宽")
+        *((site, _t_b_w(site, labels["ttl_prepare"], link=True), "普通 TTL 与手动准备时更新主闪脉宽")
           for site, _ in proii_direct.PREPARE["ad200proii_mask"][4]),
     ], labels
 
@@ -3634,9 +3634,9 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
     na.bcc("hi", proii_fonts.MENU_FREE[0])
-    na.push([4], lr=False)
+    na.push([4, 5])
     na.ldr_lit(4, RAM_NTTL_STATE)
-    proii_rx.filter_extensions(na, RAM_NTTL_STATE)
+    proii_rx.filter_extensions(na, RAM_NTTL_STATE, scratch=5)
     na.cmp_i(3, 1)
     na.bcc16("ls", "nttl_st_idx")
     na.cmp_i(3, nttl_rx.KEY_EFF - nttl_rx.KEY_MIN)
@@ -3647,13 +3647,14 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     # Share the directed-sample latch with B9. Only accepted E5s
     # reach this point, never broadcast masks or standard-only frames.
     na.strb_i(1, 4, RAM_STAMP + 9 - RAM_NTTL_STATE)
-    # Preserve the new reading but prohibit releasing it with an
-    # earlier B4. A new B3 will replace the E5 tag and sample.
+    # A changed E5 needs another B4. The new reading can complete
+    # within the original window, without extending the deadline.
     na.ldrb_i(3, 4, RAM_STAMP + 8 - RAM_NTTL_STATE)
     na.cmp_i(3, ARMED)
-    na.raw(bytes.fromhex("08bf"))  # IT EQ
-    na.strb_i(1, 4, RAM_STAMP + 8 - RAM_NTTL_STATE)
-    na.pop([4])
+    na.raw(bytes.fromhex("04bf"))  # ITT EQ
+    na.movs(3, OPEN)
+    na.strb_i(3, 4, RAM_STAMP + 8 - RAM_NTTL_STATE)
+    na.pop([4, 5])
     na.b(choices["direct"])
     na.label("nttl_e5_mask")
     na.strb_i(2, 4, nttl_rx.NTTL_OFF_MASK)
@@ -3661,7 +3662,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.label("nttl_st_idx")
     na.strb_idx(2, 4, 3)
     na.label("nttl_pop_exit")
-    na.pop([4], pc=False)
+    na.pop([4, 5])
     na.label("nttl_ret_exit")
     na.movs(3, 1)
     na.bx_lr()

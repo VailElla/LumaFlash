@@ -2284,7 +2284,7 @@ def _plan_proii_ext(
             from . import hss_studio, proii_direct
 
             def u_prepare(a, _s):
-                proii_direct.emit_prepare(a, spec.device_id)
+                proii_direct.emit_prepare(a, spec.device_id, 100 if u1024 else 90)
 
             def u_metering(a, _s):
                 proii_direct.emit_policy(a, EXT_RAM_NTTL, nttl["brand"])
@@ -3884,7 +3884,7 @@ def _plan_proii_ext(
                                 "Keep the RF command length independent of linear TTL"))
             for site, old in proii_direct.PREPARE[spec.device_id][4]:
                 patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms["ttl_prepare"]),
-                                "Refresh TTL width when arming the main flash"))
+                                "Refresh TTL or manual width when arming the main flash"))
         for p_lbl, hva, orig8 in (
             ("RF1", nttl["p1_hook"], nttl["p1_orig8"]),
             ("RF2", nttl["p2_hook"], nttl["p2_orig8"]),

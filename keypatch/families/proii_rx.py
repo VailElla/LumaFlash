@@ -9,13 +9,14 @@ STANDARD = 0xA5
 OFFSET = 5
 
 
-def filter_extensions(a, state):
+def filter_extensions(a, state, *, scratch=4):
     # The transmitter has already sent the compatibility B9. Only E0..E5
     # reach here. Keep group, packet, B9 profile and energy registers intact.
-    a.ldrb_i(4, 4, OFFSET)
-    a.cmp_i(4, STANDARD)
+    a.ldrb_i(scratch, 4, OFFSET)
+    a.cmp_i(scratch, STANDARD)
     a.bcc16("eq", "nttl_pop_exit")
-    a.ldr_lit(4, state)
+    if scratch == 4:
+        a.ldr_lit(4, state)
 
 
 def restore(a, page, offset, temp, pointer, state):

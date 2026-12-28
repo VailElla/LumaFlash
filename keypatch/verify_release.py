@@ -451,6 +451,26 @@ class Release(unittest.TestCase):
                 unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
                 self.assertEqual(release(unit), "REG")
 
+    def test_updated_direct_energy_needs_a_fresh_b4_without_extending_the_window(self):
+        image = _image("ad200proii_mask")
+        for high, elapsed in product((0, 1), (0, 250, 251)):
+            with self.subTest(high=high, elapsed=elapsed):
+                unit = receiver(image, high)
+                unit.feed("a90ae578", "a950b402")
+                advance(unit.r, elapsed)
+                unit.feed("a90ae598")
+                rejected(unit)
+                unit.feed("a950b402")
+                if elapsed > 250:
+                    rejected(unit)
+                    continue
+                self.assertEqual(release(unit), "HSS" if high else "REG")
+                clean = receiver(image, high)
+                clean.feed("a90ae598", "a950b402")
+                self.assertEqual(release(clean), "HSS" if high else "REG")
+                self.assertEqual(unit.r.widths, clean.r.widths)
+                self.assertEqual(unit.r.compares, clean.r.compares)
+
     def test_phase_and_identity(self):
         image = _image("ad200proii_mask")
         for high, ttl in product((0, 1), (False, True)):
