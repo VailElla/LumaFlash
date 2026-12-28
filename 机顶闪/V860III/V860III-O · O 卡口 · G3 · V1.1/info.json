@@ -1,0 +1,23 @@
+{
+  "base": "V860IIIO_V1.1.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": false,
+  "edition": "普通版",
+  "family": "V860III",
+  "filename": "V860IIIO_V1.1_LumaFlash_v860iiio_26.12.29.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v860iiio",
+  "input_sha256": "ee0fc201ef0b22a106ad6ecc86d36abc91743932beaa64a6fa672a9e45afafed",
+  "mount": "O",
+  "name": "V860III-O",
+  "pairing": "D798",
+  "path": "机顶闪/V860III/V860III-O · O 卡口 · G3 · V1.1/V860IIIO_V1.1_LumaFlash_v860iiio_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "8c3774dd391075bb930992e67f222b24307e1e68bd9e12bb46d0283faf380199",
+  "size": 83172,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E6%9C%BA%E9%A1%B6%E9%97%AA/V860III/V860III-O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.1/V860IIIO_V1.1_LumaFlash_v860iiio_26.12.29.bin",
+  "version": "V1.1"
+}

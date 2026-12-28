@@ -1,0 +1,23 @@
+{
+  "base": "X1R-C_V26.bin",
+  "board": "新板",
+  "category": "接收器",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1R",
+  "filename": "X1R-C_V26_LumaFlash_x1rc_26.12.29.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x1rc",
+  "input_sha256": "caceafa3695ecb6ca02743c80350d5d852974fde5c0556ef4985a9f89bc95559",
+  "mount": "C",
+  "name": "X1R-C",
+  "pairing": "D798",
+  "path": "接收器/X1R/X1R-C · C 卡口 · 新板 · G3 · V26/X1R-C_V26_LumaFlash_x1rc_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "0e617f4d61cfbd6becf5bef05634bbdae9a6729d2dbd2f199e1046ecd4ed555f",
+  "size": 25048,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E6%8E%A5%E6%94%B6%E5%99%A8/X1R/X1R-C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20%E6%96%B0%E6%9D%BF%20%C2%B7%20G3%20%C2%B7%20V26/X1R-C_V26_LumaFlash_x1rc_26.12.29.bin",
+  "version": "V26"
+}

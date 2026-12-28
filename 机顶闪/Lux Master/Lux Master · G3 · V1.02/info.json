@@ -1,0 +1,23 @@
+{
+  "base": "Lux_Master_V1.02.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": false,
+  "edition": "普通版",
+  "family": "Lux Master",
+  "filename": "Lux_Master_V1.02_LumaFlash_luxmaster_26.12.29.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "luxmaster",
+  "input_sha256": "79e6e1ceb482b26a8aba1b4ccce64890ad7d7ab22fee403455c8103795cd3130",
+  "mount": "",
+  "name": "Lux Master",
+  "pairing": "D798",
+  "path": "机顶闪/Lux Master/Lux Master · G3 · V1.02/Lux_Master_V1.02_LumaFlash_luxmaster_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "3976bcafe1b3c789825394b0fa9d5b9d8fa7316fa83a6a2f0755b39bccc1d808",
+  "size": 740358,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E6%9C%BA%E9%A1%B6%E9%97%AA/Lux%20Master/Lux%20Master%20%C2%B7%20G3%20%C2%B7%20V1.02/Lux_Master_V1.02_LumaFlash_luxmaster_26.12.29.bin",
+  "version": "V1.02"
+}

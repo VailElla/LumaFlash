@@ -1,0 +1,23 @@
+{
+  "base": "V480O_V1.03.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": true,
+  "edition": "普通版",
+  "family": "V480",
+  "filename": "V480O_V1.03_LumaFlash_v480o_26.12.29.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "v480o",
+  "input_sha256": "8363b98b347953716bbdaf331ec6873111012082139eee78f443708222ce358d",
+  "mount": "O",
+  "name": "V480 O",
+  "pairing": "D798",
+  "path": "机顶闪/V480/V480 O · O 卡口 · G3 · V1.03/V480O_V1.03_LumaFlash_v480o_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "5f38c00ac02838b5b431a1c2eadc10f9cf2d402c8d7350e3bdb9068925e03cb5",
+  "size": 753705,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E6%9C%BA%E9%A1%B6%E9%97%AA/V480/V480%20O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.03/V480O_V1.03_LumaFlash_v480o_26.12.29.bin",
+  "version": "V1.03"
+}

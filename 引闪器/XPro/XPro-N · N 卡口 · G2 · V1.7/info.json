@@ -1,0 +1,23 @@
+{
+  "base": "Xpro-N V1.7.dfu",
+  "board": "",
+  "category": "引闪器",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": false,
+  "edition": "普通版",
+  "family": "XPro",
+  "filename": "Xpro-N_V1.7_LumaFlash_xpron_26.12.29.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "xpron",
+  "input_sha256": "f5e163b2abe5ed33eb8faeb3e2e99d44ff492111bec7f8c2a13ba4b5a324737c",
+  "mount": "N",
+  "name": "XPro-N",
+  "pairing": "D798",
+  "path": "引闪器/XPro/XPro-N · N 卡口 · G2 · V1.7/Xpro-N_V1.7_LumaFlash_xpron_26.12.29.dfu",
+  "release": "26.12.29",
+  "sha256": "bec9229e7f0b219f65e05cab67af5ed2c45703d6cb6d7b369f23a7d087227681",
+  "size": 52757,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E5%BC%95%E9%97%AA%E5%99%A8/XPro/XPro-N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V1.7/Xpro-N_V1.7_LumaFlash_xpron_26.12.29.dfu",
+  "version": "V1.7"
+}

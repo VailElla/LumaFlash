@@ -1,0 +1,23 @@
+{
+  "base": "XR_V1.04.bin",
+  "board": "",
+  "category": "接收器",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": true,
+  "edition": "普通版",
+  "family": "XR",
+  "filename": "XR_V1.04_LumaFlash_xr_26.12.29.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "xr",
+  "input_sha256": "53e3ba0abbc9e6229dfb9221236831d0a11685a637744690a8af1239de750a58",
+  "mount": "",
+  "name": "XR",
+  "pairing": "D798",
+  "path": "接收器/XR/XR · G3 · V1.04/XR_V1.04_LumaFlash_xr_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "f7f7092feebd5a8c53e18e452ad3151eec9cb727ffe2bb422c7476053d5011ba",
+  "size": 64150,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E6%8E%A5%E6%94%B6%E5%99%A8/XR/XR%20%C2%B7%20G3%20%C2%B7%20V1.04/XR_V1.04_LumaFlash_xr_26.12.29.bin",
+  "version": "V1.04"
+}

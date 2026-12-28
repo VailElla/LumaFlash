@@ -1,0 +1,23 @@
+{
+  "base": "X3_O_v1.09_APP.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "909fbdbb65347a1bdea8ae9e45c2f724427d7d26",
+  "container": false,
+  "edition": "普通版",
+  "family": "X3",
+  "filename": "X3_O_v1.09_APP_LumaFlash_x3o_26.12.29.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x3o",
+  "input_sha256": "bf75182a1525695797ef405c35efa1a492af156d4a87e6a9f87773599e938396",
+  "mount": "O",
+  "name": "X3-O",
+  "pairing": "D798",
+  "path": "引闪器/X3/X3-O · O 卡口 · G3 · V1.09/X3_O_v1.09_APP_LumaFlash_x3o_26.12.29.bin",
+  "release": "26.12.29",
+  "sha256": "8000bd5d9efaacb3f51016f5888cbc7ac2b2d9d556f58a02ed1f5427a0e603d9",
+  "size": 1011672,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29/%E5%BC%95%E9%97%AA%E5%99%A8/X3/X3-O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.09/X3_O_v1.09_APP_LumaFlash_x3o_26.12.29.bin",
+  "version": "V1.09"
+}
