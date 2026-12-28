@@ -1,0 +1,23 @@
+{
+  "base": "AD200pro_V1.60_VerA.bin",
+  "board": "有 Version A 贴纸",
+  "category": "独立闪光灯",
+  "commit": "23c6cfe5923d30563f44db046e4135ae37bb173d",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD200 Pro",
+  "filename": "AD200pro_V1.60_VerA_LumaFlash_ad200a_26.12.28.4.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad200a",
+  "input_sha256": "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a",
+  "mount": "",
+  "name": "AD200 Pro",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD200 Pro/AD200 Pro · 有 Version A 贴纸 · G3 · V1.60/AD200pro_V1.60_VerA_LumaFlash_ad200a_26.12.28.4.bin",
+  "release": "26.12.28.4",
+  "sha256": "45d7b8b1b670a62cca40560e82dbf9c67f284f4a4772a696347479624807f61d",
+  "size": 47428,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.4/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD200%20Pro/AD200%20Pro%20%C2%B7%20%E6%9C%89%20Version%20A%20%E8%B4%B4%E7%BA%B8%20%C2%B7%20G3%20%C2%B7%20V1.60/AD200pro_V1.60_VerA_LumaFlash_ad200a_26.12.28.4.bin",
+  "version": "V1.60"
+}

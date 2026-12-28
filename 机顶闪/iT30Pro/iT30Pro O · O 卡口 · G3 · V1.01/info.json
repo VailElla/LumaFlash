@@ -1,0 +1,23 @@
+{
+  "base": "iT30ProO_V1.01.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "23c6cfe5923d30563f44db046e4135ae37bb173d",
+  "container": true,
+  "edition": "普通版",
+  "family": "iT30Pro",
+  "filename": "iT30ProO_V1.01_LumaFlash_it30proo_26.12.28.4.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "it30proo",
+  "input_sha256": "e79a76931020e9ac15b10fe73706ff32571db577d284ad2bc08e2ca25347e8d1",
+  "mount": "O",
+  "name": "iT30Pro O",
+  "pairing": "D798",
+  "path": "机顶闪/iT30Pro/iT30Pro O · O 卡口 · G3 · V1.01/iT30ProO_V1.01_LumaFlash_it30proo_26.12.28.4.bin",
+  "release": "26.12.28.4",
+  "sha256": "0cc6c98310365a0085742919cf5ae5d6f06b4690189d67d35a6b4a9ec88fb332",
+  "size": 688172,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.4/%E6%9C%BA%E9%A1%B6%E9%97%AA/iT30Pro/iT30Pro%20O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.01/iT30ProO_V1.01_LumaFlash_it30proo_26.12.28.4.bin",
+  "version": "V1.01"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "TT685O_V1.2.fri",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "23c6cfe5923d30563f44db046e4135ae37bb173d",
+  "container": false,
+  "edition": "普通版",
+  "family": "TT685",
+  "filename": "TT685O_V1.2_LumaFlash_tt685o_26.12.28.4.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "tt685o",
+  "input_sha256": "693cb81108f0c695c2255c25922f5d1f937e9ca39e011f03f02ac2b7c427622a",
+  "mount": "O",
+  "name": "TT685O",
+  "pairing": "D798",
+  "path": "机顶闪/TT685/TT685O · O 卡口 · G1 · V1.2/TT685O_V1.2_LumaFlash_tt685o_26.12.28.4.fri",
+  "release": "26.12.28.4",
+  "sha256": "472c43bd807a8eebf72eaf95e84bff01ec6b442f9560ce850b677bed992a4b32",
+  "size": 229002,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.4/%E6%9C%BA%E9%A1%B6%E9%97%AA/TT685/TT685O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V1.2/TT685O_V1.2_LumaFlash_tt685o_26.12.28.4.fri",
+  "version": "V1.2"
+}

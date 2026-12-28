@@ -1,0 +1,23 @@
+{
+  "base": "X3pro_F_v1.08_app.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "23c6cfe5923d30563f44db046e4135ae37bb173d",
+  "container": false,
+  "edition": "普通版",
+  "family": "X3 Pro",
+  "filename": "X3pro_F_v1.08_app_LumaFlash_x3prof_26.12.28.4.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x3prof",
+  "input_sha256": "182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8",
+  "mount": "F",
+  "name": "X3 Pro-F",
+  "pairing": "D798",
+  "path": "引闪器/X3 Pro/X3 Pro-F · F 卡口 · G3 · V1.08/X3pro_F_v1.08_app_LumaFlash_x3prof_26.12.28.4.bin",
+  "release": "26.12.28.4",
+  "sha256": "6a55b6ebecd6001a94eaf220166ef7acbd4beddd1423b55e62cb001a6315a29a",
+  "size": 1935892,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.4/%E5%BC%95%E9%97%AA%E5%99%A8/X3%20Pro/X3%20Pro-F%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.08/X3pro_F_v1.08_app_LumaFlash_x3prof_26.12.28.4.bin",
+  "version": "V1.08"
+}

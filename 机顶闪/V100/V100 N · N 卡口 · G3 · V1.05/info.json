@@ -1,0 +1,23 @@
+{
+  "base": "V100N_V1.05.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "23c6cfe5923d30563f44db046e4135ae37bb173d",
+  "container": false,
+  "edition": "普通版",
+  "family": "V100",
+  "filename": "V100N_V1.05_LumaFlash_v100n_26.12.28.4.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v100n",
+  "input_sha256": "f0c033412ac92a062c59f664fb933203c93386da3c80f405988ff4d421ee7b00",
+  "mount": "N",
+  "name": "V100 N",
+  "pairing": "D798",
+  "path": "机顶闪/V100/V100 N · N 卡口 · G3 · V1.05/V100N_V1.05_LumaFlash_v100n_26.12.28.4.bin",
+  "release": "26.12.28.4",
+  "sha256": "9db9554a23f6aa3472385c68f095bd76020077f1caff16720af6c60647809659",
+  "size": 1015808,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.4/%E6%9C%BA%E9%A1%B6%E9%97%AA/V100/V100%20N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.05/V100N_V1.05_LumaFlash_v100n_26.12.28.4.bin",
+  "version": "V1.05"
+}
