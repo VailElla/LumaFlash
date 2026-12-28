@@ -169,7 +169,7 @@ class StudioLamp(unittest.TestCase):
                 base, mask = panel.restore(enhanced)
                 self.assertEqual(base, panel.restore(ordinary)[0])
                 self.assertEqual(len(enhanced), m.DEVICE["out_size"])
-                self.assertEqual(panel.install(base, mask), enhanced)
+                self.assertEqual(panel.install(base, mask, key=0x5261), enhanced)
                 self.assertNotEqual(ordinary, enhanced)
                 self.assertIn("造型灯键", m.DEVICE["usage"]["tip"])
                 for enabled in (False, True):
@@ -178,10 +178,15 @@ class StudioLamp(unittest.TestCase):
                 for site in (h.start, h.key[0], h.task[0], *h.shots, *h.line, *h.enable[1:], *h.disable[1:]):
                     restored = bytearray(panel.split(base))
                     offset = site - 0x3000
-                    self.assertEqual(disabled(d)[offset:offset + 4], restored[offset:offset + 4])
+                    # Startup and foreground always service the radio,
+                    # including when the local modeling pulse is omitted.
+                    if site in (h.start, h.task[0]):
+                        self.assertNotEqual(disabled(d)[offset:offset + 4], restored[offset:offset + 4])
+                    else:
+                        self.assertEqual(disabled(d)[offset:offset + 4], restored[offset:offset + 4])
                     restored[offset] ^= 1
                     with self.assertRaises(ValueError):
-                        panel.install(panel.join(base, restored), mask)
+                        panel.install(panel.join(base, restored), mask, key=0x5261)
 
     def test_physical_keys_and_boot(self):
         self.assertEqual(HEADS.keys(), ROUTES.keys())

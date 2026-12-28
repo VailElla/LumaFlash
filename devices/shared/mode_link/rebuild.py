@@ -11,6 +11,9 @@ HERE = Path(__file__).resolve().parent
 TARGETS = {
     "ad100ii": ("ad100ii_radio", "cortex-m4", "radio_task"),
     "button": ("mode_button", "cortex-m0", "service"),
+    "strobe": ("mode_strobe", "cortex-m0", "service"),
+    "strobe-snapshot": ("mode_snapshot", "cortex-m0", "service"),
+    "strobe-eeprom": ("mode_eeprom", "cortex-m0", "service"),
     "sender": ("mode_sender", "cortex-m4", "service"),
     "radio": ("mode_radio", "cortex-m4", "service"),
     "receiver": ("mode_receiver", "cortex-m0", "apply"),
@@ -20,14 +23,16 @@ TARGETS = {
 
 
 def build(tmp, name, cpu, entry):
-    source = HERE / f"{name}.c"
+    unit, _, option = name.partition("-")
+    source = HERE / f"{unit}.c"
+    defines = ["-DLINK_" + option.upper()] if option else []
     elf = Path(tmp) / (name + ".elf")
     binary = elf.with_suffix(".bin")
     subprocess.run(
         ["arm-none-eabi-gcc", "-std=c11", "-Oz", "-Wall", "-Wextra", "-Werror",
          "-ffreestanding", "-fno-stack-protector", "-fno-unwind-tables", "-fno-jump-tables",
          "-mcpu=" + cpu, "-mthumb", "-nostdlib", "-Wl,-Ttext=0,-e," + entry + ",--build-id=none",
-         source, "-o", elf], check=True,
+         *defines, source, "-o", elf], check=True,
     )
     subprocess.run(
         ["arm-none-eabi-objcopy", "-O", "binary", "-j", ".text", elf, binary], check=True,
@@ -38,7 +43,7 @@ def build(tmp, name, cpu, entry):
     code = binary.read_bytes()
     if entry not in labels or any(v >= len(code) for v in labels.values()):
         raise ValueError("Invalid radio section")
-    inputs = source.read_bytes()
+    inputs = source.read_bytes() + option.encode()
     if b'"codec.h"' in inputs:
         inputs += (HERE / "codec.h").read_bytes()
     return "\n".join([

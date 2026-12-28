@@ -26,6 +26,7 @@ class Section:
     build: Callable[[bytes, int, int], tuple[bytes, dict[int, bytes]]]
     pack: Callable[[dict], int]
     detect: Callable[[int], dict]
+    radio: Callable | None = None
 
     def split(self, data):
         return unpack_dfu(data)["payload"] if self.dfu else data
@@ -33,7 +34,7 @@ class Section:
     def join(self, data, body):
         return resize(data, bytes(body)) if self.dfu else bytes(body)
 
-    def install(self, data, mask, report=None):
+    def install(self, data, mask, report=None, *, key=None):
         payload = self.split(data)
         start = self.base + len(payload)
         page = 2048 if self.dfu else 1024
@@ -46,6 +47,8 @@ class Section:
             raise ValueError("Panel outside application range")
         body = bytearray(payload)
         code, ops = self.build(payload, start, mask)
+        if self.radio is not None:
+            code, ops = self.radio(payload, start, code, ops, mask, key)
         undo = bytearray()
         previous = 0
         for addr, replacement in sorted(ops.items()):
@@ -114,13 +117,13 @@ class Section:
     def apply(self, device, legacy, data, key, options):
         opts = normalize_options(device, options)
         base, report = legacy(data, key, options=opts)
-        return self.install(base, self.pack(opts), report), report
+        return self.install(base, self.pack(opts), report, key=key), report
 
     def verify(self, device, legacy, data, key, options):
         try:
             base, mask = self.restore(data)
             opts = normalize_options(device, self.detect(mask) | dict(options or {}))
-            if mask != self.pack(opts) or self.install(base, mask) != data:
+            if mask != self.pack(opts) or self.install(base, mask, key=key) != data:
                 raise ValueError("Panel or options differ from the build")
         except (ValueError, IndexError, AssertionError, struct.error) as exc:
             return [(False, str(exc))]
