@@ -33,7 +33,7 @@
 | 标签 | 什么时候用 |
 | --- | --- |
 | `apps-` 应用 | 在电脑或手机上安装、更新 LumaFlash，用[上方安装包](#下载应用) |
-| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)（40 个型号、125 个硬件版本），或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)后选择匹配的文件 |
+| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)，或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)后选择匹配的文件 |
 | `v` 兼容差分包 | 仅在[用匹配的底包制作固件](docs/USAGE.zh-CN.md#files)时下载[差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)。它只含改动，不能直接刷写 |
 
 > [!WARNING]

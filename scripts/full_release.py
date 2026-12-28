@@ -60,12 +60,12 @@ def menu_paths(models):
 def readme(doc):
     lines = [
         "# LumaFlash 完整增强固件", "",
-        f"**设备固件 {doc['version']}** · 40 个型号 · 125 个硬件版本 · 默认配对 KEY D798", "",
-        f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
-        "以下文件用于更新闪光灯、引闪器和接收器。", "",
+        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D798", "",
         f"[整包与分类下载](https://github.com/{REPO}/releases/tag/fw-{doc['version']}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
+        f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
+        "以下文件用于更新闪光灯、引闪器和接收器。", "",
         "1. 依次打开分类、型号、版本。核对机身标签、卡口、板号和基版，尤其注意 AD200 Pro、X2T 和 X1R。",
         "2. 打开 .bin、.dfu 或 .fri 文件，选择 Download raw file。整包用户先解压。"
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",

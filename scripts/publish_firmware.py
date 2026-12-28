@@ -214,7 +214,7 @@ def release_page(tag, source):
         notes = (
             f"{install}\n\n"
             f"给闪光灯、引闪器或接收器更新固件，请先[按型号找单个文件]({repo}/tree/{tag})。"
-            "40 个型号、125 个硬件版本，默认配对 KEY 为 `D798`。\n\n"
+            "默认配对 KEY 为 `D798`。\n\n"
             f"批量下载可选 `LumaFlash-Firmware-{version}.zip` 或一个分类 ZIP。"
             "对照 `SHA256SUMS` 校验后解压，核对型号、卡口、板型和基版。"
             "只选匹配的 `.bin`、`.dfu` 或 `.fri`，切勿写入 ZIP 或清单。\n\n"

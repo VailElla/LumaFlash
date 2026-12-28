@@ -125,7 +125,8 @@ class PublicationTests(unittest.TestCase):
         for version in ("2026.12.28.1", "27.1.3"):
             title, notes = pub.release_page("fw-" + version, source)
             compat_title, compat_notes = pub.release_page("v" + version, source)
-            catalog = pub.full.readme(dict(version=version, commit=source, targets=[])).decode()
+            catalog = pub.full.readme(dict(version=version, commit=source, count=127, targets=[])).decode()
+            self.assertIn("127 个版本", catalog)
             self.assertIn("设备固件", title)
             self.assertIn("兼容差分包", compat_title)
             for page in (notes, compat_notes, catalog):
