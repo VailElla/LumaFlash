@@ -1,6 +1,6 @@
 """Generated iT32 controls only. See devices/it32/controls/rebuild.py."""
 
-SOURCE_SHA256 = "1d81ea98a5424bbb2b0363a8803dc0350d6837ee65028e036cbf39bbb1d1b530"
+SOURCE_SHA256 = "e0d4ca902f7a8784a8e52ea477a38590b3d1770b962623d92e906fa438b9f8ed"
 MODULES = {
     "it32": (
         {
@@ -16,6 +16,7 @@ MODULES = {
             "it_guard": 0x08082CC4,
             "it_header": 0x08098B88,
             "it_labels": 0x08082F7E,
+            "it_link_caption": 0x0806A494,
             "it_pack_od": 0x08098A54,
             "it_packet": 0x08089D50,
             "it_periodic": 0x080832D0,
@@ -255,7 +256,7 @@ MODULES = {
             ),
             (
                 0x0806A24C,
-                "120f304a4e0d02790280e92722a7ce2d46113101ba5331781ad2bb4d7d855ee3",
+                "1214e6a3c47bfbdcfe8ffeca81eb41693640f820e29f4e1d5bfff6e739f7dcdb",
                 bytes.fromhex(
                     "0a4b93f8802093f8a030962a0cbf96206820a52b064b93f8e03008bf80f05a00012b08bf80f00c00704700bf"
                     "00fd012000fe012000f0fe009a2822d0642824d0c02826d03e2827d0cc284ff0000226d0322822d096281346"
@@ -270,7 +271,9 @@ MODULES = {
                     "dbb284f8a530204b93f82820d2b284f8a62093f82920d2b284f8ac2093f82b30dbb284f8ad30194b84f8a290"
                     "93f82030dbb284f8af3011b9012384f8a130c32f04bf012384f8a730bde8f88fc3276de76b7a03f01f0343f0"
                     "60034ff060096b724f466fe794f8a130002b84d02ef04cf9002880d0012186e7ff208de700fd012000ff0120"
-                    "000a00200008002000ff0010"
+                    "000a00200008002000ff00104ff00052084992f8d820d2b20346525c32b9064a02f12200002b08bf10467047"
+                    "034a02f10c00f7e72c150020c8a40608d3a40608e5908ce6ada520e590a6005458204c696e6b204f46460054"
+                    "58204c696e6b204f4e00e5908ce6ada520e698af00"
                 ),
             ),
         ),
@@ -289,6 +292,7 @@ MODULES = {
             "it_guard": 0x080949E4,
             "it_header": 0x0809676C,
             "it_labels": 0x08094CAA,
+            "it_link_caption": 0x0806A21C,
             "it_main_check": 0x08094DEA,
             "it_number": 0x08089D02,
             "it_pack_od": 0x08096584,
@@ -545,7 +549,7 @@ MODULES = {
             ),
             (
                 0x08069FD4,
-                "dc2541cfc177d0f457eb178b4618e28bea75653c72553ff6b829bed5ff9e66f1",
+                "e873802a59dae09998ab7b4cb1dd876d26b206fa24f0d1a89ce345d5421ae16d",
                 bytes.fromhex(
                     "0a4b93f8802093f8a030962a0cbf96206820a52b064b93f8e03008bf80f05a00012b08bf80f00c00704700bf"
                     "00fd012000fe012000f0fe009a2822d0642824d0c02826d03e2827d0cc284ff0000226d0322822d096281346"
@@ -560,7 +564,9 @@ MODULES = {
                     "dbb284f8a530204b93f82820d2b284f8a62093f82920d2b284f8ac2093f82b30dbb284f8ad30194b84f8a290"
                     "93f82030dbb284f8af3011b9012384f8a130c32f04bf012384f8a730bde8f88fc3276de76b7a03f01f0343f0"
                     "60034ff060096b724f466fe794f8a130002b84d02cf020f8002880d0012186e7ff208de700fd012000ff0120"
-                    "000a00200008002000ff0010"
+                    "000a00200008002000ff00104ff00052084992f8d820d2b20346525c32b9064a02f12200002b08bf10467047"
+                    "034a02f10c00f7e77015002050a206085ba20608e5908ce6ada520e590a6005458204c696e6b204f46460054"
+                    "58204c696e6b204f4e00e5908ce6ada520e698af00"
                 ),
             ),
         ),

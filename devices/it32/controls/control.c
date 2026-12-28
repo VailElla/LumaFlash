@@ -177,3 +177,14 @@ void it_x5_refresh(void) {
         FN(0x0804e398,void,u32)(W(0x1000fa44u));
 #endif
 }
+
+/* Share the existing display-control bank so the lighting page can retain
+ * its native 17 px TTL fallback glyphs in the separate tight bitmap bank. */
+#define LINK_LABEL __attribute__((section(".rodata.linkcaption"),aligned(1)))
+static const char link_cn_on[] LINK_LABEL="同步 是", link_cn_off[] LINK_LABEL="同步 否";
+static const char link_en_on[] LINK_LABEL="TX Link ON", link_en_off[] LINK_LABEL="TX Link OFF";
+__attribute__((section(".text.linked"))) const char *it_link_caption(int on) {
+    unsigned settings=R_MODEL?0x20001570u:0x2000152cu;
+    int zh=B(settings+B(0x200000d8u))==0;
+    return zh?(on?link_cn_on:link_cn_off):(on?link_en_on:link_en_off);
+}
