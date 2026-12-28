@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import struct
 import unittest
 from functools import lru_cache
 from itertools import product
@@ -15,7 +16,7 @@ from dfuse import unpack_dfu
 from families import cm0_dfuse
 from families import xpro_panel as panel
 from unicorn.arm_const import UC_ARM_REG_XPSR
-from verify_panel_ui import R0, R1, R2, R3, SP, F, R, _original, _Panel
+from verify_panel_ui import PC, R0, R1, R2, R3, R4, SP, F, R, _original, _Panel
 
 from devices import load
 
@@ -128,6 +129,32 @@ class Bench(_Panel):
 
 
 class XProControls(unittest.TestCase):
+    def test_group_key_up_outside_the_sixteen_slots(self):
+        # The G2 group editor shares the return inside the Multi stepper.
+        # Exercise the branch itself, not just the Multi function's entry.
+        for did in panel.STEPPERS:
+            spec = load(did).XPRO_SPEC
+            entry = spec.mku_va + len(spec.mku_orig)
+            for stock, image in zip((True, False), build(did), strict=True):
+                cpu = burst._cpu()
+                cpu.mem_write(panel.BASE, image)
+                powers, cursor = R + 0x800, R + 0x600
+                levels = bytes(range(30, 46))
+                for index in (0, 15, 16, 17, 255):
+                    with self.subTest(device=did, stock=stock, group=index):
+                        cpu.mem_write(powers, levels)
+                        cpu.mem_write(cursor + 5, bytes([index]))
+                        cpu.mem_write(burst._SP, struct.pack("<6I", 3, 4, 5, 6, 7, burst._END | 1))
+                        cpu.reg_write(SP, burst._SP)
+                        cpu.reg_write(R4, cursor)
+                        cpu.reg_write(R0, powers)
+                        cpu.emu_start(entry | 1, burst._END, count=2000)
+                        self.assertEqual(cpu.reg_read(PC), burst._END)
+                        self.assertEqual(cpu.reg_read(SP), burst._SP + 24)
+                        self.assertEqual([burst._reg(cpu, r) for r in range(4, 8)], [4, 5, 6, 7])
+                        changed = [i for i, value in enumerate(cpu.mem_read(powers, 16)) if levels[i] != value]
+                        self.assertEqual(changed, [index] if index < 16 else [])
+
     def test_radio_slot_independence(self):
         for did in panel.MODELS:
             with self.subTest(device=did):
