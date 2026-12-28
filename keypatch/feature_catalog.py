@@ -6,6 +6,8 @@ are three different things. Unknown targets get no inferred capabilities.
 """
 from __future__ import annotations
 
+import re
+
 
 def _ids(names: str) -> frozenset[str]:
     return frozenset(names.split())
@@ -171,7 +173,7 @@ OPTIONS = {
     "usb_trigger": ("connection", "USB 引闪", "USB trigger", "USB"),
 }
 
-TX_LABEL, RX_LABEL = "TTL 发射", "TTL 接收"
+TX_LABEL, RX_LABEL, PROTOCOL_LABEL = "TTL 发射", "TTL 接收", "TTL 协议"
 MIXED = ("混用未修改固件的灯时，用普通无线模式（KEY OFF，关闭抗重放），选「原版协议」。"
          "所有接收灯都支持线性指令时，可手动选择「增强协议」。")
 RECEIVE = "「增强」接收标准和线性指令。「标准」只接收标准指令。此设置不改变发射协议。"
@@ -492,9 +494,22 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
     def display(value):
         if not isinstance(value, str):
             return value
-        return (value.replace("TTL协议 / TTL Protocol", "TTL 发射 / TTL TX")
-                     .replace("TTL协议 / TTL Proto", "TTL 发射 / TTL TX")
-                     .replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收"))
+        # These historical bilingual titles described the transmit menu.
+        value = re.sub(r"TTL\s*协议\s*/\s*TTL\s+Proto(?:col)?\b", TX_LABEL, value)
+        value = re.sub(r"TTL\s*(?:协议|Proto(?:col)?\b)", PROTOCOL_LABEL, value)
+        # These panels print fixed ASCII menu names. In instructions, keep
+        # the exact name players need to find on the device; Studio option
+        # headings below are always localized separately.
+        tx_pattern = r"TTL\s*(?:发送|发射)" if did in XPRO | XPRO_II | X2T | DOT else r"TTL\s*(?:发送|发射|TX\b)"
+        rx_pattern = r"TTL\s*接收" if did in DOT | {"ad100proii"} else r"TTL\s*(?:接收|RX\b)"
+        for legacy, localized in ((tx_pattern, TX_LABEL), (rx_pattern, RX_LABEL)):
+            value = re.sub(legacy, localized, value)
+            value = re.sub(rf"{localized}\s*/\s*{localized}", localized, value)
+        for code, title in (("TX", "发射"), ("RX", "接收")):
+            value = re.sub(rf"(无线|光控)\s+{code}(?![a-zA-Z0-9_])(?:\s*{title})?",
+                           rf"\1{title}", value)
+        value = re.sub(r"接收引闪\s+RX(?![a-zA-Z0-9_])", "接收引闪", value)
+        return value.replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收")
 
     for opt in opts:
         key = opt["id"]

@@ -209,90 +209,44 @@ def _arrange(image, face, icons):
     return free, entries
 
 
-# Hand-drawn 13 px masks. The bitmaps, descriptors and cmap fit
-# the AD200's 240-byte allowance. Keep the native 22 px advance and centre
-# the ink on the same baseline. Each row is packed MSB first without padding.
-_MENU_MASKS = {
-    "增": (
-        "..#...#....#.",
-        "..#....#..#..",
-        "..#..########",
-        "..#..#..#...#",
-        "####.##.#.#.#",
-        "..#..#..#...#",
-        "..#..########",
-        "..#..........",
-        "..##..######.",
-        ".##...#....#.",
-        "#.....######.",
-        "......#....#.",
-        "......######.",
-    ),
-    "强": (
-        "####..######.",
-        "...#..#....#.",
-        "...#..#....#.",
-        "####..######.",
-        "#.......#....",
-        "#....########",
-        "####.#..#...#",
-        "...#.#..#...#",
-        "...#.########",
-        "...#....#....",
-        "...#....#..#.",
-        "...#.#######.",
-        ".##.........#",
-    ),
-    "抗": (
-        "..#....#.....",
-        "..#.....#....",
-        "####.########",
-        "..#..........",
-        "..#...#####..",
-        "..##..#...#..",
-        ".##...#...#..",
-        "#.#...#...#..",
-        "..#...#...#..",
-        "..#...#...#.#",
-        "..#..#....#.#",
-        ".##.#......##",
-    ),
-    "放": (
-        "..#.....#....",
-        "...#....#....",
-        "######..#....",
-        "..#....######",
-        "..#....#...#.",
-        "..####.#...#.",
-        "..#..##.#..#.",
-        "..#..#..#.#..",
-        "..#..#..#.#..",
-        ".#...#...#...",
-        ".#...#..#.#..",
-        "#....#.#...#.",
-        "...##.#.....#",
-    ),
-    "重": (
-        ".........##..",
-        "..#######....",
-        "#############",
-        "..#########..",
-        "..#...#...#..",
-        "..#########..",
-        "..#...#...#..",
-        "..#########..",
-        "......#......",
-        ".###########.",
-        "......#......",
-        "#############",
-    ),
-}
+# The packed status-symbol face leaves a gap immediately before its
+# separately reserved firmware region. Reserve only the end of that gap;
+# normal patch-overlap validation also checks the packed pixels.
+AD200_LABEL_BYTES = 0x800
+STUDIO_LABEL_BYTES = 1484
 
 
-def menu_glyphs(chars):
-    for ch in sorted(chars):
-        rows = _MENU_MASKS[ch]
-        assert all(len(row) == 13 for row in rows)
-        bits = "".join(rows).replace(".", "0").replace("#", "1")
-        data = (int(bits, 2) << (-len(bits) % 8)).to_bytes((len(bits) + 7) // 8, "big")
-        yield ord(ch), 352, 13, len(rows), 4, 1, data
+def label_region(device):
+    from . import mode_studio
+
+    end = mode_studio.FACES[device][0].records - mode_studio.ROOM
+    return end - (AD200_LABEL_BYTES if device == mode_studio.AD200 else STUDIO_LABEL_BYTES), end
+
+
+def menu_font(address, get_dsc, get_map, chars, *, wide):
+    """Use the existing 22px Noto Sans SC assets for missing menu glyphs."""
+    from . import v100_menu, v100_menu_glyphs
+    from .lvgl_menu_font import build_menu_font
+
+    bank = {
+        chr(row[0]): row for resource in (v100_menu_glyphs.SMALL, v100_menu_glyphs.COMPACT)
+        for row in v100_menu._glyphs(resource)
+    }
+    glyphs = tuple(_trim_glyph(bank[ch]) for ch in sorted(set(chars)))
+    return build_menu_font(
+        address, get_dsc, get_map, 25 if wide else 23, 6 if wide else 4, 4, glyphs,
+        wide_lines=wide,
+    )
+
+
+def _trim_glyph(glyph):
+    """Keep every ink pixel and the native advance, dropping transparent borders."""
+    cp, advance, w, h, x, y, raw = glyph
+    pixels = [n for b in raw for n in (b >> 4, b & 15)][:w*h]
+    ink = [(i % w, i // w) for i, value in enumerate(pixels) if value]
+    left, top = (min(axis) for axis in zip(*ink))
+    right, bottom = (max(axis) + 1 for axis in zip(*ink))
+    crop = [pixels[row*w + col] for row in range(top, bottom) for col in range(left, right)]
+    crop.append(0)
+    data = bytes(a << 4 | b for a, b in zip(crop[::2], crop[1::2]))
+    return cp, advance, right-left, bottom-top, x+left, y+h-bottom, data

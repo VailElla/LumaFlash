@@ -603,20 +603,38 @@ class StudioApiTest(unittest.TestCase):
                             self.assertIn("生成固件时", desc)
                             self.assertIn("原版协议", desc)
                 text = json.dumps(row, ensure_ascii=False)
-                self.assertNotRegex(text, r"TTL协议|TTL Proto|仅 X3 / X3 Pro|独立 TTL 收发选择|Godox原版协议")
+                self.assertNotRegex(text, r"TTL协议|TTL Proto|TTL 发送|仅 X3 / X3 Pro|独立 TTL 收发选择|Godox原版协议")
+
+    def test_ttl_fixed_panel_instructions_keep_printed_names(self):
+        for model in ("x2tc", "xpro2c"):
+            with self.subTest(model=model):
+                row = self.devices[model]
+                text = row["usage"]["native_ttl"]
+                self.assertIn("C.Fn", text)
+                self.assertIn("TTL TX", text)
+                self.assertNotIn("TTL 发射", text)
+                opt = next(o for o in row["options"] if o["id"] == "native_ttl")
+                self.assertEqual(opt["label"], "TTL 发射")
+                self.assertIn("「TTL 发射」", opt["description"])
+                self.assertIn("TTL TX", row["capabilities"]["radio"]["preference_path"])
+        self.assertIn("TTL TX、LOW 和 OD", self.devices["xpro2c"]["notes"])
 
     def test_ttl_legacy_content_display_is_non_mutating(self):
         device = {
             "notes": "设置「TTL协议 / TTL Protocol」",
-            "usage": {"tip": "TTL协议 / TTL Proto", "other": "TTL/M"},
+            "usage": {"tip": "TTL协议 / TTL Proto", "other": "TTL/M",
+                      "labels": "TTL Proto、TTL RX、TTL 发送 / TTL TX",
+                      "roles": "无线 RX 接收，光控 TX，接收引闪 RX；保留 TX_ID 和 FRAME_RX"},
             "options": [{"id": "native_ttl", "desc": "TTL协议", "default": True},
                         {"id": "touch_ui", "default": False}],
         }
         before = json.dumps(device)
         row = studio_server._studio_ttl_info("x3pros", device)
         self.assertEqual(json.dumps(device), before)
-        self.assertEqual(row["notes"], "设置「TTL 发射 / TTL TX」")
-        self.assertEqual(row["usage"], {"tip": "TTL 发射 / TTL TX", "other": "TTL/M"})
+        self.assertEqual(row["notes"], "设置「TTL 发射」")
+        self.assertEqual(row["usage"], {"tip": "TTL 发射", "other": "TTL/M",
+                                        "labels": "TTL 协议、TTL 接收、TTL 发射",
+                                        "roles": "无线接收，光控发射，接收引闪；保留 TX_ID 和 FRAME_RX"})
         self.assertIn("触摸屏入口", row["options"][0]["desc"])
         gr = {"id": "tx_gr_scroll", "desc": "常亮灯管理和独立 TTL 收发选择。"}
         row = studio_server._studio_ttl_info("it30pros", {"options": [gr, device["options"][0]]})
