@@ -18,7 +18,7 @@ from .app_release import Asset, DIGEST, MIB
 STATIC_FILES = frozenset("""
     app.js app_updates.js bench-model.js favicon.svg fw_official.js home.css home.html home.js
     index.html lab.js lights.js lights.svg practice.css practice.js rotary.js station.js styles.css
-    surface.css surface.js workshop.js
+    surface.css surface.js workshop.js library_updates.js
 """.split())
 
 

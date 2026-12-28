@@ -1731,6 +1731,22 @@ class Handler(BaseHTTPRequestHandler):
             status = updates.status() if updates else {"enabled": False}
             self._send_json({"ok": True, **status})
             return
+        if path in ("/api/library", "/api/library/source"):
+            import fw_official_feed
+            from flasher import firmware_library as lib
+            try:
+                library = fw_official_feed.library()
+                if path.endswith("/source"):
+                    if not library or not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                        raise ApiError("请在本机查看内置固件源码。", status=403)
+                    source, spec = lib.source_path(), lib.pin()
+                    raw = lib.checked(lib.read(source, lib.MAX_PACKAGE), spec["sourceSha256"], spec["sourceSize"])
+                    self._send_bytes(raw, "application/zip", 200, source.name)
+                    return
+                self._send_json({"ok": True, **(library.status() if library else {"enabled": False})})
+            except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+                raise ApiError("离线固件库校验失败，请重新安装完整应用。", status=409) from exc
+            return
         if path == "/api/app/ping":
             self.server.touch_client_ping()  # type: ignore[attr-defined]
             self._send_json({"ok": True})
@@ -1918,20 +1934,30 @@ class Handler(BaseHTTPRequestHandler):
         builds_dir = self.server.builds_dir  # type: ignore[attr-defined]
         dev = (query.get("device") or [""])[0]
 
-        if path in ("/api/app/update/check", "/api/app/update/refresh"):
-            updates = self.server.app_updates
+        if path in ("/api/app/update/check", "/api/app/update/refresh",
+                    "/api/library/check", "/api/library/activate"):
             origin = f"http://127.0.0.1:{self.server.server_port}"
-            if (not updates or not ipaddress.ip_address(self.client_address[0]).is_loopback
+            if (not ipaddress.ip_address(self.client_address[0]).is_loopback
                     or self.headers.get("Origin") != origin or self.headers.get("X-LumaFlash-App") != "update"):
                 raise ApiError("请在本机桌面应用内操作。", status=403)
+            if path.startswith("/api/library/"):
+                import fw_official_feed
+                updates = fw_official_feed.library()
+            else:
+                updates = self.server.app_updates
+            if not updates:
+                raise ApiError("此版本不支持该更新。", status=403)
             if path.endswith("/check"):
                 updates.check()
             else:
                 try:
-                    updates.refresh(self.server.get_flasher_manager())
+                    if path.endswith("/activate"):
+                        updates.activate(self.server.get_flasher_manager())
+                    else:
+                        updates.refresh(self.server.get_flasher_manager())
                 except RuntimeError as exc:
                     raise ApiError("正在刷写，请等待当前任务结束。", status=409) from exc
-                except ValueError as exc:
+                except (ValueError, OSError) as exc:
                     raise ApiError("更新已变化，请重新检查。", status=409) from exc
             self._send_json({"ok": True, **updates.status()})
             return

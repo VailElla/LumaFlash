@@ -49,12 +49,16 @@ internal class FlashWorkspace(
         maxWidth = context.dp(116)
     }
     private val brandButton = context.glyph(Mark.TOOLS, StudioColors.ink, "设置与记录", events.tools)
+    val libraryButton = context.action("正在校验内置固件库…", StudioColors.soft, StudioColors.copper) {}.apply {
+        studioSize(13)
+        shown(false)
+    }
     private val scroll = ScrollView(context)
     private val firmwarePage = context.column()
     private val practice = PracticePage(context)
     private val source = context.panel()
     private val key = context.action("默认 KEY", StudioColors.soft, StudioColors.ink, events.chooseKey)
-    private val online = SourceItem(context, Mark.ONLINE, "联网选择设备", "正在读取固件清单…")
+    private val online = SourceItem(context, Mark.ONLINE, "选择设备", "正在读取固件清单…")
     private val local = SourceItem(context, Mark.FILE, "导入本机文件", "支持 BIN、DFU、FRI 和 ZIP")
     private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "选择机型后提供匹配的设备底包")
     private val selected = context.panel()
@@ -118,7 +122,7 @@ internal class FlashWorkspace(
                 }
             }, top = 14)
         }
-        key.contentDescription = "设置联网固件的配对 KEY"
+        key.contentDescription = "设置完整固件的配对 KEY"
         online.setOnClickListener { events.chooseOnline() }
         local.setOnClickListener { events.chooseFile() }
         pack.setOnClickListener { events.choosePack() }
@@ -129,6 +133,7 @@ internal class FlashWorkspace(
                 slot(key)
             })
             slot(online, top = 3)
+            slot(libraryButton, top = 2)
             divider()
             slot(local)
             if (hasBundle) {
@@ -240,15 +245,19 @@ internal class FlashWorkspace(
 
     fun top() { scroll.post { scroll.scrollTo(0, 0) } }
 
-    fun catalog(busy: Boolean, total: Int, cached: Boolean) {
+    fun catalog(busy: Boolean, total: Int, cached: Boolean, libraryVersion: String? = null) {
         online.titleView.text = when {
             busy -> "正在读取设备清单"
+            libraryVersion == "" -> "内置固件库不可用"
+            libraryVersion != null -> "离线选择设备"
             total == 0 -> "重新获取设备清单"
             cached -> "从离线清单选择"
             else -> "联网选择设备"
         }
         online.caption.text = when {
             busy -> "仍可直接导入本机文件"
+            libraryVersion == "" -> "请重新安装完整应用或导入本机文件"
+            libraryVersion != null -> "$total 个硬件版本 · 无需网络或底包"
             total == 0 -> "暂时无法加载，请检查网络或下载地址"
             else -> "$total 个硬件版本 · 按型号、卡口或板型查找"
         }
@@ -317,7 +326,7 @@ internal class FlashWorkspace(
         selected.shown(valid && !guide.performing)
         source.shown(!activity && (!valid || expanded))
         chooseAgain.text = if (expanded) "收起来源" else "更换固件"
-        key.text = if (custom) "联网 · 自定义 KEY" else "联网 KEY · D798"
+        key.text = if (custom) "自定义 KEY" else "默认 KEY · D798"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
         pack.available(guide.allowSource)

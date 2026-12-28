@@ -28,8 +28,8 @@ from flasher import local_patch, online
 from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
-# Only the publicly distributed change package can be bundled with the app.
-# This is its published file digest, not a digest of a device image.
+# The local assembly workflow accepts only the pinned public change package.
+# The separate, complete D798 library is handled in fw_official_feed.
 PACK = "LumaFlash-26.12.28.1.zip"
 PACK_SHA = "ca6df6985dc6e0029d7118d6c45da6758f8d8b6737fefb835547c469a31800c1"
 PROFILE = 0x6B21  # Public regression profile.

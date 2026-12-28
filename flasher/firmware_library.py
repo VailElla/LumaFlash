@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import zipfile
 
@@ -17,7 +18,11 @@ MAX_PACKAGE = 32 * online.MIB
 MAX_EXPANDED = 64 * online.MIB
 MAX_CATALOG = online.MIB
 DEVICE_FIELDS = ("model", "mount", "board", "generation", "input_version", "input_sha256",
-                 "format", "container", "family", "category")
+                 "format", "container", "family", "category", "kind", "source", "catalog_matched")
+
+
+class UpgradeRequired(ValueError):
+    """Only an application release may change supported devices or interpretation."""
 
 
 def sha(data):
@@ -31,7 +36,7 @@ def checked(data, digest, size=None):
 
 
 def read(path, limit):
-    if not path.is_file() or path.stat().st_size > limit:
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
         raise ValueError("离线固件库文件缺失或超限。")
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
@@ -57,12 +62,20 @@ def embedded_path():
     return root() / "changes" / filename(pin()["version"])
 
 
+def source_path():
+    return root() / "changes" / f'LumaFlash-Sources-{pin()["version"]}.zip'
+
+
 def verified_zip(raw):
     # Only the package with the exact published or signed digest reaches this
     # reader. No extraction to disk, even for a signed but malformed archive.
     z = zipfile.ZipFile(io.BytesIO(raw))
     names = {i.filename.casefold() for i in z.infolist()}
     if (len(names) != len(z.infolist()) or len(names) > 512 or
+            any(i.orig_filename != i.filename or i.flag_bits & 1 or
+                i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or
+                "\\" in i.filename or any(p in ("", ".", "..") for p in i.filename.split("/"))
+                for i in z.infolist()) or
             sum(i.file_size for i in z.infolist()) > MAX_EXPANDED):
         z.close()
         raise ValueError("离线固件库存在重复文件或超出大小限制。")
@@ -85,6 +98,7 @@ def inspect_image(image, data, key="D798"):
     checked(data, image["sha256"], image["size"])
     fw = inspect_firmware(data, filename=image["filename"])
     if (not fw.valid or fw.from_zip or fw.protocol != image["generation"] or
+            (fw.protocol == "G3" and not fw.arm_vector_ok) or
             fw.format_id != image["format"] or fw.g3_is_v2_container != image["container"] or
             not fw.flash_segments(fw.protocol)):
         raise ValueError("离线固件与设备的升级方式不匹配。")
@@ -97,31 +111,66 @@ class Catalog:
     digest: str
     targets: dict
     images: dict
+    raw: bytes
 
     @classmethod
     def parse(cls, data, version, digest, base=None):
         app_release.version_key(version)
-        doc = online._parse(checked(data, digest))
+        checked(data, digest)
+        if len(data) > MAX_CATALOG:
+            raise ValueError("固件清单超出大小限制。")
+        app_release._object(data)  # Reject duplicate JSON keys, including inside pairing records.
+        doc = online._parse(data)
         online._check_official(doc)
-        if doc.get("profile") != "author-default" or doc["version"] != version:
+        if (doc.get("profile") != "author-default" or doc["version"] != version
+                or "distribution" in doc):
             raise ValueError("离线固件库与声明的版本不一致。")
         targets = {row["id"]: row for row in doc["targets"]}
         images = {}
         for target, row in targets.items():
+            if (not re.fullmatch("[a-z][a-z0-9_]{0,63}", target) or "lumasync" in row or
+                    type(row.get("container")) is not bool or
+                    not app_release.DIGEST.fullmatch(row["input_sha256"])):
+                raise ValueError("离线固件库硬件记录无效。")
             images[target, False] = row
             if "linked" in row:
-                images[target, True] = {**row, **row["linked"]}
+                linked = row["linked"]
+                if linked.keys() != {"filename", "format", "pairing_plan", "path", "sha256", "size", "url"}:
+                    raise ValueError("联动版记录无效。")
+                images[target, True] = {**row, **linked}
+        for (target, panel), image in images.items():
+            suffix = f"_LumaFlash_{target}_{version}" + ("_LumaSync" if panel else "")
+            plan = image["pairing_plan"]
+            if (not Path(image["filename"]).stem.endswith(suffix) or
+                    not image["path"].endswith("/" + image["filename"]) or
+                    plan.keys() - {"source", "sites", "crc", "test_sha256"} or
+                    not app_release.DIGEST.fullmatch(plan["test_sha256"])):
+                raise ValueError("离线固件的名称或配对记录不符。")
         if base and (images.keys() != base.images.keys() or any(
-                any(image.get(k) != base.images[name].get(k) for k in DEVICE_FIELDS)
+                any(image[k] != base.images[name][k] for k in DEVICE_FIELDS)
                 for name, image in images.items())):
-            raise ValueError("机型或硬件版本有变化，请先升级完整应用。")
+            raise UpgradeRequired("机型或硬件版本有变化，请先升级完整应用。")
         if (len({r["sha256"] for r in images.values()}) != len(images) or
                 sum(r["size"] for r in images.values()) > MAX_EXPANDED):
             raise ValueError("离线固件库镜像重复或超出大小限制。")
-        return cls(version, digest, targets, images)
+        return cls(version, digest, targets, images, data)
 
 
-class Embedded:
+class Library:
+    """An immutable catalog with bytes resolved only by the catalog's verified hashes."""
+
+    def select(self, target, panel=False, key="D798"):
+        image = self.catalog.images[target, panel]
+        return inspect_image(image, self.image(image["sha256"]), key)
+
+    def verify_all(self, *, personalize=False):
+        for image in self.catalog.images.values():
+            data = self.image(image["sha256"])
+            if personalize:
+                inspect_image(image, data, "2867")
+
+
+class Embedded(Library):
     """Keep verified bytes private. A custom KEY always operates on a fresh copy."""
 
     def __init__(self, path=None, spec=None):
@@ -136,9 +185,3 @@ class Embedded:
     def image(self, digest):
         image = self.by_digest[digest]
         return checked(member(self.archive, image["path"], image["size"]), digest, image["size"])
-
-    def verify_all(self, *, personalize=False):
-        for image in self.by_digest.values():
-            data = self.image(image["sha256"])
-            if personalize:
-                inspect_image(image, data, "2867")
