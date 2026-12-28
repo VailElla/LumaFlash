@@ -9,7 +9,7 @@ import re
 import subprocess
 
 from firmware import archive
-from firmware.versions import bump, source_day, version_key
+from firmware.versions import bump, source_day
 from publish_firmware import REPO, verify
 
 RECORD = Path("scripts/firmware/release.json")
@@ -59,7 +59,7 @@ def proposal(previous, current, commit, directory, day):
     print("\n".join(lines))
 
 
-def decide(previous, current, *, as_of=None):
+def decide(previous, current, *, source_date=None):
     if previous["pairing"] != current["pairing"]:
         raise ValueError("Published pairing profile differs")
     changes = affected(previous, current)
@@ -67,18 +67,17 @@ def decide(previous, current, *, as_of=None):
         return "propose" if changes else "unchanged"
     # One name-only migration. Even a change to an input hash or pairing plan
     # must go through the regular source PR and image comparison.
-    if (previous["version"] == "2026.12.28.1"
-            and current == dict(previous, version="26.12.28")):
+    if previous["version"] == "2026.12.28.1" and current["version"] == "26.12.28":
+        if current != dict(previous, version="26.12.28"):
+            raise ValueError("Calendar migration must preserve the entire firmware record")
         return "publish"
-    day, _, _ = version_key(current["version"])
-    if (changes and (as_of is None or day <= as_of)
-            and current["version"] == bump(previous["version"], day)):
+    if changes and current["version"] == bump(previous["version"], source_date):
         return "publish"
     raise ValueError(f"Expected unchanged version or a single release increment with new images. Run {FIX}")
 
 
-def check_record(previous, current, saved, *, version_pr=False, changed_files=None, as_of=None):
-    action = decide(previous, current, as_of=as_of)
+def check_record(previous, current, saved, *, version_pr=False, changed_files=None, source_date=None):
+    action = decide(previous, current, source_date=source_date)
     if version_pr and action != "publish":
         raise ValueError("Version PR must contain exactly the next version and changed images")
     # Both the source PR and the subsequent version-only PR must match their rebuild.
@@ -124,7 +123,12 @@ def main():
         changed_files = set(subprocess.check_output(
             ["git", "diff", "--name-only", "-z", args.base, "HEAD"], text=True).split("\0")) - {""}
     day = source_day(doc["source_date"])
-    action = check_record(previous, current, RECORD.read_bytes(), as_of=day,
+    # A record PR may be reviewed or merged after midnight. Use the
+    # source commit on main, not the later synthetic merge timestamp.
+    if changed_files == {str(RECORD)}:
+        day = source_day(int(subprocess.check_output(
+            ["git", "show", "-s", "--format=%ct", args.base], text=True)))
+    action = check_record(previous, current, RECORD.read_bytes(), source_date=day,
                           version_pr=args.version_pr, changed_files=changed_files)
     # An atomic branch/tag push may have completed before the release upload failed.
     if action == "unchanged" and published == doc:

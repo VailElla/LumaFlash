@@ -45,6 +45,10 @@ class VersionTests(unittest.TestCase):
                          version_pr=True, changed_files={str(ci.RECORD)}), "publish")
         with self.assertRaises(ValueError):
             ci.decide(old, dict(self.old, targets={"a": {"sha256": "old", "plan": "changed"}}))
+        for changed in ({"sha256": "new"}, {"sha256": "old", "linked": "new"},
+                        {"sha256": "new", "plan": "new"}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "migration"):
+                ci.decide(old, dict(self.old, targets={"a": changed}))
         with self.assertRaises(ValueError):
             ci.decide(self.old, old)
         with self.assertRaises(ValueError):
@@ -56,9 +60,11 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(ci.bump("26.12.28.9"), "26.12.28.10")
         self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "27.1.3")
         tomorrow = dict(self.new, version="26.12.29")
-        self.assertEqual(self.check(tomorrow, as_of=date(2026, 12, 29)), "publish")
+        self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 29)), "publish")
         with self.assertRaises(ValueError):
-            self.check(tomorrow, as_of=date(2026, 12, 28))
+            self.check(tomorrow, source_date=date(2026, 12, 28))
+        with self.assertRaises(ValueError):
+            self.check(tomorrow, source_date=date(2026, 12, 30))
         for invalid in ("26.2.29", "26.13.1", "26.1.01", "26.1.1.0", "26.1.1.01", "26.1.1-beta"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 pub.version_key(invalid)
