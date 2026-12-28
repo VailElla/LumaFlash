@@ -14,6 +14,7 @@ from urllib.parse import quote
 import zipfile
 
 from firmware import archive, build
+from firmware.versions import bump, source_day, version_key
 import full_release as full
 from flasher import pairing
 
@@ -107,6 +108,43 @@ def verify_catalog(doc, tree, files):
         raise ValueError("Unexpected publication tree")
 
 
+def record(doc):
+    rows = {}
+    for row in doc["targets"]:
+        fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
+        data = {k: row[k] for k in fields}
+        data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
+        if "linked" in row:
+            data["linked"] = row["linked"]["sha256"]
+            data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
+        rows[row["id"]] = data
+    return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
+
+
+def affected(previous, current):
+    a, b = previous["targets"], current["targets"]
+    # Metadata stays covered by the exact local rebuild check. Version bumps and
+    # catalog-only edits must not recursively propose more firmware releases.
+    return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
+            if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
+            or a[k].get("linked") != b[k].get("linked")}
+
+
+def validate_increment(previous, current, as_of):
+    # Compare full build records on the one name-only migration. This must
+    # guard direct publication just as strictly as the workflow planner.
+    day, _, _ = version_key(current["version"])
+    if as_of is not None and day > as_of:
+        raise ValueError("Future firmware date")
+    if previous["version"] == "2026.12.28.1" and current["version"] == "26.12.28":
+        if current != dict(previous, version="26.12.28"):
+            raise ValueError("Calendar migration must preserve the entire firmware record")
+        return
+    if (previous["pairing"] != current["pairing"] or not affected(previous, current)
+            or current["version"] != bump(previous["version"], day)):
+        raise ValueError("Expected a single release increment with changed images")
+
+
 def verify(folder):
     tree, assets = folder / "tree", folder / "assets"
     if folder.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in folder.rglob("*")):
@@ -114,7 +152,8 @@ def verify(folder):
     manifest = (tree / "manifest.json").read_bytes()
     doc = full.online._parse(manifest)
     version = doc["version"]
-    if (not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version) or doc["pairing"] != "D798"
+    version_key(version)
+    if (doc["pairing"] != "D798"
             or doc["profile"] != "author-default" or not re.fullmatch("[a-f0-9]{40}", doc["commit"])
             or len(manifest) > full.online.MIB or (assets / "manifest.json").read_bytes() != manifest):
         raise ValueError("Unexpected firmware version or profile")
@@ -201,6 +240,8 @@ def release(tag, folder, notes, *, commit=None):
 def publish(folder, *, execute=False, legacy=None):
     doc = verify(folder)
     version = doc["version"]
+    if version_key(version)[0] > source_day(doc["source_date"]):
+        raise ValueError("Future firmware date")
     if legacy:
         verify_legacy(legacy / version, doc)
     tag = "fw-" + version
@@ -241,8 +282,10 @@ def publish(folder, *, execute=False, legacy=None):
             if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
                     and not git("show", "-s", "--format=%P", before)):
                 commit = before
-            elif tuple(map(int, old["version"].split("."))) >= tuple(map(int, version.split("."))):
+            elif version_key(old["version"]) >= version_key(version):
                 raise ValueError("Refusing a firmware rollback")
+            else:
+                validate_increment(record(old), record(doc), source_day(doc["source_date"]))
         if before != commit or tag_ref not in remote:
             git("push", "--atomic", "--force-with-lease=" + BRANCH + ":" + before,
                 REMOTE, commit + ":" + BRANCH, commit + ":" + tag_ref)

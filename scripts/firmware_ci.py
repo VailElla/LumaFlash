@@ -9,44 +9,16 @@ import re
 import subprocess
 
 from firmware import archive
-from publish_firmware import REPO, verify
+from firmware.versions import bump, source_day
+from publish_firmware import REPO, affected, record, validate_increment, verify
 
 RECORD = Path("scripts/firmware/release.json")
 FIX = "python scripts/firmware_ci.py .artifacts/snapshot/full --record"
 
 
-def record(doc):
-    rows = {}
-    for row in doc["targets"]:
-        fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
-        data = {k: row[k] for k in fields}
-        data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
-        if "linked" in row:
-            data["linked"] = row["linked"]["sha256"]
-            data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
-        rows[row["id"]] = data
-    return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
-
-
-def bump(version):
-    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version):
-        raise ValueError("Invalid firmware version")
-    prefix, counter = version.rsplit(".", 1)
-    return prefix + "." + str(int(counter) + 1)
-
-
-def affected(previous, current):
-    a, b = previous["targets"], current["targets"]
-    # Metadata stays covered by the exact local rebuild check. Version bumps and
-    # catalog-only edits must not recursively propose more firmware releases.
-    return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
-            if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
-            or a[k].get("linked") != b[k].get("linked")}
-
-
-def proposal(previous, current, commit, directory):
+def proposal(previous, current, commit, directory, day):
     changed = affected(previous, current)
-    version = bump(previous["version"])
+    version = bump(previous["version"], day)
     if not changed:
         raise ValueError("No firmware changes")
     labels = sorted({r["category"] + " / " + r["family"] for r in changed.values()})
@@ -65,19 +37,18 @@ def proposal(previous, current, commit, directory):
     print("\n".join(lines))
 
 
-def decide(previous, current):
+def decide(previous, current, *, source_date=None):
     if previous["pairing"] != current["pairing"]:
         raise ValueError("Published pairing profile differs")
     changes = affected(previous, current)
     if current["version"] == previous["version"]:
         return "propose" if changes else "unchanged"
-    if current["version"] == bump(previous["version"]) and changes:
-        return "publish"
-    raise ValueError(f"Expected unchanged version or a single release increment with new images. Run {FIX}")
+    validate_increment(previous, current, source_date)
+    return "publish"
 
 
-def check_record(previous, current, saved, *, version_pr=False, changed_files=None):
-    action = decide(previous, current)
+def check_record(previous, current, saved, *, version_pr=False, changed_files=None, source_date=None):
+    action = decide(previous, current, source_date=source_date)
     if version_pr and action != "publish":
         raise ValueError("Version PR must contain exactly the next version and changed images")
     # Both the source PR and the subsequent version-only PR must match their rebuild.
@@ -122,13 +93,14 @@ def main():
             raise ValueError("Invalid base revision")
         changed_files = set(subprocess.check_output(
             ["git", "diff", "--name-only", "-z", args.base, "HEAD"], text=True).split("\0")) - {""}
-    action = check_record(previous, current, RECORD.read_bytes(),
+    day = source_day(doc["source_date"])
+    action = check_record(previous, current, RECORD.read_bytes(), source_date=day,
                           version_pr=args.version_pr, changed_files=changed_files)
     # An atomic branch/tag push may have completed before the release upload failed.
     if action == "unchanged" and published == doc:
         action = "resume"
     if action == "propose":
-        proposal(previous, current, doc["commit"], args.full.parent / "proposal")
+        proposal(previous, current, doc["commit"], args.full.parent / "proposal", day)
     print(f"Firmware action: {action}")
     if args.output:
         with args.output.open("a") as out:

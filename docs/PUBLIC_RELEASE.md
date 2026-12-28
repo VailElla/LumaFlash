@@ -14,6 +14,8 @@ The updated Studio and Android source uses a [fixed manifest](https://raw.github
 
 ## Build and maintain the firmware branch
 
+Firmware releases use the source commit date in Taipei time, for example `fw-26.12.28` or `fw-27.1.3`. Additional image releases on the same date append `.1`, `.2` and so on. The migration from `2026.12.28.1` to `26.12.28` preserves all image hashes and pairing plans. Device input versions such as V1.14 and application versions follow their own numbering.
+
 Use the [source build instructions](FIRMWARE.md) for toolchain verification. From a clean commit with authorized inputs, package the native build using this command.
 
 ```sh
