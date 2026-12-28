@@ -12,7 +12,8 @@ export async function ttlSelectorChecks({evalJs, check}) {
     const cases = [
       ["x3pros",{native_ttl:true,touch_ui:false},false,false],
       ["x3pros",{native_ttl:true,touch_ui:true},true,false],
-      ["it30pros",{native_ttl:true,tx_gr_scroll:false},false,false],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:false},true,true],
+      ["it30pros",{native_ttl:false,tx_gr_scroll:false},false,true],
       ["it30pros",{native_ttl:false,tx_gr_scroll:true},false,true],
       ["it30pros",{native_ttl:true,tx_gr_scroll:true},true,true],
       ["x3c",{canon_ttl:false},false,false],
