@@ -368,6 +368,7 @@ class MainActivity : AppCompatActivity() {
                 appendLine("目标 ID · ${target.id}")
             }
             appendLine(file.filename)
+            session.firmwarePairing?.let { appendLine("配对配置 · ${it.label}") }
             if (file.zipMember.isNotBlank()) appendLine("包内路径 · ${file.zipMember}")
             if (file.g3ContainerName.isNotBlank()) appendLine("文件内标注 · ${file.g3ContainerName}")
             if (file.modelHint.isNotBlank()) appendLine("文件名提示 · ${file.modelHint}")
@@ -429,8 +430,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun beginSelection(message: String) {
-        session.beginImport()
+    private fun beginSelection(message: String, source: FlashSession.PairingSource = FlashSession.PairingSource.FILE_AS_IS) {
+        session.beginImport(source)
+        showSelectionProgress(message)
+    }
+
+    private fun showSelectionProgress(message: String) {
         importError = null
         lastOutcome = null
         screen.progress.progress = 0
@@ -452,17 +457,28 @@ class MainActivity : AppCompatActivity() {
         messages.addLast(timeFmt.format(Date()) + "  " + msg)
     }
 
+    private fun confirmPackPairing(action: () -> Unit) {
+        AlertDialog.Builder(this).setTitle("使用更新包的配对配置？")
+            .setMessage("更新包沿用发布时的配对配置。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("沿用更新包配置") { _, _ -> action() }
+            .show()
+    }
+
     private fun loadBundledArchive() {
         if (session.active != null || session.importing) return
-        beginSelection("正在打开随附更新包…")
-        worker.execute {
-            try {
-                val archive = assets.open(CHANGE_PACK).use { FirmwareArchive.open(it, cacheDir) }
-                runOnUiThread {
-                    if (isDestroyed || isFinishing) archive.close() else chooseMember(archive)
+        confirmPackPairing {
+            if (!session.beginReleasePackImport(accepted = true)) return@confirmPackPairing
+            showSelectionProgress("正在打开随附更新包…")
+            worker.execute {
+                try {
+                    val archive = assets.open(CHANGE_PACK).use { FirmwareArchive.open(it, cacheDir) }
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) archive.close() else chooseMember(archive)
+                    }
+                } catch (e: Exception) {
+                    onUi { finishImport(null, importFailure(e)) }
                 }
-            } catch (e: Exception) {
-                onUi { finishImport(null, importFailure(e)) }
             }
         }
     }
@@ -693,8 +709,35 @@ class MainActivity : AppCompatActivity() {
         }
         val key = Pairing.validate(pairing)
         val snapshot = displayedLibrary
-        val options = entries.associateBy { it.target.id }
-        val recommended = recommendedBoards(entries, session.device)
+        val available = entries
+        if (snapshot == null && available.all { it.patch != null }) {
+            if (key != Pairing.PUBLIC) {
+                Toast.makeText(this, "自定义配对仅适用于完整固件，请切回完整固件来源。", Toast.LENGTH_LONG).show()
+                return
+            }
+            confirmPackPairing {
+                if (entries !== available || displayedLibrary != null || pairing != key) {
+                    Toast.makeText(this, "固件来源或配对选择已更改，请重新选择。", Toast.LENGTH_LONG).show()
+                    return@confirmPackPairing
+                }
+                if (!session.beginReleasePackImport(accepted = true)) return@confirmPackPairing
+                showSelectionProgress("请选择机身和硬件版本…")
+                pickOnlineFirmware(available, null, key)
+            }
+            return
+        }
+        val source = when {
+            key != Pairing.PUBLIC -> FlashSession.PairingSource.CUSTOM
+            snapshot != null -> FlashSession.PairingSource.FULL_DEFAULT
+            else -> FlashSession.PairingSource.DOWNLOADED_AS_IS
+        }
+        beginSelection("请选择机身和硬件版本…", source)
+        pickOnlineFirmware(available, snapshot, key)
+    }
+
+    private fun pickOnlineFirmware(available: List<OnlineFirmware.Entry>, snapshot: FirmwareLibrary?, key: String) {
+        val options = available.associateBy { it.target.id }
+        val recommended = recommendedBoards(available, session.device)
         val rows = options.mapValues { it.value.pickerEntry() }
         val ordered = options.keys.sortedWith(compareBy<String> { rows.getValue(it).familyOrder() }
             .thenBy { rows.getValue(it).target.mount }
@@ -703,7 +746,6 @@ class MainActivity : AppCompatActivity() {
             val prefix = if (id in recommended) "建议 · " else ""
             return prefix + options.getValue(id).target.choiceLabel()
         }
-        beginSelection("请选择机身和硬件版本…")
         chooseFirmware(ordered, ::label,
             { query -> ordered.filter { id -> rows.getValue(id).matchesSearch(query) } },
             { id -> options.getValue(id).let { it.panel != null || it.linked != null } },
