@@ -9,13 +9,13 @@ Use LumaFlash to practise firing groups of flashes on screen or update the softw
 
 ## 1. Install the app
 
-Download one file. Compare its SHA-256 file fingerprint with the entry for the same filename in `SHA256SUMS` on the [app release page](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5). Stop if they differ. The source code and firmware archives are separate downloads you can skip.
+Download one file. Compare its SHA-256 file fingerprint with the entry for the same filename in `SHA256SUMS` on the [app release page](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6). Stop if they differ. The source code and firmware archives are separate downloads you can skip.
 
-- [Mac with Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) — Open the DMG, drag LumaFlash to Applications and open it there. The app is signed locally and has no Apple notarization.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) — Save and run the EXE. It has no publisher signature. If your system blocks the file, check the source and your installation policy.
-- [Android 8 or later](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) — Open the signed APK and follow the installation prompts. Connecting real equipment requires USB host support (OTG).
+- [Mac with Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) — Open the DMG, drag LumaFlash to Applications and open it there. The app is signed locally and has no Apple notarization.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe) — Save and run the EXE. It has no publisher signature. If your system blocks the file, check the source and your installation policy.
+- [Android 8 or later](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) — Open the signed APK and follow the installation prompts. Connecting real equipment requires USB host support (OTG).
 
-If your current app has **应用更新**, use it to check for updates. Otherwise install 2026.12.28.5 manually. Finish any device operation before restarting the app or approving an Android update.
+If your current app has **应用更新**, use it to check for updates. Otherwise install 2026.12.28.6 manually. Finish any device operation before restarting the app or approving an Android update.
 
 ## 2. Try a shot without equipment
 
@@ -36,12 +36,12 @@ Firmware runs inside the device. Replacing it with the wrong version can prevent
 
 ## 4. Prepare and rehearse
 
-All three installers include [**离线固件库**](../OFFLINE_LIBRARY.md) version `26.12.28.1`. You can start offline without a base file or a separate library update. The default KEY is `D798`.
+All three installers include [**离线固件库**](../OFFLINE_LIBRARY.md) version `26.12.28.5`. You can start offline without a base file or a separate library update. The default KEY is `D798`.
 
 - **Desktop** — Open **刷写固件**, search for the markings (for example, `X2T S Z01`), then select the model and exact variant. Under **使用离线固件**, leave the default or pick **自定义 KEY**. Click **获取并校验** to load and verify the local file. At **文件校验通过**, click **模拟刷写** to check the file and steps without writing.
 - **Android** — Open **刷写固件**. To change the code, tap **默认 KEY · D798**, enter it and tap **使用自定义** before choosing **离线选择设备**. Select the model and revision, then **普通版** for normal use if offered. Check **文件详情** and tap **模拟演练**. This only demonstrates progress. After a KEY change, select the firmware again.
 
-Already have a file? Extract a [full ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2) and compare one matching `.bin`, `.dfu` or `.fri` with the SHA-256 in the [library](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2). Choose **已有完整固件 → 选择完整固件并校验** on desktop or **导入本机文件** on Android. Import preserves the existing KEY. Desktop local builds and the [bundled change package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) use `6B21`. That package needs the exact base file, including a specific enhanced file for standard iT32 and all five V100 variants. Never write a ZIP, manifest or `.lfp` directly.
+Already have a file? Extract a [full ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) and compare one matching `.bin`, `.dfu` or `.fri` with the SHA-256 in the [library](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.5). Choose **已有完整固件 → 选择完整固件并校验** on desktop or **导入本机文件** on Android. Import preserves the existing KEY. Desktop local builds and the [bundled change package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) use `6B21`. That package needs the exact base file, including a specific enhanced file for standard iT32 and all five V100 variants. Never write a ZIP, manifest or `.lfp` directly.
 
 ## 5. Connect and write only when ready
 

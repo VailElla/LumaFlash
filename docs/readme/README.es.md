@@ -9,13 +9,13 @@ Con LumaFlash puedes practicar el disparo de varios flashes en pantalla o actual
 
 ## 1. Instala la aplicación
 
-Descarga un solo archivo. Compara su huella digital SHA-256 con la del mismo nombre en `SHA256SUMS` de la [página de descarga](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5). Si difieren, no lo abras.
+Descarga un solo archivo. Compara su huella digital SHA-256 con la del mismo nombre en `SHA256SUMS` de la [página de descarga](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6). Si difieren, no lo abras.
 
-- [Mac con chip de Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) — Abre el DMG, arrastra LumaFlash a Aplicaciones y ábrelo desde allí. Tiene firma local y carece de notarización de Apple.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) — Guarda y ejecuta el EXE. No lleva firma de editor. Si el sistema bloquea la instalación, comprueba el origen y los permisos.
-- [Android 8 o posterior](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) — Abre el APK firmado y sigue las indicaciones. Para conectar un equipo real, el móvil debe admitir USB OTG.
+- [Mac con chip de Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) — Abre el DMG, arrastra LumaFlash a Aplicaciones y ábrelo desde allí. Tiene firma local y carece de notarización de Apple.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe) — Guarda y ejecuta el EXE. No lleva firma de editor. Si el sistema bloquea la instalación, comprueba el origen y los permisos.
+- [Android 8 o posterior](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) — Abre el APK firmado y sigue las indicaciones. Para conectar un equipo real, el móvil debe admitir USB OTG.
 
-Si ya tienes **应用更新**, busca allí las actualizaciones. Si no aparece, instala 2026.12.28.5 manualmente. Espera a que terminen las operaciones del equipo antes de reiniciar la aplicación o aceptar la instalación en Android.
+Si ya tienes **应用更新**, busca allí las actualizaciones. Si no aparece, instala 2026.12.28.6 manualmente. Espera a que terminen las operaciones del equipo antes de reiniciar la aplicación o aceptar la instalación en Android.
 
 ## 2. Practica sin equipo
 
@@ -36,12 +36,12 @@ El firmware es el programa que controla el equipo. Una versión incorrecta puede
 
 ## 4. Prepara el archivo y ensaya
 
-Los tres instaladores incluyen la biblioteca [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`. Puedes ensayar sin conexión desde el primer uso, sin archivo base ni actualización adicional de la biblioteca. La KEY predeterminada es `D798`.
+Los tres instaladores incluyen la biblioteca [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.5`. Puedes ensayar sin conexión desde el primer uso, sin archivo base ni actualización adicional de la biblioteca. La KEY predeterminada es `D798`.
 
 - Ordenador — En **刷写固件**, busca, por ejemplo, `X2T S Z01`. Elige el modelo y la variante exacta. En **使用离线固件**, conserva el código o elige **自定义 KEY**. Pulsa **获取并校验** para cargar y verificar el archivo local. Al ver **文件校验通过**, pulsa **模拟刷写** para comprobar el archivo y los pasos.
 - Android — Abre **刷写固件**. Si necesitas cambiar la KEY, toca **默认 KEY · D798**, introduce el código y pulsa **使用自定义**. En **离线选择设备** elige modelo y variante. Para uso habitual, elige **普通版** si aparece. Revisa **文件详情** y pulsa **模拟演练** para ver una demostración del progreso. Si cambias la KEY, vuelve a seleccionar el archivo.
 
-Si ya tienes el [ZIP completo](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2), extrae un solo archivo compatible `.bin`, `.dfu` o `.fri` y compara su SHA-256 con el del [catálogo](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2). Usa **已有完整固件 → 选择完整固件并校验** en el ordenador o **导入本机文件** en Android. La importación conserva la KEY. La creación local y el [paquete de cambios incluido](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) usan `6B21`. El paquete requiere el archivo base exacto, una versión mejorada específica para iT32 estándar y las cinco variantes V100. Nunca escribas directamente un ZIP, un manifiesto ni un `.lfp`.
+Si ya tienes el [ZIP completo](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5), extrae un solo archivo compatible `.bin`, `.dfu` o `.fri` y compara su SHA-256 con el del [catálogo](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.5). Usa **已有完整固件 → 选择完整固件并校验** en el ordenador o **导入本机文件** en Android. La importación conserva la KEY. La creación local y el [paquete de cambios incluido](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) usan `6B21`. El paquete requiere el archivo base exacto, una versión mejorada específica para iT32 estándar y las cinco variantes V100. Nunca escribas directamente un ZIP, un manifiesto ni un `.lfp`.
 
 ## 5. Conecta y escribe en el equipo
 

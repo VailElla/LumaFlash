@@ -9,13 +9,13 @@
 
 ## 1. 下載與安裝
 
-只需下載一個應用程式。請在[發行頁](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)展開 **Assets**，將下載檔案的 SHA-256（檔案指紋）與 `SHA256SUMS` 裡的同名項目比對。不一致就不要開啟。
+只需下載一個應用程式。請在[發行頁](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)展開 **Assets**，將下載檔案的 SHA-256（檔案指紋）與 `SHA256SUMS` 裡的同名項目比對。不一致就不要開啟。
 
-- [Mac（Apple 晶片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg)　打開 DMG，把 LumaFlash 拖進「應用程式」，從那裡開啟。此版本只在本機簽署，未經 Apple 公證。
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe)　儲存並執行 EXE。此檔案沒有發行者簽章。系統攔截時，請先確認來源與安裝權限。
-- [Android 8.0 以上](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk)　點選已簽署的 APK，依系統提示安裝。連接實機需要支援 USB OTG 的手機和可傳輸資料的線材。
+- [Mac（Apple 晶片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)　打開 DMG，把 LumaFlash 拖進「應用程式」，從那裡開啟。此版本只在本機簽署，未經 Apple 公證。
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)　儲存並執行 EXE。此檔案沒有發行者簽章。系統攔截時，請先確認來源與安裝權限。
+- [Android 8.0 以上](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)　點選已簽署的 APK，依系統提示安裝。連接實機需要支援 USB OTG 的手機和可傳輸資料的線材。
 
-已安裝的版本若有 **应用更新**，可在這裡檢查新版。沒有這個入口時，請手動安裝 2026.12.28.5。等器材操作結束後，再重新開啟電腦版或確認 Android 安裝。
+已安裝的版本若有 **应用更新**，可在這裡檢查新版。沒有這個入口時，請手動安裝 2026.12.28.6。等器材操作結束後，再重新開啟電腦版或確認 Android 安裝。
 
 ## 2. 不接器材，練習引閃
 
@@ -36,12 +36,12 @@
 
 ## 4. 準備韌體並演練
 
-三個安裝檔都內建 [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`。第一次開啟就能離線演練，無須另備原始檔或下載增量更新包。預設 KEY 為 `D798`。
+三個安裝檔都內建 [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.5`。第一次開啟就能離線演練，無須另備原始檔或下載增量更新包。預設 KEY 為 `D798`。
 
 - 電腦開啟 **刷写固件**，搜尋例如 `X2T S Z01`，先選型號，再選接環與板型。在 **使用离线固件** 下保留預設值或選 **自定义 KEY**，點 **获取并校验**。看到 **文件校验通过** 後，點 **模拟刷写** 檢查檔案與步驟。
 - 手機開啟 **刷写固件**。要改 KEY，先點 **默认 KEY · D798**，輸入後點 **使用自定义**。點 **离线选择设备** 選機身和版本，如有選項，一般使用選 **普通版**。到 **文件详情** 核對檔案，再點 **模拟演练**。手機只示範進度。更換 KEY 後請重新選檔。
 
-已有檔案時，先解壓縮[完整韌體 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)，依[目錄](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2)的 SHA-256 核對單一 `.bin`、`.dfu` 或 `.fri`。電腦選 **已有完整固件 → 选择完整固件并校验**，手機選 **导入本机文件**。匯入不會改 KEY。本機製作及[隨附差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)使用 `6B21`。差分包只有變更內容，須提供完全相符的原始檔，普通版 iT32 及五款 V100 需指定的增強版。不可直接寫入 ZIP、清單或 `.lfp`。
+已有檔案時，先解壓縮[完整韌體 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5)，依[目錄](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.5)的 SHA-256 核對單一 `.bin`、`.dfu` 或 `.fri`。電腦選 **已有完整固件 → 选择完整固件并校验**，手機選 **导入本机文件**。匯入不會改 KEY。本機製作及[隨附差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)使用 `6B21`。差分包只有變更內容，須提供完全相符的原始檔，普通版 iT32 及五款 V100 需指定的增強版。不可直接寫入 ZIP、清單或 `.lfp`。
 
 ## 5. 連接與寫入
 

@@ -15,11 +15,11 @@ LumaFlash 是独立维护的非官方工具。带离线固件库的安装包内�
 
 | 选择系统下载 | 安装方法 |
 | --- | --- |
-| [**Windows x64 · EXE**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) | 保存后双击运行 |
-| [**macOS（Apple 芯片）· DMG**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) | 打开后将 LumaFlash 拖到「应用程序」，从那里启动 |
-| [**Android 8.0 及以上 · APK**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) | 打开后按系统提示安装。连接真机还需要 USB OTG |
+| [**Windows x64 · EXE**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe) | 保存后双击运行 |
+| [**macOS（Apple 芯片）· DMG**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) | 打开后将 LumaFlash 拖到「应用程序」，从那里启动 |
+| [**Android 8.0 及以上 · APK**](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) | 打开后按系统提示安装。连接真机还需要 USB OTG |
 
-[应用 2026.12.28.5](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5) · [SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/SHA256SUMS) · [分步安装指南](docs/USAGE.zh-CN.md#install) · [中文文档目录](docs/README.md)
+[应用 2026.12.28.6](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [分步安装指南](docs/USAGE.zh-CN.md#install) · [中文文档目录](docs/README.md)
 
 打开前请核对文件名和校验值。Windows 版无发布者签名，Mac 版未经 Apple 公证。系统拦截时请先核实来源和安装权限。
 
@@ -36,13 +36,13 @@ LumaFlash 是独立维护的非官方工具。带离线固件库的安装包内�
 | --- | --- |
 | `apps-` 应用 | 在电脑或手机上安装、更新 LumaFlash，用[上方安装包](#下载应用) |
 | `library-` 离线库更新 | 在应用里打开 **离线固件库 → 检查更新**，按提示[启用新固件库](docs/OFFLINE_LIBRARY.md#更新和恢复)，不用手动下载 |
-| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)，或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)后选择匹配的文件 |
-| `v` 兼容差分包 | 仅在[用匹配的底包制作固件](docs/USAGE.zh-CN.md#files)时下载[差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.2)。它只含改动，不能直接刷写 |
+| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)，或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5)后选择匹配的文件 |
+| `v` 兼容差分包 | 仅在[用匹配的底包制作固件](docs/USAGE.zh-CN.md#files)时下载[差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)。它只含改动，不能直接刷写 |
 
 > [!WARNING]
 > 不要直接写入 ZIP、清单或 `.lfp`。选错版本或写入时断电可能导致设备无法启动。AD200 Pro 请看 Version A 贴纸，X2T 请核对卡口和 Z01、Z02 等标记。**无法确定就停止。** [写入风险](DISCLAIMER.md) · [逐型号操作与验证范围](docs/MODEL-WORKFLOWS.md)
 
-三个安装包都内置了 [26.12.28.1 离线固件库](docs/OFFLINE_LIBRARY.md)和对应的项目源码。第一次打开就能断网选机、设置 KEY 和演练，无需另下固件、增量包或准备底包。
+三个安装包都内置了 [26.12.28.5 离线固件库](docs/OFFLINE_LIBRARY.md)和对应的项目源码。第一次打开就能断网选机、设置 KEY 和演练，无需另下固件、增量包或准备底包。
 
 **配对 KEY** 是引闪器和灯配合使用的四位代码。离线库和联网下载的完整固件默认用 `D798`，本机制作和当前随附差分包用 `6B21`。启用配对的设备要用相同的值。已有设备请先看[如何选 KEY](docs/USAGE.zh-CN.md#key)。
 
