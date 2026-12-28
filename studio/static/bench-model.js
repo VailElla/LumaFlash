@@ -28,8 +28,10 @@ const BenchModel = (() => {
   function validOptions(row, source = {}) {
     const result = {};
     for (const spec of row?.options || []) {
-      if (!Object.hasOwn(source, spec.id)) continue;
-      const value = source[spec.id];
+      const name = Object.hasOwn(source, spec.id) ? spec.id :
+        (spec.input_aliases || []).find(alias => Object.hasOwn(source, alias));
+      if (!name) continue;
+      const value = source[name];
       if (optionValues(spec).some(choice => choice.value === value)) result[spec.id] = value;
     }
     return result;
