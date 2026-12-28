@@ -23,8 +23,9 @@ Original copyright and license notices continue to apply.
 2. License Scope Boundary
 --------------------------------------------------------------------------------
 
-The GPL-3.0-or-later license applies ONLY to original source code, scripts,
-tests, and documentation authored in this repository.
+GPL-3.0-or-later covers the inherited GPL-3.0-or-later work and LumaFlash
+contributions under that license. Separate license notices remain in effect.
+See LEGAL.md for the current distribution of modified firmware images.
 
 It does NOT grant any license or rights to:
   * Third-party firmware images (*.bin, *.dfu, *.fri, *.hex, *.s19) or
