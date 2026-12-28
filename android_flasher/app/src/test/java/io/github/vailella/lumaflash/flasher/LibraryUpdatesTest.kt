@@ -126,6 +126,24 @@ class LibraryUpdatesTest {
         session.finish(job)
     }
 
+    @Test fun distinguishRateLimitsNetworkAndValidationFailuresWithoutExposingDetails() {
+        val privateDetail = "private.example/path"
+        val failures = listOf(
+            AppQuota(1) to "上限", java.net.UnknownHostException(privateDetail) to "检查网络",
+            java.net.SocketTimeoutException(privateDetail) to "检查网络",
+            javax.net.ssl.SSLHandshakeException(privateDetail) to "安全连接",
+            IllegalArgumentException(privateDetail) to "未通过校验",
+            java.security.SignatureException(privateDetail) to "未通过校验",
+            IOException(privateDetail) to "无法获取或验证"
+        )
+        for ((failure, hint) in failures) {
+            val message = libraryFailureMessage(failure)
+            assertTrue(message.contains(hint) && message.contains("仍可离线使用"))
+            assertFalse(message.contains(privateDetail))
+        }
+        assertTrue(libraryFailureMessage(LibraryUpgradeRequired()).contains("升级完整应用"))
+    }
+
     @Test fun disconnectedFirstUseAndCorruptionKeepSeed() {
         val store = client()
         val normal = store.active.select("ad100", false, Pairing.PUBLIC)

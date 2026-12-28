@@ -130,8 +130,7 @@ internal class LibraryControl(
                 val error = result.exceptionOrNull()
                 if (error is AppQuota) retryAt = error.retryAt
                 message = when {
-                    error is LibraryUpgradeRequired -> "请先升级完整应用，再更新固件库。"
-                    error != null -> "无法获取或验证更新，当前固件库仍可离线使用。"
+                    error != null -> libraryFailureMessage(error)
                     store.ready != null -> "增量包已验证，可离线启用。"
                     else -> "当前没有适用的新版本。"
                 }
