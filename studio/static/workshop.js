@@ -163,27 +163,28 @@
   }
 
   function usage(device) {
-    const details = device.usage || {};
+    const summary = effective(device);
+    const details = summary.usage || device.usage || {};
+    const legacy = summary.capabilities?.radio?.pairing === "id99";
     const labels = {on:"开启方式", tip:"操作提示", toggle:"开关位置", on_state:"启用后", off_state:"关闭后",
       persistence:"保存方式", indicator:"状态提示", preset:"布光预设", native_ttl:"线性测光",
       usb_trigger:"USB 引闪", canon_ttl:"C 卡口 TTL", side_effect:"原有功能影响", off:"关闭方式"};
     const content = [];
     if (device.danger_warning) content.push(note(device.danger_warning, "alert"));
-    const summary = effective(device);
     if (summary.lines?.length) content.push(fold("当前选项的实际效果",...summary.lines.map(text => hint(text))));
     if (summary.summary) content.push(note(summary.summary));
     const keys = device.feature_summary?.added_features || [];
     if (keys.length) {
       const dl = el("dl", "spec-list");
       for (const spec of keys) dl.append(el("dt", "", spec.name), el("dd", "", spec.effect));
-      content.push(fold("功能与影响清单", dl));
+      content.push(fold(legacy ? "默认构建的功能与影响清单" : "功能与影响清单", dl));
     }
     const tips = el("dl", "spec-list");
     for (const [key, value] of Object.entries(details)) {
       if (typeof value === "string" && value) tips.append(el("dt", "", labels[key] || key), el("dd", "", value));
     }
     if (tips.children.length) content.push(fold("机内操作与保存方式", tips));
-    if (device.notes) content.push(fold("版本说明", hint(device.notes)));
+    if (device.notes) content.push(fold(legacy ? "默认构建的版本说明" : "版本说明", hint(device.notes)));
     if (device.contributor) content.push(hint("贡献者 · " + device.contributor));
     return content;
   }

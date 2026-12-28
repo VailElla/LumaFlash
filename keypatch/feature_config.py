@@ -261,7 +261,7 @@ def preview_profile(info: dict, current: dict, *, edits=None, profile=None, rese
     result = edit_options(info, current, {} if edits is None else edits, reset=reset)
     row = project(info, result["saved"])
     return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
-            "summary": row["summary"], "lines": option_lines(row),
+            "summary": row["summary"], "lines": option_lines(row), "usage": row.get("usage", {}),
             "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
 
 
@@ -362,6 +362,15 @@ def project(info: dict, current: dict | None = None) -> dict:
     lighting = next((o.get("lighting_features", ()) for o in row["options"] if o["id"] == "led_mgr"), ())
     row["capabilities"] = catalog.capabilities(did, options, lighting=lighting)
     row["capabilities"]["radio"] = catalog.radio_profile(row, row["capabilities"], options)
+    radio = row["capabilities"]["radio"]
+    if radio.get("pairing") == "id99":
+        # The model declaration describes the default, independent KEY build.
+        # Do not advertise its controls for the separately built legacy variant.
+        row["usage"] = {
+            "toggle": radio["entry"], "persistence": radio["persistence"],
+            "side_effect": radio["impact"],
+            "tip": "此构建使用原版 TTL 发射。选择独立 KEY 构建并开启「TTL 发射」和触摸屏入口后，可在机内切换发射协议。",
+        }
     row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {

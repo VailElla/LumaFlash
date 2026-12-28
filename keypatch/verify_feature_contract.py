@@ -378,6 +378,9 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(legacy["controls"]["A03"]["state"], "unavailable")
         overrides["mode"] = "keybtn"
         self.assertTrue(config.project(self.targets["x3pros"], overrides)["capabilities"]["linear_tx"])
+        from studio.sim.firmware_store import FirmwareStore
+        default = FirmwareStore().get_profile("x3pros")
+        self.assertEqual(default["switch_label"], default["capabilities"]["radio"]["entry"])
         compact = config.project(self.targets["ad100proii"], {"key_menu14": False})["capabilities"]
         self.assertEqual(compact["controls"]["A12"]["state"], "disabled")
         self.assertFalse(compact["radio"]["mode_link_rx"])

@@ -351,6 +351,12 @@ class StudioApiTest(unittest.TestCase):
         self.assertEqual(status, 200, draft)
         self.assertEqual(draft["saved"], dict(current, mode="id99"))
         self.assertEqual(draft["states"]["tx_id"]["state"], "unavailable")
+        usage = draft["usage"]
+        self.assertEqual(usage["toggle"], draft["capabilities"]["radio"]["entry"])
+        self.assertIn("ID 99", usage["toggle"])
+        self.assertIn("原版 TTL", usage["tip"])
+        self.assertNotIn("抗重放", usage["toggle"])
+        self.assertEqual(usage["side_effect"], draft["capabilities"]["radio"]["impact"])
         for invalid in ({"device": "x3s", "profile": draft["profile"]},
                         {"device": "x3pros", "edits": {"tx_id": "99"}},
                         {"device": "x3pros", "profile": {"key": "not accepted"}}, {"device": []}):
@@ -359,6 +365,8 @@ class StudioApiTest(unittest.TestCase):
         status, again, _, _ = jrequest(self.port, route, "POST", {"device": "x3pros", "current": current})
         self.assertEqual(status, 200)
         self.assertEqual(again["saved"], current)
+        self.assertEqual(again["usage"], self.devices["x3pros"]["usage"])
+        self.assertNotEqual(again["usage"]["toggle"], usage["toggle"])
 
     def test_ad200_verify_rejects_short_images(self):
         for device_id in ("ad200", "ad200a", "ad200proii_mask"):

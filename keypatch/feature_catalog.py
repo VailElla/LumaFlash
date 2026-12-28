@@ -413,7 +413,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "modes": modes, "entry": entry, "indicator": indicator,
         "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
         "persistence": usage.get("persistence") if not legacy else "沿用无线 ID",
-        "impact": usage.get("side_effect"),
+        "impact": "无线 ID 99 同时用作旧版模式开关。" if legacy else usage.get("side_effect"),
         "resources": [{"resource": name, "use": use, "detail": detail}
                       for targets, name, use, detail in RESOURCE_USE if did in targets],
     }

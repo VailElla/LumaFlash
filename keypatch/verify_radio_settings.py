@@ -184,6 +184,17 @@ class Wireless(unittest.TestCase):
                     self.assertEqual(result["triggered_count"], 0)
                     self.assertEqual(result["frame"]["deliveries"][0]["status"], status)
 
+    def test_x3pros_legacy_ttl_help_and_selection_round_trip(self):
+        n = node("x3pros")
+        n.configure({"ttl_protocol": "linear"})
+        for mode, active in (("id99", "standard"), ("keybtn", "linear")):
+            n.configure({"options": {"mode": mode, "native_ttl": True, "touch_ui": True}})
+            snap = n.snapshot()
+            self.assertEqual(snap["ttl_protocol"], "linear")  # stored choice
+            self.assertEqual(snap["active_ttl_protocol"], active)
+            self.assertEqual(snap["radio_state"]["selectable"]["tx"], mode == "keybtn")
+            self.assertEqual("无线 ID 99" in snap["switch_label"], mode == "id99")
+
     def test_legacy_radio_limits(self):
         n = node("ad100proii", anti_replay=True)
         self.assertTrue(n.is_anti_replay_active())
