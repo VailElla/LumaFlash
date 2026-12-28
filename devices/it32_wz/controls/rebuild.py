@@ -12,7 +12,7 @@ DOCK = HERE.parents[1] / "it32/x5/host.h"
 if not DOCK.is_file():
     raise FileNotFoundError(DOCK)
 MODULE = HERE.parents[2] / "keypatch/families/it32_wz_code.py"
-START, END = 0x080A6800, 0x080AC000
+START, MENU_FONT = 0x080A6800, 0x080AB800
 
 
 def compile_panel(tmp):
@@ -22,7 +22,7 @@ def compile_panel(tmp):
     .text : {{ *(.text*) *(.rodata*) }}
     .data : {{ *(.data*) *(.bss*) *(COMMON) }}
     ASSERT(SIZEOF(.data) == 0, "unexpected static allocation")
-    ASSERT(. <= {END:#x}, "panel exceeds reserved space")
+    ASSERT(. <= {MENU_FONT:#x}, "panel exceeds reserved space")
     /DISCARD/ : {{ *(.comment) *(.ARM.exidx*) *(.ARM.extab*) }}
 }}""")
     subprocess.run(
@@ -46,6 +46,7 @@ def compile_panel(tmp):
             ld,
             "-DWZ=1",
             "-DR_MODEL=0",
+            f"-DTTL_VALUE_FACE={MENU_FONT:#x}",
             HERE / "controls.c",
             DOCK.with_name("digital.c"),
             "-o",
@@ -61,7 +62,7 @@ def compile_panel(tmp):
         if kind == "T" and name.startswith("wz_")
     }
     code = binary.read_bytes()
-    if not entries or not 0 < len(code) <= END - START:
+    if not entries or not 0 < len(code) <= MENU_FONT - START:
         raise ValueError("Invalid iT32 WZ section")
     source = (
         DOCK.read_text(encoding="utf-8")
@@ -81,6 +82,7 @@ def compile_panel(tmp):
             f'SOURCE_SHA256 = "{hashlib.sha256(source.encode()).hexdigest()}"',
             f'SHA256 = "{hashlib.sha256(code).hexdigest()}"',
             f"START = {START:#010x}",
+            f"MENU_FONT = {MENU_FONT:#010x}",
             "ENTRIES = {",
             *(f'    "{key}": {address:#010x},' for key, address in entries.items()),
             "}",
