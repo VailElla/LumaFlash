@@ -366,6 +366,25 @@ def panel_summary(row: dict) -> str:
     return " · ".join(parts)
 
 
+def _localize_properties(row: dict, keys) -> None:
+    for key in keys:
+        if isinstance(row.get(key), str):
+            row[key] = catalog.localize_radio_copy(row[key])
+
+
+def presentation(row: dict) -> dict:
+    """Copy user-facing fields for a client; keep the raw build projection reusable."""
+    view = dict(row)
+    _localize_properties(view, ("notes", "danger_warning", "summary"))
+    if isinstance(view.get("usage"), dict):
+        view["usage"] = dict(view["usage"])
+        _localize_properties(view["usage"], view["usage"])
+    view["options"] = [dict(o) for o in row["options"]]
+    for option in view["options"]:
+        _localize_properties(option, ("label", "description", "desc", "help", "risk"))
+    return view
+
+
 def project(info: dict, current: dict | None = None) -> dict:
     """One projection for a default or edited build. Leave the device record intact."""
     identity = target_identity.identify(info)

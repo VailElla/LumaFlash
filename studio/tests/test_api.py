@@ -651,7 +651,7 @@ class StudioApiTest(unittest.TestCase):
                 tip = self.devices[model]["usage"]["tip"]
                 self.assertIn("机位编号 0–3", tip)
                 self.assertNotIn("TX_ID", tip)
-        self.assertIn("MASTER->TX / SLAVE->RX", self.devices["tt685c"]["usage"]["tip"])
+        self.assertIn("主控发射 / 从机接收", self.devices["tt685c"]["usage"]["tip"])
         row = self.devices["v1c"]
         power = next(o for o in row["options"] if "1/1024" in o["label"])
         self.assertIn("主控发射", power["label"])
@@ -662,19 +662,19 @@ class StudioApiTest(unittest.TestCase):
         self.assertIn("第 3 页 TX", panel)
         self.assertIn("第 4 页 RX", panel)
 
-    def test_ttl_fixed_panel_instructions_keep_printed_names(self):
+    def test_fixed_panel_ui_copy_keeps_raw_printed_routes_separate(self):
         for model in ("x2tc", "xpro2c"):
             with self.subTest(model=model):
                 row = self.devices[model]
                 text = row["usage"]["native_ttl"]
                 self.assertIn("C.Fn", text)
-                self.assertIn("TTL TX", text)
-                self.assertNotIn("TTL 发射", text)
+                self.assertIn("TTL 发射", text)
+                self.assertNotIn("TTL TX", text)
                 opt = next(o for o in row["options"] if o["id"] == "native_ttl")
                 self.assertEqual(opt["label"], "TTL 发射")
                 self.assertIn("「TTL 发射」", opt["description"])
                 self.assertIn("TTL TX", row["capabilities"]["radio"]["preference_path"])
-        self.assertIn("TTL TX、LOW 和 OD", self.devices["xpro2c"]["notes"])
+        self.assertIn("TTL 发射、LOW 和 OD", self.devices["xpro2c"]["notes"])
 
     def test_ttl_legacy_content_display_is_non_mutating(self):
         device = {

@@ -483,6 +483,24 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
     return tx, rx
 
 
+def localize_radio_copy(text: str) -> str:
+    """Translate user-facing prose, leaving identifiers and raw device routes alone."""
+    patterns = (
+        (r"TTL\s*(?:TX(?![A-Za-z0-9_])|发送|发射)", TX_LABEL),
+        (r"TTL\s*(?:RX(?![A-Za-z0-9_])|接收)", RX_LABEL),
+        (r"TTL\s*(?:Proto(?:col)?(?![A-Za-z0-9_])|协议)", PROTOCOL_LABEL),
+        (r"(?:Master|主控)\s*(?:->\s*)?TX(?![A-Za-z0-9_])", "主控发射"),
+        (r"(?:Slave|从机|从属)\s*(?:->\s*)?RX(?![A-Za-z0-9_])", "从机接收"),
+        (r"(?<![A-Za-z0-9_])TX(?:_ID|\s+ID)(?![A-Za-z0-9_])", "机位编号"),
+        (r"(?<![A-Za-z0-9_])TX\s*/\s*RX(?![A-Za-z0-9_])", "收发"),
+        (r"(?<![A-Za-z0-9_])TX(?![A-Za-z0-9_])", "发射"),
+        (r"(?<![A-Za-z0-9_])RX(?![A-Za-z0-9_])", "接收"),
+    )
+    for pattern, label in patterns:
+        text = re.sub(pattern, label, text, flags=re.IGNORECASE)
+    return text
+
+
 def describe(info: dict, *, reviewed: bool = True) -> dict:
     """Normalize old content spellings without changing DEVICE or its choices."""
     did = info["id"]

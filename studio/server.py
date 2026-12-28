@@ -212,7 +212,8 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
     features = []
 
     def add(name, effect):
-        features.append({"name": name, "effect": effect})
+        features.append({"name": catalog.localize_radio_copy(name),
+                         "effect": catalog.localize_radio_copy(effect)})
 
     if caps["registered"]:
         if caps["controls"]["A12"]["requires"]:
@@ -278,7 +279,7 @@ def _device_rows() -> list[dict]:
             mod = None
         if mod is None:
             continue
-        info = feature_config.project(_local_declaration(device_id, mod))
+        info = feature_config.presentation(feature_config.project(_local_declaration(device_id, mod)))
         fb = _FALLBACK_META.get(device_id, {})
         image = info.get("image", "")
         abs_path = _resolve(image)

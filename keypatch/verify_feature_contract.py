@@ -186,10 +186,21 @@ class CatalogTest(unittest.TestCase):
     def test_mode_link_build_copy_keeps_hardware_routes(self):
         for did, info in self.targets.items():
             with self.subTest(device=did):
-                row = config.project(info)
+                projected = config.project(info)
+                before = json.dumps(projected, sort_keys=True)
+                row = config.presentation(projected)
+                self.assertEqual(json.dumps(projected, sort_keys=True), before)
+                self.assertEqual(row["capabilities"], projected["capabilities"])
                 radio = row["capabilities"]["radio"]
                 self.assertEqual(radio["mode_link_entry"], catalog.MODE_LINK_ROUTES.get(did))
-                self.assertNotRegex(row["summary"], r"\b(?:TX|RX|TX_ID)\b|Mode Link|TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
+                visible = [row.get(k, "") for k in ("summary", "notes", "danger_warning")]
+                visible.extend(row.get("usage", {}).values())
+                for o in row["options"]:
+                    visible.extend(o.get(k, "") for k in ("label", "description", "desc", "help", "risk"))
+                for label in visible:
+                    if isinstance(label, str):
+                        self.assertNotRegex(label, r"\b(?:TX|RX|TX_ID)\b|TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
+                self.assertNotIn("Mode Link", row["summary"])
                 if did in catalog.X5:
                     self.assertIn("本次构建在 TTL 页显示「同步」", row["summary"])
                 if did in catalog.X3:
@@ -585,7 +596,7 @@ print(json.dumps(rows))
                 env={**os.environ, "GODOX_DATA_DIR": tmp, "OPENFLASH_DATA_DIR": tmp}, cwd=tmp))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
-                desk = config.project(self.targets[row["id"]])
+                desk = config.presentation(config.project(self.targets[row["id"]]))
                 for k in ("role", "kind", "identity", "capabilities", "power", "option_states", "summary"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))
                 for o, m in zip(desk["options"], row["options"], strict=True):
