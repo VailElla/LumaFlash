@@ -3,7 +3,7 @@
 
 基于 `keypatch/families/x3pro_family.py` 与 `keypatch/x3pro_native_ttl.py`：
 - 默认 `mode="keybtn"` + `native_ttl=True`：100% 复用 `x3pro_family` 全部能力（独立第 15 项「锁频模式 / KEY Mode」
-  与独立第 16 项「TTL协议 / TTL Protocol」Godox / Sony实时切换 + 掉电持久化 `0x20000E11` + 异步热推 `0xA0`，
+  与独立第 16 项「TTL 发射 / TTL TX」原版协议 / 增强协议实时切换 + 掉电持久化 `0x20000E11` + 异步热推 `0xA0`，
   100% 保留原版「引闪距离 / Trigger Dist」、选框内独立「抗重放」3 层 SPECK-64/128 保护、
   主屏金黄 KEY 徽标、版本号 `v9.1.2`、1/1024..1/8192 动态缩放、常亮灯管理与 `x3pro_led_prog` 四合一引擎）；
 - 内存严格分区零重叠：keypatch `0x081CA000..0x081CFFFF`、led_prog `0x081D0000..0x081E7FFF`、

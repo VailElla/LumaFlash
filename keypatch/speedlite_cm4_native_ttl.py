@@ -49,14 +49,14 @@ from families import it30pro_gr_hooks as it30
 
 OPT_NATIVE_TTL: dict = {
     "id": "native_ttl",
-    "label": "精准线性协议与测光修正",
+    "label": "增强协议与测光修正",
     "type": "bool",
     "default": True,
     "filename_tag": {False: "nonttl"},
     "desc": (
-        "修正机顶 TTL 测光，并支持主控发送精准线性协议。关闭后使用标准原版协议。"
+        "修正机顶 TTL 测光，并支持主控发送增强协议。关闭后使用原版协议。"
         "iT30 Pro 同时开启本项和「主控 Gr 滑动选组」后，可在「TTL 发射」中切换协议。"
-        "V480 和 V1 mid N 在设置中分别选择 TTL 发射和接收。默认标准发射、自动接收。"
+        "V480 和 V1 mid N 在设置中分别选择 TTL 发射和接收。默认发射「原版协议」、接收「增强」。"
     ),
 }
 
@@ -1972,7 +1972,7 @@ def verify_unicorn(
                     sent, delays = _uc_run_master_tx_hook(
                         spec, payload, base, hook_va, 2, 0xB9, b9, hs, linear=tx, rx=rx)
                     check(sent == [(2, 0xB9, b9)] and not delays,
-                          f"标准发射仅 B9，TX={tx} RX={rx} HSS={hs}")
+                          f"原版协议仅发 B9，TX={tx} RX={rx} HSS={hs}")
 
     sent_n, dly_n = _uc_run_master_tx_hook(spec, payload, base, hook_va, grp=1, key_b=0xB9, val=test_b9_norm, hss_raw_val=hss_off_raw)
     want_eff_n = expected_eff_b0(spec.brand, test_b9_norm, is_hss=0)

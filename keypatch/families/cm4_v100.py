@@ -7568,7 +7568,7 @@ def _verify_speedlight_ext(
               "V100 增补字形覆盖协议、开关、告警与返回键")
     else:
         check(not _uc_check_font_glyphs(spec, payload, v100_menu.COMPACT,
-                                        "无线密钥已保护暂停告警拍摄模式单群抗重放发射接收标准仅自动线性"),
+                                        "无线密钥已保护暂停告警拍摄模式单群抗重放发射接收标准增强原版协议"),
               "小屏新增菜单字形齐全")
     v100_menu.verify(spec, payload, labels, gr_menu, check)
     row_seq = [0]
@@ -8983,7 +8983,7 @@ def _verify_native_ttl_rx(
                     call_rx(u, group, key, 0x89)
             check(u.mem_read(nttl["ttl_arr"] + my_cur_idx, 1)[0] == 0x68
                   and u.mem_read(nttl["brand"], 1)[0] == 3 and u.mem_read(state_va, 4) == bytes(4),
-                  f"仅标准接收保留 B9，忽略 E0–E5，TX={tx}")
+                  f"「标准」接收保留 B9，忽略 E0–E5，TX={tx}")
 
     # (a) 6 大品牌 0xE0 (0x10..0x60 + HSS 0x11..0x61) 与 0xE1..0xE4 遥测帧干净消费
     hdr_ok = True

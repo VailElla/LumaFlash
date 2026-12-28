@@ -97,7 +97,7 @@ def options(*, supports_gr=False):
 def usage(*, supports_gr=False):
     return {
         "on": "在设置中点「无线密钥」开启密钥模式。点「抗重放」启用保护，出现红色「告警」时，点无线密钥只确认告警。",
-        "toggle": "设置中有无线密钥、抗重放和关闭光控。TTL 发射和 TTL 接收分别设置。搭配未修改的灯时请选择标准原版协议。"
+        "toggle": "设置中有无线密钥、抗重放和关闭光控。TTL 发射和 TTL 接收分别设置。搭配未修改的灯时请选择原版协议。"
         + (
             "启用主控 Gr 选组后，本机闪光和造型灯闪光也可在这里切换。"
             if supports_gr
@@ -137,7 +137,7 @@ def fonts(ext, payload, gr):
         if start == COMPACT:
             # Both fonts have the same 22 px em and 5 px baseline.
             for row in _glyphs(v100_menu_glyphs.SMALL):
-                if chr(row[0]) in "发射接收标准仅自动线性":
+                if chr(row[0]) in "发射接收标准增强原版协议":
                     shapes.setdefault(row[0], row)
         font = bytearray(
             build_menu_font(start, desc, bitmap, height, baseline, 4, tuple(sorted(shapes.values())))

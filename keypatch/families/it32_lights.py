@@ -10,6 +10,8 @@ import struct
 
 from . import it32_lights_code, it32r_lights_code
 from .cm4_proii import BASE, t32_bl, t32_bw
+from .lvgl_menu_font import build_menu_font
+from .x3_ttl_glyphs import IT32
 
 # Bitmap, font, original bitmap callback, draw entry, local program.
 BOARDS = {
@@ -217,12 +219,23 @@ def parts(d, payload, reading, enabled, host, pulses):
                      pulses)
     begin = program.START - base
     packed[begin:begin + len(program.CODE)] = program.CODE
+    # The TTL page has a separate 17 px font. Insert the four missing
+    # glyphs before its original fallback, in the unused tail of this bank.
+    ttl, parent, dsc = ((0x08096C2C, 0x0806AC48, 0x08047A95) if d == "it32" else
+                        (0x080A197C, 0x0806A9D0, 0x08047A1D))
+    start = (begin + len(program.CODE) + 3) & ~3
+    extra = bytearray(build_menu_font(base + start, dsc, callback, 20, 2, 2, IT32, large_glyphs=True))
+    struct.pack_into("<I", extra, 20, parent)
+    if start + len(extra) > RAW:
+        raise ValueError("iT32 TTL font overlaps native metrics")
+    packed[start:start + len(extra)] = extra
     if reading and packed != data:
         raise ValueError("iT32 lighting, option or glyph data mismatch")
     hooks = program.ENTRIES
     return {**host, **{"it_" + key: hooks["lamp_" + key]
                        for key in ("target", "choose", "x5_refresh", "boot", "reset")}}, [
         (base, pixels, packed, "lighting and glyphs"),
+        (ttl + 20, struct.pack("<I", parent), struct.pack("<I", base + start), "TTL fallback"),
         (font + 4, struct.pack("<I", callback), struct.pack("<I", hooks["lamp_bitmap"] | 1), "bitmap reader"),
         (draw, bytes.fromhex("2de9f04f"), t32_bw(draw, hooks["lamp_draw"]), "lighting page"),
         *(pulse_parts(d, hooks) if pulses else []),

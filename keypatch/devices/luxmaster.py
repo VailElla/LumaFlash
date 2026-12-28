@@ -60,7 +60,7 @@ DEVICE = {
     "options": make_luxmaster_options(),
     "usage": {
         "on": '设置菜单第 3 页 -> 点击独立圆形 KEY 按钮开启密钥模式，支持 AR 时点击中间按钮开启抗重放（机内显示 AR，重放告警显示红底 ATK）',
-        "tip": '点 TTL 在 AUT 自动接收与 STD 仅标准之间切换并保存。红色 KEY ATK 出现时，第一次点 KEY 只确认告警。',
+        "tip": '点 TTL 在 AUT（增强）与 STD（标准）之间切换并保存。红色 KEY ATK 出现时，第一次点 KEY 只确认告警。',
         "toggle": '设置菜单第 3 页 -> KEY、可选 AR 及 TTL 接收按钮，分别保存',
         "on_state": 'CC2500 同步字切换为私有 KEY^(ID&0x7F)，开启 AR 后升级 12B SPECK-64/128 滚动码+白化+密钥频偏+重放拦截，支持 16 组与 1/1024..1.1/1(含 0xFE)',
         "off_state": '恢复标准公式 50024/(ID+1) 与标准 4B 协议，可与使用标准模式的引闪器配合',

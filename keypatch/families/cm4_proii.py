@@ -1682,52 +1682,6 @@ def build_x5_sub_sync_fn(sub: X5SubSpec, key: int) -> bytes:
 # 4. Pro II 影室灯增强补丁规划（独立 KEY 菜单 / 抗重放 / 1/1024 / 1.1/1 / UI / LED）
 # ==============================================================================
 
-_AR_FB_ZHONG_BMP = bytes.fromhex(
-    "7ffe00403fffe01003ffe1041082087ffc208210410fff8410400803fff80201ffff"
-)
-_PROII_AR_FB_SIZE = 192  # 32B lv_font_t + 24B dsc + 20B cmap + 24B gdsc[3] + 4B ulist + 87B bmp + 1B pad
-
-
-def _build_lvgl_fallback_font_32(fb_va: int, get_dsc_fmt_va: int, get_bmp_va: int) -> bytes:
-    """构造 192 B LVGL v8 1-bpp 中文回退字库（补齐 '抗'(0x6297)/'放'(0x653E)，适配 32 B lv_font_t）。"""
-    assert (fb_va & 3) == 0
-    dsc_va = fb_va + 0x20
-    cmap_va = fb_va + 0x38
-    gdsc_va = fb_va + 0x4C
-    ulist_va = fb_va + 0x64
-    bmp_va = fb_va + 0x68
-
-    def _gdsc(bidx: int, adv_w: int, bw: int, bh: int, ox: int, oy: int) -> bytes:
-        w0 = (bidx & 0xFFFFF) | ((adv_w & 0xFFF) << 20)
-        return struct.pack("<IBBbb", w0, bw, bh, ox, oy)
-
-    lv_font = struct.pack(
-        "<IIiiBbbBIII",
-        get_dsc_fmt_va | 1,
-        get_bmp_va | 1,
-        25, 6,
-        0, -3, 1, 0,
-        dsc_va,
-        0,
-        0,
-    )
-    assert len(lv_font) == 0x20
-    fmt_dsc = struct.pack("<IIIIHHI", bmp_va, gdsc_va, cmap_va, 0, 0, 0x0201, 0)
-    assert len(fmt_dsc) == 0x18
-    cmap = struct.pack("<IHHIIHH", 0x6297, (0x653E - 0x6297 + 1), 1, ulist_va, 0, 2, 3)
-    assert len(cmap) == 0x14
-    gdscs = (
-        bytes(8)
-        + _gdsc(0, 352, 18, 17, 2, -1)
-        + _gdsc(len(AR_KANG_BMP), 352, 19, 20, 1, -2)
-    )
-    assert len(gdscs) == 0x18
-    ulist = struct.pack("<HH", 0, 0x653E - 0x6297)
-    blob = lv_font + fmt_dsc + cmap + gdscs + ulist + AR_KANG_BMP + AR_FANG_BMP + b"\x00"
-    assert len(blob) == _PROII_AR_FB_SIZE, len(blob)
-    return blob
-
-
 # iT30Pro / iT32 MENU24 28 B 回退字库（7 字: 式/抗/放/模/藏/重/隐，严格按 Unicode 升序）
 _IT_FB_GLYPHS: tuple[tuple[int, int, int, int, int, int, bytes], ...] = (
     # (cp, adv16, bw, bh, ox, oy, 1bpp_bmp)
@@ -2946,21 +2900,27 @@ def _plan_proii_ext(
 
         units.append(("rf_rx_pwr", u_rf_rx_pwr))
 
-    # --- E) 抗重放 3 层防御核心（192 B 中文回退字库 + 88 B SPECK + CC2500 + 12 B RX 验签） ---
+    if has_rx or (ar and ext.rf2_setch_va):
+        def u_menu_font(a: _ThumbAsm, symbols: dict[str, int]) -> None:
+            a.align(4)
+            a.label("menu_fb_font")
+            glyphs = tuple(proii_fonts.menu_glyphs("增强")) if has_rx else ()
+            if ar:
+                glyphs += ((ord("抗"), 352, 18, 17, 2, -1, AR_KANG_BMP),
+                           (ord("放"), 352, 19, 20, 1, -2, AR_FANG_BMP))
+            a.raw(build_menu_font(
+                symbols.get("menu_fb_font", 0), ext.lv_get_glyph_dsc_fmt_va,
+                ext.lv_get_bitmap_fmt_va, 25, 6, 1, glyphs,
+                wide_lines=True,
+            ))
+
+        units.append(("menu_fb_font", u_menu_font))
+
+    # --- E) 抗重放 3 层防御核心（88 B SPECK + CC2500 + 12 B RX 验签） ---
     if ar and ext.rf2_setch_va:
         k128 = struct.pack("<4I", *antireplay.derive_master_key_128(key))
         fdelta = antireplay.derive_cc2500_freq_delta(key)
         speck_code = antireplay.emit_speck64_128_thumb1()
-
-        def u_ar_fb_font(a: _ThumbAsm, s: dict[str, int]) -> None:
-            a.align(4)
-            a.label("ar_fb_font")
-            if "ar_fb_font" in s:
-                a.raw(_build_lvgl_fallback_font_32(
-                    s["ar_fb_font"], ext.lv_get_glyph_dsc_fmt_va, ext.lv_get_bitmap_fmt_va,
-                ))
-            else:
-                a.raw(bytes(_PROII_AR_FB_SIZE))
 
         def u_ar_speck(a: _ThumbAsm, _s: dict[str, int]) -> None:
             a.align(4)
@@ -3137,7 +3097,6 @@ def _plan_proii_ext(
             a.add_sp(16)
             a.pop([4, 5, 6, 7], pc=True)
 
-        units.append(("ar_fb_font", u_ar_fb_font))
         units.append(("ar_speck", u_ar_speck))
         units.append(("ar_wr_1a", u_ar_wr_1a))
         units.append(("ar_setch", u_ar_setch))
@@ -4118,13 +4077,15 @@ def _plan_proii_ext(
             "RF1 缓存写回改用 strb r2, [r4, #0x%02X]" % ext.rf1_cache_off,
         ))
 
-    # 3D) 抗重放 3 层防御挂钩
-    if ar and ext.rf2_setch_va:
+    if "menu_fb_font" in syms:
         patches.append((
             _off(ext.font_cn_va + 0x18), bytes(4),
-            struct.pack("<I", syms["ar_fb_font"]),
-            "FONT_CN.fallback 挂载 192 B 1-bpp 中文回退字库（零豆腐块渲染 '抗重放'）",
+            struct.pack("<I", syms["menu_fb_font"]),
+            "FONT_CN.fallback 挂载中文菜单字形",
         ))
+
+    # 3D) 抗重放 3 层防御挂钩
+    if ar and ext.rf2_setch_va:
         patches.append((
             _off(spec.sync2.write_reg_va), bytes.fromhex("13b50122"),
             t32_bw(spec.sync2.write_reg_va, syms["ar_write_reg_hook"]),
@@ -7715,16 +7676,36 @@ def _plan_it(
         from . import shoot_x5
         patches.extend(shoot_x5.patches(spec, BASE, orig_payload))
 
-    # These panels use a small 17 px font. The four glyphs advance 17+12+9+13 px,
-    # exactly the width of the previous three-character label. Keep adjacent strings fixed.
     if spec.standard_label_offset is not None:
-        offset = spec.standard_label_offset
+        from . import ttl_labels
         if orig_payload is None:
             raise ValueError("Local input required to check the TTL menu label")
-        old = orig_payload[offset:offset + 10]
-        if hashlib.sha256(old).hexdigest() != "2a6ea32c41d5883a1f13cfaed16829cadfde911d175df1cadf9e2d55ffcf8d1b":
-            raise ValueError("Unexpected TTL menu resource")
-        patches.append((offset, old, "仅STD".encode().ljust(10, b"\0"), "TTL 接收模式标签"))
+        rx = spec.standard_label_offset
+        if spec.device_id == "it32r":
+            tx, auto = rx - 119, rx - 41
+            digest = "a9a9ab5e2578ed3e9e2f32ba28f57e360967732bb85f6b35d9f5ea20c828cf08"
+            # The second TX slot has only 12 bytes including NUL. Borrow
+            # one from the shorter first slot and move only the CN pointer.
+            patches.append((_off(0x08098230), bytes.fromhex("45f64843"),
+                            bytes.fromhex("45f64743"), "TTL TX Chinese label address"))
+            split = 18
+        else:
+            tx, auto = rx - 66, rx - 20
+            digest = "de5644623ac15a8c2d94c5ab3c6af9edf96f18f0ef6bd1a42e2670292db0c8d5"
+            split = 19
+        if hashlib.sha256(orig_payload[tx:rx + 10]).hexdigest() != digest:
+            raise ValueError("Unexpected TTL menu resources")
+        for off, size, text, role in (
+            (tx, split, ttl_labels.LINEAR_CN, "发射"),
+            (tx + split, 13, ttl_labels.STANDARD_CN, "发射"),
+            (auto, 13, ttl_labels.AUTO_CN, "接收"),
+            (rx, 10, ttl_labels.STANDARD_ONLY_CN, "接收"),
+        ):
+            label = text.encode() + b"\0"
+            if len(label) > size:
+                raise ValueError("iT32 TTL label overflow")
+            patches.append((off, orig_payload[off:off + size], label.ljust(size, b"\0"),
+                            f"TTL {role}模式标签"))
 
     patches.extend(ext_patches)
     extended = (opts or {}).get("unlock_1024") or spec.device_id in ("it32", "it32r")
@@ -8060,7 +8041,7 @@ def _verify_proii_ext(
 
         cn_chars = "KEY模式开关" + ("抗重放" if ar else "")
         if not ext.mtask_is_bm:
-            cn_chars += "TTLRX自动标准AutoStd"
+            cn_chars += "TTLRX增强标准AutoStd"
         cn_bad = []
         for ch in cn_chars:
             gok, adv, _bw, _bpp = _query_glyph(ext.font_cn_va, ch)
@@ -8783,7 +8764,7 @@ def _verify_proii_ext(
                     u.emu_start(p_fn | 1, end, count=500)
                 check(u.mem_read(nttl["ttl"], 1)[0] == 0x88 and u.mem_read(nttl["brand"], 1)[0] == 2
                       and u.mem_read(EXT_RAM_NTTL, 4) == bytes(4),
-                      f"TTL RX 仅标准接收 B9，过滤 E0..E5 {p_fn:#x}")
+                      f"TTL RX 「标准」接收 B9，过滤 E0..E5 {p_fn:#x}")
             # (a) 0xE0 6 品牌 + HSS 会话头
             for hdr in nttl_rx.TEST_BRAND_HDRS + nttl_rx.TEST_BRAND_HDRS_HSS:
                 tv, bv, st = run_proii_rx(p_fn, nttl_rx.GRP_ALL, nttl_rx.KEY_HDR, hdr)

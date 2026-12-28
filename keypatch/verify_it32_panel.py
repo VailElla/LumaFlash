@@ -287,7 +287,7 @@ class Panel(unittest.TestCase):
                     )
                 )
 
-    def test_standard_label_geometry(self):
+    def test_ttl_label_geometry(self):
         for d, lv_get_glyph, font in (("it32", 0x080479D8, 0x08096C2C),
                                       ("it32r", 0x08047960, 0x080A197C)):
             with self.subTest(device=d):
@@ -295,16 +295,20 @@ class Panel(unittest.TestCase):
                 q = Board(d, image)
                 offset = q.s.standard_label_offset
                 label = image[offset:offset + 10]
-                self.assertEqual(label, "仅STD".encode().ljust(10, b"\0"))
-                width = 0
-                for char in label.rstrip(b"\0").decode():
-                    buf = 0x2001D000
-                    q.u.mem_write(buf, bytes(32))
-                    self.assertTrue(q.call(lv_get_glyph, font, buf, ord(char), 0, count=8000) & 255)
-                    advance, w, h = struct.unpack("<HHH", q.u.mem_read(buf + 4, 6))
-                    self.assertTrue(0 < w <= advance and 0 < h <= 17)
-                    width += advance
-                self.assertEqual(width, 51)
+                self.assertEqual(label, "标准".encode().ljust(10, b"\0"))
+                for text in ("标准", "增强", "原版协议", "增强协议"):
+                    width = 0
+                    for char in text:
+                        buf = 0x2001D000
+                        q.u.mem_write(buf, bytes(32))
+                        self.assertTrue(q.call(lv_get_glyph, font, buf, ord(char), 0, count=8000) & 255)
+                        face, advance, w, h = struct.unpack("<IHHH", q.u.mem_read(buf, 10))
+                        self.assertTrue(0 < w <= advance and 0 < h <= 17)
+                        bitmap = get(q.u, face + 4, 4)
+                        ptr = q.call(bitmap, face, ord(char), count=8000)
+                        self.assertTrue(ptr and any(q.u.mem_read(ptr, 8)))
+                        width += advance
+                    self.assertEqual(width, 17 * len(text))
                 body = bytearray(image[:q.s.payload_size])
                 body[offset] ^= 1
                 edited = cm.container.build(bytes(body), q.s.embedded_name)
@@ -501,6 +505,8 @@ class Panel(unittest.TestCase):
                         "OD ON" if i == 6 else "OD OFF",
                     ],
                 )
+                self.assertEqual([text for _, text in labels[-7:-1]],
+                                 ["接收", "标准", "增强", "发射", "原版协议", "增强协议"])
                 self.assertEqual(labels[-1][1], "LED")
                 self.assertEqual(len(labels), 11 + r)
                 for i in range(3 + r):

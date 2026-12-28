@@ -564,7 +564,7 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     if spec.device_id in _X2T_PRESET_TABLE:
         notes = (
             "X2T 三行面板。GROUP 常用六组 A–F，保留 A–C 与 16 组模式。"
-            "标准 TTL 发射为初值，低功率扩展和超频分别记忆，首次与复位均关。"
+            "TTL 发射初值为「原版协议」，低功率扩展和超频分别记忆，首次与复位均关。"
             "保留 1/256 和 1/1，LOW 按构建最远至 1/8192，OD 只控制高于 1/1 的请求。"
             "三槽仅保存布光。应用长度有变化，回刷和实际断电恢复待台架验证。"
         )
@@ -573,13 +573,13 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     elif spec.device_id in _XPRO2_PRESET_LOAD_BL:
         notes += (
             " PRE SETTING 保留五套布光。只载入当前分组范围内的灯光参数，不覆盖设备设置。"
-            "C.Fn 在 KEY 后增加 TTL TX、LOW 和 OD。初值为标准发射，低功率扩展和超频均关闭。"
+            "C.Fn 在 KEY 后增加 TTL TX、LOW 和 OD。初值为「原版协议」，低功率扩展和超频均关闭。"
             "主屏和单组放大保留常规 1/1，低档上限可选 1/256 至 1/8192，超频上限按构建配置。"
         )
     if spec.x2t_enabled:
-        usage["native_ttl"] = "C.Fn → TTL TX 选择 STD 或 LIN，SET 确认。接收能力按灯端处理。"
+        usage["native_ttl"] = "C.Fn → TTL TX 选择 STD（原版协议）或 LIN（增强协议），SET 确认。接收能力按灯端处理。"
     elif spec.xpro_kind == "xpro2":
-        usage["native_ttl"] = "允许在 C.Fn 的 TTL TX 中选择精准线性。初次开机和复位选择标准，切换不改变配对。"
+        usage["native_ttl"] = "允许在 C.Fn 的 TTL TX 中选择增强协议。初次开机和复位选择原版协议，切换不改变配对。"
         usage["preset"] = "MENU → PRE SETTING → SAVE 或 LOAD → 1–5。五组和十六组分开使用，载入只改变布光。"
     elif spec.device_id in trigger_native_ttl.SUPPORTED_DEVICE_IDS:
         _nttl_sp = trigger_native_ttl.TRIGGER_NATIVE_TTL_SPECS[spec.device_id]
