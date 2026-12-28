@@ -7521,7 +7521,16 @@ def _verify_speedlight_ext(
               "Shoot 断电恢复和擦除态")
 
     # Factory Reset 归零验证
+    from .shutter import COMPACT as COMPACT_SHUTTER, SITES as V100_SHUTTER
     u_fr = _uc_create(spec, payload)
+    if ext.is_v100:
+        u_fr.mem_map(0x10000000, 0x10000)  # V100 native CCM
+    state = (V100_SHUTTER if ext.is_v100 else COMPACT_SHUTTER)[spec.device_id].state
+    u_fr.mem_write(state, bytes([0x5a] * 16))
+    reset_state = bytearray(16)
+    if ext.is_v100:
+        for unrelated in (11, 15):
+            reset_state[unrelated] = 0x5a
     u_fr.mem_write(ext.ext_sram + prefs.CENTER, bytes([1]))
     u_fr.mem_write(ext.ext_sram, bytes([1, 0, 0, EXT_INIT_MAGIC]))
     u_fr.mem_write(ext.ext_sram + 0x10, bytes([1, 1, 0, PERSIST_MAGIC]))
@@ -7539,7 +7548,8 @@ def _verify_speedlight_ext(
     if fres_mask & 0x8000:
         u_fr.mem_write(sp_base + (pop_cnt - 1) * 4, struct.pack("<I", UC_SENTINEL | 1))
     u_fr.emu_start(ext.freset_ret_va | 1, UC_SENTINEL, 0, 500)
-    fr_ok = (not u_fr.mem_read(ext.ext_sram + prefs.CENTER, 1)[0]
+    fr_ok = (u_fr.mem_read(state, 16) == reset_state
+             and not u_fr.mem_read(ext.ext_sram + prefs.CENTER, 1)[0]
              and u_fr.mem_read(ext.ext_sram, 1)[0] == 0
              and bytes(u_fr.mem_read(ext.ext_sram + 0x10, 2)) == b"\x00\x00"
              and (not ar_on or bytes(u_fr.mem_read(ext.ext_sram + AR_OFF_FLAG, 2)) == b"\x00\x00")
