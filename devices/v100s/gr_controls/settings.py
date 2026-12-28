@@ -4,7 +4,7 @@ from families import compact_preferences, ttl_labels
 from lvgl import Board, S
 from targets import hw
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R6
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R2, UC_ARM_REG_R6
 
 KEY = 0x10
 AR = 0xC0
@@ -189,7 +189,30 @@ def verify_chinese_title_ink(board, screens):
     assert 0.95 * reference <= heavy <= 1.05 * reference, (heavy, reference)
 
 
+def verify_gr_footer_label(image, screens=None):
+    for language in (0, 1):
+        q = Board(image, language=language)
+        q.bottom()
+        chars, font = ("TX", hw.large) if language else ("发射", hw.small)
+        points = set()
+
+        def glyph(u, *_):
+            if u.reg_read(UC_ARM_REG_R0) == font:
+                points.add(u.reg_read(UC_ARM_REG_R2))
+
+        hook = q.u.hook_add(UC_HOOK_CODE, glyph, begin=hw.glyph & ~1, end=hw.glyph & ~1)
+        frame = q.render(screens / f"tx-footer-{'en' if language else 'zh'}.png" if screens else None)
+        q.u.hook_del(hook)
+        assert set(map(ord, chars)) <= points, (language, chars, sorted(points))
+        # Both halves draw visible ink, with space left before the dividers.
+        for x1, x2 in ((370, 403), (403, 437)):
+            cell = frame.crop((x1, q.y - 18, x2, q.y + 18)).convert("L")
+            assert sum(v > 128 for v in cell.tobytes()) > 16, (language, x1, x2)
+        q.options()
+
+
 def verify_languages(image, screens=None):
+    verify_gr_footer_label(image, screens)
     q = SettingsBoard(image, role=3, mode=1)
     q.enter(True)
     for lang in (1, 0):
