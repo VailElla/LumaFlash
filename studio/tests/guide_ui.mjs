@@ -17,6 +17,25 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       Object.assign(state, {libraryTargets, bundledTargets});
     }
   })()`));
+  check("AD200 Pro 不以贴纸缺失认定板型，识别线索和各版选项均可见", await evalJs(`(() => {
+    versionHint("AD200 Pro");
+    const family = $("modelWarning").textContent;
+    const copy = ["ad200","ad200a"].map(id => {
+      selectDevice(state.models.find(model => model.id === id));
+      return $("modelWarning").textContent;
+    });
+    return family.includes("标记缺失") && family.includes("本机以前的升级记录") &&
+      copy[0].includes("当前选项：普通版") && copy[1].includes("当前选项：Version A 版") &&
+      copy.every(value => value.includes("设备售后确认版本")) && !$("modelWarning").hidden;
+  })()`));
+  check("X2T 可按已知卡口和板型筛选；标记是线索，操作指南提供其他核对方式", await evalJs(`(() => {
+    selectDevice(state.models.find(model => model.id==="x2ts"));
+    const blurb = $("modelWarning").textContent;
+    const match = ["x2ts","x2tc_z01"].map(id => state.models.find(row => row.id===id));
+    return blurb.includes("标记时，可作为线索") && blurb.includes("本机以前的升级记录") &&
+      match.every(Boolean) && matches(match[0],"X2T S") && !matches(match[1],"X2T S") &&
+      $("guideHelp").textContent.includes("设备售后确认版本");
+  })()`));
   await evalJs(`(() => {
     const original=window.fetch;
     const respond=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data})));
@@ -69,7 +88,9 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   await click("review");
   check("手动匹配必须独立确认并显示完整摘要",await evalJs(`
     $("confirm").open && !$("agreement").checked && $("commit").disabled &&
-    $("confirmCopy").textContent.includes("亲自核对") && $("confirmDigest").textContent==="a".repeat(64) &&
+    $("confirmCopy").textContent.includes("亲自核对本机型号、卡口及硬件版本") &&
+    $("connectionTip").textContent.includes("设备售后确认版本") &&
+    $("confirmDigest").textContent==="a".repeat(64) &&
     $("confirmFirmware").textContent.includes("本机制作 / 更新包配置") &&
     operations.at(-1).body.pairingProfile==="local-package"`));
   await click("agreement");
