@@ -91,6 +91,17 @@ class ScopeTests(unittest.TestCase):
 
 
 class DownloadTests(unittest.TestCase):
+    def test_library_release_and_manifest(self):
+        tag = "library-26.12.28.1"
+        manifest = "LumaFlash-library.json"
+        page = downloads.PREFIX + f"tag/{tag}"
+        asset = downloads.PREFIX + f"download/{tag}/{manifest}"
+        self.assertEqual(downloads.links(f"[Library]({page})"), {tag: set()})
+        self.assertEqual(downloads.links(f"{page} {asset}"), {tag: {manifest}})
+        for invalid in ("library-26.12", "library-26.12.28.1-beta", "libraries-26.12.28.1"):
+            with self.subTest(tag=invalid), self.assertRaises(ValueError):
+                downloads.links(downloads.PREFIX + "tag/" + invalid)
+
     def test_release_metadata(self):
         tag = "apps-2026.12.28.4"
         url = downloads.PREFIX + f"download/{tag}/app.apk"
