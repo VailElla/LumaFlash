@@ -51,6 +51,22 @@ class MenuFontTest(unittest.TestCase):
                     offset += len(pixels)
 
 
+    def test_menu_title_substitute_matches_native_font(self):
+        for name in ("it32", "it32_wz", *("it30pro" + m for m in "scnfol")):
+            with self.subTest(model=name):
+                spec = load(name).SPEC
+                base, data = it_display.settings_font(spec)
+                self.assertEqual(struct.unpack_from("<HH", data, 8), (24, 5))
+                table, records, cmap = struct.unpack_from("<III", data, 28)
+                flag, = struct.unpack_from("<H", data, 28 + 18)
+                self.assertEqual(flag >> 9, 4)
+                start, _, _, points, _, count = struct.unpack_from("<IHHIIH", data, cmap - base)
+                codes = struct.unpack_from(f"<{count}H", data, points - base)
+                self.assertEqual(set(chr(start + c) for c in codes), set("模式抗重放隐藏"))
+                self.assertTrue(base < records < table < base + len(data))
+                ink = {digit for value in data[table - base:] for digit in (value >> 4, value & 15)}
+                self.assertGreater(len(ink), 8)
+
     def test_group_faces(self):
         for name in ("it32_wz", *("it30pro" + m for m in "scnfol")):
             with self.subTest(model=name):

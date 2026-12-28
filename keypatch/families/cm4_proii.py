@@ -7189,12 +7189,19 @@ def _plan_it_ext(
             ))
         else:
             ext_blob += b"\xff" * (fb_va - tail) + fb_blob
-        syms["it_fb_font"] = fb_va
+        # Preserve the reserved tail bytes so no executable hook moves
+        # (notably the Sony UI-independent continuation appended below).
+        menu_va, menu_font = it_display.settings_font(spec)
+        patches.append((
+            _off(menu_va), b"\xff" * len(menu_font), menu_font,
+            "MENU24 中文 4bpp 抗锯齿字形",
+        ))
+        syms["it_fb_font"] = menu_va
         patches.append((
             _off(ext.font_menu24_va + 0x14),
             struct.pack("<I", 0),
-            struct.pack("<I", fb_va),
-            "MENU24->fallback 挂接 28 B 中文回退字库 0x%08X（零豆腐块）" % fb_va,
+            struct.pack("<I", menu_va),
+            "MENU24 中文字形挂接",
         ))
 
     # Sony MI 热靴防越界钳位与回波保护（追加于 ext_blob 尾部，4B 对齐，零影响主洞穴字面量池）
@@ -9186,11 +9193,14 @@ def _verify_it_ext(
         fb_va = syms.get("it_fb_font", 0)
         bmp_ok = bool(fb_va)
         if fb_va:
-            fb_end = fb_va + len(_build_lvgl_fallback_font_28(fb_va, ext))
-            for cp, adv16, w, h, x, y, ink in _IT_FB_GLYPHS:
+            from .touch_glyphs import IT_MENU
+            font_va, font = it_display.settings_font(spec)
+            fb_end = fb_va + len(font)
+            bmp_ok &= font_va == fb_va
+            for cp, adv16, w, h, x, y, ink in IT_MENU:
                 found, _, _ = query_glyph(fb_va, chr(cp))
                 metrics = struct.unpack("<IHHHhhB", uf.mem_read(0x2001D000, 15))
-                bmp_ok &= found and metrics == (fb_va, (adv16 + 8) // 16, w, h, x, y, 1)
+                bmp_ok &= found and metrics == (fb_va, (adv16 + 8) // 16, w, h, x, y, 4)
                 uf.reg_write(UC_ARM_REG_R0, fb_va)
                 uf.reg_write(UC_ARM_REG_R1, cp)
                 uf.reg_write(UC_ARM_REG_LR, sf | 1)
