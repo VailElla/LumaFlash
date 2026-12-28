@@ -122,6 +122,7 @@ def replay_library(port, *, stage=None, activate=None):
     catalog = request("/api/guide/models")
     supported = {r["id"] for r in catalog["models"]}
     assert {r["id"] for r in rows} == set(catalog["libraryTargets"]) <= supported
+    assert {"v1midf", "v1midn", "v1mids"} <= set(catalog["libraryTargets"])
     count = 0
     for row in rows:
         for panel in (False, True) if "linked" in row else (False,):

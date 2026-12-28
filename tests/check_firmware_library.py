@@ -44,6 +44,13 @@ def historical_pair(scratch):
 def verify_installation(cache, old, folder):
     installed = lib.Embedded()
     installed.verify_all(personalize=True)
+    commit = json.loads(installed.catalog.raw)["commit"]
+    paths = package.git("ls-tree", "--name-only", "--full-tree", "-rz", commit).decode().rstrip("\0").split("\0")
+    with zipfile.ZipFile(lib.source_path()) as source:
+        assert source.read("SOURCE_COMMIT.txt").decode().strip() == commit
+        assert sorted(source.namelist()) == sorted([*paths, "SOURCE_COMMIT.txt"])
+        assert source.testzip() is None
+    print("Verified complete project source for the bundled firmware:", commit, len(paths), "files")
     if old.catalog.images.keys() != installed.catalog.images.keys():
         try:
             package.delta(old, installed)

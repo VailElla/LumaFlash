@@ -28,9 +28,7 @@ def command(*args, **kwargs):
 def offline_cases(rows):
     """Exercise distinct mounts with matching base versions, even when search groups them."""
     targets = {row["id"]: row for row in rows}
-    names = ["ad100", "v1midn"]
-    if {"v1midf", "v1mids"} & targets.keys():
-        names.extend(["v1midf", "v1mids"])
+    names = ["ad100", "v1midn", "v1midf", "v1mids"]
     cases = []
     for name in names:
         target = targets[name]
