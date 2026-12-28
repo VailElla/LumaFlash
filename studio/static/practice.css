@@ -18,6 +18,7 @@
 .live-display .glass img {display:block;max-width:none;max-height:none;image-rendering:pixelated;vertical-align:top}
 .live-display .glass.fit img {width:100%;height:auto;max-width:100%;object-fit:contain}
 .live-display .glass .touch {touch-action:none;cursor:crosshair}
+.live-display .power-state.unlock-touch {touch-action:none}
 .live-display .empty-display {text-align:center;display:grid;place-items:center;font-size:13px;color:#d9e2ea;padding:12px;min-height:100px}
 .live-display .physical {min-width:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;width:82px}
 .live-display .device-keys {width:100%;display:grid;grid-template-columns:1fr;gap:4px}

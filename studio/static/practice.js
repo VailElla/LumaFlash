@@ -445,10 +445,12 @@ const verticalHeads = new Set(["ad100proii", "ad300proii"]);
 const combinedHeads = new Set(["ad100proii", "ad200proii_mask", "ad300proii", "ad400proii", "ad600proii", "ad600bmii"]);
 
 function powerProfile(id) {
-  if (id === "ad100proii") return {shared:true};
-  if (id === "ad300proii" || ["it32","it32r","it32_wz"].includes(id))
-    return {shared:true, unlock:"转动拨轮解锁"};
-  if (/^it30pro[cnsofl]$/.test(id)) return {shared:true, unlock:"逆时针转动解锁", direction:"left"};
+  if (id === "ad100proii") return {shared:true, unlock:"向下转动拨轮解锁", direction:"left"};
+  if (id === "ad300proii") return {shared:true, unlock:"转动拨轮解锁"};
+  if (id === "it32" || id === "it32_wz")
+    return {shared:true, unlock:"向上拨轮或上滑屏幕解锁", direction:"right", swipe:"up"};
+  if (id === "it32r") return {shared:true, unlock:"转动拨轮或上滑屏幕解锁", swipe:"up"};
+  if (/^it30pro[cnsofl]$/.test(id)) return {shared:true, unlock:"逆时针拨轮或右滑屏幕解锁", direction:"left", swipe:"right"};
   if (combinedHeads.has(id)) return {shared:true, unlock:"顺时针转动解锁", direction:"right"};
   return {};
 }
@@ -463,16 +465,39 @@ function beginUnlock(card) {
   refreshCard(card);
 }
 
+function finishUnlock(card, lock) {
+  if (!lock || card.unlock !== lock || cards.get(card.item) !== card || rig.pending || card.busy) return false;
+  clearTimeout(lock);
+  card.unlock = null;
+  powerDevice(card,true);
+  return true;
+}
+
 function unlockDial(card) {
   const {direction} = powerProfile(card.data.device_id);
-  const unlock = card.unlock;
-  return Rotary.dial(["left","right"], "开机解锁", key => {
-    if (!unlock || card.unlock !== unlock || rig.pending || card.busy || (direction && key !== direction)) return false;
-    clearTimeout(unlock);
-    card.unlock = null;
-    powerDevice(card,true);
-    return true;
-  });
+  const lock = card.unlock;
+  return Rotary.dial(["left","right"], "开机解锁", key =>
+    (!direction || key === direction) && finishUnlock(card,lock));
+}
+
+function connectUnlockSwipe(screen, card, direction) {
+  const lock = card.unlock;
+  let start;
+  screen.classList.add("unlock-touch");
+  screen.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    start = {id:event.pointerId, x:event.clientX, y:event.clientY};
+    screen.setPointerCapture(event.pointerId);
+  };
+  screen.onpointercancel = screen.onlostpointercapture = () => { start = null; };
+  screen.onpointerup = event => {
+    if (event.pointerId !== start?.id) return;
+    const up = start.y - event.clientY;
+    const right = event.clientX - start.x;
+    start = null;
+    if (direction === "up" ? up >= 24 && up > Math.abs(right) : right >= 24 && right > Math.abs(up))
+      finishUnlock(card,lock);
+  };
 }
 
 // The firmware surfaces expose only a subset of the panel. Keep settings
@@ -672,7 +697,9 @@ function drawDisplay(root, card) {
     const dark = element("div", undefined, "empty-display power-state");
     const oldHeight = root.querySelector(".glass")?.offsetHeight;
     if (oldHeight) root.style.setProperty("--off-height", oldHeight + "px");
-    dark.append(Luma.icon("power"), element("strong","已关机"), element("span",card.unlock ? profile.unlock : "长按电源键开机"));
+    dark.append(Luma.icon("power"), element("strong",card.unlock ? "等待解锁" : "已关机"),
+      element("span",card.unlock ? profile.unlock : "长按电源键开机"));
+    if (card.unlock && profile.swipe) connectUnlockSwipe(dark,card,profile.swipe);
     parts.push(dark);
   } else if (d?.display_limit) {
     const placeholder = element("div",undefined,"empty-display limited-display");

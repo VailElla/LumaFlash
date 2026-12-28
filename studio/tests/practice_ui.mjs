@@ -522,13 +522,56 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
   }
   await keys("mode","mode");
   check("AD600BM II 不提供 TTL",await evalJs(lamp+'.mode==="M"'));
-  for (const id of ["ad100proii","ad300proii","ad400proii","ad600proii","it30pros","it32"]) {
+  async function lockLamp() {
+    await hold("power","长按关机","!" + lamp + ".powered");
+    await hold("power","长按启动并等待解锁","!!cards.get(rig.lamps[0]).unlock");
+  }
+  async function swipeUnlock(dx, dy) {
+    const point = await evalJs(`(() => {
+      const screen = document.querySelector("${panel}.power-state.unlock-touch");
+      screen.scrollIntoView({block:"center"});
+      const rect = screen.getBoundingClientRect();
+      return {x:rect.x+rect.width/2, y:rect.y+rect.height/2};
+    })()`);
+    await touch("touchStart",point.x,point.y);
+    await touch("touchMove",point.x+dx,point.y+dy);
+    await touch("touchEnd");
+    await ready();
+  }
+  const locked = `${lamp}.powered===false && !!cards.get(rig.lamps[0]).unlock`;
+  for (const id of ["ad100proii","ad300proii","ad400proii","ad600proii","it30pros","it32","it32r"]) {
     await select(first+"[data-field=model]",id);
     await ready();
     if (id === "ad100proii") {
       await keys("light","press","ArrowRight");
       check("AD100 Pro II 按下 SET 开灯，转动调一档",await evalJs(lamp+".modeling_lamp && "+lamp+".led_dim===90"));
       await keys("press","light");
+      await lockLamp();
+      await keys("ArrowUp");
+      check("AD100 Pro II 拨轮向上不会解锁",await evalJs(locked));
+      await waitFor("AD100 Pro II 超时返回关机",`!${lamp}.powered && !cards.get(rig.lamps[0]).unlock`,8000);
+      await hold("power","AD100 Pro II 可重新启动","!!cards.get(rig.lamps[0]).unlock");
+      await keys("ArrowDown");
+      check("AD100 Pro II 拨轮向下解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it30pros") {
+      await lockLamp();
+      await swipeUnlock(-45,0);
+      check("iT30 Pro 左滑仍锁定",await evalJs(locked));
+      await swipeUnlock(45,0);
+      check("iT30 Pro 右滑解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it32") {
+      await lockLamp();
+      await keys("ArrowDown");
+      check("iT32 拨轮向下仍锁定",await evalJs(locked));
+      await swipeUnlock(0,-45);
+      check("iT32 上滑屏幕解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it32r") {
+      await lockLamp();
+      await keys("ArrowDown");
+      check("iT32R 可向下转动拨轮解锁",await evalJs(lamp+".powered"));
     }
     check(id + " 面板使用对应的布局及共键",await evalJs(`(() => {
       const unit=document.querySelector("${panel}.live-display");
