@@ -6,14 +6,16 @@ import java.io.File
 import java.io.InputStream
 import java.net.URI
 import java.security.PublicKey
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipFile
+import kotlin.concurrent.withLock
 
 private const val PREFIX = "library-"
 private const val ENVELOPE = "LumaFlash-library.json"
 private const val DOMAIN = "LumaFlash firmware library v1\n"
 private const val ENGINE = 1
 private const val SIGNED_LIMIT = 16 * 1024
-private val publishLock = Any()
+private val publishLock = ReentrantLock()
 
 internal val FlashSession.libraryBusy get() = active != null || importing || scan != null
 
@@ -108,15 +110,26 @@ internal class LibraryUpdates(
             }
             temp.verifyLibraryFile(size, asset.getString("sha256"))
             progress("校验固件和配对数据…")
-            val catalog = ZipFile(temp).use { reconstruct(it, base, version, meta.getString("manifest")) }
-            val result = seed.withCatalog(catalog, signed)
-            result.verifyAll()
-            synchronized(publishLock) {
-                File(root, catalog.digest + ".json").saveLibraryBytes(catalog.raw)
-                File(root, "ready.json").saveLibraryBytes(signed)
+            return publishLock.withLock {
+                // An older background download must not displace a newer verified candidate.
+                val existing = listOfNotNull(load("active"), load("ready"))
+                    .maxByOrNull { appVersionKey(it.catalog.version) }
+                val result = if (existing != null && appVersionKey(existing.catalog.version) >= appVersionKey(version)) {
+                    require(appVersionKey(existing.catalog.version) != appVersionKey(version) ||
+                        existing.catalog.digest == meta.getString("manifest"))
+                    if (!newer(existing)) return@withLock null
+                    existing
+                } else {
+                    val catalog = ZipFile(temp).use { reconstruct(it, base, version, meta.getString("manifest")) }
+                    seed.withCatalog(catalog, signed).also {
+                        it.verifyAll()
+                        File(root, catalog.digest + ".json").saveLibraryBytes(catalog.raw)
+                    }
+                }
+                File(root, "ready.json").saveLibraryBytes(requireNotNull(result.envelope))
                 ready = result
+                result
             }
-            return result
         } finally {
             temp.delete()
         }
@@ -163,18 +176,41 @@ internal class LibraryUpdates(
     }
 
     /** The same main thread admits scans, permission requests, imports and flash attempts. */
-    fun publish(candidate: FirmwareLibrary, session: FlashSession) = synchronized(publishLock) {
+    fun publish(candidate: FirmwareLibrary, session: FlashSession) {
+        check(publishLock.tryLock()) { "固件库正在校验，请稍后再试。" }
+        try {
+            activate(candidate, session)
+        } finally {
+            publishLock.unlock()
+        }
+    }
+
+    private fun activate(candidate: FirmwareLibrary, session: FlashSession) {
         check(!session.libraryBusy && newer(candidate) && candidate.catalog.digest == ready?.catalog?.digest)
         val envelope = requireNotNull(candidate.envelope)
         require(File(root, "ready.json").readBounded(SIGNED_LIMIT).contentEquals(envelope))
         val pointer = File(root, "active.json")
-        if (pointer.isFile) {
+        val same = pointer.isFile && runCatching { pointer.readBounded(SIGNED_LIMIT).contentEquals(envelope) }
+            .getOrDefault(false)
+        if (pointer.isFile && !same) {
             val other = runCatching { verify(pointer.readBounded(SIGNED_LIMIT)).getString("version") }.getOrNull()
             if (other != null) require(appVersionKey(candidate.catalog.version) > appVersionKey(other))
         }
-        active.envelope?.let { File(root, "previous.json").saveLibraryBytes(it) }
+        if (!same) active.envelope?.let { File(root, "previous.json").saveLibraryBytes(it) }
         pointer.saveLibraryBytes(envelope)
         active = candidate
         ready = null
+    }
+
+    /** Only our digest-named objects are eligible for collection, off the UI thread. */
+    fun prune() = publishLock.withLock {
+        val retained = listOfNotNull(active, ready, load("active"), load("ready"), load("previous"))
+        val catalogs = retained.map { it.catalog.digest }.toSet()
+        val images = retained.flatMap { it.catalog.images.values }.map { it.digest }.toSet()
+        root.listFiles()?.forEach { file ->
+            val digest = file.nameWithoutExtension
+            if (digest.matches(libraryHash) && ((file.extension == "json" && digest !in catalogs) ||
+                    (file.extension == "fw" && digest !in images))) file.delete()
+        }
     }
 }

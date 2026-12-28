@@ -156,7 +156,10 @@ internal class LibraryControl(
                     else -> "切换失败，当前固件库保持不变。"
                 }
                 render()
-                if (result.isSuccess) refresh()
+                if (result.isSuccess) {
+                    refresh()
+                    worker.execute { store.prune() }
+                }
                 toast(message)
             }
         }

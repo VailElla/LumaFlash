@@ -133,6 +133,10 @@ internal class LibraryCatalog(
                 val prior = base.images.getValue(key)
                 prior.identity != image.identity || prior.format != image.format
             })) throw LibraryUpgradeRequired()
+        if (base != null) {
+            val owners = base.images.entries.associate { it.value.digest to it.key }
+            require(images.all { (key, image) -> owners.getOrDefault(image.digest, key) == key })
+        }
     }
 }
 
@@ -186,6 +190,10 @@ internal class FirmwareLibrary(
             }
             val catalog = LibraryCatalog(spec.getString("version"), spec.getString("manifest"), raw,
                 OnlineFirmware(root))
+            // An APK replacement stops the old process. Keep only this version's verified seed.
+            root.listFiles()?.filter {
+                it != file && it.extension == "zip" && it.nameWithoutExtension.matches(libraryHash)
+            }?.forEach { it.delete() }
             return FirmwareLibrary(catalog, file, root)
         }
     }

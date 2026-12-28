@@ -150,6 +150,10 @@ class Catalog:
                 any(image[k] != base.images[name][k] for k in DEVICE_FIELDS)
                 for name, image in images.items())):
             raise UpgradeRequired("机型或硬件版本有变化，请先升级完整应用。")
+        if base:
+            owners = {image["sha256"]: name for name, image in base.images.items()}
+            if any(owners.get(image["sha256"], name) != name for name, image in images.items()):
+                raise ValueError("完整固件所属型号或版本发生变化。")
         if (len({r["sha256"] for r in images.values()}) != len(images) or
                 sum(r["size"] for r in images.values()) > MAX_EXPANDED):
             raise ValueError("离线固件库镜像重复或超出大小限制。")

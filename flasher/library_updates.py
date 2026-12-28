@@ -8,10 +8,12 @@ from __future__ import annotations
 import json
 import threading
 import time
+import weakref
 from pathlib import Path
 
 from . import app_release, local_patch
 from .app_updates import _publisher, _save
+from .file_lock import slot_lock
 from .firmware_library import (
     ENGINE, MAX_CATALOG, MAX_PACKAGE, Catalog, Library, UpgradeRequired,
     checked, inspect_image, member, read, verified_zip,
@@ -118,6 +120,9 @@ class Snapshot(Library):
         self.root, self.embedded = root, embedded
         self.catalog, self.envelope = catalog, envelope
         self.sizes = {row["sha256"]: row["size"] for row in catalog.images.values()}
+        # A second desktop process may still be using an older catalog after two updates.
+        lease = slot_lock(root, catalog.digest, shared=True)
+        weakref.finalize(self, lease.close)
 
     def image(self, digest):
         size = self.sizes[digest]
@@ -156,6 +161,28 @@ class Updates:
             return result
         except (ValueError, OSError, KeyError, TypeError, RecursionError):
             return None
+
+    def _prune(self, active, previous):
+        """Under the publisher lock, retain two releases and every live reader."""
+        catalogs = [s.catalog for s in (active, previous) if s]
+        retained = {catalog.digest for catalog in catalogs}
+        try:
+            for file in self.root.glob("*.json"):
+                if not app_release.DIGEST.fullmatch(file.stem) or file.stem in retained:
+                    continue
+                try:
+                    with slot_lock(self.root, file.stem, shared=False):
+                        file.unlink()
+                    (self.root / (".use-" + file.stem)).unlink(missing_ok=True)
+                except OSError:
+                    # Defer collecting shared image blobs until no older readers remain.
+                    return
+            images = {row["sha256"] for catalog in catalogs for row in catalog.images.values()}
+            for file in self.root.glob("*.fw"):
+                if app_release.DIGEST.fullmatch(file.stem) and file.stem not in images:
+                    file.unlink()
+        except OSError:
+            pass  # Cleanup is best effort and never changes activation success.
 
     def status(self):
         with self._lock:
@@ -212,6 +239,17 @@ class Updates:
                     _save(file, data)
 
         with _publisher(self.root):
+            # Never let an older, slower network request replace a newer verified download.
+            existing = max((s for s in (self._load("active"), self._load("ready")) if s),
+                           key=lambda s: version_key(s.catalog.version), default=None)
+            if existing and version_key(existing.catalog.version) >= version_key(version):
+                if (version_key(existing.catalog.version) == version_key(version)
+                        and existing.catalog.digest != meta["manifest"]):
+                    raise ValueError("同一版本的固件库内容不一致。")
+                if self._newer(existing):
+                    _save(self.root / "ready.json", existing.envelope)
+                    return existing
+                return None
             catalog = reconstruct(base, meta, raw, save)
             _save(self.root / (catalog.digest + ".json"), catalog.raw)
             snapshot = Snapshot(self.root, self.embedded, catalog, envelope)
@@ -228,14 +266,16 @@ class Updates:
                     self._ready, self._state = None, "failed"
                     raise ValueError("固件库已变化，请重新检查。")
             prior = self._load("active") or self._load("previous")
-            if prior and version_key(prior.catalog.version) >= version_key(ready.catalog.version):
+            same = prior and prior.envelope == ready.envelope
+            if prior and not same and version_key(prior.catalog.version) >= version_key(ready.catalog.version):
                 raise ValueError("另一个窗口已更新固件库，请重新启动应用。")
 
             def publish():
                 with self._lock:
-                    if prior:
+                    if prior and not same:
                         _save(self.root / "previous.json", prior.envelope)
                     _save(self.root / "active.json", ready.envelope)
                     self.active, self._ready, self._state = ready, None, "current"
 
             manager.run_when_idle(publish)
+            self._prune(ready, self._load("previous") if same else prior)

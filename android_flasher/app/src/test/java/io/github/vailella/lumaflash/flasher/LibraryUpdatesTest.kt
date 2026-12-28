@@ -21,9 +21,9 @@ import java.util.zip.ZipOutputStream
 class LibraryUpdatesTest {
     @get:Rule val temp = TemporaryFolder()
     private val previous = "26.12.28"
-    private val version = "26.12.28.1"
+    private var version = "26.12.28.1"
     private val manifest = "LumaFlash-library.json"
-    private val remote = "https://github.com/VailElla/LumaFlash/releases/download/library-$version/"
+    private val remote get() = "https://github.com/VailElla/LumaFlash/releases/download/library-$version/"
     private val key by lazy { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() }
 
     private fun index(v: String) = JSONArray().put(JSONObject().put("draft", false).put("prerelease", false)
@@ -80,8 +80,8 @@ class LibraryUpdatesTest {
     private val asset get() = remote + "LumaFlash-Library-$version-" + seed.catalog.digest + ".zip"
 
     private fun publish(engine: Int = 1, domain: String = "LumaFlash firmware library v1\n",
-                        board: String = "", badPlan: Boolean = false, extra: Boolean = false) {
-        val image = image(2)
+                        board: String = "", badPlan: Boolean = false, extra: Boolean = false, revision: Int = 2) {
+        val image = image(revision)
         val meta = catalog(version, image, board, badPlan)
         val members = mutableListOf("manifest.json" to meta, "edits/ad100.fw" to image)
         if (extra) members += "../bad" to byteArrayOf(1)
@@ -184,6 +184,47 @@ class LibraryUpdatesTest {
         assertNotEquals(old.sha256, client().active.select("ad100", false, "A17C").sha256)
         temp.root.resolve("active.json").writeText("corrupt")
         assertSame(seed, client().active)
+    }
+
+    @Test fun repairingTheSameSignedCandidateCanActivateImmediately() {
+        publish()
+        val original = client()
+        original.check()
+        original.publish(original.revalidate(), FlashSession())
+        temp.root.resolve(sha(image(2)) + ".fw").writeText("power loss")
+        val repaired = client()
+        assertSame(seed, repaired.active)
+        repaired.check()
+        repaired.publish(repaired.revalidate(), FlashSession())
+        assertEquals(version, repaired.active.catalog.version)
+        assertArrayEquals(image(2), repaired.active.bytes("ad100"))
+    }
+
+    @Test fun slowDownloaderCannotReplaceNewerReadyCatalogAndOldDataIsPruned() {
+        val slower = client()
+        val first = version
+        version = "26.12.28.2"
+        publish(revision = 3)
+        client().check()
+        version = first
+        publish()
+        assertEquals("26.12.28.2", slower.check()!!.catalog.version)
+        val store = client()
+        assertEquals("26.12.28.2", store.ready!!.catalog.version)
+        store.publish(store.revalidate(), FlashSession())
+        temp.root.resolve("unrelated.fw").writeText("keep")
+        for (n in 3..7) {
+            version = "26.12.28.$n"
+            publish(revision = n + 1)
+            store.check()
+            store.publish(store.revalidate(), FlashSession())
+            store.prune()
+        }
+        assertEquals(2, temp.root.listFiles()!!.count { it.nameWithoutExtension.matches(libraryHash) && it.extension == "fw" })
+        assertEquals(2, temp.root.listFiles()!!.count { it.nameWithoutExtension.matches(libraryHash) && it.extension == "json" })
+        assertTrue(temp.root.resolve("unrelated.fw").isFile)
+        temp.root.resolve("active.json").writeText("corrupt")
+        assertEquals("26.12.28.6", client().active.catalog.version)
     }
 
     @Test fun replaySignedDesktopDeltaAndAllOfflineSelections() {

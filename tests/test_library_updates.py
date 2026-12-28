@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -249,3 +251,63 @@ class LibraryUpdates(unittest.TestCase):
         self.assertEqual(self.restart().active.catalog.digest, self.next.catalog.digest)
         (self.cache / "previous.json").write_bytes(b"tamper")
         self.assertIs(self.restart().active, self.seed)
+
+    def test_repair_same_signed_version_without_restarting_again(self):
+        self.stage()
+        self.client.activate(self.manager)
+        next(self.cache.glob("*.fw")).write_bytes(b"interrupted")
+        self.client = self.restart()
+        self.assertIs(self.client.active, self.seed)
+        self.stage()
+        self.client.activate(self.manager)
+        self.assertEqual(self.client.active.catalog.digest, self.next.catalog.digest)
+        self.assertEqual(self.client.active.select("ad100").sha256, self.next.select("ad100").sha256)
+
+    def test_late_response_does_not_rollback_ready(self):
+        slower = self.restart()
+        self.publish(self.seed, self.last)
+        self.stage()
+        self.publish(self.seed, self.next)
+        slower._run()
+        self.assertEqual(self.restart().status()["version"], self.last.catalog.version)
+        self.client.activate(self.manager)
+        self.assertEqual(self.restart().active.catalog.digest, self.last.catalog.digest)
+
+    def test_cross_process_device_barrier(self):
+        self.stage()
+        script = ("from flasher.file_lock import operation_lock\n"
+                  "with operation_lock(shared=True):\n"
+                  "    print('busy', flush=True)\n"
+                  "    input()")
+        with subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True) as process:
+            try:
+                self.assertEqual(process.stdout.readline().strip(), "busy")
+                with self.assertRaises(RuntimeError):
+                    self.client.activate(self.manager)
+                self.assertFalse((self.cache / "active.json").exists())
+            finally:
+                process.communicate("\n", timeout=10)
+        self.client.activate(self.manager)
+        self.assertEqual(self.client.active.catalog.digest, self.next.catalog.digest)
+
+    def test_cleanup_preserves_readers_and_bounds_storage_after_they_exit(self):
+        self.stage()
+        self.client.activate(self.manager)
+        old = self.restart().active
+        (self.cache / "unrelated.fw").write_bytes(b"mine")
+        prior = self.next
+        for n in range(2, 9):
+            current = bundle(self.root, f"26.12.28.{n}", n + 1)
+            self.publish(prior, current)
+            self.stage()
+            self.client.activate(self.manager)
+            prior = current
+            if n == 4:
+                self.assertEqual(old.select("ad100").sha256, self.next.select("ad100").sha256)
+                del old
+        self.assertEqual(len(list(self.cache.glob("?" * 64 + ".fw"))), 2)
+        self.assertEqual(len(list(self.cache.glob("?" * 64 + ".json"))), 2)
+        self.assertEqual((self.cache / "unrelated.fw").read_bytes(), b"mine")
+        (self.cache / "active.json").write_bytes(b"corrupt")
+        self.assertEqual(self.restart().active.catalog.version, "26.12.28.7")

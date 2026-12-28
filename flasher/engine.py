@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
+from flasher.file_lock import operation_lock
 from flasher.firmware_probe import FirmwareInfo, check_compatibility, inspect_firmware
 from flasher.proto_g1 import G1Flasher
 from flasher.proto_g2 import G2Flasher
@@ -241,7 +242,8 @@ class FlasherManager:
         with self._lock:
             if self._active_job_id:
                 raise RuntimeError("正在刷写，请等待当前任务结束。")
-            action()
+            with operation_lock(shared=False):
+                action()
 
     def list_devices(self, *, probe_g3: bool = True, force_probe: bool = False,
                      allow_cached: bool = True) -> list[DeviceInfo]:
@@ -252,7 +254,8 @@ class FlasherManager:
                     raise RuntimeError("正在刷写，请等待当前任务结束后再启动新任务")
                 return list(self._last_scan)
             warnings: list[str] = []
-            devices = scan_devices(probe_g3=probe_g3, force_probe=force_probe, diagnostics=warnings)
+            with operation_lock(shared=True):
+                devices = scan_devices(probe_g3=probe_g3, force_probe=force_probe, diagnostics=warnings)
             self._last_scan = list(devices)
             self.scan_warnings = warnings
             return devices
@@ -291,6 +294,9 @@ class FlasherManager:
                 status="running",
                 progress=FlashProgress(stage="init", total_bytes=fw.payload_size, message="准备启动刷写任务..."),
             )
+            # Acquire before admission and keep the OS handle through completion.
+            # This also protects the brief interval before the worker thread starts.
+            lease = operation_lock(shared=True)
             self._jobs[job_id] = job
             self._active_job_id = job_id
 
@@ -335,11 +341,19 @@ class FlasherManager:
                         job.logs.append(f"[{time.strftime('%H:%M:%S')}] [错误] {exc}")
             finally:
                 with self._lock:
+                    lease.close()
                     if self._active_job_id == job.job_id:
                         self._active_job_id = None
 
         th = threading.Thread(target=_worker, name=f"godox-flash-{job_id}", daemon=True)
-        th.start()
+        try:
+            th.start()
+        except BaseException:
+            with self._lock:
+                lease.close()
+                self._jobs.pop(job_id, None)
+                self._active_job_id = None
+            raise
         return job
 
     def get_job(self, job_id: str) -> FlashJob | None:

@@ -11,7 +11,8 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from .app_release import Asset, DIGEST, MIB
+from .app_release import Asset, MIB
+from .file_lock import slot_lock
 
 # Every resource must be present. No Python, native libraries, configuration,
 # device images or links are accepted in a hot update.
@@ -157,44 +158,6 @@ def _payload(folder: Path, asset: Asset, data: bytes | None = None):
     elif not windows:
         raise ValueError("Unsupported native application")
     return file
-
-
-def slot_lock(root: Path, digest: str, *, shared: bool):
-    """Keep the lock outside the replaceable directory. Never wait on a running app."""
-    if not DIGEST.fullmatch(digest):
-        raise ValueError("Invalid slot")
-    path = root / (".use-" + digest)
-    if path.is_symlink():
-        raise OSError("Invalid slot lock")
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes as wt
-        import msvcrt
-
-        # Multiple launchers can share read access. Repair/retirement requests
-        # no sharing, which fails immediately while any reader has a handle.
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        create = kernel.CreateFileW
-        create.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.LPVOID, wt.DWORD, wt.DWORD, wt.HANDLE]
-        create.restype = wt.HANDLE
-        handle = create(str(path), 0x80000000, 1 if shared else 0, None, 4, 0x80, None)  # OPEN_ALWAYS
-        if handle == wt.HANDLE(-1).value:
-            raise ctypes.WinError(ctypes.get_last_error())
-        try:
-            fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
-        except OSError:
-            kernel.CloseHandle(wt.HANDLE(handle))
-            raise
-        return os.fdopen(fd, "rb")
-
-    import fcntl
-    lock = path.open("a+b")
-    try:
-        fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
-    except OSError:
-        lock.close()
-        raise
-    return lock
 
 
 def stage(root: Path, asset: Asset, data: bytes):

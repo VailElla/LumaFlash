@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tarfile
@@ -16,7 +17,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
 from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch
-from publish_firmware import record
+from firmware import archive as release_archive
+from publish_firmware import record, verify_catalog
 
 
 def git(*args):
@@ -66,8 +68,24 @@ def reviewed(path):
     git("merge-base", "--is-ancestor", commit, "HEAD")
     if record(doc) != json.loads(git("show", commit + ":scripts/firmware/release.json")):
         raise ValueError("Image hashes or pairing plans differ from the reviewed release")
-    bundle.verify_all(personalize=True)
+    verify_published_tree(bundle.archive, doc)
     return bundle, spec
+
+
+def verify_published_tree(archive, doc):
+    """Match every member against both the publication tag and the Studio registry."""
+    version = doc["version"]
+    app_release.version_key(version)
+    if any(not stat.S_ISREG(entry.external_attr >> 16) for entry in archive.infolist()):
+        raise ValueError("Only regular published files may ship")
+    files = {name: lib.sha(archive.read(name)) for name in archive.namelist()}
+    sums = archive.read("SHA256SUMS")
+    if (sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS")
+            or sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"})):
+        raise ValueError("Firmware package differs from the published tag or contains extra members")
+    # This checks all 130 image paths, fields, protocol, model, input, pairing probes,
+    # editions and info.json records without extracting archive-controlled filenames.
+    verify_catalog(doc, zipfile.Path(archive), files)
 
 
 def prepare(path, *, print_pin=False):

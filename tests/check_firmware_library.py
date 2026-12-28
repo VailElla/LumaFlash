@@ -10,10 +10,39 @@ import socket
 import sys
 import tempfile
 from unittest.mock import patch
+import zipfile
 
 from check_packaged_updates import fixture_key, ROOT
 from scripts import package_firmware_library as package
 from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+
+
+def reject_modified_release(current, folder):
+    """A checksum over attacker-selected members is insufficient when rotating a pin."""
+    for extra in (True, False):
+        changed = folder / lib.filename(current.catalog.version)
+        with zipfile.ZipFile(changed, "w") as archive:
+            hashes = {}
+            for item in current.archive.infolist():
+                if item.filename == "SHA256SUMS":
+                    continue
+                data = current.archive.read(item)
+                if not extra and item.filename == "manifest.json":
+                    doc = json.loads(data)
+                    doc["targets"][0].update(model="AD200 Pro", board="Z02")
+                    data = json.dumps(doc).encode()
+                hashes[item.filename] = lib.sha(data)
+                package.add(archive, item.filename, data, compress=True)
+            if extra:
+                hashes["stray.bin"] = lib.sha(b"not an allowed member")
+                package.add(archive, "stray.bin", b"not an allowed member")
+            package.add(archive, "SHA256SUMS", package.release_archive.checksums(hashes))
+        try:
+            package.reviewed(changed)
+        except ValueError as error:
+            assert "published tag" in str(error)
+        else:
+            raise AssertionError("Accepted an altered package")
 
 
 def run(base, folder):
@@ -24,6 +53,7 @@ def run(base, folder):
     (folder / "base.json").write_text(json.dumps(pin), encoding="utf8")
     shutil.copyfile(base, folder / "base.zip")
     with tempfile.TemporaryDirectory() as tmp:
+        reject_modified_release(current, Path(tmp))
         store, password, fingerprint = fixture_key(Path(tmp))
         args = ["library", "sign", "--base", str(base), "--folder", str(folder / "release"),
                 "--keystore", str(store), "--alias", "test"]
