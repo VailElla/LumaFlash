@@ -212,7 +212,8 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
     features = []
 
     def add(name, effect):
-        features.append({"name": name, "effect": effect})
+        features.append({"name": catalog.localize_radio_copy(name),
+                         "effect": catalog.localize_radio_copy(effect)})
 
     if caps["registered"]:
         if caps["controls"]["A12"]["requires"]:
@@ -240,7 +241,10 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
         add("光控屏蔽", "可跳过光控模式，保留无线收发设置。")
     tx, rx = catalog.ttl_help(device_id if caps["registered"] else "", set(opts))
     if tx:
-        add(catalog.TX_LABEL, tx)
+        # This help may contain a marked physical route; all other feature
+        # summaries use the ordinary localized prose renderer above.
+        features.append({"name": catalog.TX_LABEL,
+                         "effect": catalog.localize_ttl_instructions(device_id, tx)})
     elif "native_ttl" in opts:
         add(catalog.BUILD_LABEL, catalog.BUILD_HELP)
     if rx:
@@ -278,7 +282,7 @@ def _device_rows() -> list[dict]:
             mod = None
         if mod is None:
             continue
-        info = feature_config.project(_local_declaration(device_id, mod))
+        info = feature_config.presentation(feature_config.project(_local_declaration(device_id, mod)))
         fb = _FALLBACK_META.get(device_id, {})
         image = info.get("image", "")
         abs_path = _resolve(image)

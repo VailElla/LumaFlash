@@ -3,6 +3,7 @@ from argparse import Namespace
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+import re
 import runpy
 from types import SimpleNamespace
 import unittest
@@ -23,6 +24,11 @@ class RadioWords(unittest.TestCase):
                 lines = output.getvalue().splitlines()
                 aliases = [line for line in lines if line.startswith("机身菜单对照")]
                 display = "\n".join(line for line in lines if line not in aliases)
+                path = r"(?:C\.Fn|KEY) → TTL TX（机身字样）"
+                if device in ("x2tc", "xpro2c"):
+                    self.assertIn(("C.Fn" if device == "x2tc" else "KEY") + " → TTL TX（机身字样）", display)
+                if device in cli.feature_catalog.XPRO | cli.feature_catalog.XPRO_II | cli.feature_catalog.X2T | cli.feature_catalog.DOT:
+                    display = re.sub(path, "", display)
                 self.assertNotRegex(display, r"(?<![A-Za-z0-9_])(?:RX|TX|TX_ID)(?![A-Za-z_])")
                 self.assertNotRegex(display, r"TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
                 if device in ("x2tc", "xpro2c", "v1c"):

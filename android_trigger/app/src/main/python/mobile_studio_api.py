@@ -84,7 +84,7 @@ def list_devices_json() -> str:
     for did in ids:
         try:
             mod = _load_device(did)
-            info = feature_config.project(dict(mod.DEVICE, id=did))
+            info = feature_config.presentation(feature_config.project(dict(mod.DEVICE, id=did)))
         except Exception:
             continue
         img = str(info.get("image", ""))
