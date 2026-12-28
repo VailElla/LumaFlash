@@ -590,6 +590,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
     row = target(name)
     release = None
     x3pro_legacy_compat = None
+    x3_key_isolation = False
     if mode not in ("original", "patched"):
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
@@ -629,8 +630,9 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             if name in features.X3_PRO:
                 x3pro_legacy_compat = (name == "x3pros" and normalized.get("mode") == "id99"
                                        or mod.SPEC.dual_send)
+            x3_key_isolation = name in features.X3
     return Selection(name, mode, image, local_patch.sha(image), release,
-                     x3pro_legacy_compat=x3pro_legacy_compat)
+                     x3pro_legacy_compat=x3pro_legacy_compat, x3_key_isolation=x3_key_isolation)
 
 
 def _practice_node(config, role):

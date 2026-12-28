@@ -80,6 +80,38 @@ class SimRadioModeTest(unittest.TestCase):
         mgr.update_node_config("lamp", {"wireless_mode": "RX"})
         with self.assertRaisesRegex(SimError, "无线发射模式"):
             mgr.node_action("lamp", "shutter_fire")
+    def test_ordinary_x3_key_on_isolates_and_key_off_keeps_id99_compat(self):
+        from sim.manager import StudioSimManager
+
+        for device in ("x3c", "x3f", "x3l", "x3n", "x3o", "x3s"):
+            for ident, key_on, expected in ((5, False, (0, 1)), (5, True, (1, 0)),
+                                            (99, False, (1, 1)), (99, True, (1, 0))):
+                with self.subTest(device=device, ident=ident, key_on=key_on):
+                    mgr = StudioSimManager(protocol_only=True)
+                    self.addCleanup(mgr.close)
+                    radio = {"rf_id": ident}
+                    mgr.add_node({"node_id": "master", "device_id": device,
+                                  "key_enabled": key_on, **radio})
+                    mgr.add_node({"node_id": "paired", "device_id": "ad200a",
+                                  "key_enabled": True, **radio})
+                    mgr.add_node({"node_id": "legacy", "device_id": "v1c",
+                                  "firmware_mode": "original", "key_enabled": False, **radio})
+                    shots = mgr.node_action("master", "test_fire")
+                    counts = {node["node_id"]: node["flash_count"] for node in shots["nodes"]}
+                    self.assertEqual((counts["paired"], counts["legacy"]), expected)
+                    self.assertEqual(shots["node"]["dual_send"], expected == (1, 1))
+
+    def test_ordinary_x3_archived_image_policy_is_unknown(self):
+        from sim.practice import Selection, SelectedStore
+        from sim.tier3_model import ProtocolModelNode
+
+        for built_here in (False, True):
+            selected = Selection("x3c", "patched", b"fixture", "fixture",
+                                 x3_key_isolation=built_here)
+            node = ProtocolModelNode("test", "x3c", SelectedStore(selected), key_enabled=True,
+                                     rf_id=99)
+            self.addCleanup(node.close)
+            self.assertIs(node.snapshot()["dual_send"], False if built_here else None)
 
     def test_x3pro_dedicated_key_does_not_trigger_legacy_receiver(self):
         from sim.manager import StudioSimManager
@@ -446,8 +478,8 @@ class SimApiFullTest(unittest.TestCase):
         self.assertIn("接收端 CH12", by_rx2["ad200-public"]["reason"])
         self.assertEqual(by_rx2["ad100-mine"]["status"], "blocked_sync")
 
-    # ------------------------------------------------------------ 4. 双发兼容 + X3-C 开密钥 D5 00 嘀响帧
-    def test_04_dual_compat_and_x3c_key_beep_d500(self):
+    # ------------------------------------------------------------ 4. 配对隔离 + X3-C 开密钥 D5 00 嘀响帧
+    def test_04_x3c_key_isolation_and_key_beep_d500(self):
         st, preset, _, _ = http_req(
             self.port, "/api/sim/preset", "POST", {"preset": "dual_compat", "key": "0x5A3C"}
         )
@@ -493,7 +525,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertFalse(lp_off["action_result"]["beep_frame_sent"])
         self.assertEqual(len(lp_off["frames"]), 0)
 
-        # 3) 再次长按开启密钥 -> 按一次 TEST -> 真机双发 2 帧同时引闪全部 3 盏灯！
+        # 3) 再次长按开启密钥 -> 按一次 TEST -> 只引闪完成配对的灯。
         st, _lp_on2, _, _ = http_req(
             self.port, "/api/sim/nodes/x3c-dual/action", "POST", {"action": "long_press_wheel"}
         )
@@ -502,17 +534,15 @@ class SimApiFullTest(unittest.TestCase):
             self.port, "/api/sim/nodes/x3c-dual/action", "POST", {"action": "test_fire"}
         )
         self.assertEqual(st, 200, fire)
-        self.assertEqual(len(fire["frames"]), 2, "X3-C 密钥模式必须真机双发 2 帧")
-        f1, f2 = fire["frames"]
+        self.assertEqual(len(fire["frames"]), 1)
+        f1 = fire["frames"][0]
         self.assertEqual(f1["sync_hex"], "0x%04X" % (0x5A3C ^ 5))
         self.assertEqual(f1["burst_tag"], "key_frame")
-        self.assertEqual(f2["sync_hex"], "0x2091")
-        self.assertEqual(f2["burst_tag"], "compat_public_frame")
 
         nodes = {n["node_id"]: n for n in fire["nodes"]}
         self.assertEqual(nodes["ad100-key"]["flash_count"], 1)
-        self.assertEqual(nodes["ad200-orig"]["flash_count"], 1)
-        self.assertEqual(nodes["v1s-normal"]["flash_count"], 1)
+        self.assertEqual(nodes["ad200-orig"]["flash_count"], 0)
+        self.assertEqual(nodes["v1s-normal"]["flash_count"], 0)
 
         # 验证 AD100 真机 EXTI15 RX FIFO 消费与 RAM 0x200001C4=100 证据
         ad100_deliv = {d["node_id"]: d for d in f1["deliveries"]}["ad100-key"]
@@ -528,13 +558,13 @@ class SimApiFullTest(unittest.TestCase):
             {"action": "set_power", "group": "B", "power": "1/128+0.3"},
         )
         self.assertEqual(st, 200, pwr)
-        self.assertEqual(len(pwr["frames"]), 2)
+        self.assertEqual(len(pwr["frames"]), 1)
         nodes_after = {n["node_id"]: n for n in pwr["nodes"]}
-        self.assertEqual(nodes_after["v1s-normal"]["power"], "1/128+0.3")
+        self.assertEqual(nodes_after["v1s-normal"]["power"], nodes["v1s-normal"]["power"])
         self.assertNotEqual(nodes_after["ad100-key"]["power"], "1/128+0.3")
 
-    # ------------------------------------------------------------ 5. 单发 X2T vs 双发 X3-S
-    def test_05_x2t_single_vs_x3s_dual(self):
+    # ------------------------------------------------------------ 5. X2T 与 X3-S 配对单发
+    def test_05_x2t_and_x3s_paired_only(self):
         st, preset, _, _ = http_req(
             self.port, "/api/sim/preset", "POST", {"preset": "x2t_vs_x3", "key": "0x6B21"}
         )
@@ -551,15 +581,15 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(nodes["ad100-key"]["flash_count"], 1)
         self.assertEqual(nodes["ad200-orig"]["flash_count"], 0)
 
-        # X3-S 双发 -> 2 帧 0x6B21 + 0x2091 -> 两盏灯都闪
+        # X3-S 同样只引闪配对灯。
         st, x3s_act, _, _ = http_req(
             self.port, "/api/sim/nodes/x3s-dual/action", "POST", {"action": "test_fire"}
         )
         self.assertEqual(st, 200, x3s_act)
-        self.assertEqual(len(x3s_act["frames"]), 2)
+        self.assertEqual(len(x3s_act["frames"]), 1)
         nodes2 = {n["node_id"]: n for n in x3s_act["nodes"]}
         self.assertEqual(nodes2["ad100-key"]["flash_count"], 2)
-        self.assertEqual(nodes2["ad200-orig"]["flash_count"], 1)
+        self.assertEqual(nodes2["ad200-orig"]["flash_count"], 0)
 
         # X3-S 真机长按切关密钥
         st, lp, _, _ = http_req(

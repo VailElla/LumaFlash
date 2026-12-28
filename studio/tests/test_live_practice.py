@@ -573,9 +573,8 @@ class LiveImages(unittest.TestCase):
                     self.attach("rx0", "ad200proii_mask", paired=True, ar=ar)
                     self.attach("rx1", "ad100", original=True)
                     shot = self.run_op("tx0","action",action="shutter_fire")
-                    public = model == "x3s" and not ar
                     self.assertEqual(shot["result"]["flashes"]["rx0"],1)
-                    self.assertEqual(shot["result"]["flashes"]["rx1"],int(public))
+                    self.assertEqual(shot["result"]["flashes"]["rx1"],0)
                     frames = shot["frames"]
                     self.assertEqual({f["pktlen"] for f in frames}, {12} if ar else {4})
                     self.assertEqual(len({f["sync_hex"] for f in frames}), 1 + int(public))

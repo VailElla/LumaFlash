@@ -1058,12 +1058,12 @@ def _check_short(patched: bytes, key: int, ident: int, id_off: int,
         hi, lo = _expected_key_pair(priv)
         sync = common.public_sync(eff)
         want = [("wreg", 4, hi), ("wreg", 5, lo), ("send_short", None, None),
-                ("wreg", 4, (sync >> 8) & 0xFF), ("wreg", 5, sync & 0xFF),
-                ("send_short", None, None)]
+                ("wreg", 4, (sync >> 8) & 0xFF), ("wreg", 5, sync & 0xFF)]
+        if not key_on:
+            want.append(("send_short", None, None))
         ok = calls == want
-        msg = ("send_short(cmd=0x%02X) ID=%-2d(off=%d) KEY_ON=%d %s(密钥模式/白名单): "
-               "SYNC=0x%04X -> SEND -> SYNC=50024/%d=0x%04X -> SEND | %s"
-               % (cmd, ident, id_off, key_on, label, priv, eff + 1, sync, seq))
+        policy = "配对单发" if key_on else "旧 ID=99 兼容双发"
+        msg = "send_short ID=%-2d KEY_ON=%d %s：%s | %s" % (ident, key_on, label, policy, seq)
         return ok, msg
     if keymode:
         ok = calls == [("send_short", None, None)]
@@ -1096,13 +1096,12 @@ def _check_prop(patched: bytes, key: int, ident: int, id_off: int,
         hi, lo = _expected_key_pair(priv)
         sync = common.public_sync(eff)
         want = [("wreg", 4, hi), ("wreg", 5, lo), ("send_prop", None, None),
-                ("wreg", 4, (sync >> 8) & 0xFF), ("wreg", 5, sync & 0xFF),
-                ("send_prop", None, None)]
+                ("wreg", 4, (sync >> 8) & 0xFF), ("wreg", 5, sync & 0xFF)]
+        if not key_on:
+            want.append(("send_prop", None, None))
         ok = calls == want
-        msg = ("send_property ID=%-2d(off=%d) KEY_ON=%d %s(密钥模式): SYNC=0x%04X -> SEND -> "
-               "SYNC=0x%04X(0x%02X/0x%02X) -> SEND | %s"
-               % (ident, id_off, key_on, label, priv, sync,
-                  (sync >> 8) & 0xFF, sync & 0xFF, seq))
+        policy = "配对单发" if key_on else "旧 ID=99 兼容双发"
+        msg = "send_prop ID=%-2d KEY_ON=%d %s：%s | %s" % (ident, key_on, label, policy, seq)
         return ok, msg
     ok = calls == [("send_prop", None, None)]
     return ok, ("send_property ID=%-2d KEY_ON=%d %s(普通模式, id_off=%d): 单发 | %s"
@@ -1188,12 +1187,12 @@ def verify_legacy_ui(patched: bytes, key: int) -> list[tuple[bool, str]]:
 
     # v3 验收三组 + 边界：
     #   (ID, KEY_ON, ID_OFF) -> 期望
-    #   ( 5, 1, 0) KEY_ON=1     -> 双发，第二帧 SYNC=50024/6=0x2091
+    #   ( 5, 1, 0) KEY_ON=1     -> 配对单发
     #   ( 5, 0, 0) KEY_ON=0     -> 单发
     #   (99, 0, 0) 旧开关命中   -> 双发，第二帧 SYNC=500=0x01F4
-    #   (99, 1, 0) 两种开关都开 -> 双发，第二帧 0x01F4
+    #   (99, 1, 0) 两种开关都开 -> 配对单发
     #   (99, 0, 1) ID-OFF 置位 -> 单发
-    #   ( 5, 1, 1) 开关优先     -> 双发
+    #   ( 5, 1, 1) 开关优先     -> 配对单发
     for ident, key_on, id_off in ((5, 1, 0), (5, 0, 0), (99, 0, 0),
                                   (99, 1, 0), (99, 0, 1), (5, 1, 1)):
         ok, msg = _check_short(patched, key, ident, id_off, key_on, True,
