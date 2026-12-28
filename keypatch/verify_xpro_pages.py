@@ -40,7 +40,7 @@ class Rotary(saved.SavedPro):
         self.writes.clear()
         self.preset = 12 if led else 4
         self.begin = self.first + 4
-        self.last = self.begin + self.preset + 4
+        self.last = self.begin + self.preset + 5
         self.site, self.channel = F + BOARDS[did][0], R + BOARDS[did][-1]
         self.menu, self.enter = BUTTON[did]
         self.call(self.menu)

@@ -3,6 +3,10 @@
  * Nothing calls a scene, profile packer or shutter handler. */
 #include "codec.h"
 
+#if defined(LINK_PRO) || defined(LINK_PAGE)
+#define LINK_LEGACY
+#endif
+
 typedef volatile u8 *Byte;
 typedef struct {
     u8 queued, channel, id, profile, index, active;
@@ -33,6 +37,64 @@ static unsigned address(const Radio *r) {
 #endif
 }
 
+#ifdef LINK_PAGE
+/* The original XPro C.Fn owns all rows through BEST. The dial service
+ * enters before storing the next KEY position. */
+typedef struct {
+    Byte state, index, unused[9];
+    void (*glyph)(u32, u32, u32, u32);
+    u32 other[7];
+    u8 labels[28][4];
+} Board;
+_Static_assert(sizeof(Board) == 188, "XPro page layout");
+typedef struct {
+    Radio radio;
+    void (*service)(const Radio *);
+    void (*previous)(const Board *, unsigned);
+    u8 last, row;
+} Config;
+void page(const Board *b, unsigned action) {
+    const Config *cfg = (const Config *)0x0800abc0u;
+    /* Keep exactly one relocatable literal, including byte fields. */
+    __asm__ volatile("" : "+r"(cfg));
+    const Radio *r = &cfg->radio;
+    Queue *q = r->q;
+    unsigned row = *b->index;
+    if (action >= 4 || (row >= ((const u8 *)b)[72] && row != cfg->last))
+        cfg->previous(b, action);
+    if (action == 4) {
+        cfg->service(r);
+        return;
+    }
+    if (action >= 6) {
+        for (unsigned i=0; i<sizeof(*q); i++) ((u8 *)q)[i] = 0;
+        return;
+    }
+    unsigned n = *r->mode;
+    if (row == cfg->last) {
+        if (action == 3) {
+            if (b->index[-1]) b->glyph(13,68,65,0);
+            u32 title = 0x14171215;  /* LINK */
+            for (unsigned i=0; i<4; i++) {
+                b->glyph(13,16+i*8, title & 255, 0);
+                title >>= 8;
+                u8 ch = b->labels[(*r->flags & 16) ? 20 : 21][i];
+                if (ch < 131) b->glyph(13,88+i*8,ch,0);
+            }
+            return;
+        }
+        *r->flags ^= 16;
+    } else if (row != cfg->row || action == 3) return;
+    else if (action == 1) n = n+1 == r->profiles ? 0 : n+1;
+    else n = n ? n-1 : r->profiles-1u;
+    q->queued = (*r->flags & 16) ? n+1 : 0;
+    q->channel = *r->channel + 1;
+    q->id = address(r);
+    q->edited = *r->clock;
+    q->profile = 0;
+}
+#else
+#ifndef LINK_PRO
 #ifdef LINK_LEGACY
 void service(const Radio *r);
 void event(const Radio *r, unsigned action) {
@@ -60,6 +122,8 @@ void arm(const Radio *r) {
     q->edited = r->clock ? *r->clock : q->tick;
     q->profile = 0;
 }
+
+#endif
 
 static unsigned busy(const Radio *r) {
     u8 n = r->mute ? *r->mute : 0;
@@ -120,3 +184,4 @@ void service(const Radio *r) {
     for (unsigned n = 0; n < 4; n++) r->fifo[n] = saved[n];
     q->active = 0;
 }
+#endif

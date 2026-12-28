@@ -5400,7 +5400,7 @@ def apply(
     patches = _compute_patches(spec, key, options)
     if spec.device_id=="xprop":
         from families import xpro_panel
-        xpro_panel.install(spec,None,patches,options,bytes(payload))
+        xpro_panel.install(spec, None, patches, options, bytes(payload), key)
     log: list[dict] = []
     for addr, orig_b, new_b, desc in patches:
         off = addr - spec.base
@@ -7795,7 +7795,7 @@ def verify(
     patches = _compute_patches(spec, key, options)
     if spec.device_id=="xprop":
         from families import xpro_panel
-        xpro_panel.install(spec,None,patches,options,payload,checking=True)
+        xpro_panel.install(spec, None, patches, options, payload, key, checking=True)
     allowed_offsets: set[int] = set()
     bytes_ok = True
     bad_sites = []

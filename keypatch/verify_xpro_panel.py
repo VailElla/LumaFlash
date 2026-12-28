@@ -22,10 +22,10 @@ from devices import load
 
 
 @lru_cache(maxsize=24)
-def build(did, linear=True, led=False):
+def build(did, linear=True, led=False, secure=True):
     m = load(did)
     source = _original(did)
-    options = {"native_ttl": linear, **({"led_mgr": True} if led else {})}
+    options = {"native_ttl": linear, "anti_replay": secure, **({"led_mgr": True} if led else {})}
     output = m.apply(source, 0x6523, options=options)[0]
     if len(output) != len(source) + panel.pages.size(did) or len(output) != m.DEVICE.get("out_size", len(source)):
         raise AssertionError("unexpected XPro output size")
@@ -35,9 +35,9 @@ def build(did, linear=True, led=False):
 
 
 class Bench(_Panel):
-    def __init__(self, did, linear=True, stock=False, led=False):
+    def __init__(self, did, linear=True, stock=False, led=False, secure=True):
         self.d = did
-        self.raw, image = build(did, linear, led)
+        self.raw, image = build(did, linear, led, secure)
         super().__init__(did, self.raw if stock else image)
         self.cfg = panel.MODELS[did]
         self.model = native._MODEL_SPECS[did]
@@ -229,7 +229,7 @@ class XProControls(unittest.TestCase):
             with self.subTest(device=d, compiled=compiled):
                 p = Bench(d, compiled)
                 items = (1, 2, 4, 8) if compiled else (2, 4, 8)
-                last = p.first + len(items) - 1 + (9 if d in panel.pages.BOARDS else 0)
+                last = p.first + len(items) - 1 + (10 if d in panel.pages.BOARDS else 0)
                 self.assertEqual(p.key(0, 0, 0), last)
                 self.assertEqual(p.key(last, 0, 1), 0)
                 self.assertEqual(p.key(p.first - 1, 0, 1), p.first)
@@ -255,7 +255,7 @@ class XProControls(unittest.TestCase):
     def test_both_settings_paths(self):
         for d in panel.MODELS:
             p = Bench(d)
-            for cfn, flags in product((0, 1), range(16)):
+            for cfn, flags in product((0, 1), range(32)):
                 with self.subTest(device=d, flags=flags, cfn=cfn):
                     value = p.record(cfn, flags)
                     self.assertEqual(p.restore(value), (flags, cfn))

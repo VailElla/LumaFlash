@@ -131,7 +131,7 @@ def rows(mask):
             yield bytes([bit]) + _label(title, 7) + _label(off, 4) + _label(on, 4)
 
 
-def install(spec, head, patches, options, rom, checking=False):
+def install(spec, head, patches, options, rom, key, checking=False):
     from .button_power import LEVEL
     from cm0_dfuse_native_ttl import _MODEL_SPECS
 
@@ -282,8 +282,6 @@ def install(spec, head, patches, options, rom, checking=False):
         "draw": draw | 1,
         "menu": original | 1,
         "index": index,
-        "first": first,
-        "count": len(controls),
         "modes": settings - 64,
         "cache": settings + {"xproc": 0x62, "xpros": 0x94}.get(did, 0x6C),
         "user": RAM,
@@ -291,6 +289,12 @@ def install(spec, head, patches, options, rom, checking=False):
         "fifo": pointer(tx + 20),
         "adjust": step | 1,
     }
+    for k, op, value in (
+        ("menu_first", 0x22, first), ("dial_first", 0x22, first),
+        ("menu_count", 0x25, len(controls)), ("dial_count", 0x22, len(controls)),
+        ("last_baseline", 0x2D, 13 - 3*len(controls)),
+    ):
+        struct.pack_into("<BB", code, payload.OFFSETS["op_" + k], value, op)
     for name, n in values.items():
         struct.pack_into("<I", code, payload.OFFSETS["cfg_" + name], n)
     from . import xpro_meter
@@ -390,12 +394,12 @@ def install(spec, head, patches, options, rom, checking=False):
     if did in pages.BOARDS:
         program = bool(opts.get("led_mgr"))
         pages.install(spec, did, mask, last+1, program, loc, values, key_flag, expect, data,
-                      patches, t_bl, checking, usb=bool(opts.get("usb_trigger")))
+                      patches, t_bl, checking, key, opts, usb=bool(opts.get("usb_trigger")))
         if did == "xproc":
             from .shoot_trigger import canon_xpro
 
             canon_xpro(patches, settings, tx, bool(opts.get("usb_trigger")))
-        last += 17 if program else 9
+        last += 18 if program else 10
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "observe")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)
     wrap(spec.xpro_cfn_ccw_max_addr if raw_p else down)

@@ -418,6 +418,7 @@ class ModelSpec:
     #   extra_verify_fn(spec, patched_payload, orig_payload, key, norm_opts) -> list[tuple[bool, str]]
     extra_patches_fn: Callable | None = None
     extra_verify_fn: Callable | None = None
+    radio_patches_fn: Callable | None = None
     # 可选的读者屏蔽 Unicorn 校验规格：(entry_addr, stop_addr, setup_regs_dict, check_kind)
     reader_uc_check: dict | None = field(default=None)
     # 当新增独立 KEY 字节位于非 settings_base + flag_idx 的独立 SRAM 地址时覆写
@@ -1501,6 +1502,8 @@ def collect_regions(spec: ModelSpec, key: int, norm_opts: dict) -> list[tuple[in
     # 5) 可选扩展（如 AD600Pro unlock_512、TT350/V350 等）
     if spec.extra_patches_fn is not None:
         regions.extend(spec.extra_patches_fn(spec, norm_opts))
+    if spec.radio_patches_fn is not None:
+        regions.extend(spec.radio_patches_fn(spec, key, norm_opts))
 
     # 6) 17 款单 MCU 原版品牌 TTL 协议升级（XPro×5 + TT350×5 + V350×5，默认开启）
     dev_id = spec.device.get("id", "")
@@ -5416,7 +5419,7 @@ def _build_xpro_multi_patches(
     return out
 
 
-def build_xpro_patches(spec: ModelSpec, xspec: XproSpec, norm_opts: dict) -> list[tuple[int, bytes, bytes, str]]:
+def build_xpro_patches(spec: ModelSpec, xspec: XproSpec, key: int, norm_opts: dict) -> list[tuple[int, bytes, bytes, str]]:
     """构造 XPro 系列完整补丁 (独立 KEY + Ver 9.1.2 + 1/1024 + 1.1/1 + 抗重放时序守护)。"""
     u1024 = bool(norm_opts.get("unlock_1024", True))
     od_on = bool(norm_opts.get("overdrive_11", True))
@@ -5484,6 +5487,14 @@ def build_xpro_patches(spec: ModelSpec, xspec: XproSpec, norm_opts: dict) -> lis
                     "cfn_key: XPro-S FactoryReset 清零 KEY 与 EEPROM[0x61]"))
     else:
         # XPro-C/N/F/O: 11->12 项 (0..11, settings[11], EEPROM[0x60])
+        # The CCW edit exit also used the POP overwritten by the wrap
+        # branch below. Return through the identical preceding POP,
+        # otherwise the settings pointer in r0 overwrites the cursor.
+        exit_pc = xspec.kd_wrap_va + 0x20
+        if _xpro_orig_bytes(spec, xspec.kd_wrap_va - 2, 2) != t_pop(0xF8, pc=True):
+            raise ValueError("Unexpected C.Fn dial return")
+        out.append((exit_pc, t_bcond(exit_pc, xspec.kd_wrap_va + 2, 1),
+                    t_bcond(exit_pc, xspec.kd_wrap_va - 2, 1), "C.Fn CCW: preserve active row"))
         out.append((xspec.kd_wrap_va, xspec.kd_wrap_orig, bytes([0x0B, 0x20, 0xFB, 0xE7]),
                     "cfn_key: KeyDown C.Fn 回绕 10->11 (新增第 12 项 KEY，保 r5=0x0A)"))
         out.append((xspec.ku_wrap_va, xspec.ku_wrap_orig, bytes([0x0B, 0x28]),
@@ -5542,7 +5553,7 @@ def build_xpro_patches(spec: ModelSpec, xspec: XproSpec, norm_opts: dict) -> lis
 
     from families import shoot_trigger
     shoot_trigger.install(spec, out, xspec)
-    xpro_panel.install(spec,xspec,out,norm_opts,_original_payload(spec))
+    xpro_panel.install(spec, xspec, out, norm_opts, _original_payload(spec), key)
     return out
 
 

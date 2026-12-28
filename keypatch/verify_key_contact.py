@@ -129,6 +129,8 @@ def protrace(d, p):
     from verify_xpro_panel import Bench
 
     board = Bench(d)
+    link = 16 if p == 50 else 0
+    board.set(RAM, link)
 
     def select(value):
         index = board.first + 3
@@ -141,7 +143,7 @@ def protrace(d, p):
         unit.u.mem_write(RAM, bytes([board.byte(RAM)]))
         return unit
 
-    unit = select(8)
+    unit = select(8 | link)
     u = unit.u
     gpio = 0x48000411 if d == "xprop" else 0x50000411
     # C additionally samples PB13 (high) before accepting PB14 low.
@@ -193,7 +195,7 @@ def protrace(d, p):
     assert u.mem_read(0x20000000 + countdown, 1) == b"\x0a"
     u.mem_write(0x20000000 + countdown, b"\0")
     assert edge() == release and not edge()
-    restored = select(0)
+    restored = select(link)
     assert "d519" in restored.prepare(0, phase="last")
     return sent, release
 

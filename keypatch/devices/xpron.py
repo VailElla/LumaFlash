@@ -198,7 +198,7 @@ SPEC = fam.ModelSpec(
     cfn_max_table_addr=0x0800E6C0,
     cfn_max_table=bytes.fromhex("0101050201010602016303"),
     ar_spec=AR_SPEC,
-    extra_patches_fn=lambda spec, opts: fam.build_xpro_patches(spec, XPRO_SPEC, opts),
+    radio_patches_fn=lambda spec, key, opts: fam.build_xpro_patches(spec, XPRO_SPEC, key, opts),
     extra_verify_fn=lambda spec, p, o, k, opts: fam.verify_xpro_model(spec, XPRO_SPEC, p, o, k, opts),
 )
 
