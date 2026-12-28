@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import app_payload as payload
@@ -53,6 +54,43 @@ def _save(path, data):
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+@contextmanager
+def _publisher(root):
+    """Serialize pointer changes across app instances, never the network request."""
+    root.mkdir(parents=True, mode=0o700, exist_ok=True)
+    with (root / ".publish.lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield  # Closing the descriptor releases the lock even on failure.
+
+
+def _retire(root, retired):
+    asset, contents, _ = retired
+    try:
+        if asset.target == "Studio":
+            # Different native builds can reference the same resource ZIP.
+            for pointer in root.glob("Studio-*.json"):
+                data = payload.read_file(pointer, release.MANIFEST_LIMIT)
+                if release.verify(data)["Studio"].sha256 == asset.sha256:
+                    return
+        if os.name == "posix" and asset.target != "Studio":
+            # Unlike Windows, POSIX permits removing a running executable.
+            # An older window may still need its libraries during a USB job.
+            import fcntl
+            with contents.open("rb") as executable:
+                fcntl.flock(executable, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                shutil.rmtree(root / asset.sha256)
+        else:
+            shutil.rmtree(root / asset.sha256)
+    except (OSError, ValueError, KeyError):
+        pass  # Leave occupied, read-only or ambiguous slots in place.
 
 
 def _launch(executable, args, expected, root):
@@ -108,11 +146,15 @@ class Updates:
         self._retry_at = 0
         self._lock = threading.Lock()
 
+    def _pointer(self, kind, previous=False):
+        name = "Studio-" + self.core if kind == "Studio" else kind
+        return self.root / (name + ("-previous.json" if previous else ".json"))
+
     def _cached(self, kind, *, newer=True, only_previous=False):
-        names = (kind + ".json", kind + "-previous.json")
+        names = (self._pointer(kind), self._pointer(kind, previous=True))
         for name in names[1:] if only_previous else names:
             try:
-                data = payload.read_file(self.root / name, release.MANIFEST_LIMIT)
+                data = payload.read_file(name, release.MANIFEST_LIMIT)
                 asset = release.verify(data)[kind]
                 if ((newer and release.version_key(asset.version) <= release.version_key(self.current))
                         or (kind == "Studio" and asset.core != self.core)):
@@ -185,23 +227,33 @@ class Updates:
             if self._ready and release.version_key(self._ready.version) > release.version_key(version):
                 return self._ready
             self._state = "downloading"
-        prior = next(self._cached(asset.target, newer=False), None)
-        if prior and release.version_key(prior[0].version) >= release.version_key(version):
-            return prior[0]
         # A previously downloaded slot can survive an interrupted pointer write.
         try:
             payload.load(self.root, asset)
+            data = None
         except Exception:
-            payload.stage(self.root, asset, release.get(asset.url, asset.size))
+            data = payload.checked(release.get(asset.url, asset.size), asset)
+        with _publisher(self.root):
+            return self._publish(asset, envelope, data)
+
+    def _publish(self, asset, envelope, data):
+        # Another instance may have published a newer release while we downloaded.
+        prior = next(self._cached(asset.target, newer=False), None)
+        if prior and release.version_key(prior[0].version) >= release.version_key(asset.version):
+            return prior[0]
+        if data is not None:
+            payload.stage(self.root, asset, data)
+        else:
+            payload.load(self.root, asset)
         retired = next(self._cached(asset.target, newer=False, only_previous=True), None)
         if prior:
-            _save(self.root / (asset.target + "-previous.json"), prior[2])
-        _save(self.root / (asset.target + ".json"), envelope)
+            _save(self._pointer(asset.target, previous=True), prior[2])
+        _save(self._pointer(asset.target), envelope)
         # Bound storage to the current and previous slots. Only retire a
         # complete, still-authenticated release older than the running app.
         if (prior and retired and retired[0].sha256 not in (prior[0].sha256, asset.sha256)
                 and release.version_key(retired[0].version) < release.version_key(self.current)):
-            shutil.rmtree(self.root / retired[0].sha256, ignore_errors=True)
+            _retire(self.root, retired)
         return asset
 
     def refresh(self, manager):
@@ -237,6 +289,11 @@ def from_bundle():
     try:
         stamp = Path(sys._MEIPASS) / "studio/app_build.json"
         metadata = json.loads(stamp.read_bytes())
-        return Updates(_root(target), target, metadata["version"], metadata["core"])
+        app = Updates(_root(target), target, metadata["version"], metadata["core"])
+        if os.name == "posix" and Path(sys.executable).resolve().is_relative_to(app.root.resolve()):
+            import fcntl
+            app._running = open(sys.executable, "rb")
+            fcntl.flock(app._running, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return app
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
         return None  # A missing stamp or user profile must not disable offline use.

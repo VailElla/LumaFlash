@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -9,6 +10,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -236,6 +238,62 @@ class AppUpdates(unittest.TestCase):
             self.assertTrue(self.app.boot([]))
             launch.assert_called_once_with(self.root / sha(b"second") / "LumaFlash.exe", [],
                                            "2026.12.28.4", self.root)
+
+    def test_slower_download_cannot_overwrite_a_newer_release_from_another_instance(self):
+        other = updates.Updates(self.root, self.target, self.current, self.core)
+        started, finish = threading.Event(), threading.Event()
+
+        def prepare(app, version, data):
+            envelope = self.sign({self.target: row(self.target, data)}, version)
+            return app._prepare(release.verify(envelope)[self.target], envelope)
+
+        def fetch(url, limit):
+            if ".3-Windows" in url:
+                started.set()
+                self.assertTrue(finish.wait(5))
+                return b"first"
+            return b"second"
+
+        with patch.object(release, "get", side_effect=fetch), ThreadPoolExecutor(max_workers=1) as worker:
+            slow = worker.submit(prepare, self.app, "2026.12.28.3", b"first")
+            self.assertTrue(started.wait(5))
+            try:
+                winner = prepare(other, "2026.12.28.4", b"second")
+            finally:
+                finish.set()
+            self.assertEqual(slow.result(timeout=5), winner)
+        self.assertEqual(next(self.app._cached(self.target))[0].version, "2026.12.28.4")
+        self.assertFalse((self.root / sha(b"first")).exists())
+
+    @unittest.skipUnless(os.name == "posix", "Windows locks its running executable")
+    def test_an_older_running_window_keeps_its_slot_during_cleanup(self):
+        target = "Linux-x64"
+        self.feed({target: b"ELF"}, version="2026.12.28.3",
+                  app=updates.Updates(self.root, target, self.current, self.core))
+        exe = self.root / sha(b"ELF") / "LumaFlash"
+        (self.root / "studio").mkdir()
+        (self.root / "studio/app_build.json").write_text(json.dumps({"version": "2026.12.28.3", "core": self.core}))
+        with patch.object(sys, "frozen", True, create=True), patch.object(sys, "_MEIPASS", self.root, create=True), \
+                patch.object(sys, "executable", str(exe)), patch.object(updates, "_root", return_value=self.root):
+            running = updates.from_bundle()
+        with running._running:
+            for revision in (4, 5):
+                app = updates.Updates(self.root, target, f"2026.12.28.{revision - 1}", self.core)
+                self.feed({target: bytes([revision])}, version=f"2026.12.28.{revision}", app=app)
+            self.assertEqual(exe.read_bytes(), b"ELF")
+
+    def test_distinct_cores_keep_separate_studio_pointers(self):
+        other = updates.Updates(self.root, self.target, self.current, "d" * 64)
+        self.feed({"Studio": self.ui}, core=other.core, app=other)
+        self.feed({"Studio": self.ui}, version="26.12.28.5")
+        self.assertEqual(next(other._cached("Studio"))[0].version, self.version)
+        self.assertEqual(next(self.app._cached("Studio"))[0].version, "26.12.28.5")
+        for revision in (6, 7):
+            files = payload.studio_files(self.ui)
+            files["home.js"] += f"\n// revision {revision}".encode()
+            running = updates.Updates(self.root, self.target, f"26.12.28.{revision - 1}", self.core)
+            self.feed({"Studio": zip_bytes(files)}, version=f"26.12.28.{revision}", app=running)
+        self.assertEqual(next(other._cached("Studio"))[0].version, self.version)
 
     def test_offline_failure_and_no_supported_asset_keep_bundled_application(self):
         with patch.object(release, "get", side_effect=TimeoutError):
