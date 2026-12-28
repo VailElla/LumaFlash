@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import zipfile
 from check_packaged_updates import fixture_key, ROOT
 from scripts import package_firmware_library as package
 from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+from flasher.file_lock import slot_lock
 
 
 def reject_modified_release(current, folder):
@@ -97,7 +99,7 @@ def run(base, folder):
         import guide
         import fw_official_feed
         changed = 0
-        with patch.object(fw_official_feed, "library", return_value=restarted), \
+        with patch.object(fw_official_feed, "library", new=lambda: restarted), \
                 patch.object(guide, "cache_dir", return_value=cache):
             for (name, panel), row in current.catalog.images.items():
                 fw, label, offline = guide.prepare(dict(id=name, panel=panel, mode="full", pairingKey="A17C"))
@@ -110,6 +112,10 @@ def run(base, folder):
         print("Validated", len(current.catalog.images), "offline rehearsals,", changed,
               "changed images,", app.status()["size"], "bytes transferred plus signature")
         del app, restarted  # Close reader leases before removing the temporary cache on Windows.
+        gc.collect()
+        for lease in cache.glob(".use-*"):
+            with slot_lock(cache, lease.name.removeprefix(".use-"), shared=False):
+                pass
     print("Use LUMAFLASH_LIBRARY_TEST=" + str(folder.resolve()) + " for the Android replay")
 
 

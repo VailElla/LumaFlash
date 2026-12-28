@@ -67,6 +67,20 @@ jobs:
       - run: python -m unittest discover -s tests -p test_app_updates.py -v
       - run: python -m unittest discover -s tests -p test_library_updates.py -v
       - run: python scripts/package_firmware_library.py prepare --download
+      - name: Replay the signed incremental update and release all Windows file handles
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = 'LumaFlash-Firmware-26.12.28.zip'
+          $base = Join-Path $env:RUNNER_TEMP $name
+          gh release download fw-26.12.28 --repo VailElla/LumaFlash --pattern $name --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -Algorithm SHA256 $base).Hash -ne '7bd89db9628e918fee99dfcd27778a07a64c7ad2e0c281e570f10d6c89ad30ff') {
+            throw 'Unexpected base firmware package'
+          }
+          python tests/check_firmware_library.py $base (Join-Path $env:RUNNER_TEMP 'cross-client')
       - run: python scripts/build_flasher_exe.py --offline-library
       - name: Verify a local fixture release and start the packaged app offline
         run: python tests/check_packaged_updates.py
