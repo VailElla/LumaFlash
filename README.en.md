@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> With limited time for maintenance, **we only handle bug reports and can’t answer usage questions**. For help using LumaFlash, please consult the documentation or ask an AI assistant. Thanks for understanding.
+
 Build and verify firmware for flashes, radio triggers and receivers. LumaFlash covers **125 hardware targets** across three update protocols.
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

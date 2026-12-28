@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <strong>Português</strong>
 </p>
 
+> [!IMPORTANT]
+> Nosso tempo para manutenção é limitado. **Só tratamos de relatos de bugs e não respondemos a dúvidas de uso.** Para saber como usar o LumaFlash, consulte a documentação ou pergunte a um assistente de IA. Agradecemos a compreensão.
+
 O LumaFlash permite compilar e verificar firmware para flashes, disparadores de rádio e receptores. O projeto abrange **125 configurações de hardware** e três protocolos de atualização.
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

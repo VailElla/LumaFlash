@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>Deutsch</strong> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> Unsere Zeit für die Wartung ist begrenzt. **Wir bearbeiten nur Fehlermeldungen und beantworten keine Fragen zur Bedienung.** Bitte lesen Sie bei Fragen die Dokumentation oder fragen Sie einen KI-Assistenten. Vielen Dank für Ihr Verständnis.
+
 Mit LumaFlash lässt sich Firmware für Blitzgeräte, Funkauslöser und Empfänger erstellen und prüfen. Das Projekt umfasst **125 Hardwarevarianten** mit drei Update-Protokollen.
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

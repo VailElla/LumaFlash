@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> Notre temps de maintenance est limité. **Nous traitons uniquement les signalements de bugs et ne répondons pas aux questions d’utilisation.** Pour savoir comment utiliser LumaFlash, consultez la documentation ou demandez à un assistant IA. Merci de votre compréhension.
+
 LumaFlash permet de compiler et de vérifier les micrologiciels des flashs, déclencheurs radio et récepteurs. Il couvre **125 configurations matérielles** et trois protocoles de mise à jour.
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

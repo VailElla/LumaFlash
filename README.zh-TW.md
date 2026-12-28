@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> 維護者的時間與精力有限，**只處理 Bug 回報，無法提供使用上的個別解答**。如有操作疑問，請自行查閱[使用指南（簡體中文）](docs/USAGE.zh-CN.md)等資料，或詢問 AI。感謝理解！
+
 LumaFlash 可用來建置及驗證閃光燈、引閃器與接收器的韌體，涵蓋三種更新通訊協定與 **125 個硬體目標**。
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

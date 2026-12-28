@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> 维护者时间和精力有限，**只处理 Bug 报告，不提供使用答疑**。如有使用问题，请自行查阅[使用指南](docs/USAGE.zh-CN.md)等资料，或咨询 AI。感谢理解！
+
 LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种升级协议共覆盖 **125 个硬件目标**。
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

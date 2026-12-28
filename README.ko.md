@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> 유지보수에 쓸 수 있는 시간이 한정되어 있어 **버그 신고만 처리하며 사용법 문의에는 답변드리지 않습니다.** 사용법이 궁금하시면 관련 문서를 찾아보시거나 AI에 문의해 주세요. 양해해 주셔서 감사합니다.
+
 LumaFlash는 플래시, 무선 동조기, 수신기용 펌웨어를 빌드하고 검증합니다. 세 가지 업데이트 프로토콜에 걸쳐 **125개 하드웨어 구성**을 지원합니다.
 
 **G1** × 20 · **G2** × 19 · **G3** × 86

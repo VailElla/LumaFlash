@@ -5,6 +5,9 @@
 <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
 </p>
 
+> [!IMPORTANT]
+> メンテナンスに充てられる時間が限られているため、**不具合の報告にのみ対応し、使い方に関するご質問にはお答えしていません。** 操作に迷った場合は、ドキュメントをご覧いただくか、AI にご相談ください。ご理解のほどよろしくお願いいたします。
+
 LumaFlash は、ストロボ、ワイヤレストリガー、受信機のファームウェアをビルドし、検証するツールです。3 種類の更新プロトコルと **125 通りのハードウェア構成**に対応します。
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
