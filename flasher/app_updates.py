@@ -72,7 +72,7 @@ def _publisher(root):
 
 
 def _retire(root, retired):
-    asset, contents, _ = retired
+    asset = retired[0]
     try:
         if asset.target == "Studio":
             # Different native builds can reference the same resource ZIP.
@@ -80,14 +80,7 @@ def _retire(root, retired):
                 data = payload.read_file(pointer, release.MANIFEST_LIMIT)
                 if release.verify(data)["Studio"].sha256 == asset.sha256:
                     return
-        if os.name == "posix" and asset.target != "Studio":
-            # Unlike Windows, POSIX permits removing a running executable.
-            # An older window may still need its libraries during a USB job.
-            import fcntl
-            with contents.open("rb") as executable:
-                fcntl.flock(executable, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                shutil.rmtree(root / asset.sha256)
-        else:
+        with payload.slot_lock(root, asset.sha256, shared=False):
             shutil.rmtree(root / asset.sha256)
     except (OSError, ValueError, KeyError):
         pass  # Leave occupied, read-only or ambiguous slots in place.
@@ -175,8 +168,9 @@ class Updates:
             return False
         for asset, executable, _ in self._cached(self.target):
             try:
-                if _launch(executable, args, asset.version, self.root):
-                    return True
+                with payload.slot_lock(self.root, asset.sha256, shared=True):
+                    if _launch(executable, args, asset.version, self.root):
+                        return True
             except OSError:
                 continue
         return False
@@ -290,10 +284,11 @@ def from_bundle():
         stamp = Path(sys._MEIPASS) / "studio/app_build.json"
         metadata = json.loads(stamp.read_bytes())
         app = Updates(_root(target), target, metadata["version"], metadata["core"])
-        if os.name == "posix" and Path(sys.executable).resolve().is_relative_to(app.root.resolve()):
-            import fcntl
-            app._running = open(sys.executable, "rb")
-            fcntl.flock(app._running, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        executable = Path(sys.executable).resolve()
+        root = app.root.resolve()
+        if executable.is_relative_to(root):
+            digest = executable.relative_to(root).parts[0]
+            app._running = payload.slot_lock(root, digest, shared=True)
         return app
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
         return None  # A missing stamp or user profile must not disable offline use.

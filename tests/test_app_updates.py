@@ -265,8 +265,7 @@ class AppUpdates(unittest.TestCase):
         self.assertEqual(next(self.app._cached(self.target))[0].version, "2026.12.28.4")
         self.assertFalse((self.root / sha(b"first")).exists())
 
-    @unittest.skipUnless(os.name == "posix", "Windows locks its running executable")
-    def test_an_older_running_window_keeps_its_slot_during_cleanup(self):
+    def test_an_older_running_window_keeps_its_slot_during_repair_and_cleanup(self):
         target = "Linux-x64"
         self.feed({target: b"ELF"}, version="2026.12.28.3",
                   app=updates.Updates(self.root, target, self.current, self.core))
@@ -277,10 +276,41 @@ class AppUpdates(unittest.TestCase):
                 patch.object(sys, "executable", str(exe)), patch.object(updates, "_root", return_value=self.root):
             running = updates.from_bundle()
         with running._running:
+            marker = exe.parent / ".DS_Store"
+            marker.write_bytes(b"added by another app")
+            repairing = updates.Updates(self.root, target, self.current, self.core)
+            self.feed({target: b"ELF"}, version="2026.12.28.3", app=repairing)
+            self.assertEqual(repairing.status()["state"], "failed")
+            self.assertTrue(marker.is_file())
+            self.assertFalse(list(self.root.glob("damaged-*")))
+            marker.unlink()
             for revision in (4, 5):
                 app = updates.Updates(self.root, target, f"2026.12.28.{revision - 1}", self.core)
                 self.feed({target: bytes([revision])}, version=f"2026.12.28.{revision}", app=app)
             self.assertEqual(exe.read_bytes(), b"ELF")
+
+    def test_two_running_readers_block_repair_until_both_exit(self):
+        digest = sha(b"MZ")
+        with payload.slot_lock(self.root, digest, shared=True):
+            with payload.slot_lock(self.root, digest, shared=True):
+                with self.assertRaises(OSError):
+                    payload.slot_lock(self.root, digest, shared=False)
+            with self.assertRaises(OSError):
+                payload.slot_lock(self.root, digest, shared=False)
+        with payload.slot_lock(self.root, digest, shared=False):
+            with self.assertRaises(OSError):
+                payload.slot_lock(self.root, digest, shared=True)
+
+    def test_concurrent_identical_payloads_reuse_the_first_valid_slot(self):
+        # Both instances have downloaded the ZIP before acquiring the publisher lock.
+        for core in (self.core, "d" * 64):
+            app = updates.Updates(self.root, self.target, self.current, core)
+            envelope = self.sign({"Studio": row("Studio", self.ui, core)})
+            asset = release.verify(envelope)["Studio"]
+            with updates._publisher(self.root):
+                self.assertEqual(app._publish(asset, envelope, self.ui), asset)
+            self.assertEqual(next(app._cached("Studio"))[0], asset)
+        self.assertFalse(list(self.root.glob("damaged-*")))
 
     def test_distinct_cores_keep_separate_studio_pointers(self):
         other = updates.Updates(self.root, self.target, self.current, "d" * 64)
