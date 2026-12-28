@@ -195,24 +195,24 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "d8985face0a75e4433c191e19a22608a376c2e42ddfca977b7456f804ce52e12",
-        "b2763b5ab0cfb79de87467a8482c2a84f118e55137c9e4672cc38a266ca0fdd0",
+        "ea2f1439894ede2ce766b793c6cf86e8e5a091a45ede1b3dc72e326a28e25f00",
+        "c390db061cad5d5b2b472f0681bfe066ed8254b90fec822d9d0a7560b35fcb17",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "cbf51c8dd9389190f02218cce465b7d233f4cb65aab92785bc92c8cc0fd43aa0",
-        "77492b95c4375205ffe9a5b2ba89f01fbc891b0e22e97b55bf879484ab0795de",
+        "996723c37f2819ceae0207f6f2e9e9bf6dbb002ff1f12a356170da747047b793",
+        "bfc924fd7c212300847e48a5526029c2b4ce14bee7daadbce3f5c6c478b701c8",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "ad02866805cdaedb406a4bd9916e490454201e5c4f281ff541832f6d8428e644",
-        "f07b821253b204a8da8f801522d38103c8e6ab54a7fe7e6b3ebd6af0c98d5dab",
+        "62d4dbc5e6b699c7dd88a6a902ed74a673a8796c2d4fb92dc6fdba9165d747a5",
+        "84965c295a96fc09c96cbd39ba0280f027146de1738cc435d685b57ccf97da25",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "bf1f2647d3c230bcdc610b118a2d41728335d8c9481d071d1211428acdf0d9c9",
-        "b559d8cbb4054e477bc7e999a1f9bc2a6160abe30b6f23de0d6dc44064ff630d",
+        "f0eb041104e3cd0f4f19b8d333bbc756562459eb00b18f06f69c505c1fb0bcf7",
+        "f2d33f78c7ab6ed1b48f95bb6373df3d859134c486d0280cb8b11785575df43a",
     ),
 }
 

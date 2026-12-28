@@ -2266,7 +2266,8 @@ class BaseSimNode:
                         # X3 sends B1 TTL, BC FF, then the addressed
                         # measurement. FF disables only the M fallback.
                         self.rx_manual_pending = None
-                        if not (self.mode == "TTL" and self.rx_window.open):
+                        if not (self.mode == "TTL" and self.rx_window.open
+                                and self.rx_window.owner[0] == shooting._owner(frame)):
                             self.mode = "OFF"
                             self.rx_echo = None
                         effect, reason = "power_sync", "手动功率关闭"

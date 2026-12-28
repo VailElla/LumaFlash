@@ -150,6 +150,35 @@ class Handoff(unittest.TestCase):
                     self.deliver(lamps, self.off_b, 0, (50, "OFF"))
                     self.deliver(lamps, frames, high, ("TTL", "TTL"))
 
+    def test_early_ttl_agrees_with_studio(self):
+        from verify_settings import node, protocol
+
+        for did in sorted(shoot_x3.SITES):
+            image = _image(did)
+            for linear, high in product((0, 1), repeat=2):
+                with self.subTest(device=did, linear=linear, high=high):
+                    radio = touch.setup(did, image, linear, ("TTL", "OFF"))
+                    frame = touch.camera_frame(radio, high, "TTL", "OFF")
+                    radio.feed(early_frame(did))
+                    early = tuple(radio.raw)
+                    main = packets(touch.replay(radio, frame, "late")["frames"])
+                    lamps = tuple(receivers(self.image))
+                    self.deliver(lamps, self.off_a, 0, ("OFF", 50))
+                    self.deliver(lamps, early + main, high, ("TTL", "OFF"))
+                    for group in "AB":
+                        model = node("ad200proii_mask", group=group, mode="M")
+                        for owner, frames in (("previous", self.off_a), (did, early + main)):
+                            for i, packet in enumerate(frames):
+                                raw = packet.hex()
+                                model.on_rf_receive(dict(
+                                    payload_hex=raw, seq=i, pktlen=len(packet), tx_label=owner,
+                                    now_ms=10, sync_hex="", decoded=protocol.decode_frame(raw)))
+                        self.assertEqual(model.mode, "TTL" if group == "A" else "OFF")
+                        self.assertEqual(model.flash_count, 1)
+                        if group == "A":
+                            value = choose_measurement(main[:first_edge(main)], address=10, standard_only=False)
+                            self.assertEqual(model.last_measurement["value"], value[1])
+
     def test_c_mount_profile_and_optional_builds(self):
         for did in ("xproc", "xpro2c", "x2tc", "x2tc_v1", "x2tc_z01"):
             for options in ({"usb_trigger": True}, {"native_ttl": False, "anti_replay": False}):
@@ -219,6 +248,22 @@ class Handoff(unittest.TestCase):
 
 
 class Snapshot(unittest.TestCase):
+    def test_c_meter_slots_follow_visible_bank(self):
+        for did in ("xproc", "xpro2c", "x2tc", "x2tc_v1", "x2tc_z01"):
+            image = keys.image(did)
+            widths = (3, 6, 16) if did.startswith("x2t") else (5, 16)
+            for width, linear, high in product(widths, (0, 1), (0, 1)):
+                with self.subTest(device=did, width=width, linear=linear, high=high):
+                    shot = keys.Shot(did, image, linear)
+                    shot.visible = width
+                    shot.u.mem_write(shot.cfg - 64 + 10, bytes([0, 0, 0, 0, 0, 1]))
+                    frames = packets(shot.prepare(high, phase="late"))
+                    groups = list(range(10, 10 + min(width, 5)))
+                    self.assertEqual([p[1] for p in frames if p[2:] == b"\xb1\0"], groups)
+                    for key in (0xB9, 0xE5):
+                        actual = [p[1] for p in frames if len(p) == 4 and p[2] == key]
+                        self.assertEqual(actual, groups if linear or key == 0xB9 else [])
+
     def test_cancel_keeps_queued_one_edit(self):
         from verify_x3_updates import change, enable, row
 

@@ -374,6 +374,7 @@ class MeasurementWindow:
         self.high = False
         self.started = None
         self.prefix = None
+        self.early_ttl = False
 
     def feed(
         self, frame, *, address, standard_only, allowed="ABCDE", owner=None, now_ms=None
@@ -399,6 +400,15 @@ class MeasurementWindow:
         )
         if not 0xE0 <= key <= 0xE5:
             self.prefix = None
+        # X3 can refresh the group table *before* B3. After the B4 08
+        # header and camera profile, a directed B1 TTL + BC FF
+        # disables the manual fallback only. An isolated FF still mutes.
+        if dst == 80 and key == 0xB4 and value == 8:
+            self.prefix = ((owner, address), key, tick(now_ms))
+            return
+        if dst == 80 and key == 0xC0 and tag == 0xB4 and value in (1, 3, 4, 5, 7):
+            self.prefix = ((owner, address), "X3 profile", first)
+            return
         if dst == 80 and key == 0xC0 and value == 2:
             self.prefix = ((owner, address), key, tick(now_ms))
             return
@@ -424,10 +434,18 @@ class MeasurementWindow:
                 self.invalid = True
             return
         if key == 0xB1 and value in (0, 1, 2):
-            if not self.open or self.owner != (owner, address):
+            if not self.open or self.early_ttl or self.owner != (owner, address):
                 self.clear()
                 if dst == address and tag == 0xC0 and value == 0:
                     self.prefix = ((owner, address), key, first)
+                elif dst == address and tag == "X3 profile" and value == 0:
+                    self.prefix = ((owner, address), "early TTL", first)
+            return
+        if (dst == address and key == 0xBC and value == OFF and tag == "early TTL"
+                and ((tick(now_ms) - first) & 0xFFFFFFFF) < MAX_PREPARATION_MS):
+            self.open = self.early_ttl = True
+            self.owner = (owner, address)
+            self.started = first
             return
         if self.owner is not None and self.owner != (owner, address):
             return
@@ -437,6 +455,8 @@ class MeasurementWindow:
             if value == 8:
                 return
             if value == 2:
+                if self.early_ttl:
+                    return  # the preselection alone cannot arm a shutter
                 # Older M/Multi packets can close their bank without B3.
                 if not (self.open or self.complete or self.sample):
                     return

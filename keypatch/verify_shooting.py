@@ -545,6 +545,42 @@ class Shooting(unittest.TestCase):
             send("a90abc30")
             self.assertEqual(send("d519"), "flash")
 
+    def test_early_ttl_requires_same_controller_and_group(self):
+        from studio.sim import protocol
+
+        for event in ("valid", "header", "profile", "owner", "station", "late", "cancel", "group"):
+            with self.subTest(event=event):
+                lamp = node("ad200proii_mask", mode="M", group="A")
+
+                def send(raw, now=0xFFFFFFF0, owner="one", station=0):
+                    frame = dict(payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label=owner,
+                                 ar_tx_id=station, now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw))
+                    return lamp.on_rf_receive(frame)["effect"]
+
+                if event != "header":
+                    send("a950b408")
+                if event != "profile":
+                    send("a950c003")
+                send("a90bb100" if event == "group" else "a90ab100")
+                if event == "cancel":
+                    send("a950b400")
+                send("a90abcff", 234 if event == "late" else 233,
+                     "two" if event == "owner" else "one", int(event == "station"))
+                self.assertEqual(lamp.mode, "TTL" if event == "valid" else "OFF")
+                # No valid main preparation yet, even with an orphan B4.
+                send("a950b402", 233)
+                self.assertEqual(send("d519", 233), "none")
+                for raw in ("a950b300", "a90ae598", "a950b402"):
+                    send(raw, 234)
+                self.assertEqual(send("d519", 234), "flash" if event == "valid" else "none")
+                self.assertEqual(send("d519", 234), "none")
+                # An unrelated controller's real OFF must not be swallowed
+                # inside this controller's open TTL bracket.
+                send("a950b300", 250)
+                send("a90ab100", 250)
+                send("a90abcff", 250, owner="other")
+                self.assertEqual(lamp.mode, "OFF")
+
     def test_n_preamble(self):
         from exposure import MeasurementWindow
 
