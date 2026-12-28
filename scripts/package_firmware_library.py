@@ -66,13 +66,14 @@ def reviewed(path):
         raise ValueError("Unexpected firmware package name")
     commit = doc["commit"]
     git("merge-base", "--is-ancestor", commit, "HEAD")
-    if record(doc) != json.loads(git("show", commit + ":scripts/firmware/release.json")):
+    published = json.loads(git("show", commit + ":scripts/firmware/release.json"))
+    if record(doc) != published:
         raise ValueError("Image hashes or pairing plans differ from the reviewed release")
-    verify_published_tree(bundle.archive, doc)
+    verify_published_tree(bundle.archive, doc, published["targets"].keys())
     return bundle, spec
 
 
-def verify_published_tree(archive, doc):
+def verify_published_tree(archive, doc, published_ids):
     """Match every member against both the publication tag and the Studio registry."""
     version = doc["version"]
     app_release.version_key(version)
@@ -83,9 +84,10 @@ def verify_published_tree(archive, doc):
     if (sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS")
             or sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"})):
         raise ValueError("Firmware package differs from the published tag or contains extra members")
-    # This checks all 130 image paths, fields, protocol, model, input, pairing probes,
-    # editions and info.json records without extracting archive-controlled filenames.
-    verify_catalog(doc, zipfile.Path(archive), files)
+    # Still check every historical board, image, pairing plan and metadata file
+    # against the current registry without extracting archive-controlled names.
+    readme = git("show", f"refs/tags/fw-{version}:README.md")
+    verify_catalog(doc, zipfile.Path(archive), files, published=(published_ids, readme))
 
 
 def prepare(path, *, print_pin=False):
