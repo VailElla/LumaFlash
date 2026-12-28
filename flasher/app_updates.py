@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from . import app_payload as payload
@@ -104,6 +105,7 @@ class Updates:
         self.files = None
         self._ready = None
         self._state = "idle"
+        self._retry_at = 0
         self._lock = threading.Lock()
 
     def _cached(self, kind, *, newer=True, only_previous=False):
@@ -141,13 +143,14 @@ class Updates:
         with self._lock:
             return {
                 "enabled": True, "current": self.current, "state": self._state,
+                "retrySeconds": max(0, self._retry_at - int(time.time())),
                 "version": self._ready.version if self._ready else "",
                 "hot": bool(self._ready and self._ready.target == "Studio"),
             }
 
     def check(self):
         with self._lock:
-            if self._state in ("checking", "downloading"):
+            if self._state in ("checking", "downloading") or self._retry_at > time.time():
                 return
             self._state = "checking"
         threading.Thread(target=self._run, name="app-update", daemon=True).start()
@@ -158,11 +161,12 @@ class Updates:
             with self._lock:
                 self._ready = ready or self._ready
                 self._state = "ready" if self._ready else "current"
-        except Exception:
+        except Exception as exc:
             # No external URL, local path or server error text reaches the UI.
             with self._lock:
                 self._ready = None
-                self._state = "failed"
+                self._retry_at = release.retry_at(exc, int(time.time()))
+                self._state = "limited" if self._retry_at else "failed"
 
     def _download(self):
         index = release.get(release.INDEX, 2 * release.MIB)

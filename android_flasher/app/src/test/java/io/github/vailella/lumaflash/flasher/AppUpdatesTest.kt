@@ -129,4 +129,12 @@ class AppUpdatesTest {
             assertTrue(runCatching { trustedAppUri(URI(bad)) }.isFailure)
         }
     }
+
+    @Test fun publicQuotaHonorsResetAndRetryAfter() {
+        assertEquals(0L, appRetryAt(403, null, null, null, 100))
+        assertEquals(0L, appRetryAt(404, "0", "200", "300", 100))
+        assertEquals(201L, appRetryAt(403, "0", "200", "75", 100))
+        assertEquals(251L, appRetryAt(429, "0", "200", "150", 100))
+        assertEquals(161L, appRetryAt(429, null, null, null, 100))
+    }
 }

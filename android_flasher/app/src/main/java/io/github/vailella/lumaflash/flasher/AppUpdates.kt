@@ -16,6 +16,15 @@ private const val INDEX = "https://api.github.com/repos/VailElla/LumaFlash/relea
 private const val DOWNLOAD = "https://github.com/VailElla/LumaFlash/releases/download/apps-"
 private const val MANIFEST = "LumaFlash-updates.json"
 private const val APK_LIMIT = 64 * 1024 * 1024
+internal class AppQuota(val retryAt: Long) : Exception()
+
+internal fun appRetryAt(code: Int, remaining: String?, reset: String?, after: String?, now: Long): Long {
+    if (code != 429 && (code != 403 || (remaining != "0" && after.isNullOrBlank()))) return 0
+    val delay = after?.takeIf { it.length <= 8 }?.toLongOrNull() ?: 0
+    val epoch = reset?.takeIf { remaining == "0" && it.length <= 11 }?.toLongOrNull() ?: 0
+    return maxOf(now + 60, now + delay, epoch) + 1
+}
+
 private val appVersion = Regex("""(?:20)?[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[1-9][0-9]{0,5})?""")
 
 internal fun appVersionKey(value: String): Long {
@@ -42,7 +51,14 @@ private fun fetchApp(uri: URI, consume: (InputStream) -> Unit) {
             connection.connectTimeout = 8000
             connection.readTimeout = 15000
             connection.setRequestProperty("User-Agent", "LumaFlash-App-Updates/1")
-            when (connection.responseCode) {
+            val code = connection.responseCode
+            if (code == 403 || code == 429) {
+                val retryAt = appRetryAt(code, connection.getHeaderField("X-RateLimit-Remaining"),
+                    connection.getHeaderField("X-RateLimit-Reset"), connection.getHeaderField("Retry-After"),
+                    System.currentTimeMillis() / 1000)
+                if (retryAt > 0) throw AppQuota(retryAt)
+            }
+            when (code) {
                 200 -> {
                     connection.inputStream.use(consume)
                     return

@@ -50,6 +50,13 @@ internal class AppUpdateControl(
         AppUpdates(File(activity.cacheDir, "app-updates"), BuildConfig.VERSION_NAME, signer)
     }
     private var ready: AppUpdate? = null
+    private var retryAt = 0L
+    private var retried = false
+    private val retry = Runnable {
+        if (button.isEnabled && ready == null && !activity.isDestroyed && !activity.isFinishing) {
+            check(automatic = true)
+        }
+    }
 
     fun start() {
         button.setOnClickListener {
@@ -64,7 +71,10 @@ internal class AppUpdateControl(
         if (!BuildConfig.DEBUG) check(automatic = true)
     }
 
-    fun stop() = worker.shutdownNow()
+    fun stop() {
+        button.removeCallbacks(retry)
+        worker.shutdownNow()
+    }
 
     private fun message(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
 
@@ -90,11 +100,24 @@ internal class AppUpdateControl(
     }
 
     private fun check(automatic: Boolean) {
+        val quotaMessage = "GitHub 暂时限制了检查次数，请稍后再试。"
+        if (System.currentTimeMillis() / 1000 < retryAt) {
+            if (!automatic) message(quotaMessage)
+            return
+        }
         if (!automatic) button.text = "检查中…"
         run({ updates.prepare()?.also { validate(it) } }) { result ->
             ready = result.getOrNull()
             button.text = if (ready != null) "新版已就绪" else "应用更新"
-            if (!automatic && ready == null) {
+            val quota = result.exceptionOrNull() as? AppQuota
+            if (quota != null) {
+                retryAt = quota.retryAt
+                if (!retried) {
+                    retried = true
+                    button.postDelayed(retry, (retryAt * 1000 - System.currentTimeMillis()).coerceAtLeast(1))
+                }
+                if (!automatic) message(quotaMessage)
+            } else if (!automatic && ready == null) {
                 message(if (result.isFailure) "无法获取或验证新版，当前应用可继续使用。" else "当前没有适用的新版本。")
             }
         }

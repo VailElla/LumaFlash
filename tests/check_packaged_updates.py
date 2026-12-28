@@ -128,5 +128,18 @@ def run(tmp):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work:
-        run(Path(work))
+    work = Path(tempfile.mkdtemp())
+    try:
+        run(work)
+    finally:
+        # A Windows one-file bootloader can retain its image mapping briefly
+        # after taskkill reports the process tree terminated. Still require a
+        # clean workspace and propagate persistent locks or unrelated errors.
+        for attempt in range(51):
+            try:
+                shutil.rmtree(work)
+                break
+            except PermissionError:
+                if sys.platform != "win32" or attempt == 50:
+                    raise
+                time.sleep(.2)

@@ -120,6 +120,21 @@ class AppUpdates(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release.get(good, 3)
 
+    def test_quota_pause_honors_both_headers_and_does_not_retry_early(self):
+        error = urllib.error.HTTPError(release.INDEX, 403, "rate limit", {
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "200", "Retry-After": "75"}, None)
+        with patch.object(updates.time, "time", return_value=100), \
+                patch.object(release, "get", side_effect=error) as get:
+            self.app._run()
+            self.assertEqual(self.app.status()["state"], "limited")
+            self.assertEqual(self.app.status()["retrySeconds"], 101)
+            self.app.check()
+            self.assertEqual(get.call_count, 1)
+        self.assertEqual(release.retry_at(urllib.error.HTTPError(release.INDEX, 403, "", {}, None), 100), 0)
+        self.assertEqual(release.retry_at(urllib.error.HTTPError(release.INDEX, 429, "", {}, None), 100), 161)
+        self.assertEqual(release.retry_at(urllib.error.HTTPError(
+            release.INDEX, 429, "", {"Retry-After": "150"}, None), 100), 251)
+
     def test_signed_domain_key_tag_schema_and_size(self):
         assets = {self.target: row(self.target, b"MZ")}
         valid = self.sign(assets)

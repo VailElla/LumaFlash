@@ -91,11 +91,12 @@ def install(work):
     def adb(*args):
         return command("adb", "-s", "emulator-5554", *args, timeout=45)
 
-    if (adb("shell", "getprop", "ro.kernel.qemu") != "1"
+    if (adb("shell", "getprop", "ro.boot.qemu") != "1"
             or adb("emu", "avd", "name").splitlines()[0] != "lumaflash-test"
             or PACKAGE in adb("shell", "pm", "list", "packages", PACKAGE)):
         raise RuntimeError("Expected an empty lumaflash-test emulator")
     expected = json.loads((work / "expected.json").read_text())
+    adb("shell", "wm", "dismiss-keyguard")
     print(adb("install", work / "previous.apk"))
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
@@ -103,7 +104,12 @@ def install(work):
         until = time.monotonic() + 60
         visible = []
         while time.monotonic() < until:
-            xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+            ui = "/data/local/tmp/lumaflash-window.xml"
+            output = adb("shell", "uiautomator", "dump", ui)
+            if ui not in output:
+                time.sleep(.5)
+                continue
+            xml = adb("exec-out", "cat", ui)
             if "<hierarchy" not in xml or "</hierarchy>" not in xml:
                 time.sleep(.5)
                 continue

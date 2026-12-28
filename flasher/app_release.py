@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import json
 import re
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -124,6 +125,21 @@ def _trusted(url):
 class _Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return super().redirect_request(req, fp, code, msg, headers, _trusted(newurl))
+
+
+def retry_at(error, now):
+    """Use GitHub's anonymous quota window without requesting user credentials."""
+    if not isinstance(error, urllib.error.HTTPError) or error.code not in (403, 429):
+        return 0
+    headers = error.headers or {}
+    delay = headers.get("Retry-After", "")
+    reset = headers.get("X-RateLimit-Reset", "")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    if not (delay or exhausted or error.code == 429):
+        return 0
+    seconds = int(delay) if re.fullmatch("[0-9]{1,8}", delay) else 0
+    epoch = int(reset) if exhausted and re.fullmatch("[0-9]{1,11}", reset) else 0
+    return max(now + seconds, epoch, now + 60) + 1
 
 
 def get(url, limit):
