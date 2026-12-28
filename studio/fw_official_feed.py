@@ -71,7 +71,7 @@ def prepare(body):
 
     row = guide.target(body.get("id"))
     panel = body.get("panel", False)
-    key = body.get("pairingKey", "D798")
+    key = body.get("pairingKey", f"{pairing.PUBLIC:04X}")
     pairing.parse(key)
     if (type(panel) is not bool or (panel and not row["panel"]) or "data" in body or body.get("nativeTtl")):
         raise ValueError("请选择对应的完整增强固件。")

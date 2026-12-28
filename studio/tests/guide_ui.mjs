@@ -27,10 +27,15 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       operations.push({url,body});
       if(url==="/api/guide/prepare") {
         if(body.mode==="online" && !body.data) return respond({required:{revision:"first-revision",base_name:"stock.bin"}});
-        return respond({token:"fixture",name:"模拟样本",filename:"sample.bin",size:4096,digest:"a".repeat(64)});
+        return respond({token:"fixture",name:"模拟样本",filename:"sample.bin",size:4096,digest:"a".repeat(64),
+          pairingProfile:body.pairingProfile});
       }
       if(url==="/api/guide/connect") return respond({confirmation:"one-time",manual:true});
       throw Error("真实刷写未获授权。");
+    };
+    window.choosePairingProfile=value=>{
+      $("pairingPreset").value=value;
+      $("pairingPreset").dispatchEvent(new Event("change"));
     };
     window.chooseFixture=name=>{
       const transfer=new DataTransfer();
@@ -50,17 +55,23 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   await click("nativeTtl");
   await evalJs("chooseFixture('source.bin')");
   await idle();
+  check("完整固件的配对选择与本机制作冲突时不发请求",await evalJs(`
+    operations.length===0 && !state.file && $("message").textContent.includes("本机制作 / 更新包配置")`));
+  await evalJs("choosePairingProfile('local-package'); chooseFixture('source.bin')");
+  await idle();
   check("明确选择联动与双芯片选项后提交",await evalJs(`(() => {
     const request=operations.at(-1).body;
     return request.mode==="local" && request.panel && request.nativeTtl && !request.pairingKey &&
-      state.file?.digest === $("checkedDigest").textContent;
+      request.pairingProfile==="local-package" && state.file?.digest === $("checkedDigest").textContent;
   })()`));
   await click("connect");
   await idle();
   await click("review");
   check("手动匹配必须独立确认并显示完整摘要",await evalJs(`
     $("confirm").open && !$("agreement").checked && $("commit").disabled &&
-    $("confirmCopy").textContent.includes("亲自核对") && $("confirmDigest").textContent==="a".repeat(64)`));
+    $("confirmCopy").textContent.includes("亲自核对") && $("confirmDigest").textContent==="a".repeat(64) &&
+    $("confirmFirmware").textContent.includes("本机制作 / 更新包配置") &&
+    operations.at(-1).body.pairingProfile==="local-package"`));
   await click("agreement");
   check("到期关闭对话框并撤销设备确认",await evalJs(`(() => {
     if ($("commit").disabled) return false;
@@ -71,7 +82,12 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   await click("file");
   check("改选完整文件后撤销 TTL 和联动的制作选项",await evalJs(`
     $("ttlChoice").hidden && !$("nativeTtl").checked && !state.panel && !state.file && !state.connection`));
-  await evalJs("selectDevice(state.models.find(m=>m.id==='x2ts'))");
+  await evalJs("choosePairingProfile('file-as-is'); chooseFixture('already-built.bin')");
+  await idle();
+  check("导入按原样处理并在结果显示",await evalJs(`
+    operations.at(-1).body.mode==="file" && operations.at(-1).body.pairingProfile==="file-as-is" &&
+    $("fileStatus").textContent.includes("保留导入文件的配对配置")`));
+  await evalJs("choosePairingProfile('local-package'); selectDevice(state.models.find(m=>m.id==='x2ts'))");
   await click("make");
   await click("online");
   await idle();
@@ -81,14 +97,16 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   await idle();
   check("同一更新版本保留底包，避免误走整包下载",await evalJs(`(() => {
     const body=operations.at(-1).body;
-    return body.mode==="online" && !!body.data && !body.pairingKey && body.revision==="first-revision";
+    return body.mode==="online" && !!body.data && !body.pairingKey && body.revision==="first-revision" &&
+      body.pairingProfile==="local-package";
   })()`));
   await click("changeFile");
+  await evalJs("choosePairingProfile('full-default')");
   await click("auto");
   await idle();
   check("完整固件路径保留独立配对，检查过程从未写入",await evalJs(`
-    operations.at(-1).body.mode==="full" && operations.at(-1).body.pairingKey==="D798" &&
-    operations.every(row=>!row.url.endsWith("/flash"))`));
+    operations.at(-1).body.mode==="full" && operations.at(-1).body.pairingProfile==="full-default" &&
+    !operations.at(-1).body.pairingKey && operations.every(row=>!row.url.endsWith("/flash"))`));
 
   // Re-open as an isolated desktop window. Stub the lifecycle, updater and reload handoff.
   await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`(() => {
