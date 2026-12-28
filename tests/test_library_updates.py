@@ -204,6 +204,38 @@ class LibraryUpdates(unittest.TestCase):
             self.assertEqual(reboot.active.select(name, key="2867").raw_bytes,
                              future.select(name, key="2867").raw_bytes)
 
+    def test_old_desktop_cannot_displace_an_expanded_seeds_ready_or_active_update(self):
+        from studio import fw_official_feed, guide
+
+        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
+        future = bundle(self.root, "26.12.28.4", 5, targets=targets)
+        # Released desktops still write directly into libraries-v1, even after
+        # a new copy of the app has started. Simulate their late responses.
+        old = updates.Updates(self.cache / "libraries-v1", self.seed, self.fetch)
+
+        def reopen():
+            with patch.dict(sys.modules, guide=guide), patch.object(guide, "cache_dir", return_value=self.cache), \
+                    patch.object(lib, "embedded_path", return_value=self.root / lib.filename(installed.catalog.version)), \
+                    patch.object(lib, "Embedded", return_value=installed), patch.object(fw_official_feed, "_libraries", {}):
+                client = fw_official_feed.library()
+                client.fetch = self.fetch
+                return client
+
+        self.publish(installed, future)
+        reopen()._run()
+        self.publish(self.seed, self.next)
+        old._run()
+        old.activate(self.manager)
+        current = reopen()
+        self.assertEqual(current.status()["version"], future.catalog.version)
+        current.activate(self.manager)
+        del current
+        self.publish(self.next, self.last)
+        old._run()
+        old.activate(self.manager)
+        self.assertEqual(reopen().active.catalog.digest, future.catalog.digest)
+
     def test_signature_domain_version_engine_and_index(self):
         for key in ("draft", "prerelease"):
             self.assertIsNone(updates.latest(json.dumps([dict(self.index[0], **{key: True})]), "26.12.27"))
