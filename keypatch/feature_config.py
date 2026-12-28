@@ -267,7 +267,7 @@ def preview_profile(info: dict, current: dict, *, edits=None, profile=None, rese
             choices.pop("led_mgr", None)
         edits = choices
     result = edit_options(info, current, {} if edits is None else edits, reset=reset)
-    row = project(info, result["saved"])
+    row = presentation(project(info, result["saved"]))
     return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
             "summary": row["summary"], "lines": option_lines(row), "usage": row.get("usage", {}),
             "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
@@ -337,7 +337,17 @@ def panel_summary(row: dict) -> str:
         parts.append(control["label"] + state)
     radio = caps["radio"]
     if radio["mode_link_tx"]:
-        parts.append("主控模式联动（默认关）" + radio["mode_link_entry"])
+        # Display the current build's location and Chinese body caption without
+        # passing the raw device-route token to the Chinese build summary.
+        did = row["id"]
+        entry = radio["mode_link_entry"]
+        if did in catalog.X5:
+            entry = "本次构建：TTL 页第二行，中文机身显示「同步」"
+        elif did in catalog.X3:
+            entry = "无线配对页底部" if radio["touch_key"] else "分组设置"
+        elif did in catalog.IT30 | catalog.V100 | catalog.V480:
+            entry = "机身设置"
+        parts.append("主控模式联动（默认关）：" + entry)
     if radio["mode_link_rx"]:
         parts.append("无线接收时按频道和 ID 跟随模式")
     if radio["touch_switch"] == "disabled":
@@ -354,6 +364,30 @@ def panel_summary(row: dict) -> str:
         parts.append("KEY 菜单未编入")
     parts.extend(item["detail"] for item in radio["resources"] if item["use"] == "replaced")
     return " · ".join(parts)
+
+
+def _localize_properties(row: dict, keys, *, ttl_device: str = "") -> None:
+    for key in keys:
+        if isinstance(row.get(key), str):
+            row[key] = (catalog.localize_ttl_instructions(ttl_device, row[key]) if ttl_device
+                        else catalog.localize_radio_copy(row[key]))
+
+
+def presentation(row: dict) -> dict:
+    """Copy user-facing fields for a client; keep the raw build projection reusable."""
+    view = dict(row)
+    did = row["id"] if row["identity"]["matched"] else ""
+    _localize_properties(view, ("notes", "danger_warning", "summary"))
+    if isinstance(view.get("usage"), dict):
+        view["usage"] = dict(view["usage"])
+        for key in view["usage"]:
+            _localize_properties(view["usage"], (key,), ttl_device=did if key == "native_ttl" else "")
+    view["options"] = [dict(o) for o in row["options"]]
+    for option in view["options"]:
+        _localize_properties(option, ("label", "risk"))
+        _localize_properties(option, ("description", "desc", "help"),
+                             ttl_device=did if option["id"] == "native_ttl" else "")
+    return view
 
 
 def project(info: dict, current: dict | None = None) -> dict:

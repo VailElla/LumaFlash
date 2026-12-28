@@ -24,6 +24,38 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
     new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
+  for (const id of ["it32", "it32r", "it32_wz"]) {
+    await evalJs(`void Bench.workshop.showDevice(Bench.row(${JSON.stringify(id)}))`);
+    await waitFor("打开当前构建的联动说明", 'Bench.$("sheet").open');
+    const labels = await evalJs(`[
+      Bench.$("sheetBody").textContent.includes("本次构建：TTL 页第二行，中文机身显示「同步」"),
+      !Bench.$("sheetBody").textContent.includes("TX Link"),
+      Bench.row(${JSON.stringify(id)}).capabilities.radio.mode_link_entry === "TTL 页 / TX Link"]`);
+    check("构建详情使用中文联动提示：" + id, labels.every(Boolean), JSON.stringify(labels));
+    await click("#dismiss");
+    await waitFor("关闭并清理当前详情", '!Bench.$("sheet").open && Bench.$("sheet").onclose === null');
+  }
+  for (const [id, label, raw] of [
+    ["x2tc", "C.Fn → TTL TX（机身字样）", "C.Fn / TTL TX"],
+    ["xpro2c", "KEY → TTL TX（机身字样）", "按 MENU，在 C.Fn 中转过 KEY → TTL TX"],
+  ]) {
+    await evalJs(`void Bench.workshop.showDevice(Bench.row(${JSON.stringify(id)}))`);
+    await waitFor("打开机身操作说明", 'Bench.$("sheet").open');
+    const labels = await evalJs(`(() => {
+      const fold = [...Bench.$("sheetBody").querySelectorAll("details")]
+        .find(d => d.querySelector("summary")?.textContent === "机内操作与保存方式");
+      fold.querySelector("summary").click();
+      const tip = [...fold.querySelectorAll("dd")].find(d=>d.textContent.includes(${JSON.stringify(label)}));
+      return [
+        fold.open && tip && tip.getClientRects().length > 0,
+        Bench.row(${JSON.stringify(id)}).options.find(o=>o.id==="native_ttl").label === "TTL 发射",
+        Bench.row(${JSON.stringify(id)}).capabilities.radio.preference_path === ${JSON.stringify(raw)},
+      ];
+    })()`);
+    check("机身操作说明使用实际按键字样：" + id, labels.every(Boolean), JSON.stringify(labels));
+    await click("#dismiss");
+    await waitFor("关闭并清理当前详情", '!Bench.$("sheet").open && Bench.$("sheet").onclose === null');
+  }
   // Intercept all live endpoints before entering any tool. Only the synthetic dry-run job reaches the server.
   await evalJs(`(() => {
     const fetchLocal=window.fetch;

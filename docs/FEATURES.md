@@ -18,8 +18,8 @@
 | V480、V1 mid N/S/F、V1、V1 Pro、V860 III | 需开启“TTL 发射” | 内置 |
 | [TT350、V350（11 个目标）](../devices/tt350s/controls/README.md) | 开启“TTL 收发”后，在 C.Fn → tL 选 St（初值）/ L1 | 同一构建项下，在 C.Fn → rL 选 A0（初值）/ St |
 | iT30 Pro | 编入「TTL 发射」后在 MENU 切换，不依赖 Gr | MENU 内置，不依赖 Gr |
-| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在 C.Fn 的 TTL 发射项（机身英文 `TTL TX`）选 STD（初值）/ LIN | 不提供 |
-| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 KEY 找到 TTL 发射项（机身英文 `TTL TX`），按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
+| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在机身 `C.Fn → TTL TX`（TTL 发射）选 STD（初值）/ LIN | 不提供 |
+| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 `KEY → TTL TX`（TTL 发射），按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
 | X3 | 需开启“TTL 发射”，X3 C 对应 `canon_ttl` | 不提供 |
 | X3 Pro | 启用「TTL 发射」后，增强触屏版使用原设置页，简洁界面在 STEP 页点按 TTL；S 版 ID=99 兼容构建默认也编入，在 STEP 页切换 | 不提供 |
 | X1T | 内置 | 不提供 |
