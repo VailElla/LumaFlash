@@ -195,6 +195,12 @@ class Release(unittest.TestCase):
             self.assertEqual(u.r.length, 4)
             self.assertEqual(u.r.state()[2], 0)
             u.r.so_busy = False
+            if cmd == "a950b400":
+                # With just A9 in the FIFO even a cancel is
+                # indistinguishable from a change of camera scale.
+                u.feed("a950b301", "a90ab955", "a950b402")
+                rejected(u)
+                u.feed(f"a950c0{profile:02x}")
             u.feed("a950b301", "a90ab955", "a950b402")
             self.assertEqual(release(u), "HSS")
 
@@ -239,6 +245,60 @@ class Release(unittest.TestCase):
                 advance(unit.r, 30000)
                 self.assertEqual(release(unit), "REG")
 
+    def test_first_packet_during_fast_wait_is_not_a_new_header(self):
+        image = _image("ad200proii_mask")
+        for profile, delay, settings in product(
+            (2, 4, 5, 7), (0, 99, 100), (
+                ("a90ab100", "a90ab944"), ("a90ab100", "a90ae598"), ("a90ab101", "a90abc30"),
+            ),
+        ):
+            with self.subTest(profile=profile, delay=delay, settings=settings):
+                unit = receiver(image, 1, profile)
+                unit.feed("a90ab100", "a90ab934", "a950b402")
+                radio_ticks(unit.r, delay)
+                unit.feed("a950b300")
+                # At one byte the receiver saw A9 only. Later parameters
+                # cannot recover the missing sync value from that byte.
+                self.assertEqual(unit.r.reads[-1], 1 if delay < 100 else 4)
+                unit.feed("a950c003", *settings, "a950b402")
+                if delay < 100:
+                    rejected(unit)
+                    unit.feed("a950b300", "a950c003", *settings, "a950b402")
+                self.assertEqual(release(unit), "REG")
+                self.assertFalse(unit.r.enabled)
+
+    def test_truncated_profile_cannot_reuse_the_previous_scale(self):
+        image = _image("ad200proii_mask")
+        for profile, standard, linear, high in product((2, 4, 5, 7), (0, 1), (0, 1), (0, 1)):
+            with self.subTest(profile=profile, standard=standard, linear=linear, high=high):
+                unit = receiver(image, 1, profile, standard=standard)
+                unit.feed("a90ab100", "a90ab944", "a950b402", "a950c003")
+                self.assertEqual(unit.r.reads[-1], 1)
+                frames = ["a90ab100", "a90ab966"]
+                if linear:
+                    frames.append("a90ae598")
+                    if high:
+                        frames.append("a950c001")
+                frames.append("a950b402")
+                unit.feed(f"a950b30{high}", *frames)
+                result = "HSS" if high else "REG"
+                if linear and not standard:
+                    self.assertEqual(unit.r.state()[4], 0x98)
+                    self.assertEqual(release(unit), result)
+                else:
+                    rejected(unit)
+                # An intact profile and a fresh round always recover.
+                h._put(unit.u, 0x20000048, 1)
+                widths = len(unit.r.widths)
+                compares = len(unit.r.compares)
+                unit.feed("a950c003", f"a950b30{high}", "a90ab100", "a90ab966", "a950b402")
+                self.assertEqual(release(unit), result)
+                clean = receiver(image, high, 3, standard=standard)
+                clean.feed("a90ab100", "a90ab966", "a950b402")
+                self.assertEqual(release(clean), result)
+                self.assertEqual(unit.r.widths[widths:], clean.r.widths)
+                self.assertEqual(unit.r.compares[compares:], clean.r.compares)
+
     def test_early_bank_cannot_finish_a_previous_exposure(self):
         image = _image("ad200proii_mask")
         for armed, linear, next_bank in product((False, True), (0, 1), (
@@ -253,6 +313,53 @@ class Release(unittest.TestCase):
                     unit.feed("a950b402")
                 unit.feed(*next_bank, "a950b402")
                 rejected(unit)
+                unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
+                self.assertEqual(unit.r.state()[4], 0x66)
+                self.assertEqual(release(unit), "REG")
+
+    def test_late_off_revokes_only_the_addressed_sample(self):
+        image = _image("ad200proii_mask")
+        for high, sample, event in product(
+            (0, 1), (("a90ab944",), ("a90ae598",), ("a90ab944", "a90ae598")),
+            ("fallback", "off", "armed off", "other", "new ttl", "new m"),
+        ):
+            with self.subTest(high=high, sample=sample, event=event):
+                unit = receiver(image, high, profile=3)
+                unit.feed("a90ab100", "a90abcff", *sample)
+                if event == "off":
+                    unit.feed("a90abcff")
+                unit.feed("a950b402")
+                if event in ("armed off", "other", "new ttl", "new m"):
+                    unit.feed({"armed off": "a90abcff", "other": "a90bbcff",
+                               "new ttl": "a90ab100", "new m": "a90ab101"}[event])
+                if event in ("fallback", "other"):
+                    self.assertEqual(release(unit), "HSS" if high else "REG")
+                else:
+                    rejected(unit)
+                    unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
+                    self.assertEqual(release(unit), "REG")
+
+    def test_new_profile_cannot_reinterpret_a_pending_sample(self):
+        image = _image("ad200proii_mask")
+        for prior, profile, armed in product(
+            (("a90ab944",), ("a90ae598",), ("a90ab944", "a90ae598"), ("a90ae598", "a90ab944")),
+            range(1, 8), (0, 1)
+        ):
+            with self.subTest(prior=prior, profile=profile, armed=armed):
+                unit = receiver(image, 1, profile=3)
+                unit.feed("a90ab100", *prior)
+                if armed:
+                    unit.feed("a950b402")
+                unit.feed(f"a950c0{profile:02x}")
+                if not armed:
+                    unit.feed("a950b402")
+                if profile == 1 and "a90ae598" in prior and not armed:
+                    # The Direct EV high-speed tail intentionally
+                    # selects the full packet without changing energy.
+                    self.assertEqual(release(unit), "HSS")
+                else:
+                    rejected(unit)
+                h._put(unit.u, 0x20000048, 1)
                 unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
                 self.assertEqual(unit.r.state()[4], 0x66)
                 self.assertEqual(release(unit), "REG")

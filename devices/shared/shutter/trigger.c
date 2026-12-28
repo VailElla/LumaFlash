@@ -15,9 +15,7 @@ struct release {
     uint8_t phase, marker, ch, id, protocol, sync, fast, shoot;
     uint32_t time;
     uint8_t multi, metering, waiting;
-    /* Legacy metering and a digital main are mutually exclusive. */
-    union { uint32_t meter_time, groups; };
-    uint32_t edge_time;
+    uint32_t meter_time, edge_time;
 };
 #define R ((volatile struct release *)K_STATE)
 _Static_assert(sizeof(*R) <= 24, "trigger overflow");
@@ -49,27 +47,40 @@ static void unlock(unsigned prior) {
     __asm__ volatile("msr primask,%0" :: "r"(prior) : "memory");
 }
 
-/* A delayed edge belongs to the group table used to prepare it. The
- * radio, input and protocol are checked separately. Ignore unrelated
- * display and modelling-lamp changes while waiting for the camera. */
-static SHOE uint32_t group_settings(void) {
+/* The Pro panel leaves 72 bytes after the dispatcher and before scenes.
+ * Compact uses the page after the LED sequencer. Every used word is
+ * written before arming, regardless of the previous shot or boot state. */
+#define TABLE (K_PRO ? K_STATE + 24u : 0x2005ff00u)
+#define ROWS (K_PRO ? 16u : 10u)
+_Static_assert(TABLE + 4 * (1 + ROWS) <= (K_PRO ? 0x20183200u : 0x20060000u), "group table overflow");
+
+/* A delayed edge belongs to the exact group table used to prepare it.
+ * A preset can change several powers at once. Compare each effective
+ * setting separately, ignoring display and modelling-lamp changes. */
+static SHOE int group_settings(unsigned save) {
+    volatile uint32_t *saved = (volatile uint32_t *)TABLE;
     unsigned flags = B(K_FLAGS);
+    unsigned context = K_PRO ? B(K_CONFIG + 11) : K_N ? B(0x200000ab) : 0;
     if (flags & 128) {
         unsigned base = K_FLAGS + (K_PRO ? 1 : 0x31);
-        return flags | B(base) << 8 | B(base + 1) << 16 | (uint32_t)B(base + 2) << 24;
+        context = flags | B(base) << 8 | B(base + 1) << 16 | (uint32_t)B(base + 2) << 24;
     }
-    uint32_t value = K_PRO ? B(K_CONFIG + 11) : K_N ? B(0x200000ab) : 0;
-    for (unsigned i = 0; i < (K_PRO ? 16u : 10u); ++i) {
+    if (save) saved[0] = context;
+    else if (saved[0] != context) return 0;
+    if (flags & 128) return 1;
+    for (unsigned i = 0; i < ROWS; ++i) {
+        if (!K_PRO && i == 6) continue;  /* compact has no group 0 */
         unsigned row = K_GROUPS + i * (K_PRO ? 10 : 6);
         unsigned mode = B(row), active = B(row + 3) & 0xc0;
         uint32_t setting = active;
         if (active == 0xc0) {
             setting |= mode << 8 | B(row + (mode == 1 ? 2 : 1)) << 16;
-            if (K_PRO && B(K_CONFIG + 11) == 1) setting |= (uint32_t)B(row + 9) << 24;
+            if (K_PRO && context == 1) setting |= (uint32_t)B(row + 9) << 24;
         }
-        value = value * 16777619u ^ setting;
+        if (save) saved[i + 1] = setting;
+        else if (saved[i + 1] != setting) return 0;
     }
-    return value;
+    return 1;
 }
 
 static int eligible(void) {
@@ -89,7 +100,7 @@ static void discard(void) {
 }
 static void dispatch(void) {
     if (eligible() && !B(K_CONTROL) && R->sync == B(K_SYNC) &&
-        (!R->fast || B(K_PRELOAD)) && group_settings() == R->groups) original_fire();
+        (!R->fast || B(K_PRELOAD)) && group_settings(0)) original_fire();
     else discard();
 }
 
@@ -251,7 +262,7 @@ void shot_receive(unsigned data) {
             R->protocol = B(K_PROTOCOL);
             R->shoot = B(K_SHOOT);
             R->multi = x3_multi(B(K_FLAGS));
-            R->groups = group_settings();
+            group_settings(1);
             R->time = W(K_CLOCK);
             unlock(prior);
             discard();

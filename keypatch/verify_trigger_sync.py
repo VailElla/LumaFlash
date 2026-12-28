@@ -257,6 +257,33 @@ def guards(did, image, *, protocols=(0, 1)):
 
 
 class TriggerSync(unittest.TestCase):
+    def test_preset_replaces_several_active_rows(self):
+        from families import shoot_x3
+
+        # These two valid power banks gave the same 32-bit summary.
+        # Check the actual edge as well as the immediately following
+        # shot so a rejected preset change cannot block the new bank.
+        for did in h.MODELS:
+            image = _image(did)
+            for linear, high, phase in product((0, 1), (0, 1), ("first", "late")):
+                with self.subTest(device=did, linear=linear, high=high, phase=phase):
+                    r = setup(did, image, linear, ("M", "M", "M"))
+                    base = shoot_x3._config(r.s)[3]
+                    stride = 10 if r.tx else 6
+                    if r.tx:
+                        h._put(r.u, r.tx.native.g_sys_cfg + 11, 0)
+                    if did == "x3n":
+                        h._put(r.u, 0x200000AB, 0)
+
+                    def levels(cam, values=(1, 5, 0), start=base, step=stride):
+                        for i, power in enumerate(values):
+                            h._put(cam.u, start + step * i + 1, power)
+
+                    levels(r, (0, 77, 97))
+                    frame = camera_frame(r, high, "M", "M")
+                    self.assertFalse(replay(r, frame, phase, change=levels)["dispatch"])
+                    self.assertEqual(len(replay(r, frame, "late")["dispatch"]), 1)
+
     def test_table_edits_while_an_edge_is_pending(self):
         from families import shoot_x3
 
@@ -278,6 +305,7 @@ class TriggerSync(unittest.TestCase):
                     with self.subTest(device=did, linear=linear, high=high, phase=phase, field=name):
                         saved = h._byte(r.u, address)
                         self.assertNotEqual(saved, value)
+
                         def edit(cam, field=address, next_value=value):
                             h._put(cam.u, field, next_value)
 
