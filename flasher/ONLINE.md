@@ -1,11 +1,11 @@
 # 桌面刷写与手动选版
 
-[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [查看使用步骤](../docs/USAGE.zh-CN.md)
+[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5) · [查看使用步骤](../docs/USAGE.zh-CN.md)
 
 第一次使用请先看[下载安装和完整步骤](../docs/USAGE.zh-CN.md)。下面三步可以在不接 USB 的情况下完成。
 
 1. 打开 **刷写固件**，按机身标记选型号、卡口和板型。即使使用 **自动优选**，仍要对照实物。
-2. 选好[配对 KEY](../docs/USAGE.zh-CN.md#key)（默认 `D798`），点 **获取并校验**。带有[离线固件库](../docs/OFFLINE_LIBRARY.md)的版本会在 **使用离线固件** 下直接读取本机文件。其他版本显示 **获取完整固件** 或 **下载完整固件**，需要联网下载。如果已有文件，先看[本机导入和制作](../docs/USAGE.zh-CN.md#files)。
+2. 选好[配对 KEY](../docs/USAGE.zh-CN.md#key)（默认 `D798`），点 **获取并校验**。正式版内置 [26.12.28.1 离线固件库](../docs/OFFLINE_LIBRARY.md)，在 **使用离线固件** 下直接读取本机文件。未内置库的版本显示 **获取完整固件** 或 **下载完整固件**，需要联网下载。如果已有文件，先看[本机导入和制作](../docs/USAGE.zh-CN.md#files)。
 3. 等到 **文件校验通过**，点 **模拟刷写**。这只检查文件和操作步骤。准备好回退文件、核对实物后，再按[真机步骤](../docs/USAGE.zh-CN.md#connect)连接。
 
 X3 Pro N 的普通版和联动版都包含热靴改动。下载和演练不会改动设备，只有实际刷入这些固件才会改写热靴固件。要保留热靴，选择本机制作并关闭双芯片 TTL。

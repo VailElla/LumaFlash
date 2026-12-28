@@ -9,13 +9,13 @@
 
 ## 1. 下載與安裝
 
-只需下載一個應用程式。請在[發行頁](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4)展開 **Assets**，將下載檔案的 SHA-256（檔案指紋）與 `SHA256SUMS` 裡的同名項目比對。不一致就不要開啟。
+只需下載一個應用程式。請在[發行頁](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)展開 **Assets**，將下載檔案的 SHA-256（檔案指紋）與 `SHA256SUMS` 裡的同名項目比對。不一致就不要開啟。
 
-- [Mac（Apple 晶片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg)　打開 DMG，把 LumaFlash 拖進「應用程式」，從那裡開啟。此版本只在本機簽署，未經 Apple 公證。
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe)　儲存並執行 EXE。此檔案沒有發行者簽章。系統攔截時，請先確認來源與安裝權限。
-- [Android 8.0 以上](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk)　點選已簽署的 APK，依系統提示安裝。連接實機需要支援 USB OTG 的手機和可傳輸資料的線材。
+- [Mac（Apple 晶片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg)　打開 DMG，把 LumaFlash 拖進「應用程式」，從那裡開啟。此版本只在本機簽署，未經 Apple 公證。
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe)　儲存並執行 EXE。此檔案沒有發行者簽章。系統攔截時，請先確認來源與安裝權限。
+- [Android 8.0 以上](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk)　點選已簽署的 APK，依系統提示安裝。連接實機需要支援 USB OTG 的手機和可傳輸資料的線材。
 
-首次升級到 2026.12.28.4 請手動安裝。之後可在 **应用更新** 檢查新版。等器材操作結束後，再重新開啟電腦版或確認 Android 安裝。
+已安裝的版本若有 **应用更新**，可在這裡檢查新版。沒有這個入口時，請手動安裝 2026.12.28.5。等器材操作結束後，再重新開啟電腦版或確認 Android 安裝。
 
 ## 2. 不接器材，練習引閃
 
@@ -31,15 +31,15 @@
 韌體是器材內部執行的程式。刷錯版本可能無法開機。請先閱讀[風險說明](../../DISCLAIMER.md)，保存對應的原廠韌體與復原方法。
 
 1. 核對機身、電池槽上的完整型號、相機接環代號與電路板版本。AD200 Pro 要看有沒有 Version A 貼紙，X2T 要看接環和 Z01、Z02 等標記。別只看檔名或自動建議。
-2. KEY 是啟用配對時主控和接收端共用的四碼。整套都用線上完整韌體，可保留公開的 `D798`。加入現有器材時沿用原值，限 0–9 和 A–F 共四碼。自訂值只在本機套用於支援配對的線上或離線韌體庫完整韌體。頻道和無線 ID 另行設定。
+2. KEY 是啟用配對時主控和接收端共用的四碼。整套都用內建韌體庫，可保留公開的 `D798`。加入現有器材時沿用原值，限 0–9 和 A–F 共四碼。自訂值只在本機套用於支援配對的線上或內建完整韌體。頻道和無線 ID 另行設定。
 3. **X3 Pro N** 的普通版與 [LumaSync 聯動試用版](../X3PRO-LUMASYNC.md)都包含熱靴變更。下載和演練不會改動器材，只有實際寫入其中一版，才會改寫熱靴（連接相機的部分）的韌體。要保留熱靴韌體，請在電腦選 **制作增强固件 → 本机制作**，提供支援的 V1.14，保持 **双芯片 TTL 试用** 關閉。藍牙轉送與實燈反應仍待驗證。
 
 ## 4. 準備韌體並演練
 
-若看到 [**离线固件库**](../OFFLINE_LIBRARY.md)，第一次使用就能離線準備和演練，無須另備原始檔。預設 KEY 為 `D798`。電腦選好型號後，在 **使用离线固件** 下點 **获取并校验**。Android 先保留 **默认 KEY · D798** 或自訂代碼，再點 **离线选择设备**。沒有內建韌體庫時，請按下列步驟線上取得。
+三個安裝檔都內建 [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`。第一次開啟就能離線演練，無須另備原始檔或下載增量更新包。預設 KEY 為 `D798`。
 
-- 電腦開啟 **刷写固件**，搜尋例如 `X2T S Z01`，先選型號，再選接環與板型。保留預設值或選 **自定义 KEY**，點 **获取并校验**。看到 **文件校验通过** 後，點 **模拟刷写** 檢查檔案與步驟。
-- 手機開啟 **刷写固件**。要改 KEY，先點 **联网 KEY · D798**，輸入後點 **使用自定义**。點 **联网选择设备** 選機身和版本，如有選項，一般使用選 **普通版**。到 **文件详情** 核對檔案，再點 **模拟演练**。手機只示範進度。更換 KEY 後請重新選檔。
+- 電腦開啟 **刷写固件**，搜尋例如 `X2T S Z01`，先選型號，再選接環與板型。在 **使用离线固件** 下保留預設值或選 **自定义 KEY**，點 **获取并校验**。看到 **文件校验通过** 後，點 **模拟刷写** 檢查檔案與步驟。
+- 手機開啟 **刷写固件**。要改 KEY，先點 **默认 KEY · D798**，輸入後點 **使用自定义**。點 **离线选择设备** 選機身和版本，如有選項，一般使用選 **普通版**。到 **文件详情** 核對檔案，再點 **模拟演练**。手機只示範進度。更換 KEY 後請重新選檔。
 
 已有檔案時，先解壓縮[完整韌體 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)，依[目錄](https://github.com/VailElla/LumaFlash/tree/firmware)的 SHA-256 核對單一 `.bin`、`.dfu` 或 `.fri`。電腦選 **已有完整固件 → 选择完整固件并校验**，手機選 **导入本机文件**。匯入不會改 KEY。本機製作及[隨附差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)使用 `6B21`。差分包只有變更內容，須提供完全相符的原始檔，普通版 iT32 及五款 V100 需指定的增強版。不可直接寫入 ZIP、清單或 `.lfp`。
 

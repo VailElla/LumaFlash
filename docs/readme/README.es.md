@@ -9,13 +9,13 @@ Con LumaFlash puedes practicar el disparo de varios flashes en pantalla o actual
 
 ## 1. Instala la aplicación
 
-Descarga un solo archivo. Compara su huella digital SHA-256 con la del mismo nombre en `SHA256SUMS` de la [página de descarga](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4). Si difieren, no lo abras.
+Descarga un solo archivo. Compara su huella digital SHA-256 con la del mismo nombre en `SHA256SUMS` de la [página de descarga](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5). Si difieren, no lo abras.
 
-- [Mac con chip de Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) — Abre el DMG, arrastra LumaFlash a Aplicaciones y ábrelo desde allí. Tiene firma local y carece de notarización de Apple.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe) — Guarda y ejecuta el EXE. No lleva firma de editor. Si el sistema bloquea la instalación, comprueba el origen y los permisos.
-- [Android 8 o posterior](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) — Abre el APK firmado y sigue las indicaciones. Para conectar un equipo real, el móvil debe admitir USB OTG.
+- [Mac con chip de Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) — Abre el DMG, arrastra LumaFlash a Aplicaciones y ábrelo desde allí. Tiene firma local y carece de notarización de Apple.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) — Guarda y ejecuta el EXE. No lleva firma de editor. Si el sistema bloquea la instalación, comprueba el origen y los permisos.
+- [Android 8 o posterior](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) — Abre el APK firmado y sigue las indicaciones. Para conectar un equipo real, el móvil debe admitir USB OTG.
 
-Instala 2026.12.28.4 manualmente la primera vez. Después puedes buscar actualizaciones en **应用更新**. Espera a que terminen las operaciones del equipo antes de reiniciar la aplicación o aceptar la instalación en Android.
+Si ya tienes **应用更新**, busca allí las actualizaciones. Si no aparece, instala 2026.12.28.5 manualmente. Espera a que terminen las operaciones del equipo antes de reiniciar la aplicación o aceptar la instalación en Android.
 
 ## 2. Practica sin equipo
 
@@ -31,15 +31,15 @@ Puedes practicar incluso sin ver la pantalla del dispositivo. La simulación no 
 El firmware es el programa que controla el equipo. Una versión incorrecta puede impedir que se encienda. Lee los [riesgos](../../DISCLAIMER.md) y guarda el firmware original y las instrucciones de recuperación.
 
 1. Busca el modelo completo, la letra de la montura de cámara y la revisión de la placa en la carcasa o el compartimento de la batería. En AD200 Pro comprueba si hay una pegatina Version A. En X2T busca también Z01, Z02 u otra marca. No te guíes solo por una sugerencia o el nombre del archivo.
-2. Al activar el emparejamiento, el disparador y los receptores deben compartir la misma KEY de cuatro caracteres. Si descargas todo en línea, conserva el valor público `D798`. Para añadir un equipo a un conjunto existente, usa su código con caracteres de 0–9 y A–F. La aplicación lo aplica localmente a las descargas completas compatibles. El canal y el ID inalámbrico se ajustan aparte.
+2. Al activar el emparejamiento, el disparador y los receptores deben compartir la misma KEY de cuatro caracteres. Si usas la biblioteca integrada para todo el equipo, conserva el valor público `D798`. Para añadir un equipo a un conjunto existente, usa su código con caracteres de 0–9 y A–F. La aplicación lo aplica localmente a los archivos de firmware completos compatibles. El canal y el ID inalámbrico se ajustan aparte.
 3. **X3 Pro N** — La descarga y el ensayo no modifican el equipo. El firmware de la zapata que conecta con la cámara solo cambia al grabar en el equipo la versión normal o la [versión de prueba de LumaSync](../X3PRO-LUMASYNC.md). Para conservar su firmware, elige **制作增强固件 → 本机制作** en el ordenador con un archivo V1.14 compatible y **双芯片 TTL 试用** desactivado. Quedan por verificar la transmisión Bluetooth y la respuesta de las luces reales.
 
 ## 4. Prepara el archivo y ensaya
 
-Si aparece [**离线固件库**](../OFFLINE_LIBRARY.md), puedes preparar el archivo y ensayar sin conexión ni archivo base. La KEY predeterminada es `D798`. En el ordenador, elige el modelo y pulsa **获取并校验** en **使用离线固件**. En Android, deja **默认 KEY · D798** o personaliza el código antes de pulsar **离线选择设备**. Si no tienes la biblioteca, sigue los pasos en línea que aparecen a continuación.
+Los tres instaladores incluyen la biblioteca [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`. Puedes ensayar sin conexión desde el primer uso, sin archivo base ni actualización adicional de la biblioteca. La KEY predeterminada es `D798`.
 
-- Ordenador — En **刷写固件**, busca, por ejemplo, `X2T S Z01`. Elige el modelo y la variante exacta. Conserva el código o elige **自定义 KEY**. Pulsa **获取并校验** para descargar y verificar. Al ver **文件校验通过**, pulsa **模拟刷写** para comprobar el archivo y los pasos.
-- Android — Abre **刷写固件**. Si necesitas cambiar la KEY, toca **联网 KEY · D798**, introduce el código y pulsa **使用自定义**. En **联网选择设备** elige modelo y variante. Para uso habitual, elige **普通版** si aparece. Revisa **文件详情** y pulsa **模拟演练** para ver una demostración del progreso. Si cambias la KEY, vuelve a seleccionar el archivo.
+- Ordenador — En **刷写固件**, busca, por ejemplo, `X2T S Z01`. Elige el modelo y la variante exacta. En **使用离线固件**, conserva el código o elige **自定义 KEY**. Pulsa **获取并校验** para cargar y verificar el archivo local. Al ver **文件校验通过**, pulsa **模拟刷写** para comprobar el archivo y los pasos.
+- Android — Abre **刷写固件**. Si necesitas cambiar la KEY, toca **默认 KEY · D798**, introduce el código y pulsa **使用自定义**. En **离线选择设备** elige modelo y variante. Para uso habitual, elige **普通版** si aparece. Revisa **文件详情** y pulsa **模拟演练** para ver una demostración del progreso. Si cambias la KEY, vuelve a seleccionar el archivo.
 
 Si ya tienes el [ZIP completo](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1), extrae un solo archivo compatible `.bin`, `.dfu` o `.fri` y compara su SHA-256 con el del [catálogo](https://github.com/VailElla/LumaFlash/tree/firmware). Usa **已有完整固件 → 选择完整固件并校验** en el ordenador o **导入本机文件** en Android. La importación conserva la KEY. La creación local y el [paquete de cambios incluido](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) usan `6B21`. El paquete requiere el archivo base exacto, una versión mejorada específica para iT32 estándar y las cinco variantes V100. Nunca escribas directamente un ZIP, un manifiesto ni un `.lfp`.
 

@@ -9,13 +9,13 @@ LumaFlash permet de simuler le déclenchement de plusieurs flashs et de mettre �
 
 ## 1. Installer l’application
 
-Téléchargez un seul fichier. Comparez son empreinte SHA-256 avec la ligne du même nom dans `SHA256SUMS` sur la [page de téléchargement](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4). Si les valeurs diffèrent, n’ouvrez pas le fichier.
+Téléchargez un seul fichier. Comparez son empreinte SHA-256 avec la ligne du même nom dans `SHA256SUMS` sur la [page de téléchargement](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5). Si les valeurs diffèrent, n’ouvrez pas le fichier.
 
-- [Mac avec puce Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) — Ouvrez le DMG, glissez LumaFlash dans Applications et lancez-le depuis ce dossier. La signature est locale, sans notarisation Apple.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe) — Enregistrez puis lancez le fichier EXE. Il ne porte pas de signature d’éditeur. En cas de blocage, vérifiez la provenance du fichier et vos droits d’installation.
-- [Android 8 ou version ultérieure](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) — Ouvrez l’APK signé et suivez les indications. Pour connecter un appareil réel, le téléphone doit prendre en charge le mode hôte USB (OTG).
+- [Mac avec puce Apple](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) — Ouvrez le DMG, glissez LumaFlash dans Applications et lancez-le depuis ce dossier. La signature est locale, sans notarisation Apple.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) — Enregistrez puis lancez le fichier EXE. Il ne porte pas de signature d’éditeur. En cas de blocage, vérifiez la provenance du fichier et vos droits d’installation.
+- [Android 8 ou version ultérieure](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) — Ouvrez l’APK signé et suivez les indications. Pour connecter un appareil réel, le téléphone doit prendre en charge le mode hôte USB (OTG).
 
-Installez d’abord la version 2026.12.28.4 manuellement. Ensuite, vérifiez les mises à jour dans **应用更新**. Attendez la fin des opérations avant de relancer l’application ou de confirmer l’installation sur Android.
+Si votre application propose **应用更新**, vérifiez les mises à jour ici. Sinon, installez la version 2026.12.28.5 manuellement. Attendez la fin des opérations avant de relancer l’application ou de confirmer l’installation sur Android.
 
 ## 2. Essayer sans matériel
 
@@ -31,15 +31,15 @@ La simulation radio reste possible sans affichage de l’écran de l’appareil.
 Le micrologiciel est le programme qui fait fonctionner l’appareil. Une mauvaise version peut empêcher le démarrage. Lisez les [précautions](../../DISCLAIMER.md) et conservez le fichier d’origine et la procédure de restauration.
 
 1. Relevez sur le boîtier ou dans le compartiment des piles le modèle complet, la lettre de la monture et la version de la carte électronique. Vérifiez la présence ou l’absence de l’étiquette Version A sur l’AD200 Pro et les repères Z01 ou Z02 sur le X2T. Une suggestion automatique ou un nom de fichier ne suffit pas.
-2. Quand l’appairage est actif, l’émetteur et les récepteurs doivent partager la même KEY de quatre caractères. Pour un ensemble entièrement téléchargé en ligne, gardez la valeur publique `D798`. Pour compléter un ensemble existant, reprenez son code (0–9 et A–F). L’application le modifie localement sur les téléchargements complets compatibles. Le canal et l’identifiant radio se règlent séparément.
+2. Quand l’appairage est actif, l’émetteur et les récepteurs doivent partager la même KEY de quatre caractères. Si vous utilisez la bibliothèque intégrée pour tout votre matériel, gardez la valeur publique `D798`. Pour compléter un ensemble existant, reprenez son code (0–9 et A–F). L’application le modifie localement dans les fichiers de micrologiciel complets compatibles. Le canal et l’identifiant radio se règlent séparément.
 3. **X3 Pro N** — Le téléchargement et la simulation ne modifient pas l’appareil. Seule l’écriture de la version standard ou de la [version d’essai LumaSync](../X3PRO-LUMASYNC.md) sur l’appareil modifie le micrologiciel de la griffe de connexion à l’appareil photo. Pour le conserver, utilisez **制作增强固件 → 本机制作** sur ordinateur avec un fichier V1.14 compatible et **双芯片 TTL 试用** désactivé. Le relais Bluetooth et la réaction des éclairages réels restent à vérifier.
 
 ## 4. Préparer le fichier et simuler l’écriture
 
-Si [**离线固件库**](../OFFLINE_LIBRARY.md) apparaît, vous pouvez préparer le fichier et simuler l’écriture hors ligne, sans fichier de base. La KEY par défaut est `D798`. Sur ordinateur, sélectionnez le modèle puis cliquez sur **获取并校验** sous **使用离线固件**. Sur Android, gardez **默认 KEY · D798** ou personnalisez le code avant de toucher **离线选择设备**. Sans cette bibliothèque, suivez les étapes en ligne ci-dessous.
+Les trois programmes d’installation incluent la bibliothèque [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`. Vous pouvez faire une simulation hors ligne dès le premier lancement, sans fichier de base ni mise à jour supplémentaire de la bibliothèque. La KEY par défaut est `D798`.
 
-- Sur ordinateur, ouvrez **刷写固件**. Recherchez par exemple `X2T S Z01`, puis choisissez le modèle et sa variante exacte. Gardez la valeur proposée ou choisissez **自定义 KEY**. Cliquez sur **获取并校验** pour télécharger et vérifier. À l’affichage de **文件校验通过**, cliquez sur **模拟刷写** pour tester le fichier et les étapes.
-- Sur Android, ouvrez **刷写固件**. Si nécessaire, touchez **联网 KEY · D798**, saisissez le code et validez avec **使用自定义**. Sous **联网选择设备**, choisissez le modèle et la version, puis **普通版** pour l’usage courant si ce choix apparaît. Vérifiez **文件详情** et touchez **模拟演练** pour voir la progression simulée. Après un changement de KEY, sélectionnez à nouveau le fichier.
+- Sur ordinateur, ouvrez **刷写固件**. Recherchez par exemple `X2T S Z01`, puis choisissez le modèle et sa variante exacte. Sous **使用离线固件**, gardez la valeur proposée ou choisissez **自定义 KEY**. Cliquez sur **获取并校验** pour charger et vérifier le fichier local. À l’affichage de **文件校验通过**, cliquez sur **模拟刷写** pour tester le fichier et les étapes.
+- Sur Android, ouvrez **刷写固件**. Si nécessaire, touchez **默认 KEY · D798**, saisissez le code et validez avec **使用自定义**. Sous **离线选择设备**, choisissez le modèle et la version, puis **普通版** pour l’usage courant si ce choix apparaît. Vérifiez **文件详情** et touchez **模拟演练** pour voir la progression simulée. Après un changement de KEY, sélectionnez à nouveau le fichier.
 
 Pour utiliser une [archive complète](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1), extrayez le fichier `.bin`, `.dfu` ou `.fri` correspondant et comparez son empreinte SHA-256 avec celle du [catalogue](https://github.com/VailElla/LumaFlash/tree/firmware). Choisissez **已有完整固件 → 选择完整固件并校验** sur ordinateur ou **导入本机文件** sur Android. L’importation conserve la KEY. La création locale et le [paquet de modifications fourni](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) utilisent `6B21`. Ce paquet exige le fichier de base exact, une version améliorée précise pour l’iT32 standard et les cinq variantes V100. N’écrivez jamais directement un ZIP, un manifeste ou un fichier `.lfp`.
 

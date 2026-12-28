@@ -9,13 +9,13 @@ Mit LumaFlash können Sie am Bildschirm das Auslösen mehrerer Blitze üben oder
 
 ## 1. App installieren
 
-Laden Sie eine Datei herunter. Vergleichen Sie deren SHA-256-Prüfsumme mit dem Eintrag für denselben Dateinamen in `SHA256SUMS` auf der [Downloadseite](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4). Öffnen Sie die Datei nur bei Übereinstimmung.
+Laden Sie eine Datei herunter. Vergleichen Sie deren SHA-256-Prüfsumme mit dem Eintrag für denselben Dateinamen in `SHA256SUMS` auf der [Downloadseite](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5). Öffnen Sie die Datei nur bei Übereinstimmung.
 
-- [Mac mit Apple-Chip](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) — Öffnen Sie das DMG, ziehen Sie LumaFlash in den Ordner „Programme“ und starten Sie die App dort. Sie ist lokal signiert und hat keine Apple-Notarisierung.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe) — Speichern und starten Sie die EXE-Datei. Sie hat keine Herausgebersignatur. Prüfen Sie bei einer Sperre die Quelle und Ihre Installationsrechte.
-- [Android ab Version 8](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) — Öffnen Sie die signierte APK und folgen Sie den Anweisungen. Zum Anschließen eines Geräts braucht das Telefon USB-Host-Unterstützung (OTG).
+- [Mac mit Apple-Chip](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) — Öffnen Sie das DMG, ziehen Sie LumaFlash in den Ordner „Programme“ und starten Sie die App dort. Sie ist lokal signiert und hat keine Apple-Notarisierung.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) — Speichern und starten Sie die EXE-Datei. Sie hat keine Herausgebersignatur. Prüfen Sie bei einer Sperre die Quelle und Ihre Installationsrechte.
+- [Android ab Version 8](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) — Öffnen Sie die signierte APK und folgen Sie den Anweisungen. Zum Anschließen eines Geräts braucht das Telefon USB-Host-Unterstützung (OTG).
 
-Installieren Sie 2026.12.28.4 einmal manuell. Danach können Sie unter **应用更新** nach Updates suchen. Warten Sie, bis alle Vorgänge am Gerät abgeschlossen sind, bevor Sie die App neu starten oder das Android-Update bestätigen.
+Prüfen Sie unter **应用更新**, ob ein Update verfügbar ist. Fehlt diese Schaltfläche, installieren Sie 2026.12.28.5 manuell. Warten Sie, bis alle Vorgänge am Gerät abgeschlossen sind, bevor Sie die App neu starten oder das Android-Update bestätigen.
 
 ## 2. Ohne Geräte üben
 
@@ -31,15 +31,15 @@ Auch ohne nachgebildetes Gerätedisplay können Sie die Funksteuerung üben. Die
 Die Firmware ist das Programm im Gerät. Mit der falschen Version kann es unter Umständen nicht mehr starten. Lesen Sie die [Risikohinweise](../../DISCLAIMER.md) und halten Sie die passende Originaldatei und die Anleitung zur Wiederherstellung bereit.
 
 1. Prüfen Sie am Gehäuse oder im Batteriefach die vollständige Modellbezeichnung, den Buchstaben für den Kameraanschluss und die Platinenrevision. Achten Sie beim AD200 Pro darauf, ob ein Aufkleber „Version A“ vorhanden ist, beim X2T auf Kennzeichnungen wie Z01 oder Z02. Verlassen Sie sich nicht allein auf Vorschläge oder Dateinamen.
-2. Bei aktiver Kopplung verwenden Sender und Empfänger denselben vierstelligen KEY. Für ein komplett online geladenes Set können Sie den öffentlichen Standardwert `D798` beibehalten. Übernehmen Sie bei vorhandenen Geräten deren Code aus 0–9 und A–F. Die App passt unterstützte vollständige Downloads lokal an. Kanal und Funk-ID stellen Sie separat ein.
+2. Bei aktiver Kopplung verwenden Sender und Empfänger denselben vierstelligen KEY. Für ein Set aus der integrierten Bibliothek können Sie den öffentlichen Standardwert `D798` beibehalten. Übernehmen Sie bei vorhandenen Geräten deren Code aus 0–9 und A–F. Die App passt unterstützte vollständige Firmwaredateien lokal an. Kanal und Funk-ID stellen Sie separat ein.
 3. **X3 Pro N** — Das Herunterladen und der Probelauf ändern nichts am Gerät. Erst wenn Sie die Standardversion oder die [LumaSync-Testversion](../X3PRO-LUMASYNC.md) auf das Gerät schreiben, wird die Firmware des Blitzschuhs geändert. Um sie zu behalten, wählen Sie am Computer **制作增强固件 → 本机制作**, verwenden eine unterstützte V1.14-Datei und lassen **双芯片 TTL 试用** ausgeschaltet. Bluetooth-Weiterleitung und Reaktion echter Leuchten sind noch ungeprüft.
 
 ## 4. Datei vorbereiten und Ablauf testen
 
-Mit der [**离线固件库**](../OFFLINE_LIBRARY.md) können Sie die Firmware ohne Internetzugang oder Basisdatei vorbereiten und testen. Der Standard-KEY ist `D798`. Wählen Sie am Computer das Modell und klicken Sie unter **使用离线固件** auf **获取并校验**. Wählen Sie auf Android zuerst **默认 KEY · D798** oder einen eigenen Code und tippen Sie dann auf **离线选择设备**. Ohne Bibliothek folgen Sie den Online-Schritten unten.
+Alle drei Installationspakete enthalten die [**离线固件库**](../OFFLINE_LIBRARY.md) in Version `26.12.28.1`. Sie können sofort offline üben, ohne Basisdatei oder zusätzliches Bibliotheksupdate. Der Standard-KEY ist `D798`.
 
-- Computer — Öffnen Sie **刷写固件**, suchen Sie etwa nach `X2T S Z01` und wählen Sie Modell und genaue Variante. Behalten Sie die Vorgabe oder wählen Sie **自定义 KEY**. Klicken Sie zum Herunterladen und Prüfen auf **获取并校验**. Sobald **文件校验通过** erscheint, testen Sie Datei und Ablauf mit **模拟刷写**.
-- Android — Öffnen Sie **刷写固件**. Zum Ändern des Codes tippen Sie auf **联网 KEY · D798**, geben den Wert ein und wählen **使用自定义**. Wählen Sie unter **联网选择设备** Modell und Variante und für den normalen Einsatz gegebenenfalls **普通版**. Prüfen Sie **文件详情**. **模拟演练** zeigt nur den Fortschritt einer Übung. Wählen Sie nach jeder KEY-Änderung die Datei erneut aus.
+- Computer — Öffnen Sie **刷写固件**, suchen Sie etwa nach `X2T S Z01` und wählen Sie Modell und genaue Variante. Behalten Sie unter **使用离线固件** die Vorgabe oder wählen Sie **自定义 KEY**. Klicken Sie zum Laden und Prüfen der lokalen Datei auf **获取并校验**. Sobald **文件校验通过** erscheint, testen Sie Datei und Ablauf mit **模拟刷写**.
+- Android — Öffnen Sie **刷写固件**. Zum Ändern des Codes tippen Sie auf **默认 KEY · D798**, geben den Wert ein und wählen **使用自定义**. Wählen Sie unter **离线选择设备** Modell und Variante und für den normalen Einsatz gegebenenfalls **普通版**. Prüfen Sie **文件详情**. **模拟演练** zeigt nur den Fortschritt einer Übung. Wählen Sie nach jeder KEY-Änderung die Datei erneut aus.
 
 Entpacken Sie bei einem [vollständigen ZIP-Archiv](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) die passende `.bin`-, `.dfu`- oder `.fri`-Datei und vergleichen Sie deren SHA-256 mit dem [Katalog](https://github.com/VailElla/LumaFlash/tree/firmware). Der Import über **已有完整固件 → 选择完整固件并校验** am Computer oder **导入本机文件** auf Android lässt den KEY unverändert. Lokale Erstellung und [mitgeliefertes Änderungspaket](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) verwenden `6B21`. Das Paket erfordert die genaue Basisdatei, beim Standard-iT32 und allen fünf V100-Varianten eine bestimmte erweiterte Version. Schreiben Sie niemals ein ZIP, ein Manifest oder eine `.lfp`-Datei direkt auf das Gerät.
 
