@@ -42,10 +42,10 @@ NATIVE_TTL_OPTION = {
     "id": "native_ttl",
     "type": "bool",
     "default": True,
-    "label": "精准线性协议与测光修正",
+    "label": "增强协议与测光修正",
     "description": (
-        "修正机顶 TTL 测光。主控保留标准 B9，并发送精准线性协议的 E5 指令。"
-        "此选项在生成固件时生效，关闭后使用标准原版协议。机内没有切换入口。"
+        "修正机顶 TTL 测光。主控保留标准 B9，并发送增强协议的 E5 指令。"
+        "此选项在生成固件时生效，关闭后使用原版协议。机内没有切换入口。"
     ),
     "filename_tag": {False: "stockttl"},
 }

@@ -9,19 +9,19 @@ Mit LumaFlash lässt sich Firmware für Blitzgeräte, Funkauslöser und Empfäng
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Apps herunterladen**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware-Updates](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Apps herunterladen**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Firmware-Updates](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
 
 ## Passende Firmware wählen
 
 1. Modell, Anschluss, Platinenrevision und Version der Basisfirmware mit dem Manifest abgleichen. Für ein Modell kann es mehrere Platinenrevisionen geben.
-2. Die Änderungsdatei über das [Desktop-Programm](flasher/ONLINE.md) oder die [Android-App](android_flasher/README.md) laden. Bei Aufforderung die passende Basisdatei auswählen, für die eine Nutzungsberechtigung besteht. Das Programm erzeugt das Abbild lokal, prüft es mit SHA-256 und speichert es zwischen.
-3. Für die Offline-Nutzung `LumaFlash-<version>.zip` und die zugehörige `.zip.sha256`-Datei herunterladen. Vor dem Entpacken die Prüfsumme vergleichen. Die enthaltene Datei `SHA256SUMS` deckt das Manifest und alle 125 Änderungsdateien ab. Die [Offline-Anleitung](docs/PUBLIC_RELEASE.md) beschreibt die Erstellung eines einzelnen Abbilds.
+2. [Desktop](flasher/ONLINE.md) und [Android](android_flasher/README.md) laden das vollständige Abbild mit dem Kopplungswert `D798` herunter. Beide X3 Pro N-Varianten ändern die Blitzschuh-Firmware. Um sie zu behalten, lokal am Computer mit deaktiviertem Dual-Chip-TTL bauen.
+3. Für die Offline-Nutzung [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) und die zugehörige `.zip.sha256`-Datei herunterladen. Vor dem Entpacken die Prüfsumme vergleichen. Die enthaltene Datei `SHA256SUMS` deckt das Manifest und alle 125 Änderungsdateien ab. Die [Offline-Anleitung](docs/PUBLIC_RELEASE.md) beschreibt die Erstellung eines einzelnen Abbilds.
 
 > [Vor dem Schreiben](DISCLAIMER.md) die Hardwarekennzeichnung am Gerät prüfen, besonders bei AD200 Pro und X2T. Bei manueller Auswahl lässt sich eine Modellwarnung übergehen. Eine Offline-Prüfung kann die Kompatibilität mit dem eigenen Gerät nicht bestätigen.
 
 ## Studio ohne Gerät ausprobieren
 
-Den folgenden Befehl mit Python 3.12 im Projektverzeichnis ausführen und `http://127.0.0.1:18780/?mock=1` im Browser öffnen. Die Demo benötigt weder USB-Geräte noch Firmware-Dateien.
+Den folgenden Befehl mit Python 3.12 im Projektverzeichnis ausführen und `http://127.0.0.1:18780/?view=practice` im Browser öffnen. Die Demo benötigt weder USB-Geräte noch Firmware-Dateien.
 
 ```sh
 python studio/server.py --port 18780

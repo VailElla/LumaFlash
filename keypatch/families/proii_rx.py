@@ -110,7 +110,7 @@ def refresh(a, spec, state):
     a.adr(1, "rx_std_short")
     a.label("rx_show")
     a.b(spec.ext.lv_label_set_text_va)
-    a.cstr("rx_auto", "自动")
+    a.cstr("rx_auto", "增强")
     a.cstr("rx_auto_short", "Auto")
     a.cstr("rx_std", "标准")
     a.cstr("rx_std_short", "Std")

@@ -9,19 +9,19 @@ LumaFlash 可用來建置及驗證閃光燈、引閃器與接收器的韌體，�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下載刷寫程式**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [韌體更新包](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**下載刷寫程式**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [韌體更新包](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
 
 ## 選擇韌體
 
 1. 請在清單中核對型號、接環、電路板版本與基礎韌體版本。同一型號可能有多種硬體版本。
-2. 用[桌面燒錄工具](flasher/ONLINE.md)或 [Android 應用程式](android_flasher/README.md)下載變更檔。依照提示選取您有權使用的基礎韌體或基準檔。程式會在本機合成韌體，核對 SHA-256 後快取結果。
-3. 若要離線使用，請下載 `LumaFlash-<version>.zip` 和對應的 `.zip.sha256` 檔。先核對整包雜湊值再解壓縮。封裝內的 `SHA256SUMS` 涵蓋清單與 125 份變更檔。請依照[離線說明](docs/PUBLIC_RELEASE.md)產生指定目標的韌體。
+2. [桌面版](flasher/ONLINE.md)和 [Android 版](android_flasher/README.md)可直接下載完整韌體，預設配對值為 `D798`。X3 Pro N 的兩個下載版都會改寫熱靴韌體。若要保留，請在電腦上關閉雙晶片 TTL 後於本機製作。
+3. 若要離線使用，請下載 [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) 和對應的 `.zip.sha256` 檔。先核對整包雜湊值再解壓縮。封裝內的 `SHA256SUMS` 涵蓋清單與 125 份變更檔。請依照[離線說明](docs/PUBLIC_RELEASE.md)產生指定目標的韌體。
 
 > [寫入前](DISCLAIMER.md)請核對機身上的硬體標示，尤其是 AD200 Pro 與 X2T。手動選版可以略過型號警告。離線驗證無法確認實機相容性。
 
 ## 不接裝置也能試用 Studio
 
-在專案根目錄以 Python 3.12 執行下列指令，再用瀏覽器開啟 `http://127.0.0.1:18780/?mock=1`。示範模式無須 USB 裝置或韌體檔案。
+在專案根目錄以 Python 3.12 執行下列指令，再用瀏覽器開啟 `http://127.0.0.1:18780/?view=practice`。示範模式無須 USB 裝置或韌體檔案。
 
 ```sh
 python studio/server.py --port 18780

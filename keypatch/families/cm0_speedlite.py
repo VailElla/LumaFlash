@@ -353,7 +353,7 @@ def make_device_info(spec: dict) -> dict:
             f"独立新增 C.Fn 项 #{key_idx} KEY（第 {key_page} 页第 {key_row} 行, 0x{key_addr:08X}，三态 OFF / ON / ON+AR 抗重放）"
             f"与 #{opt_idx} NO-OPT 光控屏蔽开关（第 {opt_page} 页第 {opt_row} 行, 0x{opt_addr:08X}），"
             f"第 4 页第 {(orig_cnt+2)%4+1} 行 SHOOT 可在 ONE 单拍与 ALL 群拍间切换。原版 C.Fn #8 LIGHT 保留。"
-            "继续翻页可设置 TTL TX、TTL RX、LOW 和 OD。新建为标准发射与自动接收，两项功率扩展均关闭。"
+            "继续翻页可设置 TTL TX、TTL RX、LOW 和 OD。新建为发射「原版协议」、接收「增强」，两项功率扩展均关闭。"
             f"KEY=OFF(0) -> 原版 50024/(ID+1)；KEY=ON(1) -> 标准私有 KEY^(ID&0x7F)；"
             f"KEY=ON+AR(2, 抗重放) -> SPECK-64/128 12B 滚动码+32 位 MAC + CC2500 白化(WHITE_DATA=1) + PKTLEN=12 + 密钥频偏 + 封堵 0x1A 盲闪 + 顶栏 ATK 告警；"
             f"NO-OPT=ON(1) -> 屏蔽并关闭 S1/S2 光控引闪；"

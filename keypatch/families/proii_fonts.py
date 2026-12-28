@@ -98,7 +98,18 @@ def ad200(image):
 
 def _arrange(image, face, icons):
     glyphs = read(image, face)
-    order = ICON_ORDER if icons else MENU_ORDER if face == AD200_MENU else range(len(glyphs))
+    if icons:
+        order = ICON_ORDER
+    elif face == AD200_MENU:
+        order = MENU_ORDER
+    else:
+        # AD300/400/600 share one 209-glyph face. Put matching bitmap
+        # prefixes after their suffixes to free space for the RX glyphs.
+        order = list(range(len(glyphs)))
+        for left, right in ((38, 44), (81, 68), (154, 112), (131, 169), (115, 167),
+                            (100, 153), (27, 12), (162, 97), (188, 171)):
+            order.remove(right)
+            order.insert(order.index(left) + 1, right)
     pixels, offsets = pack(glyphs, order)
     address = face.records - len(pixels) if icons else face.bitmap
     if icons:
@@ -116,3 +127,92 @@ def _arrange(image, face, icons):
     entries = [(address, pixels, "LVGL shared 4 bpp bitmap ranges"),
                (face.records + 8, bytes(records), "LVGL per-glyph bitmap offsets")]
     return free, entries
+
+
+# Hand-drawn 13 px masks. The bitmaps, descriptors and cmap fit
+# the AD200's 240-byte allowance. Keep the native 22 px advance and centre
+# the ink on the same baseline. Each row is packed MSB first without padding.
+_MENU_MASKS = {
+    "增": (
+        "..#...#....#.",
+        "..#....#..#..",
+        "..#..########",
+        "..#..#..#...#",
+        "####.##.#.#.#",
+        "..#..#..#...#",
+        "..#..########",
+        "..#..........",
+        "..##..######.",
+        ".##...#....#.",
+        "#.....######.",
+        "......#....#.",
+        "......######.",
+    ),
+    "强": (
+        "####..######.",
+        "...#..#....#.",
+        "...#..#....#.",
+        "####..######.",
+        "#.......#....",
+        "#....########",
+        "####.#..#...#",
+        "...#.#..#...#",
+        "...#.########",
+        "...#....#....",
+        "...#....#..#.",
+        "...#.#######.",
+        ".##.........#",
+    ),
+    "抗": (
+        "..#....#.....",
+        "..#.....#....",
+        "####.########",
+        "..#..........",
+        "..#...#####..",
+        "..##..#...#..",
+        ".##...#...#..",
+        "#.#...#...#..",
+        "..#...#...#..",
+        "..#...#...#.#",
+        "..#..#....#.#",
+        ".##.#......##",
+    ),
+    "放": (
+        "..#.....#....",
+        "...#....#....",
+        "######..#....",
+        "..#....######",
+        "..#....#...#.",
+        "..####.#...#.",
+        "..#..##.#..#.",
+        "..#..#..#.#..",
+        "..#..#..#.#..",
+        ".#...#...#...",
+        ".#...#..#.#..",
+        "#....#.#...#.",
+        "...##.#.....#",
+    ),
+    "重": (
+        ".........##..",
+        "..#######....",
+        "#############",
+        "..#########..",
+        "..#...#...#..",
+        "..#########..",
+        "..#...#...#..",
+        "..#########..",
+        "......#......",
+        ".###########.",
+        "......#......",
+        "#############",
+    ),
+}
+
+
+def menu_glyphs(chars):
+    for ch in sorted(chars):
+        rows = _MENU_MASKS[ch]
+        assert all(len(row) == 13 for row in rows)
+        bits = "".join(rows).replace(".", "0").replace("#", "1")
+        data = (int(bits, 2) << (-len(bits) % 8)).to_bytes((len(bits) + 7) // 8, "big")
+        yield ord(ch), 352, 13, len(rows), 4, 1, data

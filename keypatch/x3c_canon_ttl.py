@@ -4,10 +4,10 @@
 规范文档见 docs/CANON_NATIVE_TTL_PROTOCOL.md。
 
 核心特性（机内「设置 -> TTL 发射 / TTL TX」可实时切换，掉电持久记忆）：
-1. **双协议零侵入切换（标准原版协议 vs 精准线性协议）**：
+1. **双协议零侵入切换（原版协议 vs 增强协议）**：
    - 持久化状态字节：`save_shadow_ram + 0x6F` = ``0x20000DF3``（原版 0 引用，随 ``save_wrap()`` 写入原生 Flash ``0x080F7800``）；
-   - ``0``（及未写态 ``0xFF``）= **标准原版协议**：热靴 MCU 与主控 100% 走默认 ``0xB6`` / ``0xB9`` / 默认 TCM，完全兼容未改机灯具；
-   - ``1`` = **精准线性协议**：热靴与主控同步切换至 8 units/EV Direct EV TTL 引擎，并通过 ``0xD0``/``0xA0`` 空闲字节 8 实时同步至热靴 RAM ``0x2000011F``。
+   - ``0``（及未写态 ``0xFF``）= **原版协议**：热靴 MCU 与主控 100% 走默认 ``0xB6`` / ``0xB9`` / 默认 TCM，完全兼容未改机灯具；
+   - ``1`` = **增强协议**：热靴与主控同步切换至 8 units/EV Direct EV TTL 引擎，并通过 ``0xD0``/``0xA0`` 空闲字节 8 实时同步至热靴 RAM ``0x2000011F``。
 2. **热靴 MCU（STM32F0 Cortex-M0，内嵌于主固件 ``0x080F8000`` / 文件偏移 ``0x0F3800``）**：
    - 仅占热靴尾部 128 B 原生空白区 ``0x08007D9C..0x08007E1B``（文件总长 ``1,021,468 B`` 严格不变）；
    - 精准线性模式下绕过非必要机身 ID 经验偏置与 8-bit 下溢回绕缺陷，将完整 23 字节热靴通信物理量（``cam_fec_applied`` / ``mode_sync`` / 5 组模式 / 5 组 APEX-8 FEC / ``b4_state`` / 5 组原始 ``raw_b0`` / 5 组 ``pre_ref``）封装为 25 字节 SPI1 ``0xBA`` 遥测帧直推主控；
@@ -17,7 +17,7 @@
    - **32-bit 有符号饱和 APEX-8 线性方程**：``eff_b0 = clamp(raw_b0 + (0xA0 - pre_ref) - (cam_fec ? 0 : sx8(fec)), 0, 255)``，彻底消除低档负 FEC 下溢爆闪与高档正 FEC 上溢黑屏；
    - **修复 HSS 预闪 OOB 越界缺陷**：``0xB1`` 预闪处理先剥离 bit 7（HSS 标志）再判组号，支持全部 A..E 多组独立顺序预闪与 Gr 混合模式；
    - **精确线性 TCM 转换（``1/1..1/8192``）**：绕过经验灯头偏移表与 ``1/256`` 截断，按 8 units/EV -> 10 units/EV 精确换算并支持 0.1 EV / 0.3 EV 步进；
-   - **机内 AMOLED 切换页（Page 17，「TTL 发射 / TTL TX」）**：内嵌 9 个 4bpp 抗锯齿缺失中文字形（准/协/原/性/标/精/议/发/射，fallback -> 原版 ``font_cn``），零豆腐块，点击即时保存并异步热推 ``0xA0`` 生效。
+   - **机内 AMOLED 切换页（Page 17，「TTL 发射 / TTL TX」）**：内嵌 7 个 4bpp 抗锯齿缺失中文字形（协/原/议/增/强/发/射，fallback -> 原版 ``font_cn``），零豆腐块，点击即时保存并异步热推 ``0xA0`` 生效。
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ CTTL_FONT_SIZE = 0x0880             # 2,176 B (0x080F0780..0x080F0FFF 原生全 
 
 # 持久化开关字节：save_shadow_ram(0x20000D84) + 0x6F = 0x20000DF3
 SAVE_SHADOW_CTTL_OFFSET = 0x6F
-CTTL_PROTO_RAM = 0x20000DF3         # 0 = 标准原版协议 (默认), 1 = 精准线性协议 (Direct EV TTL)
+CTTL_PROTO_RAM = 0x20000DF3         # 0 = 原版协议 (默认), 1 = 增强协议 (Direct EV TTL)
 
 # 易失 RAM 状态区（0x2005FC00..0x2005FC7F，128 B，位于 __scatterload ZI 与 lv_mem 堆 0x20047800..0x2005FBFF 之上，
 # 严格低于 384 KB SRAM 边界 0x20060000，彻底避开 0x20001148..0x2000115B LVGL lv_indev_data_t 覆盖冲突）
@@ -150,9 +150,9 @@ CANON_TTL_OPTION = {
     "label": "精准线性 TTL 引擎 · Direct EV TTL（机内双协议热切）",
     "description": (
         "默认启用：基于热靴通信实测与通用 APEX-8 线性曝光模型，为 X3-C（Canon卡口）双 MCU 增强 TTL 引擎，"
-        "在设置菜单独立新增「TTL 发射 / TTL TX」切换页（支持「标准原版协议 / Standard」与「精准线性协议 / Linear」掉电记忆实时热切）。"
-        "切至精准线性协议时：消除机身经验偏置与 8-bit 下溢爆闪缺陷，采用 32-bit 饱和运算、多组顺序预闪、Gr 混合、HSS 标定与 1/1..1/8192 无损线性 TCM，"
-        "并通过统一 2.4G 扩展帧（0xE0..0xE5）向兼容闪光灯透传线性功率；切回标准原版协议则 100% 保持默认行为"
+        "在设置菜单独立新增「TTL 发射 / TTL TX」切换页（支持「原版协议 / Standard」与「增强协议 / Linear」掉电记忆实时热切）。"
+        "切至增强协议时：消除机身经验偏置与 8-bit 下溢爆闪缺陷，采用 32-bit 饱和运算、多组顺序预闪、Gr 混合、HSS 标定与 1/1..1/8192 无损线性 TCM，"
+        "并通过统一 2.4G 扩展帧（0xE0..0xE5）向兼容闪光灯透传线性功率；切回原版协议则 100% 保持默认行为"
     ),
     "type": "bool",
     "default": True,
@@ -1065,7 +1065,7 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
 
 
 def build_cttl_font_blob(spec, title_font: int) -> bytes:
-    glyphs = _decode_cttl_cn_glyphs()
+    glyphs = x3_ttl_font.option_glyphs(_decode_cttl_cn_glyphs())
     blob = x3_ttl_font.build(spec, CTTL_FONT_BASE, glyphs, title_font)
     if len(blob) > CTTL_FONT_SIZE:
         raise ValueError("Canon TTL 字库 %d B 超出 0x080F0780 预留区 %d B" % (len(blob), CTTL_FONT_SIZE))
@@ -1495,7 +1495,7 @@ def verify_canon_ttl_suite(spec, orig: bytes, patched: bytes, key: int,
     btn_back, btn_g, btn_c, lbl_s = struct.unpack("<IIII", uc.mem_read(CTTL_STATE_RAM, 16))
     # 关键真机回归测试：模拟 lv_indev_read_timer 每 10ms 覆写 0x20001148..0x2000115B，验证 CTTL_STATE_RAM(0x2005FC00) 零受损！
     uc.mem_write(0x20001148, b"\x55" * 20)
-    # 模拟点击「精准线性协议」卡片
+    # 模拟点击「增强协议」卡片
     ev_ptr = 0x20035000
     uc.mem_write(ev_ptr, struct.pack("<IIBB", 0, btn_c, 4, 0))
     call_main(uc, mlo["cttl_page_cb"], r0=ev_ptr)
@@ -1503,7 +1503,7 @@ def verify_canon_ttl_suite(spec, orig: bytes, patched: bytes, key: int,
     sv1, a0_1 = rec["save"], uc.mem_read(MAIN_A0_ASYNC_FLAG_RAM, 1)[0]
     txt_canon = rec["lv_txt"][-1][1] if rec["lv_txt"] else ""
     uc.mem_write(MAIN_A0_ASYNC_FLAG_RAM, b"\x00")
-    # 模拟点击「标准原版协议」卡片
+    # 模拟点击「原版协议」卡片
     uc.mem_write(ev_ptr, struct.pack("<IIBB", 0, btn_g, 4, 0))
     call_main(uc, mlo["cttl_page_cb"], r0=ev_ptr)
     v_godox = uc.mem_read(CTTL_PROTO_RAM, 1)[0]

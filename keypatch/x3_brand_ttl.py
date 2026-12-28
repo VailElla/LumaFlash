@@ -118,7 +118,6 @@ X3_BRAND_SPECS: dict[str, dict] = {
         "brand": "sony", "proto_hi": 0x20, "brand_id_ram_val": 3,
         "ui_cn": ttl_labels.LINEAR_CN, "ui_en": ttl_labels.LINEAR_EN,
         "sub_en": "RF 0xE0-E5 Direct EV (S)",
-        "cn_glyphs": "准协原性标精议",
         "main": _MAIN_X3SNF,
         "hs": {
             "mode_ram": 0x20000032, "raw_base": 0x20000032,
@@ -143,7 +142,6 @@ X3_BRAND_SPECS: dict[str, dict] = {
         "brand": "nikon", "proto_hi": 0x30, "brand_id_ram_val": 2,
         "ui_cn": ttl_labels.LINEAR_CN, "ui_en": ttl_labels.LINEAR_EN,
         "sub_en": "RF 0xE0-E5 Direct EV (N)",
-        "cn_glyphs": "准协原性标精议",
         "main": _MAIN_X3SNF,
         "hs": {
             "mode_ram": 0x2000005E, "raw_base": 0x2000005E,
@@ -168,7 +166,6 @@ X3_BRAND_SPECS: dict[str, dict] = {
         "brand": "fuji", "proto_hi": 0x40, "brand_id_ram_val": 4,
         "ui_cn": ttl_labels.LINEAR_CN, "ui_en": ttl_labels.LINEAR_EN,
         "sub_en": "RF 0xE0-E5 Direct EV (F)",
-        "cn_glyphs": "准协原性标精议",
         "main": _MAIN_X3SNF,
         "hs": {
             "mode_ram": 0x20000030, "raw_base": 0x20000030,
@@ -193,7 +190,6 @@ X3_BRAND_SPECS: dict[str, dict] = {
         "brand": "om", "proto_hi": 0x50, "brand_id_ram_val": 5,
         "ui_cn": ttl_labels.LINEAR_CN, "ui_en": ttl_labels.LINEAR_EN,
         "sub_en": "RF 0xE0-E5 Direct EV (O)",
-        "cn_glyphs": "准协原性标精议",
         "main": _MAIN_X3O,
         "hs": {
             "mode_ram": 0x20000024, "raw_base": 0x20000024,
@@ -218,7 +214,6 @@ X3_BRAND_SPECS: dict[str, dict] = {
         "brand": "leica", "proto_hi": 0x60, "brand_id_ram_val": 7,
         "ui_cn": ttl_labels.LINEAR_CN, "ui_en": ttl_labels.LINEAR_EN,
         "sub_en": "RF 0xE0-E5 Direct EV (L)",
-        "cn_glyphs": "准协原性标精议",
         "main": _MAIN_X3L,
         "hs": {
             "mode_ram": 0x20000049, "raw_base": 0x20000008,
@@ -429,12 +424,11 @@ def build_hs_brand_stub(device_id: str) -> tuple[bytes, bytes]:
 
 
 # ===========================================================================
-# 2) 主控 7 字 4bpp 中文字库（放置于 0x080F0780..0x080F0FFF，<= 2,176 B）
+# 2) 主控 5 字 4bpp 中文字库（放置于 0x080F0780..0x080F0FFF，<= 2,176 B）
 # ===========================================================================
 def build_brand_font_blob(spec, title_font: int) -> bytes:
-    bcfg = X3_BRAND_SPECS[spec.device_id]
     pool = _decode_glyph_pool()
-    glyphs = [pool[ord(ch)] for ch in sorted(set(bcfg["cn_glyphs"]))]
+    glyphs = x3_ttl_font.option_glyphs(pool.values())
     blob = x3_ttl_font.build(spec, BTTL_FONT_BASE, glyphs, title_font)
     if len(blob) > BTTL_FONT_SIZE:
         raise ValueError("%s 品牌 TTL 字库 %d B 超出 %d B" % (spec.device_id, len(blob), BTTL_FONT_SIZE))

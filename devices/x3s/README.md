@@ -39,7 +39,7 @@ Godox **X3-S** TTL 引闪器（Sony 热靴版，与 **X3-C** 同属 X3 平台）
 
 ### 精准线性 TTL 与 Sony HSS（issue #32）
 
-X3-S 的 `x3_brand_ttl` 引擎与 X3 Pro-S 同源。本版补齐 Sony 热靴 `sync=0x08` 回退 HSS 判定：`hss_aux(fp[17])==1` 且（`aux_70(fp[19])==1` 或 `aux_70==0 && mi_rx9(fp[20])!=0x3C`）。此前精准线性协议下 M 档 + HSS 会被当作普通同步，不置 HSS 标志也不发预装帧，表现为快门 >1/320 不引闪；现在与 `sync=0x1A` 一样正确置位并预装热靴高速同步触发。离线正反例见 `keypatch/x3_brand_ttl.py` 的 `verify_brand_ttl_suite`（`Sony(sync=0x08 回退 HSS + 反例)`）。
+X3-S 的 `x3_brand_ttl` 引擎与 X3 Pro-S 同源。本版补齐 Sony 热靴 `sync=0x08` 回退 HSS 判定：`hss_aux(fp[17])==1` 且（`aux_70(fp[19])==1` 或 `aux_70==0 && mi_rx9(fp[20])!=0x3C`）。此前增强协议下 M 档 + HSS 会被当作普通同步，不置 HSS 标志也不发预装帧，表现为快门 >1/320 不引闪；现在与 `sync=0x1A` 一样正确置位并预装热靴高速同步触发。离线正反例见 `keypatch/x3_brand_ttl.py` 的 `verify_brand_ttl_suite`（`Sony(sync=0x08 回退 HSS + 反例)`）。
 
 ### 电量行开关（`devinfo_batt`）
 

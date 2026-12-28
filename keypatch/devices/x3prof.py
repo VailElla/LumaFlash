@@ -3,7 +3,7 @@
 
 基于 `keypatch/families/x3pro_family.py` 与 `keypatch/x3pro_native_ttl.py`：
 - 100% 保留原版「引闪距离 / Trigger Dist」，设置页新增独立第 15 项「锁频模式 / KEY Mode」（cid=17, y=1422）
-  与独立第 16 项「TTL协议 / TTL Protocol」（cid=18, y=1522，标准协议 / 精准线性协议实时切换 + 掉电持久化 `0x20000E11` + 异步热推 `0xA0`）；
+  与独立第 16 项「TTL 发射 / TTL TX」（cid=18, y=1522，原版协议 / 增强协议实时切换 + 掉电持久化 `0x20000E11` + 异步热推 `0xA0`）；
 - 内存严格分区零重叠：keypatch `0x081C6000..0x081CBFFF`、led_prog `0x081D0000..0x081E7FFF`、
   native_ttl 主控引擎 `0x081E8000..0x081EBFFF`（Proto `0x40` 22B `0xBA` + 根除 gen1 暗部断层跳变 + gen0/gen1 32-bit 钳位 + `0xB2` 预闪 + 线性 TCM）、
   Shadow Flash 保护区 `0x081EC000..0x081F3FFF`（0 差异）、内嵌热靴 STM32F0 `0x081F4000+`（与 `x3f` 0 字节差，94B SPI/Delay 去重双洞桩，

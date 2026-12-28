@@ -85,8 +85,8 @@ def rows(opts):
             TX,
             "T",
             (text.TX_EN, text.TX_CN),
-            ("Std", "标准"),
-            (text.LINEAR_EN, "线性"),
+            ("Std", text.STANDARD_CN),
+            (text.LINEAR_EN, text.LINEAR_CN),
         )
     yield Row(
         0x13C,

@@ -171,11 +171,11 @@ OPTIONS = {
 }
 
 TX_LABEL, RX_LABEL = "TTL 发射", "TTL 接收"
-MIXED = ("混用未修改固件的灯时，用普通无线模式（KEY OFF，关闭抗重放），选「标准原版协议」。"
-         "所有接收灯都支持线性指令时，可手动选择「精准线性协议」。")
-RECEIVE = "「自动」接收标准和线性指令。「仅标准」只接收标准指令。此设置不改变发射协议。"
-BUILD_LABEL = "精准线性协议与测光修正"
-BUILD_HELP = "生成固件时选择是否启用精准线性协议。关闭后使用标准原版协议。"
+MIXED = ("混用未修改固件的灯时，用普通无线模式（KEY OFF，关闭抗重放），选「原版协议」。"
+         "所有接收灯都支持线性指令时，可手动选择「增强协议」。")
+RECEIVE = "「增强」接收标准和线性指令。「标准」只接收标准指令。此设置不改变发射协议。"
+BUILD_LABEL = "增强协议与测光修正"
+BUILD_HELP = "生成固件时选择是否启用增强协议。关闭后使用原版协议。"
 
 
 # Radio roles come from the registered image families. Runtime selectors are
@@ -451,7 +451,7 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
         elif did in COMPACT:
             rx = "开启「TTL 收发」后用 rL 独立设置接收。"
         elif did == "luxmaster":
-            rx = "在第 3 页选择 AUT 或 STD。"
+            rx = "在第 3 页选择 AUT（增强）或 STD（标准）。"
         else:
             rx = "机内可独立设置接收。"
         rx += RECEIVE
