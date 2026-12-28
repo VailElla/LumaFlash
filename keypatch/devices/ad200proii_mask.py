@@ -1544,7 +1544,7 @@ def _rx_preamble(a):
     """Recognise the two legacy prefixes after group filtering.
 
     X1T N sends C0=2, directed B1 TTL and B9 (optionally E5) before B3.
-    Older C lamps send C0=1, broadcast B1 Multi and directed BD without B3.
+    Older C lamps send C0=1, B1 Multi and directed BD without B3.
     Both paths still check all three address bytes and age at B4.
     """
     a.push([4, 5, 6])
@@ -1576,7 +1576,7 @@ def _rx_preamble(a):
     # V100 C/N legitimately send B4 *before* B1 and BD. Only
     # C0=1 / B1=2 may replace a still-live round. A rejected fast
     # FIFO byte can consume C0: in that case the old round is already
-    # cancelled, and broadcast B1 still needs addressed BD and a new B4.
+    # cancelled, and B1 still needs addressed BD and a new B4.
     a.cmp_i(2, 2)
     a.bcc16("ne", "nikon")
     a.cmp_i(3, 1)
@@ -1593,8 +1593,8 @@ def _rx_preamble(a):
     a.bcc16("eq", "resume")
     a.b16("cancel")
     a.label("bank")
-    a.cmp_i(0, 80)
-    a.bcc16("ne", "resume")
+    # The same already-filtered selector is directed on G1 C and
+    # broadcast on compact and dot-matrix C bodies.
     a.movs(5, 0xBD)
     a.strb_i(5, 4, PREFIX_TAG)
     # Retire the earlier round until this group's BD arrives.

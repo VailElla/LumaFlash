@@ -9,7 +9,8 @@ from verify_multi import Pair, Train, check_pair, h
 from verify_panel_ui import _image
 
 MODELS = tuple(seg.INPUT) + tuple(speed.MODELS)
-LEGACY_C = ("tt350c", "v350c", "v1c", "v1proc", "v860iiic")
+G1_C = ("ad360iic", "tt685c", "v860iic")
+LEGACY_C = ("tt350c", "v350c", "v1c", "v1proc", "v860iiic", *G1_C)
 
 
 def shoot(c, owner, phase, i):
@@ -33,6 +34,16 @@ def shoot(c, owner, phase, i):
     gates, output = c.edge_at(i * 1000, phase == "late")
     assert c.edge_at(i * 1000 + 1, True) == ([], [])
     return initial + a + output, gates
+
+
+def legacy_train(did, owner=0):
+    if did in G1_C:
+        from verify_g1_multi import Digital, g1
+
+        settings, frames, _, edge = g1(Digital(did), owner)
+        return settings + frames + edge
+    factory = seg.Digital if did in seg.INPUT else speed.Digital
+    return shoot(factory(did), owner, "late", 1)[0]
 
 
 def rotation(d, rx):
@@ -70,8 +81,7 @@ class LampMulti(unittest.TestCase):
 
         rx = _image("ad200proii_mask")
         for did in LEGACY_C:
-            factory = seg.Digital if did in seg.INPUT else speed.Digital
-            frames, _ = shoot(factory(did), 0, "late", 1)
+            frames = legacy_train(did)
             self.assertNotIn("a950b300", frames)
             for prefix in (["a950b408"], ["a950b300", "a90ae598"]):
                 pair = Pair(rx)
@@ -93,10 +103,7 @@ class LampMulti(unittest.TestCase):
         from native_shots import shutters
 
         rx = _image("ad200proii_mask")
-        trains = {}
-        for did in LEGACY_C:
-            factory = seg.Digital if did in seg.INPUT else speed.Digital
-            trains[did] = shoot(factory(did), 0, "late", 1)[0]
+        trains = {did: legacy_train(did) for did in LEGACY_C}
         for first, linear in product(("x3s", "x3n", "x3pro", "xproc", "xpro2n", "x2tc"), (0, 1)):
             for high, trace in enumerate(shutters(first, all_shoot=True, linear=linear)):
                 edge = next(i for i, p in enumerate(trace) if p in (b"\xd5", b"\xd5\x19"))
@@ -127,7 +134,7 @@ class LampMulti(unittest.TestCase):
 
         ad = h.ad
         rx = _image("ad200proii_mask")
-        train = shoot(seg.Digital("tt350c"), 0, "late", 1)[0][:-1]
+        train = legacy_train("tt350c")[:-1]
         cases = {
             "complete": train,
             "mode only": train[:2],
@@ -177,8 +184,7 @@ class LampMulti(unittest.TestCase):
 
         rx = _image("ad200proii_mask")
         for did in LEGACY_C:
-            factory = seg.Digital if did in seg.INPUT else speed.Digital
-            shots = [shoot(factory(did), owner, "late", 1)[0] for owner in (0, 1)]
+            shots = [legacy_train(did, owner) for owner in (0, 1)]
             for group, cut in product((0, 1), (1, 2)):
                 old = shots[group][:-cut]
                 full = shots[1 - group]
@@ -212,7 +218,7 @@ class LampMulti(unittest.TestCase):
         from verify_trigger_contact import advance
 
         rx = _image("ad200proii_mask")
-        full = shoot(seg.Digital("tt350c"), 0, "late", 1)[0]
+        full = legacy_train("tt350c")
         self.assertEqual(full[1:3], ["a950b102", "a90abd28"])
         for linear, high, missing in product((0, 1), (0, 1), ((), (1, 2), (1, 2, 7))):
             with self.subTest(linear=linear, high=high, missing=missing):
@@ -243,7 +249,7 @@ class LampMulti(unittest.TestCase):
         from verify_settings import node
 
         rx = _image("ad200proii_mask")
-        full = shoot(seg.Digital("tt350c"), 0, "late", 1)[0]
+        full = legacy_train("tt350c")
         for cut, missing in product((1, 2), ("b1", "bd", "be", "bf", "b4", None)):
             with self.subTest(cut=cut, missing=missing):
                 prefix = full[:-cut]

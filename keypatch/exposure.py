@@ -454,7 +454,7 @@ class MeasurementWindow:
         if key == 0xB1 and value in (0, 1, 2):
             # An old C lamp starts a fresh train without B3. V100 can
             # instead put B1/BD after B4, so B1=2 alone is insufficient.
-            legacy_multi = dst == 80 and value == 2 and tag == "C profile"
+            legacy_multi = value == 2 and tag == "C profile"
             if value == 2 and not legacy_multi and self.complete and self.owner == (owner, address):
                 return
             if legacy_multi or not self.open or self.owner != (owner, address):
@@ -590,7 +590,7 @@ class MultiWindow:
         self._expire(now)
         # Unframed C starts a new bank with C0=1 and B1=2. X1T C
         # repeats C0 after B3 without another mode or power update.
-        legacy = self.c_profile == owner and broadcast and key == 0xB1 and value == 2
+        legacy = self.c_profile == owner and key == 0xB1 and value == 2
         self.c_profile = owner if key == 0xC0 and broadcast and value == 1 else None
         # X1T and some XPro/flash heads refresh the bank *before* B3.
         # Older heads may omit B3 entirely. Only one unarmed bank from
