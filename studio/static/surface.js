@@ -3,6 +3,8 @@
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
   const strokes = {
+    star: 'M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z',
+    expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
     power: 'M12 2v10M6 5.7a9 9 0 1 0 12 0',
     home: 'M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z',
     battery: 'M2 6h17v12H2zM22 10v4M6 10v4m4-4v4m4-4v4',

@@ -28,7 +28,6 @@
 .live-display .device-keys .hw-key {padding:5px;min-height:31px;background:#384c5d}
 .live-display .panel-tools button:not(.hw-key):hover:enabled,.live-display .device-keys .hw-key:hover:enabled {background:#526a7f;border-color:#7695af}
 .live-display .panel-tools .inspect {margin-left:auto;background:transparent;color:white}
-.live-display .panel-tools .auto[aria-pressed=true] {background:#d9f5e9;color:#145443}
 .live-display .panel-error {color:#ffbbbe}
 .live-display .screen-note {grid-column:1/-1;font-size:12px;line-height:1.5;color:#cfdeea}
 .live-display .limited-display {align-content:center;gap:4px;line-height:1.5}
@@ -266,4 +265,39 @@ body:has(#practice:not([hidden])) .topline {display:none}
 }
 @container display (max-width:207px) {
   #practice .panel-tools .face-controls,.live-display .panel-tools .face-controls {width:100%;justify-content:flex-end;border:0}
+}
+.live-display .zoomable {cursor:zoom-in}
+.live-display .inspect {display:inline-flex;gap:5px;align-items:center}
+.live-display .head-keys,.live-display .physical .face-controls {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;border:0;padding:0
+}
+.live-display .head-keys button.hw-key {
+  font:700 10px Arial,sans-serif;min-height:30px;padding:2px;background:#384c5d;color:white;border:0;border-radius:8px
+}
+.live-display .physical .face-controls button.hw-key {padding:5px;min-width:0}
+.live-display .face-controls .shared-test,.live-display .face-controls [data-key=light][aria-pressed=true] {
+  background:#ffac53;color:#271b0d;border-color:#ffc179
+}
+#deviceView .face-controls button.shared-test[aria-pressed=true],
+#deviceView .face-controls button[data-key=light][aria-pressed=true] {background:#ffac53;color:#271b0d}
+.live-display .shared-test .ico {fill:currentColor}
+.live-display .head-status {font-size:12px;line-height:1.5;color:#e2eff9;margin-left:auto;overflow-wrap:anywhere}
+.live-display .head-editor {background:#0d1822;align-content:center;gap:8px;color:#9fb4c6}
+.live-display .head-editor .head-status {font-size:15px;margin:0}
+.live-display .physical:has(.head-keys) {gap:7px}
+/* AD100Pro II and AD300Pro II put the screen between two columns of keys. */
+:is(#practice,#zoomDisplay) .live-display.vertical-head {
+  grid-template-columns:44px minmax(0,1fr) 44px;
+  grid-template-areas:"left lcd right" ". wheel ." "tools tools tools"
+}
+.live-display.vertical-head :is(.glass,.empty-display) {grid-area:lcd;padding-inline:0}
+:is(#practice,#zoomDisplay) .vertical-head .physical {display:contents}
+:is(#practice,#zoomDisplay) .vertical-head .physical :is(.head-keys,.face-controls) {
+  grid-template-columns:1fr;grid-area:left;width:100%;align-content:center;gap:8px
+}
+:is(#practice,#zoomDisplay) .vertical-head .physical .face-controls {grid-area:right}
+.live-display.vertical-head .dial {grid-area:wheel;justify-self:center}
+.live-display.vertical-head .panel-tools {grid-area:tools}
+@media (max-width:540px) {
+  .live-display .physical:has(.head-keys) :is(.head-keys,.face-controls) {width:76px;margin:0}
 }

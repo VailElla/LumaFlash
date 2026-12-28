@@ -26,6 +26,7 @@ internal class FlashWorkspace(
     data class Events(
         val mode: (Boolean) -> Unit,
         val tools: () -> Unit,
+        val project: () -> Unit,
         val chooseOnline: () -> Unit,
         val chooseFile: () -> Unit,
         val choosePack: () -> Unit,
@@ -48,6 +49,7 @@ internal class FlashWorkspace(
         inset(8, 8)
         maxWidth = context.dp(116)
     }
+    private val projectButton = context.action("☆  在 GitHub 点 Star", StudioColors.soft, StudioColors.ink, events.project)
     private val brandButton = context.glyph(Mark.TOOLS, StudioColors.ink, "设置与记录", events.tools)
     val libraryButton = context.action("正在校验内置固件库…", StudioColors.soft, StudioColors.copper) {}.apply {
         studioSize(13)
@@ -197,6 +199,7 @@ internal class FlashWorkspace(
             slot(source, top = 13)
             slot(rehearsalSection, top = 13)
             slot(connection, top = 13)
+            slot(projectButton, top = 16)
             slot(context.label("LumaFlash  $version", 12, StudioColors.muted).apply {
                 gravity = Gravity.CENTER
             }, top = 20)
@@ -332,6 +335,7 @@ internal class FlashWorkspace(
         pack.available(guide.allowSource)
         key.available(guide.allowSource)
         brandButton.available(guide.allowSource)
+        projectButton.available(guide.allowSource)
         tabs.forEach { it.available(guide.allowSource) }
         if (file != null && valid) {
             name.text = file.target?.choiceLabel() ?: file.filename

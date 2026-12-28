@@ -10,9 +10,12 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.Toast
 
-/** Independent simulated power switch. Use the system long-press timeout and accessibility action. */
-internal class PowerKey(context: Context, private val label: String, switch: () -> Unit) : FrameLayout(context) {
-    private val symbol = Symbol(context, Mark.POWER, StudioColors.ink).apply { inset(12) }
+/** Long click consumes the gesture, so releasing after power-off never fires the lamp. */
+internal class PowerKey(
+    context: Context, private val label: String, private val test: (() -> Unit)? = null, switch: () -> Unit
+) : FrameLayout(context) {
+    private var powered = true
+    private val symbol = Symbol(context, if (test == null) Mark.POWER else Mark.BOLT, StudioColors.ink).apply { inset(12) }
     private val progress = View(context).apply {
         background = context.shape(StudioColors.orange, 2)
         pivotX = 0f
@@ -23,7 +26,10 @@ internal class PowerKey(context: Context, private val label: String, switch: () 
         isFocusable = true
         addView(symbol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(progress, LayoutParams(MATCH_PARENT, context.dp(3), Gravity.BOTTOM))
-        setOnClickListener { Toast.makeText(context, "长按电源键可开关机", Toast.LENGTH_SHORT).show() }
+        setOnClickListener {
+            if (powered && test != null) test.invoke()
+            else Toast.makeText(context, if (powered) "长按关机" else "长按开机", Toast.LENGTH_SHORT).show()
+        }
         setOnLongClickListener {
             stopProgress()
             switch()
@@ -33,6 +39,13 @@ internal class PowerKey(context: Context, private val label: String, switch: () 
     }
 
     fun reflect(on: Boolean) {
+        powered = on
+        if (on && test != null) {
+            background = context.clickSurface(Color.rgb(255, 173, 83))
+            symbol.tint(StudioColors.ink)
+            contentDescription = "$label，轻点本机试闪，长按关机"
+            return
+        }
         background = context.clickSurface(if (on) StudioColors.mint else StudioColors.soft)
         symbol.tint(if (on) StudioColors.green else StudioColors.muted)
         contentDescription = label + if (on) "，长按关机" else "，长按开机"
