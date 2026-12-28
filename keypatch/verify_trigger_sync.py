@@ -191,10 +191,20 @@ def receivers(rows, image):
                            copies=len(packets)-edge, regular=rx.gates, widths=rx.widths)
 
 
+def busy_flag(r):
+    if r.tx:
+        return 0x20000F22 if r.d == "x3proo" else 0x20000F1E
+    return 0x20000022
+
+
+def preflash_frame(did):
+    return bytes.fromhex("b15002" if did in ("x3pron", "x3n", "x3c", "x3pro") else "b2500003")
+
+
 def guards(did, image, *, protocols=(0, 1)):
     for linear in protocols:
         r = setup(did, image, linear, ("TTL", "TTL"))
-        busy = (0x20000F22 if did == "x3proo" else 0x20000F1E) if r.tx else 0x20000022
+        busy = busy_flag(r)
         channel = r.s.settings if r.tx else r.s.channel_ram
         preload = r.tx.native.prearm_flag_ram if r.tx else r.s.prearm_flag_ram
         normal, fast = (camera_frame(r, high) for high in (0, 1))
@@ -206,11 +216,7 @@ def guards(did, image, *, protocols=(0, 1)):
         last = completed()
         # Exercise the real preflash and its separate input edge. It may
         # use B4=1, never a main D5 or a new conversion reading.
-        if did in ("x3pron", "x3n", "x3c", "x3pro"):
-            pre = bytes.fromhex("b15002")
-        else:
-            pre = bytes.fromhex("b2500003")
-        r.feed(pre)
+        r.feed(preflash_frame(did))
         if r.tx:
             r.tx.fire()
         else:

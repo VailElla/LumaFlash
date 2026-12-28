@@ -67,23 +67,25 @@ def _clock(d):
     return 0x2000030C if d == "x3o" else 0x20000310
 
 
+def _pending(d):
+    # Two transient words shared with the foreground ONE edit mask.
+    return 0x20182838 if d.startswith("x3pro") else 0x2005FC78
+
+
 def _snapshot(spec):
+    from .shutter_code import TRIGGER_MODULES
+
     base, shoot, flags, groups, send, delay, cct = _config(spec)
     stride = 10 if base == PRO else 6
-    # Last two words of the volatile telemetry area, never in a preset.
-    # A canceled release must not suppress a subsequent photographer's
-    # setup. Consume once, expire after 250 ms and clear on ONE / APP.
-    pending = 0x20182838 if base == PRO else 0x2005FC78
-    tag = 0x47525031
     a = Asm(base)
     a.label("main")
     a.movs(0, 0)
     a.b("check")
     a.label("early")
-    a.ldr_lit(0, tag)
+    a.movs(0, 1)
     a.label("check")
     a.push(0x1F8)
-    a.ldr_lit(2, pending)
+    a.ldr_lit(2, _pending(spec.device_id))
     a.ldr_imm(4, 2)
     a.movs(3, 0)
     a.str_imm(3, 2)
@@ -93,22 +95,22 @@ def _snapshot(spec):
     a.bcc("beq", "one")
     a.cmp_imm(1, 1)
     a.bcc("bne", "done")
-    a.ldr_lit(1, _clock(spec.device_id))
-    a.ldr_imm(1, 1)
+    # Consume an early snapshot once, and only within the same setup.
+    # The compact N can change its meter limit between B3 and BA.
+    if spec.device_id == "x3n":
+        from .x3_power_code import ENTRIES
+
+        a.mov(6, 0)
+        a.bl(ENTRIES["x3p_ttl_limit"])
+        a.mov(7, 0)
+        a.mov(0, 6)
+    else:
+        a.movs(7, 3 if spec.device_id == "x3pron" else 5)
+    a.mov(2, 7)
+    a.mov(1, 4)
+    a.bl(TRIGGER_MODULES[spec.device_id][0]["shot_refresh"])
     a.cmp_imm(0, 0)
-    a.bcc("beq", "consume")
-    a.str_imm(0, 2)
-    a.str_imm(1, 2, 1)
-    a.b("refresh")
-    a.label("consume")
-    a.ldr_lit(3, tag)
-    a.cmp_reg(4, 3)
-    a.bcc("bne", "refresh")
-    a.ldr_imm(3, 2, 1)
-    a.subs_reg(1, 1, 3)
-    a.cmp_imm(1, 250)
-    a.bcc("blo", "done")
-    a.label("refresh")
+    a.bcc("beq", "done")
     a.bl(F + SITES[spec.device_id][0])
     a.ldr_lit(0, flags)
     a.ldrb_imm(0, 0)
@@ -123,6 +125,32 @@ def _snapshot(spec):
         a.bl(send)
         a.movs(0, 200)
         a.bl(delay)
+
+    if spec.device_id in ("x3n", "x3pron"):
+        # The N snapshot skips active TTL rows on both boards. A B6/BA
+        # without an earlier mode refresh otherwise leaves the previous
+        # photographer's M power or OFF on the receiver. Use the same
+        # eligibility as the actual selector. Pro N never offers D/E TTL.
+        from .shoot_trigger import send_ttl_mode
+
+        a.adds_imm8(7, 10)
+        a.ldr_lit(5, groups)
+        a.movs(4, 10)
+        a.label("ttl_group")
+        a.ldrb_imm(0, 5, 3)
+        a.cmp_imm(0, 192)
+        a.bcc("blo", "next_ttl")
+        a.ldrb_imm(0, 5)
+        a.cmp_imm(0, 1)
+        a.bcc("bne", "next_ttl")
+        send_ttl_mode(a, send)
+        a.movs(0, 200)
+        a.bl(delay)
+        a.label("next_ttl")
+        a.adds_imm8(5, stride)
+        a.adds_imm8(4, 1)
+        a.cmp_reg(4, 7)
+        a.bcc("blo", "ttl_group")
 
     a.ldr_lit(5, groups + 5 * stride)
     a.movs(4, 15)

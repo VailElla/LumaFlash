@@ -456,6 +456,26 @@ def install(spec, patches, linear, floor, boost, program=False):
     from .trigger_sync import bracket
 
     if c:
+        from .shoot_trigger import canon_ttl, send_canon_profile
+
+        canon_ttl(a, patches, name, cfg + 5, spec.xpro_rf_a9_fn)
+        # The C HSS preparation sends B4 twice. A receiver left on a
+        # one-byte HSS profile by a different controller would read the
+        # second B4 as its fast strobe and discard the real D5. Restore
+        # Canon before B3, including all-manual shots without a preflash.
+        site = F + 0x110EC
+        patches.append((site, bytes.fromhex("38781a28"), _t_bl(site, a.pc()),
+                        "SHOOT ALL: restore Canon radio profile before B3"))
+        a.push(0x10E)
+        a.ldr_lit(0, cfg + 5)
+        a.ldrb_imm(0, 0)
+        a.cmp_imm(0, 1)
+        a.bcc("bne", "canon_sync")
+        send_canon_profile(a, spec.xpro_rf_a9_fn)
+        a.label("canon_sync")
+        a.ldrb_imm(0, 7)
+        a.cmp_imm(0, 26)
+        a.pop(0x10E)
         # PC4 is an independent high-speed edge on this mount.
         pc = F + 0xAD6A
         patches.append((pc, _t_bl(pc, F + 0xF380), _t_bl(pc, a.pc()), "XPro II C PC4"))

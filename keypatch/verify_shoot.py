@@ -10,7 +10,6 @@ from __future__ import annotations
 import itertools
 import struct
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 import verify_hss as h
@@ -81,6 +80,10 @@ class Menus(unittest.TestCase):
         self.assertEqual(set(shoot_x3.SITES), set(_PRO_SET) | set(_LV_SET))
         self.assertEqual(sum(map(len, families)), len(_SENDERS))
         self.assertEqual(set().union(*families), _SENDERS)
+
+
+def early_frame(did):
+    return b"\xb3\0\xb4" if did in ("x3n", "x3pron") else b"\xb8\0\xb9"
 
 
 class _Radio:
@@ -387,9 +390,8 @@ class X3(unittest.TestCase):
                                 self.assertEqual(h._byte(rx.u, h.ad.RAM_M_POWER), 66)
 
     def test_camera_shoot(self):
-        root = Path(__file__).resolve().parents[1]
-        if not any((root / load(d).DEVICE["image"]).is_file() for d in h.MODELS):
-            self.skipTest("no local X3 images")
+        # h._original also resolves an external GODOX_DATA_DIR and skips
+        # when the selected local image is unavailable.
         for d in h.MODELS:
             with self.subTest(model=d):
                 image = load(d).apply(h._original(d), 0x5261)[0]
@@ -420,7 +422,7 @@ class X3(unittest.TestCase):
                     )
                     self.assertEqual(levels(packets), expect if mode else [])
             # A B8 early request or N B3 may have sent the snapshot.
-            early = bytes([0xB3, 0, 0xB4] if radio.d in ("x3n", "x3pron") else [0xB8, 0, 0xB9])
+            early = early_frame(radio.d)
             tick(0xFFFFFFF0)
             self.assertEqual(levels(radio.feed(early)), expect)
             tick(20)

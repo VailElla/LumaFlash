@@ -50,6 +50,45 @@ class _TimedHid(MockG3HidDevice):
 
 
 class TestCatalogFlash(unittest.TestCase):
+    def test_x3pron_shoe_and_panel_variants(self):
+        """Cover the pinned dual-controller builds as well as preserve-shoe.
+
+        The release input is the larger V1.14. Also exercise the shorter
+        revision when supplied in the explicitly selected offline cache.
+        """
+        inputs = Path(os.environ.get("GODOX_DATA_DIR") or ROOT / ".local/inputs")
+        meta = registry()["x3pron"]
+        source = inputs / meta["image"]
+        if not source.is_file():
+            self.skipTest("缺少 X3 Pro N 登记底包")
+        sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch")]
+        import guide
+
+        sources = [source]
+        if cache := os.environ.get("LUMAFLASH_CACHE_DIR"):
+            current = Path(cache) / "inputs" / guide._N_CURRENT
+            if current.is_file():
+                sources.append(current)
+        with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, {
+            "LUMAFLASH_CACHE_DIR": scratch, "GODOX_AR_SECRET": "",
+        }):
+            for path in sources:
+                raw = path.read_bytes()
+                data = base64.b64encode(raw).decode("ascii")
+                for ttl in (False, True):
+                    for panel in (False, True):
+                        with self.subTest(size=len(raw), ttl=ttl, panel=panel):
+                            fw, _, _ = guide.prepare(dict(id="x3pron", mode="local", data=data,
+                                                          panel=panel, nativeTtl=ttl))
+                            self.assertEqual(len(fw.raw_bytes), len(raw))
+                            self.assertEqual(fw.raw_bytes[guide._N_SHOE:] != raw[guide._N_SHOE:], ttl)
+                            self.replay(0, "x3pron", meta, fw)
+                            wrong = bytearray(fw.raw_bytes)
+                            wrong[0x401] ^= 1
+                            with self.assertRaises(ValueError):
+                                guide.prepare(dict(id="x3pron", mode="file", filename=fw.filename,
+                                                   data=base64.b64encode(wrong).decode("ascii")))
+
     def test_registered_inputs(self):
         inputs = Path(os.environ.get("GODOX_DATA_DIR") or ROOT / ".local/inputs")
         targets = registry()

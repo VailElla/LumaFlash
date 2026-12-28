@@ -5325,6 +5325,11 @@ def _build_xpro_multi_patches(
     c2 += t_pop(0xF8, pc=True)
     assert len(c2) <= len(xspec.mku_orig)
     c2 += t_nop() * ((len(xspec.mku_orig) - len(c2)) // 2)
+    # The neighbouring single-group KeyUp jumps back here when the index
+    # is outside 0..15. Padding this POP with a NOP loops back into KeyUp.
+    if xspec.mku_orig[40:42] != t_pop(0xF8, pc=True):
+        raise ValueError("Unexpected XPro group KeyUp return")
+    c2[40:42] = xspec.mku_orig[40:42]
     out.append((a2, xspec.mku_orig, bytes(c2), "multi_1024: Multi KeyUp 从 1/1024 (0x64) 整档回升"))
 
     # 3) Draw_Multi_Power 分母开关 (68 B @ mp_sw_va): 复用 Small_Power 的 _XPRO_DENOM10 (0x5A-r1)//10
