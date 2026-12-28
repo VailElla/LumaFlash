@@ -20,6 +20,7 @@ class G3RecoveryTest {
         var prepareAck = 0x01
         var startAck = 0x03
         var blockAck = if (id == null) 0x05 else 0x09
+        var legacyAck: ((Int) -> Int)? = null
         var disconnectAtAck = false
         var onFragment: (Int) -> Unit = {}
 
@@ -28,7 +29,7 @@ class G3RecoveryTest {
             if (remaining > 0) {
                 onFragment(++fragments)
                 if (--remaining == 0) {
-                    inbox.addLast(G3Flasher.buildFrame(blockAck))
+                    inbox.addLast(G3Flasher.buildFrame(legacyAck?.invoke(blockNumbers.last()) ?: blockAck))
                 }
                 return
             }
@@ -50,11 +51,15 @@ class G3RecoveryTest {
                     inbox.addLast(G3Flasher.buildFrame(prepareAck))
                 }
                 G3Flasher.CMD_START -> inbox.addLast(G3Flasher.buildFrame(startAck))
-                G3Flasher.CMD_BLOCK_LEGACY, G3Flasher.CMD_BLOCK_V2 -> {
-                    blockNumbers.add(payload[if (cmd == G3Flasher.CMD_BLOCK_V2) 3 else 0].toInt() and 255)
+                G3Flasher.CMD_BLOCK_V2 -> {
+                    blockNumbers.add(payload[3].toInt() and 255)
                     remaining = 16
                 }
-                else -> fail("Unexpected command $cmd")
+                else -> {
+                    assertEquals(G3Flasher.CMD_BLOCK_LEGACY, cmd and 15)
+                    blockNumbers.add(((cmd and 0xf0) shl 4) or (payload[0].toInt() and 255))
+                    remaining = 16
+                }
             }
         }
 
@@ -66,6 +71,36 @@ class G3RecoveryTest {
         }
 
         override fun close() {}
+    }
+
+    @Test fun x3LegacyAcknowledgementsFollowTheCurrentBankOrStayAtFive() {
+        val image = FirmwareProbe.inspect(makeValidArmBin(1021468), "X3_C_v1.38_app.bin")
+        assertEquals("G3_RAW_BIN", image.formatId)
+        for (style in listOf("bank", "plain", "wrong", "changed")) {
+            val tx = FakeHid(null).apply {
+                legacyAck = { index ->
+                    when {
+                        style == "wrong" && index == 256 -> 0x25
+                        style == "changed" && index == 257 -> 0x05
+                        style == "plain" -> 0x05
+                        else -> (index / 256) * 16 + 5
+                    }
+                }
+            }
+            var confirmed = 0
+            fun transfer() = G3Flasher(tx).flash(image, false, progressCb = { stage, done, _, _ ->
+                if (stage == "write") confirmed = done
+            })
+            if (style == "wrong" || style == "changed") {
+                assertThrows(G3ProtocolError::class.java) { transfer() }
+                assertEquals((if (style == "wrong") 256 else 257) * 1024, confirmed)
+            } else {
+                transfer()
+                assertEquals(image.payloadSize, confirmed)
+                assertEquals((0 until 998).toList(), tx.blockNumbers)
+                assertEquals(998 * 16, tx.fragments)
+            }
+        }
     }
 
     @Test fun aPreviousMatchingA1CannotHideAReplacementDevice() {
