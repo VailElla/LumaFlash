@@ -236,6 +236,13 @@ class FlasherManager:
         self._last_scan: list[DeviceInfo] = []
         self.scan_warnings: list[str] = []
 
+    def run_when_idle(self, action) -> None:
+        """Serialize a short Studio snapshot switch with USB scans and job admission."""
+        with self._lock:
+            if self._active_job_id:
+                raise RuntimeError("正在刷写，请等待当前任务结束。")
+            action()
+
     def list_devices(self, *, probe_g3: bool = True, force_probe: bool = False,
                      allow_cached: bool = True) -> list[DeviceInfo]:
         # 扫描和任务启动共用锁，防止另一个浏览器标签页在传输中抢读 HID 应答。

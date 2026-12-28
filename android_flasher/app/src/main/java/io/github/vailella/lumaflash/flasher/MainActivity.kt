@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLog: TextView
     private lateinit var svLog: ScrollView
     private lateinit var practiceTab: Button
+    private lateinit var appUpdates: AppUpdateControl
     private lateinit var firmwareTab: Button
     private lateinit var practice: PracticePage
     private lateinit var chooser: LinearLayout
@@ -204,6 +205,7 @@ class MainActivity : AppCompatActivity() {
         appendLog("LumaFlash 刷写器 ${BuildConfig.VERSION_NAME} 已就绪 · 支持 G1、G2、G3")
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) scanUsbDevices(requestPermissionIfMissing = true)
         refreshCatalog()
+        appUpdates.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -212,6 +214,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        appUpdates.stop()
         unregisterReceiver(usbReceiver)
         session.active?.stop()
         session.scan?.obsolete = true
@@ -309,12 +312,19 @@ class MainActivity : AppCompatActivity() {
         outer.addView(page)
 
         // Header
-        page.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
             text = "LumaFlash"
             setTextColor(COLOR_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
             setTypeface(Typeface.DEFAULT_BOLD)
-        })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val updateButton = makeButton("应用更新", COLOR_CARD, COLOR_ACCENT)
+        header.addView(updateButton)
+        appUpdates = AppUpdateControl(this, updateButton) {
+            session.active != null || session.importing || session.scan != null
+        }
+        page.addView(header)
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(12), 0, dp(14))

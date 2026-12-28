@@ -2,6 +2,10 @@
 
 [Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Firmware library](https://github.com/VailElla/LumaFlash/tree/firmware)
 
+## Application updates
+
+Packaged clients with the update control can fetch authenticated `apps-` releases. The [application update guide](APP_UPDATES.md) covers first installation, hot Studio refreshes, native upgrades, Android consent, offline recovery and signing the release manifest.
+
 ## Download complete firmware
 
 Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.

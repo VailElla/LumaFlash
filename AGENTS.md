@@ -7,6 +7,7 @@
 | 任务 | 先看这里 |
 | --- | --- |
 | 桌面 Studio | `studio/server.py` 提供本地 API，`studio/static/` 是前端，`studio/sim/` 负责模拟。向导和会话逻辑见 `guide.py`、`guide_session.py`。 |
+| 应用更新 | 先读[发布与回退说明](docs/APP_UPDATES.md)。`flasher/app_updates.py` 管理桌面更新，`scripts/package_app_updates.py` 生成和校验签名清单。正式签名只在已授权的发版流程中执行。 |
 | 型号、功能与固件 | `keypatch/keypatch.py` 是命令行入口，`keypatch/devices/` 定义目标，`keypatch/families/` 共享系列逻辑。改嵌入代码先查 `devices/` 下的源码与重建脚本，同步检查生成模块。 |
 | 下载与 USB 刷写 | `flasher/online.py` 处理在线目录，`local_patch.py` 处理本地合成，`engine.py` 协调刷写，`proto_g1.py`、`proto_g2.py`、`proto_g3.py` 实现各协议。 |
 | Android | `android_flasher/` 是独立的 LumaFlash OTG 刷写与模拟应用。`android_trigger/` 是含引闪、拍摄和灯光控制的综合应用。先确认需求对应哪个客户端。 |
