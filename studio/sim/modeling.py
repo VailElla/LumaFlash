@@ -58,6 +58,9 @@ def available(node):
     return panel_available(node) and node.build_caps["standalone_lights"]
 
 
+CCT_STEP = 100
+
+
 def color_limits(node, flash=False):
     """Bounds for the selected controller, distinct from the receiving head."""
     if flash or node.device_id in catalog.IT30 | catalog.X3_PRO:
@@ -93,7 +96,7 @@ def preview(node, params):
         if flash and node.build_caps["controls"].get("C07", {}).get("state") != "enabled":
             raise ValueError("当前构建未提供独立灯具的闪光色温")
         low, high = color_limits(node, flash)
-        if value % 100 or not low <= value <= high:
+        if value % CCT_STEP or not low <= value <= high:
             raise ValueError("色温超出本页范围或步进不符")
         key, raw = (wire.PROP_FLASH_CCT if flash else wire.PROP_LED_CCT), value // 100
     else:
