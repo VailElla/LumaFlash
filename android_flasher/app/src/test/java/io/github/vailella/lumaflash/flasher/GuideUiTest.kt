@@ -80,7 +80,7 @@ class GuideUiTest {
             ReleaseTarget("unit", id, "$family-$mount", "V1.1", "G3", mount, true),
             "$id.bin", 128, "a".repeat(64), URI("https://example.invalid/$id.bin"), false,
             family = family, board = board
-        )
+        ).pickerEntry()
 
     @Test fun pickerSeparatesFamiliesBoardsAndUnknownArchives() {
         val rows = listOf(entry("x2ts_v1", "X2T", "S", "无 Z01"), entry("x2ts", "X2T", "S", "Z01"),
@@ -101,6 +101,17 @@ class GuideUiTest {
         val members = listOf("set-a/test.bin", "set-b/test.bin")
         assertEquals(members, firmwareChoices(members, emptyMap(), null) { "test.bin" }.map { it.hint })
         assertTrue(entry("a","AD200","","").familyOrder() < entry("b","AD1200","","").familyOrder())
+    }
+
+    @Test fun archivedTargetsKeepTheirExactPathsAfterFamilyFiltering() {
+        val rows = listOf(
+            PickerEntry("patches/x2ts.lfp", ReleaseTarget("unit", "x2ts", "X2T-S Z01", "V1", "G3", "S", true), "x2ts.lfp", board = "Z01"),
+            PickerEntry("patches/x2ts_v1.lfp", ReleaseTarget("unit", "x2ts_v1", "X2T-S", "V1", "G3", "S", true), "x2ts_v1.lfp", board = "无 Z01")
+        ).associateBy { it.key }
+        val names = rows.keys.toList()
+        assertEquals("X2T", firmwareChoices(names, rows, null) { it }.single().title)
+        assertEquals(names, firmwareChoices(names, rows, "X2T") { it }.map { it.id })
+        assertEquals("patches/x2ts.lfp", rows.values.single { it.matchesSearch("X2T S Z01") }.key)
     }
 
     @Test fun onlyReceiversOnTheCurrentGroupAndChannelRespond() {
@@ -127,6 +138,65 @@ class GuideUiTest {
         repeat(4) { rig.remove(0) }
         assertEquals(1, rig.lamps.size)
         assertTrue(rig.canAdd)
+    }
+
+    @Test fun powerAndPilotAreIndependentForMasterAndEachLamp() {
+        val rig = PracticeRig()
+        rig.add()
+        rig.configure(1, 7, 'E')
+        rig.switchLamp(1)
+        assertFalse(rig.testLamp(1))
+        rig.align()
+        assertTrue(rig.fire().contains("1 / 2"))
+        assertEquals(PracticeRig.Response.OFF, rig.lamps[1].response)
+        rig.switchMaster()
+        assertTrue(rig.fire().contains("关机"))
+        assertEquals(1, rig.attempts)
+        rig.switchLamp(1)
+        assertEquals(7, rig.lamps[1].channel)
+        assertEquals('E', rig.lamps[1].group)
+        assertTrue(rig.testLamp(1))
+        assertEquals(PracticeRig.Response.WAITING, rig.lamps[0].response)
+        assertEquals(PracticeRig.Response.FLASH, rig.lamps[1].response)
+        rig.switchMaster()
+        rig.align()
+        assertTrue(rig.fire().contains("2 / 2"))
+    }
+
+    @Test fun slowDialHasDetentsAndTinyReversalsDoNotChatter() {
+        val drag = DialDrag(100f, 3f, 0f, 0f, 0)
+        assertTrue(drag.press)
+        assertEquals(0, drag.move(2f, 0f, 20, false))
+        assertTrue(drag.press)
+        assertEquals(0, drag.move(13f, 0f, 160, false))
+        assertFalse(drag.press)
+        assertTrue(drag.marker < .2f)
+        assertEquals(1, drag.move(16f, 0f, 260, false))
+        assertEquals(0, drag.move(13f, 0f, 390, false))
+        assertEquals(0, drag.move(17f, 0f, 450, false))
+        assertEquals(-1, drag.move(4f, 0f, 650, false))
+    }
+
+    @Test fun fastDialFollowsDistanceThenRecoversFineControl() {
+        val drag = DialDrag(100f, 3f, 0f, 0f, 0)
+        var steps = 0
+        for (i in 1..9) steps += drag.move(6f * i, 0f, i * 5L, false)
+        assertEquals(3, steps)
+        assertEquals(2.7f, steps + drag.marker, .001f)
+        assertEquals(0, drag.move(55f, 0f, 300, false))
+        assertTrue(kotlin.math.abs(drag.marker) < .04f)
+        assertEquals(0, drag.move(30f, 0f, 310, true))
+        assertEquals(-1, drag.move(0f, 0f, 330, true))
+    }
+
+    @Test fun dragBeyondRimRetainsDirectionAndNeverPressesOk() {
+        val drag = DialDrag(100f, 3f, 0f, -38f, 0)
+        assertFalse(drag.press)
+        for (i in 1..12) drag.move(10f * i, -38f, 100L * i, false)
+        assertEquals(1, drag.move(140f, -38f, 1300, false))
+        assertEquals(1, drag.move(160f, -38f, 1400, false))
+        assertEquals(-2, drag.move(120f, -38f, 1600, false))
+        assertFalse(drag.press)
     }
 
     @Test fun dialWrapsAndManualLevelsStayInRange() {

@@ -25,14 +25,38 @@ internal data class FirmwareChoice(
     val id: String, val title: String, val hint: String, val family: String = "", val group: Boolean = false
 )
 
-internal fun OnlineFirmware.Entry.pickerFamily() = family.ifBlank { target.model }
+/** The lookup key stays the exact member path for an archive and the target id for a feed. */
+internal data class PickerEntry(
+    val key: String, val target: ReleaseTarget, val filename: String, val family: String = "", val board: String = ""
+)
+
+internal fun OnlineFirmware.Entry.pickerEntry() = PickerEntry(target.id, target, filename, family, board)
+
+internal fun FirmwareArchive.pickerEntries() = members.mapNotNull { member ->
+    releaseTarget(member)?.let { PickerEntry(member, it, member.substringAfterLast('/'), board = boardMarker(member)) }
+}.associateBy { it.key }
+
+internal fun PickerEntry.pickerFamily(): String {
+    if (family.isNotBlank()) return family
+    // Older release manifests predate the family field. Group names are for
+    // browsing only. A board is always selected using its own verified key.
+    when (target.id) {
+        "ad600bm_g3", "ad600m" -> return "AD600M / AD600BM"
+        "it32_wz" -> return "iT32"
+        "ad100proii" -> return "AD100 Pro II"
+    }
+    val model = target.model.removeSuffix(" (${target.generation})").removeSuffix(" (VerA)")
+        .removeSuffix(" Z01").removeSuffix(" Z02")
+    return if (target.mount.length == 1) model.removeSuffix(target.mount).trimEnd('-', ' ').ifEmpty { model }
+    else model
+}
 
 private val numbers = Regex("\\d+")
 
-internal fun OnlineFirmware.Entry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
+internal fun PickerEntry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
     .replace(numbers) { it.value.padStart(6, '0') }
 
-internal fun OnlineFirmware.Entry.matchesSearch(query: String): Boolean {
+internal fun PickerEntry.matchesSearch(query: String): Boolean {
     val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
     return words.all { word ->
         when {
@@ -49,7 +73,7 @@ internal fun OnlineFirmware.Entry.matchesSearch(query: String): Boolean {
 /** Never choose a board implicitly. Even a single visible search match needs a deliberate tap. */
 internal fun firmwareChoices(
     names: List<String>,
-    entries: Map<String, OnlineFirmware.Entry>,
+    entries: Map<String, PickerEntry>,
     family: String?,
     label: (String) -> String
 ): List<FirmwareChoice> {
@@ -63,8 +87,8 @@ internal fun firmwareChoices(
     return visible.filter { it.pickerFamily() == family }.map { entry ->
         val target = entry.target
         val info = listOf(entry.board, target.generation, target.version)
-            .filter { it.isNotBlank() && !label(target.id).contains(it) }
-        FirmwareChoice(target.id, label(target.id), info.joinToString(" · "), family)
+            .filter { it.isNotBlank() && !label(entry.key).contains(it) }
+        FirmwareChoice(entry.key, label(entry.key), info.joinToString(" · "), family)
     }
 }
 
@@ -74,7 +98,7 @@ internal class FirmwarePicker(
     private val label: (String) -> String,
     private val search: (String) -> List<String>,
     private val hasPanel: (String) -> Boolean,
-    private val entries: Map<String, OnlineFirmware.Entry>,
+    private val entries: Map<String, PickerEntry>,
     private val advice: Boolean,
     private val onCancel: () -> Unit,
     private val onChoice: (String, Boolean) -> Unit
@@ -257,7 +281,7 @@ internal class FirmwarePicker(
         }
         val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
         warning.text = when {
-            id != null && (id.equals("x3pron", true) || label(id).contains("X3 Pro N", true)) ->
+            id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true)) ->
                 "X3 Pro N 的这两个版本都会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
             board.startsWith("ad200pro") && !board.contains("ii") -> "请查看机身有无 Version A 贴纸，两个版本不能混用。"
             board.startsWith("x2t") -> "先核对卡口，再核对 Z01、Z02 或无标记版本。"

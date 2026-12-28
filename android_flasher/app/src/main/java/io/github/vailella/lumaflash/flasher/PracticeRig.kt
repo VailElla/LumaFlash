@@ -3,13 +3,14 @@ package io.github.vailella.lumaflash.flasher
 /** Single-group practice desk. No references to firmware, permissions or a USB session. */
 internal class PracticeRig {
     enum class Response(val label: String) {
-        WAITING("待试闪"), FLASH("已闪光"), CHANNEL("频道不同"), GROUP("组别不同")
+        WAITING("待试闪"), FLASH("已闪光"), CHANNEL("频道不同"), GROUP("组别不同"), OFF("已关机")
     }
 
-    data class Lamp(val channel: Int, val group: Char, val response: Response = Response.WAITING) {
+    data class Lamp(val channel: Int, val group: Char, val response: Response = Response.WAITING, val on: Boolean = true) {
         init { require(channel in 1..32 && group in 'A'..'E') }
 
         fun receive(source: Practice) = when {
+            !on -> Response.OFF
             channel != source.sender -> Response.CHANNEL
             group != source.group -> Response.GROUP
             else -> Response.FLASH
@@ -24,6 +25,8 @@ internal class PracticeRig {
     val state get() = Practice(selected, levels[selected - 'A'], sender, receivers.first().channel)
     val canAdd get() = receivers.size < 4
     val matches get() = receivers.count { it.receive(state) == Response.FLASH }
+    var masterOn = true
+        private set
     var attempts = 0
         private set
     var flashes = 0
@@ -57,6 +60,7 @@ internal class PracticeRig {
     }
 
     fun configure(index: Int, channel: Int, group: Char) {
+        if (!receivers[index].on) return
         receivers[index] = Lamp(channel, group)
         clearResult()
     }
@@ -68,10 +72,33 @@ internal class PracticeRig {
     }
 
     fun align() {
-        for (i in receivers.indices) receivers[i] = Lamp(sender, selected)
+        if (!masterOn) return
+        for ((i, lamp) in receivers.withIndex()) if (lamp.on) receivers[i] = Lamp(sender, selected)
+        clearResult()
+    }
+
+    fun switchMaster() {
+        masterOn = !masterOn
+        clearResult()
+    }
+
+    fun switchLamp(index: Int) {
+        val lamp = receivers[index]
+        receivers[index] = lamp.copy(on = !lamp.on)
+        clearResult()
+    }
+
+    fun testLamp(index: Int): Boolean {
+        val lamp = receivers[index]
+        if (!lamp.on) return false
+        clearResult()
+        receivers[index] = lamp.copy(response = Response.FLASH)
+        flashes++
+        return true
     }
 
     fun fire(): String {
+        if (!masterOn) return "主控已关机"
         attempts++
         val source = state
         for ((i, lamp) in receivers.withIndex()) receivers[i] = lamp.copy(response = lamp.receive(source))

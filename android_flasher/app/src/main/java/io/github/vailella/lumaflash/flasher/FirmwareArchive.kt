@@ -93,6 +93,7 @@ internal class FirmwareArchive private constructor(
     private val files = linkedMapOf<String, ZipEntry>()
     private val checksums = mutableMapOf<String, String>()
     private val targets = mutableMapOf<String, ReleaseTarget>()
+    private val markers = mutableMapOf<String, String>()
     private val patches = mutableMapOf<String, LocalPatch>()
     private val panels = mutableMapOf<String, PanelVariant>()
     val members: List<String>
@@ -192,10 +193,14 @@ internal class FirmwareArchive private constructor(
                 "LumaFlash 清单的文件、大小、摘要或目标信息不一致"
             }
             targets[name] = target
+            row.optString("board").takeIf { it.isNotBlank() && it.safeDisplayText() }?.let { markers[name] = it }
             if (spec != null) patches[name] = spec
             PanelVariant.parse(row, spec)?.let { panels[name] = it }
         }
     }
+
+    internal fun releaseTarget(member: String) = targets[member]
+    internal fun boardMarker(member: String) = markers[member].orEmpty()
 
     fun label(member: String) = targets[member]?.let {
         "${it.label()} · ${it.id}\n${member.substringAfterLast('/')}"

@@ -16,7 +16,10 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
     private val level = context.label("", 25, Color.WHITE, true)
     private val transmitter = context.label("", 14, StudioColors.mist)
     private val controls = SeekBar(context)
-    private val powerDial = PowerDial(context, { rig.power(it); render() }, ::shoot)
+    private val powerDial = PowerDial(context, { rig.power(it); render() }, ::choosePower)
+    private val masterPower = PowerKey(context, "主控") { rig.switchMaster(); render() }
+    private val masterTest = context.pilot("模拟试闪", ::shoot)
+    private val hint = context.label("转动调节，按 OK 选功率", 13, StudioColors.mist)
     private val lamps = context.column()
     private val tiles = mutableListOf<LampControl>()
     private val add = context.action("添加灯具") { rig.add(); render() }
@@ -41,13 +44,14 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
             inset(17, 14)
             slot(context.row().apply {
                 slot(context.label("模拟引闪", 21, Color.WHITE, true), weight = 1f)
-                slot(context.label("离线练习", 13, StudioColors.orange, true))
+                slot(masterTest, width = context.dp(48), height = context.dp(48))
+                slot(masterPower, start = 8, width = context.dp(48), height = context.dp(48))
             })
             slot(context.row().apply {
                 slot(context.column().apply {
                     slot(transmitter)
                     slot(level, top = 4)
-                    slot(context.label("转动调功率，点中心试闪", 13, StudioColors.mist), top = 5)
+                    slot(hint, top = 5)
                 }, weight = 1f)
                 slot(powerDial, start = 6, width = context.dp(98), height = context.dp(98))
             }, top = 8)
@@ -88,7 +92,24 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
         render()
     }
 
+    private fun choosePower() {
+        if (!rig.masterOn) return
+        AlertDialog.Builder(context).setTitle("${rig.state.group} 组 · 手动功率")
+            .setSingleChoiceItems(Array(8) { Practice(power = it).level }, rig.state.power) { dialog, i ->
+                rig.power(i)
+                dialog.dismiss()
+                render()
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun testLamp(index: Int) {
+        if (!rig.testLamp(index)) return
+        render("灯 ${index + 1} · 本机试闪")
+        tiles[index].light()
+    }
+
     private fun shoot() {
+        if (!rig.masterOn) return
         val message = rig.fire()
         render(message)
         for ((i, lamp) in rig.lamps.withIndex()) {
@@ -125,18 +146,26 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
 
     private fun render(message: String? = null) {
         val state = rig.state
-        level.text = state.level
+        level.text = if (rig.masterOn) state.level else "已关机"
+        hint.text = if (rig.masterOn) "转动调节，按 OK 选功率" else "长按电源键开机"
+        masterPower.reflect(rig.masterOn)
+        masterTest.available(rig.masterOn)
+        powerDial.available(rig.masterOn)
+        controls.available(rig.masterOn)
         transmitter.text = "主控 · CH ${state.sender} · ${state.group} 组"
         controls.progress = state.power
         powerDial.power = state.power
-        channel.show(state.sender)
-        groups.show(state.group)
+        channel.show(state.sender, rig.masterOn)
+        groups.show(state.group, rig.masterOn)
         add.shown(rig.canAdd)
-        val misses = rig.lamps.size - rig.matches
-        align.shown(misses > 0)
+        val online = rig.lamps.count { it.on }
+        val misses = online - rig.matches
+        align.shown(rig.masterOn && misses > 0)
         result.text = message ?: when {
+            !rig.masterOn -> "灯具仍可单独试闪。"
+            online == 0 -> "请先打开接收灯具。"
             misses > 0 -> "${misses} 盏灯的频道或组别不同。"
-            else -> "${rig.lamps.size} 盏灯就绪"
+            else -> "$online 盏灯就绪"
         }
         result.setTextColor(if (misses > 0) StudioColors.orange else StudioColors.mist)
         if (tiles.size != rig.lamps.size) {
@@ -145,7 +174,10 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
             for (i in rig.lamps.indices step 2) {
                 lamps.slot(context.row().apply {
                     for (j in i..minOf(i + 1, rig.lamps.lastIndex)) {
-                        val tile = LampControl(context) { configure(j) }
+                        val tile = LampControl(context, j + 1, { configure(j) }, { testLamp(j) }) {
+                            rig.switchLamp(j)
+                            render()
+                        }
                         slot(tile, weight = 1f, start = if (j > i) 8 else 0)
                         tiles += tile
                     }
@@ -193,12 +225,13 @@ private class ChannelPicker(
         change(value)
     }
 
-    fun show(channel: Int) {
+    fun show(channel: Int, enabled: Boolean = true) {
         value = channel
         number.text = "CH $channel"
         number.contentDescription = "$title $channel"
-        minus.available(channel > 1)
-        plus.available(channel < 32)
+        minus.available(enabled && channel > 1)
+        number.available(enabled)
+        plus.available(enabled && channel < 32)
     }
 }
 
@@ -223,10 +256,11 @@ private class GroupPicker(context: Context, title: String, current: Char, change
         show(current)
     }
 
-    fun show(group: Char) {
+    fun show(group: Char, enabled: Boolean = true) {
         value = group
         buttons.forEachIndexed { i, button ->
             val selected = 'A' + i == group
+            button.available(enabled)
             button.isSelected = selected
             button.background = context.clickSurface(if (selected) StudioColors.night else StudioColors.soft)
             button.setTextColor(if (selected) Color.WHITE else StudioColors.ink)
@@ -234,7 +268,11 @@ private class GroupPicker(context: Context, title: String, current: Char, change
     }
 }
 
-private class LampControl(context: Context, configure: () -> Unit) : LinearLayout(context) {
+private class LampControl(
+    context: Context, number: Int, configure: () -> Unit, test: () -> Unit, switch: () -> Unit
+) : LinearLayout(context) {
+    private val pilot = context.pilot("灯 $number · 本机试闪", test)
+    private val power = PowerKey(context, "灯 $number", switch)
     private val name = context.label("", 14, bold = true)
     private val status = context.label("", 14, StudioColors.muted)
     private val symbol = Symbol(context, Mark.FLASH, StudioColors.muted)
@@ -254,7 +292,18 @@ private class LampControl(context: Context, configure: () -> Unit) : LinearLayou
             slot(Symbol(context, Mark.NEXT, StudioColors.muted), width = context.dp(16), height = context.dp(16))
         })
         slot(status, top = 6)
+        slot(context.row().apply {
+            slot(pilot, weight = 1f, height = context.dp(48))
+            slot(power, weight = 1f, height = context.dp(48), start = 8)
+        }, top = 8)
         setOnClickListener { configure() }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Keep the full group label and the settings affordance on narrow / large-text screens.
+        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - context.dp(40)
+        symbol.shown(name.paint.measureText(name.text.toString()) <= room)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun bind(index: Int, lamp: PracticeRig.Lamp, source: Practice) {
@@ -265,11 +314,14 @@ private class LampControl(context: Context, configure: () -> Unit) : LinearLayou
             else lamp.receive(source).takeUnless { it == PracticeRig.Response.FLASH } ?: PracticeRig.Response.WAITING
         val tone = when (response) {
             PracticeRig.Response.FLASH -> StudioColors.copper
-            PracticeRig.Response.WAITING -> StudioColors.muted
+            PracticeRig.Response.WAITING, PracticeRig.Response.OFF -> StudioColors.muted
             else -> StudioColors.danger
         }
         val channel = "CH ${lamp.channel}"
         name.text = "灯${index + 1} · ${lamp.group}组"
+        pilot.available(lamp.on)
+        power.reflect(lamp.on)
+        isClickable = lamp.on
         status.text = "$channel · ${response.label}"
         status.setTextColor(tone)
         symbol.tint(tone)

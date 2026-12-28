@@ -255,7 +255,7 @@ class MainActivity : AppCompatActivity() {
     private fun tools() {
         if (showingPractice) {
             AlertDialog.Builder(this).setTitle("模拟引闪")
-                .setMessage("转动拨盘或拖动滑杆调功率，轻点拨盘中心试闪。主控每次只发射所选组。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
+                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组，灯具上的闪电键只触发本机。长按电源键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
                 .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
             return
         }
@@ -663,8 +663,9 @@ class MainActivity : AppCompatActivity() {
         val key = Pairing.validate(pairing)
         val options = entries.associateBy { it.target.id }
         val recommended = recommendedBoards(entries, session.device)
-        val ordered = options.keys.sortedWith(compareBy<String> { options.getValue(it).familyOrder() }
-            .thenBy { options.getValue(it).target.mount }
+        val rows = options.mapValues { it.value.pickerEntry() }
+        val ordered = options.keys.sortedWith(compareBy<String> { rows.getValue(it).familyOrder() }
+            .thenBy { rows.getValue(it).target.mount }
             .thenBy { it !in recommended })
         fun label(id: String): String {
             val prefix = if (id in recommended) "建议 · " else ""
@@ -672,23 +673,29 @@ class MainActivity : AppCompatActivity() {
         }
         beginSelection("请选择机身和硬件版本…")
         chooseFirmware(ordered, ::label,
-            { query -> ordered.filter { id -> options.getValue(id).matchesSearch(query) } },
+            { query -> ordered.filter { id -> rows.getValue(id).matchesSearch(query) } },
             { id -> options.getValue(id).let { it.panel != null || it.linked != null } },
-            options, recommended.isNotEmpty()) { id, panel ->
+            rows, recommended.isNotEmpty()) { id, panel ->
             online.load(options.getValue(id), panel = panel, pairingKey = key)
         }
     }
 
     private fun chooseMember(archive: FirmwareArchive) {
         pendingArchive = archive
-        chooseFirmware(archive.members, archive::choiceLabel, archive::search, archive::hasPanel) { selected, panel ->
+        val rows = archive.pickerEntries()
+        val ordered = if (rows.isEmpty()) archive.members else archive.members.sortedWith(
+            compareBy<String> { rows.getValue(it).familyOrder() }.thenBy { rows.getValue(it).target.mount })
+        chooseFirmware(ordered, archive::choiceLabel, { query ->
+            if (rows.isEmpty()) archive.search(query)
+            else ordered.filter { rows.getValue(it).matchesSearch(query) }
+        }, archive::hasPanel, rows) { selected, panel ->
             archive.use { it.inspect(selected, panel) }
         }
     }
 
     private fun chooseFirmware(
         names: List<String>, label: (String) -> String, filter: (String) -> List<String>,
-        hasPanel: (String) -> Boolean, options: Map<String, OnlineFirmware.Entry> = emptyMap(),
+        hasPanel: (String) -> Boolean, options: Map<String, PickerEntry> = emptyMap(),
         advice: Boolean = false, load: (String, Boolean) -> FirmwareProbe.FirmwareInfo
     ) {
         val picker = FirmwarePicker(this, names, label, filter, hasPanel, options, advice, onCancel = {

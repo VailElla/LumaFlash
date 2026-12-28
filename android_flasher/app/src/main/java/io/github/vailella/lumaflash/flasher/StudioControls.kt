@@ -160,6 +160,8 @@ internal enum class Mark(val path: String) {
     PACK("M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"),
     USB("M12 21V3 M9 6l3-3 3 3 M12 15l-6-3V8 M12 18l6-3v-4 M17 10h2v2h-2z"),
     FLASH("M6 9V4h12v5H6z M8 9v9h8V9 M10 21h4 M11 13h2"),
+    BOLT("M14 2L4 14h7l-1 8 10-12h-7z"),
+    POWER("M12 2v10 M6 5.7a9 9 0 1 0 12 0"),
     RADIO("M8 8a6 6 0 0 0 0 8 M16 16a6 6 0 0 0 0-8 M5 5a10 10 0 0 0 0 14 M19 19a10 10 0 0 0 0-14 M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),
     TOOLS("M3 7h4 M11 7h10 M3 17h10 M17 17h4 M7 4h4v6H7z M13 14h4v6h-4z"),
     CHECK("M4 12l5 5L20 6"),
