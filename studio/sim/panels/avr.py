@@ -63,7 +63,7 @@ class AVR(Panel):
             self.edit = int.from_bytes(payload[pc - 12:pc - 10], "little")
         self.ram[s["id_addr"]] = node.rf_id
         if not self.stock:
-            self.ram[s["flag_addr"]] = 1 + int(node.anti_replay) if node.key_enabled else 0
+            self.ram[s["flag_addr"]] = int(node.key_enabled) + int(node.is_anti_replay_active())
 
     def read_nv(self, cpu):
         cpu.regs[24] = self.eeprom.get((cpu.regs[24], cpu.regs[22]), 255)
@@ -73,7 +73,7 @@ class AVR(Panel):
             self.ram[self.ext["gr_addr"]] = protocol.GROUP_NAMES.index(self.node.group)
         self.ram[self.spec["id_addr"]] = self.node.rf_id
         if not self.stock:
-            self.ram[self.spec["flag_addr"]] = int(self.node.key_enabled) * (1 + int(self.node.anti_replay))
+            self.ram[self.spec["flag_addr"]] = int(self.node.key_enabled) + int(self.node.is_anti_replay_active())
 
     def write_nv(self, cpu):
         self.eeprom[cpu.regs[24], cpu.regs[22]] = cpu.regs[20]
@@ -90,6 +90,8 @@ class AVR(Panel):
             for _ in range(64):
                 if not ram[e["cfn_sel_ram"]]:
                     self.input("left")
+                    if self.link_binding:
+                        self.input("left")
                     self.input("press")
                     return
                 self.input("right")

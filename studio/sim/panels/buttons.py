@@ -28,7 +28,7 @@ class ButtonPanel(ArmPanel):
         if not self.stock and self.device in catalog.BATTERY_BARS | catalog.X1T:
             self.controls = (*self.controls, "battery")
         if self.key_addr and not self.stock:
-            self.write(self.key_addr, 1 + int(node.anti_replay) if node.key_enabled else 0)
+            self.write(self.key_addr, int(node.key_enabled) + int(node.is_anti_replay_active()))
 
     def describe(self):
         return {**super().describe(), "address": hex(self.fb), "cursor": self.read(self.cursor),
@@ -60,12 +60,13 @@ class ButtonPanel(ArmPanel):
                 self.press("menu")
             if self.read(self.cursor - 1):
                 self.press("press")
-            # On X1T the voltage monitor is the final entry. Reach it by
-            # turning left from Fn 00, even on builds with extra lamp rows.
+            # X1T wraps from Fn 00 to Ln, followed by the battery monitor.
             for _ in range(64):
                 if self.read(self.cursor) == self.monitor:
                     if self.device in catalog.X1T:
                         self.press("left")
+                        if self.link_binding:
+                            self.press("left")
                         self.press("press")
                     return
                 self.press("right")
@@ -79,7 +80,7 @@ class ButtonPanel(ArmPanel):
 
     def synchronize(self, fields):
         if self.key_addr and not self.stock and fields & {"key_enabled", "anti_replay"}:
-            self.write(self.key_addr, int(self.node.key_enabled) * (1 + int(self.node.anti_replay)))
+            self.write(self.key_addr, int(self.node.key_enabled) + int(self.node.is_anti_replay_active()))
 
 
 class Strobe(ButtonPanel):

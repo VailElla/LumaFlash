@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from unicorn import UC_HOOK_CODE
 
-from families.x3pro_family import AR_ON_FLAG_RAM, PAGE_ID_RAM
+from families.x3pro_family import AR_ON_FLAG_RAM, PAGE_ID_RAM, _effective_flag_ram, _detect_touch_ui
 from .. import protocol
 from .base import Frame, Panel, TOUCH, WHEEL, R0, R1, R2, PC, LR, resource
 
@@ -20,6 +20,7 @@ class X3Pro(Panel):
         # X3 Pro N's two registered images differ at the trailing shoe controller.
         if self.device == "x3pron" and len(payload) == 1938720:
             payload = payload.ljust(spec.image_size, b"\xff")
+        self.key_address = _effective_flag_ram(spec, not self.stock and _detect_touch_ui(spec, payload))
         owner = self
 
         class Display(board.Board):
@@ -76,7 +77,7 @@ class X3Pro(Panel):
         b.write(s.settings, self.node.channel - 1, 1)
         b.write(s.settings + 1, self.node.rf_id, 1)
         if not self.stock:
-            b.write(s.key_on_flag_ram, int(self.node.key_enabled), 1)
+            b.write(self.key_address, int(self.node.key_enabled), 1)
             b.write(AR_ON_FLAG_RAM, int(self.node.anti_replay), 1)
         for i, group in enumerate(protocol.GROUP_NAMES):
             row = self.node.groups_state[group]
@@ -114,7 +115,7 @@ class X3Pro(Panel):
     def _state(self):
         b = self.board
         return (b.read(b.spec.settings) + 1, b.read(b.spec.settings + 1),
-                b.read(b.spec.key_on_flag_ram), b.read(AR_ON_FLAG_RAM),
+                b.read(self.key_address), b.read(AR_ON_FLAG_RAM),
                 [b.group(i) for i in range(16)])
 
     def _publish(self, old):

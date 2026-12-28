@@ -43,7 +43,7 @@ FRAME_FIELDS = ("seq", "tx_node_id", "channel", "sync_hex", "payload_hex", "pktl
 
 def _display_state(n):
     """The bridge invalidates only registers that changed outside the display CPU."""
-    state = {k: getattr(n, k) for k in ("channel", "rf_id", "key_enabled", "anti_replay", "group", "mode",
+    state = {k: getattr(n, k) for k in ("channel", "rf_id", "key_enabled", "anti_replay", "mode_link", "wireless_mode", "group", "mode",
                                         "power_tenths", "head_ready", "protected", "muted", "led_dim", "led_cct",
                                         "modeling_lamp", "beeper", "atk_alarm", "shoot_mode", "sync_mode")}
     if n.wireless_mode == "TX":
@@ -274,7 +274,23 @@ class Desk:
                 event = body.get("input") if op == "input" else None
                 if op == "input" and (not isinstance(event, dict) or not event.get("key")):
                     raise ValueError("请选择触摸或按键输入。")
-                return {"node": self.describe(name, event=event, refresh=op == "frame", known=body.get("known"))}
+                if op == "frame":
+                    return {"node": self.describe(name, refresh=True, known=body.get("known"))}
+                prior = {k: _display_state(v) for k, v in self.sim._nodes.items()
+                         if k != name and v._display is not None}
+                result = self.describe(name, event=event, known=body.get("known"))
+                if result["displayExecution"] != "firmware":
+                    return {"node": result}
+                frames = self.sim.panel_frames(n, n._display)
+                if not frames:
+                    return {"node": result}
+                for key, old in prior.items():
+                    other = self.sim._nodes[key]
+                    other.display_changed({k for k, v in _display_state(other).items() if old.get(k) != v})
+                result["tx_count"] = n.tx_count
+                return {"node": result, "frames": [_frame(f) for f in frames],
+                        "nodes": {k: self.describe(k, image=bool(v._display_changes))
+                                  for k, v in self.sim._nodes.items() if k != name}}
             params = body.get("params", {})
             if not isinstance(params, dict):
                 raise ValueError("设备参数无效。")

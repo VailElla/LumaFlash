@@ -92,6 +92,8 @@ class Panel:
         self.packets = []
         self.frame = None
         self.revision = 0
+        self.link_binding = None
+        self.mode_request = False
 
     def capture(self):
         raise NotImplementedError
@@ -120,6 +122,9 @@ class Panel:
                     if type(n) is not int or not 0 <= n < bound:
                         raise ValueError("触摸坐标超出屏幕")
             self.input(key, x, y, x2, y2)
+            if self.link_binding:
+                from .radio import consume
+                consume(self)
         elif self.frame:
             self.advance()
         current = self.capture()
@@ -138,6 +143,7 @@ class Panel:
     def close(self):
         self.node = None
         self.adc = None
+        self.radio_read = self.radio_write = self.link_binding = None
 
 
 class ArmPanel(Panel):

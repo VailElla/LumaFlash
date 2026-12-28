@@ -4,6 +4,7 @@ from __future__ import annotations
 import struct
 
 from families import cm4_proii
+from families.cm4_v100 import AR_OFF_FLAG
 from .. import protocol
 from .base import LVGL, F, R, R0, STOP, TOUCH, WHEEL
 
@@ -25,7 +26,7 @@ class PowerDisplay(LVGL):
         return protocol.encode_power_byte(self.node.power_tenths)
 
     def key_mode(self):
-        return int(self.node.key_enabled) * (1 + int(self.node.anti_replay))
+        return int(self.node.key_enabled) + int(self.node.is_anti_replay_active())
 
     def publish_level(self, value):
         if value <= 130 or value == 254:
@@ -190,6 +191,14 @@ class LuxMaster(PowerDisplay):
     controls = (*TOUCH, *WHEEL, "long_press")
     scope = "LVGL 触控与编码器"
 
+    def synchronize(self, fields):
+        s = self.mod.SPEC
+        if not self.stock:
+            self.write(s.flag_addr, int(self.node.key_enabled))
+            self.write(s.ext_lm.ext_sram + AR_OFF_FLAG, int(self.node.anti_replay))
+        self.write(s.rf_cfg_base + 1, self.node.channel - 1)
+        self.write(s.id_addr, self.node.rf_id)
+
     def __init__(self, node, payload):
         super().__init__(node, payload)
         self.call(0x8188, end=0x825A)
@@ -202,6 +211,7 @@ class LuxMaster(PowerDisplay):
             self.hook(self.word(driver + 4), handler)
         self.ext = e = self.mod.SPEC.ext_lm
         self.write(e.ext_sram + 0xC0, 1)
+        self.synchronize(set())
         self.write(R + 0x88, 1)
         self.write(R + 0x164, 2)
         self.write(e.m_arr_ram, self.level())

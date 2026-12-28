@@ -60,7 +60,7 @@ class SharedStrobe(Panel):
         self.put(self.power + min(group, 5), 0 if power == 254 else power)
         if not self.stock:
             self.put(self.mod.OD11_FLAG_ADDR, int(power == 254))
-            self.put(self.mod.KEY_FLAG_ADDR, int(n.key_enabled) * (1 + int(n.anti_replay)))
+            self.put(self.mod.KEY_FLAG_ADDR, int(n.key_enabled) + int(n.is_anti_replay_active()))
             self.put(self.mod.AR_STATE_BASE + 32, int(n.atk_alarm))
 
     def _call(self, offset):

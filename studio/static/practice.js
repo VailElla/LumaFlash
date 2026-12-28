@@ -372,7 +372,8 @@ async function dispatch(card, op, fields = {}) {
       known: card.data.pixelHash, op, ...fields});
     if (version !== card.version || !cards.has(card.item)) return;
     const radioEdit = ["set_pairing_mode","set_mode_link","toggle_key","long_press_wheel",
-      "touch_key_mode","toggle_anti_replay","set_anti_replay"].includes(fields.action);
+      "touch_key_mode","toggle_anti_replay","set_anti_replay"].includes(fields.action) ||
+      reply.frames?.some(frame => frame.burst_tag?.startsWith("mode_link_"));
     recordFrames((reply.frames || []).filter(f => !f.burst_tag?.startsWith("mode_link_")));
     if (op === "power") {
       card.turns = null;

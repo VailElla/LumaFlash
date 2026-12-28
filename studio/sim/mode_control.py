@@ -29,7 +29,7 @@ class Endpoint:
     def burst(self, node):
         if not (node.mode_link and node.firmware_mode == "patched" and node.powered
                 and not node.standby and node.wireless_mode == "TX"
-                and node.build_caps["radio"]["mode_link_tx"]):
+                and node.build_caps["radio"].get("mode_link_tx")):
             return []
         target = link.mode(node.key_enabled, node.is_anti_replay_active())
         self.sequence += 1
@@ -56,7 +56,7 @@ class Endpoint:
         return frames
 
     def receive(self, node, raw, now):
-        if not (node.firmware_mode == "patched" and node.build_caps["radio"]["mode_link_rx"]
+        if not (node.firmware_mode == "patched" and node.build_caps["radio"].get("mode_link_rx")
                 and node.wireless_mode == "RX" and node.powered and not node.standby):
             return
         request = self.decoder.feed(raw, self.key, node.channel, node.rf_id, now)

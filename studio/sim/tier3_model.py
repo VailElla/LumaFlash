@@ -442,13 +442,13 @@ class BaseSimNode:
     def is_anti_replay_active(self) -> bool:
         radio = self.build_caps["radio"]
         return bool(self.firmware_mode == "patched" and self.key_enabled and self.anti_replay
-                    and radio["ar_selectable"] and radio["ar"] == "full")
+                    and radio.get("ar_selectable") and radio.get("ar") == "full")
 
     def _radio_actions(self, actions):
         radio = self.build_caps["radio"]
-        if "toggle_key" in actions and self.firmware_mode == "patched" and radio["pairing"] == "key":
+        if "toggle_key" in actions and self.firmware_mode == "patched" and radio.get("pairing") == "key":
             actions.append("set_pairing_mode")
-            if self.wireless_mode == "TX" and radio["mode_link_tx"]:
+            if self.wireless_mode == "TX" and radio.get("mode_link_tx"):
                 actions.append("set_mode_link")
         if modeling.available(self) and "shutter_fire" in actions:
             actions.extend(modeling.ACTIONS)
@@ -1087,6 +1087,9 @@ class BaseSimNode:
             except (TypeError, OverflowError, common.PatchError) as exc:
                 raise ValueError(str(exc)) from exc
             key_changed = draft.key != self.key
+            role_changed = draft.wireless_mode != self.wireless_mode
+            changed = {k for k in ("channel", "rf_id", "mode_link", "key_enabled", "anti_replay")
+                       if getattr(self, k) != getattr(draft, k)}
             cancel_link = (rebuild_needed or "radio_record" in cfg
                            or (draft.channel, draft.rf_id, draft.wireless_mode, draft.key_enabled, draft.anti_replay)
                            != (self.channel, self.rf_id, self.wireless_mode, self.key_enabled, self.anti_replay))
@@ -1105,8 +1108,10 @@ class BaseSimNode:
                 self._ar_rx.clear_alarm()
             if self.dock and not self.dock.ready(self):
                 self.dock.confirmed = None
-            if rebuild_needed:
+            if rebuild_needed or role_changed:
                 self.reset_display()
+            elif changed:
+                self.display_changed(changed)
             self._on_config_applied(rebuild_needed)
             self.link.service(self)
             return rebuild_needed
