@@ -76,3 +76,15 @@ class FullImages(unittest.TestCase):
             invalid["targets"][0].update(update)
             with self.assertRaises(ValueError):
                 online._parse(json.dumps(invalid).encode())
+        doc["profile"] = "author-default"
+        row["pairing_plan"] = {"source": row["sha256"]}
+        row["linked"]["pairing_plan"] = {"source": row["linked"]["sha256"]}
+        online._parse(json.dumps(doc).encode())
+        for key in ("ordinary", "linked"):
+            invalid = copy.deepcopy(doc)
+            selected = invalid["targets"][0]
+            if key == "linked":
+                selected = selected["linked"]
+            del selected["pairing_plan"]
+            with self.assertRaisesRegex(ValueError, "配对记录"):
+                online._parse(json.dumps(invalid).encode())

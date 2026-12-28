@@ -27,8 +27,8 @@ X3 Pro 的五个卡口各有一个 **LumaSync 联动试用版**，可在对应�
 [完整固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本排列，共 40 个型号、125 个版本。每份成品对应的 `info.json` 记录硬件版本、文件大小、SHA-256 和源码提交。
 
 1. 新版桌面和 Android 客户端可直接下载完整增强固件。**默认配置**和手动下载均使用公开配对 KEY `D798`。选 **自定义 KEY** 时，输入四位十六进制值，客户端只在本机改写并重算校验。同组设备请保持一致。
-2. 手动下载可在网页点 **Download raw file**，或先解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28)。核对卡口、板型与 SHA-256，再选择对应的 `.bin`、`.dfu` 或 `.fri`。不能直接写入 ZIP。
-3. 已安装的旧版应用继续使用[兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28)，仍需匹配的输入，配对值为 `6B21`。详见[发布说明](docs/PUBLIC_RELEASE.md)。
+2. 手动下载可在网页点 **Download raw file**，或先解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)。核对卡口、板型与 SHA-256，再选择对应的 `.bin`、`.dfu` 或 `.fri`。不能直接写入 ZIP。
+3. 已安装的旧版应用继续使用[兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)，仍需匹配的输入，配对值为 `6B21`。详见[发布说明](docs/PUBLIC_RELEASE.md)。
 
 > [写入前](DISCLAIMER.md)请核实机身上的硬件标记，尤其是 AD200 Pro 和 X2T。手动选版可以忽略型号警告。离线校验无法确认实机兼容性。
 
