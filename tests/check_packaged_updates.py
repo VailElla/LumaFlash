@@ -69,14 +69,24 @@ def client(port):
     return request
 
 
+def check_online(request, topic, timeout):
+    """One bounded retry for shared runner quotas, through the unmodified installed client."""
+    for attempt in range(2):
+        info = request(topic + "/check", {})
+        end = time.monotonic() + timeout
+        while info["state"] in {"idle", "checking", "downloading", "verifying"} and time.monotonic() < end:
+            time.sleep(.25)
+            info = request(topic)
+        retry = info.get("retrySeconds", 0)
+        if attempt or info["state"] not in {"limited", "failed"} or not 0 < retry <= 600:
+            return info
+        print("Waiting for the advertised rate limit before a single retry", retry, flush=True)
+        time.sleep(retry + 1)
+
+
 def download_application(port, previous):
     """The previous published program, including its own trust root, must do the download."""
-    request = client(port)
-    info = request("/api/app/update/check", {})
-    end = time.monotonic() + 150
-    while info["state"] in {"idle", "checking", "downloading"} and time.monotonic() < end:
-        time.sleep(.25)
-        info = request("/api/app/update")
+    info = check_online(client(port), "/api/app/update", 150)
     assert info["current"] == previous and info["state"] == "ready" and not info["hot"], info
     assert info["version"] == DESKTOP_VERSION, info
     print("Previous published application staged the new native package", info)
@@ -93,11 +103,7 @@ def replay_library(port, *, stage=None, activate=None):
     spec = firmware_library.pin()
     assert info["current"] == spec["version"]
     if stage:
-        info = request("/api/library/check", {})
-        end = time.monotonic() + 90
-        while info["state"] in {"checking", "downloading", "verifying"} and time.monotonic() < end:
-            time.sleep(.25)
-            info = request("/api/library")
+        info = check_online(request, "/api/library", 90)
         assert info["state"] == "ready" and info["version"] == stage and info["current"] == spec["version"], info
         print("Downloaded verified public data before restart", info)
         return
