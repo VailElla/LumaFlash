@@ -26,6 +26,34 @@ python scripts/firmware_release.py verify local-01
 - `main` 保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入源码历史。[应用安装包](https://github.com/VailElla/LumaFlash/releases/latest)与[设备固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)分开维护。完整镜像和需匹配底包的兼容差分包见[发布说明](PUBLIC_RELEASE.md)。
 - 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](../DISCLAIMER.md)，核对设备版本和底包摘要。
 
+## 按变更范围验证
+
+[范围判定](../scripts/ci_scope.py)比较 PR 合并结果与其基线，主线推送则比较推送前后的完整目录树。重命名同时检查旧路径和新路径，混合变更取并集。没有可靠基线或手动运行时，所选工作流执行完整检查。所有推送和 PR 保留独立的全历史 Source audit。
+
+| 变更 | 自动检查 |
+| --- | --- |
+| 仅 Markdown，包括各语言首页、Android 说明和桌面下载指南 | 校验范围规则，用 GitHub 的正式发布记录核对文档中的标签和附件，不下载二进制文件。操作清单 `MODEL-WORKFLOWS.md` 另跑源码回归，打包资源目录中的 Markdown 按代码处理。 |
+| 应用或共用运行代码、打包脚本、更新测试 | 源码回归，PR 上打包 Linux、Windows、macOS，验证临时签名更新及 Android 模拟器升级。 |
+| 固件输入、版本记录、生成与发布脚本或相关客户端路径 | 源码回归，受信任务全量重建和回放。与应用共用的输入也触发应用检查。 |
+
+在干净提交上用 `python scripts/ci_scope.py --event push --base "$(git merge-base origin/main HEAD)"` 预览，用 `python scripts/check_downloads.py` 核对当前提交的链接。变更判定规则时，运行 `python -m unittest discover -s tests -p test_ci_scope.py -v`。正式发行仍须按[应用](APP_UPDATES.md)与[固件](FIRMWARE.md)说明完成全套检查、独立审查和发布审批。
+
+### 局域网补充验证
+
+仅在已授权的电脑上验证已审查并合入主线的固定提交。通过已核验主机身份的连接传送 `git archive --format=tar <完整提交号>` 的结果，核对两端 SHA-256 后解到新的临时目录。Windows 可用 `python -m tarfile -e source.tar work` 保留中文文件名。不要转发凭据、复制工作树、底包或签名材料，也不要将个人电脑注册为接收 PR 的运行器。
+
+在目标机使用独立的 CPython 3.12 虚拟环境和 JDK 17 或更高版本，从解包目录依次运行以下命令。记录提交号、平台、测试结果和跳过项，随后清理临时目录。临时证书验包仅作补充，不替代托管检查或正式签名。
+
+```sh
+python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+python -m unittest discover -s tests -p test_app_updates.py -v
+python -m unittest discover -s tests -p test_library_updates.py -v
+python scripts/build_flasher_exe.py
+python tests/check_packaged_updates.py
+```
+
+以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的 `fw-` 标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Application updates 并选中 `windows_asset` 时，才会保留通过检查的 Windows 程序一天，供本地签名。
+
 ## Windows 多设备模拟验收
 
 用标准 CPython 3.12 环境运行 `python scripts/build_flasher_exe.py`。单文件桌面版随附同一环境的 CPython 主程序和依赖。绑定本地固件后，主程序只把本次机位、接收设备和已核验的镜像数据通过管道交给独立进程。子进程复核文件，执行一次模拟后退出。未绑定文件时直接使用协议模型。

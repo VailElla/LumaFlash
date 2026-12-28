@@ -10,7 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  lint-and-test:
+  scope:
+    uses: ./.github/workflows/scope.yml
+    with:
+      check-docs: true
+
+  regression:
+    needs: scope
+    if: needs.scope.outputs.code != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -157,3 +164,21 @@ jobs:
           for view in '/?view=home' '/?view=practice' '/advanced' '/advanced?mock=1'; do
             node studio/tests/test_ui.mjs --url "http://127.0.0.1:18780$view" --timeout 20000
           done
+
+  # Keep the original check name and fail on missing, failed or cancelled work.
+  lint-and-test:
+    needs: [scope, regression]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          PLAN: ${{ needs.scope.result }}
+          CODE: ${{ needs.scope.outputs.code }}
+          RESULT: ${{ needs.regression.result }}
+        run: |
+          test "$PLAN" = success
+          case "$CODE/$RESULT" in
+            true/success|false/skipped) echo "Checks matched the change scope" ;;
+            *) exit 1 ;;
+          esac
