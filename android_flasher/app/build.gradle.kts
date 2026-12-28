@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.vailella.lumaflash.flasher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2026.12.28.1"
+        versionCode = 5
+        versionName = "2026.12.28.3"
     }
 
     buildFeatures {
@@ -42,7 +42,7 @@ android {
 
 // Only a byte-for-byte copy of the published change package may ship offline.
 // A verified device input or an archive of complete images must never be added.
-val changePack = rootProject.file("../changes/LumaFlash-2026.12.28.1.zip")
+val changePack = rootProject.file("../changes/LumaFlash-26.12.28.zip")
 if (changePack.isFile) {
     val stageChanges by tasks.registering(Sync::class) {
         inputs.file(changePack)
@@ -52,7 +52,7 @@ if (changePack.isFile) {
             check(changePack.length() in 1..(32 * 1024 * 1024L))
             val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
                 .joinToString("") { "%02x".format(it) }
-            check(digest == "94acb68f5875c54527a9c19651d6803ee8507a8c7ec61c5b465939c92c197cdd") {
+            check(digest == "0a9d41557cecd3817491426b28bd3050170265383ffdee265dea4150db1727b2") {
                 "Unrecognized change package"
             }
         }

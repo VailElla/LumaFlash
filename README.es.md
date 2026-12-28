@@ -9,19 +9,19 @@ LumaFlash permite compilar y verificar firmware para flashes, disparadores de ra
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Descargar aplicaciones**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Actualizaciones de firmware](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Descargar aplicaciones**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Actualizaciones de firmware](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
 
 ## Elegir una imagen
 
 1. Comprueba el modelo, la montura, la revisión de la placa y la versión del firmware de base en el manifiesto. Un mismo modelo puede tener varias placas.
-2. Descarga el archivo de cambios con el [programa de escritorio](flasher/ONLINE.md) o la [aplicación para Android](android_flasher/README.md). Elige el archivo base que tengas derecho a utilizar. El cliente genera la imagen en tu equipo, verifica su SHA-256 y la guarda en caché.
-3. Para trabajar sin conexión, descarga `LumaFlash-<version>.zip` y su archivo `.zip.sha256`. Comprueba el hash del ZIP antes de extraerlo. El archivo `SHA256SUMS` cubre el manifiesto y los 125 archivos de cambios. Consulta la [guía sin conexión](docs/PUBLIC_RELEASE.md) para generar una imagen.
+2. Las aplicaciones de [escritorio](flasher/ONLINE.md) y [Android](android_flasher/README.md) descargan la imagen completa con la clave de emparejamiento `D798`. Ambas versiones del X3 Pro N actualizan la zapata. Para conservar su firmware, genera la imagen en el ordenador con el TTL de doble chip desactivado.
+3. Para trabajar sin conexión, descarga [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) y su archivo `.zip.sha256`. Comprueba el hash del ZIP antes de extraerlo. El archivo `SHA256SUMS` cubre el manifiesto y los 125 archivos de cambios. Consulta la [guía sin conexión](docs/PUBLIC_RELEASE.md) para generar una imagen.
 
 > [Antes de instalar el firmware](DISCLAIMER.md), comprueba la identificación de la placa en el equipo, sobre todo en los AD200 Pro y X2T. La selección manual permite ignorar el aviso de modelo. La verificación sin conexión no garantiza la compatibilidad con tu unidad.
 
 ## Probar Studio sin conectar equipos
 
-Ejecuta el siguiente comando con Python 3.12 desde la raíz del proyecto y abre `http://127.0.0.1:18780/?mock=1` en el navegador. La demostración funciona sin dispositivos USB ni archivos de firmware.
+Ejecuta el siguiente comando con Python 3.12 desde la raíz del proyecto y abre `http://127.0.0.1:18780/?view=practice` en el navegador. La demostración funciona sin dispositivos USB ni archivos de firmware.
 
 ```sh
 python studio/server.py --port 18780
