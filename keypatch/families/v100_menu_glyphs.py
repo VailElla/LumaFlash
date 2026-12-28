@@ -52,6 +52,19 @@ MENU = (
     "rGrYna2jmp6UXQxj+12uQ5TYdi6SAQvsg7iSRUT/BzFXZYY="
 )
 
+# 28px  抗重放
+AR_TITLE = (
+    "eNqFks9vUkEQx2eBVh5UwHgyEiX+AdJ4t5BIGhNjaOK9EBOv0pNEEwVPPnt5eNJ4EW/Gixg9qNXgP9DQmzFRH7beFLaAlMqP"
+    "N+7s7qOP2MRv8ob9hNmZnR8Pr8bjJ2FyiwGEqgDA1kEp2iHLV7xU2vLSqb6XjNdTCj1Xqi6gUBaVmkfJZrTS7j2Yyeclg/w/"
+    "Hkb+RWMAkFU04hWX2EUbx3mXUoiDBLgU+ZwTUUJ7inwyZrg/jSIo0vNSqkkUiCmyqkTGd0k+npbUkRQegaRdIvZiW1Bqa6EZ"
+    "aPFmHIUjnEasAf+VNn5Q7PlvPxOyxJhb69K16QjEu8i4fzXoENnTZK0Jk+xpStIsCk1NYZrdk5pMsEF6Bza5Q1D23vHLn54v"
+    "U/qdyVwIYrvNcUeXG0URbRc0FVAfpLFxEawKkbi+jI081PNEThuvj7M1hgnl2bjTi3TmJpQxV4PGuXyoH9onKtTATsD8KNmV"
+    "C1QhYrwuX2qVgYsKLZFDqL4iKekQMJ4A1K8BEIGZOPg5lqnWffAJp6VhjjqT7UJgDPP40sA8MLsMR4a++jAG4gtPYrftQQHX"
+    "aHu253bEs5+efUUBV8uq/bLdwGDzQTx+ApxVptt5fPnmBxpd8P7j95ucGkj9FevstPDtjSvq7pljAKhHdf4rCVtkP4G78qQ/"
+    "OiTGvPt9QFNH2SA0TRMfmabVdb3oiyoqFot4r1gsdQ+5N+s5SzOeJmV4Jszdf95yeVrDFz1xJQf+U4OXCp7aR3Bp40Bv4C8o"
+    "KH/E"
+)
+
 # 22px  密钥防护告警灯手动频闪色温标准增强接收发送保存失败<射原版协议
 SMALL = (
     "eNqNmQt0W+V9wP/3oacfus5WQyGxhTjbCVlBt7hbt47GKidt2bogZYl2yCiV2kLIWQGrnG7pTtfIpKMVhcaCBRqlBalsbMV5"

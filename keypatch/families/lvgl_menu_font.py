@@ -99,11 +99,11 @@ def build_menu_font(
 
 
 def build_ar_title_font(va: int, header: bytes) -> bytes:
-    """复用原版菜单回调和行高。V100 使用 X3 点阵，小屏使用 iT 的紧凑点阵。"""
+    """复用原版菜单回调和行高。V100 使用与相邻菜单行相同的字族和字重。"""
     dsc, bmp, height, baseline = struct.unpack_from("<IIHH", header)
     if (height, baseline) == (32, 6):
-        glyphs = tuple((cp, adv * 16, w, h, x, y, raw)
-                       for cp, adv, w, h, x, y, raw in decode_ar_cn_glyphs())
+        from . import v100_menu, v100_menu_glyphs
+        glyphs = tuple(v100_menu._glyphs(v100_menu_glyphs.AR_TITLE))
         return build_menu_font(va, dsc, bmp, height, baseline, 4, glyphs)
     if (height, baseline) == (26, 5):
         return build_menu_font(va, dsc, bmp, height, baseline, 1, (
