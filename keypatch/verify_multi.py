@@ -214,6 +214,11 @@ class Multi(unittest.TestCase):
                 w.feed(word >> 8, word & 255, owner=owner, broadcast=True, now_ms=now)
 
         w = MultiWindow()
+        # X1T C repeats the profile after B3. It refreshes only BE,
+        # so discarding the bank on C0 alone would lose BD and BF.
+        feed(w, 0xC001, 0xB102, 0xBE05, 0xBF07, 0xBD28, 0xB300,
+             0xB600, 0xC001, 0xBE02, 0xB402, 0xB402)
+        self.assertEqual(w.take(a, now_ms=0), (40, 2, 7))
         for terminal in (0xB400, 0xB401, 0xB403, 0xB101, 0xB301, 0xB300):
             feed(w, *bank, 0xB300, terminal, 0xB402)
             self.assertIsNone(w.take(a, now_ms=0))

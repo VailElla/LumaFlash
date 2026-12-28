@@ -560,11 +560,13 @@ class MultiWindow:
     started: int = 0
     directed: bool = False
     preset: tuple | None = None
+    c_profile: tuple | None = None
 
     def clear(self, *, retain=None):
         if self.preset and self.preset[0] != retain:
             self.preset = None
         self.owner = self.power = self.times = self.hz = None
+        self.c_profile = None
         self.selected = self.armed = self.framed = self.directed = False
         self.started = 0
 
@@ -580,11 +582,10 @@ class MultiWindow:
             return
         now = tick(now_ms)
         self._expire(now)
-        # Legacy C starts a new bank even if the previous body's last
-        # packet never arrived. Do not carry a partial level or timing.
-        if key == 0xC0 and broadcast and value == 1:
-            self.clear(retain=owner)
-            return
+        # Unframed C starts a new bank with C0=1 and B1=2. X1T C
+        # repeats C0 after B3 without another mode or power update.
+        legacy = self.c_profile == owner and broadcast and key == 0xB1 and value == 2
+        self.c_profile = owner if key == 0xC0 and broadcast and value == 1 else None
         # X1T and some XPro/flash heads refresh the bank *before* B3.
         # Older heads may omit B3 entirely. Only one unarmed bank from
         # this owner can cross the first B3. A second B3 starts over.
@@ -602,7 +603,7 @@ class MultiWindow:
                 return
             # A V100 ONE exposure may refresh its power *after* the
             # directed B4, following B3, BE and BF for the current shot.
-            if self.owner != owner or (self.armed and (not self.directed or self.selected)):
+            if legacy or self.owner != owner or (self.armed and (not self.directed or self.selected)):
                 self.clear()
                 self.owner, self.started = owner, now
             self.selected = True
