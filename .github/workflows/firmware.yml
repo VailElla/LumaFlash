@@ -129,6 +129,7 @@ jobs:
           # Explicit dispatch covers PRs created by the repository token.
           gh workflow run ci.yml --ref "$branch"
           gh workflow run compliance-check.yml --ref "$branch"
+          gh workflow run app-updates.yml --ref "$branch"
           gh workflow run firmware.yml --ref "$branch" -f simulate=false
       - name: Publish after the version PR merges
         if: >-

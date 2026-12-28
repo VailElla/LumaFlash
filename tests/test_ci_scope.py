@@ -29,12 +29,14 @@ class ScopeTests(unittest.TestCase):
                 self.assertEqual(scope.classify(path), {"code", "apps", "firmware"})
         for path in ("scripts/firmware/build.py", "devices/ad100/controls/menu.c",
                      "scripts/full_release.py", "scripts/publish_firmware.py",
-                     "scripts/firmware_cache.py", ".github/workflows/firmware.yml"):
+                     "scripts/check_compliance.py", "scripts/firmware_cache.py",
+                     ".github/workflows/firmware.yml"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "firmware"})
         for path in ("android_flasher/app/build.gradle.kts", "scripts/build_flasher_exe.py",
                      "tests/check_android_updates.py", "studio/static/app_updates.js",
-                     "studio/static/file.md", "android_flasher/app/src/main/assets/file.md",
+                     "studio/static/file.md", "ble_bridge/protocols/file.md",
+                     "android_flasher/app/src/main/assets/file.md",
                      ".github/workflows/app-updates.yml"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "apps"})
@@ -81,7 +83,9 @@ class DownloadTests(unittest.TestCase):
         tag = "apps-2026.12.28.4"
         url = downloads.PREFIX + f"download/{tag}/app.apk"
         text = f'[download]({url}) <a href="{url}">APK</a> {downloads.PREFIX}tag/{tag}'
-        self.assertEqual(downloads.links(text), {tag: {"app.apk"}})
+        self.assertEqual(downloads.links(text + " " + downloads.PREFIX + "latest"), {tag: {"app.apk"}})
+        with self.assertRaises(ValueError):
+            downloads.links(text.replace("/download/", "/downlod/", 1))
         release = dict(tag_name=tag, draft=False, prerelease=False,
                        assets=[dict(name="app.apk", size=100, state="uploaded")])
         downloads.verify(tag, {"app.apk"}, release)

@@ -6,17 +6,21 @@ import subprocess
 
 REPO = "VailElla/LumaFlash"
 PREFIX = f"https://github.com/{REPO}/releases/"
-LINK = re.compile(re.escape(PREFIX) + r"""(tag|download)/([^)\s<>"'`]+)""")
+LINK = re.compile(re.escape(PREFIX) + r"""([^)\s<>"'`]*)""")
 
 
 def links(markdown):
     releases = {}
-    for kind, suffix in LINK.findall(markdown):
+    for target in LINK.findall(markdown):
+        if target in {"", "latest"}:
+            continue
+        kind, _, suffix = target.partition("/")
         tag, slash, name = suffix.partition("/")
-        if (not re.fullmatch(r"(?:apps-|fw-|v)\d+(?:\.\d+){2,3}", tag)
+        if (kind not in {"tag", "download"}
+                or not re.fullmatch(r"(?:apps-|fw-|v)\d+(?:\.\d+){2,3}", tag)
                 or (kind == "tag" and slash)
                 or (kind == "download" and not re.fullmatch(r"[\w.-]+", name))):
-            raise ValueError(f"Invalid release link: {suffix!r}")
+            raise ValueError(f"Invalid release link: {target!r}")
         assets = releases.setdefault(tag, set())
         if name:
             assets.add(name)

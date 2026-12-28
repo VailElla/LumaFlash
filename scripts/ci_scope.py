@@ -20,7 +20,8 @@ APP = (
 FIRMWARE = (
     "keypatch/*", "devices/*", "flasher/*", "scripts/firmware/*",
     "scripts/firmware*.py", "scripts/*release.py", "scripts/publish_firmware.py",
-    "tests/test_firmware_automation.py", "studio/guide.py", "studio/static/home.js",
+    "scripts/check_compliance.py", "tests/test_firmware_automation.py",
+    "studio/guide.py", "studio/static/home.js",
     "studio/fw_official_feed.py", "studio/static/fw_official.js",
     "studio/tests/probe_fw_official.mjs", "studio/tests/test_guide.py",
     "requirements*.txt", ".github/workflows/firmware.yml",
@@ -33,7 +34,7 @@ def classify(path: str) -> set[str]:
     # Markdown under packaged resource roots may be application data.
     if path.endswith(".md") and not path.startswith((
         "studio/static/", "android_flasher/app/src/", "android_trigger/app/src/",
-        "keypatch/devices/", "keypatch/families/",
+        "keypatch/devices/", "keypatch/families/", "ble_bridge/protocols/",
     )):
         return {"docs", "code"} if path == "docs/MODEL-WORKFLOWS.md" else {"docs"}
     if path in POLICY:
