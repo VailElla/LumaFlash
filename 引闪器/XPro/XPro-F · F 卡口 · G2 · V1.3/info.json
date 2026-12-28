@@ -1,0 +1,23 @@
+{
+  "base": "XproF V1.3.dfu",
+  "board": "",
+  "category": "引闪器",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "XPro",
+  "filename": "XproF_V1.3_LumaFlash_xprof_26.12.28.2.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "xprof",
+  "input_sha256": "152c655cd02088fe40d2077cd2fc8972864dc474af943043f080e62efeff5f9f",
+  "mount": "F",
+  "name": "XPro-F",
+  "pairing": "D798",
+  "path": "引闪器/XPro/XPro-F · F 卡口 · G2 · V1.3/XproF_V1.3_LumaFlash_xprof_26.12.28.2.dfu",
+  "release": "26.12.28.2",
+  "sha256": "198372a04525f22fe42b4198ffa85a692db5c0498530b0689f7f3f687b857431",
+  "size": 53401,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E5%BC%95%E9%97%AA%E5%99%A8/XPro/XPro-F%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V1.3/XproF_V1.3_LumaFlash_xprof_26.12.28.2.dfu",
+  "version": "V1.3"
+}

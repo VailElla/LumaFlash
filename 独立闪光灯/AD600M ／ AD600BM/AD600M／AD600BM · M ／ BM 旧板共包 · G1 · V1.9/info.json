@@ -1,0 +1,23 @@
+{
+  "base": "AD600M_V1.9.fri",
+  "board": "M / BM 旧板共包",
+  "category": "独立闪光灯",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD600M / AD600BM",
+  "filename": "AD600M_V1.9_LumaFlash_ad600m_26.12.28.2.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "ad600m",
+  "input_sha256": "1676a2008487bd7260e7eb728087982a698911c6f2a806c7249d984fd0c2daba",
+  "mount": "",
+  "name": "AD600M/AD600BM",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD600M ／ AD600BM/AD600M／AD600BM · M ／ BM 旧板共包 · G1 · V1.9/AD600M_V1.9_LumaFlash_ad600m_26.12.28.2.fri",
+  "release": "26.12.28.2",
+  "sha256": "efb4a5ae589ff6f032f775f2ec511ab443770852b6589b4785b88e96d9a4a664",
+  "size": 129576,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD600M%20%EF%BC%8F%20AD600BM/AD600M%EF%BC%8FAD600BM%20%C2%B7%20M%20%EF%BC%8F%20BM%20%E6%97%A7%E6%9D%BF%E5%85%B1%E5%8C%85%20%C2%B7%20G1%20%C2%B7%20V1.9/AD600M_V1.9_LumaFlash_ad600m_26.12.28.2.fri",
+  "version": "V1.9"
+}

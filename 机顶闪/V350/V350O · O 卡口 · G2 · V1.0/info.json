@@ -1,0 +1,23 @@
+{
+  "base": "V350O_V1.0.dfu",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "V350",
+  "filename": "V350O_V1.0_LumaFlash_v350o_26.12.28.2.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "v350o",
+  "input_sha256": "a44e8836e4342a5da915be4fe215c24fb67f23aac42372b62626134af7c7d383",
+  "mount": "O",
+  "name": "V350O",
+  "pairing": "D798",
+  "path": "机顶闪/V350/V350O · O 卡口 · G2 · V1.0/V350O_V1.0_LumaFlash_v350o_26.12.28.2.dfu",
+  "release": "26.12.28.2",
+  "sha256": "f21b2932e8ad9a680b7c8b4795f8826c7579f2f8174007d7717012d2735ec678",
+  "size": 51649,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E6%9C%BA%E9%A1%B6%E9%97%AA/V350/V350O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V1.0/V350O_V1.0_LumaFlash_v350o_26.12.28.2.dfu",
+  "version": "V1.0"
+}

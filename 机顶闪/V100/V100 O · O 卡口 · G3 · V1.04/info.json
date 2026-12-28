@@ -1,0 +1,23 @@
+{
+  "base": "V100O_V1.04.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "V100",
+  "filename": "V100O_V1.04_LumaFlash_v100o_26.12.28.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v100o",
+  "input_sha256": "ed75d761ba9ddc52f9bbc8855480a75298de539f2f48582d0157390e85c3b732",
+  "mount": "O",
+  "name": "V100 O",
+  "pairing": "D798",
+  "path": "机顶闪/V100/V100 O · O 卡口 · G3 · V1.04/V100O_V1.04_LumaFlash_v100o_26.12.28.2.bin",
+  "release": "26.12.28.2",
+  "sha256": "33fa1c62733dc7bbe4be87b6501b1efee2bc1c0a6a9e639133d290809fa0c1eb",
+  "size": 999956,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E6%9C%BA%E9%A1%B6%E9%97%AA/V100/V100%20O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.04/V100O_V1.04_LumaFlash_v100o_26.12.28.2.bin",
+  "version": "V1.04"
+}

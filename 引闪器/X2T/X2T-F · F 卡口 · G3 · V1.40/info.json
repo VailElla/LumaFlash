@@ -1,0 +1,23 @@
+{
+  "base": "X2_Fuji_V1.40.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "X2T",
+  "filename": "X2_Fuji_V1.40_LumaFlash_x2tf_26.12.28.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x2tf",
+  "input_sha256": "b9db231c8d11a35ea6c26c3ca51b3c77fa62e5dd4b432edb4d421c6c95f8cecf",
+  "mount": "F",
+  "name": "X2T-F",
+  "pairing": "D798",
+  "path": "引闪器/X2T/X2T-F · F 卡口 · G3 · V1.40/X2_Fuji_V1.40_LumaFlash_x2tf_26.12.28.2.bin",
+  "release": "26.12.28.2",
+  "sha256": "d7bca2a1bc08efc7508f74e5cd7c3184d7e2ca8170867356ebb1b1cdc5f3f48f",
+  "size": 96256,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E5%BC%95%E9%97%AA%E5%99%A8/X2T/X2T-F%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.40/X2_Fuji_V1.40_LumaFlash_x2tf_26.12.28.2.bin",
+  "version": "V1.40"
+}

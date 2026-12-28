@@ -1,0 +1,23 @@
+{
+  "base": "AD600BM_V1.3.bin",
+  "board": "BM 新板 V1.3",
+  "category": "独立闪光灯",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD600M / AD600BM",
+  "filename": "AD600BM_V1.3_LumaFlash_ad600bm_g3_26.12.28.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad600bm_g3",
+  "input_sha256": "f7c3927c439a17238a560b593dfff70f91ca80ef919a913de77a6f06e01ab5d7",
+  "mount": "",
+  "name": "AD600BM",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD600M ／ AD600BM/AD600BM · BM 新板 · G3 · V1.3/AD600BM_V1.3_LumaFlash_ad600bm_g3_26.12.28.2.bin",
+  "release": "26.12.28.2",
+  "sha256": "bf634209f6acfe245a4c688f0ea7c302915cc1279ab2cb4ff175e286e83592cd",
+  "size": 54060,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD600M%20%EF%BC%8F%20AD600BM/AD600BM%20%C2%B7%20BM%20%E6%96%B0%E6%9D%BF%20%C2%B7%20G3%20%C2%B7%20V1.3/AD600BM_V1.3_LumaFlash_ad600bm_g3_26.12.28.2.bin",
+  "version": "V1.3"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "AD600PROII_v1.13.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "072a3c1a3bd59991f03f15c18e8783e026e841c8",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD600Pro II",
+  "filename": "AD600PROII_v1.13_LumaFlash_ad600proii_26.12.28.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad600proii",
+  "input_sha256": "388518e9d8ef666dde5d36d8a70aa2038ee50ba535705c0390284a6fd3868c0e",
+  "mount": "",
+  "name": "AD600Pro II",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD600Pro II/AD600Pro II · G3 · V1.13/AD600PROII_v1.13_LumaFlash_ad600proii_26.12.28.2.bin",
+  "release": "26.12.28.2",
+  "sha256": "30908cc1009e82562f94f59fc7c80b3f5c7476bdd3e5d95d4cb9822dbfd9d415",
+  "size": 416116,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD600Pro%20II/AD600Pro%20II%20%C2%B7%20G3%20%C2%B7%20V1.13/AD600PROII_v1.13_LumaFlash_ad600proii_26.12.28.2.bin",
+  "version": "V1.13"
+}
