@@ -442,6 +442,63 @@ class GuideHttp(unittest.TestCase):
             self.post("prepare", dict(id=row["id"], mode="full", pairingProfile="custom", pairingKey="bad"), 400)
             self.assertEqual(snapshot.select.call_count, 2)
 
+    def test_lightweight_full_source_requires_its_declared_profile_without_changing_mirror(self):
+        import fw_official_feed
+        from flasher import pairing
+
+        row = guide.target("ad200")
+        source = guide.devices.load(row["id"]).DEVICE["sha256"]
+        output = self.fw.raw_bytes
+        manifest = dict(schema=1, count=1, version="27.1.3.2", commit="a" * 40,
+                        profile="author-default", pairing=f"{pairing.PUBLIC:04X}", targets=[{
+                            **row, "model": row["name"], "input_version": row["version"],
+                            "input_sha256": source,
+                            "filename": self.fw.filename, "size": len(output), "sha256": self.fw.sha256,
+                            "url": "https://example.invalid/verified-native.bin",
+                            "pairing_plan": {"source": self.fw.sha256},
+                        }])
+        downloads = []
+        def fetch(url, _limit):
+            if url == online.DEFAULT_SOURCE:
+                return json.dumps(manifest).encode()
+            self.assertEqual(url, manifest["targets"][0]["url"])
+            downloads.append(url)
+            return output
+        client = online.OnlineFirmware(guide.cache_dir(), fetch)
+        mirror = "https://example.invalid/user-mirror.json"
+        client.preference.write_text(mirror)
+        choice = dict(id=row["id"], mode="full", pairingProfile="full-default")
+        with patch.object(fw_official_feed, "library", return_value=None), \
+                patch.object(online, "OnlineFirmware", return_value=client), \
+                patch.object(self.manager, "start_job") as start:
+            old_pairing = manifest.pop("pairing")
+            response = self.post("prepare", choice, 400)
+            self.assertNotIn("token", response)
+            self.assertFalse(downloads)
+            self.assertFalse(guide._receipt(row, self.fw.sha256).exists())
+            manifest["pairing"] = old_pairing
+            good = self.post("prepare", choice)
+            self.assertEqual(good["digest"], self.fw.sha256)
+            self.assertEqual(good["pairingProfile"], "full-default")
+            self.assertEqual(len(downloads), 1)
+
+            # Re-read the same official lane when offline, without changing a mirror.
+            with patch.object(client, "fetch", side_effect=OSError("offline")):
+                self.assertTrue(self.post("prepare", choice)["offline"])
+            self.assertEqual(client.preference.read_text(), mirror)
+
+            # A cache read is not a new authority for the published declaration.
+            cache = client.cache / (hashlib.sha256(online.DEFAULT_SOURCE.encode()).hexdigest() + ".json")
+            before = cache.read_bytes()
+            try:
+                manifest.pop("pairing")
+                cache.write_bytes(json.dumps(manifest).encode())
+                with self.assertRaisesRegex(ValueError, "对应的更新包版本"):
+                    client.load(online.DEFAULT_SOURCE, row["id"], self.fw.sha256, official=True)
+            finally:
+                cache.write_bytes(before)
+            start.assert_not_called()
+
     def test_ready_token_requires_the_same_profile_before_save_scan_or_write(self):
         device = guide.devices.load("ad200").DEVICE
         with patch.dict(device, sha256=self.fw.sha256), \
