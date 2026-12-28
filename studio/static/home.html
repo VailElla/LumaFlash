@@ -76,8 +76,9 @@
       <div id="results" aria-label="设备列表"></div>
       <button id="retryLoad" data-glyph="refresh" hidden>重新加载</button>
     </section>
-    <section id="step2" aria-label="准备固件" hidden>
+    <section id="step2" aria-label="准备固件" aria-describedby="pairingSourceAdvisory" hidden>
       <div class="target-strip" id="chosen"></div>
+      <p class="notice warn" id="pairingSourceAdvisory">从离线库或联网获取的完整固件，与本机制作或随附更新包的默认配对设置不同。混用这些来源时，请在刷写前核对整套设备的配对设置；启用 KEY 后，配对设置不同的设备无法配对。</p>
       <div class="sources">
         <div id="automatic" class="card stack" hidden>
           <div class="between"><h2 id="fullTitle">获取完整固件</h2><span class="tag ok">自动校验</span></div>

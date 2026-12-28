@@ -660,6 +660,8 @@ SUPPORTED_DEVICE_IDS: frozenset[str] = frozenset(TRIGGER_NATIVE_TTL_SPECS.keys()
 # ---------------------------------------------------------------------------
 def make_native_ttl_option(device_id: str) -> dict:
     """生成单 MCU 引闪器 native_ttl 布尔选项字典（默认开启，0 Emoji）。"""
+    from feature_catalog import XPRO_II, XPRO2_TTL_PATH
+    path = XPRO2_TTL_PATH + "，按 SET 编辑" if device_id in XPRO_II else "在 C.Fn → TTL TX"
     sp = TRIGGER_NATIVE_TTL_SPECS.get(device_id)
     bcn = sp.brand_cn if sp is not None else "Direct EV TTL"
     return {
@@ -668,11 +670,9 @@ def make_native_ttl_option(device_id: str) -> dict:
         "default": True,
         "label": "精准线性 TTL 协议升级（Direct EV TTL · 0xE0..0xE5，适配 %s）" % bcn,
         "description": (
-            "开启（默认）：修复该卡口（%s）原版固件全部 TTL 测光缺陷（去机身偏置、防负 FEC +3 EV 下溢爆闪、"
-            "防 8-bit/16-bit 上溢黑片、高 ISO 与 FEC 丢弃修复），并在 2.4G 射频链路同时发射"
-            "精准线性 Direct EV TTL (0xE0/0xE5，统一 8 units/EV) 与修复后的原版 0xB9——"
-            "已改机灯具直吃线性 0xE0..0xE5（支持至 1/8192），未改机灯具直吃修复版 0xB9，一机双全无感兼容；"
-            "关闭：100%% 保持原版 TTL 逻辑与原有补丁行为" % bcn
+            "生成时开启（默认）可编入 %s 测光修正与增强发射。"
+            f"{path}，选择 STD（原版协议）或 LIN（增强协议）。"
+            "首次和复位为 STD；编入协议本身不会选择 LIN。关闭构建项后使用原版协议。" % bcn
         ),
         "filename_tag": {False: "nonttl"},
     }
