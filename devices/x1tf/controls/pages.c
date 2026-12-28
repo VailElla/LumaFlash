@@ -24,6 +24,7 @@ struct Board {
     u8 segments[28];
 };
 _Static_assert(sizeof(struct Board) == 128, "trigger profile");
+extern void mode_event(unsigned action);
 _Static_assert(sizeof(struct TriggerMenu) < 0x160, "trigger workspace");
 
 static u8 ready(const struct Board *b) {
@@ -33,7 +34,10 @@ static u8 ready(const struct Board *b) {
 }
 static void show(const struct Board *b, u8 row) {
     u16 name, digits;
-    if (row == tm_count(b->options)+TM_ROWS) {
+    if (row == tm_count(b->options)+TM_ROWS+1) {
+        name = PAIR(L,N);
+        digits = *b->flags & 16 ? PAIR(O,N) : PAIR(O,F);
+    } else if (row == tm_count(b->options)+TM_ROWS) {
         /* Read the filtered halfword used by the low and recovery tests.
          * It is a comparator code, not a percentage or battery voltage. */
         u8 f = b->version == 0x52;
@@ -209,17 +213,25 @@ void trigger_event(const struct Board *b, u32 action) {
     u8 row = *b->index - b->first;
     if (action == DM_RESET || action == 7 || s->dial.tag != 0xb7) {
         tm_reset(s);
+        mode_event(4);
         if (action == 7) {
             put(b, 64+27, 0);
             put(b, 96+27, 0);
         }
         if (action >= DM_POLL) return;
     }
-    if (action == DM_VIEW && row <= tm_count(b->options) + TM_ROWS) {
+    if (action == DM_POLL) mode_event(3);
+    if (action == DM_VIEW && row <= tm_count(b->options) + TM_ROWS+1) {
         show(b, row);
         return;
     }
     if (row >= tm_count(b->options) + TM_ROWS) {
+        if (row == tm_count(b->options)+TM_ROWS+1 &&
+            (action == DM_PLUS || action == DM_MINUS)) {
+            *b->flags ^= 16;
+            *b->dirty = 1;
+            mode_event(0);
+        }
         tm_stop(s);
         return;
     }

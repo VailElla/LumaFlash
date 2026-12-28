@@ -20,15 +20,41 @@ typedef struct {
     void (*send)(unsigned, unsigned, unsigned);
     u16 board;
     u8 station, profiles;
+#ifdef LINK_LEGACY
+    Byte ident;
+#endif
 } Radio;
 
 static unsigned address(const Radio *r) {
+#ifdef LINK_LEGACY
+    return *r->ident & 127;
+#else
     return r->channel[1] & 127;
+#endif
 }
 
+#ifdef LINK_LEGACY
+void service(const Radio *r);
+void event(const Radio *r, unsigned action) {
+    Queue *q = r->q;
+    if (action == 3) {
+        service(r);
+        return;
+    }
+    if (action == 4) {
+        for (unsigned i=0; i<sizeof(*q); i++) ((u8 *)q)[i] = 0;
+        return;
+    }
+    unsigned n = *r->mode;
+    /* The X1T dial stops at each end instead of wrapping. */
+    if (action == 1 && n+1 < r->profiles) ++n;
+    if (action == 2 && n) --n;
+    q->queued = (*r->flags & 16) ? n+1 : 0;
+#else
 void arm(const Radio *r) {
     Queue *q = r->q;
     q->queued = (*r->flags & 16) ? *r->mode + 1 : 0;
+#endif
     q->channel = *r->channel + 1;
     q->id = address(r);
     q->edited = r->clock ? *r->clock : q->tick;
@@ -37,7 +63,12 @@ void arm(const Radio *r) {
 
 static unsigned busy(const Radio *r) {
     u8 n = r->mute ? *r->mute : 0;
+#ifdef LINK_LEGACY
+    unsigned shot = *r->shot & 15;
+    return n || shot == 8 || shot == 10 || (r->contact && *r->contact);
+#else
     return n == 1 || n == 2 || (*r->shot & 0x1f) || *r->contact;
+#endif
 }
 
 void service(const Radio *r) {

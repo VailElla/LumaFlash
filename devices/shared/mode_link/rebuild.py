@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 TARGETS = {
     "ad100ii": ("ad100ii_radio", "cortex-m4", "radio_task"),
     "button": ("mode_button", "cortex-m0", "service"),
+    "button-legacy": ("mode_rotary", "cortex-m0", "event"),
     "strobe": ("mode_strobe", "cortex-m0", "service"),
     "strobe-snapshot": ("mode_snapshot", "cortex-m0", "service"),
     "strobe-eeprom": ("mode_eeprom", "cortex-m0", "service"),

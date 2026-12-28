@@ -235,7 +235,7 @@ class X1T(unittest.TestCase):
         for d in PROFILES:
             with self.subTest(device=d):
                 q = Controller(d)
-                for single, mask in product(range(2), range(8)):
+                for single, mask in product(range(2), (*range(8), *range(16, 24))):
                     record = q.store(single, mask)
                     self.assertEqual(q.read(record), (single, mask, 0))
                     if not mask:
@@ -262,7 +262,7 @@ class X1T(unittest.TestCase):
                 q = Controller(d, mask)
                 active = [b for b in (1, 2, 4) if b & mask]
                 for addr in (q.e.kd_wrap_va, q.e.ku_wrap_va):
-                    pages = 18 if mask & 64 else 10
+                    pages = 19 if mask & 64 else 11  # Ln follows battery status
                     self.assertEqual(q.byte(addr), q.first + len(active) + pages - 1)
                 group = q.settings + q.e.grp_cfn_idx
                 displays = set()

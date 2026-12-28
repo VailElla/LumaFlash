@@ -11,13 +11,13 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import x1t_panel_code as asm
-from families import dial_usb
+from families import dial_usb, mode_rotary
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
 PAGES = RAM + 32
 TRAILER = 96
-SIZE = len(asm.CODE) + 128 + TRAILER + dial_usb.SLOT
+SIZE = len(asm.CODE) + 128 + TRAILER + dial_usb.SLOT + mode_rotary.SIZE
 TAG = b"X1M2"
 # 0..9, A..F, blank, n, -, U, S, t, Y, O, L, H, P, r.
 SEGMENTS = bytes.fromhex(
@@ -126,7 +126,7 @@ class Panel:
 
     def replacements(self, start, mask):
         e = self.e
-        last = e.cfn_count_orig + len(rows(mask)) // 8 + (18 if mask & 64 else 10)
+        last = e.cfn_count_orig + len(rows(mask)) // 8 + (19 if mask & 64 else 11)
         ops = {
             addr: thumb.t_bl(
                 addr, start + asm.OFFSETS["step" if name == "single" else name]
@@ -149,7 +149,7 @@ class Panel:
             ops[addr] = new
         return ops
 
-    def install(self, data, mask, report=None):
+    def install(self, data, mask, report=None, *, key):
         body = bytearray(unpack_dfu(data)["payload"])
         start = BASE + len(body)
         if (
@@ -233,9 +233,10 @@ class Panel:
             "cache": literal(e.send_a9_va + 4, 0x4B) - 11,
             "radio": call("wire"),
             "tick": call("poll"),
+            "link": (start + SIZE - TRAILER - mode_rotary.SIZE) | 1,
         }
         code = bytearray(asm.CODE + camera)
-        limit = SIZE - TRAILER - dial_usb.SLOT
+        limit = SIZE - TRAILER - dial_usb.SLOT - mode_rotary.SIZE
         if len(code) > limit:
             raise ValueError(f"X1T code overflow {len(code)}")
         for name, value in profile.items():
@@ -268,6 +269,13 @@ class Panel:
             if report is not None:
                 report.append(dict(addr=addr, offset=addr - BASE, desc=why,
                                    before=old.hex(" "), after=new.hex(" ")))
+        linked = mode_rotary.driver(
+            profile["link"] - 1, key, mask & 8, mask >> 4 & 3, self.spec,
+            state=mode_rotary.Q, flags=RAM, channel=ar.cc_init_ch_va,
+            busy=0x200000BE if f else 0x200000B2, shot=profile["shot"],
+            fifo=profile["buffer"], tick=0x20000000, a9=e.send_a9_va,
+        )
+        code = code.ljust(limit + dial_usb.SLOT, b"\xff") + linked
         for addr, new in self.replacements(start, mask).items():
             old = original(addr, len(new))
             saved.extend(old)
@@ -327,7 +335,7 @@ class Panel:
     def apply(self, data, key, options):
         opts = normalize_options(self.spec.device, options)
         raw, report = thumb.apply_model(self.spec, data, key, options=opts)
-        return self.install(raw, flags(opts), report), report
+        return self.install(raw, flags(opts), report, key=key), report
 
     def verify(self, patched, key, options):
         if len(patched) == self.spec.dfu_size:
@@ -337,7 +345,7 @@ class Panel:
             opts = normalize_options(
                 self.spec.device, detect(mask) | dict(options or {})
             )
-            if flags(opts) != mask or self.install(data, mask) != patched:
+            if flags(opts) != mask or self.install(data, mask, key=key) != patched:
                 raise ValueError("X1T menu, hooks or selected options differ")
         except (ValueError, IndexError, AssertionError, struct.error) as exc:
             return [(False, str(exc))]
