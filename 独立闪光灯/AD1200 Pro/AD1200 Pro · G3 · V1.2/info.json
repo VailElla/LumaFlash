@@ -1,0 +1,23 @@
+{
+  "base": "AD1200pro_V1.2.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD1200 Pro",
+  "filename": "AD1200pro_V1.2_LumaFlash_ad1200_26.12.28.6.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad1200",
+  "input_sha256": "10568f9f98dbfc638e5bbcd916a31cb24edea0664e80c1e0c6ee4e0df5c44d98",
+  "mount": "",
+  "name": "AD1200 Pro",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD1200 Pro/AD1200 Pro · G3 · V1.2/AD1200pro_V1.2_LumaFlash_ad1200_26.12.28.6.bin",
+  "release": "26.12.28.6",
+  "sha256": "558acdb6b40b881ffd18e2969937e1010ced995e5ab1ce8c2f62d16a84aac8eb",
+  "size": 73972,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD1200%20Pro/AD1200%20Pro%20%C2%B7%20G3%20%C2%B7%20V1.2/AD1200pro_V1.2_LumaFlash_ad1200_26.12.28.6.bin",
+  "version": "V1.2"
+}

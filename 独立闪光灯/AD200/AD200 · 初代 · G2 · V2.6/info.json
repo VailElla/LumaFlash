@@ -1,0 +1,23 @@
+{
+  "base": "AD200 V2.6.dfu",
+  "board": "初代",
+  "category": "独立闪光灯",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD200",
+  "filename": "AD200_V2.6_LumaFlash_ad200_v1_26.12.28.6.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "ad200_v1",
+  "input_sha256": "aafad9dc8fc739c1681ad473366bdd10b36ffa1fac91737218f0cf133a1b4af2",
+  "mount": "",
+  "name": "AD200",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD200/AD200 · 初代 · G2 · V2.6/AD200_V2.6_LumaFlash_ad200_v1_26.12.28.6.dfu",
+  "release": "26.12.28.6",
+  "sha256": "0a398c225d0e9227973e4edf1e9b7ba1b2b71a860fb1e77222a0a2c0ed7dc92c",
+  "size": 43673,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD200/AD200%20%C2%B7%20%E5%88%9D%E4%BB%A3%20%C2%B7%20G2%20%C2%B7%20V2.6/AD200_V2.6_LumaFlash_ad200_v1_26.12.28.6.dfu",
+  "version": "V2.6"
+}

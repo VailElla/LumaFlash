@@ -1,0 +1,23 @@
+{
+  "base": "TT685C_V3.4.fri",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "TT685",
+  "filename": "TT685C_V3.4_LumaFlash_tt685c_26.12.28.6.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "tt685c",
+  "input_sha256": "6da886c6fe899771b8f71ea44620a633fe2ed2542be7106cd98c5aa9e987c65b",
+  "mount": "C",
+  "name": "TT685C",
+  "pairing": "D798",
+  "path": "机顶闪/TT685/TT685C · C 卡口 · G1 · V3.4/TT685C_V3.4_LumaFlash_tt685c_26.12.28.6.fri",
+  "release": "26.12.28.6",
+  "sha256": "5c2af675073360b7691469a2a871f49fe1a4f0a7a9216455552ed27ce8e11e06",
+  "size": 304197,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E6%9C%BA%E9%A1%B6%E9%97%AA/TT685/TT685C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V3.4/TT685C_V3.4_LumaFlash_tt685c_26.12.28.6.fri",
+  "version": "V3.4"
+}

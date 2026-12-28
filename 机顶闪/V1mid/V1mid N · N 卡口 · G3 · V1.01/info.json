@@ -1,0 +1,23 @@
+{
+  "base": "V1midN_V1.01.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": true,
+  "edition": "普通版",
+  "family": "V1mid",
+  "filename": "V1midN_V1.01_LumaFlash_v1midn_26.12.28.6.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "v1midn",
+  "input_sha256": "438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074",
+  "mount": "N",
+  "name": "V1mid N",
+  "pairing": "D798",
+  "path": "机顶闪/V1mid/V1mid N · N 卡口 · G3 · V1.01/V1midN_V1.01_LumaFlash_v1midn_26.12.28.6.bin",
+  "release": "26.12.28.6",
+  "sha256": "62d4e89351566de5335c3ff793bdfa0ee359a6bca2884d84c4e81a1ddff87b53",
+  "size": 753706,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E6%9C%BA%E9%A1%B6%E9%97%AA/V1mid/V1mid%20N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.01/V1midN_V1.01_LumaFlash_v1midn_26.12.28.6.bin",
+  "version": "V1.01"
+}

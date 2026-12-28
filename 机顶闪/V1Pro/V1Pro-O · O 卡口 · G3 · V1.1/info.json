@@ -1,0 +1,23 @@
+{
+  "base": "V1Opro_V1.1.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "V1Pro",
+  "filename": "V1Opro_V1.1_LumaFlash_v1proo_26.12.28.6.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v1proo",
+  "input_sha256": "dbb35727149594c62957659e3d423aa5689eb3517e3b4a2a4d4e5305f9d90e67",
+  "mount": "O",
+  "name": "V1Pro-O",
+  "pairing": "D798",
+  "path": "机顶闪/V1Pro/V1Pro-O · O 卡口 · G3 · V1.1/V1Opro_V1.1_LumaFlash_v1proo_26.12.28.6.bin",
+  "release": "26.12.28.6",
+  "sha256": "db27728fcf6bcfdc9f8afd8db57791d6e0961e716386ebe08498f84a02ef78a5",
+  "size": 85520,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E6%9C%BA%E9%A1%B6%E9%97%AA/V1Pro/V1Pro-O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.1/V1Opro_V1.1_LumaFlash_v1proo_26.12.28.6.bin",
+  "version": "V1.1"
+}

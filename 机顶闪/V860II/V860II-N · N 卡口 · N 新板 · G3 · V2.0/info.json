@@ -1,0 +1,23 @@
+{
+  "base": "V860N2_V2.0.bin",
+  "board": "N 新板 V2.0",
+  "category": "机顶闪",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "V860II",
+  "filename": "V860N2_V2.0_LumaFlash_v860iin_g3_26.12.28.6.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v860iin_g3",
+  "input_sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
+  "mount": "N",
+  "name": "V860II-N",
+  "pairing": "D798",
+  "path": "机顶闪/V860II/V860II-N · N 卡口 · N 新板 · G3 · V2.0/V860N2_V2.0_LumaFlash_v860iin_g3_26.12.28.6.bin",
+  "release": "26.12.28.6",
+  "sha256": "4d2f9927a0a06a1c0eae609b3fd3f26128913aed22665d33494b9a357a9a52f8",
+  "size": 88128,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E6%9C%BA%E9%A1%B6%E9%97%AA/V860II/V860II-N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20N%20%E6%96%B0%E6%9D%BF%20%C2%B7%20G3%20%C2%B7%20V2.0/V860N2_V2.0_LumaFlash_v860iin_g3_26.12.28.6.bin",
+  "version": "V2.0"
+}

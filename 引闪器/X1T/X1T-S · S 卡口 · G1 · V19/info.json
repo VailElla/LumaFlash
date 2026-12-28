@@ -1,0 +1,23 @@
+{
+  "base": "X1T-S_V19.fri",
+  "board": "",
+  "category": "引闪器",
+  "commit": "1b19c6432080993b353266a9b731d7f3e0c97b02",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1T",
+  "filename": "X1T-S_V19_LumaFlash_x1ts_26.12.28.6.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "x1ts",
+  "input_sha256": "133ae9603a415bfd85f312c22636fd513c5b689a5406618921795edfd733d0de",
+  "mount": "S",
+  "name": "X1T-S",
+  "pairing": "D798",
+  "path": "引闪器/X1T/X1T-S · S 卡口 · G1 · V19/X1T-S_V19_LumaFlash_x1ts_26.12.28.6.fri",
+  "release": "26.12.28.6",
+  "sha256": "93e968e44f95440272730566f761f81eb840f2b3ef0ed66f8ec08a8ad7709ff9",
+  "size": 140057,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.6/%E5%BC%95%E9%97%AA%E5%99%A8/X1T/X1T-S%20%C2%B7%20S%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V19/X1T-S_V19_LumaFlash_x1ts_26.12.28.6.fri",
+  "version": "V19"
+}
