@@ -629,6 +629,18 @@ class LiveImages(unittest.TestCase):
         self.touch("press",name="rx0")
         self.assertTrue(self.touch("right",name="rx0")["key_enabled"])
 
+    def test_paired_normal_bursts_only_trigger_the_matched_lamp(self):
+        for model in ("x3c", "x3f", "x3l", "x3n", "x3o", "x3s"):
+            with self.subTest(model=model):
+                self.attach("tx0", model, paired=True)
+                self.attach("rx0", "ad200proii_mask", paired=True)
+                self.attach("rx1", "ad100", original=True)
+                shot = self.run_op("tx0", "action", action="shutter_fire")
+                self.assertEqual(shot["result"]["flashes"]["rx0"], 1)
+                self.assertEqual(shot["result"]["flashes"]["rx1"], 0)
+                self.assertEqual({f["pktlen"] for f in shot["frames"]}, {4})
+                self.assertEqual(len({f["sync_hex"] for f in shot["frames"]}), 1)
+
     def test_private_and_compatibility_bursts(self):
         for model in ("x3s","x3pros","x2ts","x1tc"):
             for ar in (False,True):
@@ -637,12 +649,11 @@ class LiveImages(unittest.TestCase):
                     self.attach("rx0", "ad200proii_mask", paired=True, ar=ar)
                     self.attach("rx1", "ad100", original=True)
                     shot = self.run_op("tx0","action",action="shutter_fire")
-                    public = model == "x3s" and not ar
                     self.assertEqual(shot["result"]["flashes"]["rx0"],1)
-                    self.assertEqual(shot["result"]["flashes"]["rx1"],int(public))
+                    self.assertEqual(shot["result"]["flashes"]["rx1"],0)
                     frames = shot["frames"]
                     self.assertEqual({f["pktlen"] for f in frames}, {12} if ar else {4})
-                    self.assertEqual(len({f["sync_hex"] for f in frames}), 1 + int(public))
+                    self.assertEqual(len({f["sync_hex"] for f in frames}), 1)
                     if ar:
                         self.assertEqual(len({f["ar_ctr"] for f in frames}),len(frames))
                         self.assertTrue(all(f["anti_replay"] for f in frames))

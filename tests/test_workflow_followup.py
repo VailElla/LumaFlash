@@ -825,10 +825,9 @@ class Followup(unittest.TestCase):
                             if key and not touch:
                                 continue
                             self.studio.update_node_config("master", {"rf_id": ident, "key_enabled": key})
-                            # Ordinary X3 keeps its compatibility copies.
-                            # X3 Pro defaults to paired-only; the explicit S ID=99
-                            # compatibility build is covered separately.
-                            dual = did in c.X3 and (key or ident == 99)
+                            # Ordinary X3 keeps historical compatibility with
+                            # KEY OFF at ID=99; both families isolate with KEY ON.
+                            dual = did in c.X3 and not key and ident == 99
                             for code in ("d5090000", "d5190000", "d5880000", "d5890000", "a90ad301"):
                                 short = code.startswith("d5")
                                 frames = node.build_tx_burst(bytes.fromhex(code), kind="short" if short else "prop")

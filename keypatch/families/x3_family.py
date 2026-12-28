@@ -625,8 +625,8 @@ def make_device_dict(spec: X3Spec) -> dict:
             "tip": "不占 CH/ID 与「引闪距离」；KEY 选框内置独立「抗重放:关/开」开关；LOW、OD 各自开启后才可调到扩展档；独立「LED灯 (九组)」「KEY模式」与「预设 (P1-P4)」；版本 v9.1.2",
             "toggle": "设置 -> KEY模式 (KEY Mode) -> 点击 KEY ON / KEY OFF / 抗重放，或长按拨轮/M/C 约 1.5s（触屏、主屏徽章与物理按键 100% 同步）",
             "preset": "主屏下拉快捷栏点击「预设 / Preset」或进入「设置 -> 预设 (Page 16)」：支持 P1..P4 共 4 槽位保存/读取/删除，A/B 双扇区掉电保护，读取自动保留亮度/语言/KEY/抗重放并直返主屏生效",
-            "on_state": "主屏状态栏显示金色 KEY 徽章；普通 KEY 模式双发（KEY^eff_id + 原版）；开启「抗重放」后严格单发 12B SPECK-64/128 滚动码加密白化频偏帧",
-            "off_state": "静默关闭，主屏 KEY 徽章隐藏，立即恢复当前 ID 原版同步字 50024/(eff_id+1)（原版单发）",
+            "on_state": "主屏状态栏显示金色 KEY 徽章；独立 KEY 的引闪和选定的灯光指令只发送配对帧，抗重放开关与保护单独保留。",
+            "off_state": "主屏 KEY 徽章隐藏，恢复普通模式。保留关闭独立 KEY 时的旧 ID=99 兼容行为。",
             "indicator": "主屏状态栏顶部显示金色「KEY」徽章；设置末尾独立新增「LED灯」「KEY模式」与「预设」；设备信息显示 v9.1.2",
             "side_effect": "独立电源键与「引闪距离 / Trigger Dist」100% 保持原版行为，零占用任何原有菜单项",
             "persistence": "是（KEY/抗重放/Epoch 保存于 0x080F7800 原生设置区；4 槽位预设保存于独立双扇区 0x080F6000/0x080F6800 A/B 掉电原子持久）",
@@ -1439,7 +1439,7 @@ def build_core_injection(spec: X3Spec, key: int,
                          led_mgr: bool = True,
                          anti_replay: bool = False,
                          ar_send_addr: int = 0) -> tuple[bytes, dict]:
-    """生成核心双发 / 抗重放单发注入代码（spec.inj_base 起）。"""
+    """生成核心发送包装：独立 KEY 省去原版兼容副本。"""
     a = _Asm(spec.inj_base)
     use_ar = bool(anti_replay and ar_send_addr and spec.has_anti_replay)
     cmds = list(spec.whitelist_cmds)
@@ -1477,8 +1477,10 @@ def build_core_injection(spec: X3Spec, key: int,
     a.mov(0, 4)
     a.bl("tramp_short")
     a.bl("hlp_sync_ord")
-    a.mov(0, 4)
-    a.bl("tramp_short")
+    # Keep the existing restore and wrapper layout: other checked overlays
+    # expect the original sender entry addresses.
+    a.bl("maybe_legacy_short")
+    a.mov(0, 0)
     if led_mgr:
         a.b_w("short_hybrid_chk")
     else:
@@ -1517,7 +1519,7 @@ def build_core_injection(spec: X3Spec, key: int,
         a.label("short_hyb_tx")
         a.ldrb(2, 3, 6)               # saved_dim
         a.movs(1, 0xD1)
-        a.bl("inj_prop")              # KEY ON 时双发（或抗重放单发），OFF 时单发
+        a.bl("inj_prop")              # 沿用当前无线模式的发射策略
     a.pop(0x10, pc=True)
 
     # 2) send_property(group, key, value) 包装
@@ -1545,10 +1547,9 @@ def build_core_injection(spec: X3Spec, key: int,
     a.mov(2, 6)
     a.bl("tramp_prop")
     a.bl("hlp_sync_ord")
-    a.mov(0, 4)
-    a.mov(1, 5)
-    a.mov(2, 6)
-    a.bl("tramp_prop")
+    a.bl("maybe_legacy_prop")
+    for _ in range(3):
+        a.mov(0, 0)
     a.pop(0x70, pc=True)
     a.label("prop_single")
     a.mov(0, 4)
@@ -1612,6 +1613,21 @@ def build_core_injection(spec: X3Spec, key: int,
         a.b_w(spec.hotshoe_fallback_19)
 
     _emit_sync_helpers(a, spec, key)
+
+    # These are reached only after the existing paired send and state
+    # restore, never by ordinary mode or the anti-replay sender. Allow the
+    # old extra copy only when dispatch came through KEY-OFF/ID=99.
+    for kind, args in (("short", (4,)), ("prop", (4, 5, 6))):
+        a.label(f"maybe_legacy_{kind}")
+        _emit_addr(a, 0, spec.key_on_flag_ram if flag_ram is None else flag_ram)
+        a.ldrb(0, 0)
+        a.cmp_imm(0, 0)
+        a.bne(f"skip_legacy_{kind}")
+        for dest, src in enumerate(args):
+            a.mov(dest, src)
+        a.b_w(f"tramp_{kind}")
+        a.label(f"skip_legacy_{kind}")
+        a.bx_lr()
 
     code = a.build()
     if len(code) > spec.inj_size:
@@ -6315,7 +6331,7 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
     results.append((ok_touch_off,
                     "Unicorn 常亮灯触摸全流程(KEY OFF)：切组(ALL/B)、开关(89/D3/D6/88)、DIM(D1 50<->60%%)、CCT(D8 5600<->6500K)与返回全部精确命中"))
 
-    # 5) 实跑触摸交互（KEY ON=1, ID=37, 组 F = 0x0F）：常亮灯帧全部双发 SYNC=KEY^37 + 50024/38
+    # 5) 独立 KEY 下，普通常亮灯控制仍只发配对帧。
     ram_use = spec.persisted_key_ram if flag_ram is None else flag_ram
     uc.mem_write(ram_use, b"\x01")
     uc.mem_write(spec.id_ram, bytes([37]))
@@ -6330,20 +6346,19 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
     p37_hi, p37_lo = (priv37 >> 8) & 0xFF, priv37 & 0xFF
     s37_hi, s37_lo = (pub37 >> 8) & 0xFF, pub37 & 0xFF
 
-    def dual_pair(cmd_kind: str, payload: bytes) -> list[tuple]:
+    def paired_once(cmd_kind: str, payload: bytes) -> list[tuple]:
         return [
             ("wreg", 4, p37_hi), ("wreg", 5, p37_lo), (cmd_kind, payload, None),
-            ("wreg", 4, s37_hi), ("wreg", 5, s37_lo), (cmd_kind, payload, None),
+            ("wreg", 4, s37_hi), ("wreg", 5, s37_lo),
         ]
 
-    want_k_on = (dual_pair("send_short", b"\xd5\x89")
-                 + dual_pair("send_prop", b"\xa9\x0f\xd3\x01")
-                 + dual_pair("send_prop", b"\xa9\x0f\xd6\x00")
-                 + dual_pair("send_prop", b"\xa9\x0f\xd1\x32"))
-    want_k_cct = dual_pair("send_prop", b"\xa9\x0f\xd8\x34")
+    want_k_on = (paired_once("send_short", b"\xd5\x89")
+                 + paired_once("send_prop", b"\xa9\x0f\xd3\x01")
+                 + paired_once("send_prop", b"\xa9\x0f\xd6\x00")
+                 + paired_once("send_prop", b"\xa9\x0f\xd1\x32"))
+    want_k_cct = paired_once("send_prop", b"\xa9\x0f\xd8\x34")
     results.append((rf_k_on == want_k_on and rf_k_cct == want_k_cct,
-                    "Unicorn 常亮灯(KEY ON, ID=37, 组F=0x0F)：[D5 89]/D3/D6/D1 与 CCT(D8) 全程双发 SYNC=KEY^37(0x%04X)+0x%04X"
-                    % (priv37, pub37)))
+                    "Unicorn 常亮灯(KEY ON, ID=37)：配对单发，发送后恢复普通设置"))
 
     # 6) HYBRID 常亮灯闪光模式全流程（含组 ALL=0x50、组 F=0x0F、组 3=0x03 恢复测试）
     uc.mem_write(ram_use, b"\x00")
@@ -6374,11 +6389,11 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         and fire_short(0x89) == [("send_short", b"\xd5\x89", None)]
     )
 
-    # KEY ON + ID=37 + 组 3(wire=0x03)：引闪(0x09)双发闪光帧后再双发 [A9 03 D1 3C]
+    # KEY ON + ID=37 + 组 3(wire=0x03)：引闪(0x09)只发配对闪光帧，再配对单发 [A9 03 D1 3C]
     uc.mem_write(ram_use, b"\x01")
     click(btn_grp_prev)                # ALL -> 组 3 (0x03)
     rf_hyb_keyon = fire_short(0x09)
-    want_hyb_keyon = dual_pair("send_short", b"\xd5\x09") + dual_pair("send_prop", b"\xa9\x03\xd1\x3c")
+    want_hyb_keyon = paired_once("send_short", b"\xd5\x09") + paired_once("send_prop", b"\xa9\x03\xd1\x3c")
     rf_fl_off = click(btn_flash)       # 关闭闪光模式 -> 恢复 saved_dim=60(0x3C)
     fl_txt_off = st["lbl_texts"].get(lbl_flash)
 
@@ -6390,12 +6405,12 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         and st_hyb_on == b"\x01\x3c"
         and hyb_off_ok and hyb_non_trig_ok
         and rf_hyb_keyon == want_hyb_keyon
-        and rf_fl_off == dual_pair("send_prop", b"\xa9\x03\xd6\x00") + dual_pair("send_prop", b"\xa9\x03\xd1\x3c")
+        and rf_fl_off == paired_once("send_prop", b"\xa9\x03\xd6\x00") + paired_once("send_prop", b"\xa9\x03\xd1\x3c")
         and fl_txt_off == LED_STR_FLASH_OFF_CN
         and bytes(uc.mem_read(spec.led_state_ram + 5, 1)) == b"\x00"
     )
     results.append((hyb_ok,
-                    "Unicorn HYBRID 常亮灯闪光模式(九组)：开启发0%%、调光保存60%%、引闪[09/19/1A/21]后自动双发恢复组3(0x03) D1=60%%、关闭还原"))
+                    "Unicorn HYBRID 常亮灯闪光模式(九组)：开启发0%%、调光保存60%%、引闪[09/19/1A/21]后配对单发恢复组3(0x03) D1=60%%、关闭还原"))
     return results
 
 
@@ -8866,12 +8881,12 @@ def verify_hotshoe_shutter_suite(spec: X3Spec, patched: bytes, key: int,
         % (r_pa_off["prearm_after"], r_hs_off["tx_prep"]),
     ))
 
-    # 2) KEY=ON（含残留预装自愈 + ID=99 兼容）：禁 1B 0xD5 旁路，强制走 send_short(0x19) KEY^eff_id + 原版双发
+    # 2) 独立 KEY：沿用热靴保护和残留预装自愈，只发配对帧。
     p5 = common.private_sync(key, 5)
     s5 = common.public_sync(5)
-    want_dual_19 = [
+    want_paired_19 = [
         ("wreg", 4, (p5 >> 8) & 0xFF), ("wreg", 5, p5 & 0xFF), ("send_short", b"\xd5\x19", None),
-        ("wreg", 4, (s5 >> 8) & 0xFF), ("wreg", 5, s5 & 0xFF), ("send_short", b"\xd5\x19", None),
+        ("wreg", 4, (s5 >> 8) & 0xFF), ("wreg", 5, s5 & 0xFF),
     ]
     r_pa_on = _run_hs(spec.hotshoe_prearm, key_on=1, ident=5, prearm_val=0x28)
     pa_on_ok = (r_pa_on["err"] is None and r_pa_on["prearm_after"] == 0 and r_pa_on["events"] == [])
@@ -8879,10 +8894,10 @@ def verify_hotshoe_shutter_suite(spec: X3Spec, patched: bytes, key: int,
     hs_on_ok = (
         r_hs_on["err"] is None
         and r_hs_on["tx_prep"] == 0
-        and r_hs_on["events"] == want_dual_19
+        and r_hs_on["events"] == want_paired_19
         and r_hs_on["primask_after"] == 1
     )
-    # 残留 prearm=0x32 切 KEY 边界：先清 MCSM0=8/SIDLE/SFTX/PKTLEN=4/[prearm]=0 再双发 0xD5 0x19
+    # 残留 prearm=0x32 切 KEY 边界：先清 MCSM0=8/SIDLE/SFTX/PKTLEN=4/[prearm]=0 再配对单发 0xD5 0x19
     r_hs_res = _run_hs(spec.hotshoe_fire, key_on=1, ident=5, prearm_val=0x32)
     hs_res_ok = (
         r_hs_res["err"] is None
@@ -8890,7 +8905,7 @@ def verify_hotshoe_shutter_suite(spec: X3Spec, patched: bytes, key: int,
         and r_hs_res["tx_prep"] == 0
         and ("wreg", 0x18, 8) in r_hs_res["events"]
         and ("wreg", 6, 4) in r_hs_res["events"]
-        and r_hs_res["events"][-len(want_dual_19):] == want_dual_19
+        and r_hs_res["events"][-len(want_paired_19):] == want_paired_19
     )
     # ID=99 兼容
     p99 = common.private_sync(key, 99)
@@ -8907,7 +8922,7 @@ def verify_hotshoe_shutter_suite(spec: X3Spec, patched: bytes, key: int,
     )
     results.append((
         pa_on_ok and hs_on_ok and hs_res_ok and hs_99_ok,
-        "Unicorn 相机热靴快门(KEY=ON & ID=99)：拦截 1B 0xD5 预装并双发 [D5 19](KEY^ID + 原版) + 残留预装自愈 + PRIMASK 保护",
+        "Unicorn 相机热靴快门：独立 KEY 配对单发；关闭 KEY 的 ID=99 兼容双发；保留残留预装自愈与 PRIMASK 保护",
     ))
 
     # 3) KEY=AR：禁 1B 0xD5 预装，热靴快门严格单发 12B SPECK-64/128 [D5 19 00 00] + PRIMASK ISR 保护
@@ -9090,14 +9105,14 @@ def verify(spec: X3Spec, patched: bytes, key: int,
                     "KEY 关：send_property 原版单发（%s）"
                     % (_fmt_calls(r["calls"]) if not r["error"] else r["error"])))
 
-    # 5d) KEY_ON=1 + 全部白名单短命令 -> 双发（KEY^5 + ID=5 普通同步字）
+    # 5d) 独立 KEY：白名单短命令配对单发，仍恢复原版无线设置。
     wl_ok = True
     wl_detail = []
     for cmd in core_layout["whitelist_cmds"]:
         r = _uc_core_run(spec, patched, spec.send_short, (cmd,), ident=5, id_off=0, key_on=1, flag_ram=flag_ram)
         want = [
             ("wreg", 4, p5_hi), ("wreg", 5, p5_lo), ("send_short", bytes([0xD5, cmd]), None),
-            ("wreg", 4, s5_hi), ("wreg", 5, s5_lo), ("send_short", bytes([0xD5, cmd]), None),
+            ("wreg", 4, s5_hi), ("wreg", 5, s5_lo),
         ]
         if r["error"] is not None or r["calls"] != want:
             wl_ok = False
@@ -9105,8 +9120,8 @@ def verify(spec: X3Spec, patched: bytes, key: int,
         else:
             wl_detail.append("0x%02X" % cmd)
     results.append((wl_ok,
-                    "KEY 开(RAM=0x%08X, ID=5)：send_short 白名单 [%s] 双发 SYNC=KEY^5(0x%04X) -> 发 -> SYNC=0x%04X -> 发"
-                    % (flag_ram, ", ".join(wl_detail), p5, sync5)))
+                    "KEY 开(RAM=0x%08X, ID=5)：send_short 白名单 [%s] 配对单发并恢复普通设置"
+                    % (flag_ram, ", ".join(wl_detail))))
 
     # 5d-2) KEY_ON=1 CH+ID 双区分矩阵：ID=0, 1, 5, 37, 99 及 ID=OFF(id_off=1) 首帧均等于 KEY^eff_id 且互不相同
     id_ok = True
@@ -9121,7 +9136,7 @@ def verify(spec: X3Spec, patched: bytes, key: int,
         r = _uc_core_run(spec, patched, spec.send_short, (0x09,), ident=ident, id_off=id_off, key_on=1, flag_ram=flag_ram)
         want = [
             ("wreg", 4, (priv >> 8) & 0xFF), ("wreg", 5, priv & 0xFF), ("send_short", b"\xd5\x09", None),
-            ("wreg", 4, (pub >> 8) & 0xFF), ("wreg", 5, pub & 0xFF), ("send_short", b"\xd5\x09", None),
+            ("wreg", 4, (pub >> 8) & 0xFF), ("wreg", 5, pub & 0xFF),
         ]
         if r["error"] is not None or r["calls"] != want:
             id_ok = False
@@ -9139,14 +9154,14 @@ def verify(spec: X3Spec, patched: bytes, key: int,
             non_wl_ok = False
     results.append((non_wl_ok, "KEY 开：白名单外 send_short(0x11/0x40/0x80) 保持原版单发"))
 
-    # 5f) KEY_ON=1 -> send_property 双发
+    # 5f) KEY_ON=1 -> send_property 配对单发
     r = _uc_core_run(spec, patched, spec.send_prop, (0x50, 0xD1, 0x40), ident=5, id_off=0, key_on=1, flag_ram=flag_ram)
     want_prop = [
         ("wreg", 4, p5_hi), ("wreg", 5, p5_lo), ("send_prop", b"\xa9\x50\xd1\x40", None),
-        ("wreg", 4, s5_hi), ("wreg", 5, s5_lo), ("send_prop", b"\xa9\x50\xd1\x40", None),
+        ("wreg", 4, s5_hi), ("wreg", 5, s5_lo),
     ]
     results.append((r["error"] is None and r["calls"] == want_prop,
-                    "KEY 开：send_property 双发（%s）"
+                    "KEY 开：send_property 配对单发（%s）"
                     % (_fmt_calls(r["calls"]) if not r["error"] else r["error"])))
 
     # 5g) 兼容旧方案（ID=99 && ID_OFF=0）双发（KEY^99 + 50024/100）+ ID_OFF=1 不误触发
