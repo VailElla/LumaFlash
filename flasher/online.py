@@ -179,6 +179,13 @@ class OnlineFirmware:
         _save(self.preference, source.encode())
         return self._summary(source, doc, offline)
 
+    def official_catalog(self):
+        """Read the complete-image lane without changing a saved mirror."""
+        if (entry := self._release()) is not None:
+            return self.unified_catalog(entry)
+        full, offline = self._read_catalog(DEFAULT_SOURCE, validate=_check_official)
+        return self._summary(DEFAULT_SOURCE, full, offline)
+
     def unified_catalog(self, entry, *, patches=False):
         """Read one staged release without changing the saved or legacy mirror."""
         if not entry.unified:
@@ -279,9 +286,14 @@ class OnlineFirmware:
                 raise ValueError("完整固件 ZIP 中文件缺失、重复或长度不符")
             return bundle.read(matches[0])
 
-    def load(self, source, target, digest, *, base=None, panel=False, pairing_key="D798"):
+    def load(self, source, target, digest, *, base=None, panel=False, pairing_key="D798",
+             official=False):
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
+        if official:
+            _check_official(doc)
+            if source != DEFAULT_SOURCE and contract.unified_asset_version(source, contract.FULL_MANIFEST) != doc["version"]:
+                raise ValueError("完整固件来源与当前发布不符。")
         row = next((r for r in doc["targets"] if r["id"] == target), None)
         inline = None
         if row and panel:
