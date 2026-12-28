@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import unittest
 
 from devices import load
@@ -9,6 +10,7 @@ from families import shutter, x3pro_panel
 from families.x3_meter_code import ENTRIES as X3_METER
 from families.x3pros_legacy_ttl_panel_code import ENTRIES as PRO_LEGACY
 from families.x3pro_step_ttl_panel_code import ENTRIES as PRO_STEP
+from verify_hss import _original
 from verify_panel_ui import _image
 from verify_shoot import _Radio
 from verify_x3pro_panel import ENTRIES as PRO_PANEL, STATE as PRO_METER, group
@@ -113,4 +115,11 @@ class FactoryReset(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--require-inputs" in sys.argv:
+        sys.argv.remove("--require-inputs")
+        for device in shutter.TRIGGERS:
+            try:
+                _original(device)
+            except unittest.SkipTest as exc:
+                raise SystemExit(str(exc)) from exc
     unittest.main()
