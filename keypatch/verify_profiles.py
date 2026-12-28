@@ -111,6 +111,16 @@ class Profiles(unittest.TestCase):
         p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
         self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")
 
+    def test_id99_ttl_variant_has_a_distinct_filename(self):
+        dev = self.devices["x3pros"]
+        stem = dev["out_name"]
+        def name(options):
+            return common.format_out_name(stem, 0x5261, dev, options)
+        self.assertEqual(name({}), stem.format(key=0x5261))
+        self.assertNotEqual(name({}), name({"id99_ttl": False}))
+        self.assertNotEqual(name({"mode": "id99"}), name({"mode": "id99", "id99_ttl": False}))
+        self.assertIn("_noid99ttl", name({"mode": "id99", "id99_ttl": False}))
+
     def test_bad_import_and_edits_preserve_original(self):
         info = self.devices["it32_wz"]
         original = {"anti_replay": False}

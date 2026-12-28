@@ -185,12 +185,16 @@ class Wireless(unittest.TestCase):
                     self.assertEqual(result["frame"]["deliveries"][0]["status"], status)
 
     def test_x3pros_legacy_ttl_help_and_selection_round_trip(self):
-        n = node("x3pros")
+        n = node("x3pros", options={"mode": "id99"})
+        self.assertEqual(n.snapshot()["active_ttl_protocol"], "standard")
+        self.assertTrue(n.snapshot()["radio_state"]["selectable"]["tx"])
         n.configure({"ttl_protocol": "linear"})
-        for opts, active in (({"mode": "id99"}, "standard"),
+        for opts, active in (({"mode": "id99"}, "linear"),
+                             ({"mode": "id99", "touch_ui": False}, "linear"),
                              ({"mode": "id99", "id99_ttl": True}, "linear"),
                              ({"mode": "id99", "id99_ttl": False}, "standard"),
-                             ({"mode": "keybtn"}, "linear")):
+                             ({"mode": "id99", "id99_ttl": True, "native_ttl": False}, "standard"),
+                             ({"mode": "keybtn", "native_ttl": True}, "linear")):
             n.configure({"options": opts})
             snap = n.snapshot()
             self.assertEqual(snap["ttl_protocol"], "linear")  # stored choice

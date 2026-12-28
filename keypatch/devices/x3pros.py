@@ -278,7 +278,7 @@ DEVICE["options"] = [
         "default": True,
         "label": "ID=99 线性 TTL",
         "desc": "ID=99 兼容构建默认编入。启用「TTL 发射」后，在 STEP 页切换；初始为原版协议。",
-        "filename_tag": {True: "stepttl"},
+        "filename_tag": {False: "noid99ttl"},
     },
     *_BASE_DEVICE["options"],
     x3pros_group.OPTION,
