@@ -395,6 +395,21 @@ class BaseSimNode:
     def _is_id99_mode(self) -> bool:
         return self.build_caps["radio"].get("pairing") == "id99"
 
+    def _allows_legacy_compat(self) -> bool:
+        if self.device_id == "x3pros" and self._is_id99_mode():
+            return True
+        return bool(self.profile.get("dual_send"))
+
+    def _dual_send_status(self, ar_active: bool) -> bool | None:
+        if self.device_id in catalog.X3_PRO:
+            if self.firmware_mode == "original":
+                return False
+            if hasattr(self.store, "selected_x3pro_legacy_compat"):
+                # Current source policy does not describe arbitrary older images.
+                selected_policy = self.store.selected_x3pro_legacy_compat
+                return False if selected_policy is not None and ar_active else selected_policy
+        return False if ar_active else self._allows_legacy_compat()
+
     def _radio_choices(self):
         # Native panel replays can change KEY and the active role directly.
         active_key = self.firmware_mode == "patched" and self.build_caps["radio"].get("pairing") != "unavailable"
@@ -1380,9 +1395,9 @@ class BaseSimNode:
                     % (priv_sync, self.freq_offset_khz(), self.tx_id)
                 ],
             }]
-        dual = bool(self.profile.get("dual_send"))
-        # The six X3 senders recognize ID 99 independently of the panel
-        # toggle. X3 Pro wraps both low-level senders without a command list.
+        dual = self._allows_legacy_compat()
+        # X3 (non-Pro) recognizes ID 99 independently of the panel toggle.
+        # The X3 Pro S legacy build is a separate explicit build choice.
         compatible = self.device_id in catalog.X3 and self.rf_id == 99
         if self.firmware_mode == "patched" and (self.key_enabled or compatible) and dual:
             if (self.device_id not in catalog.X3_PRO and kind == "short"
@@ -2640,7 +2655,7 @@ class BaseSimNode:
                 "ar_white_data": bool(ar_active),
                 "ar_airtime_us": antireplay.AIRTIME_250K_12B_4PRE_US if ar_active else 384.0,
                 "switch_label": self.build_caps["radio"].get("entry") or "",
-                "dual_send": False if ar_active else bool(self.profile.get("dual_send")),
+                "dual_send": self._dual_send_status(ar_active),
                 "channel": self.channel,
                 "freq_mhz": protocol.channel_to_freq_mhz(self.channel),
                 "rf_id": self.rf_id,

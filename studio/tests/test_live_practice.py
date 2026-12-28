@@ -521,7 +521,7 @@ class LiveImages(unittest.TestCase):
                     self.attach("rx0", "ad200proii_mask", paired=True, ar=ar)
                     self.attach("rx1", "ad100", original=True)
                     shot = self.run_op("tx0","action",action="shutter_fire")
-                    public = model in ("x3s","x3pros") and not ar
+                    public = model == "x3s" and not ar
                     self.assertEqual(shot["result"]["flashes"]["rx0"],1)
                     self.assertEqual(shot["result"]["flashes"]["rx1"],int(public))
                     frames = shot["frames"]

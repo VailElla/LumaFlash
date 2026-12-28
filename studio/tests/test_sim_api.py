@@ -65,6 +65,64 @@ def http_req(port, path, method="GET", obj=None, timeout=60):
 
 
 class SimRadioModeTest(unittest.TestCase):
+    def test_x3pro_dedicated_key_does_not_trigger_legacy_receiver(self):
+        from sim.manager import StudioSimManager
+
+        for device in ("x3pro", "x3prof", "x3pron", "x3proo", "x3pros"):
+            with self.subTest(device=device):
+                mgr = StudioSimManager(protocol_only=True)
+                self.addCleanup(mgr.close)
+                mgr.add_node({"node_id": "paired", "device_id": "ad200a", "key_enabled": True})
+                mgr.add_node({"node_id": "legacy", "device_id": "v1c",
+                              "firmware_mode": "original", "key_enabled": False})
+                mgr.add_node({"node_id": "master", "device_id": device, "key_enabled": True})
+                fired = mgr.node_action("master", "test_fire")
+                self.assertEqual(len(fired["frames"]), 1)
+                self.assertFalse(fired["node"]["dual_send"])
+                result = {n["node_id"]: n["flash_count"] for n in fired["nodes"]}
+                self.assertEqual(result["paired"], 1)
+                self.assertEqual(result["legacy"], 0)
+
+                mgr.update_node_config("master", {"key_enabled": False})
+                fired = mgr.node_action("master", "test_fire")
+                self.assertEqual(len(fired["frames"]), 1)
+                result = {n["node_id"]: n["flash_count"] for n in fired["nodes"]}
+                self.assertEqual(result["legacy"], 1)
+                self.assertEqual(result["paired"], 1)
+
+    def test_x3pro_s_explicit_id99_legacy_build_remains_available(self):
+        from sim.manager import StudioSimManager
+
+        mgr = StudioSimManager(protocol_only=True)
+        self.addCleanup(mgr.close)
+        mgr.add_node({"device_id": "x3pros", "node_id": "master", "key_enabled": True,
+                      "rf_id": 99})
+        fire = mgr.node_action("master", "test_fire")
+        self.assertEqual(len(fire["frames"]), 1)
+        self.assertFalse(fire["node"]["dual_send"])
+
+        mgr.update_node_config("master", {"options": {"mode": "id99"}, "key_enabled": True})
+        fire = mgr.node_action("master", "test_fire")
+        self.assertEqual(len(fire["frames"]), 2)
+        self.assertTrue(fire["node"]["dual_send"])
+
+    def test_x3pro_image_policy_requires_build_provenance(self):
+        from sim.practice import Selection, SelectedStore
+        from sim.tier3_model import ProtocolModelNode
+
+        for model, release, verified in (
+            ("x3pro", "26.12.28.5", None),
+            ("x3pro", None, None),
+            ("x3pro", None, False),
+            ("x3pros", None, True),
+        ):
+            with self.subTest(model=model, release=release, verified=verified):
+                selection = Selection(model, "patched", b"fixture", "fixture", release,
+                                      x3pro_legacy_compat=verified)
+                node = ProtocolModelNode("test", model, SelectedStore(selection), key_enabled=True)
+                self.addCleanup(node.close)
+                self.assertIs(node.snapshot()["dual_send"], verified)
+
     def test_speedlite_test_fire_follows_radio_mode_and_tx_id(self):
         from sim.manager import SimError, StudioSimManager
 
@@ -593,14 +651,14 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(st, 200, preset)
         self.assertEqual(len(preset["nodes"]), 8)
 
-        # X3 Pro-C 真机双发
+        # X3 Pro-C 独立 KEY：只发送配对版本
         st, act_pro, _, _ = http_req(
             self.port, "/api/sim/nodes/x3pro-sub/action", "POST", {"action": "test_fire"}
         )
         self.assertEqual(st, 200, act_pro)
-        self.assertEqual(len(act_pro["frames"]), 2)
+        self.assertEqual(len(act_pro["frames"]), 1)
         self.assertEqual(act_pro["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 5))
-        self.assertEqual(act_pro["frames"][1]["sync_hex"], "0x2091")
+        self.assertEqual(act_pro["frames"][0]["burst_tag"], "key_frame")
 
         # Dedicated KEY page. The untouched PA6 long press retains its power function.
         self.assertNotIn("long_press_wheel", act_pro["node"]["supported_actions"])
@@ -632,14 +690,14 @@ class SimApiFullTest(unittest.TestCase):
             self.port, "/api/sim/nodes/x3pros-test/action", "POST", {"action": "test_fire"}
         )
         self.assertEqual(st, 200, act_s)
-        self.assertEqual(len(act_s["frames"]), 2)
+        self.assertEqual(len(act_s["frames"]), 1)
         self.assertEqual(act_s["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 99))
-        self.assertEqual(act_s["frames"][1]["sync_hex"], "0x01F4")  # 50024 // 100 = 500 = 0x01F4
+        self.assertEqual(act_s["frames"][0]["burst_tag"], "key_frame")
 
         # RF 日志读取 & 增量过滤 & 清空
         st, rf_log, _, _ = http_req(self.port, "/api/sim/rf/log?limit=50")
         self.assertEqual(st, 200)
-        self.assertGreaterEqual(len(rf_log["frames"]), 4)
+        self.assertGreaterEqual(len(rf_log["frames"]), 2)
         last_seq = rf_log["frames"][-1]["seq"]
         st, rf_inc, _, _ = http_req(self.port, "/api/sim/rf/log?since=%d" % last_seq)
         self.assertEqual(st, 200)

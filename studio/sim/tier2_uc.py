@@ -588,7 +588,7 @@ class Tier2UnicornNode(BaseSimNode):
                 "uc_source": self.exec_mode,
                 "trace": list(self.last_uc_trace),
             }])
-        if self.firmware_mode == "patched" and self.key_enabled and self.profile.get("dual_send"):
+        if self.firmware_mode == "patched" and self.key_enabled and self._allows_legacy_compat():
             return [
                 {
                     "sync": sync,
