@@ -45,8 +45,9 @@ Entpacken Sie bei einem [vollständigen ZIP-Archiv](https://github.com/VailElla/
 
 1. Sichern Sie die Stromversorgung, schließen Sie andere Updateprogramme und aktivieren Sie den Aktualisierungsmodus laut Geräteanleitung. Der USB-Auslösemodus des X3 ist dafür ungeeignet. Schließen Sie nur ein Gerät per USB-Datenkabel an und erlauben Sie unter Android den USB-Zugriff.
 2. Wählen Sie **检查设备连接**. G1, G2 und ältere G3 melden eventuell nur das Updateverfahren. Bei Abweichungen oder Unsicherheit halten Sie hier an und gehen Sie nicht zum Schreiben über. Nach erneutem Anschließen, einem Dateiwechsel oder zwei Minuten am Computer erneut prüfen.
-3. Öffnen Sie mit **核对并写入真机** den Bestätigungsdialog und prüfen Sie Gerät und Datei erneut. Bei Abweichungen oder Zweifeln wählen Sie **取消**. Wenn alles stimmt, setzen Sie bei Aufforderung das Häkchen und starten Sie mit **确认写入真机**. Lassen Sie bis zum Abschluss Stromversorgung, Kabel und App unverändert.
-4. Starten Sie das Gerät wie angegeben neu und prüfen Sie Version und Funktionen. Bleibt der Status unklar, halten Sie die Verbindung aufrecht. Beachten Sie nach einem bestätigten Abbruch die Wiederherstellungsanleitung.
+3. **Nur Android.** Bei G1, G2 und älteren G3 ist eine manuelle Prüfung erforderlich. Erscheint auf der Verbindungsseite **已核实机身型号、卡口、硬件版本与当前固件一致**, vergleichen Sie Modell, Kameraanschluss und Platinenrevision mit der Firmware. Setzen Sie das Häkchen nur bei Übereinstimmung, um fortzufahren.
+4. Öffnen Sie mit **核对并写入真机** den Bestätigungsdialog und prüfen Sie Gerät und Datei erneut. Bei Abweichungen oder Zweifeln wählen Sie **取消**. Wenn alles stimmt, setzen Sie nur am Computer das Häkchen im Dialog. Auf beiden Plattformen starten Sie mit **确认写入真机**. Lassen Sie bis zum Abschluss Stromversorgung, Kabel und App unverändert.
+5. Starten Sie das Gerät wie angegeben neu und prüfen Sie Version und Funktionen. Bleibt der Status unklar, halten Sie die Verbindung aufrecht. Beachten Sie nach einem bestätigten Abbruch die Wiederherstellungsanleitung.
 
 [App-Updates](../APP_UPDATES.md) · [Ausführliche Anleitung auf Chinesisch](../USAGE.zh-CN.md) · [Erstellung aus dem Quellcode](../FIRMWARE.md)
 

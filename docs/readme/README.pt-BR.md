@@ -45,8 +45,9 @@ Se já tiver o [ZIP completo](https://github.com/VailElla/LumaFlash/releases/tag
 
 1. Garanta alimentação estável, feche outros atualizadores e siga o manual para entrar no modo de atualização. O modo de disparo USB do X3 não serve. Conecte só uma unidade com um cabo de dados e permita o acesso USB no Android.
 2. Toque em **检查设备连接**. G1, G2 e G3 antigos podem informar apenas o método de atualização. Se houver divergência ou dúvida, pare aqui e não avance para a gravação. Repita a verificação após reconectar, trocar de arquivo ou passar de dois minutos no computador.
-3. Toque em **核对并写入真机** para abrir a janela de confirmação. Confira novamente o aparelho e o arquivo. Se houver divergência ou dúvida, toque em **取消**. Se tudo estiver certo, marque a caixa se solicitado e toque em **确认写入真机** para iniciar. Não desligue, retire o cabo ou feche o app até a conclusão.
-4. Reinicie conforme as instruções e confira a versão e as funções. Se o estado for desconhecido, mantenha a conexão. Se a interrupção for confirmada, consulte o procedimento de recuperação antes de tentar outra vez.
+3. **Somente no Android.** Equipamentos G1, G2 e G3 antigos exigem conferência manual. Se aparecer **已核实机身型号、卡口、硬件版本与当前固件一致** na tela de conexão, confira o modelo, o encaixe e a revisão da placa. Marque essa caixa para avançar somente se tudo corresponder ao firmware.
+4. Toque em **核对并写入真机** para abrir a janela de confirmação. Confira novamente o aparelho e o arquivo. Se houver divergência ou dúvida, toque em **取消**. Se tudo estiver certo, marque a caixa nessa janela apenas no computador. Nas duas plataformas, toque em **确认写入真机** para iniciar. Não desligue, retire o cabo ou feche o app até a conclusão.
+5. Reinicie conforme as instruções e confira a versão e as funções. Se o estado for desconhecido, mantenha a conexão. Se a interrupção for confirmada, consulte o procedimento de recuperação antes de tentar outra vez.
 
 [Atualização do aplicativo](../APP_UPDATES.md) · [Guia detalhado em chinês](../USAGE.zh-CN.md) · [Compilação](../FIRMWARE.md)
 

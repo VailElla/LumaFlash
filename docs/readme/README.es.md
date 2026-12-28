@@ -45,8 +45,9 @@ Si ya tienes el [ZIP completo](https://github.com/VailElla/LumaFlash/releases/ta
 
 1. Asegura la alimentación, cierra otros programas de actualización y activa el modo de actualización según el manual. El modo de disparo USB del X3 no sirve. Conecta una sola unidad con un cable de datos y permite el acceso USB en Android.
 2. Pulsa **检查设备连接**. G1, G2 y G3 antiguos pueden indicar solo el método de actualización. Si las etiquetas no coinciden o tienes dudas, detente aquí y no pases a la grabación. Repite la comprobación al cambiar de archivo, reconectar o superar los dos minutos en el ordenador.
-3. Pulsa **核对并写入真机** para abrir el cuadro de confirmación. Vuelve a comprobar el equipo y el archivo. Si algo no coincide o tienes dudas, pulsa **取消**. Si todo coincide, marca la casilla si se solicita y pulsa **确认写入真机** para empezar. Mantén la alimentación y la conexión, y deja abierta la aplicación hasta el final.
-4. Reinicia según las indicaciones y comprueba la versión y las funciones. Si desconoces el estado, mantén la conexión. Si se confirma una interrupción, consulta primero el procedimiento de recuperación.
+3. **Solo en Android.** Los equipos G1, G2 y G3 antiguos requieren una comprobación manual. Si aparece **已核实机身型号、卡口、硬件版本与当前固件一致** en la pantalla de conexión, comprueba el modelo, la montura y la revisión de la placa. Marca la casilla para continuar solo si todo coincide con el firmware.
+4. Pulsa **核对并写入真机** para abrir el cuadro de confirmación. Vuelve a comprobar el equipo y el archivo. Si algo no coincide o tienes dudas, pulsa **取消**. Si todo coincide, marca la casilla del cuadro de confirmación solo en el ordenador. En ambas plataformas, pulsa **确认写入真机** para empezar. Mantén la alimentación y la conexión, y deja abierta la aplicación hasta el final.
+5. Reinicia según las indicaciones y comprueba la versión y las funciones. Si desconoces el estado, mantén la conexión. Si se confirma una interrupción, consulta primero el procedimiento de recuperación.
 
 [Actualizar la aplicación](../APP_UPDATES.md) · [Guía detallada en chino](../USAGE.zh-CN.md) · [Compilación](../FIRMWARE.md)
 

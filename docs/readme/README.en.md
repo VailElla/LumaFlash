@@ -45,8 +45,9 @@ Already have a file? Extract a [full ZIP](https://github.com/VailElla/LumaFlash/
 
 1. Ensure steady power, close other updaters and follow the device manual for firmware upgrade mode. X3 USB triggering mode will not work. Connect only one unit with a USB data cable. On Android, allow USB access.
 2. Click **检查设备连接**. G1, G2 and older G3 devices may report only the update method. Recheck the physical labels. If anything differs or you’re unsure, stop here. Do not proceed to writing. Repeat after reconnecting, changing files or exceeding the desktop’s two-minute window.
-3. Choose **核对并写入真机** to open the confirmation dialog. Check the file and device again. If anything differs or you’re unsure, select **取消**. Otherwise, tick the box if prompted and choose **确认写入真机** to start. Keep power, cable and app connected until completion. If status is unknown, keep the connection intact.
-4. Restart as instructed and check the version and functions. After an interruption, consult the recovery instructions before retrying. Never substitute another revision.
+3. **Android only.** G1, G2 and older G3 devices require a manual check. If the connection screen shows **已核实机身型号、卡口、硬件版本与当前固件一致**, tick it only after matching the model, camera mount and board revision to the firmware. This enables the next step.
+4. Choose **核对并写入真机** to open the confirmation dialog. Check the file and device again. If anything differs or you’re unsure, select **取消**. If everything matches, tick the box in this dialog on desktop only. On either platform, choose **确认写入真机** to start. Keep power, cable and app connected until completion. If status is unknown, keep the connection intact.
+5. Restart as instructed and check the version and functions. After an interruption, consult the recovery instructions before retrying. Never substitute another revision.
 
 [Desktop](../../flasher/ONLINE.md) · [Android](../../android_flasher/README.md) · [App updates](../APP_UPDATES.md) · [Detailed guide in Chinese](../USAGE.zh-CN.md) · [Source builds](../FIRMWARE.md)
 

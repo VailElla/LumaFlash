@@ -45,8 +45,9 @@ Pour utiliser une [archive complète](https://github.com/VailElla/LumaFlash/rele
 
 1. Assurez une alimentation stable, fermez les autres logiciels de mise à jour et activez le mode de mise à jour selon la notice. Le mode de déclenchement USB du X3 ne convient pas. Branchez un seul appareil avec un câble de données et autorisez l’accès USB sur Android.
 2. Cliquez sur **检查设备连接**. Les appareils G1, G2 et anciens G3 peuvent signaler uniquement le mode de mise à jour. En cas de doute ou d’écart avec les étiquettes, arrêtez-vous ici et ne passez pas à l’écriture. Recommencez le contrôle après reconnexion, changement de fichier ou deux minutes sur ordinateur.
-3. Cliquez sur **核对并写入真机** pour ouvrir la fenêtre de confirmation. Vérifiez à nouveau l’appareil et le fichier. En cas de doute ou de différence, cliquez sur **取消**. Si tout correspond, cochez la case si nécessaire et lancez l’écriture avec **确认写入真机**. Ne coupez pas l’alimentation, ne débranchez rien et laissez l’application ouverte jusqu’à la fin.
-4. Redémarrez selon la notice et vérifiez la version et les fonctions. Si l’état est inconnu, maintenez la connexion. En cas d’interruption confirmée, consultez la procédure de restauration.
+3. **Sur Android uniquement.** Les appareils G1, G2 et anciens G3 exigent une vérification manuelle. Si **已核实机身型号、卡口、硬件版本与当前固件一致** apparaît sur l’écran de connexion, vérifiez le modèle, la monture et la version de la carte électronique. Cochez cette case pour continuer uniquement si tout correspond au micrologiciel.
+4. Cliquez sur **核对并写入真机** pour ouvrir la fenêtre de confirmation. Vérifiez à nouveau l’appareil et le fichier. En cas de doute ou de différence, cliquez sur **取消**. Si tout correspond, cochez la case de cette fenêtre sur ordinateur uniquement. Sur les deux plateformes, lancez l’écriture avec **确认写入真机**. Ne coupez pas l’alimentation, ne débranchez rien et laissez l’application ouverte jusqu’à la fin.
+5. Redémarrez selon la notice et vérifiez la version et les fonctions. Si l’état est inconnu, maintenez la connexion. En cas d’interruption confirmée, consultez la procédure de restauration.
 
 [Mise à jour de l’application](../APP_UPDATES.md) · [Guide détaillé en chinois](../USAGE.zh-CN.md) · [Compilation](../FIRMWARE.md)
 
