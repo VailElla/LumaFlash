@@ -19,6 +19,7 @@ sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch"), str(ROOT)]
 
 from PIL import Image, ImageChops
 import common
+import feature_catalog as catalog
 import guide
 from devices import load
 from sim import live
@@ -138,6 +139,25 @@ class Boundary(unittest.TestCase):
         self.assertEqual(panel.capture().data, bytes.fromhex("00f8e0071f00"))
         self.assertEqual(panel.transfers, 3)
         panel.close()
+
+    def test_practice_offers_declared_ttl_build_switches(self):
+        # The two TTL protocols use different flag IDs on Canon X3 and other models.
+        # Check every panel dependency, independent of whether the default enables it.
+        for model in catalog.ALL:
+            for role, required in catalog.ttl_controls(model).items():
+                with self.subTest(model=model, role=role):
+                    self.assertLessEqual(set(required), live.BUILD_OPTIONS)
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, expected, other in (("x3c", "canon_ttl", "native_ttl"),
+                                           ("x3s", "native_ttl", "canon_ttl")):
+                node = desk.exchange(dict(op="attach", node="tx1", config=config(model)))["node"]
+                offered = {spec["id"] for spec in node["buildOptions"]}
+                self.assertIn(expected, offered, model)
+                self.assertNotIn(other, offered, model)
 
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
