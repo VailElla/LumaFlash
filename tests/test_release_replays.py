@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 
 import check_packaged_updates as packaged
 with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")}):
-    from check_android_updates import PACKAGE, active_network, launch
+    from check_android_updates import PACKAGE, active_network, launch, rehearse
 
 
 HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
@@ -70,6 +70,33 @@ class PublishedReplays(TestCase):
                 with self.assertRaisesRegex(TimeoutError, "Home did not settle"):
                     launch(adb, fresh=True)
                 self.assertEqual(adb.call_args_list[4:], [call("shell", "dumpsys", "activity", "activities")] * 40)
+
+    def test_android_rehearsal_accepts_current_and_published_pairing_controls(self):
+        digest = "0123456789abcdef" * 4
+        case = {"family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
+        variants = {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
+        for visible in variants:
+            with self.subTest(visible=visible):
+                adb = Mock()
+
+                def tap_current_screen(packages, labels, **kwargs):
+                    if tap.call_count == 1:
+                        self.assertIn(visible, labels)
+                        return visible
+
+                tap = Mock(side_effect=tap_current_screen)
+                rehearse(adb, tap, case)
+                self.assertEqual(adb.call_args_list, [
+                    call("shell", "input", "text", "2867"), call("shell", "input", "text", "mid")])
+                self.assertEqual(tap.call_args_list, [
+                    call({PACKAGE}, variants), call({PACKAGE}, set(), edit=True),
+                    call({PACKAGE}, {"使用自定义"}), call({PACKAGE}, {"离线选择设备"}),
+                    call({PACKAGE}, set(), edit=True), call({PACKAGE}, {"v1mid"}),
+                    call({PACKAGE}, {case["label"].casefold()}),
+                    call({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True),
+                    call({PACKAGE}, {"模拟演练"}, scroll=True),
+                    call({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True),
+                ])
 
     def test_only_real_default_network_can_be_validated(self):
         listener = " NetworkRequest [ LISTEN id=13, [ Capabilities: INTERNET&VALIDATED ] ]"

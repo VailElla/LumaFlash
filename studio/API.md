@@ -14,7 +14,7 @@
 
 `POST /api/library/check` 在后台检查并验证增量包。`POST /api/library/activate` 复核已下载版本后在设备空闲时切换。两者均需回环地址、当前本机 Origin 和请求头 `X-LumaFlash-App: update`。设备忙或指针变化返回 409。已有选择令牌绑定原来准备的字节。
 
-`POST /api/guide/prepare` 的 `mode=full` 优先使用内置或已启用的完整固件库。参数 `id`、`panel` 和 `pairingKey` 分别指定硬件、联动版和四位十六进制配对值。自定义值只留在本机，准备操作不触发设备连接。
+`POST /api/guide/prepare` 的 `mode=full` 优先使用内置或已启用的完整固件库。参数 `id` 和 `panel` 分别指定硬件和联动版。`pairingProfile` 表示明确选择的配对来源：完整固件用 `full-default` 或 `custom`（后者单独携带四位十六进制的 `pairingKey`）；本机制作及更新包用 `local-package`；完整文件导入用 `file-as-is`，保留原文件内容。该选择与准备令牌绑定，并由另存、演练、连接及刷写请求原样带回。自定义值只留在本机，准备操作不触发设备连接。
 
 ### `GET /api/health`
 
@@ -186,7 +186,7 @@ sha256 与原版不符（HTTP 400）：
 
 `POST /api/guide/practice-live` 以 `session`、`node` 和 `generation` 定位当前设备。以下操作仅作用于模拟器。
 
-返回的 `node.directModelingCct` 表示当前设备、固件和角色能通过 `led_control` 设置造型灯色温。独立灯具、单组造型灯的菜单预览以各自的 `actions` 为准。`node.modelingCctRanges` 按当前可用入口列出以 K 为单位的 `min`、`max`、`step`：`direct` 对应直接设置，`head` 对应单组造型灯预览，`light` 对应独立灯具预览。范围是模拟设置值，未测实体灯头的输出。
+返回的 `node.directModelingCct` 表示当前设备、固件和角色能通过 `led_control` 设置造型灯色温。独立灯具、单组造型灯的菜单预览以各自的 `actions` 为准。`node.modelingCctRanges` 按当前可用入口列出以 K 为单位的 `min`、`max`、`step`：`direct` 对应直接设置，`head` 对应单组造型灯预览，`light` 对应独立灯具预览。范围是模拟设置值，未测实体灯头的输出。`node.modelingDimRanges` 使用相同的入口键，范围以百分比表示。直接设置接受 0%；造型灯预览从 10% 起，独立灯具预览从 1% 起。
 
 - `op: "attach"` 创建或替换整台模拟设备，默认只使用本地已校验的输入、缓存或指定的 `imageToken`。更换机型或固件会开启新的计数。
 - `op: "reload"` 需要当前 `generation`。已绑定固件时只重启屏幕，保留无线节点和计数。协议模型可传入相同型号与固件版本的 `config` 重新检查本地文件。载入成功后更新 `generation` 并保留试闪、收发计数，失败时原设备和编号继续有效。

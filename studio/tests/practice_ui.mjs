@@ -39,6 +39,25 @@ export async function ttlSelectorChecks({evalJs, check}) {
     } finally { $("capControls").replaceChildren(); }
   })()`);
   check("TTL 收发选择器遵循面板入口与当前构建", result === "ok", result);
+  const readout = await evalJs(`(() => {
+    const card = cards.get(current());
+    const frame = {seq:1, tx_node_id:card.id, deliveries:[{
+      node_id:card.id, status:"accepted", reason:"验签通过 (CTR=1 TX_ID=2)"
+    }], sync_hex:"0x1234", pktlen:12, payload_hex:"AABB",
+      summary:"记录 TX2", burst_tag:"flash"};
+    try {
+      inspect({...card, log:[frame], packets:[]});
+      const history = $("frameList").textContent;
+      const stats = $("radioInfo").textContent;
+      return [history.includes("记录 发射机位 2"), history.includes("CTR=1 发射机位 2"),
+        !history.includes("TX"), history.includes("AABB"), stats.includes("发射 "),
+        !stats.includes("发送 "), frame.summary === "记录 TX2"];
+    } finally {
+      $("deviceView").close();
+      $("frameList").replaceChildren();
+    }
+  })()`);
+  check("诊断文字用中文区分发射和接收，原始帧保留", readout.every(Boolean), JSON.stringify(readout));
 }
 
 export async function lightingAndPresetChecks({evalJs, check}) {
@@ -59,11 +78,12 @@ export async function lightingAndPresetChecks({evalJs, check}) {
       return input.checkValidity();
     };
     const button = name => [...root.querySelectorAll("button")].some(b => b.textContent === name);
-    const attach = async (model,firmware,role) => {
+    const attach = async (model,firmware,role,card = {}) => {
       const item = {model,firmware,channel:1,radioId:0,powers:{A:"1/16"},...(role === "rx" ? {group:"A"} : {})};
       const {node} = await request(endpoint,{op:"attach",session,node:role+"1",config:item});
-      inspector({item,data:node});
-      return {item,data:node};
+      Object.assign(card,{item,data:node});
+      inspector(card);
+      return card;
     };
     try {
       await attach("ad100proii","patched","rx");
@@ -78,8 +98,22 @@ export async function lightingAndPresetChecks({evalJs, check}) {
       if (!colorRange(2800,6000,100,8000) || !button("设色温")) return "V100-S Gr 色温";
       await attach("x2ts","patched","tx");
       if (!colorRange(2800,6500,100,1800) || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
-      await attach("tt350s","patched","tx");
+      const presetSlot = () => [...root.querySelectorAll("label")]
+        .find(l => l.firstChild.textContent === "预设槽")?.querySelector("select");
+      const four = await attach("x1tc","patched","tx");
+      if (presetSlot()?.options.length !== 4) return "X1T-C 四槽预设";
+      presetSlot().value = "4";
+      presetSlot().dispatchEvent(new Event("change"));
+      inspector(four);
+      if (presetSlot()?.value !== "4") return "同一机型应保持 P4";
+      const three = await attach("tt350s","patched","tx",four);
+      if (presetSlot()?.options.length !== 3 || presetSlot().value !== "1") return "从四槽切换到三槽后应选可用 P1";
       if (!button("保存分组") || !button("调用分组")) return "TT350-S 预设";
+      const action = {op:"action", session, node:"tx1", generation:three.data.generation,
+        params:{slot:Number(presetSlot().value)}};
+      const saved = await request(endpoint,{...action,action:"save_scene"});
+      if (!saved.node.scene_slots_used.includes(1)) return "切换后 P1 未能保存";
+      await request(endpoint,{...action,action:"load_scene"});
       const enhanced = await attach("x3c","patched","tx");
       const shooting = () => [...root.querySelectorAll("details")].find(d => d.firstChild.textContent === "分组与拍摄").textContent;
       if (!shooting().includes("布光预设 · 4 槽")) return "X3-C 增强预设";

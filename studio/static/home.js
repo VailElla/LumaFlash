@@ -342,27 +342,30 @@ async function binary(file) {
 async function prepare(file) {
   const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
   if (state.target.id === "x3pron" && state.mode === "local") body.nativeTtl = $("nativeTtl").checked;
+  const payload = officialFirmware.request(body);
   show(file ? "正在本机校验和准备固件…" : state.mode === "auto" ? "正在获取并校验对应版本，请稍候…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
-    body.data = await binary(file);
-    body.filename = file.name;
+    payload.data = await binary(file);
+    payload.filename = file.name;
   }
-  const data = await request("/api/guide/prepare", officialFirmware.request(body));
+  const data = await request("/api/guide/prepare", payload);
   show("");
   if (data.required) {
     state.revision = data.required.revision || "";
     filePrompt(state.mode, data.required);
     return;
   }
+  if (data.pairingProfile !== payload.pairingProfile) throw new Error("准备结果的配对配置不符，请重新准备固件。");
   state.file = data;
   text("firmwareName", data.name);
-  text("fileStatus", "文件校验通过 · " + (data.size / 1048576).toFixed(2) + " MB" + (data.offline ? " · 离线" : ""));
+  text("fileStatus", ["文件校验通过", officialFirmware.profileLabel(data.pairingProfile),
+    (data.size / 1048576).toFixed(2) + " MB", data.offline && "离线"].filter(Boolean).join(" · "));
   $("panelInfo").hidden = data.name.includes("LumaSync") === false;
   step(3);
 }
 
 function selection() {
-  return { id: state.target.id, token: state.file.token };
+  return { id: state.target.id, token: state.file.token, pairingProfile: state.file.pairingProfile };
 }
 
 async function save() {
@@ -397,7 +400,7 @@ function review() {
   $("agreement").checked = false;
   $("commit").disabled = true;
   text("confirmName", state.target.name + " · " + describe(state.target));
-  text("confirmFirmware", state.file.name + " · " + state.file.filename);
+  text("confirmFirmware", [state.file.name, officialFirmware.profileLabel(state.file.pairingProfile), state.file.filename].filter(Boolean).join(" · "));
   text("confirmCopy", state.connection.manual ?
     "设备未完整报告型号。我已亲自核对机身、卡口和版本标记，确认文件匹配。" :
     "我已核对机身型号与版本，确认要写入这台设备。");

@@ -244,6 +244,45 @@ class Boundary(unittest.TestCase):
                 for valid in (2800, 2900, 6500):
                     action("preview_" + entry, row, valid, group="A", field="cct")
 
+    def test_practice_brightness_ranges_follow_the_action(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        def attach(name, model):
+            return desk.exchange(dict(op="attach", node=name, config=config(model)))["node"]
+
+        def action(row, name, **params):
+            return desk.exchange(dict(op="action", node=row["node"], generation=row["generation"],
+                                      action=name, params=params))
+
+        def limits(low):
+            return dict(min=low, max=100, step=1)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            row = attach("rx1", "ad300")
+            self.assertEqual(row["modelingDimRanges"], {"direct": limits(0)})
+            action(row, "led_control", dim=50)
+            dark = action(row, "led_control", dim=0)["result"]
+            self.assertEqual((dark["led_dim"], dark["led_saved_dim"]), (0, 50))
+
+            row = attach("tx1", "x2ts")
+            self.assertEqual(row["modelingDimRanges"], {"head": limits(10)})
+            desk.sim._get_node("tx1").configure({"options": {"led_mgr": True}})
+            row = desk.describe("tx1")
+            self.assertEqual(row["modelingDimRanges"], {"head": limits(10), "light": limits(1)})
+            for entry, low in (("head", 10), ("light", 1)):
+                for invalid in (low - 1, 101, 10.5):
+                    with self.subTest(entry=entry, value=invalid), self.assertRaises(SimError):
+                        action(row, "preview_" + entry, group="A", field="dim", value=invalid)
+                for valid in (low, 100):
+                    with self.subTest(entry=entry, value=valid):
+                        preview = action(row, "preview_" + entry, group="A", field="dim", value=valid)
+                        self.assertFalse(preview["frames"])
+                        key = "head_preview" if entry == "head" else "preview"
+                        self.assertEqual(preview["result"][key]["value"], valid)
+
     def test_enhanced_starting_power_choices_follow_the_receiver(self):
         files = Selections()
         self.addCleanup(files.close)
@@ -663,6 +702,18 @@ class LiveImages(unittest.TestCase):
         self.touch("press",name="rx0")
         self.assertTrue(self.touch("right",name="rx0")["key_enabled"])
 
+    def test_paired_normal_bursts_only_trigger_the_matched_lamp(self):
+        for model in ("x3c", "x3f", "x3l", "x3n", "x3o", "x3s"):
+            with self.subTest(model=model):
+                self.attach("tx0", model, paired=True)
+                self.attach("rx0", "ad200proii_mask", paired=True)
+                self.attach("rx1", "ad100", original=True)
+                shot = self.run_op("tx0", "action", action="shutter_fire")
+                self.assertEqual(shot["result"]["flashes"]["rx0"], 1)
+                self.assertEqual(shot["result"]["flashes"]["rx1"], 0)
+                self.assertEqual({f["pktlen"] for f in shot["frames"]}, {4})
+                self.assertEqual(len({f["sync_hex"] for f in shot["frames"]}), 1)
+
     def test_private_and_compatibility_bursts(self):
         for model in ("x3s","x3pros","x2ts","x1tc"):
             for ar in (False,True):
@@ -671,12 +722,11 @@ class LiveImages(unittest.TestCase):
                     self.attach("rx0", "ad200proii_mask", paired=True, ar=ar)
                     self.attach("rx1", "ad100", original=True)
                     shot = self.run_op("tx0","action",action="shutter_fire")
-                    public = model == "x3s" and not ar
                     self.assertEqual(shot["result"]["flashes"]["rx0"],1)
-                    self.assertEqual(shot["result"]["flashes"]["rx1"],int(public))
+                    self.assertEqual(shot["result"]["flashes"]["rx1"],0)
                     frames = shot["frames"]
                     self.assertEqual({f["pktlen"] for f in frames}, {12} if ar else {4})
-                    self.assertEqual(len({f["sync_hex"] for f in frames}), 1 + int(public))
+                    self.assertEqual(len({f["sync_hex"] for f in frames}), 1)
                     if ar:
                         self.assertEqual(len({f["ar_ctr"] for f in frames}),len(frames))
                         self.assertTrue(all(f["anti_replay"] for f in frames))

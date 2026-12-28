@@ -31,6 +31,17 @@ class StudioSessions(unittest.TestCase):
         self.assertEqual(error.exception.status, 400)
         self.assertEqual(self.manager.studio_state()["nodes"], [])
 
+    def test_x3_compatibility_preset_respects_key_toggle(self):
+        preset = self.post("preset", preset="dual_compat", key="0x5A3C")
+        tx = preset["nodes"][0]
+        self.assertEqual(tx["rf_id"], 99)
+        self.assertFalse(tx["key_enabled"])
+        shot = self.post("nodes/x3c-dual/action", action="shutter_fire")
+        self.assertEqual([n["flash_count"] for n in shot["nodes"]], [0, 1, 1, 1])
+        self.post("nodes/x3c-dual/config", key_enabled=True)
+        shot = self.post("nodes/x3c-dual/action", action="shutter_fire")
+        self.assertEqual([n["flash_count"] for n in shot["nodes"]], [0, 2, 1, 1])
+
     def test_failed_scene_preserves_live_nodes_and_log(self):
         self.post("preset", preset="dual_compat", key="0x5A3C")
         self.post("nodes/x3c-dual/action", action="shutter_fire")

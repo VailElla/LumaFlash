@@ -27,6 +27,7 @@ class Selection:
     # A matched archive digest identifies the file, not its send policy.
     # Only an in-process build may declare this policy here.
     x3pro_legacy_compat: bool | None = None
+    x3_key_isolation: bool = False
 
 
 class Selections:
@@ -69,6 +70,7 @@ class SelectedStore(FirmwareStore):
         super().__init__()
         self.item = item
         self.selected_x3pro_legacy_compat = item.x3pro_legacy_compat
+        self.selected_x3_key_isolation = item.x3_key_isolation
         # Only the vetted archive, never a UI parameter, sets this version.
         self.legacy_radio = item.release == "26.12.28.5"
 

@@ -18,8 +18,8 @@
 | V480、V1 mid N/S/F、V1、V1 Pro、V860 III | 需开启“TTL 发射” | 内置 |
 | [TT350、V350（11 个目标）](../devices/tt350s/controls/README.md) | 开启“TTL 收发”后，在 C.Fn → tL 选 St（初值）/ L1 | 同一构建项下，在 C.Fn → rL 选 A0（初值）/ St |
 | iT30 Pro | 需 Gr 与“TTL 发射” | 需 Gr |
-| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在 C.Fn → TTL TX 选 STD（初值）/ LIN | 不提供 |
-| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 KEY → TTL TX，按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
+| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在 C.Fn 的 TTL 发射项（机身英文 `TTL TX`）选 STD（初值）/ LIN | 不提供 |
+| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 KEY 找到 TTL 发射项（机身英文 `TTL TX`），按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
 | X3 | 需开启“TTL 发射”，X3 C 对应 `canon_ttl` | 不提供 |
 | X3 Pro | 需“TTL 发射”和触摸屏入口。单独编入协议不保证有菜单。S 版 ID=99 兼容构建需额外开启「ID=99 线性 TTL」，入口在 STEP 页中央 | 不提供 |
 | X1T | 内置 | 不提供 |
@@ -33,8 +33,8 @@ Studio 的「模拟引闪」按当前角色和构建显示「TTL 发射」或「
 
 | 设置 | 中文选项 | 英文或段码示例 | 作用 |
 | --- | --- | --- | --- |
-| TTL 发射 | 原版协议（默认） | Standard、STD、St | 发送原版兼容指令 |
-| TTL 发射 | 增强协议 | Linear、Direct EV、LIN、L1 | 发送线性测光指令 |
+| TTL 发射 | 原版协议（默认） | Standard、STD、St | 发射原版兼容指令 |
+| TTL 发射 | 增强协议 | Linear、Direct EV、LIN、L1 | 发射线性测光指令 |
 | TTL 接收 | 标准 | Standard only、Stock only、STD、St | 只使用标准指令，忽略线性扩展 |
 | TTL 接收 | 增强（默认） | Auto、AUT、AU、A0 | 兼容两种协议，同组同轮优先使用有效线性值 |
 
@@ -53,6 +53,13 @@ python keypatch/keypatch.py preview --device x3pros --profile .local/x3pros.json
 ```
 
 `--save-profile` 仅新建文件。单机 `patch` 与 `verify` 也接受 `--profile`，后加的 `--opt` 优先。已有配置中的明确关闭值在其他开关临时接管时仍会保留。例如关闭 1/1024 后开启 1/8192，范围会包含 1/1024，再关闭实验低档时会恢复原选择。AD100 和早期 AD200 的低档实现还会启用底层共用代码，预览另列面板和底层取值。
+
+<a id="key-isolation"></a>
+## KEY 配对与误闪
+
+从当前源码构建的普通 X3（C/F/L/N/O/S），打开独立 KEY 后，引闪及适用的灯光指令只发配对帧，一般不会触发同频道和同 ID 的原版灯；抗重放独立保留。关闭独立 KEY 时，普通 X3 沿用已有行为，包括 ID=99 的历史兼容模式。X3 Pro S 的旧 ID=99 是显式构建选项，与普通 X3 的入口不同。
+
+旧固件可能仍让原版灯响应，Studio 更新本身不改写设备固件。以具体机型和构建为准；模拟观察不能替代实体灯测试。多组同场拍摄时，仍可用不同频道或无线 ID 分开，或关闭未参与设备的无线接收。
 
 ## 无线偏好和升级
 

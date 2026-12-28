@@ -172,6 +172,23 @@ def verify_switches(image, *, gr, screens=None):
     )
 
 
+def verify_chinese_title_ink(board, screens):
+    board.show_row(board.key_row)
+    target = board.rd(hw.status + 0x30)
+    nearby = board.rd(hw.status + compact_preferences.CENTER_POINTERS[1])
+    assert board.label(target) == "抗重放" and board.label(nearby) == "单触点"
+    frame = board.render(screens / "settings-protection-font.png" if screens else None)
+
+    def ink(label):
+        x, y, _, bottom = board.rect(label)
+        # The second glyph in each label is drawn on the same 28px em.
+        # Compare actual bright pixels at the LCD, not UTF-8 or fallback metrics.
+        return sum(value > 128 for value in frame.crop((x + 28, y, x + 56, bottom + 1)).convert("L").tobytes())
+
+    heavy, reference = ink(target), ink(nearby)
+    assert 0.95 * reference <= heavy <= 1.05 * reference, (heavy, reference)
+
+
 def verify_languages(image, screens=None):
     q = SettingsBoard(image, role=3, mode=1)
     q.enter(True)
@@ -193,6 +210,8 @@ def verify_languages(image, screens=None):
         assert labels == (
             ["Flash mode", "M", "LED flash", "OFF"] if lang else ["本机闪光", "手动", "造型灯闪光", "关"]
         )
+        if not lang:
+            verify_chinese_title_ink(q, screens)
         q.show_row(q.key_row - 3)
         captions = q.protocols()
         assert tuple(c.lstrip("+") for c in captions) == ttl_labels.buttons(bool(lang))

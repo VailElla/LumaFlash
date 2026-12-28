@@ -15,6 +15,7 @@
 import { advancedChecks } from './advanced_ui.mjs';
 import { interactionChecks, lightingAndPresetChecks, ttlSelectorChecks, x3proBuildChecks } from './practice_ui.mjs';
 import { guideWorkflowChecks } from './guide_ui.mjs';
+import { brightnessChecks } from './brightness_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -160,6 +161,7 @@ async function practiceChecks() {
   await x3proBuildChecks({evalJs, check});
   if (opts.only === 'practice-x3pro-builds') return;
   await lightingAndPresetChecks({evalJs, check});
+  await brightnessChecks({evalJs, check});
   const lamp = rigLamp => evalJs(`[...$("heads").children[${rigLamp}].querySelector('[data-field="localPower"]').options].map(o => o.value)`);
   const expected = ["1/1024","1/512","1/256","1/128","1/64","1/32","1/16","1/8","1/4","1/2","1/1"];
   const choices = await lamp(0);

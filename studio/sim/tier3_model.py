@@ -396,11 +396,17 @@ class BaseSimNode:
         return self.build_caps["radio"].get("pairing") == "id99"
 
     def _allows_legacy_compat(self) -> bool:
+        if self.device_id in catalog.X3:
+            return self.firmware_mode == "patched" and not self.key_enabled and self.rf_id == 99
         if self.device_id == "x3pros" and self._is_id99_mode():
             return True
         return bool(self.profile.get("dual_send"))
 
     def _dual_send_status(self, ar_active: bool) -> bool | None:
+        if self.device_id in catalog.X3 and self.firmware_mode == "patched":
+            # An attached older file never inherits the model's new policy.
+            if not getattr(self.store, "selected_x3_key_isolation", True):
+                return None
         if self.device_id in catalog.X3_PRO:
             if self.firmware_mode == "original":
                 return False
@@ -1397,10 +1403,11 @@ class BaseSimNode:
                 ],
             }]
         dual = self._allows_legacy_compat()
-        # X3 (non-Pro) recognizes ID 99 independently of the panel toggle.
-        # The X3 Pro S legacy build is a separate explicit build choice.
-        compatible = self.device_id in catalog.X3 and self.rf_id == 99
-        if self.firmware_mode == "patched" and (self.key_enabled or compatible) and dual:
+        # Ordinary X3 keeps its historical KEY-OFF/ID=99 behavior.
+        # Keep its existing short-command eligibility even without a copy.
+        ordinary_x3 = self.device_id in catalog.X3
+        compatible = ordinary_x3 and self.rf_id == 99
+        if self.firmware_mode == "patched" and (self.key_enabled or compatible) and (dual or ordinary_x3):
             if (self.device_id not in catalog.X3_PRO and kind == "short"
                     and len(payload) >= 2 and payload[0] == 0xD5):
                 cmd = payload[1]
@@ -1414,22 +1421,23 @@ class BaseSimNode:
                         "uc_source": self.exec_mode,
                         "trace": list(self.last_uc_trace),
                     }]
-            return [
-                {
-                    "sync": priv_sync,
-                    "payload": payload,
-                    "burst_tag": "key_frame",
-                    "uc_source": self.exec_mode,
-                    "trace": ["ModelDualTX(1/2): SYNC=0x%04X (KEY^ID%02d)" % (priv_sync, self.rf_id)],
-                },
-                {
+            frames = [{
+                "sync": priv_sync,
+                "payload": payload,
+                "burst_tag": "key_frame",
+                "uc_source": self.exec_mode,
+                "trace": (["ModelDualTX(1/2): SYNC=0x%04X (KEY^ID%02d)" % (priv_sync, self.rf_id)]
+                          if dual else list(self.last_uc_trace)),
+            }]
+            if dual:
+                frames.append({
                     "sync": pub_sync,
                     "payload": payload,
                     "burst_tag": "compat_public_frame",
                     "uc_source": self.exec_mode,
                     "trace": ["ModelDualTX(2/2): SYNC=0x%04X" % pub_sync],
-                },
-            ]
+                })
+            return frames
         return [{
             "sync": self.sync_word,
             "payload": payload,
@@ -1782,7 +1790,8 @@ class BaseSimNode:
                         emitted_hex.append(payload.hex().upper())
                 if "dim" in p and p["dim"] is not None:
                     any_cmd = True
-                    levels = self._edit_light_level(target_grp, max(0, min(100, p["dim"])))
+                    low, high = modeling.DIM_RANGES["direct"]
+                    levels = self._edit_light_level(target_grp, max(low, min(high, p["dim"])))
                     # Leaving flash mode below already sends D6 and the saved D1.
                     if p.get("flash_mode") is not False:
                         for group, level in levels.items():

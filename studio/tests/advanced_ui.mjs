@@ -252,4 +252,23 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await click("#sim [data-unit=link-pair]");
   check("关闭 AR 的接收设备没有无效控件",await evalJs(`!linkToggle() && !byText("AR","#sim") &&
     !!byText("KEY","#sim") && !!byText("OFF","#sim")`));
+  await evalJs(`(() => {
+    const fetchLocal = window.fetch;
+    const frames = [{seq:99, tx_label:"测试机位", channel:1, sync_hex:"0x1234", burst_tag:"fixture",
+      deliveries:[{label:"测试灯", status:"accepted", reason:"记录 TX_ID=2"}]}];
+    window.fetch = (url, init) => url !== "/api/sim/rf/log?limit=200" ? fetchLocal(url, init) :
+      Promise.resolve(new Response(JSON.stringify({ok:true,frames}),{headers:{"Content-Type":"application/json"}}));
+    byText("刷新","#actions").click();
+  })()`);
+  await waitFor("实验页载入诊断文字样本", `[...document.querySelectorAll("#sim summary")]
+    .some(n => n.textContent.startsWith("#99 ·"))`);
+  await evalJs(`(() => {
+    const label = [...document.querySelectorAll("#sim summary")].find(n => n.textContent.startsWith("#99 ·"));
+    label.parentElement.closest("details").open = true;
+    label.parentElement.parentElement.closest("details").open = true;
+  })()`);
+  await waitFor("实验页显示中文机位但原始 JSON 未变", `[...document.querySelectorAll("#sim details")]
+    .some(n => n.querySelector("summary")?.textContent.startsWith("#99 ·") &&
+      n.querySelector(".hint")?.textContent.includes("记录 发射机位 2") &&
+      n.querySelector("pre")?.textContent.includes("记录 TX_ID=2"))`);
 }
