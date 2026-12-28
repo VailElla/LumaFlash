@@ -15,11 +15,11 @@
 | 离线库部分（声明时必全） | 签名 `LumaFlash-library.json` 及其全部同版 `LumaFlash-Library-<F>-<基线清单摘要>.zip`，逐项核对摘要、大小与安装基线；没有当次库增量就保留历史路径，不混入另一个版本。 |
 | 唯一资产收件与发布检查 | `LumaFlash-release.json`、`SHA256SUMS`；CI 产物的运行编号、角色、源码、大小与 SHA-256 全部一致，暂存目录和线上候选资产集逐字节相同。18 个基础成品及 2 个总索引/校验附件，库或额外平台按实际验证结果加计。主线/版本一旦推进需重新检查；闭环前保持发布关闭。 |
 
-手动桥接入口使用第一方固定发布页 `https://github.com/VailElla/LumaFlash/releases/tag/apps-<B>`，而不是 `releases/latest`。在最终统一页和使用指南同时给出平台直接下载：
+手动桥接入口使用第一方固定发布页：在项目的 Releases 下定位已交付的桥接标签，路径结构为 `tag/` 加桥接标签，而不是 `releases/latest`。下方是路径模板，正式交付后替换 `<B>` 并核对实际附件，再把固定页面和可直接下载的链接同时放进统一发布页与使用指南：
 
-- Windows：`https://github.com/VailElla/LumaFlash/releases/download/apps-<B>/LumaFlash-<B>-Windows-x64.exe`
-- macOS：`https://github.com/VailElla/LumaFlash/releases/download/apps-<B>/LumaFlash-<B>-macOS-arm64.dmg`
-- Android：`https://github.com/VailElla/LumaFlash/releases/download/apps-<B>/LumaFlash-<B>-Android.apk`
+- Windows：`download/apps-<B>/LumaFlash-<B>-Windows-x64.exe`
+- macOS：`download/apps-<B>/LumaFlash-<B>-macOS-arm64.dmg`
+- Android：`download/apps-<B>/LumaFlash-<B>-Android.apk`
 
 自动更新的 macOS 使用同一标签下经签名清单认证的 `-macOS-arm64.zip`，DMG 只作手动安装。`2026.12.28.3` 和 `2026.12.28.1` 无这个自动更新路径，先手动装 `<B>`；支持更新但已错过发布列表前 30 条的旧版也走固定页。预先用真实的三端旧包（以及无更新器版的手动入口）验收 `<B>`，再验收 `<B>` 到更新的统一候选；旧 `fw-*`、`v*`、`library-*` 的历史文件和最后一个可用固件目录应保留。文档中的占位版本只描述待验证的目标，历史 `.5` 不能填作真实桥接。
 
