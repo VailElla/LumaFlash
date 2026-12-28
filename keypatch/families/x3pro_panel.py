@@ -11,6 +11,7 @@ import x3pro_led_prog as led
 
 from . import x3pro_family as family
 from . import x3pros_legacy_ttl_panel_code as legacy_code
+from . import x3pro_step_ttl_panel_code as step_code
 from .shoot_x3 import _clock
 from .x3pro_layout import LAYOUTS
 from .x3pro_panel_code import CODE, ENTRIES, SHA256, START
@@ -24,7 +25,11 @@ SET = PROFILE + 128
 QUEUE = SET + 8
 TTL_UI = QUEUE + 8
 TTL_STAMP = 0x31544C53
-X3PROS_STEP_TICK = 0x0804F704
+STEP_TTL_STAMP = 0x32544C53
+STEP_TICK = {
+    "x3pro": 0x080508EC, "x3pros": 0x0804F704, "x3pron": 0x0804F7C0,
+    "x3prof": 0x0804F68C, "x3proo": 0x0804F668,
+}
 
 
 class Sites(NamedTuple):
@@ -132,7 +137,7 @@ def _radio(spec, original):
     return dst
 
 
-def _parts(spec, image, radio, *, legacy_ttl=False):
+def _parts(spec, image, radio, *, legacy_ttl=False, step_ttl=False, restoring=False):
     e = spec.extras
     d = spec.device_id
     ui = LAYOUTS[d]
@@ -144,12 +149,14 @@ def _parts(spec, image, radio, *, legacy_ttl=False):
     linear = image[mode : mode + 4] == ttl.NTTL_MAGIC
     if legacy_ttl and (d != "x3pros" or not linear):
         raise ValueError("Legacy TTL panel requires the verified X3 Pro S TTL engine")
+    if step_ttl and (legacy_ttl or not linear):
+        raise ValueError("STEP TTL needs an enabled TTL engine")
+    overlay = step_code if step_ttl else legacy_code if legacy_ttl else None
     code, entries, sha = (
-        (legacy_code.CODE, legacy_code.ENTRIES, legacy_code.SHA256) if legacy_ttl
-        else (CODE, ENTRIES, SHA256)
+        (overlay.CODE, overlay.ENTRIES, overlay.SHA256) if overlay else (CODE, ENTRIES, SHA256)
     )
-    if legacy_ttl and legacy_code.START != START:
-        raise ValueError("Legacy TTL panel base changed")
+    if overlay and overlay.START != START:
+        raise ValueError("STEP TTL panel base changed")
     low, od = family._detect_power_ext(spec, image)
     _, _, limit, _, boost = family._resolve_x3pro_power_opts(low, od)
     if (
@@ -253,11 +260,28 @@ def _parts(spec, image, radio, *, legacy_ttl=False):
     point(F + s.step + 8, F + s.draw, "step_screen")
     point(F + s.step + 24, F + s.click, "click")
     point(F + s.step + 28, F + s.drag, "drag")
-    if legacy_ttl:
+    if overlay:
+        step = STEP_TICK[d]
         main_tick = e.s1_tick_orig & ~1
+        if step_ttl:
+            # The ordinary build already owns this view's preset tick. Chain
+            # it once; the family verifier still reconstructs every original
+            # instruction and the previously installed preset tick after undo.
+            at = TTL_UI + 8 if restoring else e.s1_tick_slot
+            (prior,) = struct.unpack_from("<I", image, at - spec.base)
+            main_tick = prior & ~1
+            if bool(prior & 1) == restoring or not spec.inj_base <= main_tick < spec.inj_base + spec.inj_size:
+                raise ValueError("Unexpected X3 Pro main-view tick continuation")
+            body = family._Asm(main_tick)
+            family.emit_drawer_preset_tick(body, e)
+            expected = body.build()
+            pos = main_tick - spec.base
+            if image[pos:pos + len(expected)] != expected:
+                raise ValueError("Unexpected bytes in X3 Pro preset tick continuation")
         push = ttl.get_main_layout(d)["hlp_push_a0_async"]
-        blank(TTL_UI, struct.pack("<4I", TTL_STAMP, X3PROS_STEP_TICK, main_tick, push), "legacy TTL")
-        point(F + s.step + 36, X3PROS_STEP_TICK, "step_tick")
+        stamp = STEP_TTL_STAMP if step_ttl else TTL_STAMP
+        blank(TTL_UI, struct.pack("<4I", stamp, step, main_tick, push), "STEP TTL")
+        point(F + s.step + 36, step, "step_tick")
         point(e.s1_tick_slot, main_tick, "main_tick")
     point(ui.vtable + 8, F + s.draw, "main_screen")
     for index, site in enumerate(s.adjust):
@@ -279,9 +303,10 @@ def _parts(spec, image, radio, *, legacy_ttl=False):
     return parts
 
 
-def install(spec, image, log, *, legacy_ttl=False):
+def install(spec, image, log, *, legacy_ttl=False, step_ttl=False):
     off = spec.tx4 - spec.base
-    parts = _parts(spec, image, _radio(spec, image[off : off + 4]), legacy_ttl=legacy_ttl)
+    parts = _parts(spec, image, _radio(spec, image[off : off + 4]),
+                   legacy_ttl=legacy_ttl, step_ttl=step_ttl)
     buf = bytearray(image)
     for addr, before, after, key in parts:
         off = addr - spec.base
@@ -304,8 +329,14 @@ def has_legacy_ttl(spec, image):
     return spec.device_id == "x3pros" and image[TTL_UI - spec.base:TTL_UI - spec.base + 4] == struct.pack("<I", TTL_STAMP)
 
 
-def main_screen(legacy_ttl):
-    return (legacy_code.ENTRIES if legacy_ttl else ENTRIES)["panel_main_screen"]
+def has_step_ttl(spec, image):
+    off = TTL_UI - spec.base
+    return image[off:off + 4] == struct.pack("<I", STEP_TTL_STAMP)
+
+
+def main_screen(legacy_ttl=False, *, step_ttl=False):
+    rows = step_code.ENTRIES if step_ttl else legacy_code.ENTRIES if legacy_ttl else ENTRIES
+    return rows["panel_main_screen"]
 
 
 def restore(spec, image):
@@ -314,7 +345,8 @@ def restore(spec, image):
     try:
         radio = struct.unpack_from("<I", image, PROFILE - spec.base + 13 * 4)[0]
         legacy_ttl = has_legacy_ttl(spec, image)
-        parts = _parts(spec, image, radio, legacy_ttl=legacy_ttl)
+        parts = _parts(spec, image, radio, legacy_ttl=legacy_ttl,
+                       step_ttl=has_step_ttl(spec, image), restoring=True)
     except (ValueError, struct.error, AssertionError) as exc:
         return image, [(False, f"X3 Pro controls: {exc}")]
     buf = bytearray(image)

@@ -275,9 +275,9 @@ DEVICE["options"] = [
     {
         "id": "id99_ttl",
         "type": "bool",
-        "default": False,
+        "default": True,
         "label": "ID=99 线性 TTL",
-        "desc": "ID=99 兼容构建的可选增强。与「TTL 发射」和「触摸屏入口」同时开启，在 STEP 页切换；初始为原版协议。",
+        "desc": "ID=99 兼容构建默认编入。启用「TTL 发射」后，在 STEP 页切换；初始为原版协议。",
         "filename_tag": {True: "stepttl"},
     },
     *_BASE_DEVICE["options"],
@@ -576,8 +576,9 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     if battery:
         patched = x3pro_battery.install(SPEC, patched, log)
     legacy_ttl = _wants_legacy_ttl(opts)
-    patched = x3pro_panel.install(SPEC, patched, log, legacy_ttl=legacy_ttl)
-    patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.main_screen(legacy_ttl))
+    step_ttl = opts["mode"] == "keybtn" and opts["native_ttl"] and not opts["touch_ui"]
+    patched = x3pro_panel.install(SPEC, patched, log, legacy_ttl=legacy_ttl, step_ttl=step_ttl)
+    patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.main_screen(legacy_ttl, step_ttl=step_ttl))
     if controls:
         patched = x3pros_group.apply(patched, log)
     if usb:
@@ -636,7 +637,10 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     legacy_ttl = x3pro_panel.has_legacy_ttl(SPEC, base)
     if opts is not None and legacy_ttl != _wants_legacy_ttl(opts):
         return checks + [(False, "ID=99 TTL variant does not match selected options")]
-    base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.main_screen(legacy_ttl))
+    step_ttl = x3pro_panel.has_step_ttl(SPEC, base)
+    if step_ttl and opts is not None and (opts["mode"] != "keybtn" or not opts["native_ttl"] or opts["touch_ui"]):
+        return checks + [(False, "X3 Pro S STEP TTL 与构建选项不符")]
+    base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.main_screen(legacy_ttl, step_ttl=step_ttl))
     checks.extend(scene_checks)
     if not all(ok for ok, _ in scene_checks):
         return checks

@@ -1477,7 +1477,7 @@ function inspector(card) {
       const refresh = () => { legacyTtl.disabled = mode.value !== "id99"; };
       mode.onchange = refresh;
       refresh();
-      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。开启 ID=99 线性 TTL 后，可在 STEP 页切换原版与增强协议。"));
+      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"));
     }
     const rebuild = reset => {
       if (card.busy || card.turns?.pending || rig.pending) return;
