@@ -19,6 +19,7 @@ sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch"), str(ROOT)]
 
 from PIL import Image, ImageChops
 import common
+import feature_catalog as catalog
 import guide
 from devices import load
 from sim import live
@@ -138,6 +139,63 @@ class Boundary(unittest.TestCase):
         self.assertEqual(panel.capture().data, bytes.fromhex("00f8e0071f00"))
         self.assertEqual(panel.transfers, 3)
         panel.close()
+
+    def test_practice_offers_declared_ttl_build_switches(self):
+        # The two TTL protocols use different flag IDs on Canon X3 and other models.
+        # Check every panel dependency, independent of whether the default enables it.
+        for model in catalog.ALL:
+            for role, required in catalog.ttl_controls(model).items():
+                with self.subTest(model=model, role=role):
+                    self.assertLessEqual(set(required), live.BUILD_OPTIONS)
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, expected, other in (("x3c", "canon_ttl", "native_ttl"),
+                                           ("x3s", "native_ttl", "canon_ttl")):
+                node = desk.exchange(dict(op="attach", node="tx1", config=config(model)))["node"]
+                offered = {spec["id"] for spec in node["buildOptions"]}
+                self.assertIn(expected, offered, model)
+                self.assertNotIn(other, offered, model)
+
+    def test_practice_reports_direct_modeling_color_availability(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for name, model, mode, direct, menu in (
+                ("rx1", "ad300", "original", True, False),
+                ("rx1", "ad300", "patched", True, False),
+                ("rx1", "ad100proii", "patched", False, False),
+                ("rx1", "v100s", "original", False, False),
+                ("tx1", "x2ts", "patched", False, True),
+                ("tx1", "x3pros", "patched", True, False),
+            ):
+                with self.subTest(model=model, mode=mode):
+                    row = desk.exchange(dict(op="attach", node=name,
+                                             config=config(model, original=mode == "original")))["node"]
+                    self.assertIs(row["directModelingCct"], direct)
+                    self.assertEqual("preview_head" in row["actions"], menu)
+                    base = dict(op="action", node=name, generation=row["generation"])
+                    if direct:
+                        report = desk.exchange(dict(base, action="led_control", params={"cct": 4500}))
+                        self.assertEqual(report["node"]["led_cct"], 4500)
+                        self.assertTrue(report["node"]["directModelingCct"])
+                    elif "led_control" in row["actions"]:
+                        with self.assertRaisesRegex(SimError, "当前角色.*调色"):
+                            desk.exchange(dict(base, action="led_control", params={"cct": 4500}))
+                    elif menu:
+                        report = desk.exchange(dict(base, action="preview_head",
+                                                    params={"group": "A", "field": "cct", "value": 4500}))
+                        self.assertFalse(report["node"]["directModelingCct"])
+
+            row = desk.exchange(dict(op="attach", node="rx1", config=config("v100s")))["node"]
+            self.assertFalse(row["directModelingCct"])
+            turned = desk.exchange(dict(op="configure", node="rx1", generation=row["generation"],
+                                        params={"wireless_mode": "TX"}))["node"]
+            self.assertTrue(turned["directModelingCct"])
 
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()

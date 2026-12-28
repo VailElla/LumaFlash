@@ -23,7 +23,7 @@ MAX_DESKS = 4
 IDLE = 1800
 BUILD_OPTIONS = {"led_mgr", "usb_trigger", "unlock_8192", "min_power", "overdrive_level",
                  "overdrive_11", "led_flash_mode", "tx_gr_scroll", "native_ttl", "group_controls",
-                 "touch_ui", "ui_redesign"}
+                 "touch_ui", "ui_redesign", "canon_ttl"}
 SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "power", "tx_id",
             "shoot_mode", "ttl_protocol", "ttl_receive", "selected_groups", "groups_state", "mount",
             "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
@@ -227,6 +227,9 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        # The direct endpoint's color check is role-dependent. Unlike the
+        # catalog's modeling_cct, this does not describe the TX preview menu.
+        out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}

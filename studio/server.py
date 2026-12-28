@@ -225,9 +225,12 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
         add("手动功率范围", "原生下限随机型不同。主控显示分组请求值，各灯按自身范围和保护条件执行。")
     if caps["preset_capacity"]:
         slots = caps["preset_capacity"]
-        required = caps["controls"]["B06"]["requires"]
+        preset = caps["controls"]["B06"]
+        required = preset["requires"]
         condition = "开启" + "、".join(catalog.OPTIONS[k][1] for k in required) + "后" if required else ""
-        add("布光预设", f"{condition}可用 P1–P{slots}。槽号与组地址相互独立。")
+        limitation = preset.get("limitation", "")
+        add(preset["label"], f"{condition}可用 P1–P{slots}。槽号与组地址相互独立。" +
+            (limitation.rstrip("。") + "。" if limitation else ""))
     if "C02" in caps["controls"]:
         via = "开启主控 Gr 选组后，" if caps["controls"]["C02"]["requires"] else ""
         add("造型灯亮度与色温", via + "可调节兼容闪光灯的内置造型灯，无需开启独立常亮灯管理。")

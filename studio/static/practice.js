@@ -1314,7 +1314,7 @@ function inspector(card) {
         shoot_mode => set({shoot_mode}));
     if (can("set_sync_mode")) field(exposure,"同步",[["FRONT","前帘"],["REAR","后帘"],["HSS","高速同步"]],d.sync_mode,
       sync_mode => action("set_sync_mode",{sync_mode}));
-    if (caps.linear_tx && d.firmware_mode === "patched") field(exposure,"TTL 发射",
+    if (d.firmware_mode === "patched" && caps.ttl_menu.tx?.enabled) field(exposure,"TTL 发射",
       [["standard","原版协议"],["linear","增强协议"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
     if (can("multi_fire")) {
       const times = inputField(exposure, "频闪次数", "number", d.multi_times, {min:1,max:100});
@@ -1327,21 +1327,26 @@ function inspector(card) {
     shortcuts(shooting, [command("shutter_fire","快门"),
       command("sync_all_groups","同步所有组"),command("hss_fire","高速拍摄"),
       command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert","TCM 转换")]);
-    if (d.firmware_mode === "patched" && can("save_scene")) {
+    const preset = caps.controls.B06;
+    if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;
-      const slot = field(exposure, "预设槽", slots.map(i => [i,"P" + i + (d.scene_slots_used.includes(i) ? " · 已存" : "")]),
-        card.slot || 1, v => { card.slot = Number(v); });
-      shortcuts(shooting, [["保存分组", () => action("save_scene", {slot:Number(slot.value)})],
-        ["调用分组", () => action("load_scene", {slot:Number(slot.value)})]]);
-    } else if (caps.preset_capacity) {
-      shooting.append(element("p","机内预设 " + caps.preset_capacity + " 槽 · 在设备菜单中操作"));
+      if (slots.length && can("save_scene")) {
+        const slot = field(exposure, "预设槽", slots.map(i => [i,"P" + i + (d.scene_slots_used.includes(i) ? " · 已存" : "")]),
+          card.slot || 1, v => { card.slot = Number(v); });
+        shortcuts(shooting, [["保存分组", () => action("save_scene", {slot:Number(slot.value)})],
+          ["调用分组", () => action("load_scene", {slot:Number(slot.value)})]]);
+      } else if (slots.length) {
+        shooting.append(element("p", preset.label + " · " + slots.length + " 槽 · 在设备菜单中操作"));
+      } else {
+        shooting.append(element("p", preset.label + " · 当前构建未启用"));
+      }
     }
   }
   if (!tx && !caps.relay) {
     field(exposure, "灯头", [["ready","就绪"],["charging","回电中"],["hot","过热保护"],["mute","静音"]],
       d.protected ? "hot" : !d.head_ready ? "charging" : d.muted ? "mute" : "ready",
       v => set({head_ready:v !== "charging",protected:v === "hot",muted:v === "mute"}));
-    if (caps.linear_rx && d.firmware_mode === "patched") field(exposure,"TTL 接收",
+    if (d.firmware_mode === "patched" && caps.ttl_menu.rx?.enabled) field(exposure,"TTL 接收",
       [["auto","增强"],["standard","标准"]],d.ttl_receive,ttl_receive => set({ttl_receive}));
     shortcuts(shooting,[command("power_down","功率 −"),command("power_up","功率 +")]);
     shooting.append(element("p", d.group + " 组 · " + d.mode + " · " + d.power + " · 累计 " + d.flash_count + " 次"));
@@ -1355,15 +1360,16 @@ function inspector(card) {
     const ui = fieldGroup(lamp);
     const target = tx && groups.length ? field(ui, "灯组", groups, card.group || groups[0]) : null;
     const dim = inputField(ui, "亮度", "number", d.led_dim, {min:0,max:100});
-    const cct = (caps.modeling_cct || can("preview_light") || can("preview_head") || !tx && colorHeads.has(d.device_id)) &&
+    const directColor = d.directModelingCct;
+    const cct = (directColor || can("preview_light") || can("preview_head")) &&
       inputField(ui, "色温 · K","number", d.led_cct, {min:1800,max:10000,step:100});
     const group = () => target?.value || d.group;
     const send = (field, value) => action("led_control", {group:group(), [field]:value});
     shortcuts(lamp,[command("toggle_modeling",d.modeling_lamp ? "关闭造型灯" : "开启造型灯"),
-      command("toggle_led_flash_mode",d.led_flash_mode ? "关闭避光" : "开启避光"),
+      command("toggle_led_flash_mode",d.led_flash_mode ? "关闭造型灯闪光模式" : "开启造型灯闪光模式"),
       command("cycle_modeling_step","切换亮度档"),
       can("led_control") && ["设亮度", () => send("dim", Number(dim.value))],
-      can("led_control") && cct && ["设色温", () => send("cct", Number(cct.value))]]);
+      directColor && ["设色温", () => send("cct", Number(cct.value))]]);
     for (const [name, title] of [["head","造型灯"],["light","独立灯具"]]) {
       if (!can("preview_" + name)) continue;
       const preview = (field,value) => action("preview_" + name, {group:group(),field,value});

@@ -1,4 +1,81 @@
 /* Coverage without a local firmware requirement. The real scene still handles every flash. */
+// Render actual server-projected builds in the same inspector used on the practice desk.
+// The two desk cards supply the TX/RX layout; no device or firmware image is needed.
+export async function ttlSelectorChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const inspectRole = (card, caps, mode, label) => {
+      inspector({...card, data:{...card.data, capabilities:caps, firmware_mode:mode}});
+      return [...$("capControls").querySelectorAll("label")].some(l =>
+        l.firstChild.textContent === label && l.querySelector("select"));
+    };
+    const tx = cards.get(current()), rx = cards.get(rig.lamps[0]);
+    const cases = [
+      ["x3pros",{native_ttl:true,touch_ui:false},false,false],
+      ["x3pros",{native_ttl:true,touch_ui:true},true,false],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:false},false,false],
+      ["it30pros",{native_ttl:false,tx_gr_scroll:true},false,true],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:true},true,true],
+      ["x3c",{canon_ttl:false},false,false],
+      ["x3c",{canon_ttl:true},true,false],
+      ["x1rs",{},false,false],
+      ["p2400",{},false,false]
+    ];
+    try {
+      for (const [device,edits,txOn,rxOn] of cases) {
+        const {capabilities:caps} = await request("/api/options/preview",{device,edits});
+        for (const mode of ["patched","original"]) {
+          if (inspectRole(tx,caps,mode,"TTL 发射") !== (mode === "patched" && txOn) ||
+              inspectRole(rx,caps,mode,"TTL 接收") !== (mode === "patched" && rxOn))
+            return device + " " + JSON.stringify(edits) + " " + mode;
+        }
+      }
+      return "ok";
+    } finally { $("capControls").replaceChildren(); }
+  })()`);
+  check("TTL 收发选择器遵循面板入口与当前构建", result === "ok", result);
+}
+
+export async function lightingAndPresetChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const {session} = await request(endpoint,{op:"begin"});
+    const root = $("capControls");
+    const hasInput = name => [...root.querySelectorAll("label")].some(l =>
+      l.firstChild.textContent === name && l.querySelector("input"));
+    const button = name => [...root.querySelectorAll("button")].some(b => b.textContent === name);
+    const attach = async (model,firmware,role) => {
+      const item = {model,firmware,channel:1,radioId:0,powers:{A:"1/16"},...(role === "rx" ? {group:"A"} : {})};
+      const {node} = await request(endpoint,{op:"attach",session,node:role+"1",config:item});
+      inspector({item,data:node});
+      return {item,data:node};
+    };
+    try {
+      await attach("ad100proii","patched","rx");
+      if (hasInput("色温 · K") || button("设色温") || !button("开启造型灯闪光模式")) return "AD100 Pro II";
+      await attach("v100s","original","rx");
+      if (hasInput("色温 · K") || button("设色温")) return "V100-S RX";
+      await attach("ad300","patched","rx");
+      if (!hasInput("色温 · K") || !button("设色温")) return "AD300";
+      await attach("x2ts","patched","tx");
+      if (!hasInput("色温 · K") || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
+      await attach("tt350s","patched","tx");
+      if (!button("保存分组") || !button("调用分组")) return "TT350-S 预设";
+      const enhanced = await attach("x3c","patched","tx");
+      const shooting = () => [...root.querySelectorAll("details")].find(d => d.firstChild.textContent === "分组与拍摄").textContent;
+      if (!shooting().includes("布光预设 · 4 槽")) return "X3-C 增强预设";
+      await attach("x3c","original","tx");
+      if (shooting().includes("预设")) return "X3-C 原版误报预设";
+      const {capabilities} = await request("/api/options/preview",{device:"x3c",edits:{preset:false}});
+      inspector({...enhanced,data:{...enhanced.data,capabilities}});
+      if (!shooting().includes("当前构建未启用") || shooting().includes("4 槽")) return "X3-C 关闭预设";
+      return "ok";
+    } finally {
+      root.replaceChildren();
+      await request(endpoint,{op:"end",session});
+    }
+  })()`);
+  check("造型灯色温与预设遵循设备角色和构建", result === "ok", result);
+}
+
 export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
   const viewport = async (width, height) => {
     await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
