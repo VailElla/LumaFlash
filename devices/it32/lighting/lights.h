@@ -213,7 +213,16 @@ static void tile(u32 ctx,Area a,const char *s,int active) {
 static void display_led(u32 ctx) {
     if (!L->page) {
         tile(ctx,(Area){130,36,189,63},"LED",1);
-        if (LINK_TX) tile(ctx,(Area){192,36,319,63},LINK_ON?"TX Link ON":"TX Link OFF",LINK_ON);
+        if (LINK_TX) {
+            int on=LINK_ON;
+#if WZ
+            int zh=B(0x20001538u+B(0x200000d8u))==0;
+            const char *title=zh?(on?"同步 是":"同步 否"):(on?"TX Link ON":"TX Link OFF");
+#else
+            const char *title=FN(W(CFG+28),const char *,int)(on);
+#endif
+            tile(ctx,(Area){192,36,319,63},title,on);
+        }
         return;
     }
     box(ctx,(Area){0,0,319,171},0x0841,0);

@@ -23,7 +23,7 @@
 | TT350、V350、X1T F/O | C.Fn → Ln | 13 |
 | X1T C/N/S | Fn 电量监视的下一项 | 3 |
 | iT30 Pro C/N/F/O/S/L、V100、V480、V1 mid N/S/F | 设置 → Mode Link | 19 |
-| iT32、iT32R、iT32 WZ | TTL 页第二行 → 模式联动 | 3 |
+| iT32、iT32R、iT32 WZ | TTL 页第二行 → 模式联动（中文界面显示「同步 是 / 否」） | 3 |
 
 模式联动和 [X3 Pro 的 LumaSync 常亮灯联动](X3PRO-LUMASYNC.md)分别设置。五款 X3 Pro 普通版和 LumaSync 版均有 LINK。默认触摸版用独立 KEY Mode 页切档，保留 PA6 的原有关机操作。关闭触摸入口的构建改用长按 PA6 切 KEY。普通 X3 六版保留原有长按入口。
 

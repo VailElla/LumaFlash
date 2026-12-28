@@ -38,7 +38,7 @@ def assembly(board, tmp):
     for name, (start, end) in reversed(list(zip(BANKS, SITES[board]))):
         # Put the switch beside its callback, before placing the rest of
         # digital.o in the smaller release bank on the R variant.
-        gate = {"linked": "*control.o(.text.linked)", "radio": "*digital.o(.text.sample)", "control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
+        gate = {"linked": "*control.o(.text.linked .rodata.linkcaption)", "radio": "*digital.o(.text.sample)", "control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
         parts.extend(
             [
                 f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) {gate} }}",

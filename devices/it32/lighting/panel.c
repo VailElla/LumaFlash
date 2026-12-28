@@ -51,10 +51,12 @@ static void box(u32 ctx,Area a,u16 color,u8 radius) {
 static void caption(u32 ctx,Area a,const char *s,u16 color) {
     union {u32 w[8];u16 h[16];u8 b[32];} style;
     FN(INIT,void,void *)(&style);
-    style.w[0]=FACE;
+    /* Only the localized mode-link tile uses the host's 17 px Chinese face. */
+    u32 face=a.l==192 && (u8)*s>=0x80?(R_MODEL?0x08064f34u:0x080651acu):FACE;
+    style.w[0]=face;
     style.h[6]=color;
     style.b[28]=2;
-    a.t+=(a.b-a.t+1-*(const s16 *)(FACE+8))/2;
+    a.t+=(a.b-a.t+1-*(const s16 *)(face+8))/2;
     FN(DRAW,void,u32,void *,const Area *,const char *,void *)(ctx,&style,&a,s,0);
 }
 #include "lights.h"

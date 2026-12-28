@@ -26,7 +26,7 @@ def image(d, enabled):
 
 
 class Touch:
-    def __init__(self, d, enabled, offset, *, saved=None, profile=None):
+    def __init__(self, d, enabled, offset, *, saved=None, profile=None, language=1):
         self.d = d
         self.r = r = d == "it32r"
         self.wz = d == "it32_wz"
@@ -49,6 +49,8 @@ class Touch:
             put(q.u, self.page, 1 if r else PAGE, 1 if r else 4)
         self.q = q
         self.u = u = q.u
+        spec = load(d).SPEC
+        put(u, spec.settings_addr + get(u, R + 0xD8), language)
         self.poll = F + (0x55FA0 if self.wz else 0x55D3C if r else 0x55DAE)
         put(u, CTX + 16, F + 0x301, 4)
         put(u, EVENT, PAGE, 4)
@@ -56,15 +58,19 @@ class Touch:
         put(u, EVENT + 8, 22)
         put(u, EVENT + 16, CTX, 4)
         self.labels = []
+        self.captions = []
 
         def caption(ctx, style, rect, string):
             if ctx != CTX:
                 raise AssertionError(hex(ctx))
-            self.labels.append(bytes(u.mem_read(string, 64)).split(b"\0")[0])
+            text = bytes(u.mem_read(string, 64)).split(b"\0")[0]
+            self.labels.append(text)
+            self.captions.append((text, get(u, style, 4), struct.unpack("<4h", u.mem_read(rect, 8))))
 
         q.stub(F + 0x300, lambda *_: None)
         q.stub(F + (0x43760 if self.wz else 0x43524 if r else 0x4359C), caption)
-        if self.screen()[-2:] != (b"LED", b"TX Link OFF"):
+        off = b"TX Link OFF" if language else "同步 否".encode()
+        if self.screen()[-2:] != (b"LED", off):
             raise AssertionError(self.labels)
         self.tap(160, 50)
         if get(u, STATE) != 1 or b"Head" not in self.screen():
@@ -72,6 +78,7 @@ class Touch:
 
     def screen(self):
         self.labels.clear()
+        self.captions.clear()
         if self.wz:
             self.q.call(wz.ENTRIES["wz_event"], EVENT)
         else:
@@ -125,6 +132,56 @@ class Touch:
 
 
 class DockLights(unittest.TestCase):
+    def test_wz_ttl_headings_language_roles_and_native_font_fit(self):
+        for language, captions in ((0, ("TTL 接收", "TTL 发射")), (1, ("RX", "Transmit"))):
+            b = Touch("it32_wz", False, 0, language=language)
+            b.tap(30, 16)
+            for role in (3, 2):
+                with self.subTest(language=language, role=role):
+                    put(b.u, R + 0x828, role)
+                    b.screen()
+                    texts = {s.decode(): (font, box) for s, font, box in b.captions}
+                    self.assertIn(captions[0], texts)
+                    self.assertEqual(captions[1] in texts, role != 3)
+                    self.assertIn("P", texts)
+                    self.assertIn("LED", texts)
+                    for title in (captions if role != 3 else captions[:1]):
+                        font, bounds = texts[title]
+                        self.assertEqual(font, 0x080655D4)
+                        dsc, line_height = R + 0x9500, get(b.u, font + 8, 2)
+                        width = 0
+                        for ch in title:
+                            b.u.mem_write(dsc, bytes(24))
+                            self.assertTrue(b.q.call(get(b.u, font, 4), font, dsc, ord(ch), 0),
+                                            (title, ch))
+                            width += get(b.u, dsc + 4, 2)
+                        self.assertGreaterEqual(bounds[2] - bounds[0] + 1 - width, 8)
+                        self.assertLessEqual(bounds[1] + line_height - 1, bounds[3])
+
+    def test_link_caption_language_and_native_font_fit(self):
+        for d in sorted(c.X5):
+            for language, captions in ((0, ("同步 否", "同步 是")), (1, ("TX Link OFF", "TX Link ON"))):
+                with self.subTest(device=d, language=language):
+                    b = Touch(d, False, 0, language=language)
+                    b.tap(30, 16)  # Back to the TTL page.
+                    for i, expected in enumerate(captions):
+                        b.screen()
+                        text, font, bounds = b.captions[-1]
+                        self.assertEqual(text.decode(), expected)
+                        self.assertEqual((bounds[0], bounds[2:]), (192, (319, 63)))
+                        dsc, size, width = R + 0x9500, get(b.u, font + 8, 2), 0
+                        for ch in expected:
+                            b.u.mem_write(dsc, bytes(24))
+                            self.assertTrue(b.q.call(get(b.u, font, 4), font, dsc, ord(ch), 0),
+                                            (d, expected, ch))
+                            width += get(b.u, dsc + 4, 2)
+                        self.assertLess(width, bounds[2] - bounds[0] + 1)
+                        self.assertLessEqual(bounds[1] + size - 1, bounds[3])
+                        if i == 0:
+                            b.tap(251, 48)
+                            self.assertEqual(get(b.u, R + 0x1FEE0), 1)
+                    self.assertFalse(b.wire)
+
     def test_touch_and_outputs(self):
         for d in sorted(c.X5):
             for offset in (0, 1):

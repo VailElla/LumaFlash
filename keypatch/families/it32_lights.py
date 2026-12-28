@@ -212,9 +212,9 @@ def parts(d, payload, reading, enabled, host, pulses):
         pulses = data[LIMIT + 24]
     if enabled not in (0, 1) or pulses not in (0, 1):
         raise ValueError("iT32 lighting option")
-    struct.pack_into("<7I", packed, LIMIT, host["it_target"] | 1, host["it_choose"] | 1,
+    struct.pack_into("<8I", packed, LIMIT, host["it_target"] | 1, host["it_choose"] | 1,
                      host["it_x5_refresh"] | 1, enabled, host["it_boot"] | 1, host["it_reset"] | 1,
-                     pulses)
+                     pulses, host["it_link_caption"] | 1)
     begin = program.START - base
     packed[begin:begin + len(program.CODE)] = program.CODE
     # The TTL page has a separate 17 px font. Insert the four missing
