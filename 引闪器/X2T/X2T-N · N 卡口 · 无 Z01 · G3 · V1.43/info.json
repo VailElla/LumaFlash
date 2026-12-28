@@ -1,0 +1,23 @@
+{
+  "base": "X2TN_V1.43.bin",
+  "board": "无 Z01",
+  "category": "引闪器",
+  "commit": "8bf16d4f7035a2caea22a3ebd09dee59340356c4",
+  "container": false,
+  "edition": "普通版",
+  "family": "X2T",
+  "filename": "X2TN_V1.43_LumaFlash_x2tn_26.12.28.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x2tn",
+  "input_sha256": "8c8b4832ca24a5fe4198fa30246c40cab6439d000ad3c6801c97dfb8778e72ed",
+  "mount": "N",
+  "name": "X2T-N",
+  "pairing": "D798",
+  "path": "引闪器/X2T/X2T-N · N 卡口 · 无 Z01 · G3 · V1.43/X2TN_V1.43_LumaFlash_x2tn_26.12.28.bin",
+  "release": "26.12.28",
+  "sha256": "f897d9b73df8b29e406d13d719ec9283eb76e04d914ab0d550b42f0775b2371f",
+  "size": 96256,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28/%E5%BC%95%E9%97%AA%E5%99%A8/X2T/X2T-N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20%E6%97%A0%20Z01%20%C2%B7%20G3%20%C2%B7%20V1.43/X2TN_V1.43_LumaFlash_x2tn_26.12.28.bin",
+  "version": "V1.43"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "X2T-O_V1.3.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "8bf16d4f7035a2caea22a3ebd09dee59340356c4",
+  "container": false,
+  "edition": "普通版",
+  "family": "X2T",
+  "filename": "X2T-O_V1.3_LumaFlash_x2to_26.12.28.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x2to",
+  "input_sha256": "ef518d14eff1870c3f88d8ea2fa7430a23813ec95537edb7c2dc44e948d32142",
+  "mount": "O",
+  "name": "X2T-O",
+  "pairing": "D798",
+  "path": "引闪器/X2T/X2T-O · O 卡口 · G3 · V1.3/X2T-O_V1.3_LumaFlash_x2to_26.12.28.bin",
+  "release": "26.12.28",
+  "sha256": "16575319d598b3ac0ae4fdf415010e9df45d1383bdb4d5cc3b1b9591fbe96f48",
+  "size": 96256,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28/%E5%BC%95%E9%97%AA%E5%99%A8/X2T/X2T-O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.3/X2T-O_V1.3_LumaFlash_x2to_26.12.28.bin",
+  "version": "V1.3"
+}

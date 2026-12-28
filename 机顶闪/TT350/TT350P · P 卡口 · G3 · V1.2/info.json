@@ -1,0 +1,23 @@
+{
+  "base": "TT350P_V1.2.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "8bf16d4f7035a2caea22a3ebd09dee59340356c4",
+  "container": false,
+  "edition": "普通版",
+  "family": "TT350",
+  "filename": "TT350P_V1.2_LumaFlash_tt350p_26.12.28.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "tt350p",
+  "input_sha256": "6bbab90f9808fd0cfb18b650c888459af46c94c25b0242eb9c5d871c84965658",
+  "mount": "P",
+  "name": "TT350P",
+  "pairing": "D798",
+  "path": "机顶闪/TT350/TT350P · P 卡口 · G3 · V1.2/TT350P_V1.2_LumaFlash_tt350p_26.12.28.bin",
+  "release": "26.12.28",
+  "sha256": "ea7156d189908318c1fc72daa21bc0f1729b7cfce0fe3852c54e81dd79869e1b",
+  "size": 51636,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28/%E6%9C%BA%E9%A1%B6%E9%97%AA/TT350/TT350P%20%C2%B7%20P%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.2/TT350P_V1.2_LumaFlash_tt350p_26.12.28.bin",
+  "version": "V1.2"
+}
