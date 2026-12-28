@@ -12,6 +12,7 @@
  *  - 通过 CDP 断言：页面标题、设备卡片、密钥校验、生成结果、下载链接、控制台无错误；
  *  - 截图保存到 --out（默认 %TEMP%/studio_ui_e2e.png）。
  */
+import { advancedChecks } from './advanced_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -32,6 +33,9 @@ function resolveBrowser() {
   if (process.platform === 'darwin') {
     const found = MACOS_BROWSER_CANDIDATES.find((p) => fs.existsSync(p));
     return found || MACOS_BROWSER_CANDIDATES[0];
+  }
+  if (process.platform === 'linux') {
+    return ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(p => fs.existsSync(p)) || '/usr/bin/google-chrome';
   }
   return WINDOWS_BROWSER_DEFAULT;
 }
@@ -465,208 +469,7 @@ async function main() {
     return;
   }
 
-  // 4) 断言
-  const title = await evalJs('document.title + " | " + (document.querySelector("h1")?.textContent || "")');
-  check('页面标题包含品牌名', String(title || '').includes('Godox 密钥工坊'), String(title));
-
-  await waitFor('后端/模拟数据就绪（设备卡片渲染）',
-    'document.querySelectorAll("[data-testid=\\"device-card\\"]").length >= 1');
-  const cards = await evalJs('document.querySelectorAll("[data-testid=\\"device-card\\"]").length');
-  check('设备卡片数量 >= 3', cards >= 3, '实际 ' + cards);
-
-  // 选择设备（默认选第一台；--all 时全选；--only <id> 时只选指定设备）
-  if (opts.all) {
-    await evalJs(`(() => {
-      document.querySelectorAll('[data-testid="device-select"]').forEach((box) => {
-        if (!box.checked) box.click();
-      });
-      return true;
-    })()`);
-  } else if (opts.only) {
-    await evalJs(`(() => {
-      const only = ${JSON.stringify(opts.only)};
-      document.querySelectorAll('[data-testid="device-card"]').forEach((card) => {
-        const box = card.querySelector('[data-testid="device-select"]');
-        if (!box) return;
-        const isOnly = card.getAttribute('data-device-id') === only;
-        if (isOnly && !box.checked) box.click();
-        if (!isOnly && box.checked) box.click();
-      });
-      return true;
-    })()`);
-  } else {
-    await evalJs(`(() => {
-      const box = document.querySelector('[data-testid="device-select"]');
-      if (box) { if (!box.checked) box.click(); else box.checked = true; }
-      return !!(box && box.checked);
-    })()`);
-  }
-  await sleep(300);
-  const selected = await evalJs('document.querySelectorAll("[data-testid=\\"device-select\\"]:checked").length');
-  check('可以勾选设备', selected >= 1, '已选 ' + selected);
-
-  // 分步向导：勾选设备后进入「02 设置密钥」步骤，密钥区才会显示
-  const toStep2 = await evalJs(`(() => {
-    const btn = document.querySelector('[data-wiz-next="1"]');
-    if (!btn || btn.disabled) return false;
-    btn.click();
-    return true;
-  })()`);
-  await sleep(500);
-  check('可以进入密钥步骤', toStep2);
-  const step2Shown = await evalJs(`(() => {
-    const s1 = document.querySelector('[data-wiz-step="1"]');
-    const s2 = document.querySelector('[data-wiz-step="2"]');
-    return !!s1 && !!s2 && s1.hidden === true && s2.hidden === false;
-  })()`);
-  check('一次只显示当前步骤', step2Shown);
-
-  if (opts.all) {
-    const usbDefaults = await evalJs(`(() => {
-      const options = [...document.querySelectorAll('[data-opt-id="usb_trigger"]')];
-      const defaultOn = options.filter(x => x.checked).map(x => x.getAttribute('data-opt-dev'));
-      const optional = options.filter(x => !x.checked).map(x => x.getAttribute('data-opt-dev'));
-      return document.querySelector('#fl-cfg-usbtrig')?.value === 'default'
-        && defaultOn.length === 22 && optional.length === 16
-        && defaultOn.every(id => /^(x2t|xpro2|x3[cfslno]$)/.test(id))
-        && optional.every(id => /^(x1t|xpro[cfnsop]$|x3pro)/.test(id));
-    })()`);
-    check('批量直刷按机型默认，22 款默认启用和 16 款选配 USB 引闪', usbDefaults);
-    const catalog = await evalJs(`(() => {
-      function checkToggle(id, key, before, after) {
-        const box = document.querySelector('[data-opt-dev="' + id + '"][data-opt-id="' + key + '"]');
-        if (!box || !box.checked) return false;
-        const info = box.closest('.dev-options-card').querySelector('[data-panel-summary]');
-        const initial = info.textContent;
-        box.click();
-        const disabled = info.textContent;
-        box.click();
-        return before.every(item => initial.includes(item)) && after.every(item => disabled.includes(item))
-          && info.textContent === initial;
-      }
-      return checkToggle('it32_wz', 'native_ttl', ['TTL 发射已编入', 'TTL 接收已编入'],
-                         ['TTL 发射需开启', 'TTL 接收需开启'])
-        && checkToggle('v100s', 'tx_gr_scroll', ['P1–P4'], ['布光预设需开启', 'TTL 发射内置', 'TTL 接收内置'])
-        && checkToggle('x3s', 'preset', ['P1–P4'], ['布光预设需开启']);
-    })()`);
-    check('收发与预设入口随构建选项更新，恢复开关时恢复说明', catalog);
-  }
-
-  const ttlHelp = await evalJs(`(() => {
-    const hint = document.getElementById('ttl-switch-hint');
-    const toggle = hint?.querySelector('summary');
-    if (!toggle || !hint.getClientRects().length) return false;
-    const initial = hint.innerText;
-    toggle.click();
-    const expanded = hint.innerText;
-    toggle.click();
-    return initial.includes('TTL 发射 → 原版协议') && initial.includes('KEY OFF')
-      && ['X3 Pro', 'iT30 Pro', 'V100', 'TTL 发射 → 增强协议', 'TTL 接收 → 增强', '选「标准」只接收标准指令']
-        .every(s => expanded.includes(s))
-      && hint.innerText === initial;
-  })()`);
-  check('TTL 混用提示常显，机型说明可以展开和收起', ttlHelp);
-  try {
-    for (const width of [320, 390]) {
-      await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-      const fits = await evalJs(`(() => {
-        const details = document.querySelector('#ttl-switch-hint details');
-        const toggleOptions = () => document.getElementById('dev-opt-mode-toggle')?.click();
-        details.open = true;
-        const fitsWidth = () => document.documentElement.scrollWidth <= window.innerWidth;
-        const initial = fitsWidth();
-        toggleOptions();
-        const toggled = fitsWidth();
-        toggleOptions();
-        details.open = false;
-        return initial && toggled;
-      })()`);
-      check(`${width}px 下 TTL 提示和设备选项不产生横向滚动`, fits);
-    }
-  } finally {
-    await cdp('Emulation.clearDeviceMetricsOverride');
-  }
-
-  // 输入密钥（走原生 setter + input 事件）
-  await evalJs(`(() => {
-    const el = document.querySelector('[data-testid="key-input"]');
-    if (!el) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(el, 'D798');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`);
-  await sleep(1200);
-  const keyValue = await evalJs('document.querySelector("[data-testid=\\"key-input\\"]")?.value');
-  check('密钥输入可用', String(keyValue || '').includes('D798'), String(keyValue));
-  const syncText = await evalJs('document.body.innerText');
-  check('页面显示 SYNC 信息', /D7/.test(syncText) && /SYNC/i.test(syncText));
-
-  // 生成
-  const genClicked = await evalJs(`(() => {
-    const btn = document.querySelector('[data-testid="generate-btn"]');
-    if (!btn) return false;
-    btn.click();
-    return true;
-  })()`);
-  check('生成按钮存在且可点击', genClicked);
-  await waitFor('生成结果出现',
-    'document.querySelectorAll("[data-testid=\\"result-file\\"]").length >= 1', opts.timeout);
-
-  const resultInfo = await evalJs(`(() => {
-    const nodes = [...document.querySelectorAll('[data-testid="result-file"]')];
-    return {
-      count: nodes.length,
-      text: nodes.map(n => n.innerText).join('\\n').slice(0, 4000),
-      links: nodes.map(n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href') || '')),
-    };
-  })()`);
-  if (opts.all) check('全选时逐台生成文件', resultInfo.count === selected, resultInfo.count + '/' + selected);
-  check('结果卡片包含文件名/描述', /keyD798|\.bin|固件/i.test(resultInfo.text), (resultInfo.text || '').slice(0, 200));
-
-  // 固件卡片默认缩略，sha256 等详情在展开后显示
-  const zipBig = await evalJs(`(() => {
-    const a = document.querySelector('.btn-zip-big');
-    if (!a) return null;
-    const r = a.getBoundingClientRect();
-    return { h: Math.round(r.height), fs: getComputedStyle(a).fontSize };
-  })()`);
-  check('「下载全部 ZIP」按钮已放大', !!zipBig && zipBig.h >= 56, zipBig ? `${zipBig.h}px / ${zipBig.fs}` : '未找到');
-
-  const cardCollapsed = await evalJs(`(() => {
-    const c = document.querySelector('.file-card');
-    if (!c) return null;
-    const body = c.querySelector('.file-body');
-    return { open: c.classList.contains('is-open'), bodyHidden: body ? getComputedStyle(body).display === 'none' : null };
-  })()`);
-  check('固件卡片默认缩略', !!cardCollapsed && cardCollapsed.open === false && cardCollapsed.bodyHidden === true);
-
-  await evalJs(`(() => {
-    const head = document.querySelector('.file-card .file-card-head');
-    if (head) head.click();
-    return true;
-  })()`);
-  await sleep(400);
-
-  const expandedText = await evalJs(`(() => {
-    const c = document.querySelector('.file-card');
-    if (!c) return '';
-    const body = c.querySelector('.file-body');
-    return (body && getComputedStyle(body).display !== 'none') ? body.innerText : '';
-  })()`);
-  check('展开后显示完整信息', /补丁点|离线验证/.test(expandedText), (expandedText || '').slice(0, 160));
-  check('结果卡片包含 sha256', /[0-9a-f]{64}/i.test(expandedText), '');
-  const hasDownload = resultInfo.links.flat().some((h) => h && (h.includes('/api/builds/') || h.endsWith('.bin') || h.endsWith('.zip')));
-  check('结果包含下载链接', hasDownload || /下载/.test(resultInfo.text));
-
-  if (opts.only) {
-    const resultIds = await evalJs(`[...document.querySelectorAll('[data-testid="result-file"]')].map((n) => n.getAttribute('data-device-id'))`);
-    check('--only：结果只包含指定设备 ' + opts.only,
-      Array.isArray(resultIds) && resultIds.length === 1 && resultIds[0] === opts.only, JSON.stringify(resultIds));
-    const oneText = await evalJs(`(document.querySelector('[data-testid="result-file"]') || {}).innerText || ''`);
-    check('--only：结果含补丁点/验证信息', /补丁点|验证|PASS/i.test(oneText), String(oneText || '').slice(0, 160));
-  }
+  await advancedChecks({evalJs,check,waitFor,cdp,opts});
 
   // 截图（先回到顶部，避免 sticky header 与内容重叠）
   await evalJs('window.scrollTo(0, 0)');
@@ -676,9 +479,7 @@ async function main() {
   fs.writeFileSync(opts.out, Buffer.from(shot.data, 'base64'));
   console.log('[info] 截图:', opts.out);
 
-  // 控制台错误（mock 模式允许没有后端，但不应有 JS 异常）
-  const relevantErrors = consoleErrors.filter((e) => !/Failed to load resource.*40[0-9]/.test(e));
-  check('无 JS 控制台错误', relevantErrors.length === 0, relevantErrors.slice(0, 3).join(' | '));
+  check('无 JS 控制台错误', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 }
 
 main()

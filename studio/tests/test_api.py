@@ -1161,7 +1161,7 @@ class StudioApiTest(unittest.TestCase):
         status, raw, _ = request(self.port, "/advanced")
         self.assertEqual(status, 200)
         text = raw.decode("utf-8", "replace")
-        self.assertRegex(text, r"<title>[^<]*密钥工坊 · Aurora Godox Studio</title>")
+        self.assertRegex(text, r"<title>LumaFlash · 密钥工坊与高级工具</title>")
         self.assertIn("app.js", text)
         status, raw, _ = request(self.port, "/favicon.svg")
         self.assertIn(status, (200, 204))

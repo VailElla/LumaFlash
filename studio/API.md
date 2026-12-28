@@ -178,7 +178,8 @@ sha256 与原版不符（HTTP 400）：
 
 | 路径 | 内容 |
 |---|---|
-| `GET /` | `static/index.html` |
+| `GET /`、`GET /?view=practice` | `static/home.html`，刷写向导与模拟引闪 |
+| `GET /advanced`、`GET /?mock=1` | `static/index.html`，高级工作台与演示模式 |
 | `GET /static/*` | `static/` 下的静态文件 |
 | `GET /favicon.svg` | 图标 |
 
