@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 
 from families import cm4_proii
-from families.cm4_v100 import AR_OFF_FLAG
+from families.cm4_v100 import AR_OFF_FLAG, PERSIST_MAGIC
 from .. import protocol
 from .base import LVGL, F, R, R0, STOP, TOUCH, WHEEL
 
@@ -195,7 +195,10 @@ class LuxMaster(PowerDisplay):
         s = self.mod.SPEC
         if not self.stock:
             self.write(s.flag_addr, int(self.node.key_enabled))
-            self.write(s.ext_lm.ext_sram + AR_OFF_FLAG, int(self.node.anti_replay))
+            # Match the post-load state used by ext_ensure_init on first draw.
+            self.write(s.ext_lm.ext_sram + 0x13, PERSIST_MAGIC)
+            self.write(s.ext_lm.ext_sram + AR_OFF_FLAG, int(
+                self.node.anti_replay and self.node.build_caps["radio"]["ar_selectable"]))
         self.write(s.rf_cfg_base + 1, self.node.channel - 1)
         self.write(s.id_addr, self.node.rf_id)
 
@@ -210,7 +213,6 @@ class LuxMaster(PowerDisplay):
             driver = self.word(self.word(R + 0x684 + i * 4))
             self.hook(self.word(driver + 4), handler)
         self.ext = e = self.mod.SPEC.ext_lm
-        self.write(e.ext_sram + 0xC0, 1)
         self.synchronize(set())
         self.write(R + 0x88, 1)
         self.write(R + 0x164, 2)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 
 from families.cm4_proii import EXT_RAM_KEY_MODE, EXT_RAM_OPT_HIDE
-from families.cm4_v100 import AR_OFF_FLAG
+from families.cm4_v100 import AR_OFF_FLAG, PERSIST_MAGIC
 from .. import protocol
 from .base import F, R, WHEEL, TOUCH, LVGL, resource
 
@@ -48,6 +48,10 @@ class Speedlight(LVGL):
         n = self.node
         paired, replay = self.key_fields()
         if replay:
+            # The display CPU starts after the settings loader. Seed its valid
+            # record marker so the first native poll keeps the restored mode.
+            if getattr(self.spec, "ext_sl", None):
+                self.write(self.spec.ext_sl.ext_sram + 0x13, PERSIST_MAGIC)
             self.write(paired, int(n.key_enabled))
             self.write(replay, int(n.anti_replay and n.build_caps["radio"]["ar_selectable"]))
         if not replay or self.device == "it32r":

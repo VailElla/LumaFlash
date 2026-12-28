@@ -140,6 +140,81 @@ class PanelInput(unittest.TestCase):
             op("tap", 251, 48)
             self.assertFalse(p.node.mode_link)
 
+    def action(self, name, action, **params):
+        return self.desk.exchange(
+            dict(
+                op="action",
+                node=name,
+                generation=self.desk.serial[name],
+                action=action,
+                params=params,
+            )
+        )
+
+    def check_readback(self, d, rx, expected):
+        self.assertEqual((rx["channel"], rx["rf_id"], rx["group"]), (18, 5, "A"))
+        self.assertEqual((rx["wireless_mode"], rx["tx_count"]), ("RX", 0))
+        self.assertNotIn("set_mode_link", rx["actions"])
+        self.assertEqual(
+            (rx["key_enabled"], rx["anti_replay_active"]), (expected > 0, expected == 2)
+        )
+        # The P2400 display atlas is on an external controller. Never assert a
+        # simulated bitmap for it. All other models must return a native screen.
+        if d == "p2400":
+            self.assertEqual(rx["displayExecution"], "unavailable")
+            return
+        self.assertEqual(rx["displayExecution"], "firmware", rx.get("reason"))
+        p = self.desk.sim._get_node("rx0")._display
+        self.assertTrue(p.frame)
+        if d in catalog.AVR | catalog.G1_RELAY | {"ad600", "ad600m"}:
+            value = p.ram[p.spec["flag_addr"]]
+        elif d in catalog.RELAY:
+            value = p.read(p.spec.flag_addr)
+        elif d in catalog.V100 | catalog.V480 | catalog.IT30 | catalog.X5:
+            paired, replay = p.get_key()
+            value = int(paired) + int(paired and replay)
+        elif d == "luxmaster":
+            paired = p.read(p.mod.SPEC.flag_addr)
+            value = paired + int(paired and p.read(p.ext.ext_sram + cm4_v100.AR_OFF_FLAG))
+        elif d == "ad200proii_mask":
+            value = p.read(p.mod.KEY_FLAG_ADDR)
+        elif d in catalog.PRO_II | {"ad600bmii"}:
+            s = p.mod.SPEC
+            value = p.read(s.settings_addr + s.mask_off)
+        elif d == "ad100proii":
+            value = p.read(p.mod.STATE_BYTE)
+        elif d in {"ad100", "ad200"}:
+            value = p.byte(p.mod.KEY_FLAG_ADDR)
+        else:
+            value = p.read(p.key_addr)
+        self.assertEqual(value, expected)
+
+    def test_receiver_readback_reboot_and_independent_shutter(self):
+        self.attach("tx0", "x3s")
+        self.action("tx0", "set_mode_link", enabled=True)
+        for d in sorted(catalog.RX | catalog.MANUAL):
+            with self.subTest(model=d):
+                data = dict(
+                    model=d,
+                    firmware="paired",
+                    ar=True,
+                    channel=18,
+                    radioId=5,
+                    group="A",
+                    localPower="1/8",
+                )
+                rx = self.desk.exchange(dict(op="attach", node="rx0", config=data))["node"]
+                self.check_readback(d, rx, 2)
+                for target, title in enumerate(("OFF", "KEY", "AR")):
+                    report = self.action("tx0", "set_pairing_mode", mode=title)
+                    self.assertEqual(report["result"]["flashes"]["rx0"], 0)
+                    self.check_readback(d, report["nodes"]["rx0"], target)
+                    reboot = self.action("rx0", "reboot_node")
+                    self.assertFalse(reboot["frames"])
+                    self.check_readback(d, reboot["node"], target)
+                    shot = self.action("tx0", "shutter_fire")
+                    self.assertEqual(shot["result"]["flashes"]["rx0"], 1)
+
     def test_registered_inputs(self):
         for d in sorted(catalog.TX):
             with self.subTest(model=d):

@@ -353,6 +353,7 @@ class X1R(ButtonPanel):
         s = self.spec
         self.fb = R + {"x1rc": 0x191, "x1rn": 0x1AD, "x1rs": 0x194}[self.device]
         self.cursor = s.x1r_gr_addr
+        self.key_addr = s.flag_addr
         self.render = s.x1r_gr_draw_start - 0x1E
         self.left, self.right = s.x1r_gr_dec_wrap - 0x4C, s.x1r_gr_inc_wrap - 0x46
         for pc in (s.write_reg, s.strobe, s.delay_us):
@@ -368,6 +369,7 @@ class X1R(ButtonPanel):
                              "channel": self.read(s.id_addr - 1) + 1})
 
     def synchronize(self, fields):
+        super().synchronize(fields)
         self.write(self.spec.x1r_gr_addr, protocol.GROUP_NAMES.index(self.node.group))
         self.write(self.spec.id_addr - 1, [self.node.channel - 1, self.node.rf_id])
 
