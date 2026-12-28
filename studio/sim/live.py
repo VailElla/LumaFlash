@@ -11,6 +11,7 @@ from pathlib import Path
 
 import antireplay
 import common
+import feature_catalog as catalog
 
 from . import modeling, protocol, shooting
 from .panels import DISPLAY_LIMITS, ScreenUnavailable
@@ -234,6 +235,12 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        if name.startswith("rx") and n.device_id in catalog.LAMPS and n.firmware_mode == "patched":
+            # This is the simulated head's local M range, not the controller range.
+            # Keep only the ordinary whole stops; the panel still reports a fine setting.
+            low, high = n.local_bounds()
+            out["localPowerChoices"] = [label for denom in protocol.POWER_DENOMS_ALL
+                                       if low <= protocol.parse_power(label := f"1/{denom}") <= high]
         # The direct endpoint's color check is role-dependent. Unlike the
         # catalog's modeling_cct, this does not describe the TX preview menu.
         out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()

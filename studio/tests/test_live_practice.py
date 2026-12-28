@@ -283,6 +283,40 @@ class Boundary(unittest.TestCase):
                         key = "head_preview" if entry == "head" else "preview"
                         self.assertEqual(preview["result"][key]["value"], valid)
 
+    def test_enhanced_starting_power_choices_follow_the_receiver(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, node, original, expected_low in (
+                ("ad200proii_mask", "rx1", False, "1/1024"),
+                ("ad100proii", "rx1", False, "1/1024"),
+                ("ad100proii", "rx1", True, None),
+                ("x1rs", "rx1", False, None),
+                ("x2ts", "tx1", False, None),
+            ):
+                with self.subTest(model=model, original=original):
+                    row = desk.exchange(dict(op="attach", node=node, config=config(model, original=original)))["node"]
+                    if expected_low is None:
+                        self.assertNotIn("localPowerChoices", row)
+                        continue
+                    self.assertEqual(row["localPowerChoices"][0], expected_low)
+                    self.assertEqual(row["localPowerChoices"][-1], "1/1")
+                    self.assertNotIn("1.1/1", row["localPowerChoices"])
+                    for setting in row["localPowerChoices"]:
+                        reply = desk.exchange(dict(op="configure", node=node, generation=row["generation"],
+                                                   params={"power": setting}))
+                        self.assertEqual(reply["node"]["power"], setting)
+
+            # Recompute the choices from a smaller virtual build limit, rather than from its name.
+            desk.exchange(dict(op="attach", node="rx1", config=config("ad100proii")))
+            desk.sim._get_node("rx1").configure({"options": {"min_power": "256"}})
+            choices = desk.describe("rx1")["localPowerChoices"]
+            self.assertEqual(choices[0], "1/256")
+            self.assertNotIn("1/512", choices)
+            self.assertNotIn("1/1024", choices)
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)
@@ -715,6 +749,16 @@ class LiveImages(unittest.TestCase):
         self.assertEqual(shot["result"]["flashes"],{"tx0":0,"rx0":1,"rx1":0})
         for secret in (first,second):
             self.assertNotIn(secret,json.dumps([tx,good,other,shot]))
+
+    def test_enhanced_receiver_starting_power_matches_native_readout(self):
+        head = self.attach("rx0", "ad200proii_mask")
+        self.assertEqual((head["execution"], head["displayExecution"]), ("firmware", "firmware"))
+        self.assertEqual(head["localPowerChoices"][0], "1/1024")
+        changed = self.run_op("rx0", "configure", params={"power": "1/1024"})["node"]
+        self.assertEqual(changed["power"], "1/1024")
+        self.assertNotEqual(changed["pixelHash"], head["pixelHash"])
+        fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
+        self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
 
     def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
         for stock in (False, True):
