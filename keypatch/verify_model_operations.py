@@ -17,7 +17,9 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import devices
 import feature_catalog as catalog
+import feature_config
 import verify_direct_ev as ev
+import verify_x3pro_panel as x3p
 import verify_hss as hss
 from exposure import choose_measurement
 from families import proii_rx
@@ -166,20 +168,129 @@ class Operations(unittest.TestCase):
                     try:
                         self.studio.node_action("master", "toggle_key", {"enabled": True})
                         node = self.studio._get_node("master")
+                        # Independent KEY has one addressed setup transmission.
+                        # A second ordinary copy would also update unpaired lights.
                         for group in range(16):
                             frame = bytes([0xA9, group, 0xBC, 30])
                             packets = node.build_tx_burst(frame, kind="prop")
                             hidden = did in catalog.X3 and group in (0, 4, 5, 6, 7, 8, 9)
                             expected_frame = frame[:3] + b"\xff" if hidden else frame
-                            self.assertEqual([p["payload"] for p in packets], [expected_frame] * 2, group)
+                            self.assertEqual([p["payload"] for p in packets], [expected_frame], group)
                         for requested, actual in ((30, 30), (100, min(100, floor)), (130, floor),
                                                   (254, 254 if boost else 0), (255, 255)):
                             frame = bytes([0xA9, 10, 188, requested])
                             packets = node.build_tx_burst(frame, kind="prop")
-                            self.assertEqual([p["sync"] for p in packets], [KEY ^ IDENT, 50024 // (IDENT + 1)])
-                            self.assertEqual([p["payload"] for p in packets], [frame[:3] + bytes([actual])] * 2)
+                            self.assertEqual([p["sync"] for p in packets], [KEY ^ IDENT])
+                            self.assertEqual([p["payload"] for p in packets], [frame[:3] + bytes([actual])])
                     finally:
                         self.studio.remove_node("master")
+
+    def test_x3_ordinary_fifo_power_ladder(self):
+        # Default ordinary mode, no pairing or protected-path configuration.
+        # The controller must honor its own lower bound independently of the
+        # group's address, while leaving the OFF sentinel distinct from full.
+        floors = (("stock", 90), ("512", 90), ("1024", 100),
+                  ("2048", 110), ("4096", 120), ("8192", 130))
+        for did in sorted(X3):
+            for minimum, floor in floors:
+                for boost in ("off", "1.1", "1.3"):
+                    with self.subTest(target=did, minimum=minimum, boost=boost):
+                        pick = feature_config.power_axis(devices.load(did).DEVICE, "min_power", minimum)
+                        self.assertEqual(pick["actual"], "512" if minimum == "stock" else minimum)
+                        self.assertTrue(pick["patch"])
+                        settings = {**pick["patch"], "overdrive_level": boost}
+                        info = self.native(dict(controller(did), options=settings))
+                        node = self.studio._get_node("master")
+                        try:
+                            values = dict.fromkeys((0, 1, floor - 1, floor, floor + 1,
+                                                    129, 130, 131, 253, 254, 255))
+                            for group in (3, 4, 10, 15):
+                                for code in values:
+                                    if group == 4 and did in catalog.X3:
+                                        applied = 255
+                                    elif code <= 130:
+                                        applied = min(code, floor)
+                                    elif code == 254:
+                                        applied = 254 if boost != "off" else 0
+                                    else:
+                                        applied = 255
+                                    payload = bytes((0xA9, group, 0xBC, code))
+                                    output = node.build_tx_burst(payload, kind="prop")
+                                    self.assertEqual(
+                                        [(p["payload"], p["sync"]) for p in output],
+                                        [(bytes((0xA9, group, 0xBC, applied)), info["sync_word"])],
+                                        (group, code),
+                                    )
+                        finally:
+                            self.studio.remove_node("master")
+
+    def test_x3pro_ordinary_all_step_preserves_relative_levels(self):
+        modes = ((True, 130, "1/8192", 254, "1.1/1"), (False, 90, "1/512", 0, "1/1"))
+        for did in sorted(catalog.X3_PRO):
+            for extended, low, low_power, high, high_power in modes:
+                settings = {"min_power": "8192" if extended else "stock",
+                            "overdrive_level": "1.1" if extended else "off"}
+                image = x3p.build(did, **settings)
+                for direction, edge, edge_power in ((1, high, high_power), (-1, low, low_power)):
+                    for flags in (0xC0, 0x80, 0x40):
+                        with self.subTest(target=did, extended=extended, direction=direction, flags=flags):
+                            blocked = flags == 0xC0
+                            native = hss._Transmitter(did, image)
+                            x3p.set_limits(native, extended, extended)
+                            x3p.group(native, 0, 40)
+                            x3p.group(native, 1, edge, flags)
+                            x3p.call(native, x3p.ENTRIES["panel_all"], direction)
+                            expected = 40 if blocked else 40 - direction
+                            self.assertEqual(hss._byte(native.u, native.native.g_groups + 1), expected)
+                            self.assertEqual(hss._byte(native.u, native.native.g_groups + 11), edge)
+
+                            mode = "M" if flags & 0x40 else "OFF"
+                            spec = dict(controller(did), options=settings,
+                                        selected_groups=["A", "B"] if flags & 0x80 else ["A"],
+                                        groups_state={"A": {"mode": "M", "power": "1/16"},
+                                                      "B": {"mode": mode, "power": edge_power}})
+                            self.native(spec)
+                            try:
+                                result = self.studio.node_action("master", "all_power_step", {"step": direction})
+                                state = result["node"]["groups_state"]
+                                self.assertEqual(state["A"]["power_tenths"], 90 - expected)
+                                self.assertEqual(state["B"]["mode"], mode)
+                                self.assertEqual(state["B"]["power"], edge_power)
+                                self.assertEqual(len(result["frames"]), 0 if blocked else 1)
+                                self.assertEqual(result["action_result"]["updated_groups"], [] if blocked else ["A"])
+                            finally:
+                                self.studio.remove_node("master")
+
+    def test_blocked_ordinary_all_step_keeps_pending_exposure(self):
+        spec = dict(controller("x3pros"), groups_state={
+            "A": {"mode": "TTL"},
+            "B": {"mode": "M", "power": "1.1/1"},
+        })
+        self.native(spec)
+        act = self.studio.node_action
+        try:
+            start = act("master", "begin_exposure", {"now_ms": 50})["node"]
+            seq = start["pending_shot"]
+            self.assertIsNotNone(seq)
+            blocked = act("master", "all_power_step", {"step": 1, "now_ms": 51})
+            self.assertEqual(blocked["frames"], [])
+            self.assertEqual(blocked["action_result"]["updated_groups"], [])
+            for field in ("groups_state", "pending_shot", "exposure_phase", "tx_count"):
+                self.assertEqual(blocked["node"][field], start[field], field)
+            cancel = act("master", "cancel_exposure", {"sequence": seq, "now_ms": 52})
+            self.assertTrue(cancel["action_result"]["cancelled"])
+
+            second = act("master", "begin_exposure", {"now_ms": 53})["node"]
+            seq = second["pending_shot"]
+            self.assertIsNotNone(seq)
+            changed = act("master", "all_power_step", {"step": -1, "now_ms": 54})
+            self.assertEqual(changed["action_result"]["updated_groups"], ["A", "B"])
+            self.assertEqual(changed["node"]["groups_state"]["B"]["power"], "1/1")
+            self.assertIsNone(changed["node"]["pending_shot"])
+            stale = act("master", "cancel_exposure", {"sequence": seq, "now_ms": 55})
+            self.assertFalse(stale["action_result"]["cancelled"])
+        finally:
+            self.studio.remove_node("master")
 
     def ad200_gate(self, image, packets, group, high, standard, silent):
         edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
