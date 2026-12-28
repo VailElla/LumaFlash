@@ -220,27 +220,51 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "29c1a37679e6fbfac2abb111431efa3503e4f085c801b81a2a049460d3b5f6cf",
-        "22c0664d7d25b6df15b4b4482b1eef55b6ec03183c658dd05b39af2bb5838833",
+        "be51c1e25b94044cdd943a93abf812e22e612da7a5fbad018b4e89f54c69d540",
+        "28895897b1fa27314660f87a39db7251f81d92b20db1d8da981fda6d65f016e1",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "586b87e4c28f4a7660be48b1234e46cd5b8be94582854068ef1e8d1c747b8af8",
-        "7bdddf89c7c6da24fe32461db6fba129cb15275b11b5a645659a99a55ef5e9d5",
+        "67398a3e324cc63536f9b37c7bdce3573d5ca384b48879af484329f1bdbef119",
+        "56e983254ed0234a19a9ec8ca0f9d5a54b11710b0639d31ea93869d210eef956",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "82c0846e95d5b6c8661fa4add6b487ea36fda634e950cb743b16668e569cea77",
-        "bbdd1257d2ce9be3fbbc029195f36c37b9a5343fae90bef693b505e16c6c4bb8",
+        "e441778224b8f3fd8c8ab4f52d31e8415a283593c6c0a05fde0b191ed389bb47",
+        "c990e9d93c3ef734f3c1e32e280a92bb66d38ac5bad670d3c5c578dcdb689c11",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "6ba7c6dc6dec7e2f981eebf698662a016e3964eb27ed428b327e86e919b4d00a",
-        "05157d7d88ec39298d68d5453610ec91fa3a047e74fce1953df1b4486e366d39",
+        "0158125d2a5ede0dec9dbb448afb31fd067dd524af23b704e1efde5299e37c25",
+        "1f7f70d3a8505b1bd9a7623420d313f74b03f20305746063efef1d94451150fa",
     ),
 }
 
+
+# Historical, already accepted exact images remain recognizable by their
+# whole-file digest. These records are never consulted when building.
+_N_HISTORICAL_OUTPUTS = {
+    # Shorter V1.14 input: standard/linked, then TTL/TTL linked.
+    "29c1a37679e6fbfac2abb111431efa3503e4f085c801b81a2a049460d3b5f6cf": (False, False),
+    "22c0664d7d25b6df15b4b4482b1eef55b6ec03183c658dd05b39af2bb5838833": (False, True),
+    "82c0846e95d5b6c8661fa4add6b487ea36fda634e950cb743b16668e569cea77": (True, False),
+    "bbdd1257d2ce9be3fbbc029195f36c37b9a5343fae90bef693b505e16c6c4bb8": (True, True),
+    # Larger V1.14 input: standard/linked, then TTL/TTL linked.
+    "586b87e4c28f4a7660be48b1234e46cd5b8be94582854068ef1e8d1c747b8af8": (False, False),
+    "7bdddf89c7c6da24fe32461db6fba129cb15275b11b5a645659a99a55ef5e9d5": (False, True),
+    "6ba7c6dc6dec7e2f981eebf698662a016e3964eb27ed428b327e86e919b4d00a": (True, False),
+    "05157d7d88ec39298d68d5453610ec91fa3a047e74fce1953df1b4486e366d39": (True, True),
+}
+
+
+def _n_saved_output(digest):
+    for ttl, outputs in ((False, _N_OUTPUTS), (True, _N_TTL_OUTPUTS)):
+        for standard, linked in outputs.values():
+            if digest in (standard, linked):
+                return ttl, digest == linked, False
+    saved = _N_HISTORICAL_OUTPUTS.get(digest)
+    return (*saved, True) if saved is not None else None
 
 def _n_label(ttl):
     return " · 双芯片 TTL 试用（含热靴改动）" if ttl else " · 保留原热靴"
@@ -318,11 +342,10 @@ def _existing(row, source, filename):
     label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"])
     if label:
         return fw, label
-    if row["id"] == "x3pron":
-        for ttl, outputs in ((False, _N_OUTPUTS), (True, _N_TTL_OUTPUTS)):
-            for standard, linked in outputs.values():
-                if digest in (standard, linked):
-                    return fw, _LABELS["panel" if digest == linked else "local"] + _n_label(ttl)
+    if row["id"] == "x3pron" and (saved := _n_saved_output(digest)) is not None:
+        ttl, panel, historical = saved
+        label = _LABELS["panel" if panel else "local"] + _n_label(ttl)
+        return fw, label + (" · 历史构建" if historical else "")
     # A verified download can be newer than the embedded release. Check its
     # exact target + digest receipt before consulting that unrelated bundle.
     record = _receipt(row, digest)
@@ -514,8 +537,7 @@ def practice_profile(body, selections=None):
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"] or (row["id"] == "x3pron" and fw.sha256 == _N_CURRENT)
     result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
     # A local receipt is sufficient for identification, never for emulation.
-    trusted = original or (row["id"] == "x3pron" and any(
-        fw.sha256 in pair for outputs in (_N_OUTPUTS, _N_TTL_OUTPUTS) for pair in outputs.values()))
+    trusted = original or (row["id"] == "x3pron" and _n_saved_output(fw.sha256) is not None)
     release = None
     if not trusted and row["id"] in bundled_targets():
         manifest = _bundle(pack_path())[1]
