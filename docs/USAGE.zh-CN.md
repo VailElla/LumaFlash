@@ -1,6 +1,6 @@
 # 刷写固件和模拟引闪
 
-[桌面刷写器 2026.12.28.3](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Windows-x64.exe) · [Android 2026.12.28.3](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk)
+[桌面刷写器 2026.12.28.4](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [macOS（Apple 芯片）](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) · [Windows 64 位](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe) · [Android 2026.12.28.4](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk)
 
 下载后先核对发布页上的校验值。macOS 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。安卓请选择发布页中的签名安装包。若系统拦截安装，请先核对来源和设备管理规定。更新包仅含改动，不能当作应用安装。
 
@@ -14,7 +14,7 @@ macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无�
 
 ## 先试试模拟引闪
 
-桌面版 2026.12.28.3 打开 **模拟引闪** 即可使用多设备工作室。当前源码支持随附 26.12.28.1 版固件更新包。已安装版本以应用内显示为准。Android 的模拟引闪使用示意图。
+桌面版 2026.12.28.4 打开 **模拟引闪** 即可使用多设备工作室。当前源码支持随附 26.12.28.1 版固件更新包。已安装版本以应用内显示为准。Android 的模拟引闪使用示意图。
 
 1. 点 **模拟试闪**。示例影棚中 A 组 AD200 Pro II 应显示 1/16，B 组 AD100 Pro 应显示 1/32。把 B 组关闭，再试一次。
 2. 点 **添加灯或接收器**，展开任意设备即可换型号、模拟固件、频道、无线 ID 和接收组。可重复选择同款，最多 32 台接收设备和 8 个机位。把其中一台改到频道 2，观察哪些灯仍然响应。
@@ -41,7 +41,7 @@ macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无�
 
 带有 **离线固件库** 的安装包首次打开即可断网使用。桌面在选机后点 **使用离线固件** 下方的 **获取并校验**，Android 先设置配对 KEY，再点 **离线选择设备**。无需另备底包。可先在桌面点 **模拟刷写**，或在 Android 点 **模拟演练**。联网后在 **离线固件库** 检查并启用新版本，详见[增量更新与恢复](OFFLINE_LIBRARY.md)。
 
-桌面版 2026.12.28.3 先按 **机顶闪、独立闪光灯、引闪器、接收器** 筛选，再选型号和卡口、板型。可以搜索 `X2T S Z01`、`iT30 Pro S` 等组合。点 **返回型号列表** 会保留筛选条件。
+桌面版 2026.12.28.4 先按 **机顶闪、独立闪光灯、引闪器、接收器** 筛选，再选型号和卡口、板型。可以搜索 `X2T S Z01`、`iT30 Pro S` 等组合。点 **返回型号列表** 会保留筛选条件。
 
 没有内置固件库的版本仍可从 [完整固件目录](https://github.com/VailElla/LumaFlash/tree/firmware) 下载已构建的镜像。默认配对 KEY 为 `D798`，自定义 KEY 只在本机处理。真机写入仍需单独确认。
 

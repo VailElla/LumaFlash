@@ -1,6 +1,6 @@
 # 桌面刷写与手动选版
 
-[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [查看使用步骤](../docs/USAGE.zh-CN.md)
+[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [查看使用步骤](../docs/USAGE.zh-CN.md)
 
 日常使用请从 **刷写固件** 开始。核对型号、卡口和板型后点 **获取并校验**。带有[离线固件库](../docs/OFFLINE_LIBRARY.md)的版本可直接在本机使用完整镜像，默认配对 KEY 为 `D798`。未内置时会联网下载。也可选择本机制作、随附更新包或已有文件。先模拟刷写，核对实物后点 **检查设备连接**。详见[操作指南](../docs/USAGE.zh-CN.md)。
 
