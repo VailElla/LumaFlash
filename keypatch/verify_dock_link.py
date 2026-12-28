@@ -125,6 +125,22 @@ class DockLink(unittest.TestCase):
                     seen.add(idx+offset)
             self.assertEqual(seen, set(range(1, 104)))
 
+    def test_it32r_header_uses_the_running_radio(self):
+        touch = Touch("it32r", False, 0)
+        touch.tap(32, 12)
+        tx = Host("it32r", 0, touch)
+        u = touch.u
+        touch.tap(223, 17)  # save an AR preference with KEY still off
+        self.assertEqual(get(u, cm.EXT_RAM_OPT_HIDE), 1)
+        self.assertEqual(get(u, cm.EXT_RAM_KEY_MODE), 0)
+        self.assertIn(b"AR-", touch.screen())
+        self.assertFalse(get(u, STATE + 1) or tx.wire)
+        for status, alarm, caption in ((2, 0, b"AR0"), (2, 1, b"ATK"),
+                                       (1, 1, b"AR-"), (0, 1, b"AR-")):
+            put(u, cm.EXT_RAM_KEY_MODE, status)
+            put(u, cm.EXT_RAM_ATK_ALARM, alarm)
+            self.assertIn(caption, touch.screen())
+
     def test_body_touch_and_air(self):
         for d in mode_host.ENTRIES:
             for target in range(3):

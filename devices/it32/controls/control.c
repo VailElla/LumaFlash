@@ -144,7 +144,7 @@ void it_header(void *ctx) {
 #if R_MODEL
     if (AR_BUILD) {
         char ar[]="AR-";
-        if (AR_PREF) ar[2]='0'+(AR_SLOT&3);
+        if (AR_ACTIVE) ar[2]='0'+(AR_SLOT&3);
         label(ctx,143,201,low()?"LOW+":"LOW-",FOCUS==5?0xfea0:low()?0x57d0:0xce59);
         label(ctx,204,254,AR_ACTIVE&&AR_ALERT?"ATK":ar,FOCUS==8?0xfea0:AR_ACTIVE?0x57d0:0xce59);
         label(ctx,257,318,boost()?"OD+":"OD-",FOCUS==6?0xfea0:boost()?0x57d0:0xce59);
