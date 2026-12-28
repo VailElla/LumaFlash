@@ -157,7 +157,19 @@ def apply(row: dict, data: bytes, base: bytes) -> bytes:
     patch = verify_patch(row, data)
     if len(base) != patch["base_size"] or sha(base) != patch["base_sha256"]:
         raise ValueError("所选输入的长度或 SHA-256 不符，请核对文件版本")
-    size = row["size"]
+    return _apply_runs(data, base, row["size"], row["sha256"])
+
+
+def upgrade_image(data: bytes, base: bytes, size: int, digest: str) -> bytes:
+    """A signed library delta uses an already verified public image as its base."""
+    if (not HEADER.size < len(data) < size or
+            HEADER.unpack_from(data) != (b"LFP1", len(base), size,
+                                          hashlib.sha256(base).digest(), bytes.fromhex(digest))):
+        raise ValueError("增量包与当前离线固件或目标版本不符。")
+    return _apply_runs(data, base, size, digest)
+
+
+def _apply_runs(data: bytes, base: bytes, size: int, digest: str) -> bytes:
     if not 1 <= size <= LIMIT:
         raise ValueError("输出长度无效")
     result = bytearray(base[:size].ljust(size, b"\xff"))
@@ -176,6 +188,6 @@ def apply(row: dict, data: bytes, base: bytes) -> bytes:
         pos += length
         previous = end
         count += 1
-    if not count or sha(result) != row["sha256"]:
+    if not count or sha(result) != digest:
         raise ValueError("合成固件 SHA-256 不符")
     return bytes(result)

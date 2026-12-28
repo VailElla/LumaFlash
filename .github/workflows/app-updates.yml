@@ -3,6 +3,11 @@ name: Application updates
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_asset:
+        description: Keep the tested Windows executable for the reviewed application release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -35,10 +41,38 @@ jobs:
           java-version: '17'
       - run: python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
       - run: node --check studio/static/app_updates.js
+      - run: node --check studio/static/library_updates.js
       - run: python -m unittest discover -s tests -p test_app_updates.py -v
-      - run: python scripts/build_flasher_exe.py
+      - run: python -m unittest discover -s tests -p test_library_updates.py -v
+      - run: python scripts/package_firmware_library.py prepare --download
+      - name: Replay the signed incremental update and release all Windows file handles
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = 'LumaFlash-Firmware-26.12.28.zip'
+          $base = Join-Path $env:RUNNER_TEMP $name
+          gh release download fw-26.12.28 --repo VailElla/LumaFlash --pattern $name --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -Algorithm SHA256 $base).Hash -ne '7bd89db9628e918fee99dfcd27778a07a64c7ad2e0c281e570f10d6c89ad30ff') {
+            throw 'Unexpected base firmware package'
+          }
+          python tests/check_firmware_library.py $base (Join-Path $env:RUNNER_TEMP 'cross-client')
+      - run: python scripts/build_flasher_exe.py --offline-library
       - name: Verify a local fixture release and start the packaged app offline
         run: python tests/check_packaged_updates.py
+      - name: Retain only the verified Windows executable for local signing
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Windows-${{ github.sha }}
+          path: dist/LumaFlash.exe
+          if-no-files-found: error
+          retention-days: 1
 
   android:
     needs: scope
@@ -48,7 +82,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6.3.0
+        with:
+          python-version: '3.12'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -56,7 +94,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '8.7'
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+      - run: python -m pip install -r requirements.txt
+      - name: Stage the pinned complete release and a cross-client update signed with a disposable key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/package_firmware_library.py prepare --download
+          base=LumaFlash-Firmware-26.12.28.zip
+          gh release download fw-26.12.28 --repo VailElla/LumaFlash --pattern "$base" --dir "$RUNNER_TEMP"
+          echo "7bd89db9628e918fee99dfcd27778a07a64c7ad2e0c281e570f10d6c89ad30ff  $RUNNER_TEMP/$base" | sha256sum -c -
+          python tests/check_firmware_library.py "$RUNNER_TEMP/$base" "$RUNNER_TEMP/cross-client"
+      - run: gradle --no-daemon -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+        env:
+          LUMAFLASH_LIBRARY_TEST: ${{ runner.temp }}/cross-client
         working-directory: android_flasher
       - name: Prepare a temporary previous version and a signed release APK
         run: python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test"
@@ -90,7 +140,11 @@ jobs:
           for _ in {1..90}; do
             kill -0 "$emulator_pid"
             if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
-              python3 tests/check_android_updates.py install "$RUNNER_TEMP/update-test"
+              if ! python3 -u tests/check_android_updates.py install "$RUNNER_TEMP/update-test"; then
+                adb -s emulator-5554 logcat -d -t 1200 AndroidRuntime:E ActivityTaskManager:W '*:S' | tail -100
+                adb -s emulator-5554 shell dumpsys activity activities | grep -E 'Resumed|mFocusedApp|lumaflash' | head -25
+                exit 1
+              fi
               exit 0
             fi
             sleep 2

@@ -8,6 +8,14 @@
 
 ## 1. 设备
 
+### 离线固件库
+
+`GET /api/library` 返回 `enabled`，已启用时另含当前固件版本 `current`、镜像数 `images`、候选版本 `version`、传输字节数 `size`、重试等待秒数 `retrySeconds` 和状态 `state`。状态为 `idle`、`checking`、`downloading`、`verifying`、`ready`、`current`、`upgrade` 或 `failed`。源码快照可从本机通过 `GET /api/library/source` 下载为 ZIP。
+
+`POST /api/library/check` 在后台检查并验证增量包。`POST /api/library/activate` 复核已下载版本后在设备空闲时切换。两者均需回环地址、当前本机 Origin 和请求头 `X-LumaFlash-App: update`。设备忙或指针变化返回 409。已有选择令牌绑定原来准备的字节。
+
+`POST /api/guide/prepare` 的 `mode=full` 优先使用内置或已启用的完整固件库。参数 `id`、`panel` 和 `pairingKey` 分别指定硬件、联动版和四位十六进制配对值。自定义值只留在本机，准备操作不触发设备连接。
+
 ### `GET /api/health`
 
 ```json

@@ -6,6 +6,12 @@
 
 Packaged clients with the update control can fetch authenticated `apps-` releases. The [application update guide](APP_UPDATES.md) covers first installation, hot Studio refreshes, native upgrades, Android consent, offline recovery and signing the release manifest.
 
+## Installed firmware library
+
+Builds with **离线固件库** include all 125 standard images, the five X3 Pro linked editions and a source snapshot of the firmware project. Select an exact hardware revision, optionally set a four-digit hexadecimal pairing KEY and rehearse without a first download or device input. Both X3 Pro N editions change the shoe controller. The older change pack still requires a matching input.
+
+The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign a separate `library-` release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
+
 ## Download complete firmware
 
 Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.

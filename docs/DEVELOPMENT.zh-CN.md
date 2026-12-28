@@ -47,9 +47,12 @@ python scripts/firmware_release.py verify local-01
 ```sh
 python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
 python -m unittest discover -s tests -p test_app_updates.py -v
+python -m unittest discover -s tests -p test_library_updates.py -v
 python scripts/build_flasher_exe.py
 python tests/check_packaged_updates.py
 ```
+
+以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的 `fw-` 标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Application updates 并选中 `windows_asset` 时，才会保留通过检查的 Windows 程序一天，供本地签名。
 
 ## Windows 多设备模拟验收
 

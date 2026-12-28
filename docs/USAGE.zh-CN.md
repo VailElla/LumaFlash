@@ -39,9 +39,11 @@ macOS 从“应用程序”打开 LumaFlash，会直接显示独立窗口，无�
 
 ## 准备固件
 
+带有 **离线固件库** 的安装包首次打开即可断网使用。桌面在选机后点 **使用离线固件** 下方的 **获取并校验**，Android 先设置配对 KEY，再点 **离线选择设备**。无需另备底包。可先在桌面点 **模拟刷写**，或在 Android 点 **模拟演练**。联网后在 **离线固件库** 检查并启用新版本，详见[增量更新与恢复](OFFLINE_LIBRARY.md)。
+
 桌面版 2026.12.28.4 先按 **机顶闪、独立闪光灯、引闪器、接收器** 筛选，再选型号和卡口、板型。可以搜索 `X2T S Z01`、`iT30 Pro S` 等组合。点 **返回型号列表** 会保留筛选条件。
 
-桌面版点 **一键准备固件**，Android 点 **联网选择设备**，均可从 [完整固件目录](https://github.com/VailElla/LumaFlash/tree/firmware) 直接获取已构建的镜像。默认配对 KEY 为 `D798`，自定义 KEY 只在本机处理。校验通过后可先点 **模拟刷写**。真机写入仍需单独确认。
+没有内置固件库的版本仍可从 [完整固件目录](https://github.com/VailElla/LumaFlash/tree/firmware) 下载已构建的镜像。默认配对 KEY 为 `D798`，自定义 KEY 只在本机处理。真机写入仍需单独确认。
 
 桌面旧版 2026.12.28.1 的一键准备使用随附差分包，先检查本机缓存和登记路径，再下载所需输入。下列三款只下载所选设备对应的单个文件，无需登录 OneDrive。程序会核对文件大小与完整 SHA-256，再将底包缓存到本机。再次制作同一版本可离线使用。公开分享不代表制造商授权或认可。请只使用有权使用的文件。若网络中断、分享失效或内容不符，程序会停止并提示重试或手动选择。切勿用同名的其他板型代替。
 
@@ -89,4 +91,4 @@ python -m pip install -r requirements.txt
 python studio/server.py --host 127.0.0.1 --port 18780
 ```
 
-打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。若要随附离线内容，将[已发布的更新包](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.1/LumaFlash-26.12.28.1.zip)原样放在项目根目录下的 `changes/LumaFlash-26.12.28.1.zip`。桌面和 Android 打包时会核对整包摘要。不要将自备设备文件或完整镜像放入此目录。
+打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。按[离线库构建步骤](OFFLINE_LIBRARY.md#构建离线应用)准备固定版本的公开成品、源码和[兼容差分包](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.1/LumaFlash-26.12.28.1.zip)。不要将自备设备文件或外部基线放入 `changes/`。

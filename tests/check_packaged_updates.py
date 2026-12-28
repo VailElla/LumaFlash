@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,7 +21,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat,
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from flasher import app_release, app_updates
+from flasher import app_release, app_updates, firmware_library
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
 
@@ -35,6 +36,52 @@ def fixture_key(folder):
     _, cert, _ = pkcs12.load_key_and_certificates(store.read_bytes(), password.encode())
     spki = cert.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
     return store, password, hashlib.sha256(spki).hexdigest()
+
+
+def replay_library(port):
+    """Cold, offline selection and dry-run through the installed client's actual API."""
+    origin = f"http://127.0.0.1:{port}"
+
+    def request(path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(origin + path, data=data,
+                                     headers={"Content-Type": "application/json", "Origin": origin})
+        with urllib.request.urlopen(req, timeout=15) as response:
+            return json.load(response)
+
+    info = request("/api/library")
+    if not firmware_library.embedded_path().is_file():
+        assert not info["enabled"]
+        return
+    spec = firmware_library.pin()
+    assert info["current"] == spec["version"] and info["state"] == "idle"
+    with urllib.request.urlopen(origin + "/api/library/source", timeout=15) as response:
+        firmware_library.checked(response.read(), spec["sourceSha256"], spec["sourceSize"])
+    with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
+        rows = json.loads(archive.read("manifest.json"))["targets"]
+    assert {r["id"] for r in rows} == {r["id"] for r in request("/api/guide/models")["models"]}
+    count = 0
+    for row in rows:
+        for panel in (False, True) if "linked" in row else (False,):
+            entry = row["linked"] if panel else row
+            name = row["id"]
+            body = dict(id=name, mode="full", panel=panel)
+            normal = request("/api/guide/prepare", body)
+            assert normal["offline"] and normal["digest"] == entry["sha256"], name
+            prepared = request("/api/guide/prepare", dict(body, pairingKey="2867"))
+            assert prepared["offline"] and prepared["digest"] == entry["pairing_plan"]["test_sha256"], name
+            result = request("/api/guide/rehearse", dict(id=name, token=prepared["token"]))
+            assert result["simulated"]
+            for _ in range(100):
+                job = request("/api/flasher/status/" + result["job"])["job"]
+                if job["status"] == "done":
+                    break
+                assert job["status"] not in ("error", "cancelled"), (name, job["error"])
+                time.sleep(.02)
+            assert job["status"] == "done" and job["result"]["dry_run"], name
+            count += 1
+    assert count == info["images"] == 130
+    print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
 def smoke(app, home):
@@ -52,6 +99,7 @@ def smoke(app, home):
 
     try:
         with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home),
+                        LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY="http://127.0.0.1:1",
                         GODOX_DATA_DIR=str(home / "data")), patch.object(subprocess, "Popen", record):
             assert app.boot(["--no-open", "--port", str(port)])
         assert len(children) == 1
@@ -73,6 +121,7 @@ def smoke(app, home):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
                 assert response.read() == (ROOT / "studio/static" / resource).read_bytes(), resource
         print("Validated headless handoff and packaged UI:", status)
+        replay_library(port)
     finally:
         for proc in children:
             if proc.poll() is None:

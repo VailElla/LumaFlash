@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import groovy.json.JsonSlurper
 
 plugins {
     id("com.android.application")
@@ -13,8 +14,8 @@ android {
         applicationId = "io.github.vailella.lumaflash.flasher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "2026.12.28.4"
+        versionCode = 7
+        versionName = "2026.12.28.5"
     }
 
     buildFeatures {
@@ -40,8 +41,33 @@ android {
     }
 }
 
-// Only a byte-for-byte copy of the published change package may ship offline.
-// A verified device input or an archive of complete images must never be added.
+// Only explicit, pinned release files may ship. Never add the changes directory.
+val libraryPin = rootProject.file("../studio/firmware_library.json")
+val librarySpec = JsonSlurper().parse(libraryPin) as Map<*, *>
+val libraryVersion = librarySpec["version"] as String
+val fullPack = rootProject.file("../changes/LumaFlash-Firmware-$libraryVersion.zip")
+val sourcePack = rootProject.file("../changes/LumaFlash-Sources-$libraryVersion.zip")
+if (fullPack.isFile || providers.gradleProperty("offlineLibrary").isPresent) {
+    val stageLibrary by tasks.registering(Sync::class) {
+        inputs.files(libraryPin, fullPack, sourcePack)
+        from(libraryPin, fullPack, sourcePack)
+        into(layout.buildDirectory.dir("verified-library"))
+        doFirst {
+            for ((file, size, hash) in listOf(
+                Triple(fullPack, "size", "sha256"), Triple(sourcePack, "sourceSize", "sourceSha256")
+            )) {
+                check(file.isFile && file.length() in 1..(32 * 1024 * 1024L) &&
+                    file.length() == (librarySpec[size] as Number).toLong())
+                val digest = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                    .joinToString("") { "%02x".format(it) }
+                check(digest == librarySpec[hash]) { "Unrecognized firmware library resource" }
+            }
+        }
+    }
+    android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("verified-library"))
+    tasks.named("preBuild") { dependsOn(stageLibrary) }
+}
+
 val changePack = rootProject.file("../changes/LumaFlash-26.12.28.1.zip")
 if (changePack.isFile) {
     val stageChanges by tasks.registering(Sync::class) {
@@ -67,6 +93,9 @@ tasks.withType<Test>().configureEach {
     inputs.file("src/main/res/xml/app_update_paths.xml")
     providers.environmentVariable("LUMAFLASH_TEST_ARCHIVE").orNull?.let { archive ->
         inputs.file(archive).withPathSensitivity(PathSensitivity.NONE)
+    }
+    providers.environmentVariable("LUMAFLASH_LIBRARY_TEST").orNull?.let { fixture ->
+        inputs.dir(fixture).withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
 

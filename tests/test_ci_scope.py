@@ -49,6 +49,18 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(scope.plan("push", "0" * 40), scope.FULL)
         self.assertEqual(scope.plan("pull_request", ""), scope.FULL)
 
+    def test_offline_library_inputs(self):
+        self.assertEqual(scope.classify("docs/OFFLINE_LIBRARY.md"), {"docs"})
+        for path in (
+            "flasher/firmware_library.py", "flasher/library_updates.py", "flasher/file_lock.py",
+            "flasher/engine.py", "flasher/local_patch.py", "studio/fw_official_feed.py",
+            "studio/firmware_library.json", "studio/static/library_updates.js",
+            "scripts/package_firmware_library.py", "tests/check_firmware_library.py",
+            "tests/test_library_updates.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("apps", scope.classify(path))
+
     def test_git_range(self):
         def git(*args):
             return subprocess.check_output(["git", *args], text=True).strip()
