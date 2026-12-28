@@ -11,7 +11,7 @@ from families.it32_direct import _SLOTS
 from verify_hss import _original
 from verify_panel_ui import _image
 from verify_shoot_x5 import F, R, _CHECKSUM, _Shoe, _run
-from verify_x5_center import Rail, packet
+from verify_x5_center import Rail, packet as center_packet
 from verify_x5_chain import Body, STATUS, get, put
 
 KEY = 0x5261
@@ -96,7 +96,7 @@ class DetachedRadio(unittest.TestCase):
             for i, sub in enumerate(load(d).SPEC.x5_subs):
                 with self.subTest(host=d, i=i):
                     for shift in range(4):
-                        payload = bytearray(packet(i, (45, 55, 65, 75), tag=0x61))
+                        payload = bytearray(center_packet(i, (45, 55, 65, 75), tag=0x61))
                         for j in range(5):
                             payload[13+2*j] = (j+shift) % 4
                         payload[-1] = (209 + sum(payload[:-1])) & 255

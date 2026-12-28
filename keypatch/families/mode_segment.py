@@ -115,7 +115,6 @@ def reference(panel):
 def place(panel, body, start, ops, last, value, key=None, report=None, *, undo=False, rom=None):
     did, p = panel.did, panel.p
     c = did.endswith("c")
-    first = 7 if p else len(panel.spec.cfn_max_table) + 3
     base = start - dial.size(did)
     tail = base - size(did)
     big, small, page, patch = layout(did, tail, rom)
