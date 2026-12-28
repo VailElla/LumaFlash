@@ -261,6 +261,37 @@ class Operations(unittest.TestCase):
                             finally:
                                 self.studio.remove_node("master")
 
+    def test_blocked_ordinary_all_step_keeps_pending_exposure(self):
+        spec = dict(controller("x3pros"), groups_state={
+            "A": {"mode": "TTL"},
+            "B": {"mode": "M", "power": "1.1/1"},
+        })
+        self.native(spec)
+        act = self.studio.node_action
+        try:
+            start = act("master", "begin_exposure", {"now_ms": 50})["node"]
+            seq = start["pending_shot"]
+            self.assertIsNotNone(seq)
+            blocked = act("master", "all_power_step", {"step": 1, "now_ms": 51})
+            self.assertEqual(blocked["frames"], [])
+            self.assertEqual(blocked["action_result"]["updated_groups"], [])
+            for field in ("groups_state", "pending_shot", "exposure_phase", "tx_count"):
+                self.assertEqual(blocked["node"][field], start[field], field)
+            cancel = act("master", "cancel_exposure", {"sequence": seq, "now_ms": 52})
+            self.assertTrue(cancel["action_result"]["cancelled"])
+
+            second = act("master", "begin_exposure", {"now_ms": 53})["node"]
+            seq = second["pending_shot"]
+            self.assertIsNotNone(seq)
+            changed = act("master", "all_power_step", {"step": -1, "now_ms": 54})
+            self.assertEqual(changed["action_result"]["updated_groups"], ["A", "B"])
+            self.assertEqual(changed["node"]["groups_state"]["B"]["power"], "1/1")
+            self.assertIsNone(changed["node"]["pending_shot"])
+            stale = act("master", "cancel_exposure", {"sequence": seq, "now_ms": 55})
+            self.assertFalse(stale["action_result"]["cancelled"])
+        finally:
+            self.studio.remove_node("master")
+
     def ad200_gate(self, image, packets, group, high, standard, silent):
         edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
         self.assertIn(packets[edge - 1], (b"\xa9P\xb4\x02", b"\xa9\x0a\xb4\x02"))

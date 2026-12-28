@@ -1496,6 +1496,7 @@ class BaseSimNode:
         self._check_radio_action(act, p)
         tx_burst: list[dict[str, Any]] = []
         result: dict[str, Any] = {"action": act}
+        all_step_blocked = False
 
         with self._lock:
             if self.standby and act != "power_cycle" and act not in self.supported_actions():
@@ -2043,7 +2044,8 @@ class BaseSimNode:
                 emitted_hex: list[str] = []
                 updated_groups: list[str] = []
                 groups = shooting.sync_groups(self)
-                if shooting.ordinary_all_step_blocked(self, groups, delta):
+                all_step_blocked = shooting.ordinary_all_step_blocked(self, groups, delta)
+                if all_step_blocked:
                     groups = ()
                 for gk in groups:
                     entry = self.groups_state[gk]
@@ -2229,7 +2231,8 @@ class BaseSimNode:
                     self.dock.reset()
                 elif not self.dock.ready(self):
                     self.dock.confirmed = None
-            if act in ("set_group_power","set_power","power_up","power_down","all_power_step","set_multi_params"):
+            if not all_step_blocked and act in ("set_group_power", "set_power", "power_up", "power_down",
+                                                "all_power_step", "set_multi_params"):
                 self.meter.cancel()
             self.last_event = {
                 "ts": round(time.time() * 1000),
