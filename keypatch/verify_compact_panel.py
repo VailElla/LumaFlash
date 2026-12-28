@@ -148,6 +148,39 @@ class CompactControls(unittest.TestCase):
                     self.assertEqual(dst.uc.mem_read(mode, 1)[0], 1)
                     self.assertEqual(dst.uc.mem_read(mode + 7, 1)[0], 0x17)
 
+    def test_optical_hide_preserves_native_tcm(self):
+        # Independently observed stock TCM switch and saved page offsets.
+        for did, tcm, index in (("v1mids", 0x200013B9, 78), ("v1midf", 0x20001369, 77)):
+            mod = load(did)
+            ext = mod.SPEC.ext_sl
+            raw = _original(did)
+            image = mod.apply(raw, 0xD798)[0]
+            _, labels = cm4_v100._patch_entries(
+                mod.SPEC, 0xD798, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
+            )
+            ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
+            for hook, hide, enabled in itertools.product(
+                ("apply_opt_hide", "update_badges"), (0, 1), (0, 1)
+            ):
+                with self.subTest(device=did, hook=hook, hide=hide, tcm=enabled):
+                    src = _Panel(did, image)
+                    pg = src.word(((unpack - 8) & ~3) + 4 * src.uc.mem_read(unpack - 12, 1)[0])
+                    src.set(ram + 3, cm4_v100.EXT_INIT_MAGIC)
+                    src.set(ram + 0x13, cm4_v100.PERSIST_MAGIC)
+                    src.set(ram + 0x11, hide)
+                    src.set(tcm, enabled)
+                    src.set(ext.opt_mode_ram, 2)
+                    src.call(labels[hook])
+                    expected = (enabled, 0 if hide else 2)
+                    self.assertEqual(tuple(src.uc.mem_read(a, 1)[0] for a in (tcm, ext.opt_mode_ram)), expected)
+                    src.call(pack - 10, pg)
+                    data = bytes(src.uc.mem_read(pg, 80))
+                    self.assertEqual((data[index], data[14]), expected)
+                    dst = _Panel(did, image)
+                    dst.uc.mem_write(pg, data)
+                    dst.call(unpack - 16)
+                    self.assertEqual(tuple(dst.uc.mem_read(a, 1)[0] for a in (tcm, ext.opt_mode_ram)), expected)
+
     def test_native_sites_and_display(self):
         for did in POLL:
             with self.subTest(device=did):

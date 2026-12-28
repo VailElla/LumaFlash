@@ -8,7 +8,7 @@ Packaged clients with the update control can fetch authenticated `apps-` release
 
 ## Download complete firmware
 
-Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **127 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
+Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Release `fw-26.12.28.1` covers **125 versions across 40 families** and includes V1mid N. The source tree also supports V1mid S and F. Check the branch manifest for their availability before downloading. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
 **Both X3 Pro N downloads update the shoe controller.** They use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
