@@ -7,7 +7,7 @@ at the C.Fn edit latch. The dial handler and display task still run on the CPU.
 from __future__ import annotations
 
 import feature_catalog as catalog
-from families import segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
+from families import g3_panel, segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
 from .. import protocol
 from . import sites
 from .base import R, WHEEL, ArmPanel, Frame
@@ -162,26 +162,35 @@ class Pocket(TtlButtonPanel):
         ]
 
 
+class G3Speedlight(TtlButtonPanel):
+    """V860II-N V2.0 C.Fn, using the same independent TTL bits as the firmware."""
+    width, height, format = 160, 96, "PAGE_180"
+    ttl_addr = g3_panel.RAM
+    ttl_fields = (("tx", "ttl_protocol", 1, "standard", "linear"),
+                  ("rx", "ttl_receive", 2, "auto", "standard"))
+
+    def start(self, payload):
+        s = self.spec
+        self.render, self.fb, self.cursor = 0x3FF0, R + 0x7E4, R + 0x430
+        h = s.cfn_handlers
+        self.left, self.right, self.key_addr = h.dec_entry, h.inc_entry, s.key_flag_addr
+        self.write(self.cursor - 2, 1)
+        for addr in (*h.stubs, s.write_reg, s.write_cmd, s.delay_us):
+            self.hook(addr)
+
+
 class Speedlight(ButtonPanel):
     width, height, format = 168, 96, "PAGE_MSB"
 
     def start(self, payload):
         s = self.spec
-        if self.device == "v860iin_g3":
-            self.width, self.height, self.format = 160, 96, "PAGE_180"
-            self.render, self.fb, self.cursor = 0x3FF0, R + 0x7E4, R + 0x430
-            h = s.cfn_handlers
-            self.left, self.right, self.key_addr = h.dec_entry, h.inc_entry, s.key_flag_addr
-            stubs = (*h.stubs, s.write_reg, s.write_cmd, s.delay_us)
-        else:
-            self.render, self.fb, self.key_addr = sites.SPEEDLIGHT[self.device]
-            self.cursor = s["cfn_idx_ram"]
-            self.left, self.right = s["dec_fn"], s["inc_fn"]
-            stubs = (*s["handler_stubs"], s["sync_fn"])
-            self.write(s["cfn_open_ram"], 1)
-            self.write(self.cursor + 1, 3)
+        self.render, self.fb, self.key_addr = sites.SPEEDLIGHT[self.device]
+        self.cursor = s["cfn_idx_ram"]
+        self.left, self.right = s["dec_fn"], s["inc_fn"]
+        self.write(s["cfn_open_ram"], 1)
+        self.write(self.cursor + 1, 3)
         self.write(self.cursor - 2, 1)
-        for addr in stubs:
+        for addr in (*s["handler_stubs"], s["sync_fn"]):
             self.hook(addr)
 
 
