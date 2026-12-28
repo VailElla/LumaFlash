@@ -1513,14 +1513,25 @@ function inspector(card) {
     }
     const mode = fields.find(([, spec]) => spec.id === "mode")?.[0];
     const legacyTtl = fields.find(([, spec]) => spec.id === "id99_ttl")?.[0];
+    const touch = fields.find(([, spec]) => spec.id === "touch_ui")?.[0];
+    const warning = element("p", "当前模拟设备启用了抗重放。先在「无线与配对」选择 KEY 或 OFF，再选 ID=99 兼容构建。");
+    warning.role = "status";
+    warning.hidden = true;
+    const chooseBuild = () => {
+      const legacy = mode?.value === "id99";
+      const blocked = legacy && (card.data?.anti_replay_active || card.item.ar);
+      if (legacyTtl) legacyTtl.disabled = !legacy;
+      if (mode && touch) touch.disabled = legacy;
+      secret.disabled = legacy;
+      warning.hidden = !blocked;
+      apply.disabled = !!blocked;
+      return !blocked;
+    };
     if (mode && legacyTtl) {
-      const refresh = () => { legacyTtl.disabled = mode.value !== "id99"; };
-      mode.onchange = refresh;
-      refresh();
-      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"));
+      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"), warning);
     }
     const rebuild = reset => {
-      if (card.busy || card.turns?.pending || rig.pending) return;
+      if (card.busy || card.turns?.pending || rig.pending || (!reset && !chooseBuild())) return;
       let draft;
       if (!reset) {
         const options = {};
@@ -1533,14 +1544,19 @@ function inspector(card) {
         }
         const prior = credentials.get(card.item);
         draft = {pairKey:key.value || prior?.pairKey || "",
-          arSecret:secret.value || prior?.arSecret || "", options};
+          arSecret:(!secret.disabled && secret.value) || prior?.arSecret || "", options};
       }
       key.value = secret.value = "";
       text("deviceMessage","正在准备模拟镜像…");
       prepareCard(card, "rebuild", draft);
     };
     build.append(element("p","密钥仅用于本次模拟。切换构建会重启这台设备。"));
-    shortcuts(build,[["应用并重启",() => rebuild(false)],["恢复默认",() => rebuild(true)]]);
+    const apply = control("应用并重启", () => rebuild(false));
+    const buttons = element("div", undefined, "action-row");
+    buttons.append(apply, control("恢复默认", () => rebuild(true)));
+    build.append(buttons);
+    if (mode) mode.onchange = chooseBuild;
+    chooseBuild();
     rows.push(build);
   }
   const features = section("型号能力与限制");
