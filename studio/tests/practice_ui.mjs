@@ -215,6 +215,42 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     })()`);
     check("联网失败保留场景，本机重试不会沿用联网许可",optional);
   }
+  const rejected = await evalJs(`(async () => {
+    const original=window.fetch;
+    const item=rig.lamps[1], card=cards.get(item);
+    const previous=card.data, logged=card.log.length;
+    const sent=[];
+    try {
+      window.fetch=(url,options)=>{
+        if (url===endpoint) {
+          const body=JSON.parse(options.body);
+          if (body.node===card.id && ["attach","configure"].includes(body.op)) {
+            sent.push(body.op);
+            return Promise.resolve(new Response(JSON.stringify({ok:false,error:"设置未通过校验。"})));
+          }
+        }
+        return original(url,options);
+      };
+      document.querySelector("#heads .head-unit:last-child .inspect").click();
+      const build=[...$("capControls").querySelectorAll("details")].find(n=>n.querySelector("summary").textContent==="模拟固件选项");
+      build.querySelector("input").value="0000";
+      build.querySelector("button").click();
+      await card.wait;
+      const retained=!credentials.has(item) && card.data?.generation===previous.generation &&
+        card.data.flash_count===previous.flash_count && card.log.length===logged && !$("fire").disabled &&
+        $("deviceMessage").textContent.includes("设置未通过校验");
+      $("closeDevice").click();
+      const select=document.querySelector("#heads .head-unit:last-child [data-field=channel]");
+      select.value="9";
+      select.dispatchEvent(new Event("change"));
+      await card.wait;
+      return retained && sent.join()==="attach,configure" && item.channel===previous.channel &&
+        document.querySelector("#heads .head-unit:last-child [data-field=channel]").value===String(previous.channel) &&
+        card.log.length===logged && !$("fire").disabled;
+    } finally { window.fetch=original; }
+  })()`);
+  check("被拒绝的构建和无线设置保留设备、频道、试闪计数与记录",rejected);
+  await expose("修改失败后原灯仍能响应试闪",[1]);
   await evalJs("flashObserver.disconnect()");
   await click("#resetScene");
   await ready();
@@ -251,6 +287,14 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
       ? !!unit.querySelector("img") && !!unit.querySelector(".dial") && unit.innerText.includes("图标不刷新")
       : !unit.querySelector("img") && !!unit.querySelector(".load-screen");
   })()`));
+  if (await evalJs('!!document.querySelector("#heads .head-unit:first-child .dial")')) {
+    await evalJs(`document.querySelector("#heads .head-unit:first-child .dial")
+      .dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",cancelable:true}))`);
+    await ready();
+    check("物理拨轮的 0.1 EV 微调能在设置中读回",await evalJs(`
+      document.querySelector("#heads .head-unit:first-child [data-field=localPower]").value==="1/16+0.1"
+    `));
+  }
   await click("#resetScene");
   await ready();
   await cdp("Emulation.clearDeviceMetricsOverride");

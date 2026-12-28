@@ -199,6 +199,22 @@ class Boundary(unittest.TestCase):
                     self.assertEqual(unchanged["flash_count"], 1)
                     self.assertEqual(unchanged["generation"], n["generation"])
 
+    def test_rejected_profile_edit_preserves_node_and_does_not_echo_key(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("离线")):
+            cfg = config("ad100")
+            n = desk.exchange(dict(op="attach", node="rx0", config=cfg))["node"]
+            ref = dict(node="rx0", generation=n["generation"])
+            desk.exchange(dict(op="action", action="test_flash", **ref))
+            for key in ("ZZZZ", "0000"):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "配对密钥") as caught:
+                    desk.exchange(dict(op="attach", node="rx0", config={**cfg, "pairKey": key}))
+                self.assertNotIn(key, str(caught.exception))
+                self.assertEqual(desk.exchange(dict(op="frame", **ref))["node"]["flash_count"], 1)
+
     def test_power_cycle_isolates_a_receiver_from_radio_and_queued_input(self):
         files = Selections()
         self.addCleanup(files.close)

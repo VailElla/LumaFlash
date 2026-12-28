@@ -9,6 +9,7 @@ function fillSelect(select, rows) {
 
 const rig = {senders: [], lamps: [], active: 0};
 // Keep local file metadata and UI state out of the simulation request.
+const limitedFileHint = "绑定文件可用于无线模拟，无法提供屏控器图集。";
 const profiles = new WeakMap();
 const identifying = new WeakMap();
 const profileErrors = new WeakMap();
@@ -34,6 +35,22 @@ function element(tag, content, className) {
   return el;
 }
 
+function setRadioField(field, item) {
+  const key = field.dataset.field;
+  const value = key === "firmware" && item.ar ? "ar" : item[key] ?? "1/16";
+  if (key === "localPower") {
+    // A physical dial may stop between the whole-power presets.
+    const live = field.querySelector("[data-fine]");
+    if (live && live.value !== value) live.remove();
+    if (!powers.includes(value) && !field.querySelector("[data-fine]")) {
+      const option = new Option(value, value);
+      option.dataset.fine = "";
+      field.add(option);
+    }
+  }
+  field.value = value;
+}
+
 function settings(item, remove) {
   const form = $("settings").content.cloneNode(true);
   const sender = !item.group;
@@ -51,6 +68,9 @@ function settings(item, remove) {
   if (!identify.disabled && !profile && !profileErrors.has(item)) status.classList.add("file-help");
   status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
     (profileErrors.get(item) || "") + (profile?.description || "默认只检查本机已有的固件");
+  const existing = cards.get(item)?.data;
+  if (existing?.device_id === item.model && existing.display_limit && status.classList.contains("file-help"))
+    status.textContent = limitedFileHint;
   identify.onclick = () => input.click();
   if (profile || identify.disabled) {
     const clear = element("button", "取消绑定", "identify");
@@ -106,7 +126,7 @@ function settings(item, remove) {
       for (let i = ch ? 1 : 0; i <= (ch ? 32 : 99); i++) field.add(new Option(i || "关闭", i));
     }
     if (key === "firmware" && row.id === "ad100proii") field.querySelector('[value="ar"]')?.remove();
-    field.value = key === "firmware" && item.ar ? "ar" : item[key] ?? "1/16";
+    setRadioField(field, item);
     field.onchange = () => {
       if (key === "model" || key === "firmware") {
         identifying.delete(item);
@@ -227,16 +247,15 @@ function updateNode(card, node, watch = false) {
     if (item === current()) renderLevels();
     const form = item.group ? $("heads").querySelector('[data-unit="' + card.id + '"]') : item === current() && $("senderSettings");
     if (form) for (const selector of form.querySelectorAll("[data-field]")) {
-      const key = selector.dataset.field;
-      if (selector !== document.activeElement && key !== "model")
-        selector.value = key === "firmware" && item.ar ? "ar" : item[key] ?? "1/16";
+      if (selector !== document.activeElement && selector.dataset.field !== "model") setRadioField(selector, item);
     }
   }
   if (node.screen || !prior || prior.generation !== node.generation || next.reason) refreshCard(card);
   else updateReadouts(card);
 }
 
-function prepareCard(card, mode = "auto") {
+function prepareCard(card, mode = "auto", draft) {
+  const rebuilding = mode === "rebuild";
   const force = mode !== "auto";
   const download = mode === "download";
   const item = card.item;
@@ -255,7 +274,7 @@ function prepareCard(card, mode = "auto") {
   card.signature = stamp;
   card.error = "";
   card.downloading = download;
-  if (!keep && !reload) {
+  if (!keep && !reload && !rebuilding) {
     card.data = null;
     card.log = [];
     card.packets = [];
@@ -263,7 +282,7 @@ function prepareCard(card, mode = "auto") {
   card.busy = true;
   refreshCard(card);
   if (force) ready();
-  const config = {...item, ...credentials.get(item), imageToken: profiles.get(item)?.imageToken};
+  const config = {...item, ...(rebuilding ? draft : credentials.get(item)), imageToken: profiles.get(item)?.imageToken};
   // Consent is for this request only. It must not survive a device change or a reset.
   if (download) config.download = true;
   const opening = studio;
@@ -282,16 +301,36 @@ function prepareCard(card, mode = "auto") {
       card.bound = answer.node.generation;
       if (studio !== opening || version !== card.version || !cards.has(item)) return;
       card.source = source;
+      if (rebuilding) {
+        // A rejected build must never replace a working profile or erase its history.
+        if (draft) credentials.set(item, draft);
+        else credentials.delete(item);
+        card.log = [];
+        card.packets = [];
+        clearShot();
+        text("shotResult",modelFor(item).name + " 已重新启动");
+        if (inspected === card) {
+          frameList(card);
+          $("deviceMessage").classList.remove("failure");
+          text("deviceMessage","已应用设置并重新启动这台模拟设备。");
+        }
+      }
       if (reload && answer.node.screen) text("shotResult",modelFor(item).name + " 已载入画面");
       updateNode(card, answer.node);
       if (item === current()) renderLevels();
       if (inspected === card) inspector(card);
     } catch (error) {
       if (version === card.version) {
-        // Screen retries never discard the existing radio or its activity.
-        card.signature = reload ? stamp : null;
-        card.data = reload ? previousData : null;
-        report(card, error);
+        if (keep) {
+          // The simulator validates edits before applying them. Put the
+          // controls and card labels back in sync with the unchanged radio.
+          updateNode(card, {node:card.id, generation:previousData.generation}, true);
+          renderScene();
+        } else if (!reload && !rebuilding) {
+          card.signature = null;
+          card.data = null;
+        }
+        report(card, rebuilding ? new Error("未能应用新配置。" + error.message) : error);
       }
     } finally {
       if (version === card.version) {
@@ -446,9 +485,6 @@ function drawDisplay(root, card) {
       mounted.src = "data:image/png;base64," + d.screen;
       mounted.dataset.hash = d.pixelHash;
     }
-    const failure = root.querySelector(".panel-error");
-    failure.textContent = card.error;
-    failure.hidden = !card.error;
     return;
   }
   root.dataset.layout = key || "";
@@ -552,9 +588,12 @@ function roots(card) {
 function updateReadouts(card) {
   for (const root of roots(card)) {
     root.setAttribute("aria-busy", String(!!card.busy));
+    const failure = root.querySelector(".panel-error");
+    failure.textContent = card.error || "";
+    failure.hidden = !card.error || !card.data;
     if (card.data?.display_limit) {
       const help = root.closest(".head-unit")?.querySelector(".file-help");
-      if (help) help.textContent = "绑定文件可用于无线模拟，无法提供屏控器图集。";
+      if (help) help.textContent = limitedFileHint;
     }
     root.querySelectorAll("button:not(.dial-center)").forEach(b => { b.disabled = !!card.busy || !!card.turns?.pending; });
     root.querySelector(".auto")?.setAttribute("aria-pressed", String(card.automatic));
@@ -1154,20 +1193,21 @@ function inspector(card) {
       fields.push([sel,spec]);
     }
     const rebuild = reset => {
-      const options = {};
-      if (reset) credentials.delete(card.item);
-      else {
+      if (card.busy || card.turns?.pending || rig.pending) return;
+      let draft;
+      if (!reset) {
+        const options = {};
         for (const [sel,spec] of fields) {
           const value = spec.type === "enum" ? sel.value : sel.value === "true";
           if (value !== (spec.default ?? false)) options[spec.id] = value;
         }
         const prior = credentials.get(card.item);
-        credentials.set(card.item,{pairKey:key.value || prior?.pairKey || "",
-          arSecret:secret.value || prior?.arSecret || "", options});
+        draft = {pairKey:key.value || prior?.pairKey || "",
+          arSecret:secret.value || prior?.arSecret || "", options};
       }
       key.value = secret.value = "";
       text("deviceMessage","正在准备模拟镜像…");
-      prepareCard(card,"rebuild");
+      prepareCard(card, "rebuild", draft);
     };
     build.append(element("p","密钥仅用于本次模拟。切换构建会重启这台设备。"));
     shortcuts(build,[["应用并重启",() => rebuild(false)],["恢复默认",() => rebuild(true)]]);

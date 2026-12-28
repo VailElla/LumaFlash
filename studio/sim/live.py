@@ -107,7 +107,11 @@ def _credentials(config):
         raise ValueError("未知模拟构建选项。")
     if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
         raise ValueError("自定义构建需要自动准备增强固件。")
-    return common.validate_key(int(key, 16)) if key else guide.PROFILE, antireplay.normalize_ar_secret(secret), options
+    try:
+        pairing = common.validate_key(int(key, 16)) if key else guide.PROFILE
+    except common.PatchError:
+        raise ValueError("此配对密钥与保留值或原版同步配置冲突，请换一个值。") from None
+    return pairing, antireplay.normalize_ar_secret(secret), options
 
 
 class Desk:
