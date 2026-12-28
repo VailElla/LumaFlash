@@ -14,7 +14,7 @@ internal class PracticeRig {
         val channel: Int, val group: Char, val response: Response = Response.WAITING,
         val on: Boolean = true, val id: Int = 0, val mode: PracticeMode = PracticeMode.OFF
     ) {
-        init { require(channel in 1..32 && group in 'A'..'E' && id in 0..99) }
+        init { require(channel in 1..32 && group in PRACTICE_GROUPS && id in 0..99) }
 
         fun receive(request: Request): Lamp {
             if (!on || channel != request.channel || id != request.id || mode != request.carrier) return this
@@ -31,7 +31,7 @@ internal class PracticeRig {
         }
     }
 
-    private val levels = IntArray(5) { Practice().power }
+    private val levels = IntArray(PRACTICE_GROUPS.length) { Practice().power }
     private var selected = 'A'
     private var sender = 1
     private var radioId = 0
@@ -40,7 +40,7 @@ internal class PracticeRig {
         private set
     private val receivers = mutableListOf(Lamp(1, 'A'))
     val lamps: List<Lamp> get() = receivers
-    val state get() = Practice(selected, levels[selected - 'A'], sender, receivers.first().channel, radioId, radioMode)
+    val state get() = Practice(selected, levels[PRACTICE_GROUPS.indexOf(selected)], sender, receivers.first().channel, radioId, radioMode)
     val canAdd get() = receivers.size < 4
     val matches get() = receivers.count { it.receive(state) == Response.FLASH }
     var masterOn = true
@@ -55,13 +55,13 @@ internal class PracticeRig {
     }
 
     fun choose(group: Char) {
-        require(group in 'A'..'E')
+        require(group in PRACTICE_GROUPS)
         selected = group
         clearResult()
     }
 
     fun power(value: Int) {
-        levels[selected - 'A'] = value.coerceIn(0, 7)
+        levels[PRACTICE_GROUPS.indexOf(selected)] = value.coerceIn(0, 7)
         clearResult()
     }
 

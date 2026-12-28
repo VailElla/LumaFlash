@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+internal const val PRACTICE_GROUPS = "ABCDEF0123456789"
+
 internal enum class PracticeMode { OFF, KEY, AR }
 
 /** Local teaching model. No transport, USB permission, radio or firmware state. */
@@ -12,7 +14,7 @@ internal data class Practice(
     val radioMode: PracticeMode = PracticeMode.OFF
 ) {
     init {
-        require(group in 'A'..'E' && power in 0..7)
+        require(group in PRACTICE_GROUPS && power in 0..7)
         require(sender in 1..32 && receiver in 1..32 && radioId in 0..99)
     }
 

@@ -30,6 +30,31 @@ class PracticeTest {
         }
     }
 
+    @Test fun allGroupsFollowWithoutChangingLevelsOrTheSelectedGroup() {
+        val rig = PracticeRig()
+        for ((index, group) in PRACTICE_GROUPS.withIndex()) {
+            rig.choose(group)
+            rig.power(index % 8)
+        }
+        rig.choose('F')
+        rig.link(true)
+        for (group in "ABCDEF0123456789") {
+            rig.configure(0, 1, group, 0, PracticeMode.OFF)
+            rig.select(PracticeMode.AR)
+            assertEquals(PracticeMode.AR, rig.lamps.single().mode)
+            assertEquals(group, rig.lamps.single().group)
+            assertEquals('F', rig.state.group)
+            assertEquals(if (group == 'F') 1 else 0, rig.matches)
+        }
+        assertEquals(0, rig.attempts)
+        for ((index, group) in PRACTICE_GROUPS.withIndex()) {
+            rig.choose(group)
+            assertEquals(index % 8, rig.state.power)
+        }
+        assertThrows(IllegalArgumentException::class.java) { rig.choose('G') }
+        assertThrows(IllegalArgumentException::class.java) { rig.configure(0, 1, 'X') }
+    }
+
     @Test fun wakingOrMovingToAFrequencyDoesNotReissueAMissedRequest() {
         val rig = PracticeRig()
         rig.add()
@@ -94,7 +119,7 @@ class PracticeTest {
 
     @Test fun groupsPowerAndMismatchedChannels() {
         val powers = listOf("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
-        for (group in 'A'..'E') for ((i, level) in powers.withIndex()) {
+        for (group in PRACTICE_GROUPS) for ((i, level) in powers.withIndex()) {
             val scene = Practice(group, i, 32, 1)
             assertFalse(scene.aligned)
             assertTrue(scene.result().contains("灯没有闪"))
@@ -121,7 +146,7 @@ class PracticeTest {
             assertThrows(IllegalArgumentException::class.java) { Practice(sender = arg) }
             assertThrows(IllegalArgumentException::class.java) { Practice(receiver = arg) }
         }
-        assertThrows(IllegalArgumentException::class.java) { Practice(group = 'F') }
+        assertThrows(IllegalArgumentException::class.java) { Practice(group = 'G') }
         assertThrows(IllegalArgumentException::class.java) { Practice(power = 8) }
         assertThrows(IllegalArgumentException::class.java) { Practice(power = -1) }
     }

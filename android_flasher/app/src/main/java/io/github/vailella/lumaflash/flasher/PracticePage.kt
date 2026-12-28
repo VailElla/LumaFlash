@@ -298,10 +298,26 @@ private class GroupPicker(context: Context, title: String, current: Char, change
     var value = current
         private set
     private val buttons = mutableListOf<Button>()
+    private val more = context.action("F 和数字组") {
+        val choices = PRACTICE_GROUPS.drop(5)
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setSingleChoiceItems(choices.map { "$it 组" }.toTypedArray(), choices.indexOf(value)) { dialog, index ->
+                val group = choices[index]
+                show(group)
+                change(group)
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
 
     init {
         orientation = VERTICAL
-        slot(context.label(title, 16, bold = true))
+        slot(context.row().apply {
+            slot(context.label(title, 16, bold = true), weight = 1f)
+            slot(more, start = 6)
+        })
         slot(context.row().apply {
             for (group in 'A'..'E') {
                 val button = context.action(group.toString()) { show(group); change(group) }
@@ -316,6 +332,12 @@ private class GroupPicker(context: Context, title: String, current: Char, change
 
     fun show(group: Char, enabled: Boolean = true) {
         value = group
+        more.available(enabled)
+        val extended = group !in 'A'..'E'
+        more.text = if (extended) "已选 $group 组" else "F 和数字组"
+        more.isSelected = extended
+        more.background = context.clickSurface(if (extended) StudioColors.night else StudioColors.soft)
+        more.setTextColor(if (extended) Color.WHITE else StudioColors.ink)
         buttons.forEachIndexed { i, button ->
             val selected = 'A' + i == group
             button.available(enabled)
