@@ -1,5 +1,7 @@
 # macOS 使用指南（godox-firmware-lab）
 
+> 本文保留早期工具的使用记录，当前版本请参阅[刷写和模拟引闪指南](USAGE.zh-CN.md)。
+>
 > 目标平台：macOS 11+（Apple Silicon / Intel 均可，实测机为 macOS arm64 + Python 3.13）。
 > 本文只讲 **macOS 特有的东西**。补丁原理、设备支持矩阵、密钥/抗重放设计请看
 > 仓库根 [`README.md`](../README.md) 与 [`keypatch/README.md`](../keypatch/README.md)。
@@ -112,7 +114,7 @@ brew install unar            # 推荐：unar 支持 RAR4/RAR5，不需要 macFUS
 ## 4. macOS 原生刷写器 `tools/macflash/`
 
 用 Python + hidapi 直接与设备的 IAP 接口（HID **0483:572B**）对话，不依赖 Windows 的 G3。
-协议实现依据 [`keypatch/dev/g3/FINDINGS.md`](../keypatch/dev/g3/FINDINGS.md) §4 / §8：
+协议实现依据 `keypatch/dev/g3/FINDINGS.md`（本仓库未收录） §4 / §8：
 65 字节 report（`AA 55 cmd payload BE32(sum)`）、1024 B/块、16×64 B 数据包、每块 32 位累加和。
 
 ### 4.1 三步刷机
@@ -208,7 +210,7 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
    「打开文件」→ 选 `devices/<设备>/firmware/` 里的原版固件 → 「更新」。
 3. 若官方工具也识别不到：检查 USB 线/接口，换机器再试；仍不行则考虑
    **SWD / ST-Link 直刷**（需拆机、找焊盘、可能要做读保护解锁，见
-   [`keypatch/dev/g3/FINDINGS.md`](../keypatch/dev/g3/FINDINGS.md) §8）。这一步风险明显更高。
+   `keypatch/dev/g3/FINDINGS.md`（本仓库未收录） §8）。这一步风险明显更高。
 4. 刷回原版后如果仍异常，尝试重新进升级模式再刷一次（部分机型首次擦除后需要重新上电进入 BL）。
 
 **永远先备份**：`devices/<设备>/firmware/` 里的原始 `.bin` 就是你的回滚保险；该目录已被 `.gitignore`
