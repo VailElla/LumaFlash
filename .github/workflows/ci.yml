@@ -132,6 +132,7 @@ jobs:
         run: |
           python studio/tests/test_sim_api.py -v SimRadioModeTest SimLazyInitTest
           for script in studio/static/*.js; do node --check "$script"; done
+          node studio/tests/probe_rotary.mjs
           node studio/tests/probe_min_power_ui.mjs
           node studio/tests/probe_preset_option.mjs
           node studio/tests/probe_usb_reliability.mjs

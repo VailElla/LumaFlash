@@ -205,9 +205,14 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
 #station .more {font-size:13px}
 #flashProgress {border-top:3px solid var(--accent)}
 #flashProgress progress {height:14px}
-.node-row {display:grid;grid-template-columns:41px minmax(0,1fr) auto;text-align:left;padding:12px 14px;gap:11px}
+.node-row {position:relative;display:grid;grid-template-columns:41px minmax(0,1fr) auto;text-align:left;padding:12px 14px;gap:11px}
 .node-row[aria-pressed=true] {border-color:#d57d58;background:var(--apricot)}
 .node-row .instrument {width:40px;height:40px}
+.node-row.lit {background:#fff7e3;border-color:#d58535}
+.node-row.lit .tag {color:#91460f;background:#ffebbe}
+.lcd-box:has(.dial) {grid-template-columns:minmax(0,1fr) 86px;gap:14px;align-items:center}
+.lcd-box .dial {--diameter:82px}
+.small-ui .lcd-box:has(.dial) {grid-template-columns:minmax(0,1fr)}
 .node-row small {display:block;margin-top:4px;font-weight:450}
 .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
 .metrics>div {background:#f1f4f5;padding:11px 13px;border-radius:9px}

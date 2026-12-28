@@ -138,8 +138,8 @@ const cards = new Map();
 const credentials = new WeakMap();
 let studio, inspected, expandedGroups = false, zoom = 0;
 const endpoint = "/api/guide/practice-live";
-const labels = {left: "↶ 左转", right: "右转 ↷", press: "按下", long_press: "长按",
-  menu: "MENU", mode: "MODE", settings: "设置", home: "主页", battery: "电池页", channel_up: "CH +", channel_down: "CH −"};
+const labels = {press: "按下", long_press: "长按",
+  menu: "菜单", mode: "模式", settings: "设置", home: "主页", battery: "电池页", channel_up: "CH +", channel_down: "CH −"};
 
 function control(label, fn, style = "small-action") {
   const b = element("button", label, style);
@@ -244,6 +244,8 @@ function prepareCard(card, force = false) {
   const source = JSON.stringify([item.model, item.firmware === "original", profiles.get(item)?.imageToken]);
   const keep = !force && previousData && !card.busy && card.source === source;
   const version = ++card.version;
+  card.turns = null;
+  card.dragging = false;
   card.signature = stamp;
   card.error = "";
   if (!keep) {
@@ -293,6 +295,13 @@ function prepareCard(card, force = false) {
 async function dispatch(card, op, fields = {}) {
   if (card.busy || !card.data || !studio) return;
   const version = card.version;
+  const scene = state.sceneRevision;
+  const exposure = op === "action" && card.item === current() &&
+    ["shutter_fire", "test_fire", "hss_fire", "preflash", "multi_fire"].includes(fields.action);
+  if (exposure) clearShot();
+  let release;
+  const completed = new Promise(resolve => { release = resolve; });
+  card.dispatchDone = completed;
   card.busy = true;
   card.error = "";
   ready();
@@ -315,14 +324,25 @@ async function dispatch(card, op, fields = {}) {
         (reply.result.low_blink ? " · 低电告警" : ""))) :
         reply.result?.channels ? "推荐频道 " + reply.result.channels.join("、") :
         op === "replay" ? "重放拦截 " + reply.result.blocked_count + " 台，触发 " + reply.result.triggered_count + " 台" :
-        op === "input" ? card.data.reason || "输入已送达 · 第 " + card.data.revision + " 帧" :
+        op === "input" ? (card.data.reason ? "画面暂停，可展开诊断查看原因。" : "") :
         reply.result?.note || reply.result?.ignored || "已执行");
       if (op !== "replay") inspector(card);
+    }
+    if (scene === state.sceneRevision && card.item === current() && reply.result?.flashes &&
+        (exposure || reply.frames?.length && Object.values(reply.result.flashes).some(n => n > 0))) {
+      showShot(card, reply);
+    }
+    if (op === "action" && fields.action === "test_flash" && inspected === card &&
+        reply.result?.flashes?.[card.id] > 0 && !modelFor(card.item).relay) {
+      Luma.pulse($("zoomDisplay").querySelector(".live-display"));
+      text("deviceMessage", "本机试闪成功");
     }
     return reply;
   } catch (err) {
     if (version === card.version) report(card, err);
   } finally {
+    release();
+    if (card.dispatchDone === completed) card.dispatchDone = null;
     if (version === card.version) {
       card.busy = false;
       updateReadouts(card);
@@ -342,6 +362,26 @@ function recordFrames(frames) {
 
 function panelKey(card, key, extra = {}) {
   return dispatch(card, "input", {input: {key, ...extra}});
+}
+
+// Keep turns, taps and presses in order even while an emulated display is redrawing.
+// An input queue belongs to exactly one firmware generation of exactly one device.
+function deviceDial(card) {
+  const version = card.version;
+  const generation = card.data.generation;
+  const valid = () => cards.get(card.item) === card && card.version === version &&
+    card.data?.generation === generation && card.data?.screen && !$("practice").hidden;
+  if (!card.turns) {
+    card.turns = new Rotary.Sequence(valid, async key => {
+      if (card.busy) await (card.dispatchDone || card.wait);
+      return valid() && Boolean(await panelKey(card, key));
+    }, () => {
+      if (valid()) { updateReadouts(card); ready(); }
+    });
+  }
+  const turns = card.turns;
+  return Rotary.dial(card.data.controls, modelFor(card.item).name,
+    key => !rig.pending && turns.enqueue(key), active => { card.dragging = active; });
 }
 
 function connectTouch(img, card) {
@@ -380,40 +420,57 @@ function display(card, large = false) {
 function drawDisplay(root, card) {
   const d = card.data;
   const large = root.dataset.large === "true";
+  const native = d?.screen && d.displayExecution === "firmware";
+  const key = native && JSON.stringify([card.version,d.generation,d.width,d.height,d.controls,large && zoom]);
+  const mounted = root.querySelector(".glass img");
+  // Replacing the dial on every frame breaks pointer capture, focus and two-finger scrolling.
+  if (mounted && key && root.dataset.layout === key) {
+    if (mounted.dataset.hash !== d.pixelHash) {
+      mounted.src = "data:image/png;base64," + d.screen;
+      mounted.dataset.hash = d.pixelHash;
+    }
+    const failure = root.querySelector(".panel-error");
+    failure.textContent = card.error;
+    failure.hidden = !card.error;
+    return;
+  }
+  root.dataset.layout = key || "";
   const parts = [];
-  if (d?.screen && d.displayExecution === "firmware") {
+  if (native) {
     const viewport = element("div", undefined, "glass");
     const img = element("img");
     img.src = "data:image/png;base64," + d.screen;
     img.alt = modelFor(card.item).name + " · " + d.source;
     img.draggable = false;
     img.dataset.hash = d.pixelHash;
+    img.style.setProperty("--lcd-ratio", String(d.width / d.height));
     img.width = d.width;
     img.height = d.height;
     if (d.controls.includes("tap")) connectTouch(img, card);
     if (d.format !== "RGB565") img.classList.add("bitmap");
-    if (large && zoom) img.style.width = (d.width * zoom) + "px";
+    if (large && zoom) {
+      img.style.width = (d.width * zoom) + "px";
+      img.style.height = (d.height * zoom) + "px";
+    }
     else viewport.classList.add("fit");
     viewport.append(img);
     parts.push(viewport);
   } else {
-    const msg = d?.reason || card.error || "正在校验固件并启动屏幕…";
+    const msg = d?.reason ? "暂无设备画面，仍可练习分组与试闪。" : card.error || "正在准备设备画面…";
     parts.push(element("div", msg, "empty-display"));
   }
-  const readout = element("div", undefined, "readout");
-  const exec = !d ? (card.error ? "未载入" : "准备中") : d.execution === "model" ?
-    "协议模型 · 无设备屏幕" : "Tier " + d.tier + " · " + (d.exec_mode === "avr_emu" ? "AVR" : "固件执行");
-  const source = d?.screen ? d.source + " · " + d.width + "×" + d.height : "";
-  readout.append(element("span", exec, d?.execution === "firmware" ? "native" : "pending"),
-    element("span", source));
-  parts.push(readout);
   const physical = element("div", undefined, "physical");
-  for (const key of d?.screen ? d.controls : []) {
-    if (["tap","hold","swipe"].includes(key)) continue;
+  const keys = native ? d.controls : [];
+  const hasDial = Rotary.supported(keys);
+  if (hasDial) physical.append(deviceDial(card));
+  const switches = element("div", undefined, "device-keys");
+  for (const key of keys) {
+    if (["tap","hold","swipe"].includes(key) || hasDial && ["left","right","press"].includes(key)) continue;
     const button = control(labels[key] || key, () => panelKey(card, key), "hw-key");
     button.dataset.key = key;
-    physical.append(button);
+    switches.append(button);
   }
+  if (switches.childElementCount) physical.append(switches);
   if (physical.childElementCount) parts.push(physical);
   const tools = element("div", undefined, "panel-tools");
   if (d?.screen) {
@@ -427,7 +484,7 @@ function drawDisplay(root, card) {
   } else if (card.error || d?.reason) {
     tools.append(control("重新准备", () => prepareCard(card, true)));
   }
-  if (!large && d) tools.append(control(d.screen ? "放大与详情 ↗" : "查看详情 ↗", () => inspect(card), "inspect"));
+  if (!large && d) tools.append(control(d.screen ? "放大 ↗" : "详情 ↗", () => inspect(card), "inspect"));
   parts.push(tools);
   const error = element("p", card.error, "panel-error");
   error.hidden = !card.error || !d;
@@ -444,12 +501,12 @@ function roots(card) {
 function updateReadouts(card) {
   for (const root of roots(card)) {
     root.setAttribute("aria-busy", String(!!card.busy));
-    root.querySelectorAll("button").forEach(b => { b.disabled = !!card.busy; });
+    root.querySelectorAll("button:not(.dial-center)").forEach(b => { b.disabled = !!card.busy || !!card.turns?.pending; });
     root.querySelector(".auto")?.setAttribute("aria-pressed", String(card.automatic));
   }
   if (inspected !== card || !card.data) return;
   const d = card.data;
-  text("pixelInfo", d.screen ? [d.source, d.scope, d.address || "", "第 " + d.revision + " 帧",
+  text("pixelInfo", d.screen ? ["模拟层级 " + d.tier, d.source, d.width + "×" + d.height, d.scope, d.address || "", "第 " + d.revision + " 帧",
     "显存 SHA-256 " + d.pixelHash, "固件 SHA-256 " + d.digest].filter(Boolean).join("\n") : d.reason);
   const mode = d.anti_replay_active ? "KEY ON · AR" : d.key_enabled ? "KEY ON" : "KEY OFF";
   const stats = [mode, "CH " + d.channel, "ID " + (d.rf_id || "关"), d.sync_hex,
@@ -473,10 +530,10 @@ function ready() {
   const count = mismatchedRadios().length;
   $("alignment").hidden = !count;
   text("differentRadios", count + " 台接收设备的频道或 ID 与当前主控不同。");
-  const loading = active.some(item => cards.get(item)?.busy);
+  const loading = active.some(item => cards.get(item)?.busy || cards.get(item)?.turns?.pending);
   document.querySelectorAll("#levels select").forEach(el => { el.disabled = loading || !cards.get(current())?.data; });
   $("alignAll").disabled = loading || rig.pending || checkingFiles();
-  $("fire").disabled = rig.pending || checkingFiles() || !Object.keys(current().powers).length ||
+  $("fire").disabled = rig.pending || loading || checkingFiles() || !Object.keys(current().powers).length ||
     active.some(item => !cards.get(item)?.data || cards.get(item).busy);
 }
 
@@ -510,7 +567,9 @@ function lampCard(item, i, open) {
   const shell = element("article", undefined, "head-unit");
   shell.dataset.unit = card.id;
   const line = element("div", undefined, "caption lamp-title");
-  line.append(element("b", [i + 1, row.name, row.board].filter(Boolean).join(" · ")),
+  const title = element("b", (i + 1) + " · " + row.name);
+  if (row.board) title.title = row.board;
+  line.append(title,
     element("strong", item.group + " 组 · 待试闪"));
   const panel = element("details", undefined, "device-config");
   panel.open = open;
@@ -545,12 +604,20 @@ function renderLevels() {
     level.add(new Option("关闭", ""));
     const options = [8192,4096,2048,1024,512,256,128,64,32,16,8,4,2,1];
     const lowest = Number(n?.min_power?.split("/")[1]) || 128;
-    for (const p of options) if (p <= lowest)
-      level.add(new Option("1/" + p + (p > 512 ? " · 微功率" : ""), "1/" + p));
-    if (n && n.max_power !== "1/1") level.add(new Option(n.max_power + " · 实验", n.max_power));
+    for (const p of options) if (p <= lowest) {
+      const choice = new Option("1/" + p, "1/" + p);
+      if (p > 512) choice.title = "微功率";
+      level.add(choice);
+    }
+    if (n && n.max_power !== "1/1") {
+      const highest = new Option(n.max_power, n.max_power);
+      highest.title = "实验功率";
+      level.add(highest);
+    }
     const selected = row ? row.mode === "OFF" ? "" : row.mode === "M" ? row.power : row.mode : sender.powers[g] || "";
     if (selected && !Array.from(level.options).some(o => o.value === selected)) level.add(new Option(selected, selected));
     level.value = selected;
+    level.dataset.long = String(selected.length > 4);
     level.disabled = !n;
     level.onchange = async () => {
       const group = level.value ? {mode: "M", power: level.value} : {mode: "OFF"};
@@ -590,38 +657,59 @@ function renderScene(expand = -1) {
   ready();
 }
 
+function clearShot() {
+  for (const [i, unit] of Array.from($("heads").children).entries()) {
+    unit.querySelector(".light-pulse")?.remove();
+    unit.classList.remove("lit", "received", "miss");
+    delete unit.dataset.flash;
+    unit.querySelector("strong").textContent = rig.lamps[i].group + " 组 · 待试闪";
+  }
+  text("shotResult", "正在等待设备响应…");
+}
+
+function showShot(tx, reply) {
+  let fired = 0, relays = 0;
+  const attempt = ++state.attempts;
+  rig.lamps.forEach((item, i) => {
+    const unit = $("heads").children[i], card = cardFor(item);
+    const n = card.data;
+    if (!n || reply.nodes?.[card.id]?.generation !== n.generation) return;
+    // A matched radio frame may be a power update, a disabled group or a relay.
+    // Only the simulator's flash delta for this exact receiver counts as light.
+    const hit = reply.result.flashes[card.id] > 0;
+    const relay = modelFor(item).relay;
+    const accepted = reply.frames.some(frame =>
+      frame.deliveries.some(r => r.node_id === card.id && r.status === "accepted"));
+    if (hit && relay) relays++;
+    else if (hit) fired++;
+    unit.className = "head-unit " + (hit ? (relay ? "received" : "lit") : "miss");
+    if (hit && !relay) {
+      unit.dataset.flash = String(attempt);
+      Luma.pulse(unit);
+    }
+    unit.querySelector("strong").textContent = item.group + " 组 · " +
+      (hit ? (relay ? "已收信" : "闪光 " + n.power) :
+        n.channel !== tx.data.channel ? "频道不同" : n.rf_id !== tx.data.rf_id ? "ID 不同" :
+        n.atk_alarm ? "ATK 告警" : n.muted ? "已静默" : n.protected ? "过热保护" : !n.head_ready ? "回电中" :
+        n.mode === "OFF" && accepted ? "已关组" : "未响应");
+  });
+  const missed = rig.lamps.length - fired - relays;
+  const result = ["第 " + attempt + " 次", fired + " 盏闪光", relays && relays + " 台收信",
+    missed && missed + " 台未响应"].filter(Boolean).join(" · ");
+  text("shotResult", result);
+  if (inspected === tx) text("deviceMessage", result);
+  $("positions").children[rig.active].querySelector(".tx-state").textContent = "已发出 · " + attempt;
+}
+
 async function shoot() {
   const revision = state.sceneRevision;
   const tx = cardFor(current());
   rig.pending = true;
   ready();
-  text("shotResult", "正在发送同步帧…");
   try {
     const reply = await dispatch(tx, "action", {action: "shutter_fire"});
-    if (revision !== state.sceneRevision) return;
-    if (!reply) {
+    if (!reply && revision === state.sceneRevision)
       text("shotResult", tx.error || "试闪未完成，请检查设备状态。");
-      return;
-    }
-    let fired = 0, relays = 0;
-    rig.lamps.forEach((item, i) => {
-      const unit = $("heads").children[i], card = cardFor(item);
-      const n = card.data, count = reply.result.flashes[card.id] || 0;
-      const deliveries = reply.frames.flatMap(frame => frame.deliveries.filter(r => r.node_id === card.id));
-      const hit = count > 0;
-      const relay = modelFor(item).relay;
-      if (hit && relay) relays++;
-      else if (hit) fired++;
-      unit.className = "head-unit " + (hit ? "lit" : "miss");
-      unit.querySelector("strong").textContent = item.group + " 组 · " +
-        (hit ? (relay ? "已收信" : "闪光 " + n.power) :
-          n.channel !== tx.data.channel ? "频道不同" : n.rf_id !== tx.data.rf_id ? "ID 不同" :
-          n.atk_alarm ? "ATK 告警" : n.muted ? "静音" : n.protected ? "过热保护" : !n.head_ready ? "回电中" :
-          n.mode === "OFF" && deliveries.some(r => r.status === "accepted") ? "已关组" : "未响应");
-    });
-    text("shotResult", "第 " + (++state.attempts) + " 次 · " + reply.frames.length + " 帧 · " +
-      fired + " 盏闪光 · " + relays + " 台收信 · " + (rig.lamps.length - fired - relays) + " 台未响应");
-    $("positions").children[rig.active].querySelector(".tx-state").textContent = "已发出 · " + state.attempts;
   } finally {
     rig.pending = false;
     ready();
@@ -662,6 +750,7 @@ function setupStudio() {
   setInterval(() => {
     if (document.hidden || $("practice").hidden || rig.pending) return;
     for (const card of cards.values()) if (card.automatic && card.data?.screen && !card.pointer &&
+        !card.dragging && !card.turns?.pending &&
         (!inspected || inspected === card)) dispatch(card, "frame");
   }, 1500);
   window.addEventListener("pagehide", event => {
@@ -685,6 +774,7 @@ function inspect(card) {
   inspector(card);
   updateReadouts(card);
   frameList(card);
+  $("deviceView").querySelector(".diagnostics").open = false;
   $("deviceView").showModal();
 }
 

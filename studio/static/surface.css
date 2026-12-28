@@ -157,3 +157,59 @@ dialog footer {display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* Use the effective workspace size so enlarged controls stay inside the viewport. */
+body {min-width:min(300px,var(--work-width,100vw))}
+dialog,dialog[open] {max-width:calc(var(--work-width,100vw) - 24px);max-height:calc(var(--work-height,100dvh) - 28px)}
+.size-pick {display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.size-pick select {width:auto;min-height:33px;padding:5px 8px;font-size:13px;color:var(--ink);font-weight:540}
+.status-tools {justify-content:flex-end}
+.small-ui .size-pick span,.small-ui .desktop-only {display:none}
+.small-ui .topline {flex-wrap:wrap;gap:5px}
+.small-ui #writeStatus {display:none}
+.tiny-ui .topline .crumb,.tiny-ui .topline .crumb a {font-size:12px}
+.tiny-ui .size-pick select {padding:5px;font-size:12px}
+.narrow-ui .rail {position:static;flex-direction:row;align-items:center;gap:12px;width:100%;padding:10px var(--gutter);overflow-x:auto;scrollbar-width:none}
+.narrow-ui .workspace {margin-left:0}
+.narrow-ui .rail nav {flex-direction:row}
+.narrow-ui .rail .nav-title,.narrow-ui .rail-footer {display:none}
+.narrow-ui .rail nav :is([aria-pressed="true"],[aria-current="page"])::before {inset:auto 10px 0;width:auto;height:2px}
+.narrow-ui .help-mobile {display:inline-flex}
+.small-ui .rail {flex-wrap:wrap}
+.small-ui .rail nav {max-width:100%;overflow-x:auto}
+.small-ui .page {padding-inline:14px}
+.small-ui .page-title {gap:12px}
+.tiny-ui .rail nav :is(button,a) {font-size:12px;padding:7px}
+.tiny-ui .rail nav :is(button,a) .ico {display:none}
+.tiny-ui .help-mobile {padding:5px}
+.tiny-ui .steps {display:none}
+.tiny-ui .search-field {flex-basis:100%}
+.tiny-ui .topline {padding-inline:12px}
+
+/* Mechanical encoder. The central switch remains separate from the relative wheel axis. */
+.dial {
+  --diameter:76px;--angle:0deg;
+  width:var(--diameter);height:var(--diameter);position:relative;flex:none;display:grid;place-items:center;
+  border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;isolation:isolate;
+  background:linear-gradient(145deg,#8f9fad,#344655 60%,#788893);box-shadow:0 2px 5px #08121f70,0 0 0 2px #101824;
+}
+.dial:focus-visible {outline:3px solid #ff925f;outline-offset:4px}
+.dial.held {cursor:grabbing}
+.dial-ring {position:absolute;inset:3px;border-radius:50%;pointer-events:none;transform:rotate(var(--angle));
+  background:radial-gradient(closest-side,#253544 80%,transparent 82%),repeating-conic-gradient(#394c5a 0 6deg,#8293a4 6deg 8deg,#20313f 8deg 15deg);
+  box-shadow:inset 0 0 0 1px #a6b1bb66;transition:transform .075s ease-out}
+.dial-ring::before {content:"";position:absolute;top:1px;left:calc(50% - 2px);background:#ff8550;width:4px;height:17%;border-radius:2px;box-shadow:0 0 3px #ff764477}
+.dial.turning,.dial.held {box-shadow:0 0 0 2px #ff8755,0 3px 10px #10253988}
+.dial .dial-center {width:55%;height:55%;padding:0;min-height:0;position:relative;display:grid;place-items:center;border:1px solid #111f2a;border-radius:50%;
+  font-size:12px;letter-spacing:0;background:linear-gradient(#526779,#2a3d4b);box-shadow:0 1px 2px #060a1755,inset 0 1px #8aa0af;color:#fff}
+.dial span.dial-center {pointer-events:none}
+.dial span.dial-center::after {content:"";width:32%;height:32%;border-radius:50%;background:#263542;box-shadow:inset 0 1px 2px #111c22}
+.dial button.dial-center:hover:enabled {color:white;background:#51687b}
+.dial.held .dial-center,.dial.long-held .dial-center {box-shadow:inset 0 2px 5px #0b1620;color:#ffb38c}
+.dial.long-held .dial-center {background:#853d20}
+
+.light-pulse {position:absolute;inset:0;border-radius:inherit;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse at 48% 44%,#fffef2e6,#ffdf8ca8 65%,#ffac3899);
+  box-shadow:inset 0 0 0 3px #ffb02d,0 0 25px 4px #ffb02d88;opacity:0;animation:lightPulse .54s ease-out both}
+@keyframes lightPulse {0% {opacity:.2} 9% {opacity:.96} 32% {opacity:.75} 100% {opacity:0}}
+@media(prefers-reduced-motion:reduce) {.light-pulse {display:none!important}}

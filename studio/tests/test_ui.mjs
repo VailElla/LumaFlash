@@ -13,6 +13,7 @@
  *  - 截图保存到 --out（默认 %TEMP%/studio_ui_e2e.png）。
  */
 import { advancedChecks } from './advanced_ui.mjs';
+import { interactionChecks } from './practice_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -160,6 +161,7 @@ async function practiceChecks() {
       node.dataset.source === 'firmware' ? node.querySelector('img')?.src.startsWith('data:image/png;base64,')
         : !node.querySelector('img') && node.querySelector('.empty-display')?.textContent.length)
   `));
+  await interactionChecks({evalJs, cdp, waitFor, check, click, select, ready});
   const hasPro = await evalJs('!!document.querySelector("#positions img")');
   if (hasPro) {
     await click('#positions .inspect');
@@ -215,7 +217,7 @@ async function practiceChecks() {
   await ready();
   await click('#fire');
   await waitFor('接收器仅显示收到触发信号',
-    'document.querySelector("#heads .head-unit:first-child strong").textContent.includes("已收信")');
+    'document.querySelector("#heads .head-unit:first-child.received:not([data-flash]) strong")?.textContent.includes("已收信")');
   await ready();
   await select('[data-level=A]', '');
   await ready();

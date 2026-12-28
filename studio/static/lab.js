@@ -54,7 +54,22 @@
     last = reply.action_result || reply.mcu || reply.screen || null;
     if (reply.cmd) last = {...reply, node:undefined};
     await reload();
-    if (reply.frames?.length) toast("已发送 " + reply.frames.length + " 帧，详见无线记录。");
+    if (reply.frames?.length && state.room === "sim") {
+      const hits = new Set(reply.frames.flatMap(f => f.deliveries || [])
+        .filter(d => d.status === "accepted" && d.effect === "flash").map(d => d.node_id));
+      let lit = 0;
+      for (const unit of $("sim").querySelectorAll(".node-row")) {
+        const node = studio.nodes.find(n => n.node_id === unit.dataset.unit);
+        if (!node || !hits.has(node.node_id) || node.radio_mode === "tx" || state.models.get(node.device_id)?.relay) continue;
+        unit.classList.add("lit");
+        unit.querySelector(".tag").textContent = "已闪光 · " + node.flash_count;
+        Luma.pulse(unit);
+        lit++;
+      }
+      if (["shutter_fire","hss_fire","multi_fire","test_fire"].includes(body.action)) {
+        toast(lit ? lit + " 盏灯已响应。" : "没有灯具闪光，请核对分组与无线设置。");
+      } else toast("发送完成，可展开无线记录查看每台设备的响应。");
+    }
     return reply;
   }
 
@@ -188,60 +203,81 @@
 
   async function screen(node) {
     const base = nodePath(node);
-    const output = el("div","stack"), status = hint("正在读取屏幕…");
-    const display = el("div","lcd-box"), controls = el("div","wrap");
-    const read = async () => {
-      const result = await api(base + "screen?native=1");
-      const lcd = result.screen;
-      const blob = await api(base + "screen?native=1&format=png",undefined,{binary:true});
-      const picture = el("img");
-      picture.alt = node.label + " · 设备屏幕";
-      picture.src = URL.createObjectURL(blob);
-      picture.onload = picture.onerror = () => URL.revokeObjectURL(picture.src);
-      status.textContent = [lcd.source,lcd.width + " × " + lcd.height,lcd.scope].filter(Boolean).join(" · ");
-      const send = async params => {
-        await api(base + "action",{action:"panel_input",params});
-        await read();
-      };
-      controls.replaceChildren(button("刷新",read,"small","refresh"));
-      const keys = {up:"向上",down:"向下",left:"向左",right:"向右",select:"选择",ok:"确认",back:"返回",test:"试闪",
-        plus:"增加",minus:"减少",menu:"菜单",mode:"模式",settings:"设置",group:"切换组",set:"设置"};
-      for (const key of lcd.controls || []) {
-        if (!["tap","swipe","hold"].includes(key)) controls.append(button(keys[key] || key,() => send({key}),"small"));
-      }
-      if (lcd.controls?.includes("tap")) {
-        const point = event => {
-          const r = picture.getBoundingClientRect();
-          return [Math.floor((event.clientX-r.left)*lcd.width/r.width),Math.floor((event.clientY-r.top)*lcd.height/r.height)];
-        };
-        let start;
-        picture.draggable = false;
-        picture.onpointerdown = event => {
-          picture.setPointerCapture(event.pointerId);
-          start = [...point(event),performance.now()];
-        };
-        picture.onpointerup = event => {
-          if (!start) return;
-          const [x,y,time] = start, [x2,y2] = point(event);
-          const key = Math.hypot(x-x2,y-y2) > 10 && lcd.controls.includes("swipe") ? "swipe" :
-            performance.now()-time > 550 && lcd.controls.includes("hold") ? "hold" : "tap";
-          start = null;
-          attempt(() => send({key,x,y,x2,y2}));
-        };
-      }
-      display.replaceChildren(picture);
+    const output = el("div","stack");
+    const display = el("div","lcd-box"), controls = el("div","wrap lcd-controls");
+    const detail = hint("");
+    const picture = el("img");
+    picture.alt = node.label + " · 模拟设备画面";
+    picture.draggable = false;
+    let lcd, mounted, active = true;
+    const current = () => active && output.isConnected && $("sheet").open;
+    const queue = new Rotary.Sequence(current, params => attempt(async () => {
+      if (params) await api(base + "action",{action:"panel_input",params});
+      if (!current()) return false;
+      await read();
+      return true;
+    }), pending => {
+      for (const b of controls.querySelectorAll("button:not(.dial-center)")) b.disabled = pending;
+    });
+    const send = key => queue.enqueue({key});
+    const point = event => {
+      const r = picture.getBoundingClientRect();
+      const axis = (p,from,size,n) => Math.min(n-1,Math.max(0,Math.floor((p-from)*n/size)));
+      return [axis(event.clientX,r.left,r.width,lcd.width),axis(event.clientY,r.top,r.height,lcd.height)];
     };
-    output.append(status,display,controls);
+    let start;
+    picture.onpointerdown = event => {
+      if (!lcd.controls?.includes("tap") || !event.isPrimary || event.button !== 0) return;
+      picture.setPointerCapture(event.pointerId);
+      start = [...point(event),performance.now(),event.pointerId];
+    };
+    picture.onpointercancel = picture.onlostpointercapture = () => { start = null; };
+    picture.onpointerup = event => {
+      if (!start || start[3] !== event.pointerId) return;
+      const [x,y,time] = start, [x2,y2] = point(event);
+      const key = Math.hypot(x-x2,y-y2) > 10 && lcd.controls.includes("swipe") ? "swipe" :
+        performance.now()-time > 550 && lcd.controls.includes("hold") ? "hold" : "tap";
+      start = null;
+      queue.enqueue({key,x,y,x2,y2});
+    };
+    async function read() {
+      const result = await api(base + "screen?native=1");
+      const blob = await api(base + "screen?native=1&format=png",undefined,{binary:true});
+      if (!active) return;
+      lcd = result.screen;
+      const src = URL.createObjectURL(blob);
+      picture.onload = picture.onerror = () => { URL.revokeObjectURL(src); };
+      if (picture.src) URL.revokeObjectURL(picture.src);
+      picture.src = src;
+      detail.textContent = [lcd.source,lcd.width + " × " + lcd.height,lcd.scope].filter(Boolean).join(" · ");
+      const keys = lcd.controls || [];
+      const signature = keys.join("|");
+      if (signature === mounted) return;
+      mounted = signature;
+      display.replaceChildren(picture);
+      const hasDial = Rotary.supported(keys);
+      if (hasDial) display.append(Rotary.dial(keys,node.label,send));
+      controls.replaceChildren(button("刷新",() => queue.enqueue(null),"small","refresh"));
+      const titles = {up:"向上",down:"向下",select:"选择",ok:"确认",back:"返回",test:"试闪",home:"主页",
+        plus:"增加",minus:"减少",menu:"菜单",mode:"模式",settings:"设置",group:"切换组",set:"设置",
+        press:"按下",long_press:"长按",battery:"电池页",channel_up:"CH +",channel_down:"CH −"};
+      for (const key of keys) {
+        if (["tap","swipe","hold"].includes(key) || hasDial && ["left","right","press"].includes(key)) continue;
+        controls.append(button(titles[key] || key,() => send(key),"small"));
+      }
+    }
+    output.append(display,controls,fold("屏幕诊断",detail));
     try {
       if (node.exec_mode === "protocol_model" && node.fallback_reason) throw Error("尚未载入匹配的屏幕镜像。");
       await read();
-    }
-    catch (err) {
-      output.replaceChildren(note("当前没有可显示的固件像素。以下为模拟状态。","warn"),hint(err.message));
+    } catch (err) {
       const data = await api(base + "screen");
-      output.append(json(data.screen.status_panel || data.screen));
+      output.replaceChildren(note("暂无设备画面，仍可练习分组与试闪。"),
+        fold("查看诊断与模拟状态",hint(err.message),json(data.screen.status_panel || data.screen)));
     }
     await modal(node.label + " · 屏幕",output,{wide:true});
+    active = false;
+    if (picture.src) URL.revokeObjectURL(picture.src);
     await reload();
   }
 
@@ -250,7 +286,7 @@
     if (!node) return body;
     const header = el("div","between",el("h2","",node.label),button("调整设置",() => configure(node),"small","tools"));
     const fields = [["频道","CH " + node.channel],["无线 ID",node.rf_id],["分组",node.group],["功率",node.power],
-      ["配对",node.key_enabled ? node.key_hex : "关闭"],["同步字",node.sync_hex],["试闪",node.flash_count],["接收",node.rx_count]];
+      ["配对",node.key_enabled ? "开启" : "关闭"],["模式",node.mode],["试闪",node.flash_count],["接收",node.rx_count]];
     const metrics = el("div","metrics",...fields.map(([name,value]) => el("div","",hint(name),el("strong","mono",String(value ?? "—")))));
     const quick = el("div","wrap");
     const order = ["test_fire","shutter_fire","test_flash","preflash","hss_fire","multi_fire","toggle_key","touch_key_mode",
@@ -266,8 +302,8 @@
       controls.prepend(button("分组设置",() => groupControl(node),"small"));
     }
     const remove = button("移除设备",() => operate(node,"delete",{}),"ghost small","remove");
-    body.append(header,el("div","wrap",stamp(node.exec_mode === "protocol_model" ? "协议模型" : node.exec_mode),
-      stamp(node.wireless_mode_label || node.kind),stamp(node.firmware_mode === "patched" ? "增强" : "原版")),metrics,quick,controls);
+    body.append(header,el("div","wrap",stamp(node.wireless_mode_label || node.kind),
+      stamp(node.firmware_mode === "patched" ? "增强" : "原版")),metrics,quick,controls);
     if (node.fallback_reason) body.append(hint("本机未能载入模拟镜像，当前仅模拟无线协议。"));
     if (last) body.append(fold("上次操作结果",json(last)));
     body.append(fold("完整状态",json(node)),remove);
@@ -315,18 +351,20 @@
     for (const node of studio.nodes) {
       const b = button("",() => { focus = node.node_id; last = null; render(); },"node-row");
       const device = row(node.device_id);
+      b.dataset.unit = node.node_id;
       b.setAttribute("aria-pressed", String(focus === node.node_id));
       b.append(Luma.instrument(device?.family || node.model,device?.category),
         el("span","",el("b","",node.label),el("small","",["CH " + node.channel, "ID " + node.rf_id, node.group,
           "KEY " + (node.key_enabled ? "ON" : "OFF")].join(" · "))),
-        stamp(node.radio_mode === "tx" ? "发射 " + node.tx_count : "试闪 " + node.flash_count));
+        stamp(node.radio_mode === "tx" ? "发射 " + node.tx_count :
+          state.models.get(node.device_id)?.relay ? "收信 " + node.flash_count : "闪光 " + node.flash_count));
       nodes.append(b);
     }
     const group = el("div","station-columns",nodes);
     if (chosen()) group.append(el("section","card",inspect(chosen())));
     else group.append(el("div","card stack",el("h2","","场景说明"),hint("机位和灯具分别设置频道、无线 ID、配对与功率。存在设备固件时可读取实际模拟屏幕。"),
       fold("频道频率表",...catalog.channels.map(c => hint("CH " + c.channel + " · " + c.freq_mhz + " MHz")))));
-    $("sim").replaceChildren(group,frameList());
+    $("sim").replaceChildren(group,fold("无线帧记录 · " + log.length,frameList()));
   }
 
   pages.set("sim", {

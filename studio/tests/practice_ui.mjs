@@ -1,0 +1,124 @@
+/* Coverage without a local firmware requirement. The real scene still handles every flash. */
+export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
+  const viewport = async (width, height) => {
+    await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await evalJs("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  };
+  const size = "#practice [data-ui-scale]";
+  for (const [width,height,scale,preview] of [
+    [1134,700,100,"auto"],[960,630,100,"auto"],[1280,720,110,"auto"],[1134,700,125,"small"],
+    [768,900,90,"large"],[390,844,125,"auto"],[320,720,150,"auto"]
+  ]) {
+    await select(size,scale);
+    await select("#previewSize",preview);
+    await viewport(width,height);
+    const common = width >= 960 && scale <= 110;
+    const result = await evalJs(`(() => {
+      const box=n=>n.getBoundingClientRect();
+      const fit=[...document.querySelectorAll("#practice .glass.fit img")].every(img=>{
+        const b=box(img),p=box(img.parentElement);
+        return b.width>0 && b.height>0 && b.width<=p.width+1 && b.height<=p.height+1 &&
+          Math.abs(b.width*img.height/img.width-b.height)<2;
+      });
+      const visible=["#positions","#heads","#levels","#fire"].every(q=>box(document.querySelector(q)).bottom<=innerHeight+1);
+      return document.documentElement.scrollWidth<=innerWidth+1 && fit && (!${common} || visible) &&
+        localStorage.getItem("lumaflash:ui-scale")==="${scale}" && localStorage.getItem("lumaflash:preview")==="${preview}";
+    })()`);
+    check(width+"×"+height+" 整体比例 "+scale+"% · "+preview,result);
+  }
+  await select(size,100);
+  await select("#previewSize","auto");
+  await viewport(1134,700);
+  check("屏幕与无线诊断默认收起",await evalJs(`
+    !/OLED|RGB565|SH1106|显存|分辨率|Tier [123]|ATK [0-9]/i.test(document.querySelector("#practice").innerText) &&
+    !document.querySelector("#deviceView .diagnostics").open &&
+    !document.querySelector("#practice [data-key=left],#practice [data-key=right]")`));
+
+  // A local dial fixture exercises pointer capture without pretending to provide firmware pixels.
+  const point = await evalJs(`(() => {
+    window.turns=[];
+    const knob=Rotary.dial(["left","press","right"],"输入测试",k=>turns.push(k));
+    knob.id="rotary-probe";
+    Object.assign(knob.style,{position:"fixed",left:"90px",top:"90px",zIndex:99});
+    document.body.append(knob);
+    const b=knob.getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  })()`);
+  await cdp("Input.dispatchMouseEvent",{type:"mouseWheel",...point,deltaX:0,deltaY:-100});
+  await waitFor("滚动转盘前进一步",'turns.join() === "right"');
+  await evalJs(`(() => {
+    const dial=document.querySelector("#rotary-probe");
+    for(let i=0;i<8;i++) dial.dispatchEvent(new WheelEvent("wheel",{deltaY:7,cancelable:true}));
+    dial.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",cancelable:true}));
+    dial.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",cancelable:true}));
+  })()`);
+  check("触控板累计步进与键盘确认",await evalJs('turns.join()==="right,left,left,press,right"'));
+  const mouse = (type,x,y,buttons) => cdp("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons,clickCount:1});
+  await mouse("mousePressed",point.x,point.y,1);
+  await mouse("mouseReleased",point.x,point.y,0);
+  check("中心轻点只执行一次按下",await evalJs('turns.splice(5).join()==="press"'));
+  await mouse("mousePressed",point.x,point.y-32,1);
+  for(let i=1;i<=8;i++){
+    const theta=Math.PI*i/16;
+    await mouse("mouseMoved",point.x+32*Math.sin(theta),point.y-32*Math.cos(theta),1);
+  }
+  await mouse("mouseReleased",point.x+32,point.y,0);
+  check("顺时针四分之一圈六格，不含按下",await evalJs('turns.splice(5).join()==="right,right,right,right,right,right"'));
+  const touch = (type,x,y) => cdp("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x,y,id:1}]});
+  await touch("touchStart",point.x+32,point.y);
+  for(let i=1;i<=8;i++){
+    const theta=Math.PI*i/16;
+    await touch("touchMove",point.x+32*Math.cos(theta),point.y-32*Math.sin(theta));
+  }
+  await touch("touchEnd");
+  check("触摸逆转六格，不含按下",await evalJs('turns.splice(5).join()==="left,left,left,left,left,left"'));
+  check("只支持旋转时没有按压按钮",await evalJs(`(() => {
+    document.querySelector("#rotary-probe").remove();
+    return !Rotary.dial(["left","right"],"灯",()=>{}).querySelector("button");
+  })()`));
+
+  await evalJs(`(() => {
+    window.pulses=[];
+    window.flashObserver=new MutationObserver(events=>{
+      for(const e of events) for(const n of e.addedNodes) {
+        if(n.classList?.contains("light-pulse")) pulses.push(n.parentElement.dataset.unit);
+      }
+    });
+    flashObserver.observe(document.querySelector("#heads"),{childList:true,subtree:true});
+  })()`);
+  const head = "#heads .head-unit:last-child ";
+  async function expose(label,expected,reduced=false) {
+    await ready();
+    await evalJs("window.pulses=[]");
+    await click("#fire");
+    await ready();
+    const ok = await evalJs(`(() => {
+      const units=[...document.querySelectorAll("#heads .head-unit")];
+      const lit=units.filter(n=>n.classList.contains("lit")&&n.dataset.flash);
+      const expected=${JSON.stringify(expected)}.map(i=>units[i].dataset.unit);
+      return lit.map(n=>n.dataset.unit).join()===expected.join() &&
+        pulses.join()===(${reduced}?"":expected.join()) &&
+        !document.querySelector("#positions .light-pulse");
+    })()`);
+    check(label,ok);
+  }
+  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+  await expose("同频道的 A 和 B 组都产生闪光",[0,1]);
+  await select(head+"[data-field=channel]",2);
+  await expose("频道不同的设备不亮",[0]);
+  await click("#alignAll");
+  await ready();
+  await select(head+"[data-field=group]","C");
+  await expose("未打开的 C 组不亮",[0]);
+  await select(head+"[data-field=group]","B");
+  await ready();
+  await select("[data-level=A]","");
+  await expose("关闭 A 组后只有 B 组闪光",[1]);
+  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  await expose("减少动态效果时仅标记结果",[1],true);
+  await cdp("Emulation.setEmulatedMedia",{features:[]});
+  await evalJs("flashObserver.disconnect()");
+  await click("#resetScene");
+  await ready();
+  await cdp("Emulation.clearDeviceMetricsOverride");
+}

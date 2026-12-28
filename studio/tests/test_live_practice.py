@@ -277,6 +277,21 @@ class LiveImages(unittest.TestCase):
         for secret in (first,second):
             self.assertNotIn(secret,json.dumps([tx,good,other,shot]))
 
+    def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
+        for stock in (False, True):
+            with self.subTest(original=stock):
+                head = self.attach("rx0", "ad100", original=stock)
+                self.assertEqual("模拟步进" in head["scope"], not stock)
+                raised = self.touch("left", name="rx0")
+                self.assertEqual(raised["power"], "1/16+0.1")
+                self.assertNotEqual(raised["pixelHash"], head["pixelHash"])
+                self.assertEqual(self.touch("right", name="rx0")["power"], head["power"])
+                self.assertEqual(self.touch("menu", name="rx0")["page"], "C.Fn")
+                self.assertEqual(self.touch("right", name="rx0")["cursor"], 1)
+                back = self.touch("left", name="rx0")
+                self.assertEqual((back["cursor"], back["power"]), (0, head["power"]))
+                self.assertEqual(self.touch("press", name="rx0")["displayExecution"], "firmware")
+
     def test_selection_changes_do_not_rebuild_unrelated_boards(self):
         first = self.attach("tx0","x3pros")
         self.attach("rx0","ad100")

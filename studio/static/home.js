@@ -255,7 +255,7 @@ async function chooseBoard(rows) {
 function selectDevice(row, suggested = false) {
   state.target = row;
   rememberTarget(row);
-  $("ttlChoice").hidden = row.id !== "x3pron";
+  $("ttlChoice").hidden = true;
   $("nativeTtl").checked = false;
   versionHint(row.family, row);
   if (suggested) {
@@ -273,11 +273,17 @@ function prepareFromFile(importing) {
   step(2);
   pressOne(buttons("sourceKind"), $(importing ? "file" : "make"));
   $("makeActions").hidden = importing;
+  $("buildKeyHint").hidden = importing;
   $("panelChoice").hidden = importing || !state.target.panel;
+  $("ttlChoice").hidden = importing || state.target.id !== "x3pron";
   if (importing) {
+    $("nativeTtl").checked = false;
     state.panel = false;
     state.mode = "file";
     filePrompt("file");
+  } else if (state.target.id === "x3pron") {
+    // Both registered inputs are handled locally. Delta packages do not apply here.
+    setMode($("local"));
   }
 }
 
@@ -285,6 +291,7 @@ function chooseEdition(linked) {
   if (state.busy) return;
   prepareFromFile(false);
   state.panel = !!state.target?.panel && linked;
+  if (state.mode === "local") filePrompt("local");
   pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
   text("editionTip", state.panel ?
     "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。实际连接和灯光响应仍待验证。" :
@@ -333,7 +340,7 @@ async function binary(file) {
 
 async function prepare(file) {
   const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
-  if (state.target.id === "x3pron" && state.mode !== "file") body.nativeTtl = $("nativeTtl").checked;
+  if (state.target.id === "x3pron" && state.mode === "local") body.nativeTtl = $("nativeTtl").checked;
   show(file ? "正在本机校验和准备固件…" : state.mode === "auto" ? "正在获取并校验对应版本，请稍候…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
     body.data = await binary(file);
@@ -617,7 +624,7 @@ for (const id of ["auto", "autoPanel"]) {
     if (state.busy) return;
     step(2);
     pressOne(buttons("sourceKind"), null);
-    $("panelChoice").hidden = $("makeActions").hidden = true;
+    $("buildKeyHint").hidden = $("ttlChoice").hidden = $("panelChoice").hidden = $("makeActions").hidden = true;
     state.mode = "auto";
     state.panel = id === "autoPanel";
     perform(() => prepare(null));

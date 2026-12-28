@@ -35,7 +35,7 @@
 <main class="workspace" id="main" tabindex="-1">
   <div class="topline">
     <div class="crumb"><a href="/">工作区</a><span data-glyph="chevron"></span><span>高级工具</span><span data-glyph="chevron"></span><strong id="place">固件定制</strong></div>
-    <div class="wrap"><span class="tag desktop-only" id="connectionState">正在加载</span><button class="icon-btn ghost help-mobile" data-help="help" data-glyph="help" aria-label="操作指南"></button></div>
+    <div class="wrap status-tools"><label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label><span class="tag desktop-only" id="connectionState">正在加载</span><button class="icon-btn ghost help-mobile" data-help="help" data-glyph="help" aria-label="操作指南"></button></div>
   </div>
   <div class="page">
     <p class="notice warn" id="demo" hidden>演示模式使用真实的型号和选项规则。不会生成可刷写的镜像、操作设备或保存密钥。</p>
@@ -171,6 +171,7 @@
   </form>
 </dialog>
 <script src="/static/surface.js"></script>
+<script src="/static/rotary.js"></script>
 <script src="/static/bench-model.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/workshop.js"></script>

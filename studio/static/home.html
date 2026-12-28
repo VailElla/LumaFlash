@@ -27,7 +27,8 @@
 <main class="workspace" id="main" tabindex="-1">
   <div class="topline">
     <div class="crumb"><span id="spaceName">刷写固件</span><span data-glyph="chevron"></span><strong id="pathName">设备目录</strong></div>
-    <span class="tag" id="writeStatus">尚未写入真机</span>
+    <div class="wrap status-tools"><span class="tag" id="writeStatus">尚未写入真机</span>
+      <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label></div>
     <button class="ghost icon-btn help-mobile" data-help="guideHelp" data-glyph="help" aria-label="操作指南"></button>
   </div>
   <section class="page" id="update" aria-labelledby="heading">
@@ -90,6 +91,7 @@
             <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL 试用</label>
             <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
+          <p id="buildKeyHint" class="hint" hidden>本机制作使用 KEY 6B21，更新包沿用发布时的配对配置。自定义 KEY 只用于「下载完整固件」。</p>
           <div class="wrap" id="makeActions" hidden>
             <button id="local" class="pick">本机制作</button><button id="online" class="pick">联网获取更新包</button><button id="offline" class="pick" hidden>用随附更新包制作 · 26.12.28</button>
           </div>
@@ -139,22 +141,28 @@
   </section>
   <section class="page" id="practice" aria-labelledby="practiceTitle" hidden>
     <div class="page-title">
-      <div><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><p>选择主控机位，调整分组与功率，观察灯具响应。</p></div>
-      <div class="wrap"><button id="resetScene" class="ghost" data-glyph="refresh">重置场景</button><button id="fire" class="primary" data-glyph="bolt">模拟试闪</button></div>
+      <div class="wrap"><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><span class="tag ok">离线练习</span></div>
+      <div class="wrap practice-tools">
+        <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="练习界面比例"></select></label>
+        <label class="size-pick"><span>预览</span><select id="previewSize" aria-label="设备预览大小">
+          <option value="auto">自适应</option><option value="small">紧凑</option><option value="large">大图</option>
+        </select></label>
+        <button id="resetScene" class="ghost" data-glyph="refresh">重置场景</button><button id="fire" class="primary" data-glyph="bolt">模拟试闪</button></div>
     </div>
     <div class="studio-lanes">
       <section class="card stack master-bank">
         <div class="between"><h2>主控机位</h2><button id="addSender" class="small" data-glyph="plus">添加主控</button></div>
         <div id="positions"></div>
         <details id="senderConfig"><summary>机位设置</summary><div id="senderSettings"></div></details>
-        <div class="between"><h3>分组功率</h3><span id="powerRange" class="mono"></span></div>
+        <div class="between level-heading"><h3>分组功率</h3><button id="moreGroups" class="small ghost" hidden>更多分组</button></div>
         <div id="levels"></div>
-        <button id="moreGroups" class="small" hidden>展开全部分组</button>
+        <span id="powerRange" class="sr"></span>
         <p class="notice warn" id="outside" hidden></p>
       </section>
       <section class="stack" id="scene">
-        <div class="between"><h2>接收设备</h2><button id="addLamp" class="small" data-glyph="plus">添加灯具</button></div>
-        <p id="shotResult" role="status"></p>
+        <div class="between scene-title"><h2>接收设备</h2><p id="shotResult" role="status"></p>
+          <button id="addLamp" class="small" data-glyph="plus">添加灯具</button>
+        </div>
         <div id="alignment" class="notice warn between" hidden>
           <span id="differentRadios"></span><button class="small" id="alignAll">对齐频道和 ID</button>
         </div>
@@ -189,7 +197,10 @@
       <div class="segment" role="group" aria-label="屏幕缩放">
         <button data-scale="0" aria-pressed="true">适应</button><button data-scale="1">原比例</button><button data-scale="2">2 倍</button><button data-scale="4">4 倍</button>
       </div>
-      <div id="zoomDisplay"></div><p id="pixelInfo" class="hint"></p><div id="radioInfo"></div>
+      <div id="zoomDisplay"></div>
+      <details class="diagnostics"><summary>屏幕与无线诊断</summary>
+        <p id="pixelInfo" class="hint"></p><div id="radioInfo"></div>
+      </details>
       <p id="deviceMessage" role="status"></p>
     </div>
     <div id="capControls"></div>
@@ -214,10 +225,11 @@
       <li><strong>先演练。</strong>模拟刷写只检查流程。写入前单独确认真机和固件一致，不确定时取消操作。</li>
       <li><strong>练习灯光。</strong>模拟引闪独立运行。主控和灯具应使用匹配的频道、ID 和配对配置。</li>
     </ol>
-    <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。使用 Tab 移动焦点，回车确认选择。</p>
+    <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。转盘可用鼠标滚轮、触控板、环形拖动和方向键操作，支持按下的设备可点中心或按回车。使用 Tab 移动焦点，回车确认选择。</p>
   </form>
 </dialog>
 <script src="/static/surface.js"></script>
+<script src="/static/rotary.js"></script>
 <script src="/static/fw_official.js"></script>
 <script src="/static/home.js"></script>
 <script src="/static/practice.js"></script>

@@ -129,3 +129,62 @@
   decorate();
   window.Luma = {icon, instrument, decorate};
 })();
+
+// A single interface preference follows the user between guide, practice and advanced pages.
+// Preview size is separate, so a large LCD never forces a smaller text size.
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const percentages = [75,80,85,90,95,100,105,110,115,120,125,135,150];
+  const menus = document.querySelectorAll("[data-ui-scale]");
+  const preview = document.getElementById("previewSize");
+  const read = (key, fallback) => {
+    try { return localStorage.getItem("lumaflash:" + key) || fallback; }
+    catch { return fallback; }
+  };
+  const save = (key, value) => {
+    try { localStorage.setItem("lumaflash:" + key, value); } catch { /* Session only. */ }
+  };
+  let zoom = 1;
+  function resize() {
+    const width = window.innerWidth / zoom;
+    root.style.setProperty("--work-height",window.innerHeight / zoom + "px");
+    root.style.setProperty("--work-width",width + "px");
+    root.classList.toggle("narrow-ui", width < 880);
+    root.classList.toggle("small-ui", width < 585);
+    root.classList.toggle("tiny-ui", width < 365);
+    root.classList.toggle("low-ui", window.innerHeight / zoom < 660);
+  }
+  function scale(value) {
+    const n = percentages.includes(Number(value)) ? Number(value) : 100;
+    zoom = n / 100;
+    document.body.style.zoom = String(zoom);
+    for (const menu of menus) menu.value = String(n);
+    resize();
+  }
+  for (const menu of menus) {
+    for (const n of percentages) menu.add(new Option(n + "%",n));
+    menu.onchange = () => { scale(menu.value); save("ui-scale",menu.value); };
+  }
+  scale(read("ui-scale","100"));
+  if (preview) {
+    const value = read("preview","auto");
+    preview.value = ["small","auto","large"].includes(value) ? value : "auto";
+    root.dataset.preview = preview.value;
+    preview.onchange = () => {
+      root.dataset.preview = preview.value;
+      save("preview",preview.value);
+    };
+  }
+  window.addEventListener("resize",resize,{passive:true});
+})();
+
+Luma.pulse = function pulse(target) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const light = document.createElement("span");
+  light.className = "light-pulse";
+  light.setAttribute("aria-hidden","true");
+  light.addEventListener("animationend", () => light.remove(), {once:true});
+  target.querySelector(".light-pulse")?.remove();
+  target.append(light);
+};
