@@ -139,12 +139,13 @@ NTTL_DUP_CAVE_ADDR = 0x08028726
 NTTL_DUP_CAVE_END = 0x08028790
 NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
-# STAMP +8 phase, +9 directed standard sample, +12 tick, +16 group/CH/ID.
+# STAMP +8 phase, +9 directed sample, +10 repeat, +12 tick, +16 group/CH/ID.
 # Use the opening property as phase. Values at or above CANCELLED
 # cannot arm: BC is cancelled, BD/BE still lack fresh timing fields.
 OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
-# +20 holds one legacy prefix tag. N also saves address and first tick
-# in +21..27, independently of the active B3 transaction.
+# The N prefix snapshot has the same layout as the main one, 8 bytes
+# later: +20 tick, +24 group/CH/ID. The last byte is the prefix tag.
+PREFIX_TAG = 27
 GROUP_SITES = (RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)
 REGULAR_GATE = 0x08068480
 FAST_TAIL = REGULAR_GATE - 28
@@ -1549,9 +1550,9 @@ def _rx_preamble(a):
     a.push([4, 5, 6])
     a.ldr_lit(4, RAM_NTTL_STATE)
     a.adds_i(4, RAM_STAMP - RAM_NTTL_STATE)
-    a.ldrb_i(3, 4, 20)
+    a.ldrb_i(3, 4, PREFIX_TAG)
     a.movs(5, 0)
-    a.strb_i(5, 4, 20)  # unexpected field or cancellation discards the prefix
+    a.strb_i(5, 4, PREFIX_TAG)  # unexpected field or cancellation discards the prefix
     a.cmp_i(1, 0xC0)
     a.bcc16("ne", "prefix_mode")
     a.cmp_i(0, 80)
@@ -1561,18 +1562,14 @@ def _rx_preamble(a):
     # X1T C repeats its profile between B6 and BE after B3.
     a.cmp_i(3, 0xB6)
     a.bcc16("eq", "ordinary")
-    a.strb_i(2, 4, 20)  # C0=1
+    a.strb_i(2, 4, PREFIX_TAG)  # C0=1
     a.label("try_n")
     a.cmp_i(2, 2)
     a.bcc16("ne", "ordinary")
-    a.ldr_lit(5, 0x2000066C)
-    a.ldr_i(3, 5)
-    a.str_i(3, 4, 24)
-    a.ldr_lit(5, RAM_MODE_FLAGS)
-    for i, addr in enumerate(GROUP_SITES):
-        a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
-        a.strb_i(3, 4, 21 + i)
-    a.b16("remember")
+    a.strb_i(1, 4, PREFIX_TAG)
+    a.mov_r(6, 4)
+    a.adds_i(6, 8)
+    a.b16("snapshot")
     a.label("prefix_mode")
     a.cmp_i(1, 0xB1)
     a.bcc16("ne", "level")
@@ -1586,12 +1583,20 @@ def _rx_preamble(a):
     a.bcc16("eq", "bank")
     a.ldrb_i(3, 4, 8)
     a.cmp_i(3, CANCELLED)
-    a.bcc16("ne", "resume")
+    a.bcc16("eq", "bank")
+    # The C banks repeat B1 once after their level. A second repeat
+    # without a new selection and power is the next camera's damaged
+    # bank. It cannot inherit the first camera's early or armed train.
+    a.ldrb_i(3, 4, 10)
+    a.strb_i(1, 4, 10)
+    a.cmp_i(3, 0)
+    a.bcc16("eq", "resume")
+    a.b16("cancel")
     a.label("bank")
     a.cmp_i(0, 80)
     a.bcc16("ne", "resume")
     a.movs(5, 0xBD)
-    a.strb_i(5, 4, 20)
+    a.strb_i(5, 4, PREFIX_TAG)
     # Retire the earlier round until this group's BD arrives.
     a.b16("cancel")
     a.label("nikon")
@@ -1612,11 +1617,11 @@ def _rx_preamble(a):
     a.cmp_i(3, 0xB1)
     a.bcc16("ne", "ordinary")
     a.label("addressed")
-    a.ldrb_i(3, 4, 21)
+    a.ldrb_i(3, 4, 24)
     a.cmp_r(0, 3)
     a.bcc16("ne", "ordinary")
     a.label("remember")
-    a.strb_i(1, 4, 20)
+    a.strb_i(1, 4, PREFIX_TAG)
     a.label("ordinary")
     a.cmp_i(1, 0xB3)
     a.bcc16("ne", "end")
@@ -1628,7 +1633,7 @@ def _rx_preamble(a):
     a.bcc16("ne", "begin")
     a.ldr_lit(3, 0x2000066C)
     a.ldr_i(3, 3)
-    a.ldr_i(6, 4, 24)
+    a.ldr_i(6, 4, 20)
     a.subs_r(3, 3, 6)
     a.cmp_i(3, 250)
     a.bcc16("hi", "begin")
@@ -1636,11 +1641,10 @@ def _rx_preamble(a):
     a.ldr_lit(3, 0x20000042)
     a.strb_i(5, 3)
     a.str_i(6, 4, 12)
-    # Little endian snapshot [tag, group, channel, ID].
-    a.ldr_i(3, 4, 20)
-    a.lsrs_i(3, 3, 8)
+    # The fourth byte of the address word was cleared on entry.
+    a.ldr_i(3, 4, 24)
     a.str_i(3, 4, 16)
-    a.strb_i(1, 4, 8)  # B3
+    a.str_i(1, 4, 8)  # B3 also clears the previous Multi repeat
     a.strb_i(1, 4, 9)
     a.ldr_lit(5, RAM_NTTL_STATE)
     a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
@@ -1673,13 +1677,15 @@ def _rx_round(policy):
     a.ldr_lit(3, 0x20000042)
     a.strb_i(5, 3)   # r5 is still zero on both entry paths
     a.str_i(5, 4)    # valid B3 also overrides the retransmission clock
+    a.mov_r(6, 4)
+    a.label("snapshot")
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
-    a.str_i(3, 4, 12)
+    a.str_i(3, 6, 12)
     a.ldr_lit(5, RAM_MODE_FLAGS)
     for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
-        a.strb_i(3, 4, 16 + i)
+        a.strb_i(3, 6, 16 + i)
     a.b16("resume")
 
     a.label("end")
@@ -1815,7 +1821,7 @@ def _regular_gate():
         a.ldrb_i(3, 0, addr - RAM_RF_GROUP)
         a.orrs_r(2, 3)
     a.ldr_lit(0, RAM_STAMP)
-    a.strb_i(4, 0, 20)  # neither 0 nor the Multi flag is a preamble tag
+    a.strb_i(4, 0, PREFIX_TAG)  # neither 0 nor the Multi flag is a preamble tag
     a.ldr_lit(1, 0x2000066C)  # native tick + 4
     a.ldr_i(1, 1)
     a.ldr_i(3, 0)
@@ -1845,7 +1851,7 @@ def _regular_gate():
     # independent legacy D5 path until a B3 round has actually started.
     a.label("claim")
     a.ldr_lit(0, RAM_STAMP)
-    a.strb_i(4, 0, 20)  # both D5 handlers have zero in r4
+    a.strb_i(4, 0, PREFIX_TAG)  # both D5 handlers have zero in r4
     a.ldrb_i(2, 0, 8)
     a.cmp_i(2, 0)
     a.bcc16("eq", "admit")

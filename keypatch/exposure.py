@@ -566,13 +566,14 @@ class MultiWindow:
     directed: bool = False
     preset: tuple | None = None
     c_profile: tuple | None = None
+    repeated: bool = False
 
     def clear(self, *, retain=None):
         if self.preset and self.preset[0] != retain:
             self.preset = None
         self.owner = self.power = self.times = self.hz = None
         self.c_profile = None
-        self.selected = self.armed = self.framed = self.directed = False
+        self.selected = self.armed = self.framed = self.directed = self.repeated = False
         self.started = 0
 
     def _expire(self, now):
@@ -608,9 +609,15 @@ class MultiWindow:
                 return
             # A V100 ONE exposure may refresh its power *after* the
             # directed B4, following B3, BE and BF for the current shot.
-            if legacy or self.owner != owner or (self.armed and (not self.directed or self.selected)):
+            # The older C lamps repeat B1 at most once after a level.
+            # Another B1 without the next C0/BD cannot borrow that level.
+            repeat = not self.framed and self.selected and self.power is not None
+            if (legacy or self.owner != owner or (repeat and self.repeated)
+                    or (self.armed and (not self.directed or self.selected))):
                 self.clear()
                 self.owner, self.started = owner, now
+            elif repeat:
+                self.repeated = True
             self.selected = True
             self.preset = None
         elif self.owner == owner:

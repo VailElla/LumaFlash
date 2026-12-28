@@ -112,8 +112,17 @@ class LampMulti(unittest.TestCase):
                         self.assertEqual((len(active["widths"]), active["hz"], active["level"]), (5, 7, 40))
                         self.assertEqual(off["widths"], [])
 
-    def test_both_radios_require_a_fresh_bank(self):
+    def deliver_property(self, lamp, radio, frame):
         from unicorn.arm_const import UC_ARM_REG_PC as PC, UC_ARM_REG_SP as SP
+
+        if radio is None:
+            lamp.feed(frame)
+            return
+        h.ad._call(lamp.u, lamp.r.end, radio, dict(enumerate(bytes.fromhex(frame)[1:])))
+        self.assertEqual(lamp.u.reg_read(PC), lamp.r.end)
+        self.assertEqual(lamp.u.reg_read(SP), 0x1000E000)
+
+    def test_both_radios_require_a_fresh_bank(self):
         from verify_trigger_contact import advance
 
         ad = h.ad
@@ -156,12 +165,45 @@ class LampMulti(unittest.TestCase):
                             advance(lamp.r, 251)
                         if name == "changed ID":
                             h._put(lamp.u, ad.RAM_RF_ID, h._byte(lamp.u, ad.RAM_RF_ID) ^ 1)
-                    ad._call(lamp.u, lamp.r.end, radio, dict(enumerate(bytes.fromhex(frame)[1:])))
-                    self.assertEqual(lamp.u.reg_read(PC), lamp.r.end)
-                    self.assertEqual(lamp.u.reg_read(SP), 0x1000E000)
+                    self.deliver_property(lamp, radio, frame)
                 lamp.calculate()
                 lamp.feed("d519", "d519")
                 self.assertEqual(len(lamp.finish()) - 3, 5 if name == "complete" else 0)
+
+    def test_lost_profile_and_group_off_after_unfinished_train(self):
+        from verify_multi import replay
+        from verify_settings import node
+        from verify_trigger_contact import advance
+
+        rx = _image("ad200proii_mask")
+        for did in LEGACY_C:
+            factory = seg.Digital if did in seg.INPUT else speed.Digital
+            shots = [shoot(factory(did), owner, "late", 1)[0] for owner in (0, 1)]
+            for group, cut in product((0, 1), (1, 2)):
+                old = shots[group][:-cut]
+                full = shots[1 - group]
+                off = f"a9{group + 10:02x}bdff"
+                self.assertIn(off, full)
+                damaged = [p for p in full if p not in ("a950c001", off)]
+                for frames in (full, damaged, full[4:]):
+                    with self.subTest(device=did, group=group, cut=cut, frames=frames):
+                        model = node("ad200proii_mask", group="AB"[group], mode="M")
+                        self.assertEqual(replay(model, old + frames, "one")[0], 0)
+                        for radio in (None, h.ad.RF1_RX_FN, h.ad.RF2_RX_FN):
+                            lamp = Train(rx, group=group + 10)
+                            lamp.feed(*old)
+                            advance(lamp.r, 10)
+                            for frame in frames[:-1]:
+                                self.deliver_property(lamp, radio, frame)
+                            lamp.calculate()
+                            lamp.feed("d519", "d519")
+                            self.assertFalse(lamp.finish(), radio)
+                            # A complete bank can take over immediately.
+                            advance(lamp.r, 10)
+                            lamp.feed(*shots[group][:-1])
+                            lamp.calculate()
+                            lamp.feed("d519")
+                            self.assertEqual(len(lamp.finish()), 3 if group else 5)
 
     def test_interrupted_x3_meter_cannot_release_an_old_train(self):
         from native_shots import shutters
