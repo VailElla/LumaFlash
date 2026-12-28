@@ -34,6 +34,50 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     !document.querySelector("#deviceView .diagnostics").open &&
     !document.querySelector("#practice [data-key=left],#practice [data-key=right]")`));
 
+  // Exercise both the protocol-only desk on CI and the local image-backed desk.
+  await click("#positions .inspect");
+  await waitFor("发送端有模式联动开关", `$("deviceView").open &&
+    [...$("capControls").querySelectorAll("label")].some(n => n.firstChild.textContent === "模式联动")`);
+  check("主控初始关闭，选择不会改变地址或功率", await evalJs(`(async () => {
+    const card=cards.get(current());
+    const toggle=()=>[...$("capControls").querySelectorAll("label")]
+      .find(n=>n.firstChild.textContent==="模式联动")?.querySelector("select");
+    const option=mode=>[...$("capControls").querySelectorAll("button")]
+      .find(n=>n.textContent===mode);
+    const before=rig.lamps.map(item=>{
+      const {channel,rf_id,group,power}=cards.get(item).data;
+      return [channel,rf_id,group,power];
+    });
+    if(toggle().value!=="0" || option("OFF").getAttribute("aria-pressed")!=="true") return false;
+    toggle().value="1";
+    await toggle().onchange();
+    if(!card.data.mode_link || toggle().value!=="1") return false;
+    for(const mode of ["KEY","AR","OFF","OFF"]) {
+      await option(mode).onclick();
+      const selected=option(mode);
+      if(selected.getAttribute("aria-pressed")!=="true" ||
+          getComputedStyle(selected).backgroundColor===getComputedStyle(option(mode==="KEY"?"AR":"KEY")).backgroundColor)
+        return false;
+      if($("deviceMessage").textContent || !rig.lamps.every((item,i)=>{
+        const node=cards.get(item).data;
+        const actual=node.anti_replay_active?"AR":node.key_enabled?"KEY":"OFF";
+        return actual===mode && node.channel===before[i][0] && node.rf_id===before[i][1] &&
+          node.group===before[i][2] && node.power===before[i][3] && !node.flash_count;
+      })) return false;
+    }
+    return [...cards.values()].every(c=>c.log.every(f=>!f.burst_tag?.startsWith("mode_link_")));
+  })()`));
+  await click("#closeDevice");
+  await click("#heads .head-unit:first-child .inspect");
+  check("接收端可看本机档位，没有发送开关",await evalJs(`(() => {
+    const section=$("capControls");
+    return !section.innerText.includes("模式联动") &&
+      [...section.querySelectorAll("button")].some(n=>n.textContent==="OFF" && n.getAttribute("aria-pressed")==="true");
+  })()`));
+  await click("#closeDevice");
+  await click("#resetScene");
+  await ready();
+
   // A local dial fixture exercises pointer capture without pretending to provide firmware pixels.
   const point = await evalJs(`(() => {
     window.turns=[];
