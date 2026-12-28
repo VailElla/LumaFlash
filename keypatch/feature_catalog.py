@@ -216,7 +216,7 @@ PREFERENCE_ADAPTERS = (
     (V480, "compact", f"设置 / {TX_LABEL}、{RX_LABEL}"),
     (IT32, "dual_column", "双列协议页"),
     ({"it32_wz"}, "wz", "TTL / POWER"),
-    (DOT, "speedlite", "C.Fn / TTL TX、RX"),
+    (DOT, "speedlite", "C.Fn / TTL TX、TTL RX"),
     (COMPACT, "segment", "C.Fn / tL、rL"),
     (AVR, "avr", "C.Fn"),
     ({"v860iin_g3"}, "g3", "C.Fn"),
@@ -509,11 +509,36 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
             value = re.sub(rf"(无线|光控)\s+{code}(?![a-zA-Z0-9_])(?:\s*{title})?",
                            rf"\1{title}", value)
         value = re.sub(r"接收引闪\s+RX(?![a-zA-Z0-9_])", "接收引闪", value)
+        # Translate explanatory radio roles, but keep literal hardware menu
+        # names (TTL TX, TX Link, tL/rL) for locating the physical controls.
+        for role, localized in (
+            (r"(?:Master|主控)\s+TX\b", "主控发射"),
+            (r"(?:Slave|从机|从属)\s+RX\b", "从机接收"),
+            (r"接收\s+RX\b", "接收"),
+            (r"2\.4G\s+TX\b", "2.4G 发射"),
+            (r"2\.4G\s+RX\b", "2.4G 接收"),
+            (r"\bTX\s+与\s+RX\b", "发射与接收"),
+            (r"\bRX(?=\s+解锁)", "接收端"),
+            (r"\bTX\s*/\s*RX\b", "收发"),
+            (r"\bRX\s*/\s*TX\b", "接收 / 发射"),
+        ):
+            value = re.sub(role, localized, value)
         return value.replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收")
 
     for opt in opts:
         key = opt["id"]
         description = display(opt.get("description") or opt.get("desc") or opt.get("help") or "")
+        if isinstance(opt.get("label"), str):
+            opt["label"] = display(opt["label"])
+        if key == "tx_id":
+            opt["label"] = OPTIONS[key][1]
+            description = re.sub(r"\s*\bTX_ID\b\s*", "机位编号", description)
+            if opt.get("choices"):
+                opt["choices"] = [
+                    dict(choice, label=re.sub(r"^TX(?:_ID)?\s+(?=\d)", "编号 ", choice["label"]))
+                    if isinstance(choice, dict) and isinstance(choice.get("label"), str) else choice
+                    for choice in opt["choices"]
+                ]
         if key in ("native_ttl", "canon_ttl"):
             if tx and did in _RX_SWITCH:
                 opt["label"] = SHARED_TTL_LABEL

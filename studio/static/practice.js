@@ -824,7 +824,7 @@ function updateReadouts(card) {
     [d.reason, d.digest && "固件 SHA-256 " + d.digest].filter(Boolean).join("\n"));
   const mode = d.anti_replay_active ? "KEY ON · AR" : d.key_enabled ? "KEY ON" : "KEY OFF";
   const stats = [mode, "CH " + d.channel, "ID " + (d.rf_id || "关"), d.sync_hex,
-    "ATK " + d.atk_count, "计数 " + d.ar_ctr, "发送 " + d.tx_count, "接收 " + d.rx_count];
+    "ATK " + d.atk_count, "计数 " + d.ar_ctr, "发射 " + d.tx_count, "接收 " + d.rx_count];
   $("radioInfo").replaceChildren(...stats.map(s => element("span", s)));
   $("radioInfo").classList.toggle("alarm", !!d.atk_alarm);
 }
@@ -1219,8 +1219,8 @@ function frameList(card) {
       frame.anti_replay ? "AR " + frame.ar_ctr : "", frame.is_replay_attack ? "重放" : ""];
     title.append(element("b", info.filter(Boolean).join(" · ")));
     if (!frame.is_replay_attack) title.append(control("重放", () => dispatch(card, "replay", {params:{seq:frame.seq}})));
-    row.append(title, element("code", frame.payload_hex), element("p", frame.summary));
-    if (received) row.append(element("p", received.reason || received.effect));
+    row.append(title, element("code", frame.payload_hex), element("p", Luma.radioFrameText(frame.summary)));
+    if (received) row.append(element("p", Luma.radioFrameText(received.reason || received.effect)));
     if (tx) {
       const hits = frame.deliveries.filter(d => d.status === "accepted");
       row.append(element("p", hits.length + " 台接收 · " + frame.burst_tag));
