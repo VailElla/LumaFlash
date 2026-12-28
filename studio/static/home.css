@@ -11,6 +11,7 @@
 #writeStatus.real {color:var(--rust)}
 #writeStatus.real::before {background:var(--accent)}
 #modelWarning {margin-bottom:18px}
+#update {container:guide / inline-size}
 #step1 {min-width:0}
 .pick-tools {gap:16px}
 .pick-tools .search-field {max-width:510px}
@@ -74,7 +75,7 @@
 #feedback.error b {color:var(--red)}
 #feedback p,#feedback details {font-size:14px;color:var(--muted);margin-top:6px;white-space:pre-line}
 #feedback progress {margin-top:8px;height:12px;display:block}
-@media (max-width:1130px) {
+@container guide (max-width:870px) {
   .pick-tools .search-field {max-width:none}
   .pick-tools .segment {flex:1 1 auto}
   .pick-tools .segment button {flex:1}
@@ -82,7 +83,7 @@
   #results button {min-height:98px;gap:11px;padding:14px}
   #results .instrument {width:50px;height:58px}
 }
-@media (max-width:720px) {
+@container guide (max-width:639px) {
   .sources {grid-template-columns:1fr}
   #update .page-title {align-items:flex-start;flex-direction:column}
   .steps {align-self:stretch;justify-content:space-between;font-size:13px}
@@ -99,7 +100,7 @@
   .target-strip strong {font-size:17px}
   .target-strip span {order:1;width:100%}
 }
-@media (max-width:500px) {
+@container guide (max-width:470px) {
   #results:not(.versions) {grid-template-columns:repeat(2,minmax(0,1fr))}
   #results:not(.versions) button {flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:143px;gap:8px;position:relative}
   #results:not(.versions) button>.ico {position:absolute;right:12px;top:15px}
@@ -109,7 +110,7 @@
   .pick-tools .segment button {font-size:12px;padding-inline:4px}
   #writeStatus {display:none}
 }
-@media (max-width:355px) {
+@container guide (max-width:320px) {
   .steps {font-size:12px}
   .steps li+li::before {width:3px;margin:0 0 0 4px}
   .steps li {gap:4px}
@@ -127,3 +128,12 @@ body:has(#practice[hidden]) #appVersion:not([hidden]) {margin-top:auto}
 body:has(#practice[hidden]) #appVersion:not([hidden])+.rail-footer {margin-top:0}
 .narrow-ui body:has(#practice[hidden]) #appVersion:not([hidden]) {margin:0 0 0 auto}
 .small-ui #appVersion:not([hidden]) {font-size:12px;min-height:30px;padding-block:5px}
+
+@container guide (max-width:255px) {
+  #results:not(.versions) {grid-template-columns:1fr}
+  #results:not(.versions) button {flex-direction:row;align-items:center;min-height:80px}
+  #results button>.ico,#results.versions .instrument {display:none}
+  .pair-fields select,.pair-fields input#privateKey {width:100%}
+  .segment {flex-wrap:wrap}
+  .steps {display:none}
+}

@@ -83,7 +83,14 @@ def capture(node, event=None, *, refresh=False, battery=None):
                 panel.synchronize(changed)
                 node._display_changes = set()
             if event is not None or refresh or changed:
-                panel.apply(event)
+                repeat = event.get("repeat", 1) if isinstance(event, dict) else 1
+                if type(repeat) is not int or not 1 <= repeat <= 6 or (
+                        repeat > 1 and event.get("key") not in ("left", "right")):
+                    raise ValueError("一次只能连续转动 1 至 6 格。")
+                # Keep every native input and LCD refresh in order. Transfer just
+                # the last bitmap to avoid a round trip for each rapid detent.
+                for _ in range(repeat):
+                    panel.apply(event)
             return panel
         except ValueError:
             raise

@@ -29,7 +29,7 @@ SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "
             "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
             "zoom_mm", "multi_times", "multi_hz", "led_dim", "led_cct", "led_flash_mode", "modeling_lamp",
             "beeper", "wireless_mode", "local_fec", "three_group_limit", "shifted_groups"}
-DETAILS = ("device_id", "model", "tier", "exec_mode", "firmware_mode", "key_enabled", "anti_replay",
+DETAILS = ("device_id", "powered", "model", "tier", "exec_mode", "firmware_mode", "key_enabled", "anti_replay",
            "anti_replay_active", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
            "dual_send", "channel", "rf_id", "group", "power", "min_power", "max_power", "mode",
            "wireless_mode", "sync_mode", "zoom_mm", "multi_times", "multi_hz", "beeper", "modeling_lamp",
@@ -170,7 +170,9 @@ class Desk:
         selection = self.sim.images.get(name)
         native = selection is not None and not isinstance(n, ProtocolModelNode)
         out = dict(node=name, generation=self.serial[name], execution="firmware" if native else "model")
-        if native:
+        if not n.powered:
+            out.update(displayExecution="off", controls=[])
+        elif native:
             out["digest"] = selection.digest
             if image:
                 try:
@@ -188,7 +190,7 @@ class Desk:
             out.update(displayExecution="unavailable", reason=n.fallback_reason or "没有可执行的固件。", controls=[])
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
-        out["actions"] = n.supported_actions()
+        out["actions"] = n.supported_actions() if n.powered else []
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}
@@ -215,6 +217,16 @@ class Desk:
             if op == "remove":
                 self._remove(name)
                 return {}
+            if op == "power":
+                prior_power = n.powered
+                n.switch_power(body.get("on"))
+                if n.powered != prior_power:
+                    # Stale drag samples and background reads must never cross a power cycle.
+                    self.generation += 1
+                    self.serial[name] = self.generation
+                return {"node": self.describe(name, include_caps=True)}
+            if not n.powered:
+                raise ValueError("模拟设备已关机，请先长按电源键开机。")
             if op in ("frame", "input"):
                 event = body.get("input") if op == "input" else None
                 if op == "input" and (not isinstance(event, dict) or not event.get("key")):

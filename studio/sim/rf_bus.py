@@ -230,9 +230,10 @@ class VirtualRFBus:
                 "rx_anti_replay": rx_ar,
             }
 
-            if rx.muted or rx.kind == "trigger":
+            off = not getattr(rx, "powered", True)
+            if off or rx.muted or rx.kind == "trigger":
                 c_muted += 1
-                reason = "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)"
+                reason = "模拟设备已关机" if off else "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)"
                 deliveries.append({
                     **base_entry,
                     "status": "muted",

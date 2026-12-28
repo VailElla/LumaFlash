@@ -3,6 +3,10 @@
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
   const strokes = {
+    power: 'M12 2v10M6 5.7a9 9 0 1 0 12 0',
+    home: 'M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z',
+    battery: 'M2 6h17v12H2zM22 10v4M6 10v4m4-4v4m4-4v4',
+    settings: 'M10 3h4l1 3 2 1 3-1 2 4-2 2v1l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-1l-2-2 2-4 3 1 2-1ZM15 12.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
     device: 'M6 9V4h12v5H6Zm2 0v9h8V9M10 21h4m-3-8h2',
     bulb: 'M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4',

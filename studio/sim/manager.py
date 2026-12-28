@@ -536,8 +536,14 @@ class StudioSimManager:
             "rf_stats": self.bus.stats(),
         }
 
-    def update_node_config(self, node_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
+    def _powered_node(self, node_id: str) -> BaseSimNode:
         node = self._get_node(node_id)
+        if not node.powered:
+            raise SimError("模拟设备已关机，请先长按电源键开机。", status=409)
+        return node
+
+    def update_node_config(self, node_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
+        node = self._powered_node(node_id)
         clean = dict(cfg or {})
         if "key" in clean and clean["key"] is not None:
             clean["key"] = parse_sim_key(clean["key"], default=node.key)
@@ -547,7 +553,14 @@ class StudioSimManager:
         return {"ok": True, "node": node.snapshot()}
 
     def node_action(self, node_id: str, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        node = self._get_node(node_id)
+        if action == "set_powered":
+            node = self._get_node(node_id)
+            try:
+                node.switch_power((params or {}).get("on"))
+            except ValueError as exc:
+                raise SimError(str(exc), status=400) from exc
+            return {"ok": True, "node": node.snapshot(), "action_result": {"powered": node.powered}, "frames": []}
+        node = self._powered_node(node_id)
         if action == "panel_input":
             from .panels import ScreenUnavailable
             try:
@@ -597,7 +610,7 @@ class StudioSimManager:
         }
 
     def node_screen(self, node_id: str, fmt: str = "json", **kwargs) -> tuple[Any, str]:
-        node = self._get_node(node_id)
+        node = self._powered_node(node_id)
         from .panels import ScreenUnavailable
         try:
             if kwargs.get("native"):
@@ -610,7 +623,7 @@ class StudioSimManager:
             raise SimError(str(exc), status=409) from exc
 
     def node_mcu(self, node_id: str, cmd: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        node = self._get_node(node_id)
+        node = self._powered_node(node_id)
         res = node.mcu_command(cmd, params or {})
         res["node"] = node.snapshot()
         return res

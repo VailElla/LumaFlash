@@ -138,6 +138,68 @@ class Boundary(unittest.TestCase):
         with self.assertRaises(ValueError):
             live.exchange(files, dict(session=a, op="log"))
 
+    def test_power_cycle_isolates_a_receiver_from_radio_and_queued_input(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("没有底包")):
+            tx = desk.exchange(dict(op="attach", node="tx0", config=config("x3pros")))["node"]
+            rx = desk.exchange(dict(op="attach", node="rx0", config={**config("ad100"), "group": "B"}))["node"]
+            second = desk.exchange(dict(op="attach", node="rx1", config=config("ad200")))["node"]
+
+        def operate(device, op, **kw):
+            return desk.exchange(dict(node=device["node"], generation=device["generation"], op=op, **kw))
+
+        with self.assertRaises(ValueError):
+            operate(rx, "power", on=1)
+        off = operate(rx, "power", on=False)["node"]
+        self.assertFalse(off["powered"])
+        self.assertEqual(off["displayExecution"], "off")
+        self.assertNotIn("screen", off)
+        self.assertEqual(off["actions"], [])
+        for op in ("frame", "input", "configure", "action", "replay"):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "关机"):
+                operate(off, op)
+        with self.assertRaisesRegex(ValueError, "替换"):
+            operate(rx, "input", input={"key": "right"})
+        for fn in (lambda: desk.sim.node_action("rx0", "test_flash"),
+                   lambda: desk.sim.update_node_config("rx0", {"group": "C"}),
+                   lambda: desk.sim.node_screen("rx0"),
+                   lambda: desk.sim.node_mcu("rx0", "step")):
+            with self.assertRaisesRegex(SimError, "关机"):
+                fn()
+        result = operate(tx, "action", action="shutter_fire")
+        self.assertEqual(result["result"]["flashes"], {"tx0": 0, "rx0": 0, "rx1": 1})
+        self.assertEqual(result["nodes"]["rx0"]["rx_count"], rx["rx_count"])
+        enabled = operate(off, "power", on=True)["node"]
+        self.assertTrue(enabled["powered"])
+        self.assertEqual((enabled["group"], enabled["rf_id"], enabled["channel"]), ("B", 8, 1))
+        self.assertGreater(enabled["generation"], off["generation"])
+        local = operate(enabled, "action", action="test_flash")
+        self.assertEqual(local["frames"], [])
+        self.assertEqual(local["result"]["flashes"], {"tx0": 0, "rx0": 1, "rx1": 0})
+        remote = operate(tx, "action", action="shutter_fire")
+        self.assertEqual(remote["result"]["flashes"], {"tx0": 0, "rx0": 1, "rx1": 1})
+        disabled = operate(tx, "power", on=False)["node"]
+        with self.assertRaisesRegex(ValueError, "关机"):
+            operate(disabled, "action", action="shutter_fire")
+        self.assertEqual(operate(second, "action", action="test_flash")["result"]["flashes"]["rx1"], 1)
+
+    def test_detent_batch_is_bounded_and_only_accepts_rotation(self):
+        import threading
+        from unittest.mock import Mock
+        from sim.panels import capture
+
+        screen = Mock(frame=True)
+        node = SimpleNamespace(_display=screen, _display_fault=None, _display_changes=set(), _lock=threading.RLock())
+        capture(node, {"key": "right", "repeat": 6})
+        self.assertEqual(screen.apply.call_count, 6)
+        for key, repeat in [("left", True), ("left", 0), ("right", 7), ("left", 1.1), ("press", 2)]:
+            with self.subTest(key=key, repeat=repeat), self.assertRaises(ValueError):
+                capture(node, {"key": key, "repeat": repeat})
+        self.assertEqual(screen.apply.call_count, 6)
+
     def test_registered_panel_coverage_is_explicit(self):
         models = guide.models()
         self.assertEqual(len(models), 125)

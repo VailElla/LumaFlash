@@ -49,24 +49,29 @@
   }
 
   async function change(url, body, message) {
+    const previous = new Map(studio.nodes.map(n => [n.node_id,n.flash_count]));
     const reply = await locked(message,() => api(path + url,body));
     if (reply.node?.node_id) focus = reply.node.node_id;
     last = reply.action_result || reply.mcu || reply.screen || null;
     if (reply.cmd) last = {...reply, node:undefined};
     await reload();
-    if (reply.frames?.length && state.room === "sim") {
-      const hits = new Set(reply.frames.flatMap(f => f.deliveries || [])
+    const direct = body.action === "test_flash";
+    if ((reply.frames?.length || direct) && state.room === "sim") {
+      const hits = new Set((reply.frames || []).flatMap(f => f.deliveries || [])
         .filter(d => d.status === "accepted" && d.effect === "flash").map(d => d.node_id));
+      if (direct && reply.node?.flash_count > previous.get(reply.node.node_id)) hits.add(reply.node.node_id);
       let lit = 0;
       for (const unit of $("sim").querySelectorAll(".node-row")) {
         const node = studio.nodes.find(n => n.node_id === unit.dataset.unit);
-        if (!node || !hits.has(node.node_id) || node.radio_mode === "tx" || state.models.get(node.device_id)?.relay) continue;
+        if (!node?.powered || !hits.has(node.node_id) || (!direct && node.radio_mode === "tx") ||
+            state.models.get(node.device_id)?.relay) continue;
         unit.classList.add("lit");
         unit.querySelector(".tag").textContent = "已闪光 · " + node.flash_count;
         Luma.pulse(unit);
         lit++;
       }
-      if (["shutter_fire","hss_fire","multi_fire","test_fire"].includes(body.action)) {
+      if (direct) toast(lit ? "本机试闪完成。" : "本机未闪光。");
+      else if (["shutter_fire","hss_fire","multi_fire","test_fire"].includes(body.action)) {
         toast(lit ? lit + " 盏灯已响应。" : "没有灯具闪光，请核对分组与无线设置。");
       } else toast("发送完成，可展开无线记录查看每台设备的响应。");
     }
@@ -201,6 +206,21 @@
     await reload();
   }
 
+  function hardware(node, inDialog = false) {
+    const panel = el("div","face-controls");
+    const send = (action,params) => attempt(async () => {
+      if (inDialog) $("sheet").close();
+      await operate(node,"action",{action,params});
+    });
+    const remote = node.radio_mode === "tx" && node.supported_actions.includes("test_fire");
+    const test = remote ? "test_fire" : "test_flash";
+    if (node.powered && !state.models.get(node.device_id)?.relay && node.supported_actions.includes(test)) {
+      panel.append(Rotary.face(remote ? "test" : "test_flash",node.label,() => send(test,{})));
+    }
+    panel.append(Rotary.power(node.powered,node.label,on => send("set_powered",{on})));
+    return panel;
+  }
+
   async function screen(node) {
     const base = nodePath(node);
     const output = el("div","stack");
@@ -211,15 +231,16 @@
     picture.draggable = false;
     let lcd, mounted, active = true;
     const current = () => active && output.isConnected && $("sheet").open;
-    const queue = new Rotary.Sequence(current, params => attempt(async () => {
+    const queue = new Rotary.Sequence(current, (event,count) => attempt(async () => {
+      const params = typeof event === "string" ? {key:event,repeat:count} : event;
       if (params) await api(base + "action",{action:"panel_input",params});
       if (!current()) return false;
       await read();
       return true;
     }), pending => {
       for (const b of controls.querySelectorAll("button:not(.dial-center)")) b.disabled = pending;
-    });
-    const send = key => queue.enqueue({key});
+    },6);
+    const send = key => queue.enqueue(key);
     const point = event => {
       const r = picture.getBoundingClientRect();
       const axis = (p,from,size,n) => Math.min(n-1,Math.max(0,Math.floor((p-from)*n/size)));
@@ -258,13 +279,11 @@
       const hasDial = Rotary.supported(keys);
       if (hasDial) display.append(Rotary.dial(keys,node.label,send));
       controls.replaceChildren(button("刷新",() => queue.enqueue(null),"small","refresh"));
-      const titles = {up:"向上",down:"向下",select:"选择",ok:"确认",back:"返回",test:"试闪",home:"主页",
-        plus:"增加",minus:"减少",menu:"菜单",mode:"模式",settings:"设置",group:"切换组",set:"设置",
-        press:"按下",long_press:"长按",battery:"电池页",channel_up:"CH +",channel_down:"CH −"};
       for (const key of keys) {
-        if (["tap","swipe","hold"].includes(key) || hasDial && ["left","right","press"].includes(key)) continue;
-        controls.append(button(titles[key] || key,() => send(key),"small"));
+        if (["tap","swipe","hold"].includes(key) || hasDial && ["left","right","press","long_press"].includes(key)) continue;
+        controls.append(Rotary.face(key,node.label,() => send(key)));
       }
+      controls.append(hardware(node,true));
     }
     output.append(display,controls,fold("屏幕诊断",detail));
     try {
@@ -272,7 +291,7 @@
       await read();
     } catch (err) {
       const data = await api(base + "screen");
-      output.replaceChildren(note("暂无设备画面，仍可练习分组与试闪。"),
+      output.replaceChildren(note("暂无设备画面，仍可练习分组与试闪。"),hardware(node,true),
         fold("查看诊断与模拟状态",hint(err.message),json(data.screen.status_panel || data.screen)));
     }
     await modal(node.label + " · 屏幕",output,{wide:true});
@@ -284,24 +303,29 @@
   function inspect(node) {
     const body = el("div","stack");
     if (!node) return body;
-    const header = el("div","between",el("h2","",node.label),button("调整设置",() => configure(node),"small","tools"));
+    const header = el("div","between",el("h2","",node.label),hardware(node));
+    const remove = button("移除设备",() => operate(node,"delete",{}),"ghost small","remove");
+    if (!node.powered) {
+      body.append(header,note("设备已关机，长按电源键开机。"),remove);
+      return body;
+    }
     const fields = [["频道","CH " + node.channel],["无线 ID",node.rf_id],["分组",node.group],["功率",node.power],
       ["配对",node.key_enabled ? "开启" : "关闭"],["模式",node.mode],["试闪",node.flash_count],["接收",node.rx_count]];
     const metrics = el("div","metrics",...fields.map(([name,value]) => el("div","",hint(name),el("strong","mono",String(value ?? "—")))));
     const quick = el("div","wrap");
-    const order = ["test_fire","shutter_fire","test_flash","preflash","hss_fire","multi_fire","toggle_key","touch_key_mode",
+    const order = ["shutter_fire","preflash","hss_fire","multi_fire","toggle_key","touch_key_mode",
       "power_down","power_up","toggle_modeling","toggle_beeper","toggle_anti_replay","tcm_convert","sync_all_groups"];
     for (const action of order) {
       if (!node.supported_actions.includes(action)) continue;
       quick.append(button(actions[action],() => operate(node,"action",{action,params:{}}),
         ["test_fire","shutter_fire","test_flash"].includes(action) ? "primary small" : "small"));
     }
-    const controls = el("div","wrap",button("查看屏幕",() => screen(node),"small","device"),
+    const controls = el("div","wrap",button("调整设置",() => configure(node),"small","tools"),
+      button("查看屏幕",() => screen(node),"small","device"),
       button("设备指令",() => advancedAction(node),"small"),button("模拟芯片",() => mcu(node),"small"));
     if (node.radio_mode === "tx" && Object.keys(node.groups_state || {}).length) {
       controls.prepend(button("分组设置",() => groupControl(node),"small"));
     }
-    const remove = button("移除设备",() => operate(node,"delete",{}),"ghost small","remove");
     body.append(header,el("div","wrap",stamp(node.wireless_mode_label || node.kind),
       stamp(node.firmware_mode === "patched" ? "增强" : "原版")),metrics,quick,controls);
     if (node.fallback_reason) body.append(hint("本机未能载入模拟镜像，当前仅模拟无线协议。"));
@@ -356,7 +380,7 @@
       b.append(Luma.instrument(device?.family || node.model,device?.category),
         el("span","",el("b","",node.label),el("small","",["CH " + node.channel, "ID " + node.rf_id, node.group,
           "KEY " + (node.key_enabled ? "ON" : "OFF")].join(" · "))),
-        stamp(node.radio_mode === "tx" ? "发射 " + node.tx_count :
+        stamp(!node.powered ? "已关机" : node.radio_mode === "tx" ? "发射 " + node.tx_count :
           state.models.get(node.device_id)?.relay ? "收信 " + node.flash_count : "闪光 " + node.flash_count));
       nodes.append(b);
     }

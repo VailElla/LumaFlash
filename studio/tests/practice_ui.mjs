@@ -57,6 +57,9 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
   await mouse("mousePressed",point.x,point.y,1);
   await mouse("mouseReleased",point.x,point.y,0);
   check("中心轻点只执行一次按下",await evalJs('turns.splice(5).join()==="press"'));
+  await mouse("mousePressed",point.x,point.y,1);
+  await mouse("mouseReleased",point.x+22,point.y,0);
+  check("快速拖动在松开时落档，不会触发 OK",await evalJs('turns.splice(5).join()==="right,right"'));
   await mouse("mousePressed",point.x,point.y-32,1);
   for(let i=1;i<=8;i++){
     const theta=Math.PI*i/16;
@@ -72,6 +75,16 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
   }
   await touch("touchEnd");
   check("触摸逆转六格，不含按下",await evalJs('turns.splice(5).join()==="left,left,left,left,left,left"'));
+  check("中心键使用 OK 标识",await evalJs('document.querySelector("#rotary-probe button").textContent==="OK"'));
+  await mouse("mousePressed",point.x,point.y-32,1);
+  for (const dx of [6,15,30,43,55,70]) await mouse("mouseMoved",point.x+dx,point.y-32,1);
+  const before = await evalJs('turns.length');
+  await mouse("mouseMoved",point.x+140,point.y-32,1);
+  const outside = await evalJs('turns.length');
+  await mouse("mouseMoved",point.x+118,point.y-32,1);
+  await mouse("mouseReleased",point.x+118,point.y-32,0);
+  check("拖出外圈后仍连续跟随，反向两格即停",outside-before>=5 &&
+    await evalJs('turns.slice('+outside+').join()==="left,left"&&!document.documentElement.classList.contains("dial-dragging")'));
   check("只支持旋转时没有按压按钮",await evalJs(`(() => {
     document.querySelector("#rotary-probe").remove();
     return !Rotary.dial(["left","right"],"灯",()=>{}).querySelector("button");
@@ -103,6 +116,38 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     check(label,ok);
   }
   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+  check("主控与每盏灯均有图形试闪键和电源键",await evalJs(`
+    document.querySelectorAll('#heads [data-key=test_flash] svg').length===2 &&
+    document.querySelectorAll('#positions [data-key=test] svg').length===1 &&
+    document.querySelectorAll('#practice [data-key=power] svg').length===3 &&
+    [...document.querySelectorAll('#practice .device-keys .hw-key')].every(b=>!/[\\u4e00-\\u9fff]/.test(b.textContent))
+  `));
+  await click(head+'[data-key=test_flash]');
+  await ready();
+  check("被控灯的闪电键只触发本机",await evalJs(`
+    pulses.length===1 && pulses[0]===document.querySelector('#heads .head-unit:last-child').dataset.unit &&
+    !document.querySelector('#heads .head-unit:first-child.lit') &&
+    document.querySelector('#heads .head-unit:last-child.lit strong')?.textContent.includes('本机闪光')
+  `));
+  const switchButton = head+'[data-key=power]';
+  const off = 'document.querySelector("#heads .head-unit:last-child .power-state")';
+  const power = async on => {
+    await evalJs('document.querySelector('+JSON.stringify(switchButton)+').focus()');
+    await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(on ? "长按开机并恢复设备" : "长按关闭单灯", (on?'!':'!!')+off);
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await ready();
+  };
+  const powerPoint = await evalJs('(() => {const b=document.querySelector('+JSON.stringify(switchButton)+').getBoundingClientRect(); return {x:b.x+b.width/2,y:b.y+b.height/2};})()');
+  await mouse('mousePressed',powerPoint.x,powerPoint.y,1);
+  await mouse('mouseReleased',powerPoint.x,powerPoint.y,0);
+  check("电源短按不关机",await evalJs('!'+off));
+  await power(false);
+  await expose("关机灯具不会响应主控",[0]);
+  check("关机时禁用试闪且保留关机状态",await evalJs(`
+    !document.querySelector('#heads .head-unit:last-child [data-key=test_flash]') &&
+    document.querySelector('#heads .head-unit:last-child strong').textContent.includes('已关机')`));
+  await power(true);
   await expose("同频道的 A 和 B 组都产生闪光",[0,1]);
   await select(head+"[data-field=channel]",2);
   await expose("频道不同的设备不亮",[0]);

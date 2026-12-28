@@ -11,7 +11,7 @@ body[aria-busy=true] {cursor:progress}
 .rail {gap:18px}
 .rail nav+nav {padding-top:17px}
 .rail nav a {padding-block:10px}
-.page {max-width:1610px}
+.page {max-width:1610px;container:bench / inline-size}
 .page-title {margin-bottom:21px}
 #tools a {scroll-margin-inline:20px}
 .workspace label.field,.key-line label {display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:550;min-width:0}
@@ -67,7 +67,7 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
 .availability.ready {color:var(--good);background:var(--mint)}
 .invalid {color:var(--red)}
 .valid {color:var(--good)}
-.basket {position:sticky;top:20px;display:flex;flex-direction:column;border-radius:15px;overflow:hidden;border:1px solid #d8dee3;background:white;box-shadow:0 3px 9px #26313b06;max-height:calc(100dvh - 40px)}
+.basket {position:sticky;top:20px;display:flex;flex-direction:column;border-radius:15px;overflow:auto;border:1px solid #d8dee3;background:white;box-shadow:0 3px 9px #26313b06;max-height:calc(var(--work-height,100dvh) - 40px)}
 .basket-head {background:var(--night);padding:20px 21px;color:white}
 .basket-head h2 {font-size:18px}
 .basket-head .meta {color:#c2cfdb;font-size:12px}
@@ -119,10 +119,10 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
 .feature[open]>div {margin:15px 0 7px}
 #featureList {gap:10px}
 #featureList .feature:not([open])>summary::marker {color:#8796a4}
-@media (min-width:1180px) {
+@container bench (min-width:940px) {
   .device-copy {padding-right:12px;display:grid;grid-template-columns:minmax(122px,1fr) 1.2fr}
 }
-@media (max-width:1130px) {
+@container bench (max-width:939px) {
   .workflow {grid-template-columns:minmax(0,1fr) 240px;gap:16px}
   .basket-head {padding:17px}
   .basket-actions {padding:13px}
@@ -139,10 +139,10 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
   .rail nav a {padding-block:7px}
   .rail .nav-title {display:none}
 }
-@media(max-width:720px) {
+@container bench (max-width:659px) {
   .workflow {display:flex;flex-direction:column;gap:14px}
   .workflow>.stack,.basket {width:100%}
-  .basket {position:sticky;bottom:0;top:auto;z-index:4;border-radius:13px;box-shadow:0 -5px 18px #14253516;max-height:50vh}
+  .basket {position:sticky;bottom:0;top:auto;z-index:4;border-radius:13px;box-shadow:0 -5px 18px #14253516;max-height:calc(var(--work-height,100dvh) * .45)}
   .basket-head {display:flex;padding:8px 14px;align-items:center;justify-content:space-between}
   .basket-head .meter {display:none}
   .basket-head h2,.basket-head .total {font-size:14px}
@@ -180,7 +180,7 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
   .key-line {display:grid;grid-template-columns:1fr 1fr}
   .key-line label {grid-column:1/-1}
   .key-line button {font-size:13px}
-  #toast {width:calc(100vw - 40px)}
+  #toast {width:calc(var(--work-width,100vw) - 30px)}
 }
 @media(max-width:355px) {
   .rail .brand {position:static}
@@ -225,11 +225,11 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
 #sheetBody .field {display:grid;gap:6px;min-width:0;font-size:14px;color:var(--muted)}
 #sheetBody .field input,#sheetBody .field select {color:var(--ink)}
 #sheetBody .field textarea {font:14px var(--mono)}
-@media(max-width:1000px) {
+@container bench (max-width:790px) {
   .station-columns {grid-template-columns:minmax(0,1fr)}
   .flash-list {max-height:250px}
 }
-@media(max-width:550px) {
+@container bench (max-width:500px) {
   .node-row {padding-inline:10px;grid-template-columns:30px 1fr auto;gap:6px}
   .node-row .instrument {width:30px;height:30px}
   .node-row .tag {font-size:11px}
@@ -241,13 +241,52 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
 .family .device-pick .instrument {flex:none;width:44px;height:44px}
 .device-line {scroll-margin-top:180px}
 #basketToggle {display:none}
-@media(max-width:720px) {
+@container bench (max-width:659px) {
   #basketToggle {display:inline-flex;color:white;background:#364655;border:0;padding:4px 9px;min-height:26px}
   .basket:has([aria-expanded=false]) :is(.basket-list,.basket-actions .between),.basket.empty {display:none}
-  #toast {top:10px;bottom:auto}
   .family .device-pick .instrument {width:32px;height:32px}
   .filter-bar {gap:6px}
   .filter-bar .between {gap:5px}
   .filter-bar .wrap {gap:4px}
   .filter-bar .small {padding:5px 7px}
+}
+
+/* Adjust to the usable page width, including the saved zoom and the navigation rail. */
+.narrow-ui .rail {display:grid;grid-template-columns:auto 1fr;gap:7px 15px}
+.narrow-ui .rail #tools {display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:3px;
+  width:100%;margin:0;padding:5px 0 0;border:0;border-top:1px solid #ffffff20;overflow:visible}
+.narrow-ui .rail #tools a {display:flex;justify-content:center;font-size:13px;min-height:34px;padding:6px 3px}
+.narrow-ui .rail #tools a .ico {display:none}
+.narrow-ui #toast {top:10px;bottom:auto;left:50%}
+.small-ui .rail {grid-template-columns:minmax(0,1fr)}
+.small-ui .rail nav:first-of-type {justify-content:flex-start;width:auto}
+.small-ui .rail .brand {display:none}
+.small-ui .rail #tools {grid-template-columns:repeat(auto-fit,minmax(min(68px,100%),1fr))}
+.small-ui .rail #tools a {font-size:12px}
+.low-ui .filter-bar {position:static}
+@container bench (max-width:340px) {
+  .family .instrument,.family .device-pick .instrument,.basket-head .meta {display:none}
+  .device-line {display:grid;grid-template-columns:minmax(0,1fr) auto;padding-right:8px;gap:3px}
+  .device-line .availability {font-size:11px;padding:5px}
+  .device-line .device-pick {padding-left:9px;gap:6px}
+  .device-copy b,.device-copy small {width:100%}
+  .basket-actions {padding:7px;gap:5px}
+  .basket-actions button,.basket-actions #sendQueue {padding:6px;font-size:12px;min-height:38px}
+  .basket-actions .ico {display:none}
+  .basket-head {padding:6px 11px}
+  .node-row {grid-template-columns:minmax(0,1fr)}
+  .node-row .instrument {display:none}
+  .node-row .tag {justify-self:start}
+  .spec-list {grid-template-columns:1fr}
+  .spec-list dt {padding-bottom:2px}
+  .spec-list dd {border:0;padding-top:2px}
+}
+@container bench (max-width:253px) {
+  .family .device-line {display:flex;flex-direction:column;align-items:stretch;padding:5px 8px 8px}
+  .family .device-pick {padding:5px 0}
+  .basket-actions {grid-template-columns:1fr}
+  #stages button {font-size:11px;padding-inline:3px}
+  #stages button span {display:none}
+  #sendQueue {min-height:30px}
+  .key-line {display:flex}
 }

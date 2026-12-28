@@ -174,6 +174,15 @@ sha256 与原版不符（HTTP 400）：
 
 列表中的 `available` 表示已有 USB 引闪固件缓存。即使为 `false`，仍可请求 `download` 地址。首次下载时，服务器校验原版文件的 SHA-256，生成完整固件后返回 200。并发请求复用同一份成品。原版文件校验不符时返回 400，型号不支持或原版文件和缓存均缺失时返回 404。缓存会核对补丁内容和还原后的原版 SHA-256。有效缓存无需原版文件，损坏的缓存视为缺失，有原版文件时自动重新生成。
 
+### 模拟设备的输入与电源
+
+`POST /api/guide/practice-live` 以 `session`、`node` 和 `generation` 定位当前设备。以下操作仅作用于模拟器。
+
+- `op: "power"` 需要布尔字段 `on`。电源切换会返回新的 `node.generation`。旧请求失效，关机时 `powered` 为假且 `displayExecution` 为 `off`。关机后可开机或移除设备。
+- `op: "input"` 的 `input.key` 为 `left` 或 `right` 时，`input.repeat` 可取整数 1–6。每格分别执行，最后一次返回画面。按键和触摸不能重复批送。
+- `op: "action"` 的 `test_flash` 为单灯试闪，`test_fire` 为主控测试键，`shutter_fire` 为模拟快门。只根据本次 `result.flashes` 的设备增量显示闪光，接收器独立标记收信。
+- 高级工具以 `POST /api/sim/nodes/{node_id}/action` 的 `set_powered` 操作和 `params.on` 调整模拟电源，`panel_input` 使用相同的转盘步进规则。
+
 ## 5. 静态资源
 
 | 路径 | 内容 |

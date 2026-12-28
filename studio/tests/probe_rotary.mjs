@@ -21,6 +21,33 @@ assert.equal(step(12),0);
 assert.equal(step(14),-1);
 assert.equal(step(2,60),2);
 
+const slow = new Rotary.DragSteps(0,0,80,0);
+assert.equal(slow.move(7,0,false,110),0);
+assert.equal(slow.fluidity,0);
+assert(slow.deflection < .2);
+assert.equal(slow.move(9,0,false,180),1);
+for (const [i,x] of [8,9,8,7,8,9].entries()) assert.equal(slow.move(x,0,false,250+i*100),0);
+assert.equal(slow.move(2,0,false,900),-1);
+const reversal = new Rotary.DragSteps(0,0,80,0);
+assert.equal(reversal.move(18,0,false,200),1);
+assert.equal(reversal.move(7,0,false,400),-1);
+const fast = new Rotary.DragSteps(0,0,80,0);
+let count = 0;
+for (let i=1;i<=9;i++) count += fast.move(4*i,0,false,i*5);
+assert.equal(fast.fluidity,1);
+assert(Math.abs(count+fast.deflection-36/11)<.001);
+fast.move(37,0,false,300);
+assert.equal(fast.fluidity,0);
+const fine = new Rotary.DragSteps(0,0,80,0);
+assert.equal(fine.move(25,0,true,4),0);
+assert.equal(fine.move(44,0,true,8),1);
+assert.equal(fine.fluidity,0);
+const extended = new Rotary.DragSteps(0,-32,80,0);
+for (let x=0;x<150;x+=5) extended.move(x,-32,false,x*3);
+assert.equal(extended.move(156,-32,false,600),1);
+assert.equal(extended.move(167,-32,false,800),1);
+assert.equal(extended.move(145,-32,false,1000),-2);
+
 const sent = [], busy = [];
 let release, valid = true;
 const queue = new Rotary.Sequence(() => valid, async key => {
@@ -49,4 +76,12 @@ await tick();
 assert.equal(sent.at(-1),"wait");
 assert(!queue.pending);
 assert.equal(queue.waiting.length,0);
+const batches = [];
+const fastQueue = new Rotary.Sequence(()=>true,async (key,count)=>{
+  batches.push([key,count]);
+  return true;
+},()=>{},6);
+for (const key of [...Array(10).fill("right"),"press","left","left","right"]) fastQueue.enqueue(key);
+await tick();
+assert.deepEqual(batches,[["right",1],["right",6],["right",3],["press",1],["left",2],["right",1]]);
 console.log("Rotary input, pointer wrap, trackpad bursts, serialization and cancellation passed.");

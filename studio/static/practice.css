@@ -24,11 +24,11 @@
 .live-display .device-keys:has(:nth-child(3)) {grid-template-columns:repeat(2,minmax(0,1fr))}
 .live-display .panel-tools,.live-display .panel-error {grid-column:1/-1}
 .live-display .panel-tools {margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.live-display .panel-tools button,.live-display .hw-key {padding:5px 9px;min-height:30px;border-radius:6px;color:#e6edf5;background:#2a3b4a;border:1px solid transparent;font-size:12px;line-height:1.35}
-.live-display .hw-key {padding:5px;min-height:31px;background:#384c5d}
-.live-display .panel-tools button:hover:enabled,.live-display .hw-key:hover:enabled {background:#526a7f;border-color:#7695af}
+.live-display .panel-tools button:not(.hw-key),.live-display .device-keys .hw-key {padding:5px 9px;min-height:30px;border-radius:6px;color:#e6edf5;background:#2a3b4a;border:1px solid transparent;font-size:12px;line-height:1.35}
+.live-display .device-keys .hw-key {padding:5px;min-height:31px;background:#384c5d}
+.live-display .panel-tools button:not(.hw-key):hover:enabled,.live-display .device-keys .hw-key:hover:enabled {background:#526a7f;border-color:#7695af}
 .live-display .panel-tools .inspect {margin-left:auto;background:transparent;color:white}
-.live-display .panel-tools [aria-pressed=true] {background:#d9f5e9;color:#145443}
+.live-display .panel-tools .auto[aria-pressed=true] {background:#d9f5e9;color:#145443}
 .live-display .panel-error {color:#ffbbbe}
 #practice .two {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:10px}
 #practice .file-profile {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -68,7 +68,9 @@
 #radioInfo {display:flex;gap:6px;flex-wrap:wrap;font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 #radioInfo>* {background:var(--soft);border-radius:5px;padding:3px 7px}
 #capControls .action-row {margin-block:10px}
-#deviceMessage,.panel-error {color:var(--red);line-height:1.7;font-size:14px}
+#deviceMessage,.panel-error {line-height:1.7;font-size:14px}
+#deviceMessage {color:var(--muted)}
+#deviceMessage.failure,.panel-error {color:var(--red)}
 #capControls {display:flex;flex-direction:column;gap:16px;max-height:66vh;overflow:auto;padding:3px 9px 4px 3px;overscroll-behavior:contain}
 #capControls section {display:grid;gap:11px;border:1px solid var(--line);border-radius:11px;padding:14px}
 #capControls section h3 {font-size:16px}
@@ -134,7 +136,7 @@ body:has(#practice:not([hidden])) .topline {display:none}
   background-position:calc(100% - 6px) center,calc(100% - 3px) center;background-size:3px 3px;background-repeat:no-repeat}
 #practice #levels select[data-long=true] {font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.35px}
 #practice .panel-tools {gap:5px}
-#practice .panel-tools button {font-size:12px;min-height:29px;padding:5px 8px}
+#practice .panel-tools button:not(.hw-key) {font-size:12px;min-height:29px;padding:5px 8px}
 #practice .panel-tools button:disabled {opacity:.65}
 #practice .device-config {gap:7px}
 #practice .empty-display {min-height:108px}
@@ -163,7 +165,7 @@ body:has(#practice:not([hidden])) .topline {display:none}
   #practice .physical {width:68px;gap:6px}
   #practice .dial {--diameter:66px}
   #practice .practice-tools {gap:7px}
-  #practice .panel-tools button {font-size:12px;padding:4px 6px}
+  #practice .panel-tools button:not(.hw-key) {font-size:12px;padding:4px 6px}
   #practice .caption b,#practice .caption strong {font-size:13px}
   #practice .master-bank {padding:10px}
   #practice .size-pick span {display:none}
@@ -186,7 +188,7 @@ body:has(#practice:not([hidden])) .topline {display:none}
   #practice button#fire {min-width:92px;font-size:13px;padding-inline:9px}
   #practice .live-display .dial {--diameter:72px}
   #practice .live-display .physical {width:76px}
-  #practice .hw-key,#practice .panel-tools button {min-height:36px}
+  #practice .device-keys .hw-key,#practice .panel-tools button:not(.hw-key) {min-height:36px}
 }
 @container practice (max-width:535px) {
   #practice .practice-tools {width:100%;justify-content:space-between;gap:5px}
@@ -223,3 +225,22 @@ body:has(#practice:not([hidden])) .topline {display:none}
 .small-ui #zoomDisplay .live-display {grid-template-columns:minmax(0,1fr)}
 .small-ui #zoomDisplay .physical {flex-direction:row;width:auto;gap:12px}
 .small-ui #zoomDisplay .physical .device-keys {width:auto;flex-wrap:wrap;display:flex}
+
+.live-display .face-controls {padding-left:4px;border-left:1px solid #304354}
+#practice .empty-display.power-state,.live-display .empty-display.power-state {background:#090f14;border-radius:6px;min-height:var(--off-height,135px);align-content:center;gap:6px}
+.power-state .ico {width:28px;height:28px;color:#8197a9}
+.power-state span {color:#a8bccb;font-size:12px}
+.live-display .device-keys .hw-key {font-size:12px;min-height:31px;letter-spacing:0;font-weight:700;font-family:Arial,sans-serif;padding-inline:2px}
+.live-display .device-keys .hw-key .ico {width:16px;height:16px}
+.live-display .panel-tools .inspect {margin-left:0;padding-inline:4px}
+.live-display .panel-tools button .ico {width:15px;height:15px}
+.live-display {container:display / inline-size}
+@container display (max-width:260px) {
+  #practice .panel-tools,.live-display .panel-tools {gap:4px}
+  #practice .panel-tools button:not(.hw-key),.live-display .panel-tools button:not(.hw-key) {padding-inline:5px}
+  .face-controls {gap:4px}
+  #practice .panel-tools .face-controls button.hw-key {min-width:31px;padding:5px 6px}
+}
+@container display (max-width:207px) {
+  #practice .panel-tools .face-controls,.live-display .panel-tools .face-controls {width:100%;justify-content:flex-end;border:0}
+}
