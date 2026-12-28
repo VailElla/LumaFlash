@@ -33,6 +33,17 @@ def rejected(unit):
     assert not unit.r.gates and not unit.r.enabled, (unit.r.gates, unit.r.enabled)
 
 
+def radio_ticks(lamp, count):
+    """Run the native FIFO timeout, separate from the millisecond clock."""
+    from unicorn.arm_const import UC_ARM_REG_PC as PC
+    from unicorn.arm_const import UC_ARM_REG_SP as SP
+
+    h._put(lamp.u, 0x20000008, 1)  # wireless receiver
+    for _ in range(count):
+        ad._call(lamp.u, lamp.end, 0x0801A1F8)
+        assert lamp.u.reg_read(PC) == lamp.end and lamp.u.reg_read(SP) == 0x1000E000
+
+
 def matrix(image):
     levels = dict(
         cancel=["a90ab977"],
@@ -186,6 +197,65 @@ class Release(unittest.TestCase):
             u.r.so_busy = False
             u.feed("a950b301", "a90ab955", "a950b402")
             self.assertEqual(release(u), "HSS")
+
+    def test_fast_claim_after_address_change(self):
+        image = _image("ad200proii_mask")
+        for profile, linear, field in product(
+            range(1, 8), (0, 1), (ad.RAM_RF_GROUP, ad.RAM_RF_CH, ad.RAM_RF_ID)
+        ):
+            with self.subTest(profile=profile, linear=linear, field=hex(field)):
+                unit = receiver(image, 1, profile)
+                unit.feed("a90ab100", "a90ae598" if linear else "a90ab944", "a950b402")
+                self.assertEqual(unit.r.length, 1 if profile in (2, 4, 5, 7) else 4)
+                saved = h._byte(unit.u, field)
+                h._put(unit.u, field, saved ^ 1)
+                self.assertIsNone(release(unit))
+                h._put(unit.u, field, saved)
+                rejected(unit)  # returning to the old address cannot revive D5
+                unit.feed("a950b300", "a90ab100", "a90ab955", "a950b402")
+                self.assertEqual(release(unit), "REG")
+
+    def test_fast_expiration_and_last_valid_tick(self):
+        for ar, profile, elapsed in product((True, False), (2, 4, 5, 7), (99, 100, 101)):
+            with self.subTest(ar=ar, profile=profile, elapsed=elapsed):
+                unit = receiver(_image("ad200proii_mask", anti_replay=ar), 1, profile)
+                unit.feed("a90ab944", "a950b402")
+                self.assertEqual(unit.read(0x2000006C, 1), 100)
+                radio_ticks(unit.r, elapsed)
+                self.assertEqual(unit.read(0x2000006C, 1), max(0, 100 - elapsed))
+                if elapsed < 100:
+                    self.assertEqual(unit.r.length, 1)
+                    self.assertEqual(release(unit), "HSS")
+                else:
+                    self.assertEqual(unit.r.length, 4)
+                    self.assertEqual(unit.r.state()[2], 0)
+                    rejected(unit)
+                    self.assertEqual(unit.r.reads[-2:], [4, 4])
+                # A delayed ordinary main must survive any leftover timer.
+                h._put(unit.u, 0x20000048, 1)
+                unit.feed("a950b300", "a90ab966", "a950b402")
+                h._put(unit.u, 0x2000006C, 1)
+                radio_ticks(unit.r, 1)
+                advance(unit.r, 30000)
+                self.assertEqual(release(unit), "REG")
+
+    def test_early_bank_cannot_finish_a_previous_exposure(self):
+        image = _image("ad200proii_mask")
+        for armed, linear, next_bank in product((False, True), (0, 1), (
+            ("a950b408",),
+            ("a950b408", "a950c003", "a90ab100", "a90abcff"),
+            ("a950b408", "a950c003", "a90ab100", "a90abcff", "a90ae588"),
+        )):
+            with self.subTest(armed=armed, linear=linear, next_bank=next_bank):
+                unit = receiver(image, 0)
+                unit.feed("a90ab100", "a90ae598" if linear else "a90ab955")
+                if armed:
+                    unit.feed("a950b402")
+                unit.feed(*next_bank, "a950b402")
+                rejected(unit)
+                unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
+                self.assertEqual(unit.r.state()[4], 0x66)
+                self.assertEqual(release(unit), "REG")
 
     def test_phase_and_identity(self):
         image = _image("ad200proii_mask")

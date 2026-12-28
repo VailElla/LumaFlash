@@ -1,6 +1,6 @@
 /* ONE normally leaves changed settings to the foreground task. A camera
- * packet can preempt that task just after a range edit. Share the volatile
- * early-snapshot word with shoot_x3: an edit invalidates the early snapshot.
+ * packet can preempt that task just after a range edit. The volatile
+ * edit mask is consumed by the next foreground update or camera request.
  * The low bits are native row indices, never wire addresses or power bytes. */
 #ifndef LF_X3_UPDATES_H
 #define LF_X3_UPDATES_H

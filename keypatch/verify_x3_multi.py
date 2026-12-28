@@ -116,8 +116,7 @@ class Series(unittest.TestCase):
                         self.assertEqual((lamp["times"], lamp["hz"], lamp["level"]), (n, hz, power))
                         self.assertEqual(len(lamp["widths"]), n)
                         self.assertEqual(off["widths"], [])
-                        changed = (owner, n, hz, power) != (0, 5, 7, 45)
-                        self.assertEqual(main.count("a950b102"), int(changed))
+                        self.assertEqual(main.count("a950b102"), 1)
 
     def test_series(self):
         rx = _image("ad200proii_mask")

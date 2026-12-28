@@ -15,7 +15,9 @@ struct release {
     uint8_t phase, marker, ch, id, protocol, sync, fast, shoot;
     uint32_t time;
     uint8_t multi, metering, waiting;
-    uint32_t meter_time, edge_time;
+    /* Legacy metering and a digital main are mutually exclusive. */
+    union { uint32_t meter_time, groups; };
+    uint32_t edge_time;
 };
 #define R ((volatile struct release *)K_STATE)
 _Static_assert(sizeof(*R) <= 24, "trigger overflow");
@@ -47,45 +49,27 @@ static void unlock(unsigned prior) {
     __asm__ volatile("msr primask,%0" :: "r"(prior) : "memory");
 }
 
-/* The early B3/B8 and the main B6/BA share two volatile words with
- * pending ONE edits. Bit 31 distinguishes an early ALL from X3_EDITS.
- * Discard only the early token, never a queued foreground edit. */
-#define EARLY (1u << 31)
-__attribute__((used)) static SHOE void cancel_snapshot(void) {
-    unsigned prior = lock();
-    if (W(K_PENDING) & EARLY) W(K_PENDING) = 0;
-    unlock(prior);
-}
-
-SHOE int shot_refresh(unsigned early, uint32_t previous, unsigned meter_slots) {
-    if (!early && !(previous & EARLY)) return 1;
-    uint32_t now = W(K_CLOCK);
-    if (!early && now - W(K_PENDING + 4) >= 250u) return 1;
-    /* A menu or preset can change the radio or the rows without a
-     * foreground send. Include all configured rows, even F and digits.
-     * The common path without an early setup skips this entire scan. */
+/* A delayed edge belongs to the group table used to prepare it. The
+ * radio, input and protocol are checked separately. Ignore unrelated
+ * display and modelling-lamp changes while waiting for the camera. */
+static SHOE uint32_t group_settings(void) {
     unsigned flags = B(K_FLAGS);
-    uint32_t context = B(K_CHANNEL) | B(K_CHANNEL + 1) << 8 |
-                       flags << 16 | (uint32_t)B(K_PROTOCOL) << 24;
-    context = context * 16777619u ^ meter_slots;
-#if K_PRO
-    context = context * 16777619u ^ B(K_CONFIG + 11);
-#endif
-    /* Multi uses one bank, independent of the normal rows. The three
-     * bytes are count/power/Hz on Pro and power/count/Hz on X3. */
-    unsigned base = K_GROUPS, size = K_PRO ? 16 * 10 : 10 * 6;
     if (flags & 128) {
-        base = K_FLAGS + (K_PRO ? 1 : 0x31);
-        size = 3;
+        unsigned base = K_FLAGS + (K_PRO ? 1 : 0x31);
+        return flags | B(base) << 8 | B(base + 1) << 16 | (uint32_t)B(base + 2) << 24;
     }
-    for (unsigned i = 0; i < size; ++i)
-        context = context * 16777619u ^ B(base + i);
-    context |= EARLY;
-    if (early) {
-        W(K_PENDING + 4) = now;
-        W(K_PENDING) = context;
+    uint32_t value = K_PRO ? B(K_CONFIG + 11) : K_N ? B(0x200000ab) : 0;
+    for (unsigned i = 0; i < (K_PRO ? 16u : 10u); ++i) {
+        unsigned row = K_GROUPS + i * (K_PRO ? 10 : 6);
+        unsigned mode = B(row), active = B(row + 3) & 0xc0;
+        uint32_t setting = active;
+        if (active == 0xc0) {
+            setting |= mode << 8 | B(row + (mode == 1 ? 2 : 1)) << 16;
+            if (K_PRO && B(K_CONFIG + 11) == 1) setting |= (uint32_t)B(row + 9) << 24;
+        }
+        value = value * 16777619u ^ setting;
     }
-    return early || previous != context;
+    return value;
 }
 
 static int eligible(void) {
@@ -105,7 +89,7 @@ static void discard(void) {
 }
 static void dispatch(void) {
     if (eligible() && !B(K_CONTROL) && R->sync == B(K_SYNC) &&
-        (!R->fast || B(K_PRELOAD))) original_fire();
+        (!R->fast || B(K_PRELOAD)) && group_settings() == R->groups) original_fire();
     else discard();
 }
 
@@ -114,7 +98,6 @@ static void dispatch(void) {
  * a pre-flash. The old SHOOT dialog and the app shortcut share the lock. */
 __attribute__((used)) static SHOE void change_input(unsigned on) {
     unsigned saved = lock();
-    cancel_snapshot();
     B(K_ALT) = on;
     R->waiting = R->metering = 0;
     R->phase = CLOSED;
@@ -139,7 +122,6 @@ __attribute__((used)) static SHOE void change_input(unsigned on) {
 #if K_PRO
 __attribute__((used)) static SHOE int select_field(uint8_t *model, unsigned field, unsigned value) {
     if (field > (K_PRO_C ? 16u : 19u)) return 1;
-    if (field == 16) cancel_snapshot();
     if (field == 4 && value < 2) {
         change_input(value);
         if (value) {
@@ -160,7 +142,6 @@ SHOE __attribute__((naked)) void shot_select(void) {
 }
 SHOE __attribute__((naked)) void shot_shoot(void) {
     __asm__ volatile(
-        "push {r0-r2,lr}\n bl cancel_snapshot\n pop {r0-r2,lr}\n"
         "ldr r1,=" STR(K_ALT) "\n ldrb r1,[r1]\n cbnz r1,1f\n"
         "push {r4-r6,lr}\n ldrb r1,[r0,#8]\n ldr pc,=" STR(K_SHOOT_UI) "+5\n"
         "1: bx lr\n .ltorg");
@@ -187,20 +168,12 @@ static SHOE int manual(void) {
  * do not accept its checksum. Retain status, reply and upgrade traffic. */
 void shot_edge(void);
 static SHOE int suppress(unsigned data) {
-    unsigned legacy = B(K_ALT);
-    if (!legacy && !(W(K_PENDING) & EARLY)) return 0;
+    if (!B(K_ALT)) return 0;
     if (!B(K_INDEX) || B(K_INDEX)+1 != B(K_LENGTH)) return 0;
     unsigned cmd = B(K_PACKET);
     if (cmd < 0xb0 || cmd > 0xba) return 0;
-    /* Valid B1/B2 metering can occur between early setup and main.
-     * A corrupt request must not lend that setup to a later shutter.
-     * Always let the original digital checksum handler run. */
     unsigned sum = 1;
     for (unsigned i = 0; i < B(K_INDEX); ++i) sum += B(K_PACKET + i);
-    if (!legacy) {
-        if ((uint8_t)sum != data) cancel_snapshot();
-        return 0;
-    }
     unsigned prior = lock();
     int fire = 0;
     if ((uint8_t)sum == data) {
@@ -260,12 +233,7 @@ SHOE void shot_edge(void) {
     }
     if (phase == PREPARING) {
         if (eligible()) R->phase = PENDING;
-        else {
-            /* This edge closes the draft before the parser sees the
-             * checksum. It must also retire the early ALL token now. */
-            R->phase = CLOSED;
-            cancel_snapshot();
-        }
+        else R->phase = CLOSED;
     } else if (phase == ARMED) R->phase = CLOSED;
     unlock(prior);
     if (phase == ARMED) dispatch();
@@ -283,15 +251,12 @@ void shot_receive(unsigned data) {
             R->protocol = B(K_PROTOCOL);
             R->shoot = B(K_SHOOT);
             R->multi = x3_multi(B(K_FLAGS));
+            R->groups = group_settings();
             R->time = W(K_CLOCK);
             unlock(prior);
             discard();
         } else if (data == 0xb1 || data == 0xb2 || data == 0xb7 || data == 0xb8 || data == 0xb3) {
             R->phase = CLOSED;
-            /* B1/B2 can still be metering for the current shot. B7
-             * cancels it. A new B3/B8 must retire its predecessor even
-             * if this request never reaches the native snapshot call. */
-            if (data > 0xb2) cancel_snapshot();
             discard();
         }
     }
@@ -309,7 +274,7 @@ void shot_receive(unsigned data) {
             R->sync = B(K_SYNC);
             fire = phase == PENDING;
             if (!fire) R->phase = ARMED;
-        } else cancel_snapshot();
+        }
     }
     int drop = !fire && R->phase == CLOSED && complete;
     unlock(prior);

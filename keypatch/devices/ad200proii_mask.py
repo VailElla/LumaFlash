@@ -334,6 +334,7 @@ ORIG_SITES = {
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
     0x08026B26: bytes.fromhex("c07f11490870"),
     0x08018250: bytes.fromhex("0f48a2790078824200d111b9a07100f0e1ff"),
+    0x0801A206: bytes.fromhex("401e10f0ff0008703bd1"),
     0x0803BBB2: bytes.fromhex("a06ac5f8f000"),
     0x0803BC04: bytes.fromhex("387805eb80004068"),
     0x0803BC14: bytes.fromhex("3878002105eb80004068"),
@@ -1424,16 +1425,51 @@ def _fast_release(a):
     a.movs(4, 0)
     a.b(FAST_TAIL)
     a = _ThumbAsm(FAST_TAIL, REGULAR_GATE)
-    a.ldr_lit(2, RAM_STAMP)
-    a.movs(1, CANCELLED)
-    a.strb_i(1, 2, 8)
-    a.cmp_i(0, 0xD5)
-    a.raw(bytes.fromhex("18bf"))  # IT NE
-    a.strb_i(4, 7)
-    a.raw(bytes.fromhex("08bf"))  # IT EQ
+    # The one-byte path bypasses the D5 19 decoder. Claim the very
+    # same armed group, channel and ID here, including on a bad byte.
+    # r5 is saved by the ISR and reloaded at 174A0. The native cleanup
+    # at 174BC restores PRIMASK and the four-byte FIFO on either path.
+    a.mov_r(5, 0)
+    a.bl(_regular_gate()[1]["claim"])
+    a.bcc16("ne", "reject")
+    a.cmp_i(5, 0xD5)
+    a.bcc16("ne", "reject")
     a.bl(0x0801A028)
     a.b(0x080174BC)
+    a.label("reject")
+    a.strb_i(4, 7)
+    a.b(0x080174BC)
     return a.build()[0]
+
+
+def _fast_expiry(poll, expire):
+    """Close a lost fast D5 when the native countdown restores PKTLEN.
+
+    The RF timeout at 1A1F8 decrements a nonzero byte in r0. SUBS already
+    supplies the zero flag, so the redundant ANDS #255 can hold a BL on
+    the final tick. Leave both original radio recovery sequences intact.
+    """
+    # Reuse the existing padding after the sync poll. A normal poll jumps
+    # over the entire timeout entry, including on the non-AR build.
+    a = _ThumbAsm(0x08018250, 0x08018262)
+    a.bl(poll)
+    a.b16(0x08018262)
+    a.label("check")
+    a.subs_i(1, 0x6C - 0x42)  # r1 points at the native countdown
+    a.ldrb_i(2, 1)
+    a.cmp_i(2, 0x1A)
+    a.bcc("eq", expire)  # never retire a newer ordinary/rear-curtain main
+    a.bx_lr()
+    body, entries = a.build()
+    a = _ThumbAsm(0x0801A206, 0x0801A210)
+    a.subs_i(0, 1)
+    a.strb_i(0, 1)
+    a.bcc16("ne", 0x0801A288)
+    a.bl(entries["check"])
+    return [
+        (0x08018250, body, "Radio settings poll and fast expiration check"),
+        (0x0801A206, a.build()[0], "Retire the one-byte main on native radio timeout"),
+    ]
 
 
 def _direct_ev_patches(max_power: int = 100, micro: int | None = None
@@ -1695,8 +1731,8 @@ def _rx_round(policy):
     a.label("end")
     a.cmp_i(1, 0xB4)
     a.bcc16("ne", "property")
-    a.cmp_i(2, 8)     # N pre-bank, not a main or a cancellation
-    a.bcc16("eq", "resume")
+    # B4 08 begins the next pre-bank. It must retire an unfinished
+    # previous shot, even if the subsequent B3 is lost.
     a.cmp_i(2, 2)
     a.bcc16("eq", "arm")
     a.label("cancel")
@@ -1732,12 +1768,17 @@ def _rx_round(policy):
     a.strb_i(1, 4, 9)
     a.b16("resume")
     a.label("mode")
-    # An unframed B1 starts a fresh bank after a cancellation.
+    # A new mode between B4 and D5 also retires the old bank. Legacy
+    # manual settings may start without B3, but a TTL selection cannot
+    # revive a cancelled shot. The N prefix above still owns its B3.
     a.cmp_i(1, 0xB1)
     a.bcc16("ne", "resume")
     a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, ARMED)
+    a.bcc16("eq", "cancel")
     a.cmp_i(3, CANCELLED)
     a.bcc16("ne", "resume")
+    a.cbz(2, "resume")
     a.movs(3, 0)
     a.str_i(3, 4, 8)
     a.label("resume")
@@ -1775,6 +1816,10 @@ def _rx_round(policy):
     a.strb_i(3, 4, 8)
     a.label("unframed")
     a.b16("resume")
+    a.label("expire")
+    a.push([4, 5, 6])
+    a.ldr_lit(4, RAM_NTTL_STATE)
+    a.adds_i(4, RAM_STAMP - RAM_NTTL_STATE)
     a.label("reject")
     a.movs(6, 1)
     a.b16("invalidate")
@@ -3391,6 +3436,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
     prep, hooks = _rx_round(choices)
     resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
+    resolved.extend(_fast_expiry(clabels["sync_poll_hook"], hooks["expire"]))
     resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
     gate, starts = _regular_gate()
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
@@ -3410,8 +3456,6 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
          "EEPROM 解包恢复独立 KEY 字节（0xFF 默认清零）"),
         (0x0800DE54, _t_b_w(0x0800DE54, choices["rx_defaults"], link=True) + _t_nop_pad(2),
          "出厂复位清零独立 KEY、ATK 告警与 OD11_FLAG"),
-        (0x08018250, _t_b_w(0x08018250, clabels["sync_poll_hook"], link=True) + _t_nop_pad(14),
-         "CC2500 周期轮询：切换 KEY/抗重放或 ID 立即重载同步字与无线参数"),
         (0x0803BBB2, _t_b_w(0x0803BBB2, choices["rx_create"], link=True) + _t_nop_pad(2),
          "主菜单新增第 16 项独立 KEY / KEY模式行（原版 Mask 完整保留）"),
         (0x0803BC04, _t_b_w(0x0803BC04, choices["rx_focus"], link=True) + _t_nop_pad(4),
