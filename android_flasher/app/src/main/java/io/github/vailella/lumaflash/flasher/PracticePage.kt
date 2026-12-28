@@ -1,186 +1,289 @@
 package io.github.vailella.lumaflash.flasher
 
+import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.TextView
-import kotlin.math.roundToInt
+import androidx.appcompat.app.AlertDialog
 
-/** Standalone teaching view, deliberately not given a flash session or a device. */
 internal class PracticePage(context: Context) : LinearLayout(context) {
-    private var settings = Practice()
-    private val accent = 0xFF70E0BF.toInt()
-    private val ink = 0xFFE6EEF8.toInt()
-    private val slate = 0xFF1D2D3F.toInt()
-    private val quiet = 0xFFB4C7D9.toInt()
-    private val preview = Diagram(context)
-    private val result = heading("", 15, ink)
-    private val power = heading("", 15, ink)
-    private val groups = row()
-    private val sender = heading("", 15, ink)
-    private val receiver = heading("", 15, ink)
-    private val align = button("把闪光灯调到同一频道") { settings = settings.align(); refresh() }
-    private var count = 0
+    private var rig = initialRig()
+    private val result = context.label("", 14, StudioColors.mist)
+    private val level = context.label("", 25, Color.WHITE, true)
+    private val transmitter = context.label("", 14, StudioColors.mist)
+    private val controls = SeekBar(context)
+    private val powerDial = PowerDial(context, { rig.power(it); render() }, ::shoot)
+    private val lamps = context.column()
+    private val tiles = mutableListOf<LampControl>()
+    private val add = context.action("添加灯具") { rig.add(); render() }
+    private val align = context.action("全部跟随主控", StudioColors.warm, StudioColors.copper) {
+        rig.align()
+        render()
+    }
+    private val channel = ChannelPicker(context, "主控频道", rig.state.sender) {
+        rig.channel(true, it)
+        render()
+    }
+    private val groups = GroupPicker(context, "主控发射组", rig.state.group) { rig.choose(it); render() }
 
-    private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
-    private fun row() = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private fun heading(label: String, size: Int, color: Int) = TextView(context).apply {
-        text = label
-        textSize = size.toFloat()
-        setTextColor(color)
-        setPadding(dp(4), dp(9), dp(4), dp(9))
+    private fun initialRig() = PracticeRig().apply { add() }
+
+    init {
+        orientation = VERTICAL
+        inset(16, 0)
+        result.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        slot(context.column().apply {
+            background = context.shape(StudioColors.night, 19)
+            inset(17, 14)
+            slot(context.row().apply {
+                slot(context.label("模拟引闪", 21, Color.WHITE, true), weight = 1f)
+                slot(context.label("离线练习", 13, StudioColors.orange, true))
+            })
+            slot(context.row().apply {
+                slot(context.column().apply {
+                    slot(transmitter)
+                    slot(level, top = 4)
+                    slot(context.label("转动调功率，点中心试闪", 13, StudioColors.mist), top = 5)
+                }, weight = 1f)
+                slot(powerDial, start = 6, width = context.dp(98), height = context.dp(98))
+            }, top = 8)
+            slot(result, top = 5)
+        })
+        slot(context.row().apply {
+            slot(context.label("接收灯具", 17, bold = true), weight = 1f)
+            slot(add, start = 6)
+        }, top = 8)
+        slot(lamps)
+        slot(align, top = 8)
+        controls.max = 7
+        controls.contentDescription = "手动功率"
+        controls.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(view: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) { rig.power(progress); render() }
+            }
+            override fun onStartTrackingTouch(view: SeekBar) = Unit
+            override fun onStopTrackingTouch(view: SeekBar) = Unit
+        })
+        slot(context.panel().apply {
+            slot(groups)
+            slot(controls, top = 3, height = context.dp(44))
+            slot(context.row().apply {
+                slot(context.label("1/128", 12, StudioColors.muted), weight = 1f)
+                slot(context.label("1/1", 12, StudioColors.muted))
+            })
+            slot(channel, top = 8)
+        }, top = 12)
+        slot(context.action("重置练习") {
+            rig = initialRig()
+            render()
+        }, top = 12)
+        slot(context.label("轻点灯具可修改频道和接收组。练习不操作真机。", 13, StudioColors.muted).apply {
+            gravity = Gravity.CENTER
+            inset(0, 14)
+        })
+        render()
     }
-    private fun shape(color: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(12).toFloat()
+
+    private fun shoot() {
+        val message = rig.fire()
+        render(message)
+        for ((i, lamp) in rig.lamps.withIndex()) {
+            if (lamp.response == PracticeRig.Response.FLASH) tiles[i].light()
+        }
     }
-    private fun button(label: String, action: () -> Unit) = Button(context).apply {
-        text = label
-        textSize = 15f
-        isAllCaps = false
-        setTextColor(accent)
-        background = shape(slate)
-        minHeight = dp(48)
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(3), dp(4), dp(3), dp(4))
+
+    private fun configure(index: Int) {
+        val lamp = rig.lamps[index]
+        val receiver = ChannelPicker(context, "灯具频道", lamp.channel) {}
+        val group = GroupPicker(context, "接收组", lamp.group) {}
+        val settings = context.column().apply {
+            inset(18, 10)
+            slot(group)
+            slot(receiver, top = 12)
+            slot(context.action("跟随主控") {
+                receiver.show(rig.state.sender)
+                group.show(rig.state.group)
+            }, top = 12)
         }
-        setPadding(dp(5), dp(8), dp(5), dp(8))
-        setOnClickListener { action() }
+        val dialog = AlertDialog.Builder(context).setTitle("灯 ${index + 1} · 接收设置")
+            .setView(ScrollView(context).apply { addView(settings) })
+            .setNegativeButton("取消", null)
+            .setPositiveButton("应用") { _, _ ->
+                rig.configure(index, receiver.value, group.value)
+                render()
+            }
+        if (rig.lamps.size > 1) dialog.setNeutralButton("移除灯具") { _, _ ->
+            rig.remove(index)
+            render()
+        }
+        dialog.show()
     }
-    private fun channel(label: String, display: TextView, send: Boolean) = row().apply {
-        fun adjust(delta: Int) {
-            val value = if (send) settings.sender else settings.receiver
-            val next = (value + delta - 1).mod(32) + 1
-            settings = if (send) settings.copy(sender = next) else settings.copy(receiver = next)
-            refresh()
+
+    private fun render(message: String? = null) {
+        val state = rig.state
+        level.text = state.level
+        transmitter.text = "主控 · CH ${state.sender} · ${state.group} 组"
+        controls.progress = state.power
+        powerDial.power = state.power
+        channel.show(state.sender)
+        groups.show(state.group)
+        add.shown(rig.canAdd)
+        val misses = rig.lamps.size - rig.matches
+        align.shown(misses > 0)
+        result.text = message ?: when {
+            misses > 0 -> "${misses} 盏灯的频道或组别不同。"
+            else -> "${rig.lamps.size} 盏灯就绪"
         }
-        addView(display, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        for (step in listOf(-1, 1)) {
-            val action = button(if (step < 0) "−" else "＋") { adjust(step) }
-            action.contentDescription = label + if (step < 0) "减一" else "加一"
-            addView(action, LayoutParams(dp(52), dp(48)).apply { setMargins(dp(4), dp(3), 0, dp(3)) })
+        result.setTextColor(if (misses > 0) StudioColors.orange else StudioColors.mist)
+        if (tiles.size != rig.lamps.size) {
+            lamps.removeAllViews()
+            tiles.clear()
+            for (i in rig.lamps.indices step 2) {
+                lamps.slot(context.row().apply {
+                    for (j in i..minOf(i + 1, rig.lamps.lastIndex)) {
+                        val tile = LampControl(context) { configure(j) }
+                        slot(tile, weight = 1f, start = if (j > i) 8 else 0)
+                        tiles += tile
+                    }
+                }, top = 6)
+            }
         }
+        for ((i, lamp) in rig.lamps.withIndex()) tiles[i].bind(i, lamp, state)
+    }
+}
+
+private class ChannelPicker(
+    context: Context,
+    private val title: String,
+    current: Int,
+    private val change: (Int) -> Unit
+) : LinearLayout(context) {
+    var value = current
+        private set
+    private val minus = context.action("−") { update(value - 1) }
+    private val plus = context.action("+") { update(value + 1) }
+    private val number = context.action("", StudioColors.paper) {
+        AlertDialog.Builder(context).setTitle(title)
+            .setSingleChoiceItems(Array(32) { "CH " + (it + 1) }, value - 1) { dialog, index ->
+                update(index + 1)
+                dialog.dismiss()
+            }.setNegativeButton("取消", null).show()
+    }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
+        minus.contentDescription = "降低$title"
+        plus.contentDescription = "提高$title"
+        number.inset(3, 8)
+        slot(context.label(title, 14), weight = 1f)
+        slot(minus, width = context.dp(48))
+        slot(number, width = context.dp(78))
+        slot(plus, width = context.dp(48))
+        show(current)
+    }
+
+    private fun update(next: Int) {
+        show(next.coerceIn(1, 32))
+        change(value)
+    }
+
+    fun show(channel: Int) {
+        value = channel
+        number.text = "CH $channel"
+        number.contentDescription = "$title $channel"
+        minus.available(channel > 1)
+        plus.available(channel < 32)
+    }
+}
+
+private class GroupPicker(context: Context, title: String, current: Char, change: (Char) -> Unit) :
+    LinearLayout(context) {
+    var value = current
+        private set
+    private val buttons = mutableListOf<Button>()
+
+    init {
+        orientation = VERTICAL
+        slot(context.label(title, 16, bold = true))
+        slot(context.row().apply {
+            for (group in 'A'..'E') {
+                val button = context.action(group.toString()) { show(group); change(group) }
+                button.contentDescription = "$group 组"
+                button.inset(3, 8)
+                buttons += button
+                slot(button, weight = 1f, start = if (group == 'A') 0 else 5)
+            }
+        }, top = 9)
+        show(current)
+    }
+
+    fun show(group: Char) {
+        value = group
+        buttons.forEachIndexed { i, button ->
+            val selected = 'A' + i == group
+            button.isSelected = selected
+            button.background = context.clickSurface(if (selected) StudioColors.night else StudioColors.soft)
+            button.setTextColor(if (selected) Color.WHITE else StudioColors.ink)
+        }
+    }
+}
+
+private class LampControl(context: Context, configure: () -> Unit) : LinearLayout(context) {
+    private val name = context.label("", 14, bold = true)
+    private val status = context.label("", 14, StudioColors.muted)
+    private val symbol = Symbol(context, Mark.FLASH, StudioColors.muted)
+    private val burst = context.shape(0xFFFFD369.toInt(), 14).apply { alpha = 0 }
+    private val animation = ValueAnimator.ofInt(0, 224, 156, 0).apply {
+        duration = 520
+        addUpdateListener { burst.alpha = (it.animatedValue as Int).coerceIn(0, 255) }
     }
 
     init {
         orientation = VERTICAL
-        visibility = GONE
-        addView(heading("仅模拟 · 不连接或触发真机", 16, 0xFFFFD987.toInt()))
-        addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, dp(142)))
-        addView(result.apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
-        addView(heading("选择要控制的组", 14, quiet))
-        for (group in 'A'..'E') {
-            groups.addView(button(group.toString()) {
-                settings = settings.copy(group = group)
-                refresh()
-            }, LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        addView(groups)
-        addView(power)
-        val bar = SeekBar(context).apply {
-            max = 7
-            progress = settings.power
-            contentDescription = "模拟闪光功率"
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(view: SeekBar, value: Int, user: Boolean) {
-                    settings = settings.copy(power = value)
-                    refresh()
-                }
-                override fun onStartTrackingTouch(view: SeekBar) = Unit
-                override fun onStopTrackingTouch(view: SeekBar) = Unit
-            })
-        }
-        addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(43)))
-        addView(channel("引闪器频道", sender, true))
-        addView(channel("闪光灯频道", receiver, false))
-        addView(align)
-        addView(button("模拟试闪") {
-            count++
-            preview.show(settings, settings.aligned)
-            result.text = "第 $count 次 · ${settings.result()}"
-            result.announceForAccessibility(result.text)
-        }.apply { background = shape(accent); setTextColor(Color.BLACK) })
-        addView(button("恢复默认设置") {
-            count = 0
-            settings = Practice()
-            bar.progress = settings.power
-            refresh()
+        inset(12)
+        foreground = burst
+        slot(context.row().apply {
+            slot(symbol, width = context.dp(20), height = context.dp(20))
+            slot(name, weight = 1f, start = 4)
+            slot(Symbol(context, Mark.NEXT, StudioColors.muted), width = context.dp(16), height = context.dp(16))
         })
-        addView(heading("此处演示组别、功率和频道。画面亮度不代表真实出光量。常亮灯联动需另用 LumaSync。", 13, quiet))
-        refresh()
+        slot(status, top = 6)
+        setOnClickListener { configure() }
     }
 
-    private fun refresh() {
-        preview.show(settings, false)
-        for (i in 0 until groups.childCount) {
-            val button = groups.getChildAt(i) as Button
-            button.isSelected = 'A' + i == settings.group
-            button.background = shape(if (button.isSelected) accent else slate)
-            button.setTextColor(if (button.isSelected) Color.BLACK else ink)
+    fun bind(index: Int, lamp: PracticeRig.Lamp, source: Practice) {
+        animation.cancel()
+        burst.alpha = 0
+        val lit = lamp.response == PracticeRig.Response.FLASH
+        val response = if (lamp.response != PracticeRig.Response.WAITING) lamp.response
+            else lamp.receive(source).takeUnless { it == PracticeRig.Response.FLASH } ?: PracticeRig.Response.WAITING
+        val tone = when (response) {
+            PracticeRig.Response.FLASH -> StudioColors.copper
+            PracticeRig.Response.WAITING -> StudioColors.muted
+            else -> StudioColors.danger
         }
-        power.text = "闪光功率   ${settings.level}    ·    向右调亮"
-        sender.text = "引闪器频道    ${settings.sender}"
-        receiver.text = "闪光灯频道    ${settings.receiver}"
-        align.visibility = if (settings.aligned) GONE else VISIBLE
-        result.text = if (settings.aligned) "两边频道一致。按「模拟试闪」看看效果。" else "两边频道不同。试闪后，调到同一频道再试。"
+        val channel = "CH ${lamp.channel}"
+        name.text = "灯${index + 1} · ${lamp.group}组"
+        status.text = "$channel · ${response.label}"
+        status.setTextColor(tone)
+        symbol.tint(tone)
+        background = context.clickSurface(if (lit) StudioColors.warm else StudioColors.paper, 14,
+            if (lit) StudioColors.orange else StudioColors.line)
+        contentDescription = "${name.text}，${status.text}，接收设置"
     }
-}
 
-private class Diagram(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
-    private var state = Practice()
-    private var lit = false
-    private val dim = Runnable { lit = false; invalidate() }
-    fun show(value: Practice, fired: Boolean) {
-        state = value
-        removeCallbacks(dim)
-        lit = fired
-        if (fired) postDelayed(dim, 850)
-        contentDescription = "模拟引闪器，${state.group} 组，功率 ${state.level}，引闪器频道 ${state.sender}，闪光灯频道 ${state.receiver}"
-        invalidate()
+    fun light() {
+        if (ValueAnimator.areAnimatorsEnabled()) animation.start()
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(dim)
+        animation.cancel()
         super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val scale = minOf(width / 330f, height / 142f)
-        canvas.save()
-        canvas.translate((width - 330 * scale) / 2, (height - 142 * scale) / 2)
-        canvas.scale(scale, scale)
-        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, color: Int) {
-            paint.color = color
-            canvas.drawRoundRect(x, y, x + w, y + h, r, r, paint)
-        }
-        fun label(value: String, x: Float, y: Float, size: Float, color: Int) {
-            paint.color = color
-            paint.textSize = size
-            canvas.drawText(value, x, y, paint)
-        }
-        box(0f, 0f, 330f, 142f, 16f, 0xFF15242D.toInt())
-        box(24f, 16f, 118f, 110f, 17f, 0xFF445663.toInt())
-        box(30f, 22f, 106f, 98f, 13f, 0xFF0A151B.toInt())
-        label("${state.group} 组", 45f, 47f, 14f, Color.WHITE)
-        label(state.level, 45f, 82f, 29f, 0xFFFFD083.toInt())
-        label("频道 ${state.sender}", 45f, 104f, 12f, 0xFFAFC8D7.toInt())
-        paint.color = if (state.aligned) 0xFF77DBBE.toInt() else 0xFFFFAE77.toInt()
-        for (i in 0..2) canvas.drawCircle(160f + i * 12f, 66f, 2.7f, paint)
-        box(225f, 59f, 56f, 67f, 11f, 0xFF3C4C5A.toInt())
-        paint.color = 0xFF081218.toInt()
-        canvas.drawCircle(253f, 57f, 46f, paint)
-        paint.color = if (lit) Color.rgb(255, 198 + state.power * 8, 118 + state.power * 18) else 0xFF758B92.toInt()
-        canvas.drawCircle(253f, 57f, 37f, paint)
-        label("频道 ${state.receiver}", 232f, 118f, 12f, Color.WHITE)
-        canvas.restore()
     }
 }

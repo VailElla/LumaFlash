@@ -1,12 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.LumaFlash" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#38BDF8</item>
-        <item name="colorPrimaryVariant">#0284C7</item>
-        <item name="colorOnPrimary">#071018</item>
-        <item name="colorSecondary">#34D399</item>
-        <item name="android:windowBackground">#0B1018</item>
-        <item name="android:statusBarColor">#0B1018</item>
-        <item name="android:navigationBarColor">#0B1018</item>
+    <style name="Theme.LumaFlash" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">#192430</item>
+        <item name="colorPrimaryVariant">#192430</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#A73A16</item>
+        <item name="colorAccent">#A73A16</item>
+        <item name="android:windowBackground">#F4F5F5</item>
+        <item name="android:statusBarColor">#F4F5F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:fontFamily">sans</item>
     </style>
 </resources>
