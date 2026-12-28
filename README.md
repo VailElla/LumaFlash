@@ -32,7 +32,7 @@
 
 ## 需要更多帮助？
 
-**维护者只处理 Bug 报告，不提供使用答疑。**可查阅[常见问题](docs/USAGE.zh-CN.md#help)，或把 [AI 操作指南](AI-HELP.md)交给助手。更新应用请看[应用更新与回退](docs/APP_UPDATES.md)。
+**维护者只处理 Bug 报告，不提供使用答疑**。可查阅[常见问题](docs/USAGE.zh-CN.md#help)，或把 [AI 操作指南](AI-HELP.md)交给助手。更新应用请看[应用更新与回退](docs/APP_UPDATES.md)。
 
 - [从源码启动](docs/USAGE.zh-CN.md#source) · [开发指南](docs/DEVELOPMENT.zh-CN.md) · [构建固件](docs/FIRMWARE.md) · [发布方式](docs/PUBLIC_RELEASE.md)
 - [功能与预设](docs/FEATURES.md) · [触发与曝光](docs/SHOOT.md) · [Studio](studio/README.md) · [BLE](ble_bridge/README.md) · [Android](android_flasher/README.md)
