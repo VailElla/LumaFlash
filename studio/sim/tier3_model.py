@@ -1093,7 +1093,15 @@ class BaseSimNode:
                 self.build_caps["controls"].pop("A13", None)
                 radio.update(ar="alias", ar_selectable=False, ar_limit="旧版 AR 档与 KEY 等效",
                              alarm=None, modes=["ordinary", "paired"])
-        head, groups = shooting.manual_ranges(self.device_id, normalized)
+        self._build_manual_ranges(normalized)
+        self.gr_enabled = bool(normalized.get("tx_gr_scroll"))
+        self.receiver_floor, self.receiver_od = (
+            catalog.manual_receiver(self.device_id, normalized)
+            if self.device_id in catalog.LAMPS | catalog.RELAY else (None, False)
+        )
+
+    def _build_manual_ranges(self, normalized):
+        head, groups = shooting.manual_ranges(self.device_id, normalized, firmware_mode=self.firmware_mode)
         if head != getattr(self, "head_limit", None):
             self.head_limit = self.head_bounds = head
         if groups != getattr(self, "group_limit", None):
@@ -1101,11 +1109,6 @@ class BaseSimNode:
             # A model starts with the common 1/1024 working range for
             # selectable external LOW. A user can then select its full range.
             self.group_bounds = (max(-10, groups[0]), groups[1]) if self.device_id in catalog.DUAL else groups
-        self.gr_enabled = bool(normalized.get("tx_gr_scroll"))
-        self.receiver_floor, self.receiver_od = (
-            catalog.manual_receiver(self.device_id, normalized)
-            if self.device_id in catalog.LAMPS | catalog.RELAY else (None, False)
-        )
 
     def configure(self, cfg: dict[str, Any]) -> bool:
         """更新节点配置；返回 True 表示固件镜像/关键参数变更需要重建底层机。"""
@@ -1157,6 +1160,7 @@ class BaseSimNode:
     def _edit_config(self, cfg):
         rebuild_needed = False
         range_changed = False
+        mode_changed = False
         with self._lock:
             before = shooting.context(self)
             old_local = (self.mode, self.local_fec)
@@ -1171,7 +1175,7 @@ class BaseSimNode:
                 new_mode = "original" if str(cfg["firmware_mode"]).lower() == "original" else "patched"
                 if new_mode != self.firmware_mode:
                     self.firmware_mode = new_mode
-                    rebuild_needed = True
+                    rebuild_needed = mode_changed = True
             if "key" in cfg and cfg["key"] is not None:
                 new_key = int(cfg["key"]) & 0xFFFF
                 if new_key != self.key:
@@ -1187,6 +1191,12 @@ class BaseSimNode:
                     self._apply_bounds()
                 if change["changed"]:
                     rebuild_needed = True
+            elif mode_changed and shooting.original_studio_head_bounds(self.device_id) is not None:
+                old_range = self.head_limit, self.group_limit
+                self._build_manual_ranges(common.normalize_options(self._device_info, self.options))
+                if old_range != (self.head_limit, self.group_limit):
+                    range_changed = True
+                    self._apply_bounds()
             self._edit_radio(choices, cfg)
             if not self.build_caps["standalone_lights"]:
                 self.light_requests = {}
