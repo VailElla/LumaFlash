@@ -487,8 +487,8 @@
       "family": "V1mid",
       "format": "G3_CONTAINER",
       "input_sha256": "438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074",
-      "plan": "25db84f8689b6912ef0f1fc5238df66846ee72b22a5a25d2ae1694cc002f4438",
-      "sha256": "cf7fed5b3042073e7bdf62baa4faee2ce2a28c70408782afd2a7576bbb772047",
+      "plan": "d0222b6dc651bfa03117ced59383c849910bcd13fa29089e8e6c6c043b84d277",
+      "sha256": "a322dad034f1dd0a328980042c2e44fbaaa5d67771ccea107b0ef5f1f18feefe",
       "size": 753706
     },
     "v1n": {
@@ -1262,5 +1262,5 @@
       "size": 54335
     }
   },
-  "version": "26.12.28.1"
+  "version": "26.12.28.2"
 }
