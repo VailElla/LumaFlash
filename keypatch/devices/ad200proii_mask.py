@@ -42,7 +42,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import manual_cm4, proii_direct, proii_fonts, proii_rx  # noqa: E402
+from families import manual_cm4, mode_studio, proii_direct, proii_fonts, proii_rx  # noqa: E402
 from families.lvgl_menu_font import build_menu_font  # noqa: E402
 
 BASE = 0x0800C000
@@ -79,7 +79,7 @@ COLOR91_ADDR = 0x080405B6                # Color 模式 91 x 4B 表
 PROP_LUT_ADDR = 0x0804143E               # 91 B PROP 映射表
 PROP_PCT_ADDR = 0x0804024A               # 25 B 亮度百分比表
 
-# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D5F7，由启动 scatterload 清零）
+# SRAM 地址（.data 0x20000000..0x20000707，扩展 .bss 至 0x2001D637，由启动 scatterload 清零）
 SETTINGS_ADDR = 0x200009B4
 SHADOW_SETTINGS_ADDR = 0x20000B2A
 MODE_OFFSET = 0x0E                       # 独立空闲设置字节（0x0803FDF2[0x0E]==1，原版 Mask +0x13/+0x14 完整保留）
@@ -121,7 +121,7 @@ RAM_WIDGET_DEC = 0x20000388
 RAM_WIDGET_NUM = 0x2000038C
 RAM_WIDGET_SLASH = 0x20000390
 RAM_WIDGET_MASK = 0x200003C4
-# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 112 B，包含 Direct EV 状态
+# 扩展 .bss 从 0x2001D588 开始，启动时额外清零 176 B，包含 Direct EV 状态
 RAM_EXT_BASE = 0x2001D588
 RAM_MENU_KEY_BTN = 0x2001D588            # +0x00
 RAM_MENU_KEY_TITLE = 0x2001D58C          # +0x04
@@ -334,7 +334,7 @@ BRANCH_ORIG = bytes.fromhex("b1f77cb9")        # b.w 0x08019230 (from 0x08067F34
 ORIG_SITES = {
     0x08019226: bytes.fromhex("4cf26831401cb1fbf0f4"),
     0x08067F1A: b"\xff" * 942,
-    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D5F7
+    # scatterload zeroinit 长度字段，扩展后清零至 0x2001D637
     0x0806A728: bytes.fromhex("80ce0100"),
     # 独立 KEY 持久化 / 即时同步 / 16 项主菜单扩展
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
@@ -2193,8 +2193,8 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     # Menu pointers and a 28-byte receive record below the next block at 0x2001E000.
     patches.append((
         0x0806A728,
-        struct.pack("<I", 0x0001CEF0),
-        "scatterload zeroinit 长度 0x1CE80 -> 0x1CEF0（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
+        struct.pack("<I", 0x0001CF30),
+        "scatterload zeroinit 长度 0x1CE80 -> 0x1CF30（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
     ))
     # 固件版本号 V9.1.2（设备信息中英文 + 主菜单第 15 项版本行）
     patches.extend([
@@ -3773,6 +3773,15 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         ))
 
     resolved.extend(_modeling_cct_patches())
+    radio, link = mode_studio.driver(
+        mode_studio.AD200, key, addresses=[(va, bytes.fromhex("2de9f05f")) for va in (RF1_RX_FN, RF2_RX_FN)],
+        ar=anti_replay, mode=KEY_FLAG_ADDR, role=0x20000008, channel=RAM_RF_CH, ident=RAM_RF_ID,
+        alarm=RAM_ATK_ALARM, polls=[clabels["sync_poll_hook"]], save=0x080185AC, clock=0x2000066C)
+    site = 0x08018250
+    index, = [i for i, entry in enumerate(resolved) if entry[0] == site]
+    _, prior, note = resolved[index]
+    resolved[index] = (site, _t_b_w(site, link["poll0"], link=True) + prior[4:], note)
+    resolved.extend(radio)
     return resolved, meta
 
 
@@ -3897,6 +3906,7 @@ def apply(data: bytes, key: int, full: bool = True, options: dict | None = None)
     if hashlib.sha256(data).hexdigest() != IMAGE_SHA256:
         raise ValueError("AD200 Pro II image mismatch")
     patches.extend(proii_fonts.ad200(data))
+    patches.extend(mode_studio.pack(mode_studio.AD200, data))
     _check(data, patches)
 
     out = bytearray(data)
@@ -5066,6 +5076,9 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         got_b = patched[_off(va):_off(va) + len(want_b)]
         check(got_b == want_b, "静态块 0x%08X (%dB): %s" % (va, len(want_b), desc))
 
+    check(mode_studio.signature(mode_studio.unpack(mode_studio.AD200, patched)) ==
+          "0f5d204ea9d596269630cea66aead5d5a53e2db9df9f51281c3ad56b0551c922",
+          "16 个显示字形无损还原")
     face = proii_fonts.FACES["ad200proii_mask"]
     metrics = proii_fonts.read(patched, face)
     fingerprint = hashlib.sha256(b"".join(
@@ -5105,7 +5118,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
               and patched[_off(0x080371B2):_off(0x080371D6)] == orig[_off(0x080371B2):_off(0x080371D6)]
               and patched[_off(0x08039FA4):_off(0x08039FAE)] == orig[_off(0x08039FA4):_off(0x08039FAE)],
               "原版 Mask 蒙版状态栏与逻辑 100% 保持原版（未占用）")
-        icons = proii_fonts.ad200(orig)
+        icons = proii_fonts.ad200(orig) + mode_studio.pack(mode_studio.AD200, orig)
         patches.extend(icons)
         check(proii_fonts.read(patched, proii_fonts.AD200_SMALL) == proii_fonts.read(orig, proii_fonts.AD200_SMALL),
               "LVGL 小号 56 个字形逐像素与输入一致")

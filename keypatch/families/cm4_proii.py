@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, it_display, manual_cm4, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_studio, proii_fonts, proii_rx, shoot_touch  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -1800,7 +1800,7 @@ def _fn_sem_equal(orig_data: bytes, va1: int, va2: int, span: int) -> bool:
 
 
 def _emit_boot_zero_init(
-    asm: _ThumbAsm, label_name: str = "boot_init", clear_tx16: bool = False
+    asm: _ThumbAsm, label_name: str = "boot_init", clear_tx16: bool = False, clear_rx: bool = False
 ) -> None:
     """清零 EXT_RAM_BASE..EXT_RAM_BASE+0x5F (96 B)（iT30Pro 同时清 TX16_RAM_BASE 共 256 B）后跳回原版 __main。"""
     asm.label(label_name)
@@ -1817,9 +1817,10 @@ def _emit_boot_zero_init(
         asm.movs(1, 0)
         asm.movw(2, (EXT_RAM_BASE + EXT_RAM_SIZE) - TX16_RAM_BASE)
     else:
-        asm.ldr_lit(0, EXT_RAM_BASE)
+        start = mode_studio.STATE if clear_rx else EXT_RAM_BASE
+        asm.ldr_lit(0, start)
         asm.movs(1, 0)
-        asm.movs(2, EXT_RAM_SIZE)
+        asm.movs(2, EXT_RAM_BASE + EXT_RAM_SIZE - start)
     asm.label(label_name + "_lp")
     asm.subs_i(2, 4)
     asm.str_idx(1, 0, 2)
@@ -2257,7 +2258,7 @@ def _plan_proii_ext(
     units: list[tuple[str, object]] = []
 
     def u_boot(a: _ThumbAsm, _s: dict[str, int]) -> None:
-        _emit_boot_zero_init(a, "boot_init")
+        _emit_boot_zero_init(a, "boot_init", clear_rx=True)
 
     def u_shared(a: _ThumbAsm, _s: dict[str, int]) -> None:
         a.label("shared_entry")
@@ -7674,6 +7675,7 @@ def _plan_proii(
         for addr, before, after, note in hss_studio.patches(spec.device_id, orig_data, limit):
             patches.append((_off(addr), before, after, note))
     patches.extend(ext_patches)
+    mode_studio.integrate(spec, key, opts or {}, orig_data, patches, syms)
     return patches, syms
 
 
@@ -10350,6 +10352,9 @@ def verify_spec(
     if isinstance(spec, ProIIStudioSpec):
         payload = patched
         patches, syms = _plan_proii(spec, key, orig_data=orig_file, opts=norm_opts)
+        symbols_face = mode_studio.FACES[spec.device_id][0]
+        check(mode_studio.unpack(spec.device_id, payload) == proii_fonts.read(orig_file, symbols_face),
+              "16 个状态图标保留原始尺寸和像素")
         if spec.device_id in proii_fonts.FACES:
             for face in proii_fonts.studio_faces(spec.device_id):
                 check(proii_fonts.read(payload, face) == proii_fonts.read(orig_file, face),
