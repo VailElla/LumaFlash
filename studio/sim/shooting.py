@@ -322,6 +322,36 @@ def zoom_stop(value):
     return min(catalog.ZOOM_STOPS[1:], key=lambda z: abs(z - value)) if value else 0
 
 
+
+def zoom_groups(node, menu=False):
+    """The selectable group rows of this simulator surface."""
+    if menu or node.device_id in catalog.MENU_ZOOM:
+        return [] if node.x5_sha256 else list(catalog.HEAD_ROWS[node.device_id])
+    # iT32 and iT32R publish B2 from the host's full zoom bank. Only
+    # the X5 power request is limited to the docked component's slots.
+    layout = node.selected_groups if node.device_id in catalog.IT32 else sync_groups(node)
+    if node.device_id in catalog.X3:
+        layout = [g for g in layout if g in PICKER]
+    elif node.device_id in catalog.V480:
+        layout = [g for g in layout if g in ("ABCDE" if node.device_id == "v480c" else "ABCD")]
+    return list(layout)
+
+
+def zoom_controls(node):
+    groups = zoom_groups(node)
+    if node.device_id == "it32_wz":
+        mode = "temporary"
+        values = {g: node.light_editor.zoom.get(g, 0) for g in groups}
+    elif node.device_id in catalog.MENU_ZOOM:
+        mode = "single"
+        values = {}
+    else:
+        mode = "stored"
+        values = {g: node.groups_state[g]["zoom"] for g in groups}
+    return {"groups": groups, "stops": catalog.ZOOM_STOPS, "mode": mode,
+            "values": values, "lens": node.zoom_mm}
+
+
 def zoom_edit(node, params):
     """Edit the selected groups without overwriting the camera focal length.
 
@@ -339,7 +369,7 @@ def zoom_edit(node, params):
         group = params.get("group")
         value = params.get("zoom_mm")
         if (not isinstance(group, str) or len(group) != 1
-                or group not in catalog.HEAD_ROWS[node.device_id]
+                or group not in zoom_groups(node, menu=True)
                 or type(value) is not int or value not in catalog.ZOOM_STOPS):
             raise ValueError("在变焦设置页选择一个远程组和一个可用的焦距档位")
         if node.meter.pending is not None:
@@ -352,13 +382,7 @@ def zoom_edit(node, params):
                 editor.zoom.pop(group, None)
             editor.next_zoom = ord(group) - ord("A")
         return value, [wire.encode_prop_frame(group, wire.PROP_ZOOM, value)]
-    # iT32 and iT32R publish B2 from the host's full zoom bank. Only
-    # the X5 power request is limited to the docked component's slots.
-    layout = node.selected_groups if node.device_id in catalog.IT32 else sync_groups(node)
-    if node.device_id in catalog.X3:
-        layout = [g for g in layout if g in PICKER]
-    elif node.device_id in catalog.V480:
-        layout = [g for g in layout if g in ("ABCDE" if node.device_id == "v480c" else "ABCD")]
+    layout = zoom_groups(node)
     group = params.get("group", "ALL")
     selected = layout if group == "ALL" else [group]
     if not selected or any(g not in layout for g in selected):

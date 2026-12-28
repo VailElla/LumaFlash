@@ -234,6 +234,8 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        if n.wireless_mode == "TX" and "set_zoom" in out["actions"]:
+            out["zoomControls"] = shooting.zoom_controls(n)
         # The direct endpoint's color check is role-dependent. Unlike the
         # catalog's modeling_cct, this does not describe the TX preview menu.
         out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()

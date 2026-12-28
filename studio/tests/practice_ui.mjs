@@ -160,6 +160,65 @@ export async function x3proBuildChecks({evalJs, check}) {
   else check("X3 Pro S 能重建不同的兼容和独立 KEY 模拟镜像", result === "ok", result);
 }
 
+export async function zoomEditorChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const choose = (field,value) => {
+      field.value = value;
+      field.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    const pick = name => [...$("capControls").querySelectorAll("label")]
+      .find(l => l.firstChild.textContent === name)?.querySelector("select,input");
+    const model = value => choose(document.querySelector('#senderSettings [data-field="model"]'),value);
+    try {
+      model("v480s");
+      const card = cards.get(current());
+      await card.wait;
+      inspect(card);
+      const steps = pick("变焦 · mm");
+      if (steps?.tagName !== "SELECT" || steps.value !== "0" || steps.selectedOptions[0].textContent !== "自动") return "自动焦距";
+      if ([...steps.options].map(o=>o.value).join() !== "0,24,28,35,50,70,80,105,135,200") return "焦距档位";
+      choose(steps, "105");
+      await card.dispatchDone;
+      if (card.data.groups.A.zoom !== 105 || pick("变焦 · mm").value !== "105") return "A 组 105 mm";
+      choose(pick("分组"), "E");
+      if (pick("变焦 · mm")) return "V480-S 不支持 E 组变焦";
+      model("tt350s");
+      await card.wait;
+      inspector(card);
+      choose(pick("分组"),"A");
+      const request = pick("变焦 · mm");
+      if (request?.tagName !== "SELECT" || request.value !== "" ||
+          !request.parentElement.textContent.includes("单次发送")) return "灯端菜单变焦";
+      choose(request,"70");
+      await card.dispatchDone;
+      if (card.error || card.data.groups.A.zoom !== 0 || pick("变焦 · mm").value !== "") return "单次发送不是已保存焦距";
+      choose(pick("分组"),"D");
+      if (pick("分组").value !== "D" || pick("变焦 · mm")) return "灯端菜单只支持 A–C";
+      model("it32_wz");
+      await card.wait;
+      await dispatch(card,"configure",{params:{zoom_mm:35}});
+      choose(pick("分组"),"A");
+      const temporary = pick("变焦 · mm");
+      if (temporary?.value !== "0" || !temporary.selectedOptions[0].textContent.includes("跟随 35 mm")
+          || !temporary.parentElement.textContent.includes("用于后续拍摄")) return "WZ 临时档缺少跟随说明";
+      choose(temporary,"105");
+      await card.dispatchDone;
+      const fired = await dispatch(card,"action",{action:"shutter_fire",params:{}});
+      if (card.data.zoomControls.values.A !== 105 || pick("变焦 · mm").value !== "105" ||
+          !fired?.frames.some(f => f.payload_hex === "A90AB269")) return "WZ 临时覆盖没有如实显示";
+      choose(pick("变焦 · mm"),"0");
+      await card.dispatchDone;
+      if (pick("变焦 · mm").value !== "0" || card.data.zoomControls.lens !== 35) return "WZ 还原镜头";
+      return "ok";
+    } finally {
+      $("deviceView").close();
+      resetScene();
+      await Promise.all(allCards().map(item => cards.get(item).wait));
+    }
+  })()`);
+  check("分组变焦显示真实自动值、固定档位及可用分组", result === "ok", result);
+}
+
 export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
   const viewport = async (width, height) => {
     await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
