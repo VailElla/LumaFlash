@@ -3220,7 +3220,20 @@ def _build_speedlight_ext(
     a.strb_i(1, 0, 0x11)                # OPT_HIDE_FLAG = 0
     a.strb_w_i(1, 0, prefs.CENTER)
     a.str_w_i(1, 0, mode_radio.STATE)
-    if not ext.is_v100:
+    if ext.is_v100:
+        from .shutter import SITES
+        # Match the compact heads: a factory reset retires the pending
+        # exposure and the volatile local TCM sample, even without Gr.
+        # Preserve the native decoder byte 11 and receiver stamp 15.
+        a.ldr_lit(0, SITES[spec.device_id].state)
+        for offset in (0, 4):
+            a.str_i(1, 0, offset)
+        a.strh_i(1, 0, 8)
+        a.strb_i(1, 0, 10)
+        a.strh_i(1, 0, 12)
+        a.strb_i(1, 0, 14)
+        a.ldr_lit(0, ext.ext_sram)
+    else:
         a.strb_w_i(1, 0, shoot_touch.FLAG)
         a.str_w_i(1, 0, prefs.TX)
         a.ldr_lit(0, prefs.PANEL_STATE)
