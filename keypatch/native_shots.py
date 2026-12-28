@@ -15,14 +15,14 @@ import feature_catalog as catalog
 from verify_panel_ui import _image
 
 
-def _touch(did, all_shoot):
+def _touch(did, all_shoot=False, linear=1):
     import verify_sync as sync
 
     family = sync.it30 if did in catalog.IT30 else sync.v100
     configure, replay, board = family(did, _image(did))
     rows = []
     for high in (0, 1):
-        configure("TTL", "OFF", 1)
+        configure("TTL", "OFF", linear)
         if all_shoot:
             if did in catalog.IT30:
                 import shoot
@@ -36,19 +36,19 @@ def _touch(did, all_shoot):
     return rows
 
 
-def _captures(did, all_shoot, slot):
+def _captures(did, all_shoot, slot, linear):
     if did in catalog.IT30 | catalog.V100:
         # The Gr fixtures import per-board modules under the same names.
         # Isolate them just as verify_sync does.
         yield from json.loads(subprocess.check_output(
-            [sys.executable, "-B", __file__, did, str(int(all_shoot))], text=True
+            [sys.executable, "-B", __file__, did, str(int(all_shoot)), str(int(linear))], text=True
         ))
     elif did in catalog.X3 | catalog.X3_PRO:
         import verify_trigger_sync as sync
 
         image = _image(did)
         for high in (0, 1):
-            tx = sync.setup(did, image, 1, ("TTL", "OFF"))
+            tx = sync.setup(did, image, linear, ("TTL", "OFF"))
             frame = sync.camera_frame(tx, high, "TTL", "OFF")
             yield sync.replay(tx, frame, "late")["frames"]
     elif did in catalog.V480:
@@ -57,7 +57,7 @@ def _captures(did, all_shoot, slot):
 
         camera = Camera(did, _image(did))
         for high in (0, 1):
-            camera.configure("TTL", "OFF", 1)
+            camera.configure("TTL", "OFF", linear)
             if all_shoot:
                 camera.u.mem_write(camera.spec.ext_sl.ext_sram + shoot_touch.FLAG, b"\x01")
             yield camera.replay("late", high, reset=not all_shoot)["frames"]
@@ -66,7 +66,7 @@ def _captures(did, all_shoot, slot):
 
         camera = Camera(did, _image(did), slot)
         for high in (0, 1):
-            camera.configure(0, 2, 1, high)
+            camera.configure(0, 2, linear, high)
             if all_shoot:
                 camera.u.mem_write(camera.all, b"\x01" if camera.wz else b"\xa5")
             yield camera.shutter(high, "late", repeated=True)["frames"]
@@ -81,16 +81,16 @@ def _captures(did, all_shoot, slot):
         camera = Digital(did)
         for high in (0, 1):
             if did in catalog.AVR:
-                row = camera.capture("TTL", "OFF", high, 1, "late")
+                row = camera.capture("TTL", "OFF", high, linear, "late")
             else:
-                row = camera.round("TTL", "OFF", high, 1, "late", 0)
+                row = camera.round("TTL", "OFF", high, linear, "late", 0)
             yield row["settings"] + row["frames"]
     elif did in catalog.XPRO | catalog.XPRO_II | catalog.X2T:
         import verify_key_sync as sync
 
         image = sync.image(did)
         for high in (0, 1):
-            yield sync.Shot(did, image, 1, (0, 2)).prepare(high, phase="late")
+            yield sync.Shot(did, image, linear, (0, 2)).prepare(high, phase="late")
     elif did in catalog.X1T:
         if did in {"x1tf", "x1to"}:
             from verify_segment_contact import digital
@@ -100,22 +100,22 @@ def _captures(did, all_shoot, slot):
             from verify_segment_avr import digital
             rows = digital(did, all_shoot=all_shoot)
         for high in (0, 1):
-            row = next(r for r in rows if r["high"] == high and r["linear"])
+            row = next(r for r in rows if r["high"] == high and r["linear"] == linear)
             yield [bytes(f).hex() for f in row["settings"] + row["frames"]] + row["main"]
     elif did == "v860iin_g3":
         from verify_g3_shoe import digital
 
         for r in digital():
-            if r["A"] == "TTL" and r["B"] == "OFF" and r["phase"] == "late" and r["linear"]:
+            if r["A"] == "TTL" and r["B"] == "OFF" and r["phase"] == "late" and r["linear"] == linear:
                 yield r["settings"] + r["frames"]
     else:
         raise ValueError(f"No native shutter for {did}")
 
 
 @cache
-def shutters(did, *, all_shoot=False, slot=4):
+def shutters(did, *, all_shoot=False, slot=4, linear=1):
     """Optionally include the complete ALL burst. X5 defaults to slot S."""
-    normal, high = _captures(did, all_shoot, slot)
+    normal, high = _captures(did, all_shoot, slot, linear)
     return tuple(tuple(bytes.fromhex(f) for f in frames) for frames in (normal, high))
 
 
@@ -123,4 +123,4 @@ if __name__ == "__main__":
     did, *options = sys.argv[1:]
     if did not in catalog.IT30 | catalog.V100:
         raise ValueError(did)
-    print(json.dumps(_touch(did, bool(int(options[0])) if options else False)))
+    print(json.dumps(_touch(did, *map(int, options))))

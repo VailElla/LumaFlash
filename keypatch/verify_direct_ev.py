@@ -19,6 +19,7 @@ import speedlite_cm0_native_ttl as matrix
 import speedlite_cm4_native_ttl as dual
 import trigger_native_ttl
 import verify_hss
+from common import resolve_repo_path
 from families import (
     avr_direct,
     cm0_speedlite,
@@ -162,7 +163,9 @@ def _thumb(model, original, image, *, stock=False, bind=None):
     entries, value, profile, memory = _arm(model, original, stock=stock)
     end, stack = 0x2003FF00, 0x2003FE00
     cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
-    for start, length in [(0x08000000, 0x200000), (0x20000000, 0x60000), (0x10000000, 0x10000)]:
+    # V100's BC handler also reads the extended group table above 0x200A0000.
+    ram = 0xC0000 if model.startswith("v100") else 0x60000
+    for start, length in [(0x08000000, 0x200000), (0x20000000, ram), (0x10000000, 0x10000)]:
         cpu.mem_map(start, length)
     if model in _COMPACT or model == "x1rn":
         # The B4 HSS path drives a pin on the selected port. No event is
@@ -1058,8 +1061,7 @@ class DirectEV(unittest.TestCase):
                         self.assertEqual(receive(11, 0xB9, power ^ 255), result, (sender, hs))
 
     def test_cross_mount_energy(self):
-        root = Path(__file__).resolve().parents[1]
-        if not any((root / load(d).DEVICE["image"]).is_file() for d in _RECEIVERS):
+        if not any(Path(resolve_repo_path(load(d).DEVICE["image"])).is_file() for d in _RECEIVERS):
             self.skipTest("no local radio firmware")
         frames = [
             (mode, verify_hss._ba(model, mode)[0])

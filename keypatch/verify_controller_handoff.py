@@ -6,12 +6,13 @@ import unittest
 from itertools import product
 
 import feature_catalog as catalog
+import verify_direct_ev as ev
 import verify_hss as h
 import verify_key_sync as keys
 import verify_trigger_sync as touch
 from dfuse import unpack_dfu
 from exposure import choose_measurement
-from families import shoot_x3
+from families import proii_rx, shoot_x3
 from native_shots import shutters
 from shutter_replay import interrupt
 from verify_panel_ui import _image
@@ -27,11 +28,26 @@ def keyed(did, image, linear, high, modes, shoot=1):
     return packets(shot.prepare(high, phase="late"))
 
 
-def receivers(image):
+def traces():
+    for did in sorted(catalog.TX):
+        for slot in range(7) if did in catalog.X5 else (4,):
+            for linear in (1, 0):
+                rows = shutters(did, all_shoot=True, slot=slot, linear=linear)
+                for high, frames in enumerate(rows):
+                    yield did, slot, linear, high, frames
+
+
+def first_edge(frames):
+    return next(i for i, p in enumerate(frames) if p in (b"\xd5", b"\xd5\x19"))
+
+
+def receivers(image, standard=False):
     for group in (10, 11):
         lamp = h._Receiver(image, group=group, trace_hss=True, trace_regular=True)
         # D5 21 stops a separate timer after the main pulse (verify_key_sync).
         lamp.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
+        if standard:
+            h._put(lamp.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
         yield lamp
 
 
@@ -43,10 +59,10 @@ class Handoff(unittest.TestCase):
         cls.off_a = keyed("xpro2n", n, 0, 0, (2, 1))
         cls.off_b = keyed("xpro2n", n, 0, 0, (1, 2))
 
-    def deliver(self, lamps, frames, high, modes, elapsed=500):
+    def deliver(self, lamps, frames, high, modes, elapsed=500, standard=False):
         # Deliver duplicates and trailing updates too, but judge metering at
         # the first D5. XPro II N can send another B9 *after* the pulse.
-        edge = next(i for i, p in enumerate(frames) if p in (b"\xd5", b"\xd5\x19"))
+        edge = first_edge(frames)
         for address, (lamp, mode) in enumerate(zip(lamps, modes, strict=True), 10):
             advance(lamp, elapsed)
             h._put(lamp.u, 0x20000048, 1)  # recharge only; retain profile, power, mode and FIFO
@@ -54,28 +70,65 @@ class Handoff(unittest.TestCase):
             for p in frames[:edge]:
                 self.assertIsNone(lamp.feed(p))
             state = lamp.state()
-            if mode == "TTL":
-                value = choose_measurement(frames[:edge], address=address, standard_only=False)
-                self.assertIsNotNone(value)
+            if mode in ("TTL", "no sample"):
+                value = choose_measurement(frames[:edge], address=address, standard_only=standard)
                 self.assertEqual(state[1] & 3, 0)
-                self.assertEqual(state[4], value[1])
+                if mode == "no sample":
+                    self.assertIsNone(value)
+                    self.assertEqual(state[2], 0)  # stale power may remain, but the gate must stay closed
+                else:
+                    self.assertIsNotNone(value)
+                    self.assertEqual(state[4], value[1])
             elif mode != "OFF":
                 self.assertEqual(state[1] & 3, 1)
                 self.assertEqual(h._byte(lamp.u, h.ad.RAM_M_POWER), mode)
             for p in frames[edge:]:
                 lamp.feed(p)
-            expected = [] if mode == "OFF" else ["HSS" if high else "REG"]
+            expected = [] if mode in ("OFF", "no sample") else ["HSS" if high else "REG"]
             self.assertEqual(lamp.branches[before:], expected, (address, state, frames))
 
     def test_all_transmitters_after_mute(self):
-        lamps = tuple(receivers(self.image))
-        for did in sorted(catalog.TX):
-            for slot in range(7) if did in catalog.X5 else (4,):
-                with self.subTest(device=did, slot=slot):
-                    rows = shutters(did, all_shoot=True, slot=slot)
-                    for high, frames in enumerate(rows):
-                        self.deliver(lamps, self.off_a, 0, ("OFF", 50))
-                        self.deliver(lamps, frames, high, ("TTL", "OFF"))
+        for standard in (False, True):
+            lamps = tuple(receivers(self.image, standard))
+            for did, slot, linear, high, frames in traces():
+                with self.subTest(device=did, slot=slot, linear=linear, high=high, standard=standard):
+                    self.deliver(lamps, self.off_a, 0, ("OFF", 50))
+                    missing = standard and linear and did in shoot_x3.SITES
+                    self.deliver(lamps, frames, high, ("no sample" if missing else "TTL", "OFF"),
+                                 standard=standard)
+
+    def test_all_receiver_slots_after_mute(self):
+        # Only the addressed setup and metering records go to these native
+        # handlers. The full FIFO and actual release are exercised above.
+        rows = []
+        for did, slot, linear, high, frames in traces():
+            pre = frames[:first_edge(frames)]
+            props = [p[1:] for p in pre if len(p) == 4 and p[0] == 0xA9 and p[1] in (10, 80)
+                     and p[2] in (0xC0, 0xB1, 0xBC, 0xB3, 0xB9, 0xE0, 0xE1, 0xE5)]
+            tag, value = choose_measurement(pre, address=10, standard_only=False)
+            self.assertEqual(tag, 0xE5 if linear else 0xB9)
+            profile = 1 if linear else next(v for g, k, v in reversed(props) if (g, k) == (80, 0xC0))
+            rows.append(((did, slot, linear, high), props, value, profile))
+        for rx in sorted(catalog.RX):
+            image = _image(rx)
+            handlers = (ev._avr(rx, image) if rx in ev.avr_direct.RX else
+                        ev._thumb(rx, h._original(rx), image))
+            count = 0
+            for receive in handlers:
+                count += 1
+                for context, props, value, profile in rows:
+                    _, _, linear, high = context
+                    receive(80, 0xC0, 2)
+                    receive(10, 0xB1, 1)
+                    receive(10, 0xBC, 255)
+                    for prop in props:
+                        actual = receive(*prop)
+                    if rx in ev._COMPACT:
+                        slot = ev.compact_direct._slot(rx[-1], high, value) if linear else value
+                        self.assertEqual(actual[0], slot, (rx, count, context))
+                    else:
+                        self.assertEqual(actual, (value, profile), (rx, count, context))
+            self.assertGreater(count, 0, rx)
 
     def test_two_metered_rows_after_manual_and_off(self):
         lamps = tuple(receivers(self.image))
@@ -157,6 +210,21 @@ def early(did):
 
 
 class Snapshot(unittest.TestCase):
+    def test_cancel_keeps_queued_one_edit(self):
+        from verify_x3_updates import change, enable, row
+
+        for did in sorted(shoot_x3.SITES):
+            with self.subTest(device=did):
+                radio = touch.setup(did, _image(did), 1, ("M", "OFF"), shoot=0)
+                enable(radio)
+                row(radio, 0, 100)
+                change(radio, False)  # native range edit queues A at 90
+                radio.feed(b"\xb7\0\xb8")
+                frame = touch.camera_frame(radio, 0, "M", "OFF")
+                for expected in ([90], []):
+                    props = radio.feed(frame)
+                    self.assertEqual([v for g, k, v in props if (g, k) == (10, 0xBC)], expected)
+
     def test_n_meter_slots(self):
         for did in ("x3n", "x3pron"):
             image = _image(did)
@@ -181,10 +249,12 @@ class Snapshot(unittest.TestCase):
     def test_snapshot_validity(self):
         for did in sorted(shoot_x3.SITES):
             image = _image(did)
-            for event in ("unchanged", "checksum", "channel", "id", "protocol", "row", "shoot"):
+            for event in ("unchanged", "expired", "checksum", "channel", "id", "protocol", "row", "shoot"):
                 with self.subTest(device=did, event=event):
                     radio = touch.setup(did, image, 1, ("M", "OFF"))
                     frame = touch.camera_frame(radio, 0, "M", "OFF")
+                    clock = shoot_x3._clock(did)
+                    radio.u.mem_write(clock, (0xFFFFFFF0).to_bytes(4, "little"))
                     before = radio.feed(early(did))
                     self.assertIn((10, 0xBC, 33), before)
                     if event == "checksum":
@@ -207,6 +277,8 @@ class Snapshot(unittest.TestCase):
                     elif event == "shoot":
                         self.assertEqual(radio.choose(0), 0)
                         self.assertEqual(radio.choose(1), 1)
+                    elapsed = 250 if event == "expired" else 249
+                    radio.u.mem_write(clock, (elapsed - 16).to_bytes(4, "little"))
                     after = radio.feed(frame)
                     power = 42 if event == "row" else 33
                     self.assertEqual([v for g, k, v in after if (g, k) == (10, 0xBC)],
