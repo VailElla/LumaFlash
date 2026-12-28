@@ -186,7 +186,7 @@ def integrate(spec, patches, symbols, standalone=False):
 def retain_choices(spec, patches, symbols):
     """The small native menu keeps the validated Gr selector without drawing it."""
     from . import it30pros_retained_code as module
-    from .cm4_proii import BASE, t32_bw
+    from .cm4_proii import BASE, t32_bl, t32_bw
 
     did, ext = spec.device_id, spec.ext
     if VERSIONS.get(did) != spec.version or not ext or ext.eep_slot_nibble != (did == "it30pros"):
@@ -217,6 +217,16 @@ def retain_choices(spec, patches, symbols):
         if len(indices) != 1 or result[indices[0]][1:3] != (before, t32_bw(va, address) + pad):
             raise ValueError(f"Unexpected native entry for {name}")
         result[indices[0]] = (va - BASE, before, t32_bw(va, entry) + pad, name)
+    if "cave_sbar_wrap_tx" in symbols:
+        entry = entries["retain_hit"]
+        hits = [(va, bytes.fromhex(old)) for va, old, name, link in HOOKS[did] if link and name == "gr_hit"]
+        if len(hits) != 2 or any(
+            addr & 1 or not module.START <= addr < module.START + len(code)
+            for addr in (entry, entries["retain_label"])
+        ):
+            raise ValueError("Invalid native TX page controls")
+        for va, before in hits:
+            result.append((va - BASE, before, t32_bl(va, entry), "iT30Pro TX: group page button"))
     offset = module.START - BASE
     if any(site < offset + len(code) and offset < site + len(new) for site, _, new, _ in result):
         raise ValueError("Compact settings overlap another module")

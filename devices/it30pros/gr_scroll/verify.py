@@ -38,6 +38,7 @@ from presets import verify_presets
 from radio import verify_radio
 from settings import verify_settings
 from shoot import verify_protocols
+from typography import verify_typography
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_PRIMASK, UC_ARM_REG_SP
 
@@ -407,6 +408,7 @@ def main():
 
         report["v100s"] = compare(image, apply_v100_baseline("v100s", args.v100s.read_bytes()))
     report["frames"] = capture(image, args.screens)
+    report["typography"] = verify_typography(stock, plain, original, args.screens)
     report["controls"] = exercise(image)
     report["radio"] = verify_radio(image, test_button=True)
     report["settings"] = verify_settings(stock, image)

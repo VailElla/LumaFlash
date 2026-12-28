@@ -1,6 +1,5 @@
 /* A 320 x 172 two-column preset picker. Its focus list is private to the
  * panel. Selecting, previewing and cancelling never submit radio/flash work. */
-extern const char page_font, action_font, card_font;
 enum { RECALL = 4, SAVE, DELETE_SLOT, EXIT_PRESETS, PRESET_RING };
 enum { NOTICE_NONE, SAVED, DELETED, FAILED, FULL };
 /* Distinguish an empty slot from an overwrite until the final click. */
@@ -12,6 +11,9 @@ static int chinese(void) {
 static void localized(Obj obj, const char *cn, const char *en, unsigned font, unsigned latin) {
     style(obj, K_FONT, chinese() ? font : latin);
     text(obj, chinese() ? cn : en);
+}
+static void preset_label(Obj obj, const char *cn, const char *en) {
+    localized(obj, cn, en, K_ACTION_FONT, K_NORMAL);
 }
 static int blocked(void) {
     return !S->ready || !S->loaded || S->busy || (B(0x20000079) & 0x80) || B(K_SHOT);
@@ -33,13 +35,13 @@ static void paint_presets(void) {
         int error = !readable || (r && !scene_valid(r)) || (chosen && D->feedback == FAILED);
         style(summary, K_FG, error ? 0xf986 : prompt ? 0xfec0 : r ? 0xffff : 0x8c51);
         if (prompt) {
-            if (confirm == SAVE_NEW) localized(summary, "储存", "Save", (u32)&action_font, K_SMALL);
-            else if (confirm == REPLACE) localized(summary, "覆盖", "Replace", (u32)&page_font, K_SMALL);
-            else localized(summary, "删除", "Delete", (u32)&action_font, K_SMALL);
-        } else if (error) localized(summary, "失败", "Error", (u32)&page_font, K_SMALL);
+            if (confirm == SAVE_NEW) preset_label(summary, "储存", "Save");
+            else if (confirm == REPLACE) preset_label(summary, "覆盖", "Replace");
+            else preset_label(summary, "删除", "Delete");
+        } else if (error) preset_label(summary, "失败", "Error");
         else if (chosen && D->feedback == FULL)
-            localized(summary, "失败", "Full", (u32)&page_font, K_SMALL);
-        else if (!r) localized(summary, "空槽", "Empty", (u32)&page_font, K_SMALL);
+            preset_label(summary, "失败", "Full");
+        else if (!r) preset_label(summary, "空槽", "Empty");
         else {
             char a[NROWS + 1];
             unsigned j = 0;
@@ -48,25 +50,24 @@ static void paint_presets(void) {
                 if (r->mask & BIT(i)) a[j++] = names[i][0];
             }
             a[j] = 0;
-            style(summary, K_FONT, K_SMALL);
+            style(summary, K_FONT, K_NORMAL);
             text(summary, j ? a : "--");
         }
     }
     Obj back = child(EXIT_PRESETS), apply = child(RECALL);
     Obj save = child(SAVE), del = child(DELETE_SLOT);
-    unsigned normal = (u32)&action_font, small = (u32)&page_font;
     if (confirm) {
-        localized(back, "取消", "Cancel", small, K_SMALL);
-        localized(apply, "确认", "OK", small, K_NORMAL);
+        preset_label(back, "取消", "Cancel");
+        preset_label(apply, "确认", "OK");
     } else {
         style(back, K_FONT, K_NORMAL);
         text(back, "X");
-        localized(apply, "应用", "Apply", normal, K_SMALL);
+        preset_label(apply, "应用", "Apply");
     }
-    if (D->feedback == SAVED) localized(save, "已存", "Saved", small, K_SMALL);
-    else localized(save, "储存", "Save", normal, K_SMALL);
-    if (D->feedback == DELETED) localized(del, "成功", "Done", small, K_SMALL);
-    else localized(del, "删除", "Delete", normal, K_SMALL);
+    if (D->feedback == SAVED) preset_label(save, "已存", "Saved");
+    else preset_label(save, "储存", "Save");
+    if (D->feedback == DELETED) preset_label(del, "成功", "Done");
+    else preset_label(del, "删除", "Delete");
     colors(back, 0x303030, WHITE);
     colors(apply, confirm ? 0x493719 : TILE, confirm ? 0xffcd44 : available ? WHITE : 0x555555);
     colors(save, TILE, !confirm && readable ? WHITE : 0x555555);
@@ -161,7 +162,7 @@ static void open_presets(int dial) {
         style(b, K_FONT, K_NORMAL);
         style(b, K_OPACITY, 255);
         style(b, K_RADIUS, 5);
-        style(b, K_PAD_TOP, n < 4 ? 6 : 8);
+        style(b, K_PAD_TOP, 8);
         style(b, K_SHADOW, n < 4 ? 0 : 2);
         size(b, n < 4 ? 201 : 111, 39);
         align(b, 1, n < 4 ? 2 : 207, preset_y(n));

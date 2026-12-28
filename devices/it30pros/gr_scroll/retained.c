@@ -16,6 +16,37 @@ struct retained { u8 flags, valid; u16 archived; };
 _Static_assert(sizeof(*PREF) == 4, "preference storage exceeds extension");
 #include "choices.h"
 
+/* The collapsed drawer lives on LVGL's top layer. Reordering the
+ * screen's children cannot make the A-C / A-D page button reachable.
+ * Only forward a hit on that button. Open drawers and dialogs win. */
+typedef void *Obj;
+#define CALL(addr, ret, ...) ((ret (*)(__VA_ARGS__))((addr) | 1u))
+Obj retain_hit(Obj top, const int16_t *point) {
+    Obj (*find)(Obj, const int16_t *) = CALL(K_HIT, Obj, Obj, const int16_t *);
+    Obj normal = find(top, point);
+    if (!normal || point[1] >= 24 || *(volatile u8 *)K_ROLE != 3 ||
+        *(volatile u8 *)K_PAGE != 1 || *(volatile u8 *)K_TRANSITION ||
+        (*(volatile u8 *)K_SHOE_MODE & 3) == 2) return normal;
+    const int16_t *area = (const int16_t *)((u8 *)normal + 0x14);
+    if (area[0] || area[1] != -196 || area[2] != 319 || area[3] != 23) return normal;
+    Obj screen = *(Obj volatile *)K_SCREEN;
+    Obj bank = *(Obj volatile *)0x2001fea4u;
+    if (!bank || !screen || CALL(K_ACTIVE, Obj, Obj)(0) != screen) return normal;
+    return find(screen, point) == bank ? bank : normal;
+}
+
+/* A reused row must not retain A's red stripe when it shows D or 0. */
+void retain_label(Obj label, const char *name, unsigned relative) {
+    CALL(K_TEXT, void, Obj, const char *)(label, name);
+    unsigned slot = relative + FIRST;
+    if (slot > 3) return;
+    Obj bar = ((Obj volatile *)(K_UI + 0x44))[slot];
+    if (!bar || !CALL(K_VALID, int, Obj)(bar)) return;
+    unsigned wire = *name >= 'A' ? *name - 'A' + 10 : *name - '0';
+    if (wire < 16)
+        CALL(K_BG, void, Obj, unsigned, unsigned)(bar, ((const u16 *)K_COLORS)[wire], 0);
+}
+
 __attribute__((used)) static void load_choices(void) {
     PREF->valid = 0;
     PREF->flags = 0;

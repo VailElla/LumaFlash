@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import hashlib
+import json
 import platform
 import plistlib
 import shutil
@@ -131,6 +132,10 @@ def _portable_sysconfig(build_dir: Path) -> Path | None:
 
 
 def main() -> int:
+    sys.path.insert(0, str(REPO))
+    from scripts.package_app_updates import core_id
+    from flasher.app_release import version_key
+    version_key(DESKTOP_VERSION)
     is_mac = sys.platform == "darwin"
     if BUILD_TMP.exists():
         shutil.rmtree(BUILD_TMP, ignore_errors=True)
@@ -164,6 +169,8 @@ def main() -> int:
         ignore=shutil.ignore_patterns("__pycache__", "*.map"),
     )
     shutil.copyfile(REPO / "scripts/firmware/release.json", st_stage / "firmware_release.json")
+    (st_stage / "app_build.json").write_text(
+        json.dumps({"version": DESKTOP_VERSION, "core": core_id()}), encoding="ascii")
     for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
                        "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
@@ -202,7 +209,7 @@ def main() -> int:
         "torch", "torchvision", "torchaudio", "ultralytics", "numpy", "scipy",
         "matplotlib", "cv2", "pandas", "sympy", "sklearn", "tensorflow",
         "PyQt5", "PyQt6", "PySide2", "PySide6", "tkinter", "wx", "lxml",
-        "cryptography", "keystone", "pefile", "frida",
+        "keystone", "pefile", "frida",
         "selenium", "aiohttp", "fastapi", "starlette", "uvicorn", "sqlalchemy",
         "win32com", "pythoncom", "pywintypes",
         "requests", "urllib3", "httpx", "certifi", "beautifulsoup4", "bs4",
@@ -242,6 +249,7 @@ def main() -> int:
         "--hidden-import", "fw_official_feed",
         "--hidden-import", "flasher.pairing",
         "--hidden-import", "flasher.online",
+        "--hidden-import", "flasher.app_updates",
         "--hidden-import", "flasher.local_patch",
         "--collect-submodules", "sim",
         "--collect-all", "unicorn",
@@ -304,6 +312,9 @@ def main() -> int:
         for dylib in _find_macos_usb_dylibs():
             cmd += ["--add-binary", f"{dylib}{data_sep}."]
 
+    if sys.platform.startswith("linux"):
+        cmd += ["--collect-all", "libusb_package", "--hidden-import", "hid",
+                "--hidden-import", "usb.backend.libusb1"]
     if sys.platform == "win32":
         # Keep the one-file distribution but extract importable bytecode
         # alongside its native libraries for the isolated CPython host.
@@ -373,7 +384,7 @@ def main() -> int:
                 mb_z = Path(zip_out).stat().st_size / (1024 * 1024)
                 print(f"[OK] 已生成 macOS 压缩包: {zip_out} ({mb_z:.2f} MB)")
     else:
-        exe_path = DIST_DIR / f"{EXE_NAME}.exe"
+        exe_path = DIST_DIR / (f"{EXE_NAME}.exe" if sys.platform == "win32" else EXE_NAME)
         if exe_path.is_file():
             mb = exe_path.stat().st_size / (1024 * 1024)
             print(f"\n[OK] 已生成独立可执行文件: {exe_path} ({mb:.2f} MB)")

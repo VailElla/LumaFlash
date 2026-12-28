@@ -69,6 +69,7 @@ SHARED_HEADERS = {
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
 }
 FONTS = {
+    "shared/rebuild_display_fonts.py": "touch_glyphs.py",
     "v100s/gr_controls/rebuild_labels.py": "v100_menu_glyphs.py",
     "x3pros/group_controls/rebuild_ttl_glyphs.py": "x3_ttl_glyphs.py",
 }

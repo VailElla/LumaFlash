@@ -41,6 +41,15 @@ nav button[aria-pressed=true] { color: var(--teal); background: white; box-shado
 .advanced { color: var(--muted); font-size: .91rem; }
 .advanced:hover, .link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .advanced span { padding-left: 4px; font-size: 1.07rem; }
+.header-tools, #appUpdate { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+#appVersion[data-ready] { color: var(--teal); font-weight: 650; }
+#appVersion[data-ready]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--teal); }
+#appUpdate { max-width: 920px; margin: 0 auto 24px; padding: 15px 20px; background: var(--tint); border-radius: 14px; justify-content: space-between; }
+#appUpdate p { font-size: .9rem; margin-top: 3px; }
+@media (max-width: 480px) {
+ .nav .header-tools { gap: 8px; justify-content: end; }
+ .nav .header-tools > * { font-size: .82rem; }
+}
 main.frame { padding-top: clamp(24px, 5.5vh, 62px); padding-bottom: 44px; }
 .page-title { justify-content: space-between; gap: 18px; margin-bottom: 26px; }
 h1 { font-size: clamp(1.65rem, 3.1vw, 2.12rem); letter-spacing: -.04em; line-height: 1.25; font-weight: 710; }

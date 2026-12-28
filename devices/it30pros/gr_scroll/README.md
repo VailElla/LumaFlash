@@ -122,6 +122,8 @@ python devices/it30pros/gr_scroll/verify.py --device it30prol --matrix --screens
 
 默认构建保留单层 G3 V2 容器。关闭 Gr 时文件名含 `_nogrscroll`。验证脚本只用模拟外设，省略 `--matrix` 可跳过增强选项与 TX ID 的组合检查，省略 `--screens` 则不写预览图。
 
+[屏幕回放](typography.py)会从 320 × 172 的 RGB565 帧中截取组名。用相同卡口的原版 A、B、C（C 版还含 D）逐像素比较，主控 Gr 和分页模式的字高均为 25 像素，接收页为 20 像素。分页模式下点顶栏的组名可翻页，其他位置仍可下拉。回放也检查 16 个无线组的色条、造型灯与组名的间隔，以及中英文预设入口和最长的组名清单。`--screens` 目录下的 `bank-*.png`、`rx-*.png` 和 `tx-preset-*.png` 可用于复核。普通版 iT32 与 WZ 的独立回放见 [verify_it32_ui.py](../../../keypatch/verify_it32_ui.py)。
+
 - [groups.c](groups.c) 复用各版本的外灯卡片（C 版四张，其他版本三张）。可见行和发射槽分开管理，滑动不会重新分配 TTL 组。调光动作由原发射循环合并发送。手动变焦期间，镜头焦距只更新自动组。
 - [菜单](menu.h)复用设备的轮播、触摸和拨轮控件。[拍摄与协议](shoot.h)使用已通过校验的相机准备包和现有触点中断。测试见 [菜单](menu.py)及[拍摄回放](shoot.py)。要与 V100 S 的 RC9 实现对照，为上面的验证命令加上 `--v100s devices/v100s/firmware/V100S_V1.06.bin`。它会在内存中应用 RC9 增量，比较双向帧及接收端回退。
 - 80 字节设置记录保持原长度。五个启用标志保留最低位。新格式在空闲高位编码完整的 16 位选组掩码和七个开关，CRC-8 覆盖两者。能区分未保存协议的旧清单和明确保存过开关的旧记录。组别 1、2、3 仍分别使用掩码位 7、8、9 和原无线地址 1、2、3。
@@ -129,6 +131,7 @@ python devices/it30pros/gr_scroll/verify.py --device it30prol --matrix --screens
 - 普通保存不会发起擦除。系统设置写满时，复用原有的一次扇区擦除，优先写入系统设置，再写回有效预设。预设区先满时需等到下次系统设置轮换才可再保存。两者共享同一擦除区，不能承诺擦除期间断电可恢复。
 - [预设测试](presets.py)用模拟寄存器运行固件字写入、轮换和恢复出厂代码，验证覆盖中断、损坏数据、TTL 组别限制、冷启动调用和灯光指令。[预设页](preset_ui.h)与其他弹窗一样使用设备的 LVGL 触摸和拨轮处理。
 - [单组测试](controls.py) 通过真实 LVGL 输入、拨轮和发送入口检查各档位、边界、关闭、跨组隔离及掉电恢复。[收发测试](radio.py) 仍覆盖底层全部 16 个无线地址，以检测误发或误响应。
-- [补丁模块](../../../keypatch/families/it30pros_gr.py) 按[各版本入口表](../../../keypatch/families/it30pro_gr_hooks.py)校验版本、原始指令、代码空间和共享函数地址。[预编译模块](../../../keypatch/families/it30pros_gr_code.py) 包含本目录 C 源码生成的指令、位置表及项目内 [Unifont 字形子集](../../it32/preset_page/layers/it32-preset-page/ui/Unifont-LICENSE.txt)。普通构建无需交叉编译器。
+- [补丁模块](../../../keypatch/families/it30pros_gr.py) 按[各版本入口表](../../../keypatch/families/it30pro_gr_hooks.py)校验版本、原始指令、代码空间和共享函数地址。[预编译模块](../../../keypatch/families/it30pros_gr_code.py) 包含本目录 C 源码生成的指令、位置表和菜单字形。普通构建无需交叉编译器。
+- [显示字库](../../../keypatch/families/it_display.py)沿用设备原有组名字形，补上数字及主控的 F。预设入口和操作文字使用 Noto Sans SC 的 4 位灰度字形，见 [SIL OFL 1.1](../../../keypatch/families/OFL-NotoSansSC.txt)。用[构建指南](../../../docs/FIRMWARE.md)指定的字体和环境执行 `python devices/shared/rebuild_display_fonts.py /path/to/inputs/fonts/NotoSansSC.ttf` 比对字形，加 `--write` 更新。该脚本也生成 iT32 WZ 接收页和 X3 预设页的字形。
 - 新增的标题字形和图标位于 [menu_font.S](menu_font.S)。字形取自 [Noto Sans CJK SC Regular](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/SimplifiedChinese)，见 [SIL OFL 1.1](menu-font-OFL.txt)。只有重新制作字库时需要 Pillow 和该 OTF 文件，运行 `python devices/it30pros/gr_scroll/menu_font.py <OTF 文件>` 并重建。
 - 修改 C 源码后，使用 xPack Arm GNU Toolchain 14.2.1，确保 `arm-none-eabi-gcc`、`arm-none-eabi-nm` 和 `arm-none-eabi-objcopy` 在 PATH 内。运行 `python devices/it30pros/gr_scroll/rebuild.py --write` 更新模块，再去掉 `--write` 比对重建结果。重建模块无需原版固件和密钥。
