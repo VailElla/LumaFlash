@@ -173,7 +173,13 @@ def install(work):
             adb("shell", "svc", "data", "disable")
             assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
             assert adb("shell", "pm", "clear", PACKAGE) == "Success"
-            adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+            # After replacement the installer can still own the foreground task.
+            # Wait for a real control in the newly installed activity instead of
+            # waiting on am's activity transition, which may never report fully drawn.
+            adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+            adb("shell", "wm", "dismiss-keyguard")
+            adb("shell", "input", "keyevent", "HOME")
+            print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
             tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
             tap({PACKAGE}, set(), edit=True)
             adb("shell", "input", "text", "2867")

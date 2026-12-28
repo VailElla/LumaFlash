@@ -7,6 +7,8 @@ on:
       - 'flasher/app_*.py'
       - 'flasher/firmware_library.py'
       - 'flasher/library_updates.py'
+      - 'flasher/file_lock.py'
+      - 'flasher/engine.py'
       - 'flasher/pairing.py'
       - 'flasher/local_patch.py'
       - 'flasher/desktop_launcher.py'
@@ -144,7 +146,11 @@ jobs:
           for try in {1..90}; do
             kill -0 "$emulator_pid"
             if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
-              python3 tests/check_android_updates.py install "$RUNNER_TEMP/update-test"
+              if ! python3 -u tests/check_android_updates.py install "$RUNNER_TEMP/update-test"; then
+                adb -s emulator-5554 logcat -d -t 1200 AndroidRuntime:E ActivityTaskManager:W '*:S' | tail -100
+                adb -s emulator-5554 shell dumpsys activity activities | grep -E 'Resumed|mFocusedApp|lumaflash' | head -25
+                exit 1
+              fi
               exit 0
             fi
             sleep 2
