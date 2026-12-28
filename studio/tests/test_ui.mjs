@@ -387,8 +387,25 @@ async function main() {
   await cdp('Log.enable');
   const advanced = new URL(opts.url);
   if (advanced.pathname === '/' && !advanced.search) advanced.pathname = '/advanced';
+  const guided = ["home","practice"].includes(advanced.searchParams.get("view"));
+  if (guided) {
+    // Observe the dependency at request start, even when localhost replies
+    // before the browser has finished loading the final script.
+    await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`(() => {
+      const fetch = window.fetch;
+      window.fetch = (...args) => {
+        if (args[0] === "/api/guide/models") {
+          window.catalogReadyAtStart = typeof rig === "object" && typeof resetScene === "function";
+          window.fetch = fetch;
+        }
+        return fetch(...args);
+      };
+    })()`});
+  }
   await cdp('Page.navigate', { url: advanced.toString() });
-  await sleep(1200);
+  if (guided) {
+    await waitFor("加载目录前已准备好模拟模块", "window.catalogReadyAtStart === true");
+  } else await sleep(1200);
 
   if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 

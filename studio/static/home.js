@@ -686,4 +686,5 @@ if (params.get("desktop") === "1") {
   setInterval(ping, 2200);
   window.addEventListener("pagehide", () => navigator.sendBeacon("/api/app/bye", ""));
 }
-init();
+// The local catalog can finish before practice.js has defined the shared rig.
+document.addEventListener("DOMContentLoaded", init, {once:true});
