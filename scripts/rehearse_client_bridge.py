@@ -55,6 +55,7 @@ def prepare(args):
     sys.path.insert(0, str(ROOT))
     from flasher import app_release as release
     from scripts.preview_unified_release import Fixture
+    from scripts.stage_unified_release import published_asset
 
     old, replacement, unified = args.versions
     if not release.version_key(old) < release.version_key(replacement) < release.version_key(unified):
@@ -85,18 +86,29 @@ def prepare(args):
         raise ValueError("APK app identity changed between archived packages")
     if [identity[v]["code"] for v in args.versions] != sorted({row["code"] for row in identity.values()}):
         raise ValueError("APK version codes do not increase")
+    historical_manual = {}
+    for version, folder in signed_archives.items():
+        name = f"LumaFlash-{version}-macOS-arm64.dmg"
+        rows = [row for row in first_page if row.get("tag_name") == "apps-" + version
+                and row.get("draft") is False and row.get("prerelease") is False and row.get("published_at")]
+        if len(rows) == 1 and (folder / name).is_file():
+            historical_manual[version] = {"status": "published-bytes-verified", **published_asset(rows[0], name, folder / name)}
+        else:
+            historical_manual[version] = {"status": "not-verified", "name": name}
     args.output.mkdir()
     for name, value in (("historical-first-hop", first_hop), ("fixture-unified-only", unified_only), ("fixture-unified", second_hop)):
         (args.output / (name + ".json")).write_text(json.dumps(value), encoding="utf-8")
     for version, row in identity.items():
         (args.output / (version + ".pem")).write_text(row["certificate"], encoding="ascii")
         row["certificate"] = hashlib.sha256(row["certificate"].encode()).hexdigest()
-    report = {"schema": "lumaflash-historical-bridge-replay-1", "published_bridge_verified": False,
-              "signed_historical_assets": by_version, "android_signed_app_identity": identity,
+    report = {"schema": "lumaflash-historical-bridge-replay-2", "published_bridge_verified": False,
+              "signed_historical_automatic_assets": by_version, "historical_mac_manual_dmg": historical_manual,
+              "android_signed_app_identity": identity,
               "legacy_proxy_tag": proxy_tag, "proxy_source": proxy_row.get("target_commitish"),
               "synthetic_unified_tag": "release-" + unified, "first_hop_captured_rows": len(first_hop),
               "missing": ["signed bridge build from candidate source", "actual newer signed unified release",
-                          "native application launch and OS installer replay"]}
+                          "future bridge manual installer availability and OS installer replay",
+                          "native application launch"]}
     (args.output / "observed.json").write_text(json.dumps(report, sort_keys=True, indent=2), encoding="utf-8")
     print(json.dumps(report, sort_keys=True))
 

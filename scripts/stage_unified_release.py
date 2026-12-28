@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -22,6 +23,25 @@ RENAME = {
 def digest(path):
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def published_asset(row, name, path):
+    """Match an exact local archive against the first-party release asset entry."""
+    if not isinstance(row, dict) or not isinstance(row.get("assets"), list):
+        raise ValueError(f"No published asset listing for {name}")
+    matches = [a for a in row["assets"] if isinstance(a, dict) and a.get("name") == name]
+    if len(matches) != 1:
+        raise ValueError(f"Missing or duplicate published asset: {name}")
+    asset, = matches
+    url = f"{contract.DOWNLOAD}{row['tag_name']}/{name}"
+    sha = asset.get("digest")
+    size = asset.get("size")
+    if (not isinstance(sha, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", sha)
+            or type(size) is not int or size <= 0 or asset.get("browser_download_url") != url
+            or path.is_symlink() or not path.is_file() or path.stat().st_size != size
+            or digest(path) != sha[7:]):
+        raise ValueError(f"Local installer does not match published asset: {name}")
+    return {"url": url, "name": name, "bytes": size, "sha256": sha[7:]}
 
 
 def assets(channel, folder, version):

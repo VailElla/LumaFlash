@@ -54,19 +54,29 @@ class ReleaseWorkflow(unittest.TestCase):
         manifest.write_bytes(b"inert test metadata")
         known = {}
         targets = {}
+        asset_version = BRIDGE.removeprefix("apps-")
         for platform in workflow.PLATFORMS:
-            asset_version = BRIDGE.removeprefix("apps-")
             payload = platform.encode()
             sha = hashlib.sha256(payload).hexdigest()
             asset = app_release.Asset(asset_version, platform, len(payload), sha)
             known[platform] = asset
             (packages / asset.name).write_bytes(payload)
+            manual = asset.name
+            installer_sha = sha
+            if platform == "macOS-arm64":
+                manual = asset.name.removesuffix(".zip") + ".dmg"
+                data = b"not the signed ZIP"
+                (packages / manual).write_bytes(data)
+                installer_sha = hashlib.sha256(data).hexdigest()
             targets[platform] = {"from": "2026.12.28.6", "old_selected": BRIDGE,
-                                 "manual_url": f"{c.DOWNLOAD}{BRIDGE}/{asset.name}",
+                                 "manual_url": f"{c.DOWNLOAD}{BRIDGE}/{manual}",
+                                 "manual_sha256": installer_sha,
                                  "bridge_sha256": sha, "sees_unified": f"release-{VERSION}"}
         listing = [{"tag_name": BRIDGE, "draft": False, "prerelease": False, "target_commitish": SOURCE,
                     "published_at": "2026-12-30T09:00:00Z",
-                    "assets": [{"name": name} for name in (c.APP_MANIFEST, *(asset.name for asset in known.values()))]}]
+                    "assets": [{"name": p.name, "size": p.stat().st_size,
+                                "browser_download_url": f"{c.DOWNLOAD}{BRIDGE}/{p.name}",
+                                "digest": "sha256:" + staging.digest(p)} for p in sorted(packages.iterdir())]}]
         index = evidence / "first-page.json"
         index.write_bytes(workflow.encode(listing))
         proof = {"schema": workflow.BRIDGE_SCHEMA, "tag": BRIDGE, "origin": c.INDEX,
@@ -167,7 +177,32 @@ class ReleaseWorkflow(unittest.TestCase):
             proof["targets"]["Android"] = old_android
             proof["targets"]["Android"]["manual_url"] = "https://example.invalid/bridge.apk"
             (evidence / "replay.json").write_bytes(workflow.encode(proof))
-            with self.assertRaisesRegex(ValueError, "cannot be reached.*Android"):
+            with self.assertRaisesRegex(ValueError, "Manual installer replay.*Android"):
+                workflow.bridge_replay(BRIDGE, plan, evidence)
+
+    def test_manual_mac_dmg_must_be_present_and_independently_match_the_published_attachment(self):
+        evidence, known, listing, proof = self.bridge_fixture()
+        plan = workflow.candidate_plan(dict(self.scope, provenance="same-run"), BRIDGE)
+        name = known["macOS-arm64"].name.removesuffix(".zip") + ".dmg"
+        dmg = evidence / "app" / name
+        good = dmg.read_bytes()
+        with patch.object(app_release, "verify", return_value=known):
+            replay = workflow.bridge_replay(BRIDGE, plan, evidence)
+            verify = replay["manual_installers_verified"]["macOS-arm64"]
+            self.assertEqual(verify["name"], name)
+            self.assertEqual(verify["sha256"], staging.digest(dmg))
+            dmg.unlink()
+            with self.assertRaisesRegex(ValueError, "does not match published asset: .*dmg"):
+                workflow.bridge_replay(BRIDGE, plan, evidence)
+            dmg.write_bytes(good[:-1] + b"z")
+            with self.assertRaisesRegex(ValueError, "does not match published asset: .*dmg"):
+                workflow.bridge_replay(BRIDGE, plan, evidence)
+            dmg.write_bytes(good)
+            mac = proof["targets"]["macOS-arm64"]
+            mac["manual_url"] = mac["manual_url"].removesuffix(".dmg") + ".zip"
+            mac["manual_sha256"] = mac["bridge_sha256"]
+            (evidence / "replay.json").write_bytes(workflow.encode(proof))
+            with self.assertRaisesRegex(ValueError, "Manual installer replay.*macOS-arm64"):
                 workflow.bridge_replay(BRIDGE, plan, evidence)
 
     def test_bridge_must_be_on_list_not_draft_and_unique(self):

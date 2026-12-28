@@ -20,7 +20,7 @@ from scripts import preview_unified_release as preview
 from scripts import stage_unified_release as staging
 
 SCHEMA = "lumaflash-release-rehearsal-2"
-BRIDGE_SCHEMA = "lumaflash-bridge-replay-1"
+BRIDGE_SCHEMA = "lumaflash-bridge-replay-2"
 PLATFORMS = ("Android", "Windows-x64", "macOS-arm64")
 APP_LANES = {"android", "app-feed", "macos", "windows"}
 CHANNEL = {**dict.fromkeys(APP_LANES, "app"), "full": "full", "patch": "patch", "library": "library"}
@@ -242,7 +242,8 @@ def bridge_replay(tag, plan, evidence):
     if (len(candidates) != 1 or candidates[0].get("target_commitish") != proof["stable_revision"]
             or not isinstance(candidates[0].get("published_at"), str) or not candidates[0]["published_at"]):
         raise ValueError("Bridge is not a unique published app on the first page")
-    names = contract._asset_names(candidates[0].get("assets"))
+    release_row, = candidates
+    names = contract._asset_names(release_row.get("assets"))
     folders = regular_directory(evidence / "app")
     envelope = folders / contract.APP_MANIFEST
     if envelope.is_symlink() or not envelope.is_file() or not 0 < envelope.stat().st_size <= app_release.MANIFEST_LIMIT:
@@ -250,8 +251,9 @@ def bridge_replay(tag, plan, evidence):
     if proof["manifest_sha256"] != staging.digest(envelope) or contract.APP_MANIFEST not in names:
         raise ValueError("Bridge manifest does not match captured replay")
     signed = app_release.verify(envelope.read_bytes(), version)
+    manual = {}
     for platform, row in sorted(proof["targets"].items()):
-        if (not isinstance(row, dict) or row.keys() != {"from", "old_selected", "manual_url", "bridge_sha256", "sees_unified"}
+        if (not isinstance(row, dict) or row.keys() != {"from", "old_selected", "manual_url", "manual_sha256", "bridge_sha256", "sees_unified"}
                 or row["old_selected"] != tag or row["sees_unified"] != plan["tag"]
                 or contract.version_key(row["from"]) >= contract.version_key(version)):
             raise ValueError(f"Old-to-bridge-to-unified replay is missing for {platform}")
@@ -261,13 +263,18 @@ def bridge_replay(tag, plan, evidence):
         eligible = [release for release in contract.releases(listing.read_bytes(), row["from"], "apps-", accept_unified=False)
                     if contract.APP_MANIFEST in release.names and f"LumaFlash-{release.version}-{platform}{app_release.SUFFIXES[platform]}" in release.names]
         newest = next(iter(contract.sort_releases(eligible)), None)
-        if newest is None or newest.tag != tag or row["manual_url"] != newest.url(asset.name):
+        if newest is None or newest.tag != tag:
             raise ValueError(f"Bridge cannot be reached by old clients: {platform}")
         package = folders / asset.name
         if (package.is_symlink() or not package.is_file() or package.stat().st_size != asset.size
                 or staging.digest(package) != asset.sha256 or row["bridge_sha256"] != asset.sha256):
             raise ValueError(f"Bridge bytes do not match signed release: {platform}")
-    return {"tag": tag, "platforms": sorted(proof["targets"]), "manual_asset_urls_verified": True}
+        manual_name = (f"LumaFlash-{version}-macOS-arm64.dmg" if platform == "macOS-arm64" else asset.name)
+        installer = staging.published_asset(release_row, manual_name, folders / manual_name)
+        if row["manual_url"] != installer["url"] or row["manual_sha256"] != installer["sha256"]:
+            raise ValueError(f"Manual installer replay does not match published asset: {platform}")
+        manual[platform] = installer
+    return {"tag": tag, "platforms": sorted(proof["targets"]), "manual_installers_verified": manual}
 
 
 def verify_staged(path, plan):

@@ -100,4 +100,4 @@ python scripts/rehearse_client_bridge.py desktop --source "$CANDIDATE_SOURCE" \
 
 同一条 `desktop` 命令可带 `--expect-no-candidate`（旧源码注入 `fixture-unified-only.json`）或 `--corrupt`（候选源码验证同一个已签名索引，但回放输入改变一字节）。Android `docs/examples/ClientBridgeReplay.kt` 需分别与历史或当前 `AppUpdates.kt`（候选另含 `ReleaseContract.kt`）及项目原有 JVM 测试依赖编译。入口接收：索引、附件目录、全新缓存目录、已安装版本的 PEM 公钥证书、当前版本、期望版本、标签、`stage`／`expect-none`／`corrupt`、当前版本码、待更新版本码。
 
-准备脚本的报告固定 `published_bridge_verified: false`，并且不产生正式编排要求的 `replay.json`。历史签名证明这些历史载荷真实，不能证明将来的桥接客户端已带新读取器。实际迁移仍需经过既有签名流程交付一个 `apps-*` 桥接版本，从旧版真实平台包验收升级和手动入口，并让这个桥接版本再次通过真实较新单页预演。在此之前统一发布门禁保持阻塞。
+准备脚本的报告固定 `published_bridge_verified: false`，并且不产生正式编排要求的 `replay.json`。macOS 的自动更新附件是签名应用 ZIP，和手动 DMG 各自核验；手动 DMG 必须用确切同版文件对照官方发布列表里的文件名、大小、下载链接与 SHA-256。历史报告只有取得这些证据才标记 `published-bytes-verified`，仅有自动 ZIP 则为 `not-verified`，两者均未执行系统安装。历史签名证明这些历史载荷真实，不能证明将来的桥接客户端已带新读取器。实际迁移仍需经过既有签名流程交付一个 `apps-*` 桥接版本，从旧版真实平台包验收自动升级及三端各自的手动安装包，并让这个桥接版本再次通过真实较新单页预演。在此之前统一发布门禁保持阻塞。
