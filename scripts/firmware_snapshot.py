@@ -6,7 +6,7 @@ from pathlib import Path
 import firmware_release as release
 import subprocess
 import sys
-from firmware import archive, build
+from firmware import archive, build, rebuild, regression
 
 
 def compile_images(version, inputs, output, jobs):
@@ -15,6 +15,11 @@ def compile_images(version, inputs, output, jobs):
     release.tool_path()
     with release.snapshot() as (root, commit, date):
         required = release.prepare(inputs, root)
+        # Release images alone do not exercise the desktop's preserve-shoe
+        # builds or their pinned digests. A skipped replay also fails the gate.
+        suite = "flasher.tests.test_catalog_flash.TestCatalogFlash.test_x3pron_shoe_and_panel_variants"
+        log = rebuild.checked([sys.executable, "-B", "-m", "unittest", suite], cwd=root)
+        regression.counts(log, suite)
         rows = build.build(root, local / "firmware", version, jobs, None)
         archive.package(local, dict(schema=archive.SCHEMA, version=version, commit=commit, source_date=date,
                                     profile="shared-default", pairing="6B21", count=len(rows), targets=rows,
