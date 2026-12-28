@@ -147,65 +147,102 @@ async function practiceChecks() {
     if (field.value !== '${value}') throw new Error('missing option');
     field.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
+  const ready = () => waitFor('设备准备完成', '!document.querySelector("#fire").disabled');
+  await ready();
+  check('每台卡片只显示显存或明确缺少屏幕', await evalJs(`
+    document.querySelectorAll('#practice .live-display').length===3 &&
+    !document.querySelector('#practice .screen-values') &&
+    [...document.querySelectorAll('#practice .live-display')].every(node =>
+      node.dataset.source === 'firmware' ? node.querySelector('img')?.src.startsWith('data:image/png;base64,')
+        : !node.querySelector('img') && node.querySelector('.empty-display')?.textContent.length)
+  `));
+  const hasPro = await evalJs('!!document.querySelector("#positions img")');
+  if (hasPro) {
+    await click('#positions .inspect');
+    await click('[data-scale="1"]');
+    await waitFor('X3 Pro S 原比例 LCD', `document.querySelector('#zoomDisplay img').naturalWidth === 480 &&
+      document.querySelector('#zoomDisplay img').getBoundingClientRect().height === 640`);
+    const first = await evalJs("document.querySelector('#zoomDisplay img').dataset.hash");
+    await click('#zoomDisplay [data-key=settings]');
+    await waitFor('设备菜单修改像素', 'document.querySelector("#zoomDisplay img").dataset.hash !== ' + JSON.stringify(first));
+    await click('#zoomDisplay [data-key=home]');
+    await ready();
+    await click('#closeDevice');
+  }
   await click('#addLamp');
-  await click('#heads details:first-child summary');
-  await click('#heads details:first-child .remove');
+  await click('#heads .head-unit:first-child summary');
+  await click('#heads .head-unit:first-child .remove');
   check('删除首灯后，仅原第三灯展开', await evalJs(`
     document.querySelectorAll('#heads details').length === 2 &&
-    !document.querySelector('#heads details:first-child').open &&
-    document.querySelector('#heads details:last-child').open`));
-  await select('#heads details:last-child [data-field=group]', 'E');
-  await select('#heads details:last-child [data-field=localPower]', '1/4');
+    !document.querySelector('#heads .head-unit:first-child details').open &&
+    document.querySelector('#heads .head-unit:last-child details').open`));
+  await select('#heads .head-unit:last-child [data-field=group]', 'E');
+  await select('#heads .head-unit:last-child [data-field=localPower]', '1/4');
   await select('#senderSettings [data-field=model]', 'it32');
+  await ready();
   check('受限机位提示组外响应', await evalJs('!document.querySelector("#outside").hidden'));
   await click('#fire');
-  await waitFor('组外 E 灯按初始 M 功率响应',
-    'document.querySelector("#heads details:last-child strong").textContent === "组外 · 闪光 1/4"');
-  check('组外灯面板显示本机功率', await evalJs(`
-    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4')`));
+  await waitFor('组外 E 灯按本机 M 功率响应',
+    'document.querySelector("#heads .head-unit:last-child strong").textContent.includes("闪光 1/4")');
+  await ready();
   await click('#addSender');
+  await ready();
   await select('[data-level=A]', '1/2');
-  check('两台主控屏幕分别保留组功率和待机状态', await evalJs(`
-    document.querySelectorAll('#positions .device-screen').length === 2 &&
-    document.querySelectorAll('#heads .device-screen').length === 2 &&
-    document.querySelector('#positions button:first-child .tx-state').textContent === '待机' &&
-    document.querySelector('#positions button:first-child .screen-values b').textContent === '1/16' &&
-    document.querySelector('#positions button:last-child .screen-values b').textContent === '1/2'`));
+  await ready();
+  check('两台主控独立保存功率和机位状态', await evalJs(`
+    document.querySelectorAll('#positions .live-display').length === 2 &&
+    document.querySelectorAll('#heads .live-display').length === 2 &&
+    document.querySelector('#positions .sender-unit:first-child .tx-state').textContent === '待机' &&
+    document.querySelector('[data-level=A]').value === '1/2'`));
   await click('#fire');
   await waitFor('第二机位关闭 E 组',
-    'document.querySelector("#heads details:last-child strong").textContent === "已收到关组指令"');
-  check('接收屏分别显示组功率与 OFF', await evalJs(`
-    document.querySelector('#heads details:first-child .screen-values b').textContent.includes('1/32') &&
-    document.querySelector('#heads details:last-child .screen-values b').textContent === 'OFF'`));
-  await click('#positions button:first-child');
-  await select('#heads details:last-child [data-field=firmware]', 'paired');
+    'document.querySelector("#heads .head-unit:last-child strong").textContent.includes("已关组")');
+  await ready();
+  await click('#positions .sender-unit:first-child button');
+  check('第一机位仍为 1/16', await evalJs("document.querySelector('[data-level=A]').value === '1/16'"));
+  await select('#heads .head-unit:last-child [data-field=firmware]', 'paired');
+  await ready();
   await click('#fire');
-  await waitFor('配对灯不响应原版主控',
-    'document.querySelector("#heads details:last-child.miss strong")?.textContent.includes("配对")');
-  check('未响应设备仍保留本机初始功率', await evalJs(`
-    document.querySelector('#heads details:last-child .screen-values b').textContent.includes('1/4') &&
-    document.querySelector('#heads details:last-child .device-screen').textContent.includes('未触发')`));
+  await waitFor('配对灯不响应公开主控',
+    'document.querySelector("#heads .head-unit:last-child.miss strong")?.textContent.includes("未响应")');
+  await ready();
   await click('#resetScene');
-  await select('#heads details:first-child [data-field=model]', 'x1rc');
+  await select('#heads .head-unit:first-child [data-field=model]', 'x1rc');
+  await ready();
   await click('#fire');
   await waitFor('接收器仅显示收到触发信号',
-    'document.querySelector("#heads details:first-child .screen-values b").textContent === "已收信"');
+    'document.querySelector("#heads .head-unit:first-child strong").textContent.includes("已收信")');
+  await ready();
   await select('[data-level=A]', '');
+  await ready();
   await click('#fire');
-  await waitFor('接收器收到关组后面板同步 OFF',
-    'document.querySelector("#heads details:first-child .screen-values b").textContent === "OFF"');
-  await select('#heads details:first-child [data-field=channel]', '2');
+  await waitFor('接收器关组后保持静默',
+    'document.querySelector("#heads .head-unit:first-child strong").textContent.includes("已关组")');
+  await ready();
+  await select('#heads .head-unit:first-child [data-field=channel]', '2');
+  await ready();
   await click('#fire');
-  await waitFor('接收器频道不同显示未收信',
-    'document.querySelector("#heads details:first-child .screen-values b").textContent === "未收信"');
+  await waitFor('接收器频道不同时未响应',
+    'document.querySelector("#heads .head-unit:first-child strong").textContent.includes("频道不同")');
+  await ready();
   await click('#resetScene');
+  await ready();
   // Control completion order without requiring any firmware on disk.
   const results = await evalJs(`(async () => {
     const realFetch = window.fetch;
     const queue = [];
-    window.fetch = (url, options) => url !== '/api/guide/practice-profile' ?
+    window.fetch = (url, options) => {
+      if (url === '/api/guide/practice-live') {
+        const request = JSON.parse(options.body);
+        if (request.config?.imageToken === 'test-selection') {
+          delete request.config.imageToken;
+          return realFetch(url, {...options,body:JSON.stringify(request)});
+        }
+      }
+      return url !== '/api/guide/practice-profile' ?
       realFetch(url, options) : new Promise(resolve => queue.push(() => resolve(new Response(
-        JSON.stringify({ok:true, firmware:'patched', label:'增强', digest:'123456789abc'})))));
+        JSON.stringify({ok:true, firmware:'patched', label:'增强', digest:'123456789abc',imageToken:'test-selection'})))));
+    };
     const pick = (target, name) => {
       const input = document.querySelector(target + ' input');
       const files = new DataTransfer();
@@ -213,7 +250,7 @@ async function practiceChecks() {
       input.files = files.files;
       return input.onchange();
     };
-    const lamp = '#heads details:first-child';
+    const lamp = '#heads .head-unit:first-child';
     const tx = '#senderSettings';
     const queued = async count => {
       for (let i = 0; queue.length < count && i < 100; i++) await new Promise(r => setTimeout(r, 10));
@@ -239,6 +276,7 @@ async function practiceChecks() {
       model.dispatchEvent(new Event('change'));
       queue[2]();
       await late;
+      for (let i = 0; document.querySelector('#fire').disabled && i < 150; i++) await new Promise(r => setTimeout(r, 100));
       return [blocked, retained, !document.querySelector('#fire').disabled &&
         !document.querySelector(lamp + ' .file-profile small').textContent.includes('.bin')];
     } finally { window.fetch = realFetch; }

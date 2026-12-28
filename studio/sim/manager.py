@@ -484,6 +484,7 @@ class StudioSimManager:
             node = self._nodes.pop(node_id, None)
         if node is None:
             raise SimError("节点不存在: %s" % node_id, status=404)
+        node.reset_display()
         node.close()
         return {"ok": True, "deleted": node_id}
 
@@ -547,6 +548,13 @@ class StudioSimManager:
 
     def node_action(self, node_id: str, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         node = self._get_node(node_id)
+        if action == "panel_input":
+            from .panels import ScreenUnavailable
+            try:
+                panel = node.native_display(params or {})
+            except (ValueError, ScreenUnavailable) as exc:
+                raise SimError(str(exc), status=400) from exc
+            return {"ok": True, "node": node.snapshot(), "screen": panel.describe(), "frames": []}
         try:
             # One shutter request produces one logical radio burst. Time
             # spent emulating other receivers is not a pause on the wire.
@@ -590,7 +598,16 @@ class StudioSimManager:
 
     def node_screen(self, node_id: str, fmt: str = "json", **kwargs) -> tuple[Any, str]:
         node = self._get_node(node_id)
-        return node.get_screen(fmt=fmt, **kwargs)
+        from .panels import ScreenUnavailable
+        try:
+            if kwargs.get("native"):
+                panel = node.native_display(refresh=kwargs.get("refresh", False))
+                if fmt == "png":
+                    return panel.frame.png(), "image/png"
+                return panel.describe(), "application/json"
+            return node.get_screen(fmt=fmt, **kwargs)
+        except ScreenUnavailable as exc:
+            raise SimError(str(exc), status=409) from exc
 
     def node_mcu(self, node_id: str, cmd: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         node = self._get_node(node_id)
@@ -615,6 +632,7 @@ class StudioSimManager:
             self._nodes.clear()
         for n in nodes:
             try:
+                n.reset_display()
                 n.close()
             except Exception:  # noqa: BLE001
                 pass

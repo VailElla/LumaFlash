@@ -76,6 +76,8 @@ def handle_sim_request(
                 "rotate": _as_int(_first(q, "rotate", "90"), 90),
                 "scale": _as_int(_first(q, "scale", "4"), 4),
                 "boot_lcd": _first(q, "boot_lcd", "0"),
+                "native": _first(q, "native") == "1",
+                "refresh": _first(q, "refresh") == "1",
             }
             payload, ctype = manager.node_screen(node_id, fmt=fmt, **kwargs)
             if ctype == "application/json":

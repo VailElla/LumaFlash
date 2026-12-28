@@ -1,11 +1,14 @@
-"""One-shot Windows firmware simulation. No device I/O or files from the caller."""
+"""Isolated Windows firmware simulation. No device I/O or files from the caller."""
 from __future__ import annotations
 
 import base64
 import json
 from pathlib import Path
+import queue
 import subprocess
 import sys
+import threading
+import time
 
 
 def simulate_isolated(body, selections, root: Path):
@@ -55,6 +58,96 @@ def simulate_isolated(body, selections, root: Path):
     return result
 
 
+class IsolatedDesk:
+    """Keep the native interpreter outside the frozen Windows server for the tab's lifetime."""
+
+    def __init__(self, files, root):
+        self.files = files
+        self.lock = threading.RLock()
+        self.touched = time.monotonic()
+        self.replies = queue.Queue(maxsize=2)
+        self.proc = subprocess.Popen(
+            [str(root / "LumaFlashSim.exe"), "-I", "-S", "-B", "-X", "utf8",
+             str(root / "studio" / "practice_worker.py"), "--live"],
+            cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self):
+        try:
+            for line in self.proc.stdout:
+                if line.startswith(b"LF "):
+                    self.replies.put(line[3:])
+        finally:
+            self.replies.put(None)
+
+    def exchange(self, body):
+        with self.lock:
+            self.touched = time.monotonic()
+            request = {k: body[k] for k in ("op", "node", "generation", "params", "action",
+                                            "known", "input", "config") if k in body}
+            config = request.get("config")
+            if request.get("op") == "attach" and isinstance(config, dict) and "imageToken" in config:
+                config = request["config"] = config.copy()
+                mode = "original" if config.get("firmware") == "original" else "patched"
+                image = self.files.lookup(config.pop("imageToken"), config.get("model"), mode)
+                request["verifiedFile"] = base64.b64encode(image.image).decode("ascii")
+            try:
+                self.proc.stdin.write(json.dumps(request).encode("ascii") + b"\n")
+                self.proc.stdin.flush()
+                answer = self.replies.get(timeout=120)
+                if answer is None:
+                    raise OSError
+                result = json.loads(answer)
+            except (ValueError, OSError, queue.Empty) as exc:
+                self.close()
+                raise ValueError("固件进程已停止，请重新载入模拟工作室。") from exc
+            if "error" in result:
+                raise ValueError(result["error"])
+            return result
+
+    def close(self):
+        with self.lock:
+            try:
+                self.proc.stdin.close()
+                self.proc.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                self.proc.kill()
+                self.proc.wait()
+            self.proc.stdout.close()
+
+
+def live_main():
+    import guide
+    from sim.live import Desk
+    from sim.practice import Selections
+
+    stream, output = sys.stdin.buffer, sys.stdout.buffer
+    files = Selections()
+    desk = Desk(files)
+    try:
+        while line := stream.readline(24 * 1024 * 1024):
+            if not line.endswith(b"\n"):
+                break
+            try:
+                body = json.loads(line)
+                if "verifiedFile" in body:
+                    config = body["config"]
+                    row = guide.target(config["model"])
+                    profile = guide.practice_profile(dict(id=row["id"], filename=row["base"],
+                                                          data=body.pop("verifiedFile")), files)
+                    config["imageToken"] = profile["imageToken"]
+                result = desk.exchange(body)
+            except Exception as exc:
+                result = dict(error=str(exc) if isinstance(exc, ValueError) and str(exc).endswith("。")
+                              else "所选设备无法完成此操作。")
+            output.write(b"LF " + json.dumps(result).encode("ascii") + b"\n")
+            output.flush()
+    finally:
+        desk.close()
+
+
 def main():
     import guide
     from sim.practice import Selections
@@ -87,4 +180,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    live_main() if sys.argv[1:] == ["--live"] else main()

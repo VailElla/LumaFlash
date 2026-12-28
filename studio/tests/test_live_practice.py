@@ -1,0 +1,324 @@
+"""Run with or without local pinned firmware. No physical device services."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch"), str(ROOT)]
+
+from PIL import Image, ImageChops
+import common
+import guide
+from devices import load
+from sim import live
+from sim.manager import SimError
+from sim.panels import ScreenUnavailable, adapter
+from sim.panels.base import Frame, LVGL, R
+from sim.practice import Practice, Selection, Selections
+from sim.tier1_ad200 import decode_segment_buffer
+from sim.tier3_model import ProtocolModelNode
+
+
+def config(model, paired=False, *, original=False, ar=False, **overrides):
+    return dict(model=model, firmware="original" if original else "paired" if paired else "patched",
+                channel=1, radioId=8, group="A", powers={"A": "1/16", "B": "1/32"}, ar=ar, **overrides)
+
+
+def decode(data):
+    image = Image.open(io.BytesIO(base64.b64decode(data, validate=True)))
+    image.load()
+    return image
+
+
+def images_available():
+    return all(Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file()
+               for name in ("x3pros", "x2ts", "ad100", "ad200proii_mask"))
+
+
+class Boundary(unittest.TestCase):
+    def test_offline_patch_uses_only_the_declared_baseline(self):
+        base, output = b"verified input", b"patched image"
+        digest = hashlib.sha256(output).hexdigest()
+        spec = dict(base_kind="baseline", base_name="v100n.bin", base_size=len(base),
+                    base_sha256=hashlib.sha256(base).hexdigest())
+        entry = dict(sha256=digest, size=len(output), patch=spec)
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.dict(os.environ, {"LUMAFLASH_BASELINES": tmp, "LUMAFLASH_CACHE_DIR": tmp}),
+              patch.object(guide, "pack_path", return_value=Path(__file__)),
+              patch.object(guide, "_bundle", return_value=(b"", {})),
+              patch.object(guide, "_release_entry", return_value=entry),
+              patch.object(guide, "_offline", return_value=(SimpleNamespace(raw_bytes=output), "test")) as apply,
+              patch.object(guide.online, "download") as fetch):
+            path = Path(tmp) / spec["base_name"]
+            for data in (None, bytes(len(base))):
+                if data is not None:
+                    path.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "已核验输入"):
+                    guide.practice_selection("v100n", "patched", download=False)
+            apply.assert_not_called()
+            path.write_bytes(base)
+            selected = guide.practice_selection("v100n", "patched", download=False)
+            self.assertEqual(selected.image, output)
+            apply.assert_called_once_with(guide.target("v100n"), base)
+            fetch.assert_not_called()
+
+    def test_rgb565_and_all_com4_bits(self):
+        frame = Frame(3, 1, "RGB565", bytes.fromhex("00f8e0071f00"))
+        image = Image.open(io.BytesIO(frame.png()))
+        self.assertEqual([image.getpixel((x, 0)) for x in range(3)], [(255,0,0),(0,255,0),(0,0,255)])
+        for i in range(128):
+            bits = (1 << i).to_bytes(16, "little")
+            seg = Frame(32, 4, "COM4", bits).image()
+            actual = [[int(bool(seg.getpixel((x,y)))) for x in range(32)] for y in range(4)]
+            self.assertEqual(actual, decode_segment_buffer(bits)["matrix_4x32"])
+
+    def test_live_partial_refresh_uses_real_thumb_writes(self):
+        # The test ROM copies a halfword into a DMA tile before jumping to
+        # the display driver. The same buffer is reused by all three transfers.
+        model = ProtocolModelNode("probe", "ad100", Practice(Selections(), guide.PROFILE).store)
+        base = model.store.get_module("ad100").DEVICE["base"]
+        code = bytearray(0x200)
+        struct.pack_into("<I", code, 0, R + 0x4000)
+        # strh r3, [r2] / bx lr, followed by a board-level flush trampoline
+        code[32:38] = bytes.fromhex("138070477047")
+        panel = LVGL(model, bytes(code))
+        display, driver, timer, tile, area, ack = (R + x for x in (0, 64, 144, 208, 240, 320))
+        panel.write(display, struct.pack("<II",driver,timer))
+        panel.write(driver, struct.pack("<hh",3,1))
+        panel.write(driver + 12, ack, 4)
+        panel.write(driver + 20, base + 37, 4)
+        panel.write(timer + 8, base + 35, 4)
+        panel.display(display)
+        for x, value in ((0,0xF800),(2,0x1F),(1,0x7E0)):
+            panel.write(ack + 16, 1)
+            panel.write(area, struct.pack("<4h",x,0,x,0))
+            panel.call(base + 32, driver, area, tile, value)
+            panel.call(base + 36, driver, area, tile)
+            self.assertEqual(panel.read(ack + 16), 0)
+        self.assertEqual(panel.capture().data, bytes.fromhex("00f8e0071f00"))
+        self.assertEqual(panel.transfers, 3)
+        panel.close()
+
+    def test_no_model_png_or_silent_image_swap(self):
+        files = Selections()
+        sim = Practice(files, guide.PROFILE)
+        sim.add_node(dict(device_id="x3pros", node_id="tx0", wireless_mode="TX"))
+        with self.assertRaises(ScreenUnavailable):
+            sim._get_node("tx0").get_screen("png")
+        token = files.remember(Selection("ad100", "original", b"x", "0" * 64))
+        with self.assertRaises(ValueError):
+            sim.bind("lamp", dict(imageToken=token), dict(device_id="ad200", firmware_mode="original"))
+        sim.close()
+
+    def test_missing_image_provenance_and_tab_isolation(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        a, b = [live.exchange(files, dict(op="begin"))["session"] for _ in range(2)]
+        with patch.object(guide, "practice_selection", side_effect=ValueError("没有匹配的底包。")):
+            record = live.exchange(files, dict(session=a, op="attach", node="tx0", config=config("x3pros")))["node"]
+            self.assertEqual((record["execution"], record["reason"]), ("model", "没有匹配的底包。"))
+            self.assertNotIn("screen", record)
+            with self.assertRaises(SimError):
+                live.exchange(files, dict(session=b, op="frame", node="tx0", generation=record["generation"]))
+            live.exchange(files, dict(session=a, op="attach", node="tx0", config=config("x2ts")))
+            with self.assertRaisesRegex(ValueError, "替换"):
+                live.exchange(files, dict(session=a, op="frame", node="tx0", generation=record["generation"]))
+        live.exchange(files, dict(session=a, op="end"))
+        with self.assertRaises(ValueError):
+            live.exchange(files, dict(session=a, op="log"))
+
+    def test_registered_panel_coverage_is_explicit(self):
+        models = guide.models()
+        self.assertEqual(len(models), 125)
+        self.assertEqual(models["x3pros"]["panelGroups"], "ABCDEF0123456789")
+        self.assertEqual(models["x3s"]["panelGroups"], "ABCDEF123")
+        for name in models:
+            if name == "p2400":
+                with self.assertRaisesRegex(ScreenUnavailable, "外部图集"):
+                    adapter(name)
+            else:
+                self.assertTrue(adapter(name).source)
+
+
+@unittest.skipUnless(images_available(), "Local verified firmware required")
+class LiveImages(unittest.TestCase):
+    def setUp(self):
+        self.files = Selections()
+        self.desk = live.Desk(self.files)
+        self.addCleanup(self.desk.close)
+        self.addCleanup(self.files.close)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = patch.dict(os.environ, {"LUMAFLASH_CACHE_DIR": self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def attach(self, name, model, **kwargs):
+        return self.desk.exchange(dict(op="attach", node=name, config=config(model, **kwargs)))["node"]
+
+    def run_op(self, name, op, **kw):
+        return self.desk.exchange(dict(op=op, node=name, generation=self.desk.serial[name], **kw))
+
+    def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
+        return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
+
+    def test_x3pro_lcd_and_independent_card_controls(self):
+        for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):
+            with self.subTest(name=name):
+                before = self.attach("tx0", name)
+                frame = decode(before["screen"])
+                self.assertEqual(frame.size, (480, 640))
+                panel = self.desk.sim._get_node("tx0")._display
+                ram = bytes(panel.board.cpu.mem_read(panel.board.FB, 480 * 640 * 2))
+                self.assertEqual(hashlib.sha256(ram).hexdigest(), before["pixelHash"])
+                expected = Image.frombytes("RGB", frame.size, ram, "raw", "BGR;16")
+                self.assertEqual(expected.tobytes(), frame.tobytes())
+                after = self.touch("tap", 225, 227)
+                self.assertEqual(after["focus"], 2)
+                self.assertNotEqual(after["pixelHash"], before["pixelHash"])
+                self.assertEqual(self.touch("settings")["page"], 1)
+                self.assertEqual(self.touch("home")["page"], 0)
+                with self.assertRaises(ValueError):
+                    self.touch("tap", 480, 0)
+                with self.assertRaises(ValueError):
+                    self.touch("swipe", 1, 1, 4, -1)
+
+    def _keys(self):
+        self.touch("settings")
+        for _ in range(3):
+            self.touch("swipe", 110, 538, 110, 108)
+        return self.touch("tap", 120, 458)
+
+    def test_broken_bitmap_only_changes_the_glyph(self):
+        # Inject only in this in-process test. HTTP accepts neither ROM edits
+        # nor unregistered binaries. Both runs execute the same menu code.
+        from families.x3pro_family import _get_ar_font43_glyphs
+        self.attach("tx0", "x3pros")
+        original = self.desk.sim.images["tx0"]
+        normal = self._keys()
+        bits = bytes.fromhex(next(g["pix"] for g in _get_ar_font43_glyphs() if g["u"] == ord("抗")))
+        self.assertEqual(original.image.count(bits), 1)
+        broken = original.image.replace(bits, bytes(len(bits)))
+        item = Selection(original.model, original.mode, broken, hashlib.sha256(broken).hexdigest())
+        token = self.files.remember(item)
+        self.attach("tx0", "x3pros", imageToken=token)
+        mutated = self._keys()
+        self.assertNotEqual(normal["pixelHash"], mutated["pixelHash"])
+        self.assertEqual(normal["page"], mutated["page"])
+        self.assertEqual(normal["key_enabled"], mutated["key_enabled"])
+        diff = ImageChops.difference(decode(normal["screen"]), decode(mutated["screen"]))
+        left, top, right, bottom = diff.getbbox()
+        self.assertTrue(20 <= left < right <= 72 and 260 <= top < bottom <= 322)
+        self.assertGreater(sum(bool(x) for x in diff.convert("L").tobytes()), 100)
+
+    def test_touch_and_segment_edits_reach_key_memory(self):
+        self.attach("tx0", "x3pros")
+        self._keys()
+        self.assertTrue(self.touch("tap",220,81)["key_enabled"])
+        self.assertTrue(self.touch("tap",220,280)["anti_replay_active"])
+        self.assertFalse(self.touch("tap",220,181)["anti_replay_active"])
+        head = self.attach("rx0", "ad200")
+        self.assertEqual((head["width"], head["height"]), (32,4))
+        self.touch("menu",name="rx0")
+        changed = self.touch("right",name="rx0")
+        self.assertNotEqual(head["pixelHash"],changed["pixelHash"])
+        panel = self.desk.sim._get_node("rx0")._display
+        self.assertEqual(panel.frame.data, bytes(panel.uc.mem_read(panel.fb,16)))
+        for _ in range(7):
+            self.touch("right",name="rx0")
+        self.touch("press",name="rx0")
+        self.assertTrue(self.touch("right",name="rx0")["key_enabled"])
+
+    def test_private_and_compatibility_bursts(self):
+        for model in ("x3s","x3pros","x2ts","x1tc"):
+            for ar in (False,True):
+                with self.subTest(model=model,ar=ar):
+                    self.attach("tx0", model, paired=True, ar=ar)
+                    self.attach("rx0", "ad200proii_mask", paired=True, ar=ar)
+                    self.attach("rx1", "ad100", original=True)
+                    shot = self.run_op("tx0","action",action="shutter_fire")
+                    public = model in ("x3s","x3pros") and not ar
+                    self.assertEqual(shot["result"]["flashes"]["rx0"],1)
+                    self.assertEqual(shot["result"]["flashes"]["rx1"],int(public))
+                    frames = shot["frames"]
+                    self.assertEqual({f["pktlen"] for f in frames}, {12} if ar else {4})
+                    self.assertEqual(len({f["sync_hex"] for f in frames}), 1 + int(public))
+                    if ar:
+                        self.assertEqual(len({f["ar_ctr"] for f in frames}),len(frames))
+                        self.assertTrue(all(f["anti_replay"] for f in frames))
+                        before = self.run_op("rx0","frame")["node"]
+                        replay = self.run_op("rx0","replay",params={"seq":frames[-1]["seq"]})
+                        rx = replay["node"]
+                        self.assertEqual(replay["result"]["triggered_count"],0)
+                        self.assertEqual((rx["flash_count"],rx["atk_count"]),(1,1))
+                        self.assertNotEqual(before["pixelHash"],rx["pixelHash"])
+                        cleared = self.run_op("rx0","action",action="clear_atk_alarm")["node"]
+                        self.assertFalse(cleared["atk_alarm"])
+
+    def test_distinct_secrets_reject_and_remain_local(self):
+        first, second = "91" * 16, "25" * 16
+        tx = self.attach("tx0", "x3pros", paired=True, ar=True, arSecret=first)
+        good = self.attach("rx0", "ad200", paired=True, ar=True, arSecret=first)
+        other = self.attach("rx1", "ad200", paired=True, ar=True, arSecret=second)
+        self.assertNotEqual(good["digest"],other["digest"])
+        shot = self.run_op("tx0","action",action="shutter_fire")
+        self.assertEqual(shot["result"]["flashes"],{"tx0":0,"rx0":1,"rx1":0})
+        for secret in (first,second):
+            self.assertNotIn(secret,json.dumps([tx,good,other,shot]))
+
+    def test_selection_changes_do_not_rebuild_unrelated_boards(self):
+        first = self.attach("tx0","x3pros")
+        self.attach("rx0","ad100")
+        self.touch("tap",225,227)
+        self.attach("rx0","ad200")
+        data = self.run_op("tx0","frame")["node"]
+        self.assertEqual((data["generation"], data["focus"]),(first["generation"],2))
+        self.assertNotIn("screen",self.run_op("tx0","frame",known=data["pixelHash"])["node"])
+
+    def test_registry_frame_round_trip(self):
+        for name, row in guide.models().items():
+            for stock in (False,True):
+                with self.subTest(model=name,original=stock):
+                    card = "tx0" if row["transmitter"] else "rx0"
+                    n = self.attach(card,name,original=stock)
+                    self.assertEqual(n["execution"],"firmware")
+                    if name == "p2400" or stock and name == "ad600bmii":
+                        self.assertTrue(n["reason"])
+                        self.assertNotIn("screen",n)
+                        continue
+                    self.assertEqual(n["displayExecution"],"firmware")
+                    panel = self.desk.sim._get_node(card)._display
+                    frame = panel.frame
+                    self.assertGreater(len(set(frame.data)),1)
+                    image = decode(n["screen"])
+                    self.assertEqual(image.size,(n["width"],n["height"]))
+                    self.assertEqual(image.tobytes(),frame.image().tobytes())
+                    self.assertEqual(n["pixelHash"],hashlib.sha256(frame.data).hexdigest())
+                    if "tap" in panel.controls:
+                        x, y = {480:(225,227) if frame.height == 640 else (32,75),
+                                368:(210,87),320:(160,72),240:(120,85)}[frame.width]
+                        events = [("tap",x,y),("swipe",frame.width//2,10,frame.width//2,frame.height-15)]
+                    else:
+                        events = []
+                    events.extend((k,) for k in ("menu","right","press","left") if k in panel.controls)
+                    for event in events:
+                        result = self.touch(*event,name=card)
+                        if result.get("pixelHash") != n["pixelHash"]:
+                            break
+                    self.assertIn("screen",result)
+                    self.assertNotEqual(result["pixelHash"],n["pixelHash"])
+
+
+if __name__ == "__main__":
+    unittest.main()

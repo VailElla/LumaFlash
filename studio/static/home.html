@@ -7,6 +7,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/home.css">
   <script src="/static/fw_official.js" defer></script>
+  <link rel="stylesheet" href="/static/practice.css">
+  <script src="/static/practice.js" defer></script>
   <script src="/static/home.js" defer></script>
 </head>
 <body>
@@ -144,14 +146,14 @@
 
   <section id="practice" hidden>
     <div class="page-title"><div><h1 tabindex="-1" id="practiceTitle">模拟工作室</h1>
-      <p>点击机位切换主控，展开灯具调整参数。选用已核验的固件后，试闪会运行部分无线函数。各屏标明执行方式。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
+      <p>点按或滑动屏幕，使用设备按键调整参数。放大可查看原始像素和收发记录。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
     <div class="practice-layout">
       <div class="card controls">
         <div class="caption"><h2>引闪器与主控</h2><button class="link" id="addSender">＋ 添加机位</button></div>
-        <div id="positions" class="groups" role="group" aria-label="当前机位"></div>
-        <div id="senderSettings"></div>
-        <div><div class="caption"><b>分组功率</b><span>关闭会发送关组指令</span></div>
-          <div id="levels"></div>
+        <div id="positions" role="group" aria-label="当前机位"></div>
+        <details class="device-config" id="senderConfig"><summary>型号与无线设置</summary><div id="senderSettings"></div></details>
+        <div><div class="caption"><b>分组功率</b><span id="powerRange"></span></div>
+          <div id="levels"></div><button type="button" class="more-groups" id="moreGroups">展开全部分组</button>
           <p id="outside" hidden></p>
         </div>
         <button class="primary" id="fire"><svg><use href="#bolt"/></svg>模拟试闪</button>
@@ -163,12 +165,12 @@
         <div id="heads"></div>
       </div>
     </div>
-    <p class="demo-foot">每次试闪从灯端 M 档开始。功率、触发统计和状态屏来自协议模型。部分机型另有固件显示快照。增强配对设备共用模拟配对值，部分主控也兼容公开信号。接收器只显示收信情况。亮度示意不代表实际出光量。</p>
+    <p class="demo-foot">收发记录来自虚拟总线。实际光量、色温、回电时间与无线距离需实物测量。</p>
     <template id="settings">
       <div class="two">
         <label>型号<select data-field="model"></select></label>
         <label>固件配置<select data-field="firmware">
-          <option value="original">原版</option><option value="patched">增强 · 公开</option><option value="paired">增强 · 配对</option>
+          <option value="original">设备原版</option><option value="patched">增强 · KEY OFF</option><option value="paired">增强 · KEY ON</option><option value="ar">增强 · KEY ON + AR</option>
         </select></label>
       </div>
       <div class="file-profile">
@@ -184,8 +186,24 @@
       <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
     </template>
   </section>
-  <p class="demo-foot">LumaFlash 桌面版 2026.12.28.1</p>
+  <p class="demo-foot">LumaFlash 桌面版 2026.12.28.2</p>
 </main>
+<dialog id="deviceView" aria-labelledby="deviceTitle">
+  <div class="caption"><h2 id="deviceTitle"></h2><button id="closeDevice" type="button">关闭</button></div>
+  <div class="inspect-layout">
+    <section class="pixel-zoom">
+      <div id="zoomDisplay"></div>
+      <div class="zoom-row"><span>查看比例</span><button data-scale="0">适应</button><button data-scale="1">1×</button><button data-scale="2">2×</button><button data-scale="4">4×</button></div>
+      <p id="pixelInfo"></p>
+    </section>
+    <section class="inspector">
+      <div id="radioInfo"></div>
+      <p role="status" id="deviceMessage"></p>
+      <div id="capControls"></div>
+      <details class="section" open><summary>收发记录</summary><div id="frameList"></div></details>
+    </section>
+  </div>
+</dialog>
 <dialog id="confirm">
   <h2>确认写入这台设备？</h2>
   <p id="confirmName"></p><p id="confirmFirmware"></p>

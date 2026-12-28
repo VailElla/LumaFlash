@@ -1,0 +1,112 @@
+/* A frame always has its device's aspect ratio. Controls stay outside the LCD. */
+#practice .practice-layout { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); gap: 20px; }
+#practice .controls, #practice .scene { min-width: 0; padding: 20px; }
+#practice .page-title { margin-bottom: 22px; }
+#practice .page-title p { max-width: 48em; }
+#positions, #heads { display: grid; gap: 14px; min-width: 0; }
+.sender-unit, .head-unit { min-width: 0; border-radius: 17px; padding: 13px; }
+.sender-unit { background: #f5f8f7; border: 1px solid var(--line); }
+.sender-unit:has([aria-pressed=true].select-sender) { background: #eff6f3; border-color: #94c6b7; }
+.select-sender { width: 100%; text-align: left; margin-bottom: 10px; }
+.select-sender .tx-state { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.select-sender[aria-pressed=true] .tx-state { color: var(--teal); font-weight: 600; }
+#practice .head-unit { border: 1px solid #ffffff2b; background: #1021228f; }
+#practice .head-unit.lit { border-color: #f7d28a; }
+#practice .head-unit.miss { border-color: #c17c5e; }
+#practice .head-unit b { font-size: .96rem; overflow-wrap: anywhere; }
+#practice .lamp-title strong { text-align: right; white-space: nowrap; max-width: none; }
+#practice .device-config { margin: 0; font-size: .9rem; }
+#practice .device-config summary { padding: 9px 0; color: var(--teal); font-weight: 600; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+#practice .device-config summary::before { content: "›"; font-size: 1.25rem; line-height: 1; transition: transform .15s; }
+#practice .device-config[open] summary::before { transform: rotate(90deg); }
+#practice .device-config[open] summary { margin-bottom: 8px; }
+#heads .device-config summary { color: #b3ead9; }
+#heads .device-config { margin: 8px 0 -5px; padding: 0; border: 0; background: transparent; border-top: 1px solid #ffffff20; border-radius: 0; }
+#heads .device-config[open] { padding-bottom: 7px; }
+#practice #levels { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 7px; margin: 8px 0; }
+#practice #levels label { display: grid; gap: 2px; padding: 0; min-width: 0; }
+#practice #levels select { font-size: .86rem; margin: 0; padding-inline: 5px; height: 37px; }
+.more-groups { font-size: .85rem; color: var(--teal); padding: 6px 0; }
+.live-display { display: grid; min-width: 0; gap: 8px; }
+.glass, .empty-display { border-radius: 12px; background: #050708; overflow: auto; min-width: 0; }
+.glass { display: grid; align-items: center; justify-items: safe center; padding: 8px; }
+.glass img { display: block; flex: none; max-width: none; height: auto; user-select: none; -webkit-user-drag: none; }
+.glass img.touch { touch-action: none; cursor: crosshair; }
+.glass img.bitmap, [data-large] .glass img { image-rendering: pixelated; }
+.glass.fit img { width: auto; max-width: 100%; max-height: 320px; }
+.glass.fit img.bitmap { width: 100%; max-width: 384px; }
+#heads .glass.fit img { max-height: 214px; }
+#heads .glass.fit img.bitmap { max-width: 256px; }
+.empty-display { text-align: center; background: #637c7716; border: 1px dashed #859f99; padding: 28px 15px; font-size: .87rem; line-height: 1.6; }
+.readout, .panel-tools, .physical, .zoom-row, #radioInfo, .action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.readout { justify-content: space-between; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#heads .readout { color: #bdd5ce; }
+.native::before, .pending::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #218668; }
+#heads .native::before { background: #6cdfb5; }
+.pending::before { background: #de9c51; }
+.physical { gap: 7px; justify-content: center; }
+.hw-key { flex: 1 0 auto; padding: 6px 10px; min-height: 34px; font-size: .85rem; font-weight: 600; background: #fff; color: #213737; border: 1px solid #afc3bd; box-shadow: 0 2px #afc3bd; }
+#heads .hw-key { background: #324847; color: white; border-color: #59706c; box-shadow: 0 2px #0b1718; }
+.hw-key:active { transform: translateY(2px); box-shadow: none; }
+.panel-tools { margin-top: 3px; font-size: .82rem; gap: 3px; color: var(--teal); }
+.small-action, .inspect, .zoom-row button, #closeDevice { padding: 5px 9px; font-weight: 600; }
+.inspect { margin-left: auto; }
+#heads .panel-tools { color: #b4efda; }
+.small-action:hover, .inspect:hover, .zoom-row button:hover, .hw-key:hover { background: #71b39c26; }
+#heads .hw-key:hover { background: #45625d; }
+.auto[aria-pressed=true], .zoom-row button[aria-pressed=true] { background: var(--teal); color: white; }
+#heads .auto[aria-pressed=true] { color: #132623; background: #a2e7cd; }
+.panel-error, #deviceMessage { color: #a7441b; font-size: .84rem; overflow-wrap: anywhere; }
+#heads .panel-error { color: #ffc09f; }
+.live-display[aria-busy=true] img { cursor: progress; }
+#deviceView { width: min(1140px,96vw); max-width: 96vw; max-height: 95vh; padding: 20px; overflow: auto; }
+#deviceView > .caption { margin-bottom: 16px; }
+#deviceTitle { margin: 0; }
+#closeDevice { background: var(--tint); color: var(--teal); }
+.inspect-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+.pixel-zoom, .inspector { min-width: 0; }
+.pixel-zoom .glass { max-height: 65vh; justify-content: safe center; align-items: safe center; }
+.pixel-zoom .glass.fit img { max-width: 100%; max-height: min(640px, 60vh); }
+.pixel-zoom .glass.fit img.bitmap { max-height: none; }
+.pixel-zoom .panel-tools { justify-content: center; }
+.zoom-row { margin: 10px 0 6px; font-size: .85rem; }
+.zoom-row span { margin-right: auto; }
+#pixelInfo { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 ui-monospace, monospace; }
+#radioInfo span { padding: 4px 8px; background: var(--tint); color: #14594f; border-radius: 7px; font: 600 12px/1.5 ui-monospace, monospace; }
+#radioInfo.alarm span:nth-child(5) { background: #fce1d4; color: #8c3816; }
+#deviceMessage { margin: 8px 0; color: var(--teal); }
+#deviceView .section { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 9px; font-size: .88rem; }
+#deviceView summary { font-weight: 650; padding: 4px 0; }
+#deviceView .section p { white-space: pre-line; font-size: .82rem; margin: 6px 0; }
+#deviceView .fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr)); gap: 10px; margin: 9px 0; }
+#deviceView .fields label { font-size: .8rem; min-width: 0; }
+#deviceView input:not([type=checkbox]), #deviceView select { border: 1px solid #bfceca; background: white; color: var(--ink); width: 100%; height: 36px; border-radius: 8px; margin-top: 4px; padding: 5px; font-size: .86rem; }
+#deviceView .action-row { margin-top: 8px; }
+#deviceView .action-row button, #frameList button { background: var(--tint); border-radius: 8px; color: var(--teal); font-size: .82rem; }
+#deviceView .action-row button:hover { background: #c6e5db; }
+#frameList { display: grid; gap: 8px; max-height: 345px; overflow-y: auto; margin-top: 8px; }
+.event { background: #f2f6f4; border-radius: 10px; padding: 9px 11px; overflow-wrap: anywhere; }
+.event .caption { gap: 6px; font-size: .83rem; }
+.event code { display: block; font-size: .76rem; margin-top: 5px; color: #3d5951; }
+.event p { margin-bottom: 0 !important; }
+#deviceView .features { display: grid; gap: 5px; font-size: .82rem; }
+.features div { display: flex; gap: 6px; justify-content: space-between; }
+.features span { color: var(--muted); }
+@media (min-width: 861px) {
+  .inspector { max-height: calc(95vh - 100px); overflow-y: auto; padding-right: 5px; }
+}
+@media (max-width: 860px) {
+  #practice .practice-layout, .inspect-layout { grid-template-columns: minmax(0, 1fr); }
+  .pixel-zoom .glass { max-height: 56vh; }
+  .pixel-zoom .glass.fit img { max-height: 48vh; }
+}
+@media (max-width: 580px) {
+  #practice .controls, #practice .scene, #deviceView { padding: 13px; }
+  #practice .head-unit, .sender-unit { padding: 10px; }
+  #practice .lamp-title { align-items: flex-start; flex-wrap: wrap; gap: 5px; }
+  .panel-tools { font-size: .78rem; }
+  .small-action, .inspect, .zoom-row button { padding-inline: 6px; }
+  #practice .two, #practice .radio-fields { grid-template-columns: minmax(0,1fr); grid-auto-flow: row; }
+  #practice .radio-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .readout { font-size: .71rem; }
+}

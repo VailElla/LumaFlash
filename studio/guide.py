@@ -82,6 +82,8 @@ def models():
             "shared_input": fw_fetcher.has_public_input(name),
             "panel": name in features.X3_PRO,
             "display": infer_panel_style(name, info),
+            "panelGroups": "".join(manual_layout(name, "S")) if name in features.TX else "",
+            "execution": "pending",
             "local": name != "it32" and name not in features.V100,
             "transmitter": name in features.TX,
             "receiver": name in features.RX or name in features.MANUAL,
@@ -325,7 +327,7 @@ _BASELINES = {
 }
 
 
-def _automatic_input(row, spec):
+def _automatic_input(row, spec, *, download=True):
     import fw_fetcher
 
     name = row["id"]
@@ -353,6 +355,8 @@ def _automatic_input(row, spec):
             raw = path.read_bytes()
             if inputs.get(local_patch.sha(raw)) == len(raw):
                 return raw, True
+    if not download:
+        raise ValueError("本机缺少与更新包匹配的已核验输入。")
     if name == "x3pron":
         digest, size = _N_CURRENT, inputs[_N_CURRENT]
     cache = folder / digest
@@ -495,6 +499,78 @@ def practice_profile(body, selections=None):
         result["imageToken"] = selections.remember(Selection(
             row["id"], result["firmware"], fw.raw_bytes, fw.sha256))
     return result
+
+
+def _practice_original(row, *, download):
+    """Resolve only a registry-pinned input. Some change sets use a different baseline."""
+    import fw_fetcher
+
+    name = row["id"]
+    mod = devices.load(name)
+    info = mod.DEVICE
+    digest = info["sha256"]
+    candidates = [cache_dir() / "inputs" / digest, Path(fw_fetcher._safe_target_path(info["image"]))]
+    if name == "x3pron":
+        candidates.append(cache_dir() / "inputs" / _N_CURRENT)
+    for path in candidates:
+        if path.is_file() and 0 < path.stat().st_size <= local_patch.LIMIT:
+            data = path.read_bytes()
+            sha = local_patch.sha(data)
+            if sha == digest or name == "x3pron" and sha == _N_CURRENT:
+                return data
+    if not download:
+        raise ValueError("本机缺少已核验的设备固件。")
+    if pack_path().is_file():
+        spec = _release_entry(_bundle(pack_path())[1], row)["patch"]
+        if spec["base_kind"] == "device":
+            return _automatic_input(row, spec)[0]
+    # A community baseline must never be executed as the original image.
+    size = getattr(getattr(mod, "SPEC", None), "file_size", None)
+    if not size and name in features.V100:
+        size = mod.SPEC.image_size
+    if not size:
+        raise ValueError("请提供与所选机型一致的设备固件。")
+    return _automatic_input(row, dict(base_kind="device", base_size=size, base_sha256=digest))[0]
+
+
+def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, private=False):
+    """Prepare in memory. No flash job, local authorization receipt or caller path."""
+    from sim.practice import Selection
+
+    row = target(name)
+    if mode not in ("original", "patched"):
+        raise ValueError("无效的模拟固件版本。")
+    if mode == "original":
+        image = _practice_original(row, download=download)
+    elif pack_path().is_file() and key == PROFILE and not options and not private:
+        entry = _release_entry(_bundle(pack_path())[1], row)
+        digest = entry["sha256"]
+        cached = cache_dir() / (digest + ".fw")
+        if cached.is_file() and cached.stat().st_size == entry["size"]:
+            data = cached.read_bytes()
+            if local_patch.sha(data) == digest:
+                return Selection(name, mode, data, digest)
+        base = _automatic_input(row, entry["patch"], download=download)[0]
+        if name == "x3pron" and local_patch.sha(base) == _N_CURRENT:
+            image, checks = _n_image(devices.load(name), base, False)
+            if not all(ok for ok, _ in checks):
+                raise ValueError("X3 Pro N 校验未通过。")
+        else:
+            image = _offline(row, base)[0].raw_bytes
+            if local_patch.sha(image) != digest:
+                raise ValueError("模拟镜像摘要不符。")
+    else:
+        mod = devices.load(name)
+        info = mod.DEVICE
+        original = common.checked_source(info, _practice_original(row, download=download))
+        _, saved, normalized = common.resolve_options(info, options)
+        with _BUILD_LOCK, tempfile.TemporaryDirectory(prefix="lumaflash-panel-") as tmp, common.local_input_dir(tmp):
+            path = Path(tmp) / info["image"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(original)
+            image, _ = common.call_with_options(mod.apply, original, key, options=saved or None)
+            common.validate_patch_output(info, original, image, options=normalized)
+    return Selection(name, mode, image, local_patch.sha(image))
 
 
 def _practice_node(config, role):

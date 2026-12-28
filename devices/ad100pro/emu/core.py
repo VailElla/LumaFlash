@@ -53,7 +53,7 @@ RAM_BASE = 0x20000000
 RAM_SIZE = 0x2000           # 8 KiB SRAM
 VECTOR_BASE_ALIAS = 0x00000000   # CPU view of the vector table after remap
 VECTOR_ALIAS_SIZE = 0x1000
-TRAMP_ADDR = 0x0800F900          # manual-ISR return trampoline ('b .')
+TRAMP_ADDR = 0x09000000          # return trampoline on a separate emulator page
 RAM_VECTOR_BASE = 0x20000000     # firmware copies its 48 vectors here in main()
 DEFAULT_HANDLER = 0x080030E6     # Default_Handler: 'b .' infinite loop
 
@@ -1486,8 +1486,9 @@ class Emulator:
             uc.mem_write(ROM_BASE, vec)
             if self.calib == 'synthetic':
                 self._write_synthetic_calib(uc, vec)
-        # manual-ISR return trampoline: 'b .' at 0x0800F900 (inside the 0xFF
-        # area, after the calibration block), so handler returns are caught.
+        # Extended applications occupy 0x0800F900. Keep emulator-only code
+        # outside flash so every byte of the selected image survives startup.
+        uc.mem_map(TRAMP_ADDR, 0x1000)
         uc.mem_write(TRAMP_ADDR, b'\xfe\xe7\x00\x00')
         uc.mem_map(RAM_BASE, (self.ram_size + 0xFFF) & ~0xFFF)
         uc.mem_map(VECTOR_BASE_ALIAS, VECTOR_ALIAS_SIZE)

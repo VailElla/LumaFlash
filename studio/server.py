@@ -1867,6 +1867,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if operation == "simulate":
                 result = guide.simulate(body, self.server.practice_files)
+            elif operation == "practice-live":
+                from sim.live import exchange
+                result = exchange(self.server.practice_files, body)
             elif operation == "practice-profile":
                 result = guide.practice_profile(body, self.server.practice_files)
             else:
@@ -2181,6 +2184,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
             return list(self._flasher_devices_cache)
 
     def server_close(self):
+        self.practice_files.close()
         usbc = self._usbc_manager
         self._usbc_manager = None
         if usbc is not None:

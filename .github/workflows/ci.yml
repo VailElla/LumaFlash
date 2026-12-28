@@ -107,6 +107,8 @@ jobs:
           python -m unittest -v flasher.tests.test_online
           node studio/tests/probe_online.mjs
           node --check studio/static/home.js
+          node --check studio/static/practice.js
+          python studio/tests/test_live_practice.py -v
           python studio/tests/test_guide.py -v
           python keypatch/verify_x3pro_link.py -v
 

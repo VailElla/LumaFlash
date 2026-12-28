@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.28.1"
+DESKTOP_VERSION = "2026.12.28.2"
 
 
 def _draw_icon_image(sz: int):
@@ -180,10 +180,11 @@ def main() -> int:
         (runtime / "LumaFlashSim._pth").write_text(
             "base_library.zip\nstudio\nkeypatch\n.\n", encoding="ascii")
         shutil.copyfile(REPO / "studio" / "practice_worker.py", st_stage / "practice_worker.py")
-        # Preserve the source layout used to locate the three display adapters.
-        (st_stage / "sim").mkdir()
-        for module in (REPO / "studio" / "sim").glob("*.py"):
-            shutil.copyfile(module, st_stage / "sim" / module.name)
+        # Preserve the source layout used to locate the display adapters.
+        for module in (REPO / "studio" / "sim").rglob("*.py"):
+            target = st_stage / module.relative_to(REPO / "studio")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(module, target)
 
     # 收集 ble_bridge 五品牌协议栈（Godox / 智云 / 斯丹德 / 爱图仕 Amaran / 影器 INKEE）
     bb_stage = BUILD_TMP / "stage" / "ble_bridge"
@@ -260,11 +261,14 @@ def main() -> int:
         "--hidden-import", "protocols.sidande_sis",
         "--hidden-import", "sqlite3",
     ]
-    # Only the source files used by the three isolated display adapters.
+    # Only the source files used by isolated display adapters.
     for folder, modules in {
         "ad100pro/emu": "cc2500 core render_screen",
         "ad200pro/sim": "firmware device tracer cc2500 peripherals machine",
         "x3c/emu": "xmc machine demo_x3",
+        "x3pros/group_controls": "board",
+        "it30pros/gr_scroll": "targets",
+        "v100s/gr_controls": "targets",
     }.items():
         for module in modules.split():
             path = REPO / "devices" / folder / (module + ".py")
