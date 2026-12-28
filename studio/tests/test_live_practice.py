@@ -446,6 +446,58 @@ class LiveImages(unittest.TestCase):
     def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
         return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
 
+    def test_native_ttl_menu_tracks_radio_and_inspector(self):
+        from families import segment_panel, xpro_panel
+
+        for did in sorted(catalog.XPRO | catalog.COMPACT):
+            with self.subTest(device=did):
+                row = self.attach("tx0", did, options={"native_ttl": True})
+                self.assertEqual(row["displayExecution"], "firmware")
+                node = self.desk.sim._get_node("tx0")
+                panel = node._display
+                if did in catalog.XPRO:
+                    first, flags = (13 if did == "xpros" else 12), xpro_panel.RAM
+                else:
+                    first, flags = (8 if did[-1] in "of" else 7), segment_panel.RAM
+                # Some mounts skip disabled stock rows while scrolling.
+                for _ in range(first + 1):
+                    if panel.read(panel.cursor) == first:
+                        break
+                    self.touch("right")
+                self.assertEqual(panel.read(panel.cursor), first)
+                for field, bit, default, alternate in (
+                    [("ttl_protocol", 1, "standard", "linear")] +
+                    ([("ttl_receive", 2, "auto", "standard")] if did in catalog.COMPACT else [])
+                ):
+                    before = self.touch("press")
+                    original = panel.read(flags)
+                    self.assertTrue(before["editing"])
+                    self.assertEqual(before[field], default)
+                    after = self.touch("right")
+                    self.assertEqual(panel.read(flags), original ^ bit)
+                    self.assertEqual(after[field], alternate)
+                    self.assertNotEqual(after["pixelHash"], before["pixelHash"])
+                    if field == "ttl_protocol":  # every test node is a transmitter
+                        self.assertEqual(node.snapshot()["active_ttl_protocol"], alternate)
+                    # Inspector edits redraw the native C.Fn row without navigation
+                    # and preserve sibling preference bits.
+                    reverted = self.run_op("tx0", "configure", params={field: default})["node"]
+                    self.assertEqual((panel.read(flags), reverted["pixelHash"]),
+                                     (original, before["pixelHash"]))
+                    self.assertEqual(self.touch("left")[field], alternate)
+                    self.touch("press")
+                    self.touch("right")
+
+    def test_native_ttl_bridge_is_inactive_without_the_firmware_option(self):
+        for did in ("xproc", "tt350s", "v350c"):
+            for opts in ({"original": True}, {"options": {"native_ttl": False}}):
+                with self.subTest(device=did, options=opts):
+                    row = self.attach("tx0", did, **opts)
+                    self.assertEqual(row["displayExecution"], "firmware")
+                    panel = self.desk.sim._get_node("tx0")._display
+                    self.assertFalse(panel.ttl_bits)
+                    self.assertEqual(self.touch("right")["ttl_protocol"], "standard")
+
     def test_x3pro_lcd_and_independent_card_controls(self):
         for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):
             with self.subTest(name=name):
