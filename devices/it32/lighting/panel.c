@@ -26,7 +26,7 @@ typedef struct {s16 l,t,r,b;} Area;
 #define SEND 0x08022dbcu
 #define RESUME "0x08096593"
 #endif
-#define CFG (GLYPH+0x2e60)
+#define CFG (GLYPH+0x2df0)
 #define PROGRAM (B(CFG+12)==1)
 #define PULSES (B(CFG+24)==1)
 static int visible(void) {
@@ -98,7 +98,8 @@ RESET_HOOK(reset,20)
  * bitmap data is consumed synchronously by its native 4-bit rasterizer. */
 typedef struct {u16 plain,stored;} Index;
 #define INDEX ((const Index *)GLYPH)
-#define ALPHABET ((const u8 *)(GLYPH+500))
+/* The two 4-bit fonts share one symbol table at the start of the title bank. */
+#define ALPHABET ((const u8 *)(FACE-12860))
 #define PIXELS ((u8 *)0x2001fbc0u)
 const u8 *lamp_bitmap(u32 font,u32 cp) {
     u32 addr=FN(BITMAP,u32,u32,u32)(font,cp);
@@ -111,7 +112,7 @@ const u8 *lamp_bitmap(u32 font,u32 cp) {
     }
     unsigned remaining=INDEX[b].plain-INDEX[a].plain;
     unsigned in=INDEX[a].stored,end=INDEX[b].stored;
-    if (INDEX[a].plain!=addr-GLYPH || remaining>242 || in<612 || in>=end || end>0x2e60)
+    if (INDEX[a].plain!=addr-GLYPH || remaining>242 || in<500 || in>=end || end>0x2df0)
         return 0;
     unsigned out=0;
     while (in<end) {

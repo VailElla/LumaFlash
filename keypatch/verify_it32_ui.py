@@ -15,7 +15,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_AR
 
 import common
 from devices import load
-from families import cm4_proii as cm, it_display, touch_glyphs
+from families import cm4_proii as cm, it_display, mode_host, touch_glyphs
 
 
 class MenuFontTest(unittest.TestCase):
@@ -265,9 +265,13 @@ class SettingsDisplayTest(unittest.TestCase):
         for lang in (0, 1):
             with self.subTest(language=lang):
                 ui = _Settings(image, mod.SPEC, lang)
+                ui.uc.mem_write(mod.SPEC.rf_state_addr, b"\x03")
+                ui.uc.mem_write(mode_host.RAM, b"\x01")
                 self.assert_panel(ui, "KEY", "KEY: OFF" if lang else "KEY模式: 关")
                 ui.tap(160)
+                self.assertEqual(ui.uc.mem_read(mode_host.RAM + 1, 1)[0], 2)
                 ui.tap(160)
+                self.assertEqual(ui.uc.mem_read(mode_host.RAM + 1, 1)[0], 3)
                 self.assert_panel(ui, "KEY", "KEY: AR-ON" if lang else "KEY模式: 抗重放")
                 ui.tap(278)
                 self.assert_panel(ui, "OPT", "Hide Opt: OFF" if lang else "隐藏光控: 关")

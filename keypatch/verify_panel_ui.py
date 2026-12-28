@@ -26,7 +26,7 @@ from unicorn.arm_const import (
 import dfuse
 import trigger_usb_hid as usb
 from devices import load
-from families import cm4_proii, cm4_v100, compact_preferences, proii_fonts, step_display, v100_menu
+from families import cm4_proii, cm4_v100, compact_preferences, mode_host, proii_fonts, step_display, v100_menu
 from verify_hss import _original
 
 F, R, END = 0x08000000, 0x20000000, 0x080FF000
@@ -327,6 +327,8 @@ class NativeMenus(unittest.TestCase):
                     return bytes(b.uc.mem_read(b.word(display + 4), 320 * 172 * 2))
 
                 b.hook(b.word(driver + 4), touch)
+                b.set(R + 0x828, 3)
+                b.set(mode_host.RAM, 1)
                 self.assertTrue(any(pixels()))
                 frames = []
                 for y, value in ((72, 0), (64, 1), (124, 0)):
@@ -342,6 +344,7 @@ class NativeMenus(unittest.TestCase):
                             b.call(b.word(handle + 8), handle)
                     frames.append(pixels())
                     self.assertEqual(b.uc.mem_read(settings, 1)[0], value)
+                    self.assertEqual(b.uc.mem_read(mode_host.RAM + 1, 1)[0], 0 if y == 72 else 1 + value)
                 self.assertTrue(frames[0] != frames[1] and frames[0] == frames[2])
 
     def test_ad1200_refresh(self):

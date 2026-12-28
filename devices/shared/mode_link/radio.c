@@ -28,7 +28,7 @@ typedef struct {
     void (*sync)(unsigned);
     void (*send)(void);
     void (*refresh)(void);
-    Byte replay, invalidate, persist, camera;
+    Byte replay, invalidate, persist, camera, indexed, selector;
     u16 board;
     u8 slot, maximum, tx, rx, first, blocked;
 } Radio;
@@ -46,7 +46,8 @@ static int busy(const Radio *r) {
 }
 
 static unsigned current(const Radio *r) {
-    if (!r->replay || !*r->mode) return *r->mode;
+    u8 key = r->indexed ? r->indexed[*r->selector] : *r->mode;
+    if (!r->replay || !key) return key;
     return 1 + (r->maximum == 2 && *r->replay == 1);
 }
 
@@ -54,7 +55,12 @@ static void assign(const Radio *r, u8 mode) {
     if (r->replay) {
         /* OFF suspends AR on radios with two independent preferences. */
         if (mode) *r->replay = mode == 2;
-        *r->mode = mode != 0;
+        if (r->indexed) {
+            r->indexed[*r->selector] = mode != 0;
+            *r->mode = mode;
+        } else {
+            *r->mode = mode != 0;
+        }
     } else {
         *r->mode = mode;
     }
@@ -65,6 +71,7 @@ static void assign(const Radio *r, u8 mode) {
 void local(const Radio *r) {
     State *s = r->s;
     s->rx.pending = s->rx.next = s->profile = 0;
+    if (r->indexed) *r->mode = current(r);
     s->queued = (s->enabled == 1 && *r->role == r->tx) ? current(r) + 1 : 0;
     s->channel = *r->channel;
     s->id = *r->id;

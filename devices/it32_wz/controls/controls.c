@@ -76,7 +76,7 @@ __attribute__((naked)) void wz_reset(void) {
         "movw r1,#0xba6a\n strh r1,[r0]\n movs r1,#0\n strb r1,[r0,#2]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n"
         "ldr r0,=0x2001fcc0\n str r1,[r0]\n str r1,[r0,#12]\n str r1,[r0,#52]\n"
         "ldr r0,=0x2001fd18\n str r1,[r0]\n"
-        "ldr r0,=0x2001fc20\n str r1,[r0]\n"
+        "ldr r0,=0x2001fee0\n str r1,[r0]\n ldr r0,=0x2001fc20\n str r1,[r0]\n"
         "pop {r0,r1}\n ldr pc,=0x08015349\n");
 }
 

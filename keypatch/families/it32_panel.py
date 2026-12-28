@@ -286,6 +286,9 @@ def _controls(d, labels):
     return changes
 
 
+DOCK = {"it32": 0x0806A24C, "it32r": 0x08069FD4}
+
+
 def _parts(d, payload, reading=False, program=False, pulses=True):
     labels, banks = MODULES[d]
     redirects, lights = it32_lights.parts(d, payload, reading, program, labels, pulses)
@@ -309,6 +312,12 @@ def _parts(d, payload, reading=False, program=False, pulses=True):
         changes.append((img.start, pixels, block, "indexed rows"))
     used = set()
     for addr, digest, code in banks:
+        # The additional TTL bitmap range is prepared in the host pass.
+        if addr == DOCK[d]:
+            if len(code) > 0x2B4 or hashlib.sha256(code).hexdigest() != digest:
+                raise ValueError("iT32 dock controller bounds")
+            changes.append((addr, bytes([255]) * len(code), code, "dock controller"))
+            continue
         candidates = [
             (start, block)
             for start, (lo, hi, block) in free.items()

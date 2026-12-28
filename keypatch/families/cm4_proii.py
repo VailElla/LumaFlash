@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_studio, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_host, mode_studio, proii_fonts, proii_rx, shoot_touch  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -1802,7 +1802,7 @@ def _fn_sem_equal(orig_data: bytes, va1: int, va2: int, span: int) -> bool:
 def _emit_boot_zero_init(
     asm: _ThumbAsm, label_name: str = "boot_init", clear_tx16: bool = False, clear_rx: bool = False
 ) -> None:
-    """清零 EXT_RAM_BASE..EXT_RAM_BASE+0x5F (96 B)（iT30Pro 同时清 TX16_RAM_BASE 共 256 B）后跳回原版 __main。"""
+    """清空本板无线扩展及联动队列，iT30 Pro 同时清 TX16，再跳回原版 __main。"""
     asm.label(label_name)
     if clear_tx16:
         from .mode_radio import IT_STATE
@@ -1817,7 +1817,7 @@ def _emit_boot_zero_init(
         asm.movs(1, 0)
         asm.movw(2, (EXT_RAM_BASE + EXT_RAM_SIZE) - TX16_RAM_BASE)
     else:
-        start = mode_studio.STATE if clear_rx else EXT_RAM_BASE
+        start = mode_studio.STATE if clear_rx else mode_host.RAM
         asm.ldr_lit(0, start)
         asm.movs(1, 0)
         asm.movs(2, EXT_RAM_BASE + EXT_RAM_SIZE - start)
@@ -6268,8 +6268,7 @@ def _plan_it_ext(
         a.movs(0, 0)
         a.label("ccsk_st")
         a.strb_i(0, 1, 0)
-        if is_it30pro:
-            a.bl(IT_CODE)
+        a.bl(IT_CODE if is_it30pro else mode_host.ENTRIES[spec.device_id])
         a.ldr_lit(1, EXT_RAM_ATK_ALARM)
         a.movs(0, 0)
         a.strb_i(0, 1, 0)                   # 清除 ATK 告警
@@ -6573,8 +6572,7 @@ def _plan_it_ext(
             a.movs(0, 0)
             a.label("tkc_st")
             a.strb_i(0, 4, 0)
-            if is_it30pro:
-                a.bl(IT_CODE)
+            a.bl(IT_CODE if is_it30pro else mode_host.ENTRIES[spec.device_id])
             a.ldr_lit(4, EXT_RAM_ATK_ALARM)
             a.movs(0, 0)
             a.strb_i(0, 4, 0)
@@ -7712,6 +7710,9 @@ def _plan_it(
     if spec.device_id.startswith("it30pro"):
         from . import mode_radio
         patches.extend(mode_radio.it(spec, key, addrs, opts or {}, orig_payload))
+        poll_tgt = addrs["link_poll"]
+    elif spec.device_id in mode_host.ENTRIES:
+        patches.extend(mode_host.plan(spec, key, addrs, opts or {}, orig_payload))
         poll_tgt = addrs["link_poll"]
     patches.append((
         _off(spec.poll_tx_va), spec.poll_orig_4b, t32_bl(spec.poll_tx_va, poll_tgt),

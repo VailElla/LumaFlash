@@ -64,7 +64,7 @@ class Touch:
 
         q.stub(F + 0x300, lambda *_: None)
         q.stub(F + (0x43760 if self.wz else 0x43524 if r else 0x4359C), caption)
-        if self.screen()[-1] != b"LED":
+        if self.screen()[-2:] != (b"LED", b"TX Link OFF"):
             raise AssertionError(self.labels)
         self.tap(160, 50)
         if get(u, STATE) != 1 or b"Head" not in self.screen():
@@ -135,7 +135,7 @@ class DockLights(unittest.TestCase):
                     rotary.Addressed.check_program(self, b)
                     b.tap(30, 16)
                     self.assertFalse(b.idle(110))
-                    self.assertEqual(b.screen()[-1], b"LED")
+                    self.assertEqual(b.screen()[-2:], (b"LED", b"TX Link OFF"))
 
     def test_guards(self):
         for d in sorted(c.X5):

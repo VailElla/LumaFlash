@@ -154,7 +154,7 @@ static void draw(u32 ctx) {
     box(ctx,(Area){0,0,319,171},0x0841,0);
     caption(ctx,(Area){9,36,76,64},"RX",WHITE);
     tile(ctx,(Area){77,36,127,63},"P",0);
-    caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
+    if (!LINK_TX) caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
     for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
         int live=available(i);

@@ -44,6 +44,9 @@
 #define LOCAL_MODE "0x20000af9"
 #define STALE_SHORT "0x20000b89"
 #endif
+#define LINK_STATE 0x2001fee0u
+#define LINKED B(LINK_STATE)
+#define LINK_EDIT (WZ ? 0x080a0800u : R_MODEL ? 0x08069794u : 0x08069a0cu)
 #define X5_ON 0xa5u
 #define X5_OFF 0x5au
 #define X5_INHIBIT 0xc3u
@@ -70,23 +73,34 @@ static const char *x5_label(void) {
 
 /* Preserve the native Boolean at bit zero and all existing LOW,
  * receive and transmit encodings. Old markers always decode as OFF. */
-__attribute__((used)) unsigned x5_pack_low(void) {
+__attribute__((used,section(".text.linked"))) unsigned x5_pack_low(void) {
 #if WZ
-    unsigned value=S->left&254u;
+    unsigned raw=S->left;
+    unsigned value=((raw&240)==0x90 ? 0x90 : 0x60) | ((raw&14)==6 ? 6 : 10);
 #else
     unsigned value=low()?ON_LOW:OFF_LOW;
 #endif
-    return DOCK->requested==X5_ON ? value^X5_SHIFT : value;
+    if (DOCK->requested==X5_ON) value^=X5_SHIFT;
+    return LINKED==1 ? value^(WZ?0x16:0x0c) : value;
 }
-__attribute__((used)) void x5_load_low(unsigned encoded) {
+__attribute__((used,section(".text.linked"))) void x5_load_low(unsigned encoded) {
     unsigned value=encoded&254u;
 #if WZ
+    unsigned flag=value&0xf0;
+    int linked=(flag==0x70 || flag==0x80 || flag==0x40 || flag==0xb0) &&
+        ((value&14)==0 || (value&14)==12);
+    if (linked) value^=0x16;
     int active=(value&240)==0x50 || (value&240)==0xa0;
     S->left=active?value^X5_SHIFT:value;
 #else
+    unsigned candidate=value^0x0c;
+    int linked=candidate==ON_LOW || candidate==OFF_LOW ||
+        candidate==(ON_LOW^X5_SHIFT) || candidate==(OFF_LOW^X5_SHIFT);
+    if (linked) value=candidate;
     int active=value==(ON_LOW^X5_SHIFT) || value==(OFF_LOW^X5_SHIFT);
     LOW=(active?value^X5_SHIFT:value)==ON_LOW?ON_LOW:OFF_LOW;
 #endif
+    W(LINK_STATE)=linked;
     W(0x2001fdb4u)=0;
     W(0x2001fdbcu)=0;
     DOCK->state=0;
@@ -123,7 +137,7 @@ static int x5_manual(void) {
 }
 
 int x5_valid(void);
-__attribute__((used)) void x5_prepare(u8 *p) {
+__attribute__((used,section(".text.linked"))) void x5_prepare(u8 *p) {
     if (DOCK->requested!=X5_ON && DOCK->requested!=X5_OFF) return;
     unsigned tag=0x60;
     if (DOCK->requested==X5_ON) {

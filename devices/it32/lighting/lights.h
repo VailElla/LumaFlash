@@ -154,8 +154,11 @@ static void tick(void) {
     if (!MENU->armed) refresh();
 }
 
-enum { LIGHT_OPEN=10, LIGHT_BACK, LIGHT_HEAD, LIGHT_LED, LIGHT_CUES, LIGHT_FLASH, LIGHT_KEYS };
+#define LINK_TX (B(0x20000828u)==3)
+#define LINK_ON (B(0x2001fee0u)==1)
+enum { LIGHT_LINK=24, LIGHT_OPEN=10, LIGHT_BACK, LIGHT_HEAD, LIGHT_LED, LIGHT_CUES, LIGHT_FLASH, LIGHT_KEYS };
 static int lamp_hit(int x,int y) {
+    if (!L->page && LINK_TX && x>=192 && x<320 && y>=36 && y<64) return LIGHT_LINK;
     if (!L->page) return x>=130 && x<=189 && y>=36 && y<64 ? LIGHT_OPEN : -1;
     if (x<0 || x>=320 || y<0 || y>=171) return -1;
     if (y<34) {
@@ -167,7 +170,11 @@ static int lamp_hit(int x,int y) {
     return LIGHT_KEYS + (y-34)/34*2 + (x>=252);
 }
 static void lamp_touch(unsigned i) {
-    if (i==LIGHT_OPEN && !L->page) {
+    if (i==LIGHT_LINK && !L->page && LINK_TX) {
+        B(0x2001fee0u)=!LINK_ON;
+        B(0x20000820u)=1;
+        FN(WZ ? 0x080a0800u : R_MODEL ? 0x08069794u : 0x08069a0cu,void,void)();
+    } else if (i==LIGHT_OPEN && !L->page) {
         dm_event(MENU,0,DM_STOP,options());
         L->page=1;
         L->row=0;
@@ -206,6 +213,7 @@ static void tile(u32 ctx,Area a,const char *s,int active) {
 static void display_led(u32 ctx) {
     if (!L->page) {
         tile(ctx,(Area){130,36,189,63},"LED",1);
+        if (LINK_TX) tile(ctx,(Area){192,36,319,63},LINK_ON?"TX Link ON":"TX Link OFF",LINK_ON);
         return;
     }
     box(ctx,(Area){0,0,319,171},0x0841,0);

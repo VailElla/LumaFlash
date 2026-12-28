@@ -30,7 +30,8 @@ IT = {
 def driver(key, symbols, *, start, limit, state, role, channel, ident, mode, dirty, alarm,
            shot, inhibit, tick, counter, fifo, register, tune, sync, send, refresh, board,
            slot, ar, first=1, tx=3, rx=4, blocked=0x80, replay=0, invalidate=0,
-           persist=0, camera=0, reload=b"", block_name="ar_speck_fn"):
+           persist=0, camera=0, reload=b"", block_name="ar_speck_fn", indexed=0, selector=0,
+           prologue=(4,), standalone=False):
     """Build a fixed entry table and a position-independent foreground driver."""
     from .cm4_proii import _ThumbAsm
 
@@ -39,7 +40,7 @@ def driver(key, symbols, *, start, limit, state, role, channel, ident, mode, dir
     # Keep entry addresses fixed across compiler output and AR options.
     engine = start + 0x80
     functions = {name: engine + offset for name, offset in native.OFFSETS.items()}
-    block = antireplay.emit_speck64_128_thumb1() if not ar else b""
+    block = antireplay.emit_speck64_128_thumb1() if not ar or standalone else b""
     raw = native.CODE + block
     cfg = (engine + len(raw) + 3) & ~3
     a = _ThumbAsm(start, engine)
@@ -53,6 +54,7 @@ def driver(key, symbols, *, start, limit, state, role, channel, ident, mode, dir
     a.ldr_lit(0, cfg)
     a.bl(functions["service"])
     a.pop([1, 2, 3], lr=True)
+    a.label("link_poll_tail")
     if reload:
         a.raw(reload)
         a.bx_lr()
@@ -68,16 +70,16 @@ def driver(key, symbols, *, start, limit, state, role, channel, ident, mode, dir
     a.ldr_lit(3, cfg)
     a.b(functions["receive"])
     a.label("native_property")
-    a.push([4], lr=True)
+    a.push(list(prologue), lr=True)
     a.ldr_lit(4, role)
     a.b(board + 4)
     stubs, entry = a.build()
-    cipher = symbols[block_name] if ar else engine + len(native.CODE)
+    cipher = engine + len(native.CODE) if block else symbols[block_name]
     master = antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN)
     table = struct.pack(
-        "<26IH6B", cipher | 1, *master, state, role, channel, ident, mode, dirty,
+        "<28IH6B", cipher | 1, *master, state, role, channel, ident, mode, dirty,
         alarm, shot, inhibit, tick, counter, fifo, register | 1, tune | 1, sync | 1,
-        send | 1, refresh | 1 if refresh else 0, replay, invalidate, persist, camera,
+        send | 1, refresh | 1 if refresh else 0, replay, invalidate, persist, camera, indexed, selector,
         board & 0xffff, slot & 3, 2 if ar else 1,
         tx, rx, first, blocked)
     data = (stubs.ljust(engine - start, b"\xff") + raw).ljust(cfg - start, b"\xff") + table

@@ -74,7 +74,7 @@ __attribute__((naked)) void it_reset(void) {
 #if R_MODEL
     "ldr r1,=0x2001ff59\n movs r0,#0\n strb r0,[r1]\n ldr r0,=0x2001fd80\n"
 #endif
-    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
+    "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n ldr r0,=0x2001fee0\n str r1,[r0]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
 
 int it_target(int x,int y) {
@@ -109,7 +109,10 @@ void it_choose(unsigned i) {
     if (i==5) LOW=low()?OFF_LOW:ON_LOW;
     else if (i==7) x5_toggle();
 #if R_MODEL
-    else if (i==8) AR_PREF=!AR_PREF;
+    else if (i==8) {
+        AR_PREF=!AR_PREF;
+        if (B(0x20001570u+B(0x200000d0u))) FN(LINK_EDIT,void,void)();
+    }
 #endif
     else OD=boost()?OFF_OD:ON_OD;
     SCENE_ERROR=0;

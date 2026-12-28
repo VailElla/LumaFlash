@@ -13,6 +13,7 @@ TARGETS = {
     "radio": ("mode_radio", "cortex-m4", "service"),
     "receiver": ("mode_receiver", "cortex-m0", "apply"),
     "glyph": ("mode_bitmap", "cortex-m4", "bitmap"),
+    "compact_glyph": ("mode_compact", "cortex-m4", "compact"),
 }
 
 
