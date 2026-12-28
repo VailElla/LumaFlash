@@ -83,6 +83,36 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await change("#activeModel","x3pros");
   check("X3 Pro 使用内置预设，无无效开关",await evalJs(`
     !document.querySelector('[data-option=preset]') && /P1.*P8/.test(Bench.$("effect").textContent)`));
+  for (const mode of ["id99","keybtn"]) {
+    await change("[data-option=mode]", mode);
+    await waitFor("切换 X3 Pro S 构建模式 " + mode,
+      `!Bench.state.busy && Bench.workshop.effective(Bench.row("x3pros")).after?.mode === ${JSON.stringify(mode)}`);
+    await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
+    await waitFor("打开当前构建的操作说明", 'Bench.$("sheet").open');
+    const text = await evalJs(`[...Bench.$("sheetBody").querySelectorAll("details")]
+      .find(d=>d.querySelector("summary")?.textContent==="机内操作与保存方式")?.textContent || ""`);
+    check("操作说明跟随当前构建 " + mode, mode === "id99" ?
+      text.includes("无线 ID 99") && text.includes("原版 TTL") && !text.includes("抗重放") :
+      text.includes("KEY Mode") && !text.includes("无线 ID 99 启用配对"));
+    await click("#dismiss");
+    if (mode === "id99") {
+      check("ID=99 默认保留原版 TTL", await evalJs(`(() => {
+        const opt = document.querySelector('[data-option="id99_ttl"]');
+        const cfg = Bench.workshop.effective(Bench.row("x3pros"));
+        return opt && !opt.checked && cfg.capabilities.ttl_menu.tx.enabled === false;
+      })()`));
+      await click('[data-option="id99_ttl"]');
+      await waitFor("显式选择后开放 ID=99 TTL 入口", `!Bench.state.busy &&
+        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true`);
+      await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
+      await waitFor("ID=99 TTL 说明提供 STEP 入口", `Bench.$("sheet").open &&
+        Bench.$("sheetBody").textContent.includes("在 STEP 页中间点按 TTL")`);
+      await click("#dismiss");
+      await click('[data-option="id99_ttl"]');
+      await waitFor("关闭后恢复 ID=99 原版 TTL", `!Bench.state.busy &&
+        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === false`);
+    }
+  }
   await click('[data-option=touch_ui]');
   await waitFor("关闭触屏入口后说明依赖条件",`!Bench.state.busy && Bench.workshop.settings('x3pros').touch_ui === false &&
     Bench.$("effect").textContent.includes('需开启')`);

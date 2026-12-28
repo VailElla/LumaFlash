@@ -40,7 +40,7 @@ ARM = {
     "x1tf/controls": "x1t_panel",
     "x2tc/controls": "x2t_panel",
     "x3pros/battery": "x3pro_battery",
-    "x3pros/controls": "x3pro_panel",
+    "x3pros/controls": "x3pro_panel x3pros_legacy_ttl_panel",
     "x3pros/group_controls": "x3pros_group x3pros_plain",
     "x3pros/scenes": "x3pro_scene",
     "x3pros/usb": "x3pro_usb",

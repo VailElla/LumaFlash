@@ -9,10 +9,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[2] / "keypatch/families/x3pro_panel_code.py"
+LEGACY_MODULE = MODULE.with_name("x3pros_legacy_ttl_panel_code.py")
 START, END = 0x081E2100, 0x081E6000
 
 
-def compile_panel(tmp):
+def compile_panel(tmp, *, legacy_ttl=False):
     ld, elf, binary = (tmp / f"panel.{suffix}" for suffix in ("ld", "elf", "bin"))
     ld.write_text(f"""SECTIONS {{
     . = {START:#x};
@@ -26,6 +27,7 @@ def compile_panel(tmp):
         [
             "arm-none-eabi-gcc",
             "-std=c11",
+            *(["-DX3PRO_LEGACY_TTL"] if legacy_ttl else []),
             "-Os",
             "-Wall",
             "-Wextra",
@@ -83,12 +85,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        generated = compile_panel(Path(tmp))
-    if args.write:
-        MODULE.write_text(generated, encoding="utf-8", newline="\n")
-    if generated != MODULE.read_text(encoding="utf-8"):
-        raise SystemExit("Mismatch. Use Arm GNU 14.2.1 and review the generated module")
+    for legacy, module in ((False, MODULE), (True, LEGACY_MODULE)):
+        with tempfile.TemporaryDirectory() as tmp:
+            generated = compile_panel(Path(tmp), legacy_ttl=legacy)
+        if args.write:
+            module.write_text(generated, encoding="utf-8", newline="\n")
+        if generated != module.read_text(encoding="utf-8"):
+            raise SystemExit(f"{module.name}: mismatch. Use Arm GNU 14.2.1 and review the generated module")
     print("X3 Pro controls match their camera and panel sources")
 
 

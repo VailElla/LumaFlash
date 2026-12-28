@@ -4,7 +4,7 @@
 
 ## 使用
 
-- STEP 下方中间的 LINK 可启用[模式联动](../../../docs/MODE-LINK.md)。默认关闭，左右 LOW、OD 与它分别保存。S 的旧版 ID99 构建没有这项开关。
+- STEP 下方中间的 LINK 可启用[模式联动](../../../docs/MODE-LINK.md)。默认关闭，左右 LOW、OD 与它分别保存。S 的 ID99 兼容构建沿用无线 ID 操作；默认保留原有布局。主动开启「ID=99 线性 TTL」并同时编入「TTL 发射」和「触摸屏入口」时，在 STEP 中央用 TTL 切换 STD（原版）与 LINEAR（线性）。
 - 在 STEP 下方点按 LOW 开关扩展低功率，点按 OD 开关唯一的超频档。两项分别记忆。构建中未提供的选项不显示。滑出或取消不会切换。
 - 首次设置或复位后均关闭，TTL 发射默认为「原版协议」。已选「增强协议」时保留原设置。STEP 内的最低功率设置继续生效，关闭 LOW 后最多到 1/512。关闭 OD 不影响 1/1。
 - 关闭 LOW 时只把越界手动值调到当前最低档，关闭 OD 时超频请求回到 1/1。保留各组开关和其他组值。切换本身不触发，收紧下限可能使下一次拍摄变亮。
@@ -19,4 +19,4 @@
 
 控制段为 0x081E2000 至 0x081E5FFF 内的表、返回跳板和程序，临时状态占用 0x20183100 起的 256 字节。适配层核对入口、分支、地址范围、长度和生成物，并在底层校验前逐字节还原。仓库只带可复建的新增代码。用 xPack Arm GCC 14.2.1 执行 `python devices/x3pros/controls/rebuild.py` 比对，修改源码后加 `--write`。
 
-在已准备对应镜像的本地环境运行 `python keypatch/verify_x3pro_panel.py`，并回归 verify_hss、verify_shoot、verify_direct_ev、verify_x3pro_display 及 group_controls/verify.py。覆盖原生 STEP 按压、拖动、局部重绘、设置往返、四种开关组合、队列、相机输入和取消路径。仍须实机确认触控手感、掉电保持、无线时序及实际曝光。
+在已准备对应镜像的本地环境运行 `python keypatch/verify_x3pro_legacy_ttl.py` 检查 S 的 ID99 分支，再运行 `python keypatch/verify_x3pro_panel.py`，并回归 verify_hss、verify_shoot、verify_direct_ev、verify_x3pro_display 及 group_controls/verify.py。覆盖原生 STEP 按压、拖动、局部重绘、设置往返、四种开关组合、队列、相机输入和取消路径。仍须实机确认触控手感、掉电保持、无线时序及实际曝光。

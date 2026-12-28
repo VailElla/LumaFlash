@@ -10,6 +10,7 @@ import x3pro_native_ttl as ttl
 import x3pro_led_prog as led
 
 from . import x3pro_family as family
+from . import x3pros_legacy_ttl_panel_code as legacy_code
 from .shoot_x3 import _clock
 from .x3pro_layout import LAYOUTS
 from .x3pro_panel_code import CODE, ENTRIES, SHA256, START
@@ -21,6 +22,9 @@ STATE = 0x20183100
 SAVED = 0x20000E12
 SET = PROFILE + 128
 QUEUE = SET + 8
+TTL_UI = QUEUE + 8
+TTL_STAMP = 0x31544C53
+X3PROS_STEP_TICK = 0x0804F704
 
 
 class Sites(NamedTuple):
@@ -128,7 +132,7 @@ def _radio(spec, original):
     return dst
 
 
-def _parts(spec, image, radio):
+def _parts(spec, image, radio, *, legacy_ttl=False):
     e = spec.extras
     d = spec.device_id
     ui = LAYOUTS[d]
@@ -138,15 +142,23 @@ def _parts(spec, image, radio):
         raise ValueError("Invalid X3 Pro adapter offset")
     mode = ttl.NTTL_INJ_BASE - spec.base
     linear = image[mode : mode + 4] == ttl.NTTL_MAGIC
+    if legacy_ttl and (d != "x3pros" or not linear):
+        raise ValueError("Legacy TTL panel requires the verified X3 Pro S TTL engine")
+    code, entries, sha = (
+        (legacy_code.CODE, legacy_code.ENTRIES, legacy_code.SHA256) if legacy_ttl
+        else (CODE, ENTRIES, SHA256)
+    )
+    if legacy_ttl and legacy_code.START != START:
+        raise ValueError("Legacy TTL panel base changed")
     low, od = family._detect_power_ext(spec, image)
     _, _, limit, _, boost = family._resolve_x3pro_power_opts(low, od)
     if (
         START != PROFILE + 256
-        or START + len(CODE) > END
-        or hashlib.sha256(CODE).hexdigest() != SHA256
+        or START + len(code) > END
+        or hashlib.sha256(code).hexdigest() != sha
     ):
         raise ValueError("Invalid X3 Pro controls")
-    if any(not START <= x < START + len(CODE) or x & 1 for x in ENTRIES.values()):
+    if any(not START <= x < START + len(code) or x & 1 for x in entries.values()):
         raise ValueError("Invalid X3 Pro entry point")
     if (
         ui.size != len(image)
@@ -204,7 +216,7 @@ def _parts(spec, image, radio):
         put(addr, b"\xff" * len(body), body, label)
 
     def entry(key):
-        return ENTRIES["panel_" + key]
+        return entries["panel_" + key]
 
     def point(addr, old, key):
         put(addr, struct.pack("<I", old | 1), struct.pack("<I", entry(key) | 1), key)
@@ -233,14 +245,20 @@ def _parts(spec, image, radio):
     blank(PROFILE, table, "profile")
     from .shutter import TRIGGERS, trigger_regions
 
-    if START + len(CODE) > TRIGGERS[d].start or spec.settings != e.g_sys_cfg + 36 or spec.id_off != 1:
+    if START + len(code) > TRIGGERS[d].start or spec.settings != e.g_sys_cfg + 36 or spec.id_off != 1:
         raise ValueError("X3 Pro trigger layout changed")
-    blank(START, CODE, "controls")
+    blank(START, code, "controls")
     for part in trigger_regions(d):
         put(*part)
     point(F + s.step + 8, F + s.draw, "step_screen")
     point(F + s.step + 24, F + s.click, "click")
     point(F + s.step + 28, F + s.drag, "drag")
+    if legacy_ttl:
+        main_tick = e.s1_tick_orig & ~1
+        push = ttl.get_main_layout(d)["hlp_push_a0_async"]
+        blank(TTL_UI, struct.pack("<4I", TTL_STAMP, X3PROS_STEP_TICK, main_tick, push), "legacy TTL")
+        point(F + s.step + 36, X3PROS_STEP_TICK, "step_tick")
+        point(e.s1_tick_slot, main_tick, "main_tick")
     point(ui.vtable + 8, F + s.draw, "main_screen")
     for index, site in enumerate(s.adjust):
         call(site, e.pwr_adj, "adjust", index >= 2)
@@ -261,9 +279,9 @@ def _parts(spec, image, radio):
     return parts
 
 
-def install(spec, image, log):
+def install(spec, image, log, *, legacy_ttl=False):
     off = spec.tx4 - spec.base
-    parts = _parts(spec, image, _radio(spec, image[off : off + 4]))
+    parts = _parts(spec, image, _radio(spec, image[off : off + 4]), legacy_ttl=legacy_ttl)
     buf = bytearray(image)
     for addr, before, after, key in parts:
         off = addr - spec.base
@@ -282,12 +300,21 @@ def install(spec, image, log):
     return bytes(buf)
 
 
+def has_legacy_ttl(spec, image):
+    return spec.device_id == "x3pros" and image[TTL_UI - spec.base:TTL_UI - spec.base + 4] == struct.pack("<I", TTL_STAMP)
+
+
+def main_screen(legacy_ttl):
+    return (legacy_code.ENTRIES if legacy_ttl else ENTRIES)["panel_main_screen"]
+
+
 def restore(spec, image):
     if len(image) != spec.image_size:
         return image, [(False, "X3 Pro image size")]
     try:
         radio = struct.unpack_from("<I", image, PROFILE - spec.base + 13 * 4)[0]
-        parts = _parts(spec, image, radio)
+        legacy_ttl = has_legacy_ttl(spec, image)
+        parts = _parts(spec, image, radio, legacy_ttl=legacy_ttl)
     except (ValueError, struct.error, AssertionError) as exc:
         return image, [(False, f"X3 Pro controls: {exc}")]
     buf = bytearray(image)

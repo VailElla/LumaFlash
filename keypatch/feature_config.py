@@ -162,6 +162,14 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
         elif catalog.id_switch(did, normalized) and key in catalog.MODE_DEPENDENT:
             state, effective, reason, via = "unavailable", None, "ID=99 兼容模式不使用此项", ["mode"]
+        elif key == "id99_ttl" and not catalog.id_switch(did, normalized):
+            state, effective, reason, via = "unavailable", None, "选用 ID=99 兼容构建后生效", ["mode"]
+        elif catalog.id_switch(did, normalized) and key in catalog.ID99_TTL:
+            missing = [k for k in catalog.ID99_TTL if k != key and not normalized.get(k)]
+            if missing:
+                state, effective, reason, via = (
+                    "unavailable", None, "STEP 的 TTL 入口需同时开启 ID=99 线性 TTL、TTL 发射和触摸屏入口", missing
+                )
         elif key == "ui_redesign":
             via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
             if via:
@@ -261,7 +269,7 @@ def preview_profile(info: dict, current: dict, *, edits=None, profile=None, rese
     result = edit_options(info, current, {} if edits is None else edits, reset=reset)
     row = project(info, result["saved"])
     return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
-            "summary": row["summary"], "lines": option_lines(row),
+            "summary": row["summary"], "lines": option_lines(row), "usage": row.get("usage", {}),
             "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
 
 
@@ -362,6 +370,17 @@ def project(info: dict, current: dict | None = None) -> dict:
     lighting = next((o.get("lighting_features", ()) for o in row["options"] if o["id"] == "led_mgr"), ())
     row["capabilities"] = catalog.capabilities(did, options, lighting=lighting)
     row["capabilities"]["radio"] = catalog.radio_profile(row, row["capabilities"], options)
+    radio = row["capabilities"]["radio"]
+    if radio.get("pairing") == "id99":
+        # The model declaration describes the default, independent KEY build.
+        # Do not advertise its controls for the separately built legacy variant.
+        row["usage"] = {
+            "toggle": radio["entry"], "persistence": radio["persistence"],
+            "side_effect": radio["impact"],
+            "tip": ("在 STEP 页中间点按 TTL，在原版与线性发射之间切换。"
+                    if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
+                    else "此构建保留原版 TTL 发射。可额外开启「ID=99 线性 TTL」，与「TTL 发射」和「触摸屏入口」配合。"),
+        }
     row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {
