@@ -94,6 +94,12 @@ tasks.withType<Test>().configureEach {
     providers.environmentVariable("LUMAFLASH_TEST_ARCHIVE").orNull?.let { archive ->
         inputs.file(archive).withPathSensitivity(PathSensitivity.NONE)
     }
+    providers.environmentVariable("LUMAFLASH_FULL_TREE").orNull?.let { tree ->
+        inputs.dir(tree).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+    providers.environmentVariable("LUMAFLASH_LEGACY_MANIFEST").orNull?.let { reference ->
+        inputs.file(reference).withPathSensitivity(PathSensitivity.NONE)
+    }
     providers.environmentVariable("LUMAFLASH_LIBRARY_TEST").orNull?.let { fixture ->
         inputs.dir(fixture).withPathSensitivity(PathSensitivity.RELATIVE)
     }

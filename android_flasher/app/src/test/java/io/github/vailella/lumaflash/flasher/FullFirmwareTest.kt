@@ -5,6 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.zip.CRC32
 
 class FullFirmwareTest {
     @Test fun changingPairingDropsTheImageAndPendingWrite() {
@@ -44,6 +48,30 @@ class FullFirmwareTest {
         for (bad in listOf("", "12345", "00FF!", "0000", "FFFF", "AAAA", "C368")) {
             assertTrue(runCatching { Pairing.validate(bad) }.isFailure)
         }
+    }
+
+    @Test fun panelPairingUsesThePrePanelChecksum() {
+        val template = makeValidArmBin(2048)
+        fun image(key: String) = template.copyOf().also { bytes ->
+            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            buf.putShort(64, key.toInt(16).toShort())
+            buf.putInt(2044, CRC32().apply { update(bytes, 0, 1024) }.value.toInt())
+            val profile = MessageDigest.getInstance("SHA-256")
+                .digest("LumaFlash-mode-link-v1:$key".toByteArray()).copyOf(16)
+            // ARM code may reclaim space inside the prefix. G1 uses a later load table.
+            profile.copyInto(bytes, 800)
+            profile.forEachIndexed { i, value ->
+                val b = value.toInt() and 255
+                buf.putShort(1600 + 4 * i, (0xe030 or ((b / 16) shl 8) or (b % 16)).toShort())
+                buf.putShort(1602 + 4 * i, 0x933d.toShort())
+            }
+        }
+        val fw = FirmwareProbe.inspect(image("D798"), "panel.bin")
+        val plan = JSONObject("""{"sites":[[64,"sync"],[800,"link"],[1600,"avr_link"]],"crc":[2044,1024]}""")
+            .put("source", fw.sha256).put("test_sha256", FirmwareProbe.sha256Hex(image("2867")))
+        assertArrayEquals(image("A17C"), Pairing.apply(fw, plan, "a17c").rawBytes)
+        plan.getJSONArray("crc").put(0, 1620)
+        assertThrows(IllegalArgumentException::class.java) { Pairing.apply(fw, plan, "A17C") }
     }
 
     @Test fun releaseReplay() {

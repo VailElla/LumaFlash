@@ -30,7 +30,13 @@ internal object Pairing {
             word(0xf240 or ((value ushr 12) and 15) or ((value and 0x800) shr 1)) +
                 word((reg shl 8) or (value and 255) or ((value and 0x700) shl 4))
         fun avr(code: Int, n: Int) = word(code or (n and 15) or ((n and 240) shl 4))
+        val link = hash("LumaFlash-mode-link-v1:").copyOf(16)
+        // The AVR binding is loaded by sixteen LDI r19 / ST X+, r19 pairs.
+        val avrLink = link.fold(byteArrayOf()) { out, octet ->
+            out + avr(0xe030, octet.toInt()) + word(0x933d)
+        }
         return mapOf(
+            "link" to link, "avr_link" to avrLink,
             "sync" to word(key), "x5" to word(key xor 128), "display" to text.toByteArray(),
             "master" to hash("GODOX-AR-V9.1.2:").copyOf(16),
             "delta" to (word(delta) + word(delta shr 16)),
@@ -85,24 +91,34 @@ internal object Pairing {
         val body = fw.payload.copyOf()
         val sites = plan.getJSONArray("sites")
         require(sites.length() in 1..32)
+        val crc = if (plan.has("crc")) plan.getJSONArray("crc") else null
+        val limit = crc?.getInt(0) ?: body.size
+        val prefix = crc?.getInt(1) ?: body.size
+        require(crc == null || (crc.length() == 2 && prefix in 1..limit && limit <= body.size - 4))
+        val panel = mutableListOf<Pair<Int, ByteArray>>()
         var end = 0
         repeat(sites.length()) {
             val site = sites.getJSONArray(it)
             val pos = site.getInt(0)
             val kind = site.getString(1)
-            val old = before.getValue(kind)
-            require(pos in end..body.size - old.size && old.indices.all { body[pos + it] == old[it] })
-            after.getValue(kind).copyInto(body, pos)
+            val old = requireNotNull(before[kind]) { "未知配对字段，请更新应用。" }
+            require(pos in end..limit - old.size && old.indices.all { body[pos + it] == old[it] })
             end = pos + old.size
+            val data = after.getValue(kind)
+            if (kind == "link" || kind == "avr_link") {
+                panel.add(pos to data)
+            } else {
+                require(end <= prefix)
+                data.copyInto(body, pos)
+            }
         }
-        plan.optJSONArray("crc")?.let {
-            val pos = it.getInt(0)
-            val n = it.getInt(1)
-            require(n in end..pos && pos <= body.size - 4)
-            fun crc(bytes: ByteArray) = CRC32().apply { update(bytes, 0, n) }.value.toInt()
+        // The panel CRC is captured before the control profile is installed.
+        if (crc != null) {
+            fun checksum(bytes: ByteArray) = CRC32().apply { update(bytes, 0, prefix) }.value.toInt()
             val buf = ByteBuffer.wrap(body).order(LITTLE_ENDIAN)
-            buf.putInt(pos, buf.getInt(pos) xor crc(fw.payload) xor crc(body))
+            buf.putInt(limit, buf.getInt(limit) xor checksum(fw.payload) xor checksum(body))
         }
+        for ((pos, data) in panel) data.copyInto(body, pos)
         val raw = when (fw.formatId) {
             "G1_FRI" -> fri(fw, body)
             "G2_DFU" -> fw.rawBytes.copyOf().also { out ->

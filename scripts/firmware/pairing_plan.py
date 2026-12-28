@@ -19,8 +19,22 @@ def plan(fw, other, original_size):
     # Offsets from the end of the section, FRI, segment and X1T panel footers.
     for distance in (4, 12, 70, 90):
         start = len(a) - distance
+        # X1R and XR store their complete link profile across the -90
+        # position. A typed field is never a footer checksum.
+        if any(pos < start + 4 and pos + len(old[name]) > start for pos, name in sites):
+            continue
         if a[start:start + 4] != b[start:start + 4]:
-            result["crc"] = [start, original_size]
+            if "crc" in result:
+                raise ValueError("Ambiguous pairing footer")
+            prefix = original_size
+            if fw.protocol == "G1" and distance == 12:
+                # On X1R the pre-panel application already includes the
+                # replay receiver. Its size is recorded by panel_fri.
+                from families import panel_fri
+                prefix = panel_fri._footer_end(a)
+                if not prefix or prefix < original_size or panel_fri._footer_end(b) != prefix:
+                    raise ValueError("Invalid G1 panel footer")
+            result["crc"] = [start, prefix]
     if pairing.rewrite(fw, result, pairing.PROBE).raw_bytes != other.raw_bytes:
         raise ValueError(f"{fw.filename}: unrecognized pairing layout")
     return result
