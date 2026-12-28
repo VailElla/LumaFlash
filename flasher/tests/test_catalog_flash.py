@@ -63,26 +63,39 @@ class TestCatalogFlash(unittest.TestCase):
             self.skipTest("缺少 X3 Pro N 登记底包")
         sys.path[:0] = [str(ROOT / "studio"), str(ROOT / "keypatch")]
         import guide
+        from sim.practice import Selections
 
-        sources = [source]
+        sources = [(source, meta["sha256"])]
         if cache := os.environ.get("LUMAFLASH_CACHE_DIR"):
             current = Path(cache) / "inputs" / guide._N_CURRENT
             if current.is_file():
-                sources.append(current)
+                sources.append((current, guide._N_CURRENT))
         with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, {
             "LUMAFLASH_CACHE_DIR": scratch, "GODOX_AR_SECRET": "",
-        }):
-            for path in sources:
+        }), patch.object(guide, "pack_path", return_value=Path(scratch) / "absent.zip"):
+            for path, expected in sources:
                 raw = path.read_bytes()
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
                 data = base64.b64encode(raw).decode("ascii")
                 for ttl in (False, True):
                     for panel in (False, True):
                         with self.subTest(size=len(raw), ttl=ttl, panel=panel):
-                            fw, _, _ = guide.prepare(dict(id="x3pron", mode="local", data=data,
-                                                          panel=panel, nativeTtl=ttl))
+                            fw, label, _ = guide.prepare(dict(id="x3pron", mode="local", data=data,
+                                                              panel=panel, nativeTtl=ttl))
                             self.assertEqual(len(fw.raw_bytes), len(raw))
                             self.assertEqual(fw.raw_bytes[guide._N_SHOE:] != raw[guide._N_SHOE:], ttl)
                             self.replay(0, "x3pron", meta, fw)
+                            # A new installation must recognize the exact file without a
+                            # local receipt, a matching filename or an embedded release.
+                            guide._receipt(guide.target("x3pron"), fw.sha256).unlink()
+                            selections = Selections()
+                            profile = guide.practice_profile(dict(
+                                id="x3pron", filename="saved.bin",
+                                data=base64.b64encode(fw.raw_bytes).decode("ascii"),
+                            ), selections)
+                            self.assertEqual(profile["label"], label)
+                            selected = selections.lookup(profile["imageToken"], "x3pron", "patched")
+                            self.assertEqual(selected.image, fw.raw_bytes)
                             wrong = bytearray(fw.raw_bytes)
                             wrong[0x401] ^= 1
                             with self.assertRaises(ValueError):

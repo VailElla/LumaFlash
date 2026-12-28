@@ -12,7 +12,7 @@ from pathlib import Path
 import antireplay
 import common
 
-from . import protocol, shooting
+from . import modeling, protocol, shooting
 from .panels import DISPLAY_LIMITS, ScreenUnavailable
 from .practice import Practice
 from .tier3_model import ProtocolModelNode
@@ -230,6 +230,16 @@ class Desk:
         # The direct endpoint's color check is role-dependent. Unlike the
         # catalog's modeling_cct, this does not describe the TX preview menu.
         out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()
+        ranges = {}
+        if out["directModelingCct"]:
+            ranges["direct"] = n._modeling_cct_range()
+        for preview in ("head", "light"):
+            if "preview_" + preview in out["actions"]:
+                ranges[preview] = (*modeling.color_limits(n), modeling.CCT_STEP)
+        out["modelingCctRanges"] = {
+            kind: {"min": low, "max": high, "step": step}
+            for kind, (low, high, step) in ranges.items()
+        }
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}

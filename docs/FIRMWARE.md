@@ -42,6 +42,19 @@ GODOX_DATA_DIR="$PWD/.local/inputs" python keypatch/keypatch.py list
 
 单机定制见[命令行说明](../keypatch/README.md)。单机命令按 `GODOX_DATA_DIR` 查找底包，附加基线默认在该目录的 `baselines/`，可用 `LUMAFLASH_BASELINES` 单独指定。全系构建只读取清单列出的输入，并把校验通过的字节复制到临时源码目录，不继承上述路径或个人配对设置。
 
+### X3 Pro N 桌面制作回归
+
+固件快照会用登记的 V1.14 底包核对普通版和联动版，分别验证保留原热靴和双芯片 TTL 两种选择。任一制作、模拟 G3 回读或无本机记录的导入失败，都会中止构建。
+
+两份 V1.14 底包的热靴内容不同。若同时持有较短的版本，可将它按完整 SHA-256 命名，放入指定的 `LUMAFLASH_CACHE_DIR/inputs/` 下，运行以下命令核对全部八种组合。
+
+```sh
+GODOX_DATA_DIR="$PWD/.local/inputs" LUMAFLASH_CACHE_DIR="$PWD/.local/cache" \
+  python -m unittest -v flasher.tests.test_catalog_flash.TestCatalogFlash.test_x3pron_shoe_and_panel_variants
+```
+
+改动固件导致输出摘要变化时，先用系列校验器检查各组合，核对原始长度、热靴范围和模拟写入内容，再更新 `studio/guide.py` 中对应的完整摘要。模拟回读无法验证实机热靴或无线联动。
+
 ## 完整工具链
 
 在独立环境安装 `python -m pip install -r requirements-firmware.txt`。以下是基线构建实际使用的工具。外部工具放到 `PATH` 或下表列出的本机目录即可。

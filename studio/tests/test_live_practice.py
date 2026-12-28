@@ -197,6 +197,53 @@ class Boundary(unittest.TestCase):
                                         params={"wireless_mode": "TX"}))["node"]
             self.assertTrue(turned["directModelingCct"])
 
+    def test_practice_color_ranges_match_editor_limits(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        def attach(model, node="rx1"):
+            return desk.exchange(dict(op="attach", node=node, config=config(model)))["node"]
+
+        def action(name, row, value, **fields):
+            field = "cct" if name == "led_control" else "value"
+            return desk.exchange(dict(op="action", node=row["node"], generation=row["generation"],
+                                      action=name, params={field: value, **fields}))
+
+        def limits(low, high, step):
+            return dict(min=low, max=high, step=step)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, node, expected, cases in (
+                ("ad300", "rx1", limits(3000, 6000, 500), ((2300, 3000), (5700, 5500), (5750, 6000), (6200, 6000))),
+                ("ad200proii_mask", "rx1", limits(2800, 6000, 100), ((2600, 2800), (5375, 5400), (8500, 6000))),
+                ("v100s", "tx1", limits(2800, 6000, 100), ((1800, 2800), (8000, 6000))),
+                ("x3pros", "tx1", limits(1800, 10000, 100), ((1800, 1800), (10000, 10000))),
+            ):
+                with self.subTest(model=model):
+                    row = attach(model, node)
+                    self.assertEqual(row["modelingCctRanges"], {"direct": expected})
+                    for requested, result in cases:
+                        response = action("led_control", row, requested)
+                        self.assertEqual(response["node"]["led_cct"], result, requested)
+
+            self.assertEqual(attach("ad100proii")["modelingCctRanges"], {})
+            row = attach("x2ts", "tx1")
+            self.assertEqual(row["modelingCctRanges"], {"head": limits(2800, 6500, 100)})
+            # Change a virtual build only; no firmware needs generating.
+            desk.sim._get_node("tx1").configure({"options": {"led_mgr": True}})
+            row = desk.describe("tx1")
+            self.assertEqual(row["modelingCctRanges"], {
+                "head": limits(2800, 6500, 100), "light": limits(2800, 6500, 100),
+            })
+            for entry in ("head", "light"):
+                for invalid in (1800, 2850, 6600):
+                    with self.assertRaisesRegex(SimError, "色温超出本页"):
+                        action("preview_" + entry, row, invalid, group="A", field="cct")
+                for valid in (2800, 2900, 6500):
+                    action("preview_" + entry, row, valid, group="A", field="cct")
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)
