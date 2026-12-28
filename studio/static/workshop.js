@@ -327,7 +327,7 @@
     const fields = [
       ["min_power", "最低功率", [["stock",M.stockLabel(list)], ...["256","512","1024","2048","4096","8192"].map(n => [n,"1/" + n])]],
       ["max_power", "最高功率", [["stock","原版（按机型）"],["1.1","1.1/1"],["1.3","1.3/1 · 高风险"]]],
-      ["tx_id","机位编号",["0","1","2","3"].map(n => [n,"TX " + n])],
+      ["tx_id","机位编号",["0","1","2","3"].map(n => [n,"机位 " + n])],
       ["anti_replay","抗重放",bool], ["usb_trigger","USB 引闪",bool], ["touch_ui","增强界面",bool],
       ["led_mgr","独立常亮灯管理",bool], ["native_ttl","线性测光",bool], ["preset","可选布光预设",bool]
     ];

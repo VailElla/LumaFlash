@@ -74,10 +74,10 @@ _RADIO_TO_WIRELESS: dict[str, str] = {
 _WIRELESS_TO_RADIO: dict[str, str] = {v: k for k, v in _RADIO_TO_WIRELESS.items()}
 WIRELESS_MODE_LABELS: dict[str, str] = {
     "ONCAM": "机顶正常",
-    "OPT_TX": "光控 TX",
-    "OPT_RX": "光控 RX",
-    "TX": "无线 TX",
-    "RX": "无线 RX",
+    "OPT_TX": "光控发射",
+    "OPT_RX": "光控接收",
+    "TX": "无线发射",
+    "RX": "无线接收",
 }
 
 

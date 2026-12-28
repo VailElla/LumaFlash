@@ -1322,15 +1322,15 @@ class SimApiFullTest(unittest.TestCase):
 
         # 5) 热靴闪光灯 C.Fn 屏蔽光控 (hide_optical) 模式循环与 TX/RX 标识验证
         self.assertFalse(v1_ign["hide_optical"])
-        seq_all = []
+        seq_all, labels = [], []
         for _ in range(5):
             st, cyc, _, _ = http_req(self.port, "/api/sim/nodes/v1c-rx-test/action", "POST", {"action": "cycle_sync_mode"})
             self.assertEqual(st, 200, cyc)
             seq_all.append(cyc["node"]["wireless_mode"])
             lbl = cyc["node"]["wireless_mode_label"]
-            self.assertNotIn("MASTER", lbl.upper())
-            self.assertNotIn("SLAVE", lbl.upper())
+            labels.append(lbl)
         self.assertEqual(seq_all, ["OPT_TX", "OPT_RX", "TX", "RX", "ONCAM"])
+        self.assertEqual(labels, ["光控发射", "光控接收", "无线发射", "无线接收", "机顶正常"])
 
         # 先切到 OPT_RX，再开启 C.Fn 屏蔽光控 -> 立即回落到 RX，之后循环只走 ONCAM -> TX -> RX
         st, _, _, _ = http_req(self.port, "/api/sim/nodes/v1c-rx-test/action", "POST", {"action": "set_radio_mode", "wireless_mode": "OPT_RX"})

@@ -464,6 +464,20 @@ _STUDIO = {
 
 
 class NativeDisplays(unittest.TestCase):
+    def assertMenuGlyphs(self, board, font, descriptor, text):
+        # Check the glyphs the native LVGL renderer actually resolves;
+        # text-only checks cannot catch tiny fallback or placeholder glyphs.
+        output = R + 0x10000
+        for character in text:
+            with self.subTest(character=character):
+                board.uc.mem_write(output, bytes(16))
+                self.assertEqual(board.call(descriptor, font, output, ord(character), 0), 1)
+                _, advance, w, h, _, _, flags = struct.unpack(
+                    "<IHHHhhB", board.uc.mem_read(output, 15)
+                )
+                self.assertEqual((advance, flags & 0x1F), (22, 4))
+                self.assertTrue(19 <= w <= 22 and 19 <= h <= 22, (w, h))
+
     def test_compact_ttl_rows(self):
         for device in _COMPACT:
             with self.subTest(device=device):
@@ -537,7 +551,9 @@ class NativeDisplays(unittest.TestCase):
                     row, title, value = struct.unpack("<III", b.uc.mem_read(0x2001FF50, 12))
                     previous = b.word(e.menu_sb + 0x44)
                     key = b.word(e.menu_sb + 0xC4)
-                    self.assertEqual((b.text(title), b.text(value)), ("TTL RX", auto))
+                    self.assertEqual((b.text(title), b.text(value)), ("TTL RX" if lang else "TTL 接收", auto))
+                    if lang == 0:
+                        self.assertMenuGlyphs(b, e.font_cn_va, e.lv_get_glyph_dsc_va, "接收增强抗重放")
                     self.assertLess(b.rect(previous)[3], b.rect(row)[1])
                     self.assertTrue(0 < b.rect(row)[1] < b.rect(row)[3] < 240)
                     scrolls = []
@@ -652,7 +668,10 @@ class NativeDisplays(unittest.TestCase):
             b.call(0x29084, b.word(R + 0x344))
             b.render()
             row, title, value = struct.unpack("<III", b.uc.mem_read(R + 0x1D5D0, 12))
-            self.assertEqual((b.text(title), b.text(value)), ("TTL RX", auto))
+            self.assertEqual((b.text(title), b.text(value)), ("TTL RX" if lang else "TTL 接收", auto))
+            if lang == 0:
+                m = load(device)
+                self.assertMenuGlyphs(b, m.FONT_MENU_23, m.FN_LV_GET_GLYPH_DSC, "接收增强抗重放")
             self.assertTrue(0 <= b.rect(row)[1] < b.rect(row)[3] < 240)
             for want, state in ((standard, 0xA5), (auto, 0)):
                 u = b.uc
