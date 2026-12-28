@@ -51,7 +51,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       const msg = $("originalEvidence").textContent;
       return requests.length===1 && requests[0].url==="/api/guide/identify-original" &&
         /^[a-f0-9]{64}$/.test(requests[0].body.sha256) && Object.keys(requests[0].body).length===1 &&
-        msg.includes("已有文件匹配") && msg.includes("设备型号和版本仍需另行核对") &&
+        msg.includes("匹配 LumaFlash 目录登记项") && msg.includes("设备型号和版本仍需另行核对") &&
         before[0]===state.target && before[1]===state.file && before[2]===state.connection;
     } finally { window.fetch = original; }
   })()`));

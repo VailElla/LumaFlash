@@ -153,25 +153,25 @@ async function identifyOriginal(file) {
     box.hidden = false;
   };
   if (file.size <= 0 || file.size > 16 * 1024 * 1024) {
-    report("请选择不超过 16 MB 的厂商原始固件文件。");
+    report("请选择不超过 16 MB 的固件文件。");
     return;
   }
   if (!globalThis.crypto?.subtle) {
     report("请在本机 LumaFlash 界面打开此功能。");
     return;
   }
-  report("正在只读核对已有文件…");
+  report("正在核对 LumaFlash 固件目录…");
   try {
     const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     const result = await request("/api/guide/identify-original", {sha256});
     if (!result.matches.length) {
-      report("未找到登记的原始文件。可查本机以前的升级记录，或请设备售后确认版本。");
+      report("该文件未匹配 LumaFlash 固件目录。可查本机以前的升级记录，或请设备售后确认版本。");
       return;
     }
     const boards = result.matches.map(row => [row.name, row.mount && row.mount + " 卡口", row.board,
       row.version, "(" + row.id + ")"].filter(Boolean).join(" · "));
-    const title = boards.length === 1 ? "已有文件匹配：" : "同一文件匹配多个目标：";
+    const title = boards.length === 1 ? "匹配 LumaFlash 目录登记项：" : "同一文件匹配多个 LumaFlash 目录登记项：";
     report(title + boards.join("；") + "。这只是文件线索，设备型号和版本仍需另行核对。");
   } catch (e) {
     report(e.message);

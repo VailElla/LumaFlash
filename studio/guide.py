@@ -107,7 +107,7 @@ def identify_original(body):
     """Return registry matches for a locally hashed file, not for any connected hardware."""
     digest = body.get("sha256")
     if body.keys() != {"sha256"} or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
-        raise ValueError("请选择有效的厂商原始固件文件。")
+        raise ValueError("请选择可核对的固件文件。")
     fields = ("id", "name", "mount", "board", "version")
     matches = [{key: row[key] for key in fields} for name, row in models().items()
                if devices.load(name).DEVICE["sha256"] == digest]
