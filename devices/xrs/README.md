@@ -10,13 +10,13 @@
 - **共用补丁引擎**：[`keypatch/families/trigger_cm0_m4.py`](../../keypatch/families/trigger_cm0_m4.py)（profile=`cm4_xr`）
 - **设备模块**：[`keypatch/devices/xrs.py`](../../keypatch/devices/xrs.py)
 
-## 2. 开关用法（100% 保留官方 CH 与 ID）
-- **切换方式**：菜单 STBY 设为 OFF 开启，设为 60 / 30 / 90 关闭（按 +/- 即时生效）
-- **开启状态（KEY ON）**：CC2500 同步字切换为私有 KEY，仅响应同密钥引闪器
-- **关闭状态（KEY OFF）**：恢复原版公式 50024/(ID+1)，正常兼容原版引闪器
-- **视觉指示**：菜单 STBY 项显示 OFF
-- **副作用**：自动休眠固定为原版 60 分钟档
-- **断电记忆**：是（随原版参数区自动保存并断电记忆）
+## 2. 无线模式
+
+进入第七项 KEY，按 SET 选择 OFF、ON（KEY）或 AR。关闭抗重放的构建只提供前两档。原有 STBY 继续控制自动休眠。所选档位随设置记录保存，开机时按当前固件支持的范围校验。
+
+同频道、同无线 ID 的主控开启模式联动后，接收器默认跟随。屏幕只显示本机的有效档。后接的灯具不单独计作无线节点。
+
+以下补丁清单是早期 STBY 版的记录。当前实现见 `keypatch/families/trigger_cm0_m4.py` 和 `mode_relay.py`。
 
 ## 3. 补丁清单
 | 地址 | 长度 | 说明 |

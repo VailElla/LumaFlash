@@ -36,10 +36,15 @@ def build(name, secure):
     return m._PANEL.split(_image(name, anti_replay=secure, led_flash_mode=False))
 
 
-@lru_cache(maxsize=3)
-def packets(goal):
+@lru_cache(maxsize=6)
+def packets(goal, *, again=False):
     d = Remote("x2tc")
     d.edit(d.last)
+    if again:
+        d.advance(38)
+        d.frames_air.clear()
+        d.edit(d.last)
+        d.edit(d.last)
     if goal:
         d.key_edit(goal)
     d.advance(38)
@@ -188,9 +193,9 @@ class Head(_Panel):
             assert self.packet is None
         return self.get(POWER.get(d, 0x1816))
 
-    def send(self, goal):
+    def send(self, goal, *, again=False):
         b = self.b
-        for mode, wr, packet in packets(goal):
+        for mode, wr, packet in packets(goal, again=again):
             if mode != self.get(b.mode):
                 continue
             assert (self.regs[4], self.regs[5]) == (wr[4], wr[5])
@@ -251,7 +256,7 @@ class Strobes(unittest.TestCase):
                 # No radio-triggered erase, even after exhausting the
                 # temporary entries before the next power-off save.
                 d.uc.mem_write(base+260, bytes([0xab])*1788)
-                d.send(2)
+                d.send(2, again=True)
                 d.idle()
                 self.assertEqual(d.get(d.b.mode), 1)
                 self.assertEqual(d.writes, [base+256])

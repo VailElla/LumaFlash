@@ -8,11 +8,11 @@ import struct
 import antireplay
 import mode_link
 
+from .mode_thumb import STUBS, bind
 from . import mode_eeprom_code, mode_snapshot_code, mode_strobe_code
 
 F, R, BASE = 0x08000000, 0x20000000, 0x08003000
 EXTRA = 960
-STUBS = 96
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,6 @@ SNAPSHOT = {
 
 def build(name, head, image, start, code, ops, mask, key):
     from .cm0_speedlite import _dec_bl, _t_bl
-    from .trigger_cm0_m4 import _Thumb1Asm
     from speedlite_cm0_native_ttl import _dec_ldr_pc
 
     b = BOARDS[name]
@@ -102,41 +101,9 @@ def build(name, head, image, start, code, ops, mask, key):
         state, R+b.channel, R+b.ident, R+b.role, R+b.mode, R+b.busy, clock,
         F+b.sync+1, 2 if mask & 1 else 1,
     )
-    a = _Thumb1Asm(site)
-    a.label("boot")
-    a.ldr_lit(0, state)
-    for reg in range(1, 4):
-        a.movs(reg, 0)
-    for _ in range(5):
-        a.emit16(0xC00E)  # stmia r0!,{r1,r2,r3}
-    a.str_imm(1, 0)
-    a.ldr_lit(0, previous)
-    a.emit16(0x4700)
-    a.label("dispatch")
-    a.cmp_imm(0, 0x50)
-    a.bne("old")
-    a.cmp_imm(1, mode_link.FIRST)
-    a.blo("old")
-    a.cmp_imm(1, mode_link.FIRST+mode_link.LENGTH)
-    a.bhs("old")
-    a.ldr_lit(3, table)
-    a.b(engine + module.OFFSETS["receive"])
-    a.label("old")
-    a.ldr_lit(3, F+b.property+1)
-    a.emit16(0x4718)
-    a.label("idle")
-    a.push(0x110)
-    a.bl(poll)
-    a.mov(4, 0)
-    a.ldr_lit(0, table)
-    a.bl(engine + module.OFFSETS["service"])
-    a.mov(0, 4)
-    a.pop(0x110)
-    stubs, labels = a.finish()
-    if len(stubs) > STUBS:
-        raise ValueError("Studio mode entry overflow")
+    stubs, labels = bind(site, module, state, table, previous, F+b.property, poll)
     ops[boot] = struct.pack("<I", labels["boot"] | 1)
     ops[entry] = _t_bl(entry, labels["dispatch"])
     ops[task] = _t_bl(task, labels["idle"])
-    section = stubs.ljust(STUBS, b"\xff") + module.CODE + block
+    section = stubs + module.CODE + block
     return code + section.ljust(table-site, b"\xff") + params + tail, ops

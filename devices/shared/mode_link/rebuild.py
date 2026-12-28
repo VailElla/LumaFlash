@@ -14,6 +14,7 @@ TARGETS = {
     "strobe": ("mode_strobe", "cortex-m0", "service"),
     "strobe-snapshot": ("mode_snapshot", "cortex-m0", "service"),
     "strobe-eeprom": ("mode_eeprom", "cortex-m0", "service"),
+    "relay": ("mode_relay", "cortex-m0", "service"),
     "sender": ("mode_sender", "cortex-m4", "service"),
     "radio": ("mode_radio", "cortex-m4", "service"),
     "receiver": ("mode_receiver", "cortex-m0", "apply"),

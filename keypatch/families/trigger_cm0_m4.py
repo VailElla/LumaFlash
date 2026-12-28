@@ -20,18 +20,16 @@
 
 3. ``cm0_x1r``（3 台，Cortex-M0 基址 0x08003000，STM32L0/L1 带字节寻址 Data EEPROM）：
    X1R-C / X1R-N / X1R-S（G3 固件，仅 TEST/GR/CH 三键、无 C.Fn 菜单）。
-   * 开关：复用出厂隐藏的「按住 CH 键开机（原全屏段码测试）」分支，切换 STM32 Data EEPROM
-     空闲字节 ``0x08080006``（``1``=KEY ON，``0``=KEY OFF），直接内存映射可读（零 RAM 占用、零开机 hook）。
-     切换为 ON 时触发 1 秒全屏段码亮灯提示，切换为 OFF 时跳过段码测试直接进入正常界面，并立即刷新同步字。
+   * 本地按住 CH 开机切换 ``EEPROM[6]`` 中的 OFF、KEY 和可选 AR。
+     无线联动在空闲时单独读回这个字节，不触发开机段码测试。
    * 恢复出厂：按住 TEST 键开机（``reset_fn``）同步清零 ``EEPROM[6] = 0``，确保复位后回到原版模式。
 
 4. ``cm4_xr``（2 台，Cortex-M4 基址 0x08005000，原版即为 G3 V2.0 容器）：
    XR / XRS 无线接收器。
-   * 开关：菜单第 3 项 ``STBY`` / Auto-Sleep（``menu[2]``，原版 ``0=60 / 1=30 / 2=90 / 3=OFF``）：
-     设为 ``OFF(3)`` 开启密钥，设为 ``60/30/90`` 恢复原版；原休眠定时器读者改常数 0（锁定 60 分钟，零副作用）。
+   * 第 7 项 KEY 独立保存 OFF、ON 和可选 AR，原 STBY 不变。开机按实际编入的档位校验。
    * 同步字函数：仅替换 ``sync_fn+2`` 处的 10 B 计算指令为 ``bl calc_sync_stub``，``WriteReg(4/5)+delay(20)+SCAL`` 100% 原样保留。
    * 即时生效：菜单 ``-`` 与 ``+`` 按键写 ``menu[item]`` 处挂钩至未使用中断陷阱槽 ``0x08005064``（64 B），按完立即更新同步字。
-   * 容器：通过 ``keypatch/container.py`` 原样拆包、原位修补、重算 MD5 封回等长 G3 V2.0 容器。
+   * 增加接收逻辑后由 ``keypatch/container.py`` 重建 G3 V2.0 容器并校验载荷。
 
 注：顶层仅依赖标准库与 ``common`` / ``container``；``unicorn`` 仅在 ``verify()`` 内延迟导入并在缺失时优雅降级。
 """
@@ -54,7 +52,7 @@ import common      # noqa: E402
 import container   # noqa: E402
 import ext_8192    # noqa: E402
 import trigger_native_ttl  # noqa: E402
-from families import legacy_direct, manual_cm0, mode_button  # noqa: E402
+from families import legacy_direct, manual_cm0, mode_button, mode_relay  # noqa: E402
 import trigger_usb_hid     # noqa: E402
 
 ORD_NUMERATOR = 50024  # 0xC368，原版同步字公式分子
@@ -617,7 +615,9 @@ def make_device_dict(spec: TriggerSpec) -> dict:
         "notes": notes,
         "usage": usage,
     }
-    if spec.x2t_enabled:
+    if spec.device_id in mode_relay.BOARDS:
+        d["out_size"] = spec.image_size + mode_relay.EXTRA
+    elif spec.x2t_enabled:
         from . import x2t_panel
         d["out_size"] = x2t_panel.size(spec)
     elif spec.xpro_kind == "xpro2":
@@ -4835,6 +4835,8 @@ def _compute_patches(
 
     if spec.x2t_enabled or spec.xpro_kind == "xpro2":
         mode_button.install(spec, patches, key, anti_replay, tx_id)
+    elif spec.device_id in mode_relay.BOARDS:
+        mode_relay.install(spec, patches, key, anti_replay)
 
     if spec.x2t_enabled:
         patches.extend(_build_x2t_patches(spec, key, anti_replay, tx_id, options=options))
@@ -5381,7 +5383,9 @@ def apply(
     else:
         payload = bytearray(data)
 
-    if spec.x2t_enabled:
+    if spec.device_id in mode_relay.BOARDS:
+        payload.extend(b"\xff" * mode_relay.EXTRA)
+    elif spec.x2t_enabled:
         from .mode_button import END as LIMIT
         if spec.base + len(payload) > LIMIT:
             raise ValueError("X2T input exceeds declared application boundary")
