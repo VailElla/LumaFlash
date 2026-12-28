@@ -1,5 +1,6 @@
 """Replay ordinary shutter and local TCM cleanup at the native iT reset exit."""
 
+from itertools import product
 import struct
 import unittest
 
@@ -20,8 +21,11 @@ class ITFactoryReset(unittest.TestCase):
         for did, address in STATE.items():
             mod = load(did)
             ext = mod.SPEC.ext
-            variants = ({"tx_gr_scroll": gr, "led_mgr": led}
-                        for gr in (False, True) for led in (False, True)) if did in FIXED else ({},)
+            variants = (
+                (dict(tx_gr_scroll=gr, led_mgr=led, native_ttl=ttl)
+                 for gr, led, ttl in product((False, True), repeat=3))
+                if did in FIXED else ({},)
+            )
             for options in variants:
                 with self.subTest(device=did, options=options):
                     image = mod.apply(_original(did), 0x5261, options=options or None)[0]
