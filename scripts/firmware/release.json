@@ -67,8 +67,8 @@
       "family": "AD200 Pro II",
       "format": "G3_RAW_BIN",
       "input_sha256": "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b",
-      "plan": "511e6eaf8ad70feb04070377fc1953598e8fb48c0dddf0a5a8259ced74cd7493",
-      "sha256": "dad083178b0dee79199c0f9d53a6666430f81e5c1a2235bbd50707e822ff5138",
+      "plan": "81a44618bef5dfe7c69aef7dc8498dc8daa04750992163d53f70cf240358324b",
+      "sha256": "282a91bed36b91fe612e6ec72dc856b4d71e9866803effb9a80aa2b17d828bbf",
       "size": 387248
     },
     "ad300": {
@@ -87,8 +87,8 @@
       "family": "AD300Pro II",
       "format": "G3_RAW_BIN",
       "input_sha256": "04ce6640f12da299bb205165900fa09228f5352e26184bef778b267fa5a718b3",
-      "plan": "d36b72b92239e1d2eaf76405f933e854114a29e6fd4e360dee14f484e2d6ced8",
-      "sha256": "70782712b1f5efedc1f692d2e8040302a7b481ee8f33a0693fb2172033e90d6b",
+      "plan": "dd1ca79f79566b2f2fe1055b8278af69b5682330421d9c2fa0653c50392304a7",
+      "sha256": "bd2c49c0ff8f7c5bff6f7bf26aea6dbf54ce8d6d387a840209cfd30e816bbb53",
       "size": 423504
     },
     "ad360iic": {
@@ -127,8 +127,8 @@
       "family": "AD400Pro II",
       "format": "G3_RAW_BIN",
       "input_sha256": "627081f7e06caa2a66120f9f0628823779b3197beb33c6118ca295f22f129112",
-      "plan": "b0d06a554eb54639c5dc909a4c9339ccb04130e4522b0a3977297016c5c88011",
-      "sha256": "7a7a0a9f8f2c63a0129b8017d8c9f412816edae476d6b9cecfe9c7a37c226539",
+      "plan": "12f7fc3a771865d299c1a464e1c4edcb151485d23fcf43f48ee9f496e265ddd3",
+      "sha256": "ea49122be3a3370be39009a40aadd17214de910f440ab869a9406f087055a358",
       "size": 422012
     },
     "ad600": {
@@ -187,8 +187,8 @@
       "family": "AD600Pro II",
       "format": "G3_RAW_BIN",
       "input_sha256": "388518e9d8ef666dde5d36d8a70aa2038ee50ba535705c0390284a6fd3868c0e",
-      "plan": "d8a559e5180b40002f8e59888c1f66675ffba007e481424249289236657febd7",
-      "sha256": "f6211a4b494777206a7943b6a291c3d3efce90ec8ad5d0069093056422d0dc28",
+      "plan": "25a009571aa2b515b22cd7dde5805bbdaedc2ac3d209412c5b9ff6317e930286",
+      "sha256": "5548d25b8005f106cd860350c591f187a64288e8a9d2746e2dcdfe32e752ed06",
       "size": 416116
     },
     "it30proc": {
