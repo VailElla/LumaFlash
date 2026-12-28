@@ -187,7 +187,7 @@ def contact(d, rx):
         )
 
 
-def digital(d):
+def digital(d, *, all_shoot=False):
     for ar, linear, hss, inject in product(
         (False, True), range(2), range(2), (0, 1, 2)
     ):
@@ -198,8 +198,11 @@ def digital(d):
         pin = a.pin
         mem[pin + 1] = 14
         mem[0x649] = 15
+        if all_shoot:
+            mem[a.shoot] = 1
         for cycle in range(2):
-            mem[a.mode : a.mode + 5] = bytes([0, 1, 6, 1, 1])
+            q.frames.clear()
+            mem[a.mode : a.mode + 5] = bytes([0, 6, 6, 6, 6] if all_shoot else [0, 1, 6, 1, 1])
             mem[pin] = 1 << a.bit
             mem[a.sync] = 10
             if d == "x1tc":
@@ -217,6 +220,7 @@ def digital(d):
                 mem[0x21A9] = hss
                 q.run(0x838E)
                 entry = 0x85C6 if hss else 0x842A
+            settings = q.frames.copy() if all_shoot else []
             q.frames.clear()
 
             other = mem[0x649]
@@ -266,6 +270,7 @@ def digital(d):
                 high=hss,
                 inject=inject,
                 cycle=cycle,
+                settings=settings,
                 frames=frames,
                 main=[p.hex() for p in commands],
             )

@@ -244,7 +244,7 @@ def trigger_regions(did):
     entries, digest, raw, menu = TRIGGER_MODULES[did]
     setter, shoot = CHOICES[did]
     manual = s.start if not shoot else SMALL_CONTACT
-    names = {"shot_receive", "shot_edge", "shot_select"}
+    names = {"shot_receive", "shot_edge", "shot_select", "shot_refresh"}
     if shoot:
         names.add("shot_shoot")
     def valid(addr):

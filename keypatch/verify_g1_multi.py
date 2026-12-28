@@ -1,11 +1,12 @@
 """G1 PORTC and G3 EXTI with the native Multi mode and timer commands."""
 
 import unittest
+from itertools import product
 
 from families import shoot_avr
 from verify_avr_sync import NAMES, Digital
 from verify_g3_shoe import D, R, Shoe
-from verify_multi import Pair, check_pair
+from verify_multi import Pair, Train, check_pair, replay
 from verify_panel_ui import _image
 
 # Independent version-specific addresses read by the camera serializer,
@@ -26,7 +27,10 @@ LEVEL = {
 }
 
 
-def g1(t, g, phase=0):
+G1_C = tuple(d for d in LEVEL if d.endswith("c"))
+
+
+def g1(t, g, phase=0, *, bank=2):
     d = t.d
     t.setup("M", "OFF", 0, 0)
     n, hz, p = (3, 9, 60) if g else (5, 7, 40)
@@ -38,8 +42,8 @@ def g1(t, g, phase=0):
     v = p * (8 if t.p["is_8ev"] else 6) // 10
     if not t.off:
         r[t.e["gr_ram"] + 1] = 0
-        r[level - 14] = 2
-        r[level : level + 3] = bytes([255 if g else v, v if g else 255, 255])
+        r[level - 14] = bank
+        r[level : level + 3] = bytes(v if row == g else 255 for row in range(3))
         site = t.entries[3]
     else:
         r[level] = v
@@ -120,7 +124,7 @@ class Multi(unittest.TestCase):
                     check(row)
 
     def test_c_bank_selectors(self):
-        for d in ("ad360iic", "tt685c", "v860iic"):
+        for d in G1_C:
             c = Digital(d)
             for bank in (0, 1, 2):
                 g1(c, 0)
@@ -137,6 +141,31 @@ class Multi(unittest.TestCase):
                 self.assertEqual(
                     [p[1] for p in frames if p[2] == 180], ([80], [10, 11], [80])[bank]
                 )
+
+    def test_c_final_selection_on_each_receiver_group(self):
+        from verify_settings import node
+
+        rx = _image("ad200proii_mask")
+        for d, bank, enabled in product(G1_C, range(3), range(3)):
+            settings, frames, _, edge = g1(Digital(d), enabled, bank=bank)
+            # 0 sends the A level to all. 1 closes A and B separately.
+            # 2 supplies individual A/B/C levels and closes by broadcast.
+            for index, group in enumerate("ABCDEF0123456789"):
+                with self.subTest(device=d, bank=bank, enabled=enabled, group=group):
+                    active = enabled == 0 if bank == 0 else index == enabled <= bank
+                    expected = (3 if enabled else 5) if active else 0
+                    lamp = Train(rx, group=int(group, 16))
+                    lamp.feed(*settings, *frames)
+                    lamp.calculate()
+                    lamp.feed(*edge)
+                    result = lamp.result()
+                    self.assertEqual(len(result["widths"]), expected)
+                    model = node("ad200proii_mask", group=group, mode="M")
+                    pulses, report = replay(model, settings + frames + edge, "one")
+                    self.assertEqual(pulses, expected)
+                    if expected:
+                        self.assertEqual(result["level"], 60 if enabled else 40)
+                        self.assertEqual(report["level"], result["level"])
 
 
 if __name__ == "__main__":

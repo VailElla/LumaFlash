@@ -391,6 +391,10 @@ def install(spec, head, patches, options, rom, checking=False):
         program = bool(opts.get("led_mgr"))
         pages.install(spec, did, mask, last+1, program, loc, values, key_flag, expect, data,
                       patches, t_bl, checking, usb=bool(opts.get("usb_trigger")))
+        if did == "xproc":
+            from .shoot_trigger import canon_xpro
+
+            canon_xpro(patches, settings, tx, bool(opts.get("usb_trigger")))
         last += 17 if program else 9
     for addr, sig, entry in hooks + list(sigs) + [(tx + 2, "044ba924", "observe")]:
         expect(addr, bytes.fromhex(sig), t_bl(addr, loc[entry]), "XPro " + entry)

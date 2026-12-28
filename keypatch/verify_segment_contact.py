@@ -40,9 +40,13 @@ class Segment:
         # Simulate a stale digital flag surviving a switch to PC6.
         q.set(R + ready, 1)
         self.commands = []
+        self.capture_short = False
 
         def send(u, *_):
-            self.commands.append(bytes(u.mem_read(q.buffer, 2)))
+            command = bytes(u.mem_read(q.buffer, 2))
+            self.commands.append(command)
+            if self.capture_short:
+                q.frames.append(tuple(command))
             q.skip(u)
 
         q.hook(F + d5, send)
@@ -56,6 +60,15 @@ class Segment:
             q.hook(F + timer, q.skip)
         q.call(poll, end=tail)
         assert not self.commands
+
+    def settings(self, *, include_short=False):
+        # O interleaves a D5 40 wake-up with the ALL properties. Preserve
+        # its actual position when replaying a complete radio trace.
+        self.q.frames.clear()
+        self.capture_short = include_short
+        self.q.call(F + (0xB2B0 if self.q.d == "x1tf" else 0xB058))
+        self.capture_short = False
+        return self.q.frames.copy()
 
     def edge(self, bit=6):
         self.q.set(0x40010414, 1 << bit)
@@ -112,7 +125,7 @@ def thumb_cases(d, image):
         )
 
 
-def digital(d, *, ttl_row=2):
+def digital(d, *, ttl_row=2, include_settings=False):
     for build, bank, hs, linear in product((7, 15), range(3), range(2), range(2)):
         unit = Segment(d, build, bank, 30, linear, 0)
         q, u = unit.q, unit.u
@@ -128,8 +141,9 @@ def digital(d, *, ttl_row=2):
             end=ICER,
         )
         for cycle in range(2):
-            writes.clear()
             q.set(q.field("shot"), 10 + 16 * hs)
+            settings = unit.settings(include_short=True) if include_settings else []
+            writes.clear()
             u.mem_write(ICER, b"\x80\0\0\0")
             pc = unit.shot[hs]
             q.frames.clear()
@@ -158,6 +172,7 @@ def digital(d, *, ttl_row=2):
                 high=hs,
                 linear=linear,
                 cycle=cycle,
+                settings=settings,
                 frames=q.frames,
                 main=[p.hex() for p in commands],
             )
@@ -195,8 +210,7 @@ class Contacts(unittest.TestCase):
                     q.set(q.field("modes") + 2, 0)
                     q.uc.mem_write(R + PROFILES[d][-2], b"\x2a" * 6)
                     q.uc.mem_write(q.field("shoot"), bytes([enable, app]))
-                    q.frames.clear()
-                    q.call(F + (0xB058 if d == "x1to" else 0xB2B0))
+                    m.settings()
                     if d == "x1to":
                         self.assertEqual(
                             m.commands, [b"\xd5\x40"] if enable and not app else []

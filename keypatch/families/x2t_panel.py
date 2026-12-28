@@ -248,7 +248,10 @@ def install(spec, preset, patches, build, floor, lights=False):
     pa5 = {"x2tc": (0xA32C,0xA360,0xA33E), "x2tc_v1": (0x804C,0x807C,0x805E),
            "x2tc_z01": (0x8446,0x845C,0x8420)}
     if did in pa5:
+        from .shoot_trigger import canon_ttl
+
         dispatch(a, patches, did + " PA5", ENTRIES["panel_aux"], *pa5[did])
+        canon_ttl(a, patches, did, spec.id_addr - 6 + 9, spec.x2t_a9_fn)
     bracket(a, patches, spec.device_id,state(spec)+1)
     _lamp_changes(a, patches, spec, offset[100])
     if did == "x2tn_z01":

@@ -2238,7 +2238,7 @@ class BaseSimNode:
                     self.rx_echo = None
                 self.rx_multi.feed(pkey, pval, owner=shooting._owner(frame), broadcast=grp=="ALL",
                                    ad200=self.device_id=="ad200proii_mask", now_ms=frame.get("now_ms"))
-                shooting.rx_prepare(self, frame)
+                keep_ttl = shooting.rx_prepare(self, frame)
                 if pkey == protocol.PROP_PREPARED and pval == 1:
                     effect, reason = shooting.rx_release(self, frame, detail)
                 elif pkey in (protocol.PROP_MULTI_POWER, protocol.PROP_MULTI_COUNT, protocol.PROP_MULTI_HZ):
@@ -2267,7 +2267,7 @@ class BaseSimNode:
                         # X3 sends B1 TTL, BC FF, then the addressed
                         # measurement. FF disables only the M fallback.
                         self.rx_manual_pending = None
-                        if not (self.mode == "TTL" and self.rx_window.open):
+                        if not (self.mode == "TTL" and keep_ttl):
                             self.mode = "OFF"
                             self.rx_echo = None
                         effect, reason = "power_sync", "手动功率关闭"

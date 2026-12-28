@@ -545,6 +545,76 @@ class Shooting(unittest.TestCase):
             send("a90abc30")
             self.assertEqual(send("d519"), "flash")
 
+    def test_early_ttl_requires_same_controller_and_group(self):
+        from studio.sim import protocol
+
+        for event in ("valid", "header", "profile", "owner", "station", "late", "cancel", "group"):
+            with self.subTest(event=event):
+                lamp = node("ad200proii_mask", mode="M", group="A")
+
+                def send(raw, now=0xFFFFFFF0, owner="one", station=0):
+                    frame = dict(payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label=owner,
+                                 ar_tx_id=station, now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw))
+                    return lamp.on_rf_receive(frame)["effect"]
+
+                if event != "header":
+                    send("a950b408")
+                if event != "profile":
+                    send("a950c003")
+                send("a90bb100" if event == "group" else "a90ab100")
+                if event == "cancel":
+                    send("a950b400")
+                send("a90abcff", 234 if event == "late" else 233,
+                     "two" if event == "owner" else "one", int(event == "station"))
+                self.assertEqual(lamp.mode, "TTL" if event == "valid" else "OFF")
+                # No valid main preparation yet, even with an orphan B4.
+                send("a950b402", 233)
+                self.assertEqual(send("d519", 233), "none")
+                for raw in ("a950b300", "a90ae598", "a950b402"):
+                    send(raw, 234)
+                self.assertEqual(send("d519", 234), "flash" if event == "valid" else "none")
+                self.assertEqual(send("d519", 234), "none")
+                # An unrelated controller's real OFF must not be swallowed
+                # inside this controller's open TTL bracket.
+                send("a950b300", 250)
+                send("a90ab100", 250)
+                send("a90abcff", 250, owner="other")
+                self.assertEqual(lamp.mode, "OFF")
+
+    def test_early_setup_cannot_reuse_a_dropped_main_or_swallow_a_later_off(self):
+        from studio.sim import protocol
+
+        for event in ("header", "mode", "early", "late off", "other mode", "other ttl", "repeat"):
+            with self.subTest(event=event):
+                lamp = node("ad200proii_mask", mode="TTL", group="A")
+
+                def send(raw, owner="one", now=10):
+                    return lamp.on_rf_receive(dict(
+                        payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label=owner,
+                        now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw)))["effect"]
+
+                send("a950b300")
+                send("a90ae598")
+                if event in ("other mode", "other ttl", "repeat"):
+                    send("a950b402")
+                    if event == "repeat":
+                        self.assertEqual(send("d519"), "flash")
+                    send("a90ab101" if event == "other mode" else "a90ab100", owner="two")
+                else:
+                    send("a950b408")
+                    if event != "header":
+                        send("a950c003")
+                        send("a90ab100")
+                    if event in ("early", "late off"):
+                        send("a90abcff")
+                    if event == "late off":
+                        send("a90abcff", now=510)
+                        self.assertEqual(lamp.mode, "OFF")
+                        send("a950b300", now=511)
+                        send("a90ae598", now=511)
+                    send("a950b402", now=511 if event == "late off" else 11)
+                self.assertEqual(send("d519", now=512 if event == "late off" else 12), "none")
+
     def test_n_preamble(self):
         from exposure import MeasurementWindow
 
@@ -584,6 +654,34 @@ class Shooting(unittest.TestCase):
                     now_ms=300 if omit == "late" and k in ("begin", "arm") else 1,
                 )
             self.assertEqual(w.take(owner="A"), (0xE5, 132) if omit == "none" else None)
+
+    def test_early_refresh_needs_main_only_for_ttl(self):
+        from studio.sim import protocol, shooting
+
+        lamp = node("ad200proii_mask", mode="TTL", group="A")
+
+        def send(raw, now=10):
+            return lamp.on_rf_receive(dict(
+                payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label="one",
+                now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw)))["effect"]
+
+        early = ["a950b408", "a950c003", "a90ab100", "a90abcff"]
+        tail = ["a90ae598", "a950b402"]
+        self.assertIsNone(shooting.receive(lamp, early + tail))
+        self.assertEqual(shooting.receive(lamp, early + ["a950b300"] + tail), (0xE5, 152))
+        for raw in early + tail:
+            send(raw)
+        self.assertEqual(send("d519"), "none")
+        # The same controller can switch to an older M packet sequence
+        # without B3. An abandoned TTL draft cannot veto that release.
+        for raw in ("a90ab101", "a90abc28", "a950b402"):
+            send(raw, 510)
+        self.assertEqual(send("d519", 510), "flash")
+        for raw in ("a950b300", "a90ab100", "a90abcff"):
+            send(raw, 511)
+        self.assertEqual(lamp.mode, "TTL")
+        send("a90abcff", 512)
+        self.assertEqual(lamp.mode, "OFF")
 
     def test_app_rotation(self):
         for d in sorted(catalog.TX):
