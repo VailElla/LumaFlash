@@ -50,7 +50,7 @@ def verify_bundle(path, tree, files):
                 raise ValueError(f"Archive differs from tree: {name}")
 
 
-def verify_catalog(doc, tree, files):
+def verify_catalog(doc, tree, files, *, published=None):
     build.configure(full.ROOT)
     sys.path.insert(0, str(full.ROOT / "studio"))
     import guide
@@ -59,7 +59,10 @@ def verify_catalog(doc, tree, files):
     paths = full.menu_paths(models)
     targets = archive.table(doc)
     forbidden = set(build.expected().values())
-    if (targets.keys() != devices.keys() or targets.keys() != models.keys()
+    # Publication always needs the whole registry. For an already published
+    # library, its source record pins the board set and its tag pins the README.
+    required, readme = (devices.keys(), None) if published is None else published
+    if (targets.keys() != required or not required <= devices.keys() or models.keys() != devices.keys()
             or {k for k, r in targets.items() if "linked" in r} != set(full.compat.patch.PANEL_MOUNTS)
             or forbidden.intersection(files.values())):
         raise ValueError("Unexpected device set, linked edition or original input")
@@ -104,7 +107,10 @@ def verify_catalog(doc, tree, files):
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
-    if len(seen) != 130 or files.keys() != expected or (tree / "README.md").read_bytes() != full.readme(doc):
+    if published is None:
+        readme = full.readme(doc)
+    if (len(seen) != len(required) + len(full.compat.patch.PANEL_MOUNTS)
+            or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 
 
