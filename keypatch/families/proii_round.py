@@ -361,6 +361,11 @@ def fast(a, spec, state, symbols):
     a.bl(board.read1)
     a.pop([0], lr=True)
     a.uxtb(0, 0)
+    # RF1's next full frame would begin with CH rather than A9.
+    # A lost channel prefix can hide the camera scale just as well.
+    a.cmp_i(0, 0xD5)
+    a.raw(bytes.fromhex("18bf"))  # IT NE
+    a.movs(0, 0xA9)
     a.b16("received")
 
     # RF2's generic CS wait can block for milliseconds. Poll PD4 at

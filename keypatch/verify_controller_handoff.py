@@ -143,24 +143,23 @@ class Handoff(unittest.TestCase):
 
     def test_studio_proii_mixed_groups_on_both_radios(self):
         from families.proii_direct import MANUAL_LEVEL
-        from verify_studio_round import Lamp, models
+        from verify_studio_round import RadioLamp, models
 
         # Retain both CPUs across changes of camera, protocol, sync and
         # group table. The true first D5 can precede redundant metadata.
         shots = [(*row, meter_b) for meter_b in (False, True) for row in traces(meter_b=meter_b)]
         for device, image, radio, rev in models():
             for standard in (False, True):
-                lamps = [Lamp(device, image, radio, rev, standard, address) for address in (10, 11)]
+                lamps = [RadioLamp(device, image, radio, rev, standard, address) for address in (10, 11)]
                 for did, slot, linear, high, frames, meter_b in shots:
                     edge = first_edge(frames)
                     bank = frames[:edge]
                     for address, lamp in enumerate(lamps, 10):
                         context = (device, radio, rev, standard, did, slot, linear, high, address, meter_b)
                         lamp.advance(100)
-                        lamp.feed(*(p for p in bank if p[0] == 0xA9))
-                        # O transmits D5 19 even when the receiver has
-                        # preloaded a one-byte FIFO. Check its first byte.
-                        out = lamp.release(fast=lamp.preloaded, byte=frames[edge][0])
+                        for packet in bank:
+                            self.assertFalse(lamp.receive(packet), context)
+                        out = lamp.receive(frames[edge])
                         command = 26 if high else 10
                         if address == 10 + meter_b:
                             value = choose_measurement(bank, address=address, standard_only=standard)
@@ -176,8 +175,31 @@ class Handoff(unittest.TestCase):
                                          if p[:3] == bytes((0xA9, address, 0xBC)))
                             self.assertEqual(h._byte(lamp.u, 0x20000000 + MANUAL_LEVEL[device]), level, context)
                             self.assertEqual([pulse[0] for pulse in out], [] if level == 255 else [command], context)
-                        self.assertFalse(lamp.release(), context)
-                        lamp.feed(*(p for p in frames[edge:] if p[0] == 0xA9))
+                        self.assertEqual(lamp.command, 0, context)
+                        for packet in frames[edge + 1:]:
+                            self.assertFalse(lamp.receive(packet), context)
+                        self.assertFalse(lamp.receive(b"\xd5\x19"), context)
+
+    def test_ad200_channel_prefixed_radio(self):
+        from verify_release import RadioOne
+
+        for standard in (False, True):
+            lamps = tuple(RadioOne(self.image, group=address) for address in (10, 11))
+            for lamp in lamps:
+                lamp.u.mem_write(0x20000924, (0x2000E300).to_bytes(4, "little"))
+                if standard:
+                    h._put(lamp.u, h.ad.RAM_NTTL_STATE + 5, proii_rx.STANDARD)
+            for meter_b in (False, True):
+                for did, slot, linear, high, frames in traces(meter_b=meter_b):
+                    with self.subTest(standard=standard, device=did, slot=slot, high=high, meter_b=meter_b):
+                        missing = standard and linear and did in shoot_x3.SITES
+                        ttl = "no sample" if missing else "TTL"
+                        modes = (ttl, "OFF")
+                        if meter_b:
+                            level = next(p[3] for p in reversed(frames[:first_edge(frames)])
+                                         if p[:3] == b"\xa9\x0a\xbc")
+                            modes = (level, ttl)
+                        self.deliver(lamps, frames, high, modes, elapsed=71, standard=standard)
 
     def check_receiver_slots(self, address):
         rows = []

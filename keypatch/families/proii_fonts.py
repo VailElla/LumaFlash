@@ -105,6 +105,12 @@ AD200_SMALL_ORDER = (
     55, 0,
 )
 SMALL_FREE = (0x08064D9C, AD200_SMALL.records)
+AD200_STATUS = Face(0x08042308, 0x08042F74, 37, 0x0804312C)
+AD200_STATUS_ORDER = (
+    1, 2, 3, 12, 9, 5, 4, 6, 15, 31, 16, 17, 13, 10, 33, 32, 28, 29,
+    18, 14, 11, 8, 21, 7, 22, 24, 23, 25, 26, 27, 20, 19, 30, 35, 34, 36, 0,
+)
+STATUS_FREE = (0x08042F2C, AD200_STATUS.records)
 
 
 def read(image, face):
@@ -162,7 +168,10 @@ def ad200(image):
     gap, small = _arrange(image, AD200_SMALL, False)
     if gap != SMALL_FREE:
         raise ValueError("Unexpected AD200 small font bank size")
-    return icons + labels + small
+    gap, status = _arrange(image, AD200_STATUS, False)
+    if gap != STATUS_FREE:
+        raise ValueError("Unexpected AD200 status font bank size")
+    return icons + labels + small + status
 
 
 def _arrange(image, face, icons):
@@ -173,6 +182,8 @@ def _arrange(image, face, icons):
         order = MENU_ORDER
     elif face == AD200_SMALL:
         order = AD200_SMALL_ORDER
+    elif face == AD200_STATUS:
+        order = AD200_STATUS_ORDER
     elif face in STUDIO_ASCII.values():
         order = ASCII_ORDER
     elif face in STUDIO_SMALL.values():

@@ -187,6 +187,51 @@ class Lamp:
         return None
 
 
+class RadioLamp(Lamp):
+    """Replay the full IRQ, including channel comparison and native cleanup."""
+
+    def __init__(self, device, image, radio, revision=0, standard=False, group=10):
+        super().__init__(device, image, radio, revision, standard, group)
+        self.terminal = True  # run the native ready check and command clear
+        self.entry = direct.RADIO[device][radio][0] - (0x18 if radio else 0x1A)
+        h._put(self.u, self.settings - 1, 1)
+        # D5 21 stops a separate timer after the main flash.
+        stop = {"ad300proii": 0x20000FE8, "ad400proii": 0x2000130C, "ad600proii": 0x20001018}
+        self.u.mem_write(stop[device], (0x40002400).to_bytes(4, "little"))
+        read = load(device).SPEC.ext.rf2_read_rx_va if radio else self.board.read1
+
+        def fifo(cpu, pc, size, unused):
+            n = cpu.reg_read(R1)
+            if n == 1:
+                return  # feed the pin in the actual bit loop
+            assert n == (4 if radio else 5)
+            raw = self.packet if radio else bytes([self.channel]) + self.packet
+            cpu.mem_write(cpu.reg_read(R0), raw.ljust(n, b"\0")[:n])
+            cpu.reg_write(PC, cpu.reg_read(LR) | 1)
+
+        def idle(cpu, pc, size, unused):
+            cpu.mem_write(0x40020C10, bytes(4))
+
+        self.u.hook_add(UC_HOOK_CODE, fifo, begin=read, end=read)
+        if radio:
+            self.u.hook_add(UC_HOOK_CODE, idle, begin=read + 0x22C, end=read + 0x22C)
+
+    def receive(self, packet, *, channel=7):
+        self.channel, self.packet = channel, packet
+        self.byte = channel if not self.index and packet[0] == 0xA9 else packet[0]
+        self.bits.clear()
+        u = self.u
+        before = len(self.calls)
+        u.reg_write(SP, 0x20004000)
+        u.reg_write(LR, 0x20004101)
+        u.reg_write(MASK, 0)
+        u.emu_start(self.entry | 1, 0x20004100, count=12000)
+        assert u.reg_read(SP) == 0x20004000 and u.reg_read(PC) == 0x20004100
+        assert not u.reg_read(MASK)
+        assert not self.bits or self.bits == list(range(7, -1, -1))
+        return self.calls[before:]
+
+
 def models():
     for device in rounds.BOARDS:
         image = _image(device)
@@ -196,6 +241,26 @@ def models():
 
 
 class StudioRound(unittest.TestCase):
+    def test_irq_after_lost_hss_and_truncated_next_header(self):
+        for device, image, radio, rev in models():
+            lamp = RadioLamp(device, image, radio, rev)
+            for raw in ("a950c002", "a950b301", "a90ab100", "a90ab955", "a950b402"):
+                self.assertFalse(lamp.receive(bytes.fromhex(raw)))
+            self.assertTrue(lamp.preloaded)
+            # A new camera's profile arrives instead of D5. RF1 sees
+            # only CH and RF2 sees only A9. Neither may use the old scale.
+            self.assertFalse(lamp.receive(bytes.fromhex("a950c003")))
+            self.assertEqual(lamp.bits, list(range(7, -1, -1)))
+            self.assertFalse(lamp.preloaded)
+            for raw in ("a950b300", "a90ab100", "a90ab966", "a950b402", "d519"):
+                self.assertFalse(lamp.receive(bytes.fromhex(raw)))
+            for raw in ("a950c003", "a950b300", "a90ab100", "a90ab966", "a950b402"):
+                self.assertFalse(lamp.receive(bytes.fromhex(raw)))
+            if not radio:
+                self.assertFalse(lamp.receive(b"\xd5\x19", channel=8))
+            self.assertEqual(lamp.receive(b"\xd5\x19"), [(10, 102, 3)])
+            self.assertFalse(lamp.receive(b"\xd5\x19"))
+
     def test_stale_energy_and_recovery(self):
         cases = {
             "missing": (),

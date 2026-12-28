@@ -341,6 +341,7 @@ ORIG_SITES = {
     0x08026B26: bytes.fromhex("c07f11490870"),
     0x08018250: bytes.fromhex("0f48a2790078824200d111b9a07100f0e1ff"),
     0x0801A206: bytes.fromhex("401e10f0ff0008703bd1"),
+    0x08016F04: bytes.fromhex("03f090f8"),
     0x0803BBB2: bytes.fromhex("a06ac5f8f000"),
     0x0803BC04: bytes.fromhex("387805eb80004068"),
     0x0803BC14: bytes.fromhex("3878002105eb80004068"),
@@ -1398,7 +1399,7 @@ def _direct_drive(manual: dict[str, int], micro: int | None) -> tuple[bytes, dic
 
 
 def _fast_release(a):
-    """CC2500 shortcut only, after the radio selected its one-byte mode.
+    """CC2500 read and the shared tail of the two one-byte receivers.
 
     PB12 is active low. The native generic read has a millisecond-scale
     wait if SO stays high. Poll PE10 at most eight times without delay.
@@ -1406,6 +1407,7 @@ def _fast_release(a):
     R4 is zero on entry and must be zero again when the IRQ resumes.
     """
     a.label("fast")
+    a.push([7], lr=True)
     a.ldr_lit(0, 0x40020418)
     a.movs(1, 1)
     a.lsls_i(1, 1, 28)
@@ -1427,7 +1429,6 @@ def _fast_release(a):
     a.mov_r(4, 0)
     a.label("deselect")
     a.bl(0x08025004)
-    a.mov_r(5, 4)
     a.cmp_i(4, 0xA9)
     a.b(FAST_TAIL)
     a.label("expire")
@@ -1443,8 +1444,10 @@ def _fast_release(a):
     a = _ThumbAsm(FAST_TAIL, REGULAR_GATE)
     # The one-byte path bypasses the D5 19 decoder. Claim the very
     # same armed group, channel and ID here, including on a bad byte.
-    # r5 is saved by the ISR and reloaded at 174A0. The native cleanup
-    # at 174BC restores PRIMASK and the four-byte FIFO on either path.
+    # Both ISRs save r5 and reload it after cleanup. R7 is the command
+    # pointer here. Restore each radio's own R7 and return directly to
+    # its original PRIMASK, countdown and FIFO length restoration.
+    a.mov_r(5, 4)  # high-register MOV preserves the comparison flags
     a.raw(bytes.fromhex("18bf"))  # IT NE, preserve only a truncated A9 in r4
     a.movs(4, 0)
     a.bl(_regular_gate()[1]["claim"])
@@ -1457,7 +1460,7 @@ def _fast_release(a):
     a.movs(4, 0)
     a.strb_i(4, 7)
     a.label("done")
-    a.b(0x080174BC)
+    a.pop([7], pc=True)
     return a.build()[0]
 
 
@@ -1508,7 +1511,7 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
         (HSS_CLONE, _t_b_w(HSS_CLONE, HSS_KEEP) + curve, "共享相同的高速同步入口，统一 E5 与 M 输出"),
         (DIRECT_AUX, code, "Direct EV 主闪与标准 TTL 分开选表"),
         (FAST_TAIL, tail, "Disarm invalid fast requests"),
-        (0x080174B8, _t_b_w(0x080174B8, labels["fast"]), "Check the fast FIFO byte before HSS"),
+        (0x080174B8, _t_b_w(0x080174B8, labels["fast"], link=True), "Check the RF2 fast FIFO byte before HSS"),
         (normal, _t_b_w(normal, labels["normal"]), "普通 TTL 独立解码分组 E5"),
         (hss, _t_b_w(hss, labels["hss"]), "高速 TTL 独立解码分组 E5"),
         *((site, _t_b_w(site, drive["arm"], link=True), "按发射端同步方式准备主闪")
@@ -1896,6 +1899,44 @@ def _rx_observer(compare, expire):
     a.bl(expire)
     a.label("observed")
     a.pop([0, 1, 2, 4, 5], pc=True)
+    return a.build()[0]
+
+
+def _rf1_fast_release():
+    # RF1 normally receives CH + four bytes. With PKTLEN=1, read
+    # exactly one byte. Use the native PA15/PC10 bus, but bound the
+    # SO poll instead of entering the stock 2001-delay CS wait.
+    a = _ThumbAsm(*proii_fonts.STATUS_FREE)
+    a.push([7], lr=True)
+    a.mov_r(7, 6)
+    a.ldr_lit(0, 0x40020018)
+    a.movs(1, 1)
+    a.lsls_i(1, 1, 31)
+    a.str_i(1, 0)
+    a.bl(0x08017084)
+    a.ldr_lit(0, 0x40020810)
+    a.movs(4, 8)
+    a.label("poll")
+    a.ldr_i(1, 0)
+    a.lsls_i(1, 1, 21)
+    a.bcc16("pl", "read")
+    a.subs_i(4, 1)
+    a.bcc16("ne", "poll")
+    a.b16("deselect")
+    a.label("read")
+    a.movs(0, 255)
+    a.bl(0x0801726C)
+    a.bl(0x08017084)
+    a.bl(0x08017214)
+    a.mov_r(4, 0)
+    a.label("deselect")
+    a.bl(0x08017368)
+    # A non-D5 byte can be the channel prefix of a truncated A9.
+    a.cmp_i(4, 0xD5)
+    a.raw(bytes.fromhex("18bf"))  # IT NE
+    a.movs(4, 0xA9)
+    a.cmp_i(4, 0xA9)
+    a.b(FAST_TAIL)
     return a.build()[0]
 
 
@@ -3535,6 +3576,9 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     prep, hooks = _rx_round(choices)
     observer = _rx_observer(starts["compare"], direct["expire"])
     resolved.append((proii_fonts.SMALL_FREE[0], observer, "Check receiver address and mode before TTL filtering"))
+    resolved.append((proii_fonts.STATUS_FREE[0], _rf1_fast_release(), "Read the RF1 fast FIFO with a bounded wait"))
+    resolved.append((0x08016F04, _t_b_w(0x08016F04, proii_fonts.STATUS_FREE[0], link=True),
+                     "Check the RF1 fast FIFO byte before HSS"))
     resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
     resolved.append((B9_GATE, _b9_gate(hooks["resume"]), "Require a fresh profile after a truncated radio property"))
     resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
@@ -5065,6 +5109,8 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         patches.extend(icons)
         check(proii_fonts.read(patched, proii_fonts.AD200_SMALL) == proii_fonts.read(orig, proii_fonts.AD200_SMALL),
               "LVGL 小号 56 个字形逐像素与输入一致")
+        check(proii_fonts.read(patched, proii_fonts.AD200_STATUS) == proii_fonts.read(orig, proii_fonts.AD200_STATUS),
+              "LVGL 状态 37 个字形逐像素与输入一致")
         check(all(patched[_off(addr):_off(addr) + len(data)] == data for addr, data, _ in icons),
               "指示图标和菜单字形与程序区隔离")
         diff = {i for i in range(ORIGINAL_SIZE) if patched[i] != orig[i]}

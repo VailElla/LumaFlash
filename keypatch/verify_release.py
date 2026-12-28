@@ -44,6 +44,56 @@ def radio_ticks(lamp, count):
         assert lamp.u.reg_read(PC) == lamp.end and lamp.u.reg_read(SP) == 0x1000E000
 
 
+class RadioOne(h._Receiver):
+    """Run the AD200 Pro II channel-prefixed radio through its native IRQ."""
+
+    def __init__(self, image, *, group=10):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_LR as LR
+        from unicorn.arm_const import UC_ARM_REG_PC as PC
+        from unicorn.arm_const import UC_ARM_REG_R0 as R0
+        from unicorn.arm_const import UC_ARM_REG_R1 as R1
+        from unicorn.arm_const import UC_ARM_REG_R5 as R5
+
+        super().__init__(image, ttl=True, group=group, trace_hss=True, trace_regular=True)
+        self.bits = []
+        h._put(self.u, 0x200009C4, 6)  # RF1 channel mirror
+
+        def packet(cpu, pc, size, unused):
+            assert cpu.reg_read(R1) == 5
+            self.reads.append(5)
+            cpu.mem_write(cpu.reg_read(R0), (b"\x06" + self.frame).ljust(5, b"\0")[:5])
+            cpu.reg_write(PC, cpu.reg_read(LR) | 1)
+
+        def pin(cpu, pc, size, unused):
+            shift = cpu.reg_read(R5) - 1
+            assert 0 <= shift <= 7
+            self.bits.append(shift)
+            value = (self.frame[0] >> shift) & 1
+            cpu.mem_write(0x40020810, (value << 10).to_bytes(4, "little"))
+
+        def deselect(cpu, pc, size, unused):
+            cpu.mem_write(0x40020810, bytes(4))
+
+        for pc, fn in ((0x08017120, packet), (0x08017240, pin), (0x08017368, deselect)):
+            self.u.hook_add(UC_HOOK_CODE, fn, begin=pc, end=pc)
+
+    def feed(self, frame, *, busy=False):
+        from unicorn.arm_const import UC_ARM_REG_PC as PC
+        from unicorn.arm_const import UC_ARM_REG_SP as SP
+
+        self.frame = frame
+        self.bits.clear()
+        self.u.mem_write(0x40020810, (int(busy) << 10).to_bytes(4, "little"))
+        n = len(self.branches)
+        ad._call(self.u, self.end, 0x08016EA4)
+        assert self.u.reg_read(PC) == self.end and self.u.reg_read(SP) == 0x1000E000
+        if self.bits:
+            assert self.bits == list(range(7, -1, -1))
+            self.reads.append(1)
+        return self.branches[n] if len(self.branches) > n else None
+
+
 def matrix(image):
     levels = dict(
         cancel=["a90ab977"],
@@ -100,6 +150,46 @@ def matrix(image):
 
 
 class Release(unittest.TestCase):
+    def test_rf1_fast_byte_and_recovery(self):
+        image = _image("ad200proii_mask")
+        for value in range(256):
+            lamp = RadioOne(image)
+            profile = (2, 4, 5, 7)[value % 4]
+            for frame in (f"a950c00{profile}", "a950b301", "a90ab100", "a90ab958", "a950b402"):
+                self.assertIsNone(lamp.feed(bytes.fromhex(frame)))
+            self.assertEqual(lamp.state()[2], 26)
+            self.assertEqual(lamp.feed(bytes([value])), "HSS" if value == 0xD5 else None)
+            self.assertEqual(lamp.reads[-1], 1)
+            self.assertEqual(lamp.state()[2], 0)
+            self.assertIsNone(lamp.feed(b"\xd5\x19"))
+            self.assertEqual(lamp.reads[-1], 5)
+            if value != 0xD5:
+                self.assertFalse(lamp.enabled or lamp.gates)
+                for frame in ("a950c003", "a950b300", "a90ab100", "a90ab944", "a950b402"):
+                    self.assertIsNone(lamp.feed(bytes.fromhex(frame)))
+                self.assertEqual(lamp.feed(b"\xd5\x19"), "REG")
+
+    def test_rf1_lost_main_and_address_change(self):
+        image = _image("ad200proii_mask")
+        for event in ("busy", "timeout", ad.RAM_RF_GROUP, ad.RAM_RF_CH, ad.RAM_RF_ID):
+            with self.subTest(event=event):
+                lamp = RadioOne(image)
+                for frame in ("a950c002", "a950b301", "a90ab100", "a90ae598", "a950b402"):
+                    self.assertIsNone(lamp.feed(bytes.fromhex(frame)))
+                self.assertEqual(lamp.state()[2], 26)
+                if isinstance(event, int):
+                    h._put(lamp.u, event, h._byte(lamp.u, event) ^ 1)
+                if event == "timeout":
+                    radio_ticks(lamp, 100)
+                self.assertIsNone(lamp.feed(b"\xd5", busy=event == "busy"))
+                if event == "busy":
+                    self.assertFalse(lamp.bits)
+                if isinstance(event, int):
+                    h._put(lamp.u, event, h._byte(lamp.u, event) ^ 1)
+                self.assertEqual(lamp.state()[2], 0)
+                self.assertIsNone(lamp.feed(b"\xd5\x19"))
+                self.assertFalse(lamp.enabled or lamp.gates)
+
     def test_cases(self):
         self.assertEqual(len(list(matrix(_image("ad200proii_mask")))), 308)
 
