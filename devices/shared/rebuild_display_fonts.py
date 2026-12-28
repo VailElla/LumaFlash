@@ -5,7 +5,7 @@ import hashlib
 import textwrap
 from pathlib import Path
 
-from PIL import ImageFont
+from PIL import Image, ImageFont
 
 MODULE = Path(__file__).resolve().parents[2] / "keypatch/families/touch_glyphs.py"
 SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
@@ -16,6 +16,7 @@ FACES = {
     "IT_TX": (33, 700, "0123456789F", 25, 4),
     "IT_RX": (27, 550, "0123456789", 20, 4),
     "IT_MENU": (22, 400, "模式抗重放隐藏", 0, 4),
+    "IT32_TTL": (15, 400, "接收发射标准增强原版协议", 0, 2),
     "PRESET_TITLE": (28, 500, "预设", 0, 4),
     "IT_ACTIONS": (20, 450, "储存覆盖删除失败空槽取消确认应用已成功", 0, 4),
     "X3_ACTIONS": (24, 450, "保存读取删除空", 0, 2),
@@ -37,6 +38,12 @@ def generate(path):
         rows.extend(["", f"# {size}px, {bpp} bpp  {chars}", name + " = ("])
         for ch in sorted(set(chars)):
             mask, (left, top) = font.getmask2(ch, mode="L", anchor="ls")
+            if name == "IT32_TTL":
+                # The two small native font banks cannot store unused
+                # near-transparent border pixels. Quantize before cropping.
+                mask = Image.frombytes("L", mask.size, bytes(mask)).point(
+                    [(value * 3 + 127) // 255 * 85 for value in range(256)]
+                )
             box = mask.getbbox()
             if not box:
                 raise ValueError(f"Missing {ch}")
@@ -44,13 +51,17 @@ def generate(path):
             w, h = mask.size
             advance = round(font.getlength(ch))
             x, y = left + box[0], -top - box[3]
+            if name == "IT32_TTL":
+                advance = 17
+                x = (advance - w + 1) // 2
             if cap:
                 if h != cap or y:
                     raise ValueError(f"Wrong cap height or baseline for {ch}: {h}, {y}")
                 x = (advance - w + 1) // 2
             # LVGL aligns each packed glyph at a byte boundary, not each row.
             levels = (1 << bpp) - 1
-            bits = "".join(f"{(v * levels + 127) // 255:0{bpp}b}" for v in mask)
+            levels_data = mask.tobytes() if name == "IT32_TTL" else mask
+            bits = "".join(f"{(v * levels + 127) // 255:0{bpp}b}" for v in levels_data)
             bits += "0" * (-len(bits) % 8)
             packed = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8))
             rows.append(f'    (ord("{ch}"), {advance * 16}, {w}, {h}, {x}, {y}, bytes.fromhex(')

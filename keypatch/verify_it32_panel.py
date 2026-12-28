@@ -287,28 +287,58 @@ class Panel(unittest.TestCase):
                     )
                 )
 
+    def test_repacked_glyph_atlas_is_unchanged(self):
+        from families import it32_lights as lights
+
+        for d, (base, font, _, _, module) in lights.BOARDS.items():
+            with self.subTest(device=d):
+                before, after = pair(d)
+                rows = lights._rows(before, base, font)
+                start = base - B
+                stock = before[start:start + lights.RAW]
+                packed = after[start:start + lights.RAW]
+                self.assertEqual(lights._unpack(rows, packed), stock)
+                end = struct.unpack_from("<H", packed, 4 * (len(rows) - 1) + 2)[0]
+                self.assertLessEqual(end, lights.TTL_AUX)
+                at = module.START - B
+                self.assertEqual(after[at:at + len(module.CODE)], module.CODE)
+
     def test_ttl_label_geometry(self):
+        def glyph(q, desc, font, char):
+            buf = 0x2001D000
+            q.u.mem_write(buf, bytes(32))
+            self.assertTrue(q.call(desc, font, buf, ord(char), 0, count=8000) & 255)
+            face, advance, w, h, x, y, flags = struct.unpack("<IHHHhhB", q.u.mem_read(buf, 15))
+            bpp = flags & 31
+            ptr = q.call(get(q.u, face + 4, 4), face, ord(char), count=8000)
+            raw = bytes(q.u.mem_read(ptr, (w * h * bpp + 7) // 8))
+            self.assertTrue(any(raw))
+            return (advance, w, h, x, y, bpp), raw
+
         for d, lv_get_glyph, font in (("it32", 0x080479D8, 0x08096C2C),
                                       ("it32r", 0x08047960, 0x080A197C)):
             with self.subTest(device=d):
-                _, image = pair(d)
+                before, image = pair(d)
                 q = Board(d, image)
+                old = Board(d, before)
                 offset = q.s.standard_label_offset
                 label = image[offset:offset + 10]
                 self.assertEqual(label, "标准".encode().ljust(10, b"\0"))
-                for text in ("标准", "增强", "原版协议", "增强协议"):
+                self.assertEqual(bytes(q.u.mem_read(font + 8, 4)), struct.pack("<HH", 20, 2))
+                for text in ("接收", "发射", "标准", "增强", "原版协议", "增强协议"):
                     width = 0
                     for char in text:
-                        buf = 0x2001D000
-                        q.u.mem_write(buf, bytes(32))
-                        self.assertTrue(q.call(lv_get_glyph, font, buf, ord(char), 0, count=8000) & 255)
-                        face, advance, w, h = struct.unpack("<IHHH", q.u.mem_read(buf, 10))
-                        self.assertTrue(0 < w <= advance and 0 < h <= 17)
-                        bitmap = get(q.u, face + 4, 4)
-                        ptr = q.call(bitmap, face, ord(char), count=8000)
-                        self.assertTrue(ptr and any(q.u.mem_read(ptr, 8)))
+                        (advance, w, h, x, y, bpp), raw = glyph(q, lv_get_glyph, font, char)
+                        self.assertEqual((advance, bpp), (17, 2))
+                        self.assertTrue(0 <= x < advance and 0 < w <= advance and 0 < h <= 17)
+                        self.assertTrue(-2 <= y <= 0)
+                        levels = {(byte >> s) & 3 for byte in raw for s in (0, 2, 4, 6)}
+                        self.assertGreaterEqual(len(levels), 3)
                         width += advance
                     self.assertEqual(width, 17 * len(text))
+                # Preserve the underlying native glyphs used by other menu text.
+                for char in "LT仅动厂性精线自跟随":
+                    self.assertEqual(glyph(old, lv_get_glyph, font, char), glyph(q, lv_get_glyph, font, char))
                 body = bytearray(image[:q.s.payload_size])
                 body[offset] ^= 1
                 edited = cm.container.build(bytes(body), q.s.embedded_name)

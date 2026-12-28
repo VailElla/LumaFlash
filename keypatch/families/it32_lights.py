@@ -6,12 +6,13 @@ Only the bitmap callback needs to translate the original byte offsets.
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
 import struct
 
 from . import it32_lights_code, it32r_lights_code
 from .cm4_proii import BASE, t32_bl, t32_bw
 from .lvgl_menu_font import build_menu_font
-from .x3_ttl_glyphs import IT32
+from .touch_glyphs import IT32_TTL
 
 # Bitmap, font, original bitmap callback, draw entry, local program.
 BOARDS = {
@@ -28,6 +29,12 @@ ALPHABET = bytes(sorted(range(256), key=lambda i: (
 ))[:112])
 DIRECT = {v: i for i, v in enumerate(ALPHABET)}
 HEADER = 125 * 4
+
+# The atlas index describes its exact compressed end. Reserve this part of
+# the existing host font bank for the second TTL face, before the panel code.
+TTL_AUX = LIMIT - 0x208
+_NEAR_TTL_CJK = "原增强接收议"
+
 
 # Native ramp after thermal protection, delay(8) just before each accepted
 # PA0/PA7 shot (local, TEST, RX, remote test), HSS setup for local and RX.
@@ -117,6 +124,57 @@ def _encode(glyph):
     return bytes(out)
 
 
+@lru_cache(maxsize=128)
+def _encode_ttl_atlas(glyph):
+    # The native reader is unchanged. Choose the smallest legal encoding of
+    # each suffix instead of committing to a locally longer run or backref.
+    n = len(glyph)
+    costs = [0] * (n + 1)
+    actions = [None] * n
+    for pos in range(n - 1, -1, -1):
+        best = 2 * (n - pos) + 1
+        choice = None
+
+        def use(token, width):
+            nonlocal best, choice
+            cost = len(token) + costs[pos + width]
+            if cost < best:
+                best, choice = cost, (token, width)
+
+        op = glyph[pos]
+        if op in DIRECT:
+            use(bytes((DIRECT[op],)), 1)
+        for count in range(1, min(16, n - pos) + 1):
+            use(bytes((111 + count,)) + glyph[pos:pos + count], count)
+        if op in (0, 255):
+            for count in range(2, min(33, n - pos) + 1):
+                if glyph[pos + count - 1] != op:
+                    break
+                use(bytes(((160 if op else 128) + count - 2,)), count)
+        longest = 2
+        limit = min(66, n - pos)
+        for src in range(pos - 1, max(-1, pos - 256), -1) if limit >= 3 else ():
+            if glyph[src:src + 3] != glyph[pos:pos + 3]:
+                continue
+            length = 3
+            while length < limit and glyph[src + length] == glyph[pos + length]:
+                length += 1
+            for count in range(longest + 1, length + 1):
+                use(bytes((189 + count, pos - src)), count)
+            longest = max(longest, length)
+            if longest == limit:
+                break
+        costs[pos], actions[pos] = best, choice
+
+    out = bytearray()
+    pos = 0
+    while pos < n:
+        token, width = actions[pos]
+        out.extend(token)
+        pos += width
+    return bytes(out)
+
+
 def _decode(data, count):
     out = bytearray()
     pos = 0
@@ -175,7 +233,7 @@ def _pack(rows, pixels):
     out = bytearray(HEADER)
     struct.pack_into("<HH", out, 0, 0, len(out))
     for i, (start, end) in enumerate(zip(rows, rows[1:])):
-        out.extend(_encode(pixels[start:end]))
+        out.extend(_encode_ttl_atlas(pixels[start:end]))
         struct.pack_into("<HH", out, 4 * i + 4, end, len(out))
     if len(out) > LIMIT or _unpack(rows, out) != pixels:
         raise ValueError("iT32 glyph round trip")
@@ -205,7 +263,10 @@ def parts(d, payload, reading, enabled, host, pulses):
     rows = _rows(payload, base, font)
     data = payload[base - BASE:base - BASE + RAW]
     pixels = _unpack(rows, data) if reading else data
-    packed = _pack(rows, pixels).ljust(RAW, b"\xff")
+    packed = _pack(rows, pixels)
+    if len(packed) > TTL_AUX:
+        raise ValueError("iT32 compressed atlas overlaps the TTL font")
+    packed = packed.ljust(RAW, b"\xff")
     if reading and enabled is None:
         enabled = data[LIMIT + 12]
     if reading and pulses is None:
@@ -217,26 +278,39 @@ def parts(d, payload, reading, enabled, host, pulses):
                      pulses, host["it_link_caption"] | 1)
     begin = program.START - base
     packed[begin:begin + len(program.CODE)] = program.CODE
-    # The TTL page has a separate 17 px font. Insert the four missing
-    # glyphs before its original fallback, in the unused tail of this bank.
+    # Keep the 20px/2px native face and use matching 17px advance for
+    # these menu labels. Preserve the old 1-bit font as the final fallback
+    # for unrelated strings, including L and T.
     ttl, parent, dsc = ((0x08096C2C, 0x0806AC48, 0x08047A95) if d == "it32" else
                         (0x080A197C, 0x0806A9D0, 0x08047A1D))
     alphabet = parent - BASE - 12860
     if payload[alphabet:alphabet+len(ALPHABET)] != ALPHABET:
         raise ValueError("iT32 shared glyph alphabet")
     start = (begin + len(program.CODE) + 3) & ~3
-    extra = bytearray(build_menu_font(base + start, dsc, callback, 20, 2, 2, IT32, large_glyphs=True))
-    struct.pack_into("<I", extra, 20, parent)
-    if start + len(extra) > RAW:
-        raise ValueError("iT32 TTL font overlaps native metrics")
-    packed[start:start + len(extra)] = extra
+    alias = base + start
+    first = tuple(g for g in IT32_TTL if chr(g[0]) in _NEAR_TTL_CJK)
+    second = tuple(g for g in IT32_TTL if chr(g[0]) not in _NEAR_TTL_CJK)
+    near = bytearray(build_menu_font(alias, dsc, callback, 20, 2, 2, first, large_glyphs=True))
+    aux = base + TTL_AUX
+    far = bytearray(build_menu_font(aux, dsc, callback, 20, 2, 2, second, large_glyphs=True))
+    # In the near bank the live font header remains at ttl, so reuse the
+    # duplicate header as an alias for the native descriptor and fallback.
+    original = struct.pack("<II", ttl + 28, parent)
+    if payload[ttl - BASE:ttl - BASE + 16] != near[:16]:
+        raise ValueError("iT32 native TTL font metrics")
+    near[:28] = near[:16] + original + bytes(4)
+    struct.pack_into("<I", far, 20, alias)
+    if start + len(near) > RAW or TTL_AUX + len(far) > LIMIT:
+        raise ValueError("iT32 TTL font exceeds its reserved data")
+    packed[TTL_AUX:TTL_AUX + len(far)] = far
+    packed[start:start + len(near)] = near
     if reading and packed != data:
         raise ValueError("iT32 lighting, option or glyph data mismatch")
     hooks = program.ENTRIES
     return {**host, **{"it_" + key: hooks["lamp_" + key]
                        for key in ("target", "choose", "x5_refresh", "boot", "reset")}}, [
         (base, pixels, packed, "lighting and glyphs"),
-        (ttl + 20, struct.pack("<I", parent), struct.pack("<I", base + start), "TTL fallback"),
+        (ttl + 16, original, struct.pack("<II", alias + 28, aux), "TTL font descriptors"),
         (font + 4, struct.pack("<I", callback), struct.pack("<I", hooks["lamp_bitmap"] | 1), "bitmap reader"),
         (draw, bytes.fromhex("2de9f04f"), t32_bw(draw, hooks["lamp_draw"]), "lighting page"),
         *(pulse_parts(d, hooks) if pulses else []),

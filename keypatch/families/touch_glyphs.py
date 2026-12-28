@@ -192,6 +192,55 @@ IT_MENU = (
     )),
 )
 
+# 15px, 2 bpp  接收发射标准增强原版协议
+IT32_TTL = (
+    (ord("准"), 272, 15, 14, 1, -1, bytes.fromhex(
+        "00061401c024300281d595034ffffd09780c0007e0300026ffff000a030006280c0034bfffc1c280c00a0a0300702fff"
+        "f840b55540"
+    )),
+    (ord("协"), 272, 15, 14, 1, -1, bytes.fromhex(
+        "0c00c00030030000c00c00030afad0bf96d74030070d00c2583a030ca0dc0c634370325c0d90c09071030701c00c740b"
+        "003243f400"
+    )),
+    (ord("原"), 272, 14, 13, 2, -1, bytes.fromhex(
+        "1ffffff1c018001c028001cffffc1cc000c1cffffc1cc000c2cffffc2800c003470c7034d0c1ca240c0a501f8010"
+    )),
+    (ord("发"), 272, 14, 15, 2, -2, bytes.fromhex(
+        "000100002470a003060280a0a0040ffffff001c0000028000003fff800b803401d90a003836c01e01f407807f9010b90"
+        "7e00500060"
+    )),
+    (ord("增"), 272, 14, 14, 2, -1, bytes.fromhex(
+        "0c0a0300c074600c165e40c3575dbfb23690c317490c3abad0c155540c1fff40d5c0246f5d574641d574001fff4001c0"
+        "24"
+    )),
+    (ord("射"), 272, 15, 14, 1, -1, bytes.fromhex(
+        "018000c005000301ff800c070a15741ff9fff870a00301ff850c070a1c307ebc24c057e063002a800c068a0030742800"
+        "c003d07e00"
+    )),
+    (ord("强"), 272, 14, 13, 2, -1, bytes.fromhex(
+        "3febffc00a900c00aa55c3febffc3a90300300fffc359c3097aec30900efffd00d030400d030c01dabfe1f9a9570"
+    )),
+    (ord("接"), 272, 14, 14, 2, -1, bytes.fromhex(
+        "0c009000c006000c2fffd6e460205d024900c7ffff0c008001f41800fd7ffff4c0a0300c1e0a00c02fc00c06fb478790"
+        "19"
+    )),
+    (ord("收"), 272, 14, 14, 2, -1, bytes.fromhex(
+        "00c0d0010c1c0030c280030c3fff30c781830cb82830edc3430c497030c07a03fc03c074c03d000c0a7400c782d00c90"
+        "06"
+    )),
+    (ord("标"), 272, 15, 14, 1, -1, bytes.fromhex(
+        "030000000c000000303ffe05d400001b9555502f2fffd0f9018006dc0610370358c18c1c624030918600c7060c030428"
+        "100c07d000"
+    )),
+    (ord("版"), 272, 15, 14, 1, -1, bytes.fromhex(
+        "18c005a4630fea418c28000630a0001dd2c0007a9bffd1802a474600a52c2fd288e0a24a2b424934780d25c2e0709a2d"
+        "a142b680a0"
+    )),
+    (ord("议"), 272, 14, 13, 2, -1, bytes.fromhex(
+        "24118140d30d2804346240028030fc1c0700c0d0a00c0a0c00c036800c02f000c41f000f87b801e2d0b414e001d0"
+    )),
+)
+
 # 28px, 4 bpp  预设
 PRESET_TITLE = (
     (ord("设"), 448, 27, 26, 1, -3, bytes.fromhex(
