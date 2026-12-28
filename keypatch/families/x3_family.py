@@ -1320,6 +1320,7 @@ def build_ar_injection(spec: X3Spec, key: int, tx_id: int = 0) -> tuple[bytes, d
     a.lsrs_imm(1, 6, 8); a.uxtb(1, 1); a.movs(0, 0x0E); a.bl(spec.write_reg)
     a.uxtb(1, 6); a.movs(0, 0x0F); a.bl(spec.write_reg)
     a.movs(0, 0x08); a.movs(1, antireplay.CC2500_WHITE_DATA_BIT); a.bl(spec.write_reg)
+    a.movs(0, 0x13); a.movs(1, 0x42); a.bl(spec.write_reg)  # MDMCFG1
     a.movs(0, 0x06); a.movs(1, antireplay.SECURE_PKTLEN); a.bl(spec.write_reg)
     a.movs(0, 0x33); a.bl(spec.write_cmd)                  # SCAL
     a.movw(0, 700); a.bl(spec.delay)
@@ -1341,6 +1342,7 @@ def build_ar_injection(spec: X3Spec, key: int, tx_id: int = 0) -> tuple[bytes, d
     # 发射完毕在临界区内立刻恢复原版 CC2500 寄存器（WHITE_DATA=0 / PKTLEN=4 / 原版频点 / 原版 SYNC / SCAL），
     # 随后释放 PRIMASK 再等待 700us 校准完成，降低最坏情况热靴快门中断延迟 700us
     a.movs(0, 0x08); a.movs(1, 0x00); a.bl(spec.write_reg)
+    a.movs(0, 0x13); a.movs(1, 0x22); a.bl(spec.write_reg)  # MDMCFG1
     a.movs(0, 0x06); a.movs(1, 4); a.bl(spec.write_reg)
     a.ldr_sp(6, 24)
     a.lsrs_imm(1, 6, 16); a.uxtb(1, 1); a.movs(0, 0x0D); a.bl(spec.write_reg)

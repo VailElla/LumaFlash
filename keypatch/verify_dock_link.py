@@ -85,13 +85,12 @@ class Host:
         u.reg_write(R7, s.rf_state_addr)
         self.step(s.poll_tx_va if get(u, s.rf_state_addr) == 3 else s.poll_rx_va, 18)
 
-    def listen(self, wire, *, preamble=True):
+    def listen(self, wire):
         q, u = self.q, self.q.u
         entry = 0x08026900 if self.d == "it32r" else cm.IT_NTTL_SPECS[self.d]["fn"]
         received = 0
         for config, packet in wire:
-            # Some cross-series FIFO fixtures do not record the preamble register.
-            if config != (self.config() if preamble else self.config()[:7]):
+            if config != self.config():
                 continue
             self.queue[:] = packet
             u.reg_write(R6, R + 0xC200)

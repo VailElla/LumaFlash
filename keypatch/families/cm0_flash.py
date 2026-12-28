@@ -960,6 +960,12 @@ def build_antireplay_patches(
     ax.emit(t_mov(1, 5))
     ax.emit(t_movs_imm(0, 0x08))                       # PKTCTRL0
     ax.bl(spec.write_reg)
+    if ar.write_fifo_fn:
+        # TX preamble follows the active carrier. Keep channel spacing bits.
+        ax.emit(t_lsrs_imm(1, 5, 1))
+        ax.emit(t_adds_imm8(1, 0x22))
+        ax.emit(t_movs_imm(0, 0x13))
+        ax.bl(spec.write_reg)
     ax.emit(t_mov(1, 7))
     ax.emit(t_movs_imm(0, 0x06))                       # PKTLEN
     ax.bl(spec.write_reg)

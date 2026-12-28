@@ -2478,8 +2478,7 @@ def _build_p2_ar_cave(
         a.ldr_lit(6, "p2_idx")
     elif ext["orig_cnt"] == 11:
         a.emit16(0x2461, 0x2520, 0x265A, 0x272A)
-    a.ldr_lit(0, "p2_after")
-    a.emit16(0x4700)
+    a.b(ar["after_lcd"])  # Local continuation, no literal pool entry needed.
 
     # 2) ar_sync_phy(r0=sync16, r1=key_mode): 写 SYNC1/0 + PKTCTRL0 + PKTLEN + 刷新频偏
     a.label("ar_sync_phy")
@@ -2488,17 +2487,20 @@ def _build_p2_ar_cave(
     a.bl(wreg)
     a.emit16(0xB2E1, 0x2005)
     a.bl(wreg)
-    a.emit16(0x2400, 0x2104, 0x2D02)
+    a.emit16(0x2400, 0x2D02)
     a.bcc(1, "sp_clr")
-    a.emit16(0x2440, 0x210C)
+    a.emit16(0x2440)
     a.b("sp_wr")
     a.label("sp_clr")
     a.ldr_lit(0, "p2_buf12")
     a.emit16(0x7504)                 # strb r4(=0), [buf12, #20] (_AR_ATK_FLAG = 0, 省 4 B!)
     a.label("sp_wr")
-    a.emit16(0xB402, 0x4621, 0x2008)
+    a.emit16(0x4621, 0x2008)
     a.bl(wreg)
-    a.emit16(0xBC02, 0x2006)
+    a.emit16(0x08E1, 0x3104, 0x2006)  # PKTLEN = 4 + (PKTCTRL0 >> 3)
+    a.bl(wreg)
+    # MDMCFG1 = 0x22 + (PKTCTRL0 >> 1), four or eight preamble bytes.
+    a.emit16(0x0861, 0x3122, 0x2013)
     a.bl(wreg)
     a.ldr_lit(0, "p2_sb")
     a.emit16(0x7940)
@@ -2562,8 +2564,6 @@ def _build_p2_ar_cave(
     a.u32(hdr_lbl["tbl_ext_off"])
     a.label("p2_buf12")
     a.u32(_AR_BUF12)
-    a.label("p2_after")
-    a.u32(ar["after_lcd"] | 1)
     a.label("p2_str")
     # 紧贴拼接: LIGHT(11B) + 12sec(11B) [+22] + LCD(7B) [+29] + lcd_tbl(14B) = 43 B 零填充!
     a.bytes_data(

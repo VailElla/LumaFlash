@@ -2698,6 +2698,9 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(0, 0x08)
         a.movs(1, 0x00)
         a.bl("ar_wreg1")             # PKTCTRL0 = 0x00
+        a.movs(0, 0x13)
+        a.movs(1, 0x22)
+        a.bl("ar_wreg1")             # MDMCFG1
         a.movs(0, 0x06)
         a.movs(1, 4)
         a.bl("ar_wreg1")             # PKTLEN = 4
@@ -2872,6 +2875,9 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(0, 0x08)
         a.movs(1, antireplay.CC2500_WHITE_DATA_BIT)
         a.bl("ar_wreg1")             # PKTCTRL0 = 0x40 (WHITE_DATA=1)
+        a.movs(0, 0x13)
+        a.movs(1, 0x42)
+        a.bl("ar_wreg1")             # MDMCFG1
         a.movs(0, 0x06)
         a.movs(1, antireplay.SECURE_PKTLEN)
         a.bl("ar_wreg1")             # PKTLEN = 12 (640us > 403.2us esp-sdr 上限)

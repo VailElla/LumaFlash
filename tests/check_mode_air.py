@@ -239,8 +239,7 @@ def transmit(name):
                 *frequency,
             )
             assert tuple(reg.get(i) for i in REGISTERS[:7]) == wanted, (name, goal, m, reg)
-            if 19 in reg:
-                assert reg[19] == (66 if m == link.AR else 34), (name, m, reg[19])
+            assert reg.get(19) == (0x42 if m == link.AR else 0x22), (name, goal, m, reg)
             prop = plain(m, packet)
             assert link.fragment(prop), (name, m)
             streams[m].append(prop)
@@ -314,14 +313,12 @@ def replay(d, initial, goal, burst):
         assert bool(b.page.events) == (initial != goal)
         return b.get(b.mode)
     if d in catalog.TOUCH:
-        preamble = all(19 in regs for _, regs, _ in burst)
-        fields = REGISTERS if preamble else REGISTERS[:7]
-        wire = [(tuple(regs[k] for k in fields), data) for _, regs, data in burst]
+        wire = [(tuple(regs[k] for k in REGISTERS), data) for _, regs, data in burst]
         if d in catalog.IT30:
             from mode_replay import MODE
 
             b = it30_receiver(d, initial)
-            b.listen(wire, 10, preamble=preamble)
+            b.listen(wire, 10)
             assert b.byte(MODE) == initial
             b.poll(20)
             assert not b.wire
@@ -330,7 +327,7 @@ def replay(d, initial, goal, burst):
             from verify_dock_link import Host, get, cm
 
             b = Host(d, initial, channel=18)
-            b.listen(wire, preamble=preamble)
+            b.listen(wire)
             assert get(b.q.u, cm.EXT_RAM_KEY_MODE) == initial
             b.poll(100)
             assert not b.wire
@@ -338,7 +335,7 @@ def replay(d, initial, goal, burst):
         from mode_touch_replay import Radio
 
         b = Radio(d, image(d), KEY, channel=18, mode=initial)
-        b.listen(wire, preamble=preamble)
+        b.listen(wire)
         assert b.active() == initial
         b.poll(50)
         assert not b.wire
@@ -428,12 +425,6 @@ def main():
         for tx, packets in pool.imap_unordered(transmit, senders):
             programs[tx] = packets
             print("TX", tx, 3 * len(CARRIERS), flush=True)
-        limited = sorted(
-            tx
-            for tx, ops in programs.items()
-            if not all(19 in r for group in ops for _, r, _ in group)
-        )
-        print("No preamble observation:", limited, flush=True)
         assert programs.keys() == set(senders)
         for rx, n in pool.imap_unordered(receive, ((d, programs) for d in lamps)):
             totals[rx] = n

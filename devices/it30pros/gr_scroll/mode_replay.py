@@ -123,13 +123,12 @@ class Radio(Menu):
             check(decoder.pending and decoder.pending.target == self.byte(MODE), "Target/label mismatch")
         return self.wire
 
-    def listen(self, wire, now, *, preamble=True):
+    def listen(self, wire, now):
         # Filter by actual SYNC, length, whitening, frequency and preamble.
         self.u.mem_write(CLOCK, struct.pack("<I", now))
         received = 0
         for config, raw in wire:
-            # Some cross-series FIFO fixtures do not record the preamble register.
-            if config != (self.config() if preamble else self.config()[:7]):
+            if config != self.config():
                 continue
             self.rx_bytes = list(raw)
             ptr = 0x2001FC80
