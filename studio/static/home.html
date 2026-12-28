@@ -157,6 +157,10 @@
           <option value="auto">自适应</option><option value="small">紧凑</option><option value="large">大图</option>
         </select></label>
         <button id="resetScene" class="ghost" data-glyph="refresh">重置场景</button><button id="fire" class="primary" data-glyph="bolt">模拟试闪</button></div>
+      <div id="shotTray">
+        <p id="shotResult" role="status" aria-atomic="true"></p>
+        <button type="button" class="ghost" id="showLamps" data-glyph="chevron" aria-label="查看接收设备" aria-controls="scene"></button>
+      </div>
     </div>
     <div class="studio-lanes">
       <section class="card stack master-bank">
@@ -168,8 +172,8 @@
         <span id="powerRange" class="sr"></span>
         <p class="notice warn" id="outside" hidden></p>
       </section>
-      <section class="stack" id="scene">
-        <div class="between scene-title"><h2>接收设备</h2><p id="shotResult" role="status"></p>
+      <section class="stack" id="scene" tabindex="-1" aria-label="接收设备">
+        <div class="between scene-title"><h2>接收设备</h2>
           <button id="addLamp" class="small" data-glyph="plus">添加灯具</button>
         </div>
         <div id="alignment" class="notice warn between" hidden>

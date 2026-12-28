@@ -117,7 +117,7 @@ class Desk:
         self.lock = threading.RLock()
         self.touched = time.monotonic()
         self.files = files
-        self.sim = Practice(files, guide.PROFILE, resolver=guide.practice_selection)
+        self.sim = Practice(files, guide.PROFILE)
         self.closed = False
         self.serial = {}
         self.generation = 0
@@ -132,6 +132,11 @@ class Desk:
 
         _, spec = _node_spec(name, config)
         key, secret, options = _credentials(config)
+        # Every automatic attach, edit, reboot and new tab is local-only. A user
+        # can request a download for this one attachment, never for the desk.
+        download = config.get("download", False)
+        if type(download) is not bool or (download and "imageToken" in config):
+            raise ValueError("请为当前设备选择本地文件或联网获取。")
         spec.update(key=key, options=options)
         if name not in self.sim._nodes and len(self.sim._nodes) >= MAX_NODES:
             raise ValueError("模拟工作室最多可同时使用 40 台设备。")
@@ -139,10 +144,13 @@ class Desk:
         # CPU, cursor, display, counter and replay window intact.
         with antireplay.ar_secret_context(secret):
             def resolve(model, mode):
-                return guide.practice_selection(model, mode, key=key, options=options, private=bool(secret))
+                return guide.practice_selection(model, mode, download=download, key=key, options=options,
+                                                private=bool(secret))
 
             candidate = Practice(self.files, key, resolver=resolve)
             candidate.bind(name, config, spec)
+            if download and name not in candidate.images:
+                raise ValueError("未能获取匹配的固件，请检查网络或选择本地文件。")
             if (secret or options or key != guide.PROFILE) and name not in candidate.images:
                 raise ValueError("自定义镜像未完成校验，请检查本机输入和构建选项。")
             candidate.add_node(spec)

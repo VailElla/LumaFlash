@@ -162,6 +162,59 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
   await expose("减少动态效果时仅标记结果",[1],true);
   await cdp("Emulation.setEmulatedMedia",{features:[]});
+  await viewport(320,690);
+  await select(size,150);
+  await evalJs("window.scrollTo(0,0)");
+  const resultVisible = async () => evalJs(`(() => {
+    const section=document.querySelector("#shotResult");
+    const box=section.getBoundingClientRect();
+    return box.top>=0 && box.bottom<=innerHeight && box.left>=0 && box.right<=innerWidth &&
+      section.contains(document.elementFromPoint(box.left+4,box.top+4)) &&
+      section.textContent.includes('1 盏闪光') && section.querySelector(".hit-list")?.innerText==='亮灯编号 2';
+  })()`);
+  await expose("窄屏试闪只响应开启的组",[1]);
+  check("320×690、150% 仍能在首屏读到响应灯号",await resultVisible());
+  await click("#showLamps");
+  await waitFor("跳至接收设备时不被固定操作栏遮挡", `(() => {
+    const top=document.querySelector('#scene').getBoundingClientRect().top;
+    const bar=document.querySelector('#practice .page-title').getBoundingClientRect();
+    return top>=bar.bottom-1 && top<innerHeight && bar.top>=-1;
+  })()`);
+  await expose("滚动后仍可用顶部试闪键",[1]);
+  check("查看灯具时试闪结果仍可见",await resultVisible());
+  await evalJs("window.scrollTo(0,0)");
+  await select(size,100);
+  await viewport(1134,700);
+  if (await evalJs("!!document.querySelector('#positions .load-screen')")) {
+    const optional = await evalJs(`(async () => {
+      const original=window.fetch, sent=[];
+      const card=cardFor(current());
+      const before=card.data.generation;
+      try {
+        window.fetch=(url,options)=>{
+          if (url===endpoint) {
+            const body=JSON.parse(options.body);
+            if (body.op==="attach") {
+              sent.push(body.config.download===true);
+              if (body.config.download) return Promise.resolve(new Response(JSON.stringify({
+                ok:false,error:"本次联网获取未能完成"
+              })));
+            }
+          }
+          return original(url,options);
+        };
+        document.querySelector("#positions .load-screen").click();
+        await card.wait;
+        const unchanged=card.data?.generation===before && !$("fire").disabled &&
+          document.querySelector("#positions .panel-error").textContent.includes("未能完成");
+        const retry=[...document.querySelectorAll("#positions button")].find(b=>b.innerText==="本机重试");
+        retry.click();
+        await card.wait;
+        return unchanged && sent.join()==="true,false" && !$("fire").disabled;
+      } finally { window.fetch=original; }
+    })()`);
+    check("联网失败保留场景，本机重试不会沿用联网许可",optional);
+  }
   await evalJs("flashObserver.disconnect()");
   await click("#resetScene");
   await ready();

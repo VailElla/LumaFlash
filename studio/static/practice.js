@@ -49,7 +49,7 @@ function settings(item, remove) {
   const profile = profiles.get(item);
   identify.disabled = identifying.has(item);
   status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
-    (profileErrors.get(item) || "") + (profile?.description || "默认自动校验并加载固件");
+    (profileErrors.get(item) || "") + (profile?.description || "默认只检查本机已有的固件");
   identify.onclick = () => input.click();
   if (profile || identify.disabled) {
     const clear = element("button", "取消绑定", "identify");
@@ -235,7 +235,7 @@ function updateNode(card, node, watch = false) {
   else updateReadouts(card);
 }
 
-function prepareCard(card, force = false) {
+function prepareCard(card, force = false, download = false) {
   const item = card.item;
   if (card.data?.powered === false) return;
   const stamp = signature(item);
@@ -250,14 +250,18 @@ function prepareCard(card, force = false) {
   card.dragging = false;
   card.signature = stamp;
   card.error = "";
-  if (!keep) {
+  card.downloading = download;
+  if (!keep && !download) {
     card.data = null;
     card.log = [];
     card.packets = [];
   }
   card.busy = true;
   refreshCard(card);
+  if (force) ready();
   const config = {...item, ...credentials.get(item), imageToken: profiles.get(item)?.imageToken};
+  // Consent is for this request only. It must not survive a device change or a reset.
+  if (download) config.download = true;
   const opening = studio;
   card.wait = (async () => {
     try {
@@ -274,18 +278,25 @@ function prepareCard(card, force = false) {
       card.bound = answer.node.generation;
       if (studio !== opening || version !== card.version || !cards.has(item)) return;
       card.source = source;
+      if (download && previousData?.generation !== answer.node.generation) {
+        card.log = [];
+        card.packets = [];
+        clearShot();
+        text("shotResult",modelFor(item).name + " 已重新载入");
+      }
       updateNode(card, answer.node);
       if (item === current()) renderLevels();
       if (inspected === card) inspector(card);
     } catch (error) {
       if (version === card.version) {
-        card.signature = null;
-        card.data = null;
+        // A failed optional download leaves the existing radio node usable.
+        card.signature = download && previousData ? stamp : null;
+        card.data = download ? previousData : null;
         report(card, error);
       }
     } finally {
       if (version === card.version) {
-        card.busy = false;
+        card.busy = card.downloading = false;
         refreshCard(card);
         ready();
       }
@@ -469,8 +480,19 @@ function drawDisplay(root, card) {
     dark.append(Luma.icon("power"), element("strong","已关机"), element("span","长按电源键开机"));
     parts.push(dark);
   } else {
-    const msg = d?.reason ? "暂无设备画面，仍可练习分组与试闪。" : card.error || "正在准备设备画面…";
-    parts.push(element("div", msg, "empty-display"));
+    const msg = card.downloading ? "正在联网获取并校验固件…" :
+      d?.reason ? "暂无设备画面，可直接练习分组与试闪。" : card.error || "正在准备设备画面…";
+    const placeholder = element("div", msg, "empty-display");
+    if (!card.downloading && !profiles.has(card.item) && !off &&
+        (d?.execution === "model" || !d && card.error)) {
+      const load = control("联网加载画面", () => {
+        if (!card.busy && !rig.pending && !identifying.has(card.item)) prepareCard(card, true, true);
+      }, "load-screen");
+      load.title = "仅为 " + model.name + " 获取并校验固件，成功后重启这台模拟设备";
+      load.setAttribute("aria-label",model.name + " · 联网加载画面");
+      placeholder.append(load);
+    }
+    parts.push(placeholder);
   }
   const physical = element("div", undefined, "physical");
   const keys = native ? d.controls : [];
@@ -497,7 +519,7 @@ function drawDisplay(root, card) {
     auto.classList.add("auto");
     tools.append(auto);
   } else if (card.error || d?.reason) {
-    tools.append(control("重新准备", () => prepareCard(card, true)));
+    tools.append(control("本机重试", () => prepareCard(card, true)));
   }
   if (!large && d && !off) tools.append(control(d.screen ? "放大 ↗" : "详情 ↗", () => inspect(card), "inspect"));
   const face = element("div", undefined, "face-controls");
@@ -567,7 +589,7 @@ function ready() {
     for (const field of container?.querySelectorAll("[data-field], .file-profile button, .align") || []) {
       if (!identifying.has(item)) field.disabled = off;
     }
-    for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] .face-controls button'))
+    for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] :is(.face-controls button,.load-screen)'))
       button.disabled = rig.pending || !!card.busy || !!card.turns?.pending || identifying.has(item);
   }
   $("alignAll").disabled = loading || rig.pending || checkingFiles();
@@ -769,6 +791,7 @@ function clearShot() {
 
 function showShot(tx, reply) {
   let fired = 0, relays = 0;
+  const hits = [];
   const attempt = ++state.attempts;
   rig.lamps.forEach((item, i) => {
     const unit = $("heads").children[i], card = cardFor(item);
@@ -781,7 +804,7 @@ function showShot(tx, reply) {
     const accepted = reply.frames.some(frame =>
       frame.deliveries.some(r => r.node_id === card.id && r.status === "accepted"));
     if (hit && relay) relays++;
-    else if (hit) fired++;
+    else if (hit) { fired++; hits.push(i+1); }
     unit.className = "head-unit " + (hit ? (relay ? "received" : "lit") : "miss");
     if (hit && !relay) {
       unit.dataset.flash = String(attempt);
@@ -797,6 +820,10 @@ function showShot(tx, reply) {
   const result = ["第 " + attempt + " 次", fired + " 盏闪光", relays && relays + " 台收信",
     missed && missed + " 台未响应"].filter(Boolean).join(" · ");
   text("shotResult", result);
+  if (hits.length && hits.length < rig.lamps.length) {
+    $("shotResult").append(element("span", "亮灯编号 " + hits.slice(0,4).join("、") +
+      (hits.length > 4 ? " 等" : ""), "hit-list"));
+  }
   if (inspected === tx) text("deviceMessage", result);
   $("positions").children[rig.active].querySelector(".tx-state").textContent = "已发出 · " + attempt;
 }
@@ -818,6 +845,12 @@ async function shoot() {
 
 function setupStudio() {
   $("resetScene").onclick = resetScene;
+  $("showLamps").onclick = () => {
+    const bar = $("practice").querySelector(".page-title").getBoundingClientRect();
+    const scene = $("scene");
+    window.scrollBy(0, scene.getBoundingClientRect().top - bar.height - 6);
+    scene.focus({preventScroll:true});
+  };
   $("alignAll").onclick = () => {
     const {channel, radioId} = current();
     for (const item of mismatchedRadios()) Object.assign(item, {channel, radioId});

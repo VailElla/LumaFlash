@@ -138,6 +138,41 @@ class Boundary(unittest.TestCase):
         with self.assertRaises(ValueError):
             live.exchange(files, dict(session=a, op="log"))
 
+    def test_empty_desk_stays_offline_except_for_one_explicit_attachment(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.dict(os.environ, {"LUMAFLASH_CACHE_DIR": tmp, "LUMAFLASH_BASELINES": tmp}),
+              patch("fw_fetcher.REPO", tmp),
+              patch.object(guide, "practice_selection", wraps=guide.practice_selection) as resolve,
+              patch("fw_fetcher._download_to_temp", side_effect=OSError("disabled")) as vendor,
+              patch("fw_fetcher.download_public_input", side_effect=OSError("disabled")) as shared,
+              patch.object(guide.online, "download", side_effect=OSError("disabled")) as asset):
+            def add(node, model, **kw):
+                return desk.exchange(dict(op="attach", node=node, config=config(model, **kw)))["node"]
+
+            tx = add("tx1", "x3pros")
+            rx = add("rx2", "ad200proii_mask")
+            add("rx3", "ad100")
+            self.assertEqual([c.kwargs["download"] for c in resolve.call_args_list], [False] * 3)
+            for fetch in (vendor, shared, asset):
+                fetch.assert_not_called()
+            for invalid in ("false", 1, {}, None):
+                with self.subTest(value=invalid), self.assertRaises(ValueError):
+                    add("rx2", "ad200proii_mask", download=invalid)
+            self.assertEqual(resolve.call_count, 3)
+            with self.assertRaisesRegex(ValueError, "未能获取"):
+                add("rx2", "ad200proii_mask", download=True)
+            self.assertTrue(resolve.call_args.kwargs["download"])
+            self.assertEqual(desk.serial["rx2"], rx["generation"])
+            add("rx3", "ad100", original=True)
+            self.assertFalse(resolve.call_args.kwargs["download"])
+            report = desk.exchange(dict(op="action", node="tx1", generation=tx["generation"],
+                                        action="shutter_fire"))
+            self.assertEqual(report["result"]["flashes"]["rx2"], 1)
+
     def test_power_cycle_isolates_a_receiver_from_radio_and_queued_input(self):
         files = Selections()
         self.addCleanup(files.close)

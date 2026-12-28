@@ -102,7 +102,14 @@ body:has(#practice:not([hidden])) .topline {display:none}
 #practice .page-title {gap:9px;margin-bottom:12px;position:sticky;top:0;background:var(--canvas);z-index:4;padding-block:3px}
 #practiceTitle {font-size:22px}
 #practice label.size-pick select {font-size:13px;min-height:34px;padding:5px 8px;margin-top:0}
-#practice .practice-tools {gap:12px}
+#practice .practice-tools {order:2;gap:12px}
+#shotTray {order:1;display:flex;align-items:center;gap:5px;flex:1 1 0;min-width:0}
+#shotTray #shotResult {margin:0;flex:1;min-width:0;color:#3f5364;text-align:center;font-size:13px;line-height:1.45;font-weight:550;text-wrap:pretty}
+#shotTray .hit-list,#showLamps {display:none}
+#practice .empty-display:has(.load-screen) {min-height:108px;align-content:center;gap:9px;padding:9px}
+.live-display .load-screen {font-size:13px;line-height:1.4;color:#e4f2fe;background:#30485c;border:1px solid #496276;border-radius:7px;padding:6px 9px;min-height:33px}
+.live-display .load-screen:hover:enabled {color:white;background:#455f74}
+#practice .panel-error {font-size:13px;overflow-wrap:anywhere}
 #practice button#fire {min-width:114px;min-height:38px;background:#192e40;padding:8px 14px}
 #practice button#fire:hover:enabled {background:#324858}
 #fire .ico {color:#ff9a69}
@@ -121,7 +128,6 @@ body:has(#practice:not([hidden])) .topline {display:none}
 #practice .glass.fit {min-height:98px}
 #practice .glass.fit img {width:min(100%,calc(var(--lcd-max) * var(--lcd-ratio)));height:auto;max-height:none}
 #practice .scene-title {min-height:36px;gap:5px 10px}
-#shotResult {font-size:13px;font-weight:530;color:#3f5364;flex:1;min-width:130px;text-wrap:pretty}
 #shotResult.alarm,#deviceMessage.alarm {color:var(--red);background:var(--blush)}
 #alignment {padding:8px 12px;gap:6px}
 #practice details {padding-top:7px}
@@ -170,6 +176,14 @@ body:has(#practice:not([hidden])) .topline {display:none}
   #practice .master-bank {padding:10px}
   #practice .size-pick span {display:none}
 }
+@container practice (max-width:850px) {
+  #practice .page-title {row-gap:4px}
+  #shotTray {order:3;flex:1 0 100%;background:#e6edf2;padding:2px 4px 2px 10px;border-radius:8px}
+  #shotTray #shotResult {text-align:left;color:#203d55}
+  #shotTray .hit-list {display:inline-block;margin-inline-start:7px;color:#855006;font-weight:650}
+  #showLamps {display:inline-flex;padding:4px;min-height:32px;min-width:32px;color:#31526b}
+  #showLamps svg {transform:rotate(90deg)}
+}
 @container practice (max-width:780px) {
   #practice .page-title .tag {display:none}
   #practiceTitle {font-size:20px}
@@ -205,6 +219,11 @@ body:has(#practice:not([hidden])) .topline {display:none}
   #practice .physical .device-keys {width:auto}
   #practice .practice-tools {display:grid;grid-template-columns:1fr 1fr;gap:5px}
   #practice .size-pick select {width:100%}
+  #practice button#fire {min-width:0;white-space:nowrap}
+  #practice #fire .ico {display:none}
+  #shotTray {padding-inline:6px 2px}
+  #shotTray .hit-list {display:block;margin:0}
+  #shotTray #shotResult {font-size:12px}
 }
 .narrow-ui body:has(#practice:not([hidden])) .rail {gap:10px;padding-block:6px}
 .narrow-ui body:has(#practice:not([hidden])) .rail .rail-footer {display:none}
