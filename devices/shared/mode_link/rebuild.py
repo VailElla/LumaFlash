@@ -9,6 +9,10 @@ from textwrap import wrap
 
 HERE = Path(__file__).resolve().parent
 TARGETS = {
+    "clock": ("mode_clock", "cortex-m0", "init"),
+    "clock-f0": ("mode_clock_f0", "cortex-m0", "init"),
+    "dma": ("mode_dma", "cortex-m0", "interrupt"),
+    "dma-f0": ("mode_dma_f0", "cortex-m0", "interrupt"),
     "ad100ii": ("ad100ii_radio", "cortex-m4", "radio_task"),
     "button": ("mode_button", "cortex-m0", "service"),
     "button-legacy": ("mode_rotary", "cortex-m0", "event"),
