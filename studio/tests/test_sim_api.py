@@ -485,9 +485,16 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, preset)
 
+        # 保留 ID 99 兼容预设的用户行为；本例测试普通 ID 5 的独立 KEY。
+        for node_id in ("ad100-key", "ad200-orig", "v1s-normal"):
+            st, cfg, _, _ = http_req(
+                self.port, f"/api/sim/nodes/{node_id}/config", "POST", {"rf_id": 5}
+            )
+            self.assertEqual(st, 200, cfg)
+
         # 先把 X3-C 设为普通模式（关密钥）
         st, cfg, _, _ = http_req(
-            self.port, "/api/sim/nodes/x3c-dual/config", "POST", {"key_enabled": False}
+            self.port, "/api/sim/nodes/x3c-dual/config", "POST", {"key_enabled": False, "rf_id": 5}
         )
         self.assertEqual(st, 200, cfg)
         self.assertFalse(cfg["node"]["key_enabled"])
