@@ -336,7 +336,7 @@ class X3(unittest.TestCase):
                                 all(p == (b"\xd5" if fast else b"\xd5\x19") for p in shots)
                             )
                         rx = h._Receiver(light, ttl, mode, brand_id)
-                        for packet in a.raw[: before : 2 if mode == 1 else 1]:
+                        for packet in a.raw[:before]:
                             self.assertIsNone(rx.feed(packet))
                         if direct and hs:
                             self.assertNotEqual(rx.length, 1)
@@ -376,9 +376,8 @@ class X3(unittest.TestCase):
                             tx.feed(h._shoe(d, image, direct, hs, ttl))
                             before = len(tx.fifo)
                             tx.fire()
-                            # Inject one original packet per pair. The native
-                            # handler chooses the IRQ or FIFO path.
-                            for packet in tx.fifo[: before : 2 if mode == 1 else 1]:
+                            # Deliver each preparation emitted by the native transmitter.
+                            for packet in tx.fifo[:before]:
                                 self.assertIsNone(rx.feed(packet))
                             shot = tx.fifo[before]
                             self.assertEqual(rx.feed(shot), "HSS" if hs else "REG")
