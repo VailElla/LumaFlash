@@ -20,13 +20,13 @@ class DownloadLinks(unittest.TestCase):
         stem = f"{RELEASES}/download/apps-{version}/LumaFlash-{version}-"
         apk = stem + "Android.apk"
         installers = {tag, apk, stem + "Windows-x64.exe", stem + "macOS-arm64.dmg"}
-        pages = [ROOT / "README.md", ROOT / "docs/USAGE.zh-CN.md",
-                 *(ROOT / "docs/readme").glob("README.*.md")]
-        expected = {page: installers for page in pages}
+        readmes = [ROOT / "README.md", *(ROOT / "docs/readme").glob("README.*.md")]
+        checksums = f"{RELEASES}/download/apps-{version}/SHA256SUMS"
+        expected = {page: installers | {checksums} for page in readmes}
+        expected[ROOT / "docs/USAGE.zh-CN.md"] = installers
         expected[ROOT / "android_flasher/README.md"] = {tag, apk}
         expected[ROOT / "flasher/ONLINE.md"] = {tag}
         expected[ROOT / "docs/PUBLIC_RELEASE.md"] = installers
-        expected[ROOT / "README.md"] = installers | {f"{RELEASES}/download/apps-{version}/SHA256SUMS"}
         for page, links in expected.items():
             with self.subTest(page=page.relative_to(ROOT)):
                 urls = re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8"))
