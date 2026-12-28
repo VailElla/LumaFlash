@@ -265,18 +265,31 @@ def install(work):
         print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
 
 
+def active_network(dump):
+    # A LISTEN request contains VALIDATED even in airplane mode. Read only
+    # the capabilities of the active default network, never subscriptions.
+    match = re.search(r"Active default network:\s*(\d+)", dump)
+    if not match:
+        return "offline"
+    name = "NetworkAgentInfo{network{" + match[1] + "}"
+    for line in dump.splitlines():
+        if line.strip().startswith(name):
+            return "validated" if "VALIDATED" in line and " CONNECTED " in line else "unvalidated"
+    return "unknown"
+
+
 def stage_public_data(adb, tap, installed):
     # A freshly booted emulator may not have obtained its network when the app
     # makes the automatic check. Retry from the actual control, once.
     adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
     adb("shell", "svc", "wifi", "enable")
     adb("shell", "svc", "data", "enable")
-    for _ in range(20):
-        network = adb("shell", "dumpsys", "connectivity")
-        if "VALIDATED" in network:
+    for _ in range(30):
+        network = active_network(adb("shell", "dumpsys", "connectivity"))
+        if network == "validated":
             break
         time.sleep(1)
-    print("AVD network validated:", "VALIDATED" in network)
+    print("AVD default network:", network)
     launch(adb)
     ready = "固件更新已就绪"
     try:

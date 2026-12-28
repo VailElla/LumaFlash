@@ -56,8 +56,7 @@ def fixture_key(folder):
     return store, password, hashlib.sha256(spki).hexdigest()
 
 
-def replay_library(port, *, stage=None, activate=None):
-    """Cold, offline selection and dry-run through the installed client's actual API."""
+def client(port):
     origin = f"http://127.0.0.1:{port}"
 
     def request(path, body=None):
@@ -67,6 +66,26 @@ def replay_library(port, *, stage=None, activate=None):
         with urllib.request.urlopen(req, timeout=15) as response:
             return json.load(response)
 
+    return request
+
+
+def download_application(port, previous):
+    """The previous published program, including its own trust root, must do the download."""
+    request = client(port)
+    info = request("/api/app/update/check", {})
+    end = time.monotonic() + 150
+    while info["state"] in {"idle", "checking", "downloading"} and time.monotonic() < end:
+        time.sleep(.25)
+        info = request("/api/app/update")
+    assert info["current"] == previous and info["state"] == "ready" and not info["hot"], info
+    assert info["version"] == DESKTOP_VERSION, info
+    print("Previous published application staged the new native package", info)
+
+
+def replay_library(port, *, stage=None, activate=None):
+    """Cold, offline selection and dry-run through the installed client's actual API."""
+    origin = f"http://127.0.0.1:{port}"
+    request = client(port)
     info = request("/api/library")
     if not firmware_library.embedded_path().is_file():
         assert not info["enabled"] and not stage and not activate
@@ -119,7 +138,7 @@ def replay_library(port, *, stage=None, activate=None):
     print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
-def smoke(app, home, *, stage=None, activate=None):
+def smoke(app, home, *, stage=None, activate=None, upgrade_from=None):
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -133,7 +152,8 @@ def smoke(app, home, *, stage=None, activate=None):
         return proc
 
     try:
-        proxy = (os.getenv("https_proxy") or os.getenv("HTTPS_PROXY", "")) if stage else "http://127.0.0.1:1"
+        online = stage or upgrade_from
+        proxy = (os.getenv("https_proxy") or os.getenv("HTTPS_PROXY", "")) if online else "http://127.0.0.1:1"
         with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home),
                         LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY=proxy, https_proxy=proxy,
                         GODOX_DATA_DIR=str(home / "data")), patch.object(subprocess, "Popen", record):
@@ -150,7 +170,10 @@ def smoke(app, home, *, stage=None, activate=None):
                 time.sleep(.2)
         else:
             raise TimeoutError("The packaged app did not start")
-        assert status["enabled"] and status["current"] == DESKTOP_VERSION and status["state"] == "idle"
+        assert status["enabled"] and status["current"] == (upgrade_from or DESKTOP_VERSION) and status["state"] == "idle"
+        if upgrade_from:
+            download_application(port, upgrade_from)
+            return
         # Both TTL option screens and the update control must match this build.
         for path, resource in (("/advanced", "index.html"), ("/static/practice.js", "practice.js"),
                                ("/static/app_updates.js", "app_updates.js")):
@@ -223,10 +246,21 @@ def run_published(tmp, previous):
     home = tmp / "home"
     with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home)):
         app = app_updates.Updates(app_updates._root(target), target, previous, "0" * 64)
-    assert app._prepare(asset, signed) == asset
+    version = os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY")
+    if version:
+        # An older application release may still have a compatible data feed.
+        # Exercise that release directly, independent of later app releases.
+        assert app._prepare(asset, signed) == asset
+    else:
+        old, manifest = published_asset(previous, target)
+        installer = app_updates.Updates(app.root, target, "2000.01.01", "0" * 64)
+        assert installer._prepare(old, manifest) == old
+        smoke(installer, home, upgrade_from=previous)
+        assert app._pointer(target).read_bytes() == signed
+        assert app._pointer(target, previous=True).read_bytes() == manifest
     smoke(app, home)
     print("Verified public download, signature and launch", asset.name, asset.sha256)
-    if version := os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY"):
+    if version:
         expected = published_catalog(version)
         smoke(app, home, stage=version)
         smoke(app, home, activate=expected)
