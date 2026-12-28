@@ -132,6 +132,32 @@ class Touch:
 
 
 class DockLights(unittest.TestCase):
+    def test_wz_ttl_headings_language_roles_and_native_font_fit(self):
+        for language, captions in ((0, ("TTL 接收", "TTL 发射")), (1, ("RX", "Transmit"))):
+            b = Touch("it32_wz", False, 0, language=language)
+            b.tap(30, 16)
+            for role in (3, 2):
+                with self.subTest(language=language, role=role):
+                    put(b.u, R + 0x828, role)
+                    b.screen()
+                    texts = {s.decode(): (font, box) for s, font, box in b.captions}
+                    self.assertIn(captions[0], texts)
+                    self.assertEqual(captions[1] in texts, role != 3)
+                    self.assertIn("P", texts)
+                    self.assertIn("LED", texts)
+                    for title in (captions if role != 3 else captions[:1]):
+                        font, bounds = texts[title]
+                        self.assertEqual(font, 0x080655D4)
+                        dsc, line_height = R + 0x9500, get(b.u, font + 8, 2)
+                        width = 0
+                        for ch in title:
+                            b.u.mem_write(dsc, bytes(24))
+                            self.assertTrue(b.q.call(get(b.u, font, 4), font, dsc, ord(ch), 0),
+                                            (title, ch))
+                            width += get(b.u, dsc + 4, 2)
+                        self.assertGreaterEqual(bounds[2] - bounds[0] + 1 - width, 8)
+                        self.assertLessEqual(bounds[1] + line_height - 1, bounds[3])
+
     def test_link_caption_language_and_native_font_fit(self):
         for d in sorted(c.X5):
             for language, captions in ((0, ("同步 否", "同步 是")), (1, ("TX Link OFF", "TX Link ON"))):

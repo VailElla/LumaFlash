@@ -151,10 +151,11 @@ static void draw(u32 ctx) {
     if (L->page) { display_led(ctx); return; }
     const char *names[]={"Stock only","Auto","Standard","Direct EV","Back",
                          low()?"LOW ON":"LOW OFF",boost()?"OD ON":"OD OFF",x5_label()};
+    int zh=B(0x20001538u+B(0x200000d8u))==0;
     box(ctx,(Area){0,0,319,171},0x0841,0);
-    caption(ctx,(Area){9,36,76,64},"RX",WHITE);
+    caption(ctx,(Area){zh?4:9,36,76,64},zh?"TTL 接收":"RX",WHITE);
     tile(ctx,(Area){77,36,127,63},"P",0);
-    if (!LINK_TX) caption(ctx,(Area){164,36,310,64},"Transmit",WHITE);
+    if (!LINK_TX) caption(ctx,(Area){164,36,310,64},zh?"TTL 发射":"Transmit",WHITE);
     for (unsigned i=0;i<8;++i) {
         Area a=bounds(i);
         int live=available(i);
