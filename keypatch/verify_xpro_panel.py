@@ -21,12 +21,15 @@ from verify_panel_ui import PC, R0, R1, R2, R3, R4, SP, F, R, _original, _Panel
 from devices import load
 
 
+KEY = 0x6523
+
+
 @lru_cache(maxsize=24)
 def build(did, linear=True, led=False, secure=True):
     m = load(did)
     source = _original(did)
     options = {"native_ttl": linear, "anti_replay": secure, **({"led_mgr": True} if led else {})}
-    output = m.apply(source, 0x6523, options=options)[0]
+    output = m.apply(source, KEY, options=options)[0]
     if len(output) != len(source) + panel.pages.size(did) or len(output) != m.DEVICE.get("out_size", len(source)):
         raise AssertionError("unexpected XPro output size")
     if did == "xprop":

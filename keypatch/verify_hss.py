@@ -327,12 +327,14 @@ class _Transmitter:
         u.mem_write(t.g_groups, bytes([ttl, 0x20, 0x1E, 0xC0, 0, 0, 0, 0, 0, 0]))
         self.pending = None
         self.fifo = []
+        self.radio_writes = []
         self.acks = []
 
         def hook(u, pc, sz, _):
             r0, r1, r2 = _args(u)
             if pc == s.write_reg:
                 b = bytes(u.mem_read(r1, r2))
+                self.radio_writes.append((r0, b))
                 if r0 == 0x7F:
                     self.pending = b
 

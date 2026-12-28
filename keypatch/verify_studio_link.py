@@ -6,7 +6,7 @@ import unittest
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
-    UC_ARM_REG_R0 as R0, UC_ARM_REG_R4 as R4, UC_ARM_REG_R6 as R6,
+    UC_ARM_REG_R0 as R0, UC_ARM_REG_R1 as R1, UC_ARM_REG_R4 as R4, UC_ARM_REG_R6 as R6,
     UC_ARM_REG_SP as SP, UC_ARM_REG_PC as PC, UC_ARM_REG_LR as LR,
 )
 
@@ -47,6 +47,7 @@ class Board:
         self.busy = ms.FACES[d][2]
         m = load(d)
         if d == ms.AD200:
+            self.irq, self.read = 0x08017474, m.FN_CC2500_READ_RX
             self.poll = 0x08018250
             self.role = 0x20000008
             self.mode = m.KEY_FLAG_ADDR
@@ -71,7 +72,11 @@ class Board:
             self.id = self.settings + s.id_off
             self.role = self.channel - 2
             alarm, synced = f.EXT_RAM_ATK_ALARM, f.EXT_RAM_AR_SYNCED
-            stubs = s.sync2.write_reg_va, s.ext.rf2_setch_va
+            from verify_lamp_master import FLASH, RADIOS
+
+            irq, _, strobe = RADIOS[d][2]
+            self.irq, self.read = FLASH + irq, s.ext.rf2_read_rx_va
+            stubs = s.sync2.write_reg_va, s.ext.rf2_setch_va, FLASH + strobe
         self.alarm = alarm
         self.synced = synced
         for addr in stubs:
@@ -95,6 +100,25 @@ class Board:
         self.u.reg_write(R4, self.settings)
         self.u.reg_write(R6, self.radio)
         run(self.u, self.poll, 1, 1, end=self.poll + 4)
+
+    def deliver(self, packets):
+        """Run the native CC2500 ISR including length, MAC and replay checks."""
+        def fifo(cpu, pc, *_):
+            nonlocal packet
+            if packet is None or cpu.reg_read(R1) != len(packet):
+                raise AssertionError((self.d, hex(pc), cpu.reg_read(R1), packet))
+            cpu.mem_write(cpu.reg_read(R0), packet)
+            packet = None
+            cpu.reg_write(PC, cpu.reg_read(LR))
+
+        handle = self.u.hook_add(UC_HOOK_CODE, fifo, begin=self.read, end=self.read)
+        try:
+            for packet in packets:
+                run(self.u, self.irq)
+                if packet is not None:
+                    raise AssertionError((self.d, "no FIFO read"))
+        finally:
+            self.u.hook_del(handle)
 
     def prop(self, index, target, sequence):
         for packet in link.encode(KEY, 18, 5, target, 77, sequence, 0):
@@ -136,6 +160,22 @@ class StudioLink(unittest.TestCase):
                 b.prop(index, target, 2)
                 b.service()
                 self.assertEqual(b.writes, int(d == ms.AD200 and target != start))
+
+    def test_burst_through_rf2_fifo(self):
+        for d, start, goal in product(ms.FACES, range(3), range(3)):
+            with self.subTest(device=d, initial=start, goal=goal):
+                board = Board(d, start)
+                props = link.encode(KEY, 18, 5, goal, 77, 3, 0)
+                if start == link.AR:
+                    props = tuple(
+                        antireplay.pack_secure_frame(0x5261, prop, n, channel=18, rf_id=5, tx_id=0)
+                        for n, prop in enumerate((props[0], *props), 1)
+                    )
+                board.deliver(props)
+                self.assertEqual(board.byte(board.mode), start)
+                board.service()
+                self.assertEqual((board.byte(board.synced), board.byte(board.mode)), (goal, goal))
+                self.assertEqual((board.byte(board.channel), board.byte(board.id)), (17, 5))
 
     def test_wrong_role_and_unavailable_ar(self):
         for d in ms.FACES:

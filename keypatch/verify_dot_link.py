@@ -97,6 +97,7 @@ class Board(_Panel):
         self.set(self.channel, 17)
         self.set(self.id, 5)
         self.ms = 0
+        self.radio_writes = []
         self.run(self.sync, 5)
 
     def write(self, cpu, *_):
@@ -108,6 +109,7 @@ class Board(_Panel):
             address, size = (R0, R1) if self.g3 else (R1, R2)
             packet = bytes(cpu.mem_read(cpu.reg_read(address), cpu.reg_read(size)))
             self.air.append((self.get(self.mode), self.sync_value(), packet))
+            self.radio_writes.append((self.get(self.mode), self.regs.copy(), packet))
         self.skip(cpu)
 
     def read_air(self, cpu, *_):

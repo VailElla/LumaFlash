@@ -32,14 +32,14 @@ def save(q, d):
 
 
 class Host:
-    def __init__(self, d, mode, touch=None):
+    def __init__(self, d, mode, touch=None, *, channel=11):
         self.d = d
         self.wire, self.queue = [], []
         self.q = q = touch.q if touch else cold(d)
         s, u = q.s, q.u
         self.ext = s.ext or it32r_radio.RADIO
         self.regs = {6: 4, 8: 0, 19: 34}
-        u.mem_write(s.rf_state_addr, bytes((3 if touch else 4, 10, 11, 5)))
+        u.mem_write(s.rf_state_addr, bytes((3 if touch else 4, channel - 1, 11, 5)))
         put(u, s.rf_state_addr + s.poll_mode_off, 3 if touch else 4)
         put(u, s.rf_state_addr + s.poll_cache_off, 255)
         put(u, cm.EXT_RAM_KEY_MODE, mode)
@@ -52,7 +52,7 @@ class Host:
         for addr in (s.write_reg + 4, self.ext.tx4_ldbuf_va + 6):
             u.hook_add(UC_HOOK_CODE, self.io, begin=addr, end=addr)
         self.poll(0)
-        q.call(self.ext.set_ch_va, 10)
+        q.call(self.ext.set_ch_va, channel - 1)
 
     def config(self):
         return tuple(self.regs[i] for i in (4, 5, 6, 8, 13, 14, 15, 19))
@@ -85,12 +85,13 @@ class Host:
         u.reg_write(R7, s.rf_state_addr)
         self.step(s.poll_tx_va if get(u, s.rf_state_addr) == 3 else s.poll_rx_va, 18)
 
-    def listen(self, wire):
+    def listen(self, wire, *, preamble=True):
         q, u = self.q, self.q.u
         entry = 0x08026900 if self.d == "it32r" else cm.IT_NTTL_SPECS[self.d]["fn"]
         received = 0
         for config, packet in wire:
-            if config != self.config():
+            # Some cross-series FIFO fixtures do not record the preamble register.
+            if config != (self.config() if preamble else self.config()[:7]):
                 continue
             self.queue[:] = packet
             u.reg_write(R6, R + 0xC200)

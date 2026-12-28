@@ -153,11 +153,12 @@ class Radio:
             assert check.pending and check.pending.target == target
         return self.wire
 
-    def listen(self, wire):
+    def listen(self, wire, *, preamble=True):
         u, ar = self.u, self.ar
         count = 0
         for config, packet in wire:
-            if config != self.config():
+            # Some cross-series FIFO fixtures do not record the preamble register.
+            if config != (self.config() if preamble else self.config()[:7]):
                 continue
             self.incoming = list(packet)
             ptr = 0x200000DD if self.s.ext_lm else 0x20039500
