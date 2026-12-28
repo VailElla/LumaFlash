@@ -12,6 +12,10 @@ on:
         description: After publication only, also test the public packages against this previous app version
         type: string
         required: false
+      published_library:
+        description: Optional latest compatible data version to check through the published apps (requires published_from)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -59,6 +63,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os != 'Linux'
         env:
           PREVIOUS_VERSION: ${{ inputs.published_from }}
+          LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
         run: python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"
         shell: bash
       - name: Retain only the verified Windows executable for local signing
@@ -105,6 +110,7 @@ jobs:
       - name: Prepare the installer test with disposable signing or verify the two published APKs
         env:
           LUMAFLASH_TEST_PUBLISHED_FROM: ${{ inputs.published_from }}
+          LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
         run: python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test"
       - name: Confirm the actual system update on a disposable Android 14 emulator
         timeout-minutes: 10

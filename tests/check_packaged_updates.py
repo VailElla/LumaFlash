@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat,
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from flasher import app_release, app_updates, firmware_library
+from flasher import app_release, app_updates, firmware_library, library_updates
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
 
@@ -31,6 +31,17 @@ def published_asset(version, target):
     url = f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
     signed = app_release.get(url, app_release.MANIFEST_LIMIT)
     return app_release.verify(signed, version)[target], signed
+
+
+def published_catalog(version):
+    """Obtain expected image and custom KEY digests independently of the installed client."""
+    app_release.version_key(version)
+    base = firmware_library.Embedded().catalog
+    url = f"{library_updates.DOWNLOAD}{library_updates.PREFIX}{version}/{library_updates.MANIFEST}"
+    meta = library_updates.verify(app_release.get(url, app_release.MANIFEST_LIMIT), version)
+    assert base.digest in meta["deltas"] and app_release.version_key(version) > app_release.version_key(base.version)
+    raw = app_release.get(f"{library_updates.DOWNLOAD}fw-{version}/manifest.json", firmware_library.MAX_CATALOG)
+    return firmware_library.Catalog.parse(raw, version, meta["manifest"], base)
 
 
 def fixture_key(folder):
@@ -45,27 +56,44 @@ def fixture_key(folder):
     return store, password, hashlib.sha256(spki).hexdigest()
 
 
-def replay_library(port):
+def replay_library(port, *, stage=None, activate=None):
     """Cold, offline selection and dry-run through the installed client's actual API."""
     origin = f"http://127.0.0.1:{port}"
 
     def request(path, body=None):
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(origin + path, data=data,
-                                     headers={"Content-Type": "application/json", "Origin": origin})
+        req = urllib.request.Request(origin + path, data=data, headers={
+            "Content-Type": "application/json", "Origin": origin, "X-LumaFlash-App": "update"})
         with urllib.request.urlopen(req, timeout=15) as response:
             return json.load(response)
 
     info = request("/api/library")
     if not firmware_library.embedded_path().is_file():
-        assert not info["enabled"]
+        assert not info["enabled"] and not stage and not activate
         return
     spec = firmware_library.pin()
-    assert info["current"] == spec["version"] and info["state"] == "idle"
+    assert info["current"] == spec["version"]
+    if stage:
+        info = request("/api/library/check", {})
+        end = time.monotonic() + 90
+        while info["state"] in {"checking", "downloading", "verifying"} and time.monotonic() < end:
+            time.sleep(.25)
+            info = request("/api/library")
+        assert info["state"] == "ready" and info["version"] == stage and info["current"] == spec["version"], info
+        print("Downloaded verified public data before restart", info)
+        return
+    if activate:
+        assert info["state"] == "ready" and info["version"] == activate.version, info
+        info = request("/api/library/activate", {})
+        assert info["current"] == activate.version
+        rows = list(activate.targets.values())
+        print("Activated public library after offline restart", activate.version)
+    else:
+        assert info["state"] == "idle"
+        with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
+            rows = json.loads(archive.read("manifest.json"))["targets"]
     with urllib.request.urlopen(origin + "/api/library/source", timeout=15) as response:
         firmware_library.checked(response.read(), spec["sourceSha256"], spec["sourceSize"])
-    with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
-        rows = json.loads(archive.read("manifest.json"))["targets"]
     assert {r["id"] for r in rows} == {r["id"] for r in request("/api/guide/models")["models"]}
     count = 0
     for row in rows:
@@ -91,7 +119,7 @@ def replay_library(port):
     print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
-def smoke(app, home):
+def smoke(app, home, *, stage=None, activate=None):
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -105,8 +133,9 @@ def smoke(app, home):
         return proc
 
     try:
+        proxy = (os.getenv("https_proxy") or os.getenv("HTTPS_PROXY", "")) if stage else "http://127.0.0.1:1"
         with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home),
-                        LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY="http://127.0.0.1:1",
+                        LUMAFLASH_CACHE_DIR=str(home / "empty-cache"), HTTPS_PROXY=proxy, https_proxy=proxy,
                         GODOX_DATA_DIR=str(home / "data")), patch.object(subprocess, "Popen", record):
             assert app.boot(["--no-open", "--port", str(port)])
         assert len(children) == 1
@@ -128,7 +157,7 @@ def smoke(app, home):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
                 assert response.read() == (ROOT / "studio/static" / resource).read_bytes(), resource
         print("Validated headless handoff and packaged UI:", status)
-        replay_library(port)
+        replay_library(port, stage=stage, activate=activate)
     finally:
         for proc in children:
             if proc.poll() is None:
@@ -197,6 +226,10 @@ def run_published(tmp, previous):
     assert app._prepare(asset, signed) == asset
     smoke(app, home)
     print("Verified public download, signature and launch", asset.name, asset.sha256)
+    if version := os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY"):
+        expected = published_catalog(version)
+        smoke(app, home, stage=version)
+        smoke(app, home, activate=expected)
 
 
 if __name__ == "__main__":

@@ -72,6 +72,8 @@ def prepare(work):
     work.mkdir(parents=True, exist_ok=False)
     if previous := os.getenv("LUMAFLASH_TEST_PUBLISHED_FROM"):
         return prepare_public(work, previous)
+    if os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY"):
+        raise ValueError("A public data replay requires the published_from app version")
     store = work / "fixture.p12"
     secret = secrets.token_hex(24)
     env = dict(os.environ, LUMAFLASH_STORE_PASSWORD=secret, LUMAFLASH_KEY_PASSWORD=secret)
@@ -141,6 +143,12 @@ def write_expected(work, apk, version, *, published):
     with zipfile.ZipFile(ROOT / "changes" / f"LumaFlash-Firmware-{spec['version']}.zip") as library:
         rows = json.loads(library.read("manifest.json"))["targets"]
     expected = {"version": version, "digest": digest, "cases": offline_cases(rows), "published": published}
+    if published and (data_version := os.getenv("LUMAFLASH_TEST_PUBLISHED_LIBRARY")):
+        from check_packaged_updates import published_catalog
+        catalog = published_catalog(data_version)
+        updated = offline_cases(catalog.targets.values())
+        changed = [case for case in updated if case not in expected["cases"]]
+        expected["data"] = {"version": data_version, "case": (changed or updated)[0]}
     (work / "expected.json").write_text(json.dumps(expected))
     print("Prepared offline upgrade to", version, digest)
 
@@ -221,6 +229,10 @@ def install(work):
             assert re.fullmatch(r"/data/app/[\w=./~-]+/base\.apk", installed)
             assert adb("shell", "sha256sum", installed).split()[0] == expected["digest"]
             print("Verified system-installed version and SHA-256", expected)
+            if "data" in expected:
+                launch(adb)
+                tap({PACKAGE}, {"固件更新已就绪"}, read_only=True)
+                print("Public APK staged the signed data update before restart")
             # Only the disposable, empty AVD checked above. No access to a host USB device.
             adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
             adb("shell", "svc", "wifi", "disable")
@@ -231,13 +243,25 @@ def install(work):
     else:
         raise RuntimeError("System installer did not complete the upgrade")
 
+    if update := expected.get("data"):
+        launch(adb)
+        tap({PACKAGE}, {"固件更新已就绪"})
+        tap({PACKAGE}, {"启用新固件库"})
+        version_label = {"离线固件库 · " + update["version"]}
+        tap({PACKAGE}, version_label, read_only=True)
+        launch(adb)
+        tap({PACKAGE}, version_label, read_only=True)
+        rehearse(adb, tap, update["case"])
+        print("Retained the activated public library after offline restart", update["version"])
     for case in expected["cases"]:
         assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
-        fresh_offline_selection(adb, tap, case)
+        assert adb("shell", "pm", "clear", PACKAGE) == "Success"
+        launch(adb)
+        rehearse(adb, tap, case)
+        print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
 
 
-def fresh_offline_selection(adb, tap, case):
-    assert adb("shell", "pm", "clear", PACKAGE) == "Success"
+def launch(adb):
     # After replacement the installer can still own the foreground task.
     # Wait for a real control in the newly installed activity instead of
     # waiting on am's activity transition, which may never report fully drawn.
@@ -245,6 +269,9 @@ def fresh_offline_selection(adb, tap, case):
     adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "input", "keyevent", "HOME")
     print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
+
+
+def rehearse(adb, tap, case):
     tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
     tap({PACKAGE}, set(), edit=True)
     adb("shell", "input", "text", "2867")
@@ -259,7 +286,7 @@ def fresh_offline_selection(adb, tap, case):
     tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
     tap({PACKAGE}, {"模拟演练"}, scroll=True)
     tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
-    print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
+    print("Rehearsed", case["label"], digest)
 
 
 if __name__ == "__main__":
