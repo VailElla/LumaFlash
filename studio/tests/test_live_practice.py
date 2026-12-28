@@ -607,6 +607,39 @@ class LiveImages(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     self.attach("tx0", did, **kwargs)
 
+    def test_it30_compact_ttl_menu_tracks_studio_radio_in_both_directions(self):
+        from families.it30pro_gr_hooks import RETAINED_CHOICES
+
+        did = "it30pros"
+        if not Path(common.resolve_repo_path(load(did).DEVICE["image"])).is_file():
+            self.skipTest("Local verified iT30 Pro S input required")
+        for slot, field, bit, default, alternate, offset in (
+            ("tx0", "ttl_protocol", 8, "standard", "linear", 4),
+            ("rx0", "ttl_receive", 16, "auto", "standard", 5),
+        ):
+            with self.subTest(role=slot):
+                attached = self.attach(slot, did, options={"tx_gr_scroll": False, "native_ttl": True})
+                self.assertEqual(attached["displayExecution"], "firmware")
+                self.touch("settings", name=slot)
+                panel = self.desk.sim._get_node(slot)._display
+                hw = panel.hw
+                index = hw.tiles + offset
+                tile = panel.call(hw.child, panel.word(hw.menu_cont), index)
+                panel.call(hw.focus, tile)
+                for _ in range(8):
+                    panel.advance()
+                self.assertEqual(panel.read(hw.menu_id), index)
+                initial = self.run_op(slot, "frame")["node"]
+                self.assertEqual(initial[field], default)
+                flags = panel.read(RETAINED_CHOICES)
+                changed = self.touch("press", name=slot)
+                self.assertEqual(panel.read(RETAINED_CHOICES), flags ^ bit)
+                self.assertEqual(changed[field], alternate)
+                self.assertNotEqual(changed["pixelHash"], initial["pixelHash"])
+                restored = self.run_op(slot, "configure", params={field: default})["node"]
+                self.assertEqual(panel.read(RETAINED_CHOICES), flags)
+                self.assertEqual((restored[field], restored["pixelHash"]), (default, initial["pixelHash"]))
+
     def test_native_ttl_menu_tracks_radio_and_inspector(self):
         from families import segment_panel, xpro_panel
 
