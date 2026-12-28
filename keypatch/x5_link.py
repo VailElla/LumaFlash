@@ -41,12 +41,14 @@ class Request:
     channel: int
     radio_id: int
     levels: tuple[int, ...]
+    page: int = 0
 
     def __post_init__(self):
         fields = (self.channel, self.radio_id, *self.levels)
         if (
             self.tag not in (CENTER, DIGITAL, INHIBIT)
             or len(self.levels) != 4
+            or not 0 <= self.page < 4095
             or any(type(x) is not int or not 0 <= x <= 255 for x in fields)
         ):
             raise ValueError("Invalid X5 settings record")
@@ -55,7 +57,13 @@ class Request:
         value = self.tag + self.channel + self.radio_id
         for power in self.levels:
             value = (value * 5 + power) & 255
-        return bytes([0xD2, value, (0xD3 + value) & 255])
+        def exchange(op, b):
+            return bytes((op, b, (op + b + 1) & 255))
+
+        if not self.page:
+            return exchange(0xD2, value)
+        hi, lo = divmod(self.page, 256)
+        return exchange(0xD3, hi) + exchange(0xD4, lo) + exchange(0xD2, value ^ hi ^ lo)
 
     def accepts(self, reply):
         return isinstance(reply, (bytes, bytearray)) and reply == self.receipt()

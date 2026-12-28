@@ -136,6 +136,23 @@ static int x5_manual(void) {
     return 1;
 }
 
+/* After the body's mode queue. Only the dock uses these last four
+ * bytes. A detached module never shares a mutable host counter. */
+#define LEASE_STAGE B(0x2001ff38u)
+#define LEASE_HI B(0x2001ff39u)
+#define LEASE_LO B(0x2001ff3au)
+#define LEASE_MODE B(0x2001ff3bu)
+#define HOST_CTR W(0x2001ff8cu)
+#define BODY_MODE B(0x2001ff58u)
+static __attribute__((noinline)) void x5_lease(u8 *p,unsigned tag) {
+    /* The three high fields and bit 2 are ignored by the D0 mode
+     * decoder. Preserve the native lower bits and all Multi groups. */
+    unsigned e=HOST_CTR>>12;
+    p[2]=(p[2]&0x1b)|((e&7)<<5)|((e&8)>>1);
+    p[3]=(p[3]&1)|((e>>5)<<1);
+    p[5]=(p[5]&127)|((e&16)<<3);
+    p[9]=tag==0x60 ? 0x80|(p[9]&31) : tag|0x10;
+}
 int x5_valid(void);
 __attribute__((used,section(".text.linked"))) void x5_prepare(u8 *p) {
     if (DOCK->requested!=X5_ON && DOCK->requested!=X5_OFF) return;
@@ -148,6 +165,8 @@ __attribute__((used,section(".text.linked"))) void x5_prepare(u8 *p) {
         p[2]=1;
     } else p[9]=(p[9]&31)|tag;
     unsigned value=p[6]+p[7]+tag;
+    LEASE_STAGE=0;
+    if ((p[6]&128) && BODY_MODE==2) x5_lease(p,tag);
     /* Repeated D0 polls of exactly the same live selection do not
      * disarm the shoe or start another radio refresh. */
     unsigned unchanged=DOCK->tag==tag && DOCK->state && x5_valid();
@@ -166,6 +185,7 @@ __attribute__((used,section(".text.linked"))) void x5_prepare(u8 *p) {
             p[at+1]=v;
         }
     }
+    LEASE_MODE=BODY_MODE;
     DOCK->expected=value;
     DOCK->mount=BRAND;
     DOCK->variant=VARIANT;
@@ -178,6 +198,7 @@ __attribute__((used,section(".text.linked"))) void x5_prepare(u8 *p) {
     if (tag==X5_INHIBIT) DOCK->repaint=1;
 }
 __attribute__((used)) int x5_valid(void) {
+    if (LEASE_MODE!=BODY_MODE) return 0;
     if (DOCK->mount!=BRAND || DOCK->variant!=VARIANT || DOCK->role!=MODE) return 0;
     if (DOCK->channel!=B(0x20000829u) || DOCK->radio_id!=B(0x2000082bu)) return 0;
     if (DOCK->tag==0x60) return DOCK->requested==X5_OFF;
@@ -185,12 +206,33 @@ __attribute__((used)) int x5_valid(void) {
     for (unsigned i=0;i<4;i++) if (DOCK->power[i]!=x5_level(i)) return 0;
     return 1;
 }
-__attribute__((used)) void x5_confirm(unsigned value) {
+__attribute__((used)) void x5_confirm(unsigned value,unsigned cmd) {
+    if (cmd==0xd3) {
+        LEASE_STAGE=value<=15;
+        LEASE_HI=value;
+        return;
+    }
+    if (cmd==0xd4) {
+        LEASE_STAGE=LEASE_STAGE==1 ? 2 : 0;
+        LEASE_LO=value;
+        return;
+    }
+    unsigned page=0;
+    if (LEASE_MODE==2) {
+        if (LEASE_STAGE!=2) return;
+        value^=LEASE_HI^LEASE_LO;
+        page=((unsigned)LEASE_HI<<8)|LEASE_LO;
+        if (!page || page>=4095) return;
+    }
+    LEASE_STAGE=0;
     if (!DOCK->state || DOCK->expected!=value) DOCK->state=0;
     else if (DOCK->tag==X5_INHIBIT) DOCK->state=3;
     else if (!x5_valid()) DOCK->state=0;
-    else if (DOCK->state==1) DOCK->state=(MODE==3 && DOCK->tag==X5_ON)?4:2;
-    else return;
+    else {
+        if (page && (HOST_CTR>>12)+1<page) HOST_CTR=(page-1)<<12;
+        if (DOCK->state!=1) return;
+        DOCK->state=(MODE==3 && DOCK->tag==X5_ON)?4:2;
+    }
     DOCK->repaint=1;
 }
 
@@ -210,13 +252,13 @@ __attribute__((naked)) void it_x5_begin(void) {
     __asm__ volatile(
     "strb r0,[r4]\n strb r7,[r6,#25]\n cmp r0,#0xc7\n bne 1f\n"
     "ldr r1,=0x2001fda0\n strb r5,[r1,#1]\n strb r7,[r1,#7]\n"
-    "1: cmp r0,#0xd2\n bne 2f\n strb r11,[r6,#26]\n"
+    "1: cmp r0,#0xd2\n blo 2f\n cmp r0,#0xd4\n bhi 2f\n strb r11,[r6,#26]\n"
     "adds r0,#1\n strb r0,[r6,#64]\n pop {r3-r11,pc}\n"
     "2: ldr pc,=" X5_BEGIN "\n");
 }
 __attribute__((naked)) void it_x5_reply(void) {
     __asm__ volatile(
-    "ldrb r0,[r4]\n cmp r0,#0xd2\n bne 1f\n ldrb r0,[r4,#1]\n bl x5_confirm\n"
+    "ldrb r0,[r4]\n cmp r0,#0xd2\n blo 1f\n cmp r0,#0xd4\n bhi 1f\n mov r1,r0\n ldrb r0,[r4,#1]\n bl x5_confirm\n"
     "strb r5,[r6,#25]\n pop {r3-r11,pc}\n"
     "1: and r1,r0,#0xf0\n cmp r0,#0xc7\n it ne\n cmpne r1,#0xb0\n bne 3f\n"
     "push {r0-r3,r12,lr}\n bl x5_shot_begin\n pop {r0-r3,r12,lr}\n"

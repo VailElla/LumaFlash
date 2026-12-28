@@ -168,17 +168,22 @@ BOARDS = (
 )
 
 
-def patches(d, i, slot, payload):
+def patches(d, i, slot, payload, key=None, tx_id=0):
     from native_ttl_rx import t16_bl
 
-    from .x5_code import CENTER
+    from .x5_code import CENTER, SECURE
+    from . import x5_radio
 
     flash = 0x08000000
     off = slot.file_off - slot.sub_base
     board = BOARDS[i]
     wz = d == "it32_wz"
-    labels, parts = CENTER[i, wz]
+    labels, parts = (SECURE if key is not None else CENTER)[i, wz]
+    if key is not None:
+        yield from x5_radio.materialize(i, slot, payload, labels, parts, key, tx_id)
     for name, address, code in parts:
+        if name not in ("tick", "irq", "restore", "accept"):
+            continue
         start = off + address
         before = b"\xff" * len(code)
         if i == 4 and name in ("irq", "restore"):

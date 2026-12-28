@@ -7767,7 +7767,9 @@ def _plan_it(
 
     if spec.x5_subs:
         from . import shoot_x5
-        patches.extend(shoot_x5.patches(spec, BASE, orig_payload))
+        secure = bool(opts and opts["anti_replay"])
+        patches.extend(shoot_x5.patches(spec, BASE, orig_payload, key if secure else None,
+                                      int(opts["tx_id"]) if secure else 0))
 
     if spec.standard_label_offset is not None:
         from . import ttl_labels
