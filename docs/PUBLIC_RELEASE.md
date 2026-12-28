@@ -12,7 +12,7 @@ Packaged clients with the update control can fetch authenticated `apps-` release
 
 Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
-**Both X3 Pro N downloads update the shoe controller.** They use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
+**Writing either downloaded X3 Pro N image to the device updates the hot shoe firmware.** Downloading or rehearsing leaves the device unchanged. Both images use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
 The [fw-26.12.28.1 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
 

@@ -32,7 +32,7 @@ Die Firmware ist das Programm im Gerät. Mit der falschen Version kann es unter 
 
 1. Prüfen Sie am Gehäuse oder im Batteriefach die vollständige Modellbezeichnung, den Buchstaben für den Kameraanschluss und die Platinenrevision. Achten Sie beim AD200 Pro darauf, ob ein Aufkleber „Version A“ vorhanden ist, beim X2T auf Kennzeichnungen wie Z01 oder Z02. Verlassen Sie sich nicht allein auf Vorschläge oder Dateinamen.
 2. Bei aktiver Kopplung verwenden Sender und Empfänger denselben vierstelligen KEY. Für ein komplett online geladenes Set können Sie den öffentlichen Standardwert `D798` beibehalten. Übernehmen Sie bei vorhandenen Geräten deren Code aus 0–9 und A–F. Die App passt unterstützte vollständige Downloads lokal an. Kanal und Funk-ID stellen Sie separat ein.
-3. **X3 Pro N** — Der Standarddownload und die [LumaSync-Testversion](../X3PRO-LUMASYNC.md) ändern beide die Firmware des Blitzschuhs. Um sie zu behalten, wählen Sie am Computer **制作增强固件 → 本机制作**, verwenden eine unterstützte V1.14-Datei und lassen **双芯片 TTL 试用** ausgeschaltet. Bluetooth-Weiterleitung und Reaktion echter Leuchten sind noch ungeprüft.
+3. **X3 Pro N** — Das Herunterladen und der Probelauf ändern nichts am Gerät. Erst wenn Sie die Standardversion oder die [LumaSync-Testversion](../X3PRO-LUMASYNC.md) auf das Gerät schreiben, wird die Firmware des Blitzschuhs geändert. Um sie zu behalten, wählen Sie am Computer **制作增强固件 → 本机制作**, verwenden eine unterstützte V1.14-Datei und lassen **双芯片 TTL 试用** ausgeschaltet. Bluetooth-Weiterleitung und Reaktion echter Leuchten sind noch ungeprüft.
 
 ## 4. Datei vorbereiten und Ablauf testen
 
@@ -44,8 +44,8 @@ Entpacken Sie bei einem [vollständigen ZIP-Archiv](https://github.com/VailElla/
 ## 5. Anschließen und schreiben
 
 1. Sichern Sie die Stromversorgung, schließen Sie andere Updateprogramme und aktivieren Sie den Aktualisierungsmodus laut Geräteanleitung. Der USB-Auslösemodus des X3 ist dafür ungeeignet. Schließen Sie nur ein Gerät per USB-Datenkabel an und erlauben Sie unter Android den USB-Zugriff.
-2. Wählen Sie **检查设备连接**. G1, G2 und ältere G3 melden eventuell nur das Updateverfahren. Bei Abweichungen oder Unsicherheit mit **取消** abbrechen. Nach erneutem Anschließen, einem Dateiwechsel oder zwei Minuten am Computer erneut prüfen.
-3. Wählen Sie **核对并写入真机**, prüfen Sie Gerät und Datei, setzen Sie bei Aufforderung das Häkchen und starten Sie mit **确认写入真机**. Lassen Sie bis zum Abschluss Stromversorgung, Kabel und App unverändert.
+2. Wählen Sie **检查设备连接**. G1, G2 und ältere G3 melden eventuell nur das Updateverfahren. Bei Abweichungen oder Unsicherheit halten Sie hier an und gehen Sie nicht zum Schreiben über. Nach erneutem Anschließen, einem Dateiwechsel oder zwei Minuten am Computer erneut prüfen.
+3. Öffnen Sie mit **核对并写入真机** den Bestätigungsdialog und prüfen Sie Gerät und Datei erneut. Bei Abweichungen oder Zweifeln wählen Sie **取消**. Wenn alles stimmt, setzen Sie bei Aufforderung das Häkchen und starten Sie mit **确认写入真机**. Lassen Sie bis zum Abschluss Stromversorgung, Kabel und App unverändert.
 4. Starten Sie das Gerät wie angegeben neu und prüfen Sie Version und Funktionen. Bleibt der Status unklar, halten Sie die Verbindung aufrecht. Beachten Sie nach einem bestätigten Abbruch die Wiederherstellungsanleitung.
 
 [App-Updates](../APP_UPDATES.md) · [Ausführliche Anleitung auf Chinesisch](../USAGE.zh-CN.md) · [Erstellung aus dem Quellcode](../FIRMWARE.md)

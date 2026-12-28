@@ -32,7 +32,7 @@ Le micrologiciel est le programme qui fait fonctionner l’appareil. Une mauvais
 
 1. Relevez sur le boîtier ou dans le compartiment des piles le modèle complet, la lettre de la monture et la version de la carte électronique. Vérifiez la présence ou l’absence de l’étiquette Version A sur l’AD200 Pro et les repères Z01 ou Z02 sur le X2T. Une suggestion automatique ou un nom de fichier ne suffit pas.
 2. Quand l’appairage est actif, l’émetteur et les récepteurs doivent partager la même KEY de quatre caractères. Pour un ensemble entièrement téléchargé en ligne, gardez la valeur publique `D798`. Pour compléter un ensemble existant, reprenez son code (0–9 et A–F). L’application le modifie localement sur les téléchargements complets compatibles. Le canal et l’identifiant radio se règlent séparément.
-3. **X3 Pro N** — Les téléchargements standard et [essai LumaSync](../X3PRO-LUMASYNC.md) modifient tous deux le programme de la griffe de connexion à l’appareil photo. Pour le conserver, utilisez **制作增强固件 → 本机制作** sur ordinateur avec un fichier V1.14 compatible et **双芯片 TTL 试用** désactivé. Le relais Bluetooth et la réaction des éclairages réels restent à vérifier.
+3. **X3 Pro N** — Le téléchargement et la simulation ne modifient pas l’appareil. Seule l’écriture de la version standard ou de la [version d’essai LumaSync](../X3PRO-LUMASYNC.md) sur l’appareil modifie le micrologiciel de la griffe de connexion à l’appareil photo. Pour le conserver, utilisez **制作增强固件 → 本机制作** sur ordinateur avec un fichier V1.14 compatible et **双芯片 TTL 试用** désactivé. Le relais Bluetooth et la réaction des éclairages réels restent à vérifier.
 
 ## 4. Préparer le fichier et simuler l’écriture
 
@@ -44,8 +44,8 @@ Pour utiliser une [archive complète](https://github.com/VailElla/LumaFlash/rele
 ## 5. Connecter et mettre à jour l’appareil
 
 1. Assurez une alimentation stable, fermez les autres logiciels de mise à jour et activez le mode de mise à jour selon la notice. Le mode de déclenchement USB du X3 ne convient pas. Branchez un seul appareil avec un câble de données et autorisez l’accès USB sur Android.
-2. Cliquez sur **检查设备连接**. Les appareils G1, G2 et anciens G3 peuvent signaler uniquement le mode de mise à jour. En cas de doute ou d’écart avec les étiquettes, annulez avec **取消**. Recommencez le contrôle après reconnexion, changement de fichier ou deux minutes sur ordinateur.
-3. Cliquez sur **核对并写入真机**, vérifiez l’appareil et le fichier, cochez la case si nécessaire et lancez l’écriture avec **确认写入真机**. Ne coupez pas l’alimentation, ne débranchez rien et laissez l’application ouverte jusqu’à la fin.
+2. Cliquez sur **检查设备连接**. Les appareils G1, G2 et anciens G3 peuvent signaler uniquement le mode de mise à jour. En cas de doute ou d’écart avec les étiquettes, arrêtez-vous ici et ne passez pas à l’écriture. Recommencez le contrôle après reconnexion, changement de fichier ou deux minutes sur ordinateur.
+3. Cliquez sur **核对并写入真机** pour ouvrir la fenêtre de confirmation. Vérifiez à nouveau l’appareil et le fichier. En cas de doute ou de différence, cliquez sur **取消**. Si tout correspond, cochez la case si nécessaire et lancez l’écriture avec **确认写入真机**. Ne coupez pas l’alimentation, ne débranchez rien et laissez l’application ouverte jusqu’à la fin.
 4. Redémarrez selon la notice et vérifiez la version et les fonctions. Si l’état est inconnu, maintenez la connexion. En cas d’interruption confirmée, consultez la procédure de restauration.
 
 [Mise à jour de l’application](../APP_UPDATES.md) · [Guide détaillé en chinois](../USAGE.zh-CN.md) · [Compilation](../FIRMWARE.md)

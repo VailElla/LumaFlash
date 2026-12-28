@@ -32,7 +32,7 @@ El firmware es el programa que controla el equipo. Una versión incorrecta puede
 
 1. Busca el modelo completo, la letra de la montura de cámara y la revisión de la placa en la carcasa o el compartimento de la batería. En AD200 Pro comprueba si hay una pegatina Version A. En X2T busca también Z01, Z02 u otra marca. No te guíes solo por una sugerencia o el nombre del archivo.
 2. Al activar el emparejamiento, el disparador y los receptores deben compartir la misma KEY de cuatro caracteres. Si descargas todo en línea, conserva el valor público `D798`. Para añadir un equipo a un conjunto existente, usa su código con caracteres de 0–9 y A–F. La aplicación lo aplica localmente a las descargas completas compatibles. El canal y el ID inalámbrico se ajustan aparte.
-3. **X3 Pro N** — Tanto la descarga normal como la [prueba de LumaSync](../X3PRO-LUMASYNC.md) modifican la zapata que conecta con la cámara. Para conservar su firmware, elige **制作增强固件 → 本机制作** en el ordenador con un archivo V1.14 compatible y **双芯片 TTL 试用** desactivado. Quedan por verificar la transmisión Bluetooth y la respuesta de las luces reales.
+3. **X3 Pro N** — La descarga y el ensayo no modifican el equipo. El firmware de la zapata que conecta con la cámara solo cambia al grabar en el equipo la versión normal o la [versión de prueba de LumaSync](../X3PRO-LUMASYNC.md). Para conservar su firmware, elige **制作增强固件 → 本机制作** en el ordenador con un archivo V1.14 compatible y **双芯片 TTL 试用** desactivado. Quedan por verificar la transmisión Bluetooth y la respuesta de las luces reales.
 
 ## 4. Prepara el archivo y ensaya
 
@@ -44,8 +44,8 @@ Si ya tienes el [ZIP completo](https://github.com/VailElla/LumaFlash/releases/ta
 ## 5. Conecta y escribe en el equipo
 
 1. Asegura la alimentación, cierra otros programas de actualización y activa el modo de actualización según el manual. El modo de disparo USB del X3 no sirve. Conecta una sola unidad con un cable de datos y permite el acceso USB en Android.
-2. Pulsa **检查设备连接**. G1, G2 y G3 antiguos pueden indicar solo el método de actualización. Si las etiquetas no coinciden o tienes dudas, pulsa **取消**. Repite la comprobación al cambiar de archivo, reconectar o superar los dos minutos en el ordenador.
-3. Pulsa **核对并写入真机**, revisa el equipo y el archivo, marca la casilla si se solicita y pulsa **确认写入真机** para empezar. Mantén la alimentación y la conexión, y deja abierta la aplicación hasta el final.
+2. Pulsa **检查设备连接**. G1, G2 y G3 antiguos pueden indicar solo el método de actualización. Si las etiquetas no coinciden o tienes dudas, detente aquí y no pases a la grabación. Repite la comprobación al cambiar de archivo, reconectar o superar los dos minutos en el ordenador.
+3. Pulsa **核对并写入真机** para abrir el cuadro de confirmación. Vuelve a comprobar el equipo y el archivo. Si algo no coincide o tienes dudas, pulsa **取消**. Si todo coincide, marca la casilla si se solicita y pulsa **确认写入真机** para empezar. Mantén la alimentación y la conexión, y deja abierta la aplicación hasta el final.
 4. Reinicia según las indicaciones y comprueba la versión y las funciones. Si desconoces el estado, mantén la conexión. Si se confirma una interrupción, consulta primero el procedimiento de recuperación.
 
 [Actualizar la aplicación](../APP_UPDATES.md) · [Guía detallada en chino](../USAGE.zh-CN.md) · [Compilación](../FIRMWARE.md)

@@ -32,7 +32,7 @@ O firmware é o programa que controla o equipamento. Uma versão errada pode imp
 
 1. Na carcaça ou no compartimento da bateria, confira o modelo completo, a letra do encaixe da câmera e a revisão da placa. No AD200 Pro, veja se há um adesivo Version A. No X2T, procure também marcas como Z01 ou Z02. Não escolha só pela sugestão do app ou pelo nome do arquivo.
 2. Com o pareamento ativo, transmissor e receptores precisam da mesma KEY de quatro caracteres. Se baixar todo o conjunto pela internet, mantenha o padrão público `D798`. Para adicionar uma unidade a um conjunto existente, use o código dele, com 0–9 e A–F. O app aplica a alteração localmente aos downloads completos compatíveis. Ajuste o canal e o ID sem fio separadamente.
-3. **X3 Pro N** — Tanto a versão normal quanto a [versão de teste do LumaSync](../X3PRO-LUMASYNC.md) alteram o firmware da sapata que se conecta à câmera. Para preservá-lo, use **制作增强固件 → 本机制作** no computador com um arquivo V1.14 compatível e **双芯片 TTL 试用** desativado. A transmissão por Bluetooth e a resposta das luzes reais ainda precisam de testes.
+3. **X3 Pro N** — O download e a simulação não alteram o equipamento. O firmware da sapata que se conecta à câmera só muda ao gravar a versão normal ou a [versão de teste do LumaSync](../X3PRO-LUMASYNC.md) no aparelho. Para preservá-lo, use **制作增强固件 → 本机制作** no computador com um arquivo V1.14 compatível e **双芯片 TTL 试用** desativado. A transmissão por Bluetooth e a resposta das luzes reais ainda precisam de testes.
 
 ## 4. Prepare o arquivo e simule a gravação
 
@@ -44,8 +44,8 @@ Se já tiver o [ZIP completo](https://github.com/VailElla/LumaFlash/releases/tag
 ## 5. Conecte e grave no equipamento
 
 1. Garanta alimentação estável, feche outros atualizadores e siga o manual para entrar no modo de atualização. O modo de disparo USB do X3 não serve. Conecte só uma unidade com um cabo de dados e permita o acesso USB no Android.
-2. Toque em **检查设备连接**. G1, G2 e G3 antigos podem informar apenas o método de atualização. Se houver divergência ou dúvida, toque em **取消**. Repita a verificação após reconectar, trocar de arquivo ou passar de dois minutos no computador.
-3. Toque em **核对并写入真机**, confira o aparelho e o arquivo, marque a caixa se solicitado e toque em **确认写入真机** para iniciar. Não desligue, retire o cabo ou feche o app até a conclusão.
+2. Toque em **检查设备连接**. G1, G2 e G3 antigos podem informar apenas o método de atualização. Se houver divergência ou dúvida, pare aqui e não avance para a gravação. Repita a verificação após reconectar, trocar de arquivo ou passar de dois minutos no computador.
+3. Toque em **核对并写入真机** para abrir a janela de confirmação. Confira novamente o aparelho e o arquivo. Se houver divergência ou dúvida, toque em **取消**. Se tudo estiver certo, marque a caixa se solicitado e toque em **确认写入真机** para iniciar. Não desligue, retire o cabo ou feche o app até a conclusão.
 4. Reinicie conforme as instruções e confira a versão e as funções. Se o estado for desconhecido, mantenha a conexão. Se a interrupção for confirmada, consulte o procedimento de recuperação antes de tentar outra vez.
 
 [Atualização do aplicativo](../APP_UPDATES.md) · [Guia detalhado em chinês](../USAGE.zh-CN.md) · [Compilação](../FIRMWARE.md)

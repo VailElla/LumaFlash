@@ -32,7 +32,7 @@ Firmware runs inside the device. Replacing it with the wrong version can prevent
 
 1. Read the body and battery compartment labels. Match the full model, camera mount letter and board revision. Check for a Version A sticker on AD200 Pro and marks such as Z01 or Z02 on X2T. A suggested version or matching filename is insufficient.
 2. The pairing KEY is a four-character code shared by the controller and lights when pairing is on. For a new set using online downloads, keep the public default `D798`. For an existing set, match its code. Use four characters from 0–9 and A–F. The app applies custom codes locally to supported full downloads. Channel and wireless ID are separate settings.
-3. **X3 Pro N** owners should check the hot shoe (the camera connection). Both standard and [LumaSync trial](../X3PRO-LUMASYNC.md) downloads change its firmware. To preserve it, use **制作增强固件 → 本机制作** on desktop with a supported V1.14 input and **双芯片 TTL 试用** off. LumaSync forwarding and physical light response remain unverified.
+3. **X3 Pro N** owners should check the hot shoe (the camera connection). Downloading or rehearsing leaves the device unchanged. Writing either the standard or [LumaSync trial](../X3PRO-LUMASYNC.md) image to the device changes the hot shoe firmware. To preserve it, use **制作增强固件 → 本机制作** on desktop with a supported V1.14 input and **双芯片 TTL 试用** off. LumaSync forwarding and physical light response remain unverified.
 
 ## 4. Prepare and rehearse
 
@@ -44,8 +44,8 @@ Already have a file? Extract a [full ZIP](https://github.com/VailElla/LumaFlash/
 ## 5. Connect and write only when ready
 
 1. Ensure steady power, close other updaters and follow the device manual for firmware upgrade mode. X3 USB triggering mode will not work. Connect only one unit with a USB data cable. On Android, allow USB access.
-2. Click **检查设备连接**. G1, G2 and older G3 devices may report only the update method. Recheck the physical labels. Cancel with **取消** if uncertain or if anything differs. Repeat after reconnecting, changing files or exceeding the desktop’s two-minute window.
-3. Choose **核对并写入真机**, review the file and device, tick the confirmation if prompted and choose **确认写入真机** to start. Keep power, cable and app connected until completion. If status is unknown, keep the connection intact.
+2. Click **检查设备连接**. G1, G2 and older G3 devices may report only the update method. Recheck the physical labels. If anything differs or you’re unsure, stop here. Do not proceed to writing. Repeat after reconnecting, changing files or exceeding the desktop’s two-minute window.
+3. Choose **核对并写入真机** to open the confirmation dialog. Check the file and device again. If anything differs or you’re unsure, select **取消**. Otherwise, tick the box if prompted and choose **确认写入真机** to start. Keep power, cable and app connected until completion. If status is unknown, keep the connection intact.
 4. Restart as instructed and check the version and functions. After an interruption, consult the recovery instructions before retrying. Never substitute another revision.
 
 [Desktop](../../flasher/ONLINE.md) · [Android](../../android_flasher/README.md) · [App updates](../APP_UPDATES.md) · [Detailed guide in Chinese](../USAGE.zh-CN.md) · [Source builds](../FIRMWARE.md)
