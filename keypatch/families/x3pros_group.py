@@ -118,7 +118,7 @@ def apply_device(spec, device, data, key, options):
     patched, log = x3pro_family.apply(spec, data, key, options=opts)
     if battery:
         patched = x3pro_battery.install(spec, patched, log)
-    step_ttl = opts["native_ttl"] and not opts["touch_ui"]
+    step_ttl = x3pro_panel.wants_step_ttl(opts)
     patched = x3pro_panel.install(spec, patched, log, step_ttl=step_ttl)
     patched = x3pro_scene.install(spec, patched, log, x3pro_panel.main_screen(step_ttl=step_ttl))
     if enabled:
@@ -140,7 +140,7 @@ def verify_device(spec, device, patched, key, options):
     if not all(ok for ok, _ in checks):
         return checks
     step_ttl = x3pro_panel.has_step_ttl(spec, base)
-    if step_ttl and opts is not None and (not opts["native_ttl"] or opts["touch_ui"]):
+    if opts is not None and step_ttl != x3pro_panel.wants_step_ttl(opts):
         return checks + [(False, "X3 Pro STEP TTL 与构建选项不符")]
     base, scene_checks = x3pro_scene.restore(spec, base, x3pro_panel.main_screen(step_ttl=step_ttl))
     checks.extend(scene_checks)

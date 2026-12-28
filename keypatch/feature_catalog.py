@@ -243,7 +243,7 @@ RESOURCE_USE = (
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
 ID99_TTL = ("id99_ttl", "native_ttl")
-MODE_DEPENDENT = ("anti_replay", "tx_id")
+MODE_DEPENDENT = ("anti_replay", "tx_id", "touch_ui")
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),

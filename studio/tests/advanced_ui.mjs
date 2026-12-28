@@ -103,7 +103,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       })()`));
       await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
       await waitFor("ID=99 TTL 说明提供 STEP 入口", `Bench.$("sheet").open &&
-        Bench.$("sheetBody").textContent.includes("在 STEP 页中间点按 TTL")`);
+        Bench.$("sheetBody").textContent.includes("在 STEP 页点按 TTL")`);
       await click("#dismiss");
       await click('[data-option="id99_ttl"]');
       await waitFor("关闭后恢复 ID=99 原版 TTL", `!Bench.state.busy &&

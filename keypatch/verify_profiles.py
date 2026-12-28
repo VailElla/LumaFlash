@@ -95,10 +95,18 @@ class Profiles(unittest.TestCase):
         dev = self.devices["x3pros"]
         saved = {"tx_id": "2", "native_ttl": True, "anti_replay": True, "touch_ui": True}
         legacy = config.preview_profile(dev, saved, edits={"mode": "id99"})
-        for k, v in saved.items():
+        self.assertEqual(legacy["saved"], dict(saved, mode="id99"))
+        for k in ("tx_id", "anti_replay", "touch_ui"):
             self.assertEqual(legacy["states"][k]["state"], "unavailable")
-            self.assertEqual(legacy["saved"][k], v)
             self.assertIsNone(legacy["states"][k]["effective"])
+        self.assertEqual(legacy["states"]["native_ttl"]["state"], "selected")
+        self.assertIs(legacy["states"]["native_ttl"]["effective"], True)
+        compact = config.preview_profile(dev, legacy["saved"], edits={"touch_ui": False})
+        self.assertEqual(compact["states"]["native_ttl"], legacy["states"]["native_ttl"])
+        self.assertIsNone(compact["states"]["touch_ui"]["effective"])
+        bare = config.preview_profile(dev, legacy["saved"], edits={"id99_ttl": False})
+        self.assertTrue(bare["saved"]["native_ttl"])
+        self.assertIsNone(bare["states"]["native_ttl"]["effective"])
         self.assertEqual(config.edit_options(dev, legacy["saved"], {}, reset=["mode"])["saved"], saved)
         p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
         self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")

@@ -137,6 +137,10 @@ def _radio(spec, original):
     return dst
 
 
+def wants_step_ttl(options):
+    return options.get("mode", "keybtn") == "keybtn" and options["native_ttl"] and not options["touch_ui"]
+
+
 def _parts(spec, image, radio, *, legacy_ttl=False, step_ttl=False, restoring=False):
     e = spec.extras
     d = spec.device_id

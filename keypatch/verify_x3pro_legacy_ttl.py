@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
@@ -32,6 +33,21 @@ class Step(Board):
 
 
 class SharedStepTtl(unittest.TestCase):
+    def test_selected_compact_profile_rejects_an_image_missing_the_step_ttl_entry(self):
+        for did in x3pro_panel.SITES:
+            with self.subTest(model=did):
+                device, source = load(did), _original(did)
+                options = {"touch_ui": False}
+                # Rebuild the former compact layout without its missing TTL
+                # menu. It is readable as an older image, but must not satisfy
+                # an explicit request for the current compact TTL build.
+                with patch.object(x3pro_panel, "wants_step_ttl", return_value=False):
+                    old, _ = device.apply(source, 0x5261, options)
+                self.assertFalse(x3pro_panel.has_step_ttl(device.SPEC, old))
+                self.assertFalse([msg for ok, msg in device.verify(old, 0x5261) if not ok])
+                reasons = [msg for ok, msg in device.verify(old, 0x5261, options) if not ok]
+                self.assertTrue(any("STEP TTL" in msg for msg in reasons), reasons)
+
     def test_non_enhanced_ui_controls_the_physical_shoe_on_every_mount(self):
         for did in x3pro_panel.SITES:
             with self.subTest(model=did):

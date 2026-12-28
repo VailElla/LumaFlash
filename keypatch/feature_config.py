@@ -377,7 +377,7 @@ def project(info: dict, current: dict | None = None) -> dict:
         row["usage"] = {
             "toggle": radio["entry"], "persistence": radio["persistence"],
             "side_effect": radio["impact"],
-            "tip": ("默认使用原版 TTL 发射。在 STEP 页中间点按 TTL，可切换到线性发射。"
+            "tip": ("默认使用原版 TTL 发射。在 STEP 页点按 TTL，可切换到线性发射。"
                     if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
                     else "此构建保留原版 TTL 发射。可启用「ID=99 线性 TTL」，与「TTL 发射」配合。"),
         }

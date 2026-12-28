@@ -576,7 +576,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     if battery:
         patched = x3pro_battery.install(SPEC, patched, log)
     legacy_ttl = _wants_legacy_ttl(opts)
-    step_ttl = opts["mode"] == "keybtn" and opts["native_ttl"] and not opts["touch_ui"]
+    step_ttl = x3pro_panel.wants_step_ttl(opts)
     patched = x3pro_panel.install(SPEC, patched, log, legacy_ttl=legacy_ttl, step_ttl=step_ttl)
     patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.main_screen(legacy_ttl, step_ttl=step_ttl))
     if controls:
@@ -638,7 +638,7 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     if opts is not None and legacy_ttl != _wants_legacy_ttl(opts):
         return checks + [(False, "ID=99 TTL variant does not match selected options")]
     step_ttl = x3pro_panel.has_step_ttl(SPEC, base)
-    if step_ttl and opts is not None and (opts["mode"] != "keybtn" or not opts["native_ttl"] or opts["touch_ui"]):
+    if opts is not None and step_ttl != x3pro_panel.wants_step_ttl(opts):
         return checks + [(False, "X3 Pro S STEP TTL 与构建选项不符")]
     base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.main_screen(legacy_ttl, step_ttl=step_ttl))
     checks.extend(scene_checks)
