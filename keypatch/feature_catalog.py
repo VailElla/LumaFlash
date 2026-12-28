@@ -503,6 +503,19 @@ def localize_radio_copy(text: str) -> str:
     return text
 
 
+def localize_ttl_instructions(did: str, text: str) -> str:
+    """Translate the explanation while marking the actual printed C.Fn path."""
+    if did in XPRO_II:
+        path = "KEY → TTL TX"
+    elif did in XPRO | X2T | DOT:
+        path = "C.Fn → TTL TX"
+    else:
+        return localize_radio_copy(text)
+    parts = re.split(rf"({re.escape(path)})(?:（机身字样）)?", text)
+    return "".join(part + "（机身字样）" if i % 2 else localize_radio_copy(part)
+                   for i, part in enumerate(parts))
+
+
 def describe(info: dict, *, reviewed: bool = True) -> dict:
     """Normalize old content spellings without changing DEVICE or its choices."""
     did = info["id"]

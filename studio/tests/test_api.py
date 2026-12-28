@@ -663,17 +663,25 @@ class StudioApiTest(unittest.TestCase):
         self.assertIn("第 4 页 RX", panel)
 
     def test_fixed_panel_ui_copy_keeps_raw_printed_routes_separate(self):
-        for model in ("x2tc", "xpro2c"):
+        for model, path, raw in (
+            ("x2tc", "C.Fn → TTL TX", "C.Fn / TTL TX"),
+            ("xpro2c", "KEY → TTL TX", "按 MENU，在 C.Fn 中转过 KEY → TTL TX"),
+        ):
             with self.subTest(model=model):
                 row = self.devices[model]
                 text = row["usage"]["native_ttl"]
-                self.assertIn("C.Fn", text)
-                self.assertIn("TTL 发射", text)
-                self.assertNotIn("TTL TX", text)
+                marked = path + "（机身字样）"
+                self.assertIn(marked, text)
                 opt = next(o for o in row["options"] if o["id"] == "native_ttl")
                 self.assertEqual(opt["label"], "TTL 发射")
                 self.assertIn("「TTL 发射」", opt["description"])
-                self.assertIn("TTL TX", row["capabilities"]["radio"]["preference_path"])
+                self.assertIn(marked, opt["description"])
+                self.assertEqual(raw, row["capabilities"]["radio"]["preference_path"])
+                status, preview, _, _ = jrequest(self.port, "/api/options/preview", "POST",
+                                                {"device": model, "edits": {"native_ttl": True}})
+                self.assertEqual(status, 200, preview)
+                self.assertEqual(text, preview["usage"]["native_ttl"])
+                self.assertEqual(raw, preview["capabilities"]["radio"]["preference_path"])
         self.assertIn("TTL 发射、LOW 和 OD", self.devices["xpro2c"]["notes"])
 
     def test_ttl_legacy_content_display_is_non_mutating(self):

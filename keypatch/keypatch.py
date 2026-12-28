@@ -383,7 +383,9 @@ def cmd_info(args) -> int:
                 type_hint = "bool"
             print("  - %-16s (%s, 默认=%s, 风险=%s) %s" % (oid, type_hint, default, risk, _radio_copy(label)))
             if desc:
-                print("    %s" % _radio_copy(desc))
+                displayed = (feature_catalog.localize_ttl_instructions(args.device, desc)
+                             if oid == "native_ttl" and ident["matched"] else _radio_copy(desc))
+                print("    %s" % displayed)
     aliases = _physical_radio_aliases(args.device) if ident["matched"] else ""
     if aliases:
         print("机身菜单对照 : " + aliases)

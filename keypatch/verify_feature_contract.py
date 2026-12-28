@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -199,10 +200,18 @@ class CatalogTest(unittest.TestCase):
                     visible.extend(o.get(k, "") for k in ("label", "description", "desc", "help", "risk"))
                 for label in visible:
                     if isinstance(label, str):
+                        if did in catalog.XPRO | catalog.XPRO_II | catalog.X2T | catalog.DOT:
+                            label = re.sub(r"(?:C\.Fn|KEY) → TTL TX（机身字样）", "", label)
                         self.assertNotRegex(label, r"\b(?:TX|RX|TX_ID)\b|TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
                 self.assertNotIn("Mode Link", row["summary"])
                 if did in catalog.X5:
-                    self.assertIn("本次构建在 TTL 页显示「同步」", row["summary"])
+                    self.assertIn("本次构建：TTL 页第二行，中文机身显示「同步」", row["summary"])
+                if did in catalog.XPRO | catalog.XPRO_II | catalog.X2T | catalog.DOT:
+                    item = next(o for o in row["options"] if o["id"] == "native_ttl")
+                    path = ("KEY" if did in catalog.XPRO_II else "C.Fn") + " → TTL TX（机身字样）"
+                    self.assertIn(path, item["description"])
+                    self.assertEqual(catalog.TX_LABEL, item["label"])
+                    self.assertEqual(row, config.presentation(row))
                 if did in catalog.X3:
                     self.assertIn("无线配对页底部", row["summary"])
                     no_touch = config.project(info, {"touch_ui": False})
@@ -584,6 +593,16 @@ for d in rows:
     result = json.loads(app.preview_options_json(d['id'], '{}'))
     assert result['saved'] == {} and result['states'] == d['option_states']
     assert result['capabilities'] == d['capabilities']
+    if d['id'] in ('it32', 'it32r', 'it32_wz'):
+        assert '本次构建：TTL 页第二行，中文机身显示「同步」' in result['summary']
+        assert 'TX Link' not in result['summary']
+        assert result['capabilities']['radio']['mode_link_entry'] == 'TTL 页 / TX Link'
+    if d['id'] in ('x2tc', 'xpro2c'):
+        path = 'C.Fn' if d['id'] == 'x2tc' else 'KEY'
+        route = path + ' → TTL TX（机身字样）'
+        assert route in result['usage']['native_ttl']
+        opt = next(o for o in d['options'] if o['id'] == 'native_ttl')
+        assert opt['label'] == 'TTL 发射' and route in opt['description']
     assert json.loads(app.preview_options_json(d['id'], json.dumps({'profile': result['profile']}))) == result
     for axis in ('min_power', 'max_power'):
         for val, case in d['power'][axis].items():

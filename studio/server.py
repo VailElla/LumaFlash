@@ -241,7 +241,10 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
         add("光控屏蔽", "可跳过光控模式，保留无线收发设置。")
     tx, rx = catalog.ttl_help(device_id if caps["registered"] else "", set(opts))
     if tx:
-        add(catalog.TX_LABEL, tx)
+        # This help may contain a marked physical route; all other feature
+        # summaries use the ordinary localized prose renderer above.
+        features.append({"name": catalog.TX_LABEL,
+                         "effect": catalog.localize_ttl_instructions(device_id, tx)})
     elif "native_ttl" in opts:
         add(catalog.BUILD_LABEL, catalog.BUILD_HELP)
     if rx:
