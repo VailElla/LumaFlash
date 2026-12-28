@@ -12,6 +12,15 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   };
   await waitFor("高级工具载入设备目录","typeof Bench !== 'undefined' && Bench.state.loaded");
   check("页面标题为 LumaFlash",await evalJs("document.title.includes('LumaFlash')"));
+  // An instant dry run can finish before the first response. Exercise a real
+  // browser timer as well, including its Window receiver requirement.
+  await evalJs(`(() => {
+    window.pollStates = [];
+    const monitor = new BenchModel.JobMonitor(async id => ({job_id:id, status:"done"}),
+      job => pollStates.push(job.status));
+    monitor.follow({job_id:"fixture", status:"running"});
+  })()`);
+  await waitFor("进行中的刷写任务可轮询至完成", "pollStates.join(',') === 'running,done'", 5000);
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
     new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));

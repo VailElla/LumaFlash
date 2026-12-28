@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,8 @@ def prepare(work):
     assert code > 1
     project = work / "previous"
     project.mkdir()
+    (work / "studio").mkdir()
+    shutil.copyfile(ROOT / "studio/firmware_library.json", work / "studio/firmware_library.json")
     for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
         shutil.copyfile(APP / name, project / name)
     shutil.copytree(APP / "app/src/main", project / "app/src/main")
@@ -80,7 +83,16 @@ def prepare(work):
         }"""))
     subprocess.run(["gradle", "--offline", "--no-daemon", ":app:assembleRelease"], cwd=project, check=True)
     sign(project / unsigned, work / "previous.apk")
-    (work / "expected.json").write_text(json.dumps({"version": version, "digest": digest}))
+    spec = json.loads((work / "studio/firmware_library.json").read_bytes())
+    with zipfile.ZipFile(apk) as package:
+        for kind, expected in [("Firmware", "sha256"), ("Sources", "sourceSha256")]:
+            name = f"assets/LumaFlash-{kind}-{spec['version']}.zip"
+            assert hashlib.sha256(package.read(name)).hexdigest() == spec[expected]
+    with zipfile.ZipFile(ROOT / "changes" / f"LumaFlash-Firmware-{spec['version']}.zip") as library:
+        rows = json.loads(library.read("manifest.json"))["targets"]
+        target = next(row for row in rows if row["id"] == "ad100")
+    (work / "expected.json").write_text(json.dumps({"version": version, "digest": digest,
+        "custom": target["pairing_plan"]["test_sha256"], "label": target["model"] + " · " + target["input_version"]}))
     print("Prepared offline upgrade to", version, digest)
 
 
@@ -100,7 +112,7 @@ def install(work):
     print(adb("install", work / "previous.apk"))
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
-    def tap(packages, labels, *, switch=False):
+    def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False):
         until = time.monotonic() + 60
         visible = []
         while time.monotonic() < until:
@@ -116,7 +128,7 @@ def install(work):
             tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
             visible = []
             for node in tree.iter("node"):
-                label = node.get("text", "").casefold()
+                label = (node.get("text") or node.get("content-desc", "")).casefold()
                 package = node.get("package")
                 visible.append((package, label, node.get("resource-id")))
                 if package not in packages or node.get("enabled") != "true":
@@ -126,12 +138,19 @@ def install(work):
                         continue
                     if node.get("checked") == "true":
                         return label
+                elif edit:
+                    if node.get("class") != "android.widget.EditText":
+                        continue
                 elif label not in labels:
                     continue
+                if read_only:
+                    return label
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
                 print("Confirmed", package, label or node.get("resource-id"))
                 return label
+            if scroll and any(row[0] == PACKAGE for row in visible):
+                adb("shell", "input", "swipe", "500", "1550", "500", "1000", "350")
             time.sleep(.5)
         raise TimeoutError(f"Missing {labels} in {visible[:30]}")
 
@@ -148,6 +167,31 @@ def install(work):
             assert re.fullmatch(r"/data/app/[\w=./~-]+/base\.apk", installed)
             assert adb("shell", "sha256sum", installed).split()[0] == expected["digest"]
             print("Verified system-installed version and SHA-256", expected)
+            # Only the disposable, empty AVD checked above. No access to a host USB device.
+            adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+            adb("shell", "svc", "wifi", "disable")
+            adb("shell", "svc", "data", "disable")
+            assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
+            assert adb("shell", "pm", "clear", PACKAGE) == "Success"
+            # After replacement the installer can still own the foreground task.
+            # Wait for a real control in the newly installed activity instead of
+            # waiting on am's activity transition, which may never report fully drawn.
+            adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+            adb("shell", "wm", "dismiss-keyguard")
+            adb("shell", "input", "keyevent", "HOME")
+            print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
+            tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
+            tap({PACKAGE}, set(), edit=True)
+            adb("shell", "input", "text", "2867")
+            tap({PACKAGE}, {"使用自定义"})
+            tap({PACKAGE}, {"离线选择设备"})
+            tap({PACKAGE}, {"ad100 pro"})
+            tap({PACKAGE}, {expected["label"].casefold()})
+            digest = expected["custom"]
+            tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
+            tap({PACKAGE}, {"模拟演练"}, scroll=True)
+            tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
+            print("Fresh, offline Android selection, custom KEY digest and rehearsal passed")
             return
         time.sleep(1)
     raise RuntimeError("System installer did not complete the upgrade")

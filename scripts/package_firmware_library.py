@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Prepare audited offline resources or sign an incremental release. No uploads."""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
+
+from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch
+from firmware import archive as release_archive
+from publish_firmware import record, verify_catalog
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args], cwd=REPO)
+
+
+def add(archive, name, data, *, compress=False):
+    info = zipfile.ZipInfo(name)
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED)
+
+
+def sources(commit):
+    """Only the reviewed project's tracked source. Never use the working tree or build inputs."""
+    paths = ["devices", "keypatch", "flasher", "scripts", "requirements.txt", "requirements-firmware.txt",
+             "docs/FIRMWARE.md", "docs/PUBLIC_RELEASE.md", "LICENSE", "NOTICE", "LEGAL.md", "DISCLAIMER.md"]
+    raw = git("archive", "--format=tar", commit, "--", *paths)
+    out = io.BytesIO()
+    # Stored members keep this digest independent of the host's zlib. Outer installers compress it.
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar, zipfile.ZipFile(out, "w") as archive:
+        add(archive, "SOURCE_COMMIT.txt", (commit + "\n").encode())
+        for item in sorted(tar, key=lambda row: row.name):
+            if item.isdir():
+                continue
+            if not item.isfile() or item.name.startswith("/") or ".." in item.name.split("/"):
+                raise ValueError("Unexpected source entry")
+            data = tar.extractfile(item).read()
+            if b"\0" in data:
+                raise ValueError("Unexpected binary in firmware source")
+            data.decode("utf-8")
+            add(archive, item.name, data)
+    return out.getvalue()
+
+
+def reviewed(path):
+    raw = lib.read(path, lib.MAX_PACKAGE)
+    with lib.verified_zip(raw) as z:
+        manifest = lib.member(z, "manifest.json", lib.MAX_CATALOG)
+    doc = json.loads(manifest)
+    spec = {"version": doc["version"], "sha256": lib.sha(raw), "size": len(raw),
+            "manifest": lib.sha(manifest)}
+    bundle = lib.Embedded(path, spec)
+    if path.name != lib.filename(spec["version"]):
+        raise ValueError("Unexpected firmware package name")
+    commit = doc["commit"]
+    git("merge-base", "--is-ancestor", commit, "HEAD")
+    if record(doc) != json.loads(git("show", commit + ":scripts/firmware/release.json")):
+        raise ValueError("Image hashes or pairing plans differ from the reviewed release")
+    verify_published_tree(bundle.archive, doc)
+    return bundle, spec
+
+
+def verify_published_tree(archive, doc):
+    """Match every member against both the publication tag and the Studio registry."""
+    version = doc["version"]
+    app_release.version_key(version)
+    if any(not stat.S_ISREG(entry.external_attr >> 16) for entry in archive.infolist()):
+        raise ValueError("Only regular published files may ship")
+    files = {name: lib.sha(archive.read(name)) for name in archive.namelist()}
+    sums = archive.read("SHA256SUMS")
+    if (sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS")
+            or sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"})):
+        raise ValueError("Firmware package differs from the published tag or contains extra members")
+    # This checks all 130 image paths, fields, protocol, model, input, pairing probes,
+    # editions and info.json records without extracting archive-controlled filenames.
+    verify_catalog(doc, zipfile.Path(archive), files)
+
+
+def prepare(path, *, print_pin=False):
+    bundle, spec = reviewed(path)
+    source = sources(json.loads(bundle.catalog.raw)["commit"])
+    spec.update(sourceSize=len(source), sourceSha256=lib.sha(source))
+    if print_pin:
+        print(json.dumps(spec, indent=2))
+        return
+    if spec != lib.pin():
+        raise ValueError("Expected the complete package and source pinned in studio/firmware_library.json")
+    target = lib.source_path()
+    if target.is_file() and target.read_bytes() != source:
+        raise ValueError("A different source archive already exists")
+    if not target.exists():
+        with target.open("xb") as stream:
+            stream.write(source)
+    print(f'Verified {len(bundle.catalog.images)} images with pairing plans and {target.name}')
+
+
+def download_pinned():
+    """Explicit build step. Never discover input names or digests from a network response."""
+    sys.path.insert(0, str(REPO / "studio"))
+    from guide import PACK, PACK_SHA
+    spec = lib.pin()
+    version = spec["version"]
+    for name, tag, digest in ((lib.filename(version), "fw-" + version, spec["sha256"]),
+                              (PACK, "v" + version, PACK_SHA)):
+        target = REPO / "changes" / name
+        target.parent.mkdir(exist_ok=True)
+        if target.exists():
+            lib.checked(lib.read(target, lib.MAX_PACKAGE), digest)
+            continue
+        raw = app_release.get(updates.DOWNLOAD + tag + "/" + name, lib.MAX_PACKAGE)
+        lib.checked(raw, digest)
+        with target.open("xb") as stream:
+            stream.write(raw)
+
+
+def delta(base, current):
+    out = io.BytesIO()
+    new = current.catalog
+    lib.Catalog.parse(new.raw, new.version, new.digest, base.catalog)
+    with zipfile.ZipFile(out, "w") as archive:
+        add(archive, "manifest.json", new.raw, compress=True)
+        for key, row in sorted(new.images.items()):
+            old = base.catalog.images[key]["sha256"]
+            if old == row["sha256"]:
+                continue
+            data = current.image(row["sha256"])
+            try:
+                edit = local_patch.encode(base.image(old), data)
+            except ValueError:
+                add(archive, updates.edit_path(key) + ".fw", data, compress=True)
+            else:
+                add(archive, updates.edit_path(key) + ".lfp", edit, compress=True)
+    if len(out.getvalue()) > lib.MAX_PACKAGE:
+        raise ValueError("Firmware delta exceeds the size limit")
+    return out.getvalue()
+
+
+def build(current, bases, folder):
+    if not 1 <= len(bases) <= 32:
+        raise ValueError("Supply one to 32 reviewed base versions")
+    catalog = current.catalog
+    body = dict(schema=updates.SCHEMA, version=catalog.version, engine=lib.ENGINE,
+                manifest=catalog.digest, deltas={})
+    for base in bases:
+        digest = base.catalog.digest
+        if updates.version_key(base.catalog.version) >= updates.version_key(catalog.version):
+            raise ValueError("A delta must move forward")
+        raw = delta(base, current)
+        body["deltas"][digest] = {"size": len(raw), "sha256": lib.sha(raw)}
+        updates.reconstruct(base, body, raw, lambda *_: None)
+        name = updates.delta_name(catalog.version, digest)
+        with (folder / name).open("xb") as stream:
+            stream.write(raw)
+        print(f"{name}  {len(raw)} bytes  {lib.sha(raw)}")
+    return json.dumps(body, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+def verify_files(folder, current, bases, envelope):
+    meta = updates.verify(envelope, current.catalog.version)
+    if (meta["manifest"] != current.catalog.digest or
+            set(meta["deltas"]) != {base.catalog.digest for base in bases}):
+        raise ValueError("Signed manifest does not match the supplied versions")
+    for base in bases:
+        name = updates.delta_name(meta["version"], base.catalog.digest)
+        raw = lib.read(folder / name, lib.MAX_PACKAGE)
+        updates.reconstruct(base, meta, raw, lambda *_: None)
+        print("Verified", name)
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("operation", choices=("pin", "prepare", "build", "sign", "verify"))
+    cli.add_argument("--current", type=Path, default=lib.embedded_path())
+    cli.add_argument("--base", action="append", type=Path, default=[])
+    cli.add_argument("--folder", type=Path)
+    cli.add_argument("--download", action="store_true", help="Fetch the two pinned public archives before prepare")
+    cli.add_argument("--keystore", type=Path)
+    cli.add_argument("--alias")
+    args = cli.parse_args()
+    if args.download:
+        if args.operation != "prepare" or args.current != lib.embedded_path():
+            cli.error("--download is only available for the pinned prepare operation")
+        download_pinned()
+    if args.operation in ("pin", "prepare"):
+        return prepare(args.current, print_pin=args.operation == "pin")
+    if not args.base or not args.folder:
+        cli.error("Supply --base for each supported version and --folder for output")
+    current = reviewed(args.current)[0]
+    bases = [reviewed(path)[0] for path in args.base]
+    output = args.folder / updates.MANIFEST
+    if args.operation == "verify":
+        return verify_files(args.folder, current, bases, lib.read(output, app_release.MANIFEST_LIMIT))
+    if args.operation == "sign" and (not args.keystore or not args.alias):
+        cli.error("Signing requires --keystore and --alias")
+    args.folder.mkdir(parents=True, exist_ok=False)
+    data = build(current, bases, args.folder)
+    if args.operation == "sign":
+        with tempfile.TemporaryDirectory() as tmp:
+            signed = Path(tmp) / updates.MANIFEST
+            subprocess.run(["java", str(REPO / "scripts/SignAppUpdate.java"), str(args.keystore),
+                            args.alias, data.decode("ascii"), str(signed), "library"], check=True)
+            envelope = signed.read_bytes()
+        verify_files(args.folder, current, bases, envelope)
+        with output.open("xb") as stream:
+            stream.write(envelope)
+
+
+if __name__ == "__main__":
+    main()

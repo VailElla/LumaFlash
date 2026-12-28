@@ -167,7 +167,7 @@ function versionHint(family, row) {
   } else if (family === "X2T") {
     note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
   } else if (row?.id === "x3pron") {
-    note = "下载版将改写热靴。如需保留热靴，请用本机制作。";
+    note = "完整固件的普通版和联动版都会改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
     note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
   }
@@ -534,7 +534,7 @@ function presentTarget(index) {
   const format = document.createElement("code");
   format.textContent = row.generation;
   box.replaceChildren(Luma.instrument(row.family, row.category), model, version, format);
-  text("subheading", index === 2 ? "下载完整固件，或从本机选择文件。" : "准备完成。可先模拟刷写，再检查真机连接。");
+  text("subheading", index === 2 ? "准备完整固件，或从本机选择文件。" : "准备完成。可先模拟刷写，再检查真机连接。");
   if (index === 3) {
     text("checkedName", state.file.filename);
     text("checkedDigest", state.file.digest);
