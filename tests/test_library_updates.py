@@ -13,6 +13,8 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+import urllib.error
+import urllib.request
 import zipfile
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -236,6 +238,40 @@ class LibraryUpdates(unittest.TestCase):
         self.client.activate(self.manager)
         self.assertEqual(fw.sha256, self.seed.select("ad100", key="A17C").sha256)
         self.assertNotEqual(fw.sha256, self.client.active.select("ad100", key="A17C").sha256)
+
+    def test_http_activation_requires_local_origin_and_an_idle_device(self):
+        from studio import server
+        import fw_official_feed
+
+        self.stage()
+        with server.make_server("127.0.0.1", 0, builds_dir=str(self.root)) as httpd, \
+                patch.object(fw_official_feed, "library", return_value=self.client):
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            origin = f"http://127.0.0.1:{httpd.server_port}"
+            headers = {"Origin": origin, "X-LumaFlash-App": "update"}
+
+            def activate(fields):
+                req = urllib.request.Request(origin + "/api/library/activate", method="POST", headers=fields)
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    return json.load(response)
+
+            try:
+                for bad in ({}, {"Origin": origin}, {**headers, "Origin": "https://invalid.example"}):
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        activate(bad)
+                    self.assertEqual(error.exception.code, 403)
+                manager = httpd.get_flasher_manager()
+                manager._active_job_id = "simulated"
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    activate(headers)
+                self.assertEqual(error.exception.code, 409)
+                self.assertIs(self.client.active, self.seed)
+                manager._active_job_id = None
+                self.assertEqual(activate(headers)["current"], self.next.catalog.version)
+            finally:
+                httpd.shutdown()
+                thread.join()
 
     def test_revalidate_cache_rollback_and_reject_replay(self):
         self.stage()
