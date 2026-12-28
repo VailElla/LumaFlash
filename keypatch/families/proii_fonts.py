@@ -29,10 +29,59 @@ FACES = {
     "ad600proii": Face(0x0804AA1C, 0x08052428, 209, 0x08053428),
 }
 
+STUDIO_ASCII = {
+    "ad300proii": Face(0x0803F5A8, 0x080409A0, 95, 0x08040CB4),
+    "ad400proii": Face(0x0805D9BC, 0x0805EDB4, 95, 0x0805F0C8),
+    "ad600proii": Face(0x0803F750, 0x08040B48, 95, 0x08040E5C),
+}
+ASCII_ORDER = (
+    2, 5, 3, 6, 7, 9, 8, 12, 15, 17, 13, 14, 1, 73, 76, 21, 25, 39,
+    65, 81, 68, 23, 4, 20, 19, 22, 31, 47, 69, 24, 35, 49, 11, 10, 30, 28,
+    33, 26, 27, 32, 42, 67, 29, 34, 36, 51, 37, 38, 62, 40, 53, 70, 41, 43,
+    45, 46, 48, 44, 50, 52, 84, 54, 71, 55, 74, 56, 57, 79, 16, 18, 59, 58,
+    60, 61, 63, 64, 72, 75, 77, 78, 80, 66, 91, 82, 83, 85, 86, 87, 88, 89,
+    90, 92, 93, 94, 0,
+)
+
+STUDIO_SMALL = {
+    "ad300proii": Face(0x0803B53C, 0x0803D7BC, 157, 0x0803EA4C),
+    "ad400proii": Face(0x0803CF20, 0x0803F1A0, 157, 0x08040430),
+    "ad600proii": Face(0x0803B6E8, 0x0803D968, 157, 0x0803EBF8),
+}
+SMALL_ORDER = (
+    1, 2, 28, 150, 97, 101, 5, 7, 4, 13, 8, 9, 3, 6, 100, 144, 156, 153,
+    132, 138, 152, 12, 10, 11, 14, 17, 18, 19, 21, 23, 55, 70, 84, 24, 25, 35,
+    26, 27, 39, 29, 30, 107, 112, 31, 47, 67, 79, 81, 68, 34, 36, 62, 37, 38,
+    44, 41, 40, 69, 42, 43, 45, 71, 74, 46, 48, 102, 108, 121, 127, 104, 50, 51,
+    52, 53, 54, 15, 20, 16, 22, 56, 57, 32, 49, 118, 58, 59, 60, 61, 63, 64,
+    65, 73, 76, 72, 75, 77, 78, 80, 66, 82, 91, 83, 85, 86, 106, 87, 129, 88,
+    89, 33, 90, 92, 93, 94, 105, 95, 96, 98, 99, 111, 113, 110, 117, 126, 114, 120,
+    123, 139, 115, 116, 122, 142, 128, 140, 154, 130, 133, 135, 136, 155, 137, 141, 143, 145,
+    103, 109, 119, 146, 124, 147, 125, 148, 131, 149, 134, 151, 0,
+)
+
 # The fill segments of the indicator repeat. This order shares the full
 # repeated rows; 14 is a byte-for-byte duplicate of 2.
 ICON_ORDER = (0, 17, 7, 1, 2, 10, 9, 11, 8, 12, 4, 13, 3, 15, 5, 16, 6, 14)
 ICON_END = 0x08068538
+# The three larger Pro II boards share this 209-glyph face. Join
+# matching suffixes and prefixes longest first, breaking ties by
+# glyph index. Append contained glyphs last so they reuse their
+# existing offsets. This leaves 684 bytes before the descriptors.
+STUDIO_ORDER = (
+    1, 2, 7, 9, 4, 3, 5, 8, 207, 173, 23, 11, 6, 26, 27, 24, 21, 18,
+    29, 30, 98, 201, 34, 25, 22, 19, 16, 10, 36, 35, 31, 33, 37, 38, 44, 40,
+    41, 43, 45, 46, 48, 103, 133, 94, 119, 114, 126, 138, 166, 164, 148, 50, 52, 39,
+    51, 67, 53, 69, 74, 83, 91, 54, 47, 49, 55, 71, 81, 68, 56, 57, 62, 58,
+    59, 60, 61, 13, 64, 70, 79, 84, 66, 100, 153, 135, 156, 159, 177, 174, 72, 73,
+    75, 76, 77, 78, 80, 104, 82, 102, 123, 139, 137, 128, 122, 85, 87, 115, 167, 88,
+    89, 15, 28, 90, 92, 93, 95, 96, 116, 117, 125, 118, 129, 97, 108, 124, 86, 107,
+    182, 206, 170, 134, 145, 63, 120, 151, 160, 188, 109, 172, 136, 150, 158, 193, 163, 192,
+    176, 203, 155, 32, 99, 110, 106, 131, 169, 183, 205, 162, 171, 161, 180, 200, 149, 165,
+    157, 168, 175, 194, 204, 147, 111, 202, 152, 179, 181, 42, 65, 184, 185, 186, 101, 121,
+    196, 187, 189, 127, 190, 197, 143, 20, 17, 198, 199, 144, 146, 154, 112, 113, 105, 141,
+    191, 130, 132, 208, 178, 195, 142, 140, 0, 12, 14,
+)
 AD200_MENU = Face(0x08043160, 0x080492DC, 155, 0x080499D8)
 # Pair the longest repeated suffix/prefix first (ascending indices on ties).
 # Store the fixed order for this one face, without a search in every build.
@@ -88,6 +137,15 @@ def arrange(device, image):
     return _arrange(image, FACES[device], device == "ad200proii_mask")
 
 
+def studio_faces(device):
+    return (FACES[device], STUDIO_ASCII[device], STUDIO_SMALL[device])
+
+
+def studio(device, image):
+    for face in studio_faces(device):
+        yield _arrange(image, face, False)
+
+
 def ad200(image):
     _, icons = arrange("ad200proii_mask", image)
     gap, labels = _arrange(image, AD200_MENU, False)
@@ -102,14 +160,12 @@ def _arrange(image, face, icons):
         order = ICON_ORDER
     elif face == AD200_MENU:
         order = MENU_ORDER
+    elif face in STUDIO_ASCII.values():
+        order = ASCII_ORDER
+    elif face in STUDIO_SMALL.values():
+        order = SMALL_ORDER
     else:
-        # AD300/400/600 share one 209-glyph face. Put matching bitmap
-        # prefixes after their suffixes to free space for the RX glyphs.
-        order = list(range(len(glyphs)))
-        for left, right in ((38, 44), (81, 68), (154, 112), (131, 169), (115, 167),
-                            (100, 153), (27, 12), (162, 97), (188, 171)):
-            order.remove(right)
-            order.insert(order.index(left) + 1, right)
+        order = STUDIO_ORDER
     pixels, offsets = pack(glyphs, order)
     address = face.records - len(pixels) if icons else face.bitmap
     if icons:

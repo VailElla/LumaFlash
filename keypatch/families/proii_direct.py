@@ -171,7 +171,8 @@ def emit_policy(a, state, profile):
     # Remember it for a subsequent B9, including an explicit profile 1.
     a.push([4, 5])
     a.ldr_lit(4, state)
-    nttl_rx.window(a, 4, WINDOW, 3, a.bcc16, a.movs, "release", "skip", "continue")
+    nttl_rx.window(a, 4, WINDOW, 3, a.bcc16, a.movs, "release", "skip", "continue",
+                   local_fallback=True)
     a.cmp_i(1, nttl_rx.KEY_STOCK_BRAND)
     a.bcc16("ne", "continue")
     a.strb_i(2, 4, DIRECT_BRAND)

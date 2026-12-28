@@ -90,23 +90,24 @@ def mark_group(a, ptr, index, tmp, branch, movs):
     a.label("unframed")
 
 
-def window(a, ptr, index, tmp, branch, movs, release, skip, resume):
+def window(a, ptr, index, tmp, branch, movs, release, skip, resume, *, local_fallback=False):
     """Handle boundaries and out-of-order fallback after the group filter.
 
     Preserve a committed E5 through B4 so the ISR still uses its table.
     A new B3 releases any outstanding borrow, including a cancelled shot.
     Without a B3, the next B9 can belong to a standard-only controller.
     """
+    jump = a.b16 if local_fallback else a.b
     a.cmp_i(1, KEY_STOCK_HSS)
     branch("ne", "check_end")
     a.strb_i(1, ptr, index)
-    a.b(release)
+    jump(release)
     a.label("check_end")
     a.cmp_i(1, KEY_STOCK_SYNC)
     branch("ne", "check_fallback")
     movs(tmp, 0)
     a.strb_i(tmp, ptr, index)
-    a.b(resume)
+    jump(resume)
     a.label("check_fallback")
     a.cmp_i(1, KEY_STOCK_TTL)
     branch("ne", "check_profile")
@@ -114,7 +115,15 @@ def window(a, ptr, index, tmp, branch, movs, release, skip, resume):
     (a.subs_i8 if hasattr(a, "subs_i8") else a.subs_i)(tmp, 1)
     a.cmp_r(tmp, 0)
     branch("eq", skip)
-    a.b(release)
+    if local_fallback:
+        # Pro II stores a broadcast preflash in the same slot as E5.
+        # Drop the old group tag only for a framed E5 (tmp = group).
+        # Keep zero for legacy handoff and a nonzero open-window tag
+        # so the next directed E5 can still suppress its own fallback.
+        a.cmp_i(tmp, 16)
+        a.raw(bytes.fromhex("38bf"))  # IT LO
+        a.strb_i(1, ptr, index)
+    jump(release)
     a.label("check_profile")
 
 

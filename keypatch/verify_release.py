@@ -103,6 +103,21 @@ class Release(unittest.TestCase):
     def test_cases(self):
         self.assertEqual(len(list(matrix(_image("ad200proii_mask")))), 308)
 
+    def test_broadcast_preflash_replaces_prior_energy_without_arming_a_main(self):
+        image = _image("ad200proii_mask")
+        for high, sample, fresh in product((0, 1), ("a90ab966", "a90ae598"), (False, True)):
+            with self.subTest(high=high, sample=sample, fresh=fresh):
+                unit = receiver(image, high)
+                unit.feed(sample, "a950b944")
+                if fresh:
+                    unit.feed("a90ab985")
+                unit.feed("a950b402")
+                if fresh:
+                    self.assertEqual(unit.r.state()[4], 0x85)
+                    self.assertEqual(release(unit), "HSS" if high else "REG")
+                else:
+                    rejected(unit)
+
     def test_old_n_meter_before_b3(self):
         image = _image("ad200proii_mask")
         for high, standard, scenario in product(

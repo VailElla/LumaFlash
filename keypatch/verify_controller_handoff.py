@@ -141,6 +141,42 @@ class Handoff(unittest.TestCase):
             with self.subTest(address=address):
                 self.check_receiver_slots(address)
 
+    def test_studio_proii_mixed_groups_on_both_radios(self):
+        from families.proii_direct import MANUAL_LEVEL
+        from verify_studio_round import Lamp, models
+
+        # Retain both CPUs across changes of camera, protocol, sync and
+        # group table. The true first D5 can precede redundant metadata.
+        shots = [(*row, meter_b) for meter_b in (False, True) for row in traces(meter_b=meter_b)]
+        for device, image, radio, rev in models():
+            for standard in (False, True):
+                lamps = [Lamp(device, image, radio, rev, standard, address) for address in (10, 11)]
+                for did, slot, linear, high, frames, meter_b in shots:
+                    edge = first_edge(frames)
+                    bank = frames[:edge]
+                    for address, lamp in enumerate(lamps, 10):
+                        context = (device, radio, rev, standard, did, slot, linear, high, address, meter_b)
+                        lamp.advance(100)
+                        lamp.feed(*(p for p in bank if p[0] == 0xA9))
+                        out = lamp.release(fast=frames[edge] == b"\xd5")
+                        command = 26 if high else 10
+                        if address == 10 + meter_b:
+                            value = choose_measurement(bank, address=address, standard_only=standard)
+                            self.assertEqual(h._byte(lamp.u, lamp.mode) & 3, 0, context)
+                            expected = []
+                            if value:
+                                profile = 1 if value[0] == 0xE5 else next(
+                                    p[3] for p in reversed(bank) if p[:3] == b"\xa9\x50\xc0")
+                                expected = [(command, value[1], profile)]
+                            self.assertEqual(out, expected, context)
+                        else:
+                            level = next(p[3] for p in reversed(bank)
+                                         if p[:3] == bytes((0xA9, address, 0xBC)))
+                            self.assertEqual(h._byte(lamp.u, 0x20000000 + MANUAL_LEVEL[device]), level, context)
+                            self.assertEqual([pulse[0] for pulse in out], [] if level == 255 else [command], context)
+                        self.assertFalse(lamp.release(), context)
+                        lamp.feed(*(p for p in frames[edge:] if p[0] == 0xA9))
+
     def check_receiver_slots(self, address):
         rows = []
         for did, slot, linear, high, frames in traces(meter_b=address == 11):

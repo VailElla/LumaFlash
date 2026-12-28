@@ -1879,9 +1879,10 @@ def _b9_gate(resume):
     a.ldrb_i(3, 4, PROFILE_LOST)
     a.orrs_r(3, 0)
     a.cmp_i(3, 16)
-    a.bcc16("hs", "done")
-    a.strb_i(1, 4, 9)
-    a.label("done")
+    # The native handler also writes broadcast B9 to the shared energy
+    # slot. It may feed a preflash, but cannot keep an old main's latch.
+    a.raw(bytes.fromhex("9b41"))  # SBCS r3,r3: 0xff for LO, zero for HS
+    a.strb_i(3, 4, 9)
     a.b(resume)
     return a.build()[0]
 
