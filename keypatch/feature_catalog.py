@@ -342,6 +342,17 @@ KEY_ROUTES = {
     "luxmaster": "设置第 3 页 KEY",
     "x1tc": "C.Fn-11", "x1tn": "C.Fn-12", "x1ts": "C.Fn-12", "x1tf": "C.Fn-13", "x1to": "C.Fn-11",
 }
+MODE_LINK_ROUTES = {
+    **dict.fromkeys(X3, "KEY 页底部 Mode Link"),
+    **dict.fromkeys(X3_PRO, "STEP 页中间 LINK"),
+    **dict.fromkeys(X2T | XPRO_II, "C.Fn / MODE LINK"),
+    **dict.fromkeys(XPRO | DOT | AVR | {"v860iin_g3"}, "C.Fn / LINK"),
+    **dict.fromkeys(COMPACT | {"x1tf", "x1to"}, "C.Fn / Ln"),
+    **dict.fromkeys(NUMERIC_X1T, "Fn 电量监视下一项"),
+    **dict.fromkeys(IT30 | V100 | V480, "设置 / Mode Link"),
+    **dict.fromkeys(X5, "TTL 页 / TX Link"),
+}
+
 ALARM_INDICATORS = (PRO_II | DOT | AVR | V480 | V100 | IT30 |
                     _ids("it32 it32r it32_wz luxmaster ad100 ad600bmii ad600 ad600m"))
 
@@ -378,12 +389,16 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     roles = (["TX"] if did in TRIGGERS else
              ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
              ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
+    sender = key and not legacy and "TX" in roles
+    link_entry = MODE_LINK_ROUTES[did] if sender else None
+    if sender and did in X3 and opt.get("touch_ui") is False:
+        link_entry = "分组设置 / Link"
     return {
         "roles": roles,
         "pairing": "id99" if legacy else "key" if key else "unavailable",
         "long_press": did in X3 | X3_PRO and not legacy,
         "key_beep": did in X3 | X3_PRO and not legacy,
-        "mode_link_tx": key and not legacy and "TX" in roles,
+        "mode_link_tx": sender, "mode_link_entry": link_entry,
         "mode_link_rx": key and "RX" in roles,
         "touch_key": key and did in TOUCH and not legacy and opt.get("touch_ui", True),
         "ar": "full", "ar_selectable": selectable, "ar_limit": "",

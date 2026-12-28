@@ -39,7 +39,16 @@ def rows():
             if code in ("A03", "A04") and control:
                 detail = radio["preference_path"]
             if code == "A12":
-                detail = radio["entry"]
+                routes = [radio["entry"]]
+                if radio["mode_link_tx"]:
+                    routes.append("主控模式联动默认关，入口为" + radio["mode_link_entry"])
+                    sources.append("radio.mode_link_tx")
+                if radio["mode_link_rx"]:
+                    routes.append("无线 RX 默认跟随同频道、同 ID 的模式")
+                    sources.append("radio.mode_link_rx")
+                if radio["mode_link_tx"] or radio["mode_link_rx"]:
+                    routes.append("OFF / KEY / AR" if radio["ar_selectable"] else "OFF / KEY")
+                detail = "。".join(s.rstrip("。") for s in routes if s)
             if code == "A13":
                 detail = radio["ar_limit"] or radio["ar"]
             if code == "C13" and caps["touch"]:

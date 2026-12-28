@@ -328,6 +328,10 @@ def panel_summary(row: dict) -> str:
             state = "已编入" if control["requires"] else "内置"
         parts.append(control["label"] + state)
     radio = caps["radio"]
+    if radio["mode_link_tx"]:
+        parts.append("主控模式联动（默认关）" + radio["mode_link_entry"])
+    if radio["mode_link_rx"]:
+        parts.append("无线接收时按频道和 ID 跟随模式")
     if radio["touch_switch"] == "disabled":
         parts.append("触屏快捷入口关闭")
         if radio["entry"]:

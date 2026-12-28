@@ -107,6 +107,8 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(len(matrix), len(self.targets) * len(codes))
         self.assertEqual({(r["目标 ID"], r["功能码"]) for r in matrix},
                          set(itertools.product(self.targets, codes)))
+        self.assertEqual(set(catalog.MODE_LINK_ROUTES), catalog.TX)
+        wireless = {r["目标 ID"]: r for r in matrix if r["功能码"] == "A12"}
         self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.STUDIO)
         self.assertEqual(sum(len(group) for group, *_ in catalog.PREFERENCE_ADAPTERS), len(catalog.PREFERENCE))
         for did, dev in self.targets.items():
@@ -117,6 +119,11 @@ class CatalogTest(unittest.TestCase):
             radio = caps["radio"]
             self.assertEqual(radio["mode_link_tx"], did in catalog.TX)
             self.assertEqual(radio["mode_link_rx"], did in catalog.RX | catalog.MANUAL)
+            self.assertEqual(radio["mode_link_entry"], catalog.MODE_LINK_ROUTES.get(did))
+            detail = wireless[did]["补充说明"]
+            self.assertEqual("主控模式联动默认关" in detail, did in catalog.TX)
+            self.assertEqual("无线 RX 默认跟随" in detail, did in catalog.RX | catalog.MANUAL)
+            self.assertIn("OFF / KEY / AR", detail)
             self.assertEqual(radio["touch_hardware"], did in catalog.TOUCH)
             self.assertEqual(radio["touch_switch"] is not None, "touch_ui" in common.normalize_options(dev))
             self.assertEqual(bool(radio["preference_adapter"]), bool(caps["ttl_menu"]))
@@ -363,12 +370,17 @@ class CatalogTest(unittest.TestCase):
         overrides = {"mode": "id99", "native_ttl": True, "touch_ui": True}
         legacy = config.project(self.targets["x3pros"], overrides)["capabilities"]
         self.assertFalse(legacy["linear_tx"])
+        self.assertIsNone(legacy["radio"]["mode_link_entry"])
+        for d in catalog.X3:
+            without_key = config.project(self.targets[d], {"touch_ui": False})["capabilities"]
+            self.assertEqual(without_key["radio"]["mode_link_entry"], "分组设置 / Link")
         self.assertFalse(legacy["ttl_menu"]["tx"]["enabled"])
         self.assertEqual(legacy["controls"]["A03"]["state"], "unavailable")
         overrides["mode"] = "keybtn"
         self.assertTrue(config.project(self.targets["x3pros"], overrides)["capabilities"]["linear_tx"])
         compact = config.project(self.targets["ad100proii"], {"key_menu14": False})["capabilities"]
         self.assertEqual(compact["controls"]["A12"]["state"], "disabled")
+        self.assertFalse(compact["radio"]["mode_link_rx"])
         self.assertTrue(compact["ttl_menu"]["rx"]["enabled"])
 
     def test_same_catalog_on_desktop_and_simulator(self):
