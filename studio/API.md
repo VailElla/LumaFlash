@@ -178,7 +178,9 @@ sha256 与原版不符（HTTP 400）：
 
 `POST /api/guide/practice-live` 以 `session`、`node` 和 `generation` 定位当前设备。以下操作仅作用于模拟器。
 
-- `op: "attach"` 默认只使用本地已校验的输入、缓存或指定的 `imageToken`。仅当用户为当前设备点「联网加载画面」时传递 `config.download: true`，该权限只用于本次请求，且不能与 `imageToken` 同时使用。获取失败时原设备与编号继续有效。
+- `op: "attach"` 创建或替换整台模拟设备，默认只使用本地已校验的输入、缓存或指定的 `imageToken`。更换机型或固件会开启新的计数。
+- `op: "reload"` 需要当前 `generation`。已绑定固件时只重启屏幕，保留无线节点和计数。协议模型可传入相同型号与固件版本的 `config` 重新检查本地文件。载入成功后更新 `generation` 并保留试闪、收发计数，失败时原设备和编号继续有效。
+- 仅当用户为当前设备点「联网加载画面」时传递 `config.download: true`。该权限只用于本次请求，不能与 `imageToken` 同时使用。若 `display_limit` 非空，当前型号缺少独立屏幕资源，不支持重载或联网加载画面。已取得画面时，`displayNote` 可说明部分状态不刷新的限制。
 - `op: "power"` 需要布尔字段 `on`。电源切换会返回新的 `node.generation`。旧请求失效，关机时 `powered` 为假且 `displayExecution` 为 `off`。关机后可开机或移除设备。
 - `op: "input"` 的 `input.key` 为 `left` 或 `right` 时，`input.repeat` 可取整数 1–6。每格分别执行，最后一次返回画面。按键和触摸不能重复批送。
 - `op: "action"` 的 `test_flash` 为单灯试闪，`test_fire` 为主控测试键，`shutter_fire` 为模拟快门。只根据本次 `result.flashes` 的设备增量显示闪光，接收器独立标记收信。

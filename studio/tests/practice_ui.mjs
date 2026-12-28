@@ -194,10 +194,10 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
         window.fetch=(url,options)=>{
           if (url===endpoint) {
             const body=JSON.parse(options.body);
-            if (body.op==="attach") {
+            if (body.op==="attach" || body.op==="reload") {
               sent.push(body.config.download===true);
-              if (body.config.download) return Promise.resolve(new Response(JSON.stringify({
-                ok:false,error:"本次联网获取未能完成"
+              return Promise.resolve(new Response(JSON.stringify({
+                ok:false,error:body.config.download ? "本次联网获取未能完成" : "本机没有匹配文件"
               })));
             }
           }
@@ -216,6 +216,41 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     check("联网失败保留场景，本机重试不会沿用联网许可",optional);
   }
   await evalJs("flashObserver.disconnect()");
+  await click("#resetScene");
+  await ready();
+  await select(head+"[data-field=model]","p2400");
+  await ready();
+  await select(head+"[data-field=firmware]","original");
+  await ready();
+  check("缺少独立屏控器图集时不提供无效的加载或重试",await evalJs(`(() => {
+    const lamp=document.querySelector("#heads .head-unit:last-child");
+    return lamp.querySelector(".limited-display")?.innerText.includes("外部图集") &&
+      !lamp.querySelector(".load-screen,img") && !/本机重试|重试画面/.test(lamp.innerText) &&
+      lamp.querySelector(".file-help")?.textContent.includes("无线模拟");
+  })()`));
+  await click(head+"[data-key=test_flash]");
+  await ready();
+  check("P2400 仍可本机试闪并保留活动计数",await evalJs(`
+    document.querySelector("#heads .head-unit:last-child.lit .limited-display")?.innerText.includes("闪光 1 次")
+  `));
+  await click(head+".inspect");
+  check("无画面时保留设备操作，隐藏空白缩放项",await evalJs(`(() => {
+    const dialog=document.querySelector("#deviceView");
+    return dialog.open && dialog.innerText.includes("外部图集") && dialog.querySelector("[data-key=test_flash]") &&
+      !dialog.querySelector("[data-scale]").getClientRects().length;
+  })()`));
+  await click("#closeDevice");
+  const first = "#heads .head-unit:first-child ";
+  await select(first+"[data-field=model]","ad600bmii");
+  await ready();
+  await select(first+"[data-field=firmware]","original");
+  await ready();
+  check("原版 BM II 有画面时可转动并说明状态限制，缺文件时可选择加载",await evalJs(`(() => {
+    const unit=document.querySelector("#heads .head-unit:first-child .live-display");
+    return unit.dataset.execution==="firmware"
+      ? !!unit.querySelector("img") && !!unit.querySelector(".dial") && unit.innerText.includes("图标不刷新")
+      : !unit.querySelector("img") && !!unit.querySelector(".load-screen");
+  })()`));
   await click("#resetScene");
   await ready();
   await cdp("Emulation.clearDeviceMetricsOverride");

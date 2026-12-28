@@ -2538,6 +2538,7 @@ class BaseSimNode:
         }
 
     def snapshot(self) -> dict[str, Any]:
+        from .panels import DISPLAY_LIMITS
         with self._lock:
             s1, s0 = protocol.sync_to_bytes(self.sync_word)
             sync_kind, sync_label = protocol.classify_sync(self.sync_word, self.key, rf_id=self.rf_id)
@@ -2556,6 +2557,7 @@ class BaseSimNode:
                 "tier": self.tier,
                 "exec_mode": self.exec_mode,
                 "fallback_reason": self.fallback_reason,
+                "display_limit": DISPLAY_LIMITS.get(self.device_id),
                 "firmware_mode": self.firmware_mode,
                 "key_hex": "0x%04X" % self.key,
                 "key_enabled": self.key_enabled,

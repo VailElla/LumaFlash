@@ -168,7 +168,16 @@
   }
   for (const menu of menus) {
     for (const n of percentages) menu.add(new Option(n + "%",n));
-    menu.onchange = () => { scale(menu.value); save("ui-scale",menu.value); };
+    menu.onchange = () => {
+      // At a fixed physical width some engines keep the old container
+      // breakpoints after CSS zoom changes. Re-measure at the new scale once
+      // per user selection, without replacing controls or dropping focus.
+      root.classList.add("changing-scale");
+      scale(menu.value);
+      void document.body.offsetWidth;
+      root.classList.remove("changing-scale");
+      save("ui-scale",menu.value);
+    };
   }
   scale(read("ui-scale","100"));
   if (preview) {

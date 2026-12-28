@@ -13,7 +13,7 @@ import antireplay
 import common
 
 from . import protocol, shooting
-from .panels import ScreenUnavailable
+from .panels import DISPLAY_LIMITS, ScreenUnavailable
 from .practice import Practice
 from .tier3_model import ProtocolModelNode
 
@@ -29,7 +29,7 @@ SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "
             "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
             "zoom_mm", "multi_times", "multi_hz", "led_dim", "led_cct", "led_flash_mode", "modeling_lamp",
             "beeper", "wireless_mode", "local_fec", "three_group_limit", "shifted_groups"}
-DETAILS = ("device_id", "powered", "model", "tier", "exec_mode", "firmware_mode", "key_enabled", "anti_replay",
+DETAILS = ("device_id", "powered", "model", "tier", "exec_mode", "firmware_mode", "display_limit", "key_enabled", "anti_replay",
            "anti_replay_active", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
            "dual_send", "channel", "rf_id", "group", "power", "min_power", "max_power", "mode",
            "wireless_mode", "sync_mode", "zoom_mm", "multi_times", "multi_hz", "beeper", "modeling_lamp",
@@ -127,16 +127,21 @@ class Desk:
             self.closed = True
             self.sim.close()
 
-    def _attach(self, name, config):
+    def _attach(self, name, config, *, retry=None):
         import guide
 
         _, spec = _node_spec(name, config)
         key, secret, options = _credentials(config)
+        if retry is not None and (retry.device_id != spec["device_id"] or
+                                  retry.firmware_mode != spec["firmware_mode"] or "imageToken" in config):
+            raise ValueError("请先确认当前机型和固件配置。")
         # Every automatic attach, edit, reboot and new tab is local-only. A user
         # can request a download for this one attachment, never for the desk.
         download = config.get("download", False)
         if type(download) is not bool or (download and "imageToken" in config):
             raise ValueError("请为当前设备选择本地文件或联网获取。")
+        if download and spec["device_id"] in DISPLAY_LIMITS:
+            raise ValueError(DISPLAY_LIMITS[spec["device_id"]])
         spec.update(key=key, options=options)
         if name not in self.sim._nodes and len(self.sim._nodes) >= MAX_NODES:
             raise ValueError("模拟工作室最多可同时使用 40 台设备。")
@@ -151,13 +156,26 @@ class Desk:
             candidate.bind(name, config, spec)
             if download and name not in candidate.images:
                 raise ValueError("未能获取匹配的固件，请检查网络或选择本地文件。")
+            if retry is not None and name not in candidate.images:
+                raise ValueError("本机没有匹配的固件。原设备仍可试闪，可在设置中选择本地文件。")
             if (secret or options or key != guide.PROFILE) and name not in candidate.images:
                 raise ValueError("自定义镜像未完成校验，请检查本机输入和构建选项。")
             candidate.add_node(spec)
             node = candidate._nodes.pop(name)
-            if ("imageToken" in config or secret or options or key != guide.PROFILE) and isinstance(node, ProtocolModelNode):
+            if isinstance(node, ProtocolModelNode) and (
+                    retry is not None or "imageToken" in config or secret or options or key != guide.PROFILE):
                 node.close()
                 raise ValueError("指定固件未能启动，请检查镜像和构建选项。")
+            if retry is not None:
+                # Replacing a protocol-only node with verified pixels is not a
+                # new practice session. Carry over activity, never pairing state.
+                try:
+                    node.native_display()
+                except Exception:
+                    node.close()
+                    raise
+                for field in ("flash_count", "tx_count", "rx_count", "beep_count", "led_pulse_count"):
+                    setattr(node, field, getattr(retry, field))
             if name in self.sim._nodes:
                 self._remove(name)
             self.sim._nodes[name] = node
@@ -180,6 +198,10 @@ class Desk:
         out = dict(node=name, generation=self.serial[name], execution="firmware" if native else "model")
         if not n.powered:
             out.update(displayExecution="off", controls=[])
+        elif n.device_id in DISPLAY_LIMITS:
+            out.update(displayExecution="unavailable", reason=DISPLAY_LIMITS[n.device_id], controls=[])
+            if native:
+                out["digest"] = selection.digest
         elif native:
             out["digest"] = selection.digest
             if image:
@@ -235,6 +257,15 @@ class Desk:
                 return {"node": self.describe(name, include_caps=True)}
             if not n.powered:
                 raise ValueError("模拟设备已关机，请先长按电源键开机。")
+            if op == "reload":
+                if n.device_id in DISPLAY_LIMITS:
+                    raise ValueError(DISPLAY_LIMITS[n.device_id])
+                if name not in self.sim.images or isinstance(n, ProtocolModelNode):
+                    return self._attach(name, body.get("config"), retry=n)
+                # A failed screen can be restarted without losing this radio,
+                # its message history, exposure counters or pairing window.
+                n.reset_display()
+                return {"node": self.describe(name, include_caps=True)}
             if op in ("frame", "input"):
                 event = body.get("input") if op == "input" else None
                 if op == "input" and (not isinstance(event, dict) or not event.get("key")):

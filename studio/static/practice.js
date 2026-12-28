@@ -48,6 +48,7 @@ function settings(item, remove) {
   const status = form.querySelector(".file-profile small");
   const profile = profiles.get(item);
   identify.disabled = identifying.has(item);
+  if (!identify.disabled && !profile && !profileErrors.has(item)) status.classList.add("file-help");
   status.textContent = identify.disabled ? "正在本机核对型号和文件…" :
     (profileErrors.get(item) || "") + (profile?.description || "默认只检查本机已有的固件");
   identify.onclick = () => input.click();
@@ -235,7 +236,9 @@ function updateNode(card, node, watch = false) {
   else updateReadouts(card);
 }
 
-function prepareCard(card, force = false, download = false) {
+function prepareCard(card, mode = "auto") {
+  const force = mode !== "auto";
+  const download = mode === "download";
   const item = card.item;
   if (card.data?.powered === false) return;
   const stamp = signature(item);
@@ -243,6 +246,7 @@ function prepareCard(card, force = false, download = false) {
   if (!studio || identifying.has(item)) return;
   const previous = card.wait;
   const previousData = card.data;
+  const reload = previousData && (mode === "retry" || download);
   const source = JSON.stringify([item.model, item.firmware === "original", profiles.get(item)?.imageToken]);
   const keep = !force && previousData && !card.busy && card.source === source;
   const version = ++card.version;
@@ -251,7 +255,7 @@ function prepareCard(card, force = false, download = false) {
   card.signature = stamp;
   card.error = "";
   card.downloading = download;
-  if (!keep && !download) {
+  if (!keep && !reload) {
     card.data = null;
     card.log = [];
     card.packets = [];
@@ -274,24 +278,19 @@ function prepareCard(card, force = false, download = false) {
         anti_replay:config.ar, ...(config.group ? {group:config.group, power:config.localPower || "1/16"} : {})};
       const answer = await request(endpoint, {node:card.id, session, ...(keep ?
         {op:"configure", generation:previousData.generation, params, known:previousData.pixelHash} :
-        {op:"attach", config})});
+        reload ? {op:"reload",generation:previousData.generation,config} : {op:"attach",config})});
       card.bound = answer.node.generation;
       if (studio !== opening || version !== card.version || !cards.has(item)) return;
       card.source = source;
-      if (download && previousData?.generation !== answer.node.generation) {
-        card.log = [];
-        card.packets = [];
-        clearShot();
-        text("shotResult",modelFor(item).name + " 已重新载入");
-      }
+      if (reload && answer.node.screen) text("shotResult",modelFor(item).name + " 已载入画面");
       updateNode(card, answer.node);
       if (item === current()) renderLevels();
       if (inspected === card) inspector(card);
     } catch (error) {
       if (version === card.version) {
-        // A failed optional download leaves the existing radio node usable.
-        card.signature = download && previousData ? stamp : null;
-        card.data = download ? previousData : null;
+        // Screen retries never discard the existing radio or its activity.
+        card.signature = reload ? stamp : null;
+        card.data = reload ? previousData : null;
         report(card, error);
       }
     } finally {
@@ -479,14 +478,19 @@ function drawDisplay(root, card) {
     if (oldHeight) root.style.setProperty("--off-height", oldHeight + "px");
     dark.append(Luma.icon("power"), element("strong","已关机"), element("span","长按电源键开机"));
     parts.push(dark);
+  } else if (d?.display_limit) {
+    const placeholder = element("div",undefined,"empty-display limited-display");
+    placeholder.append(element("strong",d.display_limit),
+      element("span", (d.digest ? "固件已校验" : "无线模拟") + " · 仍可分组与试闪"),
+      element("span", "接收 " + d.rx_count + " 次 · 闪光 " + d.flash_count + " 次"));
+    parts.push(placeholder);
   } else {
     const msg = card.downloading ? "正在联网获取并校验固件…" :
       d?.reason ? "暂无设备画面，可直接练习分组与试闪。" : card.error || "正在准备设备画面…";
     const placeholder = element("div", msg, "empty-display");
-    if (!card.downloading && !profiles.has(card.item) && !off &&
-        (d?.execution === "model" || !d && card.error)) {
+    if (!card.downloading && !profiles.has(card.item) && d?.execution === "model") {
       const load = control("联网加载画面", () => {
-        if (!card.busy && !rig.pending && !identifying.has(card.item)) prepareCard(card, true, true);
+        if (!card.busy && !rig.pending && !identifying.has(card.item)) prepareCard(card,"download");
       }, "load-screen");
       load.title = "仅为 " + model.name + " 获取并校验固件，成功后重启这台模拟设备";
       load.setAttribute("aria-label",model.name + " · 联网加载画面");
@@ -518,8 +522,8 @@ function drawDisplay(root, card) {
     });
     auto.classList.add("auto");
     tools.append(auto);
-  } else if (card.error || d?.reason) {
-    tools.append(control("本机重试", () => prepareCard(card, true)));
+  } else if (!off && !d?.display_limit && (card.error || d?.reason)) {
+    tools.append(control(d?.execution === "firmware" ? "重试画面" : "本机重试", () => prepareCard(card,"retry")));
   }
   if (!large && d && !off) tools.append(control(d.screen ? "放大 ↗" : "详情 ↗", () => inspect(card), "inspect"));
   const face = element("div", undefined, "face-controls");
@@ -532,6 +536,7 @@ function drawDisplay(root, card) {
   }
   tools.append(face);
   parts.push(tools);
+  if (native && d.displayNote) parts.push(element("p",d.displayNote,"screen-note"));
   const error = element("p", card.error, "panel-error");
   error.hidden = !card.error || !d;
   parts.push(error);
@@ -547,13 +552,19 @@ function roots(card) {
 function updateReadouts(card) {
   for (const root of roots(card)) {
     root.setAttribute("aria-busy", String(!!card.busy));
+    if (card.data?.display_limit) {
+      const help = root.closest(".head-unit")?.querySelector(".file-help");
+      if (help) help.textContent = "绑定文件可用于无线模拟，无法提供屏控器图集。";
+    }
     root.querySelectorAll("button:not(.dial-center)").forEach(b => { b.disabled = !!card.busy || !!card.turns?.pending; });
     root.querySelector(".auto")?.setAttribute("aria-pressed", String(card.automatic));
   }
   if (inspected !== card || !card.data) return;
   const d = card.data;
+  $("deviceView").querySelector("[data-scale]").parentElement.hidden = !d.screen;
   text("pixelInfo", d.powered === false ? "已关机" : d.screen ? ["模拟层级 " + d.tier, d.source, d.width + "×" + d.height, d.scope, d.address || "", "第 " + d.revision + " 帧",
-    "显存 SHA-256 " + d.pixelHash, "固件 SHA-256 " + d.digest].filter(Boolean).join("\n") : d.reason);
+    "显存 SHA-256 " + d.pixelHash, "固件 SHA-256 " + d.digest].filter(Boolean).join("\n") :
+    [d.reason, d.digest && "固件 SHA-256 " + d.digest].filter(Boolean).join("\n"));
   const mode = d.anti_replay_active ? "KEY ON · AR" : d.key_enabled ? "KEY ON" : "KEY OFF";
   const stats = [mode, "CH " + d.channel, "ID " + (d.rf_id || "关"), d.sync_hex,
     "ATK " + d.atk_count, "计数 " + d.ar_ctr, "发送 " + d.tx_count, "接收 " + d.rx_count];
@@ -1156,7 +1167,7 @@ function inspector(card) {
       }
       key.value = secret.value = "";
       text("deviceMessage","正在准备模拟镜像…");
-      prepareCard(card,true);
+      prepareCard(card,"rebuild");
     };
     build.append(element("p","密钥仅用于本次模拟。切换构建会重启这台设备。"));
     shortcuts(build,[["应用并重启",() => rebuild(false)],["恢复默认",() => rebuild(true)]]);

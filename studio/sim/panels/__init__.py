@@ -10,6 +10,13 @@ class ScreenUnavailable(RuntimeError):
     """No pixel buffer was obtained. Never serve a synthetic replacement."""
 
 
+# These displays depend on resources outside the registered firmware. Report
+# that before offering to download an image or restarting a working radio.
+DISPLAY_LIMITS = {
+    "p2400": "P2400 需要独立屏控器的外部图集，当前无法显示画面。",
+}
+
+
 def adapter(name):
     from . import avr, buttons, lamps, shared, speedlights, x3, x3pro, xr
 
@@ -39,8 +46,8 @@ def adapter(name):
     ):
         if name in devices:
             return implementation
-    if name == "p2400":
-        raise ScreenUnavailable("P2400 缺少屏控器的外部图集，只能捕获绘图指令。")
+    if name in DISPLAY_LIMITS:
+        raise ScreenUnavailable(DISPLAY_LIMITS[name])
     raise ScreenUnavailable("未定位此版本的显示缓冲区。")
 
 
@@ -98,9 +105,7 @@ def capture(node, event=None, *, refresh=False, battery=None):
             # A failed native call can leave a partial stack, invalid pointers
             # or a partially written frame. Require an explicit restart.
             reason = str(exc) if isinstance(exc, ScreenUnavailable) else f"屏幕执行停止 · {type(exc).__name__}"
-            if node.device_id == "ad600bmii" and node.firmware_mode == "original" and "READ_UNMAPPED" in str(exc):
-                reason = "原版刷新未创建的状态图标时停止（0x08035774）。"
-            elif not isinstance(exc, ScreenUnavailable) and node._display is not None and hasattr(node._display, "uc"):
+            if not isinstance(exc, ScreenUnavailable) and node._display is not None and hasattr(node._display, "uc"):
                 from unicorn.arm_const import UC_ARM_REG_PC
                 reason += f" · PC {node._display.uc.reg_read(UC_ARM_REG_PC):#010x}"
             node._display_fault = reason

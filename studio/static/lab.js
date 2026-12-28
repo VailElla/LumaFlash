@@ -289,6 +289,7 @@
     try {
       if (node.exec_mode === "protocol_model" && node.fallback_reason) throw Error("尚未载入匹配的屏幕镜像。");
       await read();
+      if (lcd?.displayNote) output.append(hint(lcd.displayNote));
     } catch (err) {
       const data = await api(base + "screen");
       output.replaceChildren(note("暂无设备画面，仍可练习分组与试闪。"),hardware(node,true),
@@ -321,14 +322,15 @@
         ["test_fire","shutter_fire","test_flash"].includes(action) ? "primary small" : "small"));
     }
     const controls = el("div","wrap",button("调整设置",() => configure(node),"small","tools"),
-      button("查看屏幕",() => screen(node),"small","device"),
+      ...(!node.display_limit ? [button("查看屏幕",() => screen(node),"small","device")] : []),
       button("设备指令",() => advancedAction(node),"small"),button("模拟芯片",() => mcu(node),"small"));
     if (node.radio_mode === "tx" && Object.keys(node.groups_state || {}).length) {
       controls.prepend(button("分组设置",() => groupControl(node),"small"));
     }
     body.append(header,el("div","wrap",stamp(node.wireless_mode_label || node.kind),
       stamp(node.firmware_mode === "patched" ? "增强" : "原版")),metrics,quick,controls);
-    if (node.fallback_reason) body.append(hint("本机未能载入模拟镜像，当前仅模拟无线协议。"));
+    if (node.display_limit) body.append(hint(node.display_limit + " 仍可分组与试闪。"));
+    else if (node.fallback_reason) body.append(hint("本机未能载入模拟镜像，当前仅模拟无线协议。"));
     if (last) body.append(fold("上次操作结果",json(last)));
     body.append(fold("完整状态",json(node)),remove);
     return body;

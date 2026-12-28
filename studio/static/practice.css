@@ -30,6 +30,10 @@
 .live-display .panel-tools .inspect {margin-left:auto;background:transparent;color:white}
 .live-display .panel-tools .auto[aria-pressed=true] {background:#d9f5e9;color:#145443}
 .live-display .panel-error {color:#ffbbbe}
+.live-display .screen-note {grid-column:1/-1;font-size:12px;line-height:1.5;color:#cfdeea}
+.live-display .limited-display {align-content:center;gap:4px;line-height:1.5}
+.live-display .limited-display strong {font-size:13px;text-wrap:balance;color:white}
+.live-display .limited-display span {color:#ccdbe5;font-size:12px}
 #practice .two {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:10px}
 #practice .file-profile {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #practice .device-config[open]>*+*:not(summary) {margin-top:10px}

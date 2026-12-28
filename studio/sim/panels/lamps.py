@@ -47,6 +47,13 @@ class StudioII(PowerDisplay):
         self.write(s.settings_addr + 6, 1)
         if not self.stock:
             self.write(s.settings_addr + s.mask_off, self.key_mode())
+        # The stock BM II status task accesses an icon that is not constructed
+        # on this simulated board. Exclude that one task, including its initial
+        # invocation from home. Power formatting, input and LCD flush all stay
+        # on the original paths. No firmware bytes or other models are changed.
+        self.static_icons = self.stock and self.device == "ad600bmii"
+        if self.static_icons:
+            self.hook(self.refresh_head)
         # The home constructor gives the formatter its three live widgets.
         # Keep their handles. Never replace the formatter or a font callback.
         def widgets(u, *_):
@@ -55,10 +62,17 @@ class StudioII(PowerDisplay):
         self.hook(e.fmtp_fn_va, widgets)
         self.call(home)
 
+    def describe(self):
+        info = super().describe()
+        if self.static_icons:
+            info["displayNote"] = "功率可调。闪光时长和部分状态图标不刷新。"
+        return info
+
     def update_widgets(self):
         e = self.mod.SPEC.ext
         self.call(e.fmtp_fn_va, self.read(e.mpwr_ram), *self.widgets)
-        self.call(self.refresh_head)
+        if not self.static_icons:
+            self.call(self.refresh_head)
 
     def input(self, key, *_):
         e = self.mod.SPEC.ext
