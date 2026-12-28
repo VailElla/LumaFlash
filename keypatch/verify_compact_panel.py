@@ -198,6 +198,48 @@ class CompactControls(unittest.TestCase):
                 p.tap_at(100, 15)
                 self.assertEqual(p.byte(p.mode), 1)
 
+    def test_v1midn_optical_settings_round_trip(self):
+        did = "v1midn"
+        mod = load(did)
+        raw = _original(did)
+        image = mod.apply(raw, 0xD798)[0]
+        _, labels = cm4_v100._patch_entries(
+            mod.SPEC, 0xD798, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
+        )
+        ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
+        # Native N V1.01 RAM and parameter page. V480 N shares the RAM base
+        # but has display mode at +1 and TCM at +2.
+        settings, optical = 0x20001378, 0x200005AE
+        for hook, hide, mode, tcm, decimal, units in itertools.product(
+            ("apply_opt_hide", "update_badges"), range(2), range(3), range(2), range(2), range(2)
+        ):
+            with self.subTest(hook=hook, hide=hide, mode=mode, tcm=tcm, decimal=decimal, units=units):
+                src = _Panel(did, image)
+                page = src.word(((unpack - 8) & ~3) + 4 * src.uc.mem_read(unpack - 12, 1)[0])
+                src.set(ram + 3, cm4_v100.EXT_INIT_MAGIC)
+                src.set(ram + 0x13, cm4_v100.PERSIST_MAGIC)
+                src.set(ram + 0x10, 1)
+                src.set(ram + cm4_v100.AR_OFF_FLAG, 1)
+                src.set(ram + 0x11, hide)
+                native = bytes([decimal, tcm, units])
+                src.uc.mem_write(settings, native)
+                src.set(optical, mode)
+                src.call(labels[hook])
+                expected = 0 if hide else mode
+                self.assertEqual(src.uc.mem_read(settings, 3), native)
+                self.assertEqual(src.uc.mem_read(optical, 1)[0], expected)
+                src.call(pack - 10, page)
+                data = bytes(src.uc.mem_read(page, 80))
+                self.assertEqual(bytes(data[i] for i in (75, 77, 47)), native)
+                self.assertEqual((data[14], data[78] >> 5), (expected, 3 | hide << 2))
+                dst = _Panel(did, image)
+                dst.uc.mem_write(page, data)
+                dst.call(unpack - 16)
+                self.assertEqual(dst.uc.mem_read(settings, 3), native)
+                self.assertEqual(dst.uc.mem_read(optical, 1)[0], expected)
+                self.assertEqual(dst.uc.mem_read(ram + 0x10, 2), bytes([1, hide]))
+                self.assertEqual(dst.uc.mem_read(ram + cm4_v100.AR_OFF_FLAG, 1)[0], 1)
+
     def test_gestures_and_wheel(self):
         for did in POLL:
             with self.subTest(device=did):
