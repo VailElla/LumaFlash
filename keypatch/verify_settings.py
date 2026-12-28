@@ -243,14 +243,20 @@ class Settings(unittest.TestCase):
         n.configure({"options": {"touch_ui": False}})
         self.assertIs(n.options["led_mgr"], True)
         self.assertNotIn("led_prog", n.options)
-        with self.assertRaises(ValueError):
-            n.configure({"ttl_protocol": "linear"})
-        n.configure({"options": {"touch_ui": True}, "ttl_protocol": "linear"})
+        n.configure({"ttl_protocol": "linear"})
+        self.assertEqual(n.snapshot()["active_ttl_protocol"], "linear")
+        self.assertIn("STEP", n.build_caps["radio"]["preference_path"])
         n.configure({"options": {"native_ttl": False}})
         self.assertEqual(n.snapshot()["active_ttl_protocol"], "standard")
         self.assertEqual(n.ttl_protocol, "linear")
+        with self.assertRaises(ValueError):
+            n.configure({"ttl_protocol": "standard"})
+        self.assertEqual(n.ttl_protocol, "linear")
         n.configure({"options": {"native_ttl": True}})
         self.assertEqual(n.snapshot()["active_ttl_protocol"], "linear")
+        n.configure({"options": {"touch_ui": True}})
+        self.assertEqual(n.snapshot()["active_ttl_protocol"], "linear")
+        self.assertNotIn("STEP", n.build_caps["radio"]["preference_path"])
 
     def test_group_limits(self):
         for did, selectable in (("x3pron", "ABC"), ("x3s", "ABCDE"), ("x3pros", "ABCDE"),
