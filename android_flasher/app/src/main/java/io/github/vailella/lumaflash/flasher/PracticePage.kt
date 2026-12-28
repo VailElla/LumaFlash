@@ -2,8 +2,10 @@ package io.github.vailella.lumaflash.flasher
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.view.Gravity
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -278,16 +280,19 @@ private class LampControl(
     private var channelText = ""
     private var responseText = ""
     private val symbol = Symbol(context, Mark.FLASH, StudioColors.muted)
-    private val burst = context.shape(0xFFFFD369.toInt(), 14).apply { alpha = 0 }
-    private val animation = ValueAnimator.ofInt(0, 224, 156, 0).apply {
-        duration = 520
-        addUpdateListener { burst.alpha = (it.animatedValue as Int).coerceIn(0, 255) }
+    private val burst = context.shape(0xFFFFC64A.toInt(), 14, StudioColors.orange).apply { alpha = 0 }
+    private val animation = ValueAnimator.ofInt(0, 255, 228, 150, 60, 0).apply {
+        duration = 560
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            burst.alpha = it.animatedValue as Int
+            invalidate()
+        }
     }
 
     init {
         orientation = VERTICAL
         inset(12)
-        foreground = burst
         slot(context.row().apply {
             slot(symbol, width = context.dp(20), height = context.dp(20))
             slot(name, weight = 1f, start = 4)
@@ -299,6 +304,16 @@ private class LampControl(
             slot(power, weight = 1f, height = context.dp(48), start = 8)
         }, top = 8)
         setOnClickListener { configure() }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        // Flash the housing under the legends and controls so the group,
+        // channel and result stay legible at the peak of the pulse.
+        if (burst.alpha > 0) {
+            burst.setBounds(0, 0, width, height)
+            burst.draw(canvas)
+        }
+        super.dispatchDraw(canvas)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
