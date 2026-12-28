@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Godox X1T-N V25（Godox G1 `.fri` / ATxmega AVR）—— 私有密钥、抗重放与全功能增强补丁模块。
 
-保留已有 BEEP，C.Fn 共 17 项，末三项为精准线性发射、低档和 OD。
+保留已有 BEEP，C.Fn 共 17 项，末三项为增强协议发射、低档和 OD。
 新增独立 `C.Fn-12`（KEY：`--`/`On`/`Ar` 抗重放三态，EEPROM Page 1[0]，即时刷新 SYNC 与 CC2500 物理层）
 与 `C.Fn-13`（GR 16 组偏移 `-A..-F, -0..-9`，EEPROM Page 1[1]）；
 集成三层纵深抗重放 TX 引擎（AVR SPECK-64/128 12B 滚动码加密打包 + 32-bit MAC + 4 机位 tx_id + CC2500 白化/8B前导/密钥频偏/PKTLEN=12 锁/SFTX +600µs PA保护）、
@@ -301,7 +301,7 @@ DEVICE["options"].append(lighting.option("control", "program"))
 x1t_avr.usb.add(DEVICE, SPEC)
 DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.pages.size(SPEC))
 DEVICE["notes"] += (
-    " GR 之后三项为精准线性发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。"
+    " GR 之后三项为增强协议发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。"
     "继续滚动可调灯、选择四个分组预设和扫描频道。扫描只显示建议，保留手选频道。"
     f"G1 载荷增加 {x1t_avr.pages.size(SPEC)} 字节，升级器与回刷待实测。"
 )

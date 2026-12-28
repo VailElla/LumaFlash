@@ -106,6 +106,20 @@ class _Panel:
 
 
 class GeneratedMenus(unittest.TestCase):
+    def test_ttl_option_order_and_embedded_captions(self):
+        from families import it30pros_gr_code, it30pros_lamps_code
+
+        data, offsets = v100_menu._protocol_text()
+        self.assertEqual([data[start:].split(b"\0", 1)[0].decode() for start in offsets[:4]],
+                         ["+TTL 接收\n标准", "+TTL 接收\n增强", "+TTL 发射\n原版协议", "+TTL 发射\n增强协议"])
+        tx, rx = compact_preferences.rows({"native_ttl": True})
+        self.assertEqual((tx.off[1], tx.on[1]), ("原版协议", "增强协议"))
+        self.assertEqual((rx.off[1], rx.on[1]), ("增强", "标准"))
+        for module in (it30pros_gr_code, it30pros_lamps_code):
+            for caption in ("TTL 接收 · 标准", "TTL 接收 · 增强", "TTL 发射 · 原版协议", "TTL 发射 · 增强协议"):
+                self.assertIn(caption.encode() + b"\0", module.ASSET_DATA)
+
+
     def test_short_branches(self):
         # The interrupted menu routes must reach the same destinations in
         # two instructions, without executing a glyph or changing LR.
@@ -448,8 +462,8 @@ class NativeDisplays(unittest.TestCase):
                 b = _Compact(device, 3, manual=True)
                 b.open_menu()
                 for slot, title, default, active, expected in (
-                    (0x130, "TTL 发射", "标准", "线性", bytes([1, 0])),
-                    (0x13C, "TTL 接收", "自动", "仅标准", bytes([1, 1])),
+                    (0x130, "TTL 发射", "原版协议", "增强协议", bytes([1, 0])),
+                    (0x13C, "TTL 接收", "增强", "标准", bytes([1, 1])),
                     (compact_preferences.CENTER_ROW, "单触点", "关", "手动", bytes([1, 1])),
                 ):
                     b.reveal(slot)
@@ -500,7 +514,7 @@ class NativeDisplays(unittest.TestCase):
             spec = load(device).SPEC
             e = spec.ext
             image = _image(device)
-            for lang, auto, standard in ((0, "自动", "标准"), (1, "Auto", "Std")):
+            for lang, auto, standard in ((0, "增强", "标准"), (1, "Auto", "Std")):
                 with self.subTest(device=device, language=lang):
                     b = _Panel(device, image)
                     b.call(b.word(e.reset_main_lit_va), end=end)
@@ -617,7 +631,7 @@ class NativeDisplays(unittest.TestCase):
 
     def test_ad200_receiver_row(self):
         device = "ad200proii_mask"
-        for lang, auto, standard in ((0, "自动", "标准"), (1, "Auto", "Std")):
+        for lang, auto, standard in ((0, "增强", "标准"), (1, "Auto", "Std")):
             b = _Panel(device, _image(device))
             b.call(0xC188, end=0xC248)
             for routine in (0x2DDA8, 0x3373C, 0x3377C):

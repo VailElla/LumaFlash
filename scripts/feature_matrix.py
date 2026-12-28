@@ -55,7 +55,7 @@ def rows():
             if code == "B13" and control:
                 detail = "按卡口、部件、协议和同步分列，机身独立路数待实测"
             if code == "B14" and did in catalog.TX | catalog.STUDIO:
-                detail = "自动接收，TTL 本组 E6 只回显" if caps["fec_echo"] else "无已核实远端回报，仅显示本地设置"
+                detail = "接收选「增强」时，TTL 本组 E6 只回显" if caps["fec_echo"] else "无已核实远端回报，仅显示本地设置"
             if code in ("A05", "A14") and did in catalog.TX:
                 paths = caps["tcm"]
                 entries = []

@@ -384,7 +384,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
     has_nttl = _native_ttl.is_enabled_device(spec.device_id)
     notes_extra = (
         "；完整启用双 MCU 精准线性 TTL 协议引擎（%s，主控 0x081E8000 + 内嵌热靴自动更新），"
-        "设置页底部新增独立第 16 项「%s / %s」实时切换标准原版协议与精准线性协议（掉电记忆 + 异步 0xA0 热推）"
+        "设置页底部新增独立第 16 项「%s / %s」实时切换原版协议与增强协议（掉电记忆 + 异步 0xA0 热推）"
         % (nttl_spec.brand_proto_name, nttl_spec.menu_cn, nttl_spec.menu_en)
     ) if (has_nttl and nttl_spec is not None) else ""
     usage_tip_extra = (
@@ -3200,10 +3200,10 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.ldrb(0, 0, 0)
             a.cmp_imm(0, 1)
             a.beq("dg_ttl_nat")
-            a.movs(0, 1)             # TTL_PROTO=0 (标准原版) -> 返回 1 -> Row 0 勾选
+            a.movs(0, 1)             # TTL_PROTO=0 (原版协议) -> 返回 1 -> Row 0 勾选
             a.bx_lr()
             a.label("dg_ttl_nat")
-            a.movs(0, 0)             # TTL_PROTO=1 (精准线性协议) -> 返回 0 -> Row 1 勾选
+            a.movs(0, 0)             # TTL_PROTO=1 (增强协议) -> 返回 0 -> Row 1 勾选
             a.bx_lr()
         a.label("dg_orig")
         a.push(0x08, lr=True)        # push {r3, lr}
@@ -3268,7 +3268,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.ldr_imm(0, 0, 8)
         a.b_w(spec.model_set_setting)
 
-        # SetView_DistanceView::setupScreen 尾部钩子（KEY_PAGE=1 挂载 KEY ON/OFF+抗重放；KEY_PAGE=2 挂载标准原版/精准线性 TTL 协议）
+        # SetView_DistanceView::setupScreen 尾部钩子（KEY_PAGE=1 挂载 KEY ON/OFF+抗重放；KEY_PAGE=2 挂载原版协议/增强协议 TTL 协议）
         a.label("inj_dist_setup")
         a.emit(ex.dist_setup_orig[:4])  # 重建原 strb.w r3, [r4, #0x7D5/#0x859]
         _emit_addr(1, KEY_DIST_ENC_REQ_RAM)
@@ -3376,7 +3376,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.pop(0x10, pc=True)
 
         if eff_nttl_ui:
-            # KEY_PAGE=2（TTL 协议选择页）：仅挂载 Row 0 标准原版 / Row 1 原版协议（无 Row 2，中英自适应字体）
+            # KEY_PAGE=2（TTL 协议选择页）：仅挂载 Row 0 原版协议 / Row 1 增强协议（无 Row 2，中英自适应字体）
             a.label("dsu_ttl_mode")
             a.push(0xE8)
             a.movs(3, 0)
@@ -5353,10 +5353,10 @@ def _check_tgfx_glyphs(spec: X3ProSpec, patched: bytes,
             font_checks += [
                 (43, nttl_spec.menu_cn, "独立第16项TTL协议中文标题"),
                 (42, nttl_spec.menu_en, "独立第16项TTL协议英文标题"),
-                (43, nttl_spec.stock_cn, "TTL协议标准原版中文"),
-                (43, nttl_spec.native_cn, "TTL 发射精准线性中文"),
-                (27, nttl_spec.stock_en, "TTL协议标准原版英文"),
-                (27, nttl_spec.native_en, "TTL 发射精准线性英文"),
+                (43, nttl_spec.stock_cn, "TTL 发射原版协议中文"),
+                (43, nttl_spec.native_cn, "TTL 发射增强协议中文"),
+                (27, nttl_spec.stock_en, "TTL 发射原版协议英文"),
+                (27, nttl_spec.native_en, "TTL 发射增强协议英文"),
             ]
             added_pix[43] = added_pix.get(43, "") + nttl_spec.extra_cn_chars
         if ex is not None:

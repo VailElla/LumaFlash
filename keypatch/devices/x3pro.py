@@ -3,9 +3,9 @@
 
 基于 `keypatch/families/x3pro_family.py` 与 `keypatch/x3pro_native_ttl.py`：
 - 100% 保留原版「引闪距离 / Trigger Dist」（0-30m / 1-100m 与原版 PA 功率控制）；
-- 设置页新增独立第 15 项「锁频模式 / KEY Mode」（cid=17, y=1422）与独立第 16 项「TTL协议 / TTL Protocol」（cid=18, y=1522, spacer=1614），
+- 设置页新增独立第 15 项「锁频模式 / KEY Mode」（cid=17, y=1422）与独立第 16 项「TTL 发射 / TTL TX」（cid=18, y=1522, spacer=1614），
   KEY 页提供 KEY ON / KEY OFF 与独立「抗重放:关/开 (Anti-Replay: OFF/ON)」开关（持久化存于 0x20000E14..0x20000E17），
-  TTL 页提供「标准原版协议 / 精准线性协议 (Stock TTL / Direct EV TTL)」实时切换（持久化存于 0x20000E11 并异步热推 0xA0）；
+  TTL 页提供「原版协议 / 增强协议 (Stock TTL / Direct EV TTL)」实时切换（持久化存于 0x20000E11 并异步热推 0xA0）；
 - 开启抗重放后发射 12B SPECK-64/128 滚动码 + 32-bit MAC + CC2500 硬件白化 + 密钥频偏 + 严格纯单发；
 - 机内版本号升级为 `v9.1.2`，1/1024..1/8192 与 1.1/1..1.3/1 动态切换 Font[16] 彻底消除越界裁切；
 - 内存严格分区零重叠：keypatch `0x081C0000..0x081C5FFF`、led_prog `0x081D0000..0x081E7FFF`、

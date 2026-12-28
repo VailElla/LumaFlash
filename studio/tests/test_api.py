@@ -546,10 +546,10 @@ class StudioApiTest(unittest.TestCase):
                 self.assertEqual("TTL 发射" in features, model in tx)
                 self.assertEqual("TTL 接收" in features, model in rx)
                 if model in tx:
-                    for label in ("标准原版协议", "精准线性协议", "KEY OFF", "关闭抗重放"):
+                    for label in ("原版协议", "增强协议", "KEY OFF", "关闭抗重放"):
                         self.assertIn(label, features["TTL 发射"])
                 if model in rx:
-                    for label in ("自动", "仅标准"):
+                    for label in ("「增强」接收标准和线性指令", "「标准」只接收标准指令"):
                         self.assertIn(label, features["TTL 接收"])
                 if model in self.X3_PRO:
                     self.assertIn("触摸屏入口", features["TTL 发射"])
@@ -570,7 +570,7 @@ class StudioApiTest(unittest.TestCase):
                             self.assertEqual(desc, features["TTL 发射"])
                         else:
                             self.assertIn("生成固件时", desc)
-                            self.assertIn("标准原版协议", desc)
+                            self.assertIn("原版协议", desc)
                 text = json.dumps(row, ensure_ascii=False)
                 self.assertNotRegex(text, r"TTL协议|TTL Proto|仅 X3 / X3 Pro|独立 TTL 收发选择|Godox原版协议")
 
