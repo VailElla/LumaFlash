@@ -577,20 +577,12 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     if spec.x2t_enabled:
         usage["native_ttl"] = "C.Fn → TTL TX 选择 STD（原版协议）或 LIN（增强协议），SET 确认。接收能力按灯端处理。"
     elif spec.xpro_kind == "xpro2":
-        usage["native_ttl"] = "允许在 C.Fn 的 TTL TX 中选择增强协议。初次开机和复位选择原版协议，切换不改变配对。"
+        usage["native_ttl"] = "按 MENU，在 C.Fn 中转过 KEY → TTL TX，按 SET 编辑。初次和复位为 STD（原版协议），可选 LIN（增强协议）。"
         usage["preset"] = "MENU → PRE SETTING → SAVE 或 LOAD → 1–5。五组和十六组分开使用，载入只改变布光。"
     elif spec.device_id in trigger_native_ttl.SUPPORTED_DEVICE_IDS:
-        _nttl_sp = trigger_native_ttl.TRIGGER_NATIVE_TTL_SPECS[spec.device_id]
-        notes += (
-            " 精准线性 TTL 协议升级（Direct EV TTL，适配 %s 卡口，默认开启）：修复原版固件 TTL 测光缺陷（去机身偏置、防负 FEC 下溢爆闪、"
-            "防 8-bit/16-bit 上溢黑片及高 ISO/FEC 丢失），2.4G 射频链路同步发射精准线性 Direct EV TTL "
-            "(0xE0/0xE5，统一 8 units/EV) 与修复版原版 0xB9，已改机与未改机灯具一机双全无感兼容。"
-            % _nttl_sp.brand_cn
-        )
-        usage["native_ttl"] = (
-            "TTL 模式自动生效（默认开启，无需菜单切换）：先发 0xE0 协议头 + 修复版原版 0xB9 + 统一 0xE5，"
-            "继承 KEY 与 12B SPECK 抗重放通道；勾选关闭 native_ttl 可 100% 回退原版 TTL"
-        )
+        # A codec profile alone proves neither a menu nor its runtime default.
+        notes += " 可在构建时编入本卡口的线性测光协议。"
+        usage["native_ttl"] = "关闭构建项后使用原版协议。"
     if spec.device_id in trigger_usb_hid.SUPPORTED_DEVICE_IDS:
         _usb_sp = trigger_usb_hid.USB_HID_SPECS[spec.device_id]
         notes += (

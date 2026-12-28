@@ -44,8 +44,9 @@ NATIVE_TTL_OPTION = {
     "default": True,
     "label": "增强协议与测光修正",
     "description": (
-        "修正机顶 TTL 测光。主控保留标准 B9，并发送增强协议的 E5 指令。"
-        "此选项在生成固件时生效，关闭后使用原版协议。机内没有切换入口。"
+        "生成时编入机顶测光修正和增强发射。C.Fn → TTL TX 首次和复位为 STD（原版协议），"
+        "手动选择 LIN（增强协议）后附加线性指令。关闭构建项后使用原版协议。"
+        "TTL RX 单独设置接收。"
     ),
     "filename_tag": {False: "stockttl"},
 }

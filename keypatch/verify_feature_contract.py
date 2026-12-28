@@ -30,6 +30,47 @@ class CatalogTest(unittest.TestCase):
     def setUpClass(cls):
         cls.targets = {i: devices.load(i).DEVICE for i in devices.DEVICE_IDS}
 
+    def test_ttl_build_descriptions_match_identified_cfn_panels(self):
+        # Build the expected matrix from the installers, not from the help renderer.
+        from families import xpro_panel
+        from cm0_dfuse_native_ttl import SUPPORTED_MODELS
+        from trigger_native_ttl import SUPPORTED_DEVICE_IDS
+        xpro = set(xpro_panel.MODELS)
+        segment = set(SUPPORTED_MODELS) - xpro
+        self.assertEqual((len(xpro), len(segment)), (6, 11))
+        self.assertEqual(xpro | segment, catalog.XPRO | catalog.COMPACT)
+        for did in xpro | segment | catalog.DOT | set(SUPPORTED_DEVICE_IDS):
+            with self.subTest(did=did):
+                dev = self.targets[did]
+                opt = next(o for o in dev["options"] if o["id"] == "native_ttl")
+                self.assertIs(opt["default"], True)
+                raw = opt["description"] if "description" in opt else opt["desc"]
+                # Raw DEVICE metadata can be consumed without projecting a catalog.
+                for marker in (("tL", "St", "L1", "rL") if did in segment else ("TTL TX", "STD", "LIN")):
+                    self.assertIn(marker, raw)
+                self.assertNotIn("机内没有切换入口", raw)
+                self.assertNotIn("无需机内菜单开关", dev.get("usage", {}).get("tip", ""))
+                for compiled in (True, False):
+                    caps = config.project(dev, {"native_ttl": compiled})["capabilities"]
+                    self.assertIs(caps["ttl_menu"]["tx"]["enabled"], compiled)
+                    if did in segment:
+                        self.assertIs(caps["ttl_menu"]["rx"]["enabled"], compiled)
+                    elif did in xpro:
+                        self.assertNotIn("rx", caps["ttl_menu"])
+                help_tx, _ = catalog.ttl_help(did, {o["id"] for o in dev["options"]})
+                self.assertIn("首次与复位", help_tx)
+                if did in catalog.XPRO_II:
+                    for route in (raw, help_tx, dev["usage"]["native_ttl"],
+                                  caps["radio"]["preference_path"]):
+                        self.assertIn("按 MENU，在 C.Fn 中转过 KEY → TTL TX", route)
+                else:
+                    self.assertIn("C.Fn", help_tx)
+                    self.assertNotIn("按 MENU，在 C.Fn 中转过 KEY", help_tx)
+        for did in ("v1midn", "v1mids", "v1midf"):
+            tip = config.project(self.targets[did])["usage"]["tip"]
+            self.assertIn("选择增强协议后", tip)
+            self.assertNotIn("无需机内菜单开关", tip)
+
     def test_registry(self):
         self.assertEqual(set(self.targets), catalog.ALL)
         self.assertEqual(len(self.targets), 127)
