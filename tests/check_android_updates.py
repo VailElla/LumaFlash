@@ -301,6 +301,19 @@ def stage_public_data(adb, tap, installed):
         tap({PACKAGE}, {ready}, read_only=True)
 
 
+def activity_states(dump):
+    """Pair each API 34 history record with its own lifecycle state."""
+    records = re.split(r"(?m)^\s*\* Hist\s+#\d+: ", dump)[1:]
+    states = []
+    for record in records:
+        owner = re.match(r"ActivityRecord\{\S+ u\d+ (\S+/\S+) ", record)
+        state = re.findall(r"(?m)^\s*state=([A-Z_]+)\b", record)
+        if not owner or len(state) != 1:
+            return []  # An incomplete dump cannot establish that Home is ready.
+        states.append((owner[1], state[0]))
+    return states
+
+
 def launch(adb, *, fresh=False):
     # Clearing a foreground activity while its dialog is exiting can strand
     # the next launch on the Android 14 splash screen. Hand focus to Home first.
@@ -308,18 +321,25 @@ def launch(adb, *, fresh=False):
     adb("shell", "wm", "dismiss-keyguard")
     home = adb("shell", "cmd", "package", "resolve-activity", "--brief",
                "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
-    launcher, sep, _ = home.strip().rpartition("\n")[-1].partition("/")
+    component = home.strip().split("\n")[-1]
+    launcher, sep, _ = component.partition("/")
     if not sep or not launcher or launcher == PACKAGE:
         raise RuntimeError(f"Unable to resolve Home: {home}")
     adb("shell", "input", "keyevent", "HOME")
     for _ in range(40):
-        windows = adb("shell", "dumpsys", "window")
-        focus = next((line for line in windows.splitlines() if "mCurrentFocus=" in line), "")
-        if f" {launcher}/" in focus:
+        # Focus moves to Home before the old activity has finished stopping.
+        # Wait for the transition to finish before clearing the previous task.
+        dump = adb("shell", "dumpsys", "activity", "activities")
+        focus = next((line for line in dump.splitlines() if "mCurrentFocus=" in line), "")
+        states = activity_states(dump)
+        resumed = [owner for owner, state in states if state == "RESUMED"]
+        if (f" {launcher}/" in focus and resumed == [component]
+                and all(state in {"STOPPED", "DESTROYED"} for owner, state in states
+                        if owner.startswith(PACKAGE + "/"))):
             break
         time.sleep(.25)
     else:
-        raise TimeoutError(f"Home did not take focus: {focus}")
+        raise TimeoutError(f"Home did not settle: {focus}, states={states}")
     if fresh:
         if adb("shell", "pm", "clear", PACKAGE) != "Success":
             raise RuntimeError("Could not clear the disposable emulator's app data")

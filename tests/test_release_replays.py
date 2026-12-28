@@ -8,32 +8,68 @@ with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")
     from check_android_updates import PACKAGE, active_network, launch
 
 
+HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
+MAIN = PACKAGE + "/.MainActivity"
+
+
+def activities(*records, focus="com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher"):
+    # Reduced from API 34 dumpsys activity activities. Summary lines also
+    # mention ActivityRecord but only Hist entries own lifecycle states.
+    lines = [f"  topResumedActivity=ActivityRecord{{abc u0 {HOME} t7}}"]
+    for i, (owner, state) in enumerate(records):
+        lines.append(f"    * Hist  #{i}: ActivityRecord{{abc{i} u0 {owner} t7}}")
+        if state:
+            lines.append(f"      state={state} delayedResume=false finishing=false")
+    lines.append(f"  mCurrentFocus=Window{{123 u0 {focus}}}")
+    return "\n".join(lines)
+
+
 class PublishedReplays(TestCase):
     @patch("check_android_updates.time.sleep")
     def test_only_clear_after_home_takes_focus_and_only_on_fresh_installs(self, delay):
-        home = "mCurrentFocus=Window{123 u0 com.android.launcher3/.Launcher}"
+        home = (HOME, "RESUMED")
+        dumps = [
+            activities(home, focus=MAIN),
+            activities(home, (MAIN, "PAUSED")),
+            activities(home, (MAIN, "STOPPING")),
+            activities(home, (MAIN, "STOPPED"), ("other/.Activity", "INITIALIZING")),
+        ]
         for fresh in (True, False):
             with self.subTest(fresh=fresh):
                 delay.reset_mock()
-                adb = Mock(side_effect=["", "", "priority=0\ncom.android.launcher3/.Launcher", "",
-                                        f"mCurrentFocus=Window{{123 u0 {PACKAGE}/.MainActivity}}\n"
-                                        "mFocusedApp=com.android.launcher3/.Launcher",
-                                        home, "Success", "Starting"])
+                adb = Mock(side_effect=["", "", "priority=0\n" + HOME, "", *dumps, "Success", "Starting"])
                 launch(adb, fresh=fresh)
-                delay.assert_called_once()
+                self.assertEqual(delay.call_count, 3)
                 stop = call("shell", "pm", "clear", PACKAGE) if fresh else call("shell", "am", "force-stop", PACKAGE)
                 self.assertEqual(adb.call_args_list[3:], [
                     call("shell", "input", "keyevent", "HOME"),
-                    call("shell", "dumpsys", "window"), call("shell", "dumpsys", "window"),
-                    stop, call("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")])
+                    *[call("shell", "dumpsys", "activity", "activities")] * 4,
+                    stop, call("shell", "am", "start", "-n", MAIN)])
+
+    @patch("check_android_updates.time.sleep")
+    def test_home_alone_is_ready_before_first_launch(self, delay):
+        adb = Mock(side_effect=["", "", HOME, "", activities((HOME, "RESUMED")), "Success", "Starting"])
+        launch(adb, fresh=True)
+        delay.assert_not_called()
 
     @patch("check_android_updates.time.sleep")
     def test_stuck_transition_never_clears_or_restarts(self, delay):
-        adb = Mock(return_value="com.android.launcher3/.Launcher")
-        with self.assertRaisesRegex(TimeoutError, "Home did not take focus"):
-            launch(adb, fresh=True)
-        self.assertNotIn(call("shell", "pm", "clear", PACKAGE), adb.call_args_list)
-        self.assertNotIn(call("shell", "am", "start", "-n", PACKAGE + "/.MainActivity"), adb.call_args_list)
+        home = (HOME, "RESUMED")
+        for records in [
+            [(HOME, "STOPPED")],
+            [(HOME, "STOPPED"), (MAIN, "RESUMED")],
+            [("com.android.launcher3/.Other", "RESUMED")],
+            [home, ("other/.Activity", "RESUMED")],
+            [home, home],
+            [home, (MAIN, "PAUSED")],
+            [home, (MAIN, "STOPPED"), (PACKAGE + "/.Other", "STOPPING")],
+            [home, (MAIN, None)],
+        ]:
+            with self.subTest(records=records):
+                adb = Mock(side_effect=["", "", HOME, ""] + [activities(*records)] * 40)
+                with self.assertRaisesRegex(TimeoutError, "Home did not settle"):
+                    launch(adb, fresh=True)
+                self.assertEqual(adb.call_args_list[4:], [call("shell", "dumpsys", "activity", "activities")] * 40)
 
     def test_only_real_default_network_can_be_validated(self):
         listener = " NetworkRequest [ LISTEN id=13, [ Capabilities: INTERNET&VALIDATED ] ]"
