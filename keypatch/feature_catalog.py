@@ -515,12 +515,14 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
             (r"(?:Master|主控)\s+TX\b", "主控发射"),
             (r"(?:Slave|从机|从属)\s+RX\b", "从机接收"),
             (r"接收\s+RX\b", "接收"),
+            # Expand pairs before matching a prefixed single direction.
+            (r"\bTX\s*/\s*RX\b", "收发"),
+            (r"\bRX\s*/\s*TX\b", "接收 / 发射"),
             (r"2\.4G\s+TX\b", "2.4G 发射"),
             (r"2\.4G\s+RX\b", "2.4G 接收"),
             (r"\bTX\s+与\s+RX\b", "发射与接收"),
             (r"\bRX(?=\s+解锁)", "接收端"),
-            (r"\bTX\s*/\s*RX\b", "收发"),
-            (r"\bRX\s*/\s*TX\b", "接收 / 发射"),
+            (r"(?:4\s+机位\s+)?\bTX_ID\s+0\.\.3(?!\d)", "机位编号 0–3"),
         ):
             value = re.sub(role, localized, value)
         return value.replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收")

@@ -627,6 +627,9 @@ class StudioApiTest(unittest.TestCase):
 
     def test_studio_radio_options_use_chinese_labels(self):
         for model, row in self.devices.items():
+            for o in row["options"]:
+                with self.subTest(model=model, option=o["id"]):
+                    self.assertNotRegex(o.get("label") or "", r"(?<![A-Za-z_])(?:RX|TX|TX_ID)(?![A-Za-z_])")
             option = next((o for o in row["options"] if o["id"] == "tx_id"), None)
             if option is None:
                 continue
@@ -640,6 +643,12 @@ class StudioApiTest(unittest.TestCase):
                         self.assertIn(choice, ("0", "1", "2", "3"))
                 summaries = [feature["name"] for feature in row["feature_summary"]["added_features"]]
                 self.assertIn("机位编号", summaries)
+        for model in ("x1rc", "x1rn", "x1rs", "xr", "xrs", "v860iin_g3"):
+            with self.subTest(model=model):
+                tip = self.devices[model]["usage"]["tip"]
+                self.assertIn("机位编号 0–3", tip)
+                self.assertNotIn("TX_ID", tip)
+        self.assertIn("MASTER->TX / SLAVE->RX", self.devices["tt685c"]["usage"]["tip"])
         row = self.devices["v1c"]
         power = next(o for o in row["options"] if "1/1024" in o["label"])
         self.assertIn("主控发射", power["label"])
