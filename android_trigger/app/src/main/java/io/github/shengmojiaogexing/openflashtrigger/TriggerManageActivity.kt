@@ -184,9 +184,9 @@ class TriggerManageActivity : AppCompatActivity() {
                 TriggerHub.switchTo(X3ProBleTransport(applicationContext, code))
             }
         }
-        val bTest = CyberUi.chip(this, "TEST", R.drawable.ic_cyber_bolt, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.TEXT, true) {
+        val bTest = CyberUi.chip(this, "试闪", R.drawable.ic_cyber_bolt, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.TEXT, true) {
             val ok = TriggerHub.fire(1)
-            tvDiagLine.text = if (ok) "FIRE TX OK" else "NOT CONNECTED"
+            tvDiagLine.text = if (ok) "引闪指令已提交" else "引闪指令未发送"
         }.apply { gravity = Gravity.CENTER }
         val bScan = CyberUi.chip(this, "USB", R.drawable.ic_cyber_usb, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.CYAN, true) {
             tvDiagLine.text = X3UsbTransport(applicationContext).inspectUsbBus()
