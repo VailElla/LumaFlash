@@ -207,7 +207,7 @@ XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 # retained, independently from codec availability and measured exposure.
 PREFERENCE_ADAPTERS = (
     (X3, "x3", f"设置 / {TX_LABEL}"),
-    (X3_PRO, "x3pro", f"触屏设置 / {TX_LABEL}"),
+    (X3_PRO, "x3pro", "STEP 页 / TTL"),
     (XPRO | X2T, "trigger", "C.Fn / TTL TX"),
     (XPRO_II, "trigger", XPRO2_TTL_PATH),
     (X1T, "x1t", "C.Fn / TTL TX"),
@@ -242,8 +242,8 @@ RESOURCE_USE = (
 # A second builder uses the radio ID as its switch. Other options and the
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
-ID99_TTL = ("id99_ttl", "native_ttl", "touch_ui")
-MODE_DEPENDENT = ("anti_replay", "tx_id")
+ID99_TTL = ("id99_ttl", "native_ttl")
+MODE_DEPENDENT = ("anti_replay", "tx_id", "touch_ui")
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
@@ -350,7 +350,7 @@ KEY_ROUTES = {
 }
 MODE_LINK_ROUTES = {
     **dict.fromkeys(X3, "KEY 页底部 Mode Link"),
-    **dict.fromkeys(X3_PRO, "STEP 页中间 LINK"),
+    **dict.fromkeys(X3_PRO, "STEP 页 / LINK"),
     **dict.fromkeys(X2T | XPRO_II, "C.Fn / MODE LINK"),
     **dict.fromkeys(XPRO | DOT | AVR | {"v860iin_g3"}, "C.Fn / LINK"),
     **dict.fromkeys(COMPACT | {"x1tf", "x1to"}, "C.Fn / Ln"),
@@ -377,6 +377,8 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     usage = info.get("usage") or {}
     adapter, path = PREFERENCE.get(did, (None, None))
     legacy = id_switch(did, opt)
+    if did in X3_PRO and not legacy and opt.get("touch_ui", True):
+        path = f"设置 / {TX_LABEL}"
     key = controls["A12"]["state"] in ("built_in", "enabled")
     selectable = controls.get("A13", {}).get("state") == "enabled"
     modes = ["ordinary", "paired"] if key else ["ordinary"]
@@ -432,11 +434,10 @@ def _codec_dependencies(did: str, role: str) -> tuple[str, ...]:
 
 
 def ttl_controls(did: str) -> dict[str, tuple[str, ...]]:
-    """Panel dependencies differ from codec dependencies on touch models."""
+    """Layout choices do not remove native TTL access when its codec is present."""
     controls = {}
     if did in TX:
-        page = ("touch_ui",) if did in X3_PRO else ()
-        controls["tx"] = page + _codec_dependencies(did, "tx")
+        controls["tx"] = _codec_dependencies(did, "tx")
     if did in RX - RELAY:
         controls["rx"] = _codec_dependencies(did, "rx")
     return controls
@@ -463,10 +464,11 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
         elif did in X1T | AVR | {"v860iin_g3"}:
             tx = "机内可直接选择发射协议。"
         else:
-            touch = "和触摸屏入口" if did in X3_PRO else ""
-            tx = f"生成时开启「TTL 发射」{touch}后，可在设置中切换发射协议。"
+            tx = "生成时开启「TTL 发射」后，可在设置中切换发射协议。"
+            if did in X3_PRO:
+                tx = "生成时开启「TTL 发射」后，可在机内切换。开启增强触摸屏入口时从设置进入；简洁界面从 STEP 页点按 TTL。"
             if did == "x3pros":
-                tx += "ID=99 兼容构建默认使用原版协议；额外开启「ID=99 线性 TTL」后，入口位于 STEP 页中间。"
+                tx += "ID=99 兼容构建也默认编入切换功能，初次使用原版协议。"
         tx += "首次与复位为「原版协议」。" + MIXED
     if "rx" in controls:
         if did in IT30:

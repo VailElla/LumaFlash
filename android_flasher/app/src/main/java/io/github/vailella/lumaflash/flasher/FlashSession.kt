@@ -159,7 +159,7 @@ internal class FlashSession(
     private fun modelComparison(dev: GodoxUsbDeviceInfo, fw: FirmwareProbe.FirmwareInfo) = buildString {
         val reported = dev.g3DeviceId.takeIf { dev.g3V2 && it.safeDisplayText() }
         val embedded = fw.g3ContainerName.takeIf { fw.g3IsV2Container && it.safeDisplayText() }
-        val selected = fw.target?.choiceLabel() ?: when {
+        val selected = fw.target?.displayChoiceLabel() ?: when {
             embedded != null -> embedded + "（文件内标注）"
             fw.modelHint.safeDisplayText() -> fw.modelHint + "（根据文件名推测）"
             else -> "无法识别，请核对文件来源"
@@ -176,8 +176,8 @@ internal class FlashSession(
         val check = safety(false, permitted)
         if (!check.allowed || active != null || scan != null) return null
         val warning = when {
-            check.conflict -> "设备报告的型号和所选固件无法匹配。选错可能导致设备无法启动。不确定时请取消，重新选择固件。"
-            check.manual -> "请再次核对机身型号、卡口和版本标记。选错可能导致设备无法启动。"
+            check.conflict -> "设备报告的型号和所选固件无法匹配。请先核对型号、卡口和硬件版本；如需更换固件，可返回选择。" + VERSION_EVIDENCE
+            check.manual -> "请再次核对本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
             else -> "写入会更换设备中的固件。"
         }
         return WriteReview(
@@ -193,7 +193,7 @@ internal class FlashSession(
         if (importing) return Safety("正在读取固件，请等待校验完成。")
         val fw = firmware ?: return Safety(recovery?.let {
             "上次写入未确认完成。请重新导入相同固件（文件指纹以 ${it.sha256.take(16)} 开头），重连后从头刷写。"
-        } ?: "请先选择设备和固件。也可以切换到「模拟引闪」练习灯光控制。")
+        } ?: "请先选择设备和固件。可用「模拟引闪」测试分组和灯具设置。")
         if (!fw.valid) return Safety("固件校验未通过：${fw.errors.joinToString("；")}")
         if (fw.target != null && (!fw.checksumVerified || fw.target.generation != fw.protocol)) {
             return Safety("清单校验失败或固件协议不符，请重新导入。")
@@ -215,7 +215,7 @@ internal class FlashSession(
                     if (!FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
                         return Safety(
                             "型号无法自动匹配\n" + modelComparison(dev, fw) +
-                                "\n请核对机身、卡口和版本标记。不确定时请重新选择固件。",
+                                "\n请核对型号、卡口和硬件版本。" + VERSION_EVIDENCE,
                             allowed = confirmed, manual = true, conflict = true
                         )
                     }
@@ -235,7 +235,7 @@ internal class FlashSession(
             fw.target?.catalogMatched == false -> "历史清单未核实该目标的版本，请核对机身型号、版本和文件来源后确认。"
             confirmed -> "已手动选定版本。写入时请保持供电，不要拔线。"
             dev.g3V2 && fw.fromZip -> "文件没有内嵌型号，请核对机身型号、卡口及硬件版本。"
-            else -> "设备无法上报准确型号，请核对「${fw.filename}」与机身型号、卡口及硬件版本。"
+            else -> "设备未报告完整型号，请核对「${fw.filename}」与本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
         }
         return Safety(prompt, allowed = confirmed, manual = true)
     }

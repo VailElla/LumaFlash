@@ -1358,9 +1358,20 @@ function inspector(card) {
       const ev = inputField(exposure,"TTL 补偿","number",row.ttl_comp,{min:-3,max:3,step:0.1});
       ev.onchange = () => action("set_group_ev",{group:g,value:Number(ev.value)});
     }
-    if (can("set_zoom")) {
-      const mm = inputField(exposure, "变焦 · mm", "number", row.zoom || 50, {min:0,max:200});
-      mm.onchange = () => action("set_zoom", {group:g,zoom_mm:Number(mm.value)});
+    const zoomControl = d.zoomControls;
+    if (zoomControl?.groups.includes(g)) {
+      const single = zoomControl.mode === "single";
+      const auto = !single && zoomControl.lens ? "自动 · 跟随 " + zoomControl.lens + " mm" : "自动";
+      const stops = zoomControl.stops.map(mm => [mm, mm ? mm + " mm" : auto]);
+      if (single) stops.unshift(["","选择档位"]);
+      const zoom = field(exposure, "变焦 · mm", stops, single ? "" : zoomControl.values[g],
+        mm => action("set_zoom", {group:g,zoom_mm:Number(mm)}));
+      if (single) {
+        zoom.options[0].disabled = true;
+        zoom.parentElement.append(element("small", "单次发送，当前焦距以灯端为准。"));
+      } else if (zoomControl.mode === "temporary") {
+        zoom.parentElement.append(element("small", "临时设定，用于后续拍摄。"));
+      }
     }
     if (row.mode === "M" && can("set_group_power")) shortcuts(shooting, [
       [g + " 组 −0.1", () => action("set_group_power",{group:g,delta:-1})],
@@ -1506,7 +1517,7 @@ function inspector(card) {
       const refresh = () => { legacyTtl.disabled = mode.value !== "id99"; };
       mode.onchange = refresh;
       refresh();
-      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。开启 ID=99 线性 TTL 后，可在 STEP 页切换原版与增强协议。"));
+      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"));
     }
     const rebuild = reset => {
       if (card.busy || card.turns?.pending || rig.pending) return;

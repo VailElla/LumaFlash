@@ -107,26 +107,28 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       text.includes("KEY Mode") && !text.includes("无线 ID 99 启用配对"));
     await click("#dismiss");
     if (mode === "id99") {
-      check("ID=99 默认保留原版 TTL", await evalJs(`(() => {
+      check("ID=99 默认提供 STEP 入口", await evalJs(`(() => {
         const opt = document.querySelector('[data-option="id99_ttl"]');
         const cfg = Bench.workshop.effective(Bench.row("x3pros"));
-        return opt && !opt.checked && cfg.capabilities.ttl_menu.tx.enabled === false;
+        return opt && opt.checked && cfg.capabilities.ttl_menu.tx.enabled === true;
       })()`));
-      await click('[data-option="id99_ttl"]');
-      await waitFor("显式选择后开放 ID=99 TTL 入口", `!Bench.state.busy &&
-        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true`);
       await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
       await waitFor("ID=99 TTL 说明提供 STEP 入口", `Bench.$("sheet").open &&
-        Bench.$("sheetBody").textContent.includes("在 STEP 页中间点按 TTL")`);
+        Bench.$("sheetBody").textContent.includes("在 STEP 页点按 TTL")`);
       await click("#dismiss");
       await click('[data-option="id99_ttl"]');
       await waitFor("关闭后恢复 ID=99 原版 TTL", `!Bench.state.busy &&
         Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === false`);
+      await click('[data-option="id99_ttl"]');
+      await waitFor("恢复后重新开放 ID=99 TTL 入口", `!Bench.state.busy &&
+        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true`);
     }
   }
   await click('[data-option=touch_ui]');
-  await waitFor("关闭触屏入口后说明依赖条件",`!Bench.state.busy && Bench.workshop.settings('x3pros').touch_ui === false &&
-    Bench.$("effect").textContent.includes('需开启')`);
+  await waitFor("关闭增强触屏入口后 STEP 的 TTL 仍可用",`!Bench.state.busy &&
+    Bench.workshop.settings('x3pros').touch_ui === false &&
+    Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true &&
+    Bench.workshop.effective(Bench.row("x3pros")).capabilities.radio.preference_path === "STEP 页 / TTL"`);
   await change("[data-batch=touch_ui]","on");
   await click("#applyBatch");
   await waitFor("批量更改需先预览","Bench.$('sheet').open");

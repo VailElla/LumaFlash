@@ -13,7 +13,6 @@ import java.time.LocalDate
 import java.util.Base64
 
 internal const val INDEX = "https://api.github.com/repos/VailElla/LumaFlash/releases?per_page=30"
-private const val DOWNLOAD = "https://github.com/VailElla/LumaFlash/releases/download/apps-"
 private const val MANIFEST = "LumaFlash-updates.json"
 private const val APK_LIMIT = 64 * 1024 * 1024
 internal class AppQuota(val retryAt: Long) : Exception()
@@ -134,26 +133,11 @@ internal class AppUpdates(
     private val signer: PublicKey,
     private val fetch: (URI, (InputStream) -> Unit) -> Unit = ::fetchApp
 ) {
-    fun latest(index: JSONArray): String? {
-        var best = appVersionKey(current)
-        var result: String? = null
-        for (i in 0 until index.length()) {
-            val row = index.optJSONObject(i) ?: continue
-            if (row.opt("draft") != false || row.opt("prerelease") != false) continue
-            val tag = row.optString("tag_name")
-            if (!tag.startsWith("apps-")) continue
-            val version = tag.removePrefix("apps-")
-            val key = runCatching { appVersionKey(version) }.getOrNull() ?: continue
-            if (key <= best) continue
-            val assets = row.optJSONArray("assets") ?: continue
-            val names = (0 until assets.length()).map { assets.optJSONObject(it)?.optString("name") }
-            if (MANIFEST in names && "LumaFlash-$version-Android.apk" in names) {
-                result = version
-                best = key
-            }
-        }
-        return result
+    private fun candidate(index: JSONArray) = latestRelease(index, current, "apps-") {
+        MANIFEST in it.names && "LumaFlash-${it.version}-Android.apk" in it.names
     }
+
+    fun latest(index: JSONArray): String? = candidate(index)?.version
 
     fun verify(envelope: JSONObject, version: String): AppUpdate {
         require(appVersionKey(version) > appVersionKey(current))
@@ -177,15 +161,15 @@ internal class AppUpdates(
     fun file(update: AppUpdate) = File(cache, update.digest + ".apk")
 
     fun prepare(startup: StartupIndex = StartupIndex()): AppUpdate? {
-        val version = latest(JSONArray(startup.read { read(INDEX, 2 * 1024 * 1024) })) ?: return null
-        val base = "$DOWNLOAD$version/"
-        val update = verify(JSONObject(read(base + MANIFEST, 16 * 1024)), version)
+        val entry = candidate(JSONArray(startup.read { read(INDEX, 2 * 1024 * 1024) })) ?: return null
+        val version = entry.version
+        val update = verify(JSONObject(read(entry.asset(MANIFEST), 16 * 1024)), version)
         check(cache.isDirectory || cache.mkdirs())
         val target = file(update)
         if (runCatching { update.checkFile(target) }.isSuccess) return update
         val temp = File.createTempFile("update", ".part", cache)
         try {
-            fetch(URI(base + "LumaFlash-$version-Android.apk")) { input ->
+            fetch(URI(entry.asset("LumaFlash-$version-Android.apk"))) { input ->
                 temp.outputStream().use { input.copyBoundedTo(it, update.size) }
             }
             update.checkFile(temp)

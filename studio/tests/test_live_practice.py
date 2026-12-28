@@ -341,6 +341,46 @@ class Boundary(unittest.TestCase):
                         reply = command("action", action="multi_fire")["result"]
                         self.assertEqual(tuple(reply["remote_pulses_us"]), expected)
 
+    def test_practice_zoom_tracks_model_group_and_storage(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, groups, absent, mode in (
+                ("v480s", "ABCD", "E", "stored"),
+                ("tt350s", "ABC", "D", "single"),
+                ("it32_wz", "ABC", "D", "temporary"),
+            ):
+                with self.subTest(model=model):
+                    row = desk.exchange(dict(op="attach", node="tx0", config=config(model)))["node"]
+                    self.assertEqual(row["zoomControls"], dict(groups=list(groups), stops=catalog.ZOOM_STOPS,
+                                                              mode=mode, lens=0,
+                                                              values={} if mode == "single" else dict.fromkeys(groups, 0)))
+
+                    def zoom(group, mm):
+                        return desk.exchange(dict(op="action", action="set_zoom", node="tx0",
+                                                  generation=row["generation"], params={"group": group, "zoom_mm": mm}))
+
+                    with self.assertRaisesRegex(SimError, "组"):
+                        zoom(absent, 105)
+                    result = zoom("A", 105)
+                    self.assertEqual(result["result"]["zoom_mm"], 105)
+                    self.assertEqual(result["node"]["groups"]["A"]["zoom"], 105 if mode == "stored" else 0)
+                    self.assertEqual(result["node"]["zoomControls"]["values"].get("A"), None if mode == "single" else 105)
+                    if mode == "temporary":
+                        command = dict(node="tx0", generation=row["generation"])
+                        desk.exchange(dict(**command, op="configure", params={"zoom_mm": 35}))
+                        reply = desk.exchange(dict(**command, op="action", action="shutter_fire"))
+                        self.assertIn("A90AB269", [f["payload_hex"] for f in reply["frames"]])
+                        self.assertEqual(reply["node"]["zoomControls"]["lens"], 35)
+                    reset = zoom("A", 0)["node"]
+                    self.assertEqual(reset["groups"]["A"]["zoom"], 0)
+                    self.assertEqual(reset["zoomControls"]["values"].get("A"), None if mode == "single" else 0)
+            row = desk.exchange(dict(op="attach", node="rx1", config=config("v480s")))["node"]
+            self.assertNotIn("zoomControls", row)
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)
@@ -560,7 +600,7 @@ class LiveImages(unittest.TestCase):
         self.assertEqual(self.desk.serial["tx0"], before["generation"])
         self.assertEqual(self.run_op("tx0", "frame")["node"]["digest"], before["digest"])
 
-        legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99"})
+        legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": False})
         self.assertEqual(legacy["displayExecution"], "firmware")
         self.assertEqual(legacy["radioPolicy"]["pairing"], "id99")
         self.assertFalse(legacy["radioPolicy"]["ar_selectable"])
@@ -570,7 +610,7 @@ class LiveImages(unittest.TestCase):
         image = self.desk.sim.images["tx0"].image
         self.assertFalse(x3pro_panel.has_legacy_ttl(load("x3pros").SPEC, image))
 
-        linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": True})
+        linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "touch_ui": False})
         self.assertEqual(linear["displayExecution"], "firmware")
         self.assertTrue(linear["dual_send"])
         self.assertEqual(linear["radioPolicy"]["pairing"], "id99")
@@ -595,6 +635,35 @@ class LiveImages(unittest.TestCase):
         after = self.attach("tx0", "x3pros", paired=True, options={"mode": "keybtn"})
         self.assertEqual(after["digest"], before["digest"])
         self.assertFalse(after["dual_send"])
+
+    def test_x3pro_native_step_changes_the_studio_output_without_enhanced_ui(self):
+        builds = [(did, {"touch_ui": False}, 295) for did in sorted(catalog.X3_PRO)]
+        builds.append(("x3pros", {"mode": "id99", "touch_ui": False}, 240))
+        for did, opts, x in builds:
+            with self.subTest(model=did, options=opts):
+                row = self.attach("tx0", did, options=opts)
+                self.assertEqual(row["displayExecution"], "firmware")
+                self.assertEqual(row["ttl_protocol"], "standard")
+                self.assertTrue(row["capabilities"]["ttl_menu"]["tx"]["enabled"])
+                self.touch("settings")
+                self.touch("swipe", 100, 520, 100, 171)
+                actual = self.touch("tap", 150, 351)  # stock power display settings / STEP
+                self.assertEqual(actual["page"], 8)
+                enabled = self.touch("tap", x, 560)
+                self.assertEqual(enabled["ttl_protocol"], "linear")
+                self.assertNotEqual(enabled["pixelHash"], actual["pixelHash"])
+                self.run_op("tx0", "configure", params={"groups_state": {"A": {"mode": "TTL"}}})
+                def has_linear_shot():
+                    shot = self.run_op("tx0", "action", action="shutter_fire", params={"meter_ev": {"A": -4}})
+                    self.assertTrue(shot["frames"])
+                    return any(f["payload_hex"].replace(" ", "")[4:6] == "E5" for f in shot["frames"])
+                self.assertTrue(has_linear_shot())
+                off = self.touch("tap", x, 560)
+                self.assertEqual(off["ttl_protocol"], "standard")
+                self.assertFalse(has_linear_shot())
+                readback = self.run_op("tx0", "configure", params={"ttl_protocol": "linear"})["node"]
+                self.assertEqual(readback["page"], 8)
+                self.assertNotEqual(readback["pixelHash"], off["pixelHash"])
 
     def test_practice_rejects_x3pro_s_modes_outside_applicable_builds(self):
         for did, kwargs, reason in (
