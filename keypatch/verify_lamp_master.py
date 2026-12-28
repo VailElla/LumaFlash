@@ -21,12 +21,14 @@ from verify_low_hss import FLASH, RAM, read, run
 from verify_module_control import Module, PORTS
 
 # Timer, then (entry, FIFO read, strobe) for each native dispatcher.
+# None uses the MCU's native FIFO routine from the device profile. The
+# generated receive wrapper can move when the menu glyphs change size.
 RADIOS = {
     "ad100proii": (0x0DD, (0x14EA0, 0x15452, 0x15520), (0x15694, 0x1FCC4, 0x1FE5C)),
-    "ad300proii": (0x00F, (0x17910, 0x180B2, 0x18188), (0x182F4, 0x0EE8E, 0x2917C)),
-    "ad400proii": (0x0BD, (0x18D98, 0x1930A, 0x193E0), (0x19770, 0x5BE28, 0x29970)),
-    "ad600proii": (0x00C, (0x18840, 0x18DB2, 0x18E88), (0x19218, 0x636C8, 0x29150)),
-    "ad600bmii":  (0x19E, (0x16D50, 0x172C2, 0x17398), (0x17728, 0x5C80C, 0x26BB4)),
+    "ad300proii": (0x00F, (0x17910, 0x180B2, 0x18188), (0x182F4, None, 0x2917C)),
+    "ad400proii": (0x0BD, (0x18D98, 0x1930A, 0x193E0), (0x19770, None, 0x29970)),
+    "ad600proii": (0x00C, (0x18840, 0x18DB2, 0x18E88), (0x19218, None, 0x29150)),
+    "ad600bmii":  (0x19E, (0x16D50, 0x172C2, 0x17398), (0x17728, None, 0x26BB4)),
 }
 ON, OFF = b"\xd5\x89", b"\xd5\x88"
 SET, DARK = b"\xa9\x0a\xd3\x01", b"\xa9\x0a\xd3\x00"
@@ -51,8 +53,9 @@ class LampRadio:
             cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
 
         for index, (_, fifo, strobe) in enumerate(radios):
-            self.inputs[FLASH + fifo] = 5 - index
-            for pc in (FLASH + fifo, FLASH + strobe):
+            read_fifo = FLASH + fifo if fifo is not None else load(did).SPEC.ext.rf2_read_rx_va
+            self.inputs[read_fifo] = 5 - index
+            for pc in (read_fifo, FLASH + strobe):
                 u.hook_add(UC_HOOK_CODE, radio, begin=pc, end=pc)
         if did == "ad100proii":
             cfg = RAM + 0x9AC

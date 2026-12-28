@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, manual_cm4, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, it_display, manual_cm4, proii_fonts, proii_rx, shoot_touch  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -1965,7 +1965,7 @@ def _detect_lv_obj_is_valid_va(pay: bytes | None) -> int:
 
 
 def _detect_it30_drawer_hook(pay: bytes | None, ext: ITExtSpec) -> dict[str, int] | None:
-    """自动定位 iT30Pro 下拉抽屉创建尾部与 LVGL lv_obj_move_to_index，用于将顶栏胶囊置顶于抽屉之上。"""
+    """定位 iT30Pro 抽屉创建尾部和 lv_obj_move_to_index。此操作只改变同一层的顺序。"""
     if pay is None:
         return None
     sig_drw = bytes.fromhex("606802b00023bde8f0471a46")
@@ -6561,7 +6561,9 @@ def _plan_it_ext(
             a.movs(3, 0)
         else:
             a.movs(3, 4)
-        a.movs(2, 24)
+        # Only the standard iT32 baseline adds Step at x=132..180 on
+        # local/RX screens. Leave room for CH32 Multi on the left.
+        a.movs(2, 45 if spec.device_id == "it32" else 24)
         a.rsb_i(2, 2, 0)
         a.movs(1, 2)
         a.mov_r(0, 5)
@@ -6600,7 +6602,7 @@ def _plan_it_ext(
                 a.movs(3, 0)
             else:
                 a.movs(3, 4)
-            a.movs(2, 26)
+            a.movs(2, 56 if spec.device_id == "it32" else 26)
             a.movs(1, 2)
             a.mov_r(0, 5)
             a.bl(ext.lv_obj_align_va)
@@ -6671,7 +6673,7 @@ def _plan_it_ext(
         tx_slot0 = 0 if tx_is_c else 1
         tx_n_banks = 4 if tx_is_c else 6
 
-        # (b) refresh_tx16_labels: 刷新顶栏分组页胶囊 + 刷新无线卡片左侧组标文字 (24px 全十六进制字库 + 重新居中对齐防偏歪)
+        # (b) refresh_tx16_labels: 刷新顶栏分组页胶囊和无线卡片左侧组标。
         a.label("refresh_tx16_labels")
         a.push([4, 5, 6, 7], lr=True)        # 20 B
         a.sub_sp(12)                         # +12 B = 32 B (8B 对齐); [sp+0]=y_ofs, [sp+4]=card_pill
@@ -6709,13 +6711,11 @@ def _plan_it_ext(
             a.bl(lv_is_valid_va)
             a.cmp_i(0, 0)
             a.bcc16("eq", "rt16_next")
-        # 设全十六进制 24px 字体 FONT_MENU24（与原版 25px M 同高，0..9/A..F 零豆腐块）
-        card_font_va = ext.font_menu24_va or ext.font_grp20_va
-        if card_font_va:
-            a.movs(2, 0)
-            a.ldr_lit(1, card_font_va)
-            a.mov_r(0, 4)
-            a.bl(ext.lv_set_text_font_va)
+        # MENU24 的大写字母实际只有 16 px。保留与本机 M 同高的 25 px 字形。
+        a.movs(2, 0)
+        a.ldr_lit(1, it_display.TX)
+        a.mov_r(0, 4)
+        a.bl(ext.lv_set_text_font_va)
         # 计算组名索引 idx = (bank * tx_n_slots + rel) & 0x0F -> s_hex16[idx*2]
         if tx_is_c:
             a.lsls_i(1, 5, 2)
@@ -6728,7 +6728,12 @@ def _plan_it_ext(
         a.adr(2, "s_hex16")
         a.adds_r(1, 2, 1)
         a.mov_r(0, 4)
-        a.bl(ext.lv_label_set_text_va)
+        if opts.get("tx_gr_scroll"):
+            a.bl(ext.lv_label_set_text_va)
+        else:
+            from .it30pros_retained_code import MODULES as retained
+            a.mov_r(2, 7)  # relative radio row, excluding the local M row
+            a.bl(retained[spec.device_id][0]["retain_label"])
         # 重新居中对齐至左侧卡片色块 lv_obj_align_to(card_lbl, card_pill, LV_ALIGN_CENTER=9, 0, -3)
         a.ldr_sp(0, 4)
         a.cmp_i(0, 0)
@@ -6827,7 +6832,7 @@ def _plan_it_ext(
         a.cmp_i(7, tx_n_slots)
         a.bcc16("lo", "ttb_ld_lp")
 
-        # 4) 先刷新原版主屏卡片内容，再覆写 24px 十六进制组标与居中对齐（防止原版刷新还原 A/B/C 文字）
+        # 4) 先刷新原版主屏卡片内容，再覆写 25px 十六进制组标与居中对齐（防止原版刷新还原 A/B/C 文字）
         a.bl(tx16_info["tx_refresh_va"])
         a.bl("refresh_tx16_labels")
         a.label("ttb_ret")
@@ -6971,7 +6976,7 @@ def _plan_it_ext(
 
     # 尾部次级汇编块（独立字面量池，彻底规避主洞穴 LDR.W 4KB 偏移限制）：
     #   1) 全路径 rsb #0x50 查表防下溢安全钳位（彻底消除 1/1024 机顶 IGBT 爆大功率与 Multi/HSS 越界）
-    #   2) iT30Pro 下拉抽屉尾置顶顶栏胶囊（解除点击遮挡）
+    #   2) iT30Pro 抽屉创建完毕后，调整屏幕内的顶栏顺序。跨层命中由 retain_hit 处理。
     #   3) iT30Pro TX16 RF send_prop 0x50/0xB1/2 全体同步保活 16 组与试闪补发
     if add_shoot or rx_index or rsb50_clamp_sites or drw_info is not None or tx16_info is not None:
         t2_pad = ((len(ext_blob) + 3) & ~3) - len(ext_blob)
@@ -7321,11 +7326,8 @@ def _plan_it_ext(
             t32_bl(ext.grp_crt_chk_va, syms["cave_grp_load_wire"]) + b"\x10\x2c",
             "RX 分组徽标创建解锁 16 组 (0..9, A..F; wire 0x00..0x0F)",
         ))
-        patches.append((
-            _off(ext.grp_font_lit_va),
-            struct.pack("<I", ext.grp_font_orig_va),
-            struct.pack("<I", ext.font_grp20_va),
-            "RX 分组徽标字体改为全十六进制 FONT_GRP20 (0..9, A..F 零豆腐块)",
+        patches.extend(it_display.patches(
+            spec, orig_payload, BASE, tx=bool(tx16_info), gr=bool(opts.get("tx_gr_scroll")),
         ))
         patches.append((
             _off(ext.grp_dial_dec_va), orig_at(ext.grp_dial_dec_va, 4),
@@ -7494,7 +7496,7 @@ def _plan_it_ext(
                 _off(dva),
                 t32_bw(dva, ext.lv_obj_add_event_cb_va),
                 t32_bw(dva, syms["cave_drw_tail"]),
-                "下拉抽屉创建尾部 0x%08X 将顶栏 KEY/MODE/TX16 胶囊置顶 (lv_obj_move_to_index -1)，解除点击遮挡" % dva,
+                "下拉抽屉创建尾部 0x%08X 将 KEY/MODE/TX16 移到同层前景 (lv_obj_move_to_index -1)" % dva,
             ))
 
     if tx16_info is not None and "cave_tx16_send_prop" in syms:
@@ -9066,7 +9068,7 @@ def _verify_it_ext(
         check(ven == "Version: V9.1.2" and vcn == "固件版本: V9.1.2",
               "版本号品牌化校验: EN=%r CN=%r（G3 内嵌名保持原版）" % (ven, vcn))
 
-    # 0b) 真实 LVGL 28 B 回退字库 + FONT_33 像素宽度 + FONT_GRP20 字模验证（0 豆腐块！）
+    # 0b) 核对菜单回退字库、功率宽度，以及收发屏实际选用的组名字高。
     if ext.lv_get_glyph_dsc_va and ext.font_menu24_va:
         uf, sf, _ = _make_uc(payload)
 
@@ -9104,12 +9106,28 @@ def _verify_it_ext(
                 ptr = uf.reg_read(UC_ARM_REG_R0)
                 bmp_ok &= fb_va <= ptr <= fb_end - len(ink) and uf.mem_read(ptr, len(ink)) == ink
         w1024 = sum(query_glyph(ext.font_33_va, c)[1] for c in "1024")
-        miss_grp = [c for c in "0123456789ABCDEF" if not query_glyph(ext.font_grp20_va, c)[0]]
         check(
-            (not miss_m) and bmp_ok and (60 <= w1024 <= 115) and (not miss_grp),
-            "Unicorn LVGL 真字库校验: MENU24+回退(缺=%d, 位图=%s) FONT_33('1024'=%dpx防溢屏) GRP20(缺=%d)"
-            % (len(miss_m), bmp_ok, w1024, len(miss_grp)),
+            (not miss_m) and bmp_ok and (60 <= w1024 <= 115),
+            "Unicorn LVGL 真字库校验: MENU24+回退(缺=%d, 位图=%s) FONT_33('1024'=%dpx防溢屏)"
+            % (len(miss_m), bmp_ok, w1024),
         )
+        # Read the installed RX literal, including iT32's separate baseline.
+        # A successful lookup on the generic 20 px menu face only proves
+        # coverage. Its uppercase ink was just 13 px tall.
+        rx_font, = struct.unpack_from("<I", payload, _off(ext.grp_font_lit_va))
+        faces = [("RX", rx_font, 20)]
+        if opts.get("tx_gr_scroll") or "tx16_ui_struct_va" in syms:
+            faces.append(("TX", it_display.TX, 25))
+        for role, font, cap in faces:
+            bad = []
+            for ch in "ABCDEF0123456789":
+                found, advance, width = query_glyph(font, ch)
+                height, x, y, bpp, placeholder = struct.unpack("<HhhBB", uf.mem_read(0x2001D008, 8))
+                if not (found and 0 < width <= advance + 1 <= cap + 1 and
+                        height == cap and 0 <= x <= advance - width + 1 and
+                        y == 0 and bpp == 4 and not placeholder):
+                    bad.append(ch)
+            check(not bad, f"LVGL {role} A–F / 0–9 字高 {cap}px，异常字形 {bad}")
 
     # 1) step_M_power + M_pulse + Vcap + fmt_MTX/fmt_RX (含 FONT_33 缩字与 dec_font 切换) + RF 0xA9 TX/RX
     if u1024 or od11:
@@ -9756,7 +9774,7 @@ def _verify_it_ext(
                 "Unicorn 跨屏销毁悬空指针防 UAF (lv_obj_is_valid=0): 零非法 LVGL 写操作 (calls=%d)" % uaf_calls,
             )
 
-        # 6c) iT30Pro TX 主控屏 cave_sbar_wrap_tx + 圆角胶囊 + 24px 居中重对齐 + 16 组全翻页闭环与 RF 映射
+        # 6c) iT30Pro TX 主控屏 cave_sbar_wrap_tx + 圆角胶囊 + 25px 居中重对齐 + 16 组全翻页闭环与 RF 映射
         if tx16_info and "cave_sbar_wrap_tx" in syms:
             tx_is_c = (ext.rx_grp_base == 0)
             tx_n_slots = 4 if tx_is_c else 3
@@ -9775,7 +9793,7 @@ def _verify_it_ext(
             uc.reg_write(UC_ARM_REG_LR, st | 1)
             uc.emu_start(syms["cave_sbar_wrap_tx"] | 1, st, count=4000)
             tx_lbl = struct.unpack_from("<I", bytes(uc.mem_read(TX16_RAM_LBL, 4)), 0)[0]
-            want_font = ext.font_menu24_va or ext.font_grp20_va
+            want_font = it_display.TX
             init_cards = [lbl_texts.get(card_lbls[tx_slot0 + r]) for r in range(tx_n_slots)]
             init_fonts_ok = all(lbl_fonts.get(card_lbls[tx_slot0 + r]) == want_font for r in range(tx_n_slots))
             init_align_ok = (
@@ -9830,11 +9848,11 @@ def _verify_it_ext(
                 and [b[0] for b in bank_seq] == want_banks
                 and restored_mode == 1 and restored_pwr == 0x28
                 and wires_seen == set(range(16)) and tx_refreshes[0] == tx_n_banks,
-                "Unicorn TX16 全 16 组圆角胶囊与对齐闭环: 翻页=%s, 24px+居中对齐=%s, 16组RF映射=%d/16"
+                "Unicorn TX16 全 16 组圆角胶囊与对齐闭环: 翻页=%s, 25px+居中对齐=%s, 16组RF映射=%d/16"
                 % ("->".join(want_banks), init_fonts_ok and init_align_ok and align_each_ok, len(wires_seen)),
             )
 
-            # 6d) 验证 cave_drw_tail 置顶全部顶栏胶囊（解除下拉抽屉点击遮挡）
+            # 6d) 验证同层重排。跨层触屏命中由 gr_scroll/typography.py 回放。
             if "cave_drw_tail" in syms:
                 drw_info_v = _detect_it30_drawer_hook(payload, ext)
                 if drw_info_v is None:
@@ -9869,7 +9887,7 @@ def _verify_it_ext(
                 want_fg = [(tx_key_obj, 0xFFFFFFFF), (tx_mode_obj, 0xFFFFFFFF), (tx_lbl, 0xFFFFFFFF)] if touch else [(tx_key_obj, 0xFFFFFFFF), (tx_lbl, 0xFFFFFFFF)]
                 check(
                     mv_calls == want_fg,
-                    "Unicorn 抽屉尾置顶顶栏胶囊 (防点击遮挡): move_to_index(-1) 调用 %d/%d 个胶囊"
+                    "Unicorn 顶栏同层重排: move_to_index(-1) 调用 %d/%d 个胶囊"
                     % (len(mv_calls), len(want_fg)),
                 )
 

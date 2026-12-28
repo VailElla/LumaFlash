@@ -9,15 +9,14 @@ device settings. See devices/x3s/controls/scenes.c for the on-device ABI.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import struct
-import zlib
 
 PRESET_INJ_BASE = 0x080F4000
 PRESET_INJ_SIZE = 0x1000
 PRESET_FONT_BASE = 0x080F0000
 PRESET_FONT_SIZE = 0x0780       # 1,920 B (0x080F0000..0x080F077F 全 6 款原生全 0xFF 空白)
+PRESET_ACTION_FONT = PRESET_FONT_BASE + 0x340
 PRESET_SECTOR_A = 0x080F6000
 PRESET_SECTOR_B = 0x080F6800
 PRESET_STATE_RAM = 0x2005FD00   # 128 B 零冲突高区 SRAM (0x2005FD00..0x2005FD7F，严格位于 lv_mem 之上、384KB 之下)
@@ -41,27 +40,6 @@ PRESET_STR_SAVE_CN = "保存"
 PRESET_STR_SAVE_EN = "Save"
 PRESET_STR_DEL_CN = "删除"
 PRESET_STR_DEL_EN = "Del"
-
-# 7 个缺失的 4bpp 抗锯齿中文点阵（保/删/存/空/读/除/预，按码点升序，adv=26 oy=-2 对齐原版 font_cn）
-_PRESET_CN_GLYPHS_ZLIB_B64 = (
-    "eNqVlH9oW1UUx8/Lr9eXt3TPYVsXrYl/CsPkz7k/TEGQ9Z+miGBRMBlzMiaSNxADE5OMxe7OTlM3Jqsg"
-    "L3MwpFqS6kQYLp2dDv9oyTb/EelIVqWibmmSNVleYnM9976XV/8R5qG9/fTc877v3HPOfbfC3sEBW/d3"
-    "AHjbDz0r2CmzvwEE3d6Oo90BcG3Ym2xzBWDbdQtDqoW5aA9tNNpTkBHb8eQ3qBDRorjrS+HyRcjCZwP7"
-    "qWE6BPbF4++sV+LxNyGAAZHIJywC0fGHL90wcCzvSyWjDMWO4kv1tRUI7C9OM7HYGuIPXNe+yBWMV/wL"
-    "/c97BwaN85q2PbWddh2UZgFaoL9UDh/4xXkPndGEoyZnI8EWNMVyWLn0v5xT5pEywdZz+qG1zFsrr/3X"
-    "477xhNNwCg2xHAPuDAUTYpk7XTWx/DlcYnnOQcKTklmejx91/7TBnOHjdU2fe2h4OkMbe20HXPtow/Hx"
-    "BX4u5wtsnXjZ6i/I89ahQ3njb4z2TB+dmenOcDuDvb5vhXpuWxhLG7FBECo7CNr71A99PFTIXcVsePsT"
-    "6BBKDB0dHCm5zZEtmXQzZyh09jiaBwl5r0PIpLHHlwdEsWGik9JVE20nzgaRjhzxDj5s667wfO3XrNSF"
-    "YpCXwDpvXm7PGpbLy9XeLDDcOQ+PnkYEGKqo4Cydx42h0oespKWv4Mn1UzzUtf7prlPmY49sFRbNbb4B"
-    "G+VCeYq/UWOnshX0gOix8r3eN9uzVGfKO4hDXDdDA2ywhYsW2rv+HkLshqeXjdRxEZL5kZBxgItWwJYC"
-    "mtmd2gJVJ7QWNvhk9aCmgqty+EVwVyGgYiXmCyCXESWsSwHEPKItdx4ucx0V7F/DsolofxlYNHSbiNj1"
-    "kzohxyBwGAs01lJYwFwNxO7CGmKkOz5Uuuoofo/JLL5Or7FCn4M9yhvHmNLO7KsfeQdwnm+ZiS9gVyVK"
-    "ceIiOv6rkVwUhn/eQGdVqoP86zYcDw0/SFIDnrqBzpDahwMUvgmaWJfYKI2tSdVvH9tk2d1ta54rZ/aS"
-    "Ipn0jlYjmL9UY5pQwBw1hWk6G2YzNAgcJxhJJqWqoNv8ZmRMLSjaji9B2qSroWmpFv4OtEOn5dv4eDIr"
-    "VcHVYpo5VQPhLo4kXpPRKnhHSjQP9nMam+zZo+xY6bPmFLP7+Rl/ZXs3vi9NSImQdwFsdzAfXoQLw6vs"
-    "K81QK41A0ei1uw2wjJ/tBNZ4if3sVvqzGm7dW4JYsD87caIzZSLY7rvLFvZnlyDp57hrfAkyCkemcBl6"
-    "KPxpodgdMRGeWWYrQ0fliRzeCLEJgnYTxE1/ktbhAx0zfuW3p/GWTrGraF/8B/NsT4U="
-)
 
 # 全 6 款 X3 精确 ROM Flash 驱动、下拉面板、编码器焦点组与界面路由锚点（100% Capstone 实证）
 _X3_PRESET_MODELS: dict[str, dict[str, int]] = {
@@ -139,19 +117,6 @@ def has_preset(spec) -> bool:
     )
 
 
-def _decode_preset_cn_glyphs() -> list[tuple[int, int, int, int, int, int, bytes]]:
-    blob = zlib.decompress(base64.b64decode(_PRESET_CN_GLYPHS_ZLIB_B64))
-    out: list[tuple[int, int, int, int, int, int, bytes]] = []
-    pos = 0
-    while pos < len(blob):
-        cp, adv, bw, bh, ox, oy, n = struct.unpack_from("<HBBBbbH", blob, pos)
-        pos += 9
-        raw = blob[pos:pos + n]
-        pos += n
-        out.append((cp, adv, bw, bh, ox, oy, raw))
-    return out
-
-
 def crc16_ccitt(data: bytes) -> int:
     """CRC-16/CCITT-FALSE (init=0xFFFF, poly=0x1021)，与固件 preset_crc16 逐位一致。"""
     crc = 0xFFFF
@@ -202,7 +167,7 @@ def _lsls_reg(a, rdn: int, rm: int) -> None:
 
 
 def build_preset_injection(spec, preset_page_id: int = 15, *, led_mgr: bool = False) -> tuple[bytes, dict]:
-    """构建 X3 4 槽位预设引擎 + Page 16 UI + 下拉快捷按钮 + 7 字 4bpp 中文字库（0x080F4000 起）。"""
+    """构建 X3 4 槽位预设引擎、预设页与下拉快捷按钮（0x080F4000 起）。"""
     from families.x3_family import _Asm, _emit_addr
 
     if not has_preset(spec):
@@ -758,11 +723,10 @@ def build_preset_injection(spec, preset_page_id: int = 15, *, led_mgr: bool = Fa
     }
 
 
-def build_preset_font_blob(spec) -> bytes:
-    """构建独立放置于 0x080F0000 的 LVGL v8 7 字 4bpp 抗锯齿中文字库（保/删/存/空/读/除/预）。"""
+def _preset_face(spec, address, glyphs, bpp, fallback):
+    """X3 uses 32-byte font headers and compact LVGL glyph records."""
     from families.x3_family import _Asm
-    a = _Asm(PRESET_FONT_BASE)
-    glyphs = _decode_preset_cn_glyphs()
+    a = _Asm(address)
     r_start = glyphs[0][0]
     r_end = glyphs[-1][0]
     r_len = (r_end - r_start) + 1
@@ -774,13 +738,13 @@ def build_preset_font_blob(spec) -> bytes:
                        spec.lv_font_get_bmp_fn,
                        33, 8, 0x0001FD00))
     a.word_label("pr_font_dsc")
-    a.emit(struct.pack("<II", spec.font_cn_addr, 0))
+    a.emit(struct.pack("<II", fallback, 0))
 
     a.label("pr_font_dsc")
     a.word_label("pr_glyph_bmp")
     a.word_label("pr_glyph_dsc")
     a.word_label("pr_cmap")
-    a.emit(struct.pack("<IHHI", 0, 0x0010, 0x0801, 0))
+    a.emit(struct.pack("<IHHI", 0, 0x0010, 1 | (bpp << 9), 0))
 
     a.label("pr_cmap")
     a.emit(struct.pack("<IHH", r_start, r_len, 1))
@@ -795,16 +759,28 @@ def build_preset_font_blob(spec) -> bytes:
     a.label("pr_glyph_dsc")
     a.emit(b"\x00" * 8)
     bmp_blob = bytearray()
-    for _cp, adv, bw, bh, ox, oy, raw in glyphs:
+    for _cp, adv16, bw, bh, ox, oy, raw in glyphs:
         bidx = len(bmp_blob)
-        w0 = ((adv * 16) << 20) | (bidx & 0xFFFFF)
+        w0 = (adv16 << 20) | bidx
         a.emit(struct.pack("<IBBbb", w0, bw, bh, ox, oy))
         bmp_blob.extend(raw)
 
     a.label("pr_glyph_bmp")
     a.emit(bytes(bmp_blob))
     a.align(4)
-    blob = a.build()
+    return a.build()
+
+
+def build_preset_font_blob(spec) -> bytes:
+    """Keep both characters of each label on the same face, including 预设 and 读取."""
+    from families import touch_glyphs
+
+    title = _preset_face(spec, PRESET_FONT_BASE, touch_glyphs.PRESET_TITLE, 4, PRESET_ACTION_FONT)
+    actions = _preset_face(spec, PRESET_ACTION_FONT, touch_glyphs.X3_ACTIONS, 2, spec.font_cn_addr)
+    room = PRESET_ACTION_FONT - PRESET_FONT_BASE
+    if len(title) > room:
+        raise ValueError("X3 preset title overlaps action glyphs")
+    blob = title.ljust(room, b"\xff") + actions
     if len(blob) > PRESET_FONT_SIZE:
         raise ValueError("X3 预设中文字库 %d B 超出 0x080F0000 预留区 %d B" % (len(blob), PRESET_FONT_SIZE))
     return blob
@@ -837,7 +813,7 @@ def preset_patched_regions(spec, preset_page_id: int = 15, *, led_mgr: bool = Fa
          "空闲闪存 0x%08X 4 槽位 A/B 原子预设引擎 + Page %d AMOLED UI/滚轮（%d/%d B）"
          % (PRESET_INJ_BASE, preset_page_id, len(code), PRESET_INJ_SIZE)),
         (PRESET_FONT_BASE, b"\xff" * len(font_blob), font_blob,
-         "空闲闪存 0x%08X 7 字 4bpp 抗锯齿中文字库 font_preset_cn（%d/%d B）"
+         "空闲闪存 0x%08X 预设标题与操作字库 font_preset_cn（%d/%d B）"
          % (PRESET_FONT_BASE, len(font_blob), PRESET_FONT_SIZE)),
     ]
 
@@ -863,16 +839,16 @@ def verify_preset_suite(spec, patched: bytes, preset_page_id: int = 15, *, led_m
     cfg = _X3_PRESET_MODELS[spec.device_id]
     _code, lo = build_preset_injection(spec, preset_page_id=preset_page_id, led_mgr=led_mgr)
 
-    # 1) 校验 7 字 4bpp 中文字库 + fallback 原版 font_cn 完整覆盖全部预设中文字符
+    # 1) Keep both faces before the adjacent TTL font. The original face
+    # still supplies P1-P4, spaces and the ASCII confirmation strings.
     pr_chars = x3_family.parse_lv_font_chars(patched, lo["font_preset_cn"], spec.base)
-    cn_chars = x3_family.parse_lv_font_chars(patched, spec.font_cn_addr, spec.base)
-    all_cn = pr_chars | cn_chars
-    need_cn = "预设保存读取删除空"
-    miss = [c for c in need_cn if ord(c) not in all_cn]
+    action_chars = x3_family.parse_lv_font_chars(patched, PRESET_ACTION_FONT, spec.base)
+    font = build_preset_font_blob(spec)
+    start = PRESET_FONT_BASE - spec.base
     results.append((
-        len(miss) == 0,
-        "X3 预设 4bpp 中文字库覆盖校验（7 新增字形 + fallback 原版 font_cn，缺失=%r，占用=%d/%d B）"
-        % (miss, lo["size"], PRESET_INJ_SIZE),
+        pr_chars == set(map(ord, "预设")) and action_chars == set(map(ord, "保存读取删除空"))
+        and patched[start:start + len(font)] == font,
+        "X3 预设标题、操作字形与原版回退字库（%d/%d B）" % (len(font), PRESET_FONT_SIZE),
     ))
 
     # 2) 构建 Unicorn ARM Cortex-M4 仿真器（含虚拟 AT32 双 2KB NOR Flash 扇区 + LVGL 桩）

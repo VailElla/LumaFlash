@@ -81,7 +81,7 @@ class _Panel:
         address = self.word(obj + (44 if self.coords == "<4i" else 36))
         return bytes(self.uc.mem_read(address, 64)).split(b"\0", 1)[0].decode()
 
-    def display(self, display, wide=False):
+    def display(self, display, wide=False, capture=None):
         self.coords = "<4i" if wide else "<4h"
         self.refresh = self.word(display + 4)
         self.timer = self.word(self.refresh + 8)
@@ -90,7 +90,10 @@ class _Panel:
             area = struct.unpack(self.coords, u.mem_read(u.reg_read(R1), struct.calcsize(self.coords)))
             self.areas.append(area)
             pixels = (area[2] - area[0] + 1) * (area[3] - area[1] + 1)
-            self.lit |= any(u.mem_read(u.reg_read(R2), 2 * pixels))
+            raw = u.mem_read(u.reg_read(R2), 2 * pixels)
+            self.lit |= any(raw)
+            if capture is not None:
+                capture(area, raw)
             self.set(self.word(u.reg_read(R0) + (24 if wide else 12)) + 16, 0)
             self.skip(u)
 

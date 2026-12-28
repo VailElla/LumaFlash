@@ -1,7 +1,7 @@
-"""iT32 V1.18 settings. Test both font formats without device images.
+"""iT32 V1.18 LCD. Test both font formats without device images.
 
-With local images, execute the actual settings constructor, input handler
-and LVGL renderer. Only the touch sample and LCD transfer are simulated.
+With local images, execute the actual screen constructors, input handler
+and LVGL renderer in emulated memory with simulated touch, GPIO and LCD.
 """
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ import struct
 import unittest
 from pathlib import Path
 
+from PIL import Image, ImageChops
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
 
 import common
 from devices import load
-from families import cm4_proii as cm
+from families import cm4_proii as cm, it_display, touch_glyphs
 
 
 class MenuFontTest(unittest.TestCase):
@@ -50,12 +51,50 @@ class MenuFontTest(unittest.TestCase):
                     offset += len(pixels)
 
 
-class _Settings:
-    """N shoe, 11 native settings. Both builds use a 320 x 172 RGB565 panel."""
+    def test_group_faces(self):
+        for name in ("it32_wz", *("it30pro" + m for m in "scnfol")):
+            with self.subTest(model=name):
+                spec = load(name).SPEC
+                ext = spec.ext
+                wz = name == "it32_wz"
+                raw = bytearray(b"\xff" * spec.payload_size)
+                faces = [(it_display.WZ_RX if wz else it_display.RX, ext.grp_font_orig_va, 20, "0123456789")]
+                if not wz:
+                    faces.append((it_display.TX, ext.grp_font_orig_va + 0x6E8, 25, "0123456789F"))
+                for _, original, cap, _ in faces:
+                    struct.pack_into("<IIHH", raw, original - cm.BASE, ext.lv_get_glyph_dsc_fmt_va | 1,
+                                     ext.lv_get_bitmap_fmt_va | 1, cap, 0)
+                patches = it_display.patches(spec, raw, cm.BASE, tx=not wz, gr=not wz)
+                data = {cm.BASE + offset: blob for offset, _, blob, _ in patches}
+                self.assertEqual(struct.unpack("<I", data[ext.grp_font_lit_va])[0], faces[0][0])
+                for address, original, cap, chars in faces:
+                    font = data[address]
+                    self.assertEqual(struct.unpack_from("<I", font, 20)[0], original)
+                    start, _, _, points, _, count = struct.unpack_from("<IHHIIH", font, 52)
+                    codes = struct.unpack_from(f"<{count}H", font, points - address)
+                    self.assertEqual("".join(chr(start + c) for c in codes), chars)
+                    stride = 16 if wz else 8
+                    self.assertEqual(points - address, 72 + (count + 1) * stride)
+                    for i in range(1, count + 1):
+                        record = struct.unpack_from("<IIHHhh" if wz else "<IBBbb", font, 72 + i * stride)
+                        self.assertEqual((record[-3], record[-1]), (cap, 0))
+                if wz:
+                    self.assertEqual(len(data), 2)
+                else:
+                    self.assertIn(it_display.CARD, data)
+                    self.assertIn(it_display.ACTIONS, data)
+                raw[ext.grp_font_orig_va - cm.BASE] ^= 1
+                with self.assertRaisesRegex(ValueError, "native RX"):
+                    it_display.patches(spec, raw, cm.BASE, tx=False, gr=False)
+        self.assertEqual({chr(row[0]) for row in touch_glyphs.PRESET_TITLE}, set("预设"))
 
-    def __init__(self, image, spec, language):
+
+class _Display:
+    """Both builds use a 320 x 172 RGB565 panel."""
+
+    def __init__(self, image, spec):
         self.ext = ext = spec.ext
-        wz = spec.device_id == "it32_wz"
+        self.wz = wz = spec.device_id == "it32_wz"
         self.uc, _, _ = cm._make_uc(image[:spec.payload_size])
         self.uc.mem_map(0x10000000, 0x10000)
         self.sp = self.word(cm.BASE)
@@ -67,18 +106,14 @@ class _Settings:
         self.uc.mem_write(0x20000118, b"\1")  # acknowledge flush, skip physical display
         self.uc.mem_write(self.display + 1, b"\0")
         self.uc.mem_write(0x200000BC, b"\2")
-        self.uc.mem_write(0x20000BE4 if wz else 0x20000BE3, b"\3")  # Settings scene
-        order = (0xD0, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xDD, 0xD8, 0xD9, 0xDA)
-        for i, slot in enumerate(order):
-            self.uc.mem_write(0x20000000 + slot, bytes([i]))
-        self.uc.mem_write(ext.car_cnt_ram, bytes([len(order)]))
-        self.uc.mem_write(ext.cur_setting_ram, bytes([len(order)]))
-        self.uc.mem_write(ext.car_title_settings_ram + order.index(0xD8), bytes([language]))
-        # Run theme setup, stopping before the boot screen. Standard includes
-        # the TTL tile added by the baseline after the native constructor.
+
+    def show(self, scene, constructor, screen):
+        wz = self.wz
+        self.uc.mem_write(0x20000BE4 if wz else 0x20000BE3, bytes([scene]))
+        # Run theme setup, stopping before the boot screen.
         self.call(0x080576A0 if wz else 0x080574AC, end=0x080576F2 if wz else 0x080574FE)
-        self.call(0x0805D560 if wz else 0x08096000)
-        self.screen = self.word(0x20000C30)
+        self.call(constructor, limit=60_000_000 if scene == 1 else 10_000_000)
+        self.screen = self.word(screen)
         self.lv(0x0804305C, self.screen)
         self.lv(0x0805005C, self.screen)
         self.animation = self.word(self.display + 0xE0)
@@ -90,13 +125,13 @@ class _Settings:
     def word(self, addr):
         return int.from_bytes(self.uc.mem_read(addr, 4), "little")
 
-    def call(self, addr, *args, end=0x080FF000):
+    def call(self, addr, *args, end=0x080FF000, limit=10_000_000):
         uc = self.uc
         uc.reg_write(UC_ARM_REG_SP, self.sp)
         uc.reg_write(UC_ARM_REG_LR, 0x080FF001)
         for i in range(4):
             uc.reg_write(UC_ARM_REG_R0 + i, args[i] if i < len(args) else 0)
-        uc.emu_start(addr | 1, end, count=10_000_000)
+        uc.emu_start(addr | 1, end, count=limit)
         if uc.reg_read(UC_ARM_REG_PC) != end:
             raise AssertionError(f"UI call at {addr:#x} did not return")
         return uc.reg_read(UC_ARM_REG_R0)
@@ -124,6 +159,89 @@ class _Settings:
             raise AssertionError(f"incomplete LCD refresh {area}")
         data = self.uc.mem_read(self.word(self.display + 4), 320 * 172 * 2)
         return memoryview(data).cast("H")
+
+
+class _Settings(_Display):
+    def __init__(self, image, spec, language):
+        super().__init__(image, spec)
+        ext = self.ext
+        order = (0xD0, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xDD, 0xD8, 0xD9, 0xDA)
+        for i, slot in enumerate(order):
+            self.uc.mem_write(0x20000000 + slot, bytes([i]))
+        self.uc.mem_write(ext.car_cnt_ram, bytes([len(order)]))
+        self.uc.mem_write(ext.cur_setting_ram, bytes([len(order)]))
+        self.uc.mem_write(ext.car_title_settings_ram + order.index(0xD8), bytes([language]))
+        # Standard includes the TTL tile added by the baseline.
+        self.show(3, 0x0805D560 if self.wz else 0x08096000, 0x20000C30)
+
+
+class _Main(_Display):
+    def __init__(self, image, spec, scene=2, mode=0, group="A", status=0):
+        super().__init__(image, spec)
+        self.uc.mem_map(0x40020000, 0x1000)  # GPIO writes in standard TX Multi
+        self.uc.mem_write(spec.rf_state_addr, bytes([(0, 3, 4)[scene], 31, int(group, 16)]))
+        self.uc.mem_write(self.ext.rx_grp_ram, bytes(["ABCDEF0123456789".index(group)]))
+        self.uc.mem_write(self.ext.mode_ram, bytes([mode]))
+        self.uc.mem_write(0x20000109, b"\1")
+        self.uc.mem_write(cm.EXT_RAM_KEY_MODE, bytes([status]))
+        self.uc.mem_write(cm.EXT_RAM_ATK_ALARM, bytes([status == 3]))
+        # Native local, master and receiver constructors. Their status
+        # calls are pinned separately for each build.
+        entry = self.ext.sbar_callers[scene] - (0x64, 0x96, 0x56)[scene]
+        self.show(scene, entry, (0x20000C28, 0x20000C54, 0x20000C58)[scene])
+
+    def pixels(self):
+        return Image.frombytes("RGB", (320, 172), bytes(self.frame()), "raw", "BGR;16")
+
+    def label(self, slot):
+        obj = self.word(slot)
+        return cm._read_cstr(self.uc, self.word(obj + 0x24)), struct.unpack("<4h", self.uc.mem_read(obj + 20, 8))
+
+
+class MainDisplayTest(unittest.TestCase):
+    def images(self, name):
+        mod = load(name)
+        path = Path(common.resolve_repo_path(mod.DEVICE["image"]))
+        if not path.is_file():
+            self.skipTest(f"{name} local image unavailable")
+        stock = path.read_bytes()
+        return mod.SPEC, stock, mod.apply(stock, 0x5261, options={})[0]
+
+    def test_receiver_badges(self):
+        for name in ("it32", "it32_wz"):
+            spec, stock, patched = self.images(name)
+            badges = set()
+            for group in "ABCDEF0123456789":
+                with self.subTest(model=name, group=group):
+                    box = (20, 35, 46, 61)
+                    tile = _Main(patched, spec, group=group).pixels().crop(box)
+                    bg = Image.new("RGB", tile.size, tile.getpixel((0, 0)))
+                    ink = ImageChops.difference(tile, bg).getbbox()
+                    self.assertIsNotNone(ink)
+                    self.assertEqual(ink[1::2], (3, 23))
+                    self.assertLessEqual(abs(ink[0] + ink[2] - 26), 2)
+                    badges.add(tile.tobytes())
+                    if group in "ABC":
+                        native = _Main(stock, spec, group=group).pixels().crop(box)
+                        self.assertEqual(native.tobytes(), tile.tobytes())
+            self.assertEqual(len(badges), 16)
+
+    def test_status_bar(self):
+        for name in ("it32", "it32_wz"):
+            spec, _, patched = self.images(name)
+            for scene in (0, 1, 2):
+                for mode, status in ((0, 1), (1, 2), (2, 0), (2, 3)):
+                    with self.subTest(model=name, scene=scene, mode=mode, status=status):
+                        ui = _Main(patched, spec, scene, mode, status=status)
+                        frame = ui.pixels()
+                        text, key = ui.label(cm.EXT_RAM_TKEY_LBL)
+                        label, power = ui.label(cm.EXT_RAM_TMODE_LBL)
+                        self.assertEqual(text, ("STD", "KEY", "AR", "ATK")[status])
+                        self.assertEqual(label, ("TTL", "M", "MULTI")[mode])
+                        self.assertTrue(99 < key[0] < key[2] < power[0] < power[2] < 258)
+                        if name == "it32" and scene != 1:
+                            self.assertTrue(key[2] < 132 and power[0] > 180)
+                            self.assertIsNotNone(frame.crop((132, 0, 181, 24)).getbbox())
 
 
 class SettingsDisplayTest(unittest.TestCase):
