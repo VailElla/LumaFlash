@@ -227,6 +227,18 @@ async function practiceChecks() {
   await ready();
   await click('#resetScene');
   await ready();
+  await select('#heads .head-unit:first-child [data-field=channel]', '2');
+  await ready();
+  await select('#heads .head-unit:last-child [data-field=radioId]', '7');
+  await ready();
+  check('频道与 ID 差异计数', await evalJs('!$("alignment").hidden && $("differentRadios").textContent.startsWith("2 台")'));
+  await click('#alignAll');
+  await ready();
+  check('一键对齐仍保留接收组与功率', await evalJs(`$("alignment").hidden &&
+    [...document.querySelectorAll('#heads [data-field=channel]')].every(el => el.value === '1') &&
+    [...document.querySelectorAll('#heads [data-field=radioId]')].every(el => el.value === '0') &&
+    [...document.querySelectorAll('#heads [data-field=group]')].map(el => el.value).join('') === 'AB' &&
+    document.querySelector('[data-level=A]').value === '1/16'`));
   // Control completion order without requiring any firmware on disk.
   const results = await evalJs(`(async () => {
     const realFetch = window.fetch;
@@ -441,6 +453,15 @@ async function main() {
     check('可切换到增强制作', await evalJs('document.querySelector("#local").offsetHeight > 0'));
     await evalJs('document.querySelector("#file").click()');
     check('切回导入时保持型号', await evalJs('document.querySelector("#choose").offsetHeight > 0 && state.mode === "file" && state.target.id === "it30pros"'));
+    check('最近选择只记型号，返回后仍需选择硬件版本', await evalJs(`(() => {
+      $('changeDevice').click();
+      $('resetFilters').click();
+      if ($('recents').hidden || localStorage.getItem(recentKey) !== '["it30pros"]') return false;
+      $('recents').querySelector('button').click();
+      return !state.target && !state.file && !state.connection && buttons("results").length > 1 &&
+        buttons("results").some(button => button.dataset.device === 'it30pros');
+    })()`));
+    check('向导无脚本报错', consoleErrors.length === 0, consoleErrors.join(' | '));
     return;
   }
 

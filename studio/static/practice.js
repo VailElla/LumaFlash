@@ -463,10 +463,19 @@ function refreshCard(card) {
   updateReadouts(card);
 }
 
+function mismatchedRadios() {
+  const sender = current();
+  return rig.lamps.filter(item => item.channel !== sender.channel || item.radioId !== sender.radioId);
+}
+
 function ready() {
   const active = [current(), ...rig.lamps];
+  const count = mismatchedRadios().length;
+  $("alignment").hidden = !count;
+  text("differentRadios", count + " 台接收设备的频道或 ID 与当前主控不同。");
   const loading = active.some(item => cards.get(item)?.busy);
   document.querySelectorAll("#levels select").forEach(el => { el.disabled = loading || !cards.get(current())?.data; });
+  $("alignAll").disabled = loading || rig.pending || checkingFiles();
   $("fire").disabled = rig.pending || checkingFiles() || !Object.keys(current().powers).length ||
     active.some(item => !cards.get(item)?.data || cards.get(item).busy);
 }
@@ -621,6 +630,11 @@ async function shoot() {
 
 function setupStudio() {
   $("resetScene").onclick = resetScene;
+  $("alignAll").onclick = () => {
+    const {channel, radioId} = current();
+    for (const item of mismatchedRadios()) Object.assign(item, {channel, radioId});
+    renderScene();
+  };
   $("fire").onclick = shoot;
   $("moreGroups").onclick = () => { expandedGroups = !expandedGroups; renderLevels(); };
   $("addSender").onclick = () => {
