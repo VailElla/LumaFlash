@@ -1298,7 +1298,10 @@ class FlashStudioActivity : AppCompatActivity() {
                 continue
             }
 
+            val selectedMode = curOpts["mode"]?.toString()
+                ?: meta.options.firstOrNull { it.id == "mode" }?.defaultVal?.toString()
             for (opt in meta.options) {
+                val notice = x3ProSOptionNotice(did, meta.identity.optBoolean("matched"), selectedMode, opt.id)
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = CyberUi.box(this@FlashStudioActivity, CyberUi.BG, CyberUi.BORDER, 10)
@@ -1332,7 +1335,8 @@ class FlashStudioActivity : AppCompatActivity() {
                         val cur = (curOpts[opt.id] as? Boolean) ?: (opt.defaultVal as? Boolean) ?: false
                         row.addView(Switch(this).apply {
                             isChecked = cur
-                            setOnCheckedChangeListener { _, checked ->
+                            isEnabled = notice?.editable != false
+                            if (isEnabled) setOnCheckedChangeListener { _, checked ->
                                 curOpts[opt.id] = checked
                                 if (meta.identity.optBoolean("matched")) previewProfile(meta, panel)
                             }
@@ -1375,6 +1379,11 @@ class FlashStudioActivity : AppCompatActivity() {
                     }
                 }
                 item.addView(row)
+                if (notice != null) item.addView(TextView(this).apply {
+                    text = notice.text; textSize = 11f
+                    setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                    setPadding(0, CyberUi.dp(5), 0, 0)
+                })
                 if (showOptionDetails && opt.description.isNotEmpty()) {
                     item.addView(TextView(this).apply {
                         text = opt.description; textSize = 11f
