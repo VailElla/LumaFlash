@@ -59,6 +59,12 @@ jobs:
         env:
           FIRMWARE_CACHE_KEY: ${{ secrets.FIRMWARE_CACHE_KEY }}
         run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc --fetch-v1mid
+      - name: Verify native X3 factory reset with the pinned inputs
+        env:
+          GODOX_DATA_DIR: ${{ runner.temp }}/inputs
+          LUMAFLASH_BASELINES: ${{ runner.temp }}/inputs/baselines
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python keypatch/verify_x3_factory_reset.py --require-inputs -v
       - name: Rebuild and replay every target, including shared profiles
         run: |
           version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')

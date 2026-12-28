@@ -1903,6 +1903,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = exchange(self.server.practice_files, body)
             elif operation == "practice-profile":
                 result = guide.practice_profile(body, self.server.practice_files)
+            elif operation == "identify-original":
+                result = guide.identify_original(body)
             else:
                 session = self.server.guide_session()
                 if operation == "prepare":
