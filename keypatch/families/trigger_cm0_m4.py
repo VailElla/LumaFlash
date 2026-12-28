@@ -54,7 +54,7 @@ import common      # noqa: E402
 import container   # noqa: E402
 import ext_8192    # noqa: E402
 import trigger_native_ttl  # noqa: E402
-from families import legacy_direct, manual_cm0  # noqa: E402
+from families import legacy_direct, manual_cm0, mode_button  # noqa: E402
 import trigger_usb_hid     # noqa: E402
 
 ORD_NUMERATOR = 50024  # 0xC368，原版同步字公式分子
@@ -3254,7 +3254,7 @@ def _build_xpro_patches(
         a.strb_imm(3, 0, key_off)
         a.ldr_lit(0, spec.id_addr)
         a.ldrb_imm(0, 0, 0)
-        a.bl(spec.sync_fn)
+        a.bl(spec.sync_fn if is_p else mode_button.KEY_EDIT)
         a.pop(0x1F8)
 
     a.data_bytes("step3_tbl", step3_tbl_bytes)
@@ -4128,7 +4128,7 @@ def _build_x2t_patches(
     c1.cmp_imm(4, max_key); c1.bls("ci_ksync")
     c1.movs(4, 0); c1.ldr_lit(1, spec.flag_addr); c1.strb_imm(4, 1, 0)
     c1.label("ci_ksync")
-    c1.ldr_lit(0, spec.id_addr); c1.ldrb_imm(0, 0, 0); c1.bl(spec.sync_fn)
+    c1.ldr_lit(0, spec.id_addr); c1.ldrb_imm(0, 0, 0); c1.bl(mode_button.KEY_EDIT)
     c1.pop(0x00F)
     c1.mov(5, 4); c1.cmp_reg(4, 5)      # Z=1, C=1 -> bls 必跳，直奔函数退出
     c1.pop(0x100)
@@ -4164,7 +4164,7 @@ def _build_x2t_patches(
     c1.label("cd_st")
     c1.strb_reg(3, 0, 1)
     c1.cmp_imm(1, key_idx); c1.bne("cd_dn")
-    c1.ldr_lit(0, spec.id_addr); c1.ldrb_imm(0, 0, 0); c1.bl(spec.sync_fn)
+    c1.ldr_lit(0, spec.id_addr); c1.ldrb_imm(0, 0, 0); c1.bl(mode_button.KEY_EDIT)
     c1.label("cd_dn")
     c1.pop(0x110)
 
@@ -4833,6 +4833,9 @@ def _compute_patches(
     patches: list[tuple] = []
     anti_replay, tx_id = _parse_ar_options(spec, options)
 
+    if spec.x2t_enabled or spec.xpro_kind == "xpro2":
+        mode_button.install(spec, patches, key, anti_replay, tx_id)
+
     if spec.x2t_enabled:
         patches.extend(_build_x2t_patches(spec, key, anti_replay, tx_id, options=options))
         from families import shoot_trigger
@@ -5379,7 +5382,7 @@ def apply(
         payload = bytearray(data)
 
     if spec.x2t_enabled:
-        from .x2t_panel import LIMIT
+        from .mode_button import END as LIMIT
         if spec.base + len(payload) > LIMIT:
             raise ValueError("X2T input exceeds declared application boundary")
         payload.extend(b"\xff" * (LIMIT - spec.base - len(payload)))

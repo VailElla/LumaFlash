@@ -383,14 +383,14 @@ class Controls(unittest.TestCase):
                         b.run(b.set)
                         self.assertEqual(b.get(b.cur - 1), 0)
                         self.assertNotEqual(b.draw(), before)
-                    for n in range(4):
+                    for n in range(5):  # Four lamp controls, then mode link
                         b.run(b.cw)
                         self.assertEqual(b.get(b.cur), b.key + len(items) + 1 + n)
                         self.assertTrue(any(b.draw()))
                     b.run(b.cw)
                     self.assertEqual(b.get(b.cur), 0)
                     b.run(b.ccw)
-                    self.assertEqual(b.get(b.cur), b.key + len(items) + 4)
+                    self.assertEqual(b.get(b.cur), b.key + len(items) + 5)
                     self.assertEqual(b.data(b.cfg, 32), settings)
                     self.assertFalse(b.radio)
 

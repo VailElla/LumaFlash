@@ -4,7 +4,7 @@
 #ifndef LF_TRIGGER_PREFERENCES_H
 #define LF_TRIGGER_PREFERENCES_H
 
-enum { LINEAR = 1, LOW = 2, OD = 4, BOOST = 254, NONE = 255 };
+enum { LINEAR = 1, LOW = 2, OD = 4, MODE_LINK = 16, BOOST = 254, NONE = 255 };
 
 static void fill(volatile void *p, unsigned count, u8 value) {
     volatile u8 *d = p;
@@ -37,6 +37,8 @@ static unsigned preference_check(unsigned value) {
 }
 static void init(unsigned value) {
     fill(S, offsetof(struct State, work), 0);
+    /* The foreground mode sender has no persistent queue. */
+    fill((volatile u8 *)S + 0x400, 36, 0);
     S->flags = retained(value);
     S->ready = READY;
 }

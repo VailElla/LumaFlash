@@ -135,7 +135,7 @@ void panel_factory(volatile u8 *dst) {
 void panel_boot(void) {
     const volatile u8 *p = (const volatile u8 *)P->saved;
     int known = p[0] == 0x55 && p[1] == 0xaa && p[168] == 0xad &&
-                p[170] <= 15 && p[171] == preference_check(p[170]);
+                p[170] <= 31 && p[171] == preference_check(p[170]);
     init(known ? p[170] : 0);
     if (!known && GROUP != WIDE) MODE(F) = OFF;
     /* Undo native substitution of a bright factory value before enforcing
@@ -304,6 +304,7 @@ static void text(unsigned line, unsigned x, const char *s) {
     }
 }
 static unsigned setting(unsigned cursor) {
+    if (link_row(cursor)) return MODE_LINK;
     unsigned j = LOAD_KEY + 1;
     for (unsigned mask = 1; mask <= PIN; mask <<= 1)
         if ((P->build & mask) && j++ == cursor) return mask;
@@ -349,8 +350,9 @@ void panel_apply(unsigned index) {
         unsigned irq = enter();
         S->flags = (retained(S->flags) & ~mask) | (S->draft & mask);
         S->editing = 0;
-        check_groups();
+        if (mask != MODE_LINK) check_groups();
         leave(irq);
+        if (mask == MODE_LINK) link_edited();
     }
 }
 void panel_slots(unsigned index) {
@@ -371,6 +373,10 @@ void panel_menu(void) {
     if (cur != S->last || !IN_EDIT) S->editing = S->pending = 0;
     if (cur != S->last) S->status = 0;
     S->last = cur;
+    if (link_row(cur)) {
+        link_draw(S->editing == cur && IN_EDIT ? S->draft : flags());
+        return;
+    }
     if (light_row(cur) != 255) {
         light_draw(light_row(cur));
         return;

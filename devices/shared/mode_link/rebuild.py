@@ -10,6 +10,7 @@ from textwrap import wrap
 HERE = Path(__file__).resolve().parent
 TARGETS = {
     "ad100ii": ("ad100ii_radio", "cortex-m4", "radio_task"),
+    "button": ("mode_button", "cortex-m0", "service"),
     "sender": ("mode_sender", "cortex-m4", "service"),
     "radio": ("mode_radio", "cortex-m4", "service"),
     "receiver": ("mode_receiver", "cortex-m0", "apply"),

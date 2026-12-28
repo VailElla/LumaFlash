@@ -35,7 +35,7 @@ class Dial(Module):
             self.call(panel.ENTRIES["panel_boot"], R + 0x2400)
             self.set(self.cur - 2, 1)
         self.first = self.uc.mem_read(panel.HELPERS - 8, 1)[0]
-        self.last = 11 if enabled else 3
+        self.last = 12 if enabled else 4  # MODE LINK follows the lamps
         self.set(self.cur, 0)
         self.call(self.ccw)
         self.require(self.first + self.last, 0)
@@ -144,6 +144,8 @@ class Lighting(unittest.TestCase):
                     b.require(b.first + 2, 0)
                     if not enabled:
                         b.call(b.cw)
+                        b.call(b.cw)
+                        b.require(b.first + b.last, 0)
                         b.call(b.cw)
                         b.require(0, 0)
                         self.assertEqual(b.frames(), [])
