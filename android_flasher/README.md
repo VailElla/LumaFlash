@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3)
 
 这是独立的 Android USB OTG 刷写应用，支持在手机上下载、校验固件和刷写 G1、G2、G3 设备。最低系统为 Android 8.0（API 26）。没有 USB Host 的设备仍可导入固件和演练进度。
 
@@ -12,7 +12,7 @@
 
 **X3 Pro** 用户可点 **联网选择设备** 或 **用随附更新包制作**，选定机身和卡口，再点 **LumaSync 联动试用版**。也可导入支持该选项的公开 ZIP。选择对应的设备文件，制作后核对版本名称，再模拟刷写。找不到选项时请更新应用和更新包。普通版不发送面板操作。请用 LumaSync 连接引闪器和灯具。实体设备间的通信与出光仍待验证。[查看五版操作步骤](../docs/X3PRO-LUMASYNC.md)
 
-**X3 Pro N** 的本版变更包只适配已登记的 1,939,048 字节 V1.14 输入，普通版和联动版均会修改热靴固件。需要保留热靴时，请使用桌面向导一键准备或本机制作，保持「双芯片 TTL 试用」关闭。
+**X3 Pro N** 的本版变更包只适配已登记的 1,939,048 字节 V1.14 输入，普通版和联动版均会修改热靴固件。需要保留热靴时，请在桌面向导中选择本机制作，关闭双芯片 TTL。联网下载的两版完整固件都会修改热靴。
 
 ## 联网选择设备
 
@@ -20,7 +20,9 @@
 
 若型号未能匹配，请在提示和最终确认框中对照 **设备型号**、**固件型号** 和 **所选文件**。文件名只能提供线索。AD200 Pro 请核对机身有无 Version A 贴纸，X2T 请核对卡口和 Z01、Z02 标记。拿不准就点 **取消**。只有核实固件确实适用后，才可勾选手动确认并点 **再次核对型号**。重新连接或换文件后须重新核对。手动确认不能跳过升级方式、芯片和文件完整性检查。
 
-默认地址为 `https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json`。默认源使用 schema 1 的 `local-patches-v1` 变更包。在线选版或从本地打开公开 ZIP 后，应用会校验所选变更文件，再提示选择匹配的设备底包。五个 V100 目标与普通版 iT32 需要单独的外部基线。请核对提示的文件名与 SHA-256。文件仅在本机读取，合成完成后再次校验结果。取消选取或校验失败会清除当前选择。
+默认清单为 `https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json`。联网选择会下载并核验完整固件，默认配对 KEY 为 `D798`。自定义 KEY 仅在本机处理。
+
+随附的 26.12.28 变更包使用 `6B21`，需要匹配的底包。五个 V100 目标与普通版 iT32 需要单独的外部基线。请核对提示的文件名与 SHA-256。文件仅在本机读取，合成完成后再次校验结果。
 
 清单、变更文件和合成后通过检查的镜像保存在应用缓存。离线可复用已缓存的版本。旧版完整固件源仍可使用 `firmware/<filename>` 或单件 HTTPS 链接。摘要可检查文件完整性，请使用可信固件源。[变更包详情](../docs/PUBLIC_RELEASE.md)
 

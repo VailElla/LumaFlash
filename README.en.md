@@ -9,15 +9,15 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Download the apps**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
+[**Download the apps**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
 
 ## Choose an image
 
 Open the [firmware library](https://github.com/VailElla/LumaFlash/tree/firmware) and choose a category, family and hardware revision. The **125 ready-to-flash images** cover 40 families. Each version includes an `info.json` with the source commit, size and SHA-256. The five X3 Pro mounts also offer a **LumaSync 联动试用版** in a separate subfolder. Bluetooth forwarding and physical light response still need hardware testing.
 
 1. Check the mount and board. The current source build of Studio and Android downloads one complete image. **默认配置** uses the same public pairing KEY `D798` as the manual download. **自定义 KEY** accepts four hexadecimal digits, updates the image locally and rechecks its container. Use the same value across the kit.
-2. For manual installation, use **Download raw file** or extract the [full or category ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-2026.12.28.1) first. Compare the file with its SHA-256 and select the matching `.bin`, `.dfu` or `.fri`. Never flash a ZIP.
-3. **Both X3 Pro N downloads modify the shoe controller.** To preserve it, use a desktop local build with dual-controller TTL off. Older installed apps can still use [the compatibility package](https://github.com/VailElla/LumaFlash/releases/tag/v2026.12.28.1) with a matching input and KEY `6B21`. See [release details](docs/PUBLIC_RELEASE.md).
+2. For manual installation, use **Download raw file** or extract the [full or category ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) first. Compare the file with its SHA-256 and select the matching `.bin`, `.dfu` or `.fri`. Never flash a ZIP.
+3. **Both X3 Pro N downloads modify the shoe controller.** To preserve it, use a desktop local build with dual-controller TTL off. Older installed apps can still use [the compatibility package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) with a matching input and KEY `6B21`. See [release details](docs/PUBLIC_RELEASE.md).
 
 > [Before writing](DISCLAIMER.md), check the board label, especially on AD200 Pro and X2T units. Manual selection can override a model warning. An offline check cannot confirm compatibility with your unit.
 
