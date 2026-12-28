@@ -1,6 +1,6 @@
 <h1 align="center">LumaFlash</h1>
 
-LumaFlash 是独立维护的非官方工具。安装包内含基于厂商固件修改的增强固件。[源码许可与固件权利](LEGAL.md) · [刷写风险](DISCLAIMER.md)
+LumaFlash 是独立维护的非官方工具。带离线固件库的安装包内含基于厂商固件修改的增强固件。[源码许可与固件权利](LEGAL.md) · [刷写风险](DISCLAIMER.md)
 
 <p align="center">
 <strong>简体中文</strong> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.en.md">English</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a><br>

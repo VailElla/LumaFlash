@@ -69,7 +69,7 @@ KEY = AR   →  KEY ^ ID + 12B SPECK-64/128 滚动码 + MAC    # 三层纵深抗
 | **KEY 配对菜单** | 不同设备提供的选项不同。部分型号复用已有设置。 | iT32R 的「引闪 KEY」只有开和关，灯体 AR 在 TTL 页切换。请查[各机型的菜单和限制](docs/设备清单.md)。 |
 | 🛡️ **三层纵深抗重放（AR）** | `SPECK-64/128` 12B 滚动码 + 32-bit MAC + 封堵 `0x1A` 盲闪 + `WHITE_DATA=1` + 密钥频偏 + `W=4096` / KeeLoq 双帧重同步 + 4 机位 `TX_ID (0..3)` + `ATK` 告警 | 不仅防陌生人误触，更抵御 SDR 录制重放；`640–768µs` 空口帧长直接突破 ESP32-S3 片上 `403.2µs` IQ 缓冲硬上限 |
 | 🎛️ **16 分组全系互通** | 全系支持 `A–F` + `0–9` 共 16 分组 | 统一对齐 AD200 Pro II 线协议（`0..9=0x00..0x09`、`A..F=0x0A..0x0F`、`ALL=0x50`），多灯复杂布光彻底打通 |
-| ⚡ **1/1024 .. 1/1 .. 1.1/1（可选 1/8192 & 1.3/1）** | 支持 `1/512`、`1/1024` 超微功率（10 款主力实验支持至 `1/8192`），以及 `1.1/1` 满放档与可选高风险 `1.3/1` 娱乐超频档；M 高速同步沿用所选的功率范围 | 采用**途径 A（不改动高压电容目标电压）**，严格单调阶梯绝不跳过 `1/1`，彩屏/触屏动态缩字防溢屏；`1.3/1` 明确标注娱乐自负；低功率实验档在硬件下限附近可能无差别或不稳定 |
+| ⚡ **1/1024 .. 1/1 .. 1.1/1（可选 1/8192 & 1.3/1）** | 支持 `1/512`、`1/1024` 超微功率（10 款主力实验支持至 `1/8192`），以及 `1.1/1` 满放档与可选高风险 `1.3/1` 娱乐超频档；M 高速同步沿用所选的功率范围 | 采用**途径 A（不改动高压电容目标电压）**，严格单调阶梯绝不跳过 `1/1`，彩屏/触屏动态缩字防溢屏；`1.3/1` 为高风险实验档；低功率实验档在硬件下限附近可能无差别或不稳定 |
 | ⏱️ **HSS 快门与低功率修复（PR #52）** | X3 Pro / AD200 Pro II 的 Direct EV + HSS 保留 B3 同步标志并发送完整 `D5 19` 快门；B6 仅在协议要求时预装快速触发；M HSS 的显示回写、拨轮、拖动、接收与计时器查表修正 | 修复 HSS 下只发 `D5`、灯端等待完整快门指令的问题；M HSS 沿用所选功率范围（AD200 Pro II 默认可选 1/1024、实验可选 1/8192；iT30 Pro 手动调节可拖过 1/16）；档位仅表示控制指令，未经实灯测光标定 |
 | 🚫 **独立关闭光控（NO-OPT）** | 热靴机顶闪专属 C.Fn `NO-OPT / 关闭光控` 开关 | 模式切换一键跳过/隐藏 S1/S2 光敏与光学主从，防止现场他人闪光误触发 |
 | 🔤 **术语与版本现代化** | 全系点阵/彩屏 `MASTER → TX`、`SLAVE → RX`，统一显示版本号 `V9.1.2`（段码 `9.1`） | 界面直观现代，刷入后开机/菜单一眼确认改版状态 |
@@ -559,7 +559,7 @@ V860II-N (G3) / AD600BM (G3) 保持原版 M 档功率序列，**不另加 1/1024
 
 ## <a id="credits" name="credits" style="scroll-margin-top:12rem"></a>许可与致谢
 
-- 本项目原创代码与文档：**[GPL-3.0-or-later](LICENSE)**。厂商固件与第三方组件不在许可范围内，详见 LICENSE 末尾的「许可范围说明」。
+- 本项目原创代码与文档：**[GPL-3.0-or-later](LICENSE)**。厂商固件与第三方组件不在许可范围内，各自的许可与当前发布范围见[权利说明](LEGAL.md)。
 - **社区贡献署名**：
   - **Godox AD200 Pro II（`ad200proii_mask`，V1.05 底层同步字代码洞架构）**：由 **Priestess（[@PriestessVFTS](https://github.com/PriestessVFTS)）** 独立逆向、编写补丁模块并完成实机验证（许可：GPL-3.0-or-later，详见 [`devices/ad200proii/README.md`](devices/ad200proii/README.md)）。
   - **Godox iT32 V1.18（`it32-v1.18-x5-gr-test3`）、圆头版 iT32R V1.02（`it32r-v1.02-test5`）& Godox V100 全五卡口 C/N/S/F/O（`v100-rc9-rtc-standby-test1`）**：由 **T.hiery（[@ggssghatsys-beep](https://github.com/ggssghatsys-beep)）**（[`godox-low-power-firmware`](https://github.com/ggssghatsys-beep/godox-low-power-firmware)）开发并融合进 Studio，工坊界面已为 `iT32`、`iT32R` 与 `V100 C/N/S/F/O` 全 7 款机型特化标注 **`T.hiery 开发`** 专属徽章。
@@ -569,7 +569,7 @@ V860II-N (G3) / AD600BM (G3) 保持原版 M 档功率序列，**不另加 1/1024
 - 相关独立项目：[**Godox-S3-Trigger**](https://github.com/YuchanHu/Godox-S3-Trigger) —— ESP32-S3 引闪器固件（GPL-3.0-or-later），本项目的协议结论与抗重放物理层实测与其净室实现互为交叉验证。
 - 技术栈：[Unicorn](https://www.unicorn-engine.org/) · [Capstone](https://www.capstone-engine.org/) · [Ghidra](https://ghidra-sre.org/)
 
-> 本项目与 Godox 官方无关，未获其授权或背书。所有商标归其各自所有者。
+> 本项目独立维护，提及 Godox 不表示获得其授权或背书。所有商标归其各自所有者。
 
 ---
 
