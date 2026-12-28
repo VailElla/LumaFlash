@@ -833,7 +833,9 @@ function setupStudio() {
   };
   $("addLamp").onclick = () => {
     const {channel, radioId, firmware, powers, ar} = current();
-    rig.lamps.push({model: "ad200", channel, radioId, firmware, ar, group: Object.keys(powers)[0] || "A"});
+    // Reuse a model from the starter rig so adding a lamp also works with
+    // just the two cached receiver images, including when fully offline.
+    rig.lamps.push({model: "ad100", channel, radioId, firmware, ar, group: Object.keys(powers)[0] || "A"});
     renderScene(rig.lamps.length - 1);
     $("heads").lastElementChild.querySelector("select").focus();
   };

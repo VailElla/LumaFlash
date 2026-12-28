@@ -38,7 +38,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       const body=init.headers?.['Content-Type']==='application/json' ? JSON.parse(init.body) : {};
       window.requests.push({path,body});
       if(path==='/api/generate') {
-        if (${Boolean(opts.all || opts.only)} && body.devices.every(id=>Bench.row(id).firmware.matches)) return fetchLocal(url,init);
+        if (${Boolean(opts.all || opts.only)}) return fetchLocal(url,init);
         const files=body.devices.map(id=>({device:id,name:id,filename:id+'_keyD798.bin',patch_count:4,
           size:1024,sha256:'b'.repeat(64),verify_results:[{ok:true,msg:'PASS'}]}));
         return api({build:{id:'fixture',created:'2026-01-01',key:{hex:'0xD798'},verify:true,files}});
@@ -97,9 +97,14 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await click("#ttl-switch-hint summary");
   await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D798' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
   if (opts.only || opts.all) {
+    if (demo) throw Error("演示模式不能验证实际固件生成。");
+    if (opts.only && !/^[a-zA-Z0-9_-]+$/.test(opts.only)) throw Error("无效的设备 ID");
     await click("#clear");
     if (opts.only) await click('[data-device="' + opts.only + '"]');
     else await click("#selectAll");
+    const unavailable = await evalJs("Bench.selected().filter(d=>!d.firmware.matches).map(d=>d.id)");
+    if (unavailable.length) throw Error("实际生成需要已核对的本机底包，缺少 " + unavailable.join("、"));
+    await evalJs('Bench.$("autoFetch").checked=false');
   }
   await click('[data-stage=export]');
   check("输出清单与所选数量一致", await evalJs("Bench.$('plan').querySelectorAll('details').length === Bench.selected().length"));

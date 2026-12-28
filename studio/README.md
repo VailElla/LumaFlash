@@ -78,7 +78,7 @@
 ## 四、测试与 API 文档
 
 - 后端接口契约见 [`studio/API.md`](API.md)。
-- 运行完整 API 回归测试（16 项）：
+- 运行 API 回归测试
   ```bash
   python studio/tests/test_api.py -v
   ```
@@ -91,3 +91,5 @@ node studio/tests/test_ui.mjs --url 'http://127.0.0.1:18780/?view=practice'
 node studio/tests/test_ui.mjs --url 'http://127.0.0.1:18780/advanced'
 node studio/tests/test_ui.mjs --url 'http://127.0.0.1:18780/advanced?mock=1'
 ```
+
+在 `/advanced` 测试中显式指定 `--only x3pros` 或 `--all`，会调用本机制作接口并在测试服务的产物目录中写入结果。先准备匹配的本机底包。缺少底包时测试会停止，演示模式不能执行此项。

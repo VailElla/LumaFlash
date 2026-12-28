@@ -275,6 +275,8 @@ private class LampControl(
     private val power = PowerKey(context, "灯 $number", switch)
     private val name = context.label("", 14, bold = true)
     private val status = context.label("", 14, StudioColors.muted)
+    private var channelText = ""
+    private var responseText = ""
     private val symbol = Symbol(context, Mark.FLASH, StudioColors.muted)
     private val burst = context.shape(0xFFFFD369.toInt(), 14).apply { alpha = 0 }
     private val animation = ValueAnimator.ofInt(0, 224, 156, 0).apply {
@@ -301,8 +303,13 @@ private class LampControl(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // Keep the full group label and the settings affordance on narrow / large-text screens.
-        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - context.dp(40)
-        symbol.shown(name.paint.measureText(name.text.toString()) <= room)
+        val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        symbol.shown(name.paint.measureText(name.text.toString()) <= room - context.dp(40))
+        // Reserve a whole line for the response on both cards if a long result
+        // would wrap. This also keeps the two sets of physical controls aligned.
+        val separator = if (status.paint.measureText("CH 32 · 频道不同") <= room) " · " else "\n"
+        val line = channelText + separator + responseText
+        if (status.text != line) status.text = line
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -317,17 +324,18 @@ private class LampControl(
             PracticeRig.Response.WAITING, PracticeRig.Response.OFF -> StudioColors.muted
             else -> StudioColors.danger
         }
-        val channel = "CH ${lamp.channel}"
+        channelText = "CH ${lamp.channel}"
+        responseText = response.label
         name.text = "灯${index + 1} · ${lamp.group}组"
         pilot.available(lamp.on)
         power.reflect(lamp.on)
         isClickable = lamp.on
-        status.text = "$channel · ${response.label}"
+        requestLayout()
         status.setTextColor(tone)
         symbol.tint(tone)
         background = context.clickSurface(if (lit) StudioColors.warm else StudioColors.paper, 14,
             if (lit) StudioColors.orange else StudioColors.line)
-        contentDescription = "${name.text}，${status.text}，接收设置"
+        contentDescription = "${name.text}，$channelText，$responseText，接收设置"
     }
 
     fun light() {
