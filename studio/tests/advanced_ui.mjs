@@ -92,9 +92,26 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     const text = await evalJs(`[...Bench.$("sheetBody").querySelectorAll("details")]
       .find(d=>d.querySelector("summary")?.textContent==="机内操作与保存方式")?.textContent || ""`);
     check("操作说明跟随当前构建 " + mode, mode === "id99" ?
-      text.includes("无线 ID 99") && text.includes("STEP") && !text.includes("抗重放") :
+      text.includes("无线 ID 99") && text.includes("原版 TTL") && !text.includes("抗重放") :
       text.includes("KEY Mode") && !text.includes("无线 ID 99 启用配对"));
     await click("#dismiss");
+    if (mode === "id99") {
+      check("ID=99 默认保留原版 TTL", await evalJs(`(() => {
+        const opt = document.querySelector('[data-option="id99_ttl"]');
+        const cfg = Bench.workshop.effective(Bench.row("x3pros"));
+        return opt && !opt.checked && cfg.capabilities.ttl_menu.tx.enabled === false;
+      })()`));
+      await click('[data-option="id99_ttl"]');
+      await waitFor("显式选择后开放 ID=99 TTL 入口", `!Bench.state.busy &&
+        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true`);
+      await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
+      await waitFor("ID=99 TTL 说明提供 STEP 入口", `Bench.$("sheet").open &&
+        Bench.$("sheetBody").textContent.includes("在 STEP 页中间点按 TTL")`);
+      await click("#dismiss");
+      await click('[data-option="id99_ttl"]');
+      await waitFor("关闭后恢复 ID=99 原版 TTL", `!Bench.state.busy &&
+        Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === false`);
+    }
   }
   await click('[data-option=touch_ui]');
   await waitFor("关闭触屏入口后说明依赖条件",`!Bench.state.busy && Bench.workshop.settings('x3pros').touch_ui === false &&

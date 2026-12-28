@@ -173,7 +173,8 @@ class CatalogTest(unittest.TestCase):
         legacy = config.project(self.targets["x3pros"], {"mode": "id99"})["capabilities"]
         self.assertEqual(legacy["center_input"], catalog.CENTER_INPUT["x3pros"])
         self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
-        self.assertTrue(legacy["linear_tx"])
+        self.assertFalse(legacy["linear_tx"])
+        self.assertFalse(legacy["ttl_menu"]["tx"]["enabled"])
         self.assertFalse(legacy["radio"]["tx_slot"])
 
     def test_exposure_paths_and_build_choices(self):
@@ -368,7 +369,7 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(limits["FRONT"], limits["REAR"])
 
     def test_conditional_pages_without_changing_requested_options(self):
-        overrides = {"mode": "id99", "native_ttl": True, "touch_ui": True}
+        overrides = {"mode": "id99", "id99_ttl": True, "native_ttl": True, "touch_ui": True}
         legacy = config.project(self.targets["x3pros"], overrides)["capabilities"]
         self.assertTrue(legacy["linear_tx"])
         self.assertIsNone(legacy["radio"]["mode_link_entry"])
@@ -377,7 +378,7 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(without_key["radio"]["mode_link_entry"], "分组设置 / Link")
         self.assertTrue(legacy["ttl_menu"]["tx"]["enabled"])
         self.assertEqual(legacy["controls"]["A03"]["state"], "enabled")
-        for opt in ("native_ttl", "touch_ui"):
+        for opt in catalog.ID99_TTL:
             disabled = config.project(self.targets["x3pros"], dict(overrides, **{opt: False}))["capabilities"]
             self.assertFalse(disabled["linear_tx"])
             self.assertFalse(disabled["ttl_menu"]["tx"]["enabled"])

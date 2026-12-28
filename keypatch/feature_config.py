@@ -162,11 +162,13 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
         elif catalog.id_switch(did, normalized) and key in catalog.MODE_DEPENDENT:
             state, effective, reason, via = "unavailable", None, "ID=99 兼容模式不使用此项", ["mode"]
-        elif catalog.id_switch(did, normalized) and key in ("native_ttl", "touch_ui"):
-            required = "touch_ui" if key == "native_ttl" else "native_ttl"
-            if not normalized.get(required):
+        elif key == "id99_ttl" and not catalog.id_switch(did, normalized):
+            state, effective, reason, via = "unavailable", None, "选用 ID=99 兼容构建后生效", ["mode"]
+        elif catalog.id_switch(did, normalized) and key in catalog.ID99_TTL:
+            missing = [k for k in catalog.ID99_TTL if k != key and not normalized.get(k)]
+            if missing:
                 state, effective, reason, via = (
-                    "unavailable", None, "ID=99 的 TTL 入口需要同时开启 TTL 发射和触摸屏入口", [required]
+                    "unavailable", None, "STEP 的 TTL 入口需同时开启 ID=99 线性 TTL、TTL 发射和触摸屏入口", missing
                 )
         elif key == "ui_redesign":
             via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
@@ -377,7 +379,7 @@ def project(info: dict, current: dict | None = None) -> dict:
             "side_effect": radio["impact"],
             "tip": ("在 STEP 页中间点按 TTL，在原版与线性发射之间切换。"
                     if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
-                    else "此构建使用原版 TTL 发射。开启「TTL 发射」和触摸屏入口后，可在 STEP 页切换发射协议。"),
+                    else "此构建保留原版 TTL 发射。可额外开启「ID=99 线性 TTL」，与「TTL 发射」和「触摸屏入口」配合。"),
         }
     row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:

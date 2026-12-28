@@ -1,6 +1,7 @@
 """Offline X3 Pro S ID=99 camera TTL test with an authorized V1.11 image."""
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 import sys
 import unittest
@@ -8,6 +9,7 @@ import unittest
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1
 
+from common import normalize_options
 from devices import x3pros
 from families import x3pro_panel
 from families import x3pros_legacy_ttl_panel_code as legacy_panel
@@ -35,8 +37,25 @@ class LegacyTtl(unittest.TestCase):
         cls.original = _original("x3pros")
         cls.spec = x3pros.SPEC
         cls.codec = ttl.get_spec("x3pros", source_sha=cls.spec.sha256)
-        cls.options = {"mode": "id99", "native_ttl": True, "touch_ui": True}
+        cls.options = {"mode": "id99", "id99_ttl": True}
         cls.image = x3pros.apply(cls.original, 0x5261, cls.options)[0]
+
+    def test_stock_is_byte_identical_with_raw_and_normalized_defaults(self):
+        mode_only = {"mode": "id99"}
+        normalized = normalize_options(x3pros.DEVICE, mode_only)
+        self.assertFalse(normalized["id99_ttl"])
+        self.assertTrue(normalized["native_ttl"] and normalized["touch_ui"])
+        for opts in (mode_only, normalized, dict(mode_only, id99_ttl=False)):
+            with self.subTest(opts=opts):
+                img, _ = x3pros.apply(self.original, 0x5261, opts)
+                self.assertFalse(x3pro_panel.has_legacy_ttl(self.spec, img))
+                self.assertFalse(ttl.detect_native_ttl(img, base=self.spec.base))
+                self.assertEqual(sha256(img).hexdigest(), "aff4a649d01eb7cb10bb0ac7e0bf5eac1c2b45cbdb18b5356e33d4b3f77cb96f")
+        selected = normalize_options(x3pros.DEVICE, self.options)
+        self.assertTrue(selected["id99_ttl"])
+        self.assertTrue(x3pro_panel.has_legacy_ttl(self.spec, self.image))
+        self.assertTrue(ttl.detect_native_ttl(self.image, base=self.spec.base))
+        self.assertEqual(x3pros.apply(self.original, 0x5261, selected)[0], self.image)
 
     def test_step_selector_and_camera_spi(self):
         q = Step(self.image)

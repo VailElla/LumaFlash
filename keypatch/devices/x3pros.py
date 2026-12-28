@@ -24,6 +24,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
+from feature_catalog import ID99_TTL  # noqa: E402
 import x3pro_native_ttl as native_ttl  # noqa: E402
 from families import x3pro_battery, x3pro_family, x3pros_group, x3pro_panel, x3pro_scene, x3pro_usb
 
@@ -270,6 +271,14 @@ DEVICE["options"] = [
             {"value": "keybtn", "label": "独立 KEY 开关（推荐，保留 ID 与引闪距离）"},
             {"value": "id99", "label": "旧版 ID=99 开关（兼容回退）"},
         ],
+    },
+    {
+        "id": "id99_ttl",
+        "type": "bool",
+        "default": False,
+        "label": "ID=99 线性 TTL",
+        "desc": "ID=99 兼容构建的可选增强。与「TTL 发射」和「触摸屏入口」同时开启，在 STEP 页切换；初始为原版协议。",
+        "filename_tag": {True: "stepttl"},
     },
     *_BASE_DEVICE["options"],
     x3pros_group.OPTION,
@@ -550,7 +559,7 @@ def _detect_mode(patched: bytes) -> str:
 
 
 def _wants_legacy_ttl(opts):
-    return opts["mode"] == "id99" and opts["native_ttl"] and opts["touch_ui"]
+    return opts["mode"] == "id99" and all(opts.get(k) is True for k in ID99_TTL)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
@@ -574,7 +583,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
 
 def _apply_base(data: bytes, key: int, opts: dict) -> tuple[bytes, list[dict]]:
     if opts["mode"] == "keybtn":
-        fam_opts = {k: v for k, v in opts.items() if k != "mode"}
+        fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
         return x3pro_family.apply(SPEC, data, key, options=fam_opts)
     # id99 兼容模式
     if len(data) != SPEC.image_size:
@@ -659,7 +668,7 @@ def _verify_base(patched: bytes, key: int, opts: dict | None) -> list[tuple[bool
     else:
         mode = opts["mode"]
         if mode == "keybtn":
-            fam_opts = {k: v for k, v in opts.items() if k != "mode"}
+            fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
             return x3pro_family.verify(SPEC, patched, key, options=fam_opts)
         led_mgr = bool(opts.get("led_mgr", False))
         led_prog = led_mgr

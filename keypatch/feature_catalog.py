@@ -157,6 +157,7 @@ OPTIONS = {
     "overdrive_level": ("power_max", "本机上限", "Local ceiling", "n/1"),
     "overdrive_11": ("power_max", "超频", "Overdrive", "OD"),
     "native_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
+    "id99_ttl": ("metering", "ID=99 线性 TTL", "ID=99 linear TTL", "TTL"),
     "canon_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "sony_oem_fix": ("metering", "热靴兼容", "Hot shoe compatibility", "TTL"),
     "tx_gr_scroll": ("group", "主控 Gr 选组", "Group selection", "Gr"),
@@ -237,6 +238,7 @@ RESOURCE_USE = (
 # A second builder uses the radio ID as its switch. Other options and the
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
+ID99_TTL = ("id99_ttl", "native_ttl", "touch_ui")
 MODE_DEPENDENT = ("anti_replay", "tx_id")
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
@@ -457,7 +459,7 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
             touch = "和触摸屏入口" if did in X3_PRO else ""
             tx = f"生成时开启「TTL 发射」{touch}后，可在设置中切换发射协议。"
             if did == "x3pros":
-                tx += "ID=99 兼容构建的发射协议入口位于 STEP 页中间的 TTL。"
+                tx += "ID=99 兼容构建默认使用原版协议；额外开启「ID=99 线性 TTL」后，入口位于 STEP 页中间。"
         tx += MIXED
     if "rx" in controls:
         if did in IT30:
@@ -543,11 +545,13 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
 
     tx_deps = _codec_dependencies(did, "tx")
     if id_switch(did, opt):
-        tx_deps += ("touch_ui",)
+        tx_deps = ID99_TTL
     tx = did in TX and add("A01", "线性发射", tx_deps)
     rx = did in RX and add("A02", "线性接收", _codec_dependencies(did, "rx"))
     for role, deps in ttl_controls(did).items():
         code, label = ("A03", TX_LABEL) if role == "tx" else ("A04", RX_LABEL)
+        if role == "tx" and id_switch(did, opt):
+            deps = ID99_TTL
         menus[role] = {"requires": list(deps), "enabled": add(code, label, deps)}
     if did in ALL:
         add("A12", "KEY ON/OFF", ("key_menu14",) if did == "ad100proii" else ())
