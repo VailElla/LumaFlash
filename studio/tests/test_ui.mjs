@@ -539,8 +539,8 @@ async function main() {
     toggle.click();
     const expanded = hint.innerText;
     toggle.click();
-    return initial.includes('TTL 发射 → 标准原版协议') && initial.includes('KEY OFF')
-      && ['X3 Pro', 'iT30 Pro', 'V100', 'TTL 发射 → 精准线性协议', 'TTL 接收 → 自动', '仅标准']
+    return initial.includes('TTL 发射 → 原版协议') && initial.includes('KEY OFF')
+      && ['X3 Pro', 'iT30 Pro', 'V100', 'TTL 发射 → 增强协议', 'TTL 接收 → 增强', '选「标准」只接收标准指令']
         .every(s => expanded.includes(s))
       && hint.innerText === initial;
   })()`);

@@ -800,7 +800,7 @@ function inspector(card) {
     if (can("set_sync_mode")) field(exposure,"同步",[["FRONT","前帘"],["REAR","后帘"],["HSS","高速同步"]],d.sync_mode,
       sync_mode => action("set_sync_mode",{sync_mode}));
     if (caps.linear_tx && d.firmware_mode === "patched") field(exposure,"TTL 发射",
-      [["standard","标准"],["linear","精准线性"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
+      [["standard","原版协议"],["linear","增强协议"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
     if (can("multi_fire")) {
       const times = inputField(exposure, "频闪次数", "number", d.multi_times, {min:1,max:100});
       const hz = inputField(exposure, "频率 · Hz", "number", d.multi_hz, {min:1,max:199});
@@ -827,7 +827,7 @@ function inspector(card) {
       d.protected ? "hot" : !d.head_ready ? "charging" : d.muted ? "mute" : "ready",
       v => set({head_ready:v !== "charging",protected:v === "hot",muted:v === "mute"}));
     if (caps.linear_rx && d.firmware_mode === "patched") field(exposure,"TTL 接收",
-      [["auto","自动"],["standard","仅标准"]],d.ttl_receive,ttl_receive => set({ttl_receive}));
+      [["auto","增强"],["standard","标准"]],d.ttl_receive,ttl_receive => set({ttl_receive}));
     shortcuts(shooting,[command("test_flash","本机试闪"),command("power_down","功率 −"),command("power_up","功率 +")]);
     shooting.append(element("p", d.group + " 组 · " + d.mode + " · " + d.power + " · 累计 " + d.flash_count + " 次"));
   }

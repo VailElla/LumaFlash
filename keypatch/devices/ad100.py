@@ -3837,8 +3837,8 @@ def verify_id0(patched: bytes, key: int) -> list[tuple[bool, str]]:
 
 _PANEL = studio_lamp.section(DEVICE, ad100_panel.SECTION)
 DEVICE["out_size"] = IMAGE_SIZE + _PANEL.size
-DEVICE["notes"] += " C.Fn 第 3 页新增独立 TTL 接收项。初始自动接收。"
-DEVICE["usage"]["tip"] = DEVICE["usage"].get("tip", "") + " 在 TTL 中选择 AUT 或 STD，仅标准只用 B9 读数。"
+DEVICE["notes"] += " C.Fn 第 3 页新增独立 TTL 接收项。初始接收模式为「增强」。"
+DEVICE["usage"]["tip"] = DEVICE["usage"].get("tip", "") + " 在 TTL 中选 AUT（增强）或 STD（标准），后者只用 B9 读数。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

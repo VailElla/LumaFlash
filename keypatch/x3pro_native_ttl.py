@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Godox X3 Pro 全 5 款家族（STM32U5x9 Cortex-M33 主控 + STM32F0 热靴子 MCU）多品牌可扩展原版 TTL 协议引擎。
+"""Godox X3 Pro 全 5 款家族（STM32U5x9 Cortex-M33 主控 + STM32F0 热靴子 MCU）多品牌可扩展增强 TTL 协议引擎。
 
 架构与内存布局（严格零碰撞，与 keypatch 0x081C0000..0x081CFFFF、x3pro_led_prog 0x081D0000..0x081E7FFF、
 Shadow Flash 环形存储区 0x081EC000..0x081F3FFF 均 0 字节重叠）：
@@ -11,7 +11,7 @@ Shadow Flash 环形存储区 0x081EC000..0x081F3FFF 均 0 字节重叠）：
   - `TTL_ITEM_RAM = 0x20182400`（0x3E4 B，设置页独立第 16 项 `SetView_Item` 对象，紧邻 `PRESET_ITEM_RAM=0x20182000`）；
   - `TTL_TELEM_RAM = 0x20182800`（64 B，`0xBA` 帧遥测快照：`hdr/b4/mask/hss/raw/aux/fec/eff`）。
 
-当前全 5 款机型均已完整启用双 MCU 原版 TTL 协议引擎（统一输出 8 units/EV `0xE0..0xE5` 与线性 1/1..1/8192 TCM）：
+当前全 5 款机型均已完整启用双 MCU 增强 TTL 协议引擎（统一输出 8 units/EV `0xE0..0xE5` 与线性 1/1..1/8192 TCM）：
 - **X3 Pro-C (`x3pro`, Canon E-TTL II, Proto `0x10`)**：热靴与 X3-C V1.38 0 字节差（复用 `x3c_canon_ttl` 124B 桩），25B `0xBA` + `0xB1` 预闪；
 - **X3 Pro-S (`x3pros`, Sony ADI/P-TTL, Proto `0x20`)**：94B SPI/Delay 去重双洞热靴桩，22B `0xBA` + `0xB2` 预闪，根除 HSS 下溢 +3 EV 爆闪与 `cam_fec` 误判；
 - **X3 Pro-N (`x3pron`, Nikon i-TTL, Proto `0x30`)**：94B 去重双洞热靴桩（`raw_base=0x20000028`, `sp+0x0C` 重试），21B `0xBA` + `0xB1` 顺序预闪，根除高 ISO 归零、HSS 8-bit 回绕、20% TCM 拉伸误差及 D/E 组强转 M；
@@ -40,12 +40,12 @@ import x3pro_led_prog as _led_prog  # noqa: E402
 # ===========================================================================
 # 公共 Flash / SRAM 地址常量（全 5 款 X3Pro 均经 Capstone 0 引用验证）
 # ===========================================================================
-NTTL_INJ_BASE = 0x081E8000       # 16 KiB 主控原版 TTL 协议引擎专属代码洞（紧邻 led_prog 结束 0x081E8000）
+NTTL_INJ_BASE = 0x081E8000       # 16 KiB 主控增强 TTL 协议引擎专属代码洞（紧邻 led_prog 结束 0x081E8000）
 NTTL_INJ_SIZE = 0x4000           # 0x081E8000..0x081EBFFF（严格 < 0x081EC000 Shadow Flash 保护区）
 NTTL_MAGIC = b"XT\x01\xBA"       # 4B 自动探测魔数头（X3Pro Native TTL v1, 0xBA）
 
 SHADOW_RAM = 0x20000D38          # 224 B (0xE0) Flash 环形区镜像（原版仅用到 +0xD8）
-TTL_PROTO_RAM = 0x20000E11       # SHADOW_RAM + 0xD9 (1B): 0=标准原版, 1=精准线性协议（掉电持久化）
+TTL_PROTO_RAM = 0x20000E11       # SHADOW_RAM + 0xD9 (1B): 0=原版协议, 1=增强协议（掉电持久化）
 FORCE_SAVE_RAM = 0x2000067D      # 写 1 触发原版 save_shadow_to_flash
 TTL_A0_PUSH_REQ_RAM = 0x200010A3 # 1B 易失标志：GUI tick 异步热推 0xA0 至热靴
 TTL_ITEM_RAM = 0x20182400        # 0x3E4 B：SetView 独立第 16 项 SetView_Item 静态对象
@@ -53,7 +53,7 @@ TTL_TELEM_RAM = 0x20182800       # 64 B：0xBA 帧遥测快照（+00 hdr/+01 b4/
 
 # ===========================================================================
 # Font[43] 预渲染校准 4bpp A4 协议字形（Noto Sans SC 36px，1:1 对齐原版基线/度量）
-# 协议选项 7 字加标题 2 字：准/协/原/性/标/精/议/发/射（全 5 卡口共用，'T'/'L'/'版'/'线' 在全 5 款 X3Pro 原版 Font[43] 中均已存在）
+# 五款 X3 Pro 的 Font[43] 已有 T/L/版，另补协/原/议/发/射/增/强。
 # ===========================================================================
 TTL_FONT43_GLYPHS_ZLIB_B64 = (
     "eNrlmUmOLDUQQO9S6154dvpfBbHwFAIJCRZMEuLuRHjO8VcDG4TV6srOep22wzHnN3+8fnl9EcxJ9fH67fWFPr7DD/Hx+vnH"
@@ -163,9 +163,9 @@ class X3ProNativeTtlSpec:
     # 机内设置菜单文案（TouchGFX Font[43] 中文 / Font[42]&Font[27] 英文）
     menu_cn: str                 # "TTL 发射"
     menu_en: str                 # "TTL TX"
-    stock_cn: str                # "标准原版协议"
+    stock_cn: str                # "原版协议"
     stock_en: str                # "Standard"
-    native_cn: str               # "精准线性协议"
+    native_cn: str               # "增强协议"
     native_en: str               # "Linear"
     extra_cn_chars: str          # Font[43] 需补全的中文字符
     # 主控 0xD0 / 0xA0 同步
@@ -409,7 +409,7 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
         stock_en=ttl_labels.STANDARD_EN,
         native_cn=ttl_labels.LINEAR_CN,
         native_en=ttl_labels.LINEAR_EN,
-        extra_cn_chars="准协原性标精议发射",
+        extra_cn_chars="协原议发射增强",
         d0_build_fn=0x08025DE4,
         d0_strh_hook=0x08025E46,
         d0_buf_ram=0x20000E20,
@@ -469,7 +469,7 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
         stock_en=ttl_labels.STANDARD_EN,
         native_cn=ttl_labels.LINEAR_CN,
         native_en=ttl_labels.LINEAR_EN,
-        extra_cn_chars="准协原性标精议发射",
+        extra_cn_chars="协原议发射增强",
         d0_build_fn=0x08025DB8,
         d0_strh_hook=0x08025E1A,
         d0_buf_ram=0x20000E20,
@@ -529,7 +529,7 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
         stock_en=ttl_labels.STANDARD_EN,
         native_cn=ttl_labels.LINEAR_CN,
         native_en=ttl_labels.LINEAR_EN,
-        extra_cn_chars="准协原性标精议发射",
+        extra_cn_chars="协原议发射增强",
         d0_build_fn=0x08025DCC,
         d0_strh_hook=0x08025E2E,
         d0_buf_ram=0x20000E20,
@@ -589,7 +589,7 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
         stock_en=ttl_labels.STANDARD_EN,
         native_cn=ttl_labels.LINEAR_CN,
         native_en=ttl_labels.LINEAR_EN,
-        extra_cn_chars="准协原性标精议发射",
+        extra_cn_chars="协原议发射增强",
         d0_build_fn=0x08025DB0,
         d0_strh_hook=0x08025E12,
         d0_buf_ram=0x20000E20,
@@ -649,7 +649,7 @@ X3PRO_NATIVE_TTL_SPECS: dict[str, X3ProNativeTtlSpec] = {
         stock_en=ttl_labels.STANDARD_EN,
         native_cn=ttl_labels.LINEAR_CN,
         native_en=ttl_labels.LINEAR_EN,
-        extra_cn_chars="准协原性标精议发射",
+        extra_cn_chars="协原议发射增强",
         d0_build_fn=0x08025DD0,
         d0_strh_hook=0x08025E32,
         d0_buf_ram=0x20000E24,
@@ -721,12 +721,12 @@ def make_native_ttl_option(device_or_ver_id: str) -> dict:
         "id": "native_ttl",
         "type": "bool",
         "default": True,
-        "label": "多品牌原版 TTL 协议引擎（%s，机内实时切换）" % proto,
+        "label": "多品牌增强 TTL 协议引擎（%s，机内实时切换）" % proto,
         "desc": (
-            "开启（默认）：在 0x081E8000 注入双 MCU 原版 TTL 协议引擎并同步修补内嵌热靴子 MCU 镜像（开机自动更新热靴）；"
-            "设置页新增独立第 16 项「TTL 发射 / TTL TX」（支持触屏与旋钮），可实时切换「标准原版协议 / %s」（掉电持久化并异步热推 0xA0）；"
-            "原版模式下彻底消除相机机身偏置、支持 32-bit 饱和防爆闪/黑屏、cam_fec 防双重补偿、HSS 预闪零越界及 1/1..1/8192 无损线性 TCM；"
-            "搭配未改机灯具请选择标准原版协议；关闭：不注入原版 TTL 引擎与热靴补丁" % (sp.native_cn if sp else "原版协议")
+            "开启（默认）：在 0x081E8000 注入双 MCU 增强 TTL 协议引擎并同步修补内嵌热靴子 MCU 镜像（开机自动更新热靴）；"
+            "设置页新增独立第 16 项「TTL 发射 / TTL TX」（支持触屏与旋钮），可实时切换「原版协议 / %s」（掉电持久化并异步热推 0xA0）；"
+            "增强协议下消除相机机身偏置、支持 32-bit 饱和防爆闪/黑屏、cam_fec 防双重补偿、HSS 预闪零越界及 1/1..1/8192 无损线性 TCM；"
+            "搭配未改机灯具请选择原版协议；关闭：不注入增强 TTL 引擎与热靴补丁" % (sp.native_cn if sp else "增强协议")
         ),
         "risk": "low",
         "filename_tag": {False: "nonttl"},
@@ -1082,10 +1082,10 @@ def _bl_bytes(src: int, dst: int) -> bytes:
 
 
 # ===========================================================================
-# 主控 STM32U5x9 原版 TTL 协议引擎代码生成（0x081E8000..0x081EBFFF）
+# 主控 STM32U5x9 增强 TTL 协议引擎代码生成（0x081E8000..0x081EBFFF）
 # ===========================================================================
 def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, dict]:
-    """在 0x081E8000 组装主控侧完整原版 TTL 协议引擎，返回 (code_bytes, layout_dict)。"""
+    """在 0x081E8000 组装主控侧完整增强 TTL 协议引擎，返回 (code_bytes, layout_dict)。"""
     a = _TtlAsm(NTTL_INJ_BASE)
 
     # 0) 8B 固定标识头（魔数 + 4B 品牌标签）
@@ -2303,7 +2303,7 @@ def native_ttl_patched_regions(nspec: X3ProNativeTtlSpec, orig_image: bytes | No
             NTTL_INJ_BASE,
             b"\xff" * len(main_blob),
             main_blob,
-            "原版 TTL 协议引擎主控代码洞 0x%08X（%d/%d B，%s）"
+            "增强 TTL 协议引擎主控代码洞 0x%08X（%d/%d B，%s）"
             % (NTTL_INJ_BASE, len(main_blob), NTTL_INJ_SIZE, nspec.brand_proto_name),
         ),
     ]
@@ -2316,7 +2316,7 @@ def native_ttl_patched_regions(nspec: X3ProNativeTtlSpec, orig_image: bytes | No
 
 
 def detect_native_ttl(patched: bytes, base: int = 0x08020000) -> bool:
-    """零歧义自动检测镜像中是否已注入原版 TTL 协议引擎（0x081E8000 魔数头）。"""
+    """零歧义自动检测镜像中是否已注入增强 TTL 协议引擎（0x081E8000 魔数头）。"""
     off = NTTL_INJ_BASE - base
     if off < 0 or off + 4 > len(patched):
         return False
@@ -3546,7 +3546,7 @@ def _verify_x3pro_ttl_ui(spec, nspec: X3ProNativeTtlSpec, patched: bytes,
         uc.mem_write(xf.KEY_PAGE_FLAG_RAM, b"\x02")
         uc.mem_write(xf.KEY_UI_READY_RAM, b"\x00")
 
-        # 3a) 中文 setupScreen (KEY_PAGE=2)：Row 0 = "标准原版协议" (checked), Row 1 = "精准线性协议", 无 Row 2!
+        # 3a) 中文 setupScreen (KEY_PAGE=2)：Row 0 = "原版协议" (checked), Row 1 = "增强协议", 无 Row 2!
         sv_calls.clear()
         uc.mem_write(ex.g_sys_cfg + 9, b"\x00")
         sp_d = stack_top - 8

@@ -6,11 +6,16 @@ from .x3_ttl_glyphs import LVGL
 
 
 def tx_fallback(a, spec):
-    # The original 2176-byte protocol font fits seven glyphs. Keep it
-    # intact and chain to the two title glyphs in the main TTL region.
+    # The title stays in the main TTL region. The option glyphs belong
+    # in the separate 2176-byte protocol font.
     a.align(4)
     a.label("ttl_title_font")
-    a.emit(build(spec, a.here(), LVGL, spec.font_cn_addr))
+    a.emit(build(spec, a.here(), [g for g in LVGL if chr(g[0]) in "发射"], spec.font_cn_addr))
+
+
+def option_glyphs(original):
+    pool = {g[0]: g for g in (*original, *LVGL)}
+    return [pool[ord(c)] for c in sorted("协原议增强")]
 
 
 def build(spec, address, glyphs, fallback):

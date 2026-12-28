@@ -51,11 +51,11 @@ void gr_menu_title(void) {
         if (f & FLASH_CCT) caption("常亮灯管理 · 闪光灯模式", "LED Lamp Mgr: Flash");
         else caption("常亮灯管理 · LED常亮灯", "LED Lamp Mgr: LED");
     } else if (id == TTL_TX) {
-        if (!(f & TX_LINEAR)) caption("TTL 发射 · 标准原版协议", "TTL TX: Standard");
-        else caption("TTL 发射 · 精准线性协议", "TTL TX: Linear");
+        if (!(f & TX_LINEAR)) caption("TTL 发射 · 原版协议", "TTL TX: Standard");
+        else caption("TTL 发射 · 增强协议", "TTL TX: Linear");
     } else if (id == TTL_RX) {
-        if (f & RX_STANDARD) caption("TTL 接收 · 仅标准", "TTL RX: Standard only");
-        else caption("TTL 接收 · 自动", "TTL RX: Auto");
+        if (f & RX_STANDARD) caption("TTL 接收 · 标准", "TTL RX: Standard only");
+        else caption("TTL 接收 · 增强", "TTL RX: Auto");
     } else if (id == LOW_TILE) {
         if (f & LOW_POWER) caption("低功率扩展 · 开", "Low power: ON");
         else caption("低功率扩展 · 关", "Low power: OFF");

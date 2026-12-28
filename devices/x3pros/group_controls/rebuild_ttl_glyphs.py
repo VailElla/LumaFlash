@@ -1,4 +1,4 @@
-"""Build the two new TTL menu characters for X3 (LVGL) and X3 Pro (TouchGFX).
+"""Build additional TTL menu characters for X3, iT32 (LVGL) and X3 Pro (TouchGFX).
 
 Use the same Noto Sans SC variable font as V100, with Pillow 13 and
 FreeType 2.14.3. See keypatch/families/OFL-NotoSansSC.txt.
@@ -28,7 +28,7 @@ def generate(path):
         font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
         font.set_variation_by_axes([400])
         rows.extend(("", "TOUCHGFX = (" if pro else "LVGL = ("))
-        for char in sorted("发射"):
+        for char in sorted("发射增强"):
             mask, (x, y) = font.getmask2(char, mode="L", anchor="ls")
             box = mask.getbbox()
             image = Image.frombytes("L", mask.size, bytes(mask)).crop(box)
@@ -49,6 +49,23 @@ def generate(path):
             rows.extend(f'        "{part}"' for part in textwrap.wrap(data.hex(), 96))
             rows.append("    )),")
         rows.append(")")
+    # iT32 has a 17 px face with large LVGL records and room for a 2 bpp subset.
+    font = ImageFont.truetype(str(path), 17, layout_engine=ImageFont.Layout.BASIC)
+    font.set_variation_by_axes([400])
+    rows.extend(("", "IT32 = ("))
+    for char in sorted("版增强标"):
+        mask, (x, y) = font.getmask2(char, mode="L", anchor="ls")
+        box = mask.getbbox()
+        image = Image.frombytes("L", mask.size, bytes(mask)).crop(box)
+        w, h = image.size
+        values = [(p + 42) // 85 for p in image.tobytes()]
+        values += [0] * (-len(values) % 4)
+        data = bytes(a << 6 | b << 4 | c << 2 | d
+                     for a, b, c, d in zip(*[iter(values)] * 4, strict=True))
+        rows.append(f'    (ord("{char}"), 272, {w}, {h}, {x + box[0]}, {-y - box[3]}, bytes.fromhex(')
+        rows.extend(f'        "{part}"' for part in textwrap.wrap(data.hex(), 96))
+        rows.append("    )),")
+    rows.append(")")
     return "\n".join(rows) + "\n"
 
 

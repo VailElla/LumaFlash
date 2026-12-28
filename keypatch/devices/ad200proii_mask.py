@@ -20,7 +20,7 @@
 5. led_flash_mode : LED 造型灯/常亮灯新增闪光模式（Cont/Inter/Flash，持续/闪灭/闪光）：
                     空闲自动压至 0% 输出并保留目标亮度显示，双路引闪触发瞬间恢复目标亮度曝光，
                     闪光结束后立即归 0%。
-第 17 行 TTL RX 可选自动或仅标准。两路无线接收均支持 X3 Pro 的造型灯色温命令 0xD8，独立于 led_flash_mode 和功率选项。
+第 17 行 TTL RX 可选「标准」或「增强」。两路无线接收均支持 X3 Pro 的造型灯色温命令 0xD8，独立于 led_flash_mode 和功率选项。
 
 固件运行基址为真实 STM32 Flash 基址 BASE = 0x0800C000（文件长度不变 387,248 B）：
     0x08019226 (off 0x0D226) -> 0x08067F1A (off 0x5BF1A): @PriestessVFTS 原版 34 B 同步字分支（读 +0x0E）
@@ -43,6 +43,7 @@ import common  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
 from families import manual_cm4, proii_direct, proii_fonts, proii_rx  # noqa: E402
+from families.lvgl_menu_font import build_menu_font  # noqa: E402
 
 BASE = 0x0800C000
 ORIGINAL_SIZE = 387248
@@ -299,58 +300,6 @@ AREA_W_DUP_CALLERS = (
 )
 AREA_W_DUP_PTRS = (0x0801D0B8, 0x0801F550)
 
-# LVGL v8 1-bpp 静态后备字形（用于 FONT_MENU_23.fallback，真实渲染中文“抗重放”，零豆腐块，跨平台确定性）
-_AR_CJK_GLYPHS = (
-    # (codepoint, box_w, box_h, ofs_x, ofs_y, adv_w_fp4, 1bpp_packed_bytes)
-    (0x6297, 18, 17, 2, -1, 352, bytes.fromhex(
-        "1020040c01010047fefc00040001000043f01c840c210d08404210108404611110444c11f20780")),
-    (0x653E, 19, 20, 1, -2, 352, bytes.fromhex(
-        "0808010100106004080ffdfe2061040c2083841f50822320446408848110f0221c08418108582111882c193b01c00000")),
-    (0x91CD, 17, 16, 2, -1, 352, bytes.fromhex(
-        "7ffe00403fffe01003ffe1041082087ffc208210410fff8410400803fff80201ffff")),
-)
-
-
-def _build_lvgl_fallback_font(
-    base_va: int, get_dsc_fn: int, get_bmp_fn: int,
-    line_height: int, base_line: int,
-    glyphs: tuple = _AR_CJK_GLYPHS,
-) -> bytes:
-    """构造 231 B 标准 LVGL v8 lv_font_t + 1-bpp SPARSE_TINY 后备字库（供 FONT_MENU_23.fallback 挂接）。"""
-    n = len(glyphs)
-    dsc_va = base_va + 28
-    cmap_va = dsc_va + 24
-    gdsc_va = cmap_va + 20
-    ulist_va = gdsc_va + (1 + n) * 8
-    bmp_va = ulist_va + n * 2
-
-    range_start = glyphs[0][0]
-    range_len = glyphs[-1][0] - range_start + 1
-    ulist = b"".join(struct.pack("<H", cp - range_start) for cp, *_ in glyphs)
-
-    bmps = bytearray()
-    gdsc = bytearray(8)  # gid 0 保留
-    for _cp, bw, bh, ox, oy, adv_w, bdata in glyphs:
-        bidx = len(bmps)
-        bmps.extend(bdata)
-        u0 = (bidx & 0xFFFFF) | ((adv_w & 0xFFF) << 20)
-        u1 = (bw & 0xFF) | ((bh & 0xFF) << 8) | ((ox & 0xFF) << 16) | ((oy & 0xFF) << 24)
-        gdsc.extend(struct.pack("<II", u0, u1))
-
-    lv_font = struct.pack(
-        "<IIhhbbbBIII",
-        get_dsc_fn | 1, get_bmp_fn | 1,
-        line_height, base_line, 0, -2, 2, 0,
-        dsc_va, 0, 0,
-    )
-    # bitfield: cmap_num=1 (bits 0..8) | bpp=1 (bits 9..12) | bitmap_format=0
-    fmt_dsc = struct.pack("<IIIIHHI", bmp_va, gdsc_va, cmap_va, 0, 0, (1 << 9) | 1, 0)
-    cmap = struct.pack("<IHHIIHBB", range_start, range_len, 1, ulist_va, 0, n, 3, 0)
-    blob = lv_font + fmt_dsc + cmap + bytes(gdsc) + ulist + bytes(bmps)
-    if len(blob) & 1:
-        blob += b"\x00"
-    return blob
-
 STR_MASK_ICON = 0x080369A0               # "\ue64f"
 STR_EMPTY = 0x08036970                   # ""
 STR_ON_EN = 0x08038424                   # "On"
@@ -503,7 +452,7 @@ DEVICE = {
     "out_name": "AD200ProII_V9.1.2_key{key:04X}_mask.bin",
     "container_name": "AD200ProII_V9.1.2_key{key:04X}_mask_container.bin",
     "notes": (
-        "第 17 项 TTL RX 切换自动和仅标准接收。主菜单新增第 16 项独立 KEY / KEY模式三态开关（关 / 开 / 抗重放，+0x0E 持久化，原版 Mask 蒙版完整保留）；"
+        "第 17 项 TTL RX 切换「增强」和「标准」接收。主菜单新增第 16 项独立 KEY / KEY模式三态开关（关 / 开 / 抗重放，+0x0E 持久化，原版 Mask 蒙版完整保留）；"
         "支持普通私钥同步字 KEY^(ID&0x7F) 与 12B SPECK-64/128 滚动码+白化+密钥频偏+ATK 告警抗重放，版本号 V9.1.2，"
         "支持 X3 Pro 遥控双色温造型灯（2800–6000 K）。本机 M / 接收引闪 RX / S1/S2 默认 1/1024..1.1/1 与 RF 0xFE。普通 M 和高速同步 M 可选实验下限 1/8192，未做测光标定。（作者：@PriestessVFTS）"
     ),
@@ -1963,7 +1912,7 @@ def _receiver_menu(upper, main):
     a.ldr_lit(1, RAM_NTTL_STATE)
     a.strb_i(0, 1, proii_rx.OFFSET)
     a.b(main["defaults_clr"])
-    for name, text in (("icon", "R"), ("label", "TTL RX"), ("auto_cn", "自动"), ("std_cn", "标准"),
+    for name, text in (("icon", "R"), ("label", "TTL RX"), ("auto_cn", "增强"), ("std_cn", "标准"),
                        ("auto_en", "Auto"), ("std_en", "Std")):
         a.align(4)
         a.cstr("rx_" + name, text)
@@ -2435,20 +2384,17 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
                     "远程普通闪光跳过零脉宽，避免延时计数回绕"))
 
     # 2E. 去重代码洞 #1：lv_color_make 8x48B (0x08028984..0x08028B04, 384 B)
-    #     存放：LVGL 1-bpp 真实中文「抗重放」后备字库 (232 B) + 1/1024 动态缩字助手 + CC2500 即时同步 poll
+    # TTL RX is available independently of the optional anti-replay row.
     ca = _ThumbAsm(COLOR_DUP_CAVE_ADDR, COLOR_DUP_CAVE_END)
-    if anti_replay:
-        fb_blob = _build_lvgl_fallback_font(
-            COLOR_DUP_CAVE_ADDR, FN_LV_GET_GLYPH_DSC_FMT, FN_LV_GET_BITMAP_FMT, 23, 4
-        )
-        ca.label("ar_fallback_font")
-        ca.raw(fb_blob)
-        ca.align(4)
-        patches.append((
-            0x08049A04,
-            struct.pack("<I", COLOR_DUP_CAVE_ADDR),
-            "FONT_MENU_23.fallback -> 0x%08X（1-bpp 真实中文「抗重放」后备字库，零豆腐块）" % COLOR_DUP_CAVE_ADDR,
-        ))
+    chars = "增强" + ("抗重放" if anti_replay else "")
+    ca.raw(build_menu_font(
+        COLOR_DUP_CAVE_ADDR, FN_LV_GET_GLYPH_DSC_FMT, FN_LV_GET_BITMAP_FMT,
+        23, 4, 1, tuple(proii_fonts.menu_glyphs(chars)),
+    ))
+    patches.append((
+        FONT_MENU_23 + 20, struct.pack("<I", COLOR_DUP_CAVE_ADDR),
+        "FONT_MENU_23.fallback -> 0x%08X（%s）" % (COLOR_DUP_CAVE_ADDR, chars),
+    ))
 
     # CC2500 周期同步轮询（支持 ID 变更 + 0/1/2 模式切换即时重载 SYNC / PKTLEN / PKTCTRL0 / 频偏 / SFRX / SRX）
     ca.label("sync_poll_hook")
@@ -4914,7 +4860,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         return res
 
     # 真实 LVGL 子集字库缺字审计（含 fallback 链，零豆腐块）
-    req_menu = "KEY模式开关OnfV9.12Flash闪光/0123456789TTL RXAutoStd自动标准" + ("抗重放AR-ONATK" if anti_replay else "")
+    req_menu = "KEY模式开关OnfV9.12Flash闪光/0123456789TTL RXAutoStd增强标准" + ("抗重放AR-ONATK" if anti_replay else "")
     if unlock_8192:
         req_menu += "-"
     m_menu = _font_missing_glyphs(patched, FONT_MENU_23, req_menu)
@@ -5237,7 +5183,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
                 _call(uc, end, p_fn, {0: group, 1: k, 2: 0xAF})
         check(uc.mem_read(RAM_NTTL_STATE, 4) == bytes(4)
               and uc.mem_read(RAM_TTL_PWR, 1)[0] == 0x85 and uc.mem_read(RAM_BRAND, 1)[0] == 2,
-              f"TTL RX 仅标准接收 B9，过滤 E0..E5 {p_fn:#x}")
+              f"TTL RX 「标准」接收 B9，过滤 E0..E5 {p_fn:#x}")
         for hdr in nttl_rx.TEST_BRAND_HDRS + nttl_rx.TEST_BRAND_HDRS_HSS:
             tv, bv, st = _run_nttl_rx(p_fn, nttl_rx.GRP_ALL, nttl_rx.KEY_HDR, hdr)
             if st[0] != hdr or tv != 0x77 or bv != 2:

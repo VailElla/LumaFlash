@@ -3316,7 +3316,7 @@ def _verify_base(patched: bytes, key: int, full: bool = True,
 
 _PANEL = studio_lamp.section(DEVICE, strobe_segment.section(DEVICE["id"], 44220))
 DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
-DEVICE["notes"] += " 末项 F0 单独控制 TTL 接收。AU 自动，St 仅标准。"
+DEVICE["notes"] += " 末项 F0 单独控制 TTL 接收。AU 增强，St 标准。"
 DEVICE["usage"]["tip"] += " F0 选择 TTL 接收方式，首次和复位默认为 AU。"
 
 

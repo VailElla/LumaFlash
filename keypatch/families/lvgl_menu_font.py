@@ -47,30 +47,30 @@ def decode_ar_cn_glyphs() -> list[tuple[int, int, int, int, int, int, bytes]]:
 def build_menu_font(
     fb_va: int, get_dsc_fmt_va: int, get_bmp_va: int, height: int, baseline: int, bpp: int,
     glyphs: tuple[tuple[int, int, int, int, int, int, bytes], ...],
-    *, large_glyphs: bool = False,
+    *, large_glyphs: bool = False, wide_lines: bool = False,
 ) -> bytes:
     """按码点升序编码稀疏字库，字宽单位为 1/16 px，位图逐字节对齐。"""
     assert (fb_va & 3) == 0
-    dsc_va = fb_va + 0x1C
-    cmap_va = fb_va + 0x34
-    gdsc_va = fb_va + 0x48
+    # Some Pro II panels use 32-bit line height/baseline with compact glyph records.
+    header = struct.Struct("<IIiiBbbBIII" if wide_lines else "<IIHHBbbBIII")
+    dsc_va = fb_va + header.size
+    cmap_va = dsc_va + 24
+    gdsc_va = cmap_va + 20
     # LV_FONT_FMT_TXT_LARGE changes the glyph records, even when both
     # builds use the same 28-byte lv_font_t. Include the reserved glyph 0.
     record = struct.Struct("<IIHHhh" if large_glyphs else "<IBBbb")
     ulist_va = gdsc_va + record.size * (len(glyphs) + 1)
     bmp_va = ulist_va + ((2 * len(glyphs) + 3) & ~3)
 
-    lv_font = struct.pack(
-        "<IIHHBbbBIII",
+    lv_font = header.pack(
         get_dsc_fmt_va | 1,
         get_bmp_va | 1,
         height, baseline,
-        0, -2, 1, 0,
+        0, -3 if wide_lines else -2, 1, 0,
         dsc_va,
         0,
         0,
     )
-    assert len(lv_font) == 0x1C
     fmt_dsc = struct.pack("<IIIIHHI", bmp_va, gdsc_va, cmap_va, 0, 0, 1 | (bpp << 9), 0)
     assert len(fmt_dsc) == 0x18
     r_start = glyphs[0][0]
