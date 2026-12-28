@@ -61,6 +61,15 @@
         <button id="families" class="ghost small" data-glyph="back" hidden>返回型号</button>
         <p id="count" role="status">正在载入设备目录…</p>
         <button id="resetFilters" class="text-btn small" hidden>清除筛选</button>
+        <button id="libraryToggle" type="button" class="small text-btn" hidden aria-expanded="false"
+                aria-controls="libraryPanel">离线固件库</button>
+      </div>
+      <div id="libraryPanel" class="between" hidden>
+        <div><b id="libraryTitle">离线固件库</b><p id="libraryMessage" role="status"></p></div>
+        <div class="wrap">
+          <a id="librarySource" class="text-btn small" href="/api/library/source" download>内置版源码</a>
+          <button id="libraryAction" class="small primary">检查更新</button>
+        </div>
       </div>
       <div id="boardChoices" class="wrap"></div>
       <div id="results" aria-label="设备列表"></div>
@@ -70,14 +79,14 @@
       <div class="target-strip" id="chosen"></div>
       <div class="sources">
         <div id="automatic" class="card stack" hidden>
-          <div class="between"><h2>下载完整固件</h2><span class="tag ok">自动校验</span></div>
+          <div class="between"><h2 id="fullTitle">获取完整固件</h2><span class="tag ok">自动校验</span></div>
           <p class="hint" id="autoTip">将按当前硬件版本获取固件。自定义配对值只在本机处理。</p>
           <div class="pair-fields">
             <label for="pairingPreset">配对 KEY</label>
             <select id="pairingPreset"><option value="D798">默认配置 · D798</option><option value="custom">自定义 KEY</option></select>
             <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4" placeholder="4 位十六进制" aria-label="自定义配对 KEY">
           </div>
-          <p class="hint">配对的设备需使用相同的 KEY。下载完成后仍需核对并确认写入。</p>
+          <p class="hint">配对的设备需使用相同的 KEY。准备完成后仍需核对并确认写入。</p>
           <div class="wrap">
             <button id="auto" class="primary" data-glyph="download">获取并校验</button>
             <button id="autoPanel" hidden>LumaSync 联动试用版</button>
@@ -100,7 +109,7 @@
             <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL 试用</label>
             <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
-          <p id="buildKeyHint" class="hint" hidden>本机制作使用 KEY 6B21，更新包沿用发布时的配对配置。自定义 KEY 只用于「下载完整固件」。</p>
+          <p id="buildKeyHint" class="hint" hidden>本机制作使用 KEY 6B21，更新包沿用发布时的配对配置。使用完整固件时可自定义 KEY。</p>
           <div class="wrap" id="makeActions" hidden>
             <button id="local" class="pick">本机制作</button><button id="online" class="pick">联网获取更新包</button><button id="offline" class="pick" hidden>用随附更新包制作 · 26.12.28.1</button>
           </div>
@@ -245,6 +254,7 @@
 <script src="/static/rotary.js"></script>
 <script src="/static/fw_official.js"></script>
 <script src="/static/home.js"></script>
+<script src="/static/library_updates.js"></script>
 <script src="/static/practice.js"></script>
 </body>
 </html>
