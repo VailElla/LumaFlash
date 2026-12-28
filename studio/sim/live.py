@@ -234,6 +234,8 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        out["multiSettings"] = {name: {"min": low, "max": high, "step": 1}
+                                for name, (low, high) in shooting.MULTI_SETTINGS.items()}
         # The direct endpoint's color check is role-dependent. Unlike the
         # catalog's modeling_cct, this does not describe the TX preview menu.
         out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()

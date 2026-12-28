@@ -1285,10 +1285,9 @@ class BaseSimNode:
                 self.sync_mode = sm
             if "zoom_mm" in cfg and cfg["zoom_mm"] is not None:
                 self.zoom_mm = shooting.zoom_stop(cfg["zoom_mm"])
-            if "multi_times" in cfg and cfg["multi_times"] is not None:
-                self.multi_times = max(1, min(40, int(cfg["multi_times"])))
-            if "multi_hz" in cfg and cfg["multi_hz"] is not None:
-                self.multi_hz = max(1, min(100, int(cfg["multi_hz"])))
+            for name, (low, high) in shooting.MULTI_SETTINGS.items():
+                if name in cfg and cfg[name] is not None:
+                    setattr(self, name, max(low, min(high, int(cfg[name]))))
             if "groups_state" in cfg:
                 if not isinstance(cfg["groups_state"], dict):
                     raise ValueError("分组数据格式无效")

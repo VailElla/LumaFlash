@@ -244,6 +244,30 @@ class Boundary(unittest.TestCase):
                 for valid in (2800, 2900, 6500):
                     action("preview_" + entry, row, valid, group="A", field="cct")
 
+    def test_practice_multi_limits_match_preferences_and_shutter(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model in ("x3pros", "x2ts", "v100s", "tt350s"):
+                with self.subTest(model=model):
+                    row = desk.exchange(dict(op="attach", node="tx0", config=config(model)))["node"]
+
+                    def command(op, **kw):
+                        return desk.exchange(dict(op=op, node="tx0", generation=row["generation"], **kw))
+
+                    limits = {"multi_times": {"min": 1, "max": 40, "step": 1},
+                              "multi_hz": {"min": 1, "max": 100, "step": 1}}
+                    self.assertEqual(row["multiSettings"], limits)
+                    for count, hz, expected in ((0, 0, (0,)), (40, 100, tuple(range(0, 400000, 10000))),
+                                                (100, 199, tuple(range(0, 400000, 10000)))):
+                        saved = command("configure", params={"multi_times": count, "multi_hz": hz})["node"]
+                        self.assertEqual((saved["multi_times"], saved["multi_hz"]), (len(expected), 1 if count == 0 else 100))
+                        reply = command("action", action="multi_fire")["result"]
+                        self.assertEqual(tuple(reply["remote_pulses_us"]), expected)
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)

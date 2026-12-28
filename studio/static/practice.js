@@ -515,7 +515,10 @@ function headFields(d, page) {
     ["channel","频道",null,1,32],["group","组别",Array.from("ABCDEF0123456789")],
     ["rf_id","无线 ID",null,0,99],["beeper","蜂鸣",[false,true]]
   ];
-  return [["multi_times","次数",null,1,40],["multi_hz","频率 Hz",null,1,100]];
+  return [["multi_times","次数"],["multi_hz","频率 Hz"]].map(([name,label]) => {
+    const {min,max,step} = d.multiSettings[name];
+    return [name,label,null,min,max,step];
+  });
 }
 
 function headStatus(card) {
@@ -1346,10 +1349,12 @@ function inspector(card) {
     if (d.firmware_mode === "patched" && caps.ttl_menu.tx?.enabled) field(exposure,"TTL 发射",
       [["standard","原版协议"],["linear","增强协议"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
     if (can("multi_fire")) {
-      const times = inputField(exposure, "频闪次数", "number", d.multi_times, {min:1,max:100});
-      const hz = inputField(exposure, "频率 · Hz", "number", d.multi_hz, {min:1,max:199});
-      times.onchange = () => set({multi_times:Number(times.value)});
-      hz.onchange = () => set({multi_hz:Number(hz.value)});
+      for (const [name,label] of [["multi_times","频闪次数"],["multi_hz","频率 · Hz"]]) {
+        const input = inputField(exposure, label, "number", d[name], {...d.multiSettings[name],required:true});
+        input.onchange = () => {
+          if (input.reportValidity()) return set({[name]:input.valueAsNumber});
+        };
+      }
     }
     if (caps.center_input) field(exposure, "单触点", [["0","关"],["1","开"]], +d.single_contact,
       v => set({single_contact:v === "1"}));

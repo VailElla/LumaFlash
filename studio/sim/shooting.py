@@ -14,6 +14,7 @@ import x5_link
 from . import protocol as wire
 
 PICKER = "ABCDEF123"
+MULTI_SETTINGS = {"multi_times": (1, 40), "multi_hz": (1, 100)}
 
 
 def groups(raw, allowed=exposure.GROUPS):
