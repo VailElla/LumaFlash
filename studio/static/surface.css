@@ -84,7 +84,7 @@ hr {border:none;border-top:1px solid var(--line);width:100%;margin:4px 0}
   position:relative;display:flex;align-items:center;justify-content:flex-start;gap:13px;padding:12px 14px;background:transparent;
   color:#c5d0db;text-decoration:none;border:0;border-radius:9px;font-size:15px;font-weight:520;white-space:nowrap;
 }
-.rail nav a:hover,.rail nav button:hover:enabled,.rail .foot-link:hover:enabled {color:#fff;background:#ffffff0d}
+.rail nav a:hover,.rail nav button:hover:enabled,.rail .foot-link:hover:enabled,.rail a.foot-link:hover {color:#fff;background:#ffffff0d}
 .rail nav [aria-pressed="true"],.rail nav [aria-current="page"] {background:#ffffff18;color:white;font-weight:650}
 .rail nav :is([aria-pressed="true"],[aria-current="page"]) svg {color:#ff885c}
 .rail nav :is([aria-pressed="true"],[aria-current="page"])::before {
@@ -92,6 +92,11 @@ hr {border:none;border-top:1px solid var(--line);width:100%;margin:4px 0}
 }
 .rail-footer {margin-top:auto;display:grid;gap:14px}
 .rail .foot-link {font-size:14px}
+.rail .project-link .ico {color:#ffc071}
+.compact-project {display:none}
+.narrow-ui .compact-project {display:flex;gap:6px;align-items:center;justify-content:center;color:var(--muted);
+  padding:10px 12px 20px;font-size:14px;text-decoration:none}
+.compact-project:hover,.compact-project:focus-visible {color:var(--rust);text-decoration:underline}
 .rail-meta {padding:15px 13px 0;border-top:1px solid #ffffff1f;color:#9eacbb;font-size:12px;line-height:1.8}
 .workspace {margin-left:var(--rail);min-width:0}
 .topline {min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px var(--gutter);border-bottom:1px solid var(--line);font-size:14px;background:#fafbfb}

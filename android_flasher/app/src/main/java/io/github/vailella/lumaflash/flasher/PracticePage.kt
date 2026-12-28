@@ -103,7 +103,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
             rig = initialRig()
             render()
         }, top = 12)
-        slot(context.label("轻点灯具可设置频道、ID、接收组和无线模式。练习不操作真机。", 13, StudioColors.muted).apply {
+        slot(context.label("轻点灯具设置无线参数。灯具闪电键轻点试闪，长按开关机。练习不操作真机。", 13, StudioColors.muted).apply {
             gravity = Gravity.CENTER
             inset(0, 14)
         })
@@ -351,8 +351,7 @@ private class GroupPicker(context: Context, title: String, current: Char, change
 private class LampControl(
     context: Context, number: Int, configure: () -> Unit, test: () -> Unit, switch: () -> Unit
 ) : LinearLayout(context) {
-    private val pilot = context.pilot("灯 $number · 本机试闪", test)
-    private val power = PowerKey(context, "灯 $number", switch)
+    private val power = PowerKey(context, "灯 $number", test, switch)
     private val name = context.label("", 14, bold = true)
     private val status = context.label("", 14, StudioColors.muted)
     private val radio = context.label("", 14, StudioColors.ink)
@@ -379,10 +378,7 @@ private class LampControl(
         })
         slot(radio, top = 6)
         slot(status, top = 4)
-        slot(context.row().apply {
-            slot(pilot, weight = 1f, height = context.dp(48))
-            slot(power, weight = 1f, height = context.dp(48), start = 8)
-        }, top = 8)
+        slot(power, top = 8, height = context.dp(48))
         setOnClickListener { configure() }
     }
 
@@ -422,7 +418,6 @@ private class LampControl(
         channelText = "CH ${lamp.channel}"
         responseText = response.label
         name.text = "灯${index + 1} · ${lamp.group}组"
-        pilot.available(lamp.on)
         power.reflect(lamp.on)
         isClickable = lamp.on
         requestLayout()

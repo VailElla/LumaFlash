@@ -324,14 +324,22 @@ const Rotary = (() => {
     return button;
   }
 
-  function power(on, label, change) {
+  function power(on, label, change, tap) {
     const button = face("power",label);
     const action = on ? "关机" : "开机";
     button.classList.add("power-button");
     button.setAttribute("aria-pressed", String(on));
-    button.title = label + " · 长按" + action;
+    button.title = label + (tap && on ? " · 单击试闪，" : " · ") + "长按" + action;
     button.dataset.hint = "长按" + action;
     button.setAttribute("aria-label",button.title);
+    if (tap && on) {
+      button.classList.add("shared-test");
+      button.replaceChildren(Luma.icon("bolt"));
+    }
+    return holdButton(button, tap && on ? tap : null, () => change(!on));
+  }
+
+  function holdButton(button, tap, hold) {
     let timer, hint, pointer;
     function stop() {
       clearTimeout(timer);
@@ -346,16 +354,21 @@ const Rotary = (() => {
       window.addEventListener("blur",stop);
       timer = setTimeout(() => {
         stop();
-        if (button.isConnected && !button.disabled) change(!on);
+        if (button.isConnected && !button.disabled) hold();
       },850);
     }
     function shortPress() {
       if (!timer) return;
       stop();
+      if (!button.isConnected || button.disabled) return;
+      if (tap) { tap(); return; }
       clearTimeout(hint);
       button.classList.add("hinting");
       hint = setTimeout(() => button.classList.remove("hinting"),1400);
     }
+    button.onclick = event => {
+      if (event.detail === 0 && !timer && !button.disabled) tap?.();
+    };
     button.onpointerdown = event => {
       if (event.button !== 0 || !event.isPrimary) return;
       event.preventDefault();
@@ -382,6 +395,6 @@ const Rotary = (() => {
     return button;
   }
 
-  return {supported,angularChange,ScrollSteps,DragSteps,dial,face,power,Sequence};
+  return {supported,angularChange,ScrollSteps,DragSteps,dial,face,power,holdButton,Sequence};
 })();
 if (typeof module !== "undefined") module.exports = Rotary;

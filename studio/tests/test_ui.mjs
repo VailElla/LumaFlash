@@ -334,6 +334,8 @@ async function main() {
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-extensions',
+    // This temporary test profile must not prompt for the Mac user's keychain.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain', '--password-store=basic'] : []),
     '--hide-scrollbars',
     '--remote-allow-origins=*',
     '--window-size=1440,1400',

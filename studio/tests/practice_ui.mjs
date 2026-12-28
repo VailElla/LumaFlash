@@ -232,6 +232,87 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     return !Rotary.dial(["left","right"],"灯",()=>{}).querySelector("button");
   })()`));
 
+  check("桌面 GitHub 入口只链接项目主页，Star 自愿且不弹窗",await evalJs(`(() => {
+    const links = [...document.querySelectorAll(".project-link,.compact-project,#guideHelp a")];
+    return links.length === 3 && links[0].offsetWidth > 0 && !links[1].offsetWidth &&
+      !document.querySelector("dialog[open]") && links.every(a => a.href === "https://github.com/VailElla/LumaFlash" &&
+      a.target === "_blank" && a.relList.contains("noopener") && a.relList.contains("noreferrer"));
+  })()`));
+  await viewport(390,844);
+  check("窄屏保留 GitHub 页尾入口",await evalJs(`
+    document.querySelector(".compact-project").offsetWidth > 0 &&
+    !document.querySelector(".project-link").offsetWidth &&
+    !document.querySelector("dialog[open]")`));
+  await viewport(1134,700);
+
+  const panel = "#heads .head-unit:first-child ";
+  const lamp = "cards.get(rig.lamps[0]).data";
+  async function keys(...sequence) {
+    for (const key of sequence) {
+      if (key.startsWith("Arrow")) {
+        await evalJs(`document.querySelector("${panel}.dial")
+          .dispatchEvent(new KeyboardEvent("keydown",{key:"${key}",cancelable:true}))`);
+      } else await click(panel + "[data-key=" + key + "]");
+      await ready();
+    }
+  }
+  async function hold(key, label, condition) {
+    await evalJs(`document.querySelector("${panel}[data-key=${key}]").focus()`);
+    const enter = {key:"Enter",code:"Enter",windowsVirtualKeyCode:13};
+    await cdp("Input.dispatchKeyEvent",{type:"rawKeyDown",...enter});
+    await waitFor(label,condition);
+    await cdp("Input.dispatchKeyEvent",{type:"keyUp",...enter});
+    await ready();
+  }
+  if (await evalJs(`!!document.querySelector("${panel}img")`)) {
+    await click(panel+"img");
+    check("点按非触控画面放大，主控触控区仍保留触摸",await evalJs(`
+      $("deviceView").open && $("zoomDisplay").querySelector("img") &&
+      !document.querySelector("#positions img.touch.zoomable")`));
+    await click("#closeDevice");
+  }
+  await keys("menu","press","ArrowRight","press","menu");
+  check("MENU 和 SET 修改真实频道并同步无线表单",await evalJs(`
+    ${lamp}.channel===2 && rig.lamps[0].channel===2 &&
+    document.querySelector("${panel}[data-field=channel]").value==="2" && !$("alignment").hidden`));
+  await keys("menu","press","ArrowLeft","press","menu","mode","press","ArrowRight","press","ArrowRight","press");
+  check("Multi 使用 SET 依次调整次数和频率",await evalJs(`
+    ${lamp}.mode==="MULTI" && ${lamp}.multi_times===6 && ${lamp}.multi_hz===11 &&
+    document.querySelector("${panel}.head-editor").innerText.includes("协议模拟")`));
+  await keys("ArrowRight");
+  check("频闪功率按 0.1 EV 调整",await evalJs(lamp+'.power==="1/16+0.1"'));
+  await keys("mode");
+  check("TTL 页面没有空转的功率拨轮",await evalJs(`
+    ${lamp}.mode==="TTL" && !document.querySelector("${panel}.dial")`));
+  await keys("mode","light","ArrowRight","ArrowRight","press","ArrowRight","press","light");
+  check("造型灯的色温由模拟设备按 100 K 步进读回",await evalJs(`
+    ${lamp}.mode==="M" && ${lamp}.led_cct===5700 && !${lamp}.modeling_lamp`));
+  await hold("light","长按造型灯键只切换灯光",lamp+".modeling_lamp");
+  const shared = await evalJs(`(() => {
+    const b=document.querySelector("${panel}.shared-test").getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  })()`);
+  await mouse("mousePressed",shared.x,shared.y,1);
+  await mouse("mouseMoved",shared.x-70,shared.y,1);
+  await mouse("mouseReleased",shared.x-70,shared.y,0);
+  await ready();
+  check("按住移出共键后松手取消操作",await evalJs(lamp+".powered && !"+lamp+".flash_count"));
+  await mouse("mousePressed",shared.x,shared.y,1);
+  await mouse("mouseReleased",shared.x,shared.y,0);
+  await ready();
+  check("短按共键只试闪本机一次",await evalJs(`
+    ${lamp}.powered && ${lamp}.flash_count===1 && !cards.get(rig.lamps[1]).data.flash_count`));
+  await hold("power","长按共键关机", "!"+lamp+".powered");
+  check("长按后松手不会再次试闪",await evalJs(`${lamp}.flash_count===1`));
+  await hold("power","开机后等待解锁","!!cards.get(rig.lamps[0]).unlock");
+  await keys("ArrowLeft");
+  check("AD200 Pro II 逆转保持锁定",await evalJs("!"+lamp+".powered"));
+  await keys("ArrowRight");
+  check("顺时针开机且清除旧面板状态",await evalJs(`
+    ${lamp}.powered && !cards.get(rig.lamps[0]).unlock && !cards.get(rig.lamps[0]).edit`));
+  await click("#resetScene");
+  await ready();
+
   await evalJs(`(() => {
     window.pulses=[];
     window.flashObserver=new MutationObserver(events=>{
@@ -258,8 +339,10 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     check(label,ok);
   }
   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
-  check("主控与每盏灯均有图形试闪键和电源键",await evalJs(`
-    document.querySelectorAll('#heads [data-key=test_flash] svg').length===2 &&
+  check("AD200 Pro II 试闪与电源共键，AD100 Pro 保留分离键",await evalJs(`
+    document.querySelectorAll('#heads [data-key=test_flash] svg').length===1 &&
+    document.querySelector("#heads .head-unit:first-child [data-key=power].shared-test svg") &&
+    !document.querySelector('#practice .auto,#practice [title="刷新画面"]') &&
     document.querySelectorAll('#positions [data-key=test] svg').length===1 &&
     document.querySelectorAll('#practice [data-key=power] svg').length===3 &&
     [...document.querySelectorAll('#practice .device-keys .hw-key')].every(b=>!/[\\u4e00-\\u9fff]/.test(b.textContent))
@@ -436,6 +519,75 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     check("物理拨轮的 0.1 EV 微调能在设置中读回",await evalJs(`
       document.querySelector("#heads .head-unit:first-child [data-field=localPower]").value==="1/16+0.1"
     `));
+  }
+  await keys("mode","mode");
+  check("AD600BM II 不提供 TTL",await evalJs(lamp+'.mode==="M"'));
+  async function lockLamp() {
+    await hold("power","长按关机","!" + lamp + ".powered");
+    await hold("power","长按启动并等待解锁","!!cards.get(rig.lamps[0]).unlock");
+  }
+  async function swipeUnlock(dx, dy) {
+    const point = await evalJs(`(() => {
+      const screen = document.querySelector("${panel}.power-state.unlock-touch");
+      screen.scrollIntoView({block:"center"});
+      const rect = screen.getBoundingClientRect();
+      return {x:rect.x+rect.width/2, y:rect.y+rect.height/2};
+    })()`);
+    await touch("touchStart",point.x,point.y);
+    await touch("touchMove",point.x+dx,point.y+dy);
+    await touch("touchEnd");
+    await ready();
+  }
+  const locked = `${lamp}.powered===false && !!cards.get(rig.lamps[0]).unlock`;
+  for (const id of ["ad100proii","ad300proii","ad400proii","ad600proii","it30pros","it32","it32r"]) {
+    await select(first+"[data-field=model]",id);
+    await ready();
+    if (id === "ad100proii") {
+      await keys("light","press","ArrowRight");
+      check("AD100 Pro II 按下 SET 开灯，转动调一档",await evalJs(lamp+".modeling_lamp && "+lamp+".led_dim===90"));
+      await keys("press","light");
+      await lockLamp();
+      await keys("ArrowUp");
+      check("AD100 Pro II 拨轮向上不会解锁",await evalJs(locked));
+      await waitFor("AD100 Pro II 超时返回关机",`!${lamp}.powered && !cards.get(rig.lamps[0]).unlock`,8000);
+      await hold("power","AD100 Pro II 可重新启动","!!cards.get(rig.lamps[0]).unlock");
+      await keys("ArrowDown");
+      check("AD100 Pro II 拨轮向下解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it30pros") {
+      await lockLamp();
+      await swipeUnlock(-45,0);
+      check("iT30 Pro 左滑仍锁定",await evalJs(locked));
+      await swipeUnlock(45,0);
+      check("iT30 Pro 右滑解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it32") {
+      await lockLamp();
+      await keys("ArrowDown");
+      check("iT32 拨轮向下仍锁定",await evalJs(locked));
+      await swipeUnlock(0,-45);
+      check("iT32 上滑屏幕解锁",await evalJs(lamp+".powered"));
+    }
+    if (id === "it32r") {
+      await lockLamp();
+      await keys("ArrowDown");
+      check("iT32R 可向下转动拨轮解锁",await evalJs(lamp+".powered"));
+    }
+    check(id + " 面板使用对应的布局及共键",await evalJs(`(() => {
+      const unit=document.querySelector("${panel}.live-display");
+      const board = unit.querySelector(".head-keys");
+      const power = unit.querySelector(".shared-test");
+      const display = unit.querySelector(".glass,.empty-display");
+      if (!power || !display || unit.querySelector("[data-key=test_flash]") ||
+          !!board !== ${id.startsWith("ad")}) return false;
+      if (!board) return !unit.classList.contains("vertical-head");
+      const buttons = board.getBoundingClientRect();
+      const screen = display.getBoundingClientRect();
+      if (${["ad100proii","ad300proii"].includes(id)})
+        return unit.classList.contains("vertical-head") && buttons.right <= screen.left + 1 &&
+          power.getBoundingClientRect().left >= screen.right - 1;
+      return !unit.classList.contains("vertical-head") && buttons.left >= screen.right - 1;
+    })()`));
   }
   await click("#resetScene");
   await ready();

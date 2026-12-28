@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
@@ -224,6 +225,7 @@ class MainActivity : AppCompatActivity() {
         val events = FlashWorkspace.Events(
             mode = ::showPractice,
             tools = ::tools,
+            project = ::openProject,
             chooseOnline = ::chooseOnline,
             chooseFile = ::pickLocalFile,
             choosePack = ::loadBundledArchive,
@@ -259,14 +261,24 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("取消", null).show()
     }
 
+    private fun openProject() {
+        if (session.active != null) return
+        val project = Uri.parse("https://github.com/VailElla/LumaFlash")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, project))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "没有可打开此链接的应用，请访问 $project", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun tools() {
         if (showingPractice) {
             AlertDialog.Builder(this).setTitle("模拟引闪")
-                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组，灯具上的闪电键只触发本机。长按电源键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
+                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组。灯具闪电键轻点只试闪本机，长按同一个键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
                 .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
             return
         }
-        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号")
+        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号", "☆  GitHub 项目（可选 Star）")
         AlertDialog.Builder(this).setTitle("LumaFlash  ${BuildConfig.VERSION_NAME}")
             .setItems(choices) { _, index ->
                 when (index) {
@@ -276,6 +288,7 @@ class MainActivity : AppCompatActivity() {
                     3 -> AlertDialog.Builder(this).setTitle("本次操作记录")
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
                     5 -> chooseFontSize()
+                    6 -> openProject()
                     4 -> AlertDialog.Builder(this).setTitle("刷写前的准备")
                         .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
                         .setPositiveButton("知道了", null).show()

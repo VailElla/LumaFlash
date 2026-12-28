@@ -201,7 +201,7 @@ function allCards() {
 function cardFor(item) {
   if (!cards.has(item)) {
     const id = (item.group ? "rx" : "tx") + (++nextCard);
-    cards.set(item, {id, item, version: 0, log: [], packets: [], automatic: false});
+    cards.set(item, {id, item, version: 0, log: [], packets: []});
   }
   return cards.get(item);
 }
@@ -228,13 +228,17 @@ function updateNode(card, node, watch = false) {
     delete next.screen;
     delete next.pixelHash;
     next.controls = [];
-    card.automatic = false;
   } else {
     delete next.reason;
   }
   if (node.panelPackets?.length) {
     card.packets = [...node.panelPackets.slice().reverse(), ...card.packets].slice(0, 16);
     if (inspected === card) frameList(card);
+  }
+  if (prior?.generation !== next.generation) {
+    card.turns = null;
+    clearTimeout(card.unlock);
+    card.unlock = card.edit = null;
   }
   card.data = next;
   card.error = "";
@@ -245,7 +249,9 @@ function updateNode(card, node, watch = false) {
     item.firmware = next.firmware_mode === "original" ? "original" : next.key_enabled ? "paired" : "patched";
     item.ar = next.anti_replay_active;
     if (item.group) {
+      const changedGroup = item.group !== next.group;
       item.group = next.group;
+      if (changedGroup) clearShot();
       item.localPower = next.power;
     }
     if (item.powers && next.groups) {
@@ -259,7 +265,7 @@ function updateNode(card, node, watch = false) {
       if (selector !== document.activeElement && selector.dataset.field !== "model") setRadioField(selector, item);
     }
   }
-  if (node.screen || !prior || prior.generation !== node.generation || next.reason) refreshCard(card);
+  if (combinedHeads.has(next.device_id) || node.screen || !prior || prior.generation !== node.generation || next.reason) refreshCard(card);
   else updateReadouts(card);
 }
 
@@ -279,6 +285,9 @@ function prepareCard(card, mode = "auto", draft) {
   const keep = !force && previousData && !card.busy && card.source === source;
   const version = ++card.version;
   card.turns = null;
+  card.edit = null;
+  clearTimeout(card.unlock);
+  card.unlock = null;
   card.dragging = false;
   card.signature = stamp;
   card.error = "";
@@ -377,7 +386,7 @@ async function dispatch(card, op, fields = {}) {
     recordFrames((reply.frames || []).filter(f => !f.burst_tag?.startsWith("mode_link_")));
     if (op === "power") {
       card.turns = null;
-      card.dragging = card.automatic = false;
+      card.dragging = false;
       card.bound = reply.node.generation;
     }
     updateNode(card, reply.node, op !== "frame");
@@ -430,23 +439,169 @@ function panelKey(card, key, extra = {}) {
   return dispatch(card, "input", {input: {key, ...extra}});
 }
 
+// The AD manuals distinguish a wheel below the screen from a selector
+// next to it. Compact touch flashes share the pilot, not the AD keypad.
+const verticalHeads = new Set(["ad100proii", "ad300proii"]);
+const combinedHeads = new Set(["ad100proii", "ad200proii_mask", "ad300proii", "ad400proii", "ad600proii", "ad600bmii"]);
+
+function powerProfile(id) {
+  if (id === "ad100proii") return {shared:true, unlock:"向下转动拨轮解锁", direction:"left"};
+  if (id === "ad300proii") return {shared:true, unlock:"转动拨轮解锁"};
+  if (id === "it32" || id === "it32_wz")
+    return {shared:true, unlock:"向上拨轮或上滑屏幕解锁", direction:"right", swipe:"up"};
+  if (id === "it32r") return {shared:true, unlock:"转动拨轮或上滑屏幕解锁", swipe:"up"};
+  if (/^it30pro[cnsofl]$/.test(id)) return {shared:true, unlock:"逆时针拨轮或右滑屏幕解锁", direction:"left", swipe:"right"};
+  if (combinedHeads.has(id)) return {shared:true, unlock:"顺时针转动解锁", direction:"right"};
+  return {};
+}
+
+function beginUnlock(card) {
+  const generation = card.data.generation;
+  clearTimeout(card.unlock);
+  card.unlock = setTimeout(() => {
+    card.unlock = null;
+    if (cards.get(card.item) === card && card.data?.generation === generation) refreshCard(card);
+  },6000);
+  refreshCard(card);
+}
+
+function finishUnlock(card, lock) {
+  if (!lock || card.unlock !== lock || cards.get(card.item) !== card || rig.pending || card.busy) return false;
+  clearTimeout(lock);
+  card.unlock = null;
+  powerDevice(card,true);
+  return true;
+}
+
+function unlockDial(card) {
+  const {direction} = powerProfile(card.data.device_id);
+  const lock = card.unlock;
+  return Rotary.dial(["left","right"], "开机解锁", key =>
+    (!direction || key === direction) && finishUnlock(card,lock));
+}
+
+function connectUnlockSwipe(screen, card, direction) {
+  const lock = card.unlock;
+  let start;
+  screen.classList.add("unlock-touch");
+  screen.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    start = {id:event.pointerId, x:event.clientX, y:event.clientY};
+    screen.setPointerCapture(event.pointerId);
+  };
+  screen.onpointercancel = screen.onlostpointercapture = () => { start = null; };
+  screen.onpointerup = event => {
+    if (event.pointerId !== start?.id) return;
+    const up = start.y - event.clientY;
+    const right = event.clientX - start.x;
+    start = null;
+    if (direction === "up" ? up >= 24 && up > Math.abs(right) : right >= 24 && right > Math.abs(up))
+      finishUnlock(card,lock);
+  };
+}
+
+// The firmware surfaces expose only a subset of the panel. Keep settings
+// separate from the framebuffer and commit them through the live simulator.
+function headFields(d, page) {
+  if (page === "light") {
+    const color = d.modelingCctRanges?.direct;
+    return [
+      ["modeling_lamp","造型灯",[false,true]],
+      ...(d.actions.includes("led_control") ? [["led_dim","亮度 %",null,10,100]] : []),
+      ...(color ? [["led_cct","色温 K",null,color.min,color.max,color.step]] : [])
+    ];
+  }
+  if (page === "menu") return [
+    ["channel","频道",null,1,32],["group","组别",Array.from("ABCDEF0123456789")],
+    ["rf_id","无线 ID",null,0,99],["beeper","蜂鸣",[false,true]]
+  ];
+  return [["multi_times","次数",null,1,40],["multi_hz","频率 Hz",null,1,100]];
+}
+
+function headStatus(card) {
+  const d = card.data, edit = card.edit;
+  if (!edit) return d.mode === "MULTI" ? "Multi · " + d.power + " · " + d.multi_times + " 次 · " + d.multi_hz + " Hz" :
+    d.mode + (d.mode === "M" ? " · " + d.power : "") + " · " + d.group + " 组";
+  if (d.device_id === "ad100proii" && edit.page === "light")
+    return d.modeling_lamp ? "亮度 " + d.led_dim + "% · SET 关闭" : "造型灯 · SET 开启";
+  const [name,label] = headFields(d,edit.page)[edit.index];
+  const v = edit.value ?? d[name];
+  return (edit.value == null ? "选择" : "调整") + " · " + label + "  " +
+    (typeof v === "boolean" ? (v ? "开" : "关") : v) + " · SET 确认";
+}
+
+async function headInput(card, key, count = 1) {
+  if (rig.pending || card.busy || !card.data?.powered) return false;
+  const d = card.data;
+  const edit = card.edit;
+  const set = params => dispatch(card,"configure",{params});
+  if (key === "mode") {
+    card.edit = null;
+    const modes = d.device_id === "ad600bmii" ? ["M","MULTI"] : ["M","MULTI","TTL"];
+    const mode = modes[(modes.indexOf(d.mode)+1)%modes.length];
+    // Multi tops out at 1/4 (70 tenths above the 1/512 reference).
+    return set({mode, ...(mode === "MULTI" && d.power_tenths > 70 ? {power:"1/4"} : {})});
+  }
+  if (key === "menu" || key === "light") {
+    if (edit?.page === key) {
+      if (key === "menu" && edit.value != null) delete edit.value;
+      else card.edit = null;
+    } else card.edit = {page:key,index:0};
+  } else if (edit?.page === "light" && d.device_id === "ad100proii") {
+    if (key === "press") return dispatch(card,"action",{action:"toggle_modeling"});
+    if (!d.modeling_lamp) return false;
+    return set({led_dim:Math.max(10, Math.min(100, d.led_dim + (key === "right" ? 10 : -10) * count))});
+  } else if (edit) {
+    const fields = headFields(d,edit.page);
+    const [name,,choices,min,max,step = 1] = fields[edit.index];
+    const delta = key === "right" ? count : -count;
+    if (key === "press") {
+      if (edit.value == null) edit.value = d[name];
+      else {
+        if (!await set({[name]:edit.value}) || card.edit !== edit) return false;
+        if (edit.page === "multi") {
+          card.edit = edit.index ? null : {page:"multi",index:1,value:card.data.multi_hz};
+        } else delete edit.value;
+      }
+    } else if (edit.value == null) {
+      edit.index = (edit.index + delta % fields.length + fields.length) % fields.length;
+    } else {
+      edit.value = choices ? choices[(choices.indexOf(edit.value)+delta%choices.length+choices.length)%choices.length] :
+        Math.min(max,Math.max(min,edit.value+delta*step));
+    }
+  } else if (key === "press" && d.mode === "MULTI") {
+    card.edit = {page:"multi",index:0,value:d.multi_times};
+  } else if (d.screen && d.controls.includes(key) && d.mode === "M") {
+    return panelKey(card,key,count > 1 ? {repeat:count} : {});
+  } else if (d.mode === "M" || d.mode === "MULTI") {
+    if (d.mode === "MULTI") return set({power:Math.min(70,d.power_tenths + (key === "right" ? count : -count))});
+    const action = key === "right" ? "power_up" : "power_down";
+    if (!d.actions.includes(action)) return false;
+    return dispatch(card,"action",{action,params:{step:count}});
+  } else return false;
+  refreshCard(card);
+  return true;
+}
+
 // Keep turns, taps and presses in order even while an emulated display is redrawing.
 // An input queue belongs to exactly one firmware generation of exactly one device.
-function deviceDial(card) {
+function deviceDial(card, keys = card.data.controls) {
+  const combined = combinedHeads.has(card.data.device_id);
   const version = card.version;
   const generation = card.data.generation;
   const valid = () => cards.get(card.item) === card && card.version === version &&
-    card.data?.generation === generation && card.data?.screen && !$("practice").hidden;
+    card.data?.generation === generation && (combined || card.data?.screen) && !$("practice").hidden;
   if (!card.turns) {
     card.turns = new Rotary.Sequence(valid, async (key,count) => {
       if (card.busy) await (card.dispatchDone || card.wait);
+      if (combined) return valid() && Boolean(await headInput(card,key,count));
       return valid() && Boolean(await panelKey(card, key, count > 1 ? {repeat:count} : {}));
     }, () => {
       if (valid()) { updateReadouts(card); ready(); }
     }, 6);
   }
   const turns = card.turns;
-  return Rotary.dial(card.data.controls, modelFor(card.item).name,
+  return Rotary.dial(keys, modelFor(card.item).name,
     key => !rig.pending && turns.enqueue(key), active => { card.dragging = active; });
 }
 
@@ -488,12 +643,21 @@ function drawDisplay(root, card) {
   const large = root.dataset.large === "true";
   const off = d?.powered === false;
   const model = modelFor(card.item);
-  const native = d?.screen && d.displayExecution === "firmware";
-  const key = native && JSON.stringify([card.version,d.generation,d.width,d.height,d.controls,large && zoom]);
+  const combined = d && combinedHeads.has(d.device_id);
+  const profile = powerProfile(d?.device_id);
+  const editor = combined && !off && (card.edit || d.mode !== "M");
+  const native = !editor && d?.screen && d.displayExecution === "firmware";
+  const key = d && JSON.stringify([card.version,d.generation,d.width,d.height,d.controls,large && zoom,
+    d.displayExecution,d.reason,card.downloading,!!card.unlock,combined && d.mode,combined && !!card.edit]);
+  if (combined && !off) {
+    const status = root.querySelector(".head-status");
+    if (status) status.textContent = headStatus(card);
+    root.querySelector('[data-key=light]')?.setAttribute("aria-pressed",String(d.modeling_lamp));
+  }
   const mounted = root.querySelector(".glass img");
   // Replacing the dial on every frame breaks pointer capture, focus and two-finger scrolling.
-  if (mounted && key && root.dataset.layout === key) {
-    if (mounted.dataset.hash !== d.pixelHash) {
+  if ((mounted || combined && !off) && key && root.dataset.layout === key) {
+    if (mounted && mounted.dataset.hash !== d.pixelHash) {
       mounted.src = "data:image/png;base64," + d.screen;
       mounted.dataset.hash = d.pixelHash;
     }
@@ -501,7 +665,12 @@ function drawDisplay(root, card) {
   }
   root.dataset.layout = key || "";
   const parts = [];
-  if (native) {
+  root.classList.toggle("vertical-head", !off && verticalHeads.has(d?.device_id));
+  if (editor) {
+    const summary = element("div",undefined,"empty-display head-editor");
+    summary.append(element("span","协议模拟"),element("output",headStatus(card),"head-status"));
+    parts.push(summary);
+  } else if (native) {
     const viewport = element("div", undefined, "glass");
     const img = element("img");
     img.src = "data:image/png;base64," + d.screen;
@@ -518,13 +687,19 @@ function drawDisplay(root, card) {
       img.style.height = (d.height * zoom) + "px";
     }
     else viewport.classList.add("fit");
+    if (!large && !d.controls.includes("tap")) {
+      img.classList.add("zoomable");
+      img.onclick = () => inspect(card);
+    }
     viewport.append(img);
     parts.push(viewport);
   } else if (off) {
     const dark = element("div", undefined, "empty-display power-state");
     const oldHeight = root.querySelector(".glass")?.offsetHeight;
     if (oldHeight) root.style.setProperty("--off-height", oldHeight + "px");
-    dark.append(Luma.icon("power"), element("strong","已关机"), element("span","长按电源键开机"));
+    dark.append(Luma.icon("power"), element("strong",card.unlock ? "等待解锁" : "已关机"),
+      element("span",card.unlock ? profile.unlock : "长按电源键开机"));
+    if (card.unlock && profile.swipe) connectUnlockSwipe(dark,card,profile.swipe);
     parts.push(dark);
   } else if (d?.display_limit) {
     const placeholder = element("div",undefined,"empty-display limited-display");
@@ -547,50 +722,82 @@ function drawDisplay(root, card) {
     parts.push(placeholder);
   }
   const physical = element("div", undefined, "physical");
-  const keys = native ? d.controls : [];
+  let keys = native ? d.controls : [];
+  if (combined && !off) {
+    if (card.edit || d.mode === "MULTI") keys = ["left","press","right"];
+    else if (d.mode === "M" && !native) keys = ["left","right"];
+  }
+  if (card.unlock) physical.append(unlockDial(card));
+  if (combined && !off) {
+    const top = element("div",undefined,"head-keys");
+    for (const name of (verticalHeads.has(d.device_id) ? ["mode","menu"] : ["menu","mode"])) top.append(Rotary.face(name,model.name,() => headInput(card,name)));
+    physical.append(top);
+  }
   const hasDial = Rotary.supported(keys);
-  if (hasDial) physical.append(deviceDial(card));
+  if (hasDial) {
+    const dial = deviceDial(card,keys);
+    if (combined && keys.includes("press")) {
+      const center = dial.querySelector(".dial-center");
+      dial.title = dial.title.replaceAll("OK", "SET");
+      center.textContent = "SET";
+      center.setAttribute("aria-label",model.name + " 确认 · SET");
+    }
+    physical.append(dial);
+  }
   const switches = element("div", undefined, "device-keys");
   for (const key of keys) {
     if (["tap","hold","swipe"].includes(key) || hasDial && ["left","right","press","long_press"].includes(key)) continue;
     switches.append(Rotary.face(key, model.name, () => panelKey(card, key)));
   }
   if (switches.childElementCount) physical.append(switches);
-  if (physical.childElementCount) parts.push(physical);
+
   const tools = element("div", undefined, "panel-tools");
-  if (d?.screen) {
-    const refresh = control("", () => dispatch(card,"frame"));
-    refresh.title = "刷新画面";
-    refresh.setAttribute("aria-label",model.name + " · 刷新画面");
-    refresh.append(Luma.icon("refresh"));
-    tools.append(refresh);
-    const auto = control("自动刷新", () => {
-      card.automatic = !card.automatic;
-      updateReadouts(card);
-    });
-    auto.classList.add("auto");
-    tools.append(auto);
-  } else if (!off && !d?.display_limit && (card.error || d?.reason)) {
+  if (!editor && !d?.screen && !off && !d?.display_limit && (card.error || d?.reason)) {
     tools.append(control(d?.execution === "firmware" ? "重试画面" : "本机重试", () => prepareCard(card,"retry")));
   }
-  if (!large && d && !off) tools.append(control(d.screen ? "放大 ↗" : "详情 ↗", () => inspect(card), "inspect"));
+  if (!large && d && !off) {
+    const inspectButton = control(native ? "放大" : "详情", () => inspect(card), "inspect");
+    inspectButton.title = native ? "放大画面" : "设备详情";
+    inspectButton.setAttribute("aria-label", model.name + " · " + inspectButton.title);
+    if (native) inspectButton.prepend(Luma.icon("expand"));
+    tools.append(inspectButton);
+  }
   const face = element("div", undefined, "face-controls");
   if (d) {
     const remote = !card.item.group;
-    if (!off && !model.relay && d.actions.includes(remote ? "test_fire" : "test_flash")) {
+    const canTest = !off && !model.relay && d.actions.includes(remote ? "test_fire" : "test_flash");
+    if (!profile.shared && canTest) {
       face.append(Rotary.face(remote ? "test" : "test_flash",model.name,() => testDevice(card)));
     }
-    face.append(Rotary.power(!off,model.name,on => powerDevice(card,on)));
+    if (combined && !off && d.actions.includes("toggle_modeling")) {
+      const light = Rotary.face("light",model.name);
+      light.replaceChildren(Luma.icon("bulb"));
+      light.classList.add("power-button");
+      light.title = model.name + " · 单击设置造型灯，长按开关造型灯";
+      light.setAttribute("aria-label",light.title);
+      light.setAttribute("aria-pressed",String(d.modeling_lamp));
+      light.dataset.hint = "长按切换造型灯";
+      face.append(Rotary.holdButton(light,() => headInput(card,"light"),() => {
+        card.edit = null;
+        dispatch(card,"action",{action:"toggle_modeling"});
+      }));
+    }
+    face.append(Rotary.power(!off,model.name,on => on && profile.unlock ? beginUnlock(card) : powerDevice(card,on),
+      profile.shared && canTest ? () => testDevice(card) : null));
   }
-  tools.append(face);
-  parts.push(tools);
+  if (combined && !off) {
+    physical.append(face);
+    if (!editor) tools.append(element("output",headStatus(card),"head-status"));
+  } else tools.append(face);
+  if (physical.childElementCount) parts.push(physical);
+  if (tools.childElementCount) parts.push(tools);
   if (native && d.displayNote) parts.push(element("p",d.displayNote,"screen-note"));
   const error = element("p", card.error, "panel-error");
   error.hidden = !card.error || !d;
   parts.push(error);
   root.replaceChildren(...parts);
   root.dataset.execution = d?.execution || "pending";
-  root.dataset.source = d?.displayExecution || "pending";
+  root.dataset.source = editor ? "model" : d?.displayExecution || "pending";
 }
 
 function roots(card) {
@@ -608,11 +815,10 @@ function updateReadouts(card) {
       if (help) help.textContent = limitedFileHint;
     }
     root.querySelectorAll("button:not(.dial-center)").forEach(b => { b.disabled = !!card.busy || !!card.turns?.pending; });
-    root.querySelector(".auto")?.setAttribute("aria-pressed", String(card.automatic));
   }
   if (inspected !== card || !card.data) return;
   const d = card.data;
-  $("deviceView").querySelector("[data-scale]").parentElement.hidden = !d.screen;
+  $("deviceView").querySelector("[data-scale]").parentElement.hidden = !$("zoomDisplay").querySelector(".glass img");
   text("pixelInfo", d.powered === false ? "已关机" : d.screen ? ["模拟层级 " + d.tier, d.source, d.width + "×" + d.height, d.scope, d.address || "", "第 " + d.revision + " 帧",
     "显存 SHA-256 " + d.pixelHash, "固件 SHA-256 " + d.digest].filter(Boolean).join("\n") :
     [d.reason, d.digest && "固件 SHA-256 " + d.digest].filter(Boolean).join("\n"));
@@ -651,7 +857,7 @@ function ready() {
     for (const field of container?.querySelectorAll("[data-field], .file-profile button, .align") || []) {
       if (!identifying.has(item)) field.disabled = off;
     }
-    for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] :is(.face-controls button,.load-screen)'))
+    for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] :is(.face-controls button,.head-keys button,.load-screen)'))
       button.disabled = rig.pending || !!card.busy || !!card.turns?.pending || identifying.has(item);
   }
   $("alignAll").disabled = loading || rig.pending || checkingFiles();
@@ -946,9 +1152,10 @@ function setupStudio() {
   }
   setInterval(() => {
     if (document.hidden || $("practice").hidden || rig.pending) return;
-    for (const card of cards.values()) if (card.automatic && card.data?.screen && !card.pointer &&
+    for (const card of cards.values()) if (card.data?.screen && !card.pointer && !card.busy && !card.edit && !card.error &&
+        (!combinedHeads.has(card.data.device_id) || card.data.mode === "M") &&
         !card.dragging && !card.turns?.pending &&
-        (!inspected || inspected === card)) dispatch(card, "frame");
+        (!inspected || inspected === card)) refreshScreen(card);
   }, 1500);
   window.addEventListener("pagehide", event => {
     if (!event.persisted && studio) studio.then(session => fetch(endpoint, {
@@ -958,6 +1165,27 @@ function setupStudio() {
   });
 }
 document.addEventListener("DOMContentLoaded", setupStudio);
+
+// An idle frame must never disable a key or replace a newer action response.
+async function refreshScreen(card) {
+  const data = card.data;
+  if (card.refreshing || !studio || !Array.from(roots(card)).some(root => {
+    const rect = root.getBoundingClientRect();
+    return rect.height && rect.bottom > 0 && rect.top < innerHeight;
+  })) return;
+  const currentFrame = () => cards.get(card.item) === card && card.data === data && !card.busy &&
+    !rig.pending && !card.dragging && !card.pointer && !card.edit && !card.turns?.pending;
+  card.refreshing = true;
+  try {
+    const reply = await request(endpoint,{session:await studio,node:card.id,generation:data.generation,
+      known:data.pixelHash,op:"frame"});
+    if (currentFrame()) updateNode(card,reply.node);
+  } catch (error) {
+    if (currentFrame()) report(card,error);
+  } finally {
+    card.refreshing = false;
+  }
+}
 
 function inspect(card) {
   inspected = card;
