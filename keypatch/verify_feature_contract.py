@@ -163,7 +163,7 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(radio["mode_link_entry"], catalog.MODE_LINK_ROUTES.get(did))
             detail = wireless[did]["补充说明"]
             self.assertEqual("主控模式联动默认关" in detail, did in catalog.TX)
-            self.assertEqual("无线 RX 默认跟随" in detail, did in catalog.RX | catalog.MANUAL)
+            self.assertEqual("无线接收端默认跟随" in detail, did in catalog.RX | catalog.MANUAL)
             self.assertIn("OFF / KEY / AR", detail)
             self.assertEqual(radio["touch_hardware"], did in catalog.TOUCH)
             self.assertEqual(radio["touch_switch"] is not None, "touch_ui" in common.normalize_options(dev))

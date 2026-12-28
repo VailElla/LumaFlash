@@ -44,7 +44,7 @@ def rows():
                     routes.append("主控模式联动默认关，入口为" + radio["mode_link_entry"])
                     sources.append("radio.mode_link_tx")
                 if radio["mode_link_rx"]:
-                    routes.append("无线 RX 默认跟随同频道、同 ID 的模式")
+                    routes.append("无线接收端默认跟随同频道、同 ID 的模式")
                     sources.append("radio.mode_link_rx")
                 if radio["mode_link_tx"] or radio["mode_link_rx"]:
                     routes.append("OFF / KEY / AR" if radio["ar_selectable"] else "OFF / KEY")

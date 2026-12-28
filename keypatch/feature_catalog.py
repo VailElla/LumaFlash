@@ -206,14 +206,14 @@ XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 # Adapter declarations. A binding describes where a choice is made and
 # retained, independently from codec availability and measured exposure.
 PREFERENCE_ADAPTERS = (
-    (X3, "x3", "设置 / TTL TX"),
-    (X3_PRO, "x3pro", "触屏设置 / TTL TX"),
+    (X3, "x3", f"设置 / {TX_LABEL}"),
+    (X3_PRO, "x3pro", f"触屏设置 / {TX_LABEL}"),
     (XPRO | X2T, "trigger", "C.Fn / TTL TX"),
     (XPRO_II, "trigger", XPRO2_TTL_PATH),
     (X1T, "x1t", "C.Fn / TTL TX"),
     (IT30, "gr", "Gr 设置"),
     (V100, "v100", "设置 / TTL 发射、接收"),
-    (V480, "compact", "设置 / TTL TX、RX"),
+    (V480, "compact", f"设置 / {TX_LABEL}、{RX_LABEL}"),
     (IT32, "dual_column", "双列协议页"),
     ({"it32_wz"}, "wz", "TTL / POWER"),
     (DOT, "speedlite", "C.Fn / TTL TX、RX"),

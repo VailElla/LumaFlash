@@ -2237,7 +2237,7 @@ class BaseSimNode:
         btag = str(frame.get("burst_tag") or "")
         if self.is_speedlite and self.radio_mode != "rx":
             lbl = WIRELESS_MODE_LABELS.get(self.wireless_mode, self.wireless_mode)
-            reason = "本机处于 %s 模式（非 2.4G RX），忽略无线帧" % lbl
+            reason = "本机处于%s模式，只有无线接收模式会响应无线信号" % lbl
             self.last_event = {
                 "ts": round(time.time() * 1000),
                 "kind": "rf_rx",

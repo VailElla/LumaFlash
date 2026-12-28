@@ -605,6 +605,17 @@ class StudioApiTest(unittest.TestCase):
                 text = json.dumps(row, ensure_ascii=False)
                 self.assertNotRegex(text, r"TTL协议|TTL Proto|TTL 发送|仅 X3 / X3 Pro|独立 TTL 收发选择|Godox原版协议")
 
+    def test_ttl_preference_paths_match_chinese_touch_panels(self):
+        from feature_catalog import V480, X3, X3_PRO
+
+        for model in sorted(X3 | X3_PRO | V480):
+            with self.subTest(model=model):
+                path = self.devices[model]["capabilities"]["radio"]["preference_path"]
+                self.assertIn("TTL 发射", path)
+                self.assertNotRegex(path, r"\b(?:RX|TX)\b")
+                if model in V480:
+                    self.assertIn("TTL 接收", path)
+
     def test_ttl_fixed_panel_instructions_keep_printed_names(self):
         for model in ("x2tc", "xpro2c"):
             with self.subTest(model=model):

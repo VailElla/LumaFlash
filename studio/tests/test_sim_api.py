@@ -65,6 +65,22 @@ def http_req(port, path, method="GET", obj=None, timeout=60):
 
 
 class SimRadioModeTest(unittest.TestCase):
+    def test_practice_feedback_distinguishes_transmit_and_receive(self):
+        from sim.manager import SimError, StudioSimManager
+
+        mgr = StudioSimManager(protocol_only=True)
+        self.addCleanup(mgr.close)
+        mgr.add_node({"node_id": "master", "device_id": "x3c"})
+        mgr.add_node({"node_id": "other", "device_id": "x3s"})
+        mgr.add_node({"node_id": "lamp", "device_id": "v1c"})
+        mgr.update_node_config("lamp", {"wireless_mode": "ONCAM"})
+        deliveries = {d["node_id"]: d for d in mgr.node_action("master", "test_fire")["frames"][0]["deliveries"]}
+        self.assertIn("引闪器仅发射", deliveries["other"]["reason"])
+        self.assertIn("无线接收模式", deliveries["lamp"]["reason"])
+        mgr.update_node_config("lamp", {"wireless_mode": "RX"})
+        with self.assertRaisesRegex(SimError, "无线发射模式"):
+            mgr.node_action("lamp", "shutter_fire")
+
     def test_x3pro_dedicated_key_does_not_trigger_legacy_receiver(self):
         from sim.manager import StudioSimManager
 
@@ -426,6 +442,8 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(st, 200)
         by_rx2 = {d["node_id"]: d for d in act2["frames"][0]["deliveries"]}
         self.assertEqual(by_rx2["ad200-public"]["status"], "blocked_channel")
+        self.assertIn("发射端 CH01", by_rx2["ad200-public"]["reason"])
+        self.assertIn("接收端 CH12", by_rx2["ad200-public"]["reason"])
         self.assertEqual(by_rx2["ad100-mine"]["status"], "blocked_sync")
 
     # ------------------------------------------------------------ 4. 双发兼容 + X3-C 开密钥 D5 00 嘀响帧
@@ -1319,6 +1337,8 @@ class SimApiFullTest(unittest.TestCase):
         st, fire_ign, _, _ = http_req(self.port, "/api/sim/nodes/x3c-mine/action", "POST", {"action": "test_fire"})
         v1_ign = {n["node_id"]: n for n in fire_ign["nodes"]}["v1c-rx-test"]
         self.assertEqual(v1_ign["flash_count"], 1)
+        row = next(d for d in fire_ign["frames"][0]["deliveries"] if d["node_id"] == "v1c-rx-test")
+        self.assertIn("无线接收模式", row["reason"])
 
         # 5) 热靴闪光灯 C.Fn 屏蔽光控 (hide_optical) 模式循环与 TX/RX 标识验证
         self.assertFalse(v1_ign["hide_optical"])
