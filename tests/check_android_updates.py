@@ -148,7 +148,7 @@ def write_expected(work, apk, version, *, published):
         catalog = published_catalog(data_version)
         updated = offline_cases(catalog.targets.values())
         changed = [case for case in updated if case not in expected["cases"]]
-        expected["data"] = {"version": data_version, "case": (changed or updated)[0]}
+        expected["data"] = {"version": data_version, "seed": spec["version"], "case": (changed or updated)[0]}
     (work / "expected.json").write_text(json.dumps(expected))
     print("Prepared offline upgrade to", version, digest)
 
@@ -168,8 +168,8 @@ def install(work):
     adb("shell", "wm", "dismiss-keyguard")
     print(adb("install", work / "previous.apk"))
 
-    def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False):
-        until = time.monotonic() + 60
+    def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False, timeout=60, report=False):
+        until = time.monotonic() + timeout
         visible = []
         while time.monotonic() < until:
             ui = "/data/local/tmp/lumaflash-window.xml"
@@ -183,6 +183,10 @@ def install(work):
                 continue
             tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
             visible = []
+            if report:
+                print("Library status", [node.get("text") for node in tree.iter("node")
+                                         if node.get("package") == PACKAGE and node.get("text")][:20])
+                report = False
             for node in tree.iter("node"):
                 label = (node.get("text") or node.get("content-desc", "")).casefold()
                 package = node.get("package")
@@ -208,7 +212,8 @@ def install(work):
             if scroll and any(row[0] == PACKAGE for row in visible):
                 adb("shell", "input", "swipe", "500", "1550", "500", "1000", "350")
             time.sleep(.5)
-        raise TimeoutError(f"Missing {labels} in {visible[:30]}")
+        texts = [text for package, text, _ in visible if text and package in packages]
+        raise TimeoutError(f"Missing {labels} in {texts[:35]}")
 
     if expected["published"]:
         # The release APKs have no test transport. Test the actual Android package
@@ -230,8 +235,7 @@ def install(work):
             assert adb("shell", "sha256sum", installed).split()[0] == expected["digest"]
             print("Verified system-installed version and SHA-256", expected)
             if "data" in expected:
-                launch(adb)
-                tap({PACKAGE}, {"固件更新已就绪"}, read_only=True)
+                stage_public_data(adb, tap, expected["data"]["seed"])
                 print("Public APK staged the signed data update before restart")
             # Only the disposable, empty AVD checked above. No access to a host USB device.
             adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
@@ -259,6 +263,32 @@ def install(work):
         launch(adb)
         rehearse(adb, tap, case)
         print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
+
+
+def stage_public_data(adb, tap, installed):
+    # A freshly booted emulator may not have obtained its network when the app
+    # makes the automatic check. Retry from the actual control, once.
+    adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
+    adb("shell", "svc", "wifi", "enable")
+    adb("shell", "svc", "data", "enable")
+    for _ in range(20):
+        network = adb("shell", "dumpsys", "connectivity")
+        if "VALIDATED" in network:
+            break
+        time.sleep(1)
+    print("AVD network validated:", "VALIDATED" in network)
+    launch(adb)
+    ready = "固件更新已就绪"
+    try:
+        tap({PACKAGE}, {ready}, read_only=True, timeout=35)
+    except TimeoutError as error:
+        print("Automatic check did not finish", error)
+        current = "离线固件库 · " + installed
+        if tap({PACKAGE}, {ready, current}, read_only=True) == ready:
+            return
+        tap({PACKAGE}, {current})
+        tap({PACKAGE}, {"检查更新"}, report=True)
+        tap({PACKAGE}, {ready}, read_only=True)
 
 
 def launch(adb):
