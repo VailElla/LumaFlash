@@ -243,6 +243,8 @@ class Desk:
                                        if low <= protocol.parse_power(label := f"1/{denom}") <= high]
         out["multiSettings"] = {name: {"min": low, "max": high, "step": 1}
                                 for name, (low, high) in shooting.MULTI_SETTINGS.items()}
+        if n.wireless_mode == "TX" and "set_zoom" in out["actions"]:
+            out["zoomControls"] = shooting.zoom_controls(n)
         # The direct endpoint's color check is role-dependent. Unlike the
         # catalog's modeling_cct, this does not describe the TX preview menu.
         out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()

@@ -1358,9 +1358,20 @@ function inspector(card) {
       const ev = inputField(exposure,"TTL 补偿","number",row.ttl_comp,{min:-3,max:3,step:0.1});
       ev.onchange = () => action("set_group_ev",{group:g,value:Number(ev.value)});
     }
-    if (can("set_zoom")) {
-      const mm = inputField(exposure, "变焦 · mm", "number", row.zoom || 50, {min:0,max:200});
-      mm.onchange = () => action("set_zoom", {group:g,zoom_mm:Number(mm.value)});
+    const zoomControl = d.zoomControls;
+    if (zoomControl?.groups.includes(g)) {
+      const single = zoomControl.mode === "single";
+      const auto = !single && zoomControl.lens ? "自动 · 跟随 " + zoomControl.lens + " mm" : "自动";
+      const stops = zoomControl.stops.map(mm => [mm, mm ? mm + " mm" : auto]);
+      if (single) stops.unshift(["","选择档位"]);
+      const zoom = field(exposure, "变焦 · mm", stops, single ? "" : zoomControl.values[g],
+        mm => action("set_zoom", {group:g,zoom_mm:Number(mm)}));
+      if (single) {
+        zoom.options[0].disabled = true;
+        zoom.parentElement.append(element("small", "单次发送，当前焦距以灯端为准。"));
+      } else if (zoomControl.mode === "temporary") {
+        zoom.parentElement.append(element("small", "临时设定，用于后续拍摄。"));
+      }
     }
     if (row.mode === "M" && can("set_group_power")) shortcuts(shooting, [
       [g + " 组 −0.1", () => action("set_group_power",{group:g,delta:-1})],
