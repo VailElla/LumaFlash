@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      run_macos:
+        description: Also run the macOS check on a GitHub-hosted runner
+        type: boolean
+        default: false
       windows_asset:
         description: Keep the tested Windows executable for the reviewed application release
         type: boolean
@@ -32,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-26]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.run_macos && '["ubuntu-22.04","windows-latest","macos-26"]' || '["ubuntu-22.04","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
