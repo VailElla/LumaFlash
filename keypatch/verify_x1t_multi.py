@@ -5,7 +5,7 @@ import unittest
 from verify_multi import Pair, check_pair
 from verify_panel_ui import _image
 from verify_segment_avr import BOARDS, Shoe, stop
-from verify_segment_contact import ICER, THUMB, F, R, Segment
+from verify_segment_contact import ICER, THUMB, R, Segment
 
 
 def arm(t, d, g=0, mode=1, app=0):
@@ -15,10 +15,8 @@ def arm(t, d, g=0, mode=1, app=0):
     q.uc.mem_write(q.field("shoot"), bytes([mode, app]))
     at = R + (0x3B if d == "x1tf" else 0x34)
     q.uc.mem_write(at, bytes([p * 6 // 10, 0, n, hz, 2 << g]))
-    q.frames.clear()
     q.set(q.field("shot"), 10)
-    q.call(F + (0xB2B0 if d == "x1tf" else 0xB058))
-    initial = q.frames[:]
+    initial = t.settings()
     q.uc.mem_write(ICER, b"\x80\0\0\0")
     q.frames.clear()
     q.call(t.shot[0], 0, end=t.shot[0] + 4)

@@ -10,7 +10,6 @@ from __future__ import annotations
 import itertools
 import struct
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
 import verify_hss as h
@@ -387,9 +386,8 @@ class X3(unittest.TestCase):
                                 self.assertEqual(h._byte(rx.u, h.ad.RAM_M_POWER), 66)
 
     def test_camera_shoot(self):
-        root = Path(__file__).resolve().parents[1]
-        if not any((root / load(d).DEVICE["image"]).is_file() for d in h.MODELS):
-            self.skipTest("no local X3 images")
+        # h._original also resolves an external GODOX_DATA_DIR and skips
+        # when the selected local image is unavailable.
         for d in h.MODELS:
             with self.subTest(model=d):
                 image = load(d).apply(h._original(d), 0x5261)[0]

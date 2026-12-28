@@ -46,6 +46,40 @@ static unsigned lock(void) {
 static void unlock(unsigned prior) {
     __asm__ volatile("msr primask,%0" :: "r"(prior) : "memory");
 }
+
+/* The early B3/B8 and the main B6/BA share two volatile words with
+ * pending ONE edits. Bit 31 distinguishes an early ALL from X3_EDITS.
+ * Discard only the early token, never a queued foreground edit. */
+#define EARLY (1u << 31)
+__attribute__((used)) static SHOE void cancel_snapshot(void) {
+    unsigned prior = lock();
+    if (W(K_PENDING) & EARLY) W(K_PENDING) = 0;
+    unlock(prior);
+}
+
+SHOE int shot_refresh(unsigned early, uint32_t previous, unsigned meter_slots) {
+    if (!early && !(previous & EARLY)) return 1;
+    uint32_t now = W(K_CLOCK);
+    if (!early && now - W(K_PENDING + 4) >= 250u) return 1;
+    /* A menu or preset can change the radio or the rows without a
+     * foreground send. Include all configured rows, even F and digits.
+     * The common path without an early setup skips this entire scan. */
+    uint32_t context = B(K_CHANNEL) | B(K_CHANNEL + 1) << 8 |
+                       B(K_FLAGS) << 16 | (uint32_t)B(K_PROTOCOL) << 24;
+    context = context * 16777619u ^ meter_slots;
+#if K_PRO
+    context = context * 16777619u ^ B(K_CONFIG + 11);
+#endif
+    for (unsigned i = 0; i < (K_PRO ? 16 * 10 : 10 * 6); ++i)
+        context = context * 16777619u ^ B(K_GROUPS + i);
+    context |= EARLY;
+    if (early) {
+        W(K_PENDING + 4) = now;
+        W(K_PENDING) = context;
+    }
+    return early || previous != context;
+}
+
 static int eligible(void) {
     return x3_multi(B(K_FLAGS)) == R->multi && !B(K_BLOCK) && !B(K_BLOCK2) && !B(K_MUTE) && !B(K_ALT) &&
            (!K_PRO || B(K_CONFIG + 7) != 1) && B(K_CHANNEL) == R->ch &&
@@ -72,6 +106,7 @@ static void dispatch(void) {
  * a pre-flash. The old SHOOT dialog and the app shortcut share the lock. */
 __attribute__((used)) static SHOE void change_input(unsigned on) {
     unsigned saved = lock();
+    cancel_snapshot();
     B(K_ALT) = on;
     R->waiting = R->metering = 0;
     R->phase = CLOSED;
@@ -96,6 +131,7 @@ __attribute__((used)) static SHOE void change_input(unsigned on) {
 #if K_PRO
 __attribute__((used)) static SHOE int select_field(uint8_t *model, unsigned field, unsigned value) {
     if (field > (K_PRO_C ? 16u : 19u)) return 1;
+    if (field == 16) cancel_snapshot();
     if (field == 4 && value < 2) {
         change_input(value);
         if (value) {
@@ -116,6 +152,7 @@ SHOE __attribute__((naked)) void shot_select(void) {
 }
 SHOE __attribute__((naked)) void shot_shoot(void) {
     __asm__ volatile(
+        "push {r0-r2,lr}\n bl cancel_snapshot\n pop {r0-r2,lr}\n"
         "ldr r1,=" STR(K_ALT) "\n ldrb r1,[r1]\n cbnz r1,1f\n"
         "push {r4-r6,lr}\n ldrb r1,[r0,#8]\n ldr pc,=" STR(K_SHOOT_UI) "+5\n"
         "1: bx lr\n .ltorg");
@@ -229,6 +266,7 @@ void shot_receive(unsigned data) {
             discard();
         } else if (data == 0xb1 || data == 0xb2 || data == 0xb7 || data == 0xb8 || data == 0xb3) {
             R->phase = CLOSED;
+            if (data == 0xb7) cancel_snapshot();
             discard();
         }
     }
@@ -246,7 +284,7 @@ void shot_receive(unsigned data) {
             R->sync = B(K_SYNC);
             fire = phase == PENDING;
             if (!fire) R->phase = ARMED;
-        }
+        } else cancel_snapshot();
     }
     int drop = !fire && R->phase == CLOSED && complete;
     unlock(prior);

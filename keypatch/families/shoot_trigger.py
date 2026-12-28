@@ -2,8 +2,9 @@
 
 The editor and TEST already cover all banks. Several camera preparation
 loops only cover A..E (A..C on P). Leave their meter, pre-flash and fire
-paths in place. Send *only* missing manual/off records in ALL mode before
-the native loop. An unmetered TTL group must never get a made-up B9.
+paths in place. In ALL mode restore missing manual/off records and the
+TTL mode of groups that actually enter a metered C-mount path. Never
+invent a reading for an unmetered group.
 
 These images have no free page. Fold one straight-line run of menu glyph
 calls into a loop, checking every original instruction, call and target.
@@ -16,6 +17,69 @@ from native_ttl_rx import t16_b, t16_bl, t16_ldr_pc
 from trigger_native_ttl import _T1Asm as Asm
 
 F = 0x08000000
+_XPRO_C_PROFILE = F + 0x5C78
+
+# The C bodies without a preflash can go straight to B9. A preceding
+# controller may have set that same lamp to manual, or muted it. Hook the
+# B9 selector, *not* the shared BC serializer. Both the dedicated and Gr
+# paths then use the actual group in r4, including the short X2T view.
+# (MOVS B9 + branch, optional MOVS B9 + MOV group or Thumb-2 MOV.W B9)
+_CANON_TTL = {
+    "xproc": ((0xBE6E,), 0xBC5E),
+    "xpro2c": ((0x11224,), 0x1117A),
+    "x2tc": ((0x1110C, 0x111D0), None),
+    "x2tc_v1": ((0xDF4C, 0xE008), None),
+    "x2tc_z01": ((0xCBFA,), 0xCCBC),
+}
+
+
+def send_ttl_mode(a, send):
+    """The caller holds the active wire address in r4, never a row index."""
+    a.mov(0, 4)
+    a.movs(1, 0xB1)
+    a.movs(2, 0)
+    a.bl(send)
+
+
+def send_canon_profile(a, send):
+    """Select the radio timing and standard B9 table for this controller."""
+    a.movs(0, 80)
+    a.movs(1, 0xC0)
+    a.movs(2, 1)
+    a.bl(send)
+
+
+def canon_ttl(a, patches, device, shoot, send):
+    """Restore B1 TTL only in ALL. Return to the native B9/E5 path with
+    its original meter byte, call site, and group, even in standard builds.
+    """
+    branches, direct = _CANON_TTL[device]
+    note = "SHOOT ALL: select TTL before the directed C reading"
+    skip = 30 if device == "xproc" else 32
+    for offset in branches:
+        site = F + offset
+        old = b"\xb9\x21" + t16_b(site + 2, site + 4 + skip)
+        patches.append((site, old, t16_bl(site, a.pc()), note))
+    # Replay the short branch over the manual/off path. LR still carries
+    # the Thumb bit; r1 will be replaced by the property number below.
+    a.mov(1, 14)
+    a.adds_imm8(1, skip)
+    a.mov(14, 1)
+    if direct is not None:
+        site = F + direct
+        old = bytes.fromhex("4ff0b901" if device == "x2tc_z01" else "b9212046")
+        patches.append((site, old, t16_bl(site, a.pc()), note))
+    a.push(0x10D)  # r0, r2 (energy), r3 and LR
+    a.ldr_lit(1, shoot)
+    a.ldrb_imm(1, 1)
+    a.cmp_imm(1, 1)
+    a.bcc("bne", "canon_reading")
+    send_ttl_mode(a, send)
+    a.label("canon_reading")
+    a.pop(0x0D)
+    a.mov(0, 4)
+    a.movs(1, 0xB9)
+    a.pop(0x100)
 
 # Menu run, beginning of the native mode loop, expected LDR/MOV pair.
 # XPro-C shares B3 across the three Gr/M paths instead. X2T-S and N Z01
@@ -149,10 +213,15 @@ def _extra(d, va, settings, send, emit=0):
     # C.Fn is 64 bytes past the mode vector, M power follows modes.
     if d != "xpro2c":
         a.mov(6, 5)
-    a.subs_imm8(6, 64)
+    if d != "xproc":
+        a.subs_imm8(6, 64)
     a.ldrb_imm(0, 5, {"xpro": 7, "xpro2": 5, "x2t": 9}[family])
     a.cmp_imm(0, 1)
     a.bcc("bne", "done")
+    if d == "xproc":
+        # The metered C calls can start at B3 without a preceding C0.
+        # Set the profile before either the normal or the wide group pass.
+        a.bl(_XPRO_C_PROFILE)
     if family == "xpro2":
         a.ldr_lit(0, 0x200001C7 if d == "xpro2l" else 0x200001BF)
         a.ldrb_imm(0, 0)
@@ -219,11 +288,12 @@ _THREE = {
 }
 
 
-def _tail(patches, start, at, blob, label):
+def _tail(patches, start, at, blob, label, *, fill=b"\x00\xbf"):
     for idx, (site, old, new, desc) in enumerate(patches):
         if site == start:
             offset = at - start
-            if offset < 0 or new[offset : offset + len(blob)] != b"\x00\xbf" * (len(blob) // 2):
+            if (offset < 0 or offset + len(blob) > len(new) or len(blob) % len(fill)
+                    or new[offset : offset + len(blob)] != fill * (len(blob) // len(fill))):
                 raise ValueError(f"{label}: no reserved padding at {at:#x}")
             patches[idx] = (
                 site,
@@ -233,6 +303,25 @@ def _tail(patches, start, at, blob, label):
             )
             return
     raise ValueError(f"{label}: no patch for {start:#x}")
+
+
+def canon_xpro(patches, settings, send, usb):
+    # The G2 image ends twelve bytes below the updater limit. Its USB
+    # banner occupies the normal LCD padding, but that build also packs
+    # the large glyphs, leaving a checked 42-byte tail in their place.
+    start, offset = (0xF8C8, 0xFB4C) if usb else (0x68A0, 0x6D0C)
+    a = Asm(F + offset)
+    canon_ttl(a, patches, "xproc", settings + 7, send)
+    _tail(patches, F + start, F + offset, a.finish()[0], "SHOOT ALL: TTL", fill=b"\xff")
+
+    # The last 16 bytes of the replaced highlight routine are reserved
+    # padding on both builds. Complete _extra's r6 setup in that space.
+    a = Asm(_XPRO_C_PROFILE)
+    a.push(0x108)
+    a.subs_imm8(6, 64)
+    send_canon_profile(a, send)
+    a.pop(0x108)
+    _tail(patches, F + 0x5A18, _XPRO_C_PROFILE, a.finish()[0], "SHOOT ALL: C0", fill=b"\xff")
 
 
 def _x2t_bounds(spec, settings, send, patches):
