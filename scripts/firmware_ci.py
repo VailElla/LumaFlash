@@ -9,24 +9,11 @@ import re
 import subprocess
 
 from firmware import archive
-from firmware.versions import bump, source_day
-from publish_firmware import REPO, verify
+from firmware.versions import bump, source_day, version_key
+from publish_firmware import REPO, check_migration, record, verify
 
 RECORD = Path("scripts/firmware/release.json")
 FIX = "python scripts/firmware_ci.py .artifacts/snapshot/full --record"
-
-
-def record(doc):
-    rows = {}
-    for row in doc["targets"]:
-        fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
-        data = {k: row[k] for k in fields}
-        data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
-        if "linked" in row:
-            data["linked"] = row["linked"]["sha256"]
-            data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
-        rows[row["id"]] = data
-    return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
 
 
 def affected(previous, current):
@@ -67,11 +54,13 @@ def decide(previous, current, *, source_date=None):
         return "propose" if changes else "unchanged"
     # One name-only migration. Even a change to an input hash or pairing plan
     # must go through the regular source PR and image comparison.
-    if previous["version"] == "2026.12.28.1" and current["version"] == "26.12.28":
-        if current != dict(previous, version="26.12.28"):
-            raise ValueError("Calendar migration must preserve the entire firmware record")
+    if check_migration(previous, current):
         return "publish"
-    if changes and current["version"] == bump(previous["version"], source_date):
+    # A proposal keeps the day of the source commit, even if main moves
+    # before review. Reject future days, skipped counters and rollbacks.
+    day, _, _ = version_key(current["version"])
+    if (changes and (source_date is None or day <= source_date)
+            and current["version"] == bump(previous["version"], day)):
         return "publish"
     raise ValueError(f"Expected unchanged version or a single release increment with new images. Run {FIX}")
 
@@ -123,11 +112,6 @@ def main():
         changed_files = set(subprocess.check_output(
             ["git", "diff", "--name-only", "-z", args.base, "HEAD"], text=True).split("\0")) - {""}
     day = source_day(doc["source_date"])
-    # A record PR may be reviewed or merged after midnight. Use the
-    # source commit on main, not the later synthetic merge timestamp.
-    if changed_files == {str(RECORD)}:
-        day = source_day(int(subprocess.check_output(
-            ["git", "show", "-s", "--format=%ct", args.base], text=True)))
     action = check_record(previous, current, RECORD.read_bytes(), source_date=day,
                           version_pr=args.version_pr, changed_files=changed_files)
     # An atomic branch/tag push may have completed before the release upload failed.

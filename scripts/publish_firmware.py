@@ -108,6 +108,27 @@ def verify_catalog(doc, tree, files):
         raise ValueError("Unexpected publication tree")
 
 
+def record(doc):
+    rows = {}
+    for row in doc["targets"]:
+        fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
+        data = {k: row[k] for k in fields}
+        data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
+        if "linked" in row:
+            data["linked"] = row["linked"]["sha256"]
+            data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
+        rows[row["id"]] = data
+    return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
+
+
+def check_migration(previous, current):
+    if previous["version"] != "2026.12.28.1" or current["version"] != "26.12.28":
+        return False
+    if current != dict(previous, version="26.12.28"):
+        raise ValueError("Calendar migration must preserve the entire firmware record")
+    return True
+
+
 def verify(folder):
     tree, assets = folder / "tree", folder / "assets"
     if folder.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in folder.rglob("*")):
@@ -240,6 +261,8 @@ def publish(folder, *, execute=False, legacy=None):
         if before and before != commit:
             git("fetch", "-q", "--no-tags", REMOTE, BRANCH)
             old = json.loads(git("show", before + ":manifest.json"))
+            if old["version"] == "2026.12.28.1" and version == "26.12.28":
+                check_migration(record(old), record(doc))
             if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
                     and not git("show", "-s", "--format=%P", before)):
                 commit = before

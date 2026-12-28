@@ -18,7 +18,8 @@ import publish_firmware as pub
 class VersionTests(unittest.TestCase):
     def setUp(self):
         self.old = dict(version="26.12.28", pairing="D798", targets={"a": {"sha256": "old"}})
-        self.new = dict(self.old, targets={"a": {"sha256": "new"}})
+        self.new = dict(self.old, targets={"a": {"sha256": "new", "category": "c",
+                                                  "family": "f", "directory": "d"}})
         self.bumped = dict(self.new, version=ci.bump(self.old["version"]))
 
     def check(self, current, **kwargs):
@@ -63,8 +64,12 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 29)), "publish")
         with self.assertRaises(ValueError):
             self.check(tomorrow, source_date=date(2026, 12, 28))
-        with self.assertRaises(ValueError):
-            self.check(tomorrow, source_date=date(2026, 12, 30))
+        # Later commits on main must not move an existing proposal to a new day.
+        self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 30)), "publish")
+        with tempfile.TemporaryDirectory() as tmp:
+            proposal = Path(tmp) / "proposal"
+            ci.proposal(self.old, self.new, "a" * 40, proposal, date(2026, 12, 29))
+            self.assertEqual(json.loads((proposal / "release.json").read_bytes()), tomorrow)
         for invalid in ("26.2.29", "26.13.1", "26.1.01", "26.1.1.0", "26.1.1.01", "26.1.1-beta"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 pub.version_key(invalid)
@@ -136,6 +141,13 @@ class PublicationTests(unittest.TestCase):
             (self.tree / "extra").write_bytes(b"different tree")
             with self.assertRaisesRegex(ValueError, "replace a release tag"):
                 pub.publish(self.root, execute=True)
+            self.doc["version"] = "26.12.28"
+            with mock.patch.object(pub, "record", side_effect=[
+                dict(version="2026.12.28.1", targets={"a": "old"}),
+                dict(version="26.12.28", targets={"a": "new"}),
+            ]), self.assertRaisesRegex(ValueError, "migration"):
+                pub.publish(self.root, execute=True)
+            self.assertEqual(pub.refs(), first)
             self.doc["version"] = "2026.12.28.0"
             with self.assertRaisesRegex(ValueError, "rollback"):
                 pub.publish(self.root, execute=True)
