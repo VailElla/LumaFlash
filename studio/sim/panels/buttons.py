@@ -200,7 +200,11 @@ class X2T(GroupPanel):
         self.fb, self.cursor, self.key_addr = s.x2t_fb_addr, s.x2t_cursor_addr, s.flag_addr
         self.monitor = s.x2t_cfn_orig_count + 3
         self.left, self.right, press, menu, self.refresh, _, *keys = sites.X2T[d]
-        mode = x2t_panel.MODE_KEYS[d][1] if self.stock else x2t_panel.ENTRIES["panel_mode"]
+        self.entries = x2t_panel.ENTRIES
+        if getattr(self.node.store, "legacy_radio", False):
+            # Linked addresses from the pinned 26.12.28.5 panel build.
+            self.entries = dict(panel_mode=0x08019124, panel_main=0x080194A8, panel_menu=0x08019D90)
+        mode = x2t_panel.MODE_KEYS[d][1] if self.stock else self.entries["panel_mode"]
         self.keys = dict(left=self.left, right=self.right, press=press, mode=mode, menu=menu,
                          **dict(zip("ABCDE", keys)))
         self.cfg = cfg = s.id_addr - 6
@@ -220,7 +224,7 @@ class X2T(GroupPanel):
         if self.stock:
             self.call(self.spec.x2t_cfn_draw_fn if menu else x2t_panel.LAYOUTS[self.device][2])
         else:
-            self.call(x2t_panel.ENTRIES["panel_menu" if menu else "panel_main"])
+            self.call(self.entries["panel_menu" if menu else "panel_main"])
 
 
 class XProII(GroupPanel):

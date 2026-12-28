@@ -58,7 +58,7 @@ class Boundary(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as tmp,
               patch.dict(os.environ, {"LUMAFLASH_BASELINES": tmp, "LUMAFLASH_CACHE_DIR": tmp}),
               patch.object(guide, "pack_path", return_value=Path(__file__)),
-              patch.object(guide, "_bundle", return_value=(b"", {"targets": [entry]})),
+              patch.object(guide, "_bundle", return_value=(b"", {"version": "26.12.28.5", "targets": [entry]})),
               patch.object(guide, "_offline", return_value=(SimpleNamespace(raw_bytes=output), "test")) as apply,
               patch.object(guide.online, "download") as fetch):
             path = Path(tmp) / spec["base_name"]
@@ -71,8 +71,36 @@ class Boundary(unittest.TestCase):
             path.write_bytes(base)
             selected = guide.practice_selection("v100n", "patched", download=False)
             self.assertEqual(selected.image, output)
+            self.assertEqual(selected.release, "26.12.28.5")
+            (Path(tmp) / (digest + ".fw")).write_bytes(output)
+            self.assertEqual(guide.practice_selection("v100n", "patched", download=False), selected)
             apply.assert_called_once_with(guide.target("v100n"), base)
             fetch.assert_not_called()
+
+    def test_pinned_radio_never_claims_link_or_independent_ad100ii_ar(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        sim = Practice(files, guide.PROFILE)
+        self.addCleanup(sim.close)
+        # A failed display CPU must not grant the fallback model features
+        # missing from the exact firmware selected by the user.
+        with patch("sim.practice.Tier2UnicornNode", side_effect=RuntimeError):
+            for slot, model in (("tx0", "x2ts"), ("rx0", "ad100proii"), ("tx1", "x2ts")):
+                release = None if slot == "tx1" else "26.12.28.5"
+                sim.images[slot] = Selection(model, "patched", b"fixture", "0" * 64, release)
+                sim.add_node(dict(node_id=slot, device_id=model, anti_replay=True))
+        old, rx, new = (sim._get_node(slot) for slot in ("tx0", "rx0", "tx1"))
+        self.assertNotIn("set_mode_link", old.supported_actions())
+        self.assertIn("set_mode_link", new.supported_actions())
+        self.assertTrue(rx.key_enabled)
+        self.assertFalse(rx.is_anti_replay_active())
+        self.assertFalse(rx.build_caps["radio"]["mode_link_rx"])
+        self.assertFalse(rx.build_caps["radio"]["ar_selectable"])
+        self.assertNotIn("A13", rx.build_caps["controls"])
+        with self.assertRaises(ValueError):
+            old.configure({"mode_link": True})
+        with self.assertRaises(ValueError):
+            rx.configure({"anti_replay": True})
 
     def test_rgb565_and_all_com4_bits(self):
         frame = Frame(3, 1, "RGB565", bytes.fromhex("00f8e0071f00"))

@@ -36,10 +36,11 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
 
   // Exercise both the protocol-only desk on CI and the local image-backed desk.
   await click("#positions .inspect");
-  await waitFor("发送端有模式联动开关", `$("deviceView").open &&
-    [...$("capControls").querySelectorAll("label")].some(n => n.firstChild.textContent === "模式联动")`);
-  check("主控初始关闭，选择不会改变地址或功率", await evalJs(`(async () => {
+  await waitFor("主控可切换本机模式", `$("deviceView").open &&
+    [...$("capControls").querySelectorAll("button")].some(n => n.textContent === "OFF")`);
+  check("只有新版主控显示联动开关，初始关闭，切档保留地址和功率", await evalJs(`(async () => {
     const card=cards.get(current());
+    const linked=card.data.firmwareRelease!=="26.12.28.5";
     const toggle=()=>[...$("capControls").querySelectorAll("label")]
       .find(n=>n.firstChild.textContent==="模式联动")?.querySelector("select");
     const option=mode=>[...$("capControls").querySelectorAll("button")]
@@ -48,10 +49,14 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
       const {channel,rf_id,group,power}=cards.get(item).data;
       return [channel,rf_id,group,power];
     });
-    if(toggle().value!=="0" || option("OFF").getAttribute("aria-pressed")!=="true") return false;
-    toggle().value="1";
-    await toggle().onchange();
-    if(!card.data.mode_link || toggle().value!=="1") return false;
+    if(Boolean(toggle())!==linked || card.data.mode_link ||
+        option("OFF").getAttribute("aria-pressed")!=="true") return false;
+    if(linked) {
+      if(toggle().value!=="0") return false;
+      toggle().value="1";
+      await toggle().onchange();
+      if(!card.data.mode_link || toggle().value!=="1") return false;
+    }
     for(const mode of ["KEY","AR","OFF","OFF"]) {
       await option(mode).onclick();
       const selected=option(mode);
@@ -61,7 +66,8 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
       if($("deviceMessage").textContent || !rig.lamps.every((item,i)=>{
         const node=cards.get(item).data;
         const actual=node.anti_replay_active?"AR":node.key_enabled?"KEY":"OFF";
-        return actual===mode && node.channel===before[i][0] && node.rf_id===before[i][1] &&
+        const expected=linked && node.firmwareRelease!=="26.12.28.5" ? mode : "OFF";
+        return actual===expected && node.channel===before[i][0] && node.rf_id===before[i][1] &&
           node.group===before[i][2] && node.power===before[i][3] && !node.flash_count;
       })) return false;
     }

@@ -1058,6 +1058,17 @@ class BaseSimNode:
 
     def _build_settings(self, normalized):
         self.build_caps = feature_config.project(self._device_info, self.options)["capabilities"]
+        if getattr(self.store, "legacy_radio", False):
+            # The pinned pre-link build has neither the settings byte nor the
+            # foreground queue. Never drive those addresses on an old panel.
+            radio = self.build_caps["radio"]
+            radio.update(mode_link_tx=False, mode_link_rx=False, mode_link_entry=None)
+            if self.device_id in catalog.X3:
+                radio["key_beep"] = self.device_id == "x3c"
+            if self.device_id == "ad100proii":
+                self.build_caps["controls"].pop("A13", None)
+                radio.update(ar="alias", ar_selectable=False, ar_limit="旧版 AR 档与 KEY 等效",
+                             alarm=None, modes=["ordinary", "paired"])
         head, groups = shooting.manual_ranges(self.device_id, normalized)
         if head != getattr(self, "head_limit", None):
             self.head_limit = self.head_bounds = head

@@ -17,6 +17,7 @@ from families import cm4_v100, mode_radio
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "studio"), str(ROOT)]
+import guide
 from sim import live
 from sim.practice import Selections
 
@@ -26,6 +27,9 @@ class PanelInput(unittest.TestCase):
         cache = tempfile.TemporaryDirectory()
         self.addCleanup(cache.cleanup)
         self.enterContext(patch.dict(os.environ, {"LUMAFLASH_CACHE_DIR": cache.name}))
+        # Exercise this checkout, even if a developer has an earlier, pinned
+        # release ZIP under changes/. The real Desk must honor that ZIP.
+        self.enterContext(patch.object(guide, "pack_path", return_value=Path(cache.name) / "absent.zip"))
         files = Selections()
         self.addCleanup(files.close)
         self.desk = live.Desk(files)

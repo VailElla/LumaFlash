@@ -516,13 +516,16 @@ def practice_profile(body, selections=None):
     # A local receipt is sufficient for identification, never for emulation.
     trusted = original or (row["id"] == "x3pron" and any(
         fw.sha256 in pair for outputs in (_N_OUTPUTS, _N_TTL_OUTPUTS) for pair in outputs.values()))
+    release = None
     if not trusted and row["id"] in bundled_targets():
-        entry = _release_entry(_bundle(pack_path())[1], row)
+        manifest = _bundle(pack_path())[1]
+        entry = _release_entry(manifest, row)
+        release = manifest.get("version")
         trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))
     if trusted and selections is not None:
         from sim.practice import Selection
         result["imageToken"] = selections.remember(Selection(
-            row["id"], result["firmware"], fw.raw_bytes, fw.sha256))
+            row["id"], result["firmware"], fw.raw_bytes, fw.sha256, release))
     return result
 
 
@@ -563,20 +566,25 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
     from sim.practice import Selection
 
     row = target(name)
+    release = None
     if mode not in ("original", "patched"):
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
         image = _practice_original(row, download=download)
     elif key == PROFILE and not options and not private and name in bundled_targets():
-        entry = _release_entry(_bundle(pack_path())[1], row)
+        manifest = _bundle(pack_path())[1]
+        entry = _release_entry(manifest, row)
+        release = manifest.get("version")
         digest = entry["sha256"]
         cached = cache_dir() / (digest + ".fw")
         if cached.is_file() and cached.stat().st_size == entry["size"]:
             data = cached.read_bytes()
             if local_patch.sha(data) == digest:
-                return Selection(name, mode, data, digest)
+                return Selection(name, mode, data, digest, release)
         base = _automatic_input(row, entry["patch"], download=download)[0]
         if name == "x3pron" and local_patch.sha(base) == _N_CURRENT:
+            # The short input is rebuilt with this checkout, outside the archive.
+            release = None
             image, checks = _n_image(devices.load(name), base, False)
             if not all(ok for ok, _ in checks):
                 raise ValueError("X3 Pro N 校验未通过。")
@@ -595,7 +603,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             path.write_bytes(original)
             image, _ = common.call_with_options(mod.apply, original, key, options=saved or None)
             common.validate_patch_output(info, original, image, options=normalized)
-    return Selection(name, mode, image, local_patch.sha(image))
+    return Selection(name, mode, image, local_patch.sha(image), release)
 
 
 def _practice_node(config, role):

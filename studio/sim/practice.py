@@ -23,6 +23,7 @@ class Selection:
     mode: str
     image: bytes
     digest: str
+    release: str | None = None
 
 
 class Selections:
@@ -64,6 +65,8 @@ class SelectedStore(FirmwareStore):
     def __init__(self, item):
         super().__init__()
         self.item = item
+        # Only the vetted archive, never a UI parameter, sets this version.
+        self.legacy_radio = item.release == "26.12.28.5"
 
     def get_image(self, device_id, firmware_mode, **kwargs):
         item = self.item
@@ -112,7 +115,7 @@ class Practice(StudioSimManager):
             node.close()
         except Exception as exc:
             self.reasons[node_id] = f"固件执行未完成 · {type(exc).__name__}"
-        return ProtocolModelNode(node_id, device_id, self.store,
+        return ProtocolModelNode(node_id, device_id, store,
                                  fallback_reason=self.reasons.get(node_id, "未捕获固件同步字。"), **kwargs)
 
     def evidence(self, name):

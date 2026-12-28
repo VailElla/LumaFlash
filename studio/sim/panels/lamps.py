@@ -177,7 +177,8 @@ class AD100II(PowerDisplay):
             self.advance()
         mode = self.read(m.STATE_BYTE)
         if not self.stock and before != mode:
-            self.node.configure({"key_enabled": bool(mode), "anti_replay": mode == 2})
+            ar = mode == 2 and self.node.build_caps["radio"]["ar_selectable"]
+            self.node.configure({"key_enabled": bool(mode), "anti_replay": ar})
 
     def describe(self):
         return {**super().describe(), "menuKey": self.read(self.mod.STATE_BYTE)}

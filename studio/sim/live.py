@@ -200,6 +200,8 @@ class Desk:
         selection = self.sim.images.get(name)
         native = selection is not None and not isinstance(n, ProtocolModelNode)
         out = dict(node=name, generation=self.serial[name], execution="firmware" if native else "model")
+        if selection is not None and selection.release:
+            out["firmwareRelease"] = selection.release
         if not n.powered:
             out.update(displayExecution="off", controls=[])
         elif n.device_id in DISPLAY_LIMITS:

@@ -465,6 +465,10 @@ class StudioSimManager:
             "min_power", "max_power", "min_power_tenths", "max_power_tenths",
         ) if k in spec and spec[k] is not None}
         try:
+            # A restored AR selection on the older AD100 Pro II was a KEY
+            # alias. Only normalize the initial selection, never a live edit.
+            if initial.get("anti_replay") is True and node.build_caps["radio"]["ar"] == "alias":
+                initial["anti_replay"] = False
             if initial:
                 node.configure(initial)
             return node, node.snapshot()
