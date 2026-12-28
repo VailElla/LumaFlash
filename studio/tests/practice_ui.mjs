@@ -162,6 +162,11 @@ export async function x3proBuildChecks({evalJs, check}) {
       const enhancedTouch = () => select("独立触摸屏 KEY Mode 入口 + 主屏金黄 KEY 徽标");
       if (!mode() || !legacyTtl()?.disabled || buildSecret()?.disabled) return "默认配置";
       if (card.data.displayExecution !== "firmware") return "缺少本地底包";
+      choose(enhancedTouch(), "false");
+      apply();
+      await card.wait;
+      if (card.data.capabilities.radio.touch_key) return "独立 KEY 简洁界面未应用";
+      inspector(card);
       await pair(card, "AR");
       if (!card.data.anti_replay_active) return "保护模式没有激活";
       const generation = card.data.generation;
@@ -185,13 +190,18 @@ export async function x3proBuildChecks({evalJs, check}) {
       await card.wait;
       if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "id99"
           || card.data.radioPolicy.ar_selectable || !select("TTL 发射")) return "兼容镜像未启用";
+      if (Object.hasOwn(credentials.get(card.item).options, "touch_ui"))
+        return "兼容构建提交了不适用的触摸选项";
       inspector(card);
       choose(mode(),"keybtn");
       if (!legacyTtl().disabled) return "独立 KEY 混入兼容选项";
+      if (enhancedTouch()?.disabled || enhancedTouch()?.value !== "false")
+        return "经过兼容构建后丢失独立 KEY 的简洁界面选择";
       apply();
       await card.wait;
       if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "key"
           || !card.data.radioPolicy.ar_selectable || card.data.dual_send) return "独立 KEY 镜像未启用";
+      if (card.data.capabilities.radio.touch_key) return "独立 KEY 简洁界面未恢复";
       return "ok";
     } finally {
       $("capControls").replaceChildren();

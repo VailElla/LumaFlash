@@ -315,7 +315,10 @@ function prepareCard(card, mode = "auto", draft) {
   card.busy = true;
   refreshCard(card);
   if (force) ready();
-  const config = {...item, ...(rebuilding ? draft : credentials.get(item)), imageToken: profiles.get(item)?.imageToken};
+  // A simulated device remembers local UI choices across separately built
+  // modes. Only the actual chosen build options go to the simulator.
+  const {pairKey, arSecret, options} = (rebuilding ? draft : credentials.get(item)) ?? {};
+  const config = {...item, pairKey, arSecret, options, imageToken: profiles.get(item)?.imageToken};
   // Consent is for this request only. It must not survive a device change or a reset.
   if (download) config.download = true;
   const opening = studio;
@@ -1505,9 +1508,10 @@ function inspector(card) {
     const key = inputField(opts,"配对密钥","password","",{placeholder:"4 位十六进制",maxLength:4});
     const secret = inputField(opts,"AR 安全密钥","password","",{placeholder:"使用默认配置",maxLength:128});
     const fields = [];
+    const remembered = credentials.get(card.item);
     for (const spec of d.buildOptions || []) {
       const values = spec.type === "enum" ? spec.choices.map(c => [c.value,c.label]) : [[false,"关"],[true,"开"]];
-      const existing = credentials.get(card.item)?.options?.[spec.id] ?? spec.default ?? false;
+      const existing = remembered?.presentation?.[spec.id] ?? remembered?.options?.[spec.id] ?? spec.default ?? false;
       const sel = field(opts,spec.label,values,existing);
       fields.push([sel,spec]);
     }
@@ -1543,8 +1547,11 @@ function inspector(card) {
           if (spec.id === "mode" || value !== (spec.default ?? false)) options[spec.id] = value;
         }
         const prior = credentials.get(card.item);
+        const presentation = mode ? Object.fromEntries(fields
+          .filter(([, spec]) => spec.id === "touch_ui" || spec.id === "id99_ttl")
+          .map(([input, spec]) => [spec.id, input.value === "true"])) : undefined;
         draft = {pairKey:key.value || prior?.pairKey || "",
-          arSecret:(!secret.disabled && secret.value) || prior?.arSecret || "", options};
+          arSecret:(!secret.disabled && secret.value) || prior?.arSecret || "", options, presentation};
       }
       key.value = secret.value = "";
       text("deviceMessage","正在准备模拟镜像…");
