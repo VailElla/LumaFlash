@@ -183,6 +183,23 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(p["shared_budget_ws"], 2400)
         self.assertTrue(all(p["assessments"][k] == "不适用" for k in ("A01", "A02", "A03", "A04", "A05", "A14")))
 
+    def test_mode_link_build_copy_keeps_hardware_routes(self):
+        for did, info in self.targets.items():
+            with self.subTest(device=did):
+                row = config.project(info)
+                radio = row["capabilities"]["radio"]
+                self.assertEqual(radio["mode_link_entry"], catalog.MODE_LINK_ROUTES.get(did))
+                self.assertNotRegex(row["summary"], r"\b(?:TX|RX|TX_ID)\b|Mode Link|TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
+                if did in catalog.X5:
+                    self.assertIn("本次构建在 TTL 页显示「同步」", row["summary"])
+                if did in catalog.X3:
+                    self.assertIn("无线配对页底部", row["summary"])
+                    no_touch = config.project(info, {"touch_ui": False})
+                    self.assertIn("分组设置", no_touch["summary"])
+                    self.assertEqual(no_touch["capabilities"]["radio"]["mode_link_entry"], "分组设置 / Link")
+                if did in catalog.IT30 | catalog.V100 | catalog.V480:
+                    self.assertIn("机身设置", row["summary"])
+
     def test_shoot_menu_is_independent_of_the_numbered_slot(self):
         slots = set()
         for did in catalog.TX:
@@ -569,7 +586,7 @@ print(json.dumps(rows))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
                 desk = config.project(self.targets[row["id"]])
-                for k in ("role", "kind", "identity", "capabilities", "power", "option_states"):
+                for k in ("role", "kind", "identity", "capabilities", "power", "option_states", "summary"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))
                 for o, m in zip(desk["options"], row["options"], strict=True):
                     for k in ("id", "description", "default"):
