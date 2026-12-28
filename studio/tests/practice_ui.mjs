@@ -17,6 +17,12 @@ export async function ttlSelectorChecks({evalJs, check}) {
       ["it30pros",{native_ttl:true,tx_gr_scroll:true},true,true],
       ["x3c",{canon_ttl:false},false,false],
       ["x3c",{canon_ttl:true},true,false],
+      ["xprop",{native_ttl:false},false,false],
+      ["xprop",{native_ttl:true},true,false],
+      ["tt350p",{native_ttl:false},false,false],
+      ["tt350p",{native_ttl:true},true,true],
+      ["v350s",{native_ttl:true},true,true],
+      ["v350s",{native_ttl:false},false,false],
       ["x1rs",{},false,false],
       ["p2400",{},false,false]
     ];
