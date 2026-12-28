@@ -34,11 +34,11 @@ def archive(files):
     return out.getvalue()
 
 
-def bundle(root, version, revision, modify=None):
+def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200")):
     files, rows = {}, []
-    for i, name in enumerate(("ad100", "ad200")):
+    for i, name in enumerate(targets):
         image = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
-        image[50] = revision if i == 0 else 100
+        image[50] = revision if i == 0 else 99 + i
         image[512:514] = struct.pack("<H", 0xD798)
         digest = lib.sha(image)
         filename = f"demo_LumaFlash_{name}_{version}.bin"
@@ -171,6 +171,38 @@ class LibraryUpdates(unittest.TestCase):
         self.assertIs(self.restart().active, self.seed)
         self.client.activate(self.manager)
         self.assertEqual(self.restart().active.catalog.version, self.next.catalog.version)
+
+    def test_expanded_app_seed_supersedes_old_active_and_ready_then_accepts_its_own_delta(self):
+        self.stage()
+        self.client.activate(self.manager)
+        self.publish(self.next, self.last)
+        self.stage()
+        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
+        future = bundle(self.root, "26.12.28.4", 5, targets=targets)
+        with self.assertRaises(lib.UpgradeRequired):
+            package.delta(self.last, installed)
+        self.publish(installed, future)
+        self.requests.clear()
+        upgraded = updates.Updates(self.cache, installed, self.fetch)
+        self.assertIs(upgraded.active, installed)
+        self.assertEqual(upgraded.status()["state"], "idle")
+        self.assertEqual(self.requests, [])
+        old = self.restart()
+        self.assertEqual(old.status()["version"], self.last.catalog.version)
+        old.activate(self.manager)
+        old._run()
+        self.assertEqual(old.status()["state"], "upgrade")
+        self.assertNotIn(self.asset, self.requests)
+        self.assertEqual(old.active.catalog.digest, self.last.catalog.digest)
+
+        upgraded._run()
+        upgraded.activate(self.manager)
+        reboot = updates.Updates(self.cache, installed, self.fetch)
+        self.assertEqual(reboot.active.catalog.digest, future.catalog.digest)
+        for name in targets:
+            self.assertEqual(reboot.active.select(name, key="2867").raw_bytes,
+                             future.select(name, key="2867").raw_bytes)
 
     def test_signature_domain_version_engine_and_index(self):
         for key in ("draft", "prerelease"):

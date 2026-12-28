@@ -246,8 +246,34 @@ class LibraryUpdatesTest {
         store.publish(store.revalidate(), FlashSession())
         val offline = LibraryUpdates(temp.root, embedded, signer) { _, _ -> fail("Unexpected network") }.active
         assertEquals(version, offline.catalog.version)
-        assertEquals(125, offline.catalog.entries.size)
-        assertEquals(130, offline.catalog.images.size)
+        assertEquals(embedded.catalog.images.keys, offline.catalog.images.keys)
+        verifySelections(offline)
+        val changes = offline.catalog.images.count { (id, row) -> row.digest != embedded.catalog.images.getValue(id).digest }
+        assertEquals(changes, temp.root.listFiles()!!.count { it.name.endsWith(".fw") })
+        println("Replayed ${offline.catalog.images.size} offline images, $changes changed")
+
+        // CI installs the current APK's complete seed over this verified, older cache.
+        val pin = folder.resolve("installed.json")
+        if (pin.isFile) {
+            val installed = FirmwareLibrary.open(temp.root, JSONObject(pin.readText())) {
+                folder.resolve("installed.zip").inputStream()
+            }
+            val upgraded = LibraryUpdates(temp.root, installed, signer) { _, _ -> fail("Unexpected network") }
+            assertSame(installed, upgraded.active)
+            assertNull(upgraded.ready)
+            assertEquals(1, temp.root.listFiles()!!.count { it.extension == "zip" })
+            val catalog = installed.catalog
+            if (catalog.images.keys != offline.catalog.images.keys) {
+                assertThrows(LibraryUpgradeRequired::class.java) {
+                    LibraryCatalog(catalog.version, catalog.digest, catalog.raw, OnlineFirmware(temp.root), offline.catalog)
+                }
+            }
+            verifySelections(upgraded.active)
+            println("Verified ${catalog.images.size} bundled images after application update")
+        }
+    }
+
+    private fun verifySelections(offline: FirmwareLibrary) {
         for (image in offline.catalog.images.values) {
             val entry = image.entry
             val normal = offline.select(entry.target.id, entry.target.panel, Pairing.PUBLIC)
@@ -257,8 +283,5 @@ class LibraryUpdatesTest {
             assertEquals(entry.target, custom.target)
             rehearsal(custom)
         }
-        val changes = offline.catalog.images.count { (id, row) -> row.digest != embedded.catalog.images.getValue(id).digest }
-        assertEquals(changes, temp.root.listFiles()!!.count { it.name.endsWith(".fw") })
-        println("Replayed 130 offline images, $changes changed")
     }
 }

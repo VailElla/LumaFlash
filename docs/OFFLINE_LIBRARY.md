@@ -51,12 +51,14 @@ python tests/check_packaged_updates.py
 PREVIOUS=changes/LumaFlash-Firmware-26.12.28.zip
 CURRENT=changes/LumaFlash-Firmware-26.12.28.1.zip
 python scripts/package_firmware_library.py build --current "$CURRENT" --base "$PREVIOUS" --folder .artifacts/trial
-python tests/check_firmware_library.py "$PREVIOUS" .local/library-test
+python tests/check_firmware_library.py "$PREVIOUS" .local/library-test --current "$CURRENT"
 export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 (cd android_flasher && gradle --offline -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest)
 ```
 
 上面的跨端测试生成一次性证书，不会生成可供正式客户端信任的更新。正式签发只在已获授权的发布环境进行，沿用应用签名密钥库和口令管理方式。不得将口令、私钥、测试证书或原始输入放进发布目录。
+
+硬件集合发生变化时，先发行包含全部新目标的完整应用。首次扩容不能把旧库当作新库的增量基线。执行 `python tests/check_firmware_library.py --download-history .local/rotation-test` 可补齐两份固定摘要的历史整包，先回放兼容的 49 份镜像更新，再用当前安装包的内置库打开同一缓存。将 `LUMAFLASH_LIBRARY_TEST` 指向该输出目录可在 Android 重放这两步。测试会检查旧数据不会覆盖新库，且所有内置镜像仍能离线改配对 KEY。后续增量应选择硬件集合和处理逻辑都兼容的基线。
 
 ```sh
 python scripts/package_firmware_library.py sign --current "$CURRENT" --base "$PREVIOUS" \
