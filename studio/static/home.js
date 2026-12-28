@@ -234,6 +234,7 @@ function list() {
 
 function showPreparation() {
   prepareFromFile(true);
+  $("automatic").hidden = state.libraryTargets != null && !state.libraryTargets.has(state.target.id);
   $("autoPanel").hidden = !state.target.panel;
   if (!$("automatic").hidden) {
     pressOne(buttons("sourceKind"), null);
@@ -264,7 +265,7 @@ function selectDevice(row, suggested = false) {
   }
   $("local").hidden = !row.local;
   $("online").hidden = row.id === "x3pron";
-  $("offline").hidden = !state.bundled || row.id === "x3pron";
+  $("offline").hidden = !state.bundledTargets.has(row.id) || row.id === "x3pron";
   showPreparation();
 }
 
@@ -595,7 +596,8 @@ async function init() {
     rig.catalog = sorted.slice();
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
-    state.bundled = result.offline;
+    state.bundledTargets = new Set(result.bundledTargets);
+    state.libraryTargets = result.libraryTargets == null ? null : new Set(result.libraryTargets);
     $("automatic").hidden = false;
     list();
     resetScene();

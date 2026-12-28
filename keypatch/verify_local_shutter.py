@@ -119,11 +119,17 @@ SITES = {
     "v480s": Layout(
         0x1F4B8, 0x2000056B, 0x200013BA, 0x200005FB, 0x20000578, 0x20000594, 0x0, 0x0
     ),
+    "v1mids": Layout(
+        0x1F190, 0x2000056B, 0x200013B9, 0x200005FB, 0x20000578, 0x20000594, 0x0, 0x0
+    ),
     "v480n": Layout(
         0x1E8FC, 0x2000052B, 0x2000137A, 0x200005BB, 0x20000538, 0x20000553, 0x0, 0x0
     ),
     "v480f": Layout(
         0x1F1E0, 0x2000051B, 0x2000136A, 0x200005AB, 0x20000528, 0x20000543, 0x0, 0x0
+    ),
+    "v1midf": Layout(
+        0x1EF18, 0x2000051B, 0x20001369, 0x200005AB, 0x20000528, 0x20000543, 0x0, 0x0
     ),
     "v480o": Layout(
         0x1E670, 0x20000565, 0x200013B2, 0x200005F5, 0x20000572, 0x2000058D, 0x0, 0x0
@@ -245,7 +251,7 @@ class Local:
             self.u.mem_write(a, b)
         self.write(self.s.mode, 16 * high + mode)
         # F clears the sync bit during the edge if the shoe signed off.
-        self.present = {"v480f": 0x47D, "it30prof": 0x4BA, "v100f": 0x421}.get(
+        self.present = {"v1midf": 0x47D, "v480f": 0x47D, "it30prof": 0x4BA, "v100f": 0x421}.get(
             self.d, 0xA73 if self.slot == 1 else None
         )
         if self.present:

@@ -2,6 +2,21 @@
 export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   const click = id => evalJs('$("'+id+'").click()');
   const idle = () => waitFor("向导已就绪","!state.busy");
+  check("旧离线库缺少新卡口时仍可导入和本地制作，切回已收录卡口恢复自动准备", await evalJs(`(() => {
+    const {libraryTargets, bundledTargets} = state;
+    try {
+      state.libraryTargets = state.bundledTargets = new Set(["v1midn"]);
+      for (const id of ["v1mids", "v1midf"]) {
+        selectDevice(state.models.find(m => m.id === id));
+        if (!$("automatic").hidden || !$("offline").hidden || $("local").hidden ||
+            state.mode !== "file" || $("fileBox").hidden) return false;
+      }
+      selectDevice(state.models.find(m => m.id === "v1midn"));
+      return !$("automatic").hidden && !$("offline").hidden && state.mode === "auto";
+    } finally {
+      Object.assign(state, {libraryTargets, bundledTargets});
+    }
+  })()`));
   await evalJs(`(() => {
     const original=window.fetch;
     const respond=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data})));

@@ -149,6 +149,31 @@ def _release_entry(doc, row):
     return entry
 
 
+def bundled_targets():
+    path = pack_path()
+    if not path.is_file():
+        return set()
+    return {entry["id"] for entry in _bundle(path)[1]["targets"]}
+
+
+def model_catalog():
+    """Keep local builds available when a bundled release predates a board."""
+    import fw_official_feed
+
+    try:
+        library = fw_official_feed.library()
+        full = library.active.catalog.targets if library else None
+    except (OSError, ValueError, zipfile.BadZipFile):
+        # A broken installation must not enable a silent online fallback.
+        full = {}
+    try:
+        bundled = bundled_targets()
+    except (OSError, ValueError, zipfile.BadZipFile):
+        bundled = set()
+    return dict(models=list(models().values()), offline=bool(bundled),
+                bundledTargets=sorted(bundled), libraryTargets=sorted(full) if full is not None else None)
+
+
 def _offline(row, source, *, panel=False):
     raw, doc = _bundle(pack_path())
     entry = _release_entry(doc, row)
@@ -491,7 +516,7 @@ def practice_profile(body, selections=None):
     # A local receipt is sufficient for identification, never for emulation.
     trusted = original or (row["id"] == "x3pron" and any(
         fw.sha256 in pair for outputs in (_N_OUTPUTS, _N_TTL_OUTPUTS) for pair in outputs.values()))
-    if not trusted and pack_path().is_file():
+    if not trusted and row["id"] in bundled_targets():
         entry = _release_entry(_bundle(pack_path())[1], row)
         trusted = fw.sha256 in (entry["sha256"], entry.get("lumasync", {}).get("sha256"))
     if trusted and selections is not None:
@@ -520,7 +545,7 @@ def _practice_original(row, *, download):
                 return data
     if not download:
         raise ValueError("本机缺少已核验的设备固件。")
-    if pack_path().is_file():
+    if name in bundled_targets():
         spec = _release_entry(_bundle(pack_path())[1], row)["patch"]
         if spec["base_kind"] == "device":
             return _automatic_input(row, spec)[0]
@@ -542,7 +567,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
         image = _practice_original(row, download=download)
-    elif pack_path().is_file() and key == PROFILE and not options and not private:
+    elif key == PROFILE and not options and not private and name in bundled_targets():
         entry = _release_entry(_bundle(pack_path())[1], row)
         digest = entry["sha256"]
         cached = cache_dir() / (digest + ".fw")

@@ -1,4 +1,4 @@
-"""Reconcile the 498 partial or missing paths with the current build and bus.
+"""Reconcile the 502 partial or missing paths with the current build and bus.
 
 Earlier spreadsheets are historical snapshots. Rebuild this one only after
 the model replay passes. Its named board suites require the local inputs.
@@ -26,7 +26,7 @@ COLUMNS = (*third.COLUMNS[:6], "前次结论", "本轮结论", "操作与观察�
 WRITE = __name__ == "__main__" and sys.argv[1:] == ["--write"]
 BUILT, SWITCH, OPTION = "内置操作", "默认构建可选", "需选用构建项"
 MONITOR, STORED, QUIET, SERIAL = "电池采样页", "仅存灯控请求", "所测灯控无响应", "未见模块直连"
-TOTALS = {BUILT: 240, SWITCH: 32, OPTION: 173, MONITOR: 5, STORED: 7, QUIET: 24, SERIAL: 17}
+TOTALS = {BUILT: 242, SWITCH: 32, OPTION: 175, MONITOR: 5, STORED: 7, QUIET: 24, SERIAL: 17}
 
 
 def previous():
@@ -37,7 +37,7 @@ def previous():
         rows = [r[:7] for r in table if r[6] not in ("固件操作", "角色不适用")]
     index = {(r[0], r[3]): r for r in rows}
     partial = sum(r[6] not in ("本版未接入", "未响应灯控") for r in rows)
-    if (len(index), len(rows), partial, sum(r[6] == "未响应灯控" for r in rows)) != (498, 498, 317, 24):
+    if (len(index), len(rows), partial, sum(r[6] == "未响应灯控" for r in rows)) != (502, 502, 321, 24):
         raise ValueError("Previous control inventory changed")
     return index
 
@@ -160,7 +160,7 @@ class Paths(unittest.TestCase):
         return self.studio.update_node_config("master", kwargs)["node"]
 
     def test_inventory(self):
-        self.assertEqual(len({d for d, _ in OPEN}), 112)
+        self.assertEqual(len({d for d, _ in OPEN}), 114)
         self.assertEqual(len({k for _, k in OPEN}), 11)
         self.assertEqual(targets("B06"), set(c.SCENE_PAGES))
         self.assertEqual(targets("B09"), set(c.MENU_ZOOM))

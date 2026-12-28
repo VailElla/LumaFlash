@@ -18,9 +18,11 @@ SCENES = {
     "v1midn": (0x0FFC, 0x1137C, 0xB1A0, 0x148CE, 0x2EFEC, 0x190C2, 0x2B028, 0x2B120, 0x2B01C, 1),
     "v480c":  (0x1038, 0x11608, 0xB320, 0x14A82, 0x2FDBC, 0x1A136, 0x2BDF8, 0x2BEF0, 0x2BDEC, 2),
     "v480f":  (0x0FEC, 0x121C4, 0xB748, 0x1560A, 0x2FB7C, 0x19F9E, 0x2BBAC, 0x2BCA4, 0x2BBA0, 3),
+    "v1midf":  (0x0FEC, 0x12148, 0xB744, 0x1540E, 0x2F8B4, 0x19D42, 0x2B8E4, 0x2B9DC, 0x2B8D8, 8),
     "v480n":  (0x0FFC, 0x113F8, 0xB19C, 0x14ACE, 0x2F2F8, 0x19362, 0x2B334, 0x2B42C, 0x2B328, 4),
     "v480o":  (0x1034, 0x112AC, 0xB2AC, 0x14B5E, 0x2EFB0, 0x1942E, 0x2AFE0, 0x2B0D8, 0x2AFD4, 5),
     "v480s":  (0x103C, 0x11ED8, 0xBCE0, 0x15332, 0x2FD70, 0x1A17E, 0x2BDAC, 0x2BEA4, 0x2BDA0, 6),
+    "v1mids":  (0x103C, 0x11E68, 0xBCDC, 0x15142, 0x2FA48, 0x19EC6, 0x2BA84, 0x2BB7C, 0x2BA78, 7),
 }
 
 
@@ -44,6 +46,15 @@ BOARDS = {
         0x2000167C,
         0x20000598,
         0x0801DE00,
+        0x200005F3,
+    ),
+    "v1mids": Profile(
+        0x0804D1BC,
+        0x080182B6,
+        0x0802A675,
+        0x2000167C,
+        0x20000598,
+        0x0801DAA0,
         0x200005F3,
     ),
     "v480c": Profile(
@@ -71,6 +82,15 @@ BOARDS = {
         0x2000162C,
         0x20000547,
         0x0801DB30,
+        0x200005A3,
+    ),
+    "v1midf": Profile(
+        0x0804D118,
+        0x08018716,
+        0x0802A4D5,
+        0x2000162C,
+        0x20000547,
+        0x0801D82C,
         0x200005A3,
     ),
     "v480o": Profile(
@@ -155,15 +175,22 @@ def patches(spec, opts, bl, bw):
         shoot_touch._LAYOUTS[did].enabled,
     )
     raw = struct.pack("<46I", *config)
+    symbols = dict(panel.ENTRIES)
+    if did == "v1midf":
+        # The F poller keeps the previous value in r6, the S/N pollers in r7.
+        # Preserve r7 and LR across panel_tick_mid, returning its r0 and r1.
+        entry = TABLE + len(raw)
+        symbols["panel_tick_f"] = entry
+        raw += (bytes.fromhex("80b53746")  # push {r7,lr}; mov r7,r6
+                + bl(entry + 4, symbols["panel_tick_mid"]) + bytes.fromhex("80bd"))
     blob = raw.ljust(256, b"\xff") + panel.CODE
-    symbols = panel.ENTRIES
     if (
         panel.START != TABLE + 256
         or not 256 < len(blob) <= 0x3000
         or hashlib.sha256(panel.CODE).hexdigest() != panel.SHA256
         or not all(
             not (p & 1) and panel.START <= p < TABLE + len(blob)
-            for p in symbols.values()
+            for p in panel.ENTRIES.values()
         )
     ):
         raise ValueError("Invalid compact controls")
@@ -175,6 +202,8 @@ def patches(spec, opts, bl, bw):
     hook, sig = {
         "v480c": ("panel_tick_c", "98f80200"),
         "v1midn": ("panel_tick_mid", "2078f97b"),
+        "v1mids": ("panel_tick_mid", "2078f97b"),
+        "v1midf": ("panel_tick_f", "2078f17b"),
     }.get(did, ("panel_tick", "98f80100"))
     yield (
         b.idle,

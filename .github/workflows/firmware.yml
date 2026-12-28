@@ -58,7 +58,7 @@ jobs:
       - name: Verify the encrypted cache against the registry
         env:
           FIRMWARE_CACHE_KEY: ${{ secrets.FIRMWARE_CACHE_KEY }}
-        run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc
+        run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc --fetch-v1mid
       - name: Rebuild and replay every target, including shared profiles
         run: |
           version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')

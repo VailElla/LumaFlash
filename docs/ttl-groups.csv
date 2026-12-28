@@ -88,6 +88,8 @@ v480s,V480 S,V480S_V1.03.bin,5697f2778c237750ba16f6c5020090ceda26f31c859f133f900
 v480f,V480 F,V480F_V1.03.bin,84ca232f50a62ceb2d9b24017a3b447a7154bf63f6461ef546a30a6b29077ebf,F,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,待实机,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。相机独立路数待实测。
 v480o,V480 O,V480O_V1.03.bin,8363b98b347953716bbdaf331ec6873111012082139eee78f443708222ce358d,O,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,待实机,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。相机独立路数待实测。
 v1midn,V1 mid N,V1midN_V1.01.bin,438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074,N,主机,—,A–D,A–D,4,B6[4–7] 逐位置,B6[4–7] 逐位置,待实机,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。相机独立路数待实测。
+v1mids,V1 mid S,V1midS_V1.00.bin,96491c39ad8acf3fbc0d0a33dda2130cdb83057a7b4adaf6a026a0cdb66cceff,S,主机,—,A–D,A–D,4,B6[4–7] 逐位置,B6[4–7] 逐位置,待实机,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。相机独立路数待实测。
+v1midf,V1 mid F,V1midF_V1.00.bin,1edf59064f0da03bc9d4c0bd01582059cabdf48e95413be58e32c61f904564d6,F,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,待实机,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。相机独立路数待实测。
 luxmaster,Lux Master,Lux_Master_V1.02.bin,79e6e1ceb482b26a8aba1b4ccce64890ad7d7ab22fee403455c8103795cd3130,—,主机,—,—,—,—,—,—,—,—,—,—,A–F/0–9,A–F/0–9,RX,未配置主控路径。接收地址不限制上游主控选择。
 it30proc,iT30 Pro C,iT30ProC_V1.02.bin,2d52743d84fe6f23eb4fefae8a426e56eeee9b1ec02ce28e84df06da26e36bed,C,主机,—,A–E,A–E,4,4 个映射位置,4 个映射位置,待实机,4,4,跟随 A,A–F/0–9,A–E 作为有效 TTL 组,IT30-Gr/RX,扩展 Gr 从 A–E 自选最多 4 组。满员需先释放一个位置。无额外测光承诺。
 it30pron,iT30 Pro N,iT30ProN_V1.02.bin,a6920833d267834e7ff41f537ce8b897bab47234013731ae79b4affcbf41847e,N,主机,—,A–E,A–E,3,3 个映射位置,3 个映射位置,待实机,3,3,M 另列,A–F/0–9,A–E 作为有效 TTL 组,IT30-Gr/RX,扩展 Gr 从 A–E 自选最多 3 组。满员需先释放一个位置。无额外测光承诺。

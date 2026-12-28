@@ -67,7 +67,7 @@ class FullFirmwareTest {
                 bytes.inputStream().use(read)
             }
             val entries = reader.catalog(DEFAULT_SOURCE).entries
-            assertEquals(125, entries.size)
+            assertEquals(127, entries.size)
             assertEquals(5, entries.count { it.linked != null })
             for (entry in entries) {
                 for (linked in if (entry.linked != null) listOf(false, true) else listOf(false)) {

@@ -32,15 +32,15 @@ class CatalogTest(unittest.TestCase):
 
     def test_registry(self):
         self.assertEqual(set(self.targets), catalog.ALL)
-        self.assertEqual(len(self.targets), 125)
-        self.assertEqual((len(catalog.TX), len(catalog.RX), len(catalog.DUAL)), (98, 83, 60))
+        self.assertEqual(len(self.targets), 127)
+        self.assertEqual((len(catalog.TX), len(catalog.RX), len(catalog.DUAL)), (100, 85, 62))
         self.assertEqual(catalog.TX, set(catalog.SHOOT))
         self.assertEqual((len(catalog.MANUAL), len(catalog.RELAY)), (4, 8))
-        self.assertEqual(len(catalog.HSS_M), 72)
+        self.assertEqual(len(catalog.HSS_M), 74)
         for did in catalog.V100:
             self.assertTrue(config.project(self.targets[did])["capabilities"]["manual_hss_driver"], did)
         self.assertTrue(config.project(self.targets["ad100proii"])["capabilities"]["manual_hss_driver"])
-        self.assertEqual(len(catalog.LOW_M), 116)
+        self.assertEqual(len(catalog.LOW_M), 118)
         self.assertEqual(len(catalog.USB_DEFAULT), 22)
         self.assertEqual(catalog.USB_TRIGGER, {
             d for d, info in self.targets.items() if any(o["id"] == "usb_trigger" for o in info.get("options", ()))
@@ -150,7 +150,7 @@ class CatalogTest(unittest.TestCase):
 
     def test_camera_inputs_and_shoot_modes(self):
         self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
-        self.assertEqual(len(catalog.CENTER_INPUT), 98)
+        self.assertEqual(len(catalog.CENTER_INPUT), 100)
         self.assertEqual(len(catalog.APP_SHOOT), 38)
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
@@ -172,7 +172,7 @@ class CatalogTest(unittest.TestCase):
         heads = set(shutter.SITES) | set(shutter.COMPACT) | catalog.X5
         groups = catalog.X3 | catalog.X3_PRO | catalog.XPRO_II | catalog.IT30 | catalog.V100
         banks = set(xpro_meter.METER)
-        self.assertEqual((len(heads), len(groups), len(banks)), (20, 28, 6))
+        self.assertEqual((len(heads), len(groups), len(banks)), (22, 28, 6))
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
             self.assertEqual(caps["tcm"]["local"], did in heads)
