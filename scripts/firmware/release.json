@@ -257,8 +257,8 @@
       "family": "iT32",
       "format": "G3_CONTAINER",
       "input_sha256": "34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2",
-      "plan": "34f727a231c8d0c3af32aaecc7477726ce59c7585fecb51cc14a0e250283c02c",
-      "sha256": "07dd46c3fc2e95ebcaac4dc7136567b61c315cec1350bffcde378535eed28a8b",
+      "plan": "21a6a3a73acf007ea448ab5a205d246d6f5dd4a38718366ebdd9e80a4ecab735",
+      "sha256": "d3f53e9fa70b10fb67364b9d097ab4d1735cbf6755d01d8c57696dd4461340e7",
       "size": 921640
     },
     "it32_wz": {
@@ -277,8 +277,8 @@
       "family": "iT32R",
       "format": "G3_CONTAINER",
       "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
-      "plan": "7c2e68d28fadd9da8682fbdf7676f77de665c55f9d613991520b09b73a80685b",
-      "sha256": "3f493e5ddcfc0f58b529c9fa5c119f9e933e71ddcf7113ea4ed216218f0b897d",
+      "plan": "20b2782efe72dea159444224d5c8f8d024adc95435d3da1cb057aa28c57944f1",
+      "sha256": "4c90245b4aa7a601499423fb718a05696e36c0812e2d8a0d5133ae68006b9039",
       "size": 921641
     },
     "luxmaster": {
