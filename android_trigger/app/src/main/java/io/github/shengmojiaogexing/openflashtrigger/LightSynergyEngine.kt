@@ -110,7 +110,7 @@ object LightSynergyEngine {
         private set
 
     @Volatile
-    var lastMirrorLog: String = "IDLE"
+    var lastMirrorLog: String = "等候设备回报"
         private set
 
     private var tlFuture: ScheduledFuture<*>? = null
@@ -408,7 +408,7 @@ object LightSynergyEngine {
     fun onRemoteTriggerEvent(ev: BleLightProtocols.TriggerMirrorEvent) {
         when (ev) {
             is BleLightProtocols.TriggerMirrorEvent.HandshakePong -> {
-                lastMirrorLog = "MIRROR v${ev.protoVer} ${if (ev.mirrorEnabled) "ON" else "OFF"}"
+                lastMirrorLog = "已接收镜像状态：v${ev.protoVer}，${if (ev.mirrorEnabled) "开启" else "关闭"}"
                 notifyStateChanged()
             }
             is BleLightProtocols.TriggerMirrorEvent.GroupProp -> {
@@ -416,10 +416,10 @@ object LightSynergyEngine {
                 if (address.index != ev.groupIndex || !address.supportedByPanel) return
                 if (ev.key == TriggerProtocol.RF_KEY_POWER && !ManualPower.valid(ev.value)) return
                 val gi = address.index
-                val gLbl = address.label
+                val gLbl = if (gi == GroupAddress.ALL) "全部组" else "${address.label} 组"
                 when (ev.key) {
                     TriggerProtocol.RF_KEY_POWER -> {
-                        lastMirrorLog = "RX $gLbl ${BleLightProtocols.GodoxPowerCodec.formatPowerRaw(ev.value)}"
+                        lastMirrorLog = "已接收：${gLbl}功率 ${BleLightProtocols.GodoxPowerCodec.formatPowerRaw(ev.value)}"
                         if (gi in 0..5) {
                             applyPower(gi, ev.value, send = false, mirror = true)
                         } else if (gi == GroupAddress.ALL) {
@@ -428,7 +428,7 @@ object LightSynergyEngine {
                     }
                     TriggerProtocol.RF_KEY_MODEL_CCT, TriggerProtocol.RF_KEY_LED_CCT -> {
                         val kelvin = (ev.value * 100).coerceIn(2500, 9900)
-                        lastMirrorLog = "RX $gLbl ${kelvin}K"
+                        lastMirrorLog = "已接收：${gLbl}色温 ${kelvin} K"
                         if (gi in 0..5) {
                             setGroupCct(gi, kelvin, sendToTrigger = false)
                         } else if (gi == GroupAddress.ALL) {
@@ -437,7 +437,7 @@ object LightSynergyEngine {
                     }
                     TriggerProtocol.RF_KEY_MODEL_DIM -> {
                         val dim = ev.value.coerceIn(0, 100)
-                        lastMirrorLog = "RX $gLbl DIM $dim%"
+                        lastMirrorLog = "已接收：${gLbl}亮度 $dim%"
                         if (synergyEnabled && gi in 0..5) {
                             synchronized(this) {
                                 lights.filter { it.boundGroup == gi && it.policy != SyncPolicy.FLASH }.forEach { l ->
@@ -451,7 +451,7 @@ object LightSynergyEngine {
                     }
                     TriggerProtocol.RF_KEY_MODEL_SW -> {
                         val on = ev.value != 0
-                        lastMirrorLog = "RX $gLbl LAMP ${if (on) "ON" else "OFF"}"
+                        lastMirrorLog = "已接收：${gLbl}造型灯${if (on) "开启" else "关闭"}"
                         if (gi in 0..5) {
                             synchronized(this) {
                                 groups[gi].modelingOn = on
@@ -469,11 +469,11 @@ object LightSynergyEngine {
                 notifyStateChanged()
             }
             is BleLightProtocols.TriggerMirrorEvent.GlobalLamp -> {
-                lastMirrorLog = "RX ALL LAMP ${if (ev.on) "ON" else "OFF"}"
+                lastMirrorLog = "已接收全部组造型灯${if (ev.on) "开启" else "关闭"}"
                 onLocalModelingLampChanged(ev.on)
             }
             is BleLightProtocols.TriggerMirrorEvent.ShutterFire -> {
-                lastMirrorLog = "RX SHUTTER 0x%02X".format(ev.cmd)
+                lastMirrorLog = "已接收快门指令 0x%02X".format(ev.cmd)
                 if (synergyEnabled) {
                     fireAllBoundFlashLights()
                     advanceWaitingTimelineStep()
@@ -482,7 +482,7 @@ object LightSynergyEngine {
             }
             is BleLightProtocols.TriggerMirrorEvent.FlashPulse -> {
                 if (!GroupAddress.fromIndex(ev.groupIndex).supportedByPanel) return
-                lastMirrorLog = "RX PULSE P${ev.phase} ${ev.dim}% ${ev.cctKelvin}K"
+                lastMirrorLog = "已接收闪光脉冲：阶段 ${ev.phase}，亮度 ${ev.dim}%，色温 ${ev.cctKelvin} K"
                 if (synergyEnabled && ev.phase == 1) {
                     fireAllBoundFlashLights(ev.groupIndex, ev.dim, ev.cctKelvin)
                 }

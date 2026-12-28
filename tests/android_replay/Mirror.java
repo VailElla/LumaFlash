@@ -51,7 +51,13 @@ public class Mirror {
         }
         pulse(-1, 1); // A is OFF
         power(-1, 80, 30, 30);
+        if (!engine.getLastMirrorLog().equals("已接收：全部组功率 1/8")) {
+            throw new AssertionError("all-group status: " + engine.getLastMirrorLog());
+        }
         pulse(0, 0);
+        if (!engine.getLastMirrorLog().equals("已接收闪光脉冲：阶段 1，亮度 50%，色温 5600 K")) {
+            throw new AssertionError("pulse status: " + engine.getLastMirrorLog());
+        }
         pulse(1, 1);
         pulse(-1, 0, 1);
         for (int target : new int[]{6, -2, -3, 99}) pulse(target);
