@@ -82,6 +82,10 @@ class Menus(unittest.TestCase):
         self.assertEqual(set().union(*families), _SENDERS)
 
 
+def early_frame(did):
+    return b"\xb3\0\xb4" if did in ("x3n", "x3pron") else b"\xb8\0\xb9"
+
+
 class _Radio:
     def __init__(self, d, image, direct):
         self.d = d
@@ -418,7 +422,7 @@ class X3(unittest.TestCase):
                     )
                     self.assertEqual(levels(packets), expect if mode else [])
             # A B8 early request or N B3 may have sent the snapshot.
-            early = bytes([0xB3, 0, 0xB4] if radio.d in ("x3n", "x3pron") else [0xB8, 0, 0xB9])
+            early = early_frame(radio.d)
             tick(0xFFFFFFF0)
             self.assertEqual(levels(radio.feed(early)), expect)
             tick(20)

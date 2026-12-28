@@ -64,14 +64,22 @@ SHOE int shot_refresh(unsigned early, uint32_t previous, unsigned meter_slots) {
     /* A menu or preset can change the radio or the rows without a
      * foreground send. Include all configured rows, even F and digits.
      * The common path without an early setup skips this entire scan. */
+    unsigned flags = B(K_FLAGS);
     uint32_t context = B(K_CHANNEL) | B(K_CHANNEL + 1) << 8 |
-                       B(K_FLAGS) << 16 | (uint32_t)B(K_PROTOCOL) << 24;
+                       flags << 16 | (uint32_t)B(K_PROTOCOL) << 24;
     context = context * 16777619u ^ meter_slots;
 #if K_PRO
     context = context * 16777619u ^ B(K_CONFIG + 11);
 #endif
-    for (unsigned i = 0; i < (K_PRO ? 16 * 10 : 10 * 6); ++i)
-        context = context * 16777619u ^ B(K_GROUPS + i);
+    /* Multi uses one bank, independent of the normal rows. The three
+     * bytes are count/power/Hz on Pro and power/count/Hz on X3. */
+    unsigned base = K_GROUPS, size = K_PRO ? 16 * 10 : 10 * 6;
+    if (flags & 128) {
+        base = K_FLAGS + (K_PRO ? 1 : 0x31);
+        size = 3;
+    }
+    for (unsigned i = 0; i < size; ++i)
+        context = context * 16777619u ^ B(base + i);
     context |= EARLY;
     if (early) {
         W(K_PENDING + 4) = now;
@@ -179,13 +187,20 @@ static SHOE int manual(void) {
  * do not accept its checksum. Retain status, reply and upgrade traffic. */
 void shot_edge(void);
 static SHOE int suppress(unsigned data) {
-    if (!B(K_ALT) || !B(K_INDEX) || B(K_INDEX)+1 != B(K_LENGTH)) return 0;
+    unsigned legacy = B(K_ALT);
+    if (!legacy && !(W(K_PENDING) & EARLY)) return 0;
+    if (!B(K_INDEX) || B(K_INDEX)+1 != B(K_LENGTH)) return 0;
     unsigned cmd = B(K_PACKET);
     if (cmd < 0xb0 || cmd > 0xba) return 0;
-    /* The native checksum handler is bypassed on this input. Only a
-     * complete, valid packet may change the meaning of the next edge. */
+    /* Valid B1/B2 metering can occur between early setup and main.
+     * A corrupt request must not lend that setup to a later shutter.
+     * Always let the original digital checksum handler run. */
     unsigned sum = 1;
     for (unsigned i = 0; i < B(K_INDEX); ++i) sum += B(K_PACKET + i);
+    if (!legacy) {
+        if ((uint8_t)sum != data) cancel_snapshot();
+        return 0;
+    }
     unsigned prior = lock();
     int fire = 0;
     if ((uint8_t)sum == data) {
@@ -273,7 +288,10 @@ void shot_receive(unsigned data) {
             discard();
         } else if (data == 0xb1 || data == 0xb2 || data == 0xb7 || data == 0xb8 || data == 0xb3) {
             R->phase = CLOSED;
-            if (data == 0xb7) cancel_snapshot();
+            /* B1/B2 can still be metering for the current shot. B7
+             * cancels it. A new B3/B8 must retire its predecessor even
+             * if this request never reaches the native snapshot call. */
+            if (data > 0xb2) cancel_snapshot();
             discard();
         }
     }

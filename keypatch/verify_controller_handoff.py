@@ -16,6 +16,7 @@ from families import proii_rx, shoot_x3
 from native_shots import shutters
 from shutter_replay import interrupt
 from verify_panel_ui import _image
+from verify_shoot import early_frame
 from verify_trigger_contact import advance
 
 
@@ -118,13 +119,17 @@ class Handoff(unittest.TestCase):
                 count += 1
                 for context, props, value, profile in rows:
                     _, _, linear, high = context
+                    slot = ev.compact_direct._slot(rx[-1], high, value) if linear and rx in ev._COMPACT else value
+                    # Two successive cameras can have identical metering
+                    # bytes. Make a dropped B9/E5 observable in that case.
                     receive(80, 0xC0, 2)
+                    old, _ = receive(10, 0xB9, 73 if slot != 73 else 74)
+                    self.assertNotEqual(old, slot, (rx, count, context))
                     receive(10, 0xB1, 1)
                     receive(10, 0xBC, 255)
                     for prop in props:
                         actual = receive(*prop)
                     if rx in ev._COMPACT:
-                        slot = ev.compact_direct._slot(rx[-1], high, value) if linear else value
                         self.assertEqual(actual[0], slot, (rx, count, context))
                     else:
                         self.assertEqual(actual, (value, profile), (rx, count, context))
@@ -170,18 +175,22 @@ class Handoff(unittest.TestCase):
     def test_cancelled_snapshot_before_controller_rotation(self):
         for did in sorted(shoot_x3.SITES):
             image = _image(did)
-            for linear, rejected in product((0, 1), (False, True)):
-                with self.subTest(device=did, linear=linear, rejected=rejected):
+            for linear, event in product((0, 1), ("cancel", "busy", "bad meter", "bad retry", "valid retry")):
+                with self.subTest(device=did, linear=linear, event=event):
                     radio = touch.setup(did, image, linear, ("M", "OFF"))
                     lamps = tuple(receivers(self.image))
                     clock = shoot_x3._clock(did)
                     frame = touch.camera_frame(radio, 0, "M", "OFF")
                     radio.u.mem_write(clock, (0xFFFFFFF0).to_bytes(4, "little"))
-                    radio.feed(early(did))
-                    for packet in radio.raw:
-                        for lamp in lamps:
-                            self.assertIsNone(lamp.feed(packet))
-                    if rejected:
+                    def prepare(data):
+                        radio.feed(data)
+                        for packet in radio.raw:
+                            for lamp in lamps:
+                                self.assertIsNone(lamp.feed(packet))
+
+                    early = early_frame(did)
+                    prepare(early)
+                    if event == "busy":
                         # A rejected IRQ closes PREPARING before the
                         # checksum handler gets to discard the bad frame.
                         busy = touch.busy_flag(radio)
@@ -192,21 +201,21 @@ class Handoff(unittest.TestCase):
                         radio.feed(bytes([frame[-1] ^ 1]))
                         h._put(radio.u, busy, 0)
                         self.assertFalse(radio.raw)
-                    else:
-                        radio.feed(b"\xb7\0\xb8")
-                        for packet in radio.raw:
-                            for lamp in lamps:
-                                self.assertIsNone(lamp.feed(packet))
+                    elif event == "cancel":
+                        prepare(b"\xb7\0\xb8")
                     # Another camera reverses A/B. The first photographer
                     # returns inside the early window, across timer wrap.
                     self.deliver(lamps, self.off_a, 0, ("OFF", 50), elapsed=16)
+                    if event in ("bad retry", "valid retry"):
+                        radio.u.mem_write(clock, (19).to_bytes(4, "little"))
+                        prepare(early[:-1] + bytes([early[-1] ^ int(event == "bad retry")]))
+                    elif event == "bad meter":
+                        meter = touch.preflash_frame(did)
+                        prepare(meter[:-1] + bytes([meter[-1] ^ 1]))
                     radio.u.mem_write(clock, (20).to_bytes(4, "little"))
                     frames = packets(touch.replay(radio, frame, "first")["frames"])
                     self.deliver(lamps, frames, 0, (33, "OFF"), elapsed=20)
-
-
-def early(did):
-    return b"\xb3\0\xb4" if did in ("x3n", "x3pron") else b"\xb8\0\xb9"
+                    self.assertEqual(frames.count(b"\xa9\x0a\xbc\x21"), int(event != "valid retry"))
 
 
 class Snapshot(unittest.TestCase):
@@ -234,13 +243,13 @@ class Snapshot(unittest.TestCase):
                     if not radio.tx:
                         h._put(radio.u, 0x200000AB, restricted)
                     count = 5 if did == "x3n" and linear and not restricted else 3
-                    props = radio.feed(early(did))
+                    props = radio.feed(early_frame(did))
                     self.assertEqual([g for g, k, v in props if (k, v) == (0xB1, 0)],
                                      list(range(10, 10 + count)))
                     main = radio.feed(touch.camera_frame(radio, 0))
                     self.assertFalse([g for g, k, v in main if (k, v) == (0xB1, 0)])
                     if did == "x3n" and linear and restricted:
-                        radio.feed(early(did))
+                        radio.feed(early_frame(did))
                         h._put(radio.u, 0x200000AB, 0)
                         main = radio.feed(touch.camera_frame(radio, 0))
                         self.assertEqual([g for g, k, v in main if (k, v) == (0xB1, 0)],
@@ -249,16 +258,18 @@ class Snapshot(unittest.TestCase):
     def test_snapshot_validity(self):
         for did in sorted(shoot_x3.SITES):
             image = _image(did)
-            for event in ("unchanged", "expired", "checksum", "channel", "id", "protocol", "row", "shoot"):
+            for event in ("unchanged", "meter", "expired", "checksum", "channel", "id", "protocol", "row", "shoot"):
                 with self.subTest(device=did, event=event):
                     radio = touch.setup(did, image, 1, ("M", "OFF"))
                     frame = touch.camera_frame(radio, 0, "M", "OFF")
                     clock = shoot_x3._clock(did)
                     radio.u.mem_write(clock, (0xFFFFFFF0).to_bytes(4, "little"))
-                    before = radio.feed(early(did))
+                    before = radio.feed(early_frame(did))
                     self.assertIn((10, 0xBC, 33), before)
                     if event == "checksum":
                         radio.feed(frame[:-1] + bytes([frame[-1] ^ 1]))
+                    elif event == "meter":
+                        radio.feed(touch.preflash_frame(did))
                     elif event in ("channel", "id"):
                         base = radio.s.settings if radio.tx else radio.s.channel_ram
                         field = base + int(event == "id")
@@ -282,7 +293,7 @@ class Snapshot(unittest.TestCase):
                     after = radio.feed(frame)
                     power = 42 if event == "row" else 33
                     self.assertEqual([v for g, k, v in after if (g, k) == (10, 0xBC)],
-                                     [] if event == "unchanged" else [power])
+                                     [] if event in ("unchanged", "meter") else [power])
 
 
 if __name__ == "__main__":

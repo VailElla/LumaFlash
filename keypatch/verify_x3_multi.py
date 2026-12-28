@@ -6,6 +6,7 @@ from families.shoot_x3 import SITES, _config
 from unicorn.arm_const import UC_ARM_REG_R0 as R0
 from verify_multi import Pair, check_pair
 from verify_panel_ui import _image
+from verify_shoot import early_frame
 from verify_trigger_sync import camera_frame, replay, setup
 
 BROADCAST = {"x3s", "x3f", "x3n", "x3l", "x3proo"}
@@ -13,15 +14,19 @@ BROADCAST = {"x3s", "x3f", "x3n", "x3l", "x3proo"}
 
 def master(d, im, owner, bits=None, linear=0):
     r = setup(d, im, linear, ("M", "M"))
-    flags = _config(r.s)[2]
     n, hz, p = (3, 9, 60) if owner else (5, 7, 45)
-    v = 128 + (1 << owner if bits is None else bits)
+    configure(r, 1 << owner if bits is None else bits, n, hz, p)
+    return r
+
+
+def configure(r, bits, n, hz, p):
+    flags = _config(r.s)[2]
+    v = 128 + bits
     if r.tx:
         r.u.mem_write(flags, bytes([v, n, p, hz]))
     else:
         r.u.mem_write(flags, bytes([v]))
         r.u.mem_write(flags + 0x31, bytes([p, n, hz]))
-    return r
 
 
 def rotation(d, im, rx, linear):
@@ -91,6 +96,29 @@ def masks(d, im):
 
 
 class Series(unittest.TestCase):
+    def test_multi_edit_after_early_setup(self):
+        rx = _image("ad200proii_mask")
+        for did in SITES:
+            image = _image(did)
+            for linear in (0, 1):
+                for owner, n, hz, power in ((0, 5, 7, 45), (0, 3, 7, 45), (0, 5, 9, 45),
+                                            (0, 5, 7, 60), (1, 5, 7, 45)):
+                    with self.subTest(device=did, linear=linear, owner=owner, count=n, hz=hz, power=power):
+                        radio = master(did, image, 0, linear=linear)
+                        frame = camera_frame(radio, 0, "M", "M")
+                        radio.feed(early_frame(did))
+                        before = [p.hex() for p in radio.raw]
+                        self.assertIn("a90abd2d", before)
+                        configure(radio, 1 << owner, n, hz, power)
+                        main = replay(radio, frame, "late")["frames"]
+                        lamps = Pair(rx).play(before + main, extra=False)
+                        lamp, off = lamps[owner], lamps[1 - owner]
+                        self.assertEqual((lamp["times"], lamp["hz"], lamp["level"]), (n, hz, power))
+                        self.assertEqual(len(lamp["widths"]), n)
+                        self.assertEqual(off["widths"], [])
+                        changed = (owner, n, hz, power) != (0, 5, 7, 45)
+                        self.assertEqual(main.count("a950b102"), int(changed))
+
     def test_series(self):
         rx = _image("ad200proii_mask")
         for d in SITES:
