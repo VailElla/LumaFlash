@@ -48,6 +48,63 @@ def images_available():
 
 
 class Boundary(unittest.TestCase):
+    def test_it32r_native_factory_dialog_uses_scene_deadlines(self):
+        from sim.manager import StudioSimManager
+        from unicorn import UC_HOOK_CODE
+
+        name = "it32r"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Pinned iT32R Test5 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+        for action in ("cancel", "apply"):
+            with self.subTest(action=action):
+                row = sim.add_node(dict(device_id=name, node_id="r", key_enabled=False,
+                                        wireless_mode="ONCAM"))["node"]
+                self.assertLess(row["tier"], 3)
+                node = sim._get_node("r")
+                try:
+                    panel = node.native_display()
+                    def tap(x, y=72):
+                        return sim.node_action("r", "panel_input", dict(key="tap", x=x, y=y))
+                    for _ in range(9):
+                        tap(278)
+                    self.assertEqual(panel.read(R + 0xB30), 9)
+                    settings = panel.frame
+                    tap(160)
+                    dialog = panel.frame
+                    self.assertNotEqual(dialog, settings)
+                    self.assertEqual(panel.read(R + 0xBE2), 1)
+
+                    # Pending ordinary shutter work and a prior local TCM
+                    # sample make a factory call observable without any lamp.
+                    state = R + 0x1FDB0
+                    seed = b"\xA6" + bytes((91, 2, 3, 4, 2, 1, 7, 8, 9, 10, 11, 12, 80, 0, 0xA2, 0x99)) + b"\xB7"
+                    panel.write(state - 1, seed)
+                    factory = []
+                    panel.uc.hook_add(UC_HOOK_CODE, lambda *_: factory.append(True),
+                                      begin=0x0800D32C, end=0x0800D32C)
+                    self.assertEqual(tap(85, 107)["frames"], [])  # Press before the native deadline.
+                    self.assertEqual(factory, [])
+                    self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+
+                    for _ in range(12):
+                        if not panel.read(R + 0xBE2):
+                            break
+                        node.native_display(refresh=True)
+                    self.assertEqual(panel.read(R + 0xBE2), 0)
+                    self.assertEqual(tap(85 if action == "apply" else 238, 107)["frames"], [])
+                    if action == "cancel":
+                        self.assertEqual(factory, [])
+                        self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+                    else:
+                        self.assertEqual(factory, [True])
+                        self.assertEqual(panel.read(state + 4, 2), 0)
+                        self.assertEqual(panel.read(state + 12, 3), 0)
+                        self.assertEqual((panel.read(state - 1), panel.read(state + 16)), (0xA6, 0xB7))
+                finally:
+                    sim.remove_node("r")
+
     def test_offline_patch_uses_only_the_declared_baseline(self):
         base, output = b"verified input", b"patched image"
         digest = hashlib.sha256(output).hexdigest()
