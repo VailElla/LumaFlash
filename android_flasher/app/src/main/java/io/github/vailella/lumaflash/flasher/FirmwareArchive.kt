@@ -206,7 +206,7 @@ internal class FirmwareArchive private constructor(
         "${it.label()} · ${it.id}\n${member.substringAfterLast('/')}"
     } ?: member
 
-    fun choiceLabel(member: String) = targets[member]?.choiceLabel() ?: member
+    fun choiceLabel(member: String) = targets[member]?.displayChoiceLabel() ?: member
 
     fun search(query: String): List<String> {
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }

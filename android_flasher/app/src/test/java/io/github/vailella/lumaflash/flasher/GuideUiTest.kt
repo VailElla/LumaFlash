@@ -82,6 +82,34 @@ class GuideUiTest {
             family = family, board = board
         ).pickerEntry()
 
+    @Test fun pickerShowsBoardNamesAndEvidenceWithoutChangingSearch() {
+        val normal = entry("ad200", "AD200 Pro", "", "无 Version A")
+        val versionA = entry("ad200a", "AD200 Pro", "", "有 Version A")
+        val early = entry("x2ts_v1", "X2T", "S", "无 Z01")
+        val marked = entry("x2ts", "X2T", "S", "Z01")
+        val table = listOf(normal, versionA).associateBy { it.key }
+        val list = firmwareChoices(table.keys.toList(), table, "AD200 Pro") {
+            table.getValue(it).target.displayChoiceLabel()
+        }
+        assertEquals(listOf("ad200", "ad200a"), list.map { it.id })
+        assertTrue(list[0].title.contains("普通版"))
+        assertTrue(list[1].title.contains("Version A 版"))
+        assertTrue(list.none { it.title.contains("贴纸") || it.hint.contains("Version A") })
+        assertTrue(normal.target.matchesChoice(listOf("没有 Version A 贴纸"), normal.filename))
+        assertTrue(versionA.target.matchesChoice(listOf("有 Version A 贴纸"), versionA.filename))
+        assertTrue(early.target.displayChoiceLabel().contains("早期板型（无 Z01）"))
+        assertFalse(early.matchesSearch("X2T S Z01"))
+        assertTrue(marked.matchesSearch("X2T S Z01"))
+        for (family in listOf("AD200 Pro", "X2T")) {
+            val guidance = pickerVersionGuidance(family, false)
+            assertTrue(guidance.contains("可作为线索"))
+            assertTrue(guidance.contains("查本机以前的升级记录"))
+            assertTrue(guidance.contains("请设备售后确认版本"))
+        }
+        assertEquals("", pickerVersionGuidance("AD200 Pro II", false))
+        assertEquals("", pickerVersionGuidance(null, false))
+    }
+
     @Test fun pickerSeparatesFamiliesBoardsAndUnknownArchives() {
         val rows = listOf(entry("x2ts_v1", "X2T", "S", "无 Z01"), entry("x2ts", "X2T", "S", "Z01"),
             entry("x2tc", "X2T", "C", "Z02"), entry("x3s", "X3", "S", ""))
