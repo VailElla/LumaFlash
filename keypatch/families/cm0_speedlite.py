@@ -359,7 +359,7 @@ def make_device_info(spec: dict) -> dict:
             f"NO-OPT=ON(1) -> 屏蔽并关闭 S1/S2 光控引闪；"
             f"版本号显示 Ver 9.1.2；从机 RX 扩展 16 分组（A..F=0x0A..0x0F, 0..9=0x00..0x09, ALL=0x50，Flash 持久化）；"
             f"全模式支持 1/1024..1/1..1.1/1（含 2.4G 0xFE 互联与大屏 +0.x 精确渲染）；"
-            f"默认开启机顶原版热靴 TTL 缺陷根治与 Master 0xB9/0xE0/0xE5 双兼容发射。"
+            f"默认编入机顶 TTL 测光修正；无线主控初值为原版协议，C.Fn 的 TTL TX 可选增强协议。"
         ),
         "usage": {
             "on": f"C.Fn 第 {key_page} 页第 {key_row} 行 KEY -> ON（值 1 标准私有）或 ON+AR（值 2 抗重放）",
@@ -367,7 +367,7 @@ def make_device_info(spec: dict) -> dict:
                 f"原版 LIGHT 背光完全不受影响；KEY 选框内置三态 OFF(0) / ON(1) / ON+AR(2 抗重放)，改值即时刷新同步字/白化/包长/频偏并掉电保存；"
                 f"开启抗重放（ON+AR）后收发均走 12B SPECK-64/128 滚动码验签，拦截重放/篡改时主屏顶栏显示反白 [ATK] 告警；"
                 f"C.Fn 第 {opt_page} 页第 {opt_row} 行 NO-OPT 设为 ON(1) 可彻底屏蔽关闭 S1/S2 光控引闪模式；"
-                f"机顶直插 TTL 精准线性缺陷修复与 Master 0xB9/0xE0/0xE5 双兼容发射在默认固件中自动生效，无需机内菜单开关；"
+                f"默认构建带机顶 TTL 测光修正；无线主控初值为原版协议，C.Fn → TTL TX 选 LIN 后才发送增强指令；"
                 f"从机 RX 模式按 GR 键或拨轮可循环 16 分组（A..F / 0..9）；双键 CLEAR 复位全部新增项为默认"
             ),
             "toggle": f"C.Fn 菜单独立项 KEY（第 {key_page} 页第 {key_row} 行）：OFF 原版 / ON 私有密钥 / ON+AR 抗重放（即时生效）",

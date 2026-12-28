@@ -65,8 +65,9 @@ NATIVE_TTL_OPTION = {
     "default": True,
     "label": "增强协议与测光修正",
     "description": (
-        "主控可发送标准 B9 和增强协议的 E5 指令。TT350 和 V350 还可接收线性指令。"
-        "此选项在生成固件时生效，关闭后使用原版协议。机内没有切换入口。"
+        "生成固件时开启后，首次和复位使用原版协议。XPro 在 C.Fn → TTL TX 选 STD / LIN；"
+        "TT350、V350 在 C.Fn → tL 选 St / L1，rL 单独设置接收（默认 A0 增强）。"
+        "关闭构建项时使用原版协议，对应选择行隐藏。"
     ),
     "filename_tag": {False: "nonttl"},
 }

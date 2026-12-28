@@ -14,14 +14,7 @@ from trigger_native_ttl import _T1Asm
 from families.legacy_direct import Master, _master_code
 
 SUPPORTED_MODELS = compact.SUPPORTED_MODELS
-NATIVE_TTL_OPTION = {
-    **compact.NATIVE_TTL_OPTION,
-    "label": "增强协议与测光修正",
-    "description": (
-        "主控保留标准 B9，随后发送每 EV 8 级的 E5。TT350/V350 从灯按本机功率表换算。"
-        "此选项在生成固件时生效，关闭后使用原版协议。机内没有切换入口。"
-    ),
-}
+NATIVE_TTL_OPTION = compact.NATIVE_TTL_OPTION
 _BASE = compact.BASE
 _DIV = 0x080030F0
 # RF codes at the two ends of each normal / HSS metering path.
