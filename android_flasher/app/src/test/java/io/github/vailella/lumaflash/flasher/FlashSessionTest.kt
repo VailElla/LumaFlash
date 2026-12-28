@@ -56,6 +56,42 @@ class FlashSessionTest {
         assertFalse(current.message.contains(FlashSession.PairingSource.CUSTOM.label))
     }
 
+    @Test fun anImportedDeltaNeedsItsOwnSourceConfirmationBeforeChoosingTheBase() {
+        connect(g1)
+        session.beginImport()
+        assertEquals(FlashSession.PackInput.CONFIRM_IMPORTED_ARCHIVE, session.packInput())
+        assertFalse(session.confirmImportedReleasePack(accepted = false))
+        assertEquals(FlashSession.PackInput.CONFIRM_IMPORTED_ARCHIVE, session.packInput())
+        assertNull(session.firmware)
+        assertNull(session.reviewWrite(true))
+        assertNull(session.beginFlash(false, g1.identity, true))
+        session.finishImport(null)
+        assertEquals(FlashSession.PackInput.UNAVAILABLE, session.packInput())
+        assertFalse(session.confirmImportedReleasePack(accepted = true))
+        assertNull(session.firmwarePairing)
+
+        session.beginImport()
+        assertTrue(session.confirmImportedReleasePack(accepted = true))
+        assertEquals(FlashSession.PackInput.CONFIRMED, session.packInput())
+        assertFalse(session.confirmImportedReleasePack(accepted = true))
+        assertNull(session.reviewWrite(true))
+        session.finishImport(fri)
+        assertEquals(FlashSession.PairingSource.RELEASE_PACK, session.firmwarePairing)
+        assertNull(session.reviewWrite(true))
+        session.confirm(true)
+        assertTrue(requireNotNull(session.reviewWrite(true)).message.contains(FlashSession.PairingSource.RELEASE_PACK.label))
+
+        for (source in listOf(FlashSession.PairingSource.FULL_DEFAULT, FlashSession.PairingSource.CUSTOM,
+            FlashSession.PairingSource.DOWNLOADED_AS_IS)) {
+            session.beginImport(source)
+            assertEquals(FlashSession.PackInput.UNAVAILABLE, session.packInput())
+            assertFalse(session.confirmImportedReleasePack(accepted = true))
+            session.finishImport(null)
+        }
+        assertTrue(session.beginReleasePackImport(accepted = true))
+        assertEquals(FlashSession.PackInput.CONFIRMED, session.packInput())
+    }
+
     @Test fun pairingSourceBelongsOnlyToTheCompletedImage() {
         for (source in listOf(FlashSession.PairingSource.FILE_AS_IS, FlashSession.PairingSource.FULL_DEFAULT,
             FlashSession.PairingSource.CUSTOM, FlashSession.PairingSource.DOWNLOADED_AS_IS)) {

@@ -51,6 +51,8 @@ internal class FlashSession(
         RELEASE_PACK("沿用更新包发布时的配对配置")
     }
 
+    enum class PackInput { CONFIRM_IMPORTED_ARCHIVE, CONFIRMED, UNAVAILABLE }
+
     class Scan(val id: Int, val candidate: GodoxUsbDeviceInfo) {
         @Volatile var obsolete = false
     }
@@ -91,6 +93,21 @@ internal class FlashSession(
     fun beginReleasePackImport(accepted: Boolean): Boolean {
         if (!accepted || active != null || importing) return false
         startImport(PairingSource.RELEASE_PACK)
+        return true
+    }
+
+    /** A verified local archive is sometimes discovered to be a delta only when a member is opened. */
+    fun packInput(): PackInput = if (!importing || active != null) {
+        PackInput.UNAVAILABLE
+    } else when (pendingPairing) {
+        PairingSource.FILE_AS_IS -> PackInput.CONFIRM_IMPORTED_ARCHIVE
+        PairingSource.RELEASE_PACK -> PackInput.CONFIRMED
+        else -> PackInput.UNAVAILABLE
+    }
+
+    fun confirmImportedReleasePack(accepted: Boolean): Boolean {
+        if (!accepted || packInput() != PackInput.CONFIRM_IMPORTED_ARCHIVE) return false
+        pendingPairing = PairingSource.RELEASE_PACK
         return true
     }
 
