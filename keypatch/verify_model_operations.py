@@ -19,6 +19,7 @@ import devices
 import feature_catalog as catalog
 import feature_config
 import verify_direct_ev as ev
+import verify_x3pro_panel as x3p
 import verify_hss as hss
 from exposure import choose_measurement
 from families import proii_rx
@@ -222,6 +223,43 @@ class Operations(unittest.TestCase):
                                     )
                         finally:
                             self.studio.remove_node("master")
+
+    def test_x3pro_ordinary_all_step_preserves_relative_levels(self):
+        modes = ((True, 130, "1/8192", 254, "1.1/1"), (False, 90, "1/512", 0, "1/1"))
+        for did in sorted(catalog.X3_PRO):
+            for extended, low, low_power, high, high_power in modes:
+                settings = {"min_power": "8192" if extended else "stock",
+                            "overdrive_level": "1.1" if extended else "off"}
+                image = x3p.build(did, **settings)
+                for direction, edge, edge_power in ((1, high, high_power), (-1, low, low_power)):
+                    for flags in (0xC0, 0x80, 0x40):
+                        with self.subTest(target=did, extended=extended, direction=direction, flags=flags):
+                            blocked = flags == 0xC0
+                            native = hss._Transmitter(did, image)
+                            x3p.set_limits(native, extended, extended)
+                            x3p.group(native, 0, 40)
+                            x3p.group(native, 1, edge, flags)
+                            x3p.call(native, x3p.ENTRIES["panel_all"], direction)
+                            expected = 40 if blocked else 40 - direction
+                            self.assertEqual(hss._byte(native.u, native.native.g_groups + 1), expected)
+                            self.assertEqual(hss._byte(native.u, native.native.g_groups + 11), edge)
+
+                            mode = "M" if flags & 0x40 else "OFF"
+                            spec = dict(controller(did), options=settings,
+                                        selected_groups=["A", "B"] if flags & 0x80 else ["A"],
+                                        groups_state={"A": {"mode": "M", "power": "1/16"},
+                                                      "B": {"mode": mode, "power": edge_power}})
+                            self.native(spec)
+                            try:
+                                result = self.studio.node_action("master", "all_power_step", {"step": direction})
+                                state = result["node"]["groups_state"]
+                                self.assertEqual(state["A"]["power_tenths"], 90 - expected)
+                                self.assertEqual(state["B"]["mode"], mode)
+                                self.assertEqual(state["B"]["power"], edge_power)
+                                self.assertEqual(len(result["frames"]), 0 if blocked else 1)
+                                self.assertEqual(result["action_result"]["updated_groups"], [] if blocked else ["A"])
+                            finally:
+                                self.studio.remove_node("master")
 
     def ad200_gate(self, image, packets, group, high, standard, silent):
         edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)

@@ -2042,7 +2042,10 @@ class BaseSimNode:
                     delta = 3
                 emitted_hex: list[str] = []
                 updated_groups: list[str] = []
-                for gk in shooting.sync_groups(self):
+                groups = shooting.sync_groups(self)
+                if shooting.ordinary_all_step_blocked(self, groups, delta):
+                    groups = ()
+                for gk in groups:
                     entry = self.groups_state[gk]
                     if entry.get("mode") == "OFF":
                         continue
