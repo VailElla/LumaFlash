@@ -121,6 +121,7 @@ def it(spec, key, symbols, opts, original):
 
 # The application reserves 0x300 bytes below the stack. Earlier extensions
 # use +0x00..0x154. Keep the LVGL pointers independent of the radio state.
+LUX_TICK = 0x2000073C  # LVGL increments this word from 0x080337A0.
 ROW = 0x1F0
 STATE = 0x200
 
@@ -167,7 +168,7 @@ def speedlight(spec, key, symbols, opts, original):
     entry = nttl["fn"]
     start = v_code(d)
     lux = bool(spec.ext_lm)
-    clock = 0 if lux else shutter.PANEL_CLOCKS[d] if d in shutter.PANEL_CLOCKS else shutter.SITES[d].clock
+    clock = LUX_TICK if lux else shutter.PANEL_CLOCKS[d] if d in shutter.PANEL_CLOCKS else shutter.SITES[d].clock
     tx4 = 0 if lux else e.ar.tx_hook_va - 24
     polls, reload = poll_sites(spec, original)
     if not lux and original[tx4 - v.BASE:tx4 - v.BASE + 4] != bytes.fromhex("2de9f047"):

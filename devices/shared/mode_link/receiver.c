@@ -3,23 +3,15 @@
 #include "codec.h"
 
 typedef volatile u8 *Byte;
-typedef struct {
-    Link link;
-    u16 time;
-} Receiver;
-_Static_assert(sizeof(Receiver) <= 64, "receiver scratch overflow");
+_Static_assert(sizeof(Link) <= 64, "receiver scratch overflow");
 typedef struct {
     Codec key;
-    Receiver *state;
+    Link *state;
     Byte channel, id, role, mode, busy, alarm;
     volatile u32 *tick;
     void (*save)(void);
-    u8 enabled, maximum, first, period;
+    u8 enabled, maximum, first;
 } Board;
-
-static u16 clock_ms(const Board *b) {
-    return b->tick ? *b->tick : b->state->time;
-}
 
 static u32 address(const Board *b) {
     return bind_address(*b->channel + b->first, *b->id);
@@ -31,17 +23,19 @@ static int active(const Board *b) {
 
 void receive(u8 group, u8 key, u8 value, const Board *b) {
     if (active(b))
-        mode_byte(&b->state->link, &b->key, address(b), clock_ms(b), group, key, value);
+        mode_byte(b->state, &b->key, address(b), *b->tick, group, key, value);
 }
 
 u8 pending(const Board *b) {
-    Receiver *s = b->state;
-    s->time += b->period;
-    if (!active(b)) {
-        s->link.pending = s->link.next = 0;
-        return 0;
-    }
-    u8 next = take_mode(&s->link, address(b), clock_ms(b), b->busy && *b->busy);
+    Link *s = b->state;
+    u32 mask;
+    u8 next = 0;
+    /* Only the handoff from the RF interrupt is critical. Let the native
+     * scheduler and radio reload run with the caller's interrupt state. */
+    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(mask) :: "memory");
+    if (!active(b)) s->pending = s->next = 0;
+    else next = take_mode(s, address(b), *b->tick, b->busy && *b->busy);
+    __asm__ volatile("msr primask,%0" :: "r"(mask) : "memory");
     return next && next - 1 <= b->maximum ? next : 0;
 }
 

@@ -58,6 +58,7 @@ AVR = {
 MODULES = ARM | AVR
 SHARED_HEADERS = {
     "shared/mode_link/codec.h": ("shared/m0_dial", "shared/avr_mode"),
+    "shared/mode_link/dot.h": ("shared/m0_dial",),
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
                               "x3s/controls", "x3pros/controls", "x2tc/controls", "xpro2c/controls",
                               "it32/controls", "it32_wz/controls"),

@@ -7,7 +7,7 @@ import unittest
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_R0 as R0, UC_ARM_REG_R1 as R1, UC_ARM_REG_R4 as R4, UC_ARM_REG_R6 as R6,
-    UC_ARM_REG_SP as SP, UC_ARM_REG_PC as PC, UC_ARM_REG_LR as LR,
+    UC_ARM_REG_SP as SP, UC_ARM_REG_PC as PC, UC_ARM_REG_LR as LR, UC_ARM_REG_PRIMASK as MASK,
 )
 
 import antireplay
@@ -176,6 +176,26 @@ class StudioLink(unittest.TestCase):
                 board.service()
                 self.assertEqual((board.byte(board.synced), board.byte(board.mode)), (goal, goal))
                 self.assertEqual((board.byte(board.channel), board.byte(board.id)), (17, 5))
+
+    def test_expiry_is_measured_by_the_board_tick_across_wrap(self):
+        for d, masked, elapsed in product(ms.FACES, (0, 1), (link.PENDING_MS, link.PENDING_MS + 1)):
+            with self.subTest(device=d, mask=masked, delay=elapsed):
+                b = Board(d, 0)
+                inc, clock = ms.TICKS[d]
+                run(b.u, inc, 0xFFF0)
+                self.assertEqual(int.from_bytes(b.u.mem_read(clock, 4), "little"), 0xFFF0)
+                b.prop(1, 2, 1)
+                b.put(b.busy, 1)
+                b.u.reg_write(MASK, masked)
+                for _ in range(160):
+                    b.service()
+                self.assertEqual(b.byte(b.mode), 0)
+                self.assertEqual(b.u.reg_read(MASK), masked)
+                b.put(b.busy, 0)
+                run(b.u, inc, elapsed)
+                b.service()
+                self.assertEqual(b.u.reg_read(MASK), masked)
+                self.assertEqual(b.byte(b.mode), 2 if elapsed <= link.PENDING_MS else 0)
 
     def test_wrong_role_and_unavailable_ar(self):
         for d in ms.FACES:

@@ -31,7 +31,7 @@ class Radio:
         self.state = ram + mode_radio.STATE
         self.shot = v.NATIVE_TTL_RX_SPECS[device]["ttl_arr"] - 1
         self.clock = (shutter.PANEL_CLOCKS[device] if device in shutter.COMPACT
-                      else shutter.SITES[device].clock if spec.ext_sl else None)
+                      else shutter.SITES[device].clock if spec.ext_sl else mode_radio.LUX_TICK)
         self.wire = []
         self.regs = {6: 4, 8: 0, 19: 34}
         self.incoming = []
@@ -108,8 +108,7 @@ class Radio:
 
     def poll(self, now):
         s = self.s
-        if self.clock:
-            self.u.mem_write(self.clock, struct.pack("<I", now))
+        self.u.mem_write(self.clock, struct.pack("<I", now))
         entry = self.polls[0 if self.byte(s.rf_cfg_base) == 3 else -1]
         self.u.reg_write(self.base_reg, s.rf_cfg_base)
         if s.ext_sl:

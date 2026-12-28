@@ -3776,7 +3776,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     radio, link = mode_studio.driver(
         mode_studio.AD200, key, addresses=[(va, bytes.fromhex("2de9f05f")) for va in (RF1_RX_FN, RF2_RX_FN)],
         ar=anti_replay, mode=KEY_FLAG_ADDR, role=0x20000008, channel=RAM_RF_CH, ident=RAM_RF_ID,
-        alarm=RAM_ATK_ALARM, polls=[clabels["sync_poll_hook"]], save=0x080185AC, clock=0x2000066C)
+        alarm=RAM_ATK_ALARM, polls=[clabels["sync_poll_hook"]], save=0x080185AC)
     site = 0x08018250
     index, = [i for i, entry in enumerate(resolved) if entry[0] == site]
     _, prior, note = resolved[index]

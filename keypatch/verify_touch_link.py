@@ -4,8 +4,10 @@ from itertools import product
 from unittest import TestCase, main
 
 from unicorn.arm_const import UC_ARM_REG_R0 as R0, UC_ARM_REG_R1 as R1, UC_ARM_REG_R2 as R2
-from unicorn.arm_const import UC_ARM_REG_PC as PC, UC_ARM_REG_SP as SP
+from unicorn.arm_const import UC_ARM_REG_PC as PC, UC_ARM_REG_SP as SP, UC_ARM_REG_PRIMASK as MASK
 
+import antireplay
+import mode_link
 from devices import load
 from families import cm4_v100 as v, compact_preferences as prefs, mode_radio
 from mode_touch_replay import Radio
@@ -39,6 +41,26 @@ class TouchLink(TestCase):
                 rx = _Compact(device, 4, image=image, manual=True)
                 rx.open_menu()
                 self.assertFalse(rx.word(rx.ram + link))
+
+    def test_native_lux_tick_and_interrupt_preservation(self):
+        key = antireplay.derive_master_key_128(0x5261, salt=mode_link.DOMAIN)
+        image = _image("luxmaster")
+        for masked, elapsed in product((0, 1), (mode_link.PENDING_MS, mode_link.PENDING_MS + 1)):
+            with self.subTest(mask=masked, delay=elapsed):
+                rx = Radio("luxmaster", image, 0x5261, channel=18)
+                rx.run(0x080337A0, 0xFFF0)
+                self.assertEqual(int.from_bytes(rx.u.mem_read(rx.clock, 4), "little"), 0xFFF0)
+                for prop in mode_link.encode(key, 18, 5, 2, 77, 1, 0):
+                    rx.run(v.NATIVE_TTL_RX_SPECS["luxmaster"]["fn"], *prop[1:])
+                rx.u.reg_write(MASK, masked)
+                rx.put(rx.shot, 1)
+                rx.poll(0x10001)
+                self.assertEqual(rx.active(), 0)
+                self.assertEqual(rx.u.reg_read(MASK), masked)
+                rx.put(rx.shot, 0)
+                rx.poll(0xFFF0 + elapsed)
+                self.assertEqual(rx.active(), 2 if elapsed <= mode_link.PENDING_MS else 0)
+                self.assertEqual(rx.u.reg_read(MASK), masked)
 
     def test_checked_persistence_and_legacy_records(self):
         for d in (*prefs.LAYOUT, *prefs.RC9):

@@ -12,7 +12,7 @@ import struct
 import antireplay
 import mode_link
 
-from . import mode_bitmap_code as glyph, mode_receiver_code as receiver
+from . import mode_bitmap_code as glyph, mode_receiver_code as receiver, proii_round
 from .proii_fonts import Face, INDEX, BASE, read
 
 # Face, original get_glyph_bitmap, flashing byte read by the native lamp task.
@@ -27,6 +27,14 @@ FACES = {
 ROOM = 0x600
 STATE = 0x2001FF00
 AD200_STATE = 0x2001D5F8
+
+# Match the same millisecond time source as the shutter. The manual BM
+# variant has the identical LVGL tick function but no TTL round table.
+TICKS = {
+    **{d: (b.increment, b.tick) for d, b in proii_round.BOARDS.items()},
+    "ad600bmii": (0x0803312C, 0x200002C4),
+    AD200: (0x080357A8, 0x2000066C),
+}
 
 
 def _stream(pixels):
@@ -106,7 +114,7 @@ def signature(glyphs):
     return sha256(b"".join(struct.pack("<HBBbb", *g[:-1]) + g[-1] for g in glyphs)).hexdigest()
 
 
-def driver(d, key, *, addresses, ar, mode, role, channel, ident, alarm, polls, save=0, clock=0):
+def driver(d, key, *, addresses, ar, mode, role, channel, ident, alarm, polls, save=0):
     from .cm4_proii import _ThumbAsm, t32_bw
 
     face, bitmap, busy = FACES[d]
@@ -120,9 +128,9 @@ def driver(d, key, *, addresses, ar, mode, role, channel, ident, alarm, polls, s
     block = antireplay.emit_speck64_128_thumb1()
     descriptor = (cipher + len(block) + 3) & ~3
     table = struct.pack(
-        "<14I4B", cipher | 1, *antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN),
-        state, channel, ident, role, mode, busy, alarm, clock, save | 1 if save else 0,
-        1, 2 if ar else 1, 1, 5)
+        "<14I3Bx", cipher | 1, *antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN),
+        state, channel, ident, role, mode, busy, alarm, TICKS[d][1], save | 1 if save else 0,
+        1, 2 if ar else 1, 1)
     font = descriptor + len(table)
     a = _ThumbAsm(start, code)
     a.label("glyph")

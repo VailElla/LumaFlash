@@ -14,7 +14,7 @@ typedef struct {
     Link rx;
     u16 part_at;
     u8 profile, index;
-    u32 tile, soft_tick;
+    u32 tile;
 } State;
 _Static_assert(sizeof(State) <= 96 && offsetof(State, tile) == 80, "radio state");
 typedef struct {
@@ -38,7 +38,7 @@ static u32 address(const Radio *r) {
 }
 
 static u16 clock_ms(const Radio *r) {
-    return r->tick ? *r->tick : r->s->soft_tick;
+    return *r->tick;
 }
 
 static int busy(const Radio *r) {
@@ -142,11 +142,14 @@ static void transmit(const Radio *r, State *s, u16 now) {
 void service(const Radio *r) {
     State *s = r->s;
     unsigned role = *r->role;
-    if (!r->tick) ++s->soft_tick;
-    u16 now = clock_ms(r);
     if (role != r->tx) s->queued = s->profile = 0;
     if (role == r->rx) {
-        u8 request = take_mode(&s->rx, address(r), now, busy(r));
+        /* Snapshot the request and time together. A later IRQ can enqueue
+         * the next choice without being cleared by this foreground poll. */
+        u32 mask;
+        __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(mask) :: "memory");
+        u8 request = take_mode(&s->rx, address(r), clock_ms(r), busy(r));
+        __asm__ volatile("msr primask,%0" :: "r"(mask) : "memory");
         if (!request) return;
         u8 target = request - 1;
         if (target > r->maximum || target == current(r)) return;
@@ -162,7 +165,7 @@ void service(const Radio *r) {
     }
     s->rx.next = s->rx.pending = 0;
     if (!s->queued) return;
-    u16 age = now - s->edited;
+    u16 now = clock_ms(r), age = now - s->edited;
     if (age > LINK_EXPIRE || !s->enabled || *r->channel != s->channel || *r->id != s->id ||
         current(r) + 1 != s->queued || s->sequence >= 0xfffeff ||
         (s->profile && (u16)(now - s->part_at) > LINK_ASSEMBLY)) {
