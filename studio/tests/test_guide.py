@@ -126,6 +126,24 @@ class GuideHttp(unittest.TestCase):
         for device in rows.values():
             self.assertNotRegex(device["name"], r"\(G[123]\)|\(VerA\)")
 
+    def test_catalog_keeps_new_boards_out_of_older_bundles(self):
+        import fw_official_feed
+
+        library = MagicMock()
+        library.active.catalog.targets = {"v1midn": {}}
+        with patch.object(fw_official_feed, "library", return_value=library), \
+                patch.object(guide, "pack_path", return_value=Path(__file__)), \
+                patch.object(guide, "_bundle", return_value=(b"", {"targets": [{"id": "v1midn"}]})):
+            code, doc, _, _ = jrequest(self.port, "/api/guide/models")
+            self.assertEqual(code, 200)
+            self.assertEqual(doc["bundledTargets"], ["v1midn"])
+            self.assertEqual(doc["libraryTargets"], ["v1midn"])
+            self.assertTrue({"v1midf", "v1mids"} <= {r["id"] for r in doc["models"] if r["local"]})
+            with patch("fw_fetcher._safe_target_path", return_value=Path(self.tmp.name) / "missing"), \
+                    patch.object(guide, "_automatic_input", return_value=(b"verified", False)) as fetch:
+                self.assertEqual(guide._practice_original(guide.target("v1midf"), download=True), b"verified")
+                self.assertEqual(fetch.call_args.args[1]["base_sha256"], guide.devices.load("v1midf").DEVICE["sha256"])
+
     def test_picker_preserves_hardware_identity(self):
         rows = guide.models()
         self.assertEqual(len({r["family"] for r in rows.values()}), 40)

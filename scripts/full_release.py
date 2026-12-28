@@ -73,10 +73,10 @@ def readme(doc):
         "**X3 Pro N 两版均改写热靴**，基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
         "本项目由社区维护，与设备制造商无隶属关系。仅在有权使用的设备上操作。", "",
     ]
-    for category, (_, count) in CATEGORIES.items():
+    for category in CATEGORIES:
         rows = [r for r in doc["targets"] if r["category"] == category]
         families = Counter(r["family"] for r in rows)
-        lines += [f"## {category} · {len(families)} 个型号 · {count} 个版本", ""]
+        lines += [f"## {category} · {len(families)} 个型号 · {len(rows)} 个版本", ""]
         for family, n in sorted(families.items()):
             folder = quote(category + "/" + component(family))
             lines.append(f"- [{family}](./{folder}/)（{n}）")

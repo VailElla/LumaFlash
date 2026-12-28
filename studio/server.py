@@ -1709,8 +1709,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/guide/models":
             import guide
-            self._send_json({"ok": True, "models": list(guide.models().values()),
-                             "offline": guide.pack_path().is_file()})
+            self._send_json({"ok": True, **guide.model_catalog()})
             return
         if path in ("/", "/index.html", "/advanced"):
             view = (query.get("view") or ["home"])[0]
