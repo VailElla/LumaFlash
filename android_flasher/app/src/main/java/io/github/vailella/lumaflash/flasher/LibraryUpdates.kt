@@ -79,23 +79,8 @@ internal class LibraryUpdates(
         null
     }
 
-    private fun latest(index: JSONArray): String? {
-        var best = appVersionKey(active.catalog.version)
-        var result: String? = null
-        repeat(index.length()) {
-            val row = index.optJSONObject(it) ?: return@repeat
-            if (row.opt("draft") != false || row.opt("prerelease") != false) return@repeat
-            val tag = row.optString("tag_name")
-            if (!tag.startsWith(PREFIX)) return@repeat
-            val version = tag.removePrefix(PREFIX)
-            val key = runCatching { appVersionKey(version) }.getOrNull() ?: return@repeat
-            val assets = row.optJSONArray("assets") ?: return@repeat
-            if (key > best && (0 until assets.length()).any { assets.optJSONObject(it)?.opt("name") == ENVELOPE }) {
-                result = version
-                best = key
-            }
-        }
-        return result
+    private fun latest(index: JSONArray) = latestRelease(index, active.catalog.version, PREFIX) {
+        ENVELOPE in it.names
     }
 
     private fun receive(url: String, limit: Int): ByteArray {
@@ -107,9 +92,9 @@ internal class LibraryUpdates(
     fun check(startup: StartupIndex = StartupIndex(), progress: (String) -> Unit = {}): FirmwareLibrary? {
         ready?.let { return it }
         val index = startup.read { receive(INDEX, 2 * CATALOG_LIMIT).decodeToString(throwOnInvalidSequence = true) }
-        val version = latest(JSONArray(index)) ?: return null
-        val url = "https://github.com/VailElla/LumaFlash/releases/download/$PREFIX$version/"
-        val signed = receive(url + ENVELOPE, SIGNED_LIMIT)
+        val entry = latest(JSONArray(index)) ?: return null
+        val version = if (entry.unified) firmwareReleaseVersion(entry.version) else entry.version
+        val signed = receive(entry.asset(ENVELOPE), SIGNED_LIMIT)
         val meta = verify(signed, version)
         val deltas = meta.getJSONObject("deltas")
         val base = listOf(active, seed).firstOrNull { deltas.has(it.catalog.digest) }
@@ -120,7 +105,10 @@ internal class LibraryUpdates(
         val temp = File.createTempFile("delta", ".part", root)
         try {
             progress("下载增量包 · " + (size + 1023) / 1024 + " KB")
-            fetch(URI(url + "LumaFlash-Library-$version-$digest.zip")) { input ->
+            val name = "LumaFlash-Library-$version-$digest.zip"
+            val url = if (entry.unified) entry.asset(name) else
+                "https://github.com/VailElla/LumaFlash/releases/download/${entry.tag}/$name"
+            fetch(URI(url)) { input ->
                 temp.outputStream().use { input.copyBoundedTo(it, size) }
             }
             temp.verifyLibraryFile(size, asset.getString("sha256"))
