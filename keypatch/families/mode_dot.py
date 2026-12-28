@@ -85,7 +85,7 @@ def attach(code, rom, start, dial, *, key, secure, station, digest, mode, fifo,
     material = antireplay.derive_master_key_128(key, salt=mode_link.DOMAIN)
     struct.pack_into(
         "<9IHBB", code, dial.OFFSETS["radio_profile"], (site+BODY) | 1, *material,
-        mode, fifo, clock, sync | 1, int(digest[:4], 16), station, 3 if secure else 2,
+        mode, fifo, clock, sync | 1, int(digest[:4], 16), station if secure else 0, 3 if secure else 2,
     )
     code.extend(veneer.ljust(BODY, b"\xff"))
     code.extend(antireplay.emit_speck64_128_thumb1())

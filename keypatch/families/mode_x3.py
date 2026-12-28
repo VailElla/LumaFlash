@@ -44,7 +44,7 @@ def driver(key, *, table, engine, state, board, slot, saved, paired, replay, cha
         "<22IH6B", (external_block or params+96) | 1, *master, state, saved, paired,
         replay, channel, ident, disabled, busy, exposure, clock, start, fifo,
         plain | 1, private | 1, secure | 1 if secure else 0, prop | 1 if prop else 0,
-        restore | 1 if restore else 0, board & 65535, slot, first, mask, on, alternate, 255)
+        restore | 1 if restore else 0, board & 65535, slot if secure else 0, first, mask, on, alternate, 255)
     return stubs.ljust(64, b"\xff") + body + block
 
 

@@ -80,7 +80,7 @@ def driver(key, symbols, *, start, limit, state, role, channel, ident, mode, dir
         "<28IH6B", cipher | 1, *master, state, role, channel, ident, mode, dirty,
         alarm, shot, inhibit, tick, counter, fifo, register | 1, tune | 1, sync | 1,
         send | 1, refresh | 1 if refresh else 0, replay, invalidate, persist, camera, indexed, selector,
-        board & 0xffff, slot & 3, 2 if ar else 1,
+        board & 0xffff, slot & 3 if ar else 0, 2 if ar else 1,
         tx, rx, first, blocked)
     data = (stubs.ljust(engine - start, b"\xff") + raw).ljust(cfg - start, b"\xff") + table
     if start + len(data) > limit:

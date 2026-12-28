@@ -77,7 +77,7 @@ def install(spec, patches, key, secure, station):
         ram + 0x3001, spec.flag_addr, spec.id_addr - 1, ram + mute if mute else 0,
         ram + shot, ram + contact, ram + fifo, ram + clock if clock else 0,
         spec.sync_fn | 1, USB_HID_SPECS[spec.device_id].a9_fn | 1,
-        int(spec.sha256[:4], 16), station, 3 if secure else 2,
+        int(spec.sha256[:4], 16), station if secure else 0, 3 if secure else 2,
     )
     data = code.ljust(TABLE - START, b"\xff") + table + body + block
     if START + len(data) > END:
