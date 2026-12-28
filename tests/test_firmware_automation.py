@@ -1,5 +1,6 @@
 """Offline publication tests. All Git transports are local and GitHub calls are simulated."""
 import json
+from datetime import date
 import os
 from pathlib import Path
 import subprocess
@@ -16,7 +17,7 @@ import publish_firmware as pub
 
 class VersionTests(unittest.TestCase):
     def setUp(self):
-        self.old = dict(version="2026.12.28.1", pairing="D798", targets={"a": {"sha256": "old"}})
+        self.old = dict(version="26.12.28", pairing="D798", targets={"a": {"sha256": "old"}})
         self.new = dict(self.old, targets={"a": {"sha256": "new"}})
         self.bumped = dict(self.new, version=ci.bump(self.old["version"]))
 
@@ -27,7 +28,7 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.check(self.new), "propose")
         self.assertEqual(self.check(self.bumped, version_pr=True, changed_files={str(ci.RECORD)}), "publish")
         for row in (self.old, self.new, dict(self.old, version=self.bumped["version"]),
-                    dict(self.bumped, version="2026.12.28.3")):
+                    dict(self.bumped, version="26.12.28.3")):
             with self.assertRaises(ValueError):
                 self.check(row, version_pr=True)
         with self.assertRaises(ValueError):
@@ -36,6 +37,31 @@ class VersionTests(unittest.TestCase):
             self.check(self.bumped, changed_files={str(ci.RECORD), "keypatch/common.py"})
         with self.assertRaises(ValueError):
             self.check(self.new, changed_files={str(ci.RECORD)})
+
+    def test_date_migration_is_record_only_and_preserves_all_metadata(self):
+        old = dict(self.old, version="2026.12.28.1")
+        self.assertLess(pub.version_key(old["version"]), pub.version_key(self.old["version"]))
+        self.assertEqual(ci.check_record(old, self.old, archive.json_bytes(self.old),
+                         version_pr=True, changed_files={str(ci.RECORD)}), "publish")
+        with self.assertRaises(ValueError):
+            ci.decide(old, dict(self.old, targets={"a": {"sha256": "old", "plan": "changed"}}))
+        with self.assertRaises(ValueError):
+            ci.decide(self.old, old)
+        with self.assertRaises(ValueError):
+            ci.check_record(old, self.old, archive.json_bytes(self.old), changed_files={"README.md"})
+
+    def test_calendar_rollover_and_same_day_revisions(self):
+        self.assertEqual(ci.source_day(1798409660), date(2026, 12, 28))
+        self.assertEqual(ci.bump("26.12.28"), "26.12.28.1")
+        self.assertEqual(ci.bump("26.12.28.9"), "26.12.28.10")
+        self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "27.1.3")
+        tomorrow = dict(self.new, version="26.12.29")
+        self.assertEqual(self.check(tomorrow, as_of=date(2026, 12, 29)), "publish")
+        with self.assertRaises(ValueError):
+            self.check(tomorrow, as_of=date(2026, 12, 28))
+        for invalid in ("26.2.29", "26.13.1", "26.1.01", "26.1.1.0", "26.1.1.01", "26.1.1-beta"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                pub.version_key(invalid)
 
     def test_metadata_cannot_propose_but_linked_changes_can(self):
         for field, action in (("directory", "unchanged"), ("linked", "propose")):
@@ -47,7 +73,7 @@ class VersionTests(unittest.TestCase):
             root = Path(tmp)
             previous, output = root / "manifest.json", root / "output"
             saved = root / "release.json"
-            current = dict(self.old, commit="a" * 40)
+            current = dict(self.old, commit="a" * 40, source_date=1798409660)
             saved.write_bytes(archive.json_bytes(self.old))
             with (mock.patch.object(ci, "verify", return_value=current),
                   mock.patch.object(ci, "record", return_value=self.old),

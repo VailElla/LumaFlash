@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from firmware import archive
+from firmware.versions import bump, source_day, version_key
 from publish_firmware import REPO, verify
 
 RECORD = Path("scripts/firmware/release.json")
@@ -28,13 +29,6 @@ def record(doc):
     return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
 
 
-def bump(version):
-    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version):
-        raise ValueError("Invalid firmware version")
-    prefix, counter = version.rsplit(".", 1)
-    return prefix + "." + str(int(counter) + 1)
-
-
 def affected(previous, current):
     a, b = previous["targets"], current["targets"]
     # Metadata stays covered by the exact local rebuild check. Version bumps and
@@ -44,9 +38,9 @@ def affected(previous, current):
             or a[k].get("linked") != b[k].get("linked")}
 
 
-def proposal(previous, current, commit, directory):
+def proposal(previous, current, commit, directory, day):
     changed = affected(previous, current)
-    version = bump(previous["version"])
+    version = bump(previous["version"], day)
     if not changed:
         raise ValueError("No firmware changes")
     labels = sorted({r["category"] + " / " + r["family"] for r in changed.values()})
@@ -65,19 +59,26 @@ def proposal(previous, current, commit, directory):
     print("\n".join(lines))
 
 
-def decide(previous, current):
+def decide(previous, current, *, as_of=None):
     if previous["pairing"] != current["pairing"]:
         raise ValueError("Published pairing profile differs")
     changes = affected(previous, current)
     if current["version"] == previous["version"]:
         return "propose" if changes else "unchanged"
-    if current["version"] == bump(previous["version"]) and changes:
+    # One name-only migration. Even a change to an input hash or pairing plan
+    # must go through the regular source PR and image comparison.
+    if (previous["version"] == "2026.12.28.1"
+            and current == dict(previous, version="26.12.28")):
+        return "publish"
+    day, _, _ = version_key(current["version"])
+    if (changes and (as_of is None or day <= as_of)
+            and current["version"] == bump(previous["version"], day)):
         return "publish"
     raise ValueError(f"Expected unchanged version or a single release increment with new images. Run {FIX}")
 
 
-def check_record(previous, current, saved, *, version_pr=False, changed_files=None):
-    action = decide(previous, current)
+def check_record(previous, current, saved, *, version_pr=False, changed_files=None, as_of=None):
+    action = decide(previous, current, as_of=as_of)
     if version_pr and action != "publish":
         raise ValueError("Version PR must contain exactly the next version and changed images")
     # Both the source PR and the subsequent version-only PR must match their rebuild.
@@ -122,13 +123,14 @@ def main():
             raise ValueError("Invalid base revision")
         changed_files = set(subprocess.check_output(
             ["git", "diff", "--name-only", "-z", args.base, "HEAD"], text=True).split("\0")) - {""}
-    action = check_record(previous, current, RECORD.read_bytes(),
+    day = source_day(doc["source_date"])
+    action = check_record(previous, current, RECORD.read_bytes(), as_of=day,
                           version_pr=args.version_pr, changed_files=changed_files)
     # An atomic branch/tag push may have completed before the release upload failed.
     if action == "unchanged" and published == doc:
         action = "resume"
     if action == "propose":
-        proposal(previous, current, doc["commit"], args.full.parent / "proposal")
+        proposal(previous, current, doc["commit"], args.full.parent / "proposal", day)
     print(f"Firmware action: {action}")
     if args.output:
         with args.output.open("a") as out:

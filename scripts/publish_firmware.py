@@ -14,6 +14,7 @@ from urllib.parse import quote
 import zipfile
 
 from firmware import archive, build
+from firmware.versions import version_key
 import full_release as full
 from flasher import pairing
 
@@ -114,7 +115,8 @@ def verify(folder):
     manifest = (tree / "manifest.json").read_bytes()
     doc = full.online._parse(manifest)
     version = doc["version"]
-    if (not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d+", version) or doc["pairing"] != "D798"
+    version_key(version)
+    if (doc["pairing"] != "D798"
             or doc["profile"] != "author-default" or not re.fullmatch("[a-f0-9]{40}", doc["commit"])
             or len(manifest) > full.online.MIB or (assets / "manifest.json").read_bytes() != manifest):
         raise ValueError("Unexpected firmware version or profile")
@@ -241,7 +243,7 @@ def publish(folder, *, execute=False, legacy=None):
             if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
                     and not git("show", "-s", "--format=%P", before)):
                 commit = before
-            elif tuple(map(int, old["version"].split("."))) >= tuple(map(int, version.split("."))):
+            elif version_key(old["version"]) >= version_key(version):
                 raise ValueError("Refusing a firmware rollback")
         if before != commit or tag_ref not in remote:
             git("push", "--atomic", "--force-with-lease=" + BRANCH + ":" + before,
