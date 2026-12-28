@@ -470,9 +470,8 @@ class CatalogTest(unittest.TestCase):
                 self.assertEqual(cap["ttl_menu"], other["ttl_menu"])
                 self.assertEqual(cap["presets"], other["presets"])
                 if did == "it30pros":
-                    self.assertEqual(cap["ttl_menu"]["tx"]["enabled"],
-                                     options["tx_gr_scroll"] and options["native_ttl"])
-                    self.assertEqual(cap["ttl_menu"]["rx"]["enabled"], options["tx_gr_scroll"])
+                    self.assertEqual(cap["ttl_menu"]["tx"]["enabled"], options["native_ttl"])
+                    self.assertTrue(cap["ttl_menu"]["rx"]["enabled"])
                 if did == "v100s":
                     self.assertTrue(all(c["enabled"] for c in cap["ttl_menu"].values()))
                 if did == "x3c":

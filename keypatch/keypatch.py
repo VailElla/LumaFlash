@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +46,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import antireplay  # noqa: E402
+import feature_catalog
 import feature_config
 import common  # noqa: E402
 import container as container_lib  # noqa: E402
@@ -82,13 +84,45 @@ def _read_original(mod) -> bytes:
     return data
 
 
+def _radio_copy(text: str) -> str:
+    """Localize console prose, never protocol fields, IDs or binary values."""
+    patterns = (
+        (r"TTL\s*(?:TX(?![A-Za-z0-9_])|发送|发射)", feature_catalog.TX_LABEL),
+        (r"TTL\s*(?:RX(?![A-Za-z0-9_])|接收)", feature_catalog.RX_LABEL),
+        (r"TTL\s*(?:Proto(?:col)?(?![A-Za-z0-9_])|协议)", feature_catalog.PROTOCOL_LABEL),
+        (r"(?:Master|主控)\s*(?:->\s*)?TX(?![A-Za-z0-9_])", "主控发射"),
+        (r"(?:Slave|从机|从属)\s*(?:->\s*)?RX(?![A-Za-z0-9_])", "从机接收"),
+        (r"(?<![A-Za-z0-9_])TX(?:_ID|\s+ID)(?![A-Za-z0-9_])", "机位编号"),
+        (r"(?<![A-Za-z0-9_])TX\s*/\s*RX(?![A-Za-z0-9_])", "收发"),
+        (r"(?<![A-Za-z0-9_])TX(?![A-Za-z0-9_])", "发射"),
+        (r"(?<![A-Za-z0-9_])RX(?![A-Za-z0-9_])", "接收"),
+    )
+    for pattern, label in patterns:
+        text = re.sub(pattern, label, text, flags=re.IGNORECASE)
+    return text
+
+
+def _physical_radio_aliases(device_id: str) -> str:
+    """Printed controls on confirmed English or segmented panels."""
+    c = feature_catalog
+    if device_id in c.XPRO | c.XPRO_II | c.X2T:
+        return "英文面板：TTL 发射 = TTL TX"
+    if device_id in c.DOT:
+        return "英文面板：TTL 发射 = TTL TX，TTL 接收 = TTL RX"
+    if device_id in c.COMPACT:
+        return "段码面板：TTL 发射 = tL，TTL 接收 = rL"
+    if device_id == "v860iin_g3":
+        return "英文面板：TTL 发射 = TX，TTL 接收 = RX"
+    return ""
+
+
 def _print_patch_log(log: list[dict]) -> None:
     for i, p in enumerate(log, 1):
         addr = p.get("addr")
         print("  [%d] %s  0x%08X  %-22s -> %-22s  %s" % (
             i, "off+0x%05X" % p["offset"] if "offset" in p else "",
             addr if isinstance(addr, int) else 0,
-            p.get("before", ""), p.get("after", ""), p.get("desc", "")))
+            p.get("before", ""), p.get("after", ""), _radio_copy(p.get("desc") or "")))
 
 
 def cmd_list(args) -> int:
@@ -181,7 +215,7 @@ def _patch_one(device_id: str, key_text: str, out_dir: str,
                 results = list(common.call_with_options(ver, patched, key, options=norm_opts or None) or [])
         if not quiet:
             for ok, msg in results:
-                print("   [%s] %s" % ("PASS" if ok else "FAIL", msg))
+                print("   [%s] %s" % ("PASS" if ok else "FAIL", _radio_copy(msg)))
         if not results or not all(r[0] for r in results):
             raise common.PatchError("%s 离线验证失败" % device_id)
 
@@ -303,7 +337,7 @@ def cmd_verify(args) -> int:
         results = list(common.call_with_options(ver, data, key, options=norm_opts) or [])
     ok_all = bool(results) and all(r[0] for r in results)
     for ok, msg in results:
-        print("  [%s] %s" % ("PASS" if ok else "FAIL", msg))
+        print("  [%s] %s" % ("PASS" if ok else "FAIL", _radio_copy(msg)))
     print("\n结论:", "PASS" if ok_all else "FAIL")
     return 0 if ok_all else 1
 
@@ -335,7 +369,7 @@ def cmd_info(args) -> int:
     if caps["presets"]:
         print("预设槽位 : P1–P%d" % caps["presets"])
     if info.get("notes"):
-        print("说明     : %s" % info["notes"])
+        print("说明     : %s" % _radio_copy(info["notes"]))
     usage = info.get("usage")
     if isinstance(usage, dict):
         print("使用方式 :")
@@ -343,7 +377,7 @@ def cmd_info(args) -> int:
                          ("off_state", "关闭效果"), ("indicator", "状态指示"),
                          ("side_effect", "副作用"), ("persistence", "掉电保存")):
             if usage.get(k):
-                print("  - %-6s: %s" % (label, usage[k]))
+                print("  - %-6s: %s" % (label, _radio_copy(usage[k])))
     opts = info.get("options") or []
     if opts:
         print("可选开关 (--opt KEY[=VAL]):")
@@ -361,9 +395,12 @@ def cmd_info(args) -> int:
                 type_hint = "enum[%s]" % "|".join(ch)
             else:
                 type_hint = "bool"
-            print("  - %-16s (%s, 默认=%s, 风险=%s) %s" % (oid, type_hint, default, risk, label))
+            print("  - %-16s (%s, 默认=%s, 风险=%s) %s" % (oid, type_hint, default, risk, _radio_copy(label)))
             if desc:
-                print("    %s" % desc)
+                print("    %s" % _radio_copy(desc))
+    aliases = _physical_radio_aliases(args.device) if ident["matched"] else ""
+    if aliases:
+        print("机身菜单对照 : " + aliases)
     return 0
 
 

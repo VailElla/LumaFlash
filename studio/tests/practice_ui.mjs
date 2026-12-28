@@ -12,7 +12,8 @@ export async function ttlSelectorChecks({evalJs, check}) {
     const cases = [
       ["x3pros",{native_ttl:true,touch_ui:false},true,false],
       ["x3pros",{native_ttl:true,touch_ui:true},true,false],
-      ["it30pros",{native_ttl:true,tx_gr_scroll:false},false,false],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:false},true,true],
+      ["it30pros",{native_ttl:false,tx_gr_scroll:false},false,true],
       ["it30pros",{native_ttl:false,tx_gr_scroll:true},false,true],
       ["it30pros",{native_ttl:true,tx_gr_scroll:true},true,true],
       ["x3c",{canon_ttl:false},false,false],
@@ -177,6 +178,42 @@ export async function x3proBuildChecks({evalJs, check}) {
   })()`);
   if (result === "缺少本地底包") check("X3 Pro S 可选模拟镜像（当前缺少原版底包）", true);
   else check("X3 Pro S 能重建不同的兼容和独立 KEY 模拟镜像", result === "ok", result);
+}
+
+export async function multiEditorChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const card = cards.get(current());
+    const input = title => [...$("capControls").querySelectorAll("label")]
+      .find(l => l.firstChild.textContent === title)?.querySelector("input");
+    const change = (field, value) => {
+      field.value = value;
+      field.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    try {
+      inspect(card);
+      for (const [title, field, max, wrong] of [
+        ["频闪次数","multi_times",40,41], ["频率 · Hz","multi_hz",100,101]
+      ]) {
+        const el = input(title);
+        if (!el || el.min !== "1" || el.max !== String(max) || el.step !== "1") return title + " 范围";
+        const before = card.data[field], previous = card.dispatchDone;
+        change(el, wrong);
+        if (el.checkValidity() || card.dispatchDone !== previous || card.data[field] !== before) return title + " 越界";
+        change(el, max);
+        await card.dispatchDone;
+        if (card.data[field] !== max) return title + " 应用";
+      }
+      const sent = await dispatch(card, "action", {action:"multi_fire", params:{}});
+      const pulses = sent?.result?.remote_pulses_us;
+      if (pulses?.length !== 40 || pulses[39] !== 390000) return "40 次 / 100 Hz";
+      return "ok";
+    } finally {
+      $("deviceView").close();
+      resetScene();
+      await Promise.all(allCards().map(item => cards.get(item).wait));
+    }
+  })()`);
+  check("频闪编辑器按 40 次 / 100 Hz 边界设置，并执行模拟频闪", result === "ok", result);
 }
 
 export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {

@@ -283,6 +283,64 @@ class Boundary(unittest.TestCase):
                         key = "head_preview" if entry == "head" else "preview"
                         self.assertEqual(preview["result"][key]["value"], valid)
 
+    def test_enhanced_starting_power_choices_follow_the_receiver(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model, node, original, expected_low in (
+                ("ad200proii_mask", "rx1", False, "1/1024"),
+                ("ad100proii", "rx1", False, "1/1024"),
+                ("ad100proii", "rx1", True, None),
+                ("x1rs", "rx1", False, None),
+                ("x2ts", "tx1", False, None),
+            ):
+                with self.subTest(model=model, original=original):
+                    row = desk.exchange(dict(op="attach", node=node, config=config(model, original=original)))["node"]
+                    if expected_low is None:
+                        self.assertNotIn("localPowerChoices", row)
+                        continue
+                    self.assertEqual(row["localPowerChoices"][0], expected_low)
+                    self.assertEqual(row["localPowerChoices"][-1], "1/1")
+                    self.assertNotIn("1.1/1", row["localPowerChoices"])
+                    for setting in row["localPowerChoices"]:
+                        reply = desk.exchange(dict(op="configure", node=node, generation=row["generation"],
+                                                   params={"power": setting}))
+                        self.assertEqual(reply["node"]["power"], setting)
+
+            # Recompute the choices from a smaller virtual build limit, rather than from its name.
+            desk.exchange(dict(op="attach", node="rx1", config=config("ad100proii")))
+            desk.sim._get_node("rx1").configure({"options": {"min_power": "256"}})
+            choices = desk.describe("rx1")["localPowerChoices"]
+            self.assertEqual(choices[0], "1/256")
+            self.assertNotIn("1/512", choices)
+            self.assertNotIn("1/1024", choices)
+
+    def test_practice_multi_limits_match_preferences_and_shutter(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model in ("x3pros", "x2ts", "v100s", "tt350s"):
+                with self.subTest(model=model):
+                    row = desk.exchange(dict(op="attach", node="tx0", config=config(model)))["node"]
+
+                    def command(op, **kw):
+                        return desk.exchange(dict(op=op, node="tx0", generation=row["generation"], **kw))
+
+                    limits = {"multi_times": {"min": 1, "max": 40, "step": 1},
+                              "multi_hz": {"min": 1, "max": 100, "step": 1}}
+                    self.assertEqual(row["multiSettings"], limits)
+                    for count, hz, expected in ((0, 0, (0,)), (40, 100, tuple(range(0, 400000, 10000))),
+                                                (100, 199, tuple(range(0, 400000, 10000)))):
+                        saved = command("configure", params={"multi_times": count, "multi_hz": hz})["node"]
+                        self.assertEqual((saved["multi_times"], saved["multi_hz"]), (len(expected), 1 if count == 0 else 100))
+                        reply = command("action", action="multi_fire")["result"]
+                        self.assertEqual(tuple(reply["remote_pulses_us"]), expected)
+
     def test_no_model_png_or_silent_image_swap(self):
         files = Selections()
         sim = Practice(files, guide.PROFILE)
@@ -578,6 +636,39 @@ class LiveImages(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     self.attach("tx0", did, **kwargs)
 
+    def test_it30_compact_ttl_menu_tracks_studio_radio_in_both_directions(self):
+        from families.it30pro_gr_hooks import RETAINED_CHOICES
+
+        did = "it30pros"
+        if not Path(common.resolve_repo_path(load(did).DEVICE["image"])).is_file():
+            self.skipTest("Local verified iT30 Pro S input required")
+        for slot, field, bit, default, alternate, offset in (
+            ("tx0", "ttl_protocol", 8, "standard", "linear", 4),
+            ("rx0", "ttl_receive", 16, "auto", "standard", 5),
+        ):
+            with self.subTest(role=slot):
+                attached = self.attach(slot, did, options={"tx_gr_scroll": False, "native_ttl": True})
+                self.assertEqual(attached["displayExecution"], "firmware")
+                self.touch("settings", name=slot)
+                panel = self.desk.sim._get_node(slot)._display
+                hw = panel.hw
+                index = hw.tiles + offset
+                tile = panel.call(hw.child, panel.word(hw.menu_cont), index)
+                panel.call(hw.focus, tile)
+                for _ in range(8):
+                    panel.advance()
+                self.assertEqual(panel.read(hw.menu_id), index)
+                initial = self.run_op(slot, "frame")["node"]
+                self.assertEqual(initial[field], default)
+                flags = panel.read(RETAINED_CHOICES)
+                changed = self.touch("press", name=slot)
+                self.assertEqual(panel.read(RETAINED_CHOICES), flags ^ bit)
+                self.assertEqual(changed[field], alternate)
+                self.assertNotEqual(changed["pixelHash"], initial["pixelHash"])
+                restored = self.run_op(slot, "configure", params={field: default})["node"]
+                self.assertEqual(panel.read(RETAINED_CHOICES), flags)
+                self.assertEqual((restored[field], restored["pixelHash"]), (default, initial["pixelHash"]))
+
     def test_native_ttl_menu_tracks_radio_and_inspector(self):
         from families import segment_panel, xpro_panel
 
@@ -744,6 +835,16 @@ class LiveImages(unittest.TestCase):
         self.assertEqual(shot["result"]["flashes"],{"tx0":0,"rx0":1,"rx1":0})
         for secret in (first,second):
             self.assertNotIn(secret,json.dumps([tx,good,other,shot]))
+
+    def test_enhanced_receiver_starting_power_matches_native_readout(self):
+        head = self.attach("rx0", "ad200proii_mask")
+        self.assertEqual((head["execution"], head["displayExecution"]), ("firmware", "firmware"))
+        self.assertEqual(head["localPowerChoices"][0], "1/1024")
+        changed = self.run_op("rx0", "configure", params={"power": "1/1024"})["node"]
+        self.assertEqual(changed["power"], "1/1024")
+        self.assertNotEqual(changed["pixelHash"], head["pixelHash"])
+        fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
+        self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
 
     def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
         for stock in (False, True):
