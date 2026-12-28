@@ -203,3 +203,7 @@ Luma.pulse = function pulse(target) {
   target.querySelector(".light-pulse")?.remove();
   target.append(light);
 };
+
+
+// Localized summaries do not change the raw frame details or exports.
+Luma.radioFrameText = value => String(value || "").replace(/\bTX(?:_ID=)?(\d+)\b/g, "发射机位 $1");

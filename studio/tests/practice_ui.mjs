@@ -39,6 +39,25 @@ export async function ttlSelectorChecks({evalJs, check}) {
     } finally { $("capControls").replaceChildren(); }
   })()`);
   check("TTL 收发选择器遵循面板入口与当前构建", result === "ok", result);
+  const readout = await evalJs(`(() => {
+    const card = cards.get(current());
+    const frame = {seq:1, tx_node_id:card.id, deliveries:[{
+      node_id:card.id, status:"accepted", reason:"验签通过 (CTR=1 TX_ID=2)"
+    }], sync_hex:"0x1234", pktlen:12, payload_hex:"AABB",
+      summary:"记录 TX2", burst_tag:"flash"};
+    try {
+      inspect({...card, log:[frame], packets:[]});
+      const history = $("frameList").textContent;
+      const stats = $("radioInfo").textContent;
+      return [history.includes("记录 发射机位 2"), history.includes("CTR=1 发射机位 2"),
+        !history.includes("TX"), history.includes("AABB"), stats.includes("发射 "),
+        !stats.includes("发送 "), frame.summary === "记录 TX2"];
+    } finally {
+      $("deviceView").close();
+      $("frameList").replaceChildren();
+    }
+  })()`);
+  check("诊断文字用中文区分发射和接收，原始帧保留", readout.every(Boolean), JSON.stringify(readout));
 }
 
 export async function lightingAndPresetChecks({evalJs, check}) {
