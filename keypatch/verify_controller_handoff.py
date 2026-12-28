@@ -13,6 +13,7 @@ from dfuse import unpack_dfu
 from exposure import choose_measurement
 from families import shoot_x3
 from native_shots import shutters
+from shutter_replay import interrupt
 from verify_panel_ui import _image
 from verify_trigger_contact import advance
 
@@ -116,14 +117,30 @@ class Handoff(unittest.TestCase):
     def test_cancelled_snapshot_before_controller_rotation(self):
         for did in sorted(shoot_x3.SITES):
             image = _image(did)
-            for linear in (0, 1):
-                with self.subTest(device=did, linear=linear):
+            for linear, rejected in product((0, 1), (False, True)):
+                with self.subTest(device=did, linear=linear, rejected=rejected):
                     radio = touch.setup(did, image, linear, ("M", "OFF"))
                     lamps = tuple(receivers(self.image))
                     clock = shoot_x3._clock(did)
+                    frame = touch.camera_frame(radio, 0, "M", "OFF")
                     radio.u.mem_write(clock, (0xFFFFFFF0).to_bytes(4, "little"))
-                    for cmd in (early(did), b"\xb7\0\xb8"):
-                        radio.feed(cmd)
+                    radio.feed(early(did))
+                    for packet in radio.raw:
+                        for lamp in lamps:
+                            self.assertIsNone(lamp.feed(packet))
+                    if rejected:
+                        # A rejected IRQ closes PREPARING before the
+                        # checksum handler gets to discard the bad frame.
+                        busy = touch.busy_flag(radio)
+                        h._put(radio.u, busy, 1)
+                        radio.feed(frame[:-1])
+                        interrupt(radio.u, radio.fire, 0x2003FF00)
+                        self.assertFalse(radio.raw)
+                        radio.feed(bytes([frame[-1] ^ 1]))
+                        h._put(radio.u, busy, 0)
+                        self.assertFalse(radio.raw)
+                    else:
+                        radio.feed(b"\xb7\0\xb8")
                         for packet in radio.raw:
                             for lamp in lamps:
                                 self.assertIsNone(lamp.feed(packet))
@@ -131,7 +148,6 @@ class Handoff(unittest.TestCase):
                     # returns inside the early window, across timer wrap.
                     self.deliver(lamps, self.off_a, 0, ("OFF", 50), elapsed=16)
                     radio.u.mem_write(clock, (20).to_bytes(4, "little"))
-                    frame = touch.camera_frame(radio, 0, "M", "OFF")
                     frames = packets(touch.replay(radio, frame, "first")["frames"])
                     self.deliver(lamps, frames, 0, (33, "OFF"), elapsed=20)
 

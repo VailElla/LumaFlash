@@ -243,8 +243,15 @@ SHOE void shot_edge(void) {
         original_fire();
         return;
     }
-    if (phase == PREPARING || phase == ARMED)
-        R->phase = phase == PREPARING && eligible() ? PENDING : CLOSED;
+    if (phase == PREPARING) {
+        if (eligible()) R->phase = PENDING;
+        else {
+            /* This edge closes the draft before the parser sees the
+             * checksum. It must also retire the early ALL token now. */
+            R->phase = CLOSED;
+            cancel_snapshot();
+        }
+    } else if (phase == ARMED) R->phase = CLOSED;
     unlock(prior);
     if (phase == ARMED) dispatch();
 }

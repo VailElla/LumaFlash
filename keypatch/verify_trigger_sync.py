@@ -191,10 +191,16 @@ def receivers(rows, image):
                            copies=len(packets)-edge, regular=rx.gates, widths=rx.widths)
 
 
+def busy_flag(r):
+    if r.tx:
+        return 0x20000F22 if r.d == "x3proo" else 0x20000F1E
+    return 0x20000022
+
+
 def guards(did, image, *, protocols=(0, 1)):
     for linear in protocols:
         r = setup(did, image, linear, ("TTL", "TTL"))
-        busy = (0x20000F22 if did == "x3proo" else 0x20000F1E) if r.tx else 0x20000022
+        busy = busy_flag(r)
         channel = r.s.settings if r.tx else r.s.channel_ram
         preload = r.tx.native.prearm_flag_ram if r.tx else r.s.prearm_flag_ram
         normal, fast = (camera_frame(r, high) for high in (0, 1))
