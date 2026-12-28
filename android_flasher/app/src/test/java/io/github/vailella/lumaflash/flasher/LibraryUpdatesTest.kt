@@ -66,13 +66,15 @@ class LibraryUpdatesTest {
             .put("targets", JSONArray().put(row)).toString().toByteArray()
     }
 
-    private val seed by lazy {
-        val body = image(1)
-        val catalog = catalog(previous, body)
-        val data = zip("manifest.json" to catalog, rowName(previous) to body)
+    private val seed by lazy { embedded(previous, 1) }
+
+    private fun embedded(v: String, revision: Int): FirmwareLibrary {
+        val body = image(revision)
+        val catalog = catalog(v, body)
+        val data = zip("manifest.json" to catalog, rowName(v) to body)
         val spec = JSONObject().put("size", data.size).put("sha256", sha(data))
-            .put("manifest", sha(catalog)).put("version", previous)
-        FirmwareLibrary.open(temp.root, spec) { data.inputStream() }
+            .put("manifest", sha(catalog)).put("version", v)
+        return FirmwareLibrary.open(temp.root, spec) { data.inputStream() }
     }
 
     private val files = mutableMapOf<String, ByteArray>()
@@ -225,6 +227,26 @@ class LibraryUpdatesTest {
         assertTrue(temp.root.resolve("unrelated.fw").isFile)
         temp.root.resolve("active.json").writeText("corrupt")
         assertEquals("26.12.28.6", client().active.catalog.version)
+    }
+
+    @Test fun newApkSeedSupersedesDistinctActiveAndReadyUpdatesOffline() {
+        publish()
+        val old = client()
+        old.check()
+        old.publish(old.revalidate(), FlashSession())
+        version = "26.12.28.2"
+        publish(revision = 3)
+        old.check()
+        val before = client()
+        assertEquals("26.12.28.1", before.active.catalog.version)
+        assertEquals(version, before.ready!!.catalog.version)
+
+        val installed = embedded("26.12.28.3", 4)
+        val upgraded = LibraryUpdates(temp.root, installed, key.public) { _, _ -> fail("Unexpected network") }
+        assertSame(installed, upgraded.active)
+        assertNull(upgraded.ready)
+        assertArrayEquals(image(4), upgraded.active.bytes("ad100"))
+        verifySelections(upgraded.active)
     }
 
     @Test fun replaySignedDesktopDeltaAndAllOfflineSelections() {
