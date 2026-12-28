@@ -198,13 +198,15 @@ HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE"), **dict.fromkeys(SHORT_
 HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5 | SHORT_SURVEY
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
+XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 
 # Adapter declarations. A binding describes where a choice is made and
 # retained, independently from codec availability and measured exposure.
 PREFERENCE_ADAPTERS = (
     (X3, "x3", "设置 / TTL TX"),
     (X3_PRO, "x3pro", "触屏设置 / TTL TX"),
-    (XPRO | XPRO_II | X2T, "trigger", "C.Fn / TTL TX"),
+    (XPRO | X2T, "trigger", "C.Fn / TTL TX"),
+    (XPRO_II, "trigger", XPRO2_TTL_PATH),
     (X1T, "x1t", "C.Fn / TTL TX"),
     (IT30, "gr", "Gr 设置"),
     (V100, "v100", "设置 / TTL 发射、接收"),
@@ -451,7 +453,9 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
             tx = "生成时同时开启「TTL 发射」和「主控 Gr 滑动选组」后，可在设置中切换。"
         elif did in COMPACT:
             tx = "生成时开启「TTL 收发」后，在 C.Fn → tL 选 St（原版协议）或 L1（增强协议）；rL 单独设置接收。"
-        elif did in XPRO | XPRO_II | X2T | DOT:
+        elif did in XPRO_II:
+            tx = f"生成时开启「TTL 发射」后，{XPRO2_TTL_PATH}，按 SET 编辑，选 STD（原版协议）或 LIN（增强协议）。"
+        elif did in XPRO | X2T | DOT:
             tx = "生成时开启「TTL 发射」后，在 C.Fn → TTL TX 选 STD（原版协议）或 LIN（增强协议）。"
         elif did in X1T | AVR | {"v860iin_g3"}:
             tx = "机内可直接选择发射协议。"

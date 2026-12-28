@@ -59,7 +59,13 @@ class CatalogTest(unittest.TestCase):
                         self.assertNotIn("rx", caps["ttl_menu"])
                 help_tx, _ = catalog.ttl_help(did, {o["id"] for o in dev["options"]})
                 self.assertIn("首次与复位", help_tx)
-                self.assertIn("C.Fn", help_tx)
+                if did in catalog.XPRO_II:
+                    for route in (raw, help_tx, dev["usage"]["native_ttl"],
+                                  caps["radio"]["preference_path"]):
+                        self.assertIn("按 MENU，在 C.Fn 中转过 KEY → TTL TX", route)
+                else:
+                    self.assertIn("C.Fn", help_tx)
+                    self.assertNotIn("按 MENU，在 C.Fn 中转过 KEY", help_tx)
         for did in ("v1midn", "v1mids", "v1midf"):
             tip = config.project(self.targets[did])["usage"]["tip"]
             self.assertIn("选择增强协议后", tip)

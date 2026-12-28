@@ -660,6 +660,8 @@ SUPPORTED_DEVICE_IDS: frozenset[str] = frozenset(TRIGGER_NATIVE_TTL_SPECS.keys()
 # ---------------------------------------------------------------------------
 def make_native_ttl_option(device_id: str) -> dict:
     """生成单 MCU 引闪器 native_ttl 布尔选项字典（默认开启，0 Emoji）。"""
+    from feature_catalog import XPRO_II, XPRO2_TTL_PATH
+    path = XPRO2_TTL_PATH + "，按 SET 编辑" if device_id in XPRO_II else "在 C.Fn → TTL TX"
     sp = TRIGGER_NATIVE_TTL_SPECS.get(device_id)
     bcn = sp.brand_cn if sp is not None else "Direct EV TTL"
     return {
@@ -669,7 +671,7 @@ def make_native_ttl_option(device_id: str) -> dict:
         "label": "精准线性 TTL 协议升级（Direct EV TTL · 0xE0..0xE5，适配 %s）" % bcn,
         "description": (
             "生成时开启（默认）可编入 %s 测光修正与增强发射。"
-            "在 C.Fn → TTL TX 选择 STD（原版协议）或 LIN（增强协议）。"
+            f"{path}，选择 STD（原版协议）或 LIN（增强协议）。"
             "首次和复位为 STD；编入协议本身不会选择 LIN。关闭构建项后使用原版协议。" % bcn
         ),
         "filename_tag": {False: "nonttl"},

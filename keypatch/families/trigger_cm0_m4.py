@@ -577,7 +577,7 @@ def make_device_dict(spec: TriggerSpec) -> dict:
     if spec.x2t_enabled:
         usage["native_ttl"] = "C.Fn → TTL TX 选择 STD（原版协议）或 LIN（增强协议），SET 确认。接收能力按灯端处理。"
     elif spec.xpro_kind == "xpro2":
-        usage["native_ttl"] = "允许在 C.Fn 的 TTL TX 中选择增强协议。初次开机和复位选择原版协议，切换不改变配对。"
+        usage["native_ttl"] = "按 MENU，在 C.Fn 中转过 KEY → TTL TX，按 SET 编辑。初次和复位为 STD（原版协议），可选 LIN（增强协议）。"
         usage["preset"] = "MENU → PRE SETTING → SAVE 或 LOAD → 1–5。五组和十六组分开使用，载入只改变布光。"
     elif spec.device_id in trigger_native_ttl.SUPPORTED_DEVICE_IDS:
         # A codec profile alone proves neither a menu nor its runtime default.
