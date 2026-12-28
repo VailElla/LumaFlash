@@ -132,6 +132,27 @@ class Touch:
 
 
 class DockLights(unittest.TestCase):
+    def test_wz_ttl_values_native_font_and_layout(self):
+        for language, labels in ((0, ("标准", "增强", "原版协议", "增强协议")),
+                                 (1, ("Stock only", "Auto", "Standard", "Direct EV"))):
+            b = Touch("it32_wz", False, 0, language=language)
+            b.tap(30, 16)
+            b.screen()
+            choices = [(s.decode(), font, bounds) for s, font, bounds in b.captions
+                       if bounds[1] >= 65]
+            self.assertEqual(tuple(s for s, _, _ in choices), labels)
+            for label, font, bounds in choices:
+                self.assertEqual(font, 0x080655D4 if language else 0x080AB800)
+                dsc, line_height = R + 0x9500, get(b.u, font + 8, 2)
+                width = 0
+                for ch in label:
+                    b.u.mem_write(dsc, bytes(24))
+                    self.assertTrue(b.q.call(get(b.u, font, 4), font, dsc, ord(ch), 0),
+                                    (label, ch))
+                    width += get(b.u, dsc + 4, 2)
+                self.assertLessEqual(width + 8, bounds[2] - bounds[0] + 1)
+                self.assertLessEqual(bounds[1] + line_height - 1, bounds[3])
+
     def test_wz_ttl_headings_language_roles_and_native_font_fit(self):
         for language, captions in ((0, ("TTL 接收", "TTL 发射")), (1, ("RX", "Transmit"))):
             b = Touch("it32_wz", False, 0, language=language)

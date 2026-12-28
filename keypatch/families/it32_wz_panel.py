@@ -11,7 +11,9 @@ import container
 from . import it32_lights, lamp_blanking
 from .cm4_proii import BASE, t32_bl, t32_bw
 from .it32_direct import _CALLS, _MAIN
-from .it32_wz_code import CODE, ENTRIES, SHA256, START
+from .it32_wz_code import CODE, ENTRIES, MENU_FONT, SHA256, START
+from .lvgl_menu_font import build_menu_font
+from .touch_glyphs import WZ_TTL_VALUES
 
 F = 0x08000000
 PROFILE = 0x080A6700
@@ -92,7 +94,7 @@ def _parts(table, payload):
     if (
         not CODE
         or START != PROFILE + 256
-        or START + len(CODE) > END - lamp_blanking.SPACE
+        or START + len(CODE) > MENU_FONT
         or hashlib.sha256(CODE).hexdigest() != SHA256
     ):
         raise ValueError("Invalid WZ program")
@@ -100,12 +102,20 @@ def _parts(table, payload):
         raise ValueError("WZ entry out of bounds")
     if any(x not in (0, 1) for x in (*table[6:9], *table[13:])):
         raise ValueError("Invalid WZ flags")
+    face, height, baseline = 0x080655D4, 17, 3
+    dsc, bitmap = 0x08047C59, 0x08047B5D
+    if payload[face - BASE : face - BASE + 12] != struct.pack("<IIHH", dsc, bitmap, height, baseline):
+        raise ValueError("Unexpected WZ TTL font")
+    font = build_menu_font(MENU_FONT, dsc, bitmap, height, baseline, 4, WZ_TTL_VALUES, large_glyphs=True)
+    lamp = END - lamp_blanking.SPACE
+    if MENU_FONT + len(font) > lamp:
+        raise ValueError("WZ TTL menu glyphs exceed reserved space")
     header = struct.pack("<15I", *table)
     parts = [
         (PROFILE, b"\xff" * len(header), header, "profile"),
         (START, b"\xff" * len(CODE), CODE, "panel"),
+        (MENU_FONT, b"\xff" * len(font), font, "TTL 协议中文选项"),
     ]
-    lamp = END - lamp_blanking.SPACE
     code, hooks = lamp_blanking.dock("it32_wz", lamp)
     parts.append((lamp, b"\xff" * len(code), code, "Lamp hold"))
     parts.extend(hooks)

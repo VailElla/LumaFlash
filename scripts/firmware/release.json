@@ -267,8 +267,8 @@
       "family": "iT32",
       "format": "G3_CONTAINER",
       "input_sha256": "7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea",
-      "plan": "5d10ae4e4827b4dccc582d1f0c57b6affd21165dfb14a76ead8d51ea23399ed9",
-      "sha256": "c19aec604a605641c7b0539869c13ac8db9b69dac96f27f2e0f7453bd9b5deb6",
+      "plan": "7fe1cf1eabadd0981b580163f4a344c34981811ac206e2124241e1b2bcf07617",
+      "sha256": "69f935e35086e8693e0edf7608c3b297fa036b1a99e4abefa583f1740084e4c6",
       "size": 921653
     },
     "it32r": {
