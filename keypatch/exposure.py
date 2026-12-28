@@ -416,11 +416,16 @@ class MeasurementWindow:
         if dst == 80 and key == 0xC0 and tag == 0xB4 and value in (1, 3, 4, 5, 7):
             self.prefix = ((owner, address), "X3 profile", first)
             return
+        if dst == 80 and key == 0xB6:
+            self.prefix = ((owner, address), key, tick(now_ms))
+            return
         if dst == 80 and key == 0xC0 and value in (1, 2):
+            if value == 1 and tag == 0xB6:
+                return  # X1T C repeats the profile before BE after B3.
             self.prefix = ((owner, address), "C profile" if value == 1 else key, tick(now_ms))
             return
-        if dst == address and key == 0xBD and tag == "C profile":
-            # BD directly after C0 means the broadcast B1 was lost.
+        if tag == "C profile" and key in (0xBD, 0xBE, 0xBF):
+            # A level or timing directly after C0 means B1 was lost.
             # An old TTL or M selection cannot stand in for Multi.
             self.clear()
             self.invalid = True

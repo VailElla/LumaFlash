@@ -123,6 +123,9 @@ class LampMulti(unittest.TestCase):
             "complete": train,
             "mode only": train[:2],
             "missing mode": [p for p in train if p != "a950b102"],
+            "lost mode and power": train[:1] + train[3:],
+            "lost both modes and power": [p for p in train if p[4:6] not in ("b1", "bd")],
+            "lost header through power": train[3:],
             "missing power": [p for p in train if p[4:6] != "bd"],
             "missing count": [p for p in train if p[4:6] != "be"],
             "missing rate": [p for p in train if p[4:6] != "bf"],
@@ -136,6 +139,13 @@ class LampMulti(unittest.TestCase):
         for radio, armed, delay, name in product((ad.RF1_RX_FN, ad.RF2_RX_FN), (0, 1), (10, 500), cases):
             with self.subTest(radio=hex(radio), armed=armed, delay=delay, fault=name):
                 lamp = Train(rx)
+                # An old, usable Multi power must not survive a change
+                # to TTL followed by loss of the next bank's group.
+                lamp.prepare(3, 9, 60)
+                lamp.feed("d519")
+                self.assertEqual(len(lamp.finish()), 3)
+                advance(lamp.r, 500)
+                h._put(lamp.u, 0x20000048, 1)
                 lamp.feed("a950b300", "a90ab100", "a90ab944")
                 if armed:
                     lamp.feed("a950b402")
@@ -151,7 +161,40 @@ class LampMulti(unittest.TestCase):
                     self.assertEqual(lamp.u.reg_read(SP), 0x1000E000)
                 lamp.calculate()
                 lamp.feed("d519", "d519")
-                self.assertEqual(len(lamp.finish()), 5 if name == "complete" else 0)
+                self.assertEqual(len(lamp.finish()) - 3, 5 if name == "complete" else 0)
+
+    def test_interrupted_x3_meter_cannot_release_an_old_train(self):
+        from native_shots import shutters
+        from verify_multi import replay
+        from verify_settings import node
+        from verify_trigger_contact import advance
+
+        rx = _image("ad200proii_mask")
+        full = shoot(seg.Digital("tt350c"), 0, "late", 1)[0]
+        self.assertEqual(full[1:3], ["a950b102", "a90abd28"])
+        for linear, high, missing in product((0, 1), (0, 1), ((), (1, 2), (1, 2, 7))):
+            with self.subTest(linear=linear, high=high, missing=missing):
+                trace = shutters("x3s", all_shoot=True, linear=linear)[high]
+                edge = next(i for i, p in enumerate(trace) if p[0] == 0xD5)
+                prefix = [p.hex() for p in trace[:edge]]
+                frames = [p for i, p in enumerate(full) if i not in missing]
+                lamp = Train(rx)
+                lamp.prepare(3, 9, 60)
+                lamp.feed("d519")
+                self.assertEqual(len(lamp.finish()), 3)
+                advance(lamp.r, 500)
+                h._put(lamp.u, 0x20000048, 1)
+                lamp.feed(*prefix)
+                advance(lamp.r, 10)
+                lamp.feed(*frames[:-1])
+                lamp.calculate()
+                lamp.feed(frames[-1])
+                row = lamp.result()
+                self.assertEqual(len(row["widths"]) - 3, 0 if missing else 5)
+                if not missing:
+                    self.assertEqual(row["level"], 40)
+                model = node("ad200proii_mask", group="A", mode="M")
+                self.assertEqual(replay(model, prefix + frames, "cam")[0], 0 if missing else 5)
 
     def test_partial_train_cannot_supply_the_next_one(self):
         from verify_multi import replay

@@ -175,6 +175,18 @@ def check(rows):
 
 
 class Multi(unittest.TestCase):
+    def test_failed_output_does_not_save_a_one_level(self):
+        from verify_settings import node
+
+        full = ["a950b300", "a950b102", "a90abd28", "a950be05", "a950bf07", "a90ab402", "d519"]
+        timing = ["a950b300", "a950be02", "a950bf07", "a90ab402", "d519"]
+        for ready, protected in ((False, False), (True, True), (True, False)):
+            model = node("ad200proii_mask", group="A", mode="M")
+            model.head_ready, model.protected = ready, protected
+            self.assertEqual(replay(model, full, "one")[0], 5 if ready and not protected else 0)
+            model.head_ready, model.protected = True, False
+            self.assertEqual(replay(model, timing, "one")[0], 2 if ready and not protected else 0)
+
     def test_directed_one_reuses_only_the_same_successful_level(self):
         from exposure import MultiWindow
 

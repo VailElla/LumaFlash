@@ -1096,12 +1096,15 @@ def rx_release(node, frame, detail):
     elif preflash:
         if node.mode != "TTL":
             return "none", "非 TTL 组忽略预闪"
-    multi = node.rx_multi.take(_owner(frame), now_ms=frame.get("now_ms")) if train else None
     if node.mode == "OFF":
         return "none", "本机组处于 OFF 模式"
     if not node.head_ready or node.protected:
+        if train and node.rx_multi.owner == _owner(frame):
+            # Consume the failed preparation without memorising its power.
+            node.rx_multi.clear()
         return "none", "灯头尚未就绪或受保护"
     if train:
+        multi = node.rx_multi.take(_owner(frame), now_ms=frame.get("now_ms"))
         if multi is None:
             return "none", "本轮没有完整的频闪准备"
         power, times, hz = multi

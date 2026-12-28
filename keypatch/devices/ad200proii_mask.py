@@ -90,6 +90,7 @@ RAM_MODE_FLAGS = 0x20000004
 RAM_MOD_CCT = 0x20000009                 # 造型灯色温索引 0..32，显示 (索引 + 28) × 100 K
 RAM_MOD_MODE = 0x2000000A
 RAM_M_POWER = 0x20000010
+RAM_MULTI_POWER = 0x20000011
 RAM_MENU_EDIT = 0x20000016
 RAM_MENU_CURSOR = 0x20000017
 RAM_RF_GROUP = 0x20000018
@@ -1546,7 +1547,8 @@ def _rx_preamble(a):
     Both paths still check all three address bytes and age at B4.
     """
     a.push([4, 5, 6])
-    a.ldr_lit(4, RAM_STAMP)
+    a.ldr_lit(4, RAM_NTTL_STATE)
+    a.adds_i(4, RAM_STAMP - RAM_NTTL_STATE)
     a.ldrb_i(3, 4, 20)
     a.movs(5, 0)
     a.strb_i(5, 4, 20)  # unexpected field or cancellation discards the prefix
@@ -1556,8 +1558,10 @@ def _rx_preamble(a):
     a.bcc16("ne", "ordinary")
     a.cmp_i(2, 1)
     a.bcc16("ne", "try_n")
-    a.movs(5, 0xC1)
-    a.strb_i(5, 4, 20)
+    # X1T C repeats its profile between B6 and BE after B3.
+    a.cmp_i(3, 0xB6)
+    a.bcc16("eq", "ordinary")
+    a.strb_i(2, 4, 20)  # C0=1
     a.label("try_n")
     a.cmp_i(2, 2)
     a.bcc16("ne", "ordinary")
@@ -1578,7 +1582,7 @@ def _rx_preamble(a):
     # cancelled, and broadcast B1 still needs addressed BD and a new B4.
     a.cmp_i(2, 2)
     a.bcc16("ne", "nikon")
-    a.cmp_i(3, 0xC1)
+    a.cmp_i(3, 1)
     a.bcc16("eq", "bank")
     a.ldrb_i(3, 4, 8)
     a.cmp_i(3, CANCELLED)
@@ -1591,13 +1595,20 @@ def _rx_preamble(a):
     # Retire the earlier round until this group's BD arrives.
     a.b16("cancel")
     a.label("nikon")
+    # TTL/M supersedes the old train. If an entire C group update is
+    # lost, a later broadcast B1=2 must not revive that stale level.
+    a.ldr_lit(6, RAM_MODE_FLAGS)
+    a.movs(5, 0xFF)
+    a.strb_i(5, 6, RAM_MULTI_POWER - RAM_MODE_FLAGS)
     a.cmp_i(3, 0xC0)
     a.bcc16("ne", "ordinary")
     a.cbz(2, "addressed")
     a.b16("ordinary")
     a.label("level")
+    a.cmp_i(1, 0xB6)
+    a.bcc16("eq", "remember")
     a.cmp_i(1, 0xB9)
-    a.bcc16("ne", "start")
+    a.bcc16("ne", "ordinary")
     a.cmp_i(3, 0xB1)
     a.bcc16("ne", "ordinary")
     a.label("addressed")
@@ -1607,9 +1618,6 @@ def _rx_preamble(a):
     a.label("remember")
     a.strb_i(1, 4, 20)
     a.label("ordinary")
-    a.b16("end")
-
-    a.label("start")
     a.cmp_i(1, 0xB3)
     a.bcc16("ne", "end")
     a.cmp_i(2, 1)
@@ -1618,25 +1626,22 @@ def _rx_preamble(a):
     a.bcc16("ne", "begin")
     a.cmp_i(0, 80)
     a.bcc16("ne", "begin")
-    a.ldr_lit(5, 0x2000066C)
-    a.ldr_i(3, 5)
-    a.ldr_i(5, 4, 24)
-    a.subs_r(3, 3, 5)
+    a.ldr_lit(3, 0x2000066C)
+    a.ldr_i(3, 3)
+    a.ldr_i(6, 4, 24)
+    a.subs_r(3, 3, 6)
     a.cmp_i(3, 250)
     a.bcc16("hi", "begin")
-    a.movs(5, 0)
     a.str_i(5, 4)
     a.ldr_lit(3, 0x20000042)
     a.strb_i(5, 3)
-    a.ldr_i(3, 4, 24)
-    a.str_i(3, 4, 12)
+    a.str_i(6, 4, 12)
     # Little endian snapshot [tag, group, channel, ID].
     a.ldr_i(3, 4, 20)
     a.lsrs_i(3, 3, 8)
     a.str_i(3, 4, 16)
-    a.movs(3, OPEN)
-    a.strb_i(3, 4, 8)
-    a.strb_i(3, 4, 9)
+    a.strb_i(1, 4, 8)  # B3
+    a.strb_i(1, 4, 9)
     a.ldr_lit(5, RAM_NTTL_STATE)
     a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
     a.cbz(3, "standard")
@@ -1665,10 +1670,9 @@ def _rx_round(policy):
     _rx_preamble(a)
     a.label("begin")
     a.str_i(1, 4, 8)  # B3 or directed BD, clearing the old sample at +9
-    a.movs(3, 0)
-    a.ldr_lit(5, 0x20000042)
-    a.strb_i(3, 5)
-    a.str_i(3, 4)     # valid B3 also overrides the retransmission clock
+    a.ldr_lit(3, 0x20000042)
+    a.strb_i(5, 3)   # r5 is still zero on both entry paths
+    a.str_i(5, 4)    # valid B3 also overrides the retransmission clock
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
     a.str_i(3, 4, 12)
@@ -1686,19 +1690,29 @@ def _rx_round(policy):
     a.cmp_i(2, 2)
     a.bcc16("eq", "arm")
     a.label("cancel")
+    a.movs(6, 0)
+    a.label("invalidate")
     a.movs(3, CANCELLED)
     a.strb_i(3, 4, 8)
     a.ldr_lit(5, 0x20000042)
     a.movs(3, 0)
     a.strb_i(3, 5)
-    a.b16("resume")
+    a.cbz(6, "resume")
+    a.pop([4, 5, 6])
+    a.movs(3, 1)
+    a.bx_lr()
 
     a.label("property")
+    a.cmp_i(1, 0xBF)
+    a.bcc16("hi", "resume")
     a.cmp_i(1, 0xBD)
     a.bcc16("lo", "reading")
-    a.bcc("hi", MULTI_TIMING)
-    a.cmp_i(3, 0xC1)
+    # Also reject BE/BF directly after C0=1. Losing the mode *and*
+    # power must not trigger a still-armed TTL shot.
+    a.cmp_i(3, 1)
     a.bcc16("eq", "cancel")
+    a.cmp_i(1, 0xBD)
+    a.bcc("hi", MULTI_TIMING)
     a.cmp_i(3, 0xBD)
     a.bcc16("ne", "resume")
     a.cmp_i(0, 80)
@@ -1725,8 +1739,7 @@ def _rx_round(policy):
 
     a.label("arm")
     a.ldrb_i(3, 4, 8)
-    a.cmp_i(3, 0)
-    a.bcc16("eq", "resume")
+    a.cbz(3, "unframed")
     a.cmp_i(3, CANCELLED)
     a.bcc16("hs", "reject")
     a.ldr_lit(5, 0x2000066C)
@@ -1753,16 +1766,11 @@ def _rx_round(policy):
     a.label("allow")
     a.movs(3, ARMED)
     a.strb_i(3, 4, 8)
+    a.label("unframed")
     a.b16("resume")
     a.label("reject")
-    a.movs(3, CANCELLED)
-    a.strb_i(3, 4, 8)
-    a.ldr_lit(5, 0x20000042)
-    a.movs(3, 0)
-    a.strb_i(3, 5)
-    a.pop([4, 5, 6])
-    a.movs(3, 1)
-    a.bx_lr()
+    a.movs(6, 1)
+    a.b16("invalidate")
     return a.build()
 
 
@@ -1782,7 +1790,7 @@ def _regular_gate():
     # subsequent timer interrupts must never go through this filter.
     a.label("multi")
     a.push([0, 1, 2, 3, 4, 5])
-    a.movs(4, 1)
+    a.movs(4, 2)  # nonzero, distinct from the C0=1 prefix tag
     a.ldr_lit(0, 0x20000042)
     a.ldrb_i(1, 0)
     a.cmp_i(1, 10)
