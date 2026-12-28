@@ -240,7 +240,8 @@ class VirtualRFBus:
             off = not getattr(rx, "powered", True)
             if off or rx.muted or rx.kind == "trigger" or getattr(rx, "standby", False):
                 c_muted += 1
-                reason = "模拟设备已关机" if off else "节点已静音" if rx.muted else "引闪器(TX端不响应闪光帧)"
+                reason = ("模拟设备已关机" if off else "节点已静音" if rx.muted else
+                          "引闪器仅发射，不响应闪光指令" if rx.kind == "trigger" else "模拟设备待机中")
                 deliveries.append({
                     **base_entry,
                     "status": "muted",
@@ -256,7 +257,7 @@ class VirtualRFBus:
                     **base_entry,
                     "status": "blocked_channel",
                     "effect": "none",
-                    "reason": "频道不匹配 (TX CH%02d %.1fMHz ≠ RX CH%02d %.1fMHz)" % (
+                    "reason": "频道不匹配（发射端 CH%02d %.1f MHz，接收端 CH%02d %.1f MHz）" % (
                         ch, base_freq_mhz, rx_ch, protocol.channel_to_freq_mhz(rx_ch)
                     ),
                     "detail": {},
@@ -269,7 +270,7 @@ class VirtualRFBus:
                     **base_entry,
                     "status": "blocked_sync",
                     "effect": "none",
-                    "reason": "CC2500 硬件同步字拦截 (TX 0x%04X ≠ RX 0x%04X)" % (sync_int, rx_sync),
+                    "reason": "CC2500 硬件同步字不匹配（发射端 0x%04X，接收端 0x%04X）" % (sync_int, rx_sync),
                     "detail": {},
                 })
                 continue
@@ -305,7 +306,7 @@ class VirtualRFBus:
                         **base_entry,
                         "status": "blocked_antireplay",
                         "effect": "none",
-                        "reason": "密钥频偏隔离 (TX %+dkHz ≠ RX %+dkHz)" % (freq_offset_khz, rx_off),
+                        "reason": "密钥频偏隔离（发射端 %+d kHz，接收端 %+d kHz）" % (freq_offset_khz, rx_off),
                         "detail": {"tx_offset_khz": freq_offset_khz, "rx_offset_khz": rx_off},
                     })
                     continue

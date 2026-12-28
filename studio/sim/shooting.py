@@ -978,7 +978,7 @@ def dispatch(node, act, p):
             kind=kind,
         )
     if not (remote or local):
-        raise ValueError("无线引闪需要 2.4G TX 模式")
+        raise ValueError("无线引闪需要切换到无线发射模式")
     if node.device_id in catalog.X5 and limits(node) is None:
         raise ValueError("请先选择合体卡口或已同步的 X5")
     if node.single_contact:
