@@ -102,7 +102,18 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     await viewport(width);
     check(width + "px 下选项与帮助不横向溢出",await evalJs("document.documentElement.scrollWidth<=innerWidth"));
   }
+  await viewport(390);
+  check("窄屏高级工具仍有 GitHub 项目入口，无强制提示",await evalJs(`(() => {
+    const link = document.querySelector(".compact-project");
+    return link.offsetWidth > 0 && !document.querySelector(".project-link").offsetWidth &&
+      link.href === "https://github.com/VailElla/LumaFlash" && link.target === "_blank" &&
+      link.relList.contains("noopener") && link.relList.contains("noreferrer") &&
+      !document.querySelector("dialog[open]");
+  })()`));
   await viewport(1440,1050);
+  check("宽屏高级工具使用常驻侧栏链接",await evalJs(`
+    document.querySelector(".project-link").offsetWidth > 0 &&
+    !document.querySelector(".compact-project").offsetWidth`));
   await click("#ttl-switch-hint summary");
   await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D798' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
   if (opts.only || opts.all) {

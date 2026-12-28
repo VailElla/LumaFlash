@@ -442,8 +442,7 @@ function panelKey(card, key, extra = {}) {
 // The AD manuals distinguish a wheel below the screen from a selector
 // next to it. Compact touch flashes share the pilot, not the AD keypad.
 const verticalHeads = new Set(["ad100proii", "ad300proii"]);
-const colorHeads = new Set(["ad200proii_mask", "ad300proii", "ad400proii", "ad600proii"]);
-const combinedHeads = new Set([...colorHeads, "ad100proii", "ad600bmii"]);
+const combinedHeads = new Set(["ad100proii", "ad200proii_mask", "ad300proii", "ad400proii", "ad600proii", "ad600bmii"]);
 
 function powerProfile(id) {
   if (id === "ad100proii") return {shared:true};
@@ -479,11 +478,14 @@ function unlockDial(card) {
 // The firmware surfaces expose only a subset of the panel. Keep settings
 // separate from the framebuffer and commit them through the live simulator.
 function headFields(d, page) {
-  if (page === "light") return [
-    ["modeling_lamp","造型灯",[false,true]],
-    ...(d.actions.includes("led_control") ? [["led_dim","亮度 %",null,10,100]] : []),
-    ...(colorHeads.has(d.device_id) ? [["led_cct","色温 K",null,2800,6000,100]] : [])
-  ];
+  if (page === "light") {
+    const color = d.modelingCctRanges?.direct;
+    return [
+      ["modeling_lamp","造型灯",[false,true]],
+      ...(d.actions.includes("led_control") ? [["led_dim","亮度 %",null,10,100]] : []),
+      ...(color ? [["led_cct","色温 K",null,color.min,color.max,color.step]] : [])
+    ];
+  }
   if (page === "menu") return [
     ["channel","频道",null,1,32],["group","组别",Array.from("ABCDEF0123456789")],
     ["rf_id","无线 ID",null,0,99],["beeper","蜂鸣",[false,true]]

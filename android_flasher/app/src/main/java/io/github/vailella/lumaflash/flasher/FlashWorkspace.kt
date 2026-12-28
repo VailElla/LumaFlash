@@ -49,7 +49,7 @@ internal class FlashWorkspace(
         inset(8, 8)
         maxWidth = context.dp(116)
     }
-    private val projectButton = context.action("☆  在 GitHub 点 Star", StudioColors.soft, StudioColors.ink, events.project)
+    private val projectButton = context.action("☆  GitHub 项目", StudioColors.soft, StudioColors.ink, events.project)
     private val brandButton = context.glyph(Mark.TOOLS, StudioColors.ink, "设置与记录", events.tools)
     val libraryButton = context.action("正在校验内置固件库…", StudioColors.soft, StudioColors.copper) {}.apply {
         studioSize(13)

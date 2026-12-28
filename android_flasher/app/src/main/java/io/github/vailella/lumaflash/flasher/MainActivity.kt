@@ -274,11 +274,11 @@ class MainActivity : AppCompatActivity() {
     private fun tools() {
         if (showingPractice) {
             AlertDialog.Builder(this).setTitle("模拟引闪")
-                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组，灯具上的闪电键只触发本机。长按电源键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
+                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组。灯具闪电键轻点只试闪本机，长按同一个键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
                 .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
             return
         }
-        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号", "☆  GitHub · 给 LumaFlash 点 Star")
+        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号", "☆  GitHub 项目（可选 Star）")
         AlertDialog.Builder(this).setTitle("LumaFlash  ${BuildConfig.VERSION_NAME}")
             .setItems(choices) { _, index ->
                 when (index) {

@@ -123,10 +123,6 @@
 }
 
 /* App updates stay outside the firmware form. A locked write cannot re-enable the updater. */
-.compact-project {display:none}
-.narrow-ui .compact-project {display:flex;gap:6px;align-items:center;justify-content:center;color:var(--muted);
-  padding:10px 12px 20px;font-size:14px;text-decoration:none}
-.compact-project:hover {color:var(--rust)}
 #appVersion {font-size:14px;min-height:36px;padding:8px 13px;white-space:nowrap}
 #appVersion[data-ready] {background:#285145;color:#d7ffeb}
 #appVersion[data-ready]::before {content:"";width:7px;height:7px;border-radius:50%;background:#86e0ba}

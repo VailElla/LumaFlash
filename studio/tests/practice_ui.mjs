@@ -232,11 +232,18 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     return !Rotary.dial(["left","right"],"灯",()=>{}).querySelector("button");
   })()`));
 
-  check("GitHub Star 只链接项目主页并独立打开",await evalJs(`(() => {
+  check("桌面 GitHub 入口只链接项目主页，Star 自愿且不弹窗",await evalJs(`(() => {
     const links = [...document.querySelectorAll(".project-link,.compact-project,#guideHelp a")];
-    return links.length === 3 && links.every(a => a.href === "https://github.com/VailElla/LumaFlash" &&
+    return links.length === 3 && links[0].offsetWidth > 0 && !links[1].offsetWidth &&
+      !document.querySelector("dialog[open]") && links.every(a => a.href === "https://github.com/VailElla/LumaFlash" &&
       a.target === "_blank" && a.relList.contains("noopener") && a.relList.contains("noreferrer"));
   })()`));
+  await viewport(390,844);
+  check("窄屏保留 GitHub 页尾入口",await evalJs(`
+    document.querySelector(".compact-project").offsetWidth > 0 &&
+    !document.querySelector(".project-link").offsetWidth &&
+    !document.querySelector("dialog[open]")`));
+  await viewport(1134,700);
 
   const panel = "#heads .head-unit:first-child ";
   const lamp = "cards.get(rig.lamps[0]).data";
@@ -525,9 +532,18 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
     }
     check(id + " 面板使用对应的布局及共键",await evalJs(`(() => {
       const unit=document.querySelector("${panel}.live-display");
-      return !!unit.querySelector(".shared-test") && !unit.querySelector("[data-key=test_flash]") &&
-        unit.classList.contains("vertical-head")===${["ad100proii","ad300proii"].includes(id)} &&
-        !!unit.querySelector(".head-keys")===${id.startsWith("ad")};
+      const board = unit.querySelector(".head-keys");
+      const power = unit.querySelector(".shared-test");
+      const display = unit.querySelector(".glass,.empty-display");
+      if (!power || !display || unit.querySelector("[data-key=test_flash]") ||
+          !!board !== ${id.startsWith("ad")}) return false;
+      if (!board) return !unit.classList.contains("vertical-head");
+      const buttons = board.getBoundingClientRect();
+      const screen = display.getBoundingClientRect();
+      if (${["ad100proii","ad300proii"].includes(id)})
+        return unit.classList.contains("vertical-head") && buttons.right <= screen.left + 1 &&
+          power.getBoundingClientRect().left >= screen.right - 1;
+      return !unit.classList.contains("vertical-head") && buttons.left >= screen.right - 1;
     })()`));
   }
   await click("#resetScene");
