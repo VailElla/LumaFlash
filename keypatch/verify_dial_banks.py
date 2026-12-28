@@ -32,7 +32,7 @@ class Banks(unittest.TestCase):
         return addr
 
     def task(self, b, row, n=1):
-        b.turn(b.heights - 3 + row, n)
+        b.turn(b.heights - 4 + row, n)  # BANK / SAVE / LOAD precede the TX-only LINK row.
         self.assertFalse(b.idle())
         self.assertFalse(b.events or b.pulses)
         state = avr_dial.base(b.state)

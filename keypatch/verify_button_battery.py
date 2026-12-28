@@ -280,8 +280,8 @@ class Battery(unittest.TestCase):
                     for layout in ((1,) if did == "x1ts" else (0, 1)):
                         if did != "x1ts":
                             m[phase - 1] = layout
-                        # Include HEAD, optional LED, banks, SCAN, BEST and the monitor.
-                        for item in range(b.first + 3 + (12 if led else 4) + 6):
+                        # Include HEAD, optional LED, banks, SCAN, BEST, the monitor and Ln.
+                        for item in range(b.first + 3 + (12 if led else 4) + 7):
                             m[b.e["cfn_sel_ram"]] = item
                             for warning, blink in ((0, 1), (1, 1), (1, 0)):
                                 m[fb:fb + 20] = bytes(20)
@@ -304,15 +304,15 @@ class Battery(unittest.TestCase):
                 with self.subTest(device=did, mask=mask):
                     b = Controller(did, mask)
                     b.set(b.e.cfn_cur_item_va - 2, 1)
-                    last = b.first + 3 + (12 if mask & 64 else 4) + 5
-                    for item in range(last + 1):
+                    monitor = b.first + 3 + (12 if mask & 64 else 4) + 5
+                    for item in range(monitor + 2):
                         for edit, blink in product((0, 1), repeat=2):
                             b.set(R + flag, 0)
                             expected = bytearray(b.render(item, edit, blink))
                             self.assertFalse(expected[4] & 2, (item, edit, blink))
                             if blink:
                                 expected[4] |= 2
-                            if item == last and not edit:
+                            if item == monitor and not edit:
                                 self.assertEqual(expected[11:13], b"@@")
                                 # LO uses the L of the Lo settings row and
                                 # a full-height O matching the zero digit.
@@ -333,7 +333,9 @@ class Battery(unittest.TestCase):
                 b.set(R + flag + 1, 0x7B)
                 b.call(b.dial_down)
                 self.assertEqual(b.byte(b.index), b.last)
-                self.assertEqual(b.render(b.last)[14:16], b"\xce\x4e")  # bt
+                b.call(b.dial_down)  # Ln precedes the wrap, bt is one more detent.
+                self.assertEqual(b.byte(b.index), b.last - 1)
+                self.assertEqual(b.render(b.last - 1)[14:16], b"\xce\x4e")  # bt
                 b.call(b.key, 1)
                 self.assertEqual(b.byte(b.index-1), 1)
                 initial = b.memory()
@@ -379,7 +381,9 @@ class Battery(unittest.TestCase):
                 b = Rotary(did, led, ar=ar, usb=usb)
                 b.r = b.u.sram = memory = Converter(b.u.sram)
                 b.run(b.down)
-                self.assertEqual(b.r[b.index], b.begin+b.preset+5)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+6)  # Ln
+                b.run(b.down)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+5)  # bt
                 b.set_key()
                 self.assertEqual(b.r[b.editing], 1)
                 for layout in ((0, 1) if did in old_glass else (1,)):
