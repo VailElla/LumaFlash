@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import gc
 import io
 import json
 from pathlib import Path
@@ -21,6 +22,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+from flasher.file_lock import slot_lock
 from scripts import package_firmware_library as package
 
 
@@ -83,6 +85,11 @@ class LibraryUpdates(unittest.TestCase):
         # Windows will not unlink a live reader lease. Release our client's snapshots
         # before TemporaryDirectory tries to remove the fixture cache.
         self.client = None
+        # HTTPError tracebacks can retain the rejected candidate in a reference cycle.
+        gc.collect()
+        for lease in self.cache.glob(".use-*"):
+            with slot_lock(self.cache, lease.name.removeprefix(".use-"), shared=False):
+                pass
 
     def sign(self, body, domain=updates.DOMAIN):
         data = json.dumps(body).encode()
@@ -245,7 +252,7 @@ class LibraryUpdates(unittest.TestCase):
 
         self.stage()
         with server.make_server("127.0.0.1", 0, builds_dir=str(self.root)) as httpd, \
-                patch.object(fw_official_feed, "library", return_value=self.client):
+                patch.object(fw_official_feed, "library", new=lambda: self.client):
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
             origin = f"http://127.0.0.1:{httpd.server_port}"
