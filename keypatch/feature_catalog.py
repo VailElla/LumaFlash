@@ -6,6 +6,8 @@ are three different things. Unknown targets get no inferred capabilities.
 """
 from __future__ import annotations
 
+import re
+
 
 def _ids(names: str) -> frozenset[str]:
     return frozenset(names.split())
@@ -170,7 +172,7 @@ OPTIONS = {
     "usb_trigger": ("connection", "USB 引闪", "USB trigger", "USB"),
 }
 
-TX_LABEL, RX_LABEL = "TTL 发射", "TTL 接收"
+TX_LABEL, RX_LABEL, PROTOCOL_LABEL = "TTL 发射", "TTL 接收", "TTL 协议"
 MIXED = ("混用未修改固件的灯时，用普通无线模式（KEY OFF，关闭抗重放），选「原版协议」。"
          "所有接收灯都支持线性指令时，可手动选择「增强协议」。")
 RECEIVE = "「增强」接收标准和线性指令。「标准」只接收标准指令。此设置不改变发射协议。"
@@ -484,9 +486,14 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
     def display(value):
         if not isinstance(value, str):
             return value
-        return (value.replace("TTL协议 / TTL Protocol", "TTL 发射 / TTL TX")
-                     .replace("TTL协议 / TTL Proto", "TTL 发射 / TTL TX")
-                     .replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收"))
+        # These historical bilingual titles described the transmit menu.
+        value = re.sub(r"TTL\s*协议\s*/\s*TTL\s+Proto(?:col)?\b", TX_LABEL, value)
+        value = re.sub(r"TTL\s*(?:协议|Proto(?:col)?\b)", PROTOCOL_LABEL, value)
+        for legacy, localized in ((r"TTL\s*(?:发送|发射|TX\b)", TX_LABEL),
+                                  (r"TTL\s*(?:接收|RX\b)", RX_LABEL)):
+            value = re.sub(legacy, localized, value)
+            value = re.sub(rf"{localized}\s*/\s*{localized}", localized, value)
+        return value.replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收")
 
     for opt in opts:
         key = opt["id"]

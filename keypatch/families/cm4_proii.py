@@ -49,7 +49,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_host, mode_studio, proii_fonts, proii_rx, shoot_touch  # noqa: E402
+from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_host, mode_studio, proii_fonts, proii_rx, shoot_touch, ttl_labels  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -2581,14 +2581,23 @@ def _plan_proii_ext(
                     a.str_i(7, 4, 4)
                     a.str_i(0, 4, 8)
                     a.mov_r(0, 7)
+                    a.ldr_lit(1, spec.settings_addr)
+                    a.ldrb_i(1, 1, 12)
+                    a.cmp_i(1, 0)
+                    a.bcc16("ne", "mk_rx_en")
+                    a.adr(1, "mk_rx_cn")
+                    a.b16("mk_rx_title")
+                    a.label("mk_rx_en")
                     a.adr(1, "mk_rx_t")
+                    a.label("mk_rx_title")
                     a.bl(ext.lv_label_set_text_va)
             a.add_sp(16)
             a.pop([0, 1, 2, 3, 4, 5, 6, 7], pc=True)
             a.cstr("mk_init_t", "KEY")
             a.cstr("mk_init_v", "Off")
             if has_rx:
-                a.cstr("mk_rx_t", "TTL RX")
+                a.cstr("mk_rx_t", ttl_labels.RX_EN)
+                a.cstr("mk_rx_cn", ttl_labels.RX_CN)
 
         def u_menu_set_d0(a: _ThumbAsm, _s: dict[str, int]) -> None:
             # 1) SET 按键一键切换第 16 行 (cursor==15): 0 -> 1 -> (2 if ar) -> 0，同时清除 ATK 告警
@@ -2929,20 +2938,17 @@ def _plan_proii_ext(
         units.append(("rf_rx_pwr", u_rf_rx_pwr))
 
     if has_rx or (ar and ext.rf2_setch_va):
-        def u_menu_font(a: _ThumbAsm, symbols: dict[str, int]) -> None:
-            a.align(4)
-            a.label("menu_fb_font")
-            glyphs = tuple(proii_fonts.menu_glyphs("增强")) if has_rx else ()
-            if ar:
-                glyphs += ((ord("抗"), 352, 18, 17, 2, -1, AR_KANG_BMP),
-                           (ord("放"), 352, 19, 20, 1, -2, AR_FANG_BMP))
-            a.raw(build_menu_font(
-                symbols.get("menu_fb_font", 0), ext.lv_get_glyph_dsc_fmt_va,
-                ext.lv_get_bitmap_fmt_va, 25, 6, 1, glyphs,
-                wide_lines=True,
-            ))
-
-        units.append(("menu_fb_font", u_menu_font))
+        start, end = proii_fonts.label_region(spec.device_id)
+        chars = ("接收增强" if has_rx else "") + ("抗放" if ar else "")
+        font = proii_fonts.menu_font(start, ext.lv_get_glyph_dsc_fmt_va, ext.lv_get_bitmap_fmt_va,
+                                    chars, wide=True)
+        if start + len(font) > end:
+            raise ValueError("菜单字形超出预留区")
+        patches.extend((
+            (_off(start), orig_at(start, len(font)), font, "中文菜单补充字形"),
+            (_off(ext.font_cn_va + 0x18), bytes(4), struct.pack("<I", start),
+             "FONT_CN.fallback 挂载中文菜单字形"),
+        ))
 
     # --- E) 抗重放 3 层防御核心（88 B SPECK + CC2500 + 12 B RX 验签） ---
     if ar and ext.rf2_setch_va:
@@ -4105,13 +4111,6 @@ def _plan_proii_ext(
         patches.append((
             _off(strb1_va), strb1_orig, strb1_new,
             "RF1 缓存写回改用 strb r2, [r4, #0x%02X]" % ext.rf1_cache_off,
-        ))
-
-    if "menu_fb_font" in syms:
-        patches.append((
-            _off(ext.font_cn_va + 0x18), bytes(4),
-            struct.pack("<I", syms["menu_fb_font"]),
-            "FONT_CN.fallback 挂载中文菜单字形",
         ))
 
     # 3D) 抗重放 3 层防御挂钩
@@ -8136,7 +8135,7 @@ def _verify_proii_ext(
 
         cn_chars = "KEY模式开关" + ("抗重放" if ar else "")
         if not ext.mtask_is_bm:
-            cn_chars += "TTLRX增强标准AutoStd"
+            cn_chars += ttl_labels.RX_CN + "增强标准AutoStd"
         cn_bad = []
         for ch in cn_chars:
             gok, adv, _bw, _bpp = _query_glyph(ext.font_cn_va, ch)
