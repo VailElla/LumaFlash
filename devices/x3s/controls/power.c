@@ -2,7 +2,9 @@
 #include "controls.h"
 #include "detail.h"
 #include "../../shared/x3_updates.h"
-#define UPDATES ((volatile uint32_t *)0x2005fc78u)
+#define RELEASE_START 0x2005fc60u
+#define UPDATES_START 0x2005fc78u
+#define UPDATES ((volatile uint32_t *)UPDATES_START)
 
 static int ticks(unsigned value) {
     if (!*BOARD->step) return value;
@@ -111,6 +113,13 @@ void x3p_restore(void) {
 
 void x3p_reset(void) {
     clear_detail();
+    /* The ordinary camera preparation slot ends before the independent
+     * foreground group-update mask. Retire any in-flight shot on restore. */
+    unsigned irq;
+    __asm__ volatile ("mrs %0,primask\n cpsid i" : "=r"(irq) :: "memory");
+    for (u32 addr = RELEASE_START; addr < UPDATES_START; addr += sizeof(u32))
+        *(volatile u32 *)addr = 0;
+    __asm__ volatile ("msr primask, %0" :: "r"(irq) : "memory");
     for (unsigned i=0;i<8;i++) ((volatile u32 *)0x2005ff00u)[i]=0;
     *(volatile u32 *)0x2005fda0u = 0;  /* no stale group measurements */
     choose(LOW, 0);
