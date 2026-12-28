@@ -4,6 +4,79 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PracticeTest {
+    @Test fun modeRequestsIgnoreGroupsButKeepExactWirelessAddresses() {
+        for (channel in listOf(1, 32)) for (id in listOf(0, 1, 99)) {
+            for (target in PracticeMode.entries) {
+                val rig = PracticeRig()
+                assertFalse(rig.modeLink)
+                rig.channel(true, channel)
+                rig.id(id)
+                repeat(3) { rig.add() }
+                for ((i, initial) in PracticeMode.entries.withIndex()) {
+                    rig.configure(i, channel, 'A' + i, id, initial)
+                }
+                rig.configure(3, channel, 'A', (id + 1) % 100, PracticeMode.KEY)
+                val before = rig.lamps.toList()
+                rig.select(target)
+                assertEquals(before, rig.lamps)
+                rig.link(true)
+                for (i in 0..2) assertEquals(before[i].copy(mode = target), rig.lamps[i])
+                assertEquals(before[3], rig.lamps[3])
+                assertEquals(0, rig.flashes)
+                assertEquals(0, rig.attempts)
+                assertTrue(rig.fire().contains("1 / 4"))
+                assertEquals(PracticeRig.Response.ID, rig.lamps[3].response)
+            }
+        }
+    }
+
+    @Test fun wakingOrMovingToAFrequencyDoesNotReissueAMissedRequest() {
+        val rig = PracticeRig()
+        rig.add()
+        rig.configure(1, 18, 'E', 5)
+        rig.switchLamp(0)
+        rig.link(true)
+        rig.select(PracticeMode.AR)
+        rig.switchMaster()
+        rig.switchLamp(0)
+        rig.switchMaster()
+        assertTrue(rig.modeLink)
+        assertEquals(PracticeMode.AR, rig.state.radioMode)
+        assertTrue(rig.lamps.all { it.mode == PracticeMode.OFF })
+        rig.fire()
+        assertEquals(PracticeRig.Response.MODE, rig.lamps[0].response)
+        rig.channel(true, 18)
+        rig.id(5)
+        rig.link(true)
+        assertTrue(rig.lamps.all { it.mode == PracticeMode.OFF })
+        rig.select(PracticeMode.AR)
+        assertEquals(PracticeMode.AR, rig.lamps[1].mode)
+        assertEquals(PracticeMode.OFF, rig.lamps[0].mode)
+        rig.link(false)
+        rig.select(PracticeMode.KEY)
+        assertEquals(PracticeMode.AR, rig.lamps[1].mode)
+        rig.link(true)
+        assertEquals(PracticeMode.KEY, rig.lamps[1].mode)
+        assertEquals(1, rig.attempts)
+        assertEquals(0, rig.flashes)
+    }
+
+    @Test fun alignOnlySetsChannelAndGroup() {
+        val rig = PracticeRig()
+        rig.link(true)
+        rig.configure(0, 7, 'E', 23, PracticeMode.KEY)
+        val before = rig.lamps.single()
+        rig.align()
+        assertEquals(before.copy(channel = 1, group = 'A'), rig.lamps.single())
+        rig.select(PracticeMode.AR)
+        assertEquals(0, rig.matches)
+        assertThrows(IllegalArgumentException::class.java) { rig.id(100) }
+        assertThrows(IllegalArgumentException::class.java) { rig.configure(0, 1, 'A', -1) }
+        assertSame(before, before.receive(PracticeRig.Request(7, 23, PracticeMode.OFF, PracticeMode.AR)))
+        assertSame(before, before.receive(PracticeRig.Request(8, 23, PracticeMode.KEY, PracticeMode.AR)))
+        assertSame(before, before.receive(PracticeRig.Request(7, 23, PracticeMode.KEY, PracticeMode.KEY)))
+    }
+
     @Test fun searchDistinguishesMountsEvenWhenTheFilenameContainsEverySearchWord() {
         val rows = "CSNFO".map { mount ->
             ReleaseTarget("demo", "x3pro${mount.lowercaseChar()}", "X3 Pro-$mount", "V1.11", "G3", "$mount", true)
