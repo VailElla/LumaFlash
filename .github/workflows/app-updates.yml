@@ -2,28 +2,18 @@ name: Application updates
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/app-updates.yml'
-      - 'flasher/app_*.py'
-      - 'flasher/desktop_launcher.py'
-      - 'scripts/build_flasher_exe.py'
-      - 'scripts/package_app_updates.py'
-      - 'scripts/SignAppUpdate.java'
-      - 'tests/check_packaged_updates.py'
-      - 'tests/check_android_updates.py'
-      - 'tests/test_app_updates.py'
-      - 'studio/static/app_updates.js'
-      - 'studio/static/home.html'
-      - 'studio/server.py'
-      - 'android_flasher/**'
-      - 'requirements.txt'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/scope.yml
+
   packaged:
+    needs: scope
+    if: needs.scope.outputs.apps != 'false'
     env:
       PYTHONUTF8: '1'
     strategy:
@@ -51,6 +41,8 @@ jobs:
         run: python tests/check_packaged_updates.py
 
   android:
+    needs: scope
+    if: needs.scope.outputs.apps != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -95,7 +87,7 @@ jobs:
             tail -40 "$RUNNER_TEMP/emulator.log" | sed '/adb.pubkey/d; /public key/d'
             exit 1
           fi
-          for try in {1..90}; do
+          for _ in {1..90}; do
             kill -0 "$emulator_pid"
             if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
               python3 tests/check_android_updates.py install "$RUNNER_TEMP/update-test"
