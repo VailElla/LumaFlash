@@ -97,14 +97,29 @@ class StudioII(PowerDisplay):
 
 
 class AD200II(PowerDisplay):
+    @property
+    def has_native_top_step(self):
+        return not self.stock and self.node.head_limit[1] >= protocol.radio.PANEL_OD
+
+    def write_level(self):
+        # On this board only, the extra top step uses the normal full-power
+        # index plus a separate flag. 254 is the practice-state encoding.
+        value = self.level()
+        if self.has_native_top_step:
+            self.write(self.mod.OD11_FLAG_ADDR, int(value == protocol.radio.OVERDRIVE))
+            if value == protocol.radio.OVERDRIVE:
+                value = 0
+        self.write(self.mod.RAM_M_POWER, value)
+
     def __init__(self, node, payload):
         super().__init__(node, payload)
         self.call(0xC188, end=0xC248)
         for pc in (0x2DDA8, 0x3373C, 0x3377C):
             self.call(pc)
         self.display(self.call(0x28F80))
-        for offset, value in ((4, 1), (16, self.level()), (0x93, 1), (0x95, 6)):
+        for offset, value in ((4, 1), (0x93, 1), (0x95, 6)):
             self.write(R + offset, value)
+        self.write_level()
         self.write(self.mod.RAM_RF_GROUP, protocol.encode_group_byte(node.group))
         self.write(self.mod.RAM_RF_CH, node.channel - 1)
         self.write(self.mod.RAM_RF_ID, node.rf_id)
@@ -127,10 +142,13 @@ class AD200II(PowerDisplay):
             self.uc.reg_write(R0 + 4, m.RAM_MODE_FLAGS)
             self.call(0xDC20, 0, self.read(F + 0xD99A))
         self.call(0x148AC)
-        self.publish_level(self.read(m.RAM_M_POWER))
+        value = self.read(m.RAM_M_POWER)
+        if self.has_native_top_step and value == 0 and self.read(m.OD11_FLAG_ADDR):
+            value = protocol.radio.OVERDRIVE
+        self.publish_level(value)
 
     def advance(self):
-        self.write(self.mod.RAM_M_POWER, self.level())
+        self.write_level()
         self.write(self.mod.RAM_RF_GROUP, protocol.encode_group_byte(self.node.group))
         self.write(self.mod.RAM_RF_CH, self.node.channel - 1)
         self.write(self.mod.RAM_RF_ID, self.node.rf_id)

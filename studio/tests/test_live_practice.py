@@ -283,6 +283,47 @@ class Boundary(unittest.TestCase):
                         key = "head_preview" if entry == "head" else "preview"
                         self.assertEqual(preview["result"][key]["value"], valid)
 
+    def test_ad200proii_live_dial_preserves_both_full_power_steps(self):
+        from sim.manager import StudioSimManager
+
+        name = "ad200proii_mask"
+        mod = load(name)
+        if not Path(common.resolve_repo_path(mod.DEVICE["image"])).is_file():
+            self.skipTest("Pinned AD200 Pro II V1.05 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+
+        def panel(key):
+            result = sim.node_action("lamp", "panel_input", {"key": key})
+            self.assertEqual(result["frames"], [])
+            return result["node"]["power"]
+
+        for mode in ("original", "patched"):
+            with self.subTest(firmware=mode):
+                enhanced = mode == "patched"
+                row = sim.add_node(dict(device_id=name, node_id="lamp", firmware_mode=mode,
+                                        mode="M", power="1/1", key_enabled=False))["node"]
+                self.assertLess(row["tier"], 3)
+                node = sim._get_node("lamp")
+                try:
+                    display = node.native_display()
+                    before = display.frame
+                    self.assertEqual(panel("right"), "1.1/1" if enhanced else "1/1")
+                    node.native_display(refresh=True)
+                    self.assertEqual(display.read(mod.RAM_M_POWER), 0)
+                    self.assertEqual(display.read(mod.OD11_FLAG_ADDR), int(enhanced))
+                    if enhanced:
+                        self.assertNotEqual(display.frame, before)
+                        self.assertEqual(panel("right"), "1.1/1")
+                        self.assertEqual(panel("left"), "1/1")
+                        sim.update_node_config("lamp", {"power": "1.1/1"})
+                        node.native_display(refresh=True)
+                        self.assertEqual((display.read(mod.RAM_M_POWER), display.read(mod.OD11_FLAG_ADDR)), (0, 1))
+                        self.assertEqual(panel("left"), "1/1")
+                    self.assertEqual(panel("left"), "1/2+0.9")
+                finally:
+                    sim.remove_node("lamp")
+
     def test_enhanced_starting_power_choices_follow_the_receiver(self):
         files = Selections()
         self.addCleanup(files.close)
