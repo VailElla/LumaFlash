@@ -567,6 +567,7 @@ class MultiWindow:
     preset: tuple | None = None
     c_profile: tuple | None = None
     repeated: bool = False
+    group_setup: bool = False
 
     def clear(self, *, retain=None):
         if self.preset and self.preset[0] != retain:
@@ -574,6 +575,7 @@ class MultiWindow:
         self.owner = self.power = self.times = self.hz = None
         self.c_profile = None
         self.selected = self.armed = self.framed = self.directed = self.repeated = False
+        self.group_setup = False
         self.started = 0
 
     def _expire(self, now):
@@ -616,6 +618,7 @@ class MultiWindow:
                     or (self.armed and (not self.directed or self.selected))):
                 self.clear()
                 self.owner, self.started = owner, now
+                self.group_setup = legacy and not broadcast
             elif repeat:
                 self.repeated = True
             self.selected = True
@@ -629,9 +632,15 @@ class MultiWindow:
                 elif value != 8 or self.armed or self.framed:
                     # B4 08 is used during the early bank refresh on N.
                     self.clear()
-            elif key == 0xBD and (not broadcast or self.power is None):
-                # X1T sends a common level followed by addressed OFFs.
-                self.power = value
+            elif key == 0xBD:
+                # G1 C first sends individual previews. In common-power
+                # mode a second B1, BE/BF and broadcast BD replace them.
+                # X1T's later addressed OFFs still take priority.
+                common = (self.group_setup and self.repeated
+                          and self.times is not None and self.hz is not None)
+                if not broadcast or self.power is None or common:
+                    self.power = value
+                self.group_setup = self.group_setup and not self.repeated
             elif key == 0xBE:
                 self.times = min(90, max(1, value)) if ad200 else value
             elif key == 0xBF:

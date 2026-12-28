@@ -140,8 +140,8 @@ NTTL_DUP_CAVE_END = 0x08028790
 NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
 # STAMP +8 phase, +9 directed sample, +10 repeat, +12 tick, +16 group/CH/ID.
-# Use the opening property as phase. Values at or above CANCELLED
-# cannot arm: BC is cancelled, BD/BE still lack fresh timing fields.
+# Values at or above CANCELLED cannot arm: BC is cancelled, BD/BE
+# still lack fresh timing fields.
 OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
 # The N prefix snapshot has the same layout as the main one, 8 bytes
 # later: +20 tick, +24 group/CH/ID. The last byte is the prefix tag.
@@ -1523,7 +1523,7 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
 def _legacy_timing(resume):
     """Use the remaining 20 bytes of the verified duplicate switch.
 
-    Only an unframed BD starts this sequence. These C lamps always
+    Only an unframed C selection starts this sequence. These lamps always
     supply BE then BF. Never inherit a count or rate from another shot.
     """
     a = _ThumbAsm(MULTI_TIMING, RF2_MOD_SWITCH_END)
@@ -1544,7 +1544,7 @@ def _rx_preamble(a):
     """Recognise the two legacy prefixes after group filtering.
 
     X1T N sends C0=2, directed B1 TTL and B9 (optionally E5) before B3.
-    Older C lamps send C0=1, B1 Multi and directed BD without B3.
+    Older C lamps send C0=1, B1 Multi and BD without B3.
     Both paths still check all three address bytes and age at B4.
     """
     a.push([4, 5, 6])
@@ -1576,7 +1576,7 @@ def _rx_preamble(a):
     # V100 C/N legitimately send B4 *before* B1 and BD. Only
     # C0=1 / B1=2 may replace a still-live round. A rejected fast
     # FIFO byte can consume C0: in that case the old round is already
-    # cancelled, and B1 still needs addressed BD and a new B4.
+    # cancelled, and B1 still needs its own BD and a new B4.
     a.cmp_i(2, 2)
     a.bcc16("ne", "nikon")
     a.cmp_i(3, 1)
@@ -1593,12 +1593,14 @@ def _rx_preamble(a):
     a.bcc16("eq", "resume")
     a.b16("cancel")
     a.label("bank")
-    # The same already-filtered selector is directed on G1 C and
-    # broadcast on compact and dot-matrix C bodies.
-    a.movs(5, 0xBD)
-    a.strb_i(5, 4, PREFIX_TAG)
-    # Retire the earlier round until this group's BD arrives.
-    a.b16("cancel")
+    # G1 C can broadcast a common BD *after* BE/BF. Other C bodies
+    # send a directed BD first. Start with the native OFF sentinel
+    # and let the filtered power handler supply this bank's level.
+    a.ldr_lit(6, RAM_MODE_FLAGS)
+    a.movs(3, 0xFF)
+    a.strb_i(3, 6, RAM_MULTI_POWER - RAM_MODE_FLAGS)
+    a.movs(3, 0xBD)
+    a.b16("begin")
     a.label("nikon")
     # TTL/M supersedes the old train. If an entire C group update is
     # lost, a later broadcast B1=2 must not revive that stale level.
@@ -1628,15 +1630,15 @@ def _rx_preamble(a):
     a.cmp_i(2, 1)
     a.bcc16("hi", "cancel")
     a.cmp_i(3, 0xB9)
-    a.bcc16("ne", "begin")
+    a.bcc16("ne", "regular")
     a.cmp_i(0, 80)
-    a.bcc16("ne", "begin")
+    a.bcc16("ne", "regular")
     a.ldr_lit(3, 0x2000066C)
     a.ldr_i(3, 3)
     a.ldr_i(6, 4, 20)
     a.subs_r(3, 3, 6)
     a.cmp_i(3, 250)
-    a.bcc16("hi", "begin")
+    a.bcc16("hi", "regular")
     a.str_i(5, 4)
     a.ldr_lit(3, 0x20000042)
     a.strb_i(5, 3)
@@ -1672,8 +1674,10 @@ def _rx_round(policy):
     # literal pool in the fixed gap before the menu records.
     a = _ThumbAsm(*proii_fonts.MENU_FREE)
     _rx_preamble(a)
+    a.label("regular")
+    a.movs(3, OPEN)
     a.label("begin")
-    a.str_i(1, 4, 8)  # B3 or directed BD, clearing the old sample at +9
+    a.str_i(3, 4, 8)  # B3 or pending timing, clearing sample and repeat
     a.ldr_lit(3, 0x20000042)
     a.strb_i(5, 3)   # r5 is still zero on both entry paths
     a.str_i(5, 4)    # valid B3 also overrides the retransmission clock
@@ -1719,10 +1723,7 @@ def _rx_round(policy):
     a.bcc16("eq", "cancel")
     a.cmp_i(1, 0xBD)
     a.bcc("hi", MULTI_TIMING)
-    a.cmp_i(3, 0xBD)
-    a.bcc16("ne", "resume")
-    a.cmp_i(0, 80)
-    a.bcc16("ne", "begin")
+    a.b16("resume")
     a.label("reading")
     a.cmp_i(1, 0xB9)
     a.bcc16("ne", "mode")

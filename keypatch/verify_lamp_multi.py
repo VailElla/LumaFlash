@@ -5,11 +5,11 @@ from itertools import product
 
 import verify_segment_sync as seg
 import verify_speedlite_sync as speed
+from verify_g1_multi import G1_C
 from verify_multi import Pair, Train, check_pair, h
 from verify_panel_ui import _image
 
 MODELS = tuple(seg.INPUT) + tuple(speed.MODELS)
-G1_C = ("ad360iic", "tt685c", "v860iic")
 LEGACY_C = ("tt350c", "v350c", "v1c", "v1proc", "v860iiic", *G1_C)
 
 
