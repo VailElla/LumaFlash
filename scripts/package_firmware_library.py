@@ -86,7 +86,8 @@ def verify_published_tree(archive, doc, published_ids):
         raise ValueError("Firmware package differs from the published tag or contains extra members")
     # Still check every historical board, image, pairing plan and metadata file
     # against the current registry without extracting archive-controlled names.
-    verify_catalog(doc, zipfile.Path(archive), files, published_ids=published_ids)
+    readme = git("show", f"refs/tags/fw-{version}:README.md")
+    verify_catalog(doc, zipfile.Path(archive), files, published=(published_ids, readme))
 
 
 def prepare(path, *, print_pin=False):

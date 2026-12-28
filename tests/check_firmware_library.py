@@ -49,7 +49,10 @@ def reject_modified_release(current, folder):
 
 def run(base, folder):
     folder.mkdir(parents=True)
-    previous, pin = package.reviewed(base)
+    # A later change to the download instructions must not reject an older,
+    # tag-verified package or silently replace its README.
+    with patch("full_release.readme", side_effect=AssertionError("Used the current README template")):
+        previous, pin = package.reviewed(base)
     current = lib.Embedded()
     current.verify_all(personalize=True)
     (folder / "base.json").write_text(json.dumps(pin), encoding="utf8")
