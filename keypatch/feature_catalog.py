@@ -211,7 +211,7 @@ PREFERENCE_ADAPTERS = (
     (XPRO | X2T, "trigger", "C.Fn / TTL TX"),
     (XPRO_II, "trigger", XPRO2_TTL_PATH),
     (X1T, "x1t", "C.Fn / TTL TX"),
-    (IT30, "gr", "Gr 设置"),
+    (IT30, "gr", "设置"),
     (V100, "v100", "设置 / TTL 发射、接收"),
     (V480, "compact", f"设置 / {TX_LABEL}、{RX_LABEL}"),
     (IT32, "dual_column", "双列协议页"),
@@ -435,11 +435,10 @@ def ttl_controls(did: str) -> dict[str, tuple[str, ...]]:
     """Panel dependencies differ from codec dependencies on touch models."""
     controls = {}
     if did in TX:
-        page = ("touch_ui",) if did in X3_PRO else ("tx_gr_scroll",) if did in IT30 else ()
+        page = ("touch_ui",) if did in X3_PRO else ()
         controls["tx"] = page + _codec_dependencies(did, "tx")
     if did in RX - RELAY:
-        page = ("tx_gr_scroll",) if did in IT30 else ()
-        controls["rx"] = page + _codec_dependencies(did, "rx")
+        controls["rx"] = _codec_dependencies(did, "rx")
     return controls
 
 
@@ -454,7 +453,7 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
         elif did in IT32:
             tx = "在内置双列协议页分别设置收发偏好。"
         elif did in IT30:
-            tx = "生成时同时开启「TTL 发射」和「主控 Gr 滑动选组」后，可在设置中切换。"
+            tx = "编入「TTL 发射」后可在 MENU 设置切换，无需开启 Gr 滑动选组。"
         elif did in COMPACT:
             tx = "生成时开启「TTL 收发」后，在 C.Fn → tL 选 St（原版协议）或 L1（增强协议）；rL 单独设置接收。"
         elif did in XPRO_II:
@@ -471,7 +470,7 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
         tx += "首次与复位为「原版协议」。" + MIXED
     if "rx" in controls:
         if did in IT30:
-            rx = "开启「主控 Gr 滑动选组」后可设置。"
+            rx = "可在 MENU 设置中单独切换，无需开启 Gr 滑动选组。"
         elif did == "it32_wz":
             rx = "开启「TTL 收发」后可在 TTL / POWER 页独立设置接收。"
         elif did in COMPACT:
