@@ -64,6 +64,7 @@ if (changePack.isFile) {
 // Changing the optional local archive must invalidate the JVM test result.
 tasks.withType<Test>().configureEach {
     inputs.files("src/main/AndroidManifest.xml", "src/main/res/values/strings.xml", "src/main/res/xml/usb_device_filter.xml")
+    inputs.file("src/main/res/xml/app_update_paths.xml")
     providers.environmentVariable("LUMAFLASH_TEST_ARCHIVE").orNull?.let { archive ->
         inputs.file(archive).withPathSensitivity(PathSensitivity.NONE)
     }

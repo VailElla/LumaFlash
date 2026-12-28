@@ -1,0 +1,130 @@
+"""Exercise the real release signer, native slot and frozen app without USB or a UI."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, pkcs12
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from flasher import app_release, app_updates
+from scripts import package_app_updates
+from scripts.build_flasher_exe import DESKTOP_VERSION
+
+
+def fixture_key(folder):
+    store = folder / "test.p12"
+    password = secrets.token_hex(24)
+    subprocess.run(["keytool", "-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-alias", "test",
+                    "-validity", "1", "-dname", "CN=OfflineUpdateTest", "-storetype", "PKCS12",
+                    "-keystore", str(store), "-storepass:env", "LUMAFLASH_STORE_PASSWORD"],
+                   check=True, env=dict(os.environ, LUMAFLASH_STORE_PASSWORD=password))
+    _, cert, _ = pkcs12.load_key_and_certificates(store.read_bytes(), password.encode())
+    spki = cert.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+    return store, password, hashlib.sha256(spki).hexdigest()
+
+
+def smoke(app, home):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    popen = subprocess.Popen
+    children = []
+
+    def record(args, **kwargs):
+        proc = popen(args, **kwargs)
+        if "--no-open" in args:
+            children.append(proc)
+        return proc
+
+    try:
+        with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home),
+                        GODOX_DATA_DIR=str(home / "data")), patch.object(subprocess, "Popen", record):
+            assert app.boot(["--no-open", "--port", str(port)])
+        assert len(children) == 1
+        for _ in range(100):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/app/update", timeout=2) as response:
+                    status = json.load(response)
+                break
+            except OSError:
+                if children[0].poll() is not None:
+                    raise
+                time.sleep(.2)
+        else:
+            raise TimeoutError("The packaged app did not start")
+        assert status["enabled"] and status["current"] == DESKTOP_VERSION and status["state"] == "idle"
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/static/app_updates.js", timeout=3) as response:
+            assert b"/api/app/update" in response.read()
+        print("Validated headless handoff and packaged UI:", status)
+    finally:
+        for proc in children:
+            if proc.poll() is None:
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], check=True)
+                else:
+                    proc.terminate()
+                proc.wait(timeout=15)
+
+
+def run(tmp):
+    target = app_updates.platform_name()
+    assert target, "Unsupported runner architecture"
+    if sys.platform == "darwin":
+        source = ROOT / "dist" / f"LumaFlash-macOS-{platform.machine().lower()}.zip"
+    else:
+        source = ROOT / "dist" / ("LumaFlash.exe" if sys.platform == "win32" else "LumaFlash")
+    folder = tmp / "release"
+    folder.mkdir()
+    name = app_release.Asset(DESKTOP_VERSION, target, 0, "").name
+    shutil.copyfile(source, folder / name)
+    store, password, pin = fixture_key(tmp)
+    args = ["package_app_updates", "sign", DESKTOP_VERSION, str(folder), "--studio",
+            "--keystore", str(store), "--alias", "test"]
+    # Patch only this Python test process. The executable retains its release pin.
+    with patch.object(app_release, "SIGNER", pin), patch.object(sys, "argv", args), \
+            patch.dict(os.environ, LUMAFLASH_STORE_PASSWORD=password, LUMAFLASH_KEY_PASSWORD=password):
+        package_app_updates.main()
+    envelope = (folder / app_release.MANIFEST).read_bytes()
+    try:
+        app_release.verify(envelope)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Production trust must reject the fixture signer")
+
+    index = [{"draft": False, "prerelease": False, "tag_name": "apps-" + DESKTOP_VERSION,
+              "assets": [{"name": file.name} for file in folder.iterdir()]}]
+    files = {app_release.DOWNLOAD + DESKTOP_VERSION + "/" + file.name: file for file in folder.iterdir()}
+
+    def fetch(url, limit):
+        data = json.dumps(index).encode() if url == app_release.INDEX else files[url].read_bytes()
+        assert len(data) <= limit
+        return data
+
+    with patch.object(app_release, "SIGNER", pin), patch.object(app_release, "get", fetch):
+        app = app_updates.Updates(tmp / "slots", target, "2020.01.01", "0" * 64)
+        app._run()
+        assert app.status()["state"] == "ready" and not app.status()["hot"]
+        smoke(app, tmp / "home")
+        (app.root / (target + ".json")).write_bytes(envelope[:-1] + b"!")
+        assert not app.boot(["--no-open"]), "Refuse a modified cached manifest"
+        print("Verified signed release and fallback for", target)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        run(Path(work))

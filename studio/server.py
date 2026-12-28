@@ -1726,6 +1726,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._send_json(api_health())
             return
+        if path == "/api/app/update":
+            updates = self.server.app_updates
+            status = updates.status() if updates else {"enabled": False}
+            self._send_json({"ok": True, **status})
+            return
         if path == "/api/app/ping":
             self.server.touch_client_ping()  # type: ignore[attr-defined]
             self._send_json({"ok": True})
@@ -1909,6 +1914,23 @@ class Handler(BaseHTTPRequestHandler):
         builds_dir = self.server.builds_dir  # type: ignore[attr-defined]
         dev = (query.get("device") or [""])[0]
 
+        if path in ("/api/app/update/check", "/api/app/update/refresh"):
+            updates = self.server.app_updates
+            origin = f"http://127.0.0.1:{self.server.server_port}"
+            if (not updates or not ipaddress.ip_address(self.client_address[0]).is_loopback
+                    or self.headers.get("Origin") != origin or self.headers.get("X-LumaFlash-App") != "update"):
+                raise ApiError("请在本机桌面应用内操作。", status=403)
+            if path.endswith("/check"):
+                updates.check()
+            else:
+                try:
+                    updates.refresh(self.server.get_flasher_manager())
+                except RuntimeError as exc:
+                    raise ApiError("正在刷写，请等待当前任务结束。", status=409) from exc
+                except ValueError as exc:
+                    raise ApiError("更新已变化，请重新检查。", status=409) from exc
+            self._send_json({"ok": True, **updates.status()})
+            return
         if path.startswith("/api/guide/"):
             self._guide(path[len("/api/guide/"):])
             return
@@ -2027,14 +2049,18 @@ class Handler(BaseHTTPRequestHandler):
         full = os.path.normpath(os.path.join(STATIC_DIR, relpath))
         if not full.startswith(os.path.normpath(STATIC_DIR) + os.sep) and full != os.path.normpath(STATIC_DIR):
             raise ApiError("非法路径", status=404)
-        if not os.path.isfile(full):
+        snapshot = self.server.app_updates.files if self.server.app_updates else None
+        if snapshot is not None and relpath in snapshot:
+            data = snapshot[relpath]
+        elif not os.path.isfile(full):
             if optional:
                 self._send_bytes(b"", "image/svg+xml", 204)
                 return
             raise ApiError("资源不存在: %s" % relpath, status=404)
+        else:
+            with open(full, "rb") as fh:
+                data = fh.read()
         ctype, _ = mimetypes_guess(full)
-        with open(full, "rb") as fh:
-            data = fh.read()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -2076,6 +2102,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, server_address, handler_cls, builds_dir: str):
         self.builds_dir = builds_dir
+        self.app_updates = None
         self._sim_lock = threading.Lock()
         self._sim_manager = None
         self._bridge_lock = threading.Lock()

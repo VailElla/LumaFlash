@@ -1,0 +1,208 @@
+"""The original desktop app remains the launcher and an offline fallback."""
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from . import app_payload as payload
+from . import app_release as release
+
+
+def platform_name():
+    machine = platform.machine().lower()
+    if machine in ("amd64", "x86_64"):
+        arch = "x86_64" if sys.platform == "darwin" else "x64"
+    elif machine in ("arm64", "aarch64"):
+        arch = "arm64"
+    else:
+        return None
+    system = {"darwin": "macOS", "win32": "Windows", "linux": "Linux"}.get(sys.platform)
+    target = f"{system}-{arch}"
+    return target if target in release.SUFFIXES else None
+
+
+def _root(target):
+    # Never search the firmware cache, Downloads, the executable's directory or
+    # a user-selected data folder for application code.
+    if sys.platform == "darwin":
+        base = Path.home() / "Library/Application Support"
+    elif sys.platform == "win32":
+        base = Path(os.environ["LOCALAPPDATA"])
+    else:
+        base = Path.home() / ".local/share"
+    return base / "LumaFlash" / "app-updates-v1" / target
+
+
+def _save(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        tmp = Path(out.name)
+        try:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+            out.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def _launch(executable, args, expected):
+    # One-file bundles must not reuse a parent's temporary Python runtime.
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", LUMAFLASH_START_VERSION=expected)
+    if sys.platform.startswith("linux"):
+        original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        env.pop("LD_LIBRARY_PATH", None)
+        if original:
+            env["LD_LIBRARY_PATH"] = original
+    child = subprocess.Popen([str(executable), *args], env=env, cwd=executable.parent)
+    try:
+        return child.wait(timeout=5) == 0
+    except subprocess.TimeoutExpired:
+        return True  # The child owns its own window. Never interrupt it.
+
+
+class Updates:
+    def __init__(self, root: Path, target: str, version: str, core: str):
+        release.version_key(version)
+        if not release.DIGEST.fullmatch(core):
+            raise ValueError("Missing desktop core identity")
+        self.root, self.target = root, target
+        self.current, self.core = version, core
+        self.files = None
+        self._ready = None
+        self._state = "idle"
+        self._lock = threading.Lock()
+
+    def _cached(self, kind, *, newer=True, only_previous=False):
+        names = (kind + ".json", kind + "-previous.json")
+        for name in names[1:] if only_previous else names:
+            try:
+                data = payload.read_file(self.root / name, release.MANIFEST_LIMIT)
+                asset = release.verify(data)[kind]
+                if ((newer and release.version_key(asset.version) <= release.version_key(self.current))
+                        or (kind == "Studio" and asset.core != self.core)):
+                    continue
+                yield asset, payload.load(self.root, asset), data
+            except Exception:
+                # Interrupted downloads, stale signatures and damaged slots must
+                # not prevent the bundled application from opening offline.
+                continue
+
+    def boot(self, args, *, handoff=False):
+        """Only a *new invocation* can enter a different native executable."""
+        ui = next(self._cached("Studio"), None)
+        if ui:
+            asset, self.files, _ = ui
+            self.current = asset.version
+        if handoff:
+            return False
+        for asset, executable, _ in self._cached(self.target):
+            try:
+                if _launch(executable, args, asset.version):
+                    return True
+            except OSError:
+                continue
+        return False
+
+    def status(self):
+        with self._lock:
+            return {
+                "enabled": True, "current": self.current, "state": self._state,
+                "version": self._ready.version if self._ready else "",
+                "hot": bool(self._ready and self._ready.target == "Studio"),
+            }
+
+    def check(self):
+        with self._lock:
+            if self._state in ("checking", "downloading"):
+                return
+            self._state = "checking"
+        threading.Thread(target=self._run, name="app-update", daemon=True).start()
+
+    def _run(self):
+        try:
+            ready = self._download()
+            with self._lock:
+                self._ready = ready or self._ready
+                self._state = "ready" if self._ready else "current"
+        except Exception:
+            # No external URL, local path or server error text reaches the UI.
+            with self._lock:
+                self._state = "ready" if self._ready else "failed"
+
+    def _download(self):
+        version = release.latest(release.get(release.INDEX, 2 * release.MIB), self.current, self.target)
+        if not version:
+            return None
+        envelope = release.get(f"{release.DOWNLOAD}{version}/{release.MANIFEST}", release.MANIFEST_LIMIT)
+        assets = release.verify(envelope, version)
+        studio = assets.get("Studio")
+        asset = studio if studio and studio.core == self.core else assets.get(self.target)
+        if asset is None:
+            return None
+        with self._lock:
+            if self._ready and release.version_key(self._ready.version) > release.version_key(version):
+                return self._ready
+            self._state = "downloading"
+        prior = next(self._cached(asset.target, newer=False), None)
+        if prior and release.version_key(prior[0].version) >= release.version_key(version):
+            return prior[0]
+        # A previously downloaded slot can survive an interrupted pointer write.
+        try:
+            payload.load(self.root, asset)
+        except Exception:
+            payload.stage(self.root, asset, release.get(asset.url, asset.size))
+        retired = next(self._cached(asset.target, newer=False, only_previous=True), None)
+        if prior:
+            _save(self.root / (asset.target + "-previous.json"), prior[2])
+        _save(self.root / (asset.target + ".json"), envelope)
+        # Bound storage to the current and previous slots. Only retire a
+        # complete, still-authenticated release older than the running app.
+        if (prior and retired and retired[0].sha256 not in (prior[0].sha256, asset.sha256)
+                and release.version_key(retired[0].version) < release.version_key(self.current)):
+            shutil.rmtree(self.root / retired[0].sha256, ignore_errors=True)
+        return asset
+
+    def refresh(self, manager):
+        """Revalidate outside the device lock. Publish a complete snapshot in one step."""
+        with self._lock:
+            ready = self._ready
+        if not ready or ready.target != "Studio":
+            raise ValueError("No Studio update")
+        cached = next(self._cached("Studio"), None)
+        if not cached or cached[0] != ready:
+            with self._lock:
+                if self._ready == ready:
+                    self._ready = None
+                    self._state = "failed"
+            raise ValueError("Studio update changed")
+
+        def swap():
+            with self._lock:
+                if self._state != "ready" or self._ready != ready:
+                    raise ValueError("Update in progress")
+                self.files = cached[1]
+                self.current = ready.version
+                self._ready = None
+                self._state = "current"
+
+        manager.run_when_idle(swap)
+
+
+def from_bundle():
+    target = platform_name()
+    if not getattr(sys, "frozen", False) or not target:
+        return None
+    try:
+        stamp = Path(sys._MEIPASS) / "studio/app_build.json"
+        metadata = json.loads(stamp.read_bytes())
+        return Updates(_root(target), target, metadata["version"], metadata["core"])
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        return None  # A missing stamp or user profile must not disable offline use.

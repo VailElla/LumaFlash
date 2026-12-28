@@ -24,8 +24,16 @@ class InstallIsolationTest {
         assertEquals("@string/app_name", application.getAttribute("android:label"))
         val label = elements("res/values/strings.xml", "string").single { it.getAttribute("name") == "app_name" }
         assertEquals("LumaFlash 刷写器", label.textContent)
-        assertEquals(listOf("android.permission.WAKE_LOCK", "android.permission.INTERNET"), elements("AndroidManifest.xml", "uses-permission")
+        assertEquals(listOf("android.permission.WAKE_LOCK", "android.permission.INTERNET",
+            "android.permission.REQUEST_INSTALL_PACKAGES"), elements("AndroidManifest.xml", "uses-permission")
             .map { it.getAttribute("android:name") })
+        val provider = elements("AndroidManifest.xml", "provider").single()
+        assertEquals("false", provider.getAttribute("android:exported"))
+        assertEquals("true", provider.getAttribute("android:grantUriPermissions"))
+        assertEquals("\${applicationId}.updates", provider.getAttribute("android:authorities"))
+        val paths = elements("res/xml/app_update_paths.xml", "*").drop(1).single()
+        assertEquals("cache-path", paths.tagName)
+        assertEquals("app-updates/", paths.getAttribute("path"))
         val activity = elements("AndroidManifest.xml", "activity").single()
         assertEquals("singleTask", activity.getAttribute("android:launchMode"))
         assertEquals(".MainActivity", activity.getAttribute("android:name"))

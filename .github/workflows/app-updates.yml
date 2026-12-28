@@ -1,0 +1,67 @@
+name: Application updates
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/app-updates.yml'
+      - 'flasher/app_*.py'
+      - 'flasher/desktop_launcher.py'
+      - 'scripts/build_flasher_exe.py'
+      - 'scripts/package_app_updates.py'
+      - 'scripts/SignAppUpdate.java'
+      - 'tests/check_packaged_updates.py'
+      - 'tests/test_app_updates.py'
+      - 'studio/static/app_updates.js'
+      - 'studio/static/home.html'
+      - 'studio/server.py'
+      - 'android_flasher/**'
+      - 'requirements.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packaged:
+    env:
+      PYTHONUTF8: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+      - run: node --check studio/static/app_updates.js
+      - run: python -m unittest discover -s tests -p test_app_updates.py -v
+      - run: python scripts/build_flasher_exe.py
+      - name: Verify a local fixture release and start the packaged app offline
+        run: python tests/check_packaged_updates.py
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+        with:
+          gradle-version: '8.7'
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+        working-directory: android_flasher
