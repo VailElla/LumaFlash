@@ -34,8 +34,8 @@
 | --- | --- |
 | `apps-` 应用 | 在电脑或手机上安装、更新 LumaFlash，用[上方安装包](#下载应用) |
 | `library-` 离线库更新 | 在应用里打开 **离线固件库 → 检查更新**，按提示[启用新固件库](docs/OFFLINE_LIBRARY.md#更新和恢复)，不用手动下载 |
-| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)，或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)后选择匹配的文件 |
-| `v` 兼容差分包 | 仅在[用匹配的底包制作固件](docs/USAGE.zh-CN.md#files)时下载[差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)。它只含改动，不能直接刷写 |
+| `fw-` 完整固件 | [按型号找单个文件](https://github.com/VailElla/LumaFlash/tree/firmware)，或解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)后选择匹配的文件 |
+| `v` 兼容差分包 | 仅在[用匹配的底包制作固件](docs/USAGE.zh-CN.md#files)时下载[差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.2)。它只含改动，不能直接刷写 |
 
 > [!WARNING]
 > 不要直接写入 ZIP、清单或 `.lfp`。选错版本或写入时断电可能导致设备无法启动。AD200 Pro 请看 Version A 贴纸，X2T 请核对卡口和 Z01、Z02 等标记。**无法确定就停止。** [写入风险](DISCLAIMER.md) · [逐型号操作与验证范围](docs/MODEL-WORKFLOWS.md)
