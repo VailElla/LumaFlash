@@ -4,180 +4,187 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>LumaFlash · 刷写固件和模拟引闪</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/home.css">
-  <script src="/static/fw_official.js" defer></script>
   <link rel="stylesheet" href="/static/practice.css">
-  <script src="/static/practice.js" defer></script>
-  <script src="/static/home.js" defer></script>
   <script src="/static/app_updates.js" defer></script>
 </head>
 <body>
-<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
-  <symbol id="device" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="16" rx="4"/><path d="M8 8h8M8 12h4m-4 9h8"/><circle cx="16" cy="14.5" r="1.5"/></symbol>
-  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M9 15c0-3-3.5-3-3.5-7a6.5 6.5 0 0 1 13 0C18.5 12 15 12 15 15z"/></symbol>
-  <symbol id="radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7a6.5 6.5 0 0 0 0 10m8-10a6.5 6.5 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/></symbol>
-  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
-  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
-  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
-</svg>
-<header>
-  <div class="nav frame">
-    <a class="brand" href="/" aria-label="LumaFlash 首页"><span><svg><use href="#bolt"/></svg></span>LumaFlash</a>
-    <nav aria-label="主要功能">
-      <button id="firmwareTab" aria-pressed="true">刷写固件</button>
-      <button id="simTab" aria-pressed="false">模拟引闪</button>
-    </nav>
-    <div class="header-tools">
-      <button id="appVersion" class="advanced" hidden aria-expanded="false" aria-controls="appUpdate">应用更新</button>
-      <a id="advanced" class="advanced" href="/advanced">高级工具 <span aria-hidden="true">↗</span></a>
-    </div>
+<a class="skip" href="#main">跳到工作区</a>
+<header class="rail">
+  <a class="brand" href="/">LumaFlash</a>
+  <nav aria-label="工作区">
+    <span class="nav-title">工作区</span>
+    <button id="firmwareTab" aria-pressed="true" data-glyph="device">刷写固件</button>
+    <button id="simTab" disabled aria-pressed="false" data-glyph="radio">模拟引闪</button>
+    <a id="advanced" href="/advanced" data-glyph="tools">高级工具</a>
+  </nav>
+  <button id="appVersion" class="foot-link" hidden aria-expanded="false" aria-controls="appUpdate">应用更新</button>
+  <div class="rail-footer">
+    <button class="foot-link" data-help="guideHelp" data-glyph="help">操作指南</button>
+    <div class="rail-meta">桌面客户端<br><span class="mono" id="clientVersion">仅限本机</span></div>
   </div>
 </header>
-<main class="frame">
-  <section id="appUpdate" hidden aria-label="LumaFlash 应用更新">
+<main class="workspace" id="main" tabindex="-1">
+  <div class="topline">
+    <div class="crumb"><span id="spaceName">刷写固件</span><span data-glyph="chevron"></span><strong id="pathName">设备目录</strong></div>
+    <div class="wrap status-tools"><span class="tag" id="writeStatus">尚未写入真机</span>
+      <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label></div>
+    <button class="ghost icon-btn help-mobile" data-help="guideHelp" data-glyph="help" aria-label="操作指南"></button>
+  </div>
+  <section id="appUpdate" class="between" hidden aria-label="LumaFlash 应用更新">
     <div><b id="appUpdateTitle"></b><p id="appUpdateMessage" role="status"></p></div>
-    <div class="header-tools">
-      <button id="appUpdateAction" class="link">检查更新</button>
-      <button id="appUpdateHide" class="advanced">收起</button>
+    <div class="wrap">
+      <button id="appUpdateAction" class="small primary">检查更新</button>
+      <button id="appUpdateHide" class="small ghost">收起</button>
     </div>
   </section>
-  <section id="update">
-    <div class="page-title"><div><h1 id="heading" tabindex="-1">选择要刷写的设备</h1>
-      <p id="subheading">查看机身上的完整型号和版本标记，确认后再选择。</p></div>
-      <span class="quiet-tag" id="writeStatus">尚未写入设备</span>
+  <section class="page" id="update" aria-labelledby="heading">
+    <div class="page-title">
+      <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">按机身上的型号、卡口和版本标记选择。</p></div>
+      <ol class="steps" aria-label="操作进度">
+        <li aria-current="step"><span>1</span>选设备</li><li><span>2</span>准备固件</li><li><span>3</span>连接与刷写</li>
+      </ol>
     </div>
-    <ol class="steps" aria-label="刷写步骤">
-      <li aria-current="step"><span>1</span>选择设备</li>
-      <li><span>2</span>准备固件</li>
-      <li><span>3</span>连接与刷写</li>
-    </ol>
-    <div class="columns">
-      <div class="card work">
-        <p class="notice" id="modelWarning" hidden></p>
-        <section id="step1">
-          <label class="search" for="query"><svg><use href="#search"/></svg>
-            <input id="query" type="search" autocomplete="off" placeholder="搜索型号、卡口或板型" aria-label="搜索型号、卡口或板型">
-          </label>
-          <div class="filter" id="categories" role="group" aria-label="按设备类型筛选">
-            <button aria-pressed="true">全部</button><button aria-pressed="false">机顶闪</button><button aria-pressed="false">独立闪光灯</button>
-            <button aria-pressed="false">引闪器</button><button aria-pressed="false">接收器</button>
+    <p class="notice warn" id="modelWarning" hidden></p>
+    <section id="step1" aria-label="选择设备型号">
+      <div class="between pick-tools">
+        <label class="search-field" data-glyph="search">
+          <input id="query" type="search" autocomplete="off" placeholder="搜索型号、卡口或板型" aria-label="搜索型号、卡口或板型">
+          <kbd>/</kbd>
+        </label>
+        <div id="categories" class="segment" role="group" aria-label="设备类型"><button aria-pressed="true">全部</button><button aria-pressed="false">机顶闪</button><button aria-pressed="false">独立闪光灯</button><button aria-pressed="false">引闪器</button><button aria-pressed="false">接收器</button></div>
+      </div>
+      <div class="recents wrap" id="recents" hidden></div>
+      <div class="list-line">
+        <button id="families" class="ghost small" data-glyph="back" hidden>返回型号</button>
+        <p id="count" role="status">正在载入设备目录…</p>
+        <button id="resetFilters" class="text-btn small" hidden>清除筛选</button>
+      </div>
+      <div id="boardChoices" class="wrap"></div>
+      <div id="results" aria-label="设备列表"></div>
+      <button id="retryLoad" data-glyph="refresh" hidden>重新加载</button>
+    </section>
+    <section id="step2" aria-label="准备固件" hidden>
+      <div class="target-strip" id="chosen"></div>
+      <div class="sources">
+        <div id="automatic" class="card stack" hidden>
+          <div class="between"><h2>下载完整固件</h2><span class="tag ok">自动校验</span></div>
+          <p class="hint" id="autoTip">将按当前硬件版本获取固件。自定义配对值只在本机处理。</p>
+          <div class="pair-fields">
+            <label for="pairingPreset">配对 KEY</label>
+            <select id="pairingPreset"><option value="D798">默认配置 · D798</option><option value="custom">自定义 KEY</option></select>
+            <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4" placeholder="4 位十六进制" aria-label="自定义配对 KEY">
           </div>
-          <button class="link" id="families" hidden><svg><use href="#back"/></svg>返回型号列表</button>
-          <p class="small" id="count" role="status">正在读取设备目录…</p>
-          <div id="boardChoices" aria-label="硬件版本优选"></div>
-          <div id="results" aria-label="设备型号"></div>
-          <button id="retryLoad" class="secondary" hidden>重新读取</button>
-        </section>
-
-        <section id="step2" hidden>
-          <div id="ttlChoice" hidden>
-            <label class="confirm-row"><input type="checkbox" id="nativeTtl">
-              <span>本机制作时启用双芯片 TTL（X3 Pro N）<br>仅影响本机制作，关闭可保留热靴。下载的完整固件同时修改主控和热靴。</span>
-            </label>
+          <p class="hint">配对的设备需使用相同的 KEY。下载完成后仍需核对并确认写入。</p>
+          <div class="wrap">
+            <button id="auto" class="primary" data-glyph="download">获取并校验</button>
+            <button id="autoPanel" hidden>LumaSync 联动试用版</button>
           </div>
-          <div id="automatic" class="file-box" hidden>
-            <h2>下载完整增强固件</h2>
-            <label>配对 KEY
-              <select id="pairingPreset">
-                <option value="D798">默认配置</option>
-                <option value="custom">自定义 KEY</option>
-              </select>
-            </label>
-            <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4"
-                   placeholder="4 位十六进制" aria-label="自定义配对 KEY">
-            <p id="autoTip">配对设置仅用于下载完整固件。自定义 KEY 仅在本机处理，已有文件保持原样。</p>
-            <button id="auto" class="primary">一键准备固件</button>
-            <button id="autoPanel" class="secondary" hidden>准备 LumaSync 联动试用版</button>
-          </div>
-          <div id="sourceKind" class="filter" role="group" aria-label="准备方式">
+        </div>
+        <div class="card stack manual-source">
+          <div class="source-notes"><h2>本机文件</h2><p class="hint">已有固件可以直接导入。只有原版文件时，可以选择制作增强固件。</p></div>
+          <div id="sourceKind" class="segment" role="group" aria-label="本机文件">
             <button id="file" aria-pressed="true">已有完整固件</button>
             <button id="make" aria-pressed="false">制作增强固件</button>
           </div>
-          <div id="panelChoice" hidden>
-            <b>选择要制作的版本</b>
-            <div id="edition" class="filter" role="group" aria-label="固件版本">
+          <div id="panelChoice" class="stack" hidden>
+            <div id="edition" class="segment" role="group" aria-label="功能版本">
               <button id="standard" aria-pressed="true">普通版</button>
               <button id="panel" aria-pressed="false">LumaSync 联动试用版</button>
             </div>
-            <p class="small" id="editionTip"></p>
+            <p id="editionTip" class="hint"></p>
           </div>
-          <div class="actions" id="makeActions">
-            <button id="local" class="pick" hidden><svg><use href="#device"/></svg><span><b>用本机程序制作</b><small>使用这版程序的改动，需要对应的设备固件。无需联网。</small></span><svg><use href="#arrow"/></svg></button>
-            <button id="online" class="pick"><svg><use href="#down"/></svg><span><b>联网获取更新</b><small>直接下载本型号的完整增强固件。</small></span><svg><use href="#arrow"/></svg></button>
-            <button id="offline" class="pick" hidden><svg><use href="#device"/></svg><span><b>用随附更新包制作</b><small>使用 26.12.28.1 版，无需联网。</small></span><svg><use href="#arrow"/></svg></button>
+          <div id="ttlChoice" class="notice warn" hidden>
+            <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL 试用</label>
+            <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
-          <div id="fileBox" class="file-box" hidden>
-            <h2 id="fileHeading">选择文件</h2>
-            <p id="fileTip"></p>
-            <p id="fileName" class="filename"></p>
-            <button id="choose" class="primary">选择本机文件</button>
-            <input type="file" id="localFile" accept=".bin,.dfu,.fri,.zip" hidden>
-            <p class="small">校验通过后自动进入第 3 步「连接与刷写」，可先模拟刷写。选择文件不会写入设备。</p>
-            <p class="small">文件仅在这台电脑上处理，不会上传到网络。</p>
+          <p id="buildKeyHint" class="hint" hidden>本机制作使用 KEY 6B21，更新包沿用发布时的配对配置。自定义 KEY 只用于「下载完整固件」。</p>
+          <div class="wrap" id="makeActions" hidden>
+            <button id="local" class="pick">本机制作</button><button id="online" class="pick">联网获取更新包</button><button id="offline" class="pick" hidden>用随附更新包制作 · 26.12.28.1</button>
           </div>
-          <button id="changeDevice" class="link back"><svg><use href="#back"/></svg>重新选择设备</button>
-        </section>
-
-        <section id="step3" hidden>
-          <div class="receipt">
-            <span class="success-icon"><svg><use href="#check"/></svg></span>
-            <div><h2 id="firmwareName"></h2><p id="fileStatus"></p></div>
-            <button id="save" class="link">另存固件</button>
-          </div>
-          <p id="panelInfo" class="notice" hidden>联动试用版只发送面板操作。请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证。</p>
-          <div class="practice-box">
-            <div><h2>先熟悉刷写流程</h2><p>使用虚拟设备，检查文件和写入步骤。不会访问真机。</p></div>
-            <button id="rehearse" class="secondary">模拟刷写</button>
-          </div>
-          <div id="connection">
-            <h2>准备写入真机</h2>
-            <ol class="instructions"><li>请确保电量充足，只连接这一台设备。</li><li>用可传输数据的线连接电脑，按设备说明进入升级模式。</li></ol>
-            <button id="connect" class="primary">检查设备连接</button>
-            <p class="small">检查只读取设备信息。写入前还会请你确认。</p>
-            <div id="connected" class="file-box" hidden>
-              <h2 id="connectionTitle"></h2><p id="connectionTip"></p>
-              <button id="review" class="danger">核对并刷写…</button>
+          <div class="stack" id="fileBox" hidden>
+            <h3 id="fileHeading">选择完整固件</h3><p class="hint" id="fileTip"></p>
+            <p id="fileName" class="mono"></p>
+            <div class="wrap">
+              <button id="choose" data-glyph="folder">选择完整固件</button>
+              <input type="file" id="localFile" accept=".bin,.dfu,.fri,.zip" hidden>
+              <span class="hint">也可拖入文件。校验通过后自动进入第 3 步「连接与刷写」。</span>
             </div>
           </div>
-          <button id="changeFile" class="link back"><svg><use href="#back"/></svg>重新选择固件</button>
-        </section>
-        <div id="feedback" role="status" tabindex="-1" hidden>
-          <b id="message"></b>
-          <progress id="progress" max="100" hidden></progress>
-          <p id="advice"></p>
-          <details id="details" hidden><summary>查看详细信息</summary><p id="detail"></p></details>
         </div>
       </div>
+      <button class="ghost go-back" id="changeDevice" data-glyph="back">更换设备</button>
+    </section>
+    <section id="step3" aria-label="连接与刷写" hidden>
+      <div class="target-strip" id="checkedTarget"></div>
+      <div class="sources">
+        <section class="card stack">
+          <div class="between"><h2 id="firmwareName">当前固件</h2><button id="save" class="small" data-glyph="download">另存文件</button></div>
+          <p id="fileStatus"></p>
+          <div class="receipt"><span id="checkedName"></span><p>SHA-256</p><code id="checkedDigest"></code></div>
+          <p class="notice" id="panelInfo" hidden>联动试用版会向 LumaSync 发送面板操作。需要配套的引闪器和灯具。</p>
+          <div class="wrap"><button id="rehearse" data-glyph="play">模拟刷写</button><span class="hint">无需设备，不会执行擦写。</span></div>
+        </section>
+        <section id="connection" class="card stack">
+          <div class="between"><h2>连接真机</h2><span class="tag">USB</span></div>
+          <ol class="help-list">
+            <li>确认供电充足，按设备说明进入升级模式。</li>
+            <li>用数据线只连接要写入的一台设备，关闭其他升级程序。</li>
+          </ol>
+          <button id="connect" class="primary" data-glyph="usb">检查设备连接</button>
+          <div id="connected" class="stack" hidden>
+            <h3 id="connectionTitle"></h3><p class="hint" id="connectionTip"></p>
+            <span id="confirmClock" class="hint"></span>
+            <button id="review" class="danger">核对并写入真机</button>
+          </div>
+        </section>
+      </div>
+      <button class="ghost go-back" id="changeFile" data-glyph="back">更换固件</button>
+    </section>
+    <div id="feedback" role="status" tabindex="-1" hidden>
+      <b id="message"></b><progress id="progress" max="100" hidden></progress><p id="advice"></p>
+      <details id="details" hidden><summary>查看详情</summary><p id="detail"></p></details>
     </div>
   </section>
-
-  <section id="practice" hidden>
-    <div class="page-title"><div><h1 tabindex="-1" id="practiceTitle">模拟工作室</h1>
-      <p>点按或滑动屏幕，使用设备按键调整参数。放大可查看原始像素和收发记录。</p></div><span class="demo-tag">仅模拟 · 不连接真机</span></div>
-    <div class="practice-layout">
-      <div class="card controls">
-        <div class="caption"><h2>引闪器与主控</h2><button class="link" id="addSender">＋ 添加机位</button></div>
-        <div id="positions" role="group" aria-label="当前机位"></div>
-        <details class="device-config" id="senderConfig"><summary>型号与无线设置</summary><div id="senderSettings"></div></details>
-        <div><div class="caption"><b>分组功率</b><span id="powerRange"></span></div>
-          <div id="levels"></div><button type="button" class="more-groups" id="moreGroups">展开全部分组</button>
-          <p id="outside" hidden></p>
-        </div>
-        <button class="primary" id="fire"><svg><use href="#bolt"/></svg>模拟试闪</button>
-        <button class="link" id="resetScene">恢复示例影棚</button>
-      </div>
-      <div class="scene" id="scene">
-        <div class="stage-header"><h2>接收设备</h2><button id="addLamp">＋ 添加灯或接收器</button></div>
-        <p id="shotResult" role="status"></p>
-        <div id="heads"></div>
+  <section class="page" id="practice" aria-labelledby="practiceTitle" hidden>
+    <div class="page-title">
+      <div class="wrap"><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><span class="tag ok">离线练习</span></div>
+      <div class="wrap practice-tools">
+        <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="练习界面比例"></select></label>
+        <label class="size-pick"><span>预览</span><select id="previewSize" aria-label="设备预览大小">
+          <option value="auto">自适应</option><option value="small">紧凑</option><option value="large">大图</option>
+        </select></label>
+        <button id="resetScene" class="ghost" data-glyph="refresh">重置场景</button><button id="fire" class="primary" data-glyph="bolt">模拟试闪</button></div>
+      <div id="shotTray">
+        <p id="shotResult" role="status" aria-atomic="true"></p>
+        <button type="button" class="ghost" id="showLamps" data-glyph="chevron" aria-label="查看接收设备" aria-controls="scene"></button>
       </div>
     </div>
-    <p class="demo-foot">收发记录来自虚拟总线。实际光量、色温、回电时间与无线距离需实物测量。</p>
-    <template id="settings">
+    <div class="studio-lanes">
+      <section class="card stack master-bank">
+        <div class="between"><h2>主控机位</h2><button id="addSender" class="small" data-glyph="plus">添加主控</button></div>
+        <div id="positions"></div>
+        <details id="senderConfig"><summary>机位设置</summary><div id="senderSettings"></div></details>
+        <div class="between level-heading"><h3>分组功率</h3><button id="moreGroups" class="small ghost" hidden>更多分组</button></div>
+        <div id="levels"></div>
+        <span id="powerRange" class="sr"></span>
+        <p class="notice warn" id="outside" hidden></p>
+      </section>
+      <section class="stack" id="scene" tabindex="-1" aria-label="接收设备">
+        <div class="between scene-title"><h2>接收设备</h2>
+          <button id="addLamp" class="small" data-glyph="plus">添加灯具</button>
+        </div>
+        <div id="alignment" class="notice warn between" hidden>
+          <span id="differentRadios"></span><button class="small" id="alignAll">对齐频道和 ID</button>
+        </div>
+        <div id="heads"></div>
+      </section>
+    </div>
+  </section>
+</main>
+<template id="settings">
       <div class="two">
         <label>型号<select data-field="model"></select></label>
         <label>固件配置<select data-field="firmware">
@@ -196,31 +203,48 @@
       <label class="initial">灯端初始功率 · M<select data-field="localPower"></select></label>
       <div class="caption"><small class="variant"></small><button class="remove">移除</button></div>
     </template>
-  </section>
-  <p class="demo-foot">LumaFlash 桌面版 2026.12.28.3</p>
-</main>
 <dialog id="deviceView" aria-labelledby="deviceTitle">
-  <div class="caption"><h2 id="deviceTitle"></h2><button id="closeDevice" type="button">关闭</button></div>
-  <div class="inspect-layout">
-    <section class="pixel-zoom">
+  <header><h2 id="deviceTitle">模拟设备</h2><button class="icon-btn ghost" id="closeDevice" data-glyph="close" aria-label="关闭设备"></button></header>
+  <div class="inspector-grid">
+    <div class="stack">
+      <div class="segment" role="group" aria-label="屏幕缩放">
+        <button data-scale="0" aria-pressed="true">适应</button><button data-scale="1">原比例</button><button data-scale="2">2 倍</button><button data-scale="4">4 倍</button>
+      </div>
       <div id="zoomDisplay"></div>
-      <div class="zoom-row"><span>查看比例</span><button data-scale="0">适应</button><button data-scale="1">1×</button><button data-scale="2">2×</button><button data-scale="4">4×</button></div>
-      <p id="pixelInfo"></p>
-    </section>
-    <section class="inspector">
-      <div id="radioInfo"></div>
-      <p role="status" id="deviceMessage"></p>
-      <div id="capControls"></div>
-      <details class="section" open><summary>收发记录</summary><div id="frameList"></div></details>
-    </section>
+      <details class="diagnostics"><summary>屏幕与无线诊断</summary>
+        <p id="pixelInfo" class="hint"></p><div id="radioInfo"></div>
+      </details>
+      <p id="deviceMessage" role="status"></p>
+    </div>
+    <div id="capControls"></div>
+  </div>
+  <details class="frames"><summary>无线帧记录</summary><div id="frameList"></div></details>
+</dialog>
+<dialog id="confirm" aria-labelledby="reviewTitle">
+  <div class="stack">
+    <h2 id="reviewTitle">确认写入真机</h2>
+    <div class="receipt"><b id="confirmName"></b><p id="confirmFirmware"></p><code id="confirmDigest"></code></div>
+    <p class="notice warn">写入将替换设备中的固件。请确认已保存回退文件，过程中保持供电，不要拔线。</p>
+    <label class="check-line"><input id="agreement" type="checkbox"><span id="confirmCopy"></span></label>
+    <footer><button id="decline">取消</button><button id="commit" class="danger" disabled>确认写入真机</button></footer>
   </div>
 </dialog>
-<dialog id="confirm">
-  <h2>确认写入这台设备？</h2>
-  <p id="confirmName"></p><p id="confirmFirmware"></p>
-  <p class="notice">写入会更换设备中的固件。选错版本或中途断电可能导致设备无法启动。写入时请勿拔线或关闭程序。</p>
-  <label class="confirm-row"><input id="agreement" type="checkbox"><span id="confirmCopy"></span></label>
-  <div class="dialog-buttons"><button id="decline" class="secondary" autofocus>取消</button><button id="commit" class="danger" disabled>确认写入真机</button></div>
+<dialog id="guideHelp" aria-labelledby="guideTitle">
+  <form method="dialog" class="stack">
+    <header><h2 id="guideTitle">操作指南</h2><button class="icon-btn ghost" data-glyph="close" aria-label="关闭"></button></header>
+    <ol class="help-list">
+      <li><strong>核对机身。</strong>同名设备可能分卡口、贴纸和硬件版本。可以按“X2T S Z01”这样的组合搜索。</li>
+      <li><strong>准备并保存固件。</strong>可下载、导入完整固件或使用匹配底包制作。保留原版供恢复，核对 SHA-256。</li>
+      <li><strong>先演练。</strong>模拟刷写只检查流程。写入前单独确认真机和固件一致，不确定时取消操作。</li>
+      <li><strong>练习灯光。</strong>主控闪电键触发同步，灯具闪电键只触发本机。长按电源键开机或关机。关机的设备不参与同步。</li>
+    </ol>
+    <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。转盘支持滚轮、触控板、方向键和拖动。慢拖逐格调节，快拖连续跟随，拖出外圈仍可转动。按住 Shift 精调，点 OK 或按回车确认。使用 Tab 移动焦点，回车确认选择。</p>
+  </form>
 </dialog>
+<script src="/static/surface.js"></script>
+<script src="/static/rotary.js"></script>
+<script src="/static/fw_official.js"></script>
+<script src="/static/home.js"></script>
+<script src="/static/practice.js"></script>
 </body>
 </html>

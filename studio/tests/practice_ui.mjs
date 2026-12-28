@@ -1,0 +1,301 @@
+/* Coverage without a local firmware requirement. The real scene still handles every flash. */
+export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
+  const viewport = async (width, height) => {
+    await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await evalJs("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+  };
+  const size = "#practice [data-ui-scale]";
+  for (const [width,height,scale,preview] of [
+    [1134,700,100,"auto"],[960,630,100,"auto"],[1280,720,110,"auto"],[1134,700,125,"small"],
+    [768,900,90,"large"],[390,844,125,"auto"],[320,720,150,"auto"]
+  ]) {
+    await select(size,scale);
+    await select("#previewSize",preview);
+    await viewport(width,height);
+    const common = width >= 960 && scale <= 110;
+    const result = await evalJs(`(() => {
+      const box=n=>n.getBoundingClientRect();
+      const fit=[...document.querySelectorAll("#practice .glass.fit img")].every(img=>{
+        const b=box(img),p=box(img.parentElement);
+        return b.width>0 && b.height>0 && b.width<=p.width+1 && b.height<=p.height+1 &&
+          Math.abs(b.width*img.height/img.width-b.height)<2;
+      });
+      const visible=["#positions","#heads","#levels","#fire"].every(q=>box(document.querySelector(q)).bottom<=innerHeight+1);
+      return document.documentElement.scrollWidth<=innerWidth+1 && fit && (!${common} || visible) &&
+        localStorage.getItem("lumaflash:ui-scale")==="${scale}" && localStorage.getItem("lumaflash:preview")==="${preview}";
+    })()`);
+    check(width+"×"+height+" 整体比例 "+scale+"% · "+preview,result);
+  }
+  await select(size,100);
+  await select("#previewSize","auto");
+  await viewport(1134,700);
+  check("屏幕与无线诊断默认收起",await evalJs(`
+    !/OLED|RGB565|SH1106|显存|分辨率|Tier [123]|ATK [0-9]/i.test(document.querySelector("#practice").innerText) &&
+    !document.querySelector("#deviceView .diagnostics").open &&
+    !document.querySelector("#practice [data-key=left],#practice [data-key=right]")`));
+
+  // A local dial fixture exercises pointer capture without pretending to provide firmware pixels.
+  const point = await evalJs(`(() => {
+    window.turns=[];
+    const knob=Rotary.dial(["left","press","right"],"输入测试",k=>turns.push(k));
+    knob.id="rotary-probe";
+    Object.assign(knob.style,{position:"fixed",left:"90px",top:"90px",zIndex:99});
+    document.body.append(knob);
+    const b=knob.getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  })()`);
+  await cdp("Input.dispatchMouseEvent",{type:"mouseWheel",...point,deltaX:0,deltaY:-100});
+  await waitFor("滚动转盘前进一步",'turns.join() === "right"');
+  await evalJs(`(() => {
+    const dial=document.querySelector("#rotary-probe");
+    for(let i=0;i<8;i++) dial.dispatchEvent(new WheelEvent("wheel",{deltaY:7,cancelable:true}));
+    dial.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",cancelable:true}));
+    dial.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",cancelable:true}));
+  })()`);
+  check("触控板累计步进与键盘确认",await evalJs('turns.join()==="right,left,left,press,right"'));
+  const mouse = (type,x,y,buttons) => cdp("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons,clickCount:1});
+  await mouse("mousePressed",point.x,point.y,1);
+  await mouse("mouseReleased",point.x,point.y,0);
+  check("中心轻点只执行一次按下",await evalJs('turns.splice(5).join()==="press"'));
+  await mouse("mousePressed",point.x,point.y,1);
+  await mouse("mouseReleased",point.x+22,point.y,0);
+  check("快速拖动在松开时落档，不会触发 OK",await evalJs('turns.splice(5).join()==="right,right"'));
+  await mouse("mousePressed",point.x,point.y-32,1);
+  for(let i=1;i<=8;i++){
+    const theta=Math.PI*i/16;
+    await mouse("mouseMoved",point.x+32*Math.sin(theta),point.y-32*Math.cos(theta),1);
+  }
+  await mouse("mouseReleased",point.x+32,point.y,0);
+  check("顺时针四分之一圈六格，不含按下",await evalJs('turns.splice(5).join()==="right,right,right,right,right,right"'));
+  const touch = (type,x,y) => cdp("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x,y,id:1}]});
+  await touch("touchStart",point.x+32,point.y);
+  for(let i=1;i<=8;i++){
+    const theta=Math.PI*i/16;
+    await touch("touchMove",point.x+32*Math.cos(theta),point.y-32*Math.sin(theta));
+  }
+  await touch("touchEnd");
+  check("触摸逆转六格，不含按下",await evalJs('turns.splice(5).join()==="left,left,left,left,left,left"'));
+  check("中心键使用 OK 标识",await evalJs('document.querySelector("#rotary-probe button").textContent==="OK"'));
+  await mouse("mousePressed",point.x,point.y-32,1);
+  for (const dx of [6,15,30,43,55,70]) await mouse("mouseMoved",point.x+dx,point.y-32,1);
+  const before = await evalJs('turns.length');
+  await mouse("mouseMoved",point.x+140,point.y-32,1);
+  const outside = await evalJs('turns.length');
+  await mouse("mouseMoved",point.x+118,point.y-32,1);
+  await mouse("mouseReleased",point.x+118,point.y-32,0);
+  check("拖出外圈后仍连续跟随，反向两格即停",outside-before>=5 &&
+    await evalJs('turns.slice('+outside+').join()==="left,left"&&!document.documentElement.classList.contains("dial-dragging")'));
+  check("只支持旋转时没有按压按钮",await evalJs(`(() => {
+    document.querySelector("#rotary-probe").remove();
+    return !Rotary.dial(["left","right"],"灯",()=>{}).querySelector("button");
+  })()`));
+
+  await evalJs(`(() => {
+    window.pulses=[];
+    window.flashObserver=new MutationObserver(events=>{
+      for(const e of events) for(const n of e.addedNodes) {
+        if(n.classList?.contains("light-pulse")) pulses.push(n.parentElement.dataset.unit);
+      }
+    });
+    flashObserver.observe(document.querySelector("#heads"),{childList:true,subtree:true});
+  })()`);
+  const head = "#heads .head-unit:last-child ";
+  async function expose(label,expected,reduced=false) {
+    await ready();
+    await evalJs("window.pulses=[]");
+    await click("#fire");
+    await ready();
+    const ok = await evalJs(`(() => {
+      const units=[...document.querySelectorAll("#heads .head-unit")];
+      const lit=units.filter(n=>n.classList.contains("lit")&&n.dataset.flash);
+      const expected=${JSON.stringify(expected)}.map(i=>units[i].dataset.unit);
+      return lit.map(n=>n.dataset.unit).join()===expected.join() &&
+        pulses.join()===(${reduced}?"":expected.join()) &&
+        !document.querySelector("#positions .light-pulse");
+    })()`);
+    check(label,ok);
+  }
+  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+  check("主控与每盏灯均有图形试闪键和电源键",await evalJs(`
+    document.querySelectorAll('#heads [data-key=test_flash] svg').length===2 &&
+    document.querySelectorAll('#positions [data-key=test] svg').length===1 &&
+    document.querySelectorAll('#practice [data-key=power] svg').length===3 &&
+    [...document.querySelectorAll('#practice .device-keys .hw-key')].every(b=>!/[\\u4e00-\\u9fff]/.test(b.textContent))
+  `));
+  await click(head+'[data-key=test_flash]');
+  await ready();
+  check("被控灯的闪电键只触发本机",await evalJs(`
+    pulses.length===1 && pulses[0]===document.querySelector('#heads .head-unit:last-child').dataset.unit &&
+    !document.querySelector('#heads .head-unit:first-child.lit') &&
+    document.querySelector('#heads .head-unit:last-child.lit strong')?.textContent.includes('本机闪光')
+  `));
+  const switchButton = head+'[data-key=power]';
+  const off = 'document.querySelector("#heads .head-unit:last-child .power-state")';
+  const power = async on => {
+    await evalJs('document.querySelector('+JSON.stringify(switchButton)+').focus()');
+    await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await waitFor(on ? "长按开机并恢复设备" : "长按关闭单灯", (on?'!':'!!')+off);
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await ready();
+  };
+  const powerPoint = await evalJs('(() => {const b=document.querySelector('+JSON.stringify(switchButton)+').getBoundingClientRect(); return {x:b.x+b.width/2,y:b.y+b.height/2};})()');
+  await mouse('mousePressed',powerPoint.x,powerPoint.y,1);
+  await mouse('mouseReleased',powerPoint.x,powerPoint.y,0);
+  check("电源短按不关机",await evalJs('!'+off));
+  await power(false);
+  await expose("关机灯具不会响应主控",[0]);
+  check("关机时禁用试闪且保留关机状态",await evalJs(`
+    !document.querySelector('#heads .head-unit:last-child [data-key=test_flash]') &&
+    document.querySelector('#heads .head-unit:last-child strong').textContent.includes('已关机')`));
+  await power(true);
+  await expose("同频道的 A 和 B 组都产生闪光",[0,1]);
+  await select(head+"[data-field=channel]",2);
+  await expose("频道不同的设备不亮",[0]);
+  await click("#alignAll");
+  await ready();
+  await select(head+"[data-field=group]","C");
+  await expose("未打开的 C 组不亮",[0]);
+  await select(head+"[data-field=group]","B");
+  await ready();
+  await select("[data-level=A]","");
+  await expose("关闭 A 组后只有 B 组闪光",[1]);
+  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  await expose("减少动态效果时仅标记结果",[1],true);
+  await cdp("Emulation.setEmulatedMedia",{features:[]});
+  await viewport(320,690);
+  await select(size,150);
+  await evalJs("window.scrollTo(0,0)");
+  const resultVisible = async () => evalJs(`(() => {
+    const section=document.querySelector("#shotResult");
+    const box=section.getBoundingClientRect();
+    return box.top>=0 && box.bottom<=innerHeight && box.left>=0 && box.right<=innerWidth &&
+      section.contains(document.elementFromPoint(box.left+4,box.top+4)) &&
+      section.textContent.includes('1 盏闪光') && section.querySelector(".hit-list")?.innerText==='亮灯编号 2';
+  })()`);
+  await expose("窄屏试闪只响应开启的组",[1]);
+  check("320×690、150% 仍能在首屏读到响应灯号",await resultVisible());
+  await click("#showLamps");
+  await waitFor("跳至接收设备时不被固定操作栏遮挡", `(() => {
+    const top=document.querySelector('#scene').getBoundingClientRect().top;
+    const bar=document.querySelector('#practice .page-title').getBoundingClientRect();
+    return top>=bar.bottom-1 && top<innerHeight && bar.top>=-1;
+  })()`);
+  await expose("滚动后仍可用顶部试闪键",[1]);
+  check("查看灯具时试闪结果仍可见",await resultVisible());
+  await evalJs("window.scrollTo(0,0)");
+  await select(size,100);
+  await viewport(1134,700);
+  if (await evalJs("!!document.querySelector('#positions .load-screen')")) {
+    const optional = await evalJs(`(async () => {
+      const original=window.fetch, sent=[];
+      const card=cardFor(current());
+      const before=card.data.generation;
+      try {
+        window.fetch=(url,options)=>{
+          if (url===endpoint) {
+            const body=JSON.parse(options.body);
+            if (body.op==="attach" || body.op==="reload") {
+              sent.push(body.config.download===true);
+              return Promise.resolve(new Response(JSON.stringify({
+                ok:false,error:body.config.download ? "本次联网获取未能完成" : "本机没有匹配文件"
+              })));
+            }
+          }
+          return original(url,options);
+        };
+        document.querySelector("#positions .load-screen").click();
+        await card.wait;
+        const unchanged=card.data?.generation===before && !$("fire").disabled &&
+          document.querySelector("#positions .panel-error").textContent.includes("未能完成");
+        const retry=[...document.querySelectorAll("#positions button")].find(b=>b.innerText==="本机重试");
+        retry.click();
+        await card.wait;
+        return unchanged && sent.join()==="true,false" && !$("fire").disabled;
+      } finally { window.fetch=original; }
+    })()`);
+    check("联网失败保留场景，本机重试不会沿用联网许可",optional);
+  }
+  const rejected = await evalJs(`(async () => {
+    const original=window.fetch;
+    const item=rig.lamps[1], card=cards.get(item);
+    const previous=card.data, logged=card.log.length;
+    const sent=[];
+    try {
+      window.fetch=(url,options)=>{
+        if (url===endpoint) {
+          const body=JSON.parse(options.body);
+          if (body.node===card.id && ["attach","configure"].includes(body.op)) {
+            sent.push(body.op);
+            return Promise.resolve(new Response(JSON.stringify({ok:false,error:"设置未通过校验。"})));
+          }
+        }
+        return original(url,options);
+      };
+      document.querySelector("#heads .head-unit:last-child .inspect").click();
+      const build=[...$("capControls").querySelectorAll("details")].find(n=>n.querySelector("summary").textContent==="模拟固件选项");
+      build.querySelector("input").value="0000";
+      build.querySelector("button").click();
+      await card.wait;
+      const retained=!credentials.has(item) && card.data?.generation===previous.generation &&
+        card.data.flash_count===previous.flash_count && card.log.length===logged && !$("fire").disabled &&
+        $("deviceMessage").textContent.includes("设置未通过校验");
+      $("closeDevice").click();
+      const select=document.querySelector("#heads .head-unit:last-child [data-field=channel]");
+      select.value="9";
+      select.dispatchEvent(new Event("change"));
+      await card.wait;
+      return retained && sent.join()==="attach,configure" && item.channel===previous.channel &&
+        document.querySelector("#heads .head-unit:last-child [data-field=channel]").value===String(previous.channel) &&
+        card.log.length===logged && !$("fire").disabled;
+    } finally { window.fetch=original; }
+  })()`);
+  check("被拒绝的构建和无线设置保留设备、频道、试闪计数与记录",rejected);
+  await expose("修改失败后原灯仍能响应试闪",[1]);
+  await evalJs("flashObserver.disconnect()");
+  await click("#resetScene");
+  await ready();
+  await select(head+"[data-field=model]","p2400");
+  await ready();
+  await select(head+"[data-field=firmware]","original");
+  await ready();
+  check("缺少独立屏控器图集时不提供无效的加载或重试",await evalJs(`(() => {
+    const lamp=document.querySelector("#heads .head-unit:last-child");
+    return lamp.querySelector(".limited-display")?.innerText.includes("外部图集") &&
+      !lamp.querySelector(".load-screen,img") && !/本机重试|重试画面/.test(lamp.innerText) &&
+      lamp.querySelector(".file-help")?.textContent.includes("无线模拟");
+  })()`));
+  await click(head+"[data-key=test_flash]");
+  await ready();
+  check("P2400 仍可本机试闪并保留活动计数",await evalJs(`
+    document.querySelector("#heads .head-unit:last-child.lit .limited-display")?.innerText.includes("闪光 1 次")
+  `));
+  await click(head+".inspect");
+  check("无画面时保留设备操作，隐藏空白缩放项",await evalJs(`(() => {
+    const dialog=document.querySelector("#deviceView");
+    return dialog.open && dialog.innerText.includes("外部图集") && dialog.querySelector("[data-key=test_flash]") &&
+      !dialog.querySelector("[data-scale]").getClientRects().length;
+  })()`));
+  await click("#closeDevice");
+  const first = "#heads .head-unit:first-child ";
+  await select(first+"[data-field=model]","ad600bmii");
+  await ready();
+  await select(first+"[data-field=firmware]","original");
+  await ready();
+  check("原版 BM II 有画面时可转动并说明状态限制，缺文件时可选择加载",await evalJs(`(() => {
+    const unit=document.querySelector("#heads .head-unit:first-child .live-display");
+    return unit.dataset.execution==="firmware"
+      ? !!unit.querySelector("img") && !!unit.querySelector(".dial") && unit.innerText.includes("图标不刷新")
+      : !unit.querySelector("img") && !!unit.querySelector(".load-screen");
+  })()`));
+  if (await evalJs('!!document.querySelector("#heads .head-unit:first-child .dial")')) {
+    await evalJs(`document.querySelector("#heads .head-unit:first-child .dial")
+      .dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",cancelable:true}))`);
+    await ready();
+    check("物理拨轮的 0.1 EV 微调能在设置中读回",await evalJs(`
+      document.querySelector("#heads .head-unit:first-child [data-field=localPower]").value==="1/16+0.1"
+    `));
+  }
+  await click("#resetScene");
+  await ready();
+  await cdp("Emulation.clearDeviceMetricsOverride");
+}

@@ -18,6 +18,8 @@ class SharedStrobe(Panel):
         super().__init__(node)
         self.oled = self.device == "ad100"
         if self.oled:
+            if not self.stock:
+                self.scope = "开机 CPU · 手动功率左转使用模拟步进，其余输入与显示由固件执行"
             self.uc = node._emu._uc
             self.source = "OLED · SH1106"
             self.fb, self.size = R + 0x4CC, 1024
@@ -82,6 +84,15 @@ class SharedStrobe(Panel):
             u.context_restore(context)
 
     def input(self, key, *_):
+        # The enhanced AD100's foreground left turn in manual mode stops the
+        # emulator at 0x08008adc. Avoid entering a failed CPU dispatch at all.
+        # Use the existing bounded 0.1 EV action for this detent only. The
+        # original panel, menu navigation and LCD capture remain native.
+        if (self.oled and not self.stock and key == "left" and
+                not self.byte(self.open) and self.byte(self.mode) & 3 == 1):
+            self.node.perform_action("power_up", {"step": 1})
+            self._seed()
+            return
         before = self.byte(self.mod.KEY_FLAG_ADDR)
         self._call(self.keys[key])
         after = self.byte(self.mod.KEY_FLAG_ADDR)

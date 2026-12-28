@@ -9,7 +9,10 @@
     panel.hidden = !value;
     toggle.setAttribute("aria-expanded", String(value));
   };
-  toggle.onclick = () => open(panel.hidden);
+  toggle.onclick = () => {
+    open(panel.hidden);
+    if (!panel.hidden) panel.scrollIntoView({block:"nearest"});
+  };
   el("appUpdateHide").onclick = () => { open(false); toggle.focus(); };
 
   function render(data) {
@@ -20,8 +23,7 @@
     toggle.hidden = false;
     toggle.toggleAttribute("data-ready", ready);
     toggle.textContent = ready ? "新版已就绪" : "应用更新";
-    const footer = document.querySelector("main > .demo-foot");
-    if (footer) footer.textContent = "LumaFlash 桌面版 " + data.current;
+    el("clientVersion").textContent = data.current;
     el("appUpdateTitle").textContent = "LumaFlash " + data.current + (ready ? " → " + data.version : "");
     el("appUpdateMessage").textContent = ready
       ? (data.hot ? "界面包已验证。刷新会清除本页未保存的选择，也可以下次打开时生效。"

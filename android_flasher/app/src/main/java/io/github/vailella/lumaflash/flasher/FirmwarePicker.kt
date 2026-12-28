@@ -1,0 +1,308 @@
+package io.github.vailella.lumaflash.flasher
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
+import java.util.Locale
+
+internal data class FirmwareChoice(
+    val id: String, val title: String, val hint: String, val family: String = "", val group: Boolean = false
+)
+
+/** The lookup key stays the exact member path for an archive and the target id for a feed. */
+internal data class PickerEntry(
+    val key: String, val target: ReleaseTarget, val filename: String, val family: String = "", val board: String = ""
+)
+
+internal fun OnlineFirmware.Entry.pickerEntry() = PickerEntry(target.id, target, filename, family, board)
+
+internal fun FirmwareArchive.pickerEntries() = members.mapNotNull { member ->
+    releaseTarget(member)?.let { PickerEntry(member, it, member.substringAfterLast('/'), board = boardMarker(member)) }
+}.associateBy { it.key }
+
+internal fun PickerEntry.pickerFamily(): String {
+    if (family.isNotBlank()) return family
+    // Older release manifests predate the family field. Group names are for
+    // browsing only. A board is always selected using its own verified key.
+    when (target.id) {
+        "ad600bm_g3", "ad600m" -> return "AD600M / AD600BM"
+        "it32_wz" -> return "iT32"
+        "ad100proii" -> return "AD100 Pro II"
+    }
+    val model = target.model.removeSuffix(" (${target.generation})").removeSuffix(" (VerA)")
+        .removeSuffix(" Z01").removeSuffix(" Z02")
+    return if (target.mount.length == 1) model.removeSuffix(target.mount).trimEnd('-', ' ').ifEmpty { model }
+    else model
+}
+
+private val numbers = Regex("\\d+")
+
+internal fun PickerEntry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
+    .replace(numbers) { it.value.padStart(6, '0') }
+
+internal fun PickerEntry.matchesSearch(query: String): Boolean {
+    val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    return words.all { word ->
+        when {
+            word.equals("Z01", true) || word.equals("Z02", true) ->
+                if (board.isNotBlank()) board.equals(word, true)
+                else target.matchesChoice(listOf(word), filename) && !target.choiceLabel().contains("无 Z", true)
+            word.length == 1 -> target.matchesChoice(listOf(word), filename)
+            else -> target.matchesChoice(listOf(word), filename) ||
+                board.contains(word, true) || family.contains(word, true)
+        }
+    }
+}
+
+/** Never choose a board implicitly. Even a single visible search match needs a deliberate tap. */
+internal fun firmwareChoices(
+    names: List<String>,
+    entries: Map<String, PickerEntry>,
+    family: String?,
+    label: (String) -> String
+): List<FirmwareChoice> {
+    if (entries.isEmpty()) return names.map { FirmwareChoice(it, label(it), it) }
+    val visible = names.mapNotNull(entries::get)
+    if (family == null) return visible.groupBy { it.pickerFamily() }.map { (name, rows) ->
+        val mounts = rows.map { it.target.mount }.filter(String::isNotBlank).distinct().joinToString(" / ")
+        FirmwareChoice(name, name, listOfNotNull("${rows.size} 个版本", mounts.ifBlank { null }).joinToString(" · "),
+            family = name, group = true)
+    }
+    return visible.filter { it.pickerFamily() == family }.map { entry ->
+        val target = entry.target
+        val info = listOf(entry.board, target.generation, target.version)
+            .filter { it.isNotBlank() && !label(entry.key).contains(it) }
+        FirmwareChoice(entry.key, label(entry.key), info.joinToString(" · "), family)
+    }
+}
+
+internal class FirmwarePicker(
+    private val context: Context,
+    private val names: List<String>,
+    private val label: (String) -> String,
+    private val search: (String) -> List<String>,
+    private val hasPanel: (String) -> Boolean,
+    private val entries: Map<String, PickerEntry>,
+    private val advice: Boolean,
+    private val onCancel: () -> Unit,
+    private val onChoice: (String, Boolean) -> Unit
+) {
+    private var family: String? = null
+    private var selected: String? = null
+    private var mount = ""
+    private val filters = context.row()
+    private val filterStrip = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(filters)
+    }
+    private var choices = emptyList<FirmwareChoice>()
+    private var submitted = false
+    private val back = context.glyph(Mark.BACK, StudioColors.ink, "返回上一级") { previous() }
+    private val title = context.label("", 20, bold = true)
+    private val hint = context.label("", 13, StudioColors.muted)
+    private val warning = context.label("", 13, StudioColors.copper).apply {
+        background = context.shape(StudioColors.warm, 10)
+        inset(12)
+    }
+    private val query = EditText(context).apply {
+        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或板型"
+        isSingleLine = true
+        studioSize(16)
+        imeOptions = EditorInfo.IME_ACTION_SEARCH
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        background = context.shape(StudioColors.canvas, 12, StudioColors.line)
+        minimumHeight = context.dp(50)
+        inset(13, 10)
+    }
+    private val list = ListView(context).apply {
+        divider = ColorDrawable(StudioColors.line)
+        dividerHeight = context.dp(1)
+        isFastScrollEnabled = true
+    }
+    private val edition = context.column()
+    private val editionScroll = ScrollView(context).apply { addView(edition) }
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = choices.size
+        override fun getItem(position: Int) = choices[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val cell = (convertView as? ViewGroup) ?: context.row().apply {
+                inset(4, 14)
+                minimumHeight = context.dp(65)
+                slot(context.column().apply {
+                    slot(context.label("", 16, bold = true))
+                    slot(context.label("", 13, StudioColors.muted), top = 4)
+                }, weight = 1f)
+                slot(Symbol(context, Mark.NEXT, StudioColors.muted), start = 9,
+                    width = context.dp(19), height = context.dp(19))
+            }
+            val content = cell.getChildAt(0) as ViewGroup
+            val item = getItem(position)
+            (content.getChildAt(0) as TextView).text = item.title
+            (content.getChildAt(1) as TextView).apply {
+                text = item.hint
+                shown(item.hint.isNotBlank() && item.hint != item.title)
+            }
+            return cell
+        }
+    }
+    private lateinit var dialog: AlertDialog
+
+    fun show(): AlertDialog {
+        val body = context.column().apply {
+            inset(18, 10)
+            background = context.shape(StudioColors.paper, 18)
+            slot(context.row().apply {
+                slot(back, width = context.dp(48), height = context.dp(48))
+                slot(title, weight = 1f)
+                slot(context.glyph(Mark.CLOSE, StudioColors.muted, "取消选择") { dialog.cancel() },
+                    width = context.dp(48), height = context.dp(48))
+            })
+            slot(query, top = 9)
+            slot(filterStrip, top = 8)
+            slot(hint, top = 12)
+            slot(warning, top = 8)
+            slot(editionScroll, weight = 1f, width = MATCH_PARENT, height = 0, top = 8)
+            slot(list, weight = 1f, width = MATCH_PARENT, height = 0, top = 6)
+        }
+        dialog = AlertDialog.Builder(context).setView(body)
+            .setOnCancelListener { if (!submitted) onCancel() }
+            .setOnKeyListener { _, code, event ->
+                if (code == KeyEvent.KEYCODE_BACK && (family != null || selected != null)) {
+                    if (event.action == KeyEvent.ACTION_UP) previous()
+                    true
+                } else false
+            }.create()
+        list.adapter = adapter
+        list.setOnItemClickListener { _, _, position, _ ->
+            val choice = choices.getOrNull(position) ?: return@setOnItemClickListener
+            hideKeyboard()
+            when {
+                choice.group -> { family = choice.family; mount = ""; render() }
+                hasPanel(choice.id) -> { selected = choice.id; render() }
+                else -> submit(choice.id, false)
+            }
+        }
+        query.doAfterTextChanged { render() }
+        query.setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            hideKeyboard()
+            // A search can narrow the family, but never confirm a hardware version.
+            choices.singleOrNull()?.takeIf { it.group }?.let {
+                family = it.family
+                mount = ""
+                render()
+            }
+            true
+        }
+        render()
+        dialog.show()
+        query.requestFocus()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            setLayout(MATCH_PARENT, (context.resources.displayMetrics.heightPixels * 0.86).toInt())
+        }
+        return dialog
+    }
+
+    private fun hideKeyboard() {
+        context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(query.windowToken, 0)
+    }
+
+    private fun submit(id: String, linked: Boolean) {
+        if (submitted) return
+        submitted = true
+        dialog.dismiss()
+        onChoice(id, linked)
+    }
+
+    private fun previous() {
+        if (selected != null) selected = null else family = null
+        render()
+    }
+
+    private fun render() {
+        val id = selected
+        val visible = if (query.text.isNullOrBlank()) names else search(query.text.toString())
+        val mounts = visible.mapNotNull(entries::get).filter { it.pickerFamily() == family }
+            .map { it.target.mount }.filter { it.isNotBlank() }.distinct().sorted()
+        if (mount !in mounts) mount = ""
+        filterStrip.shown(id == null && mounts.size > 1)
+        filters.removeAllViews()
+        if (mounts.size > 1) {
+            for (name in listOf("") + mounts) {
+                val active = name == mount
+                val button = context.action(name.ifEmpty { "全部卡口" },
+                    if (active) StudioColors.night else StudioColors.soft,
+                    if (active) Color.WHITE else StudioColors.ink) {
+                    mount = name
+                    render()
+                }
+                button.isSelected = active
+                button.contentDescription = if (name.isEmpty()) "全部卡口" else "$name 卡口"
+                button.minWidth = context.dp(48)
+                filters.slot(button, start = if (name.isEmpty()) 0 else 6)
+            }
+        }
+        val filtered = if (mount.isEmpty()) visible else visible.filter { entries[it]?.target?.mount == mount }
+        choices = firmwareChoices(filtered, entries, family, label)
+        title.text = when {
+            id != null -> "选择功能版本"
+            entries.isEmpty() -> "选择包内固件"
+            family != null -> family
+            else -> "选择设备"
+        }
+        back.shown(family != null || id != null)
+        query.shown(id == null)
+        list.shown(id == null)
+        hint.text = when {
+            id != null -> label(id)
+            choices.isEmpty() -> "没有匹配项。请清除搜索或返回上一级。"
+            entries.isNotEmpty() && family == null -> "${choices.size} 个型号 · 请先选择机身"
+            entries.isEmpty() -> "${choices.size} 个文件 · 请核对完整路径和版本"
+            else -> "${choices.size} 个版本 · 逐项核对卡口和机身标记"
+        }
+        val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
+        warning.text = when {
+            id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true)) ->
+                "X3 Pro N 的这两个版本都会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
+            board.startsWith("ad200pro") && !board.contains("ii") -> "请查看机身有无 Version A 贴纸，两个版本不能混用。"
+            board.startsWith("x2t") -> "先核对卡口，再核对 Z01、Z02 或无标记版本。"
+            advice && family != null && choices.any { it.title.startsWith("建议 · ") } ->
+                "建议仅供参考，仍须按实际机身标记选择。"
+            else -> ""
+        }
+        warning.shown(warning.text.isNotBlank())
+        editionScroll.shown(id != null)
+        editionScroll.scrollTo(0, 0)
+        edition.removeAllViews()
+        if (id != null) {
+            fun variant(title: String, description: String, panel: Boolean) =
+                SourceItem(context, if (panel) Mark.RADIO else Mark.FLASH, title, description).apply {
+                    setOnClickListener { submit(id, panel) }
+                }
+            edition.slot(variant("普通版", "常规使用，不发送面板操作。", false))
+            edition.divider()
+            edition.slot(variant("LumaSync 联动试用版", "用于配合 LumaSync 发送面板操作。", true))
+        }
+        adapter.notifyDataSetChanged()
+        list.setSelection(0)
+    }
+}

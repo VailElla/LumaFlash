@@ -1,0 +1,173 @@
+/* Browser-only tests with deterministic catalog responses. No USB enumeration or real writing. */
+export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
+  const click = selector => evalJs('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const change = (selector, value) => evalJs(`(() => {
+    const field=document.querySelector(${JSON.stringify(selector)});
+    field.value=${JSON.stringify(value)};
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  const viewport = async (width, height=880) => {
+    await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await evalJs("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+  };
+  await waitFor("高级工具载入设备目录","typeof Bench !== 'undefined' && Bench.state.loaded");
+  check("页面标题为 LumaFlash",await evalJs("document.title.includes('LumaFlash')"));
+  check("全部机型由本地目录提供",await evalJs(`
+    document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
+    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 125`));
+  // Intercept all live endpoints before entering any tool. Only the synthetic dry-run job reaches the server.
+  await evalJs(`(() => {
+    const fetchLocal=window.fetch;
+    const api=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data}),{headers:{"Content-Type":"application/json"}}));
+    window.requests=[];
+    window.deliverFile = bytes => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(bytes)],'example.bin'));
+      window.chooser.files=transfer.files;
+      window.chooser.dispatchEvent(new Event('change'));
+    };
+    const open=HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click=function() {
+      if(this.type==='file') window.chooser=this;
+      else open.call(this);
+    };
+    window.byText=(label,scope='#station') => [...document.querySelectorAll(scope+' button')].find(b=>b.textContent.trim()===label);
+    window.fetch=(url,init={})=>{
+      const path=String(url);
+      if (!path.startsWith('/api/flasher/') && path !== '/api/generate') return fetchLocal(url,init);
+      const body=init.headers?.['Content-Type']==='application/json' ? JSON.parse(init.body) : {};
+      window.requests.push({path,body});
+      if(path==='/api/generate') {
+        if (${Boolean(opts.all || opts.only)}) return fetchLocal(url,init);
+        const files=body.devices.map(id=>({device:id,name:id,filename:id+'_keyD798.bin',patch_count:4,
+          size:1024,sha256:'b'.repeat(64),verify_results:[{ok:true,msg:'PASS'}]}));
+        return api({build:{id:'fixture',created:'2026-01-01',key:{hex:'0xD798'},verify:true,files}});
+      }
+      if(path==='/api/flasher/scan-match') return api({devices:[1,2].map(n=>({id:'item'+n,hardware_key:'v'+n,
+        protocol:'G3',driver_status:'ready',description:'虚拟设备 '+n,match:{confidence:'protocol_only'}}))});
+      if(path==='/api/flasher/catalog') return api({source:'https://example.invalid/catalog',version:'test',targets:[
+        {id:'ad200a',model:'AD200 Pro',filename:'AD200A.dfu',sha256:'a'},
+        {id:'x2ts',model:'X2T-S',mount:'S',board:'Z01',filename:'X2T-Z01.bin',sha256:'b'}
+      ]});
+      if(path==='/api/flasher/download') {
+        if(!body.base) return api({base_required:{base_name:'X2T.bin',base_size:4,base_sha256:'abc'}});
+        return api({token:'assembled',firmware:{valid:true,protocol:'G3',filename:'assembled.bin',sha256:'b'}});
+      }
+      if(path==='/api/flasher/inspect' || path.startsWith('/api/flasher/status/') ||
+          path==='/api/flasher/start' && body.dry_run===true) return fetchLocal(url,init);
+      throw Error('Blocked a non-simulated operation: '+path);
+    };
+    return true;
+  })()`);
+  const demo = await evalJs("Bench.demo");
+  await click('[data-device="x3s"]');
+  await click('[data-device="x3pros"]');
+  await click('#nextStage');
+  check("进入配置后只显示当前步骤",await evalJs('Bench.$("select").hidden && !Bench.$("configure").hidden && Bench.$("export").hidden'));
+  check("X3 有默认开启的预设开关",await evalJs('document.querySelector("[data-option=preset]").checked'));
+  await click('[data-option=preset]');
+  await waitFor("关闭预设后构建和功能摘要同步",
+    `!Bench.state.busy && Bench.workshop.settings("x3s").preset === false && !document.querySelector("[data-option=preset]").checked &&
+      Bench.$("effect").textContent.includes("需开启")`);
+  await click('[data-option=preset]');
+  await waitFor("恢复预设后重新显示槽位",`!Bench.state.busy && /P1.*P4/.test(Bench.$("effect").textContent)`);
+  await change("#activeModel","x3pros");
+  check("X3 Pro 使用内置预设，无无效开关",await evalJs(`
+    !document.querySelector('[data-option=preset]') && /P1.*P8/.test(Bench.$("effect").textContent)`));
+  await click('[data-option=touch_ui]');
+  await waitFor("关闭触屏入口后说明依赖条件",`!Bench.state.busy && Bench.workshop.settings('x3pros').touch_ui === false &&
+    Bench.$("effect").textContent.includes('需开启')`);
+  await change("[data-batch=touch_ui]","on");
+  await click("#applyBatch");
+  await waitFor("批量更改需先预览","Bench.$('sheet').open");
+  await click("#sheetActions .primary");
+  await waitFor("批量操作保留单机明确关闭项",`!Bench.$("sheet").open && !document.querySelector('[data-option=touch_ui]').checked`);
+  await click("#ttl-switch-hint summary");
+  check("TTL 发射与接收帮助覆盖默认值、混用和机型入口",await evalJs(`(() => {
+    const box=Bench.$('ttl-switch-hint');
+    return box.open && ["TTL 发射 → 原版协议","TTL 发射 → 增强协议","TTL 接收 → 增强",
+      "选「标准」只接收标准指令","关闭抗重放","KEY OFF","X3 Pro","iT30 Pro","V100","V480","TTL / POWER"]
+      .every(label=>box.innerText.includes(label));
+  })()`));
+  for (const width of [320,390,768,1200]) {
+    await viewport(width);
+    check(width + "px 下选项与帮助不横向溢出",await evalJs("document.documentElement.scrollWidth<=innerWidth"));
+  }
+  await viewport(1440,1050);
+  await click("#ttl-switch-hint summary");
+  await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D798' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
+  if (opts.only || opts.all) {
+    if (demo) throw Error("演示模式不能验证实际固件生成。");
+    if (opts.only && !/^[a-zA-Z0-9_-]+$/.test(opts.only)) throw Error("无效的设备 ID");
+    await click("#clear");
+    if (opts.only) await click('[data-device="' + opts.only + '"]');
+    else await click("#selectAll");
+    const unavailable = await evalJs("Bench.selected().filter(d=>!d.firmware.matches).map(d=>d.id)");
+    if (unavailable.length) throw Error("实际生成需要已核对的本机底包，缺少 " + unavailable.join("、"));
+    await evalJs('Bench.$("autoFetch").checked=false');
+  }
+  await click('[data-stage=export]');
+  check("输出清单与所选数量一致", await evalJs("Bench.$('plan').querySelectorAll('details').length === Bench.selected().length"));
+  await click("#generate");
+  await evalJs("new Promise(r=>setTimeout(r,200))");
+  if (await evalJs("Bench.$('sheet').open")) await click("#sheetActions .danger");
+  await waitFor("生成结果可查看","!Bench.state.busy && !!Bench.$('output').children.length");
+  if (demo) {
+    check("演示不伪造可下载固件",await evalJs(`Bench.$('output').innerText.includes('未生成固件') &&
+      !Bench.$('output').querySelector('a') && !window.requests.length`));
+    return;
+  }
+  check("所有文件默认收起，整包下载入口突出",await evalJs(`document.querySelectorAll('.build-file').length===Bench.selected().length &&
+    [...document.querySelectorAll('.build-file')].every(n=>!n.open && n.textContent.includes('.')) &&
+    document.querySelector('#output a.all-files').offsetHeight >= 56`));
+  await click('.build-file>summary');
+  check("可查看摘要、补丁点、离线验证、下载路径",await evalJs(`(() => {
+    const card=document.querySelector('.build-file');
+    return card.open && /[0-9a-f]{64}/.test(card.innerText) && /补丁点/.test(card.innerText) &&
+      /离线验证/.test(card.innerText) && !!card.querySelector('a[download]');
+  })()`));
+  check("本次制作的文件集与目标一致",await evalJs(`(() => {
+    const sent=window.requests.find(r=>r.path==='/api/generate').body;
+    return sent.key==='0xD798' && sent.devices.join()===Bench.selected().map(d=>d.id).join() &&
+      (!sent.devices.includes('x3pros') || sent.options.x3pros?.touch_ui===false);
+  })()`));
+  await click("#sendQueue");
+  await waitFor("队列导入不会触发 USB 扫描或写入",`Bench.state.room==='station' &&
+    document.querySelectorAll('.queue-row').length===Bench.selected().length &&
+    !window.requests.some(r=>r.path.startsWith('/api/flasher/'))`);
+  await evalJs('byText("在线清单").click();byText("读取清单").click()');
+  await waitFor("读取在线清单",`document.querySelector('[aria-label="选择在线固件"]')?.options.length===2`);
+  await evalJs(`(()=>{const q=document.querySelector('#station input[type=search]');q.value='X2T S Z01';q.oninput();byText('下载并校验').click()})()`);
+  await waitFor("在线筛选后要求匹配底包",`!!byText("选择匹配的文件") && Bench.$("station").textContent.includes("X2T.bin")`);
+  await evalJs('byText("选择匹配的文件").click();deliverFile([1,2,3])');
+  check("错误长度不上传底包",await evalJs("window.requests.filter(r=>r.path.endsWith('/download')).length===1"));
+  await evalJs(`byText('选择匹配的文件').click();document.querySelector('#station input[type=search]').oninput();deliverFile([1,2,3,4])`);
+  check("更改筛选后旧选择回调失效",await evalJs("window.requests.filter(r=>r.path.endsWith('/download')).length===1"));
+  await evalJs('byText("下载并校验").click()');
+  await waitFor("可重新选择底包",'!!byText("选择匹配的文件")');
+  await evalJs('byText("选择匹配的文件").click();deliverFile([1,2,3,4])');
+  await waitFor("底包合成绑定原清单条目",`Bench.$("station").textContent.includes("assembled.bin") &&
+    window.requests.some(r=>r.body.base==="AQIDBA==" && r.body.id==="x2ts" && r.body.sha256==="b")`);
+  await evalJs(`(() => {
+    byText('选择本机固件').click();
+    const file=new Uint8Array(8192),view=new DataView(file.buffer);
+    view.setUint32(0,0x20004000,true);view.setUint32(4,0x08004101,true);
+    deliverFile(file);
+  })()`);
+  await waitFor("合成固件通过真实解析",`Bench.$("station").innerText.includes("example.bin")`);
+  await evalJs('byText("模拟演练").click()');
+  await waitFor("G3 虚拟设备刷写完成",`Bench.$("station").innerText.includes("演练完成，未写入真机")`);
+  await evalJs('byText("扫描 USB").click()');
+  await waitFor("模拟两台设备，不预选真机",`document.querySelector('[aria-label="USB 设备"]')?.value==='' && byText("核对并写入真机").disabled`);
+  await change('[aria-label="USB 设备"]',"item1");
+  await evalJs('byText("核对并写入真机").click()');
+  await waitFor("必须确认文件和机身","Bench.$('sheet').open");
+  await click("#sheetActions .danger");
+  check("未勾选确认时保留对话框",await evalJs("Bench.$('sheet').open"));
+  await click('#sheetBody input[type=checkbox]');
+  await change('[aria-label="USB 设备"]',"item2");
+  await click("#sheetActions .danger");
+  await waitFor("切换设备后原确认无效",`!Bench.$('sheet').open && Bench.$('fault').textContent.includes('改变')`);
+  check("全程没有真机请求",await evalJs(`window.requests.filter(r=>r.path.endsWith('/start') ||
+    r.path.endsWith('/direct-flash')).every(r=>r.body.dry_run===true)`));
+}

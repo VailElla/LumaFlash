@@ -46,7 +46,7 @@ function show(message, advice = "", detail = "", error = false) {
 function lock(active) {
   state.busy = active;
   document.querySelectorAll("#update button,nav button").forEach(b => { b.disabled = active; });
-  $("pairingPreset").disabled = $("privateKey").disabled = $("query").disabled = active;
+  $("nativeTtl").disabled = $("pairingPreset").disabled = $("privateKey").disabled = $("query").disabled = active;
   $("advanced").setAttribute("aria-disabled", String(active));
   $("update").setAttribute("aria-busy", String(active));
 }
@@ -68,6 +68,10 @@ function chooseTab(practice, focus = true) {
   if (state.busy) return;
   $("update").hidden = practice;
   $("practice").hidden = !practice;
+  text("spaceName", practice ? "模拟引闪" : "刷写固件");
+  $("writeStatus").hidden = practice;
+  text("pathName", practice ? "离线练习" : !$("step3").hidden ? "连接与刷写" :
+    !$("step2").hidden ? "准备固件" : state.family || "设备目录");
   if (practice) showStudio();
   $("simTab").setAttribute("aria-pressed", String(practice));
   $("firmwareTab").setAttribute("aria-pressed", String(!practice));
@@ -88,7 +92,9 @@ function step(index) {
     ["连接与刷写", "可以先用虚拟设备演练，或连接真机并核对信息。"]
   ];
   text("heading", headings[index - 1][0]);
-  text("subheading", index === 1 ? headings[0][1] : state.target.name + " · " + describe(state.target));
+  text("subheading", headings[0][1]);
+  presentTarget(index);
+  if (index === 1) decorateList();
   document.querySelectorAll(".steps li").forEach((li, i) => {
     li.classList.toggle("complete", i + 1 < index);
     if (index === i + 1) li.setAttribute("aria-current", "step");
@@ -121,15 +127,7 @@ function writeStatus(label, real = false) {
   $("writeStatus").classList.toggle("real", real);
 }
 
-function icon(name) {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  const use = document.createElementNS(ns, "use");
-  use.setAttribute("href", "#" + name);
-  svg.setAttribute("aria-hidden", "true");
-  svg.append(use);
-  return svg;
-}
+function icon(name) { return Luma.icon(name); }
 
 function pressOne(items, selected) {
   for (const item of items) item.setAttribute("aria-pressed", String(item === selected));
@@ -229,6 +227,7 @@ function list() {
   $("families").hidden = !state.family;
   $("results").setAttribute("aria-label", state.family ? "选择卡口和版本" : "选择型号");
   $("results").replaceChildren(results);
+  decorateList();
   $("results").scrollTop = 0;
   text("count", (state.family ? state.family + " · 核对卡口和机身标记" : groups.size + " 个型号") + " · " + count + " 个版本");
 }
@@ -255,7 +254,8 @@ async function chooseBoard(rows) {
 
 function selectDevice(row, suggested = false) {
   state.target = row;
-  $("ttlChoice").hidden = row.id !== "x3pron";
+  rememberTarget(row);
+  $("ttlChoice").hidden = true;
   $("nativeTtl").checked = false;
   versionHint(row.family, row);
   if (suggested) {
@@ -273,11 +273,17 @@ function prepareFromFile(importing) {
   step(2);
   pressOne(buttons("sourceKind"), $(importing ? "file" : "make"));
   $("makeActions").hidden = importing;
+  $("buildKeyHint").hidden = importing;
   $("panelChoice").hidden = importing || !state.target.panel;
+  $("ttlChoice").hidden = importing || state.target.id !== "x3pron";
   if (importing) {
+    $("nativeTtl").checked = false;
     state.panel = false;
     state.mode = "file";
     filePrompt("file");
+  } else if (state.target.id === "x3pron") {
+    // Both registered inputs are handled locally. Delta packages do not apply here.
+    setMode($("local"));
   }
 }
 
@@ -285,6 +291,7 @@ function chooseEdition(linked) {
   if (state.busy) return;
   prepareFromFile(false);
   state.panel = !!state.target?.panel && linked;
+  if (state.mode === "local") filePrompt("local");
   pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
   text("editionTip", state.panel ?
     "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。实际连接和灯光响应仍待验证。" :
@@ -333,7 +340,7 @@ async function binary(file) {
 
 async function prepare(file) {
   const body = { id: state.target.id, mode: state.mode, revision: state.revision, panel: state.panel };
-  if (state.target.id === "x3pron" && state.mode !== "file") body.nativeTtl = $("nativeTtl").checked;
+  if (state.target.id === "x3pron" && state.mode === "local") body.nativeTtl = $("nativeTtl").checked;
   show(file ? "正在本机校验和准备固件…" : state.mode === "auto" ? "正在获取并校验对应版本，请稍候…" : state.mode === "online" ? "正在获取更新…" : "正在检查离线更新包…");
   if (file) {
     body.data = await binary(file);
@@ -372,6 +379,7 @@ async function connect() {
   state.connection = null;
   $("connected").hidden = true;
   show("正在读取设备信息…", "请暂时不要插拔连接线。");
+  const started = performance.now();
   const data = await request("/api/guide/connect", selection());
   state.connection = data;
   show("");
@@ -379,6 +387,7 @@ async function connect() {
   text("connectionTip", data.manual ? "这台设备无法完整报告型号。请逐项对照机身、卡口和贴纸，无法确认时请不要写入。" :
     "请再次核对机身型号和版本。两分钟内未确认，需要重新检查连接。");
   $("connected").hidden = false;
+  startProofClock(data, started);
   $("connected").scrollIntoView({block: "nearest"});
 }
 
@@ -456,6 +465,127 @@ async function runJob(rehearsal) {
   }
 }
 
+// Only registry IDs are remembered. Picking a recent item always goes through the board chooser.
+const recentKey = 'lumaflash:recent-models';
+function recentModels() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(recentKey));
+    return Array.isArray(ids) ? ids.map(id => state.models.find(m => m.id === id)).filter(Boolean).slice(0, 4) : [];
+  } catch { return []; }
+}
+
+function rememberTarget(row) {
+  try {
+    const ids = [row.id, ...recentModels().filter(m => m.family !== row.family).map(m => m.id)];
+    localStorage.setItem(recentKey, JSON.stringify(ids.slice(0, 4)));
+  } catch { /* Recent models are optional in a private window. */ }
+}
+
+function decorateList() {
+  const filtered = Boolean($("query").value.trim()) || state.role !== "全部";
+  $("resetFilters").hidden = !filtered;
+  const strip = $("recents");
+  const recent = recentModels();
+  strip.hidden = Boolean(filtered || state.family || !recent.length);
+  if (!strip.hidden) {
+    strip.replaceChildren();
+    const label = document.createElement("span");
+    label.textContent = "最近选择";
+    strip.append(label);
+    for (const row of recent) {
+      const button = document.createElement("button");
+      button.className = "small";
+      button.textContent = row.family;
+      button.onclick = () => buttons("results").find(item => item.dataset.family === row.family)?.click();
+      strip.append(button);
+    }
+    const clear = document.createElement("button");
+    clear.className = "ghost small";
+    clear.textContent = "清除记录";
+    clear.onclick = () => {
+      try { localStorage.removeItem(recentKey); } catch { /* Optional. */ }
+      strip.hidden = true;
+    };
+    strip.append(clear);
+  }
+  $("results").classList.toggle("versions", Boolean(state.family));
+  for (const button of buttons("results")) {
+    const row = state.models.find(m => button.dataset.device ? m.id === button.dataset.device : m.family === button.dataset.family);
+    if (!row) continue;
+    if (button.querySelector(".instrument")) continue;
+    const picture = Luma.instrument(row.family, row.category);
+    const former = button.querySelector(".item-icon");
+    if (former) former.replaceWith(picture);
+    else button.prepend(picture);
+    if (!button.querySelector("svg:not(.instrument)")) button.append(Luma.icon("chevron"));
+  }
+  text("pathName", state.family || "设备目录");
+}
+
+function presentTarget(index) {
+  text("pathName", index === 1 ? (state.family || "设备目录") : index === 2 ? "准备固件" : "连接与刷写");
+  if (index === 1) return;
+  const row = state.target;
+  const box = $(index === 2 ? "chosen" : "checkedTarget");
+  const model = document.createElement("strong");
+  model.textContent = row.name;
+  const version = document.createElement("span");
+  version.textContent = [row.mount && row.mount + " 卡口", row.board, row.version].filter(Boolean).join(" · ");
+  const format = document.createElement("code");
+  format.textContent = row.generation;
+  box.replaceChildren(Luma.instrument(row.family, row.category), model, version, format);
+  text("subheading", index === 2 ? "下载完整固件，或从本机选择文件。" : "准备完成。可先模拟刷写，再检查真机连接。");
+  if (index === 3) {
+    text("checkedName", state.file.filename);
+    text("checkedDigest", state.file.digest);
+    text("confirmDigest", state.file.digest);
+  }
+}
+
+// The server also expires this one-time proof in two minutes. Don't let a stale review look usable.
+let proofTimer;
+function startProofClock(result, started) {
+  clearInterval(proofTimer);
+  const update = () => {
+    if (state.connection !== result) {
+      clearInterval(proofTimer);
+      return;
+    }
+    const seconds = Math.max(0, Math.ceil(120 - (performance.now() - started) / 1000));
+    text("confirmClock", "连接确认还剩 " + seconds + " 秒");
+    if (!seconds) {
+      clearInterval(proofTimer);
+      state.connection = null;
+      $("connected").hidden = true;
+      $("agreement").checked = false;
+      $("confirm").close();
+      show("连接检查已过期，请重新检查设备。");
+    }
+  };
+  proofTimer = setInterval(update, 1000);
+  update();
+}
+
+$("resetFilters").onclick = () => {
+  $("query").value = "";
+  buttons("categories")[0].click();
+  $("query").focus();
+};
+document.addEventListener("keydown", event => {
+  if (state.busy || $("step1").hidden || $("update").hidden || document.querySelector("dialog[open]") ||
+      event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "/" && !event.target.matches("input,textarea,select")) {
+    event.preventDefault();
+    $("query").focus();
+  }
+  if (event.key === "Enter" && event.target === $("query") && buttons("results").length === 1) {
+    event.preventDefault();
+    buttons("results")[0].click();
+  }
+  if (event.key === "Escape" && state.family) $("families").click();
+});
+
+
 async function init() {
   $("retryLoad").hidden = true;
   $("simTab").disabled = true;
@@ -494,7 +624,7 @@ for (const id of ["auto", "autoPanel"]) {
     if (state.busy) return;
     step(2);
     pressOne(buttons("sourceKind"), null);
-    $("panelChoice").hidden = $("makeActions").hidden = true;
+    $("buildKeyHint").hidden = $("ttlChoice").hidden = $("panelChoice").hidden = $("makeActions").hidden = true;
     state.mode = "auto";
     state.panel = id === "autoPanel";
     perform(() => prepare(null));
@@ -511,6 +641,23 @@ $("standard").onclick = () => chooseEdition(false);
 $("panel").onclick = () => chooseEdition(true);
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);
 $("choose").onclick = () => $("localFile").click();
+for (const eventName of ["dragover", "drop"]) {
+  document.addEventListener(eventName, event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault(); // Never navigate the desktop app away from an active operation.
+    if (state.busy || $("step2").hidden || $("update").hidden || $("fileBox").hidden ||
+        !$("fileBox").contains(event.target) || document.querySelector("dialog[open]")) return;
+    $("fileBox").classList.toggle("drag", eventName === "dragover");
+    if (eventName === "drop") {
+      const files = event.dataTransfer.files;
+      if (files.length !== 1) return show("请一次拖入一个固件文件。", "", "", true);
+      perform(() => prepare(files[0]));
+    }
+  });
+}
+$("fileBox").ondragleave = event => {
+  if (!$("fileBox").contains(event.relatedTarget)) $("fileBox").classList.remove("drag");
+};
 $("localFile").onchange = () => {
   const file = $("localFile").files[0];
   $("localFile").value = "";
@@ -539,4 +686,5 @@ if (params.get("desktop") === "1") {
   setInterval(ping, 2200);
   window.addEventListener("pagehide", () => navigator.sendBeacon("/api/app/bye", ""));
 }
-init();
+// The local catalog can finish before practice.js has defined the shared rig.
+document.addEventListener("DOMContentLoaded", init, {once:true});

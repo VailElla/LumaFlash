@@ -138,6 +138,145 @@ class Boundary(unittest.TestCase):
         with self.assertRaises(ValueError):
             live.exchange(files, dict(session=a, op="log"))
 
+    def test_empty_desk_stays_offline_except_for_one_explicit_attachment(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.dict(os.environ, {"LUMAFLASH_CACHE_DIR": tmp, "LUMAFLASH_BASELINES": tmp}),
+              patch("fw_fetcher.REPO", tmp),
+              patch.object(guide, "practice_selection", wraps=guide.practice_selection) as resolve,
+              patch("fw_fetcher._download_to_temp", side_effect=OSError("disabled")) as vendor,
+              patch("fw_fetcher.download_public_input", side_effect=OSError("disabled")) as shared,
+              patch.object(guide.online, "download", side_effect=OSError("disabled")) as asset):
+            def add(node, model, **kw):
+                return desk.exchange(dict(op="attach", node=node, config=config(model, **kw)))["node"]
+
+            tx = add("tx1", "x3pros")
+            rx = add("rx2", "ad200proii_mask")
+            add("rx3", "ad100")
+            self.assertEqual([c.kwargs["download"] for c in resolve.call_args_list], [False] * 3)
+            for fetch in (vendor, shared, asset):
+                fetch.assert_not_called()
+            for invalid in ("false", 1, {}, None):
+                with self.subTest(value=invalid), self.assertRaises(ValueError):
+                    add("rx2", "ad200proii_mask", download=invalid)
+            self.assertEqual(resolve.call_count, 3)
+            with self.assertRaisesRegex(ValueError, "未能获取"):
+                add("rx2", "ad200proii_mask", download=True)
+            self.assertTrue(resolve.call_args.kwargs["download"])
+            self.assertEqual(desk.serial["rx2"], rx["generation"])
+            add("rx3", "ad100", original=True)
+            self.assertFalse(resolve.call_args.kwargs["download"])
+            report = desk.exchange(dict(op="action", node="tx1", generation=tx["generation"],
+                                        action="shutter_fire"))
+            self.assertEqual(report["result"]["flashes"]["rx2"], 1)
+
+    def test_screen_retry_cannot_clear_activity_or_download_for_unsupported_panels(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("缺少本地文件")) as resolve:
+            for model in ("p2400", "ad100"):
+                with self.subTest(model=model):
+                    cfg = config(model)
+                    n = desk.exchange(dict(op="attach", node="rx0", config=cfg))["node"]
+                    ref = dict(node="rx0", generation=n["generation"])
+                    self.assertEqual(bool(n["display_limit"]), model == "p2400")
+                    if model == "p2400":
+                        self.assertIn("外部图集", n["reason"])
+                        self.assertEqual(desk.sim._get_node("rx0").snapshot()["display_limit"], n["reason"])
+                    desk.exchange(dict(op="action", action="test_flash", **ref))
+                    calls = resolve.call_count
+                    for download in (True, False):
+                        with self.assertRaises(ValueError):
+                            desk.exchange(dict(op="reload", config={**cfg, "download": download}, **ref))
+                    if model == "p2400":
+                        self.assertEqual(resolve.call_count, calls)
+                    unchanged = desk.exchange(dict(op="frame", **ref))["node"]
+                    self.assertEqual(unchanged["flash_count"], 1)
+                    self.assertEqual(unchanged["generation"], n["generation"])
+
+    def test_rejected_profile_edit_preserves_node_and_does_not_echo_key(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("离线")):
+            cfg = config("ad100")
+            n = desk.exchange(dict(op="attach", node="rx0", config=cfg))["node"]
+            ref = dict(node="rx0", generation=n["generation"])
+            desk.exchange(dict(op="action", action="test_flash", **ref))
+            for key in ("ZZZZ", "0000"):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "配对密钥") as caught:
+                    desk.exchange(dict(op="attach", node="rx0", config={**cfg, "pairKey": key}))
+                self.assertNotIn(key, str(caught.exception))
+                self.assertEqual(desk.exchange(dict(op="frame", **ref))["node"]["flash_count"], 1)
+
+    def test_power_cycle_isolates_a_receiver_from_radio_and_queued_input(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        with patch.object(guide, "practice_selection", side_effect=ValueError("没有底包")):
+            tx = desk.exchange(dict(op="attach", node="tx0", config=config("x3pros")))["node"]
+            rx = desk.exchange(dict(op="attach", node="rx0", config={**config("ad100"), "group": "B"}))["node"]
+            second = desk.exchange(dict(op="attach", node="rx1", config=config("ad200")))["node"]
+
+        def operate(device, op, **kw):
+            return desk.exchange(dict(node=device["node"], generation=device["generation"], op=op, **kw))
+
+        with self.assertRaises(ValueError):
+            operate(rx, "power", on=1)
+        off = operate(rx, "power", on=False)["node"]
+        self.assertFalse(off["powered"])
+        self.assertEqual(off["displayExecution"], "off")
+        self.assertNotIn("screen", off)
+        self.assertEqual(off["actions"], [])
+        for op in ("frame", "input", "configure", "action", "replay"):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "关机"):
+                operate(off, op)
+        with self.assertRaisesRegex(ValueError, "替换"):
+            operate(rx, "input", input={"key": "right"})
+        for fn in (lambda: desk.sim.node_action("rx0", "test_flash"),
+                   lambda: desk.sim.update_node_config("rx0", {"group": "C"}),
+                   lambda: desk.sim.node_screen("rx0"),
+                   lambda: desk.sim.node_mcu("rx0", "step")):
+            with self.assertRaisesRegex(SimError, "关机"):
+                fn()
+        result = operate(tx, "action", action="shutter_fire")
+        self.assertEqual(result["result"]["flashes"], {"tx0": 0, "rx0": 0, "rx1": 1})
+        self.assertEqual(result["nodes"]["rx0"]["rx_count"], rx["rx_count"])
+        enabled = operate(off, "power", on=True)["node"]
+        self.assertTrue(enabled["powered"])
+        self.assertEqual((enabled["group"], enabled["rf_id"], enabled["channel"]), ("B", 8, 1))
+        self.assertGreater(enabled["generation"], off["generation"])
+        local = operate(enabled, "action", action="test_flash")
+        self.assertEqual(local["frames"], [])
+        self.assertEqual(local["result"]["flashes"], {"tx0": 0, "rx0": 1, "rx1": 0})
+        remote = operate(tx, "action", action="shutter_fire")
+        self.assertEqual(remote["result"]["flashes"], {"tx0": 0, "rx0": 1, "rx1": 1})
+        disabled = operate(tx, "power", on=False)["node"]
+        with self.assertRaisesRegex(ValueError, "关机"):
+            operate(disabled, "action", action="shutter_fire")
+        self.assertEqual(operate(second, "action", action="test_flash")["result"]["flashes"]["rx1"], 1)
+
+    def test_detent_batch_is_bounded_and_only_accepts_rotation(self):
+        import threading
+        from unittest.mock import Mock
+        from sim.panels import capture
+
+        screen = Mock(frame=True)
+        node = SimpleNamespace(_display=screen, _display_fault=None, _display_changes=set(), _lock=threading.RLock())
+        capture(node, {"key": "right", "repeat": 6})
+        self.assertEqual(screen.apply.call_count, 6)
+        for key, repeat in [("left", True), ("left", 0), ("right", 7), ("left", 1.1), ("press", 2)]:
+            with self.subTest(key=key, repeat=repeat), self.assertRaises(ValueError):
+                capture(node, {"key": key, "repeat": repeat})
+        self.assertEqual(screen.apply.call_count, 6)
+
     def test_registered_panel_coverage_is_explicit(self):
         models = guide.models()
         self.assertEqual(len(models), 125)
@@ -277,6 +416,21 @@ class LiveImages(unittest.TestCase):
         for secret in (first,second):
             self.assertNotIn(secret,json.dumps([tx,good,other,shot]))
 
+    def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
+        for stock in (False, True):
+            with self.subTest(original=stock):
+                head = self.attach("rx0", "ad100", original=stock)
+                self.assertEqual("模拟步进" in head["scope"], not stock)
+                raised = self.touch("left", name="rx0")
+                self.assertEqual(raised["power"], "1/16+0.1")
+                self.assertNotEqual(raised["pixelHash"], head["pixelHash"])
+                self.assertEqual(self.touch("right", name="rx0")["power"], head["power"])
+                self.assertEqual(self.touch("menu", name="rx0")["page"], "C.Fn")
+                self.assertEqual(self.touch("right", name="rx0")["cursor"], 1)
+                back = self.touch("left", name="rx0")
+                self.assertEqual((back["cursor"], back["power"]), (0, head["power"]))
+                self.assertEqual(self.touch("press", name="rx0")["displayExecution"], "firmware")
+
     def test_selection_changes_do_not_rebuild_unrelated_boards(self):
         first = self.attach("tx0","x3pros")
         self.attach("rx0","ad100")
@@ -286,6 +440,48 @@ class LiveImages(unittest.TestCase):
         self.assertEqual((data["generation"], data["focus"]),(first["generation"],2))
         self.assertNotIn("screen",self.run_op("tx0","frame",known=data["pixelHash"])["node"])
 
+    def test_stock_bmii_power_dial_and_refresh_survive_status_icon_limit(self):
+        head = self.attach("rx0", "ad600bmii", original=True)
+        self.assertEqual(head["displayExecution"], "firmware")
+        self.assertIn("图标不刷新", head["displayNote"])
+        right = self.touch("right", name="rx0")
+        self.assertEqual(right["power"], "1/16+0.1")
+        self.assertNotEqual(right["pixelHash"], head["pixelHash"])
+        left = self.touch("left", name="rx0")
+        self.assertEqual((left["power"], left["pixelHash"]), (head["power"], head["pixelHash"]))
+        self.run_op("rx0", "action", action="test_flash")
+        changed = self.run_op("rx0", "configure", params={"power": "1/8"})["node"]
+        self.assertNotEqual(changed["pixelHash"], head["pixelHash"])
+        again = self.run_op("rx0", "reload")["node"]
+        self.assertEqual((again["generation"], again["flash_count"], again["power"]),
+                         (head["generation"], 1, "1/8"))
+        # The status strip and fraction alignment are initialized at startup.
+        # Compare with an independent display started at the same power.
+        fresh = self.attach("rx1", "ad600bmii", original=True, localPower="1/8")
+        self.assertEqual(again["pixelHash"], fresh["pixelHash"])
+        self.assertEqual(self.touch("right", name="rx0")["power"], "1/8+0.1")
+        self.assertEqual(self.touch("left", name="rx0")["pixelHash"], again["pixelHash"])
+        self.assertNotIn("displayNote", self.attach("rx0", "ad600bmii"))
+
+    def test_screen_upgrade_keeps_radio_activity_and_invalidates_old_input(self):
+        with patch.object(guide, "practice_selection", side_effect=ValueError("离线")):
+            tx = self.attach("tx0", "x3pros")
+            rx = self.attach("rx0", "ad100")
+        self.run_op("tx0", "action", action="shutter_fire")
+        prior = self.run_op("rx0", "frame")["node"]
+        self.assertEqual(prior["flash_count"], 1)
+        self.assertGreater(prior["rx_count"], 0)
+        for name, before in (("tx0", tx), ("rx0", rx)):
+            original = self.run_op(name, "frame")["node"]
+            restored = self.run_op(name, "reload", config=config(before["device_id"]))["node"]
+            self.assertEqual(restored["displayExecution"], "firmware")
+            self.assertNotEqual(before["generation"], restored["generation"])
+            for field in ("flash_count", "tx_count", "rx_count"):
+                self.assertEqual(restored[field], original[field])
+            with self.assertRaisesRegex(ValueError, "替换"):
+                self.desk.exchange(dict(op="reload", node=name, generation=before["generation"],
+                                        config=config(before["device_id"])))
+
     def test_registry_frame_round_trip(self):
         for name, row in guide.models().items():
             for stock in (False,True):
@@ -293,8 +489,9 @@ class LiveImages(unittest.TestCase):
                     card = "tx0" if row["transmitter"] else "rx0"
                     n = self.attach(card,name,original=stock)
                     self.assertEqual(n["execution"],"firmware")
-                    if name == "p2400" or stock and name == "ad600bmii":
-                        self.assertTrue(n["reason"])
+                    if name == "p2400":
+                        self.assertIn("外部图集",n["display_limit"])
+                        self.assertEqual(n["display_limit"],n["reason"])
                         self.assertNotIn("screen",n)
                         continue
                     self.assertEqual(n["displayExecution"],"firmware")

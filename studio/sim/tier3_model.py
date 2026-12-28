@@ -318,6 +318,7 @@ class BaseSimNode:
         self.mount = None
         self.x5_sha256 = None
         self.dock = x5.Dock() if self.device_id in catalog.X5 else None
+        self.powered = True
         self.standby = False
         self.selected_groups = list(shooting.PICKER if self.gr_enabled or self.device_id in catalog.X3
                                     else TRIGGER_GROUPS)
@@ -2381,6 +2382,18 @@ class BaseSimNode:
         with self._lock:
             return self._apply_rx_frame_state(frame)
 
+    def switch_power(self, on: bool) -> None:
+        """Simulated power only. Preserve the board and configuration across a restart."""
+        if type(on) is not bool:
+            raise ValueError("请选择开机或关机。")
+        with self._lock:
+            if on == self.powered:
+                return
+            if on:
+                self.perform_action("reboot_node")
+            self.reset_display()
+            self.powered = on
+
     def reset_display(self):
         with self._lock:
             if self._display is not None:
@@ -2525,6 +2538,7 @@ class BaseSimNode:
         }
 
     def snapshot(self) -> dict[str, Any]:
+        from .panels import DISPLAY_LIMITS
         with self._lock:
             s1, s0 = protocol.sync_to_bytes(self.sync_word)
             sync_kind, sync_label = protocol.classify_sync(self.sync_word, self.key, rf_id=self.rf_id)
@@ -2532,6 +2546,7 @@ class BaseSimNode:
             ar_active = radio["pairing_mode"] == "full"
             return {
                 "node_id": self.node_id,
+                "powered": self.powered,
                 "device_id": self.device_id,
                 "name": self.name,
                 "model": self.model,
@@ -2542,6 +2557,7 @@ class BaseSimNode:
                 "tier": self.tier,
                 "exec_mode": self.exec_mode,
                 "fallback_reason": self.fallback_reason,
+                "display_limit": DISPLAY_LIMITS.get(self.device_id),
                 "firmware_mode": self.firmware_mode,
                 "key_hex": "0x%04X" % self.key,
                 "key_enabled": self.key_enabled,

@@ -1,0 +1,103 @@
+/* Synthetic responses exercise selection and consent boundaries. No USB or release service calls. */
+export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
+  const click = id => evalJs('$("'+id+'").click()');
+  const idle = () => waitFor("向导已就绪","!state.busy");
+  await evalJs(`(() => {
+    const original=window.fetch;
+    const respond=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data})));
+    window.operations=[];
+    window.fetch=(url,init={})=>{
+      if(!String(url).startsWith("/api/guide/")) return original(url,init);
+      const body=JSON.parse(init.body||"{}");
+      operations.push({url,body});
+      if(url==="/api/guide/prepare") {
+        if(body.mode==="online" && !body.data) return respond({required:{revision:"first-revision",base_name:"stock.bin"}});
+        return respond({token:"fixture",name:"模拟样本",filename:"sample.bin",size:4096,digest:"a".repeat(64)});
+      }
+      if(url==="/api/guide/connect") return respond({confirmation:"one-time",manual:true});
+      throw Error("真实刷写未获授权。");
+    };
+    window.chooseFixture=name=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File(["fixture"],name));
+      $("localFile").files=transfer.files;
+      $("localFile").dispatchEvent(new Event("change"));
+    };
+    selectDevice(state.models.find(m=>m.id==="x3pron"));
+  })()`);
+  check("下载与完整文件导入不出现双芯片开关",await evalJs(`
+    $("ttlChoice").hidden && ($("file").click(), $("ttlChoice").hidden)`));
+  await click("make");
+  check("X3 Pro N 直接进入本机制作，默认保留热靴",await evalJs(`
+    !$("ttlChoice").hidden && !$("fileBox").hidden && !$("nativeTtl").checked &&
+    $("online").hidden && $("offline").hidden && state.mode==="local"`));
+  await click("panel");
+  await click("nativeTtl");
+  await evalJs("chooseFixture('source.bin')");
+  await idle();
+  check("明确选择联动与双芯片选项后提交",await evalJs(`(() => {
+    const request=operations.at(-1).body;
+    return request.mode==="local" && request.panel && request.nativeTtl && !request.pairingKey &&
+      state.file?.digest === $("checkedDigest").textContent;
+  })()`));
+  await click("connect");
+  await idle();
+  await click("review");
+  check("手动匹配必须独立确认并显示完整摘要",await evalJs(`
+    $("confirm").open && !$("agreement").checked && $("commit").disabled &&
+    $("confirmCopy").textContent.includes("亲自核对") && $("confirmDigest").textContent==="a".repeat(64)`));
+  await click("agreement");
+  check("到期关闭对话框并撤销设备确认",await evalJs(`(() => {
+    if ($("commit").disabled) return false;
+    startProofClock(state.connection,performance.now()-121000);
+    return !state.connection && !$("agreement").checked && !$("confirm").open && $("connected").hidden;
+  })()`));
+  await click("changeFile");
+  await click("file");
+  check("改选完整文件后撤销 TTL 和联动的制作选项",await evalJs(`
+    $("ttlChoice").hidden && !$("nativeTtl").checked && !state.panel && !state.file && !state.connection`));
+  await evalJs("selectDevice(state.models.find(m=>m.id==='x2ts'))");
+  await click("make");
+  await click("online");
+  await idle();
+  check("更新包提示匹配的底包",await evalJs(`
+    $("fileName").textContent==="stock.bin" && state.revision==="first-revision" && !state.file`));
+  await evalJs("chooseFixture('stock.bin')");
+  await idle();
+  check("同一更新版本保留底包，避免误走整包下载",await evalJs(`(() => {
+    const body=operations.at(-1).body;
+    return body.mode==="online" && !!body.data && !body.pairingKey && body.revision==="first-revision";
+  })()`));
+  await click("changeFile");
+  await click("auto");
+  await idle();
+  check("完整固件路径保留独立配对，检查过程从未写入",await evalJs(`
+    operations.at(-1).body.mode==="full" && operations.at(-1).body.pairingKey==="D798" &&
+    operations.every(row=>!row.url.endsWith("/flash"))`));
+
+  // Re-open as an isolated desktop window. Stub the lifecycle, updater and reload handoff.
+  await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`(() => {
+    const original=window.fetch;
+    navigator.sendBeacon=()=>true;
+    window.updates=[];
+    window.fetch=async(url,init={})=>{
+      if(!String(url).startsWith("/api/app/")) return original(url,init);
+      if(url.includes("update")) updates.push(url);
+      return new Response(JSON.stringify({ok:true,enabled:true,current:"1.0",version:"1.1",state:"ready",hot:true}));
+    };
+  })()`});
+  const dest = new URL(opts.url);
+  dest.searchParams.set("desktop","1");
+  await cdp("Page.navigate",{url:dest.href});
+  await waitFor("应用更新入口使用运行版本并显示就绪状态",`
+    window.updates?.length && !$("appUpdate").hidden && $("appVersion").hasAttribute("data-ready") &&
+    $("clientVersion").textContent==="1.0" && !state.busy`);
+  check("正在处理固件时不能触发界面刷新",await evalJs(`(() => {
+    lock(true);
+    $("appUpdateAction").click();
+    lock(false);
+    $("appUpdateHide").click();
+    return $("appUpdate").hidden && $("appVersion").getAttribute("aria-expanded")==="false" &&
+      $("appUpdateMessage").textContent.includes("完成后") && !updates.some(u=>u.endsWith("/refresh"));
+  })()`));
+}

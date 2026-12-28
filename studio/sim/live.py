@@ -13,7 +13,7 @@ import antireplay
 import common
 
 from . import protocol, shooting
-from .panels import ScreenUnavailable
+from .panels import DISPLAY_LIMITS, ScreenUnavailable
 from .practice import Practice
 from .tier3_model import ProtocolModelNode
 
@@ -29,7 +29,7 @@ SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "
             "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
             "zoom_mm", "multi_times", "multi_hz", "led_dim", "led_cct", "led_flash_mode", "modeling_lamp",
             "beeper", "wireless_mode", "local_fec", "three_group_limit", "shifted_groups"}
-DETAILS = ("device_id", "model", "tier", "exec_mode", "firmware_mode", "key_enabled", "anti_replay",
+DETAILS = ("device_id", "powered", "model", "tier", "exec_mode", "firmware_mode", "display_limit", "key_enabled", "anti_replay",
            "anti_replay_active", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
            "dual_send", "channel", "rf_id", "group", "power", "min_power", "max_power", "mode",
            "wireless_mode", "sync_mode", "zoom_mm", "multi_times", "multi_hz", "beeper", "modeling_lamp",
@@ -107,7 +107,11 @@ def _credentials(config):
         raise ValueError("未知模拟构建选项。")
     if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
         raise ValueError("自定义构建需要自动准备增强固件。")
-    return common.validate_key(int(key, 16)) if key else guide.PROFILE, antireplay.normalize_ar_secret(secret), options
+    try:
+        pairing = common.validate_key(int(key, 16)) if key else guide.PROFILE
+    except common.PatchError:
+        raise ValueError("此配对密钥与保留值或原版同步配置冲突，请换一个值。") from None
+    return pairing, antireplay.normalize_ar_secret(secret), options
 
 
 class Desk:
@@ -117,7 +121,7 @@ class Desk:
         self.lock = threading.RLock()
         self.touched = time.monotonic()
         self.files = files
-        self.sim = Practice(files, guide.PROFILE, resolver=guide.practice_selection)
+        self.sim = Practice(files, guide.PROFILE)
         self.closed = False
         self.serial = {}
         self.generation = 0
@@ -127,11 +131,21 @@ class Desk:
             self.closed = True
             self.sim.close()
 
-    def _attach(self, name, config):
+    def _attach(self, name, config, *, retry=None):
         import guide
 
         _, spec = _node_spec(name, config)
         key, secret, options = _credentials(config)
+        if retry is not None and (retry.device_id != spec["device_id"] or
+                                  retry.firmware_mode != spec["firmware_mode"] or "imageToken" in config):
+            raise ValueError("请先确认当前机型和固件配置。")
+        # Every automatic attach, edit, reboot and new tab is local-only. A user
+        # can request a download for this one attachment, never for the desk.
+        download = config.get("download", False)
+        if type(download) is not bool or (download and "imageToken" in config):
+            raise ValueError("请为当前设备选择本地文件或联网获取。")
+        if download and spec["device_id"] in DISPLAY_LIMITS:
+            raise ValueError(DISPLAY_LIMITS[spec["device_id"]])
         spec.update(key=key, options=options)
         if name not in self.sim._nodes and len(self.sim._nodes) >= MAX_NODES:
             raise ValueError("模拟工作室最多可同时使用 40 台设备。")
@@ -139,17 +153,33 @@ class Desk:
         # CPU, cursor, display, counter and replay window intact.
         with antireplay.ar_secret_context(secret):
             def resolve(model, mode):
-                return guide.practice_selection(model, mode, key=key, options=options, private=bool(secret))
+                return guide.practice_selection(model, mode, download=download, key=key, options=options,
+                                                private=bool(secret))
 
             candidate = Practice(self.files, key, resolver=resolve)
             candidate.bind(name, config, spec)
+            if download and name not in candidate.images:
+                raise ValueError("未能获取匹配的固件，请检查网络或选择本地文件。")
+            if retry is not None and name not in candidate.images:
+                raise ValueError("本机没有匹配的固件。原设备仍可试闪，可在设置中选择本地文件。")
             if (secret or options or key != guide.PROFILE) and name not in candidate.images:
                 raise ValueError("自定义镜像未完成校验，请检查本机输入和构建选项。")
             candidate.add_node(spec)
             node = candidate._nodes.pop(name)
-            if ("imageToken" in config or secret or options or key != guide.PROFILE) and isinstance(node, ProtocolModelNode):
+            if isinstance(node, ProtocolModelNode) and (
+                    retry is not None or "imageToken" in config or secret or options or key != guide.PROFILE):
                 node.close()
                 raise ValueError("指定固件未能启动，请检查镜像和构建选项。")
+            if retry is not None:
+                # Replacing a protocol-only node with verified pixels is not a
+                # new practice session. Carry over activity, never pairing state.
+                try:
+                    node.native_display()
+                except Exception:
+                    node.close()
+                    raise
+                for field in ("flash_count", "tx_count", "rx_count", "beep_count", "led_pulse_count"):
+                    setattr(node, field, getattr(retry, field))
             if name in self.sim._nodes:
                 self._remove(name)
             self.sim._nodes[name] = node
@@ -170,7 +200,13 @@ class Desk:
         selection = self.sim.images.get(name)
         native = selection is not None and not isinstance(n, ProtocolModelNode)
         out = dict(node=name, generation=self.serial[name], execution="firmware" if native else "model")
-        if native:
+        if not n.powered:
+            out.update(displayExecution="off", controls=[])
+        elif n.device_id in DISPLAY_LIMITS:
+            out.update(displayExecution="unavailable", reason=DISPLAY_LIMITS[n.device_id], controls=[])
+            if native:
+                out["digest"] = selection.digest
+        elif native:
             out["digest"] = selection.digest
             if image:
                 try:
@@ -188,7 +224,7 @@ class Desk:
             out.update(displayExecution="unavailable", reason=n.fallback_reason or "没有可执行的固件。", controls=[])
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
-        out["actions"] = n.supported_actions()
+        out["actions"] = n.supported_actions() if n.powered else []
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}
@@ -215,6 +251,25 @@ class Desk:
             if op == "remove":
                 self._remove(name)
                 return {}
+            if op == "power":
+                prior_power = n.powered
+                n.switch_power(body.get("on"))
+                if n.powered != prior_power:
+                    # Stale drag samples and background reads must never cross a power cycle.
+                    self.generation += 1
+                    self.serial[name] = self.generation
+                return {"node": self.describe(name, include_caps=True)}
+            if not n.powered:
+                raise ValueError("模拟设备已关机，请先长按电源键开机。")
+            if op == "reload":
+                if n.device_id in DISPLAY_LIMITS:
+                    raise ValueError(DISPLAY_LIMITS[n.device_id])
+                if name not in self.sim.images or isinstance(n, ProtocolModelNode):
+                    return self._attach(name, body.get("config"), retry=n)
+                # A failed screen can be restarted without losing this radio,
+                # its message history, exposure counters or pairing window.
+                n.reset_display()
+                return {"node": self.describe(name, include_caps=True)}
             if op in ("frame", "input"):
                 event = body.get("input") if op == "input" else None
                 if op == "input" and (not isinstance(event, dict) or not event.get("key")):

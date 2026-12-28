@@ -9,7 +9,9 @@ const officialFirmware = (() => {
   };
 
   function request(body) {
-    if (body.mode !== "auto" && body.mode !== "online") return body;
+    // Only the complete image workflow accepts an online pairing override.
+    // A patch request carries its own pinned revision and optional local input.
+    if (body.mode !== "auto") return body;
     const pairingKey = preset.value === "custom" ? key.value.trim().toUpperCase() : preset.value;
     if (!/^[0-9A-F]{4}$/.test(pairingKey)) throw new Error("请输入 4 位十六进制配对 KEY。");
     return {id: body.id, mode: "full", panel: body.panel, pairingKey};
