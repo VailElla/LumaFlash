@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from unicorn import UC_HOOK_CODE
 
+import x3pro_native_ttl as ttl
+from families import x3pro_panel
 from families.x3pro_family import AR_ON_FLAG_RAM, PAGE_ID_RAM, _effective_flag_ram, _detect_touch_ui
 from .. import protocol
 from .base import Frame, Panel, TOUCH, WHEEL, R0, R1, R2, PC, LR, resource
@@ -21,6 +23,9 @@ class X3Pro(Panel):
         if self.device == "x3pron" and len(payload) == 1938720:
             payload = payload.ljust(spec.image_size, b"\xff")
         self.key_address = _effective_flag_ram(spec, not self.stock and _detect_touch_ui(spec, payload))
+        # Only an identified, installed STEP control grants this bridge.
+        self.ttl_step = not self.stock and (x3pro_panel.has_step_ttl(spec, payload)
+                                           or x3pro_panel.has_legacy_ttl(spec, payload))
         owner = self
 
         class Display(board.Board):
@@ -32,6 +37,7 @@ class X3Pro(Panel):
         self.board = Display(payload, device=self.device, focus=0,
                              power=min(130, 90 - node.min_power_tenths))
         self._settle(16)
+        self.synchronize({"ttl_protocol"})
 
     def _install(self, board):
         # The application calls a fixed-slot TouchGFX heap during transitions.
@@ -66,8 +72,11 @@ class X3Pro(Panel):
                 u.reg_write(R0, 1)
             u.reg_write(PC, u.reg_read(LR))
 
+        # A STEP edit sends to the physically absent shoe controller. Keep
+        # executing the UI callback and its state changes, not the SPI peripheral.
+        shoe = ttl.get_spec(self.device, source_sha=s.sha256).hs_master_tx_fn if self.ttl_step else 0
         for site in (s.write_reg, s.strobe, s.radio_wake, s.gpio_read, s.gpio_write,
-                     s.delay_us, s.extras.delay_us_tim):
+                     s.delay_us, s.extras.delay_us_tim, shoe):
             if site:
                 b.cpu.hook_add(UC_HOOK_CODE, peripheral, begin=site, end=site)
         self._seed(b)
@@ -87,6 +96,8 @@ class X3Pro(Panel):
                             0, row["zoom"] or 50, 1, self.node.led_cct // 100, 56))
 
     def synchronize(self, fields):
+        if self.ttl_step and "ttl_protocol" in fields:
+            self.board.write(ttl.TTL_PROTO_RAM, int(self.node.ttl_protocol == "linear"), 1)
         if fields & {"key_enabled", "anti_replay", "channel", "rf_id", "groups_state", "selected_groups",
                      "led_dim", "led_cct"}:
             b = self.board
@@ -116,15 +127,18 @@ class X3Pro(Panel):
         b = self.board
         return (b.read(b.spec.settings) + 1, b.read(b.spec.settings + 1),
                 b.read(self.key_address), b.read(AR_ON_FLAG_RAM),
-                [b.group(i) for i in range(16)])
+                [b.group(i) for i in range(16)],
+                b.read(ttl.TTL_PROTO_RAM) if self.ttl_step else None)
 
     def _publish(self, old):
-        channel, ident, key, ar, groups = self._state()
+        channel, ident, key, ar, groups, tx_protocol = self._state()
         changes = {}
         if (channel, ident) != old[:2] and channel <= 32 and ident <= 99:
             changes.update(channel=channel, rf_id=ident)
         if not self.stock and (key, ar) != old[2:4]:
             changes.update(key_enabled=bool(key), anti_replay=bool(ar))
+        if tx_protocol in (0, 1) and old[5] != tx_protocol:
+            changes["ttl_protocol"] = "linear" if tx_protocol else "standard"
         if changes:
             self.node.configure(changes)
         for name, a, b in zip(protocol.GROUP_NAMES, old[4], groups):

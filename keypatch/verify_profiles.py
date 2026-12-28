@@ -95,13 +95,31 @@ class Profiles(unittest.TestCase):
         dev = self.devices["x3pros"]
         saved = {"tx_id": "2", "native_ttl": True, "anti_replay": True, "touch_ui": True}
         legacy = config.preview_profile(dev, saved, edits={"mode": "id99"})
-        for k, v in saved.items():
+        self.assertEqual(legacy["saved"], dict(saved, mode="id99"))
+        for k in ("tx_id", "anti_replay", "touch_ui"):
             self.assertEqual(legacy["states"][k]["state"], "unavailable")
-            self.assertEqual(legacy["saved"][k], v)
             self.assertIsNone(legacy["states"][k]["effective"])
+        self.assertEqual(legacy["states"]["native_ttl"]["state"], "selected")
+        self.assertIs(legacy["states"]["native_ttl"]["effective"], True)
+        compact = config.preview_profile(dev, legacy["saved"], edits={"touch_ui": False})
+        self.assertEqual(compact["states"]["native_ttl"], legacy["states"]["native_ttl"])
+        self.assertIsNone(compact["states"]["touch_ui"]["effective"])
+        bare = config.preview_profile(dev, legacy["saved"], edits={"id99_ttl": False})
+        self.assertTrue(bare["saved"]["native_ttl"])
+        self.assertIsNone(bare["states"]["native_ttl"]["effective"])
         self.assertEqual(config.edit_options(dev, legacy["saved"], {}, reset=["mode"])["saved"], saved)
         p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
         self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")
+
+    def test_id99_ttl_variant_has_a_distinct_filename(self):
+        dev = self.devices["x3pros"]
+        stem = dev["out_name"]
+        def name(options):
+            return common.format_out_name(stem, 0x5261, dev, options)
+        self.assertEqual(name({}), stem.format(key=0x5261))
+        self.assertNotEqual(name({}), name({"id99_ttl": False}))
+        self.assertNotEqual(name({"mode": "id99"}), name({"mode": "id99", "id99_ttl": False}))
+        self.assertIn("_noid99ttl", name({"mode": "id99", "id99_ttl": False}))
 
     def test_bad_import_and_edits_preserve_original(self):
         info = self.devices["it32_wz"]

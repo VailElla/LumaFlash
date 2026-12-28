@@ -363,7 +363,7 @@ class MainActivity : AppCompatActivity() {
         val file = session.firmware ?: return
         val info = buildString {
             file.target?.let { target ->
-                appendLine(target.choiceLabel())
+                appendLine(target.displayChoiceLabel())
                 appendLine("发行版本 · ${target.version}")
                 appendLine("目标 ID · ${target.id}")
             }
@@ -633,7 +633,7 @@ class MainActivity : AppCompatActivity() {
         }
         memberDialog = AlertDialog.Builder(this)
             .setTitle("选择$kind")
-            .setMessage("${request.target.choiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的下列文件，应用只在手机上读取和制作固件。\n\n" + spec.baseName)
+            .setMessage("${request.target.displayChoiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的下列文件，应用只在手机上读取和制作固件。\n\n" + spec.baseName)
             .setPositiveButton("选择文件") { _, _ ->
                 try {
                     pickBaseLauncher.launch(arrayOf("*/*"))
@@ -744,7 +744,7 @@ class MainActivity : AppCompatActivity() {
             .thenBy { it !in recommended })
         fun label(id: String): String {
             val prefix = if (id in recommended) "建议 · " else ""
-            return prefix + options.getValue(id).target.choiceLabel()
+            return prefix + options.getValue(id).target.displayChoiceLabel()
         }
         chooseFirmware(ordered, ::label,
             { query -> ordered.filter { id -> rows.getValue(id).matchesSearch(query) } },

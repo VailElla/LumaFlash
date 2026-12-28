@@ -28,23 +28,27 @@ internal data class Practice(
     }
 }
 
-internal fun ReleaseTarget.choiceLabel(): String {
+// Retain legacy search text, but use neutral board names on selection and review screens.
+internal fun ReleaseTarget.choiceLabel(): String = formatChoiceLabel(display = false)
+internal fun ReleaseTarget.displayChoiceLabel(): String = formatChoiceLabel(display = true)
+
+private fun ReleaseTarget.formatChoiceLabel(display: Boolean): String {
     val board = when (id) {
-        "ad200" -> "没有 Version A 贴纸"
-        "ad200a" -> "有 Version A 贴纸"
+        "ad200" -> if (display) "普通版" else "没有 Version A 贴纸"
+        "ad200a" -> if (display) "Version A 版" else "有 Version A 贴纸"
         "ad200_v1" -> "初代"
         "ad600m" -> "M 和 BM 旧板共用"
         "ad600bm_g3", "v860iin_g3" -> "新板"
         "v860iin" -> "旧板"
-        "x2ts_v1", "x2tn" -> "无 Z01"
-        "x2tc_v1" -> "无 Z01 或 Z02"
+        "x2ts_v1", "x2tn" -> if (display) "早期板型（无 Z01）" else "无 Z01"
+        "x2tc_v1" -> if (display) "早期板型（无 Z01 或 Z02）" else "无 Z01 或 Z02"
         "x1rc_g1", "x1rn_g1", "x1rs_g1" -> "旧版"
         "x1rc", "x1rn", "x1rs" -> "新版"
         else -> ""
     }
-    val display = model.removeSuffix(" ($generation)").removeSuffix(" (VerA)")
+    val modelName = model.removeSuffix(" ($generation)").removeSuffix(" (VerA)")
         .replace("AD100Pro II", "AD100 Pro II")
-    return listOf(display, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
+    return listOf(modelName, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
         board, inputVersion ?: "请核对版本", "LumaSync 联动试用版".takeIf { panel })
         .filterNot { it.isNullOrBlank() }.joinToString(" · ")
 }

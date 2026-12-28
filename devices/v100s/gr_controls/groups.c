@@ -726,7 +726,7 @@ static void paint_footer(void *ctx, Obj o) {
     for (int j = -1; j <= 1; j++)
         box(ctx, 193, y + 38 + 14 * j, 37, 6, WHITE, 3);
     label(ctx, 76, y + 40, LARGE, WHITE, "P1-4");
-    label(ctx, 403, y + 40, LARGE, S->policy ? ACCENT : WHITE, "TX");
+    label(ctx, 403, y + 40, CHINESE ? SMALL : LARGE, S->policy ? ACCENT : WHITE, CHINESE ? "发射" : "TX");
     box(ctx, 150, y + 12, 2, 58, TRACK, 0);
     box(ctx, 328, y + 12, 2, 58, TRACK, 0);
     sign(ctx, 266, y + 31, 1, WHITE);

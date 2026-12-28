@@ -1,6 +1,6 @@
 """Generated X3 Pro controls only. Rebuild with devices/x3pros/controls/rebuild.py."""
 
-SOURCE_SHA256 = "41970fdbee2a9465060a2f035ebc079abc0624bbb1e187664d35b380b4a0f82b"
+SOURCE_SHA256 = "1844938679b79a954dfe97c5f92c41f98a413b574836ec9a5821129cea437bab"
 SHA256 = "ddb20d32e95fd12fe07fd9fa981297b71407a6590cfb92a04862febaf72e8a07"
 START = 0x081e2100
 ENTRIES = {

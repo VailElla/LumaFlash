@@ -12,11 +12,11 @@ import urllib.error
 import urllib.request
 import zipfile
 from http.client import HTTPException, IncompleteRead, RemoteDisconnected
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
 from .firmware_probe import inspect_firmware
-from . import local_patch
+from . import local_patch, release_contract as contract
 
 DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
 MIB = 1024 * 1024
@@ -85,7 +85,7 @@ def _linked(row):
             or not row["filename"].endswith(".bin") or _https(linked.get("url")) == row.get("url")):
         raise ValueError("联动版与型号或卡口不符。")
     return {**row, **{k: linked[k] for k in ("filename", "size", "sha256", "url")},
-            "pairing_plan": linked.get("pairing_plan")}
+            "path": linked.get("path"), "pairing_plan": linked.get("pairing_plan")}
 
 
 def _parse(data):
@@ -149,23 +149,59 @@ def _check_companion(full, changes):
 
 
 class OnlineFirmware:
-    def __init__(self, cache, fetch=download):
+    def __init__(self, cache, fetch=download, *, release_listing=None):
         self.cache = Path(cache)
         self.cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.fetch = fetch
         self.preference = self.cache / "source.txt"
+        # Rollout seam. Current builds and saved mirrors keep their original default.
+        # The local rehearsal supplies a bounded first-party release listing.
+        self.release_listing = release_listing
+
+    def _release(self):
+        if self.release_listing is None:
+            return None
+        try:
+            index = self.release_listing()
+        except (OSError, HTTPException):
+            # No listing available. The historical source retains its own offline cache.
+            return None
+        # Do not fall back if an advertised unified release is malformed.
+        return contract.official_firmware(index)
 
     def catalog(self, source=None):
         if source is None and self.preference.is_file():
             source = self.preference.read_text(encoding="utf8")
         source = _https(source or os.getenv("LUMAFLASH_MANIFEST_URL") or DEFAULT_SOURCE)
+        if source == DEFAULT_SOURCE and (entry := self._release()) is not None:
+            return self.unified_catalog(entry)
         doc, offline = self._read_catalog(source)
         _save(self.preference, source.encode())
         return self._summary(source, doc, offline)
 
+    def unified_catalog(self, entry, *, patches=False):
+        """Read one staged release without changing the saved or legacy mirror."""
+        if not entry.unified:
+            raise ValueError("Expected a unified firmware release")
+        version = contract.normalized(entry.version, short=True)
+
+        def check(doc):
+            _check_official(doc)
+            if doc["version"] != version:
+                raise ValueError("统一发布的固件版本与清单不符。")
+
+        source = entry.url(contract.FULL_MANIFEST)
+        full, offline = self._read_catalog(source, validate=check)
+        if not patches:
+            return self._summary(source, full, offline)
+        source = entry.url(contract.PATCH_MANIFEST)
+        changes, cached = self._read_catalog(source, validate=lambda doc: _check_companion(full, doc))
+        return self._summary(source, changes, offline or cached)
+
     def patch_catalog(self):
-        # Publishing firmware deliberately leaves GitHub's "latest" release unchanged.
-        # Resolve its companion by tag without replacing a user-selected mirror.
+        # Resolve the paired catalog without replacing a user-selected mirror.
+        if (entry := self._release()) is not None:
+            return self.unified_catalog(entry, patches=True)
         full, offline = self._read_catalog(DEFAULT_SOURCE, validate=_check_official)
         version = full["version"]
         source = f"https://github.com/VailElla/LumaFlash/releases/download/v{version}/manifest.json"
@@ -223,6 +259,26 @@ class OnlineFirmware:
         _save(file, data)
         return data
 
+    def _unified_image(self, source, row, version):
+        # The consolidated release does not require a parallel fw-* tag. The
+        # existing public full ZIP contains all per-board ordinary/linked files.
+        if contract.unified_asset_version(source, contract.FULL_MANIFEST) != version:
+            raise ValueError("完整固件清单和单页地址不匹配")
+        member = row.get("path")
+        if (not isinstance(member, str) or not 0 < len(member) <= 480
+                or "\\" in member or any(ord(ch) < 32 for ch in member)):
+            raise ValueError("无效的完整固件路径")
+        path = PurePosixPath(member)
+        if path.is_absolute() or path.as_posix() != member or ".." in path.parts or path.name != row["filename"]:
+            raise ValueError("无效的完整固件路径")
+        url = urljoin(source, f"LumaFlash-Firmware-{version}.zip")
+        with zipfile.ZipFile(io.BytesIO(self.fetch(url, 64 * MIB))) as bundle:
+            matches = [m for m in bundle.infolist() if m.filename.casefold() == member.casefold()]
+            if (len(bundle.infolist()) > 4096 or len(matches) != 1 or matches[0].filename != member
+                    or matches[0].file_size != row["size"] or matches[0].is_dir()):
+                raise ValueError("完整固件 ZIP 中文件缺失、重复或长度不符")
+            return bundle.read(matches[0])
+
     def load(self, source, target, digest, *, base=None, panel=False, pairing_key="D798"):
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
@@ -260,7 +316,9 @@ class OnlineFirmware:
             elif not cached:
                 raise local_patch.LocalBaseRequired(row["patch"])
         elif not cached:
-            if row.get("url") is not None:
+            if contract.unified_asset_version(source, contract.FULL_MANIFEST) is not None:
+                data = self._unified_image(source, row, doc["version"])
+            elif row.get("url") is not None:
                 data = self.fetch(_https(urljoin(source, row["url"])), size)
             else:
                 url = urljoin(source, f"LumaFlash-{doc['version']}.zip")

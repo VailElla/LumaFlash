@@ -45,6 +45,8 @@ class Upgrade(unittest.TestCase):
             build,
         )
 
+        from families.x3pro_step_ttl_panel_code import ENTRIES as STEP_ENTRIES
+
         for did in catalog.X3_PRO:
             cfg = load(did).SPEC.extras
             normal = _Transmitter(did, build(did))
@@ -59,7 +61,8 @@ class Upgrade(unittest.TestCase):
                             data = bytes(source.u.mem_read(SHADOW_RAM, 224))
                             self.assertEqual(data[217], choice)
                             dest.u.mem_write(SHADOW_RAM, data)
-                            dest.call(ENTRIES["panel_boot"])
+                            receiver = STEP_ENTRIES if dest is other and switches.get("touch_ui") is False else ENTRIES
+                            dest.call(receiver["panel_boot"])
                         self.assertEqual(normal.u.mem_read(TTL_PROTO_RAM, 1)[0], choice)
 
     def test_x3_native_shadow(self):

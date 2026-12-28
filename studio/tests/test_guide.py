@@ -569,6 +569,24 @@ class GuideHttp(unittest.TestCase):
             self.manager.scan_warnings.append("G3 unavailable")
             self.assertIn("驱动", self.post("connect", choice, 400)["error"])
 
+    def test_protocol_errors_keep_the_write_gate_and_show_useful_version_evidence(self):
+        from dataclasses import replace
+        choice = self.selection()
+        cases = (
+            (replace(self.dev, protocol="G2"), "设备和固件的升级方式不一致。", "设备说明中的升级方式"),
+            (replace(self.dev, g3_v2=True, g3_device_id="AD200PRO"), "这台设备返回的硬件版本不符。", "本机升级记录")
+        )
+        with patch.object(self.manager, "start_job") as start:
+            for device, prefix, hint in cases:
+                with self.subTest(prefix=prefix), patch.object(self.manager, "list_devices", return_value=[device]):
+                    doc = self.post("connect", choice, 400)
+                    self.assertEqual(set(doc), {"ok", "error", "detail"})
+                    self.assertEqual(doc["error"], doc["detail"])
+                    self.assertTrue(doc["error"].startswith(prefix) and doc["error"].endswith("。"))
+                    self.assertIn(hint, doc["error"])
+                    self.assertNotIn("贴纸", doc["error"])
+            start.assert_not_called()
+
     def test_ambiguous_devices_or_swaps_are_blocked(self):
         from dataclasses import replace
         choice = self.selection()

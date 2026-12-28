@@ -168,7 +168,7 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             missing = [k for k in catalog.ID99_TTL if k != key and not normalized.get(k)]
             if missing:
                 state, effective, reason, via = (
-                    "unavailable", None, "STEP 的 TTL 入口需同时开启 ID=99 线性 TTL、TTL 发射和触摸屏入口", missing
+                    "unavailable", None, "STEP 的 TTL 入口需同时开启 ID=99 线性 TTL 和 TTL 发射", missing
                 )
         elif key == "ui_redesign":
             via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
@@ -377,9 +377,9 @@ def project(info: dict, current: dict | None = None) -> dict:
         row["usage"] = {
             "toggle": radio["entry"], "persistence": radio["persistence"],
             "side_effect": radio["impact"],
-            "tip": ("在 STEP 页中间点按 TTL，在原版与线性发射之间切换。"
+            "tip": ("默认使用原版 TTL 发射。在 STEP 页点按 TTL，可切换到线性发射。"
                     if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
-                    else "此构建保留原版 TTL 发射。可额外开启「ID=99 线性 TTL」，与「TTL 发射」和「触摸屏入口」配合。"),
+                    else "此构建保留原版 TTL 发射。可启用「ID=99 线性 TTL」，与「TTL 发射」配合。"),
         }
     row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:

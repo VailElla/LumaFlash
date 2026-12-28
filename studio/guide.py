@@ -548,9 +548,9 @@ def validate_device(row, fw, dev):
     if dev.driver_status != "ready":
         raise ValueError("电脑暂时无法使用这个设备。请检查连接、驱动和访问权限。")
     if row["generation"] != fw.protocol or dev.protocol != fw.protocol:
-        raise ValueError("设备和固件的升级方式不一致。请核对机身版本，尤其是背面贴纸。")
+        raise ValueError("设备和固件的升级方式不一致。请核对型号、固件版本和设备说明中的升级方式。")
     if fw.protocol == "G3" and row["container"] != bool(dev.g3_v2):
-        raise ValueError("这台设备返回的硬件版本不符。请检查机身标记并重新连接。")
+        raise ValueError("这台设备返回的硬件版本不符。请核对设备说明或本机升级记录中的 G3 版本，再重新连接。")
     result = check_compatibility(fw, dev, expected_g3_v2=row["container"])
     if not result["compatible"]:
         raise ValueError("设备和固件不匹配，已停止。请核对完整型号、卡口和版本。")

@@ -10,10 +10,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[2] / "keypatch/families/x3pro_panel_code.py"
 LEGACY_MODULE = MODULE.with_name("x3pros_legacy_ttl_panel_code.py")
+STEP_MODULE = MODULE.with_name("x3pro_step_ttl_panel_code.py")
 START, END = 0x081E2100, 0x081E6000
 
 
-def compile_panel(tmp, *, legacy_ttl=False):
+def compile_panel(tmp, *, legacy_ttl=False, shared_ttl=False):
     ld, elf, binary = (tmp / f"panel.{suffix}" for suffix in ("ld", "elf", "bin"))
     ld.write_text(f"""SECTIONS {{
     . = {START:#x};
@@ -27,7 +28,8 @@ def compile_panel(tmp, *, legacy_ttl=False):
         [
             "arm-none-eabi-gcc",
             "-std=c11",
-            *(["-DX3PRO_LEGACY_TTL"] if legacy_ttl else []),
+            *(["-DX3PRO_LEGACY_TTL"] if legacy_ttl or shared_ttl else []),
+            *(["-DX3PRO_SHARED_TTL"] if shared_ttl else []),
             "-Os",
             "-Wall",
             "-Wextra",
@@ -85,9 +87,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
-    for legacy, module in ((False, MODULE), (True, LEGACY_MODULE)):
+    for legacy, shared, module in ((False, False, MODULE), (True, False, LEGACY_MODULE),
+                                   (False, True, STEP_MODULE)):
         with tempfile.TemporaryDirectory() as tmp:
-            generated = compile_panel(Path(tmp), legacy_ttl=legacy)
+            generated = compile_panel(Path(tmp), legacy_ttl=legacy, shared_ttl=shared)
         if args.write:
             module.write_text(generated, encoding="utf-8", newline="\n")
         if generated != module.read_text(encoding="utf-8"):
