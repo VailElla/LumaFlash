@@ -2906,7 +2906,7 @@ def _plan_proii_ext(
             a.label("menu_fb_font")
             glyphs = tuple(proii_fonts.menu_glyphs("增强")) if has_rx else ()
             if ar:
-                glyphs += ((ord("抗"), 352, 18, 17, 1, -1, AR_KANG_BMP),
+                glyphs += ((ord("抗"), 352, 18, 17, 2, -1, AR_KANG_BMP),
                            (ord("放"), 352, 19, 20, 1, -2, AR_FANG_BMP))
             a.raw(build_menu_font(
                 symbols.get("menu_fb_font", 0), ext.lv_get_glyph_dsc_fmt_va,
