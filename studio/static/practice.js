@@ -35,14 +35,26 @@ function element(tag, content, className) {
   return el;
 }
 
+function localPowerChoices(item) {
+  const bound = cards.get(item)?.data;
+  return (bound?.device_id === item.model && item.firmware !== "original" ?
+    bound.localPowerChoices : null) ?? powers;
+}
+
 function setRadioField(field, item) {
   const key = field.dataset.field;
   const value = key === "firmware" && item.ar ? "ar" : item[key] ?? "1/16";
   if (key === "localPower") {
+    const choices = localPowerChoices(item);
+    const stamp = choices.join(",");
+    if (field.dataset.choices !== stamp) {
+      field.replaceChildren(...choices.map(p => new Option(p, p)));
+      field.dataset.choices = stamp;
+    }
     // A physical dial may stop between the whole-power presets.
     const live = field.querySelector("[data-fine]");
     if (live && live.value !== value) live.remove();
-    if (!powers.includes(value) && !field.querySelector("[data-fine]")) {
+    if (!choices.includes(value) && !field.querySelector("[data-fine]")) {
       const option = new Option(value, value);
       option.dataset.fine = "";
       field.add(option);
@@ -117,7 +129,6 @@ function settings(item, remove) {
       fillSelect(field, rig.catalog.filter(m => sender ? m.transmitter : m.receiver));
     } else if (key === "localPower") {
       if (sender || row.relay) { field.parentElement.remove(); continue; }
-      for (const p of powers) field.add(new Option(p, p));
     } else if (key === "group") {
       if (sender) { field.parentElement.remove(); continue; }
       for (const g of "ABCDEF0123456789") field.add(new Option(g, g));
@@ -144,6 +155,10 @@ function settings(item, remove) {
             if (!reply) setRadioField(field, item);
           });
           return;
+        }
+        if (field.value === "original" && item.firmware !== "original" &&
+            localPowerChoices(item).includes(item.localPower) && !powers.includes(item.localPower)) {
+          item.localPower = "1/16";
         }
         item.ar = field.value === "ar";
         item.firmware = item.ar ? "paired" : field.value;
@@ -335,6 +350,14 @@ function prepareCard(card, mode = "auto", draft) {
       }
       if (reload && answer.node.screen) text("shotResult",modelFor(item).name + " 已载入画面");
       updateNode(card, answer.node);
+      if (item.group) {
+        const field = $("heads").querySelector('[data-unit="' + card.id + '"] [data-field="localPower"]');
+        if (field) {
+          item.localPower = answer.node.power;
+          card.signature = signature(item);
+          setRadioField(field, item);
+        }
+      }
       if (item === current()) renderLevels();
       if (inspected === card) inspector(card);
     } catch (error) {
@@ -855,7 +878,8 @@ function ready() {
     const off = card.data?.powered === false;
     const container = item.group ? $("heads").querySelector('[data-unit="' + card.id + '"]') : $("senderSettings");
     for (const field of container?.querySelectorAll("[data-field], .file-profile button, .align") || []) {
-      if (!identifying.has(item)) field.disabled = off;
+      if (!identifying.has(item)) field.disabled = off ||
+        (field.dataset.field === "localPower" && (!card.data || card.busy));
     }
     for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] :is(.face-controls button,.head-keys button,.load-screen)'))
       button.disabled = rig.pending || !!card.busy || !!card.turns?.pending || identifying.has(item);
