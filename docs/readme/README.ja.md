@@ -9,13 +9,13 @@ LumaFlash では、画面上でストロボの多灯撮影を練習したり、�
 
 ## 1. アプリを入れる
 
-次のうち 1 つをダウンロードします。[配布ページ](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)の `SHA256SUMS` で同じファイル名を探し、手元のファイルの SHA-256（ファイルを識別する値）と照合します。一致しない場合は開かないでください。
+次のうち 1 つをダウンロードします。[配布ページ](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)の `SHA256SUMS` で同じファイル名を探し、手元のファイルの SHA-256（ファイルを識別する値）と照合します。一致しない場合は開かないでください。
 
-- [Apple シリコン搭載 Mac](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) では DMG を開き、LumaFlash を「アプリケーション」にドラッグして、そこから起動します。ローカル署名のみで Apple の公証は受けていません。
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) では EXE を保存して実行します。発行元の署名はありません。ブロックされた場合は入手元とインストール権限を確認してください。
-- [Android 8.0 以降](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) では署名済み APK を開き、画面の案内に従います。実機の接続には USB ホスト機能（OTG）が必要です。
+- [Apple シリコン搭載 Mac](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) では DMG を開き、LumaFlash を「アプリケーション」にドラッグして、そこから起動します。ローカル署名のみで Apple の公証は受けていません。
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe) では EXE を保存して実行します。発行元の署名はありません。ブロックされた場合は入手元とインストール権限を確認してください。
+- [Android 8.0 以降](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) では署名済み APK を開き、画面の案内に従います。実機の接続には USB ホスト機能（OTG）が必要です。
 
-すでにお使いの場合は **应用更新** で更新を確認します。この項目がなければ 2026.12.28.5 を手動でインストールしてください。機器の操作が終わってからアプリを再起動するか、Android のインストールを承認してください。
+すでにお使いの場合は **应用更新** で更新を確認します。この項目がなければ 2026.12.28.6 を手動でインストールしてください。機器の操作が終わってからアプリを再起動するか、Android のインストールを承認してください。
 
 ## 2. 機材をつながずに試す
 
@@ -36,12 +36,12 @@ LumaFlash では、画面上でストロボの多灯撮影を練習したり、�
 
 ## 4. ダウンロードして予行演習する
 
-どのインストーラーにも [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1` が含まれます。初回からオフラインで予行演習ができ、元ファイルの用意やライブラリの追加更新は不要です。初期 KEY は `D798` です。
+どのインストーラーにも [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.5` が含まれます。初回からオフラインで予行演習ができ、元ファイルの用意やライブラリの追加更新は不要です。初期 KEY は `D798` です。
 
 - パソコンでは **刷写固件** で `X2T S Z01` などを検索し、機種と版を順に選びます。**使用离线固件** で初期値か **自定义 KEY** を選び、**获取并校验** を押します。**文件校验通过** が出たら **模拟刷写** でファイルと手順を確認します。
 - Android では **刷写固件** を開きます。変更する場合は **默认 KEY · D798** で入力し **使用自定义** を押します。**离线选择设备** で機種と版を選びます。通常は **普通版** を選び、**文件详情** で内容を確認します。**模拟演练** は進行表示のみです。KEY を変えたら選び直してください。
 
-手元のファイルを使う場合は[完全版 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)を展開し、対象の `.bin`、`.dfu`、`.fri` のいずれか 1 つを[一覧](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2)の SHA-256 と照合します。パソコンは **已有完整固件 → 选择完整固件并校验**、スマホは **导入本机文件** で読み込みます。KEY は変わりません。ローカル作成と[同梱の差分パッケージ](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)は `6B21` です。差分には指定の元ファイルが必要です。通常版 iT32 と V100 の 5 機種には指定の拡張版を使います。ZIP、一覧ファイル、`.lfp` は直接書き込めません。
+手元のファイルを使う場合は[完全版 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5)を展開し、対象の `.bin`、`.dfu`、`.fri` のいずれか 1 つを[一覧](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.5)の SHA-256 と照合します。パソコンは **已有完整固件 → 选择完整固件并校验**、スマホは **导入本机文件** で読み込みます。KEY は変わりません。ローカル作成と[同梱の差分パッケージ](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)は `6B21` です。差分には指定の元ファイルが必要です。通常版 iT32 と V100 の 5 機種には指定の拡張版を使います。ZIP、一覧ファイル、`.lfp` は直接書き込めません。
 
 ## 5. 実機に書き込む
 

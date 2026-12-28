@@ -2,7 +2,7 @@
 
 [下载和安装](#install) · [练习引闪](#practice) · [给设备刷固件](#flash) · [选择 KEY](#key) · [已有文件](#files) · [遇到问题](#help)
 
-应用 2026.12.28.5 已内置 **26.12.28.1 离线固件库**。安装好应用就能离线练习，不用再下载固件。先把 USB 线放在一边。**只想练习布灯，装好应用后做到「模拟引闪」就可以了。** 想更新设备，先认清机身标记，准备好文件并演练，最后再连线。
+应用 2026.12.28.6 已内置 **26.12.28.5 离线固件库**。安装好应用就能离线练习，不用再下载固件。先把 USB 线放在一边。**只想练习布灯，装好应用后做到「模拟引闪」就可以了。** 想更新设备，先认清机身标记，准备好文件并演练，最后再连线。
 
 | 你想做什么 | 在哪里操作 | 会改动设备吗？ |
 | --- | --- | --- |
@@ -13,21 +13,21 @@
 <a id="install"></a>
 ## 下载和安装
 
-1. 从下表下载适合自己系统的 **一个应用**。从 [GitHub 应用发布页](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)进入时，展开 **Assets** 找对应后缀。第一次安装不需要下载源码、固件整包或应用更新包。
+1. 从下表下载适合自己系统的 **一个应用**。从 [GitHub 应用发布页](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)进入时，展开 **Assets** 找对应后缀。第一次安装不需要下载源码、固件整包或应用更新包。
 2. 在发布页的 `SHA256SUMS` 中找到同名文件。SHA-256 是文件的“指纹”，用系统或可信的文件校验工具计算下载文件的 SHA-256，对照全部 64 位字符，英文字母大小写不影响结果。不同就不要打开。
 3. 按下表安装。启动后应能找到 **刷写固件** 和 **模拟引闪** 两个入口。
 
 | 系统 | 怎么安装 |
 | --- | --- |
-| [macOS，Apple 芯片 · DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg) | 从苹果菜单的「关于本机」核对芯片。打开 DMG，将 LumaFlash 拖到「应用程序」，再从「应用程序」启动。应用有自己的窗口，无需另开浏览器 |
-| [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe) | 把 EXE 保存到容易找到的位置，双击运行。以后从同一位置打开 |
-| [Android 8.0 或更新 · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) | 在手机上点下载好的签名 APK，按系统提示安装。实机刷写要用支持 USB Host 的手机，即手机能通过 OTG 转接头或数据线连接外设。只练习不需要此功能 |
+| [macOS，Apple 芯片 · DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) | 从苹果菜单的「关于本机」核对芯片。打开 DMG，将 LumaFlash 拖到「应用程序」，再从「应用程序」启动。应用有自己的窗口，无需另开浏览器 |
+| [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe) | 把 EXE 保存到容易找到的位置，双击运行。以后从同一位置打开 |
+| [Android 8.0 或更新 · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) | 在手机上点下载好的签名 APK，按系统提示安装。实机刷写要用支持 USB Host 的手机，即手机能通过 OTG 转接头或数据线连接外设。只练习不需要此功能 |
 
 电脑用户可在下载文件所在文件夹打开终端，按系统选用下面的命令。若浏览器改过文件名，请把引号里的名称换成实际文件名。
 
-- Mac 终端用 `shasum -a 256 "LumaFlash-2026.12.28.5-macOS-arm64.dmg"`。
-- Windows PowerShell 用 `Get-FileHash "LumaFlash-2026.12.28.5-Windows-x64.exe" -Algorithm SHA256`。
-- Android 可用可信的文件校验工具选中 `LumaFlash-2026.12.28.5-Android.apk`，查看 SHA-256。也可在电脑上校验后再传到手机。
+- Mac 终端用 `shasum -a 256 "LumaFlash-2026.12.28.6-macOS-arm64.dmg"`。
+- Windows PowerShell 用 `Get-FileHash "LumaFlash-2026.12.28.6-Windows-x64.exe" -Algorithm SHA256`。
+- Android 可用可信的文件校验工具选中 `LumaFlash-2026.12.28.6-Android.apk`，查看 SHA-256。也可在电脑上校验后再传到手机。
 
 Mac 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签名。如果系统阻止安装，请先确认下载来源、校验值和设备管理规定，不要关闭系统保护。
 
@@ -76,6 +76,7 @@ Mac 版使用本地签名，未经 Apple 公证。Windows 版没有发布者签�
 | AD200 Pro | 有无 Version A 贴纸。AD200、AD200 Pro、AD200 Pro II 分开选 |
 | X2T | 同时核对卡口字母和 Z01、Z02 等贴纸。例如标有 S、Z01，就搜 `X2T S Z01` |
 | X1R | 核对新板、旧板。无法确认时先查设备说明 |
+| V1mid | S、F 各自使用对应卡口的 V1.00，N 使用 V1.01。版本号相同也不能跨卡口使用 |
 | X3 Pro | 核对 C、S、N、F、O。N 版请先看下面的热靴提示 |
 
 **电脑**打开 **刷写固件**，按型号搜索，点型号后再选与机身一致的卡口和版本。找不到时点 **返回型号** 或 **清除筛选**。**自动优选** 只能给建议，未连接时也可能给出结果。
@@ -100,7 +101,7 @@ KEY 是启用配对时主控和接收端要用的四位代码。它和频道、�
 
 ### 第 3 步　获取完整固件，再演练
 
-[内置库](OFFLINE_LIBRARY.md)已有 125 份普通版和 5 份 X3 Pro 联动版。无需另备底包，也不用下载同版本的 `library-` 增量包。
+[内置库](OFFLINE_LIBRARY.md)已有 127 份普通版和 5 份 X3 Pro 联动版。无需另备底包，也不用下载同版本的 `library-` 增量包。
 
 | 平台 | 获取并检查 | 不接 USB 演练 |
 | --- | --- | --- |
@@ -133,9 +134,9 @@ KEY 是启用配对时主控和接收端要用的四位代码。它和频道、�
 
 **完整固件**包含设备要运行的完整程序。**差分包**只记录改了什么，必须配合指定的原始文件（底包）才能制作出完整固件。ZIP 是用来装文件的压缩包。不要直接写入 ZIP、清单或单个 `.lfp` 变更文件。
 
-- **想手动下载完整固件**　从[固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本打开文件，点 **Download raw file**。也可以先解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)。按同目录 `info.json` 检查硬件版本、大小和 SHA-256，选一份对应的 `.bin`、`.dfu` 或 `.fri`。手动下载的增强固件用 `D798`。自定义 KEY 会改动文件，修改后的指纹也会随之改变。电脑选 **已有完整固件 → 选择完整固件并校验**，Android 点 **导入本机文件**。手机还可从支持的 ZIP 中选一项，仔细核对包内路径。电脑向导只接受能核实来源和版本的文件。若提示无法确认，请回到完整下载，切勿强行选版。
+- **想手动下载完整固件**　从[固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本打开文件，点 **Download raw file**。也可以先解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5)。按同目录 `info.json` 检查硬件版本、大小和 SHA-256，选一份对应的 `.bin`、`.dfu` 或 `.fri`。手动下载的增强固件用 `D798`。自定义 KEY 会改动文件，修改后的指纹也会随之改变。电脑选 **已有完整固件 → 选择完整固件并校验**，Android 点 **导入本机文件**。手机还可从支持的 ZIP 中选一项，仔细核对包内路径。电脑向导只接受能核实来源和版本的文件。若提示无法确认，请回到完整下载，切勿强行选版。
 - **有原版文件，想在电脑制作**　选 **制作增强固件 → 本机制作 → 选择文件并制作固件**。只选你有权使用且与提示匹配的文件。没有此按钮的版本可改用完整下载。X3 Pro N 如需保留热靴，仍须用本机制作。本机程序内的改动可能和发布包不同。
-- **有指定底包，想用差分包**　电脑选 **制作增强固件 → 联网获取更新包** 或 **用随附更新包制作**，Android 选 **用随附更新包制作** 或通过 **导入本机文件** 选完整的[兼容差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.2)。按提示提供匹配文件。26.12.28.2 包的普通版 iT32 和五款 V100 要求指定的增强版作为起点，普通原版不能代替。随附入口只在应用带有相应内容时显示。
+- **有指定底包，想用差分包**　电脑选 **制作增强固件 → 联网获取更新包** 或 **用随附更新包制作**，Android 选 **用随附更新包制作** 或通过 **导入本机文件** 选完整的[兼容差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)。按提示提供匹配文件。26.12.28.5 包的普通版 iT32 和五款 V100 要求指定的增强版作为起点，普通原版不能代替。随附入口只在应用带有相应内容时显示。
 
 文件校验通过后，回到第 3 步演练，再连接。安装包不含原版底包。命令行制作请查看[发布包说明](PUBLIC_RELEASE.md)。
 
@@ -163,4 +164,4 @@ python -m pip install -r requirements.txt
 python studio/server.py --host 127.0.0.1 --port 18780
 ```
 
-打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。需要打包时，按[离线库构建步骤](OFFLINE_LIBRARY.md#构建离线应用)准备固定版本的公开成品、源码和[兼容差分包](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.1/LumaFlash-26.12.28.1.zip)。不要将自备设备文件或外部基线放入 `changes/`。
+打开 `http://127.0.0.1:18780/`。模拟练习直达 `/?view=practice`，高级工具在 `/advanced`。只在本机使用。需要打包时，按[离线库构建步骤](OFFLINE_LIBRARY.md#构建离线应用)准备固定版本的公开成品、源码和[兼容差分包](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.5/LumaFlash-26.12.28.5.zip)。不要将自备设备文件或外部基线放入 `changes/`。

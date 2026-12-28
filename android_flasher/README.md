@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)
 
 这是独立的 Android USB OTG 刷写应用，支持在手机上下载、校验固件和刷写 G1、G2、G3 设备。最低系统为 Android 8.0（API 26）。没有 USB Host 的设备仍可导入固件和演练进度。
 
@@ -28,7 +28,7 @@
 
 ## 离线选择设备
 
-正式版 APK 内置 [26.12.28.1 完整离线固件库](../docs/OFFLINE_LIBRARY.md)，包含 125 份普通版和 5 份联动版。在 **固件来源** 旁选择默认 `D798` 或自定义配对 KEY，点 **离线选择设备**，按机身标记选择型号和硬件版本。无需设备底包或首次下载。准备后点 **模拟演练**。
+正式版 APK 内置 [26.12.28.5 完整离线固件库](../docs/OFFLINE_LIBRARY.md)，包含 127 份普通版和 5 份联动版。在 **固件来源** 旁选择默认 `D798` 或自定义配对 KEY，点 **离线选择设备**，按机身标记选择型号和硬件版本。无需设备底包或首次下载。准备后点 **模拟演练**。
 
 点 **离线固件库** 可检查签名更新、启用已校验的增量包或导出内置版源码。设置自定义下载地址后会改用联网选择，恢复默认地址可回到离线库。切换仅影响下一次准备的文件。使用自定义 KEY 时，同组设备请保持一致。
 
@@ -44,7 +44,7 @@
 
 默认清单为 `https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json`。联网选择会下载并核验完整固件，默认配对 KEY 为 `D798`。自定义 KEY 仅在本机处理。
 
-应用随附的 26.12.28.1 变更包只包含改动，使用 `6B21`，需要匹配的底包。五个 V100 目标与普通版 iT32 需要单独的外部基线。请核对提示的文件名与 SHA-256。文件仅在本机读取，合成完成后再次校验结果。
+应用随附的 26.12.28.5 变更包只包含改动，使用 `6B21`，需要匹配的底包。五个 V100 目标与普通版 iT32 需要单独的外部基线。请核对提示的文件名与 SHA-256。文件仅在本机读取，合成完成后再次校验结果。
 
 清单、变更文件和通过检查的镜像保存在应用缓存。完整镜像按硬件版本、卡口和普通或联动版分别缓存。升级后，缺少硬件信息的旧缓存需要联网重新获取一次。离线复用差分合成结果时仍需保留对应的变更文件。旧版完整固件源仍可使用 `firmware/<filename>` 或单件 HTTPS 链接。摘要可检查文件完整性，请使用可信固件源。[变更包详情](../docs/PUBLIC_RELEASE.md)
 

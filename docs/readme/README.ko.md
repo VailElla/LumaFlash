@@ -9,13 +9,13 @@ LumaFlash로 화면에서 여러 플래시를 동시에 터뜨리는 연습을 �
 
 ## 1. 앱 설치
 
-아래에서 파일 하나만 받으세요. [배포 페이지](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.5)의 `SHA256SUMS`에서 같은 이름의 파일을 찾아 다운로드한 파일의 SHA-256 값과 대조하세요. 파일을 식별하는 이 값이 다르면 실행하지 마세요.
+아래에서 파일 하나만 받으세요. [배포 페이지](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)의 `SHA256SUMS`에서 같은 이름의 파일을 찾아 다운로드한 파일의 SHA-256 값과 대조하세요. 파일을 식별하는 이 값이 다르면 실행하지 마세요.
 
-- [Apple Silicon Mac](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-macOS-arm64.dmg)에서 DMG를 열고 LumaFlash를 응용 프로그램 폴더로 드래그한 뒤 그곳에서 실행합니다. 로컬 서명만 있으며 Apple 공증은 받지 않았습니다.
-- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Windows-x64.exe)에서는 EXE를 저장하고 실행합니다. 게시자 서명이 없습니다. 설치가 차단되면 출처와 설치 권한을 먼저 확인하세요.
-- [Android 8.0 이상](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.5/LumaFlash-2026.12.28.5-Android.apk)에서는 서명된 APK를 열고 안내에 따라 설치합니다. 실제 장비 연결에는 USB 호스트 기능(OTG)이 필요합니다.
+- [Apple Silicon Mac](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)에서 DMG를 열고 LumaFlash를 응용 프로그램 폴더로 드래그한 뒤 그곳에서 실행합니다. 로컬 서명만 있으며 Apple 공증은 받지 않았습니다.
+- [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)에서는 EXE를 저장하고 실행합니다. 게시자 서명이 없습니다. 설치가 차단되면 출처와 설치 권한을 먼저 확인하세요.
+- [Android 8.0 이상](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)에서는 서명된 APK를 열고 안내에 따라 설치합니다. 실제 장비 연결에는 USB 호스트 기능(OTG)이 필요합니다.
 
-기존 앱에 **应用更新**이 있으면 여기에서 업데이트를 확인하세요. 이 메뉴가 없으면 2026.12.28.5를 직접 설치하세요. 장비 작업이 끝난 뒤 앱을 다시 시작하거나 Android 설치를 승인하세요.
+기존 앱에 **应用更新**이 있으면 여기에서 업데이트를 확인하세요. 이 메뉴가 없으면 2026.12.28.6를 직접 설치하세요. 장비 작업이 끝난 뒤 앱을 다시 시작하거나 Android 설치를 승인하세요.
 
 ## 2. 장비 없이 발광 연습
 
@@ -36,12 +36,12 @@ LumaFlash로 화면에서 여러 플래시를 동시에 터뜨리는 연습을 �
 
 ## 4. 파일 준비와 모의 쓰기
 
-세 설치 파일 모두 [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.1`을 포함합니다. 원본 파일이나 추가 라이브러리 업데이트 없이 처음부터 오프라인으로 연습할 수 있습니다. 기본 KEY는 `D798`입니다.
+세 설치 파일 모두 [**离线固件库**](../OFFLINE_LIBRARY.md) `26.12.28.5`을 포함합니다. 원본 파일이나 추가 라이브러리 업데이트 없이 처음부터 오프라인으로 연습할 수 있습니다. 기본 KEY는 `D798`입니다.
 
 - 컴퓨터에서 **刷写固件**을 열고 `X2T S Z01`처럼 검색해 모델과 세부 버전을 고릅니다. **使用离线固件**에서 기본값을 유지하거나 **自定义 KEY**로 값을 입력하고 **获取并校验**을 누릅니다. **文件校验通过**가 나오면 **模拟刷写**로 파일과 과정을 점검합니다.
 - Android에서 **刷写固件**을 엽니다. KEY를 바꾸려면 먼저 **默认 KEY · D798**을 눌러 입력하고 **使用自定义**를 누릅니다. **离线选择设备**에서 모델과 버전을 고르고 선택지가 있다면 일반 용도는 **普通版**을 고릅니다. **文件详情**에서 파일을 확인합니다. **模拟演练**은 진행 과정만 보여 줍니다. KEY를 변경하면 파일을 다시 선택하세요.
 
-파일이 이미 있다면 [전체 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)을 풀고 맞는 `.bin`, `.dfu`, `.fri` 중 하나를 [목록](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2)의 SHA-256과 대조하세요. 컴퓨터에서는 **已有完整固件 → 选择完整固件并校验**, 휴대폰에서는 **导入本机文件**로 불러옵니다. 기존 KEY는 유지됩니다. 로컬 제작과 [동봉된 변경 패키지](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)는 `6B21`을 씁니다. 변경 패키지는 지정된 원본이 필요하며 일반 iT32와 V100 다섯 종은 지정된 강화 버전이 필요합니다. ZIP, 목록 파일, `.lfp`를 직접 쓰지 마세요.
+파일이 이미 있다면 [전체 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5)을 풀고 맞는 `.bin`, `.dfu`, `.fri` 중 하나를 [목록](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.5)의 SHA-256과 대조하세요. 컴퓨터에서는 **已有完整固件 → 选择完整固件并校验**, 휴대폰에서는 **导入本机文件**로 불러옵니다. 기존 KEY는 유지됩니다. 로컬 제작과 [동봉된 변경 패키지](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)는 `6B21`을 씁니다. 변경 패키지는 지정된 원본이 필요하며 일반 iT32와 V100 다섯 종은 지정된 강화 버전이 필요합니다. ZIP, 목록 파일, `.lfp`를 직접 쓰지 마세요.
 
 ## 5. 실제 장비에 쓰기
 
