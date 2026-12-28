@@ -9,6 +9,12 @@ from textwrap import wrap
 
 HERE = Path(__file__).resolve().parent
 TARGETS = {
+    "bus": ("mode_bus", "cortex-m0", "peripheral"),
+    "segment": ("mode_segment", "cortex-m0", "idle"),
+    "segment-flash": ("mode_segment_p", "cortex-m0", "idle"),
+    "segment-menu": ("mode_segment_menu", "cortex-m0", "edit"),
+    "segment-menu_p": ("mode_segment_menu_p", "cortex-m0", "edit"),
+    "segment-receive": ("mode_segment_receive", "cortex-m0", "receive"),
     "clock": ("mode_clock", "cortex-m0", "init"),
     "clock-f0": ("mode_clock_f0", "cortex-m0", "init"),
     "dma": ("mode_dma", "cortex-m0", "interrupt"),

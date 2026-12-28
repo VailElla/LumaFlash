@@ -35,6 +35,9 @@ struct Board {
     void (*write)(u32, u32);
     u16 tag;
     u8 first, options, low;
+#ifdef SEG_PAGE
+    void (*sync)(u32);
+#endif
 };
 _Static_assert(sizeof(struct State) <= 80, "workspace");
 _Static_assert(sizeof(struct Banks) == 16, "record size");
@@ -70,6 +73,11 @@ static void copy(volatile struct Banks *dst, volatile const struct Banks *src) {
 
 #ifdef SEG_PAGE
 #define OVER_COUNT 4
+/* Link state follows the queue at +84. Keep the three scene banks at
+ * bytes 52..67. A single checked word at +68 carries the TX preference. */
+struct LinkRecord { u8 enabled, stored, previous, target; };
+#define LINK ((volatile struct LinkRecord *)0x20000b54u)
+#define MARK 0x6aac9553u
 #define POSITION (*(volatile u32 *)0x20000224)
 #define RECORD ((Bytes)0x20000510)
 static u8 aligned(u32 addr) {
@@ -82,6 +90,7 @@ void read_slot(u32 addr) {
     b->read(addr);
     reset(b);
     if (aligned(addr) && *RECORD == 0x5c) {
+        LINK->stored = LINK->enabled = *(volatile u32 *)(addr + 68) == MARK;
         volatile const struct Banks *v = (volatile const struct Banks *)(addr + 52);
         if (valid(b, v)) copy(&b->s->banks, v);
     }
@@ -99,6 +108,12 @@ static u8 write_tail(const struct Board *b) {
     u32 addr = POSITION - 52;
     if (!aligned(addr)) return 0;
     for (u8 j = 0; j < 52; ++j) if (((Bytes)addr)[j] != RECORD[j]) return 0;
+    volatile u32 *marker = (volatile u32 *)(addr+68);
+    if (*marker != 0xffffffffu) return 0;
+    if (LINK->enabled &&
+        (((u32 (*)(u32,u32,u32,u32))0x08006b79)(2, addr+68, MARK, 0) || *marker != MARK))
+        return 0;
+    LINK->stored = LINK->enabled;
     volatile struct Banks *v = &b->s->banks;
     volatile struct Banks *dst = (volatile struct Banks *)(addr + 52);
     for (u8 j = 0; j < sizeof(*v); ++j) if (((Bytes)dst)[j] != 255) return 0;
@@ -116,6 +131,16 @@ u32 finish_slot(void) {
     const struct Board *b = binding();
     u8 ok = write_tail(b);
     u32 result = ((u32 (*)(void))0x08006b65)();
+    if (!ok) {
+        LINK->enabled = LINK->stored;
+        u32 addr = POSITION - 52;
+        if (LINK->previous && b->id[1] == LINK->target &&
+            (!aligned(addr) || ((Bytes)addr)[50] != LINK->target)) {
+            b->id[1] = LINK->previous-1;
+            b->sync(*b->id & 127);
+        }
+    }
+    LINK->previous = 0;
     if (b->s->feedback == (KEEP | WAITING) || !ok)
         b->s->feedback = ok ? KEEP : KEEP | ERR;
     b->s->dirty = !ok;

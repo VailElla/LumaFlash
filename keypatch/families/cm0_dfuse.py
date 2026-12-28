@@ -5492,7 +5492,7 @@ def build_xpro_patches(spec: ModelSpec, xspec: XproSpec, key: int, norm_opts: di
         # otherwise the settings pointer in r0 overwrites the cursor.
         exit_pc = xspec.kd_wrap_va + 0x20
         if _xpro_orig_bytes(spec, xspec.kd_wrap_va - 2, 2) != t_pop(0xF8, pc=True):
-            raise ValueError("Unexpected C.Fn dial return")
+            raise ValueError("XPro control site: unexpected C.Fn dial return")
         out.append((exit_pc, t_bcond(exit_pc, xspec.kd_wrap_va + 2, 1),
                     t_bcond(exit_pc, xspec.kd_wrap_va - 2, 1), "C.Fn CCW: preserve active row"))
         out.append((xspec.kd_wrap_va, xspec.kd_wrap_orig, bytes([0x0B, 0x20, 0xFB, 0xE7]),

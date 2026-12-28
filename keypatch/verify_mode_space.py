@@ -5,7 +5,8 @@ import unittest
 
 from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ
 
-from families.mode_space import BOARDS, BASE, F, R, banks
+from families.mode_space import BOARDS, BASE, F, R, banks, bus_region
+from families import mode_bus_code
 from verify_panel_ui import _Panel, R0, R4, SP, _original, dfuse
 
 DMA, RCC, CTX = 0x40020000, 0x40021000, R + 0x4000
@@ -121,6 +122,63 @@ class CompactHAL(unittest.TestCase):
                 for cb in (range(8) if broad else (0, 7)):
                     args = ch, pending, mask | circular, cb, bool(cb & 2)
                     self.assertEqual(stock.transfer(*args), new.transfer(*args), (did, args))
+
+    def test_v350c_boot_bus(self):
+        original = fixture("v350c")
+        block, (site, before, after) = bus_region(original)
+        patched = bytearray(original)
+        patched[block.span()] = block.image()
+        self.assertEqual(bytes(patched[site-BASE:site-BASE+4]), before)
+        patched[site-BASE:site-BASE+4] = after
+
+        class Bus(HAL):
+            def __init__(self, image, relocated):
+                super().__init__("v350c", image)
+                self.entry = block.address + (mode_bus_code.OFFSETS["bus"] if relocated else 352)
+                for addr in (0x40007000, 0x40022000):
+                    self.uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self.trace,
+                                     begin=addr, end=addr+3)
+                self.hook(0x7518, self.systick)
+                self.hook(0x78a8, self.frequency)
+
+            def timer(self, *args):
+                self.put(self.tick, self.word(self.tick)+5000)
+                super().timer(*args)
+
+            def frequency(self, u, *_):
+                self.log.append("frequency")
+                u.reg_write(R0, 16_000_000)
+                self.skip(u)
+
+            def systick(self, u, *_):
+                self.log.append(("systick", u.reg_read(R0)))
+                self.skip(u)
+
+            def trace(self, u, access, at, size, value, _):
+                if access == UC_MEM_READ and at == self.stuck:
+                    self.put(at, 1 if at == 0x40022000 else 0)
+                super().trace(u, access, at, size, value, _)
+
+            def exercise(self, peripheral, source, ready, stuck):
+                self.reset()
+                self.pll = 0
+                self.stuck = stuck
+                self.put(self.tick, 0xfffffff0)
+                self.put(0x40007000, 0x4000)
+                self.put(0x40022000, 0x10001)
+                self.put(RCC, 0x300008 | (ready << 2))
+                self.put(RCC+12, 0xffff3ff0 | (source << 2))
+                self.put(RCC+56, 0x200000)
+                self.put(RCC+80, 0xc0000400 | (source << 16) | (ready << 9))
+                self.put(R+0x11c, 0)
+                values = (32,0,0,0,0,0x20000) if peripheral else (15,1,0,0,0)
+                self.uc.mem_write(CTX, struct.pack("<%dI" % len(values), *values))
+                result = self.call(block.address if peripheral else self.entry, CTX, 0)
+                return result, self.word(R+0x11c), self.log, self.abi()
+
+        stock, updated = Bus(original, False), Bus(bytes(patched), True)
+        for args in product((True, False), range(4), range(2), (0, 0x40007000, 0x40022000)):
+            self.assertEqual(stock.exercise(*args), updated.exercise(*args), args)
 
     def test_reject_changed_abi(self):
         for did, sites in BOARDS.items():

@@ -17,7 +17,7 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
-from families import segment_dial, segment_space, shoot_compact
+from families import mode_segment, segment_dial, segment_space, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
@@ -177,9 +177,10 @@ class Panel:
 
     @property
     def extra(self):
+        radio = mode_segment.size(self.did)
         if self.did.endswith("c"):
-            return 0
-        return segment_dial.size(self.did) + 2 * segment_space.FREE + (
+            return radio
+        return radio + segment_dial.size(self.did) + 2 * segment_space.FREE + (
             len(asm.CODE) - asm.OFFSETS["pair"] if self.did in PAIR else 0
         )
 
@@ -234,7 +235,7 @@ class Panel:
         ops.update(pin_check=F + gate, dispatch=F + fire)
         return ops
 
-    def install(self, data, value, report=None):
+    def install(self, data, value, key, report=None, *, rom=None):
         body = bytearray(self.payload(data))
         start = BASE + len(body) + self.extra
         if (
@@ -294,13 +295,13 @@ class Panel:
         }
         # These literal bytes fit in MOVS. Use the twelve bytes saved
         # for the extended receive interval on the smallest C board.
-        for key, immediate, regs in (
+        for literal_name, immediate, regs in (
             ("first", first, (1, 2)),
             ("count", len(table) // 8, (1, 1)),
             ("available", value & 15, (2, 3, 3)),
         ):
             for j, reg in enumerate(regs):
-                put(f"op_{key}{j}", struct.pack("<H", 0x2000 | reg << 8 | immediate))
+                put(f"op_{literal_name}{j}", struct.pack("<H", 0x2000 | reg << 8 | immediate))
         put("op_n", struct.pack("<H", 0x2300 | int(n)))
         for name in ("dec", "inc"):
             expect(name + "_wrap", bytes([first - 1]))
@@ -406,6 +407,7 @@ class Panel:
         saved = bytearray(tag + bytes((low, low ^ 255)) + struct.pack("<I", crc32(body)))
         if c:
             regions = segment_space.reserve(body, self.did, value)
+            body.extend(bytes(self.extra))
         else:
             regions = (BASE + len(body), BASE + len(body) + segment_space.FREE)
             body.extend(bytes(self.extra))
@@ -451,6 +453,8 @@ class Panel:
                         "desc": "C.Fn " + name,
                     }
                 )
+        mode_segment.place(self, body, start, ops, end + segment_dial.rows(self.did, value),
+                           value, key, report, rom=rom)
         if len(saved) > TRAILER:
             raise ValueError("Segment settings backup overflow")
         if report is not None:
@@ -480,8 +484,11 @@ class Panel:
             raise ValueError("Damaged segment settings header")
         if led:
             value |= segment_dial.PROGRAM
+        ops = self.sites(value)
+        mode_segment.place(self, body, BASE + len(body), ops,
+                           body[ops["inc_wrap"]-BASE], value, undo=True)
         pos = 10
-        for name, addr in self.sites(value).items():
+        for name, addr in ops.items():
             n = 1 if name.endswith("_wrap") else 4
             body[addr - BASE : addr - BASE + n] = undo[pos : pos + n]
             pos += n
@@ -490,7 +497,7 @@ class Panel:
         if self.did.endswith("c"):
             segment_dial.segment_c.place(self, body, value, undo=True)
             segment_space.reserve(body, self.did, value, undo=True)
-        else:
+        if self.extra:
             del body[-self.extra :]
         if crc32(body) != struct.unpack_from("<I", undo, 6)[0]:
             raise ValueError("Damaged segment settings base image")
@@ -499,7 +506,7 @@ class Panel:
     def apply(self, builder, data, key, options):
         opts = normalize_options(self.spec.device, options)
         patched, report = builder(data, key, options=opts)
-        return self.install(patched, flags(opts), report), report
+        return self.install(patched, flags(opts), key, report, rom=self.payload(data)), report
 
     def verify(self, verifier, patched, key, options):
         if len(patched) == self.size:
@@ -509,7 +516,7 @@ class Panel:
             opts = normalize_options(
                 self.spec.device, detect(value) | dict(options or {})
             )
-            if flags(opts) != value or self.install(data, value) != patched:
+            if flags(opts) != value or self.install(data, value, key) != patched:
                 raise ValueError("C.Fn panel, hooks, or build options differ")
         except (ValueError, AssertionError, IndexError, OSError, struct.error) as exc:
             return [(False, f"C.Fn {exc}")]
