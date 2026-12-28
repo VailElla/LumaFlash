@@ -27,7 +27,10 @@ class SignAppUpdate {
         byte[] data = args[2].getBytes(StandardCharsets.US_ASCII);
         Signature signer = Signature.getInstance("SHA256withRSA");
         signer.initSign(key);
-        signer.update("LumaFlash app update v1\n".getBytes(StandardCharsets.US_ASCII));
+        if (args.length != 4 && (args.length != 5 || !args[4].equals("library")))
+            throw new IllegalArgumentException("Unknown release domain");
+        String domain = args.length == 5 ? "LumaFlash firmware library v1\n" : "LumaFlash app update v1\n";
+        signer.update(domain.getBytes(StandardCharsets.US_ASCII));
         signer.update(data);
         Base64.Encoder b64 = Base64.getEncoder();
         Files.writeString(Path.of(args[3]), String.format("{\"key\":\"%s\",\"signed\":\"%s\",\"signature\":\"%s\"}%n",
