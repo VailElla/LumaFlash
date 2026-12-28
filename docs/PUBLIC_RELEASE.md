@@ -1,6 +1,14 @@
 # Using a LumaFlash release
 
-[Desktop apps](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) · [Firmware library](https://github.com/VailElla/LumaFlash/tree/firmware)
+**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4).
+
+| Release tag | What to use it for |
+| --- | --- |
+| `apps-` | Install or update the app. GitHub [Latest](https://github.com/VailElla/LumaFlash/releases/latest) points to the current app. |
+| `fw-` | Choose [complete firmware](#download-complete-firmware) for a specific flash, trigger or receiver. |
+| `v` followed by a date | Use a [compatibility change package](#compatibility-change-packages) with the exact required input file. |
+
+App and device firmware versions advance independently. Installing an app update leaves your equipment unchanged.
 
 For first-time installation, pairing, practice and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
