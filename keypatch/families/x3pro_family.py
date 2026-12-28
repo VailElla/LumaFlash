@@ -340,7 +340,8 @@ class X3ProSpec:
     btn_mask: int = 0x40
     btn_ticks: int = 34
     beep_cmd: int = 0x00
-    dual_send: bool = True
+    # Dedicated KEY mode defaults to paired-only transmission.
+    dual_send: bool = False
 
 
 def make_tx_id_option() -> dict:
@@ -371,7 +372,7 @@ def make_ar_option() -> dict:
         "label": "抗重放保护（KEY 选框内独立开关：12B SPECK-64/128 + 白化 + 频偏）",
         "desc": "开启（默认）：在独立「锁频模式 / KEY Mode」页面内增加「抗重放:关/开 (Anti-Replay: OFF/ON)」独立开关（默认关、掉电记忆）；"
                 "开启抗重放后切换为 12 字节 SPECK-64/128 滚动码 + 32-bit MAC + CC2500 硬件白化 + 密钥频偏 + 严格纯单发（无原版帧泄露，640us 击穿 ESP32-S3 缓冲）；"
-                "关闭：仅保留常规 KEY^ID 锁频与双发功能",
+                "关闭：保留独立 KEY；默认构建仅发送配对帧。X3 Pro S 另有显式 ID=99 旧兼容构建",
         "risk": "low",
         "filename_tag": {False: "noar"},
     }
@@ -441,7 +442,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
                 + usage_tip_extra
             ),
             "toggle": "触摸屏或侧边旋钮进入独立「锁频模式 / KEY Mode」页切换 KEY ON / KEY OFF / 抗重放（若关闭 touch_ui 选项，则回退为长按 PA6 约 1.5s 切换）",
-            "on_state": "主屏左上角实时切换为金黄色 KEY 1..32，发 1 帧无闪光提示短帧 [D5 00] 让密钥灯嘀响；抗重放关闭时双发（KEY^ID + 当前ID普通SYNC），抗重放开启时严格纯单发 12B SPECK-64/128 加密帧",
+            "on_state": "主屏显示金黄色 KEY 1..32。当前源码默认构建的独立 KEY 仅发送配对帧；抗重放开关另行选择。X3 Pro S 显式 ID=99 旧兼容构建保留原版灯兼容。",
             "off_state": "静默关闭、主屏恢复白色 CH 1..32 并立即将 CC2500 切回当前 ID 普通同步字与出厂寄存器状态",
             "indicator": "主屏左上角金黄色 KEY + 频道号实时指示锁定状态；设置底端新增独立「锁频模式 / KEY Mode」；版本号显示 v9.1.2；最小功率滚轮支持至 1/8192 (小数 -3.0) 且完整居中无裁切",
             "side_effect": "完全不占用原版「引闪距离 / Trigger Dist」与电源键长按关机；仅重命名「闪光灯模式」为「常亮灯管理」、扩展 Min.Power 滚轮档位、版本号改为 v9.1.2",
@@ -4350,16 +4351,17 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
         return asm.build()
 
     from . import mode_x3
+    key_output = "配对及原版兼容" if spec.dual_send else "仅配对"
     regions = [
         mode_x3.pro(spec, key, layout),
         (spec.tx4, spec.tx4_orig, _bw(spec.tx4, layout["inj_tx4"]),
-         "TX4(0x%08X) 4B 帧发送入口 -> inj_tx4（抗重放=ON 12B SPECK 纯单发，否则 KEY^ID+ORD 双发）" % spec.tx4),
+         "TX4(0x%08X) 4B 帧发送入口 -> inj_tx4（KEY：%s；抗重放与原版模式独立）" % (spec.tx4, key_output)),
         (spec.tx2, spec.tx2_orig, _bw(spec.tx2, layout["inj_tx2"]),
-         "TX2(0x%08X) 2B 帧发送入口 -> inj_tx2（抗重放=ON 12B SPECK 纯单发，否则 KEY^ID+ORD 双发）" % spec.tx2),
+         "TX2(0x%08X) 2B 帧发送入口 -> inj_tx2（KEY：%s；抗重放与原版模式独立）" % (spec.tx2, key_output)),
         (spec.rf_pump_c0, spec.rf_pump_c0_orig, _bw(spec.rf_pump_c0, layout["inj_pump_c0"]),
-         "RF_PUMP case 0 (0x%08X) -> inj_pump_c0（常亮灯 FIFO 帧支持抗重放 12B 纯单发 / KEY^ID 双发）" % spec.rf_pump_c0),
+         "RF_PUMP case 0 (0x%08X) -> inj_pump_c0（常亮灯 KEY：%s）" % (spec.rf_pump_c0, key_output)),
         (spec.rf_pump_c3, spec.rf_pump_c3_orig, _bw(spec.rf_pump_c3, layout["inj_pump_c3"], 2),
-         "RF_PUMP case 3 (0x%08X) -> inj_pump_c3（KEY_ON 时常亮灯队列双发并恢复 KEY^ID）" % spec.rf_pump_c3),
+         "RF_PUMP case 3 (0x%08X) -> inj_pump_c3（常亮灯队列推进；KEY：%s）" % (spec.rf_pump_c3, key_output)),
         (spec.sync_patch_addr, spec.sync_orig_10, _bw(spec.sync_patch_addr, layout["inj_sync"], 3),
          "同步字函数 0x%08X 10B 改写：KEY_ON -> KEY^(ID&0x7F)，否则原版 50024/(ID+1)"
          % spec.sync_patch_addr),
@@ -4373,7 +4375,7 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
     if ex and ex.prearm_fn:
         regions.append((
             ex.prearm_fn, bytes.fromhex("30b50124"), _bw(ex.prearm_fn, layout["inj_prearm_guard"]),
-            "HSS 预装按模式分派，KEY 双发和 AR 单发均经 TX2",
+            "HSS 预装按模式分派，沿用 TX2 的发射策略",
         ))
     if not (eff_ded_ui and ex is not None):
         # 仅在关闭触摸屏独立 KEY Mode（touch_ui=False）时才回退劫持 PA6 长按作为物理开关；
@@ -5032,10 +5034,13 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
         want = [("sync", priv_s)] + body
         want_fifo = [pkt]
         if dual_send:
-            want += [("sync", ord_s)] + body + [("sync", priv_s)]
+            want += [("sync", ord_s)] + body
             want_fifo = [pkt, pkt]
+        # Queue completion restores the paired setting in both modes,
+        # even when it already matches the only frame that was sent.
+        want.append(("sync", priv_s))
         ok = (seq == want and fifo_payloads == want_fifo and head == 1 and tail == 1 and dual_left == 0)
-        return ok, ("%sRF_PUMP 密钥双发[%s ID=%d KEY^ID=0x%04X]: %s"
+        return ok, ("%sRF_PUMP 配对发送[%s ID=%d KEY^ID=0x%04X]: %s"
                     % (desc_prefix, pkt.hex(" "), ident, priv_s, _fmt(seq)))
 
     if id99_mode:
@@ -6957,10 +6962,10 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
         _run_fn(rf_pump)
         if uc.mem_read(rf_head_ram + 1, 1)[0] == q_head and uc.mem_read(rf_head_ram + 2, 1)[0] == 0:
             break
-    exp_sync_all = ([priv, ord_s, priv] if dual_send else [priv]) * q_head
+    exp_sync_all = ([priv, ord_s, priv] if dual_send else [priv, priv]) * q_head
     out.append((sync_seq == exp_sync_all and len(fifo_seq) == (q_head * 2 if dual_send else q_head),
-                "联合实证 HYBRID 峰值 2.4G 经 RF_PUMP 泵出: %d 帧全部 KEY^ID(0x%04X)+普通(0x%04X) 双发 (%d 包)"
-                % (q_head, priv, ord_s, len(fifo_seq))))
+                "联合实证 HYBRID 峰值 2.4G 经 RF_PUMP 泵出: %d 帧按配对发送策略提交（%d 包）"
+                % (q_head, len(fifo_seq))))
 
     # 倒计时 2 ticks 结束自动压回 0% + UART 0xF0 0xB8 (phase=0)
     uart_frames.clear()

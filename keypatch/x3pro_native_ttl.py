@@ -3258,11 +3258,12 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
         cc_syncs.clear()
         _feed_spi_frame(ba_ref_frame)
         exp_a9_pkt = bytes([0xA9, 0x0A, 0xE5, exp_a_e5_ref])
-        key_dual_ok = (
-            len(cc_fifo_pkts) == 16
+        key_count = 16 if spec.dual_send else 8
+        key_chain_ok = (
+            len(cc_fifo_pkts) == key_count
             and all(len(p) == 4 for p in cc_fifo_pkts)
             and exp_a9_pkt in cc_fifo_pkts
-            and len(set(cc_syncs)) == 2
+            and len(set(cc_syncs)) == (2 if spec.dual_send else 1)
         )
         ar_en, _ar_tx = xf._detect_anti_replay(spec, patched)
         ar_chain_ok = True
@@ -3277,9 +3278,9 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
             ar_n = len(cc_fifo_pkts)
             ar_chain_ok = (ar_n == 8 and all(len(p) == 12 for p in cc_fifo_pkts))
         out.append((
-            key_dual_ok and ar_chain_ok,
-            "三引擎联合实证 (0xBA->send_prop->TX4->CC2500): KEY^ID双发16包(含%s)=%s | AR=1纯单发12B SPECK(%d包)=%s"
-            % (exp_a9_pkt.hex(" ").upper(), key_dual_ok, ar_n, ar_chain_ok),
+            key_chain_ok and ar_chain_ok,
+            "三引擎联合实证 (0xBA->send_prop->TX4->CC2500): 普通 KEY %d 包(含%s)=%s | AR=1纯单发12B SPECK(%d包)=%s"
+            % (key_count, exp_a9_pkt.hex(" ").upper(), key_chain_ok, ar_n, ar_chain_ok),
         ))
     finally:
         uc.hook_del(h_rf)

@@ -328,6 +328,20 @@ class GuideHttp(unittest.TestCase):
         self.assertEqual(len({digest for outputs in (guide._N_OUTPUTS, guide._N_TTL_OUTPUTS)
                               for pair in outputs.values() for digest in pair}), 8)
 
+    def test_n_output_identity_distinguishes_current_and_historical_images(self):
+        current = set()
+        for ttl, outputs in ((False, guide._N_OUTPUTS), (True, guide._N_TTL_OUTPUTS)):
+            for variants in outputs.values():
+                for panel, digest in zip((False, True), variants):
+                    self.assertEqual(guide._n_saved_output(digest), (ttl, panel, False))
+                    current.add(digest)
+        legacy = guide._N_HISTORICAL_OUTPUTS
+        self.assertEqual((len(current), len(legacy)), (8, 8))
+        self.assertTrue(current.isdisjoint(legacy))
+        for digest, (ttl, panel) in legacy.items():
+            self.assertEqual(guide._n_saved_output(digest), (ttl, panel, True))
+        self.assertIsNone(guide._n_saved_output("0" * 64))
+
     def test_n_shoe_preservation_and_working_length(self):
         mod = guide.devices.load("x3pron")
         for size in guide._N_INPUTS.values():
@@ -699,8 +713,10 @@ class GuideHttp(unittest.TestCase):
             self.assertEqual([r["reason"] for r in result[2:5]], ["已收到关组指令", "频道不同", "无线 ID 不同"])
             self.assertTrue(result[-1]["received"] and not result[-1]["fired"])
             paired = dict(scene, sender=dict(sender, firmware="paired"))
-            mixed = self.post("simulate", paired)["lamps"]
-            self.assertTrue(mixed[0]["fired"] and mixed[5]["fired"])
+            isolated = self.post("simulate", paired)["lamps"]
+            # Selecting wireless ID 99 does not select the legacy ID=99 build.
+            self.assertFalse(isolated[0]["fired"])
+            self.assertTrue(isolated[5]["fired"])
             self.assertFalse(self.post("simulate", scene)["lamps"][5]["fired"])
         for change in (dict(lamps=[]), dict(lamps=[lamp] * 33), dict(lamps=[None]),
                        dict(lamps=[dict(lamp, localPower="2/1")]),

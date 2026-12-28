@@ -24,6 +24,9 @@ class Selection:
     image: bytes
     digest: str
     release: str | None = None
+    # A matched archive digest identifies the file, not its send policy.
+    # Only an in-process build may declare this policy here.
+    x3pro_legacy_compat: bool | None = None
 
 
 class Selections:
@@ -65,6 +68,7 @@ class SelectedStore(FirmwareStore):
     def __init__(self, item):
         super().__init__()
         self.item = item
+        self.selected_x3pro_legacy_compat = item.x3pro_legacy_compat
         # Only the vetted archive, never a UI parameter, sets this version.
         self.legacy_radio = item.release == "26.12.28.5"
 

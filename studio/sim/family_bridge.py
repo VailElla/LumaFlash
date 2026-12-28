@@ -172,7 +172,7 @@ def get_family_metadata(family_name: str, spec: Any) -> dict[str, Any]:
             "arch": "Cortex-M4",
             "key_flag_on": 1,
             "key_flag_off": 0,
-            "dual_send": bool(getattr(spec, "dual_send", True)),
+            "dual_send": bool(getattr(spec, "dual_send", False)),
             "pc": getattr(spec, "sync_fn", None),
             "flag_addr": getattr(spec, "key_on_flag_ram", None),
             "needs_unicorn": True,

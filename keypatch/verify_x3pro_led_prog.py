@@ -10,7 +10,7 @@
 验证内容：
   1. 批量构建全 5 版原位补丁固件 + G3 V2.0 容器到 `keypatch/out/led_prog/`；
   2. 测试 `X3pro_C` / `X3pro_S`（以及 N/F/O）在已打 `keypatch` (`key=0xD798`) 上二次叠加四合一补丁，
-     断言 0 字节冲突 + 原仓库 `x3pro.verify` / `x3pros.verify` 100% PASS + 四合一联合双发触发仿真 PASS；
+     断言 0 字节冲突 + 原仓库 `x3pro.verify` / `x3pros.verify` 100% PASS + 四合一联合配对触发仿真 PASS；
   3. 对全 5 版固件逐一执行 Unicorn 2.1.4 Cortex-M 真实机器码端到端仿真断言（总计 > 150 项断言，100% PASS）。
 """
 from __future__ import annotations
@@ -696,7 +696,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
 
         # 6) 全 5 版四合一成品打包与 Unicorn 联合穿透仿真：
         #    KEY_ON=1 时调用 RF_Send2B(0x09) -> 穿越 Hook_RF_Send2B -> keypatch inj_tx2 ->
-        #    验证同时完成【SYNC=0xD798 + 普通SYNC双发】AND【trigger_pending=1 常亮灯闪光捕获】!
+        # 默认独立 KEY 模式只发送配对帧；显式兼容构建另测。
         combo_dir = os.path.join(OUT_DIR, "combo_keyD798")
         cname = f"{spec.out_stem}_key{key:04X}.bin"
         cpath = os.path.join(combo_dir, cname)
@@ -757,18 +757,15 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         mu.reg_write(UC_ARM_REG_CPSR, 0x01000000)
         mu.emu_start(spec.rf_send2b | 1, UC_SENTINEL, count=50000)
 
-        ord5 = 50024 // (5 + 1)
         key5 = key ^ (5 & 0x7F)
         want_ev = [
             ("sync", key5), ("fifo", b"\xd5\x09"),
-            ("sync", ord5), ("fifo", b"\xd5\x09"),
-            ("sync", key5),
         ]
         trig = mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_TRIGGER_PENDING, 1)[0]
         lcmd = mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_LAST_FIRE_CMD, 1)[0]
         V.check(rf_events == want_ev and trig == 1 and lcmd == 0x09,
                 f"{lp_id}+{kp_id}: 四合一实机穿透仿真 PASS "
-                f"(KEY^ID=0x{key5:04X}+ORD=0x{ord5:04X}双发 [D5 09] & trigger_pending={trig})")
+                "（独立 KEY 模式，无原版兼容帧）")
 
 
 def verify_program_edges(V: Verifier, spec: lp.X3ProLedSpec, image=None) -> None:

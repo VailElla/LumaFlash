@@ -62,8 +62,8 @@ devices/<设备>/
 | 设备 | 先看什么 | 具体文档 |
 |---|---|---|
 | X3-C | [`devices/x3c/`](x3c/)（引闪器：逆向 + Unicorn 模拟机 + 网页调试器） | [`devices/x3c/re/HARDWARE.md`](x3c/re/HARDWARE.md)（MCU/内存/显示/射频）、[`devices/x3c/re/PROTOCOL.md`](x3c/re/PROTOCOL.md)、[`devices/x3c/emu/README.md`](x3c/emu/README.md) |
-| X3 Pro S | [`devices/x3pros/README.md`](x3pros/README.md)（引闪器：ID=99 密钥模式 KEY+ID99 双发，同步字 10 B 改写 + TX4/TX2 入口注入） | `devices/x3pros/docs/`（静态证据与补丁点、验证与实机清单） |
-| X3 Pro（C 版） | [`devices/x3pro/README.md`](x3pro/README.md)（引闪器：**长按 PA6 ≈1.5s 切密钥模式**（RAM 版），KEY 帧 + 当前 ID 原版同步字帧双发；按键扫描/发送入口注入 + 同步字 10 B 改写 + 两处 compare 禁用原版 PA6 长按关机 + 356 B 注入） | `devices/x3pro/docs/`（静态证据与复现）、`devices/x3pro/firmware/`（原版固件登记） |
+| X3 Pro S | [设备说明](x3pros/README.md)：当前默认独立 KEY 模式仅发送配对帧；显式选择旧版 ID=99 兼容构建时保留原版灯兼容。 | 静态档案、验证与实机清单见设备说明。 |
+| X3 Pro（C/F/N/O） | [C](x3pro/README.md)、[F](x3prof/README.md)、[N](x3pron/README.md)、[O](x3proo/README.md)：当前默认独立 KEY 模式仅发送配对帧。 | 旧镜像行为见各机型档案；普通 X3 的行为单独记录。 |
 | AD100 Pro | [`devices/ad100pro/README.md`](ad100pro/README.md)（STM32F0 + OLED + 模拟器） | `devices/ad100pro/docs/`（启动链、射频协议、OLED、CC2500 模拟规范） |
 | AD200 Pro | [`devices/ad200pro/README.md`](ad200pro/README.md)（Cortex-M0 + 模拟调试机） | `devices/ad200pro/docs/`（内存映射、子系统、引脚、模拟器规范） |
 | AD300 Pro | [`devices/ad300pro/README.md`](ad300pro/README.md)（同步字函数 + C.Fn `F8` 开关 + 11 处补丁规格 + 47 项离线验证） | `devices/ad300pro/docs/`、`keypatch/dev/ad300/`（反汇编脚本、NOTES、独立审计） |

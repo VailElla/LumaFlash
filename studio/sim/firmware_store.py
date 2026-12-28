@@ -169,7 +169,6 @@ KNOWN_PROFILES: dict[str, dict[str, Any]] = {
         "nominal_tier": 2,
         "arch": "Cortex-M4",
         "switch_label": "触屏 设置→KEY模式→OFF/ON/抗重放 (SETTINGS[2] 掉电记忆，同步支持长按 PA6)",
-        "dual_send": True,
         "screen_type": "oled_touch_summary",
         "panel_style": "amoled_touch",
         "key_flag_on": 1,
@@ -179,7 +178,6 @@ KNOWN_PROFILES: dict[str, dict[str, Any]] = {
     "x3pros": {
         "nominal_tier": 2,
         "arch": "Cortex-M4",
-        "dual_send": True,
         "screen_type": "oled_touch_summary",
         "panel_style": "amoled_touch",
         "key_flag_on": 1,

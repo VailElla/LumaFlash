@@ -304,6 +304,10 @@ ORD_SYNC_ID99 = common.ID_NUMERATOR // (ID_KEY_MODE + 1)  # 0x01F4
 # ===========================================================================
 # 旧版 ID=99 兼容回退引擎（复用 x3pro_family 全部公共组件，保留 v9.1.2 与 1/1024 缩放）
 # ===========================================================================
+# Only the explicit id99 build keeps dual-send; rf_id=99 in keybtn mode does not enable it.
+_ID99_DUAL_SEND = True
+
+
 def _build_id99_injection(key: int, led_mgr: bool = False,
                           base_image: bytes | None = None,
                           min_power: str = "1024",
@@ -332,7 +336,7 @@ def _build_id99_injection(key: int, led_mgr: bool = False,
         a.cmp_imm(3, ID_KEY_MODE)
         a.bne(label + "_single")
         a.bl(t_key)
-        if SPEC.dual_send:
+        if _ID99_DUAL_SEND:
             a.bl(t_ord)
             a.bl("set_key")
         a.pop(0x10, pc=True)
@@ -378,7 +382,7 @@ def _build_id99_injection(key: int, led_mgr: bool = False,
     a.ldrb(1, 1, SPEC.id_off)
     a.cmp_imm(1, ID_KEY_MODE)
     a.bne("pump_c3_advance")
-    if SPEC.dual_send:
+    if _ID99_DUAL_SEND:
         a.movs(1, 1)
         a.strb(1, 3)
         a.movs(1, 0)
@@ -702,7 +706,7 @@ def _verify_base(patched: bytes, key: int, opts: dict | None) -> list[tuple[bool
         patched, SPEC.base, key, SPEC.rf_pump, SPEC.rf_enq, SPEC.write_reg, SPEC.strobe, SPEC.gpio_write,
         SPEC.settings, SPEC.busy_flag, SPEC.rf_head_ram, SPEC.rf_fifo, SPEC.rf_dual_ram,
         SPEC.pa6_key_on_flag_ram, False, ident=99, key_on=1, pkt=b"\xd5\x89\x00\x00",
-        patched_mode=True, dual_send=SPEC.dual_send, id99_mode=True, ord_sync_override=ORD_SYNC_ID99,
+        patched_mode=True, dual_send=_ID99_DUAL_SEND, id99_mode=True, ord_sync_override=ORD_SYNC_ID99,
         desc_prefix="[id99] ",
     ))
     if eff_lp:
@@ -711,6 +715,6 @@ def _verify_base(patched: bytes, key: int, opts: dict | None) -> list[tuple[bool
             SPEC.settings, SPEC.busy_flag, SPEC.tx_buf,
             SPEC.write_reg, SPEC.strobe, SPEC.delay_us, SPEC.gpio_write,
             SPEC.rf_pump, SPEC.rf_enq, SPEC.rf_head_ram, SPEC.rf_fifo, SPEC.rf_dual_ram,
-            SPEC.pa6_key_on_flag_ram, touch_ui=False, dual_send=SPEC.dual_send, fixed_key_id=99,
+            SPEC.pa6_key_on_flag_ram, touch_ui=False, dual_send=_ID99_DUAL_SEND, fixed_key_id=99,
         )
     return out
