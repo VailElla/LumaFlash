@@ -5350,6 +5350,14 @@ def _plan_it_ext(
         spec.device_id.startswith("it30pro") and not opts.get("tx_gr_scroll")
     )
     is_it30pro = (not is_it32) and spec.device_id.startswith("it30pro")
+    # The base Settings carousel edits the same persisted TTL preferences
+    # as the Gr carousel. RX is already present in the compact build; the
+    # separately compiled TX codec alone determines whether TX is offered.
+    it30_ttl_menu = ()
+    if is_it30pro and add_shoot:
+        it30_ttl_menu = (("rx", 16),)
+        if opts.get("native_ttl"):
+            it30_ttl_menu = (("tx", 8),) + it30_ttl_menu
     if is_it30pro:
         from .mode_radio import IT_CODE, IT_STATE, IT_TILE
     # The optical setting is at index 2 on C and 1 on the other iT30Pro mounts.
@@ -6015,8 +6023,54 @@ def _plan_it_ext(
             a.str_i(1, 0, 0)
         a.raw(ext.fac_rst_pop_orig4)        # pop.w {r4..fp/sl, pc}
 
+    def emit_power_text(a):
+        a.hwords("low20_tbl", ext.low20_pulses)
+        a.cstr("ts_1", "1")
+        a.cstr("ts_1p1", "1.1")
+        a.cstr("ts_sl", "/")
+        a.cstr("ts_10p1", "10.1")
+        a.cstr("ts_1024", "1024")
+        a.cstr("ts_p0d", "+0.%d")
+        a.cstr("ts_0d", "0.%d")
+
     if is_it30pro and add_shoot:
+        if it30_ttl_menu and (u1024 or od11):
+            # Keep the ordinary power table and captions near their early callers.
+            emit_power_text(a)
+        if it30_ttl_menu and (u1024 or od11 or ui or touch or ar):
+            a.cstr("ts_emp", "")
         a.flush_literals("compact_boot")
+
+    def emit_carousel_text(a):
+        if add_shoot:
+            a.cstr("ts_shoot", "SHT")
+            a.cstr("s_shoot_one", "Shoot: ONE")
+            a.cstr("s_shoot_all", "Shoot: ALL")
+            if is_it30pro:
+                a.cstr("ts_link", "LINK")
+                a.cstr("s_link_on", "Mode Link ON")
+                a.cstr("s_link_off", "Mode Link OFF")
+                a.cstr("ts_center", "PIN")
+                a.cstr("s_center_off", "Center pin: OFF")
+                a.cstr("s_center_on", "Center pin: M")
+                for role, _ in it30_ttl_menu:
+                    title = ttl_labels.TX_EN if role == "tx" else ttl_labels.RX_EN
+                    default = ttl_labels.STANDARD_EN if role == "tx" else ttl_labels.AUTO_EN
+                    alternate = ttl_labels.LINEAR_EN if role == "tx" else ttl_labels.STANDARD_ONLY_EN
+                    a.cstr("ts_ttl_" + role, title)
+                    a.cstr("s_ttl_default_" + role, title + ": " + default)
+                    a.cstr("s_ttl_alternate_" + role, title + ": " + alternate)
+        a.cstr("ts_opt", "OPT")
+        a.cstr("s_key_cn0", "KEY模式: 关")
+        a.cstr("s_key_cn1", "KEY模式: 开")
+        a.cstr("s_key_cn2", "KEY模式: 抗重放")
+        a.cstr("s_key_en0", "KEY: OFF")
+        a.cstr("s_key_en1", "KEY: ON")
+        a.cstr("s_key_en2", "KEY: AR-ON")
+        a.cstr("s_opt_cn0", "隐藏光控: 关")
+        a.cstr("s_opt_cn1", "隐藏光控: 开")
+        a.cstr("s_opt_en0", "Hide Opt: OFF")
+        a.cstr("s_opt_en1", "Hide Opt: ON")
 
     # 5) Settings 轮播扩展：KEY、隐藏光控、拍摄模式和 28 B 回退字库
     if ext.car_before_spacer_va:
@@ -6027,6 +6081,9 @@ def _plan_it_ext(
             if is_it30pro:
                 from .it30pro_gr_hooks import RETAINED_CHOICES
                 tiles.append((IT_TILE_CENTER, 0x386DA5, "ts_center"))
+                # These compact-only tiles use the native child index, not
+                # additional RAM pointers or the separate Gr controller.
+                tiles.extend((None, 0x375E89, "ts_ttl_" + role) for role, _ in it30_ttl_menu)
                 tiles.append((IT_TILE, 0x157F83, "ts_link"))
         a.label("cave_car_add_tiles")
         a.push([2, 3, 4, 5], lr=True)
@@ -6038,8 +6095,9 @@ def _plan_it_ext(
             a.movs(2, 0x40)
             a.bl(ext.car_create_tile_va)
             a.ldr_i(5, 4, ext.car_spacer_off)
-            a.ldr_lit(0, ptr)
-            a.str_i(5, 0, 0)
+            if ptr is not None:
+                a.ldr_lit(0, ptr)
+                a.str_i(5, 0, 0)
             a.ldr_lit(0, color)
             a.bl(ext.lv_color_hex_va)
             a.mov_r(1, 0)
@@ -6090,8 +6148,13 @@ def _plan_it_ext(
                 a.bcc16("ne", "layout_spacer")
             if idx:
                 a.adds_i(6, 118)
-            a.ldr_lit(0, ptr)
-            a.ldr_i(0, 0, 0)
+            if ptr is None:
+                a.ldr_i(0, 4, ext.car_cont_off)
+                a.movs(1, ext.car_n_items + idx)
+                a.bl(ext.lv_obj_get_child_va)
+            else:
+                a.ldr_lit(0, ptr)
+                a.ldr_i(0, 0, 0)
             a.movs(1, 7)
             a.mov_r(2, 6)
             a.movs(3, 0)
@@ -6142,8 +6205,16 @@ def _plan_it_ext(
             a.b(ext.car_click_match_va)
             a.label("ccm_chk_ext")
         for idx, (ptr, _, _) in enumerate(tiles):
-            a.ldr_lit(1, ptr)
-            a.ldr_i(1, 1, 0)
+            if ptr is None:
+                a.push([0, 2, 3], lr=True)
+                a.ldr_i(0, 6, ext.car_cont_off)
+                a.movs(1, ext.car_n_items + idx)
+                a.bl(ext.lv_obj_get_child_va)
+                a.mov_r(1, 0)
+                a.pop([0, 2, 3], lr=True)
+            else:
+                a.ldr_lit(1, ptr)
+                a.ldr_i(1, 1, 0)
             a.cmp_r(4, 1)
             a.bcc16("ne", "ccm_next_%d" % idx)
             if is_it32:
@@ -6191,7 +6262,7 @@ def _plan_it_ext(
                 a.label("ccs_center")
                 a.adds_i(2, 1)
                 a.cmp_r(0, 2)
-                a.bcc16("ne", "ccs_link")
+                a.bcc16("ne", "ccs_ttl_choices")
                 from .shutter_code import MODULES as shot_modules
                 a.ldr_lit(1, RETAINED_CHOICES)
                 a.ldrb_i(0, 1)
@@ -6213,6 +6284,14 @@ def _plan_it_ext(
                 a.movs(3, 0)
                 a.strb_i(3, 1)
                 a.b16("ccs_save_ref")
+                a.label("ccs_ttl_choices")
+                for role, bit in it30_ttl_menu:
+                    a.adds_i(2, 1)
+                    a.cmp_r(0, 2)
+                    a.bcc16("ne", "ccs_next_ttl_" + role)
+                    a.movs(3, bit)
+                    a.b16("ccs_toggle_ttl")
+                    a.label("ccs_next_ttl_" + role)
                 a.label("ccs_link")
                 a.adds_i(2, 1)
                 a.cmp_r(0, 2)
@@ -6226,6 +6305,20 @@ def _plan_it_ext(
                 a.eor_i(0, 0, 1)
                 a.strb_i(0, 1)
                 a.bl(IT_CODE)
+                a.b16("ccs_save_ref")
+                a.label("ccs_toggle_ttl")
+                a.ldr_lit(1, RETAINED_CHOICES)
+                a.ldrb_i(0, 1, 1)
+                a.cmp_i(0, 0x5A)
+                a.bcc16("eq", "ccs_retained_ttl_ready")
+                a.movs(0, (1 << (4 - ext.rx_grp_base)) - 1)
+                a.strh_i(0, 1, 2)
+                a.movs(0, 0x5A)
+                a.strb_i(0, 1, 1)
+                a.label("ccs_retained_ttl_ready")
+                a.ldrb_i(0, 1)
+                a.eors_r(0, 3)
+                a.strb_i(0, 1)
                 a.b16("ccs_save_ref")
             a.label("ccs_native")
         # 若 OPT_HIDE==1，拦截点击原版 Photocell 磁贴进入子页
@@ -6414,6 +6507,21 @@ def _plan_it_ext(
                 a.adr(1, "s_center_on")
                 a.b(ext.lv_label_set_text_va)
                 a.label("cct_no_center")
+                for role, bit in it30_ttl_menu:
+                    a.adds_i(2, 1)
+                    a.cmp_r(1, 2)
+                    a.bcc16("ne", "cct_next_ttl_" + role)
+                    a.ldr_lit(2, RETAINED_CHOICES)
+                    a.ldrb_i(2, 2)
+                    a.and_i(2, 2, bit)
+                    a.cmp_i(2, 0)
+                    a.bcc16("ne", "cct_ttl_on_" + role)
+                    a.adr(1, "s_ttl_default_" + role)
+                    a.b(ext.lv_label_set_text_va)
+                    a.label("cct_ttl_on_" + role)
+                    a.adr(1, "s_ttl_alternate_" + role)
+                    a.b(ext.lv_label_set_text_va)
+                    a.label("cct_next_ttl_" + role)
                 a.adds_i(2, 1)
                 a.cmp_r(1, 2)
                 a.bcc16("ne", "cct_no_link")
@@ -6446,6 +6554,14 @@ def _plan_it_ext(
         a.label("cct_o_en1")
         a.adr(1, "s_opt_en1")
         a.b(ext.lv_label_set_text_va)
+
+    if it30_ttl_menu:
+        # Keep native compact captions and literals near their own callers.
+        # Later optional UI code otherwise pushes the original ADR out of range.
+        a.cstr("ts_key", "KEY")
+        emit_carousel_text(a)
+        a.flush_literals("compact_settings")
+        a.align(2)
 
     # 6) 3 层抗重放核心（TX + RX: 88 B SPECK-64/128 + CC2500 白化/12B/频偏/0x1A拦截 + 轮询即时同步）
     if use_segs and len(ext.ext_cave_segs) >= 2:
@@ -6924,42 +7040,14 @@ def _plan_it_ext(
         a.switch_segment(ext.ext_cave_segs[4][0], ext.ext_cave_segs[4][0] + ext.ext_cave_segs[4][1])
     elif use_segs and len(ext.ext_cave_segs) >= 4:
         a.switch_segment(ext.ext_cave_segs[3][0], ext.ext_cave_segs[3][0] + ext.ext_cave_segs[3][1])
-    if u1024 or od11:
-        a.hwords("low20_tbl", ext.low20_pulses)
-        a.cstr("ts_1", "1")
-        a.cstr("ts_1p1", "1.1")
-        a.cstr("ts_sl", "/")
-        a.cstr("ts_10p1", "10.1")
-        a.cstr("ts_1024", "1024")
-        a.cstr("ts_p0d", "+0.%d")
-        a.cstr("ts_0d", "0.%d")
-    if (u1024 or od11) or (ui or touch or ar):
+    if (u1024 or od11) and not it30_ttl_menu:
+        emit_power_text(a)
+    if not it30_ttl_menu and (u1024 or od11 or ui or touch or ar):
         a.cstr("ts_emp", "")
-    if ext.car_before_spacer_va or (ui or touch or ar):
+    if not it30_ttl_menu and (ext.car_before_spacer_va or ui or touch or ar):
         a.cstr("ts_key", "KEY")
-    if ext.car_before_spacer_va:
-        if add_shoot:
-            a.cstr("ts_shoot", "SHT")
-            a.cstr("s_shoot_one", "Shoot: ONE")
-            a.cstr("s_shoot_all", "Shoot: ALL")
-            if is_it30pro:
-                a.cstr("ts_link", "LINK")
-                a.cstr("s_link_on", "Mode Link ON")
-                a.cstr("s_link_off", "Mode Link OFF")
-                a.cstr("ts_center", "PIN")
-                a.cstr("s_center_off", "Center pin: OFF")
-                a.cstr("s_center_on", "Center pin: M")
-        a.cstr("ts_opt", "OPT")
-        a.cstr("s_key_cn0", "KEY模式: 关")
-        a.cstr("s_key_cn1", "KEY模式: 开")
-        a.cstr("s_key_cn2", "KEY模式: 抗重放")
-        a.cstr("s_key_en0", "KEY: OFF")
-        a.cstr("s_key_en1", "KEY: ON")
-        a.cstr("s_key_en2", "KEY: AR-ON")
-        a.cstr("s_opt_cn0", "隐藏光控: 关")
-        a.cstr("s_opt_cn1", "隐藏光控: 开")
-        a.cstr("s_opt_en0", "Hide Opt: OFF")
-        a.cstr("s_opt_en1", "Hide Opt: ON")
+    if ext.car_before_spacer_va and not it30_ttl_menu:
+        emit_carousel_text(a)
     if ui or touch or ar:
         a.cstr("ts_std", "STD")
         a.cstr("ts_ar", "AR")
@@ -7189,12 +7277,19 @@ def _plan_it_ext(
             ))
         else:
             ext_blob += b"\xff" * (fb_va - tail) + fb_blob
-        syms["it_fb_font"] = fb_va
+        # Preserve the reserved tail bytes so no executable hook moves
+        # (notably the Sony UI-independent continuation appended below).
+        menu_va, menu_font = it_display.settings_font(spec)
+        patches.append((
+            _off(menu_va), b"\xff" * len(menu_font), menu_font,
+            "MENU24 中文 4bpp 抗锯齿字形",
+        ))
+        syms["it_fb_font"] = menu_va
         patches.append((
             _off(ext.font_menu24_va + 0x14),
             struct.pack("<I", 0),
-            struct.pack("<I", fb_va),
-            "MENU24->fallback 挂接 28 B 中文回退字库 0x%08X（零豆腐块）" % fb_va,
+            struct.pack("<I", menu_va),
+            "MENU24 中文字形挂接",
         ))
 
     # Sony MI 热靴防越界钳位与回波保护（追加于 ext_blob 尾部，4B 对齐，零影响主洞穴字面量池）
@@ -7494,7 +7589,7 @@ def _plan_it_ext(
     if ext.car_before_spacer_va:
         names = "KEY / OPT / SHT" if add_shoot else "KEY / OPT"
         if add_shoot and is_it30pro:
-            names += " / PIN / LINK"
+            names += " / PIN / " + " / ".join("TTL " + role.upper() for role, _ in it30_ttl_menu) + " / LINK"
         last_offset = len(tiles) - 1
         patches.append((
             _off(ext.car_before_spacer_va), bytes.fromhex("40214a20"),
@@ -9140,6 +9235,12 @@ def _verify_it_ext(
         spec.device_id.startswith("it30pro") and not opts.get("tx_gr_scroll")
     )
 
+    compact_ttl = []
+    if spec.device_id.startswith("it30pro") and add_shoot:
+        if opts.get("native_ttl"):
+            compact_ttl.append(("TTL TX", "Standard", "Linear", 8))
+        compact_ttl.append(("TTL RX", "Auto", "Standard only", 16))
+
     from unicorn import UC_HOOK_CODE
     from unicorn.arm_const import (
         UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
@@ -9186,11 +9287,14 @@ def _verify_it_ext(
         fb_va = syms.get("it_fb_font", 0)
         bmp_ok = bool(fb_va)
         if fb_va:
-            fb_end = fb_va + len(_build_lvgl_fallback_font_28(fb_va, ext))
-            for cp, adv16, w, h, x, y, ink in _IT_FB_GLYPHS:
+            from .touch_glyphs import IT_MENU
+            font_va, font = it_display.settings_font(spec)
+            fb_end = fb_va + len(font)
+            bmp_ok &= font_va == fb_va
+            for cp, adv16, w, h, x, y, ink in IT_MENU:
                 found, _, _ = query_glyph(fb_va, chr(cp))
                 metrics = struct.unpack("<IHHHhhB", uf.mem_read(0x2001D000, 15))
-                bmp_ok &= found and metrics == (fb_va, (adv16 + 8) // 16, w, h, x, y, 1)
+                bmp_ok &= found and metrics == (fb_va, (adv16 + 8) // 16, w, h, x, y, 4)
                 uf.reg_write(UC_ARM_REG_R0, fb_va)
                 uf.reg_write(UC_ARM_REG_R1, cp)
                 uf.reg_write(UC_ARM_REG_LR, sf | 1)
@@ -9526,6 +9630,7 @@ def _verify_it_ext(
         uc.mem_write(EXT_RAM_OPT_HIDE, b"\x00")
 
         tile_seq = [0x2000B600]
+        added_tiles = []
         aligned: dict[int, int] = {}
         flags_added: list[tuple[int, int]] = []
         flags_cleared: list[tuple[int, int]] = []
@@ -9537,6 +9642,7 @@ def _verify_it_ext(
             if addr == ext.car_create_tile_va:
                 t = tile_seq[0]
                 tile_seq[0] += 0x40
+                added_tiles.append(t)
                 _uc.mem_write(page_ptr + ext.car_spacer_off, struct.pack("<I", t))
                 _uc.mem_write(page_ptr + ext.car_tile_lbl_off, struct.pack("<I", t + 0x10))
             elif addr == ext.lv_set_bg_color_va:
@@ -9544,7 +9650,9 @@ def _verify_it_ext(
             elif addr == ext.lv_obj_align_va:
                 aligned[_uc.reg_read(UC_ARM_REG_R0)] = _uc.reg_read(UC_ARM_REG_R2)
             elif addr == ext.lv_obj_get_child_va:
-                _uc.reg_write(UC_ARM_REG_R0, pc_tile)
+                index = _uc.reg_read(UC_ARM_REG_R1) - n_val
+                tile = added_tiles[index] if 0 <= index < len(added_tiles) else pc_tile
+                _uc.reg_write(UC_ARM_REG_R0, tile)
             elif addr == ext.lv_obj_add_flag_va:
                 flags_added.append((_uc.reg_read(UC_ARM_REG_R0), _uc.reg_read(UC_ARM_REG_R1)))
             elif addr == ext.lv_obj_clear_flag_va:
@@ -9616,7 +9724,8 @@ def _verify_it_ext(
         check(
             t_key != 0 and t_opt != 0 and tile_lbls.get(t_key + 0x10) == "KEY" and tile_lbls.get(t_opt + 0x10) == "OPT"
             and aligned.get(t_key) == 128 + n_val * 118 and aligned.get(t_opt) == 128 + (n_val + 1) * 118
-            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot) + int(add_shoot and not is_it32)) * 118
+            and aligned.get(spacer_ptr) == 128 + (n_val + 2 + int(add_shoot)
+                                                  + int(add_shoot and not is_it32) + len(compact_ttl)) * 118
             and title_cn0 == "KEY模式: 关" and km1 == 1 and t_cn1 == "KEY模式: 开"
             and km2 == want_km2 and t_cn2 == want_t2
             and t_key_en == ("KEY: AR-ON" if ar else "KEY: OFF")
@@ -9666,6 +9775,26 @@ def _verify_it_ext(
                         ok &= uc.mem_read(state + 4, 1)[0] == 5 and not uc.mem_read(state + 14, 1)[0]
                     ok &= uc.mem_read(RETAINED_CHOICES, 2) == bytes([0 if label.endswith("OFF") else 2, 0x5A])
                 check(ok, "PIN 手动、群拍互斥与退出恢复")
+                for offset, (name, initial, alternate, bit) in enumerate(compact_ttl, 4):
+                    index = n_val + offset
+                    tile = added_tiles[offset]
+                    ok = tile_lbls.get(tile + 0x10) == name and aligned.get(tile) == 128 + index * 118
+                    uc.reg_write(UC_ARM_REG_R4, tile)
+                    uc.reg_write(UC_ARM_REG_R6, page_ptr)
+                    uc.reg_write(UC_ARM_REG_APSR, 0)
+                    uc.emu_start(ext.car_click_miss_va | 1, ext.car_click_match_va, count=200)
+                    ok &= uc.reg_read(UC_ARM_REG_R0) == index
+                    before = uc.mem_read(RETAINED_CHOICES, 1)[0]
+                    for old, label, expected in ((initial, alternate, before ^ bit),
+                                                 (alternate, initial, before)):
+                        ok &= read_title(index, 1) == name + ": " + old
+                        uc.mem_write(ext.eep_ctrl_ram + ext.eep_dirty_off, bytes([0]))
+                        uc.reg_write(UC_ARM_REG_R0, index)
+                        uc.emu_start(ext.car_click_same_va | 1, ext.car_click_done_va, count=2000)
+                        ok &= title_text[0] == name + ": " + label
+                        ok &= uc.mem_read(RETAINED_CHOICES, 1)[0] == expected
+                        ok &= uc.mem_read(ext.eep_ctrl_ram + ext.eep_dirty_off, 1)[0] == 1
+                    check(ok, name + " native compact tile toggles and saves only its own preference")
 
     # 5) 抗重放 3 层防御真机校验 (write_reg + set_ch 频偏 + 0x1A 拦截 + 12B RX 验签/重放/KeeLoq + 12B TX 打包)
     if ar:

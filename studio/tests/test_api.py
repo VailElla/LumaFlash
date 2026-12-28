@@ -595,7 +595,10 @@ class StudioApiTest(unittest.TestCase):
                     self.assertIn("触摸屏入口", features["TTL 发射"])
                 if model in self.IT_GR:
                     for title in ("TTL 发射", "TTL 接收"):
-                        self.assertIn("主控 Gr 滑动选组", features[title])
+                        self.assertIn("无需开启 Gr 滑动选组", features[title])
+                    menu = row["capabilities"]["ttl_menu"]
+                    self.assertEqual(menu["tx"]["requires"], ["native_ttl"])
+                    self.assertEqual(menu["rx"]["requires"], [])
                 if model in self.V100_GR:
                     self.assertIn("无需开启 Gr", features["TTL 发射"])
                 raw = studio_server._load_device(model).DEVICE.get("options", [])

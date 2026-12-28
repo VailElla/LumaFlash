@@ -19,6 +19,27 @@ ACTIONS = 0x080AAC00
 WZ_RX = 0x080A3000
 
 
+# Settings MENU24 is the same 24px/5px, 4-bit face on these boards.
+# Keep after the independent iT30 receiver state stub and before its Gr
+# title/data; on iT32 the trailing erased app page is after X5 and UI data.
+def settings_font(spec):
+    from .touch_glyphs import IT_MENU
+
+    ext = spec.ext
+    if spec.device_id.startswith("it30pro"):
+        address, end = 0x080AA080, CARD
+    elif spec.device_id in ("it32", "it32_wz"):
+        address, end = 0x080EC680, 0x080ED000
+    else:
+        raise ValueError("Unsupported iT settings display")
+    font = build_menu_font(address, ext.lv_get_glyph_dsc_fmt_va,
+                           ext.lv_get_bitmap_fmt_va, 24, 5, 4, IT_MENU,
+                           large_glyphs=ext.large_glyphs)
+    if address + len(font) > end:
+        raise ValueError("iT MENU24 settings glyphs exceed reserved space")
+    return address, font
+
+
 def patches(spec, payload, base, *, tx, gr):
     from . import touch_glyphs as glyphs
 

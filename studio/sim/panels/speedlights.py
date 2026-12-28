@@ -177,6 +177,42 @@ class V100(Speedlight):
 
 
 class IT30(Speedlight):
+    ttl_fields = (("tx", "ttl_protocol", 8, "standard", "linear"),
+                  ("rx", "ttl_receive", 16, "auto", "standard"))
+
+    def __init__(self, node, payload):
+        from families.it30pro_gr_hooks import GR_CHOICES, RETAINED_CHOICES
+
+        super().__init__(node, payload)
+        self.ttl_addr = GR_CHOICES if node.gr_enabled else RETAINED_CHOICES
+        self.ttl_bits = [(field, bit, off, on) for role, field, bit, off, on in self.ttl_fields
+                         if not self.stock and node.build_caps["ttl_menu"].get(role, {}).get("enabled")]
+        self.synchronize({field for field, *_ in self.ttl_bits})
+
+    def synchronize(self, fields):
+        super().synchronize(fields)
+        if not any(field in fields for field, *_ in self.ttl_bits):
+            return
+        flags = self.read(self.ttl_addr)
+        for field, bit, _, on in self.ttl_bits:
+            if field in fields:
+                flags = flags | bit if getattr(self.node, field) == on else flags & ~bit
+        self.write(self.ttl_addr, flags)
+        if self.read(self.hw.scene + 7) == 3:
+            self.call(self.spec.ext.car_title_fn_va)
+            self.layout()
+
+    def input(self, key, *args):
+        if not self.ttl_bits:
+            return super().input(key, *args)
+        before = self.read(self.ttl_addr)
+        super().input(key, *args)
+        after = self.read(self.ttl_addr)
+        changed = {field: on if after & bit else off for field, bit, off, on in self.ttl_bits
+                   if (before ^ after) & bit}
+        if changed:
+            self.node.configure(changed)
+
     def open_settings(self):
         h = self.hw
         if self.read(h.scene + 7) != 3:
