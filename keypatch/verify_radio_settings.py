@@ -144,7 +144,8 @@ class Wireless(unittest.TestCase):
     def test_legacy_id_mode_keeps_ordinary_id_and_selections(self):
         n = node("x3pros", rf_id=37, anti_replay=True, tx_id=3)
         n.configure({"ttl_protocol": "linear"})
-        n.configure({"options": {"mode": "id99"}})
+        # This compatibility test exercises the explicit stock-only image.
+        n.configure({"options": {"mode": "id99", "id99_ttl": False}})
         self.assertEqual(n.rf_id, 99)
         self.assertFalse(n.is_anti_replay_active())
         self.assertNotIn("touch_key_mode", n.supported_actions())
