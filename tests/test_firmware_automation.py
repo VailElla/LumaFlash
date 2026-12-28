@@ -120,6 +120,54 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pub.verify_bundle(bundle, self.tree, files)
 
+    def test_download_pages_separate_installers_images_and_patches(self):
+        source = self.doc["commit"]
+        for version in ("2026.12.28.1", "27.1.3"):
+            title, notes = pub.release_page("fw-" + version, source)
+            compat_title, compat_notes = pub.release_page("v" + version, source)
+            catalog = pub.full.readme(dict(version=version, commit=source, count=127, targets=[])).decode()
+            self.assertIn("127 个版本", catalog)
+            self.assertIn("设备固件", title)
+            self.assertIn("兼容差分包", compat_title)
+            for page in (notes, compat_notes, catalog):
+                self.assertIn(f"https://github.com/{pub.REPO}/releases/latest", page)
+            self.assertIn("/tree/fw-" + version, notes)
+            self.assertIn(f"LumaFlash-Firmware-{version}.zip", notes)
+            self.assertIn("D798", notes)
+            self.assertIn("X3 Pro N", notes)
+            self.assertIn("/commit/" + source, notes)
+            self.assertIn("/releases/tag/fw-" + version, compat_notes)
+            self.assertIn(f"LumaFlash-{version}.zip", compat_notes)
+            self.assertIn("6B21", compat_notes)
+            self.assertIn("底包", compat_notes)
+            self.assertIn(".lfp", compat_notes)
+        with self.assertRaises(ValueError):
+            pub.release_page("apps-2026.12.28.4", source)
+
+    def test_new_pages_keep_their_tags_and_never_replace_latest_or_edit_public_releases(self):
+        for tag, source in (("fw-27.1.3", None), ("v27.1.3", self.doc["commit"])):
+            title, notes = pub.release_page(tag, self.doc["commit"])
+            for existing in (False, True):
+                def gh(*args):
+                    if args[2] == "list":
+                        return json.dumps([dict(tagName=tag, isDraft=False)] if existing else [])
+                    self.assertEqual(args[3], tag)
+                    if args[2] == "download":
+                        (Path(args[-1]) / "manifest.json").write_bytes((self.tree / "manifest.json").read_bytes())
+                    elif args[2] == "create":
+                        self.assertIn("--draft", args)
+                        self.assertEqual(args[args.index("--title") + 1], title)
+                        self.assertEqual(args[args.index("--notes") + 1], notes)
+                    elif args[2] == "edit":
+                        self.assertEqual(args[-2:], ("--draft=false", "--latest=false"))
+                    else:
+                        self.fail(args)
+
+                with mock.patch.object(pub, "run", side_effect=gh) as run:
+                    pub.release(tag, self.tree, title, notes, commit=source)
+                self.assertEqual([call.args[2] for call in run.call_args_list],
+                                 ["list", "download"] if existing else ["list", "create", "download", "edit"])
+
     @mock.patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull)
     def test_atomic_snapshot_and_retry(self):
         remote = self.root / "remote.git"
@@ -182,14 +230,14 @@ class PublicationTests(unittest.TestCase):
                     self.fail(action)
 
             with mock.patch.object(pub, "run", side_effect=gh):
-                pub.release(tag, self.tree, "", commit=source)
+                pub.release(tag, self.tree, "title", "notes", commit=source)
             self.assertEqual(edits, [("--draft=false", "--latest=false")])
 
     def test_mismatched_draft_is_never_published(self):
         with mock.patch.object(pub, "run", side_effect=[
                 '[{"tagName":"fw-test","isDraft":true}]', '{"assets":[{"name":"other"}]}']) as run:
             with self.assertRaisesRegex(ValueError, "Unexpected draft"):
-                pub.release("fw-test", self.tree, "")
+                pub.release("fw-test", self.tree, "title", "notes")
             self.assertEqual(run.call_count, 2)
 
 
