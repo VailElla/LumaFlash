@@ -5034,10 +5034,13 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
         want = [("sync", priv_s)] + body
         want_fifo = [pkt]
         if dual_send:
-            want += [("sync", ord_s)] + body + [("sync", priv_s)]
+            want += [("sync", ord_s)] + body
             want_fifo = [pkt, pkt]
+        # Queue completion restores the paired setting in both modes,
+        # even when it already matches the only frame that was sent.
+        want.append(("sync", priv_s))
         ok = (seq == want and fifo_payloads == want_fifo and head == 1 and tail == 1 and dual_left == 0)
-        return ok, ("%sRF_PUMP 密钥双发[%s ID=%d KEY^ID=0x%04X]: %s"
+        return ok, ("%sRF_PUMP 配对发送[%s ID=%d KEY^ID=0x%04X]: %s"
                     % (desc_prefix, pkt.hex(" "), ident, priv_s, _fmt(seq)))
 
     if id99_mode:
@@ -6959,10 +6962,10 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
         _run_fn(rf_pump)
         if uc.mem_read(rf_head_ram + 1, 1)[0] == q_head and uc.mem_read(rf_head_ram + 2, 1)[0] == 0:
             break
-    exp_sync_all = ([priv, ord_s, priv] if dual_send else [priv]) * q_head
+    exp_sync_all = ([priv, ord_s, priv] if dual_send else [priv, priv]) * q_head
     out.append((sync_seq == exp_sync_all and len(fifo_seq) == (q_head * 2 if dual_send else q_head),
-                "联合实证 HYBRID 峰值 2.4G 经 RF_PUMP 泵出: %d 帧全部 KEY^ID(0x%04X)+普通(0x%04X) 双发 (%d 包)"
-                % (q_head, priv, ord_s, len(fifo_seq))))
+                "联合实证 HYBRID 峰值 2.4G 经 RF_PUMP 泵出: %d 帧按配对发送策略提交（%d 包）"
+                % (q_head, len(fifo_seq))))
 
     # 倒计时 2 ticks 结束自动压回 0% + UART 0xF0 0xB8 (phase=0)
     uart_frames.clear()
