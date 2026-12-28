@@ -27,7 +27,7 @@ The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application
 
 ## Download complete firmware
 
-Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Its four folders cover **125 versions across 40 families**. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
+Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Release `fw-26.12.28.3` covers **125 versions across 40 families** and includes V1mid N. The source tree supports 127 versions with V1mid S and F. Check the branch manifest for those two mounts before downloading. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
 **Writing either downloaded X3 Pro N image to the device updates the hot shoe firmware.** Downloading or rehearsing leaves the device unchanged. Both images use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
@@ -56,7 +56,7 @@ python scripts/firmware_snapshot.py "$version" --inputs .local/inputs --output .
 python scripts/firmware_ci.py .artifacts/snapshot/full --record
 ```
 
-The [firmware workflow](../.github/workflows/firmware.yml) uses committed generated modules and a pinned, encrypted private input cache. Only trusted jobs receive the dedicated read-only key and decryption secret. Fork code has no access. Run native source regeneration and regression separately when changing native modules. The workflow compares the rebuilt target hashes with the record and published tree. A changed image set on main opens a version PR. Review it independently and check CI before merging. The merged version publishes a parentless snapshot on `firmware`, with a lease on the previous branch tip. Version tags retain past releases. Run the workflow manually with simulation enabled to exercise a one-model change without uploading anything.
+The [firmware workflow](../.github/workflows/firmware.yml) uses committed generated modules and a pinned, encrypted private input cache. For a cache predating V1mid S/F, CI may fetch only these two missing V1.00 files from Godox and checks each SHA-256 against the registry before staging. Only trusted jobs receive the dedicated read-only key and decryption secret. Fork code has no access. Run native source regeneration and regression separately when changing native modules. The workflow compares the rebuilt target hashes with the record and published tree. A changed image set on main opens a version PR. Review it independently and check CI before merging. The merged version publishes a parentless snapshot on `firmware`, with a lease on the previous branch tip. Version tags retain past releases. Run the workflow manually with simulation enabled to exercise a one-model change without uploading anything.
 
 ## Compatibility change packages
 

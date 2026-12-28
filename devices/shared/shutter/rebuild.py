@@ -29,17 +29,25 @@ def parameters(did, layout, gr):
         from families import cm4_v100, compact_preferences
 
         spec = load(did).SPEC
-        i = tuple(COMPACT).index(did)
+        # Camera packet, shoe state and busy byte in each pinned controller.
+        packet, shoe, busy = {
+            "v480c": (0x200012B2, 0x2000047C, 0x200005E0),
+            "v480s": (0x200012B6, 0x20000478, 0x200005DE),
+            "v480n": (0x20001276, 0x20000438, 0x2000059C),
+            "v480f": (0x20001266, 0x20000428, 0x2000058E),
+            "v480o": (0x200012AE, 0x20000478, 0x200005D8),
+            "v1midn": (0x20001276, 0x20000438, 0x2000059C),
+            "v1mids": (0x200012B6, 0x20000478, 0x200005DE),
+            "v1midf": (0x20001266, 0x20000428, 0x2000058E),
+        }[did]
         shot = cm4_v100.NATIVE_TTL_RX_SPECS[did]["ttl_arr"] - 1
-        shoe = (0x2000047C, 0x20000478, 0x20000438, 0x20000428, 0x20000478, 0x20000438)[i]
-        return dict(packet=(0x200012B2, 0x200012B6, 0x20001276, 0x20001266, 0x200012AE, 0x20001276)[i],
-                    role=spec.rf_cfg_base, shoe=shoe, signal=shoe + 6, shot=shot, ready=shot - 6,
-                    busy=(0x200005E0, 0x200005DE, 0x2000059C, 0x2000058E, 0x200005D8, 0x2000059C)[i],
+        return dict(packet=packet, role=spec.rf_cfg_base, shoe=shoe, signal=shoe + 6,
+                    shot=shot, ready=shot - 6, busy=busy,
                     shoe_mode=spec.ext_sl.mode_byte_ram, channel=spec.rf_cfg_base + 1, id=spec.id_addr,
                     it30=0, mount_c=int(did == "v480c"), gr=0, clock=PANEL_CLOCKS[did], state=layout.state,
                     original=layout.original, contact=layout.contact, digital=layout.digital, tcm=0,
                     compact=1, tx=spec.ext_sl.ext_sram + compact_preferences.TX,
-                    preload=22 if did == "v1midn" else 24)
+                    preload=22 if did.startswith("v1mid") else 24)
     if did in v100.DEVICES:
         hw = v100.profile(did)
         i = v100.DEVICES.index(did)

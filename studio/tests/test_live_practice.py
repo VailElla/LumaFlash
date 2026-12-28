@@ -52,12 +52,13 @@ class Boundary(unittest.TestCase):
         digest = hashlib.sha256(output).hexdigest()
         spec = dict(base_kind="baseline", base_name="v100n.bin", base_size=len(base),
                     base_sha256=hashlib.sha256(base).hexdigest())
-        entry = dict(sha256=digest, size=len(output), patch=spec)
+        row = guide.target("v100n")
+        entry = dict(id=row["id"], generation=row["generation"], input_version=row["version"],
+                     mount=row["mount"], sha256=digest, size=len(output), patch=spec)
         with (tempfile.TemporaryDirectory() as tmp,
               patch.dict(os.environ, {"LUMAFLASH_BASELINES": tmp, "LUMAFLASH_CACHE_DIR": tmp}),
               patch.object(guide, "pack_path", return_value=Path(__file__)),
-              patch.object(guide, "_bundle", return_value=(b"", {})),
-              patch.object(guide, "_release_entry", return_value=entry),
+              patch.object(guide, "_bundle", return_value=(b"", {"targets": [entry]})),
               patch.object(guide, "_offline", return_value=(SimpleNamespace(raw_bytes=output), "test")) as apply,
               patch.object(guide.online, "download") as fetch):
             path = Path(tmp) / spec["base_name"]
@@ -279,7 +280,7 @@ class Boundary(unittest.TestCase):
 
     def test_registered_panel_coverage_is_explicit(self):
         models = guide.models()
-        self.assertEqual(len(models), 125)
+        self.assertEqual(len(models), 127)
         self.assertEqual(models["x3pros"]["panelGroups"], "ABCDEF0123456789")
         self.assertEqual(models["x3s"]["panelGroups"], "ABCDEF123")
         for name in models:

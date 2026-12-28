@@ -33,7 +33,7 @@ python scripts/firmware_release.py inputs --list
 | `baselines/it32-legacy.bin` | [早期主控空闲版](../devices/it32/modeling_standby/README.md)，只用于重建历史版本 |
 | `fonts/NotoSansSC.ttf` | 固定摘要的 Noto Sans SC 字体。字体版本和 FreeType 版本会影响字形 |
 
-初始基线共 125 个目标，另需 7 份外部基线和 1 份字体。以文件名和摘要共同确认版本。V100 和普通版 iT32 需要同时提供指定底包和独立基线。项目没有提供下载器来获取这些附加文件。
+当前登记 127 个目标，另需 7 份外部基线和 1 份字体。以文件名和摘要共同确认版本。V100 和普通版 iT32 需要同时提供指定底包和独立基线。项目没有提供下载器来获取这些附加文件。
 
 ```sh
 python scripts/firmware_release.py inputs

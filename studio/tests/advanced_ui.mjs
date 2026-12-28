@@ -23,7 +23,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await waitFor("进行中的刷写任务可轮询至完成", "pollStates.join(',') === 'running,done'", 5000);
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
-    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 125`));
+    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
   // Intercept all live endpoints before entering any tool. Only the synthetic dry-run job reaches the server.
   await evalJs(`(() => {
     const fetchLocal=window.fetch;

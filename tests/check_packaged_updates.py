@@ -119,7 +119,9 @@ def replay_library(port, *, stage=None, activate=None):
             rows = json.loads(archive.read("manifest.json"))["targets"]
     with urllib.request.urlopen(origin + "/api/library/source", timeout=15) as response:
         firmware_library.checked(response.read(), spec["sourceSha256"], spec["sourceSize"])
-    assert {r["id"] for r in rows} == {r["id"] for r in request("/api/guide/models")["models"]}
+    catalog = request("/api/guide/models")
+    supported = {r["id"] for r in catalog["models"]}
+    assert {r["id"] for r in rows} == set(catalog["libraryTargets"]) <= supported
     count = 0
     for row in rows:
         for panel in (False, True) if "linked" in row else (False,):
@@ -140,7 +142,7 @@ def replay_library(port, *, stage=None, activate=None):
                 time.sleep(.02)
             assert job["status"] == "done" and job["result"]["dry_run"], name
             count += 1
-    assert count == info["images"] == 130
+    assert count == info["images"] == len(rows) + sum("linked" in row for row in rows)
     print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
