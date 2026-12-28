@@ -12,7 +12,7 @@ Build and verify firmware for flashes, radio triggers and receivers. LumaFlash c
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Download the apps**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
+[**Download the apps**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) · [Firmware updates](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
 
 ## Choose an image
 
