@@ -2,26 +2,8 @@ name: Firmware images
 
 on:
   pull_request:
-    paths: &inputs
-      - 'keypatch/**'
-      - 'devices/**'
-      - 'flasher/**'
-      - 'scripts/firmware/**'
-      - 'scripts/firmware*.py'
-      - 'scripts/*release.py'
-      - 'scripts/publish_firmware.py'
-      - 'tests/test_firmware_automation.py'
-      - 'studio/guide.py'
-      - 'studio/static/home.js'
-      - 'studio/fw_official_feed.py'
-      - 'studio/static/fw_official.js'
-      - 'studio/tests/probe_fw_official.mjs'
-      - 'studio/tests/test_guide.py'
-      - 'requirements*.txt'
-      - '.github/workflows/firmware.yml'
   push:
     branches: [main]
-    paths: *inputs
   workflow_dispatch:
     inputs:
       simulate:
@@ -32,14 +14,18 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: firmware-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
+  scope:
+    uses: ./.github/workflows/scope.yml
+
   rebuild:
+    needs: scope
+    concurrency:
+      group: firmware-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Never run untrusted fork code with the input reader or decryption key.
     if: >-
+      needs.scope.outputs.firmware != 'false' &&
       github.repository == 'VailElla/LumaFlash' &&
       (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
       (github.event_name != 'pull_request' ||
@@ -143,6 +129,7 @@ jobs:
           # Explicit dispatch covers PRs created by the repository token.
           gh workflow run ci.yml --ref "$branch"
           gh workflow run compliance-check.yml --ref "$branch"
+          gh workflow run app-updates.yml --ref "$branch"
           gh workflow run firmware.yml --ref "$branch" -f simulate=false
       - name: Publish after the version PR merges
         if: >-

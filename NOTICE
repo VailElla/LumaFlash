@@ -23,8 +23,9 @@ Original copyright and license notices continue to apply.
 2. License Scope Boundary
 --------------------------------------------------------------------------------
 
-The GPL-3.0-or-later license applies ONLY to original source code, scripts,
-tests, and documentation authored in this repository.
+GPL-3.0-or-later covers the inherited GPL-3.0-or-later work and LumaFlash
+contributions under that license. Separate license notices remain in effect.
+See LEGAL.md for the current distribution of modified firmware images.
 
 It does NOT grant any license or rights to:
   * Third-party firmware images (*.bin, *.dfu, *.fri, *.hex, *.s19) or
@@ -37,20 +38,19 @@ It does NOT grant any license or rights to:
 3. Trademark & Nominative Compatibility Notice
 --------------------------------------------------------------------------------
 
-All third-party product names, model identifiers, and trademarks that may
-appear strictly inside compatibility tables or protocol notes are the property
-of their respective owners.
-
-This project is independent, unofficial, and non-commercial. It is not
-affiliated with, endorsed by, sponsored by, or authorized by any camera or
-lighting equipment manufacturer. Third-party names are never used as project
-branding or source identifiers.
+Third-party trademarks belong to their respective owners. LumaFlash is
+independent and unofficial. Brand and model references identify compatible
+equipment and do not imply endorsement or authorization. Manufacturer
+permission to redistribute modified firmware or patches has not been verified.
 
 --------------------------------------------------------------------------------
 4. Third-Party Open Source Components
 --------------------------------------------------------------------------------
 
-Runtime and test dependencies retain their respective upstream licenses:
+For the Unifont license, see
+devices/it32/preset_page/layers/it32-preset-page/ui/Unifont-LICENSE.txt.
+
+Dependencies retain their respective upstream licenses. Examples include
   * Python standard library & CPython runtime (PSF License)
   * Capstone disassembly framework (BSD-3-Clause)
   * Unicorn CPU emulator framework (GPL-2.0)

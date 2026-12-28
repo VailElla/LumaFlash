@@ -1,6 +1,6 @@
 # LumaFlash 应用更新
 
-**离线固件库** 有独立的版本、签名和切换流程。完整安装包随附已核验的公开增强固件和对应源码，首次安装和内置版本轮换请先执行[离线资源准备](OFFLINE_LIBRARY.md#构建离线应用)。单独更新固件或配对记录不需要重新安装应用。
+**离线固件库** 有独立的版本、签名和切换流程。安装[正式应用](USAGE.zh-CN.md#install)后就能使用[内置库](OFFLINE_LIBRARY.md)。维护者构建安装包或更换内置版本时才需要[准备离线资源](OFFLINE_LIBRARY.md#构建离线应用)。单独更新固件或配对记录不需要重新安装应用。
 
 首次需要安装包含此功能的桌面版或签名 Android 刷写器。旧客户端无法自行获得更新功能。已安装的版本可以离线使用。启动时会联系 GitHub 查找新版，并在后台下载适用的包，可能产生网络流量。应用更新不会启动 USB 扫描、连接设备或写入固件。
 
@@ -34,10 +34,14 @@
 2. 将可更新的成品按下表命名，汇集到一个新发布目录。可另放供首次安装的 DMG、校验清单和发行说明。未提供的平台不会收到该完整包。
 3. 使用 JDK 17 或更高版本，在受信发布机上运行下方命令。签名程序使用独立 Android 刷写器已有的 RSA 签名证书，交互读取密钥库口令。隔离构建环境可通过 `LUMAFLASH_STORE_PASSWORD` 传入，私钥口令不同才需要 `LUMAFLASH_KEY_PASSWORD`。不得在命令参数、代码、日志或发布目录中放置密钥或口令。
 4. 复核输出，将 `LumaFlash-updates.json` 和其中列出的全部文件一起放入同一 `apps-<版本>` 发布，确认完整后再公开。脚本只生成、校验本地文件，没有上传权限要求。
-5. 同步[中文首页](../README.md)和[各语言首页](readme/)的下载链接。用下方命令从仓库根目录列出引用，逐项核对发布标签、文件名和版本文字，确认链接指向本次已公开的安装包。应用、完整固件和兼容包各有独立版本号，分别核对。
+5. 应用发行标题写明「LumaFlash 应用」、版本和实际提供的平台。正文开头直接链接 Windows x64 EXE、Apple 芯片 Mac 的 DMG、Android APK 和 `SHA256SUMS`，只列本次提供的文件。将自动更新用的 ZIP 和清单放在安装说明之后。应用、完整固件和兼容差分包分别标注用途与版本，勿按日期混排推荐。
+6. 仅将核验过的正式应用设为 GitHub **Latest**。仓库 About 的 Website 和固件页应指向[最新应用入口](https://github.com/VailElla/LumaFlash/releases/latest)。用下方第一条命令核对它指向本次 `apps-` 标签，再逐个打开安装链接核对实包和摘要。固件发布保留 `--latest=false`。
+7. 同步[中文首页](../README.md)和[各语言首页](readme/)的下载链接。用下方命令列出引用并检查链接一致性。首页直链与校验值固定到同一已发布标签。新源码版本尚未发布时，请保留上一版可下载的链接。
 
 ```sh
+gh release view -R VailElla/LumaFlash --json tagName,url
 git grep -nE '/releases/(tag|download)/(apps-|fw-|v[0-9])' -- '*.md'
+python -m unittest discover -s tests -p test_download_links.py -v
 ```
 
 首页文件为 `README.md` 和 `docs/readme/README.*.md`。应用下载入口还包括[使用指南](USAGE.zh-CN.md)、[发布说明](PUBLIC_RELEASE.md)、[桌面刷写器](../flasher/ONLINE.md)和 [Android 刷写器](../android_flasher/README.md)。独立 `firmware` 分支的目录页由发布工具生成。

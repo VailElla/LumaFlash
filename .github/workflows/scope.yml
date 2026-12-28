@@ -1,0 +1,47 @@
+name: Change scope
+
+on:
+  workflow_call:
+    inputs:
+      check-docs:
+        type: boolean
+        default: false
+    outputs:
+      code:
+        value: ${{ jobs.plan.outputs.code }}
+      apps:
+        value: ${{ jobs.plan.outputs.apps }}
+      firmware:
+        value: ${{ jobs.plan.outputs.firmware }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      apps: ${{ steps.scope.outputs.apps }}
+      firmware: ${{ steps.scope.outputs.firmware }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+      - name: Classify both sides of every change
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -eo pipefail
+          python3 scripts/ci_scope.py --event "$GITHUB_EVENT_NAME" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+      - name: Test scope and release link rules
+        if: inputs.check-docs && steps.scope.outputs.docs == 'true'
+        run: python3 -m unittest discover -s tests -p test_ci_scope.py -v
+      - name: Check documented release assets
+        if: inputs.check-docs && steps.scope.outputs.docs == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_downloads.py

@@ -1,6 +1,6 @@
 # keypatch — 固件原位补丁与验证引擎（V9.1.2-r3）
 
-> 本引擎为**非官方、非商业的个人开源互操作研究工具**，不收录、不分发任何原版固件。刷写第三方修改固件存在变砖、硬件损坏（尤其是高风险 `1.3/1` 娱乐超频档）及失去官方保修的风险，所有后果均由使用者自行承担。动手前请完整阅读 [`../DISCLAIMER.md`](../DISCLAIMER.md) 与 [`../LEGAL.md`](../LEGAL.md)。
+> 本引擎为**非官方开源互操作研究工具**，不收录、不分发任何原版固件。刷写第三方修改固件存在变砖、硬件损坏（尤其是高风险 `1.3/1` 娱乐超频档）及影响保修的风险。动手前请完整阅读 [`../DISCLAIMER.md`](../DISCLAIMER.md) 与 [`../LEGAL.md`](../LEGAL.md)。
 
 `keypatch` 为全系 **125 款** Godox 闪光灯与引闪器/接收器提供**等长原位字节补丁**与**离线机器码验证**：
 - **不改变原版固件长度**，自动处理裸 `.bin`、G3 V2.0 容器（MD5 重签）、ST DfuSe `.dfu`（CRC-32 重算）与 G1 `.fri`（Intel HEX/MD5 封装）；
@@ -60,7 +60,7 @@ python keypatch/keypatch.py patch --device x3c --key 0xD798 --ar-secret "你的�
 python keypatch/keypatch.py patch --device x3c --key 0xD798 --opt min_power=stock --opt overdrive_level=off --verify
 #    - 实验性 1/8192 超低功率（高风险：支持 X3×6 / AD100Pro / AD200Pro / AD200A / AD200ProII 普通 M / AD200 v1；遇黑屏发热立即拔电池断电）
 python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt unlock_8192=true --verify
-#    - 娱乐超频 1.3/1（高风险：仅作娱乐测试，严禁高频连闪，烧机自负；支持上述机型）
+#    - 娱乐超频 1.3/1（高风险：仅作娱乐测试，严禁高频连闪，可能损坏设备；支持上述机型）
 python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt overdrive_level=1.3 --verify
 #    - 多机位开启 AR 抗重放时，为副引闪器分配独立 TX_ID (1..3)
 python keypatch/keypatch.py patch --device x3s --key 0xD798 --opt tx_id=1 --verify
