@@ -115,8 +115,8 @@ def map_unified_options(info: dict, request: dict | None) -> dict:
         return {}
     if not isinstance(request, dict):
         raise common.PatchError("统一配置必须是对象")
-    req = dict(request)
-    for k in ("power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
+    req = common.canonical_option_inputs(info, request)
+    for k in ("native_ttl", "power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
         if k in req and not isinstance(req[k], bool):
             raise common.PatchError(f"{k} 必须是布尔值")
     if "led_mgr" in req:
@@ -137,7 +137,7 @@ def map_unified_options(info: dict, request: dict | None) -> dict:
             if tx_id not in _choices(opt):
                 raise common.PatchError("机位编号不在可选范围内")
             patch[k] = tx_id
-        elif k in ("touch_ui", "ui_redesign", "anti_replay", "led_mgr", "usb_trigger"):
+        elif k in ("native_ttl", "touch_ui", "ui_redesign", "anti_replay", "led_mgr", "usb_trigger"):
             name = {"ui_redesign": "touch_ui", "led_mgr": "led_suite"}.get(k, k)
             if name in req:
                 patch[k] = req[name]
@@ -202,8 +202,13 @@ def edit_options(info: dict, current: dict, edits: dict, *, reset=()) -> dict:
     if not isinstance(current, dict) or not isinstance(edits, dict):
         raise common.PatchError("选项更新必须为对象")
     _, old_saved, before = common.resolve_options(info, current)
-    if (not isinstance(reset, (list, tuple)) or any(not isinstance(k, str) or k not in before for k in reset)
-            or set(reset).intersection(edits) or ("led_mgr" in reset and "led_prog" in edits)):
+    edits = common.canonical_option_inputs(info, edits)
+    if not isinstance(reset, (list, tuple)) or any(not isinstance(k, str) for k in reset):
+        raise common.PatchError("复位项无效或与编辑冲突")
+    aliases = common.option_aliases(info)
+    reset = tuple(aliases.get(k, k) for k in reset)
+    if (any(k not in before for k in reset) or set(reset).intersection(edits)
+            or ("led_mgr" in reset and "led_prog" in edits)):
         raise common.PatchError("复位项无效或与编辑冲突")
     base = {k: v for k, v in old_saved.items() if k not in reset}
     # A legacy program choice is only an import fallback. It cannot override

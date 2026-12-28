@@ -160,7 +160,6 @@ OPTIONS = {
     "overdrive_11": ("power_max", "超频", "Overdrive", "OD"),
     "native_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "id99_ttl": ("metering", "ID=99 线性 TTL", "ID=99 linear TTL", "TTL"),
-    "canon_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "sony_oem_fix": ("metering", "热靴兼容", "Hot shoe compatibility", "TTL"),
     "tx_gr_scroll": ("group", "主控 Gr 选组", "Group selection", "Gr"),
     "group_controls": ("group", "单组同屏调节", "Group controls", "Gr"),
@@ -429,7 +428,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
 
 def _codec_dependencies(did: str, role: str) -> tuple[str, ...]:
     if did in (_TX_SWITCH if role == "tx" else _RX_SWITCH):
-        return ("canon_ttl" if did == "x3c" else "native_ttl",)
+        return ("native_ttl",)
     return ()
 
 
@@ -542,7 +541,7 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
                     if isinstance(choice, dict) and isinstance(choice.get("label"), str) else choice
                     for choice in opt["choices"]
                 ]
-        if key in ("native_ttl", "canon_ttl"):
+        if key == "native_ttl":
             if tx and did in _RX_SWITCH:
                 opt["label"] = SHARED_TTL_LABEL
             else:

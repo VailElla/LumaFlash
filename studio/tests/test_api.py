@@ -605,7 +605,7 @@ class StudioApiTest(unittest.TestCase):
                 opts = row.get("options", [])
                 self.assertEqual(controls(opts), json.loads(json.dumps(controls(raw))))
                 for opt in opts:
-                    if opt["id"] in ("canon_ttl", "native_ttl"):
+                    if opt["id"] == "native_ttl":
                         desc = opt.get("description") or opt["desc"]
                         if model in tx:
                             shared = model == "it32_wz" or model.startswith(("tt350", "v350"))
