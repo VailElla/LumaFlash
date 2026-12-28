@@ -9,20 +9,11 @@ import re
 import subprocess
 
 from firmware import archive
-from firmware.versions import bump, source_day, version_key
-from publish_firmware import REPO, check_migration, record, verify
+from firmware.versions import bump, source_day
+from publish_firmware import REPO, affected, record, validate_increment, verify
 
 RECORD = Path("scripts/firmware/release.json")
 FIX = "python scripts/firmware_ci.py .artifacts/snapshot/full --record"
-
-
-def affected(previous, current):
-    a, b = previous["targets"], current["targets"]
-    # Metadata stays covered by the exact local rebuild check. Version bumps and
-    # catalog-only edits must not recursively propose more firmware releases.
-    return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
-            if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
-            or a[k].get("linked") != b[k].get("linked")}
 
 
 def proposal(previous, current, commit, directory, day):
@@ -52,17 +43,8 @@ def decide(previous, current, *, source_date=None):
     changes = affected(previous, current)
     if current["version"] == previous["version"]:
         return "propose" if changes else "unchanged"
-    # One name-only migration. Even a change to an input hash or pairing plan
-    # must go through the regular source PR and image comparison.
-    if check_migration(previous, current):
-        return "publish"
-    # A proposal keeps the day of the source commit, even if main moves
-    # before review. Reject future days, skipped counters and rollbacks.
-    day, _, _ = version_key(current["version"])
-    if (changes and (source_date is None or day <= source_date)
-            and current["version"] == bump(previous["version"], day)):
-        return "publish"
-    raise ValueError(f"Expected unchanged version or a single release increment with new images. Run {FIX}")
+    validate_increment(previous, current, source_date)
+    return "publish"
 
 
 def check_record(previous, current, saved, *, version_pr=False, changed_files=None, source_date=None):

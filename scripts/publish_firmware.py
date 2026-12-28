@@ -14,7 +14,7 @@ from urllib.parse import quote
 import zipfile
 
 from firmware import archive, build
-from firmware.versions import version_key
+from firmware.versions import bump, source_day, version_key
 import full_release as full
 from flasher import pairing
 
@@ -121,12 +121,28 @@ def record(doc):
     return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
 
 
-def check_migration(previous, current):
-    if previous["version"] != "2026.12.28.1" or current["version"] != "26.12.28":
-        return False
-    if current != dict(previous, version="26.12.28"):
-        raise ValueError("Calendar migration must preserve the entire firmware record")
-    return True
+def affected(previous, current):
+    a, b = previous["targets"], current["targets"]
+    # Metadata stays covered by the exact local rebuild check. Version bumps and
+    # catalog-only edits must not recursively propose more firmware releases.
+    return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
+            if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
+            or a[k].get("linked") != b[k].get("linked")}
+
+
+def validate_increment(previous, current, as_of):
+    # Compare full build records on the one name-only migration. This must
+    # guard direct publication just as strictly as the workflow planner.
+    day, _, _ = version_key(current["version"])
+    if as_of is not None and day > as_of:
+        raise ValueError("Future firmware date")
+    if previous["version"] == "2026.12.28.1" and current["version"] == "26.12.28":
+        if current != dict(previous, version="26.12.28"):
+            raise ValueError("Calendar migration must preserve the entire firmware record")
+        return
+    if (previous["pairing"] != current["pairing"] or not affected(previous, current)
+            or current["version"] != bump(previous["version"], day)):
+        raise ValueError("Expected a single release increment with changed images")
 
 
 def verify(folder):
@@ -224,6 +240,8 @@ def release(tag, folder, notes, *, commit=None):
 def publish(folder, *, execute=False, legacy=None):
     doc = verify(folder)
     version = doc["version"]
+    if version_key(version)[0] > source_day(doc["source_date"]):
+        raise ValueError("Future firmware date")
     if legacy:
         verify_legacy(legacy / version, doc)
     tag = "fw-" + version
@@ -261,13 +279,13 @@ def publish(folder, *, execute=False, legacy=None):
         if before and before != commit:
             git("fetch", "-q", "--no-tags", REMOTE, BRANCH)
             old = json.loads(git("show", before + ":manifest.json"))
-            if old["version"] == "2026.12.28.1" and version == "26.12.28":
-                check_migration(record(old), record(doc))
             if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
                     and not git("show", "-s", "--format=%P", before)):
                 commit = before
             elif version_key(old["version"]) >= version_key(version):
                 raise ValueError("Refusing a firmware rollback")
+            else:
+                validate_increment(record(old), record(doc), source_day(doc["source_date"]))
         if before != commit or tag_ref not in remote:
             git("push", "--atomic", "--force-with-lease=" + BRANCH + ":" + before,
                 REMOTE, commit + ":" + BRANCH, commit + ":" + tag_ref)

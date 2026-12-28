@@ -105,7 +105,7 @@ class PublicationTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.tree = self.root / "tree"
         self.tree.mkdir()
-        self.doc = {"version": "2026.12.28.1", "commit": "a" * 40}
+        self.doc = {"version": "2026.12.28.1", "commit": "a" * 40, "source_date": 1798409660}
         (self.tree / "manifest.json").write_bytes(archive.json_bytes(self.doc))
 
     def test_bundle_must_match_tree_and_subset(self):
@@ -141,6 +141,10 @@ class PublicationTests(unittest.TestCase):
             (self.tree / "extra").write_bytes(b"different tree")
             with self.assertRaisesRegex(ValueError, "replace a release tag"):
                 pub.publish(self.root, execute=True)
+            self.doc["version"] = "26.12.29"
+            with self.assertRaisesRegex(ValueError, "Future firmware date"):
+                pub.publish(self.root, execute=True)
+            self.assertEqual(pub.refs(), first)
             self.doc["version"] = "26.12.28"
             with mock.patch.object(pub, "record", side_effect=[
                 dict(version="2026.12.28.1", targets={"a": "old"}),
