@@ -28,7 +28,7 @@ KEY = 0x5261
 
 
 class Small:
-    def __init__(self, d, image, channel=18, ident=5, disabled=False):
+    def __init__(self, d, image, channel=18, ident=5, disabled=False, *, open_page=True):
         s = self.s = profile(d)
         self.d, self.base, self.q = d, mode_x3.X3, mode_x3.STATE
         u, self.state = x._uc_led_env(s, image, ident=ident, id_off=disabled)
@@ -46,7 +46,8 @@ class Small:
 
         for fn in (s.cc2500_tx_prep, s.cc2500_write_txfifo, s.cc2500_rx_restore):
             u.hook_add(UC_HOOK_CODE, spi, begin=fn, end=fn)
-        self.run(self.ui["build_key_page"], 0x20050040)
+        if open_page:
+            self.run(self.ui["build_key_page"], 0x20050040)
         self.flag = s.persisted_key_ram
         self.pref = s.persisted_ar_ram
         self.toggle = get(u, x.KEY_UI_EXTRA_RAM+20, 4)
@@ -124,6 +125,12 @@ class Controllers(unittest.TestCase):
                 bus.add_node(dict(node_id=d, device_id=d, wireless_mode="TX",
                                   key_enabled=False, channel=18, rf_id=5, options=options))
                 radio = bus._get_node(d)
+                physical = d in catalog.X3 or options.get("touch_ui") is False
+                self.assertEqual("long_press_wheel" in radio.supported_actions(), physical)
+                if not physical:
+                    with self.assertRaises(ValueError):
+                        radio.perform_action("long_press_wheel", {"enabled": True})
+                    self.assertFalse(radio.key_enabled)
                 for action in ("long_press_wheel", "touch_key_mode"):
                     if action not in radio.supported_actions():
                         continue
@@ -136,6 +143,59 @@ class Controllers(unittest.TestCase):
                             self.assertEqual(radio.key_enabled, value)
                             self.assertEqual(raw, [(b"\xd5\0", KEY ^ 5)] if not old and value else [])
                 bus.remove_node(d)
+
+    def test_native_shortcut_routes_and_beep_before_link(self):
+        # Do not substitute a touchscreen callback for the PA6 power button.
+        for d in sorted(catalog.X3 | catalog.X3_PRO):
+            for opts in ({}, {"touch_ui": False}, {"led_mgr": True}, {"anti_replay": False},
+                         {"touch_ui": False, "anti_replay": False}):
+                with self.subTest(device=d, build=opts):
+                    image = _image(d, **opts)
+                    pro = d in catalog.X3_PRO
+                    touch = opts.get("touch_ui", True)
+                    if pro:
+                        board = Pro(d, image)
+                        u, s = board.u, board.s
+                        if touch:
+                            off = s.keyscan_fn - s.base
+                            self.assertEqual(image[off:off+len(s.keyscan_orig)], s.keyscan_orig)
+                            continue
+                        flag = p._effective_flag_ram(s, False)
+                        board.enable()
+                        gpio = s.gpio_read
+                        put(u, s.btn_cnt_ram, s.btn_ticks-1, 2)
+                        put(u, s.btn_latch_ram, 0)
+                    else:
+                        board = Small(d, image, open_page=False)
+                        u, s = board.u, board.s
+                        flag = s.persisted_key_ram if touch else s.legacy_key_on_flag_ram
+                        put(u, s.save_shadow_ram+0x55, 0xB4)
+                        gpio = s.read_key
+                        put(u, s.btn_cnt16_ram, s.btn_ticks-1, 2)
+                        put(u, s.btn_streak_ram, s.btn_debounce)
+                        put(u, s.btn_gpio_base, 0, 4)
+                    put(u, flag, 0)
+                    board.clear()
+
+                    def pressed(cpu, *_):
+                        cpu.reg_write(R0, 0)
+                        cpu.reg_write(PC, cpu.reg_read(LR))
+
+                    u.hook_add(UC_HOOK_CODE, pressed, begin=gpio, end=gpio)
+                    u.reg_write(SP, 0x2003FE00 if pro else x.UC_STACK)
+                    u.reg_write(LR, (0x2003FF00 if pro else x.UC_SENTINEL) | 1)
+                    u.emu_start(s.keyscan_fn | 1, s.keyscan_resume, count=65000)
+                    self.assertEqual(u.reg_read(PC), s.keyscan_resume)
+                    self.assertEqual((get(u, flag), get(u, board.q)), (1, 2))
+                    self.assertEqual(board.packets(), [b"\xd5\x00"])
+                    board.clear()
+                    for i in range(15):
+                        put(u, _clock(d), 120+5*i, 4)
+                        board.run(board.base+8)
+                    self.assertEqual(get(u, board.q), 0)
+                    lengths = [len(packet) for packet in board.packets()]
+                    ar = [12]*13 if opts.get("anti_replay", True) else []
+                    self.assertEqual(lengths, ar + [4]*24)
 
     def test_cancel_pending_and_reselect(self):
         for d in sorted(catalog.X3 | catalog.X3_PRO):

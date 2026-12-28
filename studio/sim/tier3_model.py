@@ -474,6 +474,8 @@ class BaseSimNode:
             disabled.update(("toggle_key", "touch_key_mode", "long_press_wheel", "set_tx_id"))
         if not radio.get("touch_key"):
             disabled.add("touch_key_mode")
+        if not radio.get("long_press"):
+            disabled.add("long_press_wheel")
         if not radio.get("tx_slot"):
             disabled.add("set_tx_id")
         if radio.get("ar") != "full":

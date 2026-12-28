@@ -261,12 +261,12 @@ DEVICE["options"] = [
         "type": "enum",
         "default": "keybtn",
         "label": "密钥开关方式",
-        "desc": "keybtn：独立第 15 项触摸屏 KEY Mode + 抗重放 + 主屏金黄 KEY 徽标 + 长按 PA6 同步（推荐，不占引闪距离与 ID）；"
+        "desc": "keybtn：默认使用独立第 15 项 KEY Mode、抗重放和主屏徽标，关闭触摸入口后改为长按 PA6 切换。"
                 "id99：旧版 ID=99 开关（兼容回退，SYNC = KEY ^ 99）",
         "risk": "low",
         "filename_tag": {"id99": "id99"},
         "choices": [
-            {"value": "keybtn", "label": "独立触摸屏 KEY Mode / 长按 PA6（推荐，不占 ID 与引闪距离）"},
+            {"value": "keybtn", "label": "独立 KEY 开关（推荐，保留 ID 与引闪距离）"},
             {"value": "id99", "label": "旧版 ID=99 开关（兼容回退）"},
         ],
     },

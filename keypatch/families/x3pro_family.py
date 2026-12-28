@@ -8,10 +8,9 @@
    - `inj_sync(id)`：`KEY_ON != 0` 时写 `KEY ^ (ID & 0x7F)`；`KEY_ON == 0` 时保留原版 `50024 // (ID + 1)`；
    - `TX4` / `TX2` 与 **RF 发送队列 `RF_PUMP`**（`[D5 89/88]`、`[A9 grp D3/D6/D1/D8]`、`[D5 00]` 等全部命令）
      在 `KEY_ON != 0` 时均先以 `KEY ^ ID` 发第 1 帧，再以 `50024 // (ID + 1)` 发第 2 帧，发完恢复 `KEY ^ ID`；
-   - 长按 PA6 与触摸点击 `KEY ON` 的 `[D5 00]` 提示音同样使用 `KEY ^ ID`。
-2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）与长按 PA6 ≈1.5s 实时同步**：
-   - 将设置菜单「引闪距离 / Trigger Dist」改名为 **「锁频模式 / KEY Mode」**，列表页 `KEY ON / KEY OFF`；
-   - 旁路 `PA_POWER_FN` 衰减分支，锁定 CC2500 `PATABLE = 0xFF`（1-100m 满发射功率）。
+   - 进入 KEY 时原有的 `[D5 00]` 提示帧使用 `KEY ^ ID`。
+2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）**：
+   - 独立第 15 项保留原版引闪距离设置和 PA6 长按关机。移除独立页时才用长按 PA6 切换 KEY。
 3. **常亮灯灯具管理优化（默认关闭，开启后含机内编程）**：
    - 重构易误导的「闪光灯模式 / FlashLight Mode」与「LED 闪光灯 / Xenon FlashLight」标签为
      **「常亮灯管理 / LED Lamp Mgr」** 及 **「LED常亮灯 / 闪光灯模式」/「LED Lamp / Flash Mode」**；
@@ -398,8 +397,8 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "default": True,
             "label": "独立触摸屏 KEY Mode 入口 + 主屏金黄 KEY 徽标",
             "desc": "开启（默认）：在设置页新增独立第 15 项「锁频模式 / KEY Mode」（不占用引闪距离），内置 KEY ON / KEY OFF 与抗重放开关（Flash 掉电记忆），"
-                    "主屏左上角实时显示金黄色 KEY 锁定徽标（Font[4] 补全 E/K/Y 零豆腐块），并与长按 PA6 实时同步；"
-                    "关闭：纯物理长按 PA6 RAM 模式，不新增触摸屏入口与主屏徽标",
+                    "主屏左上角显示金黄色 KEY 徽标。保留 PA6 原有长按关机功能。"
+                    "关闭：长按 PA6 约 1.5 秒切换 KEY，状态仅保存在 RAM 中，无独立 KEY 页和主屏徽标",
             "risk": "low",
             "filename_tag": {False: "notouch"},
         },
@@ -425,7 +424,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
         "notes": (
             "全面支持 CH + ID 双区分私有同步字（SYNC = KEY ^ (ID & 0x7F)，ID=0 等同 KEY）与三层抗重放保护；"
             "设置页新增独立第 15 项「锁频模式 / KEY Mode」入口（100% 保留原版「引闪距离 / Trigger Dist」0-30m/1-100m 与 PA 功率控制，绝不占用），"
-            "页面内提供 KEY ON / KEY OFF 与独立「抗重放:关/开 (Anti-Replay: OFF/ON)」开关（独立 Flash 持久化，与长按 PA6 约 1.5s 实时同步）；"
+            "页面内提供 KEY ON / KEY OFF 与独立「抗重放:关/开 (Anti-Replay: OFF/ON)」开关（独立保存，保留 PA6 原有长按关机功能）；"
             "开启抗重放后发射 12B SPECK-64/128 滚动码 + 32-bit MAC + CC2500 硬件白化 + 密钥频偏 + 严格纯单发（640us 击穿 esp-sdr）；"
             "主屏左上角实时高亮金黄色 KEY 锁定徽标（KEY 1..32 <-> CH 1..32，零豆腐块），机内版本号升级为 v9.1.2；"
             "主屏下滑快捷菜单底部新增原生「预设 / Preset」直达入口（保留全部 9 格原版快捷卡片，支持触屏点选与旋钮选中确认，从下滑菜单进入预设后返回直达主屏）；"

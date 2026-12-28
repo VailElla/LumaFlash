@@ -380,6 +380,8 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     indicator = usage.get("indicator") if key and not legacy else None
     if legacy:
         entry = "无线 ID 99 启用配对，切回普通 ID 退出"
+    elif key and did in X3_PRO and opt.get("touch_ui", True) and not selectable:
+        entry = "在独立 KEY Mode 页用触摸或旋钮切换普通无线和配对模式"
     elif key and (opt.get("touch_ui") is False or opt.get("anti_replay") is False):
         entry = KEY_ROUTES.get(did, "C.Fn 中的 KEY 项") + "切换普通无线和配对模式"
         indicator = None
@@ -396,7 +398,9 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     return {
         "roles": roles,
         "pairing": "id99" if legacy else "key" if key else "unavailable",
-        "long_press": did in X3 | X3_PRO and not legacy,
+        # The dedicated Pro page retains the factory PA6 power action.
+        "long_press": key and not legacy and (did in X3 or
+                                               did in X3_PRO and opt.get("touch_ui") is False),
         "key_beep": did in X3 | X3_PRO and not legacy,
         "mode_link_tx": sender, "mode_link_entry": link_entry,
         "mode_link_rx": key and "RX" in roles,
