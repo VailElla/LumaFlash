@@ -1,10 +1,10 @@
 # LumaFlash 开发指南
 
-[返回项目主页](../README.zh-CN.md)
+[返回中文主页](../README.md) · [文档目录](README.md)
 
 LumaFlash 是独立维护的闪光灯、引闪器与接收器固件工具集。项目从受测源码 `54b1a7d` 开始，保留型号适配、Studio、命令行、移动端引擎、模拟器和硬件接口。来源与贡献者见 [NOTICE](../NOTICE) 和 [历史技术参考](../REFERENCE.md#credits)。
 
-待讨论的设计见[应用内匿名 Bug 反馈方案](ANONYMOUS-FEEDBACK.md)。该功能尚未上线。
+待讨论的设计见[应用内匿名 Bug 反馈方案](proposals/ANONYMOUS-FEEDBACK.md)。该功能尚未上线。
 
 ## 本地构建
 
