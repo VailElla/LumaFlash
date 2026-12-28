@@ -4,6 +4,8 @@ Run `python devices/shared/shutter/rebuild.py` to compare emitted Thumb code wit
 
 ## Digital
 
+The native factory reset on iT30 Pro fixed mounts and the docked iT32 panels clears pending camera preparation and the volatile on-camera TCM sample. The next exposure and local TCM conversion use a fresh camera command or measurement. Replay the ordinary reset on pinned images with `python keypatch/verify_it_factory_reset.py`.
+
 A validated B6 starts a preparation on the fixed-shoe touch flashes. The initial shot code may be visible before all group parameters have been sent. The final parser return publishes the round after the normal B4 and any HSS setup. An interrupt in the intervening window records one falling edge. The code restores the previous interrupt mask before calling the original transmitter. It never waits for a second edge or delays the radio to approximate a shutter speed.
 
 On Gr touch builds a validated B6 also checks for unsent changes after LOW or OD was switched off. The first Thumb function of each complete Gr overlay is a fixed entry for this check. Both link recipes enforce its address. Compact, strip-only and Multi paths do not call it. The edge latch is active before transmission. The foreground task still owns ordinary edits.

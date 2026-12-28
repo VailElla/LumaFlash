@@ -5329,6 +5329,17 @@ def _verify_it_radio(payload, spec, ext, key, tx_id, syms, check):
     )
 
 
+def _it_shutter_reset_state(device_id: str) -> tuple[int, bool] | None:
+    from . import shutter
+
+    if device_id in ("it32", "it32_wz"):
+        # Host shutter round in devices/it32/x5/digital.c, not the detached head.
+        return 0x2001FDB0, True
+    if device_id.startswith("it30pro") and device_id in shutter.SITES:
+        return shutter.SITES[device_id].state, False
+    return None
+
+
 def _plan_it_ext(
     spec: IT30ProSpec,
     key: int,
@@ -6009,8 +6020,22 @@ def _plan_it_ext(
 
         # factory_reset 尾钩子：清零 KEY_MODE / OPT_HIDE / OD11 / ATK / AR_SYNCED
         a.label("cave_fac_rst_pop")
-        a.ldr_lit(0, EXT_RAM_BASE)
         a.movs(1, 0)
+        if state := _it_shutter_reset_state(spec.device_id):
+            address, dock = state
+            # Retire normal shutter preparation and the volatile local TCM sample.
+            # Byte 11 belongs to the camera mount on docked units; byte 15 is separate.
+            a.ldr_lit(0, address)
+            for offset in (0, 4):
+                a.str_i(1, 0, offset)
+            if dock:
+                a.str_i(1, 0, 8)
+            else:
+                a.strh_i(1, 0, 8)
+                a.strb_i(1, 0, 10)
+            a.strh_i(1, 0, 12)
+            a.strb_i(1, 0, 14)
+        a.ldr_lit(0, EXT_RAM_BASE)
         a.strb_i(1, 0, 0x00)                # OD11
         a.strb_i(1, 0, 0x0D)                # ATK
         a.strb_i(1, 0, 0x0E)                # AR_SYNCED
@@ -9591,7 +9616,18 @@ def _verify_it_ext(
         uc.mem_write(sp_f, struct.pack("<%dI" % n_pop, *([0] * (n_pop - 1) + [st | 1])))
         uc.reg_write(UC_ARM_REG_SP, sp_f)
         # The single-group controls also clear their session-only settings.
+        state = _it_shutter_reset_state(spec.device_id)
+        if state:
+            address, dock = state
+            uc.mem_write(address, bytes(range(1, 17)))
         uc.emu_start(ext.fac_rst_pop_va | 1, st, count=1600 if opts.get("tx_gr_scroll") else 300)
+        if state:
+            blank = bytes(12) if dock else bytes(11) + b"\x0c"
+            check(
+                bytes(uc.mem_read(address, 16)) == blank + bytes(3) + b"\x10"
+                and uc.reg_read(UC_ARM_REG_PC) == st and uc.reg_read(UC_ARM_REG_SP) == sp_f + 4 * n_pop,
+                "Unicorn iT 恢复出厂后清除待执行快门和本机 TCM 样本，保留邻接状态",
+            )
         if opts.get("tx_gr_scroll"):
             check(
                 uc.reg_read(UC_ARM_REG_PC) == st and uc.reg_read(UC_ARM_REG_SP) == sp_f + 4 * n_pop,
