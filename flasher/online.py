@@ -19,7 +19,6 @@ from .firmware_probe import inspect_firmware
 from . import local_patch
 
 DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
-PATCH_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json"
 MIB = 1024 * 1024
 
 
@@ -119,8 +118,34 @@ def _parse(data):
             local_patch.panel_variant(row)
         if "linked" in row:
             _linked(row)
+        if doc.get("profile") == "author-default":
+            for image in (row, row["linked"]) if "linked" in row else (row,):
+                plan = image.get("pairing_plan")
+                if not isinstance(plan, dict) or plan.get("source") != image["sha256"]:
+                    raise ValueError("完整固件缺少匹配的配对记录。")
         ids.add(row["id"])
     return doc
+
+
+def _check_official(full):
+    commit = full.get("commit")
+    if (full.get("distribution") is not None or full.get("pairing") != "D798"
+            or not isinstance(commit, str) or not re.fullmatch("[a-f0-9]{40}", commit)
+            or not re.fullmatch(r"(?:[0-9]{2}|[0-9]{4})\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]+)?", full["version"])):
+        raise ValueError("完整固件清单缺少对应的更新包版本。")
+
+
+def _check_companion(full, changes):
+    # The two pairing profiles produce different hashes for the same hardware.
+    def hardware(doc, option):
+        fields = ("model", "generation", "mount", "board", "input_version", "input_sha256", "size")
+        return {r["id"]: (tuple(r.get(k) for k in fields), option in r) for r in doc["targets"]}
+
+    if (changes.get("distribution") != local_patch.DISTRIBUTION
+            or changes.get("pairing") != "6B21" or changes["version"] != full["version"]
+            or changes.get("commit") != full["commit"]
+            or hardware(full, "linked") != hardware(changes, "lumasync")):
+        raise ValueError("更新包与当前完整固件版本不匹配，请稍后重新获取。")
 
 
 class OnlineFirmware:
@@ -134,6 +159,20 @@ class OnlineFirmware:
         if source is None and self.preference.is_file():
             source = self.preference.read_text(encoding="utf8")
         source = _https(source or os.getenv("LUMAFLASH_MANIFEST_URL") or DEFAULT_SOURCE)
+        doc, offline = self._read_catalog(source)
+        _save(self.preference, source.encode())
+        return self._summary(source, doc, offline)
+
+    def patch_catalog(self):
+        # Publishing firmware deliberately leaves GitHub's "latest" release unchanged.
+        # Resolve its companion by tag without replacing a user-selected mirror.
+        full, offline = self._read_catalog(DEFAULT_SOURCE, validate=_check_official)
+        version = full["version"]
+        source = f"https://github.com/VailElla/LumaFlash/releases/download/v{version}/manifest.json"
+        changes, cached = self._read_catalog(source, validate=lambda doc: _check_companion(full, doc))
+        return self._summary(source, changes, offline or cached)
+
+    def _read_catalog(self, source, *, validate=None):
         path = self.cache / (hashlib.sha256(source.encode()).hexdigest() + ".json")
         offline = False
         try:
@@ -145,9 +184,14 @@ class OnlineFirmware:
             data = path.read_bytes()
             doc = _parse(data)
             offline = True
-        else:
+        if validate is not None:
+            validate(doc)
+        if not offline:
             _save(path, data)
-        _save(self.preference, source.encode())
+        return doc, offline
+
+    @staticmethod
+    def _summary(source, doc, offline):
         fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch", "input_sha256", "board")
         targets = []
         for row in doc["targets"]:
@@ -191,17 +235,30 @@ class OnlineFirmware:
                 row, inline = local_patch.panel_variant(row)
         if not row or row["sha256"] != digest:
             raise ValueError("清单已更新，请刷新并重新选版")
-        file = self.cache / (digest + ".fw")
+        plan = row.get("pairing_plan")
+        if plan is not None and (not isinstance(plan, dict) or plan.get("source") != digest):
+            raise ValueError("配对记录与所选固件不匹配，请重新获取。")
+        # A digest alone cannot tell whether the bytes were fetched for this
+        # mount and edition. Reuse across releases only for the same hardware.
+        name = digest
+        if "patch" not in row:
+            identity = [row["id"], row["generation"], row.get("mount"), row.get("board"),
+                        row.get("input_sha256"), row.get("input_version"), panel]
+            name += "." + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+        file = self.cache / (name + ".fw")
         size = row["size"]
         data = file.read_bytes() if file.is_file() and file.stat().st_size == size else None
         cached = data is not None and hashlib.sha256(data).hexdigest() == digest
         if base is not None and "patch" not in row:
             raise ValueError("此固件源不接受输入文件")
-        if "patch" in row and (not cached or base is not None):
+        if "patch" in row:
+            # A cached result can belong to a different mount. The selected LFP
+            # header binds both input and output, even on a cache hit.
             change = inline if inline is not None else self._change_file(source, doc["version"], row)
-            if base is None:
+            if base is not None:
+                data = local_patch.apply(row, change, base)
+            elif not cached:
                 raise local_patch.LocalBaseRequired(row["patch"])
-            data = local_patch.apply(row, change, base)
         elif not cached:
             if row.get("url") is not None:
                 data = self.fetch(_https(urljoin(source, row["url"])), size)
@@ -222,5 +279,5 @@ class OnlineFirmware:
             _save(file, data)
         if pairing_key != "D798":
             from .pairing import personalize
-            fw = personalize(fw, row.get("pairing_plan"), pairing_key)
+            fw = personalize(fw, plan, pairing_key)
         return fw

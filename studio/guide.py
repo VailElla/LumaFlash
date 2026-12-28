@@ -165,7 +165,7 @@ def _offline(row, source, *, panel=False):
 
 def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
-    catalog = client.catalog(online.PATCH_SOURCE)
+    catalog = client.patch_catalog()
     entry = _release_entry(catalog, row)
     if panel and "lumasync" not in entry:
         raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")

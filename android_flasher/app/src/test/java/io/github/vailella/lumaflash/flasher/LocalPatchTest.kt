@@ -201,6 +201,27 @@ class LocalPatchTest {
         }
     }
 
+    @Test fun cachedResultMustStillMatchTheSelectedPatchHeader() {
+        val cache = Files.createTempDirectory("cached-patch").toFile()
+        try {
+            val data = change()
+            val doc = document(data)
+            val client = OnlineFirmware(cache) { url, read ->
+                check(url.toString() == source)
+                read(doc.toString().byteInputStream())
+            }
+            cache.resolve(sha(data) + ".lfp").writeBytes(data)
+            for (result in listOf(image, linked)) cache.resolve(sha(result) + ".fw").writeBytes(result)
+            assertArrayEquals(image, client.load(client.catalog(source).entries.single()).rawBytes)
+            doc.getJSONArray("targets").getJSONObject(0).put("sha256", sha(linked))
+            val wrong = client.catalog(source).entries.single()
+            val error = assertThrows(IllegalArgumentException::class.java) { client.load(wrong) }
+            assertTrue(error.message.orEmpty().contains("与目标不匹配"))
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
     @Test fun downloadsChangesBeforeAskingForInputThenWorksOffline() {
         val cache = Files.createTempDirectory("patch-test").toFile()
         try {

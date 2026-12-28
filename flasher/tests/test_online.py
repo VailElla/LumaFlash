@@ -65,11 +65,37 @@ class OnlineTests(unittest.TestCase):
         self.assertEqual(self.load(self.rows[0]).payload, self.payload)
         self.client.fetch.assert_called_once()
 
+    def test_default_pairing_checks_the_selected_image_binding(self):
+        row, other = self.rows
+        row["pairing_plan"] = dict(source=row["sha256"])
+        self.client.catalog(self.url)
+        self.assertTrue(self.load(row).valid)
+        self.assertTrue(self.load(other).valid)
+        row["pairing_plan"]["source"] = other["sha256"]
+        self.client.catalog(self.url)
+        with self.assertRaisesRegex(ValueError, "配对记录"):
+            self.load(row)
+
+    def test_another_mount_cannot_reuse_the_cached_full_image_and_its_plan(self):
+        row = self.rows[1]
+        row.update(id="x2tn", mount="N", board="Z01", pairing_plan=dict(source=row["sha256"]))
+        self.client.catalog(self.url)
+        self.assertTrue(self.load(row).valid)
+        for change in (dict(id="x2tc", mount="C"), dict(board="Z02"), dict(input_sha256="1" * 64)):
+            with self.subTest(change=change), patch.dict(row, change):
+                self.client.catalog(self.url)
+                with patch.object(self.client, "fetch", side_effect=OSError("offline")):
+                    with self.assertRaisesRegex(OSError, "offline"):
+                        self.load(row)
+        self.client.catalog(self.url)
+        with patch.object(self.client, "fetch", side_effect=OSError("offline")):
+            self.assertTrue(self.load(row).valid)
+
     def test_bad_download_corrupt_cache_invalid_format_and_source(self):
         row = self.rows[1]
         self.client.catalog(self.url)
         self.load(row)
-        cache = self.root / (row["sha256"] + ".fw")
+        cache, = self.root.glob("*.fw")
         bad = bytes(row["size"])
         cache.write_bytes(bad)
         self.files["https://mirror.example/releases/files/X2T.bin"] = bad

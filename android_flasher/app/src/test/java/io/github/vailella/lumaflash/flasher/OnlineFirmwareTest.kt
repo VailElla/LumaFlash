@@ -2,6 +2,7 @@ package io.github.vailella.lumaflash.flasher
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -40,7 +41,15 @@ class OnlineFirmwareTest {
             online = false
             assertTrue(client.catalog(source).offline)
             assertEquals(sha, client.load(entries.first()).sha256)
-            dir.resolve("$sha.fw").writeBytes(ByteArray(2048))
+            val wrong = entries.first().copy(pairingPlan = JSONObject().put("source", "c".repeat(64)))
+            assertThrows(IllegalArgumentException::class.java) { client.load(wrong) }
+            val current = entries.first().copy(pairingPlan = JSONObject().put("source", sha))
+            for (other in listOf(current.copy(target = current.target.copy(id = "x2tc", mount = "C")),
+                    current.copy(board = "Z01"), current.copy(inputDigest = "1".repeat(64)))) {
+                assertThrows(IllegalStateException::class.java) { client.load(other) }
+            }
+            assertEquals(sha, client.load(current).sha256)
+            dir.listFiles()!!.single { it.extension == "fw" }.writeBytes(ByteArray(2048))
             online = true
             corrupt = true
             assertThrows(IllegalArgumentException::class.java) { client.load(entries.last()) }
