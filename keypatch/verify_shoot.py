@@ -421,12 +421,13 @@ class X3(unittest.TestCase):
                         10, [g for g, k, v in packets if k == (0xE5 if radio.direct else 0xB9)]
                     )
                     self.assertEqual(levels(packets), expect if mode else [])
-            # A B8 early request or N B3 may have sent the snapshot.
+            # B8 or N B3 sets up metering. The main must reassert the
+            # complete ALL table even within the same foreground tick.
             early = early_frame(radio.d)
             tick(0xFFFFFFF0)
             self.assertEqual(levels(radio.feed(early)), expect)
             tick(20)
-            self.assertEqual(levels(radio.feed(shutter)), [])
+            self.assertEqual(levels(radio.feed(shutter)), expect)
             self.assertEqual(levels(radio.feed(shutter)), expect)
             radio.feed(early)
             tick(300)  # canceled shutter, no stale suppression

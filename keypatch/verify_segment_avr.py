@@ -187,7 +187,7 @@ def contact(d, rx):
         )
 
 
-def digital(d, *, all_shoot=False):
+def digital(d, *, all_shoot=False, meter_b=False):
     for ar, linear, hss, inject in product(
         (False, True), range(2), range(2), (0, 1, 2)
     ):
@@ -202,7 +202,10 @@ def digital(d, *, all_shoot=False):
             mem[a.shoot] = 1
         for cycle in range(2):
             q.frames.clear()
-            mem[a.mode : a.mode + 5] = bytes([0, 6, 6, 6, 6] if all_shoot else [0, 1, 6, 1, 1])
+            modes = [0, 6, 6, 6, 6] if all_shoot else [0, 1, 6, 1, 1]
+            if meter_b:
+                modes[:2] = [1, 0]
+            mem[a.mode : a.mode + 5] = bytes(modes)
             mem[pin] = 1 << a.bit
             mem[a.sync] = 10
             if d == "x1tc":
@@ -249,7 +252,7 @@ def digital(d, *, all_shoot=False):
                 d,
                 frames,
             )
-            assert [f[2] for f in frames if f[1] == 10 and f[2] in (185, 229)] == (
+            assert [f[2] for f in frames if f[1] == 10 + meter_b and f[2] in (185, 229)] == (
                 [185, 229] if linear else [185]
             ), (d, frames)
             start = frames.index((169, 80, 179, hss))

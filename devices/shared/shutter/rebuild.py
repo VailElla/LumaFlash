@@ -67,10 +67,10 @@ def parameters(did, layout, gr):
 
 
 def trigger_parameters(did, layout):
-    from families.shoot_x3 import _clock, _pending
+    from families.shoot_x3 import _clock
 
     params = dict(fire=layout.fire, parser=layout.parser, state=layout.state, clock=_clock(did),
-                  pending=_pending(did), c=int(did == "x3c"), pro=int(did.startswith("x3pro")))
+                  c=int(did == "x3c"), n=int(did == "x3n"), pro=int(did.startswith("x3pro")))
     params.update(selector=CHOICES[did][0], shoot_ui=CHOICES[did][1], pro_c=int(did=="x3pro"))
     params["expire"] = {
         "x3pros": 0x0802FC88, "x3pro": 0x0802FC28, "x3pron": 0x0802FC04,

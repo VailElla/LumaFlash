@@ -10,6 +10,8 @@ On Gr touch builds a validated B6 also checks for unsent changes after LOW or OD
 
 X3 and X3 Pro have an upstream shoe controller. Their main CPU starts tracking at the first B6 or BA byte. A marker from the completed preparation is required even when an edge arrived earlier. B4 preflash, discarded checksums and half-press cancellation cannot publish the pending measurement. A radio driver can repeat one request on the air. Count logical dispatches separately from FIFO writes.
 
+In ALL, both the early setup and main preparation send the current groups. A different controller may have changed the receivers between the two calls. The main dispatcher also compares each effective row again at release, including simultaneous preset changes. X3 stores the comparison table at `0x2005FF00..0x2005FF2B` after the LED sequencer. X3 Pro uses `0x201831B8..0x201831FB` between the dispatcher and scene state. Multi compares the common power, count, frequency and mask instead.
+
 ## Manual center contact
 
 Use normal sync and manual output. On V100 turn All-Shoot off first, then select Center pin in Settings. On V480 and V1 mid N the same row selects ONE. iT30 Pro uses PIN on the native carousel or the contact tile on the Gr panel. Return to OFF for digital operation. A conflicting TTL group, Multi, HSS, prearm, busy indication or missing ready state inhibits the contact. A menu event never calls a firing routine.

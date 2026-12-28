@@ -1,9 +1,10 @@
 """X3 and X3 Pro camera-side All-Shoot preparation.
 
-B3 (N) and B8 may already have requested a snapshot. Consume that request
-once, whether the following main-frame handler is B6 or BA. The stock
-routine owns A..E and Multi. The extension visits configured F and numeric
-records (1..3 on X3, 0..9 on Pro), using the same A9 driver and delays as the rest of preparation.
+The early B3 (N) or B8 table belongs to metering. Reassert the current
+ALL table at B6/BA even if nothing changed locally. Another controller
+may have updated the receivers. The stock routine handles A..E and Multi.
+The extension visits F and numeric records (1..3 on X3, 0..9 on Pro)
+using the same A9 driver and delays as the rest of preparation.
 """
 
 from __future__ import annotations
@@ -68,22 +69,15 @@ def _clock(d):
 
 
 def _pending(d):
-    # Two transient words shared with the foreground ONE edit mask.
+    # Foreground ONE edit mask, shared with x3_updates.h.
     return 0x20182838 if d.startswith("x3pro") else 0x2005FC78
 
 
 def _snapshot(spec):
-    from .shutter_code import TRIGGER_MODULES
-
     base, shoot, flags, groups, send, delay, cct = _config(spec)
     stride = 10 if base == PRO else 6
     a = Asm(base)
     a.label("main")
-    a.movs(0, 0)
-    a.b("check")
-    a.label("early")
-    a.movs(0, 1)
-    a.label("check")
     a.push(0x1F8)
     a.ldr_lit(2, _pending(spec.device_id))
     a.ldr_imm(4, 2)
@@ -95,22 +89,14 @@ def _snapshot(spec):
     a.bcc("beq", "one")
     a.cmp_imm(1, 1)
     a.bcc("bne", "done")
-    # Consume an early snapshot once, and only within the same setup.
     # The compact N can change its meter limit between B3 and BA.
     if spec.device_id == "x3n":
         from .x3_power_code import ENTRIES
 
-        a.mov(6, 0)
         a.bl(ENTRIES["x3p_ttl_limit"])
         a.mov(7, 0)
-        a.mov(0, 6)
-    else:
-        a.movs(7, 3 if spec.device_id == "x3pron" else 5)
-    a.mov(2, 7)
-    a.mov(1, 4)
-    a.bl(TRIGGER_MODULES[spec.device_id][0]["shot_refresh"])
-    a.cmp_imm(0, 0)
-    a.bcc("beq", "done")
+    elif spec.device_id == "x3pron":
+        a.movs(7, 3)
     a.bl(F + SITES[spec.device_id][0])
     a.ldr_lit(0, flags)
     a.ldrb_imm(0, 0)
@@ -199,7 +185,7 @@ def _snapshot(spec):
 
     # ONE updates normally leave through the foreground BC sender. If the
     # camera beat it to the edit, send only the affected rows, once, before
-    # B4. The early snapshot tag is distinct from X3_EDITS in x3_updates.h.
+    # B4. Only a foreground X3_EDITS mask can request this pass.
     a.label("one")
     a.lsrs(0, 4, 16)
     a.ldr_lit(1, 0x4D31)
@@ -254,9 +240,8 @@ def regions(spec):
     desc = "All-Shoot / standard + Direct EV / configured groups"
     result = [(labels["main"], b"\xff" * SIZE, code, desc)]
     for site in (*early, main):
-        label = "main" if site == main else "early"
         result.append(
-            (F + site, t16_bl(F + site, F + stock), t16_bl(F + site, labels[label]), desc)
+            (F + site, t16_bl(F + site, F + stock), t16_bl(F + site, labels["main"]), desc)
         )
     # Route B6 to the shared mode check even after a canceled B3 and a
     # menu change. N can also receive B6 without an earlier B3.

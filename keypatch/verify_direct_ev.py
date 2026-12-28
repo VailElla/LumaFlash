@@ -838,12 +838,54 @@ class DirectEV(unittest.TestCase):
                         rx.mem_write(adc, bytes(2))
                         _prop(rx, fn, 80, 0xB4, 2)
                         self.assertEqual(rx.mem_read(width, 2), bytes(2))
-                        # Neither M nor Multi uses the TTL refresh hook.
-                        for other in (1, 2):
+                        # No ADC sample can supply an M width either.
+                        # Multi keeps the independent train settings.
+                        for other, expected in ((1, bytes(2)), (2, b"\x34\x12")):
                             verify_hss._put(rx, 0x20000000 + mode, other)
                             rx.mem_write(width, b"\x34\x12")
                             _prop(rx, fn, 80, 0xB4, 2)
-                            self.assertEqual(rx.mem_read(width, 2), b"\x34\x12")
+                            self.assertEqual(rx.mem_read(width, 2), expected)
+
+    def test_proii_immediate_manual_width(self):
+        # Rotate two TTL profiles and an M bank without an intervening
+        # background pass. The stock selector provides the reference
+        # for valid native M levels. Never look up the OFF sentinel.
+        for name in ("ad300proii", "ad400proii", "ad600proii"):
+            m = load(name)
+            source = verify_hss._original(name)
+            image = m.apply(source, 0x5261)[0]
+            handlers, _, _, memory = _arm(name, source)
+            mode, adc, width, poll, _ = proii_direct.PREPARE[name]
+            adc, width = 0x20000000 + adc, 0x20000000 + width
+            for rev in range(2 if name == "ad400proii" else 1):
+                for fn in handlers:
+                    stock, rx = (_selector_cpu(b, m.DEVICE["base"], memory) for b in (source, image))
+                    for cpu in (stock, rx):
+                        if name == "ad400proii":
+                            verify_hss._put(cpu, 0x20000104, rev)
+                            _prop(cpu, 0x0802A238, 0, 0, 0)
+                        cpu.mem_write(adc, struct.pack("<H", 495))
+                    for profile in range(1, 8):
+                        for level in (0, 10, 30, 50, 70, 80, 90):
+                            with self.subTest(model=name, rev=rev, entry=hex(fn), profile=profile, level=level):
+                                _prop(rx, fn, 80, 0xC0, 3)
+                                _prop(rx, fn, 80, 0xB3, 0)
+                                _prop(rx, fn, 10, 0xB1, 0)
+                                _prop(rx, fn, 10, 0xE5, 0xA0)
+                                _prop(rx, fn, 80, 0xB4, 2)
+                                for cpu in (stock, rx):
+                                    _prop(cpu, fn, 80, 0xC0, profile)
+                                    _prop(cpu, fn, 80, 0xB3, 0)
+                                    _prop(cpu, fn, 10, 0xB1, 1)
+                                    _prop(cpu, fn, 10, 0xBC, level)
+                                    _prop(cpu, fn, 80, 0xB4, 2)
+                                _prop(stock, poll, 0, 0, 0)
+                                self.assertEqual(verify_hss._byte(rx, 0x20000000 + mode) & 3, 1)
+                                self.assertNotEqual(stock.mem_read(width, 2), bytes(2))
+                                self.assertEqual(rx.mem_read(width, 2), stock.mem_read(width, 2))
+                        _prop(rx, fn, 10, 0xBC, 255)
+                        _prop(rx, fn, 80, 0xB4, 2)
+                        self.assertEqual(rx.mem_read(width, 2), bytes(2))
 
     def test_m4_output(self):
         for name, sites in speedlite_direct.SITES.items():
