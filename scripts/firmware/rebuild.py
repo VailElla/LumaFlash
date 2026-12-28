@@ -24,6 +24,7 @@ ARM = {
     "it32/x5": "x5",
     "it32_wz/controls": "it32_wz",
     "shared/shutter": "shutter",
+    "shared/mode_link": "ad100ii_radio mode_radio",
     "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
     "shared/studio_lamp": "studio_lamp pack_lamp ad100ii_lamp",
     "tt350s/controls": "segment_panel",

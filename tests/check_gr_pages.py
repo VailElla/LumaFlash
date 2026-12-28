@@ -491,6 +491,8 @@ def check_it30(stock, reproduce):
             verify_header(strip)
             if banked:
                 verify_typography(stock, plain, strip)
+        from mode_replay import verify_mode
+        equal(verify_mode(image), 9, "native mode combinations")
         from gr_updates import check as check_updates
         for current in (image, plain):
             check_updates(hw.device, current)

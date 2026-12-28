@@ -143,28 +143,23 @@ class Workflows(unittest.TestCase):
                     self.assertIn("set_tx_id", master["supported_actions"])
                     edit = self.studio.update_node_config
                     act = self.studio.node_action
-                    full = rx != "ad100proii"
-                    if not full:
-                        self.assertNotIn("toggle_anti_replay", lamp["supported_actions"])
-                        with self.assertRaises(ValueError):
-                            edit("lamp", {"anti_replay": True})
+                    self.assertIn("toggle_anti_replay", lamp["supported_actions"])
                     for name in ("master", "lamp"):
-                        edit(name, {"key_enabled": True, "anti_replay": full})
+                        edit(name, {"key_enabled": True, "anti_replay": True})
                     act("master", "set_tx_id", {"tx_id": 3})
                     restored = act("master", "reboot_node")["node"]
                     self.assertEqual(restored["tx_id"], 3)
                     out = act("master", "shutter_fire")
                     self.assertEqual(out["nodes"][1]["flash_count"], 1)
-                    self.assertEqual({f["anti_replay"] for f in out["frames"]}, {full})
+                    self.assertEqual({f["anti_replay"] for f in out["frames"]}, {True})
                     accepted = [f for f in out["frames"] if f["deliveries"][0]["status"] == "accepted"]
                     expected = ["A90AB101", "A90ABC1E", "A90BBCFF", "D5190000"]
                     if tx == "it32_wz":
                         expected = ["A950B300", "A90AB101", "A90ABC1E", "A90BB101", "A90BBCFF",
                                     "A950B200", "A950B402", "D5190000"]
                     self.assertEqual([f["plaintext_hex"] for f in accepted], expected)
-                    if full:
-                        self.assertEqual(len(out["frames"]), len(expected))
-                        self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
+                    self.assertEqual(len(out["frames"]), len(expected))
+                    self.assertEqual({f["ar_tx_id"] for f in accepted}, {3})
                     for name in ("master", "lamp"):
                         edit(name, {"key_enabled": False})
                     out = act("master", "shutter_fire")

@@ -185,11 +185,13 @@ class Wireless(unittest.TestCase):
                     self.assertEqual(result["frame"]["deliveries"][0]["status"], status)
 
     def test_legacy_radio_limits(self):
-        for did in ("ad100proii",):
-            n = node(did)
-            with self.assertRaises(ValueError):
-                n.configure({"anti_replay": True})
-            self.assertNotIn("toggle_anti_replay", n.supported_actions())
+        n = node("ad100proii", anti_replay=True)
+        self.assertTrue(n.is_anti_replay_active())
+        n.configure({"options": {"anti_replay": False}})
+        self.assertFalse(n.is_anti_replay_active())
+        self.assertNotIn("toggle_anti_replay", n.supported_actions())
+        n.configure({"options": {"anti_replay": True}})
+        self.assertTrue(n.is_anti_replay_active())
         for did in catalog.G1_RELAY:
             n = node(did, anti_replay=True)
             self.assertTrue(n.is_anti_replay_active())

@@ -30,7 +30,7 @@ SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "
             "zoom_mm", "multi_times", "multi_hz", "led_dim", "led_cct", "led_flash_mode", "modeling_lamp",
             "beeper", "wireless_mode", "local_fec", "three_group_limit", "shifted_groups"}
 DETAILS = ("device_id", "powered", "model", "tier", "exec_mode", "firmware_mode", "display_limit", "key_enabled", "anti_replay",
-           "anti_replay_active", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
+           "anti_replay_active", "mode_link", "tx_id", "atk_alarm", "atk_count", "ar_ctr", "ar_epoch", "ar_resync_count",
            "dual_send", "channel", "rf_id", "group", "power", "min_power", "max_power", "mode",
            "wireless_mode", "sync_mode", "zoom_mm", "multi_times", "multi_hz", "beeper", "modeling_lamp",
            "led_dim", "led_cct", "ttl_protocol", "ttl_receive", "mount", "standby", "shoot_mode", "shoot_modes",

@@ -70,7 +70,7 @@ import container  # noqa: E402
 from families.lvgl_menu_font import build_ar_title_font  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
 from families import compact_preferences as prefs  # noqa: E402
-from families import hss_cm4, hss_touch, shoot_touch, shoot_v100  # noqa: E402
+from families import hss_cm4, hss_touch, mode_radio, shoot_touch, shoot_v100  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 
 BASE = 0x08008000
@@ -1298,8 +1298,16 @@ def _emit_ext_ensure_init(
     a.ldr_lit(0, ext_sram)
     a.ldrb_i(1, 0, 3)
     a.cmp_i(1, EXT_INIT_MAGIC)
-    a.bcond("eq", "ext_init_chk_p")
+    a.bcond_w("eq", "ext_init_chk_p")
     a.movs_i(1, 0)
+    # Invalidate all fragments/queues on start. Byte zero is loaded by
+    # the settings reader and may already hold a valid preference.
+    a.push([2])
+    a.ldr_lit(2, ext_sram + mode_radio.STATE)
+    a.strb_i(1, 2, 1)
+    for offset in range(4, 96, 4):
+        a.str_w_i(1, 2, offset)
+    a.pop([2])
     a.str_i(1, 0, 0)
     a.str_i(1, 0, 4)
     a.str_i(1, 0, 8)
@@ -1342,6 +1350,7 @@ def _emit_ext_ensure_init(
     a.movs_i(1, 0)
     a.strb_i(1, 0, 0x10)
     a.strb_i(1, 0, 0x11)
+    a.strb_w_i(1, 0, mode_radio.STATE)
     if clear_menu_ptrs:
         a.strb_w_i(1, 0, prefs.CENTER)
     if shoot:
@@ -2882,6 +2891,7 @@ def _build_speedlight_ext(
             a.ldr_lit(4, ext.save_flag_addr)
             a.movs_i(0, 1)
             a.strb_i(0, 4, 0)
+            a.bl_abs(mode_radio.v_code(spec.device_id))
             a.bl("update_badges")
             if not ext.is_v100:
                 a.bl("upd_menu_rows")
@@ -3209,6 +3219,7 @@ def _build_speedlight_ext(
     a.strb_i(1, 0, 0x10)                # KEY_FLAG = 0
     a.strb_i(1, 0, 0x11)                # OPT_HIDE_FLAG = 0
     a.strb_w_i(1, 0, prefs.CENTER)
+    a.str_w_i(1, 0, mode_radio.STATE)
     if not ext.is_v100:
         a.strb_w_i(1, 0, shoot_touch.FLAG)
         a.str_w_i(1, 0, prefs.TX)
@@ -3483,7 +3494,7 @@ def _build_speedlight_ext(
         a.mov(0, 5)
         menu_text("ONE", "单拍", "umr_shoot_one_text")
         a.label("umr_shoot_end")
-    prefs.refresh(a, ext, (*controls, prefs.CONTACT), menu_text)
+    prefs.refresh(a, ext, (*controls, prefs.CONTACT, prefs.LINK), menu_text)
     if gr_menu:
         v100s_gr_menu.refresh(a, ext, touch, led_fl, menu_text)
     a.bl("apply_opt_hide")
@@ -3593,8 +3604,13 @@ def _build_speedlight_ext(
     a.bl_abs(ext.lv_set_text)
 
     extra_rows = [] if ext.is_v100 else [(shoot_touch.ROW, "G")]
-    extra_rows.extend((row.slot, row.icon) for row in (*controls, prefs.CONTACT))
+    extra_rows.extend((row.slot, row.icon) for row in (*controls, prefs.CONTACT, prefs.LINK))
     for slot, icon in extra_rows:
+        if slot == mode_radio.ROW:
+            a.ldr_lit(0, spec.rf_cfg_base)
+            a.ldrb_i(0, 0)
+            a.cmp_i(0, 3)
+            a.bcond("ne", "without_link_switch")
         a.ldr_w_i(0, 4, ext.menu_cont_off)
         a.movw(1, ext.menu_row_w)
         a.movs_i(2, ext.menu_row_h)
@@ -3621,6 +3637,7 @@ def _build_speedlight_ext(
         a.mov(0, 6)
         a.adr_str(1, icon)
         a.bl_abs(ext.lv_set_text)
+    a.label("without_link_switch")
     if gr_menu:
         v100s_gr_menu.append(a, ext, touch, led_fl)
     a.bl_abs(ext.menu_titles_va)        # 完整执行原版菜单标题设置
@@ -3670,6 +3687,7 @@ def _build_speedlight_ext(
     a.ldr_lit(2, ext.save_flag_addr)
     a.movs_i(1, 1)
     a.strb_i(1, 2, 0)
+    a.bl_abs(mode_radio.v_code(spec.device_id))
     a.bl("upd_menu_rows")
     # Settings and the status strip belong to different screens.
     # Each refreshes on entry. A valid address can now belong to a new widget.
@@ -3698,6 +3716,7 @@ def _build_speedlight_ext(
         a.ldr_lit(2, ext.save_flag_addr)
         a.movs_i(1, 1)
         a.strb_i(1, 2, 0)
+        a.bl_abs(mode_radio.v_code(spec.device_id))
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
 
@@ -3735,7 +3754,7 @@ def _build_speedlight_ext(
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
         a.label("cmc_pass_sht")
-    prefs.click(a, ext, (*controls, prefs.CONTACT), spec.device_id, gr=gr_menu)
+    prefs.click(a, ext, (*controls, prefs.CONTACT, prefs.LINK), spec.device_id, gr=gr_menu)
     if gr_menu:
         v100s_gr_menu.click(a, ext, touch, led_fl)
     if ext.ph_in_settings:
@@ -6085,6 +6104,8 @@ def _patch_entries(
     entries.extend(speedlite_direct.patches(spec.device_id, state))
     if spec.device_id in ("v100s", "v100f", "v100o"):
         entries.extend(sl_nttl.v100_meter_patches(spec.device_id))
+    if spec.ext_sl or spec.ext_lm:
+        entries.extend(mode_radio.speedlight(spec, key, ext_labels, eff_opts, payload_in))
     return entries, ext_labels
 
 

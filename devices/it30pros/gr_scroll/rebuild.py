@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import packed
-from families import it_display
+from families import it_display, mode_radio
 from families.it30pro_gr_hooks import HOOKS
 from families.shutter import GR_PREPARE, SITES
 from targets import DEVICES, SYMBOLS as NATIVE, profile
@@ -48,7 +48,7 @@ MARKERS = {name: 0x51AB0001 + 2 * i for i, name in enumerate(SYMBOLS)}
 LINKER = f"""SECTIONS {{
   . = {ASSETS:#x};
   .assets : {{ *(.rodata*) *(.cuetext*) }}
-  ASSERT(. <= 0x0809f600, "menu constants overlap the shutter")
+  ASSERT(. <= {mode_radio.IT_CODE:#x}, "menu constants overlap the radio")
   . = {START:#x};
   .text : {{ *(.prepare) *(.text*) }}
   .data : {{ *(.data*) *(.bss*) *(COMMON) }}
@@ -65,7 +65,7 @@ def compile_groups(directory: Path, name, standalone=False):
     constants.update({f"MOUNT_{dev[-1].upper()}": int(name == dev) for dev in DEVICES})
     constants.update(
         STANDALONE=int(standalone), FIRST=hw.first, NATIVE_TILES=hw.tiles, LAST_NATIVE=hw.tiles - 1,
-        TOTAL_TILES=hw.tiles + 9, SHOOT_ID=hw.tiles + 2, SHOE_ID=hw.camera,
+        TOTAL_TILES=hw.tiles + 10, K_LINK_STATE=mode_radio.IT_STATE, K_LINK_EDIT=mode_radio.IT_CODE, SHOOT_ID=hw.tiles + 2, SHOE_ID=hw.camera,
         FEC_LIMIT=18 if hw.first else 24,
         K_CAMERA_ACCEPTED=SITES[name].accepted | 1,
         K_TX_GROUP=it_display.TX, K_CARD_FONT=it_display.CARD, K_ACTION_FONT=it_display.ACTIONS,
@@ -220,6 +220,7 @@ def build_header(directory, *, retained=False):
         hw = profile(dev)
         constants = {f"K_{name.upper()}": getattr(hw, name) for name in (*NATIVE, "channel", "id")}
         constants["FIRST"] = hw.first
+        constants["K_LINK_STATE"] = mode_radio.IT_STATE
         constants["K_NIBBLE"] = int(dev == "it30pros")
         (directory / "layout.h").write_text("".join(
             f"#define {k} {v:#x}\n" for k, v in constants.items()), encoding="ascii")

@@ -1805,6 +1805,14 @@ def _emit_boot_zero_init(
     """清零 EXT_RAM_BASE..EXT_RAM_BASE+0x5F (96 B)（iT30Pro 同时清 TX16_RAM_BASE 共 256 B）后跳回原版 __main。"""
     asm.label(label_name)
     if clear_tx16:
+        from .mode_radio import IT_STATE
+        asm.ldr_lit(0, IT_STATE)
+        asm.movs(1, 0)
+        asm.movs(2, 96)
+        asm.label(label_name + "_radio")
+        asm.subs_i(2, 4)
+        asm.str_idx(1, 0, 2)
+        asm.bcc16("ne", label_name + "_radio")
         asm.ldr_lit(0, TX16_RAM_BASE)
         asm.movs(1, 0)
         asm.movw(2, (EXT_RAM_BASE + EXT_RAM_SIZE) - TX16_RAM_BASE)
@@ -5342,6 +5350,8 @@ def _plan_it_ext(
         spec.device_id.startswith("it30pro") and not opts.get("tx_gr_scroll")
     )
     is_it30pro = (not is_it32) and spec.device_id.startswith("it30pro")
+    if is_it30pro:
+        from .mode_radio import IT_CODE, IT_STATE, IT_TILE
     # The optical setting is at index 2 on C and 1 on the other iT30Pro mounts.
     # Keep the Gr menu's hide, boot and restore paths off the TCM byte.
     optical_index = ext.photocell_car_idx
@@ -6000,6 +6010,9 @@ def _plan_it_ext(
         a.strb_i(1, 0, 0x19)                # OPT_HIDE
         if add_shoot:
             a.strb_i(1, 0, EXT_RAM_SHOOT - EXT_RAM_BASE)
+        if is_it30pro:
+            a.ldr_lit(0, IT_STATE)
+            a.str_i(1, 0, 0)
         a.raw(ext.fac_rst_pop_orig4)        # pop.w {r4..fp/sl, pc}
 
     if is_it30pro and add_shoot:
@@ -6014,6 +6027,7 @@ def _plan_it_ext(
             if is_it30pro:
                 from .it30pro_gr_hooks import RETAINED_CHOICES
                 tiles.append((IT_TILE_CENTER, 0x386DA5, "ts_center"))
+                tiles.append((IT_TILE, 0x157F83, "ts_link"))
         a.label("cave_car_add_tiles")
         a.push([2, 3, 4, 5], lr=True)
         if ext.car_page_reg == 5:
@@ -6032,6 +6046,15 @@ def _plan_it_ext(
             a.movs(2, 0)
             a.mov_r(0, 5)
             a.bl(ext.lv_set_bg_color_va)
+            if name == "ts_link":
+                a.ldr_lit(0, spec.rf_state_addr)
+                a.ldrb_i(0, 0)
+                a.cmp_i(0, 3)
+                a.bcc16("eq", "link_visible")
+                a.mov_r(0, 5)
+                a.movs(1, 1)
+                a.bl(ext.lv_obj_add_flag_va)
+                a.label("link_visible")
             a.ldr_i(5, 4, ext.car_tile_lbl_off)
             a.movs(2, 0)
             a.ldr_lit(1, ext.font17_va)
@@ -6059,7 +6082,12 @@ def _plan_it_ext(
         a.movs(6, 118)
         a.muls(6, 5)
         a.adds_i(6, 128)                    # r6 = x_N
-        for idx, (ptr, _, _) in enumerate(tiles):
+        for idx, (ptr, _, name) in enumerate(tiles):
+            if name == "ts_link":
+                a.ldr_lit(0, spec.rf_state_addr)
+                a.ldrb_i(0, 0)
+                a.cmp_i(0, 3)
+                a.bcc16("ne", "layout_spacer")
             if idx:
                 a.adds_i(6, 118)
             a.ldr_lit(0, ptr)
@@ -6068,6 +6096,7 @@ def _plan_it_ext(
             a.mov_r(2, 6)
             a.movs(3, 0)
             a.bl(ext.lv_obj_align_va)
+        a.label("layout_spacer")
         # align Spacer
         a.adds_i(6, 118)
         a.ldr_i(0, 4, ext.car_spacer_off)
@@ -6162,7 +6191,7 @@ def _plan_it_ext(
                 a.label("ccs_center")
                 a.adds_i(2, 1)
                 a.cmp_r(0, 2)
-                a.bcc16("ne", "ccs_native")
+                a.bcc16("ne", "ccs_link")
                 from .shutter_code import MODULES as shot_modules
                 a.ldr_lit(1, RETAINED_CHOICES)
                 a.ldrb_i(0, 1)
@@ -6183,6 +6212,20 @@ def _plan_it_ext(
                 a.ldr_lit(1, EXT_RAM_SHOOT)
                 a.movs(3, 0)
                 a.strb_i(3, 1)
+                a.b16("ccs_save_ref")
+                a.label("ccs_link")
+                a.adds_i(2, 1)
+                a.cmp_r(0, 2)
+                a.bcc16("ne", "ccs_native")
+                a.ldr_lit(1, spec.rf_state_addr)
+                a.ldrb_i(1, 1)
+                a.cmp_i(1, 3)
+                a.bcc("ne", ext.car_click_done_va)
+                a.ldr_lit(1, IT_STATE)
+                a.ldrb_i(0, 1)
+                a.eor_i(0, 0, 1)
+                a.strb_i(0, 1)
+                a.bl(IT_CODE)
                 a.b16("ccs_save_ref")
             a.label("ccs_native")
         # 若 OPT_HIDE==1，拦截点击原版 Photocell 磁贴进入子页
@@ -6224,6 +6267,8 @@ def _plan_it_ext(
         a.movs(0, 0)
         a.label("ccsk_st")
         a.strb_i(0, 1, 0)
+        if is_it30pro:
+            a.bl(IT_CODE)
         a.ldr_lit(1, EXT_RAM_ATK_ALARM)
         a.movs(0, 0)
         a.strb_i(0, 1, 0)                   # 清除 ATK 告警
@@ -6370,6 +6415,19 @@ def _plan_it_ext(
                 a.adr(1, "s_center_on")
                 a.b(ext.lv_label_set_text_va)
                 a.label("cct_no_center")
+                a.adds_i(2, 1)
+                a.cmp_r(1, 2)
+                a.bcc16("ne", "cct_no_link")
+                a.ldr_lit(2, IT_STATE)
+                a.ldrb_i(2, 2)
+                a.cmp_i(2, 0)
+                a.bcc16("ne", "cct_link_on")
+                a.adr(1, "s_link_off")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_link_on")
+                a.adr(1, "s_link_on")
+                a.b(ext.lv_label_set_text_va)
+                a.label("cct_no_link")
         a.ldr_lit(2, EXT_RAM_OPT_HIDE)
         a.ldrb_i(2, 2, 0)
         a.cmp_i(3, 0)
@@ -6514,6 +6572,8 @@ def _plan_it_ext(
             a.movs(0, 0)
             a.label("tkc_st")
             a.strb_i(0, 4, 0)
+            if is_it30pro:
+                a.bl(IT_CODE)
             a.ldr_lit(4, EXT_RAM_ATK_ALARM)
             a.movs(0, 0)
             a.strb_i(0, 4, 0)
@@ -6885,6 +6945,9 @@ def _plan_it_ext(
             a.cstr("s_shoot_one", "Shoot: ONE")
             a.cstr("s_shoot_all", "Shoot: ALL")
             if is_it30pro:
+                a.cstr("ts_link", "LINK")
+                a.cstr("s_link_on", "Mode Link ON")
+                a.cstr("s_link_off", "Mode Link OFF")
                 a.cstr("ts_center", "PIN")
                 a.cstr("s_center_off", "Center pin: OFF")
                 a.cstr("s_center_on", "Center pin: M")
@@ -7433,7 +7496,7 @@ def _plan_it_ext(
     if ext.car_before_spacer_va:
         names = "KEY / OPT / SHT" if add_shoot else "KEY / OPT"
         if add_shoot and is_it30pro:
-            names += " / PIN"
+            names += " / PIN / LINK"
         last_offset = len(tiles) - 1
         patches.append((
             _off(ext.car_before_spacer_va), bytes.fromhex("40214a20"),
@@ -7644,6 +7707,10 @@ def _plan_it(
     ))
 
     poll_tgt = addrs.get("cave_it_poll", addrs["poll"])
+    if spec.device_id.startswith("it30pro"):
+        from . import mode_radio
+        patches.extend(mode_radio.it(spec, key, addrs, opts or {}, orig_payload))
+        poll_tgt = addrs["link_poll"]
     patches.append((
         _off(spec.poll_tx_va), spec.poll_orig_4b, t32_bl(spec.poll_tx_va, poll_tgt),
         "Master(TX) 主循环轮询 hook -> 0x%08X（KEY/抗重放切档毫秒级即时生效）" % poll_tgt,

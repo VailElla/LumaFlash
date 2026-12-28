@@ -546,243 +546,108 @@ def eval_family_tx(
     return None
 
 
-def eval_family_long_press(
-    family_name: str,
-    spec: Any,
-    payload: bytes,
-    ident: int,
-    channel: int,
-    prev_on: int,
-    private_key: int,
-    exec_mode: str,
-) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
-    """在真实 Unicorn 上模拟 X3 / X3 Pro 全卡口长按拨轮开关密钥并捕获 [D5 00] 提示音短帧。"""
-    fmod = importlib.import_module(family_name)
+def _ordinary_key(node, spec, image, target, touch):
+    """Use the registered callback from the live KEY page, never the distance page."""
+    from families import x3_family as fw
 
-    if family_name == "families.x3pro_family":
-        ks_off = spec.keyscan_fn - spec.base
-        ks_orig = getattr(spec, "keyscan_orig", b"")
-        if (ks_orig and 0 <= ks_off <= len(payload) - len(ks_orig)
-                and payload[ks_off:ks_off + len(ks_orig)] == ks_orig
-                and getattr(spec, "ui_dist_click_fn", 0)):
-            # touch_ui=True 模式保留原版 PA6 电源键，改由 TouchGFX 菜单 DIST/KEY 触发切换
-            return eval_family_touch_key(
-                family_name, spec, payload, ident, channel, prev_on,
-                0 if prev_on else 1, private_key, exec_mode,
-            )
-        cnt = 0
-        latch = 0
-        key_on = prev_on
-        ticks = int(getattr(spec, "btn_ticks", 34)) + 4
-        captured_beeps: list[bytes] = []
-        captured_seq: list[tuple] = []
-        for _ in range(ticks):
-            mem = [
-                (spec.settings, bytes([channel - 1, ident & 0xFF, 2, 3])),
-                (spec.key_on_flag_ram, bytes([key_on])),
-                (spec.btn_cnt_ram, cnt.to_bytes(2, "little")),
-                (spec.btn_latch_ram, bytes([latch])),
-            ]
-            res = fmod._uc_run(
-                spec,
-                payload,
-                spec.keyscan_fn,
-                regs={"mem": mem},
-                stop_at=spec.keyscan_resume,
-                gpio_pressed=True,
-                key_on=key_on,
-            )
-            ram = res.get("ram") or {}
-            key_on = int(ram.get("key_on", key_on))
-            cnt = int(ram.get("cnt", cnt))
-            latch = int(ram.get("latch", latch))
-            if res.get("fifo_payloads"):
-                captured_beeps.extend(bytes(p) for p in res["fifo_payloads"])
-                captured_seq.extend(res.get("seq") or [])
+    before = int(node.key_enabled)
+    flag = spec.persisted_key_ram if node.build_caps["radio"]["touch_key"] else spec.legacy_key_on_flag_ram
+    if touch:
+        from unicorn.arm_const import UC_ARM_REG_LR as LR, UC_ARM_REG_PC as PC
+        from unicorn.arm_const import UC_ARM_REG_R0 as R0, UC_ARM_REG_R1 as R1, UC_ARM_REG_SP as SP
 
-        tx_burst: list[dict[str, Any]] = []
-        beep_sent = False
-        tx_buf_hex = None
-        if captured_beeps and prev_on == 0 and key_on == 1:
-            pkt = captured_beeps[0]
-            bsync, _ = _x3pro_sync_from_seq(captured_seq)
-            priv_sync = protocol.encode_private_sync(private_key, ident)
-            tx_burst.append({
-                "sync": bsync if bsync is not None else priv_sync,
-                "payload": pkt,
-                "burst_tag": "key_beep_hint",
-                "uc_source": exec_mode,
-                "trace": ["%s KEYSCAN 长按 %d ticks -> KEY_ON 0->1 + TX [%s]" % (spec.device_id.upper(), ticks, pkt.hex().upper())],
-            })
-            beep_sent = True
-            tx_buf_hex = pkt.hex().upper()
-        return {
-            "changed": key_on != prev_on,
-            "ticks": ticks,
-            "key_on_before": prev_on,
-            "key_on_after": key_on,
-            "key_enabled": bool(key_on),
-            "beep_frame_sent": beep_sent,
-            "tx_buf_hex": tx_buf_hex,
-        }, tx_burst
+        u, state = fw._uc_led_env(spec, image, key_on=before, ident=node.rf_id, flag_ram=flag)
 
-    if family_name == "families.x3_family":
-        uc, state = fmod._uc_btn_env(spec, payload, ident=ident)
-        uc.mem_write(spec.key_on_flag_ram, bytes([prev_on & 0xFF]))
-        ticks = 85
-        for _ in range(ticks):
-            fmod._uc_scan(spec, uc, state, pressed=True)
-        key_on = uc.mem_read(spec.key_on_flag_ram, 1)[0]
-        tx_burst = []
-        beep_sent = False
-        tx_buf_hex = None
-        calls = state.get("calls") or []
-        if prev_on == 0 and key_on == 1 and any(c[0] == "send_short" for c in calls):
-            pkt = bytes([0xD5, 0x00])
-            priv_sync = protocol.encode_private_sync(private_key, ident)
-            tx_burst.append({
-                "sync": priv_sync,
-                "payload": pkt,
-                "burst_tag": "key_beep_hint",
-                "uc_source": exec_mode,
-                "trace": ["%s KEYSCAN 长按 %d ticks -> KEY_ON 0->1 + TX [D500]" % (spec.device_id.upper(), ticks)],
-            })
-            beep_sent = True
-            tx_buf_hex = "D500"
-        return {
-            "changed": key_on != prev_on,
-            "ticks": ticks,
-            "key_on_before": prev_on,
-            "key_on_after": key_on,
-            "key_enabled": bool(key_on),
-            "beep_frame_sent": beep_sent,
-            "tx_buf_hex": tx_buf_hex,
-        }, tx_burst
+        def call(address, first, second=0):
+            u.reg_write(SP, fw.UC_STACK)
+            u.reg_write(LR, fw.UC_SENTINEL | 1)
+            u.reg_write(R0, first)
+            u.reg_write(R1, second)
+            u.emu_start(address | 1, fw.UC_SENTINEL, count=100_000)
+            if u.reg_read(PC) != fw.UC_SENTINEL:
+                raise RuntimeError("X3 KEY 页面未正常返回")
 
-    return None
+        call(spec.page_switch, 0x20050040, fw.LED_PAGE_ID + int(node.options.get("led_mgr", False)))
+        button = int.from_bytes(u.mem_read(spec.key_ui_state_ram + (4 if target else 8), 4), "little")
+        callbacks = [cb for obj, cb in state["ev_cbs"] if obj == button]
+        if len(callbacks) != 1:
+            raise RuntimeError("X3 KEY 页面没有有效的点击回调")
+        event = 0x20045000
+        u.mem_write(event, struct.pack("<4I", 0, button, 4, 0))
+        call(callbacks[0], event)
+        writes = [(a, b) for kind, a, b in state["rf"] if kind == "wreg"]
+        packets = [a for kind, a, _ in state["rf"] if kind == "send_short"]
+        details = dict(save_calls=state["save_calls"], touch_button="KEY ON" if target else "KEY OFF")
+    else:
+        u, state = fw._uc_btn_env(spec, image, ident=node.rf_id, flag_ram=flag)
+        u.mem_write(flag, bytes([before]))
+        ticks = spec.btn_ticks + spec.btn_debounce + 2
+        for i in range(ticks + 1):
+            if not fw._uc_scan(spec, u, state, pressed=i < ticks):
+                raise RuntimeError("X3 KEY 按键扫描未完成")
+        writes, packets = state["wregs"], state["beeps"]
+        details = dict(ticks=ticks)
+    regs = dict(writes[:2])
+    sync = (regs[4] << 8) | regs[5] if packets else None
+    return u.mem_read(flag, 1)[0], packets, sync, details
 
 
-def eval_family_touch_key(
-    family_name: str,
-    spec: Any,
-    payload: bytes,
-    ident: int,
-    channel: int,
-    prev_on: int,
-    target_on: int,
-    private_key: int,
-    exec_mode: str,
-) -> tuple[dict[str, Any], list[dict[str, Any]]] | None:
-    """在真实 Unicorn 上模拟 X3 / X3 Pro 全卡口触摸屏点击 KEY ON / KEY OFF 按钮。"""
-    fmod = importlib.import_module(family_name)
+def _pro_key(node, spec, image, target):
+    from families import x3pro_family as fw
 
-    if family_name == "families.x3_family":
-        target_idx = 0 if target_on else 1
-        res = fmod._uc_dist_cb_run(
-            spec,
-            payload,
-            target_idx=target_idx,
-            ev_code=4,
-            busy=0,
-            key_on_before=prev_on,
-            ident=ident,
-            id_off=0,
-        )
-        if res.get("error"):
-            raise RuntimeError("%s LVGL 触摸回调执行失败: %s" % (spec.device_id, res["error"]))
-        key_on = int(res.get("ram_dist", target_on))
-        beeps = list(res.get("beeps") or [])
-        tx_burst: list[dict[str, Any]] = []
-        beep_sent = False
-        tx_buf_hex = None
-        if beeps:
-            pkt = bytes(beeps[0])
-            bsync = res.get("beep_sync")
-            if bsync is None:
-                bsync = protocol.encode_private_sync(private_key, ident)
-            tx_burst.append({
-                "sync": bsync,
-                "payload": pkt,
-                "burst_tag": "key_beep_hint",
-                "uc_source": exec_mode,
-                "trace": [
-                    "%s LVGL 触屏点击 %s -> RAM_DIST: %d->%d, save=%d, TX [%s]"
-                    % (spec.device_id.upper(), "KEY ON" if target_on else "KEY OFF",
-                       prev_on, key_on, int(res.get("save_calls", 0)), pkt.hex().upper())
-                ],
-            })
-            beep_sent = True
-            tx_buf_hex = pkt.hex().upper()
-        return {
-            "changed": key_on != prev_on,
-            "touch_button": "KEY ON" if target_on else "KEY OFF",
-            "key_on_before": prev_on,
-            "key_on_after": key_on,
-            "key_enabled": bool(key_on),
-            "save_calls": int(res.get("save_calls", 0)),
-            "beep_frame_sent": beep_sent,
-            "tx_buf_hex": tx_buf_hex,
-        }, tx_burst
+    before = int(node.key_enabled)
+    settings = bytes([node.channel - 1, node.rf_id, 0, 3])
+    if fw._detect_touch_ui(spec, image):
+        # DIST also owns the unmodified distance page. Select KEY explicitly
+        # and stop at the renderer after the real presenter has applied it.
+        presenter, model, event, view = 0x20004000, 0x20004100, 0x20004300, 0x20005000
+        mem = [(spec.settings, settings), (fw.KEY_PAGE_FLAG_RAM, b"\1"),
+               (presenter, struct.pack("<III", spec.ui_dist_presenter_vtbl, 0, model)),
+               (event, struct.pack("<IIH", 0, 1, 0)),
+               (view + 0x3C, struct.pack("<I", presenter)),
+               (view + 0x2621, bytes([1 if target else 2, 0]))]
+        res = fw._uc_run(spec, image, spec.ui_dist_click_fn, regs={"mem": mem}, arg_r0=view,
+                         arg_r1=event, key_on=before, touch_ui=True, stop_at=spec.extras.dist_ref_fn)
+        details = dict(touch_button="KEY ON" if target else "KEY OFF")
+    else:
+        count = latch = 0
+        for i in range(spec.btn_ticks + 4):
+            mem = [(spec.settings, settings), (spec.btn_cnt_ram, count.to_bytes(2, "little")),
+                   (spec.btn_latch_ram, bytes([latch]))]
+            res = fw._uc_run(spec, image, spec.keyscan_fn, regs={"mem": mem}, key_on=before,
+                             gpio_pressed=True, stop_at=spec.keyscan_resume, touch_ui=False)
+            count, latch = res["ram"]["cnt"], res["ram"]["latch"]
+            if res["error"] or not res["hit_stop"] or res["ram"]["key_on"] != before:
+                break
+        details = dict(ticks=i + 1)
+    if res["error"] or not res["hit_stop"]:
+        raise RuntimeError(res["error"] or "X3 Pro KEY 操作未完成")
+    sync, _ = _x3pro_sync_from_seq(res["seq"])
+    return res["ram"]["key_on"], res["fifo_payloads"], sync, details
 
-    if family_name == "families.x3pro_family":
-        pres_addr = 0x20004000
-        model_addr = 0x20004100
-        evt_addr = 0x20004300
-        view_addr = 0x20005000
-        btn_id = 1 if target_on else 2
-        mem = [
-            (spec.settings, bytes([channel - 1, ident & 0xFF, prev_on & 0xFF, 3])),
-            (spec.busy_flag, bytes([0])),
-            (model_addr, b"\x00" * 0x220),
-            (pres_addr, struct.pack("<III", spec.ui_dist_presenter_vtbl, 0, model_addr)),
-            (evt_addr, b"\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00"),
-            (view_addr + 0x3C, struct.pack("<I", pres_addr)),
-            (view_addr + 0x2621, bytes([btn_id, 0])),
-        ]
-        res = fmod._uc_run(
-            spec,
-            payload,
-            spec.ui_dist_click_fn,
-            regs={"mem": mem},
-            arg_r0=view_addr,
-            arg_r1=evt_addr,
-            key_on=prev_on,
-            touch_ui=True,
-        )
-        if res.get("error"):
-            raise RuntimeError("%s TouchGFX 触摸点击执行失败: %s" % (spec.device_id, res["error"]))
-        ram = res.get("ram") or {}
-        settings_b = ram.get("settings") or b""
-        key_on = int(settings_b[spec.dist_off]) if len(settings_b) > spec.dist_off else int(ram.get("key_on", target_on))
-        fifos = [bytes(p) for p in (res.get("fifo_payloads") or [])]
-        tx_burst = []
-        beep_sent = False
-        tx_buf_hex = None
-        if fifos:
-            pkt = fifos[0]
-            bsync, _ = _x3pro_sync_from_seq(res.get("seq") or [])
-            priv_sync = protocol.encode_private_sync(private_key, ident)
-            tx_burst.append({
-                "sync": bsync if bsync is not None else priv_sync,
-                "payload": pkt,
-                "burst_tag": "key_beep_hint",
-                "uc_source": exec_mode,
-                "trace": [
-                    "%s TouchGFX 触屏点击 %s -> SETTINGS[%d]: %d->%d, TX [%s]"
-                    % (spec.device_id.upper(), "KEY ON" if target_on else "KEY OFF",
-                       spec.dist_off, prev_on, key_on, pkt.hex().upper())
-                ],
-            })
-            beep_sent = True
-            tx_buf_hex = pkt.hex().upper()
-        return {
-            "changed": key_on != prev_on,
-            "touch_button": "KEY ON" if target_on else "KEY OFF",
-            "key_on_before": prev_on,
-            "key_on_after": key_on,
-            "key_enabled": bool(key_on),
-            "beep_frame_sent": beep_sent,
-            "tx_buf_hex": tx_buf_hex,
-        }, tx_burst
 
-    return None
+def key_action(node, spec, image, action, params):
+    node._check_radio_action(action, params)
+    before = node.key_enabled
+    target = params.get("enabled", not before)
+    touch = action == "touch_key_mode"
+    if target == before and not touch:
+        return {"result": {"action": action, "changed": False, "key_enabled": before}, "tx_burst": []}
+    if type(spec).__module__ == "families.x3pro_family":
+        after, packets, sync, details = _pro_key(node, spec, image, target)
+    else:
+        after, packets, sync, details = _ordinary_key(node, spec, image, target, touch)
+    if after not in (0, 1) or (packets and sync is None):
+        raise RuntimeError("KEY 回放没有可用的状态或同步字")
+    node.configure({"key_enabled": bool(after)})
+    trace = [f"{node.device_id} {action} KEY {int(before)} -> {after}"]
+    node.last_uc_trace = trace
+    burst = [dict(sync=sync, payload=p, burst_tag="key_beep_hint", uc_source=node.exec_mode,
+                  trace=trace) for p in packets]
+    node.tx_count += len(burst)
+    result = dict(action=action, changed=bool(after) != before, key_on_before=int(before),
+                  key_on_after=after, key_enabled=bool(after), beep_frame_sent=bool(burst),
+                  tx_buf_hex=packets[0].hex().upper() if packets else None,
+                  sync_hex=f"0x{node.sync_word:04X}", **details)
+    node.last_event = {"kind": "action", "action": action, "result": result}
+    return {"result": result, "tx_burst": burst}

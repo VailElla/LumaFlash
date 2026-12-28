@@ -27,6 +27,8 @@ if _KEYPATCH_DIR not in sys.path:
 from dataclasses import replace
 import common
 import radio_settings
+import mode_link
+from . import mode_control
 import exposure
 import feature_config
 from . import battery, channel_scan, lamp_sequence, manual_banks, modeling, panel_lights, shooting, usb, x5
@@ -285,6 +287,7 @@ class BaseSimNode:
             "tx_id": normalized.get("tx_id", 0) if tx_id is None else tx_id,
         }, self.build_caps, patched=self.firmware_mode == "patched")
         self._install_radio(start)
+        self.link = mode_control.Endpoint(self)
         self._ar_offset = antireplay.derive_freq_offset_steps(self.key)
         self._ar_tx = antireplay.AntiReplayTransmitter(key16=self.key, tx_id=self.tx_id)
         self._ar_rx = antireplay.AntiReplayReceiver(key16=self.key)
@@ -411,6 +414,7 @@ class BaseSimNode:
         active = choices.resolve(self.build_caps, patched=self.firmware_mode == "patched")["effective"]
         self.channel, self.rf_id = choices.channel, active["rf_id"]
         self.key_enabled, self.anti_replay = active["key_enabled"], choices.anti_replay
+        self.mode_link = active["mode_link"]
         self.tx_id = choices.tx_id
         self.ttl_protocol, self.ttl_receive = choices.ttl_protocol, choices.ttl_receive
         self.hide_optical = active["hide_optical"]
@@ -436,10 +440,16 @@ class BaseSimNode:
         self._install_radio(choices)
 
     def is_anti_replay_active(self) -> bool:
-        return self.radio_state()["pairing_mode"] == "full"
+        radio = self.build_caps["radio"]
+        return bool(self.firmware_mode == "patched" and self.key_enabled and self.anti_replay
+                    and radio["ar_selectable"] and radio["ar"] == "full")
 
     def _radio_actions(self, actions):
         radio = self.build_caps["radio"]
+        if "toggle_key" in actions and self.firmware_mode == "patched" and radio["pairing"] == "key":
+            actions.append("set_pairing_mode")
+            if self.wireless_mode == "TX" and radio["mode_link_tx"]:
+                actions.append("set_mode_link")
         if modeling.available(self) and "shutter_fire" in actions:
             actions.extend(modeling.ACTIONS)
             if lamp_sequence.enabled(self):
@@ -1077,6 +1087,9 @@ class BaseSimNode:
             except (TypeError, OverflowError, common.PatchError) as exc:
                 raise ValueError(str(exc)) from exc
             key_changed = draft.key != self.key
+            cancel_link = (rebuild_needed or "radio_record" in cfg
+                           or (draft.channel, draft.rf_id, draft.wireless_mode, draft.key_enabled, draft.anti_replay)
+                           != (self.channel, self.rf_id, self.wireless_mode, self.key_enabled, self.anti_replay))
             # The lock, CPU, callbacks and radio remain shared. Publish only
             # attributes assigned on the validated draft.
             for field, value in vars(draft).items():
@@ -1084,6 +1097,9 @@ class BaseSimNode:
                     setattr(self, field, value)
             if key_changed:
                 self._reset_antireplay_key()
+                self.link = mode_control.Endpoint(self)
+            elif cancel_link:
+                self.link.decoder.cancel()
             self._ar_tx.tx_id = self.tx_id
             if cfg.get("atk_alarm") is False:
                 self._ar_rx.clear_alarm()
@@ -1092,6 +1108,7 @@ class BaseSimNode:
             if rebuild_needed:
                 self.reset_display()
             self._on_config_applied(rebuild_needed)
+            self.link.service(self)
             return rebuild_needed
 
     def _edit_config(self, cfg):
@@ -1404,6 +1421,25 @@ class BaseSimNode:
         return {"selected": list(self.selected_groups)}
 
     def perform_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Only a deliberate local radio edit can enqueue a mode broadcast."""
+        act = str(action or "").strip().lower()
+        with self._lock:
+            if act in mode_control.ACTIONS:
+                return mode_control.commit(self, act, params or {})
+            if act in ("reset", "reboot_node", "power_cycle"):
+                self.link.decoder.cancel()
+            role = self.wireless_mode
+            out = self._perform_action(act, params)
+            if role != self.wireless_mode or self.standby:
+                self.link.decoder.cancel()
+                self.mode_link = self.radio_state()["effective"]["mode_link"]
+            if act in mode_control.EDITS and self.mode_link:
+                if act not in ("toggle_anti_replay", "set_anti_replay") or self.key_enabled:
+                    out["tx_burst"].extend(self.link.burst(self))
+            self.link.service(self, (params or {}).get("now_ms"))
+            return out
+
+    def _perform_action(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         """执行设备动作，返回 {"result": {...}, "tx_burst": [...]}。"""
         act = str(action or "").strip().lower()
         p = dict(params or {})
@@ -2158,6 +2194,10 @@ class BaseSimNode:
     def _apply_rx_frame_state(self, frame: dict[str, Any]) -> dict[str, Any]:
         """按Godox协议语义把收到的帧应用到闪光灯/接收器状态，返回 {effect, reason, detail}。"""
         dec = frame["decoded"]
+        raw = bytes.fromhex(frame["payload_hex"])
+        if mode_link.fragment(raw):
+            self.link.receive(self, raw, exposure.tick(frame.get("now_ms")))
+            return {"effect": "none", "reason": "模式联动", "detail": {}}
         btag = str(frame.get("burst_tag") or "")
         if self.is_speedlite and self.radio_mode != "rx":
             lbl = WIRELESS_MODE_LABELS.get(self.wireless_mode, self.wireless_mode)
@@ -2391,6 +2431,7 @@ class BaseSimNode:
                 return
             if on:
                 self.perform_action("reboot_node")
+            self.link.decoder.cancel()
             self.reset_display()
             self.powered = on
 
@@ -2540,6 +2581,7 @@ class BaseSimNode:
     def snapshot(self) -> dict[str, Any]:
         from .panels import DISPLAY_LIMITS
         with self._lock:
+            self.link.service(self)
             s1, s0 = protocol.sync_to_bytes(self.sync_word)
             sync_kind, sync_label = protocol.classify_sync(self.sync_word, self.key, rf_id=self.rf_id)
             radio = self.radio_state()
@@ -2563,6 +2605,7 @@ class BaseSimNode:
                 "key_enabled": self.key_enabled,
                 "anti_replay": self.anti_replay,
                 "anti_replay_active": ar_active,
+                "mode_link": self.mode_link,
                 "tx_id": self.tx_id,
                 "atk_alarm": self.atk_alarm,
                 "atk_count": self.atk_count,

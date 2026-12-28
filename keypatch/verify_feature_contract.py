@@ -115,6 +115,8 @@ class CatalogTest(unittest.TestCase):
             self.assertTrue(set(caps["controls"]) <= codes)
             self.assertTrue(set(caps["unverified"]).isdisjoint(caps["controls"]))
             radio = caps["radio"]
+            self.assertEqual(radio["mode_link_tx"], did in catalog.TX)
+            self.assertEqual(radio["mode_link_rx"], did in catalog.RX | catalog.MANUAL)
             self.assertEqual(radio["touch_hardware"], did in catalog.TOUCH)
             self.assertEqual(radio["touch_switch"] is not None, "touch_ui" in common.normalize_options(dev))
             self.assertEqual(bool(radio["preference_adapter"]), bool(caps["ttl_menu"]))
@@ -126,7 +128,7 @@ class CatalogTest(unittest.TestCase):
             if did in catalog.G1_RELAY:
                 self.assertEqual(radio["ar"], "full")
                 self.assertFalse(caps["controls"]["A13"].get("limitation"))
-        self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "alias")
+        self.assertEqual(config.project(self.targets["ad100proii"])["capabilities"]["radio"]["ar"], "full")
         self.assertEqual(config.project(self.targets["it32r"])["capabilities"]["radio"]["ar"], "full")
         p = config.project(self.targets["p2400"])["capabilities"]
         self.assertEqual(p["manual_outputs"], ["ChA", "ChB"])

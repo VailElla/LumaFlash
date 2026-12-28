@@ -176,9 +176,7 @@ class AD100II(PowerDisplay):
             self.advance()
         mode = self.read(m.STATE_BYTE)
         if not self.stock and before != mode:
-            # This firmware displays an AR choice whose radio behavior is
-            # the ON alias. Keep the firmware state visible, respect the radio profile.
-            self.node.configure({"key_enabled": bool(mode), "anti_replay": False})
+            self.node.configure({"key_enabled": bool(mode), "anti_replay": mode == 2})
 
     def describe(self):
         return {**super().describe(), "menuKey": self.read(self.mod.STATE_BYTE)}

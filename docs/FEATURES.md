@@ -48,7 +48,7 @@ python keypatch/keypatch.py preview --device x3pros --profile .local/x3pros.json
 
 ## 无线偏好和升级
 
-新建或复位使用发射「原版协议」、接收「增强」。修改接收偏好不改变发射协议。KEY、频道、无线 ID、机位编号和协议独立保存。X3 Pro S 的 ID=99 兼容构建例外，模拟器记录普通 ID，回到独立 KEY 模式时恢复它。G1 的三款 X1R 支持 12 字节 AR 接收。EEPROM 保存模式，四个机位的计数窗口在断电后重置。AD100 Pro II 的 AR 档等同 ON。
+新建或复位使用发射「原版协议」、接收「增强」。修改接收偏好不改变发射协议。KEY、频道、无线 ID、机位编号和协议独立保存。X3 Pro S 的 ID=99 兼容构建例外，模拟器记录普通 ID，回到独立 KEY 模式时恢复它。G1 的三款 X1R 支持 12 字节 AR 接收。EEPROM 保存模式，四个机位的计数窗口在断电后重置。AD100 Pro II 的两路接收在 AR 档校验完整帧。旧固件中与 KEY 等效的 AR 在升级后显示 KEY，需手动重选 AR。禁用第 14 项菜单的构建只支持普通无线。
 
 iT32R 在生成时选择机位 0–3。灯体开启 KEY 后，进入 TTL 页点击 AR 或用拨轮和 SET 切换。AR 后的数字为机位，短横线表示关闭。关掉 KEY 会暂停 AR 并保留偏好。分离 X5 只同步 KEY，接收灯需关闭 AR。详见[面板与唤醒](../devices/it32/controls/README.md)。
 
