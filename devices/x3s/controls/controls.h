@@ -49,6 +49,10 @@ typedef struct {
 #define LOW 0x37u
 #define OD 0x4fu
 #define MARK 0xb4u
+#define LINK_PREF 0x55u
+#define ALT_LINK (*(volatile u8 *)0x080f5730u==0)
+#define LINK_CARD (*(Obj volatile *)0x2005ff20u)
+#define LINK_LABEL (*(Obj volatile *)0x2005ff24u)
 
 _Static_assert(sizeof(Board) <= 128, "X3 controls binding area");
 

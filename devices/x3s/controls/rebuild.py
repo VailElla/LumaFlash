@@ -65,6 +65,7 @@ def main():
         if not marker.is_file():
             raise FileNotFoundError(marker)
     modules = (
+        ("x3_link_code.py", "link.c", 0x080F5820, "x3p_", "x3p_link"),
         ("x3_detail_code.py", "detail.c", 0x080F5120, "x3d_", "x3d_cards"),
         ("x3_meter_code.py", "meter.c", 0x080F3A20, "x3m_", "x3m_done"),
         ("x3_power_code.py", "power.c", 0x080EE600, "x3p_", "x3p_enforce"),

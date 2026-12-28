@@ -849,7 +849,7 @@ def _patched_regions(key: int, flag_ram: int | None = None,
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """默认入口：触屏 KEY Mode 菜单 + 长按 PA9 同步开关 + 掉电记忆 + PA 满功率 + 白名单双发。"""
     from families import x3_controls, x3_program
-    controls = x3_controls.apply(UI_SPEC, *apply_keys(data, key, mode=DEFAULT_MODE, options=options))
+    controls = x3_controls.apply(UI_SPEC, key, *apply_keys(data, key, mode=DEFAULT_MODE, options=options))
     return x3_program.apply(UI_SPEC, *controls)
 
 
@@ -1113,7 +1113,7 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     """默认离线验证：对应 apply()（触屏 KEY Mode 菜单 + 长按 PA9 同步 + PA 满功率 + 白名单双发）。"""
     from families import x3_controls, x3_program
     try:
-        prior = x3_controls.previous(UI_SPEC, x3_program.transform(UI_SPEC, patched))
+        prior = x3_controls.previous(UI_SPEC, key, x3_program.transform(UI_SPEC, patched))
     except ValueError as exc:
         return [(False, str(exc))]
     return verify_keys(prior, key, mode=DEFAULT_MODE, options=options)
@@ -1998,6 +1998,8 @@ def _emit_toggle(a: _Asm, key: int | None = None,
     _emit_ordinary_sync(a, hi=True)
     _emit_ordinary_sync(a, hi=False)
     a.label("toggle_done")
+    from families.mode_x3 import EVENT
+    a.emit(EVENT)
     a.pop(0x70, pc=True)                # pop {r4, r5, r6, pc}
 
 

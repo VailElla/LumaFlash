@@ -55,8 +55,9 @@ static void request(u8 *view) {
 }
 static int hit(int x,int y) {
     if (y<523 || y>=617) return 0;
-    if (P->limit>90 && x>=12 && x<234) return 1;
-    if (P->boost && x>=246 && x<468) return 2;
+    if (has_link() && x>=168 && x<312) return 3;
+    if (P->limit>90 && x>=12 && x<(has_link()?156:234)) return 1;
+    if (P->boost && x>=(has_link()?324:246) && x<468) return 2;
     return 0;
 }
 void panel_click(u8 *view,const Event *e) {
@@ -95,13 +96,14 @@ void panel_step_screen(u8 *view,const Rect *clip) {
     FN(P->draw,void,u8 *,const Rect *)(view,clip);
     if (clip->y+clip->h<=518) return;
     start();
-    for (int k=1; k<=2; ++k) {
-        int x=k==1?12:246;
+    int width=has_link()?144:222;
+    for (int k=1; k<=(has_link()?3:2); ++k) {
+        int x=k==1?12:k==2?468-width:168;
         if (!hit(x,550)) continue;
-        unsigned on=k==1?low():boost();
-        rect(clip,(Rect){x,523,222,94},S->touch==k?0x4208:on?0x11e5:0x2124);
-        text(clip,x+111,549,210,on?WHITE:GREY,k==1?u"LOW":u"OD");
-        text(clip,x+111,590,210,on?GREEN:WHITE,on?u"ON":u"OFF");
+        unsigned on=k==1?low():k==2?boost():linked();
+        rect(clip,(Rect){x,523,width,94},S->touch==k?0x4208:on?0x11e5:0x2124);
+        text(clip,x+width/2,549,width-6,on?WHITE:GREY,k==1?u"LOW":k==2?u"OD":u"LINK");
+        text(clip,x+width/2,590,width-6,on?GREEN:WHITE,on?u"ON":u"OFF");
     }
 }
 void panel_main_screen(u8 *view,const Rect *clip) {

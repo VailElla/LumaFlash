@@ -38,12 +38,6 @@ static void pressed(void *event) {
     paint(i);
 }
 
-void x3g_focus(Obj group, Obj palette) {
-    BOARD->focus_add(group, palette);
-    for (unsigned i = 0; i < 2; ++i)
-        if (UI->cards[i]) BOARD->focus_add(group, UI->cards[i]);
-}
-
 void x3g_footer(Obj parent) {
     /* LVGL's native colour selector uses an 84px image. Keep the same
      * image object and handler, but fit it inside the 54px control. */
@@ -56,7 +50,7 @@ void x3g_footer(Obj parent) {
     for (unsigned i = 0; i < 2; ++i) {
         UI->cards[i] = UI->labels[i] = 0;
         if (i ? !BOARD->has_od : BOARD->maximum <= NATIVE_END) continue;
-        Obj card = BOARD->card(parent, 1, 127 + 123 * i, 382, 114, 54);
+        Obj card = BOARD->card(parent, 1, 127 + (ALT_LINK ? 80 : 123) * i, 382, ALT_LINK ? 74 : 114, 54);
         if (!card) continue;
         BOARD->opacity(card, 255, 0);
         BOARD->radius(card, 12, 0);

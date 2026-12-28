@@ -139,12 +139,12 @@ def apply(spec, data, key, options):
         log.append(
             {"addr": va, "offset": off, "before": before.hex(), "after": after.hex(), "desc": desc}
         )
-    return x3_program.apply(spec, *x3_controls.apply(spec, bytes(out), log))
+    return x3_program.apply(spec, *x3_controls.apply(spec, key, bytes(out), log))
 
 
 def verify(spec, patched, key, options):
     try:
-        patched = x3_controls.previous(spec, x3_program.transform(spec, patched))
+        patched = x3_controls.previous(spec, key, x3_program.transform(spec, patched))
     except ValueError as exc:
         return [(False, str(exc))]
     out = bytearray(patched)

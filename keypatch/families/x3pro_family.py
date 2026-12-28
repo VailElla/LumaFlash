@@ -2570,6 +2570,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.movs(2, 1)
     a.strb(2, 1)
     a.bl("btn_toggle_rf")
+    from .mode_x3 import PRO
+    a.bl(PRO)
     a.b_w("btn_scan")
     # 松开态：清计数与 latch
     a.label("btn_released")
@@ -2579,6 +2581,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, spec.btn_latch_ram)
     a.strb(2, 1)
     a.label("btn_scan")
+    a.bl(PRO+8)
     a.bl("tramp_btn")
     a.pop(0x10, pc=True)
 
@@ -3238,6 +3241,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.ldrb(6, 3, 0)              # r6 = old KEY_ON
         a.and_imm(4, 2, 1)           # r4 = new KEY_ON (0/1)
         a.strb(4, 3, 0)
+        a.bl(PRO)
         _emit_addr(3, FORCE_SAVE_RAM)
         a.movs(2, 1)
         a.strb(2, 3, 0)
@@ -3510,6 +3514,10 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.ldr_imm(3, 3, 0x20)
             a.blx(3)
             a.label("dclk_ar_ref")
+            _emit_addr(3, flag_ram)
+            a.ldrb(0, 3); a.cmp_imm(0, 1); a.bne("dclk_ar_pref")
+            a.bl(PRO)
+            a.label("dclk_ar_pref")
             a.mov(0, 4)
             a.bl(ex.dist_ref_fn)
         a.label("dclk_end")
@@ -3732,6 +3740,10 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
                 a.ldr_imm(3, 3, 0x20)
                 a.blx(3)
                 a.label("dt_ar_ref")
+                _emit_addr(3, flag_ram)
+                a.ldrb(0, 3); a.cmp_imm(0, 1); a.bne("dt_ar_pref")
+                a.bl(PRO)
+                a.label("dt_ar_pref")
                 a.mov(0, 4)
                 a.bl(ex.dist_ref_fn)
             a.label("dt_pop")
@@ -4251,6 +4263,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         "set_key": a.labels["set_key"],
         "set_ord": a.labels["set_ord"],
         "tramp_btn": a.labels["tramp_btn"],
+        "tramp4_key": a.labels["tramp4_key"],
+        "tramp4_ord": a.labels["tramp4_ord"],
         "eff_ar": eff_ar,
         "eff_ded_ui": eff_ded_ui,
         "eff_pdm_preset": eff_pdm_preset,
@@ -4330,7 +4344,9 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
             asm.nop()
         return asm.build()
 
+    from . import mode_x3
     regions = [
+        mode_x3.pro(spec, key, layout),
         (spec.tx4, spec.tx4_orig, _bw(spec.tx4, layout["inj_tx4"]),
          "TX4(0x%08X) 4B 帧发送入口 -> inj_tx4（抗重放=ON 12B SPECK 纯单发，否则 KEY^ID+ORD 双发）" % spec.tx4),
         (spec.tx2, spec.tx2_orig, _bw(spec.tx2, layout["inj_tx2"]),
@@ -7377,9 +7393,12 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
     results.append((patched[o_inj:o_inj + len(inj_code)] == inj_code,
                     "注入区 0x%08X 起 %d 字节（touch_ui=%s ar=%s tx_id=%d led_mgr=%s min=1/%s od=%s nttl=%s，共 %d/%d B，严格 < 0x081D0000）"
                     % (spec.inj_base, len(inj_code), touch_ui, eff_ar, tx_id, led_mgr, min_power, overdrive_level, eff_nttl, len(inj_code), spec.inj_size)))
-    from families import shoot_x3
+    from families import mode_x3, shoot_x3
     core_end = min(o_inj + spec.inj_size, shoot_x3.PRO - spec.base)
-    rest = patched[o_inj + len(inj_code):core_end]
+    switch = mode_x3.PRO - spec.base
+    rest = patched[o_inj + len(inj_code):min(core_end, switch)]
+    if switch < core_end:
+        rest += patched[switch+len(mode_x3.pro(spec, key, _layout)[2]):core_end]
     results.append((rest == b"\xff" * len(rest),
                     "注入区剩余 %d 字节保持擦除态 0xFF（不越界）" % len(rest)))
 

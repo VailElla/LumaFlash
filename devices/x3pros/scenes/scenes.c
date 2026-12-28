@@ -18,7 +18,7 @@ typedef struct {
 } Board;
 #define P ((const Board *)0x081e6000u)
 #define LOW (B(0x20000e12u)==0x96)
-#define OD (B(0x20000e13u)==0x4b)
+#define OD (B(0x20000e13u)==0x4b || B(0x20000e13u)==0x77)
 #define SNAPSHOT 0x20183100u
 #define SAVE B(0x2000067du)
 #define MASK B(P->mask)
