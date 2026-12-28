@@ -4022,6 +4022,7 @@ def _check_sync_patched(
             wregs.get(4) == hi
             and wregs.get(5) == lo
             and wregs.get(8) == want_w8
+            and wregs.get(0x13) == (0x42 if ar_mode else 0x22)
             and wregs.get(6) == want_w6
             and ("cmd", 0x33, None) in calls
         )

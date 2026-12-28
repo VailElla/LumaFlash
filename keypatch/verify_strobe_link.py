@@ -206,6 +206,38 @@ class Head(_Panel):
 
 
 class Strobes(unittest.TestCase):
+    def test_p2400_mode_cursor_after_receive(self):
+        # The separate display controller owns the atlas. Observe the real
+        # C.Fn draw commands and cursor position before that boundary.
+        model = load("p2400")
+        for initial in range(3):
+            for goal in range(3):
+                head = Head("p2400")
+                head.set(R + head.b.mode, initial)
+                head.apply()
+                head.send(goal)
+                head.idle()
+                self.assertEqual(R + head.b.mode, model._KEY_FLAG_ADDR)
+                state = bytes(head.uc.mem_read(model._KEY_FLAG_ADDR, 1))
+                self.assertEqual(state, bytes([goal]))
+                for language in range(2):
+                    for edit in range(2):
+                        with self.subTest(initial=initial, goal=goal, language=language, edit=edit):
+                            fills, blits = model._trace_tft_calls(
+                                build("p2400", True), F + 0xE62C,
+                                ram_init={
+                                    R + 0x110: bytes([1]), R + 0x1EA: bytes([20]),
+                                    R + 0x1E9: bytes([edit]), R + 0x183D: bytes([language]),
+                                    model._KEY_FLAG_ADDR: state,
+                                },
+                            )
+                            x, y, w, h = (134, 85, 10, 17) if edit else (139, 90, 8, 8)
+                            rows = [b[5] for b in blits if b[4] == x and b[6:8] == (w, h)]
+                            self.assertEqual(rows, [y + 34 * goal])
+                            ar = [f for f in fills if f[3:6] == (2, 2, 0xFFFF)
+                                  and 70 <= f[1] <= 96 and 159 <= f[2] <= 173]
+                            self.assertEqual(len(ar), 36)
+
     def test_irq(self):
         for name in SPI:
             for initial in range(3):

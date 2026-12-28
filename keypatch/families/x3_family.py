@@ -8726,6 +8726,7 @@ def verify_ar_suite(spec: X3Spec, patched: bytes, key: int,
         if not (pre_regs.get(4) == (priv >> 8) and pre_regs.get(5) == (priv & 0xFF)
                 and pre_regs.get(0x0D) == sf2 and pre_regs.get(0x0E) == sf1 and pre_regs.get(0x0F) == sf0
                 and pre_regs.get(0x08) == antireplay.CC2500_WHITE_DATA_BIT
+                and pre_regs.get(0x13) == 0x42 and post_regs.get(0x13) == 0x22
                 and pre_regs.get(0x06) == antireplay.SECURE_PKTLEN
                 and post_regs.get(0x08) == 0x00 and post_regs.get(0x06) == 4
                 and post_regs.get(0x0D) == f2 and post_regs.get(0x0E) == f1 and post_regs.get(0x0F) == f0

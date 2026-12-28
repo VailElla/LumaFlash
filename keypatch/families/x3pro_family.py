@@ -6141,6 +6141,7 @@ def _check_anti_replay_tx(spec: X3ProSpec, patched: bytes, key: int,
         cc_ok = (
             r["syncs"] == [common.private_sync(key, ident)]
             and pktctrl_seq == [0x40]
+            and [d[0] for reg, d in r["wregs"] if reg == 0x13] == [0x42]
             and pktlen_seq == [12]
             and f2_seq == [ar_f2]
             and f1_seq == [ar_f1]
@@ -6191,6 +6192,7 @@ def _check_anti_replay_tx(spec: X3ProSpec, patched: bytes, key: int,
     rst_ok = (
         r_rst["phy_cache_after"] == 0
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x08] == [0x00]
+        and [d[0] for reg, d in r_rst["wregs"] if reg == 0x13] == [0x22]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x06] == [4]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x0D] == [orig_f2]
         and [d[0] for reg, d in r_rst["wregs"] if reg == 0x0E] == [orig_f1]

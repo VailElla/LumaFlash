@@ -56,6 +56,7 @@ python keypatch/verify_mode_link.py -v
 python tests/check_mode_matrix.py --jobs 3
 python tests/check_mode_air.py --jobs 6
 python keypatch/verify_live_mode.py -v
+python keypatch/verify_strobe_link.py -v
 python keypatch/verify_x5_radio.py -v
 python keypatch/verify_mode_coexistence.py --previous /path/to/previous-firmware --exhaustive
 ```
@@ -63,8 +64,8 @@ python keypatch/verify_mode_coexistence.py --previous /path/to/previous-firmware
 | 检查 | 可以验证的范围 |
 | --- | --- |
 | 地址和初态 | 100 个主控 × 89 个接收目标 × 3 个接收初态 × 3 个目标档，共 80,100 例，含 53,400 次改档和 26,700 次同档。扩展模型交叉主控初态、CH1/32、ID0/1/99、不同资料和错址，共 3,844,800 例 |
-| 镜像互通 | 从主控原生操作取得真实发送字节，按各机型的 FIFO 或 SPI 读取边界送入独立接收 CPU。校验同步字、包长、白化和频道频率，能捕获前导码配置时另核对前导码。CH18、ID05 的全部 8,900 对重新执行三档矩阵 |
-| 操作和显示 | 逐主控回放原生面板事件，通过 Studio 虚拟总线检查 AD100 Pro II 的菜单状态。逐接收目标切三档、重启，再独立模拟拍摄。88 个目标核对原生显示程序使用的档位。P2400 需要外部屏控图集，当前不检验其屏幕 |
+| 镜像互通 | 从主控原生操作取得真实发送字节，按各机型的 FIFO 或 SPI 读取边界送入独立接收 CPU。校验同步字、包长、白化和频道频率，逐帧核对全部 100 个主控的前导码寄存器（AR 为 8 字节，OFF、KEY 为 4 字节）。CH18、ID05 的全部 8,900 对重新执行三档矩阵 |
+| 操作和显示 | 逐主控回放原生面板事件，通过 Studio 虚拟总线检查 AD100 Pro II 的菜单状态。逐接收目标切三档、重启，再独立模拟拍摄。88 个目标核对原生显示程序使用的档位。P2400 另核对联动后中英文菜单的选中行、编辑箭头和 AR 绘图指令。缺少外部屏控图集，未验证完整画面 |
 | 原版和上版共存 | 对 89 个接收目标的 95 个 A9 分发入口回放候选属性值和请求组合，比较写入、副作用与触发路径。此项只验证已覆盖的固件入口 |
 
 主控按 AR、KEY、普通无线依次使用可用通路。一次完整操作含 13 个 AR 帧及两组各 12 个四字节属性帧。AR 首片重复一次供重同步。内层请求独立校验频道、ID、明确目标和序列，各通路不传送密钥。接收端在组过滤前组装请求，在空闲时应用，不回发。片段超过 120 毫秒、忙碌待处理超过 750 毫秒即放弃。四个来源的去重记录保存在运行内存中，重启不恢复待发请求。
