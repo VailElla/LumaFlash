@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
-from flasher.file_lock import operation_lock
+from flasher.file_lock import device_operation, operation_lock
 from flasher.firmware_probe import FirmwareInfo, check_compatibility, inspect_firmware
 from flasher.proto_g1 import G1Flasher
 from flasher.proto_g2 import G2Flasher
@@ -70,6 +70,7 @@ def _compute_percent(stage: str, done: int, total: int) -> float:
     return 0.0
 
 
+@device_operation
 def flash_firmware(
     fw: FirmwareInfo,
     dev: DeviceInfo,

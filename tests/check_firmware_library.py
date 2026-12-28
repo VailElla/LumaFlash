@@ -109,6 +109,7 @@ def run(base, folder):
         assert len(list(cache.glob("*.fw"))) == changed
         print("Validated", len(current.catalog.images), "offline rehearsals,", changed,
               "changed images,", app.status()["size"], "bytes transferred plus signature")
+        del app, restarted  # Close reader leases before removing the temporary cache on Windows.
     print("Use LUMAFLASH_LIBRARY_TEST=" + str(folder.resolve()) + " for the Android replay")
 
 

@@ -77,6 +77,11 @@ class LibraryUpdates(unittest.TestCase):
         self.requests = []
         self.publish(self.seed, self.next)
 
+    def tearDown(self):
+        # Windows will not unlink a live reader lease. Release our client's snapshots
+        # before TemporaryDirectory tries to remove the fixture cache.
+        self.client = None
+
     def sign(self, body, domain=updates.DOMAIN):
         data = json.dumps(body).encode()
         signature = self.private.sign(domain + data, padding.PKCS1v15(), hashes.SHA256())
@@ -275,11 +280,20 @@ class LibraryUpdates(unittest.TestCase):
 
     def test_cross_process_device_barrier(self):
         self.stage()
-        script = ("from flasher.file_lock import operation_lock\n"
-                  "with operation_lock(shared=True):\n"
-                  "    print('busy', flush=True)\n"
-                  "    input()")
-        with subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        file = self.root / "demo.bin"
+        file.write_bytes(self.seed.select("ad100").raw_bytes)
+        script = ("from flasher import engine\n"
+                  "from flasher.firmware_probe import inspect_firmware\n"
+                  "from studio.guide import rehearsal\n"
+                  "import sys\n"
+                  "def pause(progress):\n"
+                  "    if progress.stage == 'write':\n"
+                  "        print('busy', flush=True)\n"
+                  "        input()\n"
+                  "fw = inspect_firmware(sys.argv[1])\n"
+                  "engine.flash_firmware(fw, rehearsal(fw), dry_run=True, progress_cb=pause)")
+        with subprocess.Popen([sys.executable, "-c", "import sys;sys.path.insert(0,'keypatch')\n" + script, str(file)],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               text=True) as process:
             try:
                 self.assertEqual(process.stdout.readline().strip(), "busy")
@@ -288,6 +302,7 @@ class LibraryUpdates(unittest.TestCase):
                 self.assertFalse((self.cache / "active.json").exists())
             finally:
                 process.communicate("\n", timeout=10)
+        self.assertEqual(process.returncode, 0)
         self.client.activate(self.manager)
         self.assertEqual(self.client.active.catalog.digest, self.next.catalog.digest)
 

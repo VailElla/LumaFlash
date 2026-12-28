@@ -2,12 +2,22 @@
 from __future__ import annotations
 
 import hashlib
+from functools import wraps
 import os
 from pathlib import Path
 import re
 
 DIGEST = re.compile("[0-9a-f]{64}")
 _DEVICE = hashlib.sha256(b"LumaFlash device operations v1").hexdigest()
+
+
+def device_operation(function):
+    """Protect direct CLI/guide calls as well as manager jobs admitted before dispatch."""
+    @wraps(function)
+    def guarded(*args, **kwargs):
+        with operation_lock(shared=True):
+            return function(*args, **kwargs)
+    return guarded
 
 
 def operation_lock(*, shared):
