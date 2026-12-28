@@ -489,10 +489,18 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
         # These historical bilingual titles described the transmit menu.
         value = re.sub(r"TTL\s*协议\s*/\s*TTL\s+Proto(?:col)?\b", TX_LABEL, value)
         value = re.sub(r"TTL\s*(?:协议|Proto(?:col)?\b)", PROTOCOL_LABEL, value)
-        for legacy, localized in ((r"TTL\s*(?:发送|发射|TX\b)", TX_LABEL),
-                                  (r"TTL\s*(?:接收|RX\b)", RX_LABEL)):
+        # These panels print fixed ASCII menu names. In instructions, keep
+        # the exact name players need to find on the device; Studio option
+        # headings below are always localized separately.
+        tx_pattern = r"TTL\s*(?:发送|发射)" if did in XPRO | XPRO_II | X2T | DOT else r"TTL\s*(?:发送|发射|TX\b)"
+        rx_pattern = r"TTL\s*接收" if did in DOT | {"ad100proii"} else r"TTL\s*(?:接收|RX\b)"
+        for legacy, localized in ((tx_pattern, TX_LABEL), (rx_pattern, RX_LABEL)):
             value = re.sub(legacy, localized, value)
             value = re.sub(rf"{localized}\s*/\s*{localized}", localized, value)
+        for code, title in (("TX", "发射"), ("RX", "接收")):
+            value = re.sub(rf"(无线|光控)\s+{code}(?![a-zA-Z0-9_])(?:\s*{title})?",
+                           rf"\1{title}", value)
+        value = re.sub(r"接收引闪\s+RX(?![a-zA-Z0-9_])", "接收引闪", value)
         return value.replace("和独立 TTL 收发选择", "、TTL 发射和 TTL 接收" if tx else "和 TTL 接收")
 
     for opt in opts:

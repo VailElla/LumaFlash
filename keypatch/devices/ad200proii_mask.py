@@ -2078,6 +2078,8 @@ def _receiver_menu(upper, main, title):
     a.adr(1, "rx_icon")
     a.bl(FN_LV_LABEL_TEXT)
     a.ldr_i(0, 6, 4)
+    # Preserve every following callback and table address.
+    a.nop()
     a.bl(title)
     a.pop([6], pc=True)
 
@@ -2153,7 +2155,12 @@ def _receiver_menu(upper, main, title):
     a.ldr_lit(1, RAM_NTTL_STATE)
     a.strb_i(0, 1, proii_rx.OFFSET)
     a.b(main["defaults_clr"])
-    for name, text in (("icon", "R"), ("auto_cn", ttl_labels.AUTO_CN), ("std_cn", ttl_labels.STANDARD_ONLY_CN),
+    a.align(4)
+    a.cstr("rx_icon", "R")
+    a.align(4)
+    # Keep the former ASCII title slot in place so later code/data stay put.
+    a.raw(bytes((len(ttl_labels.RX_EN) + 2) & ~1))
+    for name, text in (("auto_cn", ttl_labels.AUTO_CN), ("std_cn", ttl_labels.STANDARD_ONLY_CN),
                        ("auto_en", "Auto"), ("std_en", "Std")):
         a.align(4)
         a.cstr("rx_" + name, text)
