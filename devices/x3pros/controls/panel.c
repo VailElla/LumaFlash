@@ -23,6 +23,9 @@ typedef struct {
     u32 ticks, modal, drawer, saved_flags, preset;
 } Board;
 #define P ((const Board *)0x081e2000u)
+#ifdef X3PRO_LEGACY_TTL
+static const struct { u32 stamp, step_tick, main_tick, push; } *const TTL_UI = (const void *)0x081e2090u;
+#endif
 _Static_assert(sizeof(Board) == 128, "adapter mismatch");
 
 typedef struct {
@@ -146,6 +149,9 @@ void panel_boot(void) {
     if (OVER!=ON_OVER && !linked()) OVER=OFF_OVER;
     guard_all(0);
     *UPDATES = 0;
+#ifdef X3PRO_LEGACY_TTL
+    if (B(P->protocol)>1) B(P->protocol)=0;
+#endif
 }
 void panel_reset(void) {
     FN(P->factory, void, void)();
@@ -155,10 +161,42 @@ void panel_reset(void) {
     LOW = OFF_LOW;
     OVER = OFF_OVER;
     B(P->saved_flags-1) = 0;
+#ifdef X3PRO_LEGACY_TTL
+    S->reserved=1; /* synchronize standard protocol on the next display tick */
+#endif
     *UPDATES = 0;
     save_choices();
 }
+#ifdef X3PRO_LEGACY_TTL
+static void request(u8 *view);
+static int sync_protocol(void) {
+    if (S->magic != MAGIC || S->phase || !S->reserved || S->reserved > 2) return 0;
+    unsigned selected = S->reserved - 1;
+    S->reserved = 0;
+    B(P->protocol) = selected;
+    reset_measurements();
+    SAVE = 1;
+    FN(TTL_UI->push,void,void)();
+    return 1;
+}
+void panel_step_tick(u8 *view) {
+    if (sync_protocol()) request(view);
+    FN(TTL_UI->step_tick,void,u8 *)(view);
+}
+void panel_main_tick(u8 *view) {
+    sync_protocol();
+    FN(TTL_UI->main_tick,void,u8 *)(view);
+}
+#endif
 void panel_toggle(unsigned button) {
+#ifdef X3PRO_LEGACY_TTL
+    if (button==4) {
+        start();
+        unsigned wanted = S->reserved ? S->reserved - 1 : (B(P->protocol)==1);
+        S->reserved = 2 - wanted;
+        return;
+    }
+#endif
     if (button==3 && has_link()) {
         OVER=(OVER==ON_OVER || OVER==0x77 ? ON_OVER : OFF_OVER) ^ (linked()?0:0x3c);
         SAVE=1;

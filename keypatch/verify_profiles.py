@@ -140,6 +140,8 @@ class Profiles(unittest.TestCase):
                 cases = {"unlock_512": {"unlock_1024": (False, True)}}
             elif did == "x3pros":
                 cases = {key: {"mode": ("id99", "keybtn")} for key in catalog.MODE_DEPENDENT}
+                cases["id99_ttl"] = {"mode": ("id99", "keybtn"), "native_ttl": (False, True),
+                                      "touch_ui": (False, True)}
             else:
                 axes = ("touch_ui", "anti_replay", "tx_gr_scroll")
                 cases = {"ui_redesign": {k: (False, True) for k in axes if k in defaults}}

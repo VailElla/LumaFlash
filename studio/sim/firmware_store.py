@@ -178,7 +178,6 @@ KNOWN_PROFILES: dict[str, dict[str, Any]] = {
     "x3pros": {
         "nominal_tier": 2,
         "arch": "Cortex-M4",
-        "switch_label": "触屏 设置→KEY模式→OFF/ON/抗重放 (SETTINGS[2] 掉电记忆，支持长按 PA6 / mode=id99)",
         "screen_type": "oled_touch_summary",
         "panel_style": "amoled_touch",
         "key_flag_on": 1,

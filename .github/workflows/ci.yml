@@ -78,6 +78,7 @@ jobs:
       - name: X3 Pro list, group card and minimum power display
         run: |
           python keypatch/verify_x3pro_display.py -v
+          python keypatch/verify_x3pro_legacy_ttl.py -v
           python keypatch/verify_x3_controls.py -v
 
       - name: V100 RC9 manual power sliders

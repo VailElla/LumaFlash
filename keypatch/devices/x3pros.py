@@ -24,6 +24,8 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
+from feature_catalog import ID99_TTL  # noqa: E402
+import x3pro_native_ttl as native_ttl  # noqa: E402
 from families import x3pro_battery, x3pro_family, x3pros_group, x3pro_panel, x3pro_scene, x3pro_usb
 
 SPEC = x3pro_family.X3ProSpec(
@@ -269,6 +271,14 @@ DEVICE["options"] = [
             {"value": "keybtn", "label": "独立 KEY 开关（推荐，保留 ID 与引闪距离）"},
             {"value": "id99", "label": "旧版 ID=99 开关（兼容回退）"},
         ],
+    },
+    {
+        "id": "id99_ttl",
+        "type": "bool",
+        "default": False,
+        "label": "ID=99 线性 TTL",
+        "desc": "ID=99 兼容构建的可选增强。与「TTL 发射」和「触摸屏入口」同时开启，在 STEP 页切换；初始为原版协议。",
+        "filename_tag": {True: "stepttl"},
     },
     *_BASE_DEVICE["options"],
     x3pros_group.OPTION,
@@ -552,6 +562,10 @@ def _detect_mode(patched: bytes) -> str:
     return "id99"
 
 
+def _wants_legacy_ttl(opts):
+    return opts["mode"] == "id99" and all(opts.get(k) is True for k in ID99_TTL)
+
+
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     key = common.validate_key(key)
     opts = common.normalize_options(DEVICE, options)
@@ -561,8 +575,9 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     patched, log = _apply_base(data, key, opts)
     if battery:
         patched = x3pro_battery.install(SPEC, patched, log)
-    patched = x3pro_panel.install(SPEC, patched, log)
-    patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.ENTRIES["panel_main_screen"])
+    legacy_ttl = _wants_legacy_ttl(opts)
+    patched = x3pro_panel.install(SPEC, patched, log, legacy_ttl=legacy_ttl)
+    patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.main_screen(legacy_ttl))
     if controls:
         patched = x3pros_group.apply(patched, log)
     if usb:
@@ -572,7 +587,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
 
 def _apply_base(data: bytes, key: int, opts: dict) -> tuple[bytes, list[dict]]:
     if opts["mode"] == "keybtn":
-        fam_opts = {k: v for k, v in opts.items() if k != "mode"}
+        fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
         return x3pro_family.apply(SPEC, data, key, options=fam_opts)
     # id99 兼容模式
     if len(data) != SPEC.image_size:
@@ -598,6 +613,11 @@ def _apply_base(data: bytes, key: int, opts: dict) -> tuple[bytes, list[dict]]:
     patched = bytes(buf)
     if led_mgr and led_prog:
         patched = x3pro_family.overlay_led_prog(patched, SPEC.extras.ver_id, log, kp_regions, base=SPEC.base)
+    if _wants_legacy_ttl(opts):
+        patched = native_ttl.overlay_native_ttl(
+            patched, SPEC.device_id, log, kp_regions, base=SPEC.base,
+            check_led_prog=led_mgr, source_sha=SPEC.sha256,
+        )
     return patched, log
 
 
@@ -613,7 +633,10 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     checks.extend(group_checks)
     if not all(ok for ok, _ in checks):
         return checks
-    base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.ENTRIES["panel_main_screen"])
+    legacy_ttl = x3pro_panel.has_legacy_ttl(SPEC, base)
+    if opts is not None and legacy_ttl != _wants_legacy_ttl(opts):
+        return checks + [(False, "ID=99 TTL variant does not match selected options")]
+    base, scene_checks = x3pro_scene.restore(SPEC, base, x3pro_panel.main_screen(legacy_ttl))
     checks.extend(scene_checks)
     if not all(ok for ok, _ in scene_checks):
         return checks
@@ -625,6 +648,16 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
     base, level = x3pro_battery.restore(SPEC, base, battery)
     if not all(ok for ok, _ in level):
         return checks + level
+    if legacy_ttl:
+        n = native_ttl.get_spec(SPEC.device_id, source_sha=SPEC.sha256)
+        unpatched = native_ttl.unpatch_native_ttl(base, SPEC.device_id, base=SPEC.base, source_sha=SPEC.sha256)
+        regions, _ = native_ttl.native_ttl_patched_regions(n, orig_image=unpatched, base=SPEC.base)
+        results = [(base[a - SPEC.base:a - SPEC.base + len(after)] == after, desc)
+                   for a, _, after, desc in regions]
+        checks.extend(results)
+        if not all(ok for ok, _ in results):
+            return checks + level
+        base = unpatched
     return checks + level + _verify_base(base, key, opts)
 
 
@@ -639,7 +672,7 @@ def _verify_base(patched: bytes, key: int, opts: dict | None) -> list[tuple[bool
     else:
         mode = opts["mode"]
         if mode == "keybtn":
-            fam_opts = {k: v for k, v in opts.items() if k != "mode"}
+            fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
             return x3pro_family.verify(SPEC, patched, key, options=fam_opts)
         led_mgr = bool(opts.get("led_mgr", False))
         led_prog = led_mgr

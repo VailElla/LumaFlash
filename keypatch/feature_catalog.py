@@ -157,6 +157,7 @@ OPTIONS = {
     "overdrive_level": ("power_max", "本机上限", "Local ceiling", "n/1"),
     "overdrive_11": ("power_max", "超频", "Overdrive", "OD"),
     "native_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
+    "id99_ttl": ("metering", "ID=99 线性 TTL", "ID=99 linear TTL", "TTL"),
     "canon_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "sony_oem_fix": ("metering", "热靴兼容", "Hot shoe compatibility", "TTL"),
     "tx_gr_scroll": ("group", "主控 Gr 选组", "Group selection", "Gr"),
@@ -239,7 +240,8 @@ RESOURCE_USE = (
 # A second builder uses the radio ID as its switch. Other options and the
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
-MODE_DEPENDENT = ("native_ttl", "anti_replay", "touch_ui", "tx_id")
+ID99_TTL = ("id99_ttl", "native_ttl", "touch_ui")
+MODE_DEPENDENT = ("anti_replay", "tx_id")
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
@@ -415,7 +417,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "modes": modes, "entry": entry, "indicator": indicator,
         "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
         "persistence": usage.get("persistence") if not legacy else "沿用无线 ID",
-        "impact": usage.get("side_effect"),
+        "impact": "无线 ID 99 同时用作旧版模式开关。" if legacy else usage.get("side_effect"),
         "resources": [{"resource": name, "use": use, "detail": detail}
                       for targets, name, use, detail in RESOURCE_USE if did in targets],
     }
@@ -463,7 +465,7 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
             touch = "和触摸屏入口" if did in X3_PRO else ""
             tx = f"生成时开启「TTL 发射」{touch}后，可在设置中切换发射协议。"
             if did == "x3pros":
-                tx += "ID=99 兼容模式不编入线性发射。"
+                tx += "ID=99 兼容构建默认使用原版协议；额外开启「ID=99 线性 TTL」后，入口位于 STEP 页中间。"
         tx += "首次与复位为「原版协议」。" + MIXED
     if "rx" in controls:
         if did in IT30:
@@ -537,9 +539,9 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         features[code] = entry
         # x3pros._apply_base selects a different builder for the legacy ID mode.
         # Retain the requested checkboxes so switching back restores the profile.
-        # The manual input belongs to the common panel, installed after
-        # both base builders. Only the key-specific controls are gated.
-        if did in ID_SWITCH and code in ("A01", "A03", "A13", "B02", "C13"):
+        # The TTL selector can live on STEP in ID=99. Keep independent
+        # KEY, anti-replay and TX-slot controls limited to their own build.
+        if did in ID_SWITCH and code in ("A13", "B02", "C13"):
             entry["condition"] = {"key": "mode", "value": "keybtn", "hint": "需选择独立 KEY 模式"}
             if id_switch(did, opt):
                 entry["state"] = "unavailable"
@@ -547,10 +549,15 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         entry["state"] = "disabled" if missing else "enabled" if deps else "built_in"
         return not missing
 
-    tx = did in TX and add("A01", "线性发射", _codec_dependencies(did, "tx"))
+    tx_deps = _codec_dependencies(did, "tx")
+    if id_switch(did, opt):
+        tx_deps = ID99_TTL
+    tx = did in TX and add("A01", "线性发射", tx_deps)
     rx = did in RX and add("A02", "线性接收", _codec_dependencies(did, "rx"))
     for role, deps in ttl_controls(did).items():
         code, label = ("A03", TX_LABEL) if role == "tx" else ("A04", RX_LABEL)
+        if role == "tx" and id_switch(did, opt):
+            deps = ID99_TTL
         menus[role] = {"requires": list(deps), "enabled": add(code, label, deps)}
     if did in ALL:
         add("A12", "KEY ON/OFF", ("key_menu14",) if did == "ad100proii" else ())
