@@ -1,0 +1,23 @@
+{
+  "base": "X1T-F_V07.dfu",
+  "board": "",
+  "category": "引闪器",
+  "commit": "e3f63f3d39fa28856b7fc7b1f06b55e0fdcc8a40",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1T",
+  "filename": "X1T-F_V07_LumaFlash_x1tf_26.12.28.5.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "x1tf",
+  "input_sha256": "d86a43c563d9601d274018973dc958f720ea63f52bfcdb20fe794b49a8fde8b7",
+  "mount": "F",
+  "name": "X1T-F",
+  "pairing": "D798",
+  "path": "引闪器/X1T/X1T-F · F 卡口 · G2 · V07/X1T-F_V07_LumaFlash_x1tf_26.12.28.5.dfu",
+  "release": "26.12.28.5",
+  "sha256": "6cb7a50982ae08e3f47a6766cca4d289c12dac23feb53c9bd4aa8216995ae120",
+  "size": 49841,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.5/%E5%BC%95%E9%97%AA%E5%99%A8/X1T/X1T-F%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V07/X1T-F_V07_LumaFlash_x1tf_26.12.28.5.dfu",
+  "version": "V07"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "iT32_V1.18.bin",
+  "board": "普通版",
+  "category": "机顶闪",
+  "commit": "e3f63f3d39fa28856b7fc7b1f06b55e0fdcc8a40",
+  "container": true,
+  "edition": "普通版",
+  "family": "iT32",
+  "filename": "iT32_V1.18_LumaFlash_it32_26.12.28.5.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "it32",
+  "input_sha256": "34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2",
+  "mount": "C/N/S/F/O/L",
+  "name": "iT32",
+  "pairing": "D798",
+  "path": "机顶闪/iT32/iT32 · C／N／S／F／O／L 卡口 · 普通版 · G3 · V1.18/iT32_V1.18_LumaFlash_it32_26.12.28.5.bin",
+  "release": "26.12.28.5",
+  "sha256": "dc1028621154d6ac8ccf8a6822e470e6a71b840091e979c44ad2c9a347c49eff",
+  "size": 921640,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.28.5/%E6%9C%BA%E9%A1%B6%E9%97%AA/iT32/iT32%20%C2%B7%20C%EF%BC%8FN%EF%BC%8FS%EF%BC%8FF%EF%BC%8FO%EF%BC%8FL%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20%E6%99%AE%E9%80%9A%E7%89%88%20%C2%B7%20G3%20%C2%B7%20V1.18/iT32_V1.18_LumaFlash_it32_26.12.28.5.bin",
+  "version": "V1.18"
+}
