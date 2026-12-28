@@ -181,8 +181,9 @@ class G3Flasher(private val tx: HidTransport) {
         timeoutMs: Long = 10_000L,
         pollMs: Int = 400,
         cancelCheck: (() -> Boolean)? = null,
-        heartbeatCb: ((Long) -> Unit)? = null
-    ) {
+        heartbeatCb: ((Long) -> Unit)? = null,
+        alternateAck: Int? = null
+    ): Int {
         val t0 = nowMs()
         val deadline = t0 + timeoutMs
         var lastHb = t0
@@ -211,11 +212,11 @@ class G3Flasher(private val tx: HidTransport) {
                 checkLateProbe(deviceId, parsed.second)
                 continue
             }
-            if (parsed.first != expectedAck) {
+            if (parsed.first != expectedAck && parsed.first != alternateAck) {
                 throw G3ProtocolError("G3 $stepName 收到错误 ACK（应为 0x${expectedAck.toString(16)}，" +
                     "收到 0x${parsed.first.toString(16)}）")
             }
-            return
+            return parsed.first
         }
         val hint = lastUnparsed?.let { "（末次非标准回包前缀: ${it.toHexSpaced()}）" }.orEmpty()
         throw G3ProtocolError("G3 $stepName 等待设备 ACK 超时 (${timeoutMs / 1000}s)$hint")
@@ -313,6 +314,7 @@ class G3Flasher(private val tx: HidTransport) {
 
         // 逐 1024B 块发送
         val pkt65 = ByteArray(REPORT_SIZE)
+        var legacyBankEcho: Boolean? = null
         for (blkIdx in 0 until totalBlocks) {
             checkActive(cancelCheck)
             val startOff = blkIdx * BLOCK_SIZE
@@ -327,8 +329,18 @@ class G3Flasher(private val tx: HidTransport) {
                 send(pkt65, "第 ${blkIdx + 1}/$totalBlocks 块，第 ${sub + 1}/16 分片")
             }
 
-            waitAck("第 ${blkIdx + 1}/$totalBlocks 块", if (v2Mode) ACK_BLOCK_V2 else ACK_BLOCK_LEGACY,
-                devId, cancelCheck = cancelCheck)
+            // Legacy block 256 is the first where 05 and (header | 1) differ.
+            // Learn the convention once, never accept another bank's reply.
+            val paired = (hdr[3].toInt() and 0xff) or 1
+            val expected = when {
+                v2Mode -> ACK_BLOCK_V2
+                legacyBankEcho == true -> paired
+                else -> ACK_BLOCK_LEGACY
+            }
+            val learnBank = !v2Mode && blkIdx == 256
+            val ack = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", expected, devId,
+                cancelCheck = cancelCheck, alternateAck = if (learnBank) paired else null)
+            if (learnBank) legacyBankEcho = ack == paired
             progressCb?.invoke(
                 "write",
                 endOff,

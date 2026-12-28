@@ -24,6 +24,7 @@ import server
 import guide
 from flasher import engine, local_patch, online, proto_g3
 from flasher.tests.test_catalog_flash import _Clock, _TimedHid
+from flasher.godox_flash import main as flash_cli
 from flasher.usb_transport import DeviceInfo
 from studio.tests.test_api import jrequest
 
@@ -387,6 +388,61 @@ class GuideHttp(unittest.TestCase):
             self.assertEqual(tx.reconstructed_flash(self.fw.payload_size), self.fw.payload)
             self.post("flash", {**choice, "confirmed": True}, 400)
             opened.assert_called_once()
+
+    def test_x3_legacy_status_over_http_and_cli(self):
+        # Synthetic status frames, not a capture from a physical X3.
+        class Legacy(_TimedHid):
+            def _enqueue_resp(self, cmd, payload=b""):
+                status = b"Godox"
+                if cmd == 5:
+                    index = len(self.blocks) - 1
+                    if fault == "changed" and index == 1:
+                        status = b""
+                    if fault == "numbered" and index == 0:
+                        status = b""
+                    if fault == "bank" and index == 256:
+                        cmd = 0x25
+                if fault == "setup" and cmd == 3:
+                    status += b"!"
+                super()._enqueue_resp(cmd, status)
+
+        rows = [guide.target("x3" + mount) for mount in "csnfol"]
+        for row in rows:
+            self.assertEqual((row["generation"], row["container"]), ("G3", False))
+        image = sample() + bytes(range(256)) * 3982 + b"tail"
+        path = Path(self.tmp.name) / rows[0]["base"]
+        path.write_bytes(image)
+        fw = guide.inspect_firmware(path)
+        self.assertEqual(fw.format_id, "G3_RAW_BIN")
+        for fault in ("http", "cli", "setup", "changed", "numbered", "bank"):
+            clock = _Clock()
+            tx = Legacy(clock, v2_mode=False, device_id="")
+            with self.subTest(case=fault), patch.object(proto_g3, "time", clock), \
+                    patch.object(engine, "open_device_transport", return_value=tx):
+                if fault == "http":
+                    with patch.object(guide, "prepare", return_value=(fw, "X3-C", False)):
+                        token = self.post("prepare", {"id": "x3c"})["token"]
+                    choice = dict(id="x3c", token=token)
+                    with patch.object(self.manager, "list_devices", return_value=[self.dev]) as scan:
+                        check = self.post("connect", choice)
+                        self.assertTrue(check["manual"])
+                        self.finish(self.post("flash", dict(choice, confirmed=True,
+                            model=rows[0]["name"], confirmation=check["confirmation"])))
+                        self.assertEqual(scan.call_count, 2)
+                elif fault == "cli":
+                    with patch("flasher.godox_flash.scan_devices", return_value=[self.dev]), \
+                            patch("sys.stdout", io.StringIO()):
+                        self.assertEqual(flash_cli(["flash", str(path)]), 0)
+                else:
+                    progress = []
+                    with self.assertRaises(proto_g3.G3ProtocolError):
+                        engine.flash_firmware(fw, self.dev, transport=tx, progress_cb=progress.append)
+                    expected = {"setup": 0, "changed": 1, "numbered": 1, "bank": 256}[fault]
+                    self.assertEqual(progress[-1].done_bytes, expected * 1024)
+                    continue
+                self.assertGreaterEqual(tx.probe_count, 2)
+                self.assertTrue(tx.saw_presync_zero and tx.prepared and tx.started)
+                self.assertEqual(tx.reconstructed_flash(len(image)), image)
 
     def test_unavailable_driver_differs_from_missing_device(self):
         choice = self.selection()

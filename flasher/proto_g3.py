@@ -261,6 +261,8 @@ class G3Flasher:
                 paired = resp_cmd == (sent_cmd | 1)
                 ready = sent_cmd == resp_cmd == G3_CMD_PREPARE and payload[0] == 1
                 legacy = (sent_cmd & 0x0F) == G3_CMD_BLOCK_LEGACY and resp_cmd == 0x05
+                if (sent_cmd & 0x0F) == G3_CMD_BLOCK_LEGACY and _is_block_ack(resp_cmd) and not (paired or legacy):
+                    raise G3ProtocolError(f"G3 {step_name} ACK 与当前块头不符，已停止写入。")
                 # iT30ProS sends 05 with a fixed status instead of a block number.
                 # Only accept the status learned from both setup replies in this session.
                 if (sent_cmd == G3_CMD_BLOCK_V2 and resp_cmd == 0x05
@@ -402,10 +404,12 @@ class G3Flasher:
             timeout_sec=12.0, cancel_check=cancel_check,
         )
         status_ack = None
-        if (v2_mode and device_id.lower() == "it30pros" and prepare_cmd == 0x01
+        if ((not v2_mode or device_id.lower() == "it30pros") and prepare_cmd == 0x01
                 and start_status.startswith(b"Go") and start_status == prepare_status):
             status_ack = start_status
         block_command = None
+        legacy_fixed = False
+        legacy_bank_echo = None
 
         # 6. 逐 1024B 块发送（state 8 & 9）
         report("write", 0, total_bytes, f"开始发送 {total_blocks} 块数据")
@@ -451,7 +455,20 @@ class G3Flasher:
                 if block_command is not None and block_command != ack_cmd:
                     raise G3ProtocolError(f"{block_label} ACK 命令发生变化，已停止写入。{RECONNECT_HINT}")
                 block_command = ack_cmd
-            if not (v2_mode and ack_cmd == 0x05) and (numbered_ack or any(echo)):
+            else:
+                # Legacy can repeat the setup status instead of echoing an index.
+                # Only block zero can establish this mode. Compare all 57 bytes.
+                if blk_idx == 0:
+                    legacy_fixed = status_ack is not None and echo == status_ack
+                if legacy_fixed and echo != status_ack:
+                    raise G3ProtocolError(f"{block_label} ACK 固定状态发生变化，已停止写入。")
+                if blk_idx >= 256:
+                    # The first bank cannot distinguish 05 from (header | 1).
+                    bank_echo = ack_cmd != 0x05
+                    if legacy_bank_echo is not None and legacy_bank_echo != bank_echo:
+                        raise G3ProtocolError(f"{block_label} ACK 块号高位回显方式发生变化，已停止写入。")
+                    legacy_bank_echo = bank_echo
+            if not legacy_fixed and not (v2_mode and ack_cmd == 0x05) and (numbered_ack or any(echo)):
                 numbered_ack = True
                 width = 4 if v2_mode else 1
                 if echo[:width] != hdr_frame[4:4 + width]:
