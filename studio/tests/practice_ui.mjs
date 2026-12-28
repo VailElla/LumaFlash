@@ -1,4 +1,40 @@
 /* Coverage without a local firmware requirement. The real scene still handles every flash. */
+// Render actual server-projected builds in the same inspector used on the practice desk.
+// The two desk cards supply the TX/RX layout; no device or firmware image is needed.
+export async function ttlSelectorChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const inspectRole = (card, caps, mode, label) => {
+      inspector({...card, data:{...card.data, capabilities:caps, firmware_mode:mode}});
+      return [...$("capControls").querySelectorAll("label")].some(l =>
+        l.firstChild.textContent === label && l.querySelector("select"));
+    };
+    const tx = cards.get(current()), rx = cards.get(rig.lamps[0]);
+    const cases = [
+      ["x3pros",{native_ttl:true,touch_ui:false},false,false],
+      ["x3pros",{native_ttl:true,touch_ui:true},true,false],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:false},false,false],
+      ["it30pros",{native_ttl:false,tx_gr_scroll:true},false,true],
+      ["it30pros",{native_ttl:true,tx_gr_scroll:true},true,true],
+      ["x3c",{canon_ttl:false},false,false],
+      ["x3c",{canon_ttl:true},true,false],
+      ["x1rs",{},false,false],
+      ["p2400",{},false,false]
+    ];
+    try {
+      for (const [device,edits,txOn,rxOn] of cases) {
+        const {capabilities:caps} = await request("/api/options/preview",{device,edits});
+        for (const mode of ["patched","original"]) {
+          if (inspectRole(tx,caps,mode,"TTL 发射") !== (mode === "patched" && txOn) ||
+              inspectRole(rx,caps,mode,"TTL 接收") !== (mode === "patched" && rxOn))
+            return device + " " + JSON.stringify(edits) + " " + mode;
+        }
+      }
+      return "ok";
+    } finally { $("capControls").replaceChildren(); }
+  })()`);
+  check("TTL 收发选择器遵循面板入口与当前构建", result === "ok", result);
+}
+
 export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
   const viewport = async (width, height) => {
     await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
