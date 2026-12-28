@@ -464,7 +464,7 @@ class SpeedlightExtSpec:
     qt_titles_va: int
     qt_callers: tuple[int, ...]
     ph_tile_struct: int
-    ph_set_off: int
+    ph_set_off: int | None  # Optional settings mirror of the optical mode
     opt_mode_ram: int
     # Flash 持久化与恢复出厂设置
     flash_last_off: int
@@ -1915,7 +1915,7 @@ def _build_speedlight_ext(
     key: int,
     opts: dict,
 ) -> tuple[bytes, dict[str, int], list[tuple[int, bytes, bytes, str]]]:
-    """构造 11 台机顶灯（V100×5 / V480×5 / V1mid N）的完整扩展代码洞与原位补丁项。"""
+    """构造 V100、V480 和 V1mid 的完整扩展代码洞与原位补丁项。"""
     ext = spec.ext_sl
     assert ext is not None
     u1024 = bool(opts.get("unlock_1024", False))
@@ -1927,6 +1927,15 @@ def _build_speedlight_ext(
 
     cave_base = spec.cave_addr + EXT_CAVE_OFFSET
     a = T2Asm(cave_base)
+
+    def clear_optical_mode():
+        a.movs_i(1, 0)
+        if ext.ph_set_off is not None:
+            a.ldr_lit(0, spec.settings_base)
+            a.strb_i(1, 0, ext.ph_set_off)
+        a.ldr_lit(0, ext.opt_mode_ram)
+        a.strb_i(1, 0, 0)
+
     max_pwr = 0x64 if u1024 else 0x50
     lut_va = ext.m101_va if u1024 else ext.m81_va
 
@@ -2660,11 +2669,7 @@ def _build_speedlight_ext(
         # OPT_HIDE_FLAG==1 时常驻钳位光控模式为 OFF（防止快捷键误切回 S1/S2）
         a.ldrb_i(0, 4, 0x11)
         a.cbz(0, "ub_opt_ok")
-        a.movs_i(1, 0)
-        a.ldr_lit(0, spec.settings_base)
-        a.strb_i(1, 0, ext.ph_set_off)
-        a.ldr_lit(0, ext.opt_mode_ram)
-        a.strb_i(1, 0, 0)
+        clear_optical_mode()
         a.label("ub_opt_ok")
 
         if ui or touch:
@@ -3242,12 +3247,7 @@ def _build_speedlight_ext(
     a.ldr_lit(4, ext.ext_sram)
     a.ldrb_i(5, 4, 0x11)                # r5 = OPT_HIDE_FLAG
     a.cbz(5, "aoh_ui")
-    # 关闭光控开启时强制清空原版光控模式（settings[ph_set_off]=0 & opt_mode_ram=0）
-    a.movs_i(1, 0)
-    a.ldr_lit(0, spec.settings_base)
-    a.strb_i(1, 0, ext.ph_set_off)
-    a.ldr_lit(0, ext.opt_mode_ram)
-    a.strb_i(1, 0, 0)
+    clear_optical_mode()
     a.label("aoh_ui")
     if ext.ph_in_settings:
         a.ldr_lit(0, ext.menu_ui_struct)
@@ -7721,12 +7721,16 @@ def _verify_speedlight_ext(
         if not ext.ph_in_settings:
             u.mem_write(ext.ph_tile_struct + 0x4C, struct.pack("<I", 0x2003C900))
         u.mem_write(spec.prev_id_addr, bytes([37]))
-        from .shutter import SITES, COMPACT
+        from .shutter import SITES, COMPACT, LOCAL_METER
         release = (SITES if ext.is_v100 else COMPACT)[spec.device_id].state
         u.mem_write(release + 4, b"\x03")  # previously armed digital main
         u.mem_write(release + 14, b"\xa0")  # valid local TCM tag
         u.mem_write(ext.save_flag_addr, b"\x00")
-        u.mem_write(spec.settings_base + ext.ph_set_off, b"\x02")
+        if ext.ph_set_off is None:
+            tcm = LOCAL_METER[spec.device_id][3]
+            u.mem_write(tcm, b"\x01")
+        else:
+            u.mem_write(spec.settings_base + ext.ph_set_off, b"\x02")
         u.mem_write(ext.opt_mode_ram, b"\x02")
         ph_act = []
         clk_texts: dict[int, str] = {}
@@ -7767,7 +7771,9 @@ def _verify_speedlight_ext(
             "led": u.mem_read(ext.ext_sram + 1, 1)[0],
             "prev_id": u.mem_read(spec.prev_id_addr, 1)[0],
             "save": u.mem_read(ext.save_flag_addr, 1)[0],
-            "ph_set": u.mem_read(spec.settings_base + ext.ph_set_off, 1)[0],
+            "ph_set": (u.mem_read(spec.settings_base + ext.ph_set_off, 1)[0]
+                       if ext.ph_set_off is not None else None),
+            "tcm": u.mem_read(tcm, 1)[0] if ext.ph_set_off is None else None,
             "opt_ram": u.mem_read(ext.opt_mode_ram, 1)[0],
             "ph_act": ph_act,
             "texts": clk_texts,
@@ -7823,7 +7829,8 @@ def _verify_speedlight_ext(
     check(rk["key"] == 1 and rk["prev_id"] == 0xFF and rk["save"] == 1 and ar_clk_ok
           and rk["texts"].get(0x2003C140) == "开"
           and ro_on["texts"].get(want_opt_row + 0x40) == "开" and ro_off["texts"].get(want_opt_row + 0x40) == "关"
-          and ro_on["opt"] == 1 and ro_on["save"] == 1 and ro_on["ph_set"] == 0 and ro_on["opt_ram"] == 0 and "hide" in ro_on["ph_act"]
+          and ro_on["opt"] == 1 and ro_on["save"] == 1 and ro_on["opt_ram"] == 0 and "hide" in ro_on["ph_act"]
+          and (ro_on["ph_set"] == 0 if ext.ph_set_off is not None else ro_on["tcm"] == ro_off["tcm"] == 1)
           and ro_off["opt"] == 0 and "show" in ro_off["ph_act"]
           and rfact["pc"] == ext.menu_click_hook_va + 6,
           "设置菜单点击验证: 密钥翻转%s + 光控隐藏与恢复(S1/S2归零) + 其他行正常响应"
