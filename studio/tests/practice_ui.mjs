@@ -39,8 +39,19 @@ export async function lightingAndPresetChecks({evalJs, check}) {
   const result = await evalJs(`(async () => {
     const {session} = await request(endpoint,{op:"begin"});
     const root = $("capControls");
-    const hasInput = name => [...root.querySelectorAll("label")].some(l =>
-      l.firstChild.textContent === name && l.querySelector("input"));
+    const findInput = name => [...root.querySelectorAll("label")]
+      .find(l => l.firstChild.textContent === name)?.querySelector("input");
+    const hasInput = name => Boolean(findInput(name));
+    const colorRange = (min,max,step,invalid) => {
+      const input = findInput("色温 · K");
+      if (!input || input.min !== String(min) || input.max !== String(max) ||
+          input.step !== String(step) || !input.parentElement.textContent.includes(min + "–" + max + " K · 每档 " + step + " K"))
+        return false;
+      input.value = invalid;
+      if (input.checkValidity()) return false;
+      input.value = min + step;
+      return input.checkValidity();
+    };
     const button = name => [...root.querySelectorAll("button")].some(b => b.textContent === name);
     const attach = async (model,firmware,role) => {
       const item = {model,firmware,channel:1,radioId:0,powers:{A:"1/16"},...(role === "rx" ? {group:"A"} : {})};
@@ -54,9 +65,13 @@ export async function lightingAndPresetChecks({evalJs, check}) {
       await attach("v100s","original","rx");
       if (hasInput("色温 · K") || button("设色温")) return "V100-S RX";
       await attach("ad300","patched","rx");
-      if (!hasInput("色温 · K") || !button("设色温")) return "AD300";
+      if (!colorRange(3000,6000,500,5700) || !button("设色温")) return "AD300 色温";
+      await attach("ad200proii_mask","patched","rx");
+      if (!colorRange(2800,6000,100,8500) || !button("设色温")) return "AD200 Pro II 色温";
+      await attach("v100s","patched","tx");
+      if (!colorRange(2800,6000,100,8000) || !button("设色温")) return "V100-S Gr 色温";
       await attach("x2ts","patched","tx");
-      if (!hasInput("色温 · K") || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
+      if (!colorRange(2800,6500,100,1800) || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
       await attach("tt350s","patched","tx");
       if (!button("保存分组") || !button("调用分组")) return "TT350-S 预设";
       const enhanced = await attach("x3c","patched","tx");

@@ -720,17 +720,20 @@ class BaseSimNode:
                 self.led_dim = self.led_saved_dim
             self._sync_led_live_dim()
 
-    def _modeling_cct(self, kelvin):
+    def _modeling_cct_range(self):
         # Match the native AD300 and Pro II driver slots on local edits,
         # option restores and D8 receipt. Controllers retain the wider range.
         if self.device_id == "ad300":
-            return max(3000, min(6000, (kelvin + 250) // 500 * 500))
+            return 3000, 6000, 500
         if self.device_id in catalog.PRO_II:
-            return max(2800, min(6000, (kelvin + 50) // 100 * 100))
+            return 2800, 6000, 100
         if self._remote_lighting():
-            low, high = modeling.color_limits(self)
-            return max(low, min(high, (kelvin + 50) // 100 * 100))
-        return max(2800, min(6500, kelvin))
+            return (*modeling.color_limits(self), modeling.CCT_STEP)
+        return 2800, 6500, 1
+
+    def _modeling_cct(self, kelvin):
+        low, high, step = self._modeling_cct_range()
+        return max(low, min(high, (kelvin + step // 2) // step * step))
 
     def _modeling_level_slot(self):
         """Digital level from the native dimmer, never a light measurement."""

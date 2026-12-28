@@ -1161,21 +1161,41 @@ function inspector(card) {
     const ui = fieldGroup(lamp);
     const target = tx && groups.length ? field(ui, "灯组", groups, card.group || groups[0]) : null;
     const dim = inputField(ui, "亮度", "number", d.led_dim, {min:0,max:100});
-    const directColor = d.directModelingCct;
-    const cct = (directColor || can("preview_light") || can("preview_head")) &&
-      inputField(ui, "色温 · K","number", d.led_cct, {min:1800,max:10000,step:100});
+    const ranges = d.modelingCctRanges || {};
+    const signature = ({min,max,step}) => [min,max,step].join("/");
+    const separate = new Set(Object.values(ranges).map(signature)).size > 1;
+    const inputs = new Map();
+    const editor = (kind, title) => {
+      const spec = ranges[kind];
+      if (!spec) return null;
+      const id = signature(spec);
+      if (!inputs.has(id)) {
+        const {min,max,step} = spec;
+        const current = Math.max(min, Math.min(max, min + step * Math.round((d.led_cct - min) / step)));
+        const input = inputField(ui, (separate ? title + "色温" : "色温") + " · K", "number", current,
+          {min,max,step,required:true});
+        input.parentElement.append(element("small", min + "–" + max + " K · 每档 " + step + " K"));
+        inputs.set(id, input);
+      }
+      return inputs.get(id);
+    };
+    const setColor = (input, commit) => () => {
+      if (input.reportValidity()) return commit(input.valueAsNumber);
+    };
+    const direct = editor("direct", "直接设置");
     const group = () => target?.value || d.group;
     const send = (field, value) => action("led_control", {group:group(), [field]:value});
     shortcuts(lamp,[command("toggle_modeling",d.modeling_lamp ? "关闭造型灯" : "开启造型灯"),
       command("toggle_led_flash_mode",d.led_flash_mode ? "关闭造型灯闪光模式" : "开启造型灯闪光模式"),
       command("cycle_modeling_step","切换亮度档"),
       can("led_control") && ["设亮度", () => send("dim", Number(dim.value))],
-      directColor && ["设色温", () => send("cct", Number(cct.value))]]);
+      direct && ["设色温", setColor(direct, cct => send("cct",cct))]]);
     for (const [name, title] of [["head","造型灯"],["light","独立灯具"]]) {
       if (!can("preview_" + name)) continue;
       const preview = (field,value) => action("preview_" + name, {group:group(),field,value});
+      const cct = editor(name, title);
       shortcuts(lamp,[[title + "亮度", () => preview("dim",Number(dim.value))],
-        cct && [title + "色温", () => preview("cct",Number(cct.value))],
+        cct && [title + "色温", setColor(cct, value => preview("cct",value))],
         command("confirm_" + name,"确认"),command("cancel_" + name,"取消")]);
     }
     if (can("store_light_step")) {
