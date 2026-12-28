@@ -2240,10 +2240,10 @@ def _plan_proii_ext(
                 ))
     has_rx = not ext.mtask_is_bm and spec.device_id in proii_fonts.FACES
     if has_rx:
-        space, fonts = proii_fonts.arrange(spec.device_id, orig_data)
-        for address, data, note in fonts:
-            patches.append((_off(address), orig_at(address, len(data)), data, note))
-        cave_chunks.append(space)
+        for space, fonts in proii_fonts.studio(spec.device_id, orig_data):
+            for address, data, note in fonts:
+                patches.append((_off(address), orig_at(address, len(data)), data, note))
+            cave_chunks.append(space)
     assert len(cave_chunks) >= 4
 
     units: list[tuple[str, object]] = []
@@ -2281,10 +2281,23 @@ def _plan_proii_ext(
 
     if nttl is not None:
         if nttl["brand"]:
-            from . import hss_studio, proii_direct
+            from . import hss_studio, proii_direct, proii_round
+
+            def u_observe(a, symbols):
+                # These receivers have no iT menu tile or optical UI
+                # cache. Reserve the unused four bytes before +0x20.
+                proii_round.observe(a, spec, EXT_RAM_NTTL, EXT_RAM_BASE + 0x1C, symbols)
+
+            def u_claim(a, _s):
+                proii_round.release(a, spec, EXT_RAM_NTTL)
+
+            def u_fast(a, symbols):
+                proii_round.fast(a, spec, EXT_RAM_NTTL, symbols)
+
+            units.extend((("rx_observe", u_observe), ("rx_claim", u_claim), ("rx_fast", u_fast)))
 
             def u_prepare(a, _s):
-                proii_direct.emit_prepare(a, spec.device_id)
+                proii_direct.emit_prepare(a, spec.device_id, 100 if u1024 else 90)
 
             def u_metering(a, _s):
                 proii_direct.emit_policy(a, EXT_RAM_NTTL, nttl["brand"])
@@ -2319,11 +2332,16 @@ def _plan_proii_ext(
             # 入参: r0=group, r1=key, r2=val, r3=my_group_wire
             # 出参: r3=0 继续原版 tbb（0xE5 匹配本灯组时同步置 brand=1 并改写 r1=0xB9 直通原版 case 0xB9）; r3=1 干净退出
             a.label("nttl_rx_check")
-            a.cmp_i(0, nttl_rx.GRP_ALL)
-            a.bcc16("eq", "nttl_grp_ok")
-            a.cmp_r(0, 3)
-            a.bcc16("ne", "nttl_ret_exit")
-            a.label("nttl_grp_ok")
+            if nttl["brand"]:
+                # Observe address changes even for a foreign property.
+                a.b(_s.get("rx_observe", 0x08018000))
+                a.label("rx_property")
+            else:
+                a.cmp_i(0, nttl_rx.GRP_ALL)
+                a.bcc16("eq", "nttl_grp_ok")
+                a.cmp_r(0, 3)
+                a.bcc16("ne", "nttl_ret_exit")
+                a.label("nttl_grp_ok")
             a.cmp_i(1, 0xBC)
             a.bcc("eq", _s.get("rf_a9_hook", 0x08018000))
             if nttl["brand"] and not ext.mtask_is_bm:
@@ -2345,6 +2363,7 @@ def _plan_proii_ext(
                 a.cmp_i(0, nttl_rx.GRP_ALL)
                 a.bcc16("eq", "nttl_e5_mask")
                 a.strb_i(2, 4, nttl_rx.NTTL_OFF_EFF)
+                proii_round.sample(a)
                 a.pop([4])
                 a.b(_s.get("direct", 0x08018000))
                 a.label("nttl_e5_mask")
@@ -3884,7 +3903,9 @@ def _plan_proii_ext(
                                 "Keep the RF command length independent of linear TTL"))
             for site, old in proii_direct.PREPARE[spec.device_id][4]:
                 patches.append((_off(site), bytes.fromhex(old), t32_bl(site, syms["ttl_prepare"]),
-                                "Refresh TTL width when arming the main flash"))
+                                "Refresh TTL or manual width when arming the main flash"))
+            for site, old, new in proii_round.patches(spec, orig_at, syms, t32_bl, t32_bw):
+                patches.append((_off(site), old, new, "Consume one addressed main per preparation"))
         for p_lbl, hva, orig8 in (
             ("RF1", nttl["p1_hook"], nttl["p1_orig8"]),
             ("RF2", nttl["p2_hook"], nttl["p2_orig8"]),
@@ -10263,9 +10284,9 @@ def verify_spec(
         payload = patched
         patches, syms = _plan_proii(spec, key, orig_data=orig_file, opts=norm_opts)
         if spec.device_id in proii_fonts.FACES:
-            face = proii_fonts.FACES[spec.device_id]
-            check(proii_fonts.read(payload, face) == proii_fonts.read(orig_file, face),
-                  "209 个菜单字形保留尺寸、字距与每个像素")
+            for face in proii_fonts.studio_faces(spec.device_id):
+                check(proii_fonts.read(payload, face) == proii_fonts.read(orig_file, face),
+                      f"{face.count} 个菜单字形保留尺寸、字距与每个像素")
     else:
         cinfo = container.verify(patched)
         check(

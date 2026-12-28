@@ -35,7 +35,9 @@ def rounds(image, profile, head, sub, codes=LEVELS):
             length = lamp.length
             cmd = h._byte(unit.u, COMMAND)
             count = len(lamp.branches)
-            first = release(unit)
+            # An immediate D5 can arrive before the next background
+            # selector pass. B4 itself must have refreshed the width.
+            first = release(unit) if high else lamp.feed(b"\xd5\x19")
             # A second copy must not be able to consume an already used round,
             # even if the lamp reports ready again.
             h._put(unit.u, READY, 1)
@@ -58,6 +60,40 @@ def rounds(image, profile, head, sub, codes=LEVELS):
 
 
 class ManualRelease(unittest.TestCase):
+    def test_invalid_manual_cannot_reuse_the_ttl_width(self):
+        for extended, invalid in product((False, True), ("off", "limit", "adc")):
+            with self.subTest(extended=extended, invalid=invalid):
+                image = _image("ad200proii_mask", unlock_1024=extended)
+                unit = receiver(image, 0)
+                unit.feed("a90ab100", "a90ae5a0", "a950b402")
+                self.assertGreater(unit.read(0x2000004E, 2), 0)
+                unit.feed("a950b300", "a90ab101", "a90abcff" if invalid == "off" else "a90abc20")
+                if invalid == "limit":
+                    h._put(unit.u, ad.RAM_M_POWER, 101 if extended else 91)
+                if invalid == "adc":
+                    unit.u.mem_write(0x20000046, bytes(2))
+                unit.feed("a950b402")
+                self.assertEqual(unit.read(0x2000004E, 2), 0)
+                self.assertEqual(unit.read(COMMAND, 1), 0)
+                unit.feed("d519", "d519")
+                self.assertFalse(unit.r.gates)
+                self.assertFalse(unit.r.enabled)
+
+    def test_immediate_manual_after_ttl(self):
+        image = _image("ad200proii_mask", unlock_8192=True)
+        for profile, sample, level in product(range(1, 8), ("a90ab968", "a90ae5a0"), (0, 30, 80, 110)):
+            with self.subTest(profile=profile, sample=sample, level=level):
+                unit = receiver(image, 0, profile)
+                unit.feed("a90ab100", sample, "a950b402", "d519")
+                self.assertEqual(len(unit.r.widths), 1)
+                h._put(unit.u, READY, 1)
+                unit.feed("a950c003", "a90ab101", f"a90abc{level:02x}", "a950b300", "a950b402")
+                expected = ad._query_pulse(image, level, 0, head=1, sub=6)[0]
+                self.assertEqual(unit.read(0x2000004E, 2), expected)
+                unit.feed("d519", "d519")
+                self.assertEqual(unit.r.branches, ["REG", "REG"])
+                self.assertEqual(unit.r.widths[1:], [expected])
+
     def test_same_lamp_normal_high_normal(self):
         for limit in (90, 100, 130):
             image = _image("ad200proii_mask", unlock_1024=limit >= 100, unlock_8192=limit == 130)

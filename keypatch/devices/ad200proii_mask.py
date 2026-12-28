@@ -71,6 +71,7 @@ EXTRA_CAVE_ADDR = CAVE_ADDR + SYNC_CAVE_SIZE  # 0x08067F3C
 EXTRA_CAVE_END = 0x080682C8              # 908 B 纯 0xFF
 M91_CAVE_ADDR = 0x080402DE               # 释放后的 M91 洞（728 B）
 M91_CAVE_END = 0x080405B6
+B9_GATE = M91_CAVE_END - 14
 TTL101_TABLE_ADDR = 0x08040B66           # 101 项 x 2B x 4 bank (stride 0xCA)
 TTL101_M91_ADDR = TTL101_TABLE_ADDR + 20 # M91 等效偏移（Multi 0..0x5A）
 T01_91_ADDR = 0x08041562                 # 91 项 t0.1 分母表
@@ -143,9 +144,14 @@ RAM_STAMP = RAM_EXT_BASE + 0x54
 # Values at or above CANCELLED cannot arm: BC is cancelled, BD/BE
 # still lack fresh timing fields.
 OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
-# The N prefix snapshot has the same layout as the main one, 8 bytes
-# later: +20 tick, +24 group/CH/ID. The last byte is the prefix tag.
+# The N prefix uses its own tick at +20 and the same group/CH/ID.
+# Every property checks that identity before either can advance.
+IDENTITY_SET = 24
+MODE_CONFLICT = 25
 PREFIX_TAG = 27
+# An A9 seen through a one-byte FIFO might have been the new C0.
+# Use the spare byte after the three identity bytes until C0 arrives.
+PROFILE_LOST = 19
 GROUP_SITES = (RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)
 REGULAR_GATE = 0x08068480
 FAST_TAIL = REGULAR_GATE - 28
@@ -334,6 +340,8 @@ ORIG_SITES = {
     0x0800D75E: bytes.fromhex("0e490978c1777047"),
     0x08026B26: bytes.fromhex("c07f11490870"),
     0x08018250: bytes.fromhex("0f48a2790078824200d111b9a07100f0e1ff"),
+    0x0801A206: bytes.fromhex("401e10f0ff0008703bd1"),
+    0x08016F04: bytes.fromhex("03f090f8"),
     0x0803BBB2: bytes.fromhex("a06ac5f8f000"),
     0x0803BC04: bytes.fromhex("387805eb80004068"),
     0x0803BC14: bytes.fromhex("3878002105eb80004068"),
@@ -1391,7 +1399,7 @@ def _direct_drive(manual: dict[str, int], micro: int | None) -> tuple[bytes, dic
 
 
 def _fast_release(a):
-    """CC2500 shortcut only, after the radio selected its one-byte mode.
+    """CC2500 read and the shared tail of the two one-byte receivers.
 
     PB12 is active low. The native generic read has a millisecond-scale
     wait if SO stays high. Poll PE10 at most eight times without delay.
@@ -1399,6 +1407,7 @@ def _fast_release(a):
     R4 is zero on entry and must be zero again when the IRQ resumes.
     """
     a.label("fast")
+    a.push([7], lr=True)
     a.ldr_lit(0, 0x40020418)
     a.movs(1, 1)
     a.lsls_i(1, 1, 28)
@@ -1420,20 +1429,69 @@ def _fast_release(a):
     a.mov_r(4, 0)
     a.label("deselect")
     a.bl(0x08025004)
-    a.mov_r(0, 4)
-    a.movs(4, 0)
+    a.cmp_i(4, 0xA9)
     a.b(FAST_TAIL)
+    a.label("expire")
+    # A radio timeout or address change supplies zero in r0 and the
+    # command pointer in r1. Retire the main and any pending N prefix.
+    a.strb_i(0, 1)
+    a.ldr_lit(2, RAM_NTTL_STATE)
+    a.adds_i(2, RAM_STAMP - RAM_NTTL_STATE)
+    a.strb_i(0, 2, PREFIX_TAG)
+    a.movs(3, CANCELLED)
+    a.strb_i(3, 2, 8)
+    a.bx_lr()
     a = _ThumbAsm(FAST_TAIL, REGULAR_GATE)
-    a.ldr_lit(2, RAM_STAMP)
-    a.movs(1, CANCELLED)
-    a.strb_i(1, 2, 8)
-    a.cmp_i(0, 0xD5)
-    a.raw(bytes.fromhex("18bf"))  # IT NE
-    a.strb_i(4, 7)
-    a.raw(bytes.fromhex("08bf"))  # IT EQ
+    # The one-byte path bypasses the D5 19 decoder. Claim the very
+    # same armed group, channel and ID here, including on a bad byte.
+    # Both ISRs save r5 and reload it after cleanup. R7 is the command
+    # pointer here. Restore each radio's own R7 and return directly to
+    # its original PRIMASK, countdown and FIFO length restoration.
+    a.mov_r(5, 4)  # high-register MOV preserves the comparison flags
+    a.raw(bytes.fromhex("18bf"))  # IT NE, preserve only a truncated A9 in r4
+    a.movs(4, 0)
+    a.bl(_regular_gate()[1]["claim"])
+    a.bcc16("ne", "reject")
+    a.cmp_i(5, 0xD5)
+    a.bcc16("ne", "reject")
     a.bl(0x0801A028)
-    a.b(0x080174BC)
+    a.b16("done")
+    a.label("reject")
+    a.movs(4, 0)
+    a.strb_i(4, 7)
+    a.label("done")
+    a.pop([7], pc=True)
     return a.build()[0]
+
+
+def _fast_expiry(poll, expire):
+    """Close a lost fast D5 when the native countdown restores PKTLEN.
+
+    The RF timeout at 1A1F8 decrements a nonzero byte in r0. SUBS already
+    supplies the zero flag, so the redundant ANDS #255 can hold a BL on
+    the final tick. Leave both original radio recovery sequences intact.
+    """
+    # Reuse the existing padding after the sync poll. A normal poll jumps
+    # over the entire timeout entry, including on the non-AR build.
+    a = _ThumbAsm(0x08018250, 0x08018262)
+    a.bl(poll)
+    a.b16(0x08018262)
+    a.label("check")
+    a.subs_i(1, 0x6C - 0x42)  # r1 points at the native countdown
+    a.ldrb_i(2, 1)
+    a.cmp_i(2, 0x1A)
+    a.bcc("eq", expire)  # never retire a newer ordinary/rear-curtain main
+    a.bx_lr()
+    body, entries = a.build()
+    a = _ThumbAsm(0x0801A206, 0x0801A210)
+    a.subs_i(0, 1)
+    a.strb_i(0, 1)
+    a.bcc16("ne", 0x0801A288)
+    a.bl(entries["check"])
+    return [
+        (0x08018250, body, "Radio settings poll and fast expiration check"),
+        (0x0801A206, a.build()[0], "Retire the one-byte main on native radio timeout"),
+    ]
 
 
 def _direct_ev_patches(max_power: int = 100, micro: int | None = None
@@ -1445,7 +1503,7 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
     sites = proii_direct.SITES["ad200proii_mask"]
     proii_direct.emit(a, RAM_NTTL_STATE, RAM_TTL_PWR, sites, drive=drive)
 
-    proii_direct.emit_prepare(a, "ad200proii_mask")
+    proii_direct.emit_prepare(a, "ad200proii_mask", max_power)
     tail = _fast_release(a)
     code, labels = a.build()
     (normal, _), (hss, _) = sites
@@ -1453,14 +1511,14 @@ def _direct_ev_patches(max_power: int = 100, micro: int | None = None
         (HSS_CLONE, _t_b_w(HSS_CLONE, HSS_KEEP) + curve, "共享相同的高速同步入口，统一 E5 与 M 输出"),
         (DIRECT_AUX, code, "Direct EV 主闪与标准 TTL 分开选表"),
         (FAST_TAIL, tail, "Disarm invalid fast requests"),
-        (0x080174B8, _t_b_w(0x080174B8, labels["fast"]), "Check the fast FIFO byte before HSS"),
+        (0x080174B8, _t_b_w(0x080174B8, labels["fast"], link=True), "Check the RF2 fast FIFO byte before HSS"),
         (normal, _t_b_w(normal, labels["normal"]), "普通 TTL 独立解码分组 E5"),
         (hss, _t_b_w(hss, labels["hss"]), "高速 TTL 独立解码分组 E5"),
         *((site, _t_b_w(site, drive["arm"], link=True), "按发射端同步方式准备主闪")
           for site, _ in proii_direct.ARM["ad200proii_mask"]),
         *((site, _t_b_w(site, drive[f"radio_{reg}"], link=True), "按发射端同步方式选择触发长度")
           for site, _, reg in proii_direct.RADIO["ad200proii_mask"]),
-        *((site, _t_b_w(site, labels["ttl_prepare"], link=True), "普通 TTL 准备时更新主闪脉宽")
+        *((site, _t_b_w(site, labels["ttl_prepare"], link=True), "普通 TTL 与手动准备时更新主闪脉宽")
           for site, _ in proii_direct.PREPARE["ad200proii_mask"][4]),
     ], labels
 
@@ -1549,6 +1607,7 @@ def _rx_preamble(a):
     """
     a.push([4, 5, 6])
     a.ldr_lit(4, RAM_NTTL_STATE)
+    a.ldrb_i(6, 4, proii_direct.WINDOW)
     a.adds_i(4, RAM_STAMP - RAM_NTTL_STATE)
     a.ldrb_i(3, 4, PREFIX_TAG)
     a.movs(5, 0)
@@ -1557,15 +1616,21 @@ def _rx_preamble(a):
     a.bcc16("ne", "prefix_mode")
     a.cmp_i(0, 80)
     a.bcc16("ne", "ordinary")
+    a.strb_i(5, 4, PROFILE_LOST)
     a.cmp_i(2, 1)
     a.bcc16("ne", "try_n")
     # X1T C repeats its profile between B6 and BE after B3.
     a.cmp_i(3, 0xB6)
-    a.bcc16("eq", "ordinary")
+    a.raw(bytes.fromhex("18bf"))  # IT NE
     a.strb_i(2, 4, PREFIX_TAG)  # C0=1
+    # Only a directed E5 in this open window (wire group + 1) may
+    # take the X3 C0=1 tail. B9 and an already armed D5 cannot.
+    a.subs_i(6, 1)
+    a.cmp_i(6, 16)
+    a.bcc16("lo", "ordinary")
     a.label("try_n")
     a.cmp_i(2, 2)
-    a.bcc16("ne", "ordinary")
+    a.bcc16("ne", "retire_sample")
     a.strb_i(1, 4, PREFIX_TAG)
     a.mov_r(6, 4)
     a.adds_i(6, 8)
@@ -1590,8 +1655,8 @@ def _rx_preamble(a):
     a.ldrb_i(3, 4, 10)
     a.strb_i(1, 4, 10)
     a.cmp_i(3, 0)
-    a.bcc16("eq", "resume")
-    a.b16("cancel")
+    a.bcc16("ne", "cancel")
+    a.b16("resume")
     a.label("bank")
     # G1 C can broadcast a common BD *after* BE/BF. Other C bodies
     # send a directed BD first. Start with the native OFF sentinel
@@ -1607,10 +1672,10 @@ def _rx_preamble(a):
     a.ldr_lit(6, RAM_MODE_FLAGS)
     a.movs(5, 0xFF)
     a.strb_i(5, 6, RAM_MULTI_POWER - RAM_MODE_FLAGS)
-    a.cmp_i(3, 0xC0)
-    a.bcc16("ne", "ordinary")
-    a.cbz(2, "addressed")
-    a.b16("ordinary")
+    # B1=0 immediately following C0=2 starts the N prefix.
+    a.subs_i(3, 0xC0)
+    a.orrs_r(3, 2)
+    a.bcc16("eq", "addressed")
     a.label("level")
     a.cmp_i(1, 0xB6)
     a.bcc16("eq", "remember")
@@ -1619,9 +1684,9 @@ def _rx_preamble(a):
     a.cmp_i(3, 0xB1)
     a.bcc16("ne", "ordinary")
     a.label("addressed")
-    a.ldrb_i(3, 4, 24)
-    a.cmp_r(0, 3)
-    a.bcc16("ne", "ordinary")
+    # The native filter and the observer already matched the address.
+    a.cmp_i(0, 80)
+    a.bcc16("eq", "ordinary")
     a.label("remember")
     a.strb_i(1, 4, PREFIX_TAG)
     a.label("ordinary")
@@ -1629,6 +1694,14 @@ def _rx_preamble(a):
     a.bcc16("ne", "end")
     a.cmp_i(2, 1)
     a.bcc16("hi", "cancel")
+    a.label("begin")
+    # Every new B3 or legacy C bank supersedes the old command and
+    # duplicate clock. Only 'bank' enters with BD in r3.
+    a.str_i(5, 4)
+    a.ldr_lit(6, 0x20000042)
+    a.strb_i(5, 6)
+    a.cmp_i(3, 0xBD)
+    a.bcc16("eq", "store")
     a.cmp_i(3, 0xB9)
     a.bcc16("ne", "regular")
     a.cmp_i(0, 80)
@@ -1639,23 +1712,15 @@ def _rx_preamble(a):
     a.subs_r(3, 3, 6)
     a.cmp_i(3, 250)
     a.bcc16("hi", "regular")
-    a.str_i(5, 4)
-    a.ldr_lit(3, 0x20000042)
-    a.strb_i(5, 3)
     a.str_i(6, 4, 12)
-    # The fourth byte of the address word was cleared on entry.
-    a.ldr_i(3, 4, 24)
-    a.str_i(3, 4, 16)
     a.str_i(1, 4, 8)  # B3 also clears the previous Multi repeat
     a.strb_i(1, 4, 9)
     a.ldr_lit(5, RAM_NTTL_STATE)
-    a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
-    a.cbz(3, "standard")
+    a.movs(3, 0xB3)
+    a.ldrb_i(6, 5, proii_direct.DIRECT_ACTIVE)
+    a.cbz(6, "mark")
     a.ldrb_i(3, 4, 16)
     a.adds_i(3, 1)
-    a.b16("mark")
-    a.label("standard")
-    a.movs(3, 0xB3)
     a.label("mark")
     a.strb_i(3, 5, proii_direct.WINDOW)
     a.pop([4, 5, 6])
@@ -1676,11 +1741,8 @@ def _rx_round(policy):
     _rx_preamble(a)
     a.label("regular")
     a.movs(3, OPEN)
-    a.label("begin")
+    a.label("store")
     a.str_i(3, 4, 8)  # B3 or pending timing, clearing sample and repeat
-    a.ldr_lit(3, 0x20000042)
-    a.strb_i(5, 3)   # r5 is still zero on both entry paths
-    a.str_i(5, 4)    # valid B3 also overrides the retransmission clock
     a.mov_r(6, 4)
     a.label("snapshot")
     a.ldr_lit(5, 0x2000066C)
@@ -1689,14 +1751,17 @@ def _rx_round(policy):
     a.ldr_lit(5, RAM_MODE_FLAGS)
     for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
-        a.strb_i(3, 6, 16 + i)
-    a.b16("resume")
+        a.strb_i(3, 4, 16 + i)
+    a.strb_i(1, 4, IDENTITY_SET)  # nonzero B3, B1 or C0, even for group 0
+    # The N prefix starts tracking this address while retiring the old main.
+    # A fresh B3 or Multi bank has already zeroed its sample latch.
+    a.b16("retire_sample")
 
     a.label("end")
     a.cmp_i(1, 0xB4)
     a.bcc16("ne", "property")
-    a.cmp_i(2, 8)     # N pre-bank, not a main or a cancellation
-    a.bcc16("eq", "resume")
+    # B4 08 begins the next pre-bank. It must retire an unfinished
+    # previous shot, even if the subsequent B3 is lost.
     a.cmp_i(2, 2)
     a.bcc16("eq", "arm")
     a.label("cancel")
@@ -1707,7 +1772,8 @@ def _rx_round(policy):
     a.ldr_lit(5, 0x20000042)
     a.movs(3, 0)
     a.strb_i(3, 5)
-    a.cbz(6, "resume")
+    a.cmp_i(6, 0)
+    a.bcc16("eq", "resume")
     a.pop([4, 5, 6])
     a.movs(3, 1)
     a.bx_lr()
@@ -1715,8 +1781,9 @@ def _rx_round(policy):
     a.label("property")
     a.cmp_i(1, 0xBF)
     a.bcc16("hi", "resume")
-    a.cmp_i(1, 0xBD)
+    a.cmp_i(1, 0xBC)
     a.bcc16("lo", "reading")
+    a.bcc16("eq", "setting")
     # Also reject BE/BF directly after C0=1. Losing the mode *and*
     # power must not trigger a still-armed TTL shot.
     a.cmp_i(3, 1)
@@ -1724,27 +1791,53 @@ def _rx_round(policy):
     a.cmp_i(1, 0xBD)
     a.bcc("hi", MULTI_TIMING)
     a.b16("resume")
+    a.label("power")
+    # X3 clears the M fallback with BC FF before metering. After the
+    # addressed B9/E5, a later OFF must veto even an already armed D5.
+    a.cmp_i(2, 0xFF)
+    a.bcc16("ne", "resume")
+    a.label("retire_sample")
+    # A new C0 also invalidates an armed manual main, which has no
+    # directed TTL latch. The open X3 E5 tail has already branched out.
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, ARMED)
+    a.bcc16("eq", "cancel")
+    a.ldrb_i(3, 4, 9)
+    a.cbz(3, "resume")
+    a.b16("cancel")
     a.label("reading")
     a.cmp_i(1, 0xB9)
-    a.bcc16("ne", "mode")
-    a.cmp_i(0, 80)
-    a.bcc16("eq", "resume")
-    a.strb_i(1, 4, 9)
-    a.b16("resume")
-    a.label("mode")
-    # An unframed B1 starts a fresh bank after a cancellation.
+    a.bcc16("eq", "setting")
     a.cmp_i(1, 0xB1)
     a.bcc16("ne", "resume")
+    a.label("setting")
+    # A new B1, B9 or BC between B4 and D5 retires the old bank.
+    # Still deliver the property to the native settings handler.
     a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, ARMED)
+    a.bcc16("eq", "cancel")
+    a.cmp_i(1, 0xB9)
+    a.bcc("eq", B9_GATE)
+    a.bcc16("hi", "power")
+    # A TTL selection cannot revive a cancelled shot. A new mode
+    # after a measurement also invalidates that measurement.
     a.cmp_i(3, CANCELLED)
-    a.bcc16("ne", "resume")
-    a.movs(3, 0)
-    a.str_i(3, 4, 8)
-    a.label("resume")
-    a.pop([4, 5, 6])
-    a.b(policy["standard"])
+    a.bcc16("ne", "retire_sample")
+    a.cbz(2, "resume")
+    # The still-live fast FIFO can swallow a new B3. Never mistake
+    # the ensuing manual update for an unframed HSS release. B1
+    # reached this point through 'nikon' with r6 = RAM_MODE_FLAGS.
+    a.ldrb_i(3, 6)
+    a.lsls_i(3, 3, 27)
+    a.bcc16("mi", "resume")
+    # A new legacy M bank still belongs to its own group/CH/ID.
+    a.b16("regular")
 
     a.label("arm")
+    a.ldrb_i(3, 4, MODE_CONFLICT)
+    a.strb_i(5, 4, MODE_CONFLICT)  # B4 enters with r5 == 0
+    a.cmp_i(3, 0)
+    a.bcc16("ne", "reject")
     a.ldrb_i(3, 4, 8)
     a.cbz(3, "unframed")
     a.cmp_i(3, CANCELLED)
@@ -1756,29 +1849,113 @@ def _rx_round(policy):
     a.cmp_i(3, 250)
     a.bcc16("hi", "reject")
     a.ldr_lit(5, RAM_MODE_FLAGS)
-    for i, addr in enumerate(GROUP_SITES):
-        a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
-        a.ldrb_i(6, 4, 16 + i)
-        a.cmp_r(3, 6)
-        a.bcc16("ne", "reject")
     a.ldrb_i(3, 5)
     a.lsls_i(3, 3, 30)
-    a.bcc16("ne", "allow")   # manual and Multi have their own OFF tests
+    a.bcc16("mi", "allow")  # Multi has its own level and timing bank
+    a.bcc16("eq", "ttl_reading")
     a.ldrb_i(3, 4, 9)
-    a.cmp_i(3, 0)
-    a.bcc16("ne", "allow")
-    a.ldr_lit(5, RAM_NTTL_STATE)
-    a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
+    a.cbz(3, "allow")
+    a.b16("reject")
+    a.label("ttl_reading")
+    a.ldrb_i(3, 4, 9)
     a.cbz(3, "reject")
     a.label("allow")
-    a.movs(3, ARMED)
-    a.strb_i(3, 4, 8)
+    a.strb_i(2, 4, 8)  # B4 02, r2 == ARMED
     a.label("unframed")
-    a.b16("resume")
+    a.label("resume")
+    a.pop([4, 5, 6])
+    a.b(policy["standard"])
     a.label("reject")
     a.movs(6, 1)
     a.b16("invalidate")
     return a.build()
+
+
+def _rx_observer(compare, expire):
+    # RF1 and RF2 observe the current identity before *every* property,
+    # including E5 and B4. A reading acquired at a different address
+    # cannot follow the lamp back to an earlier open or armed round.
+    a = _ThumbAsm(*proii_fonts.SMALL_FREE)
+    a.push([0, 1, 2, 4, 5], lr=True)
+    a.ldr_lit(4, RAM_STAMP)
+    a.cmp_i(0, 80)
+    a.bcc16("eq", "addressed")
+    a.ldr_lit(3, RAM_MODE_FLAGS)
+    a.ldrb_i(3, 3, RAM_RF_GROUP - RAM_MODE_FLAGS)
+    a.cmp_r(0, 3)
+    a.bcc16("ne", "identity")
+    a.label("addressed")
+    proii_direct.check_manual_meter(a, RAM_MODE_FLAGS, RAM_STAMP + MODE_CONFLICT)
+    a.label("identity")
+    a.mov_r(0, 4)
+    a.ldrb_i(4, 0, IDENTITY_SET)
+    a.cbz(4, "observed")
+    a.bl(compare)
+    a.bcc16("eq", "observed")
+    a.movs(4, 0)
+    a.strb_i(4, 0, MODE_CONFLICT)
+    a.ldr_lit(1, 0x20000042)
+    a.movs(0, 0)
+    a.bl(expire)
+    a.label("observed")
+    a.pop([0, 1, 2, 4, 5], pc=True)
+    return a.build()[0]
+
+
+def _rf1_fast_release():
+    # RF1 normally receives CH + four bytes. With PKTLEN=1, read
+    # exactly one byte. Use the native PA15/PC10 bus, but bound the
+    # SO poll instead of entering the stock 2001-delay CS wait.
+    a = _ThumbAsm(*proii_fonts.STATUS_FREE)
+    a.push([7], lr=True)
+    a.mov_r(7, 6)
+    a.ldr_lit(0, 0x40020018)
+    a.movs(1, 1)
+    a.lsls_i(1, 1, 31)
+    a.str_i(1, 0)
+    a.bl(0x08017084)
+    a.ldr_lit(0, 0x40020810)
+    a.movs(4, 8)
+    a.label("poll")
+    a.ldr_i(1, 0)
+    a.lsls_i(1, 1, 21)
+    a.bcc16("pl", "read")
+    a.subs_i(4, 1)
+    a.bcc16("ne", "poll")
+    a.b16("deselect")
+    a.label("read")
+    a.movs(0, 255)
+    a.bl(0x0801726C)
+    a.bl(0x08017084)
+    a.bl(0x08017214)
+    a.mov_r(4, 0)
+    a.label("deselect")
+    a.bl(0x08017368)
+    # A non-D5 byte can be the channel prefix of a truncated A9.
+    a.cmp_i(4, 0xD5)
+    a.raw(bytes.fromhex("18bf"))  # IT NE
+    a.movs(4, 0xA9)
+    a.cmp_i(4, 0xA9)
+    a.b(FAST_TAIL)
+    return a.build()[0]
+
+
+def _b9_gate(resume):
+    """Only a directed B9 with a known camera scale can arm this shot.
+
+    A lost profile (A9) or a broadcast (50) lies above every group
+    address. A directed E5 has its own scale and independent latch.
+    """
+    a = _ThumbAsm(B9_GATE, M91_CAVE_END)
+    a.ldrb_i(3, 4, PROFILE_LOST)
+    a.orrs_r(3, 0)
+    a.cmp_i(3, 16)
+    # The native handler also writes broadcast B9 to the shared energy
+    # slot. It may feed a preflash, but cannot keep an old main's latch.
+    a.raw(bytes.fromhex("9b41"))  # SBCS r3,r3: 0xff for LO, zero for HS
+    a.strb_i(3, 4, 9)
+    a.b(resume)
+    return a.build()[0]
 
 
 def _regular_gate():
@@ -1803,8 +1980,7 @@ def _regular_gate():
     a.cmp_i(1, 10)
     a.bcc16("ne", "copy")
     a.ldrh_i(1, 0, 12)
-    a.cmp_i(1, 0)
-    a.bcc16("eq", "copy")
+    a.cbz(1, "copy")
     a.label("command")
     a.ldr_lit(0, 0x20000155)
     a.ldrb_i(2, 0)
@@ -1852,23 +2028,29 @@ def _regular_gate():
     # independent legacy D5 path until a B3 round has actually started.
     a.label("claim")
     a.ldr_lit(0, RAM_STAMP)
-    a.strb_i(4, 0, PREFIX_TAG)  # both D5 handlers have zero in r4
+    a.strb_i(4, 0, PREFIX_TAG)  # zero or A9, neither can open a preamble
+    a.cbz(4, "known")
+    a.strb_i(4, 0, PROFILE_LOST)
+    a.label("known")
     a.ldrb_i(2, 0, 8)
-    a.cmp_i(2, 0)
-    a.bcc16("eq", "admit")
+    a.cbz(2, "admit")
     a.cmp_i(2, ARMED)
     a.bcc16("ne", "decline")
     a.movs(2, CANCELLED)
     a.strb_i(2, 0, 8)
+    a.label("compare")
     a.ldr_lit(3, RAM_RF_GROUP)
     for i, addr in enumerate(GROUP_SITES):
         a.ldrb_i(2, 3, addr - RAM_RF_GROUP)
         a.ldrb_i(1, 0, 16 + i)
         a.cmp_r(1, 2)
         a.bcc16("ne", "decline")
+    # Property observers have a nonzero tag in r4. Only an actual
+    # D5 has r4 == 0 and must enter the native masked command handler.
+    a.cbz(4, "admit")
+    a.bx_lr()
     a.label("admit")
-    a.movs(0, 1)
-    a.raw(bytes.fromhex("80f31088"))  # native MSR PRIMASK,r0
+    a.raw(bytes.fromhex("72b6"))  # CPSID i, both native paths reload r0
     a.cmp_r(0, 0)  # Z=1 returns to the command load
     a.label("decline")
     a.bx_lr()
@@ -2893,7 +3075,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
             (STYLE_DUP_ENTRY, _t_b_w(STYLE_DUP_ENTRY, STYLE_KEEP_ADDR), "LVGL 样式查询复用等价实现"),
             (STYLE_DUP_ADDR, extra_bytes, "1/2048..1/8192 实验档脉宽、t0.1 和分数显示"),
         ])
-    ma = _ThumbAsm(M91_CAVE_ADDR, M91_CAVE_END)
+    ma = _ThumbAsm(M91_CAVE_ADDR, B9_GATE)
 
     # 3A. EEPROM 持久化 + 默认值清零 + OFF 恢复大字库 + RF 0xA9 远程功率
     ma.label("eeprom_pack_hook")
@@ -3389,10 +3571,17 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
 
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
-    prep, hooks = _rx_round(choices)
-    resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
-    resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
+    direct_patches, direct = _direct_ev_patches(max_pwr, extra_labels["direct_pulse"] if unlock_8192 else None)
     gate, starts = _regular_gate()
+    prep, hooks = _rx_round(choices)
+    observer = _rx_observer(starts["compare"], direct["expire"])
+    resolved.append((proii_fonts.SMALL_FREE[0], observer, "Check receiver address and mode before TTL filtering"))
+    resolved.append((proii_fonts.STATUS_FREE[0], _rf1_fast_release(), "Read the RF1 fast FIFO with a bounded wait"))
+    resolved.append((0x08016F04, _t_b_w(0x08016F04, proii_fonts.STATUS_FREE[0], link=True),
+                     "Check the RF1 fast FIFO byte before HSS"))
+    resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
+    resolved.append((B9_GATE, _b9_gate(hooks["resume"]), "Require a fresh profile after a truncated radio property"))
+    resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
     for address, skip in ((0x08016FB0, 0x0801700E), (0x0801756A, 0x080175CA)):
         select = _ThumbAsm(address, address + 6)
@@ -3410,8 +3599,6 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
          "EEPROM 解包恢复独立 KEY 字节（0xFF 默认清零）"),
         (0x0800DE54, _t_b_w(0x0800DE54, choices["rx_defaults"], link=True) + _t_nop_pad(2),
          "出厂复位清零独立 KEY、ATK 告警与 OD11_FLAG"),
-        (0x08018250, _t_b_w(0x08018250, clabels["sync_poll_hook"], link=True) + _t_nop_pad(14),
-         "CC2500 周期轮询：切换 KEY/抗重放或 ID 立即重载同步字与无线参数"),
         (0x0803BBB2, _t_b_w(0x0803BBB2, choices["rx_create"], link=True) + _t_nop_pad(2),
          "主菜单新增第 16 项独立 KEY / KEY模式行（原版 Mask 完整保留）"),
         (0x0803BC04, _t_b_w(0x0803BC04, choices["rx_focus"], link=True) + _t_nop_pad(4),
@@ -3509,14 +3696,14 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     # ------------------------------------------------------------------
     # 7. 多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) 双路径 RF1/RF2 统一接收引擎（106 B 独立去重洞）
     # ------------------------------------------------------------------
-    direct_patches, _ = _direct_ev_patches(max_pwr, extra_labels["direct_pulse"] if unlock_8192 else None)
     resolved.extend(direct_patches)
+    resolved.extend(_fast_expiry(clabels["sync_poll_hook"], direct["expire"]))
     na = _ThumbAsm(NTTL_DUP_CAVE_ADDR, NTTL_DUP_CAVE_END)
     na.label("nttl_rx_check")
     na.cmp_i(0, nttl_rx.GRP_ALL)
     na.bcc16("eq", "nttl_grp_ok")
-    na.ldr_lit(3, RAM_RF_GROUP)
-    na.ldrb_i(3, 3, 0)
+    na.ldr_lit(3, RAM_M_POWER)  # share the literal with the power guard
+    na.ldrb_i(3, 3, RAM_RF_GROUP - RAM_M_POWER)
     na.cmp_r(0, 3)
     na.bcc16("ne", "nttl_ret_exit")
     na.label("nttl_grp_ok")
@@ -3524,9 +3711,9 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.subs_i(3, nttl_rx.KEY_MIN)
     na.cmp_i(3, nttl_rx.KEY_MAX - nttl_rx.KEY_MIN)
     na.bcc("hi", proii_fonts.MENU_FREE[0])
-    na.push([4], lr=False)
+    na.push([4, 5])
     na.ldr_lit(4, RAM_NTTL_STATE)
-    proii_rx.filter_extensions(na, RAM_NTTL_STATE)
+    proii_rx.filter_extensions(na, RAM_NTTL_STATE, scratch=5)
     na.cmp_i(3, 1)
     na.bcc16("ls", "nttl_st_idx")
     na.cmp_i(3, nttl_rx.KEY_EFF - nttl_rx.KEY_MIN)
@@ -3534,7 +3721,17 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.cmp_i(0, nttl_rx.GRP_ALL)
     na.bcc16("eq", "nttl_e5_mask")
     na.strb_i(2, 4, nttl_rx.NTTL_OFF_EFF)
-    na.pop([4])
+    # Share the directed-sample latch with B9. Only accepted E5s
+    # reach this point, never broadcast masks or standard-only frames.
+    na.strb_i(1, 4, RAM_STAMP + 9 - RAM_NTTL_STATE)
+    # A changed E5 needs another B4. The new reading can complete
+    # within the original window, without extending the deadline.
+    na.ldrb_i(3, 4, RAM_STAMP + 8 - RAM_NTTL_STATE)
+    na.cmp_i(3, ARMED)
+    na.raw(bytes.fromhex("04bf"))  # ITT EQ
+    na.movs(3, OPEN)
+    na.strb_i(3, 4, RAM_STAMP + 8 - RAM_NTTL_STATE)
+    na.pop([4, 5])
     na.b(choices["direct"])
     na.label("nttl_e5_mask")
     na.strb_i(2, 4, nttl_rx.NTTL_OFF_MASK)
@@ -3542,7 +3739,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     na.label("nttl_st_idx")
     na.strb_idx(2, 4, 3)
     na.label("nttl_pop_exit")
-    na.pop([4], pc=False)
+    na.pop([4, 5])
     na.label("nttl_ret_exit")
     na.movs(3, 1)
     na.bx_lr()
@@ -3570,7 +3767,8 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     for p_lbl, hva in (("RF1", RF1_RX_HOOK), ("RF2", RF2_RX_HOOK)):
         resolved.append((
             hva,
-            _t_b_w(hva, nttl_labels["nttl_rx_check"], link=True) + _t_nop_pad(4) + b"\x00\x2b",
+            _t_b_w(hva, proii_fonts.SMALL_FREE[0], link=True)
+            + _t_b_w(hva + 4, nttl_labels["nttl_rx_check"], link=True) + b"\x00\x2b",
             "多品牌原版 TTL 2.4G RF v1 (0xE0..0xE5) %s 接收挂钩 @ 0x%08X" % (p_lbl, hva),
         ))
 
@@ -3654,7 +3852,7 @@ def _check(data: bytes, patches: list[tuple[int, bytes, str]]) -> None:
             clone[call_offset:call_offset+4] = _t_b_w(STYLE_KEEP_ADDR + call_offset, 0x080346A0, link=True)
             if keep != clone or len(new_b) > len(keep):
                 raise ValueError("LVGL 样式查询函数不等价或空间不足")
-        elif va == M91_CAVE_ADDR:
+        elif va in (M91_CAVE_ADDR, B9_GATE):
             # M91 洞仅当 3 处字面量引用均已校验并改向 TTL101 时写入
             pass
         elif va == COLOR_DUP_CAVE_ADDR:
@@ -4909,6 +5107,10 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
               "原版 Mask 蒙版状态栏与逻辑 100% 保持原版（未占用）")
         icons = proii_fonts.ad200(orig)
         patches.extend(icons)
+        check(proii_fonts.read(patched, proii_fonts.AD200_SMALL) == proii_fonts.read(orig, proii_fonts.AD200_SMALL),
+              "LVGL 小号 56 个字形逐像素与输入一致")
+        check(proii_fonts.read(patched, proii_fonts.AD200_STATUS) == proii_fonts.read(orig, proii_fonts.AD200_STATUS),
+              "LVGL 状态 37 个字形逐像素与输入一致")
         check(all(patched[_off(addr):_off(addr) + len(data)] == data for addr, data, _ in icons),
               "指示图标和菜单字形与程序区隔离")
         diff = {i for i in range(ORIGINAL_SIZE) if patched[i] != orig[i]}
