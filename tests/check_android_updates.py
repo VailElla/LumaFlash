@@ -257,8 +257,7 @@ def install(work):
         print("Retained the activated public library after offline restart", update["version"])
     for case in expected["cases"]:
         assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
-        assert adb("shell", "pm", "clear", PACKAGE) == "Success"
-        launch(adb)
+        launch(adb, fresh=True)
         rehearse(adb, tap, case)
         print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
 
@@ -302,14 +301,33 @@ def stage_public_data(adb, tap, installed):
         tap({PACKAGE}, {ready}, read_only=True)
 
 
-def launch(adb):
-    # After replacement the installer can still own the foreground task.
-    # Wait for a real control in the newly installed activity instead of
-    # waiting on am's activity transition, which may never report fully drawn.
+def launch(adb, *, fresh=False):
+    # Clearing a foreground activity while its dialog is exiting can strand
+    # the next launch on the Android 14 splash screen. Hand focus to Home first.
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "wm", "dismiss-keyguard")
+    home = adb("shell", "cmd", "package", "resolve-activity", "--brief",
+               "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+    launcher, sep, _ = home.strip().rpartition("\n")[-1].partition("/")
+    if not sep or not launcher or launcher == PACKAGE:
+        raise RuntimeError(f"Unable to resolve Home: {home}")
     adb("shell", "input", "keyevent", "HOME")
-    print(adb("shell", "am", "start", "-S", "-n", PACKAGE + "/.MainActivity"))
+    for _ in range(40):
+        windows = adb("shell", "dumpsys", "window")
+        focus = next((line for line in windows.splitlines() if "mCurrentFocus=" in line), "")
+        if f" {launcher}/" in focus:
+            break
+        time.sleep(.25)
+    else:
+        raise TimeoutError(f"Home did not take focus: {focus}")
+    if fresh:
+        if adb("shell", "pm", "clear", PACKAGE) != "Success":
+            raise RuntimeError("Could not clear the disposable emulator's app data")
+    else:
+        adb("shell", "am", "force-stop", PACKAGE)
+    # pm clear already stops the process. Wait for actual controls in the
+    # caller rather than asking am to wait for an activity transition.
+    print(adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity"))
 
 
 def rehearse(adb, tap, case):
