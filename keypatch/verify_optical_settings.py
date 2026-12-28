@@ -1,11 +1,14 @@
 """Replay optical disable and native settings storage on V100 and V480."""
 
 import itertools
+import struct
 import unittest
+
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
 
 import common
 from devices import load
-from families import cm4_v100 as cm, compact_preferences as prefs, shutter
+from families import cm4_v100 as cm, compact_preferences as prefs, shutter, shutter_code
 from verify_panel_ui import _Panel, _original
 
 
@@ -47,6 +50,53 @@ class OpticalSettings(unittest.TestCase):
             for gr in ((True, False) if did in prefs.RC9 else (False,)):
                 with self.subTest(device=did, gr=gr):
                     self.replay(did, fields, gr)
+
+    def test_factory_reset_clears_shutter_preparation_and_local_tcm(self):
+        # Execute the actual firmware's reset epilogue. The separate
+        # V100 decoder and receiver bytes remain undisturbed.
+        for did in sorted(set(shutter.COMPACT) | set(FIELDS).intersection(shutter.SITES)):
+            mod = load(did)
+            spec, ext = mod.SPEC, mod.SPEC.ext_sl
+            if ext.is_v100:
+                builds = ({"tx_gr_scroll": gr, "led_mgr": led} for gr, led in itertools.product((False, True), repeat=2))
+                state = shutter.SITES[did].state
+            else:
+                builds = ({},)
+                state = shutter.COMPACT[did].state
+            stock = _original(did)
+            for options in builds:
+                with self.subTest(device=did, options=options):
+                    image = mod.apply(stock, 0x5261, options=options)[0]
+                    u = cm._uc_create(spec, image)
+                    if ext.is_v100:
+                        u.mem_map(0x10000000, 0x10000)
+                    seed = bytes.fromhex("78563412030144120105a4ff3200a017")
+                    u.mem_write(state, seed)
+                    mask = struct.unpack_from("<H", ext.freset_ret_orig4, 2)[0]
+                    count = mask.bit_count()
+                    sp = cm.UC_STACK - count * 4
+                    u.reg_write(UC_ARM_REG_SP, sp)
+                    u.reg_write(UC_ARM_REG_LR, cm.UC_SENTINEL | 1)
+                    if mask & 0x8000:
+                        u.mem_write(sp + (count - 1) * 4, struct.pack("<I", cm.UC_SENTINEL | 1))
+                    u.emu_start(ext.freset_ret_va | 1, cm.UC_SENTINEL, count=500)
+                    self.assertEqual(u.reg_read(UC_ARM_REG_PC), cm.UC_SENTINEL)
+                    expected = bytearray(16)
+                    if ext.is_v100:
+                        for unrelated in (11, 15):
+                            expected[unrelated] = seed[unrelated]
+                    self.assertEqual(bytes(u.mem_read(state, len(expected))), bytes(expected))
+                    # Re-enabling the ordinary TCM setting after a reset
+                    # must not publish the prior exposure's working sample.
+                    sample = shutter.LOCAL_METER[did][1]
+                    u.mem_write(sample, b"\x4a")
+                    u.reg_write(UC_ARM_REG_SP, cm.UC_STACK)
+                    u.reg_write(UC_ARM_REG_LR, cm.UC_SENTINEL | 1)
+                    u.reg_write(UC_ARM_REG_R0, 1)
+                    tcm = shutter_code.MODULES[did, options.get("tx_gr_scroll", False)][0]["shot_tcm"]
+                    u.emu_start(tcm | 1, cm.UC_SENTINEL, count=500)
+                    self.assertEqual(u.reg_read(UC_ARM_REG_PC), cm.UC_SENTINEL)
+                    self.assertEqual(u.mem_read(sample, 1)[0], 0x4A)
 
     def replay(self, did, fields, gr):
         mod = load(did)
