@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/home.css">
   <link rel="stylesheet" href="/static/practice.css">
+  <script src="/static/app_updates.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">跳到工作区</a>
@@ -19,9 +20,10 @@
     <button id="simTab" aria-pressed="false" data-glyph="radio">模拟引闪</button>
     <a id="advanced" href="/advanced" data-glyph="tools">高级工具</a>
   </nav>
+  <button id="appVersion" class="foot-link" hidden aria-expanded="false" aria-controls="appUpdate">应用更新</button>
   <div class="rail-footer">
     <button class="foot-link" data-help="guideHelp" data-glyph="help">操作指南</button>
-    <div class="rail-meta">桌面客户端<br><span class="mono">2026.12.28.3</span></div>
+    <div class="rail-meta">桌面客户端<br><span class="mono" id="clientVersion">仅限本机</span></div>
   </div>
 </header>
 <main class="workspace" id="main" tabindex="-1">
@@ -31,6 +33,13 @@
       <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label></div>
     <button class="ghost icon-btn help-mobile" data-help="guideHelp" data-glyph="help" aria-label="操作指南"></button>
   </div>
+  <section id="appUpdate" class="between" hidden aria-label="LumaFlash 应用更新">
+    <div><b id="appUpdateTitle"></b><p id="appUpdateMessage" role="status"></p></div>
+    <div class="wrap">
+      <button id="appUpdateAction" class="small primary">检查更新</button>
+      <button id="appUpdateHide" class="small ghost">收起</button>
+    </div>
+  </section>
   <section class="page" id="update" aria-labelledby="heading">
     <div class="page-title">
       <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">按机身上的型号、卡口和版本标记选择。</p></div>
@@ -223,9 +232,9 @@
       <li><strong>核对机身。</strong>同名设备可能分卡口、贴纸和硬件版本。可以按“X2T S Z01”这样的组合搜索。</li>
       <li><strong>准备并保存固件。</strong>可下载、导入完整固件或使用匹配底包制作。保留原版供恢复，核对 SHA-256。</li>
       <li><strong>先演练。</strong>模拟刷写只检查流程。写入前单独确认真机和固件一致，不确定时取消操作。</li>
-      <li><strong>练习灯光。</strong>模拟引闪独立运行。主控和灯具应使用匹配的频道、ID 和配对配置。</li>
+      <li><strong>练习灯光。</strong>主控闪电键触发同步，灯具闪电键只触发本机。长按电源键开机或关机。关机的设备不参与同步。</li>
     </ol>
-    <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。转盘可用鼠标滚轮、触控板、环形拖动和方向键操作，支持按下的设备可点中心或按回车。使用 Tab 移动焦点，回车确认选择。</p>
+    <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。转盘支持滚轮、触控板、方向键和拖动。慢拖逐格调节，快拖连续跟随，拖出外圈仍可转动。按住 Shift 精调，点 OK 或按回车确认。使用 Tab 移动焦点，回车确认选择。</p>
   </form>
 </dialog>
 <script src="/static/surface.js"></script>

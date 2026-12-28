@@ -16,8 +16,9 @@ from .app_release import Asset, DIGEST, MIB
 # Every resource must be present. No Python, native libraries, configuration,
 # device images or links are accepted in a hot update.
 STATIC_FILES = frozenset("""
-    app.js app_updates.js favicon.svg fw_official.js home.css home.html home.js
-    icons.js index.html lights.svg practice.css practice.js styles.css
+    app.js app_updates.js bench-model.js favicon.svg fw_official.js home.css home.html home.js
+    index.html lab.js lights.js lights.svg practice.css practice.js rotary.js station.js styles.css
+    surface.css surface.js workshop.js
 """.split())
 
 

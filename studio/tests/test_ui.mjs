@@ -14,6 +14,7 @@
  */
 import { advancedChecks } from './advanced_ui.mjs';
 import { interactionChecks } from './practice_ui.mjs';
+import { guideWorkflowChecks } from './guide_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -467,6 +468,7 @@ async function main() {
       return !state.target && !state.file && !state.connection && buttons("results").length > 1 &&
         buttons("results").some(button => button.dataset.device === 'it30pros');
     })()`));
+    await guideWorkflowChecks({evalJs, cdp, waitFor, check, opts});
     check('向导无脚本报错', consoleErrors.length === 0, consoleErrors.join(' | '));
     return;
   }

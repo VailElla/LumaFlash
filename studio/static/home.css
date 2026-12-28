@@ -115,3 +115,15 @@
   .steps li {gap:4px}
   #results:not(.versions) button {padding:11px}
 }
+
+/* App updates stay outside the firmware form. A locked write cannot re-enable the updater. */
+#appVersion {font-size:14px;min-height:36px;padding:8px 13px;white-space:nowrap}
+#appVersion[data-ready] {background:#285145;color:#d7ffeb}
+#appVersion[data-ready]::before {content:"";width:7px;height:7px;border-radius:50%;background:#86e0ba}
+#appUpdate {padding:14px var(--gutter);background:var(--mint);border-bottom:1px solid var(--line)}
+#appUpdate>div:first-child {flex:1 1 260px}
+#appUpdate p {font-size:14px;margin-top:3px;color:var(--muted)}
+body:has(#practice[hidden]) #appVersion:not([hidden]) {margin-top:auto}
+body:has(#practice[hidden]) #appVersion:not([hidden])+.rail-footer {margin-top:0}
+.narrow-ui body:has(#practice[hidden]) #appVersion:not([hidden]) {margin:0 0 0 auto}
+.small-ui #appVersion:not([hidden]) {font-size:12px;min-height:30px;padding-block:5px}
