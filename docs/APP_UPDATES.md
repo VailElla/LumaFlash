@@ -32,6 +32,13 @@
 2. 将可更新的成品按下表命名，汇集到一个新发布目录。可另放供首次安装的 DMG、校验清单和发行说明。未提供的平台不会收到该完整包。
 3. 使用 JDK 17 或更高版本，在受信发布机上运行下方命令。签名程序使用独立 Android 刷写器已有的 RSA 签名证书，交互读取密钥库口令。隔离构建环境可通过 `LUMAFLASH_STORE_PASSWORD` 传入，私钥口令不同才需要 `LUMAFLASH_KEY_PASSWORD`。不得在命令参数、代码、日志或发布目录中放置密钥或口令。
 4. 复核输出，将 `LumaFlash-updates.json` 和其中列出的全部文件一起放入同一 `apps-<版本>` 发布，确认完整后再公开。脚本只生成、校验本地文件，没有上传权限要求。
+5. 同步[中文首页](../README.md)和[各语言首页](readme/)的下载链接。用下方命令从仓库根目录列出引用，逐项核对发布标签、文件名和版本文字，确认链接指向本次已公开的安装包。应用、完整固件和兼容包各有独立版本号，分别核对。
+
+```sh
+git grep -nE '/releases/(tag|download)/(apps-|fw-|v[0-9])' -- '*.md'
+```
+
+首页文件为 `README.md` 和 `docs/readme/README.*.md`。应用下载入口还包括[使用指南](USAGE.zh-CN.md)、[发布说明](PUBLIC_RELEASE.md)、[桌面刷写器](../flasher/ONLINE.md)和 [Android 刷写器](../android_flasher/README.md)。独立 `firmware` 分支的目录页由发布工具生成。
 
 | 目标 | 文件名 |
 | --- | --- |

@@ -1,9 +1,12 @@
 <h1 align="center">LumaFlash</h1>
 
 <p align="center">
-<a href="README.en.md">English</a> · <strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a><br>
-<a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.ru.md">Русский</a> · <a href="README.pt-BR.md">Português</a>
+<strong>简体中文</strong> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.en.md">English</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a><br>
+<a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.pt-BR.md">Português</a>
 </p>
+
+> [!IMPORTANT]
+> 维护者时间和精力有限，**只处理 Bug 报告，不提供使用答疑**。如有使用问题，请自行查阅[使用指南](docs/USAGE.zh-CN.md)等资料，或咨询 AI。感谢理解！
 
 LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种升级协议共覆盖 **125 个硬件目标**。
 
@@ -13,7 +16,7 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 ## 打开后怎么用
 
-[刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
+[**中文文档目录**](docs/README.md) · [刷写和模拟引闪指南](docs/USAGE.zh-CN.md) · [各型号操作与测试范围](docs/MODEL-WORKFLOWS.md) · [X3 Pro 与 LumaSync 联动试用](docs/X3PRO-LUMASYNC.md)
 
 X3 Pro 的五个卡口各有一个 **LumaSync 联动试用版**，可在对应版本的 `LumaSync联动` 子目录下载。普通版不发送联动操作。**X3 Pro N 两种下载版都会修改热靴**。如需保留热靴，请在桌面选择本机制作，关闭双芯片 TTL。蓝牙转发与灯具响应仍待实测。
 
