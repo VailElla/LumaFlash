@@ -30,8 +30,8 @@ from flasher.usb_transport import DeviceInfo
 
 # Only the publicly distributed change package can be bundled with the app.
 # This is its published file digest, not a digest of a device image.
-PACK = "LumaFlash-26.12.28.zip"
-PACK_SHA = "0a9d41557cecd3817491426b28bd3050170265383ffdee265dea4150db1727b2"
+PACK = "LumaFlash-26.12.28.1.zip"
+PACK_SHA = "ca6df6985dc6e0029d7118d6c45da6758f8d8b6737fefb835547c469a31800c1"
 PROFILE = 0x6B21  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()
@@ -165,7 +165,7 @@ def _offline(row, source, *, panel=False):
 
 def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
-    catalog = client.catalog(online.PATCH_SOURCE)
+    catalog = client.patch_catalog()
     entry = _release_entry(catalog, row)
     if panel and "lumasync" not in entry:
         raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")

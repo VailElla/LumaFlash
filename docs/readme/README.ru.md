@@ -12,13 +12,13 @@ LumaFlash помогает собирать и проверять прошивк
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
+[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28.1/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28.1/SHA256SUMS)
 
 ## Выбор прошивки
 
 1. Сверьте модель, тип крепления, ревизию платы и версию базовой прошивки с манифестом. У одной модели может быть несколько ревизий платы.
 2. Версии для [компьютера](../../flasher/ONLINE.md) и [Android](../../android_flasher/README.md) загружают полный образ с ключом сопряжения `D798`. Оба варианта X3 Pro N обновляют прошивку горячего башмака. Чтобы сохранить её, соберите образ на компьютере, отключив TTL на двух чипах.
-3. Для работы без сети загрузите [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) и соответствующий файл `.zip.sha256`. Проверьте контрольную сумму архива перед распаковкой. Файл `SHA256SUMS` охватывает манифест и все 125 файлов изменений. Для сборки одного образа следуйте [инструкции](../PUBLIC_RELEASE.md).
+3. Для работы без сети загрузите [`LumaFlash-26.12.28.1.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) и соответствующий файл `.zip.sha256`. Проверьте контрольную сумму архива перед распаковкой. Файл `SHA256SUMS` охватывает манифест и все 125 файлов изменений. Для сборки одного образа следуйте [инструкции](../PUBLIC_RELEASE.md).
 
 > [Перед записью](../../DISCLAIMER.md) проверьте маркировку устройства, особенно у AD200 Pro и X2T. При ручном выборе можно проигнорировать предупреждение о несовпадении модели. Программная проверка не гарантирует совместимость с конкретным устройством.
 

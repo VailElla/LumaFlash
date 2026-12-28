@@ -1,5 +1,6 @@
 package io.github.vailella.lumaflash.flasher
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -18,7 +19,7 @@ internal class OnlineFirmware(
                      val url: URI, val bundled: Boolean, val patch: LocalPatch? = null,
                      val panel: PanelVariant? = null, val linked: Entry? = null,
                      val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "",
-                     val container: Boolean? = null) {
+                     val container: Boolean? = null, val inputDigest: String = "") {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
 
         fun compatibleWith(device: GodoxUsbDeviceInfo): Boolean {
@@ -74,6 +75,14 @@ internal class OnlineFirmware(
             val path = if (bundled) "LumaFlash-$version.zip" else row.getString("url")
             require(row.has("patch") == patches) { "变更包清单不完整" }
             val spec = if (patches) LocalPatch.parse(row) else null
+            val inputDigest = row.optString("input_sha256")
+            if (root.opt("profile") == "author-default") {
+                for (image in listOfNotNull(row, row.optJSONObject("linked"))) {
+                    require(image.optJSONObject("pairing_plan")?.opt("source") == image.getString("sha256")) {
+                        "完整固件缺少匹配的配对记录。"
+                    }
+                }
+            }
             val linked = if (row.has("linked")) {
                 val source = requireNotNull(x3ProSources[target.id])
                 val item = row.getJSONObject("linked")
@@ -87,11 +96,11 @@ internal class OnlineFirmware(
                     item.getString("url") != path) { "联动版与型号或卡口不符。" }
                 Entry(target.copy(panel = true), item.getString("filename"), size, other,
                     https(URI(item.getString("url"))), false, pairingPlan = item.optJSONObject("pairing_plan"),
-                    container = row.opt("container") as? Boolean)
+                    board = row.optString("board"), container = row.opt("container") as? Boolean, inputDigest = inputDigest)
             } else null
             Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec,
                 PanelVariant.parse(row, spec), linked, row.optJSONObject("pairing_plan"),
-                row.optString("family"), row.optString("board"), row.opt("container") as? Boolean)
+                row.optString("family"), row.optString("board"), row.opt("container") as? Boolean, inputDigest)
         }
     }
 
@@ -105,6 +114,9 @@ internal class OnlineFirmware(
              pairingKey: String = Pairing.PUBLIC): FirmwareProbe.FirmwareInfo {
         if (!panel || entry.linked != null) {
             val selected = if (panel) requireNotNull(entry.linked) else entry
+            require(selected.pairingPlan == null || selected.pairingPlan.opt("source") == selected.digest) {
+                "配对记录与所选固件不匹配，请重新获取。"
+            }
             require(pairingKey == Pairing.PUBLIC || selected.pairingPlan != null) { "请使用完整固件源设置 KEY。" }
             return Pairing.apply(loadSelected(selected, base, null), selected.pairingPlan, pairingKey)
         }
@@ -118,20 +130,29 @@ internal class OnlineFirmware(
 
     private fun loadSelected(entry: Entry, base: ByteArray?, inlineChanges: ByteArray?): FirmwareProbe.FirmwareInfo {
         require(base == null || entry.patch != null) { "此固件源不接受输入文件" }
-        val file = File(cache, entry.digest + ".fw")
+        // Keep complete images scoped to the selected hardware and edition.
+        // A patch result is independently bound by its verified LFP header.
+        val binding = if (entry.patch == null) {
+            val target = entry.target
+            val identity = JSONArray(listOf(target.id, target.generation, target.mount, entry.board,
+                entry.inputDigest, target.inputVersion, target.panel))
+            "." + FirmwareProbe.sha256Hex(identity.toString().toByteArray())
+        } else ""
+        val file = File(cache, entry.digest + binding + ".fw")
         val cached = file.takeIf { it.length() == entry.size.toLong() }
             ?.inputStream()?.use { it.readFirmwareBytes(entry.size) }
             ?.takeIf { FirmwareProbe.sha256Hex(it) == entry.digest }
         val spec = entry.patch
-        if (spec != null && (cached == null || base != null)) {
+        if (spec != null) {
+            // Validate the selected patch header even if a same-sized image is cached.
             val path = File(cache, spec.digest + ".lfp")
             val saved = inlineChanges ?: path.takeIf { it.length() == spec.size.toLong() }
                 ?.inputStream()?.use { it.readFirmwareBytes(spec.size) }
                 ?.takeIf { FirmwareProbe.sha256Hex(it) == spec.digest }
             val request = LocalInputRequired(spec, entry.target, saved ?: extract(entry))
             if (saved == null) save(path, request.changes)
-            if (base == null) throw request
-            return complete(request, base)
+            if (base != null) return complete(request, base)
+            if (cached == null) throw request
         }
         val bytes = cached ?: if (entry.bundled) extract(entry) else receive(entry.url, entry.size)
         require(bytes.size == entry.size && FirmwareProbe.sha256Hex(bytes) == entry.digest) { "固件长度或 SHA-256 不符" }

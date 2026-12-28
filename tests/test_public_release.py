@@ -299,6 +299,22 @@ class LocalPatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "没有对应的联动版"):
             client.load(*args, patch.sha(linked), panel=True)
 
+    def test_cached_image_digest_must_match_the_change_header(self):
+        # Two equal-sized images are already cached. Only one belongs to the selected patch.
+        other = pack_g3_v2_container(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2039) + b"\x01",
+                                     "AD200Pro.bin")
+        self.assertEqual(len(other), len(self.image))
+        client = OnlineFirmware(self.root, lambda url, _: archive.json_bytes(self.doc))
+        for image in (self.image, other):
+            (self.root / (patch.sha(image) + ".fw")).write_bytes(image)
+        (self.root / (patch.sha(self.delta) + ".lfp")).write_bytes(self.delta)
+        client.catalog(self.url)
+        self.assertEqual(client.load(self.url, "ad200", self.row["sha256"]).raw_bytes, self.image)
+        self.row["sha256"] = patch.sha(other)
+        client.catalog(self.url)
+        with self.assertRaisesRegex(ValueError, "与目标不匹配"):
+            client.load(self.url, "ad200", patch.sha(other))
+
     def test_growth_padding_and_truncation(self):
         for result in (self.image + b"\xff\xff\x00\x81", self.image[:-18]):
             row = copy.deepcopy(self.row)

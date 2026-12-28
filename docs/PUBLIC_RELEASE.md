@@ -12,7 +12,7 @@ Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) 
 
 **Both X3 Pro N downloads update the shoe controller.** They use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
-The [fw-26.12.28 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
+The [fw-26.12.28.1 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
 
 The updated Studio and Android source uses a [fixed manifest](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json). Each schema 1 row omits `distribution` and `patch` and points to a complete file pinned to the release tag. Its optional `linked` object describes a second complete image. The default pairing KEY is `D798`. Use the same KEY throughout the kit. For a custom four-digit hexadecimal KEY, the client updates the verified image in memory, checks the typed field map against a test digest and rebuilds the container. It keeps the public cached bytes intact. A 16-bit pairing value is public configuration and provides no confidentiality.
 
@@ -23,7 +23,7 @@ Firmware releases use the source commit date in Taipei time, for example `fw-26.
 Use the [source build instructions](FIRMWARE.md) for toolchain verification. From a clean commit with authorized inputs, package the native build using this command.
 
 ```sh
-python scripts/full_release.py .artifacts/firmware/26.12.28 .artifacts/full --inputs .local/inputs
+python scripts/full_release.py .artifacts/firmware/26.12.28.1 .artifacts/full --inputs .local/inputs
 python scripts/publish_firmware.py .artifacts/full
 ```
 
@@ -41,11 +41,15 @@ The [firmware workflow](../.github/workflows/firmware.yml) uses committed genera
 
 ## Compatibility change packages
 
-The desktop and Android installers include the [compatibility archive](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) for local assembly with the `6B21` profile. This ZIP contains 125 change files and optional X3 Pro changes, along with its own manifest and checksums. The instructions below apply only to this legacy format.
+Desktop and Android builds can bundle the [compatibility archive](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) for local assembly with the `6B21` profile. This ZIP contains 125 change files and optional X3 Pro changes, along with its own manifest and checksums. The instructions below apply only to this legacy format.
+
+The desktop guide reads the official firmware catalog first and downloads the matching compatibility release by version. A version can appear in the catalog shortly before its compatibility archive is available. Retry later if the two releases do not match.
+
+Desktop and Android cache complete images separately by target, mount, board, input and edition. Plan to download each image once after upgrading from a client that stored images by digest alone. Keep the matching change file to reopen a locally assembled image from the offline cache.
 
 ## Choose a local input
 
-Check the hardware label, mount and board revision first. Find your target ID in [the manifest](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28/manifest.json). Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
+Check the hardware label, mount and board revision first. Find your target ID in [the manifest](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.1/manifest.json). Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
 
 | Targets | File required for local assembly |
 | --- | --- |
@@ -66,13 +70,13 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 Use Python 3.12 from the repository root. Place the four assets in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
-python scripts/public_release.py verify downloads/26.12.28
+python scripts/public_release.py verify downloads/26.12.28.1
 ```
 
 For the `ad100` target, replace the input path below with the matching file on your computer. The final path must be new and have the correct extension.
 
 ```sh
-python scripts/public_release.py apply downloads/26.12.28/LumaFlash-26.12.28.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
+python scripts/public_release.py apply downloads/26.12.28.1/LumaFlash-26.12.28.1.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
@@ -83,11 +87,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four distributable files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/26.12.28
-python scripts/public_release.py verify .artifacts/public/26.12.28 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/26.12.28.1
+python scripts/public_release.py verify .artifacts/public/26.12.28.1 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.28/` belong to the compatibility release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.28.1/` belong to the compatibility release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 125 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 
