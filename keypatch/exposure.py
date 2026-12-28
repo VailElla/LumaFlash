@@ -399,7 +399,7 @@ class MeasurementWindow:
             if self.prefix and self.prefix[0] == (owner, address)
             else (None, None)
         )
-        if not 0xE0 <= key <= 0xE5:
+        if tag == "TTL fallback" or not 0xE0 <= key <= 0xE5:
             self.prefix = None
         # X3 can refresh the group table *before* B3. After the B4 08
         # header and camera profile, a directed B1 TTL + BC FF
@@ -410,13 +410,20 @@ class MeasurementWindow:
             self.clear()
             self.awaiting_main = True
             self.owner = (owner, address)
-            self.prefix = ((owner, address), key, tick(now_ms))
+            self.started = tick(now_ms)
+            self.prefix = (self.owner, key, self.started)
             return
         if dst == 80 and key == 0xC0 and tag == 0xB4 and value in (1, 3, 4, 5, 7):
             self.prefix = ((owner, address), "X3 profile", first)
             return
-        if dst == 80 and key == 0xC0 and value == 2:
-            self.prefix = ((owner, address), key, tick(now_ms))
+        if dst == 80 and key == 0xC0 and value in (1, 2):
+            self.prefix = ((owner, address), "C profile" if value == 1 else key, tick(now_ms))
+            return
+        if dst == address and key == 0xBD and tag == "C profile":
+            # BD directly after C0 means the broadcast B1 was lost.
+            # An old TTL or M selection cannot stand in for Multi.
+            self.clear()
+            self.invalid = True
             return
         if dst == 80 and key == 0xB3:
             now = tick(now_ms)
@@ -440,17 +447,33 @@ class MeasurementWindow:
                 self.invalid = True
             return
         if key == 0xB1 and value in (0, 1, 2):
-            if not self.open or self.owner != (owner, address):
-                waiting = self.awaiting_main and self.owner == (owner, address)
+            # An old C lamp starts a fresh train without B3. V100 can
+            # instead put B1/BD after B4, so B1=2 alone is insufficient.
+            legacy_multi = dst == 80 and value == 2 and tag == "C profile"
+            if value == 2 and not legacy_multi and self.complete and self.owner == (owner, address):
+                return
+            if legacy_multi or not self.open or self.owner != (owner, address):
+                # Older M/Multi controllers can legitimately complete
+                # their own fresh bank without ever transmitting B3.
+                started = self.started
+                waiting = (value == 0 and self.awaiting_main and self.owner == (owner, address)
+                           and ((tick(now_ms) - started) & 0xFFFFFFFF) < MAX_PREPARATION_MS)
                 self.clear()
                 # A different controller may have just changed the mode
                 # between two copies of the old controller's D5.
                 self.owner = (owner, address)
                 self.awaiting_main = waiting
+                if legacy_multi:
+                    self.open = True
+                    self.started = tick(now_ms)
+                elif waiting:
+                    self.started = started
                 if dst == address and tag == 0xC0 and value == 0:
                     self.prefix = ((owner, address), key, first)
-                elif dst == address and tag == "X3 profile" and value == 0:
-                    self.prefix = ((owner, address), "early TTL", first)
+                elif dst == address and tag == "X3 profile" and waiting:
+                    self.prefix = (self.owner, "TTL fallback", first)
+            elif dst == address and value == 0:
+                self.prefix = (self.owner, "TTL fallback", self.started)
             return
         if self.owner is not None and self.owner != (owner, address):
             return
@@ -459,8 +482,8 @@ class MeasurementWindow:
         if dst == address and key == 0xBC and value == OFF:
             # The prefix was consumed above. A later standalone OFF is
             # never exempt just because this early request is still open.
-            return self.open or (tag == "early TTL"
-                                 and ((tick(now_ms) - first) & 0xFFFFFFFF) < MAX_PREPARATION_MS)
+            return (tag == "TTL fallback"
+                    and ((tick(now_ms) - first) & 0xFFFFFFFF) < MAX_PREPARATION_MS)
         if key == 0xB4:
             if value == 8:
                 return
@@ -471,7 +494,7 @@ class MeasurementWindow:
                 if not (self.open or self.complete or self.sample):
                     return
                 if (
-                    self.open
+                    self.started is not None
                     and ((tick(now_ms) - self.started) & 0xFFFFFFFF)
                     > MAX_PREPARATION_MS
                 ):
@@ -500,7 +523,7 @@ class MeasurementWindow:
     def take(self, *, owner=None, close=False):
         if self.owner is not None and self.owner[0] != owner:
             return None
-        sample = None if self.open else self.sample
+        sample = None if self.open or self.awaiting_main else self.sample
         closed = close and self.complete
         self.clear()
         self.consumed = closed
@@ -535,10 +558,14 @@ class MultiWindow:
     selected: bool = False
     framed: bool = False
     started: int = 0
+    directed: bool = False
+    preset: tuple | None = None
 
-    def clear(self):
+    def clear(self, *, retain=None):
+        if self.preset and self.preset[0] != retain:
+            self.preset = None
         self.owner = self.power = self.times = self.hz = None
-        self.selected = self.armed = self.framed = False
+        self.selected = self.armed = self.framed = self.directed = False
         self.started = 0
 
     def _expire(self, now):
@@ -553,6 +580,11 @@ class MultiWindow:
             return
         now = tick(now_ms)
         self._expire(now)
+        # Legacy C starts a new bank even if the previous body's last
+        # packet never arrived. Do not carry a partial level or timing.
+        if key == 0xC0 and broadcast and value == 1:
+            self.clear(retain=owner)
+            return
         # X1T and some XPro/flash heads refresh the bank *before* B3.
         # Older heads may omit B3 entirely. Only one unarmed bank from
         # this owner can cross the first B3. A second B3 starts over.
@@ -561,21 +593,26 @@ class MultiWindow:
                 self.clear()
                 return
             if self.owner != owner or self.framed or self.armed:
-                self.clear()
+                self.clear(retain=owner)
                 self.owner, self.started = owner, now
             self.framed = True
         elif key == 0xB1:
             if value != 2:
                 self.clear()
                 return
-            if self.owner != owner or self.armed:
+            # A V100 ONE exposure may refresh its power *after* the
+            # directed B4, following B3, BE and BF for the current shot.
+            if self.owner != owner or (self.armed and (not self.directed or self.selected)):
                 self.clear()
                 self.owner, self.started = owner, now
             self.selected = True
+            self.preset = None
         elif self.owner == owner:
             if key == 0xB4:
                 if value == 2:
                     self.armed = True
+                    self.directed = (not broadcast and self.framed
+                                     and self.times is not None and self.hz is not None)
                 elif value != 8 or self.armed or self.framed:
                     # B4 08 is used during the early bank refresh on N.
                     self.clear()
@@ -591,19 +628,19 @@ class MultiWindow:
         self._expire(tick(now_ms))
         if self.owner is None or owner != self.owner:
             return None
-        try:
-            if (
-                not self.armed
-                or not self.selected
-                or self.power in (None, OFF)
-                or self.times is None
-                or self.hz is None
-            ):
-                return None
-            if not (
-                1 <= self.times <= 90 and 1 <= self.hz <= 100 and 0 <= self.power <= 90
-            ):
-                return None
-            return self.power, self.times, self.hz
-        finally:
-            self.clear()
+        # Touch ONE can omit both B1 and BD. Only a successful shot for
+        # the same identified owner may supply that unchanged level.
+        # An explicit B1 must always have its own power.
+        power = self.power if self.selected else None
+        if (self.directed and not self.selected and self.power is None
+                and self.preset and self.preset[0] == owner):
+            power = self.preset[1]
+        times, hz, armed = self.times, self.hz, self.armed
+        self.clear()
+        if not armed or power in (None, OFF) or times is None or hz is None:
+            return None
+        if not (1 <= times <= 90 and 1 <= hz <= 100 and 0 <= power <= 90):
+            return None
+        if owner[0] is not None:
+            self.preset = (owner, power)
+        return power, times, hz

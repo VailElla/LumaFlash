@@ -655,6 +655,34 @@ class Shooting(unittest.TestCase):
                 )
             self.assertEqual(w.take(owner="A"), (0xE5, 132) if omit == "none" else None)
 
+    def test_early_refresh_needs_main_only_for_ttl(self):
+        from studio.sim import protocol, shooting
+
+        lamp = node("ad200proii_mask", mode="TTL", group="A")
+
+        def send(raw, now=10):
+            return lamp.on_rf_receive(dict(
+                payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label="one",
+                now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw)))["effect"]
+
+        early = ["a950b408", "a950c003", "a90ab100", "a90abcff"]
+        tail = ["a90ae598", "a950b402"]
+        self.assertIsNone(shooting.receive(lamp, early + tail))
+        self.assertEqual(shooting.receive(lamp, early + ["a950b300"] + tail), (0xE5, 152))
+        for raw in early + tail:
+            send(raw)
+        self.assertEqual(send("d519"), "none")
+        # The same controller can switch to an older M packet sequence
+        # without B3. An abandoned TTL draft cannot veto that release.
+        for raw in ("a90ab101", "a90abc28", "a950b402"):
+            send(raw, 510)
+        self.assertEqual(send("d519", 510), "flash")
+        for raw in ("a950b300", "a90ab100", "a90abcff"):
+            send(raw, 511)
+        self.assertEqual(lamp.mode, "TTL")
+        send("a90abcff", 512)
+        self.assertEqual(lamp.mode, "OFF")
+
     def test_app_rotation(self):
         for d in sorted(catalog.TX):
             with self.subTest(device=d):

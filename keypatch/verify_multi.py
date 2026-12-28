@@ -175,6 +175,34 @@ def check(rows):
 
 
 class Multi(unittest.TestCase):
+    def test_directed_one_reuses_only_the_same_successful_level(self):
+        from exposure import MultiWindow
+
+        a, b, anonymous = ("a", 0), ("b", 0), (None, None)
+        for first, second, extra, expected in (
+            (a, a, (), (40, 2, 7)),
+            (a, a, (0xB102, 0xBD32), (50, 2, 7)),
+            (a, a, (0xB102,), None),
+            (a, a, (0xB102, 0xBDFF), None),
+            (a, b, (), None),
+            (anonymous, anonymous, (), None),
+        ):
+            w = MultiWindow()
+
+            def send(owner, *words):
+                for word in words:
+                    w.feed(word >> 8, word & 255, owner=owner,
+                           broadcast=word >> 8 not in (0xB4, 0xBD), now_ms=0)
+
+            send(first, 0xB300, 0xB102, 0xBD28, 0xBE05, 0xBF07, 0xB402)
+            self.assertEqual(w.take(first, now_ms=0), (40, 5, 7))
+            send(second, 0xB300, 0xBE02, 0xBF07, 0xB402, *extra)
+            self.assertEqual(w.take(second, now_ms=0), expected)
+            self.assertIsNone(w.take(second, now_ms=0))
+            w.clear()
+            send(second, 0xB300, 0xBE02, 0xBF07, 0xB402)
+            self.assertIsNone(w.take(second, now_ms=0))
+
     def test_preparation_lifetime(self):
         from exposure import MultiWindow
 

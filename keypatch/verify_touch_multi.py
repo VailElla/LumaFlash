@@ -8,7 +8,7 @@ import common
 import verify_hss as h
 from families import shoot_touch, shutter
 from verify_local_shutter import Local, R
-from verify_multi import Pair, check_pair
+from verify_multi import Pair, check_pair, replay
 from verify_panel_ui import _image
 
 MODELS = tuple(shutter.SITES) + tuple(shutter.COMPACT)
@@ -83,6 +83,11 @@ def check(row):
 def duration(d, image, gr, rx):
     if not d.endswith(("c", "n")):
         return
+    from verify_settings import node
+
+    # Keep the same two Studio receivers across ALL -> ONE. A fresh
+    # directed timing update can use this camera's last successful level.
+    models = [node("ad200proii_mask", group=g, mode="M") for g in "AB"]
     # The two ROMs have different shutter-code tables. Both entries
     # in this test mean 300 ms and the next round has no cap.
     for rotate in (1, 0):
@@ -98,6 +103,12 @@ def duration(d, image, gr, rx):
             else:
                 c.write(t + (0x6C if c.it else 0x6E), 0xD7 if short else 0x80)
             row = c.shoot("armed" if short else "late", 0)
+            lamps = pair.play(row["frames"])
+            for model, lamp in zip(models, lamps, strict=True):
+                pulses, report = replay(model, row["frames"], d)
+                assert pulses == len(lamp["widths"]), (d, rotate, short, model.group, report, row)
+                if pulses:
+                    assert (report["level"], report["hz"]) == (lamp["level"], lamp["hz"])
             yield {
                 **row,
                 "owner": 0,
@@ -105,7 +116,7 @@ def duration(d, image, gr, rx):
                 "all": rotate,
                 "short": short,
                 "count": c.read(t),
-                "lamps": pair.play(row["frames"]),
+                "lamps": lamps,
             }
 
 

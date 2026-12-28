@@ -139,11 +139,12 @@ NTTL_DUP_CAVE_END = 0x08028790
 NTTL_DUP_CALLER = 0x080325EC
 RAM_STAMP = RAM_EXT_BASE + 0x54
 # STAMP +8 phase, +9 directed standard sample, +12 tick, +16 group/CH/ID.
-OPEN, ARMED, CANCELLED = 1, 2, 3
-# +20..27 hold the N preamble, original address and first tick. They
-# are independent of the active B3 transaction until it is validated.
+# Use the opening property as phase. Values at or above CANCELLED
+# cannot arm: BC is cancelled, BD/BE still lack fresh timing fields.
+OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
+# +20 holds one legacy prefix tag. N also saves address and first tick
+# in +21..27, independently of the active B3 transaction.
 GROUP_SITES = (RAM_RF_GROUP, RAM_RF_CH, RAM_RF_ID)
-PREPARE_ADDR = 0x08049200
 REGULAR_GATE = 0x08068480
 FAST_TAIL = REGULAR_GATE - 28
 RAM_RX_ROW = RAM_EXT_BASE + 0x48         # row, title, value
@@ -157,6 +158,7 @@ RF2_RX_HOOK = 0x08017998
 RF1_MOD_SWITCH = 0x08016CBA
 RF2_MOD_SWITCH = 0x08017D44
 RF2_MOD_SWITCH_END = 0x08017D8A
+MULTI_TIMING = RF2_MOD_SWITCH_END - 20
 RF_DEFAULT_SITES = (0x08016DAC, 0x08017E1A)
 RF2_RX_TAIL = 0x08017E1E
 RAM_RF_UNKNOWN = 0x2000014C
@@ -1478,7 +1480,7 @@ def _emit_prop_index_guard(a: _ThumbAsm) -> None:
 
 def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
     """在原有分组、抗重放和原生 TTL 处理之后接收 A9 <组> D8 <百 K>。"""
-    a = _ThumbAsm(RF2_MOD_SWITCH, RF2_MOD_SWITCH_END)
+    a = _ThumbAsm(RF2_MOD_SWITCH, MULTI_TIMING)
     a.b(RF1_MOD_SWITCH)
     a.label("dispatch")
     # RF1/RF2 进入 default 时 r1=命令-0xB0，r2=值，r6=1，r11=&mode_flags。
@@ -1516,39 +1518,83 @@ def _modeling_cct_patches() -> list[tuple[int, bytes, str]]:
     return patches
 
 
-def _n_preamble(ordinary):
-    """Old X1T N sends C0=2, directed B1 TTL and B9 (optionally E5)
-    before B3. Recognise only that sequence, once, after group filtering.
-    The normal B4 check still compares all three address bytes and age.
+def _legacy_timing(resume):
+    """Use the remaining 20 bytes of the verified duplicate switch.
+
+    Only an unframed BD starts this sequence. These C lamps always
+    supply BE then BF. Never inherit a count or rate from another shot.
     """
-    a = _ThumbAsm(proii_fonts.MENU_FREE[0], PREPARE_ADDR)
-    a.push([4, 5])
+    a = _ThumbAsm(MULTI_TIMING, RF2_MOD_SWITCH_END)
+    a.ldrb_i(5, 4, 8)
+    a.adds_i(5, 1)
+    a.cmp_r(1, 5)
+    a.bcc16("ne", "done")
+    a.cmp_i(5, 0xBF)
+    a.raw(bytes.fromhex("08bf"))  # IT EQ
+    a.movs(5, OPEN)
+    a.strb_i(5, 4, 8)
+    a.label("done")
+    a.b(resume)
+    return a.build()[0]
+
+
+def _rx_preamble(a):
+    """Recognise the two legacy prefixes after group filtering.
+
+    X1T N sends C0=2, directed B1 TTL and B9 (optionally E5) before B3.
+    Older C lamps send C0=1, broadcast B1 Multi and directed BD without B3.
+    Both paths still check all three address bytes and age at B4.
+    """
+    a.push([4, 5, 6])
     a.ldr_lit(4, RAM_STAMP)
     a.ldrb_i(3, 4, 20)
     a.movs(5, 0)
     a.strb_i(5, 4, 20)  # unexpected field or cancellation discards the prefix
     a.cmp_i(1, 0xC0)
-    a.bcc16("ne", "mode")
+    a.bcc16("ne", "prefix_mode")
     a.cmp_i(0, 80)
     a.bcc16("ne", "ordinary")
+    a.cmp_i(2, 1)
+    a.bcc16("ne", "try_n")
+    a.movs(5, 0xC1)
+    a.strb_i(5, 4, 20)
+    a.label("try_n")
     a.cmp_i(2, 2)
     a.bcc16("ne", "ordinary")
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
     a.str_i(3, 4, 24)
-    a.ldr_lit(5, RAM_RF_GROUP)
+    a.ldr_lit(5, RAM_MODE_FLAGS)
     for i, addr in enumerate(GROUP_SITES):
-        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
+        a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
         a.strb_i(3, 4, 21 + i)
     a.b16("remember")
-    a.label("mode")
+    a.label("prefix_mode")
     a.cmp_i(1, 0xB1)
     a.bcc16("ne", "level")
+    # V100 C/N legitimately send B4 *before* B1 and BD. Only
+    # C0=1 / B1=2 may replace a still-live round. A rejected fast
+    # FIFO byte can consume C0: in that case the old round is already
+    # cancelled, and broadcast B1 still needs addressed BD and a new B4.
+    a.cmp_i(2, 2)
+    a.bcc16("ne", "nikon")
+    a.cmp_i(3, 0xC1)
+    a.bcc16("eq", "bank")
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, CANCELLED)
+    a.bcc16("ne", "resume")
+    a.label("bank")
+    a.cmp_i(0, 80)
+    a.bcc16("ne", "resume")
+    a.movs(5, 0xBD)
+    a.strb_i(5, 4, 20)
+    # Retire the earlier round until this group's BD arrives.
+    a.b16("cancel")
+    a.label("nikon")
     a.cmp_i(3, 0xC0)
     a.bcc16("ne", "ordinary")
-    a.cmp_i(2, 0)
-    a.bcc16("ne", "ordinary")
-    a.b16("addressed")
+    a.cbz(2, "addressed")
+    a.b16("ordinary")
     a.label("level")
     a.cmp_i(1, 0xB9)
     a.bcc16("ne", "start")
@@ -1561,24 +1607,23 @@ def _n_preamble(ordinary):
     a.label("remember")
     a.strb_i(1, 4, 20)
     a.label("ordinary")
-    a.pop([4, 5])
-    a.b(ordinary)
+    a.b16("end")
 
     a.label("start")
-    a.cmp_i(3, 0xB9)
-    a.bcc16("ne", "ordinary")
     a.cmp_i(1, 0xB3)
-    a.bcc16("ne", "ordinary")
-    a.cmp_i(0, 80)
-    a.bcc16("ne", "ordinary")
+    a.bcc16("ne", "end")
     a.cmp_i(2, 1)
-    a.bcc16("hi", "ordinary")
+    a.bcc16("hi", "cancel")
+    a.cmp_i(3, 0xB9)
+    a.bcc16("ne", "begin")
+    a.cmp_i(0, 80)
+    a.bcc16("ne", "begin")
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
     a.ldr_i(5, 4, 24)
     a.subs_r(3, 3, 5)
     a.cmp_i(3, 250)
-    a.bcc16("hi", "ordinary")
+    a.bcc16("hi", "begin")
     a.movs(5, 0)
     a.str_i(5, 4)
     a.ldr_lit(3, 0x20000042)
@@ -1594,19 +1639,17 @@ def _n_preamble(ordinary):
     a.strb_i(3, 4, 9)
     a.ldr_lit(5, RAM_NTTL_STATE)
     a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
-    a.cmp_i(3, 0)
-    a.bcc16("ne", "linear")
-    a.movs(3, 0xB3)
-    a.b16("mark")
-    a.label("linear")
+    a.cbz(3, "standard")
     a.ldrb_i(3, 4, 16)
     a.adds_i(3, 1)
+    a.b16("mark")
+    a.label("standard")
+    a.movs(3, 0xB3)
     a.label("mark")
     a.strb_i(3, 5, proii_direct.WINDOW)
-    a.pop([4, 5])
+    a.pop([4, 5, 6])
     a.movs(3, 0)
     a.bx_lr()
-    return a.build()[0]
 
 
 def _rx_round(policy):
@@ -1616,27 +1659,22 @@ def _rx_round(policy):
     the actual HSS profile in the native handler. Do not arm a fast radio
     for an empty TTL group, a cancelled exposure or a previous address.
     """
-    a = _ThumbAsm(PREPARE_ADDR, proii_fonts.MENU_FREE[1])
-    a.label("new_round")
-    a.push([4, 5, 6])
-    a.ldr_lit(4, RAM_STAMP)
-    a.cmp_i(1, 0xB3)
-    a.bcc16("ne", "end")
+    # Both paths share the saved registers, RAM_STAMP pointer and
+    # literal pool in the fixed gap before the menu records.
+    a = _ThumbAsm(*proii_fonts.MENU_FREE)
+    _rx_preamble(a)
+    a.label("begin")
+    a.str_i(1, 4, 8)  # B3 or directed BD, clearing the old sample at +9
     a.movs(3, 0)
-    a.str_i(3, 4, 8)
     a.ldr_lit(5, 0x20000042)
     a.strb_i(3, 5)
-    a.cmp_i(2, 1)
-    a.bcc16("hi", "cancel")
     a.str_i(3, 4)     # valid B3 also overrides the retransmission clock
-    a.movs(3, OPEN)
-    a.strb_i(3, 4, 8)
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
     a.str_i(3, 4, 12)
-    a.ldr_lit(5, RAM_RF_GROUP)
+    a.ldr_lit(5, RAM_MODE_FLAGS)
     for i, addr in enumerate(GROUP_SITES):
-        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
+        a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
         a.strb_i(3, 4, 16 + i)
     a.b16("resume")
 
@@ -1656,6 +1694,16 @@ def _rx_round(policy):
     a.b16("resume")
 
     a.label("property")
+    a.cmp_i(1, 0xBD)
+    a.bcc16("lo", "reading")
+    a.bcc("hi", MULTI_TIMING)
+    a.cmp_i(3, 0xC1)
+    a.bcc16("eq", "cancel")
+    a.cmp_i(3, 0xBD)
+    a.bcc16("ne", "resume")
+    a.cmp_i(0, 80)
+    a.bcc16("ne", "begin")
+    a.label("reading")
     a.cmp_i(1, 0xB9)
     a.bcc16("ne", "mode")
     a.cmp_i(0, 80)
@@ -1680,13 +1728,7 @@ def _rx_round(policy):
     a.cmp_i(3, 0)
     a.bcc16("eq", "resume")
     a.cmp_i(3, CANCELLED)
-    a.bcc16("eq", "reject")
-    a.ldr_lit(5, RAM_RF_GROUP)
-    for i, addr in enumerate(GROUP_SITES):
-        a.ldrb_i(3, 5, addr - RAM_RF_GROUP)
-        a.ldrb_i(6, 4, 16 + i)
-        a.cmp_r(3, 6)
-        a.bcc16("ne", "reject")
+    a.bcc16("hs", "reject")
     a.ldr_lit(5, 0x2000066C)
     a.ldr_i(3, 5)
     a.ldr_i(5, 4, 12)
@@ -1694,6 +1736,11 @@ def _rx_round(policy):
     a.cmp_i(3, 250)
     a.bcc16("hi", "reject")
     a.ldr_lit(5, RAM_MODE_FLAGS)
+    for i, addr in enumerate(GROUP_SITES):
+        a.ldrb_i(3, 5, addr - RAM_MODE_FLAGS)
+        a.ldrb_i(6, 4, 16 + i)
+        a.cmp_r(3, 6)
+        a.bcc16("ne", "reject")
     a.ldrb_i(3, 5)
     a.lsls_i(3, 3, 30)
     a.bcc16("ne", "allow")   # manual and Multi have their own OFF tests
@@ -1702,8 +1749,7 @@ def _rx_round(policy):
     a.bcc16("ne", "allow")
     a.ldr_lit(5, RAM_NTTL_STATE)
     a.ldrb_i(3, 5, proii_direct.DIRECT_ACTIVE)
-    a.cmp_i(3, 0)
-    a.bcc16("eq", "reject")
+    a.cbz(3, "reject")
     a.label("allow")
     a.movs(3, ARMED)
     a.strb_i(3, 4, 8)
@@ -3329,9 +3375,8 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     rx, choices = _receiver_menu(ulabels, mlabels)
     resolved.append((EXTRA_CAVE_END, rx, "TTL RX menu and persistence"))
     prep, hooks = _rx_round(choices)
-    prefix = _n_preamble(hooks["new_round"])
-    resolved.append((proii_fonts.MENU_FREE[0], prefix, "Legacy N preamble before B3"))
-    resolved.append((hooks["new_round"], prep, "Radio preparation, addressed reading and cancel"))
+    resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
+    resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
     gate, starts = _regular_gate()
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
     for address, skip in ((0x08016FB0, 0x0801700E), (0x0801756A, 0x080175CA)):
@@ -3570,7 +3615,7 @@ def _check(data: bytes, patches: list[tuple[int, bytes, str]]) -> None:
             orig_slice = ORIG_SITES[va][:len(new_b)]
             if len(orig_slice) == len(new_b) and data[off:off + len(new_b)] != orig_slice:
                 raise ValueError("0x%08X 处原版字节不符（%s）" % (va, desc))
-        elif va == RF2_MOD_SWITCH:
+        elif va in (RF2_MOD_SWITCH, MULTI_TIMING):
             # 两份开关代码仅 PC 相对寻址和跳转位移不同。锁定完整分支和边界。
             size = RF2_MOD_SWITCH_END - RF2_MOD_SWITCH
             for site, digest in (
@@ -3578,7 +3623,8 @@ def _check(data: bytes, patches: list[tuple[int, bytes, str]]) -> None:
                 (RF2_MOD_SWITCH, "0f87a48a30518f65d7db2e2aef54d985133a724293f43773eed77da671af8223"),
             ):
                 start = _off(site)
-                if len(new_b) > size or hashlib.sha256(data[start:start + size]).hexdigest() != digest:
+                limit = MULTI_TIMING if va == RF2_MOD_SWITCH else RF2_MOD_SWITCH_END
+                if va + len(new_b) > limit or hashlib.sha256(data[start:start + size]).hexdigest() != digest:
                     raise ValueError("原版造型灯开关分支不匹配或空间不足")
         elif va == EXTRA_CAVE_ADDR:
             if data[off:off + len(new_b)] != b"\xff" * len(new_b):
