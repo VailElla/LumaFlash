@@ -159,13 +159,15 @@ function matches(row, query) {
     });
 }
 
+const versionEvidenceHint = "标记缺失或看不清时，可查本机以前的升级记录，也可请设备售后确认版本。";
+
 function versionHint(family, row) {
   let note = "";
   if (family === "AD200 Pro") {
-    note = !row ? "请查看机身是否带有 Version A 贴纸。" :
-      row.id === "ad200a" ? "仅用于带 Version A 贴纸的 AD200 Pro。" : "仅用于没有 Version A 贴纸的 AD200 Pro。";
+    const version = row ? `当前选项：${row.id === "ad200a" ? "Version A 版" : "普通版"}。` : "";
+    note = version + "AD200 Pro 有普通版和 Version A 版；机身上的 Version A 标记可作为线索。" + versionEvidenceHint;
   } else if (family === "X2T") {
-    note = "请核对卡口和机身上的 Z01、Z02 或无标记版本。同名文件不能混用。";
+    note = "先确认卡口，再核对本机适用的固件版本。能读到 Z01、Z02 等机身标记时，可作为线索。" + versionEvidenceHint;
   } else if (row?.id === "x3pron") {
     note = "完整固件的普通版和联动版都会改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
@@ -388,7 +390,7 @@ async function connect() {
   state.connection = data;
   show("");
   text("connectionTitle", data.manual ? "已连接，请手动核对机身" : "设备型号已匹配");
-  text("connectionTip", data.manual ? "这台设备无法完整报告型号。请逐项对照机身、卡口和贴纸，无法确认时请不要写入。" :
+  text("connectionTip", data.manual ? ("这台设备未报告完整的型号或硬件版本，请核对型号、卡口和本机适用的固件版本。" + versionEvidenceHint) :
     "请再次核对机身型号和版本。两分钟内未确认，需要重新检查连接。");
   $("connected").hidden = false;
   startProofClock(data, started);
@@ -402,7 +404,7 @@ function review() {
   text("confirmName", state.target.name + " · " + describe(state.target));
   text("confirmFirmware", [state.file.name, officialFirmware.profileLabel(state.file.pairingProfile), state.file.filename].filter(Boolean).join(" · "));
   text("confirmCopy", state.connection.manual ?
-    "设备未完整报告型号。我已亲自核对机身、卡口和版本标记，确认文件匹配。" :
+    "设备未报告完整型号。我已亲自核对本机型号、卡口及硬件版本，确认文件匹配。" :
     "我已核对机身型号与版本，确认要写入这台设备。");
   $("confirm").showModal();
 }
