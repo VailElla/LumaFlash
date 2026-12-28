@@ -184,16 +184,16 @@ class Updates:
                 "hot": bool(self._ready and self._ready.target == "Studio"),
             }
 
-    def check(self):
+    def check(self, startup=None):
         with self._lock:
             if self._state in ("checking", "downloading") or self._retry_at > time.time():
                 return
             self._state = "checking"
-        threading.Thread(target=self._run, name="app-update", daemon=True).start()
+        threading.Thread(target=self._run, args=(startup,), name="app-update", daemon=True).start()
 
-    def _run(self):
+    def _run(self, startup=None):
         try:
-            ready = self._download()
+            ready = self._download(startup)
             with self._lock:
                 self._ready = ready or self._ready
                 self._state = "ready" if self._ready else "current"
@@ -204,8 +204,8 @@ class Updates:
                 self._retry_at = release.retry_at(exc, int(time.time()))
                 self._state = "limited" if self._retry_at else "failed"
 
-    def _download(self):
-        index = release.get(release.INDEX, 2 * release.MIB)
+    def _download(self, startup=None):
+        index = (startup or release.StartupIndex()).read(release.get)
         for version in release.candidates(index, self.current, self.target):
             envelope = release.get(f"{release.DOWNLOAD}{version}/{release.MANIFEST}", release.MANIFEST_LIMIT)
             assets = release.verify(envelope, version)

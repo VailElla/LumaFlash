@@ -22,7 +22,7 @@ import zipfile
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+from flasher import app_release, app_updates, engine, firmware_library as lib, library_updates as updates
 from flasher.file_lock import slot_lock
 from scripts import package_firmware_library as package
 
@@ -126,6 +126,38 @@ class LibraryUpdates(unittest.TestCase):
     def stage(self):
         self.client._run()
         self.assertEqual(self.client.status()["state"], "ready")
+
+    def test_startup_workers_share_only_the_listing_and_manual_check_is_fresh(self):
+        app = app_updates.Updates(self.root / "apps", "Windows-x64", "2026.12.28.4", "0" * 64)
+        startup = app_release.StartupIndex()
+        barrier = threading.Barrier(2, timeout=10)
+
+        def start(client):
+            barrier.wait()
+            client._run(startup)
+
+        with patch.object(app_release, "get", self.fetch), ThreadPoolExecutor(2) as pool:
+            list(pool.map(start, [app, self.client]))
+            self.assertEqual(app.status()["state"], "current")
+            self.assertEqual(self.client.status()["state"], "ready")
+            self.assertEqual(self.requests, [app_release.INDEX, self.catalog, self.asset])
+            app._run()
+            self.assertEqual(self.requests.count(app_release.INDEX), 2)
+
+    def test_shared_startup_failure_preserves_the_seed_and_can_be_retried(self):
+        startup = app_release.StartupIndex()
+        index = self.files.pop(app_release.INDEX)
+        self.client._run(startup)
+        self.files[app_release.INDEX] = index
+        app = app_updates.Updates(self.root / "apps", "Windows-x64", "2026.12.28.4", "0" * 64)
+        with patch.object(app_release, "get", self.fetch):
+            app._run(startup)
+        self.assertEqual(self.requests, [app_release.INDEX])
+        self.assertIs(self.client.active, self.seed)
+        self.assertEqual(self.client.status()["state"], "failed")
+        self.assertEqual(app.status()["state"], "failed")
+        self.stage()
+        self.assertEqual(self.requests.count(app_release.INDEX), 2)
 
     def test_custom_key_first_run_without_network_and_cache_is_immutable(self):
         normal = self.client.active.select("ad100")

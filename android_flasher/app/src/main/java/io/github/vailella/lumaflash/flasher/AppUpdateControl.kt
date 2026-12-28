@@ -60,7 +60,7 @@ internal class AppUpdateControl(
         }
     }
 
-    fun start() {
+    fun start(startup: StartupIndex) {
         button.setOnClickListener {
             val prepared = ready
             when {
@@ -70,7 +70,7 @@ internal class AppUpdateControl(
                 else -> confirm(prepared)
             }
         }
-        if (!BuildConfig.DEBUG) check(automatic = true)
+        if (!BuildConfig.DEBUG) check(automatic = true, startup = startup)
     }
 
     fun stop() {
@@ -101,14 +101,14 @@ internal class AppUpdateControl(
         return file
     }
 
-    private fun check(automatic: Boolean) {
+    private fun check(automatic: Boolean, startup: StartupIndex = StartupIndex()) {
         val quotaMessage = "GitHub 暂时限制了检查次数，请稍后再试。"
         if (System.currentTimeMillis() / 1000 < retryAt) {
             if (!automatic) message(quotaMessage)
             return
         }
         if (!automatic) button.text = "检查中…"
-        run({ updates.prepare()?.also { validate(it) } }) { result ->
+        run({ updates.prepare(startup)?.also { validate(it) } }) { result ->
             ready = result.getOrNull()
             button.text = if (ready != null) "新版已就绪" else "应用更新"
             val quota = result.exceptionOrNull() as? AppQuota

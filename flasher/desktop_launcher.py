@@ -205,12 +205,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             acknowledge()
     if updates and open_ui:
-        updates.check()
+        from flasher.app_release import StartupIndex
+        startup = StartupIndex()
+        updates.check(startup)
         import fw_official_feed
         try:
             library = fw_official_feed.library()
             if library:
-                library.check()
+                library.check(startup)
         except (OSError, ValueError, KeyError, TypeError):
             # An invalid local package must not block file import or silently use the network.
             pass

@@ -60,7 +60,7 @@ internal class LibraryControl(
 
     private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
 
-    fun start() {
+    fun start(startup: StartupIndex) {
         button.shown(bundled)
         if (!bundled) return
         button.setOnClickListener { details() }
@@ -81,7 +81,7 @@ internal class LibraryControl(
                 }
                 render()
                 refresh()
-                if (!BuildConfig.DEBUG && updates != null && updates?.ready == null) check(false)
+                if (!BuildConfig.DEBUG && updates != null && updates?.ready == null) check(false, startup)
             }
         }
     }
@@ -113,7 +113,7 @@ internal class LibraryControl(
         dialog.show()
     }
 
-    private fun check(manual: Boolean) {
+    private fun check(manual: Boolean, startup: StartupIndex = StartupIndex()) {
         val store = updates ?: return
         if (working) return
         if (System.currentTimeMillis() / 1000 < retryAt) {
@@ -124,7 +124,7 @@ internal class LibraryControl(
         message = "正在检查固件库更新…"
         if (manual) toast(message)
         worker.execute {
-            val result = runCatching { store.check { text -> onUi { message = text } } }
+            val result = runCatching { store.check(startup) { text -> onUi { message = text } } }
             onUi {
                 working = false
                 val error = result.exceptionOrNull()

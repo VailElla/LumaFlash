@@ -18,6 +18,14 @@ private const val MANIFEST = "LumaFlash-updates.json"
 private const val APK_LIMIT = 64 * 1024 * 1024
 internal class AppQuota(val retryAt: Long) : Exception()
 
+/** Share only the public listing between the two workers started by this activity. */
+internal class StartupIndex {
+    private var response: Result<String>? = null
+
+    @Synchronized fun read(load: () -> String): String =
+        (response ?: runCatching(load).also { response = it }).getOrThrow()
+}
+
 internal fun appRetryAt(code: Int, remaining: String?, reset: String?, after: String?, now: Long): Long {
     if (code != 429 && (code != 403 || (remaining != "0" && after.isNullOrBlank()))) return 0
     val delay = after?.takeIf { it.length <= 8 }?.toLongOrNull() ?: 0
@@ -168,8 +176,8 @@ internal class AppUpdates(
 
     fun file(update: AppUpdate) = File(cache, update.digest + ".apk")
 
-    fun prepare(): AppUpdate? {
-        val version = latest(JSONArray(read(INDEX, 2 * 1024 * 1024))) ?: return null
+    fun prepare(startup: StartupIndex = StartupIndex()): AppUpdate? {
+        val version = latest(JSONArray(startup.read { read(INDEX, 2 * 1024 * 1024) })) ?: return null
         val base = "$DOWNLOAD$version/"
         val update = verify(JSONObject(read(base + MANIFEST, 16 * 1024)), version)
         check(cache.isDirectory || cache.mkdirs())

@@ -155,11 +155,12 @@ class MainActivity : AppCompatActivity() {
         appUpdates = AppUpdateControl(this, screen.updateButton) {
             session.active != null || session.importing || session.scan != null
         }
-        appUpdates.start()
+        val startup = StartupIndex()
+        appUpdates.start(startup)
         library = LibraryControl(this, screen.libraryButton, session, { appUpdates.signer }) {
             if (source() == DEFAULT_SOURCE) refreshCatalog()
         }
-        library.start()
+        library.start(startup)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true

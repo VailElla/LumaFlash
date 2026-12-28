@@ -126,6 +126,33 @@ class LibraryUpdatesTest {
         session.finish(job)
     }
 
+    @Test fun onlyTheInitialListingIsSharedAcrossTheTwoUpdateChannels() {
+        publish()
+        val store = client()
+        val app = AppUpdates(temp.newFolder(), "2026.12.28.4", key.public) { uri, consume ->
+            requests += uri.toString()
+            files.getValue(uri.toString()).inputStream().use(consume)
+        }
+        val startup = StartupIndex()
+        assertNull(app.prepare(startup))
+        assertEquals(version, store.check(startup)!!.catalog.version)
+        assertEquals(listOf(INDEX, remote + manifest, asset), requests)
+        assertNull(app.prepare())
+        assertEquals(2, requests.count { it == INDEX })
+    }
+
+    @Test fun sharedOfflineStartupDoesNotBlockAFreshManualCheck() {
+        val startup = StartupIndex()
+        val store = client()
+        assertTrue(runCatching { store.check(startup) }.exceptionOrNull() is IOException)
+        val app = AppUpdates(temp.newFolder(), "2026.12.28.4", key.public) { _, _ -> fail("Duplicate listing") }
+        assertTrue(runCatching { app.prepare(startup) }.exceptionOrNull() is IOException)
+        assertSame(seed, store.active)
+        publish()
+        assertNotNull(store.check())
+        assertEquals(2, requests.count { it == INDEX })
+    }
+
     @Test fun distinguishRateLimitsNetworkAndValidationFailuresWithoutExposingDetails() {
         val privateDetail = "private.example/path"
         val failures = listOf(

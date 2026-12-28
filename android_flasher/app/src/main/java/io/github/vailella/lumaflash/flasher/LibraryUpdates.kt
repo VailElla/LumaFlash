@@ -104,10 +104,10 @@ internal class LibraryUpdates(
         return result
     }
 
-    fun check(progress: (String) -> Unit = {}): FirmwareLibrary? {
+    fun check(startup: StartupIndex = StartupIndex(), progress: (String) -> Unit = {}): FirmwareLibrary? {
         ready?.let { return it }
-        val version = latest(JSONArray(receive(INDEX, 2 * CATALOG_LIMIT)
-            .decodeToString(throwOnInvalidSequence = true))) ?: return null
+        val index = startup.read { receive(INDEX, 2 * CATALOG_LIMIT).decodeToString(throwOnInvalidSequence = true) }
+        val version = latest(JSONArray(index)) ?: return null
         val url = "https://github.com/VailElla/LumaFlash/releases/download/$PREFIX$version/"
         val signed = receive(url + ENVELOPE, SIGNED_LIMIT)
         val meta = verify(signed, version)
