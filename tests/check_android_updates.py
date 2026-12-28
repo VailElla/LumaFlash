@@ -351,7 +351,8 @@ def launch(adb, *, fresh=False):
 
 
 def rehearse(adb, tap, case):
-    tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key"})
+    # Published replays can install older clients; current clients label the source.
+    tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"})
     tap({PACKAGE}, set(), edit=True)
     adb("shell", "input", "text", "2867")
     tap({PACKAGE}, {"使用自定义"})

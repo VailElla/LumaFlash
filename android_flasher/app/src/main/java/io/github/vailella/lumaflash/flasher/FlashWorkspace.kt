@@ -61,8 +61,8 @@ internal class FlashWorkspace(
     private val source = context.panel()
     private val key = context.action("默认 KEY", StudioColors.soft, StudioColors.ink, events.chooseKey)
     private val online = SourceItem(context, Mark.ONLINE, "选择设备", "正在读取固件清单…")
-    private val local = SourceItem(context, Mark.FILE, "导入本机文件", "支持 BIN、DFU、FRI 和 ZIP")
-    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "选择机型后提供匹配的设备底包")
+    private val local = SourceItem(context, Mark.FILE, "按原配置导入本机文件", "支持 BIN、DFU、FRI 和 ZIP")
+    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "沿用发布配对配置；选择机型后提供匹配的底包")
     private val selected = context.panel()
     private val name = context.label("", 17, bold = true)
     private val fileDetails = context.label("", 13, StudioColors.muted)
@@ -329,7 +329,7 @@ internal class FlashWorkspace(
         selected.shown(valid && !guide.performing)
         source.shown(!activity && (!valid || expanded))
         chooseAgain.text = if (expanded) "收起来源" else "更换固件"
-        key.text = if (custom) "自定义 KEY" else "默认 KEY · D798"
+        key.text = if (custom) "完整固件 · 自定义 KEY" else "完整固件 · 默认 KEY"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
         pack.available(guide.allowSource)
@@ -340,7 +340,8 @@ internal class FlashWorkspace(
         if (file != null && valid) {
             name.text = file.target?.choiceLabel() ?: file.filename
             fileDetails.text = listOfNotNull(
-                file.target?.version, file.protocol, String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),
+                flash.firmwarePairing?.label, file.target?.version, file.protocol,
+                String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),
                 if (file.checksumVerified) "清单已核对" else "请核对文件指纹"
             ).joinToString(" · ")
             fileDigest.text = "SHA-256  " + file.sha256.take(15) + "…" + file.sha256.takeLast(7)
