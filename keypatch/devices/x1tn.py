@@ -299,7 +299,7 @@ SPEC = {
 DEVICE = _fam.make_device_info(SPEC)
 DEVICE["options"].append(lighting.option("control", "program"))
 x1t_avr.usb.add(DEVICE, SPEC)
-DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.pages.size(SPEC))
+DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.pages.size(SPEC), SPEC["payload_size"])
 DEVICE["notes"] += (
     " GR 之后三项为增强协议发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。"
     "继续滚动可调灯、选择四个分组预设和扫描频道。扫描只显示建议，保留手选频道。"

@@ -24,7 +24,12 @@ ARM = {
     "it32/x5": "x5",
     "it32_wz/controls": "it32_wz",
     "shared/shutter": "shutter",
-    "shared/mode_link": "ad100ii_radio mode_sender mode_radio mode_receiver mode_bitmap mode_compact",
+    "shared/mode_link": (
+        "ad100ii_radio mode_sender mode_radio mode_receiver mode_bitmap mode_compact "
+        "mode_button mode_pro mode_pro_page mode_rotary mode_strobe mode_snapshot mode_eeprom "
+        "mode_relay mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
+        "mode_segment_p mode_segment_menu mode_segment_menu_p mode_segment_receive"
+    ),
     "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
     "shared/studio_lamp": "studio_lamp pack_lamp ad100ii_lamp",
     "tt350s/controls": "segment_panel",
@@ -45,9 +50,14 @@ ARM = {
     "xproc/controls": "xpro_panel",
     "xproc/pages": "xpro_pages",
 }
-AVR = {"tt685c/controls": "avr_dial", "x1tc/controls": "x1tc_pages x1tn_pages x1ts_pages"}
+AVR = {
+    "tt685c/controls": "avr_dial",
+    "x1tc/controls": "x1tc_pages x1tn_pages x1ts_pages",
+    "shared/avr_mode": "avr_mode_dual avr_mode_tx avr_mode_rx",
+}
 MODULES = ARM | AVR
 SHARED_HEADERS = {
+    "shared/mode_link/codec.h": ("shared/m0_dial", "shared/avr_mode"),
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
                               "x3s/controls", "x3pros/controls", "x2tc/controls", "xpro2c/controls",
                               "it32/controls", "it32_wz/controls"),

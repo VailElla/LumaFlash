@@ -16,8 +16,8 @@ from verify_zoom import checked, read_targets
 
 
 class Rotary(Lamp):
-    def __init__(self, did, enabled, journal=None):
-        super().__init__(did, 63 | (avr_dial.PROGRAM if enabled else 0), contact=False)
+    def __init__(self, did, enabled, journal=None, *, secure=True):
+        super().__init__(did, (63 if secure else 47) | (avr_dial.PROGRAM if enabled else 0), contact=False)
         if journal is not None:
             self.journal = dict(journal)
             self.run(STORE[did][0], budget=30000)
@@ -26,7 +26,7 @@ class Rotary(Lamp):
         self.site, _, self.menu, self.editing, self.channel = avr_dial.BOARDS[did]
         self.cursor = self.e["cfn_sel_ram"]
         self.top = self.first + len(self.options)
-        self.heights = 15 if enabled else 7
+        self.heights = 16 if enabled else 8
         self.cw = self.e["cfn_up_wrap"] - 14
         self.ccw = self.e["cfn_dn_wrap"] - 16
         self.r[self.e["wireless_ram"]] = 3
@@ -49,7 +49,7 @@ class Rotary(Lamp):
         self.run(self.ccw)
 
     def select(self, row):
-        if not 0 <= row < self.heights:
+        if not -self.top <= row < self.heights:
             raise AssertionError(row)
         target = self.top + row
         if self.r[self.cursor] == target and self.r[self.editing]:

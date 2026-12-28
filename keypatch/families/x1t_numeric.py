@@ -90,11 +90,14 @@ def check(spec, base, key, opts):
 
 
 def size(spec):
+    # A1U/B1 word addresses remain 16-bit. The appended radio code
+    # uses the same high-bank records already supported by USB builds.
+    radio = 2816
     m = MODULES.get(spec["id"])
     if not m or not m.CODE:
-        return 1120
+        return 1120 + radio
     end = m.ENTRY + len(m.CODE) + 192
-    return (end - spec["payload_size"] + 15) & ~15
+    return ((end - spec["payload_size"] + 15) & ~15) + radio
 
 
 def invoke(a, did, mask, action):

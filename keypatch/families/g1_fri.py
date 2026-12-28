@@ -2249,7 +2249,7 @@ def _emit_ad600_flash_ext(
 # ---------------------------------------------------------------------------
 # 通用 ATxmega AVR 三层纵深抗重放引擎（SPECK-64/128 12B 滚动码 + CC2500 物理层反制）
 # ---------------------------------------------------------------------------
-def _build_avr_speck64_128(base_pc: int) -> bytes:
+def _build_avr_speck64_128(base_pc: int, *, key_in_ram=False) -> bytes:
     """纯 AVR 机器码 NSA 标准 27 轮 SPECK-64/128 块加密（266 B，零查表，100% 匹配 antireplay.py）。
 
     ABI::
@@ -2267,13 +2267,16 @@ def _build_avr_speck64_128(base_pc: int) -> bytes:
     a.emit(_avr_out(0x3D, 28))
     a.emit(_avr_out(0x3E, 29))
 
+    # The independent mode-control key can be installed above the
+    # first 64 KiB. Its boot binding supplies the same words in SRAM.
+    fetch = _avr_ld_z_inc if key_in_ram else _avr_lpm_z_inc
     for r in (16, 17, 18, 19):
-        a.emit(_avr_lpm_z_inc(r))
+        a.emit(fetch(r))
     a.emit(_avr_movw(26, 28))
     a.emit(_avr_adiw(26, 1))
     a.emit(_avr_ldi(20, 12))
     a.label("cp_k")
-    a.emit(_avr_lpm_z_inc(24))
+    a.emit(fetch(24))
     a.emit(_avr_st_x_inc(24))
     a.emit(_avr_dec(20))
     a.brne("cp_k")

@@ -6,14 +6,14 @@ import struct
 
 from common import normalize_options
 
-from families import avr_direct, avr_manual
+from families import avr_direct, avr_manual, avr_mode
 from families import g1_fri as v
 from families import panel_fri as image
 from families import x1t_numeric as pages
 from families import x1t_usb as usb
 
 SIZE = 1120
-LIMIT = 0x10000
+LIMIT = usb.LIMIT
 # First free bytes beyond the existing board data and radio scratch.
 STATE = {"x1tc": 0x2469, "x1tn": 0x277A, "x1ts": 0x22B3}
 
@@ -358,12 +358,12 @@ def _settings(a, ops, rom, spec, mask):
         pages.invoke(a, d, mask, 6)
     emit(v._avr_sts(state, 1) + v._avr_push(16))
     read(2)
-    emit(v._avr_mov(16, 24) + v._avr_andi(24, 0xF8) + v._avr_cpi(24, 0xA0))
+    emit(v._avr_mov(16, 24) + v._avr_andi(24, 0xB8) + v._avr_cpi(24, 0xA0))
     a.brne("loaded")
     read(3)
     emit(v._avr_com(24) + v._avr_cp(24, 16))
     a.brne("loaded")
-    emit(v._avr_andi(24, 7) + v._avr_sts(state, 24))
+    emit(v._avr_andi(24, 7 | avr_mode.ENABLE) + v._avr_sts(state, 24))
     a.label("loaded")
     # Bind the bank to its offset, including when power fails before
     # the native KEY/GR tail writes the new selector.
@@ -408,7 +408,7 @@ def _settings(a, ops, rom, spec, mask):
     emit(
         v._avr_ldi(28, 2)
         + v._avr_lds(29, state)
-        + v._avr_andi(29, 7)
+        + v._avr_andi(29, 7 | avr_mode.ENABLE)
         + v._avr_ori(29, 0xA0)
         + v._avr_call(sync)
     )
@@ -831,7 +831,7 @@ def _shoe(a, ops, rom, spec):
         emit(old + v._avr_jmp(entry + 4))
 
 
-def program(spec, rom, mask=0):
+def program(spec, rom, mask, key):
     a = v._AvrAsm(len(rom))
     ops = {}
     _rows(a, spec)
@@ -845,7 +845,10 @@ def program(spec, rom, mask=0):
         code = pages.finish(a, ops, rom, spec["id"], mask)
         if mask & usb.USB:
             code = usb.attach(spec, code, rom, ops)
-        return code, ops
+        return avr_mode.attach(
+            spec, rom, code, ops, key, secure=bool(mask & 1), station=(mask >> 1) & 3,
+            state=STATE[spec["id"]], last=menu(spec)+3+(18 if mask & pages.PROGRAM else 10),
+        )
     return a.link(), ops
 
 
@@ -864,8 +867,8 @@ def apply(spec, device, data, key, options):
     mask = _pack(opts)
     enabled = bool(mask & usb.USB)
     result = image.install(
-        pages.fit(spec, base, report), usb.size(spec, enabled), usb.LIMIT if enabled else LIMIT, mask,
-        lambda b: program(spec, b, mask), report, compact=True, second_bank=enabled,
+        pages.fit(spec, base, report), usb.size(spec, enabled), LIMIT, mask,
+        lambda b: program(spec, b, mask, key), report, compact=True, second_bank=True,
     )
     return result, report
 
@@ -888,8 +891,8 @@ def verify(spec, device, data, key, options):
         if (
             mask != _pack(opts) or enabled != bool(mask & usb.USB)
             or image.install(
-                base, size, usb.LIMIT if enabled else LIMIT, mask, lambda b: program(spec, b, mask),
-                compact=True, second_bank=enabled,
+                base, size, LIMIT, mask, lambda b: program(spec, b, mask, key),
+                compact=True, second_bank=True,
             )
             != data
         ):

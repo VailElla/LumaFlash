@@ -108,8 +108,7 @@ def _startup_data_end(payload):
     return None
 
 
-def data_end(payload):
-    """The emulator has no startup copy loop. Give it the same end as the MCU."""
+def _footer_end(payload):
     if len(payload) >= FOOTER.size:
         magic, end, _, _, count, _ = FOOTER.unpack_from(
             payload, len(payload) - FOOTER.size
@@ -121,7 +120,14 @@ def data_end(payload):
             and (len(payload) - end) % 16 == 0
         ):
             return end
-    return _startup_data_end(payload) or len(payload)
+    return None
+
+
+def data_end(payload):
+    """An X1R base may already carry the AR tail before the new footer.
+    Startup never copies either extension to SRAM.
+    """
+    return _startup_data_end(payload) or _footer_end(payload) or len(payload)
 
 
 def install(data, size, limit, options, program, report=None, *, compact=False, second_bank=False):
@@ -187,7 +193,7 @@ def restore(data, size):
     info = fri.unpack_fri(data)
     image = info["payload"]
     start = len(image) - size
-    if start <= 0 or data_end(image) != start:
+    if start <= 0 or _footer_end(image) != start:
         raise ValueError("Missing AVR settings footer")
     _, _, check, opts, count, total = FOOTER.unpack_from(
         image, len(image) - FOOTER.size
