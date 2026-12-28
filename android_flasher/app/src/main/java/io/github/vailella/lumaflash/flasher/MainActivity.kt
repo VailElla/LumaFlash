@@ -457,10 +457,11 @@ class MainActivity : AppCompatActivity() {
         messages.addLast(timeFmt.format(Date()) + "  " + msg)
     }
 
-    private fun confirmPackPairing(action: () -> Unit) {
+    private fun confirmPackPairing(onCancel: () -> Unit = {}, action: () -> Unit) {
         AlertDialog.Builder(this).setTitle("使用更新包的配对配置？")
             .setMessage("更新包沿用发布时的配对配置。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
-            .setNegativeButton("取消", null)
+            .setNegativeButton("取消") { _, _ -> onCancel() }
+            .setOnCancelListener { onCancel() }
             .setPositiveButton("沿用更新包配置") { _, _ -> action() }
             .show()
     }
@@ -622,6 +623,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askForLocalInput(request: LocalInputRequired) {
+        when (session.packInput()) {
+            FlashSession.PackInput.CONFIRMED -> pickLocalPackInput(request)
+            FlashSession.PackInput.CONFIRM_IMPORTED_ARCHIVE -> confirmPackPairing(onCancel = {
+                if (session.importing) finishImport(null, "已取消使用更新包配置，请重新选择固件。")
+            }) {
+                if (session.confirmImportedReleasePack(accepted = true)) pickLocalPackInput(request)
+            }
+            FlashSession.PackInput.UNAVAILABLE -> {
+                if (session.importing) finishImport(null, "当前固件来源与更新包不符，请重新选择。")
+            }
+        }
+    }
+
+    private fun pickLocalPackInput(request: LocalInputRequired) {
         pendingInput = request
         val spec = request.spec
         val kind = if (spec.baseKind == "baseline") "指定的增强版文件" else "匹配的设备固件"
