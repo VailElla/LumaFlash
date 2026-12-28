@@ -47,11 +47,14 @@ class LibraryUpdatesTest {
         this[40] = rev.toByte()
         this[512] = 0x98.toByte()
         this[513] = 0xD7.toByte()
+        this[514] = this[512]
+        this[515] = this[513]
     }
 
     private fun rowName(v: String) = "images/AD100_LumaFlash_ad100_$v.bin"
-    private fun catalog(v: String, bytes: ByteArray, board: String = "", badPlan: Boolean = false): ByteArray {
-        val probe = bytes.copyOf().apply { this[512] = 0x67; this[513] = 0x28 }
+    private fun catalog(v: String, bytes: ByteArray, board: String = "", badPlan: Boolean = false,
+                        site: Int = 512): ByteArray {
+        val probe = bytes.copyOf().apply { this[site] = 0x67; this[site + 1] = 0x28 }
         val row = JSONObject().put("id", "ad100").put("model", "AD100 Pro").put("board", board)
             .put("generation", "G3").put("family", "AD100 Pro").put("source", "AD100.bin")
             .put("kind", "flash").put("category", "demo").put("catalog_matched", true)
@@ -60,7 +63,7 @@ class LibraryUpdatesTest {
             .put("mount", "").put("filename", rowName(v).substringAfterLast('/')).put("path", rowName(v))
             .put("url", "https://invalid.invalid/unused").put("pairing_plan", JSONObject()
                 .put("source", sha(bytes)).put("test_sha256", if (badPlan) "a".repeat(64) else sha(probe))
-                .put("sites", JSONArray().put(JSONArray().put(512).put("sync"))))
+                .put("sites", JSONArray().put(JSONArray().put(site).put("sync"))))
         return JSONObject().put("schema", 1).put("count", 1).put("version", v)
             .put("profile", "author-default").put("pairing", Pairing.PUBLIC).put("commit", "c".repeat(40))
             .put("targets", JSONArray().put(row)).toString().toByteArray()
@@ -82,10 +85,12 @@ class LibraryUpdatesTest {
     private val asset get() = remote + "LumaFlash-Library-$version-" + seed.catalog.digest + ".zip"
 
     private fun publish(engine: Int = 1, domain: String = "LumaFlash firmware library v1\n",
-                        board: String = "", badPlan: Boolean = false, extra: Boolean = false, revision: Int = 2) {
-        val image = image(revision)
-        val meta = catalog(version, image, board, badPlan)
-        val members = mutableListOf("manifest.json" to meta, "edits/ad100.fw" to image)
+                        board: String = "", badPlan: Boolean = false, extra: Boolean = false, revision: Int = 2,
+                        pairingOnly: Boolean = false) {
+        val image = image(if (pairingOnly) 1 else revision)
+        val meta = catalog(version, image, board, badPlan, if (pairingOnly) 514 else 512)
+        val members = mutableListOf("manifest.json" to meta)
+        if (!pairingOnly) members += "edits/ad100.fw" to image
         if (extra) members += "../bad" to byteArrayOf(1)
         val data = zip(*members.toTypedArray())
         val body = JSONObject().put("version", version).put("schema", "lumaflash-library-1")
@@ -141,6 +146,24 @@ class LibraryUpdatesTest {
         temp.root.resolve(sha(image(2)) + ".fw").writeText("truncated")
         assertTrue(runCatching { store.revalidate() }.isFailure)
         assertSame(seed, client().active)
+    }
+
+    @Test fun pairingOnlyUpdateReusesImageButChangesFutureCustomSelections() {
+        val old = seed.select("ad100", false, "A17C")
+        publish(pairingOnly = true)
+        val store = client()
+        store.check()
+        store.publish(store.revalidate(), FlashSession())
+        files.clear()
+        val current = client().active
+        assertEquals(version, current.catalog.version)
+        assertFalse(temp.root.listFiles()!!.any { it.extension == "fw" })
+        assertArrayEquals(seed.bytes("ad100"), current.bytes("ad100"))
+        val custom = current.select("ad100", false, "A17C")
+        assertNotEquals(old.sha256, custom.sha256)
+        assertEquals(0x7C.toByte(), old.payload[512])
+        assertEquals(0x7C.toByte(), custom.payload[514])
+        rehearsal(custom)
     }
 
     @Test fun rejectDifferentEngineDomainHardwarePairingAndTraversal() {

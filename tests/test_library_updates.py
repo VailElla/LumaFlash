@@ -35,22 +35,22 @@ def archive(files):
     return out.getvalue()
 
 
-def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200")):
+def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200"), site=512):
     files, rows = {}, []
     for i, name in enumerate(targets):
         image = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
         image[50] = revision if i == 0 else 99 + i
-        image[512:514] = struct.pack("<H", 0xD798)
+        image[512:516] = struct.pack("<HH", 0xD798, 0xD798)
         digest = lib.sha(image)
         filename = f"demo_LumaFlash_{name}_{version}.bin"
         path = "images/" + filename
         files[path] = bytes(image)
-        image[512:514] = struct.pack("<H", 0x2867)
+        image[site:site + 2] = struct.pack("<H", 0x2867)
         rows.append(dict(id=name, model=name, mount="", board="", container=False, family=name,
                          generation="G3", kind="flash", category="test", catalog_matched=True,
                          input_sha256="c" * 64, input_version="V1.1", format="G3_RAW_BIN", source="a.bin",
                          size=len(image), filename=filename, path=path, sha256=digest,
-                         pairing_plan=dict(source=digest, sites=[[512, "sync"]], test_sha256=lib.sha(image))))
+                         pairing_plan=dict(source=digest, sites=[[site, "sync"]], test_sha256=lib.sha(image))))
     if modify:
         modify(rows)
     raw = json.dumps(dict(schema=1, count=len(rows), profile="author-default", pairing="D798",
@@ -154,6 +154,20 @@ class LibraryUpdates(unittest.TestCase):
         self.assertEqual(restored.active.select("ad100").raw_bytes, self.next.select("ad100").raw_bytes)
         self.assertEqual(restored.active.select("ad200").raw_bytes, self.seed.select("ad200").raw_bytes)
         self.assertEqual(len(self.requests), 3)
+
+    def test_pairing_only_update_needs_no_image_and_changes_future_custom_selections(self):
+        before = self.seed.select("ad100", key="A17C")
+        corrected = bundle(self.root, "26.12.28.3", 1, site=514)
+        self.publish(self.seed, corrected)
+        with lib.verified_zip(self.files[self.asset]) as archive:
+            self.assertEqual(archive.namelist(), ["manifest.json"])
+        self.stage()
+        self.client.activate(self.manager)
+        self.assertFalse(list(self.cache.glob("*.fw")))
+        active = self.restart().active
+        self.assertEqual(active.select("ad100").raw_bytes, self.seed.select("ad100").raw_bytes)
+        self.assertEqual(before.payload[512:516], struct.pack("<HH", 0xA17C, 0xD798))
+        self.assertEqual(active.select("ad100", key="A17C").payload[512:516], struct.pack("<HH", 0xD798, 0xA17C))
 
     def test_disconnect_corruption_or_disk_failure_never_changes_active(self):
         data = self.files[self.asset]
