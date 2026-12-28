@@ -67,8 +67,11 @@ def smoke(app, home):
         else:
             raise TimeoutError("The packaged app did not start")
         assert status["enabled"] and status["current"] == DESKTOP_VERSION and status["state"] == "idle"
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/static/app_updates.js", timeout=3) as response:
-            assert b"/api/app/update" in response.read()
+        # Both TTL option screens and the update control must match this build.
+        for path, resource in (("/advanced", "index.html"), ("/static/practice.js", "practice.js"),
+                               ("/static/app_updates.js", "app_updates.js")):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+                assert response.read() == (ROOT / "studio/static" / resource).read_bytes(), resource
         print("Validated headless handoff and packaged UI:", status)
     finally:
         for proc in children:
