@@ -221,6 +221,59 @@ class Release(unittest.TestCase):
                 unit.feed("a950b300", "a90ab100", "a90ab955", "a950b402")
                 self.assertEqual(release(unit), "REG")
 
+    def test_property_during_a_temporary_address_change(self):
+        from unicorn.arm_const import UC_ARM_REG_PC as PC
+        from unicorn.arm_const import UC_ARM_REG_PRIMASK as MASK
+        from unicorn.arm_const import UC_ARM_REG_SP as SP
+
+        image = _image("ad200proii_mask")
+        for radio, high, field, armed, props in product(
+            (ad.RF1_RX_FN, ad.RF2_RX_FN), (0, 1), ad.GROUP_SITES, (False, True),
+            (("b999",), ("e591",), ("bc43",), ("b101", "bc43")),
+        ):
+            with self.subTest(radio=hex(radio), high=high, field=hex(field), armed=armed, props=props):
+                ttl = props[0] != "bc43"
+                unit = receiver(image, high, profile=3, ttl=ttl)
+                unit.feed("a90ab944" if ttl else "a90abc19")
+                if armed:
+                    unit.feed("a950b402")
+                saved = h._byte(unit.u, field)
+                h._put(unit.u, field, saved ^ 1)
+                group = h._byte(unit.u, ad.RAM_RF_GROUP)
+                for prop in props:
+                    key, value = bytes.fromhex(prop)
+                    mask = unit.u.reg_read(MASK)
+                    ad._call(unit.u, unit.r.end, radio, {0: group, 1: key, 2: value})
+                    self.assertEqual(unit.u.reg_read(PC), unit.r.end)
+                    self.assertEqual(unit.u.reg_read(SP), 0x1000E000)
+                    self.assertEqual(unit.u.reg_read(MASK), mask)
+                h._put(unit.u, field, saved)
+                if not armed:
+                    unit.feed("a950b402")
+                rejected(unit)
+                unit.feed("a950b300", "a90ab100", "a90ab955", "a950b402")
+                self.assertEqual(unit.r.state()[4], 0x55)
+                self.assertEqual(release(unit), "REG")
+
+    def test_temporary_address_change_inside_the_n_prefix(self):
+        image = _image("ad200proii_mask")
+        for high, field, split in product((0, 1), ad.GROUP_SITES, range(3)):
+            with self.subTest(high=high, field=hex(field), split=split):
+                unit = Train(None, rx=h._Receiver(
+                    image, group=10, brand_id=2, ttl=True, trace_hss=True, trace_regular=True,
+                ))
+                unit.feed("a950c002")
+                saved = h._byte(unit.u, field)
+                for i, prop in enumerate(("b100", "b958", "e584")):
+                    h._put(unit.u, field, saved ^ int(split == i))
+                    group = h._byte(unit.u, ad.RAM_RF_GROUP)
+                    unit.feed(f"a9{group:02x}{prop}")
+                h._put(unit.u, field, saved)
+                unit.feed(f"a950b30{high}", "a950b402")
+                rejected(unit)
+                unit.feed("a950c002", "a90ab100", "a90ab958", "a90ae584", f"a950b30{high}", "a950b402")
+                self.assertEqual(release(unit), "HSS" if high else "REG")
+
     def test_fast_expiration_and_last_valid_tick(self):
         for ar, profile, elapsed in product((True, False), (2, 4, 5, 7), (99, 100, 101)):
             with self.subTest(ar=ar, profile=profile, elapsed=elapsed):
@@ -362,6 +415,40 @@ class Release(unittest.TestCase):
                 h._put(unit.u, 0x20000048, 1)
                 unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
                 self.assertEqual(unit.r.state()[4], 0x66)
+                self.assertEqual(release(unit), "REG")
+
+    def test_new_settings_between_b4_and_d5(self):
+        image = _image("ad200proii_mask")
+        for high, ttl, standard, event in product(
+            (0, 1), (0, 1), (0, 1), (
+                ("a90ab930",), ("a950b930",), ("a90ae598",), ("a90abc30",),
+                ("a90abcff", "a90abc30"), ("a90bb930",), ("a950e501",), ("a950b402",),
+            ),
+        ):
+            with self.subTest(high=high, ttl=ttl, standard=standard, event=event):
+                unit = receiver(image, high, profile=3, ttl=ttl, standard=standard)
+                unit.feed("a90ab944" if ttl else "a90abc19", "a950b402", *event)
+                # XPro II N can send B9 after its own D5. An already
+                # armed lamp cannot consume that new energy on an old
+                # edge. Masks, other groups and ignored E5s are inert.
+                if event[0] in ("a90bb930", "a950e501", "a950b402") or (
+                    standard and event[0] == "a90ae598"
+                ):
+                    self.assertEqual(release(unit), "HSS" if high else "REG")
+                    continue
+                rejected(unit)
+                unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
+                self.assertEqual(unit.r.state()[4], 0x66)
+                self.assertEqual(release(unit), "REG")
+
+    def test_mode_change_cannot_inherit_an_earlier_sample(self):
+        image = _image("ad200proii_mask")
+        for high, sample, mode in product((0, 1), ("a90ab944", "a90ae598"), ("a90ab100", "a90ab101")):
+            with self.subTest(high=high, sample=sample, mode=mode):
+                unit = receiver(image, high, profile=3)
+                unit.feed(sample, mode, "a950b402")
+                rejected(unit)
+                unit.feed("a950b300", "a90ab100", "a90ab966", "a950b402")
                 self.assertEqual(release(unit), "REG")
 
     def test_phase_and_identity(self):
