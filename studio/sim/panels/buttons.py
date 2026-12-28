@@ -7,7 +7,7 @@ at the C.Fn edit latch. The dial handler and display task still run on the CPU.
 from __future__ import annotations
 
 import feature_catalog as catalog
-from families import strobe_segment, x2t_panel, xpro2_panel, xpro_panel
+from families import segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
 from .. import protocol
 from . import sites
 from .base import R, WHEEL, ArmPanel, Frame
@@ -83,6 +83,36 @@ class ButtonPanel(ArmPanel):
             self.write(self.key_addr, int(self.node.key_enabled) + int(self.node.is_anti_replay_active()))
 
 
+class TtlButtonPanel(ButtonPanel):
+    """Bridge the editable C.Fn flags to the separate simulated radio node."""
+    # (menu role, node preference, flag, value when clear, value when set)
+    ttl_fields = ()
+
+    def __init__(self, node, payload):
+        super().__init__(node, payload)
+        self.ttl_bits = [(field, bit, off, on) for role, field, bit, off, on in self.ttl_fields
+                         if not self.stock and node.build_caps["ttl_menu"].get(role, {}).get("enabled")]
+        self.synchronize({field for field, *_ in self.ttl_bits})
+
+    def synchronize(self, fields):
+        super().synchronize(fields)
+        for field, bit, _, on in self.ttl_bits:
+            if field in fields:
+                flags = self.read(self.ttl_addr)
+                self.write(self.ttl_addr, flags | bit if getattr(self.node, field) == on else flags & ~bit)
+
+    def input(self, key, *args):
+        if not self.ttl_bits:
+            return super().input(key, *args)
+        before = self.read(self.ttl_addr)
+        super().input(key, *args)
+        after = self.read(self.ttl_addr)
+        changed = {field: on if after & bit else off for field, bit, off, on in self.ttl_bits
+                   if (before ^ after) & bit}
+        if changed:
+            self.node.configure(changed)
+
+
 class Strobe(ButtonPanel):
     width, height = 32, 4
     format = "COM4"
@@ -107,10 +137,13 @@ class Strobe(ButtonPanel):
             self.hook(pc)
 
 
-class Pocket(ButtonPanel):
+class Pocket(TtlButtonPanel):
     """TT350 and V350 COM4 controller with a separate C.Fn cursor and edit latch."""
     width, height, format = 32, 4, "COM4"
     source = "C.Fn · 段码 RAM"
+    ttl_addr = segment_panel.RAM
+    ttl_fields = (("tx", "ttl_protocol", 1, "standard", "linear"),
+                  ("rx", "ttl_receive", 2, "auto", "standard"))
 
     def start(self, payload):
         p = self.mod._PANEL
@@ -266,7 +299,9 @@ class XProII(GroupPanel):
             self.call(self.keys[key])
 
 
-class XPro(ButtonPanel):
+class XPro(TtlButtonPanel):
+    ttl_addr = xpro_panel.RAM
+    ttl_fields = (("tx", "ttl_protocol", xpro_panel.TX, "standard", "linear"),)
     width, height, format = 144, 144, "PAGE_UP"
 
     def start(self, payload):

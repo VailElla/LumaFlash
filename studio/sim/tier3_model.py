@@ -1119,7 +1119,8 @@ class BaseSimNode:
                 raise ValueError(str(exc)) from exc
             key_changed = draft.key != self.key
             role_changed = draft.wireless_mode != self.wireless_mode
-            changed = {k for k in ("channel", "rf_id", "mode_link", "key_enabled", "anti_replay")
+            changed = {k for k in ("channel", "rf_id", "mode_link", "key_enabled", "anti_replay",
+                                   "ttl_protocol", "ttl_receive")
                        if getattr(self, k) != getattr(draft, k)}
             cancel_link = (rebuild_needed or "radio_record" in cfg
                            or (draft.channel, draft.rf_id, draft.wireless_mode, draft.key_enabled, draft.anti_replay)
