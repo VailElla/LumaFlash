@@ -52,6 +52,11 @@ class Radio(Menu):
         for fn in (S.write_reg + 4, S.cs_wait, S.strobe, S.post_fn, S.ext.spi_rx_va):
             self.u.hook_add(UC_HOOK_CODE, self.hardware, begin=fn, end=fn)
         self.poll(0)
+        if self.bl(S.ext.rx_read_va + 10) == S.ext.spi_rx_va:
+            # Without the AR hooks, channel selection programs the frequency.
+            # The standard four-byte radio format is fixed at initialization.
+            self.reg.update({6: 4, 8: 0, 19: 0x22})
+            self.call(S.ext.set_ch_va, self.byte(hw.channel))
 
     def hardware(self, u, pc, *_):
         if pc == S.write_reg + 4:
@@ -88,7 +93,7 @@ class Radio(Menu):
         self.u.reg_write(R6, hw.role)
         self.call(site, end=site + 18)
 
-    def send(self):
+    def send(self, *, secure=True):
         saved = self.rd(hw.buf)
         self.wire.clear()
         self.frames.clear()
@@ -100,8 +105,9 @@ class Radio(Menu):
         for i in range(15):
             self.poll(now + 100 + 6 * i)
             check(self.rd(hw.buf) == saved, "Shot FIFO was not restored")
-        check(len(self.wire) == 37, f"Expected one operation, got {len(self.wire)} packets")
-        for profile, offset, size in ((2, 0, 13), (1, 13, 12), (0, 25, 12)):
+        check(len(self.wire) == (37 if secure else 24), f"Expected one operation, got {len(self.wire)} packets")
+        batches = ((2, 0, 13), (1, 13, 12), (0, 25, 12)) if secure else ((1, 0, 12), (0, 12, 12))
+        for profile, offset, size in batches:
             batch = self.wire[offset:offset + size]
             sync = KEY ^ 5 if profile else 50024 // 6
             decoder = mode_link.Decoder()
@@ -128,7 +134,10 @@ class Radio(Menu):
             self.rx_bytes = list(raw)
             ptr = 0x2001FC80
             self.u.reg_write(R6, ptr)
-            self.call(self.bl(S.ext.rx_read_va + 10))
+            # The same 24-byte call site either performs the four stock
+            # single-byte reads or enters the authenticated burst routine.
+            start = S.ext.rx_read_va + 10
+            self.call(start, end=start + 24)
             packet = bytes(self.u.mem_read(ptr, 4))
             check(not self.rx_bytes and mode_link.fragment(packet), "RX FIFO rejected a matching packet")
             self.call(ENTRY, *packet[1:])
@@ -136,20 +145,24 @@ class Radio(Menu):
         check(received in (12, 13), f"Receiver matched {received} packets")
 
 
-def verify_mode(image):
+def verify_mode(image, *, gr=True, strip=False, secure=True):
+    # Without Gr only KEY, optical, shoot, PIN and LINK precede the spacer.
+    slot = LINK if gr else KEY_TILE + 4
+    modes = range(3 if secure else 2)
     tx = Radio(image)
+    tx.tile_top = 60 if strip else 40
     tx.switch(3)
-    tx.goto(LINK)
+    tx.goto(slot)
     check(tx.caption() == "Mode Link OFF", "Upgrade default")
     tx.menu_press()
     check(tx.caption() == "Mode Link ON" and tx.byte(hw.dirty), "Link toggle")
     tx.goto(KEY_TILE)
-    for target in (0, 1, 2):
+    for target in modes:
         if target:
             tx.click()
         check(tx.byte(MODE) == target, "Wheel commit")
-        wire = tx.send()
-        for start in (0, 1, 2):
+        wire = tx.send(secure=secure)
+        for start in modes:
             rx = Radio(image, receiver=True, start=start)
             rx.byte(SHOT, 1)
             rx.listen(wire, 10)
@@ -166,16 +179,28 @@ def verify_mode(image):
             cold = settings._cpu(image)
             settings._boot(cold, saved)
             check(cold.mem_read(MODE, 1)[0] == target, "RX mode lost across reboot")
+    if not secure:
+        # A three-mode peer can request AR on either four-byte carrier.
+        # A two-mode build must leave the selected radio and record intact.
+        key = antireplay.derive_master_key_128(KEY, salt=mode_link.DOMAIN)
+        props = mode_link.encode(key, 18, 5, mode_link.AR, 77, 1, 0)
+        for start in modes:
+            rx = Radio(image, receiver=True, start=start)
+            before = rx.config()
+            rx.listen([(before, p) for p in props], 10)
+            rx.poll(40)
+            check(rx.byte(MODE) == start and rx.config() == before and not rx.byte(hw.dirty),
+                  "Unsupported AR request changed the receiver")
     record = settings._pack(tx.u)
     cold = settings._cpu(image)
     settings._boot(cold, record)
-    check(cold.mem_read(STATE, 2) == b"\x01\x00" and cold.mem_read(MODE, 1)[0] == 2,
+    check(cold.mem_read(STATE, 2) == b"\x01\x00" and cold.mem_read(MODE, 1)[0] == modes[-1],
           "Missing TX setting or phantom send")
-    tx.goto(LINK)
+    tx.goto(slot)
     tx.click()
     tx.wire.clear()
     tx.poll(tx.rd(CLOCK) + 120)
     check(tx.caption() == "Mode Link OFF" and not tx.wire, "Disable transmitted")
     rx.switch(3)
-    check(rx.byte(rx.tile(LINK) + 0x1c) & 1, "A receiver exposed the sender switch")
-    return 9
+    check(rx.byte(rx.tile(slot) + 0x1c) & 1, "A receiver exposed the sender switch")
+    return len(modes) ** 2

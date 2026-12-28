@@ -481,6 +481,7 @@ def check_it30(stock, reproduce):
         equal(check_display(plain), {}, "default layout")
         check_font_restore(plain)
         from menu import verify_header, verify_modelling
+        from mode_replay import verify_mode
         from shoot import verify_flash_cct
         from typography import verify_typography
         verify_modelling(image, plain)
@@ -489,10 +490,15 @@ def check_it30(stock, reproduce):
             strip = build_and_check(stock, {"tx_gr_scroll": False, "led_mgr": True,
                                              "ui_redesign": banked, "touch_ui": banked})
             verify_header(strip)
+            equal(verify_mode(strip, gr=False, strip=True), 9, "non-Gr strip mode combinations")
             if banked:
                 verify_typography(stock, plain, strip)
-        from mode_replay import verify_mode
-        equal(verify_mode(image), 9, "native mode combinations")
+        equal(verify_mode(image), 9, "Gr mode combinations")
+        equal(verify_mode(plain), 9, "default mode combinations")
+        for gr in (False, True):
+            paired = build_and_check(stock, {"tx_gr_scroll": gr, "led_mgr": gr,
+                                             "touch_ui": gr, "ui_redesign": gr, "anti_replay": False})
+            equal(verify_mode(paired, gr=gr, secure=False), 4, "two-mode build")
         from gr_updates import check as check_updates
         for current in (image, plain):
             check_updates(hw.device, current)

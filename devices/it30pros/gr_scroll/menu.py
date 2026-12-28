@@ -37,6 +37,9 @@ EN = (
 
 
 class Menu(Controller):
+    # The optional lamp strip raises the space required above the carousel.
+    tile_top = 40
+
     def byte(self, addr, value=None):
         if value is not None:
             self.u.mem_write(addr, bytes([value]))
@@ -80,10 +83,11 @@ class Menu(Controller):
         obj = self.tile(idx)
         check(self.rd(CURRENT, 1) == self.rd(PAGE + 5, 1) == idx, f"Tile {idx} logical focus")
         check(self.call(hw.focused, self.rd(FOCUS)) == obj, f"Tile {idx} encoder focus")
-        check(self.rect(obj) == (128, 40, 191, 103), f"Tile {idx} position: {self.rect(obj)}")
-        check(self.hit(160, 72) == obj, f"Tile {idx} touch hit")
+        top = self.tile_top
+        check(self.rect(obj) == (128, top, 191, top + 63), f"Tile {idx} position: {self.rect(obj)}")
+        check(self.hit(160, top + 32) == obj, f"Tile {idx} touch hit")
         x, y, end, bottom = self.rect(self.rd(CAPTION))
-        check(0 <= x < end < 320 and 103 < y < bottom < 172, "Title clipped: " + self.caption())
+        check(0 <= x < end < 320 and top + 63 < y < bottom < 172, "Title clipped: " + self.caption())
 
     def check_order(self, show_optical, direct=True, low=True, overdrive=True, standalone=True):
         check(self.call(hw.count, self.rd(CONTAINER)) == len(IDS) + 1, "Wrong carousel length")
@@ -103,7 +107,7 @@ class Menu(Controller):
         self.centered(idx)
 
     def menu_press(self, x=160):
-        self.press(x, 70)
+        self.press(x, self.tile_top + 30)
         self.settle()
         self.settle()
 
