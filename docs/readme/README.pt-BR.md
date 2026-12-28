@@ -36,6 +36,8 @@ O firmware é o programa que controla o equipamento. Uma versão errada pode imp
 
 ## 4. Prepare o arquivo e simule a gravação
 
+Se aparecer [**离线固件库**](../OFFLINE_LIBRARY.md), você pode preparar o arquivo e simular a gravação sem internet nem arquivo de base. A KEY padrão é `D798`. No computador, escolha o modelo e clique em **获取并校验** na seção **使用离线固件**. No Android, mantenha **默认 KEY · D798** ou personalize o código antes de tocar em **离线选择设备**. Se a biblioteca não estiver disponível, siga as etapas on-line abaixo.
+
 - Computador — Abra **刷写固件**, pesquise, por exemplo, `X2T S Z01` e selecione o modelo e a variante exata. Mantenha o padrão ou escolha **自定义 KEY**. Clique em **获取并校验** para baixar e verificar. Quando aparecer **文件校验通过**, clique em **模拟刷写** para testar o arquivo e as etapas.
 - Android — Abra **刷写固件**. Para mudar a KEY, toque em **联网 KEY · D798**, digite o código e toque em **使用自定义**. Em **联网选择设备**, selecione o modelo e a versão. Para uso comum, escolha **普通版** se aparecer. Confira **文件详情** e toque em **模拟演练** para ver apenas uma demonstração do progresso. Se mudar a KEY, selecione o arquivo novamente.
 

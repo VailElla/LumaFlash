@@ -36,6 +36,8 @@ Die Firmware ist das Programm im Gerät. Mit der falschen Version kann es unter 
 
 ## 4. Datei vorbereiten und Ablauf testen
 
+Mit der [**离线固件库**](../OFFLINE_LIBRARY.md) können Sie die Firmware ohne Internetzugang oder Basisdatei vorbereiten und testen. Der Standard-KEY ist `D798`. Wählen Sie am Computer das Modell und klicken Sie unter **使用离线固件** auf **获取并校验**. Wählen Sie auf Android zuerst **默认 KEY · D798** oder einen eigenen Code und tippen Sie dann auf **离线选择设备**. Ohne Bibliothek folgen Sie den Online-Schritten unten.
+
 - Computer — Öffnen Sie **刷写固件**, suchen Sie etwa nach `X2T S Z01` und wählen Sie Modell und genaue Variante. Behalten Sie die Vorgabe oder wählen Sie **自定义 KEY**. Klicken Sie zum Herunterladen und Prüfen auf **获取并校验**. Sobald **文件校验通过** erscheint, testen Sie Datei und Ablauf mit **模拟刷写**.
 - Android — Öffnen Sie **刷写固件**. Zum Ändern des Codes tippen Sie auf **联网 KEY · D798**, geben den Wert ein und wählen **使用自定义**. Wählen Sie unter **联网选择设备** Modell und Variante und für den normalen Einsatz gegebenenfalls **普通版**. Prüfen Sie **文件详情**. **模拟演练** zeigt nur den Fortschritt einer Übung. Wählen Sie nach jeder KEY-Änderung die Datei erneut aus.
 

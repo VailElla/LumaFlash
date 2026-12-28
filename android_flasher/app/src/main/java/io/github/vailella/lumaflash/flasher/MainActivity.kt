@@ -156,6 +156,10 @@ class MainActivity : AppCompatActivity() {
             session.active != null || session.importing || session.scan != null
         }
         appUpdates.start()
+        library = LibraryControl(this, screen.libraryButton, session, { appUpdates.signer }) {
+            if (source() == DEFAULT_SOURCE) refreshCatalog()
+        }
+        library.start()
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
@@ -180,6 +184,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         appUpdates.stop()
+        library.stop()
         unregisterReceiver(usbReceiver)
         session.active?.stop()
         session.scan?.obsolete = true
@@ -199,6 +204,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var screen: FlashWorkspace
     private lateinit var appUpdates: AppUpdateControl
+    private lateinit var library: LibraryControl
     private var showingPractice = false
     private var pairing = Pairing.PUBLIC
     private var lastOutcome: FlashOutcome? = null
@@ -270,7 +276,7 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
                     5 -> chooseFontSize()
                     4 -> AlertDialog.Builder(this).setTitle("刷写前的准备")
-                        .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n联网选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
+                        .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
                         .setPositiveButton("知道了", null).show()
                 }
             }.setNegativeButton("关闭", null).show()
@@ -284,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         }
         val form = column().apply { inset(22, 4); slot(editor) }
         val dialog = AlertDialog.Builder(this).setTitle("固件下载地址")
-            .setMessage("仅使用可信的 HTTPS 固件源。更换地址后将清除当前选择。")
+            .setMessage("仅使用可信的 HTTPS 固件源。更换地址后将清除当前选择。恢复默认可使用随附的离线固件库。")
             .setView(form).setPositiveButton("保存", null)
             .setNegativeButton("取消", null).setNeutralButton("恢复默认", null).show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { editor.setText("") }
@@ -318,7 +324,7 @@ class MainActivity : AppCompatActivity() {
         }
         val form = column().apply {
             inset(22, 4)
-            slot(label("同组设备使用相同 KEY。只在本机处理，作用于支持配对的在线完整固件。更改后需重新选择固件。", 14, StudioColors.muted))
+            slot(label("同组设备使用相同 KEY。只在本机处理，作用于支持配对的完整固件。更改后需重新选择固件。", 14, StudioColors.muted))
             slot(key, top = 9)
         }
         val dialog = AlertDialog.Builder(this).setTitle("配对 KEY").setView(form)
@@ -615,6 +621,7 @@ class MainActivity : AppCompatActivity() {
     private val network = Executors.newSingleThreadExecutor()
     private val online by lazy { OnlineFirmware(cacheDir) }
     private var entries = emptyList<OnlineFirmware.Entry>()
+    private var displayedLibrary: FirmwareLibrary? = null
     private var refreshing = false
     private var catalogVersion = 0
 
@@ -623,6 +630,16 @@ class MainActivity : AppCompatActivity() {
     private fun refreshCatalog() {
         val url = source()
         val version = ++catalogVersion
+        displayedLibrary = null
+        if (url == DEFAULT_SOURCE && library.bundled) {
+            val snapshot = library.active
+            displayedLibrary = snapshot
+            entries = snapshot?.catalog?.entries.orEmpty()
+            refreshing = library.loading
+            screen.catalog(refreshing, entries.size, false, snapshot?.catalog?.version.orEmpty())
+            refreshUiState()
+            return
+        }
         refreshing = true
         entries = emptyList()
         screen.catalog(true, 0, false)
@@ -661,6 +678,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val key = Pairing.validate(pairing)
+        val snapshot = displayedLibrary
         val options = entries.associateBy { it.target.id }
         val recommended = recommendedBoards(entries, session.device)
         val rows = options.mapValues { it.value.pickerEntry() }
@@ -676,7 +694,7 @@ class MainActivity : AppCompatActivity() {
             { query -> ordered.filter { id -> rows.getValue(id).matchesSearch(query) } },
             { id -> options.getValue(id).let { it.panel != null || it.linked != null } },
             rows, recommended.isNotEmpty()) { id, panel ->
-            online.load(options.getValue(id), panel = panel, pairingKey = key)
+            snapshot?.select(id, panel, key) ?: online.load(options.getValue(id), panel = panel, pairingKey = key)
         }
     }
 

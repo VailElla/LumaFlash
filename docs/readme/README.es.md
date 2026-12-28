@@ -36,6 +36,8 @@ El firmware es el programa que controla el equipo. Una versión incorrecta puede
 
 ## 4. Prepara el archivo y ensaya
 
+Si aparece [**离线固件库**](../OFFLINE_LIBRARY.md), puedes preparar el archivo y ensayar sin conexión ni archivo base. La KEY predeterminada es `D798`. En el ordenador, elige el modelo y pulsa **获取并校验** en **使用离线固件**. En Android, deja **默认 KEY · D798** o personaliza el código antes de pulsar **离线选择设备**. Si no tienes la biblioteca, sigue los pasos en línea que aparecen a continuación.
+
 - Ordenador — En **刷写固件**, busca, por ejemplo, `X2T S Z01`. Elige el modelo y la variante exacta. Conserva el código o elige **自定义 KEY**. Pulsa **获取并校验** para descargar y verificar. Al ver **文件校验通过**, pulsa **模拟刷写** para comprobar el archivo y los pasos.
 - Android — Abre **刷写固件**. Si necesitas cambiar la KEY, toca **联网 KEY · D798**, introduce el código y pulsa **使用自定义**. En **联网选择设备** elige modelo y variante. Para uso habitual, elige **普通版** si aparece. Revisa **文件详情** y pulsa **模拟演练** para ver una demostración del progreso. Si cambias la KEY, vuelve a seleccionar el archivo.
 

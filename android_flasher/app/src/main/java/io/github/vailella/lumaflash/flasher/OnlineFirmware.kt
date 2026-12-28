@@ -46,7 +46,7 @@ internal class OnlineFirmware(
         }
     }
 
-    private fun parse(uri: URI, bytes: ByteArray): List<Entry> {
+    internal fun parse(uri: URI, bytes: ByteArray): List<Entry> {
         val root = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
         val rows = root.getJSONArray("targets")
         val version = root.getString("version")

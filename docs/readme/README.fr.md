@@ -36,6 +36,8 @@ Le micrologiciel est le programme qui fait fonctionner l’appareil. Une mauvais
 
 ## 4. Préparer le fichier et simuler l’écriture
 
+Si [**离线固件库**](../OFFLINE_LIBRARY.md) apparaît, vous pouvez préparer le fichier et simuler l’écriture hors ligne, sans fichier de base. La KEY par défaut est `D798`. Sur ordinateur, sélectionnez le modèle puis cliquez sur **获取并校验** sous **使用离线固件**. Sur Android, gardez **默认 KEY · D798** ou personnalisez le code avant de toucher **离线选择设备**. Sans cette bibliothèque, suivez les étapes en ligne ci-dessous.
+
 - Sur ordinateur, ouvrez **刷写固件**. Recherchez par exemple `X2T S Z01`, puis choisissez le modèle et sa variante exacte. Gardez la valeur proposée ou choisissez **自定义 KEY**. Cliquez sur **获取并校验** pour télécharger et vérifier. À l’affichage de **文件校验通过**, cliquez sur **模拟刷写** pour tester le fichier et les étapes.
 - Sur Android, ouvrez **刷写固件**. Si nécessaire, touchez **联网 KEY · D798**, saisissez le code et validez avec **使用自定义**. Sous **联网选择设备**, choisissez le modèle et la version, puis **普通版** pour l’usage courant si ce choix apparaît. Vérifiez **文件详情** et touchez **模拟演练** pour voir la progression simulée. Après un changement de KEY, sélectionnez à nouveau le fichier.
 

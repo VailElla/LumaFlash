@@ -25,7 +25,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.28.4"
+DESKTOP_VERSION = "2026.12.28.5"
 
 
 def _draw_icon_image(sz: int):
@@ -171,7 +171,8 @@ def main() -> int:
     shutil.copyfile(REPO / "scripts/firmware/release.json", st_stage / "firmware_release.json")
     (st_stage / "app_build.json").write_text(
         json.dumps({"version": DESKTOP_VERSION, "core": core_id()}), encoding="ascii")
-    for extra_name in ("official_sources.json", "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
+    for extra_name in ("official_sources.json", "firmware_library.json",
+                       "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
                        "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
         if src.is_file():
@@ -250,6 +251,8 @@ def main() -> int:
         "--hidden-import", "flasher.pairing",
         "--hidden-import", "flasher.online",
         "--hidden-import", "flasher.app_updates",
+        "--hidden-import", "flasher.firmware_library",
+        "--hidden-import", "flasher.library_updates",
         "--hidden-import", "flasher.local_patch",
         "--collect-submodules", "sim",
         "--collect-all", "unicorn",
@@ -284,6 +287,14 @@ def main() -> int:
     # Do not copy any parent directory containing user firmware into the app.
     sys.path[:0] = [str(REPO), str(REPO / "studio"), str(REPO / "keypatch")]
     from guide import PACK, PACK_SHA
+    from flasher import firmware_library as library
+    complete = library.embedded_path()
+    if complete.is_file() or "--offline-library" in sys.argv:
+        # Pin the complete published package separately from the legacy change pack.
+        library.Embedded().verify_all(personalize=True)
+        spec, source = library.pin(), library.source_path()
+        library.checked(library.read(source, library.MAX_PACKAGE), spec["sourceSha256"], spec["sourceSize"])
+        cmd += ["--add-data", f"{complete}{data_sep}changes", "--add-data", f"{source}{data_sep}changes"]
     pack = REPO / "changes" / PACK
     if pack.is_file():
         if pack.stat().st_size > 32 * 1024 * 1024 or hashlib.sha256(pack.read_bytes()).hexdigest() != PACK_SHA:

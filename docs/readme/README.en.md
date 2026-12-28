@@ -36,7 +36,9 @@ Firmware runs inside the device. Replacing it with the wrong version can prevent
 
 ## 4. Prepare and rehearse
 
-- **Desktop** — Open **刷写固件**, search for the markings (for example, `X2T S Z01`), then select the model and exact variant. Under **下载完整固件**, leave the default or pick **自定义 KEY**. Click **获取并校验** to download and verify. At **文件校验通过**, click **模拟刷写** to check the file and steps without writing.
+If you see [**离线固件库**](../OFFLINE_LIBRARY.md), you can prepare and rehearse without a network connection or a base file. The default KEY is `D798`. On desktop, choose the model, then click **获取并校验** under **使用离线固件**. On Android, set **默认 KEY · D798** or a custom code first, then tap **离线选择设备**. Without the library, use the online steps below.
+
+- **Desktop** — Open **刷写固件**, search for the markings (for example, `X2T S Z01`), then select the model and exact variant. Under **下载完整固件** or **获取完整固件**, leave the default or pick **自定义 KEY**. Click **获取并校验** to download and verify. At **文件校验通过**, click **模拟刷写** to check the file and steps without writing.
 - **Android** — Open **刷写固件**. To change the code, tap **联网 KEY · D798**, enter it and tap **使用自定义** before choosing **联网选择设备**. Select the model and revision, then **普通版** for normal use if offered. Check **文件详情** and tap **模拟演练**. This only demonstrates progress. After a KEY change, select the firmware again.
 
 Already have a file? Extract a [full ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1) and compare one matching `.bin`, `.dfu` or `.fri` with the SHA-256 in the [library](https://github.com/VailElla/LumaFlash/tree/firmware). Choose **已有完整固件 → 选择完整固件并校验** on desktop or **导入本机文件** on Android. Import preserves the existing KEY. Desktop local builds and the [bundled change package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1) use `6B21`. That package needs the exact base file, including a specific enhanced file for standard iT32 and all five V100 variants. Never write a ZIP, manifest or `.lfp` directly.

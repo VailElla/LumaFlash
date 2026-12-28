@@ -12,7 +12,7 @@ import java.security.Signature
 import java.time.LocalDate
 import java.util.Base64
 
-private const val INDEX = "https://api.github.com/repos/VailElla/LumaFlash/releases?per_page=30"
+internal const val INDEX = "https://api.github.com/repos/VailElla/LumaFlash/releases?per_page=30"
 private const val DOWNLOAD = "https://github.com/VailElla/LumaFlash/releases/download/apps-"
 private const val MANIFEST = "LumaFlash-updates.json"
 private const val APK_LIMIT = 64 * 1024 * 1024
@@ -41,7 +41,7 @@ internal fun trustedAppUri(uri: URI): URI {
     return uri
 }
 
-private fun fetchApp(uri: URI, consume: (InputStream) -> Unit) {
+internal fun fetchApp(uri: URI, consume: (InputStream) -> Unit) {
     var current = trustedAppUri(uri)
     repeat(5) {
         val connection = current.toURL().openConnection() as HttpURLConnection
@@ -106,7 +106,20 @@ internal data class AppUpdate(val version: String, val size: Int, val digest: St
     }
 }
 
-/** Authenticate with the key from this installed APK, never a key from the network. */
+/** Authenticate exact bytes using the installed APK's signer and a fixed protocol domain. */
+internal fun verifiedPayload(envelope: JSONObject, signer: PublicKey, domain: String): JSONObject {
+    require(envelope.length() == 3)
+    val decoder = Base64.getDecoder()
+    require(decoder.decode(envelope.getString("key")).contentEquals(signer.encoded))
+    val payload = decoder.decode(envelope.getString("signed"))
+    val signature = Signature.getInstance("SHA256withRSA")
+    signature.initVerify(signer)
+    signature.update(domain.toByteArray())
+    signature.update(payload)
+    require(signature.verify(decoder.decode(envelope.getString("signature"))))
+    return JSONObject(payload.decodeToString(throwOnInvalidSequence = true))
+}
+
 internal class AppUpdates(
     private val cache: File,
     private val current: String,
@@ -135,16 +148,8 @@ internal class AppUpdates(
     }
 
     fun verify(envelope: JSONObject, version: String): AppUpdate {
-        require(envelope.length() == 3 && appVersionKey(version) > appVersionKey(current))
-        val decoder = Base64.getDecoder()
-        require(decoder.decode(envelope.getString("key")).contentEquals(signer.encoded))
-        val payload = decoder.decode(envelope.getString("signed"))
-        val signature = Signature.getInstance("SHA256withRSA")
-        signature.initVerify(signer)
-        signature.update("LumaFlash app update v1\n".toByteArray())
-        signature.update(payload)
-        require(signature.verify(decoder.decode(envelope.getString("signature"))))
-        val body = JSONObject(payload.decodeToString(throwOnInvalidSequence = true))
+        require(appVersionKey(version) > appVersionKey(current))
+        val body = verifiedPayload(envelope, signer, "LumaFlash app update v1\n")
         require(body.length() == 3 && body.getString("schema") == "lumaflash-apps-1" &&
             body.get("version") == version)
         val apk = body.getJSONObject("assets").getJSONObject("Android")
