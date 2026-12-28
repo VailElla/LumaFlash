@@ -6,6 +6,7 @@
 
 ## 使用与更新
 
+- [完整离线固件库、配对 KEY 与增量更新](OFFLINE_LIBRARY.md)
 - [各型号操作与测试范围](MODEL-WORKFLOWS.md) · [机型目录与设置](FEATURES.md)
 - [桌面刷写器](../flasher/ONLINE.md) · [Android 刷写器](../android_flasher/README.md) · [应用更新与回退](APP_UPDATES.md)
 - [手动分组预设](MANUAL-BANKS.md) · [热靴、群拍与曝光](SHOOT.md) · [TTL 分组](TTL-GROUPS.md)
