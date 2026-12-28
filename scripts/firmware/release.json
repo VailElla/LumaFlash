@@ -257,8 +257,8 @@
       "family": "iT32",
       "format": "G3_CONTAINER",
       "input_sha256": "34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2",
-      "plan": "21a6a3a73acf007ea448ab5a205d246d6f5dd4a38718366ebdd9e80a4ecab735",
-      "sha256": "d3f53e9fa70b10fb67364b9d097ab4d1735cbf6755d01d8c57696dd4461340e7",
+      "plan": "63a86e97accef87e2b8dbdbbbf4198c10ff7da0a7cf6a97023546994b30c3d63",
+      "sha256": "cf5242ec856fb94ef270ec46aafac3e3862cd038dafd4f0530d3169aa578a208",
       "size": 921640
     },
     "it32_wz": {
@@ -267,8 +267,8 @@
       "family": "iT32",
       "format": "G3_CONTAINER",
       "input_sha256": "7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea",
-      "plan": "7fe1cf1eabadd0981b580163f4a344c34981811ac206e2124241e1b2bcf07617",
-      "sha256": "69f935e35086e8693e0edf7608c3b297fa036b1a99e4abefa583f1740084e4c6",
+      "plan": "cb9a29c67ba398f9b9b4aa6a78bcf0d63c2a76f746d24c89cacec8661e802105",
+      "sha256": "19e6bb3e4ca880853ad459030a628635e88e412444f8ff2091230f5a8352db6d",
       "size": 921653
     },
     "it32r": {
@@ -277,8 +277,8 @@
       "family": "iT32R",
       "format": "G3_CONTAINER",
       "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
-      "plan": "20b2782efe72dea159444224d5c8f8d024adc95435d3da1cb057aa28c57944f1",
-      "sha256": "4c90245b4aa7a601499423fb718a05696e36c0812e2d8a0d5133ae68006b9039",
+      "plan": "d74ec1feefb2186b88231df97506c75f9ffde658285b2bf08669c418540f4f97",
+      "sha256": "7ef842f8f667fba9068f7a9b9c359e59793093f517b0c0606742184cb59cd42b",
       "size": 921641
     },
     "luxmaster": {
