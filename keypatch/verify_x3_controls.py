@@ -5,6 +5,7 @@ from __future__ import annotations
 import struct
 import unittest
 
+from PIL import Image, ImageChops
 from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1,
     UC_ARM_REG_R2, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R9, UC_ARM_REG_SP,
@@ -28,7 +29,7 @@ def profile(device):
 
 
 class X3(_Panel):
-    def __init__(self, device, **options):
+    def __init__(self, device, *, capture=None, **options):
         self.image = _image(device, **options)
         super().__init__(device, self.image)
         self.device = device
@@ -40,7 +41,7 @@ class X3(_Panel):
         self.call(0x4A0C, end=0x4AD8)  # startup scatter loader
         self.call(0x2C80C + delta)
         display = self.call(0x31920 + delta)
-        self.display(display, wide=True)
+        self.display(display, wide=True, capture=capture)
         self.screen = self.word(display + 16)
         self.call(s.lv_obj_set_bg_color, self.screen, 0, 0)
         self.call(s.reset_settings)
@@ -88,8 +89,47 @@ class Layout(unittest.TestCase):
             code, _ = x3_preset.build_preset_injection(spec)
             self.assertLessEqual(len(code), 0x1000)
             self.assertEqual(code[:4], b"PR\x03\x04")
+            font = x3_preset.build_preset_font_blob(spec)
+            base, actions = x3_preset.PRESET_FONT_BASE, x3_preset.PRESET_ACTION_FONT
+            self.assertLessEqual(base + len(font), 0x080F0780)  # adjacent TTL font
+            self.assertEqual(struct.unpack_from("<I", font, 24)[0], actions)
+            self.assertEqual(struct.unpack_from("<I", font, actions - base + 24)[0], spec.font_cn_addr)
         self.assertEqual(x3_controls.GROUPS, VISIBLE)
         self.assertEqual([(v + 10) % 16 for v in VISIBLE], [10, 11, 12, 13, 14, 15, 1, 2, 3])
+
+    def test_preset_pixels(self):
+        def capture(area, raw):
+            x, y, right, bottom = area
+            size = (right - x + 1, bottom - y + 1)
+            frame.paste(Image.frombytes("RGB", size, bytes(raw), "raw", "BGR;16"), (x, y))
+
+        def ink(x, y, width):
+            tile = frame.crop((x, y, x + width, y + 45))
+            bg = Image.new("RGB", tile.size, tile.getpixel((0, 0)))
+            bounds = ImageChops.difference(tile, bg).getbbox()
+            self.assertIsNotNone(bounds, (x, y))
+            return bounds[1], bounds[3], len(tile.getcolors())
+
+        for dev in DEVICES:
+            for lang in (0, 1):
+                with self.subTest(device=dev, language=lang):
+                    frame = Image.new("RGB", (368, 448))
+                    b = X3(dev, preset=True, led_mgr=False, capture=capture)
+                    b.set(b.spec.ui_busy_ram + 3, lang)
+                    _, layout = x3_preset.build_preset_injection(b.spec)
+                    b.call(layout["build_preset_page"], b.screen)
+                    b.render()
+                    if lang:
+                        self.assertEqual(ink(135, 8, 98), (13, 33, 16))  # native Preset
+                        continue
+                    # Read both characters separately. The previous mixed
+                    # title was 26 px overall even though 预 was only 20 px.
+                    for x in (151, 184):
+                        self.assertEqual(ink(x, 8, 33), (10, 36, 16))
+                    for x in (35, 68, 151, 184, 267, 300):  # 读取 保存 删除
+                        self.assertIn(ink(x, 365, 33), ((12, 34, 4), (13, 34, 4)))
+                    self.assertEqual(ink(40, 104, 61), (19, 40, 16))  # native P1
+                    self.assertEqual(ink(101, 104, 56), (20, 41, 4))  # 空
 
     def test_grid_and_controls(self):
         for dev in DEVICES:

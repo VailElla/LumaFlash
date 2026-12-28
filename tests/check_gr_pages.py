@@ -482,12 +482,15 @@ def check_it30(stock, reproduce):
         check_font_restore(plain)
         from menu import verify_header, verify_modelling
         from shoot import verify_flash_cct
+        from typography import verify_typography
         verify_modelling(image, plain)
         verify_flash_cct(image)
         for banked in (False, True):
             strip = build_and_check(stock, {"tx_gr_scroll": False, "led_mgr": True,
                                              "ui_redesign": banked, "touch_ui": banked})
             verify_header(strip)
+            if banked:
+                verify_typography(stock, plain, strip)
         from gr_updates import check as check_updates
         for current in (image, plain):
             check_updates(hw.device, current)

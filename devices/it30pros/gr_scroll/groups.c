@@ -840,7 +840,8 @@ static Obj mark(Obj o, int x, int y, int w, int h, u16 c) {
 /* The X3 list shows the modelling lamp separately from flash mode.
  * The indicator is passive, so swiping over it still scrolls the row. */
 static Obj lamp_icon(Obj row) {
-    Obj icon = mark(row, 15, 2, 18, 18, 0);
+    /* Leave two clear scan lines above the native 25 px group letter. */
+    Obj icon = mark(row, 14, 0, 18, 18, 0);
     if (!icon) return 0;
     style(icon, K_OPACITY, 0);
     Obj bulb = mark(icon, 4, 1, 10, 10, 0xffff);
@@ -875,7 +876,7 @@ static void project(void) {
          * OD and negative decimal values can leave a small font behind. */
         if (S->mode[i] == OFF) style(UI(0x54 + 28 * j), K_FONT, K_ROW_FONT);
         align(row, 1, 0, (j + S->first) * PITCH);
-        style(l, K_FONT, K_NORMAL);
+        style(l, K_FONT, K_TX_GROUP);
         text(l, names[i]);
         CALL(K_ALIGN_TO, void, Obj, Obj, int, int, int)(l, pill, 9, 0, -3);
         tint(UI(0x44 + 4 * j), D->mono ? 0xffff : hue(i));
@@ -1470,12 +1471,11 @@ static void open_detail(void *e) {
     D->slot = j;
     D->adjust = D->drag = 0;
     D->param = OUTPUT;
-    char back[5] = {' ', ' ', ' ', names[i][0], 0};
     for (unsigned id = 0; id < RING; id++) {
         static const struct {
             u16 x;
             u8 y, w, h, pad;
-        } box[] = {{2, 67, 119, 49, 11},    {125, 67, 193, 49, 18},
+        } box[] = {{2, 67, 119, 49, 8},     {125, 67, 193, 49, 18},
                    {2, 120, 119, 50, 12},  {125, 120, 78, 50, 13},
                    {207, 120, 111, 50, 12}, {2, 1, 55, 62, 0},    {59, 1, 202, 62, 9},
                    {263, 1, 55, 62, 0}};
@@ -1485,20 +1485,23 @@ static void open_detail(void *e) {
         if (!b) goto fail;
         clear(b, 0x10 | 0x4000 | 0x8000);
         add(b, 2);
-        style(b, K_FONT, id == PROP || flash_k ? K_SMALL : K_NORMAL);
+        style(b, K_FONT, id == BACK ? K_TX_GROUP : id == PROP || flash_k ? K_SMALL : K_NORMAL);
         style(b, K_SHADOW, 2);
         style(b, K_OPACITY, 255);
         style(b, K_RADIUS, 5);
         style(b, K_PAD_TOP, pad);
         colors(b, id >= MINUS ? BG : TILE, WHITE);
-        text(b, id == BACK ? back : id == PROP ? "PROP" : "");
+        text(b, id == BACK ? names[i] : id == PROP ? "PROP" : "");
         size(b, w, box[id].h);
         align(b, 1, box[id].x, box[id].y);
         listen(b, detail_event, 0, id);
         if (id == BACK) {
-            mark(b, 59, 28, 19, 3, D->mono ? 0xffff : hue(i));
+            /* Offset the group from the arrow without relying on space
+             * glyphs in the compact native A-E face. Keep the hit box. */
+            style(b, K_PAD_LEFT, 18);
+            mark(b, 41, 31, 19, 3, D->mono ? 0xffff : hue(i));
             for (int k = -3; k <= 3; k++)
-                mark(b, 21 + (k < 0 ? -k : k) * 2, 11 + k * 2, 5, 4, 0xffff);
+                mark(b, 3 + (k < 0 ? -k : k) * 2, 14 + k * 2, 5, 4, 0xffff);
         } else if (id == MINUS || id == PLUS) {
             mark(b, w / 2 - 9, 24, 19, 3, 0xffff);
             if (id == PLUS) mark(b, w / 2 - 1, 16, 3, 19, 0xffff);
@@ -1711,12 +1714,12 @@ void gr_mount(Obj screen) {
     if (p) {
         clear(p, 0x10 | 0x4000 | 0x8000);
         add(p, 2 | 0x400);
-        style(p, K_PAD_TOP, chinese() ? 20 : 22);
+        style(p, K_PAD_TOP, chinese() ? 18 : 21);
         style(p, K_OPACITY, 255);
         style(p, K_RADIUS, 6);
         style(p, K_SHADOW, 2);
         colors(p, TILE, WHITE);
-        localized(p, "预设", "Preset", (u32)&card_font, K_NORMAL);
+        localized(p, "预设", "Preset", K_CARD_FONT, K_VALUE_FONT);
         size(p, 158, PITCH);
         listen(p, footer_event, 0, 1);
         if (IS_MULTI) show(p, 0);

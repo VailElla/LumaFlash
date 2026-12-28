@@ -50,6 +50,8 @@ K 调节本组闪光灯自带的造型灯。默认构建保留它的控件、D8 
 
 ## 开发验证
 
+- 六卡口共用[预设字形](../../../keypatch/families/touch_glyphs.py)。标题「预」「设」各高 26 像素，采用 4 位灰度。七个操作及空槽用字采用 2 位灰度，保留原有 1,920 字节的字库空间和紧随其后的 TTL 字库。槽位编号及英文仍用设备原字库。按[构建指南](../../../docs/FIRMWARE.md)准备 Noto Sans SC 后，可运行 `python devices/shared/rebuild_display_fonts.py /path/to/inputs/fonts/NotoSansSC.ttf` 比对。
+- 运行 `python keypatch/verify_x3_controls.py Layout.test_preset_pixels -v` 可在六卡口上检查 368 × 448 屏幕的中英文预设页。测试从模拟 LCD 传输的 RGB565 数据分别测量每个汉字的位置和灰度。
 - 使用 Arm GNU 14.2.1 运行 [rebuild.py](rebuild.py) 对照内置模块，加 `--write` 重新生成。普通构建无需编译器。
 - [verify_x3_controls.py](../../../keypatch/verify_x3_controls.py) 可单独检查注入区预算。有六份本地匹配镜像时，还执行 LVGL 屏幕、拨轮、滑动、组地址、无线参数、预设、系统设置和主闪路径。
 - [verify_x3_group_sources.py](../../../keypatch/verify_x3_group_sources.py) 执行 S/N 的选组回调、D0 构造与热靴解析、标准与线性发送和协议切回。

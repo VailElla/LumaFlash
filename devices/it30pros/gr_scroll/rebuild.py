@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import re
 import struct
 import subprocess
 import sys
@@ -16,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "keypatch")]
 from control_build import packed
+from families import it_display
 from families.it30pro_gr_hooks import HOOKS
 from families.shutter import GR_PREPARE, SITES
 from targets import DEVICES, SYMBOLS as NATIVE, profile
@@ -24,9 +24,7 @@ SOURCE = HERE / "groups.c"
 HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
 HEADERS.append(HERE / "../../shared/manual_power.h")
 HEADERS.extend(HERE / name for name in ("../../shared/lamp_sequence.h", "../../shared/touch_steps.h"))
-# Reuse the project's Unifont subsets; see the licenses alongside ui/font.S.
-FONT_ROOT = HERE.parents[1] / "it32/preset_page/layers/it32-preset-page"
-FONTS = [FONT_ROOT / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
+HEADERS.append(ROOT / "keypatch/families/it_display.py")
 MODULE = HERE.parents[2] / "keypatch/families/it30pros_gr_code.py"
 ASSETS = 0x0809BB00
 OTHER_ASSETS = 0x0809BE00
@@ -70,6 +68,7 @@ def compile_groups(directory: Path, name, standalone=False):
         TOTAL_TILES=hw.tiles + 9, SHOOT_ID=hw.tiles + 2, SHOE_ID=hw.camera,
         FEC_LIMIT=18 if hw.first else 24,
         K_CAMERA_ACCEPTED=SITES[name].accepted | 1,
+        K_TX_GROUP=it_display.TX, K_CARD_FONT=it_display.CARD, K_ACTION_FONT=it_display.ACTIONS,
         K_CHANNEL=hw.channel, K_ID=hw.id, K_TCM=hw.other_setting, K_METERED=hw.metered - 6, K_NIBBLE=int(name == "it30pros"),
     )
     (directory / "layout.h").write_text(
@@ -86,27 +85,6 @@ def compile_groups(directory: Path, name, standalone=False):
     if asm.count(original) != 2:
         raise ValueError("Unexpected menu font descriptors")
     (directory / menu.name).write_text(asm.replace(original, callbacks), encoding="ascii")
-    fonts = []
-    for source in FONTS:
-        asm = source.read_text(encoding="ascii")
-        # The font headers match, but this LVGL build uses compact (8-byte)
-        # glyph metrics rather than the iT32's 16-byte "large" format.
-        old = ".word 0x08047a95,0x08047999"
-        if asm.count(old) != 1:
-            raise ValueError("Unexpected font descriptor: " + source.name)
-        asm = asm.replace(old, callbacks)
-        asm = asm.replace("metrics:\n.space 16", "metrics:\n.space 8")
-        asm, count = re.subn(
-            r"(?m)^\.word (\d+),(\d+)\n\.short (\d+,\d+,-?\d+,-?\d+)$",
-            lambda m: f".word {int(m[1]) | (int(m[2]) << 20)}\n.byte {m[3]}",
-            asm,
-        )
-        if count != {"font.S": 33, "action_font.S": 12, "caption_font.S": 2}[source.name]:
-            raise ValueError("Unexpected glyph count: " + source.name)
-        asm = asm.replace(".section .preset_entry_font,", ".section .rodata.caption,")
-        path = directory / source.name
-        path.write_text(asm, encoding="ascii")
-        fonts.append(path)
     subprocess.run(
         [
             "arm-none-eabi-gcc",
@@ -130,7 +108,6 @@ def compile_groups(directory: Path, name, standalone=False):
             linker,
             SOURCE,
             directory / menu.name,
-            *fonts,
             "-o",
             elf,
         ],
@@ -189,12 +166,12 @@ def generate(directory: Path, standalone=False) -> str:
             "    ),",
         ])
     source = b"".join(
-        f.read_text(encoding="utf-8").encode("utf-8") for f in [SOURCE, *HEADERS, *FONTS]
+        f.read_text(encoding="utf-8").encode("utf-8") for f in [SOURCE, *HEADERS]
     )
     rows = [
         '"""Thumb code generated from devices/it30pros/gr_scroll/groups.c with rebuild.py.',
         "",
-        "Includes Unifont and Noto Sans CJK subsets. See gr_scroll/README.md for licenses.",
+        "Includes a Noto Sans CJK subset. See gr_scroll/README.md for licenses.",
         "Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.",
         '"""',
         "",

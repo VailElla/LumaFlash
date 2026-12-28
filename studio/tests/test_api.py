@@ -640,12 +640,11 @@ class StudioApiTest(unittest.TestCase):
         self._assert_control_option("tx_gr_scroll", self.V100_GR, "grcontrols")
         self._assert_control_option("group_controls", self.X3_PRO, "group")
         root = Path(REPO, "devices/it30pros/gr_scroll")
-        fonts = Path(REPO, "devices/it32/preset_page/layers/it32-preset-page")
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
                                            "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
         sources.extend(Path(REPO, "devices/shared", name)
                        for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h"))
-        sources += [fonts / name for name in ("ui/font.S", "ui/action_font.S", "entry/caption_font.S")]
+        sources.append(Path(REPO, "keypatch/families/it_display.py"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
         self.assertEqual(code.OTHER_ASSETS, 0x0809BE00)
