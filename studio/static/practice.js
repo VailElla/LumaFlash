@@ -1360,8 +1360,9 @@ function inspector(card) {
     if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;
       if (slots.length && can("save_scene")) {
+        if (!slots.includes(card.slot)) card.slot = slots[0];
         const slot = field(exposure, "预设槽", slots.map(i => [i,"P" + i + (d.scene_slots_used.includes(i) ? " · 已存" : "")]),
-          card.slot || 1, v => { card.slot = Number(v); });
+          card.slot, v => { card.slot = Number(v); });
         shortcuts(shooting, [["保存分组", () => action("save_scene", {slot:Number(slot.value)})],
           ["调用分组", () => action("load_scene", {slot:Number(slot.value)})]]);
       } else if (slots.length) {
