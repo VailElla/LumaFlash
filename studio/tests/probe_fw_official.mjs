@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 
-const controls = {pairingPreset: {value: "D798"}, privateKey: {value: ""}};
+const controls = {pairingPreset: {value: "full-default"}, privateKey: {value: ""}};
 const script = readFileSync(new URL("../static/fw_official.js", import.meta.url), "utf8");
 const feed = runInNewContext(script + "\nofficialFirmware", {
   document: {getElementById: id => controls[id]}
@@ -36,17 +36,28 @@ assert.throws(() => feed.preferred(groups[0], {devices: [device, reported]}));
 assert.throws(() => feed.preferred(groups[0], {devices: [], busy: true}));
 
 const body = {id: "x2ts", mode: "auto", panel: false};
-assert.equal(feed.request(body).pairingKey, "D798");
+assert.equal(feed.request(body).pairingProfile, "full-default");
+assert.ok(!("pairingKey" in feed.request(body)));
 controls.pairingPreset.value = "custom";
 controls.pairingPreset.onchange();
 assert.throws(() => feed.request(body));
 controls.privateKey.value = "a17c";
 assert.equal(feed.request(body).pairingKey, "A17C");
-assert.equal(feed.request({...body, mode: "file"}).pairingKey, undefined);
-const delta = {...body, mode:"online", revision:"pinned", data:"input"};
-assert.deepEqual(feed.request(delta), delta);
-assert.equal(feed.request({...body, mode:"local", nativeTtl:true}).nativeTtl, true);
-controls.pairingPreset.value = "D798";
+assert.equal(feed.request(body).pairingProfile, "custom");
+assert.throws(() => feed.request({...body, mode: "file"}));
+const delta = {...body, mode: "online", revision: "pinned", data: "input"};
+assert.throws(() => feed.request(delta));
+assert.throws(() => feed.request({...body, mode: "local", nativeTtl: true}));
+controls.pairingPreset.value = "local-package";
 controls.pairingPreset.onchange();
 assert.equal(controls.privateKey.value, "");
-assert.equal(feed.request(body).pairingKey, "D798");
+assert.throws(() => feed.request(body));
+assert.equal(feed.request(delta).revision, "pinned");
+assert.equal(feed.request(delta).data, "input");
+assert.equal(feed.request(delta).pairingProfile, "local-package");
+assert.equal(feed.request({...body, mode: "local", nativeTtl: true}).nativeTtl, true);
+controls.pairingPreset.value = "file-as-is";
+controls.pairingPreset.onchange();
+assert.equal(feed.request({...body, mode: "file"}).pairingProfile, "file-as-is");
+assert.ok(!("pairingKey" in feed.request({...body, mode: "file"})));
+assert.throws(() => feed.request(delta));
