@@ -8,13 +8,33 @@ const officialFirmware = (() => {
     if (key.hidden) key.value = "";
   };
 
+  const profileLabels = {
+    "full-default": "完整固件默认配置",
+    "local-package": "本机制作 / 更新包配置",
+    "custom": "自定义配对配置",
+    "file-as-is": "保留导入文件的配对配置"
+  };
+
   function request(body) {
-    // Only the complete image workflow accepts an online pairing override.
-    // A patch request carries its own pinned revision and optional local input.
-    if (body.mode !== "auto") return body;
-    const pairingKey = preset.value === "custom" ? key.value.trim().toUpperCase() : preset.value;
-    if (!/^[0-9A-F]{4}$/.test(pairingKey)) throw new Error("请输入 4 位十六进制配对 KEY。");
-    return {id: body.id, mode: "full", panel: body.panel, pairingKey};
+    const pairingProfile = preset.value;
+    if (body.mode === "auto") {
+      const full = {id: body.id, mode: "full", panel: body.panel, pairingProfile};
+      if (pairingProfile === "full-default") return full;
+      if (pairingProfile !== "custom") throw new Error("获取完整固件时，请选择完整固件默认配置或自定义配对 KEY。");
+      const pairingKey = key.value.trim().toUpperCase();
+      if (!/^[0-9A-F]{4}$/.test(pairingKey)) throw new Error("请输入 4 位十六进制配对 KEY。");
+      return {...full, pairingKey};
+    }
+    if (body.mode === "file") {
+      if (pairingProfile !== "file-as-is") throw new Error("导入会保留文件原有的配对配置。请先选择「按文件原样导入」。");
+    } else if (pairingProfile !== "local-package") {
+      throw new Error("请先选择「本机制作 / 更新包配置」，再用此来源准备固件。");
+    }
+    return {...body, pairingProfile};
+  }
+
+  function profileLabel(profile) {
+    return Object.hasOwn(profileLabels, profile) ? profileLabels[profile] : "";
   }
 
   const reminder = "自动优选仅供参考，不能识别所有板型。以设备上报和机身标记为准。若刷后异常，请先核对板号，仅在确认匹配后换同型号、同卡口的另一版本重刷。";
@@ -54,5 +74,5 @@ const officialFirmware = (() => {
     }
   }
 
-  return {request, choices, preferred, reminder};
+  return {request, profileLabel, choices, preferred, reminder};
 })();

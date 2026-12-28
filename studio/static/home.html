@@ -79,15 +79,20 @@
     <section id="step2" aria-label="准备固件" aria-describedby="pairingSourceAdvisory" hidden>
       <div class="target-strip" id="chosen"></div>
       <p class="notice warn" id="pairingSourceAdvisory">从离线库或联网获取的完整固件，与本机制作或随附更新包的默认配对设置不同。混用这些来源时，请在刷写前核对整套设备的配对设置；启用 KEY 后，配对设置不同的设备无法配对。</p>
+      <div class="pair-fields">
+        <label for="pairingPreset">预期配对配置</label>
+        <select id="pairingPreset">
+          <option value="full-default">完整固件默认配置</option>
+          <option value="local-package">本机制作 / 更新包配置</option>
+          <option value="custom">自定义配对 KEY</option>
+          <option value="file-as-is">按文件原样导入</option>
+        </select>
+        <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4" placeholder="4 位十六进制" aria-label="自定义配对 KEY">
+      </div>
       <div class="sources">
         <div id="automatic" class="card stack" hidden>
           <div class="between"><h2 id="fullTitle">获取完整固件</h2><span class="tag ok">自动校验</span></div>
           <p class="hint" id="autoTip">将按当前硬件版本获取固件。自定义配对值只在本机处理。</p>
-          <div class="pair-fields">
-            <label for="pairingPreset">配对 KEY</label>
-            <select id="pairingPreset"><option value="D798">默认配置 · D798</option><option value="custom">自定义 KEY</option></select>
-            <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4" placeholder="4 位十六进制" aria-label="自定义配对 KEY">
-          </div>
           <p class="hint">配对的设备需使用相同的 KEY。准备完成后仍需核对并确认写入。</p>
           <div class="wrap">
             <button id="auto" class="primary" data-glyph="download">获取并校验</button>
@@ -111,7 +116,7 @@
             <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL 试用</label>
             <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
-          <p id="buildKeyHint" class="hint" hidden>本机制作使用 KEY 6B21，更新包沿用发布时的配对配置。使用完整固件时可自定义 KEY。</p>
+          <p id="buildKeyHint" class="hint" hidden>本机制作和更新包沿用各自的配对配置；自定义配对 KEY 仅适用于获取完整固件。</p>
           <div class="wrap" id="makeActions" hidden>
             <button id="local" class="pick">本机制作</button><button id="online" class="pick">联网获取更新包</button><button id="offline" class="pick" hidden>用随附更新包制作 · 26.12.28.5</button>
           </div>

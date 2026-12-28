@@ -43,6 +43,14 @@ internal class FlashSession(
     private var recovery: InterruptedFlash? = null,
     private val persistRecovery: (InterruptedFlash?) -> Boolean = { false }
 ) {
+    enum class PairingSource(val label: String) {
+        FILE_AS_IS("保留文件的配对配置"),
+        FULL_DEFAULT("完整固件默认配对配置"),
+        CUSTOM("自定义配对配置"),
+        DOWNLOADED_AS_IS("保留下载来源的配对配置"),
+        RELEASE_PACK("沿用更新包发布时的配对配置")
+    }
+
     class Scan(val id: Int, val candidate: GodoxUsbDeviceInfo) {
         @Volatile var obsolete = false
     }
@@ -64,6 +72,9 @@ internal class FlashSession(
         private set
     var firmware: FirmwareProbe.FirmwareInfo? = null
         private set
+    private var pendingPairing: PairingSource? = null
+    var firmwarePairing: PairingSource? = null
+        private set
     var importing = false
         private set
     var confirmed = false
@@ -72,10 +83,23 @@ internal class FlashSession(
         private set
     private var rescanPending = false
 
-    fun beginImport() {
+    fun beginImport(source: PairingSource = PairingSource.FILE_AS_IS) {
+        require(source != PairingSource.RELEASE_PACK)
+        startImport(source)
+    }
+
+    fun beginReleasePackImport(accepted: Boolean): Boolean {
+        if (!accepted || active != null || importing) return false
+        startImport(PairingSource.RELEASE_PACK)
+        return true
+    }
+
+    private fun startImport(source: PairingSource) {
         check(active == null && !importing)
         reviewRevision++
         firmware = null
+        firmwarePairing = null
+        pendingPairing = source
         confirmed = false
         importing = true
     }
@@ -83,6 +107,8 @@ internal class FlashSession(
     fun finishImport(result: FirmwareProbe.FirmwareInfo?) {
         check(importing)
         firmware = result
+        firmwarePairing = pendingPairing.takeIf { result?.valid == true }
+        pendingPairing = null
         importing = false
         confirmed = false
     }
@@ -156,7 +182,8 @@ internal class FlashSession(
         }
         return WriteReview(
             if (check.conflict) "型号不一致，请再次核对" else "确认写入真机？",
-            modelComparison(dev, fw) + "\n\n" + warning + "\n\n写入期间请保持供电，不要拔线。",
+            modelComparison(dev, fw) + "\n配对配置　" + requireNotNull(firmwarePairing).label +
+                "\n\n" + warning + "\n\n写入期间请保持供电，不要拔线。",
             if (check.conflict) "仍要写入真机" else "确认写入真机",
             check.conflict, reviewRevision
         )

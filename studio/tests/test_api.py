@@ -559,8 +559,17 @@ class StudioApiTest(unittest.TestCase):
     def test_ttl_menu_coverage_and_build_options(self):
         """The device card and its switches must describe the same build."""
         def controls(options):
-            return [{k: v for k, v in o.items() if k not in ("label", "description", "desc")}
-                    for o in options]
+            result = [{k: v for k, v in o.items() if k not in ("label", "description", "desc")}
+                      for o in options]
+            for option in result:
+                if option["id"] == "tx_id" and option.get("choices"):
+                    # The translated label is presentation only; compare all other
+                    # metadata (especially values and order) with the firmware catalog.
+                    option["choices"] = [
+                        {k: v for k, v in c.items() if k != "label"} if isinstance(c, dict) else c
+                        for c in option["choices"]
+                    ]
+            return result
 
         # Independent matrix from hardware/firmware replays. Relay addressing
         # alone does not document a preference page on the bridge.
@@ -615,6 +624,40 @@ class StudioApiTest(unittest.TestCase):
                 self.assertNotRegex(path, r"\b(?:RX|TX)\b")
                 if model in V480:
                     self.assertIn("TTL 接收", path)
+
+    def test_studio_radio_options_use_chinese_labels(self):
+        for model, row in self.devices.items():
+            for o in row["options"]:
+                with self.subTest(model=model, option=o["id"]):
+                    self.assertNotRegex(o.get("label") or "", r"(?<![A-Za-z_])(?:RX|TX|TX_ID)(?![A-Za-z_])")
+            option = next((o for o in row["options"] if o["id"] == "tx_id"), None)
+            if option is None:
+                continue
+            with self.subTest(model=model):
+                self.assertEqual(option["label"], "机位编号")
+                for choice in option.get("choices", ()):
+                    if isinstance(choice, dict):
+                        self.assertTrue(choice["label"].startswith(f'编号 {choice["value"]}'))
+                    else:
+                        # Some catalogs use plain number strings as both value and label.
+                        self.assertIn(choice, ("0", "1", "2", "3"))
+                summaries = [feature["name"] for feature in row["feature_summary"]["added_features"]]
+                self.assertIn("机位编号", summaries)
+        for model in ("x1rc", "x1rn", "x1rs", "xr", "xrs", "v860iin_g3"):
+            with self.subTest(model=model):
+                tip = self.devices[model]["usage"]["tip"]
+                self.assertIn("机位编号 0–3", tip)
+                self.assertNotIn("TX_ID", tip)
+        self.assertIn("MASTER->TX / SLAVE->RX", self.devices["tt685c"]["usage"]["tip"])
+        row = self.devices["v1c"]
+        power = next(o for o in row["options"] if "1/1024" in o["label"])
+        self.assertIn("主控发射", power["label"])
+        self.assertIn("从机接收", power["label"])
+        self.assertNotRegex(power["label"], r"[A-Z]*(?:RX|TX)")
+        # Fixed device menu codes still match the device screen.
+        panel = self.devices["v860iin_g3"]["capabilities"]["radio"]["entry"]
+        self.assertIn("第 3 页 TX", panel)
+        self.assertIn("第 4 页 RX", panel)
 
     def test_ttl_fixed_panel_instructions_keep_printed_names(self):
         for model in ("x2tc", "xpro2c"):

@@ -393,6 +393,77 @@ class GuideHttp(unittest.TestCase):
                             guide.simulate({**scene, "group": "E"})
                     self.assertFalse(guide.simulate({**scene, "receiveChannel": 1})["received"])
 
+    def test_pairing_source_conflicts_stop_before_preparation(self):
+        import fw_official_feed
+        with patch.object(guide, "_input", side_effect=AssertionError("file decoded")), \
+                patch.object(fw_official_feed, "prepare", side_effect=AssertionError("loader started")), \
+                patch.object(guide, "_offline", side_effect=AssertionError("delta loaded")), \
+                patch.object(online, "OnlineFirmware", side_effect=AssertionError("network started")):
+            for body in (
+                dict(mode="local", pairingProfile="full-default", data="bad"),
+                dict(mode="panel", pairingProfile="custom", pairingKey="A17C"),
+                dict(mode="offline", pairingProfile="file-as-is"),
+                dict(mode="online", pairingKey="A17C"),
+                dict(mode="online", pairingProfile="local-package", pairingKey="A17C"),
+                dict(mode="file", pairingProfile="local-package", data="bad"),
+                dict(mode="full", pairingProfile="local-package"),
+                dict(mode="full", pairingProfile="custom"),
+                dict(mode="full", pairingProfile="full-default", pairingKey="A17C"),
+                dict(mode="full", pairingProfile=None),
+            ):
+                with self.subTest(mode=body["mode"], profile=body.get("pairingProfile")):
+                    result = self.post("prepare", {"id": "ad200", **body}, 400)
+                    self.assertIn("配对", result["error"])
+                    self.assertNotIn("token", result)
+                    self.assertNotIn("A17C", json.dumps(result))
+
+    def test_complete_default_and_explicit_custom_only_use_the_verified_full_source(self):
+        import fw_official_feed
+        from flasher import pairing
+
+        row = guide.target("ad200")
+        library = MagicMock()
+        snapshot = library.active
+        snapshot.catalog.targets = {row["id"]: {**row, "input_version": row["version"],
+            "input_sha256": guide.devices.load(row["id"]).DEVICE["sha256"]}}
+        snapshot.catalog.version = "test"
+        snapshot.select.return_value = self.fw
+        with patch.object(fw_official_feed, "library", return_value=library), \
+                patch.object(online, "OnlineFirmware", side_effect=AssertionError("unexpected internet")):
+            for profile, params, expected in (
+                ("full-default", {}, f"{pairing.PUBLIC:04X}"),
+                ("custom", {"pairingKey": "A17C"}, "A17C"),
+            ):
+                result = self.post("prepare", dict(id=row["id"], mode="full", pairingProfile=profile, **params))
+                snapshot.select.assert_called_with(row["id"], False, expected)
+                self.assertEqual(result["pairingProfile"], profile)
+                self.assertEqual(result["digest"], self.fw.sha256)
+                self.assertNotIn("A17C", json.dumps(result))
+            self.post("prepare", dict(id=row["id"], mode="full", pairingProfile="custom", pairingKey="bad"), 400)
+            self.assertEqual(snapshot.select.call_count, 2)
+
+    def test_ready_token_requires_the_same_profile_before_save_scan_or_write(self):
+        device = guide.devices.load("ad200").DEVICE
+        with patch.dict(device, sha256=self.fw.sha256), \
+                patch.object(guide, "_build", return_value=self.fw) as build:
+            local = self.post("prepare", dict(mode="local", id="ad200",
+                pairingProfile="local-package", data=encoded(sample())))
+        build.assert_called_once()
+        choice = dict(id="ad200", token=local["token"], pairingProfile=local["pairingProfile"])
+        with patch.object(self.manager, "list_devices", side_effect=AssertionError("unexpected scan")) as scan, \
+                patch.object(self.manager, "start_job", side_effect=AssertionError("unexpected write")) as start:
+            for operation in ("save", "connect", "rehearse", "flash"):
+                for wrong in ({}, {"pairingProfile": "full-default"}, {"pairingProfile": "custom"},
+                              {"pairingProfile": "local-package", "pairingKey": "A17C"}):
+                    result = self.post(operation, {"id": "ad200", "token": choice["token"], **wrong}, 400)
+                    self.assertIn("配对", result["error"])
+                    self.assertNotIn("A17C", json.dumps(result))
+            scan.assert_not_called()
+            start.assert_not_called()
+        code, _, data, _ = jrequest(self.port, "/api/guide/save", "POST", choice)
+        self.assertEqual((code, data), (200, sample()))
+        self.finish(self.post("rehearse", choice))
+
     def test_files_remain_bound_to_the_model_and_expire(self):
         choice = self.selection()
         self.post("rehearse", {**choice, "id": "ad200a"}, 400)
@@ -515,7 +586,7 @@ class GuideHttp(unittest.TestCase):
 
     def test_packaged_download_index_is_model_bound_and_offline(self):
         row = guide.target("ad200")
-        body = dict(mode="file", id="ad200", filename=row["base"], data=encoded(sample()))
+        body = dict(mode="file", id="ad200", filename=row["base"], data=encoded(sample()), pairingProfile="file-as-is")
         record = dict(pairing="D798", version="test", targets={"ad200": dict(
             input_sha256=guide.devices.load("ad200").DEVICE["sha256"], size=len(sample()),
             format=self.fw.format_id, sha256=self.fw.sha256)})
@@ -528,6 +599,7 @@ class GuideHttp(unittest.TestCase):
             result = self.post("prepare", body)
             self.assertIn("D798", result["name"])
             self.assertEqual(self.fw.sha256, result["digest"])
+            self.assertEqual(result["pairingProfile"], "file-as-is")
             self.post("prepare", dict(body, id="ad200a"), 400)
             self.post("prepare", dict(body, data=encoded(sample()[:-1] + b"x")), 400)
             record["targets"]["ad200"]["input_sha256"] = "f" * 64
@@ -812,7 +884,7 @@ class GuideHttp(unittest.TestCase):
                     self.assertTrue(auto["offline"])
                     self.post("rehearse", dict(id="x3pro", token=auto["token"]), 400)
                 for mode in ("online", "offline"):
-                    args = dict(id="x3pros", mode=mode, panel=True)
+                    args = dict(id="x3pros", mode=mode, panel=True, pairingProfile="local-package")
                     need = self.post("prepare", args)["required"]
                     self.assertEqual(need["base_sha256"], spec["base_sha256"])
                     if mode == "online":
@@ -822,7 +894,8 @@ class GuideHttp(unittest.TestCase):
                     selected = self.post("prepare", dict(args, data=encoded(base), revision=need.get("revision")))
                     self.assertEqual(selected["digest"], local_patch.sha(linked))
                     self.assertIn("LumaSync", selected["name"])
-                    self.finish(self.post("rehearse", dict(id="x3pros", token=selected["token"])))
+                    self.finish(self.post("rehearse", dict(id="x3pros", token=selected["token"],
+                                                       pairingProfile="local-package")))
                     ordinary = self.post("prepare", dict(args, data=encoded(base), panel=False))
                     self.assertEqual(ordinary["digest"], local_patch.sha(normal))
                     self.assertNotIn("LumaSync", ordinary["name"])

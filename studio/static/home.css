@@ -56,7 +56,7 @@
 .sources:has(#automatic[hidden])>.manual-source {max-width:800px}
 .sources .card {gap:16px}
 .sources .card h2 {font-size:19px}
-.pair-fields {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pair-fields {margin-block:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pair-fields label {font-size:14px;font-weight:580}
 .pair-fields select,.pair-fields input#privateKey {width:auto;min-width:100px;flex:1}
 .pair-fields input#privateKey {max-width:180px}

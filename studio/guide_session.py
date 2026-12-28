@@ -16,6 +16,7 @@ class Prepared:
     target: str
     firmware: Any
     expires: float
+    pairing_profile: str | None = None
     proof: tuple | None = None
 
 
@@ -26,15 +27,19 @@ class Session:
 
     def select(self, body):
         fw, description, offline = guide.prepare(body)
+        profile = body.get("pairingProfile")
         token = secrets.token_urlsafe(20)
         with self.lock:
             now = time.monotonic()
             self.files = {k: f for k, f in self.files.items() if f.expires > now}
             while len(self.files) >= 4:
                 del self.files[next(iter(self.files))]
-            self.files[token] = Prepared(body["id"], fw, now + 1800)
-        return dict(token=token, name=description, offline=offline, size=len(fw.raw_bytes),
-                    filename=fw.filename, digest=fw.sha256)
+            self.files[token] = Prepared(body["id"], fw, now + 1800, pairing_profile=profile)
+        result = dict(token=token, name=description, offline=offline, size=len(fw.raw_bytes),
+                      filename=fw.filename, digest=fw.sha256)
+        if profile is not None:
+            result["pairingProfile"] = profile
+        return result
 
     def lookup(self, body):
         token = body.get("token")
@@ -42,6 +47,8 @@ class Session:
             item = self.files.get(token) if isinstance(token, str) else None
             if not item or item.target != body.get("id") or item.expires < time.monotonic():
                 raise ValueError("文件已过期或设备已更换。请重新选择固件。")
+            if body.get("pairingProfile") != item.pairing_profile or "pairingKey" in body:
+                raise ValueError("配对选择与已准备的固件不符。请重新准备固件。")
             return item
 
     @staticmethod

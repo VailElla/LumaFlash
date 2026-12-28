@@ -334,7 +334,7 @@ class X3Tier1Node(BaseSimNode):
                     "ar_ctr": self.ar_ctr,
                     "ar_epoch": self.ar_epoch,
                     "freq_offset_khz": self.freq_offset_khz(),
-                    "dual_send": False if self.is_anti_replay_active() else True,
+                    "dual_send": self._dual_send_status(self.is_anti_replay_active()),
                     "firmware_mode": self.firmware_mode,
                     "firmware_version": self.firmware_version,
                     "patched_fw_version": self.effective_fw_version(),

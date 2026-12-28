@@ -441,7 +441,34 @@ def _automatic_input(row, spec, *, download=True):
     return raw, False
 
 
+def _check_pairing_source(body):
+    mode = body.get("mode")
+    has_key = "pairingKey" in body
+    if "pairingProfile" not in body:
+        # Compatibility for callers of the original API: only the full-image
+        # source has ever applied an explicitly supplied key.
+        if mode != "full" and has_key:
+            raise ValueError("此固件来源使用已有配对配置，请在准备前核对。")
+        return
+    profile = body["pairingProfile"]
+    if mode == "full":
+        if ((profile == "full-default" and not has_key)
+                or (profile == "custom" and has_key)):
+            return  # The existing complete image path validates the custom value.
+        raise ValueError("完整固件需要选择完整固件默认配置或自定义配对 KEY。")
+    if mode == "file":
+        if profile == "file-as-is" and not has_key:
+            return
+        raise ValueError("导入完整固件会保留文件原有的配对配置，请选择按文件原样导入。")
+    if mode in ("auto", "local", "panel", "online", "offline"):
+        if profile == "local-package" and not has_key:
+            return
+        raise ValueError("本机制作和更新包使用各自已发布的配对配置，请选择本机制作 / 更新包配置。")
+    raise ValueError("请选择固件来源。")
+
+
 def prepare(body):
+    _check_pairing_source(body)
     if body.get("mode") == "full":
         import fw_official_feed
         return fw_official_feed.prepare(body)
@@ -590,6 +617,7 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
     row = target(name)
     release = None
     x3pro_legacy_compat = None
+    x3_key_isolation = False
     if mode not in ("original", "patched"):
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
@@ -629,8 +657,9 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             if name in features.X3_PRO:
                 x3pro_legacy_compat = (name == "x3pros" and normalized.get("mode") == "id99"
                                        or mod.SPEC.dual_send)
+            x3_key_isolation = name in features.X3
     return Selection(name, mode, image, local_patch.sha(image), release,
-                     x3pro_legacy_compat=x3pro_legacy_compat)
+                     x3pro_legacy_compat=x3pro_legacy_compat, x3_key_isolation=x3_key_isolation)
 
 
 def _practice_node(config, role):

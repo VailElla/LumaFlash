@@ -35,14 +35,26 @@ function element(tag, content, className) {
   return el;
 }
 
+function localPowerChoices(item) {
+  const bound = cards.get(item)?.data;
+  return (bound?.device_id === item.model && item.firmware !== "original" ?
+    bound.localPowerChoices : null) ?? powers;
+}
+
 function setRadioField(field, item) {
   const key = field.dataset.field;
   const value = key === "firmware" && item.ar ? "ar" : item[key] ?? "1/16";
   if (key === "localPower") {
+    const choices = localPowerChoices(item);
+    const stamp = choices.join(",");
+    if (field.dataset.choices !== stamp) {
+      field.replaceChildren(...choices.map(p => new Option(p, p)));
+      field.dataset.choices = stamp;
+    }
     // A physical dial may stop between the whole-power presets.
     const live = field.querySelector("[data-fine]");
     if (live && live.value !== value) live.remove();
-    if (!powers.includes(value) && !field.querySelector("[data-fine]")) {
+    if (!choices.includes(value) && !field.querySelector("[data-fine]")) {
       const option = new Option(value, value);
       option.dataset.fine = "";
       field.add(option);
@@ -117,7 +129,6 @@ function settings(item, remove) {
       fillSelect(field, rig.catalog.filter(m => sender ? m.transmitter : m.receiver));
     } else if (key === "localPower") {
       if (sender || row.relay) { field.parentElement.remove(); continue; }
-      for (const p of powers) field.add(new Option(p, p));
     } else if (key === "group") {
       if (sender) { field.parentElement.remove(); continue; }
       for (const g of "ABCDEF0123456789") field.add(new Option(g, g));
@@ -144,6 +155,10 @@ function settings(item, remove) {
             if (!reply) setRadioField(field, item);
           });
           return;
+        }
+        if (field.value === "original" && item.firmware !== "original" &&
+            localPowerChoices(item).includes(item.localPower) && !powers.includes(item.localPower)) {
+          item.localPower = "1/16";
         }
         item.ar = field.value === "ar";
         item.firmware = item.ar ? "paired" : field.value;
@@ -335,6 +350,14 @@ function prepareCard(card, mode = "auto", draft) {
       }
       if (reload && answer.node.screen) text("shotResult",modelFor(item).name + " 已载入画面");
       updateNode(card, answer.node);
+      if (item.group) {
+        const field = $("heads").querySelector('[data-unit="' + card.id + '"] [data-field="localPower"]');
+        if (field) {
+          item.localPower = answer.node.power;
+          card.signature = signature(item);
+          setRadioField(field, item);
+        }
+      }
       if (item === current()) renderLevels();
       if (inspected === card) inspector(card);
     } catch (error) {
@@ -827,7 +850,7 @@ function updateReadouts(card) {
     [d.reason, d.digest && "固件 SHA-256 " + d.digest].filter(Boolean).join("\n"));
   const mode = d.anti_replay_active ? "KEY ON · AR" : d.key_enabled ? "KEY ON" : "KEY OFF";
   const stats = [mode, "CH " + d.channel, "ID " + (d.rf_id || "关"), d.sync_hex,
-    "ATK " + d.atk_count, "计数 " + d.ar_ctr, "发送 " + d.tx_count, "接收 " + d.rx_count];
+    "ATK " + d.atk_count, "计数 " + d.ar_ctr, "发射 " + d.tx_count, "接收 " + d.rx_count];
   $("radioInfo").replaceChildren(...stats.map(s => element("span", s)));
   $("radioInfo").classList.toggle("alarm", !!d.atk_alarm);
 }
@@ -858,7 +881,8 @@ function ready() {
     const off = card.data?.powered === false;
     const container = item.group ? $("heads").querySelector('[data-unit="' + card.id + '"]') : $("senderSettings");
     for (const field of container?.querySelectorAll("[data-field], .file-profile button, .align") || []) {
-      if (!identifying.has(item)) field.disabled = off;
+      if (!identifying.has(item)) field.disabled = off ||
+        (field.dataset.field === "localPower" && (!card.data || card.busy));
     }
     for (const button of document.querySelectorAll('[data-panel="' + card.id + '"] :is(.face-controls button,.head-keys button,.load-screen)'))
       button.disabled = rig.pending || !!card.busy || !!card.turns?.pending || identifying.has(item);
@@ -1222,8 +1246,8 @@ function frameList(card) {
       frame.anti_replay ? "AR " + frame.ar_ctr : "", frame.is_replay_attack ? "重放" : ""];
     title.append(element("b", info.filter(Boolean).join(" · ")));
     if (!frame.is_replay_attack) title.append(control("重放", () => dispatch(card, "replay", {params:{seq:frame.seq}})));
-    row.append(title, element("code", frame.payload_hex), element("p", frame.summary));
-    if (received) row.append(element("p", received.reason || received.effect));
+    row.append(title, element("code", frame.payload_hex), element("p", Luma.radioFrameText(frame.summary)));
+    if (received) row.append(element("p", Luma.radioFrameText(received.reason || received.effect)));
     if (tx) {
       const hits = frame.deliveries.filter(d => d.status === "accepted");
       row.append(element("p", hits.length + " 台接收 · " + frame.burst_tag));
@@ -1365,8 +1389,9 @@ function inspector(card) {
     if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;
       if (slots.length && can("save_scene")) {
+        if (!slots.includes(card.slot)) card.slot = slots[0];
         const slot = field(exposure, "预设槽", slots.map(i => [i,"P" + i + (d.scene_slots_used.includes(i) ? " · 已存" : "")]),
-          card.slot || 1, v => { card.slot = Number(v); });
+          card.slot, v => { card.slot = Number(v); });
         shortcuts(shooting, [["保存分组", () => action("save_scene", {slot:Number(slot.value)})],
           ["调用分组", () => action("load_scene", {slot:Number(slot.value)})]]);
       } else if (slots.length) {
@@ -1393,42 +1418,45 @@ function inspector(card) {
     const lamp = section("造型灯与常亮灯");
     const ui = fieldGroup(lamp);
     const target = tx && groups.length ? field(ui, "灯组", groups, card.group || groups[0]) : null;
-    const dim = inputField(ui, "亮度", "number", d.led_dim, {min:0,max:100});
-    const ranges = d.modelingCctRanges || {};
-    const signature = ({min,max,step}) => [min,max,step].join("/");
-    const separate = new Set(Object.values(ranges).map(signature)).size > 1;
-    const inputs = new Map();
-    const editor = (kind, title) => {
-      const spec = ranges[kind];
-      if (!spec) return null;
-      const id = signature(spec);
-      if (!inputs.has(id)) {
-        const {min,max,step} = spec;
-        const current = Math.max(min, Math.min(max, min + step * Math.round((d.led_cct - min) / step)));
-        const input = inputField(ui, (separate ? title + "色温" : "色温") + " · K", "number", current,
-          {min,max,step,required:true});
-        input.parentElement.append(element("small", min + "–" + max + " K · 每档 " + step + " K"));
-        inputs.set(id, input);
-      }
-      return inputs.get(id);
+    const numberEditor = (ranges, label, unit, value) => {
+      const signature = ({min,max,step}) => [min,max,step].join("/");
+      const separate = new Set(Object.values(ranges).map(signature)).size > 1;
+      const inputs = new Map();
+      return (kind, title) => {
+        const spec = ranges[kind];
+        if (!spec) return null;
+        const id = signature(spec);
+        if (!inputs.has(id)) {
+          const {min,max,step} = spec;
+          const current = Math.max(min, Math.min(max, min + step * Math.round((value - min) / step)));
+          const input = inputField(ui, (separate ? title + label : label) + " · " + unit, "number", current,
+            {min,max,step,required:true});
+          input.parentElement.append(element("small", min + "–" + max + " " + unit + " · 每档 " + step + " " + unit));
+          inputs.set(id, input);
+        }
+        return inputs.get(id);
+      };
     };
-    const setColor = (input, commit) => () => {
+    const colorEditor = numberEditor(d.modelingCctRanges || {}, "色温", "K", d.led_cct);
+    const dimEditor = numberEditor(d.modelingDimRanges || {}, "亮度", "%", d.led_dim);
+    const applyNumber = (input, commit) => () => {
       if (input.reportValidity()) return commit(input.valueAsNumber);
     };
-    const direct = editor("direct", "直接设置");
+    const directDim = dimEditor("direct", "直接设置");
+    const directCct = colorEditor("direct", "直接设置");
     const group = () => target?.value || d.group;
     const send = (field, value) => action("led_control", {group:group(), [field]:value});
     shortcuts(lamp,[command("toggle_modeling",d.modeling_lamp ? "关闭造型灯" : "开启造型灯"),
       command("toggle_led_flash_mode",d.led_flash_mode ? "关闭造型灯闪光模式" : "开启造型灯闪光模式"),
       command("cycle_modeling_step","切换亮度档"),
-      can("led_control") && ["设亮度", () => send("dim", Number(dim.value))],
-      direct && ["设色温", setColor(direct, cct => send("cct",cct))]]);
+      directDim && ["设亮度", applyNumber(directDim, value => send("dim", value))],
+      directCct && ["设色温", applyNumber(directCct, value => send("cct", value))]]);
     for (const [name, title] of [["head","造型灯"],["light","独立灯具"]]) {
       if (!can("preview_" + name)) continue;
       const preview = (field,value) => action("preview_" + name, {group:group(),field,value});
-      const cct = editor(name, title);
-      shortcuts(lamp,[[title + "亮度", () => preview("dim",Number(dim.value))],
-        cct && [title + "色温", setColor(cct, value => preview("cct",value))],
+      const dim = dimEditor(name, title), cct = colorEditor(name, title);
+      shortcuts(lamp,[dim && [title + "亮度", applyNumber(dim, value => preview("dim", value))],
+        cct && [title + "色温", applyNumber(cct, value => preview("cct", value))],
         command("confirm_" + name,"确认"),command("cancel_" + name,"取消")]);
     }
     if (can("store_light_step")) {

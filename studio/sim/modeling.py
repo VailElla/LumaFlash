@@ -59,6 +59,7 @@ def available(node):
 
 
 CCT_STEP = 100
+DIM_RANGES = {"direct": (0, 100), "head": (10, 100), "light": (1, 100)}
 
 
 def color_limits(node, flash=False):
@@ -87,9 +88,10 @@ def preview(node, params):
         raise ValueError("灯具组不在本页范围内")
     if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
         raise ValueError("灯具组不在本页范围内")
+    low_dim, high_dim = DIM_RANGES["light"]
     if field == "on" and type(value) is bool:
         key, raw = wire.PROP_LED_SWITCH, int(value)
-    elif field == "dim" and type(value) is int and 1 <= value <= 100:
+    elif field == "dim" and type(value) is int and low_dim <= value <= high_dim:
         key, raw = wire.PROP_LED_DIM, value
     elif field in ("cct", "flash_cct") and type(value) is int:
         flash = field == "flash_cct"
