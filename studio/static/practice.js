@@ -1467,14 +1467,25 @@ function inspector(card) {
       const sel = field(opts,spec.label,values,existing);
       fields.push([sel,spec]);
     }
+    const mode = fields.find(([, spec]) => spec.id === "mode")?.[0];
+    const legacyTtl = fields.find(([, spec]) => spec.id === "id99_ttl")?.[0];
+    if (mode && legacyTtl) {
+      const refresh = () => { legacyTtl.disabled = mode.value !== "id99"; };
+      mode.onchange = refresh;
+      refresh();
+      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。开启 ID=99 线性 TTL 后，可在 STEP 页切换原版与增强协议。"));
+    }
     const rebuild = reset => {
       if (card.busy || card.turns?.pending || rig.pending) return;
       let draft;
       if (!reset) {
         const options = {};
         for (const [sel,spec] of fields) {
+          if (sel.disabled) continue;
           const value = spec.type === "enum" ? sel.value : sel.value === "true";
-          if (value !== (spec.default ?? false)) options[spec.id] = value;
+          // An explicit mode selection builds the chosen current binary rather
+          // than reusing an older bundled default.
+          if (spec.id === "mode" || value !== (spec.default ?? false)) options[spec.id] = value;
         }
         const prior = credentials.get(card.item);
         draft = {pairKey:key.value || prior?.pairKey || "",

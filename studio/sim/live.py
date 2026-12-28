@@ -23,7 +23,7 @@ MAX_DESKS = 4
 IDLE = 1800
 BUILD_OPTIONS = {"led_mgr", "usb_trigger", "unlock_8192", "min_power", "overdrive_level",
                  "overdrive_11", "led_flash_mode", "tx_gr_scroll", "native_ttl", "group_controls",
-                 "touch_ui", "ui_redesign", "canon_ttl"}
+                 "touch_ui", "ui_redesign", "canon_ttl", "mode", "id99_ttl"}
 SETTINGS = {"channel", "rf_id", "key_enabled", "anti_replay", "group", "mode", "power", "tx_id",
             "shoot_mode", "ttl_protocol", "ttl_receive", "selected_groups", "groups_state", "mount",
             "single_contact", "sync_mode", "head_ready", "protected", "muted", "hide_optical",
@@ -105,6 +105,13 @@ def _credentials(config):
     options = config.get("options", {})
     if not isinstance(options, dict) or options.keys() - BUILD_OPTIONS:
         raise ValueError("未知模拟构建选项。")
+    if options.keys() & {"mode", "id99_ttl"}:
+        if config.get("model") != "x3pros" or options.get("mode", "keybtn") not in ("keybtn", "id99"):
+            raise ValueError("请选择 X3 Pro S 的独立 KEY 或 ID=99 兼容构建。")
+        if options.get("id99_ttl", False) is not False and options.get("mode") != "id99":
+            raise ValueError("ID=99 线性 TTL 需要先选择 ID=99 兼容构建。")
+        if options.get("mode") == "id99" and config.get("ar") is True:
+            raise ValueError("ID=99 兼容构建与抗重放分开使用。请先关闭此模拟设备的抗重放选项。")
     if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
         raise ValueError("自定义构建需要自动准备增强固件。")
     try:

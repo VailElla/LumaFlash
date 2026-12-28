@@ -97,6 +97,54 @@ export async function lightingAndPresetChecks({evalJs, check}) {
   check("造型灯色温与预设遵循设备角色和构建", result === "ok", result);
 }
 
+export async function x3proBuildChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const target = document.querySelector("#senderSettings [data-field=model]");
+    const saved = target.value;
+    const choose = (element, value) => {
+      element.value = value;
+      element.dispatchEvent(new Event("change", {bubbles:true}));
+    };
+    const select = title => [...$("capControls").querySelectorAll("label")]
+      .find(l => l.firstChild.textContent === title)?.querySelector("select");
+    const apply = () => [...$("capControls").querySelectorAll("button")]
+      .find(b => b.textContent === "应用并重启").click();
+    try {
+      choose(target, "x3pros");
+      const card = cards.get(current());
+      await card.wait;
+      inspector(card);
+      const mode = () => select("密钥开关方式");
+      const legacyTtl = () => select("ID=99 线性 TTL");
+      if (!mode() || !legacyTtl()?.disabled) return "默认配置";
+      choose(mode(), "id99");
+      if (legacyTtl().disabled) return "兼容构建未开放 TTL";
+      if (card.data.displayExecution !== "firmware") return "缺少本地底包";
+      choose(legacyTtl(), "true");
+      apply();
+      await card.wait;
+      if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "id99"
+          || card.data.radioPolicy.ar_selectable || !select("TTL 发射")) return "兼容镜像未启用";
+      inspector(card);
+      choose(mode(),"keybtn");
+      if (!legacyTtl().disabled) return "独立 KEY 混入兼容选项";
+      apply();
+      await card.wait;
+      if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "key"
+          || !card.data.radioPolicy.ar_selectable || card.data.dual_send) return "独立 KEY 镜像未启用";
+      return "ok";
+    } finally {
+      $("capControls").replaceChildren();
+      const card = cards.get(current());
+      credentials.delete(card.item);
+      choose(document.querySelector("#senderSettings [data-field=model]"), saved);
+      await cards.get(current()).wait;
+    }
+  })()`);
+  if (result === "缺少本地底包") check("X3 Pro S 可选模拟镜像（当前缺少原版底包）", true);
+  else check("X3 Pro S 能重建不同的兼容和独立 KEY 模拟镜像", result === "ok", result);
+}
+
 export async function interactionChecks({evalJs, cdp, waitFor, check, click, select, ready}) {
   const viewport = async (width, height) => {
     await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
