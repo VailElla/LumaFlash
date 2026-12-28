@@ -713,8 +713,10 @@ class GuideHttp(unittest.TestCase):
             self.assertEqual([r["reason"] for r in result[2:5]], ["已收到关组指令", "频道不同", "无线 ID 不同"])
             self.assertTrue(result[-1]["received"] and not result[-1]["fired"])
             paired = dict(scene, sender=dict(sender, firmware="paired"))
-            mixed = self.post("simulate", paired)["lamps"]
-            self.assertTrue(mixed[0]["fired"] and mixed[5]["fired"])
+            isolated = self.post("simulate", paired)["lamps"]
+            # Selecting wireless ID 99 does not select the legacy ID=99 build.
+            self.assertFalse(isolated[0]["fired"])
+            self.assertTrue(isolated[5]["fired"])
             self.assertFalse(self.post("simulate", scene)["lamps"][5]["fired"])
         for change in (dict(lamps=[]), dict(lamps=[lamp] * 33), dict(lamps=[None]),
                        dict(lamps=[dict(lamp, localPower="2/1")]),
