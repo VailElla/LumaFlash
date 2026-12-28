@@ -30,8 +30,8 @@ from flasher.usb_transport import DeviceInfo
 
 # Only the publicly distributed change package can be bundled with the app.
 # This is its published file digest, not a digest of a device image.
-PACK = "LumaFlash-2026.12.28.1.zip"
-PACK_SHA = "94acb68f5875c54527a9c19651d6803ee8507a8c7ec61c5b465939c92c197cdd"
+PACK = "LumaFlash-26.12.28.zip"
+PACK_SHA = "0a9d41557cecd3817491426b28bd3050170265383ffdee265dea4150db1727b2"
 PROFILE = 0x6B21  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()
@@ -410,7 +410,7 @@ def prepare(body):
     source = _input(body["data"]) if "data" in body else None
     offline = False
     if row["id"] == "x3pron" and mode in ("online", "offline"):
-        raise ValueError("此更新包会修改旧版热靴。请使用一键准备或本机制作以保留热靴固件。")
+        raise ValueError("此更新包会修改旧版热靴。要保留热靴固件，请用本机制作并关闭双芯片 TTL。")
     if mode == "auto":
         if source is not None:
             raise ValueError("自动准备不接受上传文件。")

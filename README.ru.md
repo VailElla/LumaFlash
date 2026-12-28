@@ -9,19 +9,19 @@ LumaFlash помогает собирать и проверять прошивк
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Скачать приложения**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Обновления прошивок](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
 
 ## Выбор прошивки
 
 1. Сверьте модель, тип крепления, ревизию платы и версию базовой прошивки с манифестом. У одной модели может быть несколько ревизий платы.
-2. Загрузите файл изменений через [настольную программу](flasher/ONLINE.md) или [приложение для Android](android_flasher/README.md). По запросу укажите подходящий базовый файл, которым вы вправе пользоваться. Клиент соберёт образ на вашем устройстве, проверит SHA-256 и сохранит результат в кеше.
-3. Для работы без сети загрузите `LumaFlash-<version>.zip` и соответствующий файл `.zip.sha256`. Проверьте контрольную сумму архива перед распаковкой. Файл `SHA256SUMS` охватывает манифест и все 125 файлов изменений. Для сборки одного образа следуйте [инструкции](docs/PUBLIC_RELEASE.md).
+2. Версии для [компьютера](flasher/ONLINE.md) и [Android](android_flasher/README.md) загружают полный образ с ключом сопряжения `D798`. Оба варианта X3 Pro N обновляют прошивку горячего башмака. Чтобы сохранить её, соберите образ на компьютере, отключив TTL на двух чипах.
+3. Для работы без сети загрузите [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) и соответствующий файл `.zip.sha256`. Проверьте контрольную сумму архива перед распаковкой. Файл `SHA256SUMS` охватывает манифест и все 125 файлов изменений. Для сборки одного образа следуйте [инструкции](docs/PUBLIC_RELEASE.md).
 
 > [Перед записью](DISCLAIMER.md) проверьте маркировку устройства, особенно у AD200 Pro и X2T. При ручном выборе можно проигнорировать предупреждение о несовпадении модели. Программная проверка не гарантирует совместимость с конкретным устройством.
 
 ## Как попробовать Studio без оборудования
 
-Выполните следующую команду в корне проекта с помощью Python 3.12 и откройте `http://127.0.0.1:18780/?mock=1` в браузере. Для демонстрации не нужны USB-устройства и файлы прошивок.
+Выполните следующую команду в корне проекта с помощью Python 3.12 и откройте `http://127.0.0.1:18780/?view=practice` в браузере. Для демонстрации не нужны USB-устройства и файлы прошивок.
 
 ```sh
 python studio/server.py --port 18780

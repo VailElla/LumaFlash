@@ -9,19 +9,19 @@ LumaFlash permet de compiler et de vérifier les micrologiciels des flashs, déc
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**Télécharger les applications**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.1) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.1/LumaFlash-2026.12.28.1-Android.apk) · [Mises à jour du micrologiciel](https://github.com/VailElla/LumaFlash/releases/latest) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/latest/download/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/latest/download/SHA256SUMS)
+[**Télécharger les applications**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [Mises à jour du micrologiciel](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28) · [manifest.json](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/manifest.json) · [SHA256SUMS](https://github.com/VailElla/LumaFlash/releases/download/fw-26.12.28/SHA256SUMS)
 
 ## Choisir une image
 
 1. Dans le manifeste, vérifiez le modèle, la monture, la révision de la carte et la version du micrologiciel de base. Un même modèle peut avoir plusieurs révisions matérielles.
-2. Téléchargez le fichier de modifications avec [l’outil de bureau](flasher/ONLINE.md) ou [l’application Android](android_flasher/README.md). Sélectionnez le fichier de base que vous êtes autorisé à utiliser. Le client reconstruit l’image localement, vérifie son empreinte SHA-256 et la met en cache.
-3. Pour une utilisation hors ligne, téléchargez `LumaFlash-<version>.zip` et le fichier `.zip.sha256` associé. Vérifiez l’empreinte du ZIP avant de le décompresser. Le fichier `SHA256SUMS` couvre le manifeste et les 125 fichiers de modifications. Le [guide hors ligne](docs/PUBLIC_RELEASE.md) explique comment produire une image.
+2. Les applications [de bureau](flasher/ONLINE.md) et [Android](android_flasher/README.md) téléchargent l’image complète avec la clé d’appairage `D798`. Les deux versions du X3 Pro N modifient le micrologiciel de la griffe. Pour le conserver, générez l’image sur l’ordinateur en désactivant le TTL à deux puces.
+3. Pour une utilisation hors ligne, téléchargez [`LumaFlash-26.12.28.zip`](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28) et le fichier `.zip.sha256` associé. Vérifiez l’empreinte du ZIP avant de le décompresser. Le fichier `SHA256SUMS` couvre le manifeste et les 125 fichiers de modifications. Le [guide hors ligne](docs/PUBLIC_RELEASE.md) explique comment produire une image.
 
 > [Avant toute écriture](DISCLAIMER.md), vérifiez la référence de la carte sur l’appareil, en particulier pour les AD200 Pro et X2T. La sélection manuelle permet de passer outre une alerte de modèle. La vérification hors ligne ne garantit pas la compatibilité avec votre appareil.
 
 ## Essayer Studio sans matériel
 
-À la racine du projet, lancez la commande ci-dessous avec Python 3.12, puis ouvrez `http://127.0.0.1:18780/?mock=1` dans un navigateur. La démo fonctionne sans périphérique USB ni fichier de micrologiciel.
+À la racine du projet, lancez la commande ci-dessous avec Python 3.12, puis ouvrez `http://127.0.0.1:18780/?view=practice` dans un navigateur. La démo fonctionne sans périphérique USB ni fichier de micrologiciel.
 
 ```sh
 python studio/server.py --port 18780
