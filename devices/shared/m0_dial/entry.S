@@ -78,6 +78,10 @@ old_dec: .word 0
 old_menu: .word 0
 .global profile
 profile: .space 128
+#ifndef SEGMENTS
+.global radio_profile
+radio_profile: .space 40
+#endif
 #ifdef LOCAL_PULSE
 /* The foreground task has already run its normal stop checks. Continue
  * with the two displaced instructions or return from its original frame. */

@@ -29,7 +29,7 @@ class Dial(g.Bench):
         self.uc.mem_write(R + 0x402, b"\1\1\1\1")
         self.uc.mem_write(R + 0x445, b"\0\1\0\0")
         self.uc.mem_write(g.POWER, bytes([12, 12, 6, 6]*2))
-        if self.menu(0, 0, False) != self.top + self.height - 1:
+        if self.menu(0, 0, False) != self.top + self.height:  # LINK in TX
             raise AssertionError("Last row missing")
         self.invoke(g.H.inc_entry)
         if self.byte(g.ITEM) != 0:

@@ -3717,7 +3717,8 @@ def apply_spec(
 
     from . import speedlite_pages
     extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"],
-                                       norm_opts["unlock_1024"], norm_opts["led_flash_mode"])
+                                       norm_opts["unlock_1024"], norm_opts["led_flash_mode"], key,
+                                       norm_opts["anti_replay"], int(norm_opts["tx_id"]))
     buf = bytearray(data)
     written: set[int] = set()
     log: list[dict] = []
@@ -4304,7 +4305,8 @@ def verify_dotmatrix_and_extended(
         hw_bne = struct.unpack_from("<H", patched, _off(ext["rx_a9"] + 14))[0]
         miss_pc = ext["rx_a9"] + 14 + 4 + ((hw_bne & 0xFF) << 1)
         uc.hook_add(UC_HOOK_CODE, lambda u, a, _s, _d: u.emu_stop() if a in (match_pc, miss_pc) else None)
-        uc.emu_start(ext["rx_a9"] | 1, 0, count=40)
+        # The reserved property check precedes group routing (4 or 6 Thumb instructions).
+        uc.emu_start(ext["rx_a9"] | 1, 0, count=46)
         return uc.reg_read(UC_ARM_REG_PC) == match_pc
 
     rxa9_16_ok = all([

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import struct
 
-from . import m0_dial_code as dial, speedlite_menu
+from . import m0_dial_code as dial, mode_dot, speedlite_menu
 from .speedlite_menu import BASE, word
 
 SETTINGS = 0x0801F000
@@ -44,7 +44,7 @@ def rows(led, pulse=True):
 
 
 def output_size(spec):
-    size = spec["image_size"] + len(dial.CODE)
+    size = spec["image_size"] + len(dial.CODE) + mode_dot.EXTRA
     if spec["id"] not in TICK or size % 4 or BASE + size > SETTINGS:
         raise ValueError("Dial pages do not fit before settings")
     return size
@@ -58,7 +58,7 @@ def pulse_enabled(image, spec):
     return bool(image[spec["image_size"] + dial.OFFSETS["profile"] + 126] & PULSE)
 
 
-def attach(spec, rom, dm, ext, patches, led, low, pulse):
+def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station):
     from speedlite_cm0_native_ttl import _dec_ldr_pc
     from .cm0_speedlite import _dec_bl, _t_bl
 
@@ -84,9 +84,9 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse):
 
     end = BASE + len(rom)
     code, offsets = bytearray(dial.CODE), dial.OFFSETS
-    if (hashlib.sha256(code).hexdigest() != dial.SHA256 or len(rom) + len(code) != output_size(spec)
-            or word(rom, BASE) > WORK or WORK + 80 > 0x20001800
-            or any(WORK <= v < WORK + 80 or end < v < end + len(code)
+    if (hashlib.sha256(code).hexdigest() != dial.SHA256 or len(rom) + len(code) + mode_dot.EXTRA != output_size(spec)
+            or word(rom, BASE) > WORK or WORK + 256 > 0x20001800
+            or any(WORK <= v < WORK + 256 or end < v < end + len(code)
                    for (v,) in struct.iter_unpack("<I", rom))):
         raise ValueError("Unexpected menu workspace or image boundary")
     did = spec["id"]
@@ -147,9 +147,16 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse):
     sites = {ext["inc_wrap"] - 34: "inc", ext["dec_wrap"] - 32: "dec", ext["hdr_end"]: "menu"}
     limits = {ext["inc_wrap"], ext["dec_wrap"]}
     previous = set()
+    previous_rx = None
     font = (word(rom, spec["draw_glyph16"] + 96) + 3) & ~3
     for i, (addr, before, after, desc) in enumerate(patches):
-        if addr in sites:
+        if addr == ext["rx_a9"] + 2:
+            target_rx = _dec_bl(after, BASE)
+            if not target_rx or raw(addr-2, 2) != b"\xf8\xb5":
+                raise ValueError("Unexpected A9 group dispatcher")
+            previous_rx = target_rx + addr - BASE
+            after = _t_bl(addr, end + len(code) + mode_dot.RECEIVE) + after[4:]
+        elif addr in sites:
             name = sites.pop(addr)
             old = font + speedlite_menu.blob.OFFSETS[name]
             if after != _t_bl(addr, old):
@@ -159,12 +166,17 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse):
         elif addr in limits:
             limits.remove(addr)
             previous.add(after[0])
-            after = bytes([after[0] + rows(led, pulse)])
+            # The limit now follows TX/RX role at run time.
+            patches[i] = None
+            continue
         else:
             continue
         patches[i] = (addr, before, after, desc)
-    if sites or limits or len(previous) != 1:
+    if sites or limits or len(previous) != 1 or not previous_rx:
         raise ValueError("Incomplete menu linkage")
+    patches[:] = [patch for patch in patches if patch is not None]
+    for addr, old, new in mode_dot.guards(rom, end, dial, ext["dec_wrap"], ext["inc_wrap"]):
+        patches.append((addr, old, new, "TX-only mode link row"))
     first = previous.pop() + 1
     flags = spec["settings_base"] + speedlite_menu.FLAG
     fields = ext["shoot_storage"][-1]
@@ -180,4 +192,7 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse):
         4 if low else 0, first_group, 4 - first_group | 64 | (PROGRAM if led else 0) | (PULSE if pulse else 0), 100,
     )
     struct.pack_into("<31I4B", code, offsets["profile"], *args)
+    mode_dot.attach(code, rom, end, dial, key=key, secure=secure, station=station,
+                    digest=spec["sha256"], mode=ext["key_flag_addr"], fifo=word(rom, send+28),
+                    sync=spec["sync_fn"], inc=ext["inc_wrap"], previous=previous_rx)
     return bytes(code)

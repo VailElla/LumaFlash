@@ -8,13 +8,13 @@ import struct
 import common
 
 from families import cm0_flash as family
-from families import g3_panel_code as asm
+from families import g3_panel_code as asm, mode_dot
 from families import m0_g3_dial_code as dial
 
 F = 0x08000000
 RAM = 0x200000F0
 LIMIT = 0x0801F000  # First settings bank. Firmware and records never share a page.
-SIZE = ((len(asm.CODE) + len(dial.CODE) + 8 + 31) // 32) * 32
+SIZE = ((len(asm.CODE) + len(dial.CODE) + mode_dot.EXTRA + 8 + 31) // 32) * 32
 PROGRAM = 16
 WORK = 0x20001700
 # Check the output of the preceding patch, not just the input. The last
@@ -58,7 +58,7 @@ def detect(mask):
     }
 
 
-def dial_image(start, mask):
+def dial_image(start, mask, spec, data, key):
     """G3 uses six ticks per stop, a separate M enable and bottom-up glyphs."""
     if hashlib.sha256(dial.CODE).hexdigest() != dial.SHA256:
         raise ValueError("G3 dial module differs from the checked build")
@@ -78,6 +78,9 @@ def dial_image(start, mask):
         0x4C46D3DC, 14 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
     )
     struct.pack_into("<31I4B", code, labels["profile"], *fields)
+    mode_dot.attach(code, data, start + len(asm.CODE), dial, key=key, secure=mask & 8,
+                    station=mask & 3, digest=spec.device["sha256"], mode=spec.key_flag_addr,
+                    fifo=spec.anti_replay.tx_buf_addr, sync=spec.sync_fn, inc=F + 0xBD68)
     return bytes(code)
 
 
@@ -91,15 +94,18 @@ def ops(start, mask):
         dest = (start + len(asm.CODE) + dial.OFFSETS[label] if label in dial.OFFSETS
                 else start + asm.OFFSETS[name])
         yield addr, bytes.fromhex(old), family.t_bl(addr, dest)
-    for addr in (0x5196, 0xBD68):
-        yield F + addr, b"\x0a", bytes(((14 if low else 13) + (15 if mask & PROGRAM else 7),))
+    site = start + len(asm.CODE) + len(dial.CODE)
+    for addr, expected, offset in ((0x5196, "0a23fbe7", mode_dot.BACK),
+                                   (0xBD66, "01700a29", mode_dot.FAST),
+                                   (0xF35E, "c04b5028", mode_dot.RECEIVE)):
+        yield F + addr, bytes.fromhex(expected), family.t_bl(F + addr, site + offset)
 
 
-def install(spec, data, mask, report=None):
+def install(spec, data, mask, key, report=None):
     start = spec.base + spec.image_size
     if (len(data) != spec.image_size or start != 0x08016B60
             or start + SIZE > LIMIT or mask & ~31 or int.from_bytes(data[:4], "little") > WORK
-            or any(WORK <= v < WORK + 80 or start < v < start + SIZE
+            or any(WORK <= v < WORK + 256 or start < v < start + SIZE
                    for (v,) in struct.iter_unpack("<I", data))):
         raise ValueError("G3 panel outside the application area")
     out = bytearray(data)
@@ -120,7 +126,7 @@ def install(spec, data, mask, report=None):
             )
     code = bytearray(asm.CODE)
     code[asm.OFFSETS["compiled"]] = 11 | (mask & 4)
-    code.extend(dial_image(start, mask))
+    code.extend(dial_image(start, mask, spec, data, key))
     out.extend(code.ljust(SIZE - 8, b"\xff"))
     out.extend(struct.pack("<6sBB", b"PG3V02", mask, mask ^ 255))
     if report is not None:
@@ -140,7 +146,7 @@ def install(spec, data, mask, report=None):
 def apply(spec, source, key, options):
     opts = common.normalize_options(spec.device, options)
     body, report = family.apply(spec, source, key, options=opts)
-    return install(spec, body, flags(opts), report), report
+    return install(spec, body, flags(opts), key, report), report
 
 
 def verify(spec, patched, key, options):
@@ -154,7 +160,7 @@ def verify(spec, patched, key, options):
     for addr, old, _ in ops(spec.base + len(data), mask):
         i = addr - spec.base
         data[i : i + len(old)] = old
-    if flags(opts) != mask or install(spec, data, mask) != patched:
+    if flags(opts) != mask or install(spec, data, mask, key) != patched:
         return [(False, "V860II-N G3 panel or build settings changed")]
     return [(True, f"V860II-N G3 C.Fn TX/RX/PIN, {SIZE} B")] + family.verify(
         spec, bytes(data), key, options=opts
