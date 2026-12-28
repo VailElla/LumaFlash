@@ -53,10 +53,14 @@ COMPACT = {
                       0x0800D690, 0x0800E418, 0x0800ABD4),
     "v480s": _compact(0x080198D2, 0x0801E6F4, 0x080197B6, "88f819606be7",
                       0x0800E000, 0x0800ECC0, 0x0800B534),
+    "v1mids": _compact(0x0801961A, 0x0801E394, 0x080194FE, "88f819606be7",
+                      0x0800E01C, 0x0800ECE4, 0x0800B52C),
     "v480n": _compact(0x08018C06, 0x0801DB40, 0x08018AF0, "7576c3e7",
                       0x0800D57C, 0x0800E1F8, 0x0800AC00),
     "v480f": _compact(0x080197C6, 0x0801E424, 0x080196A2, "7476bbe7",
                       0x0800DBA0, 0x0800ED98, 0x0800B188),
+    "v1midf": _compact(0x0801951A, 0x0801E120, 0x080193F6, "7476bbe7",
+                      0x0800DBBC, 0x0800EDB4, 0x0800B180),
     "v480o": _compact(0x08018C7C, 0x0801D8B4, 0x08018B78, "7476b1e7",
                       0x0800D624, 0x0800E2A0, 0x0800ACB4),
     "v1midn": _compact(0x08018966, 0x0801D7F8, 0x08018850, "7576c3e7",
@@ -94,7 +98,7 @@ SITES = {
 # the FIFO and restores normal packet length; zeroing its flag alone
 # would leave a live D5 armed in the peripheral.
 EXPIRE = {
-    "v480n": 0x08017818, "v480f": 0x080183AC, "v480o": 0x0801789C, "v1midn": 0x080175AC,
+    "v480n": 0x08017818, "v480f": 0x080183AC, "v1midf": 0x08018140, "v480o": 0x0801789C, "v1midn": 0x080175AC,
     "it30pron": 0x0801B90C, "it30prof": 0x0801C1E0, "it30proo": 0x0801BEB8, "it30prol": 0x0801BD2C,
     "v100n": 0x0801761C, "v100f": 0x08018228, "v100o": 0x0801772C,
 }
@@ -108,7 +112,11 @@ RECHECK = {
 
 
 # lv_tick_get literal (the millisecond word follows its one-byte guard).
-PANEL_CLOCKS = dict(zip(COMPACT, (0x20000B58, 0x20000B5C, 0x20000B1C, 0x20000B0C, 0x20000B54, 0x20000B1C)))
+PANEL_CLOCKS = {
+    "v480c": 0x20000B58, "v480s": 0x20000B5C, "v480n": 0x20000B1C,
+    "v480f": 0x20000B0C, "v480o": 0x20000B54, "v1midn": 0x20000B1C,
+    "v1mids": 0x20000B5C, "v1midf": 0x20000B0C,
+}
 
 
 # Continuation after the native TCM setting check, head register,
@@ -127,8 +135,10 @@ LOCAL_METER = {
     "it30prol": (0x08021BAC, 0x20000612, 0x200005AB, 0x20000F1A),
     "v480c": (0x0801F4A8, 0x200005FD, 0x20000596, 0x200013B7),
     "v480s": (0x0801F4D0, 0x200005FB, 0x20000594, 0x200013BA),
+    "v1mids": (0x0801F1A8, 0x200005FB, 0x20000594, 0x200013B9),
     "v480n": (0x0801E914, 0x200005BB, 0x20000553, 0x2000137A),
     "v480f": (0x0801F1F8, 0x200005AB, 0x20000543, 0x2000136A),
+    "v1midf": (0x0801EF30, 0x200005AB, 0x20000543, 0x20001369),
     "v480o": (0x0801E688, 0x200005F5, 0x2000058D, 0x200013B2),
     "v1midn": (0x0801E608, 0x200005BB, 0x20000553, 0x20001379),
 }
@@ -142,7 +152,7 @@ def contact_route(did):
     """
     s = COMPACT.get(did) or SITES[did]
     alternate = did[-1] in "fol"
-    if did.startswith("v100") or did == "v1midn":
+    if did.startswith("v100") or did.startswith("v1mid"):
         offset = 0x2E if did == "v100c" else 0x2A
         span = 0x3C
     else:

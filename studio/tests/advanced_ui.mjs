@@ -14,7 +14,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   check("页面标题为 LumaFlash",await evalJs("document.title.includes('LumaFlash')"));
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
-    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 125`));
+    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
   // Intercept all live endpoints before entering any tool. Only the synthetic dry-run job reaches the server.
   await evalJs(`(() => {
     const fetchLocal=window.fetch;

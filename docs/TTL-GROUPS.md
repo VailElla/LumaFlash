@@ -1,6 +1,6 @@
 # TTL 分组核对
 
-[逐版本矩阵](ttl-groups.csv)覆盖 125 个固件目标。98 个带 TTL 发射，83 个带 TTL 接收，含 60 个双向目标。另有 4 个纯手动目标。iT32、iT32R、WZ 分别列出六个卡口和七个内置 X5 镜像，共 161 行。按设备 ID、输入 SHA-256、卡口、组件区分。相同文件名可能对应不同板型。
+[逐版本矩阵](ttl-groups.csv)覆盖 127 个固件目标。100 个带 TTL 发射，85 个带 TTL 接收，含 62 个双向目标。另有 4 个纯手动目标。iT32、iT32R、WZ 分别列出六个卡口和七个内置 X5 镜像，共 163 行。按设备 ID、输入 SHA-256、卡口、组件区分。相同文件名可能对应不同板型。
 
 ## 怎样读矩阵
 
@@ -51,7 +51,7 @@
 - **X1T C V27、N V25、S V19** 均保留既有 GR 地址偏移。五个位置分别经 16 种偏移在驱动入口核对普通和高速命令。发往某个无线地址只能证明主控的报文映射，不证明该地址的接收端支持 TTL。N 版 D/E 的当前测光来源限制仍然适用。
 - **X1T F V07、O V06** 的 A–C、A–E、B–F 页分别在发送驱动入口观测。增强的 B–F 页把五个位置的无线地址从 0B 排到 0F。两种协议均保留五处独立补偿，只有一个共同输入。F 是偏移后第五个位置，同一页上限仍为五组。测试从 F 的 0x0800BF3E 和 O 的 0x0800C348 相机输入开始，普通与高速分别在 0x0800BB08 和 0x0800B860 对应机型的射频驱动入口记录。接收端执行和实机可选状态待核。
 - **XPro、XPro II、X2T** 的组数按 MODE 键的实际结果核对。XPro II N/S/L 五组页只允许 A–C 选 TTL，C/F/O 允许 A–E。一代 P 的五组共用一个参考，各自按补偿发送标准值或线性值。一代 N 和 X1T N 的 D/E 补偿位置存在，所测相机报文只改写 A–C。不得把未更新的 D/E 字段计作本次测光。X2T 见 #75，各版本独立保留。
-- **[V480](https://godox.com/product-e/Flash/V480.html)、[V1 mid N](https://godox.com/Downloads/Godox_V1-mid_EN.pdf)** 的外灯组与本机分列。V480 C 发射循环有五个外灯位置，其余所列版本有四个，均逐组核对补偿。
+- **[V480](https://godox.com/product-e/Flash/V480.html)、[V1 mid N、S、F](https://godox.com/Downloads/Godox_V1-mid_EN.pdf)** 的外灯组与本机分列。V480 C 发射循环有五个外灯位置，其余所列版本有四个，均逐组核对补偿。
 - **iT32 系列** 的主机与拆下的 X5 单独记录。主机使用 C 时回放 A–D，其他卡口 A–C。X5 两个 C 镜像在普通路径发 A–D，高速路径取 A 参考发 A–C。另五份镜像在检测入口仅发 A 的 TTL。X5 的单组发送证据不保证有独立可调的补偿控件。手动地址另计。
 
 ## 复现和证据
@@ -67,7 +67,7 @@
 | DOT、G1、G3、X1 | `keypatch/verify_speedlite_groups.py`，输入存储、分组循环、补偿和发送 |
 | MINI | `keypatch/verify_compact_groups.py`，普通及高速三组路径 |
 | TOUCH、HOST、X5 | `keypatch/verify_touch_groups.py`，机顶灯、六种卡口、七个独立子镜像 |
-| RX、M | `keypatch/verify_receiver_groups.py`，83 个接收目标的地址与异组负例。M 只标记手动能力 |
+| RX、M | `keypatch/verify_receiver_groups.py`，85 个接收目标的地址与异组负例。M 只标记手动能力 |
 
 ## 仍需实机验证
 

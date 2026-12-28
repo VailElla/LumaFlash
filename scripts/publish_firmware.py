@@ -104,7 +104,7 @@ def verify_catalog(doc, tree, files):
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
-    if len(seen) != 130 or files.keys() != expected or (tree / "README.md").read_bytes() != full.readme(doc):
+    if len(seen) != 132 or files.keys() != expected or (tree / "README.md").read_bytes() != full.readme(doc):
         raise ValueError("Unexpected publication tree")
 
 
@@ -293,7 +293,7 @@ def publish(folder, *, execute=False, legacy=None):
         if after.get(BRANCH) != commit or after.get(tag_ref) != commit:
             raise RuntimeError("Remote firmware snapshot differs")
     release(tag, folder / "assets",
-            "完整增强固件 · 40 个型号 · 125 个版本 · 5 个 LumaSync 联动试用版。默认配对 KEY 为 D798。"
+            "完整增强固件 · 40 个型号 · 127 个版本 · 5 个 LumaSync 联动试用版。默认配对 KEY 为 D798。"
             "下载后先校验并解压，选择对应硬件版本。X3 Pro N 两版均改写热靴。"
             f"\n\n[目录和使用说明](https://github.com/{REPO}/tree/{tag}) · "
             f"[源码](https://github.com/{REPO}/commit/{doc['commit']})")

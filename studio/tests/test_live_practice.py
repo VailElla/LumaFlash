@@ -279,7 +279,7 @@ class Boundary(unittest.TestCase):
 
     def test_registered_panel_coverage_is_explicit(self):
         models = guide.models()
-        self.assertEqual(len(models), 125)
+        self.assertEqual(len(models), 127)
         self.assertEqual(models["x3pros"]["panelGroups"], "ABCDEF0123456789")
         self.assertEqual(models["x3s"]["panelGroups"], "ABCDEF123")
         for name in models:

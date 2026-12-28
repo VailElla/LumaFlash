@@ -341,7 +341,7 @@ class GuideHttp(unittest.TestCase):
         senders = {k for k, row in rows.items() if row["transmitter"]}
         receivers = {k for k, row in rows.items() if row["receiver"]}
         self.assertEqual(senders | receivers, set(rows))
-        self.assertEqual((len(senders), len(receivers)), (98, 87))
+        self.assertEqual((len(senders), len(receivers)), (100, 89))
         self.assertEqual({k: rows[k]["groups"] for k in senders if rows[k]["groups"] != "ABCDE"},
                          {"it32": "ABCD", "it32r": "ABCD", "it32_wz": "ABC", "v860iin_g3": "ABC"})
         pairs = {(name, "ad200") for name in senders}
@@ -540,7 +540,7 @@ class GuideHttp(unittest.TestCase):
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
                         count += 1
-        self.assertEqual(count, 130)
+        self.assertEqual(count, 132)
 
     def test_reject_forged_files_and_web_origins(self):
         for mode, file in (("file", sample()), ("panel", sample()), ("local", sample())):

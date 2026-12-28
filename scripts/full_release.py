@@ -19,7 +19,7 @@ from flasher import online
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "VailElla/LumaFlash"
-CATEGORIES = {"机顶闪": ("speedlights", 61), "独立闪光灯": ("strobes", 18),
+CATEGORIES = {"机顶闪": ("speedlights", 63), "独立闪光灯": ("strobes", 18),
               "引闪器": ("triggers", 38), "接收器": ("receivers", 8)}
 MENU = ("category", "family", "name", "version", "board", "mount", "base", "container")
 SOURCE = f"https://raw.githubusercontent.com/{REPO}/firmware/manifest.json"
@@ -60,7 +60,7 @@ def menu_paths(models):
 def readme(doc):
     lines = [
         "# LumaFlash 完整增强固件", "",
-        f"**{doc['version']}** · 40 个型号 · 125 个版本 · 默认配对 KEY D798", "",
+        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D798", "",
         f"[整包与分类下载](https://github.com/{REPO}/releases/tag/fw-{doc['version']}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
@@ -174,7 +174,7 @@ def generate(local, inputs, terms):
         raise ValueError("Full manifest is incompatible with Studio")
     urls = {entry["url"]: files[entry["path"]] for row in doc["targets"]
             for entry in (row, row.get("linked")) if entry}
-    if len(urls) != 130 or len(files) != 260:
+    if len(urls) != 132 or len(files) != 264:
         raise ValueError("Missing firmware, metadata or linked edition")
     with tempfile.TemporaryDirectory() as cache:
         feed = online.OnlineFirmware(cache, fetch=lambda url, limit: manifest if url == SOURCE else urls[url])
@@ -221,7 +221,7 @@ def package(local, inputs, output, terms):
         sums = archive.checksums({p.name: archive.file_sha(p) for p in assets.iterdir()})
         (assets / "SHA256SUMS").write_bytes(sums)
         stage.rename(output)
-    print("Verified 125 Studio downloads, 130 virtual transfers, 5 ZIPs and 40 families")
+    print("Verified 127 Studio downloads, 132 virtual transfers, 5 ZIPs and 40 families")
     print(Counter(r["format"] for r in doc["targets"]))
     return doc
 

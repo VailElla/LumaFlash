@@ -481,6 +481,16 @@
       "sha256": "a505003ce92078b0331f6a4c7703dd6d5ba94b33605f85dc4a9035f3fa0ec797",
       "size": 84248
     },
+    "v1midf": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1mid/V1mid F · F 卡口 · G3 · V1.00",
+      "family": "V1mid",
+      "format": "G3_CONTAINER",
+      "input_sha256": "1edf59064f0da03bc9d4c0bd01582059cabdf48e95413be58e32c61f904564d6",
+      "plan": "55f00623117bd5a6fbfabc2f3d2843a65a0b0c52bb866ed0d93c29061eb1b72a",
+      "sha256": "c837601059eaa3796fa27261c80f8e120b24efcd9f3af049cda748fe6bc0b0d6",
+      "size": 740630
+    },
     "v1midn": {
       "category": "机顶闪",
       "directory": "机顶闪/V1mid/V1mid N · N 卡口 · G3 · V1.01",
@@ -490,6 +500,16 @@
       "plan": "25db84f8689b6912ef0f1fc5238df66846ee72b22a5a25d2ae1694cc002f4438",
       "sha256": "cf7fed5b3042073e7bdf62baa4faee2ce2a28c70408782afd2a7576bbb772047",
       "size": 753706
+    },
+    "v1mids": {
+      "category": "机顶闪",
+      "directory": "机顶闪/V1mid/V1mid S · S 卡口 · G3 · V1.00",
+      "family": "V1mid",
+      "format": "G3_CONTAINER",
+      "input_sha256": "96491c39ad8acf3fbc0d0a33dda2130cdb83057a7b4adaf6a026a0cdb66cceff",
+      "plan": "9862863b6cd3bc2ddf6a36b94048eac29856fc57e57be33c7c659e39640232b8",
+      "sha256": "cf6c1ec3d074312b6071e6914d322b8c5ecd31f33d06fc283d0f112c3031440a",
+      "size": 751090
     },
     "v1n": {
       "category": "机顶闪",

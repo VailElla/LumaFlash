@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import tempfile
+import urllib.request
 import zipfile
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -13,9 +14,31 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from firmware import build
 
 CONTEXT = b"LumaFlash CI inputs 1"
+V1MID = {f"devices/v1mid{m.lower()}/firmware/V1mid{m}_V1.00.bin": m for m in "SF"}
 
 
-def run(action, inputs, cache):
+def vendor_image(name, digest):
+    """Fetch only the two public packages added after the pinned CI cache."""
+    stem = f"Godox_Firmware_V1mid{V1MID[name]}_V1.00"
+    for host in ("www.godox.com", "www.godox.com.cn"):
+        try:
+            with urllib.request.urlopen(f"https://{host}/Downloads/{stem}.zip", timeout=30) as response:
+                raw = response.read(1_000_001)
+            if len(raw) > 1_000_000:
+                continue
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                info = z.getinfo(f"{stem}/{Path(name).name}")
+                if info.file_size > 1_000_000:
+                    continue
+                data = z.read(info)
+                if build.sha(data) == digest:
+                    return data
+        except (OSError, KeyError, zipfile.BadZipFile):
+            continue
+    raise ValueError(f"No matching vendor image for {name}")
+
+
+def run(action, inputs, cache, *, fetch_v1mid=False):
     cipher = AESGCM(bytes.fromhex(os.environ.pop("FIRMWARE_CACHE_KEY")))
     build.configure(Path(__file__).resolve().parents[1])
     hashes = build.expected()
@@ -43,10 +66,12 @@ def run(action, inputs, cache):
             stage = Path(tmp) / "verified"
             stage.mkdir(mode=0o700)
             with zipfile.ZipFile(buf) as z:
-                if sorted(z.namelist()) != sorted(hashes):
+                missing = set(hashes) - set(z.namelist())
+                if (sorted(z.namelist()) != sorted(set(hashes) - missing)
+                        or (missing and not (fetch_v1mid and missing <= V1MID.keys()))):
                     raise ValueError("CI cache and registry differ")
                 for name, digest in hashes.items():
-                    data = z.read(name)
+                    data = vendor_image(name, digest) if name in missing else z.read(name)
                     if build.sha(data) != digest:
                         raise ValueError("Input digest mismatch")
                     path = stage / name
@@ -63,5 +88,7 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["seal", "restore"])
     parser.add_argument("inputs", type=Path)
     parser.add_argument("cache", type=Path)
+    parser.add_argument("--fetch-v1mid", action="store_true",
+                        help="Allow missing V1mid S/F inputs to come from the vendor during restore")
     args = parser.parse_args()
-    run(args.action, args.inputs, args.cache)
+    run(args.action, args.inputs, args.cache, fetch_v1mid=args.fetch_v1mid)
