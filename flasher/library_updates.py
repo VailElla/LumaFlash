@@ -11,7 +11,7 @@ import time
 import weakref
 from pathlib import Path
 
-from . import app_release, local_patch
+from . import app_release, local_patch, release_contract as contract
 from .app_updates import _publisher, _save
 from .file_lock import slot_lock
 from .firmware_library import (
@@ -22,8 +22,8 @@ from .firmware_library import (
 DOMAIN = b"LumaFlash firmware library v1\n"
 SCHEMA = "lumaflash-library-1"
 PREFIX = "library-"
-MANIFEST = "LumaFlash-library.json"
-DOWNLOAD = "https://github.com/VailElla/LumaFlash/releases/download/"
+MANIFEST = contract.LIBRARY_MANIFEST
+DOWNLOAD = contract.DOWNLOAD
 version_key = app_release.version_key
 
 
@@ -60,27 +60,14 @@ def verify(envelope, expected=None):
     return body
 
 
+def latest_release(index, current):
+    return next(iter(contract.sort_releases(entry for entry in contract.releases(index, current, PREFIX)
+                                           if MANIFEST in entry.names)), None)
+
+
 def latest(index, current):
-    best = version_key(current)
-    result = None
-    rows = json.loads(index)
-    if not isinstance(rows, list):
-        raise ValueError("Invalid release index")
-    for row in rows:
-        if (not isinstance(row, dict) or row.get("draft") is not False
-                or row.get("prerelease") is not False or not isinstance(row.get("assets"), list)):
-            continue
-        tag = row.get("tag_name")
-        if not isinstance(tag, str) or not tag.startswith(PREFIX):
-            continue
-        version = tag[len(PREFIX):]
-        try:
-            key = version_key(version)
-        except ValueError:
-            continue
-        if key > best and any(isinstance(a, dict) and a.get("name") == MANIFEST for a in row["assets"]):
-            best, result = key, version
-    return result
+    entry = latest_release(index, current)
+    return (contract.normalized(entry.version, short=True) if entry.unified else entry.version) if entry else None
 
 
 def reconstruct(base, release, raw, save):
@@ -216,11 +203,11 @@ class Updates:
 
     def _download(self, startup=None):
         index = (startup or app_release.StartupIndex()).read(self.fetch)
-        version = latest(index, self.active.catalog.version)
-        if not version:
+        entry = latest_release(index, self.active.catalog.version)
+        if not entry:
             return None
-        url = DOWNLOAD + PREFIX + version + "/"
-        envelope = self.fetch(url + MANIFEST, app_release.MANIFEST_LIMIT)
+        version = contract.normalized(entry.version, short=True) if entry.unified else entry.version
+        envelope = self.fetch(entry.url(MANIFEST), app_release.MANIFEST_LIMIT)
         meta = verify(envelope, version)
         base = next((s for s in (self.active, self.embedded) if s.catalog.digest in meta["deltas"]), None)
         if not base:
@@ -228,7 +215,8 @@ class Updates:
         with self._lock:
             self._state = "downloading"
             self._size = meta["deltas"][base.catalog.digest]["size"]
-        raw = self.fetch(url + delta_name(version, base.catalog.digest), self._size)
+        name = delta_name(version, base.catalog.digest)
+        raw = self.fetch(entry.url(name) if entry.unified else DOWNLOAD + entry.tag + "/" + name, self._size)
         with self._lock:
             self._state = "verifying"
 

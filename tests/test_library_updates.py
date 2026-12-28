@@ -120,6 +120,26 @@ class LibraryUpdates(unittest.TestCase):
         self.assertLessEqual(len(data), limit)
         return data
 
+    def test_unified_tag_preserves_signed_incremental_library_and_activation(self):
+        from flasher import release_contract as contract
+        version = contract.normalized(self.next.catalog.version)
+        tag = contract.PREFIX + version
+        names = set().union(*(contract.required(version)[role] for role in ("app", "full", "patch")))
+        asset_name = updates.delta_name(self.next.catalog.version, self.seed.catalog.digest)
+        names.update({contract.DESCRIPTOR, "SHA256SUMS", updates.MANIFEST, asset_name})
+        self.index.append(dict(tag_name=tag, draft=False, prerelease=False,
+                               assets=[dict(name=name) for name in sorted(names)]))
+        prefix = contract.DOWNLOAD + tag + "/"
+        self.files = {app_release.INDEX: json.dumps(self.index).encode(),
+                      prefix + updates.MANIFEST: self.files[self.catalog],
+                      prefix + asset_name: self.files[self.asset]}
+        self.client._run()
+        self.assertEqual(self.client.status()["state"], "ready")
+        self.assertEqual(self.requests, [app_release.INDEX, prefix + updates.MANIFEST, prefix + asset_name])
+        self.assertEqual(self.client.active.catalog.digest, self.seed.catalog.digest)
+        self.client.activate(self.manager)
+        self.assertEqual(self.client.active.catalog.digest, self.next.catalog.digest)
+
     def restart(self):
         return updates.Updates(self.cache, self.seed, self.fetch)
 

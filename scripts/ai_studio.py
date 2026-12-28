@@ -710,6 +710,13 @@ def parser():
     cmds.add_parser("new-pair", allow_abbrev=False).add_argument("devices", nargs="+")
     cmds.add_parser("probe")
     cmds.add_parser("refresh")
+    release = cmds.add_parser("release-info", allow_abbrev=False)
+    release.add_argument("--fixture", type=Path, required=True)
+    release.add_argument("--section", choices=("full", "patch", "app", "library"), default="full")
+    release.add_argument("--device")
+    release.add_argument("--old-index", type=Path)
+    release.add_argument("--bridge-tag", help="Independently verified compatibility bridge tag in the fixture")
+    release.add_argument("--current", default="2000.1.1")
     cmds.add_parser("history")
     cmds.add_parser("identify").add_argument("file", type=Path)
     cmds.add_parser("options").add_argument("device")
@@ -748,6 +755,10 @@ def relaunch(interpreter):
 def execute(args):
     if args.command == "status":
         return health(args.port)
+    if args.command == "release-info":
+        from scripts import preview_unified_release
+        return preview_unified_release.info(args.fixture, device=args.device, lane=args.section,
+                                            old_index=args.old_index, current=args.current, bridge_tag=args.bridge_tag)
     if (ROOT / "work").is_symlink() or WORK.is_symlink() or ENV.is_symlink():
         raise Halt("unsafe_workspace")
     if sys.version_info < (3, 10):

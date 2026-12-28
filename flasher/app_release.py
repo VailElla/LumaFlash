@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import datetime
 import hashlib
 import json
 import re
@@ -14,6 +13,8 @@ from concurrent.futures import Future
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from . import release_contract as contract
+
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -22,9 +23,9 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 # signing certificate. Only a release operator holding that key can sign a feed.
 SIGNER = "b2f202f76a7a8263fdaf8d5b94d7beb10fa2713f16341027b7e289a655f05fbb"
 DOMAIN = b"LumaFlash app update v1\n"
-INDEX = "https://api.github.com/repos/VailElla/LumaFlash/releases?per_page=30"
-DOWNLOAD = "https://github.com/VailElla/LumaFlash/releases/download/apps-"
-MANIFEST = "LumaFlash-updates.json"
+INDEX = contract.INDEX
+DOWNLOAD = contract.DOWNLOAD + "apps-"
+MANIFEST = contract.APP_MANIFEST
 HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 SUFFIXES = {
     "macOS-arm64": ".zip", "macOS-x86_64": ".zip", "Windows-x64": ".exe",
@@ -51,14 +52,7 @@ class StartupIndex:
         return self._result.result()
 
 
-def version_key(value: str) -> tuple[int, int, int, int]:
-    """Accept historical YYYY.MM.DD and YY.MM.DD, with an optional numeric revision."""
-    if not isinstance(value, str) or not re.fullmatch(
-            r"(?:20)?[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[1-9][0-9]{0,5})?", value):
-        raise ValueError("Invalid application version")
-    year, month, day, *revision = map(int, value.split("."))
-    date = datetime.date(2000 + year % 100, month, day)
-    return date.year, month, day, revision[0] if revision else 0
+version_key = contract.version_key
 
 
 @dataclass(frozen=True)
@@ -182,30 +176,15 @@ def get(url, limit):
         return data
 
 
+def candidate_releases(index: bytes, current: str, target: str) -> list[contract.Release]:
+    """Use the unsigned listing for discovery only. Verify the envelope before assets."""
+    found = []
+    for entry in contract.releases(index, current, "apps-"):
+        name = Asset(entry.version, target, 0, "").name
+        if MANIFEST in entry.names and (name in entry.names or f"LumaFlash-{entry.version}-Studio.zip" in entry.names):
+            found.append(entry)
+    return contract.sort_releases(found)
+
+
 def candidates(index: bytes, current: str, target: str) -> list[str]:
-    """The unsigned index discovers versions only. Never follow URLs from it."""
-    items = json.loads(index)
-    if not isinstance(items, list):
-        raise ValueError("Invalid application release index")
-    installed = version_key(current)
-    found = {}
-    for item in items:
-        if (not isinstance(item, dict) or item.get("draft") is not False
-                or item.get("prerelease") is not False):
-            continue
-        tag = item.get("tag_name")
-        if not isinstance(tag, str) or not tag.startswith("apps-"):
-            continue
-        version = tag[5:]
-        try:
-            key = version_key(version)
-        except ValueError:
-            continue
-        if key <= installed or not isinstance(item.get("assets"), list):
-            continue
-        names = {a["name"] for a in item["assets"]
-                 if isinstance(a, dict) and isinstance(a.get("name"), str)}
-        name = Asset(version, target, 0, "").name
-        if MANIFEST in names and (name in names or f"LumaFlash-{version}-Studio.zip" in names):
-            found[version] = key
-    return sorted(found, key=found.get, reverse=True)
+    return [entry.version for entry in candidate_releases(index, current, target)]

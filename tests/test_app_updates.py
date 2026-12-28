@@ -106,6 +106,27 @@ class AppUpdates(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 release.version_key(bad)
 
+    def test_unified_tag_download_uses_same_signed_native_slot(self):
+        from flasher import release_contract as contract
+        version = "2026.12.30"
+        data = b"MZ" + b"exact application payload"
+        asset = release.Asset(version, self.target, len(data), sha(data))
+        names = set().union(*(contract.required(version)[role] for role in ("app", "full", "patch")))
+        names.update({contract.DESCRIPTOR, "SHA256SUMS"})
+        tag = contract.PREFIX + version
+        unified = {**entry(version, self.target), "tag_name": tag, "assets": [{"name": n} for n in sorted(names)]}
+        index = json.dumps([unified, entry("2026.12.29", self.target)]).encode()
+        base = contract.DOWNLOAD + tag + "/"
+        signed = self.sign({self.target: row(self.target, data)}, version)
+        responses = {release.INDEX: index, base + release.MANIFEST: signed, base + asset.name: data}
+        with patch.object(release, "get", side_effect=lambda url, limit: responses[url]) as get:
+            self.app._run()
+            self.assertEqual([call.args[0] for call in get.call_args_list],
+                             [release.INDEX, base + release.MANIFEST, base + asset.name])
+        self.assertEqual(self.app.status()["state"], "ready")
+        self.assertEqual(self.app.status()["version"], version)
+        self.assertEqual(next(self.app._cached(self.target))[0], asset)
+
     def test_https_exact_hosts_and_bounded_downloads(self):
         good = "https://release-assets.githubusercontent.com/a?token=test"
         self.assertEqual(release._trusted(good), good)

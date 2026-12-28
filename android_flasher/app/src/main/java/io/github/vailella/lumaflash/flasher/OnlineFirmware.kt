@@ -11,15 +11,27 @@ import java.util.zip.ZipFile
 internal const val DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
 private const val MANIFEST_LIMIT = 1024 * 1024
 
-internal class OnlineFirmware(
+internal class OnlineFirmware private constructor(
     private val cache: File,
-    private val fetch: (URI, (InputStream) -> Unit) -> Unit = ::download
+    private val fetch: (URI, (InputStream) -> Unit) -> Unit,
+    private val releaseListing: (() -> JSONArray)?
 ) {
+    constructor(cache: File, fetch: (URI, (InputStream) -> Unit) -> Unit = ::download) :
+        this(cache, fetch, null)
+
+    companion object {
+        /** Local source routing rehearsal. Regular application startup never opts in. */
+        internal fun rehearsal(cache: File, releaseListing: () -> JSONArray,
+                               fetch: (URI, (InputStream) -> Unit) -> Unit) =
+            OnlineFirmware(cache, fetch, releaseListing)
+    }
+
     data class Entry(val target: ReleaseTarget, val filename: String, val size: Int, val digest: String,
                      val url: URI, val bundled: Boolean, val patch: LocalPatch? = null,
                      val panel: PanelVariant? = null, val linked: Entry? = null,
                      val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "",
-                     val container: Boolean? = null, val inputDigest: String = "") {
+                     val container: Boolean? = null, val inputDigest: String = "",
+                     val archiveMember: String? = null) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
 
         fun compatibleWith(device: GodoxUsbDeviceInfo): Boolean {
@@ -33,16 +45,61 @@ internal class OnlineFirmware(
     data class Catalog(val entries: List<Entry>, val offline: Boolean)
 
     fun catalog(source: String): Catalog {
+        if (source == DEFAULT_SOURCE && releaseListing != null) {
+            val rows = try {
+                releaseListing.invoke()
+            } catch (_: java.io.IOException) {
+                null
+            }
+            val release = rows?.let { latestRelease(it, "2000.1.1", "legacy-disabled-") { candidate -> candidate.unified } }
+            if (release != null) return unifiedCatalog(release)
+        }
+        return readCatalog(source)
+    }
+
+    internal fun unifiedCatalog(release: ReleaseSelection, patches: Boolean = false): Catalog {
+        require(release.unified)
+        val version = firmwareReleaseVersion(release.version)
+        var full: JSONObject? = null
+        val catalog = readCatalog(release.asset(FULL_RELEASE_MANIFEST)) { doc ->
+            require(doc.opt("version") == version && doc.isNull("distribution") &&
+                doc.opt("profile") == "author-default" && doc.opt("pairing") == "D798" &&
+                doc.optString("commit").matches(Regex("[a-f0-9]{40}")))
+            full = doc
+        }
+        if (!patches) return catalog
+        val original = requireNotNull(full)
+        val change = readCatalog(release.asset(PATCH_RELEASE_MANIFEST)) { doc ->
+            require(doc.opt("version") == version && doc.opt("distribution") == PATCH_DISTRIBUTION &&
+                doc.opt("pairing") == "6B21" && doc.opt("commit") == original.opt("commit") &&
+                manifestHardware(original, "linked") == manifestHardware(doc, "lumasync"))
+        }
+        return change.copy(offline = change.offline || catalog.offline)
+    }
+
+    private fun manifestHardware(doc: JSONObject, option: String): Map<String, List<Any?>> {
+        val rows = doc.getJSONArray("targets")
+        return (0 until rows.length()).associate { i ->
+            val r = rows.getJSONObject(i)
+            r.getString("id") to (listOf("model", "generation", "mount", "board",
+                "input_version", "input_sha256", "size").map(r::opt) + r.has(option))
+        }
+    }
+
+    private fun readCatalog(source: String, validate: ((JSONObject) -> Unit)? = null): Catalog {
         val uri = https(URI(source))
         val file = File(cache, FirmwareProbe.sha256Hex(source.toByteArray()) + ".json")
         return try {
             val data = receive(uri, MANIFEST_LIMIT)
+            validate?.invoke(JSONObject(data.decodeToString(throwOnInvalidSequence = true)))
             val entries = parse(uri, data)
             save(file, data)
             Catalog(entries, false)
         } catch (e: Exception) {
             if (!file.isFile) throw e
-            Catalog(parse(uri, file.inputStream().use { it.readFirmwareBytes(MANIFEST_LIMIT) }), true)
+            val data = file.inputStream().use { it.readFirmwareBytes(MANIFEST_LIMIT) }
+            validate?.invoke(JSONObject(data.decodeToString(throwOnInvalidSequence = true)))
+            Catalog(parse(uri, data), true)
         }
     }
 
@@ -71,8 +128,11 @@ internal class OnlineFirmware(
                 && name.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,250}\\.(bin|dfu|fri)"))
                 && size in 1..MAX_FIRMWARE_BYTES && row.opt("size") == size
                 && digest.matches(Regex("[a-f0-9]{64}"))) { "清单目标或摘要无效" }
-            val bundled = row.isNull("url")
-            val path = if (bundled) "LumaFlash-$version.zip" else row.getString("url")
+            val unifiedVersion = unifiedAssetVersion(uri.toString(), FULL_RELEASE_MANIFEST)
+            require(unifiedVersion == null || unifiedVersion == version)
+            val fullArchive = unifiedVersion?.let { "LumaFlash-Firmware-$it.zip" }
+            val bundled = row.isNull("url") || fullArchive != null
+            val path = fullArchive ?: if (bundled) "LumaFlash-$version.zip" else row.getString("url")
             require(row.has("patch") == patches) { "变更包清单不完整" }
             val spec = if (patches) LocalPatch.parse(row) else null
             val inputDigest = row.optString("input_sha256")
@@ -87,20 +147,23 @@ internal class OnlineFirmware(
                 val source = requireNotNull(x3ProSources[target.id])
                 val item = row.getJSONObject("linked")
                 val other = item.getString("sha256")
-                require(!patches && !bundled && !row.has("lumasync") && target.generation == "G3" &&
+                require(!patches && !row.isNull("url") && !row.has("lumasync") && target.generation == "G3" &&
                     target.mount == source.mount && target.model == source.model &&
                     target.inputVersion == source.version && row.opt("input_sha256") == source.digest &&
                     size == source.size && item.opt("size") == size && name.endsWith(".bin") &&
                     item.getString("filename") == name.dropLast(4) + "_LumaSync.bin" &&
                     other != digest && other.matches(Regex("[a-f0-9]{64}")) &&
-                    item.getString("url") != path) { "联动版与型号或卡口不符。" }
+                    item.getString("url") != row.optString("url")) { "联动版与型号或卡口不符。" }
                 Entry(target.copy(panel = true), item.getString("filename"), size, other,
-                    https(URI(item.getString("url"))), false, pairingPlan = item.optJSONObject("pairing_plan"),
-                    board = row.optString("board"), container = row.opt("container") as? Boolean, inputDigest = inputDigest)
+                    if (fullArchive == null) https(URI(item.getString("url"))) else https(uri.resolve(fullArchive)),
+                    fullArchive != null, pairingPlan = item.optJSONObject("pairing_plan"),
+                    board = row.optString("board"), container = row.opt("container") as? Boolean, inputDigest = inputDigest,
+                    archiveMember = fullArchive?.let { archiveEntry(item) })
             } else null
             Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec,
                 PanelVariant.parse(row, spec), linked, row.optJSONObject("pairing_plan"),
-                row.optString("family"), row.optString("board"), row.opt("container") as? Boolean, inputDigest)
+                row.optString("family"), row.optString("board"), row.opt("container") as? Boolean, inputDigest,
+                archiveMember = fullArchive?.let { archiveEntry(row) })
         }
     }
 
@@ -168,11 +231,12 @@ internal class OnlineFirmware(
     private fun extract(entry: Entry): ByteArray {
         val temp = File.createTempFile("release", ".zip", cache)
         try {
-            fetch(entry.url) { input -> temp.outputStream().use { input.copyBoundedTo(it, MAX_ZIP_BYTES) } }
+            val limit = if (entry.archiveMember == null) MAX_ZIP_BYTES else 2 * MAX_ZIP_BYTES
+            fetch(entry.url) { input -> temp.outputStream().use { input.copyBoundedTo(it, limit) } }
             return ZipFile(temp).use { zip ->
-                val name = entry.patch?.let { "patches/" + it.filename } ?: "firmware/" + entry.filename
+                val name = entry.archiveMember ?: entry.patch?.let { "patches/" + it.filename } ?: "firmware/" + entry.filename
                 val size = entry.patch?.size ?: entry.size
-                require(zip.size() in 1..256) { "压缩包成员过多" }
+                require(zip.size() in 1..(if (entry.archiveMember == null) 256 else 4096)) { "压缩包成员过多" }
                 val member = requireNotNull(zip.entries().asSequence().singleOrNull {
                     it.name.equals(name, ignoreCase = true)
                 }) { "压缩包成员缺失或重复" }
@@ -233,4 +297,13 @@ private fun download(uri: URI, consume: (InputStream) -> Unit) {
     } finally {
         connection.disconnect()
     }
+}
+
+
+private fun archiveEntry(image: JSONObject): String {
+    val value = image.getString("path")
+    require(value.length in 1..480 && value.none { it.code < 32 || it == '\\' })
+    val parts = value.split('/')
+    require(parts.all { it.isNotEmpty() && it != "." && it != ".." } && parts.last() == image.getString("filename"))
+    return value
 }

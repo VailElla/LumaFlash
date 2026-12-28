@@ -206,16 +206,18 @@ class Updates:
 
     def _download(self, startup=None):
         index = (startup or release.StartupIndex()).read(release.get)
-        for version in release.candidates(index, self.current, self.target):
-            envelope = release.get(f"{release.DOWNLOAD}{version}/{release.MANIFEST}", release.MANIFEST_LIMIT)
-            assets = release.verify(envelope, version)
+        for entry in release.candidate_releases(index, self.current, self.target):
+            envelope = release.get(entry.url(release.MANIFEST), release.MANIFEST_LIMIT)
+            assets = release.verify(envelope, entry.version)
             studio = assets.get("Studio")
             asset = studio if studio and studio.core == self.core else assets.get(self.target)
             if asset:
-                return self._prepare(asset, envelope)
+                # Older listings did not always enumerate the optional UI ZIP.
+                url = entry.url(asset.name) if entry.unified else None
+                return self._prepare(asset, envelope, url=url)
         return None
 
-    def _prepare(self, asset, envelope):
+    def _prepare(self, asset, envelope, *, url=None):
         version = asset.version
         with self._lock:
             if self._ready and release.version_key(self._ready.version) > release.version_key(version):
@@ -226,7 +228,7 @@ class Updates:
             payload.load(self.root, asset)
             data = None
         except Exception:
-            data = payload.checked(release.get(asset.url, asset.size), asset)
+            data = payload.checked(release.get(url or asset.url, asset.size), asset)
         with _publisher(self.root):
             return self._publish(asset, envelope, data)
 
