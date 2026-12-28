@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -95,8 +96,9 @@ class AppUpdates(unittest.TestCase):
                  {**entry("2027.02.01", self.target), "prerelease": True},
                  {**entry("2030.01.01", self.target), "assets": []},
                  {**entry("2030.01.01", self.target), "tag_name": "fw-2030.01.01"}]
-        self.assertEqual(release.latest(json.dumps(items).encode(), self.current, self.target), self.version)
-        self.assertIsNone(release.latest(json.dumps(items).encode(), self.version, self.target))
+        self.assertEqual(release.candidates(json.dumps(items).encode(), self.current, self.target),
+                         [self.version, "2026.12.28.9"])
+        self.assertEqual(release.candidates(json.dumps(items).encode(), self.version, self.target), [])
         self.assertEqual(release.version_key("26.1.1"), release.version_key("2026.01.01"))
         for bad in ("26.02.29", "26.1.1.01", "2026.12.32", "26.1.1.-1", "26.1.1/evil", "26.1.1\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -177,6 +179,22 @@ class AppUpdates(unittest.TestCase):
         self.assertFalse(changed.boot([]))
         self.assertIsNone(changed.files)
 
+    def test_incompatible_newer_studio_does_not_hide_usable_native_release(self):
+        newer, older = "2026.12.28.4", "2026.12.28.3"
+        index = [entry(older, self.target), entry(newer, "Studio")]
+        base = release.DOWNLOAD + older + "/"
+        responses = {
+            release.INDEX: json.dumps(index).encode(),
+            release.DOWNLOAD + newer + "/" + release.MANIFEST:
+                self.sign({"Studio": row("Studio", self.ui, "f" * 64)}, newer),
+            base + release.MANIFEST: self.sign({self.target: row(self.target, b"native")}, older),
+            base + f"LumaFlash-{older}-Windows-x64.exe": b"native",
+        }
+        with patch.object(release, "get", side_effect=lambda url, limit: responses[url]):
+            self.app._run()
+        self.assertEqual(self.app.status()["version"], older)
+        self.assertFalse(self.app.status()["hot"])
+
     def test_damaged_cached_hot_update_cannot_activate(self):
         self.feed({"Studio": self.ui})
         (self.root / sha(self.ui) / "payload.zip").write_bytes(b"changed")
@@ -201,7 +219,8 @@ class AppUpdates(unittest.TestCase):
         (self.root / sha(b"third") / "LumaFlash.exe").write_bytes(b"changed")
         with patch.object(updates, "_launch", return_value=True) as launch:
             self.assertTrue(self.app.boot([]))
-            launch.assert_called_once_with(self.root / sha(b"second") / "LumaFlash.exe", [], "2026.12.28.4")
+            launch.assert_called_once_with(self.root / sha(b"second") / "LumaFlash.exe", [],
+                                           "2026.12.28.4", self.root)
 
     def test_offline_failure_and_no_supported_asset_keep_bundled_application(self):
         with patch.object(release, "get", side_effect=TimeoutError):
@@ -222,7 +241,7 @@ class AppUpdates(unittest.TestCase):
             launch.assert_not_called()
             self.assertTrue(self.app.boot(["--view", "home"]))
             executable = self.root / sha(b"MZ") / "LumaFlash.exe"
-            launch.assert_called_once_with(executable, ["--view", "home"], self.version)
+            launch.assert_called_once_with(executable, ["--view", "home"], self.version, self.root)
             executable.write_bytes(b"ZZ")
             self.assertFalse(self.app.boot([]))
             self.assertEqual(launch.call_count, 1)
@@ -251,13 +270,40 @@ class AppUpdates(unittest.TestCase):
         app = updates.Updates(self.root, "Linux-x64", self.current, self.core)
         self.feed({"Linux-x64": b"ELF"}, app=app)
         exe = self.root / sha(b"ELF") / "LumaFlash"
-        self.assertTrue(os.access(exe, os.X_OK))
+        exe.chmod(0o600)
         with patch.object(updates.subprocess, "Popen") as spawn:
-            spawn.return_value.wait.return_value = 0
+            def acknowledge():
+                ticket = spawn.call_args.kwargs["env"]["LUMAFLASH_START_TICKET"]
+                updates.startup_receipt(self.root, ticket)()
+                return 0
+            spawn.return_value.wait.side_effect = lambda **kw: acknowledge()
             self.assertTrue(app.boot([]))
+            self.assertTrue(os.access(exe, os.X_OK))
             env = spawn.call_args.kwargs["env"]
             self.assertEqual(env["PYINSTALLER_RESET_ENVIRONMENT"], "1")
             self.assertEqual(env["LUMAFLASH_START_VERSION"], self.version)
+        self.assertFalse(list(self.root.glob("launch-*")))
+        with patch.object(os, "access", return_value=False):
+            self.feed({"Linux-x64": b"ELF"}, app=app)
+        self.assertEqual(app.status()["state"], "failed")
+        self.feed({"Linux-x64": b"ELF"}, app=app)
+        self.assertEqual(app.status()["state"], "ready")
+
+    def test_child_liveness_is_never_startup_confirmation(self):
+        self.feed({self.target: b"MZ"})
+        with patch.object(updates.subprocess, "Popen") as spawn:
+            child = spawn.return_value
+            child.wait.side_effect = [subprocess.TimeoutExpired("fixture", .2)] * 27 + [1]
+            self.assertFalse(self.app.boot([]))
+            self.assertEqual(child.wait.call_count, 28)
+            child.kill.assert_not_called()
+            child.terminate.assert_not_called()
+            child.wait.side_effect = [0]
+            self.assertFalse(self.app.boot([]))
+        self.assertFalse(list(self.root.glob("launch-*")))
+        for token in ("", "../file", "launch-../file", "launch-12345678"):
+            with self.assertRaises(ValueError):
+                updates.startup_receipt(self.root, token)
 
     def test_zip_rejects_unknown_resources_links_and_escape(self):
         for extra in ("extra.py", "../escape.js", "home.html/../escape"):
@@ -297,8 +343,14 @@ class AppUpdates(unittest.TestCase):
                     return json.load(response)
 
             try:
+                started = threading.Event()
+                httpd.app_started = started.set
                 with urllib.request.urlopen(url, timeout=3) as response:
                     self.assertFalse(json.load(response)["enabled"])
+                self.assertFalse(started.is_set())
+                with urllib.request.urlopen(origin + "/api/app/ping", timeout=3) as response:
+                    self.assertTrue(json.load(response)["ok"])
+                self.assertTrue(started.wait(1))
                 httpd.app_updates = self.app
                 self.feed({"Studio": self.ui})
                 for bad in ({}, {"Origin": origin}, {**headers, "Origin": "http://127.0.0.1:1"},

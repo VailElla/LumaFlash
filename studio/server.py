@@ -1734,6 +1734,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/app/ping":
             self.server.touch_client_ping()  # type: ignore[attr-defined]
             self._send_json({"ok": True})
+            started = self.server.app_started
+            if started:
+                started()
+                self.server.app_started = None
             return
         if path == "/api/devices":
             self._send_json({
@@ -2103,6 +2107,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
     def __init__(self, server_address, handler_cls, builds_dir: str):
         self.builds_dir = builds_dir
         self.app_updates = None
+        self.app_started = None
         self._sim_lock = threading.Lock()
         self._sim_manager = None
         self._bridge_lock = threading.Lock()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -53,7 +54,7 @@ def _save(path, data):
             tmp.unlink(missing_ok=True)
 
 
-def _launch(executable, args, expected):
+def _launch(executable, args, expected, root):
     # One-file bundles must not reuse a parent's temporary Python runtime.
     env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", LUMAFLASH_START_VERSION=expected)
     if sys.platform.startswith("linux"):
@@ -61,11 +62,36 @@ def _launch(executable, args, expected):
         env.pop("LD_LIBRARY_PATH", None)
         if original:
             env["LD_LIBRARY_PATH"] = original
-    child = subprocess.Popen([str(executable), *args], env=env, cwd=executable.parent)
-    try:
-        return child.wait(timeout=5) == 0
-    except subprocess.TimeoutExpired:
-        return True  # The child owns its own window. Never interrupt it.
+    # Liveness alone is not readiness. The child must have served its first
+    # desktop heartbeat (or bound the headless server). Only fall back after
+    # that child has exited. Never time out into a competing USB process.
+    with tempfile.TemporaryDirectory(dir=root, prefix="launch-", ignore_cleanup_errors=True) as directory:
+        receipt = Path(directory) / "ready"
+        env["LUMAFLASH_START_TICKET"] = receipt.parent.name
+        child = subprocess.Popen([str(executable), *args], env=env, cwd=executable.parent)
+        while not receipt.is_file():
+            try:
+                child.wait(timeout=0.2)
+                return receipt.is_file()
+            except subprocess.TimeoutExpired:
+                continue
+        return True
+
+
+def startup_receipt(root, ticket):
+    if not re.fullmatch(r"launch-[a-z0-9_]{6,32}", ticket):
+        raise ValueError("Invalid launch ticket")
+    directory = root / ticket
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError("Unknown launch ticket")
+
+    def acknowledge():
+        try:
+            (directory / "ready").open("xb").close()
+        except (FileExistsError, FileNotFoundError):
+            pass
+
+    return acknowledge
 
 
 class Updates:
@@ -105,7 +131,7 @@ class Updates:
             return False
         for asset, executable, _ in self._cached(self.target):
             try:
-                if _launch(executable, args, asset.version):
+                if _launch(executable, args, asset.version, self.root):
                     return True
             except OSError:
                 continue
@@ -135,18 +161,22 @@ class Updates:
         except Exception:
             # No external URL, local path or server error text reaches the UI.
             with self._lock:
-                self._state = "ready" if self._ready else "failed"
+                self._ready = None
+                self._state = "failed"
 
     def _download(self):
-        version = release.latest(release.get(release.INDEX, 2 * release.MIB), self.current, self.target)
-        if not version:
-            return None
-        envelope = release.get(f"{release.DOWNLOAD}{version}/{release.MANIFEST}", release.MANIFEST_LIMIT)
-        assets = release.verify(envelope, version)
-        studio = assets.get("Studio")
-        asset = studio if studio and studio.core == self.core else assets.get(self.target)
-        if asset is None:
-            return None
+        index = release.get(release.INDEX, 2 * release.MIB)
+        for version in release.candidates(index, self.current, self.target):
+            envelope = release.get(f"{release.DOWNLOAD}{version}/{release.MANIFEST}", release.MANIFEST_LIMIT)
+            assets = release.verify(envelope, version)
+            studio = assets.get("Studio")
+            asset = studio if studio and studio.core == self.core else assets.get(self.target)
+            if asset:
+                return self._prepare(asset, envelope)
+        return None
+
+    def _prepare(self, asset, envelope):
+        version = asset.version
         with self._lock:
             if self._ready and release.version_key(self._ready.version) > release.version_key(version):
                 return self._ready

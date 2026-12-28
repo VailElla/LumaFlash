@@ -163,12 +163,16 @@ def main(argv: list[str] | None = None) -> int:
         return cli_main(args[1:])
 
     updates = None
+    acknowledge = None
     if getattr(sys, "frozen", False) and "--no-update" not in args:
-        from flasher.app_updates import from_bundle
+        from flasher.app_updates import from_bundle, startup_receipt
         updates = from_bundle()
         expected = os.environ.pop("LUMAFLASH_START_VERSION", "")
+        ticket = os.environ.pop("LUMAFLASH_START_TICKET", "")
         if expected and (not updates or expected != updates.current):
             return 1
+        if expected:
+            acknowledge = startup_receipt(updates.root, ticket)
         if updates and updates.boot(args, handoff=bool(expected)):
             return 0
 
@@ -195,6 +199,11 @@ def main(argv: list[str] | None = None) -> int:
     builds_dir = os.path.join(data_dir, "builds")
     httpd = studio_server.make_server("127.0.0.1", port, builds_dir=builds_dir)
     httpd.app_updates = updates
+    if acknowledge:
+        if open_ui:
+            httpd.app_started = acknowledge
+        else:
+            acknowledge()
     if updates and open_ui:
         updates.check()
     actual_port = httpd.server_address[1]

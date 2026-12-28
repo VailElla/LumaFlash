@@ -138,8 +138,6 @@ def _payload(folder: Path, asset: Asset, data: bytes | None = None):
             out.write(checked(data, asset))
             out.flush()
             os.fsync(out.fileno())
-        if asset.target.startswith("Linux-"):
-            file.chmod(0o700)
     else:
         if folder.is_symlink() or set(folder.iterdir()) != ({file, folder / "LumaFlash.app"} if mac else {file}):
             raise ValueError("Application slot changed")
@@ -148,7 +146,14 @@ def _payload(folder: Path, asset: Asset, data: bytes | None = None):
         return _mac_bundle(folder, asset, data, install=installing)
     if asset.target == "Studio":
         return studio_files(data)
-    if not (windows or asset.target.startswith("Linux-")):
+    if asset.target.startswith("Linux-"):
+        # Recover an accidentally lost owner execute bit only after checking
+        # the signed digest. A noexec filesystem must not produce a ready slot.
+        if installing or not os.access(file, os.X_OK):
+            file.chmod(0o700)
+        if not os.access(file, os.X_OK):
+            raise PermissionError("Application slot is not executable")
+    elif not windows:
         raise ValueError("Unsupported native application")
     return file
 

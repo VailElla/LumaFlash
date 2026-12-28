@@ -140,13 +140,13 @@ def get(url, limit):
         return data
 
 
-def latest(index: bytes, current: str, target: str) -> str | None:
+def candidates(index: bytes, current: str, target: str) -> list[str]:
     """The unsigned index discovers versions only. Never follow URLs from it."""
     items = json.loads(index)
     if not isinstance(items, list):
         raise ValueError("Invalid application release index")
-    best = version_key(current)
-    found = None
+    installed = version_key(current)
+    found = {}
     for item in items:
         if (not isinstance(item, dict) or item.get("draft") is not False
                 or item.get("prerelease") is not False):
@@ -159,11 +159,11 @@ def latest(index: bytes, current: str, target: str) -> str | None:
             key = version_key(version)
         except ValueError:
             continue
-        if key <= best or not isinstance(item.get("assets"), list):
+        if key <= installed or not isinstance(item.get("assets"), list):
             continue
         names = {a["name"] for a in item["assets"]
                  if isinstance(a, dict) and isinstance(a.get("name"), str)}
         name = Asset(version, target, 0, "").name
         if MANIFEST in names and (name in names or f"LumaFlash-{version}-Studio.zip" in names):
-            best, found = key, version
-    return found
+            found[version] = key
+    return sorted(found, key=found.get, reverse=True)

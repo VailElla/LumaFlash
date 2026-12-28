@@ -116,10 +116,12 @@ def run(tmp):
         return data
 
     with patch.object(app_release, "SIGNER", pin), patch.object(app_release, "get", fetch):
-        app = app_updates.Updates(tmp / "slots", target, "2020.01.01", "0" * 64)
+        home = tmp / "home"
+        with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home)):
+            app = app_updates.Updates(app_updates._root(target), target, "2020.01.01", "0" * 64)
         app._run()
         assert app.status()["state"] == "ready" and not app.status()["hot"]
-        smoke(app, tmp / "home")
+        smoke(app, home)
         (app.root / (target + ".json")).write_bytes(envelope[:-1] + b"!")
         assert not app.boot(["--no-open"]), "Refuse a modified cached manifest"
         print("Verified signed release and fallback for", target)
