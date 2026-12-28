@@ -62,12 +62,12 @@
 |---|---|
 | PRO-S、PRO-N | `keypatch/verify_x3pro_sources.py`，触控、D0、热靴、主控和定向输出 |
 | X3-IO、X3-S、X3-N | `keypatch/verify_x3_inputs.py`，另见 #73 的双处理器回放 |
-| V100-Gr、IT30-Gr | #74、#72 的分组、预设与补偿回放，独立补丁中的接收过滤由 RX 复测 |
+| V100-Gr、IT30-Gr | #74、#72 的分组、预设与补偿回放，独立补丁中的接收过滤由接收端复测 |
 | PRO-KEY、X2 | `keypatch/verify_trigger_groups.py`，另见 #75 的 X2T 实际按键 |
 | DOT、G1、G3、X1 | `keypatch/verify_speedlite_groups.py`，输入存储、分组循环、补偿和发送 |
 | MINI | `keypatch/verify_compact_groups.py`，普通及高速三组路径 |
 | TOUCH、HOST、X5 | `keypatch/verify_touch_groups.py`，机顶灯、六种卡口、七个独立子镜像 |
-| RX、M | `keypatch/verify_receiver_groups.py`，85 个接收目标的地址与异组负例。M 只标记手动能力 |
+| 接收、手动 | `keypatch/verify_receiver_groups.py`，85 个接收目标的地址与异组负例。M 只标记手动能力 |
 
 ## 仍需实机验证
 
