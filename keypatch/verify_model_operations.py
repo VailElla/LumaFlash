@@ -17,6 +17,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 
 import devices
 import feature_catalog as catalog
+import feature_config
 import verify_direct_ev as ev
 import verify_hss as hss
 from exposure import choose_measurement
@@ -182,6 +183,45 @@ class Operations(unittest.TestCase):
                             self.assertEqual([p["payload"] for p in packets], [frame[:3] + bytes([actual])])
                     finally:
                         self.studio.remove_node("master")
+
+    def test_x3_ordinary_fifo_power_ladder(self):
+        # Default ordinary mode, no pairing or protected-path configuration.
+        # The controller must honor its own lower bound independently of the
+        # group's address, while leaving the OFF sentinel distinct from full.
+        floors = (("stock", 90), ("512", 90), ("1024", 100),
+                  ("2048", 110), ("4096", 120), ("8192", 130))
+        for did in sorted(X3):
+            for minimum, floor in floors:
+                for boost in ("off", "1.1", "1.3"):
+                    with self.subTest(target=did, minimum=minimum, boost=boost):
+                        pick = feature_config.power_axis(devices.load(did).DEVICE, "min_power", minimum)
+                        self.assertEqual(pick["actual"], "512" if minimum == "stock" else minimum)
+                        self.assertTrue(pick["patch"])
+                        settings = {**pick["patch"], "overdrive_level": boost}
+                        info = self.native(dict(controller(did), options=settings))
+                        node = self.studio._get_node("master")
+                        try:
+                            values = dict.fromkeys((0, 1, floor - 1, floor, floor + 1,
+                                                    129, 130, 131, 253, 254, 255))
+                            for group in (3, 4, 10, 15):
+                                for code in values:
+                                    if group == 4 and did in catalog.X3:
+                                        applied = 255
+                                    elif code <= 130:
+                                        applied = min(code, floor)
+                                    elif code == 254:
+                                        applied = 254 if boost != "off" else 0
+                                    else:
+                                        applied = 255
+                                    payload = bytes((0xA9, group, 0xBC, code))
+                                    output = node.build_tx_burst(payload, kind="prop")
+                                    self.assertEqual(
+                                        [(p["payload"], p["sync"]) for p in output],
+                                        [(bytes((0xA9, group, 0xBC, applied)), info["sync_word"])],
+                                        (group, code),
+                                    )
+                        finally:
+                            self.studio.remove_node("master")
 
     def ad200_gate(self, image, packets, group, high, standard, silent):
         edge = next(i for i, p in enumerate(packets) if p[0] == 0xD5)
