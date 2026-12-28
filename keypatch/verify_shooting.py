@@ -581,6 +581,40 @@ class Shooting(unittest.TestCase):
                 send("a90abcff", 250, owner="other")
                 self.assertEqual(lamp.mode, "OFF")
 
+    def test_early_setup_cannot_reuse_a_dropped_main_or_swallow_a_later_off(self):
+        from studio.sim import protocol
+
+        for event in ("header", "mode", "early", "late off", "other mode", "other ttl", "repeat"):
+            with self.subTest(event=event):
+                lamp = node("ad200proii_mask", mode="TTL", group="A")
+
+                def send(raw, owner="one", now=10):
+                    return lamp.on_rf_receive(dict(
+                        payload_hex=raw, seq=1, pktlen=len(raw) // 2, tx_label=owner,
+                        now_ms=now, sync_hex="", decoded=protocol.decode_frame(raw)))["effect"]
+
+                send("a950b300")
+                send("a90ae598")
+                if event in ("other mode", "other ttl", "repeat"):
+                    send("a950b402")
+                    if event == "repeat":
+                        self.assertEqual(send("d519"), "flash")
+                    send("a90ab101" if event == "other mode" else "a90ab100", owner="two")
+                else:
+                    send("a950b408")
+                    if event != "header":
+                        send("a950c003")
+                        send("a90ab100")
+                    if event in ("early", "late off"):
+                        send("a90abcff")
+                    if event == "late off":
+                        send("a90abcff", now=510)
+                        self.assertEqual(lamp.mode, "OFF")
+                        send("a950b300", now=511)
+                        send("a90ae598", now=511)
+                    send("a950b402", now=511 if event == "late off" else 11)
+                self.assertEqual(send("d519", now=512 if event == "late off" else 12), "none")
+
     def test_n_preamble(self):
         from exposure import MeasurementWindow
 
