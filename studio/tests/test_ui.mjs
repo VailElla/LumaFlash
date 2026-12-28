@@ -13,8 +13,9 @@
  *  - 截图保存到 --out（默认 %TEMP%/studio_ui_e2e.png）。
  */
 import { advancedChecks } from './advanced_ui.mjs';
-import { interactionChecks, lightingAndPresetChecks, ttlSelectorChecks, x3proBuildChecks, zoomEditorChecks } from './practice_ui.mjs';
+import { interactionChecks, lightingAndPresetChecks, multiEditorChecks, ttlSelectorChecks, x3proBuildChecks, zoomEditorChecks } from './practice_ui.mjs';
 import { guideWorkflowChecks } from './guide_ui.mjs';
+import { brightnessChecks } from './brightness_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -160,6 +161,30 @@ async function practiceChecks() {
   await x3proBuildChecks({evalJs, check});
   if (opts.only === 'practice-x3pro-builds') return;
   await lightingAndPresetChecks({evalJs, check});
+  await brightnessChecks({evalJs, check});
+  const lamp = rigLamp => evalJs(`[...$("heads").children[${rigLamp}].querySelector('[data-field="localPower"]').options].map(o => o.value)`);
+  const expected = ["1/1024","1/512","1/256","1/128","1/64","1/32","1/16","1/8","1/4","1/2","1/1"];
+  const choices = await lamp(0);
+  check('增强 AD200 Pro II 灯端初始功率可选 1/1024 至 1/1', JSON.stringify(choices) === JSON.stringify(expected));
+  if (JSON.stringify(choices) === JSON.stringify(expected)) {
+    const power = '#heads [data-field="localPower"]';
+    await select(power, "1/1024");
+    await ready();
+    check('灯端选择最低档后模拟节点保留 1/1024', await evalJs(
+      `cards.get(rig.lamps[0]).data.power === "1/1024" && document.querySelector('${power}').value === "1/1024"`));
+    await evalJs('dispatch(cards.get(rig.lamps[0]),"action",{action:"set_power",params:{power:"1/16+0.3"}})');
+    check('模拟旋钮细档保留且不会挤掉整档', await evalJs(`
+      document.querySelector('#heads [data-field="localPower"]').value === "1/16+0.3" &&
+      document.querySelectorAll('#heads > :first-child [data-field="localPower"] [data-fine]').length === 1
+    `));
+    await select('#heads [data-field="firmware"]', "original");
+    await ready();
+    const stock = await lamp(0);
+    check('原版保留常规选档，不显示增强低档', !stock.includes("1/1024") && stock.includes("1/128"));
+    await evalJs('resetScene()');
+    await ready();
+  }
+  await multiEditorChecks({evalJs, check});
   await zoomEditorChecks({evalJs, check});
   if (opts.only === 'practice-controls') return;
   check('每台卡片只显示显存或明确缺少屏幕', await evalJs(`

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import antireplay
 import common
+import feature_catalog as catalog
 
 from . import modeling, protocol, shooting
 from .panels import DISPLAY_LIMITS, ScreenUnavailable
@@ -234,6 +235,14 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        if name.startswith("rx") and n.device_id in catalog.LAMPS and n.firmware_mode == "patched":
+            # This is the simulated head's local M range, not the controller range.
+            # Keep only the ordinary whole stops; the panel still reports a fine setting.
+            low, high = n.local_bounds()
+            out["localPowerChoices"] = [label for denom in protocol.POWER_DENOMS_ALL
+                                       if low <= protocol.parse_power(label := f"1/{denom}") <= high]
+        out["multiSettings"] = {name: {"min": low, "max": high, "step": 1}
+                                for name, (low, high) in shooting.MULTI_SETTINGS.items()}
         if n.wireless_mode == "TX" and "set_zoom" in out["actions"]:
             out["zoomControls"] = shooting.zoom_controls(n)
         # The direct endpoint's color check is role-dependent. Unlike the
@@ -248,6 +257,12 @@ class Desk:
         out["modelingCctRanges"] = {
             kind: {"min": low, "max": high, "step": step}
             for kind, (low, high, step) in ranges.items()
+        }
+        dim_actions = {"direct": "led_control", "head": "preview_head", "light": "preview_light"}
+        out["modelingDimRanges"] = {
+            kind: {"min": low, "max": high, "step": 1}
+            for kind, (low, high) in modeling.DIM_RANGES.items()
+            if dim_actions[kind] in out["actions"]
         }
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":

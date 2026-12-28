@@ -30,6 +30,48 @@ class FlashSessionTest {
         return requireNotNull(session.beginFlash(false, dev.identity, true))
     }
 
+    @Test fun releasePackPairingNeedsExplicitAcceptanceAndInvalidatesThePreviousReview() {
+        connect(g1)
+        session.beginImport(FlashSession.PairingSource.CUSTOM)
+        session.finishImport(fri)
+        session.confirm(true)
+        val previous = requireNotNull(session.reviewWrite(true))
+        assertTrue(previous.message.contains(FlashSession.PairingSource.CUSTOM.label))
+        assertFalse(session.beginReleasePackImport(accepted = false))
+        assertSame(fri, session.firmware)
+        assertEquals(previous, session.reviewWrite(true))
+        assertTrue(runCatching { session.beginImport(FlashSession.PairingSource.RELEASE_PACK) }.isFailure)
+        assertTrue(session.beginReleasePackImport(accepted = true))
+        assertFalse(session.beginReleasePackImport(accepted = true))
+        assertNull(session.firmwarePairing)
+        assertNull(session.reviewWrite(true))
+        session.finishImport(fri)
+        assertEquals(FlashSession.PairingSource.RELEASE_PACK, session.firmwarePairing)
+        assertNull(session.reviewWrite(true))
+        assertTrue(session.safety(true, true).allowed)
+        session.confirm(true)
+        val current = requireNotNull(session.reviewWrite(true))
+        assertNotEquals(previous, current)
+        assertTrue(current.message.contains(FlashSession.PairingSource.RELEASE_PACK.label))
+        assertFalse(current.message.contains(FlashSession.PairingSource.CUSTOM.label))
+    }
+
+    @Test fun pairingSourceBelongsOnlyToTheCompletedImage() {
+        for (source in listOf(FlashSession.PairingSource.FILE_AS_IS, FlashSession.PairingSource.FULL_DEFAULT,
+            FlashSession.PairingSource.CUSTOM, FlashSession.PairingSource.DOWNLOADED_AS_IS)) {
+            session.beginImport(source)
+            assertNull(session.firmwarePairing)
+            session.finishImport(fri)
+            assertSame(fri, session.firmware)
+            assertEquals(source, session.firmwarePairing)
+        }
+        session.beginImport()
+        session.finishImport(null)
+        assertNull(session.firmwarePairing)
+        assertNull(session.firmware)
+        assertFalse(session.safety(true, true).allowed)
+    }
+
     @Test fun anUnsuccessfulReplacementCannotReuseTheLastValidImageOrConfirmation() {
         connect(g1)
         load(fri)

@@ -368,7 +368,9 @@
       const details = fold(title);
       details.ontoggle = () => {
         if (!details.open || details.children.length > 1) return;
-        for (const rx of frame.deliveries || []) details.append(hint([rx.label,rx.status,rx.reason].filter(Boolean).join(" · ")));
+        for (const rx of frame.deliveries || []) {
+          details.append(hint([rx.label,rx.status,Luma.radioFrameText(rx.reason)].filter(Boolean).join(" · ")));
+        }
         if (!frame.is_replay_attack) {
           const mode = select([["hackrf","原帧"],["esp_sdr","短帧"],["tamper","修改后"]],"hackrf","模拟重放方式");
           details.append(el("div","wrap",mode,button("在模拟器重放",() => change("rf/replay_attack",

@@ -39,6 +39,25 @@ export async function ttlSelectorChecks({evalJs, check}) {
     } finally { $("capControls").replaceChildren(); }
   })()`);
   check("TTL 收发选择器遵循面板入口与当前构建", result === "ok", result);
+  const readout = await evalJs(`(() => {
+    const card = cards.get(current());
+    const frame = {seq:1, tx_node_id:card.id, deliveries:[{
+      node_id:card.id, status:"accepted", reason:"验签通过 (CTR=1 TX_ID=2)"
+    }], sync_hex:"0x1234", pktlen:12, payload_hex:"AABB",
+      summary:"记录 TX2", burst_tag:"flash"};
+    try {
+      inspect({...card, log:[frame], packets:[]});
+      const history = $("frameList").textContent;
+      const stats = $("radioInfo").textContent;
+      return [history.includes("记录 发射机位 2"), history.includes("CTR=1 发射机位 2"),
+        !history.includes("TX"), history.includes("AABB"), stats.includes("发射 "),
+        !stats.includes("发送 "), frame.summary === "记录 TX2"];
+    } finally {
+      $("deviceView").close();
+      $("frameList").replaceChildren();
+    }
+  })()`);
+  check("诊断文字用中文区分发射和接收，原始帧保留", readout.every(Boolean), JSON.stringify(readout));
 }
 
 export async function lightingAndPresetChecks({evalJs, check}) {
@@ -158,6 +177,42 @@ export async function x3proBuildChecks({evalJs, check}) {
   })()`);
   if (result === "缺少本地底包") check("X3 Pro S 可选模拟镜像（当前缺少原版底包）", true);
   else check("X3 Pro S 能重建不同的兼容和独立 KEY 模拟镜像", result === "ok", result);
+}
+
+export async function multiEditorChecks({evalJs, check}) {
+  const result = await evalJs(`(async () => {
+    const card = cards.get(current());
+    const input = title => [...$("capControls").querySelectorAll("label")]
+      .find(l => l.firstChild.textContent === title)?.querySelector("input");
+    const change = (field, value) => {
+      field.value = value;
+      field.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    try {
+      inspect(card);
+      for (const [title, field, max, wrong] of [
+        ["频闪次数","multi_times",40,41], ["频率 · Hz","multi_hz",100,101]
+      ]) {
+        const el = input(title);
+        if (!el || el.min !== "1" || el.max !== String(max) || el.step !== "1") return title + " 范围";
+        const before = card.data[field], previous = card.dispatchDone;
+        change(el, wrong);
+        if (el.checkValidity() || card.dispatchDone !== previous || card.data[field] !== before) return title + " 越界";
+        change(el, max);
+        await card.dispatchDone;
+        if (card.data[field] !== max) return title + " 应用";
+      }
+      const sent = await dispatch(card, "action", {action:"multi_fire", params:{}});
+      const pulses = sent?.result?.remote_pulses_us;
+      if (pulses?.length !== 40 || pulses[39] !== 390000) return "40 次 / 100 Hz";
+      return "ok";
+    } finally {
+      $("deviceView").close();
+      resetScene();
+      await Promise.all(allCards().map(item => cards.get(item).wait));
+    }
+  })()`);
+  check("频闪编辑器按 40 次 / 100 Hz 边界设置，并执行模拟频闪", result === "ok", result);
 }
 
 export async function zoomEditorChecks({evalJs, check}) {

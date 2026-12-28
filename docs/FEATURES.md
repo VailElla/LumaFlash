@@ -18,8 +18,8 @@
 | V480、V1 mid N/S/F、V1、V1 Pro、V860 III | 需开启“TTL 发射” | 内置 |
 | [TT350、V350（11 个目标）](../devices/tt350s/controls/README.md) | 开启“TTL 收发”后，在 C.Fn → tL 选 St（初值）/ L1 | 同一构建项下，在 C.Fn → rL 选 A0（初值）/ St |
 | iT30 Pro | 需 Gr 与“TTL 发射” | 需 Gr |
-| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在 C.Fn → TTL TX 选 STD（初值）/ LIN | 不提供 |
-| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 KEY → TTL TX，按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
+| [第一代 XPro（六种卡口）](../devices/xproc/controls/README.md)、X2T | 开启“TTL 发射”后，在 C.Fn 的 TTL 发射项（机身英文 `TTL TX`）选 STD（初值）/ LIN | 不提供 |
+| [XPro II](../devices/xpro2c/controls/README.md) | 开启“TTL 发射”后，按 MENU，在 C.Fn 中转过 KEY 找到 TTL 发射项（机身英文 `TTL TX`），按 SET 编辑，选 STD（初值）/ LIN | 不提供 |
 | X3 | 需开启“TTL 发射”，X3 C 对应 `canon_ttl` | 不提供 |
 | X3 Pro | 需“TTL 发射”和触摸屏入口。单独编入协议不保证有菜单。S 版 ID=99 兼容构建需额外开启「ID=99 线性 TTL」，入口在 STEP 页中央 | 不提供 |
 | X1T | 内置 | 不提供 |
@@ -33,8 +33,8 @@ Studio 的「模拟引闪」按当前角色和构建显示「TTL 发射」或「
 
 | 设置 | 中文选项 | 英文或段码示例 | 作用 |
 | --- | --- | --- | --- |
-| TTL 发射 | 原版协议（默认） | Standard、STD、St | 发送原版兼容指令 |
-| TTL 发射 | 增强协议 | Linear、Direct EV、LIN、L1 | 发送线性测光指令 |
+| TTL 发射 | 原版协议（默认） | Standard、STD、St | 发射原版兼容指令 |
+| TTL 发射 | 增强协议 | Linear、Direct EV、LIN、L1 | 发射线性测光指令 |
 | TTL 接收 | 标准 | Standard only、Stock only、STD、St | 只使用标准指令，忽略线性扩展 |
 | TTL 接收 | 增强（默认） | Auto、AUT、AU、A0 | 兼容两种协议，同组同轮优先使用有效线性值 |
 
