@@ -227,6 +227,9 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
+        # The direct endpoint's color check is role-dependent. Unlike the
+        # catalog's modeling_cct, this does not describe the TX preview menu.
+        out["directModelingCct"] = "led_control" in out["actions"] and n._lamp_color()
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}

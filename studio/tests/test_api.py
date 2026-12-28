@@ -525,6 +525,22 @@ class StudioApiTest(unittest.TestCase):
     V100_GR = ("v100s", "v100c", "v100n", "v100f", "v100o")
     X3_PRO = ("x3pros", "x3pro", "x3pron", "x3prof", "x3proo")
 
+    def test_preset_feature_summary_preserves_manual_only_limits(self):
+        for model, row in self.devices.items():
+            caps = row["capabilities"]
+            preset = caps["controls"].get("B06")
+            if preset is None:
+                continue
+            with self.subTest(model=model):
+                features = {f["name"]: f["effect"] for f in row["feature_summary"]["added_features"]}
+                self.assertIn(preset["label"], features)
+                if preset["label"] == "手动分组预设":
+                    self.assertNotIn("布光预设", features)
+                    self.assertIn("仅无线主控的手动与关闭组", features[preset["label"]])
+        self.assertIn("开启布光预设", next(
+            f["effect"] for f in self.devices["x3c"]["feature_summary"]["added_features"]
+            if f["name"] == "布光预设"))
+
     def test_ttl_menu_coverage_and_build_options(self):
         """The device card and its switches must describe the same build."""
         def controls(options):
