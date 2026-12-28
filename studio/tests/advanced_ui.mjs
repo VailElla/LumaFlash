@@ -24,6 +24,17 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
     new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
+  for (const id of ["it32", "it32r", "it32_wz"]) {
+    await evalJs(`void Bench.workshop.showDevice(Bench.row(${JSON.stringify(id)}))`);
+    await waitFor("打开当前构建的联动说明", 'Bench.$("sheet").open');
+    const labels = await evalJs(`[
+      Bench.$("sheetBody").textContent.includes("本次构建在 TTL 页显示「同步」"),
+      !Bench.$("sheetBody").textContent.includes("TX Link"),
+      Bench.row(${JSON.stringify(id)}).capabilities.radio.mode_link_entry === "TTL 页 / TX Link"]`);
+    check("构建详情使用中文联动提示：" + id, labels.every(Boolean), JSON.stringify(labels));
+    await click("#dismiss");
+    await waitFor("关闭并清理当前详情", '!Bench.$("sheet").open && Bench.$("sheet").onclose === null');
+  }
   // Intercept all live endpoints before entering any tool. Only the synthetic dry-run job reaches the server.
   await evalJs(`(() => {
     const fetchLocal=window.fetch;
