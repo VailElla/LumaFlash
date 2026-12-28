@@ -338,7 +338,7 @@ internal class FlashWorkspace(
         projectButton.available(guide.allowSource)
         tabs.forEach { it.available(guide.allowSource) }
         if (file != null && valid) {
-            name.text = file.target?.choiceLabel() ?: file.filename
+            name.text = file.target?.displayChoiceLabel() ?: file.filename
             fileDetails.text = listOfNotNull(
                 flash.firmwarePairing?.label, file.target?.version, file.protocol,
                 String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),

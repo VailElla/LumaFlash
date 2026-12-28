@@ -21,7 +21,7 @@ internal fun FlashSession.guide(permitted: Boolean, reportedMismatch: Boolean): 
     val attempt = active
     val idle = attempt == null && !importing
     val real = if (reportedMismatch) {
-        FlashSession.Safety("设备上报的型号和所选发行版不一致。请重新检查机身标记、卡口和固件版本。", conflict = true)
+        FlashSession.Safety("设备上报的型号和所选发行版不一致。请重新核对本机型号、卡口和硬件版本。" + VERSION_EVIDENCE, conflict = true)
     } else {
         safety(dryRun = false, permitted)
     }

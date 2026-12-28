@@ -86,9 +86,28 @@ internal fun firmwareChoices(
     }
     return visible.filter { it.pickerFamily() == family }.map { entry ->
         val target = entry.target
-        val info = listOf(entry.board, target.generation, target.version)
+        val board = when (target.id) {
+            "ad200" -> "普通版"
+            "ad200a" -> "Version A 版"
+            else -> entry.board
+        }
+        val info = listOf(board, target.generation, target.version)
             .filter { it.isNotBlank() && !label(entry.key).contains(it) }
         FirmwareChoice(entry.key, label(entry.key), info.joinToString(" · "), family)
+    }
+}
+
+internal const val VERSION_EVIDENCE = "标记缺失或看不清时，可查本机以前的升级记录，也可请设备售后确认版本。"
+
+internal fun pickerVersionGuidance(family: String?, recommended: Boolean): String {
+    val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
+    return when {
+        board.startsWith("ad200pro") && !board.contains("ii") ->
+            "AD200 Pro 有普通版和 Version A 版；机身标记可作为线索。" + VERSION_EVIDENCE
+        board.startsWith("x2t") ->
+            "先确认卡口，再核对本机适用的固件版本。Z01、Z02 等机身标记可作为线索。" + VERSION_EVIDENCE
+        recommended -> "建议不等于已识别硬件版本，请核对本机与所选固件。"
+        else -> ""
     }
 }
 
@@ -277,17 +296,12 @@ internal class FirmwarePicker(
             choices.isEmpty() -> "没有匹配项。请清除搜索或返回上一级。"
             entries.isNotEmpty() && family == null -> "${choices.size} 个型号 · 请先选择机身"
             entries.isEmpty() -> "${choices.size} 个文件 · 请核对完整路径和版本"
-            else -> "${choices.size} 个版本 · 逐项核对卡口和机身标记"
+            else -> "${choices.size} 个版本 · 按卡口和硬件版本核对"
         }
-        val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
-        warning.text = when {
-            id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true)) ->
-                "X3 Pro N 的这两个版本都会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
-            board.startsWith("ad200pro") && !board.contains("ii") -> "请查看机身有无 Version A 贴纸，两个版本不能混用。"
-            board.startsWith("x2t") -> "先核对卡口，再核对 Z01、Z02 或无标记版本。"
-            advice && family != null && choices.any { it.title.startsWith("建议 · ") } ->
-                "建议仅供参考，仍须按实际机身标记选择。"
-            else -> ""
+        warning.text = if (id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true))) {
+            "X3 Pro N 的这两个版本都会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
+        } else {
+            pickerVersionGuidance(family, advice && family != null && choices.any { it.title.startsWith("建议 · ") })
         }
         warning.shown(warning.text.isNotBlank())
         editionScroll.shown(id != null)
