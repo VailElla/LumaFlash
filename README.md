@@ -1,17 +1,17 @@
 <h1 align="center">LumaFlash</h1>
 
-LumaFlash 是独立维护的非官方工具。带离线固件库的安装包内含基于厂商固件修改的增强固件。[源码许可与固件权利](LEGAL.md) · [刷写风险](DISCLAIMER.md)
+LumaFlash 是独立维护的非官方工具，可在电脑或手机上模拟多灯引闪，也可为闪光灯、引闪器和接收器制作或刷写增强固件。
 
 <p align="center">
 <strong>简体中文</strong> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.en.md">English</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a><br>
 <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.pt-BR.md">Português</a>
 </p>
 
-用 LumaFlash 在屏幕上练习多灯引闪，或给闪光灯、引闪器和接收器更新固件。
-
 ## 下载应用
 
-**第一次用，只需下载下面一个文件。** 练习时不用接 USB，也不用下载源码或固件。
+**第一次用，只需下载下面一个文件。** 安装包内置基于厂商固件修改的完整增强镜像。只想练习引闪时，无需连接设备。
+
+[源码许可与固件说明](LEGAL.md) · [刷写风险](DISCLAIMER.md)
 
 | 选择系统下载 | 安装方法 |
 | --- | --- |
