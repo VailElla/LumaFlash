@@ -50,7 +50,7 @@ def verify_bundle(path, tree, files):
                 raise ValueError(f"Archive differs from tree: {name}")
 
 
-def verify_catalog(doc, tree, files):
+def verify_catalog(doc, tree, files, *, published=None):
     build.configure(full.ROOT)
     sys.path.insert(0, str(full.ROOT / "studio"))
     import guide
@@ -59,7 +59,10 @@ def verify_catalog(doc, tree, files):
     paths = full.menu_paths(models)
     targets = archive.table(doc)
     forbidden = set(build.expected().values())
-    if (targets.keys() != devices.keys() or targets.keys() != models.keys()
+    # Publication always needs the whole registry. For an already published
+    # library, its source record pins the board set and its tag pins the README.
+    required, readme = (devices.keys(), None) if published is None else published
+    if (targets.keys() != required or not required <= devices.keys() or models.keys() != devices.keys()
             or {k for k, r in targets.items() if "linked" in r} != set(full.compat.patch.PANEL_MOUNTS)
             or forbidden.intersection(files.values())):
         raise ValueError("Unexpected device set, linked edition or original input")
@@ -104,7 +107,10 @@ def verify_catalog(doc, tree, files):
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
-    if len(seen) != 130 or files.keys() != expected or (tree / "README.md").read_bytes() != full.readme(doc):
+    if published is None:
+        readme = full.readme(doc)
+    if (len(seen) != len(required) + len(full.compat.patch.PANEL_MOUNTS)
+            or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 
 
@@ -203,14 +209,49 @@ def check_legacy_tag(version, source):
         raise ValueError("Compatibility tag belongs to another commit")
 
 
-def release(tag, folder, notes, *, commit=None):
+def release_page(tag, source):
+    """Describe a firmware download without changing the tags consumed by clients."""
+    repo = f"https://github.com/{REPO}"
+    install = f"**安装 LumaFlash？** [Windows、macOS、Android 应用下载]({repo}/releases/latest)"
+    guide = f"[文件选择与校验]({repo}/blob/main/docs/USAGE.zh-CN.md#files)"
+    if tag.startswith("fw-"):
+        version = tag.removeprefix("fw-")
+        title = f"设备固件 · Firmware {version} · 完整镜像"
+        notes = (
+            f"{install}\n\n"
+            f"给闪光灯、引闪器或接收器更新固件，请先[按型号找单个文件]({repo}/tree/{tag})。"
+            "默认配对 KEY 为 `D798`。\n\n"
+            f"批量下载可选 `LumaFlash-Firmware-{version}.zip` 或一个分类 ZIP。"
+            "对照 `SHA256SUMS` 校验后解压，核对型号、卡口、板型和基版。"
+            "只选匹配的 `.bin`、`.dfu` 或 `.fri`，切勿写入 ZIP 或清单。\n\n"
+            "X3 Pro 有普通版和 LumaSync 联动试用版。**刷入任一 X3 Pro N 版本都会改写热靴固件。**"
+            f"\n\n{guide} · [构建源码]({repo}/commit/{source})"
+        )
+    elif tag.startswith("v"):
+        version = tag.removeprefix("v")
+        title = f"兼容差分包 · Firmware patches {version} · 需匹配底包"
+        notes = (
+            f"{install}\n\n"
+            f"要直接选择设备固件？[下载本版完整镜像]({repo}/releases/tag/fw-{version})。\n\n"
+            f"`LumaFlash-{version}.zip` 只含改动，供应用在本机制作固件，配对 KEY 为 `6B21`。"
+            "仅在有匹配底包时使用，文件大小和 SHA-256 必须与清单相符。"
+            f"**切勿直接写入 ZIP、清单或 `.lfp`。**\n\n{guide} · "
+            f"[差分包说明]({repo}/blob/main/docs/PUBLIC_RELEASE.md#compatibility-change-packages)"
+        )
+    else:
+        raise ValueError(f"Unexpected firmware tag: {tag}")
+    version_key(version)
+    return title, notes
+
+
+def release(tag, folder, title, notes, *, commit=None):
     # Only fill missing assets of an interrupted draft. Never clobber existing assets.
     command = ["gh", "release"]
     data = json.loads(run(*command, "list", "-R", REPO, "--limit", "1000", "--json", "tagName,isDraft"))
     existing = next((r for r in data if r["tagName"] == tag), None)
     if not existing:
         target = ["--target", commit] if commit else ["--verify-tag"]
-        run(*command, "create", tag, "-R", REPO, "--draft", *target, "--title", "LumaFlash " + tag,
+        run(*command, "create", tag, "-R", REPO, "--draft", *target, "--title", title,
             "--notes", notes, *sorted(folder.iterdir()))
     elif existing["isDraft"]:
         draft = json.loads(run(*command, "view", tag, "-R", REPO, "--json", "assets,targetCommitish"))
@@ -233,6 +274,7 @@ def release(tag, folder, notes, *, commit=None):
         if hashes(Path(tmp)) != hashes(folder):
             raise ValueError(f"Release assets differ for {tag}")
     if not existing or existing["isDraft"]:
+        # Preserve any edits made to the draft after creation.
         run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest=false")
     print(f"Verified https://github.com/{REPO}/releases/tag/{tag}")
 
@@ -292,14 +334,10 @@ def publish(folder, *, execute=False, legacy=None):
         after = refs()
         if after.get(BRANCH) != commit or after.get(tag_ref) != commit:
             raise RuntimeError("Remote firmware snapshot differs")
-    release(tag, folder / "assets",
-            "完整增强固件 · 40 个型号 · 125 个版本 · 5 个 LumaSync 联动试用版。默认配对 KEY 为 D798。"
-            "下载后先校验并解压，选择对应硬件版本。X3 Pro N 两版均改写热靴。"
-            f"\n\n[目录和使用说明](https://github.com/{REPO}/tree/{tag}) · "
-            f"[源码](https://github.com/{REPO}/commit/{doc['commit']})")
+    release(tag, folder / "assets", *release_page(tag, doc["commit"]))
     if legacy:
-        release("v" + version, legacy / version, "Compatibility changes for local assembly (6B21).",
-                commit=doc["commit"])
+        legacy_tag = "v" + version
+        release(legacy_tag, legacy / version, *release_page(legacy_tag, doc["commit"]), commit=doc["commit"])
     if latest() != previous_latest:
         raise RuntimeError("Latest release changed during publication")
 

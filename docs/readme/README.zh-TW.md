@@ -41,7 +41,7 @@
 - 電腦開啟 **刷写固件**，搜尋例如 `X2T S Z01`，先選型號，再選接環與板型。在 **使用离线固件** 下保留預設值或選 **自定义 KEY**，點 **获取并校验**。看到 **文件校验通过** 後，點 **模拟刷写** 檢查檔案與步驟。
 - 手機開啟 **刷写固件**。要改 KEY，先點 **默认 KEY · D798**，輸入後點 **使用自定义**。點 **离线选择设备** 選機身和版本，如有選項，一般使用選 **普通版**。到 **文件详情** 核對檔案，再點 **模拟演练**。手機只示範進度。更換 KEY 後請重新選檔。
 
-已有檔案時，先解壓縮[完整韌體 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.1)，依[目錄](https://github.com/VailElla/LumaFlash/tree/firmware)的 SHA-256 核對單一 `.bin`、`.dfu` 或 `.fri`。電腦選 **已有完整固件 → 选择完整固件并校验**，手機選 **导入本机文件**。匯入不會改 KEY。本機製作及[隨附差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)使用 `6B21`。差分包只有變更內容，須提供完全相符的原始檔，普通版 iT32 及五款 V100 需指定的增強版。不可直接寫入 ZIP、清單或 `.lfp`。
+已有檔案時，先解壓縮[完整韌體 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.2)，依[目錄](https://github.com/VailElla/LumaFlash/tree/fw-26.12.28.2)的 SHA-256 核對單一 `.bin`、`.dfu` 或 `.fri`。電腦選 **已有完整固件 → 选择完整固件并校验**，手機選 **导入本机文件**。匯入不會改 KEY。本機製作及[隨附差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.1)使用 `6B21`。差分包只有變更內容，須提供完全相符的原始檔，普通版 iT32 及五款 V100 需指定的增強版。不可直接寫入 ZIP、清單或 `.lfp`。
 
 ## 5. 連接與寫入
 
