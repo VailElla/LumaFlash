@@ -446,6 +446,70 @@ class LiveImages(unittest.TestCase):
     def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
         return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
 
+    def test_x3pro_s_practice_selects_distinct_verified_builds(self):
+        from families import x3pro_panel
+
+        before = self.attach("tx0", "x3pros", paired=True, options={"mode": "keybtn"})
+        self.assertEqual(before["displayExecution"], "firmware")
+        self.assertEqual(before["radioPolicy"]["pairing"], "key")
+        self.assertTrue(before["radioPolicy"]["ar_selectable"])
+        self.assertFalse(before["dual_send"])
+        options = {option["id"] for option in before["buildOptions"]}
+        self.assertLessEqual({"mode", "id99_ttl", "native_ttl", "touch_ui"}, options)
+        self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 1)
+
+        with self.assertRaisesRegex(ValueError, "分开使用"):
+            self.attach("tx0", "x3pros", paired=True, ar=True, options={"mode": "id99"})
+        self.assertEqual(self.desk.serial["tx0"], before["generation"])
+        self.assertEqual(self.run_op("tx0", "frame")["node"]["digest"], before["digest"])
+
+        legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99"})
+        self.assertEqual(legacy["displayExecution"], "firmware")
+        self.assertEqual(legacy["radioPolicy"]["pairing"], "id99")
+        self.assertFalse(legacy["radioPolicy"]["ar_selectable"])
+        self.assertTrue(legacy["dual_send"])
+        self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 2)
+        self.assertFalse(legacy["capabilities"]["ttl_menu"]["tx"]["enabled"])
+        image = self.desk.sim.images["tx0"].image
+        self.assertFalse(x3pro_panel.has_legacy_ttl(load("x3pros").SPEC, image))
+
+        linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": True})
+        self.assertEqual(linear["displayExecution"], "firmware")
+        self.assertTrue(linear["dual_send"])
+        self.assertEqual(linear["radioPolicy"]["pairing"], "id99")
+        self.assertFalse(linear["radioPolicy"]["ar_selectable"])
+        self.assertTrue(linear["capabilities"]["ttl_menu"]["tx"]["enabled"])
+        self.assertEqual(linear["ttl_protocol"], "standard")
+        image = self.desk.sim.images["tx0"].image
+        self.assertTrue(x3pro_panel.has_legacy_ttl(load("x3pros").SPEC, image))
+        self.run_op("tx0", "configure", params={"groups_state": {"A": {"mode": "TTL"}}})
+
+        def frame_types():
+            shot = self.run_op("tx0", "action", action="shutter_fire", params={"meter_ev": {"A": -4}})
+            self.assertTrue(shot["frames"])
+            return {frame["payload_hex"].replace(" ", "")[4:6] for frame in shot["frames"]}
+
+        self.assertNotIn("E5", frame_types())
+        result = self.run_op("tx0", "configure", params={"ttl_protocol": "linear"})["node"]
+        self.assertEqual(result["ttl_protocol"], "linear")
+        self.assertTrue(result["dual_send"])
+        self.assertIn("E5", frame_types())
+
+        after = self.attach("tx0", "x3pros", paired=True, options={"mode": "keybtn"})
+        self.assertEqual(after["digest"], before["digest"])
+        self.assertFalse(after["dual_send"])
+
+    def test_practice_rejects_x3pro_s_modes_outside_applicable_builds(self):
+        for did, kwargs, reason in (
+            ("x3pro", dict(options={"mode": "id99"}), "X3 Pro S"),
+            ("x3pros", dict(options={"id99_ttl": True}), "兼容构建"),
+            ("x3pros", dict(options={"mode": "id99"}, original=True), "自动准备增强固件"),
+            ("x3pros", dict(options={"mode": "id99"}, imageToken="fake"), "自动准备增强固件"),
+        ):
+            with self.subTest(device=did, args=kwargs):
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.attach("tx0", did, **kwargs)
+
     def test_native_ttl_menu_tracks_radio_and_inspector(self):
         from families import segment_panel, xpro_panel
 

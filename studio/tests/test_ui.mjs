@@ -13,7 +13,7 @@
  *  - 截图保存到 --out（默认 %TEMP%/studio_ui_e2e.png）。
  */
 import { advancedChecks } from './advanced_ui.mjs';
-import { interactionChecks, lightingAndPresetChecks, ttlSelectorChecks } from './practice_ui.mjs';
+import { interactionChecks, lightingAndPresetChecks, ttlSelectorChecks, x3proBuildChecks } from './practice_ui.mjs';
 import { guideWorkflowChecks } from './guide_ui.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -157,6 +157,8 @@ async function practiceChecks() {
   await ready();
   await ttlSelectorChecks({evalJs, check});
   if (opts.only === 'practice-ttl') return;
+  await x3proBuildChecks({evalJs, check});
+  if (opts.only === 'practice-x3pro-builds') return;
   await lightingAndPresetChecks({evalJs, check});
   if (opts.only === 'practice-controls') return;
   check('每台卡片只显示显存或明确缺少屏幕', await evalJs(`
