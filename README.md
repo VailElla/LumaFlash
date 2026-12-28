@@ -12,7 +12,7 @@ LumaFlash 用于构建和校验闪光灯、引闪器与接收器固件。三种�
 
 **G1** × 20 · **G2** × 19 · **G3** × 86
 
-[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.3) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.3/LumaFlash-2026.12.28.3-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
+[**下载刷写器**](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.4) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.4/LumaFlash-2026.12.28.4-Android.apk) · [固件更新包](https://github.com/VailElla/LumaFlash/tree/firmware) · [manifest.json](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json) · [SHA256SUMS](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/SHA256SUMS)
 
 ## 打开后怎么用
 
