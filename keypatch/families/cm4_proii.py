@@ -6022,19 +6022,10 @@ def _plan_it_ext(
         a.label("cave_fac_rst_pop")
         a.movs(1, 0)
         if state := _it_shutter_reset_state(spec.device_id):
+            from .shutter import emit_factory_reset
+
             address, dock = state
-            # Retire normal shutter preparation and the volatile local TCM sample.
-            # Byte 11 belongs to the camera mount on docked units; byte 15 is separate.
-            a.ldr_lit(0, address)
-            for offset in (0, 4):
-                a.str_i(1, 0, offset)
-            if dock:
-                a.str_i(1, 0, 8)
-            else:
-                a.strh_i(1, 0, 8)
-                a.strb_i(1, 0, 10)
-            a.strh_i(1, 0, 12)
-            a.strb_i(1, 0, 14)
+            emit_factory_reset(a, address, docked_mount=dock)
         a.ldr_lit(0, EXT_RAM_BASE)
         a.strb_i(1, 0, 0x00)                # OD11
         a.strb_i(1, 0, 0x0D)                # ATK
