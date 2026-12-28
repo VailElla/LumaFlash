@@ -156,7 +156,7 @@ class TestCatalogFlash(unittest.TestCase):
                                 self.assertEqual(variant.payload_size > 0x10000, target_id in ("x1tc", "x1tn"))
                             self.replay(index, target_id, meta, variant)
                         counts[mode] += 1
-        self.assertEqual(counts, {"local": 119, "panel": 5})
+        self.assertEqual(counts, {"local": 121, "panel": 5})
 
     def replay(self, index, target_id, meta, fw):
         path = Path(meta["image"])

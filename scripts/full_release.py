@@ -19,7 +19,7 @@ from flasher import online
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "VailElla/LumaFlash"
-CATEGORIES = {"机顶闪": ("speedlights", 61), "独立闪光灯": ("strobes", 18),
+CATEGORIES = {"机顶闪": ("speedlights", 63), "独立闪光灯": ("strobes", 18),
               "引闪器": ("triggers", 38), "接收器": ("receivers", 8)}
 MENU = ("category", "family", "name", "version", "board", "mount", "base", "container")
 SOURCE = f"https://raw.githubusercontent.com/{REPO}/firmware/manifest.json"
@@ -75,10 +75,10 @@ def readme(doc):
         "**刷入 X3 Pro N 任一版本都会改写热靴固件**，两者均基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
         "本项目由社区维护，与设备制造商无隶属关系。仅在有权使用的设备上操作。", "",
     ]
-    for category, (_, count) in CATEGORIES.items():
+    for category in CATEGORIES:
         rows = [r for r in doc["targets"] if r["category"] == category]
         families = Counter(r["family"] for r in rows)
-        lines += [f"## {category} · {len(families)} 个型号 · {count} 个版本", ""]
+        lines += [f"## {category} · {len(families)} 个型号 · {len(rows)} 个版本", ""]
         for family, n in sorted(families.items()):
             folder = quote(category + "/" + component(family))
             lines.append(f"- [{family}](./{folder}/)（{n}）")
@@ -176,7 +176,7 @@ def generate(local, inputs, terms):
         raise ValueError("Full manifest is incompatible with Studio")
     urls = {entry["url"]: files[entry["path"]] for row in doc["targets"]
             for entry in (row, row.get("linked")) if entry}
-    if len(urls) != 130 or len(files) != 260:
+    if len(urls) != 132 or len(files) != 264:
         raise ValueError("Missing firmware, metadata or linked edition")
     with tempfile.TemporaryDirectory() as cache:
         feed = online.OnlineFirmware(cache, fetch=lambda url, limit: manifest if url == SOURCE else urls[url])
@@ -223,7 +223,7 @@ def package(local, inputs, output, terms):
         sums = archive.checksums({p.name: archive.file_sha(p) for p in assets.iterdir()})
         (assets / "SHA256SUMS").write_bytes(sums)
         stage.rename(output)
-    print("Verified 125 Studio downloads, 130 virtual transfers, 5 ZIPs and 40 families")
+    print("Verified 127 Studio downloads, 132 virtual transfers, 5 ZIPs and 40 families")
     print(Counter(r["format"] for r in doc["targets"]))
     return doc
 

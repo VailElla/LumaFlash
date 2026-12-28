@@ -45,7 +45,7 @@ class Inventory(unittest.TestCase):
         keys = [(row["device"], row["mount"], row["component"]) for row in targets]
         self.assertEqual(len(keys), len(set(keys)))
         self.assertEqual({d for d, m, c in keys}, set(DEVICE_IDS))
-        self.assertEqual(len(keys), 161)
+        self.assertEqual(len(keys), 163)
         for name in DEVICE_IDS:
             with self.subTest(device=name):
                 device = load(name)

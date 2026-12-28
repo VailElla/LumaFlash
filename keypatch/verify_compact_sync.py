@@ -28,9 +28,11 @@ class Board(NamedTuple):
 
 BOARDS = {
     "v480s": Board(0x08019510, 0x20000478, 0x0804EA8E, 0x0800B534, 0x08014E9C, 0x08025C60, 0),
+    "v1mids": Board(0x08019258, 0x20000478, 0x0804E5CE, 0x0800B52C, 0x08014CBC, 0x08025938, 0),
     "v480c": Board(0x080194A0, 0x2000047C, 0x0804EAB6, 0x0800ABD4, 0x080145F0, 0, 0),
     "v480n": Board(0x080188E4, 0x20000438, 0x0804DEFE, 0x0800AC00, 0x08014638, 0x080251D0, 0x0801F62C),
     "v480f": Board(0x08019488, 0x20000428, 0x0804E996, 0x0800B188, 0x0801517C, 0x08025A4C, 0x0801FF10),
+    "v1midf": Board(0x080191DC, 0x20000428, 0x0804E52A, 0x0800B180, 0x08014F8C, 0x08025784, 0x0801FC48),
     "v480o": Board(0x08018958, 0x20000478, 0x0804DD4A, 0x0800ACB4, 0x080146C8, 0x08024E94, 0x0801F3A0),
     "v1midn": Board(0x08018644, 0x20000438, 0x0804DA76, 0x0800AC00, 0x08014448, 0x08024EC4, 0x0801F320),
 }
@@ -46,7 +48,7 @@ class Camera:
         self.radio = radio = shoot_touch._LAYOUTS[did]
         self.arm = cm4_v100.NATIVE_TTL_RX_SPECS[did]["ttl_arr"] - 1
         self.mount = PROFILES[did][-1]
-        self.preload = spec.rf_cfg_base + (22 if did == "v1midn" else 24)
+        self.preload = spec.rf_cfg_base + (22 if did.startswith("v1mid") else 24)
         self.frames, self.calls = [], []
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
         for addr, size in ((0x08000000, 0x100000), (RAM, 0x60000), (0x40000000, 0x200000), (0xE000E000, 0x2000)):

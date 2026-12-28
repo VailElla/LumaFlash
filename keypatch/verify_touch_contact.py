@@ -30,9 +30,11 @@ from unicorn.arm_const import UC_ARM_REG_SP as SP
 # Normal M entry, foreground duration calculation if the board precomputes it.
 HEAD = {
     "v480s": (0x08011AD4, 0),
+    "v1mids": (0x08011A64, 0),
     "v480c": (0x0801121C, 0x08008EBC),
     "v480n": (0x08010DA8, 0x08012C24),
     "v480f": (0x08011B48, 0),
+    "v1midf": (0x08011ACC, 0),
     "v480o": (0x08010EA0, 0),
     "v1midn": (0x08010D2C, 0x08012A40),
     "v100s": (0x08011E6C, 0),
