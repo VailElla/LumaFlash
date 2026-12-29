@@ -22,6 +22,8 @@ from . import (
 
 QUEUE, BINDING = 0x3C70, 0x3CD0
 NOW, QUEUED, MAGIC, ZERO, MASTER = (QUEUE + n for n in (70, 76, 83, 84, 85))
+RELAY_RX = MASTER + 1
+STANDARD = 0xA5  # Unused/erased EEPROM selects automatic reception.
 ENABLE = 64
 # Service BL/target, busy and contact lifetimes, A9 entry to selector.
 RX_ONLY = {
@@ -149,6 +151,15 @@ def _receive(a, ops, rom, spec):
     if addr in ops or any(w & 0xFE0F != 0x920F for w in struct.unpack("<HH", saved)):
         raise ValueError(f"{d}: unexpected A9 call frame")
     ops[addr] = v._avr_jmp(a.pc)
+    if spec.get("x1r_ext"):
+        a.emit(v._avr_cpi(22, 0xE5))
+        a.brne("classify")
+        a.emit(v._avr_cpi(24, 0x50))
+        a.breq("native")
+        a.emit(v._avr_lds(18, RELAY_RX) + v._avr_cpi(18, STANDARD))
+        a.brne("native")
+        a.emit(v._avr_ret())
+        a.label("classify")
     a.emit(v._avr_cpi(24, 0x50))
     a.brne("native")
     a.emit(v._avr_cpi(22, mode_link.FIRST))
@@ -159,6 +170,47 @@ def _receive(a, ops, rom, spec):
     a.rjmp("bound")
     a.label("native")
     a.emit(saved + v._avr_jmp(addr + 4))
+
+
+def _relay_keys(a, spec, rom, ops, secure):
+    """X1R B1 uses bit 1 for TEST, 2 for GR and 3 for CH."""
+    _, boot, combo = v.build_x1r_cave(spec, use_ar=secure)
+    reset = spec["orig_reset"]
+    if (rom[boot:boot+4] != v._avr_ldi(22, 6) + v._avr_ldi(24, 0)
+            or rom[reset:reset+4] != v._avr_ldi(20, 60) + v._avr_ldi(22, 0)
+            or rom[combo:combo+2] != v._avr_cpi(28, 12)):
+        raise ValueError("Unexpected X1R button or settings hook")
+
+    ops[boot] = v._avr_jmp(a.pc)
+    a.emit(v._avr_ldi(22, 7) + v._avr_ldi(24, 0) + v._avr_call(spec["eep_read_fn"]))
+    a.emit(v._avr_sts(RELAY_RX, 24) + rom[boot:boot+4] + v._avr_jmp(boot+4))
+
+    ops[reset] = v._avr_jmp(a.pc)
+    a.emit(v._avr_ldi(20, 0))
+    a.rcall("save_rx")
+    a.emit(rom[reset:reset+4] + v._avr_jmp(reset+4))
+
+    ops[combo] = v._avr_jmp(a.pc)
+    a.emit(v._avr_cpi(28, 12))
+    a.brne("test_gr")
+    a.emit(v._avr_jmp(combo+4))
+    a.label("test_gr")
+    a.emit(v._avr_cpi(28, 6))
+    a.brne("leave_keys")
+    a.emit(v._avr_lds(20, RELAY_RX) + v._avr_cpi(20, STANDARD))
+    a.emit(v._avr_ldi(20, 0))
+    a.breq("changed")
+    a.emit(v._avr_ldi(20, STANDARD))
+    a.label("changed")
+    a.rcall("save_rx")
+    a.emit(v._avr_lds(24, RELAY_RX) + v._avr_cpi(24, STANDARD))
+    a.brne("leave_keys")
+    a.emit(v._avr_call(spec["bl_on_fn"]) + v._avr_ldi(24, 1) + v._avr_sts(spec["bl_flag_addr"], 24))
+    a.label("leave_keys")
+    a.emit(v._avr_jmp(spec["btn_exit"]))
+    a.label("save_rx")
+    a.emit(v._avr_sts(RELAY_RX, 20) + v._avr_ldi(22, 7) + v._avr_ldi(24, 0))
+    a.emit(v._avr_jmp(spec["eep_write_fn"]))
 
 
 def _dual_wrap(a, ops, rom, e, last):
@@ -278,6 +330,8 @@ def attach(spec, rom, code, ops, key, *, secure, station=0, state=0, last=0):
     a.emit(v._avr_ret())
 
     _receive(a, ops, rom, spec)
+    if spec.get("x1r_ext"):
+        _relay_keys(a, spec, rom, ops, secure)
     if not rx:
         _local(a, ops, rom, spec, last, state)
     block = a.pc

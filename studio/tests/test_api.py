@@ -90,7 +90,7 @@ class ExportValidationTest(unittest.TestCase):
             apply=lambda raw, key, options=None: (raw, []),
             verify=lambda raw, key, options=None: [(True, "OK")],
         )
-        self.payload = {"key": "6B21", "devices": ["test"], "container": True,
+        self.payload = {"key": "D789", "devices": ["test"], "container": True,
                         "options": {"test": {"low": True}}, "ar_secret": "test passphrase"}
         rows = [{"id": "test", "firmware": {"matches": True}}]
         for name, result in [("_device_rows", rows), ("_load_device", self.mod)]:
@@ -114,7 +114,7 @@ class ExportValidationTest(unittest.TestCase):
         self.assertEqual([p.name for p in self.root.iterdir()], ["original.bin"])
         from sim.firmware_store import _call_apply_with_options
         with self.assertRaisesRegex(ValueError, "invalid combination"):
-            _call_apply_with_options(self.mod, b"test", 0x6B21, {"low": True})
+            _call_apply_with_options(self.mod, b"test", 0xD789, {"low": True})
         self.assertEqual(len(calls), 2)
 
     def test_manifest_tracks_loaded_engine_instead_of_installed_pointer(self):
@@ -141,7 +141,7 @@ class ExportValidationTest(unittest.TestCase):
             self.assertEqual(name.count("_8192"), 1)
             self.assertEqual(name.count("_s"), 1)
             with mock.patch.object(cli, "_load", return_value=self.mod):
-                cli._patch_one("test", "6B21", str(self.root), False, quiet=True,
+                cli._patch_one("test", "D789", str(self.root), False, quiet=True,
                                do_container=True, options={"low": True}, ar_secret=self.payload["ar_secret"])
             data = (self.root / manifest["id"] / name).read_bytes()
             self.assertEqual(studio_server.g3_container.verify(data)["name"], name)
@@ -181,10 +181,10 @@ class ExportValidationTest(unittest.TestCase):
                 self.assertEqual(entry["extra_files"], [])
                 self.assertTrue(entry["warnings"])
                 with mock.patch.object(cli, "_load", return_value=self.mod):
-                    _, dst = cli._patch_one("test", "6B21", str(self.root), True, quiet=True, do_container=True)
-                self.assertFalse((self.root / "Test_6B21_container.bin").exists())
+                    _, dst = cli._patch_one("test", "D789", str(self.root), True, quiet=True, do_container=True)
+                self.assertFalse((self.root / "Test_D789_container.bin").exists())
                 with mock.patch.object(mobile, "_load_device", return_value=self.mod):
-                    result = mobile.generate_firmware("test", stock, 0x6B21, make_container=True)
+                    result = mobile.generate_firmware("test", stock, 0xD789, make_container=True)
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["filename"], Path(dst).name)
                 self.assertEqual(result["bytes"], Path(dst).read_bytes())
@@ -204,12 +204,12 @@ class ExportValidationTest(unittest.TestCase):
             with self.assertRaisesRegex(studio_server.ApiError, "容器"):
                 studio_server.api_generate(self.payload, str(self.root))
             with self.assertRaisesRegex(studio_server.ApiError, "容器"):
-                studio_server._apply_patch(self.mod, stock, 0x6B21, {}, "")
+                studio_server._apply_patch(self.mod, stock, 0xD789, {}, "")
             with mock.patch.object(cli, "_load", return_value=self.mod):
                 with self.assertRaisesRegex(studio_server.common.PatchError, "容器"):
-                    cli._patch_one("test", "6B21", str(self.root), False, quiet=True)
+                    cli._patch_one("test", "D789", str(self.root), False, quiet=True)
             with mock.patch.object(mobile, "_load_device", return_value=self.mod):
-                result = mobile.generate_firmware("test", stock, 0x6B21)
+                result = mobile.generate_firmware("test", stock, 0xD789)
                 self.assertFalse(result["ok"])
                 self.assertNotIn("bytes", result)
             self.assertEqual([p.name for p in self.root.iterdir()], ["original.bin"])
@@ -226,26 +226,26 @@ class ExportValidationTest(unittest.TestCase):
                     mock.patch.object(selftest, "lead_cross_check", return_value=[]), \
                     mock.patch("sys.stdout", new_callable=io.StringIO) as log:
                 code = selftest.main(["--strict", "--test-options", "--device", "ad200",
-                                      "--key", "6B21", "--out", str(dst)])
+                                      "--key", "D789", "--out", str(dst)])
             self.assertEqual(code, 1, log.getvalue())
             self.assertIn("未返回验证结果", log.getvalue())
             self.assertEqual([p.name for p in dst.iterdir()],
-                             ["Test_6B21.bin" if empty_variant else "Test_6B21_8192.bin"])
+                             ["Test_D789.bin" if empty_variant else "Test_D789_8192.bin"])
 
     def test_failed_or_empty_verification_does_not_publish(self):
         import keypatch as cli
 
         self.payload.pop("ar_secret")
         self.payload.pop("options")
-        existing = self.root / "Test_6B21.bin"
+        existing = self.root / "Test_D789.bin"
         for checks in ([], [(False, "verification failed")]):
             existing.write_bytes(b"previous good build")
             self.mod.verify = mock.Mock(return_value=checks)
             with mock.patch.object(cli, "_load", return_value=self.mod):
                 with self.assertRaises(studio_server.common.PatchError):
-                    cli._patch_one("test", "6B21", str(self.root), True, quiet=True, do_container=True)
+                    cli._patch_one("test", "D789", str(self.root), True, quiet=True, do_container=True)
             self.assertEqual(existing.read_bytes(), b"previous good build")
-            self.assertFalse((self.root / "Test_6B21_container.bin").exists())
+            self.assertFalse((self.root / "Test_D789_container.bin").exists())
             with self.assertRaises(studio_server.ApiError):
                 studio_server.api_generate(self.payload, str(self.root))
             self.assertFalse(any(p.is_dir() for p in self.root.iterdir()))
@@ -350,7 +350,7 @@ class StudioApiTest(unittest.TestCase):
             "device": "x3pros", "current": current, "profile": {"led_prog": True, "mode": "id99"}})
         self.assertEqual(status, 200, draft)
         self.assertEqual(draft["saved"], dict(current, mode="id99"))
-        self.assertEqual(draft["states"]["tx_id"]["state"], "unavailable")
+        self.assertEqual(draft["states"]["tx_id"]["effective"], current["tx_id"])
         usage = draft["usage"]
         self.assertEqual(usage["toggle"], draft["capabilities"]["radio"]["entry"])
         self.assertIn("ID 99", usage["toggle"])
@@ -362,7 +362,7 @@ class StudioApiTest(unittest.TestCase):
         self.assertEqual(status, 200, opt_out)
         self.assertFalse(opt_out["capabilities"]["ttl_menu"]["tx"]["enabled"])
         self.assertFalse(opt_out["saved"]["id99_ttl"])
-        self.assertNotIn("抗重放", usage["toggle"])
+        self.assertIn("抗重放", usage["toggle"])
         self.assertEqual(usage["side_effect"], draft["capabilities"]["radio"]["impact"])
         for invalid in ({"device": "x3s", "profile": draft["profile"]},
                         {"device": "x3pros", "edits": {"tx_id": "99"}},
@@ -379,7 +379,7 @@ class StudioApiTest(unittest.TestCase):
         for device_id in ("ad200", "ad200a", "ad200proii_mask"):
             with self.subTest(device=device_id):
                 mod = studio_server._load_device(device_id)
-                checks = mod.verify(b"\x00" * 8, 0x6B21)
+                checks = mod.verify(b"\x00" * 8, 0xD789)
                 self.assertTrue(any(not ok for ok, _ in checks))
 
     def test_ad200proii_low_power_options_and_filename(self):
@@ -390,7 +390,7 @@ class StudioApiTest(unittest.TestCase):
         self.assertTrue(defaults["unlock_1024"])
         raw = {"unlock_8192": True, "unlock_1024": False}
         self.assertEqual(common.normalize_options(mod.DEVICE, raw), {**defaults, "unlock_8192": True})
-        name = common.format_out_name(mod.DEVICE["out_name"], 0x6B21, mod.DEVICE, raw)
+        name = common.format_out_name(mod.DEVICE["out_name"], 0xD789, mod.DEVICE, raw)
         self.assertTrue(name.endswith("_8192.bin"))
         self.assertNotIn("no1024", name)
         self.assertFalse(raw["unlock_1024"])
@@ -404,7 +404,7 @@ class StudioApiTest(unittest.TestCase):
         mod = studio_server._load_device("ad200proii_mask")
         for level in ("off", "1.1", "1.3"):
             opts = mod._norm_options({"unlock_8192": True, "overdrive_level": level})
-            patches, meta = mod._build_all_patches(0x6B21, opts)
+            patches, meta = mod._build_all_patches(0xD789, opts)
             image = {addr: data for addr, data, _ in patches}
             start = mod.STYLE_DUP_ADDR
             uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
@@ -426,11 +426,11 @@ class StudioApiTest(unittest.TestCase):
             self.skipTest("未放置 AD200 Pro II V1.05 原版固件")
         mod = studio_server._load_device("ad200proii_mask")
         original = studio_server.common.read_file(studio_server._resolve(mod.DEVICE["image"]))
-        key = 0x6B21
+        key = 0xD789
         opts = {"unlock_8192": True, "unlock_1024": False, "overdrive_level": "off",
                 "anti_replay": False, "ui_redesign": False, "led_flash_mode": False}
         status, resp, _, _ = jrequest(self.port, "/api/generate", "POST", {
-            "devices": ["ad200proii_mask"], "key": "6B21", "verify": True, "auto_fetch": False,
+            "devices": ["ad200proii_mask"], "key": "D789", "verify": True, "auto_fetch": False,
             "options": {"ad200proii_mask": opts},
         })
         self.assertEqual(status, 200, resp)
@@ -496,16 +496,16 @@ class StudioApiTest(unittest.TestCase):
                     original = f.read()
                 opts = dict(unlock_8192=True, overdrive_level="off", ui_redesign=False,
                             anti_replay=False)
-                patched, _ = mod.apply(original, 0x6B21, options=opts)
-                default_high, _ = mod.apply(original, 0x6B21, options={"unlock_8192": True})
+                patched, _ = mod.apply(original, 0xD789, options=opts)
+                default_high, _ = mod.apply(original, 0xD789, options={"unlock_8192": True})
                 self.assertNotEqual(patched, default_high)
                 for selected in (opts, None):
-                    checks = mod.verify(patched, 0x6B21, options=selected)
+                    checks = mod.verify(patched, 0xD789, options=selected)
                     self.assertTrue(checks)
                     self.assertEqual([msg for ok, msg in checks if not ok], [])
                 changed = patched[:4095] + bytes([patched[4095] ^ 1]) + patched[4096:]
-                for image, key in ((patched, 0xD798), (changed, 0x6B21),
-                                   (default_high, 0x6B21), (patched[:-1], 0x6B21)):
+                for image, key in ((patched, 0xA17C), (changed, 0xD789),
+                                   (default_high, 0xD789), (patched[:-1], 0xD789)):
                     checks = mod.verify(image, key, options=opts)
                     self.assertTrue(any(not ok for ok, _ in checks))
 
@@ -571,14 +571,12 @@ class StudioApiTest(unittest.TestCase):
                     ]
             return result
 
-        # Independent matrix from hardware/firmware replays. Relay addressing
-        # alone does not document a preference page on the bridge.
+        # All TTL receivers, including bridges, now have independent preferences.
         import csv
         with Path(REPO, "docs", "ttl-groups.csv").open(encoding="utf-8", newline="") as source:
             stock = [r for r in csv.DictReader(source) if r["component"] == "主机"]
         tx = {r["device"] for r in stock if r["tx_std"] != "—"}
-        rx = {r["device"] for r in stock if r["rx_ttl"] != "—"
-              and self.devices[r["device"]]["kind"] == "flash"}
+        rx = {r["device"] for r in stock if r["rx_ttl"] != "—"}
         self.assertTrue(tx.issubset(self.devices))
         for model, row in self.devices.items():
             with self.subTest(model=model):
@@ -735,9 +733,9 @@ class StudioApiTest(unittest.TestCase):
                 self.assertTrue(default)
             for enabled in (False, True):
                 tag = "" if enabled == default else "_" + ("" if enabled else "no") + suffix
-                end = f"D798{tag}.bin"
+                end = f"D789{tag}.bin"
                 opts = common.normalize_options(dev, {option: enabled})
-                filename = common.format_out_name(dev["out_name"], 0xD798, dev, opts)
+                filename = common.format_out_name(dev["out_name"], 0xD789, dev, opts)
                 self.assertTrue(filename.endswith(end), filename)
 
     def test_it30pros_gr_option(self):
@@ -897,7 +895,7 @@ class StudioApiTest(unittest.TestCase):
                 outputs = []
                 for opts in ({}, {name: False}, {name: True}):
                     status, parsed, _, _ = jrequest(self.port, "/api/generate", "POST",
-                                                    {"key": "D798", "devices": [model], "verify": True,
+                                                    {"key": "D789", "devices": [model], "verify": True,
                                                      "options": {model: opts}}, timeout=180)
                     self.assertEqual(status, 200, parsed)
                     entry, = parsed["build"]["files"]
@@ -931,7 +929,7 @@ class StudioApiTest(unittest.TestCase):
             module = load(model)
             with patch.object(v100s_gr, "patches", return_value=[]):
                 menu_only, _ = module.apply(Path(studio_server._resolve(module.DEVICE["image"])).read_bytes(),
-                                            0xD798, {"tx_gr_scroll": True})
+                                            0xD789, {"tx_gr_scroll": True})
             self.assertNotEqual(menu_only, base)
             expected = bytearray(menu_only)
             for address, old, new, _ in v100s_gr.patches(model):
@@ -972,7 +970,7 @@ class StudioApiTest(unittest.TestCase):
             original = Path(studio_server._resolve(module.DEVICE["image"])).read_bytes()[:688128]
             for scroll, image in ((False, base), (True, enabled)):
                 opts = common.normalize_options(module.DEVICE, {"tx_gr_scroll": scroll})
-                patches, labels = engine._plan_it(spec, 0xD798, original, opts)
+                patches, labels = engine._plan_it(spec, 0xD789, original, opts)
                 planned = bytearray(original[ttl:limit])
                 for address, _, patch_bytes, _ in patches:
                     if ttl <= address < limit:
@@ -1024,11 +1022,11 @@ class StudioApiTest(unittest.TestCase):
     # ------------------------------------------------------------------- key
     def test_key_validate_ok(self):
         status, parsed, _, _ = jrequest(self.port, "/api/key/validate",
-                                        "POST", {"text": "D798"})
+                                        "POST", {"text": "D789"})
         self.assertEqual(status, 200)
-        self.assertEqual(parsed["key"]["hex"], "0xD798")
+        self.assertEqual(parsed["key"]["hex"], "0xD789")
         self.assertEqual(parsed["key"]["sync1"], "0xD7")
-        self.assertEqual(parsed["key"]["sync0"], "0x98")
+        self.assertEqual(parsed["key"]["sync0"], "0x89")
 
     def test_key_validate_forbidden(self):
         status, parsed, _, _ = jrequest(self.port, "/api/key/validate",
@@ -1066,12 +1064,12 @@ class StudioApiTest(unittest.TestCase):
     def test_generate_all_no_verify(self):
         self._require_ready()
         status, parsed, _, _ = jrequest(self.port, "/api/generate", "POST",
-                                        {"key": "D798", "devices": self.ready_ids,
+                                        {"key": "D789", "devices": self.ready_ids,
                                          "verify": False, "container": False},
                                         timeout=120)
         self.assertEqual(status, 200, parsed)
         build = parsed["build"]
-        self.assertEqual(build["key"]["hex"], "0xD798")
+        self.assertEqual(build["key"]["hex"], "0xD789")
         self.assertEqual(len(build["files"]), len(self.ready_ids))
         by_dev = {f["device"]: f for f in build["files"]}
         for device_id in self.ready_ids:
@@ -1108,7 +1106,7 @@ class StudioApiTest(unittest.TestCase):
         """同一把密钥：studio 生成的固件必须与 keypatch.py 命令行逐字节一致。"""
         self._require_ready()
         status, parsed, _, _ = jrequest(self.port, "/api/generate", "POST",
-                                        {"key": "0x6B21", "devices": self.ready_ids,
+                                        {"key": "0xD789", "devices": self.ready_ids,
                                          "verify": False}, timeout=120)
         self.assertEqual(status, 200, parsed)
         api_files = {f["device"]: f for f in parsed["build"]["files"]}
@@ -1121,7 +1119,7 @@ class StudioApiTest(unittest.TestCase):
             env["PYTHONIOENCODING"] = "utf-8"
             proc = subprocess.run(
                 [sys.executable, os.path.join(KEYPATCH, "keypatch.py"),
-                 "patch-all", "--key", "0x6B21", "--out", tmp],
+                 "patch-all", "--key", "0xD789", "--out", tmp],
                 cwd=REPO, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", env=env, timeout=180)
             self.assertEqual(proc.returncode, 0, (proc.stdout or "") + (proc.stderr or ""))
@@ -1218,7 +1216,7 @@ class StudioApiTest(unittest.TestCase):
         ):
             with self.subTest(route=route, params=params):
                 status, parsed, _, _ = jrequest(self.port, route, "POST", {
-                    "key": "6B21", "auto_fetch": False, "dry_run": True, **params})
+                    "key": "D789", "auto_fetch": False, "dry_run": True, **params})
                 self.assertEqual(status, 400, parsed)
                 self.assertRegex(parsed["error"], "options|unified_config")
 
@@ -1228,10 +1226,10 @@ class StudioApiTest(unittest.TestCase):
                                         {"key": "FFFF", "devices": ["x3c"]})
         self.assertEqual(status, 400)
         status, parsed, _, _ = jrequest(self.port, "/api/generate", "POST",
-                                        {"key": "D798", "devices": []})
+                                        {"key": "D789", "devices": []})
         self.assertEqual(status, 400)
         status, parsed, _, _ = jrequest(self.port, "/api/generate", "POST",
-                                        {"key": "D798", "devices": ["no-such-device"]})
+                                        {"key": "D789", "devices": ["no-such-device"]})
         self.assertEqual(status, 400)
         self.assertIn("未知设备", parsed["error"])
 
@@ -1585,9 +1583,9 @@ class StudioApiTest(unittest.TestCase):
         # 保存我的主力（含 128-bit AR 独立密钥）与朋友预设（兼容 16-bit）
         ar_hex = "0123456789ABCDEF0123456789ABCDEF"
         status, r1, _, _ = jrequest(self.port, "/api/key/presets", "POST",
-                                    {"name": "我的主力", "key": "d798", "ar_secret": ar_hex})
+                                    {"name": "我的主力", "key": "d789", "ar_secret": ar_hex})
         self.assertEqual(status, 200, r1)
-        self.assertEqual(r1["preset"]["key"], "D798")
+        self.assertEqual(r1["preset"]["key"], "D789")
         self.assertEqual(r1["preset"]["ar_secret"], ar_hex)
         self.assertEqual(r1["preset"]["ar_security"]["level"], "hex128")
         pid1 = r1["preset"]["id"]
@@ -1644,7 +1642,7 @@ class StudioApiTest(unittest.TestCase):
                             "AD100ProII 应为扩容机型，用例前提不成立")
         status, parsed, _, _ = jrequest(
             self.port, "/api/flasher/direct-flash", "POST",
-            {"device_id": "ad100proii", "mode": "patch", "key": "0xD798",
+            {"device_id": "ad100proii", "mode": "patch", "key": "0xD789",
              "dry_run": True, "user_confirmed_model": True,
              "auto_fetch": False, "verify": False},
             timeout=240)
@@ -1655,7 +1653,7 @@ class StudioApiTest(unittest.TestCase):
         # 直刷与导出路径必须产出同一份固件（两条路径的断言口径也要一致）。
         status, exported, _, _ = jrequest(
             self.port, "/api/generate", "POST",
-            {"key": "0xD798", "devices": ["ad100proii"], "verify": False},
+            {"key": "0xD789", "devices": ["ad100proii"], "verify": False},
             timeout=240)
         self.assertEqual(status, 200, exported)
         images = exported["build"]["files"]
@@ -1669,7 +1667,7 @@ class StudioApiTest(unittest.TestCase):
             self.skipTest("X3-S 原版固件未就位")
         status, parsed, _, _ = jrequest(
             self.port, "/api/flasher/direct-flash", "POST",
-            {"device_id": "x3s", "mode": "patch", "key": "0xD798",
+            {"device_id": "x3s", "mode": "patch", "key": "0xD789",
              "dry_run": True, "user_confirmed_model": True,
              "auto_fetch": False, "verify": False,
              "options": {"preset": False}},

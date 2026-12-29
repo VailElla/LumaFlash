@@ -60,12 +60,12 @@ internal class FlashWorkspace(
     private val firmwarePage = context.column()
     private val practice = PracticePage(context)
     private val source = context.panel()
-    private val key = context.action("默认 KEY", StudioColors.soft, StudioColors.ink, events.chooseKey)
+    private val key = context.action("默认 KEY · ${Pairing.PUBLIC}", StudioColors.soft, StudioColors.ink, events.chooseKey)
     private val online = SourceItem(context, Mark.ONLINE, "选择设备", "正在读取固件清单…")
     private val local = SourceItem(context, Mark.FILE, "导入本机文件", "保留文件原有配置 · BIN、DFU、FRI 和 ZIP")
     private val reference = context.action("按已有固件文件查版本", StudioColors.soft, StudioColors.ink,
         events.lookupReference).apply { shown(false) }
-    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "沿用发布配对配置；选择机型后提供匹配的底包")
+    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "默认 KEY 为 ${Pairing.PUBLIC}，选择机型后提供匹配的底包")
     private val selected = context.panel()
     private val name = context.label("", 17, bold = true)
     private val fileDetails = context.label("", 13, StudioColors.muted)
@@ -337,7 +337,7 @@ internal class FlashWorkspace(
         selected.shown(valid && !guide.performing)
         source.shown(!activity && (!valid || expanded))
         chooseAgain.text = if (expanded) "收起来源" else "更换固件"
-        key.text = if (custom) "自定义 KEY" else "默认 KEY"
+        key.text = if (custom) "自定义 KEY" else "默认 KEY · ${Pairing.PUBLIC}"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
         reference.available(guide.allowSource)

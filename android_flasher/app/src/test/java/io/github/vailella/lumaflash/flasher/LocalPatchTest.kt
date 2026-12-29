@@ -201,6 +201,17 @@ class LocalPatchTest {
         }
     }
 
+    @Test fun mirrorCannotUseADifferentPairingForTheDefaultPatch() {
+        val cache = Files.createTempDirectory("patch-pairing").toFile()
+        try {
+            val raw = document(change()).put("pairing", "A17C").toString().toByteArray()
+            val client = OnlineFirmware(cache) { _, consume -> consume(raw.inputStream()) }
+            assertThrows(IllegalArgumentException::class.java) { client.catalog(source) }
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
     @Test fun cachedResultMustStillMatchTheSelectedPatchHeader() {
         val cache = Files.createTempDirectory("cached-patch").toFile()
         try {

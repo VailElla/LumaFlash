@@ -64,8 +64,8 @@ def _e2e_preset_off(did, m, spec):
         return None
     src = open(_os.path.join("devices", did, "firmware", _os.path.basename(have[0])), "rb").read()
     try:
-        out, _log = m.apply(src, 0xD798, options={"preset": False})
-        res = m.verify(out, 0xD798, options={"preset": False})
+        out, _log = m.apply(src, 0xD789, options={"preset": False})
+        res = m.verify(out, 0xD789, options={"preset": False})
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "reason": "%s: %s" % (type(exc).__name__, exc)}
     bad = [msg for ok, msg in res if not ok]
@@ -79,8 +79,8 @@ for did in X3_FAMILY:
     info = m.DEVICE
     pres = opt_of(info, "preset")
     mp = opt_of(info, "min_power")
-    on  = [(r[0], r[3]) for r in XF._patched_regions(spec, 0xD798, preset=True)]
-    off = [(r[0], r[3]) for r in XF._patched_regions(spec, 0xD798, preset=False)]
+    on  = [(r[0], r[3]) for r in XF._patched_regions(spec, 0xD789, preset=True)]
+    off = [(r[0], r[3]) for r in XF._patched_regions(spec, 0xD789, preset=False)]
     on_addrs, off_addrs = {a for a, _ in on}, {a for a, _ in off}
     out["family"][did] = {
         "engine": bool(x3_preset.has_preset(spec)),

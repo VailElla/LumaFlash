@@ -60,7 +60,7 @@ class ReleaseContractTest {
                 .put("filename", "fixture.bin").put("size", image.size).put("sha256", digest)
                 .put("path", member).put("url", "https://wrong.invalid/stale-fw-tag")
                 .put("pairing_plan", JSONObject().put("source", digest))
-            val full = JSONObject().put("schema", 1).put("count", 1).put("version", fw).put("pairing", "D798")
+            val full = JSONObject().put("schema", 1).put("count", 1).put("version", fw).put("pairing", "D789")
                 .put("profile", "author-default").put("commit", "e".repeat(40))
                 .put("targets", JSONArray(listOf(target)))
             val bytes = ByteArrayOutputStream()

@@ -571,7 +571,7 @@ class FirmwareStore:
         self,
         device_id: str,
         firmware_mode: str = "patched",
-        key: int = 0xD798,
+        key: int = 0xD789,
         options: dict | None = None,
     ) -> tuple[bytes | None, dict]:
         """返回 (image_bytes_or_None, meta_dict)。支持透传可选 options。"""
@@ -625,7 +625,7 @@ class FirmwareStore:
         self,
         device_id: str,
         firmware_mode: str = "patched",
-        key: int = 0xD798,
+        key: int = 0xD789,
         options: dict | None = None,
     ) -> tuple[bytes | None, dict]:
         """获取可直接映射进 Flash 的裸镜像（自动识别剥离 G3 V2.0 / DfuSe .dfu / FRI 容器）。"""

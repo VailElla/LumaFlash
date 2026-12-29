@@ -7,7 +7,10 @@ from zlib import crc32
 
 from .firmware_probe import inspect_firmware, pack_g3_v2_container
 
-PUBLIC = 0xD798
+PUBLIC = 0xD789
+DEFAULT = f"{PUBLIC:04X}"
+# Read-only source profile for already-published full libraries.
+PREVIOUS = "D798"
 PROBE = 0x2867
 # The panel checksum is computed before its own authenticated link profile is installed.
 PANEL_FIELDS = frozenset({"link", "avr_link"})
@@ -53,11 +56,11 @@ def fields(key):
     }
 
 
-def rewrite(fw, plan, key):
+def rewrite(fw, plan, key, *, source=PUBLIC):
     import dfuse
     import fri
 
-    before, after = fields(PUBLIC), fields(key)
+    before, after = fields(source), fields(key)
     body = bytearray(fw.payload)
     sites = plan["sites"]
     if not isinstance(sites, list) or not 1 <= len(sites) <= 32:
@@ -106,11 +109,12 @@ def rewrite(fw, plan, key):
     return result
 
 
-def personalize(fw, plan, text):
+def personalize(fw, plan, text, *, source=DEFAULT):
     key = parse(text)
-    if key == PUBLIC:
+    original = parse(source)
+    if key == original:
         return fw
     if (not isinstance(plan, dict) or plan.get("source") != fw.sha256
-            or rewrite(fw, plan, PROBE).sha256 != plan.get("test_sha256")):
+            or rewrite(fw, plan, PROBE, source=original).sha256 != plan.get("test_sha256")):
         raise ValueError("缺少匹配的配对记录，请重新获取固件。")
-    return rewrite(fw, plan, key)
+    return rewrite(fw, plan, key, source=original)

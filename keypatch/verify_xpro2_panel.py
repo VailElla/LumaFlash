@@ -320,6 +320,8 @@ class Controls(unittest.TestCase):
                 + (here / "../../shared/manual_power.h").read_bytes()
                 + (here / "../../shared/lamp_sequence.h").read_bytes()
                 + (here / "../../shared/button_lights.h").read_bytes()
+                + (here / "../../shared/button_continuous_state.h").read_bytes()
+                + (here / "../../shared/button_continuous.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
         )
@@ -383,14 +385,14 @@ class Controls(unittest.TestCase):
                         b.run(b.set)
                         self.assertEqual(b.get(b.cur - 1), 0)
                         self.assertNotEqual(b.draw(), before)
-                    for n in range(5):  # Four lamp controls, then mode link
+                    for n in range(14):  # Four lamp controls, nine LumaSync rows, mode link
                         b.run(b.cw)
                         self.assertEqual(b.get(b.cur), b.key + len(items) + 1 + n)
                         self.assertTrue(any(b.draw()))
                     b.run(b.cw)
                     self.assertEqual(b.get(b.cur), 0)
                     b.run(b.ccw)
-                    self.assertEqual(b.get(b.cur), b.key + len(items) + 5)
+                    self.assertEqual(b.get(b.cur), b.key + len(items) + 14)
                     self.assertEqual(b.data(b.cfg, 32), settings)
                     self.assertFalse(b.radio)
 

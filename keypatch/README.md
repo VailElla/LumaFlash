@@ -42,34 +42,34 @@ python keypatch/keypatch.py keygen
 python keypatch/keypatch.py keygen --passphrase "你的专属口令"
 
 # 4. 单台打补丁并执行离线验证（默认输出到 keypatch/out/）
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --verify
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --verify
 
 # 5. 开启可选高级参数示例
 #    - 三个系列的单组操作均默认关闭。将 --device 换成对应卡口的设备 ID。
 #    - X3 Pro 单组同屏调节（x3pros / x3pro / x3pron / x3prof / x3proo，C 版为 x3pro）
-python keypatch/keypatch.py patch --device x3pro --key 0xD798 --opt group_controls=true --verify
+python keypatch/keypatch.py patch --device x3pro --key 0xD789 --opt group_controls=true --verify
 #    - V100 主控 Gr 选组与单组调节（v100s / v100c / v100n / v100f / v100o）
-python keypatch/keypatch.py patch --device v100n --key 0xD798 --opt tx_gr_scroll=true --verify
+python keypatch/keypatch.py patch --device v100n --key 0xD789 --opt tx_gr_scroll=true --verify
 #    - iT30Pro 主控 Gr 九宫格、四槽预设和单组遥控（it30pros / it30proc / it30pron / it30prof / it30proo / it30prol）
-python keypatch/keypatch.py patch --device it30prol --key 0xD798 --opt tx_gr_scroll=true --verify
+python keypatch/keypatch.py patch --device it30prol --key 0xD789 --opt tx_gr_scroll=true --verify
 #    - 独立 128-bit AR 安全密钥（推荐开启抗重放时全套设备共用，彻底杜绝 16-bit 密钥离线穷举）
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --ar-secret "你的独立口令或32位HEX" --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --ar-secret "你的独立口令或32位HEX" --verify
 #    - X3 / X3 Pro 原版最低 1/512 对应 stock。X2T / XPro II 的 1/512 对应 512。
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --opt min_power=stock --opt overdrive_level=off --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --opt min_power=stock --opt overdrive_level=off --verify
 #    - 实验性 1/8192 超低功率（高风险：支持 X3×6 / AD100Pro / AD200Pro / AD200A / AD200ProII 普通 M / AD200 v1；遇黑屏发热立即拔电池断电）
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt unlock_8192=true --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt unlock_8192=true --verify
 #    - 娱乐超频 1.3/1（高风险：仅作娱乐测试，严禁高频连闪，可能损坏设备；支持上述机型）
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt overdrive_level=1.3 --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt overdrive_level=1.3 --verify
 #    - 多机位开启 AR 抗重放时，为副引闪器分配独立 TX_ID (1..3)
-python keypatch/keypatch.py patch --device x3s --key 0xD798 --opt tx_id=1 --verify
+python keypatch/keypatch.py patch --device x3s --key 0xD789 --opt tx_id=1 --verify
 
 # 6. 为同一把密钥批量生成全部已就绪设备的固件
-python keypatch/keypatch.py patch-all --key 0xD798 --verify
+python keypatch/keypatch.py patch-all --key 0xD789 --verify
 
 # 7. 运行内核与全系回归自检
 python keypatch/antireplay.py
-python keypatch/selftest.py --key 0xD798 --test-options --strict
+python keypatch/selftest.py --key 0xD789 --test-options --strict
 
 # 8. 只对指定硬件版本执行严格自检，可重复传入 --device
 python keypatch/selftest.py --strict --test-options --device ad200 --device ad200a --device ad200proii_mask --device v100s --device v860iiis --device it30pros --device x3pros --device x2ts --device x2ts_v1

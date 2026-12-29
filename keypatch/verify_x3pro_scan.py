@@ -132,7 +132,7 @@ class ScanTest(unittest.TestCase):
         for device in SCANS:
             with self.subTest(model=device.SPEC.model):
                 stock = original(device)
-                patched, _ = device.apply(stock, 0xD798)
+                patched, _ = device.apply(stock, 0xD789)
                 self.assertEqual(run_scan(device, stock, normal), expected)
                 wrong_channels, wrong_scores = run_scan(device, stock, reverse)
                 self.assertEqual(wrong_channels[:3], (4, 1, 2))
@@ -140,7 +140,7 @@ class ScanTest(unittest.TestCase):
                 for raw in (normal, reverse):
                     self.assertEqual(run_scan(device, patched, raw), expected)
                 if device is x3pros:
-                    legacy, _ = device.apply(stock, 0xD798, options={"mode": "id99"})
+                    legacy, _ = device.apply(stock, 0xD789, options={"mode": "id99"})
                     self.assertEqual(run_scan(device, legacy, reverse), expected)
 
     def test_silent_and_trim_boundaries(self):
@@ -151,7 +151,7 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(expected, ((32, 31, 30, 29, 28, 16, 15, 14), (75,) * 32))
         for device in SCANS:
             with self.subTest(model=device.SPEC.model):
-                patched, _ = device.apply(original(device), 0xD798)
+                patched, _ = device.apply(original(device), 0xD789)
                 self.assertEqual(run_scan(device, patched, raw), expected)
                 self.assertEqual(run_scan(device, patched, one_tail), expected)
 
@@ -162,7 +162,7 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(expected.scores, (73,) * 16 + (76,) * 16)
         for device in SCANS:
             with self.subTest(model=device.SPEC.model):
-                patched, _ = device.apply(original(device), 0xD798)
+                patched, _ = device.apply(original(device), 0xD789)
                 self.assertEqual(
                     run_scan(device, patched, raw, cancellations=(0, 1, 101, 3199)),
                     expected,

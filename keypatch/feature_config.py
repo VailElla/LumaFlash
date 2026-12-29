@@ -160,15 +160,13 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             via = [o["id"] for o in info["options"] if key in o.get("implies", ())
                    and common._is_option_active(o, normalized[o["id"]])]
             reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
-        elif catalog.id_switch(did, normalized) and key in catalog.MODE_DEPENDENT:
-            state, effective, reason, via = "unavailable", None, "ID=99 兼容模式不使用此项", ["mode"]
         elif key == "id99_ttl" and not catalog.id_switch(did, normalized):
             state, effective, reason, via = "unavailable", None, "选用 ID=99 兼容构建后生效", ["mode"]
         elif catalog.id_switch(did, normalized) and key in catalog.ID99_TTL:
             missing = [k for k in catalog.ID99_TTL if k != key and not normalized.get(k)]
             if missing:
                 state, effective, reason, via = (
-                    "unavailable", None, "STEP 的 TTL 入口需同时开启 ID=99 线性 TTL 和 TTL 发射", missing
+                    "unavailable", None, "此兼容配置需同时开启 ID=99 线性 TTL 和 TTL 发射", missing
                 )
         elif key == "ui_redesign":
             via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
@@ -411,15 +409,10 @@ def project(info: dict, current: dict | None = None) -> dict:
     row["capabilities"]["radio"] = catalog.radio_profile(row, row["capabilities"], options)
     radio = row["capabilities"]["radio"]
     if radio.get("pairing") == "id99":
-        # The model declaration describes the default, independent KEY build.
-        # Do not advertise its controls for the separately built legacy variant.
-        row["usage"] = {
-            "toggle": radio["entry"], "persistence": radio["persistence"],
-            "side_effect": radio["impact"],
-            "tip": ("默认使用原版 TTL 发射。在 STEP 页点按 TTL，可切换到线性发射。"
-                    if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
-                    else "此构建保留原版 TTL 发射。可启用「ID=99 线性 TTL」，与「TTL 发射」配合。"),
-        }
+        row["usage"] = {**row["usage"], "toggle": radio["entry"], "side_effect": radio["impact"],
+                        "tip": ("默认使用原版 TTL 发射。触摸界面从设置切换，简洁界面在 STEP 页点按 TTL。"
+                                if row["capabilities"]["ttl_menu"]["tx"]["enabled"]
+                                else "此构建保留原版 TTL 发射。")}
     row["capabilities"]["assessments"] = feature_evidence.assessments(did)
     if did in catalog.TX:
         row["capabilities"]["ttl_profiles"] = {

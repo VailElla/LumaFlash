@@ -78,7 +78,7 @@ if (changePack.isFile) {
             check(changePack.length() in 1..(32 * 1024 * 1024L))
             val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
                 .joinToString("") { "%02x".format(it) }
-            check(digest == "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4") {
+            check(digest == "52e87ecf0a04f743825e69466d1e7892292905b5a3fb4df65b15e5dbcd3d7ed7") {
                 "Unrecognized change package"
             }
         }

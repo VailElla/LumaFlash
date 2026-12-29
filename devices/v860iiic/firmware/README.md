@@ -49,7 +49,7 @@
 3. 生成补丁前先跑一次模块自检（输出到 `%TEMP%`，不要覆盖正式成品）：
 
    ```powershell
-   tools\python\python.exe keypatch\keypatch.py patch --device v860iiic --key 0x6B21 --verify --out %TEMP%\kp_v860iiic
+   tools\python\python.exe keypatch\keypatch.py patch --device v860iiic --key 0xD789 --verify --out %TEMP%\kp_v860iiic
    ```
 
 ## 注意

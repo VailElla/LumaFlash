@@ -10,7 +10,7 @@ import subprocess
 
 from firmware import archive
 from firmware.versions import bump, source_day
-from publish_firmware import REPO, affected, record, validate_increment, verify
+from publish_firmware import REPO, affected, record, validate_increment, validate_pairing, verify
 
 RECORD = Path("scripts/firmware/release.json")
 FIX = "python scripts/firmware_ci.py .artifacts/snapshot/full --record"
@@ -38,8 +38,7 @@ def proposal(previous, current, commit, directory, day):
 
 
 def decide(previous, current, *, source_date=None):
-    if previous["pairing"] != current["pairing"]:
-        raise ValueError("Published pairing profile differs")
+    validate_pairing(previous, current)
     changes = affected(previous, current)
     if current["version"] == previous["version"]:
         return "propose" if changes else "unchanged"

@@ -60,7 +60,7 @@ def menu_paths(models):
 def readme(doc):
     lines = [
         "# LumaFlash 完整增强固件", "",
-        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D798", "",
+        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D789", "",
         f"[整包与分类下载](https://github.com/{REPO}/releases/tag/fw-{doc['version']}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
@@ -115,14 +115,14 @@ def generate(local, inputs, terms):
     devices, models = build.registry(), guide.models()
     paths = menu_paths(models)
     original = archive.verify(local, local.name, devices)
-    if (original["profile"] != "shared-default" or original["pairing"] != "6B21"
+    if (original["profile"] != "shared-default" or original["pairing"] != "D789"
             or original["inputs"] != build.expected() or models.keys() != devices.keys()
             or not re.fullmatch("[a-f0-9]{40}", original["commit"])):
         raise ValueError("Wrong profile, input registry, menu or source revision")
     build.check_inputs(inputs, original["inputs"])
     forbidden = set(original["inputs"].values())
     doc = {k: original[k] for k in compat.PUBLIC_FIELDS}
-    doc.update(targets=[], pairing="D798", profile="author-default")
+    doc.update(targets=[], pairing="D789", profile="author-default")
     files = {}
     replay = TestCatalogFlash()
     for index, item in enumerate(original["targets"]):
@@ -154,8 +154,8 @@ def generate(local, inputs, terms):
             reference = compat.inspect_firmware(data, filename=name)
             fw, plan = build_image(reference, key, inputs, linked)
             data, digest = fw.raw_bytes, fw.sha256
-            if digest in forbidden or digest == reference.sha256:
-                raise ValueError(f"Unmodified input or legacy profile for {key}")
+            if digest in forbidden or digest != reference.sha256:
+                raise ValueError(f"Unmodified input or inconsistent pairing for {key}")
             if (not fw.valid or fw.from_zip or fw.sha256 != digest or fw.g3_is_v2_container != menu["container"]
                     or (fw.protocol == "G3" and not fw.arm_vector_ok) or not fw.flash_segments(row["generation"])):
                 raise ValueError(f"Invalid flash image for {key}")

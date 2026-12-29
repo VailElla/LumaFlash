@@ -24,5 +24,5 @@
 
 ```powershell
 tools\python\python.exe keypatch\dev\ad300\audit_cfn.py
-tools\python\python.exe keypatch\keypatch.py patch --device ad300 --key 0xD798 --verify
+tools\python\python.exe keypatch\keypatch.py patch --device ad300 --key 0xD789 --verify
 ```

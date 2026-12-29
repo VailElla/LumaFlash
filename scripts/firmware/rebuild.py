@@ -27,7 +27,7 @@ ARM = {
     "shared/mode_link": (
         "ad100ii_radio mode_sender mode_radio mode_receiver mode_bitmap mode_compact "
         "mode_button mode_pro mode_pro_page mode_rotary mode_strobe mode_snapshot mode_eeprom "
-        "mode_relay mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
+        "mode_relay relay_ttl mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
         "mode_segment_p mode_segment_menu mode_segment_menu_p mode_segment_receive"
     ),
     "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
@@ -39,6 +39,7 @@ ARM = {
     "v860iin_g3/controls": "g3_panel",
     "x1tf/controls": "x1t_panel",
     "x2tc/controls": "x2t_panel",
+    "x3pros/continuous": "x3pro_continuous",
     "x3pros/battery": "x3pro_battery",
     "x3pros/controls": "x3pro_panel x3pros_legacy_ttl_panel x3pro_step_ttl_panel",
     "x3pros/group_controls": "x3pros_group x3pros_plain",
@@ -57,6 +58,7 @@ AVR = {
 }
 MODULES = ARM | AVR
 SHARED_HEADERS = {
+    "x3pros/scenes/screen.h": ("x3pros/continuous",),
     "shared/mode_link/codec.h": ("shared/m0_dial", "shared/avr_mode"),
     "shared/mode_link/dot.h": ("shared/m0_dial",),
     "shared/manual_power.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls",
@@ -80,6 +82,8 @@ SHARED_HEADERS = {
     "it32/lighting/lights.h": ("it32/lighting", "it32_wz/controls"),
     "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
+    "shared/button_continuous_state.h": ("x2tc/controls", "xpro2c/controls"),
+    "shared/button_continuous.h": ("x2tc/controls", "xpro2c/controls"),
 }
 FONTS = {
     "shared/rebuild_display_fonts.py": "touch_glyphs.py",

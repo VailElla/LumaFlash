@@ -9,7 +9,8 @@ import org.json.JSONObject
 
 /** Keep the verified public download immutable. Only typed, prechecked fields can be rewritten. */
 internal object Pairing {
-    const val PUBLIC = "D798"
+    const val PUBLIC = "D789"
+    const val PREVIOUS = "D798" // Source of the pinned historical library only.
     private const val PROBE = "2867"
     private val reserved = (0..99).map { 50024 / (it + 1) }.toSet() + setOf(0, 65535, 0xaaaa, 0x5555, 0x8000)
 
@@ -85,8 +86,8 @@ internal object Pairing {
         return FirmwareProbe.encodeFriBytes(plain)
     }
 
-    private fun rewrite(fw: FirmwareProbe.FirmwareInfo, plan: JSONObject, key: String): FirmwareProbe.FirmwareInfo {
-        val before = fields(PUBLIC)
+    private fun rewrite(fw: FirmwareProbe.FirmwareInfo, plan: JSONObject, key: String, source: String): FirmwareProbe.FirmwareInfo {
+        val before = fields(source)
         val after = fields(key)
         val body = fw.payload.copyOf()
         val sites = plan.getJSONArray("sites")
@@ -140,11 +141,11 @@ internal object Pairing {
         return result.copy(target = fw.target, checksumVerified = fw.checksumVerified)
     }
 
-    fun apply(fw: FirmwareProbe.FirmwareInfo, plan: JSONObject?, text: String): FirmwareProbe.FirmwareInfo {
+    fun apply(fw: FirmwareProbe.FirmwareInfo, plan: JSONObject?, text: String, source: String = PUBLIC): FirmwareProbe.FirmwareInfo {
         val key = validate(text)
-        if (key == PUBLIC) return fw
+        if (key == validate(source)) return fw
         require(plan != null && plan.getString("source") == fw.sha256 &&
-            rewrite(fw, plan, PROBE).sha256 == plan.getString("test_sha256")) { "配对记录与固件不符。" }
-        return rewrite(fw, plan, key)
+            rewrite(fw, plan, PROBE, source).sha256 == plan.getString("test_sha256")) { "配对记录与固件不符。" }
+        return rewrite(fw, plan, key, source)
     }
 }

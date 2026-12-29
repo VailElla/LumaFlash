@@ -112,7 +112,7 @@ class RadioCases(TestCase):
     def test_defer_replace_and_rollback(self):
         for radio in (0, 1):
             b = Radio()
-            for args in ({"channel": 25}, {"ident": 0}, {"key": 0x6B21}):
+            for args in ({"channel": 25}, {"ident": 0}, {"key": 0xD789}):
                 b.request(radio, 2, 1, **args)
                 b.poll()
             self.assertEqual(b.writes, 0)

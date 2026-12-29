@@ -15,6 +15,7 @@ import feature_catalog as catalog
 import mode_link
 from families import mode_x3, x3_family as x, x3pro_family as p
 from families.shoot_x3 import _clock
+from families import x3pro_panel, x3pro_step_ttl_panel_code
 from verify_hss import _Transmitter
 from verify_it32_panel import get, put
 from verify_panel_ui import _image
@@ -87,6 +88,7 @@ class Pro:
     def __init__(self, d, image, channel=18, ident=5):
         tx = self.tx = _Transmitter(d, image, ident=ident, ch=channel-1)
         self.d, self.s, self.u = d, tx.s, tx.u
+        self.entries = x3pro_step_ttl_panel_code.ENTRIES if x3pro_panel.has_step_ttl(tx.s, image) else ENTRIES
         self.q, self.base = mode_x3.PRO_STATE, mode_x3.PRO
         self.flag, self.pref, self.fifo = p.DEDICATED_KEY_ON_RAM, p.AR_ON_FLAG_RAM, self.s.tx_buf
         put(self.u, p.KEY_PAGE_FLAG_RAM, 1)
@@ -96,7 +98,7 @@ class Pro:
         self.tx.call(entry)
 
     def enable(self):
-        call(self.tx, ENTRIES["panel_toggle"], 3)
+        call(self.tx, self.entries["panel_toggle"], 3)
 
     def select(self, mode):
         view, presenter, event = 0x20020000, 0x20010000, 0x20010400
@@ -148,7 +150,8 @@ class Controllers(unittest.TestCase):
         # Do not substitute a touchscreen callback for the PA6 power button.
         for d in sorted(catalog.X3 | catalog.X3_PRO):
             for opts in ({}, {"touch_ui": False}, {"led_mgr": True}, {"anti_replay": False},
-                         {"touch_ui": False, "anti_replay": False}):
+                         {"touch_ui": False, "anti_replay": False},
+                         *([{"mode": "id99", "touch_ui": False}] if d == "x3pros" else [])):
                 with self.subTest(device=d, build=opts):
                     image = _image(d, **opts)
                     pro = d in catalog.X3_PRO

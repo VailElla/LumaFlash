@@ -243,17 +243,17 @@ LVGL `lv_draw_letter` 直接不绘制 —— 比豆腐块更隐蔽，改文案�
 
 ```powershell
 # 在仓库根目录执行；密钥必须与灯（AD100 / AD200 / V1C / V860III 等）一致
-tools\python\python.exe keypatch\keypatch.py patch --device x3s --key 0xD798 --verify --container
+tools\python\python.exe keypatch\keypatch.py patch --device x3s --key 0xD789 --verify --container
 
 # 或者用设备自己的构建脚本（同时产出 keybtn 默认版 + v1 fixed 历史版 + 容器备用件）
 tools\python\python.exe keypatch\dev\x3s\keybtn_build.py
 ```
 
-产物：
+早期构建产物（仅作历史对照）。当前命令默认使用 `D789`，独立 KEY 开启时仅发送配对帧。
 
 | 文件 | 内容 |
 |---|---|
-| `keypatch/out/X3_S_v1.25_app_keyD798.bin` | **默认成品**：触屏 `KEY模式` 开关（掉电记忆 + PA 满功率）+ 长按同步 + 双发 + 设备信息页电量行 |
+| `keypatch/out/X3_S_v1.25_app_keyD798.bin` | **早期版本**：触屏 `KEY模式` 开关（掉电记忆 + PA 满功率）+ 长按同步 + 双发 + 设备信息页电量行 |
 | `keypatch/out/X3_S_v1.25_app_keyD798_nobatt.bin` | 同上但**关闭设备信息页电量行**（`--opt devinfo_batt=false`，与该功能从未存在时逐字节一致） |
 | `keypatch/out/X3S_v1.25_app_keyD798_container.bin` | G3 容器备用件（内嵌文件名含 `X3S`） |
 | `keypatch/out/X3_S_v1.25_app_keyD798_fixed.bin` | v1 固定 KEY（历史/保守方案，无开关） |
@@ -264,7 +264,7 @@ tools\python\python.exe keypatch\dev\x3s\keybtn_build.py
 |---|---|
 | 开密钥（触屏/长按） | **设置 → `KEY模式 (KEY Mode)` → 点击 `KEY ON`**，或 **长按拨轮/M/C ≈1.5s** → 嘀响 `[D5 00]` 进入密钥模式 |
 | 关密钥（触屏/长按） | **点击 `KEY OFF`** 或 **再长按 ≈1.5s** → 静默恢复原版单发模式 |
-| 验证是否开启 | 界面勾选状态实时同步；密钥灯嘀响且双发闪，开启仍保持 CC2500 PA `0xFF` 1-100m 满功率 |
+| 验证是否开启 | 核对界面勾选状态。独立 KEY 开启后，配对灯响应，未开 KEY 的原版灯不应被引闪 |
 | 重启后 | **掉电永久记忆**（写入 Flash `0x080F7800`；若 `--opt touch_ui=false` 则为 RAM 版重启恢复关闭） |
 
 **前提**：灯端也要刷同一把 KEY 的补丁并打开密钥开关（AD100「KEY」/ AD200「F8」/
@@ -273,7 +273,7 @@ V1C、V860III「LIGHT=ON」）。
 ## 验证（可复现，全部 PASS）
 
 ```powershell
-tools\python\python.exe keypatch\selftest.py --key 0xD798 --test-options --strict
+tools\python\python.exe keypatch\selftest.py --key 0xD789 --test-options --strict
 tools\python\python.exe keypatch\dev\x3s\keybtn_build.py      # 构建 + 模块 verify
 tools\python\python.exe keypatch\dev\x3s\keybtn_runtime.py    # 整机模拟器端到端（BSS/按键/双发）
 tools\python\python.exe keypatch\dev\x3s\boot_regression.py   # 原版 vs 补丁启动回归（120 万条指令一致）

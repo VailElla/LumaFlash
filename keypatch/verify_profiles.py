@@ -97,13 +97,12 @@ class Profiles(unittest.TestCase):
         legacy = config.preview_profile(dev, saved, edits={"mode": "id99"})
         self.assertEqual(legacy["saved"], dict(saved, mode="id99"))
         for k in ("tx_id", "anti_replay", "touch_ui"):
-            self.assertEqual(legacy["states"][k]["state"], "unavailable")
-            self.assertIsNone(legacy["states"][k]["effective"])
+            self.assertEqual(legacy["states"][k]["effective"], saved[k])
         self.assertEqual(legacy["states"]["native_ttl"]["state"], "selected")
         self.assertIs(legacy["states"]["native_ttl"]["effective"], True)
         compact = config.preview_profile(dev, legacy["saved"], edits={"touch_ui": False})
         self.assertEqual(compact["states"]["native_ttl"], legacy["states"]["native_ttl"])
-        self.assertIsNone(compact["states"]["touch_ui"]["effective"])
+        self.assertIs(compact["states"]["touch_ui"]["effective"], False)
         bare = config.preview_profile(dev, legacy["saved"], edits={"id99_ttl": False})
         self.assertTrue(bare["saved"]["native_ttl"])
         self.assertIsNone(bare["states"]["native_ttl"]["effective"])
@@ -236,7 +235,7 @@ class Profiles(unittest.TestCase):
                     base = dict(zip(axes, values))
                     pair = ("0", "2") if key == "tx_id" else (False, True)
                     results = [config.edit_options(mod.DEVICE, base, {key: value}) for value in pair]
-                    images = [mod.apply(raw, 0x6B21, options=item["after"])[0] for item in results]
+                    images = [mod.apply(raw, 0xD789, options=item["after"])[0] for item in results]
                     changes = results[0]["states"][key]["effective"] != results[1]["states"][key]["effective"]
                     self.assertEqual(images[0] != images[1], changes, (did, base, key))
 

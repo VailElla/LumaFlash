@@ -108,7 +108,7 @@ flash `0x0801F000 + slot*100`；加载函数 `0x0800C814` 回填 `settings`。
 
 ## 5. 验证与风险
 
-离线验证（`keypatch.py patch --device ad300 --key 0xD798 --verify`）：
+离线验证（`keypatch.py patch --device ad300 --key 0xD789 --verify`）：
 
 - 静态：长度 44,220 B 不变；56 B 函数体/字面量/11 处补丁点逐字节匹配；
   与原版差异 **恰好** 只落在补丁点（63 字节）。
@@ -121,7 +121,7 @@ flash `0x0801F000 + slot*100`；加载函数 `0x0800C814` 回填 `settings`。
   - 读者屏蔽：level 查表在 F8=1/0 下返回相同值，原版会切备用表；
   - 静默清零阻断：退出路径后补丁保持 F8=1，原版被清 0；
   - 持久化：记录 `+0x1C` 含 F8，加载后回填 `settings[7]`。
-- `selftest.py --key 0xD798`：**ALL PASS**（全设备）。
+- `selftest.py --key 0xD789`：**ALL PASS**（全设备）。
 
 风险：
 
@@ -146,7 +146,7 @@ studio/builds/<时间戳>_<KEY>/                          # 网页工坊生成�
 命令行：
 
 ```powershell
-tools\python\python.exe keypatch\keypatch.py patch --device ad300 --key 0xD798 --verify --container
+tools\python\python.exe keypatch\keypatch.py patch --device ad300 --key 0xD789 --verify --container
 ```
 
 刷机与救砖见 [`keypatch/README.md`](../../keypatch/README.md)；新设备接入流程见

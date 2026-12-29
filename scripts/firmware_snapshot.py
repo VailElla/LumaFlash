@@ -22,7 +22,7 @@ def compile_images(version, inputs, output, jobs):
         regression.counts(log, suite)
         rows = build.build(root, local / "firmware", version, jobs, None)
         archive.package(local, dict(schema=archive.SCHEMA, version=version, commit=commit, source_date=date,
-                                    profile="shared-default", pairing="6B21", count=len(rows), targets=rows,
+                                    profile="shared-default", pairing="D789", count=len(rows), targets=rows,
                                     inputs=required, build_mode="committed-modules"))
     return local
 

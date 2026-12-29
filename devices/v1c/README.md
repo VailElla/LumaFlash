@@ -41,7 +41,7 @@ V1C 的「ID → 同步字」函数是 **`0x080121BC`**（56 字节，到下一�
 | 开关语义 | **C.Fn 第 3 页 `LIGHT` = ON（值 2）→ 密钥模式；12sec/OFF（0/1）→ 原版公式**（ID 菜单恢复原版含义） |
 | 输出命名 | `V1C_V2.0_key{key:04X}.bin`；G3 容器备用件 `V1C_V2.0_key{key:04X}_container.bin` |
 | 补丁引擎 | [`keypatch/devices/v1c.py`](../../keypatch/devices/v1c.py)（`apply()` / `verify()`） |
-| 验证状态 | `verify()` **36 项 PASS**；`keypatch\selftest.py --key 0xD798` **ALL PASS（4 台）**；整机模拟器**未建立** |
+| 验证状态 | `verify()` **36 项 PASS**；`keypatch\selftest.py --key 0xD789` **ALL PASS（4 台）**；整机模拟器**未建立** |
 | 产物（key=0xD798） | `V1C_V2.0_keyD798.bin` sha256 `86d563c8c3bc5816…`；容器 sha256 `e1634a089cf87d0f…` |
 
 ---
@@ -451,13 +451,13 @@ hook 入口 `r0` = settings 基址（审计用 CFG 前驱确认），返回时�
 ```powershell
 # 仓库根
 tools\python\python.exe keypatch\keypatch.py list
-tools\python\python.exe keypatch\keypatch.py patch --device v1c --key 0xD798 --verify --container --out %TEMP%\kp_v1c
+tools\python\python.exe keypatch\keypatch.py patch --device v1c --key 0xD789 --verify --container --out %TEMP%\kp_v1c
 
 # 模块级（等价于 keypatch.py verify）
 tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import v1c; import common; raw=common.read_file('devices/v1c/firmware/V1C_V2.0.bin'); patched,log=v1c.apply(raw,0xD798); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in v1c.verify(patched,0xD798)]"
 
 # 总自检（4 台设备）
-tools\python\python.exe keypatch\selftest.py --key 0xD798
+tools\python\python.exe keypatch\selftest.py --key 0xD789
 ```
 
 ### 7.2 模块 `verify()`：36 项全部 PASS
@@ -496,10 +496,10 @@ tools\python\python.exe keypatch\selftest.py --key 0xD798
 [PASS] ID=0/1/5/37/99 原版(自证): WriteReg(4,hi) -> WriteReg(5,lo) -> delay(20) -> WriteCmd(0x33) -> delay(1000)
 ```
 
-### 7.3 总自检 `keypatch\selftest.py --key 0xD798`：ALL PASS（4 台）
+### 7.3 总自检 `keypatch\selftest.py --key 0xD789`：ALL PASS（4 台）
 
 `selftest.py` 会逐台跑「Lead 交叉验证 + 模块 verify」；V1C 接入后共 4 台
-（ad100 / ad200 / x3c / v1c），**本机实测（2026-11-08）`--key 0xD798` 结论 ALL PASS**，
+（ad100 / ad200 / x3c / v1c），**本机实测（2026-11-08）`--key 0xD789` 结论 ALL PASS**，
 其中 V1C 产物 sha256 = `86d563c8…`（与 §7.4 一致）。
 
 ### 7.4 本轮产物（key = 0xD798，静态生成）

@@ -167,7 +167,7 @@ X2T-S 是Godox 2.4 GHz 引闪器：固件把**引闪 ID** 换算成 **CC2500 16 
 ```powershell
 # 仓库根
 tools\python\python.exe keypatch\keypatch.py list
-tools\python\python.exe keypatch\keypatch.py patch --device x2ts --key 0xD798 --verify --container --out %TEMP%\kp_x2ts
+tools\python\python.exe keypatch\keypatch.py patch --device x2ts --key 0xD789 --verify --container --out %TEMP%\kp_x2ts
 
 # 模块级（等价于上面 verify 步骤）
 tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import x2ts; import common; raw=common.read_file('devices/x2ts/firmware/X2T-S_V1.4.bin'); patched,log=x2ts.apply(raw,0xD798); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in x2ts.verify(patched,0xD798)]"
@@ -182,7 +182,7 @@ tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devi
   - 4 个 hook 入口执行后 → C.Fn[2] 按预期写入、同步字立即重算（含 KEY/OFF 两种方向）；
 - **原版自证**：同一 harness 跑原版镜像 → 原版公式 + `delay(20)+SCAL(0x33)+delay(1000)`。
 
-当前模块实测：**30 项验证全部 PASS**（`tools\python\python.exe keypatch\keypatch.py patch --device x2ts --key 0xD798 --verify`）。
+当前模块实测：**30 项验证全部 PASS**（`tools\python\python.exe keypatch\keypatch.py patch --device x2ts --key 0xD789 --verify`）。
 
 > `verify()` 只证明「补丁后的机器码按预期写 SYNC1/SYNC0」。
 > 密钥换成别的值后输出 sha256 会变，需重新生成。

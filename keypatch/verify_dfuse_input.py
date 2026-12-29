@@ -39,7 +39,7 @@ def fixture(spec, *, missing_bank=False):
     else:
         opts = common.normalize_options(spec.device, marker_options(spec))
         raw = replace(spec, original_payload=bytes(payload))
-        regions = family.collect_regions(raw, 0x6B21, opts)
+        regions = family.collect_regions(raw, 0xD789, opts)
         for address, before, _, _ in regions:
             offset = address - family.BASE
             payload[offset : offset + len(before)] = before
@@ -80,7 +80,7 @@ class DfuInputTests(unittest.TestCase):
                 ), self.assertRaisesRegex(
                     ValueError, "XPro control site|XPro glyph bank"
                 ):
-                    family.apply_model(spec, data, 0x6B21)
+                    family.apply_model(spec, data, 0xD789)
 
     def test_default_in_memory_with_pinned_images(self):
         from verify_hss import _original
@@ -94,7 +94,7 @@ class DfuInputTests(unittest.TestCase):
                     "resolve_repo_path",
                     side_effect=AssertionError("disk lookup"),
                 ):
-                    output, report = module.apply(source, 0x6B21)
+                    output, report = module.apply(source, 0xD789)
                     common.validate_patch_output(module.DEVICE, source, output)
                     self.assertTrue(dfuse.is_dfuse(output, check_crc=True))
                     self.assertTrue(report)
@@ -111,7 +111,7 @@ class DfuInputTests(unittest.TestCase):
                     side_effect=AssertionError("disk lookup"),
                 ):
                     patched, log = family.apply_model(
-                        spec, data, 0x6B21, options=marker_options(spec)
+                        spec, data, 0xD789, options=marker_options(spec)
                     )
                     self.assertTrue(log)
                     self.assertNotEqual(patched, data)
@@ -136,7 +136,7 @@ class DfuInputTests(unittest.TestCase):
                     for bad in (data[:-1], data[:-1] + bytes([data[-1] ^ 1])):
                         with self.assertRaises(ValueError):
                             family.apply_model(
-                                spec, bad, 0x6B21, options=marker_options(spec)
+                                spec, bad, 0xD789, options=marker_options(spec)
                             )
 
 

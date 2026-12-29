@@ -161,6 +161,9 @@ def _thumb(model, original, image, *, stock=False, bind=None):
     if d["image"].lower().endswith(".dfu"):
         image = dfuse.unpack_dfu(image)["payload"]
     entries, value, profile, memory = _arm(model, original, stock=stock)
+    if not stock and model in legacy_direct.RECEIVERS and model != "v860iin_g3":
+        # Enter through the live property call, including the relay's TTL selector.
+        entries = [legacy_direct.RECEIVERS[model].call]
     end, stack = 0x2003FF00, 0x2003FE00
     cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
     # V100's BC handler also reads the extended group table above 0x200A0000.
@@ -185,8 +188,10 @@ def _thumb(model, original, image, *, stock=False, bind=None):
             (UC_ARM_REG_SP, stack),
         ):
             cpu.reg_write(reg, arg)
-        cpu.emu_start(entry | 1, end, count=1_200_000 if model == 'x1rn' and k == 0xB4 else 3000)
-        if cpu.reg_read(UC_ARM_REG_PC) != end or cpu.reg_read(UC_ARM_REG_SP) != stack:
+        stop = (entry + 4 if model in legacy_direct.RECEIVERS
+                and entry == legacy_direct.RECEIVERS[model].call else end)
+        cpu.emu_start(entry | 1, stop, count=1_200_000 if model == 'x1rn' and k == 0xB4 else 3000)
+        if cpu.reg_read(UC_ARM_REG_PC) != stop or cpu.reg_read(UC_ARM_REG_SP) != stack:
             raise AssertionError(f"{model} dispatcher {entry:#x} did not return for {k:#x}")
         return cpu.mem_read(value, 1)[0], cpu.mem_read(profile, 1)[0] if profile else None
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from families.g1_fri import AvrEmu
+from families import avr_mode
 from .. import protocol
 from .base import Panel, Frame, WHEEL
 from .sites import X1T
@@ -46,6 +47,11 @@ class AVR(Panel):
         elif "x1r_ext" in s:
             self.scope = "组别按键"
             self.controls = ("left", "right")
+            if not self.stock:
+                self.controls += ("ttl_receive",)
+                self.ram[avr_mode.RELAY_RX] = avr_mode.STANDARD if node.ttl_receive == "standard" else 0
+                cpu.stubs[s["eep_write_fn"]] = self.write_nv
+                cpu.stubs[s["bl_on_fn"]] = lambda _: None
             self.fb = e["lcd_buf"]
             self.ram[e["gr_addr"]] = protocol.GROUP_NAMES.index(node.group)
             self.render = e["draw_gr_fn"]
@@ -71,6 +77,8 @@ class AVR(Panel):
     def synchronize(self, fields):
         if "x1r_ext" in self.spec:
             self.ram[self.ext["gr_addr"]] = protocol.GROUP_NAMES.index(self.node.group)
+            if not self.stock:
+                self.ram[avr_mode.RELAY_RX] = avr_mode.STANDARD if self.node.ttl_receive == "standard" else 0
         self.ram[self.spec["id_addr"]] = self.node.rf_id
         if not self.stock:
             self.ram[self.spec["flag_addr"]] = int(self.node.key_enabled) + int(self.node.is_anti_replay_active())
@@ -98,6 +106,12 @@ class AVR(Panel):
             raise RuntimeError("固件没有进入电池页")
         before = ram[s["flag_addr"]]
         if "x1r_ext" in s:
+            if key == "ttl_receive" and not self.stock:
+                self.cpu.regs[28] = 6
+                self.call(s["btn_disp"], s["btn_exit"])
+                standard = ram[avr_mode.RELAY_RX] == avr_mode.STANDARD
+                self.node.configure({"ttl_receive": "standard" if standard else "auto"})
+                return
             self.cpu.regs[24] = 1
             self.call(e["gr_dn_entry" if key == "left" else "gr_up_entry"])
             self.node.configure({"group": protocol.GROUP_NAMES[ram[e["gr_addr"]]]})

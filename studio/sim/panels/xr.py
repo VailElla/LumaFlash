@@ -29,6 +29,7 @@ class XR(ArmPanel):
         self.write(s.xr_ui_dirty_addr, 0x60)
         self.write(s.xr_fg_addr, 0xFFFF, 2)
         if not self.stock:
+            self.write(s.flag_addr+1, int(node.ttl_receive == "standard"))
             self.write(s.flag_addr, int(node.key_enabled) + int(node.is_anti_replay_active()))
         self.hook(s.xr_lcd_win, self.select)
         self.hook(s.xr_lcd_wr16, self.transfer)
@@ -73,13 +74,17 @@ class XR(ArmPanel):
     def input(self, key, *_):
         addr = self.spec.flag_addr
         before = self.read(addr)
+        rx = self.read(addr+1)
         self.call(self.keys[WHEEL.index(key)])
         mode = self.read(addr)
+        if not self.stock and rx != self.read(addr+1):
+            self.node.configure({"ttl_receive": "standard" if self.read(addr+1) else "auto"})
         if not self.stock and mode != before and mode <= 2:
             self.node.configure({"key_enabled": bool(mode), "anti_replay": mode == 2})
 
     def synchronize(self, fields):
         if not self.stock:
+            self.write(self.spec.flag_addr+1, int(self.node.ttl_receive == "standard"))
             self.write(self.spec.flag_addr, int(self.node.key_enabled) + int(self.node.is_anti_replay_active()))
 
     def capture(self):

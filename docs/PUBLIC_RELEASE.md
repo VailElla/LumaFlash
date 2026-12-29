@@ -38,7 +38,7 @@ Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each
 
 The [fw-26.12.28.5 release](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) includes the whole tree, four separate category ZIPs, the manifest and `SHA256SUMS`. Check the archive digest against that release file. Extract the ZIP, including on Android. Run `shasum -a 256 -c SHA256SUMS` inside the extracted directory, or compare one file with its adjacent `info.json`. Never send a ZIP, JSON or change file to a device. Software checks and virtual transfers cannot establish compatibility with a specific physical unit.
 
-The updated Studio and Android source uses a [fixed manifest](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json). Each schema 1 row omits `distribution` and `patch` and points to a complete file pinned to the release tag. Its optional `linked` object describes a second complete image. The default pairing KEY is `D798`. Use the same KEY throughout the kit. For a custom four-digit hexadecimal KEY, the client updates the verified image in memory, checks the typed field map against a test digest and rebuilds the container. It keeps the public cached bytes intact. A 16-bit pairing value is public configuration and provides no confidentiality.
+The updated Studio and Android source uses a [fixed manifest](https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json). Each schema 1 row omits `distribution` and `patch` and points to a complete file pinned to the release tag. Its optional `linked` object describes a second complete image. The default pairing KEY is `D789`. Use the same KEY throughout the kit. For a custom four-digit hexadecimal KEY, the client updates the verified image in memory, checks the typed field map against a test digest and rebuilds the container. It keeps the public cached bytes intact. A 16-bit pairing value is public configuration and provides no confidentiality.
 
 ## Build and maintain the firmware branch
 
@@ -65,7 +65,7 @@ The [firmware workflow](../.github/workflows/firmware.yml) uses committed genera
 
 ## Compatibility change packages
 
-The 2026.12.28.6 installers bundle the [26.12.28.5 compatibility archive](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) for local assembly with the `6B21` profile. This ZIP contains 127 change files, optional X3 Pro changes, a manifest and checksums. These instructions apply to this legacy format.
+The 2026.12.28.6 installers bundle the [26.12.28.5 compatibility archive](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) for local assembly. Updated clients prepare their bundled copy with the `D789` profile. This ZIP contains 127 change files, optional X3 Pro changes, a manifest and checksums. These instructions apply to this legacy format.
 
 The desktop guide reads the official firmware catalog first and downloads the matching compatibility release by version. A version can appear in the catalog shortly before its compatibility archive is available. Retry later if the two releases do not match.
 
@@ -83,7 +83,7 @@ Check the model, mount and update protocol first. Find your target ID in [the ma
 
 The baseline entries refer to work by T.hiery. Those files must be supplied separately. A full [source rebuild](FIRMWARE.md) also verifies the registered device inputs.
 
-1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **导入本机文件**. Select the exact target. The default online selector downloads complete images with pairing KEY `D798`.
+1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **导入本机文件**. Select the exact target. The default online selector downloads complete images with pairing KEY `D789`.
 2. After the client validates the change file, select the requested input. Studio sends the selected file only to its loopback service. Android reads it on the device. Neither client sends this file to GitHub.
 3. The client checks the input, applies the changes locally, then checks the resulting file’s size, SHA-256, container and protocol. A verified image can be reused from the local cache. No write starts as part of this process.
 
@@ -115,7 +115,7 @@ python scripts/public_release.py build .artifacts/firmware/26.12.28.5
 python scripts/public_release.py verify .artifacts/public/26.12.28.5 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.28.5/` belong to the compatibility release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.28.5/` belong to the compatibility release. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

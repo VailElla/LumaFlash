@@ -484,7 +484,7 @@ def run(did):
         opts = common.normalize_options(
             m.DEVICE, {} if did in shutter.COMPACT else {"tx_gr_scroll": gr}
         )
-        image = m.apply(h._original(did), 0x6B21, options=opts)[0]
+        image = m.apply(h._original(did), 0xD789, options=opts)[0]
         switches(did, image, gr)
         if did in sync.IT30 and gr:
             import shoot

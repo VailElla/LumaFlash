@@ -123,8 +123,6 @@ def _credentials(config):
             raise ValueError("请选择 X3 Pro S 的独立 KEY 或 ID=99 兼容构建。")
         if options.get("id99_ttl", False) is not False and options.get("mode") != "id99":
             raise ValueError("ID=99 线性 TTL 需要先选择 ID=99 兼容构建。")
-        if options.get("mode") == "id99" and config.get("ar") is True:
-            raise ValueError("ID=99 兼容构建与抗重放分开使用。请先关闭此模拟设备的抗重放选项。")
     if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
         raise ValueError("自定义构建需要自动准备增强固件。")
     try:

@@ -94,7 +94,7 @@ def member(z, name, limit):
     return z.read(info)
 
 
-def inspect_image(image, data, key="D798"):
+def inspect_image(image, data, key=pairing.DEFAULT):
     checked(data, image["sha256"], image["size"])
     fw = inspect_firmware(data, filename=image["filename"])
     if (not fw.valid or fw.from_zip or fw.protocol != image["generation"] or
@@ -102,7 +102,7 @@ def inspect_image(image, data, key="D798"):
             fw.format_id != image["format"] or fw.g3_is_v2_container != image["container"] or
             not fw.flash_segments(fw.protocol)):
         raise ValueError("离线固件与设备的升级方式不匹配。")
-    return pairing.personalize(fw, image["pairing_plan"], key)
+    return pairing.personalize(fw, image["pairing_plan"], key, source=image.get("source_pairing", pairing.DEFAULT))
 
 
 @dataclass
@@ -140,6 +140,7 @@ class Catalog:
                 images[target, True] = {**row, **linked}
         for (target, panel), image in images.items():
             suffix = f"_LumaFlash_{target}_{version}" + ("_LumaSync" if panel else "")
+            image["source_pairing"] = doc["pairing"]
             plan = image["pairing_plan"]
             if (not Path(image["filename"]).stem.endswith(suffix) or
                     not image["path"].endswith("/" + image["filename"]) or
@@ -163,7 +164,7 @@ class Catalog:
 class Library:
     """An immutable catalog with bytes resolved only by the catalog's verified hashes."""
 
-    def select(self, target, panel=False, key="D798"):
+    def select(self, target, panel=False, key=pairing.DEFAULT):
         image = self.catalog.images[target, panel]
         return inspect_image(image, self.image(image["sha256"]), key)
 

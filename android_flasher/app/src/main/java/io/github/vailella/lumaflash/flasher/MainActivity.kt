@@ -387,7 +387,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dialog = StudioDialog(this).setTitle("配对 KEY").setView(form)
             .setPositiveButton("使用自定义", null).setNegativeButton("取消", null)
-            .setNeutralButton("默认 D798", null).show()
+            .setNeutralButton("默认 ${Pairing.PUBLIC}", null).show()
         fun adopt(value: String) {
             dialog.dismiss()
             if (pairing == value) return
@@ -542,7 +542,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmPackPairing(onCancel: () -> Unit = {}, action: () -> Unit) {
         StudioDialog(this).setTitle("使用更新包的配对配置？")
-            .setMessage("更新包沿用发布时的配对配置。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
+            .setMessage("随附更新包使用默认 KEY ${Pairing.PUBLIC}。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
             .setNegativeButton("取消") { _, _ -> onCancel() }
             .setOnCancelListener { onCancel() }
             .setPositiveButton("沿用更新包配置") { _, _ -> action() }

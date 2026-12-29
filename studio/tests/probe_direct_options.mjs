@@ -5,7 +5,7 @@ import {registry} from "./bench_registry.mjs";
 const rows = registry();
 const row = rows.find(d => d.id === "x3s");
 const original = {min_power:"1024",preset:false,missing:true};
-const settings = {queue:["x3s"],done:[],key:"D798",secret:"",autoFetch:true};
+const settings = {queue:["x3s"],done:[],key:"D789",secret:"",autoFetch:true};
 const request = (edits,extra={}) => M.directRequest(row,{dry_run:true},{...settings,...extra},edits);
 assert.deepEqual(request(original).options,{min_power:"1024",preset:false});
 for (const edits of [{},{foo:true},{min_power:"256"},{min_power:"512"},{preset:"false"},{min_power:null}]) {

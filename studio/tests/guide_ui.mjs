@@ -1,5 +1,12 @@
 /* Synthetic responses exercise selection and consent boundaries. No USB or release service calls. */
 export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
+  check("完整固件、本机制作和随附更新包的默认 KEY 一致，导入保留原设置", await evalJs(`(() => {
+    const hints = document.querySelectorAll("#pairingSourceAdvisory");
+    return hints.length === 1 && hints[0].textContent.includes("默认使用 D789") &&
+      hints[0].textContent.includes("导入已有文件保留原配对设置") &&
+      $("pairingPreset").querySelector('[value="full-default"]').textContent.includes("D789") &&
+      $("buildKeyHint").textContent.includes("D789");
+  })()`));
   check("同型号按卡口筛选保留搜索和焦点，不会自动进入准备步骤", await evalJs(`(() => {
     $("query").value = "X2T";
     $("query").oninput();

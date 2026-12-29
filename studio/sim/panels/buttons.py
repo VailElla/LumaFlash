@@ -6,11 +6,13 @@ at the C.Fn edit latch. The dial handler and display task still run on the CPU.
 """
 from __future__ import annotations
 
+import hashlib
+
 import feature_catalog as catalog
-from families import g3_panel, segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
+from families import mode_relay, g3_panel, segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
 from .. import protocol
 from . import sites
-from .base import R, WHEEL, ArmPanel, Frame
+from .base import R, R0, WHEEL, ArmPanel, Frame
 
 
 class ButtonPanel(ArmPanel):
@@ -246,6 +248,13 @@ class X2T(GroupPanel):
         if getattr(self.node.store, "legacy_radio", False):
             # Linked addresses from the pinned 26.12.28.5 panel build.
             self.entries = dict(panel_mode=0x08019124, panel_main=0x080194A8, panel_menu=0x08019D90)
+        elif not self.stock:
+            # Previous builds with MODE LINK predate the independent L1–L4 menu.
+            # Match the compiled panel, independent of the release tags.
+            start = x2t_panel.START - self.base
+            previous = payload[start:start + 6872]
+            if hashlib.sha256(previous).hexdigest() == "f8cd8d4a8c3ebea8cc200a8848ad0e7992d4a926869d234ade14cceba20b086b":
+                self.entries = dict(panel_mode=0x0801916C, panel_main=0x080194F0, panel_menu=0x08019DE8)
         mode = x2t_panel.MODE_KEYS[d][1] if self.stock else self.entries["panel_mode"]
         self.keys = dict(left=self.left, right=self.right, press=press, mode=mode, menu=menu,
                          **dict(zip("ABCDE", keys)))
@@ -400,6 +409,10 @@ class X1R(ButtonPanel):
     def start(self, payload):
         s = self.spec
         self.fb = R + {"x1rc": 0x191, "x1rn": 0x1AD, "x1rs": 0x194}[self.device]
+        if not self.stock:
+            self.controls += ("ttl_receive",)
+            self.write(s.flag_addr+1, mode_relay.STANDARD if self.node.ttl_receive == "standard" else 0)
+            self.hook(s.ewrite, self.write_slot)
         self.cursor = s.x1r_gr_addr
         self.key_addr = s.flag_addr
         self.render = s.x1r_gr_draw_start - 0x1E
@@ -410,14 +423,27 @@ class X1R(ButtonPanel):
         self.write(s.id_addr, self.node.rf_id)
         self.write(s.id_addr - 1, self.node.channel - 1)
 
+    def write_slot(self, u, *_):
+        self.write(0x08080000 + u.reg_read(R0), u.reg_read(R0+1))
+        self.skip(u)
+
     def press(self, key):
         s = self.spec
+        if key == "ttl_receive" and not self.stock:
+            self.uc.reg_write(R0+4, 6)
+            self.uc.reg_write(R0+5, 6)
+            self.call(s.ch_pwr-0x4C, end=s.ch_pwr-0x46)
+            standard = self.read(s.flag_addr+1) == mode_relay.STANDARD
+            self.node.configure({"ttl_receive": "standard" if standard else "auto"})
+            return
         self.call(self.right if key in ("right", "channel_up") else self.left, int(key in WHEEL))
         self.node.configure({"group": protocol.GROUP_NAMES[self.read(s.x1r_gr_addr)],
                              "channel": self.read(s.id_addr - 1) + 1})
 
     def synchronize(self, fields):
         super().synchronize(fields)
+        if not self.stock:
+            self.write(self.spec.flag_addr+1, mode_relay.STANDARD if self.node.ttl_receive == "standard" else 0)
         self.write(self.spec.x1r_gr_addr, protocol.GROUP_NAMES.index(self.node.group))
         self.write(self.spec.id_addr - 1, [self.node.channel - 1, self.node.rf_id])
 
