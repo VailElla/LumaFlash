@@ -233,11 +233,11 @@ _N_INPUTS = {
 _N_OUTPUTS = {
     _N_CURRENT: (
         "be51c1e25b94044cdd943a93abf812e22e612da7a5fbad018b4e89f54c69d540",
-        "28895897b1fa27314660f87a39db7251f81d92b20db1d8da981fda6d65f016e1",
+        "df92f1455708469f85ee9f232bef813132267127428b91d861cf4601f5a0f114",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
         "67398a3e324cc63536f9b37c7bdce3573d5ca384b48879af484329f1bdbef119",
-        "56e983254ed0234a19a9ec8ca0f9d5a54b11710b0639d31ea93869d210eef956",
+        "30c3e7291fe1e6cd29477344db6f172405a61da6688d365b8116a65899908105",
     ),
 }
 
@@ -245,11 +245,11 @@ _N_OUTPUTS = {
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
         "e441778224b8f3fd8c8ab4f52d31e8415a283593c6c0a05fde0b191ed389bb47",
-        "c990e9d93c3ef734f3c1e32e280a92bb66d38ac5bad670d3c5c578dcdb689c11",
+        "0b65f129ecae98c3d929dd8d0802d5fb1a2feb8f28e0e480a21b33e4b6cf78b9",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
         "0158125d2a5ede0dec9dbb448afb31fd067dd524af23b704e1efde5299e37c25",
-        "1f7f70d3a8505b1bd9a7623420d313f74b03f20305746063efef1d94451150fa",
+        "6f80d9158418badb0deaffc97c78ea5bebc2cf6af3c19bec0901257b2dd1ed47",
     ),
 }
 
@@ -257,6 +257,11 @@ _N_TTL_OUTPUTS = {
 # Historical, already accepted exact images remain recognizable by their
 # whole-file digest. These records are never consulted when building.
 _N_HISTORICAL_OUTPUTS = {
+    # BE v1 linked images, preserve-shoe and TTL for each V1.14 input.
+    "28895897b1fa27314660f87a39db7251f81d92b20db1d8da981fda6d65f016e1": (False, True),
+    "c990e9d93c3ef734f3c1e32e280a92bb66d38ac5bad670d3c5c578dcdb689c11": (True, True),
+    "56e983254ed0234a19a9ec8ca0f9d5a54b11710b0639d31ea93869d210eef956": (False, True),
+    "1f7f70d3a8505b1bd9a7623420d313f74b03f20305746063efef1d94451150fa": (True, True),
     # Shorter V1.14 input: standard/linked, then TTL/TTL linked.
     "29c1a37679e6fbfac2abb111431efa3503e4f085c801b81a2a049460d3b5f6cf": (False, False),
     "22c0664d7d25b6df15b4b4482b1eef55b6ec03183c658dd05b39af2bb5838833": (False, True),
