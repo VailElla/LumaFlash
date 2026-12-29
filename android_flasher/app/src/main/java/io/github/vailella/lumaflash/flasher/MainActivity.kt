@@ -273,13 +273,14 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("取消", null).show()
     }
 
-    private fun openProject() {
+    private fun openProject() = openProjectLink("https://github.com/VailElla/LumaFlash")
+
+    private fun openProjectLink(url: String) {
         if (session.active != null) return
-        val project = Uri.parse("https://github.com/VailElla/LumaFlash")
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, project))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "没有可打开此链接的应用，请访问 $project", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "没有可打开此链接的应用，请访问 $url", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -290,7 +291,10 @@ class MainActivity : AppCompatActivity() {
                 .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
             return
         }
-        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号", "☆  GitHub 项目（可选 Star）")
+        val choices = arrayOf(
+            "设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号",
+            "☆  GitHub 项目（可选 Star）", "问题反馈 / 提建议"
+        )
         AlertDialog.Builder(this).setTitle("LumaFlash  ${BuildConfig.VERSION_NAME}")
             .setItems(choices) { _, index ->
                 when (index) {
@@ -301,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
                     5 -> chooseFontSize()
                     6 -> openProject()
+                    7 -> openProjectLink("https://github.com/VailElla/LumaFlash/issues/new")
                     4 -> AlertDialog.Builder(this).setTitle("刷写前的准备")
                         .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
                         .setPositiveButton("知道了", null).show()

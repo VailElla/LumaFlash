@@ -94,6 +94,10 @@ body:has(#practice:not([hidden])) .rail :is(.nav-title,.rail-meta) {display:none
 body:has(#practice:not([hidden])) .rail nav :is(a,button),body:has(#practice:not([hidden])) .foot-link {padding:8px 13px;min-height:36px;gap:8px;font-size:14px}
 body:has(#practice:not([hidden])) .rail nav [aria-pressed="true"]::before {inset:auto 10px 0;width:auto;height:2px}
 body:has(#practice:not([hidden])) .rail .rail-footer {display:flex;align-items:center;margin:0 0 0 auto;gap:8px}
+/* Short desktop rehearsal: keep the community links on the toolbar's existing row. */
+.low-ui:not(.narrow-ui) body:has(#practice:not([hidden])) .rail {gap:8px}
+.low-ui:not(.narrow-ui) body:has(#practice:not([hidden])) .rail-community {display:flex}
+.low-ui:not(.narrow-ui) body:has(#practice:not([hidden])) .rail .feedback-detail {display:none}
 body:has(#practice:not([hidden])) .workspace {margin-left:0}
 body:has(#practice:not([hidden])) .topline {display:none}
 #practice {

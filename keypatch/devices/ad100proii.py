@@ -1258,17 +1258,36 @@ def _asm_menu14_build(f: _Fn, rx_row: int = 0) -> None:
     f.movs(1, 4)
     f.movs(2, 0)
     f.bl(LVG_ATTR734)
-    # ---- 标题 14（循环 3 序列；固定挂 ASCII 字体，单语 "KEY"）
+    # ---- 标题（循环 3 序列）。KEY 维持原字，TTL 标题跟随机身语言。
     f.ldr_w(0, 4, 0xF4)
     f.bl(LVG_CREATE)
     f.str_(0, 5, 8)
     f.ldr(0, 5, 8)
+    if rx_row:
+        f.load32(6, SETTINGS_ADDR + 0x0C)       # 原版设置页读取的语言字节
+        f.ldrb(7, 6, 0)
+        f.cmp(7, 0)
+        f.bcond(_COND_NE, "rx_en_face")
+        f.load32(1, _RX_CN_FONT)
+        f.b("rx_title_face")
+        f.label("rx_en_face")
     f.load32(1, FONT_ASCII)
+    if rx_row:
+        f.label("rx_title_face")
     f.movs(2, 0)
     f.bl(LVG_ATTR774)
     f.ldr(0, 5, 8)                            # 重读句柄（上一调用破坏 r0；原版循环 3 也经 [r6,#0xF8] 重读）
     f.load32(1, STYLE_TXT)
-    f.load32(2, 0)                            # TITLE14_STR_VA，回填
+    if rx_row:
+        f.cmp(7, 0)
+        f.bcond(_COND_NE, "rx_en_text")
+        f.load32(2, _RX_CN_TITLE)
+        f.b("rx_title_text")
+        f.label("rx_en_text")
+        f.load32(2, _RX_TEXT)
+        f.label("rx_title_text")
+    else:
+        f.load32(2, 0)                        # TITLE14_STR_VA，回填
     f.bl(LVG_LABEL)
     f.ldr(0, 5, 8)
     f.movs(1, TITLE14_X)
@@ -2628,6 +2647,9 @@ _RX_RESET = 0x08063C80
 _RX_RELEASE = 0x08063D00
 _RX_RADIO = 0x08063E00
 _RX_TEXT = 0x08064000
+_RX_CN_TITLE = _RX_TEXT + 20
+_RX_CN_FONT = _RX_TEXT + 32
+_RX_DISPLAY_END = 0x08064200  # 独立显示区，以现有下一段起点为上界
 _RX_PREF = TTL_PROFILE + 2
 _RX_ROUND = TTL_PROFILE + 3
 _RX_POOL = 0x200005B0
@@ -3003,12 +3025,29 @@ def _rx_edits(opts):
         f = _Fn(site)
         emit(f)
         if site == _RX_BUILD:
-            _patch_str_refs(f, {2: [_RX_TEXT + 16, _RX_TEXT]})
+            _patch_str_refs(f, {2: [_RX_TEXT + 16]})
         code = f.finalize()
         assert len(code) <= end - site, (hex(site), len(code))
         yield site, b"\xff" * len(code), code
-    strings = b"TTL RX\0\0AUT\0STD\0" + ICON14_TEXT
-    yield _RX_TEXT, b"\xff" * len(strings), strings
+    display = b"TTL RX\0\0AUT\0STD\0" + ICON14_TEXT
+    if _RX_TEXT + len(display) != _RX_CN_TITLE:
+        raise ValueError("AD100 Pro II TTL 图标位置改变")
+    display += _rx_chinese_title()
+    yield _RX_TEXT, b"\xff" * len(display), display
+
+
+def _rx_chinese_title():
+    from families import ttl_labels
+    from families.lvgl_menu_font import build_menu_font
+    from families.touch_glyphs import AD100II_TTL_RX
+    # 使用原版 LCD ASCII 的 25 px 行高／5 px 基线和英文回退，只补本机
+    # 两套标题字体均缺失的两个汉字。保留原版字库以及 AUT/STD。
+    font = bytearray(build_menu_font(_RX_CN_FONT, 0x08024A6C, 0x08024990, 25, 5, 4, AD100II_TTL_RX))
+    struct.pack_into("<I", font, 20, FONT_ASCII)
+    title = ttl_labels.RX_CN.encode("utf-8") + b"\0"
+    if _RX_CN_TITLE + len(title) > _RX_CN_FONT or _RX_CN_FONT + len(font) > _RX_DISPLAY_END:
+        raise ValueError("AD100 Pro II TTL 接收标题超出显示区")
+    return title.ljust(_RX_CN_FONT - _RX_CN_TITLE, b"\xff") + font
 
 
 RADIO_START = 0x08064530

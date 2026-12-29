@@ -36,6 +36,25 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       match.every(Boolean) && matches(match[0],"X2T S") && !matches(match[1],"X2T S") &&
       $("guideHelp").textContent.includes("设备售后确认版本");
   })()`));
+  check("已有文件只查询版本线索，不创建准备或连接状态", await evalJs(`(async () => {
+    const original = window.fetch;
+    const before = [state.target, state.file, state.connection];
+    const requests = [];
+    window.fetch = (url, init) => {
+      requests.push({url, body: JSON.parse(init.body)});
+      return Promise.resolve(new Response(JSON.stringify({ok:true,matches:[
+        {id:"ad200",name:"AD200 Pro",mount:"",board:"普通版",version:"V1"}
+      ]})));
+    };
+    try {
+      await identifyOriginal(new File(["local fixture"],"original.bin"));
+      const msg = $("originalEvidence").textContent;
+      return requests.length===1 && requests[0].url==="/api/guide/identify-original" &&
+        /^[a-f0-9]{64}$/.test(requests[0].body.sha256) && Object.keys(requests[0].body).length===1 &&
+        msg.includes("匹配 LumaFlash 目录登记项") && msg.includes("设备型号和版本仍需另行核对") &&
+        before[0]===state.target && before[1]===state.file && before[2]===state.connection;
+    } finally { window.fetch = original; }
+  })()`));
   await evalJs(`(() => {
     const original=window.fetch;
     const respond=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data})));
