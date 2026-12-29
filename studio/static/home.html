@@ -22,7 +22,10 @@
   </nav>
   <button id="appVersion" class="foot-link" hidden aria-expanded="false" aria-controls="appUpdate">应用更新</button>
   <div class="rail-footer">
-    <a class="foot-link project-link" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
+    <div class="rail-community">
+      <a class="foot-link project-link" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
+      <a class="foot-link feedback-link" href="https://github.com/VailElla/LumaFlash/issues/new" target="_blank" rel="noopener noreferrer" title="问题反馈 / 提建议"><span>问题反馈<span class="feedback-detail"> / 提建议</span></span></a>
+    </div>
     <button class="foot-link" data-help="guideHelp" data-glyph="help">操作指南</button>
     <div class="rail-meta">桌面客户端<br><span class="mono" id="clientVersion">仅限本机</span></div>
   </div>
@@ -43,7 +46,7 @@
   </section>
   <section class="page" id="update" aria-labelledby="heading">
     <div class="page-title">
-      <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">按机身上的型号、卡口和版本标记选择。</p></div>
+      <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">先核对型号和卡口，再选择对应的硬件版本。</p></div>
       <ol class="steps" aria-label="操作进度">
         <li aria-current="step"><span>1</span>选设备</li><li><span>2</span>准备固件</li><li><span>3</span>连接与刷写</li>
       </ol>
@@ -57,6 +60,11 @@
         </label>
         <div id="categories" class="segment" role="group" aria-label="设备类型"><button aria-pressed="true">全部</button><button aria-pressed="false">机顶闪</button><button aria-pressed="false">独立闪光灯</button><button aria-pressed="false">引闪器</button><button aria-pressed="false">接收器</button></div>
       </div>
+      <div class="wrap">
+        <button id="identifyOriginal" type="button" class="small ghost">按已有固件文件查版本</button>
+        <input id="originalReference" type="file" accept=".bin,.dfu,.fri" hidden>
+      </div>
+      <p id="originalEvidence" class="hint" role="status" hidden></p>
       <div class="recents wrap" id="recents" hidden></div>
       <div class="list-line">
         <button id="families" class="ghost small" data-glyph="back" hidden>返回型号</button>
@@ -199,7 +207,10 @@
       </section>
     </div>
   </section>
-    <a class="compact-project" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
+    <div class="compact-community">
+      <a class="compact-project" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
+      <a class="compact-feedback" href="https://github.com/VailElla/LumaFlash/issues/new" target="_blank" rel="noopener noreferrer">问题反馈 / 提建议</a>
+    </div>
 </main>
 <template id="settings">
       <div class="two">

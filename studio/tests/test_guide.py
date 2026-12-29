@@ -109,6 +109,40 @@ class GuideHttp(unittest.TestCase):
                 self.assertEqual(httpd.server_port, httpd.server_address[1])
                 self.assertGreater(httpd.server_port, 0)
 
+    def test_original_reference_is_evidence_only_and_keeps_all_matching_targets(self):
+        sha256 = self.fw.sha256
+        ordinary = guide.devices.load("ad200").DEVICE
+        other = guide.devices.load("ad200a").DEVICE
+        with patch.object(self.httpd, "guide_session", side_effect=AssertionError("unexpected preparation")), \
+                patch.object(self.manager, "list_devices", side_effect=AssertionError("unexpected USB")), \
+                patch.dict(ordinary, sha256=sha256):
+            single = self.post("identify-original", {"sha256": sha256})
+            self.assertEqual(set(single), {"ok", "matches"})
+            self.assertEqual([row["id"] for row in single["matches"]], ["ad200"])
+            self.assertEqual(single["matches"][0]["version"], guide.models()["ad200"]["version"])
+            with patch.dict(other, sha256=sha256):
+                shared = self.post("identify-original", {"sha256": sha256})
+                self.assertEqual({row["id"] for row in shared["matches"]}, {"ad200", "ad200a"})
+            empty = self.post("identify-original", {"sha256": "0" * 64})
+            self.assertEqual(empty["matches"], [])
+            self.post("identify-original", {"sha256": sha256, "id": "ad200"}, 400)
+            self.post("identify-original", {"sha256": "incorrect"}, 400)
+
+    def test_original_reference_does_not_supply_device_or_write_confirmation(self):
+        ordinary = guide.devices.load("ad200").DEVICE
+        with patch.dict(ordinary, sha256=self.fw.sha256), \
+                patch.object(self.manager, "list_devices", return_value=[self.dev]), \
+                patch.object(self.manager, "start_job") as start:
+            self.assertEqual(self.post("identify-original", {"sha256": self.fw.sha256})["matches"][0]["id"], "ad200")
+            self.post("flash", {"id": "ad200", "token": self.fw.sha256,
+                                "confirmed": True, "model": "AD200 Pro"}, 400)
+            legitimate = self.selection()
+            checked = self.post("connect", legitimate)
+            self.assertTrue(checked["manual"])
+            self.post("flash", {**legitimate, "confirmation": checked["confirmation"],
+                                "confirmed": False, "model": "AD200 Pro"}, 400)
+            start.assert_not_called()
+
     def test_models_and_controls(self):
         code, doc, _, _ = jrequest(self.port, "/api/guide/models")
         self.assertEqual(code, 200)

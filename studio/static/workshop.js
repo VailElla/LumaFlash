@@ -168,7 +168,7 @@
     const legacy = summary.capabilities?.radio?.pairing === "id99";
     const labels = {on:"开启方式", tip:"操作提示", toggle:"开关位置", on_state:"启用后", off_state:"关闭后",
       persistence:"保存方式", indicator:"状态提示", preset:"布光预设", native_ttl:"线性测光",
-      usb_trigger:"USB 引闪", canon_ttl:"C 卡口 TTL", side_effect:"原有功能影响", off:"关闭方式"};
+      usb_trigger:"USB 引闪", side_effect:"原有功能影响", off:"关闭方式"};
     const content = [];
     if (device.danger_warning) content.push(note(device.danger_warning, "alert"));
     if (summary.lines?.length) content.push(fold("当前选项的实际效果",...summary.lines.map(text => hint(text))));
@@ -511,6 +511,20 @@
     $("generate").textContent = demo ? "预览生成清单" : $("verify").checked ? "生成并验证" : "生成固件";
   }
 
+  // The display copy is separate from the verifier, the downloaded manifest,
+  // and patch bytes. Word boundaries keep names such as fmt_RX and TTL_TX intact.
+  function verificationText(text) {
+    return String(text ?? "")
+      .replace(/TTL[ \t]*(?:TX\b|发送|发射)/g, "TTL 发射")
+      .replace(/TTL[ \t]*(?:RX\b|接收)/g, "TTL 接收")
+      .replace(/TTL[ \t]*(?:Proto(?:col)?\b|协议)/g, "TTL 协议")
+      .replace(/\b(?:Master[ \t/]+TX|主控[ \t/]+TX)\b/g, "主控发射")
+      .replace(/\b(?:Receiver|Slave)[ \t/]+RX\b/g, "从机接收")
+      .replace(/\bTX_ID\b/g, "机位编号")
+      .replace(/\bTX\b/g, "发射")
+      .replace(/\bRX\b/g, "接收");
+  }
+
   function fileView(file, build) {
     const body = el("div", "stack");
     const details = fold(file.filename, body);
@@ -521,8 +535,17 @@
       el("code", "", "SHA-256  " + file.sha256));
     if (file.original_sha256) body.append(el("code", "", "原版  " + file.original_sha256));
     if (file.warnings?.length) body.append(note(file.warnings.join(" · "), "warn"));
-    if (file.verify_results?.length) body.append(fold("离线验证 · " + file.verify_results.length + " 项",
-      ...file.verify_results.map(step => hint((step.ok ? "通过" : "未通过") + " · " + step.msg))));
+    if (file.verify_results?.length) {
+      const items = file.verify_results.map(step => ({status: step.ok ? "通过" : "未通过",
+        original: step.msg, readable: verificationText(step.msg)}));
+      const checks = fold("离线验证 · " + items.length + " 项",
+        ...items.map(item => hint(item.status + " · " + item.readable)));
+      if (items.some(item => item.original !== item.readable)) {
+        checks.append(fold("原始验证记录（技术诊断）", el("pre", "",
+          items.map(item => item.status + " · " + item.original).join("\n"))));
+      }
+      body.append(checks);
+    }
     if (file.applied_options) body.append(fold("生成选项", el("pre", "", JSON.stringify(file.applied_options, null, 2))));
     const log = fold("补丁点 · " + (file.patch_count ?? 0));
     log.ontoggle = () => {

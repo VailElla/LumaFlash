@@ -48,6 +48,63 @@ def images_available():
 
 
 class Boundary(unittest.TestCase):
+    def test_it32r_native_factory_dialog_uses_scene_deadlines(self):
+        from sim.manager import StudioSimManager
+        from unicorn import UC_HOOK_CODE
+
+        name = "it32r"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Pinned iT32R Test5 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+        for action in ("cancel", "apply"):
+            with self.subTest(action=action):
+                row = sim.add_node(dict(device_id=name, node_id="r", key_enabled=False,
+                                        wireless_mode="ONCAM"))["node"]
+                self.assertLess(row["tier"], 3)
+                node = sim._get_node("r")
+                try:
+                    panel = node.native_display()
+                    def tap(x, y=72):
+                        return sim.node_action("r", "panel_input", dict(key="tap", x=x, y=y))
+                    for _ in range(9):
+                        tap(278)
+                    self.assertEqual(panel.read(R + 0xB30), 9)
+                    settings = panel.frame
+                    tap(160)
+                    dialog = panel.frame
+                    self.assertNotEqual(dialog, settings)
+                    self.assertEqual(panel.read(R + 0xBE2), 1)
+
+                    # Pending ordinary shutter work and a prior local TCM
+                    # sample make a factory call observable without any lamp.
+                    state = R + 0x1FDB0
+                    seed = b"\xA6" + bytes((91, 2, 3, 4, 2, 1, 7, 8, 9, 10, 11, 12, 80, 0, 0xA2, 0x99)) + b"\xB7"
+                    panel.write(state - 1, seed)
+                    factory = []
+                    panel.uc.hook_add(UC_HOOK_CODE, lambda *_: factory.append(True),
+                                      begin=0x0800D32C, end=0x0800D32C)
+                    self.assertEqual(tap(85, 107)["frames"], [])  # Press before the native deadline.
+                    self.assertEqual(factory, [])
+                    self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+
+                    for _ in range(12):
+                        if not panel.read(R + 0xBE2):
+                            break
+                        node.native_display(refresh=True)
+                    self.assertEqual(panel.read(R + 0xBE2), 0)
+                    self.assertEqual(tap(85 if action == "apply" else 238, 107)["frames"], [])
+                    if action == "cancel":
+                        self.assertEqual(factory, [])
+                        self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+                    else:
+                        self.assertEqual(factory, [True])
+                        self.assertEqual(panel.read(state + 4, 2), 0)
+                        self.assertEqual(panel.read(state + 12, 3), 0)
+                        self.assertEqual((panel.read(state - 1), panel.read(state + 16)), (0xA6, 0xB7))
+                finally:
+                    sim.remove_node("r")
+
     def test_offline_patch_uses_only_the_declared_baseline(self):
         base, output = b"verified input", b"patched image"
         digest = hashlib.sha256(output).hexdigest()
@@ -141,7 +198,7 @@ class Boundary(unittest.TestCase):
         panel.close()
 
     def test_practice_offers_declared_ttl_build_switches(self):
-        # The two TTL protocols use different flag IDs on Canon X3 and other models.
+        # All X3 mounts expose the same build flag; the old Canon input is read only.
         # Check every panel dependency, independent of whether the default enables it.
         for model in catalog.ALL:
             for role, required in catalog.ttl_controls(model).items():
@@ -152,12 +209,11 @@ class Boundary(unittest.TestCase):
         desk = live.Desk(files)
         self.addCleanup(desk.close)
         with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
-            for model, expected, other in (("x3c", "canon_ttl", "native_ttl"),
-                                           ("x3s", "native_ttl", "canon_ttl")):
+            for model in ("x3c", "x3s"):
                 node = desk.exchange(dict(op="attach", node="tx1", config=config(model)))["node"]
                 offered = {spec["id"] for spec in node["buildOptions"]}
-                self.assertIn(expected, offered, model)
-                self.assertNotIn(other, offered, model)
+                self.assertIn("native_ttl", offered, model)
+                self.assertNotIn("canon_ttl", offered, model)
 
     def test_practice_reports_direct_modeling_color_availability(self):
         files = Selections()
@@ -926,6 +982,56 @@ class LiveImages(unittest.TestCase):
         self.assertNotEqual(changed["pixelHash"], head["pixelHash"])
         fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
         self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
+
+    def test_ad100proii_native_ttl_receive_title_follows_the_menu_language(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R2
+
+        name = "ad100proii"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Local verified AD100 Pro II firmware required")
+
+        for key_row in (True, False):
+            with self.subTest(key_row=key_row):
+                selection = guide.practice_selection(
+                    name, "patched", download=False, options={"key_menu14": key_row},
+                )
+                self.attach("rx0", name, imageToken=self.files.remember(selection))
+                panel = self.desk.sim._get_node("rx0").native_display()
+                mod = panel.mod
+                labels = {}
+
+                def record_label(cpu, _, _size, _data):
+                    obj = cpu.reg_read(UC_ARM_REG_R0)
+                    text = cpu.reg_read(UC_ARM_REG_R2)
+                    if text and obj == panel.word(mod._RX_POOL + 8):
+                        labels[obj] = bytes(cpu.mem_read(text, 12)).split(b"\0", 1)[0]
+
+                panel.uc.hook_add(UC_HOOK_CODE, record_label, begin=mod.LVG_LABEL, end=mod.LVG_LABEL)
+
+                def turn(key, count):
+                    for _ in range(count):
+                        result = self.touch(key, name="rx0")
+                    return result
+
+                turn("right", 10)
+                distance = 3 + key_row
+                cases = (("TTL RX", "right"), ("TTL 接收", "left"), ("TTL RX", "right"))
+                for caption, selector in cases:
+                    labels.clear()
+                    for key in ("press", selector, "press"):
+                        self.touch(key, name="rx0")
+                    row = turn("right", distance)
+                    self.assertEqual(row["displayExecution"], "firmware", row.get("reason"))
+                    self.assertEqual(labels.get(panel.word(mod._RX_POOL + 8)), caption.encode())
+                    before = decode(row["screen"]).convert("RGB")
+                    opposite = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    returned = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    changed = ImageChops.difference(before, opposite).getbbox()
+                    self.assertIsNotNone(changed)
+                    self.assertGreaterEqual(changed[0], 245)
+                    self.assertIsNone(ImageChops.difference(before, returned).getbbox())
+                    turn("left", distance)
 
     def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
         for stock in (False, True):

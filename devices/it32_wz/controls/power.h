@@ -1,4 +1,5 @@
 /* Only the external M rows use the transmitter's extended coordinates. */
+#include "../../shared/manual_detents.h"
 #define OFF 255u
 #define BOOST 254u
 #define MAX_VALUE 130u
@@ -37,22 +38,7 @@ unsigned wz_change(unsigned dim,unsigned v,unsigned step,u32 lr,u32 r4) {
     if (!external(row))
         return FN(0x0802e6c8u,unsigned,unsigned,unsigned,unsigned)(dim,v,step);
     unsigned limit=cap();
-    if (step!=1 && step!=3 && step!=10) return v;
-    if (v==OFF) return OFF;
-    if (v==BOOST) return dim?0:v;
-    if (v>MAX_VALUE) return OFF;
-    if (v>limit) return dim?v:limit;
-    if (!dim && !v) return boost()?BOOST:0;
-    if (dim && v==limit) return v;
-    if (step==3) {
-        do {
-            v+=dim?1:-1;
-        } while (v && v<limit && v%10 && v%10!=3 && v%10!=7);
-    } else if (dim) {
-        v+=step;
-        if (v>limit) v=limit;
-    } else v=step>v?0:v-step;
-    return v;
+    LF_RETURN_MANUAL_DETENT(dim, v, step, limit, boost());
 }
 
 /* Some call sites keep the bank pointer in r3 across this leaf. */
