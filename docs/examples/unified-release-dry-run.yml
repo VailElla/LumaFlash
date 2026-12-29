@@ -1,0 +1,174 @@
+# Review fixture only. This path is outside .github/workflows, so GitHub does
+# not load it. The caller provides archived product fixtures, or one immutable
+# artifact per actual producer in the same run; no release writes are granted.
+name: Unified release rehearsal
+on:
+  workflow_call:
+    inputs:
+      fixture_artifact:
+        required: true
+        type: string
+      bridge_artifact:
+        required: false
+        type: string
+      version:
+        required: true
+        type: string
+      source:
+        required: true
+        type: string
+      provenance:
+        required: true
+        type: string
+      old_client_bridge:
+        required: false
+        type: string
+      include_library:
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: unified-rehearsal-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    outputs:
+      latest: ${{ steps.freeze.outputs.latest }}
+      roles: ${{ steps.freeze.outputs.roles }}
+    steps:
+      - id: freeze
+        env:
+          SOURCE: ${{ inputs.source }}
+          PROVENANCE: ${{ inputs.provenance }}
+          LIBRARY: ${{ inputs.include_library }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          case "$PROVENANCE" in
+            archive) latest="$SOURCE" ;;
+            same-run)
+              test "$GITHUB_REPOSITORY" = 'VailElla/LumaFlash'
+              test "$GITHUB_REF" = refs/heads/main
+              test "$GITHUB_SHA" = "$SOURCE"
+              latest=$(git ls-remote https://github.com/VailElla/LumaFlash.git refs/heads/main | cut -f1)
+              test "$SOURCE" = "$latest" ;;
+            *) exit 1 ;;
+          esac
+          roles='["windows","macos","android","app-feed","full","patch"]'
+          if [[ "$LIBRARY" == true ]]; then
+            roles='["windows","macos","android","app-feed","full","patch","library"]'
+          fi
+          printf 'latest=%s\nroles=%s\n' "$latest" "$roles" >> "$GITHUB_OUTPUT"
+  packages:
+    needs: freeze
+    strategy:
+      fail-fast: true
+      matrix:
+        role: ${{ fromJSON(needs.freeze.outputs.roles) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: inputs.provenance == 'archive'
+        with:
+          name: ${{ inputs.fixture_artifact }}
+          path: reviewed-products
+      - uses: actions/download-artifact@v4
+        if: inputs.provenance == 'same-run'
+        with:
+          name: ${{ inputs.fixture_artifact }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}
+          path: reviewed-producer
+      - run: python -m pip install -r requirements.txt
+      - name: Retain one non-overlapping scoped package and its receipt
+        env:
+          ROLE: ${{ matrix.role }}
+          VERSION: ${{ inputs.version }}
+          SOURCE: ${{ inputs.source }}
+          LATEST: ${{ needs.freeze.outputs.latest }}
+          PROVENANCE: ${{ inputs.provenance }}
+          LIBRARY: ${{ inputs.include_library }}
+        run: |
+          set -euo pipefail
+          case "$ROLE" in
+            windows|macos|android|app-feed) folder=app ;;
+            full) folder=full/assets ;;
+            patch) folder=patch ;;
+            library) folder=library ;;
+            *) exit 1 ;;
+          esac
+          source_dir="reviewed-products/$folder"
+          if [[ "$PROVENANCE" == same-run ]]; then
+            source_dir=reviewed-producer
+            if [[ "$ROLE" == full ]]; then source_dir=reviewed-producer/assets; fi
+          fi
+          args=(--role "$ROLE" --version "$VERSION" --source "$SOURCE" --latest "$LATEST"
+                --run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --provenance "$PROVENANCE" --input "$source_dir" --output lane)
+          [[ "$LIBRARY" != true ]] || args+=(--include-library)
+          python scripts/unified_release_workflow.py collect "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unified-lane-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}
+          path: lane/
+          retention-days: 1
+          if-no-files-found: error
+  assemble-one:
+    needs: [freeze, packages]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unified-lane-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: lanes
+      - uses: actions/download-artifact@v4
+        if: inputs.provenance == 'same-run'
+        with:
+          name: ${{ inputs.bridge_artifact }}
+          path: reviewed-bridge
+      - run: python -m pip install -r requirements.txt
+      - name: Verify the whole release and make one local decision
+        env:
+          VERSION: ${{ inputs.version }}
+          SOURCE: ${{ inputs.source }}
+          LATEST: ${{ needs.freeze.outputs.latest }}
+          PROVENANCE: ${{ inputs.provenance }}
+          BRIDGE: ${{ inputs.old_client_bridge }}
+          LIBRARY: ${{ inputs.include_library }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for lane in lanes/unified-lane-*; do
+            role=${lane#lanes/unified-lane-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-}
+            [[ "$role" =~ ^(windows|macos|android|app-feed|full|patch|library)$ ]]
+            test ! -e "lanes/$role"
+            mv "$lane" "lanes/$role"
+          done
+          args=(--version "$VERSION" --source "$SOURCE" --latest "$LATEST"
+                --run "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --provenance "$PROVENANCE"
+                --input lanes --output rehearsal-staged)
+          if [[ "$LIBRARY" == true ]]; then args+=(--include-library); fi
+          if [[ "$PROVENANCE" == same-run ]]; then
+            fetched=$(git ls-remote https://github.com/VailElla/LumaFlash.git refs/heads/main | cut -f1)
+            test "$SOURCE" = "$fetched"
+            args+=(--bridge "$BRIDGE" --bridge-evidence reviewed-bridge)
+          fi
+          python scripts/unified_release_workflow.py assemble "${args[@]}" | tee rehearsal-decision.json
+          (cd rehearsal-staged && sha256sum -c SHA256SUMS)
+      - name: Production publication disabled unconditionally
+        if: ${{ false }}
+        run: exit 1
