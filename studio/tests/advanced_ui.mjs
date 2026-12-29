@@ -81,7 +81,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       if(path==='/api/generate') {
         if (${Boolean(opts.all || opts.only)}) return fetchLocal(url,init);
         const files=body.devices.map(id=>({device:id,name:id,filename:id+'_keyD798.bin',patch_count:4,
-          size:1024,sha256:'b'.repeat(64),verify_results:[{ok:true,msg:'PASS'}]}));
+          size:1024,sha256:'b'.repeat(64),verify_results:[{ok:true,msg:'TTL RX：AUTO / TTL TX：STD + TTL Proto (fmt_RX / TTL_TX)'}]}));
         return api({build:{id:'fixture',created:'2026-01-01',key:{hex:'0xD798'},verify:true,files}});
       }
       if(path==='/api/flasher/scan-match') return api({devices:[1,2].map(n=>({id:'item'+n,hardware_key:'v'+n,
@@ -227,6 +227,19 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     return card.open && /[0-9a-f]{64}/.test(card.innerText) && /补丁点/.test(card.innerText) &&
       /离线验证/.test(card.innerText) && !!card.querySelector('a[download]');
   })()`));
+  if (!opts.only && !opts.all) {
+    check("普通离线结果中文化并保留可展开的原始验证文本", await evalJs(`(() => {
+      const checks=[...document.querySelector('.build-file').querySelectorAll('details')]
+        .find(d=>d.firstElementChild.textContent.startsWith('离线验证'));
+      checks.firstElementChild.click();
+      const raw=checks.querySelector('details');
+      const text=checks.querySelector('p').innerText;
+      if (!raw || raw.open || !text.includes('TTL 接收：AUTO / TTL 发射：STD + TTL 协议 (fmt_RX / TTL_TX)')) return false;
+      raw.firstElementChild.click();
+      return raw.open && raw.querySelector('pre').innerText ===
+        '通过 · TTL RX：AUTO / TTL TX：STD + TTL Proto (fmt_RX / TTL_TX)';
+    })()`));
+  }
   check("本次制作的文件集与目标一致",await evalJs(`(() => {
     const sent=window.requests.find(r=>r.path==='/api/generate').body;
     return sent.key==='0xD798' && sent.devices.join()===Bench.selected().map(d=>d.id).join() &&
