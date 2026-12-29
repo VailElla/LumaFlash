@@ -1,5 +1,6 @@
 /* The body, Multi and RX must continue to use their own timing paths. */
 #include "controls.h"
+#include "../../shared/manual_detents.h"
 #if R_MODEL
 #define OLD_STEP 0x0809c268u
 #define START_DISPLAY "0x0809c22d"
@@ -66,22 +67,7 @@ unsigned it_change(unsigned dim,unsigned v,unsigned step,u32 lr,u32 r4,u32 r5) {
     if (!remote(lr-0x08000005u,r4,r5))
         return FN(OLD_STEP,unsigned,unsigned,unsigned,unsigned)(dim,v,step);
     unsigned limit=cap();
-    if (step!=1 && step!=3 && step!=10) return v;
-    if (v==OFF) return OFF;
-    if (v==BOOST) return dim?0:v;
-    if (v>MAX_VALUE) return OFF;
-    if (v>limit) return dim?v:limit;
-    if (!dim && !v) return boost()?BOOST:0;
-    if (dim && v==limit) return v;
-    if (step==3) {
-        do {
-            v+=dim?1:-1;
-        } while (v && v<limit && v%10 && v%10!=3 && v%10!=7);
-    } else if (dim) {
-        v+=step;
-        if (v>limit) v=limit;
-    } else v=step>v?0:v-step;
-    return v;
+    LF_RETURN_MANUAL_DETENT(dim, v, step, limit, boost());
 }
 
 /* Some call sites keep the bank pointer in r3 across this leaf. */

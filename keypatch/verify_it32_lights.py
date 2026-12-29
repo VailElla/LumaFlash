@@ -203,6 +203,35 @@ class DockLights(unittest.TestCase):
                             self.assertEqual(get(b.u, R + 0x1FEE0), 1)
                     self.assertFalse(b.wire)
 
+    def test_fixture_blocked_send_caption_and_native_font_fit(self):
+        for d in ("it32", "it32r", "it32_wz"):
+            for language, expected in ((0, "无发射"), (1, "TX?")):
+                with self.subTest(device=d, language=language):
+                    b = Touch(d, True, 0, language=language)
+                    for page in (0, 4, 8):
+                        b.select(page)
+                        before = b.screen()
+                        role = get(b.u, R + 0x828)
+                        self.assertNotIn(expected.encode(), before)
+                        put(b.u, R + 0x828, 2)  # Receive role cannot send fixture actions.
+                        b.screen()
+                        blocked = [x for x in b.captions if x[0].decode() == expected]
+                        self.assertEqual(len(blocked), 1, b.labels)
+                        _text, font, bounds = blocked[0]
+                        self.assertEqual((bounds[0], bounds[2]), (160, 251))
+                        if language == 0:  # English is covered by exact whole-frame parity.
+                            desc, size, width = R + 0x9500, get(b.u, font + 8, 2), 0
+                            for ch in expected:
+                                b.u.mem_write(desc, bytes(24))
+                                self.assertTrue(b.q.call(get(b.u, font, 4), font, desc, ord(ch), 0),
+                                                (d, expected, ch))
+                                width += get(b.u, desc + 4, 2)
+                            self.assertGreaterEqual(bounds[2] - bounds[0] + 1 - width, 8)
+                            self.assertLessEqual(bounds[1] + size - 1, bounds[3])
+                        put(b.u, R + 0x828, role)
+                        self.assertEqual(b.screen(), before)
+                    self.assertFalse(b.wire)
+
     def test_touch_and_outputs(self):
         for d in sorted(c.X5):
             for offset in (0, 1):
