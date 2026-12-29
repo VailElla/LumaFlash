@@ -335,4 +335,48 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     .some(n => n.querySelector("summary")?.textContent.startsWith("#99 ·") &&
       n.querySelector(".hint")?.textContent.includes("记录 发射机位 2") &&
       n.querySelector("pre")?.textContent.includes("记录 TX_ID=2"))`);
+
+  if (!await evalJs("Bench.demo")) {
+    // Hold a local history response to exercise repeated clicks before it returns.
+    await evalJs(`(() => {
+      const fetchLocal=window.fetch;
+      const reply=data=>new Response(JSON.stringify({ok:true,...data}),{headers:{"Content-Type":"application/json"}});
+      const file={device:"ad100",filename:"local-fixture.bin",sha256:"a".repeat(64),size:2};
+      const build={id:"history-fixture",created:"本地生成样本",files:[file]};
+      window.historyProbe={count:0,unblock:null,restore:()=>{window.fetch=fetchLocal;}};
+      window.fetch=(url,init)=>{
+        if (url==="/api/builds") return Promise.resolve(reply({builds:[build]}));
+        if (url==="/api/builds/history-fixture") {
+          historyProbe.count++;
+          return new Promise(resolve=>{historyProbe.unblock=()=>resolve(reply(build));});
+        }
+        return fetchLocal(url,init);
+      };
+    })()`);
+    try {
+      await click('#tools a[href="#history"]');
+      await waitFor("可打开本地生成记录清单",
+        'document.querySelector("#history section button")?.textContent === "查看清单"');
+      await click("#history section button");
+      await waitFor("清单加载中提示清晰",
+        'document.querySelector("#history section button").getAttribute("aria-busy") === "true"');
+      await click("#history section button");
+      check("同一清单加载时只发一次请求", await evalJs("historyProbe.count === 1"));
+      await evalJs("historyProbe.unblock()");
+      await waitFor("一份清单加载完成并保持展开",
+        'document.querySelector("#history section button").getAttribute("aria-expanded") === "true" && !document.querySelector("#history section .stack").hidden');
+      check("下载入口仍指向相同记录",
+        await evalJs('[...document.querySelectorAll("#history section a")].some(a => new URL(a.href).pathname === "/api/builds/history-fixture/local-fixture.bin")'));
+      await click("#history section button");
+      await waitFor("收起生成清单",
+        'document.querySelector("#history section button").getAttribute("aria-expanded") === "false"');
+      await click("#history section button");
+      await waitFor("重新展开已读取的同一清单",
+        'document.querySelector("#history section button").getAttribute("aria-expanded") === "true" && historyProbe.count === 1');
+    } finally {
+      await evalJs("historyProbe.restore()");
+      await click('#tools a[href="#sim"]');
+      await waitFor("回到原工具页", '!Bench.$("sim").hidden');
+    }
+  }
 }

@@ -616,18 +616,41 @@
     }
     for (const build of builds) {
       const result = el("div","stack");
+      const id = encodeURIComponent(build.id);
+      let loaded = false, loading = false;
+      result.id = "history-files-" + id;
+      result.hidden = true;
+      const show = (b, expanded) => {
+        result.hidden = !expanded;
+        b.setAttribute("aria-expanded", String(expanded));
+        b.textContent = expanded ? "收起" : "查看清单";
+      };
+      const toggle = button("查看清单", async b => {
+        if (loading) return;
+        if (loaded) return show(b, result.hidden);
+        loading = true;
+        b.setAttribute("aria-busy", "true");
+        b.textContent = "正在载入…";
+        try {
+          const full = await api("/api/builds/" + id);
+          if (!current()) return;
+          result.replaceChildren(...full.files.map(f => fileView(f,full)));
+          loaded = true;
+          show(b, true);
+        } catch (error) {
+          if (!current()) return;
+          show(b, false);
+          throw error;
+        } finally {
+          loading = false;
+          b.removeAttribute("aria-busy");
+        }
+      }, "small");
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-controls", result.id);
       const info = el("div","between",
         el("div","",el("h3","",build.created || build.id),hint((build.key || "") + " · " + build.files.length + " 个文件")),
-        el("div","wrap",link("下载 ZIP", "/api/builds/" + encodeURIComponent(build.id) + "/all.zip"),
-          button("查看清单",async b => {
-            if (!result.children.length) {
-              const full = await api("/api/builds/" + encodeURIComponent(build.id));
-              result.replaceChildren(...full.files.map(f => fileView(f,full)));
-            }
-            result.hidden = !result.hidden;
-            b.textContent = result.hidden ? "查看清单" : "收起";
-          },"small")));
-      result.hidden = true;
+        el("div","wrap",link("下载 ZIP", "/api/builds/" + id + "/all.zip"), toggle));
       $("history").append(el("section","card stack",info,result));
     }
   }
