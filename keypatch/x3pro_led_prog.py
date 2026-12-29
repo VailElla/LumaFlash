@@ -42,6 +42,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import container  # noqa: E402
+from families import lighting
 import x3pro_cct_program as dual  # noqa: E402
 import x3pro_panel_link as panel  # noqa: E402
 
@@ -1810,7 +1811,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.uxtb(3, 3)
     a.cmp_imm(3, 0)
     a.beq_w("s24_hold_c3")  # A legacy HSI/FX hold must not transmit 0 K.
-    a.movs(0, 0xA9); a.mov(1, 5); a.movs(2, 0xD8)
+    a.movs(0, 0xA9); a.mov(1, 5); a.movs(2, lighting.COLOR)
     a.bl(spec.rf_queue_frame)
     a.mov(3, 8)
     a.lsrs_imm(3, 3, 8)
@@ -2134,7 +2135,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     guard_group(1, "b1_gid_ok")
     guard_byte(2, 1)
     guard_byte(3, 100)
-    guard_byte(4, 100, 18)
+    guard_byte(4, lighting.CCT_MAX, lighting.CCT_MIN)
     guard_byte(5, 3)
     a.movs(0, 0)
     a.strb_w(0, 4, dual.CURRENT)
@@ -2217,7 +2218,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     a.cmp_imm(0, 1)
     a.bne_w("b3_cct_ok")
     a.label("b3_check_cct")
-    guard_byte(5, 100, 18)
+    guard_byte(5, lighting.CCT_MAX, lighting.CCT_MIN)
     a.label("b3_cct_ok")
     guard_hsi(6)
     guard_duration(9)
@@ -2366,9 +2367,9 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     guard_len(7, 8)
     guard_duration(0)
     guard_byte(2, 100)
-    guard_byte(3, 100, 18)
+    guard_byte(3, lighting.CCT_MAX, lighting.CCT_MIN)
     guard_byte(4, 100)
-    guard_byte(5, 100, 18)
+    guard_byte(5, lighting.CCT_MAX, lighting.CCT_MIN)
     guard_byte(6, 1)
     a.cmp_imm(7, 8)
     a.bcc_w("b5_gid_ok")

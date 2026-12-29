@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from families import shoot_plan as shot
+
 from families import g1_fri as v
 
 
@@ -228,7 +230,7 @@ def _snapshot(addr, spec, tx):
     a.emit(v._avr_ldi(17, 0xFF))
     a.label("mode")
     a.emit(v._avr_mov(24, 28))
-    a.emit(v._avr_ldi(22, 0xB1))
+    a.emit(v._avr_ldi(22, shot.MODE))
     a.emit(v._avr_mov(20, 16))
     a.emit(v._avr_call(tx))
     a.emit(v._avr_and(16, 16))
@@ -239,7 +241,7 @@ def _snapshot(addr, spec, tx):
     a.emit(v._avr_call(ps["enc_eep"]["start"]))
     a.label("encoded")
     a.emit(v._avr_mov(20, 24))
-    a.emit(v._avr_ldi(22, 0xBB))
+    a.emit(v._avr_ldi(22, shot.LEVEL_BASE))
     a.emit(v._avr_add(22, 16))
     a.emit(v._avr_mov(24, 28))
     a.emit(v._avr_call(tx))

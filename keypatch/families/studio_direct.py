@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+import native_ttl_rx as rx_wire
 from dataclasses import dataclass
 
 from native_ttl_rx import t16_b, t16_bcond, t16_bl, t16_ldr_pc
@@ -67,30 +68,23 @@ def _display(device, start):
 def _policy(base, split=False):
     # r3 = native profile pointer, r4 = two-byte scratch, r0 saved by caller.
     a = _T1Asm(base)
-    a.cmp_imm(1, 0xE5)
+    a.cmp_imm(1, rx_wire.KEY_EFF)
     a.bcc("bne", "standard")
-    a.ldrb_imm(0, 4)
-    a.cmp_imm(0, 0)
-    a.bcc("bne", "borrowed")
-    a.ldrb_imm(0, 3)
-    a.strb_imm(0, 4, 1)
-    a.label("borrowed")
-    a.movs(0, 1)
-    a.strb_imm(0, 4)
-    a.strb_imm(0, 3)
-    a.movs(1, 0xB9)
+    rx_wire.borrow_once(a, load=a.ldrb_imm, store=a.strb_imm, compare=a.cmp_imm, movs=a.movs,
+                        branch_ne=lambda target: a.bcc("bne", target), cache=4, profile=3, tmp=0)
+    a.movs(1, rx_wire.KEY_STOCK_TTL)
     if split:
         a.b("done")
     else:
         a.bx_lr()
     a.label("standard")
-    a.cmp_imm(1, 0xC0)
+    a.cmp_imm(1, rx_wire.KEY_STOCK_BRAND)
     a.bcc("bne", "release")
     a.strb_imm(2, 4, 1)
     a.cmp_imm(2, 1)
     a.bcc("bne", "clear")
     a.label("release")
-    a.cmp_imm(1, 0xB9)
+    a.cmp_imm(1, rx_wire.KEY_STOCK_TTL)
     a.bcc("bne", "done")
     a.ldrb_imm(0, 4)
     a.cmp_imm(0, 0)

@@ -123,7 +123,7 @@ class X1TUsb(unittest.TestCase):
     def test_option_and_address_windows(self):
         self.assertEqual(set(INPUT), catalog.USB_DIAL - catalog.USB_ARM_DIAL)
         root = Path(__file__).resolve().parents[1] / "devices/x1tc/controls"
-        digest = sha256((root/"usb.c").read_bytes() + (root/"board.h").read_bytes()).hexdigest()
+        digest = sha256((root/"usb.c").read_bytes() + (root/"board.h").read_bytes() + (root/"../../shared/runtime_hid.h").read_bytes()).hexdigest()
         for did in INPUT:
             m = load(did)
             module = x1t_numeric.MODULES[did]

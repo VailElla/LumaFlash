@@ -1,6 +1,6 @@
 """Generated X3 Pro USB service only. Rebuild with devices/x3pros/usb/rebuild.py."""
 
-SOURCE_SHA256 = "e71ffa99c1ad9829990483744a204828cc5bf65a6629ad693d02e8c97cae4033"
+SOURCE_SHA256 = "9efec1aa038a92a38419aee50deadac11fe7c48590c5be74bca42770959d3eff"
 SHA256 = "31fb646f6442cee50e74e8cf56dd464fbaf189014f7a7fe2eded078192e838ff"
 START = 0x081da100
 ENTRIES = {

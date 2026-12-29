@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from families.hss_curve import low_end
+
 import struct
 
 
@@ -12,7 +14,7 @@ def ramp(word, count):
         raise ValueError(f"unexpected low HSS compare {compare}")
     # Preserve the first calibrated point. Allow ~20% less compare per
     # extra stop. Command spacing is experimental, not photometric EV.
-    return [word - (compare * (count - i) + 25) // 50 for i in range(count)]
+    return low_end(word, count)
 
 
 def dotmatrix(rom, base, sites):

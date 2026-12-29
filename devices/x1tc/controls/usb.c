@@ -192,35 +192,37 @@ stall:
     OUT0.status = 0;
 }
 
+#include "../../shared/runtime_hid.h"
+
 static void report(void) {
     u8 op=RX1[2], a=RX1[3], b=RX1[4], c=RX1[5];
-    if (OUT1.count!=64 || RX1[0]!=90 || RX1[1]!=165 || (op^a^b^c)!=RX1[6]) return;
-    if (op==5) {
+    if (!HID_VALID(OUT1.count, RX1, op, a, b, c)) return;
+    if (op == HID_MIRROR) {
         if (!(IN1.status&NAK)) return;
-        for (u8 i=0; i<64; ++i) TX1[i]=0;
-        TX1[0]=90;
-        TX1[1]=165;
-        TX1[2]=133;
+        for (u8 i=0; i<HID_SIZE; ++i) TX1[i]=0;
+        TX1[0]=HID_MAGIC0;
+        TX1[1]=HID_MAGIC1;
+        TX1[2]=HID_PONG;
         TX1[3]=a!=0;
-        TX1[4]=2;
-        TX1[6]=135^TX1[3];
+        TX1[4]=HID_VERSION;
+        TX1[6]=HID_PONG_XOR(TX1[3]);
         TX1[7]=RX1[7];
-        IN1.count=64;
+        IN1.count=HID_SIZE;
         IN1.status &= DATA1;
         return;
     }
     if (M(ROLE) || M(BUSY) || M(CONTACT)) return;
-    if (op==1) {
-        fire(9);
-        if (a>=2) fire(9);
-    } else if (op==2) {
-        if (a!=80 && a>=16) return;
-        if (b==188 && c>130 && c<254) return;
+    if (op == HID_FIRE) {
+        fire(HID_FIRE_CODE);
+        if (HID_REPEAT(a)) fire(HID_FIRE_CODE);
+    } else if (op == HID_PROP) {
+        if (HID_BAD_GROUP(a)) return;
+        if (HID_BAD_POWER(b,c)) return;
         /* Preserve the requested on-air address through the active GR offset. */
-        send(a==80 ? 80 : ((a-10-M(GR)) & 15),b,c);
-    } else if (op==3) {
+        send(a==HID_ALL ? HID_ALL : NATIVE_ROW(a),b,c);
+    } else if (op == HID_SHORT) {
         fire(a);
-    } else if (op==4 && a<32 && b<=99) {
+    } else if (op == HID_CHANNEL && HID_TUNER(a,b)) {
         M(CHANNEL)=a;
         M(ID)=b;
         tune(a);

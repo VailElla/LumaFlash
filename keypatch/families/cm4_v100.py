@@ -9082,3 +9082,9 @@ def _verify_native_ttl_rx(
             b9_ok = False
     check(b9_ok, "原版 0xB9 回归测试 (0xC0/0xA0/0x80/0x58 -> ttl_arr[0x%08X+grp], brand保持)"
           % nttl["ttl_arr"])
+
+
+def rc9_overlay_options(device, options):
+    """RC9 already supplies these features. Disable only the extra injection."""
+    return dict(common.normalize_options(device, options), unlock_1024=False,
+                overdrive_11=False, native_ttl=False)

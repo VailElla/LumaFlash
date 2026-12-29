@@ -72,22 +72,11 @@ def _u16(v: int) -> bytes:
     return struct.pack("<H", v & 0xFFFF)
 
 
+from thumb_encoding import decode_bl
+
+
 def _dec_bl(rom: bytes, addr: int) -> int | None:
-    o = _off(addr)
-    if o < 0 or o + 4 > len(rom):
-        return None
-    hw1, hw2 = struct.unpack_from("<HH", rom, o)
-    if (hw1 & 0xF800) != 0xF000 or (hw2 & 0xD000) != 0xD000:
-        return None
-    s = (hw1 >> 10) & 1
-    j1 = (hw2 >> 13) & 1
-    j2 = (hw2 >> 11) & 1
-    i1 = j1 if s else ((~j1) & 1)
-    i2 = j2 if s else ((~j2) & 1)
-    off = (s << 24) | (i1 << 23) | (i2 << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
-    if s:
-        off -= 1 << 25
-    return (addr + 4 + off) & ~1
+    return decode_bl(rom, addr, BASE)
 
 
 def _dec_ldr_pc(rom: bytes, va: int) -> tuple[int, int] | None:
@@ -685,16 +674,16 @@ def _build_caves_and_master_tx(info: dict, ext: dict) -> tuple[list[tuple[int, b
         a2.emit16(0xB2C5)                            # uxtb r5, r0 (b9_val)
         a2.emit16(0x460E)                            # mov  r6, r1 ((off<<1) | is_hss)
         a2.emit16(0x1C64)                            # adds r4, r4, #1 (grp_arg 1..3)
-        a2.emit16(0x4620, 0x21B9, 0x462A)            # mov r0,r4; movs r1,#0xB9; mov r2,r5
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[0], 0x462A)            # mov r0,r4; movs r1,#0xB9; mov r2,r5
         a2.bl(send_prop)                             # emit (grp, 0xB9, b9_val) FIRST
         a2.emit16(0x2201, 0x4032, 0x3200 | proto_hi) # r2 = (r6 & 1) + proto_hi
-        a2.emit16(0x2100 | nttl_rx.KEY_HDR, 0x2000 | nttl_rx.GRP_ALL)  # r1=0xE0, r0=0x50
+        a2.emit16(0x2100 | nttl_rx.STOCK_FIRST[1], 0x2000 | nttl_rx.GRP_ALL)  # r1=0xE0, r0=0x50
         a2.bl(send_prop)                             # emit (0x50, 0xE0, proto_hi|is_hss) SECOND
         a2.b(a01.labels["calc_eff_part1"])           # +20 b calc_eff_part1
         a2.label("e5_mul_tail")
         assert a2.pc == e5_mul_va, (hex(a2.pc), hex(e5_mul_va))
         a2.emit16(0x0A12, 0x18D2)                    # lsrs r2,r2,#8; adds r2,r2,r3 (eff 8u/EV)
-        a2.emit16(0x4620, 0x2100 | nttl_rx.KEY_EFF)  # mov r0,r4; movs r1,#0xE5
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[2])  # mov r0,r4; movs r1,#0xE5
         a2.bl(send_prop)                             # emit (grp, 0xE5, eff) THIRD
         a2.emit16(0xBD70)                            # pop {r4, r5, r6, pc}
         b2 = a2.finish()
@@ -734,13 +723,13 @@ def _build_caves_and_master_tx(info: dict, ext: dict) -> tuple[list[tuple[int, b
         a2 = _Asm(c2)
         a2.label("master_nttl_tx")
         a2.emit16(0xB570, 0xB2C5, 0x460E, 0x1C64)    # push {r4..r6,lr}; uxtb r5,r0; mov r6,r1; adds r4,#1
-        a2.emit16(0x4620, 0x21B9, 0x462A)
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[0], 0x462A)
         a2.bl(send_prop)                             # emit (grp, 0xB9, b9_val) FIRST
         a2.emit16(0x2200 | proto_hi, 0x4332)         # movs r2,#0x30; orrs r2,r6
-        a2.emit16(0x2100 | nttl_rx.KEY_HDR, 0x2000 | nttl_rx.GRP_ALL)
+        a2.emit16(0x2100 | nttl_rx.STOCK_FIRST[1], 0x2000 | nttl_rx.GRP_ALL)
         a2.bl(send_prop)                             # emit (0x50, 0xE0, 0x30|is_hss) SECOND
         a2.bl(a3.labels["nikon_calc_eff"])           # r2 = eff (8u/EV)
-        a2.emit16(0x4620, 0x2100 | nttl_rx.KEY_EFF)
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[2])
         a2.bl(send_prop)                             # emit (grp, 0xE5, eff) THIRD
         a2.emit16(0xBD70)
         b2 = a2.finish()
@@ -778,12 +767,12 @@ def _build_caves_and_master_tx(info: dict, ext: dict) -> tuple[list[tuple[int, b
         a2.emit16(0xB560, 0x1E5E, 0x41B6, 0x4276)  # push, subs r6,r3,#1, sbcs r6,r6, negs r6,r6
         a2.bl(a01.labels["canon_sub2_clamp"])        # r0 = clamp(raw - sx8(grp_fec) - sx8(cam_fec), 0, 255)
         a2.emit16(0x4605)                            # mov  r5, r0 (eff == b9_repaired)
-        a2.emit16(0x4620, 0x21B9, 0x462A)            # mov r0,r4; movs r1,#0xB9; mov r2,r5
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[0], 0x462A)            # mov r0,r4; movs r1,#0xB9; mov r2,r5
         a2.bl(send_prop)                             # emit (grp, 0xB9, eff) FIRST
-        a2.emit16(0x2000 | nttl_rx.GRP_ALL, 0x2100 | nttl_rx.KEY_HDR)
+        a2.emit16(0x2000 | nttl_rx.GRP_ALL, 0x2100 | nttl_rx.STOCK_FIRST[1])
         a2.emit16(0x2200 | proto_hi, 0x4332)         # movs r2,#0x10; orrs r2,r6
         a2.bl(send_prop)                             # emit (0x50, 0xE0, 0x10|is_hss) SECOND
-        a2.emit16(0x4620, 0x2100 | nttl_rx.KEY_EFF, 0x462A)
+        a2.emit16(0x4620, 0x2100 | nttl_rx.STOCK_FIRST[2], 0x462A)
         a2.bl(send_prop)                             # emit (grp, 0xE5, eff) THIRD
         a2.emit16(0xBD60)                            # pop {r5, r6, pc}
         b2 = a2.finish()

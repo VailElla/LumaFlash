@@ -150,21 +150,7 @@ def _t_uxtb(rd: int, rm: int) -> bytes:
     return struct.pack("<H", 0xB2C0 | ((rm & 7) << 3) | (rd & 7))
 
 
-def _t_bl(addr: int, target: int) -> bytes:
-    off = target - (addr + 4)
-    assert -0x400000 <= off <= 0x3FFFFE and off % 2 == 0, (hex(addr), hex(target), off)
-    s = 1 if off < 0 else 0
-    i1 = (off >> 23) & 1
-    i2 = (off >> 22) & 1
-    j1 = i1 if s else ((~i1) & 1)
-    j2 = i2 if s else ((~i2) & 1)
-    imm10 = (off >> 12) & 0x3FF
-    imm11 = (off >> 1) & 0x7FF
-    return struct.pack(
-        "<HH",
-        0xF000 | (s << 10) | imm10,
-        0xD000 | (j1 << 13) | (j2 << 11) | imm11,
-    )
+from thumb_encoding import bl as _t_bl
 
 
 def _t_b16(src: int, dst: int) -> bytes:
@@ -178,23 +164,11 @@ def _off(addr: int) -> int:
     return addr - BASE
 
 
+from thumb_encoding import decode_bl
+
+
 def _dec_bl(rom: bytes, addr: int) -> int | None:
-    """解码 Thumb-1 32 位 BL 指令目标地址（偶数地址）；非 BL 返回 None。"""
-    o = _off(addr)
-    if o < 0 or o + 4 > len(rom):
-        return None
-    hw1, hw2 = struct.unpack_from("<HH", rom, o)
-    if (hw1 & 0xF800) != 0xF000 or (hw2 & 0xD000) != 0xD000:
-        return None
-    s = (hw1 >> 10) & 1
-    j1 = (hw2 >> 13) & 1
-    j2 = (hw2 >> 11) & 1
-    i1 = j1 if s else ((~j1) & 1)
-    i2 = j2 if s else ((~j2) & 1)
-    off = (s << 24) | (i1 << 23) | (i2 << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
-    if s:
-        off -= 1 << 25
-    return (addr + 4 + off) & ~1
+    return decode_bl(rom, addr, BASE)
 
 
 class _ThumbAsm:

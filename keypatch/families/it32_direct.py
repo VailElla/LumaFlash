@@ -6,6 +6,9 @@ detached, with its own flash base, call sites, delay and soft divide.
 
 from __future__ import annotations
 
+import ttl_meter as ttl
+import native_ttl_rx as rx_wire
+
 from native_ttl_rx import t16_bl
 from speedlite_cm4_native_ttl import t32_sdiv
 from trigger_native_ttl import _T1Asm
@@ -27,15 +30,10 @@ _SLOTS = (
 )
 # Same radio offsets as the iT30/iT32 metering paths, indexed by the
 # runtime shoe type, not by the position of the embedded image.
-_PROFILES = (
-    (0, 0, 0),
-    (0x10, 0, 0),
-    (0x30, 59, 75),
-    (0x20, 17, 17),
-    (0x50, 10, 9),
-    (0x40, 11, 2),
-    (0, 0, 0),
-    (0x60, 10, 5),
+_PROFILES = tuple(
+    (proto, *ttl.SPEEDLITE[ttl.PROTO[proto]].offsets) if proto not in (0, 0x10)
+    else (proto, 0, 0)
+    for proto in (0, 0x10, 0x30, 0x20, 0x50, 0x40, 0, 0x60)
 )
 
 
@@ -174,21 +172,21 @@ def _emit(base, sender, delay, mount=None, divide=None):
     a.movs(7, 255)
     a.label("send")
     a.movs(0, 0x50)
-    a.movs(1, 0xE0)
+    a.movs(1, rx_wire.SESSION_FIRST[0])
     a.mov(2, 6)
     a.bl(sender)
-    a.movs(0, 20)
+    a.movs(0, rx_wire.FRAME_GAP_US)
     a.bl(delay)
     a.mov(0, 4)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.mov(2, 5)
     a.bl(sender)
     a.cmp_imm(4, 0x50)
     a.bcc("beq", "done")
-    a.movs(0, 20)
+    a.movs(0, rx_wire.FRAME_GAP_US)
     a.bl(delay)
     a.mov(0, 4)
-    a.movs(1, 0xE5)
+    a.movs(1, rx_wire.SESSION_FIRST[2])
     a.mov(2, 7)
     a.bl(sender)
     a.label("done")

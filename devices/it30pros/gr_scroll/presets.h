@@ -1,3 +1,4 @@
+#include "../../shared/scene_fields.h"
 /* iT30Pro. The native settings scan uses the final 25 x 80
  * bytes at 0x0800b800 in erase sector 2. Nothing below is an erase-on-save
  * path. Never write the application, native settings, or the board word at
@@ -156,7 +157,7 @@ static int scene_valid(const Scene *r) {
         int f = saved_fec(v);
         unsigned pct = saved_pct(v), flash = flash_code(v);
         if (flash) {
-            if (flash < 18 || flash > 100) return 0;
+            if (LF_BAD_CCT(flash)) return 0;
             marker = 0xc3;
         }
         if (!(r->mask & BIT(i))) {
@@ -165,7 +166,7 @@ static int scene_valid(const Scene *r) {
         }
         if (mode > OFF || !allowed(v->power) || f < -FEC_LIMIT || f > FEC_LIMIT ||
             v->mm == 255 || (pct && (pct < min_pct || pct > 100)) ||
-            (v->cct && (v->cct < 18 || v->cct > 100)) || (lamp == FIXED && !pct))
+            (v->cct && (LF_BAD_CCT(v->cct))) || (lamp == FIXED && !pct))
             return 0;
         if (mode == TTL && (!ttl_group(i) || ++ttl > SLOTS)) return 0;
         if (v->power == BOOST && mode != MANUAL) return 0;

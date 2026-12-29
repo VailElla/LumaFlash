@@ -63,6 +63,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+import thumb_encoding as thumb
+
 import common  # noqa: E402
 from families import x3_family, x3_shutter  # noqa: E402
 
@@ -538,12 +540,7 @@ class _Asm:
     def bcs(self, target) -> None:
         self._cond("bcs", target)
 
-    def _far_cond(self, cond, target) -> None:
-        inv = {"beq": "bne", "bne": "beq", "bcs": "bcc", "bcc": "bcs"}[cond]
-        lbl = "__far_%d" % len(self.buf)
-        getattr(self, inv)(lbl)
-        self.b_w(target)
-        self.label(lbl)
+    _far_cond = thumb.far_cond
 
     def beq_far(self, target) -> None:
         self._far_cond("beq", target)
@@ -554,21 +551,9 @@ class _Asm:
     def bcs_far(self, target) -> None:
         self._far_cond("bcs", target)
 
-    def movw(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 0x7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF240 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movw = thumb.movw
 
-    def movt(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 0x7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF2C0 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movt = thumb.movt
 
     def push(self, low_regs: int, lr: bool = False) -> None:
         self.emit(_pack16(0xB400 | (0x100 if lr else 0) | (low_regs & 0xFF)))
@@ -587,47 +572,13 @@ class _Asm:
         self.fix.append(("bl", off, target))
 
     # --- 回填 -----------------------------------------------------------
-    def _resolve(self, target) -> int:
-        if isinstance(target, str):
-            if target not in self.labels:
-                raise ValueError("未定义标签 %s" % target)
-            return self.labels[target]
-        return int(target)
+    _resolve = thumb.resolve
 
-    @staticmethod
-    def _branch_imm(addr: int, target: int) -> int:
-        off = target - (addr + 4)
-        if off % 2:
-            raise ValueError("分支目标未按 2 字节对齐: 0x%08X -> 0x%08X" % (addr, target))
-        if not (-(1 << 24) <= off < (1 << 24)):
-            raise ValueError("分支超出 ±16MB: 0x%08X -> 0x%08X" % (addr, target))
-        return off
+    _branch_imm = staticmethod(thumb.branch_offset)
 
-    @staticmethod
-    def _enc_bl(off: int) -> bytes:
-        s = 1 if off < 0 else 0
-        imm = off & 0x1FFFFFF
-        i1 = (imm >> 23) & 1
-        i2 = (imm >> 22) & 1
-        imm10 = (imm >> 12) & 0x3FF
-        imm11 = (imm >> 1) & 0x7FF
-        j1 = (1 - i1) ^ s
-        j2 = (1 - i2) ^ s
-        return struct.pack("<HH", 0xF000 | (s << 10) | imm10,
-                           0xD000 | (j1 << 13) | (j2 << 11) | imm11)
+    _enc_bl = staticmethod(thumb.enc_bl)
 
-    @staticmethod
-    def _enc_bw(off: int) -> bytes:
-        s = 1 if off < 0 else 0
-        imm = off & 0x1FFFFFF
-        i1 = (imm >> 23) & 1
-        i2 = (imm >> 22) & 1
-        imm10 = (imm >> 12) & 0x3FF
-        imm11 = (imm >> 1) & 0x7FF
-        j1 = (1 - i1) ^ s
-        j2 = (1 - i2) ^ s
-        return struct.pack("<HH", 0xF000 | (s << 10) | imm10,
-                           0x9000 | (j1 << 13) | (j2 << 11) | imm11)
+    _enc_bw = staticmethod(thumb.enc_bw)
 
     def build(self) -> bytes:
         for kind, off, target in self.fix:

@@ -31,6 +31,8 @@
 """
 from __future__ import annotations
 
+import ttl_meter as ttl
+
 from dataclasses import dataclass
 import struct
 
@@ -916,7 +918,7 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
 
     # (a) 先发品牌会话头：(0x50, 0xE0, proto_hi | is_hss)
     a.movs(0, _nttl_rx.GRP_ALL)
-    a.movs(1, _nttl_rx.KEY_HDR)
+    a.movs(1, _nttl_rx.SESSION_FIRST[0])
     a.movs(2, sp.proto_hi)
     a.orrs(2, 6)
     a.bl(sp.send_prop)
@@ -924,13 +926,14 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
     # (b) ALL 组 (grp==0x50)：同步 0xC0 品牌值（非 Canon）后仅发 0xB9，不污染 (0x50, 0xE5) 预闪掩码槽
     a.cmp_imm(4, _nttl_rx.GRP_ALL)
     a.bcc("bne", "nttl_grp_tx")
-    if sp.stock_brand != _nttl_rx.STOCK_BRAND_8EV:
+    broadcast = _nttl_rx.group_plan(broadcast=True, stock_brand=sp.stock_brand)
+    for key in broadcast[1:-1]:
         a.movs(0, _nttl_rx.GRP_ALL)
-        a.movs(1, _nttl_rx.KEY_STOCK_BRAND)
+        a.movs(1, key)
         a.movs(2, sp.stock_brand)
         a.bl(sp.send_prop)
     a.movs(0, _nttl_rx.GRP_ALL)
-    a.movs(1, _nttl_rx.KEY_STOCK_TTL)
+    a.movs(1, broadcast[-1])
     a.mov(2, 5)
     a.bl(sp.send_prop)
     a.pop(0x170)
@@ -938,7 +941,7 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
     # (c) 单组/多组 (grp!=0x50)：先发修复版原版 (grp, 0xB9, fixed_b9)，再发统一 8 u/EV (grp, 0xE5, eff_b0)
     a.label("nttl_grp_tx")
     a.mov(0, 4)
-    a.movs(1, _nttl_rx.KEY_STOCK_TTL)
+    a.movs(1, _nttl_rx.SESSION_FIRST[1])
     a.mov(2, 5)
     a.bl(sp.send_prop)
 
@@ -951,13 +954,13 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
         a.cmp_imm(6, 0)
         a.bcc("bne", "nik_e5_hss")
         a.mov(0, 5)
-        a.adds_imm8(0, 120 - 0x3A)    # r0 = d12 + 120 = r5 + 62 (always >= 62)
+        a.adds_imm8(0, 120 - ttl.COMPACT["N"].normal)    # r0 = d12 + 120 = r5 + 62 (always >= 62)
         a.b("nik_e5_scale")
         a.label("nik_e5_hss")
         a.mov(0, 5)
         a.adds_imm8(0, 0x80)
         a.uxtb(0, 0)                  # unwrapped in 0..255
-        a.adds_imm8(0, 120 - 0x44)    # r0 = d12 + 120 = unwrapped + 52 (always >= 52)
+        a.adds_imm8(0, 120 - ttl.COMPACT["N"].high)    # r0 = d12 + 120 = unwrapped + 52 (always >= 52)
         a.label("nik_e5_scale")
         a.lsls(0, 0, 1)
         a.adds_imm3(0, 0, 1)          # x = 2*(d12 + 120) + 1
@@ -998,7 +1001,7 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
         a.mov(2, 0)
 
     a.mov(0, 4)
-    a.movs(1, _nttl_rx.KEY_EFF)
+    a.movs(1, _nttl_rx.SESSION_FIRST[2])
     a.bl(sp.send_prop)
     a.pop(0x170)
 
@@ -1258,17 +1261,7 @@ def build_x2t_native_ttl_patches(
 # 参考数学函数（用于 Unicorn 严格断言）
 # ---------------------------------------------------------------------------
 def _ref_eff_b0(sp: TriggerNativeTTLSpec, fixed_b9: int, is_hss: int) -> int:
-    b9 = fixed_b9 & 0xFF
-    if sp.brand == "canon":
-        return b9
-    if sp.brand == "nikon":
-        d12 = (((b9 + 0x80) & 0xFF) - 0x44) if is_hss else (b9 - 0x3A)
-        eff = 0x70 + (d12 * 2 + 1) // 3
-        return max(0, min(0xFF, eff))
-    off = sp.hss_off if is_hss else sp.norm_off
-    idx = b9 - off
-    eff = 0x70 + (idx * 4 + 2) // 5
-    return max(0, min(0xFF, eff))
+    return ttl.trigger_profile(sp).effective(fixed_b9, is_hss)
 
 
 # ---------------------------------------------------------------------------

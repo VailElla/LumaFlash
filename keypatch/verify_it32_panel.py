@@ -272,7 +272,7 @@ class Renderer(Board):
 class Panel(unittest.TestCase):
     def test_source(self):
         src = ROOT / "devices/it32/controls"
-        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h", "echo_rx.h", "../../shared/manual_power.h", "../../shared/manual_detents.h")
+        files = ("../x5/host.h", "../../shared/shutter/shutter.c", "rows.c", "control.c", "power.c", "radio.c", "../x5/digital.c", "controls.h", "echo_rx.h", "../../shared/manual_power.h", "../../shared/manual_detents.h", "../../shared/it32_slider.h")
         self.assertEqual(
             SOURCE_SHA256,
             hashlib.sha256(b"".join((src / f).read_bytes() for f in files)).hexdigest(),

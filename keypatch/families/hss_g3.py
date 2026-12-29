@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from radio_values import third_tenths
+
 import hashlib
 import struct
 
@@ -11,7 +13,7 @@ from . import shoot_g3
 F = 0x08000000
 POWER = 0x2000040D
 THERMAL = 0x2000041B
-WIRE = bytes((10 * i + 1) // 3 for i in range(31))
+WIRE = bytes(third_tenths(i) for i in range(31))
 
 
 def _drive():

@@ -30,6 +30,13 @@ Godox X3 全系（C / S / N / F / O / L）Type-C USB HID 手机引闪固件补�
 
 from __future__ import annotations
 
+if __package__:
+    from . import hid_protocol as hid
+else:
+    import hid_protocol as hid
+
+build_usb_packet = hid.build_usb_packet
+
 import argparse
 import hashlib
 import pathlib
@@ -312,6 +319,9 @@ class MiniThumbAsm:
                 struct.pack_into("<H", self.buf, pos, hw)
         return bytes(self.buf), dict(self.labels)
 
+    # Instruction names used by the shared Thumb dispatcher.
+    cmp_i, movs, bl, b, bcond = cmp_imm, movs_imm, bl_abs, b_short, bcc
+
 
 def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a = MiniThumbAsm(INJ_BASE)
@@ -321,11 +331,11 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     #    r4 = rx_buf, r6 = udev, r7 = rx_len
     # ------------------------------------------------------------------
     a.label("inj_usb_out")
-    a.cmp_imm(7, 64)
+    a.cmp_imm(7, hid.REPORT_SIZE)
     a.bne("orig_out")
 
     a.emit16(0x8820)  # ldrh r0, [r4]
-    a.ldr_lit(1, 0xA55A)
+    a.ldr_lit(1, int.from_bytes(hid.MAGIC, "little"))
     a.cmp_reg(0, 1)
     a.bne("orig_out")
 
@@ -403,7 +413,7 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a.cmp_imm(0, 1)
     a.bne("poll_done")
     a.emit16(0x8820)  # ldrh r0, [r4]
-    a.ldr_lit(1, 0xA55A)
+    a.ldr_lit(1, int.from_bytes(hid.MAGIC, "little"))
     a.cmp_reg(0, 1)
     a.bne("poll_done")
 
@@ -412,52 +422,8 @@ def build_injection(spec: X3UsbSpec) -> tuple[bytes, dict[str, int]]:
     a.ldrb_imm(1, 4, 4)
     a.ldrb_imm(2, 4, 5)
 
-    # CMD 0x01: FIRE (send_short(0x09), optionally twice if ARG1 >= 2)
-    a.cmp_imm(5, 1)
-    a.bne("chk_prop")
-    a.cmp_imm(0, 2)
-    a.blo("last_fire")
-    a.movs_imm(0, 0x09)
-    a.bl_abs(spec.send_short)
-    a.label("last_fire")
-    a.movs_imm(0, 0x09)
-    a.b_short("short_send")
-
-    # CMD 0x02: PROP (send_prop(grp=ARG1, key=ARG2, val=ARG3))
-    a.label("chk_prop")
-    a.cmp_imm(5, 2)
-    a.bne("chk_short")
-    a.cmp_imm(0, 80)
-    a.beq("prop_addr")
-    a.cmp_imm(0, 15)
-    a.bcc(8, "poll_done")  # HI
-    a.label("prop_addr")
-    a.cmp_imm(1, 188)
-    a.bne("prop_send")
-    a.cmp_imm(2, 130)
-    a.bcc(9, "prop_send")  # LS
-    a.cmp_imm(2, 254)
-    a.blo("poll_done")
-    a.label("prop_send")
-    a.bl_abs(spec.send_prop)
-    a.b_short("poll_done")
-
-    # CMD 0x03: SHORT (send_short(subcmd=ARG1))
-    a.label("chk_short")
-    a.cmp_imm(5, 3)
-    a.bne("chk_chid")
-    a.label("short_send")
-    a.bl_abs(spec.send_short)
-    a.b_short("poll_done")
-
-    # CMD 0x04: CH_ID (set_channel(ARG1), sync_fn(ARG2))
-    a.label("chk_chid")
-    a.cmp_imm(5, 4)
-    a.bne("poll_done")
-    a.cmp_imm(0, 31)
-    a.bcc(8, "poll_done")
-    a.cmp_imm(1, 99)
-    a.bcc(8, "poll_done")
+    hid.emit_dispatch(a, cmd=5, done="poll_done", fallback="poll_done",
+                      send_short=spec.send_short, send_prop=spec.send_prop)
     # The tuner takes an index. The panel and subsequent sends read CH1..32
     # and the effective ID from live settings, including the ID-OFF switch.
     a.ldr_lit(3, ORIG_RX_FLAG_RAM)
@@ -531,17 +497,6 @@ def apply_patch(data: bytes, model: str) -> tuple[bytes, dict]:
         "sha256": hashlib.sha256(out).hexdigest(),
     }
     return out, info
-
-
-def build_usb_packet(cmd: int, arg1: int = 0, arg2: int = 0, arg3: int = 0, seq: int = 0) -> bytes:
-    """构造 64 字节 USB HID OUT 手机引闪报告。"""
-    c = cmd & 0xFF
-    a1 = arg1 & 0xFF
-    a2 = arg2 & 0xFF
-    a3 = arg3 & 0xFF
-    xor = c ^ a1 ^ a2 ^ a3
-    hdr = bytes([0x5A, 0xA5, c, a1, a2, a3, xor, seq & 0xFF])
-    return hdr + b"\x00" * (64 - len(hdr))
 
 
 def main() -> int:

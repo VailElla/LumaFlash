@@ -212,7 +212,7 @@ class USB(unittest.TestCase):
 
     def test_image_and_restore(self):
         source = Path(__file__).resolve().parents[1]/"devices/x3pros/usb/usb.c"
-        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(source.read_bytes() + (source.parent/"../../shared/runtime_hid.h").read_bytes()).hexdigest(), SOURCE_SHA256)
         self.assertEqual(set(usb.POLL), catalog.X3_PRO)
         self.assertEqual(catalog.USB_TRIGGER, catalog.TRIGGERS)
         for did, enabled in product(sorted(catalog.X3_PRO), (False, True)):

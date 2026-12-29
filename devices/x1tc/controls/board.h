@@ -120,3 +120,6 @@
 #define GLASS2 0x100c
 #endif
 #define PAINT(fn) ((void (*)(u8,u8))((fn)/2))
+
+/* Inverse of the native GR offset for an addressed group. */
+#define NATIVE_ROW(group) (((group) - 10 - M(GR)) & 15)

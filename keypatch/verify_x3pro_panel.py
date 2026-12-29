@@ -64,7 +64,7 @@ def prepare(tx, high):
 class Panel(unittest.TestCase):
     def test_source(self):
         folder = ROOT / "devices/x3pros/controls"
-        sources = ("panel.c", "screen.h", "../../shared/x3_round.h",
+        sources = ("panel.c", "screen.h", "../scenes/screen.h", "../../shared/x3_round.h",
                    "../../shared/manual_power.h", "../../shared/x3_updates.h")
         source = b"".join((folder / f).read_bytes() for f in sources)
         self.assertEqual(hashlib.sha256(source).hexdigest(), SOURCE_SHA256)

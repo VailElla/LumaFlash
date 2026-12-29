@@ -6,6 +6,8 @@ and existing menu, so only the non-overlay images link this helper.
 
 from __future__ import annotations
 
+from families import shoot_plan as shot
+
 from dataclasses import dataclass
 
 from .it30pro_gr_hooks import HOOKS
@@ -271,7 +273,7 @@ def emit(a, spec, flag, paged):
     a.cmp_i(6, 2)
     a.bcc16("ne", "sht_loop")
     a.movs(2, 2)
-    send(0xB1, 20, True)
+    send(shot.MODE, 20, True)
 
     a.label("sht_loop")
     a.cmp_i(6, 2)
@@ -285,29 +287,24 @@ def emit(a, spec, flag, paged):
     a.label("sht_inactive")
     a.movs(2, 0xFF)
     a.label("sht_multi")
-    send(0xBD)
+    send(shot.MULTI_POWER)
     a.b16("sht_next")
 
     a.label("sht_normal")
     a.ldr_lit(1, slots.mode + 1)
     a.ldrb_idx(7, 1, 4)
-    a.movs(2, 0)
-    a.cmp_i(7, 0)
-    a.bcc16("eq", "sht_mode")
-    a.movs(2, 1)
-    a.label("sht_mode")
-    send(0xB1)
-    a.cmp_i(7, 0)
-    a.bcc16("eq", "sht_next")  # B9/E5 belong to the metering path.
-    a.cmp_i(7, 1)
-    a.bcc16("ne", "sht_off")
-    a.ldr_lit(1, slots.power)
-    a.ldrb_idx(2, 1, 4)
-    a.b16("sht_m")
-    a.label("sht_off")
-    a.movs(2, 0xFF)
-    a.label("sht_m")
-    send(0xBC)
+    def mode_branch(mode, cond, label):
+        a.cmp_i(7, mode)
+        a.bcc16(cond, label)
+
+    def power():
+        a.ldr_lit(1, slots.power)
+        a.ldrb_idx(2, 1, 4)
+
+    shot.emit_row(set_value=lambda v: a.movs(2, v), mark=a.label, send=send,
+                  if_ttl=lambda label: mode_branch(0, "eq", label),
+                  if_not_manual=lambda label: mode_branch(1, "ne", label),
+                  read_power=power, next_row="sht_next", off_first=False, jump=a.b16)
 
     a.label("sht_next")
     a.adds_i(4, 1)
@@ -387,7 +384,7 @@ def emit_pages(a, spec, ram, flag):
     a.bcc16("ne", "txso_next")
     a.movs(2, 255)
     a.label("txso_multi")
-    send(0xBD)
+    send(shot.MULTI_POWER)
     a.b16("txso_next")
 
     a.label("txso_normal")
@@ -408,7 +405,7 @@ def emit_pages(a, spec, ram, flag):
     # The camera only meters live slots. Match the Gr overlay's off-page
     # policy: a compensation byte is not a metered level or Direct EV.
     a.movs(2, 1)
-    send(0xB1)
+    send(shot.MODE)
     a.cmp_i(7, 1)
     a.bcc16("ne", "txso_mute")
     value(0x20)
@@ -416,7 +413,7 @@ def emit_pages(a, spec, ram, flag):
     a.label("txso_mute")
     a.movs(2, 255)
     a.label("txso_power")
-    send(0xBC)
+    send(shot.POWER)
     a.label("txso_next")
     a.adds_i(6, 1)
     a.cmp_i(6, 16)

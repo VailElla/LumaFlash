@@ -606,20 +606,7 @@ def _t_eors(rdn: int, rm: int) -> bytes:
     return _h(0x4040 | ((rm & 7) << 3) | (rdn & 7))
 
 
-def _t_bl(addr: int, target: int) -> bytes:
-    """Thumb BL T1 编码（addr = 本 BL 指令地址，target = 绝对地址）。"""
-    off = target - (addr + 4)
-    assert -0x400000 <= off <= 0x3FFFFE and off % 2 == 0, (hex(addr), hex(target), off)
-    s = 1 if off < 0 else 0
-    i1 = (off >> 23) & 1
-    i2 = (off >> 22) & 1
-    j1 = (i1 if s else ((~i1) & 1))
-    j2 = (i2 if s else ((~i2) & 1))
-    imm10 = (off >> 12) & 0x3FF
-    imm11 = (off >> 1) & 0x7FF
-    hw1 = 0xF000 | (s << 10) | imm10
-    hw2 = 0xD000 | (j1 << 13) | (j2 << 11) | imm11
-    return struct.pack("<HH", hw1, hw2)
+from thumb_encoding import bl as _t_bl
 
 
 _COND_OP = {

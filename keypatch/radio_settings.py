@@ -5,6 +5,11 @@ firmware retains its board-specific EEPROM/Flash formats and validation.
 """
 from __future__ import annotations
 
+if __package__:
+    from . import ttl_meter as ttl
+else:
+    import ttl_meter as ttl
+
 from dataclasses import asdict, dataclass, fields, replace
 
 if __package__:
@@ -47,8 +52,8 @@ class Preferences:
     key_enabled: bool = False
     anti_replay: bool = False
     mode_link: bool = False
-    ttl_protocol: str = "standard"
-    ttl_receive: str = "auto"
+    ttl_protocol: str = ttl.TX_INITIAL
+    ttl_receive: str = ttl.RX_INITIAL
     wireless_mode: str = "RX"
     hide_optical: bool = False
 
@@ -91,8 +96,8 @@ class Preferences:
         key_on = patched and radio.get("pairing") != "unavailable" and self.key_enabled
         ar = bool(key_on and self.anti_replay and radio.get("ar_selectable"))
         rf_id = self.rf_id
-        tx = self.ttl_protocol if patched and caps["linear_tx"] else "standard"
-        rx = self.ttl_receive if patched and caps["linear_rx"] else "standard"
+        tx = ttl.active_choice(self.ttl_protocol, caps["linear_tx"], patched)
+        rx = ttl.active_choice(self.ttl_receive, caps["linear_rx"], patched)
         hide = bool(patched and caps.get("optical_skip") and self.hide_optical)
         role = wireless_mode(self.wireless_mode, hide_optical=hide)
         active = {**asdict(self), "rf_id": rf_id, "key_enabled": key_on, "anti_replay": ar,

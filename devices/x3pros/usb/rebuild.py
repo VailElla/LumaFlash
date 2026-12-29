@@ -61,7 +61,7 @@ def compile_usb(tmp):
     code = binary.read_bytes()
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X3 Pro section")
-    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("usb.c",))
+    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("usb.c", "../../shared/runtime_hid.h"))
     return "\n".join(
         [
             '"""Generated X3 Pro USB service only. Rebuild with devices/x3pros/usb/rebuild.py."""',

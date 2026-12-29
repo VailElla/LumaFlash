@@ -6,6 +6,8 @@ The active timeline and the upload buffer never alias. Only commit after
 receiving all the expected steps in order. No writes to device settings.
 """
 
+from families import lighting
+
 # Offsets relative to the lighting engine, within its reserved 4 KiB.
 CURRENT = 0x3C
 PEAK = 0x3D
@@ -51,9 +53,9 @@ def emit_commands(a, *, loops, count, steps):
         a.movs(0, 255)
         a.b_w(name + "_ok")
         a.label(name)
-        a.cmp_imm(0, 18)
+        a.cmp_imm(0, lighting.CCT_MIN)
         a.bcc_w(fail)
-        a.cmp_imm(0, 100)
+        a.cmp_imm(0, lighting.CCT_MAX)
         a.bhi_w(fail)
         a.label(name + "_ok")
 
@@ -81,7 +83,7 @@ def emit_commands(a, *, loops, count, steps):
     bounds(1, 0, 15)
     bounds(2, 0, 1)
     bounds(3, 0, 100)
-    bounds(4, 18, 100)
+    bounds(4, lighting.CCT_MIN, lighting.CCT_MAX)
     bounds(5, 0, 3)
     temperature(6, "bd_live_c3")
     a.strb_w(0, 4, CURRENT)
@@ -94,9 +96,9 @@ def emit_commands(a, *, loops, count, steps):
     a.orrs(0, 1)
     a.beq_w(fail)
     bounds(2, 0, 100)
-    bounds(3, 18, 100)
+    bounds(3, lighting.CCT_MIN, lighting.CCT_MAX)
     bounds(4, 0, 100)
-    bounds(5, 18, 100)
+    bounds(5, lighting.CCT_MIN, lighting.CCT_MAX)
     bounds(7, 0, 15)
     temperature(8, "bd_peak")
     a.mov(1, 0)
@@ -110,7 +112,7 @@ def emit_commands(a, *, loops, count, steps):
     bounds(2, 0, 15)
     bounds(3, 0, 3)
     bounds(4, 0, 100)
-    bounds(5, 18, 100)
+    bounds(5, lighting.CCT_MIN, lighting.CCT_MAX)
     bounds(8, 0, 100)
     a.ldrb(0, 5, 7)
     a.lsls_imm(0, 0, 8)

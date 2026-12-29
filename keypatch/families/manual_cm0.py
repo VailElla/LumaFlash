@@ -1,12 +1,13 @@
 """Shared third-stop wire decoder for boards using eight ticks per stop."""
 
+from radio_values import third_tenths
 from trigger_native_ttl import _T1Asm
 
 
 def thirds(limit):
     if limit not in (80, 100):
         raise ValueError("unknown third-stop range")
-    return tuple(((i * 10 + 1) // 3, i * 8 // 3) for i in range(limit * 3 // 10, -1, -1))
+    return tuple((third_tenths(i), i * 8 // 3) for i in range(limit * 3 // 10, -1, -1))
 
 
 def eight_ticks(base, limit):

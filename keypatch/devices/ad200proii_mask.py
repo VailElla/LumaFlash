@@ -38,6 +38,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+import thumb_encoding as thumb
+
 import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
@@ -626,12 +628,7 @@ class _ThumbAsm:
     def align(self, n: int = 4) -> None:
         self.ops.append(("align", (n,)))
 
-    def cstr(self, name: str, s: str) -> None:
-        self.label(name)
-        b = s.encode("utf-8") + b"\x00"
-        if len(b) & 1:
-            b += b"\x00"
-        self.raw(b)
+    cstr = thumb.cstr
 
     def nop(self) -> None:
         self.raw(b"\x00\xbf")
@@ -771,37 +768,13 @@ class _ThumbAsm:
             assert 0 <= imm5 <= 4095
             self.raw(struct.pack("<HH", 0xF880 | rn, (rt << 12) | imm5))
 
-    def ldrh_i(self, rt: int, rn: int, off: int = 0) -> None:
-        assert (off & 1) == 0
-        if 0 <= rt <= 7 and 0 <= rn <= 7 and 0 <= off <= 62:
-            self.raw(struct.pack("<H", 0x8800 | ((off >> 1) << 6) | (rn << 3) | rt))
-        else:
-            assert 0 <= off <= 4095
-            self.raw(struct.pack("<HH", 0xF8B0 | rn, (rt << 12) | off))
+    ldrh_i = thumb.ldrh_i
 
-    def strh_i(self, rt: int, rn: int, off: int = 0) -> None:
-        assert (off & 1) == 0
-        if 0 <= rt <= 7 and 0 <= rn <= 7 and 0 <= off <= 62:
-            self.raw(struct.pack("<H", 0x8000 | ((off >> 1) << 6) | (rn << 3) | rt))
-        else:
-            assert 0 <= off <= 4095
-            self.raw(struct.pack("<HH", 0xF8A0 | rn, (rt << 12) | off))
+    strh_i = thumb.strh_i
 
-    def ldr_i(self, rt: int, rn: int, off: int = 0) -> None:
-        assert (off & 3) == 0
-        if 0 <= rt <= 7 and 0 <= rn <= 7 and 0 <= off <= 124:
-            self.raw(struct.pack("<H", 0x6800 | ((off >> 2) << 6) | (rn << 3) | rt))
-        else:
-            assert 0 <= off <= 4095
-            self.raw(struct.pack("<HH", 0xF8D0 | rn, (rt << 12) | off))
+    ldr_i = thumb.ldr_i
 
-    def str_i(self, rt: int, rn: int, off: int = 0) -> None:
-        assert (off & 3) == 0
-        if 0 <= rt <= 7 and 0 <= rn <= 7 and 0 <= off <= 124:
-            self.raw(struct.pack("<H", 0x6000 | ((off >> 2) << 6) | (rn << 3) | rt))
-        else:
-            assert 0 <= off <= 4095
-            self.raw(struct.pack("<HH", 0xF8C0 | rn, (rt << 12) | off))
+    str_i = thumb.str_i
 
     def ldr_r(self, rt: int, rn: int) -> None:
         self.ldr_i(rt, rn, 0)

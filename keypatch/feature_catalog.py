@@ -6,6 +6,11 @@ are three different things. Unknown targets get no inferred capabilities.
 """
 from __future__ import annotations
 
+if __package__:
+    from . import ttl_meter as ttl
+else:
+    import ttl_meter as ttl
+
 import re
 
 
@@ -636,7 +641,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     """Resolve menu availability from the selected build, separate from radio roles."""
     opt = options or {}
     if did in TTL_SWITCH_ROLES and "native_ttl" not in opt:
-        opt = dict(opt, native_ttl=True)
+        opt = dict(opt, native_ttl=ttl.BUILD_DEFAULT)
     features = {}
     menus = {}
 
@@ -653,8 +658,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         enabled = add("A01" if sending else "A02", "线性发射" if sending else "线性接收", deps)
         add("A03" if sending else "A04", TX_LABEL if sending else RX_LABEL, deps)
         menus[role] = {"requires": list(deps), "enabled": enabled,
-                       "selectable": bool(deps), "default_enabled": True,
-                       "initial": "standard" if sending else "enhanced"}
+                       "selectable": bool(deps), **ttl.menu_defaults(role)}
     tx = menus.get("tx", {}).get("enabled", False)
     rx = menus.get("rx", {}).get("enabled", False)
     if did in ALL:

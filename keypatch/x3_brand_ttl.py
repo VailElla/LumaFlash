@@ -19,6 +19,7 @@ import base64
 import struct
 import zlib
 
+import x3_meter as meter
 from families import ttl_labels, x3_ttl_font
 
 MAIN_BASE = 0x08004800
@@ -452,34 +453,9 @@ def _emit_brand_eff_calc(a, brand: str) -> None:
         a.movs(0, 0)                      # cam_fec_flag == 2 -> 相机已代算 FEC，防双重补偿
         a.label("se_fok")
         a.mov(3, 0)                       # r3 = delta_fec
-        a.cmp_imm(6, 0); a.bne("se_hss")
-        a.lsls_imm(0, 1, 1); a.adds_imm(0, 0, 0x5A); a.adds_reg(0, 0, 3); a.b_w("se_done")
-        a.label("se_hss")
-        a.lsls_imm(0, 1, 3); a.bl("hlp_div3_round")
-        a.adds_imm(0, 0, 0x6C); a.adds_reg(0, 0, 3)
-        a.label("se_done")
+        meter.sony(a, pro=False)
     elif brand == "nikon":
-        # Nikon i-TTL (12 u/EV): fp[3]=iso, fp[4]=cam_fec
-        # e12_base = raw + 2*(0x90 - iso - sx8(cam_fec) - sx8(fec))
-        # Normal: 0x80 + round(2*(e12_base - 0x11A)/3); HSS: 0x80 + round(2*(e12_base - 0x138)/3)
-        a.movs(0, 0x90)
-        _ldrb_w_hi(a, 3, 11, 3)           # iso
-        a.subs_reg(0, 0, 3)
-        _ldrb_w_hi(a, 3, 11, 4); a.sxtb(3, 3)  # sx8(cam_fec)
-        a.subs_reg(0, 0, 3)
-        a.sxtb(3, 2)                      # sx8(fec)
-        a.subs_reg(0, 0, 3)
-        a.lsls_imm(0, 0, 1)               # * 2
-        a.adds_reg(0, 0, 1)               # + raw = e12_base
-        a.cmp_imm(6, 0); a.bne("nk_hss")
-        a.movw(3, 0x11A); a.b_w("nk_sub")
-        a.label("nk_hss")
-        a.movw(3, 0x138)
-        a.label("nk_sub")
-        a.subs_reg(0, 0, 3)
-        a.lsls_imm(0, 0, 1)               # * 2
-        a.bl("hlp_div3_round")            # round(/3)
-        a.adds_imm(0, 0, 0x80)
+        meter.nikon(a, _ldrb_w_hi)
     elif brand == "fuji":
         # Fuji (X / GFX / EF-X500): fp[1]=sync, fp[2]=proto_gen (in r7), fp[3]=cam_mode
         # 机身代算 FEC 防重补条件：cam_mode == 2 或 (sync & 0x0F) != 0x0A（如 sync=0x08/0x18）；gen0: 8 u/EV; gen1: 6 u/EV
@@ -491,22 +467,7 @@ def _emit_brand_eff_calc(a, brand: str) -> None:
         a.movs(0, 0)                      # cam_mode == 2 或非 0x*A 分组帧 -> 防双重补偿
         a.label("fj_fok")
         a.mov(3, 0)                       # r3 = delta_fec
-        a.cmp_imm(7, 0); a.bne("fj_g1")
-        a.mov(0, 1)
-        a.cmp_imm(6, 0); a.bne("fj_g0h")
-        a.subs_imm(0, 0, 2); a.b_w("fj_add")
-        a.label("fj_g0h")
-        a.subs_imm(0, 0, 10); a.b_w("fj_add")
-        a.label("fj_g1")
-        a.mov(0, 1)
-        a.cmp_imm(6, 0); a.bne("fj_g1h")
-        a.subs_imm(0, 0, 0x19); a.b_w("fj_g1d")
-        a.label("fj_g1h")
-        a.subs_imm(0, 0, 0x1F)
-        a.label("fj_g1d")
-        a.lsls_imm(0, 0, 2); a.bl("hlp_div3_round")
-        a.label("fj_add")
-        a.adds_imm(0, 0, 0x6C); a.adds_reg(0, 0, 3)
+        meter.fuji(a, pro=False)
     elif brand == "om":
         # Panasonic Lumix (M4/3 + L-Mount S) & OM/Olympus (native 8 u/EV): fp[1]=sync, fp[2]=hss_param (in r7)
         # (sync & 0x0F) != 0x0A (0x08/0x18 机身代算 FEC/ALL-TTL 模式) -> 强制 delta_fec = 0 防双重补偿
@@ -517,17 +478,7 @@ def _emit_brand_eff_calc(a, brand: str) -> None:
         a.movs(0, 0)
         a.label("om_fok")
         a.mov(3, 0)
-        a.cmp_imm(6, 0); a.bne("om_hss")
-        a.mov(0, 1); a.adds_imm(0, 0, 0x76); a.adds_reg(0, 0, 3); a.b_w("om_done")
-        a.label("om_hss")
-        a.mov(0, 7); a.subs_imm(0, 0, 0x15)
-        _cmp_neg_branch(a, 0, "om_hp0")
-        _asrs_imm(a, 0, 0, 1); a.b_w("om_hadd")
-        a.label("om_hp0")
-        a.movs(0, 0)
-        a.label("om_hadd")
-        a.adds_reg(0, 0, 1); a.adds_imm(0, 0, 0x67); a.adds_reg(0, 0, 3)
-        a.label("om_done")
+        meter.olympus(a, _asrs_imm)
     elif brand == "leica":
         # Leica SF (INVERTED polarity: higher raw = dimmer): fp[2]=cam_id (in r7), fp[3]=base_off, fp[4]=zoom_idx
         a.mov(0, 2); a.bl("hlp_fec_e5"); a.str_sp(0, 20)  # save delta_fec in [sp+20]
@@ -893,12 +844,7 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
 
     # 品牌原版公式 -> r0 (32-bit signed)
     _emit_brand_eff_calc(a, brand)
-    _cmp_neg_branch(a, 0, "ba_cl_lo")
-    a.cmp_imm(0, 0xFF); a.bls("ba_cl_ok")
-    a.movs(0, 0xFF); a.b_w("ba_cl_ok")
-    a.label("ba_cl_lo")
-    a.movs(0, 0)
-    a.label("ba_cl_ok")
+    meter.saturate(a)
     a.mov(5, 0)                           # r5 = eff_b0 (0..255)
 
     # 写遥测快照 BTTL_STATE_RAM + 0x20
@@ -923,10 +869,7 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
 
     # 发射组遥测与统一 0xE5
     a.adds_imm(4, 4, 7); a.adds_imm(4, 4, 3)  # grp_wire = 0x0A + g
-    a.mov(0, 4); a.movs(1, 0xE2); a.ldr_sp(2, 8); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE3); a.ldr_sp(2, 4); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE4); a.ldr_sp(2, 12); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE5); a.mov(2, 5); a.bl("hlp_tx_delay")
+    meter.telemetry(a, 4)
 
     a.label("ba_grp_next")
     a.ldr_sp(4, 0); a.adds_imm(4, 4, 1); a.str_sp(4, 0)
@@ -954,27 +897,7 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
     a.b_w(mc["tcm_resume"])
 
     a.label("tcm_nat")
-    a.movs(1, 0xC0); a.subs_reg(1, 1, 0)
-    _cmp_neg_branch(a, 1, "tcm_full")
-    a.cmp_imm(1, 0); a.beq("tcm_full")
-    a.movs(2, 10); a.muls(1, 2); a.adds_imm(1, 1, 4); a.lsrs_imm(0, 1, 3)
-    _emit_addr(a, 2, spec.min_power_ram); a.ldrb(2, 2, 0)
-    a.cmp_reg(0, 2); a.bls("tcm_step")
-    a.mov(0, 2)
-    a.label("tcm_step")
-    _emit_addr(a, 3, spec.step_mode_ram); a.ldrb(3, 3, 0)
-    a.cmp_imm(3, 1); a.bne("tcm_ret")
-    a.movs(3, 10); a.udiv(1, 0, 3)
-    a.mov(3, 1); a.movs(1, 10); a.muls(1, 3)
-    a.subs_reg(0, 0, 1)
-    a.addr_label(3, "tcm_rem_tbl"); a.ldrb_reg(0, 3, 0)
-    a.adds_reg(0, 1, 0)
-    a.cmp_reg(0, 2); a.bls("tcm_ret")
-    a.mov(0, 2); a.b_w("tcm_ret")
-    a.label("tcm_full")
-    a.movs(0, 0)
-    a.label("tcm_ret")
-    a.bx_lr()
+    meter.tcm(a, spec, _emit_addr)
 
     # -------------------------------------------------------------------------
     # 7) Page 17 AMOLED「TTL协议」高质感单选卡片页（与 X3-C 视觉 100% 统一）
@@ -1185,9 +1108,9 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
 
     # 数据表与字符串
     a.label("pre_code_tbl")
-    a.emit(bytes([0x23, 0x63, 0xA3, 0xE3, 0xE3]))
+    a.emit(meter.PREFLASH)
     a.label("tcm_rem_tbl")
-    a.emit(bytes([0, 0, 3, 3, 3, 7, 7, 7, 7, 10]))
+    a.emit(meter.THIRDS)
     if brand == "leica":
         a.label("lc_zoom_e5_tbl")
         a.emit(bytes([0, 0, 0, 2, 6, 8, 8, 8, 8]))

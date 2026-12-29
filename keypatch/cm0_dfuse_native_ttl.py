@@ -51,13 +51,9 @@ NTTL_OFF_FEC = 4
 NTTL_OFF_EFF = 5
 NTTL_OFF_MASK = 6
 
-KEY_HDR = 0xE0
-KEY_WIRE = 0xE1
-KEY_PRE_REF = 0xE2
-KEY_RAW_B0 = 0xE3
-KEY_FEC = 0xE4
-KEY_EFF = 0xE5
-GRP_ALL = 0x50
+from native_ttl_rx import (KEY_HDR, KEY_WIRE, KEY_PRE_REF, KEY_RAW_B0, KEY_FEC,
+                           KEY_EFF, GRP_ALL, SESSION_FIRST)
+
 
 NATIVE_TTL_OPTION = {
     "id": "native_ttl",
@@ -156,17 +152,7 @@ def _t_b(addr: int, target: int) -> bytes:
     return struct.pack("<H", 0xE000 | ((delta // 2) & 0x7FF))
 
 
-def _t_bl(addr: int, target: int) -> bytes:
-    off = target - (addr + 4)
-    assert -0x400000 <= off <= 0x3FFFFE and off % 2 == 0, (hex(addr), hex(target), off)
-    s = 1 if off < 0 else 0
-    i1 = (off >> 23) & 1
-    i2 = (off >> 22) & 1
-    j1 = i1 if s else ((~i1) & 1)
-    j2 = i2 if s else ((~i2) & 1)
-    imm10 = (off >> 12) & 0x3FF
-    imm11 = (off >> 1) & 0x7FF
-    return struct.pack("<HH", 0xF000 | (s << 10) | imm10, 0xD000 | (j1 << 13) | (j2 << 11) | imm11)
+from thumb_encoding import bl as _t_bl
 
 
 # ---------------------------------------------------------------------------
@@ -760,11 +746,14 @@ def _emit_nttl_rx(base_va: int, mode_addr: int, is_nikon_rx: bool) -> bytes:
     return bytes(c)
 
 
-def _emit_tx_canon(base_va: int, send_prop: int, mode_ram: int) -> bytes:
+def _emit_tx_canon(base_va: int, send_prop: int, mode_ram: int, *, direct=False) -> bytes:
     """56 B Canon 动态 Normal(0x10)/HSS(0x11) 主控 0xE0+0xE5+0xB9 包装器（安全过滤合并 0xBC）。"""
+    saved = 0x70 if direct else 0x30
+    _, first, last = SESSION_FIRST if direct else (KEY_HDR, KEY_EFF, 0xB9)
+
     def _build(lit_m: int) -> bytearray:
         c = bytearray()
-        c += _t_push((1 << 4) | (1 << 5), lr=True)
+        c += _t_push(saved, lr=True)
         c += _t_cmp_imm(1, 0xB9)
         bne_orig = len(c); c += b"\x00\x00"
         c += _t_mov(4, 0)
@@ -780,15 +769,15 @@ def _emit_tx_canon(base_va: int, send_prop: int, mode_ram: int) -> bytes:
         c += _t_movs(1, KEY_HDR)
         c += _t_bl(base_va + len(c), send_prop)
         c += _t_mov(0, 4)
-        c += _t_movs(1, KEY_EFF)
+        c += _t_movs(1, first)
         c += _t_mov(2, 5)
         c += _t_bl(base_va + len(c), send_prop)
         c += _t_mov(0, 4)
-        c += _t_movs(1, 0xB9)
+        c += _t_movs(1, last)
         c += _t_mov(2, 5)
         orig_va = base_va + len(c)
         c += _t_bl(base_va + len(c), send_prop)
-        c += _t_pop((1 << 4) | (1 << 5), pc=True)
+        c += _t_pop(saved, pc=True)
         c[bne_orig:bne_orig + 2] = _t_bcond(base_va + bne_orig, orig_va, 0x1)
         c[bne_e0:bne_e0 + 2] = _t_bcond(base_va + bne_e0, e0_va, 0x1)
         return c
@@ -1055,6 +1044,19 @@ def cave_usage_summary(model_id: str) -> dict:
     }
 
 
+def delay_redirects(s):
+    regions = []
+    # 1) 重复 delay_us 调用方 BL 重定向至原版 spec.delay_us
+    canon_dly = s["canon_dly"]
+    for dup_va, callers in s["dly_dups"].items():
+        for cva in callers:
+            before = _t_bl(cva, dup_va)
+            after = _t_bl(cva, canon_dly)
+            regions.append((cva, before, after, f"delay_us 去重重定向 0x{dup_va:08X} -> 0x{canon_dly:08X}"))
+
+    return regions
+
+
 def build_native_ttl_patches(model_id: str, norm_opts: dict | None = None) -> list[tuple[int, bytes, bytes, str]]:
     """生成指定机型 ``native_ttl`` 补丁区列表 ``[(va, before, after, desc), ...]``。"""
     if model_id not in _MODEL_SPECS:
@@ -1066,13 +1068,7 @@ def build_native_ttl_patches(model_id: str, norm_opts: dict | None = None) -> li
     lay = _assemble_model_layout(model_id)
     regions: list[tuple[int, bytes, bytes, str]] = []
 
-    # 1) 重复 delay_us 调用方 BL 重定向至原版 spec.delay_us
-    canon_dly = s["canon_dly"]
-    for dup_va, callers in s["dly_dups"].items():
-        for cva in callers:
-            before = _t_bl(cva, dup_va)
-            after = _t_bl(cva, canon_dly)
-            regions.append((cva, before, after, f"delay_us 去重重定向 0x{dup_va:08X} -> 0x{canon_dly:08X}"))
+    regions.extend(delay_redirects(s))
 
     # 2) 回收的重复 delay_us 代码洞填充
     dly_orig_one = bytes.fromhex(s["dly_orig_hex"])

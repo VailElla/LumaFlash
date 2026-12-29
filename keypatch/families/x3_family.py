@@ -34,6 +34,10 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+import thumb_encoding as thumb
+
+from families.x3_slider import emit_power_slider
+
 import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
@@ -968,21 +972,9 @@ class _Asm:
     def ble_far(self, target) -> None:
         self._far_cond("ble", target)
 
-    def movw(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 0x7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF240 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movw = thumb.movw
 
-    def movt(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 0x7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF2C0 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movt = thumb.movt
 
     def push(self, low_regs: int, lr: bool = False) -> None:
         self.emit(_pack16(0xB400 | (0x100 if lr else 0) | (low_regs & 0xFF)))
@@ -1000,47 +992,13 @@ class _Asm:
         self.emit(b"\x00\x00\x00\x00")
         self.fix.append(("bl", off, target))
 
-    def _resolve(self, target) -> int:
-        if isinstance(target, str):
-            if target not in self.labels:
-                raise ValueError("未定义标签 %s" % target)
-            return self.labels[target]
-        return int(target)
+    _resolve = thumb.resolve
 
-    @staticmethod
-    def _branch_imm(addr: int, target: int) -> int:
-        off = target - (addr + 4)
-        if off % 2:
-            raise ValueError("分支目标未按 2 字节对齐: 0x%08X -> 0x%08X" % (addr, target))
-        if not (-(1 << 24) <= off < (1 << 24)):
-            raise ValueError("分支超出 ±16MB: 0x%08X -> 0x%08X" % (addr, target))
-        return off
+    _branch_imm = staticmethod(thumb.branch_offset)
 
-    @staticmethod
-    def _enc_bl(off: int) -> bytes:
-        s = 1 if off < 0 else 0
-        imm = off & 0x1FFFFFF
-        i1 = (imm >> 23) & 1
-        i2 = (imm >> 22) & 1
-        imm10 = (imm >> 12) & 0x3FF
-        imm11 = (imm >> 1) & 0x7FF
-        j1 = (1 - i1) ^ s
-        j2 = (1 - i2) ^ s
-        return struct.pack("<HH", 0xF000 | (s << 10) | imm10,
-                           0xD000 | (j1 << 13) | (j2 << 11) | imm11)
+    _enc_bl = staticmethod(thumb.enc_bl)
 
-    @staticmethod
-    def _enc_bw(off: int) -> bytes:
-        s = 1 if off < 0 else 0
-        imm = off & 0x1FFFFFF
-        i1 = (imm >> 23) & 1
-        i2 = (imm >> 22) & 1
-        imm10 = (imm >> 12) & 0x3FF
-        imm11 = (imm >> 1) & 0x7FF
-        j1 = (1 - i1) ^ s
-        j2 = (1 - i2) ^ s
-        return struct.pack("<HH", 0xF000 | (s << 10) | imm10,
-                           0x9000 | (j1 << 13) | (j2 << 11) | imm11)
+    _enc_bw = staticmethod(thumb.enc_bw)
 
     def build(self) -> bytes:
         for kind, off, target in self.fix:
@@ -3008,21 +2966,21 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.ldr(0, 5, 0x3C)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_cct_p")
         a.ldrb(2, 5, 3)
-        a.cmp_imm(2, 19); a.bhs("lcb_cm_sub")
-        a.movs(2, 18); a.b_w("lcb_cct_send")
+        a.cmp_imm(2, lighting.CCT_MIN + 1); a.bhs("lcb_cm_sub")
+        a.movs(2, lighting.CCT_MIN); a.b_w("lcb_cct_send")
         a.label("lcb_cm_sub")
         a.subs_imm(2, 2, 1)
         a.label("lcb_cct_send")
         a.strb_imm(2, 5, 3)
-        a.mov(0, 7); a.movs(1, 0xD8); a.bl(spec.send_prop)
+        a.mov(0, 7); a.movs(1, lighting.COLOR); a.bl(spec.send_prop)
         a.b_w("lcb_refresh")
 
         a.label("lcb_chk_cct_p")
         a.ldr(0, 5, 0x40)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_flash")
         a.ldrb(2, 5, 3)
-        a.cmp_imm(2, 100); a.blo("lcb_cp_add")
-        a.movs(2, 100); a.b_w("lcb_cct_send")
+        a.cmp_imm(2, lighting.CCT_MAX); a.blo("lcb_cp_add")
+        a.movs(2, lighting.CCT_MAX); a.b_w("lcb_cct_send")
         a.label("lcb_cp_add")
         a.adds_imm(2, 2, 1)
         a.b_w("lcb_cct_send")
@@ -3621,73 +3579,7 @@ def build_ext_ui_injection(
     a.pop(0xF8, pc=True)
 
     # ---- 4) bar_max / bar_pos / slider_val2pwr ----
-    a.label("hook_bar_max")
-    _emit_addr(a, 2, spec.step_mode_ram); a.ldrb(2, 2, 0)
-    _emit_addr(a, 1, spec.min_power_ram); a.ldrb(1, 1, 0)
-    a.cmp_imm(2, 1); a.beq("bm_03")
-    if overdrive_en:
-        a.adds_imm(0, 1, 1); a.bx_lr()
-    else:
-        a.mov(0, 1); a.bx_lr()
-    a.label("bm_03")
-    a.movs(0, 10); a.udiv(0, 1, 0)
-    if overdrive_en:
-        a.lsls_imm(2, 0, 1); a.adds_reg(0, 0, 2); a.adds_imm(0, 0, 1); a.bx_lr()
-    else:
-        a.lsls_imm(2, 0, 1); a.adds_reg(0, 0, 2); a.bx_lr()
-
-    a.label("hook_bar_pos")
-    a.push(0x10, lr=True)
-    a.uxtb(4, 0)
-    _emit_addr(a, 2, spec.step_mode_ram); a.ldrb(2, 2, 0)
-    _emit_addr(a, 1, spec.min_power_ram); a.ldrb(1, 1, 0)
-    a.cmp_imm(2, 0); a.beq("bp_got_max")
-    a.cmp_imm(2, 1); a.beq("bp_03m")
-    a.movs(0, 0); a.pop(0x10, pc=True)
-    a.label("bp_03m")
-    a.movs(0, 10); a.udiv(3, 1, 0); a.lsls_imm(0, 3, 1); a.adds_reg(3, 3, 0)
-    a.b_w("bp_chk")
-    a.label("bp_got_max")
-    a.mov(3, 1)
-    a.label("bp_chk")
-    a.cmp_imm(4, PWR_RF_OD11); a.bne("bp_norm")
-    if overdrive_en:
-        a.adds_imm(0, 3, 1); a.pop(0x10, pc=True)
-    else:
-        a.mov(0, 3); a.pop(0x10, pc=True)
-    a.label("bp_norm")
-    a.cmp_reg(4, 1); a.bls("bp_in")
-    a.movs(0, 0); a.pop(0x10, pc=True)
-    a.label("bp_in")
-    a.cmp_imm(2, 0); a.bne("bp_03v")
-    a.subs_reg(0, 3, 4); a.uxth(0, 0); a.pop(0x10, pc=True)
-    a.label("bp_03v")
-    a.mov(0, 4); a.bl("hlp_pwr_to_idx03")
-    a.cmp_reg(3, 0); a.bhs("bp_03s")
-    a.movs(0, 0); a.pop(0x10, pc=True)
-    a.label("bp_03s")
-    a.subs_reg(0, 3, 0); a.uxth(0, 0); a.pop(0x10, pc=True)
-
-    a.label("hook_slider_val2pwr")
-    a.push(0x10, lr=True)
-    a.uxtb(4, 0)
-    _emit_addr(a, 2, spec.step_mode_ram); a.ldrb(2, 2, 0)
-    _emit_addr(a, 1, spec.min_power_ram); a.ldrb(1, 1, 0)
-    a.cmp_imm(2, 0); a.beq("sv_m0")
-    a.cmp_imm(2, 1); a.beq("sv_m1")
-    a.mov(0, 4); a.pop(0x10, pc=True)
-    a.label("sv_m0")
-    a.mov(3, 1); a.b_w("sv_chk")
-    a.label("sv_m1")
-    a.movs(0, 10); a.udiv(3, 1, 0); a.lsls_imm(0, 3, 1); a.adds_reg(3, 3, 0)
-    a.label("sv_chk")
-    a.cmp_reg(4, 3); a.bls("sv_in")
-    a.movs(0, top_code); a.pop(0x10, pc=True)
-    a.label("sv_in")
-    a.cmp_imm(2, 0); a.bne("sv_03")
-    a.subs_reg(0, 3, 4); a.uxtb(0, 0); a.pop(0x10, pc=True)
-    a.label("sv_03")
-    a.subs_reg(0, 3, 4); a.bl("hlp_idx03_to_pwr"); a.pop(0x10, pc=True)
+    emit_power_slider(a, spec, _emit_addr, overdrive_en, top_code, PWR_RF_OD11)
 
     # ---- 5) format_power(power, lbl_slash, lbl_main, lbl_frac) ----
     # 实机防溢出缩放：原版 LH59 字库下 "1024"(133.5px) / "1.1/1"(130.6px) 远超原版 "512"(100.1px)；
