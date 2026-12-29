@@ -37,8 +37,9 @@ function element(tag, content, className) {
 
 function localPowerChoices(item) {
   const bound = cards.get(item)?.data;
-  return (bound?.device_id === item.model && item.firmware !== "original" ?
-    bound.localPowerChoices : null) ?? powers;
+  if (bound?.device_id !== item.model) return powers;
+  if (item.firmware === "original") return bound.stockLocalPowerChoices ?? powers;
+  return (bound.firmware_mode !== "original" ? bound.localPowerChoices : null) ?? powers;
 }
 
 function setRadioField(field, item) {
@@ -54,7 +55,10 @@ function setRadioField(field, item) {
     // A physical dial may stop between the whole-power presets.
     const live = field.querySelector("[data-fine]");
     if (live && live.value !== value) live.remove();
-    if (!choices.includes(value) && !field.querySelector("[data-fine]")) {
+    const bound = cards.get(item)?.data;
+    const awaitingStock = item.firmware === "original" && bound?.firmware_mode !== "original" &&
+      bound?.stockLocalPowerChoices;
+    if (!awaitingStock && !choices.includes(value) && !field.querySelector("[data-fine]")) {
       const option = new Option(value, value);
       option.dataset.fine = "";
       field.add(option);
@@ -156,7 +160,9 @@ function settings(item, remove) {
           });
           return;
         }
+        // Verified heads retain a compatible setting; the rebound OEM node clamps outside stops.
         if (field.value === "original" && item.firmware !== "original" &&
+            !card?.data?.stockLocalPowerChoices &&
             localPowerChoices(item).includes(item.localPower) && !powers.includes(item.localPower)) {
           item.localPower = "1/16";
         }

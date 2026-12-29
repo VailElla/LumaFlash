@@ -461,6 +461,34 @@ class Boundary(unittest.TestCase):
             self.assertNotIn("1/512", choices)
             self.assertNotIn("1/1024", choices)
 
+    def test_four_studio_heads_offer_verified_original_power_rails(self):
+        files = Selections()
+        self.addCleanup(files.close)
+        desk = live.Desk(files)
+        self.addCleanup(desk.close)
+        stock_stops = [f"1/{1 << exponent}" for exponent in range(9, -1, -1)]
+        with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
+            for model in ("ad300proii", "ad400proii", "ad600proii", "ad600bmii"):
+                with self.subTest(model=model):
+                    stock = desk.exchange(dict(op="attach", node="rx1", config={
+                        **config(model, original=True), "localPower": "1/1024",
+                    }))["node"]
+                    self.assertEqual((stock["min_power"], stock["max_power"], stock["power"]),
+                                     ("1/512", "1/1", "1/512"))
+                    self.assertEqual(stock["localPowerChoices"], stock_stops)
+                    self.assertEqual(stock["stockLocalPowerChoices"], stock_stops)
+                    for requested, accepted in (("1/256", "1/256"), ("1.1/1", "1/1"), ("1/1024", "1/512")):
+                        reply = desk.exchange(dict(op="configure", node="rx1", generation=stock["generation"],
+                                                   params={"power": requested}))
+                        self.assertEqual(reply["node"]["power"], accepted)
+                    enhanced = desk.exchange(dict(op="attach", node="rx1", config={
+                        **config(model), "localPower": "1.1/1",
+                    }))["node"]
+                    self.assertEqual((enhanced["min_power"], enhanced["max_power"], enhanced["power"]),
+                                     ("1/1024", "1.1/1", "1.1/1"))
+                    self.assertEqual(enhanced["localPowerChoices"], ["1/1024", *stock_stops])
+                    self.assertEqual(enhanced["stockLocalPowerChoices"], stock_stops)
+
     def test_practice_multi_limits_match_preferences_and_shutter(self):
         files = Selections()
         self.addCleanup(files.close)
