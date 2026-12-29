@@ -17,7 +17,7 @@
 
 ## Flash enhanced firmware
 
-1. Open the firmware flasher (**刷写固件**) and choose your model and its firmware version from the built-in offline library. You can also import a matching full firmware file.
+1. Open the firmware flasher (**刷写固件**) and choose [your model and its firmware version](../USAGE.zh-CN.md#variants) from the built-in offline library. You can also import a matching full firmware file.
 2. On desktop, click **获取并校验** to prepare and verify the file. On Android, select the firmware and open **文件详情** to check the file details. To choose your own enhancements, open the desktop firmware builder (**制作增强固件**).
 3. Follow the [flashing guide](../USAGE.zh-CN.md#flash) to connect your device. Check the connection, then confirm the write.
 

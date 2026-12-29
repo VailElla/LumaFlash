@@ -330,7 +330,7 @@ class FlashSessionTest {
         connect(legacy)
         for ((id, model, marker) in listOf(
             Triple("ad200", "AD200 Pro", "普通版"),
-            Triple("x2ts_v1", "X2T-S", "早期板型（无 Z01）")
+            Triple("x2ts_v1", "X2T-S", "标准版")
         )) {
             val target = ReleaseTarget("test", id, model, "V1.0", "G3", "", true)
             load(raw.copy(target = target, checksumVerified = true))
@@ -340,13 +340,19 @@ class FlashSessionTest {
             assertFalse(manual.conflict)
             assertTrue(manual.message.contains("设备未报告"))
             assertTrue(manual.message.contains(model) && manual.message.contains(marker))
-            assertTrue(manual.message.contains("查本机以前的升级记录"))
-            assertTrue(manual.message.contains("请设备售后确认版本"))
+            assertTrue(manual.message.contains("同型号、同卡口、同协议"))
+            assertTrue(manual.message.contains("写入完成后若功能异常"))
             assertFalse(manual.message.contains("贴纸"))
             session.confirm(false)
             assertNull(session.reviewWrite(true))
             session.confirm(true)
             assertNotEquals(manual, session.reviewWrite(true))
+        }
+        for (id in listOf("x2tc", "ad200_v1", "ad200proii_mask")) {
+            val target = ReleaseTarget("test", id, id, "V1.0", "G3", "", true)
+            load(raw.copy(target = target, checksumVerified = true))
+            assertFalse(session.hasAlternate)
+            assertFalse(session.safety(false, true).message.contains("先试一版"))
         }
     }
 

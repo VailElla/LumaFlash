@@ -17,7 +17,7 @@
 
 ## Instale o firmware aprimorado
 
-1. Abra a ferramenta de gravação de firmware (**刷写固件**) e escolha o modelo e a versão correspondente na biblioteca offline integrada. Você também pode importar um arquivo de firmware completo compatível.
+1. Abra a ferramenta de gravação de firmware (**刷写固件**) e escolha [o modelo e a versão correspondente](../USAGE.zh-CN.md#variants) na biblioteca offline integrada. Você também pode importar um arquivo de firmware completo compatível.
 2. No computador, clique em **获取并校验** para preparar e verificar o arquivo. No Android, selecione o firmware e consulte **文件详情** para ver os detalhes. Para escolher os aprimoramentos, abra o criador de firmware (**制作增强固件**) no computador.
 3. Conecte o dispositivo seguindo o [guia de gravação de firmware](../USAGE.zh-CN.md#flash). Verifique a conexão e confirme a gravação.
 

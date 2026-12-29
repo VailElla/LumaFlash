@@ -40,8 +40,8 @@ private fun ReleaseTarget.formatChoiceLabel(display: Boolean): String {
         "ad600m" -> "M 和 BM 旧板共用"
         "ad600bm_g3", "v860iin_g3" -> "新板"
         "v860iin" -> "旧板"
-        "x2ts_v1", "x2tn" -> if (display) "早期板型（无 Z01）" else "无 Z01"
-        "x2tc_v1" -> if (display) "早期板型（无 Z01 或 Z02）" else "无 Z01 或 Z02"
+        "x2ts_v1", "x2tn" -> if (display) "标准版" else "无 Z01"
+        "x2tc_v1" -> if (display) "标准版" else "无 Z01 或 Z02"
         "x1rc_g1", "x1rn_g1", "x1rs_g1" -> "旧版"
         "x1rc", "x1rn", "x1rs" -> "新版"
         else -> ""
@@ -58,7 +58,7 @@ private val choiceSeparators = Regex("""[\s._()/·-]+""")
 internal fun ReleaseTarget.matchesChoice(words: List<String>, filename: String): Boolean {
     // A separate mount letter must match the actual mount, even when every
     // archive filename contains the same letter in the product name.
-    val searchable = choiceLabel() + " " + label() + " " + id + " " + filename
+    val searchable = choiceLabel() + " " + displayChoiceLabel() + " " + label() + " " + id + " " + filename
     val compact = searchable.replace(choiceSeparators, "")
     return words.all { word ->
         if (word.length == 1 && word[0].uppercaseChar() in "CNSFOLP") {

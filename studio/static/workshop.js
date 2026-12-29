@@ -10,11 +10,11 @@
   const settings = id => state.edits.get(id) || {};
   const effective = device => state.previews.get(device.id) || device;
   const description = device => [device.identity?.mount && device.identity.mount + " 卡口",
-    device.identity?.board, device.identity?.input_version, device.identity?.generation].filter(Boolean).join(" · ");
+    Luma.boardName(device), device.identity?.input_version, device.identity?.generation].filter(Boolean).join(" · ");
   const original = device => device.firmware.matches ? "已就绪" : device.firmware.present ? "摘要不符" :
     device.firmware.fetchable ? "可获取" : "需导入";
-  const labelFor = device => device.model + (device.identity?.board && !device.model.includes(device.identity.board) ?
-    " · " + device.identity.board : "");
+  const labelFor = device => device.model + (Luma.boardName(device) && !device.model.includes(Luma.boardName(device)) ?
+    " · " + Luma.boardName(device) : "");
   const atRisk = opts => opts.overdrive_level === "1.3";
   const risk = "1.3/1 超频可能损坏设备。请勿高频连闪，建议保持机型默认。";
   let activeId = "", keyRevision = 0, editing = false;
@@ -32,7 +32,9 @@
 
   function filterRows() {
     return state.rows.filter(device => {
-      if (!M.matches(device, $("filter").value) || ($("category").value && device.category !== $("category").value)) return false;
+      const query = $("filter").value;
+      if (!Luma.matchesBoard(device, query) || !M.matches({...device, board: Luma.boardName(device)}, query) ||
+          ($("category").value && device.category !== $("category").value)) return false;
       const fw = device.firmware;
       switch ($("availability").value) {
         case "ready": return fw.matches;

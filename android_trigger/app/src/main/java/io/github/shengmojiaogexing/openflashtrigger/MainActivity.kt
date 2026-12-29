@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -21,7 +20,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 /**
@@ -30,7 +28,7 @@ import androidx.core.content.ContextCompat
  * - 主区：SHOOT 去拍摄 / AURORA LIGHT 灯光协同 / DREAM AI 去修图
  * - 底栏：引闪器管理 + 三项权限状态灯
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : StudioActivity() {
 
     private lateinit var connDot: View
     private lateinit var tvConnLabel: TextView
@@ -50,7 +48,7 @@ class MainActivity : AppCompatActivity() {
                 else -> "OFFLINE"
             }
             tvConnLabel.text = label
-            tvConnLabel.setTextColor(Color.parseColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
+            tvConnLabel.setTextColor(uiColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
             connDot.background = CyberUi.box(this, if (ok) CyberUi.GREEN else CyberUi.MUTED, if (ok) CyberUi.GREEN else CyberUi.MUTED, 99, 0)
         }
     }
@@ -62,8 +60,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor(CyberUi.BG)
-        window.navigationBarColor = Color.parseColor(CyberUi.BG)
         LightSynergyEngine.init(applicationContext)
         buildUi()
         TriggerHub.addListener(statusListener)
@@ -111,7 +107,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -131,13 +127,13 @@ class MainActivity : AppCompatActivity() {
             textSize = 10.5f
             letterSpacing = 0.22f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         })
         brandCol.addView(TextView(this).apply {
             text = "LumaFlash"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
 
         val connPill = LinearLayout(this).apply {
@@ -154,19 +150,24 @@ class MainActivity : AppCompatActivity() {
             text = "OFFLINE"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         }
         connPill.addView(connDot)
         connPill.addView(tvConnLabel)
 
         topBar.addView(brandCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topBar.addView(CyberUi.chip(this, "外观", onClick = ::chooseAppearance).apply {
+            minimumHeight = CyberUi.dp(44)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = CyberUi.dp(8) }
+        })
         topBar.addView(connPill)
         root.addView(topBar)
 
         // ==================== 主卡 1：FIRMWARE STUDIO / 刷固件与定制 ====================
         val flashCard = buildHeroCard(
             eyebrow = "FIRMWARE STUDIO",
-            title = "固件定制与刷机",
+            title = "制作与刷写增强固件",
             iconRes = R.drawable.ic_cyber_usb,
             cardStart = "#122620",
             cardEnd = CyberUi.SURFACE,
@@ -176,7 +177,7 @@ class MainActivity : AppCompatActivity() {
             iconTint = CyberUi.BG,
             eyebrowColor = CyberUi.GREEN
         ) { startActivity(Intent(this@MainActivity, FlashStudioActivity::class.java)) }
-        flashCard.second.text = "124 机型 · G1/G2/G3 OTG"
+        flashCard.second.text = "闪光灯、引闪器和接收器 · USB OTG"
         root.addView(flashCard.first)
 
         // ==================== 主卡 2：SHOOT / 引闪拍摄 ====================
@@ -243,7 +244,7 @@ class MainActivity : AppCompatActivity() {
             text = "引闪器管理"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         }
         val permDots = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -281,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         text = label
         isAllCaps = false
         textSize = 14f
-        setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+        setTextColor(uiColor(CyberUi.SUBTEXT))
         minimumWidth = 0
         minWidth = 0
         minimumHeight = CyberUi.dp(48)
@@ -335,18 +336,18 @@ class MainActivity : AppCompatActivity() {
             textSize = 10.5f
             letterSpacing = 0.2f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(eyebrowColor))
+            setTextColor(uiColor(eyebrowColor))
         })
         col.addView(TextView(this).apply {
             text = title
             textSize = 21f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         val readout = TextView(this).apply {
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, CyberUi.dp(4), 0, 0)
         }
         col.addView(readout)

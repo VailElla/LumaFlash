@@ -8,7 +8,6 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Button
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -127,7 +126,7 @@ internal class AppUpdateControl(
 
     private fun confirm(update: AppUpdate) {
         val allowed = pm.canRequestPackageInstalls()
-        AlertDialog.Builder(activity)
+        StudioDialog(activity)
             .setTitle("更新 LumaFlash 至 " + update.version)
             .setMessage("当前版本 " + BuildConfig.VERSION_NAME + "。安装包已验证，更新应用不会刷写设备。\n\n" +
                 if (allowed) "继续后请在系统安装界面确认。"

@@ -17,7 +17,7 @@
 
 ## Erweiterte Firmware aufspielen
 
-1. Öffnen Sie das Flash-Werkzeug (**刷写固件**) und wählen Sie in der integrierten Offline-Bibliothek Ihr Modell und die passende Firmware-Version. Eine passende vollständige Firmware-Datei können Sie auch importieren.
+1. Öffnen Sie das Flash-Werkzeug (**刷写固件**) und wählen Sie in der integrierten Offline-Bibliothek [Ihr Modell und die passende Firmware-Version](../USAGE.zh-CN.md#variants). Eine passende vollständige Firmware-Datei können Sie auch importieren.
 2. Am Computer bereiten Sie die Datei mit **获取并校验** vor und prüfen sie. Unter Android wählen Sie die Firmware aus und prüfen die Dateidetails unter **文件详情**. Wenn Sie die Erweiterungen selbst auswählen möchten, öffnen Sie am Computer das Werkzeug zur Firmware-Erstellung (**制作增强固件**).
 3. Verbinden Sie das Gerät wie in der [Anleitung zum Aufspielen der Firmware](../USAGE.zh-CN.md#flash) beschrieben. Prüfen Sie die Verbindung und bestätigen Sie dann den Schreibvorgang.
 

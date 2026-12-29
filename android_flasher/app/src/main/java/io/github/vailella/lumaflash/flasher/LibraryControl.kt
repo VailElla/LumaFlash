@@ -3,7 +3,6 @@ package io.github.vailella.lumaflash.flasher
 import android.widget.Button
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.io.File
@@ -101,7 +100,7 @@ internal class LibraryControl(
         val ready = store?.ready
         val info = store?.active?.catalog?.let { it.images.size.toString() + " 份完整固件 · " + it.version }.orEmpty()
         val next = ready?.let { " → " + it.catalog.version }.orEmpty()
-        val dialog = AlertDialog.Builder(activity).setTitle("离线固件库")
+        val dialog = StudioDialog(activity).setTitle("离线固件库")
             .setMessage("$info$next\n\n$message\n\n切换仅影响之后准备的固件，已选择的文件保持不变。")
             .setNegativeButton("关闭", null)
         if (store != null) {

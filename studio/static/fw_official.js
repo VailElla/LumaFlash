@@ -37,7 +37,7 @@ const officialFirmware = (() => {
     return Object.hasOwn(profileLabels, profile) ? profileLabels[profile] : "";
   }
 
-  const reminder = "自动优选仅供参考，不能识别所有板型。以设备上报和机身标记为准。若刷后异常，请先核对板号，仅在确认匹配后换同型号、同卡口的另一版本重刷。";
+  const reminder = "自动优选会参考设备上报的信息，未识别板型时只提供建议。";
 
   function preferred(rows, scan) {
     if (scan.busy || scan.devices.length > 1) throw new Error("请等待当前任务完成，只连接一台设备后再试。");
@@ -57,7 +57,10 @@ const officialFirmware = (() => {
     } else if (scan.scan_warnings?.length) {
       throw new Error("设备检查未完成，请核对连接或手动选择版本。");
     }
-    const score = r => /新板|Z02|有 Version A/.test(r.board) ? 0 : /旧板|早期|无 /.test(r.board) ? 2 : 1;
+    const score = r => {
+      const marker = r.searchBoard ?? r.board;
+      return r.id === "ad200a" || /新板|Z02/.test(marker) ? 0 : r.id === "ad200" || /旧板|早期|无 /.test(marker) ? 2 : 1;
+    };
     return [...candidates].sort((a,b) => score(a) - score(b))[0];
   }
 
@@ -68,7 +71,7 @@ const officialFirmware = (() => {
       if (matching.length < 2 || matching.some(r => ["it32", "it32_wz", "ad600m", "ad600bm_g3"].includes(r.id))) continue;
       const row = matching[0];
       const quick = add(row, [row.family, mount, "自动优选"].filter(Boolean).join(" · "),
-        "检查已连接设备。未连接时仅建议版本，请核对机身标记。");
+        "检查已连接设备，未连接时提供版本建议。");
       quick.onclick = () => choose(matching);
       region.append(quick);
     }

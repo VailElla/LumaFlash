@@ -1,12 +1,10 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -35,7 +33,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Step 2 · 配密钥与功能 : 超大焦点密钥卡 + 功率范围选择器 + 清爽精简的每机型全部真实开关（支持展开详情）
  * Step 3 · 生成与刷机 : 固件结果卡（导出/直刷）+ USB-C OTG 防变砖刷机台 + 外部固件导入
  */
-class FlashStudioActivity : AppCompatActivity() {
+class FlashStudioActivity : StudioActivity() {
 
     companion object {
         private const val ACTION_USB_PERMISSION = "io.github.shengmojiaogexing.openflashtrigger.FLASH_USB_PERM"
@@ -214,7 +211,7 @@ class FlashStudioActivity : AppCompatActivity() {
                     editing -> "导入配置"
                     else -> "预览与保存"
                 }
-                AlertDialog.Builder(this).setTitle(title + " · " + meta.model)
+                StudioAlert(this).setTitle(title + " · " + meta.model)
                     .setMessage(preview.details + "\n\n仅含本版构建选项，不含配对资料。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton(if (editing) "应用配置" else "保存 JSON") { _, _ ->
@@ -301,8 +298,6 @@ class FlashStudioActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.parseColor(CyberUi.BG)
-        window.navigationBarColor = Color.parseColor(CyberUi.BG)
         usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
         runCatching { TriggerHub.disconnect() }
 
@@ -366,7 +361,7 @@ class FlashStudioActivity : AppCompatActivity() {
     private fun buildRootUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
         }
 
         // 1. 极简单行顶栏 (52dp)
@@ -387,14 +382,14 @@ class FlashStudioActivity : AppCompatActivity() {
             text = "固件工坊"
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
             setPadding(CyberUi.dp(10), 0, 0, 0)
         }
         tvUsbPill = TextView(this).apply {
             text = "USB 未连"
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             background = CyberUi.box(this@FlashStudioActivity, CyberUi.SURFACE, CyberUi.BORDER, 99)
             setPadding(CyberUi.dp(10), CyberUi.dp(5), CyberUi.dp(10), CyberUi.dp(5))
             setOnClickListener {
@@ -422,7 +417,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 marginStart = CyberUi.dp(14); marginEnd = CyberUi.dp(14); bottomMargin = CyberUi.dp(10)
             }
         }
-        val labels = arrayOf("1 选设备", "2 配密钥与功能", "3 刷机与导出")
+        val labels = arrayOf("1 选设备", "2 配对与功能", "3 刷写与导出")
         for (i in 0..2) {
             val pill = TextView(this).apply {
                 text = labels[i]
@@ -449,16 +444,16 @@ class FlashStudioActivity : AppCompatActivity() {
         // 4. 固定底部主操作栏（拇指区唯一视觉焦点）
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(CyberUi.SURFACE))
+            setBackgroundColor(uiColor(CyberUi.SURFACE))
             setPadding(CyberUi.dp(14), CyberUi.dp(10), CyberUi.dp(14), CyberUi.dp(14))
         }
         bottomBar.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BORDER))
+            setBackgroundColor(uiColor(CyberUi.BORDER))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CyberUi.dp(1)).apply { bottomMargin = CyberUi.dp(8) }
         })
         tvBottomHint = TextView(this).apply {
             textSize = 11.5f
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, 0, 0, CyberUi.dp(8))
@@ -467,7 +462,7 @@ class FlashStudioActivity : AppCompatActivity() {
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
             background = CyberUi.gradientBox(this@FlashStudioActivity, CyberUi.CYAN, CyberUi.ACCENT, 12)
             setPadding(CyberUi.dp(16), CyberUi.dp(13), CyberUi.dp(16), CyberUi.dp(13))
             setOnClickListener { onPrimaryCtaClicked() }
@@ -503,9 +498,9 @@ class FlashStudioActivity : AppCompatActivity() {
         tvUsbAutoText = TextView(this).apply {
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.GREEN))
+            setTextColor(uiColor(CyberUi.GREEN))
         }
-        val btnQuickJump = makeCompactBtn("去刷机 →", CyberUi.GREEN, CyberUi.BG).apply {
+        val btnQuickJump = makeCompactBtn("去刷写 →", CyberUi.GREEN, CyberUi.BG).apply {
             textSize = 11.5f
             setOnClickListener { switchStep(2) }
         }
@@ -516,8 +511,8 @@ class FlashStudioActivity : AppCompatActivity() {
         // 搜索框
         etSearch = EditText(this).apply {
             hint = "搜索型号：AD100 / X3Pro / V100 / iT30..."
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
             textSize = 14f
             isSingleLine = true
             background = CyberUi.box(this@FlashStudioActivity, CyberUi.SURFACE, CyberUi.BORDER, 12)
@@ -552,9 +547,9 @@ class FlashStudioActivity : AppCompatActivity() {
         renderFilterChips()
 
         col.addView(TextView(this).apply {
-            text = "轻点卡片勾选设备（可多选）；长按卡片可导入离线原版固件"
+            text = "轻点选择设备，可多选。长按导入本机原版固件。"
             textSize = 11f
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
             setPadding(CyberUi.dp(2), 0, 0, CyberUi.dp(8))
         })
 
@@ -588,13 +583,13 @@ class FlashStudioActivity : AppCompatActivity() {
             text = "0x"
             textSize = 18f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
             setPadding(0, 0, CyberUi.dp(4), 0)
         })
         etKey16 = EditText(this).apply {
             hint = "25FB"
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setHintTextColor(uiColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.CYAN))
             textSize = 26f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             background = null
@@ -641,13 +636,13 @@ class FlashStudioActivity : AppCompatActivity() {
         }
         tvArSummary = TextView(this).apply {
             textSize = 12f
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         }
         val btnEditAr = TextView(this).apply {
             text = "配置 →"
             textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }
         arBar.addView(tvArSummary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         arBar.addView(btnEditAr)
@@ -672,7 +667,7 @@ class FlashStudioActivity : AppCompatActivity() {
             text = "1/1024 ~ 1.1/1"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             background = CyberUi.box(this@FlashStudioActivity, "#0C2135", CyberUi.CYAN, 99)
             setPadding(CyberUi.dp(9), CyberUi.dp(3), CyberUi.dp(9), CyberUi.dp(3))
         }
@@ -681,13 +676,13 @@ class FlashStudioActivity : AppCompatActivity() {
 
         val (minBox, minTv) = makeSelectorTile("最低功率", "1/1024") {
             val labels = MIN_POWER_CHOICES.map { it.second }.toTypedArray()
-            AlertDialog.Builder(this).setTitle("选择最低功率").setItems(labels) { _, idx ->
+            StudioAlert(this).setTitle("选择最低功率").setItems(labels) { _, idx ->
                 previewPower("min_power", MIN_POWER_CHOICES[idx].first)
             }.show()
         }
         val (maxBox, maxTv) = makeSelectorTile("最高功率", "1.1/1") {
             val labels = MAX_POWER_CHOICES.map { it.second }.toTypedArray()
-            AlertDialog.Builder(this).setTitle("选择最高功率").setItems(labels) { _, idx ->
+            StudioAlert(this).setTitle("选择最高功率").setItems(labels) { _, idx ->
                 previewPower("max_power", MAX_POWER_CHOICES[idx].first)
             }.show()
         }
@@ -713,7 +708,7 @@ class FlashStudioActivity : AppCompatActivity() {
         swG3Container = Switch(this).apply {
             text = "同时打包 G3 V2.0 容器文件"
             textSize = 12.5f
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, CyberUi.dp(6), 0, 0)
             setOnCheckedChangeListener { _, checked -> makeG3Container = checked }
         }
@@ -744,12 +739,12 @@ class FlashStudioActivity : AppCompatActivity() {
             text = "未连接设备"
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         }
         tvFlashUsbSub = TextView(this).apply {
             text = "请将设备关机（部分灯具需拆电池），用支持数据传输的 OTG 线连接手机。"
             textSize = 12f
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, CyberUi.dp(4), 0, 0)
         }
         usbCard.addView(tvFlashUsbTitle)
@@ -763,9 +758,9 @@ class FlashStudioActivity : AppCompatActivity() {
         }
         val fwCard = makeSectionCard("待刷固件", btnPickExt)
         tvSelectedFwCard = TextView(this).apply {
-            text = "尚未载入固件，可返回前一步生成，或右上角导入 .bin / .dfu / .fri / .zip"
+            text = "点「导入待刷固件」选择 BIN、DFU、FRI 或 ZIP，也可返回上一步制作。"
             textSize = 12.5f
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             background = CyberUi.box(this@FlashStudioActivity, CyberUi.BG, CyberUi.BORDER, 10)
             setPadding(CyberUi.dp(11), CyberUi.dp(9), CyberUi.dp(11), CyberUi.dp(9))
         }
@@ -790,7 +785,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
         cbManualConfirm = CheckBox(this).apply {
             text = "我已人工核对机身型号与卡口完全一致"
-            setTextColor(Color.parseColor(CyberUi.AMBER))
+            setTextColor(uiColor(CyberUi.AMBER))
             textSize = 12.5f
             visibility = View.GONE
             setPadding(0, CyberUi.dp(6), 0, 0)
@@ -803,9 +798,9 @@ class FlashStudioActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, CyberUi.dp(10), 0, 0)
         }
-        swVerify = Switch(this).apply { text = "G1/G2 回读校验  "; isChecked = true; setTextColor(Color.parseColor(CyberUi.TEXT)); textSize = 12.5f }
+        swVerify = Switch(this).apply { text = "G1/G2 回读校验  "; isChecked = true; setTextColor(uiColor(CyberUi.TEXT)); textSize = 12.5f }
         swDryRun = Switch(this).apply {
-            text = "模拟演练"; isChecked = false; setTextColor(Color.parseColor(CyberUi.SUBTEXT)); textSize = 12.5f
+            text = "模拟演练"; isChecked = false; setTextColor(uiColor(CyberUi.SUBTEXT)); textSize = 12.5f
             setOnCheckedChangeListener { _, _ -> refreshAllUi() }
         }
         swRow.addView(swVerify); swRow.addView(swDryRun)
@@ -822,8 +817,8 @@ class FlashStudioActivity : AppCompatActivity() {
             }
         }
         val pTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tvStage = TextView(this).apply { text = "准备中..."; textSize = 12.5f; setTextColor(Color.parseColor(CyberUi.TEXT)) }
-        tvPct = TextView(this).apply { text = "0%"; textSize = 14f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor(CyberUi.CYAN)) }
+        tvStage = TextView(this).apply { text = "准备中..."; textSize = 12.5f; setTextColor(uiColor(CyberUi.TEXT)) }
+        tvPct = TextView(this).apply { text = "0%"; textSize = 14f; typeface = Typeface.MONOSPACE; setTextColor(uiColor(CyberUi.CYAN)) }
         pTop.addView(tvStage, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         pTop.addView(tvPct)
         progressPanel.addView(pTop)
@@ -874,7 +869,7 @@ class FlashStudioActivity : AppCompatActivity() {
             }
         }
         hdr.addView(TextView(this).apply {
-            text = title; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor(CyberUi.TEXT))
+            text = title; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(uiColor(CyberUi.TEXT))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (rightAction != null) hdr.addView(rightAction)
         card.addView(hdr)
@@ -887,7 +882,7 @@ class FlashStudioActivity : AppCompatActivity() {
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(fgHex))
+            setTextColor(uiColor(fgHex))
             background = CyberUi.box(this@FlashStudioActivity, bgHex, CyberUi.BORDER, 9)
             setPadding(CyberUi.dp(11), CyberUi.dp(7), CyberUi.dp(11), CyberUi.dp(7))
         }
@@ -900,7 +895,7 @@ class FlashStudioActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
         }
         box.addView(TextView(this).apply {
-            text = label; textSize = 11f; setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            text = label; textSize = 11f; setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         val valRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -908,10 +903,10 @@ class FlashStudioActivity : AppCompatActivity() {
         }
         val tv = TextView(this).apply {
             text = initialValue; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         }
         val arrow = TextView(this).apply {
-            text = "▾"; textSize = 13f; setTextColor(Color.parseColor(CyberUi.CYAN))
+            text = "▾"; textSize = 13f; setTextColor(uiColor(CyberUi.CYAN))
         }
         valRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         valRow.addView(arrow)
@@ -942,7 +937,7 @@ class FlashStudioActivity : AppCompatActivity() {
         sv.addView(TextView(this).apply {
             this.text = text; textSize = 11.5f; typeface = Typeface.MONOSPACE; setTextIsSelectable(true)
         })
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("运行日志")
             .setView(sv)
             .setPositiveButton("关闭", null)
@@ -960,7 +955,7 @@ class FlashStudioActivity : AppCompatActivity() {
             val on = i == activeStep
             stepPills[i]?.apply {
                 background = if (on) CyberUi.box(this@FlashStudioActivity, CyberUi.ACCENT, CyberUi.ACCENT, 9) else null
-                setTextColor(Color.parseColor(if (on) CyberUi.BG else CyberUi.SUBTEXT))
+                setTextColor(uiColor(if (on) CyberUi.BG else CyberUi.SUBTEXT))
             }
         }
         if (activeStep == 1) renderDeviceOptionsPanel()
@@ -1034,7 +1029,7 @@ class FlashStudioActivity : AppCompatActivity() {
         if (allDevices.isEmpty()) {
             deviceGrid.addView(TextView(this).apply {
                 text = "正在加载全系 125 款设备库..."
-                textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                textSize = 13f; gravity = Gravity.CENTER; setTextColor(uiColor(CyberUi.SUBTEXT))
                 setPadding(0, CyberUi.dp(32), 0, CyberUi.dp(32))
             })
             return
@@ -1055,7 +1050,7 @@ class FlashStudioActivity : AppCompatActivity() {
         if (list.isEmpty()) {
             deviceGrid.addView(TextView(this).apply {
                 text = "未找到匹配机型"; textSize = 13f; gravity = Gravity.CENTER
-                setTextColor(Color.parseColor(CyberUi.MUTED)); setPadding(0, CyberUi.dp(28), 0, CyberUi.dp(28))
+                setTextColor(uiColor(CyberUi.MUTED)); setPadding(0, CyberUi.dp(28), 0, CyberUi.dp(28))
             })
             return
         }
@@ -1103,11 +1098,11 @@ class FlashStudioActivity : AppCompatActivity() {
                 typeface = Typeface.DEFAULT_BOLD
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Color.parseColor(if (isSel) CyberUi.CYAN else CyberUi.TEXT))
+                setTextColor(uiColor(if (isSel) CyberUi.CYAN else CyberUi.TEXT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (isSel) {
                 top.addView(TextView(this).apply {
-                    text = "✓"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor(CyberUi.CYAN))
+                    text = "✓"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(uiColor(CyberUi.CYAN))
                 })
             }
             card.addView(top)
@@ -1118,11 +1113,11 @@ class FlashStudioActivity : AppCompatActivity() {
             }
             sub.addView(TextView(this).apply {
                 text = "${meta.protocol} · ${meta.inputVersion.ifEmpty { meta.id }}"
-                textSize = 10.5f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                textSize = 10.5f; typeface = Typeface.MONOSPACE; setTextColor(uiColor(CyberUi.SUBTEXT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (cached) {
                 sub.addView(TextView(this).apply {
-                    text = "● 已缓存"; textSize = 10f; setTextColor(Color.parseColor(CyberUi.GREEN))
+                    text = "● 已缓存"; textSize = 10f; setTextColor(uiColor(CyberUi.GREEN))
                 })
             }
             card.addView(sub)
@@ -1145,18 +1140,18 @@ class FlashStudioActivity : AppCompatActivity() {
 
         if (k == null) {
             tvKeyStatus.text = "请输入 4 位十六进制密钥（0-9, A-F）"
-            tvKeyStatus.setTextColor(Color.parseColor(CyberUi.AMBER))
+            tvKeyStatus.setTextColor(uiColor(CyberUi.AMBER))
             return null
         }
         val err = FirmwarePatcher.validateKey16(k)
         if (err != null) {
             tvKeyStatus.text = "冲突：$err"
-            tvKeyStatus.setTextColor(Color.parseColor(CyberUi.RED))
+            tvKeyStatus.setTextColor(uiColor(CyberUi.RED))
             return null
         }
         val s1 = (k ushr 8) and 0xFF; val s0 = k and 0xFF
         tvKeyStatus.text = String.format(Locale.US, "● 有效 · SYNC1=0x%02X · SYNC0=0x%02X · DEC=%d", s1, s0, k)
-        tvKeyStatus.setTextColor(Color.parseColor(CyberUi.GREEN))
+        tvKeyStatus.setTextColor(uiColor(CyberUi.GREEN))
         FirmwarePatcher.saveLastKeys(this, String.format(Locale.US, "%04X", k), FirmwarePatcher.normalizeArSecret(currentArSecret))
         return k
     }
@@ -1173,7 +1168,7 @@ class FlashStudioActivity : AppCompatActivity() {
             textSize = 13f
         }
         box.addView(inp)
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("128-bit AR 独立加密密钥")
             .setMessage("开启抗重放时生效；同一套引闪器与闪光灯需使用相同的 16-bit 密钥与 AR 安全密钥。")
             .setView(box)
@@ -1195,7 +1190,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
     private fun showPassphraseDialog() {
         val inp = EditText(this).apply { hint = "输入任意口令（确定性派生 16-bit 密钥）" }
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("从口令派生私有密钥")
             .setView(inp)
             .setPositiveButton("派生") { _, _ ->
@@ -1210,7 +1205,7 @@ class FlashStudioActivity : AppCompatActivity() {
     private fun showSavePresetDialog() {
         val k = validateKeyUi() ?: run { Toast.makeText(this, "请先输入合法的 4 位 HEX 密钥", Toast.LENGTH_SHORT).show(); return }
         val inp = EditText(this).apply { hint = "预设名称（如：主力棚灯 / 朋友A）" }
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("保存密钥预设")
             .setView(inp)
             .setPositiveButton("保存") { _, _ ->
@@ -1226,7 +1221,7 @@ class FlashStudioActivity : AppCompatActivity() {
     private fun renderPresets() {
         presetRow.removeAllViews()
         if (presets.isEmpty()) {
-            presetRow.addView(TextView(this).apply { text = "暂无预设"; textSize = 11.5f; setTextColor(Color.parseColor(CyberUi.MUTED)) })
+            presetRow.addView(TextView(this).apply { text = "暂无预设"; textSize = 11.5f; setTextColor(uiColor(CyberUi.MUTED)) })
             return
         }
         presets.forEach { p ->
@@ -1257,7 +1252,7 @@ class FlashStudioActivity : AppCompatActivity() {
         }
         val lines = changes.map { (device, change) -> "${device.name} · ${change.summary}" }
         val title = if (axis == "min_power") "最低功率" else "最高功率"
-        AlertDialog.Builder(this).setTitle("预览$title")
+        StudioAlert(this).setTitle("预览$title")
             .setMessage(lines.joinToString("\n").ifEmpty { "应用于随后选择的设备" })
             .setNegativeButton("取消", null)
             .setPositiveButton("应用") { _, _ ->
@@ -1279,7 +1274,7 @@ class FlashStudioActivity : AppCompatActivity() {
         optionsContainer.removeAllViews()
         if (selectedDeviceIds.isEmpty()) {
             optionsContainer.addView(TextView(this).apply {
-                text = "请先在步骤 1 选择设备"; textSize = 12f; setTextColor(Color.parseColor(CyberUi.MUTED))
+                text = "请先在步骤 1 选择设备"; textSize = 12f; setTextColor(uiColor(CyberUi.MUTED))
             })
             return
         }
@@ -1294,18 +1289,18 @@ class FlashStudioActivity : AppCompatActivity() {
                 setPadding(CyberUi.dp(2), CyberUi.dp(6), CyberUi.dp(2), CyberUi.dp(6))
             }
             devHdr.addView(TextView(this).apply {
-                text = meta.model; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor(CyberUi.CYAN))
+                text = meta.model; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(uiColor(CyberUi.CYAN))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             devHdr.addView(TextView(this).apply {
                 text = "${meta.protocol} · ${meta.inputVersion.ifEmpty { meta.id }}"; textSize = 11f; typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.MUTED))
             })
             optionsContainer.addView(devHdr)
             val panel = TextView(this).apply {
                 text = listOf(meta.identity.optString("board").takeIf { meta.identity.optBoolean("matched") },
                     meta.defaultSummary).filterNot { it.isNullOrBlank() }.joinToString(" · ")
                 textSize = 11.5f
-                setTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.MUTED))
                 setPadding(CyberUi.dp(4), 0, 0, CyberUi.dp(8))
             }
             optionsContainer.addView(panel)
@@ -1316,7 +1311,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
             if (meta.options.isEmpty()) {
                 optionsContainer.addView(TextView(this).apply {
-                    text = "标准私有密钥补丁（无额外开关）"; textSize = 11.5f; setTextColor(Color.parseColor(CyberUi.MUTED))
+                    text = "标准私有密钥补丁（无额外开关）"; textSize = 11.5f; setTextColor(uiColor(CyberUi.MUTED))
                     setPadding(CyberUi.dp(4), 0, 0, CyberUi.dp(8))
                 })
                 continue
@@ -1339,12 +1334,12 @@ class FlashStudioActivity : AppCompatActivity() {
                 titleRow.addView(TextView(this).apply {
                     text = shortOptionTitle(opt.label)
                     textSize = 13f
-                    setTextColor(Color.parseColor(CyberUi.TEXT))
+                    setTextColor(uiColor(CyberUi.TEXT))
                 })
                 if (opt.risk.equals("high", ignoreCase = true)) {
                     titleRow.addView(TextView(this).apply {
                         text = "高风险"; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(Color.parseColor(CyberUi.RED))
+                        setTextColor(uiColor(CyberUi.RED))
                         background = CyberUi.box(this@FlashStudioActivity, "#3B1B22", CyberUi.RED, 6)
                         setPadding(CyberUi.dp(5), CyberUi.dp(1), CyberUi.dp(5), CyberUi.dp(1))
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1373,7 +1368,7 @@ class FlashStudioActivity : AppCompatActivity() {
                             textSize = 12f
                             setOnClickListener {
                                 val labels = opt.choices.map { it.label }.toTypedArray()
-                                AlertDialog.Builder(this@FlashStudioActivity)
+                                StudioAlert(this@FlashStudioActivity)
                                     .setTitle(shortOptionTitle(opt.label))
                                     .setItems(labels) { _, idx ->
                                         opt.choices.getOrNull(idx)?.let {
@@ -1391,7 +1386,7 @@ class FlashStudioActivity : AppCompatActivity() {
                         val pill = makeCompactBtn("$curInt ▾", CyberUi.SURFACE_ALT, CyberUi.CYAN).apply {
                             textSize = 12f
                             setOnClickListener {
-                                AlertDialog.Builder(this@FlashStudioActivity)
+                                StudioAlert(this@FlashStudioActivity)
                                     .setTitle(shortOptionTitle(opt.label))
                                     .setItems(vals.map { it.toString() }.toTypedArray()) { _, idx ->
                                         curOpts[opt.id] = vals[idx]
@@ -1405,13 +1400,13 @@ class FlashStudioActivity : AppCompatActivity() {
                 item.addView(row)
                 if (notice != null) item.addView(TextView(this).apply {
                     text = notice.text; textSize = 11f
-                    setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                    setTextColor(uiColor(CyberUi.SUBTEXT))
                     setPadding(0, CyberUi.dp(5), 0, 0)
                 })
                 if (showOptionDetails && opt.description.isNotEmpty()) {
                     item.addView(TextView(this).apply {
                         text = opt.description; textSize = 11f
-                        setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                        setTextColor(uiColor(CyberUi.SUBTEXT))
                         setPadding(0, CyberUi.dp(5), 0, 0)
                     })
                 }
@@ -1523,11 +1518,11 @@ class FlashStudioActivity : AppCompatActivity() {
             infoCol.addView(TextView(this).apply {
                 text = "${if (isCur) "● " else ""}${gen.model} (${gen.info.protocol})"
                 textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor(if (isCur) CyberUi.GREEN else CyberUi.TEXT))
+                setTextColor(uiColor(if (isCur) CyberUi.GREEN else CyberUi.TEXT))
             })
             infoCol.addView(TextView(this).apply {
                 text = "${gen.filename} · ${gen.bytes.size / 1024}KB"
-                textSize = 10.5f; typeface = Typeface.MONOSPACE; setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                textSize = 10.5f; typeface = Typeface.MONOSPACE; setTextColor(uiColor(CyberUi.SUBTEXT))
                 isSingleLine = true; ellipsize = TextUtils.TruncateAt.MIDDLE
             })
             val btnSave = makeCompactBtn("导出", CyberUi.SURFACE_ALT, CyberUi.CYAN).apply {
@@ -1637,12 +1632,12 @@ class FlashStudioActivity : AppCompatActivity() {
         }
         if (dev.protocol != fw.protocol) return SafetyCheck(false, false, "跨代协议冲突（严禁刷写）：硬件 ${dev.protocol} ≠ 固件 ${fw.protocol}", CyberUi.RED)
         if (dev.protocol == "G1" && fw.expectedPid != null && dev.pid != fw.expectedPid) {
-            return SafetyCheck(false, false, "G1 芯片架构不匹配，已阻止刷写防变砖", CyberUi.RED)
+            return SafetyCheck(false, false, "G1 芯片架构不匹配，请重新选择固件。", CyberUi.RED)
         }
         if (dev.protocol == "G3") {
             if (dev.g3V2) {
                 if (dev.g3DeviceId.isNotEmpty() && FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
-                    return SafetyCheck(true, false, "✓ 防变砖校验通过：硬件 '${dev.g3DeviceId}' 精确匹配", CyberUi.GREEN)
+                    return SafetyCheck(true, false, "✓ 设备已匹配 '${dev.g3DeviceId}' 精确匹配", CyberUi.GREEN)
                 }
                 return SafetyCheck(false, false, "型号冲突拦截：硬件 '${dev.g3DeviceId}' ≠ 固件 '${fw.g3ContainerName.ifEmpty { fw.filename }}'", CyberUi.RED)
             } else if (fw.g3IsV2Container) {
@@ -1666,18 +1661,18 @@ class FlashStudioActivity : AppCompatActivity() {
         val hasPerm = dev?.usbDevice?.let { usbManager.hasPermission(it) } ?: true
         if (dev == null) {
             tvUsbPill.text = "USB 未连"
-            tvUsbPill.setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            tvUsbPill.setTextColor(uiColor(CyberUi.SUBTEXT))
             usbAutoBanner.visibility = View.GONE
             tvFlashUsbTitle.text = "未连接 USB OTG 设备"
-            tvFlashUsbTitle.setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            tvFlashUsbTitle.setTextColor(uiColor(CyberUi.SUBTEXT))
             tvFlashUsbSub.text = "将设备关机（部分灯具需拆电池），用支持数据传输的 USB-C OTG 线连接手机。"
         } else {
             tvUsbPill.text = if (hasPerm) dev.protocol else "待授权"
-            tvUsbPill.setTextColor(Color.parseColor(if (hasPerm) CyberUi.GREEN else CyberUi.AMBER))
+            tvUsbPill.setTextColor(uiColor(if (hasPerm) CyberUi.GREEN else CyberUi.AMBER))
             usbAutoBanner.visibility = View.VISIBLE
             tvUsbAutoText.text = "已接入 ${dev.displayTitle()}"
             tvFlashUsbTitle.text = dev.displayTitle()
-            tvFlashUsbTitle.setTextColor(Color.parseColor(if (hasPerm) CyberUi.GREEN else CyberUi.AMBER))
+            tvFlashUsbTitle.setTextColor(uiColor(if (hasPerm) CyberUi.GREEN else CyberUi.AMBER))
             tvFlashUsbSub.text = if (hasPerm) "USB 链路就绪 · ${dev.vidPidHex}" else "点击右上角「重新扫描」授予 USB 权限"
         }
 
@@ -1688,15 +1683,15 @@ class FlashStudioActivity : AppCompatActivity() {
             progressForFirmware = null
         }
         tvSelectedFwCard.text = if (fw == null) {
-            "尚未载入固件（可在步骤 2 生成，或点右上角导入本地文件）"
+            "点「导入待刷固件」选择文件，或返回上一步制作。"
         } else {
             "当前待刷：${fw.filename}\n${fw.protocol} (${fw.formatId}) · ${fw.payloadSize} 字节 · SHA256 ${fw.sha256.take(12)}..."
         }
-        tvSelectedFwCard.setTextColor(Color.parseColor(if (fw != null && fw.valid) CyberUi.TEXT else CyberUi.SUBTEXT))
+        tvSelectedFwCard.setTextColor(uiColor(if (fw != null && fw.valid) CyberUi.TEXT else CyberUi.SUBTEXT))
 
         val safety = evaluateSafety()
         tvSafetyBanner.text = safety.text
-        tvSafetyBanner.setTextColor(Color.parseColor(safety.colorHex))
+        tvSafetyBanner.setTextColor(uiColor(safety.colorHex))
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()
@@ -1708,7 +1703,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 val names = selectedDeviceIds.mapNotNull { id -> allDevices.firstOrNull { it.id == id }?.model }
                 tvBottomHint.text = if (names.isEmpty()) "请轻点上方卡片选择至少 1 台设备"
                 else "已选 ${names.size} 台：${names.joinToString("、")}"
-                btnBottomPrimary.text = "下一步：配置密钥与功能 (${names.size} 台) →"
+                btnBottomPrimary.text = "下一步：配对与功能 (${names.size} 台) →"
                 val en = !busy && names.isNotEmpty()
                 btnBottomPrimary.isEnabled = en
                 btnBottomPrimary.alpha = if (en) 1f else 0.45f
@@ -1717,7 +1712,7 @@ class FlashStudioActivity : AppCompatActivity() {
             1 -> {
                 val minLbl = if (globalMinPower == "stock") "原版" else "1/$globalMinPower"
                 val maxLbl = if (globalMaxPower == "stock") "1/1" else "$globalMaxPower/1"
-                tvBottomHint.text = "将用真 Python keypatch 为 ${selectedDeviceIds.size} 台设备生成固件 · 功率 $minLbl~$maxLbl"
+                tvBottomHint.text = "为 ${selectedDeviceIds.size} 台设备制作增强固件 · 功率 $minLbl~$maxLbl"
                 btnBottomPrimary.text = if (busy) "正在生成定制固件..." else "生成定制固件 (${selectedDeviceIds.size} 台) →"
                 val en = !busy && selectedDeviceIds.isNotEmpty()
                 btnBottomPrimary.isEnabled = en

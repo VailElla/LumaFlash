@@ -3,7 +3,6 @@ package io.github.shengmojiaogexing.openflashtrigger
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -20,14 +19,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
  * 独立引闪器管理台（赛博朋克风格 · 零 Emoji · 全 Vector SVG · 零冗长文字）
  */
-class TriggerManageActivity : AppCompatActivity() {
+class TriggerManageActivity : StudioActivity() {
 
     private var selectedMode: DeviceMode = DeviceMode.X3_USB
 
@@ -52,7 +50,7 @@ class TriggerManageActivity : AppCompatActivity() {
                 ok -> "ONLINE"
                 else -> "OFFLINE"
             }
-            tvStatusTag.setTextColor(Color.parseColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
+            tvStatusTag.setTextColor(uiColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
             val mirrorTail = if (TriggerHub.mirrorActive) " · ${LightSynergyEngine.lastMirrorLog}" else ""
             tvDiagLine.text = msg + mirrorTail
         }
@@ -61,8 +59,6 @@ class TriggerManageActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor(CyberUi.BG)
-        window.navigationBarColor = Color.parseColor(CyberUi.BG)
         selectedMode = Prefs.getMode(this)
         buildUi()
         TriggerHub.addListener(statusListener)
@@ -82,7 +78,7 @@ class TriggerManageActivity : AppCompatActivity() {
 
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -102,14 +98,14 @@ class TriggerManageActivity : AppCompatActivity() {
             textSize = 18f
             letterSpacing = 0.14f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
             setPadding(CyberUi.dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tvStatusTag = TextView(this).apply {
             text = "OFFLINE"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             background = CyberUi.box(this@TriggerManageActivity, CyberUi.SURFACE, CyberUi.BORDER, 8)
             setPadding(CyberUi.dp(10), CyberUi.dp(5), CyberUi.dp(10), CyberUi.dp(5))
         }
@@ -149,13 +145,13 @@ class TriggerManageActivity : AppCompatActivity() {
             text = "PIN"
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, 0, CyberUi.dp(10), 0)
         })
         etBleCode = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(Prefs.getBleCode(this@TriggerManageActivity))
-            setTextColor(Color.WHITE)
+            setTextColor(uiColor(CyberUi.TEXT))
             typeface = Typeface.MONOSPACE
             textSize = 14f
             background = CyberUi.box(this@TriggerManageActivity, CyberUi.BG, CyberUi.BORDER, 8)
@@ -168,7 +164,7 @@ class TriggerManageActivity : AppCompatActivity() {
             text = TriggerHub.lastStatus
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, CyberUi.dp(10), 0, CyberUi.dp(10))
         }
         connBox.addView(tvDiagLine)
@@ -238,7 +234,7 @@ class TriggerManageActivity : AppCompatActivity() {
             text = "120 ms"
             textSize = 24f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }
         chipAuto = CyberUi.chip(this, "AUTO", R.drawable.ic_cyber_radar, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.SUBTEXT, true) {
             Prefs.setAutoMonitorEnabled(this, !Prefs.isAutoMonitorEnabled(this))
@@ -300,7 +296,7 @@ class TriggerManageActivity : AppCompatActivity() {
                 text = title
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                setTextColor(uiColor(CyberUi.SUBTEXT))
                 setPadding(0, CyberUi.dp(6), 0, 0)
             })
             setOnClickListener { onClick() }
@@ -314,9 +310,9 @@ class TriggerManageActivity : AppCompatActivity() {
             12
         )
         val iv = tile.getChildAt(0) as android.widget.ImageView
-        iv.setColorFilter(Color.parseColor(if (granted) CyberUi.GREEN else CyberUi.MUTED))
+        iv.imageTintList = android.content.res.ColorStateList.valueOf(uiColor(if (granted) CyberUi.GREEN else CyberUi.MUTED))
         val tv = tile.getChildAt(1) as TextView
-        tv.setTextColor(Color.parseColor(if (granted) CyberUi.GREEN else CyberUi.SUBTEXT))
+        tv.setTextColor(uiColor(if (granted) CyberUi.GREEN else CyberUi.SUBTEXT))
     }
 
     private fun selectMode(mode: DeviceMode) {

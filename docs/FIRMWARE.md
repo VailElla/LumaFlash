@@ -93,7 +93,7 @@ python scripts/firmware_release.py compare local-01 local-02
 
 ## 使用离线下载页
 
-打开 `.artifacts/firmware/index.html`，选择版本与对照版本，按卡口、协议和变化状态筛选。展开 SHA-256 可核对底包、当前输出和发生变化的旧输出。选择目标前还要核对设备标记和升级协议。只有底包摘要的目标不推断卡口或硬件版本。
+打开 `.artifacts/firmware/index.html`，选择版本与对照版本，按卡口、协议和变化状态筛选。展开 SHA-256 可核对底包、当前输出和发生变化的旧输出。按型号、卡口和升级协议[选择版本](USAGE.zh-CN.md#variants)。只有底包摘要的目标不推断卡口或硬件版本。
 
 每个版本目录内有 `firmware/`、`manifest.json`、`SHA256SUMS`、`LumaFlash-<版本>.zip` 和对应的 `.zip.sha256`。ZIP 内含同一份固件、清单与逐文件摘要。完整性校验无法替代设备兼容性验证。
 

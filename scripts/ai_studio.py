@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage local Studio builds and explicitly confirmed USB updates."""
+"""LumaFlash 为闪光灯、引闪器和接收器制作与刷写增强固件。用 find 查型号，options 查功能，update 准备固件，flash 预检并确认写入。"""
 from __future__ import annotations
 
 import argparse
@@ -732,7 +732,7 @@ def parser():
     network.add_argument("--offline", action="store_true")
     network.add_argument("--latest", action="store_true")
     u.add_argument("--set", dest="changes", action="append", default=[], metavar="OPTION=VALUE")
-    u.add_argument("--trial", action="store_true")
+    u.add_argument("--trial", action="store_true", help="为 AD200 Pro 一代或 X2T-S/C/N 准备同协议两版。先试一版，写入完成后若功能异常，用 feedback 报告 abnormal 再换另一版。")
     u.add_argument("--source", type=Path, action="append", default=[])
     for name in ("flash", "restore"):
         transfer = cmds.add_parser(name, allow_abbrev=False)

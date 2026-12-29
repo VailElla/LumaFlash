@@ -52,6 +52,17 @@ class Cases(unittest.TestCase):
         return ProtocolModelNode(name, model, self.store, key_enabled=start != link.OFF,
                                  anti_replay=start == link.AR, **settings)
 
+    def test_x3pro_s_id99_keeps_pairing_menu_and_mode_link(self):
+        tx = self.device("tx", "x3pros", rf_id=99, options={"mode": "id99", "touch_ui": False})
+        rx = self.device("rx", "ad100", rf_id=99)
+        self.assertFalse(select(tx, link.AR))
+        transmit(self.bus, tx, [rx], enable(tx))
+        self.assertEqual(mode(rx), link.AR)
+        for target in (link.KEY, link.OFF, link.AR):
+            transmit(self.bus, tx, [rx], select(tx, target))
+            self.assertEqual(mode(rx), target)
+            self.assertEqual(tx.snapshot()["dual_send"], target == link.OFF)
+
     def test_sender_lifetime_and_no_implicit_transmission(self):
         for model in sorted(catalog.TX):
             with self.subTest(master=model):
