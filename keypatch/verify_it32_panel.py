@@ -324,8 +324,16 @@ class Panel(unittest.TestCase):
                 offset = q.s.standard_label_offset
                 label = image[offset:offset + 10]
                 self.assertEqual(label, "标准".encode().ljust(10, b"\0"))
-                for caption in ("TTL 协议", "TTL 接收", "TTL 发射"):
-                    self.assertIn(caption.encode() + b"\0", image)
+                # Run each half of the interleaved address loads for the page
+                # and carousel. An unused string in the image is insufficient.
+                sites = ((0x9664C, 0x96654, 0), (0x962A8, 0x962B2, 3)) if d == "it32" else (
+                    (0x981D8, 0x981E0, 0), (0xA3C70, 0xA3C7C, 5))
+                for low, high, reg in sites:
+                    q.u.reg_write(UC_ARM_REG_R0 + reg, 0)
+                    for site in (low, high):
+                        q.u.emu_start((F + site) | 1, F + site + 4, count=1)
+                    title = q.u.reg_read(UC_ARM_REG_R0 + reg)
+                    self.assertEqual(cm._read_cstr(q.u, title), "TTL 协议")
                 self.assertEqual(bytes(q.u.mem_read(font + 8, 4)), struct.pack("<HH", 20, 2))
                 for text in ("接收", "发射", "标准", "增强", "原版协议", "增强协议"):
                     width = 0

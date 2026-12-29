@@ -33,4 +33,4 @@ USB 引闪默认关闭。选配后，主循环轮询 64 字节 HID 报告，组�
 - `python devices/x1tf/controls/rebuild.py` 用 Arm GNU Toolchain 核对生成代码。仅在主动更新时加 `--write`。运行 `python keypatch/verify_x1t_panel.py -v`，无对应本地输入时跳过需要实物镜像的项目。
 - 分组灯头、预设、四步播放和扫频见 `keypatch/verify_x1t_pages.py`。USB 引闪及接收端见 `keypatch/verify_dial_usb.py`。
 
-PC6 是热靴输入，PC7 单独验证同步线。C.Fn-01 打开时要求普通单拍、可见组全为 M 或关组且至少一组可用。拒绝群拍、APP、TTL、频闪及高速冲突。按本机毫秒计数过滤 4 ms 内边沿，沿用各版原有无线发送次数。关闭后恢复数字输入。数字相机送出 B4 02 后才重新允许本轮主闪，高速版 F 的 FIFO 装载在恢复中断之前。运行 `python keypatch/verify_segment_contact.py` 检查两种构建的输入与接收。实际脉宽、触点释放和相机帘幕仍须实测。
+PC6 是热靴输入，PC7 单独验证同步线。C.Fn-01 打开时要求普通单拍、可见组全为 M 或关组且至少一组可用。拒绝群拍、APP、TTL、频闪及高速冲突。按本机毫秒计数过滤 4 ms 内边沿，沿用各版原有无线发送次数。关闭后恢复数字输入。数字相机送出 B4 02 后才重新允许本轮主闪，高速版 F 的 FIFO 装载在恢复中断之前。运行 `python keypatch/verify_segment_contact.py` 检查两种构建的输入与接收。回放不涵盖实际脉宽、触点释放和相机帘幕动作。
