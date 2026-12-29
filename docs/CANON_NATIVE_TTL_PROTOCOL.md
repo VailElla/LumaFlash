@@ -1,4 +1,4 @@
-# X3-C 精准线性 TTL 协议技术规范（Direct EV TTL Protocol v1）
+# X3-C 精准线性 TTL 协议技术规范（Direct EV v1）
 
 > **适用机型**：Godox X3-C（固件基线 `X3_C_v1.38_app.bin`，双 MCU 架构：主控 `AT32F435/437 Cortex-M4F` + 热靴协处理器 `STM32F0 Cortex-M0`）。
 > **配套模块**：[`keypatch/x3c_canon_ttl.py`](../keypatch/x3c_canon_ttl.py)、[`keypatch/devices/x3c.py`](../keypatch/devices/x3c.py)。
@@ -39,7 +39,7 @@ X3-C 主控与热靴 MCU 之间原本通过 24 字节同步帧（`0xD0` 被动�
 
 ### 2.2 热靴 → 主控原始热靴物理量遥测帧（SPI1 `0xBA`，25 字节）
 
-当热靴 MCU 处于 **增强协议（`[0x2000011F] == 1`）** 且相机下发主闪触发（`0xB4 3D / 25 / 2D`）进入 `hotshoe_ttl_dispatch` (`0x08004BC0`) 时，绕过全部机身 ID 经验偏置，直接以 25 字节 `0xBA` 帧（适配主控既有 26 字节 SPI1 RX 缓冲 `0x20000C72`）向主控上送完整热靴物理量：
+当热靴 MCU 处于 **增强协议（`[0x2000011F] == 1`）** 且相机下发主闪触发（`0xB4 3D / 25 / 2D`）进入 `hotshoe_ttl_dispatch` (`0x08004BC0`) 时，绕过全部机身 ID 经验偏置，直接以 25 字节 `0xBA` 帧（适配主控既有 26 字节 SPI1 接收缓冲 `0x20000C72`）向主控上送完整热靴物理量：
 
 | 帧偏移 | 字节数 | 字段名 | 热靴 MCU 源地址 | 说明 |
 |---|---:|---|---|---|
@@ -59,10 +59,16 @@ X3-C 主控与热靴 MCU 之间原本通过 24 字节同步帧（`0xD0` 被动�
 
 ## 3. Direct EV 2.4G RF 扩展协议规范（Direct EV 2.4G v1，`0xE0..0xE5`）
 
-本协议专为后续重写的Godox闪光灯固件（如 V1-C / AD200Pro / AD100Pro 等）设计。所有指令均通过主控标准 `send_property(group, key, value)`（4 字节 `[0xA9, group, key, value]`）发出，因此**天然完整继承**：
-- `KEY ^ eff_id` 私有同步字与兼容双发（KEY ON + AR OFF）；
-- 12 字节 `SPECK-64/128` 滚动码 + 32-bit MAC + CC2500 硬件白化 + 密钥频偏（AR ON）；
-- 与Godox全部原生 RF 属性键（`0xB0..0xDF`）**零冲突**。
+所有指令通过主控的 `send_property(group, key, value)` 发出，沿用 4 字节属性格式 [0xA9, group, key, value]。扩展键避开原生 0xB0–0xDF。KEY 开时只发私有帧，使用 KEY ^ eff_id，不补发普通帧。AR 独立控制抗重放格式，开启后使用 12 字节滚动码帧。关掉 KEY 时暂停 AR，保留偏好。
+
+| KEY | AR 偏好 | 旧兼容条件 | 发送结果 |
+| --- | --- | --- | --- |
+| 开 | 关 | 任意 | 私有帧 |
+| 开 | 开 | 任意 | 私有抗重放帧 |
+| 关 | 任意 | 否 | 普通帧 |
+| 关 | 任意 | 是 | 兼容双发 |
+
+旧兼容条件仅限普通 X3 或明确选择兼容构建的 X3 Pro S，且无线 ID=99。新型号不继承此入口。以上规则也适用于预闪、主闪、队列重试和灯光控制。
 
 ### 3.1 RF 属性键定义表
 

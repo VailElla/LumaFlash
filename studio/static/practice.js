@@ -1545,19 +1545,15 @@ function inspector(card) {
       const values = spec.type === "enum" ? spec.choices.map(c => [c.value,c.label]) : [[false,"关"],[true,"开"]];
       const existing = remembered?.presentation?.[spec.id] ?? remembered?.options?.[spec.id] ?? spec.default ?? false;
       const sel = field(opts,spec.label,values,existing);
+      sel.dataset.buildOption = spec.id;
       fields.push([sel,spec]);
     }
     const mode = fields.find(([, spec]) => spec.id === "mode")?.[0];
-    const legacyTtl = fields.find(([, spec]) => spec.id === "id99_ttl")?.[0];
-    const chooseBuild = () => {
-      if (legacyTtl) legacyTtl.disabled = mode?.value !== "id99";
-      return true;
-    };
-    if (mode && legacyTtl) {
-      build.append(element("p", "ID=99 兼容构建保留独立 KEY 和抗重放。仅关闭 KEY 并将无线 ID 设为 99 时兼容双发。初次使用原版 TTL，在设置或简洁界面的 STEP 页切换。"));
+    if (mode) {
+      build.append(element("p", "ID=99 兼容构建保留独立 KEY 和抗重放。仅关闭 KEY 并将无线 ID 设为 99 时兼容双发。两种模式共用 TTL 发射开关。编入后初次使用原版 TTL，在设置或简洁界面的 STEP 页切换。"));
     }
     const rebuild = reset => {
-      if (card.busy || card.turns?.pending || rig.pending || (!reset && !chooseBuild())) return;
+      if (card.busy || card.turns?.pending || rig.pending) return;
       let draft;
       if (!reset) {
         const options = {};
@@ -1570,7 +1566,7 @@ function inspector(card) {
         }
         const prior = credentials.get(card.item);
         const presentation = mode ? Object.fromEntries(fields
-          .filter(([, spec]) => spec.id === "touch_ui" || spec.id === "id99_ttl")
+          .filter(([, spec]) => spec.id === "touch_ui")
           .map(([input, spec]) => [spec.id, input.value === "true"])) : undefined;
         draft = {pairKey:key.value || prior?.pairKey || "",
           arSecret:(!secret.disabled && secret.value) || prior?.arSecret || "", options, presentation};
@@ -1584,8 +1580,6 @@ function inspector(card) {
     const buttons = element("div", undefined, "action-row");
     buttons.append(apply, control("恢复默认", () => rebuild(true)));
     build.append(buttons);
-    if (mode) mode.onchange = chooseBuild;
-    chooseBuild();
     rows.push(build);
   }
   const features = section("型号能力与限制");

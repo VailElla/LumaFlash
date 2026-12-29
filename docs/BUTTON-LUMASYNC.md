@@ -39,6 +39,7 @@ F0 BE 0C 02 11 01 01 01 01 38 01 00 00 64 03 00
 python devices/xpro2c/controls/rebuild.py
 python devices/x2tc/controls/rebuild.py
 python keypatch/verify_button_continuous.py -v
+python keypatch/verify_continuous_consumer.py -v
 python keypatch/verify_button_lights.py -v
 python keypatch/verify_button_link.py -v
 python keypatch/verify_module_control.py -v

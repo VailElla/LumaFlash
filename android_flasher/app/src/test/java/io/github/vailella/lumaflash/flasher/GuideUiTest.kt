@@ -82,6 +82,32 @@ class GuideUiTest {
             family = family, board = board
         ).pickerEntry()
 
+    @Test fun continuousFirmwareIsIndependentOfHistoricalPanelPackages() {
+        val x2t = listOf("x2tc", "x2tc_v1", "x2tc_z01", "x2tf", "x2tn", "x2tn_z01",
+            "x2to", "x2tp", "x2ts", "x2ts_v1")
+        val xpro = listOf("xpro2c", "xpro2f", "xpro2l", "xpro2n", "xpro2o", "xpro2s")
+        val touch = listOf("x3pro", "x3prof", "x3pron", "x3proo", "x3pros")
+        for (id in x2t + xpro + touch) {
+            val current = entry(id, "current", "", "").target.copy(version = FIRST_UNIFIED)
+            assertFalse(current.panel)
+            assertTrue(current.needsEdition())
+            val build = requireNotNull(current.standard())
+            assertTrue(build.continuous)
+            assertTrue(build.help.contains("L1–L4"))
+            assertTrue(build.help.contains(when (id) {
+                in x2t -> "C.Fn"
+                in xpro -> "MENU → KEY"
+                else -> "横滑"
+            }))
+            val old = current.copy(version = "2026.12.29.3")
+            assertNull(old.standard())
+            assertEquals(id == "x3pron", old.needsEdition())
+        }
+        val rx = entry("xr", "XR", "", "").target.copy(version = FIRST_UNIFIED)
+        assertFalse(rx.needsEdition())
+        assertTrue(requireNotNull(rx.standard()).help.contains("TTL 接收内置"))
+    }
+
     @Test fun pickerShowsBoardNamesAndEvidenceWithoutChangingSearch() {
         val normal = entry("ad200", "AD200 Pro", "", "无 Version A")
         val versionA = entry("ad200a", "AD200 Pro", "", "有 Version A")

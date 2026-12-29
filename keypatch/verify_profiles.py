@@ -104,8 +104,20 @@ class Profiles(unittest.TestCase):
         self.assertEqual(compact["states"]["native_ttl"], legacy["states"]["native_ttl"])
         self.assertIs(compact["states"]["touch_ui"]["effective"], False)
         bare = config.preview_profile(dev, legacy["saved"], edits={"id99_ttl": False})
-        self.assertTrue(bare["saved"]["native_ttl"])
-        self.assertIsNone(bare["states"]["native_ttl"]["effective"])
+        self.assertFalse(bare["saved"]["native_ttl"])
+        self.assertFalse(bare["states"]["native_ttl"]["effective"])
+        for old, new, mode in itertools.product((False, True), (False, True), ("keybtn", "id99")):
+            old_profile = {"mode": mode, "native_ttl": new, "id99_ttl": old}
+            migrated = config.preview_profile(dev, {}, profile=old_profile)
+            self.assertIn("已合并", migrated["lines"][0])
+            self.assertEqual(migrated["saved"], {"mode": mode, "native_ttl": old and new})
+            restored = config.preview_profile(dev, {}, profile=migrated["profile"])
+            for other in ("keybtn", "id99"):
+                switched = config.preview_profile(dev, restored["saved"], edits={"mode": other})
+                self.assertEqual(switched["capabilities"]["linear_tx"], old and new)
+                self.assertNotIn("id99_ttl", switched["after"])
+                self.assertTrue(config.preview_profile(dev, switched["saved"], edits={"native_ttl": True})
+                                ["capabilities"]["linear_tx"])
         self.assertEqual(config.edit_options(dev, legacy["saved"], {}, reset=["mode"])["saved"], saved)
         p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
         self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")
@@ -186,7 +198,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(name({}), stem.format(key=0x5261))
         self.assertNotEqual(name({}), name({"id99_ttl": False}))
         self.assertNotEqual(name({"mode": "id99"}), name({"mode": "id99", "id99_ttl": False}))
-        self.assertIn("_noid99ttl", name({"mode": "id99", "id99_ttl": False}))
+        self.assertIn("_nonttl", name({"mode": "id99", "id99_ttl": False}))
 
     def test_bad_import_and_edits_preserve_original(self):
         info = self.devices["it32_wz"]
@@ -225,7 +237,7 @@ class Profiles(unittest.TestCase):
                 cases = {"unlock_512": {"unlock_1024": (False, True)}}
             elif did == "x3pros":
                 cases = {key: {"mode": ("id99", "keybtn")} for key in catalog.MODE_DEPENDENT}
-                cases["id99_ttl"] = {"mode": ("id99", "keybtn"), "native_ttl": (False, True),
+                cases["native_ttl"] = {"mode": ("id99", "keybtn"),
                                       "touch_ui": (False, True)}
             else:
                 axes = ("touch_ui", "anti_replay", "tx_gr_scroll")
@@ -238,6 +250,17 @@ class Profiles(unittest.TestCase):
                     images = [mod.apply(raw, 0xD789, options=item["after"])[0] for item in results]
                     changes = results[0]["states"][key]["effective"] != results[1]["states"][key]["effective"]
                     self.assertEqual(images[0] != images[1], changes, (did, base, key))
+
+    def test_cli_migrates_old_ttl_before_applying_explicit_edits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "old.json"
+            file.write_text(json.dumps({"native_ttl": True, "id99_ttl": False}))
+            args = [sys.executable, str(Path(__file__).with_name("keypatch.py")),
+                    "preview", "--device", "x3pros", "--profile", str(file)]
+            for extra, enabled in (([], False), (["--opt", "native_ttl=true"], True)):
+                out = subprocess.run(args + extra, check=True, capture_output=True, text=True)
+                self.assertIn("TTL 发射" + ("开" if enabled else "关"), out.stderr)
+                self.assertEqual(json.loads(out.stdout)["saved"], {"native_ttl": enabled})
 
     def test_cli_profile_save_reload_and_wrong_board(self):
         cli = [sys.executable, str(Path(__file__).with_name("keypatch.py")), "preview"]

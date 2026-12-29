@@ -1,6 +1,5 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,10 +10,11 @@ class X3ProSOptionPresentationTest {
         assertTrue(notice("keybtn", "mode")!!.text.contains("保留独立 KEY 和抗重放"))
         assertNull(notice("keybtn", "touch_ui"))
         assertNull(notice("id99", "touch_ui"))
-        assertFalse(notice("keybtn", "id99_ttl")!!.editable)
-        assertTrue(notice("id99", "id99_ttl")!!.editable)
-        assertTrue(notice("id99", "id99_ttl")!!.text.contains("初始使用原版 TTL"))
-        for (mode in listOf("keybtn", "id99")) assertNull(notice(mode, "native_ttl"))
+        for (mode in listOf("keybtn", "id99")) {
+            assertNull(notice(mode, "id99_ttl"))
+            assertTrue(notice(mode, "native_ttl")!!.editable)
+            assertTrue(notice(mode, "native_ttl")!!.text.contains("初始使用原版 TTL"))
+        }
     }
 
     @Test fun onlyTheRegisteredSonyBuildGetsTheseNotices() {

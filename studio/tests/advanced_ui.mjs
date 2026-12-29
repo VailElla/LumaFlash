@@ -173,18 +173,18 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     await click("#dismiss");
     if (mode === "id99") {
       check("ID=99 默认提供 STEP 入口", await evalJs(`(() => {
-        const opt = document.querySelector('[data-option="id99_ttl"]');
+        const opt = document.querySelector('[data-option="native_ttl"]');
         const cfg = Bench.workshop.effective(Bench.row("x3pros"));
-        return opt && opt.checked && cfg.capabilities.ttl_menu.tx.enabled === true;
+        return !document.querySelector('[data-option="id99_ttl"]') && opt && opt.checked && cfg.capabilities.ttl_menu.tx.enabled === true;
       })()`));
       await evalJs('void Bench.workshop.showDevice(Bench.row("x3pros"))');
       await waitFor("ID=99 TTL 说明提供 STEP 入口", `Bench.$("sheet").open &&
         Bench.$("sheetBody").textContent.includes("在 STEP 页点按 TTL")`);
       await click("#dismiss");
-      await click('[data-option="id99_ttl"]');
+      await click('[data-option="native_ttl"]');
       await waitFor("关闭后恢复 ID=99 原版 TTL", `!Bench.state.busy &&
         Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === false`);
-      await click('[data-option="id99_ttl"]');
+      await click('[data-option="native_ttl"]');
       await waitFor("恢复后重新开放 ID=99 TTL 入口", `!Bench.state.busy &&
         Bench.workshop.effective(Bench.row("x3pros")).capabilities.ttl_menu.tx.enabled === true`);
     }

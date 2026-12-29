@@ -81,9 +81,12 @@ F0 BE 0C 02 02 03 01 00 00 38 02 67 01 20 03 2B
 ```sh
 python devices/x3pros/continuous/rebuild.py
 X3PRO_LIGHT_SCREENS=work/x3-led python keypatch/verify_x3pro_link.py -v
+LUMAFLASH_BE_TRACE=work/be-v2.jsonl python keypatch/verify_continuous_consumer.py -v
 python studio/tests/test_live_practice.py -k x3pro -v
 python keypatch/verify_x3pro_cct.py -v
 python keypatch/verify_x3pro_led_prog.py --no-output
 ```
 
 [回放](../keypatch/verify_x3pro_link.py)可在无底包的环境中执行生成的触摸、串口与中断测试。提供五个卡口的登记输入后，检查跳过数，并逐一查看 480 × 640 的闪光列表、设置、常亮灯列表、CCT、RGB、零输出画面。
+
+[消费端回放](../keypatch/verify_continuous_consumer.py)需要五个触屏目标和[十六个按键目标](BUTTON-LUMASYNC.md)的登记输入。每个目标从菜单到串口采集 257 个事件，逐行记录来源、原帧、解码值和虚拟灯具动作。完整验收要求无跳过，共 5,397 行。另逐字节切分，合并通知，模拟断连、过期通知、重复事件以及同型号两台引闪器同时使用 L1。该回放以蓝牙通知为输入边界，验证接收约定，不接入实体蓝牙或外部应用。

@@ -32,7 +32,8 @@ const BenchModel = (() => {
       const name = Object.hasOwn(source, spec.id) ? spec.id :
         (spec.input_aliases || []).find(alias => Object.hasOwn(source, alias));
       if (!name) continue;
-      const value = source[name];
+      const value = spec.input_aliases?.includes("id99_ttl") && source.id99_ttl === false ?
+        false : source[name];
       if (optionValues(spec).some(choice => choice.value === value)) result[spec.id] = value;
     }
     return result;

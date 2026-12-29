@@ -165,7 +165,6 @@ OPTIONS = {
     "overdrive_level": ("power_max", "本机上限", "Local ceiling", "n/1"),
     "overdrive_11": ("power_max", "超频", "Overdrive", "OD"),
     "native_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
-    "id99_ttl": ("metering", "ID=99 线性 TTL", "ID=99 linear TTL", "TTL"),
     "sony_oem_fix": ("metering", "热靴兼容", "Hot shoe compatibility", "TTL"),
     "tx_gr_scroll": ("group", "主控 Gr 选组", "Group selection", "Gr"),
     "group_controls": ("group", "单组同屏调节", "Group controls", "Gr"),
@@ -188,8 +187,13 @@ BUILD_HELP = "生成固件时选择是否启用增强协议。关闭后使用原
 
 # Radio roles come from the registered image families. Runtime selectors are
 # narrower: a bridge may forward TTL without exposing a lamp preference.
-_TX_SWITCH = X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | {"it32_wz"}
-_RX_SWITCH = COMPACT | {"it32_wz"}
+# One selectable codec per target. Hardware with a shared codec removes
+# both menus together. Other receive paths are permanent.
+TTL_SWITCH_ROLES = {
+    did: ("tx", "rx") if did in COMPACT | {"it32_wz"} else ("tx",)
+    for did in X3 | X3_PRO | XPRO | XPRO_II | X2T | DOT | V480 | COMPACT | IT30 | {"it32_wz"}
+}
+
 MODELING_REMOTE = X3 | X3_PRO | V480 | IT30 | V100
 # These heads arm the local lamp separately from D3 / D6 and forget the
 # arm selection on power-off. Changing a remote group never arms the head.
@@ -206,6 +210,7 @@ HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE"), **dict.fromkeys(SHORT_
 HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5 | SHORT_SURVEY
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
+BUTTON_LIGHTING_LABEL = "射频常亮灯与四步编程"
 XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 
 # Adapter declarations. A binding describes where a choice is made and
@@ -250,7 +255,6 @@ RESOURCE_USE = (
 # A second builder uses the radio ID as its switch. Other options and the
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
-ID99_TTL = ("id99_ttl", "native_ttl")
 MODE_DEPENDENT = ()  # Both X3 Pro S modes use the same KEY and AR controls.
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
@@ -407,7 +411,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
              ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
              ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
     if legacy:
-        entry += "。独立 KEY 关闭且无线 ID 99 时兼容旧设备双发，开启 KEY 或抗重放时仅发送配对帧"
+        entry += "。独立 KEY 关闭且无线 ID 99 时兼容旧设备双发，开启 KEY 时仅发送配对帧，抗重放独立选择"
     sender = key and "TX" in roles
     link_entry = MODE_LINK_ROUTES[did] if sender else None
     if sender and did in X3 and opt.get("touch_ui") is False:
@@ -430,26 +434,38 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "modes": modes, "entry": entry, "indicator": indicator,
         "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
         "persistence": usage.get("persistence"),
-        "impact": "无线 ID 99 同时用作旧版模式开关。" if legacy else usage.get("side_effect"),
+        "impact": "仅在 KEY 关闭且无线 ID 为 99 时兼容双发。" if legacy else usage.get("side_effect"),
         "resources": [{"resource": name, "use": use, "detail": detail}
                       for targets, name, use, detail in RESOURCE_USE if did in targets],
     }
 
 
-def _codec_dependencies(did: str, role: str) -> tuple[str, ...]:
-    if did in (_TX_SWITCH if role == "tx" else _RX_SWITCH):
-        return ("native_ttl",)
-    return ()
-
-
 def ttl_controls(did: str) -> dict[str, tuple[str, ...]]:
-    """Layout choices do not remove native TTL access when its codec is present."""
-    controls = {}
-    if did in TX:
-        controls["tx"] = _codec_dependencies(did, "tx")
-    if did in RX:
-        controls["rx"] = _codec_dependencies(did, "rx")
-    return controls
+    """The same codec gates each direction's firmware, menu and build status."""
+    selectable = TTL_SWITCH_ROLES.get(did, ())
+    return {role: ("native_ttl",) if role in selectable else ()
+            for role, targets in (("tx", TX), ("rx", RX)) if did in targets}
+
+
+def continuous_help(did: str) -> str:
+    if did in X3_PRO:
+        entry = "从设置开启常亮灯，在列表横滑调光，点按进入详情。"
+    elif did in BUTTON_MODULE:
+        path = "MENU → KEY 后" if did in XPRO_II else "C.Fn → 布光与发射设置后"
+        entry = f"{path}转到 LUMASYNC。按 SET 编辑，拨轮选 ON、SLOT 和 BIND → YES，再按 SET 退出。"
+    else:
+        return ""
+    return ("LumaSync 独立常亮灯 L1–L4。" + entry +
+            "请在两端绑定同一槽位。亮度 0% 关灯，升至正值开灯，可调 CCT 或 RGB。")
+
+
+def standard_help(did: str) -> str:
+    """Read-only selection summary for the standard firmware."""
+    parts = []
+    for role, deps in ttl_controls(did).items():
+        name, initial = ("TTL 发射", "原版") if role == "tx" else ("TTL 接收", "增强")
+        parts.append(name + ("已编入" if deps else "内置") + "，初始" + initial + "协议。")
+    return "".join(parts) + continuous_help(did)
 
 
 def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
@@ -589,11 +605,13 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
                     for choice in opt["choices"]
                 ]
         if key == "native_ttl":
-            if tx and did in _RX_SWITCH:
+            if tx and "rx" in TTL_SWITCH_ROLES.get(did, ()):
                 opt["label"] = SHARED_TTL_LABEL
             else:
                 opt["label"] = TX_LABEL if tx else BUILD_LABEL
             description = tx or BUILD_HELP
+        if reviewed and key == "led_mgr" and did in BUTTON_MODULE:
+            opt["label"] = BUTTON_LIGHTING_LABEL
         opt["description"] = description
         if "desc" in opt:
             opt["desc"] = description
@@ -619,6 +637,8 @@ def simulator_controls(did: str, caps: dict) -> dict[str, bool]:
 def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     """Resolve menu availability from the selected build, separate from radio roles."""
     opt = options or {}
+    if did in TTL_SWITCH_ROLES and "native_ttl" not in opt:
+        opt = dict(opt, native_ttl=True)
     features = {}
     menus = {}
 
@@ -629,16 +649,16 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         entry["state"] = "disabled" if missing else "enabled" if deps else "built_in"
         return not missing
 
-    tx_deps = _codec_dependencies(did, "tx")
-    if id_switch(did, opt):
-        tx_deps = ID99_TTL
-    tx = did in TX and add("A01", "线性发射", tx_deps)
-    rx = did in RX and add("A02", "线性接收", _codec_dependencies(did, "rx"))
-    for role, deps in ttl_controls(did).items():
-        code, label = ("A03", TX_LABEL) if role == "tx" else ("A04", RX_LABEL)
-        if role == "tx" and id_switch(did, opt):
-            deps = ID99_TTL
-        menus[role] = {"requires": list(deps), "enabled": add(code, label, deps)}
+    directions = ttl_controls(did)
+    for role, deps in directions.items():
+        sending = role == "tx"
+        enabled = add("A01" if sending else "A02", "线性发射" if sending else "线性接收", deps)
+        add("A03" if sending else "A04", TX_LABEL if sending else RX_LABEL, deps)
+        menus[role] = {"requires": list(deps), "enabled": enabled,
+                       "selectable": bool(deps), "default_enabled": True,
+                       "initial": "standard" if sending else "enhanced"}
+    tx = menus.get("tx", {}).get("enabled", False)
+    rx = menus.get("rx", {}).get("enabled", False)
     if did in ALL:
         add("A12", "KEY ON/OFF", ("key_menu14",) if did == "ad100proii" else ())
         if "anti_replay" in opt:
@@ -663,7 +683,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "local": did in TCM_HEAD,
         "groups": "bank" if did in TCM_BANK else "individual" if group_tcm else None,
     }
-    echo = did in FEC_ECHO and add("B14", "E6 补偿回显", _codec_dependencies(did, "rx"))
+    echo = did in FEC_ECHO and add("B14", "E6 补偿回显", directions.get("rx", ()))
 
     if did in X5:
         add("B12", "X5 联动")
@@ -732,7 +752,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             prompt = "先关闭 INTER。" if did in {"ad400", "ad600", "ad600m", "ad600pro", "ad1200", "ad600bm_g3"} else ""
             features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
-        add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
+        add("C06", BUTTON_LIGHTING_LABEL if did in BUTTON_MODULE else OPTIONS["led_mgr"][1], ("led_mgr",))
         if did in HEAD_EDITOR:
             features["C06"]["limitation"] = "独立灯具页可选 A–F 与 0–9，单次编辑开关、亮度或色温。"
         if "dual" in lighting:
@@ -749,10 +769,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("C10", "蓝牙直连")
     elif did in BUTTON_MODULE:
         add("C10", "蓝牙模块控制")
-        features["C10"]["limitation"] = (
-            "LumaSync 独立常亮灯 L1–L4。在 LUMASYNC 开启并绑定，"
-            "拨轮调亮度 0%–100%、CCT 或 RGB。已离线回放主控串口，不含蓝牙转发。"
-        )
+        features["C10"]["limitation"] = continuous_help(did)
     if did in X3 | X3_PRO and "devinfo_batt" in opt:
         add("C11", "信息页电量", ("devinfo_batt",))
     elif did in BATTERY_BARS:
@@ -784,6 +801,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
 
     return {
         "registered": did in ALL,
+        "supports_continuous": did in X3_PRO | BUTTON_MODULE,
+        "continuous": continuous_help(did) if did in BUTTON_MODULE or opt.get("led_mgr") else "",
         "manual_outputs": list(MANUAL_OUTPUTS.get(did, {}).get("channels", ())),
         "shared_budget_ws": MANUAL_OUTPUTS.get(did, {}).get("shared_budget_ws"),
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,

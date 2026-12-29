@@ -80,7 +80,10 @@ def models():
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
             "shared_input": fw_fetcher.has_public_input(name),
-            "panel": name in features.X3_PRO,
+            "panel": name in features.X3_PRO,  # Legacy split package / optional local panel only.
+            "supportsContinuous": bool(features.continuous_help(name)),
+            "continuous": features.continuous_help(name),
+            "standardHelp": features.standard_help(name),
             "display": infer_panel_style(name, info),
             "panelGroups": "".join(manual_layout(name, "S")) if name in features.TX else "",
             "execution": "pending",
@@ -358,7 +361,7 @@ def _receipt(row, digest):
     return cache_dir() / "prepared" / (row["id"] + "-" + digest + ".txt")
 
 
-def _existing(row, source, filename):
+def _existing(row, source, filename, *, details=None):
     # A filename alone cannot distinguish AD200 Pro revisions or X2T boards.
     # Accept only an exact registered original or a verified prepared output.
     fw = inspect_firmware(source, filename=Path(str(filename)).name or row["base"])
@@ -367,7 +370,7 @@ def _existing(row, source, filename):
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
         return fw, "设备原版"
     import fw_official_feed
-    label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"])
+    label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"], details=details)
     if label:
         return fw, label
     if row["id"] == "x3pron" and (saved := _n_saved_output(digest)) is not None:
@@ -379,7 +382,9 @@ def _existing(row, source, filename):
     record = _receipt(row, digest)
     if record.is_file() and record.stat().st_size <= 12:
         mode = record.read_text(encoding="ascii")
-        if mode in _LABELS and (mode != "panel" or row["panel"]):
+        if mode in _LABELS and (mode != "panel" or row["continuous"]):
+            if mode == "panel" and row["id"] in features.BUTTON_MODULE and details is not None:
+                details["standardHelp"] = row["continuous"]
             return fw, _LABELS[mode]
     if pack_path().is_file():
         _, doc = _bundle(pack_path())
@@ -495,11 +500,15 @@ def _check_pairing_source(body):
     raise ValueError("请选择固件来源。")
 
 
-def prepare(body):
+def prepare(body, *, details=None):
+    import fw_official_feed
+
     _check_pairing_source(body)
     if body.get("mode") == "full":
-        import fw_official_feed
-        return fw_official_feed.prepare(body)
+        prepared = fw_official_feed.prepare(body)
+        if details is not None:
+            details["standardHelp"] = target(body["id"])["standardHelp"]
+        return prepared
     row = target(body.get("id"))
     mode = body.get("mode")
     ttl = body.get("nativeTtl", False)
@@ -546,7 +555,7 @@ def prepare(body):
                 raise ValueError("文件和所选版本不符。请选用 " + row["base"] + "。")
             fw, label = _build(row, source, panel=mode == "panel", ttl=ttl), _LABELS[mode]
         else:
-            fw, label = _existing(row, source, body.get("filename", ""))
+            fw, label = _existing(row, source, body.get("filename", ""), details=details)
     else:
         raise ValueError("请选择固件来源。")
     if (not fw.valid or fw.protocol != row["generation"]
@@ -557,10 +566,22 @@ def prepare(body):
         label += _n_label(ttl)
     if row["panel"] and label != "设备原版" and not label.startswith((_LABELS["panel"], "普通版 · ", "标准版 · ")):
         label = "普通版 · " + label
-    if panel or mode in _LABELS:
+    # An old split package may omit the feature. Current button firmware
+    # includes it even when the independent RF programming page is off.
+    linked = panel
+    if row["id"] in features.BUTTON_MODULE:
+        linked = mode == "local"
+        if mode in ("online", "offline"):
+            linked = fw_official_feed.unified_version(version)
+        if linked:
+            label = _LABELS["panel"] + " · " + ("本机制作" if mode == "local" else version)
+    if linked and details is not None and (
+            mode not in ("online", "offline") or fw_official_feed.unified_version(version)):
+        details["standardHelp"] = row["continuous"]
+    if linked or mode in _LABELS:
         record = _receipt(row, fw.sha256)
         record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        online._save(record, b"panel" if panel else mode.encode("ascii"))
+        online._save(record, b"panel" if linked else mode.encode("ascii"))
     return fw, label, offline
 
 

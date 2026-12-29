@@ -166,11 +166,11 @@ export async function x3proBuildChecks({evalJs, check}) {
       await card.wait;
       inspector(card);
       const mode = () => select("密钥开关方式");
-      const legacyTtl = () => select("ID=99 线性 TTL");
+      const buildTtl = () => $("capControls").querySelector("[data-build-option=native_ttl]");
       const buildSecret = () => [...$("capControls").querySelectorAll("label")]
         .find(l => l.firstChild.textContent === "AR 安全密钥")?.querySelector("input");
       const enhancedTouch = () => select("独立触摸屏 KEY Mode 入口 + 主屏金黄 KEY 徽标");
-      if (!mode() || !legacyTtl()?.disabled || buildSecret()?.disabled) return "默认配置";
+      if (!mode() || select("ID=99 线性 TTL") || buildTtl()?.value !== "true" || buildSecret()?.disabled) return "默认配置";
       if (card.data.displayExecution !== "firmware") return "缺少本地底包";
       choose(enhancedTouch(), "false");
       apply();
@@ -181,7 +181,7 @@ export async function x3proBuildChecks({evalJs, check}) {
       if (!card.data.anti_replay_active) return "保护模式没有激活";
       const generation = card.data.generation;
       choose(mode(), "id99");
-      if (legacyTtl().disabled || legacyTtl().value !== "true" || buildSecret().disabled ||
+      if (buildTtl().disabled || buildTtl().value !== "true" || buildSecret().disabled ||
           button("应用并重启").disabled || enhancedTouch().disabled || enhancedTouch().value !== "false" ||
           !$("capControls").textContent.includes("仅关闭 KEY 并将无线 ID 设为 99 时兼容双发"))
         return "兼容构建未保留保护、简洁界面或默认 TTL 选项";
@@ -208,8 +208,9 @@ export async function x3proBuildChecks({evalJs, check}) {
       await card.dispatchDone;
       inspector(card);
       if (card.data.dual_send) return "离开无线 ID 99 后仍然双发";
+      choose(buildTtl(), "false");
       choose(mode(),"keybtn");
-      if (!legacyTtl().disabled) return "独立 KEY 混入兼容选项";
+      if (buildTtl().disabled || buildTtl().value !== "false") return "切换模式改变了 TTL 发射选择";
       if (enhancedTouch()?.disabled || enhancedTouch()?.value !== "false")
         return "经过兼容构建后丢失独立 KEY 的简洁界面选择";
       apply();
@@ -217,6 +218,7 @@ export async function x3proBuildChecks({evalJs, check}) {
       if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "key"
           || !card.data.radioPolicy.ar_selectable || card.data.dual_send) return "独立 KEY 镜像未启用";
       if (card.data.capabilities.radio.touch_key) return "独立 KEY 简洁界面未恢复";
+      if (card.data.capabilities.ttl_menu.tx.enabled) return "关闭后仍编入 TTL 发射";
       return "ok";
     } finally {
       $("capControls").replaceChildren();

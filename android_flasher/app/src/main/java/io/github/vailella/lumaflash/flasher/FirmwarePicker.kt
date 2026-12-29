@@ -25,6 +25,14 @@ internal data class FirmwareChoice(
     val id: String, val title: String, val hint: String, val family: String = "", val group: Boolean = false
 )
 
+// Old imports can carry a separate linked image. Never infer that choice
+// from a current target's built-in continuous-light controls.
+internal fun ReleaseTarget.standard(): StandardBuild? =
+    if (runCatching { appVersionKey(version) >= appVersionKey(FIRST_UNIFIED) }.getOrDefault(false))
+        standardBuild(id) else null
+
+internal fun ReleaseTarget.needsEdition(): Boolean = id == "x3pron" || standard()?.continuous == true
+
 /** The lookup key stays the exact member path for an archive and the target id for a feed. */
 internal data class PickerEntry(
     val key: String, val target: ReleaseTarget, val filename: String, val family: String = "", val board: String = ""
@@ -221,7 +229,7 @@ internal class FirmwarePicker(
             hideKeyboard()
             when {
                 choice.group -> { family = choice.family; mount = ""; render() }
-                hasPanel(choice.id) || entries[choice.id]?.target?.id == "x3pron" -> { selected = choice.id; render() }
+                hasPanel(choice.id) || entries[choice.id]?.target?.needsEdition() == true -> { selected = choice.id; render() }
                 else -> submit(choice.id, false)
             }
         }
@@ -315,8 +323,16 @@ internal class FirmwarePicker(
         editionScroll.scrollTo(0, 0)
         edition.removeAllViews()
         if (id != null) {
-            edition.slot(SourceItem(context, Mark.FLASH, "标准固件", "含 LumaSync 联动和常亮灯管理。").apply {
-                setOnClickListener { submit(id, hasPanel(id)) }
+            val legacy = hasPanel(id)
+            val help = entries[id]?.target?.standard()?.help.orEmpty()
+            if (legacy) {
+                edition.slot(SourceItem(context, Mark.FLASH, "历史联动版", "含 LumaSync 面板联动。").apply {
+                    setOnClickListener { submit(id, true) }
+                })
+            }
+            edition.slot(SourceItem(context, Mark.FLASH, if (legacy) "历史普通版" else "标准固件",
+                if (legacy) "保留此包的原有功能。" else help.ifBlank { "请核对版本与热靴说明。" }).apply {
+                setOnClickListener { submit(id, false) }
             })
         }
         adapter.notifyDataSetChanged()

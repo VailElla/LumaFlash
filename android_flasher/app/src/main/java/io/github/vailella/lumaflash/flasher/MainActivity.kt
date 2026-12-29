@@ -686,7 +686,9 @@ class MainActivity : AppCompatActivity() {
                 val input = contentResolver.openInputStream(uri) ?: error("无法打开所选文件")
                 if (filename.endsWith(".zip", ignoreCase = true)) {
                     val archive = input.use { FirmwareArchive.open(it, cacheDir) }
-                    if (archive.members.size == 1 && !archive.hasPanel(archive.members.single())) {
+                    val single = archive.members.singleOrNull()
+                    if (single != null && !archive.hasPanel(single) &&
+                        archive.releaseTarget(single)?.needsEdition() != true) {
                         val info = archive.use { it.inspect() }
                         onUi { finishImport(info) }
                     } else {
@@ -856,6 +858,7 @@ class MainActivity : AppCompatActivity() {
             val prefix = if (id in recommended) "建议 · " else ""
             return prefix + options.getValue(id).target.displayChoiceLabel()
         }
+        // Only the archive metadata selects a historical split image.
         chooseFirmware(ordered, ::label,
             { query -> ordered.filter { id -> rows.getValue(id).matchesSearch(query) } },
             { id -> options.getValue(id).let { it.panel != null || it.linked != null } },

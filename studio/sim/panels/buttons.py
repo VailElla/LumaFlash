@@ -249,11 +249,13 @@ class X2T(GroupPanel):
             # Linked addresses from the pinned 26.12.28.5 panel build.
             self.entries = dict(panel_mode=0x08019124, panel_main=0x080194A8, panel_menu=0x08019D90)
         elif not self.stock:
-            # Previous builds with MODE LINK predate the independent L1–L4 menu.
             # Match the compiled panel, independent of the release tags.
             start = x2t_panel.START - self.base
-            previous = payload[start:start + 6872]
-            if hashlib.sha256(previous).hexdigest() == "f8cd8d4a8c3ebea8cc200a8848ad0e7992d4a926869d234ade14cceba20b086b":
+            # The first unified library includes L1–L4, but its panel
+            # predates the four-byte relocation of the current entry points.
+            if hashlib.sha256(payload[start:start + 8536]).hexdigest() == "b4fbbc8460fc2b235af587ed94e5b5e5676bf6509825794c881ccbbf752abb67":
+                self.entries = dict(panel_mode=0x08019394, panel_main=0x08019718, panel_menu=0x0801A248)
+            elif hashlib.sha256(payload[start:start + 6872]).hexdigest() == "f8cd8d4a8c3ebea8cc200a8848ad0e7992d4a926869d234ade14cceba20b086b":
                 self.entries = dict(panel_mode=0x0801916C, panel_main=0x080194F0, panel_menu=0x08019DE8)
         mode = x2t_panel.MODE_KEYS[d][1] if self.stock else self.entries["panel_mode"]
         self.keys = dict(left=self.left, right=self.right, press=press, mode=mode, menu=menu,

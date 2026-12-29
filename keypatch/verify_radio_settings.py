@@ -178,6 +178,8 @@ class Wireless(unittest.TestCase):
         n.configure({"rf_id": 65})
         n.configure({"key_enabled": True})
         n.configure({"options": {"mode": "keybtn"}})
+        self.assertEqual(n.snapshot()["active_ttl_protocol"], "standard")
+        n.configure({"options": {"native_ttl": True}})
         self.assertEqual((n.rf_id, n.tx_id), (65, 3))
         self.assertTrue(n.is_anti_replay_active())
         self.assertEqual(n.snapshot()["active_ttl_protocol"], "linear")

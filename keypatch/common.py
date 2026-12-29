@@ -210,7 +210,11 @@ def canonical_option_inputs(device_info: dict | None, raw: dict) -> dict:
         if alias not in canonical:
             continue
         legacy = _parse_bool_value(alias, canonical.pop(alias))
-        if name in canonical and _parse_bool_value(name, canonical[name]) != legacy:
+        if alias == "id99_ttl" and name in canonical:
+            # Never enable a hot-shoe update over an explicit opt-out.
+            # Resolve once on import, before mode edits or default expansion.
+            legacy = _parse_bool_value(name, canonical[name]) and legacy
+        elif name in canonical and _parse_bool_value(name, canonical[name]) != legacy:
             raise PatchError("选项 %s 与旧名称 %s 的取值冲突" % (name, alias))
         canonical[name] = legacy
     return canonical

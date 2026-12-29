@@ -18,11 +18,11 @@
 | iT30 Pro 非 Gr 菜单 | 旧回放按第 5 个扩展项寻找 Mode Link，实际新增了独立 TTL 发射和接收。 | [菜单回放](../devices/it30pros/gr_scroll/mode_replay.py)逐一校验两个标题和默认值，再操作联动项、复位与发送。 |
 | 旧断言与说明 | AD100 Pro II 的测试以中文启动却只接受英文。X3 USB 回放仍期望开启独立 KEY 后双发。X3 Pro 设备说明误写灯具默认关，旧流程文档误写转接器无接收偏好。 | [双语标题和字体](../keypatch/verify_ad100proii_rx.py)、[USB 同步寄存器与 FIFO](../keypatch/verify_usb_dispatch.py)。分别验证有无 KEY 菜单、独立 KEY 开启时 ID 45/99，以及关闭时的 99 兼容路径。[灯具说明](LIGHTING.md)与[操作流程](MODEL-WORKFLOWS.md)同步修订。 |
 
-[工作台配置回放](../tests/check_profiles_ui.py)改用现行单机选项与文件选择器。在 1280 和 375 像素下核对 ID 99 双发条件、开启 KEY 后的隔离说明、保存、跨板拒绝、取消、复位及旧灯具配置。X3 Pro 五卡口在单组同屏开关两种构建下先还原常亮页面，再逐层重装并比对完整字节。X3 Pro S 的 ID 99 兼容构建按两个 TTL 开关的组合核对镜像、协议菜单和三端输出。光控说明按 [B08 登记](../keypatch/feature_catalog.py)逐版本区分。原生依据见[点阵屏按键、显示与触发](../keypatch/families/cm0_speedlite.py)、[触屏设置记录](../keypatch/verify_optical_settings.py)、[iT 磁贴](../keypatch/verify_it32_ui.py)和[模式轮换](../keypatch/verify_avr_controls.py)。
+[工作台配置回放](../tests/check_profiles_ui.py)改用现行单机选项与文件选择器。在 1280 和 375 像素下核对 ID 99 双发条件、开启 KEY 后的隔离说明、保存、跨板拒绝、取消、复位及旧灯具配置。X3 Pro 五卡口在单组同屏开关两种构建下先还原常亮页面，再逐层重装并比对完整字节。X3 Pro S 的两种模式共用「TTL 发射」，分别核对旧配置冲突合并、触屏与 STEP 入口、镜像和三端输出。光控说明按 [B08 登记](../keypatch/feature_catalog.py)逐版本区分。原生依据见[点阵屏按键、显示与触发](../keypatch/families/cm0_speedlite.py)、[触屏设置记录](../keypatch/verify_optical_settings.py)、[iT 磁贴](../keypatch/verify_it32_ui.py)和[模式轮换](../keypatch/verify_avr_controls.py)。
 
 ## 逐系列结果
 
-“未见分叉”限于该行列出的路径和下表回放。未取得原生证据的入口另列。RX 指接收，TX 指发射。具体卡口、板型、版本、按键和控制项见[逐目标表](firmware-consistency.csv)。
+“未见分叉”限于该行列出的路径和下表回放。未取得原生证据的入口另列。具体卡口、板型、版本、按键和控制项见[逐目标表](firmware-consistency.csv)。
 
 | 系列 | 目标 | 本轮结果 |
 | --- | ---: | --- |

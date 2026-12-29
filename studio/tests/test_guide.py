@@ -149,6 +149,13 @@ class GuideHttp(unittest.TestCase):
         rows = {row["id"]: row for row in doc["models"]}
         self.assertEqual(rows.keys(), guide.target_identity.TARGETS.keys())
         self.assertEqual({k for k, r in rows.items() if r["panel"]}, guide.features.X3_PRO)
+        self.assertEqual({k for k, r in rows.items() if r["continuous"]},
+                         guide.features.X3_PRO | guide.features.BUTTON_MODULE)
+        for did in guide.features.BUTTON_MODULE:
+            help_text = rows[did]["continuous"]
+            self.assertIn(help_text, rows[did]["standardHelp"])
+            for word in ("MENU" if did in guide.features.XPRO_II else "C.Fn", "SET", "BIND", "L1–L4"):
+                self.assertIn(word, help_text)
         self.assertEqual({k for k, r in rows.items() if not r["local"]}, guide.features.V100 | {"it32"})
         self.assertNotEqual(rows["ad200"]["board"], rows["ad200a"]["board"])
         self.assertNotEqual(rows["x2ts"]["board"], rows["x2ts_v1"]["board"])
@@ -718,6 +725,33 @@ class GuideHttp(unittest.TestCase):
             index.write_text(json.dumps(record))
             self.post("prepare", body, 400)
 
+    def test_reimport_keeps_standard_help_only_for_verified_unified_images(self):
+        from fw_official_feed import downloaded_label
+        with tempfile.TemporaryDirectory() as root, patch.object(sys, "_MEIPASS", root, create=True):
+            index = Path(root) / "studio/firmware_release.json"
+            index.parent.mkdir()
+            for did in guide.features.BUTTON_MODULE | guide.features.X3_PRO:
+                row = guide.target(did)
+                source = guide.devices.load(did).DEVICE["sha256"]
+                entry = dict(input_sha256=source, size=self.fw.file_size,
+                             format=self.fw.format_id, sha256=self.fw.sha256)
+                for version, unified in (("26.12.29.3", False), ("26.12.29.4", True)):
+                    index.write_text(json.dumps(dict(pairing="D789", version=version, targets={did: entry})))
+                    details = {}
+                    _, label = guide._existing(row, sample(), self.fw.filename, details=details)
+                    self.assertEqual("LumaSync" in label, unified, did)
+                    self.assertEqual(details, {"standardHelp": row["standardHelp"]} if unified else {}, did)
+                details = {}
+                self.assertIsNone(downloaded_label(row, self.fw, "f" * 64, details=details))
+                self.assertFalse(details)
+                if did in guide.features.BUTTON_MODULE:
+                    index.unlink()
+                    receipt = guide._receipt(row, self.fw.sha256)
+                    receipt.parent.mkdir(parents=True, exist_ok=True)
+                    receipt.write_bytes(b"panel")
+                    guide._existing(row, sample(), self.fw.filename, details=details)
+                    self.assertEqual(details, {"standardHelp": row["continuous"]})
+
     def test_full_downloads_import_without_receipts(self):
         # The native regression stage runs before packaging. Exercise the pinned
         # registry there, then replay every actual file in the release workflow.
@@ -735,7 +769,7 @@ class GuideHttp(unittest.TestCase):
                     fw = SimpleNamespace(sha256=item[field], file_size=item["size"], format_id=item["format"])
                     label = downloaded_label(row, fw, source)
                     self.assertIsNotNone(label, target)
-                    self.assertEqual("LumaSync" in label, row["panel"])
+                    self.assertEqual("LumaSync" in label, bool(row["continuous"]))
             return
         tree = Path(os.environ["LUMAFLASH_FULL_TREE"])
         doc = json.loads((tree / "manifest.json").read_bytes())
@@ -753,7 +787,7 @@ class GuideHttp(unittest.TestCase):
                         self.assertEqual(fw.raw_bytes, raw)
                         self.assertEqual(fw.sha256, img["sha256"])
                         self.assertIn("D789", label)
-                        self.assertEqual("LumaSync" in label, row["id"] in guide.features.X3_PRO)
+                        self.assertEqual("LumaSync" in label, bool(guide.features.continuous_help(row["id"])))
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
                         count += 1

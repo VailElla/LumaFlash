@@ -394,7 +394,7 @@ class Panel:
                     self.assertTrue(ok, why)
                 self._touch_to_uart_and_pixels(image, "x3pros-id99")
 
-    def _touch_to_uart_and_pixels(self, image, folder):
+    def touch_uart(self, image):
         # One CPU from the TouchGFX callback to the UART data register.
         from board import Board as Display
         q = Display(image, device=self.spec.device_dir, focus=0)
@@ -418,6 +418,11 @@ class Panel:
             raw = bytes(wire)
             wire.clear()
             return raw
+
+        return q, drain
+
+    def _touch_to_uart_and_pixels(self, image, folder):
+        q, drain = self.touch_uart(image)
 
         def event():
             return uart.decode_ext_payload(uart.decode_frame(drain()))

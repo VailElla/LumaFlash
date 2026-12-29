@@ -893,7 +893,8 @@ class LiveImages(unittest.TestCase):
         self.assertTrue(before["radioPolicy"]["ar_selectable"])
         self.assertFalse(before["dual_send"])
         options = {option["id"] for option in before["buildOptions"]}
-        self.assertLessEqual({"mode", "id99_ttl", "native_ttl", "touch_ui"}, options)
+        self.assertLessEqual({"mode", "native_ttl", "touch_ui"}, options)
+        self.assertNotIn("id99_ttl", options)
         self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 1)
 
         protected = self.attach("tx0", "x3pros", paired=True, ar=True, options={"mode": "id99"})
@@ -971,7 +972,7 @@ class LiveImages(unittest.TestCase):
     def test_practice_rejects_x3pro_s_modes_outside_applicable_builds(self):
         for did, kwargs, reason in (
             ("x3pro", dict(options={"mode": "id99"}), "X3 Pro S"),
-            ("x3pros", dict(options={"id99_ttl": True}), "兼容构建"),
+            ("x3pro", dict(options={"id99_ttl": True}), "X3 Pro S"),
             ("x3pros", dict(options={"mode": "id99"}, original=True), "自动准备增强固件"),
             ("x3pros", dict(options={"mode": "id99"}, imageToken="fake"), "自动准备增强固件"),
         ):

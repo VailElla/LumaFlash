@@ -31,6 +31,54 @@ class CatalogTest(unittest.TestCase):
     def setUpClass(cls):
         cls.targets = {i: devices.load(i).DEVICE for i in devices.DEVICE_IDS}
 
+    def assert_chinese_copy(self, text, source):
+        # Keep only explicitly paired physical captions, including English C.Fn routes.
+        text = re.sub(r"(?:C\.Fn|KEY) → TTL TX（机身字样）", "", text)
+        text = re.sub(r"TTL (?:发射 = (?:TTL )?TX|接收 = (?:TTL )?RX)", "", text)
+        text = re.sub(r"(?:发射（机身显示 TX）|接收（机身显示 (?:TTL )?RX）)", "", text)
+        text = re.sub(r"(?:C\.Fn|KEY) → TTL TX`（TTL 发射）", "", text)
+        text = re.sub(r"(?:英文机身显示|英文机身字样|旧固件的中文机身也可能显示) `TX Link(?: ON / OFF)?`", "", text)
+        self.assertNotRegex(text, r"(?<![a-zA-Z0-9_])(?:TX|RX|TX_ID|TTL *Proto(?:col)?)(?![a-zA-Z0-9_])",
+                            source)
+
+    def check_client_help(self, row):
+        for key in ("notes", "usage", "options", "summary", "feature_summary", "danger_warning"):
+            self.assert_chinese_copy(json.dumps(row.get(key), ensure_ascii=False), (row["id"], key))
+
+    def test_user_docs_and_final_cli(self):
+        import keypatch as cli
+        from scripts import sync_android_capabilities as picker
+        self.assertEqual(picker.OUTPUT.read_text(encoding="utf-8"), picker.render())
+        for path in ("README.md", "AI-HELP.md", "flasher/ONLINE.md", "devices/x3pros/controls/README.md",
+                     "android_flasher/README.md", "android_trigger/README.md",
+                     *sorted((ROOT / "docs").glob("*.md"))):
+            for i, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):
+                self.assert_chinese_copy(line, (path, i))
+                self.assertNotIn("ID=99 线性 TTL", line, (path, i))
+        for did in self.targets:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cli.cmd_info(SimpleNamespace(device=did))
+            self.assert_chinese_copy(out.getvalue(), did)
+            if did in catalog.BUTTON_MODULE | catalog.X3_PRO:
+                self.assertIn(catalog.continuous_help(did), out.getvalue())
+            if did in catalog.COMPACT:
+                self.assertIn("段码面板", out.getvalue())
+
+    def test_button_lighting_option_is_separate_from_lumasync(self):
+        for did in catalog.BUTTON_MODULE:
+            for enabled in (False, True):
+                with self.subTest(device=did, led_mgr=enabled):
+                    row = config.presentation(config.project(self.targets[did], {"led_mgr": enabled}))
+                    caps = row["capabilities"]
+                    option = next(o for o in row["options"] if o["id"] == "led_mgr")
+                    self.assertIn("射频", option["label"])
+                    self.assertEqual(option["label"], row["option_states"]["led_mgr"]["label"])
+                    self.assertEqual(option["label"], caps["controls"]["C06"]["label"])
+                    self.assertIs(caps["standalone_lights"], enabled)
+                    self.assertIn("LumaSync", caps["continuous"])
+                    self.assertIn(caps["continuous"], row["summary"])
+
     def test_ttl_build_descriptions_match_identified_cfn_panels(self):
         # Build the expected matrix from the installers, not from the help renderer.
         from families import xpro_panel
@@ -123,10 +171,14 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(raw, json.dumps(dev.get("options")))
             menus = row["capabilities"]["ttl_menu"]
             with self.subTest(did=did):
+                self.assertEqual(menus, catalog.capabilities(did)["ttl_menu"])
                 self.assertEqual("tx" in menus, did in _SENDERS)
                 self.assertEqual("rx" in menus, did in _RECEIVERS)
             for role, spec in menus.items():
                 deps = spec["requires"]
+                self.assertEqual(spec["selectable"], bool(deps))
+                self.assertEqual(spec["default_enabled"], spec["enabled"])
+                self.assertEqual(spec["initial"], "standard" if role == "tx" else "enhanced")
                 self.assertTrue(set(deps) <= {o["id"] for o in row["options"]})
                 for values in itertools.product((True, False), repeat=len(deps)):
                     menu = catalog.capabilities(did, dict(zip(deps, values)))["ttl_menu"]
@@ -135,7 +187,8 @@ class CatalogTest(unittest.TestCase):
             lux = catalog.capabilities("luxmaster", {"anti_replay": state, "ui_redesign": state})
             self.assertTrue(lux["touch"])
             self.assertEqual(lux["panel"], "round_touch")
-            self.assertEqual(lux["ttl_menu"], {"rx": {"requires": [], "enabled": True}})
+            self.assertEqual(lux["ttl_menu"], {"rx": {"requires": [], "enabled": True, "selectable": False,
+                                                        "initial": "enhanced", "default_enabled": True}})
         for key in ("desc", "description", "help"):
             old = {"id": "old", "role": "trigger", "options": [{"id": "control", key: "说明"}]}
             row = catalog.describe(old)
@@ -462,7 +515,7 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(without_key["radio"]["mode_link_entry"], "分组设置 / Link")
         self.assertTrue(legacy["ttl_menu"]["tx"]["enabled"])
         self.assertEqual(legacy["controls"]["A03"]["state"], "enabled")
-        for opt in catalog.ID99_TTL:
+        for opt in ("native_ttl", "id99_ttl"):
             disabled = config.project(self.targets["x3pros"], dict(overrides, **{opt: False}))["capabilities"]
             self.assertFalse(disabled["linear_tx"])
             self.assertFalse(disabled["ttl_menu"]["tx"]["enabled"])
@@ -487,6 +540,7 @@ class CatalogTest(unittest.TestCase):
         for rows in (registered, desktop, simulation):
             self.assertEqual(set(rows), set(self.targets))
         for did in self.targets:
+            self.check_client_help(desktop[did])
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 cli.cmd_preview(SimpleNamespace(device=did, opt=[], minimum=None, maximum=None))
@@ -627,6 +681,7 @@ print(json.dumps(rows))
                 env={**os.environ, "GODOX_DATA_DIR": tmp, "OPENFLASH_DATA_DIR": tmp}, cwd=tmp))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
+                self.check_client_help(row)
                 desk = config.presentation(config.project(self.targets[row["id"]]))
                 for k in ("role", "kind", "identity", "capabilities", "power", "option_states", "summary"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))

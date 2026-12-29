@@ -26,7 +26,8 @@ class Session:
         self.files = {}
 
     def select(self, body):
-        fw, description, offline = guide.prepare(body)
+        details = {}
+        fw, description, offline = guide.prepare(body, details=details)
         profile = body.get("pairingProfile")
         token = secrets.token_urlsafe(20)
         with self.lock:
@@ -37,6 +38,7 @@ class Session:
             self.files[token] = Prepared(body["id"], fw, now + 1800, pairing_profile=profile)
         result = dict(token=token, name=description, offline=offline, size=len(fw.raw_bytes),
                       filename=fw.filename, digest=fw.sha256)
+        result.update(details)
         if profile is not None:
             result["pairingProfile"] = profile
         return result

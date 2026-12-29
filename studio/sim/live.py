@@ -121,8 +121,7 @@ def _credentials(config):
     if options.keys() & {"mode", "id99_ttl"}:
         if config.get("model") != "x3pros" or options.get("mode", "keybtn") not in ("keybtn", "id99"):
             raise ValueError("请选择 X3 Pro S 的独立 KEY 或 ID=99 兼容构建。")
-        if options.get("id99_ttl", False) is not False and options.get("mode") != "id99":
-            raise ValueError("ID=99 线性 TTL 需要先选择 ID=99 兼容构建。")
+        options = common.canonical_option_inputs(guide.devices.load("x3pros").DEVICE, options)
     if (key or secret or options) and ("imageToken" in config or config.get("firmware") == "original"):
         raise ValueError("自定义构建需要自动准备增强固件。")
     try:
