@@ -2,11 +2,11 @@
 
 LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers and receivers.
 
-**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4).
+**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30).
 
 Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check the file.
 
-Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4) for apps, full images, patches and checksums. If an older client cannot recognize the new assets, install directly from this page.
+Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30) for apps, full images, patches and checksums. If an older client cannot recognize the new assets, install directly from this page.
 
 For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
@@ -16,7 +16,7 @@ Packaged clients with the update control can fetch signed application updates fr
 
 ## Installed firmware library
 
-The installers bundle the 26.12.29.4 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
+The installers bundle the 2026.12.30 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign an optional library update for the same release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
@@ -68,13 +68,13 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 Use Python 3.12 from the repository root. Place the ZIP, `LumaFlash-patches.json` and the page’s `SHA256SUMS` in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
-python scripts/public_release.py verify downloads/26.12.29.4
+python scripts/public_release.py verify downloads/2026.12.30
 ```
 
 For the `ad100` target, replace the input path below with the matching file on your computer. The final path must be new and have the correct extension.
 
 ```sh
-python scripts/public_release.py apply downloads/26.12.29.4/LumaFlash-26.12.29.4.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
+python scripts/public_release.py apply downloads/2026.12.30/LumaFlash-2026.12.30.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
@@ -85,11 +85,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four producer files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/26.12.29.4
-python scripts/public_release.py verify .artifacts/public/26.12.29.4 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/2026.12.30
+python scripts/public_release.py verify .artifacts/public/2026.12.30 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.29.4/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/2026.12.30/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

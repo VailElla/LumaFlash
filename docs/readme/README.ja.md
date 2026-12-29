@@ -10,11 +10,11 @@
 
 ## ダウンロードとインストール
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
-- [macOS（Apple シリコン）· DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
-- [Android 8.0 以降 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
+- [macOS（Apple シリコン）· DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
+- [Android 8.0 以降 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
 
-[アプリのリリース · SHA-256 チェックサム](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [インストールガイド](../USAGE.zh-CN.md#install) · [アプリの更新](../APP_UPDATES.md)
+[アプリのリリース · SHA-256 チェックサム](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [インストールガイド](../USAGE.zh-CN.md#install) · [アプリの更新](../APP_UPDATES.md)
 
 ## 拡張ファームウェアを書き込む
 
@@ -26,7 +26,7 @@
 
 ## ファームウェアのダウンロードとヘルプ
 
-[完全版ファームウェア（ZIP） · 互換差分パッケージ](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
+[完全版ファームウェア（ZIP） · 互換差分パッケージ](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
 
 [機種別ガイド](../MODEL-WORKFLOWS.md) · [機能とドキュメント](../README.md) · [よくある質問](../USAGE.zh-CN.md#help) · [AI アシスタント向けガイド](../../AI-HELP.md) · [不具合を報告](https://github.com/VailElla/LumaFlash/issues/new)
 

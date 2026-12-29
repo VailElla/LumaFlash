@@ -10,11 +10,11 @@
 
 ## 다운로드 및 설치
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
-- [macOS(Apple 실리콘) · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
-- [Android 8.0 이상 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
+- [macOS(Apple 실리콘) · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
+- [Android 8.0 이상 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
 
-[앱 릴리스 · SHA-256 체크섬](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [설치 가이드](../USAGE.zh-CN.md#install) · [앱 업데이트](../APP_UPDATES.md)
+[앱 릴리스 · SHA-256 체크섬](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [설치 가이드](../USAGE.zh-CN.md#install) · [앱 업데이트](../APP_UPDATES.md)
 
 ## 확장 펌웨어 설치
 
@@ -26,7 +26,7 @@
 
 ## 펌웨어 다운로드 및 도움말
 
-[전체 펌웨어 ZIP · 호환 차분 패키지](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
+[전체 펌웨어 ZIP · 호환 차분 패키지](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
 
 [모델별 가이드](../MODEL-WORKFLOWS.md) · [기능 및 문서](../README.md) · [자주 묻는 질문](../USAGE.zh-CN.md#help) · [AI 도우미 가이드](../../AI-HELP.md) · [버그 신고](https://github.com/VailElla/LumaFlash/issues/new)
 

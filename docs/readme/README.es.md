@@ -10,11 +10,11 @@
 
 ## Descarga e instalación
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
-- [macOS con chip de Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
-- [Android 8.0 o posterior · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
+- [macOS con chip de Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
+- [Android 8.0 o posterior · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
 
-[Versión de la aplicación · Sumas SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [Guía de instalación](../USAGE.zh-CN.md#install) · [Actualizaciones de la aplicación](../APP_UPDATES.md)
+[Versión de la aplicación · Sumas SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [Guía de instalación](../USAGE.zh-CN.md#install) · [Actualizaciones de la aplicación](../APP_UPDATES.md)
 
 ## Instala el firmware mejorado
 
@@ -26,7 +26,7 @@ La simulación de disparo (**模拟引闪**) sirve para comprobar los grupos, lo
 
 ## Descargas de firmware y ayuda
 
-[Firmware completo (ZIP) · Paquetes diferenciales compatibles](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
+[Firmware completo (ZIP) · Paquetes diferenciales compatibles](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
 
 [Guías por modelo](../MODEL-WORKFLOWS.md) · [Funciones y documentación](../README.md) · [Preguntas frecuentes](../USAGE.zh-CN.md#help) · [Guía para asistentes de IA](../../AI-HELP.md) · [Informar de un error](https://github.com/VailElla/LumaFlash/issues/new)
 
