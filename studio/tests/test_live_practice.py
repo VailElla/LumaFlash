@@ -923,6 +923,45 @@ class LiveImages(unittest.TestCase):
                     self.touch("press")
                     self.touch("right")
 
+    def test_g3_native_ttl_tracks_receive_behavior_and_inspector(self):
+        from families import g3_panel
+
+        row = self.attach("rx0", "v860iin_g3")
+        self.assertEqual(row["displayExecution"], "firmware")
+        panel = self.desk.sim._get_node("rx0")._display
+        for _ in range(11):
+            self.touch("right", name="rx0")
+        self.assertEqual(panel.read(panel.cursor), 11)
+        self.touch("press", name="rx0")
+        self.assertEqual(self.touch("right", name="rx0")["ttl_protocol"], "linear")
+        self.touch("press", name="rx0")
+        self.touch("right", name="rx0")
+        self.assertEqual(panel.read(panel.cursor), 12)
+        original = self.touch("press", name="rx0")
+
+        def measure():
+            feedback = self.run_op("rx0", "action", action="receive_preparation",
+                                   params={"frames": ["a90ab931", "a90ae580"]})
+            return feedback["result"]["measurement"]
+
+        self.assertEqual(original["ttl_receive"], "auto")
+        self.assertEqual(measure(), [0xE5, 128])
+        after = self.touch("right", name="rx0")
+        self.assertEqual(after["ttl_receive"], "standard")
+        self.assertEqual(after["ttl_protocol"], "linear")
+        self.assertEqual(panel.read(g3_panel.RAM) & 3, 3)
+        self.assertNotEqual(after["pixelHash"], original["pixelHash"])
+        self.assertEqual(measure(), [0xB9, 49])
+        restored = self.run_op("rx0", "configure", params={"ttl_receive": "auto"})["node"]
+        self.assertEqual(restored["pixelHash"], original["pixelHash"])
+        self.assertEqual(panel.read(g3_panel.RAM) & 3, 1)
+        self.assertEqual(measure(), [0xE5, 128])
+
+        stock = self.attach("rx0", "v860iin_g3", original=True)
+        self.assertEqual(stock["displayExecution"], "firmware")
+        self.assertEqual(self.desk.sim._get_node("rx0")._display.ttl_bits, [])
+        self.assertEqual(self.touch("right", name="rx0")["ttl_receive"], stock["ttl_receive"])
+
     def test_native_ttl_bridge_is_inactive_without_the_firmware_option(self):
         for did in ("xproc", "tt350s", "v350c"):
             for opts in ({"original": True}, {"options": {"native_ttl": False}}):
