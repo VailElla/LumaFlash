@@ -180,6 +180,8 @@ def install(work):
                 time.sleep(.5)
                 continue
             tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
+            if time.monotonic() >= until:
+                break
             visible = []
             if report:
                 print("Library status", [node.get("text") for node in tree.iter("node")
@@ -257,8 +259,8 @@ def install(work):
         print("Retained the activated public library after offline restart", update["version"])
     for case in expected["cases"]:
         assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
-        launch(adb, fresh=True)
-        rehearse(adb, tap, case)
+        first_control_deadline = launch(adb, fresh=True)
+        rehearse(adb, tap, case, first_control_deadline=first_control_deadline)
         print("Fresh, offline Android selection, custom KEY digest and rehearsal passed", case["label"])
 
 
@@ -314,6 +316,67 @@ def activity_states(dump):
     return states
 
 
+def home_in_focus(dump, component, *, cleared=False):
+    launcher, _, _ = component.partition("/")
+    focus = next((line for line in dump.splitlines() if "mCurrentFocus=" in line), "")
+    states = activity_states(dump)
+    resumed = [owner for owner, state in states if state == "RESUMED"]
+    old = [state for owner, state in states if owner.startswith(PACKAGE + "/")]
+    return (f" {launcher}/" in focus and resumed == [component]
+            and (not old if cleared else all(state in {"STOPPED", "DESTROYED"} for state in old)))
+
+
+def wait_for_disposed_task(adb, component):
+    # API 34 may run a 1 s deferred remove-task process kill after the old
+    # ActivityRecord disappears. Keep Home focused with no remaining app
+    # activity, window or process for a full interval past that deadline.
+    deadline = time.monotonic() + 10
+    quiet_since = None
+    while time.monotonic() < deadline:
+        activities = adb("shell", "dumpsys", "activity", "activities")
+        windows = adb("shell", "dumpsys", "window", "windows")
+        process = adb("shell", f"pidof {PACKAGE} || true")
+        now = time.monotonic()
+        if home_in_focus(activities, component, cleared=True) and PACKAGE not in windows and not process:
+            if quiet_since is None:
+                quiet_since = now
+            elif now - quiet_since >= 1.25 and now < deadline:
+                return
+        else:
+            quiet_since = None
+        time.sleep(.25)
+    raise TimeoutError("Old Android task did not clear and settle at Home")
+
+
+def foreground_frame(activities, windows):
+    component = re.escape(PACKAGE) + "/" + rf"(?:{re.escape(PACKAGE)})?\.MainActivity"
+    focus = re.search(rf"(?m)^[ \t]*mCurrentFocus=Window\{{([0-9a-f]+) u0 {component}\}}[ \t]*$",
+                      activities)
+    if not focus or (PACKAGE + "/.MainActivity", "RESUMED") not in activity_states(activities):
+        return False
+    for window in re.split(r"(?m)^[ \t]*Window #\d+ Window\{", windows)[1:]:
+        if window.startswith(focus[1] + " "):
+            return ("ty=BASE_APPLICATION" in window and "mDrawState=HAS_DRAWN" in window
+                    and "mHasSurface=true isReadyForDisplay()=true" in window)
+    return False
+
+
+def startup_diagnostics(adb):
+    # Capture narrow lifecycle/draw evidence, not UI text, device state or full logs.
+    lifecycle = re.compile(r"\b(?:am_proc_start|am_kill|am_anr|am_crash|am_process_start_timeout|"
+                           r"wm_on_create_called|wm_on_resume_called|wm_activity_launch_time)\s*:")
+    for args in (("shell", f"pidof {PACKAGE} || true"),
+                 ("logcat", "-b", "events", "-d", "-t", "500"),
+                 ("logcat", "-b", "system", "-d", "-t", "500")):
+        try:
+            for line in adb(*args).splitlines():
+                if line.isdecimal() or (PACKAGE in line and (lifecycle.search(line)
+                        or "Destroy timeout of remove-task" in line or "Displayed " in line)):
+                    print(line[:400])
+        except (OSError, subprocess.SubprocessError):
+            pass  # Diagnostics cannot replace or obscure the original failure.
+
+
 def launch(adb, *, fresh=False):
     # Clearing a foreground activity while its dialog is exiting can strand
     # the next launch on the Android 14 splash screen. Hand focus to Home first.
@@ -330,29 +393,47 @@ def launch(adb, *, fresh=False):
         # Focus moves to Home before the old activity has finished stopping.
         # Wait for the transition to finish before clearing the previous task.
         dump = adb("shell", "dumpsys", "activity", "activities")
-        focus = next((line for line in dump.splitlines() if "mCurrentFocus=" in line), "")
-        states = activity_states(dump)
-        resumed = [owner for owner, state in states if state == "RESUMED"]
-        if (f" {launcher}/" in focus and resumed == [component]
-                and all(state in {"STOPPED", "DESTROYED"} for owner, state in states
-                        if owner.startswith(PACKAGE + "/"))):
+        if home_in_focus(dump, component):
             break
         time.sleep(.25)
     else:
-        raise TimeoutError(f"Home did not settle: {focus}, states={states}")
+        raise TimeoutError("Home did not settle before the Android app reset")
     if fresh:
         if adb("shell", "pm", "clear", PACKAGE) != "Success":
             raise RuntimeError("Could not clear the disposable emulator's app data")
     else:
         adb("shell", "am", "force-stop", PACKAGE)
-    # pm clear already stops the process. Wait for actual controls in the
-    # caller rather than asking am to wait for an activity transition.
-    print(adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity"))
+    if not fresh:
+        print(adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity"))
+        return None
+    try:
+        wait_for_disposed_task(adb, component)
+        # First draw and first visible control share the existing 60 s budget.
+        deadline = time.monotonic() + 60
+        print(adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity"))
+        while time.monotonic() < deadline:
+            activities = adb("shell", "dumpsys", "activity", "activities")
+            windows = adb("shell", "dumpsys", "window", "windows")
+            if foreground_frame(activities, windows) and time.monotonic() < deadline:
+                return deadline
+            time.sleep(.25)
+        raise TimeoutError("Android app did not draw its foreground window after one cold start")
+    except (OSError, subprocess.SubprocessError):
+        startup_diagnostics(adb)
+        raise
 
 
-def rehearse(adb, tap, case):
+def rehearse(adb, tap, case, *, first_control_deadline=None):
     # Published replays can install older clients; current clients label the source.
-    tap({PACKAGE}, {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"})
+    labels = {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
+    if first_control_deadline is None:
+        tap({PACKAGE}, labels)
+    else:
+        try:
+            tap({PACKAGE}, labels, timeout=max(0, first_control_deadline - time.monotonic()))
+        except TimeoutError:
+            startup_diagnostics(adb)
+            raise
     tap({PACKAGE}, set(), edit=True)
     adb("shell", "input", "text", "2867")
     tap({PACKAGE}, {"使用自定义"})

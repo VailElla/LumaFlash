@@ -1,18 +1,22 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -261,8 +265,37 @@ class MainActivity : AppCompatActivity() {
         trigCard.addView(permDots)
         root.addView(trigCard)
 
+        val projectLinks = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, CyberUi.dp(10), 0, 0)
+            addView(projectLink("问题反馈 / 提建议", "https://github.com/VailElla/LumaFlash/issues/new"))
+            addView(projectLink("GitHub 项目 · Star", "https://github.com/VailElla/LumaFlash"))
+        }
+        root.addView(projectLinks)
+
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private fun projectLink(label: String, url: String) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+        minimumWidth = 0
+        minWidth = 0
+        minimumHeight = CyberUi.dp(48)
+        val selectable = TypedValue()
+        if (theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true))
+            setBackgroundResource(selectable.resourceId)
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, "没有可打开此链接的应用，请访问 $url", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun buildHeroCard(

@@ -53,6 +53,8 @@ class MainActivity : AppCompatActivity() {
         usbManager != null && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)
     }
     private val worker = Executors.newSingleThreadExecutor()
+    private val referenceWorker = Executors.newSingleThreadExecutor()
+    private var checkingReference = false
     private val recoveryPrefs by lazy { getSharedPreferences("otg", MODE_PRIVATE) }
     private val session by lazy {
         FlashSession(InterruptedFlash.decode(recoveryPrefs.getString(PENDING_FLASH, null))) { marker ->
@@ -79,6 +81,13 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) loadFirmwareFromUri(uri)
         else if (session.importing) finishImport(null, "已取消选择，请重新导入。")
     }
+
+    private val pickReferenceLauncher = registerForActivityResult(
+        object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent =
+                super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+    ) { uri: Uri? -> if (uri != null) showFirmwareReference(uri) }
 
     private val pickBaseLauncher = registerForActivityResult(
         object : ActivityResultContracts.OpenDocument() {
@@ -159,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         val startup = StartupIndex()
         appUpdates.start(startup)
         library = LibraryControl(this, screen.libraryButton, session, { appUpdates.signer }) {
+            screen.referenceAvailable(library.active != null)
             if (source() == DEFAULT_SOURCE) refreshCatalog()
         }
         library.start(startup)
@@ -196,6 +206,7 @@ class MainActivity : AppCompatActivity() {
         pendingArchive = null
         pendingInput = null
         network.shutdownNow()
+        referenceWorker.shutdownNow()
         worker.shutdown()
         super.onDestroy()
     }
@@ -228,6 +239,7 @@ class MainActivity : AppCompatActivity() {
             project = ::openProject,
             chooseOnline = ::chooseOnline,
             chooseFile = ::pickLocalFile,
+            lookupReference = ::pickReferenceFile,
             choosePack = ::loadBundledArchive,
             chooseKey = ::choosePairing,
             fileInfo = ::showFile,
@@ -261,13 +273,14 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("取消", null).show()
     }
 
-    private fun openProject() {
+    private fun openProject() = openProjectLink("https://github.com/VailElla/LumaFlash")
+
+    private fun openProjectLink(url: String) {
         if (session.active != null) return
-        val project = Uri.parse("https://github.com/VailElla/LumaFlash")
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, project))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "没有可打开此链接的应用，请访问 $project", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "没有可打开此链接的应用，请访问 $url", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -278,7 +291,10 @@ class MainActivity : AppCompatActivity() {
                 .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
             return
         }
-        val choices = arrayOf("设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号", "☆  GitHub 项目（可选 Star）")
+        val choices = arrayOf(
+            "设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号",
+            "☆  GitHub 项目（可选 Star）", "问题反馈 / 提建议"
+        )
         AlertDialog.Builder(this).setTitle("LumaFlash  ${BuildConfig.VERSION_NAME}")
             .setItems(choices) { _, index ->
                 when (index) {
@@ -289,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
                     5 -> chooseFontSize()
                     6 -> openProject()
+                    7 -> openProjectLink("https://github.com/VailElla/LumaFlash/issues/new")
                     4 -> AlertDialog.Builder(this).setTitle("刷写前的准备")
                         .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
                         .setPositiveButton("知道了", null).show()
@@ -418,6 +435,45 @@ class MainActivity : AppCompatActivity() {
         if (attempt.dryRun) stop() else AlertDialog.Builder(this).setTitle("中止真机写入？")
             .setMessage("设备可能无法正常启动。中止后请按提示重新进入升级模式，核对同一固件后从头刷写。")
             .setNegativeButton("继续写入", null).setPositiveButton("确认中止") { _, _ -> stop() }.show()
+    }
+
+    private fun pickReferenceFile() {
+        if (checkingReference || showingPractice || session.importing || session.active != null) return
+        if (library.active == null) return
+        try {
+            pickReferenceLauncher.launch(arrayOf("*/*"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "无法打开本机文件选择器。", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showFirmwareReference(uri: Uri) {
+        if (checkingReference || showingPractice || session.importing || session.active != null) return
+        val catalog = library.active?.catalog ?: run {
+            Toast.makeText(this, "本机固件目录尚未就绪，请稍后再试。", Toast.LENGTH_SHORT).show()
+            return
+        }
+        checkingReference = true
+        screen.referenceLoading(true)
+        referenceWorker.execute {
+            val text = try {
+                if (uri.scheme != "content") throw FirmwareReferenceError("请选择本机文件。")
+                val input = contentResolver.openInputStream(uri) ?: throw FirmwareReferenceError("无法读取所选文件。")
+                input.use { firmwareReferenceMessage(firmwareReferenceHints(it, catalog.entries)) }
+            } catch (e: FirmwareReferenceError) {
+                e.message ?: "无法核对所选文件。"
+            } catch (_: Exception) {
+                "无法读取所选文件，请重试。"
+            }
+            onUi {
+                checkingReference = false
+                screen.referenceLoading(false)
+                if (!showingPractice && !session.importing && session.active == null && library.active?.catalog === catalog) {
+                    AlertDialog.Builder(this).setTitle("固件文件线索").setMessage(text)
+                        .setPositiveButton("知道了", null).show()
+                }
+            }
+        }
     }
 
     private fun pickLocalFile() {

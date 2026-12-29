@@ -48,6 +48,63 @@ def images_available():
 
 
 class Boundary(unittest.TestCase):
+    def test_it32r_native_factory_dialog_uses_scene_deadlines(self):
+        from sim.manager import StudioSimManager
+        from unicorn import UC_HOOK_CODE
+
+        name = "it32r"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Pinned iT32R Test5 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+        for action in ("cancel", "apply"):
+            with self.subTest(action=action):
+                row = sim.add_node(dict(device_id=name, node_id="r", key_enabled=False,
+                                        wireless_mode="ONCAM"))["node"]
+                self.assertLess(row["tier"], 3)
+                node = sim._get_node("r")
+                try:
+                    panel = node.native_display()
+                    def tap(x, y=72):
+                        return sim.node_action("r", "panel_input", dict(key="tap", x=x, y=y))
+                    for _ in range(9):
+                        tap(278)
+                    self.assertEqual(panel.read(R + 0xB30), 9)
+                    settings = panel.frame
+                    tap(160)
+                    dialog = panel.frame
+                    self.assertNotEqual(dialog, settings)
+                    self.assertEqual(panel.read(R + 0xBE2), 1)
+
+                    # Pending ordinary shutter work and a prior local TCM
+                    # sample make a factory call observable without any lamp.
+                    state = R + 0x1FDB0
+                    seed = b"\xA6" + bytes((91, 2, 3, 4, 2, 1, 7, 8, 9, 10, 11, 12, 80, 0, 0xA2, 0x99)) + b"\xB7"
+                    panel.write(state - 1, seed)
+                    factory = []
+                    panel.uc.hook_add(UC_HOOK_CODE, lambda *_: factory.append(True),
+                                      begin=0x0800D32C, end=0x0800D32C)
+                    self.assertEqual(tap(85, 107)["frames"], [])  # Press before the native deadline.
+                    self.assertEqual(factory, [])
+                    self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+
+                    for _ in range(12):
+                        if not panel.read(R + 0xBE2):
+                            break
+                        node.native_display(refresh=True)
+                    self.assertEqual(panel.read(R + 0xBE2), 0)
+                    self.assertEqual(tap(85 if action == "apply" else 238, 107)["frames"], [])
+                    if action == "cancel":
+                        self.assertEqual(factory, [])
+                        self.assertEqual(bytes(panel.uc.mem_read(state - 1, len(seed))), seed)
+                    else:
+                        self.assertEqual(factory, [True])
+                        self.assertEqual(panel.read(state + 4, 2), 0)
+                        self.assertEqual(panel.read(state + 12, 3), 0)
+                        self.assertEqual((panel.read(state - 1), panel.read(state + 16)), (0xA6, 0xB7))
+                finally:
+                    sim.remove_node("r")
+
     def test_offline_patch_uses_only_the_declared_baseline(self):
         base, output = b"verified input", b"patched image"
         digest = hashlib.sha256(output).hexdigest()
@@ -281,6 +338,94 @@ class Boundary(unittest.TestCase):
                         self.assertFalse(preview["frames"])
                         key = "head_preview" if entry == "head" else "preview"
                         self.assertEqual(preview["result"][key]["value"], valid)
+
+    def test_ad200proii_live_dial_preserves_both_full_power_steps(self):
+        from sim.manager import StudioSimManager
+
+        name = "ad200proii_mask"
+        mod = load(name)
+        if not Path(common.resolve_repo_path(mod.DEVICE["image"])).is_file():
+            self.skipTest("Pinned AD200 Pro II V1.05 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+
+        def panel(key):
+            result = sim.node_action("lamp", "panel_input", {"key": key})
+            self.assertEqual(result["frames"], [])
+            return result["node"]["power"]
+
+        for mode in ("original", "patched"):
+            with self.subTest(firmware=mode):
+                enhanced = mode == "patched"
+                row = sim.add_node(dict(device_id=name, node_id="lamp", firmware_mode=mode,
+                                        mode="M", power="1/1", key_enabled=False))["node"]
+                self.assertLess(row["tier"], 3)
+                node = sim._get_node("lamp")
+                try:
+                    display = node.native_display()
+                    before = display.frame
+                    self.assertEqual(panel("right"), "1.1/1" if enhanced else "1/1")
+                    node.native_display(refresh=True)
+                    self.assertEqual(display.read(mod.RAM_M_POWER), 0)
+                    self.assertEqual(display.read(mod.OD11_FLAG_ADDR), int(enhanced))
+                    if enhanced:
+                        self.assertNotEqual(display.frame, before)
+                        self.assertEqual(panel("right"), "1.1/1")
+                        self.assertEqual(panel("left"), "1/1")
+                        sim.update_node_config("lamp", {"power": "1.1/1"})
+                        node.native_display(refresh=True)
+                        self.assertEqual((display.read(mod.RAM_M_POWER), display.read(mod.OD11_FLAG_ADDR)), (0, 1))
+                        self.assertEqual(panel("left"), "1/1")
+                    self.assertEqual(panel("left"), "1/2+0.9")
+                finally:
+                    sim.remove_node("lamp")
+
+    def test_ad200proii_live_dial_respects_configured_head_bounds(self):
+        from sim.manager import StudioSimManager
+
+        name = "ad200proii_mask"
+        mod = load(name)
+        if not Path(common.resolve_repo_path(mod.DEVICE["image"])).is_file():
+            self.skipTest("Pinned AD200 Pro II V1.05 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+        row = sim.add_node(dict(device_id=name, node_id="lamp", firmware_mode="patched",
+                                mode="M", power="1/1", max_power="1/1", key_enabled=False))["node"]
+        self.assertLess(row["tier"], 3)
+        node = sim._get_node("lamp")
+        display = node.native_display()
+
+        def turn(key, expected, *, repeat=1):
+            result = sim.node_action("lamp", "panel_input", {"key": key, "repeat": repeat})
+            self.assertEqual(result["frames"], [])
+            self.assertIs(display, node.native_display())
+            self.assertEqual(result["screen"]["pixelHash"], display.frame.digest)
+            self.assertEqual(result["node"]["power"], expected)
+            return result["node"]
+
+        def configure(**settings):
+            return sim.update_node_config("lamp", settings)["node"]
+
+        ceiling = display.frame
+        self.assertEqual(turn("right", "1/1", repeat=3)["max_power"], "1/1")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 0)
+        self.assertEqual(display.frame, ceiling)
+        self.assertEqual(configure(power="1.1/1")["power"], "1/1")
+
+        self.assertEqual(configure(max_power="1/2", min_power="1/8")["power"], "1/2")
+        self.assertEqual(turn("right", "1/2")["max_power"], "1/2")
+        configure(power="1/8")
+        self.assertEqual(turn("left", "1/8")["min_power"], "1/8")
+        self.assertEqual(display.read(mod.RAM_M_POWER), 30)
+
+        configure(max_power="1.1/1", power="1/1")
+        turn("right", "1.1/1")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 1)
+        self.assertEqual(configure(max_power="1/1")["power"], "1/1")
+        # No intervening screen refresh: one left click must leave 1/1,
+        # not merely consume the previous 1.1/1 flag from the display CPU.
+        turn("left", "1/2+0.9")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 0)
 
     def test_enhanced_starting_power_choices_follow_the_receiver(self):
         files = Selections()
@@ -912,6 +1057,99 @@ class LiveImages(unittest.TestCase):
         self.assertNotEqual(changed["pixelHash"], head["pixelHash"])
         fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
         self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
+
+    def test_ad100proii_native_ttl_receive_title_follows_the_menu_language(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R2
+
+        name = "ad100proii"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Local verified AD100 Pro II firmware required")
+
+        for key_row in (True, False):
+            with self.subTest(key_row=key_row):
+                selection = guide.practice_selection(
+                    name, "patched", download=False, options={"key_menu14": key_row},
+                )
+                self.attach("rx0", name, imageToken=self.files.remember(selection))
+                panel = self.desk.sim._get_node("rx0").native_display()
+                mod = panel.mod
+                labels = {}
+
+                def record_label(cpu, _, _size, _data):
+                    obj = cpu.reg_read(UC_ARM_REG_R0)
+                    text = cpu.reg_read(UC_ARM_REG_R2)
+                    if text and obj == panel.word(mod._RX_POOL + 8):
+                        labels[obj] = bytes(cpu.mem_read(text, 12)).split(b"\0", 1)[0]
+
+                panel.uc.hook_add(UC_HOOK_CODE, record_label, begin=mod.LVG_LABEL, end=mod.LVG_LABEL)
+
+                def turn(key, count):
+                    for _ in range(count):
+                        result = self.touch(key, name="rx0")
+                    return result
+
+                turn("right", 10)
+                distance = 3 + key_row
+                cases = (("TTL RX", "right"), ("TTL 接收", "left"), ("TTL RX", "right"))
+                for caption, selector in cases:
+                    labels.clear()
+                    for key in ("press", selector, "press"):
+                        self.touch(key, name="rx0")
+                    row = turn("right", distance)
+                    self.assertEqual(row["displayExecution"], "firmware", row.get("reason"))
+                    self.assertEqual(labels.get(panel.word(mod._RX_POOL + 8)), caption.encode())
+                    before = decode(row["screen"]).convert("RGB")
+                    opposite = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    returned = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    changed = ImageChops.difference(before, opposite).getbbox()
+                    self.assertIsNotNone(changed)
+                    self.assertGreaterEqual(changed[0], 245)
+                    self.assertIsNone(ImageChops.difference(before, returned).getbbox())
+                    turn("left", distance)
+
+    def test_ad100proii_reset_highlight_tracks_the_native_confirmation(self):
+        from devices import ad100proii as board
+
+        # The real restore code defaults these local lamp settings on either
+        # image. Seed non-default values so Cancel and Confirm cannot look alike.
+        local = (0x20000116, 0x20000117, 0x20000034, 0x200009B5, 0x200009B3)
+        saved = (47, 32, 2, 25, 0)
+        defaults = (80, 80, 1, 50, 1)
+        for original in (True, False):
+            with self.subTest(original=original):
+                row = self.attach("rx0", "ad100proii", original=original)
+                self.assertEqual(row["displayExecution"], "firmware")
+                panel = self.desk.sim._get_node("rx0").native_display()
+                for _ in range(11):
+                    self.touch("right", name="rx0")
+                self.assertEqual(panel.read(board.RAM_SEL_ROW), 11)
+                for address, value in zip(local, saved):
+                    panel.write(address, value)
+
+                def touch(key):
+                    result = self.touch(key, name="rx0")
+                    self.assertEqual(result["displayExecution"], "firmware")
+                    return decode(result["screen"]).crop((110, 70, 208, 153)).tobytes()
+
+                no = touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 7)
+                yes = touch("left")
+                self.assertEqual(panel.read(0x200002F2), 1)
+                self.assertNotEqual(yes, no)
+                self.assertEqual(tuple(panel.read(address) for address in local), saved)
+
+                self.assertEqual(touch("right"), no)
+                self.assertEqual(panel.read(0x200002F2), 0)
+                touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 2)
+                self.assertEqual(tuple(panel.read(address) for address in local), saved)
+
+                self.assertEqual(touch("press"), no)
+                self.assertEqual(touch("left"), yes)
+                touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 2)
+                self.assertEqual(tuple(panel.read(address) for address in local), defaults)
 
     def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
         for stock in (False, True):

@@ -370,8 +370,29 @@ class IT32(Speedlight):
     def lv(self, a, *args):
         return self.call(a + self.shift, *args)
 
+    def _r_scene_timers(self):
+        # The Test5 scene switch registers these two native LVGL one-shots.
+        # This adapter advances individual GUI timers, not the full board
+        # scheduler. Service the scene timers too, at their native deadlines.
+        scene = R + 0xBE0
+        for pending, slot, callback in ((0x0C, 0x90, 0x0802D569), (0x0D, 0x94, 0x0802D579)):
+            if not self.read(scene + pending):
+                continue
+            timer = self.word(scene + slot)
+            if (not 0x10000000 <= timer <= 0x1001FFE8 or timer & 3
+                    or self.word(timer + 8) != callback or self.word(timer + 0x10) != 1):
+                raise RuntimeError("iT32R 场景计时器与已知布局不符")
+            if self.read(timer + 0x14) & 1 or self.call(0x53368, self.word(timer + 4)) < self.word(timer):
+                continue
+            self.call(0x535B6, timer, 0)  # Consume the native one-shot.
+            self.call(0x535A4, timer)  # Update its native last-run tick.
+            self.call(callback, timer)
+            self.call(0x533F0, timer)  # Remove it from the LVGL timer list.
+
     def poll(self, ms):
         self.lv(0x53410, ms)
+        if self.device == "it32r":
+            self._r_scene_timers()
         self.lv(0x49588, self.timer)
         self.call(self.animation_fn, self.word(self.base_ui + 0xE0))
         self.lv(0x5005C, self.word(self.lv(0x42F54) + 16))
