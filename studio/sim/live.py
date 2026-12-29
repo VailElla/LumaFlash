@@ -88,6 +88,12 @@ def _node_spec(name, config):
         bank = config.get("powers", {})
         if not isinstance(bank, dict) or not set(bank) <= set(allowed):
             raise ValueError("所选机型没有这个分组。")
+        # A scene saved with enhanced output still opens in stock mode.
+        # Only the stock upper limit is invariant across C.Fn STEP settings.
+        ceiling = shooting.original_x2t_ceiling(row["id"], spec["firmware_mode"])
+        if ceiling is not None:
+            bank = {g: protocol.format_power(min(ceiling, protocol.parse_power(level)))
+                    for g, level in bank.items()}
         rows = {g: dict(mode="M", power=bank[g]) if g in bank else dict(mode="OFF")
                 for g in allowed}
         spec.update(wireless_mode="TX", shoot_mode="ALL", groups_state=rows,
