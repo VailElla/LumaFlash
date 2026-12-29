@@ -373,7 +373,10 @@
       if (payload.body.options?.overdrive_level === "1.3") lines.push(note("1.3/1 超频存在设备损坏风险。","alert"));
     }
     if (payload.body.force) lines.push(note("已手动选版。请核对设备型号、卡口、升级协议和所选固件。","alert"));
-    if (manual) lines.push(el("label","check-line",confirmation,"已逐项核实机身型号、卡口、硬件版本和固件来源一致。"));
+    if (manual) lines.push(el("label","check-line",confirmation,
+      Luma.hasAlternate(payload.model?.id) && !device.g3_v2 ?
+        "我已核对型号、卡口、升级协议和固件来源，确认写入所选版本。" :
+        "已逐项核实机身型号、卡口、硬件版本和固件来源一致。"));
     return modal("核对并写入真机",lines,{accept:"确认写入真机",danger:true,check:() => {
       if (!manual || confirmation.checked) return true;
       fault("请先核对机身与所选版本。"); return false;

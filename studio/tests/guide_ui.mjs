@@ -42,6 +42,9 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       return $("modelWarning").textContent;
     });
     return family.includes("先试一版") && family.includes("同协议的另一版") &&
+      state.models.filter(row => matches(row, "AD200 Pro Version A")).map(row => row.id).join() === "ad200a" &&
+      state.models.filter(row => matches(row, "AD200 Pro 普通版")).map(row => row.id).join() === "ad200" &&
+      Luma.hasAlternate("ad200a") && Luma.hasAlternate("x2tc_z01") && !Luma.hasAlternate("x2tc") &&
       copy[0].includes("当前选项：普通版") && copy[1].includes("当前选项：Version A 版") &&
       copy.every(value => value.includes("写入完成后") && !value.includes("贴纸")) && !$("modelWarning").hidden;
   })()`));

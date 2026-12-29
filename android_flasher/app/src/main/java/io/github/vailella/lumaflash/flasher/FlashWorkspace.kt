@@ -162,7 +162,6 @@ internal class FlashWorkspace(
             slot(rehearse, top = 12)
         }
         manual.apply {
-            text = "已核实机身型号、卡口、硬件版本与当前固件一致"
             studioSize(14)
             minimumHeight = context.dp(48)
             setOnCheckedChangeListener { _, checked -> if (!refreshing) events.confirm(checked) }
@@ -381,6 +380,8 @@ internal class FlashWorkspace(
         usbAction.text = if (live) "重新检查设备" else "检查设备连接"
         verify.shown(guide.showReadback)
         manual.shown(guide.showManual)
+        manual.text = if (flash.hasAlternate) "已核对型号、卡口和升级协议，确认选择此版本"
+            else "已核实机身型号、卡口、硬件版本与当前固件一致"
         manual.isChecked = flash.confirmed
         review.shown(valid && live)
         review.available(guide.mayReview)

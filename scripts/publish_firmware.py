@@ -222,7 +222,7 @@ def release_page(tag, source):
             f"给闪光灯、引闪器或接收器更新固件，请先[按型号找单个文件]({repo}/tree/{tag})。"
             "默认配对 KEY 为 `D798`。\n\n"
             f"批量下载可选 `LumaFlash-Firmware-{version}.zip` 或一个分类 ZIP。"
-            "对照 `SHA256SUMS` 校验后解压，核对型号、卡口、板型和基版。"
+            "对照 `SHA256SUMS` 校验后解压，核对型号、卡口、升级协议和所选版本。"
             "只选匹配的 `.bin`、`.dfu` 或 `.fri`，切勿写入 ZIP 或清单。\n\n"
             "X3 Pro 有普通版和 LumaSync 联动试用版。**刷入任一 X3 Pro N 版本都会改写热靴固件。**"
             f"\n\n{guide} · [构建源码]({repo}/commit/{source})"

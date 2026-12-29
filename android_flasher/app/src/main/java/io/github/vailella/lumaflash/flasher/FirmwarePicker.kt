@@ -57,6 +57,13 @@ internal fun PickerEntry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
     .replace(numbers) { it.value.padStart(6, '0') }
 
 internal fun PickerEntry.matchesSearch(query: String): Boolean {
+    if (target.id == "ad200" || target.id == "ad200a") {
+        val term = query.lowercase(Locale.ROOT).replace(Regex("""[\s._-]+"""), "")
+        if ("versiona" in term) {
+            val ordinary = "无versiona" in term || "没有versiona" in term
+            if (ordinary != (target.id == "ad200")) return false
+        }
+    }
     val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
     return words.all { word ->
         when {
@@ -100,7 +107,7 @@ internal fun firmwareChoices(
 
 internal const val VERSION_EVIDENCE = "可查本机以前的升级记录，也可请设备售后确认版本。"
 
-private const val TRIAL_HINT = "分不清时可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
+internal const val TRIAL_HINT = "分不清时可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
 
 internal fun pickerVersionGuidance(family: String?, recommended: Boolean): String {
     val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")

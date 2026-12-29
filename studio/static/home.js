@@ -203,6 +203,7 @@ const isMount = token => /^[cnsfolp]$/i.test(token);
 function matches(row, query) {
   const term = compact(query);
   if (!term) return true;
+  if (!Luma.matchesBoard(row, term)) return false;
   if (term.includes("z01") && !term.includes("无z01") && row.board === "标准版") return false;
   const mounts = row.mount.split("/");
   const fields = [row.id, row.family, row.name, row.board, row.searchBoard, row.role, describe(row)].map(compact);
@@ -470,7 +471,9 @@ async function connect() {
   state.connection = data;
   show("");
   text("connectionTitle", data.manual ? "已连接，请手动核对机身" : "设备型号已匹配");
-  text("connectionTip", data.manual ? ("这台设备未报告完整的型号或硬件版本，请核对型号、卡口和本机适用的固件版本。" + versionEvidenceHint) :
+  text("connectionTip", data.manual && Luma.hasAlternate(state.target.id) ?
+    "请核对型号、卡口和升级协议。" + trialHint :
+    data.manual ? ("这台设备未报告完整的型号或硬件版本，请核对型号、卡口和本机适用的固件版本。" + versionEvidenceHint) :
     "请再次核对机身型号和版本。两分钟内未确认，需要重新检查连接。");
   $("connected").hidden = false;
   startProofClock(data, started);
@@ -483,7 +486,9 @@ function review() {
   $("commit").disabled = true;
   text("confirmName", state.target.name + " · " + describe(state.target));
   text("confirmFirmware", [state.file.name, officialFirmware.profileLabel(state.file.pairingProfile), state.file.filename].filter(Boolean).join(" · "));
-  text("confirmCopy", state.connection.manual ?
+  text("confirmCopy", state.connection.manual && Luma.hasAlternate(state.target.id) ?
+    "我已核对型号、卡口和升级协议，确认写入上方所选版本。" :
+    state.connection.manual ?
     "设备未报告完整型号。我已亲自核对本机型号、卡口及硬件版本，确认文件匹配。" :
     "我已核对机身型号与版本，确认要写入这台设备。");
   $("confirm").showModal();

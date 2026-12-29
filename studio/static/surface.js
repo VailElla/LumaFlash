@@ -141,7 +141,19 @@
     return row.identity?.board ?? row.board;
   }
 
-  window.Luma = {icon, instrument, decorate, boardName};
+  function matchesBoard(row, query) {
+    // The old "无 Version A 贴纸" alias must not match a search for Version A.
+    if (row.id !== "ad200" && row.id !== "ad200a") return true;
+    const term = query.toLowerCase().replace(/[\s._-]+/g, "");
+    if (!term.includes("versiona")) return true;
+    return (row.id === "ad200") === /(?:无|没有)versiona/.test(term);
+  }
+
+  function hasAlternate(id) {
+    return ["ad200", "ad200a", "x2ts", "x2ts_v1", "x2tc_v1", "x2tc_z01", "x2tn", "x2tn_z01"].includes(id);
+  }
+
+  window.Luma = {icon, instrument, decorate, boardName, matchesBoard, hasAlternate};
 })();
 
 // A single interface preference follows the user between guide, practice and advanced pages.

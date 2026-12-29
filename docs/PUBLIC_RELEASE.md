@@ -28,7 +28,7 @@ The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application
 
 ## Download complete firmware
 
-Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Release `fw-26.12.28.5` covers **127 versions across 40 families**. V1mid S and F each use a separate V1.00 file. V1mid N uses V1.01. Check the label, mount and board before writing. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
+Open the [firmware branch](https://github.com/VailElla/LumaFlash/tree/firmware) and choose your category, model family and hardware version. Release `fw-26.12.28.5` covers **127 versions across 40 families**. V1mid S and F each use a separate V1.00 file. V1mid N uses V1.01. Match the model, mount and update protocol. If you cannot distinguish the two G3 Legacy versions of the original AD200 Pro or X2T-S, C or N, try one for that model and mount. If the device behaves incorrectly after a completed write, re-enter update mode and try the other version. X2T-C Z02 uses G3 V2.0 and is separate. Pick the individual `.bin`, `.dfu` or `.fri` file. The five X3 Pro versions each include an optional `LumaSync联动/` edition. Choose one edition. Bluetooth delivery and physical light response are still unverified.
 
 **Writing either downloaded X3 Pro N image to the device updates the hot shoe firmware.** Downloading or rehearsing leaves the device unchanged. Both images use the 1,939,048-byte V1.14 revision. To preserve the shoe on either supported V1.14 revision, use the desktop local build with dual-controller TTL off.
 
@@ -69,7 +69,7 @@ Desktop and Android cache complete images separately by target, mount, board, in
 
 ## Choose a local input
 
-Check the hardware label, mount and board revision first. Find your target ID in [the manifest](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.5/manifest.json). Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
+Check the model, mount and update protocol first. Find your target ID in [the manifest](https://github.com/VailElla/LumaFlash/releases/download/v26.12.28.5/manifest.json). Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
 
 | Targets | File required for local assembly |
 | --- | --- |

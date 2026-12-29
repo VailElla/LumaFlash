@@ -32,7 +32,9 @@
 
   function filterRows() {
     return state.rows.filter(device => {
-      if (!M.matches(device, $("filter").value) || ($("category").value && device.category !== $("category").value)) return false;
+      const query = $("filter").value;
+      if (!Luma.matchesBoard(device, query) || !M.matches({...device, board: Luma.boardName(device)}, query) ||
+          ($("category").value && device.category !== $("category").value)) return false;
       const fw = device.firmware;
       switch ($("availability").value) {
         case "ready": return fw.matches;

@@ -57,7 +57,10 @@ const officialFirmware = (() => {
     } else if (scan.scan_warnings?.length) {
       throw new Error("设备检查未完成，请核对连接或手动选择版本。");
     }
-    const score = r => r.id === "ad200a" || /新板|Z02/.test(r.board) ? 0 : r.id === "ad200" || /旧板|早期|无 /.test(r.board) ? 2 : 1;
+    const score = r => {
+      const marker = r.searchBoard ?? r.board;
+      return r.id === "ad200a" || /新板|Z02/.test(marker) ? 0 : r.id === "ad200" || /旧板|早期|无 /.test(marker) ? 2 : 1;
+    };
     return [...candidates].sort((a,b) => score(a) - score(b))[0];
   }
 

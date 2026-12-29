@@ -66,7 +66,9 @@ def readme(doc):
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
         f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
         "以下文件用于更新闪光灯、引闪器和接收器。", "",
-        "1. 依次打开分类、型号、版本。核对机身标签、卡口、板号和基版，尤其注意 AD200 Pro、X2T 和 X1R。",
+        "1. 按分类、型号、卡口和升级协议选择版本。AD200 Pro 一代和 X2T-S、C、N 的 G3 Legacy 两版分不清时，"
+        "可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
+        "X2T-C Z02 使用 G3 V2.0，单独选择。",
         "2. 打开 .bin、.dfu 或 .fri 文件，选择 Download raw file。整包用户先解压。"
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",
         "3. 备份回退固件并确保供电稳定。在 LumaFlash 中选择本地固件，核实设备、版本和协议，再确认写入。"
