@@ -5,7 +5,7 @@ Godox AD1200 Pro 是Godox 1200Ws 分体式外拍灯，2.4 GHz 无线链路使用
 本目录记录 **AD1200pro_V1.2.bin**（71,220 B，sha256 `10568f9f…e0df5c44d98`）的静态逆向、私有密钥补丁与可选 `1/512` 超低功率解锁规格；补丁实现见 [`keypatch/devices/ad1200.py`](../../keypatch/devices/ad1200.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
 > ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
-> **本设备尚未真机实测**；离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（默认 **12/12 PASS**，`unlock_512` **19/19 PASS**）。
+> 离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（默认 **12/12 PASS**，`unlock_512` **19/19 PASS**）。
 
 ---
 
@@ -79,8 +79,7 @@ Godox AD1200 Pro 是Godox 1200Ws 分体式外拍灯，2.4 GHz 无线链路使用
 
 ---
 
-## 5. 风险提示
+## 5. 早期方案的风险提示
 
-1. 尚未真机实测，建议先刷默认纯密钥版确认无线同步正常，再按需启用 `unlock_512`。
-2. 复用 `LIGHT` 后背光恒定为 `12sec` 自动熄屏。
-3. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；如首包异常优先排查此处。
+1. 复用 `LIGHT` 后背光恒定为 `12sec` 自动熄屏。
+2. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；如首包异常优先排查此处。

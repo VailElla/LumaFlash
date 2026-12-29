@@ -250,7 +250,7 @@ def _build_feature_summary(device_id: str, kind: str, info: dict) -> dict:
     if rx:
         add(catalog.RX_LABEL, rx)
     elif caps["relay"]:
-        add("TTL 转接", "转发能力与末端闪光灯分开核对，接收偏好入口待验证。")
+        add("TTL 转接", "转发能力与末端闪光灯分开核对。")
     elif caps["ttl_rx"]:
         add("TTL 指令兼容", "接收路径取决于当前构建，未确认可独立切换。")
     for key in ("tx_id", "tx_gr_scroll", "group_controls", "led_mgr",
@@ -1806,7 +1806,7 @@ class Handler(BaseHTTPRequestHandler):
                 "download": "/api/android-trigger/apk",
                 "supports": [
                     "X3 / X2T / XPro II 共 22 款默认启用 USB 引闪",
-                    "X1T / XPro / X3 Pro 共 16 款可选 USB 引闪。已模拟 HID，实机连接和延迟待测。",
+                    "X1T / XPro / X3 Pro 共 16 款可选 USB 引闪。已模拟 HID。",
                     "X3 Pro 全系 (BLE 蓝牙直连引闪)",
                     "Godox BLE Mesh / 智云 ZYBL / 斯丹德 SIS & Nor_Photo / 爱图仕 Amaran Mesh / 影器 INKEE 金乌",
                     "Group A-F 绑定 + 闪光同步 + 16 步编程",

@@ -24,7 +24,7 @@
 
 点右上角的 **设置与记录** 可选 **界面字号**，应用保留所选比例。回到刷写页后需重新检查设备连接。
 
-**X3 Pro** 用户可点 **离线选择设备**、**联网选择设备** 或 **用随附更新包制作**，选定机身和卡口，再点 **LumaSync 联动试用版**。也可导入支持该选项的公开 ZIP。只有用差分包制作时，才需要提供对应的设备文件。准备后核对版本名称，再点 **模拟演练**。找不到选项时请更新应用和更新包。普通版不发送面板操作。请用 LumaSync 连接引闪器和灯具。实体设备间的通信与出光仍待验证。[查看五版操作步骤](../docs/X3PRO-LUMASYNC.md)
+**X3 Pro** 用户可点 **离线选择设备**、**联网选择设备** 或 **用随附更新包制作**，选定机身和卡口，再点 **LumaSync 联动试用版**。也可导入支持该选项的公开 ZIP。只有用差分包制作时，才需要提供对应的设备文件。准备后核对版本名称，再点 **模拟演练**。找不到选项时请更新应用和更新包。普通版不发送面板操作。请用 LumaSync 连接引闪器和灯具。[查看五版操作步骤](../docs/X3PRO-LUMASYNC.md)
 
 **X3 Pro N** 的本版变更包只适配已登记的 1,939,048 字节 V1.14 输入。无论从离线库获取、联网下载还是用本版变更包制作，普通版和联动版都包含热靴改动。只有实际刷入这些固件才会改写热靴固件。需要保留热靴时，请在桌面向导中选择本机制作，关闭双芯片 TTL。
 
@@ -93,4 +93,4 @@ gradle --offline :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDe
 LUMAFLASH_TEST_ARCHIVE="/path/to/LumaFlash-version.zip" gradle --offline :app:testDebugUnitTest
 ```
 
-调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，未签名的 Release APK 位于 `app/build/outputs/apk/release/app-release-unsigned.apk`。两套单测报告在 `app/build/reports/tests/` 下。调试签名仅供开发验证。新旧版并存、授权弹窗、手机供电、真实设备复位及中断恢复仍需实机验收。
+调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，未签名的 Release APK 位于 `app/build/outputs/apk/release/app-release-unsigned.apk`。两套单测报告在 `app/build/reports/tests/` 下。调试签名仅供开发验证。

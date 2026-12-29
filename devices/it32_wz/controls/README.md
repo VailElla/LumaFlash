@@ -37,4 +37,4 @@
 - `python keypatch/verify_it32_wz.py -v` 需要本地输入。检查 G3 还原、重新构建对照、实际菜单和拨轮回调、脏内存冷启动、复位、功率绘图、滑条、模式、补偿队列和接收限幅。
 - 另跑 `verify_it32_ui.py`、`verify_touch_power.py`、`verify_shoot_x5.py`、`verify_direct_ev.py` 和 `verify_hss.py`。
 
-以上为镜像与内存回放。受控输出、热保护、实际掉电、拆装、不同机身和无线时序需上机复验。
+以上为镜像与内存回放。

@@ -62,15 +62,15 @@ devices/<设备>/
 | 设备 | 先看什么 | 具体文档 |
 |---|---|---|
 | X3-C | [`devices/x3c/`](x3c/)（引闪器：逆向 + Unicorn 模拟机 + 网页调试器） | [`devices/x3c/re/HARDWARE.md`](x3c/re/HARDWARE.md)（MCU/内存/显示/射频）、[`devices/x3c/re/PROTOCOL.md`](x3c/re/PROTOCOL.md)、[`devices/x3c/emu/README.md`](x3c/emu/README.md) |
-| X3 Pro S | [设备说明](x3pros/README.md)：当前默认独立 KEY 模式仅发送配对帧；显式选择旧版 ID=99 兼容构建时保留原版灯兼容。 | 静态档案、验证与实机清单见设备说明。 |
+| X3 Pro S | [设备说明](x3pros/README.md)：当前默认独立 KEY 模式仅发送配对帧；显式选择旧版 ID=99 兼容构建时保留原版灯兼容。 | 静态档案、离线验证记录见设备说明。 |
 | X3 Pro（C/F/N/O） | [C](x3pro/README.md)、[F](x3prof/README.md)、[N](x3pron/README.md)、[O](x3proo/README.md)：当前默认独立 KEY 模式仅发送配对帧。 | 旧镜像行为见各机型档案；普通 X3 的行为单独记录。 |
 | AD100 Pro | [`devices/ad100pro/README.md`](ad100pro/README.md)（STM32F0 + OLED + 模拟器） | `devices/ad100pro/docs/`（启动链、射频协议、OLED、CC2500 模拟规范） |
 | AD200 Pro | [`devices/ad200pro/README.md`](ad200pro/README.md)（Cortex-M0 + 模拟调试机） | `devices/ad200pro/docs/`（内存映射、子系统、引脚、模拟器规范） |
 | AD300 Pro | [`devices/ad300pro/README.md`](ad300pro/README.md)（同步字函数 + C.Fn `F8` 开关 + 11 处补丁规格 + 47 项离线验证） | `devices/ad300pro/docs/`、`keypatch/dev/ad300/`（反汇编脚本、NOTES、独立审计） |
-| V1C | [`devices/v1c/README.md`](v1c/README.md)（同步字函数 + C.Fn LIGHT 开关 + 7 处补丁规格） | `devices/v1c/docs/`（静态证据与复现、验证与实机清单） |
-| V1S | [`devices/v1s/README.md`](v1s/README.md)（同步字函数 + C.Fn LIGHT 开关 + 5 处补丁规格，**无需代码洞注入**） | `devices/v1s/docs/`（静态证据与复现、验证与实机清单）、`devices/v1s/re/`（可复现逆向脚本 + 独立分析报告） |
-| V860III-C | [`devices/v860iiic/README.md`](v860iiic/README.md)（同步字函数 + C.Fn LIGHT 开关 + 7 处补丁规格） | `devices/v860iiic/docs/`（静态证据与复现、验证与实机清单） |
-| V860III-S | [`devices/v860iiis/README.md`](v860iiis/README.md)（同步字函数 + C.Fn LIGHT 开关 + 6 处补丁规格，无需代码洞注入） | `devices/v860iiis/docs/`（静态证据与复现、验证与实机清单）、`devices/v860iiis/re/`（可复现逆向脚本） |
+| V1C | [`devices/v1c/README.md`](v1c/README.md)（同步字函数 + C.Fn LIGHT 开关 + 7 处补丁规格） | `devices/v1c/docs/`（静态证据与复现、离线验证记录） |
+| V1S | [`devices/v1s/README.md`](v1s/README.md)（同步字函数 + C.Fn LIGHT 开关 + 5 处补丁规格，**无需代码洞注入**） | `devices/v1s/docs/`（静态证据与复现、离线验证记录）、`devices/v1s/re/`（可复现逆向脚本 + 独立分析报告） |
+| V860III-C | [`devices/v860iiic/README.md`](v860iiic/README.md)（同步字函数 + C.Fn LIGHT 开关 + 7 处补丁规格） | `devices/v860iiic/docs/`（静态证据与复现、离线验证记录） |
+| V860III-S | [`devices/v860iiis/README.md`](v860iiis/README.md)（同步字函数 + C.Fn LIGHT 开关 + 6 处补丁规格，无需代码洞注入） | `devices/v860iiis/docs/`（静态证据与复现、离线验证记录）、`devices/v860iiis/re/`（可复现逆向脚本） |
 | X2T-S | [`devices/x2ts/docs/README.md`](x2ts/docs/README.md)（引闪器：C.Fn 私有密钥开关、固件登记、离线验证与刷写提示） | `devices/x2ts/re/`（静态复现脚本）、`devices/x2ts/firmware/`（原版固件，本机） |
 | X2T-C | [`devices/x2tc/README.md`](x2tc/README.md)（引闪器：**G3 容器**、C.Fn `LIGHT` 开关、5 处补丁、Unicorn 验证） | `devices/x2tc/docs/01_静态证据与复现.md`、`devices/x2tc/re/`（侦察/解压脚本） |
 | V862C | [`devices/_template/`](_template/)（脚手架） | [`devices/_template/README.md`](_template/README.md)、[`docs/新增设备指南.md`](../docs/新增设备指南.md) |

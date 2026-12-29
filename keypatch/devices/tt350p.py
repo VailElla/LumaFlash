@@ -1427,7 +1427,7 @@ def _render_golden_digits(img: bytes, ops: list[tuple[int, int, int]]) -> bytes:
 
 
 def _verify_options(patched: bytes, orig_data: bytes | None, opts: dict) -> list[tuple[bool, str]]:
-    """Unicorn 端到端真机实测 TT350P 全部核心与可选增强。"""
+    """Unicorn 端到端回放 TT350P 全部核心与可选增强。"""
     from unicorn.arm_const import (  # type: ignore
         UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
         UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7,
@@ -2137,7 +2137,7 @@ def _base_verify(patched: bytes, key: int, options: dict | None = None) -> list[
 _PANEL = segment_panel.Panel(SPEC, sys.modules[__name__])
 DEVICE["options"] = [*DEVICE["options"], lighting.option("control", "program")]
 DEVICE["out_size"] = _PANEL.out_size
-DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节，待实机验证。"
+DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

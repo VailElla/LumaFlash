@@ -21,7 +21,7 @@ import feature_config
 import feature_evidence
 
 LEDGER = first.ROOT / "docs" / "workflow-followup.csv"
-COLUMNS = ("目标 ID", "型号", "输入版本", "功能码", "功能", "原评估", "回放范围", "操作与观察点", "本地专项", "仍需核对")
+COLUMNS = ("目标 ID", "型号", "输入版本", "功能码", "功能", "原评估", "回放范围", "操作与观察点", "本地专项", "回放边界")
 OPEN = {(d, code) for d in devices.DEVICE_IDS
         for code, value in feature_evidence.assessments(d).items()
         if value != "不适用" and code not in first.workflow_evidence(d)[3]}
@@ -513,7 +513,7 @@ class Followup(unittest.TestCase):
                                                  (before["led_cct"], "1/32", before["led_target_slot"]))
                                 self.assertFalse(got["modeling_lamp"])
                         self.note(did, "C05", "限制回放", "本组、异组和广播 D8 不改色温，手动功率和亮度档独立",
-                                  "verify_lamp_properties", "其他灯头组合、接收入口与实测色温")
+                                  "verify_lamp_properties", "其他灯头组合、接收入口与灯光色温")
                     if (did, "C04") in OPEN:
                         with self.assertRaises(ValueError):
                             cfg("lamp", {"power": "1/2", "led_cct": 4200})
