@@ -123,12 +123,22 @@ def manual_layout(device_id, mount=None):
     return exposure.GROUPS
 
 
-def manual_ranges(did, normalized):
+def original_studio_head_bounds(did):
+    # These four image-backed head adapters were checked on their OEM dials.
+    if did in {"ad300proii", "ad400proii", "ad600proii", "ad600bmii"}:
+        return wire.parse_power("1/512"), wire.parse_power("1/1")
+    return None
+
+
+def manual_ranges(did, normalized, *, firmware_mode="patched"):
     """Return local and external panel bounds, independent of the RX clamp.
 
     Only the external LOW switch on the Gr and X5 hosts reaches BC 130.
     BC FE represents a single request even on a build with a 1.3 ceiling.
     """
+    stock_head = original_studio_head_bounds(did) if firmware_mode == "original" else None
+    if stock_head is not None:
+        return stock_head, stock_head
     if did in catalog.TRIGGERS:
         if "min_power" in normalized:
             value = normalized["min_power"]
