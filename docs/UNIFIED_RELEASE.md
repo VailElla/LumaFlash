@@ -1,10 +1,10 @@
 # 统一发布：迁移与验收
 
-默认客户端优先发现单页。首次正式切换仍需真实桥接证据和发版授权。当前已公开的下载链接继续有效。
+从 [2026.12.29.4](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4) 起，客户端、固件、差分包和离线库在同一页发布。只识别旧标签的客户端请先升级到[签名桥接版 2026.12.29.3](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.29.3)。
 
 ## 签名附件清单与老版入口
 
-发布前先固定两个版本：单独交付一次的 `apps-<B>` 是桥接应用版本；后续 `release-<V>` 是严格更新的统一版本。同一统一页应用名称用完整 `<V>`，固件与库仍使用兼容的两位年份 `<F>`。**目前 `<B>` 尚无真实已验收的桥接包，统一发布保持阻塞。**
+发布前先固定两个版本：单独交付一次的 `apps-<B>` 是桥接应用版本；后续 `release-<V>` 是严格更新的统一版本。同一统一页应用名称用完整 `<V>`，固件与库仍使用兼容的两位年份 `<F>`。首次切换使用的桥接版已通过[旧端公开包回放](https://github.com/VailElla/LumaFlash/actions/runs/52515733891)，macOS 在本机单独验收。
 
 | 阶段 | 必须核对的附件和证明 |
 | --- | --- |
@@ -15,13 +15,9 @@
 | 离线库部分（声明时必全） | 签名 `LumaFlash-library.json` 及其全部同版 `LumaFlash-Library-<F>-<基线清单摘要>.zip`，逐项核对摘要、大小与安装基线；没有当次库增量就保留历史路径，不混入另一个版本。 |
 | 唯一资产收件与发布检查 | `LumaFlash-release.json`、`SHA256SUMS`；CI 产物的运行编号、角色、源码、大小与 SHA-256 全部一致，暂存目录和线上候选资产集逐字节相同。18 个基础成品及 2 个总索引/校验附件，库或额外平台按实际验证结果加计。主线/版本一旦推进需重新检查；闭环前保持发布关闭。 |
 
-手动桥接入口使用第一方固定发布页：在项目的 Releases 下定位已交付的桥接标签，路径结构为 `tag/` 加桥接标签，而不是 `releases/latest`。下方是路径模板，正式交付后替换 `<B>` 并核对实际附件，再把固定页面和可直接下载的链接同时放进统一发布页与使用指南：
+旧端的固定下载入口为 [桥接版 2026.12.29.3](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.29.3) · [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Windows-x64.exe) · [macOS Apple 芯片](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-macOS-arm64.dmg) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Android.apk)。
 
-- Windows：`download/apps-<B>/LumaFlash-<B>-Windows-x64.exe`
-- macOS：`download/apps-<B>/LumaFlash-<B>-macOS-arm64.dmg`
-- Android：`download/apps-<B>/LumaFlash-<B>-Android.apk`
-
-自动更新的 macOS 使用同一标签下经签名清单认证的 `-macOS-arm64.zip`，DMG 只作手动安装。`2026.12.28.3` 和 `2026.12.28.1` 无这个自动更新路径，先手动装 `<B>`；支持更新但已错过发布列表前 30 条的旧版也走固定页。预先用真实的三端旧包（以及无更新器版的手动入口）验收 `<B>`，再验收 `<B>` 到更新的统一候选；旧 `fw-*`、`v*`、`library-*` 的历史文件和最后一个可用固件目录应保留。文档中的占位版本只描述待验证的目标，历史 `.5` 不能填作真实桥接。
+自动更新的 macOS 使用同一标签下经签名清单认证的 `-macOS-arm64.zip`，DMG 只作手动安装。`2026.12.28.3` 和 `2026.12.28.1` 无这个自动更新路径，先手动安装桥接版；支持更新但已错过发布列表前 30 条的旧版也走固定页。预先用真实的三端旧包（以及无更新器版的手动入口）验收 `<B>`，再验收 `<B>` 到更新的统一候选；旧 `fw-*`、`v*`、`library-*` 的历史文件和最后一个可用固件目录应保留。文档中的占位版本只描述待验证的目标，历史 `.5` 不能填作真实桥接。
 
 ## 单页组装规则
 

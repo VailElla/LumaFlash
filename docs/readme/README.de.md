@@ -9,11 +9,11 @@
 
 ## Download und Installation
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)
-- [macOS mit Apple-Chip · DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)
-- [Android 8.0 oder neuer · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
+- [macOS mit Apple-Chip · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
+- [Android 8.0 oder neuer · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
 
-[App-Release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [SHA-256-Prüfsummen](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [Installationsanleitung](../USAGE.zh-CN.md#install) · [App-Updates](../APP_UPDATES.md)
+[App-Release · SHA-256-Prüfsummen](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [Installationsanleitung](../USAGE.zh-CN.md#install) · [App-Updates](../APP_UPDATES.md)
 
 ## Erweiterte Firmware aufspielen
 
@@ -25,7 +25,7 @@ Mit der Auslösesimulation (**模拟引闪**) können Sie Gruppen, Blitzeinstell
 
 ## Firmware-Downloads und Hilfe
 
-[Bibliothek vollständiger Firmware](https://github.com/VailElla/LumaFlash/tree/firmware) · [Ältere vollständige Firmware-Pakete](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) · [Kompatible Differenzpakete](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)
+[Vollständige Firmware (ZIP) · Kompatible Differenzpakete](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
 
 [Anleitungen nach Modell](../MODEL-WORKFLOWS.md) · [Funktionen und Dokumentation](../README.md) · [Häufige Fragen](../USAGE.zh-CN.md#help) · [Anleitung für KI-Assistenten](../../AI-HELP.md) · [Fehler melden](https://github.com/VailElla/LumaFlash/issues/new)
 

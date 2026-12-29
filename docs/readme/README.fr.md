@@ -9,11 +9,11 @@
 
 ## Téléchargement et installation
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)
-- [macOS avec puce Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)
-- [Android 8.0 ou version ultérieure · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
+- [macOS avec puce Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
+- [Android 8.0 ou version ultérieure · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
 
-[Version de l’application](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [Sommes SHA-256](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [Guide d’installation](../USAGE.zh-CN.md#install) · [Mises à jour de l’application](../APP_UPDATES.md)
+[Version de l’application · Sommes SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [Guide d’installation](../USAGE.zh-CN.md#install) · [Mises à jour de l’application](../APP_UPDATES.md)
 
 ## Installer un firmware amélioré
 
@@ -25,7 +25,7 @@ La simulation de déclenchement (**模拟引闪**) aide à vérifier les groupes
 
 ## Téléchargements de firmware et aide
 
-[Bibliothèque de firmwares complets](https://github.com/VailElla/LumaFlash/tree/firmware) · [Paquets complets antérieurs](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) · [Paquets différentiels compatibles](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)
+[Firmwares complets (ZIP) · Paquets différentiels compatibles](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
 
 [Guides par modèle](../MODEL-WORKFLOWS.md) · [Fonctionnalités et documentation](../README.md) · [Questions fréquentes](../USAGE.zh-CN.md#help) · [Guide pour les assistants IA](../../AI-HELP.md) · [Signaler un bug](https://github.com/VailElla/LumaFlash/issues/new)
 

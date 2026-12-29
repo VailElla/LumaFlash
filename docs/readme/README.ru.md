@@ -9,11 +9,11 @@
 
 ## Загрузка и установка
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)
-- [macOS с чипом Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)
-- [Android 8.0 и новее · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
+- [macOS с чипом Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
+- [Android 8.0 и новее · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
 
-[Выпуск приложения](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [Контрольные суммы SHA-256](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [Установка приложения](../USAGE.zh-CN.md#install) · [Обновления приложения](../APP_UPDATES.md)
+[Выпуск приложения · Контрольные суммы SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [Установка приложения](../USAGE.zh-CN.md#install) · [Обновления приложения](../APP_UPDATES.md)
 
 ## Установка расширенной прошивки
 
@@ -25,7 +25,7 @@
 
 ## Загрузки прошивок и справка
 
-[Библиотека полных прошивок](https://github.com/VailElla/LumaFlash/tree/firmware) · [Архив полных пакетов](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) · [Совместимые пакеты изменений](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)
+[Полные прошивки (ZIP) · Совместимые пакеты изменений](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
 
 [Руководства по моделям](../MODEL-WORKFLOWS.md) · [Функции и документация](../README.md) · [Частые вопросы](../USAGE.zh-CN.md#help) · [Руководство для ИИ-ассистента](../../AI-HELP.md) · [Сообщить об ошибке](https://github.com/VailElla/LumaFlash/issues/new)
 

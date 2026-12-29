@@ -9,11 +9,11 @@
 
 ## 下载安装
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe)
-- [macOS（Apple 芯片）· DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)
-- [Android 8.0 及以上 · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
+- [macOS（Apple 芯片）· DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
+- [Android 8.0 及以上 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
 
-[应用发布页](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [安装指南](docs/USAGE.zh-CN.md#install) · [应用更新](docs/APP_UPDATES.md)
+[应用发布页 · SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [安装指南](docs/USAGE.zh-CN.md#install) · [应用更新](docs/APP_UPDATES.md)
 
 ## 刷写增强固件
 
@@ -25,7 +25,7 @@
 
 ## 固件下载与帮助
 
-[完整固件库](https://github.com/VailElla/LumaFlash/tree/firmware) · [历史完整固件包](https://github.com/VailElla/LumaFlash/releases/tag/fw-26.12.28.5) · [兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5)
+[完整固件 ZIP · 兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
 
 [逐型号指南](docs/MODEL-WORKFLOWS.md) · [功能与文档](docs/README.md) · [常见问题](docs/USAGE.zh-CN.md#help) · [AI 操作指南](AI-HELP.md) · [报告 Bug](https://github.com/VailElla/LumaFlash/issues/new)
 
