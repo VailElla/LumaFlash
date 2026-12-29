@@ -5,6 +5,7 @@
     row, selected, bytes, saveFile, pick, dropping, toast, fault, attempt, locked, api, modal, readRegistry, go} = Bench;
   const M = BenchModel;
   const batchFields = new Map();
+  let batchSelection = "";
   const picked = id => state.chosen.has(id);
   const settings = id => state.edits.get(id) || {};
   const effective = device => state.previews.get(device.id) || device;
@@ -19,8 +20,10 @@
   let activeId = "", keyRevision = 0, editing = false;
 
   function selectTargets(add, remove = []) {
+    const before = new Set(state.chosen);
     for (const id of add) if (row(id)) state.chosen.add(id);
     for (const id of remove) state.chosen.delete(id);
+    if (before.size !== state.chosen.size || [...state.chosen].some(id => !before.has(id))) batchFields.clear();
     if (!picked(activeId)) activeId = state.chosen.values().next().value || "";
     if (!state.chosen.size) state.stage = "select";
     $("output").replaceChildren();
@@ -322,6 +325,11 @@
 
   function renderBatch() {
     const list = selected();
+    const selection = JSON.stringify(list.map(d => d.id).sort());
+    // Keep unconfirmed choices only while browsing with the same selected devices.
+    const pending = selection === batchSelection ?
+      new Map([...batchFields].map(([id, control]) => [id, control.value])) : new Map();
+    batchSelection = selection;
     const available = new Set(list.flatMap(d => (d.options || []).map(o => o.id)));
     const bool = [["on","开启"],["off","关闭"]];
     const fields = [
@@ -337,7 +345,9 @@
       if (id === "min_power" || id === "max_power") {
         if (!list.some(d => Object.values(d.power?.[id] || {}).some(axis => axis.status !== "unmapped"))) continue;
       } else if (!available.has(id) && !(id === "touch_ui" && available.has("ui_redesign"))) continue;
-      const control = select([["","保留当前设置"], ...values],"",title);
+      const saved = pending.get(id);
+      const value = values.some(choice => choice[0] === saved) ? saved : "";
+      const control = select([["","保留当前设置"], ...values],value,title);
       control.dataset.batch = id;
       control.onchange = countBatch;
       batchFields.set(id, control);
@@ -416,6 +426,7 @@
     }
     if (await modal("核对批量更改", body, {accept:"应用到所选设备",danger:high,wide:true})) {
       for (const [id,next] of result) remember(id,next,state.pins.get(id) || new Set());
+      batchFields.clear();
       renderWorkshop();
       toast("已应用到 " + result.size + " 个版本。");
     }
@@ -726,6 +737,7 @@
     bind("applyBatch", applyBatch);
     bind("resetAll", async () => {
       if (!await modal("恢复默认选项",hint("清除所选机型的批量和单机调整，保留配对信息。"), {accept:"恢复默认"})) return;
+      batchFields.clear();
       for (const id of state.chosen) {
         state.edits.delete(id);
         state.pins.delete(id);
