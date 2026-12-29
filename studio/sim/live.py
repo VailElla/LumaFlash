@@ -53,6 +53,12 @@ def _display_state(n):
     return state
 
 
+def _local_stops(bounds):
+    low, high = bounds
+    return [label for denom in protocol.POWER_DENOMS_ALL
+            if low <= protocol.parse_power(label := f"1/{denom}") <= high]
+
+
 def _frame(row):
     return {**{k: row.get(k) for k in FRAME_FIELDS},
             "summary": row.get("decoded", {}).get("summary", ""),
@@ -235,12 +241,13 @@ class Desk:
         data = n.snapshot()
         out.update({k: data[k] for k in DETAILS if k in data})
         out["actions"] = n.supported_actions() if n.powered else []
-        if name.startswith("rx") and n.device_id in catalog.LAMPS and n.firmware_mode == "patched":
-            # This is the simulated head's local M range, not the controller range.
-            # Keep only the ordinary whole stops; the panel still reports a fine setting.
-            low, high = n.local_bounds()
-            out["localPowerChoices"] = [label for denom in protocol.POWER_DENOMS_ALL
-                                       if low <= protocol.parse_power(label := f"1/{denom}") <= high]
+        if name.startswith("rx") and n.device_id in catalog.LAMPS:
+            stock_head = shooting.original_studio_head_bounds(n.device_id)
+            if stock_head is not None:
+                out["stockLocalPowerChoices"] = _local_stops(stock_head)
+            if n.firmware_mode == "patched" or stock_head is not None:
+                # Only whole stops in the head's range; native readback can be a fine setting.
+                out["localPowerChoices"] = _local_stops(n.local_bounds())
         out["multiSettings"] = {name: {"min": low, "max": high, "step": 1}
                                 for name, (low, high) in shooting.MULTI_SETTINGS.items()}
         if n.wireless_mode == "TX" and "set_zoom" in out["actions"]:
