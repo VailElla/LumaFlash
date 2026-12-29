@@ -445,6 +445,10 @@ async function main() {
 
   if (advanced.searchParams.get("view") === "home") {
     await waitFor('设备目录已加载', 'document.querySelector("[data-family]")');
+    check('首页以制作与刷写增强固件为主，模拟引闪仍为独立入口', await evalJs(`
+      document.title === 'LumaFlash · 制作与刷写增强固件' &&
+      $('firmwareTab').getAttribute('aria-pressed') === 'true' &&
+      !$('step1').hidden && $('practice').hidden && !$('simTab').disabled`));
     check('首页无插画或通用版本提示，选中对应型号才显示', await evalJs(`(() => {
       const hint = $("modelWarning");
       if (document.querySelector("#update aside, #update img") || !hint.hidden || hint.textContent) return false;
