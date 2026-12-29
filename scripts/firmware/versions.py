@@ -1,4 +1,4 @@
-"""Short calendar form of the release version, independent of device base versions."""
+"""Release calendar with read compatibility for the former short years."""
 from datetime import date, datetime, timedelta, timezone
 import re
 
@@ -9,13 +9,13 @@ def version_key(value: str) -> tuple[date, bool, int]:
     """Order the new names after historic releases on the same day."""
     if not isinstance(value, str):
         raise ValueError("Invalid firmware version")
-    if re.fullmatch(r"20[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]+", value):
+    if value == "2026.12.28.1":
         year, month, day, revision = map(int, value.split("."))
         return date(year, month, day), False, revision
-    if not re.fullmatch(r"[0-9]{2}\.[1-9][0-9]?\.[1-9][0-9]?(?:\.[1-9][0-9]*)?", value):
+    if not re.fullmatch(r"(?:20)?[0-9]{2}\.[1-9][0-9]?\.[1-9][0-9]?(?:\.[1-9][0-9]*)?", value):
         raise ValueError("Invalid firmware version")
     year, month, day, *revision = map(int, value.split("."))
-    return date(2000 + year, month, day), True, revision[0] if revision else 0
+    return date(2000 + year % 100, month, day), True, revision[0] if revision else 0
 
 
 def bump(previous: str, day: date | None = None) -> str:
@@ -23,7 +23,8 @@ def bump(previous: str, day: date | None = None) -> str:
     day = day or old
     if not old <= day <= date(2099, 12, 31):
         raise ValueError("Invalid firmware release date")
-    base = f"{day.year % 100:02}.{day.month}.{day.day}"
+    year = day.year if day >= date(2026, 12, 29) else f"{day.year % 100:02}"
+    base = f"{year}.{day.month}.{day.day}"
     return f"{base}.{revision + 1}" if modern and day == old else base
 
 

@@ -48,20 +48,20 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       selectDevice(state.models.find(model => model.id === id));
       return $("modelWarning").textContent;
     });
-    return family.includes("先试一版") && family.includes("同协议的另一版") &&
-      state.models.filter(row => matches(row, "AD200 Pro Version A")).map(row => row.id).join() === "ad200a" &&
-      state.models.filter(row => matches(row, "AD200 Pro 普通版")).map(row => row.id).join() === "ad200" &&
+    return family.includes("原文件摘要") && family.includes("同基版的另一候选") &&
+      state.models.filter(row => matches(row, "AD200 Pro 候选2")).map(row => row.id).join() === "ad200a" &&
+      state.models.filter(row => matches(row, "AD200 Pro 候选1")).map(row => row.id).join() === "ad200" &&
       Luma.hasAlternate("ad200a") && Luma.hasAlternate("x2tc_z01") && !Luma.hasAlternate("x2tc") &&
-      copy[0].includes("当前选项：普通版") && copy[1].includes("当前选项：Version A 版") &&
-      copy.every(value => value.includes("写入完成后") && !value.includes("贴纸")) && !$("modelWarning").hidden;
+      copy[0].includes("当前选项：候选 1") && copy[1].includes("当前选项：候选 2") &&
+      copy.every(value => value.includes("恢复原固件") && !value.includes("贴纸")) && !$("modelWarning").hidden;
   })()`));
   check("X2T 可按已知卡口和板型筛选；区分两种升级协议，操作指南说明换版条件", await evalJs(`(() => {
     selectDevice(state.models.find(model => model.id==="x2ts"));
     const blurb = $("modelWarning").textContent;
     const match = ["x2ts","x2tc_z01"].map(id => state.models.find(row => row.id===id));
-    return blurb.includes("G3 Legacy") && blurb.includes("Z02 使用 G3 V2.0") &&
+    return blurb.includes("G3 Legacy") && blurb.includes("G3 V2.0") && !blurb.includes("Z02") &&
       match.every(Boolean) && matches(match[0],"X2T S") && !matches(match[1],"X2T S") &&
-      $("guideHelp").textContent.includes("再换另一版");
+      $("guideHelp").textContent.includes("同组另一候选");
   })()`));
   check("已有文件只查询线索，点匹配设备进入版本列表而不准备或连接", await evalJs(`(async () => {
     step(1);

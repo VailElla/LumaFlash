@@ -31,9 +31,9 @@ TARGETS = {
     "ad100": Target("V1.2", "", "", "G3", "3a3d3b917615bb20339f6c355ebe66d8d94e8199509c1e820007542c1ebf4e7c"),
     "ad100proii": Target("V1.07", "", "RF433 V1.07", "G3", "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc"),
     "ad1200": Target("V1.2", "", "", "G3", "10568f9f98dbfc638e5bbcd916a31cb24edea0664e80c1e0c6ee4e0df5c44d98"),
-    "ad200": Target("V1.60", "", "无 Version A 贴纸", "G3", "fc0f77f1eb1c9f9d6f1f96d15daa5722ae33a57fceffe1da02739530dd798bd0"),
+    "ad200": Target("V1.60", "", "候选 1", "G3", "fc0f77f1eb1c9f9d6f1f96d15daa5722ae33a57fceffe1da02739530dd798bd0"),
     "ad200_v1": Target("V2.6", "", "初代", "G2", "aafad9dc8fc739c1681ad473366bdd10b36ffa1fac91737218f0cf133a1b4af2"),
-    "ad200a": Target("V1.60", "", "有 Version A 贴纸", "G3", "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a"),
+    "ad200a": Target("V1.60", "", "候选 2", "G3", "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a"),
     "ad200proii_mask": Target("V1.05", "", "", "G3", "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b"),
     "ad300": Target("V1.30", "", "", "G3", "e3be6a63581adb2b3d3225286706ee14d185f8a8ddd18c50ea50069a98765932"),
     "ad300proii": Target("V1.05", "", "", "G3", "04ce6640f12da299bb205165900fa09228f5352e26184bef778b267fa5a718b3"),
@@ -120,16 +120,16 @@ TARGETS = {
     "x1tn": Target("V25", "N", "", "G1", "e158589b9d21e832ba90ee9a6f83bcd17b5a8558f5cc04181295da9d4636aba8"),
     "x1to": Target("V06", "O", "", "G2", "c435539eca682f2ebfcc59cea08c34be07724fad0933604f2a86913167dbc0e1"),
     "x1ts": Target("V19", "S", "", "G1", "133ae9603a415bfd85f312c22636fd513c5b689a5406618921795edfd733d0de"),
-    "x2tc": Target("V1.01", "C", "Z02", "G3", "d185e4101ad61422f2ac2bc9ee7ade1e6c245c6002361dfd50ed5f9e7b90210b"),
-    "x2tc_v1": Target("V1.4", "C", "早期无标", "G3", "81fe5ad50d9d97c1948c91c9b1037cf0d5fb68b0cd61a2c64eb84c426f2c8378"),
-    "x2tc_z01": Target("V1.4", "C", "Z01", "G3", "98b7c58ec4ccefdfd179e1ed18b9a622517ec8c4ca875a3f382ea71145b0d2eb"),
+    "x2tc": Target("V1.01", "C", "G3 V2.0", "G3", "d185e4101ad61422f2ac2bc9ee7ade1e6c245c6002361dfd50ed5f9e7b90210b"),
+    "x2tc_v1": Target("V1.4", "C", "候选 1", "G3", "81fe5ad50d9d97c1948c91c9b1037cf0d5fb68b0cd61a2c64eb84c426f2c8378"),
+    "x2tc_z01": Target("V1.4", "C", "候选 2", "G3", "98b7c58ec4ccefdfd179e1ed18b9a622517ec8c4ca875a3f382ea71145b0d2eb"),
     "x2tf": Target("V1.40", "F", "", "G3", "b9db231c8d11a35ea6c26c3ca51b3c77fa62e5dd4b432edb4d421c6c95f8cecf"),
-    "x2tn": Target("V1.43", "N", "无 Z01", "G3", "8c8b4832ca24a5fe4198fa30246c40cab6439d000ad3c6801c97dfb8778e72ed"),
-    "x2tn_z01": Target("V1.33", "N", "Z01", "G3", "55b8f3562de277cdf91fa398b0bcb3a5f5b5d59265d2e6041d8891304baa7b7d"),
+    "x2tn": Target("V1.43", "N", "", "G3", "8c8b4832ca24a5fe4198fa30246c40cab6439d000ad3c6801c97dfb8778e72ed"),
+    "x2tn_z01": Target("V1.33", "N", "", "G3", "55b8f3562de277cdf91fa398b0bcb3a5f5b5d59265d2e6041d8891304baa7b7d"),
     "x2to": Target("V1.3", "O", "", "G3", "ef518d14eff1870c3f88d8ea2fa7430a23813ec95537edb7c2dc44e948d32142"),
     "x2tp": Target("V1.3", "P", "", "G3", "02a95365858abe80072639e4113b910b0c4e56bf94cb8a33f085627c2c9c55d1"),
-    "x2ts": Target("V1.4", "S", "Z01", "G3", "478476447ff8d55496180facf578662dcbf9a1af0cf21f79df048b7df0a76efc"),
-    "x2ts_v1": Target("V1.4", "S", "无 Z01", "G3", "5ef99293fb2182bd2b686e49b767b96384935efbd7a5a0323eae293d85f35c98"),
+    "x2ts": Target("V1.4", "S", "候选 2", "G3", "478476447ff8d55496180facf578662dcbf9a1af0cf21f79df048b7df0a76efc"),
+    "x2ts_v1": Target("V1.4", "S", "候选 1", "G3", "5ef99293fb2182bd2b686e49b767b96384935efbd7a5a0323eae293d85f35c98"),
     "x3c": Target("V1.38", "C", "", "G3", "45fdd9522c432f4be60a470741d3e5c12a7ee629eb2b277aed5187639f85ef62"),
     "x3f": Target("V1.21", "F", "", "G3", "b6ae2e80a1ac053414f27eb77965661f8fdf8781b01922260e19c2dbe28c8889"),
     "x3l": Target("V1.12", "L", "", "G3", "c8b248f5ff5495c8c522908ebcea4d57fef8ac473e2b9989fdf41bde86ddfc2a"),
@@ -156,6 +156,24 @@ TARGETS = {
     "xr": Target("V1.04", "", "", "G3", "53e3ba0abbc9e6229dfb9221236831d0a11685a637744690a8af1239de750a58"),
     "xrs": Target("V1.04", "", "", "G3", "e941eec0106db5a35865d3809c402310eb37de60dd8d42758be85efea8c53422"),
 }
+
+CANDIDATES = (("ad200", "ad200a"), ("x2tc_v1", "x2tc_z01"), ("x2ts_v1", "x2ts"))
+
+
+def display_model(model):
+    return model.removesuffix(" (VerA)").removesuffix(" Z01").removesuffix(" Z02")
+
+
+def selection_hint(did):
+    for group in CANDIDATES:
+        if did in group:
+            names = "、".join(f"{TARGETS[key].board}（{key}）" for key in group)
+            return (names + "。保留回退文件。若不匹配，重新进入升级模式，换用同型号、同协议、同卡口、同基版的另一候选，"
+                    "或恢复原固件。")
+    if did.startswith("x2t"):
+        return "按卡口、升级协议和基版选择，不要跨基版切换。不匹配时重新进入升级模式，恢复原固件。"
+    return ""
+
 
 # Component indices matter. Two C entries can occur in the same image.
 _X5_IT32 = (

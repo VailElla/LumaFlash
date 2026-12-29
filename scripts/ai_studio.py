@@ -177,13 +177,18 @@ def resolve(rows, selection, *, confirmed=None):
     # not just a unique prefix. E.g. 'X2T-S' does not identify a board.
     if any(row["id"] == selection for row in rows):
         return selection
-    if family(selection) in updates.PAIRS:
+    if family(selection) in updates.PAIRS or family(selection) == "x2tn":
         found = find(rows, selection)
         if confirmed:
             if any(item["id"] == confirmed for item in found["matches"]):
                 return confirmed
             raise Halt("profile_device_mismatch")
         raise Halt("unknown_device", **{k: v for k, v in found.items() if k != "ok"})
+    # Previously saved exact labels remain accepted as input only.
+    aliases = {"x2ts标准版": "x2ts_v1", "x2tc标准版": "x2tc_v1", "ad200pro标准版": "ad200",
+               "ad200provera": "ad200a", "x2tsz01": "x2ts", "x2tcz01": "x2tc_z01", "x2tcz02": "x2tc"}
+    if (alias := aliases.get(compact(selection))) and any(r["id"] == alias for r in rows):
+        return alias
     exact = [item["id"] for item in map(describe, rows) if compact(item["model"]) == compact(selection)]
     if len(exact) != 1:
         raise Halt("unknown_device", message="请先用 find 核对完整型号和版本，不要猜 ID。")

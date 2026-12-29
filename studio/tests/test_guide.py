@@ -38,17 +38,17 @@ def sample():
 
 
 def companion_catalogs(row):
-    common = dict(schema=1, count=1, version="27.1.3.2", commit="a" * 40)
+    common = dict(schema=1, count=1, version="26.12.29.4", commit="a" * 40)
     changes = dict(common, distribution=local_patch.DISTRIBUTION, pairing="D789", targets=[row])
     image = {k: v for k, v in row.items() if k not in ("patch", "lumasync")}
-    image.update(url="https://example.org/image.bin")
+    image.update(url="https://example.org/image.bin", pairing_plan={"source": image["sha256"]})
     if "lumasync" in row:
         image["linked"] = dict(filename=row["filename"][:-4] + "_LumaSync.bin",
                                size=row["size"], sha256=row["lumasync"]["sha256"], url="https://example.org/panel.bin")
-    return dict(common, pairing="D789", targets=[image]), changes
+    return dict(common, pairing="D789", profile="author-default", targets=[image]), changes
 
 
-PATCH_RELEASE = "https://github.com/VailElla/LumaFlash/releases/download/v27.1.3.2/"
+PATCH_RELEASE = "https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/"
 
 
 class GuideHttp(unittest.TestCase):
@@ -483,21 +483,24 @@ class GuideHttp(unittest.TestCase):
         row = guide.target("ad200")
         source = guide.devices.load(row["id"]).DEVICE["sha256"]
         output = self.fw.raw_bytes
-        manifest = dict(schema=1, count=1, version="27.1.3.2", commit="a" * 40,
+        manifest = dict(schema=1, count=1, version="26.12.29.4", commit="a" * 40,
                         profile="author-default", pairing=f"{pairing.PUBLIC:04X}", targets=[{
                             **row, "model": row["name"], "input_version": row["version"],
                             "input_sha256": source,
                             "filename": self.fw.filename, "size": len(output), "sha256": self.fw.sha256,
-                            "url": "https://example.invalid/verified-native.bin",
+                            "path": self.fw.filename, "url": "https://example.invalid/verified-native.bin",
                             "pairing_plan": {"source": self.fw.sha256},
                         }])
         downloads = []
         def fetch(url, _limit):
             if url == online.DEFAULT_SOURCE:
                 return json.dumps(manifest).encode()
-            self.assertEqual(url, manifest["targets"][0]["url"])
+            self.assertEqual(url, PATCH_RELEASE + "LumaFlash-Firmware-26.12.29.4.zip")
             downloads.append(url)
-            return output
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as z:
+                z.writestr(self.fw.filename, output)
+            return data.getvalue()
         client = online.OnlineFirmware(guide.cache_dir(), fetch)
         mirror = "https://example.invalid/user-mirror.json"
         client.preference.write_text(mirror)
@@ -977,9 +980,9 @@ class GuideHttp(unittest.TestCase):
             def fetch(url, limit):
                 if url == online.DEFAULT_SOURCE:
                     return json.dumps(full).encode()
-                if url == PATCH_RELEASE + "manifest.json":
+                if url == PATCH_RELEASE + "LumaFlash-patches.json":
                     return json.dumps(doc).encode()
-                self.assertEqual(url, PATCH_RELEASE + "LumaFlash-27.1.3.2.zip")
+                self.assertEqual(url, PATCH_RELEASE + "LumaFlash-26.12.29.4.zip")
                 return backup.read_bytes()
             client = online.OnlineFirmware(cache, fetch)
             source = local_patch.X3_PRO_SOURCES["x3pros"]._replace(size=len(base), digest=local_patch.sha(base))
@@ -993,7 +996,9 @@ class GuideHttp(unittest.TestCase):
                     self.assertEqual(auto["digest"], local_patch.sha(linked))
                     self.assertTrue(auto["offline"])
                     self.post("rehearse", dict(id="x3pro", token=auto["token"]), 400)
-                for mode in ("online", "offline"):
+                # Parallel editions remain import-only, never a standard online candidate.
+                self.post("prepare", dict(id="x3pros", mode="online", panel=True, pairingProfile="local-package"), 400)
+                for mode in ("offline",):
                     args = dict(id="x3pros", mode=mode, panel=True, pairingProfile="local-package")
                     need = self.post("prepare", args)["required"]
                     self.assertEqual(need["base_sha256"], spec["base_sha256"])
@@ -1050,9 +1055,9 @@ class GuideHttp(unittest.TestCase):
             urls.append(url)
             if url == online.DEFAULT_SOURCE:
                 return json.dumps(full).encode()
-            if url == PATCH_RELEASE + "manifest.json":
+            if url == PATCH_RELEASE + "LumaFlash-patches.json":
                 return json.dumps(doc).encode()
-            self.assertEqual(url, PATCH_RELEASE + "LumaFlash-27.1.3.2.zip")
+            self.assertEqual(url, PATCH_RELEASE + "LumaFlash-26.12.29.4.zip")
             return data.getvalue()
 
         with tempfile.TemporaryDirectory() as cache:
@@ -1061,13 +1066,13 @@ class GuideHttp(unittest.TestCase):
             client.preference.write_text(mirror)
             self._online_import(client, doc, digest, output, base, urls)
             self.assertEqual(client.preference.read_text(), mirror)
-            self.assertEqual(set(urls), {online.DEFAULT_SOURCE, PATCH_RELEASE + "manifest.json",
-                                         PATCH_RELEASE + "LumaFlash-27.1.3.2.zip"})
+            self.assertEqual(set(urls), {online.DEFAULT_SOURCE, PATCH_RELEASE + "LumaFlash-patches.json",
+                                         PATCH_RELEASE + "LumaFlash-26.12.29.4.zip"})
 
     def test_patch_catalog_stays_bound_to_the_official_release(self):
         full, doc, *_ = self._ad200_catalogs()
         row = doc["targets"][0]
-        sources = {online.DEFAULT_SOURCE: full, PATCH_RELEASE + "manifest.json": doc}
+        sources = {online.DEFAULT_SOURCE: full, PATCH_RELEASE + "LumaFlash-patches.json": doc}
         with tempfile.TemporaryDirectory() as cache:
             client = online.OnlineFirmware(cache, lambda url, limit: json.dumps(sources[url]).encode())
             self.assertFalse(client.patch_catalog()["offline"])
@@ -1091,10 +1096,9 @@ class GuideHttp(unittest.TestCase):
                 def during_publish(url, limit):
                     if url == online.DEFAULT_SOURCE:
                         return json.dumps(full).encode()
-                    self.assertEqual(url, "https://github.com/VailElla/LumaFlash/releases/download/v27.1.4/manifest.json")
-                    raise OSError("missing companion")
+                    self.fail("A mismatched version must stop before downloading its companion")
                 with patch.object(client, "fetch", side_effect=during_publish):
-                    with self.assertRaisesRegex(OSError, "missing companion"):
+                    with self.assertRaisesRegex(ValueError, "版本与清单不符"):
                         client.patch_catalog()
 
     def _online_import(self, client, doc, digest, output, base, urls):

@@ -14,16 +14,16 @@ import java.util.zip.ZipOutputStream
 
 class ReleaseContractTest {
     private val version = "2026.12.31"
-    private val fw = "26.12.31"
+    private val fw = version
     private val unified = "release-$version"
     private val app = "LumaFlash-updates.json"
     private val apk = "LumaFlash-$version-Android.apk"
     private val library = "LumaFlash-library.json"
-    private val core = listOf("LumaFlash-release.json", "SHA256SUMS", app, "App-SHA256SUMS",
+    private val core = listOf("LumaFlash-release.json", "SHA256SUMS", app,
         "NOTICES.txt", "LumaFlash-$version-Windows-x64.exe", "LumaFlash-$version-macOS-arm64.dmg",
         "LumaFlash-$version-macOS-arm64.zip", apk, "LumaFlash-firmware.json",
-        "Firmware-SHA256SUMS", "LumaFlash-Firmware-$fw.zip", "LumaFlash-patches.json",
-        "Patches-SHA256SUMS", "LumaFlash-$fw.zip", "LumaFlash-$fw.zip.sha256") +
+        "LumaFlash-Firmware-$fw.zip", "LumaFlash-patches.json",
+        "LumaFlash-$fw.zip") +
         listOf("receivers", "speedlights", "strobes", "triggers").map { "LumaFlash-Firmware-$fw-$it.zip" }
 
     private fun row(tag: String, names: List<String>, draft: Boolean = false) = JSONObject()
@@ -87,8 +87,28 @@ class ReleaseContractTest {
         }
     }
 
+    @Test fun coldCacheNeverReadsRetiredCatalog() {
+        for (failed in listOf(false, true)) {
+            val root = Files.createTempDirectory("cold").toFile()
+            try {
+                var requests = 0
+                val client = OnlineFirmware.rehearsal(root, {
+                    if (failed) throw java.io.IOException("offline") else JSONArray()
+                }) { uri, _ ->
+                    requests++
+                    assertEquals("https://github.com/VailElla/LumaFlash/releases/download/release-$FIRST_UNIFIED/$FULL_RELEASE_MANIFEST", uri.toString())
+                    throw java.io.IOException("unavailable")
+                }
+                assertThrows(java.io.IOException::class.java) { client.catalog(RETIRED_SOURCE) }
+                assertEquals(1, requests)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
     @Test fun incompleteAndDuplicateUnifiedRowsCannotUseOldTagAsFallback() {
-        for (names in listOf(core - "Patches-SHA256SUMS", core + "lumaflash-updates.json")) {
+        for (names in listOf(core - "LumaFlash-patches.json", core + "lumaflash-updates.json")) {
             assertThrows(IllegalArgumentException::class.java) {
                 latestRelease(JSONArray(listOf(row(unified, names))), "26.12.29", "apps-") { app in it.names }
             }

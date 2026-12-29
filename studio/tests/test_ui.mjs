@@ -491,7 +491,7 @@ async function main() {
     check('选机区无插画或通用版本提示，选中对应型号才显示', await evalJs(`(() => {
       const hint = $("modelWarning");
       if (document.querySelector("#update aside, #update img") || !hint.hidden || hint.textContent) return false;
-      for (const [name, marker] of [["AD200 Pro", "Version A"], ["X2T", "Z02"], ["X3", ""]]) {
+      for (const [name, marker] of [["AD200 Pro", "候选 2"], ["X2T", "G3 V2.0"], ["X3", ""]]) {
         buttons("results").find(b => b.dataset.family === name).click();
         if (marker ? hint.hidden || !hint.textContent.includes(marker) : !hint.hidden) return false;
         $("families").click();
@@ -519,11 +519,11 @@ async function main() {
       category("独立闪光灯");
       if (!buttons("results").some(b => b.dataset.family === "AD200 Pro")) return false;
       category("引闪器");
-      search("X2T S Z01");
+      search("X2T S 候选2");
       buttons("results")[0].click();
       if (buttons("results").length !== 1 || buttons("results")[0].dataset.device !== "x2ts") return false;
       $("families").click();
-      if ($("query").value !== "X2T S Z01" || state.role !== "引闪器") return false;
+      if ($("query").value !== "X2T S 候选2" || state.role !== "引闪器") return false;
       category("全部");
       search("iT30 Pro S");
       buttons("results")[0].click();

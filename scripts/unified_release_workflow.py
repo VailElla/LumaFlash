@@ -53,8 +53,8 @@ def scope(version, source, latest, run, provenance, include_library):
             "provenance": provenance, "library": include_library}
 
 
-def candidate_plan(scope, bridge):
-    # This module is a local package planner, never the production publisher.
+def candidate_plan(scope, bridge=None):
+    # Optional migration evidence is for historical replays only.
     version, source, latest = (scope[name] for name in ("version", "source", "latest"))
     if not all(isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (source, latest)):
         raise ValueError("Invalid source revision")
@@ -65,10 +65,12 @@ def candidate_plan(scope, bridge):
     if scope["provenance"] == "archive":
         if bridge is not None:
             raise ValueError("Historical artifacts cannot prove a published bridge")
-    elif (scope["provenance"] != "same-run" or not isinstance(bridge, str) or not bridge.startswith("apps-")
+    elif scope["provenance"] != "same-run":
+        raise ValueError("Unknown release provenance")
+    elif bridge is not None and (not isinstance(bridge, str) or not bridge.startswith("apps-")
           or bridge[5:] != contract.normalized(bridge[5:])
           or contract.version_key(bridge[5:]) >= contract.version_key(version)):
-        raise ValueError("Unified release requires an earlier published bridge")
+        raise ValueError("Invalid historical migration tag")
     return {"mode": "unified", "source": source, "tag": contract.PREFIX + version, "version": version}
 
 
@@ -105,7 +107,7 @@ def lane_files(scope, role, source):
         names.add(name.casefold())
         if asset_owner(section, name, version) == role:
             entries[name] = item
-    required = {name for name in contract.required(version)[section]
+    required = {name for name in contract.producer_files(version)[section]
                 if asset_owner(section, name, version) == role}
     if not required.issubset(entries):
         raise ValueError(f"Missing {role} producer assets: {sorted(required - entries.keys())}")
@@ -169,7 +171,7 @@ def restore(scope, inputs, into):
     if expected_roles != found:
         raise ValueError(f"Missing or unexpected package roles: {sorted(expected_roles ^ found)}")
     folders = {"app": into / "app", "full": into / "full" / "assets",
-               "patch": into / "patch" / contract.normalized(scope["version"], short=True)}
+               "patch": into / "patch" / contract.firmware_version(scope["version"])}
     if scope["library"]:
         folders["library"] = into / "library"
     for folder in folders.values():
@@ -297,9 +299,9 @@ def verify_staged(path, plan):
 def assemble(scope, bridge, evidence, inputs, output):
     plan = candidate_plan(scope, bridge)
     decision = None
-    if scope["provenance"] != "archive":
-        if evidence is None:
-            raise ValueError("Unified cutover blocked: old-client bridge replay is required")
+    if (bridge is None) != (evidence is None):
+        raise ValueError("Provide both historical migration inputs or neither")
+    if evidence is not None:
         decision = bridge_replay(bridge, plan, evidence)
     if output.exists() or output.is_symlink():
         raise ValueError("Staged release destination already exists")
@@ -312,22 +314,24 @@ def assemble(scope, bridge, evidence, inputs, output):
         manifest = staging.stage(plan, inventory, target)
         checksum_count = verify_staged(target, plan)
         target.rename(output)
-    return {"mode": "dry-run", "decision": "assembly-verified" if decision else "blocked-no-verified-bridge",
+    return {"mode": "dry-run", "decision": "assembly-verified" if scope["provenance"] == "same-run" else "archive-only",
             "bridge": decision, "version": plan["version"], "source": plan["source"], "tag": plan["tag"],
             "run": scope["run"], "roles": lanes(scope["library"]), "staged_assets": len(manifest["assets"]),
             "verified_checksums": checksum_count, "published": False}
 
 
-def publish(result, output):
+def publish(result, output, handoff=None):
     from scripts import publish_firmware as publisher
     from scripts.build_flasher_exe import DESKTOP_VERSION
 
-    if (result["decision"] != "assembly-verified" or not result["bridge"]
+    if (result["decision"] != "assembly-verified"
             or result["version"] != DESKTOP_VERSION
             or result["source"] != publisher.run("git", "rev-parse", "HEAD")
             or publisher.run("git", "status", "--porcelain")):
-        raise ValueError("Only the clean, reviewed version and verified bridge can publish")
+        raise ValueError("Only the clean, reviewed same-run version can publish")
     verify_staged(output, result)
+    from scripts import release_handoff
+    release_handoff.verify(handoff, result, output, remote=True)
     manifest = document(output / contract.FULL_MANIFEST, 1024 * 1024)
     if publisher.version_key(manifest["version"])[0] > publisher.source_day(manifest["source_date"]):
         raise ValueError("Future release date")
@@ -354,6 +358,7 @@ def parser():
         consumer.add_argument("--output", type=Path, required=True)
         if name == "publish":
             consumer.add_argument("--execute", action="store_true")
+            consumer.add_argument("--handoff", type=Path, required=True)
         consumer.add_argument("--bridge")
         consumer.add_argument("--bridge-evidence", type=Path)
     return cli
@@ -366,10 +371,13 @@ def main():
         collect(plan_scope, args.role, args.input, args.output)
     elif args.command in {"assemble", "publish"}:
         if args.command == "publish" and args.provenance != "same-run":
-            raise ValueError("Publication requires same-run receipts and verified migration")
+            raise ValueError("Publication requires same-run receipts")
         result = assemble(plan_scope, args.bridge, args.bridge_evidence, args.input, args.output)
+        if args.command == "publish" and not args.execute:
+            from scripts import release_handoff
+            release_handoff.verify(args.handoff, result, args.output)
         if args.command == "publish" and args.execute:
-            publish(result, args.output)
+            publish(result, args.output, args.handoff)
             result.update(mode="unified", published=True)
         print(encode(result).decode(), end="")
     else:

@@ -180,9 +180,10 @@
   decorate();
   // Keep the signed catalog identity intact. These are names for display only.
   function boardName(row) {
-    if (row.id === "ad200") return "普通版";
-    if (row.id === "ad200a") return "Version A 版";
-    if (["x2tc_v1", "x2ts_v1", "x2tn"].includes(row.id)) return "标准版";
+    if (["ad200", "x2tc_v1", "x2ts_v1"].includes(row.id)) return "候选 1";
+    if (["ad200a", "x2tc_z01", "x2ts"].includes(row.id)) return "候选 2";
+    if (row.id === "x2tc") return "G3 V2.0";
+    if (["x2tn", "x2tn_z01"].includes(row.id)) return "";
     return row.identity?.board ?? row.board;
   }
 
@@ -195,7 +196,7 @@
   }
 
   function hasAlternate(id) {
-    return ["ad200", "ad200a", "x2ts", "x2ts_v1", "x2tc_v1", "x2tc_z01", "x2tn", "x2tn_z01"].includes(id);
+    return ["ad200", "ad200a", "x2ts", "x2ts_v1", "x2tc_v1", "x2tc_z01"].includes(id);
   }
 
   window.Luma = {icon, instrument, decorate, boardName, matchesBoard, hasAlternate};

@@ -28,12 +28,13 @@ from scripts.build_flasher_exe import DESKTOP_VERSION
 
 def published_asset(version, target):
     app_release.version_key(version)
-    entries = contract.releases(app_release.get(contract.INDEX, 2 * app_release.MIB), "2000.1.1", "apps-")
-    found = next((r for r in contract.sort_releases(entries) if r.version == version), None)
-    url = found.url(app_release.MANIFEST) if found else f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
+    tag = (contract.PREFIX if contract.version_key(version) >= contract.version_key(contract.FIRST_UNIFIED)
+           else "apps-") + version
+    root = contract.DOWNLOAD + tag + "/"
+    url = root + app_release.MANIFEST
     signed = app_release.get(url, app_release.MANIFEST_LIMIT)
     asset = app_release.verify(signed, version)[target]
-    return asset, signed, found.url(asset.name) if found else asset.url
+    return asset, signed, root + asset.name
 
 
 def published_catalog(version):

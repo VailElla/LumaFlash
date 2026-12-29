@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import threading
 
-from flasher import online, pairing
+from flasher import firmware_library, online, pairing
 
 _library_lock = threading.Lock()
 _libraries = {}
@@ -86,21 +86,24 @@ def prepare(body):
         catalog = client.official_catalog()
         entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
         version, offline = catalog["version"], catalog["offline"]
-    # Historical seeds stored the complete X3 Pro feature set under linked.
-    panel = bool(body.get("panel", row["panel"]) and entry and entry.get("linked"))
+    if entry:
+        entry = firmware_library.current_labels(entry)
+    if entry and ("linked" in entry or "lumasync" in entry):
+        raise ValueError("请使用统一发布的标准固件库。")
+    panel = False
     if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
-            or entry["input_version"] != row["version"] or (panel and not entry.get("linked"))
+            or entry["input_version"] != row["version"]
             or any(entry[k] != row[k] for k in ("mount", "board", "generation"))):
         raise ValueError("完整固件与当前硬件版本不符。")
     if updates:
         fw = snapshot.select(row["id"], panel, key)
     else:
-        digest = (entry["linked"] if panel else entry)["sha256"]
+        digest = entry["sha256"]
         fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key, official=True)
     if fw.g3_is_v2_container != row["container"] or not fw.flash_segments(row["generation"]):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    has_link = panel or (row["panel"] and "linked" not in entry)
+    has_link = row["panel"]
     online._save(receipt, b"panel" if has_link else b"online")
     return fw, _label(row, has_link, version, key.upper() == "D789"), offline

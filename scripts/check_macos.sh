@@ -14,7 +14,8 @@ python -m unittest discover -s tests -p test_library_updates.py -v
 if [ "$#" -eq 0 ]; then
     python scripts/package_firmware_library.py prepare --download
 elif [ "$#" -eq 3 ] && [ "$1" = --snapshot ]; then
-    python scripts/prepare_release_apps.py "$2" "$3"
+    snapshot=$(cd "$2" && pwd)
+    python scripts/prepare_release_apps.py "$snapshot" "$3"
     cd "$3"
 else
     echo "Usage: sh scripts/check_macos.sh [--snapshot SNAPSHOT NEW_BUILD_DIRECTORY]" >&2
@@ -22,3 +23,6 @@ else
 fi
 python scripts/build_flasher_exe.py --offline-library
 python tests/check_packaged_updates.py
+if [ "$#" -eq 3 ] && [ -f "$snapshot/../handoff.json" ]; then
+    python scripts/release_handoff.py mac "$snapshot/.." --run "${RUN:?Set RUN to the CI run ID}" --source "$(cat SOURCE_COMMIT.txt)"
+fi

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from flasher import app_release, release_contract as c
 from scripts import stage_unified_release as staging, unified_release_workflow as workflow
-from scripts import prepare_release_apps as apps
+from scripts import prepare_release_apps as apps, release_handoff as handoff
 
 VERSION = "2026.12.31"
 SOURCE = "a" * 40
@@ -53,7 +53,7 @@ class ReleaseWorkflow(unittest.TestCase):
         self.receipts.mkdir()
         subdir = {"app": "app", "full": "full/assets", "patch": "patch", "library": "library"}
         self.groups = {}
-        for section, names in c.required(VERSION).items():
+        for section, names in c.producer_files(VERSION).items():
             group = self.products / subdir[section]
             group.mkdir(parents=True)
             self.groups[section] = group
@@ -123,14 +123,74 @@ class ReleaseWorkflow(unittest.TestCase):
         with patch.object(staging, "qualify", side_effect=qualify) as check:
             result = workflow.assemble(self.scope, None, None, self.receipts, staged)
             check.assert_called_once()
-        self.assertEqual(result["decision"], "blocked-no-verified-bridge")
-        self.assertEqual(result["staged_assets"], 19)
-        self.assertEqual(result["verified_checksums"], 20)
+        self.assertEqual(result["decision"], "archive-only")
+        self.assertEqual(result["staged_assets"], 15)
+        self.assertEqual(result["verified_checksums"], 16)
         self.assertEqual(result["roles"], workflow.lanes(True))
         self.assertFalse(result["published"])
         (staged / "NOTICES.txt").write_bytes(b"corrupt")
         with self.assertRaisesRegex(ValueError, "Invalid final staged asset"):
             workflow.verify_staged(staged, workflow.candidate_plan(self.scope, None))
+
+    def test_second_regular_release_has_one_year_and_one_inventory_without_bridge(self):
+        scope = dict(self.scope, provenance="same-run")
+        self.produce(scope)
+        staged = self.root / "second"
+        def qualify(app, full, patches, library, version, source):
+            return {name: staging.assets(name, path, version) for name, path in (
+                ("app", app), ("full", full / "assets"), ("patch", patches), ("library", library))}
+        with patch.object(workflow, "bridge_replay", side_effect=AssertionError("legacy listing")), \
+                patch.object(staging, "qualify", side_effect=qualify):
+            result = workflow.assemble(scope, None, None, self.receipts, staged)
+        self.assertEqual(result["decision"], "assembly-verified")
+        self.assertIsNone(result["bridge"])
+        self.assertFalse(result["published"])
+        names = {p.name for p in staged.iterdir()}
+        self.assertEqual({n for n in names if "SHA256" in n or n.endswith(".sha256")}, {"SHA256SUMS"})
+        self.assertFalse(any("-26." in n or "apps-" in n for n in names))
+        self.assertTrue(set.union(*c.required(VERSION).values()) <= names)
+        self.assertEqual(workflow.verify_staged(staged, result), len(names) - 1)
+
+    def test_published_replay_pins_tag_commit_not_later_documentation_head(self):
+        tag = "release-" + VERSION
+        later = "b" * 40
+        def git(*args):
+            if args == ("rev-parse", "--verify", "refs/tags/" + tag + "^{commit}"):
+                return SOURCE.encode()
+            if args == ("show", SOURCE + ":scripts/firmware/release.json"):
+                return workflow.encode(dict(version=VERSION))
+            self.fail(f"Replay must not inspect the later HEAD: {args}")
+        descriptor = dict(schema=c.SCHEMA, version=VERSION, tag=tag, source=SOURCE, assets={})
+        with patch.object(apps.package, "git", side_effect=git), patch.object(apps.app_release, "get") as get:
+            with self.assertRaisesRegex(ValueError, "does not resolve"):
+                apps.published(self.root / "after", tag, later)
+            get.assert_not_called()
+            get.return_value = workflow.encode(dict(descriptor, source=later))
+            with self.assertRaisesRegex(ValueError, "descriptor"):
+                apps.published(self.root / "after", tag, SOURCE)
+            get.side_effect = [workflow.encode(descriptor), OSError("reached tagged ZIP")]
+            with self.assertRaisesRegex(OSError, "reached tagged ZIP"):
+                apps.published(self.root / "after", tag, SOURCE)
+            self.assertEqual(get.call_args.args[0], c.DOWNLOAD + tag + "/LumaFlash-Firmware-" + VERSION + ".zip")
+
+    def test_handoff_binds_all_artifacts_and_run_before_local_signing(self):
+        root = self.root / "ci"
+        fw = root / ("LumaFlash-Firmware-" + SOURCE)
+        for folder in (fw / "full/assets", fw / "legacy" / VERSION):
+            folder.mkdir(parents=True)
+            (folder / "manifest.json").write_bytes(workflow.encode(dict(commit=SOURCE, version=VERSION)))
+        for role, name in (("Windows", "LumaFlash.exe"), ("Android", "app-release-unsigned.apk")):
+            folder = root / f"LumaFlash-{role}-{SOURCE}"
+            folder.mkdir()
+            (folder / name).write_bytes(b"fixture")
+        receipt = handoff.inputs(root, "42", SOURCE)
+        (root / "handoff.json").write_bytes(workflow.encode(receipt))
+        self.assertEqual(handoff.checked(root, "42", SOURCE), receipt)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            handoff.checked(root, "43", SOURCE)
+        (folder / name).write_bytes(b"substituted")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            handoff.checked(root, "42", SOURCE)
 
     def test_missing_optional_when_declared_and_unexpected_library_both_block(self):
         self.produce()
@@ -183,9 +243,8 @@ class ReleaseWorkflow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Main advanced"):
             workflow.assemble(changed, BRIDGE, None, self.receipts, self.root / "stale")
         same_run = dict(self.scope, provenance="same-run")
-        with self.assertRaisesRegex(ValueError, "requires an earlier published bridge"):
-            workflow.assemble(same_run, None, None, self.receipts, self.root / "none")
-        with self.assertRaisesRegex(ValueError, "old-client bridge replay is required"):
+        self.assertEqual(workflow.candidate_plan(same_run)["tag"], "release-" + VERSION)
+        with self.assertRaisesRegex(ValueError, "both historical migration inputs"):
             workflow.assemble(same_run, BRIDGE, None, self.receipts, self.root / "none")
         self.assertFalse((self.root / "none").exists())
 
@@ -246,7 +305,7 @@ class ReleaseWorkflow(unittest.TestCase):
                 workflow.bridge_replay(BRIDGE, plan, evidence)
 
     def test_archive_never_claims_bridge_and_same_run_rejects_unverified_tag(self):
-        for bad in ("apps-26.12.30", "apps-2026.12.31", "release-2026.12.30", None):
+        for bad in ("apps-26.12.30", "apps-2026.12.31", "release-2026.12.30"):
             with self.subTest(bridge=bad), self.assertRaises(ValueError):
                 workflow.candidate_plan(dict(self.scope, provenance="same-run"), bad)
         with self.assertRaisesRegex(ValueError, "Historical artifacts cannot prove"):
@@ -263,13 +322,13 @@ class ReleaseWorkflow(unittest.TestCase):
         for forbidden in ("contents: write", "gh release", "--execute", "macos-"):
             self.assertNotIn(forbidden, text.lower())
         self.assertIn("tests/check_unified_release.py", text)
-        self.assertEqual(text.count("uses: actions/download-artifact@"), 2)
-        self.assertEqual(text.count("python scripts/prepare_release_apps.py --published release-build"), 2)
+        self.assertEqual(text.count("uses: actions/download-artifact@"), 3)
+        self.assertEqual(text.count('python scripts/prepare_release_apps.py --published --tag "$TAG" --commit "$COMMIT" release-build'), 2)
         self.assertEqual(text.count("python scripts/prepare_release_apps.py \""), 2)
         self.assertIn("--check-apps", text)
         self.assertIn("path: release-build/dist/LumaFlash.exe", text)
         self.assertIn("path: release-build/android_flasher/app/build/outputs/apk/release/", text)
 
-    def test_no_upload_without_actual_bridge_or_same_revision(self):
-        with self.assertRaisesRegex(ValueError, "verified bridge"):
-            workflow.publish(dict(decision="blocked-no-verified-bridge"), self.root)
+    def test_no_upload_without_same_run_or_same_revision(self):
+        with self.assertRaisesRegex(ValueError, "reviewed same-run"):
+            workflow.publish(dict(decision="archive-only"), self.root)

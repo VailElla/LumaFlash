@@ -63,6 +63,8 @@ class Fixture:
         if not url.startswith(self.prefix):
             raise ValueError("Release fixture has no network transport")
         name = url.removeprefix(self.prefix)
+        if name in (contract.DESCRIPTOR, "SHA256SUMS"):
+            return self._read(name, limit)
         row = self.document["assets"].get(name)
         if row is None:
             raise ValueError(f"Missing staged asset: {name}")
@@ -93,7 +95,7 @@ def info(root, *, device=None, lane="full", old_index=None, current="2000.1.1", 
         report["application_targets"] = sorted(applications)
     elif lane == "library":
         raw = fixture.fetch(selected.url(contract.LIBRARY_MANIFEST), app_release.MANIFEST_LIMIT)
-        meta = library_updates.verify(raw, contract.normalized(selected.version, short=True))
+        meta = library_updates.verify(raw, contract.firmware_version(selected.version))
         report.update(library_version=meta["version"], delta_bases=len(meta["deltas"]))
     else:
         raise ValueError("Invalid release section")

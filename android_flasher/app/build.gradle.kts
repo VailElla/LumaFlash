@@ -7,7 +7,9 @@ plugins {
 }
 
 val releaseRecord = JsonSlurper().parse(rootProject.file("../scripts/firmware/release.json")) as Map<*, *>
-val calendarVersion = "20" + (releaseRecord["version"] as String)
+val calendarVersion = (releaseRecord["version"] as String).let {
+    if (it.substringBefore(".").length == 2) "20$it" else it
+}
 val calendarParts = calendarVersion.split(".").map { it.toInt() }
 val revision = calendarParts.getOrElse(3) { 0 }
 require(revision in 0..999)
@@ -75,7 +77,7 @@ if (fullPack.isFile || providers.gradleProperty("offlineLibrary").isPresent) {
     tasks.named("preBuild") { dependsOn(stageLibrary) }
 }
 
-val changePack = rootProject.file("../changes/LumaFlash-26.12.29.3.zip")
+val changePack = rootProject.file("../changes/LumaFlash-26.12.29.4.zip")
 if (changePack.isFile) {
     val stageChanges by tasks.registering(Sync::class) {
         inputs.file(changePack)
@@ -85,7 +87,7 @@ if (changePack.isFile) {
             check(changePack.length() in 1..(32 * 1024 * 1024L))
             val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
                 .joinToString("") { "%02x".format(it) }
-            check(digest == "52e87ecf0a04f743825e69466d1e7892292905b5a3fb4df65b15e5dbcd3d7ed7") {
+            check(digest == "2dbed3d6fc6c8360928dc16112025599cef305b29428ac129f7b7e36c9289e44") {
                 "Unrecognized change package"
             }
         }

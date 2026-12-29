@@ -67,7 +67,7 @@ def latest_release(index, current):
 
 def latest(index, current):
     entry = latest_release(index, current)
-    return (contract.normalized(entry.version, short=True) if entry.unified else entry.version) if entry else None
+    return (contract.firmware_version(entry.version) if entry.unified else entry.version) if entry else None
 
 
 def reconstruct(base, release, raw, save):
@@ -206,7 +206,7 @@ class Updates:
         entry = latest_release(index, self.active.catalog.version)
         if not entry:
             return None
-        version = contract.normalized(entry.version, short=True) if entry.unified else entry.version
+        version = contract.firmware_version(entry.version) if entry.unified else entry.version
         envelope = self.fetch(entry.url(MANIFEST), app_release.MANIFEST_LIMIT)
         meta = verify(envelope, version)
         base = next((s for s in (self.active, self.embedded) if s.catalog.digest in meta["deltas"]), None)

@@ -58,19 +58,18 @@ def main(snapshot, seed, inputs=None, check_apps=False):
             body = package_firmware_library.build(current, [base], library)
             envelope = signed(body, library_updates.DOMAIN)
             (library / c.LIBRARY_MANIFEST).write_bytes(envelope)
-        scope = workflow.scope(version, doc["commit"], doc["commit"], "offline", "archive", seed)
+        scope = workflow.scope(version, doc["commit"], doc["commit"], "offline", "same-run", seed)
         for role in workflow.lanes(seed):
             workflow.collect(scope, role, folders[workflow.CHANNEL[role]], receipts / role)
         result = workflow.assemble(scope, None, None, receipts, staged)
-        assert not result["published"] and result["decision"] == "blocked-no-verified-bridge"
+        assert not result["published"] and result["decision"] == "assembly-verified"
         fixture = preview.Fixture(staged)
         if check_apps:
             from scripts import prepare_release_apps as apps
 
             before, after = root / "before", root / "after"
             apps.prepare(snapshot, before)
-            with patch.object(apps.app_release, "get", fixture.fetch):
-                apps.published(after)
+            apps.recover(after, result["tag"], result["source"], fixture.fetch)
             for name in ("changes", "studio", "android_flasher"):
                 assert apps.publisher.hashes(before / name) == apps.publisher.hashes(after / name), name
             print("Application inputs match before and after simulated publication")
@@ -94,6 +93,9 @@ def main(snapshot, seed, inputs=None, check_apps=False):
         assert len(images["targets"]) == len(patches["targets"]) == doc["count"]
         assert all("linked" not in row and "lumasync" not in row for catalog in (images, patches)
                    for row in catalog["targets"])
+        if c.version_key(version) > c.version_key(c.FIRST_UNIFIED):
+            assert not any(c.private_check(p.name) or "-" + c.normalized(version, short=True) in p.name
+                           for p in staged.iterdir())
         if inputs:
             from firmware.build import expected
 
@@ -101,6 +103,8 @@ def main(snapshot, seed, inputs=None, check_apps=False):
             directory.mkdir()
             for name in c.required(version)["patch"]:
                 shutil.copyfile(staged / name, directory / name)
+            if not (directory / "Patches-SHA256SUMS").exists():
+                shutil.copyfile(staged / "SHA256SUMS", directory / "SHA256SUMS")
             public_release.verify(directory, inputs)
             paths = {sha: name for name, sha in expected().items()}
         changes_by_id = {row["id"]: row for row in patches["targets"]}

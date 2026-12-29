@@ -139,8 +139,7 @@ class UpdateTests(unittest.TestCase):
 
     def test_find_and_prepare_have_no_usb_side_effects(self):
         for query, want in (("AD200 Pro", ["ad200", "ad200a"]), ("AD200 Pro 一代", ["ad200", "ad200a"]),
-                            ("X2T-C", ["x2tc_v1", "x2tc_z01"]), ("X2T-S", ["x2ts_v1", "x2ts"]),
-                            ("X2T-N", ["x2tn", "x2tn_z01"])):
+                            ("X2T-C", ["x2tc_v1", "x2tc_z01"]), ("X2T-S", ["x2ts_v1", "x2ts"])):
             found = cli.find(self.rows, query)
             self.assertTrue(found["needs_confirmation"])
             self.assertEqual(found["trial_order"], want)
@@ -154,7 +153,7 @@ class UpdateTests(unittest.TestCase):
         self.opened.assert_not_called()
 
     def test_only_known_sibling_boards(self):
-        for name in ("x2tc", "X2T-C Z02", "X2T-F", "AD200 Pro II"):
+        for name in ("x2tn", "x2tn_z01", "x2tc", "X2T-C Z02", "X2T-F", "AD200 Pro II"):
             self.fails("not_trial_pair", self.prepare, name)
         self.fails("unknown_device", self.prepare, "X2T")
         self.assertEqual(self.payloads, [])

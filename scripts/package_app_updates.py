@@ -127,6 +127,9 @@ def main():
     verify_files(args.folder, args.version, signed)
     with output.open("xb") as out:
         out.write(signed)
+    from scripts.stage_unified_release import digest, sumfile
+    with (args.folder / "SHA256SUMS").open("xb") as out:
+        out.write(sumfile({p.name: digest(p) for p in args.folder.iterdir() if p.name != "SHA256SUMS"}))
 
 
 if __name__ == "__main__":

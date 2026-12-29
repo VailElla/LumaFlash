@@ -16,7 +16,7 @@ APP = (
     "scripts/SignAppUpdate.java", "scripts/package_firmware_library.py",
     "scripts/prepare_release_apps.py", "scripts/check_macos.sh",
     "tests/*updates.py", "tests/check_firmware_library.py", "requirements.txt",
-    ".github/workflows/release.yml", "scripts/unified_release_workflow.py", "tests/check_unified_release.py",
+    ".github/workflows/release.yml", "scripts/unified_release_workflow.py", "scripts/release_handoff.py", "tests/check_unified_release.py",
 )
 FIRMWARE = (
     "keypatch/*", "devices/*", "flasher/*", "scripts/firmware/*",
@@ -26,7 +26,7 @@ FIRMWARE = (
     "studio/guide.py", "studio/static/home.js",
     "studio/fw_official_feed.py", "studio/static/fw_official.js",
     "studio/tests/probe_fw_official.mjs", "studio/tests/test_guide.py",
-    "requirements*.txt", ".github/workflows/release.yml", "scripts/unified_release_workflow.py", "tests/check_unified_release.py",
+    "requirements*.txt", ".github/workflows/release.yml", "scripts/unified_release_workflow.py", "scripts/release_handoff.py", "tests/check_unified_release.py",
 )
 POLICY = {".github/workflows/scope.yml", "scripts/ci_scope.py", "tests/test_ci_scope.py"}
 FULL = {"code", "apps", "firmware", "docs"}

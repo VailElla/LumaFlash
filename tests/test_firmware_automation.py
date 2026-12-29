@@ -73,8 +73,8 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(ci.source_day(1798409660), date(2026, 12, 28))
         self.assertEqual(ci.bump("26.12.28"), "26.12.28.1")
         self.assertEqual(ci.bump("26.12.28.9"), "26.12.28.10")
-        self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "27.1.3")
-        tomorrow = dict(self.new, version="26.12.29")
+        self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "2027.1.3")
+        tomorrow = dict(self.new, version="2026.12.29")
         self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 29)), "publish")
         with self.assertRaises(ValueError):
             self.check(tomorrow, source_date=date(2026, 12, 28))
@@ -137,8 +137,8 @@ class PublicationTests(unittest.TestCase):
     def test_one_page_links_every_platform_and_category(self):
         title, notes = pub.release_page("release-2027.1.3", self.doc["commit"])
         self.assertIn("2027.1.3", title)
-        for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-27.1.3.zip",
-                     "LumaFlash-Firmware-27.1.3.zip", "LumaFlash-firmware.json", "LumaFlash-patches.json",
+        for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-2027.1.3.zip",
+                     "LumaFlash-Firmware-2027.1.3.zip", "LumaFlash-release.json",
                      "SHA256SUMS", "D789", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
             self.assertIn(text, notes)
         self.assertNotIn("/releases/tag/", notes)

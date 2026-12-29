@@ -14,7 +14,9 @@ internal data class ReleaseSelection(val tag: String, val version: String, val n
     }
 }
 
-internal fun firmwareReleaseVersion(version: String): String = canonicalReleaseVersion(version, short = true)
+internal const val FIRST_UNIFIED = "2026.12.29.4"
+internal fun firmwareReleaseVersion(version: String): String =
+    canonicalReleaseVersion(version, short = appVersionKey(version) <= appVersionKey(FIRST_UNIFIED))
 
 private fun canonicalReleaseVersion(version: String, short: Boolean = false): String {
     appVersionKey(version)
@@ -25,12 +27,14 @@ private fun canonicalReleaseVersion(version: String, short: Boolean = false): St
 
 private fun releaseCore(version: String): Set<String> {
     val firmware = firmwareReleaseVersion(version)
-    return setOf("LumaFlash-release.json", "SHA256SUMS", "LumaFlash-updates.json", "App-SHA256SUMS",
+    val files = setOf("LumaFlash-release.json", "SHA256SUMS", "LumaFlash-updates.json", "App-SHA256SUMS",
         "NOTICES.txt", "LumaFlash-$version-Windows-x64.exe", "LumaFlash-$version-macOS-arm64.dmg",
         "LumaFlash-$version-macOS-arm64.zip", "LumaFlash-$version-Android.apk", "LumaFlash-firmware.json",
         "Firmware-SHA256SUMS", "LumaFlash-Firmware-$firmware.zip", "LumaFlash-patches.json",
         "Patches-SHA256SUMS", "LumaFlash-$firmware.zip", "LumaFlash-$firmware.zip.sha256") +
         setOf("receivers", "speedlights", "strobes", "triggers").map { "LumaFlash-Firmware-$firmware-$it.zip" }
+    return if (firmware == version) files.filterNot { it.endsWith("-SHA256SUMS") || it.endsWith(".zip.sha256") }.toSet()
+        else files
 }
 
 internal fun latestRelease(

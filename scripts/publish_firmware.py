@@ -16,7 +16,7 @@ import zipfile
 from firmware import archive, build
 from firmware.versions import bump, source_day, version_key
 import full_release as full
-from flasher import pairing, release_contract as contract
+from flasher import firmware_library, pairing, release_contract as contract
 
 REPO = "VailElla/LumaFlash"
 REMOTE = "https://github.com/" + REPO + ".git"
@@ -49,13 +49,19 @@ def verify_catalog(doc, tree, files, *, published=None):
     sys.path.insert(0, str(full.ROOT / "studio"))
     import guide
 
+    import target_identity
     models, devices = guide.models(), build.registry()
     paths = full.menu_paths(models)
     targets = archive.table(doc)
     forbidden = set(build.expected().values())
     # Publication always needs the whole registry. For an already published
     # library, its source record pins the board set and its tag pins the README.
-    required, readme = (devices.keys(), None) if published is None else published
+    if published is None:
+        required, readme = devices.keys(), None
+    else:
+        reviewed, readme = published
+        required = reviewed.keys()
+        paths = {key: item["directory"] for key, item in reviewed.items()}
     historical = published is not None and any("linked" in r for r in targets.values())
     editions = set(full.compat.patch.PANEL_MOUNTS) if historical else set()
     if (targets.keys() != required or not required <= devices.keys() or models.keys() != devices.keys()
@@ -67,11 +73,14 @@ def verify_catalog(doc, tree, files, *, published=None):
     for key, row in targets.items():
         device, model = devices[key], models[key]
         src = Path(device["image"])
+        comparable = firmware_library.current_labels(row) if published else row
+        if published and comparable is not row:
+            comparable["name"] = target_identity.display_model(row["name"])
         if (row["input_sha256"] != device["sha256"] or row["source"] != src.name
                 or row["input_version"] != model["version"] or not row["catalog_matched"]
-                or row["model"] != device["model"] or row["kind"] != device["kind"]
+                or comparable["model"] != target_identity.display_model(device["model"]) or row["kind"] != device["kind"]
                 or row["directory"] != paths[key]
-                or any(row[k] != model[k] for k in (*full.MENU, "generation"))):
+                or any(comparable[k] != model[k] for k in (*full.MENU, "generation"))):
             raise ValueError(f"Target differs from Studio: {key}")
         stem = f"{src.stem.replace(' ', '_')}_LumaFlash_{key}_{doc['version']}"
         for linked, image in ((False, row), (True, row.get("linked"))):
@@ -213,26 +222,26 @@ def release_page(tag, source):
     version = tag.removeprefix(contract.PREFIX)
     if tag != contract.PREFIX + contract.normalized(version) or not re.fullmatch("[a-f0-9]{40}", source):
         raise ValueError("Invalid unified tag or source")
-    short = contract.normalized(version, short=True)
+    firmware = contract.firmware_version(version)
     url = contract.DOWNLOAD + tag + "/"
     app = url + "LumaFlash-" + version + "-"
-    fw = f"LumaFlash-Firmware-{short}"
+    fw = f"LumaFlash-Firmware-{firmware}"
     categories = " · ".join(f"[{category}]({url}{fw}-{slug}.zip)"
                             for category, (slug, _) in full.CATEGORIES.items())
     return f"LumaFlash {version}", f"""## 安装应用
 [Windows x64]({app}Windows-x64.exe) · [macOS Apple 芯片]({app}macOS-arm64.dmg) · [Android]({app}Android.apk)
 
 ## 设备固件
-[完整镜像]({url}{fw}.zip) · {categories} · [清单]({url}{contract.FULL_MANIFEST})
+[完整镜像]({url}{fw}.zip) · {categories}
 
-完整镜像使用 D789。解压后核对型号、卡口、板型和基版。**X3 Pro N 会改写热靴固件。**
-[兼容差分包]({url}LumaFlash-{short}.zip) 使用 D789，需匹配底包和[差分清单]({url}{contract.PATCH_MANIFEST})。
+完整镜像使用 D789。解压后核对型号、卡口、协议和基版。**X3 Pro N 会改写热靴固件。**
+[兼容差分包]({url}LumaFlash-{firmware}.zip) 使用 D789，需匹配包内清单的底包摘要。
 切勿写入 ZIP、清单或 .lfp。
 
 ## 变更与校验
 X3 Pro 五个卡口的标准固件包含 LumaSync 与常亮灯管理。[构建源码](https://github.com/{REPO}/commit/{source})
-[总清单]({url}{contract.DESCRIPTOR}) · [SHA-256]({url}SHA256SUMS) · [应用签名清单]({url}{contract.APP_MANIFEST})
-核对下载文件的 SHA-256。应用自动更新使用签名清单和对应平台包，macOS 自动更新使用 ZIP。"""
+[总清单]({url}{contract.DESCRIPTOR}) · [SHA-256]({url}SHA256SUMS)
+旧版无法自动更新时，直接安装本页应用。核对下载文件的 SHA-256。应用自动更新使用签名清单和对应平台包，macOS 自动更新使用 ZIP。"""
 
 
 def release(tag, folder, *, commit):
@@ -251,7 +260,7 @@ def release(tag, folder, *, commit):
         other = row["tagName"]
         if row["isDraft"] or other == tag:
             continue
-        # The first unified tag must also advance past the bridge and frozen firmware.
+        # Keep rollback protection for historical tags without requiring any such tag.
         for prefix in (contract.PREFIX, "apps-", "fw-", "v"):
             if other.startswith(prefix):
                 try:

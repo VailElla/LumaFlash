@@ -8,7 +8,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.zip.ZipFile
 
-internal const val DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
+internal const val RETIRED_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
+internal const val DEFAULT_SOURCE = "https://github.com/VailElla/LumaFlash/releases/latest"
 private const val MANIFEST_LIMIT = 1024 * 1024
 
 internal class OnlineFirmware private constructor(
@@ -51,26 +52,24 @@ internal class OnlineFirmware private constructor(
     data class Catalog(val entries: List<Entry>, val offline: Boolean)
 
     fun catalog(source: String): Catalog {
-        if (source == DEFAULT_SOURCE && releaseListing != null) {
-            val cached = File(cache, "official-releases.json")
-            var offline = false
-            val rows = try {
-                releaseListing.invoke()
-            } catch (e: Exception) {
-                if (e !is java.io.IOException && e !is AppQuota) throw e
-                offline = true
-                if (cached.isFile) cached.inputStream().use {
-                    JSONArray(it.readFirmwareBytes(2 * MANIFEST_LIMIT).decodeToString(throwOnInvalidSequence = true))
-                } else null
-            }
-            val release = rows?.let { latestRelease(it, "2000.1.1", "legacy-disabled-") { candidate -> candidate.unified } }
-            if (release != null) {
-                val catalog = unifiedCatalog(release)
-                if (!offline) save(cached, rows.toString().encodeToByteArray())
-                return catalog.copy(offline = offline || catalog.offline)
-            }
+        if (source != DEFAULT_SOURCE && source != RETIRED_SOURCE) return readCatalog(source)
+        val cached = File(cache, "official-releases.json")
+        val rows = try {
+            releaseListing?.invoke()
+        } catch (e: Exception) {
+            if (e !is java.io.IOException && e !is AppQuota) throw e
+            null
         }
-        return readCatalog(source)
+        fun standard(index: JSONArray) = latestRelease(index, "2000.1.1", "legacy-disabled-") {
+            it.unified && appVersionKey(it.version) >= appVersionKey(FIRST_UNIFIED)
+        }
+        val live = rows?.let(::standard)
+        val release = live ?: cached.takeIf { it.isFile }?.inputStream()?.use {
+            standard(JSONArray(it.readFirmwareBytes(2 * MANIFEST_LIMIT).decodeToString(throwOnInvalidSequence = true)))
+        } ?: ReleaseSelection("release-$FIRST_UNIFIED", FIRST_UNIFIED, setOf(FULL_RELEASE_MANIFEST, PATCH_RELEASE_MANIFEST))
+        val catalog = unifiedCatalog(release)
+        if (live != null) save(cached, rows.toString().encodeToByteArray())
+        return catalog
     }
 
     internal fun unifiedCatalog(release: ReleaseSelection, patches: Boolean = false): Catalog {
@@ -81,6 +80,11 @@ internal class OnlineFirmware private constructor(
             require(doc.opt("version") == version && doc.isNull("distribution") &&
                 doc.opt("profile") == "author-default" && doc.opt("pairing") == "D789" &&
                 doc.optString("commit").matches(Regex("[a-f0-9]{40}")))
+            val targets = doc.getJSONArray("targets")
+            repeat(targets.length()) {
+                val item = targets.getJSONObject(it)
+                require(!item.has("linked") && !item.has("lumasync")) { "请选择标准固件库。" }
+            }
             full = doc
         }
         if (!patches) return catalog
@@ -291,7 +295,7 @@ internal fun recommendedBoards(entries: List<OnlineFirmware.Entry>, device: Godo
                 return@mapNotNull null
             group.filter { device == null || it.compatibleWith(device) }.minByOrNull { entry ->
                 when {
-                    Regex("新板|Z02|有 Version A").containsMatchIn(entry.board) -> 0
+                    entry.target.id in setOf("ad200a", "x2tc") || entry.board.contains("新板") -> 0
                     Regex("旧板|早期|无 ").containsMatchIn(entry.board) -> 2
                     else -> 1
                 }
