@@ -42,14 +42,14 @@ internal fun ReleaseTarget.candidateName(): String? = when (id) {
 
 private fun ReleaseTarget.formatChoiceLabel(display: Boolean): String {
     val board = (if (display) candidateName() else null) ?: when (id) {
-        "ad200" -> if (display) "普通版" else "没有 Version A 贴纸"
-        "ad200a" -> if (display) "Version A 版" else "有 Version A 贴纸"
+        "ad200" -> "没有 Version A 贴纸"
+        "ad200a" -> "有 Version A 贴纸"
         "ad200_v1" -> "初代"
         "ad600m" -> "M 和 BM 旧板共用"
         "ad600bm_g3", "v860iin_g3" -> "新板"
         "v860iin" -> "旧板"
-        "x2ts_v1", "x2tn" -> if (display) "标准版" else "无 Z01"
-        "x2tc_v1" -> if (display) "标准版" else "无 Z01 或 Z02"
+        "x2ts_v1", "x2tn" -> "无 Z01"
+        "x2tc_v1" -> "无 Z01 或 Z02"
         "x1rc_g1", "x1rn_g1", "x1rs_g1" -> "旧版"
         "x1rc", "x1rn", "x1rs" -> "新版"
         else -> ""

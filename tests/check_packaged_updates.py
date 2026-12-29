@@ -42,13 +42,12 @@ def published_catalog(version):
     app_release.version_key(version)
     base = firmware_library.Embedded().catalog
     url = f"{library_updates.DOWNLOAD}{library_updates.PREFIX}{version}/{library_updates.MANIFEST}"
-    entries = contract.releases(app_release.get(contract.INDEX, 2 * app_release.MIB), "2000.1.1", "library-")
-    found = next((r for r in entries if r.unified and r.version == contract.normalized(version)), None)
-    if found:
-        url = found.url(contract.LIBRARY_MANIFEST)
+    full = f"{library_updates.DOWNLOAD}fw-{version}/manifest.json"
+    if contract.version_key(version) >= contract.version_key(contract.FIRST_UNIFIED):
+        root = contract.DOWNLOAD + contract.PREFIX + contract.normalized(version) + "/"
+        url, full = root + contract.LIBRARY_MANIFEST, root + contract.FULL_MANIFEST
     meta = library_updates.verify(app_release.get(url, app_release.MANIFEST_LIMIT), version)
     assert base.digest in meta["deltas"] and app_release.version_key(version) > app_release.version_key(base.version)
-    full = found.url(contract.FULL_MANIFEST) if found else f"{library_updates.DOWNLOAD}fw-{version}/manifest.json"
     raw = app_release.get(full, firmware_library.MAX_CATALOG)
     return firmware_library.Catalog.parse(raw, version, meta["manifest"], base)
 
@@ -282,7 +281,14 @@ def run_published(tmp, previous):
         old, manifest, old_url = published_asset(previous, target)
         installer = app_updates.Updates(app.root, target, "2000.01.01", "0" * 64)
         assert installer._prepare(old, manifest, url=old_url) == old
-        smoke(installer, home, upgrade_from=previous)
+        if (contract.version_key(previous) <= contract.version_key(contract.FIRST_UNIFIED)
+                < contract.version_key(DESKTOP_VERSION)):
+            # The old installer's inventory requires retired names. Verify the one-time
+            # direct upgrade, preserving its signed slot for rollback.
+            assert app._prepare(asset, signed, url=url) == asset
+            print("Verified direct migration from the historical inventory", previous)
+        else:
+            smoke(installer, home, upgrade_from=previous)
         assert app._pointer(target).read_bytes() == signed
         assert app._pointer(target, previous=True).read_bytes() == manifest
     smoke(app, home)

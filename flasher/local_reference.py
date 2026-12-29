@@ -40,10 +40,9 @@ def catalog_reference(path: str | Path) -> list[dict[str, str]]:
         identity = target_identity.identify(device.DEVICE) if device else {}
         if not identity.get("matched") or identity.get("target_id") != did:
             raise ValueError("固件目录条目无法核对，请更新完整的 LumaFlash。")
-        label = {"ad200": "普通版", "ad200a": "Version A 版"}.get(did, row.board)
         hints.append({
-            "id": did, "name": device.DEVICE["model"].removesuffix(" (VerA)"),
-            "version": row.version, "mount": row.mount, "board": label,
+            "id": did, "name": target_identity.display_model(device.DEVICE["model"]),
+            "version": row.version, "mount": row.mount, "board": row.board,
         })
     return hints
 

@@ -145,7 +145,7 @@ internal class FirmwarePicker(
         inset(12)
     }
     private val query = EditText(context).apply {
-        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或板型"
+        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或基版"
         isSingleLine = true
         studioSize(16)
         imeOptions = EditorInfo.IME_ACTION_SEARCH

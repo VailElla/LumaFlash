@@ -80,6 +80,7 @@ jobs:
       - if: needs.rebuild.outputs.snapshot_id
         run: python scripts/prepare_release_apps.py "${{ runner.temp }}/snapshot" release-build
       - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        shell: bash
         env:
           TAG: ${{ inputs.published_tag }}
           COMMIT: ${{ inputs.published_commit }}
@@ -151,6 +152,7 @@ jobs:
           echo "LUMAFLASH_FULL_TREE=$RUNNER_TEMP/snapshot/full/tree" >> "$GITHUB_ENV"
           echo "LUMAFLASH_LEGACY_MANIFEST=$RUNNER_TEMP/snapshot/legacy/$version/manifest.json" >> "$GITHUB_ENV"
       - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        shell: bash
         env:
           TAG: ${{ inputs.published_tag }}
           COMMIT: ${{ inputs.published_commit }}

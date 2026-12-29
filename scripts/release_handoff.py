@@ -90,7 +90,7 @@ def verify(root, result, staged, *, remote=False):
         raise ValueError("Android payload differs from CI")
     if remote:
         from flasher.app_release import SIGNER
-        info = subprocess.check_output(["apksigner", "verify", "--print-certs", apk], text=True)
+        info = subprocess.check_output(["apksigner", "verify", "--verbose", "--print-certs", apk], text=True)
         if re.findall(r"Signer #\d+ public key SHA-256 digest: ([a-f0-9]+)", info) != [SIGNER]:
             raise ValueError("Unexpected Android signing key")
     snapshot = root / f"LumaFlash-Firmware-{source}"

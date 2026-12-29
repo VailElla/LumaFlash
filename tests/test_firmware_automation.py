@@ -181,7 +181,10 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(args[6:], (self.tree / "missing",))
                 present.add("missing")
             elif action == "edit":
-                self.assertEqual(args[-2:], ("--draft=false", "--latest"))
+                self.assertEqual(args[6:8], ("--draft=false", "--latest"))
+                title, notes = pub.release_page(tag, source)
+                self.assertEqual(args[8:], ("--title", title, "--notes", notes))
+                self.assertNotIn("/apps-", notes)
             else:
                 self.fail(args)
 

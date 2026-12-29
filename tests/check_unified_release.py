@@ -69,7 +69,23 @@ def main(snapshot, seed, inputs=None, check_apps=False):
 
             before, after = root / "before", root / "after"
             apps.prepare(snapshot, before)
-            apps.recover(after, result["tag"], result["source"], fixture.fetch)
+            # Simulate a tag on the tested commit and a later, documentation-only main.
+            git = apps.package.git
+
+            def advanced_main(*args, **kwargs):
+                tag = f"refs/tags/{result['tag']}^{{commit}}"
+                if args in (("rev-parse", "--verify", tag), ("rev-parse", tag)):
+                    return result["source"].encode()
+                if args == ("rev-parse", "HEAD"):
+                    return b"f" * 40
+                return git(*args, **kwargs)
+
+            # Only replace tag resolution and HEAD in the replay entry point. The
+            # archive verifier still checks this unpublished rebuild with real Git.
+            with patch.object(apps, "package", wraps=apps.package) as package, \
+                    patch.object(apps.app_release, "get", fixture.fetch):
+                package.git.side_effect = advanced_main
+                apps.published(after, result["tag"], result["source"])
             for name in ("changes", "studio", "android_flasher"):
                 assert apps.publisher.hashes(before / name) == apps.publisher.hashes(after / name), name
             print("Application inputs match before and after simulated publication")

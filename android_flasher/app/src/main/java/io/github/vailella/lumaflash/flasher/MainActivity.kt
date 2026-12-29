@@ -361,7 +361,8 @@ class MainActivity : AppCompatActivity() {
             }
             dialog.dismiss()
             if (source() != target) {
-                getPreferences(MODE_PRIVATE).edit().putString("source", target).apply()
+                selectedSource = target.takeUnless { it == RETIRED_SOURCE } ?: DEFAULT_SOURCE
+                getPreferences(MODE_PRIVATE).edit().remove("source").apply()
                 if (session.invalidatePairing()) importError = "下载地址已更改，请重新选择固件。"
                 lastOutcome = null
                 refreshCatalog()
@@ -753,7 +754,10 @@ class MainActivity : AppCompatActivity() {
     private var refreshing = false
     private var catalogVersion = 0
 
-    private fun source() = getPreferences(MODE_PRIVATE).getString("source", DEFAULT_SOURCE)?.takeUnless { it == RETIRED_SOURCE } ?: DEFAULT_SOURCE
+    // Historical mirrors require an explicit selection in this session.
+    private var selectedSource: String? = null
+    private fun source() = selectedSource ?: getPreferences(MODE_PRIVATE).getString("source", DEFAULT_SOURCE)
+        ?.takeUnless { it == RETIRED_SOURCE } ?: DEFAULT_SOURCE
 
     private fun refreshCatalog() {
         val url = source()
@@ -778,6 +782,14 @@ class MainActivity : AppCompatActivity() {
                 if (version != catalogVersion) return@onUi
                 refreshing = false
                 val catalog = result.getOrNull()
+                if (catalog?.historical == true && selectedSource == null) {
+                    getPreferences(MODE_PRIVATE).edit().remove("source").apply()
+                    refreshCatalog()
+                    return@onUi
+                }
+                if (url != DEFAULT_SOURCE && catalog != null && !catalog.historical) {
+                    getPreferences(MODE_PRIVATE).edit().putString("source", url).apply()
+                }
                 entries = catalog?.entries.orEmpty()
                 if (catalog == null) appendLog("固件清单加载失败 · ${result.exceptionOrNull()?.message}")
                 screen.catalog(false, entries.size, catalog?.offline == true)

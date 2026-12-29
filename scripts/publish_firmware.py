@@ -298,7 +298,7 @@ def release(tag, folder, *, commit):
     if not existing or existing["isDraft"]:
         if run("git", "ls-remote", REMOTE, "refs/heads/main").split()[0] != commit:
             raise ValueError("Main advanced during upload; leaving the draft private")
-        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest")
+        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest", "--title", title, "--notes", notes)
     print(f"Verified https://github.com/{REPO}/releases/tag/{tag}")
 
 

@@ -19,11 +19,11 @@ python scripts/firmware_release.py build local-01
 python scripts/firmware_release.py verify local-01
 ```
 
-构建使用已提交的源码和本地提供的输入。成功后打开 `.artifacts/firmware/index.html`，按机型、卡口、升级协议、硬件标记或底包名筛选。每个版本可下载单个文件、全系 ZIP、构建清单和 SHA-256 校验文件。保留本机版本目录即可回看历史。离线生成和校验不会连接设备。
+构建使用已提交的源码和本地提供的输入。成功后打开 `.artifacts/firmware/index.html`，按机型、卡口、升级协议、基版或底包名筛选。每个版本可下载单个文件、全系 ZIP、构建清单和 SHA-256 校验文件。保留本机版本目录即可回看历史。离线生成和校验不会连接设备。
 
 - 输入文件放在 `.local/inputs/` 下，保留 `inputs --list` 所列相对路径。可用 `--inputs` 指定其他根目录。
 - 用 CPython 3.12 和 `requirements-firmware.txt` 准备独立环境。完整离线验证还使用 Arm GCC 14.2.1、Zig 0.16.0、Keystone 0.9.2、宿主 C 编译器、ESP 交叉编译器及 Node.js。
-- `main` 保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入源码历史。[应用安装包](https://github.com/VailElla/LumaFlash/releases/latest)与[设备固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)分开维护。完整镜像和需匹配底包的兼容差分包见[发布说明](PUBLIC_RELEASE.md)。
+- `main` 保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入源码历史。应用和设备固件在[统一发布页](https://github.com/VailElla/LumaFlash/releases/latest)按同一版本交付。完整镜像和需匹配底包的兼容差分包见[发布说明](PUBLIC_RELEASE.md)。
 - 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](../DISCLAIMER.md)，核对设备版本和底包摘要。
 
 ## 应用图标和界面插图
@@ -75,7 +75,7 @@ sh scripts/check_macos.sh
 
 脚本检查两份更新脚本的语法，运行应用和固件库更新测试，联网下载并校验固定版本的离线库，用 `--offline-library` 打包，最后使用临时证书验包并离线启动。将提交号、macOS 版本、架构、结果和跳过项写入 PR。正式签名仍需发布审批。
 
-仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，在对应统一发布标签的源码目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（四位年份）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库版本号（两位年份），运行第二条。
+仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，按[发布后回放](UNIFIED_RELEASE.md#发布后与历史回放)指定标签和提交，进入生成的回放目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（四位年份）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库签名清单中的版本号，运行第二条。
 
 ```sh
 python tests/check_packaged_updates.py --published "${PREVIOUS_VERSION:?}"

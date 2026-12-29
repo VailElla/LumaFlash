@@ -82,6 +82,25 @@ class ReleaseContractTest {
             val entry = client.catalog(DEFAULT_SOURCE).entries.single()
             assertTrue(client.load(entry).checksumVerified)
             assertEquals(listOf(base + FULL_RELEASE_MANIFEST, base + "LumaFlash-Firmware-$fw.zip"), urls)
+
+            val cold = root.resolve("empty").apply { mkdir() }
+            val pin = "https://github.com/VailElla/LumaFlash/releases/download/release-$FIRST_UNIFIED/"
+            full.put("version", firmwareReleaseVersion(FIRST_UNIFIED))
+            val fallback = OnlineFirmware.rehearsal(cold, { JSONArray() }) { uri, read ->
+                assertEquals(pin + FULL_RELEASE_MANIFEST, uri.toString())
+                read(full.toString().byteInputStream())
+            }
+            full.put("pairing", "D798")
+            assertThrows(IllegalArgumentException::class.java) { fallback.catalog(DEFAULT_SOURCE) }
+            full.put("pairing", "D789")
+            target.put("linked", JSONObject())
+            assertThrows(IllegalArgumentException::class.java) { fallback.catalog(RETIRED_SOURCE) }
+            target.remove("linked")
+            assertEquals("D789", fallback.catalog(DEFAULT_SOURCE).entries.single().sourcePairing)
+            val offline = OnlineFirmware.rehearsal(cold, { throw java.io.IOException() }) { _, _ ->
+                throw java.io.IOException()
+            }
+            assertTrue(offline.catalog(RETIRED_SOURCE).offline)
         } finally {
             root.deleteRecursively()
         }

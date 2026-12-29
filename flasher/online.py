@@ -258,9 +258,11 @@ class OnlineFirmware:
 
     @staticmethod
     def _summary(source, doc, offline):
+        from .firmware_library import current_labels
         fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch", "input_sha256", "board")
         targets = []
-        for row in doc["targets"]:
+        for raw in doc["targets"]:
+            row = current_labels(raw)
             entry = {k: row.get(k) for k in fields}
             if "lumasync" in row:
                 entry["lumasync"] = {"sha256": row["lumasync"]["sha256"]}

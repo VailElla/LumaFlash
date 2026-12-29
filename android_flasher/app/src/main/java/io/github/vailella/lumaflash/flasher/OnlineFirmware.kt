@@ -49,7 +49,9 @@ internal class OnlineFirmware private constructor(
         }
     }
 
-    data class Catalog(val entries: List<Entry>, val offline: Boolean)
+    data class Catalog(val entries: List<Entry>, val offline: Boolean) {
+        val historical get() = entries.any { it.sourcePairing == Pairing.PREVIOUS || it.linked != null || it.panel != null }
+    }
 
     fun catalog(source: String): Catalog {
         if (source != DEFAULT_SOURCE && source != RETIRED_SOURCE) return readCatalog(source)

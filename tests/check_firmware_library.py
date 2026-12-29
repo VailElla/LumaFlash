@@ -163,8 +163,20 @@ def run(base, folder, current_path, *, install=False):
         with patch.object(fw_official_feed, "library", new=lambda client=restarted: client), \
                 patch.object(guide, "cache_dir", return_value=cache):
             for (name, panel), row in current.catalog.images.items():
-                fw, label, offline = guide.prepare(dict(id=name, panel=panel, mode="full", pairingKey="A17C"))
-                assert offline and version in label and fw.raw_bytes == current.select(name, panel, "A17C").raw_bytes
+                request = dict(id=name, panel=panel, mode="full", pairingKey="A17C")
+                if "linked" in current.catalog.targets[name]:
+                    # These historical variants are available only through explicit archive selection.
+                    try:
+                        guide.prepare(request)
+                    except ValueError as exc:
+                        assert "标准固件库" in str(exc)
+                    else:
+                        raise AssertionError("Historical variant appeared in the default guide")
+                    fw = restarted.active.select(name, panel, "A17C")
+                else:
+                    fw, label, offline = guide.prepare(request)
+                    assert offline and version in label
+                assert fw.raw_bytes == current.select(name, panel, "A17C").raw_bytes
                 result = engine.flash_firmware(fw, guide.rehearsal(fw), dry_run=True,
                                                expected_g3_v2=row["container"])
                 assert result["dry_run"] and result["bytes_written"] == fw.payload_size

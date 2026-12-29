@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from flasher import app_release, release_contract as c
@@ -183,11 +184,41 @@ class ReleaseWorkflow(unittest.TestCase):
             folder = root / f"LumaFlash-{role}-{SOURCE}"
             folder.mkdir()
             (folder / name).write_bytes(b"fixture")
+        with zipfile.ZipFile(folder / name, "w") as unsigned:
+            unsigned.writestr("classes.dex", b"program")
         receipt = handoff.inputs(root, "42", SOURCE)
         (root / "handoff.json").write_bytes(workflow.encode(receipt))
         self.assertEqual(handoff.checked(root, "42", SOURCE), receipt)
         with self.assertRaisesRegex(ValueError, "changed"):
             handoff.checked(root, "43", SOURCE)
+        output = self.root / "staged"
+        output.mkdir()
+        app = "LumaFlash-" + VERSION + "-"
+        (output / (app + "Windows-x64.exe")).write_bytes(b"fixture")
+        apk = output / (app + "Android.apk")
+        with zipfile.ZipFile(apk, "w") as signed:
+            signed.writestr("classes.dex", b"program")
+            signed.writestr("META-INF/SIGNER.RSA", b"signature")
+        for label in (c.FULL_MANIFEST, c.PATCH_MANIFEST):
+            shutil.copyfile(fw / "full/assets/manifest.json", output / label)
+        mac = {}
+        for ext in ("zip", "dmg"):
+            path = output / (app + "macOS-arm64." + ext)
+            path.write_bytes(ext.encode())
+            mac[ext] = handoff.digest(path)
+        (self.root / "mac-verification.json").write_bytes(workflow.encode(dict(run="42", source=SOURCE, files=mac)))
+        with patch.object(handoff, "fetch", return_value=receipt), patch.object(
+                handoff.subprocess, "check_output", return_value="Signer #1 public key SHA-256 digest: " + app_release.SIGNER
+        ) as signing:
+            handoff.verify(root, receipt, output, remote=True)
+            signing.assert_called_once_with(["apksigner", "verify", "--verbose", "--print-certs", apk], text=True)
+        path.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "macOS"):
+            handoff.verify(root, receipt, output)
+        with zipfile.ZipFile(apk, "a") as signed:
+            signed.writestr("extra.dex", b"unreviewed")
+        with self.assertRaisesRegex(ValueError, "Android"):
+            handoff.verify(root, receipt, output)
         (folder / name).write_bytes(b"substituted")
         with self.assertRaisesRegex(ValueError, "changed"):
             handoff.checked(root, "42", SOURCE)
