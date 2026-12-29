@@ -131,6 +131,7 @@ class FlashStudioActivity : AppCompatActivity() {
     private lateinit var cbManualConfirm: CheckBox
     private lateinit var swVerify: Switch
     private lateinit var swDryRun: Switch
+    private var activeFlashRun: FlashRunPresentation? = null
     private lateinit var progressPanel: LinearLayout
     private lateinit var tvStage: TextView
     private lateinit var tvPct: TextView
@@ -1658,6 +1659,7 @@ class FlashStudioActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()
+        swDryRun.isEnabled = !busy
         // 根据当前步骤更新底部唯一主操作栏
         when (activeStep) {
             0 -> {
@@ -1682,7 +1684,11 @@ class FlashStudioActivity : AppCompatActivity() {
             }
             2 -> {
                 tvBottomHint.text = fw?.let { "待刷：${it.filename} (${it.protocol})" } ?: "请先生成或导入待刷固件"
-                btnBottomPrimary.text = if (busy) "正在刷写，请勿拔线..." else if (swDryRun.isChecked) "开始模拟演练刷写" else "一键 USB-C OTG 刷入固件"
+                btnBottomPrimary.text = when {
+                    busy -> activeFlashRun?.working ?: "正在生成定制固件..."
+                    swDryRun.isChecked -> "开始模拟刷写"
+                    else -> "一键 USB-C OTG 刷入固件"
+                }
                 val en = !busy && safety.canFlash
                 btnBottomPrimary.isEnabled = en
                 btnBottomPrimary.alpha = if (en) 1f else 0.45f
@@ -1698,9 +1704,11 @@ class FlashStudioActivity : AppCompatActivity() {
         val verify = swVerify.isChecked
         if (!evaluateSafety().canFlash) return
 
+        val run = FlashRunPresentation.fromDryRun(dry)
+        activeFlashRun = run
         busyFlag.set(true); cancelFlag.set(false)
         progressPanel.visibility = View.VISIBLE
-        pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = "准备刷写..."
+        pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = run.preparing
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         refreshAllUi()
 
@@ -1728,14 +1736,14 @@ class FlashStudioActivity : AppCompatActivity() {
         worker.execute {
             try {
                 if (dry) {
-                    onProgress("init", 0, fw.payloadSize, "[演练] 防变砖校验通过"); Thread.sleep(200)
+                    onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过，未校验真机兼容性"); Thread.sleep(200)
                     onProgress("erase", 1, 1, "[演练] 模拟擦除 Flash..."); Thread.sleep(300)
                     for (s in 1..20) {
                         if (cancelFlag.get()) throw RuntimeException("用户中止了演练")
                         Thread.sleep(50)
                         onProgress("write", fw.payloadSize * s / 20, fw.payloadSize, "[演练] 模拟写入 ($s/20)")
                     }
-                    onProgress("done", fw.payloadSize, fw.payloadSize, "[演练] 全部完成（未写硬件）")
+                    onProgress("done", fw.payloadSize, fw.payloadSize, run.completion)
                 } else {
                     val usbDev = dev?.usbDevice ?: throw FlashTransportError("未找到 USB 设备句柄")
                     when (fw.protocol) {
@@ -1751,18 +1759,20 @@ class FlashStudioActivity : AppCompatActivity() {
                         else -> throw IllegalStateException("不支持的协议: ${fw.protocol}")
                     }
                 }
-                appendLog("刷写全部完成！可安全拔线并开机。")
-                runOnUiThread { Toast.makeText(this, "固件刷写成功！", Toast.LENGTH_LONG).show() }
+                if (!dry) appendLog("刷写全部完成！可安全拔线并开机。")
+                runOnUiThread { Toast.makeText(this, run.completion, Toast.LENGTH_LONG).show() }
             } catch (e: Throwable) {
-                appendLog("刷写失败: ${e.message}")
+                val failure = "${run.failure}: ${e.message}"
+                appendLog(failure)
                 runOnUiThread {
-                    tvStage.text = "失败：${e.message}"
-                    Toast.makeText(this, "刷写失败: ${e.message}", Toast.LENGTH_LONG).show()
+                    tvStage.text = if (dry) failure else "失败：${e.message}"
+                    Toast.makeText(this, failure, Toast.LENGTH_LONG).show()
                 }
             } finally {
                 runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
-                busyFlag.set(false)
                 runOnUiThread {
+                    activeFlashRun = null
+                    busyFlag.set(false)
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     refreshAllUi()
                 }
