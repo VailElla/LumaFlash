@@ -91,6 +91,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
     private var currentDevice: GodoxUsbDeviceInfo? = null
     private var currentFirmware: FirmwareProbe.FirmwareInfo? = null
+    private var progressForFirmware: FirmwareProbe.FirmwareInfo? = null
     private val generatedList = mutableListOf<FirmwarePatcher.GeneratedFirmware>()
     private var pendingExportTarget: FirmwarePatcher.GeneratedFirmware? = null
     private var presets: MutableList<FirmwarePatcher.KeyPreset> = mutableListOf()
@@ -1655,6 +1656,11 @@ class FlashStudioActivity : AppCompatActivity() {
         }
 
         val fw = currentFirmware
+        // Keep active progress and Stop visible; a finished result belongs only to its prepared file.
+        if (!busyFlag.get() && progressForFirmware !== fw) {
+            progressPanel.visibility = View.GONE
+            progressForFirmware = null
+        }
         tvSelectedFwCard.text = if (fw == null) {
             "尚未载入固件（可在步骤 2 生成，或点右上角导入本地文件）"
         } else {
@@ -1719,6 +1725,7 @@ class FlashStudioActivity : AppCompatActivity() {
         progressPanel.visibility = View.VISIBLE
         pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = run.preparing
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        progressForFirmware = fw
         refreshAllUi()
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
