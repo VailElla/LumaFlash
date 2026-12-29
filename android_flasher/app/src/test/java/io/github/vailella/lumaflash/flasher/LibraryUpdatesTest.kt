@@ -315,7 +315,8 @@ class LibraryUpdatesTest {
         assertSame(installed, upgraded.active)
         assertNull(upgraded.ready)
         assertArrayEquals(image(4), upgraded.active.bytes("ad100"))
-        verifySelections(upgraded.active)
+        val digest = sha(image(4))
+        verifySelections(upgraded.active, JSONObject().put(digest, digest))
     }
 
     @Test fun replaySignedDesktopDeltaAndAllOfflineSelections() {
@@ -367,6 +368,10 @@ class LibraryUpdatesTest {
     private fun verifySelections(offline: FirmwareLibrary, folder: File) {
         // Match the desktop's D789 output even for an immutable older archive.
         val expected = JSONObject(folder.resolve(offline.catalog.digest + ".defaults.json").readText())
+        verifySelections(offline, expected)
+    }
+
+    private fun verifySelections(offline: FirmwareLibrary, expected: JSONObject) {
         assertEquals(offline.catalog.images.size, expected.length())
         for (image in offline.catalog.images.values) {
             val entry = image.entry

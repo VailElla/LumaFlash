@@ -82,7 +82,7 @@ internal class OnlineFirmware private constructor(
         return (0 until rows.length()).associate { i ->
             val r = rows.getJSONObject(i)
             r.getString("id") to (listOf("model", "generation", "mount", "board",
-                "input_version", "input_sha256", "size").map(r::opt) + r.has(option))
+                "input_version", "input_sha256", "size", "sha256").map(r::opt) + r.optJSONObject(option)?.getString("sha256"))
         }
     }
 
@@ -108,7 +108,8 @@ internal class OnlineFirmware private constructor(
         val rows = root.getJSONArray("targets")
         val version = root.getString("version")
         val patches = root.opt("distribution") == PATCH_DISTRIBUTION
-        val profile = if (!patches && root.opt("pairing") == Pairing.PREVIOUS) Pairing.PREVIOUS else Pairing.PUBLIC
+        val profile = if (root.has("pairing")) root.getString("pairing") else Pairing.PUBLIC
+        require(!patches || profile == Pairing.PUBLIC) { "更新包配对设置不匹配，请使用新版更新包或完整固件。" }
         require(root.isNull("distribution") || patches) { "未知固件发布格式" }
         require(root.opt("schema") == 1 && rows.length() in 1..256 && root.opt("count") == rows.length()
             && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,55}"))

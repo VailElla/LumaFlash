@@ -41,10 +41,10 @@ def companion_catalogs(row):
     common = dict(schema=1, count=1, version="27.1.3.2", commit="a" * 40)
     changes = dict(common, distribution=local_patch.DISTRIBUTION, pairing="D789", targets=[row])
     image = {k: v for k, v in row.items() if k not in ("patch", "lumasync")}
-    image.update(sha256="b" * 64, url="https://example.org/image.bin")
+    image.update(url="https://example.org/image.bin")
     if "lumasync" in row:
         image["linked"] = dict(filename=row["filename"][:-4] + "_LumaSync.bin",
-                               size=row["size"], sha256="c" * 64, url="https://example.org/panel.bin")
+                               size=row["size"], sha256=row["lumasync"]["sha256"], url="https://example.org/panel.bin")
     return dict(common, pairing="D789", targets=[image]), changes
 
 
@@ -1075,7 +1075,8 @@ class GuideHttp(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "完整固件清单"):
                         client.patch_catalog()
             for mismatch in (dict(version="27.1.3.1"), dict(commit="d" * 40), dict(pairing="A17C"),
-                             dict(targets=[dict(row, board="other")]), dict(targets=[dict(row, mount="N")])):
+                             dict(targets=[dict(row, board="other")]), dict(targets=[dict(row, mount="N")]),
+                             dict(targets=[dict(row, sha256="f" * 64)])):
                 with self.subTest(mismatch=mismatch), patch.dict(doc, mismatch):
                     with self.assertRaisesRegex(ValueError, "不匹配"):
                         client.patch_catalog()
