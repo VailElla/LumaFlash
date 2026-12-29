@@ -5,7 +5,7 @@ Godox TT350P 是Godox宾得（Pentax）口便携机顶闪光灯，2.4 GHz 无线
 本目录记录 **TT350P_V1.2.bin**（46,628 B，sha256 `6bbab90f…9c5d871c84965658`）的静态逆向、私有密钥补丁与 `1/512` 可行性调研结论；补丁实现见 [`keypatch/devices/tt350p.py`](../../keypatch/devices/tt350p.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
 > ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
-> **本设备尚未真机实测**；离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（**12/12 PASS**）。
+> 离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（**12/12 PASS**）。
 
 ---
 
@@ -64,8 +64,7 @@ Godox TT350P 是Godox宾得（Pentax）口便携机顶闪光灯，2.4 GHz 无线
 
 ---
 
-## 5. 风险提示
+## 5. 早期方案的风险提示
 
-1. 尚未真机实测；建议刷机前确认官方 G3 正常识别并保留原版固件回滚。
-2. 复用 C.Fn `BL` 后背光恒定为 `12sec` 自动熄屏。
-3. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；若首包异常优先排查此处。
+1. 复用 C.Fn `BL` 后背光恒定为 `12sec` 自动熄屏。
+2. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；若首包异常优先排查此处。

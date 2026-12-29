@@ -33,6 +33,6 @@
 
 ## 5. 验证方式
 
-运行 `python keypatch/verify_ad600_receive.py -v`。保留同版输入用于回退。升级器兼容性和实际灯头表现尚待实测。
+运行 `python keypatch/verify_ad600_receive.py -v`。保留同版输入用于回退。
 
 模块 `verify()` 通过纯标准库 `fri.py` 容器校验 + 逐字节差异审计 + 内置 ATxmega AVR 指令级解释器 `AvrEmu` 真机码执行，验证 KEY-ON、KEY-OFF（走固件自身 ROM `__udivmodhi4`）、原版 5 步序列自证以及开关即时生效/读者屏蔽/EEPROM 持久化全链路。

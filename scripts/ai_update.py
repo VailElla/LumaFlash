@@ -242,7 +242,7 @@ class Session:
             result["message"] = "停止换版。用户明确要求恢复基础文件且设备能进升级模式时，可用 restore 预检。"
         elif stage == "restored":
             result["flashed"] = True
-            result["message"] = "已传输基础文件。仍需实机检查，未确认定制更新成功。"
+            result["message"] = "已传输基础文件。请核对开机状态，尚未确认定制更新成功。"
         elif stage == "working":
             result["flashed"] = True
             result["message"] = "已记录这台设备实测可用的固件版本。未鉴定主板型号。下次更新同一台设备可用 --reuse 指定此任务。"

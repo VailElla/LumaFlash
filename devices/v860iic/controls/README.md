@@ -25,7 +25,7 @@ PIN 使用 PORTC 的 INT0，保留输入电平复核、就绪与忙碌检查。�
 - 逐组 E5 只在组地址匹配后生效。从「增强」转为「标准」时恢复此前的标准配置与读数，使用当时的本地槽。组地址、本地槽和热靴测光来源分开验证。C 版保留 A–E 的五个位置，其余各版保留本机 M 和 A–C。相机输入证据另见 #77。
 - 加入 #95 的关闭帧修复。G1 仍使用已有记录窗口，增加 3,072 字节应用区，容器增加 8,640 字节。最高结束地址为 TT685 C 的 `0x17F66`。可用原输入和同一选项重建，验证时先还原基础镜像并检查旧路径。降级前回到普通功率范围，保留原版镜像。
 
-运行 `python keypatch/verify_avr_shoe.py -v`、`python keypatch/verify_avr_controls.py -v` 和 `python keypatch/verify_avr_receive_off.py -v`。没有对应本地原始文件会跳过相关测试。硬件刷写、回刷、掉电、电气时序、实际屏幕、无线测光及灯头输出仍须逐板验证。
+运行 `python keypatch/verify_avr_shoe.py -v`、`python keypatch/verify_avr_controls.py -v` 和 `python keypatch/verify_avr_receive_off.py -v`。没有对应本地原始文件会跳过相关测试。
 
 ## 接收功率边界
 

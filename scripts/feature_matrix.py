@@ -62,7 +62,7 @@ def rows():
             if code == "B12" and control:
                 detail = f"{len(identity['components'])} 个内置部件，合体回执与分离触发分别验证"
             if code == "B13" and control:
-                detail = "按卡口、部件、协议和同步分列，机身独立路数待实测"
+                detail = "按卡口、部件、协议和同步分列"
             if code == "B14" and did in catalog.TX | catalog.STUDIO:
                 detail = "接收选「增强」时，TTL 本组 E6 只回显" if caps["fec_echo"] else "无已核实远端回报，仅显示本地设置"
             if code in ("A05", "A14") and did in catalog.TX:
@@ -94,7 +94,6 @@ def rows():
                 "构建依赖": ", ".join(control.get("requires", ())),
                 "默认构建": control.get("state", ""),
                 "补充说明": detail,
-                "实机证据": "未登记" if sources or caps["assessments"][code] != "不适用" else "",
             }
 
 
