@@ -915,10 +915,22 @@ class StudioApiTest(unittest.TestCase):
         return results
 
     def test_x3pros_single_group_generate(self):
+        from devices import load
         from families import x3pros_group as group
 
-        for model, base, enabled, _ in self._control_outputs(self.X3_PRO, "group_controls", "group"):
-            self.assertEqual(enabled, group.apply(base, [], model))
+        for model, disabled, enabled, _ in self._control_outputs(self.X3_PRO, "group_controls", "group"):
+            # Both variants install the continuous-light view last. Unwind it
+            # before comparing the shared panel and rebuilding the hook chain.
+            with self.subTest(model=model):
+                spec = load(model).SPEC
+                base, off_checks = group.restore_views(spec, disabled, False)
+                plain, on_checks = group.restore_views(spec, enabled, True)
+                for checks in (off_checks, on_checks):
+                    self.assertTrue(checks)
+                    self.assertTrue(all(ok for ok, _ in checks), checks)
+                self.assertEqual(plain, base)
+                self.assertEqual(disabled, group.install_views(spec, base, [], False))
+                self.assertEqual(enabled, group.install_views(spec, base, [], True))
 
     def test_v100s_gr_generate(self):
         from devices import load
