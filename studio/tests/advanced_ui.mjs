@@ -105,6 +105,14 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await click('[data-device="x3pros"]');
   await click('#nextStage');
   check("进入配置后只显示当前步骤",await evalJs('Bench.$("select").hidden && !Bench.$("configure").hidden && Bench.$("export").hidden'));
+  await change('[data-batch="touch_ui"]',"off");
+  await click('#tools a[href="#catalog"]');
+  await waitFor("打开功能说明而不提交批量调整", '!Bench.$("catalog").hidden');
+  await click('#tools a[href="#workshop"]');
+  await waitFor("返回相同选择时保留未提交的批量草稿",
+    'Bench.state.stage==="configure" && !Bench.$("workshop").hidden && document.querySelector("[data-batch=touch_ui]").value==="off" && !Bench.$("applyBatch").disabled');
+  check("批量草稿没有直接应用", await evalJs('!Object.hasOwn(Bench.workshop.settings("x3pros"),"touch_ui")'));
+  await change('[data-batch="touch_ui"]',"");
   check("X3 有默认开启的预设开关",await evalJs('document.querySelector("[data-option=preset]").checked'));
   await click('[data-option=preset]');
   await waitFor("关闭预设后构建和功能摘要同步",
