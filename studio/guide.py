@@ -10,6 +10,7 @@ import binascii
 import hashlib
 import io
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -100,6 +101,17 @@ def target(name):
     if not isinstance(name, str) or name not in models():
         raise ValueError("请先选择设备型号和版本。")
     return models()[name]
+
+
+def identify_original(body):
+    """Return registry matches for a locally hashed file, not for any connected hardware."""
+    digest = body.get("sha256")
+    if body.keys() != {"sha256"} or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("请选择可核对的固件文件。")
+    fields = ("id", "name", "mount", "board", "version")
+    matches = [{key: row[key] for key in fields} for name, row in models().items()
+               if devices.load(name).DEVICE["sha256"] == digest]
+    return {"matches": matches}
 
 
 def _input(data):

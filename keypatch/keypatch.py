@@ -266,6 +266,7 @@ def cmd_patch_all(args) -> int:
             m = _load(d)
             for s in (m.DEVICE.get("options") or []):
                 all_declared.add(str(s["id"]))
+            all_declared.update(common.option_aliases(m.DEVICE))
         unmatched = [k for k in global_opts if k not in all_declared]
         if unmatched:
             raise common.PatchError("全局 --opt 包含没有任何设备支持的选项: %r" % (unmatched,))
@@ -282,8 +283,9 @@ def cmd_patch_all(args) -> int:
                   % (mod.DEVICE.get("name", d), d, _rel(img_path)))
             continue
         declared = {str(s["id"]) for s in (mod.DEVICE.get("options") or [])}
-        dev_opts = {k: v for k, v in global_opts.items() if k in declared}
-        dev_opts.update(per_dev_opts.get(d, {}))
+        declared.update(common.option_aliases(mod.DEVICE))
+        dev_opts = common.canonical_option_inputs(mod.DEVICE, {k: v for k, v in global_opts.items() if k in declared})
+        dev_opts.update(common.canonical_option_inputs(mod.DEVICE, per_dev_opts.get(d, {})))
         ok, dst = _patch_one(d, "0x%04X" % key, out_dir, args.verify, quiet=False,
                              do_container=args.container, options=dev_opts or None,
                              ar_secret=args.ar_secret or "")
