@@ -164,12 +164,14 @@ class Dispatch(unittest.TestCase):
         _, _, cmd, reg, delay = radio(did)
         events = []
         packets = []
+        registers, packet_sync = {}, []
 
         def spi(cpu, pc, *_):
             if pc == cmd:
                 events.append(cpu.reg_read(R0))
             if pc == reg:
                 events.append((cpu.reg_read(R0), cpu.reg_read(R1) & 255))
+                registers[cpu.reg_read(R0)] = cpu.reg_read(R1) & 255
             if pc == fifo:
                 if touch:
                     buf, size = cpu.reg_read(R0), cpu.reg_read(R1)
@@ -178,6 +180,8 @@ class Dispatch(unittest.TestCase):
                     buf, size = cpu.reg_read(R1), cpu.reg_read(R2)
                 self.assertIn(size, (2, 4))
                 packets.append(bytes(cpu.mem_read(buf, size)))
+                if touch:
+                    packet_sync.append((registers[4] << 8) | registers[5])
             cpu.reg_write(PC, cpu.reg_read(LR))
 
         touch = did in c.X3
@@ -226,14 +230,19 @@ class Dispatch(unittest.TestCase):
                 self.assertEqual(packets, [b"\xA9\x0A\xBC\x32"] * copies + [b"\xD5\x09"] * (2 * copies))
                 self.assertEqual(u.mem_read(setting, 2), bytes([index + touch, ident]))
         if touch:
-            # In dual-send mode both copies of an edit precede either release.
+            # Independent KEY overrides the ID 99 compatibility path.
+            # Observe the actual sync registers at each FIFO write.
+            import common
             u.mem_write(s.persisted_key_ram, b"\x01")
-            packets.clear()
-            send(4, 24, 45, 0, 9)
-            send(2, 10, 188, 50, 10)
-            send(1, 2, 0, 0, 11)
-            self.assertEqual(packets, [b"\xA9\x0A\xBC\x32"] * 2 + [b"\xD5\x09"] * 4)
-            self.assertEqual(u.mem_read(setting, 2), bytes([25, 45]))
+            for ident in (45, 99):
+                packets.clear()
+                packet_sync.clear()
+                send(4, 24, ident, 0, 9)
+                send(2, 10, 188, 50, 10)
+                send(1, 2, 0, 0, 11)
+                self.assertEqual(packets, [b"\xA9\x0A\xBC\x32", b"\xD5\x09", b"\xD5\x09"])
+                self.assertEqual(packet_sync, [common.private_sync(0x5261, ident)] * 3)
+                self.assertEqual(u.mem_read(setting, 2), bytes([25, ident]))
 
     def test_channel_and_id(self):
         from itertools import product

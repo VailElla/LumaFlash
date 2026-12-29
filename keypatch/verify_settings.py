@@ -449,7 +449,7 @@ class Exposure(unittest.TestCase):
             ("ad200proii_mask", {"unlock_1024": False}, 90, True, False),
             ("ad200", {"unlock_8192": True, "overdrive_level": "off"}, 130, False, False),
             ("tt350c", {}, 100, True, True), ("v860iin_g3", {}, 100, False, True),
-            ("x1rn_g1", {}, 80, False, True), ("x1rs", {}, 100, True, False),
+            ("x1rn_g1", {}, 100, False, True), ("x1rs", {}, 100, True, False),
         ):
             with self.subTest(did=did):
                 n = node(did, options=options)
@@ -471,7 +471,9 @@ class Exposure(unittest.TestCase):
         for did in ("v860iin_g3", "v100s", "it30pros", "tt350s", "ad200proii_mask"):
             n = node(did, group="F")
             m = act(n, "receive_preparation", frames=["a90fe580", "a90fb930"])["measurement"]
-            self.assertEqual(m, [229, 128] if did in ("tt350s", "ad200proii_mask") else None)
+            self.assertEqual(m, [229, 128] if did in ("tt350s", "ad200proii_mask", "v860iin_g3") else None)
+        n = node("v860iin_g3", group="F", firmware_mode="original")
+        self.assertIsNone(act(n, "receive_preparation", frames=["a90fb930"])["measurement"])
         n = node("tt350s", options={"native_ttl": False})
         for fw in ("patched", "original"):
             n.configure({"firmware_mode": fw})

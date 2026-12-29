@@ -69,7 +69,13 @@ DOT_SURVEY = XPRO
 SHORT_SURVEY = X1T | DOT_SURVEY
 CHANNEL_SCAN = X3 | X3_PRO | BUTTON_MODULE | SHORT_SURVEY
 NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
-OPTICAL_SKIP = (DUAL - _ids("v860iin_g3 v860iif v860iio tt685f tt685o it32r"))
+# Stock F/O mode buttons go directly from on-camera to radio TX/RX.
+# Explicit optical states remain available for protocol simulation.
+RADIO_ONLY_CYCLE = _ids("v860iif v860iio tt685f tt685o")
+# Keep photocell suppression distinct from skipping an optical controller role.
+PHOTOCELL_SKIP = DOT | COMPACT | V100 | V480 | IT30 | X5
+OPTICAL_ROLE_SKIP = (AVR - RADIO_ONLY_CYCLE) | {"v860iin_g3"}
+OPTICAL_SKIP = PHOTOCELL_SKIP | OPTICAL_ROLE_SKIP
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
 HSS_M = LAMPS - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
 SHOOT = {
@@ -232,7 +238,7 @@ RESOURCE_USE = (
     ({"ad200a"}, "F8", "replaced", "沿用 F8 标志位，稳定色温不可用"),
     ({"ad200", "ad300"}, "F8", "preserved", "保留稳定色温"),
     ({"x1rc", "x1rn", "x1rs"}, "CH", "replaced", "按住 CH 开机改用配对入口，占用段码自检分支"),
-    ({"it32r"}, "trigger_distance", "replaced", "引闪距离存储位用于 KEY，不改变发射功率"),
+    ({"it32r"}, "trigger_distance", "preserved", "TTL → LED → RF 中选择距离，与 KEY 独立保存"),
     (X3 | X3_PRO | IT30 | {"it32"}, "trigger_distance", "preserved", "保留引闪距离"),
     (XPRO | XPRO_II | X2T | DOT | AVR | {"ad400", "ad600pro", "ad600bm_g3", "ad1200"},
      "light", "preserved", "保留背光"),
@@ -310,7 +316,7 @@ def manual_receiver(did: str, normalized: dict) -> tuple[int, bool]:
         limit = {"256": 80, "512": 90, "1024": 100}[normalized.get("min_power", "1024")]
     elif normalized.get("unlock_8192"):
         limit = 130
-    elif normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY):
+    elif normalized.get("unlock_1024") or did in IT32 | V100 | RELAY:
         limit = 100
     elif normalized.get("unlock_512") or did in NATIVE_512:
         limit = 90
@@ -337,7 +343,8 @@ def panel_base_options(did: str, options: dict) -> dict:
 KEY_ROUTES = {
     **dict.fromkeys(X3, "长按拨轮或 M/C 键约 1.5 秒"),
     **dict.fromkeys(X3_PRO, "长按侧键约 1.5 秒"),
-    **dict.fromkeys(IT30 | IT32 | {"it32_wz"}, "设置中的 KEY 磁贴"),
+    **dict.fromkeys(IT30 | {"it32", "it32_wz"}, "设置中的 KEY 磁贴"),
+    "it32r": "设置 → 引闪 KEY（Wireless KEY）",
     **dict.fromkeys(V100 | V480, "设置中的无线密钥"),
     **dict.fromkeys(COMPACT, "C.Fn 中的 Cd 项"),
     **dict.fromkeys(G1_RELAY, "同时按 CH 和 GR"),
@@ -662,6 +669,12 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
+        if did in PHOTOCELL_SKIP:
+            location = "TTL → LED → RF。" if did == "it32r" else ""
+            features["B08"]["limitation"] = location + "开启后关闭 S1/S2 光敏引闪，关闭开关后可重新选择。"
+        else:
+            location = "C.Fn 第 4 页 PIN 后的 OPT" if did == "v860iin_g3" else "C.Fn 中的 OPT"
+            features["B08"]["limitation"] = location + "。开启后，模式键跳过光控发射和接收。"
     if did in MENU_ZOOM or did in IT32:
         add("B09", "设置页单组变焦")
         groups = HEAD_ROWS[did]
@@ -721,14 +734,13 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
         if did in HEAD_EDITOR:
-            groups = "A–F" if did in HEAD_ROWS else "A–F 与 0–9"
-            features["C06"]["limitation"] = f"独立灯具页可选 {groups}，单次编辑开关、亮度或色温。"
+            features["C06"]["limitation"] = "独立灯具页可选 A–F 与 0–9，单次编辑开关、亮度或色温。"
         if "dual" in lighting:
             add("C07", "双模式调色", ("led_mgr",))
         if "program" in lighting:
             add("C08", "机内灯光编程", ("led_mgr",))
             if did in LAMP_STEPS:
-                features["C08"]["limitation"] = "连续 1–4 步，每步选一组的开关、亮度或色温。重启清空。"
+                features["C08"]["limitation"] = "连续 1–4 步，每步可独立选择 A–F 或 0–9 的开关、亮度或色温。重启清空。"
     if did in USB_TRIGGER and "usb_trigger" in opt:
         add("C09", "USB 引闪", ("usb_trigger",))
         if did in USB_OPTIONAL:

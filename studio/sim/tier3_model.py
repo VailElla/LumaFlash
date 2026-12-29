@@ -1687,6 +1687,10 @@ class BaseSimNode:
                     req_raw = p.get("wireless_mode") if p.get("wireless_mode") is not None else p.get("mode")
                     if req_raw is not None and str(req_raw).strip() != "":
                         self._set_speedlite_wireless_mode(req_raw)
+                    elif self.device_id in catalog.RADIO_ONLY_CYCLE:
+                        # Native F/O keys also advance an injected optical state to TX.
+                        next_role = {"TX": "RX", "RX": "ONCAM"}.get(self.wireless_mode, "TX")
+                        self._set_speedlite_wireless_mode(next_role)
                     else:
                         cur_idx = choices.index(self.wireless_mode) if self.wireless_mode in choices else -1
                         self._set_speedlite_wireless_mode(choices[(cur_idx + 1) % len(choices)])

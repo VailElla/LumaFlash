@@ -758,7 +758,14 @@ class Workflows(unittest.TestCase):
 
         info = devices.load("v860iin_g3").DEVICE
         source = ROOT / "devices/v860iin_g3/controls/panel.S"
-        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), g3_panel.asm.SOURCE_SHA256)
+        from families import ad600bm_groups_code as groups
+        shared = source.with_name("groups.S").read_bytes()
+        self.assertEqual(hashlib.sha256(source.read_bytes() + shared).hexdigest(), g3_panel.asm.SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(shared).hexdigest(), groups.SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(groups.CODE).hexdigest(), groups.SHA256)
+        ad = devices.load("ad600bm_g3").DEVICE
+        self.assertEqual(ad["out_size"], 55340)
+        self.assertLessEqual(ad["base"] + 55 * G3_BLOCK_SIZE, 0x0801E000)
         self.assertEqual(hashlib.sha256(g3_panel.asm.CODE).hexdigest(), g3_panel.asm.SHA256)
         self.assertEqual(80736 + g3_panel.SIZE, info["out_size"])
         folder = ROOT / "devices/shared/m0_dial"
@@ -767,7 +774,7 @@ class Workflows(unittest.TestCase):
             "../mode_link/codec.h", "../mode_link/dot.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
-        self.assertEqual(info["out_size"], 88128)
+        self.assertEqual(info["out_size"], 88512)
         extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
         self.assertEqual(extent, 87 * G3_BLOCK_SIZE)
         self.assertEqual(info["base"] + extent, 0x08018C00)

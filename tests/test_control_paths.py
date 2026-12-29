@@ -272,8 +272,7 @@ class Paths(unittest.TestCase):
                     dark = self.expect("confirm_light", "A90AD300")
                     self.assertFalse(dark["nodes"][1]["modeling_lamp"])
                     if d in c.HEAD_EDITOR:
-                        groups = "A–F 与 0–9" if d in c.BUTTON_MODULE else "A–F"
-                        self.note(d, "C06", OPTION, f"选用 led_mgr 后进入独立灯具页，{groups} 选组、取消与确认，核对 A9",
+                        self.note(d, "C06", OPTION, "选用 led_mgr 后进入独立灯具页，A–F 与 0–9 选组、取消与确认，核对 A9",
                                   suite, "只验证所选属性的控制帧与模拟接收，不推断其他灯具支持")
                     for i, (group, field, value) in enumerate((
                             ("A", "on", True), ("A", "dim", 55), ("B", "cct", 4300), ("A", "on", False)), 1):

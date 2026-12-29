@@ -57,7 +57,7 @@ from families.transmitter import number_option
 import antireplay  # noqa: E402
 import common  # noqa: E402
 import fri  # noqa: E402
-from families import avr_direct, hss_avr, shoot_avr  # noqa: E402
+from families import avr_direct, avr_manual, hss_avr, shoot_avr  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -4934,7 +4934,7 @@ def _collect_payload_patches(
             dg_code += _avr_call(spec["eep_write_fn"])
             dg_code += _avr_lds(24, spec["id_addr"])
             dg_code += _avr_jmp(spec["sync_fn"])
-            # The native converter saturates ordinary requests at 1/256.
+            patches.extend(avr_manual.relay(spec["id"]))
             # Reuse the ten spare bytes and verify its adjacent RET. BC is
             # already address-filtered here. Keep FE at normal full output.
             if len(dg_code) != len(dg_orig) - 10:

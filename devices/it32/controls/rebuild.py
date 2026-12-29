@@ -21,10 +21,10 @@ SITES = {
         (0x0806A24C, 0x0806A500),
     ),
     "it32r": (
-        (0x080948A0, 0x080956D9),
-        (0x08095FC0, 0x08096D8D),
+        (0x08094758, 0x080956D9),
+        (0x08095E40, 0x08096D8D),
         (0x080899C0, 0x08089EC0),
-        (0x0808A6D0, 0x0808A7D0),
+        (0x0808A6C4, 0x0808A7D0),
         (0x08069FD4, 0x0806A288),
     ),
 }
@@ -39,9 +39,10 @@ def assembly(board, tmp):
         # Put the switch beside its callback, before placing the rest of
         # digital.o in the smaller release bank on the R variant.
         gate = {"linked": "*control.o(.text.linked .rodata.linkcaption)", "radio": "*digital.o(.text.sample)", "control": "*digital.o(.text.dock)", "power": "*digital.o(.text* .rodata*)"}.get(name, "")
+        first = "*control.o(.text.rf)" if name == "control" and board == "it32r" else ""
         parts.extend(
             [
-                f".{name} 0x{start:x} : {{ *{name}.o(.text* .rodata*) {gate} }}",
+                f".{name} 0x{start:x} : {{ {first} *{name}.o(.text* .rodata*) {gate} }}",
                 f'ASSERT(SIZEOF(.{name})<=0x{end - start:x}, "budget for {name}")',
             ]
         )

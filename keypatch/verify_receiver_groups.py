@@ -52,11 +52,14 @@ def thumb(name, original, image):
     for handler in handlers:
         cpu = ev._selector_cpu(image, dev["base"], memory)
 
-        # G3's dial wraps 1..3 (0x0800c806). Native D/E array cells
-        # are not selectable. Do not feed them to the dispatcher.
-        for index in range(3 if name == "v860iin_g3" else 16):
-            _put(cpu, address, (base + index) % 16 if base == 10 else base + index)
-            slot = energy + (index if name == "v860iin_g3" else 0)
+        for index in range(16):
+            if name == "v860iin_g3":
+                _put(cpu, address, min(3, index + 1))
+                _put(cpu, R + 0xF7, 0x81 + index if index >= 3 else 0)
+                slot = energy + min(index, 2)
+            else:
+                _put(cpu, address, (base + index) % 16 if base == 10 else base + index)
+                slot = energy
 
             def receive(group, key, value, cpu=cpu, handler=handler, slot=slot):
                 ev._prop(cpu, handler, group, key, value)

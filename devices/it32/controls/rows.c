@@ -30,10 +30,18 @@ const u8 *it_read(const u8 *data,unsigned offset,u8 *dst,unsigned count) {
     if (count>width-x) count=width-x;
     if (wide) {
         for (unsigned i=0;i<count;++i) dst[i]=data[88+x+i];
+#if R_MODEL
+        while (p<end) {
+            const u8 *entry=data+199+2*(*p++);
+            unsigned pos=entry[0]-x;
+            if (pos<count) dst[pos]=entry[1];
+        }
+#else
         for (;p<end;p+=2) {
             unsigned pos=p[0]-x;
             if (pos<count) dst[pos]=p[1];
         }
+#endif
     } else {
         unsigned left=0;
         for (;p<end;p+=2) {

@@ -735,7 +735,9 @@ class Followup(unittest.TestCase):
                             self.assertEqual(payloads(act("master", "confirm_light")), [f"A90{group}{code}"])
                     for group in "0456789":
                         with self.assertRaises(SimError):
-                            act("master", "preview_light", {"group": group, "field": "dim", "value": 55})
+                            act("master", "preview_light", {"group": group, "field": "flash_cct", "value": 5700})
+                        act("master", "preview_light", {"group": group, "field": "dim", "value": 55})
+                        self.assertEqual(payloads(act("master", "confirm_light")), [f"A90{group}D137"])
                 finally:
                     self.studio.close()
 

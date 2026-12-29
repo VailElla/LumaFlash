@@ -34,10 +34,10 @@ def layout(v):
         (0x8D36+u, 0x8F58+u, "wheel group_dial"),
         (0x8F64+u, 0x906E+u, "fec basic cue_stop"),
         (0x5134+t, 0x5208+t, "factory commit count"),
-        (0x5220+t, 0x52C8+t, "factory_tail cue_advance.constprop.0 valid"),
+        (0x5220+t, 0x52C8+t, "factory_tail cue_advance valid"),
         (0x52DC+t, 0x53C4+t, "dial_entry"),
-        (0x53E8+t, 0x5624+t, "zoom wipe checksum cue_arm.constprop.0 latest ready sequence put"),
-        (0x5840+t, 0x5CF0 if v else 0x5C70, "dm_event.constprop.0 wireless cue_valid.constprop.0"),
+        (0x53E8+t, 0x5624+t, "zoom wipe checksum cue_arm latest ready sequence put"),
+        (0x5840+t, 0x5CF0 if v else 0x5C70, "dm_event.constprop.0 wireless cue_valid"),
         (0xABA8+z, 0xAD50+z, "from_eeprom inc legal reset"),
         (0xAE04+z, 0xAE20+z, "dm_stop"),
     )

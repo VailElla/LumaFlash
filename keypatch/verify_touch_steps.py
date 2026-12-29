@@ -21,6 +21,12 @@ class TouchSteps(unittest.TestCase):
             self.assertEqual(idle(n), list(payloads))
 
         # H holds the field name or the colour cell. > taps the value.
+        press("H>")
+        for group in (*range(11, 16), *range(11)):
+            press("+>>>>+>+")
+            expect(1, f"a9{group:02x}d300")
+            press(">>")
+        press(">>>>-H")
         press("H>>>>>")          # SAVE without a row yet
         press(">+")
         expect(3)

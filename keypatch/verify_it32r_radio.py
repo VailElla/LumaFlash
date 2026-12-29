@@ -55,6 +55,81 @@ class Radio(unittest.TestCase):
             self.assertEqual(get(restored.u, PREF), 0)
             self.assertEqual(get(cold(Board("it32r", pair("it32r")[1]), sector(restored)).u, PREF), 0)
 
+    def test_independent_distance_key_and_photocell(self):
+        from itertools import product
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
+        from verify_it32_lights import Touch
+
+        for key, near, block in product(range(2), repeat=3):
+            with self.subTest(key=key, near=near, block=block):
+                p = Touch("it32r", bool(key), 0)
+                p.tap(240, 16)
+                put(p.u, R + 0x1570 + get(p.u, R + 0xD0), key)
+                put(p.u, R + 0x1570 + get(p.u, R + 0xD2), 2)
+                put(p.u, R + 0xB85, 2)
+                if near:
+                    p.tap(100, 65)
+                if block:
+                    p.tap(100, 120)
+                self.assertEqual(get(p.u, R + 0xB85), 0 if block else 2)
+                self.assertEqual(p.screen()[-2:], (
+                    b"Dist 0-30m" if near else b"Dist 1-80m",
+                    b"S1/S2 Block" if block else b"S1/S2 Allow"))
+                put(p.u, R + 0x820, 1)
+                p.q.call(F + 0x1FEDC)
+                data = sector(p.q)
+                record = data[0x3850:0x38A0]
+                self.assertEqual(record[72], near)
+                self.assertEqual(record[46], 0 if block else 2)
+                self.assertEqual(record[78] & 0xF8, 0x60 | block << 4 | key << 3)
+                q = cold(Board("it32r", pair("it32r")[1]), data)
+                u = q.u
+                optical = R + 0x1570 + get(u, R + 0xD2)
+                self.assertEqual(get(u, optical), 0 if block else 2)
+                self.assertEqual(get(u, R + 0x1570 + get(u, R + 0xD0)), key)
+                self.assertEqual(bytes(u.mem_read(R + 0x1FD94, 2)), bytes((near, block)))
+
+                def run(start, end, regs=()):
+                    for reg, val in regs:
+                        u.reg_write(reg, val)
+                    u.emu_start(F + start + 1, F + end, count=500)
+                    self.assertEqual(u.reg_read(UC_ARM_REG_PC), F + end)
+
+                for mode in (1, 2):
+                    for start, end, reg in ((0x26EFA, 0x26F02, UC_ARM_REG_R2),
+                                            (0x2B62E, 0x2B638, UC_ARM_REG_R4)):
+                        run(start, end, [(reg, mode)])
+                        self.assertEqual(get(u, optical), 0 if block else mode)
+                    # Even a stale setting must be filtered before reaching the IRQ mirror.
+                    put(u, optical, mode)
+                    run(0x14512, 0x14518, [(UC_ARM_REG_R0, R + 0xD2),
+                                          (UC_ARM_REG_R1, R + 0xB85), (UC_ARM_REG_R5, R + 0x1570)])
+                    self.assertEqual(get(u, R + 0xB85), 0 if block else mode)
+
+                writes = []
+                for pc in (0x3E4EC, 0x3E468, 0x3D926, 0x36BE0):
+                    q.stub(F + pc, lambda *_: None)
+                q.stub(F + 0x3E3B0, lambda reg, val, *_: writes.append((reg, val)))
+                put(u, R + 0x82C, 1)
+                put(u, R + 0x82D, 2)
+                run(0x15078, 0x1507C)
+                run(0x27542, 0x27548)
+                q.call(F + 0x26894, 0)  # original receive path
+                self.assertEqual(writes, [(62, 80 if near else 68)] * 2 + [(62, 68)])
+                q.call(F + 0xD32C, count=4000000)
+                self.assertEqual(get(u, R + 0x1FD94, 2), 0)
+                # Replay the untagged Test5 KEY layout.
+                legacy = bytearray(data)
+                legacy[0x3850 + 46] = 2
+                legacy[0x3850 + 72] = key
+                legacy[0x3850 + 78] = (0xB4, 0x4A, 0x36, 0xC8)[2 * near + block]
+                old = cold(Board("it32r", pair("it32r")[1]), bytes(legacy)).u
+                self.assertEqual(get(old, R + 0x1FD94, 2), 0)
+                self.assertEqual(get(old, PREF), near)
+                self.assertEqual(get(old, R + 0x1FD81), 0x4A if block else 0xB4)
+                self.assertEqual(get(old, R + 0x1570 + get(old, R + 0xD0)), key)
+                self.assertEqual(get(old, R + 0x1570 + get(old, R + 0xD2)), 2)
+
     def test_fifo_and_slot(self):
         for slot in range(4):
             source = cm._resolve_original(it32r.DEVICE)

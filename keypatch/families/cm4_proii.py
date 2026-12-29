@@ -23,7 +23,7 @@
 
 2. **iT30Pro（6 台）与 iT32 / iT32_WZ（2 台，含 7 份内嵌 X5 Cortex-M0 子固件，G3 V2.0 容器）**：
    * 私有密钥：``Trigger Dist`` 复用（``0-30m`` -> ``KEY ^ (ID & 0x7F)``）+ 双同步字点 + TX/RX 轮询即时生效 +
-     PA 满功率保持 + （iT32）磁吸 pogo-pin bit7 同步与全部 7 份 X5 子固件改写；
+     保留原版 PA 两档 + （iT32）磁吸 pogo-pin bit7 同步与全部 7 份 X5 子固件改写；
    * ``unlock_1024``：扩展 ``step_M_power``、滑块/按键上限至 ``0x64``（``1/1024`` / ``0.0``），
      脉冲查表通过代码洞安全单调低脉宽表避免越界下溢，``fmt_MTX``/``fmt_RX`` 清晰零豆腐块显示 ``1/1024``；
    * ``overdrive_11``：途径 A 安全满放档 ``1.1/1``（**绝不改高压充电电压**，1.6× 安全脉宽 + 仅满放档放宽
@@ -1528,7 +1528,7 @@ def build_it_cave(spec: IT30ProSpec, key: int) -> tuple[bytes, dict[str, int]]:
     """为 iT30Pro / iT32 / iT32R 在 ``spec.cave_addr`` 构造私有密钥代码洞（<= 0xB0 B），返回 ``(blob, addrs)``。
 
     - 当 ``spec.ext is not None``（iT30Pro / iT32）：读取独立持久化状态字节 ``EXT_RAM_KEY_MODE``，零占用原版 ``Trigger Dist``；
-    - 当 ``spec.ext is None``（如主 Flash 仅余 180 B 的 iT32R）：读取原版 ``settings[dist_idx]``（``Trigger Dist`` 0-30m=KEY开 / 1-80m=原版）。
+    - 当 ``spec.ext is None``（如主 Flash 仅余 180 B 的 iT32R）：读取轮播控件 ``settings[dist_idx]`` 的 KEY 状态。独立距离值由 RF 页维护。
     """
     base = spec.cave_addr
     assert (base & 3) == 0
@@ -7861,14 +7861,6 @@ def _plan_it(
         "Receiver(RX) 主循环轮询 hook -> 0x%08X（KEY/抗重放切档毫秒级即时生效）" % poll_tgt,
     ))
 
-    # 仅在 ext is None（如主 Flash 仅余 180 B 的 iT32R 复用 Trigger Dist）时旁路 PA 衰减，保持满功率发射；
-    # 其余拥有独立 KEY 磁贴的机型 100% 保留原版 Trigger Dist (0-30m / 1-80m) PA 衰减逻辑！
-    if spec.ext is None:
-        patches.append((
-            _off(spec.pa_cbz_va), ORIG_PA_CBZ, t16_b(spec.pa_cbz_va, spec.pa_cbz_target),
-            "旁路 Trigger Dist PA 衰减分支 (0-30m 保持满功率发射，与私有密钥开关复用)",
-        ))
-
     if spec.device_id == "it32r":
         # This board uses the former distance selector as its KEY switch.
         # Rename the carousel, detail page and choices in place. Value 1
@@ -10716,14 +10708,8 @@ def verify_spec(
         check(ok, "Unicorn %s 轮询即时生效: KEY 0->1(0x%04X) / 1->0(0x%04X)%s / 稳态去重全通过"
               % (mode_name, s_on, s_off, " / 1->2(AR 12B+白化+频偏)" if ar_on else ""))
 
-    if spec.ext is None:
-        want_b = t16_b(spec.pa_cbz_va, spec.pa_cbz_target)
-        check(payload[_off(spec.pa_cbz_va):_off(spec.pa_cbz_va) + 2] == want_b,
-              "Trigger Dist 0-30m PA 衰减旁路校验通过（开启私有密钥时保持满功率发射）")
-    else:
-        # 验证原版 Trigger Dist (pa_cbz_va) 100% 未占用、未改动！
-        check(payload[_off(spec.pa_cbz_va):_off(spec.pa_cbz_va) + 2] == ORIG_PA_CBZ,
-              "原版 Trigger Dist (0-30m / 1-100m / 1-80m) PA 衰减逻辑 100% 原版保留（零占用）")
+    check(payload[_off(spec.pa_cbz_va):_off(spec.pa_cbz_va) + 2] == ORIG_PA_CBZ,
+          "原版 Trigger Dist PA 衰减分支保留")
 
     if spec.pogo_id_va is not None:
         p_off = _emu_it32_pogo(payload, spec, ident=5, key_mode=0)

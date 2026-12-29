@@ -72,10 +72,7 @@ def _regions(spec, image):
     mount = s.led_inj_base + section.index(signature) - 4
     if not s.led_inj_base + 0x380 <= mount < s.led_inj_base + 0x500:
         raise ValueError("Unexpected LED page geometry")
-    if family.LED_GRP_WIRES not in (
-        (80, 10, 11, 12, 13, 14, 15, 1, 2, 3),
-        (80, 10, 11, 12, 13, 14, 15, *range(10)),
-    ):
+    if family.LED_GRP_WIRES != (80, *range(10, 16), *range(10)):
         raise ValueError("Unsupported X3 group order")
     cfg = x3_preset._X3_PRESET_MODELS[s.device_id]
     rebuild = cfg["enc_hook"] - 0x1E

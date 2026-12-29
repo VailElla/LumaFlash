@@ -23,7 +23,9 @@ def exercise(page, origin, folder):
         path = urlparse(route.request.url).path
         if not route.request.url.startswith(origin + "/"):
             route.abort()
-        elif path.startswith("/api/") and path not in ("/api/devices", "/api/options/preview", "/api/health"):
+        elif path.startswith("/api/") and path not in (
+            "/api/devices", "/api/options/preview", "/api/health", "/api/guide/models"
+        ):
             route.fulfill(json={"ok": True, "items": [], "presets": [], "devices": [], "builds": []})
         else:
             route.continue_()
@@ -31,51 +33,60 @@ def exercise(page, origin, folder):
     page.route("**/*", isolate)
 
     def select(*devices):
-        page.goto(origin)
+        page.goto(origin + "/advanced")
         for did in devices:
-            page.locator(f'[data-testid="device-card"][data-device-id="{did}"]').click(position={"x": 15, "y": 15})
-        page.locator('[data-wiz-next="1"]').click()
+            page.locator(f'#registry input[data-device="{did}"]').check()
+        page.locator('[data-stage="configure"]').click()
+        page.locator("#activeModel").select_option(devices[0])
+
+    def upload():
+        with page.expect_file_chooser() as picked:
+            page.locator("#importProfile").click()
+        picked.value.set_files(path)
 
     select("x3pros")
-    card = page.locator('[data-profile-device="x3pros"]')
-    mode = card.locator('[data-opt-id="mode"]')
-    mode.select_option("id99")
-    expect(card.locator("[data-option-effects]")).to_contain_text("ID=99")
-    card.locator("[data-preview-profile]").click()
-    expect(page.locator(".build-profile-list")).to_contain_text("当前不生效")
+    mode = page.locator('[data-option="mode"]')
+    with page.expect_response("**/api/options/preview") as preview:
+        mode.select_option("id99")
+    assert preview.value.status == 200
+    expect(page.locator("#effect")).to_contain_text("ID 99 时兼容旧设备双发")
+    expect(page.locator("#effect")).to_contain_text("开启 KEY 或抗重放时仅发送配对帧")
     with page.expect_download() as transfer:
-        page.locator("[data-confirm-profile]").click()
+        page.locator("#exportProfile").click()
     path = Path(folder) / "profile.json"
     transfer.value.save_as(path)
     profile = json.loads(path.read_text())
+    assert profile["target_id"] == "x3pros"
     assert profile["options"] == {"mode": "id99"}
     assert set(profile) == {"target_id", "schema", "input_sha256", "options"}
     select("x3pros", "x3pro")
     expect(mode).to_have_value("keybtn")
-    card.locator("[data-profile-file]").set_input_files(path)
-    page.locator("[data-cancel]").click()
+    upload()
+    expect(page.locator("#sheetTitle")).to_have_text("核对导入的设置")
+    page.locator("#dismiss").click()
     expect(mode).to_have_value("keybtn")
-    card.locator("[data-profile-file]").set_input_files(path)
-    page.locator("[data-confirm-profile]").click()
+    upload()
+    page.get_by_role("button", name="应用更改", exact=True).click()
     expect(mode).to_have_value("id99")
-    card.locator("[data-default-profile]").click()
-    expect(page.locator("[data-confirm-profile]")).to_be_visible()
+    page.locator("#resetAll").click()
+    expect(page.locator("#sheet")).to_be_visible()
     page.keyboard.press("Escape")
-    expect(page.locator("[data-confirm-profile]")).to_have_count(0)
+    expect(page.locator("#sheet")).to_be_hidden()
     expect(mode).to_have_value("id99")
-    card.locator("[data-default-profile]").click()
-    page.locator("[data-confirm-profile]").click()
+    page.locator("#resetAll").click()
+    page.locator("#sheetActions").get_by_text("恢复默认", exact=True).click()
     expect(mode).to_have_value("keybtn")
-    wrong = page.locator('[data-profile-device="x3pro"]')
-    wrong.locator("[data-profile-file]").set_input_files(path)
-    expect(page.get_by_text("构建配置未应用", exact=True)).to_be_visible()
-    expect(page.locator("[data-confirm-profile]")).to_have_count(0)
+    page.locator("#activeModel").select_option("x3pro")
+    upload()
+    expect(page.get_by_role("alert").filter(has_text="底包摘要")).to_contain_text("不匹配")
+    expect(page.locator("#sheet")).to_be_hidden()
+    page.locator("#activeModel").select_option("x3pros")
     for old, expected in (({"led_prog": True}, True), ({"led_mgr": False, "led_prog": True}, False),
                           ({"led_prog": True}, False)):
         path.write_text(json.dumps(old))
-        card.locator("[data-profile-file]").set_input_files(path)
-        page.locator("[data-confirm-profile]").click()
-        assert page.locator("#dev-standalone-lights").is_checked() == expected
+        upload()
+        page.get_by_role("button", name="应用更改", exact=True).click()
+        expect(page.locator('[data-option="led_mgr"]')).to_be_checked(checked=expected)
     assert not errors, errors
     print("Studio save, reload, version binding, import, cancel, reset and old lighting choices passed")
 

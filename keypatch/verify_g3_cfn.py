@@ -102,6 +102,102 @@ class G3MenuTests(unittest.TestCase):
                  42, 45, 48, 50, 53, 56, 58, 61, 64]
         self._sweep_power(ad, codes, {0x20000129: b"\x01\x02"}, 0x2000014C, 0x2000011C, 0x40)
 
+    def test_g3_native_wire_selector(self):
+        from verify_panel_ui import _Panel, _image, _original, R, SP
+        for nikon in (False, True):
+            if nikon:
+                did, role, slot, shadow, cap = "v860iin_g3", 0x431, 0x434, 0xF7, 3
+                key, pack, load, record, size, field = 0xC714, 0x4D90, 0xE910, 0xF64, 64, 11
+                display, sites = 0x7E4, (0x7ADE, 0x8024, 0x8070)
+            else:
+                did, role, slot, shadow, cap = "ad600bm_g3", 0x11E, 0x11F, 0xCFC, 5
+                key, pack, load, record, size, field = 0x6F4C, 0x4630, 0xDE40, 0x820, 44, 9
+                display, sites = 0x378, (0x4DF8,)
+            stock = _Panel(did, _original(did))
+            for ar in (False, True):
+                p = _Panel(did, _image(did, anti_replay=ar))
+                u = p.uc
+                p.set(R+role, 4 if nikon else 1)
+                p.set(R+slot, 1)
+                images = set()
+                for n in range(1, 17):
+                    with self.subTest(device=did, ar=ar, ordinal=n):
+                        native = min(n, cap)
+                        self.assertEqual(u.mem_read(R+slot, 1)[0], native)
+                        for site in sites:
+                            u.mem_write(R+display, bytes(1920 if nikon else 1024))
+                            p.call(site, 7 if nikon else 5, 50 if nikon else 122, native, end=site+4)
+                            pixels = bytes(u.mem_read(R+display, 1920 if nikon else 1024))
+                            self.assertTrue(any(pixels))
+                            if site == sites[0]:
+                                images.add(pixels)
+                            else:
+                                self.assertIn(pixels, images)
+                        p.call(pack, R+0x1200)
+                        saved = bytes(u.mem_read(R+0x1200, size))
+                        self.assertEqual(saved[field], native)  # safe for unmodified firmware too
+                        self.assertEqual(saved[15 if nikon else 42], 0 if n <= cap else n+128)
+                        stock.uc.mem_write(R+record, saved)
+                        stock.call(0x145D4 if nikon else load)
+                        self.assertEqual(stock.uc.mem_read(R+slot, 1)[0], native)
+                        u.mem_write(R+record, saved)
+                        p.set(R+slot, 0)
+                        p.set(R+shadow, 0)
+                        if nikon:
+                            p.call(load, end=load+4)
+                        else:
+                            p.call(load)
+                        self.assertEqual(u.mem_read(R+slot, 1)[0], native)
+                        self.assertEqual(u.mem_read(R+shadow, 1)[0], 0 if n <= cap else n+128)
+                        p.call(key)
+                        self.assertEqual(u.reg_read(SP), p.stack)
+                self.assertEqual(len(images), 16)
+                self.assertEqual(u.mem_read(R+slot, 1)[0], 1)
+                if nikon:
+                    for entry, end, order in (
+                        (0x5614, 0x56FC, range(16, 0, -1)),
+                        (0xC1DA, 0xC2C8, (*range(2, 17), 1)),
+                    ):
+                        for n in order:
+                            p.call(entry, end=end)
+                            self.assertEqual(u.mem_read(R+slot, 1)[0], min(n, cap))
+                            self.assertEqual(u.mem_read(R+shadow, 1)[0], 0 if n <= cap else n+128)
+                # Optical mode must still use the original three addresses.
+                p.set(R+role, 2)
+                for n in (2, 3, 1):
+                    p.call(key)
+                    self.assertEqual(u.mem_read(R+slot, 1)[0], n)
+
+    def test_ad600bm_driver_tables_and_display(self):
+        from verify_panel_ui import _Panel, _image, R
+        from verify_hss import _original
+
+        for image in (_original("ad600bm_g3"), _image("ad600bm_g3")):
+            p = _Panel("ad600bm_g3", image)
+            p.set(R+0x11E, 1)
+            p.set(R+0x11F, 1)
+            p.set(R+0x129, 1)
+            p.uc.mem_write(R+0x170, struct.pack("<H", 330))
+            seen = set()
+            for i in range(31):
+                code = 8*i//3
+                p.set(R+0x14D, code)
+                p.set(R+0x153, code & ~7)
+                p.call(0x635C)
+                p.call(0x641C)
+                index = p.uc.mem_read(R+0x164, 1)[0]
+                self.assertEqual(index, max(0, 24-i))
+                timing = tuple(int.from_bytes(p.uc.mem_read(R+off, 2), "little")
+                               for off in (0x180, 0x196, 0x184))
+                if i < 25:
+                    seen.add(timing)
+                if i >= 24:
+                    self.assertEqual(timing, (100, 18, 50))
+                p.call(0x5C40)
+                if code >= 72:
+                    self.assertEqual(p.uc.mem_read(R+0x14D, 1)[0], 64)
+            self.assertEqual(len(seen), 25)
+
     def test_ad600bm_original_pages_when_available(self):
         path = Path(cm.resolve_image(ad.SPEC))
         if not path.is_file():

@@ -161,9 +161,10 @@ class Inventory(unittest.TestCase):
         self.assertEqual(
             (main["x3n"]["tx_std"], main["x3n"]["tx_linear"]), ("A–C", "A–E")
         )
-        self.assertNotEqual(
-            main["v860iin"]["rx_addresses"], main["v860iin_g3"]["rx_addresses"]
-        )
+        for did in ("v860iin", "v860iin_g3", "ad600bm_g3"):
+            self.assertEqual(main[did]["rx_addresses"], "A–F/0–9")
+        self.assertEqual(ttl_groups.receive_groups("v860iin_g3", original=True), "ABC")
+        self.assertEqual(main["v860iin_g3"]["tx_std"], "A–C")
 
 
 def run(strict):

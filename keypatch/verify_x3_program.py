@@ -219,10 +219,10 @@ class Program(unittest.TestCase):
                     b.click(2)
                 self.assertEqual(b.byte(172), 1)
                 names = []
-                for _ in range(10):
+                for _ in range(17):
                     names.append(b.caption(16))
                     b.click(6)
-                self.assertEqual(names, ["GRP " + i for i in [*"ABCDEF123", "ALL"]])
+                self.assertEqual(names, ["GRP " + i for i in [*"ABCDEF0123456789", "ALL"]])
                 for _ in range(16):
                     b.click(1)
                     b.click(6)
@@ -232,10 +232,10 @@ class Program(unittest.TestCase):
                 b.event(8, 6)
                 b.click(10)
                 b.click(12)
-                self.assertEqual(b.record(14), (5, 55, 57, 7))
+                self.assertEqual(b.record(14), (15, 51, 57, 7))
                 b.click(2)
                 self.assertEqual(b.caption(15), "STEP 15/15")
-                self.assertEqual(b.record(14), (7, 50, 56, 6))
+                self.assertEqual(b.record(14), (0, 50, 56, 6))
                 b.click(0)
                 self.assertEqual(b.focus(12), menu)
                 b.click(21)
@@ -249,7 +249,7 @@ class Program(unittest.TestCase):
                 b.click(21)
                 b.click(1)
                 b.click(6)
-                for _ in range(10):
+                for _ in range(50):
                     b.click(7)
                 self.assertEqual(b.caption(17), "OFF")
                 b.time(0xFFFFFFF0)
@@ -408,7 +408,7 @@ class Program(unittest.TestCase):
         self.assertEqual(len(b.frames), 64)
         self.assertEqual(
             [f[1] for f in b.frames[::4]],
-            [10, 11, 12, 13, 14, 15, 1, 2, 3, 80, 10, 11, 12, 13, 14, 15],
+            [*range(10, 16), *range(10)],
         )
         self.assertEqual(b.byte(179), 0)
         self.assertFalse(b.shots)

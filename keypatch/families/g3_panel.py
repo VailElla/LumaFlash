@@ -20,6 +20,12 @@ WORK = 0x20001700
 # Check the output of the preceding patch, not just the input. The last
 # two calls only exist in a build with extended manual steps.
 HOOKS = {
+    "group_next": (0xC806, "1048032c"),
+    "group_prev": (0x5614, "56480178"),
+    "group_inc": (0xC1DA, "5d48f3e7"),
+    "group_pack": (0x4DFC, "0022ca70"),
+    "address": (0xF368, "09339842"),
+    "optical_cycle": (0x1242E, "521cd2b2"),
     "pin": (0x82F6, "20480078"),
     "fire": (0x8354, "00f068fb"),
     "front": (0x13C1E, "fcf743fe"),
@@ -75,7 +81,7 @@ def dial_image(start, mask, spec, data, key):
         r+0x402, r+0x40E, r+0x446, 0, r+0x497, r+0x47A, r+0x46C, r+0x455, r+0x4D1,
         r+0x4FB, r+0x7E4, r+0xF64, r+0x39C, F+0x64C5, F+0xE5B1, F+0x102AD,
         F+0x13969, F+0x8931, F+0x3011, F+0x9D95, F+0x9D81,
-        0x4C46D3DC, 14 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
+        0x4C46D3DC, 15 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
     )
     struct.pack_into("<31I4B", code, labels["profile"], *fields)
     mode_dot.attach(code, data, start + len(asm.CODE), dial, key=key, secure=mask & 8,
@@ -94,6 +100,16 @@ def ops(start, mask):
         dest = (start + len(asm.CODE) + dial.OFFSETS[label] if label in dial.OFFSETS
                 else start + asm.OFFSETS[name])
         yield addr, bytes.fromhex(old), family.t_bl(addr, dest)
+    # Native key and encoder continuations. Keep all three receive screens.
+    yield F + 0xC80A, bytes.fromhex("0470"), bytes.fromhex("f0bd")
+    yield F + 0x5618, bytes.fromhex("0129"), family.t_b(F + 0x5618, F + 0x56FC)
+    for offset in (0x7ADE, 0x8024, 0x8070):
+        addr = F + offset
+        yield addr, family.t_bl(addr, F + 0x5EE0), family.t_bl(addr, start + asm.OFFSETS["group_draw"])
+    # The native unpacker is a leaf. Preserve LR and the next word transfer.
+    addr = F + 0x14628
+    yield (addr, bytes.fromhex("484bc2781a70ca680260"),
+           b"\x00\xb5" + family.t_bl(addr + 2, start + asm.OFFSETS["group_unpack"]) + bytes.fromhex("08bc9e46"))
     site = start + len(asm.CODE) + len(dial.CODE)
     for addr, expected, offset in ((0x5196, "0a23fbe7", mode_dot.BACK),
                                    (0xBD66, "01700a29", mode_dot.FAST),
@@ -136,7 +152,7 @@ def install(spec, data, mask, key, report=None):
                 "offset": len(data),
                 "before": "",
                 "after": f"{SIZE} B",
-                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD, PIN"
+                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD, PIN, OPT"
                 + (", LOW" if mask & 4 else ""),
             }
         )
@@ -162,6 +178,6 @@ def verify(spec, patched, key, options):
         data[i : i + len(old)] = old
     if flags(opts) != mask or install(spec, data, mask, key) != patched:
         return [(False, "V860II-N G3 panel or build settings changed")]
-    return [(True, f"V860II-N G3 C.Fn TX/RX/PIN, {SIZE} B")] + family.verify(
+    return [(True, f"V860II-N G3 C.Fn TX/RX/PIN/OPT, {SIZE} B")] + family.verify(
         spec, bytes(data), key, options=opts
     )

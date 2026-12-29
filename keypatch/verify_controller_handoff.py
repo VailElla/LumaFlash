@@ -89,6 +89,57 @@ class Handoff(unittest.TestCase):
             expected = [] if mode in ("OFF", "no sample") else ["HSS" if high else "REG"]
             self.assertEqual(lamp.branches[before:], expected, (address, state, frames))
 
+    def test_linear_tcm_from_native_shutters(self):
+        """Capture on each TX, convert in Studio, replay on two live emulated receivers."""
+        from exposure import Target
+        from verify_shooting import act, transmit
+
+        sources = (catalog.DOT | catalog.COMPACT | catalog.AVR |
+                   catalog.X1T | catalog.X2T | {"v860iin_g3"})
+        self.assertEqual(sources, catalog.TX - catalog.TCM_HEAD - catalog.TCM_GROUP - catalog.TCM_BANK)
+        for did, meter_b in product(sorted(sources), (False, True)):
+            group = "B" if meter_b else "A"
+            address = 10 + meter_b
+            rows = shutters(did, all_shoot=True, slot=4, linear=1, meter_b=meter_b)
+            for high, frames in enumerate(rows):
+                with self.subTest(device=did, group=group, high=high):
+                    edge = first_edge(frames)
+                    command, raw = choose_measurement(frames[:edge], address=address, standard_only=False)
+                    self.assertEqual(command, 0xE5)
+                    self.assertIn(bytes((0xA9, address, command, raw)), frames[:edge])
+                    # Some segment transmitters also emit a B9 FF disabled marker.
+                    other = choose_measurement(frames[:edge], address=21 - address, standard_only=False)
+                    self.assertIn(other, (None, (0xB9, 0xFF)))
+                    n = transmit(did, selected_groups=[group], ttl_protocol="linear",
+                                 sync_mode="HSS" if high else "FRONT",
+                                 groups_state={group: {"mode": "TTL", "ttl_comp": 1}})
+                    seq = act(n, "prepare_exposure", e5={group: raw}, now_ms=0)["sequence"]
+                    self.assertFalse(act(n, "tcm_convert", group=group)["converted"])
+                    act(n, "shutter_fire", sequence=seq, now_ms=1)
+                    out = act(n, "tcm_convert", group=group)
+                    self.assertFalse(out["native_paths"]["local"] or out["native_paths"]["groups"])
+                    self.assertEqual([r["group"] for r in out["converted"]], [group])
+                    mode, power = packets(out["payloads_hex"])
+                    code = Target.linear(raw).manual()
+                    self.assertEqual(mode, bytes((0xA9, address, 0xB1, 1)))
+                    self.assertEqual(power, bytes((0xA9, address, 0xBC, code)))
+                    self.assertFalse(act(n, "tcm_convert", group=group)["converted"])
+
+                    # Reuse the actual preparation, sync selector and release on
+                    # both receiver CPUs. Substitute only the metered group.
+                    manual = []
+                    for p in frames:
+                        if p[:2] == bytes((0xA9, address)) and p[2] in (0xB1, 0xB9, 0xE5):
+                            if mode not in manual:
+                                manual.extend((mode, power))
+                        else:
+                            manual.append(p)
+                    modes = (code, "OFF")
+                    if meter_b:
+                        a = next(p[3] for p in frames[:edge] if p[:3] == b"\xa9\x0a\xbc")
+                        modes = (a, code)
+                    self.deliver(tuple(receivers(self.image)), manual, high, modes)
+
     def test_all_transmitters_after_mute(self):
         for standard in (False, True):
             lamps = tuple(receivers(self.image, standard))

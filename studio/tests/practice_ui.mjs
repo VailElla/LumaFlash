@@ -75,8 +75,12 @@ export async function lightingAndPresetChecks({evalJs, check}) {
         return false;
       input.value = invalid;
       if (input.checkValidity()) return false;
-      input.value = min + step;
-      return input.checkValidity();
+      for (const value of [min, min + step, max]) {
+        input.value = value;
+        if (!input.checkValidity()) return false;
+      }
+      input.value = min + step / 2;
+      return !input.checkValidity();
     };
     const button = name => [...root.querySelectorAll("button")].some(b => b.textContent === name);
     const attach = async (model,firmware,role,card = {}) => {
@@ -96,9 +100,9 @@ export async function lightingAndPresetChecks({evalJs, check}) {
       await attach("ad200proii_mask","patched","rx");
       if (!colorRange(2800,6000,100,8500) || !button("设色温")) return "AD200 Pro II 色温";
       await attach("v100s","patched","tx");
-      if (!colorRange(2800,6000,100,8000) || !button("设色温")) return "V100-S Gr 色温";
+      if (!colorRange(1800,10000,100,10100) || !button("设色温")) return "V100-S Gr 色温";
       await attach("x2ts","patched","tx");
-      if (!colorRange(2800,6500,100,1800) || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
+      if (!colorRange(1800,10000,100,1700) || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
       const lampSelect = label => [...root.querySelectorAll("label")]
         .find(l => l.firstChild.textContent === label)?.querySelector("select");
       const head = lampSelect("造型灯组");

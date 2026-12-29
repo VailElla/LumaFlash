@@ -12,9 +12,6 @@ typedef void *Obj;
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
-#define TS_MASK 0xfc0eu
-#define TS_MIN 18
-#define TS_MAX 100
 #include "../../shared/touch_steps.h"
 enum { GROUP, TARGET, LESS, APPLY, MORE, BUTTONS };
 enum { POWER, DIM, TEMP, FLASH, MODES };

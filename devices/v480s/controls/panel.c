@@ -27,10 +27,8 @@ typedef struct {
 } Board;
 _Static_assert(sizeof(Board) == 46 * 4, "Board table mismatch");
 #define HW ((const Board *)0x080a6000u)
+#include "../../shared/lamp_sequence.h"
 #if STANDALONE
-#define TS_MASK (HW->first ? 0x3c00u : 0x7c00u)
-#define TS_MIN 28
-#define TS_MAX 60
 #include "../../shared/touch_steps.h"
 #define STEPS (&S->steps)
 #endif
@@ -353,7 +351,7 @@ static void set(unsigned id, int n) {
             g->flash = bound(n,18,100);
             g->jobs |= PULSE;
         } else {
-            g->temp = bound(n,28,60);
+            g->temp = bound(n,LF_CCT_MIN,LF_CCT_MAX);
             g->jobs |= KELVIN;
         }
     }

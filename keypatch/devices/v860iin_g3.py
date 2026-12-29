@@ -54,7 +54,7 @@ DEVICE = {
     "container_name": "V860N2_V2.0_key{key:04X}_container.bin",
     "notes": (
         "V860II-N G3 主板（STM32F0 Cortex-M0，V2.0 -> V9.1.2）："
-        "C.Fn 提供 TX（默认 STD）、RX（默认 AUT）、单触点 PIN（默认 OFF）与可选 LOW（默认 OFF）。第 3 页第 3 行 SHT 选择 ONE 单拍或 ALL 群拍，第 2 行新增独立 KEY 三态开关（RAM 0x20001039，原生 Flash 持久化："
+        "C.Fn 提供 TX（默认 STD）、RX（默认 AUT）、单触点 PIN、跳过光控 OPT 与可选 LOW（三项默认 OFF）。第 3 页第 3 行 SHT 选择 ONE 单拍或 ALL 群拍，第 2 行新增独立 KEY 三态开关（RAM 0x20001039，原生 Flash 持久化："
         "OFF=原版 50024/(ID+1) / ON=私有 KEY^(ID&0x7F) / AR=12B SPECK-64/128 双端抗重放），"
         "100% 保留原版 LIGHT 背光、无线 ID (01..99) 及全部 9 项原版 C.Fn；"
         "默认开启 Master TX + Slave RX 双端三层抗重放（滚动码 + 32-bit MAC + 硬件白化 + 8B 前导 + 密钥频偏 + 封堵 0x1A/PKTLEN=1 盲闪）；"

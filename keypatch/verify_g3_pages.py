@@ -18,7 +18,7 @@ class Dial(g.Bench):
     def __init__(self, low, steps, data=None):
         super().__init__(low, True, steps)
         self.height = 15 if steps else 7
-        self.top = 14 + int(low)
+        self.top = 15 + int(low)
         self.hook(0x141B8, self.skip)
         self.storage = p = Page(self.uc, self.d, data)
         self.uc.mem_write(g.panel.WORK, b"\xb7" * 80)
@@ -137,9 +137,9 @@ class G3Pages(unittest.TestCase):
             n.set(R+0x447, 1)
             n.frames.clear()
             for _ in range(i):
-                n.menu(18)
+                n.menu(19)
                 n.invoke(page.tick)
-            n.menu(20)
+            n.menu(21)
             n.invoke(page.tick)
             self.assertFalse(n.frames or n.commands)
             self.assertEqual(n.byte(g.POWER), 12)

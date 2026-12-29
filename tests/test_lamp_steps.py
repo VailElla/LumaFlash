@@ -39,7 +39,7 @@ class LampSteps(unittest.TestCase):
                     for enabled in (False, True):
                         self.studio.update_node_config("master", {"options": {"led_mgr": enabled}})
                         for group, field, value in (("A", "dim", 9), ("ALL", "dim", 35),
-                                                    ("A", "cct", 2600), ("A", "cct", 4201)):
+                                                    ("A", "cct", 1700), ("A", "cct", 4201)):
                             with self.assertRaises(SimError):
                                 self.head(group, field, value)
                         self.head("A", "on", True)
@@ -116,19 +116,12 @@ class LampSteps(unittest.TestCase):
         # Choosing a group to edit in a flash preset, and picking a light
         # from the independent program page, use different address lists.
         for did in sorted(c.LAMP_STEPS):
-            groups = ("ABCDEF0123456789" if did in c.BUTTON_MODULE else
-                      "ABCDEF123" if did in c.IT30 | c.V100 else
-                      "ABCDE" if did == "v480c" else "ABCD" if did in c.V480 else "ABCDEF")
             with self.subTest(device=did):
                 try:
                     self.controller(did)
                     self.studio.update_node_config("master", {"options": {"led_mgr": True}})
                     self.add("lamp", "ad300proii", group="F")
                     for code, group in enumerate("0123456789ABCDEF"):
-                        if group not in groups:
-                            with self.assertRaises(SimError, msg=(did, group)):
-                                self.act("preview_light", group=group, field="on", value=True)
-                            continue
                         self.put(1, group, "on", True)
                         frame = f"A9{code:02X}D301"
                         out = self.act("run_lights", [frame])

@@ -4,8 +4,8 @@ Only the original Gr implementation, no firmware image or user configuration.
 Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.
 """
 
-SOURCE_SHA256 = "616b245e3cda5822313709322f44d1e0195468f431089983be22775c1b4b2f46"
-CODE_SHA256 = "eb9da9a4de652e1f2b47d852ea35404b58f5974674af69a804c50122005555e8"
+SOURCE_SHA256 = "b3aa0260e8f6337bab2f36d35a0bc882e03b6f3b147e2576a039f59a5f5abf56"
+CODE_SHA256 = "6ce88b421aef5e296ebbc7f65178755b4fffb3a8fda97f4be2b94df06366f4eb"
 START = 0x080e0000
 ENTRIES = {
     "gr_pack": 0x080e3328,
@@ -227,8 +227,8 @@ CODE = bytes.fromhex(
     "b1 fb f3 f1 28 46 2a 4b 98 47 01 21 b6 e7 02 2b de d1 ba f1 00 0f 18 bf 05 20 09 fb 00 44 64 2c"
     "a8 bf 64 24 0a 2c b8 bf 0a 24 d1 e7 01 2b 9f bf 1b 4b b3 f8 b0 30 9b b2 eb 40 9a bf 03 f0 01 03"
     "02 33 01 23 c5 e7 53 5c 02 2b d0 d1 b0 f8 b0 30 4f f0 01 0e 9b b2 0e fa 05 fe 23 ea 0e 03 c4 e7"
-    "9c f8 02 30 00 2e db b2 06 db 06 f1 1c 02 d2 b2 8c f8 02 20 02 21 81 e7 1a 46 b9 f1 00 0f f6 d0"
-    "63 b1 ba f1 00 0f 18 bf 05 20 09 fb 00 32 3c 2a a8 bf 3c 22 1c 2a b8 bf 1c 22 e8 e7 2a 22 e6 e7"
+    "9c f8 02 30 00 2e db b2 06 db 06 f1 12 02 d2 b2 8c f8 02 20 02 21 81 e7 1a 46 b9 f1 00 0f f6 d0"
+    "63 b1 ba f1 00 0f 18 bf 05 20 09 fb 00 32 64 2a a8 bf 64 22 12 2a b8 bf 12 22 e8 e7 2a 22 e6 e7"
     "00 fd 00 10 85 cd 03 08 a1 cd 0b 08 44 fd 00 10 a9 19 08 08 00 23 c9 b2 93 42 00 d1 70 47 c1 54"
     "01 33 f9 e7 52 4b 5b 8c 9b b2 b3 f5 00 6f 2d e9 f7 4f 07 46 03 d0 00 20 03 b0 bd e8 f0 8f 00 26"
     "cd e9 00 66 df f8 2c 91 df f8 2c b1 e8 46 34 46 4a 4b 4b 4a b3 eb 49 2f 03 f5 00 53 4f ea 49 25"
@@ -403,8 +403,8 @@ CODE = bytes.fromhex(
     "00 0f 08 bf 13 46 01 93 4f f6 ff 73 00 93 60 4b ca e7 0c ab f7 e7 62 4b 00 25 cd e9 0c 35 06 9b"
     "ad f8 38 50 4b b1 64 21 59 43 0c a8 fd f7 90 fa 20 23 03 70 4b 23 43 70 85 70 51 4b 05 99 01 93"
     "a6 1f 4b f2 96 53 00 93 32 46 4e 4b 2d 31 40 46 fd f7 60 fa 4f f6 ff 75 0c ab 01 93 32 46 4c 4b"
-    "00 95 39 46 40 46 fd f7 55 fa 05 9b 06 98 03 f1 0f 01 07 9b 04 f1 17 02 1e 3b 58 b1 1c 38 01 24"
-    "cd e9 02 54 20 24 cd e9 00 04 40 46 fd f7 e8 ff 0d 25 08 e6 4f f0 ff 30 f1 e7 b8 f1 08 0f 3f f6"
+    "00 95 39 46 40 46 fd f7 55 fa 05 9b 06 98 03 f1 0f 01 07 9b 04 f1 17 02 1e 3b 58 b1 12 38 01 24"
+    "cd e9 02 54 52 24 cd e9 00 04 40 46 fd f7 e8 ff 0d 25 08 e6 4f f0 ff 30 f1 e7 b8 f1 08 0f 3f f6"
     "ee aa d9 f8 10 30 00 2b 3f f4 e9 aa 4f f0 00 52 d2 f8 2c 2a 93 42 7f f4 e2 aa e5 7f b3 f9 08 60"
     "b3 f9 0a b0 b8 f1 01 0f ed b2 44 d1 5a 46 31 46 28 46 fe f7 6b fa ff 23 c0 b2 84 f8 31 00 84 f8"
     "33 30 00 23 84 f8 34 30 84 f8 32 30 94 f8 31 30 ff 2b 22 d1 02 2d 20 d1 bb f1 67 0f 07 dd bb f1"
@@ -424,7 +424,7 @@ CODE = bytes.fromhex(
     "93 f8 aa 10 8a 42 0a d0 d1 b2 83 f8 aa 10 01 21 83 f8 32 10 00 23 19 46 38 46 fe f7 f5 fa b8 f1"
     "08 0f 7f f4 dc a9 3b 4d ff 23 85 f8 31 30 95 f8 32 30 01 2b 03 d0 d9 f8 04 00 fd f7 41 f8 95 f8"
     "32 30 00 2b 7f f4 cb a9 bc 42 7f f4 c8 a9 20 46 15 b0 bd e8 f0 4f fe f7 4b be 00 20 60 e7 12 21"
-    "aa e7 09 21 b8 e7 5a 21 b6 e7 20 21 b4 e7 00 26 ba e7 28 4b 93 f8 32 20 00 2a d0 d1 bb f1 0c 0f"
+    "aa e7 09 21 b8 e7 5a 21 b6 e7 52 21 b4 e7 00 26 ba e7 28 4b 93 f8 32 20 00 2a d0 d1 bb f1 0c 0f"
     "01 dc bc 42 cb d0 02 22 83 f8 32 20 c7 e7 bb f1 1e 0f 01 dc bc 42 c2 d0 02 23 82 f8 32 30 be e7"
     "b8 f1 05 0f 18 d1 02 2d 7f f4 99 a9 09 2f 1a d1 09 2c 18 d1 17 4b 93 f8 32 20 02 f0 ff 01 92 b9"
     "03 22 83 f8 32 20 20 46 01 23 4f f0 ff 32 15 b0 bd e8 f0 4f fe f7 98 ba b8 f1 06 0f 7f f4 7f a9"
@@ -649,9 +649,9 @@ VARIANTS = {
             "gr_encoder": 0x080e3f88,
             "gr_menu": 0x080e4284,
         },
-        "87a194fa78b0c1070928a74b93f18b5b51286954b8f0cad2c68c24ed180e8a75",
+        "e8e39a2877419d00c1a87adb81ba48cd9563ff887b7ac6eab2f6d979496313cb",
         bytes.fromhex(
-            "78 f9 da 92 7a d2 ed dd 7b 5c 14 e5 de 00 f0 d9 0b bb ab 18 17 f1 06 a6 2e ac 24 b2 2b ac 81 91"
+            "78 f9 e1 23 7b 5e ed dd 7b 5c 14 e5 de 00 f0 d9 0b bb ab 18 17 f1 06 a6 2e ac 24 b2 2b ac 81 91"
             "99 04 0b ae ca a2 54 5a 59 76 92 d0 e3 b1 3b 76 39 a2 65 2c 7a bc e5 a7 5e 94 4c d4 2e 76 d7 4c"
             "14 48 df 94 0c 7b ab 93 bc f6 d6 6e 89 07 32 d2 d7 53 ac 8a 15 24 35 b3 3b bb 3b e7 f9 3d f3 ec"
             "30 7b 03 16 2f ef db f9 f4 c7 30 b3 bb 33 cf ce ce 3c f3 5c e6 f9 cd 97 e2 6e 74 aa 5b af 80 4e"
@@ -815,7 +815,7 @@ VARIANTS = {
             "7a 48 2c d1 43 74 3e 7a c8 85 0f 63 02 e8 21 bb aa e1 88 af b7 97 54 83 1c 02 6e 48 05 ee 65 06"
             "17 43 4e 5b d7 76 2b 86 f0 ed 07 bd 57 fb 21 e6 e7 3f b4 90 4b a5 85 a4 a3 bc 3f 11 4d 99 68 1a"
             "82 a6 97 0c 11 aa e1 68 ae 41 d3 58 34 a5 92 b1 b0 08 34 87 31 b0 81 64 1c 1a e2 fa 60 fd 2e 2d"
-            "e4 5f 66 5e ca b0"
+            "e4 5f b4 5a cb 3c"
         ),
     ),
     "v100n": (
@@ -842,9 +842,9 @@ VARIANTS = {
             "gr_encoder": 0x080e4544,
             "gr_menu": 0x080e485c,
         },
-        "382bf2d6679366ee0af399d4cf6722a06342e49c8ebdf73790b5104f64f088e5",
+        "4425ea4e4b8a0215da19c8f715a7ef0ddda9c158494ce53962433bdc977fa18c",
         bytes.fromhex(
-            "78 f9 da 92 7a d2 ed dc 7d 5c 14 65 1e 00 f0 05 76 71 41 5e 16 35 4b 41 5b 16 57 57 11 41 4c d4"
+            "78 f9 e1 23 7b 5e ed dc 7d 5c 14 65 1e 00 f0 05 76 71 41 5e 16 35 4b 41 5b 16 57 57 11 41 4c d4"
             "d2 5a c4 96 97 5d 4d 25 4f c9 ea 54 ec 2c bb 2b 4f af 52 ca 93 97 4a ad f4 d4 f4 e3 4b d9 87 53"
             "3b 2e 94 0c d0 4e 42 24 6d ab eb bc 92 b9 e4 02 35 29 41 b9 10 ef 03 0a ed c8 2e bb f7 3c cf 3c"
             "3b fb ec ce cc 32 bb bc 94 9d 7f 3c 9f 67 16 66 76 e7 e5 79 9b 99 df f3 5d 71 74 a4 7e e8 ba 78"
@@ -970,7 +970,7 @@ VARIANTS = {
             "c1 12 a3 8f 17 10 a0 be e6 08 50 67 3d 12 a0 e6 9c b0 0b 50 05 1c 01 ea 5b 42 80 1a 68 17 a0 50"
             "4c 20 23 40 05 09 0a 50 39 5c 01 4a 2a a4 40 a9 9c c6 56 fd 1b 6e 2b 50 3d a5 40 05 81 7a 11 06"
             "d2 60 90 fe 9b 12 22 7f 0e a4 1b 20 99 41 f2 01 7f eb 87 df 9b 5f 01 09 be 2f 6f 4a 61 62 56 60"
-            "ec 2f 5c df a1 40 fd 0f 70 c2 6b ff"
+            "ec 2f 5c df a1 40 fd 0f 0a 6b 6c 8b"
         ),
     ),
     "v100f": (
@@ -996,9 +996,9 @@ VARIANTS = {
             "gr_encoder": 0x080e44d4,
             "gr_menu": 0x080e47ec,
         },
-        "03d20a0b0f31ab6a8029d024095a4632c79a1c5c33ed61f046809ac163d0a8ef",
+        "7605ec1fd64495b4b0b27ee132b882e06702fe587677a6bfb62b973f46ba44bd",
         bytes.fromhex(
-            "78 f9 da 92 7a d2 ed dd 7b 58 54 55 02 00 f0 3b c3 0c 3b 20 8f e1 a1 29 0f 1d 81 51 e4 b1 cc a2"
+            "78 f9 e1 23 7b 5e ed dd 7b 58 54 55 02 00 f0 3b c3 0c 3b 20 8f e1 a1 29 0f 1d 81 51 e4 b1 cc a2"
             "60 ba e4 22 e8 f0 18 1f 68 65 59 6e 5a 51 a2 e8 b7 6c 65 0a 8b 2b 3e 36 7b 6d 85 d9 a7 62 52 6a"
             "af fd 94 12 19 bf 42 24 d4 6a cb 76 db e6 ee 46 a9 59 56 1b 8f 95 48 a8 68 2e f3 dc 73 ee 3d 73"
             "5f 73 ef 3c 81 cc fc e3 7c e7 0e 73 e7 ce 9d 73 cf 39 f7 9c 73 cf f9 51 71 6c 92 2e 66 53 26 d2"
@@ -1114,7 +1114,7 @@ VARIANTS = {
             "99 09 5b 4d 1a 46 64 da 6e 87 22 d3 74 27 91 a9 dc 92 ae cb 14 11 99 46 59 f9 22 53 88 d5 1b 91"
             "e9 b1 37 1d 22 d3 cb 4e 22 d3 68 3b 23 32 45 39 44 26 72 96 1e 25 32 85 88 8a 4c 9b 9d 45 26 99"
             "98 ca 94 c0 69 5b d9 af a9 4c 43 a6 32 3d 0b ca c5 7e 10 5e 02 e1 cf 20 c8 41 d8 0a 9f d1 81 50"
-            "0b c2 2e f4 ec fa 41 10 e0 33 eb aa 42 6a de 48 32 da 9f 51 99 fe 0f f9 f1 2c 1d"
+            "0b c2 2e f4 ec fa 41 10 e0 33 eb aa 42 6a de 48 32 da 9f 51 99 fe 0f 50 ba 2c a9"
         ),
     ),
     "v100o": (
@@ -1140,9 +1140,9 @@ VARIANTS = {
             "gr_encoder": 0x080e44a0,
             "gr_menu": 0x080e47ac,
         },
-        "39917e64b46663971680f55e93010683d1974ad8f3c9e0795eaa612c280d0efc",
+        "3f0fab8122e34203b9a404a41e349319192b78030a5ff42f03d03f99f624b2ac",
         bytes.fromhex(
-            "78 f9 da 92 7a d2 ed dd 7d 54 14 c7 01 00 f0 3d 8e c3 05 11 f0 23 2a 8a 06 44 23 78 e0 91 14 89"
+            "78 f9 e1 23 7b 5e ed dd 7d 54 14 c7 01 00 f0 3d 8e c3 05 11 f0 23 2a 8a 06 44 23 78 e0 91 14 89"
             "5e d5 22 c8 97 77 55 13 63 6d cc e5 c5 8f 3c 6d b4 b5 31 62 45 c1 6a 4c e2 7b 6a 9a 1a 13 2b c9"
             "3f d2 97 18 8d 96 1a 51 5b 29 12 b4 49 93 b4 36 95 4b 8a 8f 8f aa a1 2a a7 e0 55 d2 46 6f 39 ee"
             "6e 3b 33 3b bb b7 7b b7 7b b7 7b c7 21 a8 7f cc 9b e1 dd ce ed de ee cc cd cc cd cc 8f 17 7d e8"
@@ -1235,7 +1235,7 @@ VARIANTS = {
             "a5 36 a4 2a 11 48 55 32 8a aa 4a 6c 6f 1b aa 4a ad a0 be 8c 74 4a ab 4a ab 1d 53 0d 2d 65 6e 55"
             "69 3f 2d ae 2a bd e6 90 56 95 92 9d 9e aa d2 78 a7 12 55 e9 c0 c7 d2 aa 92 96 16 53 95 f4 21 53"
             "95 6a 5a 1f a8 4a 3d a5 2a 99 40 5d 58 0a c2 0a 10 66 82 f0 97 82 18 32 17 c4 06 10 9e 00 61 11"
-            "9e 8f ce 82 6b 3d 40 ac c7 6b 41 e0 ba 5a 78 bc 5b 55 fa 3f ae 18 fc d7"
+            "9e 8f ce 82 6b 3d 40 ac c7 6b 41 e0 ba 5a 78 bc 5b 55 fa 3f ea 6a fd 63"
         ),
     ),
 }
