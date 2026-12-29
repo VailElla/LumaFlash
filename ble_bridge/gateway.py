@@ -78,7 +78,7 @@ def _require_optional_deps(*, need_bleak: bool = False, need_serial: bool = Fals
     if missing:
         pkg_str = " ".join(missing)
         print(f"[提示] 当前 Python 环境未安装可选实机通信依赖: {pkg_str}")
-        print("       如需实机 BLE/串口联调，请先运行:")
+        print("       如需连接 BLE 或串口设备，请先运行:")
         print(f"         {sys.executable} -m pip install {pkg_str}")
         print("       如需无硬件完整演练五品牌协议与灯光编程，请运行:")
         print(f"         {sys.executable} {Path(__file__).name} --simulate")

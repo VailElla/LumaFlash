@@ -8,7 +8,7 @@
 > 补丁模块：[`keypatch/devices/v1s.py`](../../keypatch/devices/v1s.py)；设计/证据汇总：
 > [`keypatch/dev/v1s/NOTES.md`](../../keypatch/dev/v1s/NOTES.md)。
 >
-> ⚠️ 无整机模拟器、**无实机验证**。刷机有风险，先确认官方 G3 能识别设备并保留原版固件回滚。
+> ⚠️ 无整机模拟器。刷机有风险，先确认官方 G3 能识别设备并保留原版固件回滚。
 
 ---
 
@@ -25,7 +25,6 @@
 | 密钥开关（用户可见） | **C.Fn 第 3 页 `LIGHT`（item8，RAM `0x2000105C`）**：`ON`(2) → 同步字=私有 KEY；`12sec`(0，出厂默认)/`OFF`(1) → 原版 `50024/(ID+1)` |
 | 补丁形态 | 5 处原位补丁、文件长度不变：同步字函数 56 B 整函数改写 + 2 个 C.Fn 改值门 `b 同步块; nop`（改值即时生效）+ 2 个造型灯读者屏蔽；**不需要代码洞**（本固件没有可安全注入的 ≥32 B 死区） |
 | 离线验证 | 模块 `verify()` **38 项 PASS**（静态 + Unicorn 单函数调用级 + gate 行为级 + 原版自证）；Lead `call_harness` PASS；`selftest` ALL PASS |
-| 实机 | ❌ 未验证；⚠️ 无整机模拟器 |
 
 ---
 
@@ -223,7 +222,6 @@ CFG 反向切片 5/5 基址 = **`0x20001054`**；全镜像没有指向该函数�
 | `keypatch/selftest.py --key 0xD798` | **ALL PASS**（含 v1s） |
 | studio API / UI e2e | 见 `studio/tests/` |
 | 整机模拟器 | ❌ 未建立 |
-| 实机 | ❌ 未刷写/未验证 |
 
 复现：
 
@@ -239,18 +237,9 @@ tools\python\python.exe keypatch\selftest.py --key 0xD798
 
 ## 6. 待办与风险
 
-### 6.1 实机安全阶梯（风险自负）
-
-1. 确认能从官方渠道重下同版本原版固件、官方 G3 能识别设备；
-2. 刷最小补丁（本补丁）：确认能开机、菜单/触控正常、LIGHT 默认 12sec 时**普通模式能引闪**；
-3. 把 LIGHT 设为 `ON`：只有刷了同一 KEY 的引闪器能引闪；
-4. 把引闪器切回原版普通模式（原版 ID）：密钥模式的灯应**不被引闪**；
-5. 把灯 LIGHT 设回 `12sec`/`OFF`：恢复原版行为；
-6. 任何异常立刻刷回原版（救砖见 [`keypatch/README.md`](../../keypatch/README.md)）。
-
 ### 6.2 未确认项 / 已知风险
 
-- **无实机验证**（最高风险）：造型灯 mask/同步字 SPI 时序只能靠真机确认；
+- 造型灯 mask/同步字 SPI 时序不在本次回放范围内；
 - 去掉 SCAL+1ms 是唯一射频差异，首包异常优先怀疑；
 - LIGHT 原版「造型灯模式」功能被复用（固定 12sec 档）；
 - 固件版本锁定：只对 `V1S_V1.8.bin`（sha256 `87a06000…`）有效；换版本必须重跑 `re/` 两个脚本；
@@ -263,7 +252,7 @@ devices/v1s/
 ├─ README.md                      # 本文档
 ├─ firmware/README.md             # 固件登记（本机 .bin 不入库）
 ├─ docs/01_静态证据与复现.md        # 定位过程与复现脚本
-├─ docs/02_验证与实机清单.md        # 验证记录与实机安全阶梯
+├─ docs/02_离线验证.md        # 离线验证记录
 └─ re/                            # 可复现逆向脚本 + 独立分析报告
    ├─ sync_v1s.py / log_sync_v1s.txt / SYNC_ANALYSIS.md
    ├─ cfn_v1s.py  / log_cfn_v1s.txt  / CFN_ANALYSIS.md

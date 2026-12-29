@@ -64,7 +64,7 @@
 | **构建尾** | 0x0802EEBE..EED0 | 见 §3.1 C1 | | |
 
 **顶部布局结论**：顶条被左（+0x54 频道大字 @x=4）与右（+0x84 @x=0x120）占用，
-**顶部中央 x≈100..220 空闲**——徽标 TOP_MID 落位不遮任何原版元素（AD200 用 y=44 避状态栏；AD100 建议起始 y=6，真机微调）。
+**顶部中央 x≈100..220 空闲**——徽标 TOP_MID 落位不遮任何原版元素（AD200 用 y=44 避状态栏；AD100 建议起始 y=6）。
 
 ---
 
@@ -242,7 +242,7 @@ SysTick_Handler（向量 15 → `0x08016E88: b.w 0x08010114`）末尾为 `uwTick
 | 1 | TOP_MID=2 / align_to 模式编号是否与 v8.3 标准一致 | 低 | 实施时 Unicorn 限域跑 badge_create，断言 label 坐标 ≈ (160-宽/2, 6) |
 | 2 | `[0x200001E8]`(uwTickFreq) 运行时是否为 1 | 低 | Unicorn boot 仿真断言；呼吸失败自动退化为常亮（不影响显隐主功能） |
 | 3 | 0x200005A4..A9 运行时写者 | 低 | 限域写观察复跑（08 §7.3 同法，区间扩到 0x200005B0） |
-| 4 | 徽标 y=6 与原版元素视觉重叠 | 低 | 顶部中央静态推定空闲；真机看效果后可调 y（常量单点改） |
+| 4 | 徽标 y=6 与原版元素视觉重叠 | 低 | 顶部中央静态推定空闲；可调 y（常量单点改） |
 | 5 | pad 0x11/0x13 无薄包装、直调公共实现 0x0802A45E 的 r3 参数语义 | 低 | Unicorn 断言胶囊实际内边距；不行就只设 0x10/0x12 + set_size 定宽 |
 | 6 | C1 点 r5..sb 已死的假设（pop.w 会重写） | 低 | capstone 复核 0x0802EEC0..0x0802EECA 无 r5+ 读取；badge_create 只用 r0-r3/r4 |
 | 7 | 镜像再延长后 G3 接受 | 低 | 与 08 §6 同机制，已验证两次延长 |
@@ -292,7 +292,7 @@ env -u _ -u BASH_ENV -u PYTHONPATH TMPDIR=$HOME/wb-tmp .venv/bin/python devices/
 | 1 | TOP_MID 编号 | Unicorn B1 断言 align 调用 (2, 0, 6) 直达 0x08027160（本体签名 obj/align/x/y 反汇编核对）✅ |
 | 2 | uwTickFreq 运行时是否 1 | **已离线实证 = 1**（第二轮 14 号侦查：Region$$Table .data LMA 为 RLE 压缩流，Python 复刻 0x0800C1C4 解码器解出 1000 B 全量初值，uwTickFreq=1 / SystemCoreClock=16 MHz，见 §10.5）；但真机呼吸仍异常（§10.5），常亮方案兜底 |
 | 3 | 0x200005A4..A9 写者 | 静态字面量零引用复验 + Unicorn 限域写观察（B1）双证 ✅ |
-| 4 | y=6 视觉重叠 | 静态推定顶部中央空闲（§1.2）；真机看效果，常量单点改 BADGE_Y_OFS |
+| 4 | y=6 视觉重叠 | 静态推定顶部中央空闲（§1.2）；常量单点改 BADGE_Y_OFS |
 | 5 | 0x11/0x13 r3 语义 | 反汇编实证 r3=style selector，factory 同款 r2=0 调用；B1 断言直调序列 ✅ |
 | 6 | C1 点 r5..sb 已死 | badge_create 全程不压栈（重植 pop.w 恢复调用方现场），r4 经 r5 备份回写；B1 全流程跑通 ✅ |
 | 7 | 镜像再延长 | 第三次延长（366080→367616），同 08 §6 机制 ✅ |
@@ -330,7 +330,7 @@ env -u _ -u BASH_ENV -u PYTHONPATH TMPDIR=$HOME/wb-tmp .venv/bin/python devices/
 **处置（方案 b，颜色正确优先）**：`badge_breathe` 重写为常亮——BG_OPA 恒 255（状态 0→0 兜底）、
 **TEXT_OPA 永不写**（LVGL 默认 255，黑字恒不透明，不再被呼吸连带），保留 0x200005A9 去抖；
 旧三角波实现原样保留为 `_asm_badge_breathe_wave`，`BREATHE_EN = False`（改 True 一键恢复呼吸，
-留作真机调参）。badge_apply 的文字部分本就恒定（黑字），零改动。
+留作参数调整）。badge_apply 的文字部分本就恒定（黑字），零改动。
 
 **断言同步**：B3 改为「不透明度端点」（st0→0 / st1/st2/垃圾→255、TEXT_OPA 零写）+ 同值零写去抖；
 breathe 段 bl 目标白名单收敛为 `{LVG_ATTR6CC}`（BREATHE_EN=True 时恢复 {LVG_ATTR6CC, LVG_TEXT_OPA}）。

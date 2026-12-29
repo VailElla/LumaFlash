@@ -22,7 +22,15 @@ from publish_firmware import record, verify_catalog
 
 
 def git(*args, data=None):
-    return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=REPO)
+    command = ["git", "--no-replace-objects", *args]
+    if data is None:
+        return subprocess.check_output(command, cwd=REPO)
+    # On macOS a large cat-file batch can block while both processes are
+    # writing to pipes. Give Git a seekable list of object IDs instead.
+    with tempfile.TemporaryFile() as source:
+        source.write(data)
+        source.seek(0)
+        return subprocess.check_output(command, stdin=source, cwd=REPO)
 
 
 def add(archive, name, data, *, compress=False, executable=False):

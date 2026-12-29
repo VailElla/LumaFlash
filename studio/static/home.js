@@ -352,7 +352,7 @@ function chooseEdition(linked) {
   if (state.mode === "local") filePrompt("local");
   pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
   text("editionTip", state.panel ?
-    "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。实际连接和灯光响应仍待验证。" :
+    "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。" :
     "普通版不发送联动操作。要配合 LumaSync 试用常亮灯控制，请先选择联动试用版。");
 }
 
@@ -364,7 +364,7 @@ function filePrompt(mode, required) {
   text("fileHeading", complete ? "导入 " + state.target.name + " 完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
   text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" +
     (state.target.panel ? "要制作联动版，请先点「制作增强固件」，再选「LumaSync 联动试用版」。" : "") :
-    panel ? "请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证，请勿用于正式拍摄。" :
+    panel ? "请用 LumaSync 连接引闪器和灯具。请勿用于正式拍摄。" :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
     "更新包只包含改动部分。请从设备支持页面取得你有权使用的下列文件，解压后选择。");

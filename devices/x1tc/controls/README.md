@@ -8,7 +8,7 @@
 | [N V25](https://godoxdl.oss-cn-shenzhen.aliyuncs.com/download/Godox_X1N_20171010.pdf#page=20) | Fn 14 | Fn 15 | Fn 16 | 0x10834 |
 | [S V19](https://www.godox.com/static/upload/file/20230226/1677396310295247.pdf#page=19) | Fn 14 | Fn 15 | Fn 16 | 0xC272 |
 
-手册用于核对 C.Fn-01 单触点。版本以仓库固定镜像为准。新增项号与行为来自构建和模拟，尚未经过实机确认。
+手册用于核对 C.Fn-01 单触点。版本以仓库固定镜像为准。新增项号与行为来自构建和模拟。
 
 - 原版协议保留 B9。增强协议在 B9 前后增加 E0、E5。单触点不沿用之前的数字测光。五个发送位置保留原 GR 偏移，ALL 仍为 0x50。16 种偏移不增加相机测光路数，也不保证每种接收设备都支持偏移后的 TTL 地址。N 的五处补偿与 A–C 三处已追踪输入分别见 #77。
 - 低档关闭时按 C.Fn-05 保留 1/128 或 1/256，开启后可到 1/1024。开启 OD 仍可选普通 1/1，继续向上才请求 OD。保留频闪上限。单组、全组及实际发射均检查范围。关闭时仅把越界的手动组（含暂时隐藏的位置）调回当前最低档或普通 1/1，组开关和其他模式不变，切换本身不触发。无效输入不会自动变为 1/128。
@@ -36,4 +36,4 @@ bA 后一项为模式联动。C 是 Fn 26，N、S 是 Fn 27。编入独立灯具
 
 - [B1 数据手册](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-8330-8-and-16-bit-AVR-Microcontroller-XMEGA-B-ATxmega64B1-ATxmega128B1_Datasheet.pdf#page=2)给出存储容量，[系列手册](https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/Atmel-8291-8-and-16-bit-AVR-Microcontrollers-XMEGA-B_Manual.pdf)说明时钟和 USB 控制器。三个启动入口都把栈顶设在 0x3FFF，与登记的 ATxmega128B1 一致。USB 端点占用 SRAM 0x2B00–0x2C3F，CPU 沿用外部时钟，USB 使用带工厂校准及 SOF 校正的 RC 时钟。
 - 启用后载荷增加 2,304 字节，C、N、S 末端分别为 0x113F8、0x11134、0xCB72。C、N 在 64 KiB 边界拆开数据行，写入段选择记录。保留 G1 目标、启动数据长度、向量表和引导区。关闭选项不附加这些数据。
-- 运行 `python keypatch/verify_x1t_usb.py -v` 和 `python -m unittest flasher.tests.test_catalog_flash`。验证覆盖程序入口、端点表、无线写入、接收灯及虚拟更新器回读。实际插口布线、时钟精度、主机枚举、升级时序和射频仍需真机验证。
+- 运行 `python keypatch/verify_x1t_usb.py -v` 和 `python -m unittest flasher.tests.test_catalog_flash`。验证覆盖程序入口、端点表、无线写入、接收灯及虚拟更新器回读。

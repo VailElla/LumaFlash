@@ -1208,6 +1208,7 @@ def _trace_tft_calls(
     regs: dict | None = None,
     ram_init: dict | None = None,
     skip_ver: bool = True,
+    on_draw=None,
 ) -> tuple[list[tuple], list[tuple]]:
     from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE  # type: ignore
     from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_PC  # type: ignore
@@ -1235,8 +1236,12 @@ def _trace_tft_calls(
         s = [struct.unpack("<I", u.mem_read(sp_v + 4 * i, 4))[0] for i in range(4)]
         if addr == _FILL:
             fills.append((a0, a1, a2, a3, s[0], s[1] & 0xFFFF))
+            if on_draw:
+                on_draw(fills[-1])
         elif addr == _BLIT:
             blits.append((a0, a1, a2, a3, s[0], s[1], s[2], s[3]))
+            if on_draw:
+                on_draw(blits[-1])
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR) | 1)
 
     stubs = [_FILL, _BLIT, 0x0800D608, 0x08007B60, 0x08007D28]

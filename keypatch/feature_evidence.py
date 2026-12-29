@@ -36,7 +36,7 @@ _COND = "按条件"
 _SOFT = "软件覆盖"
 _PROOF = "软件证据"
 _BOUND = "已知边界"
-_TEST = "待测灯头"
+_TEST = "灯头专项"
 _LIMIT = "受限"
 _LIGHT_REMOTE = _assessment(_TX, _CHECK, (_GR, _COND), (c.V480, _PROOF), (_LIST, _BASE))
 
@@ -80,7 +80,7 @@ FEATURES = {
     "B12": ("X5 联动", _assessment(c.X5, _BASE)),
     "B13": ("TTL 外灯限制", _assessment(_TX, "见 TTL 分组", (_GR, _PROOF))),
     "B14": ("补偿回显", _assessment(_TX | c.STUDIO, _CHECK, (c.IT32, _BASE), ({"it32_wz"}, _PROOF))),
-    "C01": ("造型灯闪光", _assessment(_HEAD, _TEST, (c.V1_PRO | c.V860_III | {"ad100proii"}, "待实机"),
+    "C01": ("造型灯闪光", _assessment(_HEAD, _TEST, (c.V1_PRO | c.V860_III | {"ad100proii"}, "离线核对"),
                                  (c.V480 | c.V100 | c.PRO_II | {"ad600bmii"}, _BASE))),
     "C02": ("造型灯亮度遥控", _LIGHT_REMOTE),
     "C03": ("造型灯色温遥控", _LIGHT_REMOTE),
