@@ -21,13 +21,17 @@ def enabled(node):
             and node.build_caps["controls"].get("C08", {}).get("state") == "enabled")
 
 
+def head_groups(node):
+    if node.device_id in catalog.HEAD_ROWS:
+        return tuple(catalog.HEAD_ROWS[node.device_id])
+    if node.panel_lamp_bank == 16:
+        return wire.GROUP_NAMES
+    return tuple("ABCDEF"[:node.panel_lamp_bank])
+
+
 def head_draft(node, params):
     draft = modeling.preview(node, params)
-    group = draft["group"]
-    if node.device_id in catalog.HEAD_ROWS:
-        if group not in catalog.HEAD_ROWS[node.device_id]:
-            raise ValueError("组号不在当前造型灯组页")
-    elif node.panel_lamp_bank != 16 and group not in "ABCDEF"[:node.panel_lamp_bank]:
+    if draft["group"] not in head_groups(node):
         raise ValueError("组号不在当前造型灯组页")
     if draft["field"] == "dim":
         low, high = modeling.DIM_RANGES["head"]

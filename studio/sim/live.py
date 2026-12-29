@@ -13,7 +13,7 @@ import antireplay
 import common
 import feature_catalog as catalog
 
-from . import modeling, protocol, shooting
+from . import lamp_sequence, modeling, protocol, shooting
 from .panels import DISPLAY_LIMITS, ScreenUnavailable
 from .practice import Practice
 from .tier3_model import ProtocolModelNode
@@ -271,6 +271,8 @@ class Desk:
             for kind, (low, high) in modeling.DIM_RANGES.items()
             if dim_actions[kind] in out["actions"]
         }
+        if n.device_id in catalog.X2T and "preview_head" in out["actions"]:
+            out["modelingHeadGroups"] = list(lamp_sequence.head_groups(n))
         out["radioPolicy"] = n.build_caps["radio"]
         if n.wireless_mode == "TX":
             out["groups"] = {k: data["groups_state"][k] for k in shooting.manual_layout(n.device_id, n.mount)}

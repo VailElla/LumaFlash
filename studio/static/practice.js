@@ -1442,7 +1442,15 @@ function inspector(card) {
   if (can("led_control") || can("toggle_modeling") || can("preview_light") || can("preview_head")) {
     const lamp = section("造型灯与常亮灯");
     const ui = fieldGroup(lamp);
-    const target = tx && groups.length ? field(ui, "灯组", groups, card.group || groups[0]) : null;
+    const headGroups = d.modelingHeadGroups;
+    const separate = headGroups?.length > 0;
+    const valid = (choices, preferred) => choices.includes(preferred) ? preferred : choices[0];
+    const headTarget = separate ? field(ui, "造型灯组", headGroups,
+      valid(headGroups, card.headGroup ?? card.group), group => { card.headGroup = group; }) : null;
+    const shared = !separate || can("led_control") || can("preview_light");
+    const target = shared && tx && groups.length ? field(ui, separate ? "独立灯具组" : "灯组", groups,
+      separate ? valid(groups, card.lightGroup ?? card.group) : card.group || groups[0],
+      separate ? group => { card.lightGroup = group; } : null) : null;
     const numberEditor = (ranges, label, unit, value) => {
       const signature = ({min,max,step}) => [min,max,step].join("/");
       const separate = new Set(Object.values(ranges).map(signature)).size > 1;
@@ -1478,7 +1486,9 @@ function inspector(card) {
       directCct && ["设色温", applyNumber(directCct, value => send("cct", value))]]);
     for (const [name, title] of [["head","造型灯"],["light","独立灯具"]]) {
       if (!can("preview_" + name)) continue;
-      const preview = (field,value) => action("preview_" + name, {group:group(),field,value});
+      const preview = (field,value) => action("preview_" + name, {
+        group:name === "head" && headTarget ? headTarget.value : group(), field, value,
+      });
       const dim = dimEditor(name, title), cct = colorEditor(name, title);
       shortcuts(lamp,[dim && [title + "亮度", applyNumber(dim, value => preview("dim", value))],
         cct && [title + "色温", applyNumber(cct, value => preview("cct", value))],

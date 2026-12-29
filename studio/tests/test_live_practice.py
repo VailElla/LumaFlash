@@ -325,9 +325,25 @@ class Boundary(unittest.TestCase):
 
             row = attach("tx1", "x2ts")
             self.assertEqual(row["modelingDimRanges"], {"head": limits(10)})
-            desk.sim._get_node("tx1").configure({"options": {"led_mgr": True}})
+            self.assertEqual(row["modelingHeadGroups"], list("ABCDEF"))
+            self.assertIn("0", row["groups"])
+            node = desk.sim._get_node("tx1")
+            node.configure({"options": {"led_mgr": True}})
             row = desk.describe("tx1")
             self.assertEqual(row["modelingDimRanges"], {"head": limits(10), "light": limits(1)})
+            self.assertEqual(row["modelingHeadGroups"], list("ABCDEF"))
+            with self.assertRaisesRegex(SimError, "组号不在当前造型灯组页"):
+                action(row, "preview_head", group="0", field="dim", value=25)
+            separate = action(row, "preview_light", group="0", field="dim", value=25)
+            self.assertFalse(separate["frames"])
+            self.assertEqual(separate["result"]["preview"]["group"], "0")
+            action(row, "cancel_light")
+            # Read the existing bank's limits rather than redefining them in the browser.
+            node.panel_lamp_bank = 3
+            self.assertEqual(desk.describe("tx1")["modelingHeadGroups"], list("ABC"))
+            node.panel_lamp_bank = 16
+            self.assertEqual(desk.describe("tx1")["modelingHeadGroups"], list("ABCDEF0123456789"))
+            node.panel_lamp_bank = 6
             for entry, low in (("head", 10), ("light", 1)):
                 for invalid in (low - 1, 101, 10.5):
                     with self.subTest(entry=entry, value=invalid), self.assertRaises(SimError):

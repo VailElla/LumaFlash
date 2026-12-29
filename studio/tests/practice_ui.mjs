@@ -99,6 +99,12 @@ export async function lightingAndPresetChecks({evalJs, check}) {
       if (!colorRange(2800,6000,100,8000) || !button("设色温")) return "V100-S Gr 色温";
       await attach("x2ts","patched","tx");
       if (!colorRange(2800,6500,100,1800) || button("设色温") || !button("造型灯色温")) return "X2T-S 菜单预览";
+      const lampSelect = label => [...root.querySelectorAll("label")]
+        .find(l => l.firstChild.textContent === label)?.querySelector("select");
+      const head = lampSelect("造型灯组");
+      if (!head || [...head.options].map(o => o.value).join("") !== "ABCDEF" || lampSelect("灯组"))
+        return "X2T-S 默认造型灯组选错：" +
+          [...(lampSelect("灯组")?.options || [])].map(o => o.value).join("");
       const presetSlot = () => [...root.querySelectorAll("label")]
         .find(l => l.firstChild.textContent === "预设槽")?.querySelector("select");
       const four = await attach("x1tc","patched","tx");
