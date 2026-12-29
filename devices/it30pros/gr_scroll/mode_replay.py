@@ -14,7 +14,7 @@ import mode_link
 from devices import load
 from families import cm4_proii as core, mode_radio, shutter
 from lvgl import check
-from menu import Menu, LINK, KEY_TILE
+from menu import Menu, LINK, KEY_TILE, CN, EN
 import settings
 from targets import hw
 
@@ -145,12 +145,17 @@ class Radio(Menu):
 
 
 def verify_mode(image, *, gr=True, strip=False, secure=True):
-    # Without Gr only KEY, optical, shoot, PIN and LINK precede the spacer.
-    slot = LINK if gr else KEY_TILE + 4
+    # Without Gr the native TTL TX/RX tiles follow KEY, optical, shoot and PIN.
+    slot = LINK if gr else KEY_TILE + 6
     modes = range(3 if secure else 2)
     tx = Radio(image)
     tx.tile_top = 60 if strip else 40
     tx.switch(3)
+    if not gr:
+        language = EN if tx.byte(hw.language) else CN
+        for index in (4, 5):
+            tx.goto(KEY_TILE + index)
+            check(tx.caption() == language[index - 1][0], f"Unexpected TTL title {tx.caption()!r}")
     tx.goto(slot)
     check(tx.caption() == "Mode Link OFF", "Upgrade default")
     tx.menu_press()

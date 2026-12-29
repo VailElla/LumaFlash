@@ -167,6 +167,22 @@ class Bench:
 
 
 class G1Controls(unittest.TestCase):
+    def test_fo_native_role_cycle(self):
+        # These four boards skip optical TX/RX in the original button handler.
+        # Check the branch itself in stock and both builds, not just opt_ram.
+        for d, entry in (("tt685f", 0xC3AE), ("tt685o", 0xA1E0),
+                         ("v860iif", 0xC824), ("v860iio", 0xA64C)):
+            role = load(d).SPEC["flash_ext"]["wireless_ram"]
+            for data in (_original(d), build(d, 0), build(d, 63)):
+                cpu = avr.AvrEmu(fri.unpack_fri(data)["payload"])
+                # Stop immediately after the mode store or on the path
+                # continuing with the incremented RX selection.
+                cpu.stubs.update({entry + offset: stop for offset in (22, 32, 56)})
+                for before, after in enumerate((3, 3, 3, 4, 0)):
+                    cpu.sram[role] = before
+                    self.assertTrue(cpu.run(entry, max_insns=14), (d, before, cpu.stop_reason))
+                    self.assertEqual(cpu.sram[role], after, (d, before))
+
     def test_radio_slot_independence(self):
         for did in NAMES:
             with self.subTest(device=did):

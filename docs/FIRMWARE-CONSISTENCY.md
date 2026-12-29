@@ -1,0 +1,65 @@
+# 逐系列全量排查与向上统一结果清单
+
+对照 #79 与源码基线 `5ba1c85c`。以完整输入摘要和板型区分 40 个型号系列的 127 个固件目标。135 个输入包括分体组件。[逐目标表](firmware-consistency.csv)逐版列出默认构建、按键或菜单、手动接收范围、TCM、预设、光控和灯具。表中“内置”表示无需单独编译，“开启/未选”是默认构建值，“—”表示没有登记该路径。KEY、AR 编入固件后仍由用户在机内选择。光控栏只指从角色轮换跳过光控，S1/S2 独立计。
+
+本轮默认镜像有 86 个摘要变化，41 个未变。另有普通 X3 和 iT30 Pro 共 12 个目标改动只在选用独立灯具时出现。默认摘要不变也要回放选配镜像。基线与新记录的输入摘要、配对值及版本不变。
+
+## 找到并修复的分叉
+
+| 路径 | 旧行为与修复 | 源码及离线观察点 |
+| --- | --- | --- |
+| 拨轮、段码与 iT32 | 54 个目标的独立灯具错误地继承 A–F。LED 单项与四步序列可选 A–F、0–9。X2T、XPro II 原有十六组保持不变。HEAD 的闪光分组仍按各版单独校验。 | [dial_menu.h](../devices/shared/dial_menu.h)、[lamp_sequence.h](../devices/shared/lamp_sequence.h)、[button_lights.h](../devices/shared/button_lights.h)。回放显示、切组、确认、保存、停止、清空和跨网取消。 |
+| 触屏四步程序 | 19 个目标的 G 页跟随闪光组表，无法指定所有数字灯组。G 页现独立循环十六个地址，允许只存一步。闪光色温 C3 和常亮色温 D8 分开。 | [touch_steps.h](../devices/shared/touch_steps.h)、[V480/V1mid](../devices/v480s/controls/panel.c)、[V100](../devices/v100s/gr_controls/groups.c)、[iT30 Pro](../devices/it30pros/gr_scroll/lamps.c)。逐地址检查发出的 A9，另查原生列表和 Gr 两种布局。 |
+| 色温与显示 | 部分拨轮仅 2800–6500 K，部分触屏仅 2800–6000 K。D8 统一为 1800–10000 K，每步 100 K。四字符和段码页在上端用 FL，避免把 10000 截成 1000。 | 共享头文件及 [Studio 预览](../studio/sim/modeling.py)。[M0 布局](../devices/shared/m0_dial/c_layout.py)和 [XPro 构建器](../devices/xproc/pages/rebuild.py)同步符号，保留各段边界检查。接收灯独立限幅。 |
+| 普通 X3 六卡口 | 菜单与 SEQ 组选项、5%/10% 亮度步进和色温跳档不同。两处均可选十六个单组或显式 ALL，亮度每次 1%，保留 0 关灯、HYBRID、等待快门、循环和停止。 | [菜单](../keypatch/families/x3_family.py)、[时间轴](../devices/x3s/program/program.c)、[装配](../keypatch/families/x3_program.py)。检查模块边界、原生触控及实际属性包，关闭选项时不装入额外模块。 |
+| X1R G1 C/N/S | BC 在 1/256 提前饱和。原位重写三分之一档转换，1/512、1/1024 及中间档可达，保留关组、异组隔离和 FE 回退。N、S 的第二级查表原来只到 80，补齐 83、87、90、93、97、100。N 在负补偿下限防止回绕。 | [AVR 转换](../keypatch/families/avr_manual.py)、[装配](../keypatch/families/g1_fri.py)、[G1/G3 热靴表](../keypatch/families/relay_power.py)、[接收端投影](../keypatch/feature_catalog.py)。C/N/S 入口分别为 0x24A8、0x2848、0x2332。N/S 在 0x2424、0x1CE2 分派。对照原版两种模式下除新增六档外的全部输入，另测新档位和补偿端点。 |
+| TT685 与 V860II 的 F/O 四版 | Studio 的按键循环包含光控，原生按键从机顶直接进入无线发射、接收，再回机顶。模拟按键按原生顺序运行，仍支持主动注入光控状态。 | [原生按键回放](../keypatch/verify_avr_controls.py)逐一执行 0xC3AE、0xA1E0、0xC824、0xA64C，覆盖原版和两种构建。核对 [Studio 动作](../studio/sim/tier3_model.py)及[状态恢复](../keypatch/verify_radio_settings.py)。 |
+| iT30 Pro 非 Gr 菜单 | 旧回放按第 5 个扩展项寻找 Mode Link，实际新增了独立 TTL 发射和接收。 | [菜单回放](../devices/it30pros/gr_scroll/mode_replay.py)逐一校验两个标题和默认值，再操作联动项、复位与发送。 |
+| 旧断言与说明 | AD100 Pro II 的测试以中文启动却只接受英文。X3 USB 回放仍期望开启独立 KEY 后双发。X3 Pro 设备说明误写灯具默认关，旧流程文档误写转接器无接收偏好。 | [双语标题和字体](../keypatch/verify_ad100proii_rx.py)、[USB 同步寄存器与 FIFO](../keypatch/verify_usb_dispatch.py)。分别验证有无 KEY 菜单、独立 KEY 开启时 ID 45/99，以及关闭时的 99 兼容路径。[灯具说明](LIGHTING.md)与[操作流程](MODEL-WORKFLOWS.md)同步修订。 |
+
+## 逐系列结果
+
+“未见分叉”限于该行列出的路径和下表回放。未取得原生证据的入口另列。RX 指接收，TX 指发射。具体卡口、板型、版本、按键和控制项见[逐目标表](firmware-consistency.csv)。
+
+| 系列 | 目标 | 本轮结果 |
+| --- | ---: | --- |
+| X1T | 5 | 修复 LED 与 D8，数字页和段码页分别回放。TTL、单触点、扫描、电量采样与预设未见分叉。 |
+| X2T | 10 | 修复 D8，V1、Z01 及其余板型复核十六组、KEY、USB 和 C.Fn 保存。 |
+| XPro | 6 | 修复 LED 与 D8。TCM 逐组存读数，长按整套转换。 |
+| XProII | 6 | 修复 D8，十六组、逐组 TCM、五套预设、协议偏好和复位未见分叉。 |
+| X3 | 6 | 修复 LED 与 SEQ、加强 USB 断言。闪光列表 A–F、1–3 与独立灯具地址分开。 |
+| X3 Pro | 5 | 修复默认值说明。默认灯具、造型灯滑条、机内程序和 S 版兼容入口未见同类分叉。 |
+| X1R | 6 | G1 三卡口补齐低档。G3 三卡口共用档位映射或原有 C 口换算，默认成品未变。 |
+| XR、XRS | 2 | 复核接收偏好、16 组、低档、关组静音和复位，未见同类分叉。 |
+| TT685、AD360II | 5 + 2 | G1 拨轮修复 LED 与 D8，分开核对本灯、外灯、EEPROM 和角色切换。 |
+| V860II | 6 | G1 五版及 N 口 G3 修复 LED 与 D8。G3 原生接收选择仍为 A–C。 |
+| TT350、V350 | 6 + 5 | 段码 LE 与色温修复，复核 tL/rL、预设、变焦、掉电恢复。 |
+| V1、V1Pro、V860III | 6 + 5 + 5 | 修复 LED 与 D8，逐组变焦、拍摄、造型灯联动与关灯退出未见同类分叉。 |
+| V480、V1mid | 5 + 3 | 修复 G 页与 D8。保留 C 口与其他卡口各自的闪光分组、机顶 TCM 和预设。 |
+| V100 | 5 | 修复 G 页与 D8，复核 Gr 与原生列表、E 组记忆、触控滑条和逐组 TCM。 |
+| iT30Pro | 6 | 两种布局修复 G 页。独立复核关闭 Gr 后的 TTL、旧组选取、掉电及出厂设置。 |
+| iT32、iT32R | 2 + 1 | 含 WZ，修复 LED 与 D8。复核 21 个 X5 部件组合、合体回执、分离拍摄和休眠。 |
+| AD100 Pro、AD100 Pro II | 1 + 1 | 修正二代双语回放。另查一代灯键、二代接收偏好、双路接收和低档，默认成品未变。 |
+| AD200、AD200 Pro、AD200 Pro II | 1 + 2 + 1 | 两版 Pro 分开识别。接收槽、组门控、普通与高速切换、灯头类型和二代调色未见同类分叉。 |
+| AD300 Pro、AD300Pro II | 1 + 1 | 造型灯各自按 500 K 档或双色温端点限幅，复核关灯调色和再开灯。 |
+| AD400 Pro、AD400Pro II | 1 + 1 | 复核本机灯键、调光、接收偏好及二代双路设置，未见同类分叉。 |
+| AD600/AD600B、AD600M / AD600BM | 1 + 2 | G1 和 G3 分开回放。G3 手动板型的 25 档与五个接收位置见下文。 |
+| AD600BM II、AD600Pro、AD600Pro II | 1 + 1 + 1 | 手动版与测光版分开检查。接收、亮度、低档、二代调色与关灯状态未见同类分叉。 |
+| AD1200 Pro、Lux Master、P2400 | 1 + 1 + 1 | 分别查灯键及保护、机顶与接收切换、ChA/ChB 的组隔离和共享 2400 Ws 预算。 |
+
+## 横向核对与证据范围
+
+- **A01–A05、A12–A14 与 B13–B14**。127 个默认构建的公共配对值为 D789，KEY 有独立入口。100 个主控可选发射，85 个测光接收目标可选接收，含 8 个转接器。默认发射原版、接收增强。核对 `verify_feature_contract`、`verify_radio_settings`、`verify_preference_upgrade`、`verify_receive_choice`、`verify_key_sync`、`verify_controller_handoff`。分组、补偿和并发见 [TTL 逐版本表](ttl-groups.csv)。
+- **A06–A11**。89 个接收目标中 88 个默认接收下限为 1/1024。可选 1/8192、实验上限、频闪、高速、关组、FE 和跨组隔离分别按机型验证。观察点为设置槽、热靴编码、门控或计时器。见 `verify_manual_receive`、`verify_manual_gate`、`verify_low_hss`、`verify_external_limits`、`verify_manual_release`。
+- **B01–B12**。100 个主控均保留拍摄、机位、预设和单触点入口。逐版核对组地址、预设、光控、变焦、旧记录、E 组和 X5。见 `verify_shoot`、`verify_receiver_groups`、`verify_saved_*`、`verify_optical_settings`、`verify_zoom`、`verify_x5_chain` 和[操作回放](MODEL-WORKFLOWS.md)。
+- **C01–C14**。100 个主控均可选独立灯具和编程，5 个 X3 Pro 默认开启。89 个四步程序、6 个 X3 时间轴和 5 个 X3 Pro 程序分开回放。24 个目标具备 C3 控制项，已验证 D8 接收端为 AD300 和四款 Pro II。另查 USB、蓝牙、扫描、电量、触控及休眠。见 `verify_button_lights`、`verify_dial_paths`、`verify_touch_steps`、`verify_x3_program`、`verify_x3pro_led_prog`、`verify_studio_cct`、`verify_trigger_ports`、`verify_it32_standby` 和[操作路径](control-paths.csv)。
+
+### 尚未拉齐或无法据此推断的项目
+
+1. AD600BM G3 的 [BC/BD 解码器](../keypatch/devices/ad600bm_g3.py)在 0x0800BC10–0x0800BCD8 使用 25 个位置，最大内部码 64。本机 0x2000014C 与接收 0x2000014D 起的五个位置分别回放。[旋钮回归](../keypatch/verify_g3_cfn.py)还验证了与计时下限共用常量的写入点。尚未建立扩展档位到驱动端的映射。V860II-N G3 在 0x0800C806 将接收选择回绕到 1–3，[接收回放](../keypatch/verify_receiver_groups.py)只算这三个位置。两个边界均为当前固件行为，不据此断言硬件极限。
+2. [TCM 登记](../keypatch/feature_catalog.py)有 22 个本灯、28 个逐组和 6 个整套转换目标，部分重叠。另有 55 个主控仅有公共模型的转换回放，尚未证明存在机内 TCM 操作。56 个双角色目标有跳过光控入口。TT685、V860II 的 F/O 四版经原生按键回放确认固定跳过光控。V860II-N G3 和 iT32R 尚未确认同等入口。缺少原生证据的项目保留待核，不视为硬件限制或已统一。
+3. 十六个独立灯具地址不代表十六个同步测光组。蓝牙手机绑定、灯体支持的色温和闪光分组单独计。未连接器材，不能由模拟证明实际发光、能量、无线距离、热靴兼容或断电中途的物理写入可靠性。
+
+## 复核
+
+在仓库根目录运行 `python scripts/feature_matrix.py` 可导出 127 × 42 条记录，其中“迁移判定”为历史评估。运行 `python tests/test_firmware_consistency.py -v` 核对当前清单、默认及灯具开关两种构建、配对、收发选择与记录恢复。复核原生回放后才用 `--write` 更新清单。固件重建、界面、客户端和差分验证按[构建指南](FIRMWARE.md)执行。各次构建的实际提交号及结果见 PR。

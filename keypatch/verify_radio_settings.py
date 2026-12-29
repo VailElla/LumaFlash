@@ -68,6 +68,19 @@ class Wireless(unittest.TestCase):
             self.assertEqual(n.snapshot()["radio_record"], saved)
             self.assertNotEqual(n.label, "wrong")
 
+    def test_native_fo_cycle_and_explicit_optical_simulation(self):
+        for did in ("tt685f", "tt685o", "v860iif", "v860iio"):
+            for firmware in ("original", "patched"):
+                n = node(did, firmware_mode=firmware, wireless_mode="ONCAM")
+                for role in ("TX", "RX", "ONCAM"):
+                    act(n, "cycle_wireless_mode")
+                    self.assertEqual(n.wireless_mode, role, (did, firmware))
+                for role in ("OPT_TX", "OPT_RX"):
+                    act(n, "cycle_wireless_mode", mode=role)
+                    self.assertEqual(n.wireless_mode, role)
+                    act(n, "cycle_sync_mode")
+                    self.assertEqual(n.wireless_mode, "TX")
+
     def test_hide_restore_and_other_roles(self):
         for did in sorted(catalog.DUAL):
             with self.subTest(device=did):
