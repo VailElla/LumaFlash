@@ -15,14 +15,32 @@ import zipfile
 import public_release as compat
 from check_compliance import check_bytes, check_text, rules
 from firmware import archive, build
-from flasher import online
+from flasher import online, release_contract as contract
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "VailElla/LumaFlash"
 CATEGORIES = {"机顶闪": ("speedlights", 63), "独立闪光灯": ("strobes", 18),
               "引闪器": ("triggers", 38), "接收器": ("receivers", 8)}
 MENU = ("category", "family", "name", "version", "board", "mount", "base", "container")
-SOURCE = f"https://raw.githubusercontent.com/{REPO}/firmware/manifest.json"
+
+def archive_url(version):
+    return f"{contract.DOWNLOAD}{contract.PREFIX}{contract.normalized(version)}/LumaFlash-Firmware-{version}.zip"
+
+
+def replay_downloads(doc, assets):
+    version = doc["version"]
+    url = archive_url(version)
+    source = url.rsplit("/", 1)[0] + "/" + contract.FULL_MANIFEST
+    data = {url: (assets / url.split("/")[-1]).read_bytes(), source: (assets / "manifest.json").read_bytes()}
+    with tempfile.TemporaryDirectory() as cache:
+        feed = online.OnlineFirmware(cache, fetch=lambda path, limit: data[path])
+        if feed.catalog(source)["offline"]:
+            raise ValueError("Unexpected offline fallback")
+        for row in doc["targets"]:
+            fw = feed.load(source, row["id"], row["sha256"], official=True)
+            if fw.raw_bytes != (assets.parent / "tree" / row["path"]).read_bytes():
+                raise ValueError(f"Studio readback failed for {row['id']}")
+
 
 
 def component(value):
@@ -61,7 +79,7 @@ def readme(doc):
     lines = [
         "# LumaFlash 完整增强固件", "",
         f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D798", "",
-        f"[整包与分类下载](https://github.com/{REPO}/releases/tag/fw-{doc['version']}) · "
+        f"[整包与分类下载](https://github.com/{REPO}/releases/tag/{contract.PREFIX}{contract.normalized(doc['version'])}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
         f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
@@ -71,8 +89,8 @@ def readme(doc):
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",
         "3. 备份回退固件并确保供电稳定。在 LumaFlash 中选择本地固件，核实设备、版本和协议，再确认写入。"
         "请勿写入 ZIP、JSON 或其他卡口的文件。软件回放不能确认实机兼容性。", "",
-        "**X3 Pro** 各卡口目录内另有 LumaSync 联动试用版，二选一即可。蓝牙转发与实灯响应仍待实测。"
-        "**刷入 X3 Pro N 任一版本都会改写热靴固件**，两者均基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
+        "**X3 Pro** 各卡口标准固件已包含 LumaSync 联动与常亮灯控制。蓝牙转发与实灯响应仍待实测。"
+        "**刷入 X3 Pro N 会改写热靴固件**，基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
         "本项目由社区维护，与设备制造商无隶属关系。仅在有权使用的设备上操作。", "",
     ]
     for category in CATEGORIES:
@@ -134,62 +152,39 @@ def generate(local, inputs, terms):
         row.update({k: menu[k] for k in MENU}, directory=paths[key])
         if "components" in item:
             row["components"] = item["components"]
-        for linked in ([False, True] if key in compat.patch.PANEL_MOUNTS else [False]):
-            name = item["filename"]
-            folder = paths[key]
-            if linked:
-                name = Path(name).stem + "_LumaSync.bin"
-                folder += "/LumaSync联动"
-                data = compat.build_panel(item, (inputs / meta["image"]).read_bytes(), inputs)
-            else:
-                data = (local / "firmware" / name).read_bytes()
-            digest = compat.patch.sha(data)
-            path = folder + "/" + name
-            if (digest in forbidden or (not linked and digest != row["sha256"])
-                    or len(data) != row["size"] or path in files
-                    or build.EXTENSIONS[Path(name).suffix] != row["generation"]):
-                raise ValueError(f"Unexpected firmware bytes or path for {key}")
-            reference = compat.inspect_firmware(data, filename=name)
-            fw, plan = build_image(reference, key, inputs, linked)
-            data, digest = fw.raw_bytes, fw.sha256
-            if digest in forbidden or digest == reference.sha256:
-                raise ValueError(f"Unmodified input or legacy profile for {key}")
-            if (not fw.valid or fw.from_zip or fw.sha256 != digest or fw.g3_is_v2_container != menu["container"]
-                    or (fw.protocol == "G3" and not fw.arm_vector_ok) or not fw.flash_segments(row["generation"])):
-                raise ValueError(f"Invalid flash image for {key}")
-            replay.replay(index, key, meta, fw)
-            image = dict(filename=name, sha256=digest, size=len(data), path=path, format=fw.format_id,
-                         url=f"https://raw.githubusercontent.com/{REPO}/fw-{local.name}/{quote(path)}")
-            image["pairing_plan"] = plan
-            if linked:
-                row["linked"] = image
-            else:
-                row.update(image)
-            info = {k: row[k] for k in ("id", *MENU, "generation", "input_sha256")}
-            info.update({k: v for k, v in image.items() if k != "pairing_plan"}, release=local.name, commit=doc["commit"], pairing=doc["pairing"],
-                        edition="LumaSync 联动试用版" if linked else "普通版")
-            files[path] = data
-            files[folder + "/info.json"] = archive.json_bytes(info)
+        name = item["filename"]
+        folder = paths[key]
+        data = (local / "firmware" / name).read_bytes()
+        digest = compat.patch.sha(data)
+        path = folder + "/" + name
+        if (digest in forbidden or digest != row["sha256"]
+                or len(data) != row["size"] or path in files
+                or build.EXTENSIONS[Path(name).suffix] != row["generation"]):
+            raise ValueError(f"Unexpected firmware bytes or path for {key}")
+        reference = compat.inspect_firmware(data, filename=name)
+        fw, plan = build_image(reference, key, inputs)
+        data, digest = fw.raw_bytes, fw.sha256
+        if digest in forbidden or digest == reference.sha256:
+            raise ValueError(f"Unmodified input or legacy profile for {key}")
+        if (not fw.valid or fw.from_zip or fw.sha256 != digest or fw.g3_is_v2_container != menu["container"]
+                or (fw.protocol == "G3" and not fw.arm_vector_ok) or not fw.flash_segments(row["generation"])):
+            raise ValueError(f"Invalid flash image for {key}")
+        replay.replay(index, key, meta, fw)
+        image = dict(filename=name, sha256=digest, size=len(data), path=path, format=fw.format_id,
+                     url=archive_url(local.name))
+        image["pairing_plan"] = plan
+        row.update(image)
+        info = {k: row[k] for k in ("id", *MENU, "generation", "input_sha256")}
+        info.update({k: v for k, v in image.items() if k != "pairing_plan"}, release=local.name, commit=doc["commit"], pairing=doc["pairing"],
+                    edition="标准版")
+        files[path] = data
+        files[folder + "/info.json"] = archive.json_bytes(info)
         doc["targets"].append(row)
     manifest = archive.json_bytes(doc)
     if len(manifest) > online.MIB or online._parse(manifest) != doc:
         raise ValueError("Full manifest is incompatible with Studio")
-    urls = {entry["url"]: files[entry["path"]] for row in doc["targets"]
-            for entry in (row, row.get("linked")) if entry}
-    if len(urls) != 132 or len(files) != 264:
-        raise ValueError("Missing firmware, metadata or linked edition")
-    with tempfile.TemporaryDirectory() as cache:
-        feed = online.OnlineFirmware(cache, fetch=lambda url, limit: manifest if url == SOURCE else urls[url])
-        if feed.catalog(SOURCE)["offline"]:
-            raise ValueError("Unexpected offline fallback")
-        for row in doc["targets"]:
-            if feed.load(SOURCE, row["id"], row["sha256"]).raw_bytes != files[row["path"]]:
-                raise ValueError(f"Studio readback failed for {row['id']}")
-            if "linked" in row:
-                linked = row["linked"]
-                fw = feed.load(SOURCE, row["id"], linked["sha256"], panel=True)
-                if fw.raw_bytes != files[linked["path"]]:
-                    raise ValueError(f"Linked readback failed for {row['id']}")
+    if len(files) != 2 * len(devices):
+        raise ValueError("Expected one image and info.json per target")
     files.update({"manifest.json": manifest, "README.md": readme(doc)})
     for path, data in files.items():
         check_text(path, terms)
@@ -222,8 +217,9 @@ def package(local, inputs, output, terms):
         (assets / "manifest.json").write_bytes(files["manifest.json"])
         sums = archive.checksums({p.name: archive.file_sha(p) for p in assets.iterdir()})
         (assets / "SHA256SUMS").write_bytes(sums)
+        replay_downloads(doc, assets)
         stage.rename(output)
-    print("Verified 127 Studio downloads, 132 virtual transfers, 5 ZIPs and 40 families")
+    print("Verified 127 Studio downloads, 127 virtual transfers, 5 ZIPs and 40 families")
     print(Counter(r["format"] for r in doc["targets"]))
     return doc
 

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import io
 import os
 from pathlib import Path
@@ -48,26 +47,6 @@ def base_file(row: dict, inputs: Path, paths: dict[str, str]) -> tuple[Path, str
     if row["id"] in BASELINES:
         return inputs / "baselines" / (row["id"] + ".bin"), "baseline"
     return inputs / paths[row["input_sha256"]], "device"
-
-
-def build_panel(row: dict, base: bytes, inputs: Path) -> bytes:
-    """Build the same opt-in profile as the desktop's local preparation path."""
-    import common
-    import devices
-    from firmware.build import PUBLIC_KEY
-
-    mod = devices.load(row["id"])
-    info = mod.DEVICE
-    options = common.normalize_options(info, {"led_mgr": True})
-    with common.local_input_dir(str(inputs)):
-        checked = common.checked_source(info, base)
-        image, _ = mod.apply(checked, PUBLIC_KEY, options=options)
-        common.validate_patch_output(info, checked, image, options=options)
-        checks = list(mod.verify(image, PUBLIC_KEY, options=options))
-    if (not checks or not all(ok for ok, _ in checks) or not options.get("led_mgr")
-            or len(image) != row["size"] or patch.sha(image) == row["sha256"]):
-        raise ValueError(f"Invalid LumaSync variant for {row['id']}")
-    return image
 
 
 def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
@@ -117,23 +96,8 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
         }
         if patch.apply(row, delta, base) != image:
             raise ValueError(f"Change file did not reproduce {row['id']}")
-        if row["id"] in patch.PANEL_MOUNTS:
-            panel = build_panel(row, base, inputs)
-            check_bytes(panel, terms)
-            changes = patch.encode(base, panel)
-            check_bytes(changes, terms)
-            row["lumasync"] = {
-                "format": patch.FORMAT, "sha256": patch.sha(panel), "patch_sha256": patch.sha(changes),
-                "data": base64.b64encode(changes).decode("ascii"),
-            }
-            variant, changes = patch.panel_variant(row)
-            if patch.apply(variant, changes, base) != panel:
-                raise ValueError(f"LumaSync variant did not reproduce {row['id']}")
-            check_image(variant, panel)
         content["patches/" + filename] = delta
         public["targets"].append(row)
-    if {r["id"] for r in public["targets"] if "lumasync" in r} != set(patch.PANEL_MOUNTS):
-        raise ValueError("Missing X3 Pro variant")
     content["manifest.json"] = archive.json_bytes(public)
     if len(content["manifest.json"]) > 1024 * 1024:
         raise ValueError("Release manifest exceeds the client limit")
@@ -164,7 +128,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
         (stage / (name + ".sha256")).write_bytes(sidecar)
         verify(stage, inputs)
         stage.rename(dest)
-    print(f"Packaged {len(public['targets'])} change files and {len(patch.PANEL_MOUNTS)} LumaSync options in {dest / name}")
+    print(f"Packaged {len(public['targets'])} standard change files in {dest / name}")
 
 
 def unpack(path: Path) -> tuple[dict, dict[str, bytes]]:

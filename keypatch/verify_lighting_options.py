@@ -31,7 +31,7 @@ class LightingOptions(unittest.TestCase):
                 self.assertLessEqual(len(controls), 1)
                 if controls:
                     self.assertEqual(controls[0]["label"], "独立常亮灯管理")
-                    self.assertIs(defaults["led_mgr"], False)
+                    self.assertIs(defaults["led_mgr"], did.startswith("x3pro"))
                     self.assertTrue(controls[0]["lighting_features"])
                 for enabled in (False, True):
                     patch = map_unified_options(info, {"led_suite": enabled})
@@ -53,7 +53,7 @@ class LightingOptions(unittest.TestCase):
             for values in itertools.product((False, True), repeat=len(axes)):
                 with self.subTest(device=did, settings=values):
                     opts = dict(zip(axes, values))
-                    off = common.normalize_options(info, opts)
+                    off = common.normalize_options(info, {**opts, "led_mgr": False})
                     on = common.normalize_options(info, {**opts, "led_mgr": True})
                     self.assertEqual(on, {**off, "led_mgr": True})
 

@@ -51,7 +51,7 @@ def run(inputs, scratch, phone=None):
         defaults = common.normalize_options(rows[did])
         cases = {"new": ({}, None)}
         if "led_mgr" in defaults:
-            assert defaults["led_mgr"] is False, did
+            assert defaults["led_mgr"] is did.startswith("x3pro"), did
             cases["standalone_lights"] = ({"led_mgr": True}, None)
             if any("program" in opt.get("lighting_features", ()) for opt in info["options"]):
                 cases["import_program"] = ({"led_prog": True}, None)
@@ -95,7 +95,7 @@ def run(inputs, scratch, phone=None):
             if case in ("standalone_lights", "import_program"):
                 assert options == {**defaults, "led_mgr": True}, did
             if case == "import_suite_off":
-                assert options == defaults and result["saved"] == {"led_mgr": False}
+                assert options == {**defaults, "led_mgr": False} and result["saved"] == {"led_mgr": False}
             if case == "inactive_tx":
                 assert result["states"]["tx_id"]["effective"] is None and result["saved"]["tx_id"] == "2"
             if case == "retained_minimum":

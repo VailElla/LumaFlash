@@ -62,8 +62,10 @@ def verify_catalog(doc, tree, files, *, published=None):
     # Publication always needs the whole registry. For an already published
     # library, its source record pins the board set and its tag pins the README.
     required, readme = (devices.keys(), None) if published is None else published
+    historical = published is not None and any("linked" in r for r in targets.values())
+    editions = set(full.compat.patch.PANEL_MOUNTS) if historical else set()
     if (targets.keys() != required or not required <= devices.keys() or models.keys() != devices.keys()
-            or {k for k, r in targets.items() if "linked" in r} != set(full.compat.patch.PANEL_MOUNTS)
+            or {k for k, r in targets.items() if "linked" in r} != editions
             or forbidden.intersection(files.values())):
         raise ValueError("Unexpected device set, linked edition or original input")
     expected = {"manifest.json", "README.md", "SHA256SUMS"}
@@ -84,7 +86,8 @@ def verify_catalog(doc, tree, files, *, published=None):
             directory = paths[key] + ("/LumaSync联动" if linked else "")
             filename = stem + ("_LumaSync" if linked else "") + src.suffix.lower()
             name = directory + "/" + filename
-            url = f"https://raw.githubusercontent.com/{REPO}/fw-{doc['version']}/{quote(name)}"
+            url = (f"https://raw.githubusercontent.com/{REPO}/fw-{doc['version']}/{quote(name)}"
+                   if historical else full.archive_url(doc["version"]))
             digest = image["sha256"]
             if (image["path"] != name or image["filename"] != filename or image["url"] != url
                     or files.get(name) != digest or digest in seen):
@@ -102,14 +105,14 @@ def verify_catalog(doc, tree, files, *, published=None):
             info = {k: row[k] for k in ("id", *full.MENU, "generation", "input_sha256")}
             info.update({k: image[k] for k in ("filename", "size", "sha256", "path", "format", "url")},
                         release=doc["version"], commit=doc["commit"], pairing=doc["pairing"],
-                        edition="LumaSync 联动试用版" if linked else "普通版")
+                        edition=("LumaSync 联动试用版" if linked else "普通版") if historical else "标准版")
             metadata = directory + "/info.json"
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
     if published is None:
         readme = full.readme(doc)
-    if (len(seen) != len(required) + len(full.compat.patch.PANEL_MOUNTS)
+    if (len(seen) != len(required) + len(editions)
             or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 

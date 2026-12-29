@@ -405,7 +405,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
         },
         make_ar_option(),
         make_tx_id_option(),
-        lighting.option("control", "hybrid", "dual", "program"),
+        lighting.option("control", "hybrid", "dual", "program", default=True),
         dict(ext_8192.X3_MIN_POWER_OPTION),
         dict(ext_8192.OVERDRIVE_LEVEL_OPTION),
     ]

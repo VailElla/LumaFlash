@@ -40,14 +40,14 @@ def plan(fw, other, original_size):
     return result
 
 
-def build_image(reference, target, inputs, linked):
+def build_image(reference, target, inputs):
     import common
     import devices
 
     mod = devices.load(target)
     raw = (inputs / mod.DEVICE["image"]).read_bytes()
     size = inspect_firmware(raw, filename=reference.filename).payload_size
-    opts = common.normalize_options(mod.DEVICE, {"led_mgr": True} if linked else {})
+    opts = common.normalize_options(mod.DEVICE, {})
     with common.local_input_dir(str(inputs)):
         def compile_with(key):
             image, _ = mod.apply(raw, key, options=opts)

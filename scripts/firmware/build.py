@@ -112,8 +112,10 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     parts = getattr(getattr(mod, "SPEC", None), "x5_subs", ())
     target_identity.verify_components(identity, raw, parts)
     options = common.normalize_options(info, {})
+    if name.startswith("x3pro") and options.get("led_mgr") is not True:
+        raise ValueError(f"{name}: standard firmware requires LumaSync")
     image, _ = mod.apply(raw, PUBLIC_KEY, options=options)
-    common.validate_patch_output(info, raw, image)
+    common.validate_patch_output(info, raw, image, options=options)
     program = call_sites.payload(mod, raw)
     avr = source.suffix.lower() == ".fri"
     call_sites.check(program, call_sites.payload(mod, image), avr=avr)
