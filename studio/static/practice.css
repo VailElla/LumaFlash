@@ -55,6 +55,10 @@
 #levels label {display:grid;gap:2px}
 #levels select {font-weight:640}
 #levels [aria-pressed=true],#deviceView button[aria-pressed=true]:not(.segment button) {color:white;background:var(--night)}
+[data-theme="dark"] #levels [aria-pressed=true],
+[data-theme="dark"] #deviceView #capControls button[aria-pressed=true] {
+  color:var(--rust);border-color:currentColor;background:var(--apricot)
+}
 #deviceView {width:min(1140px,calc(100vw - 28px))}
 #deviceView header {margin-bottom:17px}
 .inspector-grid {display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:start}
