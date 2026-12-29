@@ -28,7 +28,7 @@ class V100SliderTests(unittest.TestCase):
             self.assertEqual(len(anchors), 3)
             for ar in (False, True):
                 opts = mod._effective_opts({"anti_replay": ar})
-                _, _, entries = cm._build_speedlight_ext(spec, 0x6B21, opts)
+                _, _, entries = cm._build_speedlight_ext(spec, 0xD789, opts)
                 uc = cm._uc_create(spec, image)
                 for va, _, data, _ in entries:
                     uc.mem_write(va, data)
@@ -67,7 +67,7 @@ class V100SliderTests(unittest.TestCase):
             with self.subTest(device=device_id):
                 stock = path.read_bytes()
                 before = apply_v100_baseline(device_id, stock)
-                after, _ = mod.apply(stock, 0x6B21)
+                after, _ = mod.apply(stock, 0xD789)
                 for image, want in ((before, [device_id == "v100n", False, False]),
                                     (after, [True, True, True])):
                     results = []

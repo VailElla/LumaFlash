@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-KEY = 0x6B21  # public selftest fixture
+KEY = 0xD789  # public selftest fixture
 
 
 def sha(blob):
@@ -124,7 +124,7 @@ def run(inputs, scratch, phone=None):
             if did == "x3pros":
                 import x3pro_native_ttl
                 actual = x3pro_native_ttl.detect_native_ttl(data, base=info["base"])
-                assert actual == (case not in ("legacy_id_no_ttl", "without_native_ttl")), case
+                assert actual == (case != "without_native_ttl"), case
             profile_hash = sha(json.dumps(result, sort_keys=True).encode())
             output[did + "/" + case] = [sha(data), len(data), name, options, profile_hash]
     return output

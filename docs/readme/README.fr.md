@@ -17,7 +17,7 @@
 
 ## Installer un firmware amélioré
 
-1. Ouvrez l’outil d’installation du firmware (**刷写固件**) et choisissez votre modèle et la version correspondante dans la bibliothèque hors ligne intégrée. Vous pouvez aussi importer un fichier de firmware complet compatible.
+1. Ouvrez l’outil d’installation du firmware (**刷写固件**) et choisissez [votre modèle et la version correspondante](../USAGE.zh-CN.md#variants) dans la bibliothèque hors ligne intégrée. Vous pouvez aussi importer un fichier de firmware complet compatible.
 2. Sur ordinateur, cliquez sur **获取并校验** pour préparer et vérifier le fichier. Sur Android, sélectionnez le firmware, puis consultez **文件详情**. Pour choisir les améliorations, ouvrez l’outil de création du firmware (**制作增强固件**) sur ordinateur.
 3. Branchez l’appareil en suivant le [guide d’installation du firmware](../USAGE.zh-CN.md#flash). Vérifiez la connexion, puis confirmez l’écriture.
 

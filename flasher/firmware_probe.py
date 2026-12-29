@@ -565,7 +565,7 @@ def extract_model_stem(name: str) -> str:
 
     例如：
     - ``iT30ProC_V1.02.bin`` -> ``it30proc``
-    - ``X3pro_S_v1.11_app_keyD798.bin`` -> ``x3pros``
+    - ``X3pro_S_v1.11_app_keyD789.bin`` -> ``x3pros``
     - ``iT32_V1.18_王者荣耀.bin`` -> ``it32``
     - ``X2TC_Z02_V1.01.bin`` -> ``x2tcz02``
     - ``XR_V1.04.bin`` -> ``xr`` / ``XRS_V1.04.bin`` -> ``xrs``

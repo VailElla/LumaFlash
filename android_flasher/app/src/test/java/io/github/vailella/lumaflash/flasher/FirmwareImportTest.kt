@@ -29,6 +29,17 @@ class FirmwareImportTest {
         return bytes.toByteArray()
     }
 
+    @Test fun localArchiveKeepsItsEntryLimitAndExplainsFullBundleImport() {
+        val entries = Array(257) { "image-$it.bin" to bin }
+        FirmwareArchive.open(zip(*entries.take(256).toTypedArray()).inputStream()).use {
+            assertEquals(256, it.members.size)
+        }
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            FirmwareArchive.open(zip(*entries).inputStream()).close()
+        }
+        assertTrue(error.message.orEmpty().contains("先解压"))
+    }
+
     @Test fun documentReadDoesNotTrustProviderSizeOrReadPastLimit() {
         val exact = ByteArrayInputStream(bin)
         assertArrayEquals(bin, exact.readFirmwareBytes(bin.size))

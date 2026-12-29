@@ -39,13 +39,13 @@ def sample():
 
 def companion_catalogs(row):
     common = dict(schema=1, count=1, version="27.1.3.2", commit="a" * 40)
-    changes = dict(common, distribution=local_patch.DISTRIBUTION, pairing="6B21", targets=[row])
+    changes = dict(common, distribution=local_patch.DISTRIBUTION, pairing="D789", targets=[row])
     image = {k: v for k, v in row.items() if k not in ("patch", "lumasync")}
-    image.update(sha256="b" * 64, url="https://example.org/image.bin")
+    image.update(url="https://example.org/image.bin")
     if "lumasync" in row:
         image["linked"] = dict(filename=row["filename"][:-4] + "_LumaSync.bin",
-                               size=row["size"], sha256="c" * 64, url="https://example.org/panel.bin")
-    return dict(common, pairing="D798", targets=[image]), changes
+                               size=row["size"], sha256=row["lumasync"]["sha256"], url="https://example.org/panel.bin")
+    return dict(common, pairing="D789", targets=[image]), changes
 
 
 PATCH_RELEASE = "https://github.com/VailElla/LumaFlash/releases/download/v27.1.3.2/"
@@ -370,7 +370,7 @@ class GuideHttp(unittest.TestCase):
                     self.assertEqual(guide._n_saved_output(digest), (ttl, panel, False))
                     current.add(digest)
         legacy = guide._N_HISTORICAL_OUTPUTS
-        self.assertEqual((len(current), len(legacy)), (8, 8))
+        self.assertEqual((len(current), len(legacy)), (8, 24))
         self.assertTrue(current.isdisjoint(legacy))
         for digest, (ttl, panel) in legacy.items():
             self.assertEqual(guide._n_saved_output(digest), (ttl, panel, True))
@@ -696,7 +696,7 @@ class GuideHttp(unittest.TestCase):
     def test_packaged_download_index_is_model_bound_and_offline(self):
         row = guide.target("ad200")
         body = dict(mode="file", id="ad200", filename=row["base"], data=encoded(sample()), pairingProfile="file-as-is")
-        record = dict(pairing="D798", version="test", targets={"ad200": dict(
+        record = dict(pairing="D789", version="test", targets={"ad200": dict(
             input_sha256=guide.devices.load("ad200").DEVICE["sha256"], size=len(sample()),
             format=self.fw.format_id, sha256=self.fw.sha256)})
         with tempfile.TemporaryDirectory() as root, patch.object(sys, "_MEIPASS", root, create=True), \
@@ -706,7 +706,7 @@ class GuideHttp(unittest.TestCase):
             self.post("prepare", body, 400)
             index.write_text(json.dumps(record))
             result = self.post("prepare", body)
-            self.assertIn("D798", result["name"])
+            self.assertIn("D789", result["name"])
             self.assertEqual(self.fw.sha256, result["digest"])
             self.assertEqual(result["pairingProfile"], "file-as-is")
             self.post("prepare", dict(body, id="ad200a"), 400)
@@ -749,7 +749,7 @@ class GuideHttp(unittest.TestCase):
                                                          data=encoded(raw)))
                         self.assertEqual(fw.raw_bytes, raw)
                         self.assertEqual(fw.sha256, img["sha256"])
-                        self.assertIn("D798", label)
+                        self.assertIn("D789", label)
                         self.assertEqual("LumaSync" in label, row["id"] in guide.features.X3_PRO)
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
@@ -1071,12 +1071,13 @@ class GuideHttp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as cache:
             client = online.OnlineFirmware(cache, lambda url, limit: json.dumps(sources[url]).encode())
             self.assertFalse(client.patch_catalog()["offline"])
-            for mismatch in (dict(commit=None), dict(pairing="6B21"), dict(version="demo")):
+            for mismatch in (dict(commit=None), dict(pairing="A17C"), dict(version="demo")):
                 with self.subTest(mismatch=mismatch), patch.dict(full, mismatch):
                     with self.assertRaisesRegex(ValueError, "完整固件清单"):
                         client.patch_catalog()
-            for mismatch in (dict(version="27.1.3.1"), dict(commit="d" * 40), dict(pairing="D798"),
-                             dict(targets=[dict(row, board="other")]), dict(targets=[dict(row, mount="N")])):
+            for mismatch in (dict(version="27.1.3.1"), dict(commit="d" * 40), dict(pairing="A17C"),
+                             dict(targets=[dict(row, board="other")]), dict(targets=[dict(row, mount="N")]),
+                             dict(targets=[dict(row, sha256="f" * 64)])):
                 with self.subTest(mismatch=mismatch), patch.dict(doc, mismatch):
                     with self.assertRaisesRegex(ValueError, "不匹配"):
                         client.patch_catalog()

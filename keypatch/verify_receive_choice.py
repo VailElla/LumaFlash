@@ -26,6 +26,12 @@ from families import (
 def choice(d, gr):
     """RX selector and the two flag values. Keep unrelated bits fixed."""
     m = ev.load(d)
+    if d in catalog.G1_RELAY:
+        from families import avr_mode
+        return avr_mode.RELAY_RX, 0, avr_mode.STANDARD
+    if d in catalog.RELAY:
+        from families import mode_relay
+        return m.SPEC.flag_addr+1, 0, 1 if d in {"xr", "xrs"} else mode_relay.STANDARD
     if d in catalog.AVR:
         return avr_controls.settings(m.SPEC), 0, 2
     if d == "ad600":
@@ -124,7 +130,7 @@ def traces(d, orig, im, *, gr=True):
 class Choice(unittest.TestCase):
     def test_live_decoder(self):
         coverage = Counter()
-        for d in sorted(catalog.RX - catalog.RELAY):
+        for d in sorted(catalog.RX):
             m = ev.load(d)
             orig = h._original(d)
             for gr in (True, False) if d in catalog.IT30 | catalog.V100 else (None,):
@@ -132,12 +138,12 @@ class Choice(unittest.TestCase):
                     opts = common.normalize_options(
                         m.DEVICE, {"tx_gr_scroll": gr} if gr is not None else {}
                     )
-                    im = m.apply(orig, 0x6B21, options=opts)[0]
+                    im = m.apply(orig, 0xD789, options=opts)[0]
                     for row in traces(d, orig, im, gr=gr):
                         self.assertTrue(row["ok"], row)
                         coverage[d, gr] += 1
-        self.assertEqual(len(coverage), 77 + 11)
-        self.assertEqual(sum(coverage.values()), (82 + 11) * 2 * 3)
+        self.assertEqual(len(coverage), 85 + 11)
+        self.assertEqual(sum(coverage.values()), (90 + 11) * 2 * 3)
 
 
 if __name__ == "__main__":

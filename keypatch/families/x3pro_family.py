@@ -12,11 +12,7 @@
 2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）**：
    - 独立第 15 项保留原版引闪距离设置和 PA6 长按关机。移除独立页时才用长按 PA6 切换 KEY。
 3. **常亮灯灯具管理优化（默认关闭，开启后含机内编程）**：
-   - 重构易误导的「闪光灯模式 / FlashLight Mode」与「LED 闪光灯 / Xenon FlashLight」标签为
-     **「常亮灯管理 / LED Lamp Mgr」** 及 **「LED常亮灯 / 闪光灯模式」/「LED Lamp / Flash Mode」**；
-   - 在代码洞向 TouchGFX `Font[33]` 与 `Font[43]` 注入校准的 4bpp A4 缺失字形（常/亮/管/理），
-     原生 `ConstFont::getGlyph` + `GeneratedFont::getPixelData` 100% 命中，零豆腐块；
-   - 经 `SetView` 末项直接进入常亮灯模式切换与分灯管理（`0xD5 89/88`、`0xA9 grp D3/D6/D1/D8`），并支持密钥双发。
+   - L1–L4 面板独立管理常亮灯。保留原版闪光灯模式的标题、选项和组位。
 """
 from __future__ import annotations
 
@@ -306,8 +302,6 @@ class X3ProSpec:
     font43_n_insn: int
     fm_menu_cn_addr: int
     fm_menu_en_addr: int
-    fm_str_patches: tuple[tuple[int, str, str], ...]
-    fm_tids: tuple[tuple[int, int, str], ...]
     # 常量 / 注入区（严格 <= 0x081D0000，为 x3pro_led_prog 让出 0x081D0000..0x081EBFFF）
     extras: X3ProExtras | None = None
     base: int = 0x08020000
@@ -327,9 +321,7 @@ class X3ProSpec:
     menu_en_orig: bytes = b"Trigger Dist\x00"
     menu_en_after: bytes = b"KEY Mode\x00\x00\x00\x00\x00"
     fm_menu_cn_orig: bytes = "闪光灯模式\x00".encode("utf-8")
-    fm_menu_cn_after: bytes = "常亮灯管理\x00".encode("utf-8")
     fm_menu_en_orig: bytes = b"FlashLight Mode\x00"
-    fm_menu_en_after: bytes = b"LED Lamp Mgr\x00\x00\x00\x00"
     fm_setting_id: int = 0x33
     id_off: int = 1
     dist_off: int = 2
@@ -342,6 +334,7 @@ class X3ProSpec:
     beep_cmd: int = 0x00
     # Dedicated KEY mode defaults to paired-only transmission.
     dual_send: bool = False
+    id99_compat: bool = False  # Only when the independent KEY switch is OFF.
 
 
 def make_tx_id_option() -> dict:
@@ -431,7 +424,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "主屏下滑快捷菜单底部新增原生「预设 / Preset」直达入口（保留全部 9 格原版快捷卡片，支持触屏点选与旋钮选中确认，从下滑菜单进入预设后返回直达主屏）；"
             "支持 M 档最低功率自选 1/256 ~ 1/8192（默认 1/1024，Min.Power 滚轮与旋钮动态扩展至全档位，小数模式支持 0.0 ~ -3.0，开机与预设读取完整保留不回退）"
             "及最高功率自选 1/1 原版 / 1.1/1 / 1.3/1（保留标准 1/1 不跳档，4 位分数与负小数自动动态切换 Font[16] 彻底消除越界裁切与缺字）；"
-            "默认启用「常亮灯管理 / LED Lamp Mgr」菜单重构 + Font[4/33/43] 零拷贝字形补全（含抗/放/开/:），"
+            "独立常亮灯管理通过主屏 LED 设置启用，可调 L1–L4 的亮度、CCT 和 RGB，"
             "并无冲突集成 x3pro_led_prog 四合一常亮灯引擎（HYBRID 闪光同步/1800-10000K/16步灯光编程/三品牌 BLE）"
             + notes_extra
         ),
@@ -445,7 +438,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "on_state": "主屏显示金黄色 KEY 1..32。当前源码默认构建的独立 KEY 仅发送配对帧；抗重放开关另行选择。X3 Pro S 显式 ID=99 旧兼容构建保留原版灯兼容。",
             "off_state": "静默关闭、主屏恢复白色 CH 1..32 并立即将 CC2500 切回当前 ID 普通同步字与出厂寄存器状态",
             "indicator": "主屏左上角金黄色 KEY + 频道号实时指示锁定状态；设置底端新增独立「锁频模式 / KEY Mode」；版本号显示 v9.1.2；最小功率滚轮支持至 1/8192 (小数 -3.0) 且完整居中无裁切",
-            "side_effect": "完全不占用原版「引闪距离 / Trigger Dist」与电源键长按关机；仅重命名「闪光灯模式」为「常亮灯管理」、扩展 Min.Power 滚轮档位、版本号改为 v9.1.2",
+            "side_effect": "完全不占用原版「引闪距离 / Trigger Dist」与电源键长按关机；保留原版闪光灯模式、扩展 Min.Power 滚轮档位、版本号改为 v9.1.2",
             "persistence": "是（KEY_ON / 抗重放开关 / 滚动 Epoch 存于 0x20000E14..0x20000E17，TTL 协议存于 0x20000E11；1/1024..1/8192 与 1.1/1..1.3/1 均已放行开机解包与预设读取校验，掉电不回退）",
         },
         "options": options,
@@ -2266,27 +2259,6 @@ def expected_led_prog_offsets(ver_id: str, base: int = 0x08020000) -> set[int]:
     return offs
 
 
-def build_led_mgr_strings(str_patches: tuple[tuple[int, str, str], ...],
-                          menu_cn_addr: int, menu_cn_orig: bytes, menu_cn_after: bytes,
-                          menu_en_addr: int, menu_en_orig: bytes, menu_en_after: bytes) -> list[tuple[int, bytes, bytes, str]]:
-    """生成常亮灯管理 UI 文本原位替换列表（严格校验槽位长度，零越界）。"""
-    out: list[tuple[int, bytes, bytes, str]] = [
-        (menu_cn_addr, menu_cn_orig, menu_cn_after,
-         "设置菜单中文末项 '闪光灯模式' -> '常亮灯管理'"),
-        (menu_en_addr, menu_en_orig, menu_en_after,
-         "设置菜单英文末项 'FlashLight Mode' -> 'LED Lamp Mgr'"),
-    ]
-    for addr, old_s, new_s in str_patches:
-        before = (old_s + "\x00").encode("utf-16-le")
-        raw_after = (new_s + "\x00").encode("utf-16-le")
-        if len(raw_after) > len(before):
-            raise ValueError("UTF-16LE 槽位溢出 @0x%08X: %r (%dB) > %r (%dB)"
-                             % (addr, new_s, len(raw_after), old_s, len(before)))
-        after = raw_after + b"\x00" * (len(before) - len(raw_after))
-        out.append((addr, before, after, "FlashMode 文本 %r -> %r" % (old_s, new_s)))
-    return out
-
-
 # ===========================================================================
 # 注入代码生成（含独立 KEY Mode 第 15 项 + 三层抗重放 SPECK-64/128 + Font 补全 + 1/1024 动态缩放）
 # ===========================================================================
@@ -2420,7 +2392,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(3, flag_ram)
     a.ldrb(3, 3)
     a.cmp_imm(3, 0)
-    a.beq("sync_orig")
+    if spec.id99_compat:
+        a.bne("sync_key")
+        a.cmp_imm(0, 99)
+        a.bne("sync_orig")
+        a.label("sync_key")
+    else:
+        a.beq("sync_orig")
     a.movs(2, 1)
     a.movw(4, key & 0xFFFF)
     a.and_imm(3, 0, 0x7F)
@@ -2432,7 +2410,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.emit(spec.sync_orig_10)        # movw r4,#0xC368; add r3,r2; udiv r4,r4,r3
     a.b_w(spec.sync_cont)
 
-    # 2) TX4 / TX2 入口包装（KEY_ON + 抗重放=ON -> 12B SPECK 纯单发；KEY_ON + 抗重放=OFF -> KEY^ID+ORD 双发）
+    def _id99_or(reg, ordinary):
+        _emit_addr(reg, spec.settings)
+        a.ldrb(reg, reg, spec.id_off)
+        a.cmp_imm(reg, 99)
+        a.bne(ordinary)
+
+    # KEY always wins. Only KEY OFF + legacy ID 99 duplicates a packet.
     def _tx_wrapper(label: str, t_key: str, t_ord: str, is_tx4: bool) -> None:
         a.label(label)
         a.push(0x10, lr=True)        # push {r4, lr}
@@ -2459,6 +2443,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.bl("set_key")          # 恢复 KEY ^ ID，队列/中断路径仍走 KEY ^ ID
         a.pop(0x10, pc=True)
         a.label(label + "_single")
+        if spec.id99_compat:
+            _id99_or(3, label + "_ordinary")
+            a.bl(t_key)
+            a.bl(t_ord)
+            a.bl("set_key")
+            a.pop(0x10, pc=True)
+            a.label(label + "_ordinary")
         a.bl(t_ord)
         a.pop(0x10, pc=True)
 
@@ -2471,12 +2462,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(3, flag_ram)
     a.ldrb(0, 3)
     a.cmp_imm(0, 0)
-    a.beq("pump_c0_ord_clr")
+    a.beq("pump_c0_legacy" if spec.id99_compat else "pump_c0_ord_clr")
     if eff_ar:
         _emit_addr(3, AR_ON_FLAG_RAM)
         a.ldrb(0, 3)
         a.cmp_imm(0, 0)
-        a.beq("pump_c0_no_ar")
+        a.beq("pump_c0_key" if spec.id99_compat else "pump_c0_no_ar")
         _emit_addr(3, spec.rf_dual_ram)
         a.movs(0, 0)
         a.strb(0, 3)
@@ -2496,6 +2487,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(2, 0)
         a.strb(2, 5, 0)              # state = 0
         a.b_w(spec.rf_pump_epi)
+    if spec.id99_compat:
+        # A queued compatibility copy may still be pending when KEY turns on.
+        if not eff_ar:
+            a.b_w("pump_c0_key")
+        a.label("pump_c0_legacy")
+        _id99_or(3, "pump_c0_ord_clr")
     a.label("pump_c0_no_ar")
     if eff_ar:
         a.bl("ar_ensure_stock_phy")
@@ -2503,6 +2500,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.ldrb(0, 3)
     a.cmp_imm(0, 0)
     a.bne("pump_c0_ord")
+    if spec.id99_compat:
+        a.b_w("pump_c0_set_key")
+        a.label("pump_c0_key")
+        if eff_ar:
+            a.bl("ar_ensure_stock_phy")
+        a.label("pump_c0_set_key")
     a.bl("set_key")
     a.b_w("pump_c0_ret")
     a.label("pump_c0_ord_clr")
@@ -2526,8 +2529,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, flag_ram)
     a.ldrb(1, 1)
     a.cmp_imm(1, 0)
-    a.beq("pump_c3_advance")
-    if spec.dual_send:
+    if spec.id99_compat:
+        a.bne("pump_c3_pass2_done")
+        _id99_or(1, "pump_c3_advance")
+    else:
+        a.beq("pump_c3_advance")
+    if spec.dual_send or spec.id99_compat:
         a.movs(1, 1)
         a.strb(1, 3)
         a.movs(1, 0)
@@ -2540,7 +2547,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, flag_ram)
     a.ldrb(1, 1)
     a.cmp_imm(1, 0)
-    a.beq("pump_c3_advance")
+    if spec.id99_compat:
+        a.bne("pump_c3_restore")
+        _id99_or(1, "pump_c3_advance")
+        a.label("pump_c3_restore")
+    else:
+        a.beq("pump_c3_advance")
     a.push(0x05)                     # push {r0, r2}（保持 8B 栈对齐）
     a.bl("set_key")
     a.pop(0x05)                      # pop {r0, r2}
@@ -2652,7 +2664,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         _emit_addr(3, flag_ram)
         a.ldrb(2, 3, 0)
         a.cmp_imm(2, 0)
-        a.beq("pre_orig")
+        if spec.id99_compat:
+            a.bne("pre_tx2")
+            _id99_or(3, "pre_orig")
+            a.label("pre_tx2")
+        else:
+            a.beq("pre_orig")
         _emit_addr(3, shoe.prearm_flag_ram)
         a.movs(2, 0)
         a.strb(2, 3, 0)
@@ -4258,6 +4275,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             min_power=min_power, overdrive_level=overdrive_level,
         )
         a.emit(ext_blob)
+    if spec.id99_compat:
+        a.emit(b"LF-ID99-v2")
 
     code = a.build()
     if len(code) > spec.inj_size:
@@ -4466,12 +4485,6 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
         ]
     if not led_mgr and spec.extras is not None:
         regions += _led_prog.modeling_regions(spec.extras.ver_id)
-    if led_mgr:
-        regions += build_led_mgr_strings(
-            spec.fm_str_patches,
-            spec.fm_menu_cn_addr, spec.fm_menu_cn_orig, spec.fm_menu_cn_after,
-            spec.fm_menu_en_addr, spec.fm_menu_en_orig, spec.fm_menu_en_after,
-        )
     fmeta = layout.get("font_meta", {})
     for fid, orig_gl, gl_lit, orig_gd, gd_lit, orig_n, n_insn in (
         (33, spec.font33_glist, spec.font33_glist_lit, spec.font33_gdata,
@@ -4650,11 +4663,7 @@ def _detect_anti_replay(spec: X3ProSpec, patched: bytes) -> tuple[bool, int]:
 def _detect_led_mgr(spec: X3ProSpec, patched: bytes) -> bool:
     if len(patched) != spec.image_size:
         return True
-    o_cn = _off(spec, spec.fm_menu_cn_addr)
-    cn_ok = bytes(patched[o_cn:o_cn + len(spec.fm_menu_cn_after)]) == spec.fm_menu_cn_after
-    o_n33 = _off(spec, spec.font33_n_insn)
-    f33_ok = bytes(patched[o_n33:o_n33 + 2]) != bytes([spec.font33_n, 0x22])
-    return cn_ok and f33_ok
+    return detect_led_prog(patched, spec.base)
 
 
 def _detect_power_ext(spec: X3ProSpec, patched: bytes) -> tuple[str, str]:
@@ -4907,11 +4916,12 @@ def _check_sync_fn(spec: X3ProSpec, image: bytes, key: int, ident: int,
                   touch_ui=touch_ui, ident=ident)
     if res["error"]:
         return False, "set_sync(ID=%d) %s 执行失败: %s" % (ident, label, res["error"])
-    want = common.private_sync(key, ident) if (patched_mode and key_on) else _ord_sync(ident)
+    paired = patched_mode and (key_on or spec.id99_compat and ident == 99)
+    want = common.private_sync(key, ident) if paired else _ord_sync(ident)
     got, rest = _sync_word_from_seq(res["seq"])
     strobes = [item[1] for item in rest if item[0] == "strobe"]
     ok = (got == want) and strobes == [0x33, 0x36]
-    mode = "密钥模式(KEY^ID)" if (patched_mode and key_on) else "原版模式"
+    mode = "密钥模式(KEY^ID)" if paired else "原版模式"
     return ok, ("set_sync(%s ID=%-2d, %s): SYNC=0x%04X（期望 0x%04X）, SCAL/SIDLE=%s"
                 % (label, ident, mode, got if got is not None else -1, want,
                    [hex(s) for s in strobes]))
@@ -4932,10 +4942,11 @@ def _check_tx(spec: X3ProSpec, patched: bytes, orig: bytes, key: int,
     body = [("fifo", which), ("strobe", 0x35), ("strobe", 0x3B), ("strobe", 0x36)]
     if not patched_mode:
         return seq == body, "TX%d ID=%-2d %s：原版单发（无 SYNC 写入）" % (which, ident, label)
-    if key_on:
+    legacy_copy = spec.id99_compat and not key_on and ident == 99
+    if key_on or legacy_copy:
         priv = common.private_sync(key, ident)
         want = [("sync", priv)] + body
-        if spec.dual_send:
+        if spec.dual_send or legacy_copy:
             want += [("sync", _ord_sync(ident))] + body + [("sync", priv)]
         return seq == want, ("TX%d ID=%-2d %s(KEY^ID=0x%04X)：%s" % (which, ident, label, priv, _fmt(seq)))
     want = [("sync", _ord_sync(ident))] + body
@@ -4950,8 +4961,8 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
                           ident: int, key_on: int, pkt: bytes,
                           patched_mode: bool = True, dual_send: bool = True,
                           id99_mode: bool = False, ord_sync_override: int | None = None,
-                          desc_prefix: str = "") -> tuple[bool, str]:
-    """Unicorn 真实多 tick 执行 RF_ENQ + RF_PUMP 队列状态机，校验常亮灯等 4B 帧在 KEY^ID 下双发。"""
+                          desc_prefix: str = "", pending_copy: bool = False) -> tuple[bool, str]:
+    """Replay complete RF_ENQ and RF_PUMP events, including a pending legacy copy."""
     from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
     from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
                                    UC_ARM_REG_R3, UC_ARM_REG_LR, UC_ARM_REG_PC,
@@ -4968,7 +4979,7 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
     uc.mem_write(AR_ON_FLAG_RAM, b"\x00")
     uc.mem_write(busy_flag, b"\x00")
     uc.mem_write(rf_head_ram - 3, b"\x00\x00\x00\x00\x00")
-    uc.mem_write(rf_dual_ram, b"\x00")
+    uc.mem_write(rf_dual_ram, bytes([pending_copy]))
 
     seq: list[tuple] = []
     fifo_payloads: list[bytes] = []
@@ -5403,24 +5414,15 @@ def _check_tgfx_glyphs(spec: X3ProSpec, patched: bytes,
             (44, "1.3024", "GroupCard大号功率"),
             (30, "1/0.9-", "GroupCard分数/小数"),
         ]
-    get_text_checks: list[tuple[int, int, str]] = []
     if led_mgr:
-        font_checks += [
-            (43, "常亮灯管理", "常亮灯菜单中文"),
-            (42, "LED Lamp Mgr", "常亮灯菜单英文"),
-            (33, "LED常亮灯", "常亮灯选项中文"),
-            (33, "闪光灯模式", "闪光灯选项中文"),
-            (27, "LED Lamp", "常亮灯选项英文"),
-            (27, "Flash Mode", "闪光灯选项英文"),
-        ]
-        get_text_checks = list(spec.fm_tids)
+        font_checks += [(27, "LED ON OFF LINK UNLINK SET BACK CCT RGB HUE SAT 0123456789%K-", "LED 面板")]
         added_pix[33] = "常亮"
         added_pix[43] = added_pix.get(43, "") + "常亮管理"
     return check_touchgfx_fonts_and_texts_common(
         patched, spec.base, spec.tgfx_get_text,
         spec.tgfx_texts_base, spec.tgfx_indices_base,
         spec.inj_base, spec.inj_size,
-        font_checks, get_text_checks=get_text_checks,
+        font_checks,
         verify_added_pixels=(added_pix or None),
     )
 
@@ -5429,11 +5431,11 @@ def _check_led_mgr_menu(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, str
     out: list[tuple[bool, str]] = []
     cn_raw = bytes(patched[_off(spec, spec.fm_menu_cn_addr):_off(spec, spec.fm_menu_cn_addr) + 16])
     en_raw = bytes(patched[_off(spec, spec.fm_menu_en_addr):_off(spec, spec.fm_menu_en_addr) + 16])
-    out.append((cn_raw == spec.fm_menu_cn_after,
-                "常亮灯设置菜单中文 0x%08X=%r（期望 '常亮灯管理'）"
+    out.append((cn_raw == spec.fm_menu_cn_orig,
+                "原闪光灯菜单中文 0x%08X=%r（期望 '闪光灯模式'）"
                 % (spec.fm_menu_cn_addr, cn_raw.rstrip(b"\x00").decode("utf-8", errors="replace"))))
-    out.append((en_raw == spec.fm_menu_en_after,
-                "常亮灯设置菜单英文 0x%08X=%r（期望 'LED Lamp Mgr'）"
+    out.append((en_raw == spec.fm_menu_en_orig,
+                "原闪光灯菜单英文 0x%08X=%r（期望 'FlashLight Mode'）"
                 % (spec.fm_menu_en_addr, en_raw.rstrip(b"\x00").decode("ascii", errors="replace"))))
     return out
 
@@ -6886,7 +6888,7 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
 
     ext = _led_prog.EXT_RAM_BASE
     uc.mem_write(ext, b"\x00" * _led_prog.EXT_RAM_CLEAR_SIZE)
-    # 冷启动初始化 EXT_RAM（验证 MAGIC='X3LP' 且默认 OFF_FLASH_SYNC_MODE==0 防常规拍摄误闪 A 组造型灯！）
+    # 冷启动初始化 EXT_RAM（验证 MAGIC='X3L2' 且默认 OFF_FLASH_SYNC_MODE==0 防常规拍摄误闪 A 组造型灯！）
     _run_fn(lsyms["Hook_Main5msTick"])
     magic = struct.unpack("<I", uc.mem_read(ext + _led_prog.OFF_MAGIC, 4))[0]
     boot_sm = uc.mem_read(ext + _led_prog.OFF_FLASH_SYNC_MODE, 1)[0]
@@ -7460,6 +7462,15 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
         results.append((True, "警告: unicorn 不可用，跳过模拟执行验证（静态检查已全通过）"))
         return results
 
+    # Never execute unchecked instructions from a damaged TTL overlay.
+    if eff_nttl:
+        n = _native_ttl.get_spec(spec.device_id, source_sha=spec.sha256)
+        regions, _ = _native_ttl.native_ttl_patched_regions(n, orig_image=orig, base=spec.base)
+        for addr, _, after, desc in regions:
+            if patched[_off(spec, addr):_off(spec, addr) + len(after)] != after:
+                return results + [(False, desc)]
+    if not all(ok for ok, _ in results):
+        return results
     if touch_ui or led_mgr or ex is not None:
         results += _check_tgfx_glyphs(spec, patched, touch_ui=touch_ui, led_mgr=led_mgr,
                                       anti_replay=eff_ar, native_ttl=eff_nttl)
@@ -7520,7 +7531,15 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
     results.append(_check_tx(spec, patched, orig, key, 4, 0, 99, False, touch_ui=touch_ui))
     results.append(_check_tx(spec, patched, orig, key, 2, 0, 99, False, touch_ui=touch_ui))
 
-    # 常亮灯等 RF 队列 RF_ENQ + RF_PUMP（抗重放=OFF 兼容双发）
+    # Exercise both positions on ID 99, including the queued lighting path.
+    if spec.id99_compat:
+        for enabled, pending in ((0, False), (1, False), (1, True)):
+            results.append(_check_rf_pump_common(
+                patched, spec.base, key, spec.rf_pump, spec.rf_enq, spec.write_reg, spec.strobe,
+                spec.gpio_write, spec.settings, spec.busy_flag, spec.rf_head_ram, spec.rf_fifo,
+                spec.rf_dual_ram, flag_ram, touch_ui, ident=99, key_on=enabled, pkt=b"\xd5\x89\0\0",
+                dual_send=not enabled, id99_mode=not enabled, pending_copy=pending,
+            ))
     for ident, pkt in (
         (5, b"\xd5\x89\x00\x00"),
         (5, b"\xa9\x00\xd3\x01"),

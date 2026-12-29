@@ -16,13 +16,26 @@ import publish_firmware as pub
 
 class VersionTests(unittest.TestCase):
     def setUp(self):
-        self.old = dict(version="26.12.28", pairing="D798", targets={"a": {"sha256": "old"}})
+        self.old = dict(version="26.12.28", pairing="D789", targets={"a": {"sha256": "old"}})
         self.new = dict(self.old, targets={"a": {"sha256": "new", "category": "c",
                                                   "family": "f", "directory": "d"}})
         self.bumped = dict(self.new, version=ci.bump(self.old["version"]))
 
     def check(self, current, **kwargs):
         return ci.check_record(self.old, current, archive.json_bytes(current), **kwargs)
+
+    def test_pairing_migration_requires_all_variants(self):
+        previous = dict(self.old, pairing=pub.pairing.PREVIOUS,
+                        targets={"a": {"sha256": "old", "linked": "paired"}})
+        current = dict(self.old, pairing=pub.pairing.DEFAULT,
+                       targets={"a": {"sha256": "new", "linked": "new-linked"}})
+        self.assertEqual(ci.decide(previous, current), "propose")
+        with self.assertRaises(ValueError):
+            ci.decide(current, previous)
+        for partial in ({"sha256": "old", "linked": "new-linked"},
+                        {"sha256": "new", "linked": "paired"}, {"sha256": "new"}):
+            with self.assertRaises(ValueError):
+                ci.decide(previous, dict(current, targets={"a": partial}))
 
     def test_source_and_version_pr(self):
         self.assertEqual(self.check(self.new), "propose")
@@ -126,7 +139,7 @@ class PublicationTests(unittest.TestCase):
         self.assertIn("2027.1.3", title)
         for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-27.1.3.zip",
                      "LumaFlash-Firmware-27.1.3.zip", "LumaFlash-firmware.json", "LumaFlash-patches.json",
-                     "SHA256SUMS", "D798", "6B21", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
+                     "SHA256SUMS", "D789", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
             self.assertIn(text, notes)
         self.assertNotIn("/releases/tag/", notes)
         for tag in ("apps-2027.1.3", "fw-27.1.3", "v27.1.3", "release-27.1.3"):

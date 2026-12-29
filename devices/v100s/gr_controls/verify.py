@@ -23,7 +23,7 @@ from settings import verify_languages, verify_switches
 
 from devices import load
 
-KEY = 0xD798  # Public fixture only
+KEY = 0xD789  # Public fixture only
 TILES = (0, 1, 2, 3, 4, 5, 7, 8, 9)
 ALL = sum(1 << i for i in TILES)
 OPTIONS = {"tx_gr_scroll": True}

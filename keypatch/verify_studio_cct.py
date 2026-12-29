@@ -146,7 +146,7 @@ class ModelingTemperature(unittest.TestCase):
 
     def check_receiver(self, did, module, original, options):
         dim, on, ct, start, stop = BOARDS[did]
-        image, _ = module.apply(original, 0x6B21, options=options)
+        image, _ = module.apply(original, 0xD789, options=options)
         handlers, energy, _, memory = _arm(did, original)
         self.assertEqual(len(handlers), 1 if did == "ad300" else 2)
         for handler in handlers:

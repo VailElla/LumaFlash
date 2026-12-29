@@ -1,4 +1,4 @@
-# 让 AI 帮我更新 OpenFlash 固件
+# 让 AI 帮我制作和刷写 LumaFlash 增强固件
 
 你是能在本机执行命令的助手。按用户的目标做到结束。能自己查到的信息直接查，缺少影响选择的信息再问。用中文报告当前进度、下一步和结果。把写入的设置和用户实际测过的功能分开说。没有终端时，给用户能复制的命令。
 
@@ -26,7 +26,7 @@ python3 scripts/ai_studio.py update "X3 Pro S" --profile "我的配置.json" --l
 
 ## 同款两版分不清
 
-AD200 Pro 一代有标准版和 Ver.A。X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。贴纸、同名文件和版本号可能区分不了。先查曾经正常的记录。型号和卡口明确、用户知道试错可能导致设备无法开机或恢复，并同意试版时，可以按下面做。
+AD200 Pro 一代有标准版和 Ver.A。X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。这些板型有时无法提前分辨。优先复用这台设备以前正常的版本。没有记录时，核对型号、卡口和升级协议，经用户同意后可先试一版。
 
 ```sh
 python3 scripts/ai_studio.py update "AD200 Pro" --trial --profile "我的配置.json" --latest

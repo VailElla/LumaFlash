@@ -1,7 +1,7 @@
 私有密钥（16 位 CC2500 同步字）—— 示例模板
 =============================================
 
-本文件是**示例**，不要直接使用里面的密钥（0xD798 已被广泛公开）。
+本文件是**示例**，不要直接使用里面的密钥（0xD789 已被广泛公开）。
 
 用法：复制成 keypatch/KEY.txt 再改成你自己的密钥。
 KEY.txt 已被 .gitignore 忽略，永远不会进入 git 仓库；示例文件才会入库。
@@ -10,7 +10,7 @@ KEY.txt 已被 .gitignore 忽略，永远不会进入 git 仓库；示例文件�
 
 格式
 ----
-key    = 0xD798   (十进制 55192)      # 16 位，合法范围 0x0001..0xFFFE
+key    = 0xD789   (十进制 55177)      # 16 位，合法范围 0x0001..0xFFFE
 SYNC1  = 0xD7                          # 高字节 = key >> 8
 SYNC0  = 0x98                          # 低字节 = key & 0xFF
 
@@ -21,7 +21,7 @@ SYNC0  = 0x98                          # 低字节 = key & 0xFF
 
 给所有设备打同一把密钥（灯 + 引闪器必须一致）
 ----------------------------------------------
-    tools\python\python.exe keypatch\keypatch.py patch-all --key 0xD798 --verify
+    tools\python\python.exe keypatch\keypatch.py patch-all --key 0xD789 --verify
     # 需要 G3 V2.0 容器备用件时再加 --container
 
 规则与限制

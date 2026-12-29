@@ -1,11 +1,10 @@
 # keypatch — 固件原位补丁与验证引擎（V9.1.2-r3）
 
-> 本引擎为**非官方开源互操作研究工具**，不收录、不分发任何原版固件。刷写第三方修改固件存在变砖、硬件损坏（尤其是高风险 `1.3/1` 娱乐超频档）及影响保修的风险。动手前请完整阅读 [`../DISCLAIMER.md`](../DISCLAIMER.md) 与 [`../LEGAL.md`](../LEGAL.md)。
+`keypatch` 为闪光灯、引闪器和接收器制作增强固件，并在本机验证输出。可以用 `list` 查看支持的型号，或用 `info` 核对某个版本的选项。需要写入设备时，按[刷写指南](../docs/USAGE.zh-CN.md#flash)操作。
 
-`keypatch` 为全系 **125 款** Godox 闪光灯与引闪器/接收器提供**等长原位字节补丁**与**离线机器码验证**：
 - **不改变原版固件长度**，自动处理裸 `.bin`、G3 V2.0 容器（MD5 重签）、ST DfuSe `.dfu`（CRC-32 重算）与 G1 `.fri`（Intel HEX/MD5 封装）；
 - **核心能力**：独立菜单 `KEY (OFF / ON / AR)`、三层纵深抗重放（`12B SPECK-64/128` + 硬件白化 + 密钥频偏）、全系 16 分组（`A–F / 0–9`）、`1/1024..1/1..1.1/1` 功率扩展（10 款主力可选实验 `1/8192`，11 款主力可选高风险 `1.3/1` 娱乐超频）、X3 Type-C 手机直连触发、X3 Pro 常亮灯编程等；
-- **原版固件只读不改**，妥善备份原版固件即可随时刷回。
+- **原版固件只读不改**。请保留原版文件，参见[使用注意事项](../DISCLAIMER.md)和[许可说明](../LEGAL.md)。
 
 ---
 
@@ -43,34 +42,34 @@ python keypatch/keypatch.py keygen
 python keypatch/keypatch.py keygen --passphrase "你的专属口令"
 
 # 4. 单台打补丁并执行离线验证（默认输出到 keypatch/out/）
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --verify
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --verify
 
 # 5. 开启可选高级参数示例
 #    - 三个系列的单组操作均默认关闭。将 --device 换成对应卡口的设备 ID。
 #    - X3 Pro 单组同屏调节（x3pros / x3pro / x3pron / x3prof / x3proo，C 版为 x3pro）
-python keypatch/keypatch.py patch --device x3pro --key 0xD798 --opt group_controls=true --verify
+python keypatch/keypatch.py patch --device x3pro --key 0xD789 --opt group_controls=true --verify
 #    - V100 主控 Gr 选组与单组调节（v100s / v100c / v100n / v100f / v100o）
-python keypatch/keypatch.py patch --device v100n --key 0xD798 --opt tx_gr_scroll=true --verify
+python keypatch/keypatch.py patch --device v100n --key 0xD789 --opt tx_gr_scroll=true --verify
 #    - iT30Pro 主控 Gr 九宫格、四槽预设和单组遥控（it30pros / it30proc / it30pron / it30prof / it30proo / it30prol）
-python keypatch/keypatch.py patch --device it30prol --key 0xD798 --opt tx_gr_scroll=true --verify
+python keypatch/keypatch.py patch --device it30prol --key 0xD789 --opt tx_gr_scroll=true --verify
 #    - 独立 128-bit AR 安全密钥（推荐开启抗重放时全套设备共用，彻底杜绝 16-bit 密钥离线穷举）
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --ar-secret "你的独立口令或32位HEX" --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --ar-secret "你的独立口令或32位HEX" --verify
 #    - X3 / X3 Pro 原版最低 1/512 对应 stock。X2T / XPro II 的 1/512 对应 512。
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --opt min_power=stock --opt overdrive_level=off --verify
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --opt min_power=stock --opt overdrive_level=off --verify
 #    - 实验性 1/8192 超低功率（高风险：支持 X3×6 / AD100Pro / AD200Pro / AD200A / AD200ProII 普通 M / AD200 v1；遇黑屏发热立即拔电池断电）
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt unlock_8192=true --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt unlock_8192=true --verify
 #    - 娱乐超频 1.3/1（高风险：仅作娱乐测试，严禁高频连闪，可能损坏设备；支持上述机型）
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt overdrive_level=1.3 --verify
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt overdrive_level=1.3 --verify
 #    - 多机位开启 AR 抗重放时，为副引闪器分配独立 TX_ID (1..3)
-python keypatch/keypatch.py patch --device x3s --key 0xD798 --opt tx_id=1 --verify
+python keypatch/keypatch.py patch --device x3s --key 0xD789 --opt tx_id=1 --verify
 
 # 6. 为同一把密钥批量生成全部已就绪设备的固件
-python keypatch/keypatch.py patch-all --key 0xD798 --verify
+python keypatch/keypatch.py patch-all --key 0xD789 --verify
 
 # 7. 运行内核与全系回归自检
 python keypatch/antireplay.py
-python keypatch/selftest.py --key 0xD798 --test-options --strict
+python keypatch/selftest.py --key 0xD789 --test-options --strict
 
 # 8. 只对指定硬件版本执行严格自检，可重复传入 --device
 python keypatch/selftest.py --strict --test-options --device ad200 --device ad200a --device ad200proii_mask --device v100s --device v860iiis --device it30pros --device x3pros --device x2ts --device x2ts_v1

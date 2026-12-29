@@ -1743,7 +1743,7 @@ class UsbCTriggerManager:
         self._config: dict[str, Any] = {
             "channel": 1,
             "rf_id": 5,
-            "key_hex": "0xD798",
+            "key_hex": "0xD789",
             "key_enabled": True,
             "sync_delay_ms": 0,
             "hybrid_led_flash": True,

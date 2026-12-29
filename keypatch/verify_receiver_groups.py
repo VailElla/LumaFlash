@@ -163,7 +163,7 @@ class ReceiveGroups(unittest.TestCase):
         from itertools import product
         for name in ("it32", "it32r", "it32_wz"):
             original = _original(name)
-            image = ev.load(name).apply(original, 0x6B21)[0]
+            image = ev.load(name).apply(original, 0xD789)[0]
             for rx in ev._thumb(name, original, image):
                 for high, profile, version, order in product(
                         (0, 1), (2, 3), (0x30, 0x20), ("only", "first", "last")):
@@ -186,7 +186,7 @@ class ReceiveGroups(unittest.TestCase):
         from verify_receive_choice import choice
         for name in sorted(catalog.IT32 | catalog.V100):
             original = _original(name)
-            image = ev.load(name).apply(original, 0x6B21)[0]
+            image = ev.load(name).apply(original, 0xD789)[0]
             (entry,), level, profile, memory = ev._arm(name, original)
             cpu = ev._selector_cpu(image, ev.load(name).DEVICE["base"], memory)
             cache = ev.speedlite_direct._OVERLAY[name if name in catalog.IT32 else "v100"][0]

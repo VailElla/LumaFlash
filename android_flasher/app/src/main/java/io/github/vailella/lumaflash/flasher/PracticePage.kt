@@ -10,7 +10,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 
 internal class PracticePage(context: Context) : LinearLayout(context) {
@@ -103,7 +102,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
             rig = initialRig()
             render()
         }, top = 12)
-        slot(context.label("轻点灯具设置无线参数。灯具闪电键轻点试闪，长按开关机。练习不操作真机。", 13, StudioColors.muted).apply {
+        slot(context.label("轻点灯具设置无线参数。灯具闪电键轻点试闪，长按开关机。", 13, StudioColors.muted).apply {
             gravity = Gravity.CENTER
             inset(0, 14)
         })
@@ -112,7 +111,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
 
     private fun choosePower() {
         if (!rig.masterOn) return
-        AlertDialog.Builder(context).setTitle("${rig.state.group} 组 · 手动功率")
+        StudioDialog(context).setTitle("${rig.state.group} 组 · 手动功率")
             .setSingleChoiceItems(Array(8) { Practice(power = it).level }, rig.state.power) { dialog, i ->
                 rig.power(i)
                 dialog.dismiss()
@@ -152,7 +151,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
                 group.show(rig.state.group)
             }, top = 12)
         }
-        val dialog = AlertDialog.Builder(context).setTitle("灯 ${index + 1} · 接收设置")
+        val dialog = StudioDialog(context).setTitle("灯 ${index + 1} · 接收设置")
             .setView(ScrollView(context).apply { addView(settings) })
             .setNegativeButton("取消", null)
             .setPositiveButton("应用") { _, _ ->
@@ -228,7 +227,7 @@ private class AddressPicker(
     private val plus = context.action("+") { update(value + 1) }
     private fun label(value: Int) = if (range.first == 0) idLabel(value) else "CH $value"
     private val number = context.action("", StudioColors.paper) {
-        AlertDialog.Builder(context).setTitle(title)
+        StudioDialog(context).setTitle(title)
             .setSingleChoiceItems(range.map(::label).toTypedArray(), value - range.first) { dialog, index ->
                 update(index + range.first)
                 dialog.dismiss()
@@ -287,7 +286,7 @@ private class ModePicker(context: Context, current: PracticeMode, change: (Pract
             val selected = i == mode.ordinal
             button.available(enabled)
             button.isSelected = selected
-            button.background = context.clickSurface(if (selected) StudioColors.night else StudioColors.soft)
+            button.background = context.clickSurface(if (selected) StudioColors.primary else StudioColors.soft)
             button.setTextColor(if (selected) Color.WHITE else StudioColors.ink)
         }
     }
@@ -300,7 +299,7 @@ private class GroupPicker(context: Context, title: String, current: Char, change
     private val buttons = mutableListOf<Button>()
     private val more = context.action("F 和数字组") {
         val choices = PRACTICE_GROUPS.drop(5)
-        AlertDialog.Builder(context)
+        StudioDialog(context)
             .setTitle(title)
             .setSingleChoiceItems(choices.map { "$it 组" }.toTypedArray(), choices.indexOf(value)) { dialog, index ->
                 val group = choices[index]
@@ -336,13 +335,13 @@ private class GroupPicker(context: Context, title: String, current: Char, change
         val extended = group !in 'A'..'E'
         more.text = if (extended) "已选 $group 组" else "F 和数字组"
         more.isSelected = extended
-        more.background = context.clickSurface(if (extended) StudioColors.night else StudioColors.soft)
+        more.background = context.clickSurface(if (extended) StudioColors.primary else StudioColors.soft)
         more.setTextColor(if (extended) Color.WHITE else StudioColors.ink)
         buttons.forEachIndexed { i, button ->
             val selected = 'A' + i == group
             button.available(enabled)
             button.isSelected = selected
-            button.background = context.clickSurface(if (selected) StudioColors.night else StudioColors.soft)
+            button.background = context.clickSurface(if (selected) StudioColors.primary else StudioColors.soft)
             button.setTextColor(if (selected) Color.WHITE else StudioColors.ink)
         }
     }

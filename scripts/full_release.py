@@ -78,13 +78,15 @@ def menu_paths(models):
 def readme(doc):
     lines = [
         "# LumaFlash 完整增强固件", "",
-        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D798", "",
+        f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D789", "",
         f"[整包与分类下载](https://github.com/{REPO}/releases/tag/{contract.PREFIX}{contract.normalized(doc['version'])}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
         f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
         "以下文件用于更新闪光灯、引闪器和接收器。", "",
-        "1. 依次打开分类、型号、版本。核对机身标签、卡口、板号和基版，尤其注意 AD200 Pro、X2T 和 X1R。",
+        "1. 按分类、型号、卡口和升级协议选择版本。AD200 Pro 一代和 X2T-S、C、N 的 G3 Legacy 两版分不清时，"
+        "可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
+        "X2T-C Z02 使用 G3 V2.0，单独选择。",
         "2. 打开 .bin、.dfu 或 .fri 文件，选择 Download raw file。整包用户先解压。"
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",
         "3. 备份回退固件并确保供电稳定。在 LumaFlash 中选择本地固件，核实设备、版本和协议，再确认写入。"
@@ -131,14 +133,14 @@ def generate(local, inputs, terms):
     devices, models = build.registry(), guide.models()
     paths = menu_paths(models)
     original = archive.verify(local, local.name, devices)
-    if (original["profile"] != "shared-default" or original["pairing"] != "6B21"
+    if (original["profile"] != "shared-default" or original["pairing"] != "D789"
             or original["inputs"] != build.expected() or models.keys() != devices.keys()
             or not re.fullmatch("[a-f0-9]{40}", original["commit"])):
         raise ValueError("Wrong profile, input registry, menu or source revision")
     build.check_inputs(inputs, original["inputs"])
     forbidden = set(original["inputs"].values())
     doc = {k: original[k] for k in compat.PUBLIC_FIELDS}
-    doc.update(targets=[], pairing="D798", profile="author-default")
+    doc.update(targets=[], pairing="D789", profile="author-default")
     files = {}
     replay = TestCatalogFlash()
     for index, item in enumerate(original["targets"]):
@@ -164,8 +166,8 @@ def generate(local, inputs, terms):
         reference = compat.inspect_firmware(data, filename=name)
         fw, plan = build_image(reference, key, inputs)
         data, digest = fw.raw_bytes, fw.sha256
-        if digest in forbidden or digest == reference.sha256:
-            raise ValueError(f"Unmodified input or legacy profile for {key}")
+        if digest in forbidden or digest != reference.sha256:
+            raise ValueError(f"Unmodified input or inconsistent pairing profile for {key}")
         if (not fw.valid or fw.from_zip or fw.sha256 != digest or fw.g3_is_v2_container != menu["container"]
                 or (fw.protocol == "G3" and not fw.arm_vector_ok) or not fw.flash_segments(row["generation"])):
             raise ValueError(f"Invalid flash image for {key}")

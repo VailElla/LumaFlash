@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -159,7 +160,9 @@ class MainActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        delegate.localNightMode = appearance.mode
         super.onCreate(savedInstanceState)
+        StudioColors.configure(resources.configuration.uiMode)
         screen = createWorkspace()
         setContentView(screen)
         appUpdates = AppUpdateControl(this, screen.updateButton) {
@@ -172,10 +175,7 @@ class MainActivity : AppCompatActivity() {
             if (source() == DEFAULT_SOURCE) refreshCatalog()
         }
         library.start(startup)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
+        updateBars()
         onBackPressedDispatcher.addCallback(this, backHandler)
 
         val filter = IntentFilter().apply {
@@ -187,6 +187,23 @@ class MainActivity : AppCompatActivity() {
         appendLog("LumaFlash 刷写器 ${BuildConfig.VERSION_NAME} 已就绪 · 支持 G1、G2、G3")
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) scanUsbDevices(requestPermissionIfMissing = true)
         refreshCatalog()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::screen.isInitialized && StudioColors.configure(resources.configuration.uiMode)) {
+            screen.refreshAppearance()
+            updateBars()
+        }
+    }
+
+    private fun updateBars() {
+        window.statusBarColor = StudioColors.canvas
+        window.navigationBarColor = StudioColors.paper
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !StudioColors.dark
+            isAppearanceLightNavigationBars = !StudioColors.dark
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -266,7 +283,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun chooseFontSize() {
         val labels = fontChoices.map { if (it == 100) "跟随系统 · 100%" else "$it%" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("界面字号")
+        StudioDialog(this).setTitle("界面字号")
             .setSingleChoiceItems(labels, fontChoices.indexOf(studioFontPercent)) { dialog, index ->
                 screen.applyFontPercent(fontChoices[index])
                 dialog.dismiss()
@@ -284,33 +301,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun chooseAppearance() {
+        StudioDialog(this).setTitle("外观")
+            .setSingleChoiceItems(Appearance.entries.map { it.title }.toTypedArray(), appearance.ordinal) { dialog, index ->
+                dialog.dismiss()
+                appearance = Appearance.entries[index]
+                delegate.localNightMode = appearance.mode
+            }.setNegativeButton("取消", null).show()
+    }
+
     private fun tools() {
-        if (showingPractice) {
-            AlertDialog.Builder(this).setTitle("模拟引闪")
-                .setMessage("转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组。灯具闪电键轻点只试闪本机，长按同一个键开关机。\n\n点灯具可修改频道和接收组。两者匹配的灯会同步闪光。练习不会操作真机。")
-                .setPositiveButton("知道了", null).setNeutralButton("界面字号") { _, _ -> chooseFontSize() }.show()
-            return
-        }
-        val choices = arrayOf(
-            "设置配对 KEY", "更换下载地址", "刷新固件清单", "查看操作记录", "使用说明", "界面字号",
-            "☆  GitHub 项目（可选 Star）", "问题反馈 / 提建议"
-        )
-        AlertDialog.Builder(this).setTitle("LumaFlash  ${BuildConfig.VERSION_NAME}")
-            .setItems(choices) { _, index ->
-                when (index) {
-                    0 -> choosePairing()
-                    1 -> chooseSource()
-                    2 -> if (!refreshing) refreshCatalog()
-                    3 -> AlertDialog.Builder(this).setTitle("本次操作记录")
+        val choices = buildList<Pair<String, () -> Unit>> {
+            if (!showingPractice) {
+                add("设置配对 KEY" to ::choosePairing)
+                add("更换下载地址" to ::chooseSource)
+                add("刷新固件清单" to { if (!refreshing) refreshCatalog() })
+                add("查看操作记录" to {
+                    StudioDialog(this@MainActivity).setTitle("本次操作记录")
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
-                    5 -> chooseFontSize()
-                    6 -> openProject()
-                    7 -> openProjectLink("https://github.com/VailElla/LumaFlash/issues/new")
-                    4 -> AlertDialog.Builder(this).setTitle("刷写前的准备")
-                        .setMessage("先核对机身型号、卡口和板型，保存可回退的原版。\n\n选择或导入文件后，核对完整文件指纹。模拟演练不等于设备兼容。\n\n确保供电稳定，用数据线和 OTG 只连接一台升级设备。更换固件或设备后需要重新核对。")
-                        .setPositiveButton("知道了", null).show()
+                })
+            }
+            add("外观 · ${appearance.title}" to ::chooseAppearance)
+            add("界面字号 · $studioFontPercent%" to ::chooseFontSize)
+            add("使用说明" to {
+                val instructions = if (showingPractice) {
+                    "转动拨盘或拖动滑杆调功率，点 OK 选档。主控闪电键触发所选组。灯具闪电键轻点试闪，长按开关机。\n\n点灯具可修改频道、无线 ID 和接收组。"
+                } else {
+                    "按型号和卡口选择固件，或导入本机文件。打开文件详情核对版本和摘要，保留可回退的原版。\n\n用数据线和 OTG 连接一台处于升级模式的设备。检查连接后确认写入，保持供电稳定。"
                 }
-            }.setNegativeButton("关闭", null).show()
+                StudioDialog(this@MainActivity).setTitle(if (showingPractice) "模拟引闪" else "刷写固件")
+                    .setMessage(instructions).setPositiveButton("知道了", null).show()
+            })
+            add("☆  GitHub 项目（可选 Star）" to ::openProject)
+            add("问题反馈 / 提建议" to { openProjectLink("https://github.com/VailElla/LumaFlash/issues/new") })
+        }
+        StudioDialog(this).setTitle("设置与记录")
+            .setItems(choices.map { it.first }.toTypedArray()) { _, index -> choices[index].second() }
+            .setNegativeButton("关闭", null).show()
     }
 
     private fun chooseSource() {
@@ -320,7 +347,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         val form = column().apply { inset(22, 4); slot(editor) }
-        val dialog = AlertDialog.Builder(this).setTitle("固件下载地址")
+        val dialog = StudioDialog(this).setTitle("固件下载地址")
             .setMessage("仅使用可信的 HTTPS 固件源。更换地址后将清除当前选择。恢复默认可使用随附的离线固件库。")
             .setView(form).setPositiveButton("保存", null)
             .setNegativeButton("取消", null).setNeutralButton("恢复默认", null).show()
@@ -358,9 +385,9 @@ class MainActivity : AppCompatActivity() {
             slot(label("同组设备使用相同 KEY。只在本机处理，作用于支持配对的完整固件。更改后需重新选择固件。", 14, StudioColors.muted))
             slot(key, top = 9)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("配对 KEY").setView(form)
+        val dialog = StudioDialog(this).setTitle("配对 KEY").setView(form)
             .setPositiveButton("使用自定义", null).setNegativeButton("取消", null)
-            .setNeutralButton("默认 D798", null).show()
+            .setNeutralButton("默认 ${Pairing.PUBLIC}", null).show()
         fun adopt(value: String) {
             dialog.dismiss()
             if (pairing == value) return
@@ -395,7 +422,7 @@ class MainActivity : AppCompatActivity() {
             appendLine("\nMD5\n${file.md5}")
             for (message in file.warnings + file.errors) appendLine("\n$message")
         }
-        AlertDialog.Builder(this).setTitle("文件详情").setMessage(info)
+        StudioDialog(this).setTitle("文件详情").setMessage(info)
             .setNeutralButton("复制 SHA-256") { _, _ ->
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SHA-256", file.sha256))
             }.setPositiveButton("关闭", null).show()
@@ -406,7 +433,7 @@ class MainActivity : AppCompatActivity() {
         val device = session.device ?: return
         val file = session.firmware ?: return
         val review = session.reviewWrite(permitted(device)) ?: return
-        val dialog = AlertDialog.Builder(this).setTitle(review.title)
+        val dialog = StudioDialog(this).setTitle(review.title)
             .setMessage(review.message + "\n\nSHA-256\n" + file.sha256)
             .setNegativeButton("取消", null).setPositiveButton(review.action) { _, _ ->
                 if (session.device !== device || session.firmware !== file || showingPractice || reportedMismatch() ||
@@ -432,7 +459,7 @@ class MainActivity : AppCompatActivity() {
             screen.stage.text = "正在中止，请等待任务结束。"
             refreshUiState()
         }
-        if (attempt.dryRun) stop() else AlertDialog.Builder(this).setTitle("中止真机写入？")
+        if (attempt.dryRun) stop() else StudioDialog(this).setTitle("中止真机写入？")
             .setMessage("设备可能无法正常启动。中止后请按提示重新进入升级模式，核对同一固件后从头刷写。")
             .setNegativeButton("继续写入", null).setPositiveButton("确认中止") { _, _ -> stop() }.show()
     }
@@ -469,7 +496,7 @@ class MainActivity : AppCompatActivity() {
                 checkingReference = false
                 screen.referenceLoading(false)
                 if (!showingPractice && !session.importing && session.active == null && library.active?.catalog === catalog) {
-                    AlertDialog.Builder(this).setTitle("固件文件线索").setMessage(text)
+                    StudioDialog(this).setTitle("固件文件线索").setMessage(text)
                         .setPositiveButton("知道了", null).show()
                 }
             }
@@ -514,8 +541,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmPackPairing(onCancel: () -> Unit = {}, action: () -> Unit) {
-        AlertDialog.Builder(this).setTitle("使用更新包的配对配置？")
-            .setMessage("更新包沿用发布时的配对配置。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
+        StudioDialog(this).setTitle("使用更新包的配对配置？")
+            .setMessage("随附更新包使用默认 KEY ${Pairing.PUBLIC}。完整固件的配对选择不应用于更新包。同一套设备需要使用一致的配对配置。")
             .setNegativeButton("取消") { _, _ -> onCancel() }
             .setOnCancelListener { onCancel() }
             .setPositiveButton("沿用更新包配置") { _, _ -> action() }
@@ -702,7 +729,7 @@ class MainActivity : AppCompatActivity() {
             pendingInput = null
             finishImport(null, "已取消选择输入文件。")
         }
-        memberDialog = AlertDialog.Builder(this)
+        memberDialog = StudioDialog(this)
             .setTitle("选择$kind")
             .setMessage("${request.target.displayChoiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的下列文件，应用只在手机上读取和制作固件。\n\n" + spec.baseName)
             .setPositiveButton("选择文件") { _, _ ->

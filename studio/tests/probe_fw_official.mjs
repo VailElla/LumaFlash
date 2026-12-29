@@ -26,6 +26,8 @@ assert.ok(groups[0].every(r => r.mount === "C"));
 assert.ok(groups[1].every(r => r.mount === "S"));
 assert.equal(feed.preferred(groups[0], {devices: []}).id, "x2tc");
 const device = {protocol: "G3", driver_status: "ready", g3_v2: false};
+const standard = {...board("x2tc_v1", "C", "标准版", false), searchBoard: "早期无标"};
+assert.equal(feed.preferred([standard, ...groups[0]], {devices: [device]}).id, "x2tc_z01");
 assert.equal(feed.preferred(groups[0], {devices: [device]}).id, "x2tc_z01");
 const reported = {...device, g3_v2: true, g3_device_id: "X2T-C",
   match: {confidence: "hardware_exact", matched_device_id: "x2tc"}};

@@ -1,10 +1,14 @@
 # Using a LumaFlash release
 
+LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers and receivers.
+
 **Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6).
+
+Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check the file.
 
 The pinned installers above remain available during migration. New releases use one [Latest page](https://github.com/VailElla/LumaFlash/releases/latest) with a single `release-YYYY.M.D[.revision]` tag. The installer, firmware, patches and optional library update share that date and revision. Firmware filenames retain the short year for compatibility. Installing the app leaves equipment unchanged.
 
-For first-time installation, pairing, practice and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
+For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
 ## Application updates
 
@@ -24,7 +28,7 @@ Use the complete ZIP or one of four category ZIPs from the same page. The 40 fam
 
 X3 Pro C, F, N, O and S include LumaSync and continuous lighting in the standard image. Bluetooth and physical light response remain unverified. **Writing X3 Pro N updates the hot shoe** on the registered 1,939,048-byte V1.14 revision. To preserve the shoe, use desktop local preparation with dual-controller TTL off.
 
-Desktop and Android select `LumaFlash-firmware.json` and the matching ZIP on that page. The default KEY is `D798`. A custom KEY changes a verified copy in memory. This public pairing value provides no confidentiality.
+Desktop and Android select `LumaFlash-firmware.json` and the matching ZIP on that page. The default KEY is `D789`. A custom KEY changes a verified copy in memory. This public pairing value provides no confidentiality.
 
 ## Build and verify
 
@@ -41,7 +45,7 @@ The [release workflow](../.github/workflows/release.yml) verifies Windows, Linux
 
 ## Compatibility change packages
 
-The page includes `LumaFlash-patches.json`, `Patches-SHA256SUMS`, a ZIP with 127 changes and its SHA-256 sidecar. The `6B21` profile must use the same hardware, version and source as the full images. For old installations the historical [bundled package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) remains available. Keep the change file to reopen cached results.
+The page includes `LumaFlash-patches.json`, `Patches-SHA256SUMS`, a ZIP with 127 changes and its SHA-256 sidecar. The `D789` profile must use the same hardware, version and source as the full images. For old installations the historical [bundled package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) remains available. Keep the change file to reopen cached results.
 
 ## Choose a local input
 
@@ -55,7 +59,7 @@ Check the hardware label, mount and board revision first. Find your target ID in
 
 The baseline entries refer to work by T.hiery. Those files must be supplied separately. A full [source rebuild](FIRMWARE.md) also verifies the registered device inputs.
 
-1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **导入本机文件**. Select the exact target. The default online selector downloads complete images with pairing KEY `D798`.
+1. In [Studio](../flasher/ONLINE.md), select your hardware, then choose **制作增强固件** and **用随附更新包制作** where available. On [Android](../android_flasher/README.md), choose **用随附更新包制作** or import the downloaded compatibility ZIP using **导入本机文件**. Select the exact target. The default online selector downloads complete images with pairing KEY `D789`.
 2. After the client validates the change file, select the requested input. Studio sends the selected file only to its loopback service. Android reads it on the device. Neither client sends this file to GitHub.
 3. The client checks the input, applies the changes locally, then checks the resulting file’s size, SHA-256, container and protocol. A verified image can be reused from the local cache. No write starts as part of this process.
 
@@ -87,7 +91,7 @@ python scripts/public_release.py build .artifacts/firmware/26.12.28.5
 python scripts/public_release.py verify .artifacts/public/26.12.28.5 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.28.5/` belong to the compatibility release. The builder accepts the shared `6B21` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.28.5/` belong to the compatibility release. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

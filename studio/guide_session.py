@@ -67,7 +67,7 @@ class Session:
         if (confidence == "hardware_mismatch"
                 or confidence == "hardware_exact" and match["matched_device_id"] != row["id"]
                 or confidence == "hardware_ambiguous" and row["id"] not in match["candidates"]):
-            raise ValueError("连接的设备和所选型号不符。请重新核对机身标记。")
+            raise ValueError("连接的设备和所选型号不符。请重新核对型号和卡口。")
         manual = confidence != "hardware_exact" or not match.get("hardware_verified")
         return dev, (dev.id, dev.to_dict()["hardware_key"], manual)
 

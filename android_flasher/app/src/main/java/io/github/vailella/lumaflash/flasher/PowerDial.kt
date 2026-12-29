@@ -175,7 +175,7 @@ internal class PowerDial(
         canvas.drawLine(0f, -45f, 0f, -33f, pen)
         canvas.restore()
         circle(28f, if (isPressed) StudioColors.orange else StudioColors.paper)
-        pen.color = StudioColors.ink
+        pen.color = if (isPressed) StudioColors.onOrange else StudioColors.ink
         pen.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         pen.textAlign = Paint.Align.CENTER
         pen.textSize = 15f

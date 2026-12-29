@@ -216,7 +216,7 @@ class BaseSimNode:
         *,
         label: str | None = None,
         firmware_mode: str = "patched",
-        key: int = 0xD798,
+        key: int = 0xD789,
         key_enabled: bool = True,
         channel: int = 1,
         rf_id: int = 5,
@@ -396,10 +396,8 @@ class BaseSimNode:
         return self.build_caps["radio"].get("pairing") == "id99"
 
     def _allows_legacy_compat(self) -> bool:
-        if self.device_id in catalog.X3:
+        if self.device_id in catalog.X3 or self._is_id99_mode():
             return self.firmware_mode == "patched" and not self.key_enabled and self.rf_id == 99
-        if self.device_id == "x3pros" and self._is_id99_mode():
-            return True
         return bool(self.profile.get("dual_send"))
 
     def _dual_send_status(self, ar_active: bool) -> bool | None:
@@ -410,6 +408,8 @@ class BaseSimNode:
         if self.device_id in catalog.X3_PRO:
             if self.firmware_mode == "original":
                 return False
+            if self._is_id99_mode():
+                return self._allows_legacy_compat()
             if hasattr(self.store, "selected_x3pro_legacy_compat"):
                 # Current source policy does not describe arbitrary older images.
                 selected_policy = self.store.selected_x3pro_legacy_compat
@@ -467,7 +467,7 @@ class BaseSimNode:
 
     def _radio_actions(self, actions):
         radio = self.build_caps["radio"]
-        if "toggle_key" in actions and self.firmware_mode == "patched" and radio.get("pairing") == "key":
+        if "toggle_key" in actions and self.firmware_mode == "patched" and radio.get("pairing") in ("key", "id99"):
             actions.append("set_pairing_mode")
             if self.wireless_mode == "TX" and radio.get("mode_link_tx"):
                 actions.append("set_mode_link")
@@ -1415,7 +1415,7 @@ class BaseSimNode:
         # Ordinary X3 keeps its historical KEY-OFF/ID=99 behavior.
         # Keep its existing short-command eligibility even without a copy.
         ordinary_x3 = self.device_id in catalog.X3
-        compatible = ordinary_x3 and self.rf_id == 99
+        compatible = (ordinary_x3 or self._is_id99_mode()) and self.rf_id == 99
         if self.firmware_mode == "patched" and (self.key_enabled or compatible) and (dual or ordinary_x3):
             if (self.device_id not in catalog.X3_PRO and kind == "short"
                     and len(payload) >= 2 and payload[0] == 0xD5):

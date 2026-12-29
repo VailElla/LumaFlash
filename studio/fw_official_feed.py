@@ -37,7 +37,7 @@ def _label(row, panel, version, default):
     import guide
 
     label = "标准版 · LumaSync" if panel else "标准版"
-    label += " · " + version + (" · 默认配置 D798" if default else " · 自定义 KEY")
+    label += " · " + version + (" · 默认配置 D789" if default else " · 自定义 KEY")
     if row["id"] == "x3pron":
         label += guide._n_label(True)
     return label
@@ -52,7 +52,7 @@ def downloaded_label(row, fw, input_digest):
         record = json.loads(path.read_bytes())
         target = record["targets"][row["id"]]
         version = record["version"]
-        if (record["pairing"] != "D798" or not isinstance(version, str) or not version
+        if (record["pairing"] != "D789" or not isinstance(version, str) or not version
                 or target["input_sha256"] != input_digest or target["format"] != fw.format_id
                 or target["size"] != fw.file_size):
             return None
@@ -103,4 +103,4 @@ def prepare(body):
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     has_link = panel or (row["panel"] and "linked" not in entry)
     online._save(receipt, b"panel" if has_link else b"online")
-    return fw, _label(row, has_link, version, key.upper() == "D798"), offline
+    return fw, _label(row, has_link, version, key.upper() == "D789"), offline

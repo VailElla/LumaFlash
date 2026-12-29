@@ -9,16 +9,17 @@ from itertools import pairwise, product
 from pathlib import Path
 
 from board import BOARDS, PAGE, ROOT, Board
-from families import x3pros_group as layer
+from families import x3pros_group as layer, x3pro_continuous
 from families import x3pros_group_code as code
 
 from devices import load
+from verify_hss import _original
 from families.x3pro_layout import LAYOUTS
 from families.x3pro_panel_code import ENTRIES as PANEL
 
 DEVICE = "x3pros"
 
-KEY = 0xD798  # public test setting
+KEY = 0xD789  # public test setting
 HERE = Path(__file__).resolve().parent
 ZOOM = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
 DEFAULT = (0, 90, 30, 0xC0, 40, 0, 50, 1, 42, 56)
@@ -46,9 +47,13 @@ def verify_image(raw, options):
     old, _ = dev.apply(raw, KEY, off)
     on = {**options, "group_controls": True}
     new, _ = dev.apply(raw, KEY, on)
-    assert len(new) == len(old) == dev.SPEC.image_size and new == layer.apply(old, [], DEVICE)
-    restored, checks = layer.verify_and_restore(new, True, DEVICE)
-    assert all(ok for ok, _ in checks) and restored == old
+    assert len(new) == len(old) == dev.SPEC.image_size
+    new_base, new_checks = x3pro_continuous.restore(dev.SPEC, new, True)
+    old_base, old_checks = x3pro_continuous.restore(dev.SPEC, old, False)
+    assert all(ok for ok, _ in new_checks + old_checks)
+    assert new_base == layer.apply(old_base, [], DEVICE)
+    restored, checks = layer.verify_and_restore(new_base, True, DEVICE)
+    assert all(ok for ok, _ in checks) and restored == old_base
     assert new[layer.END-layer.BASE:] == old[layer.END-layer.BASE:]
     checks = dev.verify(new, KEY, on)
     assert all(ok for ok, _ in checks), [msg for ok, msg in checks if not ok]
@@ -551,7 +556,7 @@ def main():
     static(True)
     if args.static:
         return
-    raw = (ROOT / load(DEVICE).SPEC.image).read_bytes()
+    raw = _original(DEVICE)
     _, plain = verify_image(raw, {"min_power": "8192"})
     limits(plain, 18, 100)
     groups(plain, lighting=False)

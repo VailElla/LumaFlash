@@ -10,7 +10,7 @@ from unicorn.arm_const import (
 import common
 from devices import ad200proii_mask as ad200
 
-KEY = 0x6B21
+KEY = 0xD789
 
 
 class AD200ProIIModelingTests(unittest.TestCase):

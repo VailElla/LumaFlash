@@ -92,7 +92,7 @@ def _patch_ad100(data: bytearray) -> None:
     data[off:off + 2] = b"\x01\x21"
     off = 0x0800B78C - 0x08003000
     assert data[off:off + 4] == b"\x68\xc3\x00\x00", data[off:off + 4].hex()
-    data[off:off + 2] = struct.pack("<H", 0x6B21)
+    data[off:off + 2] = struct.pack("<H", 0xD789)
 
 
 def _patch_ad200(data: bytearray) -> None:
@@ -101,7 +101,7 @@ def _patch_ad200(data: bytearray) -> None:
     data[off:off + 2] = b"\x01\x21"
     off = 0x0800B9E0 - 0x08003000
     assert data[off:off + 4] == b"\x68\xc3\x00\x00", data[off:off + 4].hex()
-    data[off:off + 2] = struct.pack("<H", 0x6B21)
+    data[off:off + 2] = struct.pack("<H", 0xD789)
 
 
 def movw_encoding(imm16: int, rd: int = 1) -> bytes:
@@ -117,7 +117,7 @@ def movw_encoding(imm16: int, rd: int = 1) -> bytes:
 def _patch_x3c(data: bytearray) -> None:
     off = 0x08014866 - 0x08004800
     assert data[off:off + 4] == bytes.fromhex("4cf26831"), data[off:off + 4].hex()
-    data[off:off + 4] = movw_encoding(0x6B21, rd=1)
+    data[off:off + 4] = movw_encoding(0xD789, rd=1)
     off = 0x0801486A - 0x08004800
     assert data[off:off + 2] == b"\x40\x1c", data[off:off + 2].hex()
     data[off:off + 2] = b"\x01\x20"
@@ -129,7 +129,7 @@ def _patch_v1c(data: bytearray) -> None:
     if keypatch_dir not in sys.path:
         sys.path.insert(0, keypatch_dir)
     from devices import v1c as v1c_mod  # noqa: E402
-    patched, _log = v1c_mod.apply(bytes(data), 0x6B21)
+    patched, _log = v1c_mod.apply(bytes(data), 0xD789)
     assert len(patched) == len(data)
     data[:] = patched
 
@@ -140,7 +140,7 @@ def _patch_v1s(data: bytearray) -> None:
     if keypatch_dir not in sys.path:
         sys.path.insert(0, keypatch_dir)
     from devices import v1s as v1s_mod  # noqa: E402
-    patched, _log = v1s_mod.apply(bytes(data), 0x6B21)
+    patched, _log = v1s_mod.apply(bytes(data), 0xD789)
     assert len(patched) == len(data)
     data[:] = patched
 
@@ -151,7 +151,7 @@ def _patch_v860iiis(data: bytearray) -> None:
     if keypatch_dir not in sys.path:
         sys.path.insert(0, keypatch_dir)
     from devices import v860iiis as v860_mod  # noqa: E402
-    patched, _log = v860_mod.apply(bytes(data), 0x6B21)
+    patched, _log = v860_mod.apply(bytes(data), 0xD789)
     assert len(patched) == len(data)
     data[:] = patched
 
@@ -162,12 +162,12 @@ def _patch_v860iiic(data: bytearray) -> None:
     if keypatch_dir not in sys.path:
         sys.path.insert(0, keypatch_dir)
     from devices import v860iiic as v860c_mod  # noqa: E402
-    patched, _log = v860c_mod.apply(bytes(data), 0x6B21)
+    patched, _log = v860c_mod.apply(bytes(data), 0xD789)
     assert len(patched) == len(data)
     data[:] = patched
 
 
-def run(dev_name: str, data: bytes, ids=(0, 1, 37, 99), key=0x6B21,
+def run(dev_name: str, data: bytes, ids=(0, 1, 37, 99), key=0xD789,
         pre_ram: dict | None = None):
     cfg = DEVICES[dev_name]
     base = cfg["base"]
@@ -238,7 +238,7 @@ def run(dev_name: str, data: bytes, ids=(0, 1, 37, 99), key=0x6B21,
 
 
 def main() -> int:
-    key = 0x6B21
+    key = 0xD789
     ok_all = True
     # 用「C.Fn 开关」语义的设备：模块里声明 KEY_FLAG_ADDR / KEY_FLAG_ON_VALUE
     cfn_devices = {"v1c", "v1s", "v860iiis", "v860iiic"}

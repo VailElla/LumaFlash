@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>LumaFlash · 密钥工坊与高级工具</title>
   <link rel="icon" href="/favicon.svg">
+  <script src="/static/appearance.js"></script>
   <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
@@ -39,7 +40,14 @@
 <main class="workspace" id="main" tabindex="-1">
   <div class="topline">
     <div class="crumb"><a href="/">工作区</a><span data-glyph="chevron"></span><span>高级工具</span><span data-glyph="chevron"></span><strong id="place">固件定制</strong></div>
-    <div class="wrap status-tools"><label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label><span class="tag desktop-only" id="connectionState">正在加载</span><button class="icon-btn ghost help-mobile" data-help="help" data-glyph="help" aria-label="操作指南"></button></div>
+    <div class="wrap status-tools"><label class="size-pick appearance"><span>外观</span>
+        <select data-appearance aria-label="外观">
+          <option value="auto">自动（跟随系统）</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label><span class="tag desktop-only" id="connectionState">正在加载</span><button class="icon-btn ghost help-mobile" data-help="help" data-glyph="help" aria-label="操作指南"></button></div>
   </div>
   <div class="page">
     <p class="notice warn" id="demo" hidden>演示模式使用真实的型号和选项规则。不会生成可刷写的镜像、操作设备或保存密钥。</p>
@@ -75,7 +83,7 @@
             <div id="keyPanel" class="card stack">
               <div class="between"><h2>密钥工坊</h2><button class="small" id="profiles" data-glyph="key">本机预设</button></div>
               <div class="key-line">
-                <label>配对 KEY<input id="keyText" autocomplete="off" maxlength="7" placeholder="4 位十六进制" value="D798"></label>
+                <label>配对 KEY<input id="keyText" autocomplete="off" maxlength="7" placeholder="4 位十六进制" value="D789"></label>
                 <button id="randomKey" data-glyph="refresh">随机密钥</button><button id="derive">口令派生</button>
               </div>
               <p id="validation" role="status" class="hint"></p>
@@ -120,7 +128,7 @@
               <label class="check-line"><input id="verify" type="checkbox" checked>生成后执行离线验证，验证不通过时停止导出</label>
               <label class="check-line"><input id="container" type="checkbox">为 G3 裸镜像额外生成 V2.0 备用容器</label>
               <label class="check-line"><input id="autoFetch" type="checkbox" checked>自动获取缺少的原版文件并核对摘要</label>
-              <p class="hint">生成结果和清单会保存在本机，文件名可能含配对值。生成不会写入真机。</p>
+              <p class="hint">生成结果和清单会保存在本机，文件名可能含配对值。</p>
               <button class="primary" id="generate" data-glyph="box">生成并验证</button>
             </div>
             <div id="output" class="stack"></div>

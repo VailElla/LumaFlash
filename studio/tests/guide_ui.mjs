@@ -1,5 +1,29 @@
 /* Synthetic responses exercise selection and consent boundaries. No USB or release service calls. */
 export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
+  check("完整固件、本机制作和随附更新包的默认 KEY 一致，导入保留原设置", await evalJs(`(() => {
+    const hints = document.querySelectorAll("#pairingSourceAdvisory");
+    return hints.length === 1 && hints[0].textContent.includes("默认使用 D789") &&
+      hints[0].textContent.includes("导入已有文件保留原配对设置") &&
+      $("pairingPreset").querySelector('[value="full-default"]').textContent.includes("D789") &&
+      $("buildKeyHint").textContent.includes("D789");
+  })()`));
+  check("同型号按卡口筛选保留搜索和焦点，不会自动进入准备步骤", await evalJs(`(() => {
+    $("query").value = "X2T";
+    $("query").oninput();
+    buttons("results")[0].click();
+    const filters = () => buttons("mountChoices");
+    const count = buttons("results").length;
+    filters().find(button => button.dataset.mount === "S").click();
+    const narrowed = buttons("results").map(button => button.dataset.device);
+    const active = document.activeElement;
+    const ok = narrowed.length === 2 && narrowed.includes("x2ts") && narrowed.includes("x2ts_v1") &&
+      active.dataset.mount === "S" && active.getAttribute("aria-pressed") === "true" &&
+      $("query").value === "X2T" && !state.target && !$("step1").hidden;
+    filters()[0].click();
+    const restored = buttons("results").length === count;
+    $("resetFilters").click();
+    return ok && restored && $("mountChoices").hidden;
+  })()`));
   const click = id => evalJs('$("'+id+'").click()');
   const idle = () => waitFor("向导已就绪","!state.busy");
   check("旧离线库缺少新卡口时仍可导入和本地制作，切回已收录卡口恢复自动准备", await evalJs(`(() => {
@@ -24,17 +48,20 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       selectDevice(state.models.find(model => model.id === id));
       return $("modelWarning").textContent;
     });
-    return family.includes("标记缺失") && family.includes("本机以前的升级记录") &&
+    return family.includes("先试一版") && family.includes("同协议的另一版") &&
+      state.models.filter(row => matches(row, "AD200 Pro Version A")).map(row => row.id).join() === "ad200a" &&
+      state.models.filter(row => matches(row, "AD200 Pro 普通版")).map(row => row.id).join() === "ad200" &&
+      Luma.hasAlternate("ad200a") && Luma.hasAlternate("x2tc_z01") && !Luma.hasAlternate("x2tc") &&
       copy[0].includes("当前选项：普通版") && copy[1].includes("当前选项：Version A 版") &&
-      copy.every(value => value.includes("设备售后确认版本")) && !$("modelWarning").hidden;
+      copy.every(value => value.includes("写入完成后") && !value.includes("贴纸")) && !$("modelWarning").hidden;
   })()`));
-  check("X2T 可按已知卡口和板型筛选；标记是线索，操作指南提供其他核对方式", await evalJs(`(() => {
+  check("X2T 可按已知卡口和板型筛选；区分两种升级协议，操作指南说明换版条件", await evalJs(`(() => {
     selectDevice(state.models.find(model => model.id==="x2ts"));
     const blurb = $("modelWarning").textContent;
     const match = ["x2ts","x2tc_z01"].map(id => state.models.find(row => row.id===id));
-    return blurb.includes("标记时，可作为线索") && blurb.includes("本机以前的升级记录") &&
+    return blurb.includes("G3 Legacy") && blurb.includes("Z02 使用 G3 V2.0") &&
       match.every(Boolean) && matches(match[0],"X2T S") && !matches(match[1],"X2T S") &&
-      $("guideHelp").textContent.includes("设备售后确认版本");
+      $("guideHelp").textContent.includes("再换另一版");
   })()`));
   check("已有文件只查询线索，点匹配设备进入版本列表而不准备或连接", await evalJs(`(async () => {
     step(1);

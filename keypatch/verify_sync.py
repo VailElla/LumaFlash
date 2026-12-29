@@ -433,7 +433,7 @@ def receiver_rows(rows, image):
 
 
 def check_receivers(rows):
-    image = h.ad.apply(h._original("ad200proii_mask"), 0x6B21)[0]
+    image = h.ad.apply(h._original("ad200proii_mask"), 0xD789)[0]
     for result in receiver_rows(rows, image):
         if result["source"]:
             linear = result["linear"] and not result["standard_only"]
@@ -448,7 +448,7 @@ def run(did, *, path=None, compact=False):
         image = Path(path).read_bytes()
     else:
         opts = common.normalize_options(m.DEVICE, {"tx_gr_scroll": not compact})
-        image = m.apply(h._original(did), 0x6B21, options=opts)[0]
+        image = m.apply(h._original(did), 0xD789, options=opts)[0]
     rows = list(matrix(did, image, compact=compact, guards=not path))
     if path:
         print(json.dumps(rows, indent=2))

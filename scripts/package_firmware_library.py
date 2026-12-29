@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import io
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import zipfile
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
-from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, release_contract
+from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, release_contract, pairing
 from check_compliance import MAX_BYTES, check_blob, safe_path
 from firmware import archive as release_archive
 from publish_firmware import record, verify_catalog
@@ -138,25 +139,86 @@ def prepare(path, *, print_pin=False):
     print(f'Verified {len(bundle.catalog.images)} images with pairing plans and {target.name}')
 
 
+def paired_changes(bundle, raw):
+    """Compose two XOR deltas without needing or recovering a device input.
+
+    The immutable seed archive predates the common profile. Authenticate the
+    old result against the matching full build before changing its mask.
+    """
+    with zipfile.ZipFile(io.BytesIO(raw)) as source:
+        doc = json.loads(source.read("manifest.json"))
+        if doc["version"] != bundle.catalog.version or doc["commit"] != json.loads(bundle.catalog.raw)["commit"]:
+            raise ValueError("Bundled packages must come from the same release")
+        files = {}
+        for row in doc["targets"]:
+            name = "patches/" + row["patch"]["filename"]
+            for panel in ([True, False] if "lumasync" in row else [False]):
+                entry, delta = local_patch.panel_variant(row) if panel else (row, source.read(name))
+                info = local_patch.verify_patch(entry, delta)
+                before = bundle.select(row["id"], panel, doc["pairing"])
+                after = bundle.select(row["id"], panel)
+                if before.sha256 != entry["sha256"] or before.file_size != after.file_size:
+                    raise ValueError("Bundled change file does not match the full edition")
+                mask = bytearray(before.file_size)
+                pos = local_patch.HEADER.size
+                while pos < len(delta):
+                    start, size = local_patch.RUN.unpack_from(delta, pos)
+                    pos += local_patch.RUN.size
+                    if not size or start + size > len(mask) or pos + size > len(delta):
+                        raise ValueError("Invalid bundled change range")
+                    mask[start:start+size] = delta[pos:pos+size]
+                    pos += size
+                diff = bytes(a ^ b for a, b in zip(before.raw_bytes, after.raw_bytes))
+                header = local_patch.HEADER.pack(b"LFP1", info["base_size"], after.file_size,
+                                                  bytes.fromhex(info["base_sha256"]), bytes.fromhex(after.sha256))
+                updated = header + local_patch.encode(mask, diff)[local_patch.HEADER.size:]
+                if panel:
+                    row["lumasync"].update(sha256=after.sha256, patch_sha256=lib.sha(updated),
+                                           data=base64.b64encode(updated).decode("ascii"))
+                else:
+                    row["sha256"] = after.sha256
+                    info.update(size=len(updated), sha256=lib.sha(updated))
+                    local_patch.verify_patch(row, updated)
+                    files[name] = updated
+    doc["pairing"] = pairing.DEFAULT
+    files["manifest.json"] = release_archive.json_bytes(doc)
+    files["SHA256SUMS"] = release_archive.checksums({k: lib.sha(v) for k, v in files.items()})
+    result = io.BytesIO()
+    with zipfile.ZipFile(result, "w") as archive:
+        for name, data in sorted(files.items()):
+            add(archive, name, data)
+    return result.getvalue()
+
+
 def download_pinned():
     """Explicit build step. Never discover input names or digests from a network response."""
     sys.path.insert(0, str(REPO / "studio"))
     from guide import PACK, PACK_SHA
     spec = lib.pin()
     version = spec["version"]
+    seed = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
     unified_tag = release_contract.PREFIX + release_contract.normalized(version)
     historical = bool(git("tag", "--list", "fw-" + version))
     for name, tag, digest in ((lib.filename(version), "fw-" + version if historical else unified_tag, spec["sha256"]),
-                              (PACK, "v" + version if historical else unified_tag, PACK_SHA)):
+                              (PACK, "v" + version if historical else unified_tag, seed if historical else PACK_SHA)):
         target = REPO / "changes" / name
         target.parent.mkdir(exist_ok=True)
-        if target.exists():
-            lib.checked(lib.read(target, lib.MAX_PACKAGE), digest)
+        raw = (lib.read(target, lib.MAX_PACKAGE) if target.exists() else
+               app_release.get(updates.DOWNLOAD + tag + "/" + name, lib.MAX_PACKAGE))
+        if name == PACK and target.exists() and lib.sha(raw) == PACK_SHA:
             continue
-        raw = app_release.get(updates.DOWNLOAD + tag + "/" + name, lib.MAX_PACKAGE)
         lib.checked(raw, digest)
-        with target.open("xb") as stream:
-            stream.write(raw)
+        if name == PACK and historical:
+            raw = paired_changes(lib.Embedded(), raw)
+            lib.checked(raw, PACK_SHA)
+            # Replace only the exact previous seed, never an unknown archive.
+            with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+                staged = Path(temp) / name
+                staged.write_bytes(raw)
+                staged.replace(target)
+        elif not target.exists():
+            with target.open("xb") as stream:
+                stream.write(raw)
 
 
 def delta(base, current):

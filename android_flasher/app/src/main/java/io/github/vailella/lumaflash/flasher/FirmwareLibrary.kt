@@ -83,7 +83,7 @@ internal data class LibraryImage(
         require(fw.valid && !fw.fromZip && fw.protocol == entry.target.generation &&
             fw.formatId == format && fw.g3IsV2Container == entry.container &&
             (fw.protocol != "G3" || fw.armVectorOk == true))
-        return Pairing.apply(fw.copy(target = entry.target, checksumVerified = true), entry.pairingPlan, key)
+        return Pairing.apply(fw.copy(target = entry.target, checksumVerified = true), entry.pairingPlan, key, entry.sourcePairing)
     }
 }
 
@@ -98,7 +98,7 @@ internal class LibraryCatalog(
         appVersionKey(version)
         require(raw.size in 1..CATALOG_LIMIT && FirmwareProbe.sha256Hex(raw) == digest)
         val doc = JSONObject(raw.decodeToString(throwOnInvalidSequence = true))
-        require(doc.opt("version") == version && doc.opt("pairing") == Pairing.PUBLIC &&
+        require(doc.opt("version") == version && doc.opt("pairing") in setOf(Pairing.PUBLIC, Pairing.PREVIOUS) &&
             doc.opt("profile") == "author-default" && !doc.has("distribution") &&
             doc.getString("commit").matches(Regex("[a-f0-9]{40}")))
         entries = parser.parse(URI(DEFAULT_SOURCE), raw)

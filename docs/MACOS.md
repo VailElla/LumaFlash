@@ -68,7 +68,7 @@ PORT=18900 bash scripts/start_studio.sh   # 或 PORT=18900 ./LumaFlash.command�
 .venv/bin/python keypatch/keypatch.py list                 # 看设备清单，x3s 应显示 sha256 OK
 .venv/bin/python keypatch/antireplay.py                    # 抗重放离线验证，应全 PASS
 .venv/bin/python studio/tests/test_api.py                  # 应 Ran 16 tests / OK（skip 数见下）
-.venv/bin/python keypatch/keypatch.py patch --device x3s --key 0xD798 --verify
+.venv/bin/python keypatch/keypatch.py patch --device x3s --key 0xD789 --verify
 ```
 
 `test_api.py` 的 skip 数**只取决于** `devices/*/firmware/` 里已放置的原版固件数量
@@ -225,7 +225,7 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
 - `LumaFlash.command` / `scripts/*.sh` 语法（`bash -n`）与 `start_studio.sh` 实际起服务 + `/api/health`；
 - 基线：`keypatch.py list`、`antireplay.py`、`studio/tests/test_api.py`（`Ran 16 tests` + `OK`；
   skip 数只随 `devices/*/firmware/` 里已放的原版固件数量变化：无固件 `skipped=7`、2 份 `skipped=2`、3 份 `skipped=1`）、
-  `patch --device x3s --key 0xD798 --verify`（输出长度不变）；
+  `patch --device x3s --key 0xD789 --verify`（输出长度不变）；
 - `tools/macflash/cli.py --help` / `--list`（无设备时优雅提示）/ `--dry-run`（989 块、判定 raw）；
 - `--flash` 缺 `--yes-i-understand` 时非 0 退出且零 USB 写入；
 - `studio/tests/test_ui.mjs`：17/17 通过（macOS 自动识别 Chrome；受限沙箱内需 `--no-sandbox`，见 §2）；
@@ -245,8 +245,8 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
 | `python3 keypatch/keypatch.py list` | 全系设备在列（`x3s` / `x3c` 含模拟机入口） |
 | `python3 studio/tests/test_api.py` | `Ran 17 tests` / `OK`（skip 数只随已放置的原版固件数量变化） |
 | `python3 keypatch/antireplay.py` | `[PASS] ... 全部通过!` |
-| `python3 keypatch/selftest.py --key 0xD798` | 在位设备全部 PASS，其余 SKIP（固件未放置） |
-| `patch --device x3s --key 0xD798 --verify` | 输出长度不变 `1,012,268 B`，verify 全 PASS |
+| `python3 keypatch/selftest.py --key 0xD789` | 在位设备全部 PASS，其余 SKIP（固件未放置） |
+| `patch --device x3s --key 0xD789 --verify` | 输出长度不变 `1,012,268 B`，verify 全 PASS |
 | 协议层对拍（`keypatch/dev/g3/` 参考实现） | 84 组控制帧逐字节一致；X3-S 989 块 legacy payload/sum/cmd 逐值一致；容器打包逐字节一致且自解 MD5 通过 |
 | `studio/tests/test_ui.mjs` | 17/17（受限沙箱 CI/root 需 `E2E_NO_SANDBOX=1`） |
 | `scripts/start_x3_sim.sh` / `stop_x3_sim.sh` | 一键启动 rc=0（缺 `.venv` 自动 setup）、停止优雅不误杀 |

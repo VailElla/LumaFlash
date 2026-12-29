@@ -11,7 +11,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_SP,
 )
 
-KEY = 0x6B21
+KEY = 0xD789
 
 
 class G3MenuTests(unittest.TestCase):

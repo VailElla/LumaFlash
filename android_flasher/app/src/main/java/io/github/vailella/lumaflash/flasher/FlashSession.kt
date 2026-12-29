@@ -85,6 +85,16 @@ internal class FlashSession(
         private set
     private var rescanPending = false
 
+    val hasAlternate: Boolean
+        get() {
+            val target = firmware?.target ?: return false
+            return recovery == null && target.catalogMatched && target.generation == "G3" &&
+                device?.g3V2 == false && when (target.id) {
+                    "ad200", "ad200a", "x2ts", "x2ts_v1", "x2tc_v1", "x2tc_z01", "x2tn", "x2tn_z01" -> true
+                    else -> false
+                }
+        }
+
     fun beginImport(source: PairingSource = PairingSource.FILE_AS_IS) {
         require(source != PairingSource.RELEASE_PACK)
         startImport(source)
@@ -194,6 +204,7 @@ internal class FlashSession(
         if (!check.allowed || active != null || scan != null) return null
         val warning = when {
             check.conflict -> "设备报告的型号和所选固件无法匹配。请先核对型号、卡口和硬件版本；如需更换固件，可返回选择。" + VERSION_EVIDENCE
+            check.manual && hasAlternate -> "请核对型号、卡口和升级协议，确认写入所选版本。" + TRIAL_HINT
             check.manual -> "请再次核对本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
             else -> "写入会更换设备中的固件。"
         }
@@ -251,6 +262,7 @@ internal class FlashSession(
             recovery != null -> "此次固件与上次中断时不同。请核对目标和文件，确认要开始新的完整刷写。"
             fw.target?.catalogMatched == false -> "历史清单未核实该目标的版本，请核对机身型号、版本和文件来源后确认。"
             confirmed -> "已手动选定版本。写入时请保持供电，不要拔线。"
+            hasAlternate -> "请核对型号、卡口和升级协议。" + TRIAL_HINT
             dev.g3V2 && fw.fromZip -> "文件没有内嵌型号，请核对机身型号、卡口及硬件版本。"
             else -> "设备未报告完整型号，请核对「${fw.filename}」与本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
         }

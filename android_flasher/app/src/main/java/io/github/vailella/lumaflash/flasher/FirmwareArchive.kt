@@ -99,7 +99,10 @@ internal class FirmwareArchive private constructor(
     val members: List<String>
 
     init {
-        require(zip.size() in 1..MAX_ENTRIES) { "ZIP 为空或成员数超过 $MAX_ENTRIES" }
+        require(zip.size() > 0) { "ZIP 为空" }
+        require(zip.size() <= MAX_ENTRIES) {
+            "本机导入最多支持 $MAX_ENTRIES 项。完整固件整包请先解压，再选择对应的 .bin、.dfu 或 .fri 文件。"
+        }
         var total = 0L
         val seen = mutableSetOf<String>()
         for (entry in zip.entries()) {

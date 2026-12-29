@@ -85,7 +85,7 @@ def write_build(doc, firmware, patches, output):
     bundle, spec = package.reviewed(firmware)
     changes = archive.table(json.loads((patches / "manifest.json").read_bytes()))
     for target, row in changes.items():
-        if bundle.select(target, key="6B21").sha256 != row["sha256"]:
+        if bundle.select(target).sha256 != row["sha256"]:
             raise ValueError(f"Different patch result for {target}")
     pack = archive.bundle_name(version)
     patch = lib.read(patches / pack, lib.MAX_PACKAGE)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -93,6 +94,14 @@ class TestCatalogFlash(unittest.TestCase):
                                 id="x3pron", filename="saved.bin",
                                 data=base64.b64encode(fw.raw_bytes).decode("ascii"),
                             ), selections)
+                            # A local D789 build may match a complete release byte for byte.
+                            # In that case import identifies the exact registered edition.
+                            release = json.loads((ROOT / "scripts/firmware/release.json").read_bytes())
+                            published = release["targets"]["x3pron"]["linked" if panel else "sha256"]
+                            if fw.sha256 == published:
+                                self.assertTrue(ttl)
+                                edition = "LumaSync 联动试用版" if panel else "普通版"
+                                label = f"{edition} · {release['version']} · 默认配置 D789 · 双芯片 TTL 试用（含热靴改动）"
                             self.assertEqual(profile["label"], label)
                             selected = selections.lookup(profile["imageToken"], "x3pron", "patched")
                             self.assertEqual(selected.image, fw.raw_bytes)

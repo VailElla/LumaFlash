@@ -6,7 +6,7 @@ import hashlib
 import struct
 
 import common
-from . import x3pro_battery, x3pro_family, x3pro_panel, x3pro_scene, x3pro_usb
+from . import x3pro_battery, x3pro_continuous, x3pro_family, x3pro_panel, x3pro_scene, x3pro_usb
 from .control_code import expand
 from .x3pro_layout import LAYOUTS
 
@@ -110,6 +110,22 @@ def device_dict(spec):
     return {**device, "options": [*device["options"], OPTION, x3pro_battery.OPTION, x3pro_usb.OPTION]}
 
 
+def install_views(spec, image, log, groups):
+    if groups:
+        image = apply(image, log, spec.device_id)
+    return x3pro_continuous.install(spec, image, log, groups)
+
+
+def restore_views(spec, image, groups):
+    off = START - spec.base
+    present = image[off:off+4] != b"\xff" * 4
+    base, checks = x3pro_continuous.restore(spec, image, present)
+    if not all(ok for ok, _ in checks):
+        return image, checks
+    base, group_checks = verify_and_restore(base, groups, spec.device_id)
+    return base, checks + group_checks
+
+
 def apply_device(spec, device, data, key, options):
     opts = common.normalize_options(device, options)
     enabled = opts.pop("group_controls")
@@ -121,8 +137,7 @@ def apply_device(spec, device, data, key, options):
     step_ttl = x3pro_panel.wants_step_ttl(opts)
     patched = x3pro_panel.install(spec, patched, log, step_ttl=step_ttl)
     patched = x3pro_scene.install(spec, patched, log, x3pro_panel.main_screen(step_ttl=step_ttl))
-    if enabled:
-        patched = apply(patched, log, spec.device_id)
+    patched = install_views(spec, patched, log, enabled)
     if usb:
         patched = x3pro_usb.install(spec, patched, log)
     return patched, log
@@ -135,7 +150,7 @@ def verify_device(spec, device, patched, key, options):
     base, checks = x3pro_usb.restore(spec, patched, usb)
     if not all(ok for ok, _ in checks):
         return checks
-    base, group_checks = verify_and_restore(base, enabled, spec.device_id)
+    base, group_checks = restore_views(spec, base, enabled)
     checks.extend(group_checks)
     if not all(ok for ok, _ in checks):
         return checks

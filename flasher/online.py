@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
 from .firmware_probe import inspect_firmware
-from . import local_patch, release_contract as contract
+from . import local_patch, pairing, release_contract as contract
 
 DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
 MIB = 1024 * 1024
@@ -129,20 +129,22 @@ def _parse(data):
 
 def _check_official(full):
     commit = full.get("commit")
-    if (full.get("distribution") is not None or full.get("pairing") != "D798"
+    if (full.get("distribution") is not None or full.get("pairing") not in (pairing.DEFAULT, pairing.PREVIOUS)
             or not isinstance(commit, str) or not re.fullmatch("[a-f0-9]{40}", commit)
             or not re.fullmatch(r"(?:[0-9]{2}|[0-9]{4})\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]+)?", full["version"])):
         raise ValueError("完整固件清单缺少对应的更新包版本。")
 
 
 def _check_companion(full, changes):
-    # The two pairing profiles produce different hashes for the same hardware.
+    # Both editions are built with the same pairing value.
     def hardware(doc, option):
-        fields = ("model", "generation", "mount", "board", "input_version", "input_sha256", "size")
-        return {r["id"]: (tuple(r.get(k) for k in fields), option in r) for r in doc["targets"]}
+        fields = ("model", "generation", "mount", "board", "input_version", "input_sha256", "size", "sha256")
+        return {r["id"]: (tuple(r.get(k) for k in fields), r.get(option, {}).get("sha256"))
+                for r in doc["targets"]}
 
     if (changes.get("distribution") != local_patch.DISTRIBUTION
-            or changes.get("pairing") != "6B21" or changes["version"] != full["version"]
+            or full.get("pairing") != pairing.DEFAULT or changes.get("pairing") != pairing.DEFAULT
+            or changes["version"] != full["version"]
             or changes.get("commit") != full["commit"]
             or hardware(full, "linked") != hardware(changes, "lumasync")):
         raise ValueError("更新包与当前完整固件版本不匹配，请稍后重新获取。")
@@ -293,7 +295,7 @@ class OnlineFirmware:
                 raise ValueError("完整固件 ZIP 中文件缺失、重复或长度不符")
             return bundle.read(matches[0])
 
-    def load(self, source, target, digest, *, base=None, panel=False, pairing_key="D798",
+    def load(self, source, target, digest, *, base=None, panel=False, pairing_key=pairing.DEFAULT,
              official=False):
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
@@ -311,6 +313,9 @@ class OnlineFirmware:
         if not row or row["sha256"] != digest:
             raise ValueError("清单已更新，请刷新并重新选版")
         plan = row.get("pairing_plan")
+        original = doc.get("pairing", pairing.DEFAULT)
+        if original != pairing.DEFAULT and ("patch" in row or not plan):
+            raise ValueError("固件源缺少可转换的配对记录，请使用新版更新包或完整固件。")
         if plan is not None and (not isinstance(plan, dict) or plan.get("source") != digest):
             raise ValueError("配对记录与所选固件不匹配，请重新获取。")
         # A digest alone cannot tell whether the bytes were fetched for this
@@ -354,7 +359,6 @@ class OnlineFirmware:
             raise ValueError("固件格式或协议错误 " + " ".join(fw.errors))
         if not cached:
             _save(file, data)
-        if pairing_key != "D798":
-            from .pairing import personalize
-            fw = personalize(fw, plan, pairing_key)
+        if pairing_key != pairing.DEFAULT or original != pairing.DEFAULT:
+            fw = pairing.personalize(fw, plan, pairing_key, source=original)
         return fw

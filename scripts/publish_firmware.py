@@ -94,8 +94,8 @@ def verify_catalog(doc, tree, files, *, published=None):
                     or fw.protocol != row["generation"] or fw.format_id != image["format"]
                     or fw.g3_is_v2_container != model["container"] or not fw.flash_segments(fw.protocol)
                     or (fw.protocol == "G3" and not fw.arm_vector_ok) or plan["source"] != digest
-                    or pairing.rewrite(fw, plan, pairing.PROBE).sha256 != plan["test_sha256"]):
-                raise ValueError(f"Invalid D798 image or pairing record for {key}")
+                    or pairing.rewrite(fw, plan, pairing.PROBE, source=pairing.parse(doc["pairing"])).sha256 != plan["test_sha256"]):
+                raise ValueError(f"Invalid D789 image or pairing record for {key}")
             info = {k: row[k] for k in ("id", *full.MENU, "generation", "input_sha256")}
             info.update({k: image[k] for k in ("filename", "size", "sha256", "path", "format", "url")},
                         release=doc["version"], commit=doc["commit"], pairing=doc["pairing"],
@@ -133,6 +133,19 @@ def affected(previous, current):
             or a[k].get("linked") != b[k].get("linked")}
 
 
+def validate_pairing(previous, current):
+    """The one-way migration must rebuild every ordinary and linked image."""
+    if previous["pairing"] == current["pairing"]:
+        return
+    a, b = previous["targets"], current["targets"]
+    if (previous["pairing"] != pairing.PREVIOUS or current["pairing"] != pairing.DEFAULT
+            or not a or a.keys() != b.keys() or any(
+                a[k]["sha256"] == b[k]["sha256"]
+                or ("linked" in a[k]) != ("linked" in b[k])
+                or ("linked" in a[k] and a[k]["linked"] == b[k]["linked"]) for k in a)):
+        raise ValueError("Published pairing profile differs without a complete migration")
+
+
 def validate_increment(previous, current, as_of):
     # Compare full build records on the one name-only migration. This must
     # guard direct publication just as strictly as the workflow planner.
@@ -157,7 +170,7 @@ def verify(folder):
     doc = full.online._parse(manifest)
     version = doc["version"]
     version_key(version)
-    if (doc["pairing"] != "D798"
+    if (doc["pairing"] != "D789"
             or doc["profile"] != "author-default" or not re.fullmatch("[a-f0-9]{40}", doc["commit"])
             or len(manifest) > full.online.MIB or (assets / "manifest.json").read_bytes() != manifest):
         raise ValueError("Unexpected firmware version or profile")
@@ -185,12 +198,13 @@ def verify_legacy(folder, doc):
     old = json.loads((folder / "manifest.json").read_bytes())
     rows = archive.table(old)
     if (old["commit"] != doc["commit"] or old["version"] != doc["version"]
-            or old["pairing"] != "6B21" or old["profile"] != "shared-default"
+            or old["pairing"] != "D789" or old["profile"] != "shared-default"
             or rows.keys() != archive.table(doc).keys()):
         raise ValueError("Compatibility bundle does not belong to this snapshot")
     for row in doc["targets"]:
         compat = rows[row["id"]]
-        if (any(compat[k] != row[k] for k in ("filename", "input_sha256", "generation", "board", "mount"))
+        if (any(compat[k] != row[k] for k in ("filename", "input_sha256", "generation", "board", "mount", "sha256"))
+                or compat.get("lumasync", {}).get("sha256") != row.get("linked", {}).get("sha256")
                 or ("lumasync" in compat) != ("linked" in row)):
             raise ValueError(f"Wrong compatibility target: {row['id']}")
 
@@ -211,8 +225,8 @@ def release_page(tag, source):
 ## 设备固件
 [完整镜像]({url}{fw}.zip) · {categories} · [清单]({url}{contract.FULL_MANIFEST})
 
-完整镜像使用 D798。解压后核对型号、卡口、板型和基版。**X3 Pro N 会改写热靴固件。**
-[兼容差分包]({url}LumaFlash-{short}.zip) 使用 6B21，需匹配底包和[差分清单]({url}{contract.PATCH_MANIFEST})。
+完整镜像使用 D789。解压后核对型号、卡口、板型和基版。**X3 Pro N 会改写热靴固件。**
+[兼容差分包]({url}LumaFlash-{short}.zip) 使用 D789，需匹配底包和[差分清单]({url}{contract.PATCH_MANIFEST})。
 切勿写入 ZIP、清单或 .lfp。
 
 ## 变更与校验

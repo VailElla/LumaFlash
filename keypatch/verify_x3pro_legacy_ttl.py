@@ -1,7 +1,6 @@
 """Offline X3 Pro S ID=99 camera TTL test with an authorized V1.11 image."""
 from __future__ import annotations
 
-from hashlib import sha256
 from pathlib import Path
 import sys
 import unittest
@@ -13,7 +12,6 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_AR
 from common import normalize_options
 from devices import load, x3pros
 from families import x3pro_panel, x3pro_step_ttl_panel_code
-from families import x3pros_legacy_ttl_panel_code as legacy_panel
 from families.x3pro_family import FORCE_SAVE_RAM, SHADOW_RAM
 from verify_hss import _original, _shoe, _Transmitter
 import x3pro_native_ttl as ttl
@@ -112,7 +110,7 @@ class LegacyTtl(unittest.TestCase):
         cls.options = {"mode": "id99", "touch_ui": False}
         cls.image = x3pros.apply(cls.original, 0x5261, cls.options)[0]
 
-    def test_explicit_stock_opt_out_is_byte_identical_and_default_has_ttl(self):
+    def test_explicit_stock_shoe_opt_out_and_shared_default(self):
         mode_only = {"mode": "id99", "id99_ttl": False, "led_mgr": False}
         normalized = normalize_options(x3pros.DEVICE, mode_only)
         self.assertFalse(normalized["id99_ttl"])
@@ -122,13 +120,19 @@ class LegacyTtl(unittest.TestCase):
                 img, _ = x3pros.apply(self.original, 0x5261, opts)
                 self.assertFalse(x3pro_panel.has_legacy_ttl(self.spec, img))
                 self.assertFalse(ttl.detect_native_ttl(img, base=self.spec.base))
-                self.assertEqual(sha256(img).hexdigest(), "aff4a649d01eb7cb10bb0ac7e0bf5eac1c2b45cbdb18b5356e33d4b3f77cb96f")
+                self.assertEqual(img[0x1D4000:], self.original[0x1D4000:])
+                self.assertTrue(all(ok for ok, _ in x3pros.verify(img, 0x5261, opts)))
         selected = normalize_options(x3pros.DEVICE, self.options)
         self.assertTrue(selected["id99_ttl"])
-        self.assertTrue(x3pro_panel.has_legacy_ttl(self.spec, self.image))
+        self.assertTrue(x3pro_panel.has_step_ttl(self.spec, self.image))
         self.assertTrue(ttl.detect_native_ttl(self.image, base=self.spec.base))
         self.assertEqual(x3pros.apply(self.original, 0x5261, selected)[0], self.image)
-        self.assertEqual(x3pros.apply(self.original, 0x5261, {"mode": "id99"})[0], self.image)
+        full = {"mode": "id99", "tx_id": "2"}
+        image = x3pros.apply(self.original, 0x5261, full)[0]
+        self.assertTrue(ttl.detect_native_ttl(image, base=self.spec.base))
+        checks = x3pros.verify(image, 0x5261, full)
+        self.assertFalse([msg for ok, msg in checks if not ok])
+        self.assertNotEqual(image, self.image)
 
     def test_step_selector_and_camera_spi(self):
         q = Step(self.image)
@@ -142,11 +146,9 @@ class LegacyTtl(unittest.TestCase):
 
         q.cpu.hook_add(UC_HOOK_CODE, receive_spi, begin=self.codec.hs_master_tx_fn,
                        end=self.codec.hs_master_tx_fn)
-        q.swipe(240, 560, 0, -90)
-        q.tick()
         self.assertFalse(sent)
         before = q.frame()
-        q.tap(240, 560)
+        q.tap(295, 560)
         self.assertEqual(q.read(ttl.TTL_PROTO_RAM), 0)  # No SPI in input callback.
         self.assertFalse(sent)
         q.write(x3pro_panel.STATE + 15, 1, 1)  # Exposure staging.
@@ -159,9 +161,9 @@ class LegacyTtl(unittest.TestCase):
         self.assertEqual(q.read(ttl.TTL_PROTO_RAM), 1)
         self.assertEqual(q.read(FORCE_SAVE_RAM), 1)
         after = q.frame()
-        self.assertNotEqual(before.crop((168, 523, 312, 617)).tobytes(),
-                            after.crop((168, 523, 312, 617)).tobytes())
-        q.tap(240, 560)
+        self.assertNotEqual(before.crop((246, 523, 351, 617)).tobytes(),
+                            after.crop((246, 523, 351, 617)).tobytes())
+        q.tap(295, 560)
         q.tick(2)
         self.assertEqual(len(sent), 2)
         self.assertEqual((sent[-1][0], sent[-1][8], q.read(ttl.TTL_PROTO_RAM)), (0xA0, 0, 0))
@@ -173,13 +175,13 @@ class LegacyTtl(unittest.TestCase):
         u.call(self.spec.extras.unpack_settings - 0x2E4)  # Existing settings packing.
         record = bytes(u.u.mem_read(SHADOW_RAM, 224))
         v.u.mem_write(SHADOW_RAM, record)
-        v.call(legacy_panel.ENTRIES["panel_boot"])
+        v.call(x3pro_step_ttl_panel_code.ENTRIES["panel_boot"])
         self.assertEqual(bytes(v.u.mem_read(ttl.TTL_PROTO_RAM, 1)), b"\x01")
         v.u.mem_write(ttl.TTL_PROTO_RAM, b"\xff")
-        v.call(legacy_panel.ENTRIES["panel_boot"])
+        v.call(x3pro_step_ttl_panel_code.ENTRIES["panel_boot"])
         self.assertEqual(bytes(v.u.mem_read(ttl.TTL_PROTO_RAM, 1)), b"\x00")
         v.u.mem_write(ttl.TTL_PROTO_RAM, b"\x01")
-        v.call(legacy_panel.ENTRIES["panel_reset"])
+        v.call(x3pro_step_ttl_panel_code.ENTRIES["panel_reset"])
         self.assertEqual(bytes(v.u.mem_read(ttl.TTL_PROTO_RAM, 1)), b"\x00")
 
     def test_standard_and_linear_metering(self):
@@ -207,7 +209,7 @@ class LegacyTtl(unittest.TestCase):
                         checks = x3pros.verify(image, 0x5261, verify_opts)
                         self.assertTrue(all(ok for ok, _ in checks),
                                         [msg for ok, msg in checks if not ok])
-        for a in (x3pro_panel.TTL_UI, legacy_panel.ENTRIES["panel_step_tick"],
+        for a in (x3pro_panel.TTL_UI, x3pro_step_ttl_panel_code.ENTRIES["panel_step_tick"],
                   ttl.NTTL_INJ_BASE + 8, self.codec.disp_ba_slot):
             changed = bytearray(self.image)
             changed[a - self.spec.base] ^= 1

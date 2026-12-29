@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""keypatch.py —— Godox固件"私有密钥(16 位同步字)"补丁工具。
+"""keypatch.py 为闪光灯、引闪器和接收器制作并验证增强固件。
 
 用法示例（在 <repo> 根目录下运行）::
 
@@ -11,20 +11,20 @@
     tools\\python\\python.exe keypatch\\keypatch.py keygen --passphrase "我的口令"
 
     # 给单个设备打补丁并做离线验证（支持可选增强开关 --opt）
-    tools\\python\\python.exe keypatch\\keypatch.py patch --device ad100 --key 6B21 --verify
-    tools\\python\\python.exe keypatch\\keypatch.py patch --device x3pros --key 6B21 --opt mode=id99 --verify
+    tools\\python\\python.exe keypatch\\keypatch.py patch --device ad100 --key D789 --verify
+    tools\\python\\python.exe keypatch\\keypatch.py patch --device x3pros --key D789 --opt mode=id99 --verify
 
     # 给全部已放置原版固件的设备打同一把密钥（灯 + 引闪器必须一致！）
-    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key 6B21 --verify
-    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key 6B21 --opt x3pros:mode=id99 --verify
+    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key D789 --verify
+    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key D789 --opt x3pros:mode=id99 --verify
 
     # 额外生成 G3 V2.0 容器备用件（文件名在 out_name 后加 _container：
-    #   AD100pro_V1.2_key6B21_container.bin 等；只有 V2.0/A1 设备才需要）
-    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key 6B21 --container
+    #   AD100pro_V1.2_keyD789_container.bin 等；只有 V2.0/A1 设备才需要）
+    tools\\python\\python.exe keypatch\\keypatch.py patch-all --key D789 --container
 
     # 校验一个已经打好的 bin
     tools\\python\\python.exe keypatch\\keypatch.py verify --device ad200 ^
-        --image keypatch\\out\\AD200pro_V1.60_key6B21.bin --key 6B21
+        --image keypatch\\out\\AD200pro_V1.60_keyD789.bin --key D789
 
     # 查看补丁清单
     tools\\python\\python.exe keypatch\\keypatch.py info --device x3c
@@ -415,7 +415,7 @@ def cmd_preview(args) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Godox固件私有密钥(CC2500 16 位同步字)补丁工具",
+        description="LumaFlash 增强固件制作与验证工具，支持闪光灯、引闪器和接收器",
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("--version", action="version", version="%(prog)s " + common.TOOL_VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -430,7 +430,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("patch", help="给单个设备打补丁")
     p.add_argument("--profile", help="导入本版本的构建配置，显式 --opt 优先")
     p.add_argument("--device", required=True)
-    p.add_argument("--key", required=True, help="16 位密钥：6B21 / 0x6B21 / 十进制 / 口令")
+    p.add_argument("--key", default="D789", help="16 位密钥（默认 D789）：D789 / 0xD789 / 十进制 / 口令")
     p.add_argument("--ar-secret", default="", help="可选：独立 128-bit AR 加密密钥（32位HEX或强口令，留空兼容旧版）")
     p.add_argument("--out", default="keypatch/out")
     p.add_argument("--verify", action="store_true", help="打完后做离线验证")
@@ -441,7 +441,7 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_patch)
 
     p = sub.add_parser("patch-all", help="给全部设备打同一把密钥")
-    p.add_argument("--key", required=True)
+    p.add_argument("--key", default="D789")
     p.add_argument("--ar-secret", default="", help="可选：独立 128-bit AR 加密密钥（32位HEX或强口令）")
     p.add_argument("--out", default="keypatch/out")
     p.add_argument("--verify", action="store_true")
@@ -455,7 +455,7 @@ def main(argv=None) -> int:
     p.add_argument("--profile", help="使用与构建时相同的配置")
     p.add_argument("--device", required=True)
     p.add_argument("--image", required=True)
-    p.add_argument("--key", required=True)
+    p.add_argument("--key", default="D789")
     p.add_argument("--ar-secret", default="", help="与打补丁时一致的独立 AR 加密密钥")
     p.add_argument("--opt", action="append", default=[], metavar="KEY[=VAL]",
                    help="与打补丁时一致的可选开关（可重复传入）")

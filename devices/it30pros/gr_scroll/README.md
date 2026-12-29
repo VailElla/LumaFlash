@@ -118,7 +118,7 @@ TTL 选择不依赖 Gr。关闭 Gr 后，原 MENU 的中文设置标题仍有「
 
 ```sh
 python -m pip install -r requirements.txt
-python keypatch/keypatch.py patch --device it30prol --key 0xD798 --opt tx_gr_scroll=true --verify
+python keypatch/keypatch.py patch --device it30prol --key 0xD789 --opt tx_gr_scroll=true --verify
 python devices/it30pros/gr_scroll/verify.py --device it30prol --matrix --screens work/it30prol-gr
 ```
 

@@ -443,6 +443,33 @@ async function main() {
 
   if (advanced.searchParams.get("view") === "practice") return practiceChecks();
 
+  const systemTheme = value => cdp("Emulation.setEmulatedMedia", {
+    features: [{name:"prefers-color-scheme", value}]
+  });
+  const chooseTheme = value => evalJs(`(() => {
+    const picker = document.querySelector("[data-appearance]");
+    picker.value = "${value}";
+    picker.dispatchEvent(new Event("change", {bubbles:true}));
+  })()`);
+  const hasTheme = value => `document.documentElement.dataset.theme === "${value}" &&
+    getComputedStyle(document.documentElement).colorScheme === "${value}"`;
+  await systemTheme("light");
+  await waitFor("默认跟随浅色系统", hasTheme("light"));
+  await systemTheme("dark");
+  await waitFor("系统变化即时切换深色", hasTheme("dark"));
+  check("外观默认跟随系统，选项同步", await evalJs(`
+    [...document.querySelectorAll("[data-appearance]")].every(p => p.value === "auto") &&
+    getComputedStyle(document.body).color === "rgb(238, 243, 248)"`));
+  await chooseTheme("light");
+  check("手动浅色覆盖深色系统", await evalJs(hasTheme("light")));
+  await chooseTheme("dark");
+  await systemTheme("light");
+  await waitFor("系统已切回浅色", '!matchMedia("(prefers-color-scheme: dark)").matches');
+  check("固定深色忽略系统变化并写入跨端口偏好", await evalJs(`
+    ${hasTheme("dark")} && document.cookie.includes("lumaflash-appearance=dark")`));
+  await chooseTheme("auto");
+  await waitFor("恢复自动立即同步", hasTheme("light"));
+
   if (advanced.searchParams.get("view") === "home") {
     await waitFor('设备目录已加载', 'document.querySelector("[data-family]")');
     check('首页以制作与刷写增强固件为主，模拟引闪仍为独立入口', await evalJs(`

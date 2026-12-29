@@ -588,7 +588,7 @@ class Tier2UnicornNode(BaseSimNode):
                 "uc_source": self.exec_mode,
                 "trace": list(self.last_uc_trace),
             }])
-        if self.firmware_mode == "patched" and self.key_enabled and self._allows_legacy_compat():
+        if self.firmware_mode == "patched" and (self.key_enabled or self._is_id99_mode()) and self._allows_legacy_compat():
             return [
                 {
                     "sync": sync,
@@ -616,7 +616,7 @@ class Tier2UnicornNode(BaseSimNode):
 
     def _perform_action(self, action, params=None):
         if (self._family_name in ("families.x3_family", "families.x3pro_family")
-                and self.firmware_mode == "patched" and not self._is_id99_mode()
+                and self.firmware_mode == "patched"
                 and action in ("toggle_key", "long_press_wheel", "touch_key_mode")):
             return family_bridge.key_action(self, self._family_spec, self._payload, action, params or {})
         return super()._perform_action(action, params)

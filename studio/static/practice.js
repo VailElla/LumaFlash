@@ -744,7 +744,7 @@ function drawDisplay(root, card) {
     parts.push(placeholder);
   } else {
     const msg = card.downloading ? "正在联网获取并校验固件…" :
-      d?.reason ? "暂无设备画面，可直接练习分组与试闪。" : card.error || "正在准备设备画面…";
+      d?.reason ? "暂无设备画面，可直接测试分组与试闪。" : card.error || "正在准备设备画面…";
     const placeholder = element("div", msg, "empty-display");
     if (!card.downloading && !profiles.has(card.item) && d?.execution === "model") {
       const load = control("联网加载画面", () => {
@@ -1549,22 +1549,12 @@ function inspector(card) {
     }
     const mode = fields.find(([, spec]) => spec.id === "mode")?.[0];
     const legacyTtl = fields.find(([, spec]) => spec.id === "id99_ttl")?.[0];
-    const touch = fields.find(([, spec]) => spec.id === "touch_ui")?.[0];
-    const warning = element("p", "当前模拟设备启用了抗重放。先在「无线与配对」选择 KEY 或 OFF，再选 ID=99 兼容构建。");
-    warning.role = "status";
-    warning.hidden = true;
     const chooseBuild = () => {
-      const legacy = mode?.value === "id99";
-      const blocked = legacy && (card.data?.anti_replay_active || card.item.ar);
-      if (legacyTtl) legacyTtl.disabled = !legacy;
-      if (mode && touch) touch.disabled = legacy;
-      secret.disabled = legacy;
-      warning.hidden = !blocked;
-      apply.disabled = !!blocked;
-      return !blocked;
+      if (legacyTtl) legacyTtl.disabled = mode?.value !== "id99";
+      return true;
     };
     if (mode && legacyTtl) {
-      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"), warning);
+      build.append(element("p", "ID=99 兼容构建保留独立 KEY 和抗重放。仅关闭 KEY 并将无线 ID 设为 99 时兼容双发。初次使用原版 TTL，在设置或简洁界面的 STEP 页切换。"));
     }
     const rebuild = reset => {
       if (card.busy || card.turns?.pending || rig.pending || (!reset && !chooseBuild())) return;

@@ -109,12 +109,11 @@ def main(snapshot, seed, inputs=None, check_apps=False):
             fw = client.load(images["source"], target, row["sha256"], official=True)
             assert fw.raw_bytes == (snapshot / "full/tree" / row["path"]).read_bytes(), target
             change = changes_by_id[target]
-            shared = client.load(images["source"], target, row["sha256"], pairing_key="6B21", official=True)
-            assert shared.sha256 == change["sha256"], target
+            assert fw.sha256 == change["sha256"], target
             if inputs:
                 source, _ = public_release.base_file(change, inputs, paths)
                 rebuilt = client.load(patches["source"], target, change["sha256"], base=source.read_bytes())
-                assert rebuilt.raw_bytes == shared.raw_bytes, target
+                assert rebuilt.raw_bytes == fw.raw_bytes, target
         print(f"Verified {doc['count']} full downloads and matching patch digests"
               + (" with CLI and client reconstruction" if inputs else ""))
 

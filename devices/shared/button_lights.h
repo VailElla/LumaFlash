@@ -4,17 +4,24 @@
 #define LF_BUTTON_LIGHTS_H
 struct LightProfile {
     u32 poll, send;
-    u8 first, program;
+    u8 first, program, model, direct;
+    u32 link;
 };
+_Static_assert(sizeof(struct LightProfile) == 16, "button light profile size");
 #define LP ((const struct LightProfile *)LIGHT_TABLE)
 #define LS (&S->lights)
 enum { LF_GROUP, LF_FIELD, LF_VALUE, LF_SEND, LF_SLOT, LF_GAP, LF_STORE, LF_PLAY };
 enum { LF_NONE, LF_SENT, LF_SAVED, LF_CLEAR, LF_RUNNING, LF_DONE, LF_STOP, LF_INVALID };
 static void text(unsigned line, unsigned x, const char *s);
 
+static unsigned light_active(void);
+static void light_number(unsigned y, unsigned x, unsigned value);
+static unsigned step_adjust(unsigned n, unsigned min, unsigned max, unsigned cw);
+#include "button_continuous.h"
+
 /* This row follows the last light control in both menu variants. */
 static unsigned link_row(unsigned index) {
-    return index == LP->first + (LP->program ? 12u : 4u);
+    return sync_row(index) == SYNC_ROWS;
 }
 static void link_draw(unsigned value) {
     fill((volatile u8 *)P->frame, LIGHT_SIZE, 0);
@@ -63,6 +70,7 @@ static void next_lamp(void) {
 void panel_period(void) {
     FN(LP->poll, void, void)();
     if (S->ready == READY) FN(0x0801b820u, void, void)();
+    if (S->ready == READY) continuous_service();
     if (!LP->program || !LS->seq.count) return;
     if (!light_active() || light_row(CURSOR) != 11) {
         cue_stop(&LS->seq);

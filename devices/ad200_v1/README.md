@@ -40,5 +40,5 @@ ROM 内置 101 档 TTL 脉宽表（菲涅耳头 0x0800C702: 36..5000µs、裸灯
 
 ```powershell
 # 打补丁并运行完整 ST DfuSe CRC32 + Unicorn Cortex-M0 机器码执行验证
-tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); import devices.ad200_v1 as m; d=open(m.DEVICE['image'],'rb').read(); p,_=m.apply(d,0x6B21); res=m.verify(p,0x6B21); print(sum(x[0] for x in res),'/',len(res),'PASS'); assert all(x[0] for x in res)"
+tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); import devices.ad200_v1 as m; d=open(m.DEVICE['image'],'rb').read(); p,_=m.apply(d,0xD789); res=m.verify(p,0xD789); print(sum(x[0] for x in res),'/',len(res),'PASS'); assert all(x[0] for x in res)"
 ```

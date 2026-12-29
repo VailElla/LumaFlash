@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>LumaFlash · 制作与刷写增强固件</title>
   <link rel="icon" href="/favicon.svg">
+  <script src="/static/appearance.js"></script>
   <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/home.css">
   <link rel="stylesheet" href="/static/practice.css">
@@ -33,7 +34,14 @@
 <main class="workspace" id="main" tabindex="-1">
   <div class="topline">
     <div class="crumb"><span id="spaceName">刷写固件</span><span data-glyph="chevron"></span><strong id="pathName">设备目录</strong></div>
-    <div class="wrap status-tools"><span class="tag" id="writeStatus">尚未写入真机</span>
+    <div class="wrap status-tools"><span class="tag" id="writeStatus" hidden></span>
+      <label class="size-pick appearance"><span>外观</span>
+        <select data-appearance aria-label="外观">
+          <option value="auto">自动（跟随系统）</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
       <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="界面比例"></select></label></div>
     <button class="ghost icon-btn help-mobile" data-help="guideHelp" data-glyph="help" aria-label="操作指南"></button>
   </div>
@@ -46,7 +54,7 @@
   </section>
   <section class="page" id="update" aria-labelledby="heading">
     <div class="page-title">
-      <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">先核对型号和卡口，再选择对应的硬件版本。</p></div>
+      <div><h1 id="heading" tabindex="-1">选择设备</h1><p id="subheading">按型号或卡口查找，选择要制作或刷写的固件。</p></div>
       <ol class="steps" aria-label="操作进度">
         <li aria-current="step"><span>1</span>选设备</li><li><span>2</span>准备固件</li><li><span>3</span>连接与刷写</li>
       </ol>
@@ -81,28 +89,28 @@
           <button id="libraryAction" class="small primary">检查更新</button>
         </div>
       </div>
+      <div id="mountChoices" class="segment" role="group" aria-label="按卡口筛选" hidden></div>
       <div id="boardChoices" class="wrap"></div>
       <div id="results" aria-label="设备列表"></div>
       <button id="retryLoad" data-glyph="refresh" hidden>重新加载</button>
     </section>
     <section id="step2" aria-label="准备固件" aria-describedby="pairingSourceAdvisory" hidden>
       <div class="target-strip" id="chosen"></div>
-      <p class="notice warn" id="pairingSourceAdvisory">从离线库或联网获取的完整固件，与本机制作或随附更新包的默认配对设置不同。混用这些来源时，请在刷写前核对整套设备的配对设置；启用 KEY 后，配对设置不同的设备无法配对。</p>
       <div class="pair-fields">
         <label for="pairingPreset">预期配对配置</label>
         <select id="pairingPreset">
-          <option value="full-default">完整固件默认配置</option>
+          <option value="full-default">完整固件默认配置 · D789</option>
           <option value="local-package">本机制作 / 更新包配置</option>
           <option value="custom">自定义配对 KEY</option>
           <option value="file-as-is">按文件原样导入</option>
         </select>
         <input id="privateKey" type="password" hidden autocomplete="off" maxlength="4" placeholder="4 位十六进制" aria-label="自定义配对 KEY">
       </div>
+      <p class="hint" id="pairingSourceAdvisory">本机制作、随附更新包、离线库和联网获取的完整固件默认使用 D789。导入已有文件保留原配对设置。启用 KEY 前，请核对整套设备的配对设置。</p>
       <div class="sources">
         <div id="automatic" class="card stack" hidden>
           <div class="between"><h2 id="fullTitle">获取完整固件</h2><span class="tag ok">自动校验</span></div>
           <p class="hint" id="autoTip">将按当前硬件版本获取固件。自定义配对值只在本机处理。</p>
-          <p class="hint">配对的设备需使用相同的 KEY。准备完成后仍需核对并确认写入。</p>
           <div class="wrap">
             <button id="auto" class="primary" data-glyph="download">获取并校验</button>
           </div>
@@ -117,7 +125,7 @@
             <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL</label>
             <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
-          <p id="buildKeyHint" class="hint" hidden>本机制作和更新包沿用各自的配对配置；自定义配对 KEY 仅适用于获取完整固件。</p>
+          <p id="buildKeyHint" class="hint" hidden>本机制作和随附更新包默认使用 D789；自定义配对 KEY 仅适用于获取完整固件。</p>
           <div class="wrap" id="makeActions" hidden>
             <button id="local" class="pick">本机制作</button><button id="online" class="pick">联网获取更新包</button><button id="offline" class="pick" hidden>用随附更新包制作 · 26.12.29.3</button>
           </div>
@@ -142,7 +150,7 @@
           <p id="fileStatus"></p>
           <div class="receipt"><span id="checkedName"></span><p>SHA-256</p><code id="checkedDigest"></code></div>
           <p class="notice" id="panelInfo" hidden>X3 Pro 标准固件会向 LumaSync 发送面板操作。需要配套的引闪器和灯具。</p>
-          <div class="wrap"><button id="rehearse" data-glyph="play">模拟刷写</button><span class="hint">无需设备，不会执行擦写。</span></div>
+          <div class="wrap"><button id="rehearse" data-glyph="play">模拟刷写</button><span class="hint">预览刷写进度</span></div>
         </section>
         <section id="connection" class="card stack">
           <div class="between"><h2>连接真机</h2><span class="tag">USB</span></div>
@@ -167,9 +175,10 @@
   </section>
   <section class="page" id="practice" aria-labelledby="practiceTitle" hidden>
     <div class="page-title">
-      <div class="wrap"><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><span class="tag ok">离线练习</span></div>
+      <div class="wrap"><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><span class="tag ok">分组测试</span></div>
       <div class="wrap practice-tools">
-        <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="练习界面比例"></select></label>
+        <span data-appearance-slot></span>
+        <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="模拟界面比例"></select></label>
         <label class="size-pick"><span>预览</span><select id="previewSize" aria-label="设备预览大小">
           <option value="auto">自适应</option><option value="small">紧凑</option><option value="large">大图</option>
         </select></label>
@@ -254,10 +263,10 @@
   <form method="dialog" class="stack">
     <header><h2 id="guideTitle">操作指南</h2><button class="icon-btn ghost" data-glyph="close" aria-label="关闭"></button></header>
     <ol class="help-list">
-      <li><strong>选择本机的固件版本。</strong>先核对型号和卡口，再辨别硬件版本。标记缺失时，可查本机以前的升级记录，也可请设备售后确认版本。</li>
+      <li><strong>选择本机的固件版本。</strong>按型号、卡口和升级协议选择。AD200 Pro 一代和部分 X2T 的同协议版本分不清时，可先试一版，写入完成后若功能异常再换另一版。</li>
       <li><strong>准备并保存固件。</strong>可下载、导入完整固件或使用匹配底包制作。保留原版供恢复，核对 SHA-256。</li>
-      <li><strong>先演练。</strong>模拟刷写只检查流程。写入前单独确认真机和固件一致，不确定时取消操作。</li>
-      <li><strong>练习灯光。</strong>主控闪电键触发同步，灯具闪电键只触发本机。长按电源键开机或关机。部分灯具单击闪电键试闪、长按开关机，按提示转动拨轮或滑动支持解锁的触屏。关机的设备不参与同步。</li>
+      <li><strong>连接与刷写。</strong>让设备进入升级模式，检查连接，核对文件并确认写入。需要预览进度时可选模拟刷写。</li>
+      <li><strong>测试引闪。</strong>主控闪电键触发同步，灯具闪电键只触发本机。长按电源键开机或关机。部分灯具单击闪电键试闪、长按开关机，按提示转动拨轮或滑动支持解锁的触屏。关机的设备不参与同步。</li>
     </ol>
     <p class="hint">键盘操作可按 / 搜索型号，按 Esc 关闭弹窗。转盘支持滚轮、触控板、方向键和拖动。慢拖逐格调节，快拖连续跟随，拖出外圈仍可转动。按住 Shift 精调，点 OK 或按回车确认。使用 Tab 移动焦点，回车确认选择。</p>
     <p class="hint"><a href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer">在 GitHub 查看项目 ↗</a>。喜欢的话，可以在项目页点 Star。</p>

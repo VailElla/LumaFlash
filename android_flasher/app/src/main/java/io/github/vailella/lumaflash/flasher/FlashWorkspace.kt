@@ -40,7 +40,7 @@ internal class FlashWorkspace(
         val stop: () -> Unit
     )
 
-    private val title = context.label("准备固件", 24, StudioColors.paper, true)
+    private val title = context.label("准备固件", 24, Color.WHITE, true)
     private val subtitle = context.label("", 13, StudioColors.mist)
     private val stepLabels = listOf("准备固件", "核对设备", "写入").map { context.label(it, 12) }
     private val segmentBars = stepLabels.map { View(context) }
@@ -60,12 +60,12 @@ internal class FlashWorkspace(
     private val firmwarePage = context.column()
     private val practice = PracticePage(context)
     private val source = context.panel()
-    private val key = context.action("默认 KEY", StudioColors.soft, StudioColors.ink, events.chooseKey)
+    private val key = context.action("默认 KEY · ${Pairing.PUBLIC}", StudioColors.soft, StudioColors.ink, events.chooseKey)
     private val online = SourceItem(context, Mark.ONLINE, "选择设备", "正在读取固件清单…")
     private val local = SourceItem(context, Mark.FILE, "导入本机文件", "保留文件原有配置 · BIN、DFU、FRI 和 ZIP")
     private val reference = context.action("按已有固件文件查版本", StudioColors.soft, StudioColors.ink,
         events.lookupReference).apply { shown(false) }
-    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "沿用发布配对配置；选择机型后提供匹配的底包")
+    private val pack = SourceItem(context, Mark.PACK, "用随附更新包制作", "默认 KEY 为 ${Pairing.PUBLIC}，选择机型后提供匹配的底包")
     private val selected = context.panel()
     private val name = context.label("", 17, bold = true)
     private val fileDetails = context.label("", 13, StudioColors.muted)
@@ -79,8 +79,8 @@ internal class FlashWorkspace(
     private val advice = context.label("", 14)
     private val manual = CheckBox(context)
     val verify = CheckBox(context)
-    private val review = context.action("核对并写入真机", StudioColors.danger, Color.WHITE, events.review)
-    private val rehearse = context.action("模拟演练", StudioColors.night, Color.WHITE, events.rehearse)
+    private val review = context.action("核对并写入真机", StudioColors.confirm, Color.WHITE, events.review)
+    private val rehearse = context.action("模拟演练", StudioColors.primary, Color.WHITE, events.rehearse)
     private val rehearsalSection = context.panel()
     private val stop = context.action("中止任务", StudioColors.blush, StudioColors.danger, events.stop)
     val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
@@ -140,8 +140,8 @@ internal class FlashWorkspace(
             slot(online, top = 3)
             divider()
             slot(local)
-            slot(libraryButton, top = 2)
             slot(reference, top = 4)
+            slot(libraryButton, top = 4)
             if (hasBundle) {
                 divider()
                 slot(pack)
@@ -158,11 +158,10 @@ internal class FlashWorkspace(
         }
         rehearsalSection.apply {
             slot(context.label("模拟刷写", 17, bold = true))
-            slot(context.label("演练进度，不访问设备。模拟结果不能证明真机兼容。", 13, StudioColors.muted), top = 6)
+            slot(context.label("用虚拟设备预览刷写进度。", 13, StudioColors.muted), top = 6)
             slot(rehearse, top = 12)
         }
         manual.apply {
-            text = "已核实机身型号、卡口、硬件版本与当前固件一致"
             studioSize(14)
             minimumHeight = context.dp(48)
             setOnCheckedChangeListener { _, checked -> if (!refreshing) events.confirm(checked) }
@@ -201,8 +200,8 @@ internal class FlashWorkspace(
             slot(advice, top = 13)
             slot(selected, top = 13)
             slot(source, top = 13)
-            slot(rehearsalSection, top = 13)
             slot(connection, top = 13)
+            slot(rehearsalSection, top = 13)
             slot(projectButton, top = 16)
             slot(context.label("LumaFlash  $version", 12, StudioColors.muted).apply {
                 gravity = Gravity.CENTER
@@ -312,7 +311,7 @@ internal class FlashWorkspace(
             result?.rehearsal == true -> "要写入真机，请重新检查连接。"
             !valid -> "从目录选择设备，或导入固件。"
             guide.mayReview -> "再次核对设备、版本与文件，写入前会单独确认。"
-            else -> "可先演练，再通过 OTG 连接真机。"
+            else -> "用 OTG 连接设备，检查连接后确认写入。"
         }
         stepLabels.forEachIndexed { i, text ->
             segmentBars[i].background = context.shape(if (i <= index) StudioColors.orange else 0xFF485663.toInt(), 2)
@@ -338,7 +337,7 @@ internal class FlashWorkspace(
         selected.shown(valid && !guide.performing)
         source.shown(!activity && (!valid || expanded))
         chooseAgain.text = if (expanded) "收起来源" else "更换固件"
-        key.text = if (custom) "自定义 KEY" else "默认 KEY"
+        key.text = if (custom) "自定义 KEY" else "默认 KEY · ${Pairing.PUBLIC}"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
         reference.available(guide.allowSource)
@@ -381,6 +380,8 @@ internal class FlashWorkspace(
         usbAction.text = if (live) "重新检查设备" else "检查设备连接"
         verify.shown(guide.showReadback)
         manual.shown(guide.showManual)
+        manual.text = if (flash.hasAlternate) "已核对型号、卡口和升级协议，确认选择此版本"
+            else "已核实机身型号、卡口、硬件版本与当前固件一致"
         manual.isChecked = flash.confirmed
         review.shown(valid && live)
         review.available(guide.mayReview)

@@ -64,16 +64,16 @@
 ```json
 {
   "ok": true,
-  "key": {"hex": "0xD798", "decimal": 55192, "sync1": "0xD7", "sync0": "0x98"}
+  "key": {"hex": "0xD789", "decimal": 55177, "sync1": "0xD7", "sync0": "0x89"}
 }
 ```
 
-- `POST /api/key/validate` — body `{"text": "D798" | "0xD798" | "55192"}`
+- `POST /api/key/validate` — body `{"text": "D789" | "0xD789" | "55177"}`
 - `POST /api/key/random` — body `{}`
 - `POST /api/key/derive` — body `{"passphrase": "我的口令"}`（同一口令总是派生出同一密钥）
 
 校验失败示例：`{"ok": false, "error": "key 0xFFFF 是保留/危险同步字"}`（HTTP 400）。
-可附带 `"suggest": "0xD798"` 表示推荐的备用值。
+可附带 `"suggest": "0xD789"` 表示推荐的备用值。
 
 ## 3. 原版固件上传
 
@@ -101,7 +101,7 @@ sha256 与原版不符（HTTP 400）：
 ### `POST /api/generate`
 
 ```json
-{"key": "0xD798", "devices": ["ad100", "x3c"], "verify": true, "container": false}
+{"key": "0xD789", "devices": ["ad100", "x3c"], "verify": true, "container": false}
 ```
 
 | 字段 | 说明 |
@@ -121,17 +121,17 @@ sha256 与原版不符（HTTP 400）：
 {
   "ok": true,
   "build": {
-    "id": "20261107-214500_D798",
+    "id": "20261107-214500_D789",
     "studio_version": "9.1.2-r3",
     "created": "2026-11-07T21:45:00+08:00",
-    "key": {"hex": "0xD798", "decimal": 55192, "sync1": "0xD7", "sync0": "0x98"},
+    "key": {"hex": "0xD789", "decimal": 55177, "sync1": "0xD7", "sync0": "0x89"},
     "verify": true,
     "container": false,
     "files": [
       {
         "device": "x3c",
         "name": "Godox X3-C",
-        "filename": "X3_C_v1.38_app_keyD798.bin",
+        "filename": "X3_C_v1.38_app_keyD789.bin",
         "size": 1021468,
         "sha256": "……",
         "original_sha256": "45fdd952……",
@@ -142,10 +142,10 @@ sha256 与原版不符（HTTP 400）：
         ],
         "verify_results": [{"ok": true, "msg": "SYNC1=0xD7 SYNC0=0x98"}],
         "warnings": [],
-        "download": "/api/builds/20261107-214500_D798/X3_C_v1.38_app_keyD798.bin"
+        "download": "/api/builds/20261107-214500_D789/X3_C_v1.38_app_keyD789.bin"
       }
     ],
-    "zip": "/api/builds/20261107-214500_D798/all.zip"
+    "zip": "/api/builds/20261107-214500_D789/all.zip"
   }
 }
 ```
@@ -159,9 +159,9 @@ sha256 与原版不符（HTTP 400）：
 
 ```json
 {"ok": true, "builds": [
-  {"id": "20261107-214500_D798", "created": "……",
-   "key": "0xD798", "files": [
-     {"device": "x3c", "filename": "X3_C_v1.38_app_keyD798.bin", "size": 1021468, "sha256": "……"}
+  {"id": "20261107-214500_D789", "created": "……",
+   "key": "0xD789", "files": [
+     {"device": "x3c", "filename": "X3_C_v1.38_app_keyD789.bin", "size": 1021468, "sha256": "……"}
    ]}
 ]}
 ```

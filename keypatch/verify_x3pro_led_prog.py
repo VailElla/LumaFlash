@@ -9,7 +9,7 @@
 
 验证内容：
   1. 批量构建全 5 版原位补丁固件 + G3 V2.0 容器到 `keypatch/out/led_prog/`；
-  2. 测试 `X3pro_C` / `X3pro_S`（以及 N/F/O）在已打 `keypatch` (`key=0xD798`) 上二次叠加四合一补丁，
+  2. 测试 `X3pro_C` / `X3pro_S`（以及 N/F/O）在已打 `keypatch` (`key=0xD789`) 上二次叠加四合一补丁，
      断言 0 字节冲突 + 原仓库 `x3pro.verify` / `x3pros.verify` 100% PASS + 四合一联合配对触发仿真 PASS；
   3. 对全 5 版固件逐一执行 Unicorn 2.1.4 Cortex-M 真实机器码端到端仿真断言（总计 > 150 项断言，100% PASS）。
 """
@@ -415,7 +415,7 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
     magic = struct.unpack("<I", mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_MAGIC, 4))[0]
     ver_c = mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_VER_CODE, 1)[0]
     V.check(magic == lp.EXT_RAM_MAGIC and ver_c == spec.ver_code and sched_calls[0] == 1,
-            f"{vid}: 模块6 冷启动魔数 0x{magic:08X} ('X3LP') & ver_code={ver_c} & RF_TxScheduler 调用 OK")
+            f"{vid}: 模块6 冷启动魔数 0x{magic:08X} ('X3L2') & ver_code={ver_c} & RF_TxScheduler 调用 OK")
 
     # 0xB0 设置全局使能/模式 + 0xB1 实时常亮灯控制 + 0xB2 HSI/FX + 0xB6 查询状态
     uart_tx_log.clear(); rf_queue_log.clear()
@@ -632,9 +632,9 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
 
 
 # ===========================================================================
-# 四合一叠加验证（keypatch 私有密钥 key=0xD798 + x3pro_led_prog）
+# 四合一叠加验证（keypatch 私有密钥 key=0xD789 + x3pro_led_prog）
 # ===========================================================================
-def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = True) -> None:
+def verify_keypatch_overlay(V: Verifier, key: int = 0xD789, *, write: bool = True) -> None:
     V.log(f"\n{'=' * 78}")
     V.log(f"[OVERLAY] 四合一叠加验证：keypatch (key=0x{key:04X}) + x3pro_led_prog (全 5 版)")
     V.log(f"{'=' * 78}")
@@ -670,14 +670,10 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         ret = controls.SET - mod.SPEC.base
         jump = lp.Thumb2Asm.enc_bw
         guard = jump(setter, controls.ENTRIES["panel_set"])
-        observer = lp.build_engine_injection(spec)[1]["Panel_SetGroup"]
         V.check(kp_bin[site:site+4] == combo[site:site+4] == guard
-                and kp_bin[ret:ret+8] == orig[site:site+4] + jump(controls.SET+4, setter+4)
-                and combo[ret:ret+8] == jump(controls.SET, observer) + b"\x00\xbf" * 2
-                and lp_bin[site:site+4] == jump(setter, observer),
-                f"{lp_id} + {kp_id}: 功率保护与面板输出按序衔接")
-        plain[site:site+4] = orig[site:site+4]
-        composed[site:site+4] = jump(setter, observer)
+                and kp_bin[ret:ret+8] == combo[ret:ret+8] == orig[site:site+4] + jump(controls.SET+4, setter+4)
+                and lp_bin[site:site+4] == orig[site:site+4],
+                f"{lp_id} + {kp_id}: 常亮灯不挂接闪光组参数写入")
         for va, before, after, desc in lp.modeling_regions(lp_id):
             off = va - mod.SPEC.base
             if plain[off:off+len(after)] != after:
@@ -697,7 +693,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         # 6) 全 5 版四合一成品打包与 Unicorn 联合穿透仿真：
         #    KEY_ON=1 时调用 RF_Send2B(0x09) -> 穿越 Hook_RF_Send2B -> keypatch inj_tx2 ->
         # 默认独立 KEY 模式只发送配对帧；显式兼容构建另测。
-        combo_dir = os.path.join(OUT_DIR, "combo_keyD798")
+        combo_dir = os.path.join(OUT_DIR, "combo_keyD789")
         cname = f"{spec.out_stem}_key{key:04X}.bin"
         cpath = os.path.join(combo_dir, cname)
         cblob = container.build(combo, cname)
@@ -1079,7 +1075,7 @@ def main() -> int:
         verify_program_edges(V, spec, patched)
 
     # 2. 全 5 版与 keypatch 叠加验证（含 C/S 四合一穿透仿真与容器打包）
-    verify_keypatch_overlay(V, key=0xD798, write=not args.no_output)
+    verify_keypatch_overlay(V, key=0xD789, write=not args.no_output)
 
     V.log(f"\n{'=' * 78}")
     V.log(f"最终统计: PASS = {V.passed} / {V.total}, FAIL = {len(V.failed)}")

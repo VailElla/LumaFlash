@@ -27,6 +27,7 @@ TARGETS = {
     "strobe": ("mode_strobe", "cortex-m0", "service"),
     "strobe-snapshot": ("mode_snapshot", "cortex-m0", "service"),
     "strobe-eeprom": ("mode_eeprom", "cortex-m0", "service"),
+    "ttl": ("relay_ttl", "cortex-m4", "paint"),
     "relay": ("mode_relay", "cortex-m0", "service"),
     "sender": ("mode_sender", "cortex-m4", "service"),
     "radio": ("mode_radio", "cortex-m4", "service"),
@@ -68,7 +69,7 @@ def build(tmp, name, cpu, entry):
         *(f'    "{name}": {offset},' for name, offset in labels.items()),
         "}",
         "CODE = bytes.fromhex(",
-        *(f'    "{s}"' for s in wrap(code.hex(), 96)),
+        *(f'    "{s}"' for s in wrap(code.hex(" ") if option == "snapshot" else code.hex(), 96)),
         ")",
         "",
     ])

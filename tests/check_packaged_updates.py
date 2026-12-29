@@ -20,7 +20,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, pkcs12
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "keypatch")]
 from flasher import app_release, app_updates, firmware_library, library_updates, release_contract as contract
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
@@ -115,6 +115,7 @@ def replay_library(port, *, stage=None, activate=None):
         assert info["state"] == "ready" and info["version"] == stage and info["current"] == spec["version"], info
         print("Downloaded verified public data before restart", info)
         return
+    seed = firmware_library.Embedded()
     if activate:
         assert info["state"] == "ready" and info["version"] == activate.version, info
         info = request("/api/library/activate", {})
@@ -138,7 +139,10 @@ def replay_library(port, *, stage=None, activate=None):
             name = row["id"]
             body = dict(id=name, mode="full", panel=panel)
             normal = request("/api/guide/prepare", body)
-            assert normal["offline"] and normal["digest"] == entry["sha256"], name
+            # Older pinned archives contain a different source pairing.
+            # The application must return the selected D789 image, not the seed bytes.
+            expected = entry["sha256"] if activate else seed.select(name, panel).sha256
+            assert normal["offline"] and normal["digest"] == expected, name
             prepared = request("/api/guide/prepare", dict(body, pairingKey="2867"))
             assert prepared["offline"] and prepared["digest"] == entry["pairing_plan"]["test_sha256"], name
             result = request("/api/guide/rehearse", dict(id=name, token=prepared["token"]))

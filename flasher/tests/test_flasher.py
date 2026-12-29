@@ -497,16 +497,16 @@ class TestFirmwareProbeAndSafety(unittest.TestCase):
         payload = b"\x00\x00\x02\x20\x01\x01\x00\x08" + bytes(56)
         for filename, expected in (
             ("V100S_V1.06.bin", "V100S"),
-            ("V860IIIS_V1.1_key6B21.bin", "V860IIIS"),
+            ("V860IIIS_V1.1_keyD789.bin", "V860IIIS"),
             ("X3pro_S_v1.11_app.bin", "X3pro_S"),
-            ("X2T-S_Z01_V1.4_key6B21.bin", "X2T-S_Z01"),
+            ("X2T-S_Z01_V1.4_keyD789.bin", "X2T-S_Z01"),
         ):
             with self.subTest(filename=filename):
                 self.assertEqual(inspect_firmware(payload, filename=filename).model_hint, expected)
 
         embedded = "iT30ProSiT30SV480S_V1.07.bin"
         packed = pack_g3_v2_container(payload, embedded)
-        fw = inspect_firmware(packed, filename="iT30ProS_V9.1.2_key6B21.bin")
+        fw = inspect_firmware(packed, filename="iT30ProS_V9.1.2_keyD789.bin")
         self.assertEqual(fw.g3_container_name, embedded)
         self.assertEqual(fw.model_hint, "iT30ProS")
         for device_id in ("iT30ProS", "iT30ProC", "V480S"):
@@ -547,7 +547,7 @@ class TestFirmwareProbeAndSafety(unittest.TestCase):
             opened.assert_not_called()
 
     def test_g3_tagged_rf_version_keeps_the_exact_model(self):
-        name = "AD100ProII_RF433V1_07_key6B21_s123abc78_container.bin"
+        name = "AD100ProII_RF433V1_07_keyD789_s123abc78_container.bin"
         fw = inspect_firmware(pack_g3_v2_container(bytes(64), name), filename=name)
         self.assertEqual(fw.model_hint, "AD100ProII")
         for model in ("AD100ProII", "AD100Pro", "AD100"):
@@ -997,7 +997,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     data=json.dumps({
                         "device_id": "x3pro",
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "unified_config": {
                             "anti_replay": True,
                             "touch_ui": True,
@@ -1039,7 +1039,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     f"{base}/api/flasher/direct-flash",
                     data=json.dumps({
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "usb_device_id": "g3:sim0",
                         "queue": ["x3pro", "ad100"],
                         "done": [],
@@ -1058,7 +1058,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     f"{base}/api/flasher/direct-flash",
                     data=json.dumps({
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "usb_device_id": "g3:sim0",
                         "queue": ["x3pro", "ad100"],
                         "done": ["ad100"],
@@ -1076,7 +1076,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     f"{base}/api/flasher/direct-flash",
                     data=json.dumps({
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "usb_device_id": "g3:sim0",
                         "queue": ["x3pro", "ad100"],
                         "done": ["ad100"],
@@ -1106,7 +1106,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     data=json.dumps({
                         "device_id": "x3pro",
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "usb_device_id": "g3:sim0",
                         "expected_hardware_key": "G3:0483:572B:DIFFERENT_HW",
                         "user_confirmed_model": True,
@@ -1131,7 +1131,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     data=json.dumps({
                         "device_id": "x3pro",
                         "mode": "patch",
-                        "key": "D798",
+                        "key": "D789",
                         "usb_device_id": "g3:simv2",
                         "user_confirmed_model": True,
                         "dry_run": True,
@@ -1171,7 +1171,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                 it_legacy_req = urllib.request.Request(
                     f"{base}/api/flasher/direct-flash",
                     data=json.dumps({
-                        "device_id": "it32", "mode": "patch", "key": "D798", "dry_run": True,
+                        "device_id": "it32", "mode": "patch", "key": "D789", "dry_run": True,
                     }).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
@@ -1187,7 +1187,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                 it_sec_req = urllib.request.Request(
                     f"{base}/api/flasher/direct-flash",
                     data=json.dumps({
-                        "device_id": "it32", "mode": "patch", "key": "D798",
+                        "device_id": "it32", "mode": "patch", "key": "D789",
                         "ar_secret": ar_sec, "dry_run": True,
                     }).encode("utf-8"),
                     headers={"Content-Type": "application/json"},

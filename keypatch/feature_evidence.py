@@ -47,7 +47,7 @@ FEATURES = {
     "A02": ("线性接收", _assessment(_RX, _BASE)),
     "A03": ("发射选择", _assessment(_TX, _SOFT, (c.IT30, _COND), (c.X1T, _PROOF),
                                 (_LIST | c.V100 | c.IT32, _BASE))),
-    "A04": ("接收选择", _assessment(_RX, _SOFT, (c.IT30, _COND), (c.RELAY, "接收专项"),
+    "A04": ("接收选择", _assessment(_RX, _SOFT, (c.IT30, _COND), (c.RELAY, _PROOF),
                                 (c.V100 | c.IT32, _BASE))),
     "A05": ("逐组 TCM", _assessment(_TX, _CHECK, (c.IT30, _COND), (_LIST | c.XPRO_II | c.V100, _PROOF))),
     "A06": ("手动 1/1024", _assessment(_RADIO, _BASE, ({"ad600bm_g3"}, "手动灯专项"))),

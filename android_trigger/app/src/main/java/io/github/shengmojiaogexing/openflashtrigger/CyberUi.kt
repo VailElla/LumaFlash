@@ -2,8 +2,7 @@ package io.github.shengmojiaogexing.openflashtrigger
 
 import android.content.Context
 import android.content.res.Resources
-import android.graphics.Color
-import android.graphics.PorterDuff
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -36,7 +35,7 @@ object CyberUi {
     const val RED = "#F87171"        // 离线/危险红
     const val TEXT = "#F3F4F6"
     const val SUBTEXT = "#9CA3AF"
-    const val MUTED = "#6B7280"
+    const val MUTED = "#98A4B5"
 
     fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), Resources.getSystem().displayMetrics).toInt()
@@ -50,11 +49,7 @@ object CyberUi {
         stroke: String = BORDER,
         radiusDp: Int = 14,
         strokeDp: Int = 1
-    ): GradientDrawable = GradientDrawable().apply {
-        setColor(Color.parseColor(fill))
-        if (strokeDp > 0) setStroke(dp(ctx, strokeDp), Color.parseColor(stroke))
-        cornerRadius = dp(ctx, radiusDp).toFloat()
-    }
+    ): GradientDrawable = StudioBox(ctx, fill, null, stroke, strokeDp, radiusDp)
 
     fun gradientBox(
         ctx: Context,
@@ -62,18 +57,12 @@ object CyberUi {
         endHex: String,
         radiusDp: Int = 14,
         strokeHex: String? = null
-    ): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
-    ).apply {
-        cornerRadius = dp(ctx, radiusDp).toFloat()
-        if (strokeHex != null) setStroke(dp(ctx, 1), Color.parseColor(strokeHex))
-    }
+    ): GradientDrawable = StudioBox(ctx, startHex, endHex, strokeHex, 1, radiusDp)
 
     fun icon(ctx: Context, resId: Int, sizeDp: Int = 18, tintHex: String = TEXT): ImageView =
         ImageView(ctx).apply {
             setImageResource(resId)
-            setColorFilter(Color.parseColor(tintHex), PorterDuff.Mode.SRC_IN)
+            imageTintList = ColorStateList.valueOf(ctx.uiColor(tintHex))
             val s = dp(ctx, sizeDp)
             layoutParams = LinearLayout.LayoutParams(s, s)
         }
@@ -119,7 +108,7 @@ object CyberUi {
             text = label
             textSize = 12f
             typeface = if (mono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(fgHex))
+            setTextColor(ctx.uiColor(fgHex))
         })
         if (onClick != null) setOnClickListener { onClick() }
     }
@@ -129,7 +118,7 @@ object CyberUi {
         layoutParams = LinearLayout.LayoutParams(s, s)
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor(colorHex))
+            setColor(ctx.uiColor(colorHex))
         }
     }
 
@@ -155,7 +144,7 @@ object CyberUi {
             text = label
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(fgHex))
+            setTextColor(ctx.uiColor(fgHex))
         })
         setOnClickListener { onClick() }
     }
