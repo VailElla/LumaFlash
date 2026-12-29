@@ -91,6 +91,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
     private var currentDevice: GodoxUsbDeviceInfo? = null
     private var currentFirmware: FirmwareProbe.FirmwareInfo? = null
+    private var progressForFirmware: FirmwareProbe.FirmwareInfo? = null
     private val generatedList = mutableListOf<FirmwarePatcher.GeneratedFirmware>()
     private var pendingExportTarget: FirmwarePatcher.GeneratedFirmware? = null
     private var presets: MutableList<FirmwarePatcher.KeyPreset> = mutableListOf()
@@ -1299,7 +1300,10 @@ class FlashStudioActivity : AppCompatActivity() {
                 continue
             }
 
+            val selectedMode = curOpts["mode"]?.toString()
+                ?: meta.options.firstOrNull { it.id == "mode" }?.defaultVal?.toString()
             for (opt in meta.options) {
+                val notice = x3ProSOptionNotice(did, meta.identity.optBoolean("matched"), selectedMode, opt.id)
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = CyberUi.box(this@FlashStudioActivity, CyberUi.BG, CyberUi.BORDER, 10)
@@ -1333,7 +1337,8 @@ class FlashStudioActivity : AppCompatActivity() {
                         val cur = (curOpts[opt.id] as? Boolean) ?: (opt.defaultVal as? Boolean) ?: false
                         row.addView(Switch(this).apply {
                             isChecked = cur
-                            setOnCheckedChangeListener { _, checked ->
+                            isEnabled = notice?.editable != false
+                            if (isEnabled) setOnCheckedChangeListener { _, checked ->
                                 curOpts[opt.id] = checked
                                 if (meta.identity.optBoolean("matched")) previewProfile(meta, panel)
                             }
@@ -1376,6 +1381,11 @@ class FlashStudioActivity : AppCompatActivity() {
                     }
                 }
                 item.addView(row)
+                if (notice != null) item.addView(TextView(this).apply {
+                    text = notice.text; textSize = 11f
+                    setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                    setPadding(0, CyberUi.dp(5), 0, 0)
+                })
                 if (showOptionDetails && opt.description.isNotEmpty()) {
                     item.addView(TextView(this).apply {
                         text = opt.description; textSize = 11f
@@ -1646,6 +1656,11 @@ class FlashStudioActivity : AppCompatActivity() {
         }
 
         val fw = currentFirmware
+        // Keep active progress and Stop visible; a finished result belongs only to its prepared file.
+        if (!busyFlag.get() && progressForFirmware !== fw) {
+            progressPanel.visibility = View.GONE
+            progressForFirmware = null
+        }
         tvSelectedFwCard.text = if (fw == null) {
             "尚未载入固件（可在步骤 2 生成，或点右上角导入本地文件）"
         } else {
@@ -1710,6 +1725,7 @@ class FlashStudioActivity : AppCompatActivity() {
         progressPanel.visibility = View.VISIBLE
         pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = run.preparing
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        progressForFirmware = fw
         refreshAllUi()
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
