@@ -771,6 +771,81 @@ class LiveImages(unittest.TestCase):
     def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
         return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
 
+    def test_x2t_original_studio_power_ceiling_follows_native_dial(self):
+        for model in sorted(catalog.X2T):
+            with self.subTest(model=model):
+                def attach(sender, bank, *, original):
+                    cfg = {**config(model, original=original), "powers": bank}
+                    return self.desk.exchange(dict(op="attach", node=sender, config=cfg))["node"]
+
+                name = "tx0"
+                levels = {"A": "1.1/1", "B": "1/16", "C": "1/128"}
+                before = attach(name, levels, original=True)
+                def group_levels(row):
+                    return {g: row["groups"][g]["power"] for g in levels}
+                def input_key(key):
+                    reply = self.run_op(name, "input", input={"key": key})
+                    self.assertFalse(reply.get("frames"))
+                    return reply["node"]
+
+                self.assertEqual(before["displayExecution"], "firmware")
+                self.assertEqual(before["max_power"], "1/1")
+                expected = {**levels, "A": "1/1"}
+                self.assertEqual(group_levels(before), expected)
+                high = input_key("A")
+                blocked = input_key("right")
+                self.assertEqual(blocked["pixelHash"], high["pixelHash"])
+                self.assertEqual(group_levels(blocked), expected)
+                decreased = input_key("left")
+                self.assertEqual(group_levels(decreased), {**expected, "A": "1/2+0.9"})
+                self.assertNotEqual(decreased["pixelHash"], high["pixelHash"])
+                self.assertEqual(input_key("right")["pixelHash"], high["pixelHash"])
+
+                with self.assertRaisesRegex(ValueError, "手动功率超过"):
+                    self.run_op(name, "configure", params={"groups_state": {"A": {"power": "1.1/1"}}})
+                unchanged = self.run_op(name, "frame")["node"]
+                self.assertEqual(unchanged["pixelHash"], high["pixelHash"])
+                self.assertEqual(group_levels(unchanged), expected)
+                legal = self.run_op(name, "configure", params={"groups_state": {"A": {"power": "1/64"}}})["node"]
+                self.assertEqual(group_levels(legal), {**expected, "A": "1/64"})
+                self.assertNotEqual(legal["pixelHash"], high["pixelHash"])
+                reloaded = self.run_op(name, "reload")["node"]
+                self.assertEqual(group_levels(reloaded), group_levels(legal))
+                stock = attach("tx1", group_levels(legal), original=True)
+                self.assertEqual(reloaded["pixelHash"], stock["pixelHash"])
+
+                enhanced = attach(name, levels, original=False)
+                self.assertEqual((enhanced["min_power"], enhanced["max_power"]), ("1/1024", "1.1/1"))
+                self.assertEqual(group_levels(enhanced), levels)
+                self.assertEqual(self.desk.exchange({"op": "log"})["frames"], [])
+
+    def test_x2t_c_original_step_preserves_512_native_capability(self):
+        # C V1.0 has a distinct third STEP option. Restricting all ten
+        # stock models to a 1/256 lower limit would remove an OEM setting.
+        self.attach("tx0", "x2tc", original=True)
+        def key(value):
+            reply = self.run_op("tx0", "input", input={"key": value})
+            self.assertFalse(reply.get("frames"))
+            self.assertEqual(reply["node"]["displayExecution"], "firmware")
+            return reply["node"]
+
+        key("menu")
+        for _ in range(11):
+            menu = key("right")
+        self.assertEqual(menu["cursor"], 11)
+        key("press")
+        changed = key("left")
+        self.assertNotEqual(changed["pixelHash"], menu["pixelHash"])
+        key("press")
+        key("menu")
+        self.run_op("tx0", "configure", params={"groups_state": {"A": {"power": "1/128"}}})
+        key("A")
+        for _ in range(9):
+            result = key("left")
+        self.assertEqual(result["groups"]["A"]["power"], "1/512")
+        self.assertEqual(key("left")["pixelHash"], result["pixelHash"])
+        self.assertEqual(self.desk.exchange({"op": "log"})["frames"], [])
+
     def test_x3pro_s_practice_selects_distinct_verified_builds(self):
         from families import x3pro_panel
 

@@ -123,6 +123,13 @@ def manual_layout(device_id, mount=None):
     return exposure.GROUPS
 
 
+def original_x2t_ceiling(did, firmware_mode):
+    """The stock M maximum is the same even when C.Fn STEP changes."""
+    if firmware_mode == "original" and did in catalog.X2T:
+        return wire.parse_power("1/1")
+    return None
+
+
 def original_studio_head_bounds(did):
     # These four image-backed head adapters were checked on their OEM dials.
     if did in {"ad300proii", "ad400proii", "ad600proii", "ad600bmii"}:
@@ -154,7 +161,8 @@ def manual_ranges(did, normalized, *, firmware_mode="patched"):
     else:
         # No local flash output on an external receiver.
         low, od = -10, True
-    head = (low, 91 if od else 90)
+    maximum = original_x2t_ceiling(did, firmware_mode)
+    head = (low, maximum if maximum is not None else (91 if od else 90))
     external = head
     if did in catalog.X5 or (did in catalog.IT30 | catalog.V100 and normalized.get("tx_gr_scroll")):
         external = (-40, 91)
