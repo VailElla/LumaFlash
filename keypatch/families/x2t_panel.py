@@ -10,8 +10,8 @@ from trigger_native_ttl import _T1Asm
 from .x2t_panel_code import CODE, ENTRIES, SHA256, START
 
 PROFILE = 0x08018800
-HELPERS = 0x0801A400
-LIMIT = 0x0801A800
+HELPERS = 0x0801B400
+LIMIT = 0x0801B800
 # Factory pack, C.Fn dispatch, native three-row draw, TTL-capable addresses.
 # The last element counts the legal external groups beginning at A.
 LAYOUTS = {

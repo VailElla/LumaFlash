@@ -58,7 +58,8 @@ def compile_panel(tmp):
         raise ValueError("Invalid XPro II section")
     source = "".join(
         (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
-            "../../shared/lamp_sequence.h", "../../shared/button_lights.h")
+            "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
+            "../../shared/button_continuous_state.h", "../../shared/button_continuous.h")
     )
     return "\n".join(
         [

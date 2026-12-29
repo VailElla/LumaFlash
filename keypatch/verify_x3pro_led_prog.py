@@ -415,7 +415,7 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
     magic = struct.unpack("<I", mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_MAGIC, 4))[0]
     ver_c = mu.mem_read(lp.EXT_RAM_BASE + lp.OFF_VER_CODE, 1)[0]
     V.check(magic == lp.EXT_RAM_MAGIC and ver_c == spec.ver_code and sched_calls[0] == 1,
-            f"{vid}: 模块6 冷启动魔数 0x{magic:08X} ('X3LP') & ver_code={ver_c} & RF_TxScheduler 调用 OK")
+            f"{vid}: 模块6 冷启动魔数 0x{magic:08X} ('X3L2') & ver_code={ver_c} & RF_TxScheduler 调用 OK")
 
     # 0xB0 设置全局使能/模式 + 0xB1 实时常亮灯控制 + 0xB2 HSI/FX + 0xB6 查询状态
     uart_tx_log.clear(); rf_queue_log.clear()
@@ -670,14 +670,10 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD789, *, write: bool = Tru
         ret = controls.SET - mod.SPEC.base
         jump = lp.Thumb2Asm.enc_bw
         guard = jump(setter, controls.ENTRIES["panel_set"])
-        observer = lp.build_engine_injection(spec)[1]["Panel_SetGroup"]
         V.check(kp_bin[site:site+4] == combo[site:site+4] == guard
-                and kp_bin[ret:ret+8] == orig[site:site+4] + jump(controls.SET+4, setter+4)
-                and combo[ret:ret+8] == jump(controls.SET, observer) + b"\x00\xbf" * 2
-                and lp_bin[site:site+4] == jump(setter, observer),
-                f"{lp_id} + {kp_id}: 功率保护与面板输出按序衔接")
-        plain[site:site+4] = orig[site:site+4]
-        composed[site:site+4] = jump(setter, observer)
+                and kp_bin[ret:ret+8] == combo[ret:ret+8] == orig[site:site+4] + jump(controls.SET+4, setter+4)
+                and lp_bin[site:site+4] == orig[site:site+4],
+                f"{lp_id} + {kp_id}: 常亮灯不挂接闪光组参数写入")
         for va, before, after, desc in lp.modeling_regions(lp_id):
             off = va - mod.SPEC.base
             if plain[off:off+len(after)] != after:

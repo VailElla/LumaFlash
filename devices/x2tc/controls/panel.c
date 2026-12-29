@@ -1,6 +1,6 @@
 
 /* X2T common Thumb-1 layer. All mount-specific addresses come from the
- * verified payload profile. No interrupt, transport or pairing ownership. */
+ * verified payload profile. Native pairing and IRQ handling stay intact. */
 #include <stdint.h>
 #include <stddef.h>
 
@@ -59,6 +59,7 @@ struct Bank {
     u32 crc, reserved, commit;
 };
 #include "../../shared/lamp_sequence.h"
+#include "../../shared/button_continuous_state.h"
 struct State {
     u8 ready, flags, slot, draft;
     u8 editing, pending, status, last;
@@ -66,6 +67,7 @@ struct State {
     u8 browsing, stop;
     u8 cycle;
     struct ButtonLights lights;
+    struct Continuous continuous;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
@@ -79,7 +81,7 @@ _Static_assert(sizeof(struct State) <= 512, "State exceeds reserved SRAM");
 static int visible(unsigned i, unsigned mode) {
     return i < 16 && (mode == WIDE || (i >= A && (mode == SIX || i < D)));
 }
-#define LIGHT_TABLE 0x0801a3f0u
+#define LIGHT_TABLE 0x0801b3f0u
 #define LIGHT_TOP 7
 #define LIGHT_STRIDE 2
 #define LIGHT_SIZE 1280
@@ -313,6 +315,10 @@ static unsigned setting(unsigned cursor) {
 void panel_dial(unsigned index, unsigned forward) {
     S->last = index;
     S->pending = S->status = 0;
+    if (sync_row(index) < SYNC_ROWS) {
+        continuous_turn(sync_row(index), forward);
+        return;
+    }
     if (light_row(index) != 255) {
         light_turn(light_row(index), forward);
         return;
@@ -369,6 +375,10 @@ void panel_slots(unsigned index) {
          S->status == EMPTY ? "EMPTY" : S->status == FAULT ? "ERROR" : "1-3");
 }
 void panel_menu(void) {
+    if (LIGHT_EDIT <= 1 && sync_row(CURSOR) < SYNC_ROWS) {
+        continuous_draw(sync_row(CURSOR));
+        return;
+    }
     unsigned cur = CURSOR;
     if (cur != S->last || !IN_EDIT) S->editing = S->pending = 0;
     if (cur != S->last) S->status = 0;

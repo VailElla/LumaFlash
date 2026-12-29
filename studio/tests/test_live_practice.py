@@ -771,6 +771,41 @@ class LiveImages(unittest.TestCase):
     def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
         return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
 
+    def test_lumasync_menu_keeps_flash_rows(self):
+        for model in sorted(catalog.BUTTON_MODULE):
+            with self.subTest(model=model):
+                if not Path(common.resolve_repo_path(load(model).DEVICE["image"])).is_file():
+                    self.skipTest(f"Missing pinned input for {model}")
+                # Force the current build even if an older library is installed.
+                node = self.attach("tx0", model, options={"led_mgr": False})
+                self.assertEqual(node["displayExecution"], "firmware")
+                groups = node["groups"]
+
+                def press(key):
+                    reply = self.run_op("tx0", "input", input={"key": key})
+                    self.assertFalse(reply.get("frames"))
+                    self.assertEqual(reply["node"]["groups"], groups)
+                    return reply["node"]["pixelHash"]
+
+                press("menu")
+                # One step back wraps to MODE LINK. The nine preceding rows
+                # belong to LumaSync on both small and large button displays.
+                for _ in range(10):
+                    off = press("left")
+                press("press")
+                press("right")
+                enabled = press("press")
+                self.assertNotEqual(off, enabled)
+                press("right")
+                press("right")
+                press("press")
+                press("right")
+                press("press")
+                press("right")
+                zero = press("press")
+                self.assertNotEqual(press("right"), zero)
+                self.assertEqual(press("left"), zero)
+
     def test_x2t_original_studio_power_ceiling_follows_native_dial(self):
         for model in sorted(catalog.X2T):
             with self.subTest(model=model):
@@ -1064,6 +1099,31 @@ class LiveImages(unittest.TestCase):
                     panel = self.desk.sim._get_node("tx0")._display
                     self.assertFalse(panel.ttl_bits)
                     self.assertEqual(self.touch("right")["ttl_protocol"], "standard")
+
+    def test_x3pro_independent_led_view(self):
+        from x3pro_led_prog import EXT_RAM_BASE, panel
+        for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):
+            with self.subTest(model=name):
+                initial = self.attach("tx0", name, options={"led_mgr": True, "group_controls": False})
+                board = self.desk.sim._get_node("tx0")._display.board
+                groups = [board.group(i) for i in range(16)]
+                settings = self.touch("tap", 150, 570)
+                self.assertNotEqual(settings["pixelHash"], initial["pixelHash"])
+                self.touch("tap", 360, 580)
+                self.touch("tap", 220, 110)
+                self.touch("tap", 110, 580)
+                high = self.touch("swipe", 40, 145, 440, 145)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0x6401)
+                low = self.touch("swipe", 440, 145, 40, 145)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0)
+                self.assertNotEqual(high["pixelHash"], low["pixelHash"])
+                cct = self.touch("tap", 42, 110)
+                rgb = self.touch("tap", 360, 575)
+                self.assertNotEqual(cct["pixelHash"], rgb["pixelHash"])
+                self.touch("swipe", 40, 355, 440, 355)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS + 4, 2), 359)
+                self.assertEqual(groups, [board.group(i) for i in range(16)])
+                self.assertFalse(self.desk.exchange({"op": "log"})["frames"])
 
     def test_x3pro_lcd_and_independent_card_controls(self):
         for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):

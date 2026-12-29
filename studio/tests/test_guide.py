@@ -370,7 +370,7 @@ class GuideHttp(unittest.TestCase):
                     self.assertEqual(guide._n_saved_output(digest), (ttl, panel, False))
                     current.add(digest)
         legacy = guide._N_HISTORICAL_OUTPUTS
-        self.assertEqual((len(current), len(legacy)), (8, 16))
+        self.assertEqual((len(current), len(legacy)), (8, 24))
         self.assertTrue(current.isdisjoint(legacy))
         for digest, (ttl, panel) in legacy.items():
             self.assertEqual(guide._n_saved_output(digest), (ttl, panel, True))

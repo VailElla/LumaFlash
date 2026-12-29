@@ -105,18 +105,6 @@ SPEC = x3pro_family.X3ProSpec(
     font43_n_insn=0x0803A1D6,
     fm_menu_cn_addr=0x080B7F54,
     fm_menu_en_addr=0x080B80B4,
-    fm_str_patches=(
-        (0x081C8582, "LED闪光灯", "LED常亮灯"),
-        (0x081C8696, "氙气闪光灯", "闪光灯模式"),
-        (0x081C8230, "LED FlashLight", "LED Lamp"),
-        (0x081C8160, "Xenon FlashLight", "Flash Mode"),
-    ),
-    fm_tids=(
-        (54, 33, "LED常亮灯"),
-        (56, 33, "闪光灯模式"),
-        (55, 27, "LED Lamp"),
-        (57, 27, "Flash Mode"),
-    ),
     inj_base=0x081CA000,
     inj_size=0x6000,
     extras=x3pro_family.X3ProExtras(
@@ -517,11 +505,6 @@ def _id99_regions(key: int, led_mgr: bool = False,
         import x3pro_led_prog
         regs += x3pro_led_prog.modeling_regions(SPEC.extras.ver_id)
     if led_mgr:
-        regs += x3pro_family.build_led_mgr_strings(
-            SPEC.fm_str_patches,
-            SPEC.fm_menu_cn_addr, SPEC.fm_menu_cn_orig, SPEC.fm_menu_cn_after,
-            SPEC.fm_menu_en_addr, SPEC.fm_menu_en_orig, SPEC.fm_menu_en_after,
-        )
         for fid, orig_gl, gl_lit, orig_gd, gd_lit, orig_n, n_insn in (
             (33, SPEC.font33_glist, SPEC.font33_glist_lit, SPEC.font33_gdata,
              SPEC.font33_gdata_lit, SPEC.font33_n, SPEC.font33_n_insn),
@@ -605,7 +588,7 @@ def _verify_historical(patched: bytes, key: int, options=None) -> list[tuple[boo
     base, checks = x3pro_usb.restore(SPEC, patched, usb)
     if not all(ok for ok, _ in checks):
         return checks
-    base, group_checks = x3pros_group.verify_and_restore(base, controls)
+    base, group_checks = x3pros_group.restore_views(SPEC, base, controls)
     checks.extend(group_checks)
     if not all(ok for ok, _ in checks):
         return checks
