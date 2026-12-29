@@ -33,10 +33,30 @@ python scripts/firmware_release.py verify local-01
 | 变更 | 自动检查 |
 | --- | --- |
 | 仅 Markdown，包括各语言首页、Android 说明和桌面下载指南 | 校验范围规则，用 GitHub 的正式发布记录核对文档中的标签和附件，不下载二进制文件。操作清单 `MODEL-WORKFLOWS.md` 另跑源码回归，打包资源目录中的 Markdown 按代码处理。 |
-| 应用或共用运行代码、打包脚本、更新测试 | 源码回归，PR 上打包 Linux、Windows、macOS，验证临时签名更新及 Android 模拟器升级。 |
+| 应用或共用运行代码、打包脚本、更新测试 | 源码回归，PR 上打包 Linux 和 Windows，验证临时签名更新及 Android 模拟器升级。macOS 在本机单独验证。 |
 | 固件输入、版本记录、生成与发布脚本或相关客户端路径 | 源码回归，受信任务全量重建和回放。与应用共用的输入也触发应用检查。 |
 
 在干净提交上用 `python scripts/ci_scope.py --event push --base "$(git merge-base origin/main HEAD)"` 预览，用 `python scripts/check_downloads.py` 核对当前提交的链接。变更判定规则时，运行 `python -m unittest discover -s tests -p test_ci_scope.py -v`。正式发行仍须按[应用](APP_UPDATES.md)与[固件](FIRMWARE.md)说明完成全套检查、独立审查和发布审批。
+
+### macOS 本机验证
+
+GitHub Actions 的 PR 和手动运行均不调度或等待 Mac。请在本机 Mac 上审阅待测提交，使用完整 Git 历史和对应的 `fw-` 标签，准备 Node.js、JDK 17 或更高版本，在仓库根目录运行以下命令。
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+sh scripts/check_macos.sh
+```
+
+脚本检查两份更新脚本的语法，运行应用和固件库更新测试，联网下载并校验固定版本的离线库，用 `--offline-library` 打包，最后使用临时证书验包并离线启动。将提交号、macOS 版本、架构、结果和跳过项写入 PR。正式签名仍需发布审批。
+
+仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，在对应 `apps-` 标签的源码目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（不含 `apps-`）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库版本号（不含 `library-`），运行第二条。
+
+```sh
+python tests/check_packaged_updates.py --published "${PREVIOUS_VERSION:?}"
+LUMAFLASH_TEST_PUBLISHED_LIBRARY="${LIBRARY_VERSION:?}" python tests/check_packaged_updates.py --published "${PREVIOUS_VERSION:?}"
+```
 
 ### 局域网补充验证
 

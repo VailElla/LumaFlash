@@ -31,6 +31,15 @@ python -m unittest discover -s tests -v
 - 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。报告跳过项，区分模拟与实测。
 - 改首页，安装 Node.js 后运行 `node --check studio/static/home.js`，再按 CI 选择相关的前端探针。
 
+应用、共享运行代码、打包或更新流程有变更时，在本机 Mac 验证 macOS。使用上述虚拟环境、Node.js、JDK 17 或更高版本和含固件标签的完整 Git 历史。PR 中记录提交号、架构、结果和跳过项。GitHub Actions 不运行或等待 macOS 检查。
+
+```sh
+python -m pip install "pyinstaller>=6.10,<7"
+sh scripts/check_macos.sh
+```
+
+发布后在本机运行 `python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"`，版本和增量库参数见[开发指南](docs/DEVELOPMENT.zh-CN.md#macos-本机验证)。
+
 ## 构建与发布物
 
 - 单模块重建示例：将 Arm GCC 工具链加入 PATH，运行 `python devices/ad100/controls/rebuild.py`。它在临时目录编译 AD100 菜单并比对已提交模块，默认不改源码。
