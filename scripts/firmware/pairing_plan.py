@@ -59,8 +59,8 @@ def build_image(reference, target, inputs, linked):
             raise ValueError(f"{target}: default pairing verification failed")
         other = inspect_firmware(compile_with(pairing.PROBE), filename=fw.filename)
         result = plan(fw, other, size)
-        if pairing.personalize(fw, result, "6B21").raw_bytes != reference.raw_bytes:
-            raise ValueError(f"{target}: legacy reference differs from pairing result")
+        if fw.raw_bytes != reference.raw_bytes:
+            raise ValueError(f"{target}: offline and release builds have different default pairing")
         test_key = "A17C"
         actual = pairing.personalize(fw, result, test_key)
         if actual.raw_bytes != compile_with(pairing.parse(test_key)):

@@ -51,7 +51,7 @@ class Receiver(_Panel):
             self.hook(u, self.skip)
             self.hook(lock, self.skip)
             self.hook(program, self.write_word)
-            self.uc.mem_write(R+self.menu, bytes([1, 6, 1]))
+            self.uc.mem_write(R+self.menu, bytes([1, 1, 6]))
         else:
             self.hook(s.eread, self.ee_read)
             self.hook(s.ewrite, self.ee_write)
@@ -69,10 +69,11 @@ class Receiver(_Panel):
         self.skip(cpu)
 
     def ee_write(self, cpu, *_):
-        assert cpu.reg_read(R0) == 6
-        self.writes.append(6)
+        slot = cpu.reg_read(R0)
+        assert slot in (5, 6, 7)
+        self.writes.append(slot)
         if not self.fault:
-            self.set(self.s.flag_addr, cpu.reg_read(R1))
+            self.set(0x08080000 + slot, cpu.reg_read(R1))
         self.skip(cpu)
 
     def write_word(self, cpu, *_):
@@ -132,12 +133,41 @@ class Receiver(_Panel):
             start, end = STORE[self.name][-2:]
             d.call(start, end=end)
         else:
-            d.set(self.s.flag_addr, self.get(self.s.flag_addr))
+            for i in (0, 1):
+                d.set(self.s.flag_addr+i, self.get(self.s.flag_addr+i))
         d.apply()
         return d
 
 
 class Relays(unittest.TestCase):
+    def test_receive_preference_storage(self):
+        from verify_panel_ui import R4, R5
+        for name, secure in product(mode_relay.BOARDS, (False, True)):
+            with self.subTest(name=name, secure=secure):
+                d = Receiver(name, 1, secure=secure)
+                s = d.s
+                addr = s.flag_addr+1
+                self.assertEqual(d.get(addr), 0)
+                for standard in (True, False, True):
+                    if d.menu:
+                        d.uc.mem_write(R+d.menu, bytes([1, 0, 7]))
+                        d.set(R+(0xE5 if name == "xrs" else 0xF1), 0x7B)
+                        d.call(0x8808 if name == "xrs" else 0x8CDC)
+                        self.assertEqual(bytes(d.uc.mem_read(R+d.menu, 3)), bytes([1, 0, 7]))
+                        d.idle()
+                    else:
+                        d.uc.reg_write(R4, 6)
+                        d.uc.reg_write(R5, 6)
+                        d.call(s.ch_pwr-0x4C, end=s.ch_pwr-0x46)
+                    value = (1 if d.menu else mode_relay.STANDARD) if standard else 0
+                    self.assertEqual((d.get(addr), d.get(s.flag_addr)), (value, 1))
+                    self.assertTrue(d.writes)
+                    self.assertEqual(d.reload().get(addr), value)
+                    d.writes.clear()
+                if not d.menu:
+                    d.call(s.rst_bl, 5, 0, end=s.rst_bl+4)
+                    self.assertEqual((d.get(addr), d.get(s.flag_addr)), (0, 0))
+
     def test_failed_write_and_timeout(self):
         for name in mode_relay.BOARDS:
             with self.subTest(name=name):

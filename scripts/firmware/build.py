@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from .rebuild import FONT_SHA256, LEGACY_SHA256, sha
 from . import call_sites
 
-PUBLIC_KEY = 0x6B21  # same public pairing value as selftest and the client matrix
+PUBLIC_KEY = 0xD789  # same public pairing value as selftest and the client matrix
 TARGET = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
 EXTENSIONS = {".bin": "G3", ".dfu": "G2", ".fri": "G1"}
 

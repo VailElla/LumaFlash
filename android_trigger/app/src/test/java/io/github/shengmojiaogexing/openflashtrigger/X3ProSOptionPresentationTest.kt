@@ -8,9 +8,9 @@ import org.junit.Test
 class X3ProSOptionPresentationTest {
     @Test fun modeApplicabilityIsExplicitWithoutLockingTheSharedTtlControl() {
         fun notice(mode: String, id: String) = x3ProSOptionNotice("x3pros", true, mode, id)
-        assertTrue(notice("keybtn", "mode")!!.text.contains("抗重放使用独立 KEY 构建"))
+        assertTrue(notice("keybtn", "mode")!!.text.contains("保留独立 KEY 和抗重放"))
         assertNull(notice("keybtn", "touch_ui"))
-        assertFalse(notice("id99", "touch_ui")!!.editable)
+        assertNull(notice("id99", "touch_ui"))
         assertFalse(notice("keybtn", "id99_ttl")!!.editable)
         assertTrue(notice("id99", "id99_ttl")!!.editable)
         assertTrue(notice("id99", "id99_ttl")!!.text.contains("初始使用原版 TTL"))

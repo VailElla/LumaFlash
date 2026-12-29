@@ -83,12 +83,6 @@ class Preferences:
             raise ValueError("当前版本未提供屏蔽光控开关")
         if proposed.wireless_mode not in radio.get("roles", MODES):
             raise ValueError("当前设备不支持此无线模式")
-        if patched and radio.get("pairing") == "id99" and "rf_id" in changes:
-            # The legacy adapter borrows ID 99, never overwriting the ordinary ID.
-            if proposed.rf_id == 99:
-                proposed = replace(proposed, rf_id=self.rf_id, key_enabled=changes.get("key_enabled", True))
-            elif "key_enabled" not in changes:
-                proposed = replace(proposed, key_enabled=False)
         return proposed
 
     def resolve(self, caps: dict, *, patched=True) -> dict:
@@ -96,8 +90,7 @@ class Preferences:
         radio = caps["radio"]
         key_on = patched and radio.get("pairing") != "unavailable" and self.key_enabled
         ar = bool(key_on and self.anti_replay and radio.get("ar_selectable"))
-        legacy = patched and radio.get("pairing") == "id99"
-        rf_id = (99 if key_on else 5 if self.rf_id == 99 else self.rf_id) if legacy else self.rf_id
+        rf_id = self.rf_id
         tx = self.ttl_protocol if patched and caps["linear_tx"] else "standard"
         rx = self.ttl_receive if patched and caps["linear_rx"] else "standard"
         hide = bool(patched and caps.get("optical_skip") and self.hide_optical)

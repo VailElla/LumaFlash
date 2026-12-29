@@ -1,6 +1,6 @@
 # Godox X3 Pro S 固件逆向档案（V1.11 · CH+ID双区分 + 常亮灯管理 + 触摸屏 KEY 开关 + 长按 PA6）
 
-> **阅读旧档案前先看固件版本。** 新源码默认构建在独立 KEY 模式只发送配对帧。显式选择旧版 ID=99 兼容构建时，仍保留原版灯兼容；在默认独立 KEY 构建中，单独把无线 ID 设成 99 不会打开兼容发送。已发布的旧镜像和本机旧文件仍沿用原来的发射行为，更新 Studio 本身不会更新设备固件。下文保留旧构建档案。
+> **阅读旧档案前先看固件版本。** 新源码默认构建在独立 KEY 模式只发送配对帧。显式选择 ID=99 兼容构建时，独立 KEY、抗重放和 TTL 协议选择仍可用，只有关闭独立 KEY 并将无线 ID 设为 99 时才兼发原版帧；在默认独立 KEY 构建中，单独把无线 ID 设成 99 不会打开兼容发送。已发布的旧镜像和本机旧文件仍沿用原来的发射行为，更新 Studio 本身不会更新设备固件。下文保留旧构建档案。
 
 > 本版的「独立常亮灯管理」默认关闭。需要管理独立灯具时勾选该项或用 `--opt led_mgr=true`。闪光灯自带的造型灯增强默认开启。下文涉及旧版本的选项组合、文件名和字节统计仅供历史对照。
 >
@@ -12,7 +12,7 @@
 > 本目录位于仓库 `devices/x3pros/`；仓库根的便携 Python 为 `tools\python\python.exe`
 > （含 capstone 5.0.7 / unicorn 2.1.4）。
 >
-> ⚠️ **状态：静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（双密钥 `0xD798` / `0x6B21` 开启独立灯具时 `keybtn, touch_ui=True, led_mgr=True` `verify()` **238/238 PASS**，0 FAIL；其余变体项数以命令输出为准）；除造型灯色温滑条 / AD200 Pro II 遥控调温已实机复测外，其余功能为离线验证。**
+> ⚠️ **状态：静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（两组历史配对参数 开启独立灯具时 `keybtn, touch_ui=True, led_mgr=True` `verify()` **238/238 PASS**，0 FAIL；其余变体项数以命令输出为准）；除造型灯色温滑条 / AD200 Pro II 遥控调温已实机复测外，其余功能为离线验证。**
 > 只研究你本人合法拥有的设备；刷机前务必确认官方 G3 能识别设备、手上有同版本原版固件可回滚。
 
 ---
@@ -46,7 +46,7 @@ X3 Pro S 的「ID → 同步字」函数是 **`0x0802F0C0`**（**92 字节**，�
 | 主屏 KEY / 功率拓展 / UI / 字体 | `PA_POWER_FN=0x0802F11C`（`0x0802F128: ac b1 -> 15 e0`）；`UI_DIST_SET_FN=0x08088A98`（`Model::setSetting=0x0807E29C`）；`tid_ch=638` / `TopBar=0x0808678C`（`inv_bw=0x080869C8`） / `ModelListener=0x080B9484->0x08082475`；`RF_PUMP=0x0802EF1C`；`Font[4/33/43]`（`0x0803988C/88/5C`、`0x0803A194/90/56`、`0x0803A214/10/D6`）；功率 `PWR_ADJ=0x0802BDC4`、`sgp=0x0807E060`、`minp=0x0807EB9A`、`str_512=0x081C83EC`、`GroupCard=0x08078244`（`shift=0x58`）、`pm=0x080829F0`、`fmt=0x08083310` |
 | 注入区与防碰撞洞 | 密钥代码位于 `0x081CA000..0x081D0000`。开启独立常亮灯管理后，S 版引擎从 `0x081D0000` 起占 **3,460 B**，共 45 处补丁；同屏选项 `group_controls` 从 `0x081E0000` 起注入（实占至 `0x081E1932`），与 `led_prog` 当前使用范围 `0x081D0000..0x081D0D84` 零字节重叠。输出长度不变。 |
 | 补丁模块 | [`keypatch/devices/x3pros.py`](../../keypatch/devices/x3pros.py) + [`keypatch/families/x3pro_family.py`](../../keypatch/families/x3pro_family.py) + 只读叠加 [`keypatch/x3pro_led_prog.py`](../../keypatch/x3pro_led_prog.py) + 可选 [`keypatch/families/x3pros_group.py`](../../keypatch/families/x3pros_group.py) |
-| 验证状态 | 双密钥（`0xD798` / `0x6B21`）`verify()` 默认 **238/238 PASS**；`group_controls` / `min_power` 等组合变体按命令输出计数，自动选项检测 100% PASS；单组页另有 26,880 次边缘/间隙点按回放 |
+| 验证状态 | 两组历史配对参数`verify()` 默认 **238/238 PASS**；`group_controls` / `min_power` 等组合变体按命令输出计数，自动选项检测 100% PASS；单组页另有 26,880 次边缘/间隙点按回放 |
 
 ---
 
@@ -391,16 +391,16 @@ tools\python\python.exe keypatch\keypatch.py list
 tools\python\python.exe keypatch\keypatch.py info --device x3pros
 
 # 打补丁 + 离线验证（先输出到 %TEMP%，不要覆盖正式成品）
-tools\python\python.exe keypatch\keypatch.py patch --device x3pros --key 0xD798 --verify --out %TEMP%\kp_x3pros
+tools\python\python.exe keypatch\keypatch.py patch --device x3pros --key 0xD789 --verify --out %TEMP%\kp_x3pros
 
 # 同时生成 G3 容器备用件
-tools\python\python.exe keypatch\keypatch.py patch --device x3pros --key 0xD798 --verify --container --out %TEMP%\kp_x3pros
+tools\python\python.exe keypatch\keypatch.py patch --device x3pros --key 0xD789 --verify --container --out %TEMP%\kp_x3pros
 
 # 模块级（等价于 keypatch.py verify；需 x3pros 已在 keypatch/devices/__init__.py 的 DEVICE_IDS 注册）
 tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import x3pros; import common; raw=common.read_file('devices/x3pros/firmware/X3pro_S_v1.11_app.bin'); patched,log=x3pros.apply(raw,0xD798); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in x3pros.verify(patched,0xD798)]"
 
 # 全设备总自检（可选）
-tools\python\python.exe keypatch\selftest.py --key 0xD798
+tools\python\python.exe keypatch\selftest.py --key 0xD789
 ```
 
 预期产物：

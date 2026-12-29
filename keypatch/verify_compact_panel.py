@@ -154,9 +154,9 @@ class CompactControls(unittest.TestCase):
             mod = load(did)
             ext = mod.SPEC.ext_sl
             raw = _original(did)
-            image = mod.apply(raw, 0xD798)[0]
+            image = mod.apply(raw, 0xD789)[0]
             _, labels = cm4_v100._patch_entries(
-                mod.SPEC, 0xD798, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
+                mod.SPEC, 0xD789, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
             )
             ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
             for hook, hide, enabled in itertools.product(
@@ -237,9 +237,9 @@ class CompactControls(unittest.TestCase):
         did = "v1midn"
         mod = load(did)
         raw = _original(did)
-        image = mod.apply(raw, 0xD798)[0]
+        image = mod.apply(raw, 0xD789)[0]
         _, labels = cm4_v100._patch_entries(
-            mod.SPEC, 0xD798, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
+            mod.SPEC, 0xD789, common.normalize_options(mod.DEVICE), raw[:mod.SPEC.payload_size]
         )
         ram, pack, unpack, _ = compact_preferences.LAYOUT[did]
         # Native N V1.01 RAM and parameter page. V480 N shares the RAM base

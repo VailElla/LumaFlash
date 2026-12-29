@@ -45,7 +45,7 @@ class UpdateTests(unittest.TestCase):
         self.stub(server, "DEFAULT_BUILDS_DIR", str(root / "studio/builds"))
         self.stub(server, "REPO", str(root))
         self.profile = root / "old settings.json"
-        self.profile.write_text(json.dumps({"key": "6B21", "ar_secret": "PRIVATE_TEST_VALUE"}))
+        self.profile.write_text(json.dumps({"key": "D789", "ar_secret": "PRIVATE_TEST_VALUE"}))
         self.rows = []
         self.inputs = {}
         # Filename collisions are intentional. No vendor firmware is required.
@@ -110,7 +110,7 @@ class UpdateTests(unittest.TestCase):
 
     def assertPrivate(self, result):
         text = json.dumps(result)
-        for value in ("6B21", "PRIVATE_TEST_VALUE", "unit-1", "old settings.json", str(self.root)):
+        for value in ("D789", "PRIVATE_TEST_VALUE", "unit-1", "old settings.json", str(self.root)):
             self.assertNotIn(value, text)
 
     def act(self, *args):
@@ -160,7 +160,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(self.payloads, [])
 
     def test_one_profile_for_both_and_local_overrides(self):
-        self.profile.write_text(json.dumps({"key": "6B21", "ar_secret": "PRIVATE_TEST_VALUE",
+        self.profile.write_text(json.dumps({"key": "D789", "ar_secret": "PRIVATE_TEST_VALUE",
                                            "options": {"ad200a": {"unlock_8192": True},
                                                        "x2ts": {"tx_id": "2"}}}))
         result = self.prepare("AD200 Pro", "--set", "ui_redesign=false")
@@ -174,12 +174,12 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(len(self.payloads), 1)
 
     def test_presets_and_studio_manifests(self):
-        preset = {"id": "pair1", "name": "saved", "key": "6B21", "ar_secret": "PRIVATE_TEST_VALUE"}
+        preset = {"id": "pair1", "name": "saved", "key": "D789", "ar_secret": "PRIVATE_TEST_VALUE"}
         with patch.object(server, "api_list_key_presets", return_value={"presets": [preset]}):
             self.build("ad200", "--preset", "saved")
             self.assertEqual(self.payloads[-1]["ar_secret"], preset["ar_secret"])
             self.fails("preset_not_unique", self.build, "ad200", "--preset", "unknown")
-        manifest = {"key": {"hex": "0x6B21"}, "files": [{"device": "ad200"}],
+        manifest = {"key": {"hex": "0xD789"}, "files": [{"device": "ad200"}],
                     "options": {"ad200": {"ui_redesign": False}}, "ar_security": {"level": "legacy16"}}
         self.profile.write_text(json.dumps(manifest))
         self.assertFalse(self.prepare()["options"]["ad200a"]["ui_redesign"])
@@ -195,16 +195,16 @@ class UpdateTests(unittest.TestCase):
         with patch.object(server.common, "random_key") as new:
             self.fails("profile_required", self.build, "ad200")
             self.fails("profile_required", self.build, "ad200", "--profile", "missing.json")
-            self.profile.write_text('{"key":"6B21","key":"1234"}')
+            self.profile.write_text('{"key":"D789","key":"1234"}')
             self.fails("invalid_profile", self.prepare)
             new.assert_not_called()
         self.scan.assert_not_called()
 
     def test_history_can_reuse_studio_build_without_printing_manifest_or_path(self):
-        folder = self.root / "studio/builds/key_6B21_test"
+        folder = self.root / "studio/builds/key_D789_test"
         folder.mkdir(parents=True)
         file = folder / "manifest.json"
-        manifest = {"key": {"hex": "0x6B21"}, "files": [{"device": "ad200"}],
+        manifest = {"key": {"hex": "0xD789"}, "files": [{"device": "ad200"}],
                     "ar_security": {"level": "legacy16"}, "options": {"ad200": {"unlock_8192": True}}}
         file.write_text(json.dumps(manifest))
         entry, = self.act("history")["builds"]
@@ -212,7 +212,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(entry["devices"], ["ad200"])
         result = self.build("AD200 Pro", "--saved", entry["saved"], "--trial")
         self.assertTrue(result["options"]["ad200a"]["unlock_8192"])
-        self.assertEqual(self.payloads[-1]["key"], "6B21")
+        self.assertEqual(self.payloads[-1]["key"], "D789")
         manifest["ar_security"]["level"] = "passphrase"
         file.write_text(json.dumps(manifest))
         self.fails("profile_required", self.build, "ad200", "--saved", entry["saved"])
@@ -240,10 +240,10 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(result["devices"], ["x2ts_v1", "x2ts"])
 
     def test_offline_desktop_record_and_stock_cache_without_setup_or_usb(self):
-        folder = self.desktop / "builds/key_6B21"
+        folder = self.desktop / "builds/key_D789"
         folder.mkdir(parents=True)
         (folder / "manifest.json").write_text(json.dumps({
-            "key": {"hex": "0x6B21"}, "files": [{"device": "ad200"}], "ar_security": {"level": "legacy16"},
+            "key": {"hex": "0xD789"}, "files": [{"device": "ad200"}], "ar_security": {"level": "legacy16"},
         }))
         self.work.rmdir()
         with patch.object(cli, "install", side_effect=AssertionError("unexpected install")):

@@ -17,13 +17,26 @@ import publish_firmware as pub
 
 class VersionTests(unittest.TestCase):
     def setUp(self):
-        self.old = dict(version="26.12.28", pairing="D798", targets={"a": {"sha256": "old"}})
+        self.old = dict(version="26.12.28", pairing="D789", targets={"a": {"sha256": "old"}})
         self.new = dict(self.old, targets={"a": {"sha256": "new", "category": "c",
                                                   "family": "f", "directory": "d"}})
         self.bumped = dict(self.new, version=ci.bump(self.old["version"]))
 
     def check(self, current, **kwargs):
         return ci.check_record(self.old, current, archive.json_bytes(current), **kwargs)
+
+    def test_pairing_migration_requires_all_variants(self):
+        previous = dict(self.old, pairing=pub.pairing.PREVIOUS,
+                        targets={"a": {"sha256": "old", "linked": "paired"}})
+        current = dict(self.old, pairing=pub.pairing.DEFAULT,
+                       targets={"a": {"sha256": "new", "linked": "new-linked"}})
+        self.assertEqual(ci.decide(previous, current), "propose")
+        with self.assertRaises(ValueError):
+            ci.decide(current, previous)
+        for partial in ({"sha256": "old", "linked": "new-linked"},
+                        {"sha256": "new", "linked": "paired"}, {"sha256": "new"}):
+            with self.assertRaises(ValueError):
+                ci.decide(previous, dict(current, targets={"a": partial}))
 
     def test_source_and_version_pr(self):
         self.assertEqual(self.check(self.new), "propose")
@@ -133,12 +146,12 @@ class PublicationTests(unittest.TestCase):
                 self.assertIn(f"https://github.com/{pub.REPO}/releases/latest", page)
             self.assertIn("/tree/fw-" + version, notes)
             self.assertIn(f"LumaFlash-Firmware-{version}.zip", notes)
-            self.assertIn("D798", notes)
+            self.assertIn("D789", notes)
             self.assertIn("X3 Pro N", notes)
             self.assertIn("/commit/" + source, notes)
             self.assertIn("/releases/tag/fw-" + version, compat_notes)
             self.assertIn(f"LumaFlash-{version}.zip", compat_notes)
-            self.assertIn("6B21", compat_notes)
+            self.assertIn("D789", compat_notes)
             self.assertIn("底包", compat_notes)
             self.assertIn(".lfp", compat_notes)
         with self.assertRaises(ValueError):

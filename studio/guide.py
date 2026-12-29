@@ -30,10 +30,10 @@ from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
 # The local assembly workflow accepts only the pinned public change package.
-# The separate, complete D798 library is handled in fw_official_feed.
+# The separate, complete D789 library is handled in fw_official_feed.
 PACK = "LumaFlash-26.12.29.3.zip"
-PACK_SHA = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
-PROFILE = 0x6B21  # Public regression profile.
+PACK_SHA = "52e87ecf0a04f743825e69466d1e7892292905b5a3fb4df65b15e5dbcd3d7ed7"
+PROFILE = 0xD789  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()
 _LABELS = {"local": "本机制作的增强固件", "panel": "LumaSync 联动试用版", "online": "已下载的增强固件"}
@@ -232,24 +232,24 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "be51c1e25b94044cdd943a93abf812e22e612da7a5fbad018b4e89f54c69d540",
-        "df92f1455708469f85ee9f232bef813132267127428b91d861cf4601f5a0f114",
+        "8e68aaef3974c56f2e8dc098bcb6c14badc6d3b83634f232c7c076e65f32027b",
+        "db349b231a04bdea2ebb7fda44241282c1f2de59108123c3abfbaeb28dd57daa",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "67398a3e324cc63536f9b37c7bdce3573d5ca384b48879af484329f1bdbef119",
-        "30c3e7291fe1e6cd29477344db6f172405a61da6688d365b8116a65899908105",
+        "13b42e78e3c1f8e79f6669784cb191b4539c51c2669274e0b19cc11470fd8699",
+        "4ff332f068129effbf59eebf5bb74506f7037d29bc62609add12ea350c4a1edb",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "e441778224b8f3fd8c8ab4f52d31e8415a283593c6c0a05fde0b191ed389bb47",
-        "0b65f129ecae98c3d929dd8d0802d5fb1a2feb8f28e0e480a21b33e4b6cf78b9",
+        "fcf5104a8871c228572f0d9096862054095012d75fa094fcd37dbb844449ddfc",
+        "88870e17caa7e3cc5a9609f894518d898e7a9dd42886f3699a74cba7adef38f3",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "0158125d2a5ede0dec9dbb448afb31fd067dd524af23b704e1efde5299e37c25",
-        "6f80d9158418badb0deaffc97c78ea5bebc2cf6af3c19bec0901257b2dd1ed47",
+        "b18ae976ac8ec8864858bc48a15dd43e3d241c52a23223484e92572950b849e4",
+        "b5e05307b87f41ffdac6e7a81499f552d77bf0bd51df0a6e32d85ef8dfde302d",
     ),
 }
 
@@ -257,11 +257,23 @@ _N_TTL_OUTPUTS = {
 # Historical, already accepted exact images remain recognizable by their
 # whole-file digest. These records are never consulted when building.
 _N_HISTORICAL_OUTPUTS = {
-    # BE v1 linked images, preserve-shoe and TTL for each V1.14 input.
-    "28895897b1fa27314660f87a39db7251f81d92b20db1d8da981fda6d65f016e1": (False, True),
-    "c990e9d93c3ef734f3c1e32e280a92bb66d38ac5bad670d3c5c578dcdb689c11": (True, True),
-    "56e983254ed0234a19a9ec8ca0f9d5a54b11710b0639d31ea93869d210eef956": (False, True),
+    # Previous linked builds from both branches, for import only.
+    "dfa85c9c0572c3e012bdf88c4dee6741d4e2b9f61a12267a2672b93fc57bc135": (False, True),
+    "df92f1455708469f85ee9f232bef813132267127428b91d861cf4601f5a0f114": (False, True),
+    "48743fb00e93c762e93d7b65830287b18c9c91e4786beccc73112a68bb1042e6": (False, True),
+    "30c3e7291fe1e6cd29477344db6f172405a61da6688d365b8116a65899908105": (False, True),
+    "5ac273efb68dcad2a7cf2ce9a41c8b5378cae1b3d54f0f5e90bbb5cd098a3683": (True, True),
+    "0b65f129ecae98c3d929dd8d0802d5fb1a2feb8f28e0e480a21b33e4b6cf78b9": (True, True),
+    "095b3f5fded6861057127b7bfe3bce4e2362feb83a9b59fb9888760edb673742": (True, True),
+    "6f80d9158418badb0deaffc97c78ea5bebc2cf6af3c19bec0901257b2dd1ed47": (True, True),
     "1f7f70d3a8505b1bd9a7623420d313f74b03f20305746063efef1d94451150fa": (True, True),
+    "0158125d2a5ede0dec9dbb448afb31fd067dd524af23b704e1efde5299e37c25": (True, False),
+    "56e983254ed0234a19a9ec8ca0f9d5a54b11710b0639d31ea93869d210eef956": (False, True),
+    "67398a3e324cc63536f9b37c7bdce3573d5ca384b48879af484329f1bdbef119": (False, False),
+    "c990e9d93c3ef734f3c1e32e280a92bb66d38ac5bad670d3c5c578dcdb689c11": (True, True),
+    "e441778224b8f3fd8c8ab4f52d31e8415a283593c6c0a05fde0b191ed389bb47": (True, False),
+    "28895897b1fa27314660f87a39db7251f81d92b20db1d8da981fda6d65f016e1": (False, True),
+    "be51c1e25b94044cdd943a93abf812e22e612da7a5fbad018b4e89f54c69d540": (False, False),
     # Shorter V1.14 input: standard/linked, then TTL/TTL linked.
     "29c1a37679e6fbfac2abb111431efa3503e4f085c801b81a2a049460d3b5f6cf": (False, False),
     "22c0664d7d25b6df15b4b4482b1eef55b6ec03183c658dd05b39af2bb5838833": (False, True),
@@ -480,7 +492,7 @@ def _check_pairing_source(body):
     if mode in ("auto", "local", "panel", "online", "offline"):
         if profile == "local-package" and not has_key:
             return
-        raise ValueError("本机制作和更新包使用各自已发布的配对配置，请选择本机制作 / 更新包配置。")
+        raise ValueError("本机制作和随附更新包默认配对值为 D789，请选择本机制作 / 更新包配置。")
     raise ValueError("请选择固件来源。")
 
 
@@ -639,7 +651,9 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
         image = _practice_original(row, download=download)
-    elif key == PROFILE and not options and not private and name in bundled_targets():
+    elif (key == PROFILE and not options and not private
+          and name not in features.X3 | features.X3_PRO | features.RELAY
+          and name in bundled_targets()):
         manifest = _bundle(pack_path())[1]
         entry = _release_entry(manifest, row)
         release = manifest.get("version")

@@ -95,7 +95,7 @@ def main():
     for standalone in (False, True):
         for tx in (False, True):
             opts = {"tx_gr_scroll": False, "led_mgr": standalone, "native_ttl": tx}
-            image, _ = device.apply(stock, 0xD798, options=opts)
+            image, _ = device.apply(stock, 0xD789, options=opts)
             for lang in (0, 1):
                 check_menu(image, tx, lang)
                 print(args.device, opts, "EN" if lang else "ZH",

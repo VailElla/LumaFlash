@@ -76,6 +76,15 @@ class OnlineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "配对记录"):
             self.load(row)
 
+    def test_mirror_cannot_pass_off_unconverted_images_as_defaults(self):
+        from flasher import pairing
+        doc = json.loads(self.fetch(self.url, 0))
+        doc["pairing"] = pairing.PREVIOUS
+        self.client.fetch = lambda url, limit: json.dumps(doc).encode()
+        self.client.catalog(self.url)
+        with self.assertRaisesRegex(ValueError, "配对记录"):
+            self.load(self.rows[1])
+
     def test_another_mount_cannot_reuse_the_cached_full_image_and_its_plan(self):
         row = self.rows[1]
         row.update(id="x2tn", mount="N", board="Z01", pairing_plan=dict(source=row["sha256"]))
@@ -168,3 +177,7 @@ class OnlineTests(unittest.TestCase):
             result = post("download", **args, base=base64.b64encode(base).decode())
             self.assertEqual(server.get_flasher_firmware(result["token"]).payload, self.payload)
             self.assertEqual(requests, [self.url, "https://mirror.example/releases/LumaFlash-demo.zip"])
+            meta["pairing"] = "A17C"
+            self.client.catalog(self.url)
+            with self.assertRaisesRegex(ValueError, "配对记录"):
+                self.load(row)

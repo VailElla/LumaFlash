@@ -45,7 +45,7 @@ class FullImages(unittest.TestCase):
         public = self.synthetic(pairing.PUBLIC)
         recipe = plan(public, self.synthetic(pairing.PROBE), 1024)
         self.assertEqual({kind for _, kind in recipe["sites"]}, set(pairing.fields(pairing.PUBLIC)))
-        for key in ("D798", "A17C", "6B21", "94de"):
+        for key in ("D789", "A17C", "B5E1", "94de"):
             fw = pairing.personalize(public, recipe, key)
             self.assertEqual(fw.raw_bytes, self.synthetic(int(key, 16)).raw_bytes)
             self.assertTrue(fw.g3_is_v2_container)
@@ -56,7 +56,7 @@ class FullImages(unittest.TestCase):
                        dict(sites=[[-1, "sync"]]), dict(crc=[6, 5]), dict(crc=[1608, 1024]),
                        dict(sites=[[32, "unknown"]])):
             with self.assertRaises(ValueError):
-                pairing.personalize(public, dict(recipe, **update), "6B21")
+                pairing.personalize(public, dict(recipe, **update), "B5E1")
 
     def test_relay_link_overlaps_an_unrelated_footer_offset(self):
         def relay(key):
@@ -67,8 +67,8 @@ class FullImages(unittest.TestCase):
         public = relay(pairing.PUBLIC)
         recipe = plan(public, relay(pairing.PROBE), 1024)
         self.assertNotIn("crc", recipe)
-        actual = pairing.personalize(public, recipe, "6B21")
-        self.assertEqual(actual.raw_bytes, relay(0x6B21).raw_bytes)
+        actual = pairing.personalize(public, recipe, "B5E1")
+        self.assertEqual(actual.raw_bytes, relay(0xB5E1).raw_bytes)
 
     def test_client_keeps_public_bytes_and_rejects_cross_mount_link(self):
         ref = local_patch.X3_PRO_SOURCES["x3pros"]

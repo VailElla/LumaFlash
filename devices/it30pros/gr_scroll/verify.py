@@ -360,7 +360,7 @@ def capture(im, output):
 
 def build_and_check(stock, opts):
     # A public test fixture used by the other regression suites as well.
-    key = 0xD798
+    key = 0xD789
     data, _ = device.apply(stock, key, options=opts)
     results = device.verify(data, key, options=opts)
     errors = [message for ok, message in results if not ok]
@@ -386,7 +386,7 @@ def main():
     check(len(image) == len(stock) and image != original, "Selector missing")
     for wrong in (image, original, stock[:-1], bytes(len(stock))):
         try:
-            device.apply(wrong, 0xD798, options={"tx_gr_scroll": True})
+            device.apply(wrong, 0xD789, options={"tx_gr_scroll": True})
         except ValueError:
             continue
         raise AssertionError("Wrong base accepted")

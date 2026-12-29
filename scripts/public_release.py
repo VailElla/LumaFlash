@@ -79,7 +79,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if original["commit"] != revision or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT):
         raise ValueError("Build a fresh local release from the clean current commit first")
-    if original["profile"] != "shared-default" or original["pairing"] != "6B21":
+    if original["profile"] != "shared-default" or original["pairing"] != "D789":
         raise ValueError("Only the public regression profile can be packaged")
     from firmware.build import configure, expected, registry
 

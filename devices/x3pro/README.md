@@ -12,7 +12,7 @@ Godox **X3 Pro**（C 版热靴）TTL 引闪器的固件逆向档案与「CH+ID �
 > ⚠️ 固件二进制不随仓库分发（`.gitignore` 已忽略 `*.bin`），请从官方渠道获取后放到
 > `devices/x3pro/firmware/`。仅对本人合法拥有的设备做互操作研究，见根目录 `DISCLAIMER.md`。
 >
-> ⚠️ **状态：静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（双密钥 `0xD798` / `0x6B21` 开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **149/149 PASS** / `notouch` 116 项 / `noled` 113 项 / `nolp` 141 项，0 FAIL）；离线验证（Studio Tier-1 Unicorn 仿真联动亦实测发射 `KEY ^ ID`）。**
+> ⚠️ **状态：静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（使用两组历史配对参数，开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **149/149 PASS** / `notouch` 116 项 / `noled` 113 项 / `nolp` 141 项，0 FAIL）；离线验证（Studio Tier-1 Unicorn 仿真联动亦实测发射 `KEY ^ ID`）。**
 > 首次刷入前请确认官方 G3 能识别设备，并保留原版固件用于回滚（见 §7）。
 
 ---
@@ -53,7 +53,7 @@ X3 Pro 的「ID → CC2500 同步字」函数是 **`0x0802F040`**（`0x5A` 字�
 | **主屏 KEY / 功率拓展 / UI 地址** | `PA_POWER_FN=0x0802F09C`（`0x0802F0A8: ac b1 -> 15 e0`）；`UI_DIST_SET_FN=0x0808B21C`（`Model::setSetting=0x080808DC`）；`tid_ch=685` / `TopBar=0x08088E8C`（`inv_bw=0x080890CC`） / `ModelListener=0x080BC1E4->0x08084BAD`；`Font[4/33/43]`（`0x080398A8/A4/78`、`0x0803A1B0/AC/72`、`0x0803A230/2C/F2`）；功率 `PWR_ADJ=0x0802BD28`、`sgp=0x080806A0`、`minp=0x080811BA`、`str_512=0x081AFA64`、`GroupCard=0x0807A4AC`、`pm=0x08085148`、`fmt=0x08085A54` |
 | 补丁形态与防碰撞洞 | 密钥代码洞 `0x081C0000..0x081C6000` 实占 **8,964 B / 24,576 B**（严格 `< 0x081D0000`）；`x3pro_led_prog` 独占 `0x081D0000` 起 **3,024 B**（46 处补丁，0 字节重叠）；输出长度不变，总差异 **11,398 B**（`notouch` 10,610 B / `noled` 1,969 B / `nolp` 8,347 B） |
 | 补丁引擎 | [`keypatch/devices/x3pro.py`](../../keypatch/devices/x3pro.py) + [`keypatch/families/x3pro_family.py`](../../keypatch/families/x3pro_family.py) + 只读叠加 [`keypatch/x3pro_led_prog.py`](../../keypatch/x3pro_led_prog.py) |
-| 验证状态 | 双密钥（`0xD798` / `0x6B21`）`verify()` **149/149 PASS**（默认）/ **116 PASS**（`notouch`）/ **113 PASS**（`noled`）/ **141 PASS**（`nolp`），自动选项检测 100% PASS；含主屏 `KEY` 徽标、功率 `1/1024~1/1~1.1/1` 与 `led_prog` HYBRID 脉冲 + `KEY^ID` Unicorn 联合实证 |
+| 验证状态 | 两组历史配对参数`verify()` **149/149 PASS**（默认）/ **116 PASS**（`notouch`）/ **113 PASS**（`noled`）/ **141 PASS**（`nolp`），自动选项检测 100% PASS；含主屏 `KEY` 徽标、功率 `1/1024~1/1~1.1/1` 与 `led_prog` HYBRID 脉冲 + `KEY^ID` Unicorn 联合实证 |
 
 > 上表数字以本机 `keypatch/devices/x3pro.py` 与 `selftest.py` 最新实测为准。
 
@@ -296,7 +296,7 @@ inj_tx4 / inj_tx2:
 # 仓库根
 tools\python\python.exe keypatch\keypatch.py list
 tools\python\python.exe keypatch\keypatch.py info --device x3pro
-tools\python\python.exe keypatch\keypatch.py patch --device x3pro --key 0xD798 --verify --out %TEMP%\x3pro
+tools\python\python.exe keypatch\keypatch.py patch --device x3pro --key 0xD789 --verify --out %TEMP%\x3pro
 ```
 
 > 输出到 `%TEMP%\x3pro` 只是为了不覆盖 `keypatch/out/` 里的成品；去掉 `--out` 即输出到默认目录。

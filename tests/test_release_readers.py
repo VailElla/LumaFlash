@@ -54,7 +54,7 @@ class Rollout(unittest.TestCase):
                         sha256=self.digest, size=len(self.image), path=self.member,
                         url=f"https://raw.githubusercontent.com/VailElla/LumaFlash/fw-{FW}/old.bin",
                         pairing_plan=dict(source=self.digest))
-        self.full = dict(schema=1, profile="author-default", count=1, version=FW, pairing="D798",
+        self.full = dict(schema=1, profile="author-default", count=1, version=FW, pairing="D789",
                          commit=SOURCE, targets=[self.row])
         self.package["full"][c.FULL_MANIFEST].write_bytes(output(self.full))
         self.package["full"][f"LumaFlash-Firmware-{FW}.zip"].write_bytes(self.zip({self.member: self.image}))

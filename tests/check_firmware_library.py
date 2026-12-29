@@ -41,9 +41,19 @@ def historical_pair(scratch):
     return paths
 
 
+def write_default_digests(bundle, folder):
+    """Share independent desktop output hashes with the native Android replay."""
+    expected = {image["sha256"]: bundle.select(name, panel).sha256
+                for (name, panel), image in bundle.catalog.images.items()}
+    assert len(expected) == len(bundle.catalog.images)
+    (folder / (bundle.catalog.digest + ".defaults.json")).write_text(
+        json.dumps(expected, sort_keys=True), encoding="utf8")
+
+
 def verify_installation(cache, old, folder):
     installed = lib.Embedded()
     installed.verify_all(personalize=True)
+    write_default_digests(installed, folder)
     commit = json.loads(installed.catalog.raw)["commit"]
     paths = package.git("ls-tree", "--name-only", "--full-tree", "-rz", commit).decode().rstrip("\0").split("\0")
     with zipfile.ZipFile(lib.source_path()) as source:
@@ -101,6 +111,7 @@ def run(base, folder, current_path, *, install=False):
         previous, pin = package.reviewed(base)
         current = package.reviewed(current_path)[0]
     current.verify_all(personalize=True)
+    write_default_digests(current, folder)
     (folder / "base.json").write_text(json.dumps(pin), encoding="utf8")
     shutil.copyfile(base, folder / "base.zip")
     with tempfile.TemporaryDirectory() as tmp:

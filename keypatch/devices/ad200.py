@@ -2143,7 +2143,7 @@ def _check_cfn_toggle(image: bytes, key: int, handler: int, item: int, value: in
     return ok, msg
 
 
-def _unpatch_all(patched: bytes, key: int = 0x6B21, full: bool = True,
+def _unpatch_all(patched: bytes, key: int = 0xD789, full: bool = True,
                  options: dict | None = None) -> bytes:
     """把补丁镜像逐字节还原成原版镜像（用于静态差异及原版 harness 自证）。"""
     unlock_512, unlock_1024, ui_redesign, overdrive_11, anti_replay, unlock_8192 = _resolve_flags(full, options)

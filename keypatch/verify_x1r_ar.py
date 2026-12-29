@@ -10,7 +10,7 @@ from devices import load
 from families import panel_fri, x1r_mode
 from families.g1_fri import AvrEmu
 
-KEY = 0x6B21
+KEY = 0xD789
 
 
 @lru_cache(None)
@@ -56,6 +56,34 @@ class LegacyReceiver(unittest.TestCase):
                     self.assertEqual(actual.sram, startup.sram)
                     self.assertEqual(panel_fri.data_end(image), end)
                     self.assertEqual(actual.sram[0x2000:0x2000 + end - start], image[start:end])
+
+    def test_receive_preference_storage(self):
+        from families import avr_mode, g1_fri
+        for name in ("x1rc_g1", "x1rn_g1", "x1rs_g1"):
+            for secure in (False, True):
+                with self.subTest(name=name, secure=secure):
+                    s, _, rom = build(name, secure)
+                    _, boot, _ = g1_fri.build_x1r_cave(s, use_ar=secure)
+                    nv = {6: 1}
+                    def read(c):
+                        c.regs[24] = nv.get(c.regs[22], 255)
+                    def write(c):
+                        nv[c.regs[22]] = c.regs[20]
+                    def restart():
+                        cpu = AvrEmu(rom, stubs={s["eep_read_fn"]: read, s["eep_write_fn"]: write,
+                                                s["bl_on_fn"]: lambda _: None})
+                        self.assertTrue(cpu.run(boot), cpu.stop_reason)
+                        return cpu
+                    cpu = restart()
+                    self.assertNotEqual(cpu.sram[avr_mode.RELAY_RX], avr_mode.STANDARD)
+                    for value in (avr_mode.STANDARD, 0, avr_mode.STANDARD):
+                        cpu.regs[28] = 6
+                        self.assertTrue(cpu.run(s["btn_disp"], sentinel=s["btn_exit"]), cpu.stop_reason)
+                        self.assertEqual((nv[6], nv[7]), (1, value))
+                        cpu = restart()
+                        self.assertEqual(cpu.sram[avr_mode.RELAY_RX], value)
+                    self.assertTrue(cpu.run(s["orig_reset"]), cpu.stop_reason)
+                    self.assertEqual(restart().sram[avr_mode.RELAY_RX], 0)
 
     def test_cross_mount(self):
         plain = bytes.fromhex("D5090001")

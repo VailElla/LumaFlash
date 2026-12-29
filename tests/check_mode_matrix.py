@@ -34,7 +34,7 @@ def exercise(job):
     suite.bus = VirtualRFBus(50)
     for index, model in enumerate(sorted(catalog.TX)):
         group_shift = index + master_mode + ident + channel
-        address = dict(channel=channel, rf_id=ident, key=0xD798)
+        address = dict(channel=channel, rf_id=ident, key=0xD789)
         tx = suite.device(
             "control", model, master_mode, tx_id=index % 4, wireless_mode="TX", **address
         )

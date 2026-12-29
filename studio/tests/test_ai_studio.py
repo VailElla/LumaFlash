@@ -36,7 +36,7 @@ class AssistantTest(unittest.TestCase):
             self.addCleanup(override.stop)
         self.rows = [source("x3pros", "X3 Pro S", b"good")]
         self.profile = self.root / "private profile.json"
-        self.profile.write_text(json.dumps({"key": "6B21"}), encoding="utf-8")
+        self.profile.write_text(json.dumps({"key": "D789"}), encoding="utf-8")
 
     def error(self, name, fun, *args):
         with self.assertRaises(cli.Halt) as err:
@@ -113,9 +113,9 @@ class AssistantTest(unittest.TestCase):
             new.assert_not_called()
 
     def test_profile_cannot_override_validation_or_leak(self):
-        for data in ('{"key":"FFFF"}', '{"key":"6B21","key":"4567"}',
-                     '{"key":"6B21","verify":false}', '{"key":"6B21","auto_fetch":true}',
-                     '{"key":"6B21","options":{"other":{}}}', '{"key":1234}', 'not json'):
+        for data in ('{"key":"FFFF"}', '{"key":"D789","key":"4567"}',
+                     '{"key":"D789","verify":false}', '{"key":"D789","auto_fetch":true}',
+                     '{"key":"D789","options":{"other":{}}}', '{"key":1234}', 'not json'):
             self.profile.write_text(data, encoding="utf-8")
             result = self.error("invalid_profile", self.generate_command, "build", "x3pros", str(self.profile))
             self.assertNotIn(data, json.dumps(result))
@@ -162,8 +162,8 @@ class AssistantTest(unittest.TestCase):
     def test_private_arguments_and_no_plaintext_manifest(self):
         with patch.object(server, "api_generate", side_effect=self.generate) as run:
             r = self.generate_command("build", "x3pros", str(self.profile))
-            self.assertEqual(run.call_args.args[0]["key"], "6B21")
-        self.assertNotIn("6B21", json.dumps(r))
+            self.assertEqual(run.call_args.args[0]["key"], "D789")
+        self.assertNotIn("D789", json.dumps(r))
         self.assertTrue(r["verified"])
         self.assertFalse(r["flashed"])
         archive = self.root / r["zip"]

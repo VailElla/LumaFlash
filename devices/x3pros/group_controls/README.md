@@ -42,7 +42,7 @@ C 版设备 ID 是 `x3pro`。各版本保留自己的模式限制，例如 N 版
 在仓库根目录运行。准备项目 Python 依赖、Pillow、Unicorn、Capstone 和该卡口的原版镜像。以下用 C 版和公开测试参数演示离线验证。切换机型时，两条命令的 `--device` 使用同一设备 ID。
 
 ```sh
-python keypatch/keypatch.py patch --device x3pro --key D798 --opt min_power=8192 --opt group_controls=true --verify --out work/x3-group
+python keypatch/keypatch.py patch --device x3pro --key D789 --opt min_power=8192 --opt group_controls=true --verify --out work/x3-group
 python devices/x3pros/group_controls/verify.py --device x3pro --matrix --screens work/x3-group/screens
 ```
 

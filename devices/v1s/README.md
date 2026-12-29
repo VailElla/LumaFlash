@@ -217,9 +217,9 @@ CFG 反向切片 5/5 基址 = **`0x20001054`**；全镜像没有指向该函数�
 
 | 项 | 结果 |
 |---|---|
-| `keypatch.py patch --device v1s --key 0xD798 --verify` | **38 项 PASS**：长度/56 B 函数体/边界/字面量/两个 gate/两个 mask/差异范围 + Unicorn 同步字语义（flag=2 × ID 0/5/99，flag=0/1 × ID 0/1/5/37/99）+ 原版自证（5 组）+ gate 行为级（dec/inc × item 0/5/8/11，均立即调用 sync 且实参=ID） |
-| Lead 独立 harness `keypatch/dev/lead/call_harness.py` | v1s：原版 4 组 = `50024/(ID+1)`、开关 ON = `0x6B21`、开关 OFF = 原版公式，**PASS** |
-| `keypatch/selftest.py --key 0xD798` | **ALL PASS**（含 v1s） |
+| `keypatch.py patch --device v1s --key 0xD789 --verify` | **38 项 PASS**：长度/56 B 函数体/边界/字面量/两个 gate/两个 mask/差异范围 + Unicorn 同步字语义（flag=2 × ID 0/5/99，flag=0/1 × ID 0/1/5/37/99）+ 原版自证（5 组）+ gate 行为级（dec/inc × item 0/5/8/11，均立即调用 sync 且实参=ID） |
+| Lead 独立 harness `keypatch/dev/lead/call_harness.py` | v1s：原版 4 组 = `50024/(ID+1)`、开关 ON = `0xD789`、开关 OFF = 原版公式，**PASS** |
+| `keypatch/selftest.py --key 0xD789` | **ALL PASS**（含 v1s） |
 | studio API / UI e2e | 见 `studio/tests/` |
 | 整机模拟器 | ❌ 未建立 |
 
@@ -229,8 +229,8 @@ CFG 反向切片 5/5 基址 = **`0x20001054`**；全镜像没有指向该函数�
 # 仓库根
 tools\python\python.exe devices\v1s\re\sync_v1s.py    # 89 项 PASS（同步字函数/写路径）
 tools\python\python.exe devices\v1s\re\cfn_v1s.py     # 144 项 PASS（C.Fn/settings/持久化/差异）
-tools\python\python.exe keypatch\keypatch.py patch --device v1s --key 0xD798 --verify --out %TEMP%\kp_v1s
-tools\python\python.exe keypatch\selftest.py --key 0xD798
+tools\python\python.exe keypatch\keypatch.py patch --device v1s --key 0xD789 --verify --out %TEMP%\kp_v1s
+tools\python\python.exe keypatch\selftest.py --key 0xD789
 ```
 
 ---

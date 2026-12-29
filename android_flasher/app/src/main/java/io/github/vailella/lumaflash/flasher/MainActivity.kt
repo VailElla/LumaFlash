@@ -360,7 +360,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle("配对 KEY").setView(form)
             .setPositiveButton("使用自定义", null).setNegativeButton("取消", null)
-            .setNeutralButton("默认 D798", null).show()
+            .setNeutralButton("默认 D789", null).show()
         fun adopt(value: String) {
             dialog.dismiss()
             if (pairing == value) return

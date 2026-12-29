@@ -40,7 +40,7 @@ def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200"), 
     for i, name in enumerate(targets):
         image = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))
         image[50] = revision if i == 0 else 99 + i
-        image[512:516] = struct.pack("<HH", 0xD798, 0xD798)
+        image[512:516] = struct.pack("<HH", 0xD789, 0xD789)
         digest = lib.sha(image)
         filename = f"demo_LumaFlash_{name}_{version}.bin"
         path = "images/" + filename
@@ -53,7 +53,7 @@ def bundle(root, version, revision, modify=None, *, targets=("ad100", "ad200"), 
                          pairing_plan=dict(source=digest, sites=[[site, "sync"]], test_sha256=lib.sha(image))))
     if modify:
         modify(rows)
-    raw = json.dumps(dict(schema=1, count=len(rows), profile="author-default", pairing="D798",
+    raw = json.dumps(dict(schema=1, count=len(rows), profile="author-default", pairing="D789",
                           commit="a" * 40, version=version, targets=rows)).encode()
     data = archive(dict(files, **{"manifest.json": raw}))
     path = root / lib.filename(version)
@@ -218,8 +218,8 @@ class LibraryUpdates(unittest.TestCase):
         self.assertFalse(list(self.cache.glob("*.fw")))
         active = self.restart().active
         self.assertEqual(active.select("ad100").raw_bytes, self.seed.select("ad100").raw_bytes)
-        self.assertEqual(before.payload[512:516], struct.pack("<HH", 0xA17C, 0xD798))
-        self.assertEqual(active.select("ad100", key="A17C").payload[512:516], struct.pack("<HH", 0xD798, 0xA17C))
+        self.assertEqual(before.payload[512:516], struct.pack("<HH", 0xA17C, 0xD789))
+        self.assertEqual(active.select("ad100", key="A17C").payload[512:516], struct.pack("<HH", 0xD789, 0xA17C))
 
     def test_disconnect_corruption_or_disk_failure_never_changes_active(self):
         data = self.files[self.asset]

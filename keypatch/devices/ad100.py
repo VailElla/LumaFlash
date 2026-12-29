@@ -2548,7 +2548,7 @@ def _unpatch_sync_only(patched: bytes) -> bytes:
 def _unpatch(patched: bytes, options: dict | None = None) -> bytes:
     """把全部补丁区还原成原版字节（由本地输入校验原版 harness）。"""
     buf = bytearray(patched)
-    for addr, orig, _new, _desc in _all_patches(0xD798, options):
+    for addr, orig, _new, _desc in _all_patches(0xD789, options):
         off = _off(addr)
         buf[off:off + len(orig)] = orig
     return bytes(buf)

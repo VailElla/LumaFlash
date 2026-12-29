@@ -244,10 +244,10 @@ def verify_combo_with_keypatch() -> tuple[int, int]:
         from devices import x3c as kp_x3c
     fw_path = REPO_ROOT / SPECS["x3c"].fw_relpath
     raw = fw_path.read_bytes()
-    res = kp_x3c.apply(raw, key=0xD798)
+    res = kp_x3c.apply(raw, key=0xD789)
     combo = res[0] if isinstance(res, tuple) else res
     # Verify keypatch's own verify() passes with usb_trigger=True
-    v_res = kp_x3c.verify(combo, key=0xD798)
+    v_res = kp_x3c.verify(combo, key=0xD789)
     kp_ok = all(ok for ok, _ in v_res)
     # Run FIRE test on combo image
     spec = SPECS["x3c"]

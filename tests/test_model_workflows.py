@@ -574,14 +574,6 @@ class Workflows(unittest.TestCase):
                  selected_groups=["A"], groups_state={"A": {"mode": "TTL"}})
         for did in sorted(catalog.RX):
             with self.subTest(target=did):
-                if did in catalog.RELAY:
-                    with self.assertRaises(ValueError):
-                        self.add("lamp", did, group="A", ttl_receive="standard")
-                    self.add("lamp", did, group="A")
-                    lamp = self.shoot(e5={"A": 152}, b9={"A": 67})
-                    self.assertEqual(lamp["last_measurement"]["source"], "E5")
-                    self.studio.remove_node("lamp")
-                    continue
                 self.add("lamp", did, group="A", ttl_receive="standard")
                 lamp = self.shoot(e5={"A": 152}, b9={"A": 67})
                 self.assertEqual(lamp["last_measurement"]["source"], "B9")

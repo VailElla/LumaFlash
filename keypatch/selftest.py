@@ -4,7 +4,7 @@
 用法（在 <repo> 根目录下）::
 
     tools\\python\\python.exe keypatch\\selftest.py
-    tools\\python\\python.exe keypatch\\selftest.py --key 6B21 --test-options
+    tools\\python\\python.exe keypatch\\selftest.py --key D789 --test-options
     tools\\python\\python.exe keypatch\\selftest.py --strict
     tools\\python\\python.exe keypatch\\selftest.py --out %TEMP%\\kp_test
 
@@ -191,7 +191,7 @@ def verify_variants(mod, orig: bytes, key: int):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="keypatch 总自检")
-    ap.add_argument("--key", default="6B21", help="测试用密钥（默认 6B21）")
+    ap.add_argument("--key", default="D789", help="测试用密钥（默认 D789）")
     ap.add_argument("--out", default=None,
                     help="输出目录（默认临时目录，避免覆盖 keypatch/out 里的正式成品）")
     ap.add_argument("--strict", action="store_true",

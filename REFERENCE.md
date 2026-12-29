@@ -240,16 +240,16 @@ python keypatch/keypatch.py list                                                
 python keypatch/keypatch.py info --device x3c                                         # 查看单台设备详情与可选开关
 python keypatch/keypatch.py keygen                                                    # 随机生成合法 16 位密钥
 python keypatch/keypatch.py keygen --passphrase "我的专属口令"                          # 由口令确定性派生密钥
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --verify                  # 单台生成并执行 Unicorn 验证
-python keypatch/keypatch.py patch --device x3c --key 0xD798 --ar-secret <32位HEX或强口令> --verify  # 启用独立 128-bit 高熵 AR 密钥（防离线穷举）
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt unlock_8192=true --verify   # 实验 1/8192 超低功率
-python keypatch/keypatch.py patch --device ad200 --key 0xD798 --opt overdrive_level=1.3 --verify # 娱乐 1.3/1（可能损坏设备）
-python keypatch/keypatch.py patch --device x3pro --key 0xD798 --opt group_controls=true --verify # X3 Pro 全卡口单组调节（默认关闭；C 版 ID 为 x3pro）
-python keypatch/keypatch.py patch --device v100n --key 0xD798 --opt tx_gr_scroll=true --verify  # V100 主控 Gr 选组与单组调节（默认关闭）
-python keypatch/keypatch.py patch --device it30prol --key 0xD798 --opt tx_gr_scroll=true --verify # iT30Pro 主控 Gr 九宫格/预设/单组遥控（默认关闭）
-python keypatch/keypatch.py patch-all --key 0xD798 --verify                           # 全系批量生成同一把密钥
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --verify                  # 单台生成并执行 Unicorn 验证
+python keypatch/keypatch.py patch --device x3c --key 0xD789 --ar-secret <32位HEX或强口令> --verify  # 启用独立 128-bit 高熵 AR 密钥（防离线穷举）
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt unlock_8192=true --verify   # 实验 1/8192 超低功率
+python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt overdrive_level=1.3 --verify # 娱乐 1.3/1（可能损坏设备）
+python keypatch/keypatch.py patch --device x3pro --key 0xD789 --opt group_controls=true --verify # X3 Pro 全卡口单组调节（默认关闭；C 版 ID 为 x3pro）
+python keypatch/keypatch.py patch --device v100n --key 0xD789 --opt tx_gr_scroll=true --verify  # V100 主控 Gr 选组与单组调节（默认关闭）
+python keypatch/keypatch.py patch --device it30prol --key 0xD789 --opt tx_gr_scroll=true --verify # iT30Pro 主控 Gr 九宫格/预设/单组遥控（默认关闭）
+python keypatch/keypatch.py patch-all --key 0xD789 --verify                           # 全系批量生成同一把密钥
 python keypatch/antireplay.py                                                         # 独立运行 SPECK-64/128 + Thumb-1 防重放内核自检
-python keypatch/selftest.py --key 0xD798 --test-options --strict                      # 全系 125 款+ 多选项变体严格总自检
+python keypatch/selftest.py --key 0xD789 --test-options --strict                      # 全系 125 款+ 多选项变体严格总自检
 ```
 
 产物默认输出到 `keypatch/out/`（已 gitignore）。设备模块开发接口见 [`keypatch/INTERFACE.md`](keypatch/INTERFACE.md)。
@@ -339,7 +339,7 @@ godox-firmware-lab/
 python keypatch/antireplay.py
 
 # 2. 全系 125 款已注册机型+ 选项变体严格回归（Unicorn 2.1.4 真实机器码）
-python keypatch/selftest.py --key 0xD798 --test-options --strict
+python keypatch/selftest.py --key 0xD789 --test-options --strict
 
 # 3. X3 Pro 全 5 版四合一常亮灯引擎 + keypatch 零冲突叠加验证（173/173）
 python keypatch/verify_x3pro_led_prog.py

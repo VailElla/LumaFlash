@@ -384,9 +384,19 @@ class Panel:
             self.assertTrue(ok, why)
 
     def test_touch_to_uart_and_pixels(self):
+        self._touch_to_uart_and_pixels(self.image, self.spec.device_dir)
+        if self.spec.device_dir == "x3pros":
+            with self.subTest(mode="id99"):
+                options = {"mode": "id99", "led_mgr": True}
+                image, _ = self.device.apply(self.source, 0xD789, options=options)
+                for ok, why in self.device.verify(image, 0xD789, options=options):
+                    self.assertTrue(ok, why)
+                self._touch_to_uart_and_pixels(image, "x3pros-id99")
+
+    def _touch_to_uart_and_pixels(self, image, folder):
         # One CPU from the TouchGFX callback to the UART data register.
         from board import Board as Display
-        q = Display(self.image, device=self.spec.device_dir, focus=0)
+        q = Display(image, device=self.spec.device_dir, focus=0)
         q.tick(16)
         wire = bytearray()
         q.cpu.mem_map(lp.panel.USART2 & ~4095, 4096)
@@ -415,7 +425,7 @@ class Panel:
             q.tick()
             frame = q.frame()
             if SCREENS_DIR:
-                dest = Path(SCREENS_DIR) / self.spec.device_dir
+                dest = Path(SCREENS_DIR) / folder
                 dest.mkdir(parents=True, exist_ok=True)
                 frame.save(dest / (name + ".png"))
             return frame

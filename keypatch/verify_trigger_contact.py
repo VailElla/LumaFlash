@@ -257,7 +257,7 @@ class Center(unittest.TestCase):
 
     def test_id99_keeps_the_standard_shoe(self):
         d = "x3pros"
-        image = h.load(d).apply(h._original(d), 0x6B21, {"mode": "id99"})[0]
+        image = h.load(d).apply(h._original(d), 0xD789, {"mode": "id99"})[0]
         rx = _image("ad200proii_mask")
         levels = [receive(rx, params, burst, p)
                   for _, p, params, burst in cases(d, image, protocols=(0,))]

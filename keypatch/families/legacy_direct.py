@@ -322,6 +322,8 @@ def verify_receiver(device, base, data):
     rx = RECEIVERS[device]
     u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     u.mem_map(0x08000000, 0x40000)
+    if device.startswith("x1r"):
+        u.mem_map(0x08080000, 0x1000)
     u.mem_write(base, data)
     ram, sp = 0x20000000, 0x2000F000
     u.mem_map(ram, 0x10000)

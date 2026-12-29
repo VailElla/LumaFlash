@@ -98,7 +98,7 @@ def replay(route, cases):
 
 
 def verify(images, exhaustive=False):
-    master = antireplay.derive_master_key_128(0xD798, salt=link.DOMAIN)
+    master = antireplay.derive_master_key_128(0xD789, salt=link.DOMAIN)
     cases = [
         (p[2], p[3])
         for goal in range(3)

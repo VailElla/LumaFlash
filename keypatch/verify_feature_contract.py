@@ -124,7 +124,7 @@ class CatalogTest(unittest.TestCase):
             menus = row["capabilities"]["ttl_menu"]
             with self.subTest(did=did):
                 self.assertEqual("tx" in menus, did in _SENDERS)
-                self.assertEqual("rx" in menus, did in _RECEIVERS and dev["kind"] == "flash")
+                self.assertEqual("rx" in menus, did in _RECEIVERS)
             for role, spec in menus.items():
                 deps = spec["requires"]
                 self.assertTrue(set(deps) <= {o["id"] for o in row["options"]})
@@ -155,7 +155,7 @@ class CatalogTest(unittest.TestCase):
                          set(itertools.product(self.targets, codes)))
         self.assertEqual(set(catalog.MODE_LINK_ROUTES), catalog.TX)
         wireless = {r["目标 ID"]: r for r in matrix if r["功能码"] == "A12"}
-        self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.STUDIO)
+        self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.RX)
         self.assertEqual(sum(len(group) for group, *_ in catalog.PREFERENCE_ADAPTERS), len(catalog.PREFERENCE))
         for did, dev in self.targets.items():
             self.assertNotRegex(dev.get("notes", ""), field_required, did)
@@ -258,7 +258,7 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(legacy["controls"]["B07"]["state"], "built_in")
         self.assertTrue(legacy["linear_tx"])
         self.assertTrue(legacy["ttl_menu"]["tx"]["enabled"])
-        self.assertFalse(legacy["radio"]["tx_slot"])
+        self.assertTrue(legacy["radio"]["tx_slot"])
 
     def test_exposure_paths_and_build_choices(self):
         from families import shutter, xpro_meter
@@ -313,7 +313,7 @@ class CatalogTest(unittest.TestCase):
             for bit, role in ((1, "tx"), (2, "rx")):
                 self.assertEqual(catalog.capabilities("tt350s", opts)["ttl_menu"][role]["enabled"],
                                  bit in visible)
-        for did in ("ad600bmii", "ad600bm_g3", "x1rs", "xr", "xrs", "x3s_old"):
+        for did in ("ad600bmii", "ad600bm_g3", "x3s_old"):
             self.assertFalse(catalog.capabilities(did)["ttl_menu"], did)
 
     def test_slot_limits_and_options(self):
@@ -455,7 +455,8 @@ class CatalogTest(unittest.TestCase):
         overrides = {"mode": "id99", "id99_ttl": True, "native_ttl": True, "touch_ui": False}
         legacy = config.project(self.targets["x3pros"], overrides)["capabilities"]
         self.assertTrue(legacy["linear_tx"])
-        self.assertIsNone(legacy["radio"]["mode_link_entry"])
+        self.assertTrue(legacy["radio"]["mode_link_entry"])
+        self.assertTrue(legacy["radio"]["ar_selectable"])
         for d in catalog.X3:
             without_key = config.project(self.targets[d], {"touch_ui": False})["capabilities"]
             self.assertEqual(without_key["radio"]["mode_link_entry"], "分组设置 / Link")
@@ -497,7 +498,7 @@ class CatalogTest(unittest.TestCase):
         pro = simulation["ad200proii_mask"]
         self.assertTrue(pro["simulator_controls"]["supports_led_ctrl"])
         self.assertFalse(pro["capabilities"]["modeling_control"])
-        self.assertIn("A04", desktop["xrs"]["capabilities"]["unverified"])
+        self.assertNotIn("A04", desktop["xrs"]["capabilities"]["unverified"])
 
     def test_switch_dependencies_and_radio_isolation(self):
         for did in ("it32_wz", "v480s", "v100s", "x3c", "it30pros", "tt350s", "x3pros"):

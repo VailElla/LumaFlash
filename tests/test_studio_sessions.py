@@ -54,12 +54,12 @@ class StudioSessions(unittest.TestCase):
 
         with patch.object(self.manager.store, "get_module", side_effect=missing):
             with self.assertRaises(SimError):
-                self.post("preset", preset="full_studio", key="0x6B21")
+                self.post("preset", preset="full_studio", key="0xD789")
         after = self.manager.studio_state()
         for field in ("active_preset", "default_key", "rf_recent", "rf_stats"):
             self.assertEqual(after[field], before[field])
         shot = self.post("nodes/x3c-dual/action", action="shutter_fire")
         self.assertEqual([n["flash_count"] for n in shot["nodes"]], [0, 2, 2, 2])
-        scene = self.post("preset", preset="full_studio", key="0x6B21")
+        scene = self.post("preset", preset="full_studio", key="0xD789")
         self.assertEqual(len(scene["nodes"]), 8)
         self.assertEqual(scene["rf_stats"]["buffered"], 0)

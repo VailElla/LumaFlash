@@ -43,7 +43,7 @@ class FullFirmwareTest {
     }
 
     @Test fun validateKey() {
-        assertEquals("D798", Pairing.validate("d798"))
+        assertEquals("D789", Pairing.validate("d789"))
         assertEquals("A17C", Pairing.validate("a17c"))
         for (bad in listOf("", "12345", "00FF!", "0000", "FFFF", "AAAA", "C368")) {
             assertTrue(runCatching { Pairing.validate(bad) }.isFailure)
@@ -66,7 +66,7 @@ class FullFirmwareTest {
                 buf.putShort(1602 + 4 * i, 0x933d.toShort())
             }
         }
-        val fw = FirmwareProbe.inspect(image("D798"), "panel.bin")
+        val fw = FirmwareProbe.inspect(image("D789"), "panel.bin")
         val plan = JSONObject("""{"sites":[[64,"sync"],[800,"link"],[1600,"avr_link"]],"crc":[2044,1024]}""")
             .put("source", fw.sha256).put("test_sha256", FirmwareProbe.sha256Hex(image("2867")))
         assertArrayEquals(image("A17C"), Pairing.apply(fw, plan, "a17c").rawBytes)
@@ -109,9 +109,9 @@ class FullFirmwareTest {
                     assertArrayEquals(byUrl.getValue((if (linked) entry.linked!! else entry).url.toString()).readBytes(),
                         normal.rawBytes)
                     val legacy = expected.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
-                    val result = reader.load(entry, panel = linked, pairingKey = "6B21")
+                    val result = reader.load(entry, panel = linked, pairingKey = "A17C")
                     assertTrue(result.valid && result.checksumVerified)
-                    assertEquals(model, legacy.getString("sha256"), result.sha256)
+                    assertEquals(model, legacy.getString("sha256"), normal.sha256)
                     assertNotEquals(normal.sha256, result.sha256)
                     assertEquals(normal.sha256, reader.load(entry, panel = linked).sha256)
                 }

@@ -15,7 +15,7 @@ for (const legacy of [true, "true", false, null]) {
 for (const usb of ["default","on","off"]) {
   assert.equal(M.usbPreference({usb}),usb);
   const batch = usb === "default" ? {} : {usb_trigger:usb === "on"};
-  const settings = {queue:rows.map(d => d.id),done:[],autoFetch:false,key:"D798",secret:""};
+  const settings = {queue:rows.map(d => d.id),done:[],autoFetch:false,key:"D789",secret:""};
   for (const target of rows) {
     const hasUsb = [...enabled,...optional].includes(target);
     for (const panel of [{},{usb_trigger:false},{usb_trigger:true}]) {

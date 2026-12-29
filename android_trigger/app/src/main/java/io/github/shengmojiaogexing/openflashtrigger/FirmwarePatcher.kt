@@ -108,7 +108,7 @@ object FirmwarePatcher {
             val cand = RNG.nextInt(0x10000)
             if (validateKey16(cand) == null) return cand
         }
-        return 0xD798
+        return 0xD789
     }
 
     fun deriveKey16FromPassphrase(passphrase: String): Int {
@@ -121,7 +121,7 @@ object FirmwarePatcher {
             val cand = ((d[0].toInt() and 0xFF) shl 8) or (d[1].toInt() and 0xFF)
             if (validateKey16(cand) == null) return cand
         }
-        return 0xD798
+        return 0xD789
     }
 
     // ==================== 2. 128-bit AR 独立密钥与 CC2500 频偏派生 ====================
@@ -554,7 +554,7 @@ object FirmwarePatcher {
 
     fun loadLastKeys(context: Context): Pair<String, String> {
         val sp = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-        return (sp.getString(KEY_LAST_KEY, "D798") ?: "D798") to (sp.getString(KEY_LAST_AR, "") ?: "")
+        return (sp.getString(KEY_LAST_KEY, "D789") ?: "D789") to (sp.getString(KEY_LAST_AR, "") ?: "")
     }
 
     fun saveLastKeys(context: Context, keyHex: String, arSecret: String) {
