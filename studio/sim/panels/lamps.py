@@ -131,6 +131,9 @@ class AD200II(PowerDisplay):
 
     def input(self, key, *_):
         m = self.mod
+        # A Studio configuration change can arrive before the LCD redraw.
+        # Start the native detent at the currently accepted local power.
+        self.write_level()
         # Enter the original rotary branch with its register and stack ABI.
         self.write(m.RAM_MODE_FLAGS + 0x24, 250, 2)
         self.write(self.sp, struct.pack("<6I", 0, 0, 0, 0, 0, STOP | 1))
@@ -141,11 +144,17 @@ class AD200II(PowerDisplay):
         else:
             self.uc.reg_write(R0 + 4, m.RAM_MODE_FLAGS)
             self.call(0xDC20, 0, self.read(F + 0xD99A))
-        self.call(0x148AC)
         value = self.read(m.RAM_M_POWER)
         if self.has_native_top_step and value == 0 and self.read(m.OD11_FLAG_ADDR):
             value = protocol.radio.OVERDRIVE
-        self.publish_level(value)
+        requested = protocol.decode_power_byte(value)
+        if requested is not None:
+            low, high = self.node.local_bounds()
+            self.node.power_tenths = max(low, min(high, requested))
+            if self.node.power_tenths != requested:
+                # Keep the real LCD and model at the same configured stop.
+                self.write_level()
+        self.call(0x148AC)
 
     def advance(self):
         self.write_level()

@@ -380,6 +380,53 @@ class Boundary(unittest.TestCase):
                 finally:
                     sim.remove_node("lamp")
 
+    def test_ad200proii_live_dial_respects_configured_head_bounds(self):
+        from sim.manager import StudioSimManager
+
+        name = "ad200proii_mask"
+        mod = load(name)
+        if not Path(common.resolve_repo_path(mod.DEVICE["image"])).is_file():
+            self.skipTest("Pinned AD200 Pro II V1.05 image unavailable")
+        sim = StudioSimManager()
+        self.addCleanup(sim.close)
+        row = sim.add_node(dict(device_id=name, node_id="lamp", firmware_mode="patched",
+                                mode="M", power="1/1", max_power="1/1", key_enabled=False))["node"]
+        self.assertLess(row["tier"], 3)
+        node = sim._get_node("lamp")
+        display = node.native_display()
+
+        def turn(key, expected, *, repeat=1):
+            result = sim.node_action("lamp", "panel_input", {"key": key, "repeat": repeat})
+            self.assertEqual(result["frames"], [])
+            self.assertIs(display, node.native_display())
+            self.assertEqual(result["screen"]["pixelHash"], display.frame.digest)
+            self.assertEqual(result["node"]["power"], expected)
+            return result["node"]
+
+        def configure(**settings):
+            return sim.update_node_config("lamp", settings)["node"]
+
+        ceiling = display.frame
+        self.assertEqual(turn("right", "1/1", repeat=3)["max_power"], "1/1")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 0)
+        self.assertEqual(display.frame, ceiling)
+        self.assertEqual(configure(power="1.1/1")["power"], "1/1")
+
+        self.assertEqual(configure(max_power="1/2", min_power="1/8")["power"], "1/2")
+        self.assertEqual(turn("right", "1/2")["max_power"], "1/2")
+        configure(power="1/8")
+        self.assertEqual(turn("left", "1/8")["min_power"], "1/8")
+        self.assertEqual(display.read(mod.RAM_M_POWER), 30)
+
+        configure(max_power="1.1/1", power="1/1")
+        turn("right", "1.1/1")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 1)
+        self.assertEqual(configure(max_power="1/1")["power"], "1/1")
+        # No intervening screen refresh: one left click must leave 1/1,
+        # not merely consume the previous 1.1/1 flag from the display CPU.
+        turn("left", "1/2+0.9")
+        self.assertEqual(display.read(mod.OD11_FLAG_ADDR), 0)
+
     def test_enhanced_starting_power_choices_follow_the_receiver(self):
         files = Selections()
         self.addCleanup(files.close)
