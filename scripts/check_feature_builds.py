@@ -74,6 +74,8 @@ def run(inputs, scratch, phone=None):
         if did == "x3pros":
             cases["legacy_id"] = ({"mode": "id99"}, None)
             cases["legacy_id_no_ttl"] = ({"mode": "id99", "id99_ttl": False}, None)
+            cases["legacy_id_no_native"] = ({"mode": "id99", "native_ttl": False}, None)
+            cases["key_button_no_legacy"] = ({"mode": "keybtn", "id99_ttl": False}, None)
 
         def preview(request):
             if phone:
@@ -124,7 +126,9 @@ def run(inputs, scratch, phone=None):
             if did == "x3pros":
                 import x3pro_native_ttl
                 actual = x3pro_native_ttl.detect_native_ttl(data, base=info["base"])
-                assert actual == (case != "without_native_ttl"), case
+                expected = options["native_ttl"] and (options["mode"] != "id99" or options["id99_ttl"])
+                caps = result["capabilities"]
+                assert actual == expected == caps["linear_tx"] == caps["ttl_menu"]["tx"]["enabled"], (did, case)
             profile_hash = sha(json.dumps(result, sort_keys=True).encode())
             output[did + "/" + case] = [sha(data), len(data), name, options, profile_hash]
     return output
