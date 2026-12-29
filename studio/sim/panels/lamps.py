@@ -198,8 +198,15 @@ class AD100II(PowerDisplay):
         m = self.mod
         before = self.read(m.STATE_BYTE)
         self.call({"left": m.F_F_FN, "right": m.F_A_FN, "press": 0x169E0}[key])
-        if self.read(m.RAM_CUR_PAGE) == 2:
+        page = self.read(m.RAM_CUR_PAGE)
+        if page == 2:
             self.call(m.REFRESH_FN, m.PAGE_STRUCT)
+        elif page == 7 and self.read(R + 0x11B):
+            # The device's foreground loop dispatches this dirty-page refresh
+            # before LVGL draws the Reset roller. Match it without running the
+            # rest of that loop or changing the native confirmation handler.
+            self.call(0x15F44, m.PAGE_STRUCT)
+            self.write(R + 0x11B, 0)
         for _ in range(4):
             self.advance()
         mode = self.read(m.STATE_BYTE)
