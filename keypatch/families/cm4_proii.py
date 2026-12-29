@@ -5407,6 +5407,18 @@ def _plan_it_ext(
     else:
         a = _ThumbAsm(ext.ext_cave_va, ext.ext_cave_va + ext.ext_cave_size)
     patches: list[tuple[int, bytes, bytes, str]] = []
+    compact_caption = {}
+    if it30_ttl_menu:
+        from . import it30_compact_caption
+
+        caption_asm = _ThumbAsm(it30_compact_caption.TEXT, it30_compact_caption.END)
+        caption_blob, compact_caption = it30_compact_caption.build(
+            caption_asm, ext, tuple(role for role, _ in it30_ttl_menu),
+        )
+        patches.append((
+            _off(it30_compact_caption.TEXT), b"\xff" * len(caption_blob), caption_blob,
+            "iT30 Pro compact TTL localized captions",
+        ))
 
     # 1) 启动零初始化 EXT_RAM_BASE (iT30Pro 同时清零 TX16_RAM_BASE 共 256 B)
     _emit_boot_zero_init(a, "boot_init", clear_tx16=is_it30pro)
@@ -6533,10 +6545,10 @@ def _plan_it_ext(
                     a.cmp_i(2, 0)
                     a.bcc16("ne", "cct_ttl_on_" + role)
                     a.adr(1, "s_ttl_default_" + role)
-                    a.b(ext.lv_label_set_text_va)
+                    a.b(compact_caption["text_" + role])
                     a.label("cct_ttl_on_" + role)
                     a.adr(1, "s_ttl_alternate_" + role)
-                    a.b(ext.lv_label_set_text_va)
+                    a.b(compact_caption["text_" + role])
                     a.label("cct_next_ttl_" + role)
                 a.adds_i(2, 1)
                 a.cmp_r(1, 2)
@@ -7296,6 +7308,15 @@ def _plan_it_ext(
         # Preserve the reserved tail bytes so no executable hook moves
         # (notably the Sony UI-independent continuation appended below).
         menu_va, menu_font = it_display.settings_font(spec)
+        if compact_caption:
+            caption_font = it30_compact_caption.font(ext)
+            patches.append((
+                _off(it30_compact_caption.FONT), b"\xff" * len(caption_font), caption_font,
+                "iT30 Pro compact TTL MENU24 glyphs",
+            ))
+            menu_font = bytearray(menu_font)
+            struct.pack_into("<I", menu_font, 20, it30_compact_caption.FONT)
+            menu_font = bytes(menu_font)
         patches.append((
             _off(menu_va), b"\xff" * len(menu_font), menu_font,
             "MENU24 中文 4bpp 抗锯齿字形",
