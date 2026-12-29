@@ -5419,6 +5419,11 @@ def _plan_it_ext(
             _off(it30_compact_caption.TEXT), b"\xff" * len(caption_blob), caption_blob,
             "iT30 Pro compact TTL localized captions",
         ))
+        icon_font = it30_compact_caption.icon_font(ext)
+        patches.append((
+            _off(it30_compact_caption.ICON_FONT), b"\xff" * len(icon_font), icon_font,
+            "iT30 Pro compact TTL tile glyphs",
+        ))
 
     # 1) 启动零初始化 EXT_RAM_BASE (iT30Pro 同时清零 TX16_RAM_BASE 共 256 B)
     _emit_boot_zero_init(a, "boot_init", clear_tx16=is_it30pro)
@@ -6148,7 +6153,9 @@ def _plan_it_ext(
             a.bl(ext.lv_set_text_font_va)
             a.adr(1, name)
             a.mov_r(0, 5)
-            a.bl(ext.lv_label_set_text_va)
+            target = (compact_caption["tile_" + name.removeprefix("ts_ttl_")]
+                      if name.startswith("ts_ttl_") else ext.lv_label_set_text_va)
+            a.bl(target)
         a.pop([2, 3, 4, 5], lr=True)
         a.movs(1, 0x40)                     # displaced: movs r1, #0x40
         a.movs(0, 0x4A)                     # displaced: movs r0, #0x4a
@@ -9684,6 +9691,7 @@ def _verify_it_ext(
         flags_cleared: list[tuple[int, int]] = []
         title_text = [""]
         tile_lbls: dict[int, str] = {}
+        tile_fonts: dict[int, int] = {}
         tile_bg: dict[int, int] = {}
 
         def h_car(_uc, addr, _sz, _user):
@@ -9695,6 +9703,8 @@ def _verify_it_ext(
                 _uc.mem_write(page_ptr + ext.car_tile_lbl_off, struct.pack("<I", t + 0x10))
             elif addr == ext.lv_set_bg_color_va:
                 tile_bg[_uc.reg_read(UC_ARM_REG_R0)] = _uc.reg_read(UC_ARM_REG_R1)
+            elif addr == ext.lv_set_text_font_va:
+                tile_fonts[_uc.reg_read(UC_ARM_REG_R0)] = _uc.reg_read(UC_ARM_REG_R1)
             elif addr == ext.lv_obj_align_va:
                 aligned[_uc.reg_read(UC_ARM_REG_R0)] = _uc.reg_read(UC_ARM_REG_R2)
             elif addr == ext.lv_obj_get_child_va:
@@ -9823,10 +9833,15 @@ def _verify_it_ext(
                         ok &= uc.mem_read(state + 4, 1)[0] == 5 and not uc.mem_read(state + 14, 1)[0]
                     ok &= uc.mem_read(RETAINED_CHOICES, 2) == bytes([0 if label.endswith("OFF") else 2, 0x5A])
                 check(ok, "PIN 手动、群拍互斥与退出恢复")
+                from . import it30_compact_caption
+
                 for offset, (name, initial, alternate, bit) in enumerate(compact_ttl, 4):
                     index = n_val + offset
                     tile = added_tiles[offset]
-                    ok = tile_lbls.get(tile + 0x10) == name and aligned.get(tile) == 128 + index * 118
+                    cn = ttl_labels.TX_CN if name == ttl_labels.TX_EN else ttl_labels.RX_CN
+                    ok = (tile_lbls.get(tile + 0x10) == cn.replace(" ", "\n", 1)
+                          and tile_fonts.get(tile + 0x10) == it30_compact_caption.ICON_FONT
+                          and aligned.get(tile) == 128 + index * 118)
                     uc.reg_write(UC_ARM_REG_R4, tile)
                     uc.reg_write(UC_ARM_REG_R6, page_ptr)
                     uc.reg_write(UC_ARM_REG_APSR, 0)
@@ -9843,6 +9858,22 @@ def _verify_it_ext(
                         ok &= uc.mem_read(RETAINED_CHOICES, 1)[0] == expected
                         ok &= uc.mem_read(ext.eep_ctrl_ram + ext.eep_dirty_off, 1)[0] == 1
                     check(ok, name + " native compact tile toggles and saves only its own preference")
+                if compact_ttl:
+                    # Locale changes recreate this carousel. Keep the native
+                    # 17px style and the exact old short labels in English.
+                    uc.mem_write(ext.car_title_settings_ram + lang_off, b"\x01")
+                    uc.mem_write(page_ptr + ext.car_spacer_off, struct.pack("<I", spacer_ptr))
+                    tile_seq[0] = 0x2000B600
+                    added_tiles.clear()
+                    tile_lbls.clear()
+                    tile_fonts.clear()
+                    uc.reg_write(UC_ARM_REG_R4 if ext.car_page_reg == 4 else UC_ARM_REG_R5, page_ptr)
+                    uc.reg_write(UC_ARM_REG_LR, st | 1)
+                    uc.emu_start(syms["cave_car_add_tiles"] | 1, st, count=2000)
+                    check(all(tile_lbls.get(added_tiles[offset] + 0x10) == name
+                              and tile_fonts.get(added_tiles[offset] + 0x10) == ext.font17_va
+                              for offset, (name, _, _, _) in enumerate(compact_ttl, 4)),
+                          "English compact TTL tile text and original 17px style")
 
     # 5) 抗重放 3 层防御真机校验 (write_reg + set_ch 频偏 + 0x1A 拦截 + 12B RX 验签/重放/KeeLoq + 12B TX 打包)
     if ar:
