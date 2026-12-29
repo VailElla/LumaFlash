@@ -632,7 +632,15 @@ def make_device_dict(spec: TriggerSpec) -> dict:
             opts_list.append(dial_usb.option())
         if spec.x2t_enabled or spec.xpro_kind == "xpro2" or spec.device_id == "xprop":
             from . import lighting
-            opts_list.append(lighting.option("control", "program"))
+            led = lighting.option("control", "program")
+            if spec.x2t_enabled or spec.xpro_kind == "xpro2":
+                led["desc"] = (
+                    "此选项控制原有射频常亮灯与四步编程。"
+                    "LumaSync 独立内置，开机默认关闭。在菜单 LUMASYNC 选 ON，"
+                    "选择 L1–L4 并打开 BIND。拨轮调亮度 0%–100%（0% 关灯），"
+                    "MODE 选择 CCT 或 RGB 色相与饱和度。离线回放覆盖主控串口，不含蓝牙模块转发和灯具响应。"
+                )
+            opts_list.append(led)
         d["options"] = opts_list
     elif spec.rx_ar_cc_init_fn:
         d["options"] = [antireplay.ANTI_REPLAY_OPTION]

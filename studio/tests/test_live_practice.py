@@ -771,6 +771,41 @@ class LiveImages(unittest.TestCase):
     def touch(self, key, x=0, y=0, x2=0, y2=0, name="tx0"):
         return self.run_op(name, "input", input=dict(key=key,x=x,y=y,x2=x2,y2=y2))["node"]
 
+    def test_lumasync_menu_keeps_flash_rows(self):
+        for model in sorted(catalog.BUTTON_MODULE):
+            with self.subTest(model=model):
+                if not Path(common.resolve_repo_path(load(model).DEVICE["image"])).is_file():
+                    self.skipTest(f"Missing pinned input for {model}")
+                # Force the current build even if an older library is installed.
+                node = self.attach("tx0", model, options={"led_mgr": False})
+                self.assertEqual(node["displayExecution"], "firmware")
+                groups = node["groups"]
+
+                def press(key):
+                    reply = self.run_op("tx0", "input", input={"key": key})
+                    self.assertFalse(reply.get("frames"))
+                    self.assertEqual(reply["node"]["groups"], groups)
+                    return reply["node"]["pixelHash"]
+
+                press("menu")
+                # One step back wraps to MODE LINK. The nine preceding rows
+                # belong to LumaSync on both small and large button displays.
+                for _ in range(10):
+                    off = press("left")
+                press("press")
+                press("right")
+                enabled = press("press")
+                self.assertNotEqual(off, enabled)
+                press("right")
+                press("right")
+                press("press")
+                press("right")
+                press("press")
+                press("right")
+                zero = press("press")
+                self.assertNotEqual(press("right"), zero)
+                self.assertEqual(press("left"), zero)
+
     def test_x2t_original_studio_power_ceiling_follows_native_dial(self):
         for model in sorted(catalog.X2T):
             with self.subTest(model=model):

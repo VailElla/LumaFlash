@@ -54,6 +54,7 @@ struct Reading {
     u8 value[5], fec[5], mask, sync, context, linear, tcm;
 };
 #include "../../shared/lamp_sequence.h"
+#include "../../shared/button_continuous_state.h"
 struct State {
     u8 ready, flags, note, slot;
     u16 reserved; /* preserve native hook offsets */
@@ -64,6 +65,7 @@ struct State {
     u32 fired;
     u8 cycle;
     struct ButtonLights lights;
+    struct Continuous continuous;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 596, "scene ABI");
@@ -187,6 +189,10 @@ void panel_toggle(unsigned index, unsigned forward) {
         link_edited();
         return;
     }
+    if (sync_row(index) < SYNC_ROWS) {
+        continuous_turn(sync_row(index), forward);
+        return;
+    }
     if (light_row(index) != 255) {
         light_turn(light_row(index), forward);
         return;
@@ -214,6 +220,10 @@ static void inverse(unsigned line) {
     for (unsigned i = 0; i < 288; ++i) B(P->frame + 144 * line + i) ^= 255;
 }
 void panel_menu(void) {
+    if (LIGHT_EDIT <= 1 && sync_row(CURSOR) < SYNC_ROWS) {
+        continuous_draw(sync_row(CURSOR));
+        return;
+    }
     if (EDIT <= 1 && link_row(CURSOR)) {
         link_draw(flags());
         return;

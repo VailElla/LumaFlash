@@ -737,7 +737,10 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("C10", "蓝牙直连")
     elif did in BUTTON_MODULE:
         add("C10", "蓝牙模块控制")
-        features["C10"]["limitation"] = "已核对模块串口收发与分组输出，未测无线配对"
+        features["C10"]["limitation"] = (
+            "LumaSync 独立常亮灯 L1–L4。在 LUMASYNC 开启并绑定，"
+            "拨轮调亮度 0%–100%、CCT 或 RGB。已离线回放主控串口，不含蓝牙转发。"
+        )
     if did in X3 | X3_PRO and "devinfo_batt" in opt:
         add("C11", "信息页电量", ("devinfo_batt",))
     elif did in BATTERY_BARS:

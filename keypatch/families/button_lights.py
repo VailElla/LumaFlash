@@ -27,20 +27,42 @@ SERVICES = {
 }
 
 
+# BE v2 source ID and native USART1 connection byte. The Z01 Cortex-M4
+# variants use SR/DR instead of ISR/TDR. Offsets are from 0x20000000.
+CONTINUOUS = {
+    "xpro2c": (0x11, 0x1E9), "xpro2s": (0x12, 0x1E9),
+    "xpro2n": (0x13, 0x1E8), "xpro2f": (0x14, 0x1EA),
+    "xpro2o": (0x15, 0x1EA), "xpro2l": (0x16, 0x1F0),
+    "x2tc": (0x21, 0xC4), "x2ts": (0x22, 0x200A4),
+    "x2tn": (0x23, 0x1C8), "x2tf": (0x24, 0x1C6),
+    "x2to": (0x25, 0x1C1), "x2tp": (0x26, 0x1C1),
+    "x2tc_v1": (0x27, 0x1C8), "x2tc_z01": (0x28, 0x200A4),
+    "x2ts_v1": (0x29, 0x1C0), "x2tn_z01": (0x2A, 0x200AC),
+}
+SYNC_ROWS = 9
+
+
 def install(spec, patches, helpers, period, first, program):
     from .trigger_cm0_m4 import _t_bl
 
     site, task = (0x08000000 + p for p in SERVICES[spec.device_id])
     send = USB_HID_SPECS[spec.device_id].a9_fn
-    table = struct.pack("<IIBB", task, send, first, int(program))
+    model, link = CONTINUOUS[spec.device_id]
+    table = struct.pack("<IIBBBBI", task, send, first, int(program), model,
+                        int(link >= 0x20000), 0x20000000 + link)
     patches.append((helpers - 16, b"\xff" * len(table), table, "C.Fn light menu profile"))
     patches.append((site, _t_bl(site, task), _t_bl(site, period), "C.Fn radio service"))
-    return first + (12 if program else 4)
+    return first + (12 if program else 4) + SYNC_ROWS
 
 
 def enabled(spec, payload):
     from . import x2t_panel, xpro2_panel
 
     helpers = x2t_panel.HELPERS if spec.x2t_enabled else xpro2_panel.HELPERS
+    # The previous X2T layout kept its 10-byte profile below 0x0801A400.
+    if spec.x2t_enabled:
+        pos = helpers - 16 - spec.base
+        if payload[pos:pos+4] != struct.pack("<I", 0x08000000 + SERVICES[spec.device_id][1]):
+            helpers = 0x0801A400
     pos = helpers - 16 + 9 - spec.base
     return pos < len(payload) and payload[pos] == 1
