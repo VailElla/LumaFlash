@@ -45,8 +45,9 @@ class LibraryUpdatesTest {
     private fun sha(bytes: ByteArray) = FirmwareProbe.sha256Hex(bytes)
     private fun image(rev: Int) = makeValidArmBin(2048).apply {
         this[40] = rev.toByte()
-        this[512] = 0x98.toByte()
-        this[513] = 0xD7.toByte()
+        val pairing = Pairing.PUBLIC.toInt(16)
+        this[512] = pairing.toByte()
+        this[513] = (pairing ushr 8).toByte()
         this[514] = this[512]
         this[515] = this[513]
     }
@@ -337,7 +338,7 @@ class LibraryUpdatesTest {
         val offline = LibraryUpdates(temp.root, embedded, signer) { _, _ -> fail("Unexpected network") }.active
         assertEquals(version, offline.catalog.version)
         assertEquals(embedded.catalog.images.keys, offline.catalog.images.keys)
-        verifySelections(offline)
+        verifySelections(offline, folder)
         val changes = offline.catalog.images.count { (id, row) -> row.digest != embedded.catalog.images.getValue(id).digest }
         assertEquals(changes, temp.root.listFiles()!!.count { it.name.endsWith(".fw") })
         println("Replayed ${offline.catalog.images.size} offline images, $changes changed")
@@ -358,17 +359,21 @@ class LibraryUpdatesTest {
                     LibraryCatalog(catalog.version, catalog.digest, catalog.raw, OnlineFirmware(temp.root), offline.catalog)
                 }
             }
-            verifySelections(upgraded.active)
+            verifySelections(upgraded.active, folder)
             println("Verified ${catalog.images.size} bundled images after application update")
         }
     }
 
-    private fun verifySelections(offline: FirmwareLibrary) {
+    private fun verifySelections(offline: FirmwareLibrary, folder: File) {
+        // Match the desktop's D789 output even for an immutable older archive.
+        val expected = JSONObject(folder.resolve(offline.catalog.digest + ".defaults.json").readText())
+        assertEquals(offline.catalog.images.size, expected.length())
         for (image in offline.catalog.images.values) {
             val entry = image.entry
             val normal = offline.select(entry.target.id, entry.target.panel, Pairing.PUBLIC)
             val custom = offline.select(entry.target.id, entry.target.panel, "2867")
-            assertEquals(entry.digest, normal.sha256)
+            assertEquals(expected.getString(entry.digest), normal.sha256)
+            assertEquals(entry.digest, offline.select(entry.target.id, entry.target.panel, entry.sourcePairing).sha256)
             assertEquals(entry.pairingPlan!!.getString("test_sha256"), custom.sha256)
             assertEquals(entry.target, custom.target)
             rehearsal(custom)
