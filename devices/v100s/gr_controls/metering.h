@@ -4,9 +4,8 @@
  * Never infer a physical output from either. */
 #define TX_LINEAR (B(0x1000fe88) & 2u)
 #define SHOT B(K_SHOT)
-static int main_shot(void) {
-    return SHOT == 10 || SHOT == 26 || ((MOUNT_O || MOUNT_C) && SHOT == 42);
-}
+/* Do not add volatile reads to the other camera paths. */
+#define MAIN_SHOT (SHOT == 10 || SHOT == 26 || ((MOUNT_O || MOUNT_C) && SHOT == 42))
 static unsigned context(void) {
     return (SHOT == 26 ? 1 : 0) | TX_LINEAR;
 }
@@ -38,12 +37,12 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
             S->collect = 1;
             S->since = W(K_CLOCK);
         } else if (cmd == 0xb4) {
-            S->armed = val == 2 && S->collect && main_shot();
+            S->armed = val == 2 && S->collect && MAIN_SHOT;
             S->collect = 0;
         }
         return;
     }
-    if (!S->collect || wire < 10 || wire >= 10 + 5 || !main_shot())
+    if (!S->collect || wire < 10 || wire >= 10 + 5 || !MAIN_SHOT)
         return;
     unsigned i = wire - 10;
     if (metered(i) && cmd == (TX_LINEAR ? 0xe5u : 0xb9u)) {
@@ -61,7 +60,7 @@ __attribute__((used, noinline)) static void completed(unsigned trigger) {
         return;
     }
     S->armed = 0;
-    if (!TX || MULTI || !main_shot() || !(S->policy & TCM) ||
+    if (!TX || MULTI || !MAIN_SHOT || !(S->policy & TCM) ||
         S->identity != identity() || W(K_CLOCK) - S->since > 250) {
         discard_pending();
         return;
@@ -97,6 +96,6 @@ static unsigned consume(unsigned i) {
     unsigned sample = S->sample[i];
     S->sample[i] = S->stage[i] = 0;
     return (S->policy & TCM) && S->identity == identity() && S->sample_fec[i] == *compensation(i) &&
-           (S->source[i] & 2) == TX_LINEAR && (!main_shot() || S->source[i] == context())
+           (S->source[i] & 2) == TX_LINEAR && (!MAIN_SHOT || S->source[i] == context())
                ? sample : 0;
 }

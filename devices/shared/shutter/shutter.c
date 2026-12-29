@@ -23,7 +23,8 @@
 #define K_MOUNT_O 0
 #endif
 #define O_NORMAL (K_MOUNT_O && B(K_PACKET) == 0xb6 && !B(K_PACKET + 1) && !MULTI && !PRELOAD)
-#define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (B(K_SHOT) == 42 && (K_MOUNT_C || O_NORMAL)))
+#define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || \
+              ((K_MOUNT_C || K_MOUNT_O) && B(K_SHOT) == 42 && (K_MOUNT_C || O_NORMAL)))
 #define MULTI ((B(K_SHOE_MODE) & 3) == 2)
 enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL, METERING };
 struct round {
