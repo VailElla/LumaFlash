@@ -83,7 +83,7 @@ def prepare(body):
         version, offline = snapshot.catalog.version, True
     else:
         client = online.OnlineFirmware(guide.cache_dir())
-        catalog = client.catalog(online.DEFAULT_SOURCE)
+        catalog = client.official_catalog()
         entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
         version, offline = catalog["version"], catalog["offline"]
     if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
@@ -94,7 +94,7 @@ def prepare(body):
         fw = snapshot.select(row["id"], panel, key)
     else:
         digest = (entry["linked"] if panel else entry)["sha256"]
-        fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key)
+        fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key, official=True)
     if fw.g3_is_v2_container != row["container"] or not fw.flash_segments(row["generation"]):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)

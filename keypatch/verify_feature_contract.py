@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -182,6 +183,42 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(p["manual_outputs"], ["ChA", "ChB"])
         self.assertEqual(p["shared_budget_ws"], 2400)
         self.assertTrue(all(p["assessments"][k] == "不适用" for k in ("A01", "A02", "A03", "A04", "A05", "A14")))
+
+    def test_mode_link_build_copy_keeps_hardware_routes(self):
+        for did, info in self.targets.items():
+            with self.subTest(device=did):
+                projected = config.project(info)
+                before = json.dumps(projected, sort_keys=True)
+                row = config.presentation(projected)
+                self.assertEqual(json.dumps(projected, sort_keys=True), before)
+                self.assertEqual(row["capabilities"], projected["capabilities"])
+                radio = row["capabilities"]["radio"]
+                self.assertEqual(radio["mode_link_entry"], catalog.MODE_LINK_ROUTES.get(did))
+                visible = [row.get(k, "") for k in ("summary", "notes", "danger_warning")]
+                visible.extend(row.get("usage", {}).values())
+                for o in row["options"]:
+                    visible.extend(o.get(k, "") for k in ("label", "description", "desc", "help", "risk"))
+                for label in visible:
+                    if isinstance(label, str):
+                        if did in catalog.XPRO | catalog.XPRO_II | catalog.X2T | catalog.DOT:
+                            label = re.sub(r"(?:C\.Fn|KEY) → TTL TX（机身字样）", "", label)
+                        self.assertNotRegex(label, r"\b(?:TX|RX|TX_ID)\b|TTL(?:Proto|协议|发送)|TTL (?:Proto\b|发送)")
+                self.assertNotIn("Mode Link", row["summary"])
+                if did in catalog.X5:
+                    self.assertIn("本次构建：TTL 页第二行，中文机身显示「同步」", row["summary"])
+                if did in catalog.XPRO | catalog.XPRO_II | catalog.X2T | catalog.DOT:
+                    item = next(o for o in row["options"] if o["id"] == "native_ttl")
+                    path = ("KEY" if did in catalog.XPRO_II else "C.Fn") + " → TTL TX（机身字样）"
+                    self.assertIn(path, item["description"])
+                    self.assertEqual(catalog.TX_LABEL, item["label"])
+                    self.assertEqual(row, config.presentation(row))
+                if did in catalog.X3:
+                    self.assertIn("无线配对页底部", row["summary"])
+                    no_touch = config.project(info, {"touch_ui": False})
+                    self.assertIn("分组设置", no_touch["summary"])
+                    self.assertEqual(no_touch["capabilities"]["radio"]["mode_link_entry"], "分组设置 / Link")
+                if did in catalog.IT30 | catalog.V100 | catalog.V480:
+                    self.assertIn("机身设置", row["summary"])
 
     def test_shoot_menu_is_independent_of_the_numbered_slot(self):
         slots = set()
@@ -461,7 +498,7 @@ class CatalogTest(unittest.TestCase):
         for did in ("it32_wz", "v480s", "v100s", "x3c", "it30pros", "tt350s", "x3pros"):
             info = self.targets[did]
             defaults = common.normalize_options(info)
-            axes = [k for k in ("touch_ui", "tx_gr_scroll", "native_ttl", "canon_ttl")
+            axes = [k for k in ("touch_ui", "tx_gr_scroll", "native_ttl")
                     if k in defaults]
             for case in itertools.product((True, False), repeat=len(axes)):
                 options = dict(zip(axes, case))
@@ -475,7 +512,7 @@ class CatalogTest(unittest.TestCase):
                 if did == "v100s":
                     self.assertTrue(all(c["enabled"] for c in cap["ttl_menu"].values()))
                 if did == "x3c":
-                    self.assertEqual(cap["linear_tx"], options["canon_ttl"])
+                    self.assertEqual(cap["linear_tx"], options["native_ttl"])
                 if did == "x3pros":
                     self.assertEqual(cap["ttl_menu"]["tx"]["enabled"],
                                      options["native_ttl"])
@@ -556,6 +593,16 @@ for d in rows:
     result = json.loads(app.preview_options_json(d['id'], '{}'))
     assert result['saved'] == {} and result['states'] == d['option_states']
     assert result['capabilities'] == d['capabilities']
+    if d['id'] in ('it32', 'it32r', 'it32_wz'):
+        assert '本次构建：TTL 页第二行，中文机身显示「同步」' in result['summary']
+        assert 'TX Link' not in result['summary']
+        assert result['capabilities']['radio']['mode_link_entry'] == 'TTL 页 / TX Link'
+    if d['id'] in ('x2tc', 'xpro2c'):
+        path = 'C.Fn' if d['id'] == 'x2tc' else 'KEY'
+        route = path + ' → TTL TX（机身字样）'
+        assert route in result['usage']['native_ttl']
+        opt = next(o for o in d['options'] if o['id'] == 'native_ttl')
+        assert opt['label'] == 'TTL 发射' and route in opt['description']
     assert json.loads(app.preview_options_json(d['id'], json.dumps({'profile': result['profile']}))) == result
     for axis in ('min_power', 'max_power'):
         for val, case in d['power'][axis].items():
@@ -568,8 +615,8 @@ print(json.dumps(rows))
                 env={**os.environ, "GODOX_DATA_DIR": tmp, "OPENFLASH_DATA_DIR": tmp}, cwd=tmp))
             self.assertCountEqual(self.targets, [r["id"] for r in rows])
             for row in rows:
-                desk = config.project(self.targets[row["id"]])
-                for k in ("role", "kind", "identity", "capabilities", "power", "option_states"):
+                desk = config.presentation(config.project(self.targets[row["id"]]))
+                for k in ("role", "kind", "identity", "capabilities", "power", "option_states", "summary"):
                     self.assertEqual(desk[k], row[k], (row["id"], k))
                 for o, m in zip(desk["options"], row["options"], strict=True):
                     for k in ("id", "description", "default"):

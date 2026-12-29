@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,20 +85,7 @@ def _read_original(mod) -> bytes:
 
 def _radio_copy(text: str) -> str:
     """Localize console prose, never protocol fields, IDs or binary values."""
-    patterns = (
-        (r"TTL\s*(?:TX(?![A-Za-z0-9_])|发送|发射)", feature_catalog.TX_LABEL),
-        (r"TTL\s*(?:RX(?![A-Za-z0-9_])|接收)", feature_catalog.RX_LABEL),
-        (r"TTL\s*(?:Proto(?:col)?(?![A-Za-z0-9_])|协议)", feature_catalog.PROTOCOL_LABEL),
-        (r"(?:Master|主控)\s*(?:->\s*)?TX(?![A-Za-z0-9_])", "主控发射"),
-        (r"(?:Slave|从机|从属)\s*(?:->\s*)?RX(?![A-Za-z0-9_])", "从机接收"),
-        (r"(?<![A-Za-z0-9_])TX(?:_ID|\s+ID)(?![A-Za-z0-9_])", "机位编号"),
-        (r"(?<![A-Za-z0-9_])TX\s*/\s*RX(?![A-Za-z0-9_])", "收发"),
-        (r"(?<![A-Za-z0-9_])TX(?![A-Za-z0-9_])", "发射"),
-        (r"(?<![A-Za-z0-9_])RX(?![A-Za-z0-9_])", "接收"),
-    )
-    for pattern, label in patterns:
-        text = re.sub(pattern, label, text, flags=re.IGNORECASE)
-    return text
+    return feature_catalog.localize_radio_copy(text)
 
 
 def _physical_radio_aliases(device_id: str) -> str:
@@ -280,6 +266,7 @@ def cmd_patch_all(args) -> int:
             m = _load(d)
             for s in (m.DEVICE.get("options") or []):
                 all_declared.add(str(s["id"]))
+            all_declared.update(common.option_aliases(m.DEVICE))
         unmatched = [k for k in global_opts if k not in all_declared]
         if unmatched:
             raise common.PatchError("全局 --opt 包含没有任何设备支持的选项: %r" % (unmatched,))
@@ -296,8 +283,9 @@ def cmd_patch_all(args) -> int:
                   % (mod.DEVICE.get("name", d), d, _rel(img_path)))
             continue
         declared = {str(s["id"]) for s in (mod.DEVICE.get("options") or [])}
-        dev_opts = {k: v for k, v in global_opts.items() if k in declared}
-        dev_opts.update(per_dev_opts.get(d, {}))
+        declared.update(common.option_aliases(mod.DEVICE))
+        dev_opts = common.canonical_option_inputs(mod.DEVICE, {k: v for k, v in global_opts.items() if k in declared})
+        dev_opts.update(common.canonical_option_inputs(mod.DEVICE, per_dev_opts.get(d, {})))
         ok, dst = _patch_one(d, "0x%04X" % key, out_dir, args.verify, quiet=False,
                              do_container=args.container, options=dev_opts or None,
                              ar_secret=args.ar_secret or "")
@@ -397,7 +385,9 @@ def cmd_info(args) -> int:
                 type_hint = "bool"
             print("  - %-16s (%s, 默认=%s, 风险=%s) %s" % (oid, type_hint, default, risk, _radio_copy(label)))
             if desc:
-                print("    %s" % _radio_copy(desc))
+                displayed = (feature_catalog.localize_ttl_instructions(args.device, desc)
+                             if oid == "native_ttl" and ident["matched"] else _radio_copy(desc))
+                print("    %s" % displayed)
     aliases = _physical_radio_aliases(args.device) if ident["matched"] else ""
     if aliases:
         print("机身菜单对照 : " + aliases)

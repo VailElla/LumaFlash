@@ -49,7 +49,7 @@ class LightingOptions(unittest.TestCase):
             if "led_mgr" not in defaults:
                 continue
             axes = [k for k in ("group_controls", "tx_gr_scroll", "touch_ui", "native_ttl",
-                                "canon_ttl", "led_flash_mode", "preset") if k in defaults]
+                                "led_flash_mode", "preset") if k in defaults]
             for values in itertools.product((False, True), repeat=len(axes)):
                 with self.subTest(device=did, settings=values):
                     opts = dict(zip(axes, values))

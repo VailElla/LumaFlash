@@ -68,7 +68,7 @@ def run(inputs, scratch, phone=None):
             cases["explicit_256"] = ({}, "256")
         # Check the non-default firmware paths too. Select axes from the
         # original device schema, independently of the catalog under test.
-        for key in ("native_ttl", "canon_ttl", "tx_gr_scroll", "preset", "touch_ui", "key_menu14"):
+        for key in ("native_ttl", "tx_gr_scroll", "preset", "touch_ui", "key_menu14"):
             if key in defaults:
                 cases["without_" + key] = ({key: False}, None)
         if did == "x3pros":

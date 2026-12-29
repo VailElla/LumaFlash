@@ -160,7 +160,6 @@ OPTIONS = {
     "overdrive_11": ("power_max", "超频", "Overdrive", "OD"),
     "native_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "id99_ttl": ("metering", "ID=99 线性 TTL", "ID=99 linear TTL", "TTL"),
-    "canon_ttl": ("metering", "线性测光", "Linear TTL", "TTL"),
     "sony_oem_fix": ("metering", "热靴兼容", "Hot shoe compatibility", "TTL"),
     "tx_gr_scroll": ("group", "主控 Gr 选组", "Group selection", "Gr"),
     "group_controls": ("group", "单组同屏调节", "Group controls", "Gr"),
@@ -429,7 +428,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
 
 def _codec_dependencies(did: str, role: str) -> tuple[str, ...]:
     if did in (_TX_SWITCH if role == "tx" else _RX_SWITCH):
-        return ("canon_ttl" if did == "x3c" else "native_ttl",)
+        return ("native_ttl",)
     return ()
 
 
@@ -483,6 +482,37 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
             rx = "机内可独立设置接收。"
         rx += "首次与复位为「增强」。" + RECEIVE
     return tx, rx
+
+
+def localize_radio_copy(text: str) -> str:
+    """Translate user-facing prose, leaving identifiers and raw device routes alone."""
+    patterns = (
+        (r"TTL\s*(?:TX(?![A-Za-z0-9_])|发送|发射)", TX_LABEL),
+        (r"TTL\s*(?:RX(?![A-Za-z0-9_])|接收)", RX_LABEL),
+        (r"TTL\s*(?:Proto(?:col)?(?![A-Za-z0-9_])|协议)", PROTOCOL_LABEL),
+        (r"(?:Master|主控)\s*(?:->\s*)?TX(?![A-Za-z0-9_])", "主控发射"),
+        (r"(?:Slave|从机|从属)\s*(?:->\s*)?RX(?![A-Za-z0-9_])", "从机接收"),
+        (r"(?<![A-Za-z0-9_])TX(?:_ID|\s+ID)(?![A-Za-z0-9_])", "机位编号"),
+        (r"(?<![A-Za-z0-9_])TX\s*/\s*RX(?![A-Za-z0-9_])", "收发"),
+        (r"(?<![A-Za-z0-9_])TX(?![A-Za-z0-9_])", "发射"),
+        (r"(?<![A-Za-z0-9_])RX(?![A-Za-z0-9_])", "接收"),
+    )
+    for pattern, label in patterns:
+        text = re.sub(pattern, label, text, flags=re.IGNORECASE)
+    return text
+
+
+def localize_ttl_instructions(did: str, text: str) -> str:
+    """Translate the explanation while marking the actual printed C.Fn path."""
+    if did in XPRO_II:
+        path = "KEY → TTL TX"
+    elif did in XPRO | X2T | DOT:
+        path = "C.Fn → TTL TX"
+    else:
+        return localize_radio_copy(text)
+    parts = re.split(rf"({re.escape(path)})(?:（机身字样）)?", text)
+    return "".join(part + "（机身字样）" if i % 2 else localize_radio_copy(part)
+                   for i, part in enumerate(parts))
 
 
 def describe(info: dict, *, reviewed: bool = True) -> dict:
@@ -542,7 +572,7 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
                     if isinstance(choice, dict) and isinstance(choice.get("label"), str) else choice
                     for choice in opt["choices"]
                 ]
-        if key in ("native_ttl", "canon_ttl"):
+        if key == "native_ttl":
             if tx and did in _RX_SWITCH:
                 opt["label"] = SHARED_TTL_LABEL
             else:

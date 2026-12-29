@@ -142,8 +142,14 @@ export async function x3proBuildChecks({evalJs, check}) {
     };
     const select = title => [...$("capControls").querySelectorAll("label")]
       .find(l => l.firstChild.textContent === title)?.querySelector("select");
-    const apply = () => [...$("capControls").querySelectorAll("button")]
-      .find(b => b.textContent === "应用并重启").click();
+    const button = title => [...$("capControls").querySelectorAll("button")]
+      .find(b => b.textContent === title);
+    const apply = () => button("应用并重启").click();
+    const pair = async (card, selection) => {
+      button(selection).click();
+      await card.dispatchDone;
+      inspector(card);
+    };
     try {
       choose(target, "x3pros");
       const card = cards.get(current());
@@ -151,22 +157,51 @@ export async function x3proBuildChecks({evalJs, check}) {
       inspector(card);
       const mode = () => select("密钥开关方式");
       const legacyTtl = () => select("ID=99 线性 TTL");
-      if (!mode() || !legacyTtl()?.disabled) return "默认配置";
-      choose(mode(), "id99");
-      if (legacyTtl().disabled) return "兼容构建未开放 TTL";
+      const buildSecret = () => [...$("capControls").querySelectorAll("label")]
+        .find(l => l.firstChild.textContent === "AR 安全密钥")?.querySelector("input");
+      const enhancedTouch = () => select("独立触摸屏 KEY Mode 入口 + 主屏金黄 KEY 徽标");
+      if (!mode() || !legacyTtl()?.disabled || buildSecret()?.disabled) return "默认配置";
       if (card.data.displayExecution !== "firmware") return "缺少本地底包";
-      choose(legacyTtl(), "true");
+      choose(enhancedTouch(), "false");
+      apply();
+      await card.wait;
+      if (card.data.capabilities.radio.touch_key) return "独立 KEY 简洁界面未应用";
+      inspector(card);
+      await pair(card, "AR");
+      if (!card.data.anti_replay_active) return "保护模式没有激活";
+      const generation = card.data.generation;
+      choose(mode(), "id99");
+      if (!button("应用并重启").disabled || !buildSecret()?.disabled ||
+          !$("capControls").textContent.includes("先在「无线与配对」选择 KEY 或 OFF"))
+        return "兼容切换未明确阻止从现有保护状态直接重建";
+      apply();
+      if (card.data.generation !== generation || !card.data.anti_replay_active || card.busy)
+        return "仅选择兼容构建就修改了原设备";
+      choose(mode(), "keybtn");
+      if (button("应用并重启").disabled || buildSecret()?.disabled)
+        return "返回独立 KEY 未恢复可用的设置";
+      await pair(card, "OFF");
+      if (card.data.anti_replay_active) return "没有按明确选择退出模拟保护";
+      choose(mode(), "id99");
+      if (legacyTtl().disabled || legacyTtl().value !== "true" || !buildSecret()?.disabled ||
+          button("应用并重启").disabled || !enhancedTouch()?.disabled)
+        return "兼容构建的实际选项或默认 TTL 不正确";
       apply();
       await card.wait;
       if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "id99"
           || card.data.radioPolicy.ar_selectable || !select("TTL 发射")) return "兼容镜像未启用";
+      if (Object.hasOwn(credentials.get(card.item).options, "touch_ui"))
+        return "兼容构建提交了不适用的触摸选项";
       inspector(card);
       choose(mode(),"keybtn");
       if (!legacyTtl().disabled) return "独立 KEY 混入兼容选项";
+      if (enhancedTouch()?.disabled || enhancedTouch()?.value !== "false")
+        return "经过兼容构建后丢失独立 KEY 的简洁界面选择";
       apply();
       await card.wait;
       if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "key"
           || !card.data.radioPolicy.ar_selectable || card.data.dual_send) return "独立 KEY 镜像未启用";
+      if (card.data.capabilities.radio.touch_key) return "独立 KEY 简洁界面未恢复";
       return "ok";
     } finally {
       $("capControls").replaceChildren();

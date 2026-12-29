@@ -163,6 +163,25 @@ def contact_route(did):
     return site, signature, site + 4 + span, int(alternate)
 
 
+def emit_factory_reset(a, state_addr: int, *, docked_mount: bool = False) -> None:
+    """Retire the ordinary shutter round and local TCM using zero in r1.
+
+    Fixed shoes preserve byte 11 (the native decoder owns it on V100 C/N).
+    The dock owns byte 11 as part of its round. Byte 15 is outside the reset
+    on both layouts. The caller supplies its native address and return path.
+    """
+    a.ldr_lit(0, state_addr)
+    for offset in (0, 4):
+        a.str_i(1, 0, offset)
+    if docked_mount:
+        a.str_i(1, 0, 8)
+    else:
+        a.strh_i(1, 0, 8)
+        a.strb_i(1, 0, 10)
+    a.strh_i(1, 0, 12)
+    a.strb_i(1, 0, 14)
+
+
 def patches(did, base, gr):
     from .cm4_proii import t32_bl, t32_bw
     from .shutter_code import MODULES

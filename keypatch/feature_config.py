@@ -115,8 +115,8 @@ def map_unified_options(info: dict, request: dict | None) -> dict:
         return {}
     if not isinstance(request, dict):
         raise common.PatchError("统一配置必须是对象")
-    req = dict(request)
-    for k in ("power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
+    req = common.canonical_option_inputs(info, request)
+    for k in ("native_ttl", "power_ext", "anti_replay", "touch_ui", "led_suite", "led_mgr", "led_prog", "usb_trigger"):
         if k in req and not isinstance(req[k], bool):
             raise common.PatchError(f"{k} 必须是布尔值")
     if "led_mgr" in req:
@@ -137,7 +137,7 @@ def map_unified_options(info: dict, request: dict | None) -> dict:
             if tx_id not in _choices(opt):
                 raise common.PatchError("机位编号不在可选范围内")
             patch[k] = tx_id
-        elif k in ("touch_ui", "ui_redesign", "anti_replay", "led_mgr", "usb_trigger"):
+        elif k in ("native_ttl", "touch_ui", "ui_redesign", "anti_replay", "led_mgr", "usb_trigger"):
             name = {"ui_redesign": "touch_ui", "led_mgr": "led_suite"}.get(k, k)
             if name in req:
                 patch[k] = req[name]
@@ -202,8 +202,13 @@ def edit_options(info: dict, current: dict, edits: dict, *, reset=()) -> dict:
     if not isinstance(current, dict) or not isinstance(edits, dict):
         raise common.PatchError("选项更新必须为对象")
     _, old_saved, before = common.resolve_options(info, current)
-    if (not isinstance(reset, (list, tuple)) or any(not isinstance(k, str) or k not in before for k in reset)
-            or set(reset).intersection(edits) or ("led_mgr" in reset and "led_prog" in edits)):
+    edits = common.canonical_option_inputs(info, edits)
+    if not isinstance(reset, (list, tuple)) or any(not isinstance(k, str) for k in reset):
+        raise common.PatchError("复位项无效或与编辑冲突")
+    aliases = common.option_aliases(info)
+    reset = tuple(aliases.get(k, k) for k in reset)
+    if (any(k not in before for k in reset) or set(reset).intersection(edits)
+            or ("led_mgr" in reset and "led_prog" in edits)):
         raise common.PatchError("复位项无效或与编辑冲突")
     base = {k: v for k, v in old_saved.items() if k not in reset}
     # A legacy program choice is only an import fallback. It cannot override
@@ -267,7 +272,7 @@ def preview_profile(info: dict, current: dict, *, edits=None, profile=None, rese
             choices.pop("led_mgr", None)
         edits = choices
     result = edit_options(info, current, {} if edits is None else edits, reset=reset)
-    row = project(info, result["saved"])
+    row = presentation(project(info, result["saved"]))
     return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
             "summary": row["summary"], "lines": option_lines(row), "usage": row.get("usage", {}),
             "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
@@ -337,7 +342,17 @@ def panel_summary(row: dict) -> str:
         parts.append(control["label"] + state)
     radio = caps["radio"]
     if radio["mode_link_tx"]:
-        parts.append("主控模式联动（默认关）" + radio["mode_link_entry"])
+        # Display the current build's location and Chinese body caption without
+        # passing the raw device-route token to the Chinese build summary.
+        did = row["id"]
+        entry = radio["mode_link_entry"]
+        if did in catalog.X5:
+            entry = "本次构建：TTL 页第二行，中文机身显示「同步」"
+        elif did in catalog.X3:
+            entry = "无线配对页底部" if radio["touch_key"] else "分组设置"
+        elif did in catalog.IT30 | catalog.V100 | catalog.V480:
+            entry = "机身设置"
+        parts.append("主控模式联动（默认关）：" + entry)
     if radio["mode_link_rx"]:
         parts.append("无线接收时按频道和 ID 跟随模式")
     if radio["touch_switch"] == "disabled":
@@ -354,6 +369,30 @@ def panel_summary(row: dict) -> str:
         parts.append("KEY 菜单未编入")
     parts.extend(item["detail"] for item in radio["resources"] if item["use"] == "replaced")
     return " · ".join(parts)
+
+
+def _localize_properties(row: dict, keys, *, ttl_device: str = "") -> None:
+    for key in keys:
+        if isinstance(row.get(key), str):
+            row[key] = (catalog.localize_ttl_instructions(ttl_device, row[key]) if ttl_device
+                        else catalog.localize_radio_copy(row[key]))
+
+
+def presentation(row: dict) -> dict:
+    """Copy user-facing fields for a client; keep the raw build projection reusable."""
+    view = dict(row)
+    did = row["id"] if row["identity"]["matched"] else ""
+    _localize_properties(view, ("notes", "danger_warning", "summary"))
+    if isinstance(view.get("usage"), dict):
+        view["usage"] = dict(view["usage"])
+        for key in view["usage"]:
+            _localize_properties(view["usage"], (key,), ttl_device=did if key == "native_ttl" else "")
+    view["options"] = [dict(o) for o in row["options"]]
+    for option in view["options"]:
+        _localize_properties(option, ("label", "risk"))
+        _localize_properties(option, ("description", "desc", "help"),
+                             ttl_device=did if option["id"] == "native_ttl" else "")
+    return view
 
 
 def project(info: dict, current: dict | None = None) -> dict:

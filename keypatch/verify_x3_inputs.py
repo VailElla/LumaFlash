@@ -17,8 +17,7 @@ MODELS = ("x3c", "x3f", "x3o", "x3l", "x3pro", "x3prof", "x3proo")
 
 
 def build(name):
-    key = "canon_ttl" if name == "x3c" else "native_ttl"
-    return load(name).apply(h._original(name), 0x6210, options={key: True})[0]
+    return load(name).apply(h._original(name), 0x6210, options={"native_ttl": True})[0]
 
 
 def camera(name, shoe, high, direct):
