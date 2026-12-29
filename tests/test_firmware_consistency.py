@@ -33,7 +33,7 @@ def inventory():
     out = csv.writer(buf, lineterminator="\n")
     out.writerow(("系列", "目标 ID", "输入版本", "板型", "卡口", "角色", "TTL 发射", "TTL 接收",
                   "收发设置入口", "KEY 入口", "AR", "手动接收下限", "手动接收回放组数", "机内 TCM",
-                  "跳过光控", "预设容量", "本机造型灯闪光", "独立灯具", "灯光编程", "闪光色温"))
+                  "光控屏蔽对象", "预设容量", "本机造型灯闪光", "独立灯具", "灯光编程", "闪光色温"))
     for did, record in sorted(RELEASE["targets"].items(), key=lambda item: (item[1]["family"], item[0])):
         info = devices.load(did).DEVICE
         row = feature_config.project(info)
@@ -50,6 +50,8 @@ def inventory():
         conversion = (["本灯"] if tcm["local"] else [])
         if tcm["groups"]:
             conversion.append({"individual": "逐组", "bank": "整套"}[tcm["groups"]])
+        optical = ("S1/S2" if did in c.PHOTOCELL_SKIP else "光控角色" if did in c.OPTICAL_ROLE_SKIP else
+                   "固定跳过光控角色" if did in c.RADIO_ONLY_CYCLE else "待核" if did == "it32r" else "—")
         floor = groups = "—"
         if caps["receiver"]:
             limit, _ = c.manual_receiver(did, common.normalize_options(info))
@@ -57,7 +59,7 @@ def inventory():
             groups = {"v860iin_g3": 3, "ad600bm_g3": 5}.get(did, 16)
         out.writerow((record["family"], did, ident["input_version"], ident["board"], ident["mount"],
                       role, state("A03"), state("A04"), radio["preference_path"], radio["entry"],
-                      state("A13"), floor, groups, "、".join(conversion) or "—", state("B08"),
+                      state("A13"), floor, groups, "、".join(conversion) or "—", optical,
                       caps["preset_capacity"] or "—", state("C01"), state("C06"), state("C08"), state("C07")))
     return buf.getvalue()
 
@@ -70,6 +72,19 @@ class Consistency(unittest.TestCase):
         matrix = [(r["目标 ID"], r["功能码"]) for r in rows()]
         self.assertEqual(len(set(matrix)), len(matrix))
         self.assertEqual(len(matrix), 42 * len(devices.DEVICE_IDS))
+
+    def test_optical_controls(self):
+        self.assertFalse(c.PHOTOCELL_SKIP & c.OPTICAL_ROLE_SKIP)
+        self.assertEqual(c.OPTICAL_SKIP, c.DUAL - c.RADIO_ONLY_CYCLE - {"it32r"})
+        for did in c.DUAL:
+            caps = feature_config.project(devices.load(did).DEVICE)["capabilities"]
+            control = caps["controls"].get("B08")
+            if did in c.OPTICAL_SKIP:
+                self.assertEqual(control["state"], "built_in", did)
+                kind = "S1/S2" if did in c.PHOTOCELL_SKIP else "跳过光控发射和接收"
+                self.assertIn(kind, control["limitation"], did)
+            else:
+                self.assertIsNone(control, did)
 
     def test_default_and_alternate_builds(self):
         for did in devices.DEVICE_IDS:

@@ -72,7 +72,10 @@ NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 # Stock F/O mode buttons go directly from on-camera to radio TX/RX.
 # Explicit optical states remain available for protocol simulation.
 RADIO_ONLY_CYCLE = _ids("v860iif v860iio tt685f tt685o")
-OPTICAL_SKIP = DUAL - RADIO_ONLY_CYCLE - {"it32r"}
+# Keep photocell suppression distinct from skipping an optical controller role.
+PHOTOCELL_SKIP = DOT | COMPACT | V100 | V480 | IT30 | {"it32", "it32_wz"}
+OPTICAL_ROLE_SKIP = (AVR - RADIO_ONLY_CYCLE) | {"v860iin_g3"}
+OPTICAL_SKIP = PHOTOCELL_SKIP | OPTICAL_ROLE_SKIP
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
 HSS_M = LAMPS - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
 SHOOT = {
@@ -665,8 +668,11 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
-        if did == "v860iin_g3":
-            features["B08"]["limitation"] = "C.Fn 第 4 页 PIN 后的 OPT。开启后，模式键跳过光控发射和接收。"
+        if did in PHOTOCELL_SKIP:
+            features["B08"]["limitation"] = "开启后关闭 S1/S2 光敏引闪，关闭开关后可重新选择。"
+        else:
+            location = "C.Fn 第 4 页 PIN 后的 OPT" if did == "v860iin_g3" else "C.Fn 中的 OPT"
+            features["B08"]["limitation"] = location + "。开启后，模式键跳过光控发射和接收。"
     if did in MENU_ZOOM or did in IT32:
         add("B09", "设置页单组变焦")
         groups = HEAD_ROWS[did]
