@@ -756,7 +756,7 @@ class StudioApiTest(unittest.TestCase):
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
                                            "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
         sources.extend(Path(REPO, "devices/shared", name)
-                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h"))
+                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h", "scene_fields.h"))
         sources.append(Path(REPO, "keypatch/families/it_display.py"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -805,7 +805,7 @@ class StudioApiTest(unittest.TestCase):
         sources = [root / f for f in ("groups.c", "metering.h", "extra_meter.h",
                                       "scenes.h", "targets.py", "lamps.h")]
         sources.extend(Path(REPO, "devices/shared", name)
-                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h",
+                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h", "scene_fields.h",
                                     "compact_tools.h", "compact_meter.h"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.START, 0x080E0000)
