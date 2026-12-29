@@ -210,6 +210,14 @@ static void tile(u32 ctx,Area a,const char *s,int active) {
     box(ctx,a,active?0x1267:0x39c7,5);
     caption(ctx,a,s,active?0x6ff3:0xffff);
 }
+/* A foreground redraw snapshots the editor's two aligned, four-byte
+ * captions. The second word supplies a terminator for either caption. */
+typedef u32 __attribute__((may_alias)) CaptionWord;
+typedef union {u32 words[2]; char text[8];} Caption;
+_Static_assert((__builtin_offsetof(Lighting,menu)+__builtin_offsetof(struct DialMenu,name))%4==0,
+               "aligned lighting caption");
+_Static_assert((__builtin_offsetof(Lighting,menu)+__builtin_offsetof(struct DialMenu,value))%4==0,
+               "aligned lighting value");
 static void display_led(u32 ctx) {
     if (!L->page) {
         tile(ctx,(Area){130,36,189,63},"LED",1);
@@ -226,25 +234,23 @@ static void display_led(u32 ctx) {
         return;
     }
     box(ctx,(Area){0,0,319,171},0x0841,0);
-    const char *titles[]={"Back","Head","LED","Steps"};
+    static const char *const titles[]={"Back","Head","LED","Steps"};
     unsigned tabs=PROGRAM?4:2;
     for (unsigned i=0;i<tabs;i++)
         tile(ctx,(Area){i*64+1,0,i*64+62,32},titles[i],L->page==i);
     if (PULSES)
         tile(ctx,(Area){257,0,318,32},LAMP_INTER?"INTER":L->pulse?"FL on":"FL off",L->pulse);
+    const char *blocked=B((WZ?0x20001538u:R_MODEL?0x20001570u:0x2000152cu)
+                          +B(0x200000d8u))==0?"无发射":"TX?";
     for (unsigned i=0;i<4;i++) {
         unsigned row=(L->page-1)*4+i, y=35+i*34;
         dm_event(MENU,row,DM_VIEW,options());
-        char title[5],value[5];
-        for (unsigned j=0;j<4;j++) {
-            title[j]=MENU->name[j];
-            value[j]=MENU->value[j];
-        }
-        title[4]=value[4]=0;
+        Caption title={{*(const volatile CaptionWord *)MENU->name,0}};
+        Caption value={{*(const volatile CaptionWord *)MENU->value,0}};
         u16 color=row==L->row?0xfea0:0xffff;
         int save=row==DM_SAVE, action=row==DM_APPLY || row==DM_SEND || row==DM_RUN;
-        caption(ctx,(Area){68,y,159,y+31},title,color);
-        caption(ctx,(Area){160,y,251,y+31},action && !ready()?"TX?":value,color);
+        caption(ctx,(Area){68,y,159,y+31},title.text,color);
+        caption(ctx,(Area){160,y,251,y+31},action && !ready()?blocked:value.text,color);
         tile(ctx,(Area){1,y,66,y+31},action?"Stop":save?"Clear":"-",0);
         tile(ctx,(Area){253,y,318,y+31},action?"Go":save?"Save":"+",1);
     }

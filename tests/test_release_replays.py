@@ -5,7 +5,8 @@ from unittest.mock import Mock, call, patch
 
 import check_packaged_updates as packaged
 with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")}):
-    from check_android_updates import PACKAGE, active_network, launch, rehearse
+    from check_android_updates import (PACKAGE, active_network, foreground_frame, launch,
+                                       rehearse, wait_for_disposed_task)
 
 
 HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
@@ -24,9 +25,17 @@ def activities(*records, focus="com.android.launcher3/com.android.launcher3.uiov
     return "\n".join(lines)
 
 
+def app_window(draw="HAS_DRAWN", token="123", title=MAIN, kind="BASE_APPLICATION"):
+    return (f"  Window #0 Window{{{token} u0 {title}}}:\n"
+            f"    mAttrs={{ty={kind}}}\n"
+            "    mHasSurface=true isReadyForDisplay()=true\n"
+            f"    mDrawState={draw}\n")
+
+
 class PublishedReplays(TestCase):
     @patch("check_android_updates.time.sleep")
-    def test_only_clear_after_home_takes_focus_and_only_on_fresh_installs(self, delay):
+    @patch("check_android_updates.wait_for_disposed_task")
+    def test_only_clear_after_home_takes_focus_and_only_on_fresh_installs(self, disposed, delay):
         home = (HOME, "RESUMED")
         dumps = [
             activities(home, focus=MAIN),
@@ -37,20 +46,77 @@ class PublishedReplays(TestCase):
         for fresh in (True, False):
             with self.subTest(fresh=fresh):
                 delay.reset_mock()
-                adb = Mock(side_effect=["", "", "priority=0\n" + HOME, "", *dumps, "Success", "Starting"])
-                launch(adb, fresh=fresh)
+                disposed.reset_mock()
+                following = [activities((MAIN, "RESUMED"), focus=MAIN), app_window()] if fresh else []
+                adb = Mock(side_effect=["", "", "priority=0\n" + HOME, "", *dumps, "Success", "Starting", *following])
+                deadline = launch(adb, fresh=fresh)
+                if fresh:
+                    disposed.assert_called_once_with(adb, HOME)
+                    self.assertGreater(deadline, 0)
+                else:
+                    disposed.assert_not_called()
+                    self.assertIsNone(deadline)
                 self.assertEqual(delay.call_count, 3)
                 stop = call("shell", "pm", "clear", PACKAGE) if fresh else call("shell", "am", "force-stop", PACKAGE)
                 self.assertEqual(adb.call_args_list[3:], [
                     call("shell", "input", "keyevent", "HOME"),
                     *[call("shell", "dumpsys", "activity", "activities")] * 4,
-                    stop, call("shell", "am", "start", "-n", MAIN)])
+                    stop, call("shell", "am", "start", "-n", MAIN),
+                    *([call("shell", "dumpsys", "activity", "activities"),
+                       call("shell", "dumpsys", "window", "windows")] if fresh else [])])
 
-    @patch("check_android_updates.time.sleep")
-    def test_home_alone_is_ready_before_first_launch(self, delay):
-        adb = Mock(side_effect=["", "", HOME, "", activities((HOME, "RESUMED")), "Success", "Starting"])
-        launch(adb, fresh=True)
-        delay.assert_not_called()
+    def test_wait_for_old_task_window_process_and_cleanup_quiet(self):
+        now = [0.0]
+        done = activities((HOME, "RESUMED"))
+        old = activities((HOME, "RESUMED"), (MAIN, "STOPPED"))
+        # One calm sample is not enough; each lingering Android component resets the quiet period.
+        observations = [(old, "", ""), (done, "", ""), (done, app_window(), ""),
+                        (done, "", ""), (done, "", "123"),
+                        *((done, "", ""),) * 6]
+        adb = Mock(side_effect=[value for row in observations for value in row])
+        with patch("check_android_updates.time.monotonic", lambda: now[0]), \
+                patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
+            wait_for_disposed_task(adb, HOME)
+        self.assertEqual(now[0], 2.5)
+        self.assertEqual(adb.call_count, 33)
+
+    def test_cleanup_timeout_never_starts_new_process(self):
+        now = [0.0]
+        done = activities((HOME, "RESUMED"))
+        old = activities((HOME, "RESUMED"), (MAIN, "STOPPED"))
+        adb = Mock(side_effect=["", "", HOME, "", done, "Success",
+                                *([old, app_window(), "123"] * 40), "123", "", ""])
+        with patch("check_android_updates.time.monotonic", lambda: now[0]), \
+                patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
+            with self.assertRaisesRegex(TimeoutError, "Old Android task did not"):
+                launch(adb, fresh=True)
+        self.assertNotIn(call("shell", "am", "start", "-n", MAIN), adb.call_args_list)
+
+    @patch("check_android_updates.startup_diagnostics")
+    @patch("check_android_updates.wait_for_disposed_task")
+    def test_no_second_start_and_no_frame_success_on_retained_splash(self, disposed, diagnose):
+        now = [0.0]
+        home = activities((HOME, "RESUMED"))
+        stale = activities((MAIN, "RESUMED"), focus="Splash Screen " + PACKAGE)
+        adb = Mock(side_effect=["", "", HOME, "", home, "Success", "Starting",
+                                *([stale, app_window(title="Splash Screen " + PACKAGE)] * 240)])
+        with patch("check_android_updates.time.monotonic", lambda: now[0]), \
+                patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
+            with self.assertRaisesRegex(TimeoutError, "did not draw"):
+                launch(adb, fresh=True)
+        disposed.assert_called_once_with(adb, HOME)
+        self.assertEqual(adb.call_args_list.count(call("shell", "am", "start", "-n", MAIN)), 1)
+        self.assertEqual(now[0], 60)
+        diagnose.assert_called_once_with(adb)
+
+    def test_first_frame_needs_own_focused_rendered_surface(self):
+        main = activities((MAIN, "RESUMED"), focus=MAIN)
+        self.assertTrue(foreground_frame(main, app_window()))
+        self.assertFalse(foreground_frame(main, app_window(draw="DRAW_PENDING")))
+        self.assertFalse(foreground_frame(main, app_window(token="456")))
+        self.assertFalse(foreground_frame(main, app_window(kind="APPLICATION_STARTING")))
+        self.assertFalse(foreground_frame(activities((MAIN, "RESUMED")), app_window()))
+        self.assertFalse(foreground_frame(activities((MAIN, "STOPPED"), focus=MAIN), app_window()))
 
     @patch("check_android_updates.time.sleep")
     def test_stuck_transition_never_clears_or_restarts(self, delay):
