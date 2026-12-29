@@ -231,30 +231,29 @@ __attribute__((naked)) void it_periodic(void) {
 
 #if R_MODEL
 /* Test5 keeps KEY in the old settings widget. Byte 72 in the physical
- * record is again distance, not KEY. The tagged optical byte contains
- * the two switches and the original 0/S1/S2 value. An untagged record
- * came from the older KEY build, where the PA always used the far row. */
+ * record is again distance. Byte 46 remains a valid optical setting
+ * on rollback. Byte 78 already held OD/AR. Its new 011 prefix separates
+ * these records from the four legacy markers and plain booleans. */
 __attribute__((naked)) void it_save_rf(void) {
     __asm__ volatile(
         "push {r2,r3}\n ldr r3,=0x2001fd94\n ldrb r3,[r3]\n strb r3,[r0,#72]\n"
-        "ldr r3,=0x2001fd95\n ldrb r3,[r3]\n lsls r3,#3\n orr r3,r3,#0xa0\n"
-        "orr r3,r3,r2,lsl #2\n ldrb r2,[r0,#46]\n orrs r3,r2\n strb r3,[r0,#46]\n"
+        "ldr r3,=0x2001fd95\n ldrb r3,[r3]\n lsls r3,#4\n orr r3,r3,#0x60\n"
+        "and r2,r2,#1\n orr r3,r3,r2,lsl #3\n strb r3,[r0,#78]\n"
         "pop {r2,r3}\n ldr pc,=0x080147b3\n");
 }
 __attribute__((naked)) void it_load_rf(void) {
     __asm__ volatile(
-        "push {r0,r2,r3}\n ldrb r1,[r4,#46]\n ldr r3,=0x2001fd94\n"
-        "lsrs r2,r1,#4\n cmp r2,#10\n bne 1f\n"
+        "push {r0,r2,r3}\n ldrb r1,[r4,#78]\n ldr r3,=0x2001fd94\n"
+        "lsrs r2,r1,#5\n cmp r2,#3\n bne 1f\n"
         "ldrb r2,[r4,#72]\n cmp r2,#1\n it hi\n movhi r2,#0\n strb r2,[r3]\n"
-        "ubfx r2,r1,#3,#1\n strb r2,[r3,#1]\n cbnz r2,2f\n"
-        "and r1,r1,#3\n cmp r1,#2\n bls 3f\n b 2f\n"
-        "1: movs r2,#0\n strh r2,[r3]\n cmp r1,#2\n bls 3f\n"
-        "2: movs r1,#0\n 3: pop {r0,r2,r3}\n ldr pc,=0x08040893\n");
+        "ubfx r2,r1,#4,#1\n strb r2,[r3,#1]\n cbnz r2,2f\n b 3f\n"
+        "1: movs r2,#0\n strh r2,[r3]\n 3: ldrb r1,[r4,#46]\n cmp r1,#2\n bls 4f\n"
+        "2: movs r1,#0\n 4: pop {r0,r2,r3}\n ldr pc,=0x08040893\n");
 }
 __attribute__((naked)) void it_load_key(void) {
     __asm__ volatile(
-        "ldrb r1,[r4,#46]\n and r3,r1,#0xf0\n cmp r3,#0xa0\n ite eq\n"
-        "ubfxeq r1,r1,#2,#1\n ldrbne r1,[r4,#72]\n ldr pc,=0x08040975\n");
+        "ldrb r1,[r4,#78]\n lsrs r3,r1,#5\n cmp r3,#3\n ite eq\n"
+        "ubfxeq r1,r1,#3,#1\n ldrbne r1,[r4,#72]\n ldr pc,=0x08040975\n");
 }
 unsigned it_distance(void) { return B(0x2001fd94u); }
 void it_pa(void) { FN(0x08026894,void,unsigned)(it_distance()); }

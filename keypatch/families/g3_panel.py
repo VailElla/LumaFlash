@@ -23,7 +23,7 @@ HOOKS = {
     "group_next": (0xC806, "1048032c"),
     "group_prev": (0x5614, "56480178"),
     "group_inc": (0xC1DA, "5d48f3e7"),
-    "group_pack": (0x4DE0, "504a1278"),
+    "group_pack": (0x4DFC, "0022ca70"),
     "address": (0xF368, "09339842"),
     "optical_cycle": (0x1242E, "521cd2b2"),
     "pin": (0x82F6, "20480078"),

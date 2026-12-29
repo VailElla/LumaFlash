@@ -20,6 +20,7 @@ import common
 import devices
 import feature_catalog as c
 import feature_config
+import feature_evidence
 from radio_settings import Preferences, restore
 from scripts.feature_matrix import rows
 
@@ -76,6 +77,9 @@ class Consistency(unittest.TestCase):
     def test_optical_controls(self):
         self.assertFalse(c.PHOTOCELL_SKIP & c.OPTICAL_ROLE_SKIP)
         self.assertEqual(c.OPTICAL_SKIP, c.DUAL - c.RADIO_ONLY_CYCLE)
+        for did in ("v860iin_g3", "it32r"):
+            self.assertEqual(feature_evidence.assessments(did)["B08"], "待查代码")
+            self.assertIn(did, c.OPTICAL_SKIP)
         for did in c.DUAL:
             caps = feature_config.project(devices.load(did).DEVICE)["capabilities"]
             control = caps["controls"].get("B08")

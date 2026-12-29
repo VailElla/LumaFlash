@@ -51,14 +51,18 @@ __attribute__((naked)) void it_##name(void) { \
 #define AR_ALERT B(0x2001ff4du)
 __attribute__((naked)) void it_pack_od(void) {
     __asm__ volatile(
-        "push {r2,r3}\n ldr r3,=0x2001ff59\n ldrb r3,[r3]\n cmp r3,#1\n"
-        "ite eq\n moveq r3,#0x36\n movne r3,#0xb4\n and r2,r2,#1\n orrs r2,r3\n"
-        "ldr r3,=0x2001fd81\n ldrb r3,[r3]\n cmp r3,#74\n it eq\n eoreq r2,r2,#0xfe\n"
+        /* Bits 3 and 4 were staged by it_save_rf. Preserve native bit 0. */
+        "push {r2,r3}\n and r2,r2,#1\n ldrb r3,[r0,#78]\n orrs r2,r3\n"
+        "ldr r3,=0x2001ff59\n ldrb r3,[r3]\n cmp r3,#1\n it eq\n orreq r2,r2,#4\n"
+        "ldr r3,=0x2001fd81\n ldrb r3,[r3]\n cmp r3,#74\n it eq\n orreq r2,r2,#2\n"
         "strb r2,[r0,#78]\n pop {r2,r3}\n ldr pc,=" NEXT_OD "\n");
 }
 __attribute__((naked)) void it_read_od(void) {
     __asm__ volatile(
         "push {r2,r3}\n ldrb r1,[r4,#78]\n bic r2,r1,#1\n and r1,r1,#1\n"
+        /* Translate the new tag to the four existing OD/AR markers. */
+        "lsrs r3,r2,#5\n cmp r3,#3\n bne 1f\n tst r2,#4\n ite eq\n"
+        "moveq r3,#0xb4\n movne r3,#0x36\n tst r2,#2\n it ne\n eorne r3,r3,#0xfe\n mov r2,r3\n 1:\n"
         "cmp r2,#0x36\n it ne\n cmpne r2,#0xc8\n ite eq\n moveq r3,#1\n movne r3,#0\n"
         "push {r1}\n ldr r1,=0x2001ff59\n strb r3,[r1]\n pop {r1}\n"
         "cmp r2,#0x4a\n it ne\n cmpne r2,#0xc8\n ite eq\n moveq r2,#74\n movne r2,#180\n"

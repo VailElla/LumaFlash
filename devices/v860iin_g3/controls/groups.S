@@ -1,7 +1,7 @@
 /* Shared G3 radio group selector. Never use a wire address as an array
  * index. The old bank keeps its native rows. Additional addresses reuse
- * the last working row. A tagged ordinal lives in the old group byte on
- * flash only, and is decoded before the first indexed load on boot. */
+ * the last working row. Keep the stored native index valid on rollback. Tag the extended
+ * ordinal in a byte the original packer zeroes and its loader skips. */
 .syntax unified
 .cpu cortex-m0
 .thumb
@@ -156,49 +156,50 @@ column:
     bx r3
 
 func group_pack
-#ifdef AD600
-    movs r2, #0
-    strh r2, [r1,#2]
-    ldr r1, [r1]
-    str r1, [r0,#40]
-#endif
-    push {r1,lr}
     ldr r3, =group
     ldrb r3, [r3]
-    bl ordinal
-    mov r2, r3
-    cmp r2, #last
-    bls 1f
-    adds r2, #128
-1:
+    movs r2, #0
+    cmp r3, #last
+    bne packed
+    ldr r3, =extension
+    ldrb r2, [r3]
+packed:
 #ifdef AD600
-    strb r2, [r0,#9]
+    strh r2, [r1,#2]  /* byte 42, after KEY at 41 */
+    ldr r1, [r1]
+    str r1, [r0,#40]
+#else
+    strb r2, [r1,#3]  /* byte 15, after the three native options */
+    movs r2, #0
 #endif
-    pop {r1,pc}
+    bx lr
 
 func group_unpack
 #ifdef AD600
     ldrb r2, [r0,#1]
+    ldr r3, [r1,#40]
+    lsrs r3, #16
 #else
     ldrb r2, [r0,#3]
+    ldrb r3, [r1,#15]
 #endif
-    ldr r3, =extension
-    cmp r2, #0x80+last
-    bls legacy
-    cmp r2, #0x90
-    bhi legacy
-    strb r2, [r3]
-    movs r2, #last
-    b decoded
-legacy:
-    push {r1}
-    movs r1, #0
-    strb r1, [r3]
-    pop {r1}
     cmp r2, #last
+    bhi group_invalid
+    bne legacy
+    cmp r3, #0x80+last
+    bls legacy
+    cmp r3, #0x90
     bls decoded
+    b legacy
+group_invalid:
     movs r2, #1
+legacy:
+    movs r3, #0
 decoded:
+    push {r1}
+    ldr r1, =extension
+    strb r3, [r1]
+    pop {r1}
     ldr r3, =group
 #ifndef AD600
     strb r2, [r3]

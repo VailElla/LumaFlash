@@ -103,7 +103,7 @@ class G3MenuTests(unittest.TestCase):
         self._sweep_power(ad, codes, {0x20000129: b"\x01\x02"}, 0x2000014C, 0x2000011C, 0x40)
 
     def test_g3_native_wire_selector(self):
-        from verify_panel_ui import _Panel, _image, R, SP
+        from verify_panel_ui import _Panel, _image, _original, R, SP
         for nikon in (False, True):
             if nikon:
                 did, role, slot, shadow, cap = "v860iin_g3", 0x431, 0x434, 0xF7, 3
@@ -113,6 +113,7 @@ class G3MenuTests(unittest.TestCase):
                 did, role, slot, shadow, cap = "ad600bm_g3", 0x11E, 0x11F, 0xCFC, 5
                 key, pack, load, record, size, field = 0x6F4C, 0x4630, 0xDE40, 0x820, 44, 9
                 display, sites = 0x378, (0x4DF8,)
+            stock = _Panel(did, _original(did))
             for ar in (False, True):
                 p = _Panel(did, _image(did, anti_replay=ar))
                 u = p.uc
@@ -134,7 +135,11 @@ class G3MenuTests(unittest.TestCase):
                                 self.assertIn(pixels, images)
                         p.call(pack, R+0x1200)
                         saved = bytes(u.mem_read(R+0x1200, size))
-                        self.assertEqual(saved[field], n if n <= cap else n+128)
+                        self.assertEqual(saved[field], native)  # safe for unmodified firmware too
+                        self.assertEqual(saved[15 if nikon else 42], 0 if n <= cap else n+128)
+                        stock.uc.mem_write(R+record, saved)
+                        stock.call(0x145D4 if nikon else load)
+                        self.assertEqual(stock.uc.mem_read(R+slot, 1)[0], native)
                         u.mem_write(R+record, saved)
                         p.set(R+slot, 0)
                         p.set(R+shadow, 0)

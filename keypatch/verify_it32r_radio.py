@@ -80,7 +80,8 @@ class Radio(unittest.TestCase):
                 data = sector(p.q)
                 record = data[0x3850:0x38A0]
                 self.assertEqual(record[72], near)
-                self.assertEqual(record[46], 0xA0 | block << 3 | key << 2 | (0 if block else 2))
+                self.assertEqual(record[46], 0 if block else 2)
+                self.assertEqual(record[78] & 0xF8, 0x60 | block << 4 | key << 3)
                 q = cold(Board("it32r", pair("it32r")[1]), data)
                 u = q.u
                 optical = R + 0x1570 + get(u, R + 0xD2)
@@ -121,8 +122,11 @@ class Radio(unittest.TestCase):
                 legacy = bytearray(data)
                 legacy[0x3850 + 46] = 2
                 legacy[0x3850 + 72] = key
+                legacy[0x3850 + 78] = (0xB4, 0x4A, 0x36, 0xC8)[2 * near + block]
                 old = cold(Board("it32r", pair("it32r")[1]), bytes(legacy)).u
                 self.assertEqual(get(old, R + 0x1FD94, 2), 0)
+                self.assertEqual(get(old, PREF), near)
+                self.assertEqual(get(old, R + 0x1FD81), 0x4A if block else 0xB4)
                 self.assertEqual(get(old, R + 0x1570 + get(old, R + 0xD0)), key)
                 self.assertEqual(get(old, R + 0x1570 + get(old, R + 0xD2)), 2)
 

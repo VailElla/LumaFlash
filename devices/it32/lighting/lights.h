@@ -263,7 +263,7 @@ static void display_led(u32 ctx) {
 #endif
 #ifdef RADIO_TAB
     if (PULSES)
-        tile(ctx,(Area){265,0,318,32},LAMP_INTER?"INT":L->pulse?"FL on":"FL off",L->pulse);
+        tile(ctx,(Area){265,0,318,32},LAMP_INTER?"INTER":L->pulse?"FL on":"FL off",L->pulse);
     if (RADIO_TAB(ctx,tile,0,0)) return;
 #else
     if (PULSES)
