@@ -156,9 +156,9 @@ class OnlineFirmware:
         self.cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.fetch = fetch
         self.preference = self.cache / "source.txt"
-        # Rollout seam. Current builds and saved mirrors keep their original default.
-        # The local rehearsal supplies a bounded first-party release listing.
         self.release_listing = release_listing
+        if release_listing is None and fetch is download:
+            self.release_listing = lambda: self.fetch(contract.INDEX, 2 * MIB)
 
     def _release(self):
         if self.release_listing is None:
@@ -166,17 +166,24 @@ class OnlineFirmware:
         try:
             index = self.release_listing()
         except (OSError, HTTPException):
-            # No listing available. The historical source retains its own offline cache.
-            return None
-        # Do not fall back if an advertised unified release is malformed.
-        return contract.official_firmware(index)
+            cached = self.cache / "official-releases.json"
+            if not cached.is_file():
+                return None
+            return contract.official_firmware(cached.read_bytes())
+        entry = contract.official_firmware(index)
+        if entry is not None:
+            _save(self.cache / "official-releases.json", index)
+        return entry
 
     def catalog(self, source=None):
         if source is None and self.preference.is_file():
             source = self.preference.read_text(encoding="utf8")
         source = _https(source or os.getenv("LUMAFLASH_MANIFEST_URL") or DEFAULT_SOURCE)
         if source == DEFAULT_SOURCE and (entry := self._release()) is not None:
-            return self.unified_catalog(entry)
+            result = self.unified_catalog(entry)
+            if self.preference.is_file():
+                _save(self.preference, DEFAULT_SOURCE.encode())
+            return result
         doc, offline = self._read_catalog(source)
         _save(self.preference, source.encode())
         return self._summary(source, doc, offline)
@@ -270,7 +277,7 @@ class OnlineFirmware:
 
     def _unified_image(self, source, row, version):
         # The consolidated release does not require a parallel fw-* tag. The
-        # existing public full ZIP contains all per-board ordinary/linked files.
+        # complete ZIP contains a single image for each registered board.
         if contract.unified_asset_version(source, contract.FULL_MANIFEST) != version:
             raise ValueError("完整固件清单和单页地址不匹配")
         member = row.get("path")

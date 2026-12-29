@@ -634,7 +634,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(master=tx):
                 try:
                     master = self.controller(tx)
-                    self.assertFalse(master["standalone_lights"])
+                    self.assertEqual(master["standalone_lights"], tx in catalog.X3_PRO)
                     self.assertEqual(master["has_bluetooth"], tx in catalog.X3_PRO | catalog.X2T | catalog.XPRO_II)
                     if tx not in catalog.MODELING_REMOTE:
                         self.assertNotIn("led_control", master["supported_actions"])

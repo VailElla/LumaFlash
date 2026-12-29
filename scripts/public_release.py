@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import io
 import os
 from pathlib import Path
@@ -48,26 +47,6 @@ def base_file(row: dict, inputs: Path, paths: dict[str, str]) -> tuple[Path, str
     if row["id"] in BASELINES:
         return inputs / "baselines" / (row["id"] + ".bin"), "baseline"
     return inputs / paths[row["input_sha256"]], "device"
-
-
-def build_panel(row: dict, base: bytes, inputs: Path) -> bytes:
-    """Build the same opt-in profile as the desktop's local preparation path."""
-    import common
-    import devices
-    from firmware.build import PUBLIC_KEY
-
-    mod = devices.load(row["id"])
-    info = mod.DEVICE
-    options = common.normalize_options(info, {"led_mgr": True})
-    with common.local_input_dir(str(inputs)):
-        checked = common.checked_source(info, base)
-        image, _ = mod.apply(checked, PUBLIC_KEY, options=options)
-        common.validate_patch_output(info, checked, image, options=options)
-        checks = list(mod.verify(image, PUBLIC_KEY, options=options))
-    if (not checks or not all(ok for ok, _ in checks) or not options.get("led_mgr")
-            or len(image) != row["size"] or patch.sha(image) == row["sha256"]):
-        raise ValueError(f"Invalid LumaSync variant for {row['id']}")
-    return image
 
 
 def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
@@ -117,23 +96,8 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
         }
         if patch.apply(row, delta, base) != image:
             raise ValueError(f"Change file did not reproduce {row['id']}")
-        if row["id"] in patch.PANEL_MOUNTS:
-            panel = build_panel(row, base, inputs)
-            check_bytes(panel, terms)
-            changes = patch.encode(base, panel)
-            check_bytes(changes, terms)
-            row["lumasync"] = {
-                "format": patch.FORMAT, "sha256": patch.sha(panel), "patch_sha256": patch.sha(changes),
-                "data": base64.b64encode(changes).decode("ascii"),
-            }
-            variant, changes = patch.panel_variant(row)
-            if patch.apply(variant, changes, base) != panel:
-                raise ValueError(f"LumaSync variant did not reproduce {row['id']}")
-            check_image(variant, panel)
         content["patches/" + filename] = delta
         public["targets"].append(row)
-    if {r["id"] for r in public["targets"] if "lumasync" in r} != set(patch.PANEL_MOUNTS):
-        raise ValueError("Missing X3 Pro variant")
     content["manifest.json"] = archive.json_bytes(public)
     if len(content["manifest.json"]) > 1024 * 1024:
         raise ValueError("Release manifest exceeds the client limit")
@@ -164,7 +128,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
         (stage / (name + ".sha256")).write_bytes(sidecar)
         verify(stage, inputs)
         stage.rename(dest)
-    print(f"Packaged {len(public['targets'])} change files and {len(patch.PANEL_MOUNTS)} LumaSync options in {dest / name}")
+    print(f"Packaged {len(public['targets'])} standard change files in {dest / name}")
 
 
 def unpack(path: Path) -> tuple[dict, dict[str, bytes]]:
@@ -199,16 +163,19 @@ def unpack(path: Path) -> tuple[dict, dict[str, bytes]]:
 
 def verify(folder: Path, inputs: Path | None):
     name = archive.bundle_name(folder.name)
-    required = {name, name + ".sha256", "manifest.json", "SHA256SUMS"}
+    unified = (folder / "LumaFlash-patches.json").exists()
+    manifest = "LumaFlash-patches.json" if unified else "manifest.json"
+    checksums = "Patches-SHA256SUMS" if unified else "SHA256SUMS"
+    required = {name, name + ".sha256", manifest, checksums}
     if ({p.name for p in folder.iterdir()} != required
             or any(p.is_symlink() or not p.is_file() for p in folder.iterdir())):
         raise ValueError("Expected exactly four regular release files")
     if limited(folder / (name + ".sha256")) != archive.checksums({name: archive.file_sha(folder / name)}):
         raise ValueError("Bundle digest mismatch")
     doc, content = unpack(folder / name)
-    if doc["version"] != folder.name or any(
-        limited(folder / k) != content[k] for k in ("manifest.json", "SHA256SUMS")
-    ):
+    sums = content["SHA256SUMS"].replace(b"  manifest.json\n", b"  " + manifest.encode() + b"\n")
+    if (doc["version"] != folder.name or limited(folder / manifest) != content["manifest.json"]
+            or limited(folder / checksums) != sums):
         raise ValueError("External release metadata differs from the ZIP")
     if inputs:
         from firmware.build import configure, expected, registry
@@ -233,18 +200,16 @@ def verify(folder: Path, inputs: Path | None):
                 variant, changes = patch.panel_variant(row)
                 result = patch.apply(variant, changes, base)
                 check_image(variant, result)
-                if result != build_panel(row, base, inputs):
-                    raise ValueError(f"Unexpected LumaSync image for {row['id']}")
     options = sum("lumasync" in r for r in doc["targets"])
     print(f"Verified {doc['count']} change files and {options} LumaSync options" + (" and all local images" if inputs else ""))
 
 
-def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool = False):
+def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool | None = None):
     doc, content = unpack(bundle)
     row = archive.table(doc).get(target)
     if not row:
         raise ValueError("Unknown target")
-    if panel:
+    if panel or (panel is None and "lumasync" in row):
         row, changes = patch.panel_variant(row)
     else:
         changes = content["patches/" + row["patch"]["filename"]]
@@ -273,14 +238,13 @@ def main():
     apply.add_argument("target", help="Target ID in manifest.json")
     apply.add_argument("base", type=Path, help="Matching device file or external baseline")
     apply.add_argument("output", type=Path, help="New local output path")
-    apply.add_argument("--lumasync", action="store_true", help="Select the optional X3 Pro panel link trial")
     args = cli.parse_args()
     if args.action == "build":
         build(args.local.resolve(), args.output.resolve(), args.inputs.resolve(), args.denylist)
     elif args.action == "verify":
         verify(args.folder.resolve(), args.inputs.resolve() if args.inputs else None)
     else:
-        apply_one(args.bundle, args.target, args.base, args.output, panel=args.lumasync)
+        apply_one(args.bundle, args.target, args.base, args.output)
 
 
 if __name__ == "__main__":

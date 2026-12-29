@@ -113,7 +113,6 @@
           <p class="hint" id="autoTip">将按当前硬件版本获取固件。自定义配对值只在本机处理。</p>
           <div class="wrap">
             <button id="auto" class="primary" data-glyph="download">获取并校验</button>
-            <button id="autoPanel" hidden>LumaSync 联动试用版</button>
           </div>
         </div>
         <div class="card stack manual-source">
@@ -122,15 +121,8 @@
             <button id="file" aria-pressed="true">已有完整固件</button>
             <button id="make" aria-pressed="false">制作增强固件</button>
           </div>
-          <div id="panelChoice" class="stack" hidden>
-            <div id="edition" class="segment" role="group" aria-label="功能版本">
-              <button id="standard" aria-pressed="true">普通版</button>
-              <button id="panel" aria-pressed="false">LumaSync 联动试用版</button>
-            </div>
-            <p id="editionTip" class="hint"></p>
-          </div>
           <div id="ttlChoice" class="notice warn" hidden>
-            <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL 试用</label>
+            <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL</label>
             <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
           </div>
           <p id="buildKeyHint" class="hint" hidden>本机制作和随附更新包默认使用 D789；自定义配对 KEY 仅适用于获取完整固件。</p>
@@ -157,7 +149,7 @@
           <div class="between"><h2 id="firmwareName">当前固件</h2><button id="save" class="small" data-glyph="download">另存文件</button></div>
           <p id="fileStatus"></p>
           <div class="receipt"><span id="checkedName"></span><p>SHA-256</p><code id="checkedDigest"></code></div>
-          <p class="notice" id="panelInfo" hidden>联动试用版会向 LumaSync 发送面板操作。需要配套的引闪器和灯具。</p>
+          <p class="notice" id="panelInfo" hidden>X3 Pro 标准固件会向 LumaSync 发送面板操作。需要配套的引闪器和灯具。</p>
           <div class="wrap"><button id="rehearse" data-glyph="play">模拟刷写</button><span class="hint">预览刷写进度</span></div>
         </section>
         <section id="connection" class="card stack">

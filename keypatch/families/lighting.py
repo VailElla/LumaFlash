@@ -21,15 +21,15 @@ def pulse(path: str) -> dict:
     }
 
 
-def option(*features: str) -> dict:
+def option(*features: str, default: bool = False) -> dict:
     if not features or len(set(features)) != len(features):
         raise ValueError("A supported light requires distinct capabilities")
     return {
         "id": "led_mgr",
         "label": "独立常亮灯管理",
-        "desc": "默认关闭。开启后可管理独立常亮灯，支持" + "、".join(LABELS[k] for k in features) + "。闪光灯自带的造型灯不受影响。",
+        "desc": ("标准固件已包含 LumaSync 联动。" if default else "默认关闭。") + "开启后可管理独立常亮灯，支持" + "、".join(LABELS[k] for k in features) + "。闪光灯自带的造型灯不受影响。",
         "lighting_features": list(features),
         "type": "bool",
-        "default": False,
-        "filename_tag": {True: "led"},
+        "default": default,
+        "filename_tag": {False: "noled"} if default else {True: "led"},
     }

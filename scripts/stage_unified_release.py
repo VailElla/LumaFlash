@@ -81,10 +81,12 @@ def validate_apps(app, inventory, version):
         raise ValueError("Original application checksums differ")
 
 
-def validate_library(folder, inventory, version):
+def validate_library(folder, inventory, version, manifest_sha256):
     library_version = contract.normalized(version, short=True)
     envelope = app_payload.read_file(folder / contract.LIBRARY_MANIFEST, app_release.MANIFEST_LIMIT)
     body = library_updates.verify(envelope, library_version)
+    if body["manifest"] != manifest_sha256:
+        raise ValueError("Signed offline library differs from full firmware")
     allowed = {contract.LIBRARY_MANIFEST}
     for base, row in body["deltas"].items():
         name = library_updates.delta_name(library_version, base)
@@ -110,7 +112,7 @@ def qualify(app, firmware, patches, library, version, source):
     publish_firmware.verify_legacy(patches, manifest)
     if library is not None:
         inventory["library"] = assets("library", library, version)
-        validate_library(library, inventory["library"], version)
+        validate_library(library, inventory["library"], version, digest(full / "manifest.json"))
     return inventory
 
 

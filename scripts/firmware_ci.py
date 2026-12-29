@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify build records and plan a version PR from the published firmware manifest."""
+"""Verify a snapshot against its reviewed base record and plan the next calendar version."""
 from __future__ import annotations
 
 import argparse
@@ -22,13 +22,13 @@ def proposal(previous, current, commit, directory, day):
     if not changed:
         raise ValueError("No firmware changes")
     labels = sorted({r["category"] + " / " + r["family"] for r in changed.values()})
-    title = f"Firmware {version} · " + "、".join(labels[:3])
+    title = f"LumaFlash 20{version} · " + "、".join(labels[:3])
     if len(labels) > 3:
         title += f" 等 {len(labels)} 个型号"
     lines = [f"[Source commit](https://github.com/{REPO}/commit/{commit})", "",
              f"Verified {len(changed)} changed firmware targets for {version}.", "",
              *[f"- {row['directory']} ({key})" for key, row in changed.items()], "",
-             "Review independently and merge after CI. The merge publishes the verified snapshot."]
+             "Review independently. Merging does not publish. Assemble and verify all platforms before release."]
     directory.mkdir()
     (directory / "title").write_text(title)
     (directory / "body").write_text("\n".join(lines) + "\n")
@@ -49,7 +49,7 @@ def decide(previous, current, *, source_date=None):
 def check_record(previous, current, saved, *, version_pr=False, changed_files=None, source_date=None):
     action = decide(previous, current, source_date=source_date)
     if version_pr and action != "publish":
-        raise ValueError("Version PR must contain exactly the next version and changed images")
+        raise ValueError("Version PR must contain exactly the next calendar version")
     # Both the source PR and the subsequent version-only PR must match their rebuild.
     if saved != archive.json_bytes(current):
         raise ValueError(f"Outdated firmware record. Rebuild the snapshot, then run {FIX}")
@@ -66,6 +66,7 @@ def main():
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--base-record", type=Path)
     parser.add_argument("--base", help="PR base or previous main commit")
     parser.add_argument("--version-pr", action="store_true")
     parser.add_argument("--output", type=Path)
@@ -81,6 +82,8 @@ def main():
     if args.simulate:
         previous = record(doc)
         previous["targets"]["ad100"]["sha256"] = "0" * 64
+    elif args.base_record:
+        previous = json.loads(args.base_record.read_bytes())
     elif args.previous:
         published = json.loads(args.previous.read_bytes())
         previous = record(published)
@@ -95,7 +98,7 @@ def main():
     day = source_day(doc["source_date"])
     action = check_record(previous, current, RECORD.read_bytes(), source_date=day,
                           version_pr=args.version_pr, changed_files=changed_files)
-    # An atomic branch/tag push may have completed before the release upload failed.
+    # Identify an identical prior snapshot without performing any remote operation.
     if action == "unchanged" and published == doc:
         action = "resume"
     if action == "propose":

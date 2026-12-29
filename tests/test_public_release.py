@@ -127,9 +127,8 @@ class BundledReleaseTests(unittest.TestCase):
         self.assertIn(version, home)
         control_ids = re.findall(r'\bid="([^"]+)"', home)
         self.assertEqual(len(control_ids), len(set(control_ids)))
-        self.assertIn('id="standard" aria-pressed="true"', home)
-        self.assertIn('id="panel" aria-pressed="false"', home)
-        self.assertLess(home.index('id="file"'), home.index('id="panelChoice"'))
+        for old in ("standard", "panel", "autoPanel", "panelChoice"):
+            self.assertNotIn(old, control_ids)
         self.assertIn('id="file" aria-pressed="true">已有完整固件', home)
         self.assertIn('id="make" aria-pressed="false">制作增强固件', home)
         self.assertIn("校验通过后自动进入第 3 步", home)

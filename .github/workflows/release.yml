@@ -1,0 +1,303 @@
+name: Unified release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      simulate:
+        description: Exercise the release plan without writes
+        type: boolean
+        default: true
+      windows_asset:
+        description: Retain tested Windows, unsigned Android and firmware inputs for local release verification
+        type: boolean
+        default: false
+      published_from:
+        description: After publication only, also test the public packages against this previous app version
+        type: string
+        required: false
+      published_library:
+        description: Optional latest compatible data version to check through the published apps (requires published_from)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    uses: ./.github/workflows/scope.yml
+
+  packaged:
+    needs: [scope, rebuild]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' && github.event_name != 'push' &&
+      needs.scope.outputs.apps != 'false' && needs.rebuild.result != 'failure'
+    env:
+      PYTHONUTF8: '1'
+      APP_TREE: ${{ (needs.rebuild.outputs.snapshot_id || inputs.published_from) && 'release-build' || '.' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.10,<7"
+      - run: node --check studio/static/app_updates.js
+      - run: node --check studio/static/library_updates.js
+      - run: python -m unittest discover -s tests -p test_app_updates.py -v
+      - run: python -m unittest discover -s tests -p test_library_updates.py -v
+      - run: python scripts/package_firmware_library.py prepare --download
+      - name: Replay the signed incremental update and release all Windows file handles
+        if: runner.os == 'Windows'
+        run: python tests/check_firmware_library.py --download-history "${{ runner.temp }}/cross-client"
+      - name: Download this run's reviewed firmware for the release build
+        if: needs.rebuild.outputs.snapshot_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: ${{ runner.temp }}/snapshot
+      - if: needs.rebuild.outputs.snapshot_id
+        run: python scripts/prepare_release_apps.py "${{ runner.temp }}/snapshot" release-build
+      - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        run: python scripts/prepare_release_apps.py --published release-build
+      - run: python scripts/build_flasher_exe.py --offline-library
+        working-directory: ${{ env.APP_TREE }}
+      - name: Verify a local fixture release and start the packaged app offline
+        run: python tests/check_packaged_updates.py
+        working-directory: ${{ env.APP_TREE }}
+      - name: Reopen the published Windows package and rehearse offline
+        if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os == 'Windows'
+        env:
+          PREVIOUS_VERSION: ${{ inputs.published_from }}
+          LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
+        run: python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"
+        working-directory: ${{ env.APP_TREE }}
+        shell: bash
+      - name: Retain only the verified Windows executable for local signing
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Windows-${{ github.sha }}
+          path: release-build/dist/LumaFlash.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    needs: [scope, rebuild]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' && github.event_name != 'push' &&
+      needs.scope.outputs.apps != 'false' && needs.rebuild.result != 'failure'
+    env:
+      APP_TREE: ${{ (needs.rebuild.outputs.snapshot_id || inputs.published_from) && 'release-build' || '.' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6.3.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.7'
+      - run: python -m pip install -r requirements.txt
+      - name: Stage the pinned complete release and a cross-client update signed with a disposable key
+        run: |
+          python scripts/package_firmware_library.py prepare --download
+          python tests/check_firmware_library.py --download-history "$RUNNER_TEMP/cross-client"
+      - name: Download this run's reviewed firmware for the release build
+        if: needs.rebuild.outputs.snapshot_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: ${{ runner.temp }}/snapshot
+      - if: needs.rebuild.outputs.snapshot_id
+        run: |
+          python scripts/prepare_release_apps.py "$RUNNER_TEMP/snapshot" release-build
+          version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+          echo "LUMAFLASH_FULL_TREE=$RUNNER_TEMP/snapshot/full/tree" >> "$GITHUB_ENV"
+          echo "LUMAFLASH_LEGACY_MANIFEST=$RUNNER_TEMP/snapshot/legacy/$version/manifest.json" >> "$GITHUB_ENV"
+      - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        run: python scripts/prepare_release_apps.py --published release-build
+      - run: gradle --no-daemon -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
+        env:
+          LUMAFLASH_LIBRARY_TEST: ${{ runner.temp }}/cross-client
+        working-directory: ${{ env.APP_TREE }}/android_flasher
+      - name: Prepare the installer test with disposable signing or verify the two published APKs
+        env:
+          LUMAFLASH_TEST_PUBLISHED_FROM: ${{ inputs.published_from }}
+          LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
+        run: python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test"
+        working-directory: ${{ env.APP_TREE }}
+      - name: Confirm the actual system update on a disposable Android 14 emulator
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          image="system-images;android-34;default;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "$image"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb version
+          adb start-server
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name lumaflash-test --package "$image" --device pixel_6
+          # Use the runner's own upstream DNS when systemd-resolved exposes
+          # only a loopback stub to the emulator.
+          dns=()
+          if grep -qE '^nameserver[[:space:]]+127\.' /etc/resolv.conf && test -r /run/systemd/resolve/resolv.conf; then
+            servers=$(awk '$1 == "nameserver" && $2 ~ /^[0-9.]+$/ && $2 !~ /^127\./ { print $2 }' \
+              /run/systemd/resolve/resolv.conf | paste -sd, -)
+            if test -n "$servers"; then
+              dns=(-dns-server "$servers")
+              echo "Using the host network's configured DNS servers"
+            fi
+          fi
+          "$ANDROID_HOME/emulator/emulator" -avd lumaflash-test -port 5554 -gpu software \
+            -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics "${dns[@]}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          if ! timeout 180 adb -s emulator-5554 wait-for-device; then
+            tail -40 "$RUNNER_TEMP/emulator.log" | sed '/adb.pubkey/d; /public key/d'
+            exit 1
+          fi
+          for _ in {1..90}; do
+            kill -0 "$emulator_pid"
+            if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
+              if ! python3 -u tests/check_android_updates.py install "$RUNNER_TEMP/update-test"; then
+                adb -s emulator-5554 logcat -d -t 1200 AndroidRuntime:E ActivityTaskManager:W '*:S' | tail -100
+                adb -s emulator-5554 shell dumpsys activity activities | grep -E 'Resumed|mFocusedApp|lumaflash' | head -25
+                exit 1
+              fi
+              exit 0
+            fi
+            sleep 2
+          done
+          adb -s emulator-5554 get-state
+          tail -40 "$RUNNER_TEMP/emulator.log" | sed '/adb.pubkey/d; /public key/d'
+          exit 1
+      - name: Retain the unsigned Android package for local signing
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Android-${{ github.sha }}
+          path: release-build/android_flasher/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  rebuild:
+    needs: scope
+    outputs:
+      snapshot_id: ${{ steps.distributions.outputs.artifact-id }}
+    concurrency:
+      group: firmware-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    # Never run untrusted fork code with the input reader or decryption key.
+    if: >-
+      needs.scope.outputs.firmware != 'false' &&
+      github.repository == 'VailElla/LumaFlash' &&
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login == github.repository_owner ||
+         github.event.pull_request.user.login == 'github-actions[bot]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt cryptography
+      - run: python -m unittest discover -s tests -p test_firmware_automation.py -v
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.FIRMWARE_INPUT_REPOSITORY }}
+          ref: ${{ secrets.FIRMWARE_INPUT_REVISION }}
+          ssh-key: ${{ secrets.FIRMWARE_CACHE_READER }}
+          persist-credentials: false
+          path: .local/sealed
+      - name: Verify the encrypted cache against the registry
+        env:
+          FIRMWARE_CACHE_KEY: ${{ secrets.FIRMWARE_CACHE_KEY }}
+        run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc --fetch-v1mid
+      - name: Verify native X3 factory reset with the pinned inputs
+        env:
+          GODOX_DATA_DIR: ${{ runner.temp }}/inputs
+          LUMAFLASH_BASELINES: ${{ runner.temp }}/inputs/baselines
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python keypatch/verify_x3_factory_reset.py --require-inputs -v
+      - name: Rebuild and replay every target, including shared profiles
+        run: |
+          version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+          python scripts/firmware_snapshot.py "$version" --inputs "$RUNNER_TEMP/inputs" --output "$RUNNER_TEMP/snapshot"
+      - name: Verify the reviewed release record and rehearse assembly offline
+        env:
+          SIMULATE: ${{ inputs.simulate }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          snapshot="$RUNNER_TEMP/snapshot"
+          if [[ "$SIMULATE" == true || -z "$BASE_SHA" ]]; then
+            baseline=(--simulate)
+          else
+            git show "$BASE_SHA:scripts/firmware/release.json" > "$RUNNER_TEMP/base.json"
+            baseline=(--base "$BASE_SHA" --base-record "$RUNNER_TEMP/base.json")
+          fi
+          python scripts/firmware_ci.py "$snapshot/full" "${baseline[@]}"
+          python scripts/publish_firmware.py "$snapshot/full" --legacy "$snapshot/legacy"
+          python tests/check_unified_release.py "$snapshot" --inputs "$RUNNER_TEMP/inputs" --check-apps
+      - name: Check offline imports and board selection against the built firmware
+        run: |
+          LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
+          node studio/tests/probe_fw_official.mjs
+      - name: Retain only verified firmware distributions for local signing
+        id: distributions
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/snapshot/full
+            ${{ runner.temp }}/snapshot/legacy
+          if-no-files-found: error
+          retention-days: 1

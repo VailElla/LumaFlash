@@ -129,12 +129,18 @@ internal class LibraryCatalog(
         }
         require(images.values.map { it.digest }.toSet().size == images.size &&
             images.values.sumOf { it.size.toLong() } <= 64L * 1024 * 1024)
-        if (base != null && (base.images.keys != images.keys || images.any { (key, image) ->
+        val retired = x3ProSources.keys.map { "$it-linked" }.toSet()
+        val consolidated = base != null && base.images.keys - images.keys == retired &&
+            images.keys.containsAll(x3ProSources.keys) && images.keys.none { it.endsWith("-linked") }
+        val expected = if (consolidated) requireNotNull(base).images.keys - retired else base?.images?.keys
+        if (base != null && (expected != images.keys || images.any { (key, image) ->
                 val prior = base.images.getValue(key)
                 prior.identity != image.identity || prior.format != image.format
             })) throw LibraryUpgradeRequired()
         if (base != null) {
-            val owners = base.images.entries.associate { it.value.digest to it.key }
+            val owners = base.images.entries.associate {
+                it.value.digest to if (consolidated) it.key.removeSuffix("-linked") else it.key
+            }
             require(images.all { (key, image) -> owners.getOrDefault(image.digest, key) == key })
         }
     }

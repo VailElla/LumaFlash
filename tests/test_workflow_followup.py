@@ -649,6 +649,8 @@ class Followup(unittest.TestCase):
                 try:
                     original = self.controller(did)
                     self.add("lamp", "ad300", group="A")
+                    self.assertEqual("preview_light" in original["supported_actions"], did in c.X3_PRO)
+                    original = cfg("master", {"options": {"led_mgr": False}})["node"]
                     self.assertNotIn("preview_light", original["supported_actions"])
                     with self.assertRaises(SimError):
                         preview("cct", 4300)

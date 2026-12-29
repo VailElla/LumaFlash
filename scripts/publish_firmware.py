@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish one parentless firmware snapshot, preserving all prior release tags and source history."""
+"""Verify firmware inputs and publish only a complete, approved single-page release."""
 from __future__ import annotations
 
 import argparse
@@ -16,20 +16,14 @@ import zipfile
 from firmware import archive, build
 from firmware.versions import bump, source_day, version_key
 import full_release as full
-from flasher import pairing
+from flasher import pairing, release_contract as contract
 
 REPO = "VailElla/LumaFlash"
 REMOTE = "https://github.com/" + REPO + ".git"
-BRANCH = "refs/heads/firmware"
 
 
 def run(*args, cwd=None):
     return subprocess.check_output(args, cwd=cwd, text=True).strip()
-
-
-def refs():
-    return {line.split()[1]: line.split()[0] for line in run(
-        "git", "ls-remote", "--refs", REMOTE, BRANCH, "refs/tags/fw-*").splitlines()}
 
 
 def hashes(root):
@@ -62,8 +56,10 @@ def verify_catalog(doc, tree, files, *, published=None):
     # Publication always needs the whole registry. For an already published
     # library, its source record pins the board set and its tag pins the README.
     required, readme = (devices.keys(), None) if published is None else published
+    historical = published is not None and any("linked" in r for r in targets.values())
+    editions = set(full.compat.patch.PANEL_MOUNTS) if historical else set()
     if (targets.keys() != required or not required <= devices.keys() or models.keys() != devices.keys()
-            or {k for k, r in targets.items() if "linked" in r} != set(full.compat.patch.PANEL_MOUNTS)
+            or {k for k, r in targets.items() if "linked" in r} != editions
             or forbidden.intersection(files.values())):
         raise ValueError("Unexpected device set, linked edition or original input")
     expected = {"manifest.json", "README.md", "SHA256SUMS"}
@@ -84,7 +80,8 @@ def verify_catalog(doc, tree, files, *, published=None):
             directory = paths[key] + ("/LumaSync联动" if linked else "")
             filename = stem + ("_LumaSync" if linked else "") + src.suffix.lower()
             name = directory + "/" + filename
-            url = f"https://raw.githubusercontent.com/{REPO}/fw-{doc['version']}/{quote(name)}"
+            url = (f"https://raw.githubusercontent.com/{REPO}/fw-{doc['version']}/{quote(name)}"
+                   if historical else full.archive_url(doc["version"]))
             digest = image["sha256"]
             if (image["path"] != name or image["filename"] != filename or image["url"] != url
                     or files.get(name) != digest or digest in seen):
@@ -102,14 +99,14 @@ def verify_catalog(doc, tree, files, *, published=None):
             info = {k: row[k] for k in ("id", *full.MENU, "generation", "input_sha256")}
             info.update({k: image[k] for k in ("filename", "size", "sha256", "path", "format", "url")},
                         release=doc["version"], commit=doc["commit"], pairing=doc["pairing"],
-                        edition="LumaSync 联动试用版" if linked else "普通版")
+                        edition=("LumaSync 联动试用版" if linked else "普通版") if historical else "标准版")
             metadata = directory + "/info.json"
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
     if published is None:
         readme = full.readme(doc)
-    if (len(seen) != len(required) + len(full.compat.patch.PANEL_MOUNTS)
+    if (len(seen) != len(required) + len(editions)
             or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 
@@ -159,10 +156,10 @@ def validate_increment(previous, current, as_of):
         if current != dict(previous, version="26.12.28"):
             raise ValueError("Calendar migration must preserve the entire firmware record")
         return
-    validate_pairing(previous, current)
-    if (not affected(previous, current)
+    if (previous["pairing"] != current["pairing"] or (not affected(previous, current)
+            and previous["targets"] != current["targets"])
             or current["version"] != bump(previous["version"], day)):
-        raise ValueError("Expected a single release increment with changed images")
+        raise ValueError("Expected one calendar increment and matching release records")
 
 
 def verify(folder):
@@ -212,69 +209,70 @@ def verify_legacy(folder, doc):
             raise ValueError(f"Wrong compatibility target: {row['id']}")
 
 
-def latest():
-    return run("gh", "release", "view", "-R", REPO, "--json", "tagName", "--jq", ".tagName")
-
-
-def check_legacy_tag(version, source):
-    tag = "refs/tags/v" + version
-    rows = run("git", "ls-remote", REMOTE, tag, tag + "^{}")
-    remote = {line.split()[1]: line.split()[0] for line in rows.splitlines()}
-    if remote and remote.get(tag + "^{}", remote.get(tag)) != source:
-        raise ValueError("Compatibility tag belongs to another commit")
-
-
 def release_page(tag, source):
-    """Describe a firmware download without changing the tags consumed by clients."""
-    repo = f"https://github.com/{REPO}"
-    install = f"**安装 LumaFlash？** [Windows、macOS、Android 应用下载]({repo}/releases/latest)"
-    guide = f"[文件选择与校验]({repo}/blob/main/docs/USAGE.zh-CN.md#files)"
-    if tag.startswith("fw-"):
-        version = tag.removeprefix("fw-")
-        title = f"设备固件 · Firmware {version} · 完整镜像"
-        notes = (
-            f"{install}\n\n"
-            f"给闪光灯、引闪器或接收器更新固件，请先[按型号找单个文件]({repo}/tree/{tag})。"
-            "默认配对 KEY 为 `D789`。\n\n"
-            f"批量下载可选 `LumaFlash-Firmware-{version}.zip` 或一个分类 ZIP。"
-            "对照 `SHA256SUMS` 校验后解压，核对型号、卡口、升级协议和所选版本。"
-            "只选匹配的 `.bin`、`.dfu` 或 `.fri`，切勿写入 ZIP 或清单。\n\n"
-            "X3 Pro 有普通版和 LumaSync 联动试用版。**刷入任一 X3 Pro N 版本都会改写热靴固件。**"
-            f"\n\n{guide} · [构建源码]({repo}/commit/{source})"
-        )
-    elif tag.startswith("v"):
-        version = tag.removeprefix("v")
-        title = f"兼容差分包 · Firmware patches {version} · 需匹配底包"
-        notes = (
-            f"{install}\n\n"
-            f"要直接选择设备固件？[下载本版完整镜像]({repo}/releases/tag/fw-{version})。\n\n"
-            f"`LumaFlash-{version}.zip` 只含改动，供应用在本机制作固件，配对 KEY 为 `D789`。"
-            "仅在有匹配底包时使用，文件大小和 SHA-256 必须与清单相符。"
-            f"**切勿直接写入 ZIP、清单或 `.lfp`。**\n\n{guide} · "
-            f"[差分包说明]({repo}/blob/main/docs/PUBLIC_RELEASE.md#compatibility-change-packages)"
-        )
-    else:
-        raise ValueError(f"Unexpected firmware tag: {tag}")
-    version_key(version)
-    return title, notes
+    version = tag.removeprefix(contract.PREFIX)
+    if tag != contract.PREFIX + contract.normalized(version) or not re.fullmatch("[a-f0-9]{40}", source):
+        raise ValueError("Invalid unified tag or source")
+    short = contract.normalized(version, short=True)
+    url = contract.DOWNLOAD + tag + "/"
+    app = url + "LumaFlash-" + version + "-"
+    fw = f"LumaFlash-Firmware-{short}"
+    categories = " · ".join(f"[{category}]({url}{fw}-{slug}.zip)"
+                            for category, (slug, _) in full.CATEGORIES.items())
+    return f"LumaFlash {version}", f"""## 安装应用
+[Windows x64]({app}Windows-x64.exe) · [macOS Apple 芯片]({app}macOS-arm64.dmg) · [Android]({app}Android.apk)
+
+## 设备固件
+[完整镜像]({url}{fw}.zip) · {categories} · [清单]({url}{contract.FULL_MANIFEST})
+
+完整镜像使用 D789。解压后核对型号、卡口、板型和基版。**X3 Pro N 会改写热靴固件。**
+[兼容差分包]({url}LumaFlash-{short}.zip) 使用 D789，需匹配底包和[差分清单]({url}{contract.PATCH_MANIFEST})。
+切勿写入 ZIP、清单或 .lfp。
+
+## 变更与校验
+X3 Pro 五个卡口的标准固件包含 LumaSync 与常亮灯管理。[构建源码](https://github.com/{REPO}/commit/{source})
+[总清单]({url}{contract.DESCRIPTOR}) · [SHA-256]({url}SHA256SUMS) · [应用签名清单]({url}{contract.APP_MANIFEST})
+核对下载文件的 SHA-256。应用自动更新使用签名清单和对应平台包，macOS 自动更新使用 ZIP。"""
 
 
-def release(tag, folder, title, notes, *, commit=None):
+def release(tag, folder, *, commit):
+    title, notes = release_page(tag, commit)
+    if run("git", "ls-remote", REMOTE, "refs/heads/main").split()[0] != commit:
+        raise ValueError("Main advanced since verification")
+    ref = run("git", "ls-remote", REMOTE, "refs/tags/" + tag)
+    if ref and ref.split()[0] != commit:
+        raise ValueError("Refusing to replace an existing tag")
     # Only fill missing assets of an interrupted draft. Never clobber existing assets.
     command = ["gh", "release"]
     data = json.loads(run(*command, "list", "-R", REPO, "--limit", "1000", "--json", "tagName,isDraft"))
     existing = next((r for r in data if r["tagName"] == tag), None)
+    requested = contract.version_key(tag[len(contract.PREFIX):])
+    for row in data:
+        other = row["tagName"]
+        if row["isDraft"] or other == tag:
+            continue
+        # The first unified tag must also advance past the bridge and frozen firmware.
+        for prefix in (contract.PREFIX, "apps-", "fw-", "v"):
+            if other.startswith(prefix):
+                try:
+                    previous = contract.version_key(other[len(prefix):])
+                except ValueError:
+                    if prefix == contract.PREFIX:
+                        raise
+                    continue
+                if previous >= requested:
+                    raise ValueError("Refusing a unified release rollback")
     if not existing:
-        target = ["--target", commit] if commit else ["--verify-tag"]
+        target = ["--target", commit]
         run(*command, "create", tag, "-R", REPO, "--draft", *target, "--title", title,
             "--notes", notes, *sorted(folder.iterdir()))
     elif existing["isDraft"]:
         draft = json.loads(run(*command, "view", tag, "-R", REPO, "--json", "assets,targetCommitish"))
-        if commit and draft["targetCommitish"] != commit:
+        if draft["targetCommitish"] != commit:
             raise ValueError(f"Different draft source for {tag}")
         present = {item["name"] for item in draft["assets"]}
         wanted = hashes(folder)
-        if not present <= wanted.keys():
+        if len(present) != len(draft["assets"]) or not present <= wanted.keys():
             raise ValueError(f"Unexpected draft assets for {tag}")
         missing = wanted.keys() - present
         if missing:
@@ -289,78 +287,17 @@ def release(tag, folder, title, notes, *, commit=None):
         if hashes(Path(tmp)) != hashes(folder):
             raise ValueError(f"Release assets differ for {tag}")
     if not existing or existing["isDraft"]:
-        # Preserve any edits made to the draft after creation.
-        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest=false")
+        if run("git", "ls-remote", REMOTE, "refs/heads/main").split()[0] != commit:
+            raise ValueError("Main advanced during upload; leaving the draft private")
+        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest")
     print(f"Verified https://github.com/{REPO}/releases/tag/{tag}")
 
 
-def publish(folder, *, execute=False, legacy=None):
-    doc = verify(folder)
-    version = doc["version"]
-    if version_key(version)[0] > source_day(doc["source_date"]):
-        raise ValueError("Future firmware date")
-    if legacy:
-        verify_legacy(legacy / version, doc)
-    tag = "fw-" + version
-    tag_ref = "refs/tags/" + tag
-    with tempfile.TemporaryDirectory() as tmp:
-        def git(*args):
-            return run("git", *args, cwd=tmp)
-        git("init", "-q", "-b", "firmware")
-        git("config", "user.name", "LumaFlash firmware")
-        git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-        git("config", "core.autocrlf", "false")
-        git("--work-tree", str(folder / "tree"), "add", "-f", "-A")
-        tree = git("write-tree")
-        commit = git("commit-tree", tree, "-m", "Publish complete firmware " + version)
-        entries = git("ls-tree", "-rz", commit).rstrip("\0").split("\0")
-        paths = sorted(p for p in (folder / "tree").rglob("*") if p.is_file())
-        objects = git("hash-object", "--no-filters", "--", *paths).splitlines()
-        expected = [f"100644 blob {oid}\t{p.relative_to(folder / 'tree').as_posix()}"
-                    for oid, p in zip(objects, paths, strict=True)]
-        if sorted(entries) != sorted(expected):
-            raise ValueError("Staged bytes, file set or modes differ from the verified tree")
-        print(f"Parentless tree {tree}, {len(entries)} files")
-        if not execute:
-            return
-        previous_latest = latest()
-        if legacy:
-            check_legacy_tag(version, doc["commit"])
-        remote = refs()
-        before = remote.get(BRANCH, "")
-        if tag_ref in remote:
-            commit = remote[tag_ref]
-            git("fetch", "-q", "--no-tags", REMOTE, tag_ref)
-            if git("rev-parse", commit + "^{tree}") != tree or git("show", "-s", "--format=%P", commit):
-                raise ValueError("Refusing to replace a release tag")
-        if before and before != commit:
-            git("fetch", "-q", "--no-tags", REMOTE, BRANCH)
-            old = json.loads(git("show", before + ":manifest.json"))
-            if (tag_ref not in remote and git("rev-parse", before + "^{tree}") == tree
-                    and not git("show", "-s", "--format=%P", before)):
-                commit = before
-            elif version_key(old["version"]) >= version_key(version):
-                raise ValueError("Refusing a firmware rollback")
-            else:
-                validate_increment(record(old), record(doc), source_day(doc["source_date"]))
-        if before != commit or tag_ref not in remote:
-            git("push", "--atomic", "--force-with-lease=" + BRANCH + ":" + before,
-                REMOTE, commit + ":" + BRANCH, commit + ":" + tag_ref)
-        after = refs()
-        if after.get(BRANCH) != commit or after.get(tag_ref) != commit:
-            raise RuntimeError("Remote firmware snapshot differs")
-    release(tag, folder / "assets", *release_page(tag, doc["commit"]))
-    if legacy:
-        legacy_tag = "v" + version
-        release(legacy_tag, legacy / version, *release_page(legacy_tag, doc["commit"]), commit=doc["commit"])
-    if latest() != previous_latest:
-        raise RuntimeError("Latest release changed during publication")
-
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Verify a snapshot offline. Use unified_release_workflow.py to assemble.")
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--legacy", type=Path)
-    parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--legacy", type=Path, required=True)
     args = parser.parse_args()
-    publish(args.folder.resolve(), execute=args.execute, legacy=args.legacy)
+    doc = verify(args.folder)
+    verify_legacy(args.legacy / doc["version"], doc)
+    print(f"Verified complete and compatibility firmware for {doc['version']}")

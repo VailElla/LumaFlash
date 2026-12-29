@@ -51,9 +51,9 @@ def prepare_public(work, previous):
     certificates = []
     codes = []
     for version, filename in ((previous, "previous.apk"), (DESKTOP_VERSION, "published.apk")):
-        asset, _ = published_asset(version, "Android")
+        asset, _, url = published_asset(version, "Android")
         apk = work / filename
-        apk.write_bytes(app_payload.checked(app_release.get(asset.url, asset.size), asset))
+        apk.write_bytes(app_payload.checked(app_release.get(url, asset.size), asset))
         verified = command(TOOLS / "apksigner", "verify", "--print-certs", apk)
         certificate, = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})", verified)
         certificates.append(certificate)
@@ -93,13 +93,15 @@ def prepare(work):
     project = work / "previous"
     project.mkdir()
     (work / "studio").mkdir()
+    (work / "scripts/firmware").mkdir(parents=True)
+    shutil.copyfile(ROOT / "scripts/firmware/release.json", work / "scripts/firmware/release.json")
     shutil.copyfile(ROOT / "studio/firmware_library.json", work / "studio/firmware_library.json")
     for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
         shutil.copyfile(APP / name, project / name)
     shutil.copytree(APP / "app/src/main", project / "app/src/main")
     build = (APP / "app/build.gradle.kts").read_text()
-    build = build.replace(f"versionCode = {code}", "versionCode = 1")
-    build = build.replace(f'versionName = "{version}"', 'versionName = "2000.01.01"')
+    build = build.replace("versionCode = releaseCode", "versionCode = 1")
+    build = build.replace("versionName = calendarVersion", 'versionName = "2000.01.01"')
     assert "versionCode = 1" in build and 'versionName = "2000.01.01"' in build
     (project / "app/build.gradle.kts").write_text(build)
 

@@ -375,8 +375,9 @@ class Panel:
     def setUp(self):
         self.board = Board(self.spec, self.image)
 
-    def test_install_and_restore(self):
+    def test_standard_includes_panel_and_custom_opt_out_restores(self):
         s = self.spec
+        self.assertEqual(self.device.apply(self.source, 0x4321)[0], self.image)
         plain = self.device.apply(self.source, 0x4321, options={"led_mgr": False})[0]
         addr = lp.INJ_BASE - self.device.SPEC.base
         self.assertEqual(plain[addr:addr+0x2000], self.source[addr:addr+0x2000])

@@ -1,4 +1,4 @@
-"""Calendar versions for firmware releases, independent of app and device versions."""
+"""Short calendar form of the release version, independent of device base versions."""
 from datetime import date, datetime, timedelta, timezone
 import re
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from flasher import app_release, release_contract as c
 from scripts import stage_unified_release as staging, unified_release_workflow as workflow
+from scripts import prepare_release_apps as apps
 
 VERSION = "2026.12.31"
 SOURCE = "a" * 40
@@ -17,6 +19,30 @@ BRIDGE = "apps-2026.12.30"
 
 
 class ReleaseWorkflow(unittest.TestCase):
+    def test_build_copy_pins_both_clients_without_changing_the_source_archive(self):
+        tree = self.root / "copy"
+        android = "android_flasher/app/"
+        activity = android + "src/main/java/io/github/vailella/lumaflash/flasher/MainActivity.kt"
+        gradle = android + "build.gradle.kts"
+        for name in ("studio/firmware_library.json", "studio/guide.py", "studio/static/home.html",
+                     activity, gradle):
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(apps.ROOT / name, tree / name)
+        version = "27.1.1"
+        spec = {"version": version, "sourceSha256": "a" * 64}
+        pack, digest = f"LumaFlash-{version}.zip", "b" * 64
+        apps.bind(tree, spec, pack, digest)
+        self.assertEqual(json.loads((tree / "studio/firmware_library.json").read_bytes()), spec)
+        for name in ("studio/guide.py", gradle, activity):
+            self.assertIn(pack, (tree / name).read_text(encoding="utf8"))
+        for name in ("studio/guide.py", gradle):
+            self.assertIn(digest, (tree / name).read_text(encoding="utf8"))
+        self.assertIn(version, (tree / "studio/static/home.html").read_text(encoding="utf8"))
+        with (tree / activity).open("a", encoding="utf8") as stream:
+            stream.write(pack)
+        with self.assertRaisesRegex(ValueError, "Expected one package reference"):
+            apps.bind(tree, spec, pack, digest)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -227,14 +253,23 @@ class ReleaseWorkflow(unittest.TestCase):
             workflow.assemble(self.scope, BRIDGE, None, self.receipts, self.root / "archive")
         self.assertFalse((self.root / "archive").exists())
 
-    def test_workflow_stays_inert_and_has_exactly_one_assembly_job(self):
-        root = Path(__file__).resolve().parents[1]
-        self.assertFalse((root / ".github/workflows/unified-release-dry-run.yml").exists())
-        text = (root / "docs/examples/unified-release-dry-run.yml").read_text()
-        self.assertEqual(text.count("\n  assemble-one:"), 1)
-        self.assertIn("needs: [freeze, packages]", text)
-        self.assertIn("if: ${{ false }}", text)
-        self.assertNotIn("contents: write", text)
-        self.assertNotIn("gh release", text)
-        self.assertFalse((root / "scripts/rehearse_unified_publisher.py").exists())
-        self.assertFalse(hasattr(staging, "main"))
+    def test_single_ci_workflow_has_no_release_writes_or_macos_runner(self):
+        root = Path(__file__).resolve().parents[1] / ".github/workflows"
+        for previous in ("firmware.yml", "app-updates.yml"):
+            self.assertFalse((root / previous).exists())
+        text = (root / "release.yml").read_text()
+        for job in ("packaged", "android", "rebuild"):
+            self.assertEqual(text.count("\n  " + job + ":"), 1)
+        for forbidden in ("contents: write", "gh release", "--execute", "macos-"):
+            self.assertNotIn(forbidden, text.lower())
+        self.assertIn("tests/check_unified_release.py", text)
+        self.assertEqual(text.count("uses: actions/download-artifact@"), 2)
+        self.assertEqual(text.count("python scripts/prepare_release_apps.py --published release-build"), 2)
+        self.assertEqual(text.count("python scripts/prepare_release_apps.py \""), 2)
+        self.assertIn("--check-apps", text)
+        self.assertIn("path: release-build/dist/LumaFlash.exe", text)
+        self.assertIn("path: release-build/android_flasher/app/build/outputs/apk/release/", text)
+
+    def test_no_upload_without_actual_bridge_or_same_revision(self):
+        with self.assertRaisesRegex(ValueError, "verified bridge"):
+            workflow.publish(dict(decision="blocked-no-verified-bridge"), self.root)

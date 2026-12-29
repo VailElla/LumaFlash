@@ -74,7 +74,7 @@ internal fun fetchApp(uri: URI, consume: (InputStream) -> Unit) {
                     val location = requireNotNull(connection.getHeaderField("Location"))
                     current = trustedAppUri(current.resolve(location))
                 }
-                else -> error("应用更新服务暂不可用")
+                else -> throw java.io.IOException("应用更新服务暂不可用")
             }
         } finally {
             connection.disconnect()

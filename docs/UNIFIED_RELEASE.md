@@ -1,6 +1,6 @@
 # 统一发布：迁移与验收
 
-状态：本地契约和客户端适配验证。当前正式发布仍沿用现有渠道。
+默认客户端优先发现单页。首次正式切换仍需真实桥接证据和发版授权。当前已公开的下载链接继续有效。
 
 ## 签名附件清单与老版入口
 
@@ -30,7 +30,7 @@
 ## 向前兼容的顺序
 
 1. 在现有应用入口交付最后一版桥接客户端。桌面和 Android 均验证已发布旧包可收到桥接；对只使用离线库的用户保留现有离线能力。保留旧应用和固件目录的下载、回退路径。
-2. 将识别新标签、直接检查同页清单和下载校验接入所有默认入口。桌面应用和签名固件库、Android 两路更新已有本地适配。已有试验注入可从同页 ZIP 读取完整固件与差分，并提供只读的命令行试验。正式默认入口切换仍待下一阶段。保留用户明确设置的源地址。旧客户端使用的固件分支清单保留在最后一组有历史配对差分标签的版本，新默认清单走统一发布。也应继续从现有旧版下载页提供手动获取桥接版的指引，验证远期无桥接客户端的手动升级。
+2. 新客户端在官方入口读取同页清单和 ZIP。显式指定的镜像保持原地址。旧客户端使用的固件分支保留在最后一组有历史配对差分标签的版本。
 3. 在固定的最新受审源码上并行生成应用、完整固件、兼容差分与可用库增量。有新提交则重做对应版本提案和验收。组装前以及最终公开前再次核对主线提交。由一个发布入口处理所有产物，核对线上草稿资产与本地目录一致后才一次公开；不由各构建任务分别发布。历史标签保持原位。
 4. 按 Windows、macOS、Android 的实际安装与更新路径验证桥接到统一版；逐一测试 Studio／CLI 固件目录、手动源、断网旧缓存、库增量和所有下载。确认统一版本只有一条公开发布后更新首页和维护指南。
 
@@ -42,13 +42,40 @@ python -m unittest discover -s tests -p test_release_readers.py -v
 python scripts/unified_release_workflow.py --help
 ```
 
-CLI 只生成本地候选目录，`scripts/stage_unified_release.py` 是它调用的内部组装库。示例 YAML 位于 `docs/examples/`，GitHub 不加载；只核对已有构建来源和产物，不内置签名或发布动作。同页读取使用主线上已审查的读取器，不随本演练改变默认渠道。
+### 唯一发布入口
 
-## 发布编排演练
+[统一工作流](../.github/workflows/release.yml)只读验证。手动运行并选择 `windows_asset` 可在主线同一次运行中保留 Windows、未签名 Android 和已核验的两类固件产物一天。两个平台从本次运行回读固件，再生成各自的独立打包目录。常规 PR 打包继续回归已经公开的随附库。
 
-`docs/examples/unified-release-dry-run.yml` 将一次演练拆成一个版本／主线检查、并行的 6 个附件任务（Windows、macOS、Android、应用清单、完整固件、兼容差分；有签名同版库增量时增加第 7 个），以及唯一的组装与判定任务。正式构建任务应按本次运行编号各交一份不可变的附件；演练只接收已经生成的原始附件和独立构建记录，不签名。每条通道核对同一版本、源码 SHA 和本次运行编号，并记录所有附件字节数与 SHA-256。完整固件的内部原始构建树随该通道交给组装者，用原验证器对照分类 ZIP 验证；构建树和收据本身不在公开附件列表。
+在本机 Mac 检出同一干净提交，把该次运行的 `LumaFlash-Firmware-<提交号>` 解压到 `$SNAPSHOT`，目录下应有 `full` 和 `legacy`。指定一个尚不存在的打包目录，运行以下命令。
 
-同一版本的应用和完整／差分固件三部分必须齐全；一旦计划纳入离线库，签名清单承诺的全部同版基线包都要到齐。缺角色、混不同运行、重复或错版本的附件、原文件或暂存文件校验不符，均停止组装且不保留半套输出。主线在开始和组装时分别读回；未来正式发布仍需在公开之前再次确认主线、签名、线上草稿的精确附件集合和旧版桥接可达。示例只有读取权限，不含生产发布步骤。
+```sh
+sh scripts/check_macos.sh --snapshot "$SNAPSHOT" "$APP_BUILD"
+```
+
+`scripts/prepare_release_apps.py` 核验提交、发布记录、完整镜像、配对计划和差分结果，再从 Git 原始文件生成源码 ZIP。仅在打包副本中生成库摘要、差分常量和随附版本文案，避免源码摘要引用自身。原仓库的历史库固定值保持不变。核对 `$APP_BUILD/dist` 内的成品，再按[应用签名说明](APP_UPDATES.md)在本机签名和汇总。若提供 Studio 界面包，从同一打包副本运行应用签名脚本，使界面资源与核心指纹一致。禁止把密钥或私有输入放进产物目录。
+
+正式发布后，在同一提交上运行 `python scripts/prepare_release_apps.py --published "$NEW_BUILD"`，从已发布单页回读两份 ZIP、清单与差分校验文件，在该目录中执行升级验证。工作流填写 `published_from` 时会自动执行此步骤。
+
+`scripts/firmware/release.json` 的短年版本决定三端版本。发版前单独审查下一日期或同日修订号的记录变更，Android 当日修订限 0–999。版本提案只生成本地文件。未获批时勿更新发布分支或标签。
+
+离线验收使用真实固件、一次性签名和不可安装的应用样本。用 `--inputs` 指定已核验的输入目录，逐项对比单页完整包、CLI 差分验证和客户端合成结果。加 `--seed` 还会从同页回读签名库增量并逐字节核对。快照版本必须高于内置库版本。若当前记录与内置库同版，仅在独立的演练目录中用下一修订号重建快照，保留仓库版本记录。命令不接触网络或 USB。
+
+```sh
+python tests/check_unified_release.py .artifacts/snapshot --seed --inputs "$INPUTS"
+```
+
+正式组装时每个角色执行一次 `collect`，输出到空的收据根目录下各自同名的子目录。四个应用角色 `windows`、`android`、`macos`、`app-feed` 读取完整签名应用目录，`full` 读取 `snapshot/full/assets` 并核对相邻 `tree`，`patch` 读取 `snapshot/legacy/<F>`。可选 `library` 读取签名库目录，启用时所有命令都加 `--include-library`。每个生产者必须核对版本、源码和实际运行编号。使用同一组参数并保留原始收据，禁止重新标记历史产物。
+
+```sh
+python scripts/unified_release_workflow.py collect --provenance same-run \
+  --version "$V" --source "$SHA" --latest "$MAIN" --run "$RUN" \
+  --role "$ROLE" --input "$PRODUCT" --output "$RECEIPTS/$ROLE"
+python scripts/unified_release_workflow.py publish --provenance same-run \
+  --version "$V" --source "$SHA" --latest "$MAIN" --run "$RUN" \
+  --bridge "$BRIDGE" --bridge-evidence "$EVIDENCE" --input "$RECEIPTS" --output "$STAGED"
+```
+
+默认仅预演。证据目录包含旧客户端所见的 `first-page.json`、`app/` 内的已签名桥接包与手动安装文件、三端实际回放记录 `replay.json`。字段与核验见 `bridge_replay`。仅有历史代理数据无法放行。获明确授权并复核后，发布者才可换用全新输出目录并追加 `--execute`。程序核对主线、来源、版本与签名，只为 `release-<V>` 建一个草稿，下载并逐字节核对全部附件后设为 Latest。重试只补缺件，不替换旧附件。发现主线推进、错版、缺件或同名异物时停止。
 
 | 迁移验收顺序 | 放行证据 |
 | --- | --- |

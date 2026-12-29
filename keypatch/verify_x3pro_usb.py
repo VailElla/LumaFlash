@@ -27,7 +27,7 @@ from devices import load
 from families import x3pro_usb as usb, x3pro_panel as panel
 from families.shoot_x3 import _clock
 from families.x3pro_usb_code import CODE, SOURCE_SHA256
-from studio.sim.protocol import channel_to_regs, encode_public_sync, sync_to_bytes
+from studio.sim.protocol import channel_to_regs, encode_private_sync, encode_public_sync, sync_to_bytes
 from trigger_usb_hid import build_usb_data_block
 from verify_dial_usb import check_lighting, check_release
 from verify_hss import _Transmitter
@@ -404,15 +404,22 @@ class USB(unittest.TestCase):
                 check_lighting(self, packets)
 
     def test_existing_tx_profiles(self):
-        for did, mode in product(sorted(catalog.X3_PRO), (1, 2)):
+        for did, mode in product(sorted(catalog.X3_PRO), (0, 1, 2)):
             with self.subTest(device=did, profile=mode):
                 h = Host(did, True, mode=mode)
                 h.send(2, 10, 188, 50)
                 h.send(1, 2)
                 h.send(3, 137)
                 normal = [b"\xa9\x0a\xbc\x32", b"\xd5\x09", b"\xd5\x09", b"\xd5\x89"]
-                if mode == 1:
-                    self.assertEqual(h.tx.fifo, [p for p in normal for _ in range(2)])
+                if mode in (0, 1):
+                    # The independent KEY profile sends only the paired copy (#87).
+                    # Payloads alone cannot distinguish it from ordinary transmission.
+                    sync = encode_private_sync(0x5261, 5) if mode else encode_public_sync(5)
+                    self.assertEqual(h.tx.fifo, normal)
+                    self.assertEqual(h.tx.radio_writes, [
+                        write for packet in normal
+                        for write in ((0x44, bytes(sync_to_bytes(sync))), (0x7F, packet))
+                    ])
                 else:
                     self.assertEqual(list(map(len, h.tx.fifo)), [12]*4)
 

@@ -16,7 +16,7 @@ import zipfile
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
-from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, pairing
+from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, release_contract, pairing
 from check_compliance import MAX_BYTES, check_blob, safe_path
 from firmware import archive as release_archive
 from publish_firmware import record, verify_catalog
@@ -104,8 +104,16 @@ def verify_published_tree(archive, doc, published_ids):
         raise ValueError("Only regular published files may ship")
     files = {name: lib.sha(archive.read(name)) for name in archive.namelist()}
     sums = archive.read("SHA256SUMS")
-    if (sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS")
-            or sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"})):
+    if sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"}):
+        raise ValueError("Firmware package checksum mismatch")
+    if not any("linked" in row for row in doc["targets"]):
+        tag = release_contract.PREFIX + release_contract.normalized(version)
+        if (git("rev-parse", "HEAD").decode().strip() != doc["commit"]
+                and git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() != doc["commit"]):
+            raise ValueError("Unified release tag and reviewed source differ")
+        verify_catalog(doc, zipfile.Path(archive), files)
+        return
+    if sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS"):
         raise ValueError("Firmware package differs from the published tag or contains extra members")
     # Still check every historical board, image, pairing plan and metadata file
     # against the current registry without extracting archive-controlled names.
@@ -189,16 +197,18 @@ def download_pinned():
     spec = lib.pin()
     version = spec["version"]
     seed = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
-    for name, tag, digest in ((lib.filename(version), "fw-" + version, spec["sha256"]),
-                              (PACK, "v" + version, seed)):
+    unified_tag = release_contract.PREFIX + release_contract.normalized(version)
+    historical = bool(git("tag", "--list", "fw-" + version))
+    for name, tag, digest in ((lib.filename(version), "fw-" + version if historical else unified_tag, spec["sha256"]),
+                              (PACK, "v" + version if historical else unified_tag, seed if historical else PACK_SHA)):
         target = REPO / "changes" / name
         target.parent.mkdir(exist_ok=True)
         raw = (lib.read(target, lib.MAX_PACKAGE) if target.exists() else
                app_release.get(updates.DOWNLOAD + tag + "/" + name, lib.MAX_PACKAGE))
-        if name == PACK and lib.sha(raw) == PACK_SHA:
+        if name == PACK and target.exists() and lib.sha(raw) == PACK_SHA:
             continue
         lib.checked(raw, digest)
-        if name == PACK:
+        if name == PACK and historical:
             raw = paired_changes(lib.Embedded(), raw)
             lib.checked(raw, PACK_SHA)
             # Replace only the exact previous seed, never an unknown archive.

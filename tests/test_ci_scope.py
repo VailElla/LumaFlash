@@ -24,20 +24,20 @@ class ScopeTests(unittest.TestCase):
     def test_shared_and_release_inputs(self):
         for path in ("keypatch/devices/ad100.py", "devices/ad100/controls/rebuild.py",
                      "studio/guide.py", "studio/static/home.js", "flasher/pairing.py",
-                     "requirements.txt", "scripts/firmware/release.json"):
+                     "requirements.txt", "scripts/firmware/release.json", ".github/workflows/release.yml",
+                     "scripts/unified_release_workflow.py", "scripts/prepare_release_apps.py",
+                     "tests/check_unified_release.py"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "apps", "firmware"})
         for path in ("scripts/firmware/build.py", "devices/ad100/controls/menu.c",
                      "scripts/full_release.py", "scripts/publish_firmware.py",
-                     "scripts/check_compliance.py", "scripts/firmware_cache.py",
-                     ".github/workflows/firmware.yml"):
+                     "scripts/check_compliance.py", "scripts/firmware_cache.py"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "firmware"})
         for path in ("android_flasher/app/build.gradle.kts", "scripts/build_flasher_exe.py",
                      "tests/check_android_updates.py", "studio/static/app_updates.js",
                      "studio/static/file.md", "ble_bridge/protocols/file.md",
-                     "android_flasher/app/src/main/assets/file.md",
-                     ".github/workflows/app-updates.yml"):
+                     "android_flasher/app/src/main/assets/file.md"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "apps"})
         self.assertEqual(scope.classify("docs/MODEL-WORKFLOWS.md"), {"code", "docs"})

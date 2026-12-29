@@ -25,7 +25,7 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "2026.12.29.1"
+DESKTOP_VERSION = "20" + json.loads((REPO / "scripts/firmware/release.json").read_bytes())["version"]
 
 
 def _draw_icon_image(sz: int):

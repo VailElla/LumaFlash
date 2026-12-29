@@ -150,7 +150,7 @@ class SplitLighting(unittest.TestCase):
                 spec = lp.SPECS[lp.resolve_ver_id(d)]
                 source = _original(d)
                 for groups in (False, True):
-                    plain = m.apply(source, 0x4321, options={"group_controls": groups})[0]
+                    plain = m.apply(source, 0x4321, options={"group_controls": groups, "led_mgr": False})[0]
                     for va in (spec.hook_ble_disp, spec.hook_rf2_bw, spec.hook_main_5ms, lp.INJ_BASE):
                         i = va - m.SPEC.base
                         self.assertEqual(plain[i:i+4], source[i:i+4])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline release workflow: concurrent package lanes, one assembler, no publication."""
+"""Collect and verify one release. Only publish --execute can write a GitHub Release."""
 from __future__ import annotations
 
 import argparse
@@ -180,7 +180,7 @@ def restore(scope, inputs, into):
         expected_lane = {"receipt.json", "assets"} | ({"tree"} if role == "full" else set())
         if set(p.name for p in lane.iterdir()) != expected_lane:
             raise ValueError(f"Unexpected package lane contents: {role}")
-        body = document(lane / "receipt.json")
+        body = document(lane / "receipt.json", 1024 * 1024)
         if (not isinstance(body, dict) or body.keys() != {"schema", "role", "scope", "assets", "tree"}
                 or body["schema"] != SCHEMA or body["role"] != role or body["scope"] != scope
                 or not isinstance(body["assets"], dict) or not body["assets"]):
@@ -318,6 +318,24 @@ def assemble(scope, bridge, evidence, inputs, output):
             "verified_checksums": checksum_count, "published": False}
 
 
+def publish(result, output):
+    from scripts import publish_firmware as publisher
+    from scripts.build_flasher_exe import DESKTOP_VERSION
+
+    if (result["decision"] != "assembly-verified" or not result["bridge"]
+            or result["version"] != DESKTOP_VERSION
+            or result["source"] != publisher.run("git", "rev-parse", "HEAD")
+            or publisher.run("git", "status", "--porcelain")):
+        raise ValueError("Only the clean, reviewed version and verified bridge can publish")
+    verify_staged(output, result)
+    manifest = document(output / contract.FULL_MANIFEST, 1024 * 1024)
+    if publisher.version_key(manifest["version"])[0] > publisher.source_day(manifest["source_date"]):
+        raise ValueError("Future release date")
+    if publisher.record(manifest) != document(ROOT / "scripts/firmware/release.json"):
+        raise ValueError("Firmware differs from the reviewed record")
+    publisher.release(result["tag"], output, commit=result["source"])
+
+
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     common = argparse.ArgumentParser(add_help=False)
@@ -330,10 +348,12 @@ def parser():
     produce.add_argument("--role", choices=sorted(CHANNEL), required=True)
     produce.add_argument("--input", type=Path, required=True)
     produce.add_argument("--output", type=Path, required=True)
-    for name in ("assemble", "run"):
+    for name in ("assemble", "run", "publish"):
         consumer = action.add_parser(name, parents=[common])
         consumer.add_argument("--input", type=Path, required=True)
         consumer.add_argument("--output", type=Path, required=True)
+        if name == "publish":
+            consumer.add_argument("--execute", action="store_true")
         consumer.add_argument("--bridge")
         consumer.add_argument("--bridge-evidence", type=Path)
     return cli
@@ -344,8 +364,14 @@ def main():
     plan_scope = scope(args.version, args.source, args.latest, args.run, args.provenance, args.include_library)
     if args.command == "collect":
         collect(plan_scope, args.role, args.input, args.output)
-    elif args.command == "assemble":
-        print(encode(assemble(plan_scope, args.bridge, args.bridge_evidence, args.input, args.output)).decode(), end="")
+    elif args.command in {"assemble", "publish"}:
+        if args.command == "publish" and args.provenance != "same-run":
+            raise ValueError("Publication requires same-run receipts and verified migration")
+        result = assemble(plan_scope, args.bridge, args.bridge_evidence, args.input, args.output)
+        if args.command == "publish" and args.execute:
+            publish(result, args.output)
+            result.update(mode="unified", published=True)
+        print(encode(result).decode(), end="")
     else:
         pending = lanes(args.include_library)
         mapping = {"app": "app", "full": "full/assets", "patch": "patch", "library": "library"}
