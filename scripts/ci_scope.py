@@ -14,12 +14,14 @@ APP = (
     "keypatch/*", "devices/*.py", "scripts/firmware/release.json",
     "scripts/build_flasher_exe.py", "scripts/package_app_updates.py",
     "scripts/SignAppUpdate.java", "scripts/package_firmware_library.py",
+    "scripts/prepare_release_apps.py", "scripts/check_macos.sh",
     "tests/*updates.py", "tests/check_firmware_library.py", "requirements.txt",
     ".github/workflows/release.yml", "scripts/unified_release_workflow.py", "tests/check_unified_release.py",
 )
 FIRMWARE = (
     "keypatch/*", "devices/*", "flasher/*", "scripts/firmware/*",
     "scripts/firmware*.py", "scripts/*release.py", "scripts/publish_firmware.py",
+    "scripts/prepare_release_apps.py",
     "scripts/check_compliance.py", "tests/test_firmware_automation.py",
     "studio/guide.py", "studio/static/home.js",
     "studio/fw_official_feed.py", "studio/static/fw_official.js",

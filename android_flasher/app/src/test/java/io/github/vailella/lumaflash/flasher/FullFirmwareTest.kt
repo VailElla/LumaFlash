@@ -78,25 +78,50 @@ class FullFirmwareTest {
         val path = System.getenv("LUMAFLASH_FULL_TREE") ?: return
         val root = File(path)
         val data = root.resolve("manifest.json").readBytes()
-        val rows = JSONObject(String(data)).getJSONArray("targets")
+        val doc = JSONObject(String(data))
+        val rows = doc.getJSONArray("targets")
+        val archiveUrl = rows.getJSONObject(0).getString("url")
+        val unified = archiveUrl.endsWith(".zip")
+        val source = if (unified) archiveUrl.substringBeforeLast('/') + "/" + FULL_RELEASE_MANIFEST else DEFAULT_SOURCE
         val byUrl = mutableMapOf<String, File>()
+        val byDigest = mutableMapOf<String, File>()
         val expected = JSONObject(File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST"))).readText())
             .getJSONArray("targets").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
         repeat(rows.length()) { i ->
             val row = rows.getJSONObject(i)
             for (img in listOfNotNull(row, row.optJSONObject("linked"))) {
-                byUrl[img.getString("url")] = root.resolve(img.getString("path"))
+                val file = root.resolve(img.getString("path"))
+                byDigest[img.getString("sha256")] = file
+                if (unified) assertEquals(archiveUrl, img.getString("url"))
+                else byUrl[img.getString("url")] = file
             }
         }
         val cache = Files.createTempDirectory("full-reader").toFile()
         try {
-            val reader = OnlineFirmware(cache) { url, read ->
-                val bytes = if (url.toString() == DEFAULT_SOURCE) data else byUrl.getValue(url.toString()).readBytes()
-                bytes.inputStream().use(read)
+            if (unified) {
+                assertEquals(doc.getString("version"), unifiedAssetVersion(source, FULL_RELEASE_MANIFEST))
+                byUrl[archiveUrl] = root.resolveSibling("assets").resolve(archiveUrl.substringAfterLast('/'))
             }
-            val entries = reader.catalog(DEFAULT_SOURCE).entries
+            val reader = OnlineFirmware(cache) { url, read ->
+                if (url.toString() == source) data.inputStream().use(read)
+                else byUrl.getValue(url.toString()).inputStream().use(read)
+            }
+            val entries = reader.catalog(source).entries
             assertEquals(127, entries.size)
-            assertEquals(5, entries.count { it.linked != null })
+            assertEquals(if (unified) 0 else 5, entries.count { it.linked != null })
+            if (unified) {
+                val version = doc.getString("version")
+                val seed = File("build/verified-library")
+                val pin = seed.resolve("firmware_library.json")
+                if (pin.isFile) {
+                    val spec = JSONObject(pin.readText())
+                    val base = FirmwareLibrary.open(cache, spec) {
+                        seed.resolve("LumaFlash-Firmware-${spec.getString("version")}.zip").inputStream()
+                    }
+                    val next = LibraryCatalog(version, FirmwareProbe.sha256Hex(data), data, reader, base.catalog)
+                    assertEquals(expected.keys, next.images.keys)
+                }
+            }
             for (entry in entries) {
                 for (linked in if (entry.linked != null) listOf(false, true) else listOf(false)) {
                     val normal = reader.load(entry, panel = linked)
@@ -106,8 +131,7 @@ class FullFirmwareTest {
                         assertTrue(model, FirmwareProbe.g3DeviceIdMatchesFirmware(reported, normal))
                     }
                     assertEquals(linked, normal.target!!.panel)
-                    assertArrayEquals(byUrl.getValue((if (linked) entry.linked!! else entry).url.toString()).readBytes(),
-                        normal.rawBytes)
+                    assertArrayEquals(byDigest.getValue(normal.sha256).readBytes(), normal.rawBytes)
                     val legacy = expected.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
                     val result = reader.load(entry, panel = linked, pairingKey = "6B21")
                     assertTrue(result.valid && result.checksumVerified)

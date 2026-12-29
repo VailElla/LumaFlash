@@ -279,7 +279,10 @@ class Boundary(unittest.TestCase):
             ):
                 with self.subTest(model=model):
                     row = attach(model, node)
-                    self.assertEqual(row["modelingCctRanges"], {"direct": expected})
+                    ranges = {"direct": expected}
+                    if model == "x3pros":
+                        ranges["light"] = limits(1800, 10000, 100)
+                    self.assertEqual(row["modelingCctRanges"], ranges)
                     for requested, result in cases:
                         response = action("led_control", row, requested)
                         self.assertEqual(response["node"]["led_cct"], result, requested)

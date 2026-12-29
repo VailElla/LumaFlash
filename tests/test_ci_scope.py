@@ -25,7 +25,8 @@ class ScopeTests(unittest.TestCase):
         for path in ("keypatch/devices/ad100.py", "devices/ad100/controls/rebuild.py",
                      "studio/guide.py", "studio/static/home.js", "flasher/pairing.py",
                      "requirements.txt", "scripts/firmware/release.json", ".github/workflows/release.yml",
-                     "scripts/unified_release_workflow.py", "tests/check_unified_release.py"):
+                     "scripts/unified_release_workflow.py", "scripts/prepare_release_apps.py",
+                     "tests/check_unified_release.py"):
             with self.subTest(path=path):
                 self.assertEqual(scope.classify(path), {"code", "apps", "firmware"})
         for path in ("scripts/firmware/build.py", "devices/ad100/controls/menu.c",

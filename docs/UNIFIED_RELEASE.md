@@ -44,14 +44,24 @@ python scripts/unified_release_workflow.py --help
 
 ### 唯一发布入口
 
-[统一工作流](../.github/workflows/release.yml)只读验证。手动运行并选择 `windows_asset` 可在主线同一次运行中保留 Windows、未签名 Android 和已核验的两类固件产物一天。macOS 必须在本机执行 `sh scripts/check_macos.sh`。在同一干净提交上按[应用签名说明](APP_UPDATES.md)在本机签名和汇总。禁止把密钥或私有输入放进产物目录。
+[统一工作流](../.github/workflows/release.yml)只读验证。手动运行并选择 `windows_asset` 可在主线同一次运行中保留 Windows、未签名 Android 和已核验的两类固件产物一天。两个平台从本次运行回读固件，再生成各自的独立打包目录。常规 PR 打包继续回归已经公开的随附库。
+
+在本机 Mac 检出同一干净提交，把该次运行的 `LumaFlash-Firmware-<提交号>` 解压到 `$SNAPSHOT`，目录下应有 `full` 和 `legacy`。指定一个尚不存在的打包目录，运行以下命令。
+
+```sh
+sh scripts/check_macos.sh --snapshot "$SNAPSHOT" "$APP_BUILD"
+```
+
+`scripts/prepare_release_apps.py` 核验提交、发布记录、完整镜像、配对计划和差分结果，再从 Git 原始文件生成源码 ZIP。仅在打包副本中生成库摘要、差分常量和随附版本文案，避免源码摘要引用自身。原仓库的历史库固定值保持不变。核对 `$APP_BUILD/dist` 内的成品，再按[应用签名说明](APP_UPDATES.md)在本机签名和汇总。若提供 Studio 界面包，从同一打包副本运行应用签名脚本，使界面资源与核心指纹一致。禁止把密钥或私有输入放进产物目录。
+
+正式发布后，在同一提交上运行 `python scripts/prepare_release_apps.py --published "$NEW_BUILD"`，从已发布单页回读两份 ZIP、清单与差分校验文件，在该目录中执行升级验证。工作流填写 `published_from` 时会自动执行此步骤。
 
 `scripts/firmware/release.json` 的短年版本决定三端版本。发版前单独审查下一日期或同日修订号的记录变更，Android 当日修订限 0–999。版本提案只生成本地文件。未获批时勿更新发布分支或标签。
 
-离线验收使用真实固件、一次性签名和不可安装的应用样本。加 `--seed` 还会回放已准备的内置库迁移。命令不接触网络或 USB。
+离线验收使用真实固件、一次性签名和不可安装的应用样本。用 `--inputs` 指定已核验的输入目录，逐项对比单页完整包、CLI 差分验证和客户端合成结果。加 `--seed` 还会从同页回读签名库增量并逐字节核对。快照版本必须高于内置库版本。若当前记录与内置库同版，仅在独立的演练目录中用下一修订号重建快照，保留仓库版本记录。命令不接触网络或 USB。
 
 ```sh
-python tests/check_unified_release.py .artifacts/snapshot --seed
+python tests/check_unified_release.py .artifacts/snapshot --seed --inputs "$INPUTS"
 ```
 
 正式组装时每个角色执行一次 `collect`，输出到空的收据根目录下各自同名的子目录。四个应用角色 `windows`、`android`、`macos`、`app-feed` 读取完整签名应用目录，`full` 读取 `snapshot/full/assets` 并核对相邻 `tree`，`patch` 读取 `snapshot/legacy/<F>`。可选 `library` 读取签名库目录，启用时所有命令都加 `--include-library`。每个生产者必须核对版本、源码和实际运行编号。使用同一组参数并保留原始收据，禁止重新标记历史产物。

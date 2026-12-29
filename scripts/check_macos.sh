@@ -11,6 +11,14 @@ node --check studio/static/app_updates.js
 node --check studio/static/library_updates.js
 python -m unittest discover -s tests -p test_app_updates.py -v
 python -m unittest discover -s tests -p test_library_updates.py -v
-python scripts/package_firmware_library.py prepare --download
+if [ "$#" -eq 0 ]; then
+    python scripts/package_firmware_library.py prepare --download
+elif [ "$#" -eq 3 ] && [ "$1" = --snapshot ]; then
+    python scripts/prepare_release_apps.py "$2" "$3"
+    cd "$3"
+else
+    echo "Usage: sh scripts/check_macos.sh [--snapshot SNAPSHOT NEW_BUILD_DIRECTORY]" >&2
+    exit 2
+fi
 python scripts/build_flasher_exe.py --offline-library
 python tests/check_packaged_updates.py

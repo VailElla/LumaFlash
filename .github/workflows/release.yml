@@ -31,10 +31,13 @@ jobs:
     uses: ./.github/workflows/scope.yml
 
   packaged:
-    needs: scope
-    if: github.event_name != 'push' && needs.scope.outputs.apps != 'false'
+    needs: [scope, rebuild]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' && github.event_name != 'push' &&
+      needs.scope.outputs.apps != 'false' && needs.rebuild.result != 'failure'
     env:
       PYTHONUTF8: '1'
+      APP_TREE: ${{ (needs.rebuild.outputs.snapshot_id || inputs.published_from) && 'release-build' || '.' }}
     strategy:
       fail-fast: false
       matrix:
@@ -62,15 +65,28 @@ jobs:
       - name: Replay the signed incremental update and release all Windows file handles
         if: runner.os == 'Windows'
         run: python tests/check_firmware_library.py --download-history "${{ runner.temp }}/cross-client"
+      - name: Download this run's reviewed firmware for the release build
+        if: needs.rebuild.outputs.snapshot_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: ${{ runner.temp }}/snapshot
+      - if: needs.rebuild.outputs.snapshot_id
+        run: python scripts/prepare_release_apps.py "${{ runner.temp }}/snapshot" release-build
+      - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        run: python scripts/prepare_release_apps.py --published release-build
       - run: python scripts/build_flasher_exe.py --offline-library
+        working-directory: ${{ env.APP_TREE }}
       - name: Verify a local fixture release and start the packaged app offline
         run: python tests/check_packaged_updates.py
+        working-directory: ${{ env.APP_TREE }}
       - name: Reopen the published Windows package and rehearse offline
         if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os == 'Windows'
         env:
           PREVIOUS_VERSION: ${{ inputs.published_from }}
           LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
         run: python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"
+        working-directory: ${{ env.APP_TREE }}
         shell: bash
       - name: Retain only the verified Windows executable for local signing
         if: >-
@@ -80,13 +96,17 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LumaFlash-Windows-${{ github.sha }}
-          path: dist/LumaFlash.exe
+          path: release-build/dist/LumaFlash.exe
           if-no-files-found: error
           retention-days: 1
 
   android:
-    needs: scope
-    if: github.event_name != 'push' && needs.scope.outputs.apps != 'false'
+    needs: [scope, rebuild]
+    if: >-
+      !cancelled() && needs.scope.result == 'success' && github.event_name != 'push' &&
+      needs.scope.outputs.apps != 'false' && needs.rebuild.result != 'failure'
+    env:
+      APP_TREE: ${{ (needs.rebuild.outputs.snapshot_id || inputs.published_from) && 'release-build' || '.' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -109,15 +129,30 @@ jobs:
         run: |
           python scripts/package_firmware_library.py prepare --download
           python tests/check_firmware_library.py --download-history "$RUNNER_TEMP/cross-client"
+      - name: Download this run's reviewed firmware for the release build
+        if: needs.rebuild.outputs.snapshot_id
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: ${{ runner.temp }}/snapshot
+      - if: needs.rebuild.outputs.snapshot_id
+        run: |
+          python scripts/prepare_release_apps.py "$RUNNER_TEMP/snapshot" release-build
+          version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+          echo "LUMAFLASH_FULL_TREE=$RUNNER_TEMP/snapshot/full/tree" >> "$GITHUB_ENV"
+          echo "LUMAFLASH_LEGACY_MANIFEST=$RUNNER_TEMP/snapshot/legacy/$version/manifest.json" >> "$GITHUB_ENV"
+      - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
+        run: python scripts/prepare_release_apps.py --published release-build
       - run: gradle --no-daemon -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
         env:
           LUMAFLASH_LIBRARY_TEST: ${{ runner.temp }}/cross-client
-        working-directory: android_flasher
+        working-directory: ${{ env.APP_TREE }}/android_flasher
       - name: Prepare the installer test with disposable signing or verify the two published APKs
         env:
           LUMAFLASH_TEST_PUBLISHED_FROM: ${{ inputs.published_from }}
           LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
         run: python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test"
+        working-directory: ${{ env.APP_TREE }}
       - name: Confirm the actual system update on a disposable Android 14 emulator
         timeout-minutes: 10
         shell: bash
@@ -179,12 +214,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LumaFlash-Android-${{ github.sha }}
-          path: android_flasher/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: release-build/android_flasher/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
 
   rebuild:
     needs: scope
+    outputs:
+      snapshot_id: ${{ steps.distributions.outputs.artifact-id }}
     concurrency:
       group: firmware-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -245,12 +282,13 @@ jobs:
           fi
           python scripts/firmware_ci.py "$snapshot/full" "${baseline[@]}"
           python scripts/publish_firmware.py "$snapshot/full" --legacy "$snapshot/legacy"
-          python tests/check_unified_release.py "$snapshot"
+          python tests/check_unified_release.py "$snapshot" --inputs "$RUNNER_TEMP/inputs" --check-apps
       - name: Check offline imports and board selection against the built firmware
         run: |
           LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
           node studio/tests/probe_fw_official.mjs
       - name: Retain only verified firmware distributions for local signing
+        id: distributions
         if: >-
           github.event_name == 'workflow_dispatch' &&
           inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
