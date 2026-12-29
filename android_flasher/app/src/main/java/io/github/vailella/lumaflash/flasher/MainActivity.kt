@@ -908,16 +908,21 @@ class MainActivity : AppCompatActivity() {
                 }
             }.getOrNull()
             var failure: String? = null
+            var rehearsalStopped = false
             try {
                 runFlash(attempt, verify)
+            } catch (_: RehearsalStopped) {
+                rehearsalStopped = true
             } catch (e: Exception) {
-                failure = e.message ?: "USB 传输异常"
+                failure = e.message ?: if (attempt.dryRun) null else "USB 传输异常"
             } finally {
                 runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
-                onUi { finishFlash(attempt, failure) }
+                onUi { finishFlash(attempt, failure, rehearsalStopped) }
             }
         }
     }
+
+    private class RehearsalStopped : RuntimeException()
 
     private fun runFlash(attempt: FlashAttempt, verify: Boolean) {
         val fw = attempt.firmware
@@ -950,13 +955,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (dev == null) {
-            progress("init", 0, fw.payloadSize, "演练 · 仅展示刷写进度")
-            progress("erase", 1, 1, "演练 · 模拟擦除")
+            fun rehearsalProgress(stage: String, done: Int, total: Int, message: String) {
+                try {
+                    progress(stage, done, total, message)
+                } catch (error: TransportError) {
+                    // In the simulated progress path, an explicitly stopped attempt has no USB operation to fail.
+                    if (attempt.stopped && !attempt.detached) throw RehearsalStopped()
+                    throw error
+                }
+            }
+            rehearsalProgress("init", 0, fw.payloadSize, "演练 · 仅展示刷写进度")
+            rehearsalProgress("erase", 1, 1, "演练 · 模拟擦除")
             for (step in 1..20) {
                 Thread.sleep(60)
-                progress("write", step, 20, "演练 · 模拟写入")
+                rehearsalProgress("write", step, 20, "演练 · 模拟写入")
             }
-            progress("done", 1, 1, "演练结束，未写入硬件")
+            rehearsalProgress("done", 1, 1, "演练结束，未写入硬件")
             return
         }
         if (attempt.stopped) throw TransportError("刷写已中止")
@@ -981,12 +995,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun finishFlash(attempt: FlashAttempt, failure: String?) {
+    private fun finishFlash(attempt: FlashAttempt, failure: String?, rehearsalStopped: Boolean) {
         if (session.active !== attempt) return
         val rescan = session.finish(attempt)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val rehearsalResult = if (attempt.dryRun) RehearsalResult.from(attempt.completed, rehearsalStopped) else null
         val message = when {
-            attempt.dryRun -> if (attempt.completed) "演练结束，未向硬件写入数据。" else "演练已中止。"
+            rehearsalResult != null -> rehearsalResult.message(failure)
             attempt.completed && attempt.recovery != null -> "固件传输完成，但恢复记录未能清除。请重启并核对版本，避免重复刷写。"
             attempt.completed -> "固件传输完成。请按设备说明重启并核对版本。"
             attempt.bootStarted -> "数据已传输，设备启动未确认。请先按设备说明重启并核对版本。若仍在升级模式，请重连后重新核对。"
@@ -1001,7 +1016,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!attempt.dryRun) usbMessage = "请重新连接升级设备或点击重新扫描。"
         lastOutcome = FlashOutcome(
-            message, attempt.dryRun, attempt.completed && (attempt.dryRun || attempt.recovery == null)
+            message, attempt.dryRun, attempt.completed && (attempt.dryRun || attempt.recovery == null), rehearsalResult
         )
         screen.stage.text = message
         appendLog(message)
