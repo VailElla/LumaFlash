@@ -141,21 +141,32 @@ class Editing(unittest.TestCase):
         tap(3)
         self.assertEqual((get(mode), get(power), get(last)), (1, 40, 0))
 
-        for slot in range(4):
+        # Native DIM reaches 1%, and CCT uses the full D8 wire range.
+        # Exercise the real SAVE/LOAD callbacks with the lamp switched on.
+        lamp = 0x2001FD40 + 28 if it else 0x1000FD18 + 20
+        dim = lamp + (2 if it else 1)
+        put(lamp, 1)
+        for slot, (pct, cct) in enumerate(((1, 18), (9, 61), (10, 27), (100, 100))):
             tap(1)
             self.assertEqual(get(tools), 2 + slot)
             tap(4)
             put(power, 40 + slot)
+            put(dim, pct)
+            put(dim + 1, cct)
             tap(3)
             self.assertEqual(get(tools + 2), 1)
             tap(3)
             self.assertEqual(get(tools + 3), 1, (did, slot, 'save'))
             put(power, 10)
+            put(dim, 50)
+            put(dim + 1, 42)
             tap(2)
             tap(3)
             self.assertEqual(get(power), 10)
+            self.assertEqual((get(dim), get(dim + 1)), (50, 42))
             tap(3)
             self.assertEqual(get(power), 40 + slot)
+            self.assertEqual((get(dim), get(dim + 1)), (pct, cct))
             tap(2)
             tap(3)
             tap(3)

@@ -4,8 +4,8 @@ Only the original Gr implementation, no firmware image or user configuration.
 Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.
 """
 
-SOURCE_SHA256 = "f92693947422cb712552901c36543a3f11ba9da7e0bc2a111d68699cf558632b"
-CODE_SHA256 = "55e7102a42f23ba00459ef60d665d3c91b253b70e0f007b6dfe59f01604df19a"
+SOURCE_SHA256 = "b34eb003637060e372fe953ed4b32a09dc8f38ecb8155448d50db8ccc8477450"
+CODE_SHA256 = "59041fd22e1bb53f12b93bdba72b7cfe6b07822fef69db8498a6d78156251077"
 START = 0x080e0000
 ENTRIES = {
     "gr_reset": 0x080e1374,
@@ -54,12 +54,12 @@ CODE = bytes.fromhex(
     "07 dd 00 2c 05 dd cd e9 04 56 03 94 70 bc ff f7 cb bf 70 bc 70 47 2d e9 ff 47 bd f8 30 90 4f f0"
     "01 0a 4f f0 05 08 1f 46 0c 46 15 46 cd e9 01 9a cd f8 00 80 1b 23 02 3a 0d 39 06 46 ff f7 b4 ff"
     "57 b1 1b 23 00 93 cd e9 01 9a 43 46 a5 f1 0d 02 a1 1e 30 46 ff f7 a8 ff 04 b0 bd e8 f0 87 00 00"
-    "70 b5 83 78 01 2b 55 d1 c3 78 8b 42 52 d1 03 88 23 f4 6f 72 22 f0 03 02 12 04 12 0c 00 2a 49 d1"
-    "26 4d 15 f8 01 6b 00 eb c2 03 99 79 4c b2 19 79 02 29 41 d8 19 79 09 b9 04 2e 3d d8 19 79 02 29"
-    "04 d0 01 88 89 b2 f1 40 c9 07 35 d5 59 79 82 29 02 d9 59 79 fe 29 2f d1 d9 79 09 29 2c d8 19 7a"
-    "03 29 29 d8 59 7a 64 29 26 d8 19 7a 01 29 02 d9 59 7a 09 29 20 d9 99 7a 29 b1 99 7a 1b 29 1b d9"
-    "99 7a 3c 29 18 d8 d9 7a 29 b1 d9 7a 11 29 13 d9 d9 7a 64 29 10 d8 04 f1 12 01 24 29 0c d8 19 79"
-    "01 29 02 d1 5b 79 64 2b 06 d8 01 32 09 2a b8 d1 00 20 70 bd 03 20 fc e7 02 20 fa e7 59 18 0e 08"
+    "70 b5 83 78 01 2b 54 d1 c3 78 8b 42 51 d1 03 88 23 f4 6f 72 22 f0 03 02 12 04 12 0c 00 2a 48 d1"
+    "26 4d 15 f8 01 6b 00 eb c2 03 99 79 4c b2 19 79 02 29 40 d8 19 79 09 b9 04 2e 3c d8 19 79 02 29"
+    "04 d0 01 88 89 b2 f1 40 c9 07 34 d5 59 79 82 29 02 d9 59 79 fe 29 2e d1 d9 79 09 29 2b d8 19 7a"
+    "03 29 28 d8 59 7a 64 29 25 d8 19 7a 01 29 01 d9 59 7a 01 b3 99 7a 29 b1 99 7a 11 29 1b d9 99 7a"
+    "64 29 18 d8 d9 7a 29 b1 d9 7a 11 29 13 d9 d9 7a 64 29 10 d8 04 f1 12 01 24 29 0c d8 19 79 01 29"
+    "02 d1 5b 79 64 2b 06 d8 01 32 09 2a b9 d1 00 20 70 bd 03 20 fc e7 02 20 fa e7 00 bf 59 18 0e 08"
     "10 b5 0a 30 00 f0 0f 00 04 4b 09 38 98 47 bd e8 10 40 03 4b 4f f4 fa 70 18 47 00 bf 51 4c 01 08"
     "15 51 02 08 00 23 c9 b2 93 42 00 d1 70 47 c1 54 01 33 f9 e7 52 4b 5b 8c 9b b2 b3 f5 00 6f 2d e9"
     "f7 4f 07 46 03 d0 00 20 03 b0 bd e8 f0 8f 00 26 cd e9 00 66 df f8 2c 91 df f8 2c b1 e8 46 34 46"
@@ -223,31 +223,31 @@ VARIANTS = {
             "gr_deferred": 0x080e1434,
             "gr_mount": 0x080e144c,
         },
-        "4f482c9c6d59725753fd8a7cf24a011437d2c1459040e5037db58096f59de2dc",
+        "92eac0488ec461c7b89561bfb95934c72b5147b417c420e4d402fcb0c8e05507",
         bytes.fromhex(
-            "78 f9 09 51 6a 3c ed d9 4f 68 d3 50 1c 07 f0 b4 7d 8e c7 1c a3 ac 87 0d a5 6e 12 8b c3 b5 10 c1"
+            "78 f9 fd c5 6a 98 ed d9 4f 68 d3 50 1c 07 f0 b4 7d 8e c7 1c a3 ac 87 0d a5 6e 12 8b c3 b5 10 c1"
             "0e 64 18 ad 5e 64 44 3b a9 c2 d0 8b 99 03 af 83 ed e0 45 a8 93 c1 3c 0c 44 71 b8 83 8c 81 ff 9d"
-            "15 8b 20 52 67 55 28 1e 44 70 b7 89 ec 20 43 10 77 90 ea aa 41 dd f4 f7 9a d7 90 d8 25 8d 9a 36"
-            "59 e9 e1 4b 08 3c 48 0e 79 2f bf df ef 23 ef 35 21 ef 19 42 09 cf 68 fa 2b cf a8 9b 6b 7b 84 b6"
-            "c9 55 65 4f 41 31 18 62 17 99 97 b2 61 88 b7 8b 0d 63 4a c7 30 c6 8e 57 b7 61 f4 3b dc 30 02 bd"
-            "08 6f bd e5 c1 bf 26 9d 63 18 31 95 61 2c aa 0c 43 50 0c 43 50 19 06 53 16 c3 98 30 30 0c 51 65"
-            "18 27 57 be 26 a1 82 1b 68 2d 32 0c fe c8 59 e9 70 a0 a1 9b 08 c6 05 29 e4 f5 7c 47 5f 56 f3 8b"
-            "50 cd 2f aa d8 2f 5a 5c 5c 49 bf 88 68 fc a2 be c8 2f 72 7b 5c 78 57 b4 9c 7e b1 e1 9f fd 62 b9"
-            "c8 2f 96 14 bf f8 51 e5 7e d1 67 e8 17 bd 86 7e 21 1a f8 45 ec 3f fd 62 b7 81 5f 5c b9 e7 c6 cf"
-            "12 6e 3c 9f 90 fd 22 03 f7 af 12 d6 f9 c5 46 c5 2f 9e 38 c8 2f f8 92 7e 11 32 ed 17 2d b6 f8 c5"
-            "bc 45 7e 31 57 71 bf 88 57 dc 2f 1a e0 3c 25 67 2a 47 b2 bc 0e 0b 70 1d 81 ba bb 13 72 b5 59 b6"
-            "8c cb 90 73 90 31 c8 45 c8 4f ea 19 f7 21 d7 21 0f 21 19 48 8a da 45 c0 e1 7e d1 6e 8b 5f 20 9b"
-            "fc a2 af c2 7e f1 c1 b4 5f 20 c5 2f 9a 74 fc 82 b7 dd 2f 78 c5 2f c6 35 7e 71 87 fa 5d 5a e5 17"
-            "11 8b fd 02 99 f2 8b ee 35 e0 17 43 1a bf 38 21 79 4e a1 3f fc 82 af f9 85 63 fc 22 52 f3 0b 87"
-            "fb 45 e7 9a f0 8b 76 f8 8e b6 98 f0 8b 1e 86 69 7b f1 98 f8 c5 66 3a d9 e8 9a 6d 3d 38 48 27 1b"
-            "e1 d7 fe 03 1d 79 bf e0 88 5f 20 14 0c 52 bf c0 e1 ae d4 25 69 94 f3 c9 7e c1 be 67 27 f6 6e 9a"
-            "3d 2f ed 08 a3 6c fc 90 2b 77 3a 42 de 6c 84 23 6b c6 e1 3f f8 3c fb d4 5d cf 1e dd e7 f3 ef 4f"
-            "bb b3 eb 3d 6f bd c3 1d 37 d3 c3 2c fb 71 61 90 cc a5 cf 48 71 6e 60 46 35 ff 50 dc 22 a9 71 8b"
-            "77 3a 6e f1 c6 94 5b 24 15 b7 b8 ab 71 8b 98 ca 2d 16 55 6e 21 28 6e c1 e4 dd 82 c9 bb 85 d7 b4"
-            "5b 30 75 d1 a5 69 71 e5 db a8 ae 5b a4 66 0a 4f 22 6e c1 18 ba 45 f4 81 ec 16 db 71 23 16 27 8d"
-            "dc 62 da 36 b7 b8 41 dd c2 67 c2 2d 16 2a ec 16 53 a6 dc a2 51 d7 2d 76 52 b7 b8 66 81 5b 1c 5b"
-            "c5 2d 0a 7b 36 48 fb 82 6a 77 8b 7e da b7 90 fe 65 c8 02 b7 f0 53 07 f9 04 f9 0c c9 41 a4 e6 f2"
-            "b8 c5 6f 93 71 5f 4d"
+            "15 8b 20 52 67 55 28 1e 44 70 b7 89 ec 20 43 10 77 18 9d ab 06 75 d3 df 6b 5e 43 62 97 2c 6a da"
+            "64 a5 87 2f 21 f0 20 39 e4 bd fc 7e bf 8f bc d7 84 bc 67 08 6b 78 46 c3 5f 79 46 cd 4c cb 13 b4"
+            "43 ae 2a bb 0a 8a c1 10 bb c8 bc 96 0d 43 bc 5b 6c 18 13 3a 86 31 72 b2 b2 0d a3 d7 e1 86 11 e8"
+            "46 78 fb 1d 0f fe 35 ee 1c c3 88 a9 0c 63 5e 65 18 82 62 18 82 ca 30 98 92 18 c6 98 81 61 88 2a"
+            "c3 38 bd f2 35 09 15 5c 5f 73 91 61 f0 c7 ce 4b 47 03 75 9d 44 30 2e 49 21 af e7 3b fa b2 9a 5f"
+            "84 aa 7e 51 b1 7e d1 e4 e2 4c f8 45 44 e3 17 b5 45 7e 91 db e7 c2 7b a2 a5 f4 8b 4d ff ec 17 cb"
+            "45 7e b1 a4 f8 c5 8f 0a f7 8b 1e 43 bf e8 36 f4 0b d1 c0 2f 62 ff e9 17 7b 0d fc e2 da 03 37 7e"
+            "91 70 e3 d9 84 ec 17 19 b8 7f 93 b0 ce 2f 36 2b 7e f1 cc 41 7e c1 af e9 17 21 d3 7e d1 64 8b 5f"
+            "cc 5a e4 17 33 65 f7 8b 78 d9 fd a2 0e ce 53 72 a6 72 24 cb 1b b0 00 d7 21 a8 bb db 21 d7 1b 65"
+            "cb b8 0a b9 00 19 81 5c 86 fc a4 9e f1 10 72 13 f2 18 92 81 a4 a8 5d 04 1c ee 17 ad b6 f8 05 b2"
+            "c9 2f 7a ca ec 17 9f 4c fb 05 52 fc a2 41 c7 2f 78 db fd 82 57 fc 62 54 e3 17 f7 a8 df a5 55 7e"
+            "11 b1 d8 2f 90 29 bf e8 5c 07 7e 31 a0 f1 8b 53 92 e7 0c fa c3 2f f8 aa 5f 38 c6 2f 22 55 bf 70"
+            "b8 5f b4 af 0b bf 68 85 ef 68 9b 09 bf e8 62 98 96 57 4f 89 5f 6c a5 93 8d 8e e9 e6 c3 fd 74 b2"
+            "11 7e eb 3f d4 96 f7 0b 8e f8 05 42 c1 20 f5 0b 1c ee 48 5d 91 86 39 9f ec 17 ec 47 76 6c ff 96"
+            "e9 8b d2 ae 30 ca c6 8f b8 72 67 23 e4 cd 86 38 b2 66 14 fe 83 2f b3 cf dd b5 ec f1 03 3e ff c1"
+            "b4 3b bb d1 f3 de 3b d8 76 3b 3d c8 b2 9f e7 fa c9 5c fa 9c 14 e7 fa a6 54 f3 0f c5 2d 92 1a b7"
+            "f8 a0 e3 16 ef 4c b9 45 52 71 8b fb 1a b7 88 a9 dc 62 5e e5 16 82 e2 16 4c de 2d 98 bc 5b 78 4d"
+            "bb 05 53 13 5d 9a 14 57 be 0d eb ba 45 6a aa f0 24 e2 16 8c a1 5b 44 1f c9 6e b1 13 d7 63 71 dc"
+            "c8 2d 26 6d 73 8b 5b d4 2d 7c 26 dc 62 ae cc 6e 31 61 ca 2d ea 75 dd 62 37 75 8b 1b 16 b8 c5 89"
+            "55 dc a2 b0 67 83 b4 2f a8 74 b7 e8 a5 7d 0b e9 5f 06 2c 70 0b 3f 75 90 05 c8 22 24 07 91 1a 4b"
+            "e3 16 bf 01 85 38 5f a9"
         ),
     ),
     "v100n": (
@@ -257,9 +257,9 @@ VARIANTS = {
             "gr_deferred": 0x080e1474,
             "gr_mount": 0x080e148c,
         },
-        "f81ec26031a698055cee0d4ed6fd11d2717b83f4bcd5607c29d66f1fc86cb149",
+        "39e4d44111a8e872b30bdefe619006544ea24b76a3a9fec05a24cc1dea146423",
         bytes.fromhex(
-            "78 f9 09 51 6a 3c ed d9 6f 68 12 61 1c 07 f0 d3 d3 ba fe 8d cb 5c 37 fa 37 52 ac 99 be b0 58 c5"
+            "78 f9 fd c5 6a 98 ed d9 6f 68 12 61 1c 07 f0 d3 d3 ba fe 8d cb 5c 37 fa 37 52 ac 99 be b0 58 c5"
             "5c 81 db 11 6d 69 6c 31 a3 16 f8 a2 17 bd 89 45 41 bd 08 56 e1 56 23 7c 61 04 8b d6 8b 20 0a da"
             "0a 84 68 54 6f 96 38 ca a0 88 81 57 f9 62 48 30 88 f5 47 46 4d c7 da 8d 6a f5 bb 7b 4e a7 f9 b7"
             "e5 3c 33 5f 7c 79 14 e4 f1 38 9e 7b 9e fb fd 3e e8 59 23 79 cf 20 33 78 86 df 94 7b cf 08 3d 45"
@@ -284,7 +284,7 @@ VARIANTS = {
             "dc 91 7f e2 ec c3 bb 35 a9 7d c8 66 fd a3 dd 85 fc 63 17 51 46 38 7b 52 f9 87 85 9e 99 ba 24 9a"
             "7f 38 05 ff f8 f2 3d b3 7f bc c8 b3 7f 5c cc ca 3f b8 5e c2 ac 7f 58 62 fc a3 52 f0 8f 8e 1c f8"
             "47 5d 12 ff 88 3c e7 a7 84 5a a2 d8 fd c3 45 a1 5a 87 ab 79 1e e7 c0 3f 8e c0 1c ab 61 ae ed 10"
-            "23 64 27 c4 34 4f fe f1 0b 3e cd 80 8b"
+            "23 64 27 c4 34 4f fe f1 0b 43 20 80 e7"
         ),
     ),
     "v100f": (
@@ -294,9 +294,9 @@ VARIANTS = {
             "gr_deferred": 0x080e1464,
             "gr_mount": 0x080e147c,
         },
-        "1837330018d9cf8b08e3fab2279d0cdbcc5dc2b64fcce6843cbe64b39ee753a5",
+        "db92dfefe11feae16185d041403a28355d4703ac58e8a9e25596887962033d92",
         bytes.fromhex(
-            "78 f9 09 51 6a 3c ed da 4f 68 d3 50 1c 07 f0 b4 6b 67 70 38 64 44 1d e2 26 d5 65 b5 ab 60 cb ba"
+            "78 f9 fd c5 6a 98 ed da 4f 68 d3 50 1c 07 f0 b4 6b 67 70 38 64 44 1d e2 26 d5 65 b5 ab 60 cb ba"
             "69 a5 65 3a 27 ac 2d 68 0f 9b 32 b0 e2 a1 07 19 e8 41 e6 a1 d0 83 e0 40 8a 07 45 99 1e 36 d8 44"
             "87 28 1e 9c d4 83 48 29 73 14 14 15 db 39 0f ad 43 05 71 32 41 ac 78 68 04 3b fc 25 79 ed d2 36"
             "69 d2 35 fd 43 f5 f0 25 84 3c 12 78 79 2f c9 fb 7d c2 ce 35 8c f1 0c 4c c4 33 42 07 e4 f7 8c 5b"
@@ -323,7 +323,7 @@ VARIANTS = {
             "82 b1 0e bf 9a b5 8e 11 64 1d 4d b6 a6 2c eb b8 1b 48 5d 89 b6 0e 7f 17 af 75 a8 56 bd 43 8f bc"
             "e3 30 de 88 5b 05 bd c3 72 68 25 71 a3 62 de 31 86 bc 23 f1 47 dc 3b 22 65 f6 8e 2b 92 bc 83 4a"
             "72 bd c3 c2 f1 0e 2d f2 0e 9f 0c de 61 e3 f1 8e d4 bc 76 a3 b5 43 ad 7b c7 04 5a db d0 6b 9c 07"
-            "32 78 07 fd df 57 03 f4 9b 16 d2 41 d7 be 21 86 12 79 c7 5f 75 50 78 47"
+            "32 78 07 fd df 57 03 f4 9b 16 d2 41 d7 be 21 86 12 79 c7 5f 73 e3 78 a3"
         ),
     ),
     "v100o": (
@@ -333,9 +333,9 @@ VARIANTS = {
             "gr_deferred": 0x080e145c,
             "gr_mount": 0x080e1474,
         },
-        "d9eb72b98e3dfee7785eb9e238b36f40d6379bf54e992df63a5680e02f79c5ad",
+        "9507374156898bb79eed4e97951fd4a852eaf5e9f8accfbb4d83c284eef679db",
         bytes.fromhex(
-            "78 f9 09 51 6a 3c 83 e4 35 1f f0 7c 86 0f 81 f9 0c 7e 1a cc 67 2c 3d 08 99 cf 70 5c 40 fc 7c 46"
+            "78 f9 fd c5 6a 98 83 e4 35 1f f0 7c 86 0f 81 f9 0c 7e 1a cc 67 2c 3d 08 99 cf 70 5c 40 fc 7c 46"
             "61 d8 f0 9e cf e8 19 e4 f3 19 89 7e 2c 1c ec f3 99 39 ee 4f 1d 3c f3 19 c1 d5 88 f9 8c d7 48 f3"
             "19 3e f0 f9 0c 1f a4 f9 0c 06 9a cc 67 4c a5 78 3e c3 2a b4 f9 87 ff e8 7c c6 e8 7c 06 51 f3 19"
             "99 04 e6 33 4c 5d 18 39 72 5d 47 e7 33 06 db 7c 46 cc 10 9c cf 60 5d c6 c4 a1 b9 94 89 c3 75 29"
@@ -351,7 +351,7 @@ VARIANTS = {
             "f7 c2 6c 02 cd 6f 30 e0 9d df d0 5f 85 98 df 70 9c 8a 6f 7e 63 de 80 cd 6f cc 84 ce 6f fc ff 43"
             "78 7e e3 3a 9d e7 37 a6 12 35 bf c1 80 73 7e 43 1b 3a bf 31 91 0a f3 1b fe 58 e6 37 60 79 39 04"
             "da 5f 18 ee f3 1b 3d d0 fe 0c a8 5f 33 87 0a f3 1b ae 40 33 7e 03 b1 38 30 ec a4 80 58 16 88 15"
-            "68 34 bf 01 00 92 dc 6d 31"
+            "68 34 bf 01 00 8d 1f 6d 8d"
         ),
     ),
 }
