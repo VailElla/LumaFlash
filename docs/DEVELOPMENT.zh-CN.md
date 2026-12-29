@@ -40,7 +40,7 @@ python scripts/firmware_release.py verify local-01
 
 ### macOS 本机验证
 
-GitHub Actions 的 PR 和手动运行均不调度或等待 Mac。请在本机 Mac 上审阅待测提交，使用完整 Git 历史和对应的 `fw-` 标签，准备 Node.js、JDK 17 或更高版本，在仓库根目录运行以下命令。
+GitHub Actions 的 PR 和手动运行均不调度或等待 Mac。请在本机 Mac 上审阅待测提交，使用完整 Git 历史和对应的发布标签，准备 Node.js、JDK 17 或更高版本，在仓库根目录运行以下命令。
 
 ```sh
 python3.12 -m venv .venv
@@ -51,7 +51,7 @@ sh scripts/check_macos.sh
 
 脚本检查两份更新脚本的语法，运行应用和固件库更新测试，联网下载并校验固定版本的离线库，用 `--offline-library` 打包，最后使用临时证书验包并离线启动。将提交号、macOS 版本、架构、结果和跳过项写入 PR。正式签名仍需发布审批。
 
-仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，在对应 `apps-` 标签的源码目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（不含 `apps-`）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库版本号（不含 `library-`），运行第二条。
+仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，在对应统一发布标签的源码目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（四位年份）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库版本号（两位年份），运行第二条。
 
 ```sh
 python tests/check_packaged_updates.py --published "${PREVIOUS_VERSION:?}"
@@ -72,7 +72,7 @@ python scripts/build_flasher_exe.py
 python tests/check_packaged_updates.py
 ```
 
-以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的 `fw-` 标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Application updates 并选中 `windows_asset` 时，才会保留通过检查的 Windows 程序一天，供本地签名。
+以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的发布标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Unified release 并选中 `windows_asset` 时，才会保留通过检查的 Windows 程序、未签名 APK 和固件产物一天，供本地签名。
 
 ## Windows 多设备模拟验收
 

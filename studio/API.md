@@ -14,7 +14,7 @@
 
 `POST /api/library/check` 在后台检查并验证增量包。`POST /api/library/activate` 复核已下载版本后在设备空闲时切换。两者均需回环地址、当前本机 Origin 和请求头 `X-LumaFlash-App: update`。设备忙或指针变化返回 409。已有选择令牌绑定原来准备的字节。
 
-`POST /api/guide/prepare` 的 `mode=full` 优先使用内置或已启用的完整固件库。参数 `id` 和 `panel` 分别指定硬件和联动版。`pairingProfile` 表示明确选择的配对来源：完整固件用 `full-default` 或 `custom`（后者单独携带四位十六进制的 `pairingKey`）；本机制作及更新包用 `local-package`；完整文件导入用 `file-as-is`，保留原文件内容。该选择与准备令牌绑定，并由另存、演练、连接及刷写请求原样带回。自定义值只留在本机，准备操作不触发设备连接。
+`POST /api/guide/prepare` 的 `mode=full` 优先使用内置或已启用的完整固件库。`id` 指定硬件。X3 Pro 标准固件包含 LumaSync，`panel` 只为旧分包保留。`pairingProfile` 表示明确选择的配对来源：完整固件用 `full-default` 或 `custom`（后者单独携带四位十六进制的 `pairingKey`）；本机制作及更新包用 `local-package`；完整文件导入用 `file-as-is`，保留原文件内容。该选择与准备令牌绑定，并由另存、演练、连接及刷写请求原样带回。自定义值只留在本机，准备操作不触发设备连接。
 
 ### `GET /api/health`
 

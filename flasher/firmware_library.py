@@ -10,7 +10,7 @@ import re
 import sys
 import zipfile
 
-from . import app_release, online, pairing
+from . import app_release, local_patch, online, pairing
 from .firmware_probe import inspect_firmware
 
 ENGINE = 1
@@ -146,12 +146,20 @@ class Catalog:
                     plan.keys() - {"source", "sites", "crc", "test_sha256"} or
                     not app_release.DIGEST.fullmatch(plan["test_sha256"])):
                 raise ValueError("离线固件的名称或配对记录不符。")
-        if base and (images.keys() != base.images.keys() or any(
+        retired = {(target, True) for target in local_patch.PANEL_MOUNTS}
+        consolidated = bool(base and base.images.keys() - images.keys() == retired
+                            and not any(panel for _, panel in images)
+                            and all((target, False) in images for target, _ in retired))
+        expected = base.images.keys() - retired if consolidated else base.images.keys() if base else set()
+        if base and (images.keys() != expected or any(
                 any(image[k] != base.images[name][k] for k in DEVICE_FIELDS)
                 for name, image in images.items())):
             raise UpgradeRequired("机型或硬件版本有变化，请先升级完整应用。")
         if base:
             owners = {image["sha256"]: name for name, image in base.images.items()}
+            if consolidated:
+                for target, panel in retired:
+                    owners[base.images[target, panel]["sha256"]] = (target, False)
             if any(owners.get(image["sha256"], name) != name for name, image in images.items()):
                 raise ValueError("完整固件所属型号或版本发生变化。")
         if (len({r["sha256"] for r in images.values()}) != len(images) or

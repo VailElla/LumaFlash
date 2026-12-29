@@ -113,7 +113,7 @@ class LegacyTtl(unittest.TestCase):
         cls.image = x3pros.apply(cls.original, 0x5261, cls.options)[0]
 
     def test_explicit_stock_opt_out_is_byte_identical_and_default_has_ttl(self):
-        mode_only = {"mode": "id99", "id99_ttl": False}
+        mode_only = {"mode": "id99", "id99_ttl": False, "led_mgr": False}
         normalized = normalize_options(x3pros.DEVICE, mode_only)
         self.assertFalse(normalized["id99_ttl"])
         self.assertTrue(normalized["native_ttl"] and normalized["touch_ui"])

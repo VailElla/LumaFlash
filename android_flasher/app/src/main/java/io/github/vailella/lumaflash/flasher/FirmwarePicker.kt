@@ -214,7 +214,7 @@ internal class FirmwarePicker(
             hideKeyboard()
             when {
                 choice.group -> { family = choice.family; mount = ""; render() }
-                hasPanel(choice.id) -> { selected = choice.id; render() }
+                hasPanel(choice.id) || entries[choice.id]?.target?.id == "x3pron" -> { selected = choice.id; render() }
                 else -> submit(choice.id, false)
             }
         }
@@ -283,7 +283,7 @@ internal class FirmwarePicker(
         val filtered = if (mount.isEmpty()) visible else visible.filter { entries[it]?.target?.mount == mount }
         choices = firmwareChoices(filtered, entries, family, label)
         title.text = when {
-            id != null -> "选择功能版本"
+            id != null -> "确认固件"
             entries.isEmpty() -> "选择包内固件"
             family != null -> family
             else -> "选择设备"
@@ -299,7 +299,7 @@ internal class FirmwarePicker(
             else -> "${choices.size} 个版本 · 按卡口和硬件版本核对"
         }
         warning.text = if (id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true))) {
-            "X3 Pro N 的这两个版本都会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
+            "X3 Pro N 完整固件会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
         } else {
             pickerVersionGuidance(family, advice && family != null && choices.any { it.title.startsWith("建议 · ") })
         }
@@ -308,13 +308,9 @@ internal class FirmwarePicker(
         editionScroll.scrollTo(0, 0)
         edition.removeAllViews()
         if (id != null) {
-            fun variant(title: String, description: String, panel: Boolean) =
-                SourceItem(context, if (panel) Mark.RADIO else Mark.FLASH, title, description).apply {
-                    setOnClickListener { submit(id, panel) }
-                }
-            edition.slot(variant("普通版", "常规使用，不发送面板操作。", false))
-            edition.divider()
-            edition.slot(variant("LumaSync 联动试用版", "用于配合 LumaSync 发送面板操作。", true))
+            edition.slot(SourceItem(context, Mark.FLASH, "标准固件", "含 LumaSync 联动和常亮灯管理。").apply {
+                setOnClickListener { submit(id, hasPanel(id)) }
+            })
         }
         adapter.notifyDataSetChanged()
         list.setSelection(0)

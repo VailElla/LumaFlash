@@ -73,6 +73,7 @@ def run(inputs, scratch, phone=None):
                 cases["without_" + key] = ({key: False}, None)
         if did == "x3pros":
             cases["legacy_id"] = ({"mode": "id99"}, None)
+            cases["legacy_id_no_ttl"] = ({"mode": "id99", "id99_ttl": False}, None)
 
         def preview(request):
             if phone:
@@ -123,7 +124,7 @@ def run(inputs, scratch, phone=None):
             if did == "x3pros":
                 import x3pro_native_ttl
                 actual = x3pro_native_ttl.detect_native_ttl(data, base=info["base"])
-                assert actual == (case not in ("legacy_id", "without_native_ttl")), case
+                assert actual == (case not in ("legacy_id_no_ttl", "without_native_ttl")), case
             profile_hash = sha(json.dumps(result, sort_keys=True).encode())
             output[did + "/" + case] = [sha(data), len(data), name, options, profile_hash]
     return output

@@ -25,7 +25,7 @@
 | iT30 Pro C/N/F/O/S/L、V100、V480、V1 mid N/S/F | 设置 → Mode Link | 19 |
 | iT32、iT32R、iT32 WZ | TTL 页第二行 → 模式联动（当前固件的中文机身显示「同步 是 / 否」，英文机身显示 `TX Link ON / OFF`） | 3 |
 
-模式联动和 [X3 Pro 的 LumaSync 常亮灯联动](X3PRO-LUMASYNC.md)分别设置。五款 X3 Pro 普通版和 LumaSync 版均有 LINK。默认触摸版用独立 KEY Mode 页切档，保留 PA6 的原有关机操作。关闭触摸入口的构建改用长按 PA6 切 KEY。普通 X3 六版保留原有长按入口。
+模式联动和 [X3 Pro 的 LumaSync 常亮灯联动](X3PRO-LUMASYNC.md)分别设置。五款 X3 Pro 标准固件均有 LINK。默认触摸版用独立 KEY Mode 页切档，保留 PA6 的原有关机操作。关闭触摸入口的构建改用长按 PA6 切 KEY。普通 X3 六版保留原有长按入口。
 
 Studio 和 Android 构建摘要说明本次生成的固件。iT32 系列的英文机身字样 `TX Link` 与新版中文机身的「同步」指同一入口；旧固件的中文机身也可能显示 `TX Link`。核对已安装固件时，以 TTL 页第二行实际显示的字样为准。
 

@@ -49,7 +49,7 @@ private fun ReleaseTarget.formatChoiceLabel(display: Boolean): String {
     val modelName = model.removeSuffix(" ($generation)").removeSuffix(" (VerA)")
         .replace("AD100Pro II", "AD100 Pro II")
     return listOf(modelName, mount.takeIf { it.isNotBlank() }?.let { "$it 卡口" },
-        board, inputVersion ?: "请核对版本", "LumaSync 联动试用版".takeIf { panel })
+        board, inputVersion ?: "请核对版本", "LumaSync 联动".takeIf { panel })
         .filterNot { it.isNullOrBlank() }.joinToString(" · ")
 }
 

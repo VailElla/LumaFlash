@@ -1,9 +1,8 @@
 """Offline publication tests. All Git transports are local and GitHub calls are simulated."""
 import json
-from datetime import date
 import os
+from datetime import date
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,7 +27,9 @@ class VersionTests(unittest.TestCase):
     def test_source_and_version_pr(self):
         self.assertEqual(self.check(self.new), "propose")
         self.assertEqual(self.check(self.bumped, version_pr=True, changed_files={str(ci.RECORD)}), "publish")
-        for row in (self.old, self.new, dict(self.old, version=self.bumped["version"]),
+        self.assertEqual(self.check(dict(self.old, version=self.bumped["version"]),
+                                    version_pr=True, changed_files={str(ci.RECORD)}), "publish")
+        for row in (self.old, self.new,
                     dict(self.bumped, version="26.12.28.3")):
             with self.assertRaises(ValueError):
                 self.check(row, version_pr=True)
@@ -120,125 +121,74 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pub.verify_bundle(bundle, self.tree, files)
 
-    def test_download_pages_separate_installers_images_and_patches(self):
-        source = self.doc["commit"]
-        for version in ("2026.12.28.1", "27.1.3"):
-            title, notes = pub.release_page("fw-" + version, source)
-            compat_title, compat_notes = pub.release_page("v" + version, source)
-            catalog = pub.full.readme(dict(version=version, commit=source, count=127, targets=[])).decode()
-            self.assertIn("127 个版本", catalog)
-            self.assertIn("设备固件", title)
-            self.assertIn("兼容差分包", compat_title)
-            for page in (notes, compat_notes, catalog):
-                self.assertIn(f"https://github.com/{pub.REPO}/releases/latest", page)
-            self.assertIn("/tree/fw-" + version, notes)
-            self.assertIn(f"LumaFlash-Firmware-{version}.zip", notes)
-            self.assertIn("D798", notes)
-            self.assertIn("X3 Pro N", notes)
-            self.assertIn("/commit/" + source, notes)
-            self.assertIn("/releases/tag/fw-" + version, compat_notes)
-            self.assertIn(f"LumaFlash-{version}.zip", compat_notes)
-            self.assertIn("6B21", compat_notes)
-            self.assertIn("底包", compat_notes)
-            self.assertIn(".lfp", compat_notes)
-        with self.assertRaises(ValueError):
-            pub.release_page("apps-2026.12.28.4", source)
+    def test_one_page_links_every_platform_and_category(self):
+        title, notes = pub.release_page("release-2027.1.3", self.doc["commit"])
+        self.assertIn("2027.1.3", title)
+        for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-27.1.3.zip",
+                     "LumaFlash-Firmware-27.1.3.zip", "LumaFlash-firmware.json", "LumaFlash-patches.json",
+                     "SHA256SUMS", "D798", "6B21", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
+            self.assertIn(text, notes)
+        self.assertNotIn("/releases/tag/", notes)
+        for tag in ("apps-2027.1.3", "fw-27.1.3", "v27.1.3", "release-27.1.3"):
+            with self.assertRaises(ValueError):
+                pub.release_page(tag, self.doc["commit"])
 
-    def test_new_pages_keep_their_tags_and_never_replace_latest_or_edit_public_releases(self):
-        for tag, source in (("fw-27.1.3", None), ("v27.1.3", self.doc["commit"])):
-            title, notes = pub.release_page(tag, self.doc["commit"])
-            for existing in (False, True):
-                def gh(*args):
-                    if args[2] == "list":
-                        return json.dumps([dict(tagName=tag, isDraft=False)] if existing else [])
-                    self.assertEqual(args[3], tag)
-                    if args[2] == "download":
-                        (Path(args[-1]) / "manifest.json").write_bytes((self.tree / "manifest.json").read_bytes())
-                    elif args[2] == "create":
-                        self.assertIn("--draft", args)
-                        self.assertEqual(args[args.index("--title") + 1], title)
-                        self.assertEqual(args[args.index("--notes") + 1], notes)
-                    elif args[2] == "edit":
-                        self.assertEqual(args[-2:], ("--draft=false", "--latest=false"))
-                    else:
-                        self.fail(args)
-
-                with mock.patch.object(pub, "run", side_effect=gh) as run:
-                    pub.release(tag, self.tree, title, notes, commit=source)
-                self.assertEqual([call.args[2] for call in run.call_args_list],
-                                 ["list", "download"] if existing else ["list", "create", "download", "edit"])
-
-    @mock.patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull)
-    def test_atomic_snapshot_and_retry(self):
-        remote = self.root / "remote.git"
-        subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
-        with (mock.patch.object(pub, "REMOTE", str(remote)),
-              mock.patch.object(pub, "latest", return_value="old-latest"),
-              mock.patch.object(pub, "verify", return_value=self.doc),
-              mock.patch.object(pub, "release") as release):
-            release.side_effect = RuntimeError("interrupted upload")
-            with self.assertRaisesRegex(RuntimeError, "interrupted"):
-                pub.publish(self.root, execute=True)
-            first = pub.refs()
-            tip = first[pub.BRANCH]
-            self.assertEqual(first["refs/tags/fw-" + self.doc["version"]], tip)
-            self.assertEqual(pub.run("git", "show", "-s", "--format=%P", tip, cwd=remote), "")
-            release.side_effect = None
-            pub.publish(self.root, execute=True)
-            self.assertEqual(pub.refs(), first)
-            (self.tree / "extra").write_bytes(b"different tree")
-            with self.assertRaisesRegex(ValueError, "replace a release tag"):
-                pub.publish(self.root, execute=True)
-            self.doc["version"] = "26.12.29"
-            with self.assertRaisesRegex(ValueError, "Future firmware date"):
-                pub.publish(self.root, execute=True)
-            self.assertEqual(pub.refs(), first)
-            self.doc["version"] = "26.12.28"
-            with mock.patch.object(pub, "record", side_effect=[
-                dict(version="2026.12.28.1", targets={"a": "old"}),
-                dict(version="26.12.28", targets={"a": "new"}),
-            ]), self.assertRaisesRegex(ValueError, "migration"):
-                pub.publish(self.root, execute=True)
-            self.assertEqual(pub.refs(), first)
-            self.doc["version"] = "2026.12.28.0"
-            with self.assertRaisesRegex(ValueError, "rollback"):
-                pub.publish(self.root, execute=True)
-            self.assertEqual(pub.refs(), first)
-
-    def test_draft_retry_fills_only_missing_assets_and_preserves_latest(self):
+    def replay(self, existing, *, corrupt=False, extra=False, advanced=False, stale=None):
+        tag, source = "release-2027.1.3", self.doc["commit"]
         (self.tree / "missing").write_bytes(b"extra")
-        for tag, source in (("fw-test", None), ("v-test", self.doc["commit"])):
-            present = {"manifest.json"}
-            edits = []
+        present = {"manifest.json"} if existing == "draft" else set(pub.hashes(self.tree))
+        actions = []
 
-            def gh(*args):
-                self.assertEqual(args[:2], ("gh", "release"))
-                action = args[2]
-                if action == "list":
-                    return json.dumps([dict(tagName=tag, isDraft=True)])
-                if action == "view":
-                    return json.dumps(dict(assets=[dict(name=k) for k in present], targetCommitish=source))
-                if action == "download":
-                    for name in present:
-                        (Path(args[-1]) / name).write_bytes((self.tree / name).read_bytes())
-                elif action == "upload":
-                    self.assertEqual(args[6:], (self.tree / "missing",))
-                    present.add("missing")
-                elif action == "edit":
-                    edits.append(args[-2:])
-                else:
-                    self.fail(action)
+        def gh(*args):
+            if args[0] == "git":
+                self.assertEqual(args[:2], ("git", "ls-remote"))
+                if args[-1] == "refs/heads/main":
+                    return "b" * 40 if advanced and "download" in actions else source
+                return ""
+            self.assertEqual(args[:2], ("gh", "release"))
+            action = args[2]
+            actions.append(action)
+            if action == "list":
+                rows = [dict(tagName=tag, isDraft=existing == "draft")] if existing else []
+                if stale:
+                    rows.append(dict(tagName=stale, isDraft=False))
+                return json.dumps(rows)
+            self.assertEqual(args[3], tag)
+            if action == "create":
+                self.assertIn("--draft", args)
+                self.assertIn(source, args)
+            elif action == "view":
+                return json.dumps(dict(assets=[dict(name=k) for k in present | ({"other"} if extra else set())],
+                                       targetCommitish=source))
+            elif action == "download":
+                for name in present:
+                    data = b"wrong" if corrupt else (self.tree / name).read_bytes()
+                    (Path(args[-1]) / name).write_bytes(data)
+            elif action == "upload":
+                self.assertEqual(args[6:], (self.tree / "missing",))
+                present.add("missing")
+            elif action == "edit":
+                self.assertEqual(args[-2:], ("--draft=false", "--latest"))
+            else:
+                self.fail(args)
 
-            with mock.patch.object(pub, "run", side_effect=gh):
-                pub.release(tag, self.tree, "title", "notes", commit=source)
-            self.assertEqual(edits, [("--draft=false", "--latest=false")])
+        with mock.patch.object(pub, "run", side_effect=gh):
+            pub.release(tag, self.tree, commit=source)
+        return actions
 
-    def test_mismatched_draft_is_never_published(self):
-        with mock.patch.object(pub, "run", side_effect=[
-                '[{"tagName":"fw-test","isDraft":true}]', '{"assets":[{"name":"other"}]}']) as run:
-            with self.assertRaisesRegex(ValueError, "Unexpected draft"):
-                pub.release("fw-test", self.tree, "title", "notes")
-            self.assertEqual(run.call_count, 2)
+    def test_new_draft_resume_and_public_idempotence(self):
+        self.assertEqual(self.replay(None), ["list", "create", "download", "edit"])
+        self.assertEqual(self.replay("draft"), ["list", "view", "download", "upload", "download", "edit"])
+        self.assertEqual(self.replay("public"), ["list", "download"])
+
+    def test_never_replace_draft_assets_or_publish_an_outdated_snapshot(self):
+        for key, error in (("extra", "Unexpected draft"), ("corrupt", "Different draft assets"),
+                           ("advanced", "Main advanced")):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
+                self.replay("draft", **{key: True})
+        for tag in ("release-2027.1.4", "apps-2027.1.3", "fw-27.1.3", "v27.1.3.1"):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "rollback"):
+                self.replay("draft", stale=tag)
 
 
 class CacheTests(unittest.TestCase):

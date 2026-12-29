@@ -1,11 +1,17 @@
-name: Application updates
+name: Unified release
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
+      simulate:
+        description: Exercise the release plan without writes
+        type: boolean
+        default: true
       windows_asset:
-        description: Keep the tested Windows executable for the reviewed application release
+        description: Retain tested Windows, unsigned Android and firmware inputs for local release verification
         type: boolean
         default: false
       published_from:
@@ -26,7 +32,7 @@ jobs:
 
   packaged:
     needs: scope
-    if: needs.scope.outputs.apps != 'false'
+    if: github.event_name != 'push' && needs.scope.outputs.apps != 'false'
     env:
       PYTHONUTF8: '1'
     strategy:
@@ -80,7 +86,7 @@ jobs:
 
   android:
     needs: scope
-    if: needs.scope.outputs.apps != 'false'
+    if: github.event_name != 'push' && needs.scope.outputs.apps != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -165,3 +171,95 @@ jobs:
           adb -s emulator-5554 get-state
           tail -40 "$RUNNER_TEMP/emulator.log" | sed '/adb.pubkey/d; /public key/d'
           exit 1
+      - name: Retain the unsigned Android package for local signing
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Android-${{ github.sha }}
+          path: android_flasher/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  rebuild:
+    needs: scope
+    concurrency:
+      group: firmware-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    # Never run untrusted fork code with the input reader or decryption key.
+    if: >-
+      needs.scope.outputs.firmware != 'false' &&
+      github.repository == 'VailElla/LumaFlash' &&
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        (github.event.pull_request.user.login == github.repository_owner ||
+         github.event.pull_request.user.login == 'github-actions[bot]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt cryptography
+      - run: python -m unittest discover -s tests -p test_firmware_automation.py -v
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.FIRMWARE_INPUT_REPOSITORY }}
+          ref: ${{ secrets.FIRMWARE_INPUT_REVISION }}
+          ssh-key: ${{ secrets.FIRMWARE_CACHE_READER }}
+          persist-credentials: false
+          path: .local/sealed
+      - name: Verify the encrypted cache against the registry
+        env:
+          FIRMWARE_CACHE_KEY: ${{ secrets.FIRMWARE_CACHE_KEY }}
+        run: python scripts/firmware_cache.py restore "$RUNNER_TEMP/inputs" .local/sealed/inputs.lfc --fetch-v1mid
+      - name: Verify native X3 factory reset with the pinned inputs
+        env:
+          GODOX_DATA_DIR: ${{ runner.temp }}/inputs
+          LUMAFLASH_BASELINES: ${{ runner.temp }}/inputs/baselines
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python keypatch/verify_x3_factory_reset.py --require-inputs -v
+      - name: Rebuild and replay every target, including shared profiles
+        run: |
+          version=$(python -c 'import json; print(json.load(open("scripts/firmware/release.json"))["version"])')
+          python scripts/firmware_snapshot.py "$version" --inputs "$RUNNER_TEMP/inputs" --output "$RUNNER_TEMP/snapshot"
+      - name: Verify the reviewed release record and rehearse assembly offline
+        env:
+          SIMULATE: ${{ inputs.simulate }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          snapshot="$RUNNER_TEMP/snapshot"
+          if [[ "$SIMULATE" == true || -z "$BASE_SHA" ]]; then
+            baseline=(--simulate)
+          else
+            git show "$BASE_SHA:scripts/firmware/release.json" > "$RUNNER_TEMP/base.json"
+            baseline=(--base "$BASE_SHA" --base-record "$RUNNER_TEMP/base.json")
+          fi
+          python scripts/firmware_ci.py "$snapshot/full" "${baseline[@]}"
+          python scripts/publish_firmware.py "$snapshot/full" --legacy "$snapshot/legacy"
+          python tests/check_unified_release.py "$snapshot"
+      - name: Check offline imports and board selection against the built firmware
+        run: |
+          LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
+          node studio/tests/probe_fw_official.mjs
+      - name: Retain only verified firmware distributions for local signing
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Firmware-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/snapshot/full
+            ${{ runner.temp }}/snapshot/legacy
+          if-no-files-found: error
+          retention-days: 1

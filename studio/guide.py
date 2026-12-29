@@ -36,7 +36,7 @@ PACK_SHA = "f5ec6c0773c1a4701887660bdfa8fa18226d86e1bff8ee2827ff5a8da19b2ee5"
 PROFILE = 0x6B21  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()
-_LABELS = {"local": "本机制作的增强固件", "panel": "LumaSync 联动试用版", "online": "已下载的增强固件"}
+_LABELS = {"local": "本机制作的增强固件", "panel": "标准版 · LumaSync", "online": "已下载的增强固件"}
 
 
 def _picker(name, title, role, mount):
@@ -189,6 +189,7 @@ def model_catalog():
 def _offline(row, source, *, panel=False):
     raw, doc = _bundle(pack_path())
     entry = _release_entry(doc, row)
+    panel = panel and "lumasync" in entry  # Archived split package only.
     if panel:
         entry, changes = local_patch.panel_variant(entry)
     if source is None:
@@ -204,8 +205,7 @@ def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
     catalog = client.patch_catalog()
     entry = _release_entry(catalog, row)
-    if panel and "lumasync" not in entry:
-        raise ValueError("此更新包没有对应的联动版。请获取最新更新包或用桌面程序制作。")
+    panel = panel and "lumasync" in entry
     digest = (entry["lumasync"] if panel else entry)["sha256"]
     if pinned and pinned != digest:
         raise ValueError("刚刚有新版本发布。为免用错文件，请重新获取固件。")
@@ -329,7 +329,7 @@ def _build(row, source, *, panel, ttl=False):
     if not checks or not all(ok for ok, _ in checks):
         raise ValueError("制作结果未通过校验，已停止。请重新选择对应版本的文件。")
     original = Path(row["base"])
-    suffix = "LumaSync" if panel else "LumaFlash"
+    suffix = "LumaFlash"
     if nikon_pro:
         suffix += ("_ttl_" if ttl else "_shoe_") + local_patch.sha(source)[:8]
     filename = f"{original.stem}_{suffix}_{row['id']}{original.suffix}"
@@ -491,7 +491,9 @@ def prepare(body):
         raise ValueError("双芯片 TTL 试用仅适用于 X3 Pro N 自动准备或本机制作。")
     panel = body.get("panel", False)
     if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("auto", "local", "online", "offline", "panel"))):
-        raise ValueError("请选择 X3 Pro 及联动版的制作方式。")
+        raise ValueError("请核对 X3 Pro 型号和制作方式。")
+    if row["panel"] and mode != "file" and (mode == "local" or "panel" not in body):
+        panel = True
     if panel and mode == "local":
         mode = "panel"
     source = _input(body["data"]) if "data" in body else None
@@ -537,7 +539,7 @@ def prepare(body):
     fw.flash_segments(fw.protocol)
     if row["id"] == "x3pron" and mode in ("local", "panel"):
         label += _n_label(ttl)
-    if row["panel"] and label != "设备原版" and not label.startswith((_LABELS["panel"], "普通版 · ")):
+    if row["panel"] and label != "设备原版" and not label.startswith((_LABELS["panel"], "普通版 · ", "标准版 · ")):
         label = "普通版 · " + label
     if panel or mode in _LABELS:
         record = _receipt(row, fw.sha256)

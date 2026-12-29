@@ -15,7 +15,7 @@ import zipfile
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
-from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch
+from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, release_contract
 from check_compliance import MAX_BYTES, check_blob, safe_path
 from firmware import archive as release_archive
 from publish_firmware import record, verify_catalog
@@ -50,7 +50,12 @@ def sources(commit):
 
     # Read the commit, never the working tree. This also avoids platform-specific
     # checkout filters, archive substitutions and line endings on Windows.
-    objects = io.BytesIO(git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid, _ in entries)))
+    # A macOS pipe can stall when a large request and its replies fill both buffers.
+    with tempfile.TemporaryFile() as requests:
+        requests.writelines(oid + b"\n" for _, oid, _ in entries)
+        requests.seek(0)
+        objects = io.BytesIO(subprocess.check_output(
+            ["git", "--no-replace-objects", "cat-file", "--batch"], stdin=requests, cwd=REPO))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         add(archive, "SOURCE_COMMIT.txt", (commit + "\n").encode())
@@ -95,8 +100,16 @@ def verify_published_tree(archive, doc, published_ids):
         raise ValueError("Only regular published files may ship")
     files = {name: lib.sha(archive.read(name)) for name in archive.namelist()}
     sums = archive.read("SHA256SUMS")
-    if (sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS")
-            or sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"})):
+    if sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"}):
+        raise ValueError("Firmware package checksum mismatch")
+    if not any("linked" in row for row in doc["targets"]):
+        tag = release_contract.PREFIX + release_contract.normalized(version)
+        if (git("rev-parse", "HEAD").decode().strip() != doc["commit"]
+                and git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() != doc["commit"]):
+            raise ValueError("Unified release tag and reviewed source differ")
+        verify_catalog(doc, zipfile.Path(archive), files)
+        return
+    if sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS"):
         raise ValueError("Firmware package differs from the published tag or contains extra members")
     # Still check every historical board, image, pairing plan and metadata file
     # against the current registry without extracting archive-controlled names.
@@ -128,8 +141,10 @@ def download_pinned():
     from guide import PACK, PACK_SHA
     spec = lib.pin()
     version = spec["version"]
-    for name, tag, digest in ((lib.filename(version), "fw-" + version, spec["sha256"]),
-                              (PACK, "v" + version, PACK_SHA)):
+    unified_tag = release_contract.PREFIX + release_contract.normalized(version)
+    historical = bool(git("tag", "--list", "fw-" + version))
+    for name, tag, digest in ((lib.filename(version), "fw-" + version if historical else unified_tag, spec["sha256"]),
+                              (PACK, "v" + version if historical else unified_tag, PACK_SHA)):
         target = REPO / "changes" / name
         target.parent.mkdir(exist_ok=True)
         if target.exists():

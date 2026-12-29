@@ -17,7 +17,7 @@ def links(markdown):
         kind, _, suffix = target.partition("/")
         tag, slash, name = suffix.partition("/")
         if (kind not in {"tag", "download"}
-                or not re.fullmatch(r"(?:apps-|fw-|library-|v)\d+(?:\.\d+){2,3}", tag)
+                or not re.fullmatch(r"(?:release-|apps-|fw-|library-|v)\d+(?:\.\d+){2,3}", tag)
                 or (kind == "tag" and slash)
                 or (kind == "download" and not re.fullmatch(r"[\w.-]+", name))):
             raise ValueError(f"Invalid release link: {target!r}")

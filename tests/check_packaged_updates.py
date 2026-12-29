@@ -21,16 +21,19 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat,
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from flasher import app_release, app_updates, firmware_library, library_updates
+from flasher import app_release, app_updates, firmware_library, library_updates, release_contract as contract
 from scripts import package_app_updates
 from scripts.build_flasher_exe import DESKTOP_VERSION
 
 
 def published_asset(version, target):
     app_release.version_key(version)
-    url = f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
+    entries = contract.releases(app_release.get(contract.INDEX, 2 * app_release.MIB), "2000.1.1", "apps-")
+    found = next((r for r in contract.sort_releases(entries) if r.version == version), None)
+    url = found.url(app_release.MANIFEST) if found else f"{app_release.DOWNLOAD}{version}/{app_release.MANIFEST}"
     signed = app_release.get(url, app_release.MANIFEST_LIMIT)
-    return app_release.verify(signed, version)[target], signed
+    asset = app_release.verify(signed, version)[target]
+    return asset, signed, found.url(asset.name) if found else asset.url
 
 
 def published_catalog(version):
@@ -38,9 +41,14 @@ def published_catalog(version):
     app_release.version_key(version)
     base = firmware_library.Embedded().catalog
     url = f"{library_updates.DOWNLOAD}{library_updates.PREFIX}{version}/{library_updates.MANIFEST}"
+    entries = contract.releases(app_release.get(contract.INDEX, 2 * app_release.MIB), "2000.1.1", "library-")
+    found = next((r for r in entries if r.unified and r.version == contract.normalized(version)), None)
+    if found:
+        url = found.url(contract.LIBRARY_MANIFEST)
     meta = library_updates.verify(app_release.get(url, app_release.MANIFEST_LIMIT), version)
     assert base.digest in meta["deltas"] and app_release.version_key(version) > app_release.version_key(base.version)
-    raw = app_release.get(f"{library_updates.DOWNLOAD}fw-{version}/manifest.json", firmware_library.MAX_CATALOG)
+    full = found.url(contract.FULL_MANIFEST) if found else f"{library_updates.DOWNLOAD}fw-{version}/manifest.json"
+    raw = app_release.get(full, firmware_library.MAX_CATALOG)
     return firmware_library.Catalog.parse(raw, version, meta["manifest"], base)
 
 
@@ -251,7 +259,7 @@ def run_published(tmp, previous):
     """Manual post-release check. Keep the compiled-in trust root and use fresh public assets."""
     assert app_release.version_key(previous) < app_release.version_key(DESKTOP_VERSION)
     target = app_updates.platform_name()
-    asset, signed = published_asset(DESKTOP_VERSION, target)
+    asset, signed, url = published_asset(DESKTOP_VERSION, target)
     home = tmp / "home"
     with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home)):
         app = app_updates.Updates(app_updates._root(target), target, previous, "0" * 64)
@@ -259,11 +267,11 @@ def run_published(tmp, previous):
     if version:
         # An older application release may still have a compatible data feed.
         # Exercise that release directly, independent of later app releases.
-        assert app._prepare(asset, signed) == asset
+        assert app._prepare(asset, signed, url=url) == asset
     else:
-        old, manifest = published_asset(previous, target)
+        old, manifest, old_url = published_asset(previous, target)
         installer = app_updates.Updates(app.root, target, "2000.01.01", "0" * 64)
-        assert installer._prepare(old, manifest) == old
+        assert installer._prepare(old, manifest, url=old_url) == old
         smoke(installer, home, upgrade_from=previous)
         assert app._pointer(target).read_bytes() == signed
         assert app._pointer(target, previous=True).read_bytes() == manifest

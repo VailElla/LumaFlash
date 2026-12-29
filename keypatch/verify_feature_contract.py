@@ -519,7 +519,9 @@ class CatalogTest(unittest.TestCase):
                 if "led_mgr" in defaults:
                     lights = config.project(info, dict(options, led_mgr=True))["capabilities"]
                     self.assertTrue(lights["standalone_lights"])
-                    self.assertFalse(cap["standalone_lights"])
+                    self.assertIs(cap["standalone_lights"], defaults["led_mgr"])
+                    off = config.project(info, dict(options, led_mgr=False))["capabilities"]
+                    self.assertFalse(off["standalone_lights"])
                     for key in ("modeling_brightness", "modeling_cct", "ttl_menu", "presets"):
                         self.assertEqual(cap[key], lights[key], (did, key))
 

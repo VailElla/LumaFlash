@@ -727,11 +727,12 @@ class GuideHttp(unittest.TestCase):
             for target, item in record["targets"].items():
                 row = guide.target(target)
                 source = guide.devices.load(target).DEVICE["sha256"]
-                for field in (["sha256", "linked"] if row["panel"] else ["sha256"]):
+                self.assertNotIn("linked", item)
+                for field in ["sha256"]:
                     fw = SimpleNamespace(sha256=item[field], file_size=item["size"], format_id=item["format"])
                     label = downloaded_label(row, fw, source)
                     self.assertIsNotNone(label, target)
-                    self.assertEqual("LumaSync" in label, field == "linked")
+                    self.assertEqual("LumaSync" in label, row["panel"])
             return
         tree = Path(os.environ["LUMAFLASH_FULL_TREE"])
         doc = json.loads((tree / "manifest.json").read_bytes())
@@ -749,11 +750,11 @@ class GuideHttp(unittest.TestCase):
                         self.assertEqual(fw.raw_bytes, raw)
                         self.assertEqual(fw.sha256, img["sha256"])
                         self.assertIn("D798", label)
-                        self.assertEqual("LumaSync" in label, img is not row)
+                        self.assertEqual("LumaSync" in label, row["id"] in guide.features.X3_PRO)
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
                         count += 1
-        self.assertEqual(count, 132)
+        self.assertEqual(count, 127)
 
     def test_reject_forged_files_and_web_origins(self):
         for mode, file in (("file", sample()), ("panel", sample()), ("local", sample())):

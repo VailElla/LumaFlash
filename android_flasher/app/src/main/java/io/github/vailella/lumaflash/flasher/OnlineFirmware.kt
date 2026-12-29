@@ -16,11 +16,17 @@ internal class OnlineFirmware private constructor(
     private val fetch: (URI, (InputStream) -> Unit) -> Unit,
     private val releaseListing: (() -> JSONArray)?
 ) {
-    constructor(cache: File, fetch: (URI, (InputStream) -> Unit) -> Unit = ::download) :
-        this(cache, fetch, null)
+    constructor(cache: File, fetch: (URI, (InputStream) -> Unit) -> Unit) : this(cache, fetch, null)
+    constructor(cache: File) : this(cache, ::download, {
+        var index: JSONArray? = null
+        fetchApp(URI(INDEX)) {
+            index = JSONArray(it.readFirmwareBytes(2 * MANIFEST_LIMIT).decodeToString(throwOnInvalidSequence = true))
+        }
+        requireNotNull(index)
+    })
 
     companion object {
-        /** Local source routing rehearsal. Regular application startup never opts in. */
+        /** Offline transport for the same first-party discovery route. */
         internal fun rehearsal(cache: File, releaseListing: () -> JSONArray,
                                fetch: (URI, (InputStream) -> Unit) -> Unit) =
             OnlineFirmware(cache, fetch, releaseListing)
@@ -46,13 +52,23 @@ internal class OnlineFirmware private constructor(
 
     fun catalog(source: String): Catalog {
         if (source == DEFAULT_SOURCE && releaseListing != null) {
+            val cached = File(cache, "official-releases.json")
+            var offline = false
             val rows = try {
                 releaseListing.invoke()
-            } catch (_: java.io.IOException) {
-                null
+            } catch (e: Exception) {
+                if (e !is java.io.IOException && e !is AppQuota) throw e
+                offline = true
+                if (cached.isFile) cached.inputStream().use {
+                    JSONArray(it.readFirmwareBytes(2 * MANIFEST_LIMIT).decodeToString(throwOnInvalidSequence = true))
+                } else null
             }
             val release = rows?.let { latestRelease(it, "2000.1.1", "legacy-disabled-") { candidate -> candidate.unified } }
-            if (release != null) return unifiedCatalog(release)
+            if (release != null) {
+                val catalog = unifiedCatalog(release)
+                if (!offline) save(cached, rows.toString().encodeToByteArray())
+                return catalog.copy(offline = offline || catalog.offline)
+            }
         }
         return readCatalog(source)
     }
@@ -184,7 +200,7 @@ internal class OnlineFirmware private constructor(
             return Pairing.apply(loadSelected(selected, base, null), selected.pairingPlan, pairingKey)
         }
         require(pairingKey == Pairing.PUBLIC) { "请使用完整固件源设置 KEY。" }
-        val option = requireNotNull(entry.panel) { "该更新包没有对应的联动试用版。" }
+        val option = requireNotNull(entry.panel) { "历史包缺少联动记录。" }
         val spec = option.patch
         return loadSelected(entry.copy(target = entry.target.copy(panel = true),
             filename = spec.resultName, size = spec.resultSize, digest = spec.resultDigest,

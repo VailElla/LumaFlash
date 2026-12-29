@@ -13,6 +13,8 @@
 - [macOS（Apple 芯片）· DMG](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg)
 - [Android 8.0 及以上 · APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk)
 
+新版本将从[同一发布页](https://github.com/VailElla/LumaFlash/releases/latest)提供应用、完整固件、差分包及校验文件。X3 Pro 五个卡口的标准固件包含 [LumaSync 联动](docs/X3PRO-LUMASYNC.md)。首次切换前，以下链接仍指向已发布版本。
+
 [应用发布页](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6) · [SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/SHA256SUMS) · [安装指南](docs/USAGE.zh-CN.md#install) · [应用更新](docs/APP_UPDATES.md)
 
 ## 刷写增强固件

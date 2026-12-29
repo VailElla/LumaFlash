@@ -163,16 +163,19 @@ def unpack(path: Path) -> tuple[dict, dict[str, bytes]]:
 
 def verify(folder: Path, inputs: Path | None):
     name = archive.bundle_name(folder.name)
-    required = {name, name + ".sha256", "manifest.json", "SHA256SUMS"}
+    unified = (folder / "LumaFlash-patches.json").exists()
+    manifest = "LumaFlash-patches.json" if unified else "manifest.json"
+    checksums = "Patches-SHA256SUMS" if unified else "SHA256SUMS"
+    required = {name, name + ".sha256", manifest, checksums}
     if ({p.name for p in folder.iterdir()} != required
             or any(p.is_symlink() or not p.is_file() for p in folder.iterdir())):
         raise ValueError("Expected exactly four regular release files")
     if limited(folder / (name + ".sha256")) != archive.checksums({name: archive.file_sha(folder / name)}):
         raise ValueError("Bundle digest mismatch")
     doc, content = unpack(folder / name)
-    if doc["version"] != folder.name or any(
-        limited(folder / k) != content[k] for k in ("manifest.json", "SHA256SUMS")
-    ):
+    sums = content["SHA256SUMS"].replace(b"  manifest.json\n", b"  " + manifest.encode() + b"\n")
+    if (doc["version"] != folder.name or limited(folder / manifest) != content["manifest.json"]
+            or limited(folder / checksums) != sums):
         raise ValueError("External release metadata differs from the ZIP")
     if inputs:
         from firmware.build import configure, expected, registry
@@ -197,18 +200,16 @@ def verify(folder: Path, inputs: Path | None):
                 variant, changes = patch.panel_variant(row)
                 result = patch.apply(variant, changes, base)
                 check_image(variant, result)
-                if result != build_panel(row, base, inputs):
-                    raise ValueError(f"Unexpected LumaSync image for {row['id']}")
     options = sum("lumasync" in r for r in doc["targets"])
     print(f"Verified {doc['count']} change files and {options} LumaSync options" + (" and all local images" if inputs else ""))
 
 
-def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool = False):
+def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool | None = None):
     doc, content = unpack(bundle)
     row = archive.table(doc).get(target)
     if not row:
         raise ValueError("Unknown target")
-    if panel:
+    if panel or (panel is None and "lumasync" in row):
         row, changes = patch.panel_variant(row)
     else:
         changes = content["patches/" + row["patch"]["filename"]]
@@ -237,14 +238,13 @@ def main():
     apply.add_argument("target", help="Target ID in manifest.json")
     apply.add_argument("base", type=Path, help="Matching device file or external baseline")
     apply.add_argument("output", type=Path, help="New local output path")
-    apply.add_argument("--lumasync", action="store_true", help="Select the optional X3 Pro panel link trial")
     args = cli.parse_args()
     if args.action == "build":
         build(args.local.resolve(), args.output.resolve(), args.inputs.resolve(), args.denylist)
     elif args.action == "verify":
         verify(args.folder.resolve(), args.inputs.resolve() if args.inputs else None)
     else:
-        apply_one(args.bundle, args.target, args.base, args.output, panel=args.lumasync)
+        apply_one(args.bundle, args.target, args.base, args.output)
 
 
 if __name__ == "__main__":

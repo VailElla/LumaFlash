@@ -227,14 +227,17 @@ class ReleaseWorkflow(unittest.TestCase):
             workflow.assemble(self.scope, BRIDGE, None, self.receipts, self.root / "archive")
         self.assertFalse((self.root / "archive").exists())
 
-    def test_workflow_stays_inert_and_has_exactly_one_assembly_job(self):
-        root = Path(__file__).resolve().parents[1]
-        self.assertFalse((root / ".github/workflows/unified-release-dry-run.yml").exists())
-        text = (root / "docs/examples/unified-release-dry-run.yml").read_text()
-        self.assertEqual(text.count("\n  assemble-one:"), 1)
-        self.assertIn("needs: [freeze, packages]", text)
-        self.assertIn("if: ${{ false }}", text)
-        self.assertNotIn("contents: write", text)
-        self.assertNotIn("gh release", text)
-        self.assertFalse((root / "scripts/rehearse_unified_publisher.py").exists())
-        self.assertFalse(hasattr(staging, "main"))
+    def test_single_ci_workflow_has_no_release_writes_or_macos_runner(self):
+        root = Path(__file__).resolve().parents[1] / ".github/workflows"
+        for previous in ("firmware.yml", "app-updates.yml"):
+            self.assertFalse((root / previous).exists())
+        text = (root / "release.yml").read_text()
+        for job in ("packaged", "android", "rebuild"):
+            self.assertEqual(text.count("\n  " + job + ":"), 1)
+        for forbidden in ("contents: write", "gh release", "--execute", "macos-"):
+            self.assertNotIn(forbidden, text.lower())
+        self.assertIn("tests/check_unified_release.py", text)
+
+    def test_no_upload_without_actual_bridge_or_same_revision(self):
+        with self.assertRaisesRegex(ValueError, "verified bridge"):
+            workflow.publish(dict(decision="blocked-no-verified-bridge"), self.root)

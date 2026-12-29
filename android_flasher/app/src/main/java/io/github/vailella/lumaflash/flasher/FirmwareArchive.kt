@@ -223,7 +223,7 @@ internal class FirmwareArchive private constructor(
         val name = requireNotNull(member ?: members.singleOrNull()) { "压缩包中有多个固件，请明确选择目标" }
         require(name in members) { "所选固件不在压缩包中" }
         if (panel) {
-            val choice = requireNotNull(panels[name]) { "该更新包没有对应的联动试用版。" }
+            val choice = requireNotNull(panels[name]) { "历史包缺少联动记录。" }
             throw LocalInputRequired(choice.patch, targets.getValue(name).copy(panel = true), choice.changes, name)
         }
         val data = readEntry(name, MAX_FIRMWARE_BYTES)

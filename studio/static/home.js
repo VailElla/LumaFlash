@@ -224,7 +224,7 @@ function versionHint(family, row) {
   } else if (family === "X2T") {
     note = "先确认卡口，再核对本机适用的固件版本。能读到 Z01、Z02 等机身标记时，可作为线索。" + versionEvidenceHint;
   } else if (row?.id === "x3pron") {
-    note = "完整固件的普通版和联动版都会改写热靴。如需保留热靴，请用本机制作。";
+    note = "完整固件会改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
     note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
   }
@@ -292,7 +292,6 @@ function list() {
 function showPreparation() {
   prepareFromFile(true);
   $("automatic").hidden = state.libraryTargets != null && !state.libraryTargets.has(state.target.id);
-  $("autoPanel").hidden = !state.target.panel;
   if (!$("automatic").hidden) {
     pressOne(buttons("sourceKind"), null);
     $("fileBox").hidden = true;
@@ -332,11 +331,10 @@ function prepareFromFile(importing) {
   pressOne(buttons("sourceKind"), $(importing ? "file" : "make"));
   $("makeActions").hidden = importing;
   $("buildKeyHint").hidden = importing;
-  $("panelChoice").hidden = importing || !state.target.panel;
+  state.panel = !importing && !!state.target.panel;
   $("ttlChoice").hidden = importing || state.target.id !== "x3pron";
   if (importing) {
     $("nativeTtl").checked = false;
-    state.panel = false;
     state.mode = "file";
     filePrompt("file");
   } else if (state.target.id === "x3pron") {
@@ -345,25 +343,13 @@ function prepareFromFile(importing) {
   }
 }
 
-function chooseEdition(linked) {
-  if (state.busy) return;
-  prepareFromFile(false);
-  state.panel = !!state.target?.panel && linked;
-  if (state.mode === "local") filePrompt("local");
-  pressOne(buttons("edition"), $(state.panel ? "panel" : "standard"));
-  text("editionTip", state.panel ?
-    "请用 LumaSync 连接引闪器和灯具，试用面板调光、调色和开关。实际连接和灯光响应仍待验证。" :
-    "普通版不发送联动操作。要配合 LumaSync 试用常亮灯控制，请先选择联动试用版。");
-}
-
 function filePrompt(mode, required) {
   const panel = state.panel;
   const complete = mode === "file";
   const alternate = required && required.base_kind === "baseline";
   text("choose", complete ? "选择完整固件并校验" : "选择文件并制作固件");
   text("fileHeading", complete ? "导入 " + state.target.name + " 完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
-  text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" +
-    (state.target.panel ? "要制作联动版，请先点「制作增强固件」，再选「LumaSync 联动试用版」。" : "") :
+  text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" :
     panel ? "请用 LumaSync 连接引闪器和灯具。实际连接和灯光响应仍待验证，请勿用于正式拍摄。" :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
@@ -687,17 +673,15 @@ $("families").onclick = () => {
   list();
   buttons("results").find(b => b.dataset.family === last)?.focus();
 };
-for (const id of ["auto", "autoPanel"]) {
-  $(id).onclick = () => {
+$("auto").onclick = () => {
     if (state.busy) return;
     step(2);
     pressOne(buttons("sourceKind"), null);
-    $("buildKeyHint").hidden = $("ttlChoice").hidden = $("panelChoice").hidden = $("makeActions").hidden = true;
+    $("buildKeyHint").hidden = $("ttlChoice").hidden = $("makeActions").hidden = true;
     state.mode = "auto";
-    state.panel = id === "autoPanel";
+    state.panel = !!state.target.panel;
     perform(() => prepare(null));
-  };
-}
+};
 for (const button of buttons("categories")) {
   button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; state.family = ""; list(); };
 }
@@ -713,10 +697,8 @@ $("changeFile").onclick = () => {
     $("choose").focus({preventScroll: true});
   }
 };
-$("make").onclick = () => chooseEdition(false);
+$("make").onclick = () => prepareFromFile(false);
 $("file").onclick = () => prepareFromFile(true);
-$("standard").onclick = () => chooseEdition(false);
-$("panel").onclick = () => chooseEdition(true);
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);
 $("choose").onclick = () => {
   if (state.busy || !state.target || $("fileBox").hidden) return;

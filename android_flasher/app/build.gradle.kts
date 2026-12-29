@@ -6,6 +6,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseRecord = JsonSlurper().parse(rootProject.file("../scripts/firmware/release.json")) as Map<*, *>
+val calendarVersion = "20" + (releaseRecord["version"] as String)
+val calendarParts = calendarVersion.split(".").map { it.toInt() }
+val revision = calendarParts.getOrElse(3) { 0 }
+require(revision in 0..999)
+val releaseCode = ((calendarParts[0] % 100 * 100 + calendarParts[1]) * 100 + calendarParts[2]) * 1000 + revision
+
 android {
     namespace = "io.github.vailella.lumaflash.flasher"
     compileSdk = 34
@@ -14,8 +21,8 @@ android {
         applicationId = "io.github.vailella.lumaflash.flasher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "2026.12.29.1"
+        versionCode = releaseCode
+        versionName = calendarVersion
     }
 
     buildFeatures {

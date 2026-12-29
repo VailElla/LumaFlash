@@ -109,7 +109,7 @@ class LocalPatchTest {
                     assertEquals(trial, request.target.panel)
                     assertEquals(entry.digest, request.spec.baseDigest)
                     assertEquals(sha(panelImage(id, trial)), request.spec.resultDigest)
-                    assertEquals(trial, request.target.choiceLabel().contains("LumaSync 联动试用版"))
+                    assertEquals(trial, request.target.choiceLabel().contains("LumaSync 联动"))
                     assertThrows(IllegalArgumentException::class.java) { request.assemble(base) }
                     assertThrows(IllegalArgumentException::class.java) { request.assemble(ByteArray(entry.size)) }
                 }

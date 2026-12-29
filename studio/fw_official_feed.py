@@ -36,7 +36,7 @@ def library():
 def _label(row, panel, version, default):
     import guide
 
-    label = "LumaSync 联动试用版" if panel else "普通版"
+    label = "标准版 · LumaSync" if panel else "标准版"
     label += " · " + version + (" · 默认配置 D798" if default else " · 自定义 KEY")
     if row["id"] == "x3pron":
         label += guide._n_label(True)
@@ -57,7 +57,7 @@ def downloaded_label(row, fw, input_digest):
                 or target["size"] != fw.file_size):
             return None
         if fw.sha256 == target["sha256"]:
-            return _label(row, False, version, True)
+            return _label(row, row["panel"] and "linked" not in target, version, True)
         if row["panel"] and fw.sha256 == target.get("linked"):
             return _label(row, True, version, True)
     except (OSError, ValueError, KeyError, TypeError):
@@ -86,6 +86,8 @@ def prepare(body):
         catalog = client.official_catalog()
         entry = next((t for t in catalog["targets"] if t["id"] == row["id"]), None)
         version, offline = catalog["version"], catalog["offline"]
+    # Historical seeds stored the complete X3 Pro feature set under linked.
+    panel = bool(body.get("panel", row["panel"]) and entry and entry.get("linked"))
     if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
             or entry["input_version"] != row["version"] or (panel and not entry.get("linked"))
             or any(entry[k] != row[k] for k in ("mount", "board", "generation"))):
@@ -99,5 +101,6 @@ def prepare(body):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    online._save(receipt, b"panel" if panel else b"online")
-    return fw, _label(row, panel, version, key.upper() == "D798"), offline
+    has_link = panel or (row["panel"] and "linked" not in entry)
+    online._save(receipt, b"panel" if has_link else b"online")
+    return fw, _label(row, has_link, version, key.upper() == "D798"), offline
