@@ -96,6 +96,13 @@ class Receiver(unittest.TestCase):
                             restart()
                             self.assertEqual(fresh.mem_read(m.OD11_FLAG, 1)[0], bit)
 
+    def test_od11_two_mode_key_menu(self):
+        opts = dict(key_menu14=True, anti_replay=False, overdrive_11=True, min_power="1024")
+        data = m.apply(_original("ad100proii"), KEY, options=opts)[0]
+        checks = m._verify_od11_uc(data, opts)
+        self.assertFalse([label for ok, label in checks if not ok])
+        self.assertTrue(any("K1 落盘 [5, 4, 5]" in label for _, label in checks))
+
     def test_native_menu(self):
         for key, language in product((False, True), (0, 1)):
             p = Panel(key, language)

@@ -1420,9 +1420,10 @@ function inspector(card) {
     }
     if (caps.center_input) field(exposure, "单触点", [["0","关"],["1","开"]], +d.single_contact,
       v => set({single_contact:v === "1"}));
+    const nativeTcm = d.wireless_mode === "ONCAM" ? caps.tcm?.local : caps.tcm?.groups;
     shortcuts(shooting, [command("shutter_fire","快门"),
       command("sync_all_groups","同步所有组"),command("hss_fire","高速拍摄"),
-      command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert",d.firmware_mode === "patched" && caps.tcm?.groups ? "TCM 转换" : "模拟 TTL 转手动")]);
+      command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert",d.firmware_mode === "patched" && nativeTcm ? "TCM 转换" : "模拟 TTL 转手动")]);
     const preset = caps.controls.B06;
     if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;

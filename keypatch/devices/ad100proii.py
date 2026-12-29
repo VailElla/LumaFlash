@@ -5452,7 +5452,9 @@ def _verify_od11_uc(patched: bytes, opts: dict | None = None) -> list[tuple[bool
             for _ in range(3):
                 call(P4_FUNNEL_ENTRY, r0=5)
                 saved.append(uc.mem_read(KEY_PERSIST_ADDR, 1)[0])
-            ok = ok and saved == [5, 0xA6, 4]
+            # The final image cycles OFF/KEY only when AR is omitted.
+            want = [5, 0xA6, 4] if opts.get("anti_replay", True) else [5, 4, 5]
+            ok = ok and saved == want
             detail.append("K1 落盘 %s（OD11 位随写）" % saved)
         out.append((ok, "Unicorn OD11·持久化位域（+0x1D）：%s" % ", ".join(detail)))
     except Exception as e:  # noqa: BLE001

@@ -338,7 +338,9 @@
       "power_down","power_up","toggle_modeling","toggle_beeper","tcm_convert","sync_all_groups"];
     for (const action of order) {
       if (!node.supported_actions.includes(action)) continue;
-      quick.append(button(actions[action],() => operate(node,"action",{action,params:{}}),
+      const nativeTcm = node.wireless_mode === "ONCAM" ? node.native_tcm?.local : node.native_tcm?.groups;
+      const title = action === "tcm_convert" && !nativeTcm ? "模拟 TTL 转手动" : actions[action];
+      quick.append(button(title,() => operate(node,"action",{action,params:{}}),
         ["test_fire","shutter_fire","test_flash"].includes(action) ? "primary small" : "small"));
     }
     const controls = el("div","wrap",button("调整设置",() => configure(node),"small","tools"),
