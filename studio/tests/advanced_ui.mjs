@@ -12,6 +12,36 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   };
   await waitFor("高级工具载入设备目录","typeof Bench !== 'undefined' && Bench.state.loaded");
   check("页面标题为 LumaFlash",await evalJs("document.title.includes('LumaFlash')"));
+  const keypress = async (key, code, windowsVirtualKeyCode) => {
+    const event = {key, code, windowsVirtualKeyCode};
+    await cdp("Input.dispatchKeyEvent", {type:"rawKeyDown", ...event});
+    await cdp("Input.dispatchKeyEvent", {type:"keyUp", ...event});
+  };
+  for (const width of [390, 1280]) {
+    await viewport(width);
+    await click('#tools a[href="#catalog"]');
+    await waitFor(width + "px 已进入功能与影响", 'Bench.state.room === "catalog"');
+    const depth = await evalJs('history.length');
+    await evalJs('document.querySelector("a.skip").focus()');
+    await keypress("Enter", "Enter", 13);
+    await evalJs("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    const actual = await evalJs(`({
+      hash: location.hash, room: Bench.state.room, depth: history.length,
+      targetVisible: !Bench.$("catalog").hidden && Bench.$("workshop").hidden,
+      current: Bench.$("tools").querySelector('[aria-current=page]')?.hash,
+      focus: document.activeElement.id
+    })`);
+    check(width + "px 跳到工作区保留当前高级工具",
+      actual.hash === "#catalog" && actual.room === "catalog" && actual.depth === depth &&
+      actual.targetVisible && actual.current === "#catalog" && actual.focus === "main",
+      JSON.stringify(actual));
+    await keypress("Tab", "Tab", 9);
+    check(width + "px 跳转后 Tab 进入工作区内容",
+      await evalJs('Bench.$("main").contains(document.activeElement) && document.activeElement !== Bench.$("main")'));
+  }
+  await cdp("Emulation.clearDeviceMetricsOverride");
+  await click('#tools a[href="#workshop"]');
+  await waitFor("返回固件定制再验证其配置", 'Bench.state.room === "workshop"');
   // An instant dry run can finish before the first response. Exercise a real
   // browser timer as well, including its Window receiver requirement.
   await evalJs(`(() => {

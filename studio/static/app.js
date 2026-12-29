@@ -279,6 +279,12 @@ const Bench = (() => {
     }
   }
 
+  document.querySelector('a.skip[href="#main"]').addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // The hash names the current tool; a skip link must not change that route.
+    event.preventDefault();
+    $("main").focus();
+  });
   window.addEventListener("hashchange", route);
   window.addEventListener("beforeunload", event => {
     if (!state.busy && !state.writing) return;
