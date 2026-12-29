@@ -673,9 +673,9 @@ def _radio_levels(node, seq):
     frames = []
     sync = node.meter.pending_sync
     x3 = node.device_id in catalog.X3 | catalog.X3_PRO
-    # These V100 camera fixtures carry the header before B3 for front
-    # and high speed sync. They still send both measurements per group.
-    early_header = x3 or (node.device_id in {"v100f", "v100o"} and sync in {"FRONT", "HSS"})
+    # F/O only encode the HSS boolean. A delayed ordinary edge keeps
+    # the ordinary early header, without inventing a curtain bit.
+    early_header = x3 or node.device_id in {"v100f", "v100o"}
     for group, shot in node.meter.staged.items():
         if group == exposure.LOCAL:
             continue
@@ -687,7 +687,8 @@ def _radio_levels(node, seq):
         # The main header carries the camera protocol
         # (distinct from the receiver's C0 profile) and curtain. Keep
         # optional Gr / camera FEC telemetry out of inferred EV samples.
-        flags, code = {"FRONT": (0, 0x3D), "REAR": (4, 0x2D), "HSS": (1, 0x25)}[sync]
+        marker = "FRONT" if sync == "REAR" and not x3 else sync
+        flags, code = {"FRONT": (0, 0x3D), "REAR": (4, 0x2D), "HSS": (1, 0x25)}[marker]
         header = [
             wire.encode_prop_frame("ALL", 0xE0, _protocol_tag(node, sync) | flags),
             wire.encode_prop_frame("ALL", 0xE1, code),
@@ -826,8 +827,20 @@ def _dispatch(node, act, params, edge, sync, *, sequence=None, kind="main"):
             metered=sorted(fired),
             exposure=_report({g: node.meter.staged[g].command for g in fired}),
         )
+        # A camera edge can still release a normal main after the native
+        # reading expires. Only the X3 BA rear header extends that reading.
+        d = node.device_id
+        x3 = d in catalog.X3 | catalog.X3_PRO
+        meter = node.meter
+        now = params.get("now_ms")
+        if x3 or d in catalog.XPRO_II | catalog.XPRO | catalog.TCM_HEAD:
+            start = meter.started if d in catalog.TCM_HEAD else meter.armed_at
+            late = ((exposure.tick(now) - start) & 0xFFFFFFFF) > 250
+            if late and not (x3 and sync == "REAR" and meter.protocol == "linear"):
+                fired = set()
+            result["history_saved"] = sorted(fired)
         node.meter.finish(
-            sequence, main=True, ready=True, fired=fired, now_ms=params.get("now_ms")
+            sequence, main=True, ready=True, fired=fired, now_ms=now
         )
     if edge.remote and node._remote_lighting():
         levels = node._light_pulses(params.get("group", "ALL"))

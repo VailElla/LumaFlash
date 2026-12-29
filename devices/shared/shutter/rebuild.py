@@ -110,6 +110,9 @@ def build(folder, did, layout, gr):
             raise FileNotFoundError(header)
         params = trigger_parameters(did, layout)
     else:
+        header = HERE / "../compact_meter.h"
+        if not header.is_file():
+            raise FileNotFoundError(header)
         params = parameters(did, layout, gr)
         params.setdefault("compact", 0)
         params["updates"] = GR_PREPARE["it30" if params["it30"] else "v100"] if gr else 0
@@ -134,6 +137,8 @@ def build(folder, did, layout, gr):
                 ext = load(did).SPEC.ext_sl
                 params.update(center=ext.ext_sram + CENTER, shoot=ext.ext_sram + FLAG, slots=5,
                               persist=ext.ext_sram + 0x13)
+    if gr is not None:
+        params["mount_o"] = int(did in ("it30proo", "v480o", "v100o"))
     (folder / "layout.h").write_text("".join(f"#define K_{k.upper()} {v:#x}\n" for k, v in params.items()))
     script, elf, binary = (folder / f"shot.{suffix}" for suffix in ("ld", "elf", "bin"))
     split = gr is None and not params["pro"]

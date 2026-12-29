@@ -144,12 +144,12 @@ class Radio(Menu):
         check(received in (12, 13), f"Receiver matched {received} packets")
 
 
-def verify_mode(image, *, gr=True, strip=False, secure=True):
+def verify_mode(image, *, gr=True, secure=True):
     # Without Gr the native TTL TX/RX tiles follow KEY, optical, shoot and PIN.
     slot = LINK if gr else KEY_TILE + 6
     modes = range(3 if secure else 2)
     tx = Radio(image)
-    tx.tile_top = 60 if strip else 40
+    tx.tile_top = 40 if gr else 60
     tx.switch(3)
     if not gr:
         language = EN if tx.byte(hw.language) else CN

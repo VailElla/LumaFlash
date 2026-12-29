@@ -1,7 +1,8 @@
 /* iT30 Pro, unmodified TX group layout. The settings header sits above
  * the native carousel. Only tapping the value queues one property for
- * the existing radio poller. No settings, preflash or TTL data are used. */
+ * the existing radio poller. Hold the group for TCM and preset actions. */
 #include <stdint.h>
+#include <stddef.h>
 #include "layout.h"
 #define STR2(n) #n
 #define STR(n) STR2(n)
@@ -13,6 +14,10 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 #include "../../shared/touch_steps.h"
+#define K_IT30 1
+#define COMPACT_TOOLS 1
+#define gr_rollover lamp_rollover
+#include "../../shared/compact_tools.h"
 enum { GROUP, TARGET, LESS, APPLY, MORE, BUTTONS };
 enum { POWER, DIM, TEMP, FLASH, MODES };
 typedef struct {
@@ -23,8 +28,10 @@ typedef struct {
     u8 group, target, pending, channel, address, value;
     struct TouchSteps steps;
 } State;
+#define TOOLS ((volatile struct tools *)0x2001fe20u)
 #define S ((volatile State *)0x2001fd40u)
 _Static_assert(sizeof(State) <= 96, "outside reserved controls memory");
+#include "compact.h"
 static const char *const names[] = {"A","B","C","D","E","F","1","2","3"};
 static const char *const modes[] = {"LED","DIM","CCT","FLASH"};
 static const u8 commands[] = {0xd3,0xd1,0xd8,0xc3};
@@ -52,6 +59,12 @@ static void text(unsigned i, const char *s) {
 }
 static void refresh(void) {
     unsigned g = S->group, m = S->target, v = level(g, m);
+    if (TOOLS->page) {
+        text(GROUP, names[g]);
+        text(TARGET, pages[TOOLS->page]);
+        text(APPLY, tool_text(TOOLS));
+        return;
+    }
     if (STEPS->page) {
         char label[9];
         text(GROUP, "P");
@@ -79,9 +92,26 @@ static void click(Obj e) {
     unsigned id = ((unsigned *)e)[3];
     unsigned code = ((u8 *)e)[8] & 127;
     if (id >= BUTTONS || ((Obj *)e)[1] != S->card[id] ||
-        (id == TARGET ? code != 4 && code != 5 : code != 4) || !current()) return;
+        (id <= TARGET ? code != 4 && code != 5 : code != 4) || !current()) return;
     unsigned g = S->group, m = S->target;
+    volatile struct tools *t = TOOLS;
+    if (id == GROUP && code == 5) {
+        S->pending = 0;
+        ts_close(STEPS);
+        t->page = !t->page;
+        t->operation = t->confirm = t->result = 0;
+        refresh();
+        return;
+    }
+    if (t->page) {
+        if (code != 4) return;
+        if (tool_select(t, id)) t->result = use_tool(t->page, t->operation, g) ? 1 : 2;
+        if (id == GROUP) S->group = (g + 1) % 9;
+        refresh();
+        return;
+    }
     if (STEPS->page || code == 5) {
+        if (!independent_lamps()) return;
         S->pending = 0;
         if (id == TARGET || id == GROUP) ts_toggle(STEPS, g < 6 ? g + 10 : g - 5);
         else ts_change(STEPS, (int)id - APPLY, network());
@@ -98,7 +128,7 @@ static void click(Obj e) {
     }
     S->pending = 0;
     if (id == GROUP) S->group = (g + 1) % 9;
-    else if (id == TARGET) S->target = (m + 1) % MODES;
+    else if (id == TARGET) S->target = (m + 1) % (independent_lamps() ? MODES : FLASH);
     else {
         int n = (int)level(g, m) + (id == MORE ? 1 : -1);
         if (m) S->level[g][m-1] = n < minimum[m] ? minimum[m] : n > maximum[m] ? maximum[m] : n;
@@ -109,6 +139,7 @@ static void click(Obj e) {
 }
 __attribute__((used, noinline)) static void mount(void) {
     for (unsigned i = 0; i < sizeof(State); ++i) B((unsigned)S + i) = 0;
+    *TOOLS = (struct tools){0};
     Obj screen = PTR(K_MENU_SCREEN);
     if (!screen || B(K_ROLE) != 3 || (B(K_SHOE_MODE) & 3) == 2) return;
     for (unsigned g = 0; g < 9; ++g) {
@@ -134,7 +165,7 @@ __attribute__((used, noinline)) static void mount(void) {
         style(o, K_PAD_TOP, 3);
         CALL(K_SIZE, void, Obj, unsigned, unsigned)(o, width[i], 31);
         CALL(K_ALIGN, void, Obj, int, int, int)(o, 1, x, 25);
-        CALL(K_LISTEN, void, Obj, void (*)(Obj), unsigned, unsigned)(o, click, i == TARGET ? 0 : 4, i);
+        CALL(K_LISTEN, void, Obj, void (*)(Obj), unsigned, unsigned)(o, click, i <= TARGET ? 0 : 4, i);
         x += width[i] + 3;
     }
     text(LESS, "-"); text(MORE, "+");

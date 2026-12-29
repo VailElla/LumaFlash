@@ -168,6 +168,7 @@ static int scene_valid(const Scene *r) {
     }
     return r->reserved[0] == marker && r->reserved[1] == 0;
 }
+#ifndef COMPACT_TOOLS
 static void capture_scene(Scene *r, unsigned slot, int remove) {
     for (unsigned j = 0; j < NWORDS; ++j) r->words[j] = 0;
     r->tag = SCENE_V1 | slot | (remove ? TOMBSTONE : 0);
@@ -275,3 +276,5 @@ static int recall_scene(unsigned s) {
     unlock(irq);
     return 1;
 }
+
+#endif /* !COMPACT_TOOLS */

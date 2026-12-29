@@ -90,7 +90,7 @@ static u32 scan_bank(int writing) {
 }
 static int commit_scene(void) {
     u32 dst = scan_bank(1);
-    if (!dst || SHOT || (FLAGS & 128) || S->busy)
+    if (!dst || SHOT || (FLAGS & 128) || (!STRIP && S->busy))
         return 0;
     BANK->gen++;
     BANK->checksum = check_bank(BANK);

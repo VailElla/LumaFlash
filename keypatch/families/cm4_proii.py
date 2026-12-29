@@ -7959,8 +7959,7 @@ def _plan_it(
     elif spec.device_id.startswith("it30pro"):
         from . import it30pros_gr
         patches = it30pros_gr.retain_choices(spec, patches, addrs)
-        if (opts or {}).get("led_mgr"):
-            patches = it30pros_gr.standalone_header(spec, patches, addrs)
+        patches = it30pros_gr.standalone_header(spec, patches, addrs, opts.get("led_mgr", False))
 
     from . import shutter, speedlite_direct
     if spec.device_id in shutter.SITES:

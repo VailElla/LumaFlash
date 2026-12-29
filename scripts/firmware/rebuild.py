@@ -80,6 +80,8 @@ SHARED_HEADERS = {
     "shared/quiet_channels.h": ("x1tf/controls", "x1tc/controls", "xproc/pages"),
     "shared/x1t_screen.h": ("x1tf/controls",),
     "it32/lighting/lights.h": ("it32/lighting", "it32_wz/controls"),
+    "shared/compact_tools.h": ("it30pros/gr_scroll", "v100s/gr_controls"),
+    "shared/compact_meter.h": ("it30pros/gr_scroll", "v100s/gr_controls", "shared/shutter"),
     "shared/touch_steps.h": ("it30pros/gr_scroll", "v100s/gr_controls", "v480s/controls"),
     "shared/button_lights.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/button_continuous_state.h": ("x2tc/controls", "xpro2c/controls"),

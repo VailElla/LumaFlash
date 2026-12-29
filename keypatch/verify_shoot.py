@@ -245,7 +245,7 @@ _GATE = {
 }
 
 
-def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6, rear=False):
+def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6, rear=False, raw=None, fec=0):
     assert not (hs and rear)
     sync = 0x2A if rear else 10 + hs * 16
     groups = [1 - ttl, group_b, 6, 6, 6]
@@ -268,6 +268,9 @@ def _shoe(d, image, spec, direct, hs, ttl, *, group_b=6, rear=False):
             "x3o": [sync, 0x26, sync, *groups, *([0] * 5), 0x30, 0, 0, 0, 0],
             "x3l": [sync, 5, 0x40, 5, *groups, *([0] * 5), 0xC0, 0, 0, 0, 0],
         }[d]
+    if raw is not None:
+        i = {"x3s": 11, "x3o": 13}[d]
+        values[i], values[i - 5] = raw, fec
     ram = {s["raw_base"] + x: v for x, v in zip(s["offs"], values, strict=True)}
     if d == "x3c":
         ram[R + 0x16F] = 9

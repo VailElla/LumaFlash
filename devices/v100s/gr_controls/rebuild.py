@@ -65,7 +65,7 @@ def compile_groups(directory: Path, name, standalone=False, strip=False):
             "-fno-stack-protector",
             "-nostdlib",
             *(["-ffunction-sections", "-fdata-sections",
-               "-Wl,--gc-sections,-u,gr_mount,-u,gr_deferred"] if strip else []),
+               "-Wl,--gc-sections,-u,gr_mount,-u,gr_deferred,-u,gr_wire,-u,gr_reset"] if strip else []),
             "-Wl,--build-id=none",
             "-I",
             directory,
@@ -89,7 +89,7 @@ def compile_groups(directory: Path, name, standalone=False, strip=False):
         raise ValueError("Gr preparation entry moved")
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid overlay")
-    if set(entries) != ({"gr_mount", "gr_deferred"} if strip else {row[-1] for row in HOOKS[name]}):
+    if set(entries) != ({"gr_mount", "gr_deferred", "gr_wire", "gr_reset"} if strip else {row[-1] for row in HOOKS[name]}):
         raise ValueError(f"Wrong {name} entry set: {entries.keys()}")
     return entries, code
 
@@ -104,7 +104,8 @@ def generate(directory: Path, standalone=False, strip=False) -> str:
     source = b"".join((HERE / filename).read_text(encoding="utf-8").encode("utf-8")
                       for filename in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h",
                                        "../../shared/manual_power.h", "../../shared/lamp_sequence.h",
-                                       "../../shared/touch_steps.h"))
+                                       "../../shared/touch_steps.h", "../../shared/compact_tools.h",
+                                       "../../shared/compact_meter.h"))
     rows = [
         '"""Thumb code generated from devices/v100s/gr_controls/groups.c with rebuild.py.',
         "",

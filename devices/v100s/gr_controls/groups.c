@@ -13,6 +13,10 @@ typedef uint32_t u32;
 typedef int16_t i16;
 typedef void *Obj;
 #include "../../shared/lamp_sequence.h"
+#if STRIP
+#define K_IT30 0
+#include "../../shared/compact_tools.h"
+#endif
 #if STANDALONE
 #include "../../shared/touch_steps.h"
 #define STEPS ((volatile struct TouchSteps *)0x1000fcc0u)
@@ -558,6 +562,7 @@ static unsigned output(unsigned i) {
 }
 static int remote_max(void);
 static int allowed(unsigned v) {
+    if (STRIP) return v <= 100;
     return lf_in_range(v, remote_max(), S->policy & OD);
 }
 /* C encodes one third as 3, 5, 8, ... in eighths of a stop.
@@ -870,6 +875,16 @@ __attribute__((used, noinline)) static void format_frame(unsigned wire, unsigned
                                                          volatile u8 *frame) {
     if (!TX || MULTI)
         return;
+#if STRIP
+    (void)frame;
+    unsigned phase = B(0x1000fe0c), group = wire - 10;
+    if ((phase == 1 || phase == 2) && group < NATIVE_COUNT && *mode(group) == TTL &&
+        cmd == (TX_LINEAR ? 0xe5u : 0xb9u)) {
+        CM->draft.fec[group] = *compensation(group);
+        CM->draft.value[group] = compact_level(val, TX_LINEAR, SHOT == 26);
+    }
+    return;
+#endif
     if (S->ready && S->identity == identity())
         measure_frame(wire, cmd, val);
     if (wire >= 16)

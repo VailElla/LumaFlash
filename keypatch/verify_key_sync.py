@@ -2,6 +2,7 @@
 
 import struct
 import unittest
+from itertools import product
 
 import verify_hss as h
 from dfuse import unpack_dfu
@@ -212,7 +213,7 @@ class Shot:
         u.mem_write(0x4002180C, struct.pack("<I", 1 << pin))
         u.mem_write(0x40010414, struct.pack("<I", 1 << pin))
 
-    def prepare(self, hs, site=None, phase=None):
+    def prepare(self, hs, site=None, phase=None, *, shot=None):
         self.hss = hs
         self.rx.clear()
         self.stop = None
@@ -220,7 +221,7 @@ class Shot:
         self.pending_line = self.line
         body, *sites = self.routines[-1 if hs else 0]
         assert F + body == _configure(self.u, self.d, self.cfg, hs, self.visible)
-        self.u.mem_write(self.shot, bytes([10 + hs * 16]))
+        self.u.mem_write(self.shot, bytes([10 + hs * 16 if shot is None else shot]))
         if self.d == "xpro2l":
             self.u.mem_write(R + 0x20A, b"\1")
         if self.d.startswith("x2tc") and hs:
@@ -585,6 +586,54 @@ def check_receivers(rows):
 
 
 class PhysicalTrigger(unittest.TestCase):
+    def test_xpro2_first_late_edge(self):
+        for d, (tick, *_) in xpro2_panel.METER.items():
+            stock = h._original(d)
+            if stock.startswith(b"DfuSe"):
+                stock = unpack_dfu(stock)["payload"]
+            patched = image(d)
+            for code, shoot, groups, origin, delay in product(
+                (10, 42), range(2), ((0, 2), (1, 2), (1, 0)),
+                (0, 0xFFFFFFF0), (250, 251, 800, 30000),
+            ):
+                with self.subTest(device=d, code=code, shoot=shoot, groups=groups,
+                                  origin=origin, age=delay):
+                    for data, linear in ((stock, 0), (patched, 0), (patched, 1)):
+                        b = Shot(d, data, linear, groups, shoot)
+                        b.u.mem_write(R + tick, struct.pack("<I", origin))
+                        prep = b.prepare(0, shot=code)
+                        self.assertIn("a950b402", prep)
+                        self.assertNotIn("d519", prep)
+                        b.u.mem_write(R + tick, struct.pack("<I", (origin + delay) & 0xFFFFFFFF))
+                        b.rx.clear()
+                        b.interrupt()
+                        sent = [p.hex() for p, *_ in b.rx]
+                        if data is stock:
+                            reference = sent
+                            self.assertEqual("d519" in sent, code == 10 or d[-1] in "fol")
+                            continue
+                        self.assertEqual(sent, reference)
+                        b.rx.clear()
+                        b.interrupt()
+                        self.assertFalse(b.rx)
+                        if delay > 250:
+                            self.assertEqual(b.u.mem_read(xpro2_panel.STATE + 41, 1)[0], 0)
+
+    def test_xpro2_cancel_then_new_round(self):
+        for d in xpro2_panel.METER:
+            b = Shot(d, image(d), 1, (0, 2))
+            b.prepare(0)
+            for i, value in enumerate((80, 0xB4, 0)):
+                _reg(b.u, i, value)
+            self.assertEqual(_run(b.u, b.send), _END)
+            b.u.mem_write(b.shot, b"\0")
+            b.rx.clear()
+            b.interrupt()
+            self.assertFalse(b.rx, d)
+            b.prepare(0)
+            b.interrupt()
+            self.assertIn(b"\xd5\x19", [p for p, *_ in b.rx], d)
+
     def test_all_callers_preserve_nvic(self):
         for d, (irq, routines) in PREPARE.items():
             data = image(d)

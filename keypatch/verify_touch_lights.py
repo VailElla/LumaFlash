@@ -74,6 +74,99 @@ class Editing(unittest.TestCase):
                 q.tap(132, 250)
             self.assertEqual(q.sync(24), [])
 
+    def native_controls(self, did):
+        from targets import hw
+
+        it = did in c.IT30
+        image = _image(did, led_mgr=False, tx_gr_scroll=False)
+        if it:
+            from menu import Menu
+            from presets import Flash
+
+            q = Menu(image)
+            q.drain()
+            q.switch(3)
+            q.drain()
+            first, tools, last = hw.first, 0x2001FE20, 0x2001FE0E
+
+            def tap(index, hold=False):
+                q.tap(q.rd(0x2001FD44 + 4 * index), long=hold)
+                return q.drain()
+        else:
+            from lvgl import Board
+            from lighting import Flash
+
+            q = Board(image)
+            q.sync(8)
+            q.scroll(1800)
+            first, tools, last = 0, 0x1000FD28, 0x1000FD8E
+
+            def tap(index, hold=False):
+                q.tap((35, 132, 210, 325, 441)[index], 250, hold=q.long + 50 if hold else 0)
+                return list(map(bytes.fromhex, q.sync(4)))
+
+        q.flash = Flash(q)
+        mode, power, fec = (a + first for a in (hw.mode, hw.power, hw.fec))
+
+        def put(addr, v):
+            q.u.mem_write(addr, bytes([v]))
+
+        def get(addr):
+            return q.rd(addr, 1)
+
+        # Without the independent light option FLASH and STEP must be absent.
+        for key, value in ((0xD3, 0), (0xD1, 50), (0xD8, 42), (0xD3, 0)):
+            self.assertEqual(tap(3), [bytes((0xA9, 10, key, value))])
+            tap(1)
+        tap(1, True)
+        tap(0, True)
+        self.assertEqual(get(tools), 1)
+        frame = q.save_png() if it else q.render()
+        self.assertEqual(frame.size, (320, 172) if it else (480, 360))
+        # verify_sync separately checks these exact committed bytes against
+        # the FIFO on both shutter edges, for standard and linear operation.
+        if it:
+            put(hw.other_setting, 1)
+        put(mode, 0)
+        put(fec, 0)
+        put(power, 20)
+        put(last, 41)
+        put(last + 5, 0)
+        put(last + 10, get(hw.channel))
+        put(last + 11, get(hw.id) ^ 1)
+        put(last + 12, int(bool(get(0x2001FF9C) & 8 if it else get(0x1000FE88) & 2)))
+        tap(3)
+        self.assertEqual((get(mode), get(power), get(last)), (0, 20, 41))
+        put(last + 11, get(hw.id))
+        tap(3)
+        self.assertEqual((get(mode), get(power), get(last)), (1, 40, 0))
+
+        for slot in range(4):
+            tap(1)
+            self.assertEqual(get(tools), 2 + slot)
+            tap(4)
+            put(power, 40 + slot)
+            tap(3)
+            self.assertEqual(get(tools + 2), 1)
+            tap(3)
+            self.assertEqual(get(tools + 3), 1, (did, slot, 'save'))
+            put(power, 10)
+            tap(2)
+            tap(3)
+            self.assertEqual(get(power), 10)
+            tap(3)
+            self.assertEqual(get(power), 40 + slot)
+            tap(2)
+            tap(3)
+            tap(3)
+            self.assertEqual(get(tools + 3), 1, (did, slot, 'delete'))
+            tap(4)
+            tap(3)
+            tap(3)
+            self.assertEqual(get(tools + 3), 2, (did, slot, 'empty'))
+        tap(1)
+        self.assertEqual(get(tools), 0)
+
     def replay(self, did):
         if did in c.V480:
             edits = self.compact(did)
@@ -106,5 +199,6 @@ class Editing(unittest.TestCase):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--strip" and sys.argv[2] in c.V100 | c.IT30:
         Editing().replay(sys.argv[2])
+        Editing().native_controls(sys.argv[2])
     else:
         unittest.main()

@@ -144,7 +144,7 @@ object BleLightProtocols {
         data class GroupProp(val groupIndex: Int, val rfGroup: Int, val key: Int, val value: Int) : TriggerMirrorEvent()
         data class ShutterFire(val cmd: Int) : TriggerMirrorEvent()
         data class GlobalLamp(val on: Boolean) : TriggerMirrorEvent()
-        data class HandshakePong(val protoVer: Int, val mirrorEnabled: Boolean) : TriggerMirrorEvent()
+        data class HandshakePong(val protoVer: Int, val mirrorEnabled: Boolean, val sequence: Int) : TriggerMirrorEvent()
         data class FlashPulse(
             val fireCmd: Int,
             val phase: Int,
@@ -189,7 +189,11 @@ object BleLightProtocols {
                 0x89 -> TriggerMirrorEvent.GlobalLamp(true)
                 else -> null
             }
-            TriggerProtocol.X3_EVT_PONG -> TriggerMirrorEvent.HandshakePong(a1, a2 != 0)
+            TriggerProtocol.X3_EVT_PONG -> {
+                // EP1 IN echoes the flag before the protocol version. XOR cannot detect a swap.
+                if (a1 !in 0..1 || a2 == 0 || a3 != 0) return null
+                TriggerMirrorEvent.HandshakePong(a2, a1 == 1, packet[7].toInt() and 0xff)
+            }
             else -> null
         }
     }

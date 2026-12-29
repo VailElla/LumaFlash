@@ -4260,12 +4260,6 @@ def _build_speedlight_ext(
     if ext.is_v100:
         from . import shutter
         patches.extend(shutter.patches(spec.device_id, 0, gr_menu))
-        if not gr_menu and not opts.get("led_mgr"):
-            # The scatter loader clears CCM. The other layouts already
-            # reserve the top of the LVGL arena for the panel and shutter.
-            from .v100_gr_hooks import HEAP_LIMIT
-            patches.append((HEAP_LIMIT[spec.device_id], bytes.fromhex("4ff61861"), _t_movw(1, 0xFE08),
-                            "Reserve 16 bytes for shutter state"))
         patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
     else:
         from . import shutter
@@ -4284,9 +4278,9 @@ def _build_speedlight_ext(
             from . import v100s_gr
 
             patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr"))))
-        elif ext.is_v100 and opts.get("led_mgr"):
+        elif ext.is_v100:
             from . import v100s_gr
-            patches.extend(v100s_gr.patches(spec.device_id, standalone=True, strip=True))
+            patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr")), strip=True))
 
     # A) 常开核心：版本号 V9.1.2 + Flash 持久化 + 独立 KEY/关闭光控菜单 + RF 0xA9 RX + 16 组
     for v_idx, v_va in enumerate(ext.ver_sites):

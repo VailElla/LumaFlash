@@ -1406,6 +1406,8 @@ function inspector(card) {
         shoot_mode => set({shoot_mode}));
     if (can("set_sync_mode")) field(exposure,"同步",[["FRONT","前帘"],["REAR","后帘"],["HSS","高速同步"]],d.sync_mode,
       sync_mode => action("set_sync_mode",{sync_mode}));
+    if (can("set_sync_mode") && d.sync_mode === "REAR")
+      exposure.append(element("small", "按相机给出的晚沿模拟释放。帘别标记和测光保留时间取决于设备与协议。"));
     if (d.firmware_mode === "patched" && caps.ttl_menu.tx?.enabled) field(exposure,"TTL 发射",
       [["standard","原版协议"],["linear","增强协议"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
     if (can("multi_fire")) {
@@ -1420,7 +1422,7 @@ function inspector(card) {
       v => set({single_contact:v === "1"}));
     shortcuts(shooting, [command("shutter_fire","快门"),
       command("sync_all_groups","同步所有组"),command("hss_fire","高速拍摄"),
-      command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert","TCM 转换")]);
+      command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert",d.firmware_mode === "patched" && caps.tcm?.groups ? "TCM 转换" : "模拟 TTL 转手动")]);
     const preset = caps.controls.B06;
     if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;

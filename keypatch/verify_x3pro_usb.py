@@ -183,6 +183,33 @@ class Host:
             raise AssertionError("RX FIFO not drained")
 
 class USB(unittest.TestCase):
+    def test_android_pong_vectors(self):
+        from types import SimpleNamespace
+        from studio.sim.usb import dispatch
+
+        vectors = Path(__file__).resolve().parents[1] / "tests/vectors/usb_pong.csv"
+        hosts = [Host(did) for did in sorted(catalog.X3_PRO)]
+        for host in hosts:
+            host.connect()
+            self.assertEqual(host.setup(0, 9, 1), b"")
+        for line in vectors.read_text().splitlines():
+            flag, header = line.split(",")
+            expected = bytes.fromhex(header).ljust(64, b"\0")
+            for host in hosts:
+                host.send(5, int(flag), 0, 0, 51)
+                self.assertEqual(host.replies[1], expected)
+                host.ack(1)
+            for did in catalog.BUTTON_MODULE | catalog.USB_OPTIONAL | catalog.X3:
+                node = SimpleNamespace(device_id=did, firmware_mode="patched", wireless_mode="TX",
+                                       build_caps={"usb_trigger": True})
+                report = build_usb_packet(5, int(flag), 0, 0, 51)
+                result, frames = dispatch(node, {"report_hex": report.hex()})
+                self.assertFalse(frames)
+                if did in catalog.X3:
+                    self.assertEqual(result["ignored"], "command")
+                else:
+                    self.assertEqual(bytes.fromhex(result["reply_hex"]), expected)
+
     def test_image_and_restore(self):
         source = Path(__file__).resolve().parents[1]/"devices/x3pros/usb/usb.c"
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), SOURCE_SHA256)

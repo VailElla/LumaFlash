@@ -19,11 +19,11 @@ from verify_trigger_contact import advance
 from verify_x3_controls import CARD
 
 
-def photo(r, rear=True, b=0):
+def photo(r, rear=True, b=0, **reading):
     args = (r.direct, 0, 1)
     if r.tx:
-        return sync.h._shoe(r.d, r.image, *args, group_b=b, rear=rear)
-    return sync._shoe(r.d, r.image, r.s, *args, group_b=b, rear=rear)
+        return sync.h._shoe(r.d, r.image, *args, group_b=b, rear=rear, **reading)
+    return sync._shoe(r.d, r.image, r.s, *args, group_b=b, rear=rear, **reading)
 
 
 def moment(r, ms):
@@ -147,6 +147,37 @@ def guards(d, im):
 
 
 class Rear(unittest.TestCase):
+    def test_standard_so_reading_and_regular_output(self):
+        rx = _image("ad200proii_mask")
+        for d in ("x3s", "x3pros", "x3o", "x3proo"):
+            im = _image(d)
+            sony = d.endswith("s")
+            for raw, fec in product((0, 4, 22, 34, 48, 255), (0, 6, 250)):
+                with self.subTest(device=d, raw=raw, fec=fec):
+                    traces = []
+                    for rear in (False, True):
+                        r = sync.setup(d, im, 0, ("TTL", "OFF"))
+                        frame = photo(r, rear, 6, raw=raw, fec=fec)
+                        frames = sync.replay(r, frame, "late")["frames"]
+                        self.assertIn("a90ab9%02x" % frame[3], frames)
+                        self.assertFalse(any(f.startswith("a90bb9") for f in frames))
+                        lamp = _Receiver(rx, ttl=True, group=10, brand_id=3 if sony else 5,
+                                         trace_regular=True)
+                        for f in frames:
+                            lamp.feed(bytes.fromhex(f))
+                        self.assertEqual(lamp.gates, [True, False])
+                        self.assertTrue(lamp.widths)
+                        traces.append((frame, frames, lamp.widths))
+                    self.assertEqual(*traces)
+                    if not fec and raw == (22 if sony else 48):
+                        self.assertEqual(frame[3], 0x2D if sony else 0x4D)
+                        for rear in (False, True):
+                            r = sync.setup(d, im, 1, ("TTL", "OFF"))
+                            ba = photo(r, rear, 6)
+                            self.assertEqual(ba[1], 42 if rear else 10)
+                            packets = sync.replay(r, ba, "late")["frames"]
+                            self.assertIn("a90ae586" if sony else "a90ae5a6", packets)
+
     def test_session_headers(self):
         for d in MODELS:
             im = _image(d)

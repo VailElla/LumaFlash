@@ -117,7 +117,7 @@ def it30(did, image, *, compact=False, run_head=False):
 
         saved = bytes(u.mem_read(0x20000000, 0x20000))
 
-    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None):
+    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None, decoded=None):
         if reset:
             u.mem_write(0x20000000, saved)
         c.byte(s.SHOT, 0)
@@ -144,7 +144,7 @@ def it30(did, image, *, compact=False, run_head=False):
             if release:
                 c.byte(0x40020011, 4)
         armed, pc = interleave(u, s.SPI, (sum(body) + 1) & 255, stack=hw.stack, end=lvgl.STOP,
-                                arm=s.SHOT, send=hw.send, phase=phase, edge=edge)
+                                arm=s.SHOT, send=hw.send, phase=phase, edge=edge, decoded=decoded)
         if duplicate:
             interrupt(u, hw.interrupt, lvgl.STOP)
         c.byte(0x40020011, 0)
@@ -152,7 +152,7 @@ def it30(did, image, *, compact=False, run_head=False):
         frames = c.result()
         seen.update(shot=armed, at=hex(pc), dispatch=c.local.count(digital),
                     local=[hex(k) for k in c.local if k != digital],
-                    tcm=list(u.mem_read(s.STATE + 53, 5)), frames=[f.hex() for f in frames])
+                    tcm=list(u.mem_read(0x2001FE0E if compact else s.STATE + 53, 5)), frames=[f.hex() for f in frames])
         return seen
 
     return configure, replay, c
@@ -222,7 +222,7 @@ def v100(did, image, *, compact=False):
             q.wr(hw.flag_first, 0)  # sender's own head muted
         saved = (bytes(u.mem_read(0x20000000, 0x4000)), bytes(u.mem_read(0x1000FB00, 0x500)))
 
-    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None):
+    def replay(phase, high, ttl, *, duplicate=False, ready=1, gain=None, reset=True, release=False, before_edge=None, decoded=None):
         if reset:
             restore(saved)
         q.wr(hw.flash_state, 0)
@@ -252,13 +252,13 @@ def v100(did, image, *, compact=False):
                 q.wr(0x40020410, 0x1000, 4)
 
         armed, pc = interleave(u, hw.parser, (sum(body) + 1) & 255, stack=q.sp, end=lvgl.STOP,
-                                arm=hw.flash_state, send=hw.send, phase=phase, edge=edge)
+                                arm=hw.flash_state, send=hw.send, phase=phase, edge=edge, decoded=decoded)
         if duplicate:
             interrupt(u, irq, lvgl.STOP)
         q.wr(0x40020410, 0, 4)
         q.wr(hw.flash_state - 6, 1)
         seen.update(shot=armed, at=hex(pc), dispatch=len(calls), local=[],
-                    tcm=list(u.mem_read(lamps.SAMPLE, 5)), frames=list(q.rf))
+                    tcm=list(u.mem_read(0x1000FD8E if compact else lamps.SAMPLE, 5)), frames=list(q.rf))
         return seen
 
     return configure, replay, q
@@ -278,6 +278,19 @@ def matrix(did, image, *, compact=False, guards=False):
                     raise AssertionError((did, a, b, linear, high, phase)) from exc
                 yield dict(device=did, A=a, B=b, linear=linear, high=high, phase=phase, **data)
 
+
+    if guards and did.endswith(("o", "c")):
+        for linear in layers:
+            configure("TTL", "OFF", linear)
+            for code in (42, 8, 24):
+                result = replay("late", 0, True, duplicate=True, decoded=code)
+                assert result["shot"] == 10, result
+                assert result["dispatch"] == int(code == 42), result
+                assert ("d519" in result["frames"]) == (code == 42), result
+                if code == 42:
+                    check_meter(dict(device=did, A="TTL", B="OFF", high=0, linear=linear, **result))
+            if did.endswith("o"):
+                assert not replay("late", 1, True, decoded=42)["dispatch"]
 
     if guards:
         from targets import hw
@@ -337,9 +350,8 @@ def matrix(did, image, *, compact=False, guards=False):
             high = replay("late", 1, True, reset=False)
             normal = replay("late", 0, True, reset=False)
             assert normal["frames"][-1] == MAIN.hex(), (did, high, normal)
-            if not compact:
-                for high_sync, step in ((0, initial), (0, recovered), (1, high), (0, normal)):
-                    check_meter(dict(device=did, A="TTL", B="TTL", high=high_sync, linear=linear, **step))
+            for high_sync, step in ((0, initial), (0, recovered), (1, high), (0, normal)):
+                check_meter(dict(device=did, A="TTL", B="TTL", high=high_sync, linear=linear, **step))
 
 
 def check_meter(row):
@@ -454,9 +466,8 @@ def run(did, *, path=None, compact=False):
         print(json.dumps(rows, indent=2))
     else:
         check_order(rows)
-        if not compact:
-            for row in rows:
-                check_meter(row)
+        for row in rows:
+            check_meter(row)
         receivers = list(check_receivers(rows))
         print(did, "compact" if compact else "Gr", len(rows), "interrupt schedules,", len(receivers), "receiver traces")
 

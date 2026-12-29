@@ -65,6 +65,37 @@ class Panel:
 
 
 class Receiver(unittest.TestCase):
+    def test_od11_independent_of_key_menu(self):
+        import feature_config
+
+        for key, power, od in product((False, True), ("256", "512", "1024"), (False, True)):
+            with self.subTest(menu=key, minimum=power, od=od):
+                opts = dict(key_menu14=key, min_power=power, overdrive_11=od)
+                state = feature_config.edit_options(m.DEVICE, {}, opts)["states"]["overdrive_11"]
+                self.assertEqual(state["effective"], od)
+                data = image(key, power, od)
+                if od:
+                    checks = m._verify_od11_uc(data, opts)
+                    self.assertGreaterEqual(len(checks), 11)
+                    self.assertFalse([label for ok, label in checks if not ok])
+                for record in (4, 5, 6, 0xA6, 7, 255):
+                    u, _, _, _, preset, boot, call = m._make_boot_uc(data)
+                    preset(100, record)
+                    boot()
+                    if not key:
+                        self.assertEqual(u.mem_read(m.STATE_BYTE, 1)[0], 0)
+                    if od:
+                        self.assertEqual(u.mem_read(m.OD11_FLAG, 1)[0], int(record not in (7, 255)))
+                        for bit in (0, 1):
+                            u.mem_write(m.OD11_FLAG, bytes([bit]))
+                            call(m.PACK_FILL_FN)
+                            saved = u.mem_read(m.KEY_PERSIST_ADDR, 1)[0]
+                            self.assertEqual(saved, (record & ~4 if record not in (7, 255) else 0) | bit << 2)
+                            fresh, _, _, _, write, restart, _ = m._make_boot_uc(data)
+                            write(100, saved)
+                            restart()
+                            self.assertEqual(fresh.mem_read(m.OD11_FLAG, 1)[0], bit)
+
     def test_native_menu(self):
         for key, language in product((False, True), (0, 1)):
             p = Panel(key, language)
@@ -108,6 +139,7 @@ class Receiver(unittest.TestCase):
             p = Panel(key)
             p.set(m.RAM_MODE34, mode)
             p.set(m.KEY_PERSIST_ADDR, 6)
+            p.set(m.OD11_FLAG, 1)
             p.set(m.RAM_VAL_MODE, 1)
             p.click()
             self.assertEqual(p.u.reg_read(PC), F + 0x169EE)
@@ -128,7 +160,7 @@ class Receiver(unittest.TestCase):
             self.assertEqual(q.read(m._RX_PREF), 1)
             self.assertEqual(q.read(m.RAM_MODE34), mode)
             self.assertEqual(q.read(m.STATE_BYTE), 1 if key else 0)
-            self.assertEqual(q.read(m.OD11_FLAG), int(key))
+            self.assertEqual(q.read(m.OD11_FLAG), 1)
             if key:
                 q.set(m.RAM_SEL_ROW, 13)
                 q.call(m.P3_REFRESH_ENTRY, PAGE)
@@ -143,6 +175,8 @@ class Receiver(unittest.TestCase):
                 self.assertEqual(q.read(m.SHADOW_BASE + 26), mode | 0xA0)
             q.call(F + 0xDF3C)
             q.call(m.PACK_FILL_FN)
+            self.assertEqual(q.read(m.OD11_FLAG), 0)
+            self.assertEqual(q.read(m.KEY_PERSIST_ADDR) & 4, 0)
             self.assertEqual(q.read(m._RX_PREF), 0)
             self.assertEqual(q.read(m.SHADOW_BASE + 26), 1)
             p.click()

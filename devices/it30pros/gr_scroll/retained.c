@@ -48,6 +48,7 @@ void retain_label(Obj label, const char *name, unsigned relative) {
 }
 
 __attribute__((used)) static void load_choices(void) {
+    for (unsigned i = 0; i < 28; ++i) *(volatile u8 *)(0x2001fe00u + i) = 0;
     PREF->valid = 0;
     PREF->flags = 0;
     PREF->archived = 0;
@@ -83,5 +84,6 @@ __attribute__((naked)) void retain_boot(void) {
 
 __attribute__((naked)) void retain_reset(void) {
     __asm__ volatile("ldr r3,=0x2001ff9c\n movs r2,#0\n str r2,[r3]\n"
+                     "ldr r3,=0x2001fe00\n str r2,[r3,#12]\n str r2,[r3,#16]\n"
                      "ldr r3,=0x51ab0005\n bx r3\n .ltorg");
 }

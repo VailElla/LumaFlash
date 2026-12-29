@@ -74,3 +74,40 @@ must arrive normally. A delayed digital edge can then commit the
 applicable samples once. A missing edge, B7 or an incomplete new shot
 leaves the last successful history in place. B6 retains the normal
 age check. Run verify_rear.py with the matching shoe and body inputs.
+
+The clock for XPro II ordinary release is independent of TCM expiry.
+`verify_key_sync.py` compares the first IRQ with the original image and
+checks a second IRQ on the patched image. It crosses the 32-bit wrap at
+250, 251, 800 and 30,000 ticks. A stale reading cannot refresh history.
+A 2A state alone does not grant release on a mount whose original IRQ
+rejects it.
+
+### Decoded inputs and their limits
+
+Addresses below are Thumb addresses in the registered inputs. The X3
+addresses belong to the embedded shoe MCU, mapped at 0x08002000.
+`verify_rear.py` supplies decoded state to the shoe routine. It does
+not emulate a camera's proprietary bus.
+
+| Shoe | Calls to the standard B6 routine | Normal / high-speed selector sites |
+| --- | --- | --- |
+| X3 S | 08004EA0, 08004EA8 | 08004E86, 08004E94 |
+| X3 Pro S | 08004ECA, 08004ED2 | 08004EB0, 08004EBE |
+| X3 O | 080026C8, 08004C94, 08004C9C | 080026B0–26C8, 08004C74–4C92 |
+| X3 Pro O | 08002740, 08004D10, 08004D18 | 08002728–2740, 08004CF0–4D0E |
+
+These call sites select 0A or 1A. They do not establish a camera source
+for 2A. At the converter load (S 08002200, O 0800213E, Pro O 080021B2),
+the ordinary lookup now accepts a decoded 2A in its working register.
+This preserves the raw reading, FEC and BA selector. A real zero reading
+must not be overwritten. Builds preserving the original shoe leave that
+image untouched.
+
+On fixed O, the V480 and iT30 Pro B6 routines load 0A at 08018F62 and
+0801D110 and store it two bytes later. V100 O at 08018D1A–08018D56
+tests for 1 and selects only 0A/1A and E1 3D/25. The V100 F counterpart
+is at 08019852–0801988E. No independent rear bit follows from those
+ordinary inputs. The O regression replaces the decoded store before
+the parser finishes, then runs the real IRQ. Only a normal B6 without
+Multi or a high-speed preload is eligible. This probe does not claim a
+camera emits that state. See `verify_sync.py` and `verify_compact_sync.py`.

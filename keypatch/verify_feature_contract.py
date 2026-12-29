@@ -331,8 +331,10 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual("B14" in caps["controls"], did in catalog.X5)
             if did in catalog.IT30 | catalog.V100:
                 native = config.project(info, {"tx_gr_scroll": False})["capabilities"]
-                self.assertEqual(native["tcm"], {"local": True, "groups": None})
-                self.assertEqual(native["controls"]["A05"]["state"], "disabled")
+                self.assertEqual(native["tcm"], {"local": True, "groups": "individual"})
+                for key in ("A05", "B06", "C02", "C03"):
+                    self.assertEqual(native["controls"][key]["state"], "built_in", (did, key))
+                self.assertEqual(native["preset_slots"], [1, 2, 3, 4])
         wz = config.project(self.targets["it32_wz"], {"native_ttl": False})["capabilities"]
         self.assertIsNone(wz["fec_echo"])
         self.assertEqual(wz["controls"]["B14"]["state"], "disabled")
@@ -380,9 +382,9 @@ class CatalogTest(unittest.TestCase):
         for did, key in (("x3s", "preset"), ("v100s", "tx_gr_scroll"), ("it30pros", "tx_gr_scroll")):
             for enabled in (False, True):
                 caps = catalog.capabilities(did, {key: enabled})
-                self.assertEqual(caps["presets"], 4 if enabled else None)
+                self.assertEqual(caps["presets"], 4 if enabled or key != "preset" else None)
                 self.assertEqual(caps["preset_capacity"], 4)
-                self.assertEqual(caps["preset_slots"], [1, 2, 3, 4] if enabled else [])
+                self.assertEqual(caps["preset_slots"], [1, 2, 3, 4] if enabled or key != "preset" else [])
         for did in catalog.X1T:
             caps = catalog.capabilities(did)
             self.assertEqual(caps["preset_capacity"], 4, did)

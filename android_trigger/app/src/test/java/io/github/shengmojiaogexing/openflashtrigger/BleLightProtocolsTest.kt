@@ -16,6 +16,24 @@ import java.nio.ByteOrder
 class BleLightProtocolsTest {
 
     @Test
+    fun firmwarePongVectors() {
+        fun decode(hex: String) = BleLightProtocols.decodeX3UsbInEvent(
+            hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray().copyOf(64)
+        ) as? BleLightProtocols.TriggerMirrorEvent.HandshakePong
+        val lines = javaClass.getResourceAsStream("/usb_pong.csv")!!.bufferedReader().use { it.readLines() }
+        assertEquals(2, lines.size)
+        for (line in lines) {
+            val (flag, hex) = line.split(',')
+            assertEquals(BleLightProtocols.TriggerMirrorEvent.HandshakePong(2, flag == "1", 51), decode(hex))
+        }
+        assertEquals(1, decode("5aa58500010084ff")?.protoVer)
+        assertEquals(255, decode("5aa58500010084ff")?.sequence)
+        assertEquals(3, decode("5aa58500030086ff")?.protoVer)
+        for (bad in listOf("5aa5850201008633", "5aa5850102008733", "5aa5850000008533"))
+            assertEquals(null, decode(bad))
+    }
+
+    @Test
     fun testChecksums() {
         val sample = "123456789".toByteArray(Charsets.US_ASCII)
         assertEquals(0xA1, BleLightProtocols.crc8Maxim(sample))
@@ -161,11 +179,6 @@ class BleLightProtocolsTest {
 
         val inFire = TriggerProtocol.buildX3UsbPacket(TriggerProtocol.X3_EVT_SHORT, 0x0A, 0, 0, 8)
         assertTrue(BleLightProtocols.decodeX3UsbInEvent(inFire) is BleLightProtocols.TriggerMirrorEvent.ShutterFire)
-
-        val inPong = TriggerProtocol.buildX3UsbPacket(TriggerProtocol.X3_EVT_PONG, 2, 1, 0, 9)
-        val pong = BleLightProtocols.decodeX3UsbInEvent(inPong) as? BleLightProtocols.TriggerMirrorEvent.HandshakePong
-        assertEquals(2, pong?.protoVer)
-        assertEquals(true, pong?.mirrorEnabled)
 
         // X3 Pro 0xF0 0xBB 镜像解码
         val bbBody = byteArrayOf(0xF0.toByte(), 0xBB.toByte(), 0x04, 0x0B, 0xBC.toByte(), 0x14, 0x00, 0x00)

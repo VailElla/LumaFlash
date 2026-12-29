@@ -2769,7 +2769,7 @@ def _rx_click(f, row):
     f.bw(0x08016AE0)
 
 
-def _rx_restore(f, row):
+def _rx_restore(f, row, od):
     # +1a contains five mode bits. The stock reader masks them to 0x1f.
     # Only a valid tagged mode implies STD. Legacy and erased data use AUT.
     f.push([0, 1, 2], lr=True)
@@ -2788,6 +2788,19 @@ def _rx_restore(f, row):
     f.movs(1, 0)
     f.strb(1, 0, 0)
     f.bl(_RX_RELEASE)
+    if row == 13 and od:
+        # No KEY menu: decode only the OD bit of a valid record. Never
+        # activate a hidden radio mode, including on upgrades from AR.
+        f.load32(0, KEY_PERSIST_ADDR)
+        f.ldrb(1, 0, 0)
+        f.movs(2, 1)
+        for value in (4, 5, 6, 0xA6):
+            f.cmp(1, value)
+            f.bcond(_COND_EQ, "restore_od")
+        f.movs(2, 0)
+        f.label("restore_od")
+        f.load32(0, OD11_FLAG)
+        f.strb(2, 0, 0)
     f.pop_w([0, 1, 2], lr=True)
     if row == 14:
         f.bw(TAIL_RESTORE_KEY)
@@ -2796,7 +2809,7 @@ def _rx_restore(f, row):
         f.bw(K2_RESUME)
 
 
-def _rx_pack(f):
+def _rx_pack(f, od):
     f.ldrb(1, 1, 0)
     f.and_i(1, 1, 31)
     f.load32(3, _RX_PREF)
@@ -2807,6 +2820,25 @@ def _rx_pack(f):
     f.orrs(1, 3)
     f.label("done")
     f.strb(1, 0, 0x1A)
+    if od:
+        # Update on the ordinary settings save too. Preserve the archived
+        # KEY bits, but never turn an erased/invalid byte into a valid tag.
+        f.push([1, 2])
+        f.ldrb(1, 0, 0x1D)
+        f.and_i(1, 1, 0xFB)
+        f.cmp(1, 0xA2)
+        f.bcond(_COND_EQ, "merge")
+        f.cmp(1, 2)
+        f.bcond(_COND_LS, "merge")
+        f.movs(1, 0)
+        f.label("merge")
+        f.load32(2, OD11_FLAG)
+        f.ldrb(2, 2, 0)
+        f.and_i(2, 2, 1)
+        f.lsls_i(2, 2, 2)
+        f.orrs(1, 2)
+        f.strb(1, 0, 0x1D)
+        f.pop([1, 2])
     f.bw(0x0801678A)
 
 
@@ -2814,6 +2846,8 @@ def _rx_reset(f):
     f.push([4], lr=True)
     f.movs(0, 0)
     f.load32(1, _RX_PREF)
+    f.strb(0, 1, 0)
+    f.load32(1, OD11_FLAG)
     f.strb(0, 1, 0)
     f.bl(_RX_RELEASE)
     f.load32(0, RAM_MODE34)
@@ -3017,8 +3051,8 @@ def _rx_edits(opts):
         (_RX_REFRESH, _RX_FOCUS, lambda f: _rx_refresh(f, row)),
         (_RX_FOCUS, _RX_CLICK, lambda f: _rx_focus(f, row)),
         (_RX_CLICK, _RX_RESTORE, lambda f: _rx_click(f, row)),
-        (_RX_RESTORE, _RX_PACK, lambda f: _rx_restore(f, row)),
-        (_RX_PACK, _RX_RESET, _rx_pack),
+        (_RX_RESTORE, _RX_PACK, lambda f: _rx_restore(f, row, opts["overdrive_11"])),
+        (_RX_PACK, _RX_RESET, lambda f: _rx_pack(f, opts["overdrive_11"])),
         (_RX_RESET, _RX_RELEASE, _rx_reset),
         (_RX_RELEASE, _RX_RADIO, _rx_release),
     ):
@@ -5391,7 +5425,7 @@ def _verify_od11_uc(patched: bytes, opts: dict | None = None) -> list[tuple[bool
     # ---- O6 持久化：K2 位域落位（boot 解包）+ K1 写侧 orr（含 OD11 位）
     try:
         ok, detail = True, []
-        for v, want_key, want_od in ((5, 1, 1), (4, 0, 1), (0xFF, 0, 0)):
+        for v, want_key, want_od in ((5, int(opts.get("key_menu14", True)), 1), (4, 0, 1), (0xFF, 0, 0)):
             uc, _trap, _calls, _sw, preset, boot_unpack, _cf = _make_boot_uc(patched)
             preset(100, v)
             boot_unpack()
@@ -5399,22 +5433,28 @@ def _verify_od11_uc(patched: bytes, opts: dict | None = None) -> list[tuple[bool
                           % (v, uc.mem_read(STATE_BYTE, 1)[0], uc.mem_read(OD11_FLAG, 1)[0]))
             ok = ok and uc.mem_read(STATE_BYTE, 1)[0] == want_key \
                 and uc.mem_read(OD11_FLAG, 1)[0] == want_od
-        # K1 写侧：OD11=1 时点击循环 → 落盘 = 三态|4
-        uc, trap, calls, _pw, stop_at, call = _make_menu_uc(patched)
-        stop_at(trap)
-        uc.mem_write(RAM_CUR_PAGE, b"\x02")
-        uc.mem_write(RAM_SEL_ROW, b"\x0d")
-        uc.mem_write(POOL_VAL14, struct.pack("<I", 0xFEED))
-        uc.mem_write(OD11_FLAG, b"\x01")
+        uc, _, _, _, _, _, call = _make_boot_uc(patched)
         saved = []
-        for _ in range(3):
-            call(P4_FUNNEL_ENTRY, r0=5)
+        for bit in (1, 0):
+            uc.mem_write(OD11_FLAG, bytes([bit]))
+            call(PACK_FILL_FN)
             saved.append(uc.mem_read(KEY_PERSIST_ADDR, 1)[0])
-        ok = ok and saved == [1 | 4, 0xA2 | 4, 0 | 4]
-        detail.append("K1 落盘 %s（OD11 位随写）" % saved)
-        out.append((ok, "Unicorn OD11·持久化位域（+0x1D = KEY&3 | OD11<<2）：K2 boot 解包 "
-                    "5→(1,1)/4→(0,1)/0xFF→(0,0) 双字节落位；K1 点击循环 OD11=1 时落盘 5/0xA6/4"
-                    "（orr bit2 同步，pack_fill 不覆盖 +0x1D）[%s]" % ", ".join(detail)))
+        ok = ok and saved == [4, 0]
+        detail.append("pack_fill OD11 ON/OFF %s" % saved)
+        if opts.get("key_menu14", True):
+            uc, trap, calls, _pw, stop_at, call = _make_menu_uc(patched)
+            stop_at(trap)
+            uc.mem_write(RAM_CUR_PAGE, b"\x02")
+            uc.mem_write(RAM_SEL_ROW, b"\x0d")
+            uc.mem_write(POOL_VAL14, struct.pack("<I", 0xFEED))
+            uc.mem_write(OD11_FLAG, b"\x01")
+            saved = []
+            for _ in range(3):
+                call(P4_FUNNEL_ENTRY, r0=5)
+                saved.append(uc.mem_read(KEY_PERSIST_ADDR, 1)[0])
+            ok = ok and saved == [5, 0xA6, 4]
+            detail.append("K1 落盘 %s（OD11 位随写）" % saved)
+        out.append((ok, "Unicorn OD11·持久化位域（+0x1D）：%s" % ", ".join(detail)))
     except Exception as e:  # noqa: BLE001
         out.append((False, "Unicorn OD11·持久化异常: %s" % e))
 
@@ -6075,11 +6115,8 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         results += _verify_display_uc(patched, opts)
 
     # ---- 2d-b) Unicorn 调用级：1.1/1 满放档 OD11（14 号文档 §7；第六轮 1.1/1 终态）
-    # OD11 行为级验证需经 K2 boot 尾钩恢复 +0x1D 位域（位域由三态点击写入）——
-    # 关闭菜单时状态字节恒 0，UC 场景构造不出"档位启用"前提，故有意与 key_menu14
-    # 联动跳过；静态 _verify_od11_static 不受影响（该组合仍会跑）。
-    if opts["overdrive_11"] and opts["key_menu14"]:
-        results += _verify_od11_uc(patched, opts)
+    if opts["overdrive_11"]:
+        results += _verify_od11_uc(actual, opts)
 
     # ---- 2e) Unicorn 调用级：主屏 KEY 徽标（13 号文档 §8 风险项）
     if opts["badge"]:

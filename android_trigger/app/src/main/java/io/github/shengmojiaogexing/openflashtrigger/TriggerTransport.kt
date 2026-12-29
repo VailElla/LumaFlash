@@ -149,7 +149,7 @@ object TriggerHub {
     /** 接收 X3 USB HID IN / X3 Pro BLE Notify 的物理机身事件 */
     fun dispatchRemoteMirrorEvent(ev: BleLightProtocols.TriggerMirrorEvent) {
         if (ev is BleLightProtocols.TriggerMirrorEvent.HandshakePong) {
-            mirrorActive = ev.mirrorEnabled
+            if (!ev.mirrorEnabled) mirrorActive = false
             listeners.forEach { it(lastStatus, connected) }
         } else if (!mirrorActive) {
             mirrorActive = true
