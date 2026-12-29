@@ -147,10 +147,27 @@ let originalLookup = 0;
 async function identifyOriginal(file) {
   const box = $("originalEvidence");
   const lookup = ++originalLookup;
-  const report = value => {
+  const report = (value, families = []) => {
     if (lookup !== originalLookup) return;
     box.textContent = value;
     box.hidden = false;
+    const links = $("originalFamilies");
+    links.replaceChildren();
+    links.hidden = families.length === 0;
+    for (const family of families) {
+      const button = element("button", `查看 ${family} 的版本`, "small ghost");
+      button.type = "button";
+      button.onclick = () => {
+        if (state.busy || $("step1").hidden || lookup !== originalLookup) return;
+        $("query").value = "";
+        state.role = "全部";
+        pressOne(buttons("categories"), buttons("categories")[0]);
+        state.family = family;
+        list();
+        $("results").firstElementChild?.focus();
+      };
+      links.append(button);
+    }
   };
   if (file.size <= 0 || file.size > 16 * 1024 * 1024) {
     report("请选择不超过 16 MB 的固件文件。");
@@ -172,7 +189,9 @@ async function identifyOriginal(file) {
     const boards = result.matches.map(row => [row.name, row.mount && row.mount + " 卡口", row.board,
       row.version, "(" + row.id + ")"].filter(Boolean).join(" · "));
     const title = boards.length === 1 ? "匹配 LumaFlash 目录登记项：" : "同一文件匹配多个 LumaFlash 目录登记项：";
-    report(title + boards.join("；") + "。这只是文件线索，设备型号和版本仍需另行核对。");
+    const families = [...new Set(result.matches.map(match =>
+      state.models.find(row => row.id === match.id)?.family).filter(Boolean))];
+    report(title + boards.join("；") + "。这只是文件线索，设备型号和版本仍需另行核对。", families);
   } catch (e) {
     report(e.message);
   }
