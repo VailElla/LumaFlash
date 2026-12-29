@@ -1,4 +1,4 @@
-"""AD200/AD300 CC2500 assembly. Board addresses and capacities remain explicit."""
+"""AD100/AD200/AD300 CC2500 assembly. Board addresses and capacities remain explicit."""
 from dataclasses import dataclass
 import struct
 
@@ -29,10 +29,10 @@ class RadioLayout:
     SETTINGS_BASE: int
 
     def build_ar_dig_block(self, pktlen_addr: int) -> tuple[bytes, dict[str, int]]:
-        """折叠 dig1/dig2/dig3 (0x08008F34..0x08009077, 324 B) 并嵌入 SPECK-64/128、频偏收尾、SYNC0 模式同步与 Ar/AtK UI。"""
+        """折叠 dig1/dig2/dig3 (324 B) 并嵌入 SPECK-64/128、频偏收尾、SYNC0 模式同步与 Ar/AtK UI。"""
         labels: dict[str, int] = {}
 
-        # Sub-block 1 (0x08008F34..0x08008F9F, 108 B): dig1 + dig_common + ar_write_sync0_and_mode
+        # Sub-block 1 (108 B): dig1 + dig_common + ar_write_sync0_and_mode
         s1 = self.assembler(self.DIG_BLOCK_BASE)
         s1.label("dig1")
         s1.adr_lbl(2, "tbl_12")
@@ -96,7 +96,7 @@ class RadioLayout:
         b1 += b"\x00" * (108 - len(b1))
         labels.update(s1.labels)
 
-        # Sub-block 2 (0x08008FA0..0x0800900B, 108 B): dig2 + speck64_128_enc(88B) + ar_f9_draw_ar(18B)
+        # Sub-block 2 (108 B): dig2 + speck64_128_enc(88B) + ar_f9_draw_ar(18B)
         s2 = self.assembler(self.DIG_BLOCK_BASE + 108)
         s2.label("dig2")
         s2.b_abs(self.DIG_BLOCK_BASE)
@@ -115,7 +115,7 @@ class RadioLayout:
         b2 += b"\x00" * (108 - len(b2))
         labels.update(s2.labels)
 
-        # Sub-block 3 (0x0800900C..0x08009077, 108 B): dig3 + ar_write_freq_and_cal + ar_main_atk_ui
+        # Sub-block 3 (108 B): dig3 + ar_write_freq_and_cal + ar_main_atk_ui
         s3 = self.assembler(self.DIG_BLOCK_BASE + 216)
         s3.label("dig3")
         s3.adr_lbl(2, "tbl_3")
@@ -171,7 +171,7 @@ class RadioLayout:
         return blob, labels
 
     def build_ar_cc_block(self, key: int, speck_addr: int) -> tuple[bytes, dict[str, int]]:
-        """折叠 CC2500_Init (0x0800C858, 432 B) 并嵌入 12B SPECK 验签/滑动窗/双帧重同步/0x1A 封堵引擎。"""
+        """折叠 CC2500_Init (432 B) 并嵌入 12B SPECK 验签/滑动窗/双帧重同步/0x1A 封堵引擎。"""
         a = self.assembler(self.CC_INIT_FN)
 
         # 1) 折叠版 CC2500_Init：冷启动魔数保护清零 AR_STATE（热重调保活 last_ctr）+ 47 寄存器循环 + PATABLE/SCAL/SPWD
@@ -243,75 +243,7 @@ class RadioLayout:
         a.movs(1, 24)
         a.rors(6, 1)                         # r6 = x1 = (ctr24<<8) | meta
         a.str_sp(6, 12)
-        a.ldr_lbl(1, "lit_ch")
-        a.ldrb_i(1, 1, 0)
-        a.adds_i(1, 1, 1)                    # ch = cur_ch + 1 (1..32)
-        a.lsls_i(1, 1, 8)
-        a.ldr_lbl(2, "lit_set")
-        a.ldrb_i(2, 2, self.ID_IDX)               # rf_id (0..99)
-        a.orrs(1, 2)
-        a.lsls_i(1, 1, 8)
-        a.adds_i8(1, 0xA5)
-        a.lsls_i(1, 1, 8)
-        a.adds_i8(1, 0x5A)                   # y1 = (ch<<24)|(rf_id<<16)|0xA55A
-        a.str_sp(1, 16)
-        a.add_sp_imm(0, 12)
-        a.adr_lbl(1, "tbl_k128")
-        a.bl(speck_addr)
-        a.ldr_sp(2, 12)                      # ks_hi
-        a.ldr_sp(7, 16)                      # ks_lo (KS4)
-        a.ldr_sp(3, 0)                       # c_word
-        a.eors(2, 3)                         # x2 = ks_hi ^ c_word
-        a.mov(3, 7)
-        a.eors(3, 6)                         # y2 = ks_lo ^ x1
-        a.str_sp(2, 12)
-        a.str_sp(3, 16)
-        a.add_sp_imm(0, 12)
-        a.adr_lbl(1, "tbl_k128")
-        a.bl(speck_addr)
-        a.ldr_sp(0, 12)
-        a.ldr_sp(1, 16)
-        a.eors(0, 1)                         # want_tag = tag_hi ^ tag_lo
-        a.ldr_sp(1, 8)                       # rx_tag
-        a.lsrs_i(5, 6, 8)                    # rx_ctr (24-bit)
-        a.lsls_i(2, 6, 30)
-        a.lsrs_i(2, 2, 28)                   # slot_off = (tx_id & 3) * 4
-        a.ldr_lbl(6, "lit_ar")
-        a.mov(3, 6)
-        a.adds_i8(3, 16)                     # r3 = &cand_ctr[0]
-        a.cmp_reg(0, 1)
-        a.branch("bne", "ar_atk")
-        # 24-bit 顶格防永锁拦截 (rx_ctr >= 0xFFFF00 -> 清 cand + 置 ATK 拒收)
-        a.lsrs_i(0, 5, 8)
-        a.adds_i8(0, 1)
-        a.lsrs_i(0, 0, 16)
-        a.branch("bne", "ar_rep")
-        a.ldr_r(0, 6, 2)                     # prev = last_ctr[slot]
-        a.cmp_reg(5, 0)
-        a.branch("bls", "ar_rep")
-        a.subs_r(1, 5, 0)
-        a.subs_i(1, 1, 1)
-        a.lsrs_i(1, 1, 12)                   # 1 <= diff <= 4096
-        a.branch("beq", "ar_acc")
-        a.ldr_r(0, 3, 2)                     # cand = cand_ctr[slot]
-        a.adds_i(0, 0, 1)
-        a.cmp_reg(5, 0)
-        a.branch("beq", "ar_acc")
-        a.str_r(5, 3, 2)
-        a.branch("b", "ar_drop")
-        a.label("ar_rep")
-        a.movs(0, 0)
-        a.mvns(0, 0)
-        a.str_r(0, 3, 2)
-        a.label("ar_atk")
-        a.movs(0, 1)
-        a.strb_i(0, 3, 16)                   # atk_alarm = 1
-        a.label("ar_drop")
-        a.movs(0, 0)
-        a.strb_i(0, 4, 0)                    # rx_buf[0] = 0 -> 丢弃不引闪
-        a.branch("b", "ar_ex")
-        a.label("ar_acc")
-        a.str_r(5, 6, 2)                     # last_ctr[slot] = rx_ctr
+        emit_receive_check(a, speck_addr, self.ID_IDX, a.adds_i, a.subs_i)
         a.movs(0, 0)
         a.mvns(0, 0)
         a.str_r(0, 3, 2)                     # cand_ctr[slot] = -1
@@ -342,7 +274,7 @@ class RadioLayout:
         a.movs(0, 6)
         a.b_abs(self.HELPER_REG_WRITE)
 
-        # 4) ar_arm_1a (0x0800B308): F9==2 拒绝置 0x1A 预备态与 PKTLEN=1
+        # 4) ar_arm_1a: F9==2 拒绝置 0x1A 预备态与 PKTLEN=1
         a.label("ar_arm_1a")
         a.ldr_lbl(0, "lit_set")
         a.ldrb_i(0, 0, self.FLAG_IDX)
@@ -355,7 +287,7 @@ class RadioLayout:
         a.label("aa1a_skip")
         a.bx_lr()
 
-        # 5) ar_check_1a_ok (0x0800A970): 仅当 [r5]==0x1A 且 F9!=2 返回 Z=1；F9==2 恒封堵盲闪绕过
+        # 5) ar_check_1a_ok: 仅当 [r5]==0x1A 且 F9!=2 返回 Z=1；F9==2 恒封堵盲闪绕过
         a.label("ar_check_1a_ok")
         a.ldrb_i(0, 5, 0)
         a.cmp_imm(0, 0x1A)
@@ -390,3 +322,76 @@ class RadioLayout:
 
 def _halfword(value):
     return struct.pack("<H", value & 0xFFFF)
+
+
+def emit_receive_check(a, speck_addr, id_index, add, subtract):
+    """Shared check from channel load to accepted counter. Board code owns the epilogue."""
+    a.ldr_lbl(1, "lit_ch")
+    a.ldrb_i(1, 1, 0)
+    add(1, 1, 1)                    # ch = cur_ch + 1 (1..32)
+    a.lsls_i(1, 1, 8)
+    a.ldr_lbl(2, "lit_set")
+    a.ldrb_i(2, 2, id_index)               # rf_id (0..99)
+    a.orrs(1, 2)
+    a.lsls_i(1, 1, 8)
+    a.adds_i8(1, 0xA5)
+    a.lsls_i(1, 1, 8)
+    a.adds_i8(1, 0x5A)                   # y1 = (ch<<24)|(rf_id<<16)|0xA55A
+    a.str_sp(1, 16)
+    a.add_sp_imm(0, 12)
+    a.adr_lbl(1, "tbl_k128")
+    a.bl(speck_addr)
+    a.ldr_sp(2, 12)                      # ks_hi
+    a.ldr_sp(7, 16)                      # ks_lo (KS4)
+    a.ldr_sp(3, 0)                       # c_word
+    a.eors(2, 3)                         # x2 = ks_hi ^ c_word
+    a.mov(3, 7)
+    a.eors(3, 6)                         # y2 = ks_lo ^ x1
+    a.str_sp(2, 12)
+    a.str_sp(3, 16)
+    a.add_sp_imm(0, 12)
+    a.adr_lbl(1, "tbl_k128")
+    a.bl(speck_addr)
+    a.ldr_sp(0, 12)
+    a.ldr_sp(1, 16)
+    a.eors(0, 1)                         # want_tag = tag_hi ^ tag_lo
+    a.ldr_sp(1, 8)                       # rx_tag
+    a.lsrs_i(5, 6, 8)                    # rx_ctr (24-bit)
+    a.lsls_i(2, 6, 30)
+    a.lsrs_i(2, 2, 28)                   # slot_off = (tx_id & 3) * 4
+    a.ldr_lbl(6, "lit_ar")
+    a.mov(3, 6)
+    a.adds_i8(3, 16)                     # r3 = &cand_ctr[0]
+    a.cmp_reg(0, 1)
+    a.branch("bne", "ar_atk")
+    # 24-bit 顶格防永锁拦截 (rx_ctr >= 0xFFFF00 -> 清 cand + 置 ATK 拒收)
+    a.lsrs_i(0, 5, 8)
+    a.adds_i8(0, 1)
+    a.lsrs_i(0, 0, 16)
+    a.branch("bne", "ar_rep")
+    a.ldr_r(0, 6, 2)                     # prev = last_ctr[slot]
+    a.cmp_reg(5, 0)
+    a.branch("bls", "ar_rep")
+    a.subs_r(1, 5, 0)
+    subtract(1, 1, 1)
+    a.lsrs_i(1, 1, 12)                   # 1 <= diff <= 4096
+    a.branch("beq", "ar_acc")
+    a.ldr_r(0, 3, 2)                     # cand = cand_ctr[slot]
+    add(0, 0, 1)
+    a.cmp_reg(5, 0)
+    a.branch("beq", "ar_acc")
+    a.str_r(5, 3, 2)
+    a.branch("b", "ar_drop")
+    a.label("ar_rep")
+    a.movs(0, 0)
+    a.mvns(0, 0)
+    a.str_r(0, 3, 2)
+    a.label("ar_atk")
+    a.movs(0, 1)
+    a.strb_i(0, 3, 16)                   # atk_alarm = 1
+    a.label("ar_drop")
+    a.movs(0, 0)
+    a.strb_i(0, 4, 0)                    # rx_buf[0] = 0 -> 丢弃不引闪
+    a.branch("b", "ar_ex")
+    a.label("ar_acc")
+    a.str_r(5, 6, 2)                     # last_ctr[slot] = rx_ctr

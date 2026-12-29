@@ -7180,3 +7180,11 @@ def verify_x1t_model(
 
     checks.append(legacy_direct.verify_master(spec.device["id"], patched_pay))
     return checks
+
+
+def resolve_ar_spec(spec, ar, build):
+    """Populate the pinned original bytes only after the DFU input is available."""
+    if not ar.orig_cc_init:
+        ar = build(allow_missing=False)
+        spec = replace(spec, ar_spec=ar)
+    return spec, ar

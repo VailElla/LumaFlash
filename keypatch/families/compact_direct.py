@@ -8,6 +8,7 @@ a mount-specific lookup, so storing the E5 byte verbatim is incorrect.
 from __future__ import annotations
 
 import ttl_meter as ttl
+import native_ttl_rx as rx_wire
 
 import cm0_dfuse_native_ttl as compact
 from native_ttl_rx import t16_b, t16_bl
@@ -40,11 +41,11 @@ def _rx(spec):
     if brand != "n":
         a.mov(3, 0)
     a.ldr_lit(4 if brand == "n" else 0, rx["mode_addr"])
-    a.subs_imm8(1, 0xE0)
-    a.cmp_imm(1, 5)
+    a.subs_imm8(1, rx_wire.KEY_MIN)
+    a.cmp_imm(1, rx_wire.KEY_MAX - rx_wire.KEY_MIN)
     a.bcc("bhi", "stock")
     a.bcc("blo", "record")
-    a.cmp_imm(3, 0x50)
+    a.cmp_imm(3, rx_wire.GRP_ALL)
     a.bcc("bne", "eff")
     a.movs(1, 6)
     a.label("record")
@@ -125,7 +126,7 @@ def _xpro(spec):
     patches = []
     for site, hss in spec["b9_bls"]:
         b = _T1Asm(site - 6)
-        b.movs(1, 0xE0)
+        b.movs(1, rx_wire.SESSION_FIRST[0])
         b.movs(2, spec["proto_norm"] | hss)
         b.movs(3, hss if brand == "n" else 140 - _OFFSETS[brand][hss])
         b.bl(base)
@@ -138,7 +139,7 @@ def _xpro(spec):
     a.movs(0, 0x50)
     a.bl(send)
     a.mov(0, 4)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.mov(2, raw)
     a.bl(send)
     if brand == "n":
@@ -156,7 +157,7 @@ def _xpro(spec):
         a.bl(_DIV)
         a.mov(2, 0)
         a.mov(0, 4)
-        a.movs(1, 0xE5)
+        a.movs(1, rx_wire.SESSION_FIRST[2])
         a.bl(send)
     else:
         v, size, old = spec["vec_caves"][0]
@@ -178,7 +179,7 @@ def _xpro(spec):
         c = _T1Asm(tail)
         select = c if brand == "p" else b
         select.mov(2, 0)
-        select.movs(1, 0xE5)
+        select.movs(1, rx_wire.SESSION_FIRST[2])
         b.raw(t16_b(b.pc(), tail))
         c.mov(0, 4)
         c.bl(send)
@@ -238,7 +239,7 @@ def _original_groups(device, spec):
         a.ldrb_imm(0, 6, i)
         a.bl(meter)
         a.uxtb(2, 0)
-        a.movs(1, 0xB9)
+        a.movs(1, rx_wire.SESSION_FIRST[1])
         a.emit16(0xE004)
         a.ldrb_imm(0, 7, i)
         a.bl(manual)
@@ -277,7 +278,7 @@ def _speedlite(device, spec):
     a.movs(1, 0xBC)
     a.b("pass")
     a.label("disabled")
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.movs(2, 0xFF)
     a.label("pass")
     a.subs_imm3(0, 4, 1)
@@ -289,7 +290,7 @@ def _speedlite(device, spec):
     a.ldrb_reg(0, 6, 4)
     a.bl(meter)
     a.uxtb(2, 0)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.subs_imm3(0, 4, 1)
     a.bl("tx")
     a.label("next")
@@ -312,7 +313,7 @@ def _speedlite(device, spec):
         a.bcc("bne", "measured")
         a.push(0x170)  # share the normal sender's call and pop
         a.mov(2, 1)
-        a.movs(1, 0xB9)
+        a.movs(1, rx_wire.SESSION_FIRST[1])
         a.raw(t16_b(a.pc(), labels["pass"]))
         for site, high in spec["b9_bls"]:
             if not high:

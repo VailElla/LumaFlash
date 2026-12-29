@@ -5,6 +5,9 @@
 #define LF_SCENE_COLOR 216
 #define LF_SCENE_MIN 18
 #define LF_SCENE_MAX 100
+#define LF_PERCENT_MIN 10
+#define LF_PERCENT_MAX 100
+#define LF_BAD_PERCENT(v) ((v)<LF_PERCENT_MIN || (v)>LF_PERCENT_MAX)
 #define LF_BAD_CCT(v) ((v)<LF_SCENE_MIN || (v)>LF_SCENE_MAX)
 #define LF_E5_TENTHS(v) (((192-(v))*10+4)/8)
 #define LF_B9_N(high) ((high) ? 75 : 59)

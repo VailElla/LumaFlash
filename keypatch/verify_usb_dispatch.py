@@ -152,7 +152,7 @@ class Dispatch(unittest.TestCase):
                 self.assertEqual(x.poll(), [])
                 for args in ((4, 32, 0), (4, 0, 100), (4, 255, 99), (4, 1, 255),
                              (2, 16, 188, 20), (2, 79, 188, 20), (2, 81, 188, 20),
-                             (2, 0, 188, 131), (2, 15, 188, 253), (255, 1, 1)):
+                             (2, 0, 188, 131), (2, 15, 188, 253), (5, 1, 0), (255, 1, 1)):
                     self.assertEqual(x.out(report(*args)), 0)
                     self.assertEqual(x.poll(), [])
                 for group in (0, 15, 80):

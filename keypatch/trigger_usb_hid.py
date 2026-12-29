@@ -1337,16 +1337,14 @@ def verify_trigger_usb_hid(
         run_poll()
 
     rf_calls.clear()
-    send_ep1_out(0x05, 1, 0, 0, 0x33)
-    pong_cnt = host_get_tx_count(1)
-    pong_data = host_pma_read(PMA_EP1_TX, 64)
-    pong_ok = (
-        ((ep_regs[1] >> 4) & 3) == 3
-        and pong_cnt == 64
-        and pong_data[:8] == bytes([0x5A, 0xA5, 0x85, 0x01, 0x02, 0x00, 0x85 ^ 0x01 ^ 0x02, 0x33])
-        and all(b == 0 for b in pong_data[8:])
-    )
-    results.append((pong_ok, "EP1 双向握手 CMD 0x05 -> EP1 IN 64B PONG (0x85 v2)"))
+    for flag, vector in ((0, "5aa5850002008733"), (1, "5aa5850102008633")):
+        send_ep1_out(0x05, flag, 0, 0, 0x33)
+        pong_ok = (
+            ((ep_regs[1] >> 4) & 3) == 3
+            and host_get_tx_count(1) == 64
+            and host_pma_read(PMA_EP1_TX, 64) == bytes.fromhex(vector).ljust(64, b"\0")
+        )
+        results.append((pong_ok, f"EP1 双向握手 0x05 -> PONG (0x85 v2, flag={flag})"))
 
     rf_calls.clear()
     send_ep1_out(0x01, 2, 0, 0, 1)

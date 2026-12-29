@@ -215,48 +215,40 @@ stall:
 
 #include "../../shared/runtime_hid.h"
 
-static void handle_report(void) {
-    const volatile u8 *p = S->report;
-    u8 op=p[2], a=p[3], b=p[4], c=p[5];
-    if (!HID_VALID(S->received, p, op, a, b, c)) return;
-    if (op == HID_MIRROR) {
-        u8 yes = !!a;
-        u8 response[8] = {HID_MAGIC0,HID_MAGIC1,HID_PONG,yes,HID_VERSION,0,HID_PONG_XOR(yes),p[7]};
-        if (!(IN(1)&BIT(31))) reply(1,response,HID_SIZE);
-        return;
-    }
-
-    /* Native TX, scan and pairing own the radio until they finish.
-     * Discard input during a metering/curtain sequence, never defer FIRE. */
-    volatile u8 *busy = P->busy;
-    if (busy[0] || busy[2] || busy[3] || busy[-3]) return;
-    if (W(0x20183100u)==0x33504F57u && *(volatile u8 *)0x2018310Fu
-            && *P->ticks-W(0x20183104u)<=250) return;
+#define HID_HANDLER handle_report
+#define HID_COUNT S->received
+#define HID_INPUT const volatile u8 *p = S->report;
+#define HID_RX p
+#define HID_RECHECK_TX (!*busy)
+#define HID_REPLY(flag) \
+    u8 yes = !!(flag); \
+    u8 response[8] = {HID_MAGIC0,HID_MAGIC1,HID_PONG,yes,HID_VERSION,0,HID_PONG_XOR(yes),p[7]}; \
+    if (!(IN(1)&BIT(31))) reply(1,response,HID_SIZE);
+#define HID_ACQUIRE_TX \
+    volatile u8 *busy = P->busy; \
+    if (busy[0] || busy[2] || busy[3] || busy[-3]) return; \
+    if (W(0x20183100u)==0x33504F57u && *(volatile u8 *)0x2018310Fu \
+    && *P->ticks-W(0x20183104u)<=250) return; \
     volatile u8 *tx = P->packet;
-    if (op == HID_FIRE || op == HID_SHORT) {
-        unsigned count = op == HID_FIRE && HID_REPEAT(a) ? 2 : 1;
-        do {
-            tx[0]=0xD5;
-            tx[1]=op == HID_FIRE ? HID_FIRE_CODE : a;
-            tx[2]=tx[3]=0;
-            P->tx2(0);
-        } while (--count && !*busy);
-    } else if (op == HID_PROP) {
-        if ((HID_BAD_GROUP(a)) || (HID_BAD_POWER(b,c))) return;
-        tx[0]=0xA9;
-        tx[1]=a;
-        tx[2]=b;
-        tx[3]=c;
-        P->tx4(0); /* same runtime LOW / OD guard as physical controls */
-    } else if (op == HID_CHANNEL && HID_TUNER(a,b)) {
-        P->settings[0]=a;
-        P->settings[1]=b;
-        P->tune(a);
-        P->identify(b);
-        busy[6]=a;
-        busy[5]=b;
-    }
-}
+#define HID_SEND_SHORT(code) \
+    tx[0]=0xD5; \
+    tx[1]=(code); \
+    tx[2]=tx[3]=0; \
+    P->tx2(0);
+#define HID_SEND_PROP(a,b,c) \
+    tx[0]=0xA9; \
+    tx[1]=a; \
+    tx[2]=b; \
+    tx[3]=c; \
+    P->tx4(0); /* same runtime LOW / OD guard as physical controls */
+#define HID_TUNE(a,b) \
+    P->settings[0]=a; \
+    P->settings[1]=b; \
+    P->tune(a); \
+    P->identify(b); \
+    busy[6]=a; \
+    busy[5]=b;
+#include "../../shared/hid_dispatch.h"
 
 static void receive(void) {
     /* Only retain the report header. Drain every occupied FIFO word,

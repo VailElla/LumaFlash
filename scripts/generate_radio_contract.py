@@ -53,6 +53,9 @@ def scene_fields():
 #define LF_SCENE_COLOR {lighting.COLOR}
 #define LF_SCENE_MIN {lighting.CCT_MIN}
 #define LF_SCENE_MAX {lighting.CCT_MAX}
+#define LF_PERCENT_MIN {lighting.PERCENT_MIN}
+#define LF_PERCENT_MAX {lighting.PERCENT_MAX}
+#define LF_BAD_PERCENT(v) ((v)<LF_PERCENT_MIN || (v)>LF_PERCENT_MAX)
 #define LF_BAD_CCT(v) ((v)<LF_SCENE_MIN || (v)>LF_SCENE_MAX)
 #define LF_E5_TENTHS(v) (((192-(v))*10+4)/8)
 {pairs}"""

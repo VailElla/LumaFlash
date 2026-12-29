@@ -322,6 +322,7 @@ class Controls(unittest.TestCase):
                 + (here / "../../shared/button_lights.h").read_bytes()
                 + (here / "../../shared/button_continuous_state.h").read_bytes()
                 + (here / "../../shared/button_continuous.h").read_bytes()
+                + (here / "../../shared/scene_fields.h").read_bytes()
             ).hexdigest(),
             SOURCE_SHA256,
         )

@@ -73,7 +73,7 @@ from feature_catalog import panel_base_options  # noqa: E402
 import native_ttl_rx  # noqa: E402
 from families import studio_direct  # noqa: E402
 
-from families import ad100_panel, studio_lamp  # noqa: E402
+from families import ad100_panel, ad_radio, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad100",
@@ -606,7 +606,7 @@ def _t_eors(rdn: int, rm: int) -> bytes:
     return _h(0x4040 | ((rm & 7) << 3) | (rdn & 7))
 
 
-from thumb_encoding import bl as _t_bl
+from thumb_encoding import bl as _t_bl, finish as finish_labels
 
 
 _COND_OP = {
@@ -782,29 +782,7 @@ class _Asm:
             self.emit(_t_bl(self.here(), target))
 
     def finish(self) -> bytes:
-        out = bytearray(self.code)
-        for off, kind, label, reg in self.fixups:
-            addr = self.base + off
-            target = self.labels[label]
-            if kind == "bl":
-                out[off:off + 4] = _t_bl(addr, target)
-            elif kind == "ldr":
-                pc = (addr + 4) & ~3
-                assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
-                out[off:off + 2] = _t_ldr_literal(reg, (target - pc) // 4)
-            elif kind == "adr":
-                pc = (addr + 4) & ~3
-                assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
-                out[off:off + 2] = _h(0xA000 | ((reg & 7) << 8) | ((target - pc) // 4))
-            elif kind == "b":
-                out[off:off + 2] = _t_b(target - (addr + 4))
-            elif kind in _COND_OP:
-                delta = target - (addr + 4)
-                assert delta % 2 == 0 and -128 <= delta // 2 <= 127, (kind, label, delta)
-                out[off:off + 2] = _h(_COND_OP[kind] | ((delta // 2) & 0xFF))
-            else:
-                raise AssertionError("unsupported branch kind %r" % kind)
-        return bytes(out)
+        return finish_labels(self, _t_ldr_literal, _t_b, _COND_OP, _h)
 
 
 def build_sync_function(
@@ -1095,75 +1073,7 @@ def _build_ar_cc_block(key: int, speck_addr: int) -> tuple[bytes, dict[str, int]
     a.movs(1, 24)
     a.rors(6, 1)                         # r6 = x1 = (ctr24<<8) | meta
     a.str_sp(6, 12)
-    a.ldr_lbl(1, "lit_ch")
-    a.ldrb_i(1, 1, 0)
-    a.adds_i3(1, 1, 1)                   # ch = cur_ch + 1 (1..32)
-    a.lsls_i(1, 1, 8)
-    a.ldr_lbl(2, "lit_set")
-    a.ldrb_i(2, 2, ID_IDX)               # rf_id (0..99)
-    a.orrs(1, 2)
-    a.lsls_i(1, 1, 8)
-    a.adds_i8(1, 0xA5)
-    a.lsls_i(1, 1, 8)
-    a.adds_i8(1, 0x5A)                   # y1 = (ch<<24)|(rf_id<<16)|0xA55A
-    a.str_sp(1, 16)
-    a.add_sp_imm(0, 12)
-    a.adr_lbl(1, "tbl_k128")
-    a.bl(speck_addr)
-    a.ldr_sp(2, 12)                      # ks_hi
-    a.ldr_sp(7, 16)                      # ks_lo (KS4)
-    a.ldr_sp(3, 0)                       # c_word
-    a.eors(2, 3)                         # x2 = ks_hi ^ c_word
-    a.mov(3, 7)
-    a.eors(3, 6)                         # y2 = ks_lo ^ x1
-    a.str_sp(2, 12)
-    a.str_sp(3, 16)
-    a.add_sp_imm(0, 12)
-    a.adr_lbl(1, "tbl_k128")
-    a.bl(speck_addr)
-    a.ldr_sp(0, 12)
-    a.ldr_sp(1, 16)
-    a.eors(0, 1)                         # want_tag = tag_hi ^ tag_lo
-    a.ldr_sp(1, 8)                       # rx_tag
-    a.lsrs_i(5, 6, 8)                    # rx_ctr (24-bit)
-    a.lsls_i(2, 6, 30)
-    a.lsrs_i(2, 2, 28)                   # slot_off = (tx_id & 3) * 4
-    a.ldr_lbl(6, "lit_ar")
-    a.mov(3, 6)
-    a.adds_i8(3, 16)                     # r3 = &cand_ctr[0]
-    a.cmp_reg(0, 1)
-    a.branch("bne", "ar_atk")
-    # 24-bit 顶格防永锁拦截 (rx_ctr >= 0xFFFF00 -> 清 cand + 置 ATK 拒收)
-    a.lsrs_i(0, 5, 8)
-    a.adds_i8(0, 1)
-    a.lsrs_i(0, 0, 16)
-    a.branch("bne", "ar_rep")
-    a.ldr_r(0, 6, 2)                     # prev = last_ctr[slot]
-    a.cmp_reg(5, 0)
-    a.branch("bls", "ar_rep")
-    a.subs_r(1, 5, 0)
-    a.subs_i3(1, 1, 1)
-    a.lsrs_i(1, 1, 12)                   # 1 <= diff <= 4096
-    a.branch("beq", "ar_acc")
-    a.ldr_r(0, 3, 2)                     # cand = cand_ctr[slot]
-    a.adds_i3(0, 0, 1)
-    a.cmp_reg(5, 0)
-    a.branch("beq", "ar_acc")
-    a.str_r(5, 3, 2)
-    a.branch("b", "ar_drop")
-    a.label("ar_rep")
-    a.movs(0, 0)
-    a.mvns(0, 0)
-    a.str_r(0, 3, 2)
-    a.label("ar_atk")
-    a.movs(0, 1)
-    a.strb_i(0, 3, 16)                   # atk_alarm = 1
-    a.label("ar_drop")
-    a.movs(0, 0)
-    a.strb_i(0, 4, 0)                    # rx_buf[0] = 0 -> 丢弃不引闪
-    a.branch("b", "ar_ex")
-    a.label("ar_acc")
-    a.str_r(5, 6, 2)                     # last_ctr[slot] = rx_ctr
+    ad_radio.emit_receive_check(a, speck_addr, ID_IDX, a.adds_i3, a.subs_i3)
     a.movs(0, 0)
     a.strb_i(0, 3, 16)                   # atk_alarm = 0
     a.mvns(0, 0)

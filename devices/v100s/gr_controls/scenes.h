@@ -118,8 +118,8 @@ static unsigned scene_check(const volatile struct Scene *p, unsigned index) {
         if (g->mode > OFF || (g->mode == TTL && i >= 5) ||
             (g->mode != OFF && !(p->mask & BIT(i))) ||
             (g->level > 130 && g->level != BOOST) || g->zoom > 9 ||
-            g->lamp > PROP || g->pct > 100 || (g->lamp >= FREE && !g->pct) ||
-            (!STRIP && g->pct && g->pct < 10) ||
+            g->lamp > PROP || g->pct > LF_PERCENT_MAX || (g->lamp >= FREE && !g->pct) ||
+            (!STRIP && g->pct && g->pct < LF_PERCENT_MIN) ||
             (g->led && (LF_BAD_CCT(g->led))) ||
             (g->flash && (LF_BAD_CCT(g->flash))) ||
             (MOUNT_C ? (fec < -24 || fec > 24) : (fec < -18 || fec > 18)))

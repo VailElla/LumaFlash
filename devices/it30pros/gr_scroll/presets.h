@@ -144,7 +144,7 @@ static int scene_valid(const Scene *r) {
 #ifdef COMPACT_TOOLS
     const unsigned min_pct = 1;
 #else
-    const unsigned min_pct = 10;
+    const unsigned min_pct = LF_PERCENT_MIN;
 #endif
     unsigned ttl = 0, marker = 0;
     if ((r->tag & ~3u) != SCENE_V1 || (r->mask & ~AVAILABLE) || r->mono > 1 || r->boost > 1 ||
@@ -165,7 +165,7 @@ static int scene_valid(const Scene *r) {
             continue;
         }
         if (mode > OFF || !allowed(v->power) || f < -FEC_LIMIT || f > FEC_LIMIT ||
-            v->mm == 255 || (pct && (pct < min_pct || pct > 100)) ||
+            v->mm == 255 || (pct && (pct < min_pct || pct > LF_PERCENT_MAX)) ||
             (v->cct && (LF_BAD_CCT(v->cct))) || (lamp == FIXED && !pct))
             return 0;
         if (mode == TTL && (!ttl_group(i) || ++ttl > SLOTS)) return 0;

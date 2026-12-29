@@ -128,3 +128,29 @@ def str_i(self, rt: int, rn: int, off: int = 0) -> None:
     else:
         assert 0 <= off <= 4095
         self.raw(struct.pack("<HH", 0xF8C0 | rn, (rt << 12) | off))
+
+
+def finish(self, literal, branch, conditions, halfword) -> bytes:
+    out = bytearray(self.code)
+    for off, kind, label, reg in self.fixups:
+        addr = self.base + off
+        target = self.labels[label]
+        if kind == "bl":
+            out[off:off + 4] = bl(addr, target)
+        elif kind == "ldr":
+            pc = (addr + 4) & ~3
+            assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
+            out[off:off + 2] = literal(reg, (target - pc) // 4)
+        elif kind == "adr":
+            pc = (addr + 4) & ~3
+            assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
+            out[off:off + 2] = halfword(0xA000 | ((reg & 7) << 8) | ((target - pc) // 4))
+        elif kind == "b":
+            out[off:off + 2] = branch(target - (addr + 4))
+        elif kind in conditions:
+            delta = target - (addr + 4)
+            assert delta % 2 == 0 and -128 <= delta // 2 <= 127, (kind, label, delta)
+            out[off:off + 2] = halfword(conditions[kind] | ((delta // 2) & 0xFF))
+        else:
+            raise AssertionError("unsupported branch kind %r" % kind)
+    return bytes(out)

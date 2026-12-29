@@ -61,7 +61,8 @@ SECTIONS {{
     body = binary.read_bytes()
     if not body or len(body) % 2:
         raise ValueError("invalid USB image")
-    sha = hashlib.sha256((HERE/"usb.c").read_bytes()+(HERE/"board.h").read_bytes() + (HERE/"../../shared/runtime_hid.h").read_bytes()).hexdigest()
+    sources = ("usb.c", "board.h", "../../shared/runtime_hid.h", "../../shared/hid_dispatch.h")
+    sha = hashlib.sha256(b"".join((HERE / f).read_bytes() for f in sources)).hexdigest()
     return "\n".join([f'USB_SHA256 = "{sha}"', f"USB_BASE = {start:#x}", "USB = bytes.fromhex(",
                       *(f'    "{s}"' for s in textwrap.wrap(body.hex(), 96)), ")", ""])
 

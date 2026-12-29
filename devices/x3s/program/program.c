@@ -128,7 +128,7 @@ PART(runtime) void seq_service(void) {
     if (S->dirty) seq_paint();
     if (!S->playing || BUSY || (P->usb && B(0x2005fd88u))) return;
     Step s=CUR;
-    if (s.group>=P->group_count || LF_BAD_CCT(s.cct) || s.dim>100 || s.time>=DURATIONS) {
+    if (s.group>=P->group_count || LF_BAD_CCT(s.cct) || s.dim>LF_PERCENT_MAX || s.time>=DURATIONS) {
         stop();return;
     }
     u32 now=NOW;

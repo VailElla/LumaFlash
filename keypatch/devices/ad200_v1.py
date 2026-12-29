@@ -1745,10 +1745,7 @@ SPEC = fam.ModelSpec(
 
 def _ensure_ar_spec() -> None:
     global AR_SPEC, SPEC
-    if not AR_SPEC.orig_cc_init:
-        from dataclasses import replace
-        AR_SPEC = _build_ar_spec(allow_missing=False)
-        SPEC = replace(SPEC, ar_spec=AR_SPEC)
+    SPEC, AR_SPEC = fam.resolve_ar_spec(SPEC, AR_SPEC, _build_ar_spec)
 
 
 def _apply_base(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

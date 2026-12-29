@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+PERCENT_MIN, PERCENT_MAX = 10, 100
 CCT_MIN, CCT_MAX = 18, 100  # 100 K units
 ON, LEVEL, COLOR, FLASH_COLOR = 0xD3, 0xD1, 0xD8, 0xC3
 

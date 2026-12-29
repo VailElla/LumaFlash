@@ -1,6 +1,11 @@
 """Runtime EP1 contract. Bootloader reports and BLE notifications are separate."""
 from __future__ import annotations
 
+if __package__:
+    from . import radio_values as radio
+else:
+    import radio_values as radio
+
 REPORT_SIZE = 64
 MAGIC = b"\x5a\xa5"
 FIRE, PROP, SHORT, CH_ID, MIRROR = range(1, 6)
@@ -8,8 +13,8 @@ EVT_PROP, EVT_SHORT, PONG = 0x81, 0x82, 0x85
 VERSION = 2
 DOWNLINK = (FIRE, PROP, SHORT, CH_ID)
 FIRE_CODE, REPEAT = 9, 2
-ALL, LAST_GROUP, FIRST_LETTER = 80, 15, 10
-POWER, LAST_POWER, OVERDRIVE = 0xBC, 130, 254
+ALL, LAST_GROUP, FIRST_LETTER = radio.ALL, len(radio.GROUPS) - 1, radio.group_address("A")
+POWER, LAST_POWER, OVERDRIVE = radio.POWER, radio.MAX_ATTENUATION, radio.OVERDRIVE
 LAST_CHANNEL, LAST_ID = 31, 99
 
 

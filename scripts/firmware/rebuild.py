@@ -58,9 +58,10 @@ AVR = {
 }
 MODULES = ARM | AVR
 SHARED_HEADERS = {
+    "shared/hid_dispatch.h": ("x1tc/controls", "x3pros/usb"),
     "shared/runtime_hid.h": ("x1tc/controls", "x3pros/usb"),
     "x3pros/scenes/screen.h": ("x3pros/continuous", "x3pros/controls"),
-    "shared/scene_fields.h": ("it30pros/gr_scroll", "v100s/gr_controls", "x3s/program"),
+    "shared/scene_fields.h": ("it30pros/gr_scroll", "v100s/gr_controls", "x3s/program", "xpro2c/controls"),
     "shared/it32_slider.h": ("it32/controls", "it32_wz/controls"),
     "shared/mode_link/codec.h": ("shared/m0_dial", "shared/avr_mode"),
     "shared/mode_link/dot.h": ("shared/m0_dial",),

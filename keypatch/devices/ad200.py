@@ -316,7 +316,7 @@ def _t_mov(rd: int, rm: int) -> bytes:
     return _h(0x4600 | ((rm & 7) << 3) | (rd & 7))
 
 
-from thumb_encoding import bl as _t_bl
+from thumb_encoding import bl as _t_bl, finish as finish_labels
 
 
 def _t_lsrs(rd: int, rm: int, imm5: int) -> bytes:
@@ -524,29 +524,7 @@ class _Asm:
             self.emit(_t_bl(self.here(), target))
 
     def finish(self) -> bytes:
-        out = bytearray(self.code)
-        for off, kind, label, reg in self.fixups:
-            addr = self.base + off
-            target = self.labels[label]
-            if kind == "bl":
-                out[off:off + 4] = _t_bl(addr, target)
-            elif kind == "ldr":
-                pc = (addr + 4) & ~3
-                assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
-                out[off:off + 2] = _t_ldr_pc(reg, (target - pc) // 4)
-            elif kind == "adr":
-                pc = (addr + 4) & ~3
-                assert (target - pc) % 4 == 0 and 0 <= (target - pc) // 4 <= 0xFF, (label, hex(addr), hex(target))
-                out[off:off + 2] = _h(0xA000 | ((reg & 7) << 8) | ((target - pc) // 4))
-            elif kind == "b":
-                out[off:off + 2] = _t_b(target - (addr + 4))
-            elif kind in _COND_OP:
-                delta = target - (addr + 4)
-                assert delta % 2 == 0 and -128 <= delta // 2 <= 127, (kind, label, delta)
-                out[off:off + 2] = _h(_COND_OP[kind] | ((delta // 2) & 0xFF))
-            else:
-                raise AssertionError("unsupported branch kind %r" % kind)
-        return bytes(out)
+        return finish_labels(self, _t_ldr_pc, _t_b, _COND_OP, _h)
 
 
 def build_sync_function(key: int, anti_replay: bool = False,

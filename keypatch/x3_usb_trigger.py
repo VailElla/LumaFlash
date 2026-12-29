@@ -30,18 +30,18 @@ Godox X3 全系（C / S / N / F / O / L）Type-C USB HID 手机引闪固件补�
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import pathlib
+import struct
+from dataclasses import dataclass
+
 if __package__:
     from . import hid_protocol as hid
 else:
     import hid_protocol as hid
 
 build_usb_packet = hid.build_usb_packet
-
-import argparse
-import hashlib
-import pathlib
-import struct
-from dataclasses import dataclass
 
 APP_BASE = 0x08004800
 INJ_BASE = 0x080F5000

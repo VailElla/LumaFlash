@@ -123,7 +123,8 @@ class X1TUsb(unittest.TestCase):
     def test_option_and_address_windows(self):
         self.assertEqual(set(INPUT), catalog.USB_DIAL - catalog.USB_ARM_DIAL)
         root = Path(__file__).resolve().parents[1] / "devices/x1tc/controls"
-        digest = sha256((root/"usb.c").read_bytes() + (root/"board.h").read_bytes() + (root/"../../shared/runtime_hid.h").read_bytes()).hexdigest()
+        sources = ("usb.c", "board.h", "../../shared/runtime_hid.h", "../../shared/hid_dispatch.h")
+        digest = sha256(b"".join((root / f).read_bytes() for f in sources)).hexdigest()
         for did in INPUT:
             m = load(did)
             module = x1t_numeric.MODULES[did]
@@ -205,13 +206,17 @@ class X1TUsb(unittest.TestCase):
                 h.setup(33, 10, 0x4200)
                 self.assertEqual(h.setup(161, 2, length=1), b"\x42")
                 self.assertEqual((r[BASE+17], r[BASE+25]), (0x83, 0x83))
-                for seq, on in enumerate((1, 0)):
-                    h.send(5, on, 0, 0, seq, toggle=seq)
-                    self.assertEqual(r[TX1:TX1+64], build_usb_packet(133, on, 2, 0, seq))
-                    self.assertEqual((r[BASE+24], r[BASE+26]), (seq, 64))
+                vectors = Path(__file__).resolve().parents[1] / "tests/vectors/usb_pong.csv"
+                for toggle, row in enumerate(vectors.read_text().splitlines()):
+                    flag, header = row.split(",")
+                    on = int(flag)
+                    expected = bytes.fromhex(header).ljust(64, b"\0")
+                    h.send(5, on, 0, 0, 51, toggle=toggle)
+                    self.assertEqual(r[TX1:TX1+64], expected)
+                    self.assertEqual((r[BASE+24], r[BASE+26]), (toggle, 64))
                     h.send(5, 1-on)
-                    self.assertEqual(r[TX1:TX1+64], build_usb_packet(133, on, 2, 0, seq))
-                    r[BASE+24] = 34 | (1-seq)
+                    self.assertEqual(r[TX1:TX1+64], expected)
+                    r[BASE+24] = 34 | (1-toggle)
                 self.assertEqual(h.setup(0, 9), b"")
                 h.send(1, 2)
                 self.assertFalse(h.packets)

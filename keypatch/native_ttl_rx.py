@@ -38,6 +38,11 @@ from __future__ import annotations
 
 import struct
 
+if __package__:
+    from . import thumb_encoding
+else:
+    import thumb_encoding
+
 # ---------------------------------------------------------------------------
 # 多品牌 Native TTL 2.4G RF v1 属性键与常量
 # ---------------------------------------------------------------------------
@@ -233,17 +238,7 @@ def _u16(v: int) -> bytes:
 
 
 def t16_bl(src: int, dst: int) -> bytes:
-    """Thumb-1 32-bit BL T1 编码（±4 MB）。"""
-    off = dst - (src + 4)
-    assert -0x400000 <= off <= 0x3FFFFE and off % 2 == 0, (hex(src), hex(dst), off)
-    s = 1 if off < 0 else 0
-    i1 = (off >> 23) & 1
-    i2 = (off >> 22) & 1
-    j1 = i1 if s else ((~i1) & 1)
-    j2 = i2 if s else ((~i2) & 1)
-    hw1 = 0xF000 | (s << 10) | ((off >> 12) & 0x3FF)
-    hw2 = 0xD000 | (j1 << 13) | (j2 << 11) | ((off >> 1) & 0x7FF)
-    return struct.pack("<HH", hw1, hw2)
+    return thumb_encoding.bl(src, dst)
 
 
 def t16_b(src: int, dst: int) -> bytes:

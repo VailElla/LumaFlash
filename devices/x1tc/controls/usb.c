@@ -194,41 +194,31 @@ stall:
 
 #include "../../shared/runtime_hid.h"
 
-static void report(void) {
-    u8 op=RX1[2], a=RX1[3], b=RX1[4], c=RX1[5];
-    if (!HID_VALID(OUT1.count, RX1, op, a, b, c)) return;
-    if (op == HID_MIRROR) {
-        if (!(IN1.status&NAK)) return;
-        for (u8 i=0; i<HID_SIZE; ++i) TX1[i]=0;
-        TX1[0]=HID_MAGIC0;
-        TX1[1]=HID_MAGIC1;
-        TX1[2]=HID_PONG;
-        TX1[3]=a!=0;
-        TX1[4]=HID_VERSION;
-        TX1[6]=HID_PONG_XOR(TX1[3]);
-        TX1[7]=RX1[7];
-        IN1.count=HID_SIZE;
-        IN1.status &= DATA1;
-        return;
-    }
-    if (M(ROLE) || M(BUSY) || M(CONTACT)) return;
-    if (op == HID_FIRE) {
-        fire(HID_FIRE_CODE);
-        if (HID_REPEAT(a)) fire(HID_FIRE_CODE);
-    } else if (op == HID_PROP) {
-        if (HID_BAD_GROUP(a)) return;
-        if (HID_BAD_POWER(b,c)) return;
-        /* Preserve the requested on-air address through the active GR offset. */
-        send(a==HID_ALL ? HID_ALL : NATIVE_ROW(a),b,c);
-    } else if (op == HID_SHORT) {
-        fire(a);
-    } else if (op == HID_CHANNEL && HID_TUNER(a,b)) {
-        M(CHANNEL)=a;
-        M(ID)=b;
-        tune(a);
-        identify(b);
-    }
-}
+#define HID_HANDLER report
+#define HID_COUNT OUT1.count
+#define HID_INPUT
+#define HID_RX RX1
+#define HID_SEND_SHORT fire
+#define HID_ACQUIRE_TX if (M(ROLE) || M(BUSY) || M(CONTACT)) return;
+#define HID_SEND_PROP(g,k,v) send((g)==HID_ALL ? HID_ALL : NATIVE_ROW(g),k,v)
+#define HID_REPLY(flag) \
+    if (!(IN1.status&NAK)) return; \
+    for (u8 i=0; i<HID_SIZE; ++i) TX1[i]=0; \
+    TX1[0]=HID_MAGIC0; \
+    TX1[1]=HID_MAGIC1; \
+    TX1[2]=HID_PONG; \
+    TX1[3]=(flag)!=0; \
+    TX1[4]=HID_VERSION; \
+    TX1[6]=HID_PONG_XOR(TX1[3]); \
+    TX1[7]=RX1[7]; \
+    IN1.count=HID_SIZE; \
+    IN1.status &= DATA1;
+#define HID_TUNE(a,b) \
+    M(CHANNEL)=a; \
+    M(ID)=b; \
+    tune(a); \
+    identify(b);
+#include "../../shared/hid_dispatch.h"
 
 __attribute__((section(".start"))) void _start(void) {
     if (CLK!=3 || CTRL!=0xc1 || !(LINK&1) || !(OSC&2) || !(DFLL&1)
