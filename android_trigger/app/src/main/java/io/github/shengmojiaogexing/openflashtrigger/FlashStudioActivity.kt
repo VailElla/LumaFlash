@@ -134,6 +134,7 @@ class FlashStudioActivity : AppCompatActivity() {
     private lateinit var swVerify: Switch
     private lateinit var swDryRun: Switch
     private var activeFlashRun: FlashRunPresentation? = null
+    private var activeRehearsal: RehearsalEnd? = null
     private lateinit var progressPanel: LinearLayout
     private lateinit var workshopBack: TextView
     private val busyBack = object : OnBackPressedCallback(false) {
@@ -836,7 +837,15 @@ class FlashStudioActivity : AppCompatActivity() {
         progressPanel.addView(pbProgress)
 
         btnCancelFlash = makeCompactBtn("中止刷写", "#3B1B22", CyberUi.RED).apply {
-            setOnClickListener { cancelFlag.set(true); appendLog("已请求中止刷写") }
+            setOnClickListener {
+                val rehearsal = activeRehearsal
+                if (rehearsal != null) {
+                    if (!rehearsal.requestStop()) return@setOnClickListener
+                } else {
+                    cancelFlag.set(true)
+                }
+                appendLog("已请求中止刷写")
+            }
         }
         progressPanel.addView(btnCancelFlash)
         safeCard.addView(progressPanel)
@@ -1735,6 +1744,8 @@ class FlashStudioActivity : AppCompatActivity() {
 
         val run = FlashRunPresentation.fromDryRun(dry)
         activeFlashRun = run
+        val rehearsal = if (dry) RehearsalEnd() else null
+        activeRehearsal = rehearsal
         busyFlag.set(true); cancelFlag.set(false)
         progressPanel.visibility = View.VISIBLE
         pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = run.preparing
@@ -1763,23 +1774,31 @@ class FlashStudioActivity : AppCompatActivity() {
             if (stage != "write" && stage != "verify") appendLog(msg)
         }
 
+        fun reportRehearsalStopped() {
+            val stopped = "模拟刷写已中止，未写入设备。"
+            appendLog(stopped)
+            runOnUiThread {
+                tvStage.text = stopped
+                Toast.makeText(this, stopped, Toast.LENGTH_LONG).show()
+            }
+        }
+
         worker.execute {
             try {
-                if (dry) {
+                if (rehearsal != null) {
                     onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过，未校验真机兼容性"); Thread.sleep(200)
                     onProgress("erase", 1, 1, "[演练] 模拟擦除 Flash..."); Thread.sleep(300)
                     for (s in 1..20) {
-                        if (cancelFlag.get()) {
-                            val stopped = "模拟刷写已中止，未写入设备。"
-                            appendLog(stopped)
-                            runOnUiThread {
-                                tvStage.text = stopped
-                                Toast.makeText(this, stopped, Toast.LENGTH_LONG).show()
-                            }
+                        if (rehearsal.stopped) {
+                            reportRehearsalStopped()
                             return@execute
                         }
                         Thread.sleep(50)
                         onProgress("write", fw.payloadSize * s / 20, fw.payloadSize, "[演练] 模拟写入 ($s/20)")
+                    }
+                    if (!rehearsal.finish()) {
+                        reportRehearsalStopped()
+                        return@execute
                     }
                     onProgress("done", fw.payloadSize, fw.payloadSize, run.completion)
                 } else {
@@ -1800,6 +1819,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 if (!dry) appendLog("刷写全部完成！可安全拔线并开机。")
                 runOnUiThread { Toast.makeText(this, run.completion, Toast.LENGTH_LONG).show() }
             } catch (e: Throwable) {
+                rehearsal?.finish()
                 val failure = "${run.failure}: ${e.message}"
                 appendLog(failure)
                 runOnUiThread {
@@ -1810,6 +1830,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 runOnUiThread {
                     activeFlashRun = null
+                    activeRehearsal = null
                     busyFlag.set(false)
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     refreshAllUi()
