@@ -81,14 +81,20 @@ class TestCatalogFlash(unittest.TestCase):
                 for ttl in (False, True):
                     for panel in (False, True):
                         with self.subTest(size=len(raw), ttl=ttl, panel=panel):
-                            fw, label, _ = guide.prepare(dict(id="x3pron", mode="local", data=data,
-                                                              panel=panel, nativeTtl=ttl))
+                            if panel:
+                                fw, label, _ = guide.prepare(dict(id="x3pron", mode="local", data=data,
+                                                                  nativeTtl=ttl))
+                                self.assertIn("LumaSync", label)
+                                guide._receipt(guide.target("x3pron"), fw.sha256).unlink()
+                            else:
+                                # Only the custom builder can still opt out of the standard panel.
+                                fw = guide._build(guide.target("x3pron"), raw, panel=False, ttl=ttl)
+                                label = "普通版 · 本机制作的增强固件" + guide._n_label(ttl)
                             self.assertEqual(len(fw.raw_bytes), len(raw))
                             self.assertEqual(fw.raw_bytes[guide._N_SHOE:] != raw[guide._N_SHOE:], ttl)
                             self.replay(0, "x3pron", meta, fw)
                             # A new installation must recognize the exact file without a
                             # local receipt, a matching filename or an embedded release.
-                            guide._receipt(guide.target("x3pron"), fw.sha256).unlink()
                             selections = Selections()
                             profile = guide.practice_profile(dict(
                                 id="x3pron", filename="saved.bin",
@@ -97,11 +103,10 @@ class TestCatalogFlash(unittest.TestCase):
                             # A local D789 build may match a complete release byte for byte.
                             # In that case import identifies the exact registered edition.
                             release = json.loads((ROOT / "scripts/firmware/release.json").read_bytes())
-                            published = release["targets"]["x3pron"]["linked" if panel else "sha256"]
+                            published = release["targets"]["x3pron"]["sha256"]
+                            self.assertEqual(fw.sha256 == published, panel and ttl and path == source)
                             if fw.sha256 == published:
-                                self.assertTrue(ttl)
-                                edition = "LumaSync 联动试用版" if panel else "普通版"
-                                label = f"{edition} · {release['version']} · 默认配置 D789 · 双芯片 TTL 试用（含热靴改动）"
+                                label = f"标准版 · LumaSync · {release['version']} · 默认配置 D789 · 双芯片 TTL 试用（含热靴改动）"
                             self.assertEqual(profile["label"], label)
                             selected = selections.lookup(profile["imageToken"], "x3pron", "patched")
                             self.assertEqual(selected.image, fw.raw_bytes)
