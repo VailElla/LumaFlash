@@ -310,7 +310,7 @@ def manual_receiver(did: str, normalized: dict) -> tuple[int, bool]:
         limit = {"256": 80, "512": 90, "1024": 100}[normalized.get("min_power", "1024")]
     elif normalized.get("unlock_8192"):
         limit = 130
-    elif normalized.get("unlock_1024") or did in IT32 | V100 | (RELAY - G1_RELAY):
+    elif normalized.get("unlock_1024") or did in IT32 | V100 | RELAY:
         limit = 100
     elif normalized.get("unlock_512") or did in NATIVE_512:
         limit = 90

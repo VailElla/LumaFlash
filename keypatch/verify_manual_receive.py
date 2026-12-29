@@ -62,7 +62,7 @@ def expected(device, code, limit=None):
     if code > 130:
         return 255
     if limit is None:
-        limit = 80 if device in catalog.G1_RELAY or device == "ad600bm_g3" else 100
+        limit = 80 if device == "ad600bm_g3" else 100
     v = min(code, limit)
     if device in ("x1rn_g1", "x1rs_g1"):
         return (((v * 3 + 1) // 10) * 10 + 1) // 3
@@ -183,6 +183,43 @@ class ManualIngress(unittest.TestCase):
         self.assertEqual(set(MUTE) | set(G1), catalog.RELAY)
         self.assertEqual(EIGHT | SIX | {"x1rn_g1", "x1rs_g1"}, catalog.RX_THIRDS)
         self.assertEqual(PASS_FE, catalog.RX_FORWARD_OD)
+
+    def test_g1_legacy_shoe_calls(self):
+        for d, entry in (("x1rn_g1", 0x2424), ("x1rs_g1", 0x1CE2)):
+            original = next(paths(d, _original(d))).cpu
+            patched = next(paths(d, _image(d))).cpu
+            for mode, code in product((0, 1), range(256)):
+                if code in (83, 87, 90, 93, 97, 100):
+                    continue
+                for cpu in (original, patched):
+                    cpu.regs[24], cpu.regs[22] = code, mode
+                    self.assertTrue(cpu.run(entry, max_insns=100), cpu.stop_reason)
+                self.assertEqual(original.regs[24:26], patched.regs[24:26], (d, mode, code))
+
+    def test_g1_shoe_extension(self):
+        # Follow BC through native M storage and the separate shoe converters.
+        # Independent vectors include the last legacy detent and all six new ones.
+        codes = (80, 83, 87, 90, 93, 97, 100)
+        for d, entry, outputs in (
+            ("x1rn_g1", 0x2424, ((72, 68, 64, 60, 56, 52, 48), (60, 56, 52, 48, 44, 40, 36))),
+            ("x1rs_g1", 0x1CE2, ((240, 239, 238, 236, 235, 234, 232), (231, 230, 229, 228, 227, 226, 225))),
+        ):
+            path = next(paths(d, _image(d)))
+            path.send(10, 177, 1)
+            cpu = path.cpu
+            for mode, values in enumerate(outputs):
+                for code, value in zip(codes, values):
+                    stored, mute = path.manual(code)
+                    self.assertEqual((stored, mute), (code, 0))
+                    for trim in ((0, 30, 60) if d == "x1rn_g1" else (30,)):
+                        if d == "x1rn_g1":
+                            cpu.sram[0x21B0] = trim
+                        sp = cpu.sp
+                        cpu.regs[24], cpu.regs[22] = stored, mode
+                        self.assertTrue(cpu.run(entry, max_insns=100), cpu.stop_reason)
+                        self.assertEqual(cpu.sp, sp)
+                        self.assertEqual(cpu.regs[24] + 256 * cpu.regs[25],
+                                         max(0, value + 2 * (trim - 30)), (d, code, mode, trim))
 
     def test_receiver_build_limits(self):
         # Keep the oracle for native slots independent of the Studio detent

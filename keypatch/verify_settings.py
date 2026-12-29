@@ -449,7 +449,7 @@ class Exposure(unittest.TestCase):
             ("ad200proii_mask", {"unlock_1024": False}, 90, True, False),
             ("ad200", {"unlock_8192": True, "overdrive_level": "off"}, 130, False, False),
             ("tt350c", {}, 100, True, True), ("v860iin_g3", {}, 100, False, True),
-            ("x1rn_g1", {}, 80, False, True), ("x1rs", {}, 100, True, False),
+            ("x1rn_g1", {}, 100, False, True), ("x1rs", {}, 100, True, False),
         ):
             with self.subTest(did=did):
                 n = node(did, options=options)
