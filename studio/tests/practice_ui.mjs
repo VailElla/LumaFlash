@@ -280,9 +280,22 @@ export async function zoomEditorChecks({evalJs, check}) {
       const request = pick("变焦 · mm");
       if (request?.tagName !== "SELECT" || request.value !== "" ||
           !request.parentElement.textContent.includes("单次发送")) return "灯端菜单变焦";
-      choose(request,"70");
-      await card.dispatchDone;
-      if (card.error || card.data.groups.A.zoom !== 0 || pick("变焦 · mm").value !== "") return "单次发送不是已保存焦距";
+      const dialog = $("deviceView");
+      // The browser queues close; reopen before that old event is delivered.
+      const previousClose = new Promise(resolve => dialog.addEventListener("close", resolve, {once:true}));
+      dialog.close();
+      inspect(card);
+      await previousClose;
+      const before = card.data.groups.A.zoom;
+      const lastSequence = card.log[0]?.seq ?? -1;
+      choose(pick("变焦 · mm"),"70");
+      const completed = card.dispatchDone;
+      if (!completed) return "本次变焦未发送";
+      await completed;
+      const sent = card.log.filter(f => f.seq > lastSequence && f.tx_node_id === card.id &&
+        f.payload_hex === "A90AB246");
+      if (card.error || sent.length !== 1 || before !== 0 || card.data.groups.A.zoom !== before ||
+          pick("变焦 · mm").value !== "") return "单次发送不是已保存焦距";
       choose(pick("分组"),"D");
       if (pick("分组").value !== "D" || pick("变焦 · mm")) return "灯端菜单只支持 A–C";
       model("it32_wz");
