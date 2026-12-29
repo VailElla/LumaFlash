@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULE = HERE.parents[2] / "keypatch/families/x2t_panel_code.py"
-START, END = 0x08018880, 0x0801A3F0
+START, END = 0x08018880, 0x0801B3F0
 
 
 def compile_panel(tmp):
@@ -36,7 +36,8 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X2T section")
     source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
-            "../../shared/lamp_sequence.h", "../../shared/button_lights.h"))
+            "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
+            "../../shared/button_continuous_state.h", "../../shared/button_continuous.h"))
     return "\n".join([
         '"""Generated X2T controls only. Rebuild with devices/x2tc/controls/rebuild.py."""',
         "",

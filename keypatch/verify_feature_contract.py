@@ -597,6 +597,10 @@ for d in rows:
         assert '本次构建：TTL 页第二行，中文机身显示「同步」' in result['summary']
         assert 'TX Link' not in result['summary']
         assert result['capabilities']['radio']['mode_link_entry'] == 'TTL 页 / TX Link'
+    if d['id'].startswith(('x2t', 'xpro2')):
+        led = next(o for o in d['options'] if o['id'] == 'led_mgr')
+        assert all(word in led['description'] for word in ('LUMASYNC', 'L1–L4', 'BIND', '0%–100%', 'CCT', 'RGB'))
+        assert 'LumaSync' in result['capabilities']['controls']['C10']['limitation']
     if d['id'] in ('x2tc', 'xpro2c'):
         path = 'C.Fn' if d['id'] == 'x2tc' else 'KEY'
         route = path + ' → TTL TX（机身字样）'

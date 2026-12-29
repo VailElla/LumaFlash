@@ -6,6 +6,8 @@ at the C.Fn edit latch. The dial handler and display task still run on the CPU.
 """
 from __future__ import annotations
 
+import hashlib
+
 import feature_catalog as catalog
 from families import g3_panel, segment_panel, strobe_segment, x2t_panel, xpro2_panel, xpro_panel
 from .. import protocol
@@ -246,6 +248,13 @@ class X2T(GroupPanel):
         if getattr(self.node.store, "legacy_radio", False):
             # Linked addresses from the pinned 26.12.28.5 panel build.
             self.entries = dict(panel_mode=0x08019124, panel_main=0x080194A8, panel_menu=0x08019D90)
+        elif not self.stock:
+            # Previous builds with MODE LINK predate the independent L1–L4 menu.
+            # Match the compiled panel, independent of the release tags.
+            start = x2t_panel.START - self.base
+            previous = payload[start:start + 6872]
+            if hashlib.sha256(previous).hexdigest() == "f8cd8d4a8c3ebea8cc200a8848ad0e7992d4a926869d234ade14cceba20b086b":
+                self.entries = dict(panel_mode=0x0801916C, panel_main=0x080194F0, panel_menu=0x08019DE8)
         mode = x2t_panel.MODE_KEYS[d][1] if self.stock else self.entries["panel_mode"]
         self.keys = dict(left=self.left, right=self.right, press=press, mode=mode, menu=menu,
                          **dict(zip("ABCDE", keys)))
