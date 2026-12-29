@@ -50,7 +50,7 @@ def exercise(page, origin, folder):
         mode.select_option("id99")
     assert preview.value.status == 200
     expect(page.locator("#effect")).to_contain_text("ID 99 时兼容旧设备双发")
-    expect(page.locator("#effect")).to_contain_text("开启 KEY 或抗重放时仅发送配对帧")
+    expect(page.locator("#effect")).to_contain_text("开启 KEY 时仅发送配对帧，抗重放独立选择")
     with page.expect_download() as transfer:
         page.locator("#exportProfile").click()
     path = Path(folder) / "profile.json"
@@ -81,6 +81,28 @@ def exercise(page, origin, folder):
     expect(page.get_by_role("alert").filter(has_text="底包摘要")).to_contain_text("不匹配")
     expect(page.locator("#sheet")).to_be_hidden()
     page.locator("#activeModel").select_option("x3pros")
+    ttl = page.locator('[data-option="native_ttl"]')
+    expect(ttl).to_have_count(1)
+    expect(page.locator('[data-option="id99_ttl"]')).to_have_count(0)
+    path.write_text(json.dumps({**profile, "options": {
+        "mode": "id99", "native_ttl": True, "id99_ttl": False}}))
+    upload()
+    expect(page.locator("#sheet")).to_contain_text("已合并旧版 ID=99 设置，TTL 发射关")
+    page.get_by_role("button", name="应用更改", exact=True).click()
+    expect(mode).to_have_value("id99")
+    expect(ttl).not_to_be_checked()
+    mode.select_option("keybtn")
+    expect(page.locator("#effect")).not_to_contain_text("ID 99 时兼容旧设备双发")
+    expect(ttl).not_to_be_checked()
+    with page.expect_download() as transfer:
+        page.locator("#exportProfile").click()
+    transfer.value.save_as(path)
+    assert json.loads(path.read_text())["options"] == {"mode": "keybtn", "native_ttl": False}
+    ttl.check()
+    expect(page.locator("#effect")).to_contain_text("TTL 发射已编入")
+    upload()
+    page.get_by_role("button", name="应用更改", exact=True).click()
+    expect(ttl).not_to_be_checked()
     for old, expected in (({"led_prog": True}, True), ({"led_mgr": False, "led_prog": True}, False),
                           ({"led_prog": True}, False)):
         path.write_text(json.dumps(old))

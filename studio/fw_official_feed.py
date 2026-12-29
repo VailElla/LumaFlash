@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import threading
 
-from flasher import firmware_library, online, pairing
+from flasher import firmware_library, online, pairing, release_contract
 
 _library_lock = threading.Lock()
 _libraries = {}
@@ -43,7 +43,14 @@ def _label(row, panel, version, default):
     return label
 
 
-def downloaded_label(row, fw, input_digest):
+def unified_version(version):
+    try:
+        return release_contract.version_key(version) >= release_contract.version_key(release_contract.FIRST_UNIFIED)
+    except ValueError:
+        return False
+
+
+def downloaded_label(row, fw, input_digest, *, details=None):
     """Only the app's own release record can identify a fresh offline download."""
     root = getattr(sys, "_MEIPASS", None)
     path = (Path(root) / "studio/firmware_release.json" if root else
@@ -57,7 +64,10 @@ def downloaded_label(row, fw, input_digest):
                 or target["size"] != fw.file_size):
             return None
         if fw.sha256 == target["sha256"]:
-            return _label(row, row["supportsContinuous"] and "linked" not in target, version, True)
+            unified = "linked" not in target and unified_version(version)
+            if unified and details is not None:
+                details["standardHelp"] = row["standardHelp"]
+            return _label(row, unified and row["supportsContinuous"], version, True)
         if row["panel"] and fw.sha256 == target.get("linked"):
             return _label(row, True, version, True)
     except (OSError, ValueError, KeyError, TypeError):

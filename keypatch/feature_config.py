@@ -178,6 +178,8 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
         label = catalog.OPTIONS.get(key, (None, key))[1]
         if key == "native_ttl":
             label = catalog.SHARED_TTL_LABEL if "rx" in catalog.TTL_SWITCH_ROLES.get(did, ()) else catalog.TX_LABEL
+        if key == "led_mgr" and did in catalog.BUTTON_MODULE:
+            label = catalog.BUTTON_LIGHTING_LABEL
         result[key] = {"label": label,
                        "requested": value, "explicit": key in explicit, "effective": effective,
                        "state": state, "reason": reason, "via": via}

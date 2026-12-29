@@ -49,12 +49,12 @@ class CatalogTest(unittest.TestCase):
         import keypatch as cli
         from scripts import sync_android_capabilities as picker
         self.assertEqual(picker.OUTPUT.read_text(encoding="utf-8"), picker.render())
-        for path in ("README.md", "AI-HELP.md", "docs/README.md", "docs/FEATURES.md", "docs/设备清单.md",
-                     "docs/USAGE.zh-CN.md", "docs/BUTTON-LUMASYNC.md", "docs/X3PRO-LUMASYNC.md",
-                     "docs/LIGHTING.md", "docs/MODE-LINK.md", "flasher/ONLINE.md",
-                     "android_flasher/README.md", "android_trigger/README.md"):
+        for path in ("README.md", "AI-HELP.md", "flasher/ONLINE.md", "devices/x3pros/controls/README.md",
+                     "android_flasher/README.md", "android_trigger/README.md",
+                     *sorted((ROOT / "docs").glob("*.md"))):
             for i, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):
                 self.assert_chinese_copy(line, (path, i))
+                self.assertNotIn("ID=99 线性 TTL", line, (path, i))
         for did in self.targets:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -64,6 +64,20 @@ class CatalogTest(unittest.TestCase):
                 self.assertIn(catalog.continuous_help(did), out.getvalue())
             if did in catalog.COMPACT:
                 self.assertIn("段码面板", out.getvalue())
+
+    def test_button_lighting_option_is_separate_from_lumasync(self):
+        for did in catalog.BUTTON_MODULE:
+            for enabled in (False, True):
+                with self.subTest(device=did, led_mgr=enabled):
+                    row = config.presentation(config.project(self.targets[did], {"led_mgr": enabled}))
+                    caps = row["capabilities"]
+                    option = next(o for o in row["options"] if o["id"] == "led_mgr")
+                    self.assertIn("射频", option["label"])
+                    self.assertEqual(option["label"], row["option_states"]["led_mgr"]["label"])
+                    self.assertEqual(option["label"], caps["controls"]["C06"]["label"])
+                    self.assertIs(caps["standalone_lights"], enabled)
+                    self.assertIn("LumaSync", caps["continuous"])
+                    self.assertIn(caps["continuous"], row["summary"])
 
     def test_ttl_build_descriptions_match_identified_cfn_panels(self):
         # Build the expected matrix from the installers, not from the help renderer.

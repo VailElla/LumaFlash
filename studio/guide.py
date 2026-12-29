@@ -25,7 +25,7 @@ import antireplay
 import devices
 import feature_catalog as features
 import target_identity
-from flasher import local_patch, online, release_contract
+from flasher import local_patch, online
 from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
@@ -361,7 +361,7 @@ def _receipt(row, digest):
     return cache_dir() / "prepared" / (row["id"] + "-" + digest + ".txt")
 
 
-def _existing(row, source, filename):
+def _existing(row, source, filename, *, details=None):
     # A filename alone cannot distinguish AD200 Pro revisions or X2T boards.
     # Accept only an exact registered original or a verified prepared output.
     fw = inspect_firmware(source, filename=Path(str(filename)).name or row["base"])
@@ -370,7 +370,7 @@ def _existing(row, source, filename):
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
         return fw, "设备原版"
     import fw_official_feed
-    label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"])
+    label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"], details=details)
     if label:
         return fw, label
     if row["id"] == "x3pron" and (saved := _n_saved_output(digest)) is not None:
@@ -383,6 +383,8 @@ def _existing(row, source, filename):
     if record.is_file() and record.stat().st_size <= 12:
         mode = record.read_text(encoding="ascii")
         if mode in _LABELS and (mode != "panel" or row["continuous"]):
+            if mode == "panel" and row["id"] in features.BUTTON_MODULE and details is not None:
+                details["standardHelp"] = row["continuous"]
             return fw, _LABELS[mode]
     if pack_path().is_file():
         _, doc = _bundle(pack_path())
@@ -499,9 +501,10 @@ def _check_pairing_source(body):
 
 
 def prepare(body, *, details=None):
+    import fw_official_feed
+
     _check_pairing_source(body)
     if body.get("mode") == "full":
-        import fw_official_feed
         prepared = fw_official_feed.prepare(body)
         if details is not None:
             details["standardHelp"] = target(body["id"])["standardHelp"]
@@ -552,7 +555,7 @@ def prepare(body, *, details=None):
                 raise ValueError("文件和所选版本不符。请选用 " + row["base"] + "。")
             fw, label = _build(row, source, panel=mode == "panel", ttl=ttl), _LABELS[mode]
         else:
-            fw, label = _existing(row, source, body.get("filename", ""))
+            fw, label = _existing(row, source, body.get("filename", ""), details=details)
     else:
         raise ValueError("请选择固件来源。")
     if (not fw.valid or fw.protocol != row["generation"]
@@ -569,14 +572,11 @@ def prepare(body, *, details=None):
     if row["id"] in features.BUTTON_MODULE:
         linked = mode == "local"
         if mode in ("online", "offline"):
-            try:
-                linked = release_contract.version_key(version) >= release_contract.version_key(
-                    release_contract.FIRST_UNIFIED)
-            except ValueError:
-                linked = False
+            linked = fw_official_feed.unified_version(version)
         if linked:
             label = _LABELS["panel"] + " · " + ("本机制作" if mode == "local" else version)
-    if linked and details is not None:
+    if linked and details is not None and (
+            mode not in ("online", "offline") or fw_official_feed.unified_version(version)):
         details["standardHelp"] = row["continuous"]
     if linked or mode in _LABELS:
         record = _receipt(row, fw.sha256)

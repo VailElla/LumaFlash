@@ -725,6 +725,33 @@ class GuideHttp(unittest.TestCase):
             index.write_text(json.dumps(record))
             self.post("prepare", body, 400)
 
+    def test_reimport_keeps_standard_help_only_for_verified_unified_images(self):
+        from fw_official_feed import downloaded_label
+        with tempfile.TemporaryDirectory() as root, patch.object(sys, "_MEIPASS", root, create=True):
+            index = Path(root) / "studio/firmware_release.json"
+            index.parent.mkdir()
+            for did in guide.features.BUTTON_MODULE | guide.features.X3_PRO:
+                row = guide.target(did)
+                source = guide.devices.load(did).DEVICE["sha256"]
+                entry = dict(input_sha256=source, size=self.fw.file_size,
+                             format=self.fw.format_id, sha256=self.fw.sha256)
+                for version, unified in (("26.12.29.3", False), ("26.12.29.4", True)):
+                    index.write_text(json.dumps(dict(pairing="D789", version=version, targets={did: entry})))
+                    details = {}
+                    _, label = guide._existing(row, sample(), self.fw.filename, details=details)
+                    self.assertEqual("LumaSync" in label, unified, did)
+                    self.assertEqual(details, {"standardHelp": row["standardHelp"]} if unified else {}, did)
+                details = {}
+                self.assertIsNone(downloaded_label(row, self.fw, "f" * 64, details=details))
+                self.assertFalse(details)
+                if did in guide.features.BUTTON_MODULE:
+                    index.unlink()
+                    receipt = guide._receipt(row, self.fw.sha256)
+                    receipt.parent.mkdir(parents=True, exist_ok=True)
+                    receipt.write_bytes(b"panel")
+                    guide._existing(row, sample(), self.fw.filename, details=details)
+                    self.assertEqual(details, {"standardHelp": row["continuous"]})
+
     def test_full_downloads_import_without_receipts(self):
         # The native regression stage runs before packaging. Exercise the pinned
         # registry there, then replay every actual file in the release workflow.

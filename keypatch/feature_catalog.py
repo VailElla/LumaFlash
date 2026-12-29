@@ -210,6 +210,7 @@ HEAD_ROWS = {**MENU_ZOOM, **dict.fromkeys(IT32, "ABCDE"), **dict.fromkeys(SHORT_
 HEAD_EDITOR = BUTTON_MODULE | AVR | MANUAL_DIAL | X5 | SHORT_SURVEY
 LAMP_STEPS = HEAD_EDITOR | V480 | IT30 | V100
 SHARED_TTL_LABEL = "TTL 收发"
+BUTTON_LIGHTING_LABEL = "射频常亮灯与四步编程"
 XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 
 # Adapter declarations. A binding describes where a choice is made and
@@ -609,6 +610,8 @@ def describe(info: dict, *, reviewed: bool = True) -> dict:
             else:
                 opt["label"] = TX_LABEL if tx else BUILD_LABEL
             description = tx or BUILD_HELP
+        if reviewed and key == "led_mgr" and did in BUTTON_MODULE:
+            opt["label"] = BUTTON_LIGHTING_LABEL
         opt["description"] = description
         if "desc" in opt:
             opt["desc"] = description
@@ -749,7 +752,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
             prompt = "先关闭 INTER。" if did in {"ad400", "ad600", "ad600m", "ad600pro", "ad1200", "ad600bm_g3"} else ""
             features["C01"]["limitation"] = prompt + "本机造型灯键关灯后立即再开，按到关闭或重启后退出。"
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
-        add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
+        add("C06", BUTTON_LIGHTING_LABEL if did in BUTTON_MODULE else OPTIONS["led_mgr"][1], ("led_mgr",))
         if did in HEAD_EDITOR:
             features["C06"]["limitation"] = "独立灯具页可选 A–F 与 0–9，单次编辑开关、亮度或色温。"
         if "dual" in lighting:

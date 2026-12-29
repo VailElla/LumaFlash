@@ -59,7 +59,7 @@ iT32 WZ 的数字快门在 ONE 和 ALL 都发送新一轮准备和释放。ONE �
 | TT350、V350 | C.Fn 的 Ct |
 | V100、V480、V1 mid N/S/F | 设置中的 Center pin，V100 先关闭 All-Shoot |
 | iT30 Pro | 普通界面用 PIN，Gr 界面用单触点 |
-| X3、X3 Pro | 设置中的 Legacy Hot Shoe，X3 Pro S 的 ID=99 版本沿用标准热靴 |
+| X3、X3 Pro | 设置中的 Legacy Hot Shoe。X3 Pro S 两种构建的 TTL 发射均从原版协议开始，切换方法见[功能表](FEATURES.md) |
 | X1T、X2T、XPro、XPro II | X1T 用 C.Fn-01，X2T、XPro 用 PIN，XPro II 用单触点 |
 | iT32、iT32R、WZ | 合体后在 TTL 设置顶行点 X5，查看模块回执 |
 
