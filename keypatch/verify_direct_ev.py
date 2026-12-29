@@ -136,8 +136,7 @@ def _arm(model, original, *, stock=False):
     if model in legacy_direct.RECEIVERS:
         rx = legacy_direct.RECEIVERS[model]
         index = int(model == "v860iin_g3")
-        entry = rx.handler if stock or index else rx.call
-        return [entry], ram + rx.energy + index, ram + rx.profile, {ram + rx.group: index}
+        return [rx.handler], ram + rx.energy + index, ram + rx.profile, {ram + rx.group: index}
     if model in cm4_proii.PROII_NTTL_SPECS:
         p = cm4_proii.PROII_NTTL_SPECS[model]
         return [p["p1_fn"], p["p2_fn"]], p["ttl"], p["brand"], {p["grp_s"] + p["grp_off"]: 0}
@@ -162,6 +161,9 @@ def _thumb(model, original, image, *, stock=False, bind=None):
     if d["image"].lower().endswith(".dfu"):
         image = dfuse.unpack_dfu(image)["payload"]
     entries, value, profile, memory = _arm(model, original, stock=stock)
+    if not stock and model in legacy_direct.RECEIVERS and model != "v860iin_g3":
+        # Enter through the live property call, including the relay's TTL selector.
+        entries = [legacy_direct.RECEIVERS[model].call]
     end, stack = 0x2003FF00, 0x2003FE00
     cpu = Uc(UC_ARCH_ARM, UC_MODE_MCLASS | UC_MODE_THUMB)
     # V100's BC handler also reads the extended group table above 0x200A0000.

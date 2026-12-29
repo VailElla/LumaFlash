@@ -80,6 +80,30 @@ class SimRadioModeTest(unittest.TestCase):
         mgr.update_node_config("lamp", {"wireless_mode": "RX"})
         with self.assertRaisesRegex(SimError, "无线发射模式"):
             mgr.node_action("lamp", "shutter_fire")
+
+    def test_all_masters_isolate_pairing_without_requiring_replay_protection(self):
+        import feature_catalog
+        from sim.manager import StudioSimManager
+
+        for device in sorted(feature_catalog.TX):
+            for on, ar in ((False, False), (True, False), (True, True)):
+                with self.subTest(device=device, paired=on, protected=ar):
+                    mgr = StudioSimManager(protocol_only=True)
+                    try:
+                        radio = dict(rf_id=8, channel=18, key=0xD789)
+                        mgr.add_node(dict(node_id="master", device_id=device, wireless_mode="TX",
+                                          key_enabled=on, anti_replay=ar, **radio))
+                        mgr.add_node(dict(node_id="paired", device_id="ad200proii_mask",
+                                          key_enabled=True, anti_replay=ar, **radio))
+                        mgr.add_node(dict(node_id="legacy", device_id="ad100",
+                                          firmware_mode="original", key_enabled=False, **radio))
+                        shot = mgr.node_action("master", "test_fire")
+                        counts = {n["node_id"]: n["flash_count"] for n in shot["nodes"]}
+                        self.assertEqual((counts["paired"], counts["legacy"]), (int(on), int(not on)))
+                        self.assertEqual(len({f["sync_hex"] for f in shot["frames"]}), 1)
+                    finally:
+                        mgr.close()
+
     def test_ordinary_x3_key_on_isolates_and_key_off_keeps_id99_compat(self):
         from sim.manager import StudioSimManager
 
@@ -150,6 +174,8 @@ class SimRadioModeTest(unittest.TestCase):
         self.assertFalse(fire["node"]["dual_send"])
 
         mgr.update_node_config("master", {"options": {"mode": "id99"}, "key_enabled": True})
+        self.assertEqual(len(mgr.node_action("master", "test_fire")["frames"]), 1)
+        mgr.update_node_config("master", {"key_enabled": False})
         fire = mgr.node_action("master", "test_fire")
         self.assertEqual(len(fire["frames"]), 2)
         self.assertTrue(fire["node"]["dual_send"])
@@ -895,7 +921,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(lp_s["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 5))
         self.assertTrue(lp_s["action_result"].get("beep_frame_sent"))
         self.assertEqual(lp_s["action_result"].get("tx_buf_hex"), "D500")
-        # 热切换为 options={"mode": "id99"}，确认自动联动 ID=99 并双发 (0xD789^99=0xD7EA + 0x01F4)
+        # 兼容构建保留独立 ID。仅在 KEY 关闭且 ID=99 时双发。
         st, cfg_99, _, _ = http_req(
             self.port,
             "/api/sim/nodes/x3pros-opt-test/config",
@@ -903,7 +929,11 @@ class SimApiFullTest(unittest.TestCase):
             {"options": {"mode": "id99"}, "key_enabled": True},
         )
         self.assertEqual(st, 200, cfg_99)
-        self.assertEqual(cfg_99["node"]["rf_id"], 99)
+        self.assertEqual(cfg_99["node"]["rf_id"], 5)
+        st, changed, _, _ = http_req(
+            self.port, "/api/sim/nodes/x3pros-opt-test/config", "POST",
+            {"rf_id": 99, "key_enabled": False})
+        self.assertEqual(st, 200, changed)
         st, fire_99, _, _ = http_req(
             self.port, "/api/sim/nodes/x3pros-opt-test/action", "POST", {"action": "test_fire"}
         )

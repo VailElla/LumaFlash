@@ -2496,7 +2496,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         _emit_addr(3, AR_ON_FLAG_RAM)
         a.ldrb(0, 3)
         a.cmp_imm(0, 0)
-        a.beq("pump_c0_no_ar")
+        a.beq("pump_c0_key" if spec.id99_compat else "pump_c0_no_ar")
         _emit_addr(3, spec.rf_dual_ram)
         a.movs(0, 0)
         a.strb(0, 3)
@@ -2518,7 +2518,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.b_w(spec.rf_pump_epi)
     if spec.id99_compat:
         # A queued compatibility copy may still be pending when KEY turns on.
-        a.b_w("pump_c0_key")
+        if not eff_ar:
+            a.b_w("pump_c0_key")
         a.label("pump_c0_legacy")
         _id99_or(3, "pump_c0_ord_clr")
     a.label("pump_c0_no_ar")
@@ -4999,8 +5000,8 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
                           ident: int, key_on: int, pkt: bytes,
                           patched_mode: bool = True, dual_send: bool = True,
                           id99_mode: bool = False, ord_sync_override: int | None = None,
-                          desc_prefix: str = "") -> tuple[bool, str]:
-    """Unicorn 真实多 tick 执行 RF_ENQ + RF_PUMP 队列状态机，校验常亮灯等 4B 帧在 KEY^ID 下双发。"""
+                          desc_prefix: str = "", pending_copy: bool = False) -> tuple[bool, str]:
+    """Replay complete RF_ENQ and RF_PUMP events, including a pending legacy copy."""
     from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
     from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
                                    UC_ARM_REG_R3, UC_ARM_REG_LR, UC_ARM_REG_PC,
@@ -5017,7 +5018,7 @@ def _check_rf_pump_common(image: bytes, base: int, key: int,
     uc.mem_write(AR_ON_FLAG_RAM, b"\x00")
     uc.mem_write(busy_flag, b"\x00")
     uc.mem_write(rf_head_ram - 3, b"\x00\x00\x00\x00\x00")
-    uc.mem_write(rf_dual_ram, b"\x00")
+    uc.mem_write(rf_dual_ram, bytes([pending_copy]))
 
     seq: list[tuple] = []
     fifo_payloads: list[bytes] = []
@@ -7580,12 +7581,12 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
 
     # Exercise both positions on ID 99, including the queued lighting path.
     if spec.id99_compat:
-        for enabled in (0, 1):
+        for enabled, pending in ((0, False), (1, False), (1, True)):
             results.append(_check_rf_pump_common(
                 patched, spec.base, key, spec.rf_pump, spec.rf_enq, spec.write_reg, spec.strobe,
                 spec.gpio_write, spec.settings, spec.busy_flag, spec.rf_head_ram, spec.rf_fifo,
                 spec.rf_dual_ram, flag_ram, touch_ui, ident=99, key_on=enabled, pkt=b"\xd5\x89\0\0",
-                dual_send=not enabled, id99_mode=not enabled,
+                dual_send=not enabled, id99_mode=not enabled, pending_copy=pending,
             ))
     for ident, pkt in (
         (5, b"\xd5\x89\x00\x00"),

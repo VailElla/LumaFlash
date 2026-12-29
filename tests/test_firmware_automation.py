@@ -25,6 +25,19 @@ class VersionTests(unittest.TestCase):
     def check(self, current, **kwargs):
         return ci.check_record(self.old, current, archive.json_bytes(current), **kwargs)
 
+    def test_pairing_migration_requires_all_variants(self):
+        previous = dict(self.old, pairing=pub.pairing.PREVIOUS,
+                        targets={"a": {"sha256": "old", "linked": "paired"}})
+        current = dict(self.old, pairing=pub.pairing.DEFAULT,
+                       targets={"a": {"sha256": "new", "linked": "new-linked"}})
+        self.assertEqual(ci.decide(previous, current), "propose")
+        with self.assertRaises(ValueError):
+            ci.decide(current, previous)
+        for partial in ({"sha256": "old", "linked": "new-linked"},
+                        {"sha256": "new", "linked": "paired"}, {"sha256": "new"}):
+            with self.assertRaises(ValueError):
+                ci.decide(previous, dict(current, targets={"a": partial}))
+
     def test_source_and_version_pr(self):
         self.assertEqual(self.check(self.new), "propose")
         self.assertEqual(self.check(self.bumped, version_pr=True, changed_files={str(ci.RECORD)}), "publish")

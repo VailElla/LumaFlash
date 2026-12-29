@@ -10,7 +10,7 @@
   native_ttl 主控引擎 `0x081E8000..0x081EBFFF`（Proto `0x20` 22B `0xBA` + 根除 HSS +3EV 爆闪 + `0xB2` 预闪 + 线性 TCM）、
   Shadow Flash 保护区 `0x081EC000..0x081F3FFF`（0 差异）、内嵌热靴 STM32F0 `0x081F4000+`（94B SPI/Delay 去重双洞桩，
   `native_ttl=False` 时热靴 0 改动）；
-- 同时保留 `--opt mode=id99` 旧版 ID=99 兼容回退档（按 `KEY ^ 99` 双发，含 `v9.1.2`、1/1024 动态缩放与 `led_mgr`/`led_prog`）。
+- 同时保留 `--opt mode=id99` 独立 KEY、抗重放与 TTL 协议选择（仅 KEY 关闭且 ID=99 时兼容双发，含 `v9.1.2`、1/1024 动态缩放与 `led_mgr`/`led_prog`）。
 """
 from __future__ import annotations
 

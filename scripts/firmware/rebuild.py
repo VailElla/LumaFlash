@@ -27,7 +27,7 @@ ARM = {
     "shared/mode_link": (
         "ad100ii_radio mode_sender mode_radio mode_receiver mode_bitmap mode_compact "
         "mode_button mode_pro mode_pro_page mode_rotary mode_strobe mode_snapshot mode_eeprom "
-        "mode_relay mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
+        "mode_relay relay_ttl mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
         "mode_segment_p mode_segment_menu mode_segment_menu_p mode_segment_receive"
     ),
     "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
