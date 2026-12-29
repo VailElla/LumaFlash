@@ -155,7 +155,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:18780/api/health
           curl -fsS http://127.0.0.1:18780/ -o "$RUNNER_TEMP/home.html"
-          grep -q "刷写固件和模拟引闪" "$RUNNER_TEMP/home.html"
+          grep -q "<title>LumaFlash · 制作与刷写增强固件</title>" "$RUNNER_TEMP/home.html"
           grep -q "/static/home.js" "$RUNNER_TEMP/home.html"
           curl -fsS http://127.0.0.1:18780/static/home.js -o "$RUNNER_TEMP/home.js"
           test -s "$RUNNER_TEMP/home.js"
