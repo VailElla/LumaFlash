@@ -177,28 +177,33 @@ export async function x3proBuildChecks({evalJs, check}) {
       if (!card.data.anti_replay_active) return "保护模式没有激活";
       const generation = card.data.generation;
       choose(mode(), "id99");
-      if (!button("应用并重启").disabled || !buildSecret()?.disabled ||
-          !$("capControls").textContent.includes("先在「无线与配对」选择 KEY 或 OFF"))
-        return "兼容切换未明确阻止从现有保护状态直接重建";
-      apply();
+      if (legacyTtl().disabled || legacyTtl().value !== "true" || buildSecret().disabled ||
+          button("应用并重启").disabled || enhancedTouch().disabled || enhancedTouch().value !== "false" ||
+          !$("capControls").textContent.includes("仅关闭 KEY 并将无线 ID 设为 99 时兼容双发"))
+        return "兼容构建未保留保护、简洁界面或默认 TTL 选项";
       if (card.data.generation !== generation || !card.data.anti_replay_active || card.busy)
         return "仅选择兼容构建就修改了原设备";
-      choose(mode(), "keybtn");
-      if (button("应用并重启").disabled || buildSecret()?.disabled)
-        return "返回独立 KEY 未恢复可用的设置";
-      await pair(card, "OFF");
-      if (card.data.anti_replay_active) return "没有按明确选择退出模拟保护";
-      choose(mode(), "id99");
-      if (legacyTtl().disabled || legacyTtl().value !== "true" || !buildSecret()?.disabled ||
-          button("应用并重启").disabled || !enhancedTouch()?.disabled)
-        return "兼容构建的实际选项或默认 TTL 不正确";
       apply();
       await card.wait;
-      if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "id99"
-          || card.data.radioPolicy.ar_selectable || !select("TTL 发射")) return "兼容镜像未启用";
-      if (Object.hasOwn(credentials.get(card.item).options, "touch_ui"))
-        return "兼容构建提交了不适用的触摸选项";
       inspector(card);
+      if (card.data.displayExecution !== "firmware" || card.data.radioPolicy.pairing !== "id99"
+          || !card.data.radioPolicy.ar_selectable || !card.data.anti_replay_active || card.data.dual_send)
+        return "兼容镜像未保留抗重放或误启双发";
+      if (!select("TTL 发射") || card.data.ttl_protocol !== "standard" ||
+          card.data.capabilities.radio.touch_key || credentials.get(card.item).options.touch_ui !== false)
+        return "兼容镜像未保留简洁界面、原版 TTL 或切换入口";
+      if (!select("模式联动") || button("AR")?.getAttribute("aria-pressed") !== "true" ||
+          !button("KEY") || !button("OFF")) return "兼容镜像缺少模式联动或配对菜单";
+      choose(select("无线 ID"), "99");
+      await card.dispatchDone;
+      inspector(card);
+      if (card.data.rf_id !== 99 || card.data.dual_send) return "仅切换无线 ID 就启用了双发";
+      await pair(card, "OFF");
+      if (card.data.anti_replay_active || !card.data.dual_send) return "关闭 KEY 后未按无线 ID 99 双发";
+      choose(select("无线 ID"), "0");
+      await card.dispatchDone;
+      inspector(card);
+      if (card.data.dual_send) return "离开无线 ID 99 后仍然双发";
       choose(mode(),"keybtn");
       if (!legacyTtl().disabled) return "独立 KEY 混入兼容选项";
       if (enhancedTouch()?.disabled || enhancedTouch()?.value !== "false")

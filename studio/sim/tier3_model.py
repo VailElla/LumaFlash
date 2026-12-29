@@ -467,7 +467,7 @@ class BaseSimNode:
 
     def _radio_actions(self, actions):
         radio = self.build_caps["radio"]
-        if "toggle_key" in actions and self.firmware_mode == "patched" and radio.get("pairing") == "key":
+        if "toggle_key" in actions and self.firmware_mode == "patched" and radio.get("pairing") in ("key", "id99"):
             actions.append("set_pairing_mode")
             if self.wireless_mode == "TX" and radio.get("mode_link_tx"):
                 actions.append("set_mode_link")
