@@ -18,7 +18,10 @@ from urllib.parse import urljoin, urlsplit
 from .firmware_probe import inspect_firmware
 from . import local_patch, pairing, release_contract as contract
 
-DEFAULT_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
+RETIRED_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
+PINNED = contract.Release(contract.PREFIX + contract.FIRST_UNIFIED, contract.FIRST_UNIFIED,
+                          frozenset({contract.FULL_MANIFEST, contract.PATCH_MANIFEST}))
+DEFAULT_SOURCE = PINNED.url(contract.FULL_MANIFEST)
 MIB = 1024 * 1024
 
 
@@ -135,6 +138,13 @@ def _check_official(full):
         raise ValueError("完整固件清单缺少对应的更新包版本。")
 
 
+def _check_standard(doc):
+    _check_official(doc)
+    if (doc.get("pairing") != pairing.DEFAULT or doc.get("profile") != "author-default"
+            or any("linked" in row or "lumasync" in row for row in doc["targets"])):
+        raise ValueError("完整固件清单必须使用标准版和默认配对。")
+
+
 def _check_companion(full, changes):
     # Both editions are built with the same pairing value.
     def hardware(doc, option):
@@ -160,49 +170,63 @@ class OnlineFirmware:
         if release_listing is None and fetch is download:
             self.release_listing = lambda: self.fetch(contract.INDEX, 2 * MIB)
 
-    def _release(self):
-        if self.release_listing is None:
-            return None
-        try:
-            index = self.release_listing()
-        except (OSError, HTTPException):
-            cached = self.cache / "official-releases.json"
-            if not cached.is_file():
-                return None
-            return contract.official_firmware(cached.read_bytes())
-        entry = contract.official_firmware(index)
-        if entry is not None:
-            _save(self.cache / "official-releases.json", index)
-        return entry
+    def _standard(self, *, patches=False):
+        cached = self.cache / "official-releases.json"
+        entry = None
+        live = False
+        if self.release_listing is not None:
+            try:
+                index = self.release_listing()
+            except (OSError, HTTPException):
+                pass
+            else:
+                entry = contract.official_firmware(index)
+                live = entry is not None
+        if entry is None and cached.is_file():
+            entry = contract.official_firmware(cached.read_bytes())
+        if entry is None or contract.version_key(entry.version) < contract.version_key(PINNED.version):
+            entry = PINNED
+            live = False
+        result = self.unified_catalog(entry, patches=patches)
+        if live:
+            _save(cached, index)
+        return result
 
     def catalog(self, source=None):
-        if source is None and self.preference.is_file():
+        saved = source is None and self.preference.is_file()
+        if saved:
             source = self.preference.read_text(encoding="utf8")
         source = _https(source or os.getenv("LUMAFLASH_MANIFEST_URL") or DEFAULT_SOURCE)
-        if source == DEFAULT_SOURCE and (entry := self._release()) is not None:
-            result = self.unified_catalog(entry)
+        if source in (DEFAULT_SOURCE, RETIRED_SOURCE):
+            result = self.official_catalog()
             if self.preference.is_file():
                 _save(self.preference, DEFAULT_SOURCE.encode())
             return result
         doc, offline = self._read_catalog(source)
-        _save(self.preference, source.encode())
+        # Explicit historical imports must never become tomorrow's default.
+        historical = doc.get("pairing") == pairing.PREVIOUS or any(
+            "linked" in r or "lumasync" in r for r in doc["targets"])
+        if historical and saved:
+            _save(self.preference, DEFAULT_SOURCE.encode())
+            return self.official_catalog()
+        if not historical:
+            _save(self.preference, source.encode())
         return self._summary(source, doc, offline)
 
     def official_catalog(self):
-        """Read the complete-image lane without changing a saved mirror."""
-        if (entry := self._release()) is not None:
-            return self.unified_catalog(entry)
-        full, offline = self._read_catalog(DEFAULT_SOURCE, validate=_check_official)
-        return self._summary(DEFAULT_SOURCE, full, offline)
+        return self._standard()
+
+    def patch_catalog(self):
+        return self._standard(patches=True)
 
     def unified_catalog(self, entry, *, patches=False):
         """Read one staged release without changing the saved or legacy mirror."""
         if not entry.unified:
             raise ValueError("Expected a unified firmware release")
-        version = contract.normalized(entry.version, short=True)
+        version = contract.firmware_version(entry.version)
 
         def check(doc):
-            _check_official(doc)
+            _check_standard(doc)
             if doc["version"] != version:
                 raise ValueError("统一发布的固件版本与清单不符。")
 
@@ -211,16 +235,6 @@ class OnlineFirmware:
         if not patches:
             return self._summary(source, full, offline)
         source = entry.url(contract.PATCH_MANIFEST)
-        changes, cached = self._read_catalog(source, validate=lambda doc: _check_companion(full, doc))
-        return self._summary(source, changes, offline or cached)
-
-    def patch_catalog(self):
-        # Resolve the paired catalog without replacing a user-selected mirror.
-        if (entry := self._release()) is not None:
-            return self.unified_catalog(entry, patches=True)
-        full, offline = self._read_catalog(DEFAULT_SOURCE, validate=_check_official)
-        version = full["version"]
-        source = f"https://github.com/VailElla/LumaFlash/releases/download/v{version}/manifest.json"
         changes, cached = self._read_catalog(source, validate=lambda doc: _check_companion(full, doc))
         return self._summary(source, changes, offline or cached)
 
@@ -244,9 +258,11 @@ class OnlineFirmware:
 
     @staticmethod
     def _summary(source, doc, offline):
+        from .firmware_library import current_labels
         fields = ("id", "model", "mount", "input_version", "generation", "filename", "sha256", "patch", "input_sha256", "board")
         targets = []
-        for row in doc["targets"]:
+        for raw in doc["targets"]:
+            row = current_labels(raw)
             entry = {k: row.get(k) for k in fields}
             if "lumasync" in row:
                 entry["lumasync"] = {"sha256": row["lumasync"]["sha256"]}
@@ -300,8 +316,8 @@ class OnlineFirmware:
         path = self.cache / (hashlib.sha256(_https(source).encode()).hexdigest() + ".json")
         doc = _parse(path.read_bytes())
         if official:
-            _check_official(doc)
-            if source != DEFAULT_SOURCE and contract.unified_asset_version(source, contract.FULL_MANIFEST) != doc["version"]:
+            _check_standard(doc)
+            if contract.unified_asset_version(source, contract.FULL_MANIFEST) != doc["version"]:
                 raise ValueError("完整固件来源与当前发布不符。")
         row = next((r for r in doc["targets"] if r["id"] == target), None)
         inline = None

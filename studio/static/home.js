@@ -204,12 +204,12 @@ function matches(row, query) {
   const term = compact(query);
   if (!term) return true;
   if (!Luma.matchesBoard(row, term)) return false;
-  if (term.includes("z01") && !term.includes("无z01") && row.board === "标准版") return false;
+  if (term.includes("z01") && !term.includes("无z01") && row.board === "候选 1") return false;
   const mounts = row.mount.split("/");
   const fields = [row.id, row.family, row.name, row.board, row.searchBoard, row.role, describe(row)].map(compact);
   if (isMount(term)) return mounts.includes(term.toUpperCase());
   return fields.some(value => value.includes(term)) ||
-    query.trim().split(/\s+/).every(word => {
+    query.trim().replace(/候选\s+(?=\d)/g, "候选").split(/\s+/).every(word => {
       const token = compact(word);
       if (isMount(token)) return mounts.includes(token.toUpperCase());
       return fields.some(value => value.includes(token));
@@ -218,15 +218,15 @@ function matches(row, query) {
 
 const versionEvidenceHint = "可查本机以前的升级记录，也可请设备售后确认版本。";
 
-const trialHint = "分不清时可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。";
+const trialHint = "先按原文件摘要选择。若不匹配，重新进入升级模式，换用同型号、同协议、同卡口、同基版的另一候选，或恢复原固件。";
 
 function versionHint(family, row) {
   let note = "";
   if (family === "AD200 Pro") {
-    const version = row ? `当前选项：${row.id === "ad200a" ? "Version A 版" : "普通版"}。` : "";
-    note = version + "AD200 Pro 一代有普通版和 Version A 版。" + trialHint;
+    const version = row ? `当前选项：${row.board}。` : "";
+    note = version + "AD200 Pro 一代 G3 V1.60 有候选 1、候选 2。" + trialHint;
   } else if (family === "X2T") {
-    note = "X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。C 口 Z02 使用 G3 V2.0，单独选择。" + trialHint;
+    note = "X2T-C 和 S 的 G3 Legacy V1.4 各有两个候选。C 口 G3 V2.0 和 N 口不同基版不可混用。" + trialHint;
   } else if (row?.id === "x3pron") {
     note = "完整固件会改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
@@ -379,7 +379,7 @@ function filePrompt(mode, required) {
   text("choose", complete ? "选择完整固件并校验" : "选择文件并制作固件");
   text("fileHeading", complete ? "导入 " + state.target.name + " 完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
   text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" :
-    panel ? "标准固件已包含 LumaSync 联动。请用 LumaSync 连接引闪器和灯具。请勿用于正式拍摄。" :
+    panel ? "标准固件已包含 LumaSync 联动。请用 LumaSync 连接引闪器和灯具。连接后先检查灯组和亮度响应。" :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
     "更新包只包含改动部分。请从设备支持页面取得你有权使用的下列文件，解压后选择。");

@@ -215,6 +215,21 @@ class FirmwareImportTest {
         assertTrue(FirmwareProbe.inspect(packageWith(fri), "wrong.zip").valid)
     }
 
+    @Test fun publicNamesStillRequireTheSpecificOriginalAndTarget() {
+        val model = ReleaseTarget("2027.1.1", "x2tc", "X2T-C", "V1.01", "G3", "C", true)
+        val name = "X2TC_Z02_V1.01_LumaFlash_x2tc_2027.1.1.bin"
+        assertTrue(model.matchesFilename(name))
+        assertTrue(model.copy(model = "X2T-C Z02").matchesFilename(name))
+        assertFalse(model.copy(model = "X2T-S").matchesFilename(name))
+        assertFalse(model.copy(mount = "S").matchesFilename(name))
+        assertFalse(model.matchesFilename(name.replace("Z02", "Z01")))
+        assertFalse(model.matchesFilename(name.replace("_x2tc_", "_x2tc_v1_")))
+        val second = model.copy(model = "AD200 Pro", id = "ad200a", mount = "", inputVersion = "V1.60")
+        val original = "AD200pro_V1.60_VerA_LumaFlash_ad200a_2027.1.1.bin"
+        assertTrue(second.matchesFilename(original))
+        assertFalse(second.matchesFilename(original.replace("_VerA", "")))
+    }
+
     @Test fun hardwareMustAgreeWithBothG3NamesAndTheSelectedMount() {
         val container = FirmwareProbe.packG3V2Container(bin, "V480S_V1.03.bin")
         val image = FirmwareProbe.inspect(container, "V480C.bin")

@@ -166,16 +166,23 @@ def verify(folder: Path, inputs: Path | None):
     unified = (folder / "LumaFlash-patches.json").exists()
     manifest = "LumaFlash-patches.json" if unified else "manifest.json"
     checksums = "Patches-SHA256SUMS" if unified else "SHA256SUMS"
-    required = {name, name + ".sha256", manifest, checksums}
+    root_inventory = unified and (folder / "SHA256SUMS").exists()
+    required = {name, manifest, "SHA256SUMS"} if root_inventory else {name, name + ".sha256", manifest, checksums}
     if ({p.name for p in folder.iterdir()} != required
             or any(p.is_symlink() or not p.is_file() for p in folder.iterdir())):
-        raise ValueError("Expected exactly four regular release files")
-    if limited(folder / (name + ".sha256")) != archive.checksums({name: archive.file_sha(folder / name)}):
+        raise ValueError("Unexpected or missing release files")
+    if root_inventory:
+        sums = limited(folder / "SHA256SUMS").splitlines()
+        for file in (name, manifest):
+            expected = archive.checksums({file: archive.file_sha(folder / file)}).strip()
+            if [line for line in sums if line.endswith(b"  " + file.encode())] != [expected]:
+                raise ValueError("Bundle digest mismatch")
+    elif limited(folder / (name + ".sha256")) != archive.checksums({name: archive.file_sha(folder / name)}):
         raise ValueError("Bundle digest mismatch")
     doc, content = unpack(folder / name)
     sums = content["SHA256SUMS"].replace(b"  manifest.json\n", b"  " + manifest.encode() + b"\n")
     if (doc["version"] != folder.name or limited(folder / manifest) != content["manifest.json"]
-            or limited(folder / checksums) != sums):
+            or (not root_inventory and limited(folder / checksums) != sums)):
         raise ValueError("External release metadata differs from the ZIP")
     if inputs:
         from firmware.build import configure, expected, registry
@@ -231,7 +238,7 @@ def main():
     create.add_argument("--inputs", type=Path, default=ROOT / ".local/inputs")
     create.add_argument("--denylist", type=Path, default=os.environ.get("LOCAL_DENYLIST_FILE"))
     check = sub.add_parser("verify")
-    check.add_argument("folder", type=Path, help="Directory containing the four downloaded files")
+    check.add_argument("folder", type=Path, help="Directory containing the ZIP, patch manifest and SHA256SUMS")
     check.add_argument("--inputs", type=Path, help="Also reconstruct every target in memory")
     apply = sub.add_parser("apply")
     apply.add_argument("bundle", type=Path)

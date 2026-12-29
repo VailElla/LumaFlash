@@ -53,13 +53,18 @@ def component(value):
 
 def directory(row):
     # Studio list() shows family, then row.name and describe(row).
-    marker = row["board"].removesuffix(" " + row["version"])
+    marker = row["board"] if row["board"].startswith("候选 ") else ""
+    if row.get("id") in {"it32", "it32_wz", "ad100proii"}:
+        marker = row["board"].removesuffix(" " + row["version"])
     parts = [row["name"]]
     if row["mount"]:
         parts.append(row["mount"] + " 卡口")
     if marker and marker not in row["name"]:
         parts.append(marker)
-    parts += [row["generation"], row["version"]]
+    protocol = row["generation"]
+    if row["family"] == "X2T":
+        protocol = "G3 V2.0" if row.get("container") else "G3 Legacy"
+    parts += [protocol, row["version"]]
     return "/".join(map(component, (row["category"], row["family"], " · ".join(parts))))
 
 
@@ -84,9 +89,9 @@ def readme(doc):
         "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
         f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
         "以下文件用于更新闪光灯、引闪器和接收器。", "",
-        "1. 按分类、型号、卡口和升级协议选择版本。AD200 Pro 一代和 X2T-S、C、N 的 G3 Legacy 两版分不清时，"
-        "可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
-        "X2T-C Z02 使用 G3 V2.0，单独选择。",
+        "1. 按型号、卡口、升级协议和基版选择。AD200 Pro 一代 G3 V1.60、X2T-C 和 X2T-S 的 G3 Legacy V1.4"
+        " 各有候选 1、候选 2。根据原文件摘要选择。若不匹配，重新进入升级模式，换用同型号、同协议、同卡口、"
+        "同基版的另一候选或恢复原固件。X2T-C G3 V2.0 和 X2T-N 的不同基版不可混用。",
         "2. 打开 .bin、.dfu 或 .fri 文件，选择 Download raw file。整包用户先解压。"
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",
         "3. 备份回退固件并确保供电稳定。在 LumaFlash 中选择本地固件，核实设备、版本和协议，再确认写入。"

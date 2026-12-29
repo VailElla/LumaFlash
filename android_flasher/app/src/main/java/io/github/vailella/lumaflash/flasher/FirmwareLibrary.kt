@@ -87,6 +87,19 @@ internal data class LibraryImage(
     }
 }
 
+// Normalize only the exact pre-migration labels. The input digest and ID remain binding.
+private val historicalLabels = mapOf(
+    "ad200" to listOf("无 Version A 贴纸", "候选 1", "AD200 Pro", "AD200 Pro"),
+    "ad200a" to listOf("有 Version A 贴纸", "候选 2", "AD200 Pro (VerA)", "AD200 Pro"),
+    "x2tc" to listOf("Z02", "G3 V2.0", "X2T-C Z02", "X2T-C"),
+    "x2tc_v1" to listOf("早期无标", "候选 1", "X2T-C", "X2T-C"),
+    "x2tc_z01" to listOf("Z01", "候选 2", "X2T-C Z01", "X2T-C"),
+    "x2ts_v1" to listOf("无 Z01", "候选 1", "X2T-S", "X2T-S"),
+    "x2ts" to listOf("Z01", "候选 2", "X2T-S Z01", "X2T-S"),
+    "x2tn" to listOf("无 Z01", "", "X2T-N", "X2T-N"),
+    "x2tn_z01" to listOf("Z01", "", "X2T-N Z01", "X2T-N"),
+)
+
 internal class LibraryCatalog(
     val version: String, val digest: String, val raw: ByteArray, parser: OnlineFirmware,
     base: LibraryCatalog? = null
@@ -110,7 +123,13 @@ internal class LibraryCatalog(
                 entry.inputDigest.matches(libraryHash) && !row.has("lumasync"))
             val identity = listOf("model", "mount", "board", "generation", "input_version",
                 "input_sha256", "format", "container", "family", "category", "kind", "source",
-                "catalog_matched").map { row.get(it) }
+                "catalog_matched").map { row.get(it) }.toMutableList()
+            historicalLabels[id]?.let { labels ->
+                if (identity[2] == labels[0] && identity[0] == labels[2]) {
+                    identity[2] = labels[1]
+                    identity[0] = labels[3]
+                }
+            }
             for (image in listOfNotNull(entry, entry.linked)) {
                 val linked = image.target.panel
                 val data = if (linked) row.getJSONObject("linked") else row

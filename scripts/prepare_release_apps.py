@@ -2,6 +2,7 @@
 import argparse
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -48,38 +49,60 @@ def prepare(snapshot, output):
     write_build(doc, full / "assets" / lib.filename(doc["version"]), snapshot / "legacy" / doc["version"], output)
 
 
-def published(output):
-    """Recover the same build pins for the manual post-publication platform checks."""
-    version = json.loads(package.git("show", "HEAD:scripts/firmware/release.json"))["version"]
-    url = contract.DOWNLOAD + contract.PREFIX + contract.normalized(version) + "/"
+def published(output, tag, commit):
+    """Replay the tagged source, even after a later commit changes main's release record."""
+    version = tag.removeprefix(contract.PREFIX)
+    if tag != contract.PREFIX + contract.normalized(version) or not re.fullmatch("[a-f0-9]{40}", commit):
+        raise ValueError("Expected a canonical release tag and full commit SHA")
+    if package.git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip() != commit:
+        raise ValueError("Release tag does not resolve to the requested commit")
+    recover(output, tag, commit, app_release.get)
+
+
+def recover(output, tag, commit, fetch):
+    """Validate both staged rehearsals and published downloads against the same source."""
+    version = json.loads(package.git("show", commit + ":scripts/firmware/release.json"))["version"]
+    if tag != contract.PREFIX + contract.normalized(version):
+        raise ValueError("Release tag disagrees with the reviewed record")
+    url = contract.DOWNLOAD + tag + "/"
+    descriptor = json.loads(fetch(url + contract.DESCRIPTOR, 128 * 1024), object_pairs_hook=contract.pairs)
+    if (descriptor["schema"] != contract.SCHEMA or descriptor["tag"] != tag
+            or descriptor["version"] != contract.normalized(version) or descriptor["source"] != commit):
+        raise ValueError("Published descriptor does not match the selected tag and commit")
+
+    def get(name, limit):
+        data = fetch(url + name, limit)
+        spec = descriptor["assets"][name]
+        return lib.checked(data, spec["sha256"], spec["size"])
+
     with tempfile.TemporaryDirectory() as tmp:
         firmware = Path(tmp) / lib.filename(version)
-        firmware.write_bytes(app_release.get(url + firmware.name, lib.MAX_PACKAGE))
+        firmware.write_bytes(get(firmware.name, lib.MAX_PACKAGE))
         with lib.verified_zip(firmware.read_bytes()) as z:
             raw = lib.member(z, "manifest.json", lib.MAX_CATALOG)
-        if raw != app_release.get(url + contract.FULL_MANIFEST, lib.MAX_CATALOG):
+        if raw != get(contract.FULL_MANIFEST, lib.MAX_CATALOG):
             raise ValueError("Published manifest differs from the full ZIP")
         patches = Path(tmp) / version
         patches.mkdir()
         pack = archive.bundle_name(version)
-        for name in contract.required(contract.normalized(version))["patch"]:
-            data = app_release.get(url + name, lib.MAX_PACKAGE if name == pack else lib.MAX_CATALOG)
-            if name == contract.PATCH_MANIFEST:
-                name = "manifest.json"
-            elif name == "Patches-SHA256SUMS":
-                name = "SHA256SUMS"
-                data = data.replace(b"  LumaFlash-patches.json\n", b"  manifest.json\n")
-            (patches / name).write_bytes(data)
-        write_build(json.loads(raw), firmware, patches, output)
+        patch = get(pack, lib.MAX_PACKAGE)
+        (patches / pack).write_bytes(patch)
+        (patches / "manifest.json").write_bytes(get(contract.PATCH_MANIFEST, lib.MAX_CATALOG))
+        # Local producer checks are retained inside the ZIP and in the root inventory.
+        with lib.verified_zip(patch) as z:
+            sums = lib.member(z, "SHA256SUMS", lib.MAX_CATALOG)
+        (patches / "SHA256SUMS").write_bytes(sums)
+        (patches / (pack + ".sha256")).write_bytes(archive.checksums({pack: lib.sha(patch)}))
+        write_build(json.loads(raw), firmware, patches, output, commit=commit)
 
 
-def write_build(doc, firmware, patches, output):
+def write_build(doc, firmware, patches, output, *, commit=None):
     if output.exists() or output.is_symlink():
         raise ValueError("Use a fresh application build directory")
-    commit = package.git("rev-parse", "HEAD").decode().strip()
+    commit = commit or package.git("rev-parse", "HEAD").decode().strip()
     if doc["commit"] != commit or publisher.record(doc) != json.loads(
             package.git("show", commit + ":scripts/firmware/release.json")):
-        raise ValueError("Snapshot does not match the checked-out release record and commit")
+        raise ValueError("Snapshot does not match the selected release record and commit")
     version = doc["version"]
     publisher.verify_legacy(patches, doc)
     bundle, spec = package.reviewed(firmware)
@@ -109,12 +132,18 @@ def write_build(doc, firmware, patches, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--published", action="store_true", help="Download the already published page for verification")
+    parser.add_argument("--tag")
+    parser.add_argument("--commit")
     parser.add_argument("snapshot", type=Path, nargs="?")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.published == bool(args.snapshot):
         parser.error("Provide either a snapshot directory or --published")
     if args.published:
-        published(args.output)
+        if not args.tag or not args.commit:
+            parser.error("--published requires --tag and --commit")
+        published(args.output, args.tag, args.commit)
+    elif args.tag or args.commit:
+        parser.error("--tag and --commit require --published")
     else:
         prepare(args.snapshot, args.output)

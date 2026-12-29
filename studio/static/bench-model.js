@@ -3,7 +3,8 @@ const BenchModel = (() => {
   "use strict";
 
   const clean = text => String(text ?? "").normalize("NFKC").toLowerCase().replace(/[\s._()/·-]+/g, "");
-  const tokens = text => String(text).trim().split(/\s+/).filter(Boolean).map(clean);
+  // Keep the candidate number with its label so "2" cannot match the model X2T.
+  const tokens = text => String(text).trim().replace(/候选\s+(?=\d)/g, "候选").split(/\s+/).filter(Boolean).map(clean);
 
   function matches(row, query) {
     const mount = row.identity?.mount ?? row.mount ?? "";

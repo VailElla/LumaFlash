@@ -75,7 +75,7 @@ class AssistantTest(unittest.TestCase):
 
     def test_variants_are_distinct(self):
         matches = cli.find(server._device_rows(), "X2T-S")["matches"]
-        self.assertEqual({r["model"] for r in matches}, {"X2T-S Z01", "X2T-S 标准版"})
+        self.assertEqual({r["model"] for r in matches}, {"X2T-S 候选 2", "X2T-S 候选 1"})
         self.assertEqual({r["id"] for r in matches}, {"x2ts", "x2ts_v1"})
         found = cli.find(server._device_rows(), "X2T-S")
         self.assertTrue(found["needs_confirmation"])

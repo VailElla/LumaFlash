@@ -21,6 +21,27 @@ DEVICE_FIELDS = ("model", "mount", "board", "generation", "input_version", "inpu
                  "format", "container", "family", "category", "kind", "source", "catalog_matched")
 
 
+# Exact, one-way metadata migration. Input digest, protocol, mount and ID remain mandatory.
+LABELS = {
+    "ad200": ("无 Version A 贴纸", "候选 1", "AD200 Pro", "AD200 Pro"),
+    "ad200a": ("有 Version A 贴纸", "候选 2", "AD200 Pro (VerA)", "AD200 Pro"),
+    "x2tc": ("Z02", "G3 V2.0", "X2T-C Z02", "X2T-C"),
+    "x2tc_v1": ("早期无标", "候选 1", "X2T-C", "X2T-C"),
+    "x2tc_z01": ("Z01", "候选 2", "X2T-C Z01", "X2T-C"),
+    "x2ts_v1": ("无 Z01", "候选 1", "X2T-S", "X2T-S"),
+    "x2ts": ("Z01", "候选 2", "X2T-S Z01", "X2T-S"),
+    "x2tn": ("无 Z01", "", "X2T-N", "X2T-N"),
+    "x2tn_z01": ("Z01", "", "X2T-N Z01", "X2T-N"),
+}
+
+
+def current_labels(row):
+    labels = LABELS.get(row["id"])
+    if labels and (row.get("board"), row.get("model")) == (labels[0], labels[2]):
+        return dict(row, board=labels[1], model=labels[3])
+    return row
+
+
 class UpgradeRequired(ValueError):
     """Only an application release may change supported devices or interpretation."""
 
@@ -153,7 +174,7 @@ class Catalog:
                             and all((target, False) in images for target, _ in retired))
         expected = base.images.keys() - retired if consolidated else base.images.keys() if base else set()
         if base and (images.keys() != expected or any(
-                any(image[k] != base.images[name][k] for k in DEVICE_FIELDS)
+                any(current_labels(image)[k] != current_labels(base.images[name])[k] for k in DEVICE_FIELDS)
                 for name, image in images.items())):
             raise UpgradeRequired("机型或硬件版本有变化，请先升级完整应用。")
         if base:

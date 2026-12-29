@@ -53,13 +53,13 @@ const officialFirmware = (() => {
       } else if (match?.confidence === "hardware_ambiguous") {
         candidates = candidates.filter(r => match.candidates.includes(r.id));
       } else if (device.g3_v2 || device.g3_device_id) candidates = [];
-      if (!candidates.length) throw new Error("设备信息与所选版本不符或无法确认，请核对型号、卡口和板号。");
+      if (!candidates.length) throw new Error("设备信息与所选版本不符或无法确认，请核对型号、卡口、协议和基版。");
     } else if (scan.scan_warnings?.length) {
       throw new Error("设备检查未完成，请核对连接或手动选择版本。");
     }
     const score = r => {
       const marker = r.searchBoard ?? r.board;
-      return r.id === "ad200a" || /新板|Z02/.test(marker) ? 0 : r.id === "ad200" || /旧板|早期|无 /.test(marker) ? 2 : 1;
+      return ["ad200a", "x2tc"].includes(r.id) || /新板/.test(marker) ? 0 : r.id === "ad200" || /旧板|早期|无 /.test(marker) ? 2 : 1;
     };
     return [...candidates].sort((a,b) => score(a) - score(b))[0];
   }

@@ -32,7 +32,7 @@ class Halt(Exception):
             "incompatible": "设备与所选文件不兼容。核对型号、卡口和升级协议。",
             "transfer_failed": "传输未完成，不能据此判断版本。核实连接和升级模式后再考虑恢复。",
             "check_required": "先运行不带 --confirm 的同一命令预检设备。",
-            "not_trial_pair": "仅支持 AD200 Pro 一代和 X2T-C/N/S 同一款的两个 G3 Legacy 分支。",
+            "not_trial_pair": "仅支持 AD200 Pro 一代和 X2T-C/S 同一款的两个 G3 Legacy 分支。",
             "artifact_changed": "任务文件校验失败。保留原文件，重新准备任务。",
         }
         if code in hints:
@@ -45,11 +45,12 @@ PAIRS = {
     "ad200pro": ("ad200", "ad200a"),
     "x2ts": ("x2ts_v1", "x2ts"),
     "x2tc": ("x2tc_v1", "x2tc_z01"),
-    "x2tn": ("x2tn", "x2tn_z01"),
 }
 NAMES = {
-    "ad200": "AD200 Pro 标准版", "ad200a": "AD200 Pro Ver.A",
-    "x2ts_v1": "X2T-S 标准版", "x2tc_v1": "X2T-C 标准版", "x2tn": "X2T-N 标准版",
+    "ad200": "AD200 Pro 候选 1", "ad200a": "AD200 Pro 候选 2",
+    "x2ts_v1": "X2T-S 候选 1", "x2ts": "X2T-S 候选 2",
+    "x2tc_v1": "X2T-C 候选 1", "x2tc_z01": "X2T-C 候选 2", "x2tc": "X2T-C G3 V2.0",
+    "x2tn": "X2T-N V1.43", "x2tn_z01": "X2T-N V1.33",
     "it32": "iT32 普通版", "ad600m": "AD600M/AD600BM (G1)", "v860iin": "V860II-N (G1)",
 }
 

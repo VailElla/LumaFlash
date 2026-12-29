@@ -18,6 +18,12 @@ on:
         description: After publication only, also test the public packages against this previous app version
         type: string
         required: false
+      published_tag:
+        description: Exact release tag to replay with published_from
+        type: string
+      published_commit:
+        description: Full commit SHA at published_tag
+        type: string
       published_library:
         description: Optional latest compatible data version to check through the published apps (requires published_from)
         type: string
@@ -74,7 +80,11 @@ jobs:
       - if: needs.rebuild.outputs.snapshot_id
         run: python scripts/prepare_release_apps.py "${{ runner.temp }}/snapshot" release-build
       - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
-        run: python scripts/prepare_release_apps.py --published release-build
+        shell: bash
+        env:
+          TAG: ${{ inputs.published_tag }}
+          COMMIT: ${{ inputs.published_commit }}
+        run: python scripts/prepare_release_apps.py --published --tag "$TAG" --commit "$COMMIT" release-build
       - run: python scripts/build_flasher_exe.py --offline-library
         working-directory: ${{ env.APP_TREE }}
       - name: Verify a local fixture release and start the packaged app offline
@@ -98,7 +108,7 @@ jobs:
           name: LumaFlash-Windows-${{ github.sha }}
           path: release-build/dist/LumaFlash.exe
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   android:
     needs: [scope, rebuild]
@@ -142,7 +152,11 @@ jobs:
           echo "LUMAFLASH_FULL_TREE=$RUNNER_TEMP/snapshot/full/tree" >> "$GITHUB_ENV"
           echo "LUMAFLASH_LEGACY_MANIFEST=$RUNNER_TEMP/snapshot/legacy/$version/manifest.json" >> "$GITHUB_ENV"
       - if: github.event_name == 'workflow_dispatch' && inputs.published_from != ''
-        run: python scripts/prepare_release_apps.py --published release-build
+        shell: bash
+        env:
+          TAG: ${{ inputs.published_tag }}
+          COMMIT: ${{ inputs.published_commit }}
+        run: python scripts/prepare_release_apps.py --published --tag "$TAG" --commit "$COMMIT" release-build
       - run: gradle --no-daemon -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
         env:
           LUMAFLASH_LIBRARY_TEST: ${{ runner.temp }}/cross-client
@@ -216,7 +230,7 @@ jobs:
           name: LumaFlash-Android-${{ github.sha }}
           path: release-build/android_flasher/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   rebuild:
     needs: scope
@@ -227,7 +241,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Never run untrusted fork code with the input reader or decryption key.
     if: >-
-      needs.scope.outputs.firmware != 'false' &&
+      needs.scope.outputs.firmware != 'false' && !inputs.published_from &&
       github.repository == 'VailElla/LumaFlash' &&
       (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
       (github.event_name != 'pull_request' ||
@@ -300,4 +314,32 @@ jobs:
             ${{ runner.temp }}/snapshot/full
             ${{ runner.temp }}/snapshot/legacy
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+
+  handoff:
+    needs: [rebuild, packaged, android]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.windows_asset &&
+      !inputs.published_from && needs.rebuild.outputs.snapshot_id &&
+      github.ref == 'refs/heads/main' && github.repository == 'VailElla/LumaFlash' &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: LumaFlash-*-${{ github.sha }}
+          path: verified
+      - name: Bind all verified inputs to this workflow run and commit
+        run: python scripts/release_handoff.py seal verified --run "$GITHUB_RUN_ID" --source "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LumaFlash-Handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          path: verified
+          if-no-files-found: error
+          retention-days: 7

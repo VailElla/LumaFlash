@@ -145,7 +145,7 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
         out.write(image)
     return {
         "id": name,
-        "model": info["model"],
+        "model": target_identity.display_model(info["model"]),
         "kind": info["kind"],
         "source": source.name,
         "generation": identity["generation"],

@@ -289,7 +289,9 @@ class LocalPatchTests(unittest.TestCase):
         def offline(*args):
             raise OSError("offline")
         client.fetch = offline
-        self.assertTrue(client.catalog()["offline"])
+        with self.assertRaises(OSError):
+            client.catalog()
+        self.assertTrue(client.catalog(self.url)["offline"])
         self.assertEqual(client.load(*args, patch.sha(linked), panel=True).raw_bytes, linked)
         self.assertEqual(client.load(*args, row["sha256"]).raw_bytes, self.image)
         self.row.pop("lumasync")

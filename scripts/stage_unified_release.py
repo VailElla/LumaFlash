@@ -57,7 +57,7 @@ def assets(channel, folder, version):
             raise ValueError(f"Duplicate or invalid {channel} asset: {name}")
         seen.add(name.casefold())
         checked[name] = file
-    required = contract.required(version)[channel]
+    required = contract.producer_files(version)[channel]
     if not required.issubset(checked):
         raise ValueError(f"Missing {channel} assets: {sorted(required - checked.keys())}")
     return checked
@@ -82,7 +82,7 @@ def validate_apps(app, inventory, version):
 
 
 def validate_library(folder, inventory, version, manifest_sha256):
-    library_version = contract.normalized(version, short=True)
+    library_version = contract.firmware_version(version)
     envelope = app_payload.read_file(folder / contract.LIBRARY_MANIFEST, app_release.MANIFEST_LIMIT)
     body = library_updates.verify(envelope, library_version)
     if body["manifest"] != manifest_sha256:
@@ -106,7 +106,7 @@ def qualify(app, firmware, patches, library, version, source):
         ("app", app), ("full", full), ("patch", patches))}
     validate_apps(app, inventory["app"], version)
     manifest = publish_firmware.verify(firmware)
-    if (manifest["version"] != contract.normalized(version, short=True)
+    if (manifest["version"] != contract.firmware_version(version)
             or manifest["commit"] != source):
         raise ValueError("Application version and firmware snapshot do not match")
     publish_firmware.verify_legacy(patches, manifest)
@@ -119,7 +119,7 @@ def qualify(app, firmware, patches, library, version, source):
 def stage(plan, inputs, output):
     """Place complete assets into a new directory only after all checks passed."""
     if plan["mode"] != "unified" or plan["tag"] != contract.PREFIX + plan["version"]:
-        raise ValueError("Use the established publisher for the one-time bridge")
+        raise ValueError("Invalid unified release plan")
     if output.exists() or output.is_symlink():
         raise FileExistsError("Release staging directory already exists")
     if not {"app", "full", "patch"}.issubset(inputs) or set(inputs) - set(RENAME):
@@ -130,7 +130,7 @@ def stage(plan, inputs, output):
         path = Path(scratch) / "assets"
         path.mkdir()
         for role, group in sorted(inputs.items()):
-            if not contract.required(plan["version"])[role].issubset(group):
+            if not contract.producer_files(plan["version"])[role].issubset(group):
                 raise ValueError(f"Missing {role} assets")
             for name, source in sorted(group.items()):
                 if (not contract.NAME.fullmatch(name) or name.casefold() in different_names
@@ -138,6 +138,9 @@ def stage(plan, inputs, output):
                         or source.is_symlink() or not source.is_file() or source.stat().st_size <= 0):
                     raise ValueError(f"Duplicate or invalid release asset: {name}")
                 different_names.add(name.casefold())
+                if contract.private_check(name) and name not in contract.required(plan["version"])[role]:
+                    # The root inventory covers every download. ZIPs retain their member checksums.
+                    continue
                 if role in {"full", "patch"} and name.endswith("-SHA256SUMS"):
                     # Rename only the external manifest entry. The original
                     # checksum file and original paths remain inside each ZIP.

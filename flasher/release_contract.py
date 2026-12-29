@@ -44,8 +44,17 @@ def pairs(values):
     return result
 
 
-def required(version):
-    fw = normalized(version, short=True)
+FIRST_UNIFIED = "2026.12.29.4"
+
+
+def firmware_version(version):
+    """Only historical snapshots used abbreviated years in firmware names and signed data."""
+    return normalized(version, short=version_key(version) <= version_key(FIRST_UNIFIED))
+
+
+def producer_files(version):
+    # Producers still prove each channel independently before assembly.
+    fw = firmware_version(version)
     return {
         "app": {APP_MANIFEST, "App-SHA256SUMS", "NOTICES.txt",
                 *(f"LumaFlash-{version}-{name}" for name in (
@@ -55,6 +64,17 @@ def required(version):
         "patch": {PATCH_MANIFEST, "Patches-SHA256SUMS", f"LumaFlash-{fw}.zip", f"LumaFlash-{fw}.zip.sha256"},
         "library": {LIBRARY_MANIFEST},
     }
+
+
+def private_check(name):
+    return name in {"App-SHA256SUMS", "Firmware-SHA256SUMS", "Patches-SHA256SUMS"} or name.endswith(".zip.sha256")
+
+
+def required(version):
+    files = producer_files(version)
+    if version_key(version) <= version_key(FIRST_UNIFIED):
+        return files
+    return {section: {n for n in names if not private_check(n)} for section, names in files.items()}
 
 
 @dataclass(frozen=True)
@@ -158,7 +178,7 @@ def unified_asset_version(url, name):
     version = url.removeprefix(prefix).removesuffix(suffix)
     try:
         if version == normalized(version):
-            return normalized(version, short=True)
+            return firmware_version(version)
     except ValueError:
         pass
     return None

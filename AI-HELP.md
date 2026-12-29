@@ -26,14 +26,14 @@ python3 scripts/ai_studio.py update "X3 Pro S" --profile "我的配置.json" --l
 
 ## 同款两版分不清
 
-AD200 Pro 一代有标准版和 Ver.A。X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。这些板型有时无法提前分辨。优先复用这台设备以前正常的版本。没有记录时，核对型号、卡口和升级协议，经用户同意后可先试一版。
+AD200 Pro 一代 G3 V1.60、X2T-S 和 X2T-C G3 Legacy V1.4 各有两个候选。优先按原文件摘要或既有升级记录匹配。确认型号、卡口、升级协议和基版并保留回退文件，经用户同意后才能试版。
 
 ```sh
 python3 scripts/ai_studio.py update "AD200 Pro" --trial --profile "我的配置.json" --latest
 python3 scripts/ai_studio.py update "X2T-S" --trial --profile "我的配置.json" --latest
 ```
 
-只选对应的一行。两版一起准备，默认先试标准版。想先试另一版可把型号换成它的完整名称或 ID。X2T-C Z02 属于 G3 V2.0，不能加入试版。
+只选对应的一行。两版一起准备，默认先试候选 1。要先试候选 2，可指定对应 ID。X2T-C G3 V2.0 单独选，X2T-N 按基版区分，不跨基版试刷。
 
 - 第一版传输完成、用户确认功能异常，运行 `feedback 任务号 abnormal`。看到 `alternate_ready`，让同一台设备重新进升级模式，再预检、按授权写入另一版、复测。正常就记录 `feedback 任务号 ok`。第二版也异常就记录 `abnormal`，停止换版。
 - 断线、传输失败或还在写入，先查 `progress`，报告状态，等用户检查连接。试版授权不含恢复。用户明确要求恢复基础文件时才用 `restore 任务号` 预检，再按 `next` 恢复。基础文件不包含设备里以前的定制设置。

@@ -33,7 +33,7 @@
     },
     "ad200": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 无 Version A 贴纸 · G3 · V1.60",
+      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 候选 1 · G3 · V1.60",
       "family": "AD200 Pro",
       "format": "G3_RAW_BIN",
       "input_sha256": "fc0f77f1eb1c9f9d6f1f96d15daa5722ae33a57fceffe1da02739530dd798bd0",
@@ -43,7 +43,7 @@
     },
     "ad200_v1": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD200/AD200 · 初代 · G2 · V2.6",
+      "directory": "独立闪光灯/AD200/AD200 · G2 · V2.6",
       "family": "AD200",
       "format": "G2_DFU",
       "input_sha256": "aafad9dc8fc739c1681ad473366bdd10b36ffa1fac91737218f0cf133a1b4af2",
@@ -53,7 +53,7 @@
     },
     "ad200a": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 有 Version A 贴纸 · G3 · V1.60",
+      "directory": "独立闪光灯/AD200 Pro/AD200 Pro · 候选 2 · G3 · V1.60",
       "family": "AD200 Pro",
       "format": "G3_RAW_BIN",
       "input_sha256": "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a",
@@ -133,7 +133,7 @@
     },
     "ad600": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD600／AD600B/AD600／AD600B · AD600 ／ B 共包 · G1 · V2.6",
+      "directory": "独立闪光灯/AD600／AD600B/AD600／AD600B · G1 · V2.6",
       "family": "AD600/AD600B",
       "format": "G1_FRI",
       "input_sha256": "2fc705b51231f3d3305272c7c5c4defefe2eebcf111c4a1afb015dd776571f47",
@@ -143,7 +143,7 @@
     },
     "ad600bm_g3": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600BM · BM 新板 · G3 · V1.3",
+      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600BM · G3 · V1.3",
       "family": "AD600M / AD600BM",
       "format": "G3_RAW_BIN",
       "input_sha256": "f7c3927c439a17238a560b593dfff70f91ca80ef919a913de77a6f06e01ab5d7",
@@ -163,7 +163,7 @@
     },
     "ad600m": {
       "category": "独立闪光灯",
-      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600M／AD600BM · M ／ BM 旧板共包 · G1 · V1.9",
+      "directory": "独立闪光灯/AD600M ／ AD600BM/AD600M／AD600BM · G1 · V1.9",
       "family": "AD600M / AD600BM",
       "format": "G1_FRI",
       "input_sha256": "1676a2008487bd7260e7eb728087982a698911c6f2a806c7249d984fd0c2daba",
@@ -273,7 +273,7 @@
     },
     "it32r": {
       "category": "机顶闪",
-      "directory": "机顶闪/iT32R/iT32R · C／N／S／F／O／L 卡口 · Test5 增强底包 · G3 · V1.02 Test5",
+      "directory": "机顶闪/iT32R/iT32R · C／N／S／F／O／L 卡口 · G3 · V1.02 Test5",
       "family": "iT32R",
       "format": "G3_CONTAINER",
       "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
@@ -773,7 +773,7 @@
     },
     "v860iin": {
       "category": "机顶闪",
-      "directory": "机顶闪/V860II/V860IIN · N 卡口 · N 旧板 · G1 · V1.9",
+      "directory": "机顶闪/V860II/V860IIN · N 卡口 · G1 · V1.9",
       "family": "V860II",
       "format": "G1_FRI",
       "input_sha256": "3e96019c8292ad4be09d8532572899f617dc2eed2625f742b34b6d9d4077f643",
@@ -783,7 +783,7 @@
     },
     "v860iin_g3": {
       "category": "机顶闪",
-      "directory": "机顶闪/V860II/V860II-N · N 卡口 · N 新板 · G3 · V2.0",
+      "directory": "机顶闪/V860II/V860II-N · N 卡口 · G3 · V2.0",
       "family": "V860II",
       "format": "G3_RAW_BIN",
       "input_sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
@@ -813,7 +813,7 @@
     },
     "x1rc": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-C · C 卡口 · 新板 · G3 · V26",
+      "directory": "接收器/X1R/X1R-C · C 卡口 · G3 · V26",
       "family": "X1R",
       "format": "G3_RAW_BIN",
       "input_sha256": "caceafa3695ecb6ca02743c80350d5d852974fde5c0556ef4985a9f89bc95559",
@@ -823,7 +823,7 @@
     },
     "x1rc_g1": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-C · C 卡口 · 旧板 · G1 · V18",
+      "directory": "接收器/X1R/X1R-C · C 卡口 · G1 · V18",
       "family": "X1R",
       "format": "G1_FRI",
       "input_sha256": "3ee7b9e7d5468dfe3f3622e86d688012f5d4df963250508172306502829179a6",
@@ -833,7 +833,7 @@
     },
     "x1rn": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-N · N 卡口 · 新板 · G3 · V22",
+      "directory": "接收器/X1R/X1R-N · N 卡口 · G3 · V22",
       "family": "X1R",
       "format": "G3_RAW_BIN",
       "input_sha256": "7acda1a174715e2d04ccd3eacf6c26eac6857e811865bfdf08edc2c929833c82",
@@ -843,7 +843,7 @@
     },
     "x1rn_g1": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-N · N 卡口 · 旧板 · G1 · V22",
+      "directory": "接收器/X1R/X1R-N · N 卡口 · G1 · V22",
       "family": "X1R",
       "format": "G1_FRI",
       "input_sha256": "d57b9ac277fd1767edbbfa59ac1455c4ec4804eddc9b7bbe5b33915cc1bc86ec",
@@ -853,7 +853,7 @@
     },
     "x1rs": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-S · S 卡口 · 新板 · G3 · V05",
+      "directory": "接收器/X1R/X1R-S · S 卡口 · G3 · V05",
       "family": "X1R",
       "format": "G3_RAW_BIN",
       "input_sha256": "fd9a48f69b6df59f99df97c803e767b6101a57ebb2856394e54d1c677bf913f3",
@@ -863,7 +863,7 @@
     },
     "x1rs_g1": {
       "category": "接收器",
-      "directory": "接收器/X1R/X1R-S · S 卡口 · 旧板 · G1 · V05",
+      "directory": "接收器/X1R/X1R-S · S 卡口 · G1 · V05",
       "family": "X1R",
       "format": "G1_FRI",
       "input_sha256": "140da97b37c5c18380bddf50510c6fab235fa191a95cbb7b6b818d83383b76d0",
@@ -923,7 +923,7 @@
     },
     "x2tc": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-C Z02 · C 卡口 · G3 · V1.01",
+      "directory": "引闪器/X2T/X2T-C · C 卡口 · G3 V2.0 · V1.01",
       "family": "X2T",
       "format": "G3_CONTAINER",
       "input_sha256": "d185e4101ad61422f2ac2bc9ee7ade1e6c245c6002361dfd50ed5f9e7b90210b",
@@ -933,7 +933,7 @@
     },
     "x2tc_v1": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-C · C 卡口 · 早期无标 · G3 · V1.4",
+      "directory": "引闪器/X2T/X2T-C · C 卡口 · 候选 1 · G3 Legacy · V1.4",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "81fe5ad50d9d97c1948c91c9b1037cf0d5fb68b0cd61a2c64eb84c426f2c8378",
@@ -943,7 +943,7 @@
     },
     "x2tc_z01": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-C Z01 · C 卡口 · G3 · V1.4",
+      "directory": "引闪器/X2T/X2T-C · C 卡口 · 候选 2 · G3 Legacy · V1.4",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "98b7c58ec4ccefdfd179e1ed18b9a622517ec8c4ca875a3f382ea71145b0d2eb",
@@ -953,7 +953,7 @@
     },
     "x2tf": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-F · F 卡口 · G3 · V1.40",
+      "directory": "引闪器/X2T/X2T-F · F 卡口 · G3 Legacy · V1.40",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "b9db231c8d11a35ea6c26c3ca51b3c77fa62e5dd4b432edb4d421c6c95f8cecf",
@@ -963,7 +963,7 @@
     },
     "x2tn": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-N · N 卡口 · 无 Z01 · G3 · V1.43",
+      "directory": "引闪器/X2T/X2T-N · N 卡口 · G3 Legacy · V1.43",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "8c8b4832ca24a5fe4198fa30246c40cab6439d000ad3c6801c97dfb8778e72ed",
@@ -973,7 +973,7 @@
     },
     "x2tn_z01": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-N Z01 · N 卡口 · G3 · V1.33",
+      "directory": "引闪器/X2T/X2T-N · N 卡口 · G3 Legacy · V1.33",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "55b8f3562de277cdf91fa398b0bcb3a5f5b5d59265d2e6041d8891304baa7b7d",
@@ -983,7 +983,7 @@
     },
     "x2to": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-O · O 卡口 · G3 · V1.3",
+      "directory": "引闪器/X2T/X2T-O · O 卡口 · G3 Legacy · V1.3",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "ef518d14eff1870c3f88d8ea2fa7430a23813ec95537edb7c2dc44e948d32142",
@@ -993,7 +993,7 @@
     },
     "x2tp": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-P · P 卡口 · G3 · V1.3",
+      "directory": "引闪器/X2T/X2T-P · P 卡口 · G3 Legacy · V1.3",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "02a95365858abe80072639e4113b910b0c4e56bf94cb8a33f085627c2c9c55d1",
@@ -1003,7 +1003,7 @@
     },
     "x2ts": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-S Z01 · S 卡口 · G3 · V1.4",
+      "directory": "引闪器/X2T/X2T-S · S 卡口 · 候选 2 · G3 Legacy · V1.4",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "478476447ff8d55496180facf578662dcbf9a1af0cf21f79df048b7df0a76efc",
@@ -1013,7 +1013,7 @@
     },
     "x2ts_v1": {
       "category": "引闪器",
-      "directory": "引闪器/X2T/X2T-S · S 卡口 · 无 Z01 · G3 · V1.4",
+      "directory": "引闪器/X2T/X2T-S · S 卡口 · 候选 1 · G3 Legacy · V1.4",
       "family": "X2T",
       "format": "G3_RAW_BIN",
       "input_sha256": "5ef99293fb2182bd2b686e49b767b96384935efbd7a5a0323eae293d85f35c98",
