@@ -3,7 +3,7 @@
 
 适用机型：X3-N / X3-F / X3-O / X3-L（以及供 X3-C / X3-S 复用触屏 UI / 常亮灯管理 / Unicorn 验证）。
 
-功能语义（CH+ID 双区分密钥模式 + 独立 KEY 设置页 + 九组常亮灯管理 + v9.1.2 标识）：
+功能语义（CH+ID 双区分密钥模式 + 独立 KEY 设置页 + 十六组常亮灯管理 + v9.1.2 标识）：
 1. **CH + ID 双区分同步字（`SYNC = KEY ^ eff_id`）**：
    - 取当前有效 ID：`eff_id = 0`（当 `RAM[id_off_flag_ram] != 0` 即 ID=OFF 时）否则 `RAM[id_ram] & 0x7F`；
    - KEY ON 双发：第 1 帧写 `SYNC = KEY ^ eff_id`，第 2 帧写原版 `50024 // (eff_id + 1)`；
@@ -16,8 +16,8 @@
      设置影子区空闲字节 `save_shadow_ram + 0x89`，启动时自动校验（未写态 `0xFF` 归一为 `0`），掉电永久记忆。
 3. **机内 AMOLED「常亮灯灯具管理（LED Lamp Management）」（`led_mgr=True`，需开启）**：
    - 在原生设置菜单新增独立格 **「LED灯 / LED Lamp」** 入口（Page 14），采用原版 `lv_obj` / `lbl_create` 生命周期零崩溃构建；
-   - 完整支持九组 + ALL（`ALL=0x50`、`A..F=0x0A..0x0F`、`1..3=0x01..0x03`）、开关、手动亮度 DIM（`0..100%`）、
-     色温 CCT（`2800K..6500K`）与 HYBRID 闪光同步；
+   - 完整支持十六组 + ALL（`ALL=0x50`、`A..F=0x0A..0x0F`、`0..9=0x00..0x09`）、开关、手动亮度 DIM（`0..100%`）、
+     色温 CCT（`1800K..10000K`）与 HYBRID 闪光同步；
    - 开启 KEY 模式时，常亮灯管理发出的所有 `send_short(0x89/0x88)` 与 `send_property` 帧自动双发（`KEY ^ eff_id` + 原版同步字）。
 4. **固件版本标识 `v9.1.2`**：设备信息页版本表原位更新为 `v9.1.2`（8B 槽零移位，全字库覆盖）。
 5. **物理长按拨轮 / M / C（PA9, mask 0x200）≈1.5s 同步兼容**，关闭 `touch_ui` 可回退纯物理长按 RAM 模式，关闭 `led_mgr` 可停用常亮灯菜单。
@@ -92,8 +92,8 @@ LED_STR_FLASH_ON_CN = "闪灯:开"
 LED_STR_FLASH_OFF_CN = "闪灯:关"
 LED_STR_FLASH_ON_EN = "Flash:ON"
 LED_STR_FLASH_OFF_EN = "Flash:OFF"
-LED_GRP_WIRES = (0x50, 10, 11, 12, 13, 14, 15, 1, 2, 3)
-LED_GRP_LABELS = ("GRP ALL", *(f"GRP {c}" for c in "ABCDEF123"))
+LED_GRP_WIRES = (0x50, *range(10, 16), *range(10))
+LED_GRP_LABELS = ("GRP ALL", *(f"GRP {c}" for c in "ABCDEF0123456789"))
 LED_GRP_COUNT = len(LED_GRP_WIRES)
 
 
@@ -612,17 +612,17 @@ def make_device_dict(spec: X3Spec) -> dict:
         "container_name": spec.container_name,
         "notes": (
             "CH+ID 双区分密钥（SYNC = KEY ^ eff_id）+ 独立新增 KEY 设置页（内置「抗重放」开关）+ 物理长按双模 + "
-            "主屏金色 KEY 徽章 + 九组常亮灯管理/HYBRID 闪光模式 + 4 槽位 A/B 原子预设保存/读取 + 保留 1/512 和 1/1，低功率扩展（按构建最远至 1/8192）与超频独立记忆 + 版本 v9.1.2："
+            "主屏金色 KEY 徽章 + 十六组常亮灯管理/HYBRID 闪光模式 + 4 槽位 A/B 原子预设保存/读取 + 保留 1/512 和 1/1，低功率扩展（按构建最远至 1/8192）与超频独立记忆 + 版本 v9.1.2："
             "100% 保留原版「引闪距离 / Trigger Dist」功能不占用，"
             "触摸「设置 -> KEY模式 (KEY Mode) -> KEY ON / KEY OFF / 抗重放」或长按拨轮/M/C (PA9) ≈1.5s 实时联动；"
             "开启「抗重放」后切换 12 字节 SPECK-64/128 滚动码 + 32-bit MAC + CC2500 白化 + 密钥频偏 + 严格单发；"
-            "开启常亮灯管理后，设置页增加「LED灯 / LED Lamp」，支持 ALL / A-F / 1-3 九组控制与 HYBRID 闪光联动；"
+            "开启常亮灯管理后，设置页增加「LED灯 / LED Lamp」，支持 ALL / A-F / 0-9 十六组控制与 HYBRID 闪光联动；"
             "新增 4 槽位预设（设置网格「预设 / Preset」与下拉快捷栏一键直达，双 2KB 扇区 A/B 掉电原子保护 + CRC16，绝不覆盖语言/亮度/KEY/抗重放）；"
             "选组页提供 LOW、OD，初次与复位均关。设备信息页显示版本 v9.1.2"
         ),
         "usage": {
             "on": "触摸屏「设置 -> KEY模式 (KEY Mode) -> 点击 KEY ON」，或长按拨轮 / M / C ≈1.5 秒（主屏顶部点亮金色 KEY 徽章并以 KEY^eff_id 发 [D5 00]）",
-            "tip": "不占 CH/ID 与「引闪距离」；KEY 选框内置独立「抗重放:关/开」开关；LOW、OD 各自开启后才可调到扩展档；独立「LED灯 (九组)」「KEY模式」与「预设 (P1-P4)」；版本 v9.1.2",
+            "tip": "不占 CH/ID 与「引闪距离」；KEY 选框内置独立「抗重放:关/开」开关；LOW、OD 各自开启后才可调到扩展档；独立「LED灯 (十六组)」「KEY模式」与「预设 (P1-P4)」；版本 v9.1.2",
             "toggle": "设置 -> KEY模式 (KEY Mode) -> 点击 KEY ON / KEY OFF / 抗重放，或长按拨轮/M/C 约 1.5s（触屏、主屏徽章与物理按键 100% 同步）",
             "preset": "主屏下拉快捷栏点击「预设 / Preset」或进入「设置 -> 预设 (Page 16)」：支持 P1..P4 共 4 槽位保存/读取/删除，A/B 双扇区掉电保护，读取自动保留亮度/语言/KEY/抗重放并直返主屏生效",
             "on_state": "主屏状态栏显示金色 KEY 徽章；独立 KEY 的引闪和选定的灯光指令只发送配对帧，抗重放开关与保护单独保留。",
@@ -1503,7 +1503,7 @@ def build_core_injection(spec: X3Spec, key: int,
         a.ldrb(0, 3, 5)               # led_flash_mode?
         a.cmp_imm(0, 0)
         a.beq("short_hybrid_ret")
-        a.ldrb(0, 3, 0)               # grp_idx: 0->0x50(ALL), 1..6->0x0A..0x0F(A..F), 7..9->0x01..0x03(1..3)
+        a.ldrb(0, 3, 0)               # grp_idx: 0->0x50(ALL), 1..6->0x0A..0x0F(A..F), 7..16->0x00..0x09(0..9)
         a.cmp_imm(0, 0)
         a.bne("short_hyb_nz")
         a.movs(0, 0x50)
@@ -1511,7 +1511,7 @@ def build_core_injection(spec: X3Spec, key: int,
         a.label("short_hyb_nz")
         a.cmp_imm(0, 7)
         a.blo("short_hyb_af")
-        a.subs_imm(0, 0, 6)           # indices 7..9 keep radio addresses 1..3
+        a.subs_imm(0, 0, 7)           # indices 7..16 map to addresses 0..9
         a.b_w("short_hyb_tx")
         a.label("short_hyb_af")
         a.adds_imm(0, 0, 7)
@@ -2314,7 +2314,7 @@ def build_ui_injection(spec: X3Spec, key: int,
 
 
 # ===========================================================================
-# 独立设置网格追加（LED灯 + KEY模式）与常亮灯九组管理 UI 注入（0x080EF000）
+# 独立设置网格追加（LED灯 + KEY模式）与常亮灯十六组管理 UI 注入（0x080EF000）
 # ===========================================================================
 _LED_UI_ITEMS: list[tuple[int, int, int, int, int, int, str, str]] = [
     # (x,   y,   w,   h, state_off, flags,   en_lbl,           cn_lbl)
@@ -2369,7 +2369,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
                         preset_font_addr: int = 0,
                         canon_ttl_page_addr: int = 0,
                         canon_ttl_font_addr: int = 0) -> tuple[bytes, dict]:
-    """生成设置网格追加格（LED灯 / KEY模式 / 预设 / TTL协议）与常亮灯九组管理界面（spec.led_inj_base 起）。
+    """生成设置网格追加格（LED灯 / KEY模式 / 预设 / TTL协议）与常亮灯十六组管理界面（spec.led_inj_base 起）。
 
     支持全部非空组合：按启用顺序分配 Page 14/15/16/17（默认 LED=14, KEY=15, 预设=16, TTL协议=17）。
     """
@@ -2543,7 +2543,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.label("ls_ret")
         a.pop(0xF8, pc=True)
 
-        # 3) build_led_page(win) -> Page 14 常亮灯灯具管理 AMOLED 重绘界面（九组 ALL/A..F/1..3）
+        # 3) build_led_page(win) -> Page 14 常亮灯灯具管理 AMOLED 重绘界面（十六组 ALL/A..F/0..9）
         a.label("build_led_page")
         a.push(0xF8, lr=True)             # push {r3,r4,r5,r6,r7,lr} (24B)
         a.sub_sp(16)                      # [sp+0..11]=参数, [sp+12]=card_tmp (total 40B, 8B对齐)
@@ -2718,7 +2718,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.add_sp(16)
         a.pop(0xF8, pc=True)
 
-        # 4) hlp_refresh_led_ui()：更新九组名称 + 高对比 AMOLED ON/OFF/Flash + DIM/CCT
+        # 4) hlp_refresh_led_ui()：更新十六组名称 + 高对比 AMOLED ON/OFF/Flash + DIM/CCT
         a.label("hlp_refresh_led_ui")
         a.push(0xF8, lr=True)             # push {r3..r7, lr} (24B)
         a.sub_sp(24)                      # [0]=amber, [4]=dark1A, [8]=bdr2E, [12]=muted8E, [16]=white, [20]=black
@@ -2730,7 +2730,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.bl(spec.lv_color_white); a.str_sp(0, 16)
         a.movs(0, 0); a.movs(1, 0); a.movs(2, 0); a.bl(spec.lv_color_rgb); a.str_sp(0, 20)
 
-        # 格式化组名 "GRP ALL" / "GRP A..F" / "GRP 1..3" 写入 lbl_grp ([state+0x10])
+        # 格式化组名 "GRP ALL" / "GRP A..F" / "GRP 0..9" 写入 lbl_grp ([state+0x10])
         a.movs(4, 0x4C)
         a.adds_reg(4, 5, 4)
         a.movs(0, ord("G")); a.strb_imm(0, 4, 0)
@@ -2746,7 +2746,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.b_w("rf_grp_apply")
         a.label("rf_grp_nz")
         a.cmp_imm(1, 7); a.blo("rf_grp_af")
-        a.subs_imm(1, 1, 6)
+        a.subs_imm(1, 1, 7)
         a.movs(0, ord("0")); a.adds_reg(1, 1, 0)
         a.b_w("rf_grp_ch")
         a.label("rf_grp_af")
@@ -2873,12 +2873,16 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.movs(0, 0); a.strb_imm(0, 6, 9)
         a.ldr(0, 5, 0x2C)
         a.cmp_imm(0, 0); a.beq("rf_done")
-        a.mov(1, 6); a.bl(spec.lv_label_set_text)
+        a.mov(1, 6)
+        a.cmp_imm(4, 100); a.blo("rf_cct_apply")
+        a.addr_label(1, "s_cct_high")
+        a.label("rf_cct_apply")
+        a.bl(spec.lv_label_set_text)
         a.label("rf_done")
         a.add_sp(24)
         a.pop(0xF8, pc=True)
 
-        # 5) led_page_cb(lv_event_t *e)：Page 14 全部触摸按键分发（九组 ALL/A..F/1..3）
+        # 5) led_page_cb(lv_event_t *e)：Page 14 全部触摸按键分发（十六组 ALL/A..F/0..9）
         a.label("led_page_cb")
         a.push(0xF8, lr=True)             # push {r3,r4,r5,r6,r7,lr}
         a.ldrb(1, 0, 8)                   # e->code
@@ -2925,14 +2929,14 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.strb_imm(6, 5, 0)
         a.b_w("lcb_refresh")
 
-        # 计算协议组号 r7: 0->0x50(ALL), 1..6->0x0A..0x0F(A..F), 7..9->0x01..0x03(1..3)
+        # 计算协议组号 r7: 0->0x50(ALL), 1..6->0x0A..0x0F(A..F), 7..16->0x00..0x09(0..9)
         a.label("lcb_calc_grp")
         a.ldrb(7, 5, 0)
         a.cmp_imm(7, 0); a.bne("lcb_grp_nz")
         a.movs(7, 0x50); a.b_w("lcb_chk_on")
         a.label("lcb_grp_nz")
         a.cmp_imm(7, 7); a.blo("lcb_grp_af")
-        a.subs_imm(7, 7, 6); a.b_w("lcb_chk_on")
+        a.subs_imm(7, 7, 7); a.b_w("lcb_chk_on")
         a.label("lcb_grp_af")
         a.adds_imm(7, 7, 7); a.adds_imm(7, 7, 2)
 
@@ -2968,15 +2972,15 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.movs(0, 0x88); a.bl(spec.send_short)
         a.b_w("lcb_refresh")
 
-        # DIM - / + (0..100 step 10 -> 同步 saved_dim)
+        # DIM - / + (0..100 step 1 -> 同步 saved_dim)
         a.label("lcb_chk_dim_m")
         a.ldr(0, 5, 0x34)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_dim_p")
         a.ldrb(2, 5, 2)
-        a.cmp_imm(2, 10); a.bhs("lcb_dm_sub")
+        a.cmp_imm(2, 1); a.bhs("lcb_dm_sub")
         a.movs(2, 0); a.b_w("lcb_dim_send")
         a.label("lcb_dm_sub")
-        a.subs_imm(2, 2, 7); a.subs_imm(2, 2, 3)
+        a.subs_imm(2, 2, 1)
         a.label("lcb_dim_send")
         a.strb_imm(2, 5, 2); a.strb_imm(2, 5, 6)
         a.mov(6, 2)
@@ -2993,24 +2997,21 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.ldr(0, 5, 0x38)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_cct_m")
         a.ldrb(2, 5, 2)
-        a.cmp_imm(2, 90); a.blo("lcb_dp_add")
+        a.cmp_imm(2, 100); a.blo("lcb_dp_add")
         a.movs(2, 100); a.b_w("lcb_dim_send")
         a.label("lcb_dp_add")
-        a.adds_imm(2, 2, 7); a.adds_imm(2, 2, 3)
+        a.adds_imm(2, 2, 1)
         a.b_w("lcb_dim_send")
 
-        # CCT - / + (2800K..6500K)
+        # CCT - / + (1800K..10000K)
         a.label("lcb_chk_cct_m")
         a.ldr(0, 5, 0x3C)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_cct_p")
         a.ldrb(2, 5, 3)
-        a.cmp_imm(2, 65); a.bne("lcb_cm_chk")
-        a.movs(2, 60); a.b_w("lcb_cct_send")
-        a.label("lcb_cm_chk")
-        a.cmp_imm(2, 32); a.bhs("lcb_cm_sub")
-        a.movs(2, 28); a.b_w("lcb_cct_send")
+        a.cmp_imm(2, 19); a.bhs("lcb_cm_sub")
+        a.movs(2, 18); a.b_w("lcb_cct_send")
         a.label("lcb_cm_sub")
-        a.subs_imm(2, 2, 4)
+        a.subs_imm(2, 2, 1)
         a.label("lcb_cct_send")
         a.strb_imm(2, 5, 3)
         a.mov(0, 7); a.movs(1, 0xD8); a.bl(spec.send_prop)
@@ -3020,10 +3021,10 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.ldr(0, 5, 0x40)
         a.cmp_reg(4, 0); a.bne_far("lcb_chk_flash")
         a.ldrb(2, 5, 3)
-        a.cmp_imm(2, 60); a.blo("lcb_cp_add")
-        a.movs(2, 65); a.b_w("lcb_cct_send")
+        a.cmp_imm(2, 100); a.blo("lcb_cp_add")
+        a.movs(2, 100); a.b_w("lcb_cct_send")
         a.label("lcb_cp_add")
-        a.adds_imm(2, 2, 4)
+        a.adds_imm(2, 2, 1)
         a.b_w("lcb_cct_send")
 
         # HYBRID Flash Mode
@@ -3058,6 +3059,7 @@ def build_led_injection(spec: X3Spec, touch_ui: bool = True, led_mgr: bool = Tru
         a.cstr("s_title_cn", LED_STR_TITLE_CN)
         a.cstr("s_title_en", LED_STR_TITLE_EN)
         a.cstr("s_grp_init", "GRP ALL")
+        a.cstr("s_cct_high", "CCT 10000K")
         a.cstr("s_on_cn", LED_STR_ON_CN)
         a.cstr("s_off_cn", LED_STR_OFF_CN)
         a.cstr("s_on_en", LED_STR_ON_EN)
@@ -3173,7 +3175,7 @@ def _led_patched_regions(spec: X3Spec, touch_ui: bool = True,
         (spec.set_menu_hook, spec.set_menu_hook_orig, b_sm.build(),
          "set_menu_build(0x%08X): BL -> 追加独立设置格（%s）" % (spec.set_menu_hook, desc_tiles)),
         (spec.led_inj_base, b"\xff" * len(led_code), led_code,
-         "空闲闪存 0x%08X 扩展设置格与常亮灯九组 UI 注入（%d B）" % (spec.led_inj_base, len(led_code))),
+         "空闲闪存 0x%08X 扩展设置格与常亮灯十六组 UI 注入（%d B）" % (spec.led_inj_base, len(led_code))),
     ]
 
 
@@ -6029,7 +6031,7 @@ def verify_touch_ui_suite(spec: X3Spec, orig: bytes, patched: bytes, key: int,
 
 
 def verify_led_fonts(spec: X3Spec, patched: bytes) -> tuple[bool, str]:
-    """校验常亮灯管理 UI（含九组与独立 KEY 格）全部中英文字库与大字/状态栏字库码点 100% 完整（零豆腐块）。"""
+    """校验常亮灯管理 UI（含十六组与独立 KEY 格）全部中英文字库与大字/状态栏字库码点 100% 完整（零豆腐块）。"""
     en_chars = parse_lv_font_chars(patched, spec.font_en_addr, base=spec.base)
     cn_chars = parse_lv_font_chars(patched, spec.font_cn_addr, base=spec.base)
     big_chars = parse_lv_font_chars(patched, spec.font_big45_addr, base=spec.base)
@@ -6050,14 +6052,14 @@ def verify_led_fonts(spec: X3Spec, patched: bytes) -> tuple[bool, str]:
             miss = [ch for ch in t if ord(ch) not in chars]
             if miss:
                 return False, "%s 缺少字符 %r (文本 %r)" % (label, miss, t)
-    return True, "常亮灯九组与独立 KEY UI 字库码点 100%% 覆盖（EN=%d / CN=%d / BIG45=%d，零豆腐块）" % (
+    return True, "常亮灯十六组与独立 KEY UI 字库码点 100%% 覆盖（EN=%d / CN=%d / BIG45=%d，零豆腐块）" % (
         len(en_chars), len(cn_chars), len(big_chars))
 
 
 def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
                      flag_ram: int | None = None, touch_ui: bool = True,
                      anti_replay: bool = False, tx_id: int = 0) -> list[tuple[bool, str]]:
-    """设置网格追加（LED灯 + KEY模式）与常亮灯九组管理静态 + Unicorn 全交互实测验证套件。"""
+    """设置网格追加（LED灯 + KEY模式）与常亮灯十六组管理静态 + Unicorn 全交互实测验证套件。"""
     results: list[tuple[bool, str]] = []
     if not spec.has_led_mgr:
         return results
@@ -6234,9 +6236,9 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         and uc.mem_read(spec.led_state_ram, 7) == b"\x00\x00\x32\x38\x01\x00\x32"
     )
     results.append((page_ok,
-                    "Unicorn Page 14 构建：14 控件(含九组切换/闪灯切换)/左白条就绪, 初始 GRP ALL / DIM 50%% / CCT 5600K / 闪灯:关, 原版 tbb 完好"))
+                    "Unicorn Page 14 构建：14 控件(含十六组切换/闪灯切换)/左白条就绪, 初始 GRP ALL / DIM 50%% / CCT 5600K / 闪灯:关, 原版 tbb 完好"))
 
-    # 3) ALL 与九组切换标签 & 协议组号(0x50, 0x0A..0x0F, 0x01..0x03) 逐一实测
+    # 3) ALL 与十六组切换标签 & 协议组号(0x50, 0x0A..0x0F, 0x00..0x09) 逐一实测
     def click(btn_ptr: int) -> list[tuple]:
         st["rf"].clear()
         uc.mem_write(ev_ptr, struct.pack("<IIII", 0, btn_ptr, 4, 0))
@@ -6248,39 +6250,44 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         return list(st["rf"])
 
     grp_cycle_ok = (st["lbl_texts"].get(lbl_grp) == "GRP ALL")
-    for idx, name in enumerate("ABCDEF123", 1):
+    for idx, name in enumerate("ABCDEF0123456789", 1):
         click(btn_grp_next)
         if st["lbl_texts"].get(lbl_grp) != f"GRP {name}":
             grp_cycle_ok = False
-    click(btn_grp_next)  # 3 -> ALL 回绕
+        grp_cycle_ok &= click(btn_off) == [("send_prop", bytes((0xA9, LED_GRP_WIRES[idx], 0xD3, 0)), None)]
+    click(btn_grp_next)  # 9 -> ALL 回绕
     grp_cycle_ok &= (st["lbl_texts"].get(lbl_grp) == "GRP ALL")
-    click(btn_grp_prev)  # ALL -> 3 反向回绕
-    grp_cycle_ok &= (st["lbl_texts"].get(lbl_grp) == "GRP 3")
-    # 实测组 3 (wire=0x03) 发 CCT+
-    rf_g3 = click(btn_cct_p)
-    grp_cycle_ok &= (rf_g3 == [("send_prop", b"\xa9\x03\xd8\x3c", None)])
+    click(btn_grp_prev)  # ALL -> 9 反向回绕
+    grp_cycle_ok &= (st["lbl_texts"].get(lbl_grp) == "GRP 9")
+    # 实测组 9 (wire=0x09) 发 CCT+
+    rf_g9 = click(btn_cct_p)
+    grp_cycle_ok &= (rf_g9 == [("send_prop", b"\xa9\x09\xd8\x39", None)])
     # 点击中间归 ALL
     click(card_grp)
     grp_cycle_ok &= (st["lbl_texts"].get(lbl_grp) == "GRP ALL")
-    # 恢复 cct=56
-    click(btn_cct_m)
+    # Check both endpoints and every 100 K detent, including 6100–6400 K.
+    for start, button, target in ((57, btn_cct_p, 100), (100, btn_cct_m, 18), (18, btn_cct_p, 56)):
+        step = 1 if target > start else -1
+        for n in range(start + step, target + step, step):
+            grp_cycle_ok &= click(button) == [("send_prop", bytes((0xA9, 0x50, 0xD8, n)), None)]
+            grp_cycle_ok &= st["lbl_texts"].get(lbl_cct) == f"CCT {n}00K"
 
-    # 再测组 F (idx=6, wire=0x0F) 与组 1 (idx=7, wire=0x01) 实发
+    # 再测组 F (idx=6, wire=0x0F) 与组 0 (idx=7, wire=0x00) 实发
     for _ in range(6):
         click(btn_grp_next)
     rf_gf = click(btn_on)
     click(btn_grp_next)
-    rf_g1 = click(btn_off)
+    rf_g0 = click(btn_off)
     click(card_grp)
     grp_cycle_ok &= (
         rf_gf == [("send_short", b"\xd5\x89", None),
                   ("send_prop", b"\xa9\x0f\xd3\x01", None),
                   ("send_prop", b"\xa9\x0f\xd6\x00", None),
                   ("send_prop", b"\xa9\x0f\xd1\x32", None)]
-        and rf_g1 == [("send_prop", b"\xa9\x01\xd3\x00", None)]
+        and rf_g0 == [("send_prop", b"\xa9\x00\xd3\x00", None)]
     )
     results.append((grp_cycle_ok,
-                    "Unicorn 常亮灯九组(ALL/A..F/1..3) 闭环实测：10 档双向循环/归ALL/组F(0x0F)/组1(0x01)/组3(0x03) 全部命中"))
+                    "Unicorn 常亮灯十六组(ALL/A..F/0..9) 逐组标签、发送与回绕"))
 
     # 4) 实跑触摸交互（KEY OFF 单发）：ALL ON -> DIM+/- -> CCT+/- -> 切 B 组 -> ALL OFF -> < Back
     rf_on = click(btn_on)
@@ -6309,16 +6316,16 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
                   ("send_prop", b"\xa9\x50\xd6\x00", None),
                   ("send_prop", b"\xa9\x50\xd1\x32", None)]
         and rf_dp == [("send_prop", b"\xa9\x50\xd6\x00", None),
-                      ("send_prop", b"\xa9\x50\xd1\x3c", None)]
-        and dim_txt1 == "DIM 60%"
+                      ("send_prop", b"\xa9\x50\xd1\x33", None)]
+        and dim_txt1 == "DIM 51%"
         and rf_dm == [("send_prop", b"\xa9\x50\xd6\x00", None),
                       ("send_prop", b"\xa9\x50\xd1\x32", None)]
         and dim_txt2 == "DIM 50%"
-        and rf_cp1 == [("send_prop", b"\xa9\x50\xd8\x3c", None)]
-        and rf_cp2 == [("send_prop", b"\xa9\x50\xd8\x41", None)]
-        and cct_txt1 == "CCT 6500K"
-        and rf_cm == [("send_prop", b"\xa9\x50\xd8\x3c", None)]
-        and cct_txt2 == "CCT 6000K"
+        and rf_cp1 == [("send_prop", b"\xa9\x50\xd8\x39", None)]
+        and rf_cp2 == [("send_prop", b"\xa9\x50\xd8\x3a", None)]
+        and cct_txt1 == "CCT 5800K"
+        and rf_cm == [("send_prop", b"\xa9\x50\xd8\x39", None)]
+        and cct_txt2 == "CCT 5700K"
         and rf_b_on == [("send_short", b"\xd5\x89", None),
                         ("send_prop", b"\xa9\x0b\xd3\x01", None),
                         ("send_prop", b"\xa9\x0b\xd6\x00", None),
@@ -6329,7 +6336,7 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         and uc.mem_read(spec.ui_busy_ram, 1)[0] == 0
     )
     results.append((ok_touch_off,
-                    "Unicorn 常亮灯触摸全流程(KEY OFF)：切组(ALL/B)、开关(89/D3/D6/88)、DIM(D1 50<->60%%)、CCT(D8 5600<->6500K)与返回全部精确命中"))
+                    "Unicorn 常亮灯触摸全流程(KEY OFF)：切组(ALL/B)、开关(89/D3/D6/88)、DIM(D1 50<->51%%)、CCT(D8 5600<->5800K)与返回全部精确命中"))
 
     # 5) 独立 KEY 下，普通常亮灯控制仍只发配对帧。
     ram_use = spec.persisted_key_ram if flag_ram is None else flag_ram
@@ -6356,7 +6363,7 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
                  + paired_once("send_prop", b"\xa9\x0f\xd3\x01")
                  + paired_once("send_prop", b"\xa9\x0f\xd6\x00")
                  + paired_once("send_prop", b"\xa9\x0f\xd1\x32"))
-    want_k_cct = paired_once("send_prop", b"\xa9\x0f\xd8\x34")
+    want_k_cct = paired_once("send_prop", b"\xa9\x0f\xd8\x37")
     results.append((rf_k_on == want_k_on and rf_k_cct == want_k_cct,
                     "Unicorn 常亮灯(KEY ON, ID=37)：配对单发，发送后恢复普通设置"))
 
@@ -6381,7 +6388,7 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
 
     hyb_off_ok = all(
         fire_short(hc) == [("send_short", bytes([0xD5, hc]), None),
-                           ("send_prop", b"\xa9\x50\xd1\x3c", None)]
+                           ("send_prop", b"\xa9\x50\xd1\x33", None)]
         for hc in spec.flash_hybrid_cmds
     )
     hyb_non_trig_ok = (
@@ -6389,28 +6396,29 @@ def verify_led_suite(spec: X3Spec, patched: bytes, key: int,
         and fire_short(0x89) == [("send_short", b"\xd5\x89", None)]
     )
 
-    # KEY ON + ID=37 + 组 3(wire=0x03)：引闪(0x09)只发配对闪光帧，再配对单发 [A9 03 D1 3C]
+    # KEY ON + ID=37 + 组 3(wire=0x03)：引闪(0x09)只发配对闪光帧，再配对单发 [A9 03 D1 33]
     uc.mem_write(ram_use, b"\x01")
-    click(btn_grp_prev)                # ALL -> 组 3 (0x03)
+    for _ in range(7):                 # ALL -> 9..3
+        click(btn_grp_prev)
     rf_hyb_keyon = fire_short(0x09)
-    want_hyb_keyon = paired_once("send_short", b"\xd5\x09") + paired_once("send_prop", b"\xa9\x03\xd1\x3c")
-    rf_fl_off = click(btn_flash)       # 关闭闪光模式 -> 恢复 saved_dim=60(0x3C)
+    want_hyb_keyon = paired_once("send_short", b"\xd5\x09") + paired_once("send_prop", b"\xa9\x03\xd1\x33")
+    rf_fl_off = click(btn_flash)       # 关闭闪光模式 -> 恢复 saved_dim=51(0x33)
     fl_txt_off = st["lbl_texts"].get(lbl_flash)
 
     hyb_ok = (
         rf_fl_on == [("send_prop", b"\xa9\x50\xd6\x00", None), ("send_prop", b"\xa9\x50\xd1\x00", None)]
         and fl_txt_on == LED_STR_FLASH_ON_CN
         and rf_fl_dp == [("send_prop", b"\xa9\x50\xd6\x00", None), ("send_prop", b"\xa9\x50\xd1\x00", None)]
-        and fl_dim_txt == "DIM 60%"
-        and st_hyb_on == b"\x01\x3c"
+        and fl_dim_txt == "DIM 51%"
+        and st_hyb_on == b"\x01\x33"
         and hyb_off_ok and hyb_non_trig_ok
         and rf_hyb_keyon == want_hyb_keyon
-        and rf_fl_off == paired_once("send_prop", b"\xa9\x03\xd6\x00") + paired_once("send_prop", b"\xa9\x03\xd1\x3c")
+        and rf_fl_off == paired_once("send_prop", b"\xa9\x03\xd6\x00") + paired_once("send_prop", b"\xa9\x03\xd1\x33")
         and fl_txt_off == LED_STR_FLASH_OFF_CN
         and bytes(uc.mem_read(spec.led_state_ram + 5, 1)) == b"\x00"
     )
     results.append((hyb_ok,
-                    "Unicorn HYBRID 常亮灯闪光模式(九组)：开启发0%%、调光保存60%%、引闪[09/19/1A/21]后配对单发恢复组3(0x03) D1=60%%、关闭还原"))
+                    "Unicorn HYBRID 常亮灯闪光模式(十六组)：开启发0%%、调光保存51%%、引闪[09/19/1A/21]后配对单发恢复组3(0x03) D1=51%%、关闭还原"))
     return results
 
 
@@ -8952,7 +8960,7 @@ def verify_hotshoe_shutter_suite(spec: X3Spec, patched: bytes, key: int,
 
 def verify(spec: X3Spec, patched: bytes, key: int,
            options: dict | None = None) -> list[tuple[bool, str]]:
-    """静态检查 + Unicorn 真实 Thumb-2 执行验证（KEY^eff_id 双发 + 抗重放 12B + 长按开关 + 独立 KEY 设置格 + 常亮灯九组 + v9.1.2）。"""
+    """静态检查 + Unicorn 真实 Thumb-2 执行验证（KEY^eff_id 双发 + 抗重放 12B + 长按开关 + 独立 KEY 设置格 + 常亮灯十六组 + v9.1.2）。"""
     key = common.validate_key(key)
     x3_preset = _load_x3_preset()
     has_pr = x3_preset.detect_preset_from_image(spec, patched)
@@ -9237,7 +9245,7 @@ def verify(spec: X3Spec, patched: bytes, key: int,
             spec, orig, patched, key, led_mgr=led_mgr,
             anti_replay=anti_replay, tx_id=tx_id))
 
-    # 5l) led_mgr=True 时运行机内常亮灯九组灯具管理 UI + HYBRID 闪光模式验证
+    # 5l) led_mgr=True 时运行机内常亮灯十六组灯具管理 UI + HYBRID 闪光模式验证
     if led_mgr:
         results.extend(verify_led_suite(
             spec, patched, key, flag_ram=flag_ram, touch_ui=touch_ui,

@@ -721,14 +721,13 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if "led_mgr" in opt and did in MODELING_REMOTE | HEAD_EDITOR:
         add("C06", OPTIONS["led_mgr"][1], ("led_mgr",))
         if did in HEAD_EDITOR:
-            groups = "A–F" if did in HEAD_ROWS else "A–F 与 0–9"
-            features["C06"]["limitation"] = f"独立灯具页可选 {groups}，单次编辑开关、亮度或色温。"
+            features["C06"]["limitation"] = "独立灯具页可选 A–F 与 0–9，单次编辑开关、亮度或色温。"
         if "dual" in lighting:
             add("C07", "双模式调色", ("led_mgr",))
         if "program" in lighting:
             add("C08", "机内灯光编程", ("led_mgr",))
             if did in LAMP_STEPS:
-                features["C08"]["limitation"] = "连续 1–4 步，每步选一组的开关、亮度或色温。重启清空。"
+                features["C08"]["limitation"] = "连续 1–4 步，每步可独立选择 A–F 或 0–9 的开关、亮度或色温。重启清空。"
     if did in USB_TRIGGER and "usb_trigger" in opt:
         add("C09", "USB 引闪", ("usb_trigger",))
         if did in USB_OPTIONAL:

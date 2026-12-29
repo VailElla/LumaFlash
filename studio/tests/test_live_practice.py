@@ -274,7 +274,7 @@ class Boundary(unittest.TestCase):
             for model, node, expected, cases in (
                 ("ad300", "rx1", limits(3000, 6000, 500), ((2300, 3000), (5700, 5500), (5750, 6000), (6200, 6000))),
                 ("ad200proii_mask", "rx1", limits(2800, 6000, 100), ((2600, 2800), (5375, 5400), (8500, 6000))),
-                ("v100s", "tx1", limits(2800, 6000, 100), ((1800, 2800), (8000, 6000))),
+                ("v100s", "tx1", limits(1800, 10000, 100), ((1800, 1800), (8000, 8000), (10100, 10000))),
                 ("x3pros", "tx1", limits(1800, 10000, 100), ((1800, 1800), (10000, 10000))),
             ):
                 with self.subTest(model=model):
@@ -289,18 +289,18 @@ class Boundary(unittest.TestCase):
 
             self.assertEqual(attach("ad100proii")["modelingCctRanges"], {})
             row = attach("x2ts", "tx1")
-            self.assertEqual(row["modelingCctRanges"], {"head": limits(2800, 6500, 100)})
+            self.assertEqual(row["modelingCctRanges"], {"head": limits(1800, 10000, 100)})
             # Change a virtual build only; no firmware needs generating.
             desk.sim._get_node("tx1").configure({"options": {"led_mgr": True}})
             row = desk.describe("tx1")
             self.assertEqual(row["modelingCctRanges"], {
-                "head": limits(2800, 6500, 100), "light": limits(2800, 6500, 100),
+                "head": limits(1800, 10000, 100), "light": limits(1800, 10000, 100),
             })
             for entry in ("head", "light"):
-                for invalid in (1800, 2850, 6600):
+                for invalid in (1700, 2850, 10100):
                     with self.assertRaisesRegex(SimError, "色温超出本页"):
                         action("preview_" + entry, row, invalid, group="A", field="cct")
-                for valid in (2800, 2900, 6500):
+                for valid in (1800, 2800, 2900, 6500, 10000):
                     action("preview_" + entry, row, valid, group="A", field="cct")
 
     def test_practice_brightness_ranges_follow_the_action(self):

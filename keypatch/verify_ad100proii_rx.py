@@ -29,10 +29,11 @@ def image(key=True, power="1024", od=True):
 
 
 class Panel:
-    def __init__(self, key=True):
+    def __init__(self, key=True, language=0):
         self.u, self.trap, self.calls, _, self.stop, self.call = m._make_menu_uc(
             image(key)
         )
+        self.set(m.SETTINGS_ADDR + 0x0C, language)
         self.row = 13 + int(key)
         self.set(m.RAM_CUR_PAGE, 2)
         self.set(m.RAM_SEL_ROW, self.row)
@@ -65,12 +66,16 @@ class Panel:
 
 class Receiver(unittest.TestCase):
     def test_native_menu(self):
-        for key in (False, True):
-            p = Panel(key)
+        for key, language in product((False, True), (0, 1)):
+            p = Panel(key, language)
             row, _icon, title, value = p.handles
             self.assertEqual(len(set(p.handles)), 4)
             self.assertEqual(p.values(m.LVG_STYLE_DEF, value), [m._RX_TEXT + 8] * 2)
-            self.assertIn((m.LVG_LABEL, title, m.STYLE_TXT, m._RX_TEXT), p.calls)
+            text, font = (m._RX_TEXT, m.FONT_ASCII) if language else (m._RX_CN_TITLE, m._RX_CN_FONT)
+            self.assertIn((m.LVG_LABEL, title, m.STYLE_TXT, text), p.calls)
+            self.assertEqual(p.values(m.LVG_ATTR774, title), [font])
+            expected = ("TTL RX" if language else "TTL 接收").encode() + b"\0"
+            self.assertEqual(p.u.mem_read(text, len(expected)), expected)
             self.assertIn((m.LVG_SET_POS, row, 5, 47 * p.row), p.calls)
             self.assertEqual(p.values(F + 0x2A332, row), [1])
             self.assertEqual(p.values(m.LVG_ATTR6EE, row), [255])

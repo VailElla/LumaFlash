@@ -54,12 +54,14 @@ static void dm_stop(volatile struct DialMenu *s) {
 static u8 dm_check(const volatile struct LampCue *p, u8 limit, u8 lens) {
     if (p->group < 10 || p->group > limit) return 0;
     if (lens && p->key == DM_ZOOM) return p->value <= 9;
-    return cue_valid(p, 28, 65);
+    return cue_valid(p);
 }
 
 #ifndef DM_SEGMENTS
 #define DM_WORD(p,a,b,c,d) do { (p)[0]=a; (p)[1]=b; (p)[2]=c; (p)[3]=d; } while (0)
 static void dm_number(volatile u8 *p, u8 n, u8 color) {
+    /* Four glyphs only. Use the same full-scale indication as segment LCDs. */
+    if (color && n == LF_CCT_MAX) { p[0] = 'F'; p[1] = 'L'; return; }
     u8 i = 0, x = 0;
     while (n >= 100) { n -= 100; ++x; }
     if (x) p[i++] = '0' + x;
@@ -75,7 +77,7 @@ static void dm_view(volatile struct DialMenu *s, volatile struct LampCue *p, u8 
     if (row == DM_HEAD || row == DM_LED) {
         if (row) DM_WORD(name,'L','E','D',0);
         else DM_WORD(name,'H','E','A','D');
-        v[0] = 'A' + p->group - 10;
+        v[0] = p->group < 10 ? '0' + p->group : 'A' + p->group - 10;
     } else if (row == DM_FIELD || row == DM_KIND) {
         DM_WORD(name,'M','O','D','E');
         if (p->key == LF_LEVEL) DM_WORD(v,'D','I','M',0);
@@ -143,7 +145,7 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
             return 0;
         }
         if (row == DM_RUN) {
-            p = cue_advance(&s->seq, 28, 65);
+            p = cue_advance(&s->seq);
             if (!p) {
                 if (!s->seq.count) dm_stop(s);
                 return 0;
@@ -152,7 +154,8 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
             dm_stop(s);
             return 0;
         }
-        if (!dm_check(p, limit, lens) || (!ext && p->key == LF_LEVEL && p->value < 10)) {
+        if (ext ? !cue_valid(p) :
+                !dm_check(p, limit, lens) || (p->key == LF_LEVEL && p->value < 10)) {
             dm_stop(s);
             return 0;
         }
@@ -175,7 +178,7 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
     s->status = DM_IDLE;
     u8 up = action == DM_PLUS;
     if (action != DM_MINUS && !up) return 0;
-    if (row == DM_HEAD || row == DM_LED) p->group = dm_next(p->group, 10, limit, up);
+    if (row == DM_HEAD || row == DM_LED) p->group = dm_next(p->group, ext ? 0 : 10, limit, up);
     else if (row == DM_FIELD || row == DM_KIND) {
         u8 k = p->key == LF_ON ? 0 : p->key == LF_LEVEL ? 1 : p->key == LF_COLOR ? 2 : 3;
         k = dm_next(k, 0, lens ? 3 : 2, up);
@@ -185,7 +188,7 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
         if (p->key == LF_ON) p->value ^= 1;
         else if (p->key == LF_LEVEL) p->value = dm_next(p->value, ext ? 1 : 10, 100, up);
         else if (p->key == DM_ZOOM) p->value = dm_next(p->value, 0, 9, up);
-        else p->value = dm_next(p->value, 28, 65, up);
+        else p->value = dm_next(p->value, LF_CCT_MIN, LF_CCT_MAX, up);
     } else if (row == DM_STEP) {
         s->slot = dm_next(s->slot, 0, 3, up);
         if (s->seq.cue[s->slot].key) dm_copy(p, &s->seq.cue[s->slot]);
@@ -198,12 +201,8 @@ static u8 dm_event(volatile struct DialMenu *s, u8 row, u8 action, u8 options) {
         if (!up || running) s->status = DM_HALT;
         else {
             if (row == DM_RUN) {
-                for (u8 i = 0; i < LF_STEPS; ++i)
-                    if (s->seq.cue[i].key && !dm_check(&s->seq.cue[i], 15, 0)) {
-                        s->status = DM_CHECK;
-                        return 0;
-                    }
-                if (!cue_arm(&s->seq, 28, 65)) {
+                /* Independent lights use all 16 A9 destinations, including zero. */
+                if (!cue_arm(&s->seq)) {
                     s->status = DM_CHECK;
                     return 0;
                 }

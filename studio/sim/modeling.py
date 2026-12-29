@@ -64,12 +64,8 @@ DIM_RANGES = {"direct": (0, 100), "head": (10, 100), "light": (1, 100)}
 
 def color_limits(node, flash=False):
     """Bounds for the selected controller, distinct from the receiving head."""
-    if flash or node.device_id in catalog.IT30 | catalog.X3_PRO:
+    if flash or node.device_id in catalog.TX:
         return 1800, 10000
-    if node.device_id in catalog.V480 | catalog.V100:
-        if node.device_id in catalog.V100 and not node.gr_enabled:
-            return 1800, 10000
-        return 2800, 6000
     return 2800, 6500
 
 
@@ -82,12 +78,13 @@ def preview(node, params):
     value = params.get("value")
     if group not in wire.GROUP_NAMES:
         raise ValueError("请选择一个灯具组")
-    if node.device_id in catalog.IT30 | catalog.V100 | catalog.X3 and group not in "ABCDEF123":
-        raise ValueError("灯具组不在本页范围内")
-    if node.device_id in catalog.HEAD_ROWS and group not in "ABCDEF":
-        raise ValueError("灯具组不在本页范围内")
-    if node.device_id in catalog.V480 and group not in ("ABCDE" if node.device_id == "v480c" else "ABCD"):
-        raise ValueError("灯具组不在本页范围内")
+    # Four-step programs can address every group independently of the
+    # flash page. Flash CCT is a single edit on that page, never a cue.
+    if field == "flash_cct":
+        if node.device_id in catalog.IT30 | catalog.V100 and group not in "ABCDEF123":
+            raise ValueError("灯具组不在本页范围内")
+        if node.device_id in catalog.V480 and group not in catalog.MIXED_BANKS[node.device_id]:
+            raise ValueError("灯具组不在本页范围内")
     low_dim, high_dim = DIM_RANGES["light"]
     if field == "on" and type(value) is bool:
         key, raw = wire.PROP_LED_SWITCH, int(value)

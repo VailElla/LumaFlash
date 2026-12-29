@@ -48,7 +48,7 @@ C_ROWS = (
     (0x54E4, 0x5600, "survey_add"),
     (0x570C, 0x5800, "sample"),
     (0x5CA0, 0x5DE8, "single_group"),
-    (0x627C, 0x65B0, "zoom times_hz cue_valid.* fec.* multi_label"),
+    (0x627C, 0x65B0, "zoom times_hz cue_valid fec.* multi_label"),
     (0x662C, 0x68A0, "multi_entry draw_groups checksum .rodata.times_text"),
     (0x68A0, 0x6D72, "groups_entry compensation dash footer_icon icon ready .rodata.captions "
                      "word.* button invert_large text dm_next put tm_stop .rodata.group .rodata.tcm "

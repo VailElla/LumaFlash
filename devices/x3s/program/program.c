@@ -76,7 +76,7 @@ void seq_event(Event *event);
 void seq_paint(void);
 
 static unsigned wire(unsigned i) {
-    return !i?0x50:i<7?i+9:i-6;
+    return !i?0x50:i<7?i+9:i-7;
 }
 static void stop(void) {
     S->playing=0;
@@ -127,7 +127,7 @@ PART(runtime) void seq_service(void) {
     if (S->dirty) seq_paint();
     if (!S->playing || BUSY || (P->usb && B(0x2005fd88u))) return;
     Step s=CUR;
-    if (s.group>=10 || s.cct<28 || (s.cct>60 && s.cct!=65) || s.dim>100 || s.time>=DURATIONS) {
+    if (s.group>=P->group_count || s.cct<18 || s.cct>100 || s.dim>100 || s.time>=DURATIONS) {
         stop();return;
     }
     u32 now=NOW;
@@ -159,8 +159,7 @@ PART(runtime) void seq_service(void) {
         S->seen=S->serial;
         S->stamp=S->last;
         /* Keep the selected lamp and its HYBRID preference. */
-        unsigned selected=s.group+(s.group>=7 && P->group_count==17);
-        if (P->led[0]==selected || !s.group) {
+        if (P->led[0]==s.group || !s.group) {
             P->led[1]=!!s.dim;
             if (s.dim) {
                 P->led[2]=P->led[6]=s.dim;
@@ -307,13 +306,12 @@ PART(edit) static void edit(unsigned id) {
         for (unsigned k=i+1;k<S->count;k++) S->steps[k-1]=S->steps[k];
         if (i==--S->count) S->index--;
     } else if (id==PREV || id==NEXT) S->index=cycle(i,S->count,dir);
-    else if (id==GM || id==GP) s->group=cycle(s->group,10,dir);
+    else if (id==GM || id==GP) s->group=cycle(s->group,P->group_count,dir);
     else if (id==DM || id==DP) {
-        int v=s->dim+5*dir;
+        int v=s->dim+dir;
         s->dim=v<0?0:v>100?100:v;
     } else if (id==KM || id==KP) {
-        int v=cycle(s->cct==65?33:s->cct-28,34,dir);
-        s->cct=v==33?65:v+28;
+        s->cct=18+cycle(s->cct-18,83,dir);
     } else if (id==TM || id==TP) s->time=cycle(s->time,DURATIONS,dir);
     else if (id==LOOP) S->loop^=1;
 }

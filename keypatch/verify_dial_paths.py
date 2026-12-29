@@ -127,6 +127,11 @@ class Addressed(unittest.TestCase):
         turn(3)
         other = idle()
         self.assertEqual(other, ["a90bd828"])
+        # D8 is an absolute target. The receiver applies its own limits.
+        for delta, kelvin in ((-22, 18), (-1, 100), (1, 18)):
+            turn(2, delta)
+            turn(3)
+            self.assertEqual(idle(), [f"a90bd8{kelvin:02x}"])
         turn(0, -1)
         turn(1, 1 if b.d in c.TRIGGERS else 2)
         turn(3)
@@ -176,10 +181,9 @@ class Addressed(unittest.TestCase):
 
     def check_program(self, b):
         turn, idle = b.turn, b.idle
-        # The lamp page wraps from A back to F even on controllers
-        # where the flash preset editor also exposes numeric rows.
+        # Walk every independent address through each board's native sender.
         turn(4, -1)
-        for address in "fabcdef":
+        for address in "9abcdef0123456789":
             turn(7)
             self.assertEqual(idle(), [f"a90{address}d300"])
             turn(4)

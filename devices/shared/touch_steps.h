@@ -43,7 +43,7 @@ static STEP_FN void ts_toggle(volatile struct TouchSteps *s, unsigned group) {
 static STEP_FN unsigned ts_groups(volatile struct TouchSteps *s) {
     for (unsigned i = 0; i < LF_STEPS; ++i) {
         volatile struct LampCue *p = &s->seq.cue[i];
-        if (p->key && (p->group >= 16 || !(TS_MASK & (1u << p->group)))) return 0;
+        if (p->key && p->group >= 16) return 0;
     }
     return 1;
 }
@@ -62,10 +62,8 @@ static STEP_FN void ts_change(volatile struct TouchSteps *s, int dir, unsigned n
         s->slot = ts_next(s->slot, 0, LF_STEPS - 1, dir);
         if (s->seq.cue[s->slot].key) *p = s->seq.cue[s->slot];
     } else if (page == TS_GROUP) {
-        for (unsigned i = 0; i < 16; ++i) {
-            p->group = ts_next(p->group, 0, 15, dir);
-            if (TS_MASK & (1u << p->group)) break;
-        }
+        /* The cue addresses a lamp directly, independent of the flash group list. */
+        p->group = ts_next(p->group, 0, 15, dir);
     } else if (page == TS_KIND) {
         unsigned k = ts_next(p->key == LF_ON ? 0 : p->key == LF_LEVEL ? 1 : 2, 0, 2, dir);
         p->key = k == 0 ? LF_ON : k == 1 ? LF_LEVEL : LF_COLOR;
@@ -73,7 +71,7 @@ static STEP_FN void ts_change(volatile struct TouchSteps *s, int dir, unsigned n
     } else if (page == TS_VALUE) {
         if (p->key == LF_ON) p->value ^= 1;
         else if (p->key == LF_LEVEL) p->value = ts_next(p->value, 1, 100, dir);
-        else p->value = ts_next(p->value, TS_MIN, TS_MAX, dir);
+        else p->value = ts_next(p->value, LF_CCT_MIN, LF_CCT_MAX, dir);
     } else if (page == TS_GAP) {
         p->gap = ts_next(p->gap, 1, 99, dir);
     } else if (page == TS_SAVE) {
@@ -85,7 +83,7 @@ static STEP_FN void ts_change(volatile struct TouchSteps *s, int dir, unsigned n
             s->status = TS_STORED;
         }
     } else if (running || dir < 0) s->status = TS_HALTED;
-    else if (!ts_groups(s) || !cue_arm(&s->seq, TS_MIN, TS_MAX)) s->status = TS_MISSING;
+    else if (!ts_groups(s) || !cue_arm(&s->seq)) s->status = TS_MISSING;
     else s->network = net;
 }
 static STEP_FN volatile struct LampCue *ts_poll(volatile struct TouchSteps *s, unsigned net,
@@ -95,7 +93,7 @@ static STEP_FN volatile struct LampCue *ts_poll(volatile struct TouchSteps *s, u
         cue_stop(&s->seq);
         return 0;
     }
-    return cue_advance(&s->seq, TS_MIN, TS_MAX);
+    return cue_advance(&s->seq);
 }
 static STEP_FN const char *ts_text(volatile struct TouchSteps *s, char *buf) {
     unsigned page = s->page, n = s->draft.value, key = s->draft.key;

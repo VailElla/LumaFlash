@@ -33,9 +33,6 @@ typedef void *Obj;
 #define EDIT B(K_DIAL)
 #define BIT(i) (1u << (i))
 #if STANDALONE
-#define TS_MASK 0xfc0eu
-#define TS_MIN 18
-#define TS_MAX 100
 #define STEP_FN __attribute__((section(".cuetext"), noinline))
 #include "../../shared/touch_steps.h"
 /* Uses the same scratch area as the mutually exclusive compact strip. */

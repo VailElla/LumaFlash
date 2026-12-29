@@ -42,7 +42,7 @@ static unsigned step_adjust(unsigned n, unsigned min, unsigned max, unsigned cw)
 }
 static volatile struct LampCue *light_draft(unsigned external) {
     volatile struct LampCue *p = &LS->draft[external];
-    if (!cue_valid(p, 28, 65) || (!external && !HEAD_GROUP(p->group))) {
+    if (!cue_valid(p) || (!external && !HEAD_GROUP(p->group))) {
         p->group = 10;
         p->key = LF_ON;
         p->value = 0;
@@ -51,7 +51,7 @@ static volatile struct LampCue *light_draft(unsigned external) {
     return p;
 }
 static void send_lamp(volatile struct LampCue *p, unsigned head) {
-    if (!cue_valid(p, 28, 65)) return;
+    if (!cue_valid(p)) return;
     if (head && (!HEAD_GROUP(p->group) || (p->key == LF_LEVEL && p->value < 10))) return;
     /* Dedicated addressed requests. The module's stored rows, master
      * switch and the flash bank are deliberately left untouched. */
@@ -63,7 +63,7 @@ static unsigned light_active(void) {
     return S->ready == READY && B(P->cursor - 2) == 1 && LIGHT_EDIT == 1;
 }
 static void next_lamp(void) {
-    volatile struct LampCue *p = cue_advance(&LS->seq, 28, 65);
+    volatile struct LampCue *p = cue_advance(&LS->seq);
     if (p) send_lamp(p, 0);
     if (!LS->seq.count) LS->result = p ? LF_DONE : LF_INVALID;
 }
@@ -101,7 +101,7 @@ static void light_turn(unsigned i, unsigned cw) {
     case LF_VALUE:
         if (p->key == LF_ON) p->value ^= 1;
         else if (p->key == LF_LEVEL) p->value = step_adjust(p->value, external ? 1 : 10, 100, cw);
-        else p->value = step_adjust(p->value, 28, 65, cw);
+        else p->value = step_adjust(p->value, LF_CCT_MIN, LF_CCT_MAX, cw);
         break;
     case LF_SEND:
         if (cw) {
@@ -123,7 +123,7 @@ static void light_turn(unsigned i, unsigned cw) {
         break;
     case LF_PLAY:
         if (!cw || running) LS->result = LF_STOP;
-        else if (!cue_arm(&LS->seq, 28, 65)) LS->result = LF_INVALID;
+        else if (!cue_arm(&LS->seq)) LS->result = LF_INVALID;
         else {
             LS->result = LF_RUNNING;
             next_lamp();
@@ -177,7 +177,7 @@ static void light_draw(unsigned i) {
             if (p->key == LF_ON) text(y, x, p->value ? "ON" : "OFF");
             else {
                 light_number(y, x, p->key == LF_COLOR ? p->value * 100 : p->value);
-                if (p->key == LF_COLOR) text(y, 92, "K");
+                if (p->key == LF_COLOR) text(y, 100, "K");
             }
             break;
         case LF_SEND:

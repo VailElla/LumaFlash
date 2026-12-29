@@ -12,10 +12,8 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 typedef int16_t i16;
 typedef void *Obj;
+#include "../../shared/lamp_sequence.h"
 #if STANDALONE
-#define TS_MASK 0xfc0eu
-#define TS_MIN (STRIP ? 18 : 28)
-#define TS_MAX (STRIP ? 100 : 60)
 #include "../../shared/touch_steps.h"
 #define STEPS ((volatile struct TouchSteps *)0x1000fcc0u)
 _Static_assert(0x1000fcc0u + sizeof(*STEPS) <= 0x1000fd18u, "steps overlap Gr controls");
@@ -712,7 +710,7 @@ static void paint_detail(void *ctx) {
             }
             label(ctx, c.x + 45, y - 6, SMALL, PULSE ? ACCENT : DIM, PULSE ? "FLASH" : "LED");
             label(ctx, x, y - 6, LARGE, WHITE, s);
-            line(ctx, c.x + 15, y + 23, c.w - 30, k ? (int)k - (PULSE ? 18 : 28) : -1, PULSE ? 82 : 32, WHITE, 1);
+            line(ctx, c.x + 15, y + 23, c.w - 30, k ? (int)k - LF_CCT_MIN : -1, LF_CCT_MAX - LF_CCT_MIN, WHITE, 1);
         }
     }
 }
@@ -1148,11 +1146,11 @@ static void change(unsigned id, int dir, int tick, int fast) {
         changed(i, LAMP);
     } else {
         volatile u8 *temp = PULSE ? &S->flash_k[i] : &l->kelvin;
-        int k = *temp, lo = PULSE ? 18 : 28;
+        int k = *temp, lo = LF_CCT_MIN;
         if (tick >= 0)
             k = lo + tick;
         else if (dir)
-            k = k ? limit(k + dir * (fast ? 5 : 1), lo, PULSE ? 100 : 60)
+            k = k ? limit(k + dir * (fast ? 5 : 1), lo, LF_CCT_MAX)
                   : PULSE ? 56 : 42;
         *temp = k;
         changed(i, PULSE ? STROBE_CCT : TEMP);
@@ -1409,7 +1407,7 @@ static void track(unsigned id, int x) {
         return;
     Cell c = cell(DETAIL, id);
     int pad = id == POWER_VALUE ? 6 : 15, width = c.w - 2 * pad;
-    int steps = id == ZOOM_VALUE ? 9 : id == LED_VALUE ? 90 : PULSE ? 82 : 32;
+    int steps = id == ZOOM_VALUE ? 9 : id == LED_VALUE ? 90 : LF_CCT_MAX - LF_CCT_MIN;
     if (id == POWER_VALUE) {
         steps = flash_mode(i) == TTL ? 18 : remote_max();
         if (*mode(i) == MANUAL && B(0x2000005a))

@@ -151,6 +151,16 @@ class Lighting(unittest.TestCase):
                         b.require(0, 0)
                         self.assertEqual(b.frames(), [])
 
+    def test_color_limits_and_wrap(self):
+        for did in sorted(c.BUTTON_MODULE):
+            with self.subTest(board=did):
+                b = Dial(did)
+                b.edit(5, 2)
+                for delta, n in ((-22, 18), (-1, 100), (1, 18)):
+                    b.edit(6, delta)
+                    b.edit(7)
+                    self.assertEqual(b.frames(), [f"a90ad8{n:02x}"])
+
     def test_steps_and_interruptions(self):
         for did in sorted(c.BUTTON_MODULE):
             with self.subTest(board=did):
@@ -224,12 +234,12 @@ class Lighting(unittest.TestCase):
                 self.assertEqual(b.frames(), ["a90" + last + "d600", "a90" + last + "d10a"])
                 b.edit(4, 6)
                 b.edit(5, -1)
-                b.edit(6, -13)
+                b.edit(6, -23)
                 b.edit(7)
-                self.assertEqual(b.frames(), ["a900d841"])
+                self.assertEqual(b.frames(), ["a900d864"])
                 b.edit(6)
                 b.edit(7)
-                self.assertEqual(b.frames(), ["a900d81c"])
+                self.assertEqual(b.frames(), ["a900d812"])
                 b.edit(5, -1)
                 b.edit(6, -24)
                 b.edit(7)
