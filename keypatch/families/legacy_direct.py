@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ttl_meter as ttl
+import native_ttl_rx as rx_wire
+
 from dataclasses import dataclass
 
 from native_ttl_rx import t16_bl
@@ -377,7 +380,7 @@ MASTERS = {
             (0x0800B096, 0x0800B0B2, 0x0800B0CE, 0x0800B0F8, 0x0800B14C),
             (0x0800B1B0, 0x0800B1D2, 0x0800B200, 0x0800B230, 0x0800B282),
         ),
-        (10, 0),
+        ttl.COMPACT["F"].offsets,
     ),
     "x1to": Master(
         0x0800A0BC,
@@ -386,9 +389,9 @@ MASTERS = {
             (0x0800AE18, 0x0800AE34, 0x0800AE50, 0x0800AE7A, 0x0800AEC6),
             (0x0800AF38, 0x0800AF5A, 0x0800AF88, 0x0800AFB8, 0x0800B02E),
         ),
-        (7, 3),
+        ttl.COMPACT["O"].offsets,
     ),
-    "v860iin_g3": Master(0x0800E5B0, 0x30, ((0x08010970, 0x080109A2, 0x080109D4), ()), (58, 68)),
+    "v860iin_g3": Master(0x0800E5B0, 0x30, ((0x08010970, 0x080109A2, 0x080109D4), ()), ttl.COMPACT["N"].offsets),
 }
 
 
@@ -413,11 +416,11 @@ def _master_code(base, master, divide):
     a.mov(5, 2)
     a.mov(6, 3)
     a.movs(0, 0x50)
-    a.movs(1, 0xE0)
+    a.movs(1, rx_wire.SESSION_FIRST[0])
     a.mov(2, 6)
     a.bl(master.sender)
     a.mov(0, 4)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.mov(2, 5)
     a.bl(master.sender)
 
@@ -428,12 +431,12 @@ def _master_code(base, master, divide):
     if master.proto == 0x30:
         a.adds_imm8(5, 128)
         a.uxtb(5, 5)
-        a.subs_imm8(5, 10)
+        a.subs_imm8(5, master.offsets[1] - master.offsets[0])
     else:
         a.adds_imm8(5, master.offsets[0] - master.offsets[1])
     a.label("normal_value")
     if master.proto == 0x30:
-        a.adds_imm8(5, 110)
+        a.adds_imm8(5, 168 - master.offsets[0])
         a.lsls(0, 5, 1)
         a.movs(1, 3)
         a.adds_imm8(0, 1)
@@ -450,7 +453,7 @@ def _master_code(base, master, divide):
     a.label("ready")
     a.mov(2, 0)
     a.mov(0, 4)
-    a.movs(1, 0xE5)
+    a.movs(1, rx_wire.SESSION_FIRST[2])
     a.label("pass")
     a.bl(master.sender)
     a.pop(0x170)

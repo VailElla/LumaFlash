@@ -38,6 +38,11 @@ from __future__ import annotations
 
 import struct
 
+if __package__:
+    from . import thumb_encoding
+else:
+    import thumb_encoding
+
 # ---------------------------------------------------------------------------
 # 多品牌 Native TTL 2.4G RF v1 属性键与常量
 # ---------------------------------------------------------------------------
@@ -57,6 +62,19 @@ KEY_STOCK_TTL = 0xB9
 KEY_STOCK_BRAND = 0xC0
 
 GRP_ALL = 0x50
+
+# Ordered group transmissions. ALL E5 is exclusively the preflash mask.
+SESSION_FIRST = (KEY_HDR, KEY_STOCK_TTL, KEY_EFF)
+STOCK_FIRST = (KEY_STOCK_TTL, KEY_HDR, KEY_EFF)
+FRAME_GAP_US = 20
+
+
+def group_plan(*, stock_first=False, broadcast=False, stock_brand=None):
+    if broadcast:
+        brand = (KEY_STOCK_BRAND,) if stock_brand not in (None, STOCK_BRAND_8EV) else ()
+        return (KEY_HDR, *brand, KEY_STOCK_TTL)
+    return STOCK_FIRST if stock_first else SESSION_FIRST
+
 
 # 多品牌协议 ID（位于 0xE0 高 4 位 bits 7..4）
 BRAND_CANON = 1
@@ -127,6 +145,20 @@ def window(a, ptr, index, tmp, branch, movs, release, skip, resume, *, local_fal
     a.label("check_profile")
 
 
+def borrow_once(a, *, load, store, compare, branch_ne, movs, cache, profile, tmp,
+                active=0, saved=1, label="borrowed"):
+    """Cache the native brand on the first accepted E5 only, then select 8 units/EV."""
+    load(tmp, cache, active)
+    compare(tmp, 0)
+    branch_ne(label)
+    load(tmp, profile, 0)
+    store(tmp, cache, saved)
+    a.label(label)
+    movs(tmp, STOCK_BRAND_8EV)
+    store(tmp, cache, active)
+    store(tmp, profile, 0)
+
+
 def emit_borrow(a, cache, profile, branch, movs):
     """After group filtering, save the profile once across repeated E5s.
 
@@ -136,15 +168,9 @@ def emit_borrow(a, cache, profile, branch, movs):
     a.ldr_lit(3, cache)
     mark_group(a, 3, 2, 1, branch, movs)
     a.ldr_lit(0, profile)
-    a.ldrb_i(1, 3)
-    a.cmp_i(1, 0)
-    branch("ne", "nttl_borrowed")
-    a.ldrb_i(1, 0)
-    a.strb_i(1, 3, 1)
-    a.label("nttl_borrowed")
-    movs(1, STOCK_BRAND_8EV)
-    a.strb_i(1, 3)
-    a.strb_i(1, 0)
+    borrow_once(a, load=a.ldrb_i, store=a.strb_i, compare=a.cmp_i, movs=movs,
+                branch_ne=lambda target: branch("ne", target), cache=3, profile=0,
+                tmp=1, label="nttl_borrowed")
 
 
 def emit_release(a, cache, profile, branch, movs):
@@ -212,17 +238,7 @@ def _u16(v: int) -> bytes:
 
 
 def t16_bl(src: int, dst: int) -> bytes:
-    """Thumb-1 32-bit BL T1 编码（±4 MB）。"""
-    off = dst - (src + 4)
-    assert -0x400000 <= off <= 0x3FFFFE and off % 2 == 0, (hex(src), hex(dst), off)
-    s = 1 if off < 0 else 0
-    i1 = (off >> 23) & 1
-    i2 = (off >> 22) & 1
-    j1 = i1 if s else ((~i1) & 1)
-    j2 = i2 if s else ((~i2) & 1)
-    hw1 = 0xF000 | (s << 10) | ((off >> 12) & 0x3FF)
-    hw2 = 0xD000 | (j1 << 13) | (j2 << 11) | ((off >> 1) & 0x7FF)
-    return struct.pack("<HH", hw1, hw2)
+    return thumb_encoding.bl(src, dst)
 
 
 def t16_b(src: int, dst: int) -> bytes:

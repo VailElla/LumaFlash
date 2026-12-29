@@ -37,6 +37,9 @@
 """
 from __future__ import annotations
 
+import ttl_meter as ttl
+import native_ttl_rx as rx_wire
+
 from dataclasses import dataclass
 import struct
 
@@ -420,32 +423,12 @@ class SpeedliteNativeTTLSpec:
 _P0_3EV_FIX10 = bytes.fromhex("1e2986bf1e39c8b20020")
 
 # Master B9 -> 0xE5 (8 u/EV) 品牌偏移表 (norm_off, hss_off)，单位 10 u/EV
-_BRAND_10EV_OFFS: dict[str, tuple[int, int]] = {
-    "sony":  (0x11, 0x11),
-    "om":    (0x0A, 0x09),
-    "fuji":  (0x0B, 0x02),
-    "leica": (0x0A, 0x05),
-}
+_BRAND_10EV_OFFS = {brand: ttl.SPEEDLITE[mount].offsets for brand, mount in ttl.MOUNT.items()
+                    if ttl.SPEEDLITE[mount].units == 10}
 
 
 def expected_eff_b0(brand: str, b9: int, is_hss: int) -> int:
-    """黄金参考公式：由修复后 0xB9 与 is_hss 计算统一 8 u/EV `eff_b0` (0x70=1/1024, 0xC0=1/1)。"""
-    b9 &= 0xFF
-    if brand == "canon":
-        return b9
-    if brand == "nikon":
-        if is_hss:
-            x = ((b9 + 0x80) & 0xFF) - 0x4B
-        else:
-            x = b9 - 0x3B
-        num = x * 2
-        q = (num + 1) // 3 if num >= 0 else -((-num + 1) // 3)
-        return max(0, min(0xFF, 0x70 + q))
-    off_n, off_h = _BRAND_10EV_OFFS[brand]
-    x = b9 - (off_h if is_hss else off_n)
-    num = x * 4
-    q = (num + 2) // 5 if num >= 0 else -((-num + 2) // 5)
-    return max(0, min(0xFF, 0x70 + q))
+    return ttl.SPEEDLITE[ttl.MOUNT[brand]].effective(b9, is_hss)
 
 
 SPEEDLITE_NATIVE_TTL_SPECS: dict[str, SpeedliteNativeTTLSpec] = {
@@ -1000,23 +983,23 @@ def _emit_master_tx_b9_hook(a: _MiniAsm, spec: SpeedliteNativeTTLSpec, *, gr: bo
 
     # TX 1: send_prop(0x50, 0xE0, proto_hi | is_hss)
     a.emit(t16_movs(0, 0x50))
-    a.emit(t16_movs(1, 0xE0))
+    a.emit(t16_movs(1, rx_wire.SESSION_FIRST[0]))
     a.emit(t32_orr_imm8(2, 6, spec.proto_hi))
     a.bl_abs(spec.send_prop_va)
-    a.emit(t16_movs(0, 20))
+    a.emit(t16_movs(0, rx_wire.FRAME_GAP_US))
     a.bl_abs(spec.delay_us_va)
 
     # TX 2: send_prop(grp, 0xB9, b9_val)
     a.emit(t16_mov_reg(0, 4))
-    a.emit(t16_movs(1, 0xB9))
+    a.emit(t16_movs(1, rx_wire.SESSION_FIRST[1]))
     a.emit(t16_mov_reg(2, 5))
     a.bl_abs(spec.send_prop_va)
 
-    # grp == 0x50 不发 0xE5（避免与预闪活动掩码 (0x50, 0xE5) 冲突）
+    # grp == 0x50 不发 0xE5（避免与预闪活动掩码 (0x50, rx_wire.SESSION_FIRST[2]) 冲突）
     a.emit(t16_cmp_imm(4, 0x50))
     a.bcond_lbl(COND_EQ, "mtx_done")
 
-    a.emit(t16_movs(0, 20))
+    a.emit(t16_movs(0, rx_wire.FRAME_GAP_US))
     a.bl_abs(spec.delay_us_va)
 
     # 计算统一 8 u/EV eff_b0 -> r2
@@ -1027,28 +1010,14 @@ def _emit_master_tx_b9_hook(a: _MiniAsm, spec: SpeedliteNativeTTLSpec, *, gr: bo
         a.emit(t16_cmp_imm(6, 0))
         a.bcond_lbl(COND_NE, "mtx_nk_hss")
         a.emit(t16_mov_reg(0, 5))
-        a.emit(t16_subs_imm8(0, 0x3B))
+        a.emit(t16_subs_imm8(0, ttl.SPEEDLITE["N"].normal))
         a.b_lbl("mtx_nk_div")
         a.label("mtx_nk_hss")
         a.emit(t16_mov_reg(0, 5))
         a.emit(t16_adds_imm8(0, 0x80))
         a.emit(t16_uxtb(0, 0))
-        a.emit(t16_subs_imm8(0, 0x4B))
+        a.emit(t16_subs_imm8(0, ttl.SPEEDLITE["N"].high))
         a.label("mtx_nk_div")
-        a.emit(t16_lsls(0, 0, 1))             # num = x * 2 (sets N)
-        a.emit(t16_it(COND_MI, 0xC))          # ite mi (仅测 N 标志，零依赖 V!)
-        a.emit(t16_subs_imm8(0, 1))           # submi r0, #1
-        a.emit(t16_adds_imm8(0, 1))           # addpl r0, #1
-        a.emit(t16_movs(1, 3))
-        a.emit(t32_sdiv(0, 0, 1))             # q = round(x * 2 / 3)
-        a.emit(t16_adds_imm8(0, 0x70))
-        a.emit(t16_cmp_imm(0, 0))
-        a.emit(t16_it(COND_LT, 0x8))
-        a.emit(t16_movs(0, 0))
-        a.emit(t16_cmp_imm(0, 0xFF))
-        a.emit(t16_it(COND_GT, 0x8))
-        a.emit(t16_movs(0, 0xFF))
-        a.emit(t16_mov_reg(2, 0))
     else:
         off_n, off_h = _BRAND_10EV_OFFS[spec.brand]
         if off_n == off_h:
@@ -1060,12 +1029,14 @@ def _emit_master_tx_b9_hook(a: _MiniAsm, spec: SpeedliteNativeTTLSpec, *, gr: bo
             a.emit(t16_movs(1, off_n))        # moveq r1, #off_n
             a.emit(t16_movs(1, off_h))        # movne r1, #off_h
             a.emit(t16_subs_reg(0, 7, 1))     # signed group reading less sync bias
-        a.emit(t16_lsls(0, 0, 2))             # num = x * 4 (sets N)
-        a.emit(t16_it(COND_MI, 0xC))          # ite mi (仅测 N 标志，零依赖 V!)
-        a.emit(t16_subs_imm8(0, 2))           # submi r0, #2
-        a.emit(t16_adds_imm8(0, 2))           # addpl r0, #2
-        a.emit(t16_movs(1, 5))
-        a.emit(t32_sdiv(0, 0, 1))             # q = round(x * 4 / 5)
+    if spec.brand != "canon":
+        scale, denominator = ttl.SPEEDLITE[ttl.MOUNT[spec.brand]].scale
+        a.emit(t16_lsls(0, 0, scale.bit_length() - 1))
+        a.emit(t16_it(COND_MI, 0xC))
+        a.emit(t16_subs_imm8(0, denominator // 2))
+        a.emit(t16_adds_imm8(0, denominator // 2))
+        a.emit(t16_movs(1, denominator))
+        a.emit(t32_sdiv(0, 0, 1))
         a.emit(t16_adds_imm8(0, 0x70))
         a.emit(t16_cmp_imm(0, 0))
         a.emit(t16_it(COND_LT, 0x8))
@@ -1077,7 +1048,7 @@ def _emit_master_tx_b9_hook(a: _MiniAsm, spec: SpeedliteNativeTTLSpec, *, gr: bo
 
     # TX 3: send_prop(grp, 0xE5, eff_b0)
     a.emit(t16_mov_reg(0, 4))
-    a.emit(t16_movs(1, 0xE5))
+    a.emit(t16_movs(1, rx_wire.SESSION_FIRST[2]))
     a.bl_abs(spec.send_prop_va)
 
     a.label("mtx_done")

@@ -29,9 +29,9 @@ def check_manual_meter(a, mode, conflict):
     a.bcc16("eq", "meter_reset")
     a.cmp_i(0, 80)  # a broadcast B9 can set preflash power
     a.bcc16("eq", "meter_checked")
-    a.cmp_i(1, 0xB9)
+    a.cmp_i(1, nttl_rx.KEY_STOCK_TTL)
     a.bcc16("eq", "meter_key")
-    a.cmp_i(1, 0xE5)
+    a.cmp_i(1, nttl_rx.KEY_EFF)
     a.bcc16("ne", "meter_checked")
     # After B4, an accepted E5 will reopen the bank with its own
     # sample, while a standard-only receiver must ignore the extension.
@@ -191,15 +191,9 @@ def emit_policy(a, state, profile):
     a.ldr_lit(4, state)
     nttl_rx.mark_group(a, 4, WINDOW, 3, a.bcc16, a.movs)
     a.ldr_lit(5, profile)
-    a.ldrb_i(3, 4, DIRECT_ACTIVE)
-    a.cmp_i(3, 0)
-    a.bcc16("ne", "borrowed")
-    a.ldrb_i(3, 5)
-    a.strb_i(3, 4, DIRECT_BRAND)
-    a.label("borrowed")
-    a.movs(3, 1)
-    a.strb_i(3, 4, DIRECT_ACTIVE)
-    a.strb_i(3, 5)
+    nttl_rx.borrow_once(a, load=a.ldrb_i, store=a.strb_i, compare=a.cmp_i, movs=a.movs,
+                        branch_ne=lambda target: a.bcc16("ne", target), cache=4, profile=5,
+                        tmp=3, active=DIRECT_ACTIVE, saved=DIRECT_BRAND)
     a.movs(1, nttl_rx.KEY_STOCK_TTL)
     a.b16("continue")
 

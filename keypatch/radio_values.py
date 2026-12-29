@@ -20,6 +20,11 @@ PANEL_FULL = 90
 PANEL_OD = PANEL_FULL + 1
 
 
+def third_tenths(index):
+    """Nearest wire attenuation at a third-stop detent."""
+    return (10 * index + 1) // 3
+
+
 class GroupKind(str, Enum):
     SINGLE = "single"
     ALL = "all"

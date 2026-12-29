@@ -1,3 +1,4 @@
+#include "../../shared/scene_fields.h"
 /* iT30Pro. The 12 bytes immediately after the existing four
  * telemetry bytes are cleared by the shared reset handler. No settings
  * write, serial handshake or I/O in a menu event. */
@@ -80,18 +81,18 @@ static void check_meter(void) {
 static void stage_tcm(unsigned i, unsigned key, int value) {
     int level;
     if (key == 0xe5) {
-        level = ((192 - value) * 10 + 4) / 8;
+        level = LF_E5_TENTHS(value);
     } else {
         if (LINEAR) return;
 #if MOUNT_C
-        level = ((192 - value) * 10 + 4) / 8;
+        level = LF_E5_TENTHS(value);
 #elif MOUNT_N
-        int delta = B(K_HSS) ? ((value + 128) & 255) - 0x4b : value - 0x3b;
-        level = (1200 - delta * 10 + 6) / 12;
+        int delta = LF_B9_N_DELTA(value, B(K_HSS));
+        level = LF_N_TENTHS(delta);
 #else
-        int base = MOUNT_S ? 17 : MOUNT_O ? (B(K_SHOT) == 26 ? 9 : 10) :
-                   MOUNT_F ? (B(K_HSS) ? 2 : 11) : (B(K_HSS) ? 5 : 10);
-        level = 100 + base - value;
+        int base = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(B(K_SHOT) == 26) :
+                   MOUNT_F ? LF_B9_F(B(K_HSS)) : LF_B9_L(B(K_HSS));
+        level = LF_10_TENTHS(value, base);
 #endif
     }
     S->staged[i] = 1 + (level < 0 ? 0 : level > 130 ? 130 : level);

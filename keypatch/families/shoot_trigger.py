@@ -13,6 +13,8 @@ The selected run is independent of USB, presets, power and AR options.
 
 from __future__ import annotations
 
+from families import shoot_plan as shot
+
 from native_ttl_rx import t16_b, t16_bl, t16_ldr_pc
 from trigger_native_ttl import _T1Asm as Asm
 
@@ -36,7 +38,7 @@ _CANON_TTL = {
 def send_ttl_mode(a, send):
     """The caller holds the active wire address in r4, never a row index."""
     a.mov(0, 4)
-    a.movs(1, 0xB1)
+    a.movs(1, shot.MODE)
     a.movs(2, 0)
     a.bl(send)
 
@@ -268,11 +270,11 @@ def _extra(d, va, settings, send, emit=0):
 
 def _pair(a, send):
     a.mov(0, 4)
-    a.movs(1, 0xB1)
+    a.movs(1, shot.MODE)
     a.movs(2, 1)
     a.bl(send)
     a.mov(0, 4)
-    a.movs(1, 0xBC)
+    a.movs(1, shot.POWER)
     a.mov(2, 7)
     a.bl(send)
 
@@ -474,7 +476,7 @@ def _f_prepare(d, send, patches):
     a = Asm(F + site)
     a.raw(t16_b(a.pc(), F + tail))
     a.movs(2, 1)
-    a.movs(1, 0xB1)
+    a.movs(1, shot.MODE)
     a.mov(0, 4)
     a.bl(send)
     a.raw(t16_ldr_pc(0, a.pc(), F + pool))
@@ -484,7 +486,7 @@ def _f_prepare(d, send, patches):
     a.bcc("beq", "level")
     a.movs(2, 255)
     a.label("level")
-    a.movs(1, 0xBC)
+    a.movs(1, shot.POWER)
     a.raw(t16_b(a.pc(), F + hook + 4))
     blob = a.finish()[0]
     if len(blob) > len(orig):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from families.hss_curve import low_end
+
 import struct
 from dataclasses import dataclass
 
@@ -66,7 +68,7 @@ def _curve(word, bits):
     if not (18 <= drive <= 100 and 20 <= (word >> bits) <= 50):
         raise ValueError("unexpected studio timer word")
     return b"".join(
-        struct.pack("<I", word - drive + max(18, (drive * (30 + i) + 25) // 50)) for i in range(20)
+        struct.pack("<I", value) for value in low_end(word, 20, bits=bits, floor=18, strategy="absolute")
     )
 
 

@@ -430,13 +430,13 @@ unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
     return v;
 }
 static int level(const volatile struct Reading *r, int v) {
-    if (r->linear || P->brand == 1) return v < 192 ? ((192 - v) * 10 + 4) / 8 : 0;
+    if (r->linear || P->brand == 1) return v < LF_TCM_FULL ? LF_E5_TENTHS(v) : 0;
     if (P->brand == 2) {
-        int delta = r->sync ? ((v + 128) & 255) - 68 : v - 58;
-        int n = 1206 - delta * 10;
+        int delta = LF_TRIGGER_N_DELTA(v, r->sync);
+        int n = LF_N_NUMERATOR(delta);
         return n <= 0 ? 0 : (n * 0xaaab) >> 19;
     }
-    return 100 + (r->sync ? (int)P->bias_hs : (int)P->bias) - v;
+    return LF_10_TENTHS(v, r->sync ? (int)P->bias_hs : (int)P->bias);
 }
 void panel_take(unsigned group) {
     volatile struct Reading *r = &S->completed;
@@ -459,7 +459,7 @@ void panel_take(unsigned group) {
         unsigned tenths = value;
         unsigned whole = 0;
         while (tenths >= 10) { whole += 10; tenths -= 10; }
-        value = whole + (tenths < 2 ? 0 : tenths < 5 ? 3 : tenths < 9 ? 7 : 10);
+        value = whole + LF_THIRD(tenths);
     }
     POWER(group) = value;
 }

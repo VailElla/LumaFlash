@@ -6,6 +6,11 @@ request has no calibrated EV value. Neither it nor OFF is a metering sample.
 
 from __future__ import annotations
 
+if __package__:
+    from . import ttl_meter as ttl
+else:
+    import ttl_meter as ttl
+
 import time
 from dataclasses import dataclass
 from fractions import Fraction
@@ -60,15 +65,9 @@ def b9_ev_it30(value: int, mount: str, hss: bool) -> Fraction:
     """Native B9 calibration for this family only, before manual rounding."""
     if type(value) is not int or not 0 <= value <= 255:
         raise ValueError("Expected B9 byte")
-    if mount == "C":
-        return Fraction(value - 192, 8)
-    if mount == "N":
-        delta = ((value + 128) % 256 - 75) if hss else value - 59
-        return Fraction(delta, 12) - 10
-    base = {"S": (17, 17), "O": (10, 9), "F": (11, 2), "L": (10, 5)}
-    if mount not in base:
+    if mount not in ttl.SPEEDLITE:
         raise ValueError("Uncalibrated B9 profile")
-    return Fraction(value - 100 - base[mount][int(hss)], 10)
+    return ttl.SPEEDLITE[mount].ev(value, hss)
 
 
 @dataclass(frozen=True)

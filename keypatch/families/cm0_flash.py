@@ -2253,3 +2253,47 @@ def verify_antireplay(
         ))
 
     return res
+
+def emit_od_compensation(a1, divide):
+    """Finish the OD flag check and emit the shared voltage compensation routine."""
+    a1.emit(t_cmp_imm(0, 0))
+    a1.branch("beq", "chk_no")
+    a1.emit(t_movs_imm(0, 1))
+    a1.emit(t_bx_lr())
+    a1.label("chk_no")
+    a1.emit(t_movs_imm(0, 0))
+    a1.emit(t_bx_lr())
+
+    # 1. od_muldiv(r0=pulse_us, r1=V_adc, r2=Vref): 1.1/1 时缩放 r0=(r0*13)>>3 且末级上限=9500µs
+    a1.label("muldiv")
+    a1.emit(t_push((1 << 4) | (1 << 5) | (1 << 6), lr=True))
+    a1.emit(t_mov(4, 0))
+    a1.emit(t_mov(5, 1))
+    a1.emit(t_mov(6, 2))
+    a1.bl(a1.labels["chk"])
+    a1.emit(t_cmp_imm(0, 0))
+    a1.branch("beq", "md_norm")
+    a1.emit(t_movs_imm(0, 13))
+    a1.emit(t_muls(4, 0))
+    a1.emit(t_lsrs_imm(4, 4, 3))
+    a1.ldr_pc(3, "p_9500")
+    a1.branch("b", "md_comp")
+    a1.label("md_norm")
+    a1.ldr_pc(3, "p_5500")
+    a1.label("md_comp")
+    a1.emit(t_cmp_reg(5, 6))
+    a1.branch("bhs", "md_ret_r4")
+    a1.emit(t_mov(0, 6))
+    a1.emit(t_muls(0, 6))
+    a1.emit(t_muls(0, 4))
+    a1.emit(t_mov(1, 5))
+    a1.emit(t_muls(1, 5))
+    a1.emit(t_mov(4, 3))       # save cap in r4 across bl
+    a1.bl(divide)
+    a1.emit(t_cmp_reg(0, 4))
+    a1.branch("bls", "md_ux")
+    a1.label("md_ret_r4")
+    a1.emit(t_mov(0, 4))
+    a1.label("md_ux")
+    a1.emit(t_uxth(0, 0))
+    a1.emit(t_pop((1 << 4) | (1 << 5) | (1 << 6), pc=True))

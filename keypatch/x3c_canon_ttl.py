@@ -25,6 +25,7 @@ import base64
 import struct
 import zlib
 
+import x3_meter as meter
 from families import ttl_labels, x3_ttl_font
 
 # ===========================================================================
@@ -652,19 +653,9 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
     _ldrb_w_idx(a, 3, 11, 0); a.str_sp(3, 12)
 
     # 32-bit 有符号饱和运算：eff = raw_b0 + (0xA0 - pre_ref) - (cam_fec==0 ? sx8(fec) : 0)
-    a.movs(0, 0xA0)
-    a.subs_reg(0, 0, 2)                   # 0xA0 - pre_ref (signed i32)
-    a.adds_reg(0, 1, 0)                   # raw_b0 + (0xA0 - pre_ref)
-    a.cmp_imm(7, 0); a.bne("ba_no_fec")
-    _sxtb(a, 3, 3)                        # sx8(fec_canon): +3EV=-24, -3EV=+24
-    a.subs_reg(0, 0, 3)                   # eff -= sx8(fec)
+    meter.canon(a, lambda rd, rm: _sxtb(a, rd, rm), "ba_no_fec")
     a.label("ba_no_fec")
-    _cmp_imm_signed_neg_check(a, 0, "ba_clamp_lo")
-    a.cmp_imm(0, 0xFF); a.bls("ba_clamp_ok")
-    a.movs(0, 0xFF); a.b_w("ba_clamp_ok")
-    a.label("ba_clamp_lo")
-    a.movs(0, 0)
-    a.label("ba_clamp_ok")
+    meter.saturate(a)
     a.mov(5, 0)                           # r5 = eff_b0 (0..255)
 
     # 写入遥测快照 CTTL_STATE_RAM+0x20
@@ -693,10 +684,7 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
 
     # 按组发射 0xE2 (pre_ref), 0xE3 (raw_b0), 0xE4 (fec_canon), 0xE5 (eff_b0)
     a.adds_imm(4, 4, 7); a.adds_imm(4, 4, 3)  # r4 = grp_wire = 0x0A + g
-    a.mov(0, 4); a.movs(1, 0xE2); a.ldr_sp(2, 8); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE3); a.ldr_sp(2, 4); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE4); a.ldr_sp(2, 12); a.bl("hlp_tx_delay")
-    a.mov(0, 4); a.movs(1, 0xE5); a.mov(2, 5); a.bl("hlp_tx_delay")
+    meter.telemetry(a, 4)
 
     a.label("ba_grp_next")
     a.ldr_sp(4, 0)
@@ -743,39 +731,7 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
     a.b_w(MAIN_TCM_RESUME)
 
     a.label("tcm_canon")
-    # r0 = eff_b0 (0..255); 计算 diff = 0xC0 - r0
-    a.movs(1, 0xC0)
-    a.subs_reg(1, 1, 0)                   # r1 = 0xC0 - eff_b0 (signed)
-    _cmp_imm_signed_neg_check(a, 1, "tcm_full")
-    a.cmp_imm(1, 0); a.beq("tcm_full")
-    # m_01 = ((diff * 10) + 4) >> 3
-    a.movs(2, 10); a.muls(1, 2)
-    a.adds_imm(1, 1, 4)
-    a.lsrs_imm(0, 1, 3)
-    # 钳位至 [0, min_power_max]（支持 1/128..1/8192 全部扩展档位）
-    _emit_addr(a, 2, spec.min_power_ram)
-    a.ldrb(2, 2, 0)                       # r2 = min_power_max (0x46..0x82)
-    a.cmp_reg(0, 2); a.bls("tcm_chk_step")
-    a.mov(0, 2)
-    a.label("tcm_chk_step")
-    # 若 step_mode == 1 (0.3 EV)，按原版 10*q + {0, 3, 7} 网格四舍五入贴齐
-    _emit_addr(a, 3, spec.step_mode_ram)
-    a.ldrb(3, 3, 0)
-    a.cmp_imm(3, 1); a.bne("tcm_ret")
-    a.movs(3, 10)
-    a.udiv(1, 0, 3)                       # r1 = q = m_01 // 10
-    a.mov(3, 1); a.movs(1, 10); a.muls(1, 3)  # r1 = q*10
-    a.subs_reg(0, 0, 1)                   # r0 = rem (0..9)
-    a.addr_label(3, "tcm_rem_tbl")
-    a.ldrb_reg(0, 3, 0)
-    a.adds_reg(0, 1, 0)
-    a.cmp_reg(0, 2); a.bls("tcm_ret")
-    a.mov(0, 2)
-    a.b_w("tcm_ret")
-    a.label("tcm_full")
-    a.movs(0, 0)
-    a.label("tcm_ret")
-    a.bx_lr()
+    meter.tcm(a, spec, _emit_addr)
 
     # -------------------------------------------------------------------------
     # 7) Page 17 机内 AMOLED「TTL 发射 / TTL TX」高质感单选卡片页（紧凑编码，<=4KB）
@@ -1011,9 +967,9 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
     # 8) 字符串表 + UI 控件表 + 7 字 4bpp 抗锯齿中文 fallback 字库
     # -------------------------------------------------------------------------
     a.label("b1_code_tbl")
-    a.emit(bytes([0x23, 0x63, 0xA3, 0xE3, 0xE3]))
+    a.emit(meter.PREFLASH)
     a.label("tcm_rem_tbl")
-    a.emit(bytes([0, 0, 3, 3, 3, 7, 7, 7, 7, 10]))
+    a.emit(meter.THIRDS)
     a.label("cttl_rad_tbl")
     a.emit(bytes([23, 0, 20, 20, 16]))
     a.label("cttl_pal_tbl")

@@ -131,7 +131,7 @@ class Program(unittest.TestCase):
         src = ROOT / "devices/x3s/program/program.c"
         from families.x3_program_code import SOURCE_SHA256
 
-        self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(), SOURCE_SHA256)
+        self.assertEqual(hashlib.sha256(src.read_bytes() + (src.parent / "../../shared/scene_fields.h").read_bytes()).hexdigest(), SOURCE_SHA256)
         for (a, digest, code), (lo, hi) in zip(seq.BLOCKS, seq.SPACE, strict=True):
             self.assertEqual(a, lo)
             self.assertLessEqual(a + len(code), hi)

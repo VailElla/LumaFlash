@@ -27,6 +27,7 @@ from devices import v100_thiery_delta  # noqa: E402
 from families import v100_menu  # noqa: E402
 from families import lighting  # noqa: E402
 from families.v100s_gr import OPTION as TX_GR_SCROLL  # noqa: E402
+from families.cm4_v100 import rc9_overlay_options
 from families.cm4_v100 import (  # noqa: E402
     BASE,
     ORIG_S1_10,
@@ -399,11 +400,7 @@ _APPLY_DEVICE = {**DEVICE, "options": [*make_speedlight_options(), TX_GR_SCROLL,
 
 
 def _effective_opts(options: dict | None) -> dict:
-    norm = common.normalize_options(DEVICE, options)
-    norm["unlock_1024"] = False
-    norm["overdrive_11"] = False
-    norm["native_ttl"] = False
-    return norm
+    return rc9_overlay_options(DEVICE, options)
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

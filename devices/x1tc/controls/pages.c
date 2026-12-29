@@ -233,7 +233,7 @@ u16 _start(u8 action, u8 options) {
         S->status = (op<<2) | (bank(op == TM_KEEP) ? TM_OK : TM_ERR);
     } else if (dm_event(&S->dial,row,DM_POLL,options)) {
         volatile struct LampCue *p = &S->dial.packet;
-        send((p->group - 10 - M(GR)) & 15, p->key, p->value);
+        send(NATIVE_ROW(p->group), p->key, p->value);
     }
     return 0;
 stop:

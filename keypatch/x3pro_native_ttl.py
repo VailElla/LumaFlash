@@ -33,6 +33,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import thumb_encoding as thumb
+
+import x3_meter as meter
 from families import ttl_labels, x3_ttl_glyphs  # noqa: E402
 import x3c_canon_ttl  # noqa: E402
 import x3pro_led_prog as _led_prog  # noqa: E402
@@ -803,21 +806,9 @@ class _TtlAsm:
         assert 0 <= rd <= 15 and 0 <= rm <= 15
         self.emit(_h(0x4600 | ((rd & 8) << 4) | (rm << 3) | (rd & 7)))
 
-    def movw(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF240 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movw = thumb.movw
 
-    def movt(self, rd: int, imm16: int) -> None:
-        imm4 = (imm16 >> 12) & 0xF
-        i = (imm16 >> 11) & 1
-        imm3 = (imm16 >> 8) & 7
-        imm8 = imm16 & 0xFF
-        self.emit(struct.pack("<HH", 0xF2C0 | (i << 10) | imm4,
-                              (imm3 << 12) | ((rd & 0xF) << 8) | imm8))
+    movt = thumb.movt
 
     def mov_addr(self, rd: int, addr: int) -> None:
         self.movw(rd, addr & 0xFFFF)
@@ -1013,12 +1004,7 @@ class _TtlAsm:
         self.emit(b"\x00\x00\x00\x00")
         self.fix.append(("bl", off, target))
 
-    def _resolve(self, target) -> int:
-        if isinstance(target, str):
-            if target not in self.labels:
-                raise ValueError("未定义标签 %s" % target)
-            return self.labels[target]
-        return int(target)
+    _resolve = thumb.resolve
 
     @staticmethod
     def _enc_bw_bl(off: int, is_bl: bool) -> bytes:
@@ -1630,14 +1616,7 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
         a.adds_imm8(0, 8)
         a.ldrb_reg(3, 5, 0)          # r3 = fec_canon = rx_buf[8 + g]
         a.str_sp(3, 12)
-        # eff = raw_b0 + (0xA0 - pre_ref) - (cam_fec==0 ? sx8(fec) : 0)
-        a.movs(0, 0xA0)
-        a.subs_reg(0, 0, 2)
-        a.adds_reg(0, 1, 0)
-        a.cmp_imm(7, 0)
-        a.bne("ba_calc_done")
-        a.sxtb(3, 3)
-        a.subs_reg(0, 0, 3)
+        meter.canon(a, a.sxtb, "ba_calc_done")
 
     elif nspec.brand_key == "sony":
         # Normal: eff = 0x5A + 2*raw + delta_e5_fec (4 u/EV -> 8 u/EV)
@@ -1652,22 +1631,7 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
         a.adds_imm8(0, 7)
         a.ldrb_reg(3, 5, 0)          # r3 = fec = rx[7 + g]
         a.str_sp(3, 12)
-        a.cmp_imm(6, 0)
-        a.bne("son_calc_hss")
-        a.lsls_imm(0, 1, 1)          # 2 * raw
-        a.adds_imm8(0, 0x5A)
-        a.b_w("son_calc_fec")
-        a.label("son_calc_hss")
-        a.lsls_imm(0, 1, 3)          # 8 * raw
-        a.bl("hlp_div3_round")       # round(8 * raw / 3)
-        a.adds_imm8(0, 0x6C)
-        a.label("son_calc_fec")
-        a.cmp_imm(7, 0)              # cam_fec == 1 (cam_fec_flag == 2) -> 不重复叠加 FEC
-        a.bne("ba_calc_done")
-        a.mov(2, 0)                  # r2 保留 base (hlp_fec_to_e5 严格保留 r2)
-        a.ldr_sp(0, 12)
-        a.bl("hlp_fec_to_e5")
-        a.adds_reg(0, 2, 0)
+        meter.sony(a, pro=True)
 
     elif nspec.brand_key == "nikon":
         # Nikon 12 u/EV -> 8 u/EV（彻底根除 ISO>0x60 归零、HSS 8-bit 回绕、20% TCM 拉伸及 D/E 强转 M）：
@@ -1690,24 +1654,7 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
         a.adds_imm8(0, 10)
         a.ldrb_reg(3, 5, 0)          # r3 = fec = rx[10 + g]
         a.str_sp(3, 12)
-        a.movs(0, 0x90)
-        a.subs_reg(0, 0, 2)          # 0x90 - iso
-        a.ldrb(2, 5, 4)              # cam_fec = rx[4]
-        a.sxtb(2, 2)
-        a.subs_reg(0, 0, 2)          # - sx8(cam_fec)
-        a.sxtb(3, 3)
-        a.subs_reg(0, 0, 3)          # - sx8(fec)
-        a.lsls_imm(0, 0, 1)          # * 2 (signed i32)
-        a.adds_reg(0, 0, 1)          # E12 = raw + 2*(...)
-        a.movw(2, 0x11A)             # Normal: 0xC8 + 0x52
-        a.cmp_imm(6, 0)
-        a.beq("nik_bias_ok")
-        a.movw(2, 0x138)             # HSS: 0x38 + 0x100
-        a.label("nik_bias_ok")
-        a.subs_reg(0, 0, 2)          # diff12 = E12 - bias
-        a.lsls_imm(0, 0, 1)          # 2 * diff12 (signed i32)
-        a.bl("hlp_div3_round")       # round(2 * diff12 / 3)
-        a.adds_imm8(0, 0x80)         # 0x80 = 1/256
+        meter.nikon(a)
 
     elif nspec.brand_key == "fuji":
         # Fuji gen0 (8 u/EV): Normal 0x6C+(raw-2), HSS 0x6C+(raw-10)
@@ -1723,36 +1670,7 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
         a.adds_imm8(0, 11)
         a.ldrb_reg(3, 5, 0)          # r3 = fec = rx[11 + g]
         a.str_sp(3, 12)
-        a.mov(0, 1)                  # r0 = raw
-        a.cmp_imm(2, 0)
-        a.bne("fuj_gen1")
-        # gen0: 8 u/EV 直接平移
-        a.cmp_imm(6, 0)
-        a.bne("fuj_g0_hss")
-        a.adds_imm8(0, 0x6A)         # 0x6C - 2
-        a.b_w("fuj_calc_fec")
-        a.label("fuj_g0_hss")
-        a.adds_imm8(0, 0x62)         # 0x6C - 10
-        a.b_w("fuj_calc_fec")
-        # gen1: 6 u/EV -> 8 u/EV (* 4 / 3)
-        a.label("fuj_gen1")
-        a.cmp_imm(6, 0)
-        a.bne("fuj_g1_hss")
-        a.subs_imm8(0, 0x19)
-        a.b_w("fuj_g1_div")
-        a.label("fuj_g1_hss")
-        a.subs_imm8(0, 0x1F)
-        a.label("fuj_g1_div")
-        a.lsls_imm(0, 0, 2)          # 4 * (raw - bias) (signed i32)
-        a.bl("hlp_div3_round")
-        a.adds_imm8(0, 0x6C)
-        a.label("fuj_calc_fec")
-        a.cmp_imm(7, 0)              # cam_mode == 2 -> 不重复叠加 FEC
-        a.bne("ba_calc_done")
-        a.mov(2, 0)
-        a.ldr_sp(0, 12)
-        a.bl("hlp_fec_to_e5")
-        a.adds_reg(0, 2, 0)
+        meter.fuji(a, pro=True)
 
     elif nspec.brand_key == "olympus":
         # OM 4/3 原生 8 u/EV（彻底根除 HSS 负 FEC 下溢 +3 EV 爆闪与 8-bit uxtb 上溢黑片）：
@@ -1768,37 +1686,11 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
         a.adds_imm8(0, 9)
         a.ldrb_reg(3, 5, 0)          # r3 = fec = rx[9 + g]
         a.str_sp(3, 12)
-        a.mov(0, 1)
-        a.cmp_imm(6, 0)
-        a.bne("om_calc_hss")
-        a.adds_imm8(0, 0x76)
-        a.b_w("om_calc_fec")
-        a.label("om_calc_hss")
-        a.adds_imm8(0, 0x67)
-        a.cmp_imm(2, 0x15)
-        a.bls("om_calc_fec")
-        a.subs_imm8(2, 0x15)
-        a.lsrs_imm(2, 2, 1)          # (hss_param - 0x15) >> 1
-        a.adds_reg(0, 0, 2)
-        a.label("om_calc_fec")
-        a.cmp_imm(7, 0)              # (sync & 0x0F) != 0x0A -> Panasonic/奥巴机身已代算 FEC，防双重补偿
-        a.bne("ba_calc_done")
-        a.mov(2, 0)
-        a.ldr_sp(0, 12)
-        a.bl("hlp_fec_to_e5")
-        a.adds_reg(0, 2, 0)
+        meter.olympus(a)
 
     # 统一 32-bit 有符号饱和钳位至 [0, 255]（绝不 8-bit 回绕爆闪或黑片！）
     a.label("ba_calc_done")
-    a.cmp_imm(0, 0)
-    a.blt("ba_clamp_lo")
-    a.cmp_imm(0, 0xFF)
-    a.bls("ba_clamp_ok")
-    a.movs(0, 0xFF)
-    a.b_w("ba_clamp_ok")
-    a.label("ba_clamp_lo")
-    a.movs(0, 0)
-    a.label("ba_clamp_ok")
+    meter.saturate(a)
     a.str_sp(0, 20)                  # [sp+20] = eff_b0 (0..255)
 
     # 写入遥测快照 TTL_TELEM_RAM (+04 raw, +09 aux_e2, +0E fec, +13 eff)
@@ -1843,22 +1735,7 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
     a.mov(3, 2)
     a.adds_imm8(3, 0x0A)             # r3 = grp_wire = 0x0A + g
     a.mov(8, 3)                      # 暂存 grp_wire 到 r8（跨 bl 保持）
-    a.mov(0, 8)
-    a.movs(1, 0xE2)
-    a.ldr_sp(2, 8)                   # aux_e2 / pre_ref
-    a.bl("hlp_tx_delay")
-    a.mov(0, 8)
-    a.movs(1, 0xE3)
-    a.ldr_sp(2, 4)                   # raw
-    a.bl("hlp_tx_delay")
-    a.mov(0, 8)
-    a.movs(1, 0xE4)
-    a.ldr_sp(2, 12)                  # fec
-    a.bl("hlp_tx_delay")
-    a.mov(0, 8)
-    a.movs(1, 0xE5)
-    a.ldr_sp(2, 20)                  # eff_b0
-    a.bl("hlp_tx_delay")
+    meter.telemetry(a, 8)
 
     a.label("ba_grp_next")
     a.ldr_sp(0, 0)
@@ -1917,50 +1794,15 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
     a.b_w(nspec.tcm_conv_fn + 4)
 
     a.label("tcm_canon")
-    # r0 = eff_b0 (0..255); diff = 0xC0 - r0
-    a.movs(1, 0xC0)
-    a.subs_reg(1, 1, 0)              # signed diff
-    a.cmp_imm(1, 0)
-    a.blt("tcm_full")
-    a.beq("tcm_full")
-    # m_01 = ((diff * 10) + 4) >> 3
-    a.mul10(1, 1)
-    a.adds_imm3(1, 1, 4)
-    a.lsrs_imm(0, 1, 3)
-    # 钳位至 [0, g_sys_cfg[+1]]（0x46=1/128 .. 0x82=1/8192）
-    a.mov_addr(2, nspec.g_sys_cfg)
-    a.ldrb(3, 2, 2)                  # r3 = step_mode (X3Pro: 0=0.3EV, 1=0.1EV!)
-    a.ldrb(2, 2, 1)                  # r2 = min_power_max
-    a.cmp_reg(0, 2)
-    a.bls("tcm_chk_step")
-    a.mov(0, 2)
-    a.label("tcm_chk_step")
-    # X3Pro: step_mode == 0 -> 0.3 EV 网格贴齐；step_mode != 0 -> 0.1 EV 原样返回
-    a.cmp_imm(3, 0)
-    a.bne("tcm_ret")
-    a.movs(3, 10)
-    a.udiv(1, 0, 3)                  # r1 = q = m_01 // 10
-    a.mul10(1, 1)                    # r1 = q * 10
-    a.subs_reg(0, 0, 1)              # r0 = rem (0..9)
-    a.mov_label(3, "tcm_rem_tbl")
-    a.ldrb_reg(0, 3, 0)              # snap[rem] in {0, 3, 7, 10}
-    a.adds_reg(0, 1, 0)              # m = q * 10 + snap[rem]
-    a.cmp_reg(0, 2)
-    a.bls("tcm_ret")
-    a.mov(0, 2)
-    a.b_w("tcm_ret")
-    a.label("tcm_full")
-    a.movs(0, 0)
-    a.label("tcm_ret")
-    a.bx_lr()
+    meter.tcm(a, nspec)
 
     # 8) 常量查表区（4B 对齐）
     a.align4()
     a.label("b1_code_tbl")
-    a.emit(bytes([0x23, 0x63, 0xA3, 0xE3, 0xE3]))
+    a.emit(meter.PREFLASH)
     a.align4()
     a.label("tcm_rem_tbl")
-    a.emit(bytes([0, 0, 3, 3, 3, 7, 7, 7, 7, 10]))
+    a.emit(meter.THIRDS)
     a.align4()
 
     blob = a.build()

@@ -1,3 +1,4 @@
+#include "../../shared/scene_fields.h"
 /* A complete update contains all five slots. Two copies per page.
  * The native 0x0801e800 page stays read-only, including on first use.
  * A valid slot in the new bank has precedence over a legacy scene. */
@@ -79,7 +80,7 @@ static unsigned valid_row(const volatile struct Row *r, unsigned group) {
     unsigned mag = r->fec & 128 ? 256 - r->fec : r->fec;
     unsigned z = r->zoom;
     if (r->mode > OFF || (r->mode == TTL && !metered(group))) return 0;
-    if (mag > (P->brand == 1 ? 24 : 18) || r->lamp > 1 || r->fixed > 1 || r->level < 10 || r->level > 100) return 0;
+    if (mag > (P->brand == 1 ? 24 : 18) || r->lamp > 1 || r->fixed > 1 || LF_BAD_PERCENT(r->level)) return 0;
     if (z && z != 24 && z != 28 && z != 35 && z != 50 && z != 70 &&
         z != 80 && z != 105 && z != 135 && z != 200) return 0;
     return allowed(r->power);

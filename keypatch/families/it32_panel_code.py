@@ -1,6 +1,6 @@
 """Generated iT32 controls only. See devices/it32/controls/rebuild.py."""
 
-SOURCE_SHA256 = "8c8faa44f345fc1938b66a3bdfd10559ff0818dec3220d3433d1f460d5a61468"
+SOURCE_SHA256 = "38208d41531f3bd73f071532239903649c98ab688e4e647e0ef03332a74561c2"
 MODULES = {
     "it32": (
         {

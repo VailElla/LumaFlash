@@ -1,3 +1,4 @@
+#include "../../shared/scene_fields.h"
 
 /* Four lighting scenes. Do not reuse RC9's pages D/E, which also carry
  * All-Shoot. Never write the device settings page F or a foreign page.
@@ -117,10 +118,10 @@ static unsigned scene_check(const volatile struct Scene *p, unsigned index) {
         if (g->mode > OFF || (g->mode == TTL && i >= 5) ||
             (g->mode != OFF && !(p->mask & BIT(i))) ||
             (g->level > 130 && g->level != BOOST) || g->zoom > 9 ||
-            g->lamp > PROP || g->pct > 100 || (g->lamp >= FREE && !g->pct) ||
-            (!STRIP && g->pct && g->pct < 10) ||
-            (g->led && (g->led < LF_CCT_MIN || g->led > LF_CCT_MAX)) ||
-            (g->flash && (g->flash < LF_CCT_MIN || g->flash > LF_CCT_MAX)) ||
+            g->lamp > PROP || g->pct > LF_PERCENT_MAX || (g->lamp >= FREE && !g->pct) ||
+            (!STRIP && g->pct && g->pct < LF_PERCENT_MIN) ||
+            (g->led && (LF_BAD_CCT(g->led))) ||
+            (g->flash && (LF_BAD_CCT(g->flash))) ||
             (MOUNT_C ? (fec < -24 || fec > 24) : (fec < -18 || fec > 18)))
             return OUTSIDE;
         if (g->mode == MANUAL && !allowed(g->level)) return OUTSIDE;

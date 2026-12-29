@@ -50,6 +50,22 @@ python -m unittest discover -s tests -p test_artwork.py -v
 
 打开 `.artifacts/icons/preview.png`，按原始比例核对明暗背景上的 ICO 各帧和两个主屏幕图标。导出物只在本机保留。发布桌面图标改动需要完整应用包，单独更新 Studio 不会替换已安装应用的图标。
 
+## 跨系列功能模块横向复用审计
+
+新增型号、开关或协议前，从 `devices.DEVICE_IDS` 和 `feature_catalog` 列出同功能的所有系列，包含默认关闭、原生面板、历史槽位和仅下行机型。沿设备文件、局部导入、系列生成器、嵌套头文件、重建脚本及生成物，追到机内入口、Studio、Android 和独立回放。禁止从相邻机型复制公共协议、测光换算或档位表再改常量。
+
+| 功能 | 公共规则归属 | 按板保留并验证 |
+| --- | --- | --- |
+| 线性测光、转换与收发 | `x3_meter` 管原始热靴读数、补偿、遥测及 TCM 指令，`ttl_meter` 管修正后的 B9 标定、TCM 三分档和开关初态，`scene_fields.h` 投影到 Gr、非 Gr 与 XPro II 面板，`native_ttl_rx` 管帧序、掩码和临时借用，`radio_settings` 管有效偏好 | 注册卡口、同步、输入阶段、是否含补偿及偏好位。回放先后顺序、跨组、广播、手动、切换、冷启动、坏记录和复位 |
+| 运行期 USB | `hid_protocol`、`devices/shared/runtime_hid.h` 与 `hid_dispatch.h` 管报告、命令和分发。测试样本见 `tests/vectors/usb_pong.csv` | PMA、OTG、AVR 与原生 OUT 各保留端点、忙态和时序。分别测开关、非法包与重连。PONG 的标志在版本前，不能据此认定能回传事件 |
+| 功率、组址、快照 | `radio_values`、`ttl_groups`、`families/{hss_curve,x3_slider,shoot_plan}`、`devices/shared/manual_*.h` | 定时器、舍入、负载极性、行偏移、脏行和 Multi。检查三分档、关闭、超额、广播和未绑定 |
+| 灯光、面板、场景 | `families/lighting`、`devices/shared/{scene_fields,it32_slider,touch_steps,lamp_sequence}.h` | 紧凑面板亮度下限、色温哨兵、旧槽迁移、日志和整库提交。保留各板槽数与独立入口 |
+| 射频与指令 | `families/ad_radio`、`families/cm0_flash`、`thumb_encoding` | 地址、容量、挂钩原字节、寄存器约定及回退路径 |
+
+从仓库根目录执行 `python scripts/check_feature_reuse.py`。常规测试中的 `tests/test_feature_reuse.py` 同步核对直接依赖、关键调用、收发与 USB 导入路径、跨文件同体函数（任一实现跨度至少六行、去文档串后至少两条语句）、生成内容、原生测光调用和重建清单。修改协议后运行 `python scripts/generate_radio_contract.py` 并按受影响的 `rebuild.py` 重建。新增消费者须同步更新 `OWNERS`、`SHARED_HEADERS` 和回放。仅逐函数登记确需独立的参考实现。
+
+审查人还须横读改名、改写分支和跨语言的同义代码。静态导入不能证明运行时可达。PR 逐项列出规则来源、适配差异及依据、实际入口、独立样本与跳过项。纯重构在同一底包、密钥和选项上逐字节比对全部默认镜像、解包后的差分与核心变体，另跑模拟行为测试。出现差异时定位到目标、偏移和生成步骤，说明原因并重新回归。
+
 ## 按变更范围验证
 
 [范围判定](../scripts/ci_scope.py)比较 PR 合并结果与其基线，主线推送则比较推送前后的完整目录树。重命名同时检查旧路径和新路径，混合变更取并集。没有可靠基线或手动运行时，所选工作流执行完整检查。所有推送和 PR 保留独立的全历史 Source audit。

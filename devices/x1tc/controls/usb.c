@@ -192,41 +192,33 @@ stall:
     OUT0.status = 0;
 }
 
-static void report(void) {
-    u8 op=RX1[2], a=RX1[3], b=RX1[4], c=RX1[5];
-    if (OUT1.count!=64 || RX1[0]!=90 || RX1[1]!=165 || (op^a^b^c)!=RX1[6]) return;
-    if (op==5) {
-        if (!(IN1.status&NAK)) return;
-        for (u8 i=0; i<64; ++i) TX1[i]=0;
-        TX1[0]=90;
-        TX1[1]=165;
-        TX1[2]=133;
-        TX1[3]=a!=0;
-        TX1[4]=2;
-        TX1[6]=135^TX1[3];
-        TX1[7]=RX1[7];
-        IN1.count=64;
-        IN1.status &= DATA1;
-        return;
-    }
-    if (M(ROLE) || M(BUSY) || M(CONTACT)) return;
-    if (op==1) {
-        fire(9);
-        if (a>=2) fire(9);
-    } else if (op==2) {
-        if (a!=80 && a>=16) return;
-        if (b==188 && c>130 && c<254) return;
-        /* Preserve the requested on-air address through the active GR offset. */
-        send(a==80 ? 80 : ((a-10-M(GR)) & 15),b,c);
-    } else if (op==3) {
-        fire(a);
-    } else if (op==4 && a<32 && b<=99) {
-        M(CHANNEL)=a;
-        M(ID)=b;
-        tune(a);
-        identify(b);
-    }
-}
+#include "../../shared/runtime_hid.h"
+
+#define HID_HANDLER report
+#define HID_COUNT OUT1.count
+#define HID_INPUT
+#define HID_RX RX1
+#define HID_SEND_SHORT fire
+#define HID_ACQUIRE_TX if (M(ROLE) || M(BUSY) || M(CONTACT)) return;
+#define HID_SEND_PROP(g,k,v) send((g)==HID_ALL ? HID_ALL : NATIVE_ROW(g),k,v)
+#define HID_REPLY(flag) \
+    if (!(IN1.status&NAK)) return; \
+    for (u8 i=0; i<HID_SIZE; ++i) TX1[i]=0; \
+    TX1[0]=HID_MAGIC0; \
+    TX1[1]=HID_MAGIC1; \
+    TX1[2]=HID_PONG; \
+    TX1[3]=(flag)!=0; \
+    TX1[4]=HID_VERSION; \
+    TX1[6]=HID_PONG_XOR(TX1[3]); \
+    TX1[7]=RX1[7]; \
+    IN1.count=HID_SIZE; \
+    IN1.status &= DATA1;
+#define HID_TUNE(a,b) \
+    M(CHANNEL)=a; \
+    M(ID)=b; \
+    tune(a); \
+    identify(b);
+#include "../../shared/hid_dispatch.h"
 
 __attribute__((section(".start"))) void _start(void) {
     if (CLK!=3 || CTRL!=0xc1 || !(LINK&1) || !(OSC&2) || !(DFLL&1)

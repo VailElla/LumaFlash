@@ -31,6 +31,8 @@
 """
 from __future__ import annotations
 
+import ttl_meter as ttl
+
 from dataclasses import dataclass
 import struct
 
@@ -277,8 +279,14 @@ class TriggerNativeTTLSpec:
     # 0xB9 发射挂钩点：((bl_va, mode), ...) mode in ("norm", "hss", "dyn")
     b9_hooks: tuple[tuple[int, str], ...]
     # 10 u/EV 品牌偏移（Sony/Fuji/OM/Leica/Pentax 使用）
-    norm_off: int = 0
-    hss_off: int = 0
+    @property
+    def norm_off(self):
+        return ttl.trigger_offsets(self)[0]
+
+    @property
+    def hss_off(self):
+        return ttl.trigger_offsets(self)[1]
+
     # 动态 HSS 判定（Canon/X2T-N 使用）：*(u8*)hss_ram == hss_val -> is_hss=1
     hss_ram: int = 0
     hss_val: int = 0
@@ -455,7 +463,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="xpro2s", brand="sony", brand_cn="Sony ADI/P-TTL",
         proto_hi=0x20, stock_brand=3, send_prop=0x0800F8D0,
         b9_hooks=((0x08010E7A, "norm"), (0x08010EE4, "norm"), (0x08010F96, "hss")),
-        norm_off=0x17, hss_off=5,
         inline_patches=(
             (0x08003696, "c1d9", "c5d9",
              "Sony P0 修复: <=0x1E 负 FEC 下溢跳转清零 (0x08003624 movs r0,#0)，根治 +3 EV 爆闪"),
@@ -468,7 +475,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="x2ts", brand="sony", brand_cn="Sony ADI/P-TTL",
         proto_hi=0x20, stock_brand=3, send_prop=0x0800AD1C,
         b9_hooks=((0x0800C2A2, "norm"), (0x0800C348, "norm"), (0x0800C3FA, "hss")),
-        norm_off=0x17, hss_off=5,
         inline_patches=(
             (0x080036D2, "c1d9", "c5d9",
              "Sony P0 修复: <=0x1E 负 FEC 下溢跳转清零 (0x08003660 movs r0,#0)，根治 +3 EV 爆闪"),
@@ -480,7 +486,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="x2ts_v1", brand="sony", brand_cn="Sony ADI/P-TTL",
         proto_hi=0x20, stock_brand=3, send_prop=0x0800C33C,
         b9_hooks=((0x0800D6AE, "norm"), (0x0800D6CA, "norm"), (0x0800D792, "hss")),
-        norm_off=0x17, hss_off=5,
         inline_patches=(
             (0x08003676, "c1d9", "c5d9",
              "Sony P0 修复: <=0x1E 负 FEC 下溢跳转清零 (0x08003604 movs r0,#0)，根治 +3 EV 爆闪"),
@@ -529,7 +534,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="xpro2f", brand="fuji", brand_cn="Fujifilm TTL",
         proto_hi=0x40, stock_brand=5, send_prop=0x0800F63C,
         b9_hooks=((0x08011078, "norm"), (0x08011148, "hss")),
-        norm_off=0x0A, hss_off=0,
         inline_patches=(
             (0x080034E8, "0c38", "1038",
              "Fuji Gen1 Normal 修复: subs r0,#0x0c -> #0x10，根治暗部 +0.67/+0.8 EV 阶跃跳变"),
@@ -546,7 +550,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="x2tf", brand="fuji", brand_cn="Fujifilm TTL",
         proto_hi=0x40, stock_brand=5, send_prop=0x0800C26C,
         b9_hooks=((0x0800DA46, "norm"), (0x0800DACA, "hss")),
-        norm_off=0x0A, hss_off=0,
         inline_patches=(
             (0x080034D8, "0c38", "1038",
              "Fuji Gen1 Normal 修复: subs r0,#0x0c -> #0x10，根治暗部 +0.67/+0.8 EV 阶跃跳变"),
@@ -564,7 +567,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="xpro2o", brand="om", brand_cn="OM / Panasonic TTL",
         proto_hi=0x50, stock_brand=4, send_prop=0x0800F184,
         b9_hooks=((0x0800FFE4, "norm"), (0x080100A8, "hss")),
-        norm_off=0x0A, hss_off=3,
         inline_patches=(
             (0x08003692, "c2d9", "c5d9",
              "OM P0 修复: <=0x1E 负 FEC 下溢跳转清零 (0x08003620 movs r0,#0)，根治 +3 EV 爆闪"),
@@ -585,7 +587,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="x2to", brand="om", brand_cn="OM / Panasonic TTL",
         proto_hi=0x50, stock_brand=4, send_prop=0x0800BC04,
         b9_hooks=((0x0800C7FC, "norm"), (0x0800C888, "hss")),
-        norm_off=0x0A, hss_off=3,
         inline_patches=(
             (0x0800365A, "c2d9", "c5d9",
              "OM P0 修复: <=0x1E 负 FEC 下溢跳转清零 (0x080035E8 movs r0,#0)，根治 +3 EV 爆闪"),
@@ -607,7 +608,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="xpro2l", brand="leica", brand_cn="Leica TTL",
         proto_hi=0x60, stock_brand=7, send_prop=0x0800F570,
         b9_hooks=((0x08010B7A, "norm"), (0x08010C0E, "norm"), (0x08010CA0, "hss")),
-        norm_off=0x0A, hss_off=3,
         inline_patches=(
             (0x08003552, "c1b2", "0146", "Leica Mode5 Normal 修复: 消除 r0+r1 uxtb 8-bit 回绕"),
             (0x08003666, "c0b2", "00bf", "Leica Default HSS 修复: 消除 r0+[0x20000225] uxtb 8-bit 回绕"),
@@ -638,7 +638,6 @@ TRIGGER_NATIVE_TTL_SPECS: dict[str, TriggerNativeTTLSpec] = {
         device_id="x2tp", brand="pentax", brand_cn="Pentax P-TTL",
         proto_hi=0x60, stock_brand=6, send_prop=0x0800BE90,
         b9_hooks=((0x0800CF82, "norm"), (0x0800D022, "hss")),
-        norm_off=0x11, hss_off=6,
         inline_patches=(
             (0x080034AC, "0021", "00bf",
              "Pentax P-TTL 修复: (sync&0xF)!=0xA 不再静默清零组 FEC"),
@@ -908,7 +907,7 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
         a.bcc("bne", "panel_linear")
         a.label("panel_standard")
         a.mov(0, 4)
-        a.movs(1, 0xB9)
+        a.movs(1, _nttl_rx.KEY_STOCK_TTL)
         a.mov(2, 5)
         a.bl(sp.send_prop)
         a.pop(0x170)
@@ -916,7 +915,7 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
 
     # (a) 先发品牌会话头：(0x50, 0xE0, proto_hi | is_hss)
     a.movs(0, _nttl_rx.GRP_ALL)
-    a.movs(1, _nttl_rx.KEY_HDR)
+    a.movs(1, _nttl_rx.SESSION_FIRST[0])
     a.movs(2, sp.proto_hi)
     a.orrs(2, 6)
     a.bl(sp.send_prop)
@@ -924,13 +923,14 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
     # (b) ALL 组 (grp==0x50)：同步 0xC0 品牌值（非 Canon）后仅发 0xB9，不污染 (0x50, 0xE5) 预闪掩码槽
     a.cmp_imm(4, _nttl_rx.GRP_ALL)
     a.bcc("bne", "nttl_grp_tx")
-    if sp.stock_brand != _nttl_rx.STOCK_BRAND_8EV:
+    broadcast = _nttl_rx.group_plan(broadcast=True, stock_brand=sp.stock_brand)
+    for key in broadcast[1:-1]:
         a.movs(0, _nttl_rx.GRP_ALL)
-        a.movs(1, _nttl_rx.KEY_STOCK_BRAND)
+        a.movs(1, key)
         a.movs(2, sp.stock_brand)
         a.bl(sp.send_prop)
     a.movs(0, _nttl_rx.GRP_ALL)
-    a.movs(1, _nttl_rx.KEY_STOCK_TTL)
+    a.movs(1, broadcast[-1])
     a.mov(2, 5)
     a.bl(sp.send_prop)
     a.pop(0x170)
@@ -938,67 +938,14 @@ def _emit_native_ttl_engine(a: _T1Asm, sp: TriggerNativeTTLSpec) -> None:
     # (c) 单组/多组 (grp!=0x50)：先发修复版原版 (grp, 0xB9, fixed_b9)，再发统一 8 u/EV (grp, 0xE5, eff_b0)
     a.label("nttl_grp_tx")
     a.mov(0, 4)
-    a.movs(1, _nttl_rx.KEY_STOCK_TTL)
+    a.movs(1, _nttl_rx.SESSION_FIRST[1])
     a.mov(2, 5)
     a.bl(sp.send_prop)
 
-    # 将 fixed_b9 (r5) 与 is_hss (r6) 换算为统一 8 units/EV eff_b0 -> r2
-    if sp.brand == "canon":
-        a.mov(2, 5)                   # Canon 已是原生 8 u/EV (0x70..0xC0)
-    elif sp.brand == "nikon":
-        # Normal: d12 = r5 - 0x3A; HSS: d12 = ((r5 + 0x80) & 0xFF) - 0x44
-        # eff = clamp(0x20 + (((d12 + 120) * 2 + 1) * 0xAAAB) >> 17, 0, 0xFF)
-        a.cmp_imm(6, 0)
-        a.bcc("bne", "nik_e5_hss")
-        a.mov(0, 5)
-        a.adds_imm8(0, 120 - 0x3A)    # r0 = d12 + 120 = r5 + 62 (always >= 62)
-        a.b("nik_e5_scale")
-        a.label("nik_e5_hss")
-        a.mov(0, 5)
-        a.adds_imm8(0, 0x80)
-        a.uxtb(0, 0)                  # unwrapped in 0..255
-        a.adds_imm8(0, 120 - 0x44)    # r0 = d12 + 120 = unwrapped + 52 (always >= 52)
-        a.label("nik_e5_scale")
-        a.lsls(0, 0, 1)
-        a.adds_imm3(0, 0, 1)          # x = 2*(d12 + 120) + 1
-        a.ldr_lit(1, 0x0000AAAB)
-        a.muls(0, 1)
-        a.lsrs(0, 0, 17)              # q = floor((2*(d12+120)+1)/3)
-        a.adds_imm8(0, 0x20)          # 0x70 - 80 = 0x20
-        a.cmp_imm(0, 0xFF)
-        a.bcc("bls", "nik_e5_ok")
-        a.movs(0, 0xFF)
-        a.label("nik_e5_ok")
-        a.mov(2, 0)
-    else:
-        # 10 u/EV 品牌（Sony / Fuji / OM / Leica / Pentax）：
-        # idx = fixed_b9 - (is_hss ? hss_off : norm_off)
-        # x = (idx + 30) * 4 + 2; eff = clamp(0x58 + ((x * 0xCCCD) >> 18), 0, 0xFF)
-        a.mov(0, 5)
-        a.adds_imm8(0, 30)
-        a.cmp_imm(6, 0)
-        a.bcc("bne", "u10_hss")
-        if sp.norm_off:
-            a.subs_imm8(0, sp.norm_off)
-        a.b("u10_scale")
-        a.label("u10_hss")
-        if sp.hss_off:
-            a.subs_imm8(0, sp.hss_off)
-        a.label("u10_scale")
-        a.lsls(0, 0, 2)
-        a.adds_imm3(0, 0, 2)          # x = 4*(r5 - off + 30) + 2 (always >= 30)
-        a.ldr_lit(1, 0x0000CCCD)
-        a.muls(0, 1)
-        a.lsrs(0, 0, 18)              # q = floor(x / 5)
-        a.adds_imm8(0, 0x58)          # 0x70 - 24 = 0x58
-        a.cmp_imm(0, 0xFF)
-        a.bcc("bls", "u10_ok")
-        a.movs(0, 0xFF)
-        a.label("u10_ok")
-        a.mov(2, 0)
+    ttl.emit_trigger_b9(a, ttl.trigger_profile(sp))
 
     a.mov(0, 4)
-    a.movs(1, _nttl_rx.KEY_EFF)
+    a.movs(1, _nttl_rx.SESSION_FIRST[2])
     a.bl(sp.send_prop)
     a.pop(0x170)
 
@@ -1258,17 +1205,7 @@ def build_x2t_native_ttl_patches(
 # 参考数学函数（用于 Unicorn 严格断言）
 # ---------------------------------------------------------------------------
 def _ref_eff_b0(sp: TriggerNativeTTLSpec, fixed_b9: int, is_hss: int) -> int:
-    b9 = fixed_b9 & 0xFF
-    if sp.brand == "canon":
-        return b9
-    if sp.brand == "nikon":
-        d12 = (((b9 + 0x80) & 0xFF) - 0x44) if is_hss else (b9 - 0x3A)
-        eff = 0x70 + (d12 * 2 + 1) // 3
-        return max(0, min(0xFF, eff))
-    off = sp.hss_off if is_hss else sp.norm_off
-    idx = b9 - off
-    eff = 0x70 + (idx * 4 + 2) // 5
-    return max(0, min(0xFF, eff))
+    return ttl.trigger_profile(sp).effective(fixed_b9, is_hss)
 
 
 # ---------------------------------------------------------------------------

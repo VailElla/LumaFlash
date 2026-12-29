@@ -1226,7 +1226,7 @@ static unsigned focus_key(void) {
 }
 static int snap_thirds(int v) {
     int r = v % 10;
-    return v - r + (r < 2 ? 0 : r < 5 ? 3 : r < 9 ? 7 : 10);
+    return v - r + LF_THIRD(r);
 }
 static void edit_flash(int mode, int dir, int pos, int fast) {
     unsigned slot = D->slot;

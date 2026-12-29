@@ -1,3 +1,4 @@
+#include "../../shared/scene_fields.h"
 /* Touch controls and a foreground queue for the six X3 LED pages. */
 #include <stdint.h>
 
@@ -127,7 +128,7 @@ PART(runtime) void seq_service(void) {
     if (S->dirty) seq_paint();
     if (!S->playing || BUSY || (P->usb && B(0x2005fd88u))) return;
     Step s=CUR;
-    if (s.group>=P->group_count || s.cct<18 || s.cct>100 || s.dim>100 || s.time>=DURATIONS) {
+    if (s.group>=P->group_count || LF_BAD_CCT(s.cct) || s.dim>LF_PERCENT_MAX || s.time>=DURATIONS) {
         stop();return;
     }
     u32 now=NOW;
@@ -149,7 +150,7 @@ PART(runtime) void seq_service(void) {
         P->send(group,phase?0xd1:0xd3,0);
         S->phase=phase?STAGE:1;
     } else {
-        unsigned cmd[]={0xd6,0xd8,0xd1,0xd3};
+        unsigned cmd[]={0xd6,LF_SCENE_COLOR,LF_SCENE_LEVEL,LF_SCENE_ON};
         unsigned value[]={0,s.cct,s.dim,1};
         P->send(group,cmd[phase],value[phase]);
         S->phase++;
@@ -311,7 +312,7 @@ PART(edit) static void edit(unsigned id) {
         int v=s->dim+dir;
         s->dim=v<0?0:v>100?100:v;
     } else if (id==KM || id==KP) {
-        s->cct=18+cycle(s->cct-18,83,dir);
+        s->cct=LF_SCENE_MIN+cycle(s->cct-LF_SCENE_MIN,LF_SCENE_MAX-LF_SCENE_MIN+1,dir);
     } else if (id==TM || id==TP) s->time=cycle(s->time,DURATIONS,dir);
     else if (id==LOOP) S->loop^=1;
 }

@@ -7,6 +7,8 @@ The extension is a command ramp, not a measured light output curve.
 
 from __future__ import annotations
 
+from families.hss_curve import low_end
+
 import struct
 from dataclasses import dataclass
 from itertools import pairwise
@@ -301,11 +303,9 @@ _STUDIO = {
 
 def studio_banks(device):
     for offset, period, compare, anchor in _STUDIO[device]:
-        room = min(compare - 12, (compare * min(anchor, 20) + 25) // 50)
         before = bytes([compare, period]) * anchor
         after = bytearray(before)
-        for i in range(anchor):
-            after[2 * i] -= (room * (anchor - i) + anchor // 2) // anchor
+        after[::2] = bytes(low_end(compare, anchor, floor=12, strategy="anchored"))
         yield (
             0x08000000 + offset,
             before,

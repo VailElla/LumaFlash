@@ -8,6 +8,8 @@ reuse. No additional flash page, record, ISR or RF packet type.
 
 from __future__ import annotations
 
+from families import shoot_plan as shot
+
 import hashlib
 import struct
 
@@ -240,7 +242,7 @@ def _normal(a, rom, model, fields, ext):
     a.emit(m.t_ldrb_reg(2, 6, 4))
     a.label("power")
     a.emit(m.t_mov(0, 4))
-    a.emit(m.t_movs_imm(1, 0xBC))
+    a.emit(m.t_movs_imm(1, shot.POWER))
     a.bl(tx)
     a.label("return")
     a.emit(m.t_pop(0x70, pc=True))
@@ -297,24 +299,19 @@ def _canon(a, model, fields, ext):
     a.ldr_pc(6, "power")
     a.label("item")
     a.emit(m.t_ldrb_reg(7, 5, 4))
-    a.emit(m.t_movs_imm(2, 0))
-    a.emit(m.t_cmp_imm(7, 0))
-    a.branch("beq", "mode_send")
-    a.emit(m.t_movs_imm(2, 1))
-    a.label("mode_send")
-    a.emit(m.t_movs_imm(1, 0xB1))
-    a.emit(m.t_mov(0, 4))
-    a.bl(tx)
-    a.emit(m.t_cmp_imm(7, 0))
-    a.branch("beq", "next")
-    a.emit(m.t_movs_imm(2, 255))
-    a.emit(m.t_cmp_imm(7, 1))
-    a.branch("bne", "power_send")
-    a.emit(m.t_ldrb_reg(2, 6, 4))
-    a.label("power_send")
-    a.emit(m.t_movs_imm(1, 0xBC))
-    a.emit(m.t_mov(0, 4))
-    a.bl(tx)
+    def branch(mode, cond, label):
+        a.emit(m.t_cmp_imm(7, mode))
+        a.branch(cond, label)
+
+    def send(key):
+        a.emit(m.t_movs_imm(1, key))
+        a.emit(m.t_mov(0, 4))
+        a.bl(tx)
+
+    shot.emit_row(set_value=lambda v: a.emit(m.t_movs_imm(2, v)), mark=a.label, send=send,
+                  if_ttl=lambda label: branch(0, "beq", label),
+                  if_not_manual=lambda label: branch(shot.MANUAL, "bne", label),
+                  read_power=lambda: a.emit(m.t_ldrb_reg(2, 6, 4)), next_row="next")
     a.label("next")
     a.emit(m.t_adds_imm8(4, 1))
     a.emit(m.t_cmp_imm(4, 4))
@@ -325,7 +322,7 @@ def _canon(a, model, fields, ext):
     # The native sequence will issue BE, BF and the shutter. Only supply
     # the missing enabled / OFF powers after the mode command.
     a.emit(m.t_movs_imm(0, 80))
-    a.emit(m.t_movs_imm(1, 0xB1))
+    a.emit(m.t_movs_imm(1, shot.MODE))
     a.emit(m.t_movs_imm(2, 2))
     a.bl(tx)
     a.ldr_pc(5, "enable")
@@ -338,7 +335,7 @@ def _canon(a, model, fields, ext):
     a.emit(m.t_ldrb_imm(2, 6))
     a.label("multi_send")
     a.emit(m.t_mov(0, 4))
-    a.emit(m.t_movs_imm(1, 0xBD))
+    a.emit(m.t_movs_imm(1, shot.MULTI_POWER))
     a.bl(tx)
     a.emit(m.t_adds_imm8(4, 1))
     a.emit(m.t_cmp_imm(4, 4))

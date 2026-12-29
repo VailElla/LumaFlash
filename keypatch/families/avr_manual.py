@@ -1,5 +1,6 @@
 """Bounds shared by the AVR flash and trigger assemblies."""
 
+from radio_values import third_tenths
 from families import g1_fri as v
 
 
@@ -65,14 +66,14 @@ def _relay_original(base, canon):
     a.emit(v._avr_cpi(24, 255))
     a.breq("off")
     for tick in range(24, 0, -1):
-        a.emit(v._avr_cpi(24, (10 * tick + 1) // 3))
+        a.emit(v._avr_cpi(24, third_tenths(tick)))
         if tick == 1:
             a.brcs("0")
         else:
             a.brcc(str(tick))
     for tick in (1, "off", *range(24, 1, -1), 0):
         a.label(str(tick))
-        value = 255 if tick == "off" else (8 * tick // 3 if canon else (10 * tick + 1) // 3)
+        value = 255 if tick == "off" else (8 * tick // 3 if canon else third_tenths(tick))
         a.emit(v._avr_ldi(24, value) + v._avr_ret())
     return a.link()
 

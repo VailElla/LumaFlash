@@ -7,6 +7,9 @@ a mount-specific lookup, so storing the E5 byte verbatim is incorrect.
 
 from __future__ import annotations
 
+import ttl_meter as ttl
+import native_ttl_rx as rx_wire
+
 import cm0_dfuse_native_ttl as compact
 from native_ttl_rx import t16_b, t16_bl
 from trigger_native_ttl import _T1Asm
@@ -18,7 +21,7 @@ NATIVE_TTL_OPTION = compact.NATIVE_TTL_OPTION
 _BASE = compact.BASE
 _DIV = 0x080030F0
 # RF codes at the two ends of each normal / HSS metering path.
-_OFFSETS = {"s": (23, 5), "f": (10, 0), "o": (7, 3), "p": (17, 6), "n": (58, 68)}
+_OFFSETS = {key.lower(): profile.offsets for key, profile in ttl.COMPACT.items() if key != "C"}
 # Existing slave tables have 110 normal and 100 HSS intervals. F and P
 # add an extra receiver-local offset immediately before the table read.
 _RX_BIAS = {"s": (0, 0), "o": (0, 0), "f": (0, 14), "p": (10, 27)}
@@ -38,11 +41,11 @@ def _rx(spec):
     if brand != "n":
         a.mov(3, 0)
     a.ldr_lit(4 if brand == "n" else 0, rx["mode_addr"])
-    a.subs_imm8(1, 0xE0)
-    a.cmp_imm(1, 5)
+    a.subs_imm8(1, rx_wire.KEY_MIN)
+    a.cmp_imm(1, rx_wire.KEY_MAX - rx_wire.KEY_MIN)
     a.bcc("bhi", "stock")
     a.bcc("blo", "record")
-    a.cmp_imm(3, 0x50)
+    a.cmp_imm(3, rx_wire.GRP_ALL)
     a.bcc("bne", "eff")
     a.movs(1, 6)
     a.label("record")
@@ -123,7 +126,7 @@ def _xpro(spec):
     patches = []
     for site, hss in spec["b9_bls"]:
         b = _T1Asm(site - 6)
-        b.movs(1, 0xE0)
+        b.movs(1, rx_wire.SESSION_FIRST[0])
         b.movs(2, spec["proto_norm"] | hss)
         b.movs(3, hss if brand == "n" else 140 - _OFFSETS[brand][hss])
         b.bl(base)
@@ -136,7 +139,7 @@ def _xpro(spec):
     a.movs(0, 0x50)
     a.bl(send)
     a.mov(0, 4)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.mov(2, raw)
     a.bl(send)
     if brand == "n":
@@ -154,7 +157,7 @@ def _xpro(spec):
         a.bl(_DIV)
         a.mov(2, 0)
         a.mov(0, 4)
-        a.movs(1, 0xE5)
+        a.movs(1, rx_wire.SESSION_FIRST[2])
         a.bl(send)
     else:
         v, size, old = spec["vec_caves"][0]
@@ -176,7 +179,7 @@ def _xpro(spec):
         c = _T1Asm(tail)
         select = c if brand == "p" else b
         select.mov(2, 0)
-        select.movs(1, 0xE5)
+        select.movs(1, rx_wire.SESSION_FIRST[2])
         b.raw(t16_b(b.pc(), tail))
         c.mov(0, 4)
         c.bl(send)
@@ -236,7 +239,7 @@ def _original_groups(device, spec):
         a.ldrb_imm(0, 6, i)
         a.bl(meter)
         a.uxtb(2, 0)
-        a.movs(1, 0xB9)
+        a.movs(1, rx_wire.SESSION_FIRST[1])
         a.emit16(0xE004)
         a.ldrb_imm(0, 7, i)
         a.bl(manual)
@@ -275,7 +278,7 @@ def _speedlite(device, spec):
     a.movs(1, 0xBC)
     a.b("pass")
     a.label("disabled")
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.movs(2, 0xFF)
     a.label("pass")
     a.subs_imm3(0, 4, 1)
@@ -287,7 +290,7 @@ def _speedlite(device, spec):
     a.ldrb_reg(0, 6, 4)
     a.bl(meter)
     a.uxtb(2, 0)
-    a.movs(1, 0xB9)
+    a.movs(1, rx_wire.SESSION_FIRST[1])
     a.subs_imm3(0, 4, 1)
     a.bl("tx")
     a.label("next")
@@ -310,7 +313,7 @@ def _speedlite(device, spec):
         a.bcc("bne", "measured")
         a.push(0x170)  # share the normal sender's call and pop
         a.mov(2, 1)
-        a.movs(1, 0xB9)
+        a.movs(1, rx_wire.SESSION_FIRST[1])
         a.raw(t16_b(a.pc(), labels["pass"]))
         for site, high in spec["b9_bls"]:
             if not high:
@@ -327,14 +330,9 @@ def _speedlite(device, spec):
 def _canon(spec, rx):
     # C already uses 8 units/EV. Preserve its dynamic HSS bit, mode check
     # and saturating subtracts, changing just the two property selectors.
-    layout = compact._assemble_model_layout("xproc")
     base = spec["cave_va"]
     tx = base + len(rx)
-    code = bytearray(compact._emit_tx_canon(tx, spec["send_prop"], spec["canon"]["mode_ram"]))
-    if code[32:34] != b"\xe5\x21" or code[42:44] != b"\xb9\x21":
-        raise ValueError("C TTL property selector mismatch")
-    code[32], code[42] = code[42], code[32]
-    code[0], code[50] = 0x70, 0x70  # also preserve r6 for aligned BLs
+    code = compact._emit_tx_canon(tx, spec["send_prop"], spec["canon"]["mode_ram"], direct=True)
     out = rx + code
     patches = []
     if rx:
@@ -343,9 +341,16 @@ def _canon(spec, rx):
         for _, va, old in spec["canon"]["sat_sites"]:
             patches.append((va, bytes.fromhex(old), t16_bl(va, sat), "C group saturation"))
     else:
-        if base + len(out) != layout["sat_vas"]["r1_r0"]:
-            raise ValueError("XPro-C subtract helper moved")
-        out += compact._emit_sat_sub(base + len(out), 1, 0)
+        sat = base + len(out)
+        out += compact._emit_sat_sub(sat, 1, 0)
+        vector, size, old = spec["vec_caves"][0]
+        helper = compact._emit_sat_sub(vector, 1, 3)
+        if len(helper) != size:
+            raise ValueError("XPro-C vector size mismatch")
+        patches.append((vector, bytes.fromhex(old), helper, "C vector saturation"))
+        targets = {"r1_r0": sat, "r1_r3": vector}
+        for kind, va, old in spec["canon"]["sat_sites"]:
+            patches.append((va, bytes.fromhex(old), t16_bl(va, targets[kind]), "C group saturation"))
     for va, _ in spec["b9_bls"]:
         patches.append((va, t16_bl(va, spec["send_prop"]), t16_bl(va, tx), "C TTL B9 before E5"))
     return out, patches
@@ -355,19 +360,21 @@ def build_native_ttl_patches(model_id, norm_opts=None):
     if model_id not in SUPPORTED_MODELS or not (norm_opts or {}).get("native_ttl", True):
         return []
     s = compact._MODEL_SPECS[model_id]
-    skip = {va for va, _ in s["b9_bls"]} | {s["cave_va"]}
+    # Only the active sender owns the delay cave, vectors and B9 hooks.
+    base = compact.delay_redirects(s)
+    base.extend((va, bytes.fromhex(old), bytes.fromhex(new), desc)
+                for va, old, new, desc in s["inplace"])
     rx = _rx(s) if s["rx"] else b""
+    if rx:
+        site = s["rx"]["hook_va"]
+        base.append((site, bytes.fromhex(s["rx"]["hook_orig"]),
+                     t16_bl(site, s["cave_va"]), "TTL direct receiver"))
     if s["brand"] == "c":
-        if rx:
-            skip.update(va for _, va, _ in s["canon"]["sat_sites"])
         code, extra = _canon(s, rx)
+    elif rx:
+        code, extra = rx, list(_speedlite(model_id, s))
     else:
-        skip.update(va for va, _, _ in s["vec_caves"])
-        if rx:
-            code, extra = rx, list(_speedlite(model_id, s))
-        else:
-            code, extra = _xpro(s)
-    base = [p for p in compact.build_native_ttl_patches(model_id) if p[0] not in skip]
+        code, extra = _xpro(s)
     original = bytes.fromhex(s["dly_orig_hex"]) * len(s["dly_dups"])
     base.append((s["cave_va"], original, _pad(code, s["cave_sz"]), "TTL linear radio adapter"))
     return base + extra
@@ -381,12 +388,7 @@ def detect_native_ttl(model_id, payload):
 
 
 def _wire(brand, hss, b9):
-    if brand == "c":
-        return b9
-    if brand == "n":
-        x = (b9 ^ 128) - 68 if hss else b9 - 58
-        return 112 + (2 * x + 1) // 3
-    return min(255, 112 + ((b9 - _OFFSETS[brand][hss]) * 4 + 2) // 5)
+    return ttl.COMPACT[brand.upper()].effective(b9, hss)
 
 
 def _slot(brand, hss, eff):

@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import hid_protocol as hid
 from dataclasses import dataclass
 import struct
 from typing import Any
@@ -781,50 +782,28 @@ def _build_ep1_block(
     a.movs(0, 0x80); a.lsls(0, 0, 1); a.mov(1, 5); a.movs(2, 8); a.bl(hlp["pma_read"])
     a.movs(0, 1); a.movs(2, 0x30); a.lsls(2, 2, 8); a.mov(1, 2); a.adds_i8(1, 0x80); a.bl(hlp["ep_mod"])
 
-    a.cmp_i(4, 64); a.bne("e1_ret")
+    a.cmp_i(4, hid.REPORT_SIZE); a.bne("e1_ret")
     a.ldrb_i(0, 6, OFF_USB_CFG); a.cmp_i(0, 1); a.bne("e1_ret")
-    a.ldrb_i(0, 5, 0); a.cmp_i(0, 0x5A); a.bne("e1_ret")
-    a.ldrb_i(0, 5, 1); a.cmp_i(0, 0xA5); a.bne("e1_ret")
+    a.ldrb_i(0, 5, 0); a.cmp_i(0, hid.MAGIC[0]); a.bne("e1_ret")
+    a.ldrb_i(0, 5, 1); a.cmp_i(0, hid.MAGIC[1]); a.bne("e1_ret")
     a.ldrb_i(4, 5, 2)
     a.ldrb_i(0, 5, 3); a.ldrb_i(1, 5, 4); a.ldrb_i(2, 5, 5)
     a.mov(3, 4); a.eors(3, 0); a.eors(3, 1); a.eors(3, 2)
     a.ldrb_i(7, 5, 6); a.cmp_r(3, 7); a.bne("e1_ret")
 
-    a.cmp_i(4, 0x01); a.bne("c02")
-    a.cmp_i(0, 2); a.blo("last_fire")
-    a.movs(0, 0x09); a.bl(sp.d5_fn)
-    a.label("last_fire")
-    a.movs(0, 0x09); a.b("short_send")
-
-    a.label("c02")
-    a.cmp_i(4, 0x02); a.bne("c03")
-    a.cmp_i(0, 80); a.beq("prop_addr")
-    a.cmp_i(0, 15); a.bcond(8, "e1_ret")
-    a.label("prop_addr")
-    a.cmp_i(1, 188); a.bne("prop_send")
-    a.cmp_i(2, 130); a.bls("prop_send")
-    a.cmp_i(2, 254); a.blo("e1_ret")
-    a.label("prop_send")
-    if sp.group_ram:
+    def map_row():
         # X1T adds ten (eleven with the offset group layout) before
         # storing the low byte. The on-wire ALL code bypasses that map.
-        a.cmp_i(0, 80); a.beq("row_ready")
-        a.emit16(0x380A)  # subs r0, #10
+        a.cmp_i(0, hid.ALL); a.beq("row_ready")
+        a.emit16(0x3800 | hid.FIRST_LETTER)  # subs r0, #10
         a.ldr_lit(3, sp.group_ram); a.ldrb_i(3, 3, 0)
         a.cmp_i(3, 2); a.bne("row_ready")
         a.subs_i3(0, 0, 1)
         a.label("row_ready")
-    a.bl(sp.a9_fn); a.b("e1_ret")
 
-    a.label("c03")
-    a.cmp_i(4, 0x03); a.bne("c04")
-    a.label("short_send")
-    a.bl(sp.d5_fn); a.b("e1_ret")
-
-    a.label("c04")
-    a.cmp_i(4, 0x04); a.bne("c05")
-    a.cmp_i(0, 31); a.bcond(8, "e1_ret")
-    a.cmp_i(1, 99); a.bcond(8, "e1_ret")
+    hid.emit_dispatch(a, cmd=4, done="e1_ret", fallback="c05",
+                      send_short=sp.d5_fn, send_prop=sp.a9_fn,
+                      map_row=map_row if sp.group_ram else None)
     # The native sync tail retunes from the panel's live channel. Keep
     # that value and the ID used by the next send in sync with the tuner.
     a.ldr_lit(3, channel_ram); a.strb_i(0, 3, 0)
@@ -838,13 +817,13 @@ def _build_ep1_block(
     a.mov(7, 1); a.bl(sp.ch_fn); a.mov(0, 7); a.bl(sp.sync_fn); a.b("e1_ret")
 
     a.label("c05")
-    a.cmp_i(4, 0x05); a.bne("e1_ret")
+    a.cmp_i(4, hid.MIRROR); a.bne("e1_ret")
     a.cmp_i(0, 0); a.beq("m0")
     a.movs(0, 1)
     a.label("m0")
     a.strb_i(0, 6, OFF_MIRROR_EN)
-    a.movs(1, 0x85); a.strb_i(1, 5, 2); a.strb_i(0, 5, 3)
-    a.movs(2, 0x02); a.strb_i(2, 5, 4); a.movs(3, 0); a.strb_i(3, 5, 5)
+    a.movs(1, hid.PONG); a.strb_i(1, 5, 2); a.strb_i(0, 5, 3)
+    a.movs(2, hid.VERSION); a.strb_i(2, 5, 4); a.movs(3, 0); a.strb_i(3, 5, 5)
     a.eors(1, 0); a.eors(1, 2); a.strb_i(1, 5, 6)
     a.movs(0, PMA_EP1_TX); a.mov(1, 5); a.movs(2, 8); a.bl(hlp["pma_write"])
     a.movs(0, 1); a.movs(1, 64); a.bl(hlp["ep_tx_send"])
@@ -1358,16 +1337,14 @@ def verify_trigger_usb_hid(
         run_poll()
 
     rf_calls.clear()
-    send_ep1_out(0x05, 1, 0, 0, 0x33)
-    pong_cnt = host_get_tx_count(1)
-    pong_data = host_pma_read(PMA_EP1_TX, 64)
-    pong_ok = (
-        ((ep_regs[1] >> 4) & 3) == 3
-        and pong_cnt == 64
-        and pong_data[:8] == bytes([0x5A, 0xA5, 0x85, 0x01, 0x02, 0x00, 0x85 ^ 0x01 ^ 0x02, 0x33])
-        and all(b == 0 for b in pong_data[8:])
-    )
-    results.append((pong_ok, "EP1 双向握手 CMD 0x05 -> EP1 IN 64B PONG (0x85 v2)"))
+    for flag, vector in ((0, "5aa5850002008733"), (1, "5aa5850102008633")):
+        send_ep1_out(0x05, flag, 0, 0, 0x33)
+        pong_ok = (
+            ((ep_regs[1] >> 4) & 3) == 3
+            and host_get_tx_count(1) == 64
+            and host_pma_read(PMA_EP1_TX, 64) == bytes.fromhex(vector).ljust(64, b"\0")
+        )
+        results.append((pong_ok, f"EP1 双向握手 0x05 -> PONG (0x85 v2, flag={flag})"))
 
     rf_calls.clear()
     send_ep1_out(0x01, 2, 0, 0, 1)

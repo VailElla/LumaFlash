@@ -6,6 +6,9 @@ its entry stub so all messages use the configured radio and framing.
 
 from __future__ import annotations
 
+import ttl_meter as ttl
+import native_ttl_rx as rx_wire
+
 from dataclasses import dataclass
 
 from families import g1_fri as avr
@@ -260,10 +263,9 @@ def _convert(base, tx, mode, divide):
         a.brne("unsigned")
         a.emit(avr._avr_subi(24, 128))
         a.label("unsigned")
-        scale, denominator, offsets = 2, 3, (58, 68)
-    else:
-        scale, denominator = 4, 5
-        offsets = {0x20: (23, 5), 0x40: (10, 0), 0x50: (7, 3)}[tx.proto]
+    profile = ttl.COMPACT[ttl.PROTO[tx.proto]]
+    scale, denominator = profile.scale
+    offsets = profile.offsets
     a.emit(avr._avr_ldi(25, 0))
     for _ in range(1 if scale == 2 else 2):
         a.emit(avr._avr_lsl(24))
@@ -306,7 +308,7 @@ def _gate(base, device, mode, send):
     a.emit(avr._avr_push(24))
     a.emit(avr._avr_push(20))
     a.emit(avr._avr_ldi(24, 0x50))
-    a.emit(avr._avr_ldi(22, 0xE0))
+    a.emit(avr._avr_ldi(22, rx_wire.SESSION_FIRST[0]))
     a.emit(avr._avr_lds(20, mode))
     a.emit(avr._avr_andi(20, 1))
     a.emit(avr._avr_ori(20, tx.proto))
@@ -327,12 +329,12 @@ def _send(base, stock, convert):
     a.emit(avr._avr_pop(24))
     a.emit(avr._avr_push(24))
     a.emit(avr._avr_push(20))
-    a.emit(avr._avr_ldi(22, 0xB9))
+    a.emit(avr._avr_ldi(22, rx_wire.SESSION_FIRST[1]))
     a.emit(avr._avr_call(stock))
     a.emit(avr._avr_pop(24))
     a.emit(avr._avr_call(convert))
     a.emit(avr._avr_pop(24))
-    a.emit(avr._avr_ldi(22, 0xE5))
+    a.emit(avr._avr_ldi(22, rx_wire.SESSION_FIRST[2]))
     a.emit(avr._avr_jmp(stock))
     return a.link()
 

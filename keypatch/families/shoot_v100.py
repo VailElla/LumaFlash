@@ -11,6 +11,8 @@ caps apply to both the initial queue and its final comparison.
 
 from __future__ import annotations
 
+from families import shoot_plan as shot
+
 from dataclasses import dataclass
 
 from . import shutter
@@ -175,7 +177,7 @@ def emit(a, spec):
         a.bw_abs(sites.full)
 
     a.label("vs_level")
-    a.cmp_i(1, 0xBC)
+    a.cmp_i(1, shot.POWER)
     a.bcond("ne", "vs_native")
     gate()
     a.bcond("eq", "vs_native")
@@ -200,18 +202,13 @@ def emit(a, spec):
     a.ldr_lit(6, ext.m_arr_ram)
     a.label("vs_loop")
     a.ldrb_r(7, 5, 4)
-    a.movs_i(2, 0)
-    a.cbz(7, "vs_mode")
-    a.movs_i(2, 1)
-    a.label("vs_mode")
-    prop(0xB1)
-    a.cbz(7, "vs_next")  # only the camera knows the metered level
-    a.movs_i(2, 0xFF)
-    a.cmp_i(7, 1)
-    a.bcond("ne", "vs_off")
-    a.ldrb_r(2, 6, 4)
-    a.label("vs_off")
-    prop(0xBC)
+    def not_manual(label):
+        a.cmp_i(7, shot.MANUAL)
+        a.bcond("ne", label)
+
+    shot.emit_row(set_value=lambda v: a.movs_i(2, v), mark=a.label, send=prop,
+                  if_ttl=lambda label: a.cbz(7, label), if_not_manual=not_manual,
+                  read_power=lambda: a.ldrb_r(2, 6, 4), next_row="vs_next")
     a.label("vs_next")
     a.adds_i8(4, 1)
     a.cmp_i(4, 5)

@@ -11,20 +11,22 @@
   - 支持 16-bit 私有密钥（冲突校验 / 随机生成 / 口令派生）、128-bit AR 独立加密密钥（SPECK-64/128 滚动码 + CC2500 频偏）、多组密钥预设持久化；
   - 毫秒级生成与 PC 端 `LumaFlash.exe` 100% 逐字节一致的定制固件，支持直接导出保存或内存中一键直刷；
   - 完整原生 USB-C OTG 刷机台，覆盖 **G1 (`.fri` Atmel XMEGA DFU)**、**G2 (`.dfu` STM32 ST DfuSe + Bootloader 保护)**、**G3 V2.0 & Legacy (`.bin`/`.zip` USB HID IAP + 实时 `0xA0->0xA1` 握手防降级与严格主干防碰撞)**。
-- **X3 / X2T / XProII 全系（共 22 款，Type-C USB OTG 直连引闪）** 与 **X3 Pro 全系 BLE 双向直连**。
+- **USB OTG 引闪**。X3、X2T 和 XPro II 共 22 款默认启用，X1T、XPro 和 X3 Pro 共 16 款可在制作固件时选配。X3 Pro 的 BLE 连接独立于 USB。
 - **五品牌原生 BLE 常亮灯中控**：Godox BLE Mesh、智云 Zhiyun ZYBL、斯丹德 Sidande SIS / Nor_Photo、爱图仕 Amaran Telink BLE SIG Mesh、**影器 INKEE 金乌无连接 BLE 广播 (`0x004E`)**，支持 Group A–F 绑定、HYBRID 快门爆闪同步与 16 步时间轴编程。
 
 ---
 
-## 1. 为 X3 生成并刷入双向 USB HID 协同固件
+## 1. 为 X3 制作 USB HID 引闪固件
 
-方式一（推荐）：在 **LumaFlash Studio（`studio`）** 勾选你的 X3 型号（`usb_trigger` 默认启用），直接生成「私有密钥 + 抗重放 + 16 组 + Type-C 双向 USB 协同」合体固件，用Godox官方 **G3** 刷入。
+普通 X3 的 6 款固件支持手机下发试闪、属性、短命令和频道及 ID 设置（`0x01`–`0x04`）。它们忽略镜像请求（`0x05`），无应答时仍可下发命令。其余 32 款启用 USB 引闪后可回复 `0x85 PONG`。回复中的开关、协议版本和序号用于确认握手。只有实际收到机身事件，才能确认属性或快门回传。
 
-方式二（纯原版加双向 USB 协同）：在 `studio` 顶栏弹窗直接下载对应型号 `*_usb_trigger.bin`，或命令行执行：
+在 **LumaFlash Studio** 选择与机身、卡口和基版相符的 X3 型号，保留 `usb_trigger`，按需配置配对、抗重放和分组。使用对应的 G3 升级流程写入前，先核对完整镜像并保留回退文件。
+
+只添加 USB 引闪时，可在 Studio 的「X3 USB 引闪固件」区域生成并下载对应的 `*_usb_trigger.bin`。开发者备好原版输入后也可在仓库根目录执行以下命令。
 
 ```powershell
-tools\python\python.exe keypatch\x3_usb_trigger.py --model all
-tools\python\python.exe keypatch\verify_x3_usb_trigger.py
+python keypatch/x3_usb_trigger.py --model all
+python -m keypatch.verify_x3_usb_trigger
 ```
 
 ---
