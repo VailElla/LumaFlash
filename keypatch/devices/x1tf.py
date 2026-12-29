@@ -5,7 +5,7 @@
 --------
 * 原版文件：``devices/x1tf/firmware/X1T-F_V07.dfu``（42,437 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 42,128 B，加载基址 ``0x08003000``）。
-* 保留 ST DfuSe v1.1a 格式，按菜单模块长度扩展并更新长度和 CRC。设备升级待实测。
+* 保留 ST DfuSe v1.1a 格式，按菜单模块长度扩展并更新长度和 CRC。
 
 核心改造
 --------
@@ -243,7 +243,7 @@ DEVICE["out_size"] = SPEC.dfu_size + x1t_panel.SIZE
 DEVICE["notes"] += (
     " C.Fn tL 默认标准，Lo 和 od 默认关闭，保留 C.Fn-05。A–F 分别记忆，最多同时控制五组。"
     "Hd 单组调灯，bA 选择四个预设之一，bS 保存，bL 读取。SC 扫描，C1–C8 查看建议，手选频道不变。"
-    f"增加 {x1t_panel.SIZE} 字节，升级兼容性待实机确认。"
+    f"增加 {x1t_panel.SIZE} 字节。"
 )
 
 

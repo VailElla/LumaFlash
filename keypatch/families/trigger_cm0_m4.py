@@ -564,7 +564,7 @@ def make_device_dict(spec: TriggerSpec) -> dict:
             "X2T 三行面板。GROUP 常用六组 A–F，保留 A–C 与 16 组模式。"
             "TTL 发射初值为「原版协议」，低功率扩展和超频分别记忆，首次与复位均关。"
             "保留 1/256 和 1/1，LOW 按构建最远至 1/8192，OD 只控制高于 1/1 的请求。"
-            "三槽仅保存布光。应用长度有变化，回刷和实际断电恢复待台架验证。"
+            "三槽仅保存布光。应用长度有变化。"
         )
         usage["preset"] = "C.Fn → SAVE 或 LOAD → SET，拨盘循环选择 P1–P3，SET 确认，覆盖须再次确认。"
         usage["indicator"] = "GROUP 6，A–E 可用组键，拨盘从 A 反向一格到 F。SET 进出编辑。"

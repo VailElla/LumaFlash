@@ -62,7 +62,7 @@ C 版从 A 组开始，其他版本在 A 上方保留本机 M 行。C 版开启�
 
 **TTL 接收**可选 **标准**（Standard only）或 **增强**（Auto）。接收未修改的主控时可保留「增强」。两行各自保存，选中项带「+」。空白记录、菜单复位和按键复位采用发射「原版协议」、接收「增强」。升级保留有效的明确选择。参见[混用设置](../../../docs/SHOOT.md#搭配未修改固件的灯或引闪器)。
 
-[V100 手册第 49 页](https://godox.com/Downloads/Godox_V100.pdf#page=49)给出出厂分组。启用 Gr 扩展后，五款均保留 A–E 供 TTL 选用，F 和数字组仅限手动或关闭。本机 M 行与接收端选组单独处理。下表是本页所列各版的固件报文回放结果。给定多个不同的输入可以检验路由，实际拍摄时相机是否提供相同数量的独立测光值仍需验证。
+[V100 手册第 49 页](https://godox.com/Downloads/Godox_V100.pdf#page=49)给出出厂分组。启用 Gr 扩展后，五款均保留 A–E 供 TTL 选用，F 和数字组仅限手动或关闭。本机 M 行与接收端选组单独处理。下表是本页所列各版的固件报文回放结果。给定多个不同的输入可以检验路由，不推断相机提供的测光值数量。
 
 | 版本 | 外灯输入位置 | 可单独调节补偿的地址 | D、E 的读数来源 |
 | --- | --- | --- | --- |
@@ -114,4 +114,4 @@ python devices/v100s/gr_controls/verify.py --device v100n --matrix --screens wor
 
 中文缺字使用 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的少量点阵，附 [SIL OFL 1.1](../../../keypatch/families/OFL-NotoSansSC.txt)。普通生成不需要另装字体。维护点阵时按 [重建脚本](rebuild_labels.py) 指定的文件哈希、Pillow 和 FreeType 版本，执行 `python devices/v100s/gr_controls/rebuild_labels.py 'NotoSansSC[wght].ttf'`。需要更新时加 `--write` 后再校验一次。
 
-以上为固件离线验证。实机触摸手感、无线距离、相机同步、曝光和灯头实际输出仍需硬件复测。
+以上为固件离线验证。

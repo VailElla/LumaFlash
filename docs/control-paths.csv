@@ -1,134 +1,134 @@
 目标 ID,型号,输入版本,功能码,功能,原评估,前次结论,本轮结论,操作与观察点,本地专项,范围与边界
-ad100,AD100 Pro,V1.2,C01,造型灯闪光,待测灯头,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad100proii,AD100Pro II,V1.07,C01,造型灯闪光,待实机,仅连续照明,默认构建可选,造型灯页或首页长按关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad100ii_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad1200,AD1200 Pro,V1.2,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad200,AD200 Pro,V1.60,C01,造型灯闪光,待测灯头,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad200_v1,AD200,V2.6,C01,造型灯闪光,待测灯头,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad200a,AD200 Pro (VerA),V1.60,C01,造型灯闪光,待测灯头,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad300,AD300 Pro,V1.30,C01,造型灯闪光,待测灯头,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad100,AD100 Pro,V1.2,C01,造型灯闪光,灯头专项,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad100proii,AD100Pro II,V1.07,C01,造型灯闪光,离线核对,仅连续照明,默认构建可选,造型灯页或首页长按关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad100ii_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad1200,AD1200 Pro,V1.2,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad200,AD200 Pro,V1.60,C01,造型灯闪光,灯头专项,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad200_v1,AD200,V2.6,C01,造型灯闪光,灯头专项,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad200a,AD200 Pro (VerA),V1.60,C01,造型灯闪光,灯头专项,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad300,AD300 Pro,V1.30,C01,造型灯闪光,灯头专项,仅连续照明,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 ad360iic,AD360II-C,V2.8,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–E 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组，须关闭本灯并使用独立分组
 ad360iic,AD360II-C,V2.8,B09,逐组变焦,待查代码,仅发送组帧,内置操作,主控单组变焦 A–E，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-ad360iic,AD360II-C,V2.8,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+ad360iic,AD360II-C,V2.8,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 ad360iic,AD360II-C,V2.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 ad360iic,AD360II-C,V2.8,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 ad360iic,AD360II-C,V2.8,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 ad360iic,AD360II-C,V2.8,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 ad360iin,AD360II-N,V2.7,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 ad360iin,AD360II-N,V2.7,B09,逐组变焦,待查代码,仅发送组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-ad360iin,AD360II-N,V2.7,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+ad360iin,AD360II-N,V2.7,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 ad360iin,AD360II-N,V2.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 ad360iin,AD360II-N,V2.7,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 ad360iin,AD360II-N,V2.7,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 ad360iin,AD360II-N,V2.7,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-ad400,AD400 Pro,V1.50,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad600,AD600/AD600B,V2.6,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机三档灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad600_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad600bm_g3,AD600BM (G3),V1.3,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad600m,AD600M/AD600BM,V1.9,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机三档灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad600_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-ad600pro,AD600Pro,V1.9,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
-it30proc,iT30Pro C,V1.02,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+ad400,AD400 Pro,V1.50,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad600,AD600/AD600B,V2.6,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机三档灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad600_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad600bm_g3,AD600BM (G3),V1.3,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad600m,AD600M/AD600BM,V1.9,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机三档灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_ad600_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+ad600pro,AD600Pro,V1.9,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,本机灯键关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_studio_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+it30proc,iT30Pro C,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30proc,iT30Pro C,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it30prof,iT30Pro F,V1.02,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+it30prof,iT30Pro F,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30prof,iT30Pro F,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it30prol,iT30Pro L,V1.01,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+it30prol,iT30Pro L,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30prol,iT30Pro L,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it30pron,iT30Pro N,V1.02,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+it30pron,iT30Pro N,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30pron,iT30Pro N,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it30proo,iT30Pro O,V1.01,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+it30proo,iT30Pro O,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30proo,iT30Pro O,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it30pros,iT30Pro S,V1.07,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+it30pros,iT30Pro S,V1.07,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，编码器修改内部字段，比较主闪门控,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
 it30pros,iT30Pro S,V1.07,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it32,iT32,V1.18,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+it32,iT32,V1.18,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 it32,iT32,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_it32_lights+verify_lamp_steps,需接收端支持，未测亮度
 it32,iT32,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_it32_lights+verify_lamp_steps,需接收端支持，未测发光色温
 it32,iT32,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_it32_lights+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 it32,iT32,V1.18,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_it32_lights+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 it32_wz,iT32 王者荣耀版,V1.18,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_wz_scenes+verify_manual_banks,X5 部件对应的组宽须匹配，单页整体擦除时断电可能丢失记录
 it32_wz,iT32 王者荣耀版,V1.18,B09,逐组变焦,待查代码,仅全组变焦,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_it32_lights+verify_zoom+verify_manual_banks,WZ 在快门原焦距位置轮发，清空后恢复跟随。未测镜头位置和马达行程
-it32_wz,iT32 王者荣耀版,V1.18,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+it32_wz,iT32 王者荣耀版,V1.18,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 it32_wz,iT32 王者荣耀版,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_it32_lights+verify_lamp_steps,需接收端支持，未测亮度
 it32_wz,iT32 王者荣耀版,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_it32_lights+verify_lamp_steps,需接收端支持，未测发光色温
 it32_wz,iT32 王者荣耀版,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_it32_lights+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 it32_wz,iT32 王者荣耀版,V1.18,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_it32_lights+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-it32r,iT32R,V1.02 Test5,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+it32r,iT32R,V1.02 Test5,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,TTL / LED / FL，对照主闪门控、照明输出、保护、关灯和重启,verify_it32_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 it32r,iT32R,V1.02 Test5,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_it32_lights+verify_lamp_steps,需接收端支持，未测亮度
 it32r,iT32R,V1.02 Test5,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_it32_lights+verify_lamp_steps,需接收端支持，未测发光色温
 it32r,iT32R,V1.02 Test5,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_it32_lights+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 it32r,iT32R,V1.02 Test5,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_it32_lights+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
-luxmaster,Lux Master,V1.02,C01,造型灯闪光,待测灯头,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，比较普通和高速的门控与定时器写入,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
-p2400,P2400,V2.7,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,A、B 两路灯键分别关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_pack_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+luxmaster,Lux Master,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,仅存灯控请求,收包后保存并恢复开关和亮度，比较普通和高速的门控与定时器写入,verify_lamp_state+verify_lamp_radio,命令状态不代表存在可选的本机造型灯页或发光输出
+p2400,P2400,V2.7,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,A、B 两路灯键分别关后再开，对照主闪门控、照明输出、保护、关灯和重启,verify_pack_lamp+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 tt350c,TT350C,V1.7,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组，须关闭本灯并使用独立分组
 tt350c,TT350C,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350c,TT350C,V1.7,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350c,TT350C,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350c,TT350C,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350c,TT350C,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350c,TT350C,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350c,TT350C,V1.7,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt350f,TT350F,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 tt350f,TT350F,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350f,TT350F,V1.2,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350f,TT350F,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350f,TT350F,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350f,TT350F,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350f,TT350F,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350f,TT350F,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt350n,TT350N,V1.4,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 tt350n,TT350N,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350n,TT350N,V1.4,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350n,TT350N,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350n,TT350N,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350n,TT350N,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350n,TT350N,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350n,TT350N,V1.4,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt350o,TT350O,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 tt350o,TT350O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350o,TT350O,V1.2,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350o,TT350O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350o,TT350O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350o,TT350O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350o,TT350O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350o,TT350O,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt350p,TT350P,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 tt350p,TT350P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350p,TT350P,V1.2,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350p,TT350P,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350p,TT350P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350p,TT350P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350p,TT350P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350p,TT350P,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt350s,TT350S,V1.8,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 tt350s,TT350S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt350s,TT350S,V1.8,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt350s,TT350S,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt350s,TT350S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 tt350s,TT350S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 tt350s,TT350S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt350s,TT350S,V1.8,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt685c,TT685C,V3.4,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–E 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组，须关闭本灯并使用独立分组
 tt685c,TT685C,V3.4,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–E，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt685c,TT685C,V3.4,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt685c,TT685C,V3.4,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt685c,TT685C,V3.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 tt685c,TT685C,V3.4,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 tt685c,TT685C,V3.4,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt685c,TT685C,V3.4,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt685f,TT685F,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 tt685f,TT685F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt685f,TT685F,V1.1,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt685f,TT685F,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt685f,TT685F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 tt685f,TT685F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 tt685f,TT685F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt685f,TT685F,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt685n,TT685N,V3.3,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 tt685n,TT685N,V3.3,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt685n,TT685N,V3.3,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt685n,TT685N,V3.3,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt685n,TT685N,V3.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 tt685n,TT685N,V3.3,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 tt685n,TT685N,V3.3,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt685n,TT685N,V3.3,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt685o,TT685O,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 tt685o,TT685O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt685o,TT685O,V1.2,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt685o,TT685O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt685o,TT685O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 tt685o,TT685O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 tt685o,TT685O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 tt685o,TT685O,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 tt685s,TT685S,V2.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 tt685s,TT685S,V2.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-tt685s,TT685S,V2.1,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+tt685s,TT685S,V2.1,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 tt685s,TT685S,V2.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 tt685s,TT685S,V2.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 tt685s,TT685S,V2.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
@@ -140,14 +140,14 @@ v100o,V100 O,V1.04,C08,机内灯光编程,已知边界,仅单次编辑,需选用
 v100s,V100 S,V1.06,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1c,V1C,V2.0,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–D 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1c,V1C,V2.0,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–D，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1c,V1C,V2.0,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1c,V1C,V2.0,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1c,V1C,V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1c,V1C,V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1c,V1C,V2.0,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1c,V1C,V2.0,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1f,V1F,V1.3,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1f,V1F,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1f,V1F,V1.3,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1f,V1F,V1.3,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1f,V1F,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1f,V1F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1f,V1F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
@@ -160,98 +160,98 @@ v1mids,V1mid S,V1.00,B06,机内预设,待核存储,仅当前设置,内置操作,
 v1mids,V1mid S,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1n,V1N,V1.6,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1n,V1N,V1.6,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1n,V1N,V1.6,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1n,V1N,V1.6,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1n,V1N,V1.6,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1n,V1N,V1.6,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1n,V1N,V1.6,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1n,V1N,V1.6,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1o,V1O,V1.3,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1o,V1O,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1o,V1O,V1.3,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1o,V1O,V1.3,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1o,V1O,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1o,V1O,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1o,V1O,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1o,V1O,V1.3,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1p,V1P,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1p,V1P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1p,V1P,V1.2,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1p,V1P,V1.2,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1p,V1P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1p,V1P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1p,V1P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1p,V1P,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1proc,V1Pro-C,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–D 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1proc,V1Pro-C,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–D，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1proc,V1Pro-C,V1.2,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1proc,V1Pro-C,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1proc,V1Pro-C,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1proc,V1Pro-C,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1proc,V1Pro-C,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1proc,V1Pro-C,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1prof,V1Pro-F,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1prof,V1Pro-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1prof,V1Pro-F,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1prof,V1Pro-F,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1prof,V1Pro-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1prof,V1Pro-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1prof,V1Pro-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1prof,V1Pro-F,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1pron,V1Pro-N,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1pron,V1Pro-N,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1pron,V1Pro-N,V1.2,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1pron,V1Pro-N,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1pron,V1Pro-N,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1pron,V1Pro-N,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1pron,V1Pro-N,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1pron,V1Pro-N,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1proo,V1Pro-O,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1proo,V1Pro-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1proo,V1Pro-O,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1proo,V1Pro-O,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1proo,V1Pro-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1proo,V1Pro-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1proo,V1Pro-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1proo,V1Pro-O,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1pros,V1Pro-S,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1pros,V1Pro-S,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1pros,V1Pro-S,V1.2,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1pros,V1Pro-S,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1pros,V1Pro-S,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1pros,V1Pro-S,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1pros,V1Pro-S,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1pros,V1Pro-S,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1s,V1S,V1.8,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v1s,V1S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v1s,V1S,V1.8,C01,造型灯闪光,待测灯头,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v1s,V1S,V1.8,C01,造型灯闪光,灯头专项,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v1s,V1S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v1s,V1S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v1s,V1S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v1s,V1S,V1.8,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v350c,V350C,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组，须关闭本灯并使用独立分组
 v350c,V350C,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v350c,V350C,V1.1,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v350c,V350C,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v350c,V350C,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 v350c,V350C,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 v350c,V350C,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v350c,V350C,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v350f,V350F,V1.0,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 v350f,V350F,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v350f,V350F,V1.0,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v350f,V350F,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v350f,V350F,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 v350f,V350F,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 v350f,V350F,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v350f,V350F,V1.0,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v350n,V350N,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 v350n,V350N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v350n,V350N,V1.1,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v350n,V350N,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v350n,V350N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 v350n,V350N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 v350n,V350N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v350n,V350N,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v350o,V350O,V1.0,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 v350o,V350O,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v350o,V350O,V1.0,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v350o,V350O,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v350o,V350O,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 v350o,V350O,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 v350o,V350O,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v350o,V350O,V1.0,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_segment_dial+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v350s,V350S,V1.0,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_segment_dial+verify_manual_banks,限手动和关闭组
 v350s,V350S,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_segment_dial+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v350s,V350S,V1.0,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v350s,V350S,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v350s,V350S,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_segment_dial+verify_lamp_steps,需接收端支持，未测亮度
 v350s,V350S,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_segment_dial+verify_lamp_steps,需接收端支持，未测发光色温
 v350s,V350S,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_segment_dial+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
@@ -268,77 +268,77 @@ v480s,V480 S,V1.03,B06,机内预设,待核存储,仅当前设置,内置操作,�
 v480s,V480 S,V1.03,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iic,V860IIC,V1.8,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–E 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组，须关闭本灯并使用独立分组
 v860iic,V860IIC,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–E，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iic,V860IIC,V1.8,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iic,V860IIC,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iic,V860IIC,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 v860iic,V860IIC,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 v860iic,V860IIC,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iic,V860IIC,V1.8,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iif,V860IIF,V1.2,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 v860iif,V860IIF,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iif,V860IIF,V1.2,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iif,V860IIF,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iif,V860IIF,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 v860iif,V860IIF,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 v860iif,V860IIF,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iif,V860IIF,V1.2,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iiic,V860III-C,V1.3,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–D 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v860iiic,V860III-C,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–D，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iiic,V860III-C,V1.3,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v860iiic,V860III-C,V1.3,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v860iiic,V860III-C,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iiic,V860III-C,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iiic,V860III-C,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iiic,V860III-C,V1.3,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iiif,V860III-F,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v860iiif,V860III-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iiif,V860III-F,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v860iiif,V860III-F,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v860iiif,V860III-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iiif,V860III-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iiif,V860III-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iiif,V860III-F,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iiin,V860III-N,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v860iiin,V860III-N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iiin,V860III-N,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v860iiin,V860III-N,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v860iiin,V860III-N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iiin,V860III-N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iiin,V860III-N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iiin,V860III-N,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iiio,V860III-O,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v860iiio,V860III-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iiio,V860III-O,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v860iiio,V860III-O,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v860iiio,V860III-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iiio,V860III-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iiio,V860III-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iiio,V860III-O,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iiis,V860III-S,V1.1,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组
 v860iiis,V860III-S,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_speedlite_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iiis,V860III-S,V1.1,C01,造型灯闪光,待实机,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
+v860iiis,V860III-S,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,默认构建可选,C.Fn / PULS，对照主闪门控、照明输出、保护、关灯和重启,verify_speedlite_pulse+verify_control_paths,构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽
 v860iiis,V860III-S,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iiis,V860III-S,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iiis,V860III-S,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iiis,V860III-S,V1.1,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iin,V860IIN,V1.9,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 v860iin,V860IIN,V1.9,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iin,V860IIN,V1.9,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iin,V860IIN,V1.9,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iin,V860IIN,V1.9,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 v860iin,V860IIN,V1.9,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 v860iin,V860IIN,V1.9,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iin,V860IIN,V1.9,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iin_g3,V860II-N (G3),V2.0,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_g3_pages+verify_manual_banks,限手动和关闭组
 v860iin_g3,V860II-N (G3),V2.0,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_g3_pages+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iin_g3,V860II-N (G3),V2.0,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iin_g3,V860II-N (G3),V2.0,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iin_g3,V860II-N (G3),V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_g3_pages+verify_lamp_steps,需接收端支持，未测亮度
 v860iin_g3,V860II-N (G3),V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_g3_pages+verify_lamp_steps,需接收端支持，未测发光色温
 v860iin_g3,V860II-N (G3),V2.0,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_g3_pages+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iin_g3,V860II-N (G3),V2.0,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_g3_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iio,V860IIO,V1.4,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 v860iio,V860IIO,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iio,V860IIO,V1.4,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iio,V860IIO,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iio,V860IIO,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 v860iio,V860IIO,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 v860iio,V860IIO,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持
 v860iio,V860IIO,V1.4,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_dial_paths+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v860iis,V860IIS,V1.7,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_dial_banks+verify_manual_banks,限手动和关闭组
 v860iis,V860IIS,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,内置操作,主控单组变焦 A–C，前后两档 B2 改变本组目标，不改异组和预设功率,verify_dial_paths+verify_zoom+verify_manual_banks,单次请求。未测镜头位置和马达行程
-v860iis,V860IIS,V1.7,C01,造型灯闪光,待测灯头,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
+v860iis,V860IIS,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,所测灯控无响应,接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作,verify_lamp_radio,D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置
 v860iis,V860IIS,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作,造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位,verify_dial_paths+verify_lamp_steps,需接收端支持，未测亮度
 v860iis,V860IIS,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_dial_paths+verify_lamp_steps,需接收端支持，未测发光色温
 v860iis,V860IIS,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 选组、取消与确认，核对 A9,verify_dial_paths+verify_lamp_steps,只验证所选属性的控制帧与模拟接收，不推断其他灯具支持

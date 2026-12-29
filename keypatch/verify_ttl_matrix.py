@@ -56,7 +56,7 @@ class Inventory(unittest.TestCase):
                     self.assertNotIn(None, row)
                     self.assertEqual(row["sha256"], info["sha256"])
                     self.assertEqual(row["input"], Path(info["image"]).name)
-                    self.assertIn(row["camera_independent"], ("待实机", "—"))
+                    self.assertIn(row["camera_independent"], ("不推断", "—"))
                 if name not in it32_direct._MAIN_TEST:
                     self.assertEqual([r["component"] for r in selected], ["主机"])
                     continue
@@ -98,7 +98,7 @@ class Inventory(unittest.TestCase):
                         self.assertIsNone(rule)
                         continue
                     self.assertIsNone(rule["camera_channels"])
-                    self.assertEqual(row["camera_independent"], "待实机")
+                    self.assertEqual(row["camera_independent"], "不推断")
                     simultaneous = row["simultaneous"]
                     if simultaneous == "3/5":
                         simultaneous = "5" if linear else "3"

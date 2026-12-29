@@ -162,8 +162,8 @@ class PanelInput(unittest.TestCase):
         self.assertEqual(
             (rx["key_enabled"], rx["anti_replay_active"]), (expected > 0, expected == 2)
         )
-        # The P2400 display atlas is on an external controller. Never assert a
-        # simulated bitmap for it. All other models must return a native screen.
+        # Studio only returns native frames. The P2400 controller simulation
+        # with substitute sprites is exercised separately in verify_p2400_display.
         if d == "p2400":
             self.assertEqual(rx["displayExecution"], "unavailable")
             return

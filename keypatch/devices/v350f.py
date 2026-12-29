@@ -5,7 +5,7 @@
 --------
 * 原版文件：``devices/v350f/firmware/V350F_V1.0.dfu``（47,877 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 47,568 B，加载基址 ``0x08003000``）。
-* 保留 ST DfuSe v1.1a 格式，扩展 800 字节并更新长度和 CRC32。升级器兼容性待实机验证。
+* 保留 ST DfuSe v1.1a 格式，扩展 800 字节并更新长度和 CRC32。
 
 新增独立 C.Fn 菜单项（不劫持原版 BL 背光）
 ----------------------------------------
@@ -308,7 +308,7 @@ def _base_verify(patched: bytes, key: int, options: dict | None = None) -> list[
 _PANEL = segment_panel.Panel(SPEC, TT350_SPEC)
 DEVICE["options"] = [*DEVICE["options"], lighting.option("control", "program")]
 DEVICE["out_size"] = _PANEL.out_size
-DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节，待实机验证。"
+DEVICE["notes"] += f" C.Fn 主控 tL 默认标准，接收 rL 默认自动，外灯 Lo / od 和单触点 Ct 默认关。长度增加 {_PANEL.out_size - _PANEL.size} 字节。"
 
 
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:

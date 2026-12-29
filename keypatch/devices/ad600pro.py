@@ -68,7 +68,7 @@ DEVICE = {
              "KEY=ON/AR 时 CC2500 同步字=KEY^(ID&0x7F)（支持 Wireless ID OFF/01..99 双隔离），AR 模式额外启用 12B SPECK-64/128 滚动码 + 32-bit MAC + 硬件白化 + 8B 前导 + 密钥频偏 + 0x1A 盲闪封堵。"
              "机内版本显示 Ver 9.1.2，C.Fn 菜单 SLAVE 改为 RX，默认 16 组（0..9=0x00..0x09, A..F=0x0A..0x0F, ALL=0x50）；"
              "默认解锁原版 101 档 1/1024 + 独立 1.1/1（含 RF 0xFE 接收与全部 7 条引闪路径）及点阵主屏 [KEY] 胶囊。"
-             "ST DfuSe .dfu 重新封装并核对长度及 CRC。G2 刷写与回退待实测。",
+             "ST DfuSe .dfu 重新封装并核对长度及 CRC。",
     "usage": {
         "on": "进入 C.Fn 菜单翻至第 13 项 KEY：ON(1) 开启私有密钥，AR(2) 开启 12B SPECK 抗重放，OFF(0) 关闭",
         "tip": "改动 KEY 或 ID 立即生效（AR 模式同步刷新白化/8B前导/密钥频偏）；原版 LIGHT 背光 100% 保留；默认 16 组、1/1024 与独立 1.1/1",

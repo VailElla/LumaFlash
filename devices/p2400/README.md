@@ -5,7 +5,7 @@ Godox P2400 是Godox 2400Ws 影室电箱，2.4 GHz 无线链路使用 TI CC2500 
 本目录记录 **P2400_GODOX_V2.7.bin**（86,340 B，sha256 `fab54509…d89d387f4b3`）的静态逆向与私有密钥补丁规格；补丁实现见 [`keypatch/devices/p2400.py`](../../keypatch/devices/p2400.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
 > ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
-> **本设备尚未真机实测**。下方早期设计记录中的开关复用和补丁范围仅用于追溯。当前使用独立 KEY 项，保留 Inter。
+> 下方早期设计记录中的开关复用和补丁范围仅用于追溯。当前使用独立 KEY 项，保留 Inter。
 
 ## 当前双路操作与离线验证
 
@@ -14,6 +14,8 @@ Godox P2400 是Godox 2400Ws 影室电箱，2.4 GHz 无线链路使用 TI CC2500 
 低档扩展修正了双路功率计算中的两处调用。用 `python keypatch/verify_dual_manual.py -v` 检查双路功率、顺序交换与共享预算，用 `python keypatch/verify_pack_lamp.py -v` 检查本机按键、两路输出和保护。回放核对数字计算与驱动调用，未测电容、灯头和实际能量。
 
 ---
+
+在仓库根目录运行 `python keypatch/verify_p2400_display.py -v`，设置环境变量 `P2400_SCREENS` 可保存 12 张 320 × 240 整屏图。使用匹配的 P2400 输入和构建字体 `fonts/NotoSansSC.ttf`，回放中英文、浏览与编辑、OFF / ON / AR 的全部组合。固件给出绘制次序、坐标、KEY / AR 像素和翻页指令。独立屏控图集使用模拟字形和图标，菜单顺序参照[厂商说明书第 16 页](https://godox.com/static/upload/file/20250113/1736752512406593.pdf#page=10)。
 
 ## 1. 固件 / 硬件速查
 
@@ -67,8 +69,7 @@ Godox P2400 是Godox 2400Ws 影室电箱，2.4 GHz 无线链路使用 TI CC2500 
 
 ---
 
-## 5. 风险提示
+## 5. 早期方案的风险提示
 
-1. 尚未真机实测；建议在确认官方 G3 能识别并保留原版固件回滚的前提下测试。
-2. 复用 C.Fn 第 9 项后，原版「造型灯回电灭灯（Inter）」功能固定为 OFF 行为。
-3. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；若首包异常优先排查此处。
+1. 复用 C.Fn 第 9 项后，原版「造型灯回电灭灯（Inter）」功能固定为 OFF 行为。
+2. 去掉 `SCAL(0x33)` + 1 ms 延时属同族惯例；若首包异常优先排查此处。

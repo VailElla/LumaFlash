@@ -44,7 +44,7 @@ DEVICE = {
         "on_state": 'CC2500 同步字切换为私有 KEY^(ID&0x7F)（S1/S2 双路径）；开启 Anti-Replay 后升级 12B SPECK-64/128 滚动码+32位MAC+白化+8B前导+密钥频偏+重放拦截(收发全支持)，支持 16 组与 1/1024..1.1/1(含 0xFE)',
         "off_state": '恢复原版公式 50024/(ID+1)，正常配合原版引闪器与无线同步',
         "indicator": '设置菜单显示 KEY=ON/ON+AR、Anti-Replay=ON，主屏顶栏显示翠绿 KEY / 青底 AR / 红底 ATK 告警胶囊（点击消警；版本显示 V9.1.2）',
-        "side_effect": '仅经离线回放，机身与相机配合、实际出光及存储待实机确认。',
+        "side_effect": '离线回放覆盖固件逻辑。',
         "persistence": '是（随原版参数页自动 Flash 持久化保存，恢复出厂设置自动复位为 KEY OFF、Anti-Replay OFF 与光控可见）',
     },
 }

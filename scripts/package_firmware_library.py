@@ -23,14 +23,15 @@ from publish_firmware import record, verify_catalog
 
 
 def git(*args, data=None):
-    # Large batch input and output can block each other's pipes on macOS.
     command = ["git", "--no-replace-objects", *args]
     if data is None:
         return subprocess.check_output(command, cwd=REPO)
-    with tempfile.TemporaryFile() as batch:
-        batch.write(data)
-        batch.seek(0)
-        return subprocess.check_output(command, stdin=batch, cwd=REPO)
+    # On macOS a large cat-file batch can block while both processes are
+    # writing to pipes. Give Git a seekable list of object IDs instead.
+    with tempfile.TemporaryFile() as source:
+        source.write(data)
+        source.seek(0)
+        return subprocess.check_output(command, stdin=source, cwd=REPO)
 
 
 def add(archive, name, data, *, compress=False, executable=False):
@@ -187,7 +188,7 @@ def download_pinned():
     from guide import PACK, PACK_SHA
     spec = lib.pin()
     version = spec["version"]
-    seed = "f5ec6c0773c1a4701887660bdfa8fa18226d86e1bff8ee2827ff5a8da19b2ee5"
+    seed = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
     for name, tag, digest in ((lib.filename(version), "fw-" + version, spec["sha256"]),
                               (PACK, "v" + version, seed)):
         target = REPO / "changes" / name

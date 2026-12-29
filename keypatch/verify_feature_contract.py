@@ -146,6 +146,10 @@ class CatalogTest(unittest.TestCase):
         from scripts.feature_matrix import rows
         codes = {f"{prefix}{n:02}" for prefix in "ABC" for n in range(1, 15)}
         matrix = list(rows())
+        field_required = re.compile(r"(?:待|须|(?<!无)需|分别)实测|待实机")
+        for row in matrix:
+            self.assertNotIn("实机证据", row)
+            self.assertNotRegex(row["补充说明"], field_required, row)
         self.assertEqual(len(matrix), len(self.targets) * len(codes))
         self.assertEqual({(r["目标 ID"], r["功能码"]) for r in matrix},
                          set(itertools.product(self.targets, codes)))
@@ -154,6 +158,7 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(set(catalog.PREFERENCE), catalog.TX | catalog.RX)
         self.assertEqual(sum(len(group) for group, *_ in catalog.PREFERENCE_ADAPTERS), len(catalog.PREFERENCE))
         for did, dev in self.targets.items():
+            self.assertNotRegex(dev.get("notes", ""), field_required, did)
             caps = config.project(dev)["capabilities"]
             self.assertEqual(set(caps["assessments"]), codes)
             self.assertTrue(set(caps["controls"]) <= codes)

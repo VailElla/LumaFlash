@@ -43,7 +43,7 @@ internal fun FlashSession.invalidatePairing(): Boolean {
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val CHANGE_PACK = "LumaFlash-26.12.28.5.zip"
+        private const val CHANGE_PACK = "LumaFlash-26.12.29.3.zip"
         private const val PENDING_FLASH = "pendingFlash"
         private const val EXTRA_SCAN = "usbScanId"
     }

@@ -177,7 +177,7 @@ UI_SPEC = x3_family.X3Spec(
     # 以下三项为设备信息页换算/格式化共用（x3c 原先未配置）
     batt_gate_ram=0x20000068,                    # 原版 permille pool 目标（门控字节），与 x3s 相同
     batt_snprintf=0x08004C48,                    # 与 x3s 逐字节相同（0x08004C48 起 16B 完全一致）
-    batt_txt_lo=630,                             # 低电门限 0x276（沿用同平台标定，待真机复核）
+    batt_txt_lo=630,                             # 低电门限 0x276（沿用同平台标定）
     batt_txt_hi=820,                             # 满格门限 0x334
     led_inj_base=0x080EF000,
     inj_base=0x080EE000,

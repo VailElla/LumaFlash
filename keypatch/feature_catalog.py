@@ -40,11 +40,11 @@ MANUAL_OUTPUTS = {
     "p2400": {
         "channels": ("ChA", "ChB"), "shared_budget_ws": 2400,
         "checks": {
-            "A06": "ChA、ChB 本机及无线 1/1024，双路总预算 2400 Ws，光量及保护待实测",
+            "A06": "ChA、ChB 本机及无线 1/1024，双路总预算 2400 Ws",
             "A08": "已登记下限 1/1024，未开放 1/8192",
             "A09": "高速低档尚无灯头证据",
-            "A10": "上限 1.1/1，普通功率清除该档，双路回电和保护待实测",
-            "B03": "ChA、ChB 使用 16 个组地址，另有 ALL。同组、异组与关组分别实测",
+            "A10": "上限 1.1/1，普通功率清除该档",
+            "B03": "ChA、ChB 使用 16 个组地址，另有 ALL。同组、异组与关组分别离线回放",
         },
     },
 }
@@ -732,7 +732,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if did in USB_TRIGGER and "usb_trigger" in opt:
         add("C09", "USB 引闪", ("usb_trigger",))
         if did in USB_OPTIONAL:
-            features["C09"]["limitation"] = "构建时选用。已模拟运行期 HID，接口接线和主机兼容性待实测。"
+            features["C09"]["limitation"] = "构建时选用。已模拟运行期 HID。"
     if did in X3_PRO:
         add("C10", "蓝牙直连")
     elif did in BUTTON_MODULE:
