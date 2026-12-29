@@ -2239,6 +2239,9 @@ def _build_hotshoe_regions(nspec: X3ProNativeTtlSpec, orig_image: bytes | None,
                 % (hs.hs_hook_va, _mva(hs.hs_hook_va), nspec.brand_proto_name),
             ),
         ]
+        from families.x3_rear import standard_regions
+        regions += standard_regions(nspec.device_id, hs.hs_cave_va + len(stub),
+                                    hs.spi1_va, _mva, _enc_m0_bl)
         return regions, hs_info
 
     raise ValueError("未知热靴补丁构造器: %s" % hs.builder_name)

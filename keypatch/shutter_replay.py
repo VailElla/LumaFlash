@@ -36,7 +36,7 @@ def interrupt(u, handler, end):
         u.context_restore(before)
 
 
-def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
+def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge, decoded=None):
     """Finish one verified input packet and inject a contact at a known boundary."""
     stop = None
     writes = []
@@ -45,7 +45,7 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
     def record(cpu, _access, _addr, _size, value, _ctx):
         pc = cpu.reg_read(UC_ARM_REG_PC)
         # The O dispatcher can also store 0A/1A on the edge itself.
-        if not isr and value in (10, 26) and entry <= pc < entry + 0x1200:
+        if not isr and value in (10, 26, 42) and entry <= pc < entry + 0x1200:
             writes.append((value, pc))
 
     def boundary(cpu, pc, _size, _ctx):
@@ -57,10 +57,16 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
             cpu.emu_stop()
 
     hooks = [u.hook_add(UC_HOOK_MEM_WRITE, record, begin=arm, end=arm)]
-    if phase == "armed":
+    if phase == "armed" or decoded is not None:
         def after_store(cpu, addr, _size, _ctx):
             nonlocal stop
-            if writes:
+            nonlocal decoded
+            if writes and decoded is not None:
+                # Conditional probe: replace the completed decoder store,
+                # before finish() snapshots it, never at the IRQ itself.
+                cpu.mem_write(arm, bytes([decoded]))
+                decoded = None
+            if writes and phase == "armed":
                 stop = addr
                 cpu.emu_stop()
         hooks.append(u.hook_add(UC_HOOK_CODE, after_store))
@@ -87,8 +93,8 @@ def interleave(u, entry, checksum, *, stack, end, arm, send, phase, edge):
     assert u.reg_read(UC_ARM_REG_SP) == stack and not u.reg_read(UC_ARM_REG_PRIMASK)
     if phase == "late":
         edge()
-    assert len(writes) == 1, (phase, writes)
-    return writes[0]
+    assert [v for v, _ in writes] in ([10], [26], [42], [10, 42]), (phase, writes)
+    return writes[-1]
 
 
 def checksum_edge(u, parser, checksum, stack, end, edge):

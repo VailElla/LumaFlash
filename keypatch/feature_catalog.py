@@ -121,7 +121,6 @@ def shoot_modes(did: str) -> tuple[str,...]:
 TCM_HEAD = V100 | V480 | IT30 | X5
 TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II
 TCM_BANK = XPRO
-TCM_GR = IT30 | V100
 FEC_ECHO = X5
 
 
@@ -140,8 +139,7 @@ SCENE_PAGES = MANUAL_BANKS | MIXED_BANKS
 SLOTS = {**dict.fromkeys(X3_PRO | IT32, 8), **dict.fromkeys(XPRO_II, 5),
          **dict.fromkeys(X3 | IT30 | V100 | MIXED_BANKS.keys(), 4),
          **dict.fromkeys(X2T | MANUAL_BANKS.keys(), 3)}
-SLOT_DEPS = {**dict.fromkeys(X3, ("preset",)),
-             **dict.fromkeys(IT30 | V100, ("tx_gr_scroll",))}
+SLOT_DEPS = dict.fromkeys(X3, ("preset",))
 PANEL = {**dict.fromkeys(TOUCH, "amoled_touch"),
          **dict.fromkeys(RELAY, "mini_receiver"),
          **dict.fromkeys(TRIGGERS - TOUCH - X1T, "dot_matrix_trigger"),
@@ -261,7 +259,7 @@ UI_OVERRIDES = {
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
     **dict.fromkeys({"it32", "it32_wz"}, ("touch_ui", "anti_replay")),
 }
-KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "overdrive_11": "key_menu14", "anti_replay": "key_menu14"}}
+KEY_MENU_DEPENDENCIES = {"ad100proii": {"badge": "key_menu14", "anti_replay": "key_menu14"}}
 LOW_BASE_FIELDS = {
     **dict.fromkeys(("ad100", "ad200_v1"),
                     ("unlock_512", "unlock_1024", "overdrive_11", "ui_redesign", "anti_replay")),
@@ -677,8 +675,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("A14", "TTL 转手动")
     group_tcm = False
     if did in TCM_GROUP | TCM_BANK:
-        deps = ("tx_gr_scroll",) if did in TCM_GR else ()
-        group_tcm = add("A05", "逐组记录，长按整组转换" if did in TCM_BANK else "逐组 TCM", deps)
+        group_tcm = add("A05", "逐组记录，长按整组转换" if did in TCM_BANK else "逐组 TCM")
     tcm = {
         "local": did in TCM_HEAD,
         "groups": "bank" if did in TCM_BANK else "individual" if group_tcm else None,
@@ -730,9 +727,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     # These controls address the flash head. They never require led_mgr.
     modeling = False
     if did in MODELING_REMOTE:
-        deps = ("tx_gr_scroll",) if did in IT30 | V100 else ()
-        modeling = add("C02", "造型灯亮度遥控", deps)
-        add("C03", "造型灯色温遥控", deps)
+        modeling = add("C02", "造型灯亮度遥控")
+        add("C03", "造型灯色温遥控")
     if did in HEAD_EDITOR:
         add("C02", "设置页单组亮度")
         add("C03", "设置页单组色温")

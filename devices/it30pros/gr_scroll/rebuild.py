@@ -203,6 +203,10 @@ def generate(directory: Path, standalone=False) -> str:
 
 def build_header(directory, *, retained=False):
     source = HERE / ("retained.c" if retained else "lamps.c")
+    if not retained:
+        for name in ("../../shared/compact_tools.h", "../../shared/compact_meter.h", "compact.h"):
+            if not (HERE / name).is_file():
+                raise FileNotFoundError(HERE / name)
     # The HSS compare helper starts at 0x080a7fc0 on all six mounts.
     first, last, prefix = (0x080a7000, 0x080a7fc0, "retain_") if retained else (0x080a5000, 0x080a7000, "lamp_")
     result = ['"""Generated from the iT30 Pro settings header. Contains no device image."""',
@@ -220,6 +224,9 @@ def build_header(directory, *, retained=False):
         hw = profile(dev)
         constants = {f"K_{name.upper()}": getattr(hw, name) for name in (*NATIVE, "channel", "id")}
         constants["FIRST"] = hw.first
+        constants.update({f"MOUNT_{d[-1].upper()}": int(dev == d) for d in DEVICES})
+        constants["K_TCM"] = hw.other_setting
+        constants["K_METERED"] = hw.metered - 6
         constants["K_LINK_STATE"] = mode_radio.IT_STATE
         constants["K_NIBBLE"] = int(dev == "it30pros")
         (directory / "layout.h").write_text("".join(

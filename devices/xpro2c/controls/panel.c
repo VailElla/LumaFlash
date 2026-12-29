@@ -304,10 +304,10 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
         S->phase = p->mask = 0;
         if (origin < P->begin || origin >= P->end || v > 1) return;
         S->cycle = 1;
+        p->sync = v; /* Track HSS even when TCM is disabled. */
         if (!TCM || WIDE) return;
         p->linear = flags() & LINEAR;
         p->tcm = TCM;
-        p->sync = v;
         p->context = context();
         S->target = target();
         S->phase = 1;
@@ -342,7 +342,9 @@ unsigned panel_shoe(unsigned digital) {
     unsigned shot = B(P->multi >> 16 | 0x20000000u);
     if (CFG(7) != 1) {
         if (S->ready != READY || digital != 1) return 0;
-        if (S->cycle == 2 && NOW - S->staged > 250) S->cycle = 3;
+        /* An ordinary main waits for the camera, even after its reading
+         * expires. Keep the short lifetime of a preloaded HSS release. */
+        if (S->cycle == 2 && S->draft.sync && NOW - S->staged > 250) S->cycle = 3;
         /* F, O and L accept another PE7 edge even after they clear SHOT.
          * Let the next preflash through. Only camera B3 starts a new main. */
         return S->cycle == 3 && (shot & 15) != 8 ? 2 : 0;

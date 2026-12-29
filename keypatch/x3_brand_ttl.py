@@ -1264,7 +1264,9 @@ def brand_ttl_patched_regions(spec) -> list[tuple[int, bytes, bytes, str]]:
     def _bw(src: int, dst: int) -> bytes:
         b = _Asm(src); b.b_w(dst); return b.build()
 
-    extra = []
+    from families.x3_rear import standard_regions
+    extra = standard_regions(spec.device_id, hs["cave1"] + len(hs_stub),
+                             hs["spi1"], _hs_va_to_main_va, _enc_bl)
     if spec.device_id == "x3n":
         site = 0x08012BFE
         extra.append((site, bytes.fromhex("d1208df82300"),

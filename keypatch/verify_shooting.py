@@ -146,6 +146,8 @@ class Shooting(unittest.TestCase):
                     out = act(n, "shutter_fire", sequence=seq, now_ms=784)
                     self.assertEqual(out["remote_pulses_us"], [800000])
                     self.assertEqual(out["metered"], ["A"])
+                    if d in {"v100f", "v100o"} and proto == "linear":
+                        self.assertEqual(out["preparation"][1:3], ["A950E13D", "A950B300"])
                     self.assertEqual(
                         "A950E12D" in out["preparation"],
                         d in catalog.X3 | catalog.X3_PRO and proto == "linear",
@@ -155,7 +157,12 @@ class Shooting(unittest.TestCase):
                     ]
                     late = act(n, "shutter_fire", sequence=seq, now_ms=1035)
                     self.assertEqual(late["ignored"], "expired")
-                    self.assertEqual(n.meter.last["A"].command.manual(), 40)
+                    if d in catalog.TCM_GROUP | catalog.TCM_BANK | catalog.TCM_HEAD:
+                        keep = d in catalog.X3 | catalog.X3_PRO and proto == "linear"
+                        self.assertEqual(out["history_saved"], ["A"] if keep else [])
+                        self.assertEqual("A" in n.meter.last, keep)
+                    else:
+                        self.assertEqual(n.meter.last["A"].command.manual(), 40)
 
     def test_local_and_remote(self):
         for d in sorted(catalog.DUAL):
@@ -230,6 +237,8 @@ class Shooting(unittest.TestCase):
         self.assertFalse(
             frames(n, "shutter_fire", rear_ms=800, cancel_us=799999, meter_ev={"B": -3})
         )
+        self.assertFalse(n.meter.last)
+        act(n, "shutter_fire", e5={"B": 152})
         self.assertEqual(n.meter.last["B"].command.manual(), 50)
         act(n, "preflash")
         act(n, "test_fire")

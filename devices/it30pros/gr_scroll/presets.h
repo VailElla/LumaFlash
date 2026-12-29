@@ -140,6 +140,11 @@ static unsigned saved_pct(const struct saved_row *v) {
     return v->flags < 16 ? v->pct : v->pct & 127;
 }
 static int scene_valid(const Scene *r) {
+#ifdef COMPACT_TOOLS
+    const unsigned min_pct = 1;
+#else
+    const unsigned min_pct = 10;
+#endif
     unsigned ttl = 0, marker = 0;
     if ((r->tag & ~3u) != SCENE_V1 || (r->mask & ~AVAILABLE) || r->mono > 1 || r->boost > 1 ||
         r->commit != COMPLETE || r->crc32 != scene_crc(r))
@@ -159,7 +164,7 @@ static int scene_valid(const Scene *r) {
             continue;
         }
         if (mode > OFF || !allowed(v->power) || f < -FEC_LIMIT || f > FEC_LIMIT ||
-            v->mm == 255 || (pct && (pct < 10 || pct > 100)) ||
+            v->mm == 255 || (pct && (pct < min_pct || pct > 100)) ||
             (v->cct && (v->cct < 18 || v->cct > 100)) || (lamp == FIXED && !pct))
             return 0;
         if (mode == TTL && (!ttl_group(i) || ++ttl > SLOTS)) return 0;
@@ -168,6 +173,7 @@ static int scene_valid(const Scene *r) {
     }
     return r->reserved[0] == marker && r->reserved[1] == 0;
 }
+#ifndef COMPACT_TOOLS
 static void capture_scene(Scene *r, unsigned slot, int remove) {
     for (unsigned j = 0; j < NWORDS; ++j) r->words[j] = 0;
     r->tag = SCENE_V1 | slot | (remove ? TOMBSTONE : 0);
@@ -275,3 +281,5 @@ static int recall_scene(unsigned s) {
     unlock(irq);
     return 1;
 }
+
+#endif /* !COMPACT_TOOLS */

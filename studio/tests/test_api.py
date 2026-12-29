@@ -805,7 +805,8 @@ class StudioApiTest(unittest.TestCase):
         sources = [root / f for f in ("groups.c", "metering.h", "extra_meter.h",
                                       "scenes.h", "targets.py", "lamps.h")]
         sources.extend(Path(REPO, "devices/shared", name)
-                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h"))
+                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h",
+                                    "compact_tools.h", "compact_meter.h"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.START, 0x080E0000)
         self.assertCountEqual(code.VARIANTS, self.V100_GR[1:])
@@ -1025,6 +1026,15 @@ class StudioApiTest(unittest.TestCase):
                 self.assertLessEqual(at + len(linked), helper)
                 gap = max(pos, start + len(blob)) if model == "it30pros" else pos
                 self.assertLessEqual(gap, at)
+                if not scroll:
+                    head = header.START - engine.BASE
+                    (controls,) = [value for pos, _, value, _ in patches if pos == head]
+                    self.assertEqual(len(controls), len(header.MODULES[model][2]))
+                    self.assertLessEqual(gap, head)
+                    self.assertLessEqual(head + len(controls), at)
+                    self.assertEqual(image[gap:head], original[gap:head])
+                    self.assertEqual(image[head:head + len(controls)], controls)
+                    gap = head + len(controls)
                 self.assertEqual(image[gap:at], original[gap:at])
                 self.assertEqual(image[at:at + len(linked)], linked)
                 self.assertEqual(image[at + len(linked):helper], original[at + len(linked):helper])

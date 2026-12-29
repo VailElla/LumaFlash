@@ -724,7 +724,7 @@ class Followup(unittest.TestCase):
             with self.subTest(master=did):
                 try:
                     node = self.controller(did, options={"led_mgr": True, "tx_gr_scroll": False})
-                    self.assertNotIn("led_control", node["supported_actions"])
+                    self.assertIn("led_control", node["supported_actions"])
                     self.assertIn("preview_light", node["supported_actions"])
                     self.add("lamp", "ad300", group="A")
                     for group in "ABCDEF123":

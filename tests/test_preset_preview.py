@@ -351,7 +351,6 @@ class PresetPreview(unittest.TestCase):
         for did, options, status in (
             *((did, {}, "client_only") for did in sorted(catalog.TX - catalog.SLOTS.keys())),
             ("x3s", {"preset": False}, "disabled"),
-            ("v100s", {"tx_gr_scroll": False}, "disabled"),
         ):
             with self.subTest(device=did):
                 node = target_model({"device_id": did, "options": options})
@@ -359,6 +358,15 @@ class PresetPreview(unittest.TestCase):
                 self.assertEqual(plan["slot_status"], status)
                 self.assertEqual(plan["groups"]["A"]["requested"], scene["groups"]["A"])
                 self.assertFalse(plan["edits"])
+
+    def test_native_group_preview(self):
+        scene = parse_sample(json.dumps(self.eight["source"]))
+        for did in sorted(catalog.IT30 | catalog.V100):
+            with self.subTest(device=did):
+                node = target_model({"device_id": did, "options": {"tx_gr_scroll": False}})
+                plan = preview(scene, node, selected=["A"], slot=1)
+                self.assertEqual(plan["slot_status"], "available")
+                self.assertEqual(plan["edits"]["A"]["mode"], "M")
 
     def test_cancel_conflict_or_occupied_never_yields_partial_edits(self):
         scene = parse_sample(json.dumps(self.eight["source"]))
@@ -478,7 +486,7 @@ class PresetPreview(unittest.TestCase):
                     if switch:
                         off = feature_config.project(info, {switch: False})["capabilities"]
                         self.assertEqual(off["preset_capacity"], count)
-                        self.assertEqual(slot_status(off, 1, ()), "disabled")
+                        self.assertEqual(slot_status(off, 1, ()), "disabled" if switch == "preset" else "available")
                     caps = feature_config.project(info, {switch: True} if switch else {})[
                         "capabilities"
                     ]

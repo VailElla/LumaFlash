@@ -33,7 +33,8 @@ OPTION = {
     "单组页轻点上方功率、TTL 补偿或 OFF 切换模式，横滑调节。轻点 LED 开关，横滑调亮度。ZOOM 显示 AUTO，点按锁定当前焦距或恢复自动。"
     "只有 A–E 可用 TTL，同时最多 3 组。F 和 1–3 仅支持 OFF、M。"
     "编入 1/1024 后可在设置中开启低功率扩展，外灯可请求至 1/8192。超频单独开启，1/1 仍可用。两项初始关。新增组默认 OFF。预设需手动应用，恢复出厂时清空。"
-    "TTL 发射和接收在 MENU 单独设置，不依赖 Gr。初始和复位为发射原版、接收增强。独立常亮灯管理单独选配，不影响造型灯。单触点限 M，关闭群拍。",
+    "TTL 发射和接收在 MENU 单独设置，不依赖 Gr。初始和复位为发射原版、接收增强。独立常亮灯管理单独选配，不影响造型灯。单触点限 M，关闭群拍。"
+    "关闭 Gr 后可在主控设置顶部调造型灯，长按组名进入逐组 TCM 和当前页预设。",
 }
 
 OPTION_C = {**OPTION, "desc": OPTION["desc"].replace("最多 3 组", "最多 4 组")}
@@ -234,8 +235,8 @@ def retain_choices(spec, patches, symbols):
     return result
 
 
-def standalone_header(spec, patches, symbols):
-    """Install the lamp controls on the original settings layout, without Gr."""
+def standalone_header(spec, patches, symbols, standalone):
+    """Install native group tools and optional independent lights."""
     from . import it30pros_header_code as header
     from .cm4_proii import BASE, t32_bl, t32_bw
 
@@ -249,7 +250,9 @@ def standalone_header(spec, patches, symbols):
     append = symbols["cave_car_after_layout"]
     code = bytearray(raw)
     for marker, target in ((0x51AB0001, append | 1),
-                           (0x51AB0003, int("cave_tx16_send_prop" in symbols))):
+                           (0x51AB0003, int("cave_tx16_send_prop" in symbols)),
+                           (0x51AB0005, int(standalone)),
+                           (0x51AB0007, symbols.get("cave_tx16_send_prop", entries["lamp_fixed"]) | 1)):
         token = struct.pack("<I", marker)
         if code.count(token) != 1 or code.index(token) % 4:
             raise ValueError("Lamp control binding lost")
@@ -270,6 +273,16 @@ def standalone_header(spec, patches, symbols):
             if found or before != bytes.fromhex("bde8f087"):
                 raise ValueError("TX poller tail changed")
             result.append((va - BASE, before, t32_bw(va, dest), "Deferred lamp control"))
+    va, before = sites["gr_wire"]
+    if "cave_tx16_send_prop" in symbols:
+        old = (va - BASE, before, t32_bw(va, symbols["cave_tx16_send_prop"]) + b"\x00\xbf")
+        index, = [i for i, p in enumerate(result) if p[:3] == old]
+        result.pop(index)
+    result.append((va - BASE, before, t32_bw(va, entries["lamp_wire"]) + b"\x00\xbf",
+                   "Capture native slot B9/E5 before page translation"))
+    va, before = sites["gr_rollover"]
+    result.append((va - BASE, before, t32_bl(va, entries["lamp_rollover"]) +
+                   b"\x00\xbf" * 4, "Preserve preset journal across settings rollover"))
     result.append((header.START - BASE, b"\xff" * len(code), bytes(code), "Settings lamp controls"))
     return result
 

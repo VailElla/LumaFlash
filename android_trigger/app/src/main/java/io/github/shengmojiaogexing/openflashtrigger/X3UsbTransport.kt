@@ -16,10 +16,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * X3 / X2T / XProII (Type-C USB HID 双向全双工) 统一驱动（VID 0x0483 / PID 0x572B）。
+ * X3 / X2T / XProII (Type-C USB HID) 统一驱动（VID 0x0483 / PID 0x572B）。
  * - 下行 (EP1 OUT 0x01)：亚毫秒级触发引闪、调 A–F/0–9 组功率/色温、开关造型灯、切 CH/ID；
- * - 上行 (EP1 IN  0x81)：与 v2.0 双向固件握手 (CMD 0x05 -> 0x85 PONG) 后，支持 X3 物理机身屏幕/拨轮调参
- *   与相机热靴快门事件上行联动，同时完整兼容 X2T（10 款）与 XProII（6 款）片上 USB HID 固件。
+ * - EP1 IN 可选。PONG 仅确认开关和版本，普通 X3 无应答仍可下行。
  */
 class X3UsbTransport(private val context: Context) : TriggerTransport {
 
@@ -30,7 +29,8 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
     override val mode: DeviceMode = DeviceMode.X3_USB
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-    private var connection: UsbDeviceConnection? = null
+    @Volatile private var mirrorRequested = false
+    @Volatile private var connection: UsbDeviceConnection? = null
     private var usbInterface: UsbInterface? = null
     private var epOut: UsbEndpoint? = null
     private var epIn: UsbEndpoint? = null
@@ -101,7 +101,7 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
     }
 
     override fun disconnect() {
-        if (isConnected && isMirrorActive) {
+        if (isConnected && (mirrorRequested || isMirrorActive)) {
             runCatching { sendPacket(TriggerProtocol.buildX3MirrorCtrl(false, seq.incrementAndGet())) }
         }
         closeInternal()
@@ -179,9 +179,9 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
                 connectedLabel = device.productName?.takeIf { it.isNotBlank() } ?: "X3/X2T/XProII"
                 updateStatus("已连接 $connectedLabel (Type-C USB HID)", true)
                 if (foundIn != null) {
-                    startInReaderLoop(conn, foundIn)
-                    // 握手启用 v2.0 双向协议（X3 支持机身事件上行镜像，X2T/XProII 回复 0x85 PONG v2）
-                    sendPacket(TriggerProtocol.buildX3MirrorCtrl(true, seq.incrementAndGet()))
+                    val request = seq.incrementAndGet()
+                    mirrorRequested = sendPacket(TriggerProtocol.buildX3MirrorCtrl(true, request))
+                    startInReaderLoop(conn, foundIn, request)
                 }
                 return
             }
@@ -189,31 +189,33 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
         updateStatus("未找到 USB EP1 OUT 端点", false)
     }
 
-    private fun startInReaderLoop(conn: UsbDeviceConnection, inEp: UsbEndpoint) {
+    private fun startInReaderLoop(conn: UsbDeviceConnection, inEp: UsbEndpoint, request: Int) {
         readerRunning.set(true)
         val t = Thread({
             val buf = ByteArray(TriggerProtocol.X3_USB_REPORT_SIZE)
-            var lastPongCheck = System.currentTimeMillis()
+            var acknowledged = false
+            val lastPongCheck = System.currentTimeMillis()
             var retriedHandshake = false
             while (readerRunning.get() && isConnected) {
                 val n = runCatching { conn.bulkTransfer(inEp, buf, buf.size, 180) }.getOrDefault(-1)
+                if (!readerRunning.get() || conn !== connection) break
                 if (n >= 8) {
                     val ev = BleLightProtocols.decodeX3UsbInEvent(buf)
                     if (ev != null) {
                         if (ev is BleLightProtocols.TriggerMirrorEvent.HandshakePong) {
-                            isMirrorActive = ev.mirrorEnabled
-                            if (ev.mirrorEnabled) {
-                                updateStatus("已连接 $connectedLabel (USB HID v${ev.protoVer})", true)
-                            }
+                            if (ev.sequence != (request and 0xff)) continue
+                            acknowledged = true
+                            mirrorRequested = ev.mirrorEnabled
+                            if (!ev.mirrorEnabled) isMirrorActive = false
+                            updateStatus("已连接 $connectedLabel (USB HID v${ev.protoVer})", true)
                         } else {
                             isMirrorActive = true
                         }
                         TriggerHub.dispatchRemoteMirrorEvent(ev)
                     }
-                } else if (!isMirrorActive && !retriedHandshake && System.currentTimeMillis() - lastPongCheck > 1200L) {
+                } else if (!acknowledged && !isMirrorActive && !retriedHandshake && System.currentTimeMillis() - lastPongCheck > 1200L) {
                     retriedHandshake = true
-                    lastPongCheck = System.currentTimeMillis()
-                    sendPacket(TriggerProtocol.buildX3MirrorCtrl(true, seq.incrementAndGet()))
+                    if (sendPacket(TriggerProtocol.buildX3MirrorCtrl(true, request))) mirrorRequested = true
                 }
             }
         }, "X3UsbHidInReader")
@@ -232,6 +234,7 @@ class X3UsbTransport(private val context: Context) : TriggerTransport {
 
     private fun closeInternal() {
         readerRunning.set(false)
+        mirrorRequested = false
         isConnected = false
         isMirrorActive = false
         val rt = readerThread

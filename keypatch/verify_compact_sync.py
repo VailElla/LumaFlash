@@ -119,7 +119,7 @@ class Camera:
             self.call(value)
         assert not h._byte(self.u, self.board.shoe + 0x19)
 
-    def replay(self, phase, high, *, duplicate=True, ready=1, release=False, reset=True):
+    def replay(self, phase, high, *, duplicate=True, ready=1, release=False, reset=True, decoded=None):
         u = self.u
         if reset:
             self.restore(self.saved)
@@ -149,7 +149,7 @@ class Camera:
                 h._put(u, PIN + 1, 1)
 
         shot, at = interleave(u, self.board.parser, (sum(body) + 1) & 255, stack=STACK, end=END, arm=self.arm,
-                              send=self.radio.send, phase=phase, edge=edge)
+                              send=self.radio.send, phase=phase, edge=edge, decoded=decoded)
         if duplicate and phase != "cancel":
             interrupt(u, self.irq, END)
         h._put(u, PIN + 1, 0)
@@ -177,6 +177,14 @@ def guards(did, image):
     q = Camera(did, image)
     for linear in range(2):
         q.configure("M", "TTL", linear)
+        if did in ("v480o", "v480c"):
+            for code in (42, 8, 24):
+                result = q.replay("late", 0, decoded=code)
+                assert result["shot"] == 10, result
+                assert result["dispatch"] == int(code == 42), result
+                assert ("d519" in result["frames"]) == (code == 42), result
+            if did == "v480o":
+                assert not q.replay("late", 1, decoded=42)["dispatch"]
         ordinary = q.replay("late", 0)
         for high in range(2):
             ref = q.replay("late", high)

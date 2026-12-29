@@ -16,7 +16,15 @@
 #define ON_CAMERA (B(K_ROLE) == 0)
 #define CAMERA (ON_CAMERA || TX)
 #define ROUND_MODE ((B(K_SHOE_MODE) & 3) | (B(K_ROLE) << 2))
-#define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || (K_MOUNT_C && B(K_SHOT) == 42))
+/* The fixed O dispatcher accepts a decoded 2A on a normal B6. Keep C's
+ * offsets, GPIO recheck and TTL slot count exclusive to C. Never promote a
+ * metering edge, HSS preload or Multi transaction to an ordinary main. */
+#ifndef K_MOUNT_O
+#define K_MOUNT_O 0
+#endif
+#define O_NORMAL (K_MOUNT_O && B(K_PACKET) == 0xb6 && !B(K_PACKET + 1) && !MULTI && !PRELOAD)
+#define MAIN (B(K_SHOT) == 10 || B(K_SHOT) == 26 || \
+              ((K_MOUNT_C || K_MOUNT_O) && B(K_SHOT) == 42 && (K_MOUNT_C || O_NORMAL)))
 #define MULTI ((B(K_SHOE_MODE) & 3) == 2)
 enum { IDLE, PREPARING, PENDING, ARMED, CLOSED, CANCELLED, FIRING, PREFLASH, MANUAL, METERING };
 struct round {
@@ -67,6 +75,9 @@ static void unlock(unsigned previous) {
 #define IT_LINEAR (B(0x080a8000) != 0xff && (B(K_GR ? 0x2001ff94u : 0x2001ff9cu) & 8))
 #if !K_COMPACT && !K_DOCK
 #define PROTOCOL (K_IT30 ? IT_LINEAR : B(0x1000fe88) & 2)
+#endif
+#if !K_GR && !K_COMPACT && !K_DOCK
+#include "../compact_meter.h"
 #endif
 #define STAGE(i) B(0x2001fed0u + (i))
 #define LAST(i) B(0x2001fed5u + (i))
@@ -198,6 +209,9 @@ __attribute__((used, noinline)) static unsigned begin(void) {
 #endif
         R->protocol = PROTOCOL;
         R->mode = (B(K_SHOE_MODE) & 3) | (role << 2);  /* N installs HSS bit 4 after B3. */
+#if !K_GR && !K_COMPACT && !K_DOCK
+        for (unsigned i = 0; i < 5; ++i) CM->draft.value[i] = 0;
+#endif
         if (K_IT30 && K_GR)
             for (unsigned i = 0; i < 5; ++i) STAGE(i) = 0;
         unlock(previous);
@@ -289,6 +303,23 @@ static void dispatch(int deferred) {
         LOCAL_FEC = R->channel;
         LOCAL_TAG = profile(R->expected == 26);
     }
+#if !K_GR && !K_COMPACT && !K_DOCK
+    if (TX && !MULTI && W(K_CLOCK) - R->started <= 250u) {
+        volatile struct compact_reading *p = &CM->last;
+        unsigned same = p->channel == R->channel && p->id == R->id &&
+                        p->protocol == R->protocol && p->sync == R->expected;
+        for (unsigned i = 0; i < 5; ++i) {
+            if (!same || CM->draft.value[i]) {
+                p->fec[i] = CM->draft.fec[i];
+                p->value[i] = CM->draft.value[i];
+            }
+        }
+        p->channel = R->channel;
+        p->id = R->id;
+        p->protocol = R->protocol;
+        p->sync = R->expected;
+    }
+#endif
     if (K_IT30 && K_GR && B(K_TCM) && !MULTI && TX && W(K_CLOCK) - R->started <= 250u) {
         unsigned mode = (R->protocol ? 8u : 0u) | (R->expected == 26);
         unsigned matches = LAST_SYNC == mode && LAST_CHANNEL == R->channel && LAST_ID == R->id;

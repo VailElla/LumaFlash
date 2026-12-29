@@ -204,7 +204,7 @@ class Meter:
         self.last: dict[str, Shot] = {}
         self.edge: Edge | None = None
         self.armed = False
-        self.started = 0
+        self.started = self.armed_at = 0
         self.window = MAX_PREPARATION_MS
 
     def clear(self, group: str | None = None):
@@ -268,6 +268,7 @@ class Meter:
             g: Shot(t, self.pending_sync, self.protocol, sequence)
             for g, t in targets.items()
         }
+        self.armed_at = tick(now_ms)
         self.armed = True
         return "dispatch" if self.edge is not None else "armed"
 

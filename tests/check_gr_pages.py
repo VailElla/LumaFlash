@@ -490,7 +490,7 @@ def check_it30(stock, reproduce):
             strip = build_and_check(stock, {"tx_gr_scroll": False, "led_mgr": True,
                                              "ui_redesign": banked, "touch_ui": banked})
             verify_header(strip)
-            equal(verify_mode(strip, gr=False, strip=True), 9, "non-Gr strip mode combinations")
+            equal(verify_mode(strip, gr=False), 9, "non-Gr strip mode combinations")
             if banked:
                 verify_typography(stock, plain, strip)
         equal(verify_mode(image), 9, "Gr mode combinations")

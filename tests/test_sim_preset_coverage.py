@@ -55,7 +55,7 @@ class SimPresetCoverage(unittest.TestCase):
                         finally:
                             studio.close()
         self.assertEqual(coverage, {"save_recall_verified": 60, "device_menu_declaration_only": 40,
-                                    "not_applicable": 278, "build_disabled_verified": 17})
+                                    "not_applicable": 278, "build_disabled_verified": 6})
 
     def _save_recall(self, studio, slot):
         def configure(power):

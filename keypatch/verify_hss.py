@@ -179,7 +179,7 @@ class MainFlash(unittest.TestCase):
                     self.check_main(dev, 8, want, aux)
 
 
-def _shoe(model, im, proto, hss, ttl, *, group_b=6, rear=False):
+def _shoe(model, im, proto, hss, ttl, *, group_b=6, rear=False, raw=None, fec=0):
     s = load(model).SPEC
     spec = native.get_spec(model)
     hs = spec.hs_spec
@@ -253,6 +253,9 @@ def _shoe(model, im, proto, hss, ttl, *, group_b=6, rear=False):
                 0x4D: 0x30,
             },
         }[model]
+        if raw is not None:
+            pos = {"x3pros": 0x57, "x3proo": 0x4D}[model]
+            ram[pos], ram[pos - 5] = raw, fec
         if hashlib.sha256(hsdata).hexdigest() == hs.hs_sha256:
             # A pristine hot shoe has not redirected the first SPI and
             # delay routines. Stub the unmodified peripheral entries only.

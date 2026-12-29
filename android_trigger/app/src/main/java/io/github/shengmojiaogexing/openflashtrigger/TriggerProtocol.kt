@@ -94,7 +94,7 @@ object TriggerProtocol {
             seq
         )
 
-    /** 开启/关闭 X3 机身事件 USB HID IN 上行镜像推送（v2.0 双向补丁），固件立即回复 0x85 PONG */
+    /** 请求镜像开关。支持 05 的固件可回复 85（开关、版本、零），机身事件需另行确认。 */
     fun buildX3MirrorCtrl(enable: Boolean, seq: Int = 0): ByteArray =
         buildX3UsbPacket(X3_CMD_MIRROR_CTRL, if (enable) 1 else 0, 0, 0, seq)
 
