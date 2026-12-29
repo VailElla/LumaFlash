@@ -111,6 +111,74 @@ class Profiles(unittest.TestCase):
         p = config.preview_profile(self.devices["p2400"], {"unlock_512": True})
         self.assertEqual(p["states"]["unlock_512"]["state"], "compatibility")
 
+    def test_x3_c_uses_one_ttl_field_and_reopens_historical_profiles(self):
+        info = self.devices["x3c"]
+        defaults = common.normalize_options(info)
+        self.assertTrue(defaults["native_ttl"])
+        self.assertNotIn("canon_ttl", defaults)
+        for value in (False, True):
+            canonical = {"native_ttl": value}
+            legacy = {"canon_ttl": value}
+            same = {**legacy, **canonical}
+            self.assertEqual(common.normalize_options(info, canonical), common.normalize_options(info, same))
+            self.assertEqual(config.map_unified_options(info, legacy), canonical)
+            self.assertEqual(config.map_unified_options(info, canonical), canonical)
+            profile = {**config.build_profile(info, canonical), "options": legacy}
+            migrated = config.preview_profile(info, {}, profile=profile)
+            self.assertEqual(migrated["saved"], canonical)
+            self.assertEqual(migrated["profile"]["options"], canonical)
+            self.assertIs(migrated["capabilities"]["ttl_menu"]["tx"]["enabled"], value)
+            mixed = config.edit_options(info, {"native_ttl": not value}, legacy)
+            self.assertEqual(mixed["changed"], canonical)
+            self.assertEqual(config.edit_options(info, canonical, {}, reset=["canon_ttl"])["saved"], {})
+        self.assertIn("_nocttl", common.format_out_name(info["out_name"], 0x5261, info, {"native_ttl": False}))
+        for wrong in ({"native_ttl": False, "canon_ttl": True}, {"canon_ttl": "bad"}):
+            with self.assertRaises(common.PatchError):
+                common.normalize_options(info, wrong)
+        with self.assertRaises(common.PatchError):
+            config.edit_options(info, {}, {"canon_ttl": False}, reset=["native_ttl"])
+        with self.assertRaises(common.PatchError):
+            common.normalize_options(self.devices["x3s"], {"canon_ttl": False})
+
+    def test_x3_c_real_images_and_filenames_match_across_input_spellings(self):
+        model = devices.load("x3c")
+        source = Path(common.resolve_repo_path(model.DEVICE["image"]))
+        if not source.is_file():
+            self.skipTest("Requires registered X3 C inputs")
+        raw = common.checked_source(model.DEVICE, source.read_bytes())
+        for enabled in (False, True):
+            previous = {"canon_ttl": enabled}
+            canonical = {"native_ttl": enabled}
+            a = model.apply(raw, 0x5261, options=previous)[0]
+            b = model.apply(raw, 0x5261, options=canonical)[0]
+            self.assertEqual(a, b)
+            self.assertEqual(common.format_output_names(model.DEVICE, 0x5261, previous),
+                             common.format_output_names(model.DEVICE, 0x5261, canonical))
+            common.validate_patch_output(model.DEVICE, raw, b, options=canonical)
+        self.assertNotEqual(model.apply(raw, 0x5261, options={"native_ttl": True})[0],
+                            model.apply(raw, 0x5261, options={"native_ttl": False})[0])
+
+    def test_cli_preserves_legacy_per_target_spelling_and_global_override(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import keypatch as cli
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(cli.devs, "available", return_value=["x3c", "x3s"]),
+              patch.object(cli.os.path, "isfile", return_value=True),
+              patch.object(cli, "_patch_one", return_value=(True, "unused")) as builder,
+              redirect_stdout(StringIO())):
+            cli.cmd_patch_all(SimpleNamespace(out=folder, key="5261", opt=["native_ttl=false", "x3c:canon_ttl=true"],
+                                              verify=False, container=False, ar_secret=""))
+            self.assertEqual([call.kwargs["options"] for call in builder.call_args_list],
+                             [{"native_ttl": True}, {"native_ttl": "false"}])
+            builder.reset_mock()
+            cli.cmd_patch_all(SimpleNamespace(out=folder, key="5261", opt=["canon_ttl=false"],
+                                              verify=False, container=False, ar_secret=""))
+            self.assertEqual([call.kwargs["options"] for call in builder.call_args_list],
+                             [{"native_ttl": False}, None])
+
     def test_id99_ttl_variant_has_a_distinct_filename(self):
         dev = self.devices["x3pros"]
         stem = dev["out_name"]

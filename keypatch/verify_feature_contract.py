@@ -498,7 +498,7 @@ class CatalogTest(unittest.TestCase):
         for did in ("it32_wz", "v480s", "v100s", "x3c", "it30pros", "tt350s", "x3pros"):
             info = self.targets[did]
             defaults = common.normalize_options(info)
-            axes = [k for k in ("touch_ui", "tx_gr_scroll", "native_ttl", "canon_ttl")
+            axes = [k for k in ("touch_ui", "tx_gr_scroll", "native_ttl")
                     if k in defaults]
             for case in itertools.product((True, False), repeat=len(axes)):
                 options = dict(zip(axes, case))
@@ -512,7 +512,7 @@ class CatalogTest(unittest.TestCase):
                 if did == "v100s":
                     self.assertTrue(all(c["enabled"] for c in cap["ttl_menu"].values()))
                 if did == "x3c":
-                    self.assertEqual(cap["linear_tx"], options["canon_ttl"])
+                    self.assertEqual(cap["linear_tx"], options["native_ttl"])
                 if did == "x3pros":
                     self.assertEqual(cap["ttl_menu"]["tx"]["enabled"],
                                      options["native_ttl"])

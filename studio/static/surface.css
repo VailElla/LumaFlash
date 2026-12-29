@@ -93,10 +93,12 @@ hr {border:none;border-top:1px solid var(--line);width:100%;margin:4px 0}
 .rail-footer {margin-top:auto;display:grid;gap:14px}
 .rail .foot-link {font-size:14px}
 .rail .project-link .ico {color:#ffc071}
-.compact-project {display:none}
-.narrow-ui .compact-project {display:flex;gap:6px;align-items:center;justify-content:center;color:var(--muted);
-  padding:10px 12px 20px;font-size:14px;text-decoration:none}
-.compact-project:hover,.compact-project:focus-visible {color:var(--rust);text-decoration:underline}
+.rail-community {display:grid;gap:2px}
+.compact-community {display:none}
+.narrow-ui .compact-community {display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;padding:10px 12px 20px}
+.compact-community a {display:flex;gap:6px;align-items:center;justify-content:center;min-height:44px;padding:4px 8px;
+  color:var(--muted);font-size:14px;text-decoration:none}
+.compact-community a:is(:hover,:focus-visible) {color:var(--rust);text-decoration:underline}
 .rail-meta {padding:15px 13px 0;border-top:1px solid #ffffff1f;color:#9eacbb;font-size:12px;line-height:1.8}
 .workspace {margin-left:var(--rail);min-width:0}
 .topline {min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px var(--gutter);border-bottom:1px solid var(--line);font-size:14px;background:#fafbfb}
