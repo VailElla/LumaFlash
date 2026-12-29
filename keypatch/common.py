@@ -197,6 +197,25 @@ def _is_option_active(spec: dict, value) -> bool:
     return value != spec.get("default")
 
 
+def option_aliases(device_info: dict | None) -> dict[str, str]:
+    """Retired input spellings for this target, never additional build switches."""
+    specs = (device_info or {}).get("options") or []
+    return {alias: spec["id"] for spec in specs for alias in spec.get("input_aliases", ())}
+
+
+def canonical_option_inputs(device_info: dict | None, raw: dict) -> dict:
+    """Normalize aliases before composing independent sparse edits."""
+    canonical = dict(raw)
+    for alias, name in option_aliases(device_info).items():
+        if alias not in canonical:
+            continue
+        legacy = _parse_bool_value(alias, canonical.pop(alias))
+        if name in canonical and _parse_bool_value(name, canonical[name]) != legacy:
+            raise PatchError("选项 %s 与旧名称 %s 的取值冲突" % (name, alias))
+        canonical[name] = legacy
+    return canonical
+
+
 def option_choices(device_info: dict | None, raw: dict | None = None) -> tuple[dict, dict]:
     """Parse a sparse profile once. Retain explicit False before expanding dependencies."""
     info = device_info or {}
@@ -205,7 +224,7 @@ def option_choices(device_info: dict | None, raw: dict | None = None) -> tuple[d
     if raw is None:
         raw_dict: dict = {}
     elif isinstance(raw, dict):
-        raw_dict = dict(raw)
+        raw_dict = canonical_option_inputs(info, raw)
     else:
         raise PatchError("options 必须是 dict，收到: %s" % type(raw).__name__)
 

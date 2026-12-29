@@ -198,7 +198,7 @@ class Boundary(unittest.TestCase):
         panel.close()
 
     def test_practice_offers_declared_ttl_build_switches(self):
-        # The two TTL protocols use different flag IDs on Canon X3 and other models.
+        # All X3 mounts expose the same build flag; the old Canon input is read only.
         # Check every panel dependency, independent of whether the default enables it.
         for model in catalog.ALL:
             for role, required in catalog.ttl_controls(model).items():
@@ -209,12 +209,11 @@ class Boundary(unittest.TestCase):
         desk = live.Desk(files)
         self.addCleanup(desk.close)
         with patch.object(guide, "practice_selection", side_effect=ValueError("仅使用协议模拟")):
-            for model, expected, other in (("x3c", "canon_ttl", "native_ttl"),
-                                           ("x3s", "native_ttl", "canon_ttl")):
+            for model in ("x3c", "x3s"):
                 node = desk.exchange(dict(op="attach", node="tx1", config=config(model)))["node"]
                 offered = {spec["id"] for spec in node["buildOptions"]}
-                self.assertIn(expected, offered, model)
-                self.assertNotIn(other, offered, model)
+                self.assertIn("native_ttl", offered, model)
+                self.assertNotIn("canon_ttl", offered, model)
 
     def test_practice_reports_direct_modeling_color_availability(self):
         files = Selections()

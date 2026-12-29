@@ -29,4 +29,10 @@ for (const device of rows) {
     }
   }
 }
+const x3c = rows.find(d => d.id === "x3c");
+assert.deepEqual(M.batchPatch(x3c, {native_ttl:false}), {native_ttl:false});
+assert.deepEqual(M.validOptions(x3c, {canon_ttl:false}), {native_ttl:false});
+assert.deepEqual(M.validOptions(x3c, {native_ttl:false,canon_ttl:true}), {native_ttl:false});
+assert.deepEqual(M.validOptions(row, {canon_ttl:false}), {});
+assert.deepEqual(M.directRequest(x3c,{dry_run:true},settings,{canon_ttl:false}).options,{native_ttl:false});
 console.log("PASS real choices, stale/unknown values, false, independent snapshots and restore");

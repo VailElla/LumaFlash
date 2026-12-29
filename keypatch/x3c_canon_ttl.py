@@ -146,7 +146,8 @@ _CTTL_CN_GLYPHS_ZLIB_B64 = (
 
 # X3-C 专属 Studio / CLI 选项定义
 CANON_TTL_OPTION = {
-    "id": "canon_ttl",
+    "id": "native_ttl",
+    "input_aliases": ("canon_ttl",),
     "label": "精准线性 TTL 引擎 · Direct EV TTL（机内双协议热切）",
     "description": (
         "默认启用：基于热靴通信实测与通用 APEX-8 线性曝光模型，为 X3-C（Canon卡口）双 MCU 增强 TTL 引擎，"

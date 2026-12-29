@@ -263,7 +263,7 @@ DEVICE["notes"] = (
 )
 DEVICE["usage"] = {
     **dict(DEVICE.get("usage") or {}),
-    "canon_ttl": (
+    "native_ttl": (
         "设置 -> TTL 发射 / TTL TX（Page 17）：点击切换「原版协议（RF: 0xB9 Stock，兼容未改机原版灯）」或"
         "「增强协议（RF: 0xE0-E5 Direct，通用 APEX-8 线性 32-bit 饱和运算 + 精确线性 TCM）」，自动保存并热推热靴 MCU 即时生效"
     ),
@@ -2194,7 +2194,7 @@ def apply_keys(data: bytes, key: int, mode: str = "keybtn2",
     anti_replay = bool(norm.get("anti_replay", True) and UI_SPEC.has_anti_replay)
     tx_id = int(norm.get("tx_id", 0)) & 0x03
     usb_trigger = bool(norm.get("usb_trigger", True))
-    canon_ttl = bool(norm.get("canon_ttl", True))
+    canon_ttl = bool(norm["native_ttl"])
     min_power = str(norm.get("min_power", "1024"))
     if min_power not in ext_8192.X3_MIN_POWER_STOPS:
         min_power = "1024"
@@ -3246,7 +3246,7 @@ def verify_keys(patched: bytes, key: int, mode: str = "keybtn2",
         anti_replay = bool(norm.get("anti_replay", True) and UI_SPEC.has_anti_replay)
         tx_id = int(norm.get("tx_id", 0)) & 0x03
         usb_trigger = bool(norm.get("usb_trigger", True))
-        canon_ttl = bool(norm.get("canon_ttl", True))
+        canon_ttl = bool(norm["native_ttl"])
         opt_preset = bool(norm.get("preset", True))
         min_power = str(norm.get("min_power", "1024"))
         if min_power not in ext_8192.X3_MIN_POWER_STOPS:

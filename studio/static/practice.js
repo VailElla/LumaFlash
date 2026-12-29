@@ -315,7 +315,10 @@ function prepareCard(card, mode = "auto", draft) {
   card.busy = true;
   refreshCard(card);
   if (force) ready();
-  const config = {...item, ...(rebuilding ? draft : credentials.get(item)), imageToken: profiles.get(item)?.imageToken};
+  // A simulated device remembers local UI choices across separately built
+  // modes. Only the actual chosen build options go to the simulator.
+  const {pairKey, arSecret, options} = (rebuilding ? draft : credentials.get(item)) ?? {};
+  const config = {...item, pairKey, arSecret, options, imageToken: profiles.get(item)?.imageToken};
   // Consent is for this request only. It must not survive a device change or a reset.
   if (download) config.download = true;
   const opening = studio;
@@ -1505,22 +1508,34 @@ function inspector(card) {
     const key = inputField(opts,"配对密钥","password","",{placeholder:"4 位十六进制",maxLength:4});
     const secret = inputField(opts,"AR 安全密钥","password","",{placeholder:"使用默认配置",maxLength:128});
     const fields = [];
+    const remembered = credentials.get(card.item);
     for (const spec of d.buildOptions || []) {
       const values = spec.type === "enum" ? spec.choices.map(c => [c.value,c.label]) : [[false,"关"],[true,"开"]];
-      const existing = credentials.get(card.item)?.options?.[spec.id] ?? spec.default ?? false;
+      const existing = remembered?.presentation?.[spec.id] ?? remembered?.options?.[spec.id] ?? spec.default ?? false;
       const sel = field(opts,spec.label,values,existing);
       fields.push([sel,spec]);
     }
     const mode = fields.find(([, spec]) => spec.id === "mode")?.[0];
     const legacyTtl = fields.find(([, spec]) => spec.id === "id99_ttl")?.[0];
+    const touch = fields.find(([, spec]) => spec.id === "touch_ui")?.[0];
+    const warning = element("p", "当前模拟设备启用了抗重放。先在「无线与配对」选择 KEY 或 OFF，再选 ID=99 兼容构建。");
+    warning.role = "status";
+    warning.hidden = true;
+    const chooseBuild = () => {
+      const legacy = mode?.value === "id99";
+      const blocked = legacy && (card.data?.anti_replay_active || card.item.ar);
+      if (legacyTtl) legacyTtl.disabled = !legacy;
+      if (mode && touch) touch.disabled = legacy;
+      secret.disabled = legacy;
+      warning.hidden = !blocked;
+      apply.disabled = !!blocked;
+      return !blocked;
+    };
     if (mode && legacyTtl) {
-      const refresh = () => { legacyTtl.disabled = mode.value !== "id99"; };
-      mode.onchange = refresh;
-      refresh();
-      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"));
+      build.append(element("p", "旧设备选 ID=99 兼容；独立 KEY 与抗重放使用独立 KEY 构建。ID=99 默认编入线性 TTL，初始使用原版发射；在 STEP 页切换。"), warning);
     }
     const rebuild = reset => {
-      if (card.busy || card.turns?.pending || rig.pending) return;
+      if (card.busy || card.turns?.pending || rig.pending || (!reset && !chooseBuild())) return;
       let draft;
       if (!reset) {
         const options = {};
@@ -1532,15 +1547,23 @@ function inspector(card) {
           if (spec.id === "mode" || value !== (spec.default ?? false)) options[spec.id] = value;
         }
         const prior = credentials.get(card.item);
+        const presentation = mode ? Object.fromEntries(fields
+          .filter(([, spec]) => spec.id === "touch_ui" || spec.id === "id99_ttl")
+          .map(([input, spec]) => [spec.id, input.value === "true"])) : undefined;
         draft = {pairKey:key.value || prior?.pairKey || "",
-          arSecret:secret.value || prior?.arSecret || "", options};
+          arSecret:(!secret.disabled && secret.value) || prior?.arSecret || "", options, presentation};
       }
       key.value = secret.value = "";
       text("deviceMessage","正在准备模拟镜像…");
       prepareCard(card, "rebuild", draft);
     };
     build.append(element("p","密钥仅用于本次模拟。切换构建会重启这台设备。"));
-    shortcuts(build,[["应用并重启",() => rebuild(false)],["恢复默认",() => rebuild(true)]]);
+    const apply = control("应用并重启", () => rebuild(false));
+    const buttons = element("div", undefined, "action-row");
+    buttons.append(apply, control("恢复默认", () => rebuild(true)));
+    build.append(buttons);
+    if (mode) mode.onchange = chooseBuild;
+    chooseBuild();
     rows.push(build);
   }
   const features = section("型号能力与限制");

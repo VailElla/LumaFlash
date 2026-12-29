@@ -142,6 +142,42 @@ function describe(row) {
   return [row.category, row.mount && row.mount + " 卡口", marker, row.generation, "版本 " + row.version].filter(Boolean).join(" · ");
 }
 
+let originalLookup = 0;
+
+async function identifyOriginal(file) {
+  const box = $("originalEvidence");
+  const lookup = ++originalLookup;
+  const report = value => {
+    if (lookup !== originalLookup) return;
+    box.textContent = value;
+    box.hidden = false;
+  };
+  if (file.size <= 0 || file.size > 16 * 1024 * 1024) {
+    report("请选择不超过 16 MB 的固件文件。");
+    return;
+  }
+  if (!globalThis.crypto?.subtle) {
+    report("请在本机 LumaFlash 界面打开此功能。");
+    return;
+  }
+  report("正在核对 LumaFlash 固件目录…");
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    const result = await request("/api/guide/identify-original", {sha256});
+    if (!result.matches.length) {
+      report("该文件未匹配 LumaFlash 固件目录。可查本机以前的升级记录，或请设备售后确认版本。");
+      return;
+    }
+    const boards = result.matches.map(row => [row.name, row.mount && row.mount + " 卡口", row.board,
+      row.version, "(" + row.id + ")"].filter(Boolean).join(" · "));
+    const title = boards.length === 1 ? "匹配 LumaFlash 目录登记项：" : "同一文件匹配多个 LumaFlash 目录登记项：";
+    report(title + boards.join("；") + "。这只是文件线索，设备型号和版本仍需另行核对。");
+  } catch (e) {
+    report(e.message);
+  }
+}
+
 const isMount = token => /^[cnsfolp]$/i.test(token);
 
 function matches(row, query) {
@@ -620,6 +656,12 @@ $("advanced").onclick = event => { if (state.busy) event.preventDefault(); };
 document.querySelector(".brand").onclick = event => { if (state.busy) event.preventDefault(); };
 $("retryLoad").onclick = init;
 $("query").oninput = () => { state.family = ""; list(); };
+$("identifyOriginal").onclick = () => { if (!state.busy) $("originalReference").click(); };
+$("originalReference").onchange = () => {
+  const file = $("originalReference").files[0];
+  $("originalReference").value = "";
+  if (file && !state.busy) identifyOriginal(file);
+};
 $("families").onclick = () => {
   const last = state.family;
   state.family = "";

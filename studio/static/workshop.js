@@ -168,7 +168,7 @@
     const legacy = summary.capabilities?.radio?.pairing === "id99";
     const labels = {on:"开启方式", tip:"操作提示", toggle:"开关位置", on_state:"启用后", off_state:"关闭后",
       persistence:"保存方式", indicator:"状态提示", preset:"布光预设", native_ttl:"线性测光",
-      usb_trigger:"USB 引闪", canon_ttl:"C 卡口 TTL", side_effect:"原有功能影响", off:"关闭方式"};
+      usb_trigger:"USB 引闪", side_effect:"原有功能影响", off:"关闭方式"};
     const content = [];
     if (device.danger_warning) content.push(note(device.danger_warning, "alert"));
     if (summary.lines?.length) content.push(fold("当前选项的实际效果",...summary.lines.map(text => hint(text))));
