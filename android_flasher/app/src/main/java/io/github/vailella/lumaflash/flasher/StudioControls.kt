@@ -147,16 +147,15 @@ internal fun View.shown(yes: Boolean) {
 }
 
 internal enum class Mark(val path: String) {
-    BRAND("M9 2h7L9 15H2z M16 9h7l-7 13H9z M3 17h5l-3 5H0z"),
     ONLINE("M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4"),
     FILE("M3 5h7l2 3h9v11H3z M3 11h18"),
     PACK("M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"),
     USB("M12 21V3 M9 6l3-3 3 3 M12 15l-6-3V8 M12 18l6-3v-4 M17 10h2v2h-2z"),
-    FLASH("M6 9V4h12v5H6z M8 9v9h8V9 M10 21h4 M11 13h2"),
+    FLASH("M7 3h10q2 0 2 2v5H5V5q0-2 2-2Z M8 10v6q0 2 2 2h4q2 0 2-2v-6 M10 21h4 M11 14h2"),
     BOLT("M14 2L4 14h7l-1 8 10-12h-7z"),
     POWER("M12 2v10 M6 5.7a9 9 0 1 0 12 0"),
     RADIO("M8 8a6 6 0 0 0 0 8 M16 16a6 6 0 0 0 0-8 M5 5a10 10 0 0 0 0 14 M19 19a10 10 0 0 0 0-14 M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),
-    TOOLS("M3 7h4 M11 7h10 M3 17h10 M17 17h4 M7 4h4v6H7z M13 14h4v6h-4z"),
+    TOOLS("M3 8h3m5 0h10M3 16h10m5 0h3 M11 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"),
     CHECK("M4 12l5 5L20 6"),
     NEXT("M9 6l6 6-6 6"),
     BACK("M15 6l-6 6 6 6"),
@@ -167,7 +166,7 @@ internal class Symbol(context: Context, mark: Mark, color: Int) : View(context) 
     private val symbol = PathParser.createPathFromPathData(mark.path)
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        style = if (mark == Mark.BRAND) Paint.Style.FILL else Paint.Style.STROKE
+        style = Paint.Style.STROKE
         strokeWidth = 1.8f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND

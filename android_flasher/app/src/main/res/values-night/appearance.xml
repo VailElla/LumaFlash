@@ -1,5 +1,5 @@
 <resources>
-    <color name="studio_accent">#FFA681</color>
-    <color name="studio_canvas">#10171F</color>
+    <color name="studio_accent">#FFAD78</color>
+    <color name="studio_canvas">#0D1320</color>
     <bool name="light_bars">false</bool>
 </resources>

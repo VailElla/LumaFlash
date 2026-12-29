@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""OpenFlashStudio.exe — Godox G1/G2/G3 免导出全系一键刷固件独立桌面入口。
+"""LumaFlash.exe — Godox G1/G2/G3 免导出全系一键刷固件独立桌面入口。
 
 双击直接运行（无黑框、零 Python/驱动配置依赖）：
 1. 自动探测可写数据目录（优先 .exe 所在目录；若位于只读位置则退至 %LOCALAPPDATA%\\OpenFlashStudio）；
-2. 在本机 127.0.0.1 动态监听空闲端口启动 Aurora Studio + G1/G2/G3 刷机引擎；
+2. 在本机 127.0.0.1 动态监听空闲端口启动 LumaFlash Studio + G1/G2/G3 刷机引擎；
 3. macOS 使用独立的 LumaFlash 窗口，支持从 Finder 或程序坞再次打开；Windows 优先以 系统自带 Edge / Chrome 独立 App 窗口（无地址栏）直达「G1-G3 一键直刷」页面，
    无 Chromium 浏览器时自动退回系统默认浏览器；
 4. 自动监听页面心跳：关闭桌面窗口后自动优雅退出（若正在刷写芯片则严格保护，绝不中途终止）；
-5. 也支持直接命令行用法：`OpenFlashStudio.exe --cli scan|inspect|flash|pack-v2 ...`
+5. 也支持直接命令行用法：`LumaFlash.exe --cli scan|inspect|flash|pack-v2 ...`
 """
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         if p not in sys.path:
             sys.path.insert(0, p)
 
-    # 支持命令行直调模式（OpenFlashStudio.exe --cli scan / flash ...）
+    # 支持命令行直调模式（LumaFlash.exe --cli scan / flash ...）
     if args and args[0] == "--cli":
         from flasher.godox_flash import main as cli_main
         return cli_main(args[1:])
@@ -284,8 +284,8 @@ if __name__ == "__main__":
                 import ctypes
                 ctypes.windll.user32.MessageBoxW(
                     0,
-                    f"OpenFlashStudio 启动异常，日志已保存至:\n{err_log}",
-                    "OpenFlashStudio 错误",
+                    f"LumaFlash 启动异常，日志已保存至\n{err_log}",
+                    "LumaFlash 错误",
                     0x10,
                 )
             except Exception:

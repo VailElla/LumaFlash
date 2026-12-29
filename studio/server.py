@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""studio/server.py — Godox 密钥工坊（Godox Key Studio）本地服务。
+"""studio/server.py — LumaFlash Studio 本地服务。
 
 浏览器里勾选设备、自定义 16 位私有密钥，一键生成并导出可刷入的固件。
 纯标准库实现（生成/验证会复用 keypatch 与设备模块，验证步骤依赖 unicorn 时自动降级）。
@@ -58,6 +58,7 @@ import feature_catalog as catalog
 import common  # noqa: E402  (keypatch/common.py)
 import devices as dev_registry  # noqa: E402  (keypatch/devices/__init__.py)
 import fw_fetcher  # noqa: E402  (studio/fw_fetcher.py)
+import artwork  # noqa: E402  (studio/artwork.py)
 
 VERSION = common.TOOL_VERSION
 
@@ -976,7 +977,7 @@ def _x3_usb_image(model: str, src_path: str, dst_path: str) -> bytes:
 # HTTP
 # --------------------------------------------------------------------------- #
 class Handler(BaseHTTPRequestHandler):
-    server_version = "GodoxKeyStudio/" + VERSION
+    server_version = "LumaFlashStudio/" + VERSION
     protocol_version = "HTTP/1.1"
 
     def _enforce_local_security(self, is_mutation: bool = False) -> None:
@@ -1723,6 +1724,20 @@ class Handler(BaseHTTPRequestHandler):
             advanced = path == "/advanced" or view not in ("home", "practice") or "mock" in query
             self._send_static("index.html" if advanced else "home.html")
             return
+        if path[1:] in artwork.WEB:
+            name = path[1:]
+            if _FROZEN:
+                # Read only the four build-time exports, outside the updatable Studio overlay.
+                with open(os.path.join(_BUNDLE_ROOT, "studio", "web-icons", name), "rb") as icon:
+                    data = icon.read()
+            else:
+                try:
+                    data = artwork.web_icon(name)
+                except ModuleNotFoundError:  # A minimal source checkout can still use the SVG.
+                    self._send_bytes(b"", "image/png", 204)
+                    return
+            self._send_bytes(data, "image/x-icon" if name.endswith(".ico") else "image/png")
+            return
         if path == "/favicon.svg":
             self._send_static("favicon.svg", optional=True)
             return
@@ -2304,7 +2319,7 @@ def main(argv=None) -> int:
     devices = _device_rows()
     ready = sum(1 for d in devices if d["firmware"]["matches"])
     print("=" * 62)
-    print("  密钥工坊 / Godox Key Studio  v" + VERSION)
+    print("  LumaFlash Studio  v" + VERSION)
     print("=" * 62)
     print("  地址     : %s" % url)
     print("  设备     : %d 台（原版固件就绪 %d 台）" % (len(devices), ready))

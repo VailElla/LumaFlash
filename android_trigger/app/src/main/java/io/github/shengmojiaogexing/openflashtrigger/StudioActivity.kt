@@ -26,9 +26,12 @@ import java.util.WeakHashMap
 // Menus and workspaces share the same appearance preference.
 private object Palette {
     private val day = mapOf(
-        CyberUi.BG to "#F4F5F5", CyberUi.SURFACE to "#FFFFFF", CyberUi.SURFACE_ALT to "#E7EDF2",
-        CyberUi.SURFACE_INPUT to "#F8FAFC", CyberUi.BORDER to "#C9D3DC",
-        CyberUi.TEXT to "#172330", CyberUi.SUBTEXT to "#44566A", CyberUi.MUTED to "#556577",
+        CyberUi.BG to "#F4F7FB", CyberUi.SURFACE to "#FFFFFF", CyberUi.SURFACE_ALT to "#E9EEF6",
+        CyberUi.SURFACE_INPUT to "#F8FAFC", CyberUi.BORDER to "#D1DBE9",
+        CyberUi.TEXT to "#132039", CyberUi.SUBTEXT to "#44566A", CyberUi.MUTED to "#556577",
+        CyberUi.GOLD to "#9D4810", CyberUi.ORANGE to "#A4380E",
+        CyberUi.PEACH to "#A5353E", CyberUi.ROSE to "#9E184F",
+        "#362121" to "#FFF0E4", "#341C2D" to "#FDECF0",
         CyberUi.CYAN to "#096860", CyberUi.ACCENT to "#10665E", CyberUi.BLUE to "#255667",
         CyberUi.MAGENTA to "#863959", CyberUi.VIOLET to "#624B84", CyberUi.GREEN to "#14654E",
         CyberUi.AMBER to "#884B09", CyberUi.RED to "#A52834",

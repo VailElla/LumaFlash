@@ -3,16 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%201000%201000%22%3E%3Crect%20width=%221000%22%20height=%221000%22%20rx=%22230%22%20fill=%22%2325192b%22/%3E%3Cpath%20fill=%22%23ffdf65%22%20d=%22M819%20183Q840%20183%20826%20198L694%20333Q682%20345%20665%20345H459Q451%20345%20445%20350L183%20566Q160%20585%20171%20558L271%20324C313%20225%20372%20183%20471%20183Z%22/%3E%3Cpath%20fill=%22%23ff7440%22%20d=%22M487%20411H771Q797%20411%20777%20428L261%20855Q236%20875%20249%20846L364%20599H267Q243%20599%20261%20584L461%20420Q472%20411%20487%20411Z%22/%3E%3C/svg%3E">
 <title>LumaFlash · 本地固件库</title>
 <style>
-:root{color-scheme:light;--ink:#172a33;--sub:#526973;--line:#dce5e5;--teal:#006c66;--paper:#fff;--wash:#f4f7f7;--tint:#e1f3ef}
+:root{color-scheme:light;--ink:#152237;--sub:#516179;--line:#dbe2ed;--accent:#a73a11;--paper:#fff;--wash:#f4f7fb;--tint:#fff0e5;--soft:#edf2f8;--hover:#f7f9fc;--button:#a73a11;--pressed:#862f0d;--on-button:white}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--ink:#f1f4fc;--sub:#b1bfd5;--line:#354157;--accent:#ffac79;--paper:#162033;--wash:#0d1320;--tint:#4a2a20;--soft:#222f46;--hover:#1c283c;--button:#ff9a56;--pressed:#ffb173;--on-button:#241917}
+}
 *{box-sizing:border-box}
 body{margin:0;background:var(--wash);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+a{color:var(--accent);text-underline-offset:4px;text-decoration-thickness:1px}
 a:hover{text-decoration:underline}
 main,header>div{width:min(1160px,92vw);margin:auto}
-header{background:var(--ink);color:white;border-bottom:3px solid #55c4ae}
+header{background:#111a2b;color:white;border-bottom:3px solid #ff8646}
 header>div,.brand,.hero,.row,.links,.tools,.results,footer{display:flex;align-items:center;gap:16px}
 header>div,.hero,.results,footer{justify-content:space-between}
 header>div{height:64px}
@@ -23,22 +27,22 @@ main{padding:35px 0}
 .hero{align-items:flex-start;gap:28px}
 h1{font-size:32px;line-height:1.25;letter-spacing:-1px;margin:0 0 10px}
 p{margin:0;color:var(--sub)}
-select,input,button,.primary{font:inherit;border:1px solid #b8c9cd;background:var(--paper);border-radius:8px;color:var(--ink);padding:9px 12px;min-height:42px;max-width:100%}
+select,input,button,.primary{font:inherit;border:1px solid var(--line);background:var(--paper);border-radius:8px;color:var(--ink);padding:9px 12px;min-height:42px;max-width:100%}
 button,select{cursor:pointer}
-input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #47b8af;outline-offset:3px}
-.primary{display:inline-flex;gap:9px;background:var(--teal);border-color:var(--teal);color:white;font-weight:600;align-items:center;text-decoration:none;white-space:nowrap}
-.primary:hover{background:#005b54;text-decoration:none}
+input:focus-visible,select:focus-visible,a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #e77232;outline-offset:3px}
+.primary{display:inline-flex;gap:9px;background:var(--button);border-color:var(--button);color:var(--on-button);font-weight:600;align-items:center;text-decoration:none;white-space:nowrap}
+.primary:hover{background:var(--pressed);text-decoration:none}
 #zip-size{font-size:12px;font-weight:400;opacity:.88}
 .labels{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:24px 0 12px}
 label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--sub)}
 label select{font-size:14px;min-width:190px;font-weight:550}
 .links{gap:18px;padding:10px 0;flex-wrap:wrap}
 .links a{font-size:13px}
-.panel{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-top:22px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-top:22px}
 .tools{padding:17px 20px;gap:12px;flex-wrap:wrap}
 #query{flex:1;min-width:220px}
 button{border-color:var(--line)}
-button:hover{background:#f1f7f6}
+button:hover{background:var(--soft)}
 .results{padding:0 20px 14px;color:var(--sub);font-size:13px;flex-wrap:wrap;gap:8px}
 .summary{font-size:13px;line-height:1.65}
 #count{font-weight:600;color:var(--ink)}
@@ -48,17 +52,17 @@ table{width:100%;text-align:left;border-collapse:collapse}
 th,td{padding:15px 12px;border-top:1px solid var(--line);vertical-align:top}
 td:first-child,th:first-child{padding-left:20px}
 td:last-child,th:last-child{padding-right:20px;text-align:right}
-tr:hover td{background:#f9fcfb}
-th{background:#edf3f3;color:var(--sub);font-size:12px;font-weight:600;letter-spacing:.02em;padding-block:10px}
+tr:hover td{background:var(--hover)}
+th{background:var(--soft);color:var(--sub);font-size:12px;font-weight:600;letter-spacing:.02em;padding-block:10px}
 td strong{font-size:15px;display:block}
 small,summary,#meta{font-size:12px;color:var(--sub)}
-summary{cursor:pointer;width:fit-content;color:var(--teal);padding-top:4px}
+summary{cursor:pointer;width:fit-content;color:var(--accent);padding-top:4px}
 code{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
 details code{display:block;max-width:220px;margin-top:6px;user-select:all}
 .download{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:600;white-space:nowrap}
 .size{font-variant-numeric:tabular-nums;white-space:nowrap}
-.delta{padding:3px 8px;border-radius:5px;background:#edf2f3;color:var(--sub);font-size:12px;white-space:nowrap}
-.changed{background:var(--tint);color:var(--teal);font-weight:600}
+.delta{padding:3px 8px;border-radius:5px;background:var(--soft);color:var(--sub);font-size:12px;white-space:nowrap}
+.changed{background:var(--tint);color:var(--accent);font-weight:600}
 #empty{text-align:center;padding:54px 16px}
 footer{flex-wrap:wrap;margin:22px 0;color:var(--sub);font-size:12px}
 footer code{user-select:all;font-size:11px}
@@ -82,7 +86,7 @@ footer code{user-select:all;font-size:11px}
 </head>
 <body>
 <header><div>
-<span class="brand"><svg width="26" height="30" viewBox="0 0 26 30" aria-hidden="true"><path d="M15 1 3 17h9L10 29l13-17h-9Z" fill="#7fdec5"/></svg>LumaFlash</span>
+<span class="brand"><svg width="34" height="34" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><rect width="1000" height="1000" rx="230" fill="#25192b"/><path fill="#ffdf65" d="M819 183Q840 183 826 198L694 333Q682 345 665 345H459Q451 345 445 350L183 566Q160 585 171 558L271 324C313 225 372 183 471 183Z"/><path fill="#ff7440" d="M487 411H771Q797 411 777 428L261 855Q236 875 249 846L364 599H267Q243 599 261 584L461 420Q472 411 487 411Z"/></svg>LumaFlash</span>
 <span class="badge"><span class="dot"></span>仅限本地使用</span>
 </div></header>
 <main>

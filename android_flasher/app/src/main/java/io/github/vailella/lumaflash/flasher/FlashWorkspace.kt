@@ -2,15 +2,14 @@ package io.github.vailella.lumaflash.flasher
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -99,7 +98,9 @@ internal class FlashWorkspace(
         setBackgroundColor(StudioColors.canvas)
         slot(context.row().apply {
             setPadding(context.dp(20), context.dp(6), context.dp(8), context.dp(6))
-            slot(Symbol(context, Mark.BRAND, StudioColors.orange), width = context.dp(28), height = context.dp(28))
+            slot(ImageView(context).apply {
+                setImageResource(R.mipmap.ic_launcher)
+            }, width = context.dp(31), height = context.dp(31))
             slot(context.label("LumaFlash", 21, bold = true).apply {
                 letterSpacing = -0.025f
                 maxLines = 1
@@ -116,7 +117,9 @@ internal class FlashWorkspace(
                     slot(title)
                     slot(subtitle, top = 7)
                 }, weight = 1f)
-                slot(FlashGlyph(context), start = 8, width = context.dp(64), height = context.dp(74))
+                slot(ImageView(context).apply {
+                    setImageResource(R.drawable.flash_head)
+                }, start = 8, width = context.dp(76), height = context.dp(74))
             })
             slot(context.row().apply {
                 stepLabels.forEachIndexed { index, label ->
@@ -387,32 +390,5 @@ internal class FlashWorkspace(
         review.available(guide.mayReview)
         review.text = if (safety.conflict) "再次核对型号" else "核对并写入真机"
         refreshing = false
-    }
-}
-
-/** A hand-drawn hot-shoe flash silhouette, independent of any specific model or firmware screen. */
-private class FlashGlyph(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    override fun onDraw(canvas: Canvas) {
-        canvas.save()
-        canvas.scale(width / 64f, height / 74f)
-        fun rect(x: Int, y: Int, w: Int, h: Int, radius: Int, color: Int) {
-            paint.color = color
-            canvas.drawRoundRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(),
-                radius.toFloat(), radius.toFloat(), paint)
-        }
-        val shell = Color.rgb(86, 108, 127)
-        val trim = Color.rgb(137, 157, 174)
-        val lens = Color.rgb(220, 232, 233)
-        rect(24, 60, 16, 7, 1, trim)
-        rect(20, 65, 24, 3, 1, shell)
-        rect(17, 23, 30, 38, 5, shell)
-        rect(17, 34, 30, 3, 0, StudioColors.orange)
-        rect(23, 42, 18, 12, 2, StudioColors.night)
-        rect(7, 6, 50, 26, 5, trim)
-        rect(10, 9, 44, 17, 3, lens)
-        repeat(9) { rect(14 + 4 * it, 11, 1, 13, 0, trim) }
-        rect(10, 28, 44, 2, 1, shell)
-        canvas.restore()
     }
 }

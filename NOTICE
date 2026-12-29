@@ -55,5 +55,6 @@ Dependencies retain their respective upstream licenses. Examples include
   * Capstone disassembly framework (BSD-3-Clause)
   * Unicorn CPU emulator framework (GPL-2.0)
   * Pillow imaging library (HPND / MIT-CMU)
+  * resvg-py for local icon rendering and build-time exports (MIT)
   * Optional ESP-IDF / NimBLE coprocessor toolchain (Apache-2.0 / Mynewt)
   * Optional Node.js tooling used for front-end syntax checks (MIT)

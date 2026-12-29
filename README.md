@@ -1,3 +1,4 @@
+<p align="center"><img src="studio/static/favicon.svg" width="88" height="88" alt=""></p>
 <h1 align="center">LumaFlash</h1>
 
 <p align="center">

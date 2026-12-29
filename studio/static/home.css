@@ -1,3 +1,14 @@
+.rail-art {display:none}
+.small-ui .topline .crumb span {display:none}
+.small-ui .topline .status-tools {margin-left:auto}
+.tiny-ui .topline {display:grid;grid-template-columns:minmax(0,1fr) auto}
+.tiny-ui .topline .help-mobile {grid-column:2;grid-row:1}
+.tiny-ui .topline .status-tools {grid-column:1/-1;margin-left:0}
+@media (min-width:961px) and (min-height:740px) {
+  :root:not(.narrow-ui) body:has(#practice[hidden]) .rail-art {
+    display:block;align-self:center;flex:0 1 150px;min-height:0;width:100%;object-fit:contain;margin:auto 0 0;
+  }
+}
 .steps {list-style:none;padding:0;display:flex;align-items:center;gap:0;color:var(--muted);font-size:14px}
 .steps li {display:flex;align-items:center;gap:8px;white-space:nowrap}
 .steps li+li::before {content:"";width:clamp(16px,2vw,36px);border-top:1px solid var(--line);margin:0 5px 0 13px}
@@ -33,21 +44,24 @@
 #results {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(238px,100%),1fr));gap:13px}
 #results button {
   min-width:0;display:flex;align-items:center;justify-content:flex-start;text-align:left;min-height:111px;
-  border-radius:13px;gap:14px;padding:17px 15px;box-shadow:0 1px 2px #16233004;
+  border-radius:16px;gap:10px;padding:17px 14px;box-shadow:0 2px 4px #16233005;
 }
-#results button:hover:enabled {background:var(--paper);border-color:#a1adb7;box-shadow:0 3px 10px #2838490c}
+#results button:hover:enabled {background:var(--paper);border-color:var(--accent);box-shadow:0 3px 12px #39260e0e}
 #results button:active:enabled {background:var(--apricot);border-color:#d37b54}
-#results .instrument {width:58px;height:66px;flex:none;background:#f1f4f5;border-radius:10px;padding:2px}
-#results button:hover .instrument {background:#f1f3f0}
+#results .instrument {width:58px;height:66px;flex:none;background:var(--tile);border-radius:13px;padding:2px}
+#results button:hover .instrument {background:var(--apricot)}
 #results button>span {min-width:0;display:flex;flex-direction:column;gap:5px}
 #results button b {display:block;font-size:16px;letter-spacing:-.02em;line-height:1.3;font-weight:650}
 #results small {display:block;font-size:13px;font-weight:450;line-height:1.5;text-wrap:pretty}
-#results button>.ico {margin-left:auto;color:#8d9ba6;width:16px;height:16px}
+#results .version-count {display:inline-block;white-space:nowrap}
+#results:not(.versions) small {word-break:keep-all;overflow-wrap:normal}
+#results .mount-list {display:block}
+#results button>.ico {margin-left:auto;color:var(--faint);width:15px;height:15px}
 #results button:hover>.ico {color:var(--rust)}
 #results.versions {grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
 #results .no-results {grid-column:1/-1;text-align:center;padding:54px 20px;color:var(--muted);border:1px dashed var(--field-line);border-radius:14px}
 .target-strip {display:flex;align-items:center;gap:16px;background:var(--night);color:white;padding:14px 23px;border-radius:14px;margin-bottom:17px}
-.target-strip .instrument {width:54px;height:54px;flex:none;background:#e7ecee;border-radius:10px;padding:3px}
+.target-strip .instrument {width:54px;height:54px;flex:none;background:#273954;border-radius:12px;padding:3px}
 .target-strip strong {font-size:19px}
 .target-strip span {color:#d9e1e8;font-size:14px}
 .target-strip code {margin-left:auto;color:#f8cab1}
@@ -120,6 +134,7 @@
   .steps li+li::before {width:3px;margin:0 0 0 4px}
   .steps li {gap:4px}
   #results:not(.versions) button {padding:11px}
+  #results:not(.versions) small {font-size:11.5px}
 }
 
 /* App updates stay outside the firmware form. A locked write cannot re-enable the updater. */
