@@ -139,7 +139,9 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   check("X3 Pro N 直接进入本机制作，默认保留热靴",await evalJs(`
     !$("ttlChoice").hidden && !$("fileBox").hidden && !$("nativeTtl").checked &&
     $("online").hidden && $("offline").hidden && state.mode==="local"`));
-  await click("panel");
+  check("X3 Pro N 标准固件默认包含联动，无需另选版本",await evalJs(`
+    state.panel && !$("panel") && !$("standard") &&
+    $("fileTip").textContent.includes("LumaSync") && operations.length===0`));
   await click("nativeTtl");
   await evalJs("chooseFixture('source.bin')");
   await idle();
@@ -147,7 +149,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
     operations.length===0 && !state.file && $("message").textContent.includes("本机制作 / 更新包配置")`));
   await evalJs("choosePairingProfile('local-package'); chooseFixture('source.bin')");
   await idle();
-  check("明确选择联动与双芯片选项后提交",await evalJs(`(() => {
+  check("标准固件保留联动，明确开启双芯片 TTL 后才提交该选项",await evalJs(`(() => {
     const request=operations.at(-1).body;
     return request.mode==="local" && request.panel && request.nativeTtl && !request.pairingKey &&
       request.pairingProfile==="local-package" && state.file?.digest === $("checkedDigest").textContent;

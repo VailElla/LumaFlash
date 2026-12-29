@@ -15,6 +15,8 @@
 
 ## 本地验证
 
+所有器材型号均以模拟和离线验证验收。根据改动回放固件、协议、界面和模拟写入流程，显示改动要检查渲染效果。测试、合并及发布均不依赖实体器材。报告只列实际执行的检查、结果、覆盖范围与跳过项。保留用户正常连接、操作、确认写入和恢复设备的功能与安全提示。
+
 在仓库根目录使用 CPython 3.12。以下命令适用于 macOS 和 Linux，无需设备或原版固件。
 
 ```sh
@@ -28,7 +30,7 @@ python -m unittest discover -s tests -v
 
 - 改跨端功能声明，运行 `python keypatch/verify_feature_contract.py -v`。
 - 改终端向导或升级流程，运行 `python studio/tests/test_ai_studio.py -v` 和 `python studio/tests/test_ai_update.py -v`。
-- 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。报告跳过项，区分模拟与实测。
+- 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。注明模拟范围并报告跳过项。
 - 改首页，安装 Node.js 后运行 `node --check studio/static/home.js`，再按 CI 选择相关的前端探针。
 
 应用、共享运行代码、打包或更新流程有变更时，在本机 Mac 验证 macOS。使用上述虚拟环境、Node.js、JDK 17 或更高版本和含固件标签的完整 Git 历史。PR 中记录提交号、架构、结果和跳过项。GitHub Actions 不运行或等待 macOS 检查。
@@ -44,7 +46,7 @@ sh scripts/check_macos.sh
 
 - 单模块重建示例：将 Arm GCC 工具链加入 PATH，运行 `python devices/ad100/controls/rebuild.py`。它在临时目录编译 AD100 菜单并比对已提交模块，默认不改源码。
 - 全系重建先运行 `python scripts/firmware_release.py inputs --list`，按相对路径和 SHA-256 准备有权使用的输入。另建环境，按[构建指南](docs/FIRMWARE.md)配置 `requirements-firmware.txt` 和交叉工具链。用 `python scripts/firmware_release.py build --help` 核对版本和目录参数。构建读取干净的 Git 提交，产物留在本机。
-- `main` 维护源码。[firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本存放完整增强固件。目前 40 个型号对应 125 个硬件目标。核对根目录的 `manifest.json`、`SHA256SUMS` 和版本目录的 `info.json`，区分卡口、板型、基版和可选联动版。
+- `main` 维护源码。[firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本存放完整增强固件。目前 40 个型号对应 127 个硬件目标。核对根目录的 `manifest.json`、`SHA256SUMS` 和版本目录的 `info.json`，区分卡口、板型、基版和可选联动版。
 - [兼容差分包](docs/PUBLIC_RELEASE.md)中的 `.lfp` 仅含变更，须匹配底包长度和摘要，在本机合成并校验完整镜像。禁止直接写入 ZIP、清单或 `.lfp`。修改源码不代表获准发布固件或更新发布分支。
 
 ## 安全与提交

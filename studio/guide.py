@@ -31,8 +31,8 @@ from flasher.usb_transport import DeviceInfo
 
 # The local assembly workflow accepts only the pinned public change package.
 # The separate, complete D798 library is handled in fw_official_feed.
-PACK = "LumaFlash-26.12.28.5.zip"
-PACK_SHA = "f5ec6c0773c1a4701887660bdfa8fa18226d86e1bff8ee2827ff5a8da19b2ee5"
+PACK = "LumaFlash-26.12.29.3.zip"
+PACK_SHA = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
 PROFILE = 0x6B21  # Public regression profile.
 POWERS = ("1/128", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1")
 _BUILD_LOCK = threading.Lock()

@@ -75,7 +75,7 @@ if (fullPack.isFile || providers.gradleProperty("offlineLibrary").isPresent) {
     tasks.named("preBuild") { dependsOn(stageLibrary) }
 }
 
-val changePack = rootProject.file("../changes/LumaFlash-26.12.28.5.zip")
+val changePack = rootProject.file("../changes/LumaFlash-26.12.29.3.zip")
 if (changePack.isFile) {
     val stageChanges by tasks.registering(Sync::class) {
         inputs.file(changePack)
@@ -85,7 +85,7 @@ if (changePack.isFile) {
             check(changePack.length() in 1..(32 * 1024 * 1024L))
             val digest = MessageDigest.getInstance("SHA-256").digest(changePack.readBytes())
                 .joinToString("") { "%02x".format(it) }
-            check(digest == "f5ec6c0773c1a4701887660bdfa8fa18226d86e1bff8ee2827ff5a8da19b2ee5") {
+            check(digest == "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4") {
                 "Unrecognized change package"
             }
         }

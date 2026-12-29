@@ -89,4 +89,4 @@ python ble_bridge/tests/test_e2e.py -v
 
 `--engine-only` 验证五版新生成的指令，不需要底包。`--no-output` 验证登记底包、补丁叠加和容器，不写镜像。单独的双色温测试需要能在其登记位置找到底包，才能覆盖完整接收路径。核对所有测试的跳过项及两套编译器是否可用。
 
-端到端套件包含捕获向量、逐字段边界、分片恢复、断连及回传、跨五版的 Unicorn 串口输出，以及宿主 C99 与 Python 实际生成的灯具报文逐字节对拍。16 步示例逐条比较五版的事件时间和 93 条上行帧，仅统一 B9 机型字节。交叉编译检查纯 C99 模块，协处理器入口与 CORE 的 `app_main.c`、`ble_engine.c` 使用 NimBLE/ESP-IDF 接口桩。macOS / Linux 还在宿主机执行 [GATT 与广播回退用例](tests/peer_delivery.c)及 [CORE 计时和分组投递用例](tests/dongle_runtime.c)。完整 IDF 链接、原装模块透传、灯具配网和状态通知、无线延迟及短脉冲是否可见仍需实机验证。
+端到端套件包含捕获向量、逐字段边界、分片恢复、断连及回传、跨五版的 Unicorn 串口输出，以及宿主 C99 与 Python 实际生成的灯具报文逐字节对拍。16 步示例逐条比较五版的事件时间和 93 条上行帧，仅统一 B9 机型字节。交叉编译检查纯 C99 模块，协处理器入口与 CORE 的 `app_main.c`、`ble_engine.c` 使用 NimBLE/ESP-IDF 接口桩。macOS / Linux 还在宿主机执行 [GATT 与广播回退用例](tests/peer_delivery.c)及 [CORE 计时和分组投递用例](tests/dongle_runtime.c)。

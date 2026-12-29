@@ -22,7 +22,15 @@ from publish_firmware import record, verify_catalog
 
 
 def git(*args, data=None):
-    return subprocess.check_output(["git", "--no-replace-objects", *args], input=data, cwd=REPO)
+    command = ["git", "--no-replace-objects", *args]
+    if data is None:
+        return subprocess.check_output(command, cwd=REPO)
+    # On macOS a large cat-file batch can block while both processes are
+    # writing to pipes. Give Git a seekable list of object IDs instead.
+    with tempfile.TemporaryFile() as source:
+        source.write(data)
+        source.seek(0)
+        return subprocess.check_output(command, stdin=source, cwd=REPO)
 
 
 def add(archive, name, data, *, compress=False, executable=False):
@@ -50,12 +58,7 @@ def sources(commit):
 
     # Read the commit, never the working tree. This also avoids platform-specific
     # checkout filters, archive substitutions and line endings on Windows.
-    # A macOS pipe can stall when a large request and its replies fill both buffers.
-    with tempfile.TemporaryFile() as requests:
-        requests.writelines(oid + b"\n" for _, oid, _ in entries)
-        requests.seek(0)
-        objects = io.BytesIO(subprocess.check_output(
-            ["git", "--no-replace-objects", "cat-file", "--batch"], stdin=requests, cwd=REPO))
+    objects = io.BytesIO(git("cat-file", "--batch", data=b"".join(oid + b"\n" for _, oid, _ in entries)))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         add(archive, "SOURCE_COMMIT.txt", (commit + "\n").encode())
