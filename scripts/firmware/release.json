@@ -17,8 +17,8 @@
       "family": "AD100 Pro II",
       "format": "G3_RAW_BIN",
       "input_sha256": "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc",
-      "plan": "bc53187ad5368d01c0307f90fe9459924b8c9cada77fff67cf06a7f49f352ffb",
-      "sha256": "7ec2ac20ac1b7b0a2595f5dc968480a4cf42c9f3aad1c41cc30ea062666ad6f0",
+      "plan": "442f9a5e010968ab3e03154b7bad25f94dcf7e841c63365a3db7b115d7eb0f07",
+      "sha256": "f6242777f9eafb7dea1cfdd22e1b6b079f9448f4667afb23273d1f97fe01dd72",
       "size": 368640
     },
     "ad1200": {
