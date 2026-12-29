@@ -1214,6 +1214,37 @@ class LiveImages(unittest.TestCase):
         self.assertEqual((data["generation"], data["focus"]),(first["generation"],2))
         self.assertNotIn("screen",self.run_op("tx0","frame",known=data["pixelHash"])["node"])
 
+    def test_compact_receiver_manual_touch_reports_the_active_native_power(self):
+        models = ("v480c", "v480n", "v480s", "v480f", "v480o", "v1midn", "v1mids", "v1midf")
+        checked = 0
+        for model in models:
+            if not Path(common.resolve_repo_path(load(model).DEVICE["image"])).is_file():
+                continue
+            checked += 1
+            for original in (True, False):
+                with self.subTest(model=model, original=original):
+                    start = self.attach("rx0", model, original=original, localPower="1/16")
+                    self.assertEqual(start["displayExecution"], "firmware")
+
+                    def touch_power(x):
+                        result = self.run_op("rx0", "input", input={"key": "tap", "x": x, "y": 132})
+                        self.assertEqual(result.get("frames", []), [])
+                        row = result["node"]
+                        self.assertEqual((row["displayExecution"], row["mode"], row["group"]),
+                                         ("firmware", "M", start["group"]))
+                        return row
+
+                    plus = touch_power(284)
+                    self.assertNotEqual(plus["pixelHash"], start["pixelHash"])
+                    self.assertEqual(plus["power"], "1/16+0.1")
+                    self.assertEqual(self.run_op("rx0", "frame")["node"]["power"], plus["power"])
+                    self.assertEqual(touch_power(135)["power"], plus["power"])  # Not a power step.
+                    minus = touch_power(31)
+                    self.assertEqual((minus["power"], minus["pixelHash"]),
+                                     (start["power"], start["pixelHash"]))
+        if not checked:
+            self.skipTest("Pinned V480 and V1 Mid images unavailable")
+
     def test_stock_bmii_power_dial_and_refresh_survive_status_icon_limit(self):
         head = self.attach("rx0", "ad600bmii", original=True)
         self.assertEqual(head["displayExecution"], "firmware")

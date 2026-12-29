@@ -277,6 +277,32 @@ class IT30(Speedlight):
 
 
 class Compact(Speedlight):
+    manual_slots = 6
+
+    def receiver_manual_level(self):
+        # Stock and enhanced heads can use different slots for the same RX
+        # screen. The active native index is the source of that choice.
+        if self.role != 4 or self.node.wireless_mode != "RX" or self.node.mode != "M":
+            return None
+        e = self.spec.ext_sl
+        slot = self.read(e.cur_grp_ram)
+        if slot < self.manual_slots and self.read(e.mode_byte_ram + slot) == 1:
+            return slot, self.read(e.m_arr_ram + slot)
+        return None
+
+    def input(self, key, x, y, x2, y2):
+        before = self.receiver_manual_level() if key in (*TOUCH, "left", "right") else None
+        super().input(key, x, y, x2, y2)
+        if before is None:
+            return
+        after = self.receiver_manual_level()
+        if after is None or before[0] != after[0] or before == after:
+            return
+        level = protocol.decode_power_byte(after[1])
+        low, high = self.node.local_bounds()
+        if level is not None and low <= level <= high:
+            self.node.power_tenths = level
+
     def open_settings(self):
         for scene in (5, 3):
             self.call(self.select, scene, 1)
@@ -305,8 +331,8 @@ class Compact(Speedlight):
         self.write(s.rf_cfg_base, self.role)
         self.write(s.rf_cfg_base + 1, self.node.channel - 1)
         self.write(s.id_addr, self.node.rf_id)
-        self.write(e.mode_byte_ram, b"\x01" * 6)
-        self.write(e.m_arr_ram, bytes([self.level] * 6))
+        self.write(e.mode_byte_ram, b"\x01" * self.manual_slots)
+        self.write(e.m_arr_ram, bytes([self.level] * self.manual_slots))
         self.seed_key()
         self.call(init)
         for _ in range(8):
