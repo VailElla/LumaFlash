@@ -699,7 +699,18 @@ $("file").onclick = () => prepareFromFile(true);
 $("standard").onclick = () => chooseEdition(false);
 $("panel").onclick = () => chooseEdition(true);
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);
-$("choose").onclick = () => $("localFile").click();
+$("choose").onclick = () => {
+  if (state.busy || !state.target || $("fileBox").hidden) return;
+  try {
+    officialFirmware.request({mode: state.mode});
+  } catch (error) {
+    show(error.message, "", error.detail, true);
+    $("pairingPreset").focus();
+    return;
+  }
+  show("");
+  $("localFile").click();
+};
 for (const eventName of ["dragover", "drop"]) {
   document.addEventListener(eventName, event => {
     if (!event.dataTransfer?.types.includes("Files")) return;

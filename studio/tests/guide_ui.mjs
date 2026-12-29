@@ -55,6 +55,41 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
         before[0]===state.target && before[1]===state.file && before[2]===state.connection;
     } finally { window.fetch = original; }
   })()`));
+  check("先核对来源的配对选项，再打开本机文件选择器", await evalJs(`(() => {
+    // Run the real buttons while capturing the native chooser request itself.
+    const preset = $("pairingPreset");
+    const original = preset.value;
+    const requests = [];
+    const trap = e => { requests.push(state.mode); e.preventDefault(); };
+    $("localFile").addEventListener("click", trap);
+    const choose = value => {
+      preset.value = value;
+      preset.dispatchEvent(new Event("change"));
+    };
+    const chooseWrong = message => {
+      const prior = preset.value;
+      $("choose").click();
+      return preset.value === prior && document.activeElement === preset && $("message").textContent.includes(message);
+    };
+    try {
+      selectDevice(state.models.find(m => m.id === "x2ts"));
+      $("file").click();
+      choose("full-default");
+      const importBlocked = chooseWrong("按文件原样导入") && requests.length === 0;
+      choose("file-as-is");
+      $("choose").click();
+      $("make").click();
+      $("local").click();
+      const makeBlocked = chooseWrong("本机制作 / 更新包配置") && requests.length === 1;
+      choose("local-package");
+      $("choose").click();
+      return importBlocked && makeBlocked && requests.join(",") === "file,local" &&
+        !state.file && !state.connection;
+    } finally {
+      $("localFile").removeEventListener("click", trap);
+      choose(original);
+    }
+  })()`));
   await evalJs(`(() => {
     const original=window.fetch;
     const respond=data=>Promise.resolve(new Response(JSON.stringify({ok:true,...data})));
