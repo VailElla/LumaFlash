@@ -151,6 +151,17 @@ def manual_ranges(did, normalized):
     return head, external
 
 
+def ordinary_all_step_blocked(node, groups, delta):
+    """Match the X3 Pro native ALL dial without compressing group ratios."""
+    if (node.device_id not in catalog.X3_PRO or node.firmware_mode != "patched"
+            or node.key_enabled or node.rf_id == 99 or not delta):
+        return False
+    low, high = node.group_bounds
+    edge = high if delta > 0 else low
+    return any(row["power_tenths"] == edge or not low <= row["power_tenths"] <= high
+               for group in groups if (row := node.groups_state[group])["mode"] == "M")
+
+
 def check_panel_group(device_id, group):
     if device_id in catalog.X3 and group != "ALL" and group not in PICKER:
         raise ValueError("X3 面板只能选择 A–F 和 1–3 组")
