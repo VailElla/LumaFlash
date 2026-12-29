@@ -942,6 +942,49 @@ class LiveImages(unittest.TestCase):
         fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
         self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
 
+    def test_ad100proii_reset_highlight_tracks_the_native_confirmation(self):
+        from devices import ad100proii as board
+
+        # The real restore code defaults these local lamp settings on either
+        # image. Seed non-default values so Cancel and Confirm cannot look alike.
+        local = (0x20000116, 0x20000117, 0x20000034, 0x200009B5, 0x200009B3)
+        saved = (47, 32, 2, 25, 0)
+        defaults = (80, 80, 1, 50, 1)
+        for original in (True, False):
+            with self.subTest(original=original):
+                row = self.attach("rx0", "ad100proii", original=original)
+                self.assertEqual(row["displayExecution"], "firmware")
+                panel = self.desk.sim._get_node("rx0").native_display()
+                for _ in range(11):
+                    self.touch("right", name="rx0")
+                self.assertEqual(panel.read(board.RAM_SEL_ROW), 11)
+                for address, value in zip(local, saved):
+                    panel.write(address, value)
+
+                def touch(key):
+                    result = self.touch(key, name="rx0")
+                    self.assertEqual(result["displayExecution"], "firmware")
+                    return decode(result["screen"]).crop((110, 70, 208, 153)).tobytes()
+
+                no = touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 7)
+                yes = touch("left")
+                self.assertEqual(panel.read(0x200002F2), 1)
+                self.assertNotEqual(yes, no)
+                self.assertEqual(tuple(panel.read(address) for address in local), saved)
+
+                self.assertEqual(touch("right"), no)
+                self.assertEqual(panel.read(0x200002F2), 0)
+                touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 2)
+                self.assertEqual(tuple(panel.read(address) for address in local), saved)
+
+                self.assertEqual(touch("press"), no)
+                self.assertEqual(touch("left"), yes)
+                touch("press")
+                self.assertEqual(panel.read(board.RAM_CUR_PAGE), 2)
+                self.assertEqual(tuple(panel.read(address) for address in local), defaults)
+
     def test_ad100_manual_and_menu_turns_keep_the_display_alive(self):
         for stock in (False, True):
             with self.subTest(original=stock):
