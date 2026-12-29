@@ -23,7 +23,7 @@
   3. 1800K–10000K (`0x12..0x64`) 全色温量程解锁 + 滑条 `/82` 除数修复，各版本造型灯拖动按渲染尺度换算
   4. `HOOK_BLE_DISP` 统一增强（S/N/F/O 回移植 `0xA0[18..19]` & `0xA1[16..17]` + 全 5 版 `0xF0 0xB0..0xBF` ISR 快速入队）
   5. 零延迟快门/TEST 捕获链 `Hook_RF_Send2B`（先发 `RF_Tx2B_HW` 兼容 `keypatch`，过滤 `0x09/0x0A/0x21` 屏蔽预闪 `0x19/0x1A/0x29`，20ms 消抖，2.4G 脉冲 + 脉宽到期自动回暗 + USART2 `0xF0 0xB8` CRC8 广播）
-  6. 16 步灯光编程时间轴引擎 `Hook_Main5msTick`（冷启动魔数 `0x58334C50` `"X3LP"`，4 套开箱即用预设，5ms 步进，2.4G + USART2 `0xF0 0xBA` 广播，支持 `0xB0..0xB6` 全部控制与 `0xF0 0xB9` 状态回报）
+  6. 16 步灯光编程时间轴引擎 `Hook_Main5msTick`（冷启动魔数 `0x58334C32` `"X3L2"`，4 套开箱即用预设，5ms 步进，2.4G + USART2 `0xF0 0xBA` 广播，支持 `0xB0..0xB6` 全部控制与 `0xF0 0xB9` 状态回报）
   7. 零冲突实体快捷操控（直读 GPIOB/C IDR，绝不碰 PA6：`PB5` 1.0s 切常亮灯模式并在 C 版安全唤出孤儿页 `LED_CCT_ScreenView` 含 `focus=0->1` 护栏；`PC15+PB5` 0.5s 启停/切预设时间轴；`PB5+PB4` 0.5s 开关常亮灯闪光同步）
 """
 from __future__ import annotations
@@ -55,14 +55,15 @@ FREE_CHECK_END = 0x081E8000     # 0x081D0000..0x081E7FFF 必须全 0xFF（0x081E
 PROTECTED_TAIL_VA = 0x081EC000  # 0x081EC000..EOF (配置页/Preset/热靴子MCU) 绝对禁止改动
 
 EXT_RAM_BASE = 0x20180000
-EXT_RAM_MAGIC = 0x58334C50      # "X3LP" (LE: 50 4C 33 58)
+# Versioned to discard any warm-start v1 group snapshots and partial frames.
+EXT_RAM_MAGIC = 0x58334C32      # "X3L2" (LE: 32 4C 33 58)
 
 # STM32U5 GPIO IDR 寄存器（低电平 0 = 按下）
 GPIOB_IDR = 0x42020410          # PB4=0x0010, PB5=0x0020
 GPIOC_IDR = 0x42020810          # PC15=0x8000
 
 # EXT_RAM 字段偏移表（供固件汇编与 Unicorn 测试共享，零魔数！）
-OFF_MAGIC              = 0x00   # u32: 0x58334C50 ('X3LP')
+OFF_MAGIC              = 0x00   # u32: 0x58334C32 ('X3L2')
 OFF_ENGINE_ENABLE      = 0x04   # u8 : bit0=LED编程使能, bit1=闪光同步使能, bit2=UART推送使能, bit3=LED_ONLY静音氙气
 OFF_BRAND_MASK         = 0x05   # u8 : bit0=Godox2.4G, bit1=GodoxMesh, bit2=Zhiyun, bit3=Sidande_SIS, bit4=Sidande_Nor, bit5=AmaranMesh, bit6=InkeeGC
 OFF_TRIGGER_PENDING    = 0x06   # u8 : ISR 置 1 / Main 清 0
@@ -1698,7 +1699,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
     # 加载预设 0 到时间轴
     a.movs(0, 0)
     a.bl("Load_Preset")
-    # 最后写入魔数 'X3LP'，原子激活 ISR 侧访问
+    # 最后写入魔数 'X3L2'，原子激活 ISR 侧访问
     a.mov32(0, EXT_RAM_MAGIC)
     a.str(0, 4, OFF_MAGIC)
     a.pop(0xE0, pc=True)
@@ -2833,8 +2834,7 @@ def build_engine_injection(spec: X3ProLedSpec) -> Tuple[bytes, Dict[str, int]]:
 
     # Additional executable code after the preset table.
     _emit_modeling_drag(a, spec)
-    panel.emit(a, spec, ram=EXT_RAM_BASE, magic=EXT_RAM_MAGIC,
-               enabled=OFF_ENGINE_ENABLE, ticks=OFF_TICK_5MS_TOTAL, tx=OFF_UART_TXBUF)
+    panel.emit(a, spec, enabled=OFF_ENGINE_ENABLE, ticks=OFF_TICK_5MS_TOTAL, tx=OFF_UART_TXBUF)
 
     code = a.build()
     if INJ_BASE + len(code) > INJ_LIMIT:
@@ -2883,10 +2883,6 @@ def build_patch_plan(spec: X3ProLedSpec) -> Tuple[List[Tuple[int, bytes, bytes, 
     """返回 ([(va, before, after, desc), ...], symbols)。"""
     inj_blob, syms = build_engine_injection(spec)
     patches: List[Tuple[int, bytes, bytes, str]] = []
-    setter, _ = panel.SETTERS[spec.ver_id]
-    patches.append((setter, panel.PROLOGUE, Thumb2Asm.enc_bw(setter, syms["Panel_SetGroup"]),
-                    "LumaSync 面板联动：转发本机造型灯操作"))
-
     # 1) 模块 1: Bug #1 入口跳转 (4B)
     patches.append((
         spec.bug1_patch_va,

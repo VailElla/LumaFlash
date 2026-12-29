@@ -1063,6 +1063,31 @@ class LiveImages(unittest.TestCase):
                     self.assertFalse(panel.ttl_bits)
                     self.assertEqual(self.touch("right")["ttl_protocol"], "standard")
 
+    def test_x3pro_independent_led_view(self):
+        from x3pro_led_prog import EXT_RAM_BASE, panel
+        for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):
+            with self.subTest(model=name):
+                initial = self.attach("tx0", name, options={"led_mgr": True, "group_controls": False})
+                board = self.desk.sim._get_node("tx0")._display.board
+                groups = [board.group(i) for i in range(16)]
+                settings = self.touch("tap", 150, 570)
+                self.assertNotEqual(settings["pixelHash"], initial["pixelHash"])
+                self.touch("tap", 360, 580)
+                self.touch("tap", 220, 110)
+                self.touch("tap", 110, 580)
+                high = self.touch("swipe", 40, 145, 440, 145)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0x6401)
+                low = self.touch("swipe", 440, 145, 40, 145)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0)
+                self.assertNotEqual(high["pixelHash"], low["pixelHash"])
+                cct = self.touch("tap", 42, 110)
+                rgb = self.touch("tap", 360, 575)
+                self.assertNotEqual(cct["pixelHash"], rgb["pixelHash"])
+                self.touch("swipe", 40, 355, 440, 355)
+                self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS + 4, 2), 359)
+                self.assertEqual(groups, [board.group(i) for i in range(16)])
+                self.assertFalse(self.desk.exchange({"op": "log"})["frames"])
+
     def test_x3pro_lcd_and_independent_card_controls(self):
         for name in ("x3pro", "x3pros", "x3pron", "x3prof", "x3proo"):
             with self.subTest(name=name):

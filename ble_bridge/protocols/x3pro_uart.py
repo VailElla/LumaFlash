@@ -86,7 +86,7 @@ class X3ProCmd(IntEnum):
     TELEMETRY_STATUS = 0xB9       # U5->Host (LEN=12):     引擎状态遥测回复
     EVENT_TIMELINE_DRIVE = 0xBA   # U5->Host (LEN=12):     步进/实时广播帧（step_idx=0..15 或 0xFF）
     SPLIT_LIGHTING = 0xBD         # Host->U5, versioned independent D8 and C3
-    PANEL_CHANGE = 0xBE           # U5->Host, local modelling controls only
+    PANEL_CHANGE = 0xBE           # panel uplink, v1 modelling or v2 independent light
     GROUP_PROP_MIRROR = 0xBB      # U5->Host (LEN=4):      引闪器 2.4G 组属性/全局短命令实时镜像
     GROUP_BIND_SYNC = 0xBC        # BiDir    (LEN=4/5/7/8):   引闪器组别 ↔ 蓝牙灯具双向绑定同步
 
@@ -1169,7 +1169,61 @@ class BEPanelChange:
         return _checked(cls(*payload[1:]))
 
 
+CONTINUOUS_MODELS = {
+    1: "x3pro", 2: "x3pros", 3: "x3pron", 4: "x3prof", 5: "x3proo",
+    0x11: "xpro2c", 0x12: "xpro2s", 0x13: "xpro2n", 0x14: "xpro2f",
+    0x15: "xpro2o", 0x16: "xpro2l",
+    0x21: "x2tc", 0x22: "x2ts", 0x23: "x2tn", 0x24: "x2tf", 0x25: "x2to",
+    0x26: "x2tp", 0x27: "x2tc_v1", 0x28: "x2tc_z01", 0x29: "x2ts_v1", 0x2A: "x2tn_z01",
+}
+
+
+@dataclass(frozen=True)
+class BEContinuousChange:
+    """Version 2. Bind by connected transmitter and L1–L4, never by RF group."""
+
+    model: int
+    seq: int
+    slot: int
+    power: int
+    dim: int
+    cct: int  # Kelvin / 100
+    mode: int  # 1 CCT, 2 RGB (HSI)
+    hue: int
+    sat: int
+    changed: int  # bits 0..5 power, dim, cct, mode, hue, saturation
+
+    def to_payload(self) -> bytes:
+        if _uint(self.model) not in CONTINUOUS_MODELS or not _uint(self.slot, 4):
+            raise ValueError("Unknown continuous model or slot")
+        if not _uint(self.mode, 2) or not _uint(self.changed, 63):
+            raise ValueError("Invalid light mode or empty mask")
+        if _uint(self.power, 1) and self.dim == 0:
+            raise ValueError("Zero output requires power off")
+        _validate_cct_100k(_uint(self.cct), allow_zero=False)
+        return (bytes((2, self.model, _uint(self.seq), self.slot, self.power,
+                       _uint(self.dim, 100), self.cct, self.mode))
+                + _uint(self.hue, 359).to_bytes(2, "little")
+                + bytes((_uint(self.sat, 100), self.changed)))
+
+    def encode(self) -> bytes:
+        return encode_frame(X3ProCmd.PANEL_CHANGE, self.to_payload())
+
+    @classmethod
+    def from_payload(cls, payload: bytes) -> "BEContinuousChange":
+        if len(payload) != 12 or payload[0] != 2:
+            raise ValueError("Unsupported light event version or length")
+        return _checked(cls(*payload[1:8], int.from_bytes(payload[8:10], "little"), *payload[10:]))
+
+
+def _decode_panel(payload: bytes):
+    if payload[:1] == b"\x02":
+        return BEContinuousChange.from_payload(payload)
+    return BEPanelChange.from_payload(payload)
+
+
 ParsedExtPayload = Union[
+    BEContinuousChange,
     BEPanelChange,
     BDLighting,
     BDTimeline,
@@ -1188,7 +1242,7 @@ ParsedExtPayload = Union[
 ]
 
 _EXT_DECODERS = {
-    X3ProCmd.PANEL_CHANGE: BEPanelChange.from_payload,
+    X3ProCmd.PANEL_CHANGE: _decode_panel,
     X3ProCmd.SPLIT_LIGHTING: _decode_split,
     X3ProCmd.GLOBAL_ENABLE_MODE: B0GlobalConfig.from_payload,
     X3ProCmd.REALTIME_LIGHT_CTRL: B1RealtimeLightCtrl.from_payload,
@@ -1394,7 +1448,7 @@ __all__ = [
     "BCGroupBindSync",
     "BDLighting",
     "BDTimeline",
-    "BEPanelChange",
+    "BEPanelChange", "BEContinuousChange", "CONTINUOUS_MODELS",
     "GroupPropFlags",
     "GodoxPropKey",
     "GroupBindOp",
