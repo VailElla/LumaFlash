@@ -28,7 +28,7 @@ python3 scripts/ai_studio.py history
 python3 scripts/ai_studio.py options x3pros
 ```
 
-- `history` 的 `jobs` 是本机更新任务。先确认哪条是同一台设备。只有 `working` 表示用户实测正常。复用时可以保留同款名称，例如 `update "AD200 Pro" --reuse 任务号 --latest`。如果上次确认的是 Ver.A，本次只准备 Ver.A。部分设备没有唯一序列号，工具不能区分两台相同的机器。
+- `history` 的 `jobs` 是本机更新任务。先确认哪条是同一台设备。只有 `working` 表示用户实测正常。复用时可以保留同款名称，例如 `update "AD200 Pro" --reuse 任务号 --latest`。如果上次确认的是候选 2（`ad200a`），本次只准备候选 2。部分设备没有唯一序列号，工具不能区分两台相同的机器。
 - `builds` 是当前项目和桌面版工坊默认目录里的生成记录。用 `saved` 编号选取。生成记录只能说明做过文件。若 `needs_profile` 为 true，清单缺少独立抗重放配置，请用完整的本机配置或原预设。便携版放在别处时，可用 `--profile` 指定本机清单。
 - `probe` 在设备进入升级模式后检查 USB 协议和设备能报告的型号。`identify "文件路径"` 按内容检查基础文件。两份文件即使同名也能区分。文件校验不能证明主板版本。
 
@@ -62,23 +62,22 @@ python3 scripts/ai_studio.py update x3pros --preset "常用配对" --latest
 ## 同款有两版，查不到时怎么办
 
 <a id="trial"></a>
-同款的两个硬件版本有时无法提前分辨。能查到这台之前正常使用的版本，就用那版。如果同款、卡口和升级协议都已核对，用户了解风险并同意试版，可以先写其中一版，开机检查后再决定是否换版。
+同款的两个硬件版本有时无法提前分辨。能查到这台之前正常使用的版本，就用那版。如果型号、卡口、基版和升级协议都已核对，用户了解风险并同意试版，可以先写其中一版，开机检查后再决定是否换版。
 
 | 设备 | 默认先试 | 同款另一版 |
 | --- | --- | --- |
-| AD200 Pro 一代 | 标准版 `ad200` | Ver.A `ad200a` |
-| X2T-S | 标准版 `x2ts_v1` | Z01 `x2ts` |
-| X2T-C | 标准版 `x2tc_v1` | Z01 `x2tc_z01` |
-| X2T-N | 标准版 `x2tn` | Z01 `x2tn_z01` |
+| AD200 Pro 一代 | 候选 1 `ad200` | 候选 2 `ad200a` |
+| X2T-S | 候选 1 `x2ts_v1` | 候选 2 `x2ts` |
+| X2T-C | 候选 1 `x2tc_v1` | 候选 2 `x2tc_z01` |
 
-只在表内同一行的 **G3 Legacy** 设备上试。X2T-C Z02 使用 G3 V2.0，应单独选 `x2tc`。AD200、AD200 Pro II、其他卡口和不同协议不互换。
+只在表内同一行的 **G3 Legacy** 设备上试。X2T-C 使用 G3 V2.0 时单独选 `x2tc`。X2T-N 按 V1.43 和 V1.33 分开选，不跨基版试刷。AD200、AD200 Pro II、其他卡口和不同协议不互换。
 
 ```sh
 python3 scripts/ai_studio.py update "AD200 Pro" --trial --profile "我的配置.json" --latest
-python3 scripts/ai_studio.py update "X2T-S Z01" --trial --profile "我的配置.json" --latest
+python3 scripts/ai_studio.py update "x2ts" --trial --profile "我的配置.json" --latest
 ```
 
-第一行先试标准版，第二行先试 Z01。也可以用表里的 ID 指定先试哪一版。两版一起准备，每次只写一版。如果之前已经在别处试过一版，确认传输完整但开机异常，可以直接指定另一版的 ID 做一次普通更新，无需重刷已失败的版本。
+第一行先试候选 1，第二行先试候选 2。也可以用表里的 ID 指定先试哪一版。两版一起准备，每次只写一版。如果之前已经在别处试过一版，确认传输完整但开机异常，可以直接指定另一版的 ID 做一次普通更新，无需重刷已失败的版本。
 
 1. 第一版正常就结束。若传输完成且实测异常，记下 `abnormal` 后会得到 `alternate_ready`。
 2. 这时可以停下，也可以让同一台设备重新进入升级模式，沿用任务号，按第 3 步重新预检、写入另一版并检查。

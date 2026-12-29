@@ -22,7 +22,7 @@ def proposal(previous, current, commit, directory, day):
     if not changed:
         raise ValueError("No firmware changes")
     labels = sorted({r["category"] + " / " + r["family"] for r in changed.values()})
-    title = f"LumaFlash 20{version} · " + "、".join(labels[:3])
+    title = f"LumaFlash {version} · " + "、".join(labels[:3])
     if len(labels) > 3:
         title += f" 等 {len(labels)} 个型号"
     lines = [f"[Source commit](https://github.com/{REPO}/commit/{commit})", "",

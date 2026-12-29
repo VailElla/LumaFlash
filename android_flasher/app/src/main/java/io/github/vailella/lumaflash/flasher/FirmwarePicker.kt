@@ -52,6 +52,7 @@ internal fun PickerEntry.pickerFamily(): String {
 }
 
 private val numbers = Regex("\\d+")
+private val candidateSpace = Regex("""候选\s+(?=\d)""")
 
 internal fun PickerEntry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
     .replace(numbers) { it.value.padStart(6, '0') }
@@ -64,7 +65,8 @@ internal fun PickerEntry.matchesSearch(query: String): Boolean {
             if (ordinary != (target.id == "ad200")) return false
         }
     }
-    val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    // A standalone number could match X2T or the base version of the other candidate.
+    val words = query.trim().replace(candidateSpace, "候选").split(Regex("\\s+")).filter(String::isNotBlank)
     return words.all { word ->
         when {
             word.equals("Z01", true) || word.equals("Z02", true) ->
@@ -93,12 +95,7 @@ internal fun firmwareChoices(
     }
     return visible.filter { it.pickerFamily() == family }.map { entry ->
         val target = entry.target
-        val board = when (target.id) {
-            "ad200" -> "普通版"
-            "ad200a" -> "Version A 版"
-            "x2tc_v1", "x2ts_v1", "x2tn" -> "标准版"
-            else -> entry.board
-        }
+        val board = target.candidateName() ?: entry.board
         val info = listOf(board, target.generation, target.version)
             .filter { it.isNotBlank() && !label(entry.key).contains(it) }
         FirmwareChoice(entry.key, label(entry.key), info.joinToString(" · "), family)
@@ -107,15 +104,15 @@ internal fun firmwareChoices(
 
 internal const val VERSION_EVIDENCE = "可查本机以前的升级记录，也可请设备售后确认版本。"
 
-internal const val TRIAL_HINT = "分不清时可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。"
+internal const val TRIAL_HINT = "先按原文件摘要选择。若不匹配，重新进入升级模式，换用同型号、同协议、同卡口、同基版的另一候选，或恢复原固件。"
 
 internal fun pickerVersionGuidance(family: String?, recommended: Boolean): String {
     val board = family.orEmpty().lowercase(Locale.ROOT).replace(" ", "")
     return when {
         board.startsWith("ad200pro") && !board.contains("ii") ->
-            "AD200 Pro 一代有普通版和 Version A 版。" + TRIAL_HINT
+            "AD200 Pro 一代 G3 V1.60 有候选 1、候选 2。" + TRIAL_HINT
         board.startsWith("x2t") ->
-            "X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。C 口 Z02 使用 G3 V2.0，单独选择。" + TRIAL_HINT
+            "X2T-C 和 S 的 G3 Legacy V1.4 各有两个候选。C 口 G3 V2.0 和 N 口不同基版不可混用。" + TRIAL_HINT
         recommended -> "建议不等于已识别硬件版本，请核对本机与所选固件。"
         else -> ""
     }
@@ -150,7 +147,7 @@ internal class FirmwarePicker(
         inset(12)
     }
     private val query = EditText(context).apply {
-        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或板型"
+        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或基版"
         isSingleLine = true
         studioSize(16)
         imeOptions = EditorInfo.IME_ACTION_SEARCH

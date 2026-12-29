@@ -273,7 +273,7 @@ internal class FlashWorkspace(
             libraryVersion == "" -> "请重新安装完整应用或导入本机文件"
             libraryVersion != null -> "$total 个硬件版本 · 无需网络或底包"
             total == 0 -> "暂时无法加载，请检查网络或下载地址"
-            else -> "$total 个硬件版本 · 按型号、卡口或板型查找"
+            else -> "$total 个硬件版本 · 按型号、卡口或基版查找"
         }
     }
 

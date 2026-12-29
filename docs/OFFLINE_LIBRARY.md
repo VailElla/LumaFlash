@@ -2,22 +2,22 @@
 
 ## 第一次使用
 
-统一发布的安装包使用同次构建的 127 份标准固件和配套变更包。历史库中的五款 X3 Pro 自动选用联动版。源码开发环境固定使用 26.12.29.3 的完整库和配套变更包。打包时校验原包摘要并转换随附变更包，完整库则在选择时转换。两种入口默认生成 `D789`，已下载的历史文件保持原样。
+统一发布的安装包使用同次构建的 127 份标准固件和配套变更包。源码开发环境固定使用首个统一发布 2026.12.29.4。没有发布索引时只查缓存的统一版本或首个统一页。无法取得这两者时停止下载，可用随附库或显式导入文件。
 
 [应用 2026.12.29.4](USAGE.zh-CN.md#install) 的 macOS、Windows 和 Android 安装包都内置 **26.12.29.4** 固件库，覆盖 40 个型号、127 个硬件版本。五款 X3 Pro 的标准固件均含联动功能。首次启动不需要网络、已有缓存或另备设备底包。请先在电脑点 **模拟刷写**，或在 Android 点 **模拟演练**，核对结果后再考虑是否写入设备。模拟不验证实机兼容性、无线通信和出光。
 
 | 平台 | 选择与演练 | 查看版本、检查更新或导出源码 |
 | --- | --- | --- |
-| macOS、Windows | 进入 **刷写固件**，核对型号、卡口和板型，在 **使用离线固件** 下选好配对值，点 **获取并校验** 准备标准固件。准备好文件后点 **模拟刷写**。 | 在选机页点 **离线固件库**。 |
+| macOS、Windows | 进入 **刷写固件**，核对型号、卡口、协议和基版，在 **使用离线固件** 下选好配对值，点 **获取并校验** 准备标准固件。准备好文件后点 **模拟刷写**。 | 在选机页点 **离线固件库**。 |
 | Android 独立刷写器 | 在 **固件来源** 旁设置 KEY，点 **离线选择设备**，先选型号再选硬件版本，最后点 **模拟演练**。没有 USB Host 也能演练。 | 在固件来源区点 **离线固件库**。改过下载地址时，点 **设置与记录 → 更换下载地址 → 恢复默认 → 保存**，再重新选机。 |
 
-默认配对 KEY 为 `D789`。同组设备需使用相同的四位十六进制值。自定义 KEY 只在本机处理，每次从经核对的完整镜像重新生成，保留原始库数据。更改设置后请重新选择固件。随附兼容差分包仍需指定输入，与完整库分开使用。旧版完整库只读保留发布时的字节，选择时按对应的配对记录在内存中转换到新默认值。打包时核实同版本差分包与完整库的原始输出，再生成与新默认值一致的随附差分包。转换配对值不会升级旧镜像的菜单或无线行为。
+默认配对 KEY 为 `D789`。同组设备需使用相同的四位十六进制值。自定义 KEY 只在本机处理，每次从经核对的完整镜像重新生成，保留原始库数据。更改设置后请重新选择固件。随附兼容差分包仍需指定输入，与完整库分开使用。旧版完整库只读保留发布时的字节，选择时按对应的配对记录在内存中转换到新默认值。打包时核实同版本差分包与完整库的原始输出。转换配对值不会升级旧镜像的菜单或无线行为。
 
-下载和演练不会改动设备。**实际刷入 X3 Pro N 的完整固件时，会改写热靴固件**，对应 1,939,048 字节的 V1.14。要保留热靴，请使用桌面本机制作，提供受支持的输入并关闭双芯片 TTL。请核实硬件标记，保留合法取得的回退文件，阅读[写入风险](../DISCLAIMER.md)。
+下载和演练不会改动设备。**实际刷入 X3 Pro N 的完整固件时，会改写热靴固件**，对应 1,939,048 字节的 V1.14。要保留热靴，请使用桌面本机制作，提供受支持的输入并关闭双芯片 TTL。请核实协议和基版，保留合法取得的回退文件，阅读[写入风险](../DISCLAIMER.md)。
 
 ## 更新和恢复
 
-上版应用可在库内安装 [V1mid N、V100 O 与 V480 的修复](https://github.com/VailElla/LumaFlash/releases/tag/library-26.12.28.3)。新版已包含这些修复。新增 V1mid S、F 的支持需要完整更新应用，无需另下旧增量。请勿把 ZIP、清单或差分文件直接刷入设备。
+旧版应用可直接安装统一页的完整应用。请勿把 ZIP、清单或差分文件直接刷入设备。
 
 1. 正式版启动后会在后台查找并下载适用的增量包，可能消耗网络流量。无需等待网络即可使用当前固件。也可以点 **检查更新**。桌面 `--no-update` 跳过启动检查。
 2. 看到 **固件更新已就绪** 后，等设备操作结束，点开这条提示，再点 **启用新固件库**。已准备好的文件继续绑定原来选定的版本和 KEY。如需使用新固件，请重新选择设备并核对版本和摘要。
@@ -46,17 +46,17 @@ python tests/check_packaged_updates.py
 (cd android_flasher && gradle --offline -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease)
 ```
 
-更新内置版本时，先用 `python scripts/package_firmware_library.py pin --current <完整公开ZIP>` 在本机核对并打印候选记录。单独审查版本来源、源码、许可和配套兼容包。将固定记录和对应的旧版差分包常量同步提交，仅在完成验证后打包。应用版本按[正式签发步骤](APP_UPDATES.md)递增，首次交付离线库需要完整安装包。
+更新内置版本时，先用 `python scripts/package_firmware_library.py pin --current <完整公开ZIP>` 在本机核对并打印候选记录。单独审查版本来源、源码、许可和配套兼容包。将固定记录和对应的差分包常量同步提交，仅在完成验证后打包。应用版本按[正式签发步骤](APP_UPDATES.md)递增，首次交付离线库需要完整安装包。
 
 ## 发行增量数据
 
-完整固件的来源仍由[原发布流程](PUBLIC_RELEASE.md)管理。每次新固件发布后，在受信发布机取得新版本、上一版以及仍支持的各内置版本整包和对应标签。下列示例用两次公开发布演示本机构建。输出目录须为新目录。多条基线可重复传入 `--base`，每个旧清单只需一份。
+在[统一发布](UNIFIED_RELEASE.md)组装前，从同次交接包中取 `$SNAPSHOT/full/assets/LumaFlash-Firmware-$V.zip` 作为 `CURRENT`，用仍支持的已发布内置库整包作为 `PREVIOUS`。在同一受审提交上核对旧版标签，并将签名增量放入 `$WORK/library`。下例仅用两次历史发布演练本机构建。输出目录须为新目录。多条基线可重复传入 `--base`，每个旧清单只需一份。
 
 ```sh
-PREVIOUS=changes/LumaFlash-Firmware-26.12.28.zip
-CURRENT=changes/LumaFlash-Firmware-26.12.28.1.zip
-python scripts/package_firmware_library.py build --current "$CURRENT" --base "$PREVIOUS" --folder .artifacts/trial
-python tests/check_firmware_library.py "$PREVIOUS" .local/library-test --current "$CURRENT"
+HISTORY_BASE=changes/LumaFlash-Firmware-26.12.28.zip
+HISTORY_TARGET=changes/LumaFlash-Firmware-26.12.28.1.zip
+python scripts/package_firmware_library.py build --current "$HISTORY_TARGET" --base "$HISTORY_BASE" --folder .artifacts/trial
+python tests/check_firmware_library.py "$HISTORY_BASE" .local/library-test --current "$HISTORY_TARGET"
 export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 (cd android_flasher && gradle --offline -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest)
 ```
@@ -66,6 +66,8 @@ export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 硬件集合发生变化时，先发行包含全部新目标的完整应用。首次扩容不能把旧库当作新库的增量基线。执行 `python tests/check_firmware_library.py --download-history .local/rotation-test` 可补齐两份固定摘要的历史整包，先回放兼容的 49 份镜像更新，再用当前安装包的内置库打开同一缓存。将 `LUMAFLASH_LIBRARY_TEST` 指向该输出目录可在 Android 重放这两步。测试会检查旧数据不会覆盖新库，且所有内置镜像仍能离线改配对 KEY。后续增量应选择硬件集合和处理逻辑都兼容的基线。
 
 ```sh
+CURRENT="$SNAPSHOT/full/assets/LumaFlash-Firmware-$V.zip"
+RELEASE_DIR="$WORK/library"
 python scripts/package_firmware_library.py sign --current "$CURRENT" --base "$PREVIOUS" \
   --folder "$RELEASE_DIR" --keystore "$KEYSTORE" --alias "$ALIAS"
 python scripts/package_firmware_library.py verify --current "$CURRENT" --base "$PREVIOUS" --folder "$RELEASE_DIR"

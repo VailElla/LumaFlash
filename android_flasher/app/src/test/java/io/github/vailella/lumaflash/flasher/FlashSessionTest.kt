@@ -307,7 +307,7 @@ class FlashSessionTest {
         session.confirm(true)
         val details = requireNotNull(session.reviewWrite(true)).message
         assertTrue(details.contains("AD200 Pro"))
-        assertTrue(details.contains("Version A 版"))
+        assertTrue(details.contains("候选 2"))
         assertFalse(details.contains("有 Version A 贴纸"))
         assertTrue(details.contains("文件内标注　iT32_V1.18.bin"))
     }
@@ -329,8 +329,8 @@ class FlashSessionTest {
         assertNull(session.reviewWrite(true))
         connect(legacy)
         for ((id, model, marker) in listOf(
-            Triple("ad200", "AD200 Pro", "普通版"),
-            Triple("x2ts_v1", "X2T-S", "标准版")
+            Triple("ad200", "AD200 Pro", "候选 1"),
+            Triple("x2ts_v1", "X2T-S", "候选 1")
         )) {
             val target = ReleaseTarget("test", id, model, "V1.0", "G3", "", true)
             load(raw.copy(target = target, checksumVerified = true))
@@ -340,8 +340,8 @@ class FlashSessionTest {
             assertFalse(manual.conflict)
             assertTrue(manual.message.contains("设备未报告"))
             assertTrue(manual.message.contains(model) && manual.message.contains(marker))
-            assertTrue(manual.message.contains("同型号、同卡口、同协议"))
-            assertTrue(manual.message.contains("写入完成后若功能异常"))
+            assertTrue(manual.message.contains("同型号、同协议、同卡口、同基版"))
+            assertTrue(manual.message.contains("恢复原固件"))
             assertFalse(manual.message.contains("贴纸"))
             session.confirm(false)
             assertNull(session.reviewWrite(true))

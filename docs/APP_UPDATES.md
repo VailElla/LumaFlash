@@ -1,8 +1,6 @@
 # LumaFlash 应用更新
 
-当前[统一发布页](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)同时提供安装包、固件和校验文件。使用 2026.12.28.6 或更早客户端时，先安装桥接版，重新打开应用后再检查更新。旧应用没有更新入口或未收到提示时，可直接安装最新版。
-
-[桥接版 2026.12.29.3](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.29.3) · [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Windows-x64.exe) · [macOS Apple 芯片](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-macOS-arm64.dmg) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Android.apk)
+当前[统一发布页](https://github.com/VailElla/LumaFlash/releases/latest)同时提供安装包、固件和校验文件。旧版客户端无法识别精简后的附件时，直接安装本页最新版。
 
 **离线固件库** 有独立的版本、签名和切换流程。安装[正式应用](USAGE.zh-CN.md#install)后就能使用[内置库](OFFLINE_LIBRARY.md)。维护者构建安装包或更换内置版本时才需要[准备离线资源](OFFLINE_LIBRARY.md#构建离线应用)。单独更新固件或配对记录不需要重新安装应用。
 
@@ -32,10 +30,10 @@
 
 ## 发布者操作
 
-在同一份受审源码上构建。桌面、Android 和固件共用 `scripts/firmware/release.json` 的日期与修订号。应用补齐四位年份，Android 版本代码由同一日期和三位修订序号生成。用已有发布签名为 APK 签名并通过 `apksigner verify --print-certs` 验证。核对各平台实包与版本。请保留现有软件许可、系统安全检查及发布审批。
+在同一份受审源码上构建。桌面、Android 和固件共用 `scripts/firmware/release.json` 的日期与修订号。应用补齐四位年份，Android 版本代码由同一日期和三位修订序号生成。用已有发布签名为 APK 签名并通过 `apksigner verify --verbose --print-certs` 验证。核对各平台实包与版本。请保留现有软件许可、系统安全检查及发布审批。
 
-1. 在各桌面系统使用 CPython 3.12 安装 `requirements.txt` 和 PyInstaller 6.10 或更高的 6.x 版本，执行 `python scripts/build_flasher_exe.py`。可用 `python tests/check_packaged_updates.py` 以临时证书测试本机包。测试不使用正式签名凭据。
-2. 将可更新的成品按下表命名，汇集到一个新发布目录。可另放供首次安装的 DMG、校验清单和发行说明。未提供的平台不会收到该完整包。
+1. 按[统一发布交接步骤](UNIFIED_RELEASE.md#从受审主线交接到本机-mac)取回同次构建的 Windows 和 Android 产物，在本机运行 `sh scripts/check_macos.sh --snapshot` 并指定快照和新目录。可用 `python tests/check_packaged_updates.py` 以临时证书测试本机包。测试不使用正式签名凭据。
+2. 将 Windows、Android 和 macOS arm64 的成品按下表命名，连同许可说明 `NOTICES.txt` 放入新的应用目录。签名后会生成内部校验表。可选的 Linux 和 Studio 包应在签名前准备。
 3. 使用 JDK 17 或更高版本，在受信发布机上运行下方命令。签名程序使用独立 Android 刷写器已有的 RSA 签名证书，交互读取密钥库口令。隔离构建环境可通过 `LUMAFLASH_STORE_PASSWORD` 传入，私钥口令不同才需要 `LUMAFLASH_KEY_PASSWORD`。不得在命令参数、代码、日志或发布目录中放置密钥或口令。
 4. 核对 DMG、签名 ZIP、EXE、APK、许可说明和应用校验表，按[统一发布流程](UNIFIED_RELEASE.md)与完整固件及差分包共同组装。只有获准的发布者才可公开已回读的唯一草稿。
 5. 同步[中文首页](../README.md)和[各语言首页](readme/)的下载链接。用下方命令列出引用并检查链接一致性。首页直链与校验值固定到同一已发布标签。新源码版本尚未发布时，请保留上一版可下载的链接。
@@ -46,11 +44,11 @@ git grep -nE '/releases/(tag|download)/(release-|apps-|fw-|v[0-9])' -- '*.md'
 python -m unittest discover -s tests -p test_download_links.py -v
 ```
 
-首页文件为 `README.md` 和 `docs/readme/README.*.md`。应用下载入口还包括[使用指南](USAGE.zh-CN.md)、[发布说明](PUBLIC_RELEASE.md)、[桌面刷写器](../flasher/ONLINE.md)和 [Android 刷写器](../android_flasher/README.md)。独立 `firmware` 分支的目录页由发布工具生成。
+首页文件为 `README.md` 和 `docs/readme/README.*.md`。应用下载入口还包括[使用指南](USAGE.zh-CN.md)、[发布说明](PUBLIC_RELEASE.md)、[桌面刷写器](../flasher/ONLINE.md)和 [Android 刷写器](../android_flasher/README.md)。
 
 | 目标 | 文件名 |
 | --- | --- |
-| macOS | `LumaFlash-<版本>-macOS-arm64.zip` 或 `LumaFlash-<版本>-macOS-x86_64.zip` |
+| macOS | `LumaFlash-<版本>-macOS-arm64.zip` 和手动安装包 `LumaFlash-<版本>-macOS-arm64.dmg` |
 | Windows | `LumaFlash-<版本>-Windows-x64.exe` |
 | Linux | `LumaFlash-<版本>-Linux-x64` 或 `LumaFlash-<版本>-Linux-arm64` |
 | Android | `LumaFlash-<版本>-Android.apk` |
@@ -66,13 +64,13 @@ python scripts/package_app_updates.py verify "$VERSION" "$RELEASE_DIR"
 
 ### 复核已公开的完整应用
 
-可在 **Unified release** 工作流中手动选择本次应用标签，在 `published_from` 填入上一个已公开的应用版本号，只填四位年份的版本号。默认留空时，应用更新与 Android 安装流程使用一次性测试证书。
+在 **Unified release** 工作流中填写 `published_tag` 和 `published_commit`，分别指定统一标签和对应的 40 位提交号，在 `published_from` 填入上一个已公开的应用版本号，只填四位年份的版本号。默认留空时，应用更新与 Android 安装流程使用一次性测试证书。
 
-仅填入上版应用版本号时，Windows 会在独立目录启动上版正式程序，从应用内检查和下载当前最新的完整应用。macOS 的打包、完整升级和增量验证均按[本机验证步骤](DEVELOPMENT.zh-CN.md#macos-本机验证)在 Mac 上执行。测试核对新旧签名记录，再离线启动新版，逐项选机、设置 KEY 并演练。请在完整应用仍为最新版时执行。
+不填写增量库版本时，Windows 会在独立目录启动上版正式程序，从应用内检查和下载当前最新的完整应用。从 2026.12.29.4 或更早版本首次迁移到精简附件页时，改为直接验证两版签名、安装新版并保留回退槽位。macOS 的打包、完整升级和增量验证均按[本机验证步骤](DEVELOPMENT.zh-CN.md#macos-本机验证)在 Mac 上执行。测试核对新旧签名记录，再离线启动新版，逐项选机、设置 KEY 并演练。请在完整应用仍为最新版时执行。
 
 Android 会核对两版正式 APK 的签名清单、文件摘要、包名、证书和版本代码，通过 GitHub 托管的临时模拟器执行系统覆盖安装，再进入飞行模式，清除模拟器内的应用数据，重新选机、设置 KEY 并演练。此模式不签发或上传任何附件，也不连接实体设备。发布前仍应保留默认检查对应用内更新提示和系统确认流程的覆盖。
 
-增量发布后，可同时填写 `published_library`，使用该应用当前能获取的最新兼容固件库版本号，只填两位年份的固件版本号。此时桌面直接启动所选应用标签的正式程序。三端从正式应用下载签名增量，重启后离线启用，并与签名清单绑定的目标摘要核对。远端服务限流时请等配额恢复再复验。首次发布完整应用而没有适用增量时留空。
+增量发布后，可同时填写 `published_library`，使用该应用当前能获取的最新兼容固件库版本号，使用签名库清单中的版本号。此时桌面直接启动所选应用标签的正式程序。三端从正式应用下载签名增量，重启后离线启用，并与签名清单绑定的目标摘要核对。远端服务限流时请等配额恢复再复验。首次发布完整应用而没有适用增量时留空。
 
 ## 信任与回退边界
 

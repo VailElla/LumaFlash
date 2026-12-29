@@ -37,7 +37,16 @@ internal fun ReleaseTarget.matchesFilename(filename: String, source: String? = n
         "AD200 Pro (VerA)" -> "AD200ProVerA"
         else -> model.removeSuffix(" ($generation)")
     }
-    if (labelSeparators.replace(label.lowercase(Locale.ROOT), "") != key) return false
+    // The user-facing model omits the board marker. Still require the original
+    // file stem, exact target suffix, mount and embedded G3 identity below.
+    val publicModel = when (id) {
+        "ad200a" -> "AD200 Pro"
+        "x2tc", "x2tc_z01" -> "X2T-C"
+        "x2tn_z01" -> "X2T-N"
+        "x2ts" -> "X2T-S"
+        else -> null
+    }
+    if (model != publicModel && labelSeparators.replace(label.lowercase(Locale.ROOT), "") != key) return false
     val expectedMount = mountedModel.matchEntire(key)?.groupValues?.get(1).orEmpty().uppercase(Locale.ROOT)
     if (key == "it32" || key == "it32r") {
         if (mount.isNotEmpty() && mount != "C/N/S/F/O/L") return false

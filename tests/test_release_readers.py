@@ -16,7 +16,7 @@ from flasher.firmware_probe import pack_g3_v2_container
 from scripts import ai_studio, preview_unified_release as preview
 
 VERSION = "2026.12.31"
-FW = "26.12.31"
+FW = VERSION
 TAG = c.PREFIX + VERSION
 SOURCE = "a" * 40
 BRIDGE = "apps-2026.12.30"
@@ -106,8 +106,35 @@ class Rollout(unittest.TestCase):
         self.assertEqual(calls, [mirror, mirror])
         def unavailable():
             raise OSError("offline")
+        self.full["version"] = "26.12.29.4"
         legacy = online.OnlineFirmware(self.root / "legacy", reply, release_listing=unavailable)
         self.assertEqual(legacy.catalog(online.DEFAULT_SOURCE)["source"], online.DEFAULT_SOURCE)
+
+    def test_cold_and_cached_discovery_never_use_parallel_or_old_pairing(self):
+        def offline():
+            raise OSError("no listing")
+        for i, listing in enumerate((None, offline, lambda: b"[]", lambda: output([item("apps-2026.12.29.3", [])]))):
+            calls = []
+            doc = dict(self.full, version="26.12.29.4")
+            def fetch(url, limit):
+                calls.append(url)
+                return output(doc)
+            client = online.OnlineFirmware(self.root / str(i), fetch, release_listing=listing)
+            client.preference.write_text(online.RETIRED_SOURCE)
+            for read in (client.catalog, client.official_catalog):
+                self.assertEqual(read()["source"], online.PINNED.url(c.FULL_MANIFEST))
+            self.assertEqual(set(calls), {online.DEFAULT_SOURCE})
+            doc["pairing"] = "D798"
+            with self.assertRaises(ValueError):
+                client.official_catalog()
+            doc["pairing"] = "D789"
+            client.fetch = lambda *_: offline()
+            self.assertTrue(client.official_catalog()["offline"])
+            self.assertNotIn(online.RETIRED_SOURCE, calls)
+            with self.assertRaises(OSError):
+                client.patch_catalog()
+        with self.assertRaises(ValueError):
+            online._check_standard(dict(self.full, targets=[dict(self.row, linked={})] * 5))
 
     def test_duplicate_or_traversing_full_members_do_not_become_images(self):
         bad = dict(self.row, path="外拍灯/../" + self.row["filename"])

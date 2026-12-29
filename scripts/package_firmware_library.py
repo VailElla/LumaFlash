@@ -92,11 +92,11 @@ def reviewed(path):
     published = json.loads(git("show", commit + ":scripts/firmware/release.json"))
     if record(doc) != published:
         raise ValueError("Image hashes or pairing plans differ from the reviewed release")
-    verify_published_tree(bundle.archive, doc, published["targets"].keys())
+    verify_published_tree(bundle.archive, doc, published["targets"])
     return bundle, spec
 
 
-def verify_published_tree(archive, doc, published_ids):
+def verify_published_tree(archive, doc, reviewed_targets):
     """Match every member against both the publication tag and the Studio registry."""
     version = doc["version"]
     app_release.version_key(version)
@@ -111,14 +111,22 @@ def verify_published_tree(archive, doc, published_ids):
         if (git("rev-parse", "HEAD").decode().strip() != doc["commit"]
                 and git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() != doc["commit"]):
             raise ValueError("Unified release tag and reviewed source differ")
-        verify_catalog(doc, zipfile.Path(archive), files)
+        if git("rev-parse", "HEAD").decode().strip() == doc["commit"]:
+            verify_catalog(doc, zipfile.Path(archive), files)
+        else:
+            # Original paths and release notes belong to the immutable published snapshot.
+            readme = archive.read("README.md")
+            if (version == "26.12.29.4" and
+                    lib.sha(readme) != "a3dcb8a6930e734cfb81da5c72793e6c7f8bbff9bd2c256ddcee4498d4607564"):
+                raise ValueError("Published release notes differ")
+            verify_catalog(doc, zipfile.Path(archive), files, published=(reviewed_targets, readme))
         return
     if sums != git("show", f"refs/tags/fw-{version}:SHA256SUMS"):
         raise ValueError("Firmware package differs from the published tag or contains extra members")
     # Still check every historical board, image, pairing plan and metadata file
     # against the current registry without extracting archive-controlled names.
     readme = git("show", f"refs/tags/fw-{version}:README.md")
-    verify_catalog(doc, zipfile.Path(archive), files, published=(published_ids, readme))
+    verify_catalog(doc, zipfile.Path(archive), files, published=(reviewed_targets, readme))
 
 
 def prepare(path, *, print_pin=False):
@@ -196,27 +204,14 @@ def download_pinned():
     from guide import PACK, PACK_SHA
     spec = lib.pin()
     version = spec["version"]
-    seed = "2bca6b52a683680ab9619fe38c7dc313f16c2c4ed13a3b9a066e140f293e48e4"
-    unified_tag = release_contract.PREFIX + release_contract.normalized(version)
-    historical = bool(git("tag", "--list", "fw-" + version))
-    for name, tag, digest in ((lib.filename(version), "fw-" + version if historical else unified_tag, spec["sha256"]),
-                              (PACK, "v" + version if historical else unified_tag, seed if historical else PACK_SHA)):
+    tag = release_contract.PREFIX + release_contract.normalized(version)
+    for name, digest in ((lib.filename(version), spec["sha256"]), (PACK, PACK_SHA)):
         target = REPO / "changes" / name
         target.parent.mkdir(exist_ok=True)
         raw = (lib.read(target, lib.MAX_PACKAGE) if target.exists() else
                app_release.get(updates.DOWNLOAD + tag + "/" + name, lib.MAX_PACKAGE))
-        if name == PACK and target.exists() and lib.sha(raw) == PACK_SHA:
-            continue
         lib.checked(raw, digest)
-        if name == PACK and historical:
-            raw = paired_changes(lib.Embedded(), raw)
-            lib.checked(raw, PACK_SHA)
-            # Replace only the exact previous seed, never an unknown archive.
-            with tempfile.TemporaryDirectory(dir=target.parent) as temp:
-                staged = Path(temp) / name
-                staged.write_bytes(raw)
-                staged.replace(target)
-        elif not target.exists():
+        if not target.exists():
             with target.open("xb") as stream:
                 stream.write(raw)
 

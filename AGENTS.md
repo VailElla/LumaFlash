@@ -40,13 +40,13 @@ python -m pip install "pyinstaller>=6.10,<7"
 sh scripts/check_macos.sh
 ```
 
-发布后在本机运行 `python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"`，版本和增量库参数见[开发指南](docs/DEVELOPMENT.zh-CN.md#macos-本机验证)。
+发布后按[发布后回放](docs/UNIFIED_RELEASE.md#发布后与历史回放)指定标签和提交，在本机生成的回放目录运行 `python tests/check_packaged_updates.py --published "$PREVIOUS_VERSION"`，版本和增量库参数见[开发指南](docs/DEVELOPMENT.zh-CN.md#macos-本机验证)。
 
 ## 构建与发布物
 
 - 单模块重建示例：将 Arm GCC 工具链加入 PATH，运行 `python devices/ad100/controls/rebuild.py`。它在临时目录编译 AD100 菜单并比对已提交模块，默认不改源码。
 - 全系重建先运行 `python scripts/firmware_release.py inputs --list`，按相对路径和 SHA-256 准备有权使用的输入。另建环境，按[构建指南](docs/FIRMWARE.md)配置 `requirements-firmware.txt` 和交叉工具链。用 `python scripts/firmware_release.py build --help` 核对版本和目录参数。构建读取干净的 Git 提交，产物留在本机。
-- `main` 维护源码。[firmware 分支](https://github.com/VailElla/LumaFlash/tree/firmware)按分类、型号、版本存放完整增强固件。目前 40 个型号对应 127 个硬件目标。核对根目录的 `manifest.json`、`SHA256SUMS` 和版本目录的 `info.json`，区分卡口、板型、基版和可选联动版。
+- `main` 维护源码。[统一发布页](https://github.com/VailElla/LumaFlash/releases/latest)提供应用与 40 个型号的 127 份标准镜像。按型号、协议、卡口和基版核对包内 `manifest.json`、`SHA256SUMS` 和 `info.json`。历史库只用于显式导入。
 - [兼容差分包](docs/PUBLIC_RELEASE.md)中的 `.lfp` 仅含变更，须匹配底包长度和摘要，在本机合成并校验完整镜像。禁止直接写入 ZIP、清单或 `.lfp`。修改源码不代表获准发布固件或更新发布分支。
 
 ## 安全与提交

@@ -45,6 +45,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import antireplay  # noqa: E402
+import target_identity
 import feature_catalog
 import feature_config
 import common  # noqa: E402
@@ -129,7 +130,7 @@ def cmd_list(args) -> int:
         if ok:
             got = common.sha256_hex(common.read_file(path))
             sha_ok = " sha256 OK" if got == info.get("sha256") else " sha256 MISMATCH!"
-        print("  %-6s  %-24s  %s%s" % (d, info.get("name", "?"), _rel(path), sha_ok))
+        print("  %-6s  %-24s  %s%s" % (d, target_identity.display_model(info.get("model", "?")), _rel(path), sha_ok))
     if not any_dev:
         print("  （无）")
     return 0
@@ -333,7 +334,7 @@ def cmd_verify(args) -> int:
 def cmd_info(args) -> int:
     mod = _load(args.device)
     info = feature_config.project(dict(mod.DEVICE, firmware=devs._firmware_info(mod.DEVICE)))
-    print("设备     : %s (%s)" % (info.get("name"), info.get("id")))
+    print("设备     : %s (%s)" % (target_identity.display_model(info["model"]), info.get("id")))
     print("原版固件 : %s" % info.get("image"))
     print("基址     : 0x%08X" % info.get("base", 0))
     print("sha256   : %s" % info.get("sha256"))
@@ -341,6 +342,8 @@ def cmd_info(args) -> int:
     if ident["matched"]:
         print("底包版本 : %s" % " · ".join(filter(None, (ident["input_version"], ident["generation"],
                                                         ident["mount"], ident["board"]))))
+        if hint := target_identity.selection_hint(info["id"]):
+            print("版本选择 : " + hint)
         print("增强版本 : %s" % ident["firmware_version"])
     caps = info["capabilities"]
     if caps["radio"].get("ar_limit"):
@@ -357,7 +360,10 @@ def cmd_info(args) -> int:
     if caps["presets"]:
         print("预设槽位 : P1–P%d" % caps["presets"])
     if info.get("notes"):
-        print("说明     : %s" % _radio_copy(info["notes"]))
+        notes = info["notes"]
+        if info["id"].startswith("x2t") and ("硬件版" in notes or "Z01" in notes):
+            notes = notes.partition("。")[2] or notes
+        print("说明     : %s" % _radio_copy(notes))
     usage = info.get("usage")
     if isinstance(usage, dict):
         print("使用方式 :")

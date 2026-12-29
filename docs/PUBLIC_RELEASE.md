@@ -6,7 +6,7 @@ LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers an
 
 Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check the file.
 
-Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4) for apps, full images, patches and checksums. Older apps can upgrade through the [bridge installer guide](APP_UPDATES.md).
+Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4) for apps, full images, patches and checksums. If an older client cannot recognize the new assets, install directly from this page.
 
 For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
@@ -22,7 +22,7 @@ The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application
 
 ## Download complete firmware
 
-Use the complete ZIP or one of four category ZIPs from the same page. The 40 families have 127 hardware targets. Match the label, board, mount and base version. Each target has one image and an adjacent `info.json`. Verify the ZIP against the top-level `SHA256SUMS`, extract, then run `shasum -a 256 -c SHA256SUMS` inside. Only the matching .bin, .dfu or .fri is flashable. Never write a ZIP, manifest or patch directly.
+Use the complete ZIP or one of four category ZIPs from the same page. The 40 families have 127 hardware targets. Match the model, protocol, mount and base version. If a candidate fails after transfer, re-enter update mode and use another candidate in the same group or restore the original image. Each target has one image and an adjacent `info.json`. Verify the ZIP against the top-level `SHA256SUMS`, extract, then run `shasum -a 256 -c SHA256SUMS` inside. Only the matching .bin, .dfu or .fri is flashable. Never write a ZIP, manifest or patch directly.
 
 X3 Pro C, F, N, O and S include LumaSync and continuous lighting in the standard image. Bluetooth and physical light response remain unverified. **Writing X3 Pro N updates the hot shoe** on the registered 1,939,048-byte V1.14 revision. To preserve the shoe, use desktop local preparation with dual-controller TTL off.
 
@@ -43,11 +43,11 @@ The [release workflow](../.github/workflows/release.yml) verifies Windows, Linux
 
 ## Compatibility change packages
 
-The page includes `LumaFlash-patches.json`, `Patches-SHA256SUMS`, a ZIP with 127 changes and its SHA-256 sidecar. The `D789` profile must use the same hardware, version and source as the full images. For old installations the historical [bundled package](https://github.com/VailElla/LumaFlash/releases/tag/v26.12.28.5) remains available. Keep the change file to reopen cached results.
+The page includes `LumaFlash-patches.json`, a ZIP with 127 changes and a shared `SHA256SUMS`. The `D789` profile must use the same hardware, version and source as the full images. Keep the change file to reopen cached results.
 
 ## Choose a local input
 
-Check the hardware label, mount and board revision first. Find your target ID in `LumaFlash-patches.json`. Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
+Check the model, protocol, mount and base version first. Find your target ID in `LumaFlash-patches.json`. Each row specifies the required input in `patch.base_name`, `patch.base_size` and `patch.base_sha256`. The filename is a hint. The size and SHA-256 must match exactly. Supply only files that you have permission to use.
 
 | Targets | File required for local assembly |
 | --- | --- |
@@ -65,7 +65,7 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 
 ## Command line without hardware
 
-Use Python 3.12 from the repository root. Place the four assets in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
+Use Python 3.12 from the repository root. Place the ZIP, `LumaFlash-patches.json` and the page’s `SHA256SUMS` in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
 python scripts/public_release.py verify downloads/26.12.29.4
@@ -78,18 +78,18 @@ python scripts/public_release.py apply downloads/26.12.29.4/LumaFlash-26.12.29.4
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
-For another target, change the ID, input and output extension together. A filename alone cannot identify a hardware revision. Compare the standard result with the target’s top-level `sha256`. For historical split packages the CLI selects the embedded X3 Pro link changes and checks their own digest. The clients check the five X3 Pro input digests and mount details against their built-in device records. A new device revision needs a matching client update. The ZIP sidecar covers the complete archive. The 128 entries in the internal `SHA256SUMS` cover the manifest and change files. Hashes check integrity. Choose a trusted source.
+For another target, change the ID, input and output extension together. A filename alone cannot identify a hardware revision. Compare the standard result with the target’s top-level `sha256`. For historical split packages the CLI selects the embedded X3 Pro link changes and checks their own digest. The clients check the five X3 Pro input digests and mount details against their built-in device records. A new device revision needs a matching client update. The page checksum covers the complete archive. The 128 entries in the internal `SHA256SUMS` cover the manifest and change files. Hashes check integrity. Choose a trusted source.
 
 ## Reproduce a distribution
 
-Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four distributable files in separate directories.
+Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four producer files in separate directories.
 
 ```sh
 python scripts/public_release.py build .artifacts/firmware/26.12.29.4
 python scripts/public_release.py verify .artifacts/public/26.12.29.4 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.29.4/` belong to the compatibility release. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.29.4/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

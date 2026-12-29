@@ -25,7 +25,9 @@ REPO = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
-DESKTOP_VERSION = "20" + json.loads((REPO / "scripts/firmware/release.json").read_bytes())["version"]
+DESKTOP_VERSION = json.loads((REPO / "scripts/firmware/release.json").read_bytes())["version"]
+if len(DESKTOP_VERSION.split(".")[0]) == 2:
+    DESKTOP_VERSION = "20" + DESKTOP_VERSION
 
 
 def _find_macos_usb_dylibs() -> list[Path]:
