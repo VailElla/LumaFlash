@@ -178,6 +178,23 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   check("宽屏高级工具使用常驻侧栏链接",await evalJs(`
     document.querySelector(".project-link").offsetWidth > 0 &&
     !document.querySelector(".compact-project").offsetWidth`));
+  for (const [width, visible, hidden] of [[320, ".compact-feedback", ".feedback-link"],
+      [1440, ".feedback-link", ".compact-feedback"]]) {
+    await viewport(width);
+    check(width + "px 高级工具的反馈入口直达新 Issue",await evalJs(`(() => {
+      const link = document.querySelector(${JSON.stringify(visible)});
+      let picked = null;
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        picked = event.currentTarget.href;
+      }, {once:true});
+      link.click();
+      return link.offsetWidth > 0 && !document.querySelector(${JSON.stringify(hidden)}).offsetWidth &&
+        picked === "https://github.com/VailElla/LumaFlash/issues/new" &&
+        link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") &&
+        !document.querySelector("dialog[open]") && document.documentElement.scrollWidth <= innerWidth;
+    })()`));
+  }
   await click("#ttl-switch-hint summary");
   await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D798' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
   if (opts.only || opts.all) {
