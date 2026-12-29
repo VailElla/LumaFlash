@@ -110,11 +110,18 @@ static void continuous_send(const u8 *frame) {
     unsigned data = LP->direct ? 0x40013804u : 0x40013828u;
     while (LC->written < 16) {
         while (!(W(status) & 0x80)) {
+            /* The link can return before the next foreground poll. Cancel
+             * every slot as soon as a disconnect is visible, even on a
+             * stalled UART. A partial frame is invalidated on recovery. */
+            if (!connected()) {
+                clear_pending();
+                return;
+            }
             if (!--budget) return;
         }
         unsigned i = LC->written;
         unsigned irq = enter();
-        if (frame && !connected()) {
+        if (!connected()) {
             frame = 0;
             clear_pending();
         }

@@ -239,6 +239,39 @@ class Continuous(unittest.TestCase):
                 d.seq = 1
                 d.event(1, power=0, slot=2)
 
+    def test_disconnect_while_waiting_for_uart_cancels_other_slots(self):
+        for did in sorted(catalog.BUTTON_MODULE):
+            with self.subTest(device=did):
+                d = Lights(did)
+                d.bind()
+                d.turn(DIM)
+                d.turn(SLOT)
+                d.turn(BIND)
+                d.turn(DIM)
+
+                def stall_and_disconnect(*_):
+                    if len(d.ack) == 7:
+                        d.set(d.status, 0)
+                        d.set(d.link, 0)
+
+                hook = d.uc.hook_add(UC_HOOK_MEM_WRITE, stall_and_disconnect,
+                                     begin=d.data, end=d.data)
+                d.tick(1)
+                d.uc.hook_del(hook)
+                self.assertEqual(len(d.ack), 7)
+                # Reconnect before the next service: only finish the invalid
+                # partial frame. L2 was queued for the old connection.
+                d.set(d.link, 2)
+                d.set(d.status, 0xC0)
+                d.tick(3)
+                self.assertEqual(len(d.ack), 16)
+                with self.assertRaises(ValueError):
+                    uart.decode_frame(bytes(d.ack))
+                d.ack.clear()
+                d.seq = 1
+                d.turn(DIM)
+                d.event(2, dim=2, slot=2)
+
     def test_screen_bounds(self):
         for did in sorted(catalog.BUTTON_MODULE):
             with self.subTest(device=did):
