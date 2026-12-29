@@ -759,7 +759,7 @@ class FlashStudioActivity : AppCompatActivity() {
         // ---- 卡 B：固件队列（已生成列表 + 导入外部固件） ----
         val btnPickExt = makeCompactBtn("导入本地文件", CyberUi.SURFACE_ALT, CyberUi.TEXT).apply {
             textSize = 11.5f
-            setOnClickListener { pickExternalFwLauncher.launch(arrayOf("*/*")) }
+            setOnClickListener { pickExternalFirmware() }
         }
         val fwCard = makeSectionCard("待刷固件", btnPickExt)
         tvSelectedFwCard = TextView(this).apply {
@@ -978,8 +978,12 @@ class FlashStudioActivity : AppCompatActivity() {
                 switchStep(1)
             }
             1 -> generateAllSelectedFirmwares()
-            2 -> startFlashing()
+            2 -> if (currentFirmware == null) pickExternalFirmware() else startFlashing()
         }
+    }
+
+    private fun pickExternalFirmware() {
+        pickExternalFwLauncher.launch(arrayOf("*/*"))
     }
 
     // =========================================================================
@@ -1721,16 +1725,21 @@ class FlashStudioActivity : AppCompatActivity() {
                 btnBottomPrimary.background = CyberUi.gradientBox(this, CyberUi.CYAN, CyberUi.ACCENT, 12)
             }
             2 -> {
-                tvBottomHint.text = fw?.let { "待刷：${it.filename} (${it.protocol})" } ?: "请先生成或导入待刷固件"
+                tvBottomHint.text = fw?.let { "待刷：${it.filename} (${it.protocol})" } ?: "已有固件可导入，也可在上一步生成"
                 btnBottomPrimary.text = when {
                     busy -> activeFlashRun?.working ?: "正在生成定制固件..."
+                    fw == null -> "导入待刷固件"
                     swDryRun.isChecked -> "开始模拟刷写"
                     else -> "一键 USB-C OTG 刷入固件"
                 }
-                val en = !busy && safety.canFlash
+                val en = !busy && (fw == null || safety.canFlash)
                 btnBottomPrimary.isEnabled = en
                 btnBottomPrimary.alpha = if (en) 1f else 0.45f
-                btnBottomPrimary.background = CyberUi.gradientBox(this, CyberUi.GREEN, CyberUi.CYAN, 12)
+                btnBottomPrimary.background = if (fw == null) {
+                    CyberUi.gradientBox(this, CyberUi.CYAN, CyberUi.ACCENT, 12)
+                } else {
+                    CyberUi.gradientBox(this, CyberUi.GREEN, CyberUi.CYAN, 12)
+                }
             }
         }
     }
