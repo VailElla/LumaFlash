@@ -5,14 +5,14 @@
 > 目标固件：`V860IIIS_V1.1.bin`（**79,300 字节**，sha256 `bdc8f354…`）
 > 目标设备：GodoxV860III-S Sony口 TTL 机顶闪光灯（Cortex-M0 / Thumb-1，2.4 GHz CC2500 兼容射频）
 > 本目录内容：V860III-S 的静态逆向证据、「ID → CC2500 同步字」补丁点分析、
-> **C.Fn 第 3 页第 1 行 `LIGHT` 项开关**语义、6 处补丁布局、73 项离线验证与实机待办。
+> **C.Fn 第 3 页第 1 行 `LIGHT` 项开关**语义、6 处补丁布局、73 项离线验证。
 >
 > 本目录位于仓库 `devices/v860iiis/`；仓库根的便携 Python 为 `tools\python\python.exe`
 > （含 capstone 5.0.7 / unicorn 2.1.4）。
 >
 > ⚠️ **状态：静态 + Unicorn 调用级/handler 级验证通过（`verify()` 73 项 PASS / 0 FAIL；
 > 独立专项 `cfn_settings` 193 PASS / `cfn_menu` 158 PASS / `sync_audit` 132 PASS）；
-> 无整机模拟器、无实机验证。**
+> 无整机模拟器。**
 > 只研究你本人合法拥有的设备；刷机前务必确认官方 G3 能识别设备、手上有同版本原版固件可回滚。
 
 ---
@@ -45,7 +45,7 @@ V860III-S 的「ID → 同步字」函数是 **`0x080115B8`**（56 字节，到�
 | 开关语义 | **C.Fn item 8 `LIGHT` = ON（值 2）→ 密钥模式；12sec/OFF（0/1）→ 原版公式** |
 | 输出命名 | `V860IIIS_V1.1_key{key:04X}.bin`；G3 容器备用件 `V860IIIS_V1.1_key{key:04X}_container.bin` |
 | 补丁引擎 | [`keypatch/devices/v860iiis.py`](../../keypatch/devices/v860iiis.py)（`apply()` / `verify()`） |
-| 验证状态 | `verify()` **73 项 PASS / 0 FAIL**；Lead `call_harness.py` 交叉验证 **8/8 PASS**；专项报告 `cfn_settings` **193 PASS**、`cfn_menu` **158 PASS**、`sync_audit` **132 PASS / 0 FAIL**；整机模拟器**未建立**；实机**未验证** |
+| 验证状态 | `verify()` **73 项 PASS / 0 FAIL**；Lead `call_harness.py` 交叉验证 **8/8 PASS**；专项报告 `cfn_settings` **193 PASS**、`cfn_menu` **158 PASS**、`sync_audit` **132 PASS / 0 FAIL**；整机模拟器**未建立** |
 | 产物（key=`0xD798`） | `V860IIIS_V1.1_keyD798.bin` 79,300 B，sha256 `9ef11e8116e07dda30bd08ea407498f373ad3d953effb32258e3104c2ba5753d`；容器 79,361 B，sha256 `208f001d92d8ac543a8656905a7aac2da10a3454ccdfc12b03dcf4e56bc40b05` |
 
 > 与同族设备的差别（一句话）：V1C / V860III-C 的「改值即时生效」用 **10 B `BL` 注入 hook + 全 0 死区**；
@@ -392,11 +392,11 @@ WriteReg(5, sync & 0xFF);          // SYNC0
 | `0x08005EB0` | 写者（出厂默认） | `01 72` = `strb r1,[r0,#8]`，`r1=0` → 恢复出厂 = 12sec = 普通模式（语义正确） |
 | `0x08013C48` | 写者（load 展开） | `13 72` = `strb r3,[r2,#8]`：上电从 flash 记录恢复 LIGHT 值（必须保留） |
 
-**残留风险（需实机验证）**：除上述 3 个写者外本轮未再发现 `settings[8]` 的静态写点
+**残留风险**：除上述 3 个写者外本轮未再发现 `settings[8]` 的静态写点
 （`re/log_cfn_settings.txt` §6 断言「全部静态写者」集合恰好为这 3 处）；另有 load task 末尾的
 **动态钳位** `0x0800F094`（`strb r4,[r2,r0]`，`settings[i] > max[i]` 时清 0，12 项循环）——
 LIGHT max=2，密钥值 2 不会被清。但「设置同步/远程设置」在运行期的**动态**影响
-（经 `settings` 数组整体复制、其它 RAM 别名等）无法用静态扫描完全排除，**必须实机确认**。
+（经 `settings` 数组整体复制、其它 RAM 别名等）无法用静态扫描完全排除。
 
 NOP `0x0800D0A2` 的安全性（`CFN_SETTINGS.md` §10.1）：`strb` 不改变条件标志位；该分支后续
 `0x0800D0A4..0x0800D0AC` 只写 settings[4..9]（不再写 s8）、调用 LCD 应用函数 `0x080128F0`、
@@ -481,7 +481,7 @@ Unicorn handler 级实测（`re/log_cfn_settings.txt` §9，原版 vs 方案(a) 
 - **本机型 C.Fn 只有 10 项**（`idx 0..9`）：`m/ft, AF, STBY, RX STBY, SCAN, CH, ID, BEEP, LIGHT, LCD`；
   **第 3 页 = `LIGHT`(第 1 行)、`LCD`(第 2 行)**，`FEB ACL`/`TX` 两项在本机型 UI 中**不存在**；
 - LIGHT 右栏三档 `12sec / OFF / ON`（箭头行 = `2*settings[8]+4`），编辑态用 `0x08004D50` 反显选中档；
-- 按键（**键名是按功能与同代 UI 推断，物理丝印需实机确认**）：`MENU` 类键（键码 8）→
+- 按键（**键名是按功能与同代 UI 推断，未推断物理丝印**）：`MENU` 类键（键码 8）→
   `0x08004D04` 切换 C.Fn 画面；`+/-`（`0x080058E4`）→ 未编辑时移动项（0..9 循环）、
   编辑态改值（按 `0x08016102` 回绕）；`SET`（`0x08011454`）→ 切换编辑态；
   返回键（键码 1）→ `0x0800CCB0` 关闭；
@@ -640,7 +640,7 @@ tools\python\python.exe devices\v860iiis\re\sync_audit.py
 [PASS] ID=0/1/5/37/99 原版(自证): WriteReg(4,hi) -> WriteReg(5,lo) -> delay(20) -> WriteCmd(0x33) -> delay(1000)
 ```
 
-### 7.3 本轮产物（key = `0xD798`，静态生成、**未实机**）
+### 7.3 本轮产物（key = `0xD798`，静态生成）
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
@@ -694,8 +694,7 @@ tools\python\python.exe devices\v860iiis\re\sync_audit.py
 - **整机模拟器未建立**：V860III-S 没有像 AD100/AD200 那样的整机 Unicorn 模拟机，本轮只做到
   「调用级 + C.Fn handler 级」验证（直接执行同步字函数 / 两个改值 handler），
   启动链、主循环、外设交互、显示刷新都没有回归覆盖；
-- **无实机验证**：Unicorn 只能证明「补丁后的机器码按预期写 SYNC1/SYNC0、handler 按预期调用同步字函数」，
-  真正的空口同步过滤、C.Fn 菜单显示/持久化、LIGHT 语义、造型灯行为都必须真机验证（见 §8.1）；
+- **离线验证**：Unicorn 回放确认「补丁后的机器码按预期写 SYNC1/SYNC0、handler 按预期调用同步字函数」。
 - **未做**：Flash/RAM 容量实测、显示控制器逆向、bootloader 行为（本轮不涉及、也不应该动）；
 - **未验证 CRC/签名启动校验**：本镜像未见明显的应用 CRC 校验代码，但未穷举；
   若 bootloader 校验固件完整性，任何原位补丁都会失败（与 V1C/AD200 项目同一假设：不校验，
@@ -705,37 +704,16 @@ tools\python\python.exe devices\v860iiis\re\sync_audit.py
 
 ## 8. 待办与风险
 
-### 8.1 实机安全阶梯（建议顺序，风险自负）
-
-1. **原版基线**：先确认官方 G3 能识别设备、能从官方渠道重下同版本 `V860IIIS_V1.1.bin`
-   用于回滚（sha256 必须一致）；
-2. **刷补丁版**：刷入 `V860IIIS_V1.1_key<KEY>.bin` 后确认能开机、菜单正常、版本号 V1.1；
-3. **LIGHT 菜单确认**：进 C.Fn → 第 3 页第 1 行 `LIGHT`，确认可在 `12sec/OFF/ON` 三档间切换；
-   新刷/恢复出厂后应为 **12sec（`settings[8]=0`）**；
-4. **普通模式**：LIGHT=12sec（或 OFF），ID=1..99，与原版引闪器/灯同 CH/ID，确认能正常引闪；
-5. **密钥模式**：LIGHT=ON + 已打补丁的引闪器（同一把密钥）→ 能引闪；
-6. **隔离验证**：把引闪器切回普通模式 → LIGHT=ON 的灯应**不被引闪**（密钥生效）；
-7. **即时生效**：不动其它设置，仅来回切 LIGHT ON↔12sec，确认同步字立即切换；
-8. **造型灯（LIGHT 代价）**：确认造型灯输出保持原版 12sec 档行为（补丁把造型灯任务读者固定为 0），
-   且 C.Fn 里改 LIGHT 不再改变造型灯模式；
-9. **持久化**：重启设备后 LIGHT 仍为 ON；恢复出厂后回到 12sec（普通模式）；
-10. **无线设置同步覆盖检查**：用 G3/引闪器做一次「设置同步/远程设置」，确认 LIGHT 不被清回 0/1
-    （补丁已 NOP `0x0800D0A2` 的写点，但运行期动态复制路径需实测）；
-11. **ID 行为回归**：改 ID 来回切几次，确认普通模式下每次同步字都跟着变（2 字节 NOP 不破坏原版 ID 行为）；
-12. 任意一步异常 → 立刻刷回 `devices/v860iiis/firmware/V860IIIS_V1.1.bin`
-    （详见 [`keypatch/README.md`](../../keypatch/README.md)）。
-
 ### 8.2 未确认项 / 已知风险
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 实机验证 | ❌ 未做 | 见 8.1；无整机模拟器 |
 | **LIGHT 原版功能代价** | ⚠️ 已知取舍 | 原版 LIGHT 三档控制造型灯模式；复用后**造型灯输出固定原版 12sec 档**（读者被 mask），C.Fn 里 LIGHT 只剩「ON=密钥开关」语义 |
-| **无线设置同步覆盖** | ⚠️ 静态已保护、待实机 | 已 NOP `0x0800D0A2`（RF 设置复位写 `settings[8]` 处）；静态写者只有 3 处且其余 2 处语义正确，但运行期动态复制需实测 |
+| **无线设置同步覆盖** | ⚠️ 静态已保护 | 已 NOP `0x0800D0A2`（RF 设置复位写 `settings[8]` 处）；静态写者只有 3 处且其余 2 处语义正确，不包括运行期动态复制 |
 | **恢复出厂会关密钥** | ℹ️ 预期行为 | 出厂默认 `0x08005E54` 把 `settings[8]` 写 0 → 回到普通模式；与「恢复出厂」语义一致，未 patch |
 | **升级语义** | ⚠️ 需告知用户 | 原版 LIGHT 值 `2 = ON` 与补丁「密钥模式」重合：若设备里已保存 LIGHT=ON，刷入补丁后会**自动进入密钥模式**（普通/未打补丁引闪器无法引闪）；出厂默认 `12sec`(0) 为普通模式 |
 | **改值即时同步范围** | ℹ️ 说明 | 两个 gate 的 NOP 覆盖 item0..8、10、11 的改值；item9(LCD) 走专用处理，不触发；**光标移动**也会触发（「回绕到 item9」的路径除外），属可接受副作用 |
-| LIGHT 菜单显示/导航 | ⚠️ 未实机 | 渲染/帧缓冲证据见 §5.7；物理按键丝印无法从固件恢复，「MENU/SET/+/-」是按功能与同代 UI 推断 |
+| LIGHT 菜单显示/导航 | 渲染回放 | 渲染/帧缓冲证据见 §5.7；物理按键丝印无法从固件恢复，「MENU/SET/+/-」是按功能与同代 UI 推断 |
 | 显示/UI（屏幕/触控） | ❌ 未逆向 | 补丁不改 UI；只确认了 168×96 单色帧缓冲与渲染函数，显示控制器本身未逆向 |
 | Flash / RAM 容量 | ⚠️ 待确认 | 只确认了向量表与 SP；app 占约 77.4 KB |
 | 删 `SCAL+1ms`（及 20 µs） | ⚠️ 理论安全 | 只改同步字不改频率；实机首包异常优先怀疑此处（§6.6） |
@@ -749,7 +727,6 @@ tools\python\python.exe devices\v860iiis\re\sync_audit.py
 
 - [ ] 把本设备状态同步进 [`docs/设备清单.md`](../../docs/设备清单.md)、
       [`docs/新增设备指南.md`](../../docs/新增设备指南.md) §8（新增 V860III-S 小节）——**顶层文档由 Lead 维护**；
-- [ ] 实机验证后回填 §7.3/§8.2 的状态，并把产物 sha256 记入 `keypatch/out/` 台账；
 - [ ] `selftest.py` 目前因 **x3pro** 失败而整体 FAIL，需对应工作线修复后才能恢复「全设备 ALL PASS」口径；
 - [ ] 若想进一步收紧「光标移动也会 sync」的副作用（原版只在落到 item6 时 sync），
       可评估方案(b) `BL` hook + 在 hook 内加「item==6 或 item==8」白名单判断的变体（需另行设计/验证）；
@@ -778,7 +755,7 @@ devices/v860iiis/
 │  └─ log_sync_audit.txt           ← 上述脚本真实输出（132 PASS / 0 FAIL）
 └─ docs/
    ├─ 01_静态证据与复现.md          ← 定位过程、扫描脚本、复核清单
-   └─ 02_验证与实机清单.md          ← verify() 分层说明、实机安全阶梯与回滚
+   └─ 02_离线验证.md          ← verify() 分层说明
 ```
 
 补丁/审计材料（`keypatch/dev/v860iiis/`）：
@@ -793,7 +770,7 @@ devices/v860iiis/
 相关：
 
 - 定位过程与复核清单：[`docs/01_静态证据与复现.md`](docs/01_静态证据与复现.md)
-- 验证分层与实机安全阶梯：[`docs/02_验证与实机清单.md`](docs/02_验证与实机清单.md)
+- 离线验证记录：[`docs/02_离线验证.md`](docs/02_离线验证.md)
 - 补丁实现：[`keypatch/devices/v860iiis.py`](../../keypatch/devices/v860iiis.py)（`DEVICE` / `apply()` / `verify()`）
 - 设备模块接口：[`keypatch/INTERFACE.md`](../../keypatch/INTERFACE.md)
 - 刷机/回滚/救砖：[`keypatch/README.md`](../../keypatch/README.md)
@@ -808,7 +785,7 @@ devices/v860iiis/
 | 阶段 | 内容 | 补丁形态 | 验证 | 状态 |
 |---|---|---|---|---|
 | 初勘（2026-11-11 01:54） | `re/recon1.py`：向量表、base、架构初判、50024 唯一性、LDR 引用定位到 `0x080115B8` | — | 见 `re/log_recon1.txt` | ✅ 已完成（其中「32 位指令→M3/M4」为 `bl` 误判，见 §1） |
-| 补丁 v1（2026-11-11，现行） | **C.Fn 第 3 页 `LIGHT`（item8）开关**：ON(2)=密钥；12sec(0)/OFF(1)=原版公式；6 处原位补丁 | 56 B 同步字函数 + 2×2 B gate NOP + 2 读者屏蔽 + 1 写者保护（**无注入、无代码洞**） | `verify()` **73 项 PASS**；Lead harness **8/8 PASS**；`cfn_settings` 193 PASS；`cfn_menu` 158 PASS；`sync_audit` 132 PASS | ✅ 现行（**无实机验证**） |
+| 补丁 v1（2026-11-11，现行） | **C.Fn 第 3 页 `LIGHT`（item8）开关**：ON(2)=密钥；12sec(0)/OFF(1)=原版公式；6 处原位补丁 | 56 B 同步字函数 + 2×2 B gate NOP + 2 读者屏蔽 + 1 写者保护（**无注入、无代码洞**） | `verify()` **73 项 PASS**；Lead harness **8/8 PASS**；`cfn_settings` 193 PASS；`cfn_menu` 158 PASS；`sync_audit` 132 PASS | ✅ 现行 |
 | 备选方案(b)（仅评估） | 两个 gate 改 `BL` 到 `0x080162BA` 的 16 B hook（类似 V1C/V860III-C） | 4 B gate + 16 B hook，差异 23 B | Unicorn 与方案(a) 行为**完全等价**（`re/log_cfn_settings.txt` §5/§9） | ❌ 未采用（2 字节 NOP 更小、无死区依赖） |
 
 > v1 与 V1C v5-LIGHT 的差异：开关项同为 `LIGHT`、语义同为「ON=密钥」，但

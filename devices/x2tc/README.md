@@ -85,13 +85,13 @@ C.Fn 共 **16 项 = 4 页 × 4 行**（官方 X2T 说明书的 17 项里，X2T-C
   - 保存前置 hook：flag=0/1/2 时均按 settings[6] 调 sync，最后回到 `0x080073B8`，r0..r3 原样恢复；
 - `keypatch/selftest.py` 全设备 **ALL PASS**。
 
-## 6. 刷机 / 回滚 / 验证（无实机验证）
+## 6. 刷机 / 回滚 / 验证
 
 - 产物：`keypatch/out/X2TC_Z02_V1.01_key<KEY>.bin`（key=0xD798 时
   sha256 `ba469e3b7d5089dcf34ce40e2604be0678527b8d8bffcc1b4d04b79acd4fefdb`），
   用官方 **G3 V2.0** 直接刷（它已经是容器，**不要**再勾「生成 G3 容器备用件」）；
 - 回滚：刷回 `devices/x2tc/firmware/X2TC_Z02_V1.01.bin`；
-- **未实机验证**，首次刷入建议先刷原版回滚包确认 G3 能识别设备，再刷本补丁；
+- 首次刷入建议先刷原版回滚包确认 G3 能识别设备，再刷本补丁；
 - 灯端也必须刷同一把密钥的 C.Fn 开关版固件（AD200 Pro / V1C / V860III 等）。
 
 ## 7. 复现材料

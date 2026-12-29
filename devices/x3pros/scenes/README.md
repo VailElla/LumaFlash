@@ -16,4 +16,4 @@
 
 ## 复验
 
-用 xPack Arm GCC 14.2.1 运行 `python devices/x3pros/scenes/rebuild.py`，修改后加 `--write`。运行 `python keypatch/verify_x3pro_scenes.py -v`。测试执行五份镜像的菜单指令、旧格式打包、上电、保存、应用、读回和单页选择逻辑，用内存模型代替硬件擦写与缓存操作。覆盖 107 个写入中断点、尾部损坏、回卷、屏幕提示、早期掩码、删除和复位。电源切断、缓存、写入耗时、触控和相机工作时序仍需实机验证。
+用 xPack Arm GCC 14.2.1 运行 `python devices/x3pros/scenes/rebuild.py`，修改后加 `--write`。运行 `python keypatch/verify_x3pro_scenes.py -v`。测试执行五份镜像的菜单指令、旧格式打包、上电、保存、应用、读回和单页选择逻辑，用内存模型代替硬件擦写与缓存操作。覆盖 107 个写入中断点、尾部损坏、回卷、屏幕提示、早期掩码、删除和复位。

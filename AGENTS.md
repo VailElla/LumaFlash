@@ -15,6 +15,8 @@
 
 ## 本地验证
 
+所有器材型号均以模拟和离线验证验收。根据改动回放固件、协议、界面和模拟写入流程，显示改动要检查渲染效果。测试、合并及发布均不依赖实体器材。报告只列实际执行的检查、结果、覆盖范围与跳过项。保留用户正常连接、操作、确认写入和恢复设备的功能与安全提示。
+
 在仓库根目录使用 CPython 3.12。以下命令适用于 macOS 和 Linux，无需设备或原版固件。
 
 ```sh
@@ -28,7 +30,7 @@ python -m unittest discover -s tests -v
 
 - 改跨端功能声明，运行 `python keypatch/verify_feature_contract.py -v`。
 - 改终端向导或升级流程，运行 `python studio/tests/test_ai_studio.py -v` 和 `python studio/tests/test_ai_update.py -v`。
-- 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。报告跳过项，区分模拟与实测。
+- 改刷写流程，运行 `python flasher/tests/test_flasher.py -v`。注明模拟范围并报告跳过项。
 - 改首页，安装 Node.js 后运行 `node --check studio/static/home.js`，再按 CI 选择相关的前端探针。
 
 应用、共享运行代码、打包或更新流程有变更时，在本机 Mac 验证 macOS。使用上述虚拟环境、Node.js、JDK 17 或更高版本和含固件标签的完整 Git 历史。PR 中记录提交号、架构、结果和跳过项。GitHub Actions 不运行或等待 macOS 检查。

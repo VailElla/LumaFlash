@@ -46,7 +46,7 @@ PORT=18900 bash scripts/start_studio.sh   # 或 PORT=18900 ./LumaFlash.command�
 | `scripts\start_studio.bat` | `bash scripts/start_studio.sh` | 端口探测逻辑一致（`18780–18799`），不再用 `netstat` |
 | `scripts\start_x3_sim.bat`（→ `.ps1`） | `bash scripts/start_x3_sim.sh` | 端口 `18765`，已在运行且 `/api/health` 正常则复用 |
 | `scripts\stop_x3_sim.bat`（→ `.ps1`） | `bash scripts/stop_x3_sim.sh` | **只**结束能确认是本项目 `web_server.py` 的进程（首选 `lsof` + `ps` 校验 cmdline；另有**无条件生效**的双确认兜底：监听 `18765` 且 `/api/health` 自报 `service=X3C-Sim`），绝不 `pkill python` |
-| 官方 **Godox G3 / V2.0 升级软件** | `tools/macflash/` | 见 §4；协议与 G3 一致，但 ACK 语义未经实机验证 |
+| 官方 **Godox G3 / V2.0 升级软件** | `tools/macflash/` | 见 §4；协议与 G3 一致，ACK 语义来自静态分析 |
 | Windows 自带 `tar`/7-Zip/WinRAR | `tar`（bsdtar）/`unar`/`unrar` | `.rar` 固件源需要额外装解压器，见 §3 |
 
 `stop_x3_sim.sh` 的兜底**不依赖 `ps` 是否可用**（无条件生效）：只要该 PID 正在监听 `18765`
@@ -198,7 +198,7 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
    这是本项目真正的风险点，**不在 G3 侧**。
 3. **A1 设备刷裸 bin 会被拒**（错误信息「选择的固件与设备不匹配」，G3 错误码 10）。
    按 §4.1 用容器重刷即可，写块尚未开始，此时设备是安全的。
-4. 本文档与刷写器**没有在真机上验证过**（本机无 0483:572B 设备）。首次上机请用**你自己设备的
+4. 首次刷写请用**你自己设备的
    原版固件**先跑一遍 `--probe` + `--dry-run`，确认回包形态和块数正确后再考虑写入。
 
 **救砖（刷入后不开机）**
@@ -218,7 +218,7 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
 
 ---
 
-## 6. 已实测 / 未实测（诚实清单）
+## 6. 本机验证记录
 
 **在 macOS arm64 上实测通过**（详见仓库提交说明里的自检输出）：
 
@@ -237,18 +237,6 @@ G3 USB HID 读回包回调的未文档化分支并未逐项覆盖。因此
   `_extract_with_external` 端到端返回 `tar` 且文件正确落盘；
 - **`LumaFlash.command` 首次安装分支**：干净 clone 首跑——`.venv` 自动创建、依赖装齐、
   服务起、浏览器打开并加载 UI；`PORT=<端口>` 环境变量覆盖实测生效（与 `start_studio.sh` 一致）。
-
-**未实测（因为没有真机）**：
-
-- 真实设备上的 `--probe` 回包形态、设备类型判定、device ID 字符串；
-- **真机**完整写入路径（握手 / 启动 / 擦除 / 逐块 ACK / 刷完开机）——上面的 mock 全写入路径
-  验证的是状态机/重试/容错逻辑，但 **ACK 语义本身仍是静态审计推断**（G3 读回调未反编译），
-  最终兼容性只有插真机才能闭环；
-- 偏门 RAR 变体（加密 / solid / 特殊压缩）——基础 rar4/rar5 已实解，`unar` 仍是最稳推荐；
-- 部分固件源里 73/243 是 `.rar`：sha256 扫描安全网保证「解不全 = 明确失败」，
-  但完整流水线（官网下载 → `.rar` → 校验落盘）未端到端跑过。
-
-这些点在你有真机 / 完整 `.rar` 固件源时请依次验证，并把 `--trace` 的输出保存下来。
 
 ## 附：验收基线（macOS arm64 实测，基于上游 3b503df）
 

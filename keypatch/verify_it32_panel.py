@@ -324,6 +324,8 @@ class Panel(unittest.TestCase):
                 offset = q.s.standard_label_offset
                 label = image[offset:offset + 10]
                 self.assertEqual(label, "标准".encode().ljust(10, b"\0"))
+                for caption in ("TTL 协议", "TTL 接收", "TTL 发射"):
+                    self.assertIn(caption.encode() + b"\0", image)
                 self.assertEqual(bytes(q.u.mem_read(font + 8, 4)), struct.pack("<HH", 20, 2))
                 for text in ("接收", "发射", "标准", "增强", "原版协议", "增强协议"):
                     width = 0
@@ -536,7 +538,7 @@ class Panel(unittest.TestCase):
                     ],
                 )
                 self.assertEqual([text for _, text in labels[-7:-1]],
-                                 ["接收", "标准", "增强", "发射", "原版协议", "增强协议"])
+                                 ["TTL 接收", "标准", "增强", "TTL 发射", "原版协议", "增强协议"])
                 self.assertEqual(labels[-1][1], "LED")
                 self.assertEqual(len(labels), 11 + r)
                 for i in range(3 + r):
