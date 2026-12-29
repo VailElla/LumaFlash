@@ -52,6 +52,7 @@ internal fun PickerEntry.pickerFamily(): String {
 }
 
 private val numbers = Regex("\\d+")
+private val candidateSpace = Regex("""候选\s+(?=\d)""")
 
 internal fun PickerEntry.familyOrder() = pickerFamily().lowercase(Locale.ROOT)
     .replace(numbers) { it.value.padStart(6, '0') }
@@ -64,7 +65,8 @@ internal fun PickerEntry.matchesSearch(query: String): Boolean {
             if (ordinary != (target.id == "ad200")) return false
         }
     }
-    val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    // A standalone number could match X2T or the base version of the other candidate.
+    val words = query.trim().replace(candidateSpace, "候选").split(Regex("\\s+")).filter(String::isNotBlank)
     return words.all { word ->
         when {
             word.equals("Z01", true) || word.equals("Z02", true) ->

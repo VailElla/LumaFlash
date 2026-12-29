@@ -50,13 +50,13 @@ python tests/check_packaged_updates.py
 
 ## 发行增量数据
 
-完整固件的来源仍由[原发布流程](PUBLIC_RELEASE.md)管理。每次新固件发布后，在受信发布机取得新版本、上一版以及仍支持的各内置版本整包和对应标签。下列示例用两次公开发布演示本机构建。输出目录须为新目录。多条基线可重复传入 `--base`，每个旧清单只需一份。
+在[统一发布](UNIFIED_RELEASE.md)组装前，从同次交接包中取 `$SNAPSHOT/full/assets/LumaFlash-Firmware-$V.zip` 作为 `CURRENT`，用仍支持的已发布内置库整包作为 `PREVIOUS`。在同一受审提交上核对旧版标签，并将签名增量放入 `$WORK/library`。下例仅用两次历史发布演练本机构建。输出目录须为新目录。多条基线可重复传入 `--base`，每个旧清单只需一份。
 
 ```sh
-PREVIOUS=changes/LumaFlash-Firmware-26.12.28.zip
-CURRENT=changes/LumaFlash-Firmware-26.12.28.1.zip
-python scripts/package_firmware_library.py build --current "$CURRENT" --base "$PREVIOUS" --folder .artifacts/trial
-python tests/check_firmware_library.py "$PREVIOUS" .local/library-test --current "$CURRENT"
+HISTORY_BASE=changes/LumaFlash-Firmware-26.12.28.zip
+HISTORY_TARGET=changes/LumaFlash-Firmware-26.12.28.1.zip
+python scripts/package_firmware_library.py build --current "$HISTORY_TARGET" --base "$HISTORY_BASE" --folder .artifacts/trial
+python tests/check_firmware_library.py "$HISTORY_BASE" .local/library-test --current "$HISTORY_TARGET"
 export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 (cd android_flasher && gradle --offline -PofflineLibrary :app:testDebugUnitTest :app:testReleaseUnitTest)
 ```
@@ -66,6 +66,8 @@ export LUMAFLASH_LIBRARY_TEST="$PWD/.local/library-test"
 硬件集合发生变化时，先发行包含全部新目标的完整应用。首次扩容不能把旧库当作新库的增量基线。执行 `python tests/check_firmware_library.py --download-history .local/rotation-test` 可补齐两份固定摘要的历史整包，先回放兼容的 49 份镜像更新，再用当前安装包的内置库打开同一缓存。将 `LUMAFLASH_LIBRARY_TEST` 指向该输出目录可在 Android 重放这两步。测试会检查旧数据不会覆盖新库，且所有内置镜像仍能离线改配对 KEY。后续增量应选择硬件集合和处理逻辑都兼容的基线。
 
 ```sh
+CURRENT="$SNAPSHOT/full/assets/LumaFlash-Firmware-$V.zip"
+RELEASE_DIR="$WORK/library"
 python scripts/package_firmware_library.py sign --current "$CURRENT" --base "$PREVIOUS" \
   --folder "$RELEASE_DIR" --keystore "$KEYSTORE" --alias "$ALIAS"
 python scripts/package_firmware_library.py verify --current "$CURRENT" --base "$PREVIOUS" --folder "$RELEASE_DIR"

@@ -380,6 +380,8 @@ def presentation(row: dict) -> dict:
     """Copy user-facing fields for a client; keep the raw build projection reusable."""
     view = dict(row)
     did = row["id"] if row["identity"]["matched"] else ""
+    if did and view.get("model"):
+        view["model"] = target_identity.display_model(view["model"])
     _localize_properties(view, ("notes", "danger_warning", "summary"))
     if isinstance(view.get("usage"), dict):
         view["usage"] = dict(view["usage"])

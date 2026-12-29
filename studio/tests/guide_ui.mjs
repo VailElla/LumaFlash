@@ -51,6 +51,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
     return family.includes("原文件摘要") && family.includes("同基版的另一候选") &&
       state.models.filter(row => matches(row, "AD200 Pro 候选2")).map(row => row.id).join() === "ad200a" &&
       state.models.filter(row => matches(row, "AD200 Pro 候选1")).map(row => row.id).join() === "ad200" &&
+      state.models.filter(row => matches(row, "AD200 Pro 候选 2")).map(row => row.id).join() === "ad200a" &&
       Luma.hasAlternate("ad200a") && Luma.hasAlternate("x2tc_z01") && !Luma.hasAlternate("x2tc") &&
       copy[0].includes("当前选项：候选 1") && copy[1].includes("当前选项：候选 2") &&
       copy.every(value => value.includes("恢复原固件") && !value.includes("贴纸")) && !$("modelWarning").hidden;
@@ -61,6 +62,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
     const match = ["x2ts","x2tc_z01"].map(id => state.models.find(row => row.id===id));
     return blurb.includes("G3 Legacy") && blurb.includes("G3 V2.0") && !blurb.includes("Z02") &&
       match.every(Boolean) && matches(match[0],"X2T S") && !matches(match[1],"X2T S") &&
+      state.models.filter(row => matches(row, "X2T S 候选 2")).map(row => row.id).join() === "x2ts" &&
       $("guideHelp").textContent.includes("同组另一候选");
   })()`));
   check("已有文件只查询线索，点匹配设备进入版本列表而不准备或连接", await evalJs(`(async () => {

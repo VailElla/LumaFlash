@@ -129,7 +129,7 @@
     group.append(el("div","wrap",source,load));
     if (!station.catalog) return group;
     const query = input("search",station.search,"筛选在线固件");
-    query.placeholder = "搜索型号、卡口和板型";
+    query.placeholder = "搜索型号、卡口、基版或候选编号";
     const targets = select([],null,"选择在线固件");
     const download = button("下载并校验", () => {
       const target = destination();
@@ -222,7 +222,7 @@
       const choices = state.rows.filter(d => !station.queue.includes(d.id));
       if (!choices.length) throw Error("目录中的设备已全部加入。");
       const search = input("search","","搜索设备");
-      search.placeholder = "型号、板型或卡口";
+      search.placeholder = "型号、卡口、基版或候选编号";
       const picker = select([],null,"选择队列设备");
       picker.size = 8;
       const update = () => {

@@ -103,6 +103,11 @@ class GuideUiTest {
         assertFalse(versionA.matchesSearch("没有 Version A 贴纸"))
         assertTrue(early.target.displayChoiceLabel().contains("候选 1"))
         assertTrue(early.matchesSearch("X2T S 候选 1"))
+        assertFalse(early.matchesSearch("X2T S 候选 2"))
+        assertTrue(marked.matchesSearch("X2T S 候选 2"))
+        assertFalse(marked.matchesSearch("X2T S 候选 1"))
+        assertFalse(normal.matchesSearch("AD200 Pro 候选 2"))
+        assertTrue(versionA.matchesSearch("AD200 Pro 候选2"))
         assertFalse(early.matchesSearch("X2T S Z01"))
         assertTrue(marked.matchesSearch("X2T S Z01"))
         for (family in listOf("AD200 Pro", "X2T")) {

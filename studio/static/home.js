@@ -209,7 +209,7 @@ function matches(row, query) {
   const fields = [row.id, row.family, row.name, row.board, row.searchBoard, row.role, describe(row)].map(compact);
   if (isMount(term)) return mounts.includes(term.toUpperCase());
   return fields.some(value => value.includes(term)) ||
-    query.trim().split(/\s+/).every(word => {
+    query.trim().replace(/候选\s+(?=\d)/g, "候选").split(/\s+/).every(word => {
       const token = compact(word);
       if (isMount(token)) return mounts.includes(token.toUpperCase());
       return fields.some(value => value.includes(token));

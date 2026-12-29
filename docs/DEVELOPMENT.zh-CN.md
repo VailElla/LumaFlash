@@ -96,7 +96,7 @@ python scripts/build_flasher_exe.py
 python tests/check_packaged_updates.py
 ```
 
-以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的发布标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Unified release 并选中 `windows_asset` 时，才会保留通过检查的 Windows 程序、未签名 APK 和固件产物一天，供本地签名。
+以上源码归档可验证普通开发包。验证内置离线库的发行包还需完整 Git 历史和对应的发布标签。托管工作流按[离线应用构建步骤](OFFLINE_LIBRARY.md#构建离线应用)核对固定版本、使用 `--offline-library` 打包并离线验包。仅仓库所有者在主线手动运行 Unified release 并选中 `windows_asset` 时，才会将通过检查的 Windows 程序、未签名 APK 和固件汇总为[交接包](UNIFIED_RELEASE.md#从受审主线交接到本机-mac)，保留七天，供本机验收和获授权后的签名。
 
 ## Windows 多设备模拟验收
 

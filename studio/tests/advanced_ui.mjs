@@ -54,6 +54,12 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
     new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
+  check("高级工坊按候选编号和协议显示版本", await evalJs(`(() => {
+    const labels = ["ad200a", "x2tc", "x2ts"].map(id => Bench.workshop.labelFor(Bench.row(id)));
+    return labels[0].includes("候选 2") && labels[1].includes("G3 V2.0") &&
+      labels.every(label => !/VerA|Z0[12]|贴纸/.test(label)) &&
+      Bench.state.rows.filter(r => BenchModel.matches(r, "X2T S 候选 2")).map(r => r.id).join() === "x2ts";
+  })()`));
   for (const id of ["it32", "it32r", "it32_wz"]) {
     await evalJs(`void Bench.workshop.showDevice(Bench.row(${JSON.stringify(id)}))`);
     await waitFor("打开当前构建的联动说明", 'Bench.$("sheet").open');
