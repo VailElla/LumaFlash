@@ -33,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.text.SimpleDateFormat
@@ -134,6 +135,11 @@ class FlashStudioActivity : AppCompatActivity() {
     private lateinit var swDryRun: Switch
     private var activeFlashRun: FlashRunPresentation? = null
     private lateinit var progressPanel: LinearLayout
+    private lateinit var workshopBack: TextView
+    private val busyBack = object : OnBackPressedCallback(false) {
+        // Returning is not cancellation. The explicit stop control owns that action.
+        override fun handleOnBackPressed() = Unit
+    }
     private lateinit var tvStage: TextView
     private lateinit var tvPct: TextView
     private lateinit var pbProgress: ProgressBar
@@ -301,6 +307,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
         presets = FirmwarePatcher.loadPresets(this).toMutableList()
         buildRootUi()
+        onBackPressedDispatcher.addCallback(this, busyBack)
 
         val (lastKey, lastAr) = FirmwarePatcher.loadLastKeys(this)
         etKey16.setText(lastKey)
@@ -367,10 +374,12 @@ class FlashStudioActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(CyberUi.dp(14), CyberUi.dp(10), CyberUi.dp(14), CyberUi.dp(8))
         }
-        val btnBack = makeCompactBtn("←", CyberUi.SURFACE, CyberUi.TEXT).apply {
+        workshopBack = makeCompactBtn("←", CyberUi.SURFACE, CyberUi.TEXT).apply {
+            contentDescription = "返回"
             setPadding(CyberUi.dp(12), CyberUi.dp(6), CyberUi.dp(12), CyberUi.dp(6))
             setOnClickListener {
-                if (activeStep > 0 && !busyFlag.get()) switchStep(activeStep - 1) else finish()
+                if (busyFlag.get()) return@setOnClickListener
+                if (activeStep > 0) switchStep(activeStep - 1) else finish()
             }
         }
         val tvTitle = TextView(this).apply {
@@ -397,7 +406,7 @@ class FlashStudioActivity : AppCompatActivity() {
             setPadding(CyberUi.dp(9), CyberUi.dp(5), CyberUi.dp(9), CyberUi.dp(5))
             setOnClickListener { showLogDialog() }
         }
-        topBar.addView(btnBack)
+        topBar.addView(workshopBack)
         topBar.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(tvUsbPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = CyberUi.dp(6) })
         topBar.addView(btnLog)
@@ -1636,6 +1645,10 @@ class FlashStudioActivity : AppCompatActivity() {
     }
 
     private fun refreshAllUi() {
+        val canGoBack = !busyFlag.get()
+        busyBack.isEnabled = !canGoBack
+        workshopBack.isEnabled = canGoBack
+        workshopBack.alpha = if (canGoBack) 1f else 0.45f
         val dev = currentDevice
         val hasPerm = dev?.usbDevice?.let { usbManager.hasPermission(it) } ?: true
         if (dev == null) {
