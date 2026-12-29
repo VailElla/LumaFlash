@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.LumaFlash" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/studio_accent</item>
-        <item name="colorPrimaryVariant">#192430</item>
+        <item name="colorPrimaryVariant">#16223A</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">@color/studio_accent</item>
         <item name="colorAccent">@color/studio_accent</item>

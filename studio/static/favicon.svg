@@ -1,5 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="11" fill="#192430"/>
-  <path d="M20 7H31L19 28H8ZM31 19H42L30 40H19Z" fill="#ff7546"/>
-  <path d="M8 32H17L12 40H5Z" fill="#ffb690"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <title>LumaFlash</title>
+  <defs>
+    <linearGradient id="plate" x1=".18" y1="0" x2=".64" y2=".99">
+      <stop stop-color="#392137"/>
+      <stop offset=".52" stop-color="#21172d"/>
+      <stop offset="1" stop-color="#10101d"/>
+    </linearGradient>
+    <radialGradient id="dawn" cx=".16" cy=".28" r=".69">
+      <stop stop-color="#ff8b35" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#ff8b35" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ember" cx=".75" cy=".87" r=".64">
+      <stop stop-color="#ff492b" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#ff492b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".12" y1="0" x2=".74" y2="1">
+      <stop stop-color="#ffffff" stop-opacity=".64"/>
+      <stop offset=".44" stop-color="#ffffff" stop-opacity=".11"/>
+      <stop offset=".8" stop-color="#ffffff" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#ff724c" stop-opacity=".76"/>
+    </linearGradient>
+    <linearGradient id="rise" gradientUnits="userSpaceOnUse" x1="688" y1="151" x2="263" y2="560">
+      <stop stop-color="#fffdb2"/>
+      <stop offset=".46" stop-color="#ffde5b"/>
+      <stop offset="1" stop-color="#ff931a"/>
+    </linearGradient>
+    <linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="730" y1="402" x2="355" y2="835">
+      <stop stop-color="#ffbb33"/>
+      <stop offset=".47" stop-color="#ff6820"/>
+      <stop offset="1" stop-color="#ff364e"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="297" y1="503" x2="633" y2="179">
+      <stop stop-color="#fff9a6" stop-opacity=".04"/>
+      <stop offset=".55" stop-color="#ffffff" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".05"/>
+    </linearGradient>
+    <linearGradient id="prism" gradientUnits="userSpaceOnUse" x1="680" y1="372" x2="365" y2="601">
+      <stop stop-color="#fff6b4" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#fff1cf" stop-opacity=".24"/>
+    </linearGradient>
+    <clipPath id="mask">
+      <path d="M319 0H681C794 0 849 13 894 44Q932 68 956 106C987 151 1000 206 1000 319V681C1000 794 987 849 956 894Q932 932 894 956C849 987 794 1000 681 1000H319C206 1000 151 987 106 956Q68 932 44 894C13 849 0 794 0 681V319C0 206 13 151 44 106Q68 68 106 44C151 13 206 0 319 0Z"/>
+    </clipPath>
+  </defs>
+  <g id="tile" clip-path="url(#mask)">
+    <rect width="1000" height="1000" fill="url(#plate)"/>
+    <rect width="1000" height="1000" fill="url(#dawn)"/>
+    <rect width="1000" height="1000" fill="url(#ember)"/>
+    <path d="M319 0H681C794 0 849 13 894 44Q932 68 956 106C987 151 1000 206 1000 319V681C1000 794 987 849 956 894Q932 932 894 956C849 987 794 1000 681 1000H319C206 1000 151 987 106 956Q68 932 44 894C13 849 0 794 0 681V319C0 206 13 151 44 106Q68 68 106 44C151 13 206 0 319 0Z" fill="none" stroke="url(#rim)" stroke-width="14"/>
+  </g>
+  <g id="glyph">
+    <path fill="url(#rise)" d="M819 183Q840 183 826 198L694 333Q682 345 665 345H459Q451 345 445 350L183 566Q160 585 171 558L271 324C313 225 372 183 471 183Z"/>
+    <path fill="url(#fall)" d="M487 411H771Q797 411 777 428L261 855Q236 875 249 846L364 599H267Q243 599 261 584L461 420Q472 411 487 411Z"/>
+  </g>
+  <g id="facets">
+    <path fill="url(#fold)" d="M819 183Q840 183 826 198L694 333Q682 345 665 345H459Q451 345 445 350L303 467C322 291 456 183 603 183Z"/>
+    <path fill="url(#prism)" d="M487 411H771Q797 411 777 428L364 599H267Q243 599 261 584L461 420Q472 411 487 411Z"/>
+  </g>
 </svg>

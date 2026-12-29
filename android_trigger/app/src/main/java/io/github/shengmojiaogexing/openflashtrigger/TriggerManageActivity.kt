@@ -273,7 +273,7 @@ class TriggerManageActivity : StudioActivity() {
             ContextCompat.startForegroundService(this, Intent(this, FloatingTriggerService::class.java))
             runCatching { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
         }
-        val btnLight = CyberUi.chip(this, "灯光协同", R.drawable.ic_aurora_layers, CyberUi.SURFACE, CyberUi.ACCENT, CyberUi.CYAN, false) {
+        val btnLight = CyberUi.chip(this, "灯光协同", R.drawable.ic_cyber_layers, CyberUi.SURFACE, CyberUi.ACCENT, CyberUi.CYAN, false) {
             startActivity(Intent(this, LightStudioActivity::class.java))
         }.apply { gravity = Gravity.CENTER }
         footRow.addView(btnFloat, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = CyberUi.dp(8) })

@@ -297,7 +297,10 @@ function list(mount = "") {
       }
     } else {
       const mounts = [...new Set(rows.map(row => row.mount).filter(Boolean))].join(" / ");
-      const item = add(rows[0], family, [rows[0].category, mounts, rows.length + " 个版本"].filter(Boolean).join(" · "));
+      const item = add(rows[0], family, rows[0].category);
+      const note = item.querySelector("small");
+      note.append(element("span", " · " + rows.length + " 个版本", "version-count"));
+      if (mounts) note.append(element("span", mounts, "mount-list"));
       item.dataset.family = family;
       item.onclick = () => {
         state.family = family;

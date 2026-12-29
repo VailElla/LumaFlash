@@ -21,7 +21,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Aurora Studio 灯光协同中控台（零 Emoji · 全 Vector SVG · 零副标题）。
+ * LumaFlash 灯光协同中控台（零 Emoji · 全 Vector SVG · 零副标题）。
  * 3 个核心视图：
  *   0 = 分组协同 (引闪器 Group A-F 绑定与联动调参/爆闪)
  *   1 = 蓝牙灯具 (Godox / 智云 / 斯丹德原生 BLE 扫描、连接与固定分组绑定)
@@ -102,7 +102,7 @@ class LightStudioActivity : StudioActivity() {
         }
         topBar.addView(CyberUi.iconBtn(this, R.drawable.ic_cyber_back, CyberUi.TEXT) { finish() })
         topBar.addView(TextView(this).apply {
-            text = "AURORA LIGHT"
+            text = "LIGHT STUDIO"
             textSize = 16.5f
             letterSpacing = 0.14f
             typeface = Typeface.MONOSPACE
@@ -111,7 +111,7 @@ class LightStudioActivity : StudioActivity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         chipSynergy = CyberUi.chip(
-            this, "SYNC", R.drawable.ic_aurora_link,
+            this, "SYNC", R.drawable.ic_cyber_link,
             CyberUi.SURFACE, CyberUi.BORDER, CyberUi.CYAN, true
         ) {
             LightSynergyEngine.setSynergyEnabled(!LightSynergyEngine.synergyEnabled)
@@ -153,9 +153,9 @@ class LightStudioActivity : StudioActivity() {
                 bottomMargin = CyberUi.dp(10)
             }
         }
-        tabGroup = makeTab("分组 A-F", R.drawable.ic_aurora_layers, 0)
+        tabGroup = makeTab("分组 A-F", R.drawable.ic_cyber_layers, 0)
         tabLights = makeTab("蓝牙灯具", R.drawable.ic_cyber_ble, 1)
-        tabTimeline = makeTab("16步编程", R.drawable.ic_aurora_play, 2)
+        tabTimeline = makeTab("16步编程", R.drawable.ic_cyber_play, 2)
         tabBar.addView(tabGroup, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tabBar.addView(tabLights, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tabBar.addView(tabTimeline, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -546,7 +546,7 @@ class LightStudioActivity : StudioActivity() {
             typeface = Typeface.MONOSPACE
             setTextColor(uiColor(CyberUi.SUBTEXT))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bHead.addView(CyberUi.chip(this, "绑定灯具", R.drawable.ic_aurora_plus, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.CYAN, false) {
+        bHead.addView(CyberUi.chip(this, "绑定灯具", R.drawable.ic_cyber_plus, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.CYAN, false) {
             activeTab = 1
             refreshTabs()
             renderActiveTab()
@@ -651,14 +651,14 @@ class LightStudioActivity : StudioActivity() {
             }
         }
         scanBar.addView(btnScan, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f).apply { marginEnd = CyberUi.dp(6) })
-        val btnReconn = CyberUi.chip(this, "重连", R.drawable.ic_aurora_link, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.CYAN, false) {
+        val btnReconn = CyberUi.chip(this, "重连", R.drawable.ic_cyber_link, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.CYAN, false) {
             if (ensureBlePermissions()) {
                 LightSynergyEngine.getBoundLights().forEach { l ->
                     BleLightManager.connect(this, l.mac, l.name, l.brand, l.isLcp)
                 }
             }
         }.apply { gravity = Gravity.CENTER }
-        val btnManual = CyberUi.chip(this, "手动", R.drawable.ic_aurora_plus, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.TEXT, false) {
+        val btnManual = CyberUi.chip(this, "手动", R.drawable.ic_cyber_plus, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.TEXT, false) {
             showManualAddLightDialog()
         }.apply { gravity = Gravity.CENTER }
         scanBar.addView(btnReconn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.75f).apply { marginEnd = CyberUi.dp(6) })
@@ -749,7 +749,7 @@ class LightStudioActivity : StudioActivity() {
         }.apply {
             (layoutParams as LinearLayout.LayoutParams).marginEnd = CyberUi.dp(6)
         })
-        top.addView(CyberUi.iconBtn(this, R.drawable.ic_aurora_trash, CyberUi.RED, sizeDp = 32, iconDp = 15) {
+        top.addView(CyberUi.iconBtn(this, R.drawable.ic_cyber_trash, CyberUi.RED, sizeDp = 32, iconDp = 15) {
             LightSynergyEngine.removeLight(light.mac)
         })
         card.addView(top)
@@ -831,7 +831,7 @@ class LightStudioActivity : StudioActivity() {
             setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(CyberUi.chip(this, "绑定 ${('A' + selectedGroup)}", R.drawable.ic_aurora_plus, "#132928", CyberUi.ACCENT, CyberUi.CYAN, false) {
+        row.addView(CyberUi.chip(this, "绑定 ${('A' + selectedGroup)}", R.drawable.ic_cyber_plus, "#132928", CyberUi.ACCENT, CyberUi.CYAN, false) {
             val light = BoundLight(
                 mac = dev.mac,
                 name = dev.name,
@@ -871,7 +871,7 @@ class LightStudioActivity : StudioActivity() {
         val btnPlay = CyberUi.neonButton(
             this,
             if (playing) "停止" else "运行",
-            if (playing) R.drawable.ic_aurora_stop else R.drawable.ic_aurora_play
+            if (playing) R.drawable.ic_cyber_stop else R.drawable.ic_cyber_play
         ) {
             if (playing) LightSynergyEngine.stopTimeline() else LightSynergyEngine.startTimeline()
         }
@@ -885,7 +885,7 @@ class LightStudioActivity : StudioActivity() {
             LightSynergyEngine.timelineLoop = !LightSynergyEngine.timelineLoop
             renderActiveTab()
         }.apply { gravity = Gravity.CENTER }
-        val btnAdd = CyberUi.chip(this, "新增", R.drawable.ic_aurora_plus, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.TEXT, false) {
+        val btnAdd = CyberUi.chip(this, "新增", R.drawable.ic_cyber_plus, CyberUi.SURFACE, CyberUi.BORDER, CyberUi.TEXT, false) {
             if (steps.size >= LightSynergyEngine.MAX_TIMELINE_STEPS) {
                 Toast.makeText(this, "最多 16 步", Toast.LENGTH_SHORT).show()
             } else {
@@ -960,7 +960,7 @@ class LightStudioActivity : StudioActivity() {
                 setTextColor(uiColor(if (step.waitTrigger) CyberUi.MAGENTA else CyberUi.SUBTEXT))
             })
             card.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            card.addView(CyberUi.iconBtn(this, R.drawable.ic_aurora_trash, CyberUi.RED, sizeDp = 30, iconDp = 14) {
+            card.addView(CyberUi.iconBtn(this, R.drawable.ic_cyber_trash, CyberUi.RED, sizeDp = 30, iconDp = 14) {
                 LightSynergyEngine.removeTimelineStep(idx)
             })
             contentHost.addView(card)

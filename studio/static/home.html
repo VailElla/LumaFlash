@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>LumaFlash · 制作与刷写增强固件</title>
-  <link rel="icon" href="/favicon.svg">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 24x24 32x32 48x48">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="icon" href="/icon-512.png" type="image/png" sizes="512x512">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <script src="/static/appearance.js"></script>
   <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/home.css">
@@ -14,13 +18,14 @@
 <body>
 <a class="skip" href="#main">跳到工作区</a>
 <header class="rail">
-  <a class="brand" href="/">LumaFlash</a>
+  <a class="brand" href="/"><img class="logo" src="/favicon.svg" width="32" height="32" alt="">LumaFlash</a>
   <nav aria-label="工作区">
     <span class="nav-title">工作区</span>
     <button id="firmwareTab" aria-pressed="true" data-glyph="device">刷写固件</button>
     <button id="simTab" disabled aria-pressed="false" data-glyph="radio">模拟引闪</button>
     <a id="advanced" href="/advanced" data-glyph="tools">高级工具</a>
   </nav>
+  <img class="rail-art" src="/static/lights.svg" width="168" height="128" alt="">
   <button id="appVersion" class="foot-link" hidden aria-expanded="false" aria-controls="appUpdate">应用更新</button>
   <div class="rail-footer">
     <div class="rail-community">

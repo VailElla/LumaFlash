@@ -218,13 +218,9 @@ class AiRetouchActivity : StudioActivity() {
             setPadding(CyberUi.dp(5), CyberUi.dp(10), CyberUi.dp(5), CyberUi.dp(10))
         }
 
-        val logo = TextView(this).apply {
-            text = "DM"
-            textSize = 14f
-            typeface = Typeface.MONOSPACE
-            gravity = Gravity.CENTER
-            setTextColor(uiColor(CyberUi.BG))
-            background = CyberUi.gradientBox(this@AiRetouchActivity, CyberUi.CYAN, CyberUi.BLUE, 10)
+        val logo = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            contentDescription = getString(R.string.app_name)
             layoutParams = LinearLayout.LayoutParams(CyberUi.dp(38), CyberUi.dp(38)).apply {
                 bottomMargin = CyberUi.dp(12)
             }

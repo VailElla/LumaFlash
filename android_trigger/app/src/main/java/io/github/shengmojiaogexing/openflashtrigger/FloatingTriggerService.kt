@@ -171,13 +171,13 @@ class FloatingTriggerService : Service() {
 
     private fun buildNotification(): Notification {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CH_ID, "GODOX X3 TRIGGER", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CH_ID, "LumaFlash 悬浮引闪", NotificationManager.IMPORTANCE_LOW)
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
         }
         return NotificationCompat.Builder(this, CH_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("GODOX X3 / X3 PRO")
-            .setContentText("OVERLAY ACTIVE")
+            .setSmallIcon(R.drawable.ic_stat_trigger)
+            .setContentTitle("LumaFlash · X3 / X3 Pro")
+            .setContentText("悬浮引闪已开启")
             .setOngoing(true)
             .build()
     }
@@ -557,7 +557,7 @@ class FloatingTriggerService : Service() {
                 refreshActiveGroupReadout()
             }
         }
-        val btnLightStudio = makeSvgMiniBtn(R.drawable.ic_aurora_layers, CyberUi.CYAN, marginEndDp = 4) {
+        val btnLightStudio = makeSvgMiniBtn(R.drawable.ic_cyber_layers, CyberUi.CYAN, marginEndDp = 4) {
             startActivity(Intent(this@FloatingTriggerService, LightStudioActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })

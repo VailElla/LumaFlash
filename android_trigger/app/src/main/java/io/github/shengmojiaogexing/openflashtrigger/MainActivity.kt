@@ -16,18 +16,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 
-/**
- * Aurora Studio 极简主中枢（零 Emoji · 全 Vector SVG · 零副标题）：
- * - 顶栏：品牌 + 实时引闪器连接状态胶囊
- * - 主区：SHOOT 去拍摄 / AURORA LIGHT 灯光协同 / DREAM AI 去修图
- * - 底栏：引闪器管理 + 三项权限状态灯
- */
+/** LumaFlash workstation. Preserve the live connection and permission indicators. */
 class MainActivity : StudioActivity() {
 
     private lateinit var connDot: View
@@ -121,19 +117,22 @@ class MainActivity : StudioActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, CyberUi.dp(20))
         }
+        topBar.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+        }, LinearLayout.LayoutParams(CyberUi.dp(38), CyberUi.dp(38)).apply { marginEnd = CyberUi.dp(9) })
         val brandCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brandCol.addView(TextView(this).apply {
-            text = "OPENFLASH // STUDIO"
-            textSize = 10.5f
-            letterSpacing = 0.22f
-            typeface = Typeface.MONOSPACE
-            setTextColor(uiColor(CyberUi.CYAN))
-        })
-        brandCol.addView(TextView(this).apply {
             text = "LumaFlash"
-            textSize = 22f
+            textSize = 21f
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(12, 21, 1, TypedValue.COMPLEX_UNIT_SP)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(uiColor(CyberUi.TEXT))
+        })
+        brandCol.addView(TextView(this).apply {
+            text = "全能工作站"
+            textSize = 11f
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         })
 
         val connPill = LinearLayout(this).apply {
@@ -169,13 +168,13 @@ class MainActivity : StudioActivity() {
             eyebrow = "FIRMWARE STUDIO",
             title = "制作与刷写增强固件",
             iconRes = R.drawable.ic_cyber_usb,
-            cardStart = "#122620",
+            cardStart = "#362121",
             cardEnd = CyberUi.SURFACE,
-            strokeHex = CyberUi.GREEN,
-            iconStart = CyberUi.GREEN,
-            iconEnd = CyberUi.CYAN,
+            strokeHex = CyberUi.BORDER,
+            iconStart = CyberUi.GOLD,
+            iconEnd = CyberUi.ORANGE,
             iconTint = CyberUi.BG,
-            eyebrowColor = CyberUi.GREEN
+            eyebrowColor = CyberUi.ORANGE
         ) { startActivity(Intent(this@MainActivity, FlashStudioActivity::class.java)) }
         flashCard.second.text = "闪光灯、引闪器和接收器 · USB OTG"
         root.addView(flashCard.first)
@@ -185,26 +184,26 @@ class MainActivity : StudioActivity() {
             eyebrow = "SHOOT & TRIGGER",
             title = "引闪拍摄",
             iconRes = R.drawable.ic_cyber_camera,
-            cardStart = "#13262A",
+            cardStart = "#341C2D",
             cardEnd = CyberUi.SURFACE,
-            strokeHex = CyberUi.ACCENT,
-            iconStart = CyberUi.ACCENT,
-            iconEnd = CyberUi.BLUE,
+            strokeHex = CyberUi.BORDER,
+            iconStart = CyberUi.PEACH,
+            iconEnd = CyberUi.ROSE,
             iconTint = CyberUi.BG,
-            eyebrowColor = CyberUi.CYAN
+            eyebrowColor = CyberUi.PEACH
         ) { openCameraWithFloatingTrigger() }
         tvDelayReadout = shootCard.second
         tvDelayReadout.text = "SYNC 120ms"
         root.addView(shootCard.first)
 
-        // ==================== 主卡 3：ZHUANG AI / AI 修图 ====================
+        // ==================== 主卡 3：AI 修图 ====================
         val aiCard = buildHeroCard(
-            eyebrow = "ZHUANG AI · QUICK",
+            eyebrow = "QUICK EDIT",
             title = "AI 快速修图",
             iconRes = R.drawable.ic_cyber_spark,
             cardStart = "#241925",
             cardEnd = CyberUi.SURFACE,
-            strokeHex = CyberUi.MAGENTA,
+            strokeHex = CyberUi.BORDER,
             iconStart = CyberUi.MAGENTA,
             iconEnd = CyberUi.VIOLET,
             iconTint = CyberUi.BG,
@@ -213,14 +212,14 @@ class MainActivity : StudioActivity() {
         aiCard.second.text = "5 渠道 · 38 快修 · 69 预设"
         root.addView(aiCard.first)
 
-        // ==================== 主卡 4：AURORA LIGHT / 灯光协同 ====================
+        // ==================== 主卡 4：灯光协同 ====================
         val lightCard = buildHeroCard(
             eyebrow = "LIGHT SYNERGY",
             title = "五品牌灯光协同",
-            iconRes = R.drawable.ic_aurora_layers,
+            iconRes = R.drawable.ic_cyber_layers,
             cardStart = "#14222B",
             cardEnd = CyberUi.SURFACE,
-            strokeHex = CyberUi.CYAN,
+            strokeHex = CyberUi.BORDER,
             iconStart = CyberUi.CYAN,
             iconEnd = CyberUi.ACCENT,
             iconTint = CyberUi.BG,
@@ -334,7 +333,7 @@ class MainActivity : StudioActivity() {
         col.addView(TextView(this).apply {
             text = eyebrow
             textSize = 10.5f
-            letterSpacing = 0.2f
+            letterSpacing = 0.14f
             typeface = Typeface.MONOSPACE
             setTextColor(uiColor(eyebrowColor))
         })

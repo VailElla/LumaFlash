@@ -195,11 +195,16 @@ def smoke(app, home, *, stage=None, activate=None, upgrade_from=None):
         if upgrade_from:
             download_application(port, upgrade_from)
             return
-        # Both TTL option screens and the update control must match this build.
+        # Both TTL option screens, the update control and the original artwork must match.
         for path, resource in (("/advanced", "index.html"), ("/static/practice.js", "practice.js"),
-                               ("/static/app_updates.js", "app_updates.js")):
+                               ("/static/app_updates.js", "app_updates.js"), ("/favicon.svg", "favicon.svg"),
+                               ("/static/lights.svg", "lights.svg")):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
                 assert response.read() == (ROOT / "studio/static" / resource).read_bytes(), resource
+        from studio import artwork
+        for name in artwork.WEB:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/{name}", timeout=5) as response:
+                assert response.read() == artwork.web_icon(name), name
         print("Validated headless handoff and packaged UI:", status)
         replay_library(port, stage=stage, activate=activate)
     finally:

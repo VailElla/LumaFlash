@@ -193,6 +193,9 @@ class AppUpdates(unittest.TestCase):
         first = core_id(self.root)
         (self.root / "studio/static/home.js").write_bytes(b"new UI")
         self.assertEqual(core_id(self.root), first)
+        (self.root / "studio/static/favicon.svg").write_bytes(b"new app icon")
+        self.assertNotEqual(core_id(self.root), first)
+        first = core_id(self.root)
         (self.root / "studio/server.py").write_bytes(b"new backend")
         self.assertNotEqual(core_id(self.root), first)
 

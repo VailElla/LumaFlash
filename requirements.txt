@@ -2,6 +2,8 @@
 capstone>=5.0
 unicorn>=2.0
 pillow>=10.0
+# 将本地 SVG 导出为桌面与网页位图，打包后的应用直接读取导出文件。
+resvg-py==0.6.0
 # Verify signed application releases in the packaged desktop launcher.
 cryptography>=44
 # macOS / Linux 设备连接。Windows 使用系统接口。

@@ -1275,8 +1275,19 @@ class StudioApiTest(unittest.TestCase):
         text = raw.decode("utf-8", "replace")
         self.assertRegex(text, r"<title>LumaFlash · 密钥工坊与高级工具</title>")
         self.assertIn("app.js", text)
-        status, raw, _ = request(self.port, "/favicon.svg")
-        self.assertIn(status, (200, 204))
+        status, raw, headers = request(self.port, "/favicon.svg")
+        self.assertEqual((status, headers["Content-Type"]), (200, "image/svg+xml"))
+        self.assertEqual(raw, studio_server.artwork.MASTER.read_bytes())
+
+    def test_web_icon_exports(self):
+        for name in studio_server.artwork.WEB:
+            with self.subTest(name=name):
+                status, raw, headers = request(self.port, "/" + name)
+                self.assertEqual(status, 200)
+                expected = "image/x-icon" if name == "favicon.ico" else "image/png"
+                self.assertEqual(headers["Content-Type"], expected)
+                self.assertEqual(raw, studio_server.artwork.web_icon(name))
+        self.assertEqual(request(self.port, "/icon-9999.png")[0], 404)
 
     def test_path_traversal_blocked(self):
         status, _, _ = request(self.port, "/static/..%2fserver.py")

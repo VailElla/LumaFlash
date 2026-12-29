@@ -10,18 +10,18 @@
     battery: 'M2 6h17v12H2zM22 10v4M6 10v4m4-4v4m4-4v4',
     settings: 'M10 3h4l1 3 2 1 3-1 2 4-2 2v1l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-1l-2-2 2-4 3 1 2-1ZM15 12.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     bolt: 'M14 2 4 14h7l-1 8 10-12h-7z',
-    device: 'M6 9V4h12v5H6Zm2 0v9h8V9M10 21h4m-3-8h2',
-    bulb: 'M8 16c0-3-3-3-3-8a7 7 0 0 1 14 0c0 5-3 5-3 8zM9 19h6m-5 3h4',
+    device: 'M7 3h10q2 0 2 2v5H5V5q0-2 2-2Z M8 10v6q0 2 2 2h4q2 0 2-2v-6 M10 21h4 M11 14h2',
+    bulb: 'M7 4h10l3 8H4l3-8zM8 15l-2 4m10-4 2 4M12 16v5',
     radio: 'M8 8a6 6 0 0 0 0 8m8 0a6 6 0 0 0 0-8M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
     arrow: 'M4 12h16m-7-7 7 7-7 7', chevron: 'm9 6 6 6-6 6', down: 'm6 9 6 6 6-6',
     back: 'M20 12H4m7-7-7 7 7 7', check: 'm4 12 5 5L20 6', close: 'm6 6 12 12M18 6 6 18',
-    tools: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zm6 10h4v6h-4z',
+    tools: 'M3 8h3m5 0h10M3 16h10m5 0h3M11 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
     usb: 'M12 21V3m-3 3 3-3 3 3m-3 9-6-3V9m6 9 6-3v-3m-1-2h2v2h-2zM7 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
     box: 'm3 7 9-5 9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10m-4-17 9 5',
     book: 'M12 6c-2-2-6-2-10-2v15c4 0 8 0 10 2 2-2 6-2 10-2V4c-4 0-8 0-10 2Zm0 0v15',
     history: 'M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v6l4 2',
-    download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+    download: 'M12 3v12m-5-5 5 5 5-5M4 16v2q0 2 2 2h12q2 0 2-2v-2',
     folder: 'M2 19V5h7l2 3h11v11H2Zm1-8h18',
     file: 'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 4h4',
     plus: 'M4 12h16M12 4v16', remove: 'M4 12h16', menu: 'M3 6h18M3 12h18M3 18h18',
@@ -29,7 +29,7 @@
     refresh: 'M4 9a8 8 0 0 1 14-3l2 3m0-6v6h-6m6 6a8 8 0 0 1-14 3l-2-3m0 6v-6h6',
     help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3v.1',
     copy: 'M9 8h11v13H9zM5 16H3V3h12v2', info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6m0-10v.3',
-    stack: 'm2 7 10-5 10 5-10 5zm0 5 10 5 10-5M2 17l10 5 10-5',
+    stack: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4',
     key: 'M20 9a6 6 0 1 0-11 3L3 18v3h4v-3h3l3-3a6 6 0 0 0 7-6Zm-4-2v1'
   };
 
@@ -54,65 +54,116 @@
     return el;
   }
 
-  // Original equipment pictograms. Group silhouettes distinguish the bodies before choosing a mount.
+  // Shared materials for the small model-picker illustrations, independent of simulated LCDs.
+  const finishes = {
+    alloy:['#c5d3e5','#637896','#32435f','#96a9c4'],
+    shell:['#516481','#303f5b','#131e33'],
+    screen:['#40526e','#1c2e48','#0e1627'],
+    glass:['#fffdf3','#ffe2ad','#ffa04c'],
+    copper:['#ff6540','#ff9548','#ffce77']
+  };
+  for (const [name, colors] of Object.entries(finishes)) {
+    const gradient = svg('linearGradient', {id:'lf-' + name, x1:'.2', y1:0, x2:'.55', y2:1});
+    colors.forEach((color,i) => gradient.append(svg('stop', {offset:i/(colors.length-1), 'stop-color':color})));
+    symbols.append(gradient);
+  }
+
   function instrument(family, category) {
-    const el = svg('svg', { 'aria-hidden': 'true', viewBox: '0 0 64 64', class: 'instrument' });
-    const dark = '#202a35', mid = '#425060', edge = '#75808a', glass = '#d1e4e3', light = '#f8faf8', lamp = '#ff7445';
-    const rect = (x,y,width,height,fill=dark,rx=2) => el.append(svg('rect', { x,y,width,height,rx,fill }));
-    const dot = (cx,cy,r,fill=dark) => el.append(svg('circle', { cx,cy,r,fill }));
-    const grille = (x,y,n,h) => { for(let i=0;i<n;i++) rect(x+i*3,y,1,h,edge,0.5); };
-    const foot = () => { rect(25,49,14,7,mid); rect(22,54,20,3,dark,1); };
-    const screen = (x,y,w,h) => {
-      rect(x,y,w,h,glass,1);
-      rect(x+2,y+2,w-5,2,mid,0.5);
-      rect(x+2,y+6,w/2,1,edge,0.5);
-      rect(x+2,y+9,w-6,1,edge,0.5);
+    const el = svg('svg', { 'aria-hidden':'true', viewBox:'0 0 64 64', class:'instrument' });
+    const shell = 'url(#lf-shell)', metal = 'url(#lf-alloy)', display = 'url(#lf-screen)';
+    const lit = 'url(#lf-glass)', trim = 'url(#lf-copper)', led = '#ffad55', ink = '#111a2d', edge = '#869bb9';
+    const box = (x,y,width,height,rx,fill=shell,stroke='none') =>
+      el.append(svg('rect', {x,y,width,height,rx,fill,stroke,'stroke-width':1.15}));
+    const dot = (cx,cy,r,fill,stroke='none') => el.append(svg('circle', {cx,cy,r,fill,stroke}));
+    const path = (d,fill,stroke='none') => el.append(svg('path', {d,fill,stroke,'stroke-linejoin':'round'}));
+    const glint = (x,y) => path(`M${x} ${y-6}q.8 5.2 6 6q-5.2.8-6 6q-.8-5.2-6-6q5.2-.8 6-6Z`,'#fffef6');
+    const dial = (x,y,r=5) => {
+      dot(x,y,r,metal,'#9bafc6');
+      dot(x,y,r*.61,ink);
+      box(x-.8,y-r,1.6,2.6,.7,led);
     };
+    const vents = (x,y,n,h) => {
+      for (let i=0; i<n; ++i) box(x+i*3,y,1.5,h,.75,ink);
+    };
+    const foot = () => {
+      box(24,48,16,8,2,metal);
+      box(21,54,22,3,1.5,metal);
+    };
+    const screen = (x,y,w,h) => {
+      box(x,y,w,h,2.5,display,ink);
+      for (let i=0; i<3; ++i) {
+        const line = y + h*(i+1)/4 - .8;
+        box(x+3,line,2.6,1.7,.8,led);
+        box(x+8,line,(w-11)*[.85,.58,1][i],1.7,.8,'#d7edff');
+      }
+    };
+    const fresnel = (x,y,w,h) => {
+      box(x,y,w,h,2.5,lit);
+      for (let i=3; i<w-2; i+=3) box(x+i,y+1.5,1,h-3,.5,'#fff6d8');
+      glint(x+w-5,y+3);
+    };
+
     if (/^X/.test(family)) {
       foot();
       if (/^X3|^XPro/.test(family)) {
         const pro = /^XPro/.test(family);
-        rect(pro?10:14,pro?9:14,pro?44:36,pro?43:38,dark,6);
-        rect(49,23,4,12,mid);
-        screen(18,pro?13:18,28,21);
-        for(let i=0;i<4;i++) rect(20+i*6,pro?31:36,4,1,mid,0.5);
-        dot(33,45,5,edge); dot(33,45,3,dark);
-        rect(19,43,5,3,lamp); rect(41,43,5,3,edge);
-        if (pro) for(let i=0;i<5;i++) dot(14,15+i*5,1.5,edge);
+        box(49,24,5,14,2,metal);
+        box(pro?9:13,pro?7:12,pro?46:38,40+(pro?5:0),pro?7:10,shell,edge);
+        screen(18,pro?11:17,28,pro?24:20);
+        if (pro) for (const x of [14,50]) for (let i=0;i<4;i++) dot(x,14+i*6,1.5,metal);
+        dial(33,44,5.5);
+        box(18,42,7,3,1.5,trim); box(41,42,5,3,1.5,metal);
       } else {
-        rect(21,12,22,8,mid); rect(18,13,28,3,dark);
-        rect(6,19,52,31,dark,5); rect(8,21,48,3,mid,1);
+        box(21,11,22,8,2,metal); box(17,12,30,3,1,shell,edge);
+        box(5,18,54,32,7,shell,edge);
+        box(11,21,42,2,1,metal);
         if (/^XR|X1R/.test(family)) {
-          grille(13,28,6,15); rect(36,31,14,9,mid); dot(47,27,1.5,lamp);
+          vents(12,28,6,15); box(34,30,17,12,3,ink);
+          box(37,33,11,2,1,edge); dot(51,26,2,led);
         } else {
-          screen(12,29,24,15); dot(46,36,7,edge); dot(46,36,5,mid); dot(46,36,2,dark);
-          rect(13,23,6,2,lamp);
+          screen(10,26,25,18); dial(46,35,7);
         }
       }
     } else if (category === '独立闪光灯' || /^AD(?!360)|^P2400/.test(family)) {
-      if (/^AD200|P2400|AD1200/.test(family)) {
-        rect(18,6,28,52,dark,4); rect(20,8,24,15,mid); grille(23,11,7,9);
-        rect(18,25,28,2,lamp,0); screen(23,33,18,12); dot(36,51,4,edge); dot(36,51,2,dark);
-        rect(23,49,6,3,mid);
+      if (/^AD200/.test(family)) {
+        box(17,5,30,54,6,shell,edge);
+        box(20,8,24,17,3,ink);
+        box(22,10,20,13,2,metal); vents(24,12,6,9);
+        box(17,26,30,3,1,trim); screen(21,32,22,13);
+        dial(37,51,4); box(22,49,7,3,1.5,metal);
+      } else if (/^P2400|^AD1200/.test(family)) {
+        box(19,6,26,12,4,metal); box(23,10,18,8,2,'var(--tile)');
+        box(11,14,42,43,7,shell,edge); box(11,19,42,3,1,trim);
+        screen(16,26,20,16); dial(44,33); vents(17,46,11,6);
       } else {
-        rect(24,40,17,11,mid); rect(28,47,9,10,dark); dot(40,49,4,dark);
-        rect(5,14,13,32,mid,3); rect(8,12,5,36,dark); rect(13,15,43,30,dark,5);
-        rect(15,16,39,4,mid); grille(20,24,5,15); rect(16,15,2,30,lamp,0);
-        rect(39,23,14,17,mid); rect(42,25,8,6,glass,1); dot(46,36,2,edge); rect(56,21,3,18,mid);
+        const long = /^AD(4|6)/.test(family);
+        box(25,40,15,10,3,metal); box(29,47,7,9,1,shell,edge); dial(40,48,3.5);
+        box(9,15,48,29,6,shell,edge);
+        box(5,13,10,33,4,metal,edge); box(5,16,4,27,2,lit);
+        box(15,15,3,29,1,trim); box(20,18,31,2,1,edge);
+        vents(22,24,long?5:4,14);
+        if (long) box(34,9,18,8,3,metal,edge);
+        box(39,22,14,18,3,ink); box(41,24,10,7,1,metal);
+        dial(46,35,3); box(55,19,4,21,2,metal);
       }
     } else if (/^Lux/.test(family)) {
-      foot();rect(24,22,16,30,dark);dot(32,25,21,mid);dot(32,25,18,glass);dot(32,25,13,light);
-      dot(32,25,7,dark);dot(32,25,4,lamp);
+      foot(); box(24,27,16,24,3,shell,edge);
+      dot(32,26,21,metal,edge); dot(32,26,18,lit); dot(32,26,13,'#ffefc5');
+      dot(32,26,7,ink); dot(32,26,4,'#fff'); glint(44,14);
     } else if (/^iT/.test(family)) {
-      foot();rect(14,13,36,38,dark,6);rect(16,14,32,14,mid);rect(19,16,26,9,glass);
-      grille(22,17,7,7);rect(14,30,36,2,lamp,0);rect(20,35,24,10,mid);dot(32,40,3,edge);
+      foot(); box(13,12,38,39,7,shell,edge); box(15,15,34,16,4,ink);
+      fresnel(18,17,28,11); box(14,32,36,2,1,trim);
+      box(20,37,24,10,3,ink); dial(32,42,4);
     } else {
-      foot();rect(20,24,24,28,dark,4);rect(23,37,18,10,mid);rect(24,32,16,2,lamp);
+      foot(); box(19,23,26,29,5,shell,edge); box(21,32,22,2,1,trim);
+      box(23,38,18,10,2,ink); box(26,41,6,2,1,edge); dot(37,43,2.5,metal);
       if (/^V1/.test(family)) {
-        dot(32,19,16,dark);dot(32,19,13,edge);dot(32,19,11,glass);dot(32,19,7,light);
+        dot(32,20,16,shell,edge); dot(32,20,13,metal); dot(32,20,11,lit);
+        dot(32,20,7,'#fff5da'); glint(40,12);
+      } else if (/^AD360/.test(family)) {
+        box(24,3,16,19,6,lit,edge); box(20,19,24,11,3,metal,edge); glint(37,9);
       } else {
-        rect(12,7,40,22,dark,4);rect(15,10,34,14,glass);grille(18,12,10,10);
-        rect(15,25,34,2,mid,1);
+        box(11,7,42,23,6,shell,edge); fresnel(15,10,34,14); box(16,26,32,1.5,.7,metal);
       }
     }
     return el;
@@ -122,12 +173,6 @@
     for (const el of root.querySelectorAll('[data-glyph]')) {
       if (!el.querySelector(':scope > svg')) el.prepend(icon(el.dataset.glyph));
     }
-  }
-  for (const link of document.querySelectorAll('.brand')) {
-    const mark = svg('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true', class:'logo' });
-    mark.append(svg('path', { d:'M15 3H26L14 24H3ZM26 15H37L25 36H14Z', fill:'#ff7546' }),
-      svg('path', { d:'M3 28H12L7 36H0Z', fill:'#ffb690' }));
-    link.prepend(mark);
   }
   for (const button of document.querySelectorAll('[data-help]')) {
     button.addEventListener('click', () => document.getElementById(button.dataset.help).showModal());

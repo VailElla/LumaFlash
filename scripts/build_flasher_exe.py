@@ -28,60 +28,6 @@ EXE_NAME = "LumaFlash"
 DESKTOP_VERSION = "20" + json.loads((REPO / "scripts/firmware/release.json").read_bytes())["version"]
 
 
-def _draw_icon_image(sz: int):
-    from PIL import Image, ImageDraw
-
-    img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    pad = max(1, sz // 16)
-    rad = max(3, sz // 5)
-    d.rounded_rectangle(
-        [pad, pad, sz - pad - 1, sz - pad - 1],
-        radius=rad,
-        fill=(15, 20, 29, 255),
-        outline=(111, 168, 165, 255),
-        width=max(1, sz // 28),
-    )
-    pts = [
-        (sz * 0.56, sz * 0.16),
-        (sz * 0.27, sz * 0.54),
-        (sz * 0.49, sz * 0.54),
-        (sz * 0.43, sz * 0.84),
-        (sz * 0.73, sz * 0.45),
-        (sz * 0.51, sz * 0.45),
-    ]
-    d.polygon(pts, fill=(125, 211, 207, 255))
-    return img
-
-
-def _make_app_icon(out_dir: Path) -> Path | None:
-    """用 Pillow 生成 Aurora 极光风格图标（Windows 生成 .ico，macOS 生成 .icns）。"""
-    try:
-        from PIL import Image  # noqa: F401
-    except ImportError:
-        return None
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    if sys.platform == "darwin":
-        iconset = out_dir / "aurora_godox.iconset"
-        iconset.mkdir(parents=True, exist_ok=True)
-        for sz in (16, 32, 128, 256, 512):
-            _draw_icon_image(sz).save(iconset / f"icon_{sz}x{sz}.png")
-            _draw_icon_image(sz * 2).save(iconset / f"icon_{sz}x{sz}@2x.png")
-        icns = out_dir / "aurora_godox.icns"
-        if shutil.which("iconutil"):
-            rc = subprocess.call(["iconutil", "-c", "icns", str(iconset), "-o", str(icns)])
-            if rc == 0 and icns.is_file():
-                return icns
-        return None
-
-    sizes = [256, 128, 64, 48, 32, 16]
-    imgs = [_draw_icon_image(sz) for sz in sizes]
-    out_ico = out_dir / "aurora_godox.ico"
-    imgs[0].save(out_ico, format="ICO", sizes=[(s, s) for s in sizes], append_images=imgs[1:])
-    return out_ico
-
-
 def _find_macos_usb_dylibs() -> list[Path]:
     """查找 macOS 上已安装的 libusb / libhidapi 动态库，一并打入 .app 供终端用户免配运行。"""
     found: list[Path] = []
@@ -134,6 +80,7 @@ def _portable_sysconfig(build_dir: Path) -> Path | None:
 def main() -> int:
     sys.path.insert(0, str(REPO))
     from scripts.package_app_updates import core_id
+    from studio import artwork
     from flasher.app_release import version_key
     version_key(DESKTOP_VERSION)
     is_mac = sys.platform == "darwin"
@@ -142,7 +89,7 @@ def main() -> int:
     BUILD_TMP.mkdir(parents=True, exist_ok=True)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    icon_path = _make_app_icon(BUILD_TMP)
+    icon_path = artwork.app_icon(BUILD_TMP, sys.platform)
 
     # 过滤 keypatch 里纯源码（排除 dev/out/__pycache__/tests 大型非运行文件，仅保留运行所需模块）
     kp_stage = BUILD_TMP / "stage" / "keypatch"
@@ -163,6 +110,7 @@ def main() -> int:
     # 收集 studio 运行所需静态与后端资源
     st_stage = BUILD_TMP / "stage" / "studio"
     st_stage.mkdir(parents=True, exist_ok=True)
+    artwork.export_web(st_stage / "web-icons")
     shutil.copytree(
         REPO / "studio" / "static",
         st_stage / "static",
@@ -210,7 +158,7 @@ def main() -> int:
         "torch", "torchvision", "torchaudio", "ultralytics", "numpy", "scipy",
         "matplotlib", "cv2", "pandas", "sympy", "sklearn", "tensorflow",
         "PyQt5", "PyQt6", "PySide2", "PySide6", "tkinter", "wx", "lxml",
-        "keystone", "pefile", "frida",
+        "keystone", "pefile", "frida", "resvg_py",
         "selenium", "aiohttp", "fastapi", "starlette", "uvicorn", "sqlalchemy",
         "win32com", "pythoncom", "pywintypes",
         "requests", "urllib3", "httpx", "certifi", "beautifulsoup4", "bs4",
@@ -245,6 +193,7 @@ def main() -> int:
         "--hidden-import", "flasher.usb_transport",
         "--hidden-import", "flasher.godox_flash",
         "--hidden-import", "server",
+        "--hidden-import", "artwork",
         "--hidden-import", "guide",
         "--hidden-import", "guide_session",
         "--hidden-import", "fw_official_feed",
@@ -331,7 +280,7 @@ def main() -> int:
         # alongside its native libraries for the isolated CPython host.
         cmd += ["--debug=noarchive", "--noupx", "--add-data", f"{runtime}{data_sep}."]
 
-    if icon_path and icon_path.is_file():
+    if sys.platform in ("win32", "darwin"):
         cmd += ["--icon", str(icon_path)]
     for mod in excludes:
         cmd += ["--exclude-module", mod]
@@ -354,6 +303,10 @@ def main() -> int:
             metadata = plistlib.loads(plist.read_bytes())
             metadata["CFBundleShortVersionString"] = ".".join(parts[:3])
             metadata["LSMinimumSystemVersion"] = "11.3"
+            icon_name = artwork.install_mac_catalog(
+                icon_path, plist.parent / "Resources", metadata["LSMinimumSystemVersion"])
+            if icon_name:
+                metadata["CFBundleIconName"] = icon_name
             # Keep the day when adding a same-day revision, e.g. 28 becomes 28.1.
             metadata["CFBundleVersion"] = ".".join(parts[2:])
             metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version

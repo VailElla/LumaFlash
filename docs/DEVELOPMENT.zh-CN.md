@@ -26,6 +26,30 @@ python scripts/firmware_release.py verify local-01
 - `main` 保存源码、配置、技术文档与测试。设备底包、外部基线、工具二进制、本地规则、个人配置和构建产物均不进入源码历史。[应用安装包](https://github.com/VailElla/LumaFlash/releases/latest)与[设备固件目录](https://github.com/VailElla/LumaFlash/tree/firmware)分开维护。完整镜像和需匹配底包的兼容差分包见[发布说明](PUBLIC_RELEASE.md)。
 - 离线验证不能确认实机兼容性、曝光、热保护或无线表现。请先阅读 [使用风险](../DISCLAIMER.md)，核对设备版本和底包摘要。
 
+## 应用图标和界面插图
+
+<img src="../studio/static/favicon.svg" height="86" alt="LumaFlash 图标"> <img src="../studio/static/lights.svg" height="110" alt="闪光灯和引闪器插图">
+
+图标母版是 [favicon.svg](../studio/static/favicon.svg)。上方金色折面和下方橙红闪电共同构成 F，Android 全能工作站额外带取景框。改形状时保留 `glyph`、`facets`、`tile` 及其渐变 ID。Studio 侧栏使用 [lights.svg](../studio/static/lights.svg)，设备卡片由 [surface.js](../studio/static/surface.js) 按系列绘制。
+
+在装好 `requirements.txt` 的虚拟环境中运行以下命令。仅在修改母版后使用第一条同步 Android 矢量图和独立 HTML 页面。
+
+```sh
+python studio/artwork.py --write
+python studio/artwork.py --check
+python studio/artwork.py --export .artifacts/icons
+python -m unittest discover -s tests -p test_artwork.py -v
+```
+
+| 入口 | 输出和检查 |
+| --- | --- |
+| macOS | 在 Mac 上导出 16、32、128、256、512 pt 的 1× 和 2× 图及 ICNS。安装完整 Xcode 时，打包脚本还会编译 Finder 使用的资源目录。 |
+| Windows 和 Linux | ICO 内含从 16 到 256 px 的 15 个独立画框。Linux 可使用导出的 `LumaFlash.svg` 作为桌面快捷方式图标。 |
+| Android | 两个客户端都提供自适应图标和 Android 13 及以上的单色图层。通知小图标单独导出。检查圆形、圆角矩形和主题着色，确保图案保留在 66 dp 安全区内。 |
+| Studio 和离线页面 | 浏览器可使用 SVG、四尺寸 ICO、192 和 512 px PNG，主屏幕使用不透明的 180 px PNG。打包时预先生成位图。三种独立模拟器和本地固件目录内嵌简化矢量图。 |
+
+打开 `.artifacts/icons/preview.png`，按原始比例核对明暗背景上的 ICO 各帧和两个主屏幕图标。导出物只在本机保留。发布桌面图标改动需要完整应用包，单独更新 Studio 不会替换已安装应用的图标。
+
 ## 按变更范围验证
 
 [范围判定](../scripts/ci_scope.py)比较 PR 合并结果与其基线，主线推送则比较推送前后的完整目录树。重命名同时检查旧路径和新路径，混合变更取并集。没有可靠基线或手动运行时，所选工作流执行完整检查。所有推送和 PR 保留独立的全历史 Source audit。

@@ -459,7 +459,12 @@ async function main() {
   await waitFor("系统变化即时切换深色", hasTheme("dark"));
   check("外观默认跟随系统，选项同步", await evalJs(`
     [...document.querySelectorAll("[data-appearance]")].every(p => p.value === "auto") &&
-    getComputedStyle(document.body).color === "rgb(238, 243, 248)"`));
+    getComputedStyle(document.body).color === "rgb(239, 244, 252)"`));
+  await waitFor("应用标识与网页图标使用同一份本地资源", `(() => {
+    const logo = document.querySelector(".brand .logo");
+    const icon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+    return logo?.naturalWidth > 0 && logo.src === icon?.href && new URL(logo.src).origin === location.origin;
+  })()`);
   await chooseTheme("light");
   check("手动浅色覆盖深色系统", await evalJs(hasTheme("light")));
   await chooseTheme("dark");
@@ -476,7 +481,14 @@ async function main() {
       document.title === 'LumaFlash · 制作与刷写增强固件' &&
       $('firmwareTab').getAttribute('aria-pressed') === 'true' &&
       !$('step1').hidden && $('practice').hidden && !$('simTab').disabled`));
-    check('首页无插画或通用版本提示，选中对应型号才显示', await evalJs(`(() => {
+    await waitFor("侧栏插画和机型图标可用，渐变资源未被隐藏", `(() => {
+      const art = document.querySelector(".rail-art");
+      const tile = document.querySelector("[data-family] .instrument");
+      const paint = document.getElementById("lf-shell");
+      return art?.naturalWidth > 0 && tile?.querySelector('[fill="url(#lf-shell)"]') &&
+        paint && getComputedStyle(paint.ownerSVGElement).display !== "none";
+    })()`);
+    check('选机区无插画或通用版本提示，选中对应型号才显示', await evalJs(`(() => {
       const hint = $("modelWarning");
       if (document.querySelector("#update aside, #update img") || !hint.hidden || hint.textContent) return false;
       for (const [name, marker] of [["AD200 Pro", "Version A"], ["X2T", "Z02"], ["X3", ""]]) {

@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="76dp" android:height="74dp"
+    android:viewportWidth="100" android:viewportHeight="98">
+    <path android:pathData="M0 0H100V98H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="55" android:centerY="36"
+                android:gradientRadius="45" android:startColor="#B3FF8136" android:endColor="#00FC6420"/>
+        </aapt:attr>
+    </path>
+    <group android:pivotX="52" android:pivotY="52" android:rotation="-13">
+        <path android:fillColor="#8898B6" android:pathData="M37 78H63V87H37ZM33 87H67V91H33Z"/>
+        <path android:fillColor="#323E57" android:strokeColor="#8EA3BF" android:strokeWidth="1.6"
+            android:pathData="M29 35H71V74Q71 81 64 81H36Q29 81 29 74Z"/>
+        <path android:fillColor="#FF8A42" android:pathData="M29 50H71V54H29Z"/>
+        <path android:fillColor="#121C33" android:pathData="M38 59H62Q65 59 65 62V71Q65 74 62 74H38Q35 74 35 71V62Q35 59 38 59Z"/>
+        <path android:strokeColor="#F6D091" android:strokeWidth="2" android:strokeLineCap="round"
+            android:pathData="M40 64H51M40 69H46"/>
+        <path android:fillColor="#97A8C4" android:pathData="M60 66.5a3 3 0 1,1 -6,0a3 3 0 1,1 6,0"/>
+        <path android:pathData="M22 12H78Q86 12 86 20V39Q86 47 78 47H22Q14 47 14 39V20Q14 12 22 12Z"
+            android:strokeColor="#C6C9D8" android:strokeWidth="1.5">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="20" android:startY="12" android:endX="75" android:endY="46"
+                    android:startColor="#96A3BE" android:centerColor="#3C4C67" android:endColor="#2C3850"/>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M24 17H76Q81 17 81 22V35Q81 40 76 40H24Q19 40 19 35V22Q19 17 24 17Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="45" android:startY="17" android:endX="45" android:endY="40"
+                    android:startColor="#FFFDE9" android:centerColor="#FFE7A5" android:endColor="#FF9840"/>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#94FFFFFF" android:strokeWidth="2"
+            android:pathData="M26 20V37M32 20V37M38 20V37M44 20V37M50 20V37M56 20V37M62 20V37M68 20V37M74 20V37"/>
+    </group>
+    <path android:fillColor="#FFFFEC" android:pathData="M74 4Q76 17 89 19Q76 21 74 34Q72 21 59 19Q72 17 74 4Z"/>
+</vector>
