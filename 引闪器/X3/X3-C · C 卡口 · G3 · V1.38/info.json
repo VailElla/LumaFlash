@@ -1,0 +1,23 @@
+{
+  "base": "X3_C_v1.38_app.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "普通版",
+  "family": "X3",
+  "filename": "X3_C_v1.38_app_LumaFlash_x3c_26.12.29.1.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x3c",
+  "input_sha256": "45fdd9522c432f4be60a470741d3e5c12a7ee629eb2b277aed5187639f85ef62",
+  "mount": "C",
+  "name": "X3-C",
+  "pairing": "D798",
+  "path": "引闪器/X3/X3-C · C 卡口 · G3 · V1.38/X3_C_v1.38_app_LumaFlash_x3c_26.12.29.1.bin",
+  "release": "26.12.29.1",
+  "sha256": "fd839c222ea3fd9f8a6b92557ae62bdd80e998caac943e0efd114746b601bc6e",
+  "size": 1021468,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E5%BC%95%E9%97%AA%E5%99%A8/X3/X3-C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.38/X3_C_v1.38_app_LumaFlash_x3c_26.12.29.1.bin",
+  "version": "V1.38"
+}

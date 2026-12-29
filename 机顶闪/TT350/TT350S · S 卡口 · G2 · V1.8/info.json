@@ -1,0 +1,23 @@
+{
+  "base": "TT350S_V1.8.dfu",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "普通版",
+  "family": "TT350",
+  "filename": "TT350S_V1.8_LumaFlash_tt350s_26.12.29.1.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "tt350s",
+  "input_sha256": "961bb38e6231d5ec9d38ea9bc30af29b4432f07b15fd4c9046a4fffe03d44316",
+  "mount": "S",
+  "name": "TT350S",
+  "pairing": "D798",
+  "path": "机顶闪/TT350/TT350S · S 卡口 · G2 · V1.8/TT350S_V1.8_LumaFlash_tt350s_26.12.29.1.dfu",
+  "release": "26.12.29.1",
+  "sha256": "7f45ba4d58f8babfbc156c813b54ce82b762c4e4883fb92cd8d9a07b06c16b46",
+  "size": 52817,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E6%9C%BA%E9%A1%B6%E9%97%AA/TT350/TT350S%20%C2%B7%20S%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V1.8/TT350S_V1.8_LumaFlash_tt350s_26.12.29.1.dfu",
+  "version": "V1.8"
+}

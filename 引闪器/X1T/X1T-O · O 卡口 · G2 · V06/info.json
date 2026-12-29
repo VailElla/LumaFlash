@@ -1,0 +1,23 @@
+{
+  "base": "X1T-O_V06.dfu",
+  "board": "",
+  "category": "引闪器",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1T",
+  "filename": "X1T-O_V06_LumaFlash_x1to_26.12.29.1.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "x1to",
+  "input_sha256": "c435539eca682f2ebfcc59cea08c34be07724fad0933604f2a86913167dbc0e1",
+  "mount": "O",
+  "name": "X1T-O",
+  "pairing": "D798",
+  "path": "引闪器/X1T/X1T-O · O 卡口 · G2 · V06/X1T-O_V06_LumaFlash_x1to_26.12.29.1.dfu",
+  "release": "26.12.29.1",
+  "sha256": "04fa92ceb3f02ae5b01e7668f33e0b43f50ec4bf19302a9d2bde0f8e92bdb724",
+  "size": 49537,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E5%BC%95%E9%97%AA%E5%99%A8/X1T/X1T-O%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V06/X1T-O_V06_LumaFlash_x1to_26.12.29.1.dfu",
+  "version": "V06"
+}

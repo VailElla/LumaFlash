@@ -1,0 +1,23 @@
+{
+  "base": "iT32_V1.18_WZ.bin",
+  "board": "WZ 合作版",
+  "category": "机顶闪",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": true,
+  "edition": "普通版",
+  "family": "iT32",
+  "filename": "iT32_V1.18_WZ_LumaFlash_it32_wz_26.12.29.1.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "it32_wz",
+  "input_sha256": "7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea",
+  "mount": "C/N/S/F/O/L",
+  "name": "iT32 王者荣耀版",
+  "pairing": "D798",
+  "path": "机顶闪/iT32/iT32 王者荣耀版 · C／N／S／F／O／L 卡口 · WZ 合作版 · G3 · V1.18/iT32_V1.18_WZ_LumaFlash_it32_wz_26.12.29.1.bin",
+  "release": "26.12.29.1",
+  "sha256": "69f935e35086e8693e0edf7608c3b297fa036b1a99e4abefa583f1740084e4c6",
+  "size": 921653,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E6%9C%BA%E9%A1%B6%E9%97%AA/iT32/iT32%20%E7%8E%8B%E8%80%85%E8%8D%A3%E8%80%80%E7%89%88%20%C2%B7%20C%EF%BC%8FN%EF%BC%8FS%EF%BC%8FF%EF%BC%8FO%EF%BC%8FL%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20WZ%20%E5%90%88%E4%BD%9C%E7%89%88%20%C2%B7%20G3%20%C2%B7%20V1.18/iT32_V1.18_WZ_LumaFlash_it32_wz_26.12.29.1.bin",
+  "version": "V1.18"
+}

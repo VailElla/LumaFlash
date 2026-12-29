@@ -1,0 +1,23 @@
+{
+  "base": "X3pro_S_v1.11_app.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "LumaSync 联动试用版",
+  "family": "X3 Pro",
+  "filename": "X3pro_S_v1.11_app_LumaFlash_x3pros_26.12.29.1_LumaSync.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x3pros",
+  "input_sha256": "4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103",
+  "mount": "S",
+  "name": "X3 Pro S",
+  "pairing": "D798",
+  "path": "引闪器/X3 Pro/X3 Pro S · S 卡口 · G3 · V1.11/LumaSync联动/X3pro_S_v1.11_app_LumaFlash_x3pros_26.12.29.1_LumaSync.bin",
+  "release": "26.12.29.1",
+  "sha256": "53839146084ff86ff5e7f4550f3c05c0b5faef6c4c1ab08700ffe621ffd81327",
+  "size": 1931868,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E5%BC%95%E9%97%AA%E5%99%A8/X3%20Pro/X3%20Pro%20S%20%C2%B7%20S%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.11/LumaSync%E8%81%94%E5%8A%A8/X3pro_S_v1.11_app_LumaFlash_x3pros_26.12.29.1_LumaSync.bin",
+  "version": "V1.11"
+}

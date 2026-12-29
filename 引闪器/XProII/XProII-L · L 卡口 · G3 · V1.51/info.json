@@ -1,0 +1,23 @@
+{
+  "base": "XProIIL_V1.51.bin",
+  "board": "",
+  "category": "引闪器",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "普通版",
+  "family": "XProII",
+  "filename": "XProIIL_V1.51_LumaFlash_xpro2l_26.12.29.1.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "xpro2l",
+  "input_sha256": "58c3b4c43dc0070e9406f05a8973302d57d3f828839a49537684dc6958f6aa85",
+  "mount": "L",
+  "name": "XProII-L",
+  "pairing": "D798",
+  "path": "引闪器/XProII/XProII-L · L 卡口 · G3 · V1.51/XProIIL_V1.51_LumaFlash_xpro2l_26.12.29.1.bin",
+  "release": "26.12.29.1",
+  "sha256": "a7c8939ac0943bd9644fd34812dab3382cf6f45a6e1d6f4ee6dad6d8508ec32d",
+  "size": 102400,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E5%BC%95%E9%97%AA%E5%99%A8/XProII/XProII-L%20%C2%B7%20L%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.51/XProIIL_V1.51_LumaFlash_xpro2l_26.12.29.1.bin",
+  "version": "V1.51"
+}

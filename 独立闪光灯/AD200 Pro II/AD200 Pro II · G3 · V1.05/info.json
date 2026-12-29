@@ -1,0 +1,23 @@
+{
+  "base": "AD200ProII_V1.05.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "b0abf47a8d33d8b4da59a4f7dfafa01b7c77fd8c",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD200 Pro II",
+  "filename": "AD200ProII_V1.05_LumaFlash_ad200proii_mask_26.12.29.1.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad200proii_mask",
+  "input_sha256": "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b",
+  "mount": "",
+  "name": "AD200 Pro II",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD200 Pro II/AD200 Pro II · G3 · V1.05/AD200ProII_V1.05_LumaFlash_ad200proii_mask_26.12.29.1.bin",
+  "release": "26.12.29.1",
+  "sha256": "6828f179c8b032ba8cd9473b73a09e83866e675153501bd26268594dc86079d7",
+  "size": 387248,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.1/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD200%20Pro%20II/AD200%20Pro%20II%20%C2%B7%20G3%20%C2%B7%20V1.05/AD200ProII_V1.05_LumaFlash_ad200proii_mask_26.12.29.1.bin",
+  "version": "V1.05"
+}
