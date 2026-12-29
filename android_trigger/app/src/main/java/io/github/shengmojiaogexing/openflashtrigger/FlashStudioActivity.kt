@@ -1687,6 +1687,7 @@ class FlashStudioActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()
+        btnCancelFlash.visibility = if (busy && activeFlashRun != null) View.VISIBLE else View.GONE
         swDryRun.isEnabled = !busy
         // 根据当前步骤更新底部唯一主操作栏
         when (activeStep) {
@@ -1768,7 +1769,15 @@ class FlashStudioActivity : AppCompatActivity() {
                     onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过，未校验真机兼容性"); Thread.sleep(200)
                     onProgress("erase", 1, 1, "[演练] 模拟擦除 Flash..."); Thread.sleep(300)
                     for (s in 1..20) {
-                        if (cancelFlag.get()) throw RuntimeException("用户中止了演练")
+                        if (cancelFlag.get()) {
+                            val stopped = "模拟刷写已中止，未写入设备。"
+                            appendLog(stopped)
+                            runOnUiThread {
+                                tvStage.text = stopped
+                                Toast.makeText(this, stopped, Toast.LENGTH_LONG).show()
+                            }
+                            return@execute
+                        }
                         Thread.sleep(50)
                         onProgress("write", fw.payloadSize * s / 20, fw.payloadSize, "[演练] 模拟写入 ($s/20)")
                     }
