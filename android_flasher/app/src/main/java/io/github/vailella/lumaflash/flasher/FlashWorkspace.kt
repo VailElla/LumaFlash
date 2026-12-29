@@ -40,7 +40,7 @@ internal class FlashWorkspace(
         val stop: () -> Unit
     )
 
-    private val title = context.label("准备固件", 24, StudioColors.paper, true)
+    private val title = context.label("准备固件", 24, Color.WHITE, true)
     private val subtitle = context.label("", 13, StudioColors.mist)
     private val stepLabels = listOf("准备固件", "核对设备", "写入").map { context.label(it, 12) }
     private val segmentBars = stepLabels.map { View(context) }
@@ -79,8 +79,8 @@ internal class FlashWorkspace(
     private val advice = context.label("", 14)
     private val manual = CheckBox(context)
     val verify = CheckBox(context)
-    private val review = context.action("核对并写入真机", StudioColors.danger, Color.WHITE, events.review)
-    private val rehearse = context.action("模拟演练", StudioColors.night, Color.WHITE, events.rehearse)
+    private val review = context.action("核对并写入真机", StudioColors.confirm, Color.WHITE, events.review)
+    private val rehearse = context.action("模拟演练", StudioColors.primary, Color.WHITE, events.rehearse)
     private val rehearsalSection = context.panel()
     private val stop = context.action("中止任务", StudioColors.blush, StudioColors.danger, events.stop)
     val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
@@ -140,8 +140,8 @@ internal class FlashWorkspace(
             slot(online, top = 3)
             divider()
             slot(local)
-            slot(libraryButton, top = 2)
             slot(reference, top = 4)
+            slot(libraryButton, top = 4)
             if (hasBundle) {
                 divider()
                 slot(pack)
@@ -158,7 +158,7 @@ internal class FlashWorkspace(
         }
         rehearsalSection.apply {
             slot(context.label("模拟刷写", 17, bold = true))
-            slot(context.label("演练进度，不访问设备。模拟结果不能证明真机兼容。", 13, StudioColors.muted), top = 6)
+            slot(context.label("用虚拟设备预览刷写进度。", 13, StudioColors.muted), top = 6)
             slot(rehearse, top = 12)
         }
         manual.apply {
@@ -201,8 +201,8 @@ internal class FlashWorkspace(
             slot(advice, top = 13)
             slot(selected, top = 13)
             slot(source, top = 13)
-            slot(rehearsalSection, top = 13)
             slot(connection, top = 13)
+            slot(rehearsalSection, top = 13)
             slot(projectButton, top = 16)
             slot(context.label("LumaFlash  $version", 12, StudioColors.muted).apply {
                 gravity = Gravity.CENTER
@@ -312,7 +312,7 @@ internal class FlashWorkspace(
             result?.rehearsal == true -> "要写入真机，请重新检查连接。"
             !valid -> "从目录选择设备，或导入固件。"
             guide.mayReview -> "再次核对设备、版本与文件，写入前会单独确认。"
-            else -> "可先演练，再通过 OTG 连接真机。"
+            else -> "用 OTG 连接设备，检查连接后确认写入。"
         }
         stepLabels.forEachIndexed { i, text ->
             segmentBars[i].background = context.shape(if (i <= index) StudioColors.orange else 0xFF485663.toInt(), 2)

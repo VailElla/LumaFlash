@@ -1,0 +1,165 @@
+package io.github.vailella.lumaflash.flasher
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.CheckedTextView
+import android.widget.EditText
+import android.widget.ListView
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.SwitchCompat
+import java.util.WeakHashMap
+import kotlin.properties.ReadOnlyProperty
+
+internal enum class Appearance(val title: String, val mode: Int) {
+    AUTO("自动（跟随系统）", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM),
+    LIGHT("浅色", AppCompatDelegate.MODE_NIGHT_NO),
+    DARK("深色", AppCompatDelegate.MODE_NIGHT_YES)
+}
+
+internal var Context.appearance: Appearance
+    get() {
+        val saved = getSharedPreferences("display", Context.MODE_PRIVATE).getString("appearance", null)
+        return Appearance.entries.firstOrNull { it.name == saved } ?: Appearance.AUTO
+    }
+    set(value) {
+        getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString("appearance", value.name).apply()
+    }
+
+// One foreground activity owns the workspace and dialogs. Retint existing views
+// in place so a night-mode change cannot cancel a transfer or reset an editor.
+internal object StudioColors {
+    private val lightToDark = mutableMapOf<Int, Int>()
+    private val darkToLight = mutableMapOf<Int, Int>()
+    private fun pair(day: Long, night: Long): ReadOnlyProperty<Any?, Int> {
+        val a = day.toInt()
+        val b = night.toInt()
+        lightToDark[a] = b
+        darkToLight[b] = a
+        return ReadOnlyProperty { _, _ -> if (dark) b else a }
+    }
+
+    var dark = false
+        private set
+
+    fun configure(uiMode: Int): Boolean {
+        val previous = dark
+        dark = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        return previous != dark
+    }
+
+    fun resolve(color: Int) = (if (dark) lightToDark else darkToLight)[color] ?: color
+
+    val ink by pair(0xff172330, 0xffeef3f8)
+    val muted by pair(0xff52606f, 0xffbbc9d6)
+    val canvas by pair(0xfff4f5f5, 0xff10171f)
+    val paper by pair(0xffffffff, 0xff1c2733)
+    val line by pair(0xffdae0e3, 0xff3c4d5d)
+    val soft by pair(0xffebeff2, 0xff2c3b4b)
+    val copper by pair(0xff9f3714, 0xffffa681)
+    val warm by pair(0xfffff0e7, 0xff492e23)
+    val green by pair(0xff106650, 0xff86e2c5)
+    val mint by pair(0xffe3f5ec, 0xff143e36)
+    val danger by pair(0xffa52a33, 0xffffa6a9)
+    val blush by pair(0xfffeeeef, 0xff49242b)
+    val primary by pair(0xff192430, 0xff395776)
+    val night = 0xff13202c.toInt()
+    val orange = 0xffff7747.toInt()
+    val mist = 0xffcdd9e3.toInt()
+    val onOrange = 0xff211c1a.toInt()
+    val confirm = 0xffa62d39.toInt()
+}
+
+private val dialogs = WeakHashMap<AlertDialog, Boolean>()
+
+internal class StudioDialog(context: Context, private val customPanel: Boolean = false) : AlertDialog.Builder(context) {
+    override fun create(): AlertDialog = super.create().also {
+        dialogs[it] = customPanel
+        if (!customPanel) it.applyPanel()
+    }
+}
+
+private fun AlertDialog.applyPanel() {
+    window?.setBackgroundDrawable(InsetDrawable(context.shape(StudioColors.paper, 16), context.dp(16)))
+}
+
+internal fun View.refreshAppearance() {
+    retint()
+    for (dialog in dialogs.keys.toList()) {
+        if (!dialog.isShowing) continue
+        val decor = dialog.window?.decorView ?: continue
+        // The firmware picker draws its own rounded panel on a transparent window.
+        if (dialogs[dialog] == false) dialog.applyPanel()
+        decor.retint(dialog = true)
+    }
+}
+
+private fun View.retint(dialog: Boolean = false) {
+    when (val bg = background) {
+        is StudioShape -> bg.retint()
+        is RippleDrawable -> if (bg.numberOfLayers > 0) {
+            // Button tinting may clone a StudioShape into a plain GradientDrawable.
+            when (val fill = bg.getDrawable(0)) {
+                is StudioShape -> fill.retint()
+                is GradientDrawable -> fill.color?.let { fill.setColor(StudioColors.resolve(it.defaultColor)) }
+            }
+        }
+        is ColorDrawable -> bg.color = StudioColors.resolve(bg.color)
+    }
+    val accent = ColorStateList.valueOf(StudioColors.copper)
+    when (this) {
+        is Symbol -> retintSymbol()
+        is EditText -> {
+            setTextColor(StudioColors.ink)
+            setHintTextColor(StudioColors.muted)
+            if (background !is StudioShape) backgroundTintList = accent
+        }
+        is CheckBox -> {
+            setTextColor(StudioColors.ink)
+            buttonTintList = accent
+        }
+        is SwitchCompat -> {
+            setTextColor(StudioColors.ink)
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(StudioColors.copper, StudioColors.muted)
+            )
+            trackTintList = ColorStateList.valueOf(StudioColors.line)
+        }
+        is CheckedTextView -> {
+            setTextColor(StudioColors.ink)
+            checkMarkTintList = accent
+        }
+        is TextView -> {
+            val color = currentTextColor
+            when {
+                getTag(R.id.studio_text_sp) != null -> if (color != android.graphics.Color.WHITE) setTextColor(StudioColors.resolve(color))
+                dialog && this is Button -> setTextColor(if (StudioColors.resolve(color) == StudioColors.danger) StudioColors.danger else StudioColors.copper)
+                dialog -> setTextColor(StudioColors.ink)
+            }
+        }
+        is ProgressBar -> {
+            progressTintList = accent
+            if (this is SeekBar) thumbTintList = accent
+        }
+        is ListView -> {
+            (divider as? ColorDrawable)?.color = StudioColors.line
+            // Recycled system rows otherwise retain the former theme.
+            invalidateViews()
+        }
+    }
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).retint(dialog)
+    invalidate()
+}

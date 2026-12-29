@@ -1,14 +1,14 @@
 # LumaFlash 中文文档
 
-[**返回中文首页**](../README.md) · [其他语言](readme/) · [写入风险](../DISCLAIMER.md)
+[**返回中文首页**](../README.md) · [其他语言](readme/)
 
-第一次使用请打开[分步指南](USAGE.zh-CN.md)。电脑和 Android 手机均可先不接设备，直接练习。
+LumaFlash 用于制作和刷写闪光灯、引闪器和接收器的增强固件。第一次使用请打开[分步指南](USAGE.zh-CN.md)。
 
 - 我还没装应用，先看[下载与安装](USAGE.zh-CN.md#install)。
-- 我想在屏幕上试试两盏灯，打开[模拟引闪练习](USAGE.zh-CN.md#practice)。
 - 我要更新真机，先[认型号和硬件版本](USAGE.zh-CN.md#flash)，再[选配对 KEY](USAGE.zh-CN.md#key)。
 - 我已经有文件，先[分清完整固件和差分包](USAGE.zh-CN.md#files)。
 - 我找不到设备或写入中断，先看[常见问题](USAGE.zh-CN.md#help)。
+- 需要在刷写前测试分组和灯具设置，打开[模拟引闪](USAGE.zh-CN.md#practice)。
 
 ## 使用与更新
 

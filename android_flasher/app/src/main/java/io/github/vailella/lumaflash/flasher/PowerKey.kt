@@ -42,7 +42,7 @@ internal class PowerKey(
         powered = on
         if (on && test != null) {
             background = context.clickSurface(Color.rgb(255, 173, 83))
-            symbol.tint(StudioColors.ink)
+            symbol.tint(StudioColors.onOrange)
             contentDescription = "$label，轻点本机试闪，长按关机"
             return
         }
@@ -73,7 +73,7 @@ internal class PowerKey(
 }
 
 internal fun Context.pilot(label: String, press: () -> Unit) =
-    glyph(Mark.BOLT, StudioColors.ink, label, press).apply {
+    glyph(Mark.BOLT, StudioColors.onOrange, label, press).apply {
         inset(12)
         background = clickSurface(Color.rgb(255, 173, 83))
     }

@@ -1,10 +1,8 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -19,7 +17,6 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
@@ -30,7 +27,7 @@ import androidx.core.content.ContextCompat
  *   1 = 蓝牙灯具 (Godox / 智云 / 斯丹德原生 BLE 扫描、连接与固定分组绑定)
  *   2 = 16步编程 (时间轴编排、预设与快门联动)
  */
-class LightStudioActivity : AppCompatActivity() {
+class LightStudioActivity : StudioActivity() {
 
     private var activeTab = 0
     private var selectedGroup = 0
@@ -58,7 +55,7 @@ class LightStudioActivity : AppCompatActivity() {
             }
             tvTriggerPill.text = label
             val c = if (ok) CyberUi.GREEN else CyberUi.MUTED
-            tvTriggerPill.setTextColor(Color.parseColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
+            tvTriggerPill.setTextColor(uiColor(if (ok) CyberUi.GREEN else CyberUi.SUBTEXT))
             dotTrigger.background = CyberUi.box(this, c, c, 99, 0)
         }
     }
@@ -72,8 +69,6 @@ class LightStudioActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor(CyberUi.BG)
-        window.navigationBarColor = Color.parseColor(CyberUi.BG)
         LightSynergyEngine.init(applicationContext)
         selectedGroup = Prefs.getActiveGroup(this)
 
@@ -96,7 +91,7 @@ class LightStudioActivity : AppCompatActivity() {
     private fun buildShell() {
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
         }
 
         // ==================== 顶栏 ====================
@@ -111,7 +106,7 @@ class LightStudioActivity : AppCompatActivity() {
             textSize = 16.5f
             letterSpacing = 0.14f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
             setPadding(CyberUi.dp(12), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -140,7 +135,7 @@ class LightStudioActivity : AppCompatActivity() {
             text = "OFFLINE"
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         }
         trigPill.addView(dotTrigger)
         trigPill.addView(tvTriggerPill)
@@ -195,11 +190,11 @@ class LightStudioActivity : AppCompatActivity() {
                 if (on) CyberUi.ACCENT else CyberUi.SURFACE,
                 9
             )
-            (tab.getChildAt(0) as? android.widget.ImageView)?.setColorFilter(
-                Color.parseColor(if (on) CyberUi.CYAN else CyberUi.SUBTEXT)
+            (tab.getChildAt(0) as? android.widget.ImageView)?.imageTintList = android.content.res.ColorStateList.valueOf(
+                uiColor(if (on) CyberUi.CYAN else CyberUi.SUBTEXT)
             )
             (tab.getChildAt(1) as? TextView)?.setTextColor(
-                Color.parseColor(if (on) CyberUi.TEXT else CyberUi.SUBTEXT)
+                uiColor(if (on) CyberUi.TEXT else CyberUi.SUBTEXT)
             )
         }
     }
@@ -212,12 +207,12 @@ class LightStudioActivity : AppCompatActivity() {
             if (on) CyberUi.ACCENT else CyberUi.BORDER,
             99
         )
-        (chipSynergy.getChildAt(0) as? android.widget.ImageView)?.setColorFilter(
-            Color.parseColor(if (on) CyberUi.CYAN else CyberUi.MUTED)
+        (chipSynergy.getChildAt(0) as? android.widget.ImageView)?.imageTintList = android.content.res.ColorStateList.valueOf(
+            uiColor(if (on) CyberUi.CYAN else CyberUi.MUTED)
         )
         (chipSynergy.getChildAt(1) as? TextView)?.apply {
             text = if (on) "SYNC" else "SOLO"
-            setTextColor(Color.parseColor(if (on) CyberUi.CYAN else CyberUi.MUTED))
+            setTextColor(uiColor(if (on) CyberUi.CYAN else CyberUi.MUTED))
         }
     }
 
@@ -289,13 +284,13 @@ class LightStudioActivity : AppCompatActivity() {
             text = LightSynergyEngine.lastMirrorLog
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         mirrorStrip.addView(TextView(this).apply {
             text = "BLE ${BleLightManager.getConnectedCount()}/${allLights.size}"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         contentHost.addView(mirrorStrip)
 
@@ -337,7 +332,7 @@ class LightStudioActivity : AppCompatActivity() {
                     text = gs.label
                     textSize = 16f
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor(if (sel) CyberUi.CYAN else CyberUi.TEXT))
+                    setTextColor(uiColor(if (sel) CyberUi.CYAN else CyberUi.TEXT))
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (bound.isNotEmpty()) {
                     head.addView(CyberUi.statusDot(this, if (onlineCnt > 0) CyberUi.GREEN else CyberUi.AMBER, 6).apply {
@@ -347,7 +342,7 @@ class LightStudioActivity : AppCompatActivity() {
                         text = "${bound.size}"
                         textSize = 11f
                         typeface = Typeface.MONOSPACE
-                        setTextColor(Color.parseColor(CyberUi.CYAN))
+                        setTextColor(uiColor(CyberUi.CYAN))
                     })
                 }
                 card.addView(head)
@@ -356,14 +351,14 @@ class LightStudioActivity : AppCompatActivity() {
                     text = gs.powerText
                     textSize = 17f
                     typeface = Typeface.MONOSPACE
-                    setTextColor(Color.parseColor(if (gs.powerRaw == 0xFF) CyberUi.MUTED else CyberUi.TEXT))
+                    setTextColor(uiColor(if (gs.powerRaw == 0xFF) CyberUi.MUTED else CyberUi.TEXT))
                     setPadding(0, CyberUi.dp(4), 0, CyberUi.dp(2))
                 })
                 card.addView(TextView(this).apply {
                     text = "${gs.dimPercent}% · ${gs.cctKelvin}K"
                     textSize = 10.5f
                     typeface = Typeface.MONOSPACE
-                    setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                    setTextColor(uiColor(CyberUi.SUBTEXT))
                 })
 
                 row.addView(card, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -393,13 +388,13 @@ class LightStudioActivity : AppCompatActivity() {
             textSize = 14f
             letterSpacing = 0.12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         dHead.addView(TextView(this).apply {
             text = "${cur.powerSource.description} · ${cur.powerText} (${cur.dimPercent}%)"
             textSize = 14f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         detailCard.addView(dHead)
 
@@ -445,13 +440,13 @@ class LightStudioActivity : AppCompatActivity() {
             text = "CCT"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val tvCctReadout = TextView(this).apply {
             text = "${cur.cctKelvin}K"
             textSize = 12.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }
         cctHead.addView(tvCctReadout)
         detailCard.addView(cctHead)
@@ -522,7 +517,7 @@ class LightStudioActivity : AppCompatActivity() {
             text = "HSI"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             setPadding(0, 0, CyberUi.dp(8), 0)
         })
         listOf(
@@ -549,7 +544,7 @@ class LightStudioActivity : AppCompatActivity() {
             textSize = 11f
             letterSpacing = 0.1f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bHead.addView(CyberUi.chip(this, "绑定灯具", R.drawable.ic_aurora_plus, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.CYAN, false) {
             activeTab = 1
@@ -564,7 +559,7 @@ class LightStudioActivity : AppCompatActivity() {
                 textSize = 11.5f
                 typeface = Typeface.MONOSPACE
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.MUTED))
                 background = CyberUi.box(this@LightStudioActivity, CyberUi.SURFACE_INPUT, CyberUi.BORDER, 10)
                 setPadding(CyberUi.dp(12), CyberUi.dp(14), CyberUi.dp(12), CyberUi.dp(14))
             })
@@ -600,13 +595,13 @@ class LightStudioActivity : AppCompatActivity() {
             text = light.name
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         info.addView(TextView(this).apply {
             text = "${light.brand.code} · ${light.policy.label} · ${light.flashPulseMs}ms"
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -720,13 +715,13 @@ class LightStudioActivity : AppCompatActivity() {
             text = light.name
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         titleCol.addView(TextView(this).apply {
             text = "${light.brand.label} · ${light.mac}"
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -827,13 +822,13 @@ class LightStudioActivity : AppCompatActivity() {
             text = dev.name
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         info.addView(TextView(this).apply {
             text = "${dev.brand.label} · ${dev.rssi}dBm · ${dev.mac}"
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
         })
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(CyberUi.chip(this, "绑定 ${('A' + selectedGroup)}", R.drawable.ic_aurora_plus, "#132928", CyberUi.ACCENT, CyberUi.CYAN, false) {
@@ -942,7 +937,7 @@ class LightStudioActivity : AppCompatActivity() {
                 text = String.format("%02d", idx + 1)
                 textSize = 14f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(if (active) CyberUi.CYAN else CyberUi.SUBTEXT))
+                setTextColor(uiColor(if (active) CyberUi.CYAN else CyberUi.SUBTEXT))
                 setPadding(0, 0, CyberUi.dp(10), 0)
             })
             val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -956,13 +951,13 @@ class LightStudioActivity : AppCompatActivity() {
                 text = "$gLbl · $paramStr"
                 textSize = 13f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.TEXT))
+                setTextColor(uiColor(CyberUi.TEXT))
             })
             mid.addView(TextView(this).apply {
                 text = if (step.waitTrigger) "WAIT SHUTTER" else "${step.durationMs} ms"
                 textSize = 11f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(if (step.waitTrigger) CyberUi.MAGENTA else CyberUi.SUBTEXT))
+                setTextColor(uiColor(if (step.waitTrigger) CyberUi.MAGENTA else CyberUi.SUBTEXT))
             })
             card.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             card.addView(CyberUi.iconBtn(this, R.drawable.ic_aurora_trash, CyberUi.RED, sizeDp = 30, iconDp = 14) {
@@ -978,7 +973,7 @@ class LightStudioActivity : AppCompatActivity() {
 
     private fun makeDarkDialogBox(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(Color.parseColor(CyberUi.SURFACE))
+        setBackgroundColor(uiColor(CyberUi.SURFACE))
         setPadding(CyberUi.dp(18), CyberUi.dp(14), CyberUi.dp(18), CyberUi.dp(10))
     }
 
@@ -986,7 +981,7 @@ class LightStudioActivity : AppCompatActivity() {
         text = textStr
         textSize = 11.5f
         typeface = Typeface.MONOSPACE
-        setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+        setTextColor(uiColor(CyberUi.SUBTEXT))
         setPadding(0, CyberUi.dp(8), 0, CyberUi.dp(4))
     }
 
@@ -995,8 +990,8 @@ class LightStudioActivity : AppCompatActivity() {
             inputType = inputTypeFlag
             hint = hintStr
             setText(value)
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             typeface = Typeface.MONOSPACE
             textSize = 13.5f
             background = CyberUi.box(this@LightStudioActivity, CyberUi.SURFACE_INPUT, CyberUi.BORDER, 10)
@@ -1014,7 +1009,7 @@ class LightStudioActivity : AppCompatActivity() {
         box.addView(etName)
         box.addView(makeDarkLabel("BRAND (GODOX / ZHIYUN / SIDANDE / NOR / AMARAN)"))
         box.addView(etBrand)
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("手动绑定灯具")
             .setView(box)
             .setPositiveButton("绑定") { _, _ ->
@@ -1068,7 +1063,7 @@ class LightStudioActivity : AppCompatActivity() {
             box.addView(makeDarkLabel("MESH APPKEY (32 HEX)"))
             box.addView(etApp)
         }
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle(light.name)
             .setView(box)
             .setPositiveButton("保存") { _, _ ->
@@ -1103,7 +1098,7 @@ class LightStudioActivity : AppCompatActivity() {
         box.addView(makeDarkLabel("HUE (0-360)")); box.addView(etHue)
         box.addView(makeDarkLabel("DURATION ms (0=WAIT SHUTTER)")); box.addView(etDur)
 
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("STEP ${String.format("%02d", index + 1)}")
             .setView(box)
             .setPositiveButton("保存") { _, _ ->
@@ -1148,13 +1143,13 @@ class LightStudioActivity : AppCompatActivity() {
                 textSize = 11f
                 letterSpacing = 0.14f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                setTextColor(uiColor(CyberUi.SUBTEXT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@LightStudioActivity).apply {
                 text = meta
                 textSize = 11f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.CYAN))
+                setTextColor(uiColor(CyberUi.CYAN))
             })
         }
 
@@ -1164,7 +1159,7 @@ class LightStudioActivity : AppCompatActivity() {
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@LightStudioActivity, CyberUi.SURFACE, CyberUi.BORDER, 12)
             setPadding(CyberUi.dp(12), CyberUi.dp(16), CyberUi.dp(12), CyberUi.dp(16))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

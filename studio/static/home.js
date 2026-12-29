@@ -69,8 +69,8 @@ function chooseTab(practice, focus = true) {
   $("update").hidden = practice;
   $("practice").hidden = !practice;
   text("spaceName", practice ? "模拟引闪" : "刷写固件");
-  $("writeStatus").hidden = practice;
-  text("pathName", practice ? "离线练习" : !$("step3").hidden ? "连接与刷写" :
+  $("writeStatus").hidden = practice || !$("writeStatus").textContent;
+  text("pathName", practice ? "分组测试" : !$("step3").hidden ? "连接与刷写" :
     !$("step2").hidden ? "准备固件" : state.family || "设备目录");
   if (practice) showStudio();
   $("simTab").setAttribute("aria-pressed", String(practice));
@@ -87,12 +87,12 @@ function chooseTab(practice, focus = true) {
 
 function step(index) {
   const headings = [
-    ["选择要刷写的设备", "查看机身上的完整型号和版本标记，确认后再选择。"],
-    ["准备固件", "选择一种方式准备文件。这一步不会改动设备。"],
-    ["连接与刷写", "可以先用虚拟设备演练，或连接真机并核对信息。"]
+    ["选择要刷写的设备", "按型号或卡口查找，选择要制作或刷写的固件。"],
+    ["准备固件", "获取完整固件，或从本机导入或制作。"],
+    ["连接与刷写", "连接设备并检查型号，确认后写入。"]
   ];
   text("heading", headings[index - 1][0]);
-  text("subheading", headings[0][1]);
+  text("subheading", headings[index - 1][1]);
   presentTarget(index);
   if (index === 1) decorateList();
   document.querySelectorAll(".steps li").forEach((li, i) => {
@@ -110,7 +110,7 @@ function step(index) {
     state.file = null;
     state.mode = state.revision = "";
     document.querySelectorAll(".pick").forEach(b => b.removeAttribute("aria-pressed"));
-    writeStatus("尚未写入设备");
+    writeStatus("");
   }
   if (index === 1) {
     state.target = null;
@@ -124,6 +124,7 @@ function writeStatus(label, real = false) {
   if (real) state.lastWrite = label;
   else if (state.lastWrite) { label = state.lastWrite; real = true; }
   text("writeStatus", label);
+  $("writeStatus").hidden = !label || $("update").hidden;
   $("writeStatus").classList.toggle("real", real);
 }
 
@@ -186,7 +187,7 @@ async function identifyOriginal(file) {
       report("该文件未匹配 LumaFlash 固件目录。可查本机以前的升级记录，或请设备售后确认版本。");
       return;
     }
-    const boards = result.matches.map(row => [row.name, row.mount && row.mount + " 卡口", row.board,
+    const boards = result.matches.map(row => [row.name, row.mount && row.mount + " 卡口", Luma.boardName(row),
       row.version, "(" + row.id + ")"].filter(Boolean).join(" · "));
     const title = boards.length === 1 ? "匹配 LumaFlash 目录登记项：" : "同一文件匹配多个 LumaFlash 目录登记项：";
     const families = [...new Set(result.matches.map(match =>
@@ -202,9 +203,9 @@ const isMount = token => /^[cnsfolp]$/i.test(token);
 function matches(row, query) {
   const term = compact(query);
   if (!term) return true;
-  if (term.includes("z01") && !term.includes("无z01") && row.board === "无 Z01") return false;
+  if (term.includes("z01") && !term.includes("无z01") && row.board === "标准版") return false;
   const mounts = row.mount.split("/");
-  const fields = [row.id, row.family, row.name, row.board, row.role, describe(row)].map(compact);
+  const fields = [row.id, row.family, row.name, row.board, row.searchBoard, row.role, describe(row)].map(compact);
   if (isMount(term)) return mounts.includes(term.toUpperCase());
   return fields.some(value => value.includes(term)) ||
     query.trim().split(/\s+/).every(word => {
@@ -214,25 +215,28 @@ function matches(row, query) {
     });
 }
 
-const versionEvidenceHint = "标记缺失或看不清时，可查本机以前的升级记录，也可请设备售后确认版本。";
+const versionEvidenceHint = "可查本机以前的升级记录，也可请设备售后确认版本。";
+
+const trialHint = "分不清时可先试一版。写入完成后若功能异常，重新进入升级模式，换刷同型号、同卡口、同协议的另一版。";
 
 function versionHint(family, row) {
   let note = "";
   if (family === "AD200 Pro") {
     const version = row ? `当前选项：${row.id === "ad200a" ? "Version A 版" : "普通版"}。` : "";
-    note = version + "AD200 Pro 有普通版和 Version A 版；机身上的 Version A 标记可作为线索。" + versionEvidenceHint;
+    note = version + "AD200 Pro 一代有普通版和 Version A 版。" + trialHint;
   } else if (family === "X2T") {
-    note = "先确认卡口，再核对本机适用的固件版本。能读到 Z01、Z02 等机身标记时，可作为线索。" + versionEvidenceHint;
+    note = "X2T-S、C、N 的 G3 Legacy 有标准版和 Z01。C 口 Z02 使用 G3 V2.0，单独选择。" + trialHint;
   } else if (row?.id === "x3pron") {
     note = "完整固件的普通版和联动版都会改写热靴。如需保留热靴，请用本机制作。";
   } else if (row?.board) {
-    note = "请核对机身标记是否与所选版本一致。不要仅凭文件名判断。";
+    note = "请核对型号、卡口和升级协议，可按已有固件文件查版本。";
   }
+  $("modelWarning").classList.toggle("warn", row?.id === "x3pron");
   text("modelWarning", note);
   $("modelWarning").hidden = !note;
 }
 
-function list() {
+function list(mount = "") {
   versionHint(state.family);
   $("boardChoices").replaceChildren();
   const query = $("query").value;
@@ -243,6 +247,27 @@ function list() {
     if (!matches(row, query)) continue;
     if (!groups.has(row.family)) groups.set(row.family, []);
     groups.get(row.family).push(row);
+  }
+  // Like the Android picker, narrow a family without discarding the search
+  // or automatically selecting a hardware revision.
+  const filters = $("mountChoices");
+  const versions = groups.get(state.family) || [];
+  const mounts = [...new Set(versions.map(row => row.mount))].sort();
+  filters.hidden = mounts.length < 2 || mounts.includes("");
+  filters.replaceChildren();
+  if (!filters.hidden) {
+    for (const name of ["", ...mounts]) {
+      const button = element("button", name || "全部卡口");
+      button.type = "button";
+      button.dataset.mount = name;
+      button.setAttribute("aria-pressed", String(name === mount));
+      button.onclick = () => {
+        list(name);
+        filters.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      };
+      filters.append(button);
+    }
+    if (mount) groups.set(state.family, versions.filter(row => row.mount === mount));
   }
   const results = document.createDocumentFragment();
   function add(row, title, note) {
@@ -286,7 +311,7 @@ function list() {
   $("results").replaceChildren(results);
   decorateList();
   $("results").scrollTop = 0;
-  text("count", (state.family ? state.family + " · 核对卡口和机身标记" : groups.size + " 个型号") + " · " + count + " 个版本");
+  text("count", (state.family ? state.family + " · 选择卡口和版本" : groups.size + " 个型号") + " · " + count + " 个版本");
 }
 
 function showPreparation() {
@@ -595,7 +620,6 @@ function presentTarget(index) {
   const format = document.createElement("code");
   format.textContent = row.generation;
   box.replaceChildren(Luma.instrument(row.family, row.category), model, version, format);
-  text("subheading", index === 2 ? "准备完整固件，或从本机选择文件。" : "准备完成。可先模拟刷写，再检查真机连接。");
   if (index === 3) {
     text("checkedName", state.file.filename);
     text("checkedDigest", state.file.digest);
@@ -652,7 +676,7 @@ async function init() {
   $("simTab").disabled = true;
   try {
     const result = await request("/api/guide/models");
-    const sorted = result.models.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", {numeric: true}));
+    const sorted = result.models.map(row => ({...row, searchBoard: row.board, board: Luma.boardName(row)})).sort((a, b) => a.name.localeCompare(b.name, "zh-CN", {numeric: true}));
     rig.catalog = sorted.slice();
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
@@ -701,7 +725,11 @@ for (const id of ["auto", "autoPanel"]) {
 for (const button of buttons("categories")) {
   button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; state.family = ""; list(); };
 }
-$("changeDevice").onclick = () => step(1);
+$("changeDevice").onclick = () => {
+  const previous = state.target?.id;
+  step(1);
+  buttons("results").find(button => button.dataset.device === previous)?.focus();
+};
 $("changeFile").onclick = () => {
   if (state.busy) return;
   const mode = state.mode;

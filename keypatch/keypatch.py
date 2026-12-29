@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""keypatch.py —— Godox固件"私有密钥(16 位同步字)"补丁工具。
+"""keypatch.py 为闪光灯、引闪器和接收器制作并验证增强固件。
 
 用法示例（在 <repo> 根目录下运行）::
 
@@ -415,7 +415,7 @@ def cmd_preview(args) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        description="Godox固件私有密钥(CC2500 16 位同步字)补丁工具",
+        description="LumaFlash 增强固件制作与验证工具，支持闪光灯、引闪器和接收器",
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("--version", action="version", version="%(prog)s " + common.TOOL_VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)

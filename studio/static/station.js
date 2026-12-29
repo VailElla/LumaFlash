@@ -141,7 +141,7 @@
       const list = visibleTargets();
       station.target = list.some(v => v.id === station.target) ? station.target : list[0]?.id || "";
       targets.replaceChildren(...list.map(entry => new Option(
-        [entry.model, entry.mount && entry.mount + " 卡口", entry.board, entry.input_version, entry.id].filter(Boolean).join(" · "), entry.id)));
+        [entry.model, entry.mount && entry.mount + " 卡口", Luma.boardName(entry), entry.input_version, entry.id].filter(Boolean).join(" · "), entry.id)));
       if (!list.length) targets.add(new Option("没有匹配的固件",""));
       targets.value = station.target;
       const target = destination();
@@ -372,7 +372,7 @@
       lines.push(hint("增强固件 · KEY " + payload.body.key));
       if (payload.body.options?.overdrive_level === "1.3") lines.push(note("1.3/1 超频存在设备损坏风险。","alert"));
     }
-    if (payload.body.force) lines.push(note("手动选版已开启，型号可能不匹配。选错可能导致设备无法启动。","alert"));
+    if (payload.body.force) lines.push(note("已手动选版。请核对设备型号、卡口、升级协议和所选固件。","alert"));
     if (manual) lines.push(el("label","check-line",confirmation,"已逐项核实机身型号、卡口、硬件版本和固件来源一致。"));
     return modal("核对并写入真机",lines,{accept:"确认写入真机",danger:true,check:() => {
       if (!manual || confirmation.checked) return true;

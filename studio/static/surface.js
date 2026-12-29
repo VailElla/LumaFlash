@@ -133,7 +133,15 @@
     button.addEventListener('click', () => document.getElementById(button.dataset.help).showModal());
   }
   decorate();
-  window.Luma = {icon, instrument, decorate};
+  // Keep the signed catalog identity intact. These are names for display only.
+  function boardName(row) {
+    if (row.id === "ad200") return "普通版";
+    if (row.id === "ad200a") return "Version A 版";
+    if (["x2tc_v1", "x2ts_v1", "x2tn"].includes(row.id)) return "标准版";
+    return row.identity?.board ?? row.board;
+  }
+
+  window.Luma = {icon, instrument, decorate, boardName};
 })();
 
 // A single interface preference follows the user between guide, practice and advanced pages.

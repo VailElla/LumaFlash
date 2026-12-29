@@ -20,24 +20,6 @@ import androidx.core.graphics.PathParser
 import kotlin.math.roundToInt
 
 /** The native guide and the simulated lighting desk use the same control scale. */
-internal object StudioColors {
-    val ink = Color.rgb(23, 35, 48)
-    val night = Color.rgb(25, 36, 48)
-    val muted = Color.rgb(82, 96, 111)
-    val canvas = Color.rgb(244, 245, 245)
-    val paper = Color.WHITE
-    val line = Color.rgb(218, 224, 227)
-    val soft = Color.rgb(235, 239, 242)
-    val orange = Color.rgb(255, 119, 71)
-    val copper = Color.rgb(159, 55, 20)
-    val warm = Color.rgb(255, 240, 231)
-    val green = Color.rgb(16, 102, 80)
-    val mint = Color.rgb(227, 245, 236)
-    val danger = Color.rgb(165, 42, 51)
-    val blush = Color.rgb(254, 238, 239)
-    val mist = Color.rgb(205, 217, 227)
-}
-
 internal fun Context.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
 private val Context.displayPreferences
@@ -69,15 +51,26 @@ internal fun View.inset(horizontal: Int, vertical: Int = horizontal) {
     setPadding(h, v, h, v)
 }
 
-internal fun Context.shape(color: Int, radius: Int = 14, stroke: Int = Color.TRANSPARENT) =
-    GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-        if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
+internal class StudioShape(private val widthPx: Int, private var fill: Int, private var edge: Int) : GradientDrawable() {
+    init { paintShape() }
+
+    private fun paintShape() {
+        setColor(fill)
+        if (edge != Color.TRANSPARENT) setStroke(widthPx, edge)
     }
 
+    fun retint() {
+        fill = StudioColors.resolve(fill)
+        edge = StudioColors.resolve(edge)
+        paintShape()
+    }
+}
+
+internal fun Context.shape(color: Int, radius: Int = 14, stroke: Int = Color.TRANSPARENT) =
+    StudioShape(dp(1), color, stroke).apply { cornerRadius = dp(radius).toFloat() }
+
 internal fun Context.clickSurface(color: Int, radius: Int = 10, stroke: Int = Color.TRANSPARENT): RippleDrawable {
-    val ripple = if (color == StudioColors.night) 0x38FFFFFF else 0x180A2533
+    val ripple = if (color == StudioColors.primary) 0x38FFFFFF else 0x180A2533
     return RippleDrawable(ColorStateList.valueOf(ripple), shape(color, radius, stroke), shape(Color.WHITE, radius))
 }
 
@@ -180,6 +173,7 @@ internal class Symbol(context: Context, mark: Mark, color: Int) : View(context) 
         strokeJoin = Paint.Join.ROUND
     }
 
+    fun retintSymbol() = tint(StudioColors.resolve(pen.color))
     fun tint(color: Int) { pen.color = color; invalidate() }
 
     override fun onDraw(canvas: Canvas) {

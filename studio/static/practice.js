@@ -744,7 +744,7 @@ function drawDisplay(root, card) {
     parts.push(placeholder);
   } else {
     const msg = card.downloading ? "正在联网获取并校验固件…" :
-      d?.reason ? "暂无设备画面，可直接练习分组与试闪。" : card.error || "正在准备设备画面…";
+      d?.reason ? "暂无设备画面，可直接测试分组与试闪。" : card.error || "正在准备设备画面…";
     const placeholder = element("div", msg, "empty-display");
     if (!card.downloading && !profiles.has(card.item) && d?.execution === "model") {
       const load = control("联网加载画面", () => {

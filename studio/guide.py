@@ -372,7 +372,7 @@ def _existing(row, source, filename):
             return fw, "增强固件"
         if row["panel"] and digest == entry.get("lumasync", {}).get("sha256"):
             return fw, _LABELS["panel"]
-    raise ValueError("无法确认这个文件属于所选版本。请核对机身标记和版本，自定义文件请使用高级工具。")
+    raise ValueError("无法确认这个文件属于所选版本。请核对型号和固件版本，自定义文件请使用高级工具。")
 
 
 # External baselines are the authors' original release assets. Their hashes

@@ -10,6 +10,26 @@ RELEASES = "https://github.com/VailElla/LumaFlash/releases"
 
 
 class DownloadLinks(unittest.TestCase):
+    def test_localized_guides_link_to_firmware_selection_before_simulation(self):
+        readmes = [ROOT / "README.md", *(ROOT / "docs/readme").glob("README.*.md")]
+        self.assertEqual(len(readmes), 10)
+        for page in readmes:
+            with self.subTest(page=page.name):
+                text = page.read_text(encoding="utf-8")
+                self.assertLess(text.index("刷写固件"), text.index("模拟引闪"))
+                self.assertIn("USAGE.zh-CN.md#variants", text)
+                self.assertNotRegex(text, r"\[!WARNING\]|X3 Pro N|AD200 Pro|X2T|LumaSync")
+                links = re.findall(r'\]\(([^)]+)\)|href="([^"]+)"', text)
+                for markdown, html in links:
+                    href = markdown or html
+                    if href.startswith("https://"):
+                        continue
+                    path, _, anchor = href.partition("#")
+                    target = page.parent / path
+                    self.assertTrue(target.is_file(), href)
+                    if anchor:
+                        self.assertIn(f'id="{anchor}"', target.read_text(encoding="utf-8"), href)
+
     def test_installers_match_the_release_link_on_the_homepage(self):
         home = (ROOT / "README.md").read_text(encoding="utf-8")
         versions = re.findall(r"\]\(" + re.escape(RELEASES) + r"/tag/apps-([0-9.]+)\)", home)

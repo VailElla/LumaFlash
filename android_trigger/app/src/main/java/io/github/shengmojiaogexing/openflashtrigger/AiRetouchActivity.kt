@@ -1,7 +1,6 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.ContentUris
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -35,7 +34,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
@@ -48,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   画布舞台（长按原图对比）-> 渲染 + 张数(1~4) -> 提示词 + 分组/预设(完整 yushe.json + 自定义保存/删除)
  *   -> 可折叠图像输入(2x2 四槽参考图) -> 平台与模型 2x2 网格(仅 GRS 云端 / New API)
  */
-class AiRetouchActivity : AppCompatActivity() {
+class AiRetouchActivity : StudioActivity() {
 
     private enum class Tab { QUICK, IMG2IMG, GALLERY, LOGS, SETTINGS }
 
@@ -155,8 +153,6 @@ class AiRetouchActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor(CyberUi.BG)
-        window.navigationBarColor = Color.parseColor(CyberUi.BG)
 
         provider = Prefs.getAiProvider(this)
         selectedModel = Prefs.getAiModel(this, provider)
@@ -211,14 +207,14 @@ class AiRetouchActivity : AppCompatActivity() {
     private fun buildRootUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
         }
 
         // ==================== 左侧固定侧边栏（56dp，与幻梦 .app-sidebar 一致） ====================
         val sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.parseColor(CyberUi.SURFACE))
+            setBackgroundColor(uiColor(CyberUi.SURFACE))
             setPadding(CyberUi.dp(5), CyberUi.dp(10), CyberUi.dp(5), CyberUi.dp(10))
         }
 
@@ -227,7 +223,7 @@ class AiRetouchActivity : AppCompatActivity() {
             textSize = 14f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
             background = CyberUi.gradientBox(this@AiRetouchActivity, CyberUi.CYAN, CyberUi.BLUE, 10)
             layoutParams = LinearLayout.LayoutParams(CyberUi.dp(38), CyberUi.dp(38)).apply {
                 bottomMargin = CyberUi.dp(12)
@@ -247,7 +243,7 @@ class AiRetouchActivity : AppCompatActivity() {
         sidebar.addView(navCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         sidebar.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BORDER))
+            setBackgroundColor(uiColor(CyberUi.BORDER))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, CyberUi.dp(1)).apply {
                 bottomMargin = CyberUi.dp(8)
             }
@@ -261,13 +257,13 @@ class AiRetouchActivity : AppCompatActivity() {
 
         root.addView(sidebar, LinearLayout.LayoutParams(CyberUi.dp(56), ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BORDER))
+            setBackgroundColor(uiColor(CyberUi.BORDER))
             layoutParams = LinearLayout.LayoutParams(CyberUi.dp(1), ViewGroup.LayoutParams.MATCH_PARENT)
         })
 
         // ==================== 右侧主工作区 ====================
         val mainFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor(CyberUi.BG))
+            setBackgroundColor(uiColor(CyberUi.BG))
         }
         mainWorkspaceFrame = mainFrame
         val vQuick = buildQuickTab()
@@ -302,7 +298,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 text = label
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                setTextColor(uiColor(CyberUi.SUBTEXT))
                 setPadding(0, CyberUi.dp(3), 0, 0)
             })
             setOnClickListener { switchTab(tab) }
@@ -322,7 +318,7 @@ class AiRetouchActivity : AppCompatActivity() {
             addView(TextView(this@AiRetouchActivity).apply {
                 text = label
                 textSize = 9.5f
-                setTextColor(Color.parseColor(tintHex))
+                setTextColor(uiColor(tintHex))
                 setPadding(0, CyberUi.dp(2), 0, 0)
             })
             setOnClickListener { onClick() }
@@ -335,8 +331,8 @@ class AiRetouchActivity : AppCompatActivity() {
             val on = k == tab
             box.background = if (on) CyberUi.box(this, "#0C2135", CyberUi.CYAN, 9) else null
             val fg = if (on) CyberUi.CYAN else CyberUi.SUBTEXT
-            (box.getChildAt(0) as? ImageView)?.setColorFilter(Color.parseColor(fg))
-            (box.getChildAt(1) as? TextView)?.setTextColor(Color.parseColor(fg))
+            (box.getChildAt(0) as? ImageView)?.imageTintList = android.content.res.ColorStateList.valueOf(uiColor(fg))
+            (box.getChildAt(1) as? TextView)?.setTextColor(uiColor(fg))
         }
         if (tab == Tab.GALLERY) refreshGallery()
         if (tab == Tab.LOGS) refreshLogs()
@@ -378,14 +374,14 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "点击选图 / 自动载入最新拍摄照片"
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         tvQuickCompareBadge = TextView(this).apply {
             text = "AFTER · 长按对比"
             textSize = 10f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.CYAN, CyberUi.CYAN, 6)
             setPadding(CyberUi.dp(7), CyberUi.dp(2), CyberUi.dp(7), CyberUi.dp(2))
             visibility = View.GONE
@@ -410,7 +406,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "LUMINA QUICK · 38 原子精修"
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             isSingleLine = true
         }
         stageBar.addView(tvQuickInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -444,7 +440,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "意图 · NB3 原子精修"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         intentHead.addView(CyberUi.chip(this, "转到专业生图", null, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.CYAN) {
             compileQuickPromptAsync { compiled ->
@@ -468,7 +464,7 @@ class AiRetouchActivity : AppCompatActivity() {
 
         tvQuickPresetSummary = TextView(this).apply {
             textSize = 11f
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             setPadding(0, CyberUi.dp(6), 0, CyberUi.dp(6))
         }
         intentCard.addView(tvQuickPresetSummary)
@@ -507,8 +503,8 @@ class AiRetouchActivity : AppCompatActivity() {
             minLines = 2
             maxLines = 4
             gravity = Gravity.TOP or Gravity.START
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.BG, CyberUi.BORDER, 8)
             setPadding(CyberUi.dp(9), CyberUi.dp(7), CyberUi.dp(9), CyberUi.dp(7))
             layoutParams = LinearLayout.LayoutParams(
@@ -573,7 +569,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "立即快速出图"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
         }
         btnQuickGo.addView(tvQuickRunLabel)
         genCard.addView(btnQuickGo)
@@ -735,7 +731,7 @@ class AiRetouchActivity : AppCompatActivity() {
         }
         hdr.addView(TextView(this).apply {
             text = "提示词参数微调"
-            textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor(CyberUi.CYAN))
+            textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(uiColor(CyberUi.CYAN))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         hdr.addView(CyberUi.chip(this, "重置默认", null, CyberUi.SURFACE_ALT, CyberUi.BORDER, CyberUi.SUBTEXT) {
             preset.params.forEach { pMap[it.key] = it.defaultValue }
@@ -748,7 +744,7 @@ class AiRetouchActivity : AppCompatActivity() {
         for (field in preset.fields) {
             card.addView(TextView(this).apply {
                 text = field.name
-                textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor(CyberUi.TEXT))
+                textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(uiColor(CyberUi.TEXT))
                 setPadding(0, CyberUi.dp(4), 0, CyberUi.dp(4))
             })
             val etField = EditText(this).apply {
@@ -756,8 +752,8 @@ class AiRetouchActivity : AppCompatActivity() {
                 hint = field.hint.ifEmpty { field.defaultValue }
                 textSize = 12f
                 isSingleLine = true
-                setTextColor(Color.parseColor(CyberUi.TEXT))
-                setHintTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.TEXT))
+                setHintTextColor(uiColor(CyberUi.MUTED))
                 background = CyberUi.box(this@AiRetouchActivity, CyberUi.SURFACE, CyberUi.BORDER, 8)
                 setPadding(CyberUi.dp(9), CyberUi.dp(6), CyberUi.dp(9), CyberUi.dp(6))
                 layoutParams = LinearLayout.LayoutParams(
@@ -806,22 +802,22 @@ class AiRetouchActivity : AppCompatActivity() {
             }
             pRow.addView(TextView(this).apply {
                 text = param.label
-                textSize = 12f; setTextColor(Color.parseColor(CyberUi.TEXT))
+                textSize = 12f; setTextColor(uiColor(CyberUi.TEXT))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val tvVal = TextView(this).apply {
                 text = if (pctInit == 0) "关闭" else "$pctInit%"
                 textSize = 11.5f; typeface = Typeface.MONOSPACE
                 gravity = Gravity.END
                 isSingleLine = true
-                setTextColor(Color.parseColor(if (pctInit == 0) CyberUi.MUTED else CyberUi.CYAN))
+                setTextColor(uiColor(if (pctInit == 0) CyberUi.MUTED else CyberUi.CYAN))
                 // 固定宽度：拖动时「关闭」↔「100%」宽度不变，彻底杜绝触发 ScrollView relayout 跳动
                 layoutParams = LinearLayout.LayoutParams(CyberUi.dp(50), ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             pRow.addView(tvVal)
             card.addView(pRow)
 
-            val cyanTint = ColorStateList.valueOf(Color.parseColor(CyberUi.CYAN))
-            val trackBgTint = ColorStateList.valueOf(Color.parseColor(CyberUi.BORDER))
+            val cyanTint = ColorStateList.valueOf(uiColor(CyberUi.CYAN))
+            val trackBgTint = ColorStateList.valueOf(uiColor(CyberUi.BORDER))
             val sb = SeekBar(this).apply {
                 max = 100
                 progress = pctInit
@@ -862,7 +858,7 @@ class AiRetouchActivity : AppCompatActivity() {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                         pMap[param.key] = progress / 100.0
                         tvVal.text = if (progress == 0) "关闭" else "$progress%"
-                        tvVal.setTextColor(Color.parseColor(if (progress == 0) CyberUi.MUTED else CyberUi.CYAN))
+                        tvVal.setTextColor(uiColor(if (progress == 0) CyberUi.MUTED else CyberUi.CYAN))
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {
                         val focused = currentFocus
@@ -882,7 +878,7 @@ class AiRetouchActivity : AppCompatActivity() {
             if (param.desc.isNotEmpty()) {
                 card.addView(TextView(this).apply {
                     text = param.desc
-                    textSize = 10.5f; setTextColor(Color.parseColor(CyberUi.MUTED))
+                    textSize = 10.5f; setTextColor(uiColor(CyberUi.MUTED))
                     setPadding(0, 0, 0, CyberUi.dp(2))
                 })
             }
@@ -935,7 +931,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 textSize = 11.5f
                 typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 isSingleLine = true
-                setTextColor(Color.parseColor(if (active) CyberUi.CYAN else CyberUi.TEXT))
+                setTextColor(uiColor(if (active) CyberUi.CYAN else CyberUi.TEXT))
                 background = CyberUi.box(
                     this@AiRetouchActivity,
                     if (active) "#0C2135" else CyberUi.BG,
@@ -1019,14 +1015,14 @@ class AiRetouchActivity : AppCompatActivity() {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         tvCompareBadge = TextView(this).apply {
             text = "AFTER"
             textSize = 10f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.CYAN, CyberUi.CYAN, 6)
             setPadding(CyberUi.dp(7), CyberUi.dp(2), CyberUi.dp(7), CyberUi.dp(2))
             visibility = View.GONE
@@ -1056,7 +1052,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "NO IMAGE"
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             isSingleLine = true
         }
         stageFooter.addView(tvStageInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1099,7 +1095,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "渲染"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.BG))
+            setTextColor(uiColor(CyberUi.BG))
         }
         btnRender = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1117,7 +1113,7 @@ class AiRetouchActivity : AppCompatActivity() {
             textSize = 13f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.SURFACE, CyberUi.CYAN, 10)
             setPadding(CyberUi.dp(12), CyberUi.dp(11), CyberUi.dp(12), CyberUi.dp(11))
             setOnClickListener {
@@ -1148,7 +1144,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "提示词"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         promptHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tvCatSelect = makeSelectPill("-分组-") { showCategoryPicker() }
@@ -1162,8 +1158,8 @@ class AiRetouchActivity : AppCompatActivity() {
         etPrompt = EditText(this).apply {
             hint = "输入修图提示词，或从上方选择预设..."
             textSize = 12.5f
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.BG, CyberUi.BORDER, 9)
             setPadding(CyberUi.dp(10), CyberUi.dp(8), CyberUi.dp(10), CyberUi.dp(8))
             minLines = 3
@@ -1204,7 +1200,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "0 / 5000"
             textSize = 10f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
         }
         editorFooter.addView(tvCharCount)
         promptCard.addView(editorFooter)
@@ -1219,8 +1215,8 @@ class AiRetouchActivity : AppCompatActivity() {
             hint = "预设名称"
             textSize = 11.5f
             isSingleLine = true
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.BG, CyberUi.BORDER, 8)
             setPadding(CyberUi.dp(8), CyberUi.dp(6), CyberUi.dp(8), CyberUi.dp(6))
         }
@@ -1284,20 +1280,20 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "图像输入"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         refHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tvRefCount = TextView(this).apply {
             text = "0/4"
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             setPadding(0, 0, CyberUi.dp(8), 0)
         }
         tvRefToggle = TextView(this).apply {
             text = "参考图 · 收起"
             textSize = 11f
-            setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+            setTextColor(uiColor(CyberUi.SUBTEXT))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.SURFACE_ALT, CyberUi.BORDER, 7)
             setPadding(CyberUi.dp(8), CyberUi.dp(4), CyberUi.dp(8), CyberUi.dp(4))
         }
@@ -1362,13 +1358,13 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "平台与模型"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
         })
         platHead.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tvProviderBadge = TextView(this).apply {
             textSize = 10.5f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             setOnClickListener { switchTab(Tab.SETTINGS) }
         }
         platHead.addView(tvProviderBadge)
@@ -1404,7 +1400,7 @@ class AiRetouchActivity : AppCompatActivity() {
         TextView(this).apply {
             text = initial
             textSize = 11f
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.SURFACE_ALT, CyberUi.BORDER, 7)
             setPadding(CyberUi.dp(8), CyberUi.dp(4), CyberUi.dp(8), CyberUi.dp(4))
             maxWidth = CyberUi.dp(105)
@@ -1422,12 +1418,12 @@ class AiRetouchActivity : AppCompatActivity() {
         box.addView(TextView(this).apply {
             text = label
             textSize = 10f
-            setTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.MUTED))
         })
         val valueTv = TextView(this).apply {
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.TEXT))
+            setTextColor(uiColor(CyberUi.TEXT))
             isSingleLine = true
             setPadding(0, CyberUi.dp(3), 0, 0)
         }
@@ -1454,7 +1450,7 @@ class AiRetouchActivity : AppCompatActivity() {
             text = "GALLERY 0"
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(CyberUi.CYAN))
+            setTextColor(uiColor(CyberUi.CYAN))
         }
         bar.addView(tvGallerySummary, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(
@@ -1484,7 +1480,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 textSize = 12f
                 typeface = Typeface.MONOSPACE
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.MUTED))
                 setPadding(0, CyberUi.dp(40), 0, 0)
             })
             return
@@ -1551,8 +1547,8 @@ class AiRetouchActivity : AppCompatActivity() {
             hint = "搜索模型 / 提示词..."
             textSize = 12f
             isSingleLine = true
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.SURFACE, CyberUi.BORDER, 9)
             setPadding(CyberUi.dp(10), CyberUi.dp(7), CyberUi.dp(10), CyberUi.dp(7))
             addTextChangedListener(object : TextWatcher {
@@ -1589,7 +1585,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 textSize = 12f
                 typeface = Typeface.MONOSPACE
                 gravity = Gravity.CENTER
-                setTextColor(Color.parseColor(CyberUi.MUTED))
+                setTextColor(uiColor(CyberUi.MUTED))
                 setPadding(0, CyberUi.dp(40), 0, 0)
             })
             return
@@ -1612,26 +1608,26 @@ class AiRetouchActivity : AppCompatActivity() {
                 text = "${item.time} · ${item.provider}/${item.model}"
                 textSize = 10.5f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.CYAN))
+                setTextColor(uiColor(CyberUi.CYAN))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             top.addView(TextView(this).apply {
                 text = if (item.ok) "OK" else "ERR"
                 textSize = 10f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(if (item.ok) CyberUi.GREEN else CyberUi.RED))
+                setTextColor(uiColor(if (item.ok) CyberUi.GREEN else CyberUi.RED))
             })
             card.addView(top)
             card.addView(TextView(this).apply {
                 text = item.prompt.take(120)
                 textSize = 11.5f
-                setTextColor(Color.parseColor(CyberUi.TEXT))
+                setTextColor(uiColor(CyberUi.TEXT))
                 setPadding(0, CyberUi.dp(4), 0, 0)
             })
             card.addView(TextView(this).apply {
                 text = item.status
                 textSize = 10f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                setTextColor(uiColor(CyberUi.SUBTEXT))
                 setPadding(0, CyberUi.dp(3), 0, 0)
             })
             logContainer.addView(card)
@@ -1674,7 +1670,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 text = prov.title
                 textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor(accent))
+                setTextColor(uiColor(accent))
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
             if (prov == AiRetouchClient.Provider.GRS) {
@@ -1703,7 +1699,7 @@ class AiRetouchActivity : AppCompatActivity() {
                 text = if (Prefs.getAiApiKey(this@AiRetouchActivity, prov).isNotBlank()) "KEY SAVED" else "READY"
                 textSize = 10.5f
                 typeface = Typeface.MONOSPACE
-                setTextColor(Color.parseColor(CyberUi.SUBTEXT))
+                setTextColor(uiColor(CyberUi.SUBTEXT))
             }
             settingsStatusTvs[prov] = tvSt
             act.addView(tvSt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -1715,7 +1711,7 @@ class AiRetouchActivity : AppCompatActivity() {
                     val (ok, msg) = AiRetouchClient.testConnection(prov, etUrl.text.toString(), etKey.text.toString())
                     runOnUiThread {
                         tvSt.text = msg
-                        tvSt.setTextColor(Color.parseColor(if (ok) CyberUi.GREEN else CyberUi.RED))
+                        tvSt.setTextColor(uiColor(if (ok) CyberUi.GREEN else CyberUi.RED))
                     }
                 }
             }.apply {
@@ -1733,7 +1729,7 @@ class AiRetouchActivity : AppCompatActivity() {
                         runOnUiThread {
                             fetchedModelsByProvider[prov] = list
                             tvSt.text = "MODELS: ${list.size}"
-                            tvSt.setTextColor(Color.parseColor(CyberUi.GREEN))
+                            tvSt.setTextColor(uiColor(CyberUi.GREEN))
                         }
                     }
                 })
@@ -1771,8 +1767,8 @@ class AiRetouchActivity : AppCompatActivity() {
             } else {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             }
-            setTextColor(Color.parseColor(CyberUi.TEXT))
-            setHintTextColor(Color.parseColor(CyberUi.MUTED))
+            setTextColor(uiColor(CyberUi.TEXT))
+            setHintTextColor(uiColor(CyberUi.MUTED))
             background = CyberUi.box(this@AiRetouchActivity, CyberUi.BG, CyberUi.BORDER, 8)
             setPadding(CyberUi.dp(10), CyberUi.dp(8), CyberUi.dp(10), CyberUi.dp(8))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1794,7 +1790,7 @@ class AiRetouchActivity : AppCompatActivity() {
     // =========================================================================
     private fun showCategoryPicker() {
         val cats = listOf("全部") + presets.map { it.category }.distinct()
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("预设分组")
             .setItems(cats.toTypedArray()) { _, idx ->
                 selectedCategory = if (idx == 0) "" else cats[idx]
@@ -1808,7 +1804,7 @@ class AiRetouchActivity : AppCompatActivity() {
         val filtered = if (selectedCategory.isEmpty()) presets else presets.filter { it.category == selectedCategory }
         if (filtered.isEmpty()) return
         val names = filtered.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("选择预设")
             .setItems(names) { _, idx ->
                 val p = filtered[idx]
@@ -1823,7 +1819,7 @@ class AiRetouchActivity : AppCompatActivity() {
     private fun showProviderPicker() {
         val providers = AiRetouchClient.Provider.values()
         val items = providers.map { it.title }.toTypedArray()
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("平台 / 渠道")
             .setItems(items) { _, idx ->
                 provider = providers[idx]
@@ -1838,7 +1834,7 @@ class AiRetouchActivity : AppCompatActivity() {
     private fun showModelPicker() {
         val models = fetchedModelsByProvider[provider]?.takeIf { it.isNotEmpty() }
             ?: AiRetouchClient.defaultModelsFor(provider)
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("选择模型（${provider.shortTitle}）")
             .setItems(models.toTypedArray()) { _, idx ->
                 selectedModel = models[idx]
@@ -1851,7 +1847,7 @@ class AiRetouchActivity : AppCompatActivity() {
 
     private fun showResPicker() {
         val items = AiRetouchClient.RESOLUTIONS
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("画质")
             .setItems(items.toTypedArray()) { _, idx ->
                 selectedRes = items[idx]
@@ -1863,7 +1859,7 @@ class AiRetouchActivity : AppCompatActivity() {
 
     private fun showRatioPicker() {
         val items = AiRetouchClient.ASPECT_RATIOS
-        AlertDialog.Builder(this)
+        StudioAlert(this)
             .setTitle("比例")
             .setItems(items.toTypedArray()) { _, idx ->
                 selectedRatio = items[idx]
@@ -1908,7 +1904,7 @@ class AiRetouchActivity : AppCompatActivity() {
                     text = "+"
                     textSize = 20f
                     gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor(CyberUi.MUTED))
+                    setTextColor(uiColor(CyberUi.MUTED))
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 })
             }

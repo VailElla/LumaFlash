@@ -17,7 +17,7 @@
 
 ## Instala el firmware mejorado
 
-1. Abre la herramienta de instalación (**刷写固件**) y elige tu modelo y la versión correspondiente en la biblioteca sin conexión. También puedes importar un archivo de firmware completo compatible.
+1. Abre la herramienta de instalación (**刷写固件**) y elige [tu modelo y la versión correspondiente](../USAGE.zh-CN.md#variants) en la biblioteca sin conexión. También puedes importar un archivo de firmware completo compatible.
 2. En el ordenador, pulsa **获取并校验** para preparar y verificar el archivo. En Android, selecciona el firmware y consulta **文件详情** para ver los detalles. Si quieres elegir las mejoras, abre el creador de firmware (**制作增强固件**) en el ordenador.
 3. Conecta el dispositivo según la [guía de instalación del firmware](../USAGE.zh-CN.md#flash). Comprueba la conexión y confirma la escritura.
 

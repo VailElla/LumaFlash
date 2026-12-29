@@ -1,17 +1,18 @@
 # Using a LumaFlash release
 
+LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers and receivers.
+
 **Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6).
 
-| Release tag | What to use it for |
-| --- | --- |
-| `apps-` | Install or update the app. GitHub [Latest](https://github.com/VailElla/LumaFlash/releases/latest) points to the current app. |
-| `library-` | Use the [in-app library update](#installed-firmware-library) to refresh offline images. No manual download is needed. |
-| `fw-` | Choose [complete firmware](#download-complete-firmware) for a specific flash, trigger or receiver. |
-| `v` followed by a date | Use a [compatibility change package](#compatibility-change-packages) with the exact required input file. |
+Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check it. Connect the device in update mode, check the connection and confirm the write.
+
+- [Update the installed library](#installed-firmware-library) from the app.
+- [Download a complete image](#download-complete-firmware) to keep a local copy.
+- [Use a compatibility package](#compatibility-change-packages) with its matching input file.
 
 App and device firmware versions advance independently. Installing an app update leaves your equipment unchanged.
 
-For first-time installation, pairing, practice and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
+For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
 ## Application updates
 

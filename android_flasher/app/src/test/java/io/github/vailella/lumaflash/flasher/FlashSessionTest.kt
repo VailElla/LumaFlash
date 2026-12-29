@@ -330,7 +330,7 @@ class FlashSessionTest {
         connect(legacy)
         for ((id, model, marker) in listOf(
             Triple("ad200", "AD200 Pro", "普通版"),
-            Triple("x2ts_v1", "X2T-S", "早期板型（无 Z01）")
+            Triple("x2ts_v1", "X2T-S", "标准版")
         )) {
             val target = ReleaseTarget("test", id, model, "V1.0", "G3", "", true)
             load(raw.copy(target = target, checksumVerified = true))
