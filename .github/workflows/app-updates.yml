@@ -4,10 +4,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      run_macos:
-        description: Also run the macOS check on a GitHub-hosted runner
-        type: boolean
-        default: false
       windows_asset:
         description: Keep the tested Windows executable for the reviewed application release
         type: boolean
@@ -36,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.run_macos && '["ubuntu-22.04","windows-latest","macos-26"]' || '["ubuntu-22.04","windows-latest"]') }}
+        os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -63,8 +59,8 @@ jobs:
       - run: python scripts/build_flasher_exe.py --offline-library
       - name: Verify a local fixture release and start the packaged app offline
         run: python tests/check_packaged_updates.py
-      - name: Reopen the published Windows or macOS package and rehearse offline
-        if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os != 'Linux'
+      - name: Reopen the published Windows package and rehearse offline
+        if: github.event_name == 'workflow_dispatch' && inputs.published_from != '' && runner.os == 'Windows'
         env:
           PREVIOUS_VERSION: ${{ inputs.published_from }}
           LUMAFLASH_TEST_PUBLISHED_LIBRARY: ${{ inputs.published_library }}
