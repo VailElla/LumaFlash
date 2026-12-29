@@ -914,10 +914,21 @@ function senderCard(item, i) {
   const root = element("article", undefined, "sender-unit");
   const card = cardFor(item);
   root.dataset.unit = card.id;
-  const title = control("", () => {
+  const title = control("", event => {
+    const keepFocus = event.detail === 0 && document.activeElement === title;
     rig.active = i;
     expandedGroups = false;
     renderScene();
+    if (keepFocus && current() === item) {
+      const next = $("positions").querySelector('[data-unit="' + card.id + '"] .select-sender');
+      if (!next) return;
+      next.focus({preventScroll: true});
+      const rect = next.getBoundingClientRect();
+      const toolbarBottom = $("practice").querySelector(".page-title").getBoundingClientRect().bottom;
+      // The active master moves to the first row and can be under the sticky toolbar.
+      if (rect.top < Math.max(0, toolbarBottom) + 4 || rect.bottom > innerHeight - 4)
+        next.scrollIntoView({block: "center", behavior: "instant"});
+    }
   }, "caption select-sender");
   title.setAttribute("aria-pressed", String(i === rig.active));
   title.append(element("b", (i + 1) + " · " + modelFor(item).name),

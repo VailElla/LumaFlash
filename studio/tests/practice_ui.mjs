@@ -414,6 +414,44 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
   await click("#resetScene");
   await ready();
 
+  const sender = "#positions .select-sender";
+  const beforeSenderFocus = await evalJs('({open: $("senderConfig").open, x: scrollX, y: scrollY})');
+  const keypress = async (key, code, windowsVirtualKeyCode) => {
+    const event = {key, code, windowsVirtualKeyCode};
+    await cdp("Input.dispatchKeyEvent", {type:"rawKeyDown", ...event});
+    await cdp("Input.dispatchKeyEvent", {type:"keyUp", ...event});
+  };
+  for (const [width,height] of [[390,844],[960,630]]) {
+    await viewport(width,height);
+    await click("#addSender");
+    await ready();
+    const unit = await evalJs(`(() => {
+      const title = document.querySelector("${sender}");
+      title.focus();
+      return title.parentElement.dataset.unit;
+    })()`);
+    await keypress(" ", "Space", 32);
+    await waitFor("键盘已选择第一个主控", `document.querySelector("${sender}").getAttribute("aria-pressed") === "true"`);
+    check(width + "px 键盘选择主控后保留可见焦点", await evalJs(`(() => {
+      const focused = document.activeElement;
+      const bounds = focused.getBoundingClientRect();
+      const toolbar = $("practice").querySelector(".page-title").getBoundingClientRect();
+      return focused === document.querySelector("${sender}") &&
+        focused.parentElement.dataset.unit === ${JSON.stringify(unit)} &&
+        bounds.top >= Math.max(0,toolbar.bottom) && bounds.bottom <= innerHeight;
+    })()`));
+    await keypress("Tab", "Tab", 9);
+    check(width + "px 下一次 Tab 继续前进", await evalJs(`
+      document.activeElement !== document.body &&
+      document.activeElement !== document.querySelector("${sender}")
+    `));
+    await click("#resetScene");
+    await ready();
+  }
+  await viewport(1134,700);
+  await evalJs(`$("senderConfig").open = ${beforeSenderFocus.open};
+    window.scrollTo({left:${beforeSenderFocus.x}, top:${beforeSenderFocus.y}, behavior:"instant"});`);
+
   // A local dial fixture exercises pointer capture without pretending to provide firmware pixels.
   const point = await evalJs(`(() => {
     window.turns=[];
