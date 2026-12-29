@@ -391,7 +391,7 @@ SPEC = {
 
 DEVICE = _fam.make_device_info(SPEC)
 DEVICE["out_size"] = SPEC["fri_size"] + avr_controls.container.extra_length(avr_controls.SIZE)
-DEVICE["notes"] += " SHT 后新增 TX / RX / LOW / OD / PIN。默认发射「原版协议」、接收「增强」，两项功率扩展和单触点默认关。G1 载荷增加 3072 字节，升级器与回刷待实测。"
+DEVICE["notes"] += " SHT 后新增 TX / RX / LOW / OD / PIN。默认发射「原版协议」、接收「增强」，两项功率扩展和单触点默认关。G1 载荷增加 3072 字节。"
 DEVICE["usage"]["tip"] += " TX 与 RX 各自记忆。LOW 和 OD 只影响外灯，关闭后超范围请求暂停并提示 HLD。"
 
 

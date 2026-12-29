@@ -21,4 +21,4 @@
 
 当普通构建关闭增强触摸屏入口但保留 TTL 发射时，通过设置里的「功率显示设置 / STEP」进入。底栏保留 LOW、LINK、OD，增加 TTL 档位；首启与复位为 STD，点按切换 LINEAR，选择掉电保存，也会同步给热靴子控制器。增强触屏版保留原设置页，S 的 ID=99 构建使用 STEP 页，默认编入切换但仍以 STD 开机。关闭 ID=99 线性 TTL 可保留原样兼容构建。
 
-在已准备对应镜像的本地环境运行 `python keypatch/verify_x3pro_legacy_ttl.py` 检查 S 的 ID99 分支，再运行 `python keypatch/verify_x3pro_panel.py`，并回归 verify_hss、verify_shoot、verify_direct_ev、verify_x3pro_display 及 group_controls/verify.py。覆盖原生 STEP 按压、拖动、局部重绘、设置往返、四种开关组合、队列、相机输入和取消路径。仍须实机确认触控手感、掉电保持、无线时序及实际曝光。
+在已准备对应镜像的本地环境运行 `python keypatch/verify_x3pro_legacy_ttl.py` 检查 S 的 ID99 分支，再运行 `python keypatch/verify_x3pro_panel.py`，并回归 verify_hss、verify_shoot、verify_direct_ev、verify_x3pro_display 及 group_controls/verify.py。覆盖原生 STEP 按压、拖动、局部重绘、设置往返、四种开关组合、队列、相机输入和取消路径。

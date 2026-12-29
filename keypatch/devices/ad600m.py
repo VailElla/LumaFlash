@@ -344,7 +344,7 @@ SPEC = {
 DEVICE = _fam.make_device_info(SPEC)
 _rx.ad600_lamp.configure(DEVICE)
 DEVICE["out_size"] = SPEC["fri_size"] + _rx.container.extra_length(_rx.SIZES[SPEC["id"]])
-DEVICE["notes"] += " 手动接收版不提供 TTL 菜单。有效手动功率在灯端限幅，保留关闭帧。G1 升级及回退须实测。"
+DEVICE["notes"] += " 手动接收版不提供 TTL 菜单。有效手动功率在灯端限幅，保留关闭帧。G1 升级前请保留同版原始文件用于回退。"
 DEVICE["usage"]["tip"] += " 手动接收版不提供 TTL 菜单。"
 
 

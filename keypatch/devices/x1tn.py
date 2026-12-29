@@ -303,7 +303,7 @@ DEVICE["out_size"] = SPEC["fri_size"] + x1t_avr.image.extra_length(x1t_avr.pages
 DEVICE["notes"] += (
     " GR 之后三项为增强协议发射、低档扩展和 OD，默认均关。16 个组号分别记忆，最多同时显示五组。"
     "继续滚动可调灯、选择四个分组预设和扫描频道。扫描只显示建议，保留手选频道。"
-    f"G1 载荷增加 {x1t_avr.pages.size(SPEC)} 字节，升级器与回刷待实测。"
+    f"G1 载荷增加 {x1t_avr.pages.size(SPEC)} 字节。"
 )
 
 

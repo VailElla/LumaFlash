@@ -11,6 +11,7 @@ from typing import NamedTuple
 import container
 
 from . import it32_lights, lamp_blanking
+from .cm4_proii import t32_movt, t32_movw
 from .it32_panel_code import MODULES
 from .x3pro_family import _Asm
 
@@ -289,6 +290,43 @@ def _controls(d, labels):
 DOCK = {"it32": 0x0806A24C, "it32r": 0x08069FD4}
 
 
+def _ttl_captions(d, free, banks):
+    """Redirect Chinese strings only. The native language switch still picks English."""
+    # Each tuple is (MOVW, MOVT, register, old string). The two title sites
+    # are the settings carousel and the page itself. Their loads are interleaved.
+    if d == "it32r":
+        sites = (
+            ("TTL 接收", 0x98204, 0x9820C, 3, 0xA5C1E),
+            ("TTL 发射", 0x981E4, 0x981F6, 3, 0xA5C9E),
+            ("TTL 协议", 0x981D8, 0x981E0, 0, 0xA5C54),
+            ("TTL 协议", 0xA3C70, 0xA3C7C, 5, 0xA5C54),
+        )
+    else:
+        sites = (
+            ("TTL 接收", 0x96682, 0x9668A, 2, 0x96B6A),
+            ("TTL 发射", 0x9666C, 0x96674, 2, 0x96BAC),
+            ("TTL 协议", 0x9664C, 0x96654, 0, 0x96B91),
+            ("TTL 协议", 0x962A8, 0x962B2, 3, 0x96B91),
+        )
+    # Place the strings in the tail of the first compressed image. Leave
+    # the dock, the R radio overlay and the lighting font banks untouched.
+    start = IMAGES[d][0].start
+    lo, end, block = free[start]
+    strings = {}
+    for text, low, high, reg, old in sites:
+        if text not in strings:
+            data = text.encode() + b"\0"
+            end -= len(data)
+            if end < lo or any(start <= addr < IMAGES[d][0].end and addr + len(code) > end
+                               for addr, _, code in banks):
+                raise ValueError("iT32 TTL captions overlap panel code or pixels")
+            block[end - start:end - start + len(data)] = data
+            strings[text] = end
+        new = strings[text]
+        yield F + low, t32_movw(reg, (F + old) & 0xFFFF), t32_movw(reg, new & 0xFFFF), text
+        yield F + high, t32_movt(reg, (F + old) >> 16), t32_movt(reg, new >> 16), text
+
+
 def _parts(d, payload, reading=False, program=False, pulses=True):
     labels, banks = MODULES[d]
     redirects, lights = it32_lights.parts(d, payload, reading, program, labels, pulses)
@@ -330,6 +368,7 @@ def _parts(d, payload, reading=False, program=False, pulses=True):
             raise ValueError("iT32 duplicate region")
         used.add(start)
         block[addr - start : addr - start + len(code)] = code
+    changes.extend(_ttl_captions(d, free, banks))
     for entry in labels.values():
         if entry & 1 or not any(
             addr <= entry < addr + len(code) for addr, _, code in banks

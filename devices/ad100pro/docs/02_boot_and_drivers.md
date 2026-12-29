@@ -532,7 +532,7 @@ for (;;) {
 
 ## 11. 待确认问题清单
 
-1. **MCU 具体型号**：F0 系哪一款（是否带 HSI48 + DAC + 128 KB Flash）？“STM32F0 兼容国产 MCU”的可能性需硬件丝印/引脚 probing 确认。
+1. **MCU 具体型号**：F0 系哪一款（是否带 HSI48 + DAC + 128 KB Flash）？固件特征不能排除 STM32F0 兼容芯片。
 2. `SYSCFG->CFGR1 |= 3` 在该芯片上的确切语义（MEM_MODE=11 是否=SRAM；是否另有 bit1 功能）。
 3. `RCC->CSR |= 1<<23`（main 0x0800CFFE）的确切硬件含义（复位标志/厂商扩展位）。
 4. **LSE 使能来源**：RTC 使用 LSE，但 OscConfig 未使能 LSE；确认是否 bootloader 使能，或 RTC 实际不工作（仅作唤醒/计时占位）。
