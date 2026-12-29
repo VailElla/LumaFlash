@@ -228,3 +228,58 @@ __attribute__((naked)) void it_periodic(void) {
         "movs r1,#255\n strb r1,[r5,r0]\n b 2f\n"
         "1: strb lr,[r5,r0]\n2: pop {r1,r2}\n ldr pc,=" NEXT_MULTI "\n");
 }
+
+#if R_MODEL
+/* Test5 keeps KEY in the old settings widget. Byte 72 in the physical
+ * record is again distance, not KEY. The tagged optical byte contains
+ * the two switches and the original 0/S1/S2 value. An untagged record
+ * came from the older KEY build, where the PA always used the far row. */
+__attribute__((naked)) void it_save_rf(void) {
+    __asm__ volatile(
+        "push {r2,r3}\n ldr r3,=0x2001fd94\n ldrb r3,[r3]\n strb r3,[r0,#72]\n"
+        "ldr r3,=0x2001fd95\n ldrb r3,[r3]\n lsls r3,#3\n orr r3,r3,#0xa0\n"
+        "orr r3,r3,r2,lsl #2\n ldrb r2,[r0,#46]\n orrs r3,r2\n strb r3,[r0,#46]\n"
+        "pop {r2,r3}\n ldr pc,=0x080147b3\n");
+}
+__attribute__((naked)) void it_load_rf(void) {
+    __asm__ volatile(
+        "push {r0,r2,r3}\n ldrb r1,[r4,#46]\n ldr r3,=0x2001fd94\n"
+        "lsrs r2,r1,#4\n cmp r2,#10\n bne 1f\n"
+        "ldrb r2,[r4,#72]\n cmp r2,#1\n it hi\n movhi r2,#0\n strb r2,[r3]\n"
+        "ubfx r2,r1,#3,#1\n strb r2,[r3,#1]\n cbnz r2,2f\n"
+        "and r1,r1,#3\n cmp r1,#2\n bls 3f\n b 2f\n"
+        "1: movs r2,#0\n strh r2,[r3]\n cmp r1,#2\n bls 3f\n"
+        "2: movs r1,#0\n 3: pop {r0,r2,r3}\n ldr pc,=0x08040893\n");
+}
+__attribute__((naked)) void it_load_key(void) {
+    __asm__ volatile(
+        "ldrb r1,[r4,#46]\n and r3,r1,#0xf0\n cmp r3,#0xa0\n ite eq\n"
+        "ubfxeq r1,r1,#2,#1\n ldrbne r1,[r4,#72]\n ldr pc,=0x08040975\n");
+}
+unsigned it_distance(void) { return B(0x2001fd94u); }
+void it_pa(void) { FN(0x08026894,void,unsigned)(it_distance()); }
+
+/* Filter before publishing to the native interrupt mirror, on radio
+ * input, and on both native (touch/encoder) editor paths. */
+__attribute__((naked)) void it_photocell(void) {
+    __asm__ volatile(
+        "ldrb r0,[r0]\n ldrb r0,[r5,r0]\n push {r1}\n ldr r1,=0x2001fd95\n"
+        "ldrb r1,[r1]\n cmp r1,#1\n it eq\n moveq r0,#0\n pop {r1}\n bx lr\n");
+}
+__attribute__((naked)) void it_opt_radio(void) {
+    __asm__ volatile(
+        "ldr r1,=0x2001fd95\n ldrb r1,[r1]\n cmp r1,#1\n it eq\n moveq r2,#0\n"
+        "ldr r1,=0x200000d2\n ldr r0,=0x20001570\n ldr pc,=0x08026eff\n");
+}
+__attribute__((naked)) void it_opt_edit(void) {
+    __asm__ volatile(
+        "ldr r0,=0x2001fd95\n ldrb r0,[r0]\n cbz r0,1f\n"
+        "ldr r0,=0x200000d2\n ldrb r0,[r0]\n ldr r1,=0x20001570\n movs r2,#0\n strb r2,[r1,r0]\n"
+        "1: mov r0,r6\n ldr pc,=0x08047809\n");
+}
+__attribute__((naked)) void it_opt_dial(void) {
+    __asm__ volatile(
+        "ldr r0,=0x2001fd95\n ldrb r0,[r0]\n cmp r0,#1\n it eq\n moveq r4,#0\n"
+        "ldr r0,=0x200000d2\n ldr r1,=0x20001570\n ldr pc,=0x0802b633\n");
+}
+#endif

@@ -51,12 +51,12 @@ def inventory():
         if tcm["groups"]:
             conversion.append({"individual": "逐组", "bank": "整套"}[tcm["groups"]])
         optical = ("S1/S2" if did in c.PHOTOCELL_SKIP else "光控角色" if did in c.OPTICAL_ROLE_SKIP else
-                   "固定跳过光控角色" if did in c.RADIO_ONLY_CYCLE else "待核" if did == "it32r" else "—")
+                   "固定跳过光控角色" if did in c.RADIO_ONLY_CYCLE else "—")
         floor = groups = "—"
         if caps["receiver"]:
             limit, _ = c.manual_receiver(did, common.normalize_options(info))
             floor = f"1/{2 ** (limit // 10)}"
-            groups = {"v860iin_g3": 3, "ad600bm_g3": 5}.get(did, 16)
+            groups = 16
         out.writerow((record["family"], did, ident["input_version"], ident["board"], ident["mount"],
                       role, state("A03"), state("A04"), radio["preference_path"], radio["entry"],
                       state("A13"), floor, groups, "、".join(conversion) or "—", optical,
@@ -75,7 +75,7 @@ class Consistency(unittest.TestCase):
 
     def test_optical_controls(self):
         self.assertFalse(c.PHOTOCELL_SKIP & c.OPTICAL_ROLE_SKIP)
-        self.assertEqual(c.OPTICAL_SKIP, c.DUAL - c.RADIO_ONLY_CYCLE - {"it32r"})
+        self.assertEqual(c.OPTICAL_SKIP, c.DUAL - c.RADIO_ONLY_CYCLE)
         for did in c.DUAL:
             caps = feature_config.project(devices.load(did).DEVICE)["capabilities"]
             control = caps["controls"].get("B08")

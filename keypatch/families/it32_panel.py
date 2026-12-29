@@ -114,13 +114,28 @@ def pack(img, data):
     if w == 111:
         reference = bytes(Counter(data[i::w]).most_common(1)[0][0] for i in range(w))
         result.extend(reference)
+    # Test5's two wide images have only 72 and 68 distinct (column,
+    # colour) pairs. Index them by one byte, retaining per-row seek.
+    indexed = img in IMAGES["it32r"][:2]
+    pairs = {}
+    if indexed:
+        pairs = dict.fromkeys((x, c) for y in range(h)
+                              for x, c in enumerate(data[y*w:(y+1)*w]) if c != reference[x])
+        if len(pairs) > 256:
+            raise ValueError("iT32R row dictionary exceeds one byte")
+        for index, pair in enumerate(pairs):
+            result.extend(pair)
+            pairs[pair] = index
     for y in range(h):
         struct.pack_into("<H", result, y * 2, len(result))
         row = data[y * w : (y + 1) * w]
         if w == 111:
             for x, c in enumerate(row):
                 if reference[x] != c:
-                    result.extend((x, c))
+                    if indexed:
+                        result.append(pairs[x, c])
+                    else:
+                        result.extend((x, c))
         else:
             for value, run in groupby(row):
                 result.extend((sum(1 for _ in run), value))
@@ -132,15 +147,23 @@ def unpack(img, data):
     w, h = img.width, img.height
     offsets = struct.unpack_from(f"<{h + 1}H", data)
     header = 2 * (h + 1)
-    if offsets[0] != header + (w if w == 111 else 0) or offsets[-1] > len(data):
+    indexed = img in IMAGES["it32r"][:2]
+    dictionary = header + (w if w == 111 else 0)
+    size = offsets[0] - dictionary
+    if (not 0 <= size <= (512 if indexed else 0) or size % 2 or offsets[-1] > len(data)):
         raise ValueError("Invalid iT32 row offsets")
     result = bytearray()
     for i in range(h):
         a, b = offsets[i : i + 2]
-        if b < a or (b - a) % 2:
+        if b < a or (not indexed and (b - a) % 2):
             raise ValueError("Invalid iT32 row length")
         row = bytearray(data[header : header + w] if w == 111 else b"")
-        for x, c in struct.iter_unpack("BB", data[a:b]):
+        block = data[a:b]
+        if indexed:
+            if any(code*2 >= size for code in block):
+                raise ValueError("Invalid iT32R row dictionary index")
+            block = b"".join(data[dictionary+2*k:dictionary+2*k+2] for k in block)
+        for x, c in struct.iter_unpack("BB", block):
             if w == 111:
                 if x >= w:
                     raise ValueError("Invalid iT32 column")
@@ -181,6 +204,18 @@ def _controls(d, labels):
         ("reset", 0x15358, 0x152BC, "89f81900"),
     ):
         redirect(b if r else a, old, name)
+    if r:
+        redirect(0x147AE, "80f84820", "save_rf")
+        redirect(0x4088E, "94f82e10", "load_rf")
+        redirect(0x40970, "94f84810", "load_key")
+        redirect(0x15078, "11f00cfc", "pa", True)
+        redirect(0x27414, "98f80000", "distance", True)
+        changes.append((F + 0x2741A, bytes.fromhex("285c"), bytes.fromhex("00bf"), "distance cache"))
+        redirect(0x27542, "285cfff7a6f9", "pa", True)
+        redirect(0x14512, "0078285c", "photocell", True)
+        redirect(0x26EFA, "23492148", "opt_radio")
+        redirect(0x2B580, "1cf042f9", "opt_edit", True)
+        redirect(0x2B62E, "0c480a49", "opt_dial")
     redirect(0x29906 if r else 0x2994E, "f9f7bbfa" if r else "f9f735fa", "round_start", True)
     redirect(0x16ABE if r else 0x16894, "01f063f9" if r else "7ff0d2fa", "shot_contact", True)
     redirect(0x2FA06 if r else 0x2FA96, "002808bf", "shot_tcm")
@@ -329,6 +364,8 @@ def _ttl_captions(d, free, banks):
 
 def _parts(d, payload, reading=False, program=False, pulses=True):
     labels, banks = MODULES[d]
+    if d == "it32r" and labels["it_rf"] != 0x08095E40:
+        raise ValueError("Radio tab entry differs from lighting/lights.h")
     redirects, lights = it32_lights.parts(d, payload, reading, program, labels, pulses)
     free = {}
     changes = _controls(d, redirects) + lights

@@ -72,7 +72,7 @@ __attribute__((naked)) void it_reset(void) {
     __asm__ volatile(
     "strb r0,[r9,#25]\n push {r0,r1}\n ldr r0,=0x2001fd80\n"
 #if R_MODEL
-    "ldr r1,=0x2001ff59\n movs r0,#0\n strb r0,[r1]\n ldr r0,=0x2001fd80\n"
+    "ldr r1,=0x2001ff59\n movs r0,#0\n strb r0,[r1]\n ldr r1,=0x2001fd94\n strh r0,[r1]\n ldr r0,=0x2001fd80\n"
 #endif
     "movw r1,#0xb468\n strh r1,[r0]\n ldr r0,=0x2001fda0\n movs r1,#0x5a\n str r1,[r0]\n movs r1,#0\n str r1,[r0,#20]\n str r1,[r0,#28]\n ldr r0,=0x2001fee0\n str r1,[r0]\n pop {r0,r1}\n ldr pc,=" RESET "\n");
 }
@@ -188,3 +188,41 @@ __attribute__((section(".text.linked"))) const char *it_link_caption(int on) {
     int zh=B(settings+B(0x200000d8u))==0;
     return zh?(on?link_cn_on:link_cn_off):(on?link_en_on:link_en_off);
 }
+
+#if R_MODEL
+/* Laid out first in the R display bank. The lamp panel supplies its own
+ * tile painter, so both menus share the same font, clip and hit regions. */
+typedef void (*Tile)(u32,Area,const char *,int);
+#define PAGE B(0x2001fcc0u)
+#define NEAR B(POWER+20)
+#define BLOCK B(POWER+21)
+__attribute__((section(".text.rf")))
+int it_rf(u32 ctx,Tile draw,int x,int y) {
+    if (draw) {
+        draw(ctx,(Area){226,0,263,32},"RF",PAGE==4);
+        if (PAGE!=4) return 0;
+        draw(ctx,(Area){4,38,315,99},NEAR?"Dist 0-30m":"Dist 1-80m",NEAR);
+        draw(ctx,(Area){4,105,315,166},BLOCK?"S1/S2 Block":"S1/S2 Allow",BLOCK);
+        return 1;
+    }
+    if (!ctx) {
+        if (y<34 && x>=226 && x<264) return 25;
+        if (PAGE!=4 || y<34) return 0;
+        if (x>=4 && x<=315) {
+            if (y>=38 && y<=99) return 26;
+            if (y>=105 && y<=166) return 27;
+        }
+        return -1;
+    }
+    if (ctx==25) PAGE=4;
+    else if (PAGE==4 && (ctx==26 || ctx==27)) {
+        if (ctx==26) NEAR=!NEAR;
+        else if ((BLOCK=!BLOCK)) {
+            B(0x20001570u+B(0x200000d2u))=0;
+            B(0x20000b85u)=0;
+        }
+        DIRTY=1;
+    }
+    return 0;
+}
+#endif

@@ -26,6 +26,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 import struct
 import sys
@@ -36,7 +37,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import antireplay  # noqa: E402
-from families import cm0_flash, manual_cm0, studio_lamp  # noqa: E402
+from families import ad600bm_groups_code as groups, cm0_flash, manual_cm0, studio_lamp  # noqa: E402
 
 DEVICE = {
     "id": "ad600bm_g3",
@@ -576,7 +577,33 @@ SPEC = cm0_flash.Cm0FlashSpec(
 )
 
 
-_PANEL = studio_lamp.section(DEVICE, size=SPEC.image_size, end=0x1E000)
+_LAMP = studio_lamp.section(DEVICE, size=SPEC.image_size, end=0x1E000)
+
+
+def _radio_groups(payload, start, code, ops, mask, key):
+    code, ops = _LAMP.radio(payload, start, code, ops, mask, key)
+    code = code.ljust((len(code) + 3) & ~3, b"\xff")
+    # Hook the shared native group key after its menu/busy guards. Both
+    # this and the record packer are leaf functions. Save their caller LR.
+    for offset, label, old, leaf in (
+        (0x6F78, "group_next", "c1780123491cc9b2", True),
+        (0x471E, "group_pack", "00224a8009688162", True),
+        (0xDE88, "group_unpack", "324b4278", False),
+        (0x4CBE, "group_reset", "0e490a70", False),
+        (0x4DF8, "group_draw", "00f092f9", False),
+        (0xBCE2, "address", "09339842", False),
+    ):
+        pc = 0x08000000 + offset
+        i = pc - SPEC.base
+        branch = cm0_flash.t_bl(pc + 2 * leaf, start + len(code) + groups.OFFSETS[label])
+        new = b"\x08\xb5" + branch + b"\x08\xbd" if leaf else branch
+        if pc in ops or payload[i:i + len(new)] != bytes.fromhex(old):
+            raise ValueError(f"Unexpected AD600BM group hook at {pc:#x}")
+        ops[pc] = new
+    return code + groups.CODE, ops
+
+
+_PANEL = replace(_LAMP, radio=_radio_groups, size=_LAMP.size + 320)
 DEVICE["out_size"] = _PANEL.source_size + _PANEL.size
 
 

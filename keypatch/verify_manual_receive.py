@@ -109,15 +109,18 @@ class Path:
             addr, base = RAM + 0x11F, 1
         else:
             addr, base = selector(d, ev._arm(d, _original(d))[-1])
-        count = {"v860iin_g3": 3, "ad600bm_g3": 5}.get(d, 16)
-        for i in range(count):
+        native = {"v860iin_g3": (3, 0xF7), "ad600bm_g3": (5, 0xCFC)}.get(d)
+        for i in range(16):
             group = (i + 10) & 15
             if d in AVR:
                 self.cpu.sram[addr] = base + i
+            elif native:
+                rows, shadow = native
+                self.cpu.mem_write(addr, bytes([min(rows, i+1)]))
+                self.cpu.mem_write(RAM + shadow, bytes([0x81 + i if i >= rows else 0]))
+                self.power = first + min(rows-1, i)
             else:
                 self.cpu.mem_write(addr, bytes([group if base == 10 else base + i]))
-            if count != 16:
-                self.power = first + i
             yield group
 
 

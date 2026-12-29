@@ -7,7 +7,7 @@ Gr 主控 TTL 快慢拖动、模式定向刷新、``E6`` 补偿从灯同步、�
 
 本工坊在其主 Flash 末尾仅剩的 180 B 零引用纯 ``0xFF`` 空洞 ``0x080ABF4C..0x080AC000`` 中无损叠加：
 * 将 **Trigger Dist** 改为 **引闪 KEY**：``KEY ON`` -> CC2500 同步字 = 私有 ``KEY ^ (ID & 0x7F)``；``KEY OFF`` -> 标准 ``50024 // (ID + 1)``；
-* 旁路 PA 衰减分支保持满功率射频输出；主循环 TX/RX 轮询毫秒级即时切换；
+* 保留原生 PA 两档，在 TTL → LED → RF 独立设置距离及 S1/S2 屏蔽；主循环 TX/RX 轮询毫秒级即时切换；
 * 同步通过磁吸 pogo-pin（ID 字节 bit7）联动全部 7 份内嵌 X5 无线热靴子固件（``Sub#0..#6``），配套 X5 在分离后使用已保存的有效档与生成时的机位；
 * 标准 G3 V2.0 容器（内嵌名 ``iT32R_V1.02.bin``）等长重算 MD5 封回（``container_builtin=True``）。
 
@@ -56,7 +56,7 @@ DEVICE = {
         "模式定向刷新、E6 补偿从灯同步、待机计时修正与 Direct EV TTL 0xE0..0xE6）"
         "融合本工坊私有密钥（CC2500 16 位硬件同步字）+ 7 份内嵌 X5 子固件同步字："
         "灯体利用无损压缩图像腾出的空间提供 AR 收发和机位 0–3。"
-        "将引闪距离改为引闪 KEY（KEY ON=私有密钥 KEY^(ID&0x7F)，KEY OFF=标准 50024/(ID+1)）并旁路 PA 衰减保持满功率发射，"
+        "原轮播位置用于引闪 KEY（KEY ON=私有密钥 KEY^(ID&0x7F)，KEY OFF=标准 50024/(ID+1)），TTL → LED → RF 独立选择远近距离及光控屏蔽，"
         "磁吸 pogo-pin 自动同步 bit7 与全部 7 份 X5 子固件；标准 G3 V2.0 容器等长重算 MD5 封回。"
     ),
     "options": [dict(antireplay.ANTI_REPLAY_OPTION), number_option(), lighting.option("control", "program"),
@@ -68,7 +68,7 @@ DEVICE = {
         "on_state": "CC2500 同步字 = KEY^(ID&0x7F)（保留 CH 与 ID 00–99 双维度隔离），磁吸 X5 自动同步 bit7 与 7 份 X5 子固件",
         "off_state": "恢复标准 50024/(ID+1) 同步字，完整保留 T.hiery 开发的全部 iT32R Test5 增强功能",
         "indicator": "引闪 KEY 菜单中的勾选标记表示当前状态。TTL 页 AR 后的数字为机位，短横线表示关闭，ATK 表示接收告警。",
-        "side_effect": "沿用引闪距离的存储位，切换时不改变射频功率。灯体 AR 需同密钥和协议。分离的 X5 需更新到配套版本才能使用 AR。",
+        "side_effect": "KEY 与距离分开保存。旧版 KEY 记录升级后沿用远距。灯体 AR 需同密钥和协议。分离的 X5 需更新到配套版本才能使用 AR。",
         "persistence": "随其他机内设置自动保存。",
     },
 }

@@ -93,7 +93,7 @@ class G3(unittest.TestCase):
     def test_authored_image(self):
         path = Path(__file__).resolve().parents[1] / "devices" / D / "controls/panel.S"
         self.assertEqual(
-            hashlib.sha256(path.read_bytes()).hexdigest(), panel.asm.SOURCE_SHA256
+            hashlib.sha256(path.read_bytes() + path.with_name("groups.S").read_bytes()).hexdigest(), panel.asm.SOURCE_SHA256
         )
         self.assertEqual(hashlib.sha256(panel.asm.CODE).hexdigest(), panel.asm.SHA256)
         self.assertEqual(panel.SIZE + 80736, m.DEVICE["out_size"])
@@ -113,7 +113,7 @@ class G3(unittest.TestCase):
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
             (_original(D), 80736, 79),
-            *((build(low, ar, steps), 88192, 87) for low, ar, steps in product((False, True), repeat=3)),
+            *((build(low, ar, steps), 88512, 87) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)

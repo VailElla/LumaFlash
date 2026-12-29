@@ -73,7 +73,7 @@ NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 # Explicit optical states remain available for protocol simulation.
 RADIO_ONLY_CYCLE = _ids("v860iif v860iio tt685f tt685o")
 # Keep photocell suppression distinct from skipping an optical controller role.
-PHOTOCELL_SKIP = DOT | COMPACT | V100 | V480 | IT30 | {"it32", "it32_wz"}
+PHOTOCELL_SKIP = DOT | COMPACT | V100 | V480 | IT30 | X5
 OPTICAL_ROLE_SKIP = (AVR - RADIO_ONLY_CYCLE) | {"v860iin_g3"}
 OPTICAL_SKIP = PHOTOCELL_SKIP | OPTICAL_ROLE_SKIP
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
@@ -238,7 +238,7 @@ RESOURCE_USE = (
     ({"ad200a"}, "F8", "replaced", "沿用 F8 标志位，稳定色温不可用"),
     ({"ad200", "ad300"}, "F8", "preserved", "保留稳定色温"),
     ({"x1rc", "x1rn", "x1rs"}, "CH", "replaced", "按住 CH 开机改用配对入口，占用段码自检分支"),
-    ({"it32r"}, "trigger_distance", "replaced", "引闪距离存储位用于 KEY，不改变发射功率"),
+    ({"it32r"}, "trigger_distance", "preserved", "TTL → LED → RF 中选择距离，与 KEY 独立保存"),
     (X3 | X3_PRO | IT30 | {"it32"}, "trigger_distance", "preserved", "保留引闪距离"),
     (XPRO | XPRO_II | X2T | DOT | AVR | {"ad400", "ad600pro", "ad600bm_g3", "ad1200"},
      "light", "preserved", "保留背光"),
@@ -343,7 +343,8 @@ def panel_base_options(did: str, options: dict) -> dict:
 KEY_ROUTES = {
     **dict.fromkeys(X3, "长按拨轮或 M/C 键约 1.5 秒"),
     **dict.fromkeys(X3_PRO, "长按侧键约 1.5 秒"),
-    **dict.fromkeys(IT30 | IT32 | {"it32_wz"}, "设置中的 KEY 磁贴"),
+    **dict.fromkeys(IT30 | {"it32", "it32_wz"}, "设置中的 KEY 磁贴"),
+    "it32r": "设置 → 引闪 KEY（Wireless KEY）",
     **dict.fromkeys(V100 | V480, "设置中的无线密钥"),
     **dict.fromkeys(COMPACT, "C.Fn 中的 Cd 项"),
     **dict.fromkeys(G1_RELAY, "同时按 CH 和 GR"),
@@ -669,7 +670,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
         if did in PHOTOCELL_SKIP:
-            features["B08"]["limitation"] = "开启后关闭 S1/S2 光敏引闪，关闭开关后可重新选择。"
+            location = "TTL → LED → RF。" if did == "it32r" else ""
+            features["B08"]["limitation"] = location + "开启后关闭 S1/S2 光敏引闪，关闭开关后可重新选择。"
         else:
             location = "C.Fn 第 4 页 PIN 后的 OPT" if did == "v860iin_g3" else "C.Fn 中的 OPT"
             features["B08"]["limitation"] = location + "。开启后，模式键跳过光控发射和接收。"

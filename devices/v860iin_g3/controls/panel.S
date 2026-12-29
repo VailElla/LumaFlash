@@ -234,13 +234,13 @@ func save
 
 func load
     push {r4,lr}
-    bl render + (0x0800f2f2 - panel_start)
     ldr r4, =state
     movs r2, #0
     str r2, [r4]
     str r2, [r4,#4]
     ldr r1, =backup
     strb r2, [r1]
+    bl render + (0x0800f2f2 - panel_start)
     ldr r1, =record
     ldrb r3, [r1]
     ldrb r2, [r1,#1]
@@ -630,6 +630,10 @@ prepare:
 /* Replaces ADDS and UXTB at 0x0801242e. The stock handler stores r2,
  * wraps RX to local and runs its normal role-change side effects. */
 func optical_cycle
+    push {r3}
+    ldr r3, =state
+    strb r0, [r3,#7]
+    pop {r3}
     adds r2, #1
     uxtb r2, r2
     cmp r2, #2
@@ -644,3 +648,5 @@ func optical_cycle
 1:  bx lr
 .balign 4
 .ltorg
+
+#include "groups.S"

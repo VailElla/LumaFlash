@@ -453,7 +453,7 @@ def receive(node, raw):
         raise ValueError("请提供本次主闪准备阶段的十六进制报文")
     if node.device_id not in catalog.RX or node.wireless_mode != "RX":
         raise ValueError("需要可接收 TTL 的接收端")
-    allowed = ttl_groups.receive_groups(node.device_id)
+    allowed = ttl_groups.receive_groups(node.device_id, original=node.firmware_mode == "original")
     standard = node.radio_state()["effective"]["ttl_receive"] != "auto"
     frames = [bytes.fromhex(item) for item in raw]
     return exposure.choose_measurement(
@@ -1113,7 +1113,7 @@ def rx_prepare(node, frame):
         bytes.fromhex(frame["payload_hex"]),
         address=exposure.group_address(node.group),
         standard_only=node.radio_state()["effective"]["ttl_receive"] != "auto",
-        allowed=ttl_groups.receive_groups(node.device_id),
+        allowed=ttl_groups.receive_groups(node.device_id, original=node.firmware_mode == "original"),
         owner=_owner(frame),
         now_ms=frame.get("now_ms"),
     )

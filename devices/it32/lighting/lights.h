@@ -157,14 +157,27 @@ static void tick(void) {
 #define LINK_TX (B(0x20000828u)==3)
 #define LINK_ON (B(0x2001fee0u)==1)
 enum { LIGHT_LINK=24, LIGHT_OPEN=10, LIGHT_BACK, LIGHT_HEAD, LIGHT_LED, LIGHT_CUES, LIGHT_FLASH, LIGHT_KEYS };
+#if R_MODEL && !WZ
+typedef void (*RadioTile)(u32,Area,const char *,int);
+#define RADIO_TAB FN(0x08095e40u,int,u32,RadioTile,int,int)
+#endif
 static int lamp_hit(int x,int y) {
     if (!L->page && LINK_TX && x>=192 && x<320 && y>=36 && y<64) return LIGHT_LINK;
     if (!L->page) return x>=130 && x<=189 && y>=36 && y<64 ? LIGHT_OPEN : -1;
     if (x<0 || x>=320 || y<0 || y>=171) return -1;
+#ifdef RADIO_TAB
+    int target=RADIO_TAB(0,0,x,y);
+    if (target) return target;
+#endif
     if (y<34) {
         if (x>=256) return PULSES ? LIGHT_FLASH : -1;
+#ifdef RADIO_TAB
+        if (x>=112 && !PROGRAM) return -1;
+        return LIGHT_BACK+(x>=168?3:x/56);
+#else
         if (x>=128 && !PROGRAM) return -1;
         return LIGHT_BACK+x/64;
+#endif
     }
     if (y>=170 || (x>=68 && x<252)) return -1;
     return LIGHT_KEYS + (y-34)/34*2 + (x>=252);
@@ -179,6 +192,12 @@ static void lamp_touch(unsigned i) {
         L->page=1;
         L->row=0;
     } else if (!L->page) return;
+#ifdef RADIO_TAB
+    else if (i>=25) {
+        dm_stop(MENU);
+        RADIO_TAB(i,0,0,0);
+    }
+#endif
     else if (i<LIGHT_HEAD) leave();
     else if (i<=LIGHT_CUES) {
         if (i!=LIGHT_HEAD && !PROGRAM) return;
@@ -237,9 +256,19 @@ static void display_led(u32 ctx) {
     static const char *const titles[]={"Back","Head","LED","Steps"};
     unsigned tabs=PROGRAM?4:2;
     for (unsigned i=0;i<tabs;i++)
+#ifdef RADIO_TAB
+        tile(ctx,(Area){i*56+1,0,i*56+54,32},titles[i],L->page==i);
+#else
         tile(ctx,(Area){i*64+1,0,i*64+62,32},titles[i],L->page==i);
+#endif
+#ifdef RADIO_TAB
+    if (PULSES)
+        tile(ctx,(Area){265,0,318,32},LAMP_INTER?"INT":L->pulse?"FL on":"FL off",L->pulse);
+    if (RADIO_TAB(ctx,tile,0,0)) return;
+#else
     if (PULSES)
         tile(ctx,(Area){257,0,318,32},LAMP_INTER?"INTER":L->pulse?"FL on":"FL off",L->pulse);
+#endif
     const char *blocked=B((WZ?0x20001538u:R_MODEL?0x20001570u:0x2000152cu)
                           +B(0x200000d8u))==0?"无发射":"TX?";
     for (unsigned i=0;i<4;i++) {

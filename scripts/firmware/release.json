@@ -147,9 +147,9 @@
       "family": "AD600M / AD600BM",
       "format": "G3_RAW_BIN",
       "input_sha256": "f7c3927c439a17238a560b593dfff70f91ca80ef919a913de77a6f06e01ab5d7",
-      "plan": "f129158ae575640416170d1998458044d035025f920e27fa7684324b506e1289",
-      "sha256": "f9eb6c239a02d98a93f75becbb6e909d84fd60e04d3c2926084b337372f65dcd",
-      "size": 55020
+      "plan": "25160da5dbad1da9d8d5fb3a591d959e0b2da6d1b7820833301c6466d0a1f3e9",
+      "sha256": "11bc22cf2ba3561ceb510f996e85e666ed39b21b9f5777cde0f45658a09500e8",
+      "size": 55340
     },
     "ad600bmii": {
       "category": "独立闪光灯",
@@ -277,8 +277,8 @@
       "family": "iT32R",
       "format": "G3_CONTAINER",
       "input_sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
-      "plan": "fba594e8248b4f9d32aa18593c12631b05b99d76c30b4015c5278b33c551b6de",
-      "sha256": "8f93eef0621ac06edc38523a192378ad170bc2d03d7587e006d7917c54bd04f8",
+      "plan": "78a12147ef1b41ac4e124f9780c7d9463c6e74c6ffc46cc198646f183524b71a",
+      "sha256": "1b6805a5e27d98a94f381b3185084139b67ceff73e7a3a51cd866d459c23166c",
       "size": 921641
     },
     "luxmaster": {
@@ -787,9 +787,9 @@
       "family": "V860II",
       "format": "G3_RAW_BIN",
       "input_sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
-      "plan": "cd92e4365394dc6fc3cc72c08d816b27a0fab57392e51a448d19842a2fc22c9e",
-      "sha256": "8764403bf92b061ac4591117406c4a519d844012ddfac93c705b51b0ae6ace67",
-      "size": 88192
+      "plan": "f534dac64d2b4be74f062506655d6106878463a89dc4072636209fd94d703906",
+      "sha256": "722995bf383e6973d2cc8510458c77e204a592c8c5536f0f1e6e1c3fdb7cb217",
+      "size": 88512
     },
     "v860iio": {
       "category": "机顶闪",

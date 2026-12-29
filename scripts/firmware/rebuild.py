@@ -36,7 +36,7 @@ ARM = {
     "v100s/gr_controls": "v100s_gr v100s_lamps v100s_strip",
     "v1s/controls": "speedlite_menu",
     "v480s/controls": "compact_lamps compact_panel",
-    "v860iin_g3/controls": "g3_panel",
+    "v860iin_g3/controls": "g3_panel ad600bm_groups",
     "x1tf/controls": "x1t_panel",
     "x2tc/controls": "x2t_panel",
     "x3pros/continuous": "x3pro_continuous",

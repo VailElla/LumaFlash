@@ -58,11 +58,11 @@ def _input_route(did, high, component, mount):
     return "positions" if component or did in _POSITIONS else "unverified"
 
 
-def receive_groups(did: str) -> str:
+def receive_groups(did: str, *, original=False) -> str:
     """Supported TTL addresses for the enhanced receiver, independently of TX."""
     if did not in catalog.RX:
         return ""
-    if did == "v860iin_g3":
+    if original and did == "v860iin_g3":
         return "ABC"
     if did in catalog.V100 | catalog.IT30:
         return _GROUPS
