@@ -10,11 +10,11 @@
 
 ## Download and install
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe)
-- [macOS with Apple silicon · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg)
-- [Android 8.0 and later · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
+- [macOS with Apple silicon · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
+- [Android 8.0 and later · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
 
-[App release · SHA-256 checksums](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/SHA256SUMS) · [Installation guide](../USAGE.zh-CN.md#install) · [App updates](../APP_UPDATES.md)
+[App release · SHA-256 checksums](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [Installation guide](../USAGE.zh-CN.md#install) · [App updates](../APP_UPDATES.md)
 
 ## Flash enhanced firmware
 
@@ -26,7 +26,7 @@ Trigger simulation (**模拟引闪**) helps you check groups, light settings, an
 
 ## Firmware downloads and help
 
-[Full firmware ZIPs · Compatible delta packages](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
+[Full firmware ZIPs · Compatible delta packages](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
 
 [Model-specific guides](../MODEL-WORKFLOWS.md) · [Features and documentation](../README.md) · [FAQ](../USAGE.zh-CN.md#help) · [AI assistant guide](../../AI-HELP.md) · [Report a bug](https://github.com/VailElla/LumaFlash/issues/new)
 
