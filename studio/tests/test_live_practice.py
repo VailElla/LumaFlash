@@ -942,6 +942,56 @@ class LiveImages(unittest.TestCase):
         fresh = self.attach("rx1", "ad200proii_mask", localPower="1/1024")
         self.assertEqual(fresh["pixelHash"], changed["pixelHash"])
 
+    def test_ad100proii_native_ttl_receive_title_follows_the_menu_language(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R2
+
+        name = "ad100proii"
+        if not Path(common.resolve_repo_path(load(name).DEVICE["image"])).is_file():
+            self.skipTest("Local verified AD100 Pro II firmware required")
+
+        for key_row in (True, False):
+            with self.subTest(key_row=key_row):
+                selection = guide.practice_selection(
+                    name, "patched", download=False, options={"key_menu14": key_row},
+                )
+                self.attach("rx0", name, imageToken=self.files.remember(selection))
+                panel = self.desk.sim._get_node("rx0").native_display()
+                mod = panel.mod
+                labels = {}
+
+                def record_label(cpu, _, _size, _data):
+                    obj = cpu.reg_read(UC_ARM_REG_R0)
+                    text = cpu.reg_read(UC_ARM_REG_R2)
+                    if text and obj == panel.word(mod._RX_POOL + 8):
+                        labels[obj] = bytes(cpu.mem_read(text, 12)).split(b"\0", 1)[0]
+
+                panel.uc.hook_add(UC_HOOK_CODE, record_label, begin=mod.LVG_LABEL, end=mod.LVG_LABEL)
+
+                def turn(key, count):
+                    for _ in range(count):
+                        result = self.touch(key, name="rx0")
+                    return result
+
+                turn("right", 10)
+                distance = 3 + key_row
+                cases = (("TTL RX", "right"), ("TTL 接收", "left"), ("TTL RX", "right"))
+                for caption, selector in cases:
+                    labels.clear()
+                    for key in ("press", selector, "press"):
+                        self.touch(key, name="rx0")
+                    row = turn("right", distance)
+                    self.assertEqual(row["displayExecution"], "firmware", row.get("reason"))
+                    self.assertEqual(labels.get(panel.word(mod._RX_POOL + 8)), caption.encode())
+                    before = decode(row["screen"]).convert("RGB")
+                    opposite = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    returned = decode(self.touch("press", name="rx0")["screen"]).convert("RGB")
+                    changed = ImageChops.difference(before, opposite).getbbox()
+                    self.assertIsNotNone(changed)
+                    self.assertGreaterEqual(changed[0], 245)
+                    self.assertIsNone(ImageChops.difference(before, returned).getbbox())
+                    turn("left", distance)
+
     def test_ad100proii_reset_highlight_tracks_the_native_confirmation(self):
         from devices import ad100proii as board
 

@@ -457,6 +457,33 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
       !document.querySelector("dialog[open]") && links.every(a => a.href === "https://github.com/VailElla/LumaFlash" &&
       a.target === "_blank" && a.relList.contains("noopener") && a.relList.contains("noreferrer"));
   })()`));
+  async function feedbackCheck(width, compact, height = 844) {
+    await viewport(width, height);
+    return evalJs(`(() => {
+      const shown = document.querySelector("${compact ? ".compact-feedback" : ".feedback-link"}");
+      const hidden = document.querySelector("${compact ? ".feedback-link" : ".compact-feedback"}");
+      let picked = null;
+      shown.addEventListener("click", event => {
+        event.preventDefault(); // Verify the clicked destination without leaving the offline fixture.
+        picked = event.currentTarget.href;
+      }, {once: true});
+      shown.click();
+      return shown.offsetWidth > 0 && !hidden.offsetWidth &&
+        picked === "https://github.com/VailElla/LumaFlash/issues/new" &&
+        shown.target === "_blank" && shown.relList.contains("noopener") && shown.relList.contains("noreferrer") &&
+        !document.querySelector("dialog[open]") && document.documentElement.scrollWidth <= innerWidth;
+    })()`);
+  }
+  check("窄屏和宽屏反馈直达新 Issue，无提示弹窗",await feedbackCheck(390, true) && await feedbackCheck(1134, false));
+  check("短屏模拟工具栏保留单行反馈、项目和既有操作尺寸",
+    await feedbackCheck(960, false, 630) && await evalJs(`(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const brand = box(".rail .brand"), project = box(".rail .project-link");
+      const feedback = box(".rail .feedback-link"), help = box(".rail [data-help]");
+      const centered = rect => Math.abs(rect.top + rect.height / 2 - brand.top - brand.height / 2) < 2;
+      return [project, feedback, help].every(rect => rect.height >= 36 && centered(rect)) &&
+        project.right <= feedback.left && feedback.right <= help.left && box("#levels").bottom <= innerHeight + 1;
+    })()`));
   await viewport(390,844);
   check("窄屏保留 GitHub 页尾入口",await evalJs(`
     document.querySelector(".compact-project").offsetWidth > 0 &&
