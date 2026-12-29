@@ -97,14 +97,29 @@ class StudioII(PowerDisplay):
 
 
 class AD200II(PowerDisplay):
+    @property
+    def has_native_top_step(self):
+        return not self.stock and self.node.head_limit[1] >= protocol.radio.PANEL_OD
+
+    def write_level(self):
+        # On this board only, the extra top step uses the normal full-power
+        # index plus a separate flag. 254 is the practice-state encoding.
+        value = self.level()
+        if self.has_native_top_step:
+            self.write(self.mod.OD11_FLAG_ADDR, int(value == protocol.radio.OVERDRIVE))
+            if value == protocol.radio.OVERDRIVE:
+                value = 0
+        self.write(self.mod.RAM_M_POWER, value)
+
     def __init__(self, node, payload):
         super().__init__(node, payload)
         self.call(0xC188, end=0xC248)
         for pc in (0x2DDA8, 0x3373C, 0x3377C):
             self.call(pc)
         self.display(self.call(0x28F80))
-        for offset, value in ((4, 1), (16, self.level()), (0x93, 1), (0x95, 6)):
+        for offset, value in ((4, 1), (0x93, 1), (0x95, 6)):
             self.write(R + offset, value)
+        self.write_level()
         self.write(self.mod.RAM_RF_GROUP, protocol.encode_group_byte(node.group))
         self.write(self.mod.RAM_RF_CH, node.channel - 1)
         self.write(self.mod.RAM_RF_ID, node.rf_id)
@@ -116,6 +131,9 @@ class AD200II(PowerDisplay):
 
     def input(self, key, *_):
         m = self.mod
+        # A Studio configuration change can arrive before the LCD redraw.
+        # Start the native detent at the currently accepted local power.
+        self.write_level()
         # Enter the original rotary branch with its register and stack ABI.
         self.write(m.RAM_MODE_FLAGS + 0x24, 250, 2)
         self.write(self.sp, struct.pack("<6I", 0, 0, 0, 0, 0, STOP | 1))
@@ -126,11 +144,20 @@ class AD200II(PowerDisplay):
         else:
             self.uc.reg_write(R0 + 4, m.RAM_MODE_FLAGS)
             self.call(0xDC20, 0, self.read(F + 0xD99A))
+        value = self.read(m.RAM_M_POWER)
+        if self.has_native_top_step and value == 0 and self.read(m.OD11_FLAG_ADDR):
+            value = protocol.radio.OVERDRIVE
+        requested = protocol.decode_power_byte(value)
+        if requested is not None:
+            low, high = self.node.local_bounds()
+            self.node.power_tenths = max(low, min(high, requested))
+            if self.node.power_tenths != requested:
+                # Keep the real LCD and model at the same configured stop.
+                self.write_level()
         self.call(0x148AC)
-        self.publish_level(self.read(m.RAM_M_POWER))
 
     def advance(self):
-        self.write(self.mod.RAM_M_POWER, self.level())
+        self.write_level()
         self.write(self.mod.RAM_RF_GROUP, protocol.encode_group_byte(self.node.group))
         self.write(self.mod.RAM_RF_CH, self.node.channel - 1)
         self.write(self.mod.RAM_RF_ID, self.node.rf_id)
@@ -171,8 +198,15 @@ class AD100II(PowerDisplay):
         m = self.mod
         before = self.read(m.STATE_BYTE)
         self.call({"left": m.F_F_FN, "right": m.F_A_FN, "press": 0x169E0}[key])
-        if self.read(m.RAM_CUR_PAGE) == 2:
+        page = self.read(m.RAM_CUR_PAGE)
+        if page == 2:
             self.call(m.REFRESH_FN, m.PAGE_STRUCT)
+        elif page == 7 and self.read(R + 0x11B):
+            # The device's foreground loop dispatches this dirty-page refresh
+            # before LVGL draws the Reset roller. Match it without running the
+            # rest of that loop or changing the native confirmation handler.
+            self.call(0x15F44, m.PAGE_STRUCT)
+            self.write(R + 0x11B, 0)
         for _ in range(4):
             self.advance()
         mode = self.read(m.STATE_BYTE)
