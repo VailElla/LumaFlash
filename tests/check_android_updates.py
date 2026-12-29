@@ -425,7 +425,7 @@ def launch(adb, *, fresh=False):
 
 def rehearse(adb, tap, case, *, first_control_deadline=None):
     # Published replays can install older clients; current clients label the source.
-    labels = {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
+    labels = {"默认 key", "默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
     if first_control_deadline is None:
         tap({PACKAGE}, labels)
     else:
