@@ -1,7 +1,12 @@
 """Replay X3 Pro editing and reset interrupts down to emulated UART writes."""
 from __future__ import annotations
 
+import os
+import struct
+import sys
 import unittest
+from pathlib import Path
+
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_CPSR, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK,
@@ -15,6 +20,9 @@ from verify_hss import _original
 from devices import load
 
 
+SCREENS_DIR = os.environ.get("X3PRO_LIGHT_SCREENS")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "devices/x3pros/group_controls"))
+
 # Fixed interoperability vectors, independent of encoder internals.
 EXAMPLES = (
     "F0BE080102010A01052E0712",
@@ -23,7 +31,38 @@ EXAMPLES = (
 )
 
 
+V2 = (
+    "F0BE0C02020101016438010000640362",
+    "F0BE0C020202010164380267012038E4",
+    "F0BE0C0202030100003802670120032B",
+)
+
+
 class Decoder(unittest.TestCase):
+    def test_independent_light(self):
+        for raw in map(bytes.fromhex, V2):
+            event = uart.decode_ext_payload(uart.decode_frame(raw))
+            self.assertIsInstance(event, uart.BEContinuousChange)
+            self.assertEqual(event.encode(), raw)
+            for index in range(len(raw)):
+                bad = bytearray(raw)
+                bad[index] ^= 1
+                with self.assertRaises(ValueError):
+                    uart.decode_frame(bytes(bad))
+        payload = bytes.fromhex(V2[0])[3:-1]
+        for i, bad in ((0, 1), (1, 6), (1, 0x17), (1, 0x2B), (3, 0), (3, 5), (4, 2),
+                       (5, 101), (5, 0), (6, 17), (6, 101), (7, 0), (7, 3), (9, 2),
+                       (10, 101), (11, 0), (11, 64)):
+            with self.assertRaises(ValueError):
+                uart.BEContinuousChange.from_payload(payload[:i] + bytes((bad,)) + payload[i+1:])
+        for bad in (payload[:-1], payload + b"0", payload[:8]+b"\x68\x01"+payload[10:]):
+            with self.assertRaises(ValueError):
+                uart.BEContinuousChange.from_payload(bad)
+        for model in (*range(1, 6), *range(17, 23), *range(33, 43)):
+            for dim in range(101):
+                event = uart.BEContinuousChange(model, 0, 4, int(dim > 0), dim, 18, 2, 359, 100, 63)
+                self.assertEqual(uart.decode_ext_payload(uart.decode_frame(event.encode())), event)
+
     def test_samples_and_validation(self):
         for raw in map(bytes.fromhex, EXAMPLES):
             event = uart.decode_ext_payload(uart.decode_frame(raw))
@@ -88,8 +127,8 @@ class Board(Engine):
         assert self.word(self.state) == lp.panel.BUSY_TX
         self.wire.append(value)
         self.stream.append(value)
-        if len(self.wire) % 12 == 0:
-            packet = bytes(self.wire[-12:])
+        if len(self.wire) % 16 == 0:
+            packet = bytes(self.wire[-16:])
             try:
                 frame = uart.decode_frame(packet)
             except ValueError:
@@ -111,8 +150,7 @@ class Board(Engine):
         super().io(cpu, pc, *args)
 
     def arm_edit(self):
-        self.initial(0)
-        self.edit(0, 4, 0x85)
+        self.enqueue(0, 1, 5, 3)
         self.tick(2)
         assert self.read(lp.panel.PENDING, 2) == b"\1\0"
 
@@ -173,36 +211,26 @@ class Board(Engine):
             self.cpu.reg_write(UC_ARM_REG_R0 + i, arg)
         self.run("set")
 
-    def examples(self):
-        self.initial(0)
-        self.edit(0, 4, 0x85)
-        self.edit(0, 8, 46)
-        self.tick(3)
-        self.edit(0, 8, 65)
-        self.tick(4)
-        self.edit(0, 4, 5)
-        self.tick(4)
-        return [raw.hex().upper() for raw in self.raw]
+    def enqueue(self, slot, power, dim, changed):
+        # Isolate transport interruptions from GUI processing. Full panel
+        # tests below also execute the actual Thumb producer and consumer.
+        self.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SLOTS + slot*8,
+                           bytes((power, dim, 56, 1, 0, 0, 100, changed)))
+        mask = self.read(lp.panel.PENDING)[0] | 1 << slot
+        self.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.PENDING, bytes((mask, 0)))
 
 
 def check_partial(test, b, cut, *, reset=True, repeat=False, status=False):
     """Make a valid ON frame ending in F0, then interrupt its byte stream."""
-    model = lp.panel.SETTERS[b.spec.ver_id][1]
-    seq = {1: 182, 2: 84, 3: 10, 4: 137, 5: 215}[model]
-    on = uart.BEPanelChange(model, seq, 10, 1, 5, 56, 3).encode()
+    model = b.spec.ver_code
+    seq = {1: 61, 2: 223, 3: 129, 4: 2, 5: 92}[model]
+    on = uart.BEContinuousChange(model, seq, 1, 1, 5, 56, 1, 0, 100, 3).encode()
     test.assertEqual(on[-1], 0xF0)
     b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SEQ, bytes([seq - 1]))
 
     def edit(power):
-        value = power << 7 | 5
-        if b.screen is not None:
-            b.edit(0, 4, value)
-        else:
-            b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SLOTS, bytes((value, 56, 3 if power else 1, 0)))
-            b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.PENDING, b"\1\0")
+        b.enqueue(0, power, 5, 3 if power else 1)
 
-    if b.screen is not None:
-        b.initial(0)
     edit(1)
     b.tick(2)
     test.assertEqual(b.interrupt("panel_tx_poll", cut, expire=True, reset=reset), cut)
@@ -218,7 +246,7 @@ def check_partial(test, b, cut, *, reset=True, repeat=False, status=False):
         b.run("native_tx")
         b.native_busy = False
         test.assertEqual(b.cpu.reg_read(UC_ARM_REG_R0), 2)
-    if repeat and cut < 11:
+    if repeat and cut < 15:
         b.word(b.status, 0xC0)
         b.interrupt("panel_tx_poll", 1, expire=True)
         test.assertEqual(b.read(lp.panel.TAIL_NEXT), bytes([cut + 1]))
@@ -244,21 +272,72 @@ def check_partial(test, b, cut, *, reset=True, repeat=False, status=False):
     test.assertEqual(b.read(lp.panel.TAIL_NEXT), b"\0")
     test.assertEqual(b.cpu.reg_read(UC_ARM_REG_PRIMASK), 0)
     test.assertEqual(b.stream[:cut], on[:cut])
-    test.assertEqual(b.stream[:3], b"\xf0\xbe\x08")
-    test.assertEqual(b.stream[max(3, cut):11], bytes(11 - max(3, cut)))
-    test.assertEqual(b.stream[11], lp.crc8_maxim(b.stream[:11]) ^ 1)
+    test.assertEqual(b.stream[:3], b"\xf0\xbe\x0c")
+    test.assertEqual(b.stream[max(3, cut):15], bytes(15 - max(3, cut)))
+    test.assertEqual(b.stream[15], lp.crc8_maxim(b.stream[:15]) ^ 1)
     test.assertNotIn(on, b.stream)
-    test.assertEqual(b.rejected, [bytes(b.stream[:12])])
+    test.assertEqual(b.rejected, [bytes(b.stream[:16])])
     test.assertEqual([f.cmd for f in b.out], [0xB9, 0xBE] if status else [0xBE])
-    off = uart.BEPanelChange(model, seq + 1, 10, 0, 5, 56, 1).encode()
-    test.assertEqual(b.stream[12:], b"".join(frame.encode() for frame in b.out))
-    test.assertEqual(b.wire[12:], off)
+    off = uart.BEContinuousChange(model, seq + 1, 1, 0, 5, 56, 1, 0, 100, 1).encode()
+    test.assertEqual(b.stream[16:], b"".join(frame.encode() for frame in b.out))
+    test.assertEqual(b.wire[16:], off)
 
 
 class GeneratedSender(unittest.TestCase):
+    def test_thumb_panel_without_private_images(self):
+        from families import x3pro_continuous as lights
+        from families.x3pro_continuous_code import CODE, ENTRIES, START
+        # Minimal view layout. Only invalidateRect is stubbed, all touch
+        # decisions, coalescing and transmission run as compiled Thumb.
+        view, event, stub = 0x20003000, 0x20010000, UC_SENTINEL + 256
+        for spec in lp.SPECS.values():
+            b = Board(spec, None)
+            b.labels.update(ENTRIES)
+            b.cpu.mem_write(START, CODE)
+            b.cpu.mem_write(stub, bytes.fromhex("7047"))
+            b.cpu.mem_write(lights.PROFILE, struct.pack("<11I", 0, 0, 0, stub - 0xA4,
+                                                       1, 2, 0, 0, 0, 0, 0))
+            b.cpu.mem_write(view + 2, struct.pack("<h", -640))
+            b.word(view + 0x7394, 480)
+
+            def send(kind, x, y, end=None):
+                b.cpu.mem_write(event, struct.pack("<IBx4h", 0, kind, x, y, end or 0, y))
+                b.cpu.reg_write(UC_ARM_REG_R0, view)
+                b.cpu.reg_write(UC_ARM_REG_R0 + 1, event)
+                b.run("light_drag" if end is not None else "light_click")
+
+            def tap(x, y):
+                send(0, x, y)
+                send(1, x, y)
+
+            tap(150, 570)
+            tap(360, 580)
+            tap(220, 110)
+            tap(110, 580)
+            send(0, 40, 145)
+            send(0, 40, 145, 440)
+            send(1, 440, 145)
+            b.tick(4)
+            self.assertEqual(b.raw, [uart.BEContinuousChange(
+                spec.ver_code, 1, 1, 1, 100, 56, 1, 0, 100, 3).encode()])
+            send(0, 440, 145)
+            b.cpu.reg_write(UC_ARM_REG_R3, 0xC1)
+            b.run("Hook_BLE_Dispatch", b.spec.ble_handle_c1)
+            send(0, 440, 145, 40)
+            send(1, 40, 145)
+            b.tick(4)
+            self.assertEqual(len(b.raw), 1, "old gesture survived reconnect")
+            send(0, 440, 145)
+            send(0, 440, 145, 40)
+            send(1, 40, 145)
+            b.tick(4)
+            self.assertEqual(b.raw[-1], uart.BEContinuousChange(
+                spec.ver_code, 2, 1, 0, 0, 56, 1, 0, 100, 3).encode())
+            self.assertFalse(b.rf)
+
     def test_timeout_never_completes_on_with_the_next_header(self):
         for spec in lp.SPECS.values():
-            for cut in range(1, 12):
+            for cut in range(1, 16):
                 with self.subTest(variant=spec.ver_id, sent=cut):
                     check_partial(self, Board(spec, None), cut)
 
@@ -266,19 +345,18 @@ class GeneratedSender(unittest.TestCase):
         for spec in lp.SPECS.values():
             for site, byte in (("panel_claimed", 0), ("su_panel", 0),
                                ("panel_tx_ready", 0), ("panel_tx_crc", 7),
-                               ("panel_tx_commit", 8), ("panel_tx_ready", 11)):
+                               ("panel_tx_commit", 8), ("panel_tx_ready", 15)):
                 with self.subTest(variant=spec.ver_id, site=site, byte=byte):
                     b = Board(spec, None)
 
                     def enqueue(power):
-                        b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SLOTS, bytes((power << 7 | 5, 46, 1, 0)))
-                        b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.PENDING, b"\1\0")
+                        b.enqueue(0, power, 5, 1)
 
                     enqueue(1)
                     b.tick(2)
                     written = b.interrupt(site, byte)
                     self.assertFalse(b.out or b.raw or b.rf)
-                    self.assertEqual(len(b.wire), 12 if written else 0)
+                    self.assertEqual(len(b.wire), 16 if written else 0)
                     self.assertEqual(len(b.rejected), int(bool(written)))
                     self.assertEqual(b.word(b.state), lp.panel.READY)
                     enqueue(0)
@@ -297,13 +375,140 @@ class Panel:
     def setUp(self):
         self.board = Board(self.spec, self.image)
 
-    def test_opt_in_only_and_restore(self):
+    def test_install_and_restore(self):
         s = self.spec
-        plain = self.device.apply(self.source, 0x4321)[0]
+        plain = self.device.apply(self.source, 0x4321, options={"led_mgr": False})[0]
         addr = lp.INJ_BASE - self.device.SPEC.base
         self.assertEqual(plain[addr:addr+0x2000], self.source[addr:addr+0x2000])
         for ok, why in self.device.verify(self.image, 0x4321, options={"led_mgr": True}):
             self.assertTrue(ok, why)
+
+    def test_touch_to_uart_and_pixels(self):
+        # One CPU from the TouchGFX callback to the UART data register.
+        from board import Board as Display
+        q = Display(self.image, device=self.spec.device_dir, focus=0)
+        q.tick(16)
+        wire = bytearray()
+        q.cpu.mem_map(lp.panel.USART2 & ~4095, 4096)
+        q.call(lp.panel.uart_init(self.spec), end=lp.panel.uart_init(self.spec) + 0x2C)
+        q.write(self.spec.huart2 + lp.panel.UART_STATE, lp.panel.READY)
+        q.write(lp.panel.USART2 + lp.panel.ISR, 0xC0)
+        tdr = lp.panel.USART2 + lp.panel.TDR
+
+        def capture(cpu, access, address, size, value, data):
+            self.assertEqual(cpu.reg_read(UC_ARM_REG_PRIMASK), 1)
+            wire.append(value)
+
+        q.cpu.hook_add(UC_HOOK_MEM_WRITE, capture, begin=tdr, end=tdr)
+
+        def drain():
+            for _ in range(4):
+                q.call(self.board.labels["Hook_Main5msTick"])
+            raw = bytes(wire)
+            wire.clear()
+            return raw
+
+        def event():
+            return uart.decode_ext_payload(uart.decode_frame(drain()))
+
+        def snapshot(name):
+            q.tick()
+            frame = q.frame()
+            if SCREENS_DIR:
+                dest = Path(SCREENS_DIR) / self.spec.device_dir
+                dest.mkdir(parents=True, exist_ok=True)
+                frame.save(dest / (name + ".png"))
+            return frame
+
+        def slide(start, end, y):
+            q.swipe(start, y, end - start)
+
+        flash = [q.group(i) for i in range(16)]
+        self.assertEqual(drain(), b"")
+        initial = snapshot("flash")
+        ui = lp.EXT_RAM_BASE + lp.panel.UI
+        q.tap(150, 570)
+        q.tap(220, 110)  # disabled
+        self.assertEqual(q.read(ui, 3), 1)
+        q.tap(360, 580)
+        q.tap(220, 110)
+        snapshot("settings")
+        q.tap(110, 580)
+        self.assertEqual(q.read(ui), 2)
+        slide(40, 440, 260)  # unbound L2
+        self.assertEqual(drain(), b"")
+        q.down(40, 145)
+        for n in range(101):
+            q.move(40 + n * 4, 145)
+            self.assertEqual(q.read(lp.EXT_RAM_BASE + lp.panel.SLOTS, 2), n * 256 + int(n > 0))
+        q.up()
+        samples = [drain()]
+        outer = snapshot("list")
+        self.assertEqual(outer.crop((0, 0, 480, 50)).tobytes(), initial.crop((0, 0, 480, 50)).tobytes())
+        self.assertTrue(all(min(outer.getpixel((x, 150))) > 220 for x in range(40, 441)))
+        q.tap(40, 100)
+        cct = snapshot("cct")
+        q.tap(340, 570)
+        slide(40, 440, 350)
+        slide(440, 168, 480)
+        samples.append(drain())
+        rgb = snapshot("rgb")
+        self.assertNotEqual(cct.crop((40, 420, 440, 535)).tobytes(),
+                            rgb.crop((40, 420, 440, 535)).tobytes())
+        q.damage()
+        slide(440, 40, 235)
+        samples.append(drain())
+        damage = q.damage()
+        self.assertTrue(damage)
+        for rect in damage:
+            q.draw(rect)
+        partial = q.pixels()
+        snapshot("zero")
+        self.assertEqual(partial, q.pixels(), "partial repaint left stale pixels")
+        for raw, expected in zip(samples, V2, strict=True):
+            expected = bytearray.fromhex(expected)
+            expected[4] = self.spec.ver_code
+            expected[-1] = lp.crc8_maxim(expected[:-1])
+            self.assertEqual(raw, bytes(expected))
+        q.tap(340, 570)
+        slide(240, 40, 350)
+        self.assertEqual(event().cct, 18)
+        slide(40, 440, 350)
+        self.assertEqual(event().cct, 100)
+        q.wheel(1)
+        q.tick()
+        self.assertEqual(event().cct, 99)
+        q.tap(400, 92)
+        self.assertEqual((event().power, q.read(lp.EXT_RAM_BASE + lp.panel.SLOTS + 1)), (1, 1))
+        q.tap(400, 92)
+        self.assertEqual(event().power, 0)
+        q.tap(110, 580)
+        q.tap(350, 580)
+        for row in (1, 2, 3):
+            q.tap(210, 110 + row * 115)
+        q.tap(110, 580)
+        for row in range(4):
+            slide(40, 440, 145 + row * 115)
+            self.assertEqual(event().slot, row + 1)
+        slide(440, 40, 145)
+        self.assertEqual((event().dim, q.read(lp.EXT_RAM_BASE + lp.panel.SLOTS)), (0, 0))
+        slide(40, 440, 145)
+        q.tap(350, 580)
+        q.tap(210, 110)  # unlink while a snapshot is pending
+        self.assertEqual(drain(), b"")
+        q.tap(350, 580)  # disable, return to unmodified flash groups
+        q.tap(110, 580)
+        self.assertEqual(q.read(ui), 0)
+        self.assertEqual([q.group(i) for i in range(16)], flash)
+        q.tap(225, 110, 12)
+        q.tick(36)
+        self.assertEqual(q.read(q.FOCUS), 1)
+        q.tap(415, 619)
+        self.assertEqual(q.read(ui), 1)
+        q.tap(110, 580)
+        q.tap(430, 468)
+        self.assertNotEqual(q.group(0)[4], flash[0][4])
+        self.assertEqual(drain(), b"")
 
     def test_native_drag(self):
         b = self.board
@@ -317,65 +522,41 @@ class Panel:
         for x in (133, 150, 175):
             screen.send(2, x, 350)
         b.tick(4)
-        cct, dim = map(uart.decode_ext_payload, b.out)
-        self.assertEqual((cct.gid, cct.power, cct.dim, cct.cct_100k, cct.changed), (10, 1, 40, 43, 4))
-        self.assertEqual((dim.gid, dim.power, dim.dim, dim.cct_100k, dim.changed), (10, 1, 52, 42, 2))
-        self.assertEqual(len(b.wire), 24)
-        self.assertEqual(b.word(b.state), lp.panel.READY)
-        self.assertEqual(b.read(lp.OFF_TX_SEQ), b"\0")
+        self.assertFalse(b.out or b.wire)
+        for group in range(16):
+            b.initial(group)
+            for field, value in ((4, 168), (8, 65), (9, 57), (4, 40)):
+                b.edit(group, field, value)
+        b.tick(8)
+        self.assertFalse(b.out or b.wire)
 
-    def test_wire_samples(self):
-        b = self.board
-        received = b.examples()
-        model = {"x3pro_c": 1, "x3pro_s": 2, "x3pro_n": 3, "x3pro_f": 4, "x3pro_o": 5}[self.spec.ver_id]
-        if model == 2:
-            self.assertEqual(received, list(EXAMPLES))
-        self.assertEqual([uart.decode_ext_payload(f) for f in b.out], [
-            uart.BEPanelChange(model, 1, 10, 1, 5, 46, 7),
-            uart.BEPanelChange(model, 2, 10, 1, 5, 65, 4),
-            uart.BEPanelChange(model, 3, 10, 0, 5, 65, 1),
-        ])
-        b.tick(30)
-        self.assertEqual(len(b.raw), 3)
-        self.assertFalse(b.rf)
-
-    def test_groups_coalesce_and_wrap(self):
+    def test_slots_and_wrap(self):
         b = self.board
         b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SEQ, b"\xfe")
-        for g in reversed(range(16)):
-            b.initial(g)
-            b.edit(g, 8, 18 + g)
-            b.edit(g, 4, 128 + g)
-            b.edit(g, 4, 128 + 50 + g)
-        self.assertFalse(b.raw)
-        self.assertEqual(b.read(lp.panel.PENDING, 2), b"\xff\xff")
-        b.tick(63)
+        for i in reversed(range(4)):
+            b.enqueue(i, 1, 50+i, 3)
+        b.tick(15)
         events = [uart.decode_ext_payload(f) for f in b.out]
-        self.assertEqual(len(events), 16)
-        for g, event in enumerate(events):
-            self.assertEqual((event.seq, event.gid, event.power, event.dim, event.cct_100k, event.changed),
-                             ((255 + g) & 255, (g + 10) & 15, 1, 50 + g, 18 + g, 7))
-        self.assertEqual(b.read(lp.panel.PENDING, 2), b"\0\0")
+        self.assertEqual([(e.seq, e.slot, e.dim) for e in events],
+                         [(255, 1, 50), (0, 2, 51), (1, 3, 52), (2, 4, 53)])
 
-    def test_group_a_off_after_255_group_b_edits(self):
-        # Sequence is global. A receiver filtering out B must still accept
-        # A's new OFF after a complete cycle, even with the same sequence.
+    def test_slot_one_off_after_255_slot_two_edits(self):
+        # Sequence is global. A receiver filtering out L2 must still accept
+        # L1's new OFF after a complete cycle, even with the same sequence.
         b = self.board
-        b.initial(0)
-        b.initial(1)
-        b.edit(0, 4, 128 + 52)
+        b.enqueue(0, 1, 52, 3)
         b.tick(4)
         for i in range(255):
-            b.edit(1, 4, 128 + (i % 100 + 1))
+            b.enqueue(1, 1, i % 100 + 1, 2)
             b.tick(4)
-        b.edit(0, 4, 52)
+        b.enqueue(0, 0, 52, 1)
         b.tick(20)
         events = [uart.decode_ext_payload(f) for f in b.out]
         self.assertEqual(bytes(b.wire), b"".join(b.raw))
-        self.assertEqual(len(b.wire), 257 * 12)
+        self.assertEqual(len(b.wire), 257 * 16)
         self.assertEqual([e.seq for e in events], [(1 + i) & 255 for i in range(257)])
-        self.assertEqual([(e.gid, e.power, e.dim) for e in events],
-                         [(10, 1, 52)] + [(11, 1, i % 100 + 1) for i in range(255)] + [(10, 0, 52)])
+        self.assertEqual([(e.slot, e.power, e.dim) for e in events],
+                         [(1, 1, 52)] + [(2, 1, i % 100 + 1) for i in range(255)] + [(1, 0, 52)])
         self.assertEqual(events[-1].changed, 1)
         self.assertFalse(b.rejected)
         self.assertFalse(b.rf)
@@ -387,13 +568,13 @@ class Panel:
         b.edit(0, 8, 56)
         b.tick(4)
         self.assertFalse(b.out)
-        b.edit(0, 8, 60)
+        b.enqueue(0, 1, 40, 3)
         b.send(uart.B0GlobalConfig(enable=3, sync_mode=0).encode())
         b.edit(0, 4, 128)
         b.send(uart.B0GlobalConfig(enable=7, sync_mode=0).encode())
         b.tick(4)
         self.assertFalse(b.out)
-        b.edit(0, 8, 65)
+        b.enqueue(0, 1, 45, 2)
         b.cpu.reg_write(UC_ARM_REG_R0 + 3, 0xC1)
         b.run("Hook_BLE_Dispatch", b.spec.ble_handle_c1)
         b.tick(4)
@@ -429,9 +610,9 @@ class Panel:
         # The first site is exactly the old race after the last epoch check.
         cuts = [(name, 0, 0) for name in (
             "panel_claimed", "Send_Uart_Frame", "su_panel", "Panel_Transmit", "panel_tx_poll")]
-        cuts += [("panel_tx_ready", i, i) for i in range(12)]
-        cuts += [("panel_tx_crc", i, i + 1) for i in range(11)]
-        cuts += [("panel_tx_commit", i, i + 1) for i in range(11)]
+        cuts += [("panel_tx_ready", i, i) for i in range(16)]
+        cuts += [("panel_tx_crc", i, i + 1) for i in range(15)]
+        cuts += [("panel_tx_commit", i, i + 1) for i in range(15)]
         for label, skip, written in cuts:
             with self.subTest(point=label, byte=skip):
                 b = Board(self.spec, self.image)
@@ -441,17 +622,17 @@ class Panel:
                 self.assertEqual(b.word(b.state), lp.panel.READY)
                 self.assertEqual(b.read(lp.panel.PENDING, 2), b"\0\0")
                 if written:
-                    self.assertEqual(len(b.wire), 12)
+                    self.assertEqual(len(b.wire), 16)
                     self.assertEqual(b.rejected, [bytes(b.wire)])
-                    self.assertEqual(b.wire[:3], b"\xf0\xbe\x08")
+                    self.assertEqual(b.wire[:3], b"\xf0\xbe\x0c")
                     start = max(3, written)
-                    self.assertEqual(b.wire[start:11], bytes(11 - start))
-                    self.assertEqual(b.wire[-1], lp.crc8_maxim(b.wire[:11]) ^ 1)
+                    self.assertEqual(b.wire[start:15], bytes(15 - start))
+                    self.assertEqual(b.wire[-1], lp.crc8_maxim(b.wire[:15]) ^ 1)
                 else:
                     self.assertFalse(b.wire)
                 b.tick(4)
                 self.assertFalse(b.out)
-                b.edit(0, 4, 5)
+                b.enqueue(0, 0, 5, 1)
                 b.tick(4)
                 self.assertEqual(len(b.out), 1)
                 self.assertEqual(uart.decode_ext_payload(b.out[0]).power, 0)
@@ -478,7 +659,7 @@ class Panel:
 
                     def elapsed(cpu, *_):
                         assert cpu.reg_read(UC_ARM_REG_PRIMASK) == 0
-                        if case != "paused" and (case != "tc" or len(b.wire) == 12):
+                        if case != "paused" and (case != "tc" or len(b.wire) == 16):
                             b.word(tick, (b.word(tick) + 1) & 0xFFFFFFFF)
 
                     hook = u.hook_add(UC_HOOK_CODE, elapsed, begin=clock, end=clock)
@@ -492,12 +673,12 @@ class Panel:
                     b.tick()
                 if case in ("timeout", "tc", "paused"):
                     u.hook_del(hook)
-                self.assertEqual(len(b.wire), 12 if case == "tc" else 0)
+                self.assertEqual(len(b.wire), 16 if case == "tc" else 0)
                 self.assertEqual(b.word(b.state), 0x22 if case == "busy" else lp.panel.READY)
                 self.assertEqual(u.reg_read(UC_ARM_REG_PRIMASK), int(case == "masked"))
 
     def test_timeout_reset_and_repeated_interruption(self):
-        for cut in range(1, 12):
+        for cut in range(1, 16):
             for reset, repeat, status in ((True, False, False), (False, False, True), (True, True, True)):
                 with self.subTest(sent=cut, reset=reset, repeat=repeat, status=status):
                     check_partial(self, Board(self.spec, self.image), cut,

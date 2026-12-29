@@ -7,7 +7,6 @@ import struct
 from typing import NamedTuple
 
 import x3pro_native_ttl as ttl
-import x3pro_led_prog as led
 
 from . import x3pro_family as family
 from . import x3pros_legacy_ttl_panel_code as legacy_code
@@ -242,15 +241,6 @@ def _parts(spec, image, radio, *, legacy_ttl=False, step_ttl=False, restoring=Fa
     ):
         prior = bytes.fromhex(data)
         resume = prior + _branch(where + 4, address + 4)
-        if key == "set" and family.detect_led_prog(image, spec.base):
-            # The power guard remains the public entry. Route its verified
-            # continuation through the optional panel observer, exactly once.
-            if (address, prior) != (led.panel.SETTERS[e.ver_id][0], led.panel.PROLOGUE):
-                raise ValueError("X3 Pro model setter mismatch")
-            _, symbols = led.build_engine_injection(led.SPECS[e.ver_id])
-            observer = symbols["Panel_SetGroup"]
-            prior = _branch(address, observer)
-            resume = _branch(where, observer) + b"\x00\xbf" * 2
         blank(where, resume, key + " return")
         put(address, prior, _branch(address, entry(key)), key)
     blank(PROFILE, table, "profile")

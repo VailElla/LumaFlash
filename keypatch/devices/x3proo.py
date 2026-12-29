@@ -98,18 +98,6 @@ SPEC = x3pro_family.X3ProSpec(
     font43_n_insn=0x0803A136,
     fm_menu_cn_addr=0x080B7EA8,
     fm_menu_en_addr=0x080B8008,
-    fm_str_patches=(
-        (0x081C647A, "LED闪光灯", "LED常亮灯"),
-        (0x081C658E, "氙气闪光灯", "闪光灯模式"),
-        (0x081C6126, "LED FlashLight", "LED Lamp"),
-        (0x081C6074, "Xenon FlashLight", "Flash Mode"),
-    ),
-    fm_tids=(
-        (78, 33, "LED常亮灯"),
-        (80, 33, "闪光灯模式"),
-        (79, 27, "LED Lamp"),
-        (81, 27, "Flash Mode"),
-    ),
     inj_base=0x081C8000,
     inj_size=0x6000,
     extras=x3pro_family.X3ProExtras(

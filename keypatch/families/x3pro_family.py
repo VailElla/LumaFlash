@@ -12,11 +12,7 @@
 2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）**：
    - 独立第 15 项保留原版引闪距离设置和 PA6 长按关机。移除独立页时才用长按 PA6 切换 KEY。
 3. **常亮灯灯具管理优化（默认关闭，开启后含机内编程）**：
-   - 重构易误导的「闪光灯模式 / FlashLight Mode」与「LED 闪光灯 / Xenon FlashLight」标签为
-     **「常亮灯管理 / LED Lamp Mgr」** 及 **「LED常亮灯 / 闪光灯模式」/「LED Lamp / Flash Mode」**；
-   - 在代码洞向 TouchGFX `Font[33]` 与 `Font[43]` 注入校准的 4bpp A4 缺失字形（常/亮/管/理），
-     原生 `ConstFont::getGlyph` + `GeneratedFont::getPixelData` 100% 命中，零豆腐块；
-   - 经 `SetView` 末项直接进入常亮灯模式切换与分灯管理（`0xD5 89/88`、`0xA9 grp D3/D6/D1/D8`），并支持密钥双发。
+   - L1–L4 面板独立管理常亮灯。保留原版闪光灯模式的标题、选项和组位。
 """
 from __future__ import annotations
 
@@ -306,8 +302,6 @@ class X3ProSpec:
     font43_n_insn: int
     fm_menu_cn_addr: int
     fm_menu_en_addr: int
-    fm_str_patches: tuple[tuple[int, str, str], ...]
-    fm_tids: tuple[tuple[int, int, str], ...]
     # 常量 / 注入区（严格 <= 0x081D0000，为 x3pro_led_prog 让出 0x081D0000..0x081EBFFF）
     extras: X3ProExtras | None = None
     base: int = 0x08020000
@@ -327,9 +321,7 @@ class X3ProSpec:
     menu_en_orig: bytes = b"Trigger Dist\x00"
     menu_en_after: bytes = b"KEY Mode\x00\x00\x00\x00\x00"
     fm_menu_cn_orig: bytes = "闪光灯模式\x00".encode("utf-8")
-    fm_menu_cn_after: bytes = "常亮灯管理\x00".encode("utf-8")
     fm_menu_en_orig: bytes = b"FlashLight Mode\x00"
-    fm_menu_en_after: bytes = b"LED Lamp Mgr\x00\x00\x00\x00"
     fm_setting_id: int = 0x33
     id_off: int = 1
     dist_off: int = 2
@@ -431,7 +423,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "主屏下滑快捷菜单底部新增原生「预设 / Preset」直达入口（保留全部 9 格原版快捷卡片，支持触屏点选与旋钮选中确认，从下滑菜单进入预设后返回直达主屏）；"
             "支持 M 档最低功率自选 1/256 ~ 1/8192（默认 1/1024，Min.Power 滚轮与旋钮动态扩展至全档位，小数模式支持 0.0 ~ -3.0，开机与预设读取完整保留不回退）"
             "及最高功率自选 1/1 原版 / 1.1/1 / 1.3/1（保留标准 1/1 不跳档，4 位分数与负小数自动动态切换 Font[16] 彻底消除越界裁切与缺字）；"
-            "默认启用「常亮灯管理 / LED Lamp Mgr」菜单重构 + Font[4/33/43] 零拷贝字形补全（含抗/放/开/:），"
+            "独立常亮灯管理通过主屏 LED 设置启用，可调 L1–L4 的亮度、CCT 和 RGB，"
             "并无冲突集成 x3pro_led_prog 四合一常亮灯引擎（HYBRID 闪光同步/1800-10000K/16步灯光编程/三品牌 BLE）"
             + notes_extra
         ),
@@ -445,7 +437,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "on_state": "主屏显示金黄色 KEY 1..32。当前源码默认构建的独立 KEY 仅发送配对帧；抗重放开关另行选择。X3 Pro S 显式 ID=99 旧兼容构建保留原版灯兼容。",
             "off_state": "静默关闭、主屏恢复白色 CH 1..32 并立即将 CC2500 切回当前 ID 普通同步字与出厂寄存器状态",
             "indicator": "主屏左上角金黄色 KEY + 频道号实时指示锁定状态；设置底端新增独立「锁频模式 / KEY Mode」；版本号显示 v9.1.2；最小功率滚轮支持至 1/8192 (小数 -3.0) 且完整居中无裁切",
-            "side_effect": "完全不占用原版「引闪距离 / Trigger Dist」与电源键长按关机；仅重命名「闪光灯模式」为「常亮灯管理」、扩展 Min.Power 滚轮档位、版本号改为 v9.1.2",
+            "side_effect": "完全不占用原版「引闪距离 / Trigger Dist」与电源键长按关机；保留原版闪光灯模式、扩展 Min.Power 滚轮档位、版本号改为 v9.1.2",
             "persistence": "是（KEY_ON / 抗重放开关 / 滚动 Epoch 存于 0x20000E14..0x20000E17，TTL 协议存于 0x20000E11；1/1024..1/8192 与 1.1/1..1.3/1 均已放行开机解包与预设读取校验，掉电不回退）",
         },
         "options": options,
@@ -2264,27 +2256,6 @@ def expected_led_prog_offsets(ver_id: str, base: int = 0x08020000) -> set[int]:
             if b != a:
                 offs.add(o + i)
     return offs
-
-
-def build_led_mgr_strings(str_patches: tuple[tuple[int, str, str], ...],
-                          menu_cn_addr: int, menu_cn_orig: bytes, menu_cn_after: bytes,
-                          menu_en_addr: int, menu_en_orig: bytes, menu_en_after: bytes) -> list[tuple[int, bytes, bytes, str]]:
-    """生成常亮灯管理 UI 文本原位替换列表（严格校验槽位长度，零越界）。"""
-    out: list[tuple[int, bytes, bytes, str]] = [
-        (menu_cn_addr, menu_cn_orig, menu_cn_after,
-         "设置菜单中文末项 '闪光灯模式' -> '常亮灯管理'"),
-        (menu_en_addr, menu_en_orig, menu_en_after,
-         "设置菜单英文末项 'FlashLight Mode' -> 'LED Lamp Mgr'"),
-    ]
-    for addr, old_s, new_s in str_patches:
-        before = (old_s + "\x00").encode("utf-16-le")
-        raw_after = (new_s + "\x00").encode("utf-16-le")
-        if len(raw_after) > len(before):
-            raise ValueError("UTF-16LE 槽位溢出 @0x%08X: %r (%dB) > %r (%dB)"
-                             % (addr, new_s, len(raw_after), old_s, len(before)))
-        after = raw_after + b"\x00" * (len(before) - len(raw_after))
-        out.append((addr, before, after, "FlashMode 文本 %r -> %r" % (old_s, new_s)))
-    return out
 
 
 # ===========================================================================
@@ -4466,12 +4437,6 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
         ]
     if not led_mgr and spec.extras is not None:
         regions += _led_prog.modeling_regions(spec.extras.ver_id)
-    if led_mgr:
-        regions += build_led_mgr_strings(
-            spec.fm_str_patches,
-            spec.fm_menu_cn_addr, spec.fm_menu_cn_orig, spec.fm_menu_cn_after,
-            spec.fm_menu_en_addr, spec.fm_menu_en_orig, spec.fm_menu_en_after,
-        )
     fmeta = layout.get("font_meta", {})
     for fid, orig_gl, gl_lit, orig_gd, gd_lit, orig_n, n_insn in (
         (33, spec.font33_glist, spec.font33_glist_lit, spec.font33_gdata,
@@ -4650,11 +4615,7 @@ def _detect_anti_replay(spec: X3ProSpec, patched: bytes) -> tuple[bool, int]:
 def _detect_led_mgr(spec: X3ProSpec, patched: bytes) -> bool:
     if len(patched) != spec.image_size:
         return True
-    o_cn = _off(spec, spec.fm_menu_cn_addr)
-    cn_ok = bytes(patched[o_cn:o_cn + len(spec.fm_menu_cn_after)]) == spec.fm_menu_cn_after
-    o_n33 = _off(spec, spec.font33_n_insn)
-    f33_ok = bytes(patched[o_n33:o_n33 + 2]) != bytes([spec.font33_n, 0x22])
-    return cn_ok and f33_ok
+    return detect_led_prog(patched, spec.base)
 
 
 def _detect_power_ext(spec: X3ProSpec, patched: bytes) -> tuple[str, str]:
@@ -5403,24 +5364,15 @@ def _check_tgfx_glyphs(spec: X3ProSpec, patched: bytes,
             (44, "1.3024", "GroupCard大号功率"),
             (30, "1/0.9-", "GroupCard分数/小数"),
         ]
-    get_text_checks: list[tuple[int, int, str]] = []
     if led_mgr:
-        font_checks += [
-            (43, "常亮灯管理", "常亮灯菜单中文"),
-            (42, "LED Lamp Mgr", "常亮灯菜单英文"),
-            (33, "LED常亮灯", "常亮灯选项中文"),
-            (33, "闪光灯模式", "闪光灯选项中文"),
-            (27, "LED Lamp", "常亮灯选项英文"),
-            (27, "Flash Mode", "闪光灯选项英文"),
-        ]
-        get_text_checks = list(spec.fm_tids)
+        font_checks += [(27, "LED ON OFF LINK UNLINK SET BACK CCT RGB HUE SAT 0123456789%K-", "LED 面板")]
         added_pix[33] = "常亮"
         added_pix[43] = added_pix.get(43, "") + "常亮管理"
     return check_touchgfx_fonts_and_texts_common(
         patched, spec.base, spec.tgfx_get_text,
         spec.tgfx_texts_base, spec.tgfx_indices_base,
         spec.inj_base, spec.inj_size,
-        font_checks, get_text_checks=get_text_checks,
+        font_checks,
         verify_added_pixels=(added_pix or None),
     )
 
@@ -5429,11 +5381,11 @@ def _check_led_mgr_menu(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, str
     out: list[tuple[bool, str]] = []
     cn_raw = bytes(patched[_off(spec, spec.fm_menu_cn_addr):_off(spec, spec.fm_menu_cn_addr) + 16])
     en_raw = bytes(patched[_off(spec, spec.fm_menu_en_addr):_off(spec, spec.fm_menu_en_addr) + 16])
-    out.append((cn_raw == spec.fm_menu_cn_after,
-                "常亮灯设置菜单中文 0x%08X=%r（期望 '常亮灯管理'）"
+    out.append((cn_raw == spec.fm_menu_cn_orig,
+                "原闪光灯菜单中文 0x%08X=%r（期望 '闪光灯模式'）"
                 % (spec.fm_menu_cn_addr, cn_raw.rstrip(b"\x00").decode("utf-8", errors="replace"))))
-    out.append((en_raw == spec.fm_menu_en_after,
-                "常亮灯设置菜单英文 0x%08X=%r（期望 'LED Lamp Mgr'）"
+    out.append((en_raw == spec.fm_menu_en_orig,
+                "原闪光灯菜单英文 0x%08X=%r（期望 'FlashLight Mode'）"
                 % (spec.fm_menu_en_addr, en_raw.rstrip(b"\x00").decode("ascii", errors="replace"))))
     return out
 
@@ -6886,7 +6838,7 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
 
     ext = _led_prog.EXT_RAM_BASE
     uc.mem_write(ext, b"\x00" * _led_prog.EXT_RAM_CLEAR_SIZE)
-    # 冷启动初始化 EXT_RAM（验证 MAGIC='X3LP' 且默认 OFF_FLASH_SYNC_MODE==0 防常规拍摄误闪 A 组造型灯！）
+    # 冷启动初始化 EXT_RAM（验证 MAGIC='X3L2' 且默认 OFF_FLASH_SYNC_MODE==0 防常规拍摄误闪 A 组造型灯！）
     _run_fn(lsyms["Hook_Main5msTick"])
     magic = struct.unpack("<I", uc.mem_read(ext + _led_prog.OFF_MAGIC, 4))[0]
     boot_sm = uc.mem_read(ext + _led_prog.OFF_FLASH_SYNC_MODE, 1)[0]
