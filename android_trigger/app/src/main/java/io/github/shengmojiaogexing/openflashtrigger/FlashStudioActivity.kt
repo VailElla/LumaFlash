@@ -33,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.text.SimpleDateFormat
@@ -133,7 +134,13 @@ class FlashStudioActivity : AppCompatActivity() {
     private lateinit var swVerify: Switch
     private lateinit var swDryRun: Switch
     private var activeFlashRun: FlashRunPresentation? = null
+    private var activeRehearsal: RehearsalEnd? = null
     private lateinit var progressPanel: LinearLayout
+    private lateinit var workshopBack: TextView
+    private val busyBack = object : OnBackPressedCallback(false) {
+        // Returning is not cancellation. The explicit stop control owns that action.
+        override fun handleOnBackPressed() = Unit
+    }
     private lateinit var tvStage: TextView
     private lateinit var tvPct: TextView
     private lateinit var pbProgress: ProgressBar
@@ -301,6 +308,7 @@ class FlashStudioActivity : AppCompatActivity() {
 
         presets = FirmwarePatcher.loadPresets(this).toMutableList()
         buildRootUi()
+        onBackPressedDispatcher.addCallback(this, busyBack)
 
         val (lastKey, lastAr) = FirmwarePatcher.loadLastKeys(this)
         etKey16.setText(lastKey)
@@ -367,10 +375,12 @@ class FlashStudioActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(CyberUi.dp(14), CyberUi.dp(10), CyberUi.dp(14), CyberUi.dp(8))
         }
-        val btnBack = makeCompactBtn("←", CyberUi.SURFACE, CyberUi.TEXT).apply {
+        workshopBack = makeCompactBtn("←", CyberUi.SURFACE, CyberUi.TEXT).apply {
+            contentDescription = "返回"
             setPadding(CyberUi.dp(12), CyberUi.dp(6), CyberUi.dp(12), CyberUi.dp(6))
             setOnClickListener {
-                if (activeStep > 0 && !busyFlag.get()) switchStep(activeStep - 1) else finish()
+                if (busyFlag.get()) return@setOnClickListener
+                if (activeStep > 0) switchStep(activeStep - 1) else finish()
             }
         }
         val tvTitle = TextView(this).apply {
@@ -397,7 +407,7 @@ class FlashStudioActivity : AppCompatActivity() {
             setPadding(CyberUi.dp(9), CyberUi.dp(5), CyberUi.dp(9), CyberUi.dp(5))
             setOnClickListener { showLogDialog() }
         }
-        topBar.addView(btnBack)
+        topBar.addView(workshopBack)
         topBar.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(tvUsbPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = CyberUi.dp(6) })
         topBar.addView(btnLog)
@@ -749,7 +759,7 @@ class FlashStudioActivity : AppCompatActivity() {
         // ---- 卡 B：固件队列（已生成列表 + 导入外部固件） ----
         val btnPickExt = makeCompactBtn("导入本地文件", CyberUi.SURFACE_ALT, CyberUi.TEXT).apply {
             textSize = 11.5f
-            setOnClickListener { pickExternalFwLauncher.launch(arrayOf("*/*")) }
+            setOnClickListener { pickExternalFirmware() }
         }
         val fwCard = makeSectionCard("待刷固件", btnPickExt)
         tvSelectedFwCard = TextView(this).apply {
@@ -827,7 +837,15 @@ class FlashStudioActivity : AppCompatActivity() {
         progressPanel.addView(pbProgress)
 
         btnCancelFlash = makeCompactBtn("中止刷写", "#3B1B22", CyberUi.RED).apply {
-            setOnClickListener { cancelFlag.set(true); appendLog("已请求中止刷写") }
+            setOnClickListener {
+                val rehearsal = activeRehearsal
+                if (rehearsal != null) {
+                    if (!rehearsal.requestStop()) return@setOnClickListener
+                } else {
+                    cancelFlag.set(true)
+                }
+                appendLog("已请求中止刷写")
+            }
         }
         progressPanel.addView(btnCancelFlash)
         safeCard.addView(progressPanel)
@@ -960,8 +978,12 @@ class FlashStudioActivity : AppCompatActivity() {
                 switchStep(1)
             }
             1 -> generateAllSelectedFirmwares()
-            2 -> startFlashing()
+            2 -> if (currentFirmware == null) pickExternalFirmware() else startFlashing()
         }
+    }
+
+    private fun pickExternalFirmware() {
+        pickExternalFwLauncher.launch(arrayOf("*/*"))
     }
 
     // =========================================================================
@@ -1636,6 +1658,10 @@ class FlashStudioActivity : AppCompatActivity() {
     }
 
     private fun refreshAllUi() {
+        val canGoBack = !busyFlag.get()
+        busyBack.isEnabled = !canGoBack
+        workshopBack.isEnabled = canGoBack
+        workshopBack.alpha = if (canGoBack) 1f else 0.45f
         val dev = currentDevice
         val hasPerm = dev?.usbDevice?.let { usbManager.hasPermission(it) } ?: true
         if (dev == null) {
@@ -1674,6 +1700,7 @@ class FlashStudioActivity : AppCompatActivity() {
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()
+        btnCancelFlash.visibility = if (busy && activeFlashRun != null) View.VISIBLE else View.GONE
         swDryRun.isEnabled = !busy
         // 根据当前步骤更新底部唯一主操作栏
         when (activeStep) {
@@ -1698,16 +1725,21 @@ class FlashStudioActivity : AppCompatActivity() {
                 btnBottomPrimary.background = CyberUi.gradientBox(this, CyberUi.CYAN, CyberUi.ACCENT, 12)
             }
             2 -> {
-                tvBottomHint.text = fw?.let { "待刷：${it.filename} (${it.protocol})" } ?: "请先生成或导入待刷固件"
+                tvBottomHint.text = fw?.let { "待刷：${it.filename} (${it.protocol})" } ?: "已有固件可导入，也可在上一步生成"
                 btnBottomPrimary.text = when {
                     busy -> activeFlashRun?.working ?: "正在生成定制固件..."
+                    fw == null -> "导入待刷固件"
                     swDryRun.isChecked -> "开始模拟刷写"
                     else -> "一键 USB-C OTG 刷入固件"
                 }
-                val en = !busy && safety.canFlash
+                val en = !busy && (fw == null || safety.canFlash)
                 btnBottomPrimary.isEnabled = en
                 btnBottomPrimary.alpha = if (en) 1f else 0.45f
-                btnBottomPrimary.background = CyberUi.gradientBox(this, CyberUi.GREEN, CyberUi.CYAN, 12)
+                btnBottomPrimary.background = if (fw == null) {
+                    CyberUi.gradientBox(this, CyberUi.CYAN, CyberUi.ACCENT, 12)
+                } else {
+                    CyberUi.gradientBox(this, CyberUi.GREEN, CyberUi.CYAN, 12)
+                }
             }
         }
     }
@@ -1721,6 +1753,8 @@ class FlashStudioActivity : AppCompatActivity() {
 
         val run = FlashRunPresentation.fromDryRun(dry)
         activeFlashRun = run
+        val rehearsal = if (dry) RehearsalEnd() else null
+        activeRehearsal = rehearsal
         busyFlag.set(true); cancelFlag.set(false)
         progressPanel.visibility = View.VISIBLE
         pbProgress.progress = 0; tvPct.text = "0%"; tvStage.text = run.preparing
@@ -1749,15 +1783,31 @@ class FlashStudioActivity : AppCompatActivity() {
             if (stage != "write" && stage != "verify") appendLog(msg)
         }
 
+        fun reportRehearsalStopped() {
+            val stopped = "模拟刷写已中止，未写入设备。"
+            appendLog(stopped)
+            runOnUiThread {
+                tvStage.text = stopped
+                Toast.makeText(this, stopped, Toast.LENGTH_LONG).show()
+            }
+        }
+
         worker.execute {
             try {
-                if (dry) {
+                if (rehearsal != null) {
                     onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过，未校验真机兼容性"); Thread.sleep(200)
                     onProgress("erase", 1, 1, "[演练] 模拟擦除 Flash..."); Thread.sleep(300)
                     for (s in 1..20) {
-                        if (cancelFlag.get()) throw RuntimeException("用户中止了演练")
+                        if (rehearsal.stopped) {
+                            reportRehearsalStopped()
+                            return@execute
+                        }
                         Thread.sleep(50)
                         onProgress("write", fw.payloadSize * s / 20, fw.payloadSize, "[演练] 模拟写入 ($s/20)")
+                    }
+                    if (!rehearsal.finish()) {
+                        reportRehearsalStopped()
+                        return@execute
                     }
                     onProgress("done", fw.payloadSize, fw.payloadSize, run.completion)
                 } else {
@@ -1778,6 +1828,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 if (!dry) appendLog("刷写全部完成！可安全拔线并开机。")
                 runOnUiThread { Toast.makeText(this, run.completion, Toast.LENGTH_LONG).show() }
             } catch (e: Throwable) {
+                rehearsal?.finish()
                 val failure = "${run.failure}: ${e.message}"
                 appendLog(failure)
                 runOnUiThread {
@@ -1788,6 +1839,7 @@ class FlashStudioActivity : AppCompatActivity() {
                 runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 runOnUiThread {
                     activeFlashRun = null
+                    activeRehearsal = null
                     busyFlag.set(false)
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     refreshAllUi()
