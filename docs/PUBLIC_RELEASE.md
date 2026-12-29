@@ -2,11 +2,11 @@
 
 LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers and receivers.
 
-**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6).
+**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4).
 
 Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check the file.
 
-The pinned installers above remain available during migration. New releases use one [Latest page](https://github.com/VailElla/LumaFlash/releases/latest) with a single `release-YYYY.M.D[.revision]` tag. The installer, firmware, patches and optional library update share that date and revision. Firmware filenames retain the short year for compatibility. Installing the app leaves equipment unchanged.
+Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4) for apps, full images, patches and checksums. Older apps can upgrade through the [bridge installer guide](APP_UPDATES.md).
 
 For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
@@ -16,9 +16,7 @@ Packaged clients with the update control can fetch signed application updates fr
 
 ## Installed firmware library
 
-The pinned historical installers include **离线固件库** version 26.12.28.5 with all 127 standard images, the five X3 Pro linked editions and a source snapshot of the firmware project. Select an exact hardware revision, optionally set a four-digit hexadecimal pairing KEY and rehearse without a first download or device input. Writing either X3 Pro N edition to the device changes the hot shoe firmware. The older change pack still requires a matching input.
-
-The [earlier library update](https://github.com/VailElla/LumaFlash/releases/tag/library-26.12.28.3) delivered the V1mid N, V100 O and V480 fixes to compatible installations. These installers already include those fixes. Install the full application to add V1mid S and F. Never flash a library ZIP or manifest directly.
+The installers bundle the 26.12.29.4 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign an optional library update for the same release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
@@ -70,13 +68,13 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 Use Python 3.12 from the repository root. Place the four assets in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
-python scripts/public_release.py verify downloads/26.12.28.5
+python scripts/public_release.py verify downloads/26.12.29.4
 ```
 
 For the `ad100` target, replace the input path below with the matching file on your computer. The final path must be new and have the correct extension.
 
 ```sh
-python scripts/public_release.py apply downloads/26.12.28.5/LumaFlash-26.12.28.5.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
+python scripts/public_release.py apply downloads/26.12.29.4/LumaFlash-26.12.29.4.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
@@ -87,11 +85,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four distributable files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/26.12.28.5
-python scripts/public_release.py verify .artifacts/public/26.12.28.5 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/26.12.29.4
+python scripts/public_release.py verify .artifacts/public/26.12.29.4 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.28.5/` belong to the compatibility release. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.29.4/` belong to the compatibility release. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

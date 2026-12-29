@@ -1,5 +1,9 @@
 # LumaFlash 应用更新
 
+当前[统一发布页](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)同时提供安装包、固件和校验文件。使用 2026.12.28.6 或更早客户端时，先安装桥接版，重新打开应用后再检查更新。旧应用没有更新入口或未收到提示时，可直接安装最新版。
+
+[桥接版 2026.12.29.3](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.29.3) · [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Windows-x64.exe) · [macOS Apple 芯片](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-macOS-arm64.dmg) · [Android](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.29.3/LumaFlash-2026.12.29.3-Android.apk)
+
 **离线固件库** 有独立的版本、签名和切换流程。安装[正式应用](USAGE.zh-CN.md#install)后就能使用[内置库](OFFLINE_LIBRARY.md)。维护者构建安装包或更换内置版本时才需要[准备离线资源](OFFLINE_LIBRARY.md#构建离线应用)。单独更新固件或配对记录不需要重新安装应用。
 
 首次需要安装包含此功能的桌面版或签名 Android 刷写器。旧客户端无法自行获得更新功能。已安装的版本可以离线使用。启动时会联系 GitHub 查找新版，并在后台下载适用的包，可能产生网络流量。应用更新不会启动 USB 扫描、连接设备或写入固件。

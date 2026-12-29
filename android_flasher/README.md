@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/apps-2026.12.28.6/LumaFlash-2026.12.28.6-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/apps-2026.12.28.6)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.29.4/LumaFlash-2026.12.29.4-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.29.4)
 
 LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷写增强固件，支持 G1、G2、G3。可从固件库选择、导入本机文件，或使用更新包制作固件。最低系统为 Android 8.0（API 26）。
 
@@ -46,7 +46,7 @@ LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷�
 
 若型号未能匹配，请对照 **设备型号**、**固件型号** 和 **所选文件**。AD200 Pro 一代和部分 X2T 的板型无法提前分辨，可先试一版。若写入完成后功能异常，让设备重新进入升级模式，换刷同型号、同卡口、同协议的另一版。详见[适用组合](../docs/AI-UPDATE.md#trial)。重新连接或换文件后须重新核对。手动确认仍会检查升级方式、芯片和文件完整性。
 
-默认从统一发布页获取 `LumaFlash-firmware.json`，切换前保留旧目录。联网选择会下载并核验完整固件，默认配对 KEY 为 `D789`。自定义 KEY 仅在本机处理。
+默认从统一发布页获取 `LumaFlash-firmware.json`，历史目录仍可回读。联网选择会下载并核验完整固件，默认配对 KEY 为 `D789`。自定义 KEY 仅在本机处理。
 
 随附的同版变更包只包含改动，使用 `D789`，需要匹配的底包。五个 V100 目标与普通版 iT32 需要单独的外部基线。请核对提示的文件名与 SHA-256。文件仅在本机读取，合成完成后再次校验结果。
 
