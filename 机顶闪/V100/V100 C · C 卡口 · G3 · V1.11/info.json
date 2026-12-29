@@ -1,0 +1,23 @@
+{
+  "base": "V100C_V1.11.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "d0f34598636193bc7560b032bb75538e2d9b5e67",
+  "container": false,
+  "edition": "普通版",
+  "family": "V100",
+  "filename": "V100C_V1.11_LumaFlash_v100c_26.12.29.3.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v100c",
+  "input_sha256": "a3a3107a7198eca7a5b642b299f27e99ccb7f002c29e19f21b48f1b22def75cd",
+  "mount": "C",
+  "name": "V100 C",
+  "pairing": "D798",
+  "path": "机顶闪/V100/V100 C · C 卡口 · G3 · V1.11/V100C_V1.11_LumaFlash_v100c_26.12.29.3.bin",
+  "release": "26.12.29.3",
+  "sha256": "d56d508a51f4cb4e30575bf0c86d0d6557d8f8d6db07f9a921ed520b40c70ba6",
+  "size": 1007224,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.3/%E6%9C%BA%E9%A1%B6%E9%97%AA/V100/V100%20C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.11/V100C_V1.11_LumaFlash_v100c_26.12.29.3.bin",
+  "version": "V1.11"
+}

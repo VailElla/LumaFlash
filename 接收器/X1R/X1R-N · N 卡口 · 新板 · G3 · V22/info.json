@@ -1,0 +1,23 @@
+{
+  "base": "X1R-N_V22.bin",
+  "board": "新板",
+  "category": "接收器",
+  "commit": "d0f34598636193bc7560b032bb75538e2d9b5e67",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1R",
+  "filename": "X1R-N_V22_LumaFlash_x1rn_26.12.29.3.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "x1rn",
+  "input_sha256": "7acda1a174715e2d04ccd3eacf6c26eac6857e811865bfdf08edc2c929833c82",
+  "mount": "N",
+  "name": "X1R-N",
+  "pairing": "D798",
+  "path": "接收器/X1R/X1R-N · N 卡口 · 新板 · G3 · V22/X1R-N_V22_LumaFlash_x1rn_26.12.29.3.bin",
+  "release": "26.12.29.3",
+  "sha256": "23dad27964dc463247c5cc19d9536f67c7aa964609061ecc4fb9f89fcde28fb3",
+  "size": 26064,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.3/%E6%8E%A5%E6%94%B6%E5%99%A8/X1R/X1R-N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20%E6%96%B0%E6%9D%BF%20%C2%B7%20G3%20%C2%B7%20V22/X1R-N_V22_LumaFlash_x1rn_26.12.29.3.bin",
+  "version": "V22"
+}

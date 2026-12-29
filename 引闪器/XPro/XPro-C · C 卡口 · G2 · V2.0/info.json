@@ -1,0 +1,23 @@
+{
+  "base": "Xpro-C V2.0.dfu",
+  "board": "",
+  "category": "引闪器",
+  "commit": "d0f34598636193bc7560b032bb75538e2d9b5e67",
+  "container": false,
+  "edition": "普通版",
+  "family": "XPro",
+  "filename": "Xpro-C_V2.0_LumaFlash_xproc_26.12.29.3.dfu",
+  "format": "G2_DFU",
+  "generation": "G2",
+  "id": "xproc",
+  "input_sha256": "acdc5215076dde18bd245b13934c58b737f42ece7f2e20cc184329b38a4408ea",
+  "mount": "C",
+  "name": "XPro-C",
+  "pairing": "D798",
+  "path": "引闪器/XPro/XPro-C · C 卡口 · G2 · V2.0/Xpro-C_V2.0_LumaFlash_xproc_26.12.29.3.dfu",
+  "release": "26.12.29.3",
+  "sha256": "a271e33e8b9b8d34d14e95d64ca340f74477dd2c748cb25c17d361ecefc1fa17",
+  "size": 53545,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.3/%E5%BC%95%E9%97%AA%E5%99%A8/XPro/XPro-C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G2%20%C2%B7%20V2.0/Xpro-C_V2.0_LumaFlash_xproc_26.12.29.3.dfu",
+  "version": "V2.0"
+}

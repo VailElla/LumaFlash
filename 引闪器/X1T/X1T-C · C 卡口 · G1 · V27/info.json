@@ -1,0 +1,23 @@
+{
+  "base": "X1T-C_V27.fri",
+  "board": "",
+  "category": "引闪器",
+  "commit": "d0f34598636193bc7560b032bb75538e2d9b5e67",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1T",
+  "filename": "X1T-C_V27_LumaFlash_x1tc_26.12.29.3.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "x1tc",
+  "input_sha256": "a7cc725f0348a013b4255d6e89c6732076720f747b468e93a01958361547c21b",
+  "mount": "C",
+  "name": "X1T-C",
+  "pairing": "D798",
+  "path": "引闪器/X1T/X1T-C · C 卡口 · G1 · V27/X1T-C_V27_LumaFlash_x1tc_26.12.29.3.fri",
+  "release": "26.12.29.3",
+  "sha256": "32d17523e0afef5ee8bd0c9053bdcfa193c193833fd9eead009d7c44669ed509",
+  "size": 192299,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.3/%E5%BC%95%E9%97%AA%E5%99%A8/X1T/X1T-C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V27/X1T-C_V27_LumaFlash_x1tc_26.12.29.3.fri",
+  "version": "V27"
+}

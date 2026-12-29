@@ -1,0 +1,23 @@
+{
+  "base": "V860IIO_V1.4.fri",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "d0f34598636193bc7560b032bb75538e2d9b5e67",
+  "container": false,
+  "edition": "普通版",
+  "family": "V860II",
+  "filename": "V860IIO_V1.4_LumaFlash_v860iio_26.12.29.3.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "v860iio",
+  "input_sha256": "bacbbb78674d3a697032bdca11fa5be3e0c68eaea0bfdedcd98772c86e91f385",
+  "mount": "O",
+  "name": "V860IIO",
+  "pairing": "D798",
+  "path": "机顶闪/V860II/V860IIO · O 卡口 · G1 · V1.4/V860IIO_V1.4_LumaFlash_v860iio_26.12.29.3.fri",
+  "release": "26.12.29.3",
+  "sha256": "e3677a6d3cbf3077cd36c67cfd8c218d2967e562cd328a25a4f406c400c9ec6e",
+  "size": 245542,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.3/%E6%9C%BA%E9%A1%B6%E9%97%AA/V860II/V860IIO%20%C2%B7%20O%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V1.4/V860IIO_V1.4_LumaFlash_v860iio_26.12.29.3.fri",
+  "version": "V1.4"
+}
