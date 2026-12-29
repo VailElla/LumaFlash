@@ -1,0 +1,23 @@
+{
+  "base": "P2400_GODOX_V2.7.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "P2400",
+  "filename": "P2400_GODOX_V2.7_LumaFlash_p2400_26.12.29.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "p2400",
+  "input_sha256": "fab545092583fc6bcd3ac5f5cb7436c9baf94b5a84d4654073477d89d387f4b3",
+  "mount": "",
+  "name": "P2400",
+  "pairing": "D798",
+  "path": "独立闪光灯/P2400/P2400 · G3 · V2.7/P2400_GODOX_V2.7_LumaFlash_p2400_26.12.29.2.bin",
+  "release": "26.12.29.2",
+  "sha256": "bb601ff2c91847e36c21b3df069ca7b30263922d7a36bf7d996a57efeba604ef",
+  "size": 88260,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/P2400/P2400%20%C2%B7%20G3%20%C2%B7%20V2.7/P2400_GODOX_V2.7_LumaFlash_p2400_26.12.29.2.bin",
+  "version": "V2.7"
+}

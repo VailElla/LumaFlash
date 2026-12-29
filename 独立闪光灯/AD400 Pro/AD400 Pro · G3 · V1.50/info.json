@@ -1,0 +1,23 @@
+{
+  "base": "AD400pro_V1.50.bin",
+  "board": "",
+  "category": "独立闪光灯",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD400 Pro",
+  "filename": "AD400pro_V1.50_LumaFlash_ad400_26.12.29.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad400",
+  "input_sha256": "7eea75d17dea9d0ab8345ea4410148305ffb755b241132e3c5facd936a429dcb",
+  "mount": "",
+  "name": "AD400 Pro",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD400 Pro/AD400 Pro · G3 · V1.50/AD400pro_V1.50_LumaFlash_ad400_26.12.29.2.bin",
+  "release": "26.12.29.2",
+  "sha256": "5dd4b39f0aac2328a04602291ef2f312004f4ee27561283405e45e31b2759c15",
+  "size": 75744,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD400%20Pro/AD400%20Pro%20%C2%B7%20G3%20%C2%B7%20V1.50/AD400pro_V1.50_LumaFlash_ad400_26.12.29.2.bin",
+  "version": "V1.50"
+}

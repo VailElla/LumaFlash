@@ -1,0 +1,23 @@
+{
+  "base": "V860IIIS_V1.1.bin",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "V860III",
+  "filename": "V860IIIS_V1.1_LumaFlash_v860iiis_26.12.29.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "v860iiis",
+  "input_sha256": "bdc8f3547808d121f15a6c58b9363c5792c957c2dce2a16b203276ab078d0b20",
+  "mount": "S",
+  "name": "V860III-S",
+  "pairing": "D798",
+  "path": "机顶闪/V860III/V860III-S · S 卡口 · G3 · V1.1/V860IIIS_V1.1_LumaFlash_v860iiis_26.12.29.2.bin",
+  "release": "26.12.29.2",
+  "sha256": "e8b24ee3c67bfef46929ed69686fc9cd399ebd7036e843b203cb22c8482f5753",
+  "size": 86392,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E6%9C%BA%E9%A1%B6%E9%97%AA/V860III/V860III-S%20%C2%B7%20S%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G3%20%C2%B7%20V1.1/V860IIIS_V1.1_LumaFlash_v860iiis_26.12.29.2.bin",
+  "version": "V1.1"
+}

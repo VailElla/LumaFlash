@@ -1,0 +1,23 @@
+{
+  "base": "XRS_V1.04.bin",
+  "board": "",
+  "category": "接收器",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": true,
+  "edition": "普通版",
+  "family": "XRS",
+  "filename": "XRS_V1.04_LumaFlash_xrs_26.12.29.2.bin",
+  "format": "G3_CONTAINER",
+  "generation": "G3",
+  "id": "xrs",
+  "input_sha256": "e941eec0106db5a35865d3809c402310eb37de60dd8d42758be85efea8c53422",
+  "mount": "",
+  "name": "XRS",
+  "pairing": "D798",
+  "path": "接收器/XRS/XRS · G3 · V1.04/XRS_V1.04_LumaFlash_xrs_26.12.29.2.bin",
+  "release": "26.12.29.2",
+  "sha256": "1284fd2bbea7fd3faadaafcaccf254c59f2274d2a70d9d58d9543b710653f3ba",
+  "size": 55359,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E6%8E%A5%E6%94%B6%E5%99%A8/XRS/XRS%20%C2%B7%20G3%20%C2%B7%20V1.04/XRS_V1.04_LumaFlash_xrs_26.12.29.2.bin",
+  "version": "V1.04"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "AD360IIC_V2.8.fri",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD360II",
+  "filename": "AD360IIC_V2.8_LumaFlash_ad360iic_26.12.29.2.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "ad360iic",
+  "input_sha256": "a40b992962207b1e6d80ede3b38e2e6df62ed6e88b148400f45c4c219893763a",
+  "mount": "C",
+  "name": "AD360II-C",
+  "pairing": "D798",
+  "path": "机顶闪/AD360II/AD360II-C · C 卡口 · G1 · V2.8/AD360IIC_V2.8_LumaFlash_ad360iic_26.12.29.2.fri",
+  "release": "26.12.29.2",
+  "sha256": "653fa913a3a1302e878b0cf8741c4f983177f8b16a9583f654eb0e02cfa3e9b6",
+  "size": 277295,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E6%9C%BA%E9%A1%B6%E9%97%AA/AD360II/AD360II-C%20%C2%B7%20C%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V2.8/AD360IIC_V2.8_LumaFlash_ad360iic_26.12.29.2.fri",
+  "version": "V2.8"
+}

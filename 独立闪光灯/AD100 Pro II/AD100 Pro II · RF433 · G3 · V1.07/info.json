@@ -1,0 +1,23 @@
+{
+  "base": "AD100ProII_RF433V1_07.bin",
+  "board": "RF433 V1.07",
+  "category": "独立闪光灯",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "AD100 Pro II",
+  "filename": "AD100ProII_RF433V1_07_LumaFlash_ad100proii_26.12.29.2.bin",
+  "format": "G3_RAW_BIN",
+  "generation": "G3",
+  "id": "ad100proii",
+  "input_sha256": "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc",
+  "mount": "",
+  "name": "AD100 Pro II",
+  "pairing": "D798",
+  "path": "独立闪光灯/AD100 Pro II/AD100 Pro II · RF433 · G3 · V1.07/AD100ProII_RF433V1_07_LumaFlash_ad100proii_26.12.29.2.bin",
+  "release": "26.12.29.2",
+  "sha256": "7ec2ac20ac1b7b0a2595f5dc968480a4cf42c9f3aad1c41cc30ea062666ad6f0",
+  "size": 368640,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E7%8B%AC%E7%AB%8B%E9%97%AA%E5%85%89%E7%81%AF/AD100%20Pro%20II/AD100%20Pro%20II%20%C2%B7%20RF433%20%C2%B7%20G3%20%C2%B7%20V1.07/AD100ProII_RF433V1_07_LumaFlash_ad100proii_26.12.29.2.bin",
+  "version": "V1.07"
+}

@@ -1,0 +1,23 @@
+{
+  "base": "X1R_Nikon_V22.fri",
+  "board": "旧板",
+  "category": "接收器",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "X1R",
+  "filename": "X1R_Nikon_V22_LumaFlash_x1rn_g1_26.12.29.2.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "x1rn_g1",
+  "input_sha256": "d57b9ac277fd1767edbbfa59ac1455c4ec4804eddc9b7bbe5b33915cc1bc86ec",
+  "mount": "N",
+  "name": "X1R-N",
+  "pairing": "D798",
+  "path": "接收器/X1R/X1R-N · N 卡口 · 旧板 · G1 · V22/X1R_Nikon_V22_LumaFlash_x1rn_g1_26.12.29.2.fri",
+  "release": "26.12.29.2",
+  "sha256": "dafd307c964ff450eeb25ad64de17d1df91ca16880aae3b135c7d2bc552b90b8",
+  "size": 51800,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E6%8E%A5%E6%94%B6%E5%99%A8/X1R/X1R-N%20%C2%B7%20N%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20%E6%97%A7%E6%9D%BF%20%C2%B7%20G1%20%C2%B7%20V22/X1R_Nikon_V22_LumaFlash_x1rn_g1_26.12.29.2.fri",
+  "version": "V22"
+}

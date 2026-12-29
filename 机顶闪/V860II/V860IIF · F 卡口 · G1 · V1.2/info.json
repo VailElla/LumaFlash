@@ -1,0 +1,23 @@
+{
+  "base": "V860IIF_V1.2.fri",
+  "board": "",
+  "category": "机顶闪",
+  "commit": "c3ab977588b55bbc11dccb43f9b975ede5e91f4f",
+  "container": false,
+  "edition": "普通版",
+  "family": "V860II",
+  "filename": "V860IIF_V1.2_LumaFlash_v860iif_26.12.29.2.fri",
+  "format": "G1_FRI",
+  "generation": "G1",
+  "id": "v860iif",
+  "input_sha256": "7c3555a002d66e93f90d38a31f794dba2e41719ab5c9801aa1f2e95efe1d0ea4",
+  "mount": "F",
+  "name": "V860IIF",
+  "pairing": "D798",
+  "path": "机顶闪/V860II/V860IIF · F 卡口 · G1 · V1.2/V860IIF_V1.2_LumaFlash_v860iif_26.12.29.2.fri",
+  "release": "26.12.29.2",
+  "sha256": "b428de55635b4ba3ea6878f0868a0943169eb2353eaddca87796b6d316d07a15",
+  "size": 260335,
+  "url": "https://raw.githubusercontent.com/VailElla/LumaFlash/fw-26.12.29.2/%E6%9C%BA%E9%A1%B6%E9%97%AA/V860II/V860IIF%20%C2%B7%20F%20%E5%8D%A1%E5%8F%A3%20%C2%B7%20G1%20%C2%B7%20V1.2/V860IIF_V1.2_LumaFlash_v860iif_26.12.29.2.fri",
+  "version": "V1.2"
+}
