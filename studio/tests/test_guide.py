@@ -149,6 +149,13 @@ class GuideHttp(unittest.TestCase):
         rows = {row["id"]: row for row in doc["models"]}
         self.assertEqual(rows.keys(), guide.target_identity.TARGETS.keys())
         self.assertEqual({k for k, r in rows.items() if r["panel"]}, guide.features.X3_PRO)
+        self.assertEqual({k for k, r in rows.items() if r["continuous"]},
+                         guide.features.X3_PRO | guide.features.BUTTON_MODULE)
+        for did in guide.features.BUTTON_MODULE:
+            help_text = rows[did]["continuous"]
+            self.assertIn(help_text, rows[did]["standardHelp"])
+            for word in ("MENU" if did in guide.features.XPRO_II else "C.Fn", "SET", "BIND", "L1–L4"):
+                self.assertIn(word, help_text)
         self.assertEqual({k for k, r in rows.items() if not r["local"]}, guide.features.V100 | {"it32"})
         self.assertNotEqual(rows["ad200"]["board"], rows["ad200a"]["board"])
         self.assertNotEqual(rows["x2ts"]["board"], rows["x2ts_v1"]["board"])
@@ -735,7 +742,7 @@ class GuideHttp(unittest.TestCase):
                     fw = SimpleNamespace(sha256=item[field], file_size=item["size"], format_id=item["format"])
                     label = downloaded_label(row, fw, source)
                     self.assertIsNotNone(label, target)
-                    self.assertEqual("LumaSync" in label, row["panel"])
+                    self.assertEqual("LumaSync" in label, bool(row["continuous"]))
             return
         tree = Path(os.environ["LUMAFLASH_FULL_TREE"])
         doc = json.loads((tree / "manifest.json").read_bytes())
@@ -753,7 +760,7 @@ class GuideHttp(unittest.TestCase):
                         self.assertEqual(fw.raw_bytes, raw)
                         self.assertEqual(fw.sha256, img["sha256"])
                         self.assertIn("D789", label)
-                        self.assertEqual("LumaSync" in label, row["id"] in guide.features.X3_PRO)
+                        self.assertEqual("LumaSync" in label, bool(guide.features.continuous_help(row["id"])))
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
                         count += 1

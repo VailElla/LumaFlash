@@ -160,14 +160,6 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             via = [o["id"] for o in info["options"] if key in o.get("implies", ())
                    and common._is_option_active(o, normalized[o["id"]])]
             reason = "由" + "、".join(catalog.OPTIONS.get(k, (None, k))[1] for k in via) + "联动开启"
-        elif key == "id99_ttl" and not catalog.id_switch(did, normalized):
-            state, effective, reason, via = "unavailable", None, "选用 ID=99 兼容构建后生效", ["mode"]
-        elif catalog.id_switch(did, normalized) and key in catalog.ID99_TTL:
-            missing = [k for k in catalog.ID99_TTL if k != key and not normalized.get(k)]
-            if missing:
-                state, effective, reason, via = (
-                    "unavailable", None, "此兼容配置需同时开启 ID=99 线性 TTL 和 TTL 发射", missing
-                )
         elif key == "ui_redesign":
             via = [k for k in catalog.UI_OVERRIDES.get(did, ()) if normalized.get(k)]
             if via:
@@ -183,7 +175,10 @@ def option_states(info: dict, requested: dict, explicit: dict, normalized: dict)
             state, effective, reason, via = "unavailable", None, "超频开关关闭", ["overdrive_11"]
         elif key == "overdrive_11" and normalized.get("overdrive_level") == "off":
             state, effective, reason, via = "overridden", False, "上限设为 1/1", ["overdrive_level"]
-        result[key] = {"label": catalog.OPTIONS.get(key, (None, key))[1],
+        label = catalog.OPTIONS.get(key, (None, key))[1]
+        if key == "native_ttl":
+            label = catalog.SHARED_TTL_LABEL if "rx" in catalog.TTL_SWITCH_ROLES.get(did, ()) else catalog.TX_LABEL
+        result[key] = {"label": label,
                        "requested": value, "explicit": key in explicit, "effective": effective,
                        "state": state, "reason": reason, "via": via}
         if base[key] != normalized[key] and key in ("unlock_512", "unlock_1024"):
@@ -255,6 +250,11 @@ def import_options(info: dict, data: dict) -> dict:
     return common.resolve_options(info, data["options"])[1]
 
 
+def merged_ttl_notice(result: dict) -> str:
+    state = result["states"]["native_ttl"]
+    return "已合并旧版 ID=99 设置，TTL 发射" + _value(state["effective"]) + "，两种模式共用"
+
+
 def preview_profile(info: dict, current: dict, *, edits=None, profile=None, reset=()) -> dict:
     """Common caller for read-only previews, imports, explicit edits and reset."""
     if profile is not None:
@@ -271,8 +271,12 @@ def preview_profile(info: dict, current: dict, *, edits=None, profile=None, rese
         edits = choices
     result = edit_options(info, current, {} if edits is None else edits, reset=reset)
     row = presentation(project(info, result["saved"]))
+    imported = profile.get("options", profile) if profile is not None else edits or {}
+    lines = option_lines(row)
+    if info["id"] == "x3pros" and ("id99_ttl" in imported or "id99_ttl" in current):
+        lines.insert(0, merged_ttl_notice(result))
     return {**result, "identity": row["identity"], "capabilities": row["capabilities"],
-            "summary": row["summary"], "lines": option_lines(row), "usage": row.get("usage", {}),
+            "summary": row["summary"], "lines": lines, "usage": row.get("usage", {}),
             "profile": build_profile(info, result["saved"]) if row["identity"]["matched"] else None}
 
 
@@ -338,6 +342,8 @@ def panel_summary(row: dict) -> str:
         else:
             state = "已编入" if control["requires"] else "内置"
         parts.append(control["label"] + state)
+    if caps["continuous"]:
+        parts.append(caps["continuous"])
     radio = caps["radio"]
     if radio["mode_link_tx"]:
         # Display the current build's location and Chinese body caption without

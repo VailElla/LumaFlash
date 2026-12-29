@@ -113,8 +113,9 @@ class LegacyTtl(unittest.TestCase):
     def test_explicit_stock_shoe_opt_out_and_shared_default(self):
         mode_only = {"mode": "id99", "id99_ttl": False, "led_mgr": False}
         normalized = normalize_options(x3pros.DEVICE, mode_only)
-        self.assertFalse(normalized["id99_ttl"])
-        self.assertTrue(normalized["native_ttl"] and normalized["touch_ui"])
+        self.assertNotIn("id99_ttl", normalized)
+        self.assertFalse(normalized["native_ttl"])
+        self.assertTrue(normalized["touch_ui"])
         for opts in (mode_only, normalized):
             with self.subTest(opts=opts):
                 img, _ = x3pros.apply(self.original, 0x5261, opts)
@@ -123,7 +124,7 @@ class LegacyTtl(unittest.TestCase):
                 self.assertEqual(img[0x1D4000:], self.original[0x1D4000:])
                 self.assertTrue(all(ok for ok, _ in x3pros.verify(img, 0x5261, opts)))
         selected = normalize_options(x3pros.DEVICE, self.options)
-        self.assertTrue(selected["id99_ttl"])
+        self.assertTrue(selected["native_ttl"])
         self.assertTrue(x3pro_panel.has_step_ttl(self.spec, self.image))
         self.assertTrue(ttl.detect_native_ttl(self.image, base=self.spec.base))
         self.assertEqual(x3pros.apply(self.original, 0x5261, selected)[0], self.image)

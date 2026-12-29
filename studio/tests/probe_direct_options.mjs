@@ -4,6 +4,11 @@ import {registry} from "./bench_registry.mjs";
 
 const rows = registry();
 const row = rows.find(d => d.id === "x3s");
+const sony = rows.find(d => d.id === "x3pros");
+for (const mode of ["keybtn", "id99"]) {
+  assert.deepEqual(M.validOptions(sony, {mode, native_ttl:true, id99_ttl:false}), {mode, native_ttl:false});
+  assert.deepEqual(M.validOptions(sony, {mode, native_ttl:false, id99_ttl:true}), {mode, native_ttl:false});
+}
 const original = {min_power:"1024",preset:false,missing:true};
 const settings = {queue:["x3s"],done:[],key:"D789",secret:"",autoFetch:true};
 const request = (edits,extra={}) => M.directRequest(row,{dry_run:true},{...settings,...extra},edits);

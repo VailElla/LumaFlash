@@ -101,6 +101,7 @@
     </section>
     <section id="step2" aria-label="准备固件" aria-describedby="pairingSourceAdvisory" hidden>
       <div class="target-strip" id="chosen"></div>
+      <p class="hint" id="standardHelp" hidden></p>
       <div class="pair-fields">
         <label for="pairingPreset">预期配对配置</label>
         <select id="pairingPreset">
@@ -154,7 +155,7 @@
           <div class="between"><h2 id="firmwareName">当前固件</h2><button id="save" class="small" data-glyph="download">另存文件</button></div>
           <p id="fileStatus"></p>
           <div class="receipt"><span id="checkedName"></span><p>SHA-256</p><code id="checkedDigest"></code></div>
-          <p class="notice" id="panelInfo" hidden>X3 Pro 标准固件会向 LumaSync 发送面板操作。需要配套的引闪器和灯具。</p>
+          <p class="notice" id="panelInfo" hidden></p>
           <div class="wrap"><button id="rehearse" data-glyph="play">模拟刷写</button><span class="hint">预览刷写进度</span></div>
         </section>
         <section id="connection" class="card stack">

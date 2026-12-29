@@ -361,7 +361,8 @@ class StudioApiTest(unittest.TestCase):
             "device": "x3pros", "current": draft["saved"], "edits": {"id99_ttl": False}})
         self.assertEqual(status, 200, opt_out)
         self.assertFalse(opt_out["capabilities"]["ttl_menu"]["tx"]["enabled"])
-        self.assertFalse(opt_out["saved"]["id99_ttl"])
+        self.assertFalse(opt_out["saved"]["native_ttl"])
+        self.assertNotIn("id99_ttl", opt_out["saved"])
         self.assertIn("抗重放", usage["toggle"])
         self.assertEqual(usage["side_effect"], draft["capabilities"]["radio"]["impact"])
         for invalid in ({"device": "x3s", "profile": draft["profile"]},

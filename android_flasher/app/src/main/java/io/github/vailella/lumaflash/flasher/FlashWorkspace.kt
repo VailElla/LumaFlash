@@ -354,7 +354,8 @@ internal class FlashWorkspace(
             fileDetails.text = listOfNotNull(
                 flash.firmwarePairing?.label, file.target?.version, file.protocol,
                 String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),
-                if (file.checksumVerified) "清单已核对" else "请核对文件指纹"
+                if (file.checksumVerified) "清单已核对" else "请核对文件指纹",
+                file.target?.standard()?.help?.takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             fileDigest.text = "SHA-256  " + file.sha256.take(15) + "…" + file.sha256.takeLast(7)
         }

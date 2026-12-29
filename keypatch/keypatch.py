@@ -234,10 +234,14 @@ def _profile_options(args, info):
         return fields
     try:
         with open(path, encoding="utf-8-sig") as f:
-            saved = feature_config.import_options(info, json.load(f))
+            profile = json.load(f)
+            saved = feature_config.import_options(info, profile)
     except (OSError, ValueError) as exc:
         raise common.PatchError(f"无法读取构建配置 {path}，{exc}") from exc
-    return feature_config.edit_options(info, saved, fields)["saved"]
+    result = feature_config.edit_options(info, saved, fields)
+    if info["id"] == "x3pros" and "id99_ttl" in profile.get("options", profile):
+        print(feature_config.merged_ttl_notice(result), file=sys.stderr)
+    return result["saved"]
 
 
 def cmd_patch(args) -> int:
@@ -357,6 +361,8 @@ def cmd_info(args) -> int:
         if control["state"] == "unavailable":
             reason = control["condition"]["hint"]
         print("  %s  %s" % (control["label"], reason))
+    if caps["continuous"]:
+        print("标准固件 : " + caps["continuous"])
     if caps["presets"]:
         print("预设槽位 : P1–P%d" % caps["presets"])
     if info.get("notes"):

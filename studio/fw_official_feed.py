@@ -57,7 +57,7 @@ def downloaded_label(row, fw, input_digest):
                 or target["size"] != fw.file_size):
             return None
         if fw.sha256 == target["sha256"]:
-            return _label(row, row["panel"] and "linked" not in target, version, True)
+            return _label(row, row["supportsContinuous"] and "linked" not in target, version, True)
         if row["panel"] and fw.sha256 == target.get("linked"):
             return _label(row, True, version, True)
     except (OSError, ValueError, KeyError, TypeError):
@@ -104,6 +104,6 @@ def prepare(body):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    has_link = row["panel"]
+    has_link = row["supportsContinuous"]
     online._save(receipt, b"panel" if has_link else b"online")
     return fw, _label(row, has_link, version, key.upper() == "D789"), offline

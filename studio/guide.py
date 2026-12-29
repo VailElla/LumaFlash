@@ -25,7 +25,7 @@ import antireplay
 import devices
 import feature_catalog as features
 import target_identity
-from flasher import local_patch, online
+from flasher import local_patch, online, release_contract
 from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
@@ -80,7 +80,10 @@ def models():
             "mount": target["mount"], "generation": target["generation"],
             "base": Path(info["image"]).name,
             "shared_input": fw_fetcher.has_public_input(name),
-            "panel": name in features.X3_PRO,
+            "panel": name in features.X3_PRO,  # Legacy split package / optional local panel only.
+            "supportsContinuous": bool(features.continuous_help(name)),
+            "continuous": features.continuous_help(name),
+            "standardHelp": features.standard_help(name),
             "display": infer_panel_style(name, info),
             "panelGroups": "".join(manual_layout(name, "S")) if name in features.TX else "",
             "execution": "pending",
@@ -379,7 +382,7 @@ def _existing(row, source, filename):
     record = _receipt(row, digest)
     if record.is_file() and record.stat().st_size <= 12:
         mode = record.read_text(encoding="ascii")
-        if mode in _LABELS and (mode != "panel" or row["panel"]):
+        if mode in _LABELS and (mode != "panel" or row["continuous"]):
             return fw, _LABELS[mode]
     if pack_path().is_file():
         _, doc = _bundle(pack_path())
@@ -495,11 +498,14 @@ def _check_pairing_source(body):
     raise ValueError("请选择固件来源。")
 
 
-def prepare(body):
+def prepare(body, *, details=None):
     _check_pairing_source(body)
     if body.get("mode") == "full":
         import fw_official_feed
-        return fw_official_feed.prepare(body)
+        prepared = fw_official_feed.prepare(body)
+        if details is not None:
+            details["standardHelp"] = target(body["id"])["standardHelp"]
+        return prepared
     row = target(body.get("id"))
     mode = body.get("mode")
     ttl = body.get("nativeTtl", False)
@@ -557,10 +563,25 @@ def prepare(body):
         label += _n_label(ttl)
     if row["panel"] and label != "设备原版" and not label.startswith((_LABELS["panel"], "普通版 · ", "标准版 · ")):
         label = "普通版 · " + label
-    if panel or mode in _LABELS:
+    # An old split package may omit the feature. Current button firmware
+    # includes it even when the independent RF programming page is off.
+    linked = panel
+    if row["id"] in features.BUTTON_MODULE:
+        linked = mode == "local"
+        if mode in ("online", "offline"):
+            try:
+                linked = release_contract.version_key(version) >= release_contract.version_key(
+                    release_contract.FIRST_UNIFIED)
+            except ValueError:
+                linked = False
+        if linked:
+            label = _LABELS["panel"] + " · " + ("本机制作" if mode == "local" else version)
+    if linked and details is not None:
+        details["standardHelp"] = row["continuous"]
+    if linked or mode in _LABELS:
         record = _receipt(row, fw.sha256)
         record.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        online._save(record, b"panel" if panel else mode.encode("ascii"))
+        online._save(record, b"panel" if linked else mode.encode("ascii"))
     return fw, label, offline
 
 

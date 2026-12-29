@@ -104,6 +104,42 @@ class SimRadioModeTest(unittest.TestCase):
                     finally:
                         mgr.close()
 
+    def test_direct_ev_template_matches_current_radio_policy(self):
+        from pathlib import Path
+        from itertools import product
+        from sim.manager import StudioSimManager
+
+        doc = (Path(REPO) / "docs/CANON_NATIVE_TTL_PROTOCOL.md").read_text(encoding="utf-8")
+        section = doc.split("## 3. Direct EV", 1)[1].split("### 3.1", 1)[0]
+        rows = [tuple(s.strip() for s in line.strip("|").split("|"))
+                for line in section.splitlines() if line.startswith(("| 关", "| 开"))]
+        self.assertEqual(len(rows), 4)
+        self.assertIn("普通 X3 或明确选择兼容构建的 X3 Pro S，且无线 ID=99", section)
+        for path in ("keypatch/x3c_canon_ttl.py", "keypatch/families/x3pro_family.py"):
+            template = (Path(REPO) / path).read_text(encoding="utf-8")
+            self.assertIn("KEY 开时只发私有帧，AR 独立", template)
+            self.assertNotIn("KEY^ID双发=%s", template)
+        for (device, opts), key, ar, ident in product(
+                (("x3c", {}), ("x3pros", {"mode": "id99"}), ("x3pros", {"mode": "keybtn"})),
+                (False, True), (False, True), (5, 99)):
+            mgr = StudioSimManager(protocol_only=True)
+            try:
+                mgr.add_node(dict(node_id="master", device_id=device, options=opts, rf_id=ident,
+                                  key_enabled=key, anti_replay=ar))
+                shot = mgr.node_action("master", "test_fire")
+                legacy = ident == 99 and (device == "x3c" or opts["mode"] == "id99")
+                fields = ("开" if key else "关", "开" if ar else "关", "是" if legacy else "否")
+                expected = [r[3] for r in rows if all(a in ("任意", b) for a, b in zip(r, fields))]
+                self.assertEqual(shot["node"]["dual_send"], not key and legacy)
+                self.assertEqual(len(shot["frames"]), 2 if not key and legacy else 1)
+                active = shot["node"]["anti_replay_active"]
+                self.assertEqual(active, key and ar)
+                result = ("兼容双发" if shot["node"]["dual_send"] else "普通帧" if not key else
+                          "私有抗重放帧" if active else "私有帧")
+                self.assertEqual(expected, [result], fields)
+            finally:
+                mgr.close()
+
     def test_ordinary_x3_key_on_isolates_and_key_off_keeps_id99_compat(self):
         from sim.manager import StudioSimManager
 

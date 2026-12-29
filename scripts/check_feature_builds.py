@@ -71,11 +71,22 @@ def run(inputs, scratch, phone=None):
         for key in ("native_ttl", "tx_gr_scroll", "preset", "touch_ui", "key_menu14"):
             if key in defaults:
                 cases["without_" + key] = ({key: False}, None)
+        if "native_ttl" in defaults:
+            for layout in ("touch_ui", "tx_gr_scroll"):
+                if layout in defaults:
+                    cases["without_ttl_and_" + layout] = ({"native_ttl": False, layout: False}, None)
         if did == "x3pros":
             cases["legacy_id"] = ({"mode": "id99"}, None)
             cases["legacy_id_no_ttl"] = ({"mode": "id99", "id99_ttl": False}, None)
             cases["legacy_id_no_native"] = ({"mode": "id99", "native_ttl": False}, None)
             cases["key_button_no_legacy"] = ({"mode": "keybtn", "id99_ttl": False}, None)
+
+            for mode in ("keybtn", "id99"):
+                for touch in (True, False):
+                    for enabled in (True, False):
+                        cases[f"{mode}_touch{int(touch)}_ttl{int(enabled)}"] = (
+                            {"mode": mode, "touch_ui": touch, "native_ttl": enabled}, None)
+                cases[mode + "_conflict"] = ({"mode": mode, "id99_ttl": False, "native_ttl": True}, None)
 
         def preview(request):
             if phone:
@@ -123,10 +134,20 @@ def run(inputs, scratch, phone=None):
                                              options=feature_config.import_options(info, result["profile"]))
                 assert ok and Path(dst).name == name and Path(dst).read_bytes() == data, (did, case)
                 Path(dst).unlink()
+            if not phone and (case in ("new", "without_touch_ui", "without_tx_gr_scroll")
+                              or "native_ttl" in current or "id99_ttl" in current):
+                with common.local_input_dir(str(inputs)):
+                    checks = list(mod.verify(data, KEY, options=options))
+                failed = [why for passed, why in checks if not passed]
+                assert checks and not failed, (did, case, failed[:2])
+            for role, menu in result["capabilities"]["ttl_menu"].items():
+                enabled = not menu["selectable"] or options["native_ttl"]
+                assert enabled == menu["enabled"] == result["capabilities"]["linear_" + role], (did, case)
+                assert menu["initial"] == ("standard" if role == "tx" else "enhanced")
             if did == "x3pros":
                 import x3pro_native_ttl
                 actual = x3pro_native_ttl.detect_native_ttl(data, base=info["base"])
-                expected = options["native_ttl"] and (options["mode"] != "id99" or options["id99_ttl"])
+                expected = options["native_ttl"]
                 caps = result["capabilities"]
                 assert actual == expected == caps["linear_tx"] == caps["ttl_menu"]["tx"]["enabled"], (did, case)
             profile_hash = sha(json.dumps(result, sort_keys=True).encode())

@@ -340,6 +340,8 @@ async function chooseBoard(rows) {
 
 function selectDevice(row, suggested = false) {
   state.target = row;
+  text("standardHelp", row.standardHelp ? "标准固件 · " + row.standardHelp : "");
+  $("standardHelp").hidden = !row.standardHelp;
   rememberTarget(row);
   $("ttlChoice").hidden = true;
   $("nativeTtl").checked = false;
@@ -373,13 +375,12 @@ function prepareFromFile(importing) {
 }
 
 function filePrompt(mode, required) {
-  const panel = state.panel;
   const complete = mode === "file";
   const alternate = required && required.base_kind === "baseline";
   text("choose", complete ? "选择完整固件并校验" : "选择文件并制作固件");
   text("fileHeading", complete ? "导入 " + state.target.name + " 完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
   text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" :
-    panel ? "标准固件已包含 LumaSync 联动。请用 LumaSync 连接引闪器和灯具。连接后先检查灯组和亮度响应。" :
+    mode === "local" && state.target.continuous ? state.target.continuous :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
     "更新包只包含改动部分。请从设备支持页面取得你有权使用的下列文件，解压后选择。");
@@ -432,7 +433,8 @@ async function prepare(file) {
   text("firmwareName", data.name);
   text("fileStatus", ["文件校验通过", officialFirmware.profileLabel(data.pairingProfile),
     (data.size / 1048576).toFixed(2) + " MB", data.offline && "离线"].filter(Boolean).join(" · "));
-  $("panelInfo").hidden = data.name.includes("LumaSync") === false;
+  text("panelInfo", data.standardHelp || "");
+  $("panelInfo").hidden = !data.standardHelp;
   step(3);
 }
 

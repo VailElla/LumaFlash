@@ -13,7 +13,7 @@
    - 精准线性模式下绕过非必要机身 ID 经验偏置与 8-bit 下溢回绕缺陷，将完整 23 字节热靴通信物理量（``cam_fec_applied`` / ``mode_sync`` / 5 组模式 / 5 组 APEX-8 FEC / ``b4_state`` / 5 组原始 ``raw_b0`` / 5 组 ``pre_ref``）封装为 25 字节 SPI1 ``0xBA`` 遥测帧直推主控；
    - 主控开机自动校验 ``0x080F8000..0x080FFFFF`` 累加和并自动升级物理热靴 MCU，无需额外刷写工具。
 3. **主控 MCU（AT32F435 Cortex-M4F，代码洞 ``0x080ED000..0x080EDFFF``，4 KiB 原生全 0xFF 0 引用）**：
-   - **Direct EV 2.4G RF 扩展帧 v1（``0xE0..0xE5``）**：全部经 ``send_property`` 发送，天然继承 ``KEY ^ eff_id`` 双发与 12B SPECK 抗重放加密；
+   - **Direct EV 2.4G RF 扩展帧 v1（``0xE0..0xE5``）**：全部经 ``send_property`` 发送，KEY 开时只发私有帧，AR 独立控制抗重放。KEY 关时仅无线 ID=99 兼容双发，其余使用普通帧；
    - **32-bit 有符号饱和 APEX-8 线性方程**：``eff_b0 = clamp(raw_b0 + (0xA0 - pre_ref) - (cam_fec ? 0 : sx8(fec)), 0, 255)``，彻底消除低档负 FEC 下溢爆闪与高档正 FEC 上溢黑屏；
    - **修复 HSS 预闪 OOB 越界缺陷**：``0xB1`` 预闪处理先剥离 bit 7（HSS 标志）再判组号，支持全部 A..E 多组独立顺序预闪与 Gr 混合模式；
    - **精确线性 TCM 转换（``1/1..1/8192``）**：绕过经验灯头偏移表与 ``1/256`` 截断，按 8 units/EV -> 10 units/EV 精确换算并支持 0.1 EV / 0.3 EV 步进；

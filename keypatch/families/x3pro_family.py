@@ -6808,7 +6808,7 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
                                 fixed_key_id: int | None = None,
                                 allowed_tail_offsets: set[int] | None = None,
                                 delay_us_tim: int = 0) -> list[tuple[bool, str]]:
-    """静态 + Unicorn 联合实证：x3pro_led_prog HYBRID 闪光同步脉冲与 KEY^ID 双发 100% 无缝串联！"""
+    """验证 HYBRID 脉冲。KEY 开时只发私有帧，AR 独立。S 兼容构建仅 KEY 关且 ID=99 时双发。"""
     from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
     from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
                                    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_CPSR)
@@ -6838,7 +6838,7 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
                     "led_prog 禁区保护 0x081EC000..EOF (%d B) 与原版 0 差异"
                     % (len(patched) - tail_off)))
 
-    # 2) Unicorn 联合实证 A：Hook_RF_Send2B -> TX2(inj_tx2) 快门触发双发(KEY^ID + 普通SYNC) + 预闪滤波
+    # 2) Unicorn 联合实证 A：Hook_RF_Send2B -> TX2(inj_tx2) 快门触发与同步字序列 + 预闪滤波
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(UC_FLASH, UC_FLASH_SIZE)
     uc.mem_map(UC_RAM, 0x40000)
@@ -6924,17 +6924,18 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
     uc.mem_write(busy_flag, b"\x00")
     uc.mem_write(rf_dual_ram, b"\x00")
 
-    # 预闪 0x19：仍正常双发，但 OFF_TRIGGER_PENDING 保持 0
+    strategy = "旧兼容双发" if dual_send else "私有帧隔离"
+    # 预闪不设置 OFF_TRIGGER_PENDING。
     sync_seq.clear()
     fifo_seq.clear()
     _run_fn(lspec.rf_send2b, 0x19)
     pend_pre = uc.mem_read(ext + _led_prog.OFF_TRIGGER_PENDING, 1)[0]
     want_2b_sync = [priv, ord_s, priv] if dual_send else [priv]
     out.append((pend_pre == 0 and sync_seq == want_2b_sync and fifo_seq == ([b"\xd5\x19", b"\xd5\x19"] if dual_send else [b"\xd5\x19"]),
-                "联合实证 预闪 RF_Send2B(0x19): KEY^ID双发=%s 且预闪屏蔽 pending=%d"
-                % ([hex(x) for x in sync_seq], pend_pre)))
+                "联合实证 预闪 RF_Send2B(0x19): %s 同步字=%s 且预闪屏蔽 pending=%d"
+                % (strategy, [hex(x) for x in sync_seq], pend_pre)))
 
-    # 真实快门 0x09：穿过 Hook_RF_Send2B -> TX2(inj_tx2) 双发，并置位 OFF_TRIGGER_PENDING=1!
+    # 真实快门 0x09：穿过 Hook_RF_Send2B -> TX2(inj_tx2)，并置位 OFF_TRIGGER_PENDING=1!
     sync_seq.clear()
     fifo_seq.clear()
     _run_fn(lspec.rf_send2b, 0x09)
@@ -6942,10 +6943,10 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
     last_cmd = uc.mem_read(ext + _led_prog.OFF_LAST_FIRE_CMD, 1)[0]
     out.append((pend_fire == 1 and last_cmd == 0x09 and sync_seq == want_2b_sync
                 and fifo_seq == ([b"\xd5\x09", b"\xd5\x09"] if dual_send else [b"\xd5\x09"]),
-                "联合实证 快门触发 RF_Send2B(0x09): Hook_RF_Send2B->TX2 双发=%s pending=%d cmd=0x%02X"
-                % ([hex(x) for x in sync_seq], pend_fire, last_cmd)))
+                "联合实证 快门触发 RF_Send2B(0x09): Hook_RF_Send2B->TX2 %s 同步字=%s pending=%d cmd=0x%02X"
+                % (strategy, [hex(x) for x in sync_seq], pend_fire, last_cmd)))
 
-    # 3) Unicorn 联合实证 B：Hook_Main5msTick 消费 pending -> HYBRID 峰值入队 -> RF_PUMP KEY^ID双发 -> 倒计时自动回暗 0%
+    # 3) Unicorn 联合实证 B：Hook_Main5msTick 消费 pending -> HYBRID 峰值入队 -> RF_PUMP 按配对策略发送 -> 倒计时自动回暗 0%
     uc.mem_write(rf_head_ram, b"\x00\x00\x00\x00")
     uc.mem_write(rf_fifo, b"\x00" * (150 * 4))
     uart_frames.clear()
@@ -6962,7 +6963,7 @@ def check_led_prog_joint_common(patched: bytes, orig: bytes, base: int, key: int
                 "联合实证 HYBRID 脉冲入队: pending=%d rem=%d RF_FIFO入队=%d帧 UART_0xB8(cmd=09,phase=1,CRC)=%s"
                 % (pend_after, rem_after, q_head, has_b8_p1)))
 
-    # 用真实 RF_PUMP 泵出全部 HYBRID 峰值 2.4G 帧，验证每一帧都按 KEY^ID + 普通SYNC 双发！
+    # 用真实 RF_PUMP 泵出全部 HYBRID 峰值 2.4G 帧，核对当前构建的同步字与包数。
     sync_seq.clear()
     fifo_seq.clear()
     uc.mem_write(busy_flag, b"\x00")
@@ -7521,7 +7522,7 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
     for ident in (0, 1, 37, 99):
         results.append(_check_sync_fn(spec, orig, key, ident, 0, False, touch_ui=touch_ui))
 
-    # 发送入口 TX4 / TX2（抗重放=OFF 兼容模式）：密钥模式双发（KEY^ID + 当前ID普通SYNC） / 普通模式单发 / 原版自证
+    # 发送入口 TX4 / TX2（抗重放=OFF 兼容模式）：独立 KEY 隔离 / 普通模式 / 旧兼容条件 / 原版自证
     for ident in (99, 37, 5, 1, 0):
         results.append(_check_tx(spec, patched, orig, key, 4, 1, ident, True, touch_ui=touch_ui))
         results.append(_check_tx(spec, patched, orig, key, 2, 1, ident, True, touch_ui=touch_ui))

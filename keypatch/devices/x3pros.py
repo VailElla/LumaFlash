@@ -25,7 +25,6 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
 import common  # noqa: E402
-from feature_catalog import ID99_TTL  # noqa: E402
 import x3pro_native_ttl as native_ttl  # noqa: E402
 from families import x3pro_battery, x3pro_family, x3pros_group, x3pro_panel, x3pro_scene, x3pro_usb
 
@@ -261,15 +260,8 @@ DEVICE["options"] = [
             {"value": "id99", "label": "独立 KEY + ID=99 兼容"},
         ],
     },
-    {
-        "id": "id99_ttl",
-        "type": "bool",
-        "default": True,
-        "label": "ID=99 线性 TTL",
-        "desc": "兼容旧配置的可选热靴开关，默认开启。与常规版共用设置或 STEP 页，初始为原版协议。",
-        "filename_tag": {False: "noid99ttl"},
-    },
-    *_BASE_DEVICE["options"],
+    *(dict(opt, input_aliases=["id99_ttl"]) if opt["id"] == "native_ttl" else opt
+      for opt in _BASE_DEVICE["options"]),
     x3pros_group.OPTION,
     x3pro_battery.OPTION,
     x3pro_usb.OPTION,
@@ -547,15 +539,12 @@ def _detect_mode(patched: bytes) -> str:
 
 
 def _wants_legacy_ttl(opts):
-    return opts["mode"] == "id99" and all(opts.get(k) is True for k in ID99_TTL)
+    return opts["mode"] == "id99" and opts["native_ttl"]
 
 
 def _shared_options(opts):
     options = opts.copy()
     compat = options.pop("mode") == "id99"
-    old_ttl = options.pop("id99_ttl")
-    if compat and not old_ttl:
-        options["native_ttl"] = False
     return replace(SPEC, id99_compat=compat), options
 
 
@@ -634,7 +623,7 @@ def _verify_base(patched: bytes, key: int, opts: dict | None) -> list[tuple[bool
     else:
         mode = opts["mode"]
         if mode == "keybtn":
-            fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
+            fam_opts = {k: v for k, v in opts.items() if k != "mode"}
             return x3pro_family.verify(SPEC, patched, key, options=fam_opts)
         led_mgr = bool(opts.get("led_mgr", False))
         led_prog = led_mgr
