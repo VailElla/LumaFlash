@@ -72,7 +72,8 @@ FEATURES = {
     "B06": ("机内预设", _assessment(_TX, "待核存储", (c.IT30, _COND),
                                   (c.X2T | c.XPRO_II | c.IT32 | c.X3 | c.X3_PRO | c.V100, _BASE))),
     "B07": ("单触点策略", _assessment(_TX, _CHECK, (c.IT30, _COND), (c.XPRO_II | c.X1T, "部分证据"))),
-    "B08": ("屏蔽光控", _assessment(_HEAD, _CHECK, (c.OPTICAL_SKIP, _BASE))),
+    # G3 acquired its independent OPT row after the migration assessment.
+    "B08": ("屏蔽光控", _assessment(_HEAD, _CHECK, (c.OPTICAL_SKIP - {"v860iin_g3"}, _BASE))),
     "B09": ("逐组变焦", _assessment(_TX, _CHECK, (_GR, _COND), (c.X3_PRO | c.IT32, _BASE),
                                 (c.X3 | c.V480, _PROOF), (c.X2T | c.XPRO_II, "部分证据"))),
     "B10": ("E 组记忆", _assessment(c.V100, _SOFT, ({"v100c"}, _CHECK))),

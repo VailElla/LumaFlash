@@ -20,6 +20,7 @@ WORK = 0x20001700
 # Check the output of the preceding patch, not just the input. The last
 # two calls only exist in a build with extended manual steps.
 HOOKS = {
+    "optical_cycle": (0x1242E, "521cd2b2"),
     "pin": (0x82F6, "20480078"),
     "fire": (0x8354, "00f068fb"),
     "front": (0x13C1E, "fcf743fe"),
@@ -75,7 +76,7 @@ def dial_image(start, mask, spec, data, key):
         r+0x402, r+0x40E, r+0x446, 0, r+0x497, r+0x47A, r+0x46C, r+0x455, r+0x4D1,
         r+0x4FB, r+0x7E4, r+0xF64, r+0x39C, F+0x64C5, F+0xE5B1, F+0x102AD,
         F+0x13969, F+0x8931, F+0x3011, F+0x9D95, F+0x9D81,
-        0x4C46D3DC, 14 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
+        0x4C46D3DC, 15 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
     )
     struct.pack_into("<31I4B", code, labels["profile"], *fields)
     mode_dot.attach(code, data, start + len(asm.CODE), dial, key=key, secure=mask & 8,
@@ -136,7 +137,7 @@ def install(spec, data, mask, key, report=None):
                 "offset": len(data),
                 "before": "",
                 "after": f"{SIZE} B",
-                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD, PIN"
+                "desc": "G3 C.Fn TX STD/LIN, RX AUT/STD, PIN, OPT"
                 + (", LOW" if mask & 4 else ""),
             }
         )
@@ -162,6 +163,6 @@ def verify(spec, patched, key, options):
         data[i : i + len(old)] = old
     if flags(opts) != mask or install(spec, data, mask, key) != patched:
         return [(False, "V860II-N G3 panel or build settings changed")]
-    return [(True, f"V860II-N G3 C.Fn TX/RX/PIN, {SIZE} B")] + family.verify(
+    return [(True, f"V860II-N G3 C.Fn TX/RX/PIN/OPT, {SIZE} B")] + family.verify(
         spec, bytes(data), key, options=opts
     )

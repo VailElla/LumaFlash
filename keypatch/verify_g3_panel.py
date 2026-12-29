@@ -113,7 +113,7 @@ class G3(unittest.TestCase):
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
             (_original(D), 80736, 79),
-            *((build(low, ar, steps), 88128, 87) for low, ar, steps in product((False, True), repeat=3)),
+            *((build(low, ar, steps), 88192, 87) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)
@@ -167,7 +167,7 @@ class G3(unittest.TestCase):
     def test_menu_and_pixels(self):
         for low, ar in product((False, True), repeat=2):
             b = Bench(low, ar)
-            last = 13 + low
+            last = 14 + low
             self.assertEqual(b.menu(last, 0), last + 1)
             self.assertEqual(b.menu(last + 7, 0), 0)
             self.assertEqual(b.menu(0, 0, False), last + 7)
@@ -177,7 +177,7 @@ class G3(unittest.TestCase):
             for idx in range(11, last + 1):
                 before = b.page(idx)
                 self.assertEqual(b.menu(idx), idx)
-                self.assertEqual(b.byte(PREF), 8 if idx == last else 1 << (idx - 11))
+                self.assertEqual(b.byte(PREF), 16 if idx == last else 8 if idx == last - 1 else 1 << (idx - 11))
                 after = b.page(idx)
                 self.assertEqual(b.menu(idx, 1, False), idx)
                 self.assertEqual(b.byte(PREF), 0)
@@ -202,6 +202,20 @@ class G3(unittest.TestCase):
             b.set(POWER + 2, 42)
             self.assertEqual(b.page(12), before)
 
+    def test_optical_role_cycle(self):
+        for low, ar, steps in product((False, True), repeat=3):
+            b = Bench(low, ar, steps)
+            for skip in (False, True, False):
+                if skip != bool(b.byte(PREF) & 16):
+                    b.menu(14 + low)
+                self.assertEqual(b.byte(PREF), 16 if skip else 0)
+                for mode in range(5):
+                    b.set(R + 0x431, mode)
+                    b.call(0x1242A, 0, end=0x1243A)
+                    expect = (3, 3, 3, 4, 0) if skip else (1, 2, 3, 4, 0)
+                    self.assertEqual(b.byte(R + 0x431), expect[mode])
+                    self.assertFalse(b.frames)
+
     def test_low_clamps_manual_rows_only(self):
         b = Bench()
         b.set(PREF, 4)
@@ -216,19 +230,19 @@ class G3(unittest.TestCase):
 
     def test_native_records_and_reset(self):
         b = Bench()
-        for pref, sht in product(range(16), range(2)):
+        for pref, sht in product(range(32), range(2)):
             b.set(PREF, pref)
             b.set(R + 0xFC, sht)
             b.set(R + 0x1039, 2)
             record = b.save()
             self.assertEqual(
                 record[55:60],
-                bytes((2, 0x58 if pref & 8 else 0xA7, pref, pref ^ 255, sht)),
+                bytes((2, 0x39 if pref & 16 else 0x58 if pref & 8 else 0xA7, pref, pref ^ 255, sht)),
             )
             b.set(PREF, 0xFF)
             self.assertEqual(b.load(record), pref)
             self.assertEqual((b.byte(R + 0x1039), b.byte(R + 0xFC)), (2, sht))
-            self.assertEqual(Bench(False).load(record), pref & 11)
+            self.assertEqual(Bench(False).load(record), pref & 27)
             for bit in range(24):
                 damaged = bytearray(record)
                 damaged[56 + bit // 8] ^= 1 << (bit % 8)

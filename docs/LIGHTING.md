@@ -58,7 +58,7 @@ Studio 用 `preview_head`、`confirm_head`、`cancel_head` 回放 HEAD 页。使
 
 ## 灯具的 C.Fn 拨轮
 
-选择无线手动主控，进入 C.Fn，用 SET 编辑。G1 在 PIN 后进入 HEAD，C 口支持 A–E，其他接口支持 A–C。V1、V1 Pro 和 V860 III 在 CENTER 后进入 HEAD，C 口支持 A–D，其他接口支持 A–C。V860II-N G3 在 PIN 后进入 HEAD，支持 A–C。
+选择无线手动主控，进入 C.Fn，用 SET 编辑。G1 在 PIN 后进入 HEAD，C 口支持 A–E，其他接口支持 A–C。V1、V1 Pro 和 V860 III 在 CENTER 后进入 HEAD，C 口支持 A–D，其他接口支持 A–C。V860II-N G3 在 PIN 后用 OPT 设置是否跳过光控，再进入 HEAD，支持 A–C。
 
 HEAD 选远端组，MODE 选 LAMP 开关、DIM 亮度、CCT 色温或 ZOOM 焦距。通过 VAL 设置数值，在 SEND 顺时针转动一次才发出请求。手动亮度 10–100，色温 1800–10000 K，变焦含 AUTO 和 24–200 mm 九个档位。AUTO 发送值 0。此页逐次指定组，保留相机焦距。组内接收设备是否有变焦机构或可调光源需单独核实。
 

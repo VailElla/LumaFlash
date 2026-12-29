@@ -767,7 +767,7 @@ class Workflows(unittest.TestCase):
             "../mode_link/codec.h", "../mode_link/dot.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
-        self.assertEqual(info["out_size"], 88128)
+        self.assertEqual(info["out_size"], 88192)
         extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
         self.assertEqual(extent, 87 * G3_BLOCK_SIZE)
         self.assertEqual(info["base"] + extent, 0x08018C00)

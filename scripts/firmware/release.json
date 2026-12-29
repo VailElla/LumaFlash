@@ -787,9 +787,9 @@
       "family": "V860II",
       "format": "G3_RAW_BIN",
       "input_sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
-      "plan": "30f2baf0aea89273ea569f222265ba2ae72c7d44d9c4a02d3bfe31f3f02066c1",
-      "sha256": "0cca65f97463a15e006771f3bf3a35f2cd479d144a31b25619d2672d9204f7a8",
-      "size": 88128
+      "plan": "cd92e4365394dc6fc3cc72c08d816b27a0fab57392e51a448d19842a2fc22c9e",
+      "sha256": "8764403bf92b061ac4591117406c4a519d844012ddfac93c705b51b0ae6ace67",
+      "size": 88192
     },
     "v860iio": {
       "category": "机顶闪",

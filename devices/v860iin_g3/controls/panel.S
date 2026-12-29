@@ -65,6 +65,10 @@ pin_row:
     lsrs r4, #3
     adr r5, txt_pin
     bl pair
+    subs r6, #2
+    lsrs r4, #1
+    adr r5, txt_opt
+    bl pair
 painted:
     ldr r1, [sp,#24]
     movs r2, #8
@@ -138,6 +142,8 @@ txt_low: .ascii "LOWOFFON "
 .balign 4
 txt_pin: .ascii "PINOFFON "
 .balign 4
+txt_opt: .ascii "OPTOFFON "
+.balign 4
 .ltorg
 
 func dec
@@ -161,11 +167,13 @@ toggle:
     cmp r0, #11
     bne 1f
     cmp r3, #4
-    bne 1f
-    movs r3, #8
-1:  tst r3, r0
+    blo 1f
+    lsls r3, #1
+1:  cmp r3, #16
+    beq 2f
+    tst r3, r0
     beq edited
-    ldr r4, =state
+2:  ldr r4, =state
     ldrb r2, [r4]
     eors r2, r3
     strb r2, [r4]
@@ -210,6 +218,10 @@ func save
     bl render + (0x0800f2e8 - panel_start)
     ldr r3, =state
     ldrb r3, [r3]
+    /* A distinct tag prevents an old record from enabling OPT. */
+    movs r2, #0x39
+    cmp r3, #16
+    bhs 1f
     movs r2, #0xa7
     cmp r3, #8
     blo 1f
@@ -232,9 +244,14 @@ func load
     ldr r1, =record
     ldrb r3, [r1]
     ldrb r2, [r1,#1]
-    cmp r2, #15
+    cmp r2, #31
     bhi 1f
-    cmp r2, #8
+    cmp r2, #16
+    blo 4f
+    cmp r3, #0x39
+    bne 1f
+    b 3f
+4:  cmp r2, #8
     bhs 2f
     cmp r3, #0xa7
     bne 1f
@@ -248,6 +265,7 @@ func load
     bne 1f
     adr r3, compiled
     ldrb r3, [r3]
+    adds r3, #16
     ands r2, r3
     strb r2, [r4]
 1:  pop {r4,pc}
@@ -606,5 +624,23 @@ prepare:
     subs r4, #128
     str r5, [r4]
     pop {r4-r6,pc}
+.balign 4
+.ltorg
+
+/* Replaces ADDS and UXTB at 0x0801242e. The stock handler stores r2,
+ * wraps RX to local and runs its normal role-change side effects. */
+func optical_cycle
+    adds r2, #1
+    uxtb r2, r2
+    cmp r2, #2
+    bhi 1f
+    push {r3}
+    ldr r3, =state
+    ldrb r3, [r3]
+    lsls r3, #27
+    pop {r3}
+    bpl 1f
+    movs r2, #3
+1:  bx lr
 .balign 4
 .ltorg

@@ -72,7 +72,7 @@ NATIVE_512 = PRO_II | X3 | X3_PRO | {"ad600bmii", "p2400"}
 # Stock F/O mode buttons go directly from on-camera to radio TX/RX.
 # Explicit optical states remain available for protocol simulation.
 RADIO_ONLY_CYCLE = _ids("v860iif v860iio tt685f tt685o")
-OPTICAL_SKIP = DUAL - RADIO_ONLY_CYCLE - {"v860iin_g3", "it32r"}
+OPTICAL_SKIP = DUAL - RADIO_ONLY_CYCLE - {"it32r"}
 LOW_M = (TX | LAMPS) - {"ad600bm_g3"}
 HSS_M = LAMPS - _ids("ad360iic ad360iin ad600 ad600m ad600bm_g3 p2400 it32")
 SHOOT = {
@@ -665,6 +665,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B12", "X5 联动")
     if did in OPTICAL_SKIP:
         add("B08", "屏蔽光控")
+        if did == "v860iin_g3":
+            features["B08"]["limitation"] = "C.Fn 第 4 页 PIN 后的 OPT。开启后，模式键跳过光控发射和接收。"
     if did in MENU_ZOOM or did in IT32:
         add("B09", "设置页单组变焦")
         groups = HEAD_ROWS[did]

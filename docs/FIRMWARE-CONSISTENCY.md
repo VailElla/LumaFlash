@@ -13,6 +13,7 @@
 | 色温与显示 | 部分拨轮仅 2800–6500 K，部分触屏仅 2800–6000 K。D8 统一为 1800–10000 K，每步 100 K。四字符和段码页在上端用 FL，避免把 10000 截成 1000。 | 共享头文件及 [Studio 预览](../studio/sim/modeling.py)。[M0 布局](../devices/shared/m0_dial/c_layout.py)和 [XPro 构建器](../devices/xproc/pages/rebuild.py)同步符号，保留各段边界检查。接收灯独立限幅。 |
 | 普通 X3 六卡口 | 菜单与 SEQ 组选项、5%/10% 亮度步进和色温跳档不同。两处均可选十六个单组或显式 ALL，亮度每次 1%，保留 0 关灯、HYBRID、等待快门、循环和停止。 | [菜单](../keypatch/families/x3_family.py)、[时间轴](../devices/x3s/program/program.c)、[装配](../keypatch/families/x3_program.py)。检查模块边界、原生触控及实际属性包，关闭选项时不装入额外模块。 |
 | X1R G1 C/N/S | BC 在 1/256 提前饱和。原位重写三分之一档转换，1/512、1/1024 及中间档可达，保留关组、异组隔离和 FE 回退。N、S 的第二级查表原来只到 80，补齐 83、87、90、93、97、100。N 在负补偿下限防止回绕。 | [AVR 转换](../keypatch/families/avr_manual.py)、[装配](../keypatch/families/g1_fri.py)、[G1/G3 热靴表](../keypatch/families/relay_power.py)、[接收端投影](../keypatch/feature_catalog.py)。C/N/S 入口分别为 0x24A8、0x2848、0x2332。N/S 在 0x2424、0x1CE2 分派。对照原版两种模式下除新增六档外的全部输入，另测新档位和补偿端点。 |
+| V860II-N G3 的光控轮换 | 模式键原来必须经过两个光控角色。第 4 页 PIN 后新增独立 OPT，开启后跳过光控，关闭恢复原顺序。保留 KEY、SHT 及既有四个选项。 | [panel.S](../devices/v860iin_g3/controls/panel.S) 与 [G3 挂接](../keypatch/families/g3_panel.py) 在 0x0801242E 处理轮换。复用 64 字节记录的 56–58 字节，旧标记默认关闭。检查 32 种组合、反码、两处复位、像素、正反向菜单、原生角色写入和 87 块封装。 |
 | TT685 与 V860II 的 F/O 四版 | Studio 的按键循环包含光控，原生按键从机顶直接进入无线发射、接收，再回机顶。模拟按键按原生顺序运行，仍支持主动注入光控状态。 | [原生按键回放](../keypatch/verify_avr_controls.py)逐一执行 0xC3AE、0xA1E0、0xC824、0xA64C，覆盖原版和两种构建。核对 [Studio 动作](../studio/sim/tier3_model.py)及[状态恢复](../keypatch/verify_radio_settings.py)。 |
 | iT30 Pro 非 Gr 菜单 | 旧回放按第 5 个扩展项寻找 Mode Link，实际新增了独立 TTL 发射和接收。 | [菜单回放](../devices/it30pros/gr_scroll/mode_replay.py)逐一校验两个标题和默认值，再操作联动项、复位与发送。 |
 | 旧断言与说明 | AD100 Pro II 的测试以中文启动却只接受英文。X3 USB 回放仍期望开启独立 KEY 后双发。X3 Pro 设备说明误写灯具默认关，旧流程文档误写转接器无接收偏好。 | [双语标题和字体](../keypatch/verify_ad100proii_rx.py)、[USB 同步寄存器与 FIFO](../keypatch/verify_usb_dispatch.py)。分别验证有无 KEY 菜单、独立 KEY 开启时 ID 45/99，以及关闭时的 99 兼容路径。[灯具说明](LIGHTING.md)与[操作流程](MODEL-WORKFLOWS.md)同步修订。 |
@@ -32,7 +33,7 @@
 | X1R | 6 | G1 三卡口补齐低档。G3 三卡口共用档位映射或原有 C 口换算，默认成品未变。 |
 | XR、XRS | 2 | 复核接收偏好、16 组、低档、关组静音和复位，未见同类分叉。 |
 | TT685、AD360II | 5 + 2 | G1 拨轮修复 LED 与 D8，分开核对本灯、外灯、EEPROM 和角色切换。 |
-| V860II | 6 | G1 五版及 N 口 G3 修复 LED 与 D8。G3 原生接收选择仍为 A–C。 |
+| V860II | 6 | G1 五版及 N 口 G3 修复 LED 与 D8，G3 另补 OPT。G3 原生接收选择仍为 A–C。 |
 | TT350、V350 | 6 + 5 | 段码 LE 与色温修复，复核 tL/rL、预设、变焦、掉电恢复。 |
 | V1、V1Pro、V860III | 6 + 5 + 5 | 修复 LED 与 D8，逐组变焦、拍摄、造型灯联动与关灯退出未见同类分叉。 |
 | V480、V1mid | 5 + 3 | 修复 G 页与 D8。保留 C 口与其他卡口各自的闪光分组、机顶 TCM 和预设。 |
@@ -57,7 +58,7 @@
 ### 尚未拉齐或无法据此推断的项目
 
 1. AD600BM G3 的 [BC/BD 解码器](../keypatch/devices/ad600bm_g3.py)在 0x0800BC10–0x0800BCD8 使用 25 个位置，最大内部码 64。本机 0x2000014C 与接收 0x2000014D 起的五个位置分别回放。[旋钮回归](../keypatch/verify_g3_cfn.py)还验证了与计时下限共用常量的写入点。尚未建立扩展档位到驱动端的映射。V860II-N G3 在 0x0800C806 将接收选择回绕到 1–3，[接收回放](../keypatch/verify_receiver_groups.py)只算这三个位置。两个边界均为当前固件行为，不据此断言硬件极限。
-2. [TCM 登记](../keypatch/feature_catalog.py)有 22 个本灯、28 个逐组和 6 个整套转换目标，部分重叠。另有 55 个主控仅有公共模型的转换回放，尚未证明存在机内 TCM 操作。56 个双角色目标有跳过光控入口。TT685、V860II 的 F/O 四版经原生按键回放确认固定跳过光控。V860II-N G3 和 iT32R 尚未确认同等入口。缺少原生证据的项目保留待核，不视为硬件限制或已统一。
+2. [TCM 登记](../keypatch/feature_catalog.py)有 22 个本灯、28 个逐组和 6 个整套转换目标，部分重叠。另有 55 个主控仅有公共模型的转换回放，尚未证明存在机内 TCM 操作。57 个双角色目标有跳过光控入口。TT685、V860II 的 F/O 四版经原生按键回放确认固定跳过光控。iT32R 的角色选择写入点 0x0802D6EE、0x0802D70E、0x0802D72E 分别对应机顶、无线发射与无线接收（RAM 0x20000828），尚未确认独立光控开关。缺少原生证据的项目保留待核，不视为硬件限制或已统一。
 3. 十六个独立灯具地址不代表十六个同步测光组。蓝牙手机绑定、灯体支持的色温和闪光分组单独计。未连接器材，不能由模拟证明实际发光、能量、无线距离、热靴兼容或断电中途的物理写入可靠性。
 
 ## 复核
