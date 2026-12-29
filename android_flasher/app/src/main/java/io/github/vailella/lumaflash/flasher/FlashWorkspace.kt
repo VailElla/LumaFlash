@@ -297,7 +297,7 @@ internal class FlashWorkspace(
             guide.dryRun -> "模拟刷写中"
             guide.performing -> "正在写入真机"
             flash.importing -> "正在准备固件"
-            result?.complete == true && result.rehearsal -> "模拟演练完成"
+            result?.rehearsalResult != null -> result.rehearsalResult.title
             result?.complete == true -> "写入已完成"
             result != null && !result.rehearsal -> "核对设备状态"
             !valid -> "准备固件"
