@@ -129,6 +129,27 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
     $("fileStatus").textContent.includes("保留导入文件的配对配置")`));
   await evalJs("choosePairingProfile('local-package'); selectDevice(state.models.find(m=>m.id==='x2ts'))");
   await click("make");
+  await click("local");
+  await evalJs("chooseFixture('first-local.bin')");
+  await idle();
+  check("本机制作准备完成后可以更换固件", await evalJs(`
+    !$("step3").hidden && state.mode==="local" &&
+    operations.at(-1).body.filename==="first-local.bin"`));
+  const beforeReplace = await evalJs("operations.length");
+  await click("changeFile");
+  check("更换本机制作的固件直接回到原选文件入口，旧结果和连接失效", await evalJs(`
+    operations.length===${beforeReplace} && state.mode==="local" && !$("step2").hidden &&
+    !$("fileBox").hidden && document.activeElement===$("choose") &&
+    $("make").getAttribute("aria-pressed")==="true" &&
+    $("local").getAttribute("aria-pressed")==="true" && !state.file &&
+    !state.connection && state.revision===""`));
+  await evalJs("chooseFixture('second-local.bin')");
+  await idle();
+  check("替换文件必须重新准备，且不自动联网或检查设备", await evalJs(`
+    operations.length===${beforeReplace + 1} && !$("step3").hidden &&
+    operations.at(-1).url==="/api/guide/prepare" && operations.at(-1).body.mode==="local" &&
+    operations.at(-1).body.filename==="second-local.bin"`));
+  await click("changeFile");
   await click("online");
   await idle();
   check("更新包提示匹配的底包",await evalJs(`
