@@ -1987,7 +1987,7 @@ def _expected_diff_offsets(key: int, full: bool = True,
     return diffs
 
 
-def _unpatch(patched: bytes, key: int = 0x6B21, full: bool = True,
+def _unpatch(patched: bytes, key: int = 0xD789, full: bool = True,
              unlock_1024: bool = False, ui_redesign: bool = False,
              overdrive_11: bool = False,
              anti_replay: bool = False) -> bytes:

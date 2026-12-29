@@ -136,7 +136,8 @@ def _arm(model, original, *, stock=False):
     if model in legacy_direct.RECEIVERS:
         rx = legacy_direct.RECEIVERS[model]
         index = int(model == "v860iin_g3")
-        return [rx.handler], ram + rx.energy + index, ram + rx.profile, {ram + rx.group: index}
+        entry = rx.handler if stock or index else rx.call
+        return [entry], ram + rx.energy + index, ram + rx.profile, {ram + rx.group: index}
     if model in cm4_proii.PROII_NTTL_SPECS:
         p = cm4_proii.PROII_NTTL_SPECS[model]
         return [p["p1_fn"], p["p2_fn"]], p["ttl"], p["brand"], {p["grp_s"] + p["grp_off"]: 0}
@@ -185,8 +186,10 @@ def _thumb(model, original, image, *, stock=False, bind=None):
             (UC_ARM_REG_SP, stack),
         ):
             cpu.reg_write(reg, arg)
-        cpu.emu_start(entry | 1, end, count=1_200_000 if model == 'x1rn' and k == 0xB4 else 3000)
-        if cpu.reg_read(UC_ARM_REG_PC) != end or cpu.reg_read(UC_ARM_REG_SP) != stack:
+        stop = (entry + 4 if model in legacy_direct.RECEIVERS
+                and entry == legacy_direct.RECEIVERS[model].call else end)
+        cpu.emu_start(entry | 1, stop, count=1_200_000 if model == 'x1rn' and k == 0xB4 else 3000)
+        if cpu.reg_read(UC_ARM_REG_PC) != stop or cpu.reg_read(UC_ARM_REG_SP) != stack:
             raise AssertionError(f"{model} dispatcher {entry:#x} did not return for {k:#x}")
         return cpu.mem_read(value, 1)[0], cpu.mem_read(profile, 1)[0] if profile else None
 

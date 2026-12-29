@@ -342,6 +342,7 @@ class X3ProSpec:
     beep_cmd: int = 0x00
     # Dedicated KEY mode defaults to paired-only transmission.
     dual_send: bool = False
+    id99_compat: bool = False  # Only when the independent KEY switch is OFF.
 
 
 def make_tx_id_option() -> dict:
@@ -2420,7 +2421,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(3, flag_ram)
     a.ldrb(3, 3)
     a.cmp_imm(3, 0)
-    a.beq("sync_orig")
+    if spec.id99_compat:
+        a.bne("sync_key")
+        a.cmp_imm(0, 99)
+        a.bne("sync_orig")
+        a.label("sync_key")
+    else:
+        a.beq("sync_orig")
     a.movs(2, 1)
     a.movw(4, key & 0xFFFF)
     a.and_imm(3, 0, 0x7F)
@@ -2432,7 +2439,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.emit(spec.sync_orig_10)        # movw r4,#0xC368; add r3,r2; udiv r4,r4,r3
     a.b_w(spec.sync_cont)
 
-    # 2) TX4 / TX2 入口包装（KEY_ON + 抗重放=ON -> 12B SPECK 纯单发；KEY_ON + 抗重放=OFF -> KEY^ID+ORD 双发）
+    def _id99_or(reg, ordinary):
+        _emit_addr(reg, spec.settings)
+        a.ldrb(reg, reg, spec.id_off)
+        a.cmp_imm(reg, 99)
+        a.bne(ordinary)
+
+    # KEY always wins. Only KEY OFF + legacy ID 99 duplicates a packet.
     def _tx_wrapper(label: str, t_key: str, t_ord: str, is_tx4: bool) -> None:
         a.label(label)
         a.push(0x10, lr=True)        # push {r4, lr}
@@ -2459,6 +2472,13 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             a.bl("set_key")          # 恢复 KEY ^ ID，队列/中断路径仍走 KEY ^ ID
         a.pop(0x10, pc=True)
         a.label(label + "_single")
+        if spec.id99_compat:
+            _id99_or(3, label + "_ordinary")
+            a.bl(t_key)
+            a.bl(t_ord)
+            a.bl("set_key")
+            a.pop(0x10, pc=True)
+            a.label(label + "_ordinary")
         a.bl(t_ord)
         a.pop(0x10, pc=True)
 
@@ -2471,7 +2491,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(3, flag_ram)
     a.ldrb(0, 3)
     a.cmp_imm(0, 0)
-    a.beq("pump_c0_ord_clr")
+    a.beq("pump_c0_legacy" if spec.id99_compat else "pump_c0_ord_clr")
     if eff_ar:
         _emit_addr(3, AR_ON_FLAG_RAM)
         a.ldrb(0, 3)
@@ -2496,6 +2516,11 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(2, 0)
         a.strb(2, 5, 0)              # state = 0
         a.b_w(spec.rf_pump_epi)
+    if spec.id99_compat:
+        # A queued compatibility copy may still be pending when KEY turns on.
+        a.b_w("pump_c0_key")
+        a.label("pump_c0_legacy")
+        _id99_or(3, "pump_c0_ord_clr")
     a.label("pump_c0_no_ar")
     if eff_ar:
         a.bl("ar_ensure_stock_phy")
@@ -2503,6 +2528,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     a.ldrb(0, 3)
     a.cmp_imm(0, 0)
     a.bne("pump_c0_ord")
+    if spec.id99_compat:
+        a.b_w("pump_c0_set_key")
+        a.label("pump_c0_key")
+        if eff_ar:
+            a.bl("ar_ensure_stock_phy")
+        a.label("pump_c0_set_key")
     a.bl("set_key")
     a.b_w("pump_c0_ret")
     a.label("pump_c0_ord_clr")
@@ -2526,8 +2557,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, flag_ram)
     a.ldrb(1, 1)
     a.cmp_imm(1, 0)
-    a.beq("pump_c3_advance")
-    if spec.dual_send:
+    if spec.id99_compat:
+        a.bne("pump_c3_pass2_done")
+        _id99_or(1, "pump_c3_advance")
+    else:
+        a.beq("pump_c3_advance")
+    if spec.dual_send or spec.id99_compat:
         a.movs(1, 1)
         a.strb(1, 3)
         a.movs(1, 0)
@@ -2540,7 +2575,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
     _emit_addr(1, flag_ram)
     a.ldrb(1, 1)
     a.cmp_imm(1, 0)
-    a.beq("pump_c3_advance")
+    if spec.id99_compat:
+        a.bne("pump_c3_restore")
+        _id99_or(1, "pump_c3_advance")
+        a.label("pump_c3_restore")
+    else:
+        a.beq("pump_c3_advance")
     a.push(0x05)                     # push {r0, r2}（保持 8B 栈对齐）
     a.bl("set_key")
     a.pop(0x05)                      # pop {r0, r2}
@@ -2652,7 +2692,12 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         _emit_addr(3, flag_ram)
         a.ldrb(2, 3, 0)
         a.cmp_imm(2, 0)
-        a.beq("pre_orig")
+        if spec.id99_compat:
+            a.bne("pre_tx2")
+            _id99_or(3, "pre_orig")
+            a.label("pre_tx2")
+        else:
+            a.beq("pre_orig")
         _emit_addr(3, shoe.prearm_flag_ram)
         a.movs(2, 0)
         a.strb(2, 3, 0)
@@ -4258,6 +4303,8 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
             min_power=min_power, overdrive_level=overdrive_level,
         )
         a.emit(ext_blob)
+    if spec.id99_compat:
+        a.emit(b"LF-ID99-v2")
 
     code = a.build()
     if len(code) > spec.inj_size:
@@ -4907,11 +4954,12 @@ def _check_sync_fn(spec: X3ProSpec, image: bytes, key: int, ident: int,
                   touch_ui=touch_ui, ident=ident)
     if res["error"]:
         return False, "set_sync(ID=%d) %s 执行失败: %s" % (ident, label, res["error"])
-    want = common.private_sync(key, ident) if (patched_mode and key_on) else _ord_sync(ident)
+    paired = patched_mode and (key_on or spec.id99_compat and ident == 99)
+    want = common.private_sync(key, ident) if paired else _ord_sync(ident)
     got, rest = _sync_word_from_seq(res["seq"])
     strobes = [item[1] for item in rest if item[0] == "strobe"]
     ok = (got == want) and strobes == [0x33, 0x36]
-    mode = "密钥模式(KEY^ID)" if (patched_mode and key_on) else "原版模式"
+    mode = "密钥模式(KEY^ID)" if paired else "原版模式"
     return ok, ("set_sync(%s ID=%-2d, %s): SYNC=0x%04X（期望 0x%04X）, SCAL/SIDLE=%s"
                 % (label, ident, mode, got if got is not None else -1, want,
                    [hex(s) for s in strobes]))
@@ -4932,10 +4980,11 @@ def _check_tx(spec: X3ProSpec, patched: bytes, orig: bytes, key: int,
     body = [("fifo", which), ("strobe", 0x35), ("strobe", 0x3B), ("strobe", 0x36)]
     if not patched_mode:
         return seq == body, "TX%d ID=%-2d %s：原版单发（无 SYNC 写入）" % (which, ident, label)
-    if key_on:
+    legacy_copy = spec.id99_compat and not key_on and ident == 99
+    if key_on or legacy_copy:
         priv = common.private_sync(key, ident)
         want = [("sync", priv)] + body
-        if spec.dual_send:
+        if spec.dual_send or legacy_copy:
             want += [("sync", _ord_sync(ident))] + body + [("sync", priv)]
         return seq == want, ("TX%d ID=%-2d %s(KEY^ID=0x%04X)：%s" % (which, ident, label, priv, _fmt(seq)))
     want = [("sync", _ord_sync(ident))] + body
@@ -7460,6 +7509,15 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
         results.append((True, "警告: unicorn 不可用，跳过模拟执行验证（静态检查已全通过）"))
         return results
 
+    # Never execute unchecked instructions from a damaged TTL overlay.
+    if eff_nttl:
+        n = _native_ttl.get_spec(spec.device_id, source_sha=spec.sha256)
+        regions, _ = _native_ttl.native_ttl_patched_regions(n, orig_image=orig, base=spec.base)
+        for addr, _, after, desc in regions:
+            if patched[_off(spec, addr):_off(spec, addr) + len(after)] != after:
+                return results + [(False, desc)]
+    if not all(ok for ok, _ in results):
+        return results
     if touch_ui or led_mgr or ex is not None:
         results += _check_tgfx_glyphs(spec, patched, touch_ui=touch_ui, led_mgr=led_mgr,
                                       anti_replay=eff_ar, native_ttl=eff_nttl)
@@ -7520,7 +7578,15 @@ def verify(spec: X3ProSpec, patched: bytes, key: int,
     results.append(_check_tx(spec, patched, orig, key, 4, 0, 99, False, touch_ui=touch_ui))
     results.append(_check_tx(spec, patched, orig, key, 2, 0, 99, False, touch_ui=touch_ui))
 
-    # 常亮灯等 RF 队列 RF_ENQ + RF_PUMP（抗重放=OFF 兼容双发）
+    # Exercise both positions on ID 99, including the queued lighting path.
+    if spec.id99_compat:
+        for enabled in (0, 1):
+            results.append(_check_rf_pump_common(
+                patched, spec.base, key, spec.rf_pump, spec.rf_enq, spec.write_reg, spec.strobe,
+                spec.gpio_write, spec.settings, spec.busy_flag, spec.rf_head_ram, spec.rf_fifo,
+                spec.rf_dual_ram, flag_ram, touch_ui, ident=99, key_on=enabled, pkt=b"\xd5\x89\0\0",
+                dual_send=not enabled, id99_mode=not enabled,
+            ))
     for ident, pkt in (
         (5, b"\xd5\x89\x00\x00"),
         (5, b"\xa9\x00\xd3\x01"),

@@ -4827,8 +4827,6 @@ def _compute_patches(
 
     if spec.x2t_enabled or spec.xpro_kind == "xpro2":
         mode_button.install(spec, patches, key, anti_replay, tx_id)
-    elif spec.device_id in mode_relay.BOARDS:
-        mode_relay.install(spec, patches, key, anti_replay)
 
     if spec.x2t_enabled:
         patches.extend(_build_x2t_patches(spec, key, anti_replay, tx_id, options=options))
@@ -5288,6 +5286,9 @@ def _compute_patches(
                 ))
     else:
         raise ValueError("未知 profile: %r" % (spec.profile,))
+
+    if spec.device_id in mode_relay.BOARDS:
+        mode_relay.install(spec, patches, key, anti_replay)
 
     # 通用版本与附加原地补丁（所有架构共用；XPro II 按 min_power/overdrive_level 动态适配功率边界补丁）
     for vaddr, vorig, vnew, vdesc in spec.ver_patches:

@@ -275,8 +275,8 @@ class SimApiFullTest(unittest.TestCase):
 
     # ------------------------------------------------------------ 2. 全部 14 台设备创建 & 真机同步字
     def test_02_all_14_devices_creation_sync_and_delete(self):
-        KEY = "0xD798"
-        EXPECTED_ID5_KEY = "0x%04X" % (0xD798 ^ 5)  # KEY ^ (ID & 0x7F) = 0xD79D
+        KEY = "0xD789"
+        EXPECTED_ID5_KEY = "0x%04X" % (0xD789 ^ 5)  # KEY ^ (ID & 0x7F) = 0xD78C
         EXPECTED_ID5_PUB = "0x2091"  # 50024 // 6 = 8337 = 0x2091
         created_ids = []
 
@@ -308,7 +308,7 @@ class SimApiFullTest(unittest.TestCase):
                 self.assertEqual(node["exec_mode"], "unicorn_func", dev_id)
                 self.assertEqual(node["tier"], 2, dev_id)
 
-            # 补丁 + 密钥开 -> 真实同步字为 KEY ^ (ID & 0x7F) = 0xD79D
+            # 补丁 + 密钥开 -> 真实同步字为 KEY ^ (ID & 0x7F) = 0xD78C
             self.assertEqual(node["sync_hex"], EXPECTED_ID5_KEY, "%s 密钥开 SYNC 错误: %r" % (dev_id, node))
             self.assertTrue(node["last_uc_trace"], "%s 缺少 uc_trace" % dev_id)
 
@@ -437,7 +437,7 @@ class SimApiFullTest(unittest.TestCase):
     # ------------------------------------------------------------ 3. 密钥隔离与频道隔离
     def test_03_key_isolation_and_channel_blocking(self):
         st, preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD798"}
+            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD789"}
         )
         self.assertEqual(st, 200, preset)
         self.assertEqual(len(preset["nodes"]), 4)
@@ -452,7 +452,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(f["sync_hex"], "0x2091")
         self.assertEqual(f["payload_hex"], "D5090000")
         by_rx = {d["node_id"]: d for d in f["deliveries"]}
-        # 我的 AD100 (0xD798) 被 CC2500 硬件 SYNC 拦截！
+        # 我的 AD100 (0xD789) 被 CC2500 硬件 SYNC 拦截！
         self.assertEqual(by_rx["ad100-mine"]["status"], "blocked_sync")
         self.assertEqual(by_rx["ad100-mine"]["effect"], "none")
         # 路人普通 AD200 (0x2091) 正常接收并闪光！
@@ -573,17 +573,17 @@ class SimApiFullTest(unittest.TestCase):
     # ------------------------------------------------------------ 5. X2T 与 X3-S 配对单发
     def test_05_x2t_and_x3s_paired_only(self):
         st, preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "x2t_vs_x3", "key": "0x6B21"}
+            self.port, "/api/sim/preset", "POST", {"preset": "x2t_vs_x3", "key": "0xD789"}
         )
         self.assertEqual(st, 200, preset)
 
-        # X2T-S 单发 -> 仅 1 帧 (0x6B21 ^ 5 = 0x6B24) -> 只闪密钥灯 AD100，原版 AD200 被拦截
+        # X2T-S 单发 -> 仅 1 帧 (0xD789 ^ 5 = 0xD78C) -> 只闪密钥灯 AD100，原版 AD200 被拦截
         st, x2t_act, _, _ = http_req(
             self.port, "/api/sim/nodes/x2ts-single/action", "POST", {"action": "test_fire"}
         )
         self.assertEqual(st, 200, x2t_act)
         self.assertEqual(len(x2t_act["frames"]), 1)
-        self.assertEqual(x2t_act["frames"][0]["sync_hex"], "0x%04X" % (0x6B21 ^ 5))
+        self.assertEqual(x2t_act["frames"][0]["sync_hex"], "0x%04X" % (0xD789 ^ 5))
         nodes = {n["node_id"]: n for n in x2t_act["nodes"]}
         self.assertEqual(nodes["ad100-key"]["flash_count"], 1)
         self.assertEqual(nodes["ad200-orig"]["flash_count"], 0)
@@ -609,7 +609,7 @@ class SimApiFullTest(unittest.TestCase):
     # ------------------------------------------------------------ 6. AD100 真实 128x64 屏 + AD200 真实 16B 段码
     def test_06_ad100_framebuffer_and_ad200_segments(self):
         st, _preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD798"}
+            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD789"}
         )
         self.assertEqual(st, 200)
 
@@ -669,7 +669,7 @@ class SimApiFullTest(unittest.TestCase):
             {"firmware_mode": "patched", "key_enabled": True},
         )
         self.assertEqual(st, 200, cfg2)
-        self.assertEqual(cfg2["node"]["sync_hex"], "0x%04X" % (0xD798 ^ 5))
+        self.assertEqual(cfg2["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 5))
 
         st, scr2, _, _ = http_req(self.port, "/api/sim/nodes/ad200-public/screen?format=json")
         self.assertEqual(st, 200, scr2)
@@ -701,7 +701,7 @@ class SimApiFullTest(unittest.TestCase):
     # ------------------------------------------------------------ 7. X3Pro / X3ProS / full_studio & RF 日志
     def test_07_x3pro_x3pros_full_studio_and_rf_log(self):
         st, preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "full_studio", "key": "0xD798"}
+            self.port, "/api/sim/preset", "POST", {"preset": "full_studio", "key": "0xD789"}
         )
         self.assertEqual(st, 200, preset)
         self.assertEqual(len(preset["nodes"]), 8)
@@ -712,7 +712,7 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, act_pro)
         self.assertEqual(len(act_pro["frames"]), 1)
-        self.assertEqual(act_pro["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 5))
+        self.assertEqual(act_pro["frames"][0]["sync_hex"], "0x%04X" % (0xD789 ^ 5))
         self.assertEqual(act_pro["frames"][0]["burst_tag"], "key_frame")
 
         # Dedicated KEY page. The untouched PA6 long press retains its power function.
@@ -724,7 +724,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertFalse(lp_pro["node"]["key_enabled"])
         self.assertEqual(lp_pro["node"]["sync_hex"], "0x2091")
 
-        # 添加 X3 Pro S 验证 ID=99 双发 (0xD798^99=0xD7FB + 0x01F4)
+        # 添加 X3 Pro S 验证 ID=99 双发 (0xD789^99=0xD7EA + 0x01F4)
         st, add_s, _, _ = http_req(
             self.port,
             "/api/sim/nodes",
@@ -733,7 +733,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "x3pros-test",
                 "device_id": "x3pros",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "channel": 1,
                 "rf_id": 99,
@@ -746,7 +746,7 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, act_s)
         self.assertEqual(len(act_s["frames"]), 1)
-        self.assertEqual(act_s["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 99))
+        self.assertEqual(act_s["frames"][0]["sync_hex"], "0x%04X" % (0xD789 ^ 99))
         self.assertEqual(act_s["frames"][0]["burst_tag"], "key_frame")
 
         # RF 日志读取 & 增量过滤 & 清空
@@ -771,7 +771,7 @@ class SimApiFullTest(unittest.TestCase):
             "/api/generate",
             "POST",
             {
-                "key": "0xD798",
+                "key": "0xD789",
                 "devices": ["ad100"],
                 "verify": False,
                 "options": {"ad100": {"unlock_512": False}},
@@ -787,7 +787,7 @@ class SimApiFullTest(unittest.TestCase):
             "/api/generate",
             "POST",
             {
-                "key": "0xD798",
+                "key": "0xD789",
                 "devices": ["ad100"],
                 "verify": False,
                 "options": {"ad100": {"dummy_opt": True}},
@@ -801,7 +801,7 @@ class SimApiFullTest(unittest.TestCase):
             self.port,
             "/api/generate",
             "POST",
-            {"key": "0xD798", "devices": ["ad100"], "verify": False, "options": ["bad"]},
+            {"key": "0xD789", "devices": ["ad100"], "verify": False, "options": ["bad"]},
         )
         self.assertEqual(st, 400)
         self.assertFalse(bad["ok"])
@@ -812,7 +812,7 @@ class SimApiFullTest(unittest.TestCase):
             self.port,
             "/api/sim/nodes",
             "POST",
-            {"node_id": "x3c-lcd-test", "device_id": "x3c", "firmware_mode": "patched", "key": "0xD798"},
+            {"node_id": "x3c-lcd-test", "device_id": "x3c", "firmware_mode": "patched", "key": "0xD789"},
         )
         self.assertEqual(st, 200, add)
         st, _, png_bytes, hdrs = http_req(
@@ -835,7 +835,7 @@ class SimApiFullTest(unittest.TestCase):
     def test_10_tier3_protocol_model_fallback(self):
         from sim.manager import StudioSimManager
 
-        mgr = StudioSimManager(default_key=0xD798)
+        mgr = StudioSimManager(default_key=0xD789)
         orig_get = mgr.store.get_original
         try:
             # 模拟 ad200proii_mask 缺原版固件时的平滑降级
@@ -844,7 +844,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "mask-fallback",
                 "device_id": "ad200proii_mask",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "rf_id": 5,
             })
@@ -852,7 +852,7 @@ class SimApiFullTest(unittest.TestCase):
             self.assertEqual(node["tier"], 3)
             self.assertEqual(node["exec_mode"], "protocol_model")
             self.assertTrue(node["fallback_reason"])
-            self.assertEqual(node["sync_hex"], "0x%04X" % (0xD798 ^ 5))
+            self.assertEqual(node["sync_hex"], "0x%04X" % (0xD789 ^ 5))
 
             off = mgr.update_node_config("mask-fallback", {"key_enabled": False})
             self.assertEqual(off["node"]["sync_hex"], "0x2091")
@@ -877,7 +877,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "x3pros-opt-test",
                 "device_id": "x3pros",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": False,
                 "channel": 1,
                 "rf_id": 5,
@@ -892,10 +892,10 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, lp_s)
         self.assertTrue(lp_s["node"]["key_enabled"])
-        self.assertEqual(lp_s["node"]["sync_hex"], "0x%04X" % (0xD798 ^ 5))
+        self.assertEqual(lp_s["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 5))
         self.assertTrue(lp_s["action_result"].get("beep_frame_sent"))
         self.assertEqual(lp_s["action_result"].get("tx_buf_hex"), "D500")
-        # 热切换为 options={"mode": "id99"}，确认自动联动 ID=99 并双发 (0xD798^99=0xD7FB + 0x01F4)
+        # 热切换为 options={"mode": "id99"}，确认自动联动 ID=99 并双发 (0xD789^99=0xD7EA + 0x01F4)
         st, cfg_99, _, _ = http_req(
             self.port,
             "/api/sim/nodes/x3pros-opt-test/config",
@@ -909,7 +909,7 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, fire_99)
         self.assertEqual(len(fire_99["frames"]), 2)
-        self.assertEqual(fire_99["frames"][0]["sync_hex"], "0x%04X" % (0xD798 ^ 99))
+        self.assertEqual(fire_99["frames"][0]["sync_hex"], "0x%04X" % (0xD789 ^ 99))
         self.assertEqual(fire_99["frames"][1]["sync_hex"], "0x01F4")
 
         # 2) 动态注册 4 台全新设备（无需改任何 studio/sim/* 代码！），验证 100+ 零配置即插即用
@@ -1055,7 +1055,7 @@ class SimApiFullTest(unittest.TestCase):
                 sys.modules["devices." + name] = mod_obj
                 kp_devices.DEVICE_IDS.append(name)
 
-            mgr = StudioSimManager(default_key=0xD798)
+            mgr = StudioSimManager(default_key=0xD789)
             try:
                 cat = {d["id"]: d for d in mgr.list_catalog()["devices"]}
                 self.assertEqual(cat["v100c_dyn"]["tier"], 2)
@@ -1070,10 +1070,10 @@ class SimApiFullTest(unittest.TestCase):
                 self.assertEqual(cat["x1rc_dyn"]["panel_style"], "mini_receiver")
 
                 # 创建 3 台新设备并连入 2.4G 虚拟空气总线联调！
-                want_id5 = "0x%04X" % (0xD798 ^ 5)
+                want_id5 = "0x%04X" % (0xD789 ^ 5)
                 n_v100 = mgr.add_node({
                     "node_id": "v100-1", "device_id": "v100c_dyn",
-                    "key": "0xD798", "key_enabled": True, "channel": 3, "rf_id": 5, "power": "1/512",
+                    "key": "0xD789", "key_enabled": True, "channel": 3, "rf_id": 5, "power": "1/512",
                     "options": {"unlock_512": True},
                 })["node"]
                 self.assertEqual(n_v100["tier"], 2)
@@ -1083,7 +1083,7 @@ class SimApiFullTest(unittest.TestCase):
 
                 n_dfu = mgr.add_node({
                     "node_id": "xpro2-1", "device_id": "xpro2n_dfu_dyn",
-                    "key": "0xD798", "key_enabled": True, "channel": 3, "rf_id": 5,
+                    "key": "0xD789", "key_enabled": True, "channel": 3, "rf_id": 5,
                 })["node"]
                 self.assertEqual(n_dfu["tier"], 2)
                 self.assertEqual(n_dfu["exec_mode"], "core_uc")
@@ -1093,13 +1093,13 @@ class SimApiFullTest(unittest.TestCase):
 
                 n_ad600 = mgr.add_node({
                     "node_id": "ad600-1", "device_id": "ad600proii_dyn",
-                    "key": "0xD798", "key_enabled": True, "channel": 3, "rf_id": 5,
+                    "key": "0xD789", "key_enabled": True, "channel": 3, "rf_id": 5,
                 })["node"]
                 self.assertEqual(n_ad600["tier"], 3)
                 self.assertEqual(n_ad600["exec_mode"], "protocol_model")
                 self.assertEqual(n_ad600["sync_hex"], want_id5)
 
-                # DfuSe 引闪器开密钥发 TEST -> 同频道 CH3 同密钥+ID 0xD79D 的 V100(core_uc) 和 AD600ProII(protocol_model) 同时引闪！
+                # DfuSe 引闪器开密钥发 TEST -> 同频道 CH3 同密钥+ID 0xD78C 的 V100(core_uc) 和 AD600ProII(protocol_model) 同时引闪！
                 fire = mgr.node_action("xpro2-1", "test_fire")
                 self.assertEqual(len(fire["frames"]), 1)
                 self.assertEqual(fire["frames"][0]["sync_hex"], want_id5)
@@ -1125,17 +1125,17 @@ class SimApiFullTest(unittest.TestCase):
     # ------------------------------------------------------------ 12. KEY^ID 同密钥防撞 + 1/1024..1.1/1 + 引闪多组 + BLE/Type-C
     def test_12_key_xor_id_power_ladder_trigger_workstation_ble_usbc(self):
         st, _preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD798"}
+            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD789"}
         )
         self.assertEqual(st, 200)
 
-        # 1) 同密钥 (0xD798) 同频道 (CH1) 但不同 ID (ID=5 vs ID=37) 严格硬件 SYNC 隔离
+        # 1) 同密钥 (0xD789) 同频道 (CH1) 但不同 ID (ID=5 vs ID=37) 严格硬件 SYNC 隔离
         st, add37, _, _ = http_req(
             self.port, "/api/sim/nodes", "POST",
-            {"node_id": "ad100-id37", "device_id": "ad100", "key": "0xD798", "key_enabled": True, "channel": 1, "rf_id": 37, "group": "A"},
+            {"node_id": "ad100-id37", "device_id": "ad100", "key": "0xD789", "key_enabled": True, "channel": 1, "rf_id": 37, "group": "A"},
         )
         self.assertEqual(st, 200, add37)
-        self.assertEqual(add37["node"]["sync_hex"], "0x%04X" % (0xD798 ^ 37))
+        self.assertEqual(add37["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 37))
         st, fire, _, _ = http_req(self.port, "/api/sim/nodes/x3c-mine/action", "POST", {"action": "test_fire"})
         self.assertEqual(st, 200, fire)
         delivs_k = {d["node_id"]: d for d in fire["frames"][0]["deliveries"]}
@@ -1245,7 +1245,7 @@ class SimApiFullTest(unittest.TestCase):
 
         # 2) 加载影棚并检查 16 分组 + 补丁版本号统一 V9.1.2
         st, _preset, _, _ = http_req(
-            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD798"}
+            self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD789"}
         )
         self.assertEqual(st, 200)
         st, snap, _, _ = http_req(self.port, "/api/sim/studio")
@@ -1271,7 +1271,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "v1c-rx-test",
                 "device_id": "v1c",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "channel": 1,
                 "rf_id": 5,
@@ -1414,7 +1414,7 @@ class SimApiFullTest(unittest.TestCase):
                     "node_id": nid,
                     "device_id": rx_dev,
                     "firmware_mode": "patched",
-                    "key": "0xD798",
+                    "key": "0xD789",
                     "key_enabled": True,
                     "channel": 1,
                     "rf_id": 0,
@@ -1424,11 +1424,11 @@ class SimApiFullTest(unittest.TestCase):
             self.assertEqual(st, 200, rx_add)
             self.assertTrue(rx_add["node"]["supports_wireless_id"])
             self.assertEqual(rx_add["node"]["patched_fw_version"], "V9.1.2")
-            self.assertEqual(rx_add["node"]["sync_hex"], "0xD798")
+            self.assertEqual(rx_add["node"]["sync_hex"], "0xD789")
 
             st, c37, _, _ = http_req(self.port, f"/api/sim/nodes/{nid}/config", "POST", {"rf_id": 37, "key_enabled": True})
             self.assertEqual(st, 200, c37)
-            self.assertEqual(c37["node"]["sync_hex"], "0x%04X" % (0xD798 ^ 37))
+            self.assertEqual(c37["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 37))
 
             st, c37_off, _, _ = http_req(self.port, f"/api/sim/nodes/{nid}/config", "POST", {"rf_id": 37, "key_enabled": False})
             self.assertEqual(st, 200, c37_off)
@@ -1436,7 +1436,7 @@ class SimApiFullTest(unittest.TestCase):
 
             st, c99, _, _ = http_req(self.port, f"/api/sim/nodes/{nid}/config", "POST", {"rf_id": 99, "key_enabled": True})
             self.assertEqual(st, 200, c99)
-            self.assertEqual(c99["node"]["sync_hex"], "0x%04X" % (0xD798 ^ 99))
+            self.assertEqual(c99["node"]["sync_hex"], "0x%04X" % (0xD789 ^ 99))
 
         # 7) 全系引闪器 (x2t / x2ts_v1 / xpro / x1t / x3pro) 在补丁模式下默认支持 1/1024..1/1..1.1/1 全量程
         for tx_dev in ("x2tc", "x2ts", "x2ts_v1", "xpro2c", "x1tc", "x3pro"):
@@ -1449,7 +1449,7 @@ class SimApiFullTest(unittest.TestCase):
                     "node_id": tid,
                     "device_id": tx_dev,
                     "firmware_mode": "patched",
-                    "key": "0xD798",
+                    "key": "0xD789",
                     "key_enabled": True,
                     "channel": 1,
                     "rf_id": 5,
@@ -1478,7 +1478,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "ar-x3pro",
                 "device_id": "x3pro",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "anti_replay": False,
                 "tx_id": 0,
@@ -1498,7 +1498,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "ar-ad100",
                 "device_id": "ad100",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "anti_replay": False,
                 "channel": 1,
@@ -1516,7 +1516,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "ar-v1c-plain",
                 "device_id": "v1c",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "anti_replay": False,
                 "channel": 1,
@@ -1704,7 +1704,7 @@ class SimApiFullTest(unittest.TestCase):
                 "node_id": "ar-x2tc-cam2",
                 "device_id": "x2tc",
                 "firmware_mode": "patched",
-                "key": "0xD798",
+                "key": "0xD789",
                 "key_enabled": True,
                 "anti_replay": True,
                 "tx_id": 1,

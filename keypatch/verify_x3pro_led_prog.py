@@ -9,7 +9,7 @@
 
 验证内容：
   1. 批量构建全 5 版原位补丁固件 + G3 V2.0 容器到 `keypatch/out/led_prog/`；
-  2. 测试 `X3pro_C` / `X3pro_S`（以及 N/F/O）在已打 `keypatch` (`key=0xD798`) 上二次叠加四合一补丁，
+  2. 测试 `X3pro_C` / `X3pro_S`（以及 N/F/O）在已打 `keypatch` (`key=0xD789`) 上二次叠加四合一补丁，
      断言 0 字节冲突 + 原仓库 `x3pro.verify` / `x3pros.verify` 100% PASS + 四合一联合配对触发仿真 PASS；
   3. 对全 5 版固件逐一执行 Unicorn 2.1.4 Cortex-M 真实机器码端到端仿真断言（总计 > 150 项断言，100% PASS）。
 """
@@ -632,9 +632,9 @@ def verify_one_version(V: Verifier, spec: lp.X3ProLedSpec, orig: bytes, patched:
 
 
 # ===========================================================================
-# 四合一叠加验证（keypatch 私有密钥 key=0xD798 + x3pro_led_prog）
+# 四合一叠加验证（keypatch 私有密钥 key=0xD789 + x3pro_led_prog）
 # ===========================================================================
-def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = True) -> None:
+def verify_keypatch_overlay(V: Verifier, key: int = 0xD789, *, write: bool = True) -> None:
     V.log(f"\n{'=' * 78}")
     V.log(f"[OVERLAY] 四合一叠加验证：keypatch (key=0x{key:04X}) + x3pro_led_prog (全 5 版)")
     V.log(f"{'=' * 78}")
@@ -697,7 +697,7 @@ def verify_keypatch_overlay(V: Verifier, key: int = 0xD798, *, write: bool = Tru
         # 6) 全 5 版四合一成品打包与 Unicorn 联合穿透仿真：
         #    KEY_ON=1 时调用 RF_Send2B(0x09) -> 穿越 Hook_RF_Send2B -> keypatch inj_tx2 ->
         # 默认独立 KEY 模式只发送配对帧；显式兼容构建另测。
-        combo_dir = os.path.join(OUT_DIR, "combo_keyD798")
+        combo_dir = os.path.join(OUT_DIR, "combo_keyD789")
         cname = f"{spec.out_stem}_key{key:04X}.bin"
         cpath = os.path.join(combo_dir, cname)
         cblob = container.build(combo, cname)
@@ -1079,7 +1079,7 @@ def main() -> int:
         verify_program_edges(V, spec, patched)
 
     # 2. 全 5 版与 keypatch 叠加验证（含 C/S 四合一穿透仿真与容器打包）
-    verify_keypatch_overlay(V, key=0xD798, write=not args.no_output)
+    verify_keypatch_overlay(V, key=0xD789, write=not args.no_output)
 
     V.log(f"\n{'=' * 78}")
     V.log(f"最终统计: PASS = {V.passed} / {V.total}, FAIL = {len(V.failed)}")

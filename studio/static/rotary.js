@@ -307,6 +307,7 @@ const Rotary = (() => {
   const legends = {
     menu:["MENU","菜单"],mode:["MODE","模式"],settings:["","设置","settings"],home:["","主页","home"],
     press:["OK","确认"],long_press:["HOLD","长按"],group:["GR","分组"],battery:["","电池页","battery"],
+    ttl_receive:["GR+TEST","切换 TTL 接收（G3 按住开机）"],
     channel_up:["CH+","提高频道"],channel_down:["CH−","降低频道"],left:["‹","向左"],right:["›","向右"],
     test:["","同步试闪","bolt"],test_flash:["","本机试闪","bolt"],power:["","电源","power"]
   };

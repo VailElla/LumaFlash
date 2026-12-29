@@ -583,14 +583,14 @@ V1C / V860III-C 的「改值即时生效」需要在全 0 死区里放 10 B 注�
 ```powershell
 # 仓库根
 tools\python\python.exe keypatch\keypatch.py info --device v860iiis
-tools\python\python.exe keypatch\keypatch.py patch --device v860iiis --key 0xD798 --verify --out %TEMP%\kp_v860iiis
-tools\python\python.exe keypatch\keypatch.py patch --device v860iiis --key 0xD798 --verify --container --out %TEMP%\kp_v860iiis_c
+tools\python\python.exe keypatch\keypatch.py patch --device v860iiis --key 0xD789 --verify --out %TEMP%\kp_v860iiis
+tools\python\python.exe keypatch\keypatch.py patch --device v860iiis --key 0xD789 --verify --container --out %TEMP%\kp_v860iiis_c
 
 # 模块级（等价于 keypatch.py verify）
 tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import v860iiis; import common; raw=common.read_file('devices/v860iiis/firmware/V860IIIS_V1.1.bin'); patched,log=v860iiis.apply(raw,0xD798); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in v860iiis.verify(patched,0xD798)]"
 
 # 总自检（全设备；输出到 %TEMP%，不覆盖 keypatch/out）
-tools\python\python.exe keypatch\selftest.py --key 0xD798 --out %TEMP%\kp_selftest_v860
+tools\python\python.exe keypatch\selftest.py --key 0xD789 --out %TEMP%\kp_selftest_v860
 
 # 逆向专项脚本
 tools\python\python.exe devices\v860iiis\re\cfn_settings.py

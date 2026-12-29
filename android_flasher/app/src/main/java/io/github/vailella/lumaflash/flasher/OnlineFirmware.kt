@@ -31,7 +31,7 @@ internal class OnlineFirmware private constructor(
                      val panel: PanelVariant? = null, val linked: Entry? = null,
                      val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "",
                      val container: Boolean? = null, val inputDigest: String = "",
-                     val archiveMember: String? = null) {
+                     val archiveMember: String? = null, val sourcePairing: String = Pairing.PUBLIC) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
 
         fun compatibleWith(device: GodoxUsbDeviceInfo): Boolean {
@@ -63,7 +63,7 @@ internal class OnlineFirmware private constructor(
         var full: JSONObject? = null
         val catalog = readCatalog(release.asset(FULL_RELEASE_MANIFEST)) { doc ->
             require(doc.opt("version") == version && doc.isNull("distribution") &&
-                doc.opt("profile") == "author-default" && doc.opt("pairing") == "D798" &&
+                doc.opt("profile") == "author-default" && doc.opt("pairing") == "D789" &&
                 doc.optString("commit").matches(Regex("[a-f0-9]{40}")))
             full = doc
         }
@@ -71,7 +71,7 @@ internal class OnlineFirmware private constructor(
         val original = requireNotNull(full)
         val change = readCatalog(release.asset(PATCH_RELEASE_MANIFEST)) { doc ->
             require(doc.opt("version") == version && doc.opt("distribution") == PATCH_DISTRIBUTION &&
-                doc.opt("pairing") == "6B21" && doc.opt("commit") == original.opt("commit") &&
+                doc.opt("pairing") == "D789" && doc.opt("commit") == original.opt("commit") &&
                 manifestHardware(original, "linked") == manifestHardware(doc, "lumasync"))
         }
         return change.copy(offline = change.offline || catalog.offline)
@@ -108,6 +108,7 @@ internal class OnlineFirmware private constructor(
         val rows = root.getJSONArray("targets")
         val version = root.getString("version")
         val patches = root.opt("distribution") == PATCH_DISTRIBUTION
+        val profile = if (!patches && root.opt("pairing") == Pairing.PREVIOUS) Pairing.PREVIOUS else Pairing.PUBLIC
         require(root.isNull("distribution") || patches) { "未知固件发布格式" }
         require(root.opt("schema") == 1 && rows.length() in 1..256 && root.opt("count") == rows.length()
             && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,55}"))
@@ -158,12 +159,12 @@ internal class OnlineFirmware private constructor(
                     if (fullArchive == null) https(URI(item.getString("url"))) else https(uri.resolve(fullArchive)),
                     fullArchive != null, pairingPlan = item.optJSONObject("pairing_plan"),
                     board = row.optString("board"), container = row.opt("container") as? Boolean, inputDigest = inputDigest,
-                    archiveMember = fullArchive?.let { archiveEntry(item) })
+                    sourcePairing = profile, archiveMember = fullArchive?.let { archiveEntry(item) })
             } else null
             Entry(target, name, size, digest, https(uri.resolve(path)), bundled, spec,
                 PanelVariant.parse(row, spec), linked, row.optJSONObject("pairing_plan"),
                 row.optString("family"), row.optString("board"), row.opt("container") as? Boolean, inputDigest,
-                archiveMember = fullArchive?.let { archiveEntry(row) })
+                sourcePairing = profile, archiveMember = fullArchive?.let { archiveEntry(row) })
         }
     }
 
@@ -181,7 +182,7 @@ internal class OnlineFirmware private constructor(
                 "配对记录与所选固件不匹配，请重新获取。"
             }
             require(pairingKey == Pairing.PUBLIC || selected.pairingPlan != null) { "请使用完整固件源设置 KEY。" }
-            return Pairing.apply(loadSelected(selected, base, null), selected.pairingPlan, pairingKey)
+            return Pairing.apply(loadSelected(selected, base, null), selected.pairingPlan, pairingKey, selected.sourcePairing)
         }
         require(pairingKey == Pairing.PUBLIC) { "请使用完整固件源设置 KEY。" }
         val option = requireNotNull(entry.panel) { "该更新包没有对应的联动试用版。" }

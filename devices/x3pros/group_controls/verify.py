@@ -18,7 +18,7 @@ from families.x3pro_panel_code import ENTRIES as PANEL
 
 DEVICE = "x3pros"
 
-KEY = 0xD798  # public test setting
+KEY = 0xD789  # public test setting
 HERE = Path(__file__).resolve().parent
 ZOOM = (0, 24, 28, 35, 50, 70, 80, 105, 135, 200)
 DEFAULT = (0, 90, 30, 0xC0, 40, 0, 50, 1, 42, 56)

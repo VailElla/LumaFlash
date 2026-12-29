@@ -243,7 +243,7 @@ LVGL `lv_draw_letter` 直接不绘制 —— 比豆腐块更隐蔽，改文案�
 
 ```powershell
 # 在仓库根目录执行；密钥必须与灯（AD100 / AD200 / V1C / V860III 等）一致
-tools\python\python.exe keypatch\keypatch.py patch --device x3s --key 0xD798 --verify --container
+tools\python\python.exe keypatch\keypatch.py patch --device x3s --key 0xD789 --verify --container
 
 # 或者用设备自己的构建脚本（同时产出 keybtn 默认版 + v1 fixed 历史版 + 容器备用件）
 tools\python\python.exe keypatch\dev\x3s\keybtn_build.py
@@ -273,7 +273,7 @@ V1C、V860III「LIGHT=ON」）。
 ## 验证（可复现，全部 PASS）
 
 ```powershell
-tools\python\python.exe keypatch\selftest.py --key 0xD798 --test-options --strict
+tools\python\python.exe keypatch\selftest.py --key 0xD789 --test-options --strict
 tools\python\python.exe keypatch\dev\x3s\keybtn_build.py      # 构建 + 模块 verify
 tools\python\python.exe keypatch\dev\x3s\keybtn_runtime.py    # 整机模拟器端到端（BSS/按键/双发）
 tools\python\python.exe keypatch\dev\x3s\boot_regression.py   # 原版 vs 补丁启动回归（120 万条指令一致）

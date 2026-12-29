@@ -205,6 +205,9 @@ XPRO2_TTL_PATH = "按 MENU，在 C.Fn 中转过 KEY → TTL TX"
 # Adapter declarations. A binding describes where a choice is made and
 # retained, independently from codec availability and measured exposure.
 PREFERENCE_ADAPTERS = (
+    (G1_RELAY, "relay_avr", "GR + TEST"),
+    (RELAY - G1_RELAY - {"xr", "xrs"}, "relay_boot", "按住 GR + TEST 开机"),
+    ({"xr", "xrs"}, "relay_xr", "菜单 / TTL RX"),
     (X3, "x3", f"设置 / {TX_LABEL}"),
     (X3_PRO, "x3pro", "STEP 页 / TTL"),
     (XPRO | X2T, "trigger", "C.Fn / TTL TX"),
@@ -242,7 +245,7 @@ RESOURCE_USE = (
 # ordinary ID must survive returning to the independent KEY arrangement.
 ID_SWITCH = {"x3pros": ("mode", "id99")}
 ID99_TTL = ("id99_ttl", "native_ttl")
-MODE_DEPENDENT = ("anti_replay", "tx_id", "touch_ui")
+MODE_DEPENDENT = ()  # Both X3 Pro S modes use the same KEY and AR controls.
 UI_OVERRIDES = {
     **dict.fromkeys(V480 | IT30, ("touch_ui",)),
     **dict.fromkeys(V100, ("touch_ui", "tx_gr_scroll")),
@@ -376,7 +379,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     usage = info.get("usage") or {}
     adapter, path = PREFERENCE.get(did, (None, None))
     legacy = id_switch(did, opt)
-    if did in X3_PRO and not legacy and opt.get("touch_ui", True):
+    if did in X3_PRO and opt.get("touch_ui", True):
         path = f"设置 / {TX_LABEL}"
     key = controls["A12"]["state"] in ("built_in", "enabled")
     selectable = controls.get("A13", {}).get("state") == "enabled"
@@ -384,10 +387,8 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     if selectable:
         modes.append("full")
     entry = usage.get("toggle") if key else None
-    indicator = usage.get("indicator") if key and not legacy else None
-    if legacy:
-        entry = "无线 ID 99 启用配对，切回普通 ID 退出"
-    elif key and did in X3_PRO and opt.get("touch_ui", True) and not selectable:
+    indicator = usage.get("indicator") if key else None
+    if key and did in X3_PRO and opt.get("touch_ui", True) and not selectable:
         entry = "在独立 KEY Mode 页用触摸或旋钮切换普通无线和配对模式"
     elif key and (opt.get("touch_ui") is False or opt.get("anti_replay") is False):
         entry = KEY_ROUTES.get(did, "C.Fn 中的 KEY 项") + "切换普通无线和配对模式"
@@ -398,7 +399,9 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
     roles = (["TX"] if did in TRIGGERS else
              ["ONCAM", "OPT_TX", "OPT_RX", "TX", "RX"] if did in DUAL else
              ["ONCAM", "RX"] if did == "luxmaster" else ["RX"])
-    sender = key and not legacy and "TX" in roles
+    if legacy:
+        entry += "。独立 KEY 关闭且无线 ID 99 时兼容旧设备双发，开启 KEY 或抗重放时仅发送配对帧"
+    sender = key and "TX" in roles
     link_entry = MODE_LINK_ROUTES[did] if sender else None
     if sender and did in X3 and opt.get("touch_ui") is False:
         link_entry = "分组设置 / Link"
@@ -406,12 +409,12 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "roles": roles,
         "pairing": "id99" if legacy else "key" if key else "unavailable",
         # The dedicated Pro page retains the factory PA6 power action.
-        "long_press": key and not legacy and (did in X3 or
+        "long_press": key and (did in X3 or
                                                did in X3_PRO and opt.get("touch_ui") is False),
-        "key_beep": did in X3 | X3_PRO and not legacy,
+        "key_beep": did in X3 | X3_PRO,
         "mode_link_tx": sender, "mode_link_entry": link_entry,
         "mode_link_rx": key and "RX" in roles,
-        "touch_key": key and did in TOUCH and not legacy and opt.get("touch_ui", True),
+        "touch_key": key and did in TOUCH and opt.get("touch_ui", True),
         "ar": "full", "ar_selectable": selectable, "ar_limit": "",
         "tx_slot": controls.get("B02", {}).get("state") == "enabled",
         "preference_adapter": adapter, "preference_path": path,
@@ -419,7 +422,7 @@ def radio_profile(info: dict, caps: dict, opt: dict) -> dict:
         "touch_switch": controls.get("C13", {}).get("state"),
         "modes": modes, "entry": entry, "indicator": indicator,
         "alarm": "ATK" if selectable and did in ALARM_INDICATORS and indicator else None,
-        "persistence": usage.get("persistence") if not legacy else "沿用无线 ID",
+        "persistence": usage.get("persistence"),
         "impact": "无线 ID 99 同时用作旧版模式开关。" if legacy else usage.get("side_effect"),
         "resources": [{"resource": name, "use": use, "detail": detail}
                       for targets, name, use, detail in RESOURCE_USE if did in targets],
@@ -437,7 +440,7 @@ def ttl_controls(did: str) -> dict[str, tuple[str, ...]]:
     controls = {}
     if did in TX:
         controls["tx"] = _codec_dependencies(did, "tx")
-    if did in RX - RELAY:
+    if did in RX:
         controls["rx"] = _codec_dependencies(did, "rx")
     return controls
 
@@ -470,7 +473,13 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
                 tx += "ID=99 兼容构建也默认编入切换功能，初次使用原版协议。"
         tx += "首次与复位为「原版协议」。" + MIXED
     if "rx" in controls:
-        if did in IT30:
+        if did in {"xr", "xrs"}:
+            rx = "在 KEY 后的 TTL RX 页按 SET 切换 AUTO（增强）或 STD（标准）。"
+        elif did in G1_RELAY:
+            rx = "同时按 GR + TEST 切换接收协议。切到标准时点亮背光。"
+        elif did in RELAY:
+            rx = "按住 GR + TEST 开机切换接收协议。切到标准时全屏点亮。"
+        elif did in IT30:
             rx = "可在 MENU 设置中单独切换，无需开启 Gr 滑动选组。"
         elif did == "it32_wz":
             rx = "开启「TTL 收发」后可在 TTL / POWER 页独立设置接收。"
@@ -610,15 +619,6 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         missing = [key for key in deps if opt.get(key) is not True]
         entry = {"label": label, "requires": list(deps), "missing": missing}
         features[code] = entry
-        # x3pros._apply_base selects a different builder for the legacy ID mode.
-        # Retain the requested checkboxes so switching back restores the profile.
-        # The TTL selector can live on STEP in ID=99. Keep independent
-        # KEY, anti-replay and TX-slot controls limited to their own build.
-        if did in ID_SWITCH and code in ("A13", "B02", "C13"):
-            entry["condition"] = {"key": "mode", "value": "keybtn", "hint": "需选择独立 KEY 模式"}
-            if id_switch(did, opt):
-                entry["state"] = "unavailable"
-                return False
         entry["state"] = "disabled" if missing else "enabled" if deps else "built_in"
         return not missing
 
@@ -757,8 +757,6 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
     unverified = {}
     if did in TX and capacity is None:
         unverified["B06"] = "本版预设容量待核实"
-    if did in RELAY:
-        unverified["A04"] = "转发能力与接收偏好入口分别核对"
     if did in LAMP_QUIET:
         unverified["C01"] = "本组功率可调，所测无线灯控指令无响应。未确认本机造型灯输出。"
     if did in LAMP_STATE_ONLY:

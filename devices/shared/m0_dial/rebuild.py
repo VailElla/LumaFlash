@@ -49,7 +49,7 @@ def build(folder, variant):
         *(f'    "{k}": {v},' for k, v in labels.items()),
         "}",
         "CODE = bytes.fromhex(",
-        *(f'    "{line}"' for line in textwrap.wrap(code.hex(), 96)),
+        *(f'    "{line}"' for line in textwrap.wrap(code.hex(" ") if variant < 2 else code.hex(), 96)),
         ")", "",
     ])
 

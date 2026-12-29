@@ -110,9 +110,9 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       window.requests.push({path,body});
       if(path==='/api/generate') {
         if (${Boolean(opts.all || opts.only)}) return fetchLocal(url,init);
-        const files=body.devices.map(id=>({device:id,name:id,filename:id+'_keyD798.bin',patch_count:4,
+        const files=body.devices.map(id=>({device:id,name:id,filename:id+'_keyD789.bin',patch_count:4,
           size:1024,sha256:'b'.repeat(64),verify_results:[{ok:true,msg:'TTL RX：AUTO / TTL TX：STD + TTL Proto (fmt_RX / TTL_TX)'}]}));
-        return api({build:{id:'fixture',created:'2026-01-01',key:{hex:'0xD798'},verify:true,files}});
+        return api({build:{id:'fixture',created:'2026-01-01',key:{hex:'0xD789'},verify:true,files}});
       }
       if(path==='/api/flasher/scan-match') return api({devices:[1,2].map(n=>({id:'item'+n,hardware_key:'v'+n,
         protocol:'G3',driver_status:'ready',description:'虚拟设备 '+n,match:{confidence:'protocol_only'}}))});
@@ -162,7 +162,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     const text = await evalJs(`[...Bench.$("sheetBody").querySelectorAll("details")]
       .find(d=>d.querySelector("summary")?.textContent==="机内操作与保存方式")?.textContent || ""`);
     check("操作说明跟随当前构建 " + mode, mode === "id99" ?
-      text.includes("无线 ID 99") && text.includes("原版 TTL") && !text.includes("抗重放") :
+      text.includes("无线 ID 99") && text.includes("原版 TTL") && text.includes("抗重放") :
       text.includes("KEY Mode") && !text.includes("无线 ID 99 启用配对"));
     await click("#dismiss");
     if (mode === "id99") {
@@ -234,7 +234,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
     })()`));
   }
   await click("#ttl-switch-hint summary");
-  await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D798' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
+  await waitFor("配对值验证与同步字",`Bench.$('keyText').value === 'D789' && Bench.$('validation').textContent.includes('SYNC1 0xD7')`);
   if (opts.only || opts.all) {
     if (demo) throw Error("演示模式不能验证实际固件生成。");
     if (opts.only && !/^[a-zA-Z0-9_-]+$/.test(opts.only)) throw Error("无效的设备 ID");
@@ -280,7 +280,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   }
   check("本次制作的文件集与目标一致",await evalJs(`(() => {
     const sent=window.requests.find(r=>r.path==='/api/generate').body;
-    return sent.key==='0xD798' && sent.devices.join()===Bench.selected().map(d=>d.id).join() &&
+    return sent.key==='0xD789' && sent.devices.join()===Bench.selected().map(d=>d.id).join() &&
       (!sent.devices.includes('x3pros') || sent.options.x3pros?.touch_ui===false);
   })()`));
   await click("#sendQueue");

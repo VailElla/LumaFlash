@@ -710,7 +710,7 @@ def _selftest() -> None:
     assert (uc_x, uc_y) == (0x8C6FA548, 0x454E028B), (hex(uc_x), hex(uc_y))
 
     # 3) 12B 安全帧 + 重放攻击 + 篡改 + 丢包 + 换电池 + 双帧重同步 + 4 机位并发
-    KEY = 0xD798
+    KEY = 0xD789
     tx0 = AntiReplayTransmitter(KEY, tx_id=0)
     tx1 = AntiReplayTransmitter(KEY, tx_id=1)
     rx = AntiReplayReceiver(KEY)
@@ -766,7 +766,7 @@ def _selftest() -> None:
     assert r_cam2["accepted"] and r_cam2["tx_id"] == 1
 
     # 4) 频偏范围核验
-    for k in (0x1234, 0x5678, 0xA55A, 0xD798, 0xBEEF):
+    for k in (0x1234, 0x5678, 0xA55A, 0xD789, 0xBEEF):
         st = derive_freq_offset_steps(k)
         assert -6 <= st <= 6 and st != 0
 

@@ -137,7 +137,7 @@ def check_model(d):
         opts = common.normalize_options(
             m.DEVICE, {"tx_gr_scroll": gr} if d in shutter.SITES else {}
         )
-        im = m.apply(h._original(d), 0x6B21, options=opts)[0]
+        im = m.apply(h._original(d), 0xD789, options=opts)[0]
         for row in rotation(d, im, gr, rx):
             check(row)
         for row in duration(d, im, gr, rx):

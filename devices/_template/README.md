@@ -47,12 +47,12 @@ tools\python\python.exe keypatch\keypatch.py list
 tools\python\python.exe keypatch\keypatch.py info --device <id>
 
 # 打一个测试密钥 + 离线验证（先输出到临时目录，别覆盖正式成品）
-tools\python\python.exe keypatch\keypatch.py patch --device <id> --key 0xD798 --verify --out %TEMP%\kp_<id>
+tools\python\python.exe keypatch\keypatch.py patch --device <id> --key 0xD789 --verify --out %TEMP%\kp_<id>
 # 需要 G3 容器备用件时
-tools\python\python.exe keypatch\keypatch.py patch --device <id> --key 0xD798 --container --out %TEMP%\kp_<id>
+tools\python\python.exe keypatch\keypatch.py patch --device <id> --key 0xD789 --container --out %TEMP%\kp_<id>
 
 # 全设备总自检（会跑三台已支持设备；新设备 join 后也一起跑）
-tools\python\python.exe keypatch\selftest.py --key 0xD798
+tools\python\python.exe keypatch\selftest.py --key 0xD789
 ```
 
 studio 端不需要改代码：`studio/server.py` 调 `keypatch/devices.list_devices()`，

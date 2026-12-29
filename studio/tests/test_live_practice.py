@@ -858,16 +858,18 @@ class LiveImages(unittest.TestCase):
         self.assertLessEqual({"mode", "id99_ttl", "native_ttl", "touch_ui"}, options)
         self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 1)
 
-        with self.assertRaisesRegex(ValueError, "分开使用"):
-            self.attach("tx0", "x3pros", paired=True, ar=True, options={"mode": "id99"})
-        self.assertEqual(self.desk.serial["tx0"], before["generation"])
-        self.assertEqual(self.run_op("tx0", "frame")["node"]["digest"], before["digest"])
+        protected = self.attach("tx0", "x3pros", paired=True, ar=True, options={"mode": "id99"})
+        self.assertTrue(protected["radioPolicy"]["ar_selectable"])
+        self.assertFalse(protected["dual_send"])
+        self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 1)
 
         legacy = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "id99_ttl": False})
         self.assertEqual(legacy["displayExecution"], "firmware")
         self.assertEqual(legacy["radioPolicy"]["pairing"], "id99")
-        self.assertFalse(legacy["radioPolicy"]["ar_selectable"])
-        self.assertTrue(legacy["dual_send"])
+        self.assertTrue(legacy["radioPolicy"]["ar_selectable"])
+        self.assertFalse(legacy["dual_send"])
+        self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 1)
+        self.run_op("tx0", "configure", params={"rf_id": 99, "key_enabled": False})
         self.assertEqual(len(self.run_op("tx0", "action", action="test_fire")["frames"]), 2)
         self.assertFalse(legacy["capabilities"]["ttl_menu"]["tx"]["enabled"])
         image = self.desk.sim.images["tx0"].image
@@ -875,13 +877,13 @@ class LiveImages(unittest.TestCase):
 
         linear = self.attach("tx0", "x3pros", paired=True, options={"mode": "id99", "touch_ui": False})
         self.assertEqual(linear["displayExecution"], "firmware")
-        self.assertTrue(linear["dual_send"])
+        self.assertFalse(linear["dual_send"])
         self.assertEqual(linear["radioPolicy"]["pairing"], "id99")
-        self.assertFalse(linear["radioPolicy"]["ar_selectable"])
+        self.assertTrue(linear["radioPolicy"]["ar_selectable"])
         self.assertTrue(linear["capabilities"]["ttl_menu"]["tx"]["enabled"])
         self.assertEqual(linear["ttl_protocol"], "standard")
         image = self.desk.sim.images["tx0"].image
-        self.assertTrue(x3pro_panel.has_legacy_ttl(load("x3pros").SPEC, image))
+        self.assertTrue(x3pro_panel.has_step_ttl(load("x3pros").SPEC, image))
         self.run_op("tx0", "configure", params={"groups_state": {"A": {"mode": "TTL"}}})
 
         def frame_types():
@@ -892,7 +894,7 @@ class LiveImages(unittest.TestCase):
         self.assertNotIn("E5", frame_types())
         result = self.run_op("tx0", "configure", params={"ttl_protocol": "linear"})["node"]
         self.assertEqual(result["ttl_protocol"], "linear")
-        self.assertTrue(result["dual_send"])
+        self.assertFalse(result["dual_send"])
         self.assertIn("E5", frame_types())
 
         after = self.attach("tx0", "x3pros", paired=True, options={"mode": "keybtn"})
@@ -901,7 +903,7 @@ class LiveImages(unittest.TestCase):
 
     def test_x3pro_native_step_changes_the_studio_output_without_enhanced_ui(self):
         builds = [(did, {"touch_ui": False}, 295) for did in sorted(catalog.X3_PRO)]
-        builds.append(("x3pros", {"mode": "id99", "touch_ui": False}, 240))
+        builds.append(("x3pros", {"mode": "id99", "touch_ui": False}, 295))
         for did, opts, x in builds:
             with self.subTest(model=did, options=opts):
                 row = self.attach("tx0", did, options=opts)
@@ -1111,6 +1113,25 @@ class LiveImages(unittest.TestCase):
         left, top, right, bottom = diff.getbbox()
         self.assertTrue(20 <= left < right <= 72 and 260 <= top < bottom <= 322)
         self.assertGreater(sum(bool(x) for x in diff.convert("L").tobytes()), 100)
+
+    def test_relay_protocol_input(self):
+        for model in sorted(catalog.RELAY):
+            with self.subTest(model=model):
+                before = self.attach("rx0", model, paired=True)
+                self.assertEqual(before["ttl_receive"], "auto")
+                action = "ttl_receive"
+                if model in {"xr", "xrs"}:
+                    for _ in range(7):
+                        card = self.touch("right", name="rx0")
+                    action = "press"
+                standard = self.touch(action, name="rx0")
+                self.assertEqual(standard["ttl_receive"], "standard")
+                self.assertTrue(standard["key_enabled"])
+                if action == "press":
+                    self.assertNotEqual(card["pixelHash"], standard["pixelHash"])
+                restored = self.touch(action, name="rx0")
+                self.assertEqual(restored["ttl_receive"], "auto")
+                self.assertEqual(restored["group"], before["group"])
 
     def test_touch_and_segment_edits_reach_key_memory(self):
         self.attach("tx0", "x3pros")

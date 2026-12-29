@@ -74,7 +74,7 @@ C.Fn 共 **16 项 = 4 页 × 4 行**（官方 X2T 说明书的 17 项里，X2T-C
 
 > Cortex-M0 向量表 vec[4..10] 是 **保留向量槽**，内核不会跳转，正好 28 B 可作代码洞（无任何引用）。
 
-## 5. 离线验证（`keypatch.py patch --device x2tc --key 0xD798 --verify`）
+## 5. 离线验证（`keypatch.py patch --device x2tc --key 0xD789 --verify`）
 
 - 容器：长度 79,748 B 不变；G3 V2.0 容器结构/MD5/内嵌文件名合法；
 - 补丁点：5 处字节逐字节符合期望；payload 与原版差异恰为 79 B；

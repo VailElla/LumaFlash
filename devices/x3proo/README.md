@@ -9,7 +9,7 @@
 Godox **X3 Pro-O**（Olympus / Panasonic M43 热靴版）无线引闪器固件逆向档案与「CH+ID 双区分私有密钥 + 主屏 KEY 徽标 + 功率 1/1024~1.1/1 + 常亮灯专业引擎」补丁说明。
 
 > ⚠️ 原版固件二进制不随仓库分发（`.gitignore` 已忽略 `*.bin`）；仅对本人合法拥有的设备进行互操作研究，详见根目录 `DISCLAIMER.md`。
-> ⚠️ **状态**：静态反汇编 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（双密钥 `0xD798` / `0x6B21` 开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **146/146 PASS**，全变体 0 FAIL）；无实机刷写验证，刷机前请确认官方 G3 能识别设备并备份原版固件。
+> ⚠️ **状态**：静态反汇编 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（两组历史配对参数 开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **146/146 PASS**，全变体 0 FAIL）；无实机刷写验证，刷机前请确认官方 G3 能识别设备并备份原版固件。
 
 ## 1. 机型与固件信息
 
@@ -57,7 +57,7 @@ Godox **X3 Pro-O**（Olympus / Panasonic M43 热靴版）无线引闪器固件�
 
 ## 4. 验证记录
 
-- 静态 + TouchGFX 字形 + Unicorn `verify()`（双密钥 `0xD798` / `0x6B21`，`selftest --test-options --strict` 全通过）：
+- 静态 + TouchGFX 字形 + Unicorn `verify()`（两组历史配对参数，`selftest --test-options --strict` 全通过）：
   - 开启独立灯具时 `touch_ui=True, led_mgr=True`：**146/146 PASS**（总差异 **11,467 B**，密钥洞 **8,952 / 24,576 B** + `led_prog` 3,124 B）；
   - `touch_ui=False`（`_notouch`）：**113/113 PASS**（总差异 **10,680 B**）；
   - `led_mgr=False`（`_noled`）：**114/114 PASS**（总差异 **1,974 B**）；

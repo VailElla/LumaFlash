@@ -935,7 +935,7 @@ def _unpatch(patched: bytes) -> bytes:
         ui = _load_ui_patch()
         if ui is not None:
             orig = _original_image()
-            ui_img, _ = ui.apply_ui(orig, _ui_opts(0x6B21))
+            ui_img, _ = ui.apply_ui(orig, _ui_opts(0xD789))
             for i in range(min(len(buf), len(orig))):
                 if ui_img[i] != orig[i]:
                     buf[i] = orig[i]

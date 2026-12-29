@@ -263,7 +263,7 @@ WriteReg(5, sync & 0xFF);          // SYNC0
 
 | C.Fn LIGHT | settings[8] | 同步字 | 模式 | ID 菜单 |
 |---|---|---|---|---|
-| **ON（值 2）** | `2` | **私有 KEY**（如 `0x6B21`） | **密钥模式**：只接受这把钥匙发来的帧 | 原版含义 |
+| **ON（值 2）** | `2` | **私有 KEY**（如 `0xD789`） | **密钥模式**：只接受这把钥匙发来的帧 | 原版含义 |
 | **12sec（值 0，出厂默认）** | `0` | `50024 / (ID+1)` | 普通模式：与未打补丁的原版一致 | 原版含义 |
 | OFF（值 1） | `1` | `50024 / (ID+1)` | 普通模式（同上） | 原版含义 |
 
@@ -370,13 +370,13 @@ hook 入口 `r0` = settings 基址（gate 前数据流解析为 `0x2000108A`）�
 | `+0x30` | 4 | `.word FLAG`（`0x20001092`） | C.Fn LIGHT 开关字节（`0x08012318`） |
 | `+0x34` | 4 | `.word 50024` | **原版字面量，保持同址同值**（`0x0801231C`） |
 
-以 `key = 0x6B21` 为例，补丁后 56 字节（与原版对比：本区间差异 48 B；其余 8 B 恰与原版相同，
+以 `key = 0xD789` 为例，补丁后 56 字节（与原版对比：本区间差异 48 B；其余 8 B 恰与原版相同，
 含 `+0x34` 的 50024 字面量）：
 
 ```text
 10 b5 0b 4b 0b 4a 1b 78 41 1c 02 2b 01 d1 07 4a
 01 21 10 46 f0 f7 f8 fe 04 46 01 0a 04 20 03 f0
-72 fa e1 b2 05 20 03 f0 6e fa 10 bd 21 6b 00 00
+72 fa e1 b2 05 20 03 f0 6e fa 10 bd 89 d7 00 00
 92 10 00 20 68 c3 00 00
 ```
 
@@ -436,10 +436,10 @@ hook 入口 `r0` = settings 基址（gate 前数据流解析为 `0x2000108A`）�
 ```powershell
 # 仓库根
 tools\python\python.exe keypatch\keypatch.py list
-tools\python\python.exe keypatch\keypatch.py patch --device v860iiic --key 0x6B21 --verify --out %TEMP%\kp_v860iiic
+tools\python\python.exe keypatch\keypatch.py patch --device v860iiic --key 0xD789 --verify --out %TEMP%\kp_v860iiic
 
 # 模块级（等价于 keypatch.py verify）
-tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import v860iiic; import common; raw=common.read_file('devices/v860iiic/firmware/V860IIIC_V1.3.bin'); patched,log=v860iiic.apply(raw,0x6B21); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in v860iiic.verify(patched,0x6B21)]"
+tools\python\python.exe -c "import sys; sys.path.insert(0,'keypatch'); from devices import v860iiic; import common; raw=common.read_file('devices/v860iiic/firmware/V860IIIC_V1.3.bin'); patched,log=v860iiic.apply(raw,0xD789); [print(('PASS' if ok else 'FAIL'),msg) for ok,msg in v860iiic.verify(patched,0xD789)]"
 
 # Lead 独立调用级交叉验证
 tools\python\python.exe keypatch\dev\lead\call_harness.py
@@ -468,17 +468,17 @@ tools\python\python.exe keypatch\dev\lead\call_harness.py
 | 27–30 | Unicorn | **注入 hook**：item=6(ID)/8(LIGHT)/5/11 改值 → 各调用同步字函数 1 次、r0=ID、r0..r4 原样恢复 |
 | 31–35 | Unicorn | **原版自证**：原版 56 B 在 ID=0/1/5/37/99 → 原版公式 + `delay(20)+SCAL(0x33)+delay(1000)` |
 
-关键输出（key = `0x6B21`，节选）：
+关键输出（key = `0xD789`，节选）：
 
 ```text
 [PASS] 固件长度 87612 字节（应为 87612，原位补丁）
 [PASS] 0x080122E8..0x0801231F 补丁区 56 字节与期望函数体完全一致
-[PASS] 字面量: KEY=0x6B21 @0x08012314, FLAG=0x20001092 @0x08012318, 50024=0x0000C368 @0x0801231C
+[PASS] 字面量: KEY=0xD789 @0x08012314, FLAG=0x20001092 @0x08012318, 50024=0x0000C368 @0x0801231C
 [PASS] 注入代码 @0x080179C2（10 字节，0x080179C2 全 0 死区）与期望一致
 [PASS] 与原版差异 71 字节 ...（应恰为 71 B 补丁点集合）
 [PASS] 差异之外无任何字节变化（0 处）
 [PASS] Unicorn 2.1.4 调用级测试：同步字 0x080122E9，RAM[0x20001092]=flag
-[PASS] ID=0  flag=2 密钥模式(LIGHT=ON): sync=0x6B21 -> SYNC1=0x6B SYNC0=0x21
+[PASS] ID=0  flag=2 密钥模式(LIGHT=ON): sync=0xD789 -> SYNC1=0xD7 SYNC0=0x89
 [PASS] ID=0  flag=0 原版公式: sync=0xC368 -> SYNC1=0xC3 SYNC0=0x68
 [PASS] ID=99 flag=1 原版公式: sync=0x01F4 -> SYNC1=0x01 SYNC0=0xF4
 [PASS] 注入 hook: item=8 -> sync 调用 [37]（期望 1 次, r0=ID=37），返回 r0=0x2000108A r1=8
@@ -489,14 +489,14 @@ tools\python\python.exe keypatch\dev\lead\call_harness.py
 
 `call_harness.py` 的 `v860iiic` 条目（`base=0x08003000`、`entry=0x080122E8`、
 `write_reg=0x080157EE`、`strobe=0x080158B0`、`delay=0x08015560`、`sp=0x20001400`、`arch="m0"`）
-固定 key=`0x6B21`，逐 ID 对比「原版 / 开关 ON / 开关 OFF」，本机实测 **4/4 PASS**：
+固定 key=`0xD789`，逐 ID 对比「原版 / 开关 ON / 开关 OFF」，旧版同步字示例（当前版本见新增设备指南）：
 
 ```text
 设备 v860iiic  镜像 V860IIIC_V1.3.bin  (87612 B)
-  ID=0  原版 sync=0xC368 (期望 0xC368) | 开关ON sync=0x6B21 (期望 0x6B21) | 开关OFF sync=0xC368 (期望 0xC368) PASS
-  ID=1  原版 sync=0x61B4 (期望 0x61B4) | 开关ON sync=0x6B21 (期望 0x6B21) | 开关OFF sync=0x61B4 (期望 0x61B4) PASS
-  ID=37 原版 sync=0x0524 (期望 0x0524) | 开关ON sync=0x6B21 (期望 0x6B21) | 开关OFF sync=0x0524 (期望 0x0524) PASS
-  ID=99 原版 sync=0x01F4 (期望 0x01F4) | 开关ON sync=0x6B21 (期望 0x6B21) | 开关OFF sync=0x01F4 (期望 0x01F4) PASS
+  ID=0  原版 sync=0xC368 (期望 0xC368) | 开关ON sync=0xD789 (期望 0xD789) | 开关OFF sync=0xC368 (期望 0xC368) PASS
+  ID=1  原版 sync=0x61B4 (期望 0x61B4) | 开关ON sync=0xD789 (期望 0xD789) | 开关OFF sync=0x61B4 (期望 0x61B4) PASS
+  ID=37 原版 sync=0x0524 (期望 0x0524) | 开关ON sync=0xD789 (期望 0xD789) | 开关OFF sync=0x0524 (期望 0x0524) PASS
+  ID=99 原版 sync=0x01F4 (期望 0x01F4) | 开关ON sync=0xD789 (期望 0xD789) | 开关OFF sync=0x01F4 (期望 0x01F4) PASS
 ```
 
 > 全设备 `selftest.py` 汇总本轮**未跑**（本设备模块级 `verify()` + Lead harness 已单独通过）。

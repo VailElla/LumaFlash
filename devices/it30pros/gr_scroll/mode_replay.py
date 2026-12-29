@@ -23,7 +23,7 @@ CLOCK = shutter.SITES[hw.device].clock
 ENTRY, SHOT = mode_radio.IT[hw.device]
 IDENT = S.rf_state_addr + 3
 MODE, STATE = core.EXT_RAM_KEY_MODE, mode_radio.IT_STATE
-KEY = 0xD798
+KEY = 0xD789
 REGISTERS = (4, 5, 6, 8, 13, 14, 15, 19)
 
 

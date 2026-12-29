@@ -100,7 +100,7 @@ def generate(directory: Path, standalone=False, strip=False) -> str:
     for name in DEVICES:
         if name != "v100s":
             symbols, other = compile_groups(directory, name, standalone, strip)
-            variants.extend(variant(name, symbols, code, other))
+            variants.extend(variant(name, symbols, code, other, grouped=True))
     source = b"".join((HERE / filename).read_text(encoding="utf-8").encode("utf-8")
                       for filename in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h",
                                        "../../shared/manual_power.h", "../../shared/lamp_sequence.h",
@@ -119,7 +119,7 @@ def generate(directory: Path, standalone=False, strip=False) -> str:
         *(f'    "{key}": {value:#010x},' for key, value in entries.items()),
         "}",
         "CODE = bytes.fromhex(",
-        *(f'    "{line}"' for line in textwrap.wrap(code.hex(), 96)),
+        *(f'    "{line}"' for line in textwrap.wrap(code.hex(" "), 96)),
         ")",
         "",
         "VARIANTS = {",

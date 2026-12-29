@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 import struct
 import sys
@@ -264,12 +265,12 @@ DEVICE["options"] = [
         "default": "keybtn",
         "label": "密钥开关方式",
         "desc": "keybtn：默认使用独立第 15 项 KEY Mode、抗重放和主屏徽标，关闭触摸入口后改为长按 PA6 切换。"
-                "id99：旧版 ID=99 开关（兼容回退，SYNC = KEY ^ 99）",
+                "id99：保留独立 KEY 和抗重放，KEY 关闭且无线 ID 为 99 时兼容旧设备双发",
         "risk": "low",
         "filename_tag": {"id99": "id99"},
         "choices": [
             {"value": "keybtn", "label": "独立 KEY 开关（推荐，保留 ID 与引闪距离）"},
-            {"value": "id99", "label": "旧版 ID=99 开关（兼容回退）"},
+            {"value": "id99", "label": "独立 KEY + ID=99 兼容"},
         ],
     },
     {
@@ -277,7 +278,7 @@ DEVICE["options"] = [
         "type": "bool",
         "default": True,
         "label": "ID=99 线性 TTL",
-        "desc": "ID=99 兼容构建默认编入。启用「TTL 发射」后，在 STEP 页切换；初始为原版协议。",
+        "desc": "兼容旧配置的可选热靴开关，默认开启。与常规版共用设置或 STEP 页，初始为原版协议。",
         "filename_tag": {False: "noid99ttl"},
     },
     *_BASE_DEVICE["options"],
@@ -302,7 +303,7 @@ ORD_SYNC_ID99 = common.ID_NUMERATOR // (ID_KEY_MODE + 1)  # 0x01F4
 
 
 # ===========================================================================
-# 旧版 ID=99 兼容回退引擎（复用 x3pro_family 全部公共组件，保留 v9.1.2 与 1/1024 缩放）
+# 仅用于校验既有 ID=99 镜像。新构建全部走共用引擎。
 # ===========================================================================
 # Only the explicit id99 build keeps dual-send; rf_id=99 in keybtn mode does not enable it.
 _ID99_DUAL_SEND = True
@@ -566,63 +567,37 @@ def _wants_legacy_ttl(opts):
     return opts["mode"] == "id99" and all(opts.get(k) is True for k in ID99_TTL)
 
 
+def _shared_options(opts):
+    options = opts.copy()
+    compat = options.pop("mode") == "id99"
+    old_ttl = options.pop("id99_ttl")
+    if compat and not old_ttl:
+        options["native_ttl"] = False
+    return replace(SPEC, id99_compat=compat), options
+
+
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
-    key = common.validate_key(key)
-    opts = common.normalize_options(DEVICE, options)
-    controls = opts.pop("group_controls")
-    battery = opts.pop("devinfo_batt")
-    usb = opts.pop("usb_trigger")
-    patched, log = _apply_base(data, key, opts)
-    if battery:
-        patched = x3pro_battery.install(SPEC, patched, log)
-    legacy_ttl = _wants_legacy_ttl(opts)
-    step_ttl = x3pro_panel.wants_step_ttl(opts)
-    patched = x3pro_panel.install(SPEC, patched, log, legacy_ttl=legacy_ttl, step_ttl=step_ttl)
-    patched = x3pro_scene.install(SPEC, patched, log, x3pro_panel.main_screen(legacy_ttl, step_ttl=step_ttl))
-    if controls:
-        patched = x3pros_group.apply(patched, log)
-    if usb:
-        patched = x3pro_usb.install(SPEC, patched, log)
-    return patched, log
+    spec, opts = _shared_options(common.normalize_options(DEVICE, options))
+    return x3pros_group.apply_device(spec, _BASE_WITH_CONTROLS, data, common.validate_key(key), opts)
 
 
-def _apply_base(data: bytes, key: int, opts: dict) -> tuple[bytes, list[dict]]:
-    if opts["mode"] == "keybtn":
-        fam_opts = {k: v for k, v in opts.items() if k not in ("mode", "id99_ttl")}
-        return x3pro_family.apply(SPEC, data, key, options=fam_opts)
-    # id99 兼容模式
-    if len(data) != SPEC.image_size:
-        raise ValueError("固件长度不符")
-    if common.sha256_hex(data) != SPEC.sha256:
-        raise ValueError("固件 sha256 不符")
-    led_mgr = bool(opts.get("led_mgr", False))
-    led_prog = led_mgr
-    min_power = str(opts.get("min_power", "1024"))
-    overdrive_level = str(opts.get("overdrive_level", "1.1"))
-    buf = bytearray(data)
-    log: list[dict] = []
-    kp_regions = _id99_regions(
-        key, led_mgr=led_mgr, base_image=data,
-        min_power=min_power, overdrive_level=overdrive_level,
-    )
-    for addr, before, after, desc in kp_regions:
-        o = addr - SPEC.base
-        if bytes(data[o:o + len(before)]) != before:
-            raise ValueError("id99 补丁点 0x%08X 原始字节不符" % addr)
-        buf[o:o + len(after)] = after
-        log.append({"addr": addr, "offset": o, "before": before[:4].hex(" "), "after": after[:4].hex(" "), "desc": desc})
-    patched = bytes(buf)
-    if led_mgr and led_prog:
-        patched = x3pro_family.overlay_led_prog(patched, SPEC.extras.ver_id, log, kp_regions, base=SPEC.base)
-    if _wants_legacy_ttl(opts):
-        patched = native_ttl.overlay_native_ttl(
-            patched, SPEC.device_id, log, kp_regions, base=SPEC.base,
-            check_led_prog=led_mgr, source_sha=SPEC.sha256,
-        )
-    return patched, log
+_BASE_WITH_CONTROLS = x3pros_group.device_dict(SPEC)
 
 
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
+    # Existing ID-only images remain readable but never satisfy a new build request.
+    if options is None:
+        offset = SPEC.inj_base - SPEC.base
+        compat = b"LF-ID99-v2" in patched[offset:offset + SPEC.inj_size]
+        if not compat and _detect_mode(patched) == "id99":
+            return _verify_historical(patched, key)
+        spec, opts = replace(SPEC, id99_compat=compat), None
+    else:
+        spec, opts = _shared_options(common.normalize_options(DEVICE, options))
+    return x3pros_group.verify_device(spec, _BASE_WITH_CONTROLS, patched, common.validate_key(key), opts)
+
+
+def _verify_historical(patched: bytes, key: int, options=None) -> list[tuple[bool, str]]:
     key = common.validate_key(key)
     opts = common.normalize_options(DEVICE, options) if options is not None else None
     controls = opts.pop("group_controls") if opts is not None else None

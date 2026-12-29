@@ -10,7 +10,7 @@ LumaFlash 是独立维护的闪光灯、引闪器与接收器固件工具集。�
 
 第一次使用请先按[离线构建与版本管理](../docs/FIRMWARE.md)准备工具链和本地输入。只检查源码可直接运行 `python -m unittest discover -s tests -v`。
 
-每个版本按注册表为每个目标生成一份通用固件。桌面、命令行与 Android 的生成引擎使用相同的输入和选项做离线核对。通用版采用已有自测配对值 `6B21`，同一版本的测试和下载使用相同文件。自定义配对设置请用独立的 [命令行](../keypatch/README.md) 构建。
+每个版本按注册表为每个目标生成一份通用固件。桌面、命令行与 Android 的生成引擎使用相同的输入和选项做离线核对。通用版采用已有自测配对值 `D789`，同一版本的测试和下载使用相同文件。自定义配对设置请用独立的 [命令行](../keypatch/README.md) 构建。
 
 ```sh
 python scripts/firmware_release.py inputs --list

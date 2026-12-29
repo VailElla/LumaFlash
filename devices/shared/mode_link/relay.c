@@ -34,7 +34,7 @@ void receive(u8 group, u8 key, u8 value, const Board *b) {
 }
 static void reload(const Board *b) {
     b->sync(*b->id & 127);
-    if (b->menu && b->menu[0] == 1 && b->menu[1] == 6 && b->menu[2])
+    if (b->menu && b->menu[0] == 1 && b->menu[1] && b->menu[2] == 6)
         *b->paint = 0x67;
 }
 void service(const Board *b) {

@@ -17,7 +17,7 @@ import publish_firmware as pub
 
 class VersionTests(unittest.TestCase):
     def setUp(self):
-        self.old = dict(version="26.12.28", pairing="D798", targets={"a": {"sha256": "old"}})
+        self.old = dict(version="26.12.28", pairing="D789", targets={"a": {"sha256": "old"}})
         self.new = dict(self.old, targets={"a": {"sha256": "new", "category": "c",
                                                   "family": "f", "directory": "d"}})
         self.bumped = dict(self.new, version=ci.bump(self.old["version"]))
@@ -133,12 +133,12 @@ class PublicationTests(unittest.TestCase):
                 self.assertIn(f"https://github.com/{pub.REPO}/releases/latest", page)
             self.assertIn("/tree/fw-" + version, notes)
             self.assertIn(f"LumaFlash-Firmware-{version}.zip", notes)
-            self.assertIn("D798", notes)
+            self.assertIn("D789", notes)
             self.assertIn("X3 Pro N", notes)
             self.assertIn("/commit/" + source, notes)
             self.assertIn("/releases/tag/fw-" + version, compat_notes)
             self.assertIn(f"LumaFlash-{version}.zip", compat_notes)
-            self.assertIn("6B21", compat_notes)
+            self.assertIn("D789", compat_notes)
             self.assertIn("底包", compat_notes)
             self.assertIn(".lfp", compat_notes)
         with self.assertRaises(ValueError):

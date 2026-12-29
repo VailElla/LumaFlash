@@ -109,8 +109,8 @@ class OpticalSettings(unittest.TestCase):
             _, pack, unpack, _ = prefs.LAYOUT[did]
             options = {}
             effective = common.normalize_options(mod.DEVICE)
-        image = mod.apply(_original(did), 0xD798, options=options)[0]
-        _, labels, _ = cm._build_speedlight_ext(mod.SPEC, 0xD798, effective)
+        image = mod.apply(_original(did), 0xD789, options=options)[0]
+        _, labels, _ = cm._build_speedlight_ext(mod.SPEC, 0xD789, effective)
         # Gr replaces the V100 top bar. The ordinary layout has both paths.
         hooks = ("apply_opt_hide",) if gr else ("apply_opt_hide", "update_badges")
         offsets = (14, 75, 78 if did.endswith("s") else 77, 47, 46)

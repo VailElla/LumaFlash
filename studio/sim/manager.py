@@ -33,7 +33,7 @@ from .tier2_uc import Tier2UnicornNode
 from .tier3_model import BaseSimNode, ProtocolModelNode
 import exposure
 
-DEFAULT_KEY = 0xD798
+DEFAULT_KEY = 0xD789
 _SAFE_NODE_ID = re.compile(r"^[0-9A-Za-z_.-]{1,64}$")
 
 

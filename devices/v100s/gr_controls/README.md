@@ -95,7 +95,7 @@ C 版使用已有的五组开关和补偿字段。非 C 版用带校验的记录
 从仓库根目录执行。准备对应版本的原版裸镜像、项目 Python 依赖以及 Pillow、Unicorn 和 Capstone。下例使用 N 版和公开测试参数，输出用于离线验证。切换机型时，两条命令的 `--device` 使用同一设备 ID。
 
 ```sh
-python keypatch/keypatch.py patch --device v100n --key D798 --opt tx_gr_scroll=true --verify --out work/gr-test
+python keypatch/keypatch.py patch --device v100n --key D789 --opt tx_gr_scroll=true --verify --out work/gr-test
 python devices/v100s/gr_controls/verify.py --device v100n --matrix --screens work/gr-test/screens
 ```
 

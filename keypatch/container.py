@@ -45,7 +45,7 @@ def build(raw: bytes, name: str) -> bytes:
     参数：
         raw:  裸 app 镜像字节（原位补丁后的固件）。
         name: 容器内嵌文件名（UTF-8）。**必须包含设备 ID 字符串**，否则 G3 会报
-              "选择的固件与设备不匹配"；例如 "AD100Pro_V1.2_keyD798.bin"。
+              "选择的固件与设备不匹配"；例如 "AD100Pro_V1.2_keyD789.bin"。
     返回：
         容器字节 = raw + MD5(raw) + name + u16(len(name)) + MAGIC。
     异常：

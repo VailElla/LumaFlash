@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-KEY = 0x6B21  # public selftest fixture
+KEY = 0xD789  # public selftest fixture
 
 
 def sha(blob):
