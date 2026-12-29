@@ -1177,7 +1177,12 @@ function setupStudio() {
     $("heads").lastElementChild.querySelector("select").focus();
   };
   $("closeDevice").onclick = () => $("deviceView").close();
-  $("deviceView").onclose = () => { inspected = null; $("zoomDisplay").replaceChildren(); };
+  $("deviceView").onclose = () => {
+    // A previously queued close event must not clear a newly opened inspector.
+    if ($("deviceView").open) return;
+    inspected = null;
+    $("zoomDisplay").replaceChildren();
+  };
   for (const btn of document.querySelectorAll("[data-scale]")) {
     btn.onclick = () => {
       zoom = Number(btn.dataset.scale);

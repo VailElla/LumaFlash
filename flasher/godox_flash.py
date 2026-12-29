@@ -5,6 +5,7 @@
 
     python -m flasher scan
     python -m flasher inspect firmware.bin
+    python -m flasher inspect --catalog reference.bin
     python -m flasher flash X3ProN_V1.08.bin
     python -m flasher flash TT685C_V3.4.fri --verify
     python -m flasher flash AD600Pro_V1.5.dfu --dry-run
@@ -55,6 +56,10 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
+    if args.catalog:
+        from flasher.local_reference import print_catalog_reference
+        print_catalog_reference(args.file, json_output=args.json)
+        return 0
     fw = inspect_firmware(args.file)
     if args.json:
         print(json.dumps(fw.to_dict(), ensure_ascii=False, indent=2))
@@ -196,7 +201,7 @@ def _cmd_pack_v2(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="godox-flash",
-        description="Godox G1 / G2 / G3 全系列统一固件刷写工具（零第三方驱动依赖）",
+        description="为 Godox 闪光灯、引闪器和接收器校验与刷写增强固件。",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -205,8 +210,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--json", action="store_true", help="以 JSON 格式输出")
     p_scan.set_defaults(func=_cmd_scan)
 
-    p_ins = sub.add_parser("inspect", help="解析并校验 .fri / .dfu / .bin / .zip 固件")
+    p_ins = sub.add_parser("inspect", help="校验固件格式，或根据本机文件查目录登记项")
     p_ins.add_argument("file", help="固件文件路径")
+    p_ins.add_argument("--catalog", action="store_true", help="只读匹配本机固件文件的目录登记项，不识别连接的设备")
     p_ins.add_argument("--json", action="store_true", help="以 JSON 格式输出")
     p_ins.set_defaults(func=_cmd_inspect)
 

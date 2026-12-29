@@ -683,7 +683,17 @@ for (const button of buttons("categories")) {
   button.onclick = () => { pressOne(buttons("categories"), button); state.role = button.textContent; state.family = ""; list(); };
 }
 $("changeDevice").onclick = () => step(1);
-$("changeFile").onclick = () => state.mode === "auto" ? showPreparation() : prepareFromFile(state.mode === "file");
+$("changeFile").onclick = () => {
+  if (state.busy) return;
+  const mode = state.mode;
+  if (mode === "auto") return showPreparation();
+  prepareFromFile(mode === "file");
+  if (mode === "local" && !$("local").hidden) {
+    // Keep the chosen local path, but require a fresh file and full validation.
+    if (state.mode !== "local") setMode($("local"));
+    $("choose").focus({preventScroll: true});
+  }
+};
 $("make").onclick = () => chooseEdition(false);
 $("file").onclick = () => prepareFromFile(true);
 $("standard").onclick = () => chooseEdition(false);
