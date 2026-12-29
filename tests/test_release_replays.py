@@ -140,7 +140,7 @@ class PublishedReplays(TestCase):
     def test_android_rehearsal_accepts_current_and_published_pairing_controls(self):
         digest = "0123456789abcdef" * 4
         case = {"family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
-        variants = {"默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
+        variants = {"默认 key", "默认 key · d798", "设置完整固件的配对 key", "完整固件 · 默认 key"}
         for visible in variants:
             with self.subTest(visible=visible):
                 adb = Mock()
