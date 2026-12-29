@@ -553,45 +553,10 @@ class _Asm:
     def bx_lr(self) -> None:
         self.emit(_pack16(0x4770))
 
-    def ldrh(self, rt: int, rn: int, byte_off: int) -> None:
-        # LDRH (immediate, T1): 1000 1 imm5 Rn Rt，imm5 = byte_off/2
-        imm5 = byte_off // 2
-        if byte_off % 2 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("ldrh 偏移需为 0..62 的偶数")
-        self.emit(_pack16(0x8800 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def strh(self, rt: int, rn: int, byte_off: int) -> None:
-        # STRH (immediate, T1): 1000 0 imm5 Rn Rt，imm5 = byte_off/2
-        imm5 = byte_off // 2
-        if byte_off % 2 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("strh 偏移需为 0..62 的偶数")
-        self.emit(_pack16(0x8000 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def ldr(self, rt: int, rn: int, byte_off: int) -> None:
-        # LDR (immediate, T1): 0110 1 imm5 Rn Rt，imm5 = byte_off/4
-        imm5 = byte_off // 4
-        if byte_off % 4 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("ldr 偏移需为 0..124 的 4 的倍数")
-        self.emit(_pack16(0x6800 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def bcs(self, target) -> None:
-        off = len(self.buf)
-        self.emit(b"\x00\x00")
-        self.fix.append(("bcs", off, target))
-
-    def ldr(self, rt: int, rn: int, byte_off: int) -> None:
-        # LDR (immediate, T1): 0110 1 imm5 Rn Rt
-        imm5 = byte_off // 4
-        if byte_off % 4 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("ldr 偏移需为 0..124 的 4 的倍数")
-        self.emit(_pack16(0x6800 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def str(self, rt: int, rn: int, byte_off: int) -> None:
-        # STR (immediate, T1): 0110 0 imm5 Rn Rt
-        imm5 = byte_off // 4
-        if byte_off % 4 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("str 偏移需为 0..124 的 4 的倍数")
-        self.emit(_pack16(0x6000 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
+    ldrh = thumb.ldrh
+    strh = thumb.strh
+    ldr = thumb.ldr
+    str = thumb.str_word
 
     def subs_reg(self, rd: int, rn: int, rm: int) -> None:
         # SUBS (register, T1): 0001 101 Rm Rn Rd

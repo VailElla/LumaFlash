@@ -242,7 +242,7 @@ def _normal(a, rom, model, fields, ext):
     a.emit(m.t_ldrb_reg(2, 6, 4))
     a.label("power")
     a.emit(m.t_mov(0, 4))
-    a.emit(m.t_movs_imm(1, 0xBC))
+    a.emit(m.t_movs_imm(1, shot.POWER))
     a.bl(tx)
     a.label("return")
     a.emit(m.t_pop(0x70, pc=True))
@@ -322,7 +322,7 @@ def _canon(a, model, fields, ext):
     # The native sequence will issue BE, BF and the shutter. Only supply
     # the missing enabled / OFF powers after the mode command.
     a.emit(m.t_movs_imm(0, 80))
-    a.emit(m.t_movs_imm(1, 0xB1))
+    a.emit(m.t_movs_imm(1, shot.MODE))
     a.emit(m.t_movs_imm(2, 2))
     a.bl(tx)
     a.ldr_pc(5, "enable")

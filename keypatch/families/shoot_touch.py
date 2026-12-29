@@ -228,9 +228,9 @@ def emit(a, spec, flag, paged):
         # Never drop metering or Multi rate/count. Only BC and BD were
         # already emitted in the group snapshot.
         if name == "level":
-            a.cmp_i(1, 0xBC)
+            a.cmp_i(1, shot.POWER)
             a.bcc16("eq", "sht_level_test")
-            a.cmp_i(1, 0xBD)
+            a.cmp_i(1, shot.MULTI_POWER)
             a.bcc("ne", target)
             a.label("sht_level_test")
         load(3, flag)

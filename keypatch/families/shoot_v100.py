@@ -177,7 +177,7 @@ def emit(a, spec):
         a.bw_abs(sites.full)
 
     a.label("vs_level")
-    a.cmp_i(1, 0xBC)
+    a.cmp_i(1, shot.POWER)
     a.bcond("ne", "vs_native")
     gate()
     a.bcond("eq", "vs_native")

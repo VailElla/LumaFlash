@@ -334,15 +334,7 @@ def _t_b(offset_bytes: int) -> bytes:
     return _h(0xE000 | ((offset_bytes // 2) & 0x7FF))
 
 
-from thumb_encoding import bl as _t_bl, finish as finish_labels
-
-
-def _ldr_lit_here(rt: int, instr_addr: int, target: int) -> bytes:
-    """按当前指令地址直接编码 LDR(literal)，避免依赖汇编器状态。"""
-    pc = (instr_addr + 4) & ~3
-    imm8 = (target - pc) // 4
-    assert (target - pc) % 4 == 0 and 0 <= imm8 <= 0xFF, (hex(target), hex(pc), imm8)
-    return _t_ldr_literal(rt, imm8)
+from thumb_encoding import bl as _t_bl, finish as finish_labels, ldr_literal as _ldr_lit_here
 
 
 _COND_OP = {

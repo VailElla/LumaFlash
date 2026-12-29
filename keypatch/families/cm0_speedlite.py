@@ -127,13 +127,6 @@ def _t_ldr_literal(rt: int, imm8: int) -> bytes:
     return struct.pack("<H", 0x4800 | ((rt & 7) << 8) | (imm8 & 0xFF))
 
 
-def _ldr_lit_here(rt: int, instr_addr: int, target: int) -> bytes:
-    pc = (instr_addr + 4) & ~3
-    imm8 = (target - pc) // 4
-    assert (target - pc) % 4 == 0 and 0 <= imm8 <= 0xFF, (hex(target), hex(pc), imm8)
-    return _t_ldr_literal(rt, imm8)
-
-
 def _t_mov(rd: int, rm: int) -> bytes:
     return struct.pack("<H", 0x4600 | ((rm & 7) << 3) | (rd & 7))
 
@@ -150,7 +143,7 @@ def _t_uxtb(rd: int, rm: int) -> bytes:
     return struct.pack("<H", 0xB2C0 | ((rm & 7) << 3) | (rd & 7))
 
 
-from thumb_encoding import bl as _t_bl
+from thumb_encoding import bl as _t_bl, ldr_literal as _ldr_lit_here
 
 
 def _t_b16(src: int, dst: int) -> bytes:

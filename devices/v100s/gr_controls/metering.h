@@ -2,6 +2,7 @@
 /* The group command has already had its exposure compensation applied.
  * B9 follows the mount's legacy scale. E5 is the final linear level.
  * Never infer a physical output from either. */
+#include "../../shared/scene_fields.h"
 #define TX_LINEAR (B(0x1000fe88) & 2u)
 #define SHOT B(K_SHOT)
 /* Do not add volatile reads to the other camera paths. */
@@ -19,13 +20,13 @@ static void forget_meter(void) {
 }
 static int main_level(int val) {
     if (TX_LINEAR || MOUNT_C)
-        return ((192 - val) * 10 + 4) / 8;
+        return LF_E5_TENTHS(val);
     if (MOUNT_N) {
-        int delta = SHOT == 26 ? ((val + 128) & 255) - 0x4b : val - 0x3b;
-        return (1200 - delta * 10 + 6) / 12;
+        int delta = LF_B9_N_DELTA(val, SHOT == 26);
+        return LF_N_TENTHS(delta);
     }
-    int zero = MOUNT_S ? 17 : MOUNT_O ? (SHOT == 26 ? 9 : 10) : (SHOT == 26 ? 2 : 11);
-    return 100 + zero - val;
+    int zero = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(SHOT == 26) : LF_B9_F(SHOT == 26);
+    return LF_10_TENTHS(val, zero);
 }
 static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
     if (!(S->policy & TCM))

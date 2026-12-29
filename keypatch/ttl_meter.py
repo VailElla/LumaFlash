@@ -113,6 +113,13 @@ def emit_trigger_b9(a, profile):
         a.mov(2, 0)
 
 
+# TCM uses eighths for E5 and Canon B9. At the midpoint between 3 and
+# 7 tenths, round toward the lower output.
+TCM_FULL = 192
+THIRD_LIMITS = ((2, 0), (5, 3), (9, 7), (10, 10))
+THIRDS = bytes(next(value for end, value in THIRD_LIMITS if r < end) for r in range(10))
+
+
 BUILD_DEFAULT = True
 TX_INITIAL = "standard"
 RX_INITIAL = "auto"

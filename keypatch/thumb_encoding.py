@@ -43,6 +43,37 @@ def decode_bl(rom: bytes, addr: int, base: int) -> int | None:
     return (addr + 4 + off) & ~1
 
 
+def ldr_literal(rt: int, instr_addr: int, target: int) -> bytes:
+    pc = (instr_addr + 4) & ~3
+    imm8, remainder = divmod(target - pc, 4)
+    assert not remainder and 0 <= imm8 <= 0xFF, (hex(target), hex(pc), imm8)
+    return struct.pack("<H", 0x4800 | ((rt & 7) << 8) | imm8)
+
+
+def _narrow_access(asm, opcode, rt, rn, byte_off, stride, message):
+    """X3 always uses a narrow instruction, even if a wide form could fit."""
+    imm5, remainder = divmod(byte_off, stride)
+    if remainder or not 0 <= imm5 <= 31:
+        raise ValueError(message)
+    asm.emit(struct.pack("<H", opcode | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
+
+
+def ldrh(self, rt: int, rn: int, byte_off: int) -> None:
+    _narrow_access(self, 0x8800, rt, rn, byte_off, 2, "ldrh 偏移需为 0..62 的偶数")
+
+
+def strh(self, rt: int, rn: int, byte_off: int) -> None:
+    _narrow_access(self, 0x8000, rt, rn, byte_off, 2, "strh 偏移需为 0..62 的偶数")
+
+
+def ldr(self, rt: int, rn: int, byte_off: int) -> None:
+    _narrow_access(self, 0x6800, rt, rn, byte_off, 4, "ldr 偏移需为 0..124 的 4 的倍数")
+
+
+def str_word(self, rt: int, rn: int, byte_off: int) -> None:
+    _narrow_access(self, 0x6000, rt, rn, byte_off, 4, "str 偏移需为 0..124 的 4 的倍数")
+
+
 def movw(self, rd: int, imm16: int) -> None:
     imm4 = (imm16 >> 12) & 0xF
     i = (imm16 >> 11) & 1

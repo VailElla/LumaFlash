@@ -1,6 +1,7 @@
 /* Secondary page on the native TX controls. The LED/STEP page retains
  * its own short-tap semantics. No action is implicit on a page change. */
 #include "compact_meter.h"
+#include "scene_fields.h"
 struct tools {
     u8 page, operation, confirm, result;
 };
@@ -33,14 +34,14 @@ static int tool_select(volatile struct tools *t, unsigned button) {
 static unsigned compact_level(unsigned val, unsigned linear, unsigned high) {
     int level;
     if (linear || MOUNT_C)
-        level = ((192 - (int)val) * 10 + 4) / 8;
+        level = LF_E5_TENTHS((int)val);
     else if (MOUNT_N) {
-        int delta = high ? (int)((val + 128) & 255) - 75 : (int)val - 59;
-        level = (1200 - delta * 10 + 6) / 12;
+        int delta = LF_B9_N_DELTA((int)val, high);
+        level = LF_N_TENTHS(delta);
     } else {
-        int zero = MOUNT_S ? 17 : MOUNT_O ? (high ? 9 : 10) :
-                   MOUNT_F ? (high ? 2 : 11) : (high ? 5 : 10);
-        level = 100 + zero - (int)val;
+        int zero = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(high) :
+                   MOUNT_F ? LF_B9_F(high) : LF_B9_L(high);
+        level = LF_10_TENTHS((int)val, zero);
     }
     return 1 + (level < 0 ? 0 : level > 130 ? 130 : level);
 }
@@ -53,7 +54,7 @@ static int compact_convert(unsigned i, unsigned channel, unsigned id, unsigned l
     r->value[i] = 0;
     if (thirds) {
         int rem = n % 10;
-        n += (rem < 2 ? 0 : rem < 5 ? 3 : rem < 9 ? 7 : 10) - rem;
+        n += LF_THIRD(rem) - rem;
     }
     return (unsigned)n > floor ? (int)floor : n;
 }

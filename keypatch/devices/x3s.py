@@ -468,29 +468,10 @@ class _Asm:
     def strb_imm(self, rt: int, rn: int, imm5: int = 0) -> None:
         self.emit(_pack16(0x7000 | ((imm5 & 0x1F) << 6) | ((rn & 7) << 3) | (rt & 7)))
 
-    def ldrh(self, rt: int, rn: int, byte_off: int) -> None:
-        imm5 = byte_off // 2
-        if byte_off % 2 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("ldrh 偏移需为 0..62 的偶数")
-        self.emit(_pack16(0x8800 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def strh(self, rt: int, rn: int, byte_off: int) -> None:
-        imm5 = byte_off // 2
-        if byte_off % 2 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("strh 偏移需为 0..62 的偶数")
-        self.emit(_pack16(0x8000 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def ldr(self, rt: int, rn: int, byte_off: int) -> None:
-        imm5 = byte_off // 4
-        if byte_off % 4 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("ldr 偏移需为 0..124 的 4 的倍数")
-        self.emit(_pack16(0x6800 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
-
-    def str(self, rt: int, rn: int, byte_off: int) -> None:
-        imm5 = byte_off // 4
-        if byte_off % 4 or not (0 <= imm5 <= 0x1F):
-            raise ValueError("str 偏移需为 0..124 的 4 的倍数")
-        self.emit(_pack16(0x6000 | (imm5 << 6) | ((rn & 7) << 3) | (rt & 7)))
+    ldrh = thumb.ldrh
+    strh = thumb.strh
+    ldr = thumb.ldr
+    str = thumb.str_word
 
     def adds_imm(self, rd: int, rn: int, imm: int) -> None:
         if not (0 <= imm <= 7):

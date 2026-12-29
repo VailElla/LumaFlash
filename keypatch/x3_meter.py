@@ -4,9 +4,9 @@ The small controller has FEC live in r3 at the final addition. On Pro the
 shoe parser has already resolved the camera flag and spilled FEC to SP+12.
 """
 from native_ttl_rx import KEY_PRE_REF, KEY_RAW_B0, KEY_FEC, KEY_EFF
+from ttl_meter import TCM_FULL, THIRDS
 
 PREFLASH = bytes((0x23, 0x63, 0xA3, 0xE3, 0xE3))
-THIRDS = bytes((0, 0, 3, 3, 3, 7, 7, 7, 7, 10))
 
 
 def telemetry(a, group):
@@ -195,7 +195,7 @@ def olympus(a, asrs=None):
 def tcm(a, spec, address=None):
     """E5 -> tenths -> optional thirds. Re-clamp after snapping to the grid."""
     pro = address is None
-    a.movs(1, 192)
+    a.movs(1, TCM_FULL)
     a.subs_reg(1, 1, 0)
     a.cmp_imm(1, 0)
     a.blt("tcm_full")
