@@ -33,7 +33,7 @@ $BLOBBIN = 'C:\x3c_tools\hotshoe_blob.bin'
 
 function Ensure-Setup {
   foreach ($d in @('C:\x3c', 'C:\x3c_tools', 'D:\ghidra_out')) {
-    if (-not (Test-Path $d)) { Write-Host "ERROR: junction $d missing (recreate it; see GHIDRA_USAGE.md)"; exit 1 }
+    if (-not (Test-Path $d)) { Write-Host "ERROR: junction $d missing (check the configured junction paths)"; exit 1 }
   }
   New-Item -ItemType Directory -Force -Path 'D:\ghidra_project', 'D:\ghidra_scripts' | Out-Null
   # refresh script copies from the team-working copy (if present; ASCII-safe no-op otherwise)

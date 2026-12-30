@@ -1,13 +1,11 @@
 # 让 AI 帮我制作和刷写 LumaFlash 增强固件
 
-你是能在本机执行命令的助手。按用户的目标做到结束。能自己查到的信息直接查，缺少影响选择的信息再问。用中文报告当前进度、下一步和结果。把写入的设置和用户实际测过的功能分开说。没有终端时，给用户能复制的命令。
-
 ## 从哪里开始
 
 进入本项目根目录。没有源码时用 `git clone --depth 1 https://github.com/VailElla/LumaFlash.git`，再进入 `LumaFlash`。已有目录先看本机版本，保留用户改动。若脚本还没有 `update`，先更新源码。用 Python 3.10 或更高版本，Windows 用 `py -3` 代替 `python3`。下文的命令都接在 `python3 scripts/ai_studio.py` 后面。
 
 - 安装并打开工坊用 `deploy`，保留终端，返回真实网址。另开终端用 `status 端口` 检查。只安装用 `setup`，需要 USB 支持用 `setup --usb`。
-- 查型号用 `find "X2T-S"`。用户只想查时，列出匹配版本就完成了。命令里用英文双引号。查已连接的升级设备用 `probe`。查手头的基础文件用 `identify "文件路径"`。主板版本请另查机身或升级记录。
+- 查型号用 `find "X2T-S"`。查已连接的升级设备用 `probe`。查手头的基础文件用 `identify "文件路径"`。主板版本请另查机身或升级记录。
 - 查定制选项用 `options 设备ID`。AD200 Pro 一代的实验低功率用 `--set unlock_8192=true`。只导入用 `import-file 设备ID "路径"`，只下载用 `fetch 设备ID`。iT32 按灯身区分，圆头版选 iT32R。
 - 不知道配对配置在哪，先用 `history` 查本机。确认是同一台的成功任务可用 `update --reuse 任务号 --latest`。工坊旧记录里 `needs_profile` 为 false 时可用 `--saved 记录号`。找不到才问配置路径或预设名，密钥留在本机。
 - 只生成文件时用 `build 设备ID "配置路径"`，要最新规则可先用 `refresh`。明确要新配对时可用 `new-pair 设备ID 设备ID`。返回 ZIP 路径，说明未刷机。
@@ -21,7 +19,7 @@ python3 scripts/ai_studio.py update "X3 Pro S" --profile "我的配置.json" --l
 ```
 
 1. `update` 准备定制文件和恢复用的基础文件。联网更新签名规则用 `--latest`，缺文件时自动获取。可用 `--source "路径"` 指定文件。离线把 `--latest` 换成 `--offline`。配对可用已有配置、工坊记录或 `--preset "预设名"`。要新配对才用 `--new-pair`。
-2. 让用户只连接本台设备并进入升级模式。读取返回的 `job`，运行 `flash 任务号` 预检。预检没有刷机。核对型号、卡口、目标版本。用户已明确授权本次写入，就按返回的 `next` 运行 `flash 任务号 --confirm 设备ID`。如果只问怎么做，先解释。
+2. 让用户只连接本台设备并进入升级模式。读取返回的 `job`，运行 `flash 任务号` 预检。预检没有刷机。核对型号、卡口、目标版本。用户已明确授权本次写入，就按返回的 `next` 运行 `flash 任务号 --confirm 设备ID`。
 3. 等命令结束。另一个终端可用 `progress 任务号` 查进度。写入时保持供电和接线，不另开 USB 操作。G3 的 ack 仅表示设备逐块确认，不能声称已回读。看到 `awaiting_check`，等用户开机检查屏幕、背光、按键和实际引闪。正常才运行 `feedback 任务号 ok` 并报告这台设备实测可用的版本。
 
 ## 同款两版分不清

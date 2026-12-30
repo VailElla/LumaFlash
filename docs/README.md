@@ -30,7 +30,7 @@ LumaFlash 用于制作和刷写闪光灯、引闪器和接收器的增强固件�
 
 - [X3-C TTL 协议](CANON_NATIVE_TTL_PROTOCOL.md) · [X3-C 固件分析](逆向总览.md) · [X3 Pro 频道扫描](X3Pro频道扫描.md)
 - [操作清单](model-workflows.csv) · [设备控件](device-controls.csv) · [控制路径](control-paths.csv) · [TTL 分组表](ttl-groups.csv) · [待复核项](workflow-followup.csv)
-- [早期设备清单](设备清单.md) · [早期 macOS 使用说明](MACOS.md) · [技术来源](../REFERENCE.md)
+- [macOS G3 命令行与恢复](MACOS.md) · [技术来源](../REFERENCE.md)
 
 ## 待讨论方案
 
