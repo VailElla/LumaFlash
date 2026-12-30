@@ -372,18 +372,39 @@ def home_in_focus(dump, component, *, cleared=False):
             and (not old if cleared else all(state in {"STOPPED", "DESTROYED"} for state in old)))
 
 
+def app_windows_gone(dump):
+    # API 34 also dumps SnapshotCache.topApp and other historical references.
+    # Look only at live/queued WindowState records and their actual owner.
+    # A visible Home always has a window. An empty/failed dump proves nothing.
+    if not re.search(r"(?m)^[ \t]*Window #\d+ Window\{[0-9a-f]+ u\d+ .+\}:$", dump):
+        return False
+    for line in dump.splitlines():
+        if PACKAGE not in line:
+            continue
+        if (re.match(r"\s*(?:(?:Window|Removing|Destroy|Resizing|Waiting) )?#\d+ Window\{", line)
+                and re.search(rf"(?<![\w.]){re.escape(PACKAGE)}(?![\w.])", line)):
+            return False
+        if re.match(r"\s*mOwnerUid=", line) and f"package={PACKAGE}" in line.split():
+            return False
+    return True
+
+
 def wait_for_disposed_task(adb, component):
     # API 34 may run a 1 s deferred remove-task process kill after the old
     # ActivityRecord disappears. Keep Home focused with no remaining app
     # activity, window or process for a full interval past that deadline.
     deadline = time.monotonic() + 10
     quiet_since = None
+    home_ready = windows_clear = False
+    process = None
     while time.monotonic() < deadline:
         activities = adb("shell", "dumpsys", "activity", "activities")
         windows = adb("shell", "dumpsys", "window", "windows")
         process = adb("shell", f"pidof {PACKAGE} || true")
         now = time.monotonic()
-        if home_in_focus(activities, component, cleared=True) and PACKAGE not in windows and not process:
+        home_ready = home_in_focus(activities, component, cleared=True)
+        windows_clear = app_windows_gone(windows)
+        if home_ready and windows_clear and not process:
             if quiet_since is None:
                 quiet_since = now
             elif now - quiet_since >= 1.25 and now < deadline:
@@ -391,7 +412,14 @@ def wait_for_disposed_task(adb, component):
         else:
             quiet_since = None
         time.sleep(.25)
-    raise TimeoutError("Old Android task did not clear and settle at Home")
+    # Distinct lines keep the public, line-number-only failure summary useful.
+    if not home_ready:
+        raise TimeoutError("Old Android task did not clear and settle at Home")
+    if not windows_clear:
+        raise TimeoutError("Android window cleanup was not confirmed")
+    if process:
+        raise TimeoutError("Old Android process did not exit")
+    raise TimeoutError("Android cleanup did not stay quiet for the full interval")
 
 
 def foreground_frame(activities, windows):
