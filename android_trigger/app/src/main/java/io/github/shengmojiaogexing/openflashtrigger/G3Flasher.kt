@@ -100,7 +100,7 @@ class G3Flasher(private val tx: FlashHidTransport) {
 
         private fun probeReply(raw: ByteArray, previous: String?): String {
             val response = parseResponse(raw)
-            if (response?.first != RESP_PROBE_V2) throw G3ProtocolError("G3 握手回包异常")
+            if (response?.first != RESP_PROBE_V2) throw G3ProtocolError("G3 握手回包异常或提前收到回执，请重新连接设备")
             val id = parseDeviceId(response.second)
             if (id.isEmpty() || previous != null && !previous.equals(id, ignoreCase = true)) {
                 throw G3ProtocolError("G3 握手型号为空或冲突，请重新扫描")
@@ -108,10 +108,10 @@ class G3Flasher(private val tx: FlashHidTransport) {
             return id
         }
 
-        private fun drainRx(tx: FlashHidTransport, guard: FlashGuard, lockedId: String? = null) {
+        private fun drainRx(tx: FlashHidTransport, guard: FlashGuard, lockedId: String? = null, timeoutMs: Int = 10) {
             repeat(16) {
                 guard.check()
-                val raw = tx.readReport(10)
+                val raw = tx.readReport(timeoutMs)
                 if (raw.isEmpty()) return
                 if (lockedId != null) probeReply(raw, lockedId)
             }
@@ -231,10 +231,12 @@ class G3Flasher(private val tx: FlashHidTransport) {
         // iT30ProS may use 05 for a fixed Go status. Bind it to both
         // setup replies in this session, as in flasher/proto_g3.py.
         val fixedStatus = started.second.takeIf {
-            v2Mode && devId.equals("iT30ProS", ignoreCase = true) && prepared.first == CMD_PREPARE + 1 &&
+            (!v2Mode || devId.equals("iT30ProS", ignoreCase = true)) && prepared.first == CMD_PREPARE + 1 &&
                 it[0] == 'G'.code.toByte() && it[1] == 'o'.code.toByte() && it.contentEquals(prepared.second)
         }
         var v2Ack: Int? = null
+        var legacyFixed = false
+        var numberedAck = false
 
         val pkt65 = ByteArray(REPORT_SIZE)
         var bankEcho = false
@@ -243,8 +245,12 @@ class G3Flasher(private val tx: FlashHidTransport) {
             val endOff = minOf(totalBytes, startOff + BLOCK_SIZE)
             val block1024 = padBlock(payload.copyOfRange(startOff, endOff))
             val header = buildBlockHeader(blkIdx, totalBlocks, block1024, v2Mode)
+            // As in proto_g3.py, a duplicate can arrive between blocks or during
+            // the next block. No ACK is valid until all 16 fragments are sent.
+            drainRx(tx, guard, liveId, 1)
             send(header)
             for (sub in 0 until 16) {
+                if (sub == 15) drainRx(tx, guard, liveId, 1)
                 pkt65[0] = 0x00
                 System.arraycopy(block1024, sub * 64, pkt65, 1, 64)
                 send(pkt65)
@@ -253,11 +259,23 @@ class G3Flasher(private val tx: FlashHidTransport) {
             val paired = (header[3].toInt() and 0xff) or 1
             val learn = !v2Mode && blkIdx == 256
             val expected = if (v2Mode || bankEcho) paired else CMD_BLOCK_LEGACY + 1
-            val ack = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", guard, expected,
-                alternate = if (learn) paired else null, fixedStatus = fixedStatus).first
+            val (ack, echo) = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", guard, expected,
+                alternate = if (learn) paired else null, fixedStatus = if (v2Mode) fixedStatus else null)
             if (v2Mode) {
                 if (v2Ack != null && ack != v2Ack) throw G3ProtocolError("G3 块回执类型发生变化")
                 v2Ack = ack
+            } else {
+                if (blkIdx == 0) legacyFixed = fixedStatus != null && echo.contentEquals(fixedStatus)
+                if (legacyFixed && !echo.contentEquals(fixedStatus)) throw G3ProtocolError("G3 固定状态回执发生变化")
+            }
+            // Empty replies are valid until a numbered reply establishes the format.
+            if (!legacyFixed && !(v2Mode && ack == CMD_BLOCK_LEGACY + 1) &&
+                (numberedAck || echo.any { it != 0.toByte() })) {
+                numberedAck = true
+                val width = if (v2Mode) 4 else 1
+                if ((0 until width).any { echo[it] != header[4 + it] }) {
+                    throw G3ProtocolError("G3 回执块号与当前块不符，已停止写入")
+                }
             }
             if (learn) bankEcho = ack == paired
             progressCb?.invoke("write", endOff, totalBytes, "写入 $protoLabel (${blkIdx + 1}/$totalBlocks 块 · $endOff/$totalBytes B)")

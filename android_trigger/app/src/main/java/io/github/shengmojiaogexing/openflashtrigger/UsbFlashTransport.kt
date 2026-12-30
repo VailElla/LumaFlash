@@ -155,7 +155,7 @@ class AndroidFlashHidTransport(
         val conn = connection ?: throw FlashTransportError("USB HID 连接已关闭")
         val inEp = epIn ?: return ByteArray(0)
         val buf = ByteArray(maxOf(64, inEp.maxPacketSize))
-        val n = conn.bulkTransfer(inEp, buf, buf.size, maxOf(10, timeoutMs))
+        val n = conn.bulkTransfer(inEp, buf, buf.size, maxOf(1, timeoutMs))
         return if (n <= 0) ByteArray(0) else buf.copyOf(n)
     }
 
