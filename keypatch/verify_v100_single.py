@@ -15,7 +15,7 @@ import unittest
 import common
 import devices
 import v100_image
-from families import shutter, shutter_code, v100_contact as contact, v100_single as single
+from families import cm4_v100, shutter, shutter_code, v100_contact as contact, v100_single as single
 from shutter_replay import interrupt
 from v100_hardware import hardware, sensors, shoe_trace, branch
 from v100_replay import identify, release, tick
@@ -155,6 +155,16 @@ class Wire:
             q.wr(0x40003C0C, byte, 4)
             interrupt(q.u, spi3, lvgl.STOP)
 
+    def packet(self, cmd, *, middle=None, valid=True):
+        """Enter the SPI3 IRQ byte-by-byte and optionally interrupt before checksum."""
+        self.spi([cmd])
+        size = self.q.rd(self.hw.shoe + 0x19 + self.hw.first_row, 1)
+        assert 1 < size <= 25, (self.layout, cmd, size)
+        self.spi([0] * (size - 2))
+        if middle:
+            middle()
+        self.spi([(cmd + int(valid)) & 255])
+
     def check(self, n=0, *, head=None):
         expect = n if head is None else head
         assert len(self.shots) == expect, (self.layout, "head", self.shots, expect, self.radio)
@@ -290,10 +300,20 @@ def check_records(did, before, image, *, enhanced):
         original = save(old, hw)
         q, app = boot(image, M, did, original)
         assert q.call(0x080BF42C) == group, (did, group, "upgrade")
+        # The loader must select the live BC slot, not just translate a
+        # display label. A-E have independent slots, F/0..9 share one.
+        rx = cm4_v100.NATIVE_TTL_RX_SPECS[M]
+        dst = (group + 10) % 16
+        slot = min(6, group + 1)
+        assert q.rd(rx["cur_g"], 1) == slot and q.rd(rx["rx_s"] + 2, 1) == dst
+        q.call(rx["fn"], dst, 0xBC, group + 40)
+        q.call(rx["fn"], (dst + 1) % 16, 0xBC, 90)
+        assert q.rd(app.power_first + slot, 1) == group + 40, (did, group, "BC isolation")
         restored = save(q, app)
         assert restored[9] == original[9] and restored[70] == original[70]
         previous, _ = boot(before, did, did, restored)
         assert previous.call(selector + 0x3C) == group, (did, group, "restore")
+        assert previous.rd(hw.power_first + slot - int(did == "v100c"), 1) == group + 40
     for local, enabled, e_mode in ((0, 1, 1), (1, 0, 0), (1, 1, 2), (1, 1, 1)):
         old, hw = boot(before, did, did)
         old.wr(hw.role, 3)
@@ -447,6 +467,57 @@ class Single(unittest.TestCase):
             for candidate in (record, restored):
                 old, _ = boot(raw, did, did, candidate)
                 self.assertEqual(old.rd(shutter.LOCAL_METER[did][-1], 1), result)
+
+    def test_mixed_inputs(self):
+        for did in NAMES:
+            for gr in (False, True):
+                raw = self.outputs[did, gr]
+                digital = shutter.SITES[did].digital
+                for valid in (False, True):
+                    with self.subTest(model=did, gr=gr, checksum=valid):
+                        w = Wire(raw, did, did, gr=gr)
+
+                        def partial():
+                            w.press()
+                            w.check()
+
+                        # No manual frame during an incomplete packet.
+                        # If the checksum arrives, dispatch exactly once.
+                        w.packet(0xB6, middle=partial, valid=valid)
+                        w.edge()
+                        self.assertEqual(w.radio, [25] if valid else [])
+                        self.assertFalse(w.shots)
+                        self.assertEqual(w.visits.count(digital), int(valid))
+                        if not valid:
+                            w.packet(0xB6)
+                            self.assertFalse(w.radio, "a later packet inherited a damaged edge")
+                for elapsed in (0, 120):
+                    with self.subTest(model=did, gr=gr, held=elapsed):
+                        w = Wire(raw, did, did, gr=gr)
+                        w.press()
+                        w.check(1)
+                        w.q.wr(w.ready, 1)
+                        tick(w.q, did, elapsed)
+                        w.packet(0xB6)
+                        w.edge()
+                        w.check(1)
+                        self.assertNotIn(digital, w.visits)
+                        w.packet(0xB7)
+                        w.clear()
+                        w.packet(0xB6)
+                        w.press()
+                        self.assertEqual(w.radio, [25])
+                # A B7 ends the digital transaction. A qualified new
+                # manual contact is usable again without cycling power.
+                w = Wire(raw, did, did, gr=gr)
+                w.packet(0xB7)
+                w.press()
+                w.check()
+                w.q.wr(w.hw.clock, 252, 4)
+                w.edge()
+                w.check()
+                w.press()
+                w.check(1)
 
     def test_single_and_extensions(self):
         for did in NAMES:

@@ -209,7 +209,13 @@ __attribute__((used, noinline)) static unsigned begin(void) {
     if (K_IT30 && K_GR) COMMITTED = 0;
     if (op == 0xb6 && camera && !legacy) {
         unsigned previous = lock();
+#ifdef K_MANUAL_FN
+        /* An ordinary M contact can arrive while the B6 bytes are still
+         * being collected. Only this checksum-accepted packet can use it. */
+        R->phase = LOCAL_TAG == EDGE_TAG && W(K_CLOCK) - R->started <= 250u ? PENDING : PREPARING;
+#else
         R->phase = PREPARING;
+#endif
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
         R->channel = role == 0 ? B(K_FEC) : B(K_CHANNEL);
         R->id = B(K_ID);
@@ -234,6 +240,9 @@ __attribute__((used, noinline)) static unsigned begin(void) {
 #endif
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         if (K_DOCK && op == 0xc7) LOCAL_TAG = 0;
+#ifdef K_MANUAL_FN
+        R->started = W(K_CLOCK);
+#endif
         R->phase = CANCELLED;
         retire_preload();
     } else if (!camera || legacy) {
@@ -438,10 +447,16 @@ void shot_contact(void) {
     unsigned phase = R->phase;
     int legacy = LEGACY;
 #ifdef K_MANUAL_FN
-    /* No shoe packet or pending exposure owns this edge. An ordinary M
-     * contact can use the base even with the digital menu left enabled.
-     * Never reinterpret a packet in flight or a closed digital round. */
-    if (!legacy && (phase == IDLE || phase == MANUAL) && !B(K_SHOE + INDEX)) {
+    /* Never let a partial packet fall through to the native manual fork.
+     * A closed or cancelled round only releases control after 250 ms
+     * of inactivity, and still needs a new fully qualified closure. */
+    if (!legacy && (phase == IDLE || phase == MANUAL ||
+            ((phase == CLOSED || phase == CANCELLED) && W(K_CLOCK) - R->started > 250u))) {
+        if (B(K_SHOE + INDEX)) {
+            if (admitted) hold_edge(phase);
+            unlock(previous);
+            return;
+        }
         unsigned allowed = admitted && manual_ready();
         unlock(previous);
         if (allowed) ((void (*)(unsigned))(K_MANUAL_FN | 1u))(1);

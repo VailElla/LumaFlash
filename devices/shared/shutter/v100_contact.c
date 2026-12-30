@@ -13,6 +13,7 @@
 #define AUX_RELEASED BYTE(K_LATCH + 1)
 #define AUX_RECENT BYTE(K_LATCH + 2)
 #define SHOE_RECENT BYTE(K_LATCH + 3)
+#define MANUAL_OWNER 0x80u
 #define PHASE BYTE(K_STATE + 4)
 #define STARTED WORD(K_STATE)
 #define MANUAL 8u
@@ -48,7 +49,10 @@ void contact_tick(unsigned ms) {
         if (AUX_RELEASED < RELEASE_TICKS) ++AUX_RELEASED;
     } else if (!(WORD(K_PENDING) & K_AUX_MASK)) AUX_RELEASED = 0;
     if (AUX_RECENT) --AUX_RECENT;
-    if (SHOE_RECENT) --SHOE_RECENT;
+    /* A newly completed B6 cannot reclaim a held manual edge after the
+     * ten-tick interval. Preserve ownership until an actual release. */
+    if (SHOE_RECENT & 0x7fu) --SHOE_RECENT;
+    if (SHOE_RECENT == MANUAL_OWNER && RELEASED == RELEASE_TICKS) SHOE_RECENT = 0;
     unlock(previous);
 }
 
@@ -76,7 +80,7 @@ unsigned contact_aux(void) {
 
 unsigned contact_digital(void) {
     unsigned previous = lock();
-    unsigned allowed = !AUX_RECENT;
+    unsigned allowed = !AUX_RECENT && !(SHOE_RECENT & MANUAL_OWNER);
     if (allowed) SHOE_RECENT = COINCIDENCE_TICKS;
     unlock(previous);
     return allowed;
@@ -141,7 +145,7 @@ void contact_manual(unsigned admitted) {
     }
     STARTED = now;
     PHASE = MANUAL;
-    SHOE_RECENT = COINCIDENCE_TICKS;
+    SHOE_RECENT = MANUAL_OWNER | COINCIDENCE_TICKS;
     unlock(previous);
     ((void (*)(void))(K_CONTACT | 1u))();
 }

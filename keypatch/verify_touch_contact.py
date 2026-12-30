@@ -227,10 +227,10 @@ def traces(did, image, *, gr=False):
         u.mem_write(0x40013C14, level.to_bytes(4, "little"))
         interrupt(u, irq, end)
 
-    def released():
+    def released(samples=4):
         if did in sync.V100:
             from v100_replay import release
-            release(b, did)
+            release(b, did, samples=samples)
 
     def edge():
         radio.clear()
@@ -399,7 +399,9 @@ def traces(did, image, *, gr=False):
                     nonlocal tick
                     tick = (tick + ms) & 0xFFFFFFFF
                     if ms >= 4:
-                        released()
+                        # TIM5 also expires manual ownership. A timestamp
+                        # jump cannot stand in for those first ten samples.
+                        released(min(ms, 10))
                     u.mem_write(clock, tick.to_bytes(4, "little"))
                     setb(ready, 1)
                     radio.clear()
