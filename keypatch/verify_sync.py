@@ -244,6 +244,7 @@ def v100(did, image, *, compact=False):
                 before_edge()
             seen["before"] = len(q.rf)
             q.wr(hw.flash_state - 6, ready)
+            q.wr(0x40013C14, 0x1000, 4)
             interrupt(u, irq, lvgl.STOP)
             seen["edge"] = len(q.rf)
             if duplicate:

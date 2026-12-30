@@ -111,7 +111,7 @@ def checksum_edge(u, parser, checksum, stack, end, edge):
     assert not u.reg_read(UC_ARM_REG_PRIMASK)
 
 
-def manual_timing(clock, packet, edge, outputs):
+def manual_timing(clock, packet, edge, outputs, *, release_ms=0):
     """Start just after a real manual release, with the lamp recharged."""
     for elapsed, expected in ((9, 0), (10, 1)):
         clock(elapsed)
@@ -123,8 +123,12 @@ def manual_timing(clock, packet, edge, outputs):
         packet(None, True)
         assert outputs() == expected, ("bounce", elapsed, outputs())
         if not expected:
+            if release_ms:
+                edge()
+                assert outputs() == 0, "held contact at 10 ms is not a new exposure"
+                clock(release_ms)
             edge()
-            assert outputs() == 1, "a fresh edge at 10 ms must pass"
+            assert outputs() == 1, "a newly released edge after debounce must pass"
     for delay in (251, 65536):
         clock(30)
         packet("main", None)
@@ -153,5 +157,7 @@ def manual_timing(clock, packet, edge, outputs):
         assert outputs() == 0
         packet("main", True)
         assert outputs() == 0
+        if release_ms:
+            clock(release_ms)
         edge()
         assert outputs() == 1, ("bad checksum recovery", op)

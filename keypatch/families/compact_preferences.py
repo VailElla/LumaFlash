@@ -108,9 +108,9 @@ def rows(opts):
     )
 
 
-def emit_storage(a, spec):
+def emit_storage(a, spec, *, single_contact=False):
     if spec.device_id in RC9:
-        _rc9_storage(a, spec)
+        _rc9_storage(a, spec, single_contact)
         return
     ram, pack, unpack, _ = LAYOUT[spec.device_id]
     if ram != spec.ext_sl.ext_sram:
@@ -119,7 +119,7 @@ def emit_storage(a, spec):
     _pair(a, ram, "range", pack + 6, unpack + 6, 2, LOW)
 
 
-def _rc9_storage(a, spec):
+def _rc9_storage(a, spec, single_contact):
     from .shoot_v100 import _rc9
 
     ram = spec.ext_sl.ext_sram
@@ -183,13 +183,15 @@ def _rc9_storage(a, spec):
     # Keep the RC9 writer, including its error/revert path, unchanged.
     # Its tile is locked while the single contact owns the shoe.
     a.label("rc_shoot")
-    a.ldr_lit(0, ram + CENTER)
-    a.ldrb_i(0, 0, 0)
-    a.cbz(0, "rc_digital")
+    if not single_contact:
+        a.ldr_lit(0, ram + CENTER)
+        a.ldrb_i(0, 0, 0)
+        a.cbz(0, "rc_digital")
     a.movs_i(0, 0)
     a.bx_lr()
-    a.label("rc_digital")
-    a.bw_abs(_rc9(spec.device_id) + 8)
+    if not single_contact:
+        a.label("rc_digital")
+        a.bw_abs(_rc9(spec.device_id) + 8)
     a.flush_pool()
 
 
@@ -318,7 +320,7 @@ def patches(device, labels, bw):
     )
 
 
-def refresh(a, ext, controls, menu_text):
+def refresh(a, ext, controls, menu_text, *, single_contact=False):
     for row in controls:
         prefix = f"protocol_{row.flag}_"
         for offset, name, next_name in ((4, "title", "value"), (8, "value", "end")):
@@ -331,6 +333,8 @@ def refresh(a, ext, controls, menu_text):
             a.mov(0, 5)
             if offset == 4:
                 menu_text(*row.caption, prefix + "caption")
+            elif single_contact and row.flag == CENTER:
+                menu_text(*row.on, prefix + "alt")
             else:
                 a.ldrb_w_i(1, 4, row.flag)
                 a.cbz(1, prefix + "default")
@@ -341,13 +345,18 @@ def refresh(a, ext, controls, menu_text):
         a.label(prefix + "end")
 
 
-def click(a, ext, controls, device, *, gr):
+def click(a, ext, controls, device, *, gr, single_contact=False):
     for row in controls:
         after = f"protocol_skip_{row.flag}"
         a.ldr_w_i(1, 0, row.slot)
         a.cbz(1, after)
         a.cmp_r(4, 1)
         a.bcond("ne", after)
+        if row.flag == CENTER and single_contact:
+            # Leave the digital build's saved preference alone.
+            a.pop_w(0x81F0)
+            a.label(after)
+            continue
         if row.flag == CENTER and ext.is_v100:
             from .shoot_v100 import _rc9
 

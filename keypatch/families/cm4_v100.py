@@ -71,6 +71,7 @@ from families.lvgl_menu_font import build_ar_title_font  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
 from families import compact_preferences as prefs  # noqa: E402
 from families import hss_cm4, hss_touch, mode_radio, shoot_touch, shoot_v100  # noqa: E402
+from families import v100_contact  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 
 BASE = 0x08008000
@@ -1954,6 +1955,7 @@ def _build_speedlight_ext(
 
     # 0) 冷启动 SRAM 初始化守卫 + UI 脏检查缓存失效辅助函数
     gr_menu = ext.is_v100 and bool(opts.get("tx_gr_scroll"))
+    single = ext.is_v100 and bool(opts.get("single_contact"))
     from . import v100_menu
     menu_face = v100_menu.MENU if ext.is_v100 else v100_menu.COMPACT
     controls = () if ext.is_v100 else tuple(prefs.rows(opts))
@@ -3225,6 +3227,11 @@ def _build_speedlight_ext(
     if ext.is_v100:
         from .shutter import SITES, emit_factory_reset
 
+        a.str_w_i(1, 0, v100_contact.LATCH)
+        if single:
+            a.str_w_i(1, 0, v100_contact.LATCH + 4)
+            a.str_w_i(1, 0, v100_contact.LATCH + 8)
+            a.strb_w_i(1, 0, v100_contact.LATCH + 12)
         emit_factory_reset(a, SITES[spec.device_id].state)
         a.ldr_lit(0, ext.ext_sram)
     else:
@@ -3501,7 +3508,7 @@ def _build_speedlight_ext(
         a.mov(0, 5)
         menu_text("ONE", "单拍", "umr_shoot_one_text")
         a.label("umr_shoot_end")
-    prefs.refresh(a, ext, (*controls, prefs.CONTACT, prefs.LINK), menu_text)
+    prefs.refresh(a, ext, (*controls, prefs.CONTACT, prefs.LINK), menu_text, single_contact=single)
     if gr_menu:
         v100s_gr_menu.refresh(a, ext, touch, led_fl, menu_text)
     a.bl("apply_opt_hide")
@@ -3761,7 +3768,8 @@ def _build_speedlight_ext(
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
         a.label("cmc_pass_sht")
-    prefs.click(a, ext, (*controls, prefs.CONTACT, prefs.LINK), spec.device_id, gr=gr_menu)
+    prefs.click(a, ext, (*controls, prefs.CONTACT, prefs.LINK), spec.device_id,
+                gr=gr_menu, single_contact=single)
     if gr_menu:
         v100s_gr_menu.click(a, ext, touch, led_fl)
     if ext.ph_in_settings:
@@ -4242,10 +4250,11 @@ def _build_speedlight_ext(
         a.flush_pool()
 
     if ext.is_v100:
-        shoot_v100.emit(a, spec)
+        if not single:
+            shoot_v100.emit(a, spec)
     else:
         shoot_touch.emit_v(a, spec)
-    prefs.emit_storage(a, spec)
+    prefs.emit_storage(a, spec, single_contact=single)
     if ext.is_v100 and ar_on:
         a.flush_pool()
         a.align(4)
@@ -4261,8 +4270,9 @@ def _build_speedlight_ext(
 
     if ext.is_v100:
         from . import shutter
-        patches.extend(shutter.patches(spec.device_id, 0, gr_menu))
-        patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
+        patches.extend(shutter.patches(spec.device_id, 0, gr_menu, single_contact=single))
+        if not single:
+            patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
     else:
         from . import shutter
         patches.extend(shutter.patches(spec.device_id, 0, False))
@@ -4279,7 +4289,7 @@ def _build_speedlight_ext(
         if gr_menu:
             from . import v100s_gr
 
-            patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr"))))
+            patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr")), camera=not single))
         elif ext.is_v100:
             from . import v100s_gr
             patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr")), strip=True))
@@ -4289,8 +4299,8 @@ def _build_speedlight_ext(
         patches.append((
             v_va,
             VER_ORIG_8,
-            VER_NEW_8,
-            "本机版本号显示 #%d: V%%d.%%d%%d -> V9.1.2" % v_idx,
+            v100_contact.VERSION if single else VER_NEW_8,
+            "本机版本号显示 #%d: V%%d.%%d%%d -> V9.1.2%s" % (v_idx, "M" if single else ""),
         ))
     patches.append((
         ext.pack_hook_va,
@@ -6103,7 +6113,7 @@ def _patch_entries(
     from . import speedlite_direct
     state = (spec.ext_sl or spec.ext_lm).ext_sram + NTTL_PROFILE
     entries.extend(speedlite_direct.patches(spec.device_id, state))
-    if spec.device_id in ("v100s", "v100f", "v100o"):
+    if spec.device_id in ("v100s", "v100f", "v100o") and not eff_opts.get("single_contact"):
         entries.extend(sl_nttl.v100_meter_patches(spec.device_id))
     if spec.ext_sl or spec.ext_lm:
         entries.extend(mode_radio.speedlight(spec, key, ext_labels, eff_opts, payload_in))
@@ -7398,8 +7408,10 @@ def _verify_speedlight_ext(
               "LED 常规常亮模式(LED_FLASH_EN=0)穿透无损: mod_tick/INTER=1/INTER=0 全通过")
 
     # 7) 本机版本号 V9.1.2 全点位校验
-    ver_ok = all(payload[_off(vs):_off(vs) + 8] == VER_NEW_8 for vs in ext.ver_sites)
-    check(ver_ok, "本机版本号显示 V9.1.2 (%d 处全匹配)" % len(ext.ver_sites))
+    single = ext.is_v100 and bool(opts.get("single_contact"))
+    version = v100_contact.VERSION if single else VER_NEW_8
+    ver_ok = all(payload[_off(vs):_off(vs) + 8] == version for vs in ext.ver_sites)
+    check(ver_ok, "本机版本号显示 %s (%d 处全匹配)" % (version.rstrip(b"\0").decode(), len(ext.ver_sites)))
 
     # 8) Flash pack/unpack 持久化与恢复出厂设置清零（Unicorn 实跑）
     from unicorn.arm_const import UC_ARM_REG_PC as _UC_PC
@@ -7680,8 +7692,8 @@ def _verify_speedlight_ext(
         for row in controls:
             en += (row.caption[0], row.off[0])
             cn += (row.caption[1], row.off[1])
-    en += ("Center pin", "OFF")
-    cn += ("单触点", "关")
+    en += ("Center pin", "M" if single else "OFF")
+    cn += ("单触点", "手动" if single else "关")
     if gr_menu and touch:
         en += ("Flash mode", "TTL")
         cn += ("本机闪光", "TTL")
@@ -7815,13 +7827,18 @@ def _verify_speedlight_ext(
 
     for center in (0, 1):
         row = run_menu_click(contact_row, center=center, protocol=bytes([1, 1]))
+        if single:
+            check(row["pc"] == UC_SENTINEL and not row["save"] and row["center"] == center,
+                  f"单触点专版锁定手动并保留原设置 {center}")
+            continue
         check(row["pc"] == UC_SENTINEL and row["save"] == 1 and row["center"] == 1 - center
               and row["pending"] == (5, 0)
               and row["texts"].get(contact_row + 0x40) == ("关" if center else "手动")
               and (ext.is_v100 or row["protocol"] == bytes([1, 1])), f"单触点切换 {center} → {1-center}")
     combo = run_menu_click(contact_row, shoot=1)
     if ext.is_v100:
-        check(not combo["save"] and not combo["center"], "RC9 群拍时保持数字热靴")
+        check(not combo["save"] and not combo["center"],
+              "单触点专版不改写群拍设置" if single else "RC9 群拍时保持数字热靴")
     else:
         obj = want_opt_row + 0x100
         locked = run_menu_click(obj, center=1)

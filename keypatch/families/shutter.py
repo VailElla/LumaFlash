@@ -192,11 +192,20 @@ def emit_factory_reset(a, state_addr: int, *, docked_mount: bool = False) -> Non
     a.strb_i(1, 0, 14)
 
 
-def patches(did, base, gr):
+def patches(did, base, gr, *, single_contact=False):
     from .cm4_proii import t32_bl, t32_bw
+    from . import v100_contact
     from .shutter_code import MODULES
 
     s = COMPACT[did] if did in COMPACT else SITES[did]
+    if did in v100_contact.BOARDS:
+        extension = None if single_contact else MODULES[did, bool(gr)][0]
+        for site, before, after, reason in v100_contact.patches(did, gr, extension):
+            yield site - base, before, after, reason
+        if single_contact:
+            return
+    elif single_contact:
+        raise ValueError(f"No single-contact build for {did}")
     entries, digest, raw = MODULES[did, bool(gr)]
     expected = {"shot_packet", "shot_done", "shot_contact", "shot_tcm"}
     if not (did.startswith("it30") and gr):
@@ -218,6 +227,8 @@ def patches(did, base, gr):
     for address, original, name in (
         (s.accepted, s.original, "shot_packet"), (s.done, None, "shot_done"), (s.edge, s.contact, "shot_contact"),
     ):
+        if name == "shot_contact" and did in v100_contact.BOARDS:
+            continue  # The base owns EXTI12 and calls this extension once.
         before = bytes.fromhex(s.exit_bytes) if original is None else t32_bl(address, original)
         branch = t32_bw if original is None else t32_bl
         yield (address - base, before, branch(address, entries[name]) + b"\x00\xbf" * ((len(before) - 4) // 2),

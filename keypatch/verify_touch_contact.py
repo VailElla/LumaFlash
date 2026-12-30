@@ -133,6 +133,9 @@ def traces(did, image, *, gr=False):
         else:
             configure, replay, b = sync.v100(did, image, compact=not gr)
         configure("M", "M", 0)
+        if did in sync.V100:
+            from v100_replay import identify
+            identify(b, did, did)
         import lvgl
         from targets import hw
 
@@ -224,6 +227,11 @@ def traces(did, image, *, gr=False):
         u.mem_write(0x40013C14, level.to_bytes(4, "little"))
         interrupt(u, irq, end)
 
+    def released():
+        if did in sync.V100:
+            from v100_replay import release
+            release(b, did)
+
     def edge():
         radio.clear()
         shots.clear()
@@ -234,6 +242,8 @@ def traces(did, image, *, gr=False):
     tick = 0xFFFFFF80
     for r in (0, 3):
         setb(role, r)
+        if did in sync.V100:
+            setb(hw.flag_first, 1)
         u.mem_write(mode, bytes([1, 1, 1, 1, 2] + ([] if it else [2])))
         setb(ready, 1)
         setb(center, 2 if it else 1)
@@ -254,6 +264,7 @@ def traces(did, image, *, gr=False):
             assert not b.prepare(good=False)
         for delay in (0, 25):
             u.mem_write(clock, ((tick + delay) & 0xFFFFFFFF).to_bytes(4, "little"))
+            released()
             assert edge() == ([], 0) and not gates, (did, gr, r, "meter", radio, shots, gates)
         prepare()
         assert not radio and not h._byte(u, ready + 6), (did, r, radio)
@@ -267,12 +278,14 @@ def traces(did, image, *, gr=False):
         ):
             before = h._byte(u, addr)
             setb(addr, value)
+            released()
             assert edge() == ([], 0), (did, r, hex(addr), value)
             setb(addr, before)
         if did in sync.V100:
             old = bytes(u.mem_read(0x1000FF80, 104))
             u.mem_write(0x1000FF80, bytes.fromhex("32304656"))
             u.mem_write(0x1000FFE4, bytes.fromhex("4e4f5341"))
+            released()
             assert edge() == ([], 0), (did, "conflicting settings")
             u.mem_write(0x1000FF80, old)
         elif not (it and gr):
@@ -290,6 +303,7 @@ def traces(did, image, *, gr=False):
             setb(ready, 1)
             u.mem_write(power, bytes([p] * (4 if it else 5)))
             tick = (tick + 100) & 0xFFFFFFFF
+            released()
             u.mem_write(clock, tick.to_bytes(4, "little"))
             durations.clear()
             u.mem_write(ready - 2, (495).to_bytes(2, "little"))
@@ -353,6 +367,7 @@ def traces(did, image, *, gr=False):
                     (0xB6, True, True, True),
                 ):
                     tick = (tick + 30) & 0xFFFFFFFF
+                    released()
                     u.mem_write(clock, tick.to_bytes(4, "little"))
                     setb(ready, 1)
                     radio.clear()
@@ -383,6 +398,8 @@ def traces(did, image, *, gr=False):
                 def advance(ms):
                     nonlocal tick
                     tick = (tick + ms) & 0xFFFFFFFF
+                    if ms >= 4:
+                        released()
                     u.mem_write(clock, tick.to_bytes(4, "little"))
                     setb(ready, 1)
                     radio.clear()
@@ -404,7 +421,7 @@ def traces(did, image, *, gr=False):
                     assert not it or gates == [2, 2 << 16] * len(shots)
                     return len(shots)
 
-                manual_timing(advance, packet, contact_irq, outputs)
+                manual_timing(advance, packet, contact_irq, outputs, release_ms=4 if did in sync.V100 else 0)
                 advance(30)
             yield dict(
                 device=did,
