@@ -44,15 +44,17 @@ class Startup(NamedTuple):
     call: int
     identify: int
     shoe_update: int
+    shoe_init: int
+    spi_irq: int
 
 
 IDENTITY = 0x08007000
 STARTUP = {
-    "v100c": Startup(0x55101A01, 0x08043FEE, 0x08014774, 0x0802D0B0),
-    "v100n": Startup(0x55101A02, 0x080438CA, 0x080149A0, 0x0802C8E0),
-    "v100s": Startup(0x55101A03, 0x080441EA, 0x080152C0, 0x0802D27C),
-    "v100f": Startup(0x55101A05, 0x0804417A, 0x08015548, 0x0802D21C),
-    "v100o": Startup(0x55101A04, 0x0804367E, 0x08014AA4, 0x0802C720),
+    "v100c": Startup(0x55101A01, 0x08043FEE, 0x08014774, 0x0802D0B0, 0x0802CF9C, 0x08018B38),
+    "v100n": Startup(0x55101A02, 0x080438CA, 0x080149A0, 0x0802C8E0, 0x0802C7CC, 0x080181EC),
+    "v100s": Startup(0x55101A03, 0x080441EA, 0x080152C0, 0x0802D27C, 0x0802D168, 0x08018E70),
+    "v100f": Startup(0x55101A05, 0x0804417A, 0x08015548, 0x0802D21C, 0x0802D100, 0x08018E14),
+    "v100o": Startup(0x55101A04, 0x0804367E, 0x08014AA4, 0x0802C720, 0x0802C604, 0x08018318),
 }
 
 
@@ -95,7 +97,26 @@ def patches(did, gr, extension):
     head = route + 0x34
     yield head, t32_bl(head, board.head), t32_bl(head, labels["contact_local"]), "X-sync local head permission"
     if extension is None:
-        # The SPI IRQ still reads DR and unwinds its own stack. No received
-        # command, including B0/D1, can change the flash or prime an exposure.
+        startup = STARTUP[did]
+        init = startup.shoe_init
+        # At boot and wake skip SPI3 multiplexing, initialization and the
+        # PA15 command strobe. Preserve GPIOB/EXTI12, idle GPIO levels and
+        # native initialization of unrelated settings after the IRQ setup.
+        # Keep the native r4 literal. The later GPIOB setup derives its
+        # PB12 mask from r4 >> 18, independent of the caller's registers.
+        yield init + 0xC, bytes.fromhex("4ff4e052"), t32_bw(init + 0xC, init + 0x38), "X-sync pin only"
+        yield init + 0xC8, bytes.fromhex("02220021"), t32_bw(init + 0xC8, init + 0xE4), "No digital strobe"
+        # A stale EXTI15 can only be acknowledged. An already pending SPI3
+        # interrupt drains DR and returns without storing or parsing a byte.
+        strobe = edge + (0x1C if did[-1] in "cn" else 0x1A)
+        ack = edge + (0x2C if did[-1] in "cn" else 0x3E)
+        yield strobe, bytes.fromhex("00bf00bf"), t32_bw(strobe, ack), "Acknowledge stale EXTI15"
+        yield startup.spi_irq + 0x22, bytes.fromhex("05494870"), bytes.fromhex("10bd00bf"), "Discard stale SPI3"
         yield board.parser, bytes.fromhex("2de9f05f"), bytes.fromhex("704700bf"), "Ignore camera bytes"
+        # The unmodified ROM sends C5 even when every shoe image byte is
+        # erased. Return before that loop so there is no request or wait.
+        yield startup.shoe_update, bytes.fromhex("2de9f84f"), bytes.fromhex("00207047"), "No shoe transfer"
+        signal = {"c": "6179", "n": "b179", "s": "b979", "f": "ba79", "o": "ba79"}[did[-1]]
+        sample = route - (0x12 if did == "v100c" else 0x10)
+        yield sample, bytes.fromhex(signal), bytes.fromhex("00bf"), "No camera state read"
         yield route, before, b"\x00\xbf" + before[2:], "Native manual contact only"

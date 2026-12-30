@@ -79,7 +79,7 @@ class CPU:
         return u.reg_read(UC_ARM_REG_R0)
 
 
-def hardware(image, did):
+def hardware(image, did, *, manual=False):
     """Compare every write as well as read order. Normalize only DMA's SRAM pointer."""
     result = {}
     for name, offset, args in INIT:
@@ -103,10 +103,15 @@ def hardware(image, did):
             cpu.run(branch(image, STARTUP[did].call - offset), *args)
             if name == "exti":
                 pins = BOARDS[did]
+                assert cpu.rd(0x4002040C, 4) >> 24 & 3 == 1  # original PB12 pull-up
                 assert cpu.rd(pins.imr, 4) & pins.mask
                 assert cpu.rd(pins.imr + 12, 4) & pins.mask  # falling
                 assert not cpu.rd(pins.imr + 8, 4) & pins.mask  # no rising edge
                 assert cpu.rd(0x40013814, 4) & 15 == 1  # EXTI12 -> GPIOB
+                if manual:
+                    assert not cpu.rd(pins.imr, 4) & 0x8000
+                    assert not any(0x40003C00 <= a < 0x40004000 for _, a, _, _ in trace)
+                    assert not any(a == 0xE000E104 and v & (1 << 19) for _, a, _, v in trace)
             result[name + ("2" if alt else "")] = trace
     return result
 
@@ -182,7 +187,7 @@ def shoe_trace(image, layout, *, update=False, silent=False):
     for func in calls:
         cpu.u.hook_add(UC_HOOK_CODE, stub, begin=func, end=func)
     cpu.run(start)
-    if update and not silent and image[SHOE:] != b"\xff" * (SIZE - SHOE):
+    if update and not silent and frames and image[SHOE:] != b"\xff" * (SIZE - SHOE):
         blocks = [f[4:68] for f in frames if len(f) == 70 and f[0] == 0xC0 and f[3] == 64]
         assert len(blocks) == 512
         assert b"".join(blocks) == image[SHOE:].ljust(SIZE - SHOE, b"\xff"), (

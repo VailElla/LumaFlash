@@ -73,13 +73,14 @@ def save(q, hw):
 class Wire:
     """Start from vendor initialization, no simulated camera or ready function."""
 
-    def __init__(self, image, layout, source, *, role=3, gr=True):
+    def __init__(self, image, layout, source, *, role=3, gr=True, auxiliary=True):
         self.layout = layout
         q, hw = boot(image, layout, source)
         self.q, self.hw = q, hw
         self.board = pin = contact.BOARDS[layout]
         self.labels = shutter_code.CONTACT_MODULES[layout, gr][0]
         self.radio, self.shots, self.durations, self.visits = [], [], [], []
+        self.spi_reads, self.spi_writes = [], []
         self.head, self.calculate = HEAD[layout]
         self.after_delay = None
         self.ready = hw.flash_state - 6
@@ -108,15 +109,21 @@ class Wire:
                    begin=0xE000E010, end=0xE000E010)
         u.hook_add(UC_HOOK_MEM_WRITE, lambda cpu, op, addr, size, val, _: self.durations.append(val),
                    begin=pulse, end=pulse + 1)
+        for op, log in ((UC_HOOK_MEM_READ, self.spi_reads), (UC_HOOK_MEM_WRITE, self.spi_writes)):
+            u.hook_add(op, lambda cpu, event, addr, size, value, log: log.append(addr), log,
+                       begin=0x40003C00, end=0x40003C1F)
         # GPIOB mapping and falling edge come from the actual startup call.
-        q.call(branch(image, contact.STARTUP[layout].call - 0x6A))
+        init = branch(image, contact.STARTUP[layout].call - 0x6A)
+        assert init == contact.STARTUP[layout].shoe_init
+        q.call(init)
         assert q.rd(pin.imr) & pin.mask
         # PC8 has its own EXTI9_5 path. Exercise it as a second enabled
         # input without claiming it is physically wired to a given jack.
-        q.wr(pin.imr, q.rd(pin.imr) | pin.aux_mask, 4)
+        if auxiliary:
+            q.wr(pin.imr, q.rd(pin.imr) | pin.aux_mask, 4)
+            q.wr(pin.aux_gpio, pin.aux_mask, 4)
         q.wr(pin.pending, 0, 4)
         q.wr(pin.gpio, 0, 4)
-        q.wr(pin.aux_gpio, pin.aux_mask, 4)
         # Remove even the constant that the stock boot call writes to its
         # shoe structure. This test never calls the metering fixture.
         q.wr(hw.shoe + 9 + hw.first_row, 0)
@@ -183,6 +190,20 @@ def no_camera(image, layout, did, *, gr=True, single=True):
     w = Wire(image, layout, did, gr=gr)
     q, pin, hw = w.q, w.board, w.hw
     if single:
+        # The contact-only build does not enable the data bus on boot or
+        # wake. Even a stale digital strobe must not reactivate it.
+        assert not w.spi_reads and not w.spi_writes and not q.rd(pin.imr) & 0x8000
+        imr = q.rd(pin.imr)
+        q.wr(pin.imr, imr | 0x8000, 4)
+        for busy in (0, 1):
+            q.wr(pin.busy, busy)
+            q.wr(pin.pending, 0x8000, 4)
+            interrupt(q.u, q.rd(lvgl.BASE + 0xE0) & ~1, lvgl.STOP)
+            assert not w.spi_reads and not w.spi_writes
+            w.check()
+        q.wr(pin.busy, 0)
+        q.wr(pin.imr, imr, 4)
+        q.wr(pin.pending, 0, 4)
         # SPI IRQ must drain the data register but no command may prime,
         # zoom or change the lamp. Test good and damaged checksums.
         for cmd in (0xB0, 0xB1, 0xB2, 0xB6, 0xB7, 0xB9, 0xD1):
@@ -191,7 +212,8 @@ def no_camera(image, layout, did, *, gr=True, single=True):
                 before = bytes(q.u.mem_read(hw.local_mode, 16))
                 w.spi([*packet, checksum & 255])
                 assert q.u.mem_read(hw.local_mode, 16) == before and not q.rd(hw.flash_state, 1)
-        assert w.visits.count(hw.parser) == 126 and hw.camera not in w.visits
+        assert w.spi_reads.count(0x40003C0C) == 126 and not w.spi_writes
+        assert hw.parser not in w.visits and hw.camera not in w.visits
         assert not q.rd(hw.shoe + 0x18 + hw.first_row, 1)
     # Low through startup and charge completion is not a fresh closure.
     for elapsed in (0, 12, 20):
@@ -301,6 +323,8 @@ def no_camera(image, layout, did, *, gr=True, single=True):
         w.check(1)
     assert w.labels["contact_manual"] in w.visits and w.labels["contact_irq"] in w.visits
     assert shutter.SITES[layout].digital not in w.visits
+    if single:
+        assert hw.parser not in w.visits and hw.camera not in w.visits and not w.spi_writes
     return durations
 
 
@@ -437,12 +461,18 @@ class Single(unittest.TestCase):
                     identify(w.q, M, did)
 
     def test_peripherals_and_protection(self):
-        expected = hardware(self.image, M)
+        expected = hardware(self.bases[M], M)
+        manual = hardware(self.image, M, manual=True)
+        # Only the camera portion of the combined shoe init changes.
+        self.assertEqual({**manual, "exti": expected["exti"]}, expected)
+        self.assertEqual(len(manual["exti"]), 55)
+        self.assertEqual(manual["exti"][:34], expected["exti"][:2] + expected["exti"][46:78])
+        self.assertEqual(manual["exti"][40:], expected["exti"][81:96])
         reads = sensors(self.image, M, targets.profile(M).flash_state - 6)
         self.assertEqual([len(t) for t in expected.values()], [454, 31, 71, 71, 23, 34, 64, 47, 116])
         self.assertEqual(self.image[single.SHOE:], b"\xff" * 32768)
         for silent in (False, True):
-            self.assertEqual(shoe_trace(self.image, M, update=True, silent=silent), [b"\xc5\x01"])
+            self.assertEqual(shoe_trace(self.image, M, update=True, silent=silent), [])
         ext = devices.load(M).SPEC.ext_sl
         for did in NAMES:
             with self.subTest(source=did):
@@ -451,6 +481,9 @@ class Single(unittest.TestCase):
                 for raw in (self.stock[did], self.bases[did], self.outputs[did, True]):
                     self.assertEqual(hardware(raw, did), expected)
                     self.assertEqual(sensors(raw, did, hw.flash_state - 6), reads)
+                carrier = single.carrier(did, self.bases[did], 0xD789)
+                self.assertEqual(hardware(carrier, did, manual=True), manual)
+                self.assertEqual(shoe_trace(carrier, did, update=True), [])
                 for name, count in (("m81_va", 81), ("m101_va", 101)):
                     table = single._slice(self.bases[did], getattr(profile, name), 2 * count)
                     self.assertEqual(single._slice(self.image, getattr(ext, name), 2 * count), table)
@@ -465,6 +498,27 @@ class Single(unittest.TestCase):
             for name, source in (("RC9", self.bases[did]), ("brand", self.outputs[did, True])):
                 with self.subTest(source=did, profile=name):
                     check_records(did, source, self.image, enhanced=name == "brand")
+
+    def test_center_only(self):
+        """One enabled EXTI line. The only external stimulus is PB12."""
+        for did in NAMES:
+            with self.subTest(source=did):
+                w = Wire(self.image, M, did, auxiliary=False)
+                p, q, hw = w.board, w.q, w.hw
+                self.assertEqual(q.rd(p.imr), p.mask)
+                reads = []
+                for address in (p.aux_gpio, 0x40020010, hw.shoe + 5 + hw.first_row, hw.shoe + 9 + hw.first_row):
+                    q.u.hook_add(UC_HOOK_MEM_READ, lambda u, op, a, *_: reads.append(a), begin=address, end=address)
+                for role in (0, 3):
+                    q.wr(hw.role, role)
+                    for power, expected in ((30, 276), (50, 124), (70, 67)):
+                        w.power(power)
+                        w.press()
+                        w.check(1)
+                        self.assertEqual(w.durations[-1], expected)
+                self.assertEqual(reads, [])
+                self.assertEqual(w.spi_reads, [])
+                self.assertEqual(w.spi_writes, [])
 
     def test_s_legacy_tcm_limit(self):
         # Stock RC9 does not mask the enhanced profile bits. Verify both
