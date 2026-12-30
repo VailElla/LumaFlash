@@ -121,6 +121,56 @@ class FlashAbortTest {
         for (one in listOf(false, true)) dfu(Dfu("ok"), one, true)
     }
 
+    @Test fun g2DoesNotRetryFailedEraseOrSendDataAfterCancellation() {
+        for (fault in listOf("fail-sector", "short-sector", "sector", "cancel-erase", "cancel-write")) {
+            val tx = Dfu(fault)
+            dfu(tx, false)
+            assertEquals(1, tx.frames.count { it == "sector" })
+            assertEquals(if (fault == "cancel-write") 1 else 0, tx.frames.count { it == "data" })
+            assertFalse("reset" in tx.frames)
+        }
+    }
+
+    @Test fun hidBindsFixedStatusToTheSameSessionBeforeAllowingAnotherBlock() {
+        val name = "iT30ProS_V1.08.bin"
+        val bytes = ByteBuffer.allocate(2500).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x20010000).putInt(0x08003001).array()
+        val fw = FirmwareProbe.inspect(FirmwareProbe.packG3V2Container(bytes, name), name)
+        for (variant in listOf("ready", "fixed", "mismatch", "changed")) {
+            var blocks = 0
+            var remaining = 0
+            var reply = byteArrayOf()
+            val tx = object : FlashHidTransport {
+                override fun writeReport(report65: ByteArray) {
+                    val status = "Go".toByteArray()
+                    if (remaining > 0) {
+                        if (--remaining == 0) {
+                            reply = when {
+                                variant == "ready" || variant == "changed" && blocks == 2 -> G3Flasher.buildFrame(9)
+                                variant == "mismatch" -> G3Flasher.buildFrame(5, "Go?".toByteArray())
+                                else -> G3Flasher.buildFrame(5, status)
+                            }
+                        }
+                        return
+                    }
+                    when (G3Flasher.parseResponse(report65)?.first) {
+                        G3Flasher.CMD_PROBE -> reply = G3Flasher.buildFrame(0xA1, "iT30ProS".toByteArray())
+                        G3Flasher.CMD_PREPARE -> reply = if (variant == "ready") G3Flasher.buildFrame(0, byteArrayOf(1))
+                            else G3Flasher.buildFrame(1, status)
+                        G3Flasher.CMD_START -> reply = G3Flasher.buildFrame(3, status)
+                        G3Flasher.CMD_BLOCK_V2 -> { remaining = 16; blocks++ }
+                    }
+                }
+                override fun readReport(timeoutMs: Int) = reply.also { reply = byteArrayOf() }
+                override fun close() {}
+            }
+            val result = runCatching { G3Flasher(tx).flash(fw, true, "iT30ProS") }
+            val expected = when (variant) { "mismatch" -> 1; "changed" -> 2; else -> 3 }
+            assertEquals(variant, expected, blocks)
+            assertEquals(variant, expected == 3, result.isSuccess)
+        }
+    }
+
     @Test fun hidNeverSendsAnotherFrameAfterStopOrBadAck() {
         val name = "iT30ProS_V1.08.bin"
         val bytes = ByteBuffer.allocate(2500).order(ByteOrder.LITTLE_ENDIAN)

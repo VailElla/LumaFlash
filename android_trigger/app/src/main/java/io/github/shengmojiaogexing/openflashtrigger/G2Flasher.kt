@@ -206,6 +206,7 @@ class G2Flasher(
 
         var written = 0
         for (el in allElems) {
+            guard.check()
             setAddressPointer(el.address)
             var blk = 0; var pos = 0
             while (pos < el.size) {
@@ -222,6 +223,7 @@ class G2Flasher(
         if (verify) {
             var verified = 0
             for (el in allElems) {
+                guard.check()
                 setAddressPointer(el.address); abort()
                 var blk = 0; var pos = 0
                 while (pos < el.size) {

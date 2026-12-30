@@ -124,10 +124,11 @@ class G3Flasher(private val tx: FlashHidTransport) {
         guard: FlashGuard,
         expected: Int,
         alternate: Int? = null,
+        fixedStatus: ByteArray? = null,
         timeoutMs: Long = 10_000L,
         pollMs: Int = 400,
         heartbeatCb: ((Long) -> Unit)? = null
-    ): Int {
+    ): Pair<Int, ByteArray> {
         val t0 = System.currentTimeMillis()
         val deadline = t0 + timeoutMs
         var lastHb = t0
@@ -146,10 +147,18 @@ class G3Flasher(private val tx: FlashHidTransport) {
                 continue
             }
             guard.check()
+            // Some loaders reply with the prepare opcode and a ready byte.
+            if (expected == CMD_PREPARE + 1 && parsed.first == CMD_PREPARE && parsed.second[0] == 1.toByte()) {
+                return parsed
+            }
+            if (fixedStatus != null && parsed.first == CMD_BLOCK_LEGACY + 1) {
+                if (!parsed.second.contentEquals(fixedStatus)) throw G3ProtocolError("G3 $stepName 状态回执不符")
+                return parsed
+            }
             if (parsed.first != expected && parsed.first != alternate) {
                 throw G3ProtocolError("G3 $stepName 回执错误 (${parsed.first})")
             }
-            return parsed.first
+            return parsed
         }
         val hint = lastUnparsed?.let { "（末次非标准回包前缀: ${it.toHexSpaced()}）" }.orEmpty()
         throw G3ProtocolError("G3 $stepName 等待设备 ACK 超时 (${timeoutMs / 1000}s)$hint")
@@ -204,10 +213,11 @@ class G3Flasher(private val tx: FlashHidTransport) {
 
         val eraseTimeoutMs = maxOf(45_000L, 25_000L + totalBlocks * 30L)
         progressCb?.invoke("erase", 0, totalBytes, "发送擦除指令 (cmd=0x00，最长等待 ${eraseTimeoutMs / 1000}s)...")
+        drainRx(tx, guard, liveId)
         val prepare = buildFrame(CMD_PREPARE)
         guard.beforeErase()
         tx.writeReport(prepare)
-        waitAck(
+        val prepared = waitAck(
             "准备/擦除 (cmd=0x00)", guard, CMD_PREPARE + 1,
             timeoutMs = eraseTimeoutMs,
             pollMs = 500,
@@ -215,8 +225,16 @@ class G3Flasher(private val tx: FlashHidTransport) {
         )
 
         progressCb?.invoke("erase", 0, totalBytes, "擦除完成，启动写入 (cmd=0x02)...")
+        drainRx(tx, guard, liveId)
         send(buildFrame(CMD_START))
-        waitAck("启动传输 (cmd=0x02)", guard, CMD_START + 1, timeoutMs = 12_000L)
+        val started = waitAck("启动传输 (cmd=0x02)", guard, CMD_START + 1, timeoutMs = 12_000L)
+        // iT30ProS may use 05 for a fixed Go status. Bind it to both
+        // setup replies in this session, as in flasher/proto_g3.py.
+        val fixedStatus = started.second.takeIf {
+            v2Mode && devId.equals("iT30ProS", ignoreCase = true) && prepared.first == CMD_PREPARE + 1 &&
+                it[0] == 'G'.code.toByte() && it[1] == 'o'.code.toByte() && it.contentEquals(prepared.second)
+        }
+        var v2Ack: Int? = null
 
         val pkt65 = ByteArray(REPORT_SIZE)
         var bankEcho = false
@@ -235,7 +253,12 @@ class G3Flasher(private val tx: FlashHidTransport) {
             val paired = (header[3].toInt() and 0xff) or 1
             val learn = !v2Mode && blkIdx == 256
             val expected = if (v2Mode || bankEcho) paired else CMD_BLOCK_LEGACY + 1
-            val ack = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", guard, expected, if (learn) paired else null)
+            val ack = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", guard, expected,
+                alternate = if (learn) paired else null, fixedStatus = fixedStatus).first
+            if (v2Mode) {
+                if (v2Ack != null && ack != v2Ack) throw G3ProtocolError("G3 块回执类型发生变化")
+                v2Ack = ack
+            }
             if (learn) bankEcho = ack == paired
             progressCb?.invoke("write", endOff, totalBytes, "写入 $protoLabel (${blkIdx + 1}/$totalBlocks 块 · $endOff/$totalBytes B)")
         }
