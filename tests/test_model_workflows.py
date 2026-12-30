@@ -791,13 +791,13 @@ class Workflows(unittest.TestCase):
         folder = ROOT / "devices/shared/m0_dial"
         src = b"".join((folder / f).read_bytes() for f in (
             "entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h",
-            "../mode_link/codec.h", "../mode_link/dot.h"))
+            "../mode_link/codec.h", "../mode_link/dot.h", "../tcm.h", "../scene_fields.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), g3_panel.dial.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(g3_panel.dial.CODE).hexdigest(), g3_panel.dial.SHA256)
-        self.assertEqual(info["out_size"], 88512)
+        self.assertEqual(info["out_size"], 89920)
         extent = (info["out_size"] + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE * G3_BLOCK_SIZE
-        self.assertEqual(extent, 87 * G3_BLOCK_SIZE)
-        self.assertEqual(info["base"] + extent, 0x08018C00)
+        self.assertEqual(extent, 88 * G3_BLOCK_SIZE)
+        self.assertEqual(info["base"] + extent, 0x08019000)
         self.assertLessEqual(info["base"] + extent, g3_panel.LIMIT)
 
 
@@ -814,7 +814,9 @@ def workflow_evidence(did):
         scenarios.extend(("主控", "组编辑", "机位", "单触点", "TCM"))
         native.extend(("快门发包", "机位"))
         observed.extend(("发包至AD200ProII门控", "测光至iT30Pro及WZ门控"))
-        partial.update(("A01", "A03", "A05", "A14", "B01", "B02", "B07", "B13"))
+        partial.update(("A01", "A03", "A14", "B01", "B02", "B07", "B13"))
+        if did in catalog.TCM_GROUP | catalog.TCM_BANK:
+            partial.add("A05")
     if did in catalog.RX:
         scenarios.append("转接" if did in catalog.RELAY else "测光接收")
         native.append("测光接收")

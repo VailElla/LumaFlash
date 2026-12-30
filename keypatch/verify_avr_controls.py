@@ -236,12 +236,12 @@ class G1Controls(unittest.TestCase):
                 b = Bench(d, mask)
                 count = b.first + len(b.options) + 7
                 self.assertEqual(
-                    b.image[b.e["cfn_up_wrap"]:b.e["cfn_up_wrap"]+2], avr._avr_cpi(24, count+1)
+                    b.image[b.e["cfn_up_wrap"]:b.e["cfn_up_wrap"]+2], avr._avr_cpi(24, count+2)
                 )
                 for role in (0, 3, 4):
                     b.r[b.e["wireless_ram"]] = role
                     b.run(b.e["cfn_dn_wrap"], b.e["cfn_dn_wrap"]+6)
-                    self.assertEqual(b.r[b.e["cfn_sel_ram"]], count-1+int(role == 3))
+                    self.assertEqual(b.r[b.e["cfn_sel_ram"]], count-1+2*int(role == 3))
                 for idx, (bit, *_) in enumerate(b.options, b.first):
                     before = b.page(idx)
                     self.assertEqual(b.edit(idx), bit)

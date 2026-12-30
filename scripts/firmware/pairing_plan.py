@@ -17,7 +17,10 @@ def plan(fw, other, original_size):
             offset = a.find(value, offset + 1)
     result = dict(sites=sorted(sites), source=fw.sha256, test_sha256=other.sha256)
     # Offsets from the end of the section, FRI, segment and X1T panel footers.
-    for distance in (4, 12, 70, 90):
+    # The two additional X1T-F/O D5 wrappers extend the rollback table
+    # from 96 to 112 bytes. Its CRC still follows the six-byte header.
+    x1t = 106 if a[-112:-108] == b[-112:-108] == b"X1M2" else 90
+    for distance in (4, 12, 70, x1t):
         start = len(a) - distance
         # X1R and XR store their complete link profile across the -90
         # position. A typed field is never a footer checksum.

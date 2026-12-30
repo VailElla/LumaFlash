@@ -39,6 +39,16 @@ _Static_assert(sizeof(struct State) <= 80, "workspace");
 _Static_assert(sizeof(struct Board) == 128, "profile");
 extern const struct Board *binding(void);
 #include "../mode_link/dot.h"
+#include "../tcm.h"
+
+struct MeterBinding {
+    Bytes fec;
+    struct lf_tcm_profile scale;
+};
+#define METER ((volatile struct lf_tcm *)0x200017d0u)
+#define METER_BOARD(b) ((const struct MeterBinding *)(RADIO(b) + 1))
+_Static_assert(sizeof(struct LinkState) <= 128 && sizeof(*METER) <= 48, "meter overlaps mode state");
+
 
 #ifdef LOCAL_PULSE
 /* Local LED only. A9 lamp edits and D6 never arm this mode. Keep the
@@ -128,6 +138,7 @@ static void reset(const struct Board *b) {
     volatile struct State *s = b->s;
     dm_event(&s->dial, 0, DM_RESET, b->options);
     reset_link();
+    METER->phase = METER->last.mask = 0;
     s->slot = s->feedback = s->dirty = 0;
 #ifdef LOCAL_PULSE
     s->pulse = s->remain = 0;
@@ -151,9 +162,70 @@ static u8 total(const struct Board *b) {
 #define start(b) ((b)->start)
 #define use_enable(b) start(b)
 #endif
+static unsigned metered(const struct Board *b, unsigned i) {
+    return i < width(b) && b->mode[1 + start(b) + i] == 0 &&
+           (!use_enable(b) || b->on[start(b) + i] == 1);
+}
+void meter_sample(void) {
+    const struct Board *b = binding();
+#ifdef V860_G3
+    Bytes f = (Bytes)0x20000501u;
+#else
+    Bytes f = RADIO(b)->fifo;
+#endif
+    unsigned g = f[1], key = f[2], i = g - 10;
+    if (*b->role != 3 || f[0] != 0xa9) return;
+    if (g == 80 && key == 0xb3) {
+        if (b->s->dial.tag != 0xb7) reset(b);
+        METER->phase = 0;
+        if ((*b->shot & 15) == 10) lf_tcm_begin(METER);
+    }
+    if (!METER->phase) return;
+    unsigned active = metered(b, i);
+    lf_tcm_frame(METER, g, key, f[3], channel(b), radio_id(b), *b->flags & 1,
+                 active, active ? METER_BOARD(b)->fec[i] : 0);
+}
+void meter_commit(void) {
+    const struct Board *b = binding();
+    if (*b->role == 3)
+        lf_tcm_main(METER, channel(b), radio_id(b), *b->flags & 1,
+                    b->mode + 1 + start(b), 0, METER_BOARD(b)->fec);
+    else METER->phase = 0;
+}
+static unsigned meter_apply(const struct Board *b) {
+    if (*b->role != 3 || *b->menu != 1 || *b->editing != 1 || (*b->mode & 3) == 2 ||
+        *b->busy || *b->irq || *b->hold || *b->shot || *b->guard) return 0;
+    u32 status;
+    __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(status) :: "memory");
+    unsigned changed = 0;
+    for (unsigned j = 0; j < width(b); ++j) {
+        if (!metered(b, j)) continue;
+        unsigned i = j + start(b);
+        unsigned low = *b->flags & b->flags_mask & 4;
+        int v = lf_tcm_take(METER, j, channel(b), radio_id(b), *b->flags & 1,
+                            METER_BOARD(b)->fec[j], &METER_BOARD(b)->scale, 1,
+#ifdef V860_G3
+                            low ? 100 : 70);
+        if (v < 0) continue;
+        v = lf_tcm_six(v);
+        unsigned base = 0;
+        while (base < 42 && base + 2 <= (unsigned)v) base += 6;
+        b->level[i+4] = base;
+#else
+                            low ? b->low : 80);
+        if (v < 0) continue;
+#endif
+        lf_tcm_lock(&b->mode[i+1], &b->level[i], 1, v);
+        b->cache[j] = 253;
+        changed = 1;
+    }
+    if (changed) *b->pending = 1;
+    __asm__ volatile("msr primask,%0" :: "r"(status) : "memory");
+    return changed;
+}
 u32 mode_limit(void) {
     const struct Board *b = binding();
-    return b->first + total(b) - 1 + (*b->role == 3);
+    return b->first + total(b) - 1 + 2 * (*b->role == 3);
 }
 void mode_wrap(void) {
     *binding()->index = mode_limit();
@@ -342,6 +414,13 @@ static void show_field(const struct Board *b, u8 row) {
     }
     Bytes n = s->dial.name, v = s->dial.value;
     u8 key = row - first;
+    if (row == total(b) + 1) {
+        label(n,'T','C','M',0);
+        if (s->feedback == 16) label(v,'O','K',0,0);
+        else if (s->feedback == 17) label(v,'C','H','K',0);
+        else label(v,'S','E','T',0);
+        return;
+    }
     if (row == total(b)) {
         label(n,'L','I','N','K');
         if (LINK_RAM->enabled) label(v,'O','N',0,0);
@@ -385,7 +464,7 @@ static void text(const struct Board *b, u8 line, u8 x, Bytes word) {
 }
 static void render(const struct Board *b, u8 row) {
     volatile struct DialMenu *s = &b->s->dial;
-    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < total(b) + (*b->role == 3); ++i) {
+    for (u8 i = row & 0xfc; i < (row & 0xfc) + 4 && i < total(b) + 2 * (*b->role == 3); ++i) {
         show_field(b, i);
 #ifdef V860_G3
         u8 line = 9 - 2*(i & 3);
@@ -414,7 +493,7 @@ u32 dial_entry(u32 action) {
         return 0;
     }
     u8 row = *b->index - b->first;
-    if (row >= total(b) + (*b->role == 3)) {
+    if (row >= total(b) + 2 * (*b->role == 3)) {
         dm_stop(&s->dial);
         *b->index = b->first;
         return 1;
@@ -427,6 +506,11 @@ u32 dial_entry(u32 action) {
 #else
         return 1;
 #endif
+    }
+    if (row == total(b) + 1) {
+        dm_stop(&s->dial);
+        s->feedback = action == DM_PLUS && meter_apply(b) ? 16 : 17;
+        return 1;
     }
     if (row == total(b)) {
         LINK_RAM->enabled ^= 1;

@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "../../shared/x3_round.h"
+#include "../../shared/tcm.h"
 #include "../../shared/manual_power.h"
 #include "../../shared/x3_updates.h"
 #define UPDATES ((volatile uint32_t *)0x20182838u)
@@ -301,15 +302,13 @@ static void observe(unsigned group, unsigned key, unsigned value, u32 from) {
     if (S->phase != 1 || lin != r->linear) return;
     if (group == 80 && key == 0xb4) {
         S->staged = TICKS;
-        S->phase = value == 2 && r->mask ? 2 : 0;
+        S->phase = lf_tcm_sealed(value, r->mask) ? 2 : 0;
         return;
     }
-    if (group < 10 || group >= 10 + P->ttl || key != (lin ? 0xe5u : 0xb9u)) return;
+    if (group < 10 || group >= 10 + P->ttl || key != lf_tcm_key(lin)) return;
     unsigned i = group-10;
     if (eligible(i)) {
-        r->values[i] = value;
-        r->fec[i] = GROUP(i)->fec;
-        r->mask |= BIT(i);
+        lf_tcm_store(r->values, r->fec, &r->mask, i, value, GROUP(i)->fec);
     }
 }
 u32 panel_transmit(u32 a,u32 b,u32 c,u32 d) {
@@ -341,17 +340,14 @@ static void done(void) {
     volatile Reading *b = &S->complete;
     if (!current(a) || !x3_current(&S->curtain, TICKS-S->staged)) return;
     for (unsigned i=0; i<P->ttl; ++i)
-        if ((a->mask & BIT(i)) && eligible(i) && a->fec[i] == GROUP(i)->fec) {
+        if (LF_TCM_COMMIT(a->mask, i, eligible(i), a->fec[i], GROUP(i)->fec)) {
             if (x3_curtain_changed(&S->curtain) ||
                 S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
             S->complete_id = S->draft_id;
             b->profile = a->profile;
             S->setting[i] = a->sync;
-            b->linear = (b->linear & ~BIT(i)) | (a->linear << i);
-            b->hss = (b->hss & ~BIT(i)) | (a->hss << i);
-            b->values[i] = a->values[i];
-            b->fec[i] = a->fec[i];
-            b->mask |= BIT(i);
+            lf_tcm_store_group(b->values, b->fec, &b->mask, &b->linear, &b->hss,
+                               i, a->values[i], a->fec[i], a->linear, a->hss);
         }
 }
 void panel_fire(unsigned command) {
@@ -370,13 +366,12 @@ void panel_take(unsigned i) {
     start();
     volatile Reading *r = &S->complete;
     volatile Group *g = GROUP(i);
-    unsigned mask = r->mask;
-    r->mask &= ~BIT(i);
+    unsigned mask = lf_tcm_claim(&r->mask, i);
     if (TCM) {
         if ((mask & BIT(i)) && S->complete_id == identity() && r->profile == TCM &&
             S->setting[i] == B(P->tcm) && ((r->linear >> i) & 1u) == linear() &&
             ((r->hss >> i) & 1u) == !!B(P->hss) &&
-            (g->flags & 0xc0) == 0xc0 && r->fec[i] == g->fec) {
+            lf_tcm_matches((g->flags & 0xc0) == 0xc0, r->fec[i], g->fec)) {
             /* The standard calibration reads the menu sync byte. Use
              * the completed shot's B3, even for camera-selected HSS.
              * Conversion is a pure native lookup with no I/O. */

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+import tcm
 from dataclasses import dataclass
 from zlib import crc32
 
@@ -16,8 +17,8 @@ from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000D80
 PAGES = RAM + 32
-TRAILER = 96
-SIZE = len(asm.CODE) + 128 + TRAILER + dial_usb.SLOT + mode_rotary.SIZE
+TRAILER = 112
+SIZE = len(asm.CODE) + 192 + TRAILER + dial_usb.SLOT + mode_rotary.SIZE
 TAG = b"X1M2"
 # 0..9, A..F, blank, n, -, U, S, t, Y, O, L, H, P, r.
 SEGMENTS = bytes.fromhex(
@@ -122,11 +123,13 @@ class Panel:
                     "X1T F preload before unmask",
                 )
             )
+        for site, dest in (((0xB006, 0x9DBC), (0xAFFE, 0xBB34)) if f else ((0xAD9E, 0xA1D4),)):
+            tcm.bind_main(a, patches, [F + site], F + dest, thumb.t_bl, start + asm.OFFSETS["meter_commit"])
         return a.finish()[0], patches
 
     def replacements(self, start, mask):
         e = self.e
-        last = e.cfn_count_orig + len(rows(mask)) // 8 + (19 if mask & 64 else 11)
+        last = e.cfn_count_orig + len(rows(mask)) // 8 + (20 if mask & 64 else 12)
         ops = {
             addr: thumb.t_bl(
                 addr, start + asm.OFFSETS["step" if name == "single" else name]
@@ -203,7 +206,9 @@ class Panel:
         f = self.spec.device["id"] == "x1tf"
         if call("poll") != (0x0800ADC1 if f else 0x0800ABB1):
             raise ValueError("X1T settings service changed")
+        meter = tcm.COMPACT["F" if f else "O"]
         profile = {
+            "scale": int.from_bytes(bytes((meter.units, *meter.offsets)), "little"),
             "group_idx": e.grp_cfn_idx,
             "group": self.spec.settings_base + e.grp_cfn_idx,
             "external": 0x20000059 if f else 0x20000053,

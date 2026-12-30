@@ -104,6 +104,9 @@ def trigger_parameters(did, layout):
 
 
 def build(folder, did, layout, gr):
+    for dep in ("shared/tcm.h", "shared/scene_fields.h"):
+        if not (HERE.parents[1] / dep).is_file():
+            raise FileNotFoundError(dep)
     if gr is None:
         header = HERE.parents[1] / "shared/x3_round.h"
         if not header.is_file():

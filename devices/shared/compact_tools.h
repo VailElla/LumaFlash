@@ -1,7 +1,7 @@
 /* Secondary page on the native TX controls. The LED/STEP page retains
  * its own short-tap semantics. No action is implicit on a page change. */
 #include "compact_meter.h"
-#include "scene_fields.h"
+#include "tcm.h"
 struct tools {
     u8 page, operation, confirm, result;
 };
@@ -32,31 +32,15 @@ static int tool_select(volatile struct tools *t, unsigned button) {
     return 0;
 }
 static unsigned compact_level(unsigned val, unsigned linear, unsigned high) {
-    int level;
-    if (linear || MOUNT_C)
-        level = LF_E5_TENTHS((int)val);
-    else if (MOUNT_N) {
-        int delta = LF_B9_N_DELTA((int)val, high);
-        level = LF_N_TENTHS(delta);
-    } else {
-        int zero = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(high) :
-                   MOUNT_F ? LF_B9_F(high) : LF_B9_L(high);
-        level = LF_10_TENTHS((int)val, zero);
-    }
-    return 1 + (level < 0 ? 0 : level > 130 ? 130 : level);
+    return lf_tcm_packed(LF_TCM_SPEEDLITE(val, linear, high));
 }
 static int compact_convert(unsigned i, unsigned channel, unsigned id, unsigned linear,
                            unsigned fec, unsigned thirds, unsigned floor) {
     volatile struct compact_reading *r = &CM->last;
-    if (i >= 5 || !r->value[i] || channel != r->channel || id != r->id ||
-        !!linear != !!r->protocol || fec != r->fec[i]) return -1;
-    int n = r->value[i] - 1;
-    r->value[i] = 0;
-    if (thirds) {
-        int rem = n % 10;
-        n += LF_THIRD(rem) - rem;
-    }
-    return (unsigned)n > floor ? (int)floor : n;
+    if (i >= 5) return -1;
+    unsigned valid = channel == r->channel && id == r->id && !!linear == !!r->protocol;
+    unsigned sample = lf_tcm_consume(&r->value[i], valid, r->fec[i], fec);
+    return sample ? (int)lf_tcm_grid(sample - 1, thirds, floor) : -1;
 }
 /* The patcher binds this literal to the independent lamp option. */
 static int independent_lamps(void) {

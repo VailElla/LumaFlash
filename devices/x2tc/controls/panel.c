@@ -3,6 +3,7 @@
  * verified payload profile. Native pairing and IRQ handling stay intact. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/tcm.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -15,7 +16,10 @@ typedef uint32_t u32;
 struct Profile {
     u32 ram, config, selection, page2, cursor, frame, glyph, main, menu;
     u32 saved, record, pack, unlock, erase, program, lock, pages;
-    u32 zoom, light, send, build, floor, key_index, chip, ttl_groups, thirds, supplement, mode;
+    u32 zoom, light, send, build, floor, key_index, chip;
+    u8 ttl_groups;
+    struct lf_tcm_profile profile;
+    u32 thirds, supplement, mode;
     u32 bounce, shot, pin;
     u8 mode_offset, repeat;
     u16 battery;
@@ -68,6 +72,7 @@ struct State {
     u8 cycle;
     struct ButtonLights lights;
     struct Continuous continuous;
+    struct lf_tcm meter;
     struct Bank work;
 };
 _Static_assert(sizeof(struct Bank) == 368, "Lighting ABI");
@@ -89,7 +94,7 @@ static int visible(unsigned i, unsigned mode) {
 #define HEAD_GROUP(i) visible(i, GROUP)
 #include "../../shared/button_lights.h"
 static int legal_ttl(unsigned i) {
-    return i >= A && i < A + P->ttl_groups && visible(i, GROUP) && GROUP != WIDE;
+    return i >= A && i - A < P->ttl_groups && visible(i, GROUP) && GROUP != WIDE;
 }
 static unsigned maximum(void) {
     return (flags() & LOW) ? P->floor : 80;
@@ -183,10 +188,23 @@ unsigned panel_select(void) {
     S->browsing = 0;
     return 2;
 }
+void panel_begin(void) {
+    lf_tcm_begin(&S->meter);
+}
+void panel_commit(void) {
+    lf_tcm_main(&S->meter, CFG(5), CFG(6), flags() & LINEAR, &MODE(A), TTL, &FEC(A));
+}
 void panel_mode(void) {
     unsigned i = SEL;
     unsigned before = i < 16 ? MODE(i) : OFF;
     FN(P->mode, void, void)();
+    if (SEL == i && legal_ttl(i) && before == TTL && MODE(i) == M) {
+        unsigned irq = enter();
+        int value = lf_tcm_take(&S->meter, i - A, CFG(5), CFG(6), flags() & LINEAR,
+                                FEC(i), &P->profile, CFG(11) < P->thirds, maximum());
+        if (value >= 0) lf_tcm_lock(&MODE(i), &POWER(i), M, value);
+        leave(irq);
+    }
     if (i < 16 && SEL == i && !legal_ttl(i) && before == OFF && MODE(i) == TTL) {
         /* Some native MODE loops offer TTL for every address. Numeric
          * groups and F have no extra meter slot. Skip straight to M. */
@@ -226,6 +244,11 @@ unsigned panel_step(unsigned down, unsigned p) {
 /* Called from the property sender *before* the normal radio driver.
  * Never turn OFF or an invalid command into an in-range bright pulse. */
 unsigned panel_value(unsigned group, unsigned key, unsigned val) {
+    if (S->ready == READY && S->meter.phase) {
+        int active = legal_ttl(group) && MODE(group) == TTL;
+        lf_tcm_frame(&S->meter, group, key, val, CFG(5), CFG(6), flags() & LINEAR,
+                     active, active ? FEC(group) : 0);
+    }
     if (P->repeat && group == 80) {
         if (key == 0xb3) S->cycle = 1;
         if (key == 0xb4 && S->cycle == 1) S->cycle = val == 2 ? 2 : 3;

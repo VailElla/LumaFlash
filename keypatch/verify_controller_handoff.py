@@ -96,7 +96,8 @@ class Handoff(unittest.TestCase):
 
         sources = (catalog.DOT | catalog.COMPACT | catalog.AVR |
                    catalog.X1T | catalog.X2T | {"v860iin_g3"})
-        self.assertEqual(sources, catalog.TX - catalog.TCM_HEAD - catalog.TCM_GROUP - catalog.TCM_BANK)
+        self.assertEqual(len(sources), 55)
+        self.assertLessEqual(sources, catalog.TCM_GROUP | catalog.TCM_BANK)
         for did, meter_b in product(sorted(sources), (False, True)):
             group = "B" if meter_b else "A"
             address = 10 + meter_b
@@ -117,7 +118,8 @@ class Handoff(unittest.TestCase):
                     self.assertFalse(act(n, "tcm_convert", group=group)["converted"])
                     act(n, "shutter_fire", sequence=seq, now_ms=1)
                     out = act(n, "tcm_convert", group=group)
-                    self.assertFalse(out["native_paths"]["local"] or out["native_paths"]["groups"])
+                    self.assertEqual(out["native_paths"], {"local": False,
+                                     "groups": "individual" if did in catalog.X2T else "bank"})
                     self.assertEqual([r["group"] for r in out["converted"]], [group])
                     mode, power = packets(out["payloads_hex"])
                     code = Target.linear(raw).manual()

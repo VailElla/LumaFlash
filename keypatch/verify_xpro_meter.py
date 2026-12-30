@@ -52,6 +52,22 @@ class Capture(Shot):
 
 
 class XProConversion(unittest.TestCase):
+    def test_shared_x3_grid(self):
+        from families.xpro_panel_code import GRID
+        from verify_shoot_trigger import _run as run_grid
+
+        cpu = _cpu()
+        cpu.mem_write(F, GRID)
+        for value, floor, step, enabled in product(range(241), (70, 80, 90, 100, 130), (0, 1), (0, 1)):
+            for index, arg in enumerate((value, step, floor, step if enabled else 1 - step)):
+                _reg(cpu, index, arg)
+            self.assertEqual(run_grid(cpu, F), _END)
+            level = min(value, floor)
+            if enabled:
+                whole, rem = divmod(level, 10)
+                level = min(floor, whole * 10 + (0, 0, 3, 3, 3, 7, 7, 7, 7, 10)[rem])
+            self.assertEqual(_reg(cpu, 0), level, (value, floor, step, enabled))
+
     def test_separate_c_caller(self):
         for tx in (False, True):
             for i, site in enumerate((0xD936, 0xDA8E)):

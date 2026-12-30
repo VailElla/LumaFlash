@@ -351,6 +351,7 @@
     }
     body.append(header,el("div","wrap",stamp(node.wireless_mode_label || node.kind),
       stamp(node.firmware_mode === "patched" ? "增强" : "原版")),metrics,quick,controls);
+    if (node.tcm_path) body.append(hint("机内 TCM · " + node.tcm_path));
     if (node.display_limit) body.append(hint(node.display_limit + " 仍可分组与试闪。"));
     else if (node.fallback_reason) body.append(hint("本机未能载入模拟镜像，当前仅模拟无线协议。"));
     if (last) body.append(fold("上次操作结果",json(last)));

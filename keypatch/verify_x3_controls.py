@@ -488,6 +488,10 @@ class Layout(unittest.TestCase):
                                         self.assertEqual(values[10+i], 51)
                                         want = standard[d]
                                 self.assertEqual(entry, bytes([0, want]))
+                                # A failed attempt cannot resurrect a stale reading
+                                # after the user restores the earlier protocol or sync.
+                                mask = u.mem_read(0x2005FDA0 + 30, 1)[0]
+                                self.assertFalse(mask & (1 << i))
 
     def test_preset_writes(self):
         for dev in DEVICES:

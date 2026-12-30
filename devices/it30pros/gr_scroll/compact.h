@@ -31,7 +31,7 @@ static unsigned slot(unsigned i) {
  * directed reading while the camera parser holds the current round. */
 __attribute__((used, noinline)) static void meter(unsigned j, unsigned cmd, unsigned val) {
     if (j - FIRST >= SLOTS || MODE(j) != TTL || !B(K_TCM) ||
-        cmd != (LINEAR ? 0xe5u : 0xb9u) || B(K_ROLE) != 3) return;
+        cmd != lf_tcm_key(LINEAR) || B(K_ROLE) != 3) return;
     unsigned phase = B(0x2001ff2c);
     if (phase != 1 && phase != 2) return;
     unsigned i = (B(0x2001fea0) * SLOTS + j - FIRST) & 15;
@@ -53,8 +53,7 @@ __attribute__((naked)) void lamp_fixed(void) {
                      "strb r0,[r3,#1]\n ldr pc,=" STR(K_SEND) "+31\n .ltorg");
 }
 static void set_slot(unsigned j, unsigned mode, unsigned value, unsigned fec) {
-    MODE(j) = mode;
-    POWER_AT(j) = value;
+    lf_tcm_lock(&MODE(j), &POWER_AT(j), mode, value);
     FEC(j) = fec;
     B(K_ENABLED + j) = mode != OFF;
 #if MOUNT_S || MOUNT_C || MOUNT_N

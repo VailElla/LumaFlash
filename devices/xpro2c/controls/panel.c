@@ -1,6 +1,7 @@
 /* Shared Thumb-1 controls. Every board-specific address and scale is
  * provided by the verified profile. Pairing and radio setup are native. */
 #include <stdint.h>
+#include "../../shared/tcm.h"
 #include <stddef.h>
 
 typedef uint8_t u8;
@@ -325,14 +326,12 @@ static void sample(unsigned group, unsigned key, unsigned v, u32 origin) {
     if (S->phase != 1) return;
     if (group == 80 && key == 0xb4) {
         S->staged = NOW;
-        S->phase = v == 2 && p->mask && current(p) ? 2 : 0;
+        S->phase = lf_tcm_sealed(v, p->mask) && current(p) ? 2 : 0;
         return;
     }
-    if (metered(group) && MODE(group) == TTL && key == (p->linear ? 0xe5u : 0xb9u)) {
+    if (metered(group) && MODE(group) == TTL && key == lf_tcm_key(p->linear)) {
         unsigned i = group - 10;
-        p->value[i] = v;
-        p->fec[i] = FEC(group);
-        p->mask |= BIT(i);
+        lf_tcm_store(p->value, p->fec, &p->mask, i, v, FEC(group));
     }
 }
 /* The dedicated PE7 interrupt has already woken the board. The original
@@ -378,10 +377,8 @@ static void commit_main(void) {
     r->sync = p->sync;
     r->tcm = p->tcm;
     for (unsigned i = 0; i < P->ttl; ++i) {
-        if ((p->mask & BIT(i)) && MODE(10 + i) == TTL && FEC(10 + i) == p->fec[i]) {
-            r->value[i] = p->value[i];
-            r->fec[i] = p->fec[i];
-            r->mask |= BIT(i);
+        if (LF_TCM_COMMIT(p->mask, i, MODE(10 + i) == TTL, FEC(10 + i), p->fec[i])) {
+            lf_tcm_store(r->value, r->fec, &r->mask, i, p->value[i], p->fec[i]);
         }
     }
 }
@@ -430,21 +427,17 @@ unsigned panel_value(unsigned group, unsigned key, unsigned v, u32 origin) {
     return v;
 }
 static int level(const volatile struct Reading *r, int v) {
-    if (r->linear || P->brand == 1) return v < LF_TCM_FULL ? LF_E5_TENTHS(v) : 0;
-    if (P->brand == 2) {
-        int delta = LF_TRIGGER_N_DELTA(v, r->sync);
-        int n = LF_N_NUMERATOR(delta);
-        return n <= 0 ? 0 : (n * 0xaaab) >> 19;
-    }
-    return LF_10_TENTHS(v, r->sync ? (int)P->bias_hs : (int)P->bias);
+    unsigned units = P->brand == 1 ? 8 : P->brand == 2 ? 12 : 10;
+    int zero = P->brand == 2 ? -LF_TRIGGER_N_DELTA(0, 0) : (int)P->bias;
+    if (r->sync) zero = P->brand == 2 ? -LF_TRIGGER_N_DELTA(128, 1) : (int)P->bias_hs;
+    return lf_tcm_level(v, r->linear, r->sync, units, zero);
 }
 void panel_take(unsigned group) {
     volatile struct Reading *r = &S->completed;
     if (S->ready != READY || !metered(group) || !TCM) return;
     unsigned i = group - 10;
-    unsigned mask = r->mask;
-    r->mask &= ~BIT(i);
-    if (!current(r) || !(mask & BIT(i)) || r->fec[i] != FEC(group) || MODE(group) != TTL) {
+    unsigned valid = lf_tcm_claim(&r->mask, i);
+    if (!current(r) || !lf_tcm_matches(valid, r->fec[i], FEC(group)) || MODE(group) != TTL) {
         notify(RETRY, NONE);
         return;
     }
@@ -454,12 +447,6 @@ void panel_take(unsigned group) {
         notify(RETRY, NONE);
         return;
     }
-    value = lf_manual(value, maximum(), 0);
-    if (CFG(4) < 3) {
-        unsigned tenths = value;
-        unsigned whole = 0;
-        while (tenths >= 10) { whole += 10; tenths -= 10; }
-        value = whole + LF_THIRD(tenths);
-    }
+    value = lf_tcm_grid(value, CFG(4) < 3, maximum());
     POWER(group) = value;
 }
