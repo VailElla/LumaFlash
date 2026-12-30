@@ -1,4 +1,4 @@
-"""Export LumaFlash platform icons from the Studio SVG and refresh offline artwork."""
+"""Export LumaFlash platform icons from the Gemini Neon R4 SVGs and refresh offline artwork."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 MASTER = ROOT / "studio/static/favicon.svg"
+MASTERS = {"light": MASTER, "dark": MASTER.with_name("favicon-dark.svg"), "mono": MASTER.with_name("favicon-mono.svg")}
 MAC_POINTS = (16, 32, 128, 256, 512)
 WINDOWS = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
 PNG = {"apple-touch-icon.png": 180, "icon-192.png": 192, "icon-512.png": 512}
@@ -21,27 +22,28 @@ WEB = (*PNG, "favicon.ico")
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 
 
-def layers():
-    root = ET.parse(MASTER).getroot()
+def layers(mode="light"):
+    root = ET.parse(MASTERS[mode]).getroot()
     return root, {e.get("id"): e for e in root.iter() if e.get("id")}
 
 
-def image(size: int, platform: str = "desktop"):
+def image(size: int, platform: str = "desktop", mode: str = "light"):
     from PIL import Image
     import resvg_py
 
-    root, ids = layers()
+    root, ids = layers(mode)
     if platform == "touch":
-        del ids["tile"].attrib["clip-path"]
-        ids["tile"].remove(ids["tile"][-1])  # iOS supplies the corner mask.
+        # Apple supplies the mask. Extend the plate all the way into the corners.
+        tile = ids["tile"]
+        del tile.attrib["clip-path"]
+        tile[0].set("d", "M0 0H1024V1024H0Z")
+        tile.remove(tile[-1])
+        root.remove(ids["outer-rim"])
         pad = 0
     elif platform == "web":
         pad = 0
     else:
         pad = 1 if size == 16 else round(size * (.098 if platform == "mac" else .035))
-    if size <= 32:
-        root.remove(ids["facets"])
-        ids["tile"][-1].set("stroke-width", str(1300 / size))
     side = size - pad * 2
     scale = 4 if size <= 256 else 2
     png = resvg_py.svg_to_bytes(svg_string=ET.tostring(root, encoding="unicode"),
@@ -83,12 +85,33 @@ def app_icon(folder: Path, platform: str) -> Path:
     return path
 
 
-def install_mac_catalog(icon: Path, resources: Path, minimum: str) -> str | None:
-    """Give Finder the native catalog as well as the backwards-compatible ICNS."""
-    if not shutil.which("xcrun") or subprocess.run(
-            ["xcrun", "--find", "actool"], capture_output=True).returncode:
-        # Command Line Tools without Xcode can still produce an ICNS-only bundle.
-        return None
+def mac_icon_document(icon: Path) -> Path:
+    """Supply one full-bleed layer per appearance to Icon Composer (Xcode 26+)."""
+    document = icon.with_suffix(".icon")
+    assets = document / "Assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    layers = []
+    for mode in MASTERS:
+        image(1024, "touch", mode).save(assets / f"{mode}.png")
+        layers.append({
+            "name": mode, "image-name": f"{mode}.png", "glass": False,
+            "hidden-specializations": [
+                {"value": mode != "light"},
+                {"appearance": "dark", "value": mode != "dark"},
+                {"appearance": "tinted", "value": mode != "mono"},
+            ],
+        })
+    spec = {
+        "fill": "automatic",
+        "groups": [{"layers": layers, "specular": False, "shadow": {"kind": "neutral", "opacity": 0},
+                    "translucency": {"enabled": False, "value": 0.5}}],
+        "supported-platforms": {"squares": "shared"},
+    }
+    (document / "icon.json").write_text(json.dumps(spec), encoding="utf-8")
+    return document
+
+
+def mac_legacy_catalog(icon: Path) -> Path:
     catalog = icon.with_suffix(".xcassets")
     app = catalog / f"{icon.stem}.appiconset"
     app.mkdir(parents=True, exist_ok=True)
@@ -100,6 +123,17 @@ def install_mac_catalog(icon: Path, resources: Path, minimum: str) -> str | None
         shutil.copyfile(source, app / source.name)
         images.append({"idiom": "mac", "filename": source.name, "size": size, "scale": scale or "1x"})
     (app / "Contents.json").write_text(json.dumps({"info": info, "images": images}), encoding="utf-8")
+    return catalog
+
+
+def install_mac_catalog(icon: Path, resources: Path, minimum: str) -> str | None:
+    """Give Finder the native catalog as well as the backwards-compatible ICNS."""
+    if not shutil.which("xcrun") or subprocess.run(
+            ["xcrun", "--find", "actool"], capture_output=True).returncode:
+        # Command Line Tools without Xcode can still produce an ICNS-only bundle.
+        return None
+    composer = subprocess.run(["xcrun", "--find", "ictool"], capture_output=True).returncode == 0
+    catalog = mac_icon_document(icon) if composer else mac_legacy_catalog(icon)
     output = icon.parent / "compiled-icons"
     output.mkdir(exist_ok=True)
     subprocess.run([
@@ -147,84 +181,97 @@ def export_preview(folder: Path):
     sheet.save(folder / "preview.png")
 
 
-# The workstation adds two viewfinder corners. It stays distinct even without colour.
-FINDER = "M163 388V289Q163 163 289 163H388M837 612V711Q837 837 711 837H612"
-WORKSTATION = {
-    "#fffdb2": "#ffefd4", "#ffde5b": "#ffaf54", "#ff931a": "#ff743c",
-    "#ffbb33": "#ff9752", "#ff6820": "#ff515c", "#ff364e": "#ff4493",
-}
+def stops(gradient):
+    return [stop.attrib["stop-color"] for stop in gradient]
 
 
-def android_mark(trigger: bool, *, mono=False, status=False) -> str:
-    """No baked-in launcher mask. Keep the art inside the 66 dp safe circle on 108 dp."""
-    _, ids = layers()
-    viewport, dp = (940, 24) if status else (1560, 108)
-    pad = (viewport - 1000) // 2
+def android_background(mode: str) -> str:
+    _, ids = layers(mode)
+    top, middle, bottom = stops(ids["bgGrad"])
+    return f"""<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="{top}"
+        android:centerColor="{middle}" android:endColor="{bottom}"/>
+</shape>
+"""
+
+
+def android_mark(mode: str, *, status=False) -> str:
+    """The 620-unit ring occupies 62 dp of Android's 66 dp safe disk."""
+    _, ids = layers(mode)
+    viewport, dp = (744, 24) if status else (1080, 108)
+    pad = (viewport - 1024) // 2
+    ring = ids["optical-ring"]
     lines = [
-        '<!-- Generated by studio/artwork.py from studio/static/favicon.svg. -->',
+        f'<!-- Generated by studio/artwork.py from {MASTERS[mode].name}. -->',
         '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
         '    xmlns:aapt="http://schemas.android.com/aapt"',
         f'    android:width="{dp}dp" android:height="{dp}dp"',
         f'    android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">',
         f'    <group android:translateX="{pad}" android:translateY="{pad}">',
     ]
-    plain = mono or status
-    if trigger:
-        ink = "#FFFFFF" if plain else "#FFF4DF"
-        lines.extend([
-            f'        <path android:strokeColor="{ink}" android:strokeWidth="72"',
-            f'            android:strokeLineCap="round" android:pathData="{FINDER}"/>',
-            '        <group android:pivotX="500" android:pivotY="500" android:scaleX=".76" android:scaleY=".76">',
-        ])
-    paths = list(ids["glyph"])
-    if not plain:
-        paths.extend(ids["facets"])
-    indent = "            " if trigger else "        "
-    for path in paths:
-        outline = path.attrib["d"]
-        if plain:
-            lines.append(indent + f'<path android:fillColor="#FFFFFF" android:pathData="{outline}"/>')
-            continue
-        gradient = ids[path.attrib["fill"][5:-1]]
-        x1, y1, x2, y2 = (gradient.attrib[k] for k in ("x1", "y1", "x2", "y2"))
-        block = [
-            f'<path android:pathData="{outline}">',
-            '    <aapt:attr name="android:fillColor">',
-            f'        <gradient android:startX="{x1}" android:startY="{y1}" android:endX="{x2}" android:endY="{y2}">',
-        ]
-        for stop in gradient:
-            color = stop.attrib["stop-color"]
-            if trigger:
-                color = WORKSTATION.get(color, color)
-            alpha = round(255 * float(stop.get("stop-opacity", "1")))
-            argb = f"#{alpha:02x}" + color[1:]
-            block.append(f'            <item android:offset="{stop.get("offset", "0")}" android:color="{argb}"/>')
-        block.extend(["        </gradient>", "    </aapt:attr>", "</path>"])
-        lines.extend(indent + value for value in block)
-    if trigger:
-        lines.append("        </group>")
+    for kind, path, gradient in (
+        ("stroke", " ".join(p.attrib["d"] for p in ring), ids["ringGrad"]),
+        ("fill", ids["flash-impulse"].attrib["d"], ids["accentGrad"]),
+    ):
+        lines.append(f'        <path android:pathData="{path}"')
+        if kind == "stroke":
+            lines.append(f'            android:strokeWidth="{ring.attrib["stroke-width"]}" android:strokeLineCap="round"')
+        if mode == "mono":
+            # Material You and the status bar use alpha alone. Never include the tile.
+            lines.append(f'            android:{kind}Color="#FFFFFF"/>')
+        else:
+            start, end = stops(gradient)
+            y1, y2 = gradient.attrib["y1"], gradient.attrib["y2"]
+            lines[-1] += ">"
+            lines.extend([
+                f'            <aapt:attr name="android:{kind}Color">',
+                f'                <gradient android:startY="{y1}" android:endY="{y2}"',
+                f'                    android:startColor="{start}" android:endColor="{end}"/>',
+                '            </aapt:attr>',
+                '        </path>',
+            ])
     return "\n".join([*lines, "    </group>", "</vector>", ""])
 
 
+def adaptive_icon(sdk: int) -> str:
+    mono = '    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>\n' if sdk >= 33 else ""
+    return f"""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+{mono}</adaptive-icon>
+"""
+
+
 def compact_svg() -> str:
-    """Two solid planes for disconnected device pages that cannot fetch Studio assets."""
-    _, ids = layers()
-    upper, lower = (path.attrib["d"] for path in ids["glyph"])
+    """Use flat R4 colours on disconnected pages, including file:// previews."""
+    _, light = layers()
+    _, dark = layers("dark")
+    ring = light["optical-ring"]
+    arcs = " ".join(p.attrib["d"] for p in ring)
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
-        '<rect width="1000" height="1000" rx="230" fill="#25192b"/>'
-        f'<path fill="#ffdf65" d="{upper}"/><path fill="#ff7440" d="{lower}"/></svg>'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+        '<style>@media(prefers-color-scheme:dark){'
+        f'.r4-bg{{fill:{stops(dark["bgGrad"])[1]}}}.r4-ring{{stroke:{stops(dark["ringGrad"])[0]}}}'
+        f'.r4-flash{{fill:{stops(dark["accentGrad"])[0]}}}}}</style>'
+        f'<rect class="r4-bg" width="1024" height="1024" rx="230" fill="{stops(light["bgGrad"])[1]}"/>'
+        f'<path class="r4-ring" fill="none" stroke="{stops(light["ringGrad"])[0]}" '
+        f'stroke-width="{ring.attrib["stroke-width"]}" stroke-linecap="round" d="{arcs}"/>'
+        f'<path class="r4-flash" fill="{stops(light["accentGrad"])[0]}" d="{light["flash-impulse"].attrib["d"]}"/></svg>'
     )
 
 
 def resources():
     for app in ("android_flasher", "android_trigger"):
-        target = ROOT / app / "app/src/main/res/drawable"
-        trigger = app == "android_trigger"
-        yield target / "ic_luma.xml", android_mark(trigger)
-        yield target / "ic_luma_mono.xml", android_mark(trigger, mono=True)
-        if trigger:
-            yield target / "ic_stat_trigger.xml", android_mark(True, status=True)
+        res = ROOT / app / "app/src/main/res"
+        for sdk in (26, 33):
+            for name in ("ic_launcher", "ic_launcher_round"):
+                yield res / f"mipmap-anydpi-v{sdk}/{name}.xml", adaptive_icon(sdk)
+        for mode, folder in (("light", "drawable"), ("dark", "drawable-night")):
+            yield res / folder / "ic_launcher_foreground.xml", android_mark(mode)
+            yield res / folder / "ic_launcher_background.xml", android_background(mode)
+        yield res / "drawable/ic_launcher_monochrome.xml", android_mark("mono")
+        if app == "android_trigger":
+            yield res / "drawable/ic_stat_trigger.xml", android_mark("mono", status=True)
 
     # Each of these tools is also served from its own directory, sometimes via file://.
     uri = "data:image/svg+xml," + quote(compact_svg(), safe="/:=,")

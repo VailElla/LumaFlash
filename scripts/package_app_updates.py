@@ -24,8 +24,8 @@ def core_id(root=REPO):
     """Allow UI-only refreshes only across identical desktop runtime sources."""
     patterns = (
         "requirements.txt", "scripts/build_flasher_exe.py", "scripts/firmware/release.json",
-        # This master also supplies the native launcher and the packaged PNG/ICO files.
-        "studio/static/favicon.svg",
+        # These masters also supply the native launcher and the packaged PNG/ICO files.
+        "studio/static/favicon*.svg",
         "flasher/*.py", "flasher/*.m", "studio/*.py", "studio/*.json", "studio/sim/**/*.py",
         "keypatch/*.py", "keypatch/devices/**/*.py", "keypatch/families/**/*.py",
         "ble_bridge/*.py", "ble_bridge/protocols/**/*.py", "devices/**/*.py",

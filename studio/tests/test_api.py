@@ -1301,6 +1301,10 @@ class StudioApiTest(unittest.TestCase):
         status, raw, headers = request(self.port, "/favicon.svg")
         self.assertEqual((status, headers["Content-Type"]), (200, "image/svg+xml"))
         self.assertEqual(raw, studio_server.artwork.MASTER.read_bytes())
+        for master in studio_server.artwork.MASTERS.values():
+            status, raw, headers = request(self.port, "/static/" + master.name)
+            self.assertEqual((status, headers["Content-Type"]), (200, "image/svg+xml"))
+            self.assertEqual(raw, master.read_bytes())
 
     def test_web_icon_exports(self):
         for name in studio_server.artwork.WEB:

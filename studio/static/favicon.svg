@@ -1,60 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
-  <title>LumaFlash</title>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>LumaFlash (Light)</title>
+  <style>@media (max-width: 128px) { #symbol { filter: none } }</style>
   <defs>
-    <linearGradient id="plate" x1=".18" y1="0" x2=".64" y2=".99">
-      <stop stop-color="#392137"/>
-      <stop offset=".52" stop-color="#21172d"/>
-      <stop offset="1" stop-color="#10101d"/>
-    </linearGradient>
-    <radialGradient id="dawn" cx=".16" cy=".28" r=".69">
-      <stop stop-color="#ff8b35" stop-opacity=".24"/>
-      <stop offset="1" stop-color="#ff8b35" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="ember" cx=".75" cy=".87" r=".64">
-      <stop stop-color="#ff492b" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#ff492b" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim" x1=".12" y1="0" x2=".74" y2="1">
-      <stop stop-color="#ffffff" stop-opacity=".64"/>
-      <stop offset=".44" stop-color="#ffffff" stop-opacity=".11"/>
-      <stop offset=".8" stop-color="#ffffff" stop-opacity=".15"/>
-      <stop offset="1" stop-color="#ff724c" stop-opacity=".76"/>
-    </linearGradient>
-    <linearGradient id="rise" gradientUnits="userSpaceOnUse" x1="688" y1="151" x2="263" y2="560">
-      <stop stop-color="#fffdb2"/>
-      <stop offset=".46" stop-color="#ffde5b"/>
-      <stop offset="1" stop-color="#ff931a"/>
-    </linearGradient>
-    <linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="730" y1="402" x2="355" y2="835">
-      <stop stop-color="#ffbb33"/>
-      <stop offset=".47" stop-color="#ff6820"/>
-      <stop offset="1" stop-color="#ff364e"/>
-    </linearGradient>
-    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="297" y1="503" x2="633" y2="179">
-      <stop stop-color="#fff9a6" stop-opacity=".04"/>
-      <stop offset=".55" stop-color="#ffffff" stop-opacity=".26"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity=".05"/>
-    </linearGradient>
-    <linearGradient id="prism" gradientUnits="userSpaceOnUse" x1="680" y1="372" x2="365" y2="601">
-      <stop stop-color="#fff6b4" stop-opacity=".09"/>
-      <stop offset="1" stop-color="#fff1cf" stop-opacity=".24"/>
-    </linearGradient>
-    <clipPath id="mask">
-      <path d="M319 0H681C794 0 849 13 894 44Q932 68 956 106C987 151 1000 206 1000 319V681C1000 794 987 849 956 894Q932 932 894 956C849 987 794 1000 681 1000H319C206 1000 151 987 106 956Q68 932 44 894C13 849 0 794 0 681V319C0 206 13 151 44 106Q68 68 106 44C151 13 206 0 319 0Z"/>
+    <clipPath id="squircleClip">
+      <path d="M 347.478 2.000 L 676.522 2.000 C 776.001 2.000, 825.740 2.000, 879.282 18.930 C 937.742 40.208, 983.792 86.258, 1005.070 144.718 C 1022.000 198.260, 1022.000 247.999, 1022.000 347.478 L 1022.000 676.522 C 1022.000 776.001, 1022.000 825.740, 1005.070 879.282 C 983.792 937.742, 937.742 983.792, 879.282 1005.070 C 825.740 1022.000, 776.001 1022.000, 676.522 1022.000 L 347.478 1022.000 C 247.999 1022.000, 198.260 1022.000, 144.718 1005.070 C 86.258 983.792, 40.208 937.742, 18.930 879.282 C 2.000 825.740, 2.000 776.001, 2.000 676.522 L 2.000 347.478 C 2.000 247.999, 2.000 198.260, 18.930 144.718 C 40.208 86.258, 86.258 40.208, 144.718 18.930 C 198.260 2.000, 247.999 2.000, 347.478 2.000 Z"/>
     </clipPath>
+    <linearGradient id="bgGrad" x1="512" y1="2" x2="512" y2="1022" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#F8F9FB"/>
+      <stop offset="100%" stop-color="#ECEEF3"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="512" y1="2" x2="512" y2="1022" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="rgba(255,255,255,1.0)"/>
+      <stop offset="42%" stop-color="rgba(255,255,255,0)"/>
+      <stop offset="100%" stop-color="rgba(15,23,42,0.09)"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="512" y1="202" x2="512" y2="822" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#25282E"/>
+      <stop offset="100%" stop-color="#14161A"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="512" y1="202" x2="512" y2="822" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E8741E"/>
+      <stop offset="100%" stop-color="#C9520B"/>
+    </linearGradient>
+    <filter id="subtleDepth" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="rgba(15,23,42,0.09)" flood-opacity="1"/>
+    </filter>
   </defs>
-  <g id="tile" clip-path="url(#mask)">
-    <rect width="1000" height="1000" fill="url(#plate)"/>
-    <rect width="1000" height="1000" fill="url(#dawn)"/>
-    <rect width="1000" height="1000" fill="url(#ember)"/>
-    <path d="M319 0H681C794 0 849 13 894 44Q932 68 956 106C987 151 1000 206 1000 319V681C1000 794 987 849 956 894Q932 932 894 956C849 987 794 1000 681 1000H319C206 1000 151 987 106 956Q68 932 44 894C13 849 0 794 0 681V319C0 206 13 151 44 106Q68 68 106 44C151 13 206 0 319 0Z" fill="none" stroke="url(#rim)" stroke-width="14"/>
+
+  <g id="tile" clip-path="url(#squircleClip)">
+    <path d="M 347.478 2.000 L 676.522 2.000 C 776.001 2.000, 825.740 2.000, 879.282 18.930 C 937.742 40.208, 983.792 86.258, 1005.070 144.718 C 1022.000 198.260, 1022.000 247.999, 1022.000 347.478 L 1022.000 676.522 C 1022.000 776.001, 1022.000 825.740, 1005.070 879.282 C 983.792 937.742, 937.742 983.792, 879.282 1005.070 C 825.740 1022.000, 776.001 1022.000, 676.522 1022.000 L 347.478 1022.000 C 247.999 1022.000, 198.260 1022.000, 144.718 1005.070 C 86.258 983.792, 40.208 937.742, 18.930 879.282 C 2.000 825.740, 2.000 776.001, 2.000 676.522 L 2.000 347.478 C 2.000 247.999, 2.000 198.260, 18.930 144.718 C 40.208 86.258, 86.258 40.208, 144.718 18.930 C 198.260 2.000, 247.999 2.000, 347.478 2.000 Z" fill="url(#bgGrad)"/>
+
+    <g id="symbol" filter="url(#subtleDepth)">
+      <g id="optical-ring" fill="none" stroke="url(#ringGrad)" stroke-width="72.0" stroke-linecap="round">
+        <path d="M 671.113 288.932 A 274.000 274.000 0 0 1 528.727 785.489"/>
+        <path d="M 352.887 735.068 A 274.000 274.000 0 0 1 495.273 238.511"/>
+      </g>
+      <path id="flash-impulse" d="M 589.523 268.813 Q 604.000 217.000 572.653 260.721 L 393.021 511.260 Q 376.000 535.000 405.212 535.000 L 488.094 535.000 Q 496.000 535.000 493.872 542.615 L 434.477 755.187 Q 420.000 807.000 451.347 763.279 L 630.979 512.740 Q 648.000 489.000 618.788 489.000 L 535.906 489.000 Q 528.000 489.000 530.128 481.385 Z" fill="url(#accentGrad)"/>
+    </g>
+    <path d="M 346.685 3.500 L 677.315 3.500 C 776.133 3.500, 825.543 3.500, 878.730 20.318 C 936.801 41.454, 982.546 87.199, 1003.682 145.270 C 1020.500 198.457, 1020.500 247.867, 1020.500 346.685 L 1020.500 677.315 C 1020.500 776.133, 1020.500 825.543, 1003.682 878.730 C 982.546 936.801, 936.801 982.546, 878.730 1003.682 C 825.543 1020.500, 776.133 1020.500, 677.315 1020.500 L 346.685 1020.500 C 247.867 1020.500, 198.457 1020.500, 145.270 1003.682 C 87.199 982.546, 41.454 936.801, 20.318 878.730 C 3.500 825.543, 3.500 776.133, 3.500 677.315 L 3.500 346.685 C 3.500 247.867, 3.500 198.457, 20.318 145.270 C 41.454 87.199, 87.199 41.454, 145.270 20.318 C 198.457 3.500, 247.867 3.500, 346.685 3.500 Z" fill="none" stroke="url(#rimGrad)" stroke-width="3"/>
   </g>
-  <g id="glyph">
-    <path fill="url(#rise)" d="M819 183Q840 183 826 198L694 333Q682 345 665 345H459Q451 345 445 350L183 566Q160 585 171 558L271 324C313 225 372 183 471 183Z"/>
-    <path fill="url(#fall)" d="M487 411H771Q797 411 777 428L261 855Q236 875 249 846L364 599H267Q243 599 261 584L461 420Q472 411 487 411Z"/>
-  </g>
-  <g id="facets">
-    <path fill="url(#fold)" d="M819 183Q840 183 826 198L694 333Q682 345 665 345H459Q451 345 445 350L303 467C322 291 456 183 603 183Z"/>
-    <path fill="url(#prism)" d="M487 411H771Q797 411 777 428L364 599H267Q243 599 261 584L461 420Q472 411 487 411Z"/>
-  </g>
+  <path id="outer-rim" d="M 347.478 2.000 L 676.522 2.000 C 776.001 2.000, 825.740 2.000, 879.282 18.930 C 937.742 40.208, 983.792 86.258, 1005.070 144.718 C 1022.000 198.260, 1022.000 247.999, 1022.000 347.478 L 1022.000 676.522 C 1022.000 776.001, 1022.000 825.740, 1005.070 879.282 C 983.792 937.742, 937.742 983.792, 879.282 1005.070 C 825.740 1022.000, 776.001 1022.000, 676.522 1022.000 L 347.478 1022.000 C 247.999 1022.000, 198.260 1022.000, 144.718 1005.070 C 86.258 983.792, 40.208 937.742, 18.930 879.282 C 2.000 825.740, 2.000 776.001, 2.000 676.522 L 2.000 347.478 C 2.000 247.999, 2.000 198.260, 18.930 144.718 C 40.208 86.258, 86.258 40.208, 144.718 18.930 C 198.260 2.000, 247.999 2.000, 347.478 2.000 Z" fill="none" stroke="rgba(15,23,42,0.10)" stroke-width="1.5"/>
 </svg>
