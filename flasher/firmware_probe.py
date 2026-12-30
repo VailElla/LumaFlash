@@ -28,6 +28,8 @@ _KP_DIR = str(
 if os.path.isdir(_KP_DIR) and _KP_DIR not in sys.path:
     sys.path.insert(0, _KP_DIR)
 
+import v100_image
+
 try:
     from dfuse import DfuSeError, is_dfuse, unpack_dfu  # type: ignore[import-not-found]
     from fri import is_fri, unpack_fri  # type: ignore[import-not-found]
@@ -85,6 +87,7 @@ class FirmwareInfo:
     base_addr: int | None = None
     g3_container_name: str = ""    # G3 V2.0 容器内嵌文件名
     g3_is_v2_container: bool = False
+    v100_single: bool = False
     g1_arch_flag: int | None = None
     arm_vector_ok: bool | None = None
     arm_initial_sp: int | None = None
@@ -136,6 +139,11 @@ class FirmwareInfo:
 
         if not self.payload or len(self.payload) != self.payload_size:
             raise ValueError(f"{protocol} 固件镜像为空或长度与声明不符")
+        if self.v100_single or v100_image.detected(self.payload):
+            v100_image.validate(self.payload)
+            if (protocol != "G3" or self.g3_is_v2_container or self.base_addr != v100_image.BASE
+                    or self.payload != self.raw_bytes or hashlib.sha256(self.payload).hexdigest() != self.sha256):
+                raise ValueError("V100 单触点仅支持完整的 G3 Legacy 应用文件。")
         base = self.base_addr if self.base_addr is not None else 0
         if protocol == "G1":
             arch = G1_ARCH_MAP.get(self.g1_arch_flag if self.g1_arch_flag is not None else 0)
@@ -167,6 +175,7 @@ class FirmwareInfo:
             "target_mcu": self.target_mcu,
             "base_addr": f"0x{self.base_addr:08X}" if self.base_addr is not None else None,
             "g3_is_v2_container": self.g3_is_v2_container,
+            "v100_single": self.v100_single,
             "g3_container_name": self.g3_container_name,
             "g1_arch_flag": self.g1_arch_flag,
             "arm_vector_ok": self.arm_vector_ok,
@@ -508,6 +517,13 @@ def inspect_firmware(
     warnings = []
     errors = []
     valid = True
+    single = v100_image.detected(raw)
+    if single:
+        try:
+            v100_image.validate(raw)
+        except ValueError as exc:
+            errors.append(str(exc))
+            valid = False
     if file_size == 0:
         valid = False
         errors.append("固件文件为空（0 字节）")
@@ -531,7 +547,8 @@ def inspect_firmware(
         valid=valid,
         warnings=warnings,
         errors=errors,
-        model_hint=_guess_model_from_filename(fname),
+        model_hint=v100_image.TITLE if single else _guess_model_from_filename(fname),
+        v100_single=single,
         expected_vid=0x0483,
         expected_pid=0x572B,
         target_mcu="STM32 / AT32 (G3 HID)",
@@ -712,7 +729,7 @@ def check_compatibility(
         if dev_is_v2:
             if not valid_g3_device_id(dev_id):
                 reasons.append("G3 V2.0 设备未返回有效型号 ID，请重新扫描设备")
-            elif expected_g3_v2 is False:
+            elif expected_g3_v2 is False or fw.v100_single:
                 reasons.append(
                     f"硬件协议代次冲突：当前连接的硬件为 G3 V2.0 设备（硬件直报 ID: '{dev_id or '未知'}'），"
                     f"但所选目标机型属于 G3 Legacy 系列（'{fw.filename}'），严禁跨代混刷！"
@@ -746,7 +763,7 @@ def check_compatibility(
                             "请核对型号无误后打包 V2.0 容器或勾选强制刷写。"
                         )
         else:
-            if dev_id:
+            if dev_id and not fw.v100_single:
                 reasons.append("G3 协议与已记录的型号 ID 冲突，请重新扫描设备")
             if fw.payload_size > G3_LEGACY_MAX_BLOCKS * G3_BLOCK_SIZE:
                 reasons.append("G3 Legacy 固件超过 4096 块（4 MiB），无法编码块号")
@@ -762,6 +779,8 @@ def check_compatibility(
                     "但当前设备未响应 V2.0 握手（表现为 G3 Legacy）。"
                     "已禁止降级擦写，请重新插拔扫描并核对设备。"
                 )
+            elif fw.v100_single:
+                warnings.append("V100 单触点适用于五款 V100。G3 Legacy 无法核实机身，连接信息仅供参考。")
             else:
                 warnings.append(
                     "G3 Legacy 设备底层协议不校验设备型号，请务必确认所选固件与当前机身型号及卡口完全一致"

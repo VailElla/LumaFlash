@@ -14,8 +14,8 @@ import zipfile
 
 import public_release as compat
 from check_compliance import check_bytes, check_text, rules
-from firmware import archive, build
-from flasher import online, release_contract as contract
+from firmware import archive, build, v100_single
+from flasher import online, release_contract as contract, v100_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "VailElla/LumaFlash"
@@ -36,7 +36,7 @@ def replay_downloads(doc, assets):
         feed = online.OnlineFirmware(cache, fetch=lambda path, limit: data[path])
         if feed.catalog(source)["offline"]:
             raise ValueError("Unexpected offline fallback")
-        for row in doc["targets"]:
+        for row in [*doc["targets"], doc[v100_catalog.FIELD]]:
             fw = feed.load(source, row["id"], row["sha256"], official=True)
             if fw.raw_bytes != (assets.parent / "tree" / row["path"]).read_bytes():
                 raise ValueError(f"Studio readback failed for {row['id']}")
@@ -100,6 +100,9 @@ def readme(doc):
         "**刷入 X3 Pro N 会改写热靴固件**，基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
         "本项目由社区维护，与设备制造商无隶属关系。仅在有权使用的设备上操作。", "",
     ]
+    if v100_catalog.FIELD in doc:
+        lines += ["**V100 单触点** · 机顶闪 / V100 / 单触点 · G3 Legacy。"
+                  + v100_catalog.HELP + " 需要品牌协议时继续选择相应的标准版。", ""]
     for category in CATEGORIES:
         rows = [r for r in doc["targets"] if r["category"] == category]
         families = Counter(r["family"] for r in rows)
@@ -187,10 +190,15 @@ def generate(local, inputs, terms):
         files[path] = data
         files[folder + "/info.json"] = archive.json_bytes(info)
         doc["targets"].append(row)
+    single = v100_single.build(doc, local, inputs)
+    for key in v100_catalog.image.MODELS:
+        replay.replay(0, key, devices[key], single)
+    files[doc[v100_catalog.FIELD]["path"]] = single.raw_bytes
+    files[v100_catalog.FOLDER + "/info.json"] = v100_single.info(doc)
     manifest = archive.json_bytes(doc)
     if len(manifest) > online.MIB or online._parse(manifest) != doc:
         raise ValueError("Full manifest is incompatible with Studio")
-    if len(files) != 2 * len(devices):
+    if len(files) != 2 * (len(devices) + 1):
         raise ValueError("Expected one image and info.json per target")
     files.update({"manifest.json": manifest, "README.md": readme(doc)})
     for path, data in files.items():
@@ -227,7 +235,7 @@ def package(local, inputs, output, terms):
         replay_downloads(doc, assets)
         stage.rename(output)
     targets = doc["targets"]
-    print(f"Verified {len(targets)} Studio downloads, {len(targets)} virtual transfers, "
+    print(f"Verified {len(targets) + 1} Studio downloads, {len(targets) + len(v100_catalog.image.MODELS)} virtual transfers, "
           f"{len(CATEGORIES) + 1} ZIPs and {len({r['family'] for r in targets})} families")
     print(Counter(r["format"] for r in doc["targets"]))
     return doc

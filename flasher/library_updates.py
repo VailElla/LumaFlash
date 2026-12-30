@@ -96,6 +96,9 @@ def reconstruct(base, release, raw, save):
                     remaining.remove(stem + ".fw")
             # This also checks pairing-only changes and unchanged images in a new catalog.
             inspect_image(row, data, "2867")
+            if catalog.single and digest == catalog.single["reference"]:
+                from .v100_catalog import materialize
+                materialize(catalog.single, data, "2867")
             save(digest, data)
         if remaining:
             raise ValueError("Unexpected firmware library members")

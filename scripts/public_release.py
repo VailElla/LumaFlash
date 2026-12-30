@@ -17,7 +17,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from flasher import local_patch as patch
 from flasher.firmware_probe import inspect_firmware
 from flasher.online import _parse
-from firmware import archive
+from flasher import v100_catalog
+from firmware import archive, v100_single
 
 BASELINES = {"it32", "v100c", "v100n", "v100s", "v100o", "v100f"}
 PUBLIC_FIELDS = ("schema", "version", "commit", "profile", "pairing", "count", "source_date")
@@ -98,6 +99,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
             raise ValueError(f"Change file did not reproduce {row['id']}")
         content["patches/" + filename] = delta
         public["targets"].append(row)
+    v100_single.build(public, local, inputs)
     content["manifest.json"] = archive.json_bytes(public)
     if len(content["manifest.json"]) > 1024 * 1024:
         raise ValueError("Release manifest exceeds the client limit")
@@ -203,6 +205,8 @@ def verify(folder: Path, inputs: Path | None):
             base = limited(path)
             result = patch.apply(row, content["patches/" + spec["filename"]], base)
             check_image(row, result)
+            if row["id"] == v100_catalog.REFERENCE and v100_catalog.FIELD in doc:
+                v100_catalog.materialize(doc[v100_catalog.FIELD], result, "2867")
             if "lumasync" in row:
                 variant, changes = patch.panel_variant(row)
                 result = patch.apply(variant, changes, base)
@@ -213,7 +217,8 @@ def verify(folder: Path, inputs: Path | None):
 
 def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool | None = None):
     doc, content = unpack(bundle)
-    row = archive.table(doc).get(target)
+    single = target == v100_catalog.image.TARGET and v100_catalog.FIELD in doc
+    row = archive.table(doc).get(v100_catalog.REFERENCE if single else target)
     if not row:
         raise ValueError("Unknown target")
     if panel or (panel is None and "lumasync" in row):
@@ -222,6 +227,9 @@ def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: boo
         changes = content["patches/" + row["patch"]["filename"]]
     result = patch.apply(row, changes, limited(base))
     check_image(row, result)
+    if single:
+        row = doc[v100_catalog.FIELD]
+        result = v100_catalog.materialize(row, result).raw_bytes
     if output.suffix.lower() != Path(row["filename"]).suffix.lower():
         raise ValueError("Use the same file extension as the catalog image")
     with output.open("xb") as file:

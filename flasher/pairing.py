@@ -5,7 +5,7 @@ import re
 import struct
 from zlib import crc32
 
-from .firmware_probe import inspect_firmware, pack_g3_v2_container
+from .firmware_probe import inspect_firmware, pack_g3_v2_container, v100_image
 
 PUBLIC = 0xD789
 DEFAULT = f"{PUBLIC:04X}"
@@ -94,6 +94,9 @@ def rewrite(fw, plan, key, *, source=PUBLIC):
         struct.pack_into("<I", body, limit, value)
     for pos, end, kind in panel:
         body[pos:end] = after[kind]
+    if fw.v100_single:
+        fw.flash_segments("G3")
+        v100_image.reseal(body)
     if fw.protocol == "G1":
         data = fri.repack_fri(fw.raw_bytes, bytes(body))
     elif fw.protocol == "G2":

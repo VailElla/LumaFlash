@@ -309,6 +309,12 @@ class G3Flasher:
         # 1. 开刷前永远对真实打开的 HID 句柄执行实时 A0 握手复核（防缓存陈旧/插错设备/误降级）
         expected_v2 = v2_mode
         expected_id = (device_id or "").strip()
+        if fw.v100_single:
+            # A Legacy scan has no A1 model. A descriptive hint is not a
+            # protocol switch. Still require a live Legacy handshake below.
+            if expected_v2:
+                raise G3ProtocolError("V100 单触点需要 G3 Legacy。")
+            expected_v2, expected_id = False, ""
         report("init", 0, total_bytes, "正在开刷前实时复核 G3 硬件协议与型号 ID (A0 握手)...")
         live_v2, live_id = probe_g3_device(self.tx, timeout_ms=420, retries=2)
         live_id = (live_id or "").strip()

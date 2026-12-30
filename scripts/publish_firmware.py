@@ -113,9 +113,26 @@ def verify_catalog(doc, tree, files, *, published=None):
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
+    catalog = full.v100_catalog
+    single = doc.get(catalog.FIELD)
     if published is None:
         readme = full.readme(doc)
-    if (len(seen) != len(required) + len(editions)
+        if not single:
+            raise ValueError("Missing the V100 single-contact edition")
+    if single:
+        catalog.validate(doc)
+        path = single["path"]
+        metadata = catalog.FOLDER + "/info.json"
+        base = (tree / targets[catalog.REFERENCE]["path"]).read_bytes()
+        fw = catalog.materialize(single, base)
+        probe = catalog.materialize(single, base, "2867")
+        if (fw.sha256 in seen or files.get(path) != fw.sha256 or fw.raw_bytes != (tree / path).read_bytes()
+                or probe.sha256 != single["pairing_plan"]["test_sha256"]
+                or (tree / metadata).read_bytes() != full.v100_single.info(doc)):
+            raise ValueError("Unexpected V100 single-contact file, metadata or pairing plan")
+        expected.update((path, metadata))
+        seen.add(fw.sha256)
+    if (len(seen) != len(required) + len(editions) + int(bool(single))
             or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 
@@ -126,6 +143,10 @@ def record(doc):
         fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
         data = {k: row[k] for k in fields}
         data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
+        single = doc.get(full.v100_catalog.FIELD)
+        if single and row["id"] in single["inputs"]:
+            data["single_contact"] = single["sha256"]
+            data["single_contact_plan"] = archive.sha(archive.json_bytes(single["pairing_plan"]))
         if "linked" in row:
             data["linked"] = row["linked"]["sha256"]
             data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
@@ -139,7 +160,8 @@ def affected(previous, current):
     # catalog-only edits must not recursively propose more firmware releases.
     return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
             if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
-            or a[k].get("linked") != b[k].get("linked")}
+            or a[k].get("linked") != b[k].get("linked")
+            or a[k].get("single_contact") != b[k].get("single_contact")}
 
 
 def validate_pairing(previous, current):
@@ -207,6 +229,7 @@ def verify_legacy(folder, doc):
     old = json.loads((folder / "manifest.json").read_bytes())
     rows = archive.table(old)
     if (old["commit"] != doc["commit"] or old["version"] != doc["version"]
+            or old.get(full.v100_catalog.FIELD) != doc.get(full.v100_catalog.FIELD)
             or old["pairing"] != "D789" or old["profile"] != "shared-default"
             or rows.keys() != archive.table(doc).keys()):
         raise ValueError("Compatibility bundle does not belong to this snapshot")

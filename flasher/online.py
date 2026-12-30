@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 
 from .firmware_probe import inspect_firmware
-from . import local_patch, pairing, release_contract as contract
+from . import local_patch, pairing, release_contract as contract, v100_catalog
 
 RETIRED_SOURCE = "https://raw.githubusercontent.com/VailElla/LumaFlash/firmware/manifest.json"
 PINNED = contract.Release(contract.PREFIX + contract.FIRST_UNIFIED, contract.FIRST_UNIFIED,
@@ -127,6 +127,7 @@ def _parse(data):
                 if not isinstance(plan, dict) or plan.get("source") != image["sha256"]:
                     raise ValueError("完整固件缺少匹配的配对记录。")
         ids.add(row["id"])
+    v100_catalog.validate(doc)
     return doc
 
 
@@ -156,6 +157,7 @@ def _check_companion(full, changes):
             or full.get("pairing") != pairing.DEFAULT or changes.get("pairing") != pairing.DEFAULT
             or changes["version"] != full["version"]
             or changes.get("commit") != full["commit"]
+            or changes.get(v100_catalog.FIELD) != full.get(v100_catalog.FIELD)
             or hardware(full, "linked") != hardware(changes, "lumasync")):
         raise ValueError("更新包与当前完整固件版本不匹配，请稍后重新获取。")
 
@@ -269,6 +271,8 @@ class OnlineFirmware:
             if "linked" in row:
                 entry["linked"] = {"sha256": row["linked"]["sha256"]}
             targets.append(entry)
+        if single := doc.get(v100_catalog.FIELD):
+            targets.append({k: single.get(k) for k in fields})
         return dict(source=source, version=doc["version"], offline=offline, targets=targets)
 
     def _change_file(self, source, version, row):
@@ -320,6 +324,13 @@ class OnlineFirmware:
             if contract.unified_asset_version(source, contract.FULL_MANIFEST) != doc["version"]:
                 raise ValueError("完整固件来源与当前发布不符。")
         row = next((r for r in doc["targets"] if r["id"] == target), None)
+        if target == v100_catalog.image.TARGET and v100_catalog.FIELD in doc:
+            row = doc[v100_catalog.FIELD]
+            if panel or digest != row["sha256"]:
+                raise ValueError("V100 单触点清单已更新，请重新获取。")
+            if doc.get("distribution") or contract.unified_asset_version(source, contract.FULL_MANIFEST) is None:
+                reference = self.load(source, v100_catalog.REFERENCE, row["reference"], base=base, official=official)
+                return v100_catalog.materialize(row, reference.raw_bytes, pairing_key)
         inline = None
         if row and panel:
             if "linked" in row:
@@ -370,6 +381,8 @@ class OnlineFirmware:
         if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("固件长度或 SHA-256 不符")
         fw = inspect_firmware(data, filename=row["filename"])
+        if target == v100_catalog.image.TARGET and v100_catalog.FIELD in doc:
+            v100_catalog.image.validate(data)
         if (not fw.valid or fw.from_zip or fw.protocol != row["generation"]
                 or (fw.protocol == "G3" and not fw.arm_vector_ok)):
             raise ValueError("固件格式或协议错误 " + " ".join(fw.errors))
