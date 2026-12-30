@@ -25,6 +25,7 @@ OWNERS = {
                       "speedlite_cm4_native_ttl families.proii_direct families.studio_direct "
                       "families.avr_direct families.legacy_direct families.compact_direct families.it32_direct x3_meter"),
     "x3_meter": "x3c_canon_ttl x3_brand_ttl x3pro_native_ttl",
+    "families.proii_multi": "devices.ad200proii_mask families.proii_round",
     "families.compact_direct": "families.cm0_dfuse",
     "families.ad_radio": "devices.ad100 devices.ad200 devices.ad300",
     "families.cm0_flash": "devices.ad400 devices.ad1200",

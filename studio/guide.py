@@ -234,24 +234,24 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "8e68aaef3974c56f2e8dc098bcb6c14badc6d3b83634f232c7c076e65f32027b",
-        "db349b231a04bdea2ebb7fda44241282c1f2de59108123c3abfbaeb28dd57daa",
+        "66d2820a8a43701a5996ce5aa19f8b1c1c03c4c81ef74e017ee3c2e05bdafc4d",
+        "97d9033167c33f3e97a80b4bc9994382faf42c2374738c16efc68bf8d1e9f0bf",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "13b42e78e3c1f8e79f6669784cb191b4539c51c2669274e0b19cc11470fd8699",
-        "4ff332f068129effbf59eebf5bb74506f7037d29bc62609add12ea350c4a1edb",
+        "568fabcf2521952762d9be469469b55ca887007495a2c80434d761140182cd81",
+        "6a5456293645128e201abe8baf61c8368a05e68d6a1ffa94a7ac1131494dcbe2",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "fcf5104a8871c228572f0d9096862054095012d75fa094fcd37dbb844449ddfc",
-        "88870e17caa7e3cc5a9609f894518d898e7a9dd42886f3699a74cba7adef38f3",
+        "13e8376efc99de366c13bf504ae84d80fd914011ce8eae882ed01de597885b9b",
+        "d39b75d0906bc8964412daef575092d906cb6d67cb41995c0e20e2d44e489eae",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "b18ae976ac8ec8864858bc48a15dd43e3d241c52a23223484e92572950b849e4",
-        "b5e05307b87f41ffdac6e7a81499f552d77bf0bd51df0a6e32d85ef8dfde302d",
+        "b6104de1483fa46cb2e50e31c436c3e2ad0ea134a7054c0f5e7f0b7f4990e221",
+        "1217057afc14b54515b027ad7091ddd982dd48a26926ef91d4407c7df82471b7",
     ),
 }
 
@@ -259,6 +259,15 @@ _N_TTL_OUTPUTS = {
 # Historical, already accepted exact images remain recognizable by their
 # whole-file digest. These records are never consulted when building.
 _N_HISTORICAL_OUTPUTS = {
+    # Before single-contact validation on preset recall.
+    "8e68aaef3974c56f2e8dc098bcb6c14badc6d3b83634f232c7c076e65f32027b": (False, False),
+    "db349b231a04bdea2ebb7fda44241282c1f2de59108123c3abfbaeb28dd57daa": (False, True),
+    "13b42e78e3c1f8e79f6669784cb191b4539c51c2669274e0b19cc11470fd8699": (False, False),
+    "4ff332f068129effbf59eebf5bb74506f7037d29bc62609add12ea350c4a1edb": (False, True),
+    "fcf5104a8871c228572f0d9096862054095012d75fa094fcd37dbb844449ddfc": (True, False),
+    "88870e17caa7e3cc5a9609f894518d898e7a9dd42886f3699a74cba7adef38f3": (True, True),
+    "b18ae976ac8ec8864858bc48a15dd43e3d241c52a23223484e92572950b849e4": (True, False),
+    "b5e05307b87f41ffdac6e7a81499f552d77bf0bd51df0a6e32d85ef8dfde302d": (True, True),
     # Previous linked builds from both branches, for import only.
     "dfa85c9c0572c3e012bdf88c4dee6741d4e2b9f61a12267a2672b93fc57bc135": (False, True),
     "df92f1455708469f85ee9f232bef813132267127428b91d861cf4601f5a0f114": (False, True),

@@ -215,6 +215,21 @@ class Multi(unittest.TestCase):
             send(second, 0xB300, 0xBE02, 0xBF07, 0xB402)
             self.assertIsNone(w.take(second, now_ms=0))
 
+    def test_native_directed_timing_needs_a_complete_previous_bank(self):
+        image = _image("ad200proii_mask")
+        timing = ["a950b300", "a950be02", "a950bf07", "a90ab402", "d519", "d519"]
+        full = ["a950b300", "a950b102", "a90abd28", "a950be05", "a950bf07", "a90ab402", "d519"]
+        pair = Pair(image)
+
+        def pulses(frames):
+            return len(pair.play(frames, extra=False, interval_ms=1000)[0]["widths"])
+
+        self.assertEqual(pulses(full), 5)
+        self.assertEqual(pulses(timing), 2)
+        self.assertEqual(pulses([p for p in full if p != "a950be05"]), 0)
+        self.assertEqual(pulses(timing), 0)
+        self.assertEqual(pulses(full), 5)
+
     def test_preparation_lifetime(self):
         from exposure import MultiWindow
 

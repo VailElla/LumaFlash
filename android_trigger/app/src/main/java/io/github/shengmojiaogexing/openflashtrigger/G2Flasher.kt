@@ -32,6 +32,7 @@ class G2Flasher(
         const val STATE_DFU_IDLE = 2
         const val STATE_DFU_DNBUSY = 4
         const val STATE_DFU_DNLOAD_IDLE = 5
+        const val STATE_DFU_MANIFEST = 7
         const val STATE_DFU_ERROR = 10
 
         private val SEG_RE = Regex("^\\s*(\\d+)\\*(\\d+)\\s*([BKMbkm]?)\\s*([a-gA-G])\\s*$")
@@ -112,7 +113,10 @@ class G2Flasher(
 
     private fun clrStatus() { tx.controlOut(0x21, DFU_CLRSTATUS, 0, iface, ByteArray(0), 2000) }
     private fun abort() { tx.controlOut(0x21, DFU_ABORT, 0, iface, ByteArray(0), 2000) }
-    private fun dnload(wValue: Int, data: ByteArray, timeoutMs: Int = 5000) { tx.controlOut(0x21, DFU_DNLOAD, wValue, iface, data, timeoutMs) }
+    private fun dnload(wValue: Int, data: ByteArray, timeoutMs: Int = 5000) {
+        val sent = tx.controlOut(0x21, DFU_DNLOAD, wValue, iface, data, timeoutMs)
+        if (sent != data.size) throw G2ProtocolError("G2 DFU 发送不完整 ($sent/${data.size})")
+    }
     private fun upload(wValue: Int, length: Int, timeoutMs: Int = 5000): ByteArray = tx.controlIn(0xA1, DFU_UPLOAD, wValue, iface, length, timeoutMs)
 
     private fun makeIdle() {
@@ -134,7 +138,7 @@ class G2Flasher(
                 if (errs > 2 || System.currentTimeMillis() >= deadline) throw G2ProtocolError("G2 $actionDesc 响应超时", e)
                 Thread.sleep(100); continue
             }
-            if (st.state == STATE_DFU_DNBUSY) {
+            if (st.state == STATE_DFU_DNBUSY && st.status == 0) {
                 if (System.currentTimeMillis() > deadline) throw G2ProtocolError("G2 $actionDesc 超时")
                 Thread.sleep(maxOf(minPollMs, minOf(st.pollMs.toLong(), 5000L))); continue
             }
@@ -153,20 +157,6 @@ class G2Flasher(
     private fun setAddressPointer(addr: Long) {
         dnload(0, packAddrCmd(DFUSE_CMD_SET_ADDRESS, addr))
         waitDnloadDone("设置地址 0x${addr.toString(16)}")
-    }
-
-    private fun eraseSector(addr: Long) {
-        val cmd = packAddrCmd(DFUSE_CMD_ERASE, addr)
-        for (attempt in 0 until 2) {
-            try {
-                dnload(0, cmd)
-                waitDnloadDone("擦除扇区 0x${addr.toString(16)}", timeoutMs = 15_000L, minPollMs = 50L)
-                return
-            } catch (e: G2ProtocolError) {
-                if (attempt == 0) { runCatching { makeIdle() }; continue }
-                throw e
-            }
-        }
     }
 
     private fun readFlashLayout(): Pair<String, List<FlashSector>> {
@@ -190,6 +180,8 @@ class G2Flasher(
         cancelCheck: (() -> Boolean)? = null
     ) {
         if (fw.g2Targets.isEmpty()) throw G2ProtocolError("G2 固件缺少有效 Target / Element")
+        val guard = FlashGuard(cancelCheck)
+        guard.check()
         val allElems = fw.g2Targets.flatMap { it.elements }
         val totalBytes = allElems.sumOf { it.size }
         if (totalBytes <= 0) throw G2ProtocolError("G2 固件为空")
@@ -204,8 +196,10 @@ class G2Flasher(
 
         var erased = 0
         for (addr in eraseAddrs) {
-            if (cancelCheck?.invoke() == true) throw G2ProtocolError("用户中止了 G2 擦除")
-            eraseSector(addr)
+            val command = packAddrCmd(DFUSE_CMD_ERASE, addr)
+            guard.beforeErase()
+            dnload(0, command)
+            waitDnloadDone("擦除扇区 0x${addr.toString(16)}", minPollMs = 50L)
             erased++
             progressCb?.invoke("erase", erased, eraseAddrs.size, "擦除扇区 0x${addr.toString(16)} ($erased/${eraseAddrs.size})")
         }
@@ -215,9 +209,10 @@ class G2Flasher(
             setAddressPointer(el.address)
             var blk = 0; var pos = 0
             while (pos < el.size) {
-                if (cancelCheck?.invoke() == true) throw G2ProtocolError("用户中止了 G2 写入")
                 val len = minOf(xferSize, el.size - pos)
-                dnload(2 + blk, el.data.copyOfRange(pos, pos + len))
+                val block = el.data.copyOfRange(pos, pos + len)
+                guard.check()
+                dnload(2 + blk, block)
                 waitDnloadDone("写入块 #$blk")
                 pos += len; written += len; blk++
                 progressCb?.invoke("write", written, totalBytes, "正在写入 G2 ($written/$totalBytes B)")
@@ -230,7 +225,7 @@ class G2Flasher(
                 setAddressPointer(el.address); abort()
                 var blk = 0; var pos = 0
                 while (pos < el.size) {
-                    if (cancelCheck?.invoke() == true) throw G2ProtocolError("用户中止了 G2 校验")
+                    guard.check()
                     val len = minOf(xferSize, el.size - pos)
                     val rb = upload(2 + blk, len)
                     if (!rb.contentEquals(el.data.copyOfRange(pos, pos + len))) {
@@ -245,9 +240,19 @@ class G2Flasher(
 
         val entry = allElems.first().address
         progressCb?.invoke("boot", totalBytes, totalBytes, "退出 DFU 并启动新固件...")
+        guard.check()
         setAddressPointer(entry)
+        guard.check()
         dnload(0, ByteArray(0))
-        runCatching { getStatus(2000) }
+        val result = try {
+            getStatus(2000)
+        } catch (e: FlashDisconnected) {
+            throw G2ProtocolError("设备已断开，未收到启动确认，请重启并核对版本", e)
+        }
+        guard.check()
+        if (result.status != 0 || result.state != STATE_DFU_MANIFEST) {
+            throw G2ProtocolError("G2 退出 DFU 失败 (status=${result.status}, state=${result.state})")
+        }
         progressCb?.invoke("done", totalBytes, totalBytes, "G2 刷写完成（$totalBytes 字节）")
     }
 }

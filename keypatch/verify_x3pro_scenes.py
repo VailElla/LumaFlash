@@ -212,6 +212,42 @@ class Scenes(unittest.TestCase):
                         self.assertEqual(q.u.mem_read(addr, len(b)), b)
                 self.assertEqual(q.steps, 0)
 
+    def test_single_contact_load_is_atomic_and_keeps_both_edges(self):
+        from types import SimpleNamespace
+        from verify_trigger_contact import set_contact, edge, shoot_x3
+
+        for d in ALL:
+            for mode in ("M", "TTL", "MULTI"):
+                with self.subTest(device=d, mode=mode):
+                    q = Bank(d)
+                    q.example(0)
+                    flags = q.native.glob_flags_ram
+                    if mode != "TTL":
+                        _put(q.u, q.groups, 0)
+                    if mode == "MULTI":
+                        _put(q.u, flags, 129)
+                    self.assertEqual(q.request(0), 6)
+                    r = SimpleNamespace(tx=q, raw=q.fifo, u=q.u, d=d, s=q.s)
+                    set_contact(r, 1)
+                    _put(q.u, q.groups + 1, 30)
+
+                    def trigger(tick):
+                        q.u.mem_write(shoot_x3._clock(d), tick.to_bytes(4, "little"))
+                        self.assertEqual([p.hex() for p in edge(r)], ["d509", "d509"])
+                        q.fifo.clear()
+
+                    trigger(20)
+                    before = q.lighting(), q.u.mem_read(flags, 5), q.data()
+                    self.assertEqual(q.request(0, True), 7 if mode == "M" else 2)
+                    if mode == "M":
+                        self.assertEqual(_byte(q.u, q.groups + 1), 10)
+                    else:
+                        self.assertEqual((q.lighting(), q.u.mem_read(flags, 5), q.data()), before)
+                    trigger(40)
+                    trigger(60)
+                    set_contact(r, 0)
+                    self.assertEqual(q.request(0, True), 7)
+
     def test_rotation(self):
         for d in ALL:
             with self.subTest(d=d):

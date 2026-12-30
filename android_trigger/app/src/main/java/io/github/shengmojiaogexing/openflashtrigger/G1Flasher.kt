@@ -58,7 +58,10 @@ class G1Flasher(
 
     private var transaction = 0
     private fun nextTx(): Int = (transaction++ and 0xFFFF)
-    private fun dnload(data: ByteArray, timeoutMs: Int = 5000): Int = tx.controlOut(0x21, DFU_DNLOAD, nextTx(), iface, data, timeoutMs)
+    private fun dnload(data: ByteArray, timeoutMs: Int = 5000) {
+        val sent = tx.controlOut(0x21, DFU_DNLOAD, nextTx(), iface, data, timeoutMs)
+        if (sent != data.size) throw G1ProtocolError("G1 DFU 发送不完整 ($sent/${data.size})")
+    }
     private fun upload(length: Int, timeoutMs: Int = 5000): ByteArray = tx.controlIn(0xA1, DFU_UPLOAD, nextTx(), iface, length, timeoutMs)
 
     data class DfuStatus(val status: Int, val pollMs: Int, val state: Int)
@@ -84,33 +87,40 @@ class G1Flasher(
         if (st.state != STATE_DFU_IDLE || st.status != 0) throw G1ProtocolError("G1 无法进入 dfuIDLE")
     }
 
+    private fun checkReady(message: String) {
+        val st = getStatus()
+        if (st.status == 0 && (st.state == STATE_DFU_IDLE || st.state == STATE_DFU_DNLOAD_IDLE)) return
+        if (st.state == STATE_DFU_ERROR) clrStatus()
+        throw G1ProtocolError("$message (status=${st.status}, state=${st.state})")
+    }
+
     private fun selectMemoryUnit(unit: Int = 0) {
         dnload(buildSelectMemoryUnit(unit))
-        val st = getStatus()
-        if (st.status != 0) { if (st.state == STATE_DFU_ERROR) clrStatus(); throw G1ProtocolError("选择 Flash 单元失败") }
+        checkReady("选择 Flash 单元失败")
     }
 
     private fun selectPage(page: Int) {
         dnload(buildSelectPage(page))
-        val st = getStatus()
-        if (st.status != 0) { if (st.state == STATE_DFU_ERROR) clrStatus(); throw G1ProtocolError("切换页 $page 失败") }
+        checkReady("切换页 $page 失败")
     }
 
-    private fun eraseChip(cancelCheck: (() -> Boolean)? = null) {
-        dnload(buildEraseChip(), 5000)
+    private fun eraseChip(guard: FlashGuard) {
+        val command = buildEraseChip()
+        guard.beforeErase()
+        dnload(command)
         val deadline = System.currentTimeMillis() + 20_000L
         var errRetries = 0
         while (true) {
-            if (cancelCheck?.invoke() == true) throw G1ProtocolError("用户中止了 G1 擦除")
+            guard.check()
             val st = try { getStatus(5000) } catch (e: FlashTransportError) {
                 errRetries++
                 if (errRetries > 10 || System.currentTimeMillis() > deadline) throw G1ProtocolError("G1 擦除轮询超时", e)
-                Thread.sleep(100); continue
+                guard.pause(100); continue
             }
             if (st.status == 0 && (st.state == STATE_DFU_IDLE || st.state == STATE_DFU_DNLOAD_IDLE)) return
-            if (st.state == STATE_DFU_DNBUSY) {
+            if (st.state == STATE_DFU_DNBUSY && st.status in listOf(0, 9)) {
                 if (System.currentTimeMillis() > deadline) throw G1ProtocolError("G1 擦除超时 (>20s)")
-                Thread.sleep(maxOf(100L, st.pollMs.toLong())); continue
+                guard.pause(st.pollMs.toLong().coerceIn(100L, 1000L)); continue
             }
             if (st.state == STATE_DFU_ERROR) clrStatus()
             throw G1ProtocolError("G1 擦除失败 (status=${st.status}, state=${st.state})")
@@ -123,6 +133,8 @@ class G1Flasher(
         progressCb: ((stage: String, done: Int, total: Int, msg: String) -> Unit)? = null,
         cancelCheck: (() -> Boolean)? = null
     ) {
+        val guard = FlashGuard(cancelCheck)
+        guard.check()
         val payload = fw.payload
         val total = payload.size
         if (total <= 0) throw G1ProtocolError("G1 固件有效 payload 为空")
@@ -132,20 +144,21 @@ class G1Flasher(
         makeIdle()
         selectMemoryUnit(0)
         progressCb?.invoke("erase", 0, total, "执行 G1 全片擦除...")
-        eraseChip(cancelCheck)
+        eraseChip(guard)
 
         var curPage = -1
         var offset = 0
         while (offset < total) {
-            if (cancelCheck?.invoke() == true) throw G1ProtocolError("用户中止了 G1 刷写")
+            guard.check()
             val absAddr = baseAddr + offset
             val page = absAddr ushr 16
             val addr16 = absAddr and 0xFFFF
             if (page != curPage) { selectPage(page); curPage = page }
             val chunkLen = minOf(MAX_BLOCK_SIZE, total - offset, 0x10000 - addr16)
-            dnload(buildXmegaFlashPacket(addr16, payload.copyOfRange(offset, offset + chunkLen)), 5000)
-            val st = getStatus(5000)
-            if (st.status != 0) { if (st.state == STATE_DFU_ERROR) clrStatus(); throw G1ProtocolError("G1 写入失败 @0x${absAddr.toString(16)}") }
+            val packet = buildXmegaFlashPacket(addr16, payload.copyOfRange(offset, offset + chunkLen))
+            guard.check()
+            dnload(packet)
+            checkReady("G1 写入失败 @0x${absAddr.toString(16)}")
             offset += chunkLen
             progressCb?.invoke("write", offset, total, "正在写入 G1 ($offset/$total B)")
         }
@@ -154,7 +167,7 @@ class G1Flasher(
             curPage = -1
             var vOff = 0
             while (vOff < total) {
-                if (cancelCheck?.invoke() == true) throw G1ProtocolError("用户中止了 G1 校验")
+                guard.check()
                 val absAddr = baseAddr + vOff
                 val page = absAddr ushr 16
                 val addr16 = absAddr and 0xFFFF
@@ -171,7 +184,15 @@ class G1Flasher(
         }
 
         progressCb?.invoke("boot", total, total, "重启 G1 并启动固件...")
-        runCatching { dnload(buildStartApp(), 2000); dnload(ByteArray(0), 2000) }
+        guard.check()
+        dnload(buildStartApp(), 2000)
+        guard.check()
+        try {
+            dnload(ByteArray(0), 2000)
+        } catch (_: FlashDisconnected) {
+            // StartApp was accepted. The reset transfer can remove the USB device.
+        }
+        guard.check()
         progressCb?.invoke("done", total, total, "G1 刷写完成（$total 字节）")
     }
 }

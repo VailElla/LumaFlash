@@ -1209,6 +1209,8 @@ class BaseSimNode:
                     if type(cfg[flag]) is not bool:
                         raise ValueError("开关必须为布尔值")
                     setattr(self, flag, cfg[flag])
+            if cfg.get("single_contact") is False:
+                self._release_contact()
             if cfg.get("single_contact") and "shoot_mode" not in cfg:
                 self.shoot_mode = "ONE"
             if "packet_layout" in cfg:
@@ -1625,7 +1627,9 @@ class BaseSimNode:
                 self.rx_multi.clear()
                 self.rx_echo = None
                 self.rx_manual_pending = None
-                self.restore_after_multi = False
+                # Receivers stay powered. Keep the outstanding group refresh
+                # until the next ordinary shot, but discard the input latch.
+                self._release_contact()
                 self.last_measurement = None
                 self.pending_manual = frozenset()
                 self.group_draft = None
@@ -2486,6 +2490,11 @@ class BaseSimNode:
     def on_rf_receive(self, frame: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             return self._apply_rx_frame_state(frame)
+
+    def _release_contact(self):
+        self.contact_down = False
+        if self.dock and self.dock.attached:
+            self.dock.closed = False
 
     def switch_power(self, on: bool) -> None:
         """Simulated power only. Preserve the board and configuration across a restart."""

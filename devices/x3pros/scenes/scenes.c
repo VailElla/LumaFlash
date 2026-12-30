@@ -14,7 +14,7 @@ typedef uint32_t u32;
 typedef struct {
     u32 draw, hal, text, ticks, modal, drawer;
     u32 groups, config, multi, mask, tcm, ttl, limit, boost, panel;
-    u32 unlock, erase, cache, scratch;
+    u32 unlock, erase, cache, scratch, contact;
 } Board;
 #define P ((const Board *)0x081e6000u)
 #define LOW (B(0x20000e12u)==0x96)
@@ -264,16 +264,20 @@ static int load(unsigned i) {
     const Slot *s=r->slot+i;
     int result=valid(s,extended);
     if (result) return result;
+    /* Match trigger.c manual() while the interrupt is masked. Old
+     * slots can also carry the first three Multi bytes. */
+    int legacy_multi=!extended && s->multi[1] && s->multi[1]<=100 && fits(s->multi[2]);
+    if (B(P->contact)) {
+        if ((extended || legacy_multi) && (s->multi[0]&128)) return INVALID;
+        for (unsigned j=0;j<5;++j)
+            if ((s->rows[j].flags&0xc0)==0xc0 && s->rows[j].mode) return INVALID;
+    }
     /* Validate the entire scene before publishing any group. Old saves
      * never captured the two temperature bytes. Keep them as-is. */
     for (unsigned j=0;j<16;++j)
         copy((void *)(P->groups+10*j),s->rows+j,extended?10:8);
     if (extended) copy((void *)P->multi,s->multi,5);
-    else {
-        u8 *m=(u8 *)P->multi;
-        if (s->multi[1] && s->multi[1]<=100 && fits(s->multi[2]))
-            copy(m,s->multi,3);
-    }
+    else if (legacy_multi) copy((void *)P->multi,s->multi,3);
     clear_capture();
     SAVE=1;
     return OK;

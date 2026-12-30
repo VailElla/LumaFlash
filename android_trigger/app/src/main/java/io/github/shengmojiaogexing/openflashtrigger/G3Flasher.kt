@@ -70,48 +70,70 @@ class G3Flasher(private val tx: FlashHidTransport) {
             return String(payload57, 0, nul, Charsets.UTF_8).trim()
         }
 
-        fun probeDevice(tx: FlashHidTransport, timeoutMs: Int = 480, retries: Int = 2): Pair<Boolean, String> {
-            repeat(4) {
-                val stale = tx.readReport(10)
-                if (stale.isEmpty()) return@repeat
-                val parsed = parseResponse(stale)
-                if (parsed != null && parsed.first == RESP_PROBE_V2) {
-                    val id = parseDeviceId(parsed.second)
-                    if (id.isNotEmpty()) return true to id
-                }
-            }
+        fun probeDevice(
+            tx: FlashHidTransport, timeoutMs: Int = 480, retries: Int = 2,
+            cancelCheck: (() -> Boolean)? = null
+        ): Pair<Boolean, String> {
+            val guard = FlashGuard(cancelCheck)
+            // A queued A1 belongs to the previous scan. Require a fresh reply.
+            drainRx(tx, guard)
             val frame = buildFrame(CMD_PROBE)
             val rounds = maxOf(1, retries)
             val perRoundMs = maxOf(100, timeoutMs / rounds)
             for (rnd in 0 until rounds) {
-                repeat(if (rnd == 0) 2 else 1) { tx.writeReport(frame) }
+                repeat(if (rnd == 0) 2 else 1) {
+                    guard.check()
+                    tx.writeReport(frame)
+                }
                 val deadline = System.currentTimeMillis() + perRoundMs
+                var id: String? = null
                 while (System.currentTimeMillis() < deadline) {
+                    guard.check()
                     val raw = tx.readReport(minOf(80, maxOf(15, (deadline - System.currentTimeMillis()).toInt())))
                     if (raw.isEmpty()) continue
-                    val parsed = parseResponse(raw) ?: continue
-                    if (parsed.first == RESP_PROBE_V2) return true to parseDeviceId(parsed.second)
+                    id = probeReply(raw, id)
                 }
+                if (id != null) return true to id
             }
             return false to ""
         }
-    }
 
-    private fun drainRx() { repeat(8) { if (tx.readReport(10).isEmpty()) return } }
+        private fun probeReply(raw: ByteArray, previous: String?): String {
+            val response = parseResponse(raw)
+            if (response?.first != RESP_PROBE_V2) throw G3ProtocolError("G3 握手回包异常")
+            val id = parseDeviceId(response.second)
+            if (id.isEmpty() || previous != null && !previous.equals(id, ignoreCase = true)) {
+                throw G3ProtocolError("G3 握手型号为空或冲突，请重新扫描")
+            }
+            return id
+        }
+
+        private fun drainRx(tx: FlashHidTransport, guard: FlashGuard, lockedId: String? = null) {
+            repeat(16) {
+                guard.check()
+                val raw = tx.readReport(10)
+                if (raw.isEmpty()) return
+                if (lockedId != null) probeReply(raw, lockedId)
+            }
+            throw G3ProtocolError("无法排空旧回包，请重新连接设备")
+        }
+    }
 
     private fun waitAck(
         stepName: String,
+        guard: FlashGuard,
+        expected: Int,
+        alternate: Int? = null,
         timeoutMs: Long = 10_000L,
         pollMs: Int = 400,
-        cancelCheck: (() -> Boolean)? = null,
         heartbeatCb: ((Long) -> Unit)? = null
-    ): Pair<Int, ByteArray> {
+    ): Int {
         val t0 = System.currentTimeMillis()
         val deadline = t0 + timeoutMs
         var lastHb = t0
         var lastUnparsed: ByteArray? = null
         while (System.currentTimeMillis() < deadline) {
-            if (cancelCheck?.invoke() == true) throw G3ProtocolError("用户中止了 G3 刷写（阶段：$stepName）")
+            guard.check()
             val now = System.currentTimeMillis()
             if (heartbeatCb != null && now - lastHb >= 2000L) {
                 lastHb = now; heartbeatCb((now - t0) / 1000L)
@@ -123,8 +145,11 @@ class G3Flasher(private val tx: FlashHidTransport) {
                 if (raw.any { it != 0.toByte() }) lastUnparsed = raw.copyOf(minOf(16, raw.size))
                 continue
             }
-            if (parsed.first == RESP_PROBE_V2) continue
-            return parsed
+            guard.check()
+            if (parsed.first != expected && parsed.first != alternate) {
+                throw G3ProtocolError("G3 $stepName 回执错误 (${parsed.first})")
+            }
+            return parsed.first
         }
         val hint = lastUnparsed?.let { "（末次非标准回包前缀: ${it.toHexSpaced()}）" }.orEmpty()
         throw G3ProtocolError("G3 $stepName 等待设备 ACK 超时 (${timeoutMs / 1000}s)$hint")
@@ -138,12 +163,17 @@ class G3Flasher(private val tx: FlashHidTransport) {
         progressCb: ((stage: String, done: Int, total: Int, msg: String) -> Unit)? = null,
         cancelCheck: (() -> Boolean)? = null
     ) {
+        val guard = FlashGuard(cancelCheck)
+        fun send(report: ByteArray) {
+            guard.check()
+            tx.writeReport(report)
+        }
         val payload = fw.payload
         val totalBytes = payload.size
         if (totalBytes <= 0) throw G3ProtocolError("G3 固件有效 payload 为空")
 
         progressCb?.invoke("init", 0, totalBytes, "开刷前实时 A0 握手复核...")
-        val (liveV2, liveIdRaw) = probeDevice(tx, timeoutMs = 480, retries = 2)
+        val (liveV2, liveIdRaw) = probeDevice(tx, cancelCheck = cancelCheck)
         val liveId = liveIdRaw.trim()
         val expId = expectedDeviceId.trim()
 
@@ -168,42 +198,48 @@ class G3Flasher(private val tx: FlashHidTransport) {
 
         val protoLabel = if (v2Mode) "G3 V2.0 (${devId.ifEmpty { "A1" }})" else "G3 Legacy"
         progressCb?.invoke("init", 0, totalBytes, "锁定 $protoLabel · $totalBytes B ($totalBlocks 块)")
-        if (cancelCheck?.invoke() == true) throw G3ProtocolError("刷写已取消")
-
-        drainRx()
-        tx.writeReport(ByteArray(REPORT_SIZE))
-        Thread.sleep(50)
+        drainRx(tx, guard, liveId)
+        send(ByteArray(REPORT_SIZE))
+        guard.pause(50)
 
         val eraseTimeoutMs = maxOf(45_000L, 25_000L + totalBlocks * 30L)
         progressCb?.invoke("erase", 0, totalBytes, "发送擦除指令 (cmd=0x00，最长等待 ${eraseTimeoutMs / 1000}s)...")
-        tx.writeReport(buildFrame(CMD_PREPARE))
+        val prepare = buildFrame(CMD_PREPARE)
+        guard.beforeErase()
+        tx.writeReport(prepare)
         waitAck(
-            "准备/擦除 (cmd=0x00)",
+            "准备/擦除 (cmd=0x00)", guard, CMD_PREPARE + 1,
             timeoutMs = eraseTimeoutMs,
             pollMs = 500,
-            cancelCheck = cancelCheck,
             heartbeatCb = { sec -> progressCb?.invoke("erase", 0, totalBytes, "设备正在擦除 Flash，请勿拔线（已等 ${sec}s）...") }
         )
 
         progressCb?.invoke("erase", 0, totalBytes, "擦除完成，启动写入 (cmd=0x02)...")
-        tx.writeReport(buildFrame(CMD_START))
-        waitAck("启动传输 (cmd=0x02)", timeoutMs = 12_000L, cancelCheck = cancelCheck)
+        send(buildFrame(CMD_START))
+        waitAck("启动传输 (cmd=0x02)", guard, CMD_START + 1, timeoutMs = 12_000L)
 
         val pkt65 = ByteArray(REPORT_SIZE)
+        var bankEcho = false
         for (blkIdx in 0 until totalBlocks) {
-            if (cancelCheck?.invoke() == true) throw G3ProtocolError("用户中止了 G3 刷写（芯片已擦除，请重新完整刷入）")
             val startOff = blkIdx * BLOCK_SIZE
             val endOff = minOf(totalBytes, startOff + BLOCK_SIZE)
             val block1024 = padBlock(payload.copyOfRange(startOff, endOff))
-            tx.writeReport(buildBlockHeader(blkIdx, totalBlocks, block1024, v2Mode))
+            val header = buildBlockHeader(blkIdx, totalBlocks, block1024, v2Mode)
+            send(header)
             for (sub in 0 until 16) {
                 pkt65[0] = 0x00
                 System.arraycopy(block1024, sub * 64, pkt65, 1, 64)
-                tx.writeReport(pkt65)
+                send(pkt65)
             }
-            waitAck("第 ${blkIdx + 1}/$totalBlocks 块", timeoutMs = 10_000L, cancelCheck = cancelCheck)
+            // Legacy bootloaders either echo the bank nibble or always use 05.
+            val paired = (header[3].toInt() and 0xff) or 1
+            val learn = !v2Mode && blkIdx == 256
+            val expected = if (v2Mode || bankEcho) paired else CMD_BLOCK_LEGACY + 1
+            val ack = waitAck("第 ${blkIdx + 1}/$totalBlocks 块", guard, expected, if (learn) paired else null)
+            if (learn) bankEcho = ack == paired
             progressCb?.invoke("write", endOff, totalBytes, "写入 $protoLabel (${blkIdx + 1}/$totalBlocks 块 · $endOff/$totalBytes B)")
         }
+        guard.check()
         progressCb?.invoke("done", totalBytes, totalBytes, "$protoLabel 刷写完成（$totalBytes 字节）！")
     }
 }
