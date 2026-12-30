@@ -102,7 +102,8 @@ class FullFirmwareTest {
         val source = if (unified) archiveUrl.substringBeforeLast('/') + "/" + FULL_RELEASE_MANIFEST else DEFAULT_SOURCE
         val byUrl = mutableMapOf<String, File>()
         val byDigest = mutableMapOf<String, File>()
-        val legacyDoc = JSONObject(File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST"))).readText())
+        val legacyFile = File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST")))
+        val legacyDoc = JSONObject(legacyFile.readText())
         val expected = legacyDoc
             .getJSONArray("targets").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
         val single = V100Edition.parse(doc)
@@ -142,6 +143,8 @@ class FullFirmwareTest {
             assertEquals(if (unified) 0 else 5, entries.count { it.linked != null })
             if (unified) {
                 val version = doc.getString("version")
+                if (single != null) checkV100Sources(root, data, single, byUrl.getValue(archiveUrl),
+                    legacyFile, version, cache)
                 val seed = File("build/verified-library")
                 val pin = seed.resolve("firmware_library.json")
                 if (pin.isFile) {
@@ -173,6 +176,62 @@ class FullFirmwareTest {
             }
         } finally {
             cache.deleteRecursively()
+        }
+    }
+
+    private fun checkV100Sources(root: File, data: ByteArray, single: V100Edition, full: File,
+                                legacy: File, version: String, cache: File) {
+        val bytes = root.resolve(single.path).readBytes()
+        System.getenv("LUMAFLASH_V100_IMAGE")?.let { assertArrayEquals(File(it).readBytes(), bytes) }
+        val id = single.target.id
+        val spec = JSONObject().put("version", version).put("manifest", FirmwareProbe.sha256Hex(data))
+            .put("size", full.length().toInt()).put("sha256", FirmwareProbe.sha256Hex(full.readBytes()))
+        val library = FirmwareLibrary.open(cache.resolve("library"), spec) { full.inputStream() }
+        assertArrayEquals(bytes, library.select(id, false, Pairing.PUBLIC).rawBytes)
+        assertTrue(library.select(id, false, "A17C").v100Single)
+        assertFalse(id in library.catalog.images)
+        FirmwareArchive.open(full.inputStream(), cache).use {
+            assertEquals(listOf(single.path), it.search("单触点"))
+            val selected = it.inspect(single.path)
+            assertEquals(id, selected.target?.id)
+            assertTrue(selected.checksumVerified && selected.v100Single)
+            assertArrayEquals(bytes, selected.rawBytes)
+        }
+        for ((field, value) in listOf("board" to "O", "extra" to true, "url" to "https://example.org",
+                                        "reference" to "0".repeat(64), "delta" to "AAAA")) {
+            val changed = JSONObject(String(data))
+            changed.getJSONObject(V100Edition.FIELD).put(field, value)
+            assertTrue(field, runCatching { V100Edition.parse(changed) }.isFailure)
+        }
+        val changes = legacy.resolveSibling("LumaFlash-$version.zip")
+        val inputs = System.getenv("LUMAFLASH_V100_INPUTS")?.let(::File)
+        fun checkInput(request: LocalInputRequired) {
+            assertEquals(id, request.target.id)
+            assertTrue(runCatching { request.assemble(ByteArray(request.spec.baseSize)) }.isFailure)
+            inputs?.let {
+                val (result, info) = request.assemble(it.resolve("baselines/v100o.bin").readBytes())
+                assertArrayEquals(bytes, result)
+                assertTrue(info.v100Single && info.checksumVerified)
+                assertEquals(id, info.target?.id)
+            }
+        }
+        FirmwareArchive.open(changes.inputStream(), cache).use {
+            assertEquals(listOf(single.path), it.search("单触点"))
+            checkInput(assertThrows(LocalInputRequired::class.java) { it.inspect(single.path) })
+        }
+        val selection = ReleaseSelection("release-$version", version, setOf(FULL_RELEASE_MANIFEST, PATCH_RELEASE_MANIFEST))
+        val sources = mapOf(selection.asset(FULL_RELEASE_MANIFEST) to root.resolve("manifest.json"),
+            selection.asset(PATCH_RELEASE_MANIFEST) to legacy,
+            selection.asset(PATCH_RELEASE_MANIFEST).substringBeforeLast('/') + "/" + changes.name to changes)
+        val online = OnlineFirmware(cache.resolve("changes").apply { mkdirs() }) { url, read ->
+            sources.getValue(url.toString()).inputStream().use(read)
+        }
+        val entry = online.unifiedCatalog(selection, patches = true).entries.single { it.target.id == id }
+        checkInput(assertThrows(LocalInputRequired::class.java) { online.load(entry) })
+        inputs?.let {
+            val selected = online.load(entry, it.resolve("baselines/v100o.bin").readBytes())
+            assertArrayEquals(bytes, selected.rawBytes)
+            assertArrayEquals(bytes, online.load(entry).rawBytes)
         }
     }
 }

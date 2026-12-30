@@ -51,6 +51,11 @@ internal class V100Edition private constructor(
             val path = "机顶闪/V100/单触点 · G3 Legacy/$name"
             val digest = row.getString("sha256")
             val plan = row.getJSONObject("pairing_plan")
+            require(row.keys().asSequence().toSet() == setOf(
+                "id", "model", "family", "category", "generation", "container", "format", "board", "mount",
+                "size", "filename", "path", "url", "inputs", "reference", "delta", "delta_sha256", "sha256",
+                "pairing_plan"))
+            require(unifiedAssetVersion(row.getString("url"), "LumaFlash-Firmware-$version.zip") == version)
             require(doc.opt("pairing") == Pairing.PUBLIC && row.opt("id") == V100Image.ID &&
                 row.opt("model") == V100Image.TITLE && row.opt("family") == "V100" && row.opt("category") == "机顶闪" &&
                 row.opt("generation") == "G3" && row.opt("container") == false && row.opt("format") == "G3_RAW_BIN" &&
