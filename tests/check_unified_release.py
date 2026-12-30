@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
-from flasher import app_payload, app_release, firmware_library, library_updates, online, release_contract as c
+from flasher import app_payload, app_release, firmware_library, library_updates, online, release_contract as c, v100_catalog
 from scripts import package_app_updates, package_firmware_library, preview_unified_release as preview, public_release
 from scripts import stage_unified_release as staging, unified_release_workflow as workflow
 
@@ -96,6 +96,9 @@ def main(snapshot, seed, inputs=None, check_apps=False):
             assert set(ready.catalog.images) == {(row["id"], False) for row in doc["targets"]}
             for digest in current.by_digest:
                 assert ready.image(digest) == current.image(digest)
+            if single := doc.get(v100_catalog.FIELD):
+                for key in ("D789", "2867"):
+                    assert ready.select(single["id"], key=key).raw_bytes == current.select(single["id"], key=key).raw_bytes
             print(f"Library migration {len(base.catalog.images)} -> {len(ready.catalog.images)} verified")
         for platform in workflow.PLATFORMS:
             entry, = app_release.candidate_releases(fixture.index, "2000.1.1", platform)
@@ -106,7 +109,11 @@ def main(snapshot, seed, inputs=None, check_apps=False):
         client.fetch = fixture.fetch
         images, patches = client.catalog(online.DEFAULT_SOURCE), client.patch_catalog()
         assert client.official_catalog() == images
-        assert len(images["targets"]) == len(patches["targets"]) == doc["count"]
+        entries = list(doc["targets"])
+        if single := doc.get(v100_catalog.FIELD):
+            entries.append(single)
+        assert len(images["targets"]) == len(patches["targets"]) == len(entries)
+        assert {row["id"] for row in images["targets"]} == {row["id"] for row in entries}
         assert all("linked" not in row and "lumasync" not in row for catalog in (images, patches)
                    for row in catalog["targets"])
         if c.version_key(version) > c.version_key(c.FIRST_UNIFIED):
@@ -124,17 +131,22 @@ def main(snapshot, seed, inputs=None, check_apps=False):
             public_release.verify(directory, inputs)
             paths = {sha: name for name, sha in expected().items()}
         changes_by_id = {row["id"]: row for row in patches["targets"]}
-        for row in doc["targets"]:
+        for row in entries:
             target = row["id"]
             fw = client.load(images["source"], target, row["sha256"], official=True)
             assert fw.raw_bytes == (snapshot / "full/tree" / row["path"]).read_bytes(), target
             change = changes_by_id[target]
             assert fw.sha256 == change["sha256"], target
             if inputs:
-                source, _ = public_release.base_file(change, inputs, paths)
+                reference = changes_by_id[v100_catalog.REFERENCE] if row is single else change
+                source, _ = public_release.base_file(reference, inputs, paths)
                 rebuilt = client.load(patches["source"], target, change["sha256"], base=source.read_bytes())
                 assert rebuilt.raw_bytes == fw.raw_bytes, target
-        print(f"Verified {doc['count']} full downloads and matching patch digests"
+                if row is single:
+                    output = root / "contact.bin"
+                    public_release.apply_one(directory / f"LumaFlash-{short}.zip", target, source, output)
+                    assert output.read_bytes() == fw.raw_bytes
+        print(f"Verified {len(entries)} full downloads and matching patch digests"
               + (" with CLI and client reconstruction" if inputs else ""))
 
         def offline(url, limit):
