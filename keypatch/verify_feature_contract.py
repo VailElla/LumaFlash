@@ -49,7 +49,7 @@ class CatalogTest(unittest.TestCase):
         import keypatch as cli
         from scripts import sync_android_capabilities as picker
         self.assertEqual(picker.OUTPUT.read_text(encoding="utf-8"), picker.render())
-        for path in ("README.md", "AI-HELP.md", "flasher/ONLINE.md", "devices/x3pros/controls/README.md",
+        for path in ("README.md", "AI-HELP.md", "flasher/ONLINE.md",
                      "android_flasher/README.md", "android_trigger/README.md",
                      *sorted((ROOT / "docs").glob("*.md"))):
             for i, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):

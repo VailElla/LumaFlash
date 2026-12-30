@@ -1,4 +1,4 @@
-# keypatch 设备模块接口（给团队 / 后续二开用）
+# keypatch 设备模块接口
 
 每个待打补丁的固件对应 `keypatch/devices/<id>.py` 一个模块，模块必须提供：
 
@@ -9,7 +9,7 @@ DEVICE = {
     "kind": "flash",                     # trigger=引闪器 / flash=闪光灯（studio 卡片用）
     "model": "AD100 Pro",                # 型号（studio 显示用，缺省时 studio 用 name 兜底）
     "firmware_version": "V1.2",          # 固件版本（studio 显示用，缺省时留空）
-    "image": "devices/ad100pro/firmware/AD100pro_V1.2.bin",  # 相对仓库根
+    "image": "devices/ad100pro/firmware/AD100pro_V1.2.bin",  # 相对输入根目录
     "base": 0x08003000,                  # 镜像加载/链接基址
     "sha256": "<原版固件 sha256>",        # 输入校验，防止拿错文件
     "out_name": "AD100pro_V1.2_key{key:04X}.bin", # 输出文件名模板
@@ -20,7 +20,7 @@ def apply(data: bytes, key: int) -> tuple[bytes, list[dict]]:
     """把原版镜像 data 打上"同步字=key"补丁，返回 (patched_bytes, patch_log)。
 
     要求：
-    - 必须是原位补丁，输出长度与输入完全一致；
+    - 输出默认等长，声明 out_size 时按声明长度验证；
     - 修改前逐字节校验 original 字节，不匹配立即抛 ValueError（防止固件版本不对）；
     - patch_log 每项形如
       {"addr": 0x0800B75C, "offset": 0x875C, "before": "41 1c",
@@ -35,17 +35,9 @@ def verify(patched: bytes, key: int) -> list[tuple[bool, str]]:
     """
 ```
 
-补充约定：
+路径相对[本机输入根目录](../docs/FIRMWARE.md)。系列模块见[公共模块表](../docs/DEVELOPMENT.zh-CN.md#跨系列功能模块横向复用审计)。设备枚举不需要运行模拟器，验证依赖可以在 `verify()` 内导入。
 
-- 模块只能依赖标准库 + `keypatch/common.py`；验证脚本可以用项目自带的
-  `tools/python/python.exe`（capstone 5.0.7 / unicorn 2.1.4）。
-  注意：**模块在导入阶段**不要 import capstone/unicorn（只在 `verify()` 内部延迟导入），
-  这样 studio 后端只依赖标准库也能 `import devices` 并列出设备。
-- 不要在模块里写死绝对路径；`image` 用相对仓库根的路径。
-- 补丁点、推导过程、验证证据写到 `keypatch/dev/<id>/NOTES.md`。
-- 完成的成品 bin 统一由 `keypatch.py patch / patch-all` 输出到 `keypatch/out/`；
-  加 `--container` 会额外生成 `*_container.bin`（G3 V2.0 容器备用件）。
-- **原版文件本身就是 G3 V2.0 容器的设备**（如 X2T-C）请在 `DEVICE` 里声明
+**底包已含 G3 V2.0 容器的设备**（如 X2T-C Z02）请在 `DEVICE` 里声明
   `"container_builtin": True`：`apply()` 负责拆容器、改 payload、重算 MD5 并封回，
   CLI/studio 会自动跳过额外的容器打包（避免二次套壳），`list_devices()` 里
   `features.container` 也会置为 `False`。

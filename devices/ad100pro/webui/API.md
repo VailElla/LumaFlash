@@ -1,7 +1,6 @@
 # webui ↔ emulator API 契约
 
-本文档是 `webui/` 对 `emu/server.py` 的接口期望，与 `docs/INTERFACES.md` 及
-`emu/README.md` 对齐。UI 对字段命名做了**双向兼容**（下文的"兼容写法"），因此
+本文档是 `webui/` 对 `emu/server.py` 的接口期望，与 [模拟器接口](../docs/INTERFACES.md)及[服务实现](../emu/server.py) 对齐。UI 对字段命名做了**双向兼容**（下文的"兼容写法"），因此
 emulator 侧不必为了 UI 改字段名。
 
 * 服务地址：默认 `http://127.0.0.1:8765`，可用页面参数 `?api=http://host:port` 覆盖。

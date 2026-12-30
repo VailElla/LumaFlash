@@ -88,4 +88,4 @@ python keypatch/selftest.py --strict --test-options --device ad200 --device ad20
 2. **成套同密钥**：参与联动的引闪器与闪光灯必须刷入**同一把 16 位密钥**；开启 `AR` 抗重放时两端需同时切至 `AR` 档。
 3. **通用回滚与救砖**：
    - 刷机前务必妥善保存官方原版固件备份；
-   - 常规 Bootloader 救砖：关机后按住机身组合键（如旋转拨轮键 / `MENU` / `MODE` 视机型而定）插 USB 连电脑，待官方升级工具识别 Bootloader 后刷回原版固件即可。各机型具体细节见对应 `devices/<id>/README.md`。
+   - 常规 Bootloader 救砖：关机后按住机身组合键（如旋转拨轮键 / `MENU` / `MODE` 视机型而定）插 USB 连电脑，待官方升级工具识别 Bootloader 后刷回原版固件即可。见[连接和恢复步骤](../docs/USAGE.zh-CN.md#help)。

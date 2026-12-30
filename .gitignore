@@ -13,8 +13,6 @@
 *.elf
 *.map
 devices/*/firmware/*
-!devices/*/firmware/.gitkeep
-!devices/*/firmware/README.md
 
 # ---------- 打包发布 / 本地独立构建产物 ----------
 dist/

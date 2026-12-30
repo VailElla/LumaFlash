@@ -1,6 +1,6 @@
 """Thumb code generated from devices/it30pros/gr_scroll/groups.c with rebuild.py.
 
-Includes a Noto Sans CJK subset. See gr_scroll/README.md for licenses.
+Includes a Noto Sans CJK subset. See devices/it30pros/gr_scroll/menu-font-OFL.txt.
 Regenerate with arm-none-eabi-gcc 14.2.1 -Os. Do not edit by hand.
 """
 

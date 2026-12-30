@@ -30,7 +30,7 @@ python scripts/firmware_release.py inputs --list
 | `devices/<目录>/firmware/<文件名>` | 每个注册目标的指定版本和容器。目录名、版本及大小写按清单保留 |
 | `baselines/v100{c,n,s,f,o}.bin` | 五份 V100 RC9 RTC-Standby Test1 基线，见[来源和摘要](../keypatch/devices/v100_thiery_delta.py) |
 | `baselines/it32.bin` | 普通版 iT32 V1.18 X5 Gr Test3，[来源和摘要](../keypatch/devices/it32_pr3_delta.py) |
-| `baselines/it32-legacy.bin` | [早期主控空闲版](../devices/it32/modeling_standby/README.md)，只用于重建历史版本 |
+| `baselines/it32-legacy.bin` | [早期主控空闲版](../devices/it32/modeling_standby/build.py)，只用于重建历史版本 |
 | `fonts/NotoSansSC.ttf` | 固定摘要的 Noto Sans SC 字体。字体版本和 FreeType 版本会影响字形 |
 
 当前登记 127 个目标，另需 7 份外部基线和 1 份字体。以文件名和摘要共同确认版本。V100 和普通版 iT32 需要同时提供指定底包和独立基线。项目没有提供下载器来获取这些附加文件。
@@ -41,6 +41,12 @@ GODOX_DATA_DIR="$PWD/.local/inputs" python keypatch/keypatch.py list
 ```
 
 单机定制见[命令行说明](../keypatch/README.md)。单机命令按 `GODOX_DATA_DIR` 查找底包，附加基线默认在该目录的 `baselines/`，可用 `LUMAFLASH_BASELINES` 单独指定。全系构建只读取清单列出的输入，并把校验通过的字节复制到临时源码目录，不继承上述路径或个人配对设置。
+
+### iT32 历史层与菜单字形
+
+普通版 iT32 V1.18 的历史重建依次经过 `modeling_standby`、`preset_page` 和 `stable_release`。最后一层重建的是[旧预设修复版](https://github.com/ggssghatsys-beep/godox-low-power-firmware/tree/33644894be9f8fa674ebbbe186c3623281296408)。当前生成器单独读取 [T.hiery 的 X5 Gr Test3](https://github.com/ggssghatsys-beep/godox-low-power-firmware/releases/tag/it32-v1.18-x5-gr-test3)，两份基线不能互换。
+
+iT30 Pro 的菜单标题和图标由 [menu_font.py](../devices/it30pros/gr_scroll/menu_font.py) 从 Noto Sans CJK SC Regular 生成，见[菜单字体许可](../devices/it30pros/gr_scroll/menu-font-OFL.txt)。共享字形由 [rebuild_display_fonts.py](../devices/shared/rebuild_display_fonts.py) 核对，见 [Noto Sans SC 许可](../keypatch/families/OFL-NotoSansSC.txt)。
 
 ### X3 Pro N 桌面制作回归
 

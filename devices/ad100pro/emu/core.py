@@ -2355,8 +2355,8 @@ class Emulator:
         """Warm up the boot path, then jump straight into the main scheduler.
 
         The real boot path spends >50M instructions in display-refresh /
-        power-on handshake loops before the 1 ms scheduler is reached (see
-        README).  For interactive debugging we can enter the scheduler
+        power-on handshake loops before the 1 ms scheduler is reached.
+        For interactive debugging we can enter the scheduler
         directly: 0x0800D008 sets r4=0, r5=&event flag, r0=&ui_flag, waits for
         the virtual SysTick flag, then calls the task list (key scan first).
         """

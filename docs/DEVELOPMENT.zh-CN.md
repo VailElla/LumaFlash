@@ -52,7 +52,7 @@ python -m unittest discover -s tests -p test_artwork.py -v
 
 ## 跨系列功能模块横向复用审计
 
-新增型号、开关或协议前，从 `devices.DEVICE_IDS` 和 `feature_catalog` 列出同功能的所有系列，包含默认关闭、原生面板、历史槽位和仅下行机型。沿设备文件、局部导入、系列生成器、嵌套头文件、重建脚本及生成物，追到机内入口、Studio、Android 和独立回放。禁止从相邻机型复制公共协议、测光换算或档位表再改常量。
+从 `devices.DEVICE_IDS` 和 `feature_catalog` 查同功能的机型。系列间共用的协议和换算在下表对应模块维护，硬件差异由各板适配器处理。
 
 | 功能 | 公共规则归属 | 按板保留并验证 |
 | --- | --- | --- |
@@ -63,9 +63,7 @@ python -m unittest discover -s tests -p test_artwork.py -v
 | 灯光、面板、场景 | `families/lighting`、`devices/shared/{scene_fields,it32_slider,touch_steps,lamp_sequence}.h` | 紧凑面板亮度下限、色温哨兵、旧槽迁移、日志和整库提交。保留各板槽数与独立入口 |
 | 射频与指令 | `families/ad_radio`、`families/cm0_flash`、`thumb_encoding` | 地址、容量、挂钩原字节、寄存器约定及回退路径 |
 
-从仓库根目录执行 `python scripts/check_feature_reuse.py`。常规测试中的 `tests/test_feature_reuse.py` 同步核对直接依赖、关键调用、收发与 USB 导入路径、跨文件同体函数（任一实现跨度至少六行、去文档串后至少两条语句）、生成内容、原生测光调用和重建清单。修改协议后运行 `python scripts/generate_radio_contract.py` 并按受影响的 `rebuild.py` 重建。新增消费者须同步更新 `OWNERS`、`SHARED_HEADERS` 和回放。仅逐函数登记确需独立的参考实现。
-
-审查人还须横读改名、改写分支和跨语言的同义代码。静态导入不能证明运行时可达。PR 逐项列出规则来源、适配差异及依据、实际入口、独立样本与跳过项。纯重构在同一底包、密钥和选项上逐字节比对全部默认镜像、解包后的差分与核心变体，另跑模拟行为测试。出现差异时定位到目标、偏移和生成步骤，说明原因并重新回归。
+用 `python scripts/check_feature_reuse.py` 检查导入、原生头文件、生成模块和重复实现。新增消费者时更新 `OWNERS`、`SHARED_HEADERS` 和对应回放。协议变更由 `python scripts/generate_radio_contract.py` 同步，再运行受影响的 `rebuild.py`。比较固件时固定底包、配对值和选项，逐字节核对镜像与解包后的差分。
 
 ## 按变更范围验证
 
@@ -139,6 +137,6 @@ Studio 和 Android 在设备增强选项中提供“预览与保存”“导入�
 | [功能目录](../docs/FEATURES.md) | 功能声明、配置和跨端约定 |
 | [构建工具](../scripts/firmware) | 源码重建、逐版核对、离线测试、打包和下载目录 |
 | [Studio](../studio/README.md) | 继承的本地工作台与模拟功能 |
-| [技术参考](../REFERENCE.md) | 受测版的设备说明、操作与历史记录 |
+| [技术参考](../REFERENCE.md) | 技术来源与贡献者 |
 
 项目源码依 [GPL-3.0-or-later](../LICENSE) 提供。第三方固件、字体、工具与商标各自保留其权利。详见 [许可范围与联系渠道](../LEGAL.md)。

@@ -3,7 +3,7 @@
 
 利用重复 EEPROM 复位函数去重腾出的 78 B 原位代码洞，新增运行期 `CH + GR` 组合键密钥开关（SRAM `0x2237` + `EEPROM[6]` 持久化），绝不占用 CH/GR/ID。
 输入与输出均为原版 Godox G1 `.fri` 容器格式（`container_builtin=True`，AR 版追加接收代码，自动重算
-Intel HEX 行校验和与头部 MD5）。详细逆向证据见 `devices/x1rn_g1/README.md`。
+Intel HEX 行校验和与头部 MD5）。
 """
 from __future__ import annotations
 
