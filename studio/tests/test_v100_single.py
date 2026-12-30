@@ -213,6 +213,26 @@ class Desktop(unittest.TestCase):
             self.finish(result, "error")
             self.assertFalse(tx.prepared or tx.started or tx.blocks)
 
+    def test_interrupted_write_requires_fresh_confirmation(self):
+        class Fault(_TimedHid):
+            def _enqueue_resp(self, cmd, payload=b""):
+                # At the first bank boundary neither 05 nor 15 is returned.
+                super()._enqueue_resp(0x55 if len(self.blocks) == 257 else cmd, payload)
+
+        choice = self.prepare(self.image)
+        clock = _Clock()
+        tx = Fault(clock)
+        with patch.object(engine, "scan_devices", return_value=[self.dev]), \
+                patch.object(engine, "open_device_transport", return_value=tx) as opened, \
+                patch.object(proto_g3, "time", clock):
+            proof = self.post("connect", choice)
+            request = dict(choice, confirmation=proof["confirmation"], model=v100_image.TITLE, confirmed=True)
+            self.finish(self.post("flash", request), "error")
+            self.assertEqual(len(tx.blocks), 257)
+            self.post("flash", request, 400)
+            opened.assert_called_once()
+        self.assertEqual(self.transfer(self.prepare(self.image), self.dev, self.image), 992)
+
 
 if __name__ == "__main__":
     for flag in ("--image", "--previous-library"):
