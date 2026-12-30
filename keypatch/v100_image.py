@@ -30,7 +30,8 @@ LINK = bytes.fromhex("a4f0bffe")
 
 def detected(data):
     return (data[OFFSET:OFFSET + len(MAGIC)] == MAGIC or data[DIGEST + 32:LIMIT] == END or
-            (data[:len(VECTORS)] == VECTORS and data[CALL:CALL + 4] == LINK))
+            (data[:len(VECTORS)] == VECTORS and
+             (len(data) < CALL + len(LINK) or data[CALL:CALL + 4] == LINK)))
 
 
 def _digest(data):

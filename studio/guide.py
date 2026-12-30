@@ -25,7 +25,8 @@ import antireplay
 import devices
 import feature_catalog as features
 import target_identity
-from flasher import local_patch, online
+from flasher import local_patch, online, v100_catalog
+from flasher.v100_catalog import image as v100_image
 from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
@@ -99,7 +100,17 @@ def models():
     return rows
 
 
+def _single():
+    # A selectable edition, not a new device, input, or practice profile.
+    return dict(id=v100_image.TARGET, name=v100_image.TITLE, role="闪光灯", family="V100",
+                category="机顶闪", generation="G3", version="M", board="", mount="", base="",
+                container=False, local=False, panel=False, supportsContinuous=False, continuous="",
+                standardHelp=v100_catalog.HELP, singleContact=True)
+
+
 def target(name):
+    if name == v100_image.TARGET:
+        return _single()
     if not isinstance(name, str) or name not in models():
         raise ValueError("请先选择设备型号和版本。")
     return models()[name]
@@ -167,7 +178,8 @@ def bundled_targets():
     path = pack_path()
     if not path.is_file():
         return set()
-    return {entry["id"] for entry in _bundle(path)[1]["targets"]}
+    doc = _bundle(path)[1]
+    return {entry["id"] for entry in doc["targets"]} | ({v100_image.TARGET} if v100_catalog.FIELD in doc else set())
 
 
 def model_catalog():
@@ -176,7 +188,10 @@ def model_catalog():
 
     try:
         library = fw_official_feed.library()
-        full = library.active.catalog.targets if library else None
+        catalog = library.active.catalog if library else None
+        full = set(catalog.targets) if catalog else None
+        if catalog and isinstance(catalog.single, dict):
+            full.add(v100_image.TARGET)
     except (OSError, ValueError, zipfile.BadZipFile):
         # A broken installation must not enable a silent online fallback.
         full = {}
@@ -184,12 +199,18 @@ def model_catalog():
         bundled = bundled_targets()
     except (OSError, ValueError, zipfile.BadZipFile):
         bundled = set()
-    return dict(models=list(models().values()), offline=bool(bundled),
+    return dict(models=list(models().values()), v100Single=_single(), offline=bool(bundled),
                 bundledTargets=sorted(bundled), libraryTargets=sorted(full) if full is not None else None)
 
 
 def _offline(row, source, *, panel=False):
     raw, doc = _bundle(pack_path())
+    if row["id"] == v100_image.TARGET:
+        entry = doc.get(v100_catalog.FIELD)
+        if not entry or panel:
+            raise ValueError("当前更新包没有 V100 单触点，请直接导入完整文件。")
+        reference, version = _offline(target(v100_catalog.REFERENCE), source)
+        return v100_catalog.materialize(entry, reference.raw_bytes), version
     entry = _release_entry(doc, row)
     panel = panel and "lumasync" in entry  # Archived split package only.
     if panel:
@@ -206,7 +227,12 @@ def _offline(row, source, *, panel=False):
 def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
     catalog = client.patch_catalog()
-    entry = _release_entry(catalog, row)
+    if row["id"] == v100_image.TARGET:
+        entry = next((r for r in catalog["targets"] if r["id"] == row["id"]), None)
+        if not entry:
+            raise ValueError("当前更新包没有 V100 单触点，请直接导入完整文件。")
+    else:
+        entry = _release_entry(catalog, row)
     panel = panel and "lumasync" in entry
     digest = (entry["lumasync"] if panel else entry)["sha256"]
     if pinned and pinned != digest:
@@ -383,6 +409,30 @@ def _existing(row, source, filename, *, details=None):
     # A filename alone cannot distinguish AD200 Pro revisions or X2T boards.
     # Accept only an exact registered original or a verified prepared output.
     fw = inspect_firmware(source, filename=Path(str(filename)).name or row["base"])
+    if fw.v100_single and (row["id"] in v100_image.MODELS or row["id"] == v100_image.TARGET):
+        fw.flash_segments("G3")
+        if details is not None:
+            details["standardHelp"] = v100_catalog.HELP
+        return fw, "V100 单触点 · 本机文件 · 已核对完整性"
+    if row["id"] == v100_image.TARGET:
+        # The user can also import a known recovery image here. Identify the
+        # file by its complete digest, never infer a mount from USB strings.
+        import fw_official_feed
+        from devices.v100_thiery_delta import V100_DELTAS
+        for did in v100_image.MODELS:
+            original = V100_DELTAS[did]["stock_sha256"]
+            if fw.sha256 == original:
+                label = "设备原版"
+            elif fw.sha256 == V100_DELTAS[did]["target_sha256"]:
+                label = "RC9"
+            else:
+                label = fw_official_feed.downloaded_label(target(did), fw, original)
+            if label:
+                title = target(did)["name"]
+                if details is not None:
+                    details["standardHelp"] = f"这是 {title} 专用的恢复文件。仅适用于对应的原设备。"
+                return fw, f"{title} · 恢复 · {label}"
+        raise ValueError("需要含完整性校验的 V100 单触点文件或已登记的 V100 恢复文件。")
     mod = devices.load(row["id"])
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
@@ -543,14 +593,17 @@ def prepare(body, *, details=None):
     offline = False
     if row["id"] == "x3pron" and mode in ("online", "offline"):
         raise ValueError("此更新包会修改旧版热靴。要保留热靴固件，请用本机制作并关闭双芯片 TTL。")
+    if row["id"] == v100_image.TARGET and mode in ("local", "panel"):
+        raise ValueError("请选择完整单触点文件，或从完整固件库获取。")
     if mode == "auto":
         if source is not None:
             raise ValueError("自动准备不接受上传文件。")
         if not pack_path().is_file():
             raise ValueError("缺少随附更新包，请安装完整桌面版。")
         _, doc = _bundle(pack_path())
-        entry = _release_entry(doc, row)
-        source, offline = _automatic_input(row, entry["patch"])
+        base_row = target(v100_catalog.REFERENCE) if row["id"] == v100_image.TARGET else row
+        entry = _release_entry(doc, base_row)
+        source, offline = _automatic_input(base_row, entry["patch"])
         if row["id"] == "x3pron":
             mode = "panel" if panel else "local"
             fw, label = _build(row, source, panel=panel, ttl=ttl), _LABELS[mode]
@@ -627,9 +680,13 @@ def validate_device(row, fw, dev):
 
 def practice_profile(body, selections=None):
     """Identify a local file without creating a flashable session or loading code."""
+    if body.get("id") == v100_image.TARGET:
+        raise ValueError("单触点版使用独立的离线回放，不支持品牌模拟面板。")
     row = target(body.get("id"))
     fw, label, _ = prepare(dict(id=row["id"], mode="file", data=body.get("data"),
                                 filename=body.get("filename", "")))
+    if fw.v100_single:
+        raise ValueError("单触点版不使用品牌模拟面板。")
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"] or (row["id"] == "x3pron" and fw.sha256 == _N_CURRENT)
     result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
     # A local receipt is sufficient for identification, never for emulation.

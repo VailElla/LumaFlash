@@ -139,6 +139,7 @@ function compact(value) {
 }
 
 function describe(row) {
+  if (row.singleContact) return "C / N / S / F / O 共用 · 手动同步 · G3 Legacy";
   const marker = row.board && !row.name.includes(row.board) ? row.board.replace(" " + row.version, "") : "";
   return [row.category, row.mount && row.mount + " 卡口", marker, row.generation, "版本 " + row.version].filter(Boolean).join(" · ");
 }
@@ -222,7 +223,9 @@ const trialHint = "先按原文件摘要选择。若不匹配，重新进入升�
 
 function versionHint(family, row) {
   let note = "";
-  if (family === "AD200 Pro") {
+  if (row?.singleContact) {
+    note = row.standardHelp;
+  } else if (family === "AD200 Pro") {
     const version = row ? `当前选项：${row.board}。` : "";
     note = version + "AD200 Pro 一代 G3 V1.60 有候选 1、候选 2。" + trialHint;
   } else if (family === "X2T") {
@@ -232,7 +235,7 @@ function versionHint(family, row) {
   } else if (row?.board) {
     note = "请核对型号、卡口和升级协议，可按已有固件文件查版本。";
   }
-  $("modelWarning").classList.toggle("warn", row?.id === "x3pron");
+  $("modelWarning").classList.toggle("warn", row?.id === "x3pron" || !!row?.singleContact);
   text("modelWarning", note);
   $("modelWarning").hidden = !note;
 }
@@ -253,7 +256,7 @@ function list(mount = "") {
   // or automatically selecting a hardware revision.
   const filters = $("mountChoices");
   const versions = groups.get(state.family) || [];
-  const mounts = [...new Set(versions.map(row => row.mount))].sort();
+  const mounts = [...new Set(versions.filter(row => !row.singleContact).map(row => row.mount))].sort();
   filters.hidden = mounts.length < 2 || mounts.includes("");
   filters.replaceChildren();
   if (!filters.hidden) {
@@ -268,7 +271,7 @@ function list(mount = "") {
       };
       filters.append(button);
     }
-    if (mount) groups.set(state.family, versions.filter(row => row.mount === mount));
+    if (mount) groups.set(state.family, versions.filter(row => row.singleContact || row.mount === mount));
   }
   const results = document.createDocumentFragment();
   function add(row, title, note) {
@@ -311,11 +314,12 @@ function list(mount = "") {
   }
   if (!count) results.append(element("p", "没有匹配的型号。请缩短关键词或切换设备类型，切勿用相似型号代替。", "no-results"));
   $("families").hidden = !state.family;
-  $("results").setAttribute("aria-label", state.family ? "选择卡口和版本" : "选择型号");
+  const choose = state.family === "V100" ? "选择单触点或品牌版" : "选择卡口和版本";
+  $("results").setAttribute("aria-label", state.family ? choose : "选择型号");
   $("results").replaceChildren(results);
   decorateList();
   $("results").scrollTop = 0;
-  text("count", (state.family ? state.family + " · 选择卡口和版本" : groups.size + " 个型号") + " · " + count + " 个版本");
+  text("count", (state.family ? state.family + " · " + choose : groups.size + " 个型号") + " · " + count + " 个版本");
 }
 
 function showPreparation() {
@@ -325,7 +329,14 @@ function showPreparation() {
     pressOne(buttons("sourceKind"), null);
     $("fileBox").hidden = true;
     state.mode = "auto";
+  } else if (state.target.singleContact) {
+    importProfile();
   }
+}
+
+function importProfile() {
+  $("pairingPreset").value = "file-as-is";
+  $("pairingPreset").onchange();
 }
 
 async function chooseBoard(rows) {
@@ -340,8 +351,11 @@ async function chooseBoard(rows) {
 
 function selectDevice(row, suggested = false) {
   state.target = row;
-  text("standardHelp", row.standardHelp ? "标准固件 · " + row.standardHelp : "");
-  $("standardHelp").hidden = !row.standardHelp;
+  text("standardHelp", row.standardHelp && !row.singleContact ? "标准固件 · " + row.standardHelp : "");
+  $("standardHelp").hidden = !row.standardHelp || !!row.singleContact;
+  $("make").hidden = !!row.singleContact;
+  text("autoTip", row.singleContact ? "五款共用同一份完整固件。自定义配对值只在本机处理。" :
+    "将按当前硬件版本获取固件。自定义配对值只在本机处理。");
   rememberTarget(row);
   $("ttlChoice").hidden = true;
   $("nativeTtl").checked = false;
@@ -379,12 +393,14 @@ function filePrompt(mode, required) {
   const alternate = required && required.base_kind === "baseline";
   text("choose", complete ? "选择完整固件并校验" : "选择文件并制作固件");
   text("fileHeading", complete ? "导入 " + state.target.name + " 完整固件" : alternate ? "选择对应的增强版文件" : "选择对应版本的设备固件");
-  text("fileTip", complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" :
+  text("fileTip", complete && state.target.singleContact ?
+    "可直接导入单触点 .bin，无需在线目录。校验仅确认文件完整，请使用可信来源。也可导入本机的原版或已登记的品牌版恢复。" :
+    complete ? "请选择与机身匹配的设备原版或已制作好的完整固件。导入只校验已有文件，不会改变版本。" :
     mode === "local" && state.target.continuous ? state.target.continuous :
     mode === "local" ? "请选择你有权使用的下列设备固件。制作时会使用这版程序里的改动，可能与已发布的更新包不同。" :
     alternate ? "这个型号需要指定的增强版本作为输入，普通设备固件不能代替。" :
     "更新包只包含改动部分。请从设备支持页面取得你有权使用的下列文件，解压后选择。");
-  const name = complete ? "对应设备原版文件名 · " + state.target.base : (required?.base_name || state.target.base);
+  const name = complete ? state.target.base && "对应设备原版文件名 · " + state.target.base : (required?.base_name || state.target.base);
   text("fileName", name);
   $("fileName").hidden = !name;
   $("fileBox").hidden = false;
@@ -461,8 +477,10 @@ async function connect() {
   const data = await request("/api/guide/connect", selection());
   state.connection = data;
   show("");
-  text("connectionTitle", data.manual ? "已连接，请手动核对机身" : "设备型号已匹配");
-  text("connectionTip", data.manual && Luma.hasAlternate(state.target.id) ?
+  const family = state.file.singleContact || state.target.singleContact;
+  text("connectionTitle", family ? "已连接 G3 Legacy" : data.manual ? "已连接，请手动核对机身" : "设备型号已匹配");
+  text("connectionTip", family ? "连接信息仅供参考。请确认文件来源并准备好恢复文件，是否写入由你决定。" :
+    data.manual && Luma.hasAlternate(state.target.id) ?
     "请核对型号、卡口和升级协议。" + trialHint :
     data.manual ? ("这台设备未报告完整的型号或硬件版本，请核对型号、卡口和本机适用的固件版本。" + versionEvidenceHint) :
     "请再次核对机身型号和版本。两分钟内未确认，需要重新检查连接。");
@@ -477,7 +495,9 @@ function review() {
   $("commit").disabled = true;
   text("confirmName", state.target.name + " · " + describe(state.target));
   text("confirmFirmware", [state.file.name, officialFirmware.profileLabel(state.file.pairingProfile), state.file.filename].filter(Boolean).join(" · "));
-  text("confirmCopy", state.connection.manual && Luma.hasAlternate(state.target.id) ?
+  text("confirmCopy", state.file.singleContact || state.target.singleContact ?
+    "我已了解离线验证范围和恢复方式，确认把所选文件写入当前设备。" :
+    state.connection.manual && Luma.hasAlternate(state.target.id) ?
     "我已核对型号、卡口和升级协议，确认写入上方所选版本。" :
     state.connection.manual ?
     "我已核对机身型号、卡口及硬件版本，确认文件匹配。" :
@@ -674,6 +694,7 @@ async function init() {
     const result = await request("/api/guide/models");
     const sorted = result.models.map(row => ({...row, searchBoard: row.board, board: Luma.boardName(row)})).sort((a, b) => a.name.localeCompare(b.name, "zh-CN", {numeric: true}));
     rig.catalog = sorted.slice();
+    if (result.v100Single) sorted.push({...result.v100Single, searchBoard: ""});
     const rank = m => preferred.includes(m.id) ? preferred.indexOf(m.id) : preferred.length;
     state.models = sorted.sort((a, b) => rank(a) - rank(b));
     state.bundledTargets = new Set(result.bundledTargets);
@@ -736,7 +757,10 @@ $("changeFile").onclick = () => {
   }
 };
 $("make").onclick = () => prepareFromFile(false);
-$("file").onclick = () => prepareFromFile(true);
+$("file").onclick = () => {
+  if (state.target.singleContact) importProfile();
+  prepareFromFile(true);
+};
 for (const button of document.querySelectorAll(".pick")) button.onclick = () => setMode(button);
 $("choose").onclick = () => {
   if (state.busy || !state.target || $("fileBox").hidden) return;

@@ -38,6 +38,8 @@ class Session:
             self.files[token] = Prepared(body["id"], fw, now + 1800, pairing_profile=profile)
         result = dict(token=token, name=description, offline=offline, size=len(fw.raw_bytes),
                       filename=fw.filename, digest=fw.sha256)
+        if fw.v100_single:
+            result["singleContact"] = True
         result.update(details)
         if profile is not None:
             result["pairingProfile"] = profile
@@ -64,6 +66,10 @@ class Session:
             raise ValueError("发现多台设备。为免选错，请只连接要刷写的那一台。")
         dev = devices[0]
         guide.validate_device(row, fw, dev)
+        if fw.v100_single or row.get("singleContact"):
+            # Legacy has no trustworthy mount ID. Keep endpoint, protocol,
+            # driver, one-device and fresh connection checks on both scans.
+            return dev, (dev.id, dev.to_dict()["hardware_key"], True)
         match = match_connected_device(dev.to_dict(), catalog(), repo_root=root)
         confidence = match["confidence"]
         if (confidence == "hardware_mismatch"
