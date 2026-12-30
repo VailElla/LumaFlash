@@ -5,6 +5,8 @@ conversion, but publish it only from a completed digital main flash.
 import hashlib
 import struct
 
+import tcm
+
 from . import xpro_panel_code as payload
 from .trigger_sync import EXTRA, PREPARE
 
@@ -114,11 +116,7 @@ def bind(did, ram, settings, key, linear, sites, loc, expect, data, code, bl, ch
     struct.pack_into(
         "<H", code, offsets["op_count_ttl"], 0x2803 if did == "xpron" else 0x2805
     )
-    struct.pack_into(
-        "<H", code, offsets["op_offset"], 0x3880 if did == "xproc" else 0x3800
-    )
-    div = {"xproc": 8, "xpron": 12}.get(did, 10)
-    struct.pack_into("<H", code, offsets["op_divisor"], 0x2200 | div)
+    tcm.bind_calibration(code, offsets, did[-1].upper())
     sections = {name: addr for (name, *_), addr in zip(BODIES, sites, strict=True)}
 
     def place(name, label):

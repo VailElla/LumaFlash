@@ -968,8 +968,6 @@ def build_main_canon_ttl_injection(spec) -> tuple[bytes, dict]:
     # -------------------------------------------------------------------------
     a.label("b1_code_tbl")
     a.emit(meter.PREFLASH)
-    a.label("tcm_rem_tbl")
-    a.emit(meter.THIRDS)
     a.label("cttl_rad_tbl")
     a.emit(bytes([23, 0, 20, 20, 16]))
     a.label("cttl_pal_tbl")

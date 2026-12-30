@@ -1424,6 +1424,9 @@ function inspector(card) {
     shortcuts(shooting, [command("shutter_fire","快门"),
       command("sync_all_groups","同步所有组"),command("hss_fire","高速拍摄"),
       command("preflash","预闪"),command("multi_fire","频闪"),command("tcm_convert",d.firmware_mode === "patched" && nativeTcm ? "TCM 转换" : "模拟 TTL 转手动")]);
+    if (d.firmware_mode === "patched" && caps.tcm_path && nativeTcm) {
+      shooting.append(element("p", "机内 TCM · " + caps.tcm_path));
+    }
     const preset = caps.controls.B06;
     if (d.firmware_mode === "patched" && d.wireless_mode === "TX" && preset) {
       const slots = caps.preset_slots;

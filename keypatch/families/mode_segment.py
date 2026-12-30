@@ -9,7 +9,7 @@ import mode_link
 from . import (
     cm0_dfuse as thumb, mode_segment_code, mode_segment_menu_code,
     mode_segment_menu_p_code, mode_segment_p_code, mode_segment_receive_code,
-    mode_space, segment_dial as dial,
+    mode_space, segment_dial as dial, segment_tcm,
 )
 from .mode_space import BASE, F, R, Region
 from .trigger_cm0_m4 import _Thumb1Asm
@@ -23,12 +23,12 @@ A9 = {
 }
 # Prefer a new tail where it fits. Only the smallest boards reuse checked
 # HAL blocks. Keep all profiles and existing calibration tables intact.
-CLOCK = {"tt350c", "v350c", "tt350f", "v350f"}
-DMA = {"tt350c", "v350c", "v350f", "tt350p"}
+CLOCK = {"tt350c", "v350c", "tt350f", "v350f", "tt350o", "v350o", "tt350s", "v350s"}
+DMA = {"tt350c", "v350c", "v350f", "tt350p", "tt350f"}
 
 
 def size(did):
-    return (0 if did in CLOCK else 924) + (0 if did in DMA else 464) + (0 if did == "v350c" else 360)
+    return (0 if did in CLOCK else 924) + (0 if did in DMA else 464) + (0 if did in mode_space.BUS else 360)
 
 
 def layout(did, tail, rom=None):
@@ -41,8 +41,8 @@ def layout(did, tail, rom=None):
     if did not in DMA:
         small = Region(tail, 464, b"")
         tail += small.size
-    if did == "v350c":
-        page, patch = mode_space.bus_region(rom)
+    if did in mode_space.BUS:
+        page, patch = mode_space.bus_region(rom, did)
     else:
         page, patch = Region(tail, 360, b""), None
     return big, small, page, patch
@@ -71,7 +71,7 @@ def navigation(did, last, big, page):
     a.ldrb_imm(3, 4, idx+1)
     a.cmp_imm(3, 3)
     a.bne("store")
-    a.adds_imm8(0, 1)
+    a.adds_imm8(0, 1 + int(did in segment_tcm.MAINS))
     a.label("store")
     a.strb_imm(0, 4, idx)
     a.pop(0x1f8)
@@ -83,7 +83,7 @@ def reset(small, previous):
     a = _Thumb1Asm(small.cursor)
     a.ldr_lit(1, STATE)
     a.movs(2, 0)
-    a.movs(3, 22)
+    a.movs(3, 32)
     a.label("clear")
     a.emit16(0xC104)  # STM R1!,{R2}
     a.subs_imm8(3, 1)
@@ -115,6 +115,9 @@ def reference(panel):
 def place(panel, body, start, ops, last, value, key=None, report=None, *, undo=False, rom=None):
     did, p = panel.did, panel.p
     c = did.endswith("c")
+    extra = int(did in segment_tcm.MAINS)
+    if undo:
+        last -= extra
     base = start - dial.size(did)
     tail = base - size(did)
     big, small, page, patch = layout(did, tail, rom)
@@ -163,13 +166,18 @@ def place(panel, body, start, ops, last, value, key=None, report=None, *, undo=F
             report.append(dict(addr=addr, offset=pos, before=old.hex(" "), after=new.hex(" "),
                                desc="350 模式联动"))
 
+    convert = segment_tcm.place(panel, body, tail, offsets, last + 1, edit, undo, start, ops["wire"], rom)
+    if extra and not undo:
+        data = bytearray(small.code)
+        struct.pack_into("<I", data, config - small.address + 36, convert | 1)
+        small.code = bytes(data)
     if patch:
         edit(*patch)
     addr = ops["inc_wrap"] - 6
     edit(addr, old_cw, thumb.t_bl(addr, inc))
     addr = ops["dec_wrap"]
     edit(addr, old_ccw, thumb.t_bl(addr, dec))
-    edit(ops["inc_wrap"], bytes((last-1,)), bytes((last,)))
+    edit(ops["inc_wrap"], bytes((last-1,)), bytes((last+extra,)))
     for name, new in (("foreground", poll), ("read_slot", boot)):
         site = F + dial.hooks(did)[name][0]
         edit(site, thumb.t_bl(site, offsets[name]), thumb.t_bl(site, new))

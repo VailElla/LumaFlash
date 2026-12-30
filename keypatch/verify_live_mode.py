@@ -230,6 +230,8 @@ class PanelInput(unittest.TestCase):
                     if d in catalog.X2T | catalog.XPRO_II:
                         self.event("menu")
                     self.event("left")
+                    if d in catalog.TCM_BANK - catalog.XPRO:
+                        self.event("left")  # Skip the TCM action immediately after LINK.
                     self.event("press")
                     if d in catalog.X2T:
                         # These boards edit a draft before SET.

@@ -267,6 +267,9 @@ pages:
     adr r0,cfg_pages
     bl trigger_event
     pop {r3,pc}
+entry meter_commit
+    movs r1,#9
+    b pages
 entry mode_event
     ldr r2,cfg_link
     bx r2
@@ -274,6 +277,7 @@ field link
 field tick
 .global cfg_pages
 cfg_pages: .space 128
+field scale
 
 /* Only the high bits in the on-disk copy of C.Fn-01 carry settings.
  * The live single-contact byte is still exactly 0/1. */
@@ -677,6 +681,10 @@ off:
 store:
     strb r2,[r5,#3]
 emit:
+    sub sp,#4
+    movs r1,#8
+    bl pages
+    add sp,#4
     ldr r0,cfg_radio
     mov r12,r0
     ldr r0,[sp,#24]

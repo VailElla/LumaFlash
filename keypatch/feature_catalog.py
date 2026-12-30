@@ -124,8 +124,18 @@ def shoot_modes(did: str) -> tuple[str,...]:
 # Verified conversion paths, separate from the Studio exposure model.
 # XPro stores individual samples but its button converts a whole set.
 TCM_HEAD = V100 | V480 | IT30 | X5
-TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II
-TCM_BANK = XPRO
+TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II | X2T
+TCM_BANK = XPRO | X1T | DOT | COMPACT | AVR | {"v860iin_g3"}
+TCM_PATH = {
+    **dict.fromkeys(X3 | X3_PRO | XPRO_II, "开启 TCM，选中 TTL 组并切到 M"),
+    **dict.fromkeys(V100 | IT30, "本灯切到 M。外灯启用 TCM 后在 Gr 切到 M，原生列表长按组名选 SET M"),
+    **dict.fromkeys(V480 | X5, "本灯完成 TTL 主闪后切到 M"),
+    **dict.fromkeys(XPRO, "长按 TCM，整套转换"),
+    **dict.fromkeys(X2T, "选中 TTL 组，按 MODE 切到 M"),
+    **dict.fromkeys(NUMERIC_X1T, "Fn 电量监视后第二项，显示 1 时顺时针转一格"),
+    **dict.fromkeys((X1T - NUMERIC_X1T) | COMPACT, "C.Fn 在 Ln 后选 tC，顺时针转一格"),
+    **dict.fromkeys(DOT | AVR | {"v860iin_g3"}, "C.Fn 在 LINK 后选 TCM，顺时针转一格"),
+}
 FEC_ECHO = X5
 
 
@@ -676,10 +686,10 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         add("B13", "外灯 TTL 分组")
 
     if did in TCM_HEAD | TCM_GROUP | TCM_BANK:
-        add("A14", "TTL 转手动")
+        add("A14", "机内 TCM · " + TCM_PATH[did])
     group_tcm = False
     if did in TCM_GROUP | TCM_BANK:
-        group_tcm = add("A05", "逐组记录，长按整组转换" if did in TCM_BANK else "逐组 TCM")
+        group_tcm = add("A05", "逐组记录，整套转换" if did in TCM_BANK else "逐组 TCM")
     tcm = {
         "local": did in TCM_HEAD,
         "groups": "bank" if did in TCM_BANK else "individual" if group_tcm else None,
@@ -808,7 +818,7 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
         "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
-        "shoot_modes": list(shoot_modes(did)), "tcm": tcm, "fec_echo": "E6" if echo else None,
+        "shoot_modes": list(shoot_modes(did)), "tcm": tcm, "tcm_path": TCM_PATH.get(did), "fec_echo": "E6" if echo else None,
         "center_input": CENTER_INPUT.get(did) if center else None,
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,
         "touch": did in TOUCH, "usb_trigger": did in USB_TRIGGER and opt.get("usb_trigger") is True,

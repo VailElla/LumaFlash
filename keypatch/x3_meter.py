@@ -4,7 +4,7 @@ The small controller has FEC live in r3 at the final addition. On Pro the
 shoe parser has already resolved the camera flag and spilled FEC to SP+12.
 """
 from native_ttl_rx import KEY_PRE_REF, KEY_RAW_B0, KEY_FEC, KEY_EFF
-from ttl_meter import TCM_FULL, THIRDS
+from tcm import tcm
 
 PREFLASH = bytes((0x23, 0x63, 0xA3, 0xE3, 0xE3))
 
@@ -190,59 +190,3 @@ def olympus(a, asrs=None):
     a.label("om_done")
     if not asrs:
         pro_fec(a)
-
-
-def tcm(a, spec, address=None):
-    """E5 -> tenths -> optional thirds. Re-clamp after snapping to the grid."""
-    pro = address is None
-    a.movs(1, TCM_FULL)
-    a.subs_reg(1, 1, 0)
-    a.cmp_imm(1, 0)
-    a.blt("tcm_full")
-    if not pro:
-        a.cmp_imm(1, 0)
-    a.beq("tcm_full")
-    if pro:
-        a.mul10(1, 1)
-        a.adds_imm3(1, 1, 4)
-    else:
-        a.movs(2, 10)
-        a.muls(1, 2)
-        a.adds_imm(1, 1, 4)
-    a.lsrs_imm(0, 1, 3)
-    if pro:
-        a.mov_addr(2, spec.g_sys_cfg)
-        a.ldrb(3, 2, 2)
-        a.ldrb(2, 2, 1)
-    else:
-        address(a, 2, spec.min_power_ram)
-        a.ldrb(2, 2, 0)
-    a.cmp_reg(0, 2)
-    a.bls("tcm_step")
-    a.mov(0, 2)
-    a.label("tcm_step")
-    if not pro:
-        address(a, 3, spec.step_mode_ram)
-        a.ldrb(3, 3, 0)
-    a.cmp_imm(3, 0 if pro else 1)
-    a.bne("tcm_ret")
-    a.movs(3, 10)
-    a.udiv(1, 0, 3)
-    if pro:
-        a.mul10(1, 1)
-    else:
-        a.mov(3, 1)
-        a.movs(1, 10)
-        a.muls(1, 3)
-    a.subs_reg(0, 0, 1)
-    (a.mov_label if pro else a.addr_label)(3, "tcm_rem_tbl")
-    a.ldrb_reg(0, 3, 0)
-    a.adds_reg(0, 1, 0)
-    a.cmp_reg(0, 2)
-    a.bls("tcm_ret")
-    a.mov(0, 2)
-    a.b_w("tcm_ret")
-    a.label("tcm_full")
-    a.movs(0, 0)
-    a.label("tcm_ret")
-    a.bx_lr()

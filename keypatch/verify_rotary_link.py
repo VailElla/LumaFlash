@@ -45,7 +45,7 @@ class Transmitter(Rotary):
             self.idle()
 
     def toggle(self):
-        self.turn(self.last-self.begin)
+        self.turn(self.last-self.begin-1)
         self.call(self.key, 1)
 
     def dial_mode(self, n):

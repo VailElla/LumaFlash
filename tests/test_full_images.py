@@ -82,6 +82,20 @@ class FullImages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pairing.personalize(public, dict(recipe, **update), "B5E1")
 
+    def test_x1t_panel_footer_sizes(self):
+        def panel(key, size):
+            body = bytearray(self.synthetic(key).payload)
+            body[-size:-size + 6] = b"X1M2" + bytes((1, 254))
+            body[-size + 6:-size + 10] = body[-4:]
+            body[-4:] = bytes(4)
+            return inspect_firmware(pack_g3_v2_container(body, "Test.bin"), filename="Test.bin")
+
+        for size in (96, 112):
+            public = panel(pairing.PUBLIC, size)
+            recipe = plan(public, panel(pairing.PROBE, size), 1024)
+            self.assertEqual(recipe["crc"], [len(public.payload) - size + 6, 1024])
+            self.assertEqual(pairing.personalize(public, recipe, "A17C").raw_bytes, panel(0xA17C, size).raw_bytes)
+
     def test_relay_link_overlaps_an_unrelated_footer_offset(self):
         def relay(key):
             raw = bytearray(struct.pack("<II", 0x20004000, 0x08004101) + bytes(2040))

@@ -33,7 +33,7 @@ def inventory():
     buf = io.StringIO()
     out = csv.writer(buf, lineterminator="\n")
     out.writerow(("系列", "目标 ID", "输入版本", "板型", "卡口", "角色", "TTL 发射", "TTL 接收",
-                  "收发设置入口", "KEY 入口", "AR", "手动接收下限", "手动接收回放组数", "机内 TCM",
+                  "收发设置入口", "KEY 入口", "AR", "手动接收下限", "手动接收回放组数", "机内 TCM", "机内 TCM 入口",
                   "光控屏蔽对象", "预设容量", "本机造型灯闪光", "独立灯具", "灯光编程", "闪光色温"))
     for did, record in sorted(RELEASE["targets"].items(), key=lambda item: (item[1]["family"], item[0])):
         info = devices.load(did).DEVICE
@@ -60,7 +60,7 @@ def inventory():
             groups = 16
         out.writerow((record["family"], did, ident["input_version"], ident["board"], ident["mount"],
                       role, state("A03"), state("A04"), radio["preference_path"], radio["entry"],
-                      state("A13"), floor, groups, "、".join(conversion) or "—", optical,
+                      state("A13"), floor, groups, "、".join(conversion) or "—", caps["tcm_path"] or "—", optical,
                       caps["preset_capacity"] or "—", state("C01"), state("C06"), state("C08"), state("C07")))
     return buf.getvalue()
 

@@ -60,7 +60,7 @@ def compile_panel(tmp):
         (HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
             "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
             "../../shared/button_continuous_state.h", "../../shared/button_continuous.h",
-            "../../shared/scene_fields.h")
+            "../../shared/scene_fields.h", "../../shared/tcm.h")
     )
     return "\n".join(
         [

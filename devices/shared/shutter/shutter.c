@@ -2,6 +2,7 @@
  * Record an edge only inside a validated main preparation. Never spin,
  * disable interrupts across a radio call, or count setup as a main flash. */
 #include <stdint.h>
+#include "../tcm.h"
 #ifndef K_DOCK
 #define K_DOCK 0
 #include "layout.h"
@@ -115,10 +116,8 @@ static unsigned profile(unsigned high) {
 __attribute__((section(".text.sample")))
 #endif
 __attribute__((used, noinline)) static int take_local(unsigned enabled) {
-    unsigned tag = LOCAL_TAG;
-    LOCAL_TAG = 0;
-    if (!enabled || !ON_CAMERA || LEGACY || tag != profile((B(K_SHOE_MODE) >> 4) & 1)
-        || LOCAL_FEC != B(K_FEC) || LOCAL_RAW > 100) return 0;
+    unsigned tag = lf_tcm_consume(&LOCAL_TAG, enabled && ON_CAMERA && !LEGACY, LOCAL_FEC, B(K_FEC));
+    if (tag != profile((B(K_SHOE_MODE) >> 4) & 1) || LOCAL_RAW > 100) return 0;
     B(K_SAMPLE) = LOCAL_RAW;
     return 1;
 }
@@ -299,21 +298,15 @@ static void dispatch(int deferred) {
     R->preloaded = 0;
     if (ON_CAMERA && !R->mode && !B(K_SHOT) && B(K_SWITCH) && B(K_SAMPLE) <= 100 &&
         B(K_FEC) == R->channel && W(K_CLOCK) - R->started <= 250u) {
-        LOCAL_RAW = B(K_SAMPLE);
-        LOCAL_FEC = R->channel;
-        LOCAL_TAG = profile(R->expected == 26);
+        lf_tcm_publish(&LOCAL_RAW, &LOCAL_FEC, &LOCAL_TAG, B(K_SAMPLE), R->channel,
+                       profile(R->expected == 26));
     }
 #if !K_GR && !K_COMPACT && !K_DOCK
     if (TX && !MULTI && W(K_CLOCK) - R->started <= 250u) {
         volatile struct compact_reading *p = &CM->last;
         unsigned same = p->channel == R->channel && p->id == R->id &&
                         p->protocol == R->protocol && p->sync == R->expected;
-        for (unsigned i = 0; i < 5; ++i) {
-            if (!same || CM->draft.value[i]) {
-                p->fec[i] = CM->draft.fec[i];
-                p->value[i] = CM->draft.value[i];
-            }
-        }
+        lf_tcm_commit_packed(p->value, CM->draft.value, p->fec, CM->draft.fec, same);
         p->channel = R->channel;
         p->id = R->id;
         p->protocol = R->protocol;
@@ -323,10 +316,7 @@ static void dispatch(int deferred) {
     if (K_IT30 && K_GR && B(K_TCM) && !MULTI && TX && W(K_CLOCK) - R->started <= 250u) {
         unsigned mode = (R->protocol ? 8u : 0u) | (R->expected == 26);
         unsigned matches = LAST_SYNC == mode && LAST_CHANNEL == R->channel && LAST_ID == R->id;
-        for (unsigned i = 0; i < 5; ++i) {
-            if (STAGE(i) || !matches) LAST(i) = STAGE(i);
-            STAGE(i) = 0;
-        }
+        lf_tcm_commit_packed(&LAST(0), &STAGE(0), 0, 0, matches);
         LAST_SYNC = mode;
         LAST_CHANNEL = R->channel;
         LAST_ID = R->id;

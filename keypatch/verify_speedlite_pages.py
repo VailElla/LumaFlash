@@ -53,7 +53,7 @@ class Dial(Shoe):
         self.set(self.edit, 0)
         self.set(self.cursor, 0)
         call(self.u, self.down)
-        if self.get(self.cursor) != self.top + self.height:  # LINK follows the lamp pages in TX
+        if self.get(self.cursor) != self.top + self.height + 1:  # LINK, then TCM in TX
             raise AssertionError("Unexpected C.Fn maximum")
         call(self.u, self.up)
         if self.get(self.cursor):
@@ -130,7 +130,7 @@ class Pages(unittest.TestCase):
         folder = Path(__file__).resolve().parents[1] / "devices/shared/m0_dial"
         src = b"".join((folder / f).read_bytes()
                        for f in ("entry.S", "dial.c", "../dial_menu.h", "../lamp_sequence.h",
-                                 "../mode_link/codec.h", "../mode_link/dot.h"))
+                                 "../mode_link/codec.h", "../mode_link/dot.h", "../tcm.h", "../scene_fields.h"))
         self.assertEqual(hashlib.sha256(src).hexdigest(), code.SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(code.CODE).hexdigest(), code.SHA256)
         self.assertEqual(set(pages.TICK), c.DOT)

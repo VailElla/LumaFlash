@@ -96,7 +96,7 @@ class Tx(Physical):
             self.b = b = Rotary(d, led, saved or {}, secure=secure)
             self.poll = b.site
             self.index = b.top
-            self.last = self.index + b.heights - 1
+            self.last = self.index + b.heights - 2
             b.u.stubs.pop(b.radio)
             self.key = KEY
         self.connect(b.s, b.u)

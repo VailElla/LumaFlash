@@ -317,11 +317,14 @@ class CatalogTest(unittest.TestCase):
         from families import shutter, xpro_meter
 
         heads = set(shutter.SITES) | set(shutter.COMPACT) | catalog.X5
-        groups = catalog.X3 | catalog.X3_PRO | catalog.XPRO_II | catalog.IT30 | catalog.V100
-        banks = set(xpro_meter.METER)
-        self.assertEqual((len(heads), len(groups), len(banks)), (22, 28, 6))
+        groups = catalog.X3 | catalog.X3_PRO | catalog.XPRO_II | catalog.IT30 | catalog.V100 | catalog.X2T
+        banks = set(xpro_meter.METER) | catalog.X1T | catalog.AVR | catalog.COMPACT | catalog.DOT | {"v860iin_g3"}
+        self.assertEqual(heads | groups | banks, catalog.TX)
+        self.assertEqual(set(catalog.TCM_PATH), catalog.TX)
+        self.assertEqual((len(heads), len(groups), len(banks)), (22, 38, 51))
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
+            self.assertEqual(caps["tcm_path"], catalog.TCM_PATH.get(did))
             self.assertEqual(caps["tcm"]["local"], did in heads)
             self.assertEqual(caps["tcm"]["groups"],
                              "bank" if did in banks else "individual" if did in groups else None)

@@ -81,6 +81,37 @@ profile: .space 128
 #ifndef SEGMENTS
 .global radio_profile
 radio_profile: .space 40
+.global meter_profile
+meter_profile: .space 8
+/* Pass the completed A9 buffer to the common meter. Restore arguments
+ * before tail-calling the original transmitter. */
+entry meter_wire
+    push {r0-r4,lr}
+    bl meter_sample
+    ldr r4,old_wire
+    mov r12,r4
+    ldr r4,[sp,#20]
+    mov lr,r4
+    pop {r0-r4}
+    add sp,#4
+    bx r12
+.macro finish name
+entry meter_\name
+    push {r4,lr}
+    ldr r4,old_\name
+    blx r4
+    push {r0,r1}
+    bl meter_commit
+    pop {r0,r1}
+    pop {r4,pc}
+.endm
+finish normal
+finish fast
+.balign 4
+.global old_wire,old_normal,old_fast
+old_wire: .word 0
+old_normal: .word 0
+old_fast: .word 0
 #endif
 #ifdef LOCAL_PULSE
 /* The foreground task has already run its normal stop checks. Continue

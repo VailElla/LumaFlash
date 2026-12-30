@@ -16,7 +16,7 @@ TX = 1
 RX = 2
 LOW = 4
 OD = 8
-SIZE = 13056
+SIZE = 15360
 LIMIT = 0x20000
 
 
@@ -171,6 +171,14 @@ def _menu(a, ops, rom, spec, mask):
     out(v._avr_ldi(17, 9 - 2*offset))
     a.rcall("link_row")
     a.label("no_link")
+    page_id, offset = divmod(first_dial + avr_dial.count(mask) + 1, 4)
+    out(v._avr_cpi(16, page_id))
+    a.brne("no_meter")
+    out(v._avr_lds(24, e["wireless_ram"]) + v._avr_cpi(24, 3))
+    a.brne("no_meter")
+    out(v._avr_ldi(17, 9 - 2*offset))
+    a.rcall("meter_row")
+    a.label("no_meter")
     out(v._avr_pop(17) + v._avr_pop(16) + v._avr_jmp(branch(rom, e["cfn_hl"])))
     values = set()
     for ix, (bit, title, off, on) in enumerate(choices, start):
@@ -180,6 +188,13 @@ def _menu(a, ops, rom, spec, mask):
         a.rjmp(on)
         a.rjmp(off)
         values.update((off, on))
+    a.label("meter_row")
+    text(136, "TCM")
+    out(v._avr_lds(24, 0x3D30 + 25) + v._avr_and(24, 24))
+    a.brne("meter_ready")
+    a.rjmp("OFF")
+    a.label("meter_ready")
+    a.rjmp("ON")
     a.label("link_row")
     text(136, "LINK")
     out(v._avr_lds(24, state) + v._avr_sbrc(24, 6))

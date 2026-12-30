@@ -2,7 +2,7 @@
 /* The group command has already had its exposure compensation applied.
  * B9 follows the mount's legacy scale. E5 is the final linear level.
  * Never infer a physical output from either. */
-#include "../../shared/scene_fields.h"
+#include "../../shared/tcm.h"
 #define TX_LINEAR (B(0x1000fe88) & 2u)
 #define SHOT B(K_SHOT)
 /* Do not add volatile reads to the other camera paths. */
@@ -18,16 +18,6 @@ static void forget_meter(void) {
     discard_pending();
     for (unsigned i = 0; i < 5; i++) S->sample[i] = 0;
 }
-static int main_level(int val) {
-    if (TX_LINEAR || MOUNT_C)
-        return LF_E5_TENTHS(val);
-    if (MOUNT_N) {
-        int delta = LF_B9_N_DELTA(val, SHOT == 26);
-        return LF_N_TENTHS(delta);
-    }
-    int zero = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(SHOT == 26) : LF_B9_F(SHOT == 26);
-    return LF_10_TENTHS(val, zero);
-}
 static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
     if (!(S->policy & TCM))
         return;
@@ -38,7 +28,7 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
             S->collect = 1;
             S->since = W(K_CLOCK);
         } else if (cmd == 0xb4) {
-            S->armed = val == 2 && S->collect && MAIN_SHOT;
+            S->armed = lf_tcm_sealed(val, S->collect) && MAIN_SHOT;
             S->collect = 0;
         }
         return;
@@ -46,8 +36,8 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
     if (!S->collect || wire < 10 || wire >= 10 + 5 || !MAIN_SHOT)
         return;
     unsigned i = wire - 10;
-    if (metered(i) && cmd == (TX_LINEAR ? 0xe5u : 0xb9u)) {
-        S->stage[i] = 1 + limit(main_level(val), 0, 130);
+    if (metered(i) && cmd == lf_tcm_key(TX_LINEAR)) {
+        S->stage[i] = lf_tcm_packed(LF_TCM_SPEEDLITE((int)val, TX_LINEAR, SHOT == 26));
         S->staged_fec[i] = *compensation(i);
         S->staged_source[i] = context();
     }
@@ -69,9 +59,8 @@ __attribute__((used, noinline)) static void completed(unsigned trigger) {
     for (unsigned i = 0; i < 5; i++) {
         if (S->stage[i] && metered(i) && S->staged_fec[i] == *compensation(i) &&
             S->staged_source[i] == context()) {
-            S->sample_fec[i] = S->staged_fec[i];
-            S->source[i] = S->staged_source[i];
-            S->sample[i] = S->stage[i];
+            lf_tcm_publish(&S->sample_fec[i], &S->source[i], &S->sample[i],
+                           S->staged_fec[i], S->staged_source[i], S->stage[i]);
             if (S->warning == i + 1) S->warning = 0;
         } else if (S->source[i] != context()) {
             S->sample[i] = 0;
@@ -94,9 +83,8 @@ __attribute__((naked)) void gr_strobe(void) {
 static unsigned consume(unsigned i) {
     if (i >= 5)
         return 0;
-    unsigned sample = S->sample[i];
-    S->sample[i] = S->stage[i] = 0;
-    return (S->policy & TCM) && S->identity == identity() && S->sample_fec[i] == *compensation(i) &&
-           (S->source[i] & 2) == TX_LINEAR && (!MAIN_SHOT || S->source[i] == context())
-               ? sample : 0;
+    unsigned valid = (S->policy & TCM) && S->identity == identity() &&
+                     (S->source[i] & 2) == TX_LINEAR && (!MAIN_SHOT || S->source[i] == context());
+    S->stage[i] = 0;
+    return lf_tcm_consume(&S->sample[i], valid, S->sample_fec[i], *compensation(i));
 }

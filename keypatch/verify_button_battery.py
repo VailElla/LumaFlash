@@ -333,9 +333,11 @@ class Battery(unittest.TestCase):
                 b.set(R + flag + 1, 0x7B)
                 b.call(b.dial_down)
                 self.assertEqual(b.byte(b.index), b.last)
-                b.call(b.dial_down)  # Ln precedes the wrap, bt is one more detent.
+                b.call(b.dial_down)  # tC, Ln, bt in reverse order.
                 self.assertEqual(b.byte(b.index), b.last - 1)
-                self.assertEqual(b.render(b.last - 1)[14:16], b"\xce\x4e")  # bt
+                b.call(b.dial_down)
+                self.assertEqual(b.byte(b.index), b.last - 2)
+                self.assertEqual(b.render(b.last - 2)[14:16], b"\xce\x4e")  # bt
                 b.call(b.key, 1)
                 self.assertEqual(b.byte(b.index-1), 1)
                 initial = b.memory()
@@ -380,6 +382,8 @@ class Battery(unittest.TestCase):
             with self.subTest(board=did, program=led, ar=ar, usb=usb):
                 b = Rotary(did, led, ar=ar, usb=usb)
                 b.r = b.u.sram = memory = Converter(b.u.sram)
+                b.run(b.down)
+                self.assertEqual(b.r[b.index], b.begin+b.preset+7)  # TCM
                 b.run(b.down)
                 self.assertEqual(b.r[b.index], b.begin+b.preset+6)  # Ln
                 b.run(b.down)

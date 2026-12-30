@@ -41,7 +41,7 @@ class Board(Bench):
         self.key = self.mode - s.settings_base
         self.id = self.mode-1
         self.role = self.index + 1
-        self.last = self.byte(self.ops["inc_wrap"])
+        self.last = self.byte(self.ops["inc_wrap"]) - 1  # Ln, then tC
         # Four-byte ordinary FIFO and whitening off at startup. A basic
         # build leaves these native settings untouched on SYNC refresh.
         self.air, self.regs, self.ms = [], {6: 4, 8: 0}, 0
@@ -192,7 +192,7 @@ class SegmentLink(unittest.TestCase):
                     b.set(b.role,role)
                     b.u.mem_write(b.index-2,b"\x01\x00\x00")
                     b.call(b.ccw)
-                    self.assertEqual(b.byte(b.index),b.last - int(role != 3), (d,role))
+                    self.assertEqual(b.byte(b.index),b.last + (1 if role == 3 else -1), (d,role))
                     b.call(b.cw)
                     self.assertEqual(b.byte(b.index),0)
                 b.edit_mode(b.last)

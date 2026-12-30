@@ -21,8 +21,7 @@ static int occupied(void) {
     return (FLAGS & 128) || (B(0x20000031) & 8) || (B(0x20000036) & 2) || B(K_BLOCKED) == 1;
 }
 static void native_set(unsigned i, unsigned m, unsigned level, unsigned fec) {
-    *mode(i) = m;
-    *power(i) = level;
+    lf_tcm_lock(mode(i), power(i), m, level);
     if (i < NATIVE_COUNT) {
         *compensation(i) = fec;
         B(K_ENABLED + i) = m != OFF;

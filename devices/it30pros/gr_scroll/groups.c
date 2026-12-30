@@ -335,14 +335,14 @@ static void commit_view(void) {
             }
             if (i < 5) {
                 check_meter();
-                unsigned sample = S->tcm[i];
+                unsigned sample = lf_tcm_pop(&S->tcm[i]);
                 if (S->mode[i] == TTL && m == MANUAL && B(K_TCM) && sample) {
                     int level = sample - 1;
                     if (B(K_THIRDS)) level = snap_thirds(level);
                     S->power[i] = set_output(i, level);
                     dp = 0;  /* ignore stale power in the recycled UI row */
                 }
-                S->tcm[i] = S->staged[i] = 0;
+                S->staged[i] = 0;
             }
             S->mode[i] = m;
             if (m != OFF && D->manual && !D->group[i].zoom) queue(i, ZOOM_JOB);
@@ -1225,8 +1225,7 @@ static unsigned focus_key(void) {
     return RING;
 }
 static int snap_thirds(int v) {
-    int r = v % 10;
-    return v - r + LF_THIRD(r);
+    return lf_tcm_grid(v, 1, 130);
 }
 static void edit_flash(int mode, int dir, int pos, int fast) {
     unsigned slot = D->slot;
