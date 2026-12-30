@@ -11,6 +11,15 @@ import struct
 TARGET = "v100"
 TITLE = "V100 单触点"
 MODELS = ("v100c", "v100n", "v100s", "v100f", "v100o")
+# Keep the last public pre-contact release usable as a recovery file after
+# the bundled release record advances. Never identify a binary by its name.
+PREVIOUS = {
+    "v100c": "f138603c28126fb0537269529e6f1fce976ae881bc82d7d21e5e6360dcfaeeae",
+    "v100n": "858691a03476d60b2b643a0b84c56a8faada9139e493f2869e1a66431b27f4d1",
+    "v100s": "9f78720156e71a8145e7542dc70269b3f9f39bf2a6b9180aef0f5f586db80290",
+    "v100f": "206939f3f2cbbc889d98bbab9360996b7442580ef6f3c2837d4bcafaf670fb90",
+    "v100o": "72490c64438ea9d0fbdddf5338f2239d7ed77a5b1e390c7be471849459918328",
+}
 WORDS = (0x55101A01, 0x55101A02, 0x55101A03, 0x55101A05, 0x55101A04)
 BASE = 0x08008000
 SIZE = 0xF8000

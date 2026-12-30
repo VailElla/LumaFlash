@@ -99,6 +99,12 @@ class FirmwareInfo:
     raw_bytes: bytes = field(default=b"", repr=False)
     payload: bytes = field(default=b"", repr=False)
     g2_targets: list[dict[str, Any]] = field(default_factory=list, repr=False)
+    # Only set by the guide after matching an exact V100 recovery digest.
+    v100_recovery: str = field(default="", repr=False)
+
+    @property
+    def requires_v100_legacy(self) -> bool:
+        return self.v100_single or self.v100_recovery in v100_image.MODELS
 
     def flash_segments(self, protocol: str) -> tuple[tuple[int, bytes], ...]:
         """预检与实际传输共用同一套边界。先固定全部地址和数据，再允许擦除。"""
@@ -139,11 +145,15 @@ class FirmwareInfo:
 
         if not self.payload or len(self.payload) != self.payload_size:
             raise ValueError(f"{protocol} 固件镜像为空或长度与声明不符")
-        if self.v100_single or v100_image.detected(self.payload):
+        if self.v100_recovery and self.v100_recovery not in v100_image.MODELS:
+            raise ValueError("未知 V100 恢复文件。")
+        single = self.v100_single or v100_image.detected(self.payload)
+        if single:
             v100_image.validate(self.payload)
+        if single or self.v100_recovery:
             if (protocol != "G3" or self.g3_is_v2_container or self.base_addr != v100_image.BASE
                     or self.payload != self.raw_bytes or hashlib.sha256(self.payload).hexdigest() != self.sha256):
-                raise ValueError("V100 单触点仅支持完整的 G3 Legacy 应用文件。")
+                raise ValueError("V100 仅支持完整的 G3 Legacy 应用文件。")
         base = self.base_addr if self.base_addr is not None else 0
         if protocol == "G1":
             arch = G1_ARCH_MAP.get(self.g1_arch_flag if self.g1_arch_flag is not None else 0)
@@ -729,7 +739,7 @@ def check_compatibility(
         if dev_is_v2:
             if not valid_g3_device_id(dev_id):
                 reasons.append("G3 V2.0 设备未返回有效型号 ID，请重新扫描设备")
-            elif expected_g3_v2 is False or fw.v100_single:
+            elif expected_g3_v2 is False or fw.requires_v100_legacy:
                 reasons.append(
                     f"硬件协议代次冲突：当前连接的硬件为 G3 V2.0 设备（硬件直报 ID: '{dev_id or '未知'}'），"
                     f"但所选目标机型属于 G3 Legacy 系列（'{fw.filename}'），严禁跨代混刷！"
@@ -763,7 +773,7 @@ def check_compatibility(
                             "请核对型号无误后打包 V2.0 容器或勾选强制刷写。"
                         )
         else:
-            if dev_id and not fw.v100_single:
+            if dev_id and not fw.requires_v100_legacy:
                 reasons.append("G3 协议与已记录的型号 ID 冲突，请重新扫描设备")
             if fw.payload_size > G3_LEGACY_MAX_BLOCKS * G3_BLOCK_SIZE:
                 reasons.append("G3 Legacy 固件超过 4096 块（4 MiB），无法编码块号")

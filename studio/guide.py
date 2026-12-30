@@ -425,13 +425,19 @@ def _existing(row, source, filename, *, details=None):
                 label = "设备原版"
             elif fw.sha256 == V100_DELTAS[did]["target_sha256"]:
                 label = "RC9"
+            elif fw.sha256 == v100_image.PREVIOUS[did]:
+                label = "标准版 26.12.30.1"
             else:
                 label = fw_official_feed.downloaded_label(target(did), fw, original)
             if label:
                 title = target(did)["name"]
                 if details is not None:
                     details["standardHelp"] = f"这是 {title} 专用的恢复文件。仅适用于对应的原设备。"
-                return fw, f"{title} · 恢复 · {label}"
+                # Keep the verified source explicit through both USB scans.
+                # This authorization can never come from a request flag.
+                recovery = replace(fw, v100_recovery=did)
+                recovery.flash_segments("G3")
+                return recovery, f"{title} · 恢复 · {label}"
         raise ValueError("需要含完整性校验的 V100 单触点文件或已登记的 V100 恢复文件。")
     mod = devices.load(row["id"])
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()

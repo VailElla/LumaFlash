@@ -156,7 +156,8 @@ class Desktop(unittest.TestCase):
                 # transport has no A1. Product and cached model hints vary.
                 saved = self.before[did]
                 dev = replace(self.dev, id=did, hardware_key="port-" + did)
-                old = self.transfer(self.prepare(saved), dev, saved)
+                stale = replace(dev, g3_device_id="other", product_string="other")
+                old = self.transfer(self.prepare(saved), stale, saved)
                 blocks = []
                 for hint in ("", did.upper(), "V100F" if did != "v100f" else "V100C", "other"):
                     named = replace(dev, product_string=hint, g3_device_id=hint)
@@ -166,7 +167,7 @@ class Desktop(unittest.TestCase):
                     self.assertEqual(self.finish(virtual).device["backend"], "dry_run")
                     blocks.append(self.transfer(choice, named, self.image))
                 self.assertEqual(blocks, [992] * 4)
-                restored = self.transfer(self.prepare(self.stock[did]), dev, self.stock[did])
+                restored = self.transfer(self.prepare(self.stock[did]), stale, self.stock[did])
                 again = self.transfer(self.prepare(saved), dev, saved)
                 self.assertEqual(old, again)
                 print(json.dumps(dict(id=did, before=sha(saved), single=sha(self.image),

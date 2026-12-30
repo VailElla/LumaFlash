@@ -8,6 +8,9 @@
 
     # macOS:
     python3 scripts/build_flasher_exe.py
+
+    # macOS 本机验证，仅生成 .app，不打包安装镜像或压缩文件
+    python3 scripts/build_flasher_exe.py --app-only
 """
 from __future__ import annotations
 
@@ -316,6 +319,9 @@ def main() -> int:
             if shutil.which("codesign"):
                 subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
             print(f"\n[OK] 已生成 macOS 应用包: {app_path}")
+            if "--app-only" in sys.argv:
+                shutil.rmtree(BUILD_TMP)
+                return 0
             # 顺手封装可分发的 .dmg 与 .zip（使用 ditto 保留符号链接与代码签名）
             dmg_path = DIST_DIR / f"{EXE_NAME}-macOS-{arch}.dmg"
             if dmg_path.exists():
