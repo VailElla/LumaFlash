@@ -8,13 +8,13 @@ HID 写入设备。协议见 ``keypatch/dev/g3/FINDINGS.md`` §4 / §8，本目�
 --probe 只发送 0xA0 握手并读取设备类型。--dry-run 只做本地分块和校验。
 --flash 缺少 --yes-i-understand 时在打开设备前退出。
 
-ACK 判定策略
+ACK 判定策略（均跳过 0xA1 握手回包）
 
     --ack-policy any       任何 AA 55 回包都算 ack（不校验校验和，最宽松）
     --ack-policy tolerant  任何**校验和正确**的 AA 55 回包都算 ack（默认）
-    --ack-policy strict    还要求回包 cmd == 发出 cmd | 0x01（最严格，可能卡住）
+    --ack-policy strict    校验和正确且命令为 (发出 cmd | 0x01) 或 0xC2
 
-每帧或每块超时最多重发 3 次。仍超时时用 --trace 检查收发帧。
+启动帧、擦除帧或整块超时后最多重发 2 次。仍超时时用 --trace 检查收发帧。
 
 退出码：0 成功 / 1 用法或文件校验失败 / 2 拒绝刷写（缺 --yes-i-understand）
         / 3 hidapi 不可用或找不到设备 / 4 刷写过程失败。
@@ -343,8 +343,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(protocol.ACK_POLICIES),
         default="tolerant",
         help=(
-            "ACK 判定策略（默认 tolerant）。any=任何 AA55 回包；tolerant=校验和正确的 AA55 回包；"
-            "strict=还要求 cmd == 发出 cmd | 0x01。三者均带超时重发。"
+            "ACK 判定均跳过 0xA1 握手回包。any 接受其余 AA55 帧，tolerant（默认）还检查校验和，"
+            "strict 进一步要求命令为 (发出 cmd | 0x01) 或 0xC2。超时后最多重发 2 次。"
         ),
     )
     parser.add_argument(

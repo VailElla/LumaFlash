@@ -22,10 +22,9 @@
                           payload = [idx & 0xFF] + BE32(sum)
     V2.0（A1 容器路径）  ：cmd = 0x08，payload = BE32(idx) + BE32(sum)
 
-ACK 语义（**推断，非实证**，见 ⚠ 注释块）::
+ACK 判定::
 
-    设备回包是去掉 report ID 的同构帧：AA 55 (cmd|0x01) payload ... BE32(sum)，
-    G3 只校验 AA/55 + 60 字节和，然后置 ack 标志（0x4072b0 读回调，未反编译）。
+    跳过 0xA1 握手回包。其余 AA 55 帧按 _wait_ack 中的策略检查。
 """
 
 from __future__ import annotations
@@ -69,7 +68,7 @@ MODES = ("legacy", "v2")
 
 #: 默认超时：G3 用 5000 tick（1 ms 定时器）判失败，约 5 s
 DEFAULT_TIMEOUT_MS = 5000
-#: 单帧最多重发次数（首次 + 2 次重试，与需求「最多 3 次」一致）
+#: 启动帧、擦除帧或整块的发送次数上限，含首次发送
 DEFAULT_RETRIES = 3
 
 
@@ -278,9 +277,8 @@ def _wait_ack(
 ) -> dict:
     """等一个 ACK。
 
-    * ``any``      —— 任何 AA 55 回包都算 ack（校验和错误只告警）；
-    * ``tolerant`` —— 任何**校验和正确**的 AA 55 回包都算 ack（默认，最贴近推断）；
-    * ``strict``   —— 还要求回包 ``cmd == 发出 cmd | 0x01``（最严格，可能卡住）。
+    跳过 0xA1 后，any 接受所有已解析帧，tolerant 还检查校验和，
+    strict 进一步要求命令为 ``sent_cmd | 0x01`` 或 ``0xC2``。
 
     Raises:
         AckTimeout: 超时未收到满足策略的 ACK。
@@ -304,8 +302,7 @@ def _wait_ack(
         if not parsed["checksum_ok"]:
             continue
         if ack_policy == "strict" and parsed["cmd"] != (sent_cmd | 0x01):
-            # 块级 ack 在 G3 里用 this+0xc2 标志，设备实际回显的 cmd 未实证，
-            # 这里额外接受 0xC2，避免 strict 在真实设备上必然卡死（仍标注为推断）。
+            # 兼容 0xC2 回包。
             if parsed["cmd"] != CMD_BLOCK_ACK_HINT:
                 continue
         return parsed
@@ -324,7 +321,7 @@ def _send_with_ack(
     retries: int,
     trace: Optional[Callable[[str, bytes], None]] = None,
 ) -> dict:
-    """发一帧并等 ACK，超时则重发（最多 ``retries`` 次）。"""
+    """发一帧并等 ACK，含首次在内最多发送 ``retries`` 次。"""
     last_error: Optional[AckTimeout] = None
     for attempt in range(1, retries + 1):
         if trace:
@@ -338,9 +335,7 @@ def _send_with_ack(
                 if trace:
                     trace("RETRY", bytes([attempt]))
     raise AckTimeout(
-        f"{last_error}；已重试 {retries} 次仍失败。"
-        " 提示：--probe 是唯一可信的设备类型判定入口，"
-        "刷写前请先确认设备回包形态（可用 --trace 观察）。"
+        f"{last_error}；此帧已发送 {retries} 次。请用 --probe --trace 检查握手回包。"
     )
 
 
@@ -374,7 +369,7 @@ def _send_block(
             last_error = exc
             if attempt < retries and trace:
                 trace("RETRY", bytes([attempt]))
-    raise AckTimeout(f"{last_error}；块级 ack 重试 {retries} 次仍失败。")
+    raise AckTimeout(f"{last_error}；此块已发送 {retries} 次。")
 
 
 def flash(

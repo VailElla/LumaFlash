@@ -89,7 +89,7 @@ G1、G2 和 G3 Legacy 无法确认具体机身型号，由用户手动选版。G
 gradle --offline :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
-单测使用合成固件和模拟 USB 传输。跨端签名增量回归需要按[测试说明](../docs/OFFLINE_LIBRARY.md#发行增量数据)生成 `LUMAFLASH_LIBRARY_TEST`。另一个可选的导入回归逐项读取旧版 `firmware/<文件名>` 结构的完整镜像包，不能传入需要底包的差分 ZIP。未提供相应文件时跳过对应测试。
+单测使用合成固件和模拟 USB 传输。跨端签名增量回归需要按[测试说明](../docs/OFFLINE_LIBRARY.md#发行增量数据)生成 `LUMAFLASH_LIBRARY_TEST`。可选的导入回归使用旧版完整镜像包，ZIP 根目录需有 `manifest.json` 和 `SHA256SUMS`，镜像放在 `firmware/<文件名>`。新版按型号分目录的整包和差分 ZIP 均不适用。未提供相应文件时跳过对应测试。
 
 ```sh
 LUMAFLASH_TEST_ARCHIVE="/path/to/LumaFlash-version.zip" gradle --offline :app:testDebugUnitTest
