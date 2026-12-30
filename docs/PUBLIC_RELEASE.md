@@ -16,6 +16,8 @@ Packaged clients with the update control can fetch signed application updates fr
 
 ## Installed firmware library
 
+The current source adds separate V1mid C and O targets, bringing the total to 129. The published counts below refer to 2026.12.30.1.
+
 The installers bundle the 2026.12.30.1 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign an optional library update for the same release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.

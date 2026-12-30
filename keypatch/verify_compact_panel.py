@@ -26,10 +26,12 @@ POLL = {
     "v480s": 0x08018210,
     "v1mids": 0x08017FB4,
     "v480c": 0x080186A8,
+    "v1midc": 0x08018404,
     "v480n": 0x08017AD4,
     "v480f": 0x08018668,
     "v1midf": 0x080183FC,
     "v480o": 0x08017B58,
+    "v1mido": 0x0801790C,
     "v1midn": 0x08017868,
 }
 STATE = compact_preferences.PANEL_STATE

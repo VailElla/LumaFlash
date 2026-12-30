@@ -179,7 +179,7 @@ class GuideHttp(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual(doc["bundledTargets"], ["v1midn"])
             self.assertEqual(doc["libraryTargets"], ["v1midn"])
-            self.assertTrue({"v1midf", "v1mids"} <= {r["id"] for r in doc["models"] if r["local"]})
+            self.assertTrue({"v1midc", "v1midf", "v1mido", "v1mids"} <= {r["id"] for r in doc["models"] if r["local"]})
             with patch("fw_fetcher._safe_target_path", return_value=Path(self.tmp.name) / "missing"), \
                     patch.object(guide, "_automatic_input", return_value=(b"verified", False)) as fetch:
                 self.assertEqual(guide._practice_original(guide.target("v1midf"), download=True), b"verified")
@@ -414,7 +414,7 @@ class GuideHttp(unittest.TestCase):
         senders = {k for k, row in rows.items() if row["transmitter"]}
         receivers = {k for k, row in rows.items() if row["receiver"]}
         self.assertEqual(senders | receivers, set(rows))
-        self.assertEqual((len(senders), len(receivers)), (100, 89))
+        self.assertEqual((len(senders), len(receivers)), (102, 91))
         self.assertEqual({k: rows[k]["groups"] for k in senders if rows[k]["groups"] != "ABCDE"},
                          {"it32": "ABCD", "it32r": "ABCD", "it32_wz": "ABC", "v860iin_g3": "ABC"})
         pairs = {(name, "ad200") for name in senders}
@@ -791,7 +791,7 @@ class GuideHttp(unittest.TestCase):
                         if row["id"] == "x3pron":
                             self.assertIn("热靴改动", label)
                         count += 1
-        self.assertEqual(count, 127)
+        self.assertEqual(count, 129)
 
     def test_reject_forged_files_and_web_origins(self):
         for mode, file in (("file", sample()), ("panel", sample()), ("local", sample())):

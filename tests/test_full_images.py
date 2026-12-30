@@ -36,7 +36,11 @@ class FullImages(unittest.TestCase):
         sys.path.insert(0, str(root / "studio"))
         import guide
         paths = menu_paths(guide.models())
-        self.assertEqual(len(set(paths.values())), 127)
+        self.assertEqual(set(paths), set(build.registry()))
+        record = json.loads((root / "scripts/firmware/release.json").read_bytes())["targets"]
+        self.assertEqual(paths, {did: item["directory"] for did, item in record.items()})
+        self.assertEqual(len(set(paths.values())), len(paths))
+        self.assertEqual({d for d in paths if d.startswith("v1mid")}, {"v1mid" + m for m in "cnsfo"})
         doc = dict(version="2027.1.1", count=len(paths), commit="b" * 40, targets=list(guide.models().values()))
         self.assertNotRegex(readme(doc).decode(), "贴纸|Z0[12]|板号")
         for target in ("ad200", "ad200a", "x2tc_v1", "x2tc_z01", "x2ts", "x2ts_v1"):

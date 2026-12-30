@@ -363,7 +363,7 @@ def zoom_groups(node, menu=False):
     if node.device_id in catalog.X3:
         layout = [g for g in layout if g in PICKER]
     elif node.device_id in catalog.V480:
-        layout = [g for g in layout if g in ("ABCDE" if node.device_id == "v480c" else "ABCD")]
+        layout = [g for g in layout if g in ("ABCDE" if node.device_id.endswith("c") else "ABCD")]
     return list(layout)
 
 

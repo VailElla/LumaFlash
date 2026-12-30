@@ -720,7 +720,7 @@ class DirectEV(unittest.TestCase):
         cameras = {"it30pros": 0x20000617, "v480s": 0x20000602, "v1mids": 0x20000602, "v100s": 0x200005AA}
         # Normal and HSS group loop entries from the individual images.
         loops = {
-            "it30proo": (0x1D24C, 0x1D234), "v480o": (0x190A0, 0x19088), "v100o": (0x18E9A, 0x18E82),
+            "it30proo": (0x1D24C, 0x1D234), "v1mido": (0x18E1A, 0x18E02), "v480o": (0x190A0, 0x19088), "v100o": (0x18E9A, 0x18E82),
             "it30prof": (0x1D5E6, 0x1D5CC), "v480f": (0x19BFE, 0x19BE4), "v1midf": (0x19956, 0x1993C), "v100f": (0x199E0, 0x199C6),
             "it30prol": (0x1D168, 0x1D14E),
         }
@@ -752,7 +752,7 @@ class DirectEV(unittest.TestCase):
                     rc9 = name.startswith("v100")
                     compact_tx = {"v480s": 0x2005D328, "v480f": 0x2005D2B0,
                                   "v1mids": 0x2005D310, "v1midf": 0x2005D298,
-                                  "v480o": 0x2005D2F8}.get(name)
+                                  "v1mido": 0x2005D2E4, "v480o": 0x2005D2F8}.get(name)
                     modes = [(0, 0, 0), (1, 0, 0)]
                     if name in cameras:
                         modes.extend(((0, 2, 2), (1, 1, 0), (1, 2, 0)))

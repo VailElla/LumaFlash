@@ -1,4 +1,4 @@
-"""Replay exactly the 553 version/feature pairs left open by the second pass.
+"""Replay exactly the 557 version/feature pairs left open by the second pass.
 
 The public tests drive Studio without local images. Native references point
 to separate, mandatory offline suites. Scope is limited to the named path.
@@ -29,7 +29,7 @@ def previous():
     with second.LEDGER.open(encoding="utf-8", newline="") as f:
         rows = [r for r in list(csv.reader(f))[1:] if r[6] == "入口待核"]
     index = {(r[0], r[3]): r[:6] for r in rows}
-    if len(index) != 553 or len(rows) != len(index):
+    if len(index) != 557 or len(rows) != len(index):
         raise ValueError("Unexpected number of device controls")
     return index
 
@@ -96,7 +96,7 @@ class Controls(unittest.TestCase):
         if not WRITE:
             rows = self.stored()
             self.assertEqual(LEDGER.read_text(encoding="utf-8"), inventory(rows))
-            self.assertEqual(len({d for d, _ in rows}), 119)
+            self.assertEqual(len({d for d, _ in rows}), 121)
             self.assertEqual(len({k for _, k in rows}), 12)
             doc = (first.ROOT / "docs" / "MODEL-WORKFLOWS.md").read_text(encoding="utf-8")
             for result, count in Counter(r[0] for r in rows.values()).items():

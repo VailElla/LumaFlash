@@ -247,7 +247,7 @@ class LibraryUpdates(unittest.TestCase):
         self.client.activate(self.manager)
         self.publish(self.next, self.last)
         self.stage()
-        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        targets = ("ad100", "ad200", "v1midc", "v1midn", "v1mids", "v1midf", "v1mido")
         installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
         future = bundle(self.root, "26.12.28.4", 5, targets=targets)
         with self.assertRaises(lib.UpgradeRequired):
@@ -277,7 +277,7 @@ class LibraryUpdates(unittest.TestCase):
     def test_old_desktop_cannot_displace_an_expanded_seeds_ready_or_active_update(self):
         from studio import fw_official_feed, guide
 
-        targets = ("ad100", "ad200", "v1mids", "v1midf")
+        targets = ("ad100", "ad200", "v1midc", "v1midn", "v1mids", "v1midf", "v1mido")
         installed = bundle(self.root, "26.12.28.3", 4, targets=targets)
         future = bundle(self.root, "26.12.28.4", 5, targets=targets)
         # Released desktops still write directly into libraries-v1, even after

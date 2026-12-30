@@ -29,7 +29,7 @@ WRITE = __name__ == "__main__" and sys.argv[1:] == ["--write"]
 
 
 def inventory(rows):
-    if set(rows) != OPEN or len(OPEN) != 1306:
+    if set(rows) != OPEN or len(OPEN) != 1328:
         raise ValueError(("Unexpected follow-up coverage", sorted(OPEN - set(rows)), sorted(set(rows) - OPEN)))
     for suite in {value[2] for value in rows.values()} - {"—"}:
         if not any((first.ROOT / folder / (suite + ".py")).is_file() for folder in ("tests", "keypatch")):

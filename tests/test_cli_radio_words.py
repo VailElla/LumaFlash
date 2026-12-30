@@ -15,7 +15,7 @@ cli = SimpleNamespace(**runpy.run_path(str(Path(__file__).resolve().parents[1] /
 
 class RadioWords(unittest.TestCase):
     def test_registered_device_help_labels_and_exact_physical_aliases(self):
-        self.assertEqual(len(cli.devs.DEVICE_IDS), 127)
+        self.assertEqual(len(cli.devs.DEVICE_IDS), 129)
         for device in cli.devs.DEVICE_IDS:
             with self.subTest(device=device):
                 output = StringIO()

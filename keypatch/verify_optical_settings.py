@@ -1,4 +1,4 @@
-"""Replay optical disable and native settings storage on V100 and V480."""
+"""Replay optical disable and native settings storage on V100, V480 and V1mid."""
 
 import itertools
 import struct
@@ -20,6 +20,8 @@ FIELDS = {
     "v100s": (0x20000598, 0x20001340, 0x20001342, 0x20001343, 0x20001341),
     "v100f": (0x20000548, 0x200012F0, 0x200012F2, 0x200012F3, 0x200012F1),
     "v100o": (0x20000592, 0x2000133C, 0x2000133D, 0x2000133E, None),
+    "v1midc": (0x200005EE, 0x200013B1, 0x200013B2, 0x200013B3, None),
+    "v1mido": (0x200005EA, 0x200013B4, 0x200013B5, 0x200013B6, None),
     "v480c": (0x200005F2, 0x200013B6, 0x200013B7, 0x200013B8, None),
     "v480n": (0x200005AE, 0x20001379, 0x2000137A, 0x2000137B, None),
     "v480s": (0x200005F0, 0x200013B9, 0x200013BA, 0x200013BB, None),

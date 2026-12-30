@@ -503,6 +503,20 @@ SPEEDLITE_NATIVE_TTL_SPECS: dict[str, SpeedliteNativeTTLSpec] = {
         ),
         om_hss_param_ram=0x200005BC,
     ),
+    "v1mido": SpeedliteNativeTTLSpec(
+        device_id="v1mido", brand="om", proto_hi=0x50, base=0x08008000, cave_va=0x080A0000,
+        send_prop_va=0x0801422C, delay_us_va=0x08024F10,
+        hss_ram=0x200005B4, hss_mode="eq_1a",
+        b9_sites=((0x08018BD6, "fbf729fb"), (0x08018E0E, "fbf70dfa")),
+        helper0_va=0x08008768, helper1_va=0x08008948,
+        p0_3ev_va=0x0800892E, p0_3ev_orig10_hex="1e2988bfa1f11e00c2d8",
+        uxtb_nop_vas=(
+            0x0800878C, 0x080087A0, 0x080087B6,
+            0x080087F0, 0x08008806,
+            0x0800894C, 0x0800895E, 0x08008976,
+        ),
+        om_hss_param_ram=0x200005BC,
+    ),
     "it30proo": SpeedliteNativeTTLSpec(
         device_id="it30proo", brand="om", proto_hi=0x50, base=0x0800C000, cave_va=0x080A8000,
         send_prop_va=0x08018914, delay_us_va=0x08027C38,
@@ -658,6 +672,28 @@ SPEEDLITE_NATIVE_TTL_SPECS: dict[str, SpeedliteNativeTTLSpec] = {
             master_norm_new=t16_mov_reg(2, 0) + t16_b(0x08019D36, 0x08019D4A) + NOP_2,
             master_fec_va=0x08019D66, master_fec_orig6=bytes.fromhex("a2eb0000c2b2"),
             cam_id_ram=0x200005CB, fec_arr_ram=0x2000059A, ttl_raw_ram=0x200005BF, hss2_cam_cls_ram=0x2000063A,
+        ),
+    ),
+    "v1midc": SpeedliteNativeTTLSpec(
+        device_id="v1midc", brand="canon", proto_hi=0x10, base=0x08008000, cave_va=0x080A0000,
+        send_prop_va=0x080140F0, delay_us_va=0x08025A94,
+        hss_ram=0x200012AF, hss_mode="nz",
+        b9_sites=((0x08019AA6, "faf723fb"),),
+        canon=CanonSpec(
+            norm_tbl_ldrb_va=0x08008F8E, norm_tbl_orig2=bytes.fromhex("895c"), norm_tbl_new2=bytes.fromhex("0021"),
+            norm_fec_va=0x08008FD0, norm_fec_orig4=bytes.fromhex("101ac2b2"), norm_fec_mode="r2_r0",
+            hss_tbl_ldrb_va=0x08009120, hss_tbl_orig2=bytes.fromhex("895c"), hss_tbl_new2=bytes.fromhex("0021"),
+            hss_class_va=0x08009128, hss_class_orig4=bytes.fromhex("05f068ff"),
+            hss_class_new4=t16_mov_reg(0, 7) + t16_b(0x0800912A, 0x0800916A),
+            hss_fec_va=0x080091A6, hss_fec_orig4=bytes.fromhex("401ac0b2"),
+            hss2_bias_va=0x080092D8, hss2_bias_orig2=bytes.fromhex("0229"),
+            hss2_bias_new2=t16_b(0x080092D8, 0x08009300),
+            master_hss_va=0x080199FC, master_hss_orig=bytes.fromhex("164a9af80010"),
+            master_hss_new=t16_mov_reg(2, 0) + t16_b(0x080199FE, 0x08019A12) + NOP_2,
+            master_norm_va=0x08019A68, master_norm_orig=bytes.fromhex("4f4a9af80010"),
+            master_norm_new=t16_mov_reg(2, 0) + t16_b(0x08019A6A, 0x08019A7E) + NOP_2,
+            master_fec_va=0x08019A9A, master_fec_orig6=bytes.fromhex("a2eb0000c2b2"),
+            cam_id_ram=0x200005C7, fec_arr_ram=0x20000596, ttl_raw_ram=0x200005BB, hss2_cam_cls_ram=0x20000636,
         ),
     ),
     "it30proc": SpeedliteNativeTTLSpec(
@@ -1869,8 +1905,11 @@ def verify_unicorn(
         uc.reg_write(UC_ARM_REG_R2, 0x00)
         uc.reg_write(UC_ARM_REG_R6, c.cam_id_ram)
         uc.reg_write(UC_ARM_REG_SL, c.cam_id_ram)
-        m_hss_end = 0x080197D8 if device_id == "v100c" else (0x08019CDE if device_id == "v480c" else 0x0801D63A)
-        m_nrm_end = 0x080197D8 if device_id == "v100c" else (0x08019D4A if device_id == "v480c" else 0x0801D6A6)
+        m_hss_end, m_nrm_end = {
+            "v100c": (0x080197D8, 0x080197D8),
+            "v480c": (0x08019CDE, 0x08019D4A),
+            "v1midc": (0x08019A12, 0x08019A7E),
+        }.get(device_id, (0x0801D63A, 0x0801D6A6))
         uc.emu_start(c.master_hss_va | 1, m_hss_end, 0, 100)
         m_hss_r2 = uc.reg_read(UC_ARM_REG_R2) & 0xFF
         uc.reg_write(UC_ARM_REG_R0, 0x92)
@@ -1919,7 +1958,7 @@ def verify_unicorn(
             uc.reg_write(UC_ARM_REG_R1, 5)        # cam_class = 5 (原版返回 0xFB / 0xFA!)
             uc.reg_write(UC_ARM_REG_R2, 0x80)
             uc.reg_write(UC_ARM_REG_R3, c.hss2_cam_cls_ram)
-            end2 = 0x08009306 if device_id == "v480c" else 0x0800D2CA
+            end2 = 0x08009306 if device_id in ("v1midc", "v480c") else 0x0800D2CA
             uc.emu_start(c.hss2_bias_va | 1, end2, 0, 100)
             hss2_r0 = uc.reg_read(UC_ARM_REG_R0) & 0xFF
             hss2_ok = (hss2_r0 == 0x80)

@@ -47,8 +47,10 @@ V1Pro,v1prof,V1.1,,F,收发,开启,内置,C.Fn / TTL TX、TTL RX,C.Fn 菜单独�
 V1Pro,v1pron,V1.2,,N,收发,开启,内置,C.Fn / TTL TX、TTL RX,C.Fn 菜单独立项 KEY（第 3 页第 3 行）：OFF 原版 / ON 私有密钥 / ON+AR 抗重放（即时生效）,开启,1/1024,16,整套,C.Fn 在 LINK 后选 TCM，顺时针转一格,S1/S2,3,开启,未选,未选,—
 V1Pro,v1proo,V1.1,,O,收发,开启,内置,C.Fn / TTL TX、TTL RX,C.Fn 菜单独立项 KEY（第 3 页第 3 行）：OFF 原版 / ON 私有密钥 / ON+AR 抗重放（即时生效）,开启,1/1024,16,整套,C.Fn 在 LINK 后选 TCM，顺时针转一格,S1/S2,3,开启,未选,未选,—
 V1Pro,v1pros,V1.2,,S,收发,开启,内置,C.Fn / TTL TX、TTL RX,C.Fn 菜单独立项 KEY（第 3 页第 3 行）：OFF 原版 / ON 私有密钥 / ON+AR 抗重放（即时生效）,开启,1/1024,16,整套,C.Fn 在 LINK 后选 TCM，顺时针转一格,S1/S2,3,开启,未选,未选,—
+V1mid,v1midc,V1.00,,C,收发,开启,内置,设置 / TTL 发射、TTL 接收,设置菜单 -> KEY (OFF/ON/ON+AR)、Anti-Replay 抗重放 (OFF/ON) 与 No Optical/关闭光控 (OFF/ON)，支持顶栏直点（即时生效）,开启,1/1024,16,本灯,本灯完成 TTL 主闪后切到 M,S1/S2,4,开启,未选,未选,未选
 V1mid,v1midf,V1.00,,F,收发,开启,内置,设置 / TTL 发射、TTL 接收,设置菜单 -> KEY (OFF/ON/ON+AR)、Anti-Replay 抗重放 (OFF/ON) 与 No Optical/关闭光控 (OFF/ON)，支持顶栏直点（即时生效）,开启,1/1024,16,本灯,本灯完成 TTL 主闪后切到 M,S1/S2,4,开启,未选,未选,未选
 V1mid,v1midn,V1.01,,N,收发,开启,内置,设置 / TTL 发射、TTL 接收,设置菜单 -> KEY (OFF/ON/ON+AR)、Anti-Replay 抗重放 (OFF/ON) 与 No Optical/关闭光控 (OFF/ON)，支持顶栏直点（即时生效）,开启,1/1024,16,本灯,本灯完成 TTL 主闪后切到 M,S1/S2,4,开启,未选,未选,未选
+V1mid,v1mido,V1.00,,O,收发,开启,内置,设置 / TTL 发射、TTL 接收,设置菜单 -> KEY (OFF/ON/ON+AR)、Anti-Replay 抗重放 (OFF/ON) 与 No Optical/关闭光控 (OFF/ON)，支持顶栏直点（即时生效）,开启,1/1024,16,本灯,本灯完成 TTL 主闪后切到 M,S1/S2,4,开启,未选,未选,未选
 V1mid,v1mids,V1.00,,S,收发,开启,内置,设置 / TTL 发射、TTL 接收,设置菜单 -> KEY (OFF/ON/ON+AR)、Anti-Replay 抗重放 (OFF/ON) 与 No Optical/关闭光控 (OFF/ON)，支持顶栏直点（即时生效）,开启,1/1024,16,本灯,本灯完成 TTL 主闪后切到 M,S1/S2,4,开启,未选,未选,未选
 V350,v350c,V1.1,,C,收发,开启,开启,C.Fn / tL、rL,C.Fn Cd (OF / On / Ar) 切换密钥与抗重放；C.Fn oP (OF / On) 切换光控屏蔽,开启,1/1024,16,整套,C.Fn 在 Ln 后选 tC，顺时针转一格,S1/S2,3,—,未选,未选,—
 V350,v350f,V1.0,,F,收发,开启,开启,C.Fn / tL、rL,C.Fn Cd (OF / On / Ar) 切换密钥与抗重放；C.Fn oP (OF / On) 切换光控屏蔽,开启,1/1024,16,整套,C.Fn 在 Ln 后选 tC，顺时针转一格,S1/S2,3,—,未选,未选,—

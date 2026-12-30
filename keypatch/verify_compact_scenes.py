@@ -165,8 +165,8 @@ class Scenes(unittest.TestCase):
                 self.assertEqual(n.caption(5), "1/32")
                 n.page.extended.clear()
                 n.page.events.clear()
-                factory = {"v1mids": 0x88E8, "v1midf": 0x89E8, "v1midn": 0x8818, "v480n": 0x8818, "v480c": 0x8768,
-                           "v480f": 0x89E8, "v480o": 0x8A28, "v480s": 0x88E8}
+                factory = {"v1mids": 0x88E8, "v1midf": 0x89E8, "v1midn": 0x8818, "v480n": 0x8818, "v1midc": 0x8768, "v480c": 0x8768,
+                           "v480f": 0x89E8, "v1mido": 0x8A28, "v480o": 0x8A28, "v480s": 0x88E8}
                 n.call(factory[d])
                 self.assertEqual(n.page.events, ["erase", *range(0,80,4)])
                 self.assertEqual(n.word(STATE + 0xB0), 0)
