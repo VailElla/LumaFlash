@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -39,7 +40,7 @@ def offline_cases(rows):
         if target["mount"]:
             labels.append(target["mount"] + " 卡口")
         labels.append(target["input_version"])
-        cases.append({"family": target["family"], "label": " · ".join(labels),
+        cases.append({"id": name, "family": target["family"], "label": " · ".join(labels),
                       "custom": target["pairing_plan"]["test_sha256"]})
     assert len({row["custom"] for row in cases}) == len(cases)
     return cases
@@ -177,6 +178,22 @@ def app_labels(labels, messages):
     return accepted
 
 
+def control_label(node, accepted, *, allow_description):
+    """A button can expose both a short caption and a separate accessible name."""
+    text = node.get("text", "").casefold()
+    description = node.get("content-desc", "").casefold()
+    if text in accepted or not allow_description:
+        return text
+    return description if description in accepted else text
+
+
+def failure_summary(error):
+    """Only expose the exception class and script line numbers in public CI."""
+    lines = [str(frame.lineno) for frame in traceback.extract_tb(error.__traceback__)
+             if frame.filename == __file__]
+    return " ".join(["ANDROID_FAILURE", type(error).__name__, *lines])
+
+
 def install(work):
     if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("This test runs only on a GitHub-hosted disposable emulator")
@@ -217,7 +234,7 @@ def install(work):
                                          if node.get("package") == PACKAGE and node.get("text")][:20])
                 report = False
             for node in tree.iter("node"):
-                label = (node.get("text") or node.get("content-desc", "")).casefold()
+                label = control_label(node, accepted, allow_description=not read_only)
                 package = node.get("package")
                 visible.append((package, label, node.get("resource-id")))
                 if package not in packages or node.get("enabled") != "true":
@@ -467,17 +484,22 @@ def rehearse(adb, tap, case, *, first_control_deadline=None):
     adb("shell", "input", "text", "2867")
     tap({PACKAGE}, {"使用自定义"})
     tap({PACKAGE}, {"离线选择设备"})
-    if case["family"] == "V1mid":
-        tap({PACKAGE}, set(), edit=True)
-        adb("shell", "input", "text", "mid")
+    # Limit the list to the intended target, including mounts below the fold.
+    # Still require separate family and board selections and the exact digest.
+    tap({PACKAGE}, set(), edit=True)
+    adb("shell", "input", "text", case["id"])
     tap({PACKAGE}, {case["family"].casefold()})
     tap({PACKAGE}, {case["label"].casefold()})
     digest = case["custom"]
-    tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
+    tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True, scroll=True)
     tap({PACKAGE}, {"模拟演练"}, scroll=True)
     tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
     print("Rehearsed", case["label"], digest)
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "install": install}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    try:
+        {"prepare": prepare, "install": install}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    except Exception as error:
+        print(failure_summary(error), flush=True)
+        raise

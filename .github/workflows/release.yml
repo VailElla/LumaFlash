@@ -171,10 +171,12 @@ jobs:
         run: |
           if ! python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test" > "$RUNNER_TEMP/update-prepare.log" 2>&1; then
             echo "Android update fixture preparation failed" >&2
+            sed -nE '/^ANDROID_FAILURE [A-Za-z]+( [0-9]+)+$/p' "$RUNNER_TEMP/update-prepare.log" >&2
             exit 1
           fi
         working-directory: ${{ env.APP_TREE }}
       - name: Confirm the actual system update on a disposable Android 14 emulator
+        working-directory: ${{ env.APP_TREE }}
         timeout-minutes: 10
         shell: bash
         run: |
@@ -217,6 +219,7 @@ jobs:
             if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
               if ! python3 -u tests/check_android_updates.py install "$RUNNER_TEMP/update-test" > "$RUNNER_TEMP/update-install.log" 2>&1; then
                 echo "Android update or offline rehearsal failed" >&2
+                sed -nE '/^ANDROID_FAILURE [A-Za-z]+( [0-9]+)+$/p' "$RUNNER_TEMP/update-install.log" >&2
                 exit 1
               fi
               exit 0

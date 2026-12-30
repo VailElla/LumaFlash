@@ -8,8 +8,9 @@ from unittest.mock import Mock, call, patch
 
 import check_packaged_updates as packaged
 with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")}):
-    from check_android_updates import (PACKAGE, active_network, app_labels, copy_build_inputs,
-                                       foreground_frame, launch, rehearse, wait_for_disposed_task)
+    from check_android_updates import (PACKAGE, active_network, app_labels, control_label, copy_build_inputs,
+                                       failure_summary, foreground_frame, launch, offline_cases, rehearse,
+                                       wait_for_disposed_task)
 
 
 HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
@@ -52,6 +53,29 @@ class PublishedReplays(TestCase):
         self.assertEqual(mapped["v1mid · n mount · v1.00"], "v1mid · n 卡口 · v1.00")
         self.assertNotIn("v1mid · f mount · v1.00", mapped)
         self.assertEqual(mapped["离线选择设备"], mapped["select offline"])
+        node = {"text": "Default…", "content-desc": "Set full firmware pairing key"}
+        controls = app_labels({"设置完整固件的配对 key"}, messages)
+        self.assertEqual(controls[control_label(node, controls, allow_description=True)], "设置完整固件的配对 key")
+        self.assertNotIn(control_label(node, controls, allow_description=False), controls)
+
+    def test_android_public_failure_summary_omits_device_and_exception_text(self):
+        try:
+            offline_cases([{"id": "private-device"}])
+        except KeyError as error:
+            self.assertRegex(failure_summary(error), r"^ANDROID_FAILURE KeyError [0-9]+$")
+        else:
+            self.fail("Missing rehearsal targets must fail")
+
+    def test_android_rehearsal_filter_preserves_individual_mounts(self):
+        ids = ["ad100", "v1midn", "v1midf", "v1mids", "v1midc", "v1mido"]
+        rows = [{"id": name, "family": "AD100 Pro" if i == 0 else "V1mid",
+                 "mount": name[-1].upper() if i else "", "model": name, "input_version": "V1.00",
+                 "pairing_plan": {"test_sha256": f"{i:064x}"}} for i, name in enumerate(ids)]
+        for name, case in zip(ids, offline_cases(rows), strict=True):
+            adb, tap = Mock(), Mock()
+            rehearse(adb, tap, case)
+            adb.assert_called_with("shell", "input", "text", name)
+            tap.assert_any_call({PACKAGE}, {case["label"].casefold()})
 
     @patch("check_android_updates.time.sleep")
     @patch("check_android_updates.wait_for_disposed_task")
@@ -159,7 +183,7 @@ class PublishedReplays(TestCase):
 
     def test_android_rehearsal_accepts_current_and_published_pairing_controls(self):
         digest = "0123456789abcdef" * 4
-        case = {"family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
+        case = {"id": "v1midn", "family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
         variants = {"默认 key", "默认 key · d789", "设置完整固件的配对 key", "完整固件 · 默认 key"}
         for visible in variants:
             with self.subTest(visible=visible):
@@ -173,13 +197,13 @@ class PublishedReplays(TestCase):
                 tap = Mock(side_effect=tap_current_screen)
                 rehearse(adb, tap, case)
                 self.assertEqual(adb.call_args_list, [
-                    call("shell", "input", "text", "2867"), call("shell", "input", "text", "mid")])
+                    call("shell", "input", "text", "2867"), call("shell", "input", "text", "v1midn")])
                 self.assertEqual(tap.call_args_list, [
                     call({PACKAGE}, variants), call({PACKAGE}, set(), edit=True),
                     call({PACKAGE}, {"使用自定义"}), call({PACKAGE}, {"离线选择设备"}),
                     call({PACKAGE}, set(), edit=True), call({PACKAGE}, {"v1mid"}),
                     call({PACKAGE}, {case["label"].casefold()}),
-                    call({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True),
+                    call({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True, scroll=True),
                     call({PACKAGE}, {"模拟演练"}, scroll=True),
                     call({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True),
                 ])
