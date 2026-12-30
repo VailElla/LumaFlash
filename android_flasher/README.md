@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)
 
 LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷写增强固件，支持 G1、G2、G3。可从固件库选择、导入本机文件，或使用更新包制作固件。最低系统为 Android 8.0（API 26）。
 
