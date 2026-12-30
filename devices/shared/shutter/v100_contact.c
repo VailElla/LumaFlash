@@ -71,8 +71,10 @@ unsigned contact_busy(void) {
 unsigned contact_aux(void) {
     unsigned previous = lock();
     unsigned blocked = !available() || (WORD(K_AUX_GPIO) & K_AUX_MASK) ||
-        AUX_RELEASED != RELEASE_TICKS || AUX_RECENT || SHOE_RECENT;
-    AUX_RELEASED = 0;
+        AUX_RELEASED != RELEASE_TICKS || AUX_RECENT || (SHOE_RECENT & 0x7fu);
+    /* Consume both samples even on a rejected edge. A simultaneously low
+     * PB12 can remain pending for longer than the coincidence window. */
+    RELEASED = AUX_RELEASED = 0;
     if (!blocked) AUX_RECENT = COINCIDENCE_TICKS;
     unlock(previous);
     return blocked;
@@ -81,7 +83,10 @@ unsigned contact_aux(void) {
 unsigned contact_digital(void) {
     unsigned previous = lock();
     unsigned allowed = !AUX_RECENT && !(SHOE_RECENT & MANUAL_OWNER);
-    if (allowed) SHOE_RECENT = COINCIDENCE_TICKS;
+    if (allowed) {
+        AUX_RELEASED = 0;
+        SHOE_RECENT = COINCIDENCE_TICKS;
+    }
     unlock(previous);
     return allowed;
 }
@@ -109,7 +114,7 @@ void contact_local(void) {
 void contact_irq(void) {
     unsigned previous = lock();
     unsigned admitted = RELEASED == RELEASE_TICKS && ACTIVE && !OPEN;
-    RELEASED = 0;
+    RELEASED = AUX_RELEASED = 0;
     unlock(previous);
     ((void (*)(unsigned))(K_POLICY | 1u))(admitted);
 }

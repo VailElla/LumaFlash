@@ -43,13 +43,20 @@ def boot(image, layout, source, record=None):
     hw = targets.profile(layout)
     q = lvgl.Board(image, start_ui=False)
     # Run the actual application scatter-loader over dirty extension RAM.
+    state = shutter.SITES[layout].state
+    q.wr(state, b"\x08" * 16)
     q.wr(hw.status + contact.LATCH, b"\xff" * 13)
     q.call(0x080081AC, end=0x0800827E)
+    assert q.u.mem_read(state, 16) == bytes(16)
     assert q.u.mem_read(hw.status + contact.LATCH, 13) == bytes(13)
-    identify(q, layout, source)
     if record is not None:
         q.wr(LAST, record)
-    q.call(hw.load_record)
+    # Execute the two consecutive BLs on the native startup path. Loading
+    # before identification would interpret the wrong settings layout.
+    entry = contact.STARTUP[layout].call
+    assert branch(image, entry + 4) == hw.load_record
+    q.wr(contact.IDENTITY, contact.STARTUP[source].word, 4)
+    q.call(entry, end=entry + 8)
     assert q.rd(contact.BOARDS[layout].busy - 4, 1) == 0x7B
     return q, hw
 
@@ -265,9 +272,10 @@ def no_camera(image, layout, did, *, gr=True, single=True):
         w.after_delay = None
         w.check()
         q.wr(addr, int(addr == w.ready), size)
-    # Two independently acknowledged physical inputs, in both orders.
+    # Simultaneous inputs, in both orders. Leave the sibling pending even
+    # beyond the coincidence window. TIM5 must not preserve a stale claim.
     for aux_first in (True, False):
-        for spacing in (0, 3, 9):
+        for spacing in (0, 3, 9, 10, 12, 120):
             w.power(30)
             q.wr(pin.gpio, pin.mask, 4)
             q.wr(pin.aux_gpio, pin.aux_mask, 4)
@@ -277,8 +285,14 @@ def no_camera(image, layout, did, *, gr=True, single=True):
             w.edge(aux_first)
             w.check(1)
             q.wr(w.ready, 1)
+            q.wr(pin.pending, pin.mask if aux_first else pin.aux_mask, 4)
             tick(q, layout, spacing)
             w.edge(not aux_first)
+            w.check(1)
+            # After the window, a real electrical release on the other
+            # line may start an independent exposure even if one is held.
+            w.power(30)
+            w.press(aux=not aux_first)
             w.check(1)
     for _ in range(16):
         w.power(50)
