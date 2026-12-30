@@ -28,7 +28,7 @@ static void measure_frame(unsigned wire, unsigned cmd, unsigned val) {
             S->collect = 1;
             S->since = W(K_CLOCK);
         } else if (cmd == 0xb4) {
-            S->armed = val == 2 && S->collect && MAIN_SHOT;
+            S->armed = lf_tcm_sealed(val, S->collect) && MAIN_SHOT;
             S->collect = 0;
         }
         return;
@@ -59,9 +59,8 @@ __attribute__((used, noinline)) static void completed(unsigned trigger) {
     for (unsigned i = 0; i < 5; i++) {
         if (S->stage[i] && metered(i) && S->staged_fec[i] == *compensation(i) &&
             S->staged_source[i] == context()) {
-            S->sample_fec[i] = S->staged_fec[i];
-            S->source[i] = S->staged_source[i];
-            S->sample[i] = S->stage[i];
+            lf_tcm_publish(&S->sample_fec[i], &S->source[i], &S->sample[i],
+                           S->staged_fec[i], S->staged_source[i], S->stage[i]);
             if (S->warning == i + 1) S->warning = 0;
         } else if (S->source[i] != context()) {
             S->sample[i] = 0;
@@ -84,9 +83,8 @@ __attribute__((naked)) void gr_strobe(void) {
 static unsigned consume(unsigned i) {
     if (i >= 5)
         return 0;
-    unsigned sample = lf_tcm_pop(&S->sample[i]);
+    unsigned valid = (S->policy & TCM) && S->identity == identity() &&
+                     (S->source[i] & 2) == TX_LINEAR && (!MAIN_SHOT || S->source[i] == context());
     S->stage[i] = 0;
-    return (S->policy & TCM) && lf_tcm_matches(S->identity == identity(), S->sample_fec[i], *compensation(i)) &&
-           (S->source[i] & 2) == TX_LINEAR && (!MAIN_SHOT || S->source[i] == context())
-               ? sample : 0;
+    return lf_tcm_consume(&S->sample[i], valid, S->sample_fec[i], *compensation(i));
 }

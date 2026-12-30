@@ -1,5 +1,5 @@
 """Generated from devices/xproc/controls/panel.S by rebuild.py."""
-SOURCE_SHA256 = "53db489ff241732a1d32e114febc3f8f1dbf1f62483c8eead406586760d92684"
+SOURCE_SHA256 = "ffa4f801578285501aca856d97e378c1c58ce2b2df81923fefdcf7aea682e1b4"
 SHA256 = "080bc7f90f63bcb8fd08966910c8376fb59c5fd92037b4120c23e1c7c34520f9"
 E5 = bytes.fromhex("03000020bf2b05dcc0220a30d31a58430430c010")
 OFFSETS = {

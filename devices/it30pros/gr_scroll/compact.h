@@ -53,8 +53,7 @@ __attribute__((naked)) void lamp_fixed(void) {
                      "strb r0,[r3,#1]\n ldr pc,=" STR(K_SEND) "+31\n .ltorg");
 }
 static void set_slot(unsigned j, unsigned mode, unsigned value, unsigned fec) {
-    MODE(j) = mode;
-    POWER_AT(j) = value;
+    lf_tcm_lock(&MODE(j), &POWER_AT(j), mode, value);
     FEC(j) = fec;
     B(K_ENABLED + j) = mode != OFF;
 #if MOUNT_S || MOUNT_C || MOUNT_N

@@ -214,7 +214,7 @@ def _relay_keys(a, spec, rom, ops, secure):
 
 
 def _dual_wrap(a, ops, rom, e, last):
-    # Let the normal CW wrap skip LINK outside TX. The down path writes
+    # Let the normal CW wrap skip LINK and TCM outside TX. The down path writes
     # the role-dependent last row and rejoins at its original return.
     cursor, role = e["cfn_sel_ram"], e["wireless_ram"]
     up, down = e["cfn_up_wrap"], e["cfn_dn_wrap"]
@@ -230,7 +230,8 @@ def _dual_wrap(a, ops, rom, e, last):
     a.emit(v._avr_lds(24, cursor) + v._avr_cpi(24, last - 1))
     a.brne("up_end")
     a.rcall("wrap")
-    a.emit(v._avr_ldi(24, last))
+    # SUBI r24,255 is still executed after this call.
+    a.emit(v._avr_ldi(24, last - 1))
     a.breq("up_end")
     a.emit(v._avr_ldi(24, last + 1))
     a.label("up_end")

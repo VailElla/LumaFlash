@@ -66,10 +66,14 @@ static inline unsigned lf_tcm_six(unsigned n) {
 
 /* Keep existing RAM layouts, including the independently addressed X3
  * flag bytes. The valid bit is always set after writing both payloads. */
+static inline void lf_tcm_pair(LF_TCM_MEM uint8_t *value, LF_TCM_MEM uint8_t *fec,
+                               unsigned raw, unsigned comp) {
+    *value = raw;
+    *fec = comp;
+}
 static inline void lf_tcm_store(LF_TCM_MEM uint8_t *values, LF_TCM_MEM uint8_t *fec,
                                 LF_TCM_MEM uint8_t *mask, unsigned i, unsigned raw, unsigned comp) {
-    values[i] = raw;
-    fec[i] = comp;
+    lf_tcm_pair(values + i, fec + i, raw, comp);
     *mask |= 1u << i;
 }
 static inline unsigned lf_tcm_claim(LF_TCM_MEM uint8_t *mask, unsigned i) {
@@ -90,6 +94,30 @@ static inline int lf_tcm_sealed(unsigned command, unsigned mask) {
 }
 static inline int lf_tcm_matches(unsigned valid, unsigned saved, unsigned current) {
     return valid && saved == current;
+}
+/* Older panels tag each record independently. A zero packed level is
+ * empty. Local shutters use a nonzero mount/sync tag and keep raw zero. */
+static inline void lf_tcm_publish(LF_TCM_MEM uint8_t *value, LF_TCM_MEM uint8_t *fec,
+                                  LF_TCM_MEM uint8_t *tag, unsigned raw, unsigned comp,
+                                  unsigned profile) {
+    lf_tcm_pair(value, fec, raw, comp);
+    *tag = profile;
+}
+static inline unsigned lf_tcm_consume(LF_TCM_MEM uint8_t *tag, unsigned valid,
+                                      unsigned saved, unsigned current) {
+    unsigned sample = lf_tcm_pop(tag);
+    return lf_tcm_matches(valid, saved, current) ? sample : 0;
+}
+static inline void lf_tcm_commit_packed(LF_TCM_MEM uint8_t *last, LF_TCM_MEM uint8_t *draft,
+                                        LF_TCM_MEM uint8_t *fec, LF_TCM_MEM uint8_t *draft_fec,
+                                        unsigned same) {
+    for (unsigned i = 0; i < 5; ++i) {
+        if (!same || draft[i]) {
+            if (fec) fec[i] = draft_fec[i];
+            last[i] = draft[i];
+        }
+        if (!fec) draft[i] = 0;
+    }
 }
 static inline void lf_tcm_lock(LF_TCM_MEM uint8_t *mode, LF_TCM_MEM uint8_t *power,
                                unsigned manual, unsigned value) {

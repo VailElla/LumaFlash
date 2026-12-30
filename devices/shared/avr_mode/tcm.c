@@ -22,7 +22,10 @@ __attribute__((section(".start"))) void _start(uint8_t action) {
     }
     if (*B->role != 3) return;
     if (!action) {
-        uint8_t group = B->fifo[1], key = B->fifo[2], i = group - 10;
+        uint8_t group = B->fifo[1], key = B->fifo[2];
+        /* X1T has already rotated the on-air address. Keep ALL untouched. */
+        if (B->bank && group < 16) group = (group - *bank) & 15;
+        uint8_t i = group - 10;
         if (key == 0xb3 && group == 80 && (*B->shot & 15) == 10)
             lf_tcm_begin(S);
         uint8_t use = i < B->count && !B->mode[i] && (!B->enabled || B->enabled[i]);

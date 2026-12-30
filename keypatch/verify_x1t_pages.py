@@ -29,7 +29,7 @@ class Rotary(Controller):
         self.cut = None
         self.preset = 12 if led else 4
         self.begin = self.first + 3
-        self.last = self.begin + self.preset + 6  # Ln follows the battery readout
+        self.last = self.begin + self.preset + 7  # Battery, Ln, then tC
         self.index = self.e.cfn_cur_item_va
         self.dial_up, self.dial_down = DIAL[did][:2]
         self.boot, self.menu, self.key, self.wipe = (

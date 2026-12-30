@@ -13,7 +13,7 @@ import verify_segment_avr as numeric
 import verify_segment_contact as thumb
 import verify_speedlite_sync as dot
 from exposure import Target
-from families import avr_dial, m0_dial_code, x2t_panel
+from families import avr_dial, m0_dial_code, x2t_panel, shoot_compact
 from families.trigger_sync import ICER
 from trigger_native_ttl import TRIGGER_NATIVE_TTL_SPECS
 from ttl_meter import COMPACT, trigger_profile
@@ -67,6 +67,26 @@ class Conversion(unittest.TestCase):
                 self.assertEqual(s.u.mem_read(s.cfg - 32 + i, 1)[0], 1)
                 self.check_output(s.prepare(high, phase="late"), level, i)
 
+    def test_x2t_missing_or_spent(self):
+        for d, event in product(sorted(catalog.X2T), ("prepare", "fec", "channel", "spent")):
+            with self.subTest(d=d, event=event):
+                s = keys.Shot(d, keys.image(d), 1, (0, 2))
+                u, cfg = s.u, s.cfg
+                key = keys.F + x2t_panel.MODE_KEYS[d][0]
+                def select():
+                    u.mem_write(keys.load(d).SPEC.x2t_state_base + 4, bytes([10, 10, 10]))
+                    keys._run(u, key, key + 4)
+                s.prepare(0, phase=None if event == "prepare" else "late")
+                if event == "spent":
+                    select()
+                    u.mem_write(cfg - 54, bytes([0]))
+                if event in ("fec", "channel"):
+                    at = cfg + (5 if event == "channel" else -22)
+                    u.mem_write(at, bytes([u.mem_read(at, 1)[0] ^ 1]))
+                u.mem_write(cfg - 38, bytes([30]))
+                select()
+                self.assertEqual(u.mem_read(cfg - 38, 1)[0], 30)
+
     def test_x1t_arm(self):
         for d, high, linear in product(PROFILES, range(2), range(2)):
             with self.subTest(d=d, high=high, linear=linear):
@@ -98,8 +118,11 @@ class Conversion(unittest.TestCase):
                 shot = q.capture("TTL", "TTL", high, linear, "late")
                 row = q.first + len(q.options) + avr_dial.count(63) + 1
                 q.edit(row)
+                q.pulses.clear()
+                manual = q.snapshot(contact=False)
                 for i in range(2):
                     level = expected(d, shot["frames"], high, linear, 70, 10 + i)
+                    self.check_output(manual, level, 10 + i)
                     self.assertEqual(q.r[q.zone + i], 1)
                     for name in ("pwr_arr", "disp_arr"):
                         self.assertEqual(q.r[q.p[name] + q.off + i], ticks(d, level))
@@ -111,9 +134,14 @@ class Conversion(unittest.TestCase):
         def convert(a, frames, high, linear):
             q = a.q
             level = expected(a.d, frames, high, linear, 70)
+            # Let the foreground cache observe the TTL selection between shots.
+            q.run(*a.poll)
             q.edit(q.first + 14)
             self.assertEqual(a.mem[a.mode], 1)
             self.assertEqual(a.mem[a.power], ticks(a.d, level))
+            q.frames.clear()
+            q.run(*a.poll)
+            self.check_output(q.frames, level)
             a.mem[a.mode] = 0
             q.edit(q.first + 14)
             self.assertEqual(a.mem[a.mode], 0)
@@ -121,6 +149,25 @@ class Conversion(unittest.TestCase):
         for d in numeric.BOARDS:
             with self.subTest(d=d):
                 self.assertEqual(len(list(numeric.digital(d, all_shoot=True, after_main=convert))), 48)
+
+    def test_x1t_rotated_banks(self):
+        def convert(a, frames, high, linear):
+            q = a.q
+            address = (10 + bank) % 16
+            level = expected(a.d, frames, high, linear, 70, address)
+            if moved:
+                a.mem[q.e["gr_ram"]] = (bank + 1) % 16
+            q.edit(q.first + 14)
+            self.assertEqual(a.mem[a.mode], int(not moved))
+            if not moved:
+                self.assertEqual(a.mem[a.power], ticks(a.d, level))
+                q.frames.clear()
+                q.run(*a.poll)
+                self.check_output(q.frames, level, address)
+
+        for d, bank, moved in product(numeric.BOARDS, (1, 6, 15), (False, True)):
+            with self.subTest(d=d, bank=bank, moved=moved):
+                next(numeric.digital(d, all_shoot=True, bank=bank, after_main=convert))
 
     def test_segment(self):
         from verify_segment_sync import Digital
@@ -135,8 +182,12 @@ class Conversion(unittest.TestCase):
                 q.set(unit.block + 2, 0)
                 q.set(q.index - 1, 1)
                 q.edit(row, "inc")
+                _, _, brand, sites = shoot_compact._PREP[d]
+                unit.frames.clear()
+                unit.call_site(sites[-1], 80, 192, brand)
                 for i in range(2):
                     level = expected(d, shot["frames"], high, linear, 70, 10 + i)
+                    self.check_output(unit.frames, level, 10 + i)
                     self.assertEqual(q.byte(unit.groups + int(not q.c) + i), 1)
                     self.assertEqual(q.byte(unit.power + int(not q.c) + i), ticks(d, level))
                 first = unit.groups + int(not q.c)
