@@ -363,6 +363,15 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertIn('snapshot="$RUNNER_TEMP/proposed-snapshot"', text)
         self.assertLess(text.index("--version-pr"), text.index("tests/check_unified_release.py"))
         self.assertEqual(text.count("uses: actions/download-artifact@"), 3)
+        rebuild, handoff = text.split("\n  rebuild:\n", 1)[1].split("\n  handoff:\n", 1)
+        gate, upload = rebuild.split("id: distributions", 1)
+        pr_apps = "github.event_name == 'pull_request' && needs.scope.outputs.apps == 'true'"
+        self.assertIn(pr_apps, gate)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", gate)
+        self.assertIn(pr_apps, upload)
+        self.assertIn("retention-days: ${{ inputs.windows_asset && 7 || 1 }}", upload)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.windows_asset", handoff)
+        self.assertIn("github.ref == 'refs/heads/main'", handoff)
         self.assertEqual(text.count('python scripts/prepare_release_apps.py --published --tag "$TAG" --commit "$COMMIT" release-build'), 2)
         self.assertEqual(text.count("python scripts/prepare_release_apps.py \""), 2)
         for job in ("packaged", "android"):
