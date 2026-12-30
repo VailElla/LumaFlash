@@ -276,11 +276,11 @@ class SegmentPanel(unittest.TestCase):
                         (16, 12, 21, 0, 15, 0, 26)
                     ]
                     # CCW now returns directly from a role-aware wrapper.
-                    self.assertEqual(b.byte(b.ops["inc_wrap"]), b.first + len(selected) + 7)
+                    self.assertEqual(b.byte(b.ops["inc_wrap"]), b.first + len(selected) + 8)
                     for role in (0, 3, 4):
                         b.set(b.index+1, role)
                         b.edit(0, "dec_wrap")
-                        self.assertEqual(b.byte(b.index), b.first + len(selected) + 6 + (role == 3))
+                        self.assertEqual(b.byte(b.index), b.first + len(selected) + 6 + 2 * (role == 3))
                     for ix, (bit, x, y, a, k, v, w) in enumerate(selected, b.first):
                         b.set(b.index, ix)
                         self.assertEqual(render(), (x, y, a, k))

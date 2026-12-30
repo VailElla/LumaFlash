@@ -1,4 +1,4 @@
-#include "../../shared/scene_fields.h"
+#include "../../shared/tcm.h"
 /* iT30Pro. The 12 bytes immediately after the existing four
  * telemetry bytes are cleared by the shared reset handler. No settings
  * write, serial handshake or I/O in a menu event. */
@@ -79,23 +79,9 @@ static void check_meter(void) {
         for (unsigned i = 0; i < 5; ++i) S->tcm[i] = 0;
 }
 static void stage_tcm(unsigned i, unsigned key, int value) {
-    int level;
-    if (key == 0xe5) {
-        level = LF_E5_TENTHS(value);
-    } else {
-        if (LINEAR) return;
-#if MOUNT_C
-        level = LF_E5_TENTHS(value);
-#elif MOUNT_N
-        int delta = LF_B9_N_DELTA(value, B(K_HSS));
-        level = LF_N_TENTHS(delta);
-#else
-        int base = MOUNT_S ? LF_B9_S(0) : MOUNT_O ? LF_B9_O(B(K_SHOT) == 26) :
-                   MOUNT_F ? LF_B9_F(B(K_HSS)) : LF_B9_L(B(K_HSS));
-        level = LF_10_TENTHS(value, base);
-#endif
-    }
-    S->staged[i] = 1 + (level < 0 ? 0 : level > 130 ? 130 : level);
+    if (key != 0xe5 && LINEAR) return;
+    unsigned high = MOUNT_O ? B(K_SHOT) == 26 : B(K_HSS);
+    S->staged[i] = lf_tcm_packed(LF_TCM_SPEEDLITE(value, key == 0xe5, high));
 }
 
 /* The camera's PA10 falling edge is already debounced by the legacy

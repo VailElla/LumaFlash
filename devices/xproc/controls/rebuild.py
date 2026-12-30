@@ -12,7 +12,33 @@ SOURCE = HERE / "panel.S"
 TARGET = HERE.parents[2] / "keypatch/families/xpro_panel_code.py"
 
 
+SOURCES = (SOURCE, HERE / "meter.c", HERE / "../../shared/tcm.h", HERE / "../../shared/scene_fields.h")
+
+
+def leaves(directory):
+    """Use identical compiled conversion bytes in both X3 emitters and split XPro slots."""
+    obj = Path(directory) / "meter.o"
+    subprocess.run(["arm-none-eabi-gcc", "-mcpu=cortex-m0", "-mthumb", "-Os", "-ffunction-sections",
+                    "-ffreestanding", "-c", SOURCES[1], "-o", obj], check=True)
+    if "R_ARM_" in subprocess.check_output(["arm-none-eabi-objdump", "-r", obj], text=True):
+        raise ValueError("TCM leaf is not relocatable")
+    for name in ("e5", "lock", "sample"):
+        dest = obj.with_name(name + ".bin")
+        subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", "-j", ".text." + name, obj, dest], check=True)
+        raw = dest.read_bytes()
+        if name == "sample":
+            if not raw.endswith(bytes.fromhex("10bd")):
+                raise ValueError("Expected tail return")
+        else:
+            if not raw.endswith(bytes.fromhex("7047")):
+                raise ValueError("TCM leaf must end in BX LR")
+            dest.write_bytes(raw[:-2])
+    return obj.with_name("e5.bin").read_bytes()
+
+
 def build(directory):
+    linear = leaves(directory)
+    digest = hashlib.sha256(b"".join(p.read_bytes() for p in SOURCES)).hexdigest()
     elf = Path(directory) / "panel.elf"
     raw = elf.with_suffix(".bin")
     subprocess.run(
@@ -22,6 +48,7 @@ def build(directory):
             "-mthumb",
             "-nostdlib",
             "-Wl,-Ttext=0,-e,render,--build-id=none",
+            "-Wa,-I" + str(directory),
             SOURCE,
             "-o",
             elf,
@@ -45,8 +72,9 @@ def build(directory):
     return "\n".join(
         [
             '"""Generated from devices/xproc/controls/panel.S by rebuild.py."""',
-            f'SOURCE_SHA256 = "{hashlib.sha256(SOURCE.read_bytes()).hexdigest()}"',
+            f'SOURCE_SHA256 = "{digest}"',
             f'SHA256 = "{hashlib.sha256(body).hexdigest()}"',
+            f'E5 = bytes.fromhex("{linear.hex()}")',
             "OFFSETS = {",
             *(f'    "{k}": {v},' for k, v in names.items()),
             "}",

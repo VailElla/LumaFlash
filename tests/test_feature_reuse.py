@@ -44,10 +44,31 @@ class Ownership(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 source = (ROOT / "devices" / name).read_text()
                 if name == "v100s/gr_controls/metering.h":
-                    source = source.replace("LF_E5_TENTHS(val)", "/* LF_E5_TENTHS(val) */ 0")
+                    source = source.replace("LF_TCM_SPEEDLITE", "/* LF_TCM_SPEEDLITE(val) */ private_level")
                 path.write_text(source)
             self.assertEqual(list(reuse.check_meters(root)),
-                             ["v100s/gr_controls/metering.h must use LF_E5_TENTHS"])
+                             ["v100s/gr_controls/metering.h must use LF_TCM_SPEEDLITE"])
+
+    def test_parallel_tcm_outside_registry(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = root / "devices/board/new.c"
+            file.parent.mkdir(parents=True)
+            file.write_text("int other(int v) { return ((192-v)*10+4)/8; }")
+            trees = {"board": ast.parse("def tcm_level(v): return v")}
+            errors = list(reuse.check_tcm_owners(root, trees))
+            self.assertEqual(len(errors), 2)
+            self.assertIn("board/new.c", errors[0])
+            self.assertIn("board.tcm_level", errors[1])
+            file.write_text("/* LF_THIRD(v) */ int other(int v) { return LF_E5_TENTHS(v); }")
+            self.assertEqual(len(list(reuse.check_tcm_owners(root, {}))), 1)
+
+    def test_renamed_conversion_and_unused_binding(self):
+        with TemporaryDirectory() as tmp:
+            trees = {"board": ast.parse("def project(v): return (10 * (0xC0 - v) + 4) >> 3")}
+            self.assertIn("shared TCM projection", next(reuse.check_tcm_owners(Path(tmp), trees)))
+        self.assertEqual(list(reuse.check_calls({"families.xpro_meter": ast.parse("import tcm")})),
+                         ["families.xpro_meter must call tcm.bind_calibration"])
 
     def test_shortened_copy_in_unregistered_code_file(self):
         with TemporaryDirectory() as tmp:

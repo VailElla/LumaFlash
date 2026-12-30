@@ -10,7 +10,7 @@ from textwrap import wrap
 HERE = Path(__file__).resolve().parent
 SOURCES = ("panel.S", "pages.c", "../../shared/trigger_menu.h",
            "../../shared/dial_menu.h", "../../shared/lamp_sequence.h",
-           "../../shared/quiet_channels.h", "../../shared/x1t_screen.h")
+           "../../shared/quiet_channels.h", "../../shared/x1t_screen.h", "../../shared/tcm.h", "../../shared/scene_fields.h")
 TARGET = HERE.parents[2] / "keypatch/families/x1t_panel_code.py"
 
 

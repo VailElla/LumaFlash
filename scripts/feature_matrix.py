@@ -71,8 +71,8 @@ def rows():
                 if code == "A14" and paths["local"]:
                     entries.append("机顶本机灯头")
                 if paths["groups"]:
-                    entries.append("逐组记录，长按整组转换" if paths["groups"] == "bank" else "逐组记录与转换")
-                detail = "，".join(entries) if entries else "仅验证公共模型，未确认本版机内入口"
+                    entries.append("逐组记录，整套转换" if paths["groups"] == "bank" else "逐组记录与转换")
+                detail = "，".join(entries) + " · " + caps["tcm_path"] if entries else "本灯转换见 A14"
             if code == "B06" and caps["preset_capacity"]:
                 detail = f"容量 {caps['preset_capacity']}，当前 {caps['presets'] or 0}"
             if did in catalog.MANUAL_OUTPUTS:

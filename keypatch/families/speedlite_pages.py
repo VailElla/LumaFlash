@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import struct
 
+import tcm
+
 from . import m0_dial_code as dial, mode_dot, speedlite_menu
 from .speedlite_menu import BASE, word
 
@@ -192,6 +194,12 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station):
         4 if low else 0, first_group, 4 - first_group | 64 | (PROGRAM if led else 0) | (PULSE if pulse else 0), 100,
     )
     struct.pack_into("<31I4B", code, offsets["profile"], *args)
+    normal, high = (0x08000000 + off for off in tcm.DIAL_MAINS[did])
+    fast = did[-1] in "nf"
+    if (fast and target(high) != spec["write_cmd"]) or (not fast and target(normal) != target(high)):
+        raise ValueError("Unexpected camera release")
+    tcm.dial_profile(code, offsets, did, fields[4] + first_group, redirect(send + 20, "meter_wire"),
+                     redirect(normal, "meter_normal"), redirect(high, "meter_fast"))
     mode_dot.attach(code, rom, end, dial, key=key, secure=secure, station=station,
                     digest=spec["sha256"], mode=ext["key_flag_addr"], fifo=word(rom, send+28),
                     sync=spec["sync_fn"], inc=ext["inc_wrap"], previous=previous_rx)

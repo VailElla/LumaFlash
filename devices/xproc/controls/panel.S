@@ -675,22 +675,13 @@ entry sample
     halfslot sample_linear
     bmi 1f
     cmp r1,#0xb9
-    bne 2f
-    b 3f
-1:  cmp r1,#0xe5
-    bne 2f
-    adds r1,r4,r0
-    strb r2,[r1,#16]
-3:  ldr r1,cfg_group_fec
-    ldrb r1,[r1,r0]
-    adds r2,r4,r0
-    strb r1,[r2,#21]
-    ldrb r1,[r4,#2]
-    movs r2,#1
-    lsls r2,r0
-    orrs r1,r2
-    strb r1,[r4,#2]
+    beq 3f
 2:  bx lr
+1:  cmp r1,#0xe5
+    bne 2b
+3:  ldr r3,cfg_group_fec
+    ldrb r3,[r3,r0]
+    .incbin "sample.bin"
 wordslot group_fec
 
 entry fired
@@ -800,23 +791,14 @@ entry item
     ldrb r1,[r4]
     halfslot item_linear
     bpl 1f
-    movs r1,#192
-    subs r0,r1,r0
-    bpl 4f
-    movs r0,#0
-4:  movs r1,#10
-    muls r0,r1
-    adds r0,#4
-    lsrs r0,#3
+    .incbin "e5.bin"
     b 2f
 1:  link native_level
 2:  ldr r3,[sp]
     cmp r0,r3
     bhi 3f
     adds r1,r5,r6
-    strb r0,[r1,#16]
-    movs r0,#1
-    strb r0,[r1]
+    .incbin "lock.bin"
 3:  pop {r3,pc}
 entry meter_end
     .word 0

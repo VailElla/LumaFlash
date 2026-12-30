@@ -138,7 +138,7 @@ PAIRED = {
 }
 
 
-def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None):
+def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None, begin=None):
     irq, routines = layout if layout else PREPARE[name]
     routines = routines + EXTRA.get(name, ())
     for i, (body, *sites) in enumerate(routines):
@@ -149,6 +149,10 @@ def bracket(a: _T1Asm, patches, name, contact=None, *, layout=None, preload=None
             )
         a.push(0x101)  # spare word for our line's previous enable plus LR
         a.bl("mask_shoe")
+        if begin:
+            a.push(15)
+            a.bl(begin)
+            a.pop(15)
         if name == "xproc" and body == 0xBCF8:
             # C Multi has B6 and B4 but lacks the B3 used to retire the
             # previous receiver round. Use the same RF spacing as BB98.

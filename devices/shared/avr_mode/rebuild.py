@@ -11,7 +11,7 @@ import textwrap
 HERE = Path(__file__).resolve().parent
 FAMILY = HERE.parents[2] / "keypatch/families"
 SOURCES = ("radio.c", "../mode_link/codec.h")
-TARGETS = {"dual": ("TX", "RX"), "tx": ("TX",), "rx": ("RX",)}
+TARGETS = {"tcm": ("TCM",), "dual": ("TX", "RX"), "tx": ("TX",), "rx": ("RX",)}
 
 
 def compile_at(folder, start, features):
@@ -43,7 +43,7 @@ SECTIONS {{
             *("-DMODE_" + name for name in features),
             "-T",
             script,
-            HERE / SOURCES[0],
+            HERE / ("tcm.c" if "TCM" in features else SOURCES[0]),
             "-o",
             elf,
         ],
@@ -76,10 +76,11 @@ def build(folder, features):
         ):
             raise ValueError(f"unexpected radio relocation at {i:#x}")
         offsets.append(i)
-    source = b"".join((HERE / name).read_bytes() for name in SOURCES)
+    files = ("tcm.c", "../tcm.h", "../scene_fields.h") if "TCM" in features else SOURCES
+    source = b"".join((HERE / name).read_bytes() for name in files)
     return "\n".join(
         [
-            '"""Generated from devices/shared/avr_mode/radio.c by rebuild.py."""',
+            f'"""Generated from devices/shared/avr_mode/{files[0]} by rebuild.py."""',
             f'SOURCE_SHA256 = "{hashlib.sha256(source).hexdigest()}"',
             f'SHA256 = "{hashlib.sha256(code).hexdigest()}"',
             f"OFFSETS = {tuple(offsets)}",
@@ -102,5 +103,5 @@ if __name__ == "__main__":
         if args.write:
             target.write_text(result, encoding="utf-8", newline="\n")
         if target.read_text(encoding="utf-8") != result:
-            raise SystemExit(f"XMEGA {name} module differs from radio.c")
-        print(f"XMEGA {name} module matches radio.c")
+            raise SystemExit(f"XMEGA {name} module differs from source")
+        print(f"XMEGA {name} module matches source")

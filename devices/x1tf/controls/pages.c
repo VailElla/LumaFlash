@@ -7,6 +7,8 @@ typedef volatile u8 *Bytes;
 #define DM_SEGMENTS
 #include "../../shared/trigger_menu.h"
 #include "../../shared/x1t_screen.h"
+#include "../../shared/tcm.h"
+#define METER ((volatile struct lf_tcm *)0x20000e40u)
 
 struct Board {
     volatile struct TriggerMenu *s;
@@ -25,7 +27,7 @@ struct Board {
 };
 _Static_assert(sizeof(struct Board) == 128, "trigger profile");
 extern void mode_event(unsigned action);
-_Static_assert(sizeof(struct TriggerMenu) < 0x160, "trigger workspace");
+_Static_assert(sizeof(struct TriggerMenu) <= 0xa0, "trigger workspace");
 
 static u8 ready(const struct Board *b) {
     u8 shot = *b->shot & 15;
@@ -34,7 +36,10 @@ static u8 ready(const struct Board *b) {
 }
 static void show(const struct Board *b, u8 row) {
     u16 name, digits;
-    if (row == tm_count(b->options)+TM_ROWS+1) {
+    if (row == tm_count(b->options)+TM_ROWS+2) {
+        name = PAIR(T,C);
+        digits = b->s->status == 32 ? PAIR(O,N) : b->s->status == 33 ? PAIR(E,R) : PAIR(DASH,DASH);
+    } else if (row == tm_count(b->options)+TM_ROWS+1) {
         name = PAIR(L,N);
         digits = *b->flags & 16 ? PAIR(O,N) : PAIR(O,F);
     } else if (row == tm_count(b->options)+TM_ROWS) {
@@ -211,8 +216,29 @@ static u8 sample(const struct Board *b) {
 void trigger_event(const struct Board *b, u32 action) {
     volatile struct TriggerMenu *s = b->s;
     u8 row = *b->index - b->first;
+    if (action == 8 || action == 9) {
+        Bytes m = b->modes + 1;
+        unsigned linear = *b->flags & 1;
+        unsigned group = *b->group;
+        unsigned network = *b->channel | (group << 5);
+        if (action == 9) {
+            lf_tcm_main(METER, network, *b->id, linear, m, 0, m+6);
+            return;
+        }
+        Bytes p = b->cache + 5;
+        if (p[1] == 80 && p[2] == 0xb3) {
+            METER->phase = 0;
+            if ((*b->shot & 15) == 10 && !b->prefs[1]) lf_tcm_begin(METER);
+        }
+        unsigned i = p[1] - 10 - (group == 2);
+        unsigned ok = i < *b->width && i < 5 && !m[i];
+        lf_tcm_frame(METER, ok ? i + 10 : p[1], p[2], p[3], network, *b->id, linear,
+                     ok, ok ? m[i+6] : 0);
+        return;
+    }
     if (action == DM_RESET || action == 7 || s->dial.tag != 0xb7) {
         tm_reset(s);
+        METER->phase = METER->last.mask = 0;
         mode_event(4);
         if (action == 7) {
             put(b, 64+27, 0);
@@ -221,11 +247,31 @@ void trigger_event(const struct Board *b, u32 action) {
         if (action >= DM_POLL) return;
     }
     if (action == DM_POLL) mode_event(3);
-    if (action == DM_VIEW && row <= tm_count(b->options) + TM_ROWS+1) {
+    if (action == DM_VIEW && row <= tm_count(b->options) + TM_ROWS+2) {
         show(b, row);
         return;
     }
     if (row >= tm_count(b->options) + TM_ROWS) {
+        if (row == tm_count(b->options)+TM_ROWS+2 && action == DM_PLUS && ready(b) && !b->prefs[4]) {
+            const struct lf_tcm_profile *scale = (const struct lf_tcm_profile *)(b+1);
+            unsigned floor = (*b->flags & b->mask & 2) ? 100 : b->prefs[5] == 1 ? 80 : 70;
+            u32 irq;
+            __asm__ volatile("mrs %0,primask\n cpsid i" : "=r"(irq) :: "memory");
+            s->status = 33;
+            for (unsigned i = 0; i < *b->width && i < 5; ++i) {
+                Bytes m = b->modes + i + 1;
+                if (*m) continue;
+                int value = lf_tcm_take(METER, i, *b->channel | (*b->group << 5), *b->id,
+                                        *b->flags & 1, m[6], scale, 1, floor);
+                if (value < 0) continue;
+                m[18] = lf_tcm_six(value);
+                lf_tcm_lock(m, m+12, 1, m[18]);
+                b->cache[i] = 253;
+                *b->dirty = 1;
+                s->status = 32;
+            }
+            __asm__ volatile("msr primask,%0" :: "r"(irq) : "memory");
+        }
         if (row == tm_count(b->options)+TM_ROWS+1 &&
             (action == DM_PLUS || action == DM_MINUS)) {
             *b->flags ^= 16;

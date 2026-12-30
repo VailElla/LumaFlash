@@ -19,7 +19,8 @@ from devices import DEVICE_IDS
 OWNERS = {
     "hid_protocol": "trigger_usb_hid x3_usb_trigger studio.sim.usb",
     "trigger_usb_hid": "families.trigger_cm0_m4 families.dial_usb families.x1t_usb families.x3pro_usb",
-    "ttl_meter": ("x3_meter trigger_native_ttl speedlite_cm4_native_ttl exposure feature_catalog radio_settings "
+    "tcm": "x3_meter families.xpro_meter families.avr_tcm families.segment_tcm families.x1t_panel families.x2t_panel families.speedlite_pages families.g3_panel",
+    "ttl_meter": ("tcm trigger_native_ttl speedlite_cm4_native_ttl exposure feature_catalog radio_settings "
                   "families.avr_direct families.legacy_direct families.compact_direct families.it32_direct"),
     "native_ttl_rx": ("trigger_native_ttl cm0_dfuse_native_ttl speedlite_cm0_native_ttl "
                       "speedlite_cm4_native_ttl families.proii_direct families.studio_direct "
@@ -100,6 +101,8 @@ def duplicates(trees):
 # Check calls separately from import reachability. Some backends intentionally
 # consume only a table (for example the AVR snapshot uses LEVEL_BASE).
 CALLS = {
+    "tcm": {"bind_calibration": "families.xpro_meter", "compact_profile": "families.avr_tcm families.segment_tcm", "bind_main": "families.x1t_panel families.x2t_panel",
+            "profile_word": "families.x2t_panel", "dial_profile": "families.speedlite_pages families.g3_panel"},
     "x3_meter": {"saturate telemetry tcm": OWNERS["x3_meter"]},
     "hid_protocol": {"emit_dispatch": "trigger_usb_hid x3_usb_trigger", "pong valid_header": "studio.sim.usb"},
     "ttl_meter": {"emit_trigger_b9 trigger_profile": "trigger_native_ttl", "menu_defaults": "feature_catalog",
@@ -146,12 +149,23 @@ def check_calls(trees):
 
 # A recipe may include a header via a different UI, even if the active meter
 # silently reintroduces its own table. Inspect each actual consumer as well.
+TRANSACTION = "lf_tcm_begin lf_tcm_frame lf_tcm_main lf_tcm_take lf_tcm_lock"
 METER_USES = {
-    "shared/compact_tools.h": "LF_E5_TENTHS LF_B9_N_DELTA LF_N_TENTHS LF_10_TENTHS LF_THIRD",
-    "it30pros/gr_scroll/shoot.h": "LF_E5_TENTHS LF_B9_N_DELTA LF_N_TENTHS LF_10_TENTHS",
-    "it30pros/gr_scroll/groups.c": "LF_THIRD",
-    "v100s/gr_controls/metering.h": "LF_E5_TENTHS LF_B9_N_DELTA LF_N_TENTHS LF_10_TENTHS",
-    "xpro2c/controls/panel.c": "LF_E5_TENTHS LF_TRIGGER_N_DELTA LF_N_NUMERATOR LF_10_TENTHS LF_THIRD",
+    "shared/tcm.h": "LF_E5_TENTHS LF_N_NUMERATOR LF_10_TENTHS LF_THIRD",
+    "shared/compact_tools.h": "LF_TCM_SPEEDLITE lf_tcm_packed lf_tcm_grid lf_tcm_pop",
+    "shared/shutter/shutter.c": "lf_tcm_pop lf_tcm_matches",
+    "it30pros/gr_scroll/shoot.h": "LF_TCM_SPEEDLITE lf_tcm_packed",
+    "it30pros/gr_scroll/groups.c": "lf_tcm_grid lf_tcm_pop",
+    "v100s/gr_controls/metering.h": "LF_TCM_SPEEDLITE lf_tcm_pop",
+    "xpro2c/controls/panel.c": "lf_tcm_store lf_tcm_claim lf_tcm_matches lf_tcm_level lf_tcm_grid lf_tcm_key lf_tcm_sealed",
+    "x3s/controls/meter.c": "lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
+    "x3pros/controls/panel.c": "lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
+    "xproc/controls/meter.c": "lf_tcm_store lf_tcm_level lf_tcm_lock",
+    "shared/avr_mode/tcm.c": TRANSACTION,
+    "shared/mode_link/segment_tcm.c": TRANSACTION,
+    "shared/m0_dial/dial.c": TRANSACTION,
+    "x1tf/controls/pages.c": TRANSACTION,
+    "x2tc/controls/panel.c": TRANSACTION,
 }
 
 
@@ -159,9 +173,45 @@ def check_meters(root):
     for name, required in METER_USES.items():
         source = (root / "devices" / name).read_text()
         source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.S)
-        calls = set(re.findall(r"\b(LF_\w+)\s*\(", source))
+        calls = set(re.findall(r"\b((?:LF_|lf_tcm_)\w+)\s*\(", source))
         for missing in sorted(set(required.split()) - calls):
             yield f"{name} must use {missing}"
+
+
+def parallel_e5(node):
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Mult):
+        return False
+    for lhs, rhs in ((node.left, node.right), (node.right, node.left)):
+        if (isinstance(rhs, ast.Constant) and rhs.value == 10 and isinstance(lhs, ast.BinOp)
+                and isinstance(lhs.op, ast.Sub) and
+                (isinstance(lhs.left, ast.Constant) and lhs.left.value == 192 or
+                 isinstance(lhs.left, ast.Name) and lhs.left.id == "TCM_FULL")):
+            return True
+    return False
+
+
+def check_tcm_owners(root, trees):
+    # Walk unregistered sources too. A second private converter is a violation
+    # even when the same file also calls a shared function.
+    for path in sorted((root / "devices").rglob("*")):
+        if path.suffix not in (".c", ".h", ".S", ".inc"):
+            continue
+        name = path.relative_to(root / "devices").as_posix()
+        if name in ("shared/tcm.h", "shared/scene_fields.h"):
+            continue
+        source = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(), flags=re.S)
+        if re.search(r"\b(?:LF_E5_TENTHS|LF_N_NUMERATOR|LF_10_TENTHS|LF_N_TENTHS|LF_THIRD)\s*\("
+                     r"|\b(?:192|0x[cC]0|LF_TCM_FULL)\s*-\s*\w+\s*\)\s*\*\s*10\b"
+                     r"|\b(?:int|void|unsigned|uint8_t)\s+lf_tcm_\w+\s*\([^;{}]*\)\s*\{", source):
+            yield f"{name} must use shared/tcm.h instead of a parallel TCM implementation"
+    for name, tree in trees.items():
+        if name == "tcm":
+            continue
+        for node in ast.walk(tree):
+            if parallel_e5(node):
+                yield f"{name}:{node.lineno} must use the shared TCM projection"
+            if isinstance(node, ast.FunctionDef) and node.name in {"tcm", "tcm_level", "tcm_grid", "tcm_take"}:
+                yield f"{name}.{node.name} must use keypatch/tcm.py"
 
 
 def audit():
@@ -173,6 +223,9 @@ def audit():
                 yield f"missing shared import {consumer} -> {owner}"
     yield from check_calls(trees)
     yield from check_meters(ROOT)
+    yield from check_tcm_owners(ROOT, trees)
+    if catalog.TCM_HEAD | catalog.TCM_GROUP | catalog.TCM_BANK != catalog.TX or catalog.TCM_GROUP & catalog.TCM_BANK:
+        yield "Native TCM must cover every controller with unambiguous group semantics"
     yield from duplicates(trees)
     if set(DEVICE_IDS) != catalog.ALL:
         yield f"unclassified device IDs: {sorted(set(DEVICE_IDS) ^ catalog.ALL)}"

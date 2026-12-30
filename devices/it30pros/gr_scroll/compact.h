@@ -31,7 +31,7 @@ static unsigned slot(unsigned i) {
  * directed reading while the camera parser holds the current round. */
 __attribute__((used, noinline)) static void meter(unsigned j, unsigned cmd, unsigned val) {
     if (j - FIRST >= SLOTS || MODE(j) != TTL || !B(K_TCM) ||
-        cmd != (LINEAR ? 0xe5u : 0xb9u) || B(K_ROLE) != 3) return;
+        cmd != lf_tcm_key(LINEAR) || B(K_ROLE) != 3) return;
     unsigned phase = B(0x2001ff2c);
     if (phase != 1 && phase != 2) return;
     unsigned i = (B(0x2001fea0) * SLOTS + j - FIRST) & 15;

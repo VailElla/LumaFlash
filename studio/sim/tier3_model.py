@@ -2744,6 +2744,7 @@ class BaseSimNode:
                 "shoot_mode": self.shoot_mode,
                 "shoot_modes": self.build_caps["shoot_modes"],
                 "center_input": self.build_caps["center_input"] if self.firmware_mode == "patched" else None,
+                "tcm_path": self.build_caps.get("tcm_path") if self.firmware_mode == "patched" else None,
                 "native_tcm": dict(self.build_caps["tcm"]) if self.firmware_mode == "patched" else None,
                 "native_fec_echo": self.build_caps["fec_echo"] if self.firmware_mode == "patched" else None,
                 "single_contact": self.single_contact,

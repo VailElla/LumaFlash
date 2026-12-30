@@ -17,7 +17,7 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
-from families import mode_segment, segment_dial, segment_space, shoot_compact
+from families import mode_segment, segment_dial, segment_space, segment_tcm, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
@@ -177,7 +177,7 @@ class Panel:
 
     @property
     def extra(self):
-        radio = mode_segment.size(self.did)
+        radio = mode_segment.size(self.did) + segment_tcm.size(self.did)
         if self.did.endswith("c"):
             return radio
         return radio + segment_dial.size(self.did) + 2 * segment_space.FREE + (

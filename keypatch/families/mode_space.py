@@ -113,7 +113,18 @@ def banks(did, rom=None):
     return large, small
 
 
-def bus_region(rom=None):
+BUS = {
+    # SystemCoreClock, AHB prescaler table, original block and caller.
+    "v350c": (0x11C, 0xFB54, "bd4040b7bdd8d425359ce4677226a7b52691f63e73d9398112794af18bd4a94c",
+              "78e16a7da8b10aeb4a93c09b5916e1ca96bcfa19a4c28812c7e37327443f3883"),
+    "v350f": (0x228, 0xE8CC, "b9b16c571001b1cbcb11dd6dcc80a004acb57df356f77ca79c1aa8b39c86df53",
+              "29d0a50cce3616e57aba664299761ee0bd0d905b487d4f9a36793113d2a83141"),
+    "tt350c": (0x118, 0xF9B8, "73276c1ac43a456d8af096c09a9a9eb9875591afdee5f072a93dd38dbfc14b57",
+               "252f680d3ac645c2e1089229f63a957fad1edd9131a1514529f1188f67bb8cc1"),
+}
+
+
+def bus_region(rom=None, did="v350c"):
     """V350-C has no tail even in a plain build. Fold two more startup
     requests, retaining the boot error branches and the stock frequency
     and SysTick functions. TT350-C has room for an appended menu.
@@ -121,15 +132,16 @@ def bus_region(rom=None):
     from . import mode_bus_code as target
     from .cm0_dfuse import t_bl
 
-    irq, osc, caller, tick = BOARDS["v350c"]
+    irq, osc, caller, tick = BOARDS[did]
+    speed, table, digest, args = BUS[did]
     start = F + osc - 856
     call = F + caller + 26
     data = target.CODE
     if sha256(data).hexdigest() != target.SHA256 or target.OFFSETS["peripheral"]:
         raise ValueError("Invalid V350-C bus clocks")
     for before, after in (
-        (0x2000ABC0, R + tick), (0x2000ABE0, R + 0x11C),
-        (0x0800ABB1, F + 0x78A9), (0x0800ABA0, F + 0xFB54), (0x0800AB91, F + 0x7519),
+        (0x2000ABC0, R + tick), (0x2000ABE0, R + speed),
+        (0x0800ABB1, F + osc - 0x83), (0x0800ABA0, F + table), (0x0800AB91, F + osc - 0x413),
     ):
         slot = struct.pack("<I", before)
         if data.count(slot) != (2 if before == 0x2000ABC0 else 1):
@@ -139,11 +151,9 @@ def bus_region(rom=None):
     old = start + 352
     if rom is not None:
         pos = F + caller - BASE
-        if (sha256(rom[region.span()]).hexdigest() !=
-                "bd4040b7bdd8d425359ce4677226a7b52691f63e73d9398112794af18bd4a94c"
-                or sha256(rom[pos-20:pos+50]).hexdigest() !=
-                "78e16a7da8b10aeb4a93c09b5916e1ca96bcfa19a4c28812c7e37327443f3883"):
-            raise ValueError("Unexpected V350-C bus profile")
+        if (sha256(rom[region.span()]).hexdigest() != digest
+                or sha256(rom[pos-20:pos+50]).hexdigest() != args):
+            raise ValueError(f"Unexpected {did} bus profile")
         entries = [(BASE+i, _dec_bl(rom, BASE+i)) for i in range(0, len(rom)-3, 2)
                    if rom[i+1] & 248 == 240]
         inside = [(site, dest) for site, dest in entries if dest and start <= dest < start+712]

@@ -225,21 +225,21 @@ def _dual_wrap(a, ops, rom, e, last):
         or rom[down + 2 : down + 6] != v._avr_sts(cursor, 24)
     ):
         raise ValueError("Invalid G1 mode row")
-    ops[up] = v._avr_cpi(24, last + 1)
+    ops[up] = v._avr_cpi(24, last + 2)
     ops[up - 6] = v._avr_call(a.pc)
     a.emit(v._avr_lds(24, cursor) + v._avr_cpi(24, last - 1))
     a.brne("up_end")
     a.rcall("wrap")
-    a.emit(v._avr_ldi(24, last - 1))
+    a.emit(v._avr_ldi(24, last))
     a.breq("up_end")
-    a.emit(v._avr_inc(24))
+    a.emit(v._avr_ldi(24, last + 1))
     a.label("up_end")
     a.emit(v._avr_ret())
     ops[down] = v._avr_call(a.pc) + v._avr_nop()
     a.rcall("wrap")
     a.emit(v._avr_ldi(24, last - 1))
     a.brne("dn_end")
-    a.emit(v._avr_inc(24))
+    a.emit(v._avr_ldi(24, last + 1))
     a.label("dn_end")
     a.emit(v._avr_sts(cursor, 24) + v._avr_ret())
     a.label("wrap")
@@ -254,13 +254,21 @@ def _local(a, ops, rom, spec, last, state):
         up, dn = e["cfn_up_wrap"], e["cfn_dn_wrap"]
         if ops[up] != v._avr_cpi(24, last) or ops[dn] != v._avr_ldi(24, last - 1):
             raise ValueError("X1T LINK changed the previous Fn numbers")
-        ops[up], ops[dn] = v._avr_cpi(24, last + 1), v._avr_ldi(24, last)
+        ops[up], ops[dn] = v._avr_cpi(24, last + 2), v._avr_ldi(24, last + 1)
         for ver in ("v1", "v2"):
             name = "cfn_disp_" + ver
             if name not in e:
                 continue
             original = ops[e[name]]
             ops[e[name]] = v._avr_jmp(a.pc)
+            a.emit(v._avr_cpi(30, last + 1))
+            a.brne("link_" + ver)
+            a.emit(v._avr_lds(24, 0x3D30 + 25) + v._avr_and(24, 24))
+            a.breq("empty_" + ver)
+            a.emit(v._avr_ldi(24, 1))
+            a.label("empty_" + ver)
+            a.emit(v._avr_jmp(e[name + "_bool"]))
+            a.label("link_" + ver)
             a.emit(v._avr_cpi(30, last))
             a.breq(ver)
             a.emit(original)
@@ -274,7 +282,13 @@ def _local(a, ops, rom, spec, last, state):
         site = e[name] + 2 * x1t
         original = ops[site]
         ops[site] = v._avr_jmp(a.pc)
-        a.emit(v._avr_lds(24, e["cfn_sel_ram"]) + v._avr_cpi(24, last))
+        a.emit(v._avr_lds(24, e["cfn_sel_ram"]) + v._avr_cpi(24, last + 1))
+        a.brne("not_meter" + direction)
+        if direction == "up":
+            a.rcall("meter_apply")
+        a.emit(v._avr_jmp(e[name + "_exit"]))
+        a.label("not_meter" + direction)
+        a.emit(v._avr_cpi(24, last))
         a.brne("not_link" + direction)
         a.emit(v._avr_ldi(18, 3))
         a.rcall("bound")
@@ -296,7 +310,7 @@ def _local(a, ops, rom, spec, last, state):
 
 
 def attach(spec, rom, code, ops, key, *, secure, station=0, state=0, last=0):
-    from . import avr_dial, x1t_numeric
+    from . import avr_dial, avr_tcm, x1t_numeric
 
     did = spec["id"]
     rx = did in RX_ONLY
@@ -348,11 +362,19 @@ def attach(spec, rom, code, ops, key, *, secure, station=0, state=0, last=0):
     a.brne("clear")
     for value in params:
         a.emit(v._avr_ldi(19, value) + v._avr_st_x_inc(19))
+    if not rx:
+        avr_tcm.init(a, spec, state)
     a.emit(v._avr_ldi(19, 3) + v._avr_sts(MASTER, 19))
     a.emit(v._avr_ldi(19, 0xBA) + v._avr_sts(MAGIC, 19) + v._avr_ret())
     a.label("bound")
     a.emit(v._avr_lds(19, MAGIC) + v._avr_cpi(19, 0xBA))
-    a.breq("launch")
+    a.breq("ready")
     a.rcall("init")
+    a.label("ready")
+    if not rx:
+        a.rjmp("launch")
+        avr_tcm.install(a, ops, rom, spec, state, module)
     a.label("launch")
-    return code + a.link() + relocate(module, a.pc), ops
+    radio = relocate(module, a.pc)
+    extra = b"" if rx else avr_tcm.body(a.pc + len(radio))
+    return code + a.link() + radio + extra, ops

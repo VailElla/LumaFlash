@@ -879,7 +879,7 @@ __attribute__((used, noinline)) static void format_frame(unsigned wire, unsigned
     (void)frame;
     unsigned phase = B(0x1000fe0c), group = wire - 10;
     if ((phase == 1 || phase == 2) && group < NATIVE_COUNT && *mode(group) == TTL &&
-        cmd == (TX_LINEAR ? 0xe5u : 0xb9u)) {
+        cmd == lf_tcm_key(TX_LINEAR)) {
         CM->draft.fec[group] = *compensation(group);
         CM->draft.value[group] = compact_level(val, TX_LINEAR, SHOT == 26);
     }

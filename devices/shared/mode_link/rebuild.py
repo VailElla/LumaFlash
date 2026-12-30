@@ -10,6 +10,12 @@ from textwrap import wrap
 HERE = Path(__file__).resolve().parent
 TARGETS = {
     "bus": ("mode_bus", "cortex-m0", "peripheral"),
+    "boot": ("segment_boot", "cortex-m0", "adc"),
+    "timer": ("segment_timer", "cortex-m0", "interrupt"),
+    "timer-f0": ("segment_timer_f0", "cortex-m0", "interrupt"),
+    "segment_tcm-ten": ("segment_tcm_ten", "cortex-m0", "capture"),
+    "segment_tcm": ("segment_tcm", "cortex-m0", "capture"),
+    "segment_tcm-canon": ("segment_tcm_c", "cortex-m0", "capture"),
     "segment": ("mode_segment", "cortex-m0", "idle"),
     "segment-flash": ("mode_segment_p", "cortex-m0", "idle"),
     "segment-menu": ("mode_segment_menu", "cortex-m0", "edit"),
@@ -59,6 +65,8 @@ def build(tmp, name, cpu, entry):
     if entry not in labels or any(v >= len(code) for v in labels.values()):
         raise ValueError("Invalid radio section")
     inputs = source.read_bytes() + option.encode()
+    if b'"../tcm.h"' in inputs:
+        inputs += (HERE / "../tcm.h").read_bytes() + (HERE / "../scene_fields.h").read_bytes()
     if b'"codec.h"' in inputs:
         inputs += (HERE / "codec.h").read_bytes()
     return "\n".join([

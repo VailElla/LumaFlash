@@ -187,7 +187,7 @@ def contact(d, rx):
         )
 
 
-def digital(d, *, all_shoot=False, meter_b=False):
+def digital(d, *, all_shoot=False, meter_b=False, after_main=None):
     for ar, linear, hss, inject in product(
         (False, True), range(2), range(2), (0, 1, 2)
     ):
@@ -266,6 +266,8 @@ def digital(d, *, all_shoot=False, meter_b=False):
             ), (d, commands)
             mem[pin + 4] = 0  # W1C
             a.recharge()
+            if after_main:
+                after_main(a, frames, hss, linear)
             yield dict(
                 device=d,
                 ar=ar,

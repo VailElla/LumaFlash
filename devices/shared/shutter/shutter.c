@@ -2,6 +2,7 @@
  * Record an edge only inside a validated main preparation. Never spin,
  * disable interrupts across a radio call, or count setup as a main flash. */
 #include <stdint.h>
+#include "../tcm.h"
 #ifndef K_DOCK
 #define K_DOCK 0
 #include "layout.h"
@@ -115,10 +116,9 @@ static unsigned profile(unsigned high) {
 __attribute__((section(".text.sample")))
 #endif
 __attribute__((used, noinline)) static int take_local(unsigned enabled) {
-    unsigned tag = LOCAL_TAG;
-    LOCAL_TAG = 0;
+    unsigned tag = lf_tcm_pop(&LOCAL_TAG);
     if (!enabled || !ON_CAMERA || LEGACY || tag != profile((B(K_SHOE_MODE) >> 4) & 1)
-        || LOCAL_FEC != B(K_FEC) || LOCAL_RAW > 100) return 0;
+        || !lf_tcm_matches(1, LOCAL_FEC, B(K_FEC)) || LOCAL_RAW > 100) return 0;
     B(K_SAMPLE) = LOCAL_RAW;
     return 1;
 }

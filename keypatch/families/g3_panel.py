@@ -6,6 +6,7 @@ import hashlib
 import struct
 
 import common
+import tcm
 
 from families import cm0_flash as family
 from families import g3_panel_code as asm, mode_dot
@@ -84,6 +85,8 @@ def dial_image(start, mask, spec, data, key):
         0x4C46D3DC, 15 + int(bool(mask & 4)), mask & 4, 0, 67 | (128 if mask & PROGRAM else 0), 60,
     )
     struct.pack_into("<31I4B", code, labels["profile"], *fields)
+    tcm.dial_profile(code, labels, "v860iin_g3", 0x2000042A, start + asm.OFFSETS["wire"],
+                     F + 0xE6DC, F + 0x121D0)
     mode_dot.attach(code, data, start + len(asm.CODE), dial, key=key, secure=mask & 8,
                     station=mask & 3, digest=spec.device["sha256"], mode=spec.key_flag_addr,
                     fifo=spec.anti_replay.tx_buf_addr, sync=spec.sync_fn, inc=F + 0xBD68)
@@ -96,10 +99,14 @@ def ops(start, mask):
         if name in ("dim", "bright") and not low:
             continue
         addr = F + offset
-        label = "menu" if name == "render" else name
+        label = {"render": "menu", "wire": "meter_wire"}.get(name, name)
         dest = (start + len(asm.CODE) + dial.OFFSETS[label] if label in dial.OFFSETS
                 else start + asm.OFFSETS[name])
         yield addr, bytes.fromhex(old), family.t_bl(addr, dest)
+    for offset, dest, label in zip(tcm.DIAL_MAINS["v860iin_g3"], (0xE6DC, 0x121D0),
+                                   ("meter_normal", "meter_fast"), strict=True):
+        addr = F + offset
+        yield addr, family.t_bl(addr, F + dest), family.t_bl(addr, start + len(asm.CODE) + dial.OFFSETS[label])
     # Native key and encoder continuations. Keep all three receive screens.
     yield F + 0xC80A, bytes.fromhex("0470"), bytes.fromhex("f0bd")
     yield F + 0x5618, bytes.fromhex("0129"), family.t_b(F + 0x5618, F + 0x56FC)
