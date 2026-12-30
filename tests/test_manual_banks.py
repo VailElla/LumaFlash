@@ -24,6 +24,28 @@ class ManualBanks(unittest.TestCase):
             self.assertFalse(out["frames"])
         return out
 
+    def test_contact_latch_does_not_lock_presets_after_restart_or_exit(self):
+        for did in sorted(c.SCENE_PAGES.keys() - {"it32_wz"}):
+            with self.subTest(device=did):
+                try:
+                    self.controller(did, single_contact=True, shoot_mode="ONE")
+                    self.act("save_scene", slot=1)
+                    for restart in (True, False):
+                        self.assertTrue(self.act("contact_fire", closed=True)["frames"])
+                        self.assertFalse(self.act("contact_fire", closed=True)["frames"])
+                        with self.assertRaises(SimError):
+                            self.act("load_scene", slot=1)
+                        if restart:
+                            self.act("set_powered", on=False)
+                            self.act("set_powered", on=True)
+                            self.act("load_scene", slot=1)
+                        self.studio.update_node_config("master", {"single_contact": False})
+                        self.act("load_scene", slot=1)
+                        self.act("save_scene", slot=1)
+                        self.studio.update_node_config("master", {"single_contact": True})
+                finally:
+                    self.studio.close()
+
     def test_four_mixed_banks(self):
         for did, layout in sorted(c.MIXED_BANKS.items()):
             with self.subTest(device=did):

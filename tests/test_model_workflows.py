@@ -251,6 +251,26 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(self.shoot()["flash_count"], 3)
                 self.studio.close()
 
+    def test_one_after_multi_and_transmitter_restart(self):
+        for tx in sorted(catalog.TX):
+            with self.subTest(master=tx):
+                try:
+                    self.controller(tx, shoot_mode="ONE")
+                    self.add("lamp", "ad200proii_mask", group="A")
+                    self.assertEqual(self.shoot("multi_fire", times=3, hz=4)["flash_count"], 3)
+                    for on in (False, True):
+                        self.studio.node_action("master", "set_powered", {"on": on})
+                    for count in (4, 5):
+                        out = self.studio.node_action("master", "shutter_fire")
+                        lamp = out["nodes"][1]
+                        self.assertEqual((lamp["mode"], lamp["flash_count"]), ("M", count))
+                        if tx != "it32_wz":
+                            payloads = [f["payload_hex"] for f in out["frames"]]
+                            self.assertEqual("A90ABC1E" in payloads, count == 4)
+                            self.assertEqual(payloads[-1], "D5190000")
+                finally:
+                    self.studio.close()
+
     def test_contact_on_bus_and_detached_x5(self):
         count = 0
         for tx in sorted(catalog.TX):

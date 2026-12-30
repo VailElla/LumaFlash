@@ -1,14 +1,14 @@
 """Bind a studio Pro II main release to one addressed preparation.
 
 The two RF decoders share settings, the B4 command byte and pulse
-selector. D5 09 and Multi keep their native paths.
+selector. D5 09 keeps its native path.
 """
 
 from __future__ import annotations
 
 from typing import NamedTuple
 
-from . import proii_direct as direct
+from . import proii_direct as direct, proii_multi
 
 
 class Radio(NamedTuple):
@@ -96,6 +96,7 @@ def observe(a, spec, state, clock, symbols):
     a.strb_i(3, 4, PREFIX)
     a.ldr_lit(5, conflict)
     a.strb_i(3, 5)
+    a.strb_i(3, 5, 1)  # Multi fields beside conflict
     a.ldrb_i(5, 4, PHASE)
     a.cmp_i(5, 0)
     a.raw(bytes.fromhex("18bf"))  # IT NE
@@ -107,6 +108,11 @@ def observe(a, spec, state, clock, symbols):
     a.cmp_r(0, 7)
     a.bcc("ne", "ignore")
     a.label("addressed")
+    a.ldr_lit(4, conflict)
+    a.push([1])
+    proii_multi.observe(a, 1)
+    a.pop([1])
+    a.ldr_lit(4, state)
     direct.check_manual_meter(a, spec.ext.mode_ram, conflict)
     a.ldrb_i(7, 4, PREFIX)
     a.cmp_i(1, 0xE0)
@@ -316,7 +322,11 @@ def release(a, spec, state):
     a.ldr_lit(0, spec.ext.mode_ram)
     a.ldrb_i(0, 0)
     a.lsls_i(0, 0, 30)
-    a.bcc16("mi", "native_main")
+    a.bcc16("pl", "single_main")
+    a.ldr_lit(2, state - 0x50 + 0x1B)
+    proii_multi.consume(a, 2, 0, "discard_main", filter_echo=True)
+    a.b16("native_main")
+    a.label("single_main")
     a.ldr_lit(2, state)
     a.ldrb_i(3, 2, PHASE)
     a.cmp_i(3, 0)

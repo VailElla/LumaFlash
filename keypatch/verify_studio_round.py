@@ -241,6 +241,24 @@ def models():
 
 
 class StudioRound(unittest.TestCase):
+    def test_multi_requires_current_fields_on_both_radios(self):
+        first = ["a950b300", "a950b102", "a90abd2d", "a950be05", "a950bf07", "a950b402"]
+        second = ["a950b300", "a950b102", "a950bf09", "a950be03", "a90abd3c", "a950b402"]
+        for device, image, radio, rev in models():
+            for missing in second[2:]:
+                with self.subTest(device=device, radio=radio, revision=rev, missing=missing):
+                    lamp = Lamp(device, image, radio, rev)
+                    lamp.feed(*first)
+                    self.assertTrue(lamp.release())
+                    lamp.feed(*(p for p in second if p != missing))
+                    self.assertFalse(lamp.release())
+                    self.assertFalse(lamp.release())
+                    lamp.feed(*second)
+                    self.assertTrue(lamp.release())
+                    self.assertFalse(lamp.release())
+                    lamp.feed("a950b300", "a950be02", "a950bf07", "a90ab402")
+                    self.assertTrue(lamp.release())  # directed ONE
+
     def test_irq_after_lost_hss_and_truncated_next_header(self):
         for device, image, radio, rev in models():
             lamp = RadioLamp(device, image, radio, rev)

@@ -16,7 +16,7 @@ DIRECT_ACTIVE = 6
 DIRECT_BRAND = 7
 
 
-def check_manual_meter(a, mode, conflict):
+def check_manual_meter(a, mode, conflict, *, relative=False):
     """A directed reading while set to M can mean the TTL B1 was lost.
 
     Run before filtering extensions on a standard-only receiver. Retain
@@ -49,8 +49,11 @@ def check_manual_meter(a, mode, conflict):
     a.label("meter_reset")
     a.movs(3, 0)
     a.label("meter_store")
-    a.ldr_lit(5, conflict)
-    a.strb_i(3, 5)
+    if relative:
+        a.strb_i(3, 4, conflict)
+    else:
+        a.ldr_lit(5, conflict)
+        a.strb_i(3, 5)
     a.label("meter_checked")
 
 # (energy load, start of lookup) for normal and high-speed sync.

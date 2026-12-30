@@ -118,6 +118,32 @@ class Series(unittest.TestCase):
                         self.assertEqual(off["widths"], [])
                         self.assertEqual(main.count("a950b102"), 1)
 
+    def test_incomplete_handoff_cannot_use_previous_power_or_timing(self):
+        rx = _image("ad200proii_mask")
+        for d in SITES:
+            image = _image(d)
+            for linear in (0, 1):
+                def trace(owner):
+                    r = master(d, image, owner, linear=linear)
+                    return replay(r, camera_frame(r, 0, "M", "M"), "late")["frames"]
+
+                first, second = trace(0), trace(1)
+                for missing in ("a90abdff", "a90bbd3c", "a950be03", "a950bf09"):
+                    with self.subTest(device=d, linear=linear, missing=missing):
+                        damaged = second.copy()
+                        damaged.remove(missing)
+                        pair = Pair(rx)
+
+                        def run(frames, counts):
+                            lamps = pair.play(frames, extra=False, interval_ms=2000)
+                            self.assertEqual([len(l["widths"]) for l in lamps], counts)
+                            if counts[1]:
+                                self.assertEqual(lamps[1]["period"], 50000 // 9)
+
+                        run(first, [5, 0])
+                        run(damaged, [0, 3 if missing == "a90abdff" else 0])
+                        run(second, [0, 3])
+
     def test_series(self):
         rx = _image("ad200proii_mask")
         for d in SITES:

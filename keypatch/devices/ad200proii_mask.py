@@ -44,7 +44,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import manual_cm4, mode_studio, proii_direct, proii_fonts, proii_rx, ttl_labels  # noqa: E402
+from families import manual_cm4, mode_studio, proii_direct, proii_fonts, proii_multi, proii_rx, ttl_labels  # noqa: E402
 
 BASE = 0x0800C000
 ORIGINAL_SIZE = 387248
@@ -149,6 +149,10 @@ OPEN, ARMED, CANCELLED = 0xB3, 2, 0xBC
 # Every property checks that identity before either can advance.
 IDENTITY_SET = 24
 MODE_CONFLICT = 25
+MULTI_FIELDS = 26
+# All icon bitmaps move above ICON_END, including the first 130 bytes.
+MULTI_TRACK = proii_fonts.FACES["ad200proii_mask"].bitmap
+MULTI_CHECK = MULTI_TRACK + 94
 PREFIX_TAG = 27
 # An A9 seen through a one-byte FIFO might have been the new C0.
 # Use the spare byte after the three identity bytes until C0 arrives.
@@ -1857,7 +1861,23 @@ def _rx_observer(compare, expire):
     a.cmp_r(0, 3)
     a.bcc16("ne", "identity")
     a.label("addressed")
-    proii_direct.check_manual_meter(a, RAM_MODE_FLAGS, RAM_STAMP + MODE_CONFLICT)
+    # A C0=1 / B1 prefix starts a legacy bank even when the
+    # previous TTL trigger never arrived.
+    a.cmp_i(1, 0xB1)
+    a.bcc16("ne", "collect")
+    a.ldrb_i(3, 4, PREFIX_TAG)
+    a.cmp_i(3, 1)
+    a.bcc16("eq", "clear_bank")
+    # A truncated fast FIFO byte can consume C0 before this B1.
+    a.ldrb_i(3, 4, 8)
+    a.cmp_i(3, CANCELLED)
+    a.bcc16("ne", "collect")
+    a.label("clear_bank")
+    a.movs(3, 0)
+    a.strb_i(3, 4, MULTI_FIELDS)
+    a.label("collect")
+    proii_direct.check_manual_meter(a, RAM_MODE_FLAGS, MODE_CONFLICT, relative=True)
+    a.bl(MULTI_TRACK)
     a.label("identity")
     a.mov_r(0, 4)
     a.ldrb_i(4, 0, IDENTITY_SET)
@@ -1866,6 +1886,7 @@ def _rx_observer(compare, expire):
     a.bcc16("eq", "observed")
     a.movs(4, 0)
     a.strb_i(4, 0, MODE_CONFLICT)
+    a.strb_i(4, 0, MULTI_FIELDS)
     a.ldr_lit(1, 0x20000042)
     a.movs(0, 0)
     a.bl(expire)
@@ -1946,7 +1967,8 @@ def _regular_gate():
     # subsequent timer interrupts must never go through this filter.
     a.label("multi")
     a.push([0, 1, 2, 3, 4, 5])
-    a.movs(4, 2)  # nonzero, distinct from the C0=1 prefix tag
+    a.b16(MULTI_CHECK)
+    a.label("multi_ready")
     a.ldr_lit(0, 0x20000042)
     a.ldrb_i(1, 0)
     a.cmp_i(1, 10)
@@ -3577,6 +3599,18 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     resolved.append((proii_fonts.MENU_FREE[0], prep, "Legacy N and Multi banks, addressed preparation and cancel"))
     resolved.append((B9_GATE, _b9_gate(hooks["resume"]), "Require a fresh profile after a truncated radio property"))
     resolved.append((MULTI_TIMING, _legacy_timing(hooks["resume"]), "Require fresh C Multi timing before B4"))
+    tracker = _ThumbAsm(MULTI_TRACK, MULTI_CHECK)
+    proii_multi.observe(tracker, MULTI_FIELDS)
+    tracker.bx_lr()
+    resolved.append((MULTI_TRACK, tracker.build()[0], "Collect addressed Multi fields"))
+    check = _ThumbAsm(MULTI_CHECK, CAVE_ADDR)
+    check.movs(4, 2)  # nonzero, distinct from the C0=1 prefix tag
+    check.ldr_lit(2, RAM_STAMP)
+    proii_multi.consume(check, 2, MULTI_FIELDS, "skip")
+    check.b16(starts["multi_ready"])
+    check.label("skip")
+    check.b16(starts["copy"])
+    resolved.append((MULTI_CHECK, check.build()[0], "Consume one complete Multi bank"))
     resolved.append((REGULAR_GATE, gate, "Normal lamp and Multi burst filter"))
     for address, skip in ((0x08016FB0, 0x0801700E), (0x0801756A, 0x080175CA)):
         select = _ThumbAsm(address, address + 6)

@@ -9,7 +9,7 @@ from typing import NamedTuple
 import x3pro_native_ttl as ttl
 
 from . import x3pro_family as family
-from .shoot_x3 import _clock
+from .shoot_x3 import _clock, _config
 from .x3pro_layout import LAYOUTS
 from .x3pro_scene_code import CODE, ENTRIES, SHA256, START
 
@@ -69,7 +69,7 @@ def _parts(spec, image, panel=0):
         raise ValueError("Unexpected X3 Pro scene layout")
     draw = panel or F + s.draw
     table = struct.pack(
-        "<19I",
+        "<20I",
         draw,
         ui.hal,
         ui.draw_text,
@@ -89,6 +89,7 @@ def _parts(spec, image, panel=0):
         F + s.erase,
         F + s.cache,
         SCRATCH,
+        _config(spec)[1] + 1,  # K_ALT, shared with the shutter interrupt
     )
     parts = [
         (PROFILE, b"\xff" * len(table), table, "layout"),
