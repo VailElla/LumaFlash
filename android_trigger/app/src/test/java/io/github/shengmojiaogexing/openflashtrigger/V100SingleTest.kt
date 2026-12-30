@@ -35,13 +35,27 @@ class V100SingleTest {
     }
 
     private fun send(id: String, raw: ByteArray, name: String, single: Boolean, hint: String = "") {
-        val fw = FirmwareProbe.inspect(raw, name)
+        val fw = loadFlashFile(name, raw.inputStream())
         assertTrue(id, fw.valid && fw.armVectorOk == true && !fw.g3IsV2Container)
         assertEquals(single, fw.v100Single)
-        if (single) assertEquals(V100Image.TITLE, fw.modelHint)
+        val dev = GodoxUsbDeviceInfo(id, 0x0483, 0x572B, "G3", id, null, false, hint)
+        fun review(device: GodoxUsbDeviceInfo?, permission: Boolean = true, confirmed: Boolean = true) =
+            reviewFlashFile(fw, device, dry = false, permitted = permission, confirmed = confirmed)
+        assertFalse(review(null).canFlash)
+        assertFalse(review(dev, permission = false).canFlash)
+        assertFalse(review(dev.copy(protocol = "G2")).canFlash)
+        val pending = review(dev, confirmed = false)
+        assertTrue(pending.needManual && !pending.canFlash)
+        if (single) {
+            assertEquals(V100Image.TITLE, fw.modelHint)
+            assertEquals(V100Image.NOTE, pending.text)
+            assertFalse(review(dev.copy(pid = 0x572a)).canFlash)
+            assertFalse(review(dev.copy(g3V2 = true)).canFlash)
+        }
+        assertTrue(review(dev).canFlash)
         val lamp = Lamp()
         var last = ""
-        G3Flasher(lamp).flash(fw, false, hint, false, { stage, _, _, _ -> last = stage })
+        G3Flasher(lamp).flash(fw, dev.g3V2, dev.g3DeviceId, false, { stage, _, _, _ -> last = stage })
         assertEquals("done", last)
         lamp.wire.verify(raw)
     }
