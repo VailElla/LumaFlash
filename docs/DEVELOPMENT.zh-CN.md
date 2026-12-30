@@ -52,7 +52,7 @@ python -m unittest discover -s tests -p test_artwork.py -v
 
 ## 跨系列功能模块横向复用审计
 
-机内 TCM 统一由 `devices/shared/tcm.h` 管理最终测光、主闪提交、功率归档、补偿核对、读取消费和手动锁定。`keypatch/tcm.py` 绑定主闪、卡口参数与表，标定来自 `ttl_meter` 和生成的 `scene_fields.h`。X3 与第一代 XPro 共用同一段从 C 编译的线性换算指令。原生查表、组记录布局、后帘计时、寄存器保存和显示单位由板级适配。禁止在设备目录或生成器内另写转换公式。改动后执行 `python scripts/check_feature_reuse.py`、`python tests/test_feature_reuse.py` 和 `python keypatch/verify_native_tcm.py -v`，再回放对应系列的旧入口。
+机内 TCM 统一由 `devices/shared/tcm.h` 管理最终测光、主闪提交、功率归档、补偿核对、读取消费和手动锁定。`keypatch/tcm.py` 绑定主闪、卡口参数与表，标定来自 `ttl_meter` 和生成的 `scene_fields.h`。X3、X3 Pro 与第一代 XPro 共用同一段从 C 编译的线性换算指令。X3 两代面板直接调用从公共层编译的档位量化指令。第一代 XPro 的标准测光先用公共层生成表索引，再读取各卡口原生标定表。原生查表、组记录布局、后帘计时、寄存器保存和显示单位由板级适配。主闪提交先检查组掩码，再访问该组的模式和补偿。逐组转换在核对当前设置时消费读数，恢复旧设置不会复活已经取过的值。禁止在设备目录或生成器内另写转换公式。改动后执行 `python scripts/check_feature_reuse.py`、`python tests/test_feature_reuse.py` 和 `python keypatch/verify_native_tcm.py -v`，再回放对应系列的旧入口。
 
 新增型号、开关或协议前，从 `devices.DEVICE_IDS` 和 `feature_catalog` 列出同功能的所有系列，包含默认关闭、原生面板、历史槽位和仅下行机型。沿设备文件、局部导入、系列生成器、嵌套头文件、重建脚本及生成物，追到机内入口、Studio、Android 和独立回放。禁止从相邻机型复制公共协议、测光换算或档位表再改常量。
 

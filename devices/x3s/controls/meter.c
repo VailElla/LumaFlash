@@ -68,7 +68,7 @@ void x3m_observe(unsigned group, unsigned key, unsigned value, u32 origin) {
         d->sync = !!value;
         d->mask = 0;
         STATE->draft_id = identity();
-        if (d->tcm && protocol() == (unsigned)linear) STATE->phase = 1;
+        if (value <= 1 && d->tcm && protocol() == (unsigned)linear) STATE->phase = 1;
         return;
     }
     if (STATE->phase != 1 || d->mode != linear) return;
@@ -90,24 +90,19 @@ void x3m_done(void) {
     if (STATE->magic != MAGIC || pending != 2 || !current(d)) return;
     volatile Reading *r = &STATE->complete;
     if (!x3_current(&STATE->curtain, *CFG->ticks - STATE->staged_at)) return;
-    unsigned mask = r->mask;
     for (unsigned i = 0; i < ttl_addresses(BOARD->metered); ++i) {
         const volatile Group *g = BOARD->group + i;
-        if ((d->mask & (1u << i)) && g->mode == 1 && (g->flags >> 6) == 3 && d->fec[i] == g->fec) {
+        if (LF_TCM_COMMIT(d->mask, i, g->mode == 1 && (g->flags >> 6) == 3, d->fec[i], g->fec)) {
             /* Changing the receiver or head invalidates a complete set.
              * A new group does not change another group's sync/profile. */
             if (x3_curtain_changed(&STATE->curtain) ||
-                STATE->complete_id != STATE->draft_id || r->tcm != d->tcm) mask = 0;
+                STATE->complete_id != STATE->draft_id || r->tcm != d->tcm) r->mask = 0;
             STATE->complete_id = STATE->draft_id;
             r->tcm = d->tcm;
-            r->mode = (r->mode & ~(1u << i)) | (d->mode << i);
-            r->sync = (r->sync & ~(1u << i)) | (d->sync << i);
-            r->values[i] = d->values[i];
-            r->fec[i] = d->fec[i];
-            mask |= 1u << i;
+            lf_tcm_store_group(r->values, r->fec, &r->mask, &r->mode, &r->sync,
+                               i, d->values[i], d->fec[i], d->mode, d->sync);
         }
     }
-    r->mask = mask;
 }
 
 void x3m_cancel(void) {
@@ -117,11 +112,10 @@ void x3m_cancel(void) {
 unsigned x3m_take(unsigned i) {
     volatile Reading *r = &STATE->complete;
     if (i >= ttl_addresses(BOARD->metered) || STATE->magic != MAGIC ||
-        !(r->mask & (1u << i)) || STATE->complete_id != identity() ||
+        !lf_tcm_claim(&r->mask, i) || STATE->complete_id != identity() ||
         !r->tcm || r->tcm != IN_RAM(0x2000006bu) ||
         ((r->mode >> i) & 1u) != protocol() || ((r->sync >> i) & 1u) != !!*CFG->hss)
         return 256;  /* native invalid-reading sentinel */
-    lf_tcm_claim(&r->mask, i);
     const volatile Group *g = BOARD->group + i;
     return lf_tcm_matches((g->flags >> 6) == 3, g->fec, r->fec[i]) ? r->values[i] : 256;
 }

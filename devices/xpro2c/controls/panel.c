@@ -377,7 +377,7 @@ static void commit_main(void) {
     r->sync = p->sync;
     r->tcm = p->tcm;
     for (unsigned i = 0; i < P->ttl; ++i) {
-        if ((p->mask & BIT(i)) && MODE(10 + i) == TTL && FEC(10 + i) == p->fec[i]) {
+        if (LF_TCM_COMMIT(p->mask, i, MODE(10 + i) == TTL, FEC(10 + i), p->fec[i])) {
             lf_tcm_store(r->value, r->fec, &r->mask, i, p->value[i], p->fec[i]);
         }
     }

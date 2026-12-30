@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 
+import tcm
+
 
 # First Thumb entry of each full Gr overlay, checked by both link recipes.
 # No such call is emitted for a native panel or a stand-alone lamp strip.
@@ -198,9 +200,7 @@ def patches(did, base, gr):
             or any(addr & 1 or not s.start <= addr < s.start + len(raw) for addr in entries.values())):
         raise ValueError(f"Invalid camera dispatcher for {did}")
     yield s.start - base, b"\xff" * len(raw), raw, "Shutter dispatch"
-    convert = LOCAL_METER[did][0] - 6
-    yield (convert - base, bytes.fromhex("002808bf"), t32_bw(convert, entries["shot_tcm"]),
-           "Use only the last local main for TCM")
+    yield tcm.bind_local(LOCAL_METER[did][0], base, entries["shot_tcm"], t32_bw)
     if "shot_route" in entries:
         site, signature, *_ = contact_route(did)
         yield site - base, signature, t32_bw(site, entries["shot_route"]), "Manual contact route"

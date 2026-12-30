@@ -4,7 +4,7 @@ The small controller has FEC live in r3 at the final addition. On Pro the
 shoe parser has already resolved the camera flag and spilled FEC to SP+12.
 """
 from native_ttl_rx import KEY_PRE_REF, KEY_RAW_B0, KEY_FEC, KEY_EFF
-from tcm import THIRDS, tcm
+from tcm import tcm
 
 PREFLASH = bytes((0x23, 0x63, 0xA3, 0xE3, 0xE3))
 

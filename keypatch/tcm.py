@@ -1,13 +1,13 @@
 """Native TCM patch bindings. Profiles always describe final, compensated bytes."""
 import struct
 
-from ttl_meter import COMPACT, THIRDS, trigger_profile
+from ttl_meter import COMPACT, trigger_offsets, trigger_profile
 
 
 def bind_calibration(code, offsets, mount):
     """Native, pre-corrected XPro B9 indexes its board ROM calibration table."""
     profile = COMPACT[mount]
-    struct.pack_into("<H", code, offsets["op_offset"], 0x3800 | (128 if profile.units == 8 else 0))
+    struct.pack_into("<H", code, offsets["op_offset"], 0x2300 | (128 if profile.units == 8 else 0))
     struct.pack_into("<H", code, offsets["op_divisor"], 0x2200 | profile.units)
 
 
@@ -19,6 +19,13 @@ def compact_profile(did, count):
 def profile_word(spec, groups):
     p = trigger_profile(spec)
     return int.from_bytes(bytes((groups, p.units, p.normal, p.high)), "little")
+
+
+def bind_local(resume, base, entry, branch):
+    """Branch from the local setting check, six bytes before native resume."""
+    convert = resume - 6
+    return (convert - base, bytes.fromhex("002808bf"), branch(convert, entry),
+            "Use only the last local main for TCM")
 
 
 def bind_main(a, patches, sites, destination, bl, commit):
@@ -36,7 +43,7 @@ def bind_main(a, patches, sites, destination, bl, commit):
 def tcm(a, spec, address=None):
     """E5 -> tenths -> optional thirds. Re-clamp after snapping to the grid."""
     pro = address is None
-    from families.xpro_panel_code import E5
+    from families.xpro_panel_code import E5, GRID
     a.emit(E5)
     if pro:
         a.mov_addr(2, spec.g_sys_cfg)
@@ -45,32 +52,10 @@ def tcm(a, spec, address=None):
     else:
         address(a, 2, spec.min_power_ram)
         a.ldrb(2, 2, 0)
-    a.cmp_reg(0, 2)
-    a.bls("tcm_step")
-    a.mov(0, 2)
-    a.label("tcm_step")
-    if not pro:
         address(a, 3, spec.step_mode_ram)
         a.ldrb(3, 3, 0)
-    a.cmp_imm(3, 0 if pro else 1)
-    a.bne("tcm_ret")
-    a.movs(3, 10)
-    a.udiv(1, 0, 3)
-    if pro:
-        a.mul10(1, 1)
-    else:
-        a.mov(3, 1)
-        a.movs(1, 10)
-        a.muls(1, 3)
-    a.subs_reg(0, 0, 1)
-    (a.mov_label if pro else a.addr_label)(3, "tcm_rem_tbl")
-    a.ldrb_reg(0, 3, 0)
-    a.adds_reg(0, 1, 0)
-    a.cmp_reg(0, 2)
-    a.bls("tcm_ret")
-    a.mov(0, 2)
-    a.label("tcm_ret")
-    a.bx_lr()
+    a.movs(1, 0 if pro else 1)
+    a.emit(GRID)
 
 
 # Normal/HSS main calls only. N and F use their preloaded radio strobe.

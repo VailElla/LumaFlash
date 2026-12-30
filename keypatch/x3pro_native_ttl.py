@@ -1801,9 +1801,6 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
     a.label("b1_code_tbl")
     a.emit(meter.PREFLASH)
     a.align4()
-    a.label("tcm_rem_tbl")
-    a.emit(meter.THIRDS)
-    a.align4()
 
     blob = a.build()
     if len(blob) > NTTL_INJ_SIZE:

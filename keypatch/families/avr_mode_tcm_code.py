@@ -1,5 +1,5 @@
 """Generated from devices/shared/avr_mode/tcm.c by rebuild.py."""
-SOURCE_SHA256 = "b27bd992df1e13a7f71c130219b905feded674d6c801ab97082b4a0e60cda7e0"
+SOURCE_SHA256 = "3b40f66d9ee8105ba59d409cf3b5f3e213caf76c1b4ce5c0129f0df88f9e84da"
 SHA256 = "92270d2ce646c82bfc24f5e1ff9e12ef81d244420ee58af6bbdb0a31fdfcc993"
 OFFSETS = ()
 CODE = bytes.fromhex(

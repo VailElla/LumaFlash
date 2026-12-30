@@ -340,15 +340,14 @@ static void done(void) {
     volatile Reading *b = &S->complete;
     if (!current(a) || !x3_current(&S->curtain, TICKS-S->staged)) return;
     for (unsigned i=0; i<P->ttl; ++i)
-        if ((a->mask & BIT(i)) && eligible(i) && a->fec[i] == GROUP(i)->fec) {
+        if (LF_TCM_COMMIT(a->mask, i, eligible(i), a->fec[i], GROUP(i)->fec)) {
             if (x3_curtain_changed(&S->curtain) ||
                 S->complete_id != S->draft_id || b->profile != a->profile) b->mask = 0;
             S->complete_id = S->draft_id;
             b->profile = a->profile;
             S->setting[i] = a->sync;
-            b->linear = (b->linear & ~BIT(i)) | (a->linear << i);
-            b->hss = (b->hss & ~BIT(i)) | (a->hss << i);
-            lf_tcm_store(b->values, b->fec, &b->mask, i, a->values[i], a->fec[i]);
+            lf_tcm_store_group(b->values, b->fec, &b->mask, &b->linear, &b->hss,
+                               i, a->values[i], a->fec[i], a->linear, a->hss);
         }
 }
 void panel_fire(unsigned command) {

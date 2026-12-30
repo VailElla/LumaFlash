@@ -37,9 +37,10 @@ static unsigned compact_level(unsigned val, unsigned linear, unsigned high) {
 static int compact_convert(unsigned i, unsigned channel, unsigned id, unsigned linear,
                            unsigned fec, unsigned thirds, unsigned floor) {
     volatile struct compact_reading *r = &CM->last;
-    if (i >= 5 || !r->value[i] || channel != r->channel || id != r->id ||
-        !!linear != !!r->protocol || fec != r->fec[i]) return -1;
-    return lf_tcm_grid(lf_tcm_pop(&r->value[i]) - 1, thirds, floor);
+    if (i >= 5) return -1;
+    unsigned valid = channel == r->channel && id == r->id && !!linear == !!r->protocol;
+    unsigned sample = lf_tcm_consume(&r->value[i], valid, r->fec[i], fec);
+    return sample ? (int)lf_tcm_grid(sample - 1, thirds, floor) : -1;
 }
 /* The patcher binds this literal to the independent lamp option. */
 static int independent_lamps(void) {

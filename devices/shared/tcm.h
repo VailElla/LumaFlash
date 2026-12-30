@@ -39,6 +39,15 @@ static inline int lf_tcm_level(int value, unsigned linear, unsigned high,
                  MOUNT_N ? LF_B9_N(high) : MOUNT_S ? LF_B9_S(high) : \
                  MOUNT_O ? LF_B9_O(high) : MOUNT_F ? LF_B9_F(high) : LF_B9_L(high))
 
+/* XPro's standard sample is an increasing, pre-corrected ROM index.
+ * Its LUT is calibrated for whole tenths truncated before the lookup. */
+static inline unsigned lf_tcm_lookup(int sample, const uint8_t *table, int units, int bias) {
+    int n = (sample - bias) * 10;
+    unsigned i = 0;
+    while (n >= units && i < 80) { n -= units; ++i; }
+    return table[i];
+}
+
 static inline unsigned lf_tcm_packed(int level) {
     return 1 + (level > 130 ? 130 : level);
 }
@@ -76,6 +85,17 @@ static inline void lf_tcm_store(LF_TCM_MEM uint8_t *values, LF_TCM_MEM uint8_t *
     lf_tcm_pair(values + i, fec + i, raw, comp);
     *mask |= 1u << i;
 }
+/* X3 panels keep the protocol and sync of each completed group separately.
+ * Publish its valid bit last, even when replacing an older group. */
+static inline void lf_tcm_store_group(LF_TCM_MEM uint8_t *values, LF_TCM_MEM uint8_t *fec,
+                                      LF_TCM_MEM uint8_t *mask, LF_TCM_MEM uint8_t *protocol,
+                                      LF_TCM_MEM uint8_t *sync, unsigned i, unsigned raw,
+                                      unsigned comp, unsigned linear, unsigned high) {
+    unsigned bit = 1u << i;
+    *protocol = (*protocol & ~bit) | (linear << i);
+    *sync = (*sync & ~bit) | (high << i);
+    lf_tcm_store(values, fec, mask, i, raw, comp);
+}
 static inline unsigned lf_tcm_claim(LF_TCM_MEM uint8_t *mask, unsigned i) {
     unsigned bit = 1u << i, saved = *mask;
     *mask = saved & ~bit;
@@ -92,6 +112,11 @@ static inline unsigned lf_tcm_key(unsigned linear) {
 static inline int lf_tcm_sealed(unsigned command, unsigned mask) {
     return command == 2 && mask;
 }
+/* Short circuit before reading a row. Some boards expose fewer than
+ * five mode/FEC bytes, and disabled rows can alias live registers. */
+#define LF_TCM_COMMIT(mask, i, eligible, saved, current) \
+    (((mask) & (1u << (i))) && (eligible) && (saved) == (current))
+
 static inline int lf_tcm_matches(unsigned valid, unsigned saved, unsigned current) {
     return valid && saved == current;
 }
@@ -170,7 +195,7 @@ static inline void lf_tcm_main(LF_TCM_MEM struct lf_tcm *s, unsigned channel, un
     r->linear = !!linear;
     r->high = d->high;
     for (unsigned i = 0; i < 5; ++i)
-        if ((d->mask & (1u << i)) && modes[i] == ttl && d->fec[i] == fec[i])
+        if (LF_TCM_COMMIT(d->mask, i, modes[i] == ttl, d->fec[i], fec[i]))
             lf_tcm_store(r->value, r->fec, &r->mask, i, d->value[i], d->fec[i]);
 }
 static inline int lf_tcm_take(LF_TCM_MEM struct lf_tcm *s, unsigned i, unsigned channel,

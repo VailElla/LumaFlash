@@ -19,7 +19,7 @@ from devices import DEVICE_IDS
 OWNERS = {
     "hid_protocol": "trigger_usb_hid x3_usb_trigger studio.sim.usb",
     "trigger_usb_hid": "families.trigger_cm0_m4 families.dial_usb families.x1t_usb families.x3pro_usb",
-    "tcm": "x3_meter families.xpro_meter families.avr_tcm families.segment_tcm families.x1t_panel families.x2t_panel families.speedlite_pages families.g3_panel",
+    "tcm": "x3_meter families.shutter families.xpro2_panel families.xpro_meter families.avr_tcm families.segment_tcm families.x1t_panel families.x2t_panel families.speedlite_pages families.g3_panel",
     "ttl_meter": ("tcm trigger_native_ttl speedlite_cm4_native_ttl exposure feature_catalog radio_settings "
                   "families.avr_direct families.legacy_direct families.compact_direct families.it32_direct"),
     "native_ttl_rx": ("trigger_native_ttl cm0_dfuse_native_ttl speedlite_cm0_native_ttl "
@@ -101,7 +101,8 @@ def duplicates(trees):
 # Check calls separately from import reachability. Some backends intentionally
 # consume only a table (for example the AVR snapshot uses LEVEL_BASE).
 CALLS = {
-    "tcm": {"bind_calibration": "families.xpro_meter", "compact_profile": "families.avr_tcm families.segment_tcm", "bind_main": "families.x1t_panel families.x2t_panel",
+    "tcm": {"bind_local": "families.shutter", "trigger_offsets": "families.xpro2_panel",
+            "bind_calibration": "families.xpro_meter", "compact_profile": "families.avr_tcm families.segment_tcm", "bind_main": "families.x1t_panel families.x2t_panel",
             "profile_word": "families.x2t_panel", "dial_profile": "families.speedlite_pages families.g3_panel"},
     "x3_meter": {"saturate telemetry tcm": OWNERS["x3_meter"]},
     "hid_protocol": {"emit_dispatch": "trigger_usb_hid x3_usb_trigger", "pong valid_header": "studio.sim.usb"},
@@ -152,17 +153,17 @@ def check_calls(trees):
 TRANSACTION = "lf_tcm_begin lf_tcm_frame lf_tcm_main lf_tcm_take lf_tcm_lock"
 METER_USES = {
     "shared/tcm.h": "LF_E5_TENTHS LF_N_NUMERATOR LF_10_TENTHS LF_THIRD",
-    "shared/compact_tools.h": "LF_TCM_SPEEDLITE lf_tcm_packed lf_tcm_grid lf_tcm_pop",
+    "shared/compact_tools.h": "LF_TCM_SPEEDLITE lf_tcm_packed lf_tcm_grid lf_tcm_consume",
     "shared/shutter/shutter.c": "lf_tcm_consume lf_tcm_publish lf_tcm_commit_packed",
     "it30pros/gr_scroll/compact.h": "lf_tcm_key lf_tcm_lock",
     "v100s/gr_controls/lamps.h": "lf_tcm_lock",
-    "it30pros/gr_scroll/shoot.h": "LF_TCM_SPEEDLITE lf_tcm_packed",
+    "it30pros/gr_scroll/shoot.h": "lf_tcm_key LF_TCM_SPEEDLITE lf_tcm_packed",
     "it30pros/gr_scroll/groups.c": "lf_tcm_grid lf_tcm_pop",
     "v100s/gr_controls/metering.h": "LF_TCM_SPEEDLITE lf_tcm_consume lf_tcm_publish lf_tcm_sealed",
-    "xpro2c/controls/panel.c": "lf_tcm_store lf_tcm_claim lf_tcm_matches lf_tcm_level lf_tcm_grid lf_tcm_key lf_tcm_sealed",
-    "x3s/controls/meter.c": "lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
-    "x3pros/controls/panel.c": "lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
-    "xproc/controls/meter.c": "lf_tcm_store lf_tcm_level lf_tcm_lock",
+    "xpro2c/controls/panel.c": "LF_TCM_COMMIT lf_tcm_store lf_tcm_claim lf_tcm_matches lf_tcm_level lf_tcm_grid lf_tcm_key lf_tcm_sealed",
+    "x3s/controls/meter.c": "LF_TCM_COMMIT lf_tcm_store_group lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
+    "x3pros/controls/panel.c": "LF_TCM_COMMIT lf_tcm_store_group lf_tcm_store lf_tcm_claim lf_tcm_key lf_tcm_sealed lf_tcm_matches",
+    "xproc/controls/meter.c": "lf_tcm_store lf_tcm_level lf_tcm_lock lf_tcm_lookup lf_tcm_grid",
     "shared/avr_mode/tcm.c": TRANSACTION,
     "shared/mode_link/segment_tcm.c": TRANSACTION,
     "shared/m0_dial/dial.c": TRANSACTION,
@@ -192,25 +193,59 @@ def parallel_e5(node):
     return False
 
 
+def c_bodies(source):
+    """Fingerprint function bodies independently of helper, field and argument names."""
+    for match in re.finditer(r"\b\w+\s*\([^;{}]*\)\s*\{", source):
+        depth = 1
+        for end in re.finditer(r"[{}]", source[match.end():]):
+            depth += 1 if end[0] == "{" else -1
+            if not depth:
+                body = source[match.end():match.end() + end.start()]
+                tokens = re.findall(r"\w+|\S", body)
+                if len(tokens) >= 20:
+                    yield tuple("_" if t.isidentifier() else t for t in tokens)
+                break
+
+
+def parallel_projection(source):
+    # Include commuted and reduced E5 expressions, Nikon numerators and
+    # copied detent tables. Strip whitespace and literal suffixes first.
+    expr = re.sub(r"\s+|(?<=\d)[uUlL]+\b", "", source)
+    return re.search(
+        r"(?:10\*\(+(?:192|0x[cC]0|LF_TCM_FULL)-|(?:192|0x[cC]0|LF_TCM_FULL)-\w+\)+\*10)"
+        r"|(?:96[02]-(?:5\*\w+|\w+\*5)|1206-(?:10\*\w+|\w+\*10))"
+        r"|(?:^|[\[({])0,0,3,3,3,7,7,7,7,10,?[])}]", expr)
+
+
 def check_tcm_owners(root, trees):
     # Walk unregistered sources too. A second private converter is a violation
     # even when the same file also calls a shared function.
+    header = root / "devices/shared/tcm.h"
+    comments = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+    canonical = set(c_bodies(comments.sub("", header.read_text()))) if header.is_file() else set()
     for path in sorted((root / "devices").rglob("*")):
-        if path.suffix not in (".c", ".h", ".S", ".inc"):
+        if path.suffix.lower() not in (".c", ".h", ".s", ".inc", ".cpp", ".hpp"):
             continue
         name = path.relative_to(root / "devices").as_posix()
         if name in ("shared/tcm.h", "shared/scene_fields.h"):
             continue
-        source = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(), flags=re.S)
-        if re.search(r"\b(?:LF_E5_TENTHS|LF_N_NUMERATOR|LF_10_TENTHS|LF_N_TENTHS|LF_THIRD)\s*\("
-                     r"|\b(?:192|0x[cC]0|LF_TCM_FULL)\s*-\s*\w+\s*\)\s*\*\s*10\b"
-                     r"|\b(?:int|void|unsigned|uint8_t)\s+lf_tcm_\w+\s*\([^;{}]*\)\s*\{", source):
+        source = comments.sub("", path.read_text())
+        if (parallel_projection(source) or
+                (canonical and not canonical.isdisjoint(c_bodies(source))) or
+                re.search(r"\b(?:LF_E5_TENTHS|LF_N_NUMERATOR|LF_10_TENTHS|LF_N_TENTHS|LF_THIRD)\s*\("
+                     r"|\b(?:int|void|unsigned|uint8_t)\s+lf_tcm_\w+\s*\([^;{}]*\)\s*\{", source)):
             yield f"{name} must use shared/tcm.h instead of a parallel TCM implementation"
     for name, tree in trees.items():
         if name == "tcm":
             continue
         for node in ast.walk(tree):
-            if parallel_e5(node):
+            if parallel_e5(node) or (
+                    isinstance(node, (ast.Tuple, ast.List)) and len(node.elts) == 10
+                    and all(isinstance(x, ast.Constant) for x in node.elts)
+                    and parallel_projection(ast.unparse(node))) or (
+                    isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub)
+                    and isinstance(node.left, ast.Constant) and node.left.value in (960, 962, 1206)
+                    and parallel_projection(ast.unparse(node))):
                 yield f"{name}:{node.lineno} must use the shared TCM projection"
             if isinstance(node, ast.FunctionDef) and node.name in {"tcm", "tcm_level", "tcm_grid", "tcm_take"}:
                 yield f"{name}.{node.name} must use keypatch/tcm.py"
@@ -226,7 +261,16 @@ def audit():
     yield from check_calls(trees)
     yield from check_meters(ROOT)
     yield from check_tcm_owners(ROOT, trees)
-    if catalog.TCM_HEAD | catalog.TCM_GROUP | catalog.TCM_BANK != catalog.TX or catalog.TCM_GROUP & catalog.TCM_BANK:
+    assembly = (ROOT / "devices/xproc/controls/panel.S").read_text()
+    for leaf in ("e5", "lock", "sample", "lookup"):
+        if not re.search(rf'^\s*\.incbin "{leaf}\.bin"$', assembly, re.M):
+            yield f"XPro must include compiled TCM {leaf}"
+    emitted = [ast.unparse(n) for n in ast.walk(trees["tcm"]) if isinstance(n, ast.Call)]
+    for leaf in ("E5", "GRID"):
+        if f"a.emit({leaf})" not in emitted:
+            yield f"X3 must emit compiled TCM {leaf}"
+    if (catalog.TCM_HEAD | catalog.TCM_GROUP | catalog.TCM_BANK != catalog.TX
+            or catalog.TCM_GROUP & catalog.TCM_BANK or set(catalog.TCM_PATH) != catalog.TX):
         yield "Native TCM must cover every controller with unambiguous group semantics"
     yield from duplicates(trees)
     if set(DEVICE_IDS) != catalog.ALL:
@@ -244,6 +288,7 @@ def audit():
     }
     if sum(map(len, routes.values())) != len(catalog.USB_TRIGGER) or set().union(*routes.values()) != catalog.USB_TRIGGER:
         yield "USB routes must partition all registered triggers"
+    routes["tcm"] = catalog.TX
     routes["native_ttl_rx"] = catalog.TX | catalog.RX
     for adapter, devices in routes.items():
         for device in sorted(devices):

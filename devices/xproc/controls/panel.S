@@ -808,21 +808,9 @@ entry meter_end
 .balign 4
 entry calibrated
     halfslot offset
-    bpl 1f
-    movs r0,#0
-1:  movs r1,#10
-    muls r1,r0
-    movs r0,#0
     halfslot divisor
-2:  cmp r1,r2
-    blo 3f
-    subs r1,r2
-    adds r0,#1
-    cmp r0,#80
-    blo 2b
-3:  ldr r1,cfg_native_lut
-    ldrb r0,[r1,r0]
-    bx lr
+    ldr r1,cfg_native_lut
+    .incbin "lookup.bin"
 wordslot native_lut
 entry calibrated_end
     .word 0

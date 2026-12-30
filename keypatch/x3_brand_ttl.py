@@ -1109,8 +1109,6 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
     # 数据表与字符串
     a.label("pre_code_tbl")
     a.emit(meter.PREFLASH)
-    a.label("tcm_rem_tbl")
-    a.emit(meter.THIRDS)
     if brand == "leica":
         a.label("lc_zoom_e5_tbl")
         a.emit(bytes([0, 0, 0, 2, 6, 8, 8, 8, 8]))

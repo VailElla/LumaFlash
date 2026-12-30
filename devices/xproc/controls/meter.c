@@ -7,6 +7,14 @@ unsigned e5(uint8_t raw) {
     return lf_tcm_level(raw, 1, 0, 8, 0);
 }
 
+unsigned grid(unsigned level, unsigned step, unsigned floor, unsigned setting) {
+    return lf_tcm_grid(level, setting == step, floor);
+}
+
+unsigned lookup(int sample, const uint8_t *table, int units, int bias) {
+    return lf_tcm_lookup(sample, table, units, bias);
+}
+
 void lock(uint8_t level, uint8_t *row) {
     lf_tcm_lock(row, row + 16, 1, level);
 }

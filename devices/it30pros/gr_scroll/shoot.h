@@ -79,7 +79,7 @@ static void check_meter(void) {
         for (unsigned i = 0; i < 5; ++i) S->tcm[i] = 0;
 }
 static void stage_tcm(unsigned i, unsigned key, int value) {
-    if (key != 0xe5 && LINEAR) return;
+    if (key != lf_tcm_key(LINEAR)) return;
     unsigned high = MOUNT_O ? B(K_SHOT) == 26 : B(K_HSS);
     S->staged[i] = lf_tcm_packed(LF_TCM_SPEEDLITE(value, key == 0xe5, high));
 }
