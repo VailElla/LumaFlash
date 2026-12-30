@@ -6,6 +6,9 @@ from __future__ import annotations
 import hashlib
 import struct
 
+import tcm
+from trigger_native_ttl import TRIGGER_NATIVE_TTL_SPECS
+
 from trigger_native_ttl import _T1Asm
 from .x2t_panel_code import CODE, ENTRIES, SHA256, START
 
@@ -26,6 +29,17 @@ LAYOUTS = {
     "x2tn_z01": (0x08005BEE, 0x0800ED88, 0x080076EC, 3),
     "x2ts":     (0x0800606E, 0x0800D6A0, 0x08007B2C, 3),
 }
+
+
+# First D5 19 of each camera main. N and F use a preloaded one-byte
+# FIFO on the fast path. Never publish on D5 1A, D5 21 or the TEST key.
+MAINS = {
+    "x2tc": (0x1104E,), "x2tc_v1": (0xDE8C,), "x2tc_z01": (0xCB2C,),
+    "x2tf": (0xD96A,), "x2tn": (0x4EA8,), "x2tn_z01": (0x4FF2,),
+    "x2to": (0xC72C,), "x2tp": (0x4E56,), "x2ts": (0x54B2, 0x5440),
+    "x2ts_v1": (0x5276, 0x5206),
+}
+FAST = {"x2tf": (0xD962, 0xE86C), "x2tn": (0x4E14, 0xF7D4), "x2tn_z01": (0x4F56, 0xBEE8)}
 
 
 # MODE key dispatch and handler. Patch the UI call only. Radio and
@@ -174,7 +188,7 @@ def install(spec, preset, patches, build, floor, lights=False):
         spec.x2t_fb_addr, spec.x2t_draw_glyph, main, spec.x2t_cfn_draw_fn,
         saved, pack, spec.pack_fn, unlock, erase, program, lock, pages,
         offset[20], offset[100], spec.x2t_a9_fn, build | 16, floor, spec.x2t_cfn_orig_count,
-        {"g0": 0, "f0": 1, "m4": 2}[chip], groups, 3 if spec.x2t_is_9step else 2,
+        {"g0": 0, "f0": 1, "m4": 2}[chip], tcm.profile_word(TRIGGER_NATIVE_TTL_SPECS[did], groups), 3 if spec.x2t_is_9step else 2,
         13 if did == "x2tp" else 15, mode_key,
         spec.x2t_ram_base + bounce, spec.x2t_ram_base + shot,
         {"m4": 0x40010c08,"g0": 0x50000410,"f0": 0x48000410}[chip],
@@ -254,7 +268,17 @@ def install(spec, preset, patches, build, floor, lights=False):
 
         dispatch(a, patches, did + " PA5", ENTRIES["panel_aux"], *pa5[did])
         canon_ttl(a, patches, did, spec.id_addr - 6 + 9, spec.x2t_a9_fn)
-    bracket(a, patches, spec.device_id,state(spec)+1)
+    from trigger_usb_hid import USB_HID_SPECS
+
+    bracket(a, patches, did, state(spec) + 1, begin=ENTRIES["panel_begin"])
+    base = 0x08000000
+    tcm.bind_main(a, patches, [base + site for site in MAINS[did]],
+                  USB_HID_SPECS[did].d5_fn, _t_bl, ENTRIES["panel_commit"])
+    if did == "x2tc_z01":
+        tcm.bind_main(a, patches, [base + 0xA830], base + 0xCB20, _t_bl, ENTRIES["panel_commit"])
+    if did in FAST:
+        site, fn = FAST[did]
+        tcm.bind_main(a, patches, [base + site], base + fn, _t_bl, ENTRIES["panel_commit"])
     _lamp_changes(a, patches, spec, offset[100])
     if did == "x2tn_z01":
         # This revision subtracts an additional ADC offset. UXTH turned

@@ -177,7 +177,9 @@ class XProControls(unittest.TestCase):
     def test_authored_payload(self):
         path = Path(__file__).resolve().parents[1] / "devices/xproc/controls/panel.S"
         self.assertEqual(
-            hashlib.sha256(path.read_bytes()).hexdigest(), panel.payload.SOURCE_SHA256
+            hashlib.sha256(b"".join(p.read_bytes() for p in (
+                path, path.with_name("meter.c"), path.parent / "../../shared/tcm.h",
+                path.parent / "../../shared/scene_fields.h"))).hexdigest(), panel.payload.SOURCE_SHA256
         )
         self.assertEqual(
             hashlib.sha256(panel.payload.CODE).hexdigest(), panel.payload.SHA256

@@ -123,9 +123,14 @@ class CompactHAL(unittest.TestCase):
                     args = ch, pending, mask | circular, cb, bool(cb & 2)
                     self.assertEqual(stock.transfer(*args), new.transfer(*args), (did, args))
 
-    def test_v350c_boot_bus(self):
-        original = fixture("v350c")
-        block, (site, before, after) = bus_region(original)
+    def test_boot_bus(self):
+        from families.mode_space import BUS
+        for did, (speed, *_) in BUS.items():
+            self.compare_bus(did, speed)
+
+    def compare_bus(self, did, speed):
+        original = fixture(did)
+        block, (site, before, after) = bus_region(original, did)
         patched = bytearray(original)
         patched[block.span()] = block.image()
         self.assertEqual(bytes(patched[site-BASE:site-BASE+4]), before)
@@ -133,13 +138,13 @@ class CompactHAL(unittest.TestCase):
 
         class Bus(HAL):
             def __init__(self, image, relocated):
-                super().__init__("v350c", image)
+                super().__init__(did, image)
                 self.entry = block.address + (mode_bus_code.OFFSETS["bus"] if relocated else 352)
                 for addr in (0x40007000, 0x40022000):
                     self.uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self.trace,
                                      begin=addr, end=addr+3)
-                self.hook(0x7518, self.systick)
-                self.hook(0x78a8, self.frequency)
+                self.hook(self.osc - 0x414, self.systick)
+                self.hook(self.osc - 0x84, self.frequency)
 
             def timer(self, *args):
                 self.put(self.tick, self.word(self.tick)+5000)
@@ -170,11 +175,11 @@ class CompactHAL(unittest.TestCase):
                 self.put(RCC+12, 0xffff3ff0 | (source << 2))
                 self.put(RCC+56, 0x200000)
                 self.put(RCC+80, 0xc0000400 | (source << 16) | (ready << 9))
-                self.put(R+0x11c, 0)
+                self.put(R+speed, 0)
                 values = (32,0,0,0,0,0x20000) if peripheral else (15,1,0,0,0)
                 self.uc.mem_write(CTX, struct.pack("<%dI" % len(values), *values))
                 result = self.call(block.address if peripheral else self.entry, CTX, 0)
-                return result, self.word(R+0x11c), self.log, self.abi()
+                return result, self.word(R+speed), self.log, self.abi()
 
         stock, updated = Bus(original, False), Bus(bytes(patched), True)
         for args in product((True, False), range(4), range(2), (0, 0x40007000, 0x40022000)):

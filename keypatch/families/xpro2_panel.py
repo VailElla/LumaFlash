@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import struct
 
+import tcm
+
 from trigger_native_ttl import TRIGGER_NATIVE_TTL_SPECS, _T1Asm
 from trigger_usb_hid import USB_HID_SPECS
 
@@ -269,8 +271,7 @@ def install(spec, patches, linear, floor, boost, program=False):
         key,
         3 if name in ("xpro2n", "xpro2s", "xpro2l") else 5,
         ttl.stock_brand | (LEVEL[name] << 16),
-        ttl.norm_off,
-        ttl.hss_off,
+        *tcm.trigger_offsets(ttl),
         R + tick,
         F + first,
         F + end,

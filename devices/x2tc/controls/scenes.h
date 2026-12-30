@@ -176,6 +176,7 @@ static unsigned recall(unsigned n) {
         if (!legal_row(r, i) || !allowed(r->power)) return LIMIT;
     }
     unsigned irq = enter();
+    S->meter.phase = S->meter.last.mask = 0;
     for (unsigned i = 0; i < 16; i++) {
         if (!visible(i, GROUP)) continue;
         const volatile struct Row *r = &p->row[i];

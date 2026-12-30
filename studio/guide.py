@@ -234,24 +234,24 @@ _N_INPUTS = {
 # inside the desktop HTTP worker. Regenerate these pins when changing builds.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "66d2820a8a43701a5996ce5aa19f8b1c1c03c4c81ef74e017ee3c2e05bdafc4d",
-        "97d9033167c33f3e97a80b4bc9994382faf42c2374738c16efc68bf8d1e9f0bf",
+        "cfb7ee449fa23ca3473b21def9f6f9285f91ece21a5adc7bb9996c9ecd2517a3",
+        "4d93968a33f696f870dd2b07ae456712c017afde8303107361b09c992a000d38",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "568fabcf2521952762d9be469469b55ca887007495a2c80434d761140182cd81",
-        "6a5456293645128e201abe8baf61c8368a05e68d6a1ffa94a7ac1131494dcbe2",
+        "c5ce1e4b4cf0d1040f7d729670a523f5b0d684a228dc80b5ec7aa7d43afa76e7",
+        "98bb5705a7ba6c0420a1825d805684d7e4a7cab691ce73ae9f26b1d526ca1e64",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "13e8376efc99de366c13bf504ae84d80fd914011ce8eae882ed01de597885b9b",
-        "d39b75d0906bc8964412daef575092d906cb6d67cb41995c0e20e2d44e489eae",
+        "92383aec7d6c8c49a245e6c4b28e499ddce2de957c5915125b7bc37ed9cd9048",
+        "9fbfe68faddc65a341a25ca45411ad638283ba23a3bb99982d13deed73bec630",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "b6104de1483fa46cb2e50e31c436c3e2ad0ea134a7054c0f5e7f0b7f4990e221",
-        "1217057afc14b54515b027ad7091ddd982dd48a26926ef91d4407c7df82471b7",
+        "d4f97f5b8bd672f6c7af4e8d8cb4baf9c6bc49c7bde05799b5fbafbfb13691c0",
+        "99de14c6c23b263c130ce0b47ea8267ded63cf0dfa88bf6b9b87147ecf1e4bc7",
     ),
 }
 
@@ -259,6 +259,15 @@ _N_TTL_OUTPUTS = {
 # Historical, already accepted exact images remain recognizable by their
 # whole-file digest. These records are never consulted when building.
 _N_HISTORICAL_OUTPUTS = {
+    # Before the shared on-device TCM projection.
+    "66d2820a8a43701a5996ce5aa19f8b1c1c03c4c81ef74e017ee3c2e05bdafc4d": (False, False),
+    "97d9033167c33f3e97a80b4bc9994382faf42c2374738c16efc68bf8d1e9f0bf": (False, True),
+    "13e8376efc99de366c13bf504ae84d80fd914011ce8eae882ed01de597885b9b": (True, False),
+    "d39b75d0906bc8964412daef575092d906cb6d67cb41995c0e20e2d44e489eae": (True, True),
+    "568fabcf2521952762d9be469469b55ca887007495a2c80434d761140182cd81": (False, False),
+    "6a5456293645128e201abe8baf61c8368a05e68d6a1ffa94a7ac1131494dcbe2": (False, True),
+    "b6104de1483fa46cb2e50e31c436c3e2ad0ea134a7054c0f5e7f0b7f4990e221": (True, False),
+    "1217057afc14b54515b027ad7091ddd982dd48a26926ef91d4407c7df82471b7": (True, True),
     # Before single-contact validation on preset recall.
     "8e68aaef3974c56f2e8dc098bcb6c14badc6d3b83634f232c7c076e65f32027b": (False, False),
     "db349b231a04bdea2ebb7fda44241282c1f2de59108123c3abfbaeb28dd57daa": (False, True),

@@ -104,7 +104,7 @@ def generate(directory: Path, standalone=False, strip=False) -> str:
     source = b"".join((HERE / filename).read_text(encoding="utf-8").encode("utf-8")
                       for filename in ("groups.c", "metering.h", "extra_meter.h", "scenes.h", "targets.py", "lamps.h",
                                        "../../shared/manual_power.h", "../../shared/lamp_sequence.h",
-                                       "../../shared/touch_steps.h", "../../shared/scene_fields.h", "../../shared/compact_tools.h",
+                                       "../../shared/touch_steps.h", "../../shared/scene_fields.h", "../../shared/tcm.h", "../../shared/compact_tools.h",
                                        "../../shared/compact_meter.h"))
     rows = [
         '"""Thumb code generated from devices/v100s/gr_controls/groups.c with rebuild.py.',

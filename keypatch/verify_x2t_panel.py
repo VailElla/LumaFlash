@@ -154,7 +154,8 @@ class Panel(unittest.TestCase):
         src = Path(__file__).resolve().parents[1] / "devices/x2tc/controls"
         text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
             "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
-            "../../shared/button_continuous_state.h", "../../shared/button_continuous.h"))
+            "../../shared/button_continuous_state.h", "../../shared/button_continuous.h",
+            "../../shared/tcm.h", "../../shared/scene_fields.h"))
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(CODE).hexdigest(), SHA256)
         self.assertEqual(set(_KEYS), set(panel.MODE_KEYS))

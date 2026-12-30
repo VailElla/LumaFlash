@@ -28,7 +28,7 @@ ARM = {
         "ad100ii_radio mode_sender mode_radio mode_receiver mode_bitmap mode_compact "
         "mode_button mode_pro mode_pro_page mode_rotary mode_strobe mode_snapshot mode_eeprom "
         "mode_relay relay_ttl mode_clock mode_clock_f0 mode_dma mode_dma_f0 mode_bus mode_segment "
-        "mode_segment_p mode_segment_menu mode_segment_menu_p mode_segment_receive"
+        "mode_segment_p mode_segment_menu mode_segment_menu_p mode_segment_receive segment_tcm segment_tcm_c segment_tcm_ten segment_timer segment_timer_f0 segment_boot"
     ),
     "shared/m0_dial": "m0_dial m0_g3_dial m0_segment m0_segment_p m0_segment_c",
     "shared/studio_lamp": "studio_lamp pack_lamp ad100ii_lamp",
@@ -54,14 +54,17 @@ ARM = {
 AVR = {
     "tt685c/controls": "avr_dial",
     "x1tc/controls": "x1tc_pages x1tn_pages x1ts_pages",
-    "shared/avr_mode": "avr_mode_dual avr_mode_tx avr_mode_rx",
+    "shared/avr_mode": "avr_mode_dual avr_mode_tx avr_mode_rx avr_mode_tcm",
 }
 MODULES = ARM | AVR
 SHARED_HEADERS = {
     "shared/hid_dispatch.h": ("x1tc/controls", "x3pros/usb"),
     "shared/runtime_hid.h": ("x1tc/controls", "x3pros/usb"),
     "x3pros/scenes/screen.h": ("x3pros/continuous", "x3pros/controls"),
-    "shared/scene_fields.h": ("it30pros/gr_scroll", "v100s/gr_controls", "x3s/program", "xpro2c/controls"),
+    "shared/tcm.h": ("xproc/controls", "it30pros/gr_scroll", "v100s/gr_controls", "x2tc/controls", "xpro2c/controls",
+                     "x3s/controls", "x3pros/controls", "shared/shutter", "shared/m0_dial", "x1tf/controls", "shared/avr_mode", "shared/mode_link"),
+    "shared/scene_fields.h": ("xproc/controls", "it30pros/gr_scroll", "v100s/gr_controls", "x3s/program", "xpro2c/controls",
+                              "x2tc/controls", "x3s/controls", "x3pros/controls", "shared/shutter", "shared/m0_dial", "x1tf/controls", "shared/avr_mode", "shared/mode_link"),
     "shared/it32_slider.h": ("it32/controls", "it32_wz/controls"),
     "shared/mode_link/codec.h": ("shared/m0_dial", "shared/avr_mode"),
     "shared/mode_link/dot.h": ("shared/m0_dial",),
@@ -72,7 +75,7 @@ SHARED_HEADERS = {
     "it32/x5/host.h": ("it32/controls", "it32_wz/controls"),
     "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
     "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
-    "shared/x3_round.h": ("x3s/controls", "x3pros/controls", "shared/shutter"),
+    "shared/x3_round.h": ("x3s/controls", "x3pros/controls"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
                                "v100s/gr_controls", "v480s/controls", "tt685c/controls", "shared/m0_dial",

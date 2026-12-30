@@ -26,7 +26,7 @@ class Rotary(Lamp):
         self.site, _, self.menu, self.editing, self.channel = avr_dial.BOARDS[did]
         self.cursor = self.e["cfn_sel_ram"]
         self.top = self.first + len(self.options)
-        self.heights = 16 if enabled else 8
+        self.heights = 17 if enabled else 9
         self.cw = self.e["cfn_up_wrap"] - 14
         self.ccw = self.e["cfn_dn_wrap"] - 16
         self.r[self.e["wireless_ram"]] = 3

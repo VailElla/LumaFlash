@@ -52,11 +52,13 @@ python -m unittest discover -s tests -p test_artwork.py -v
 
 ## 跨系列功能模块横向复用审计
 
+机内 TCM 统一由 `devices/shared/tcm.h` 管理最终测光、主闪提交、功率归档、补偿核对、读取消费和手动锁定。`keypatch/tcm.py` 绑定主闪、卡口参数与表，标定来自 `ttl_meter` 和生成的 `scene_fields.h`。X3、X3 Pro 与第一代 XPro 共用同一段从 C 编译的线性换算指令。X3 两代面板直接调用从公共层编译的档位量化指令。第一代 XPro 的标准测光先用公共层生成表索引，再读取各卡口原生标定表。原生查表、组记录布局、后帘计时、寄存器保存和显示单位由板级适配。主闪提交先检查组掩码，再访问该组的模式和补偿。逐组转换在核对当前设置时消费读数，恢复旧设置不会复活已经取过的值。禁止在设备目录或生成器内另写转换公式。改动后执行 `python scripts/check_feature_reuse.py`、`python tests/test_feature_reuse.py` 和 `python keypatch/verify_native_tcm.py -v`，再回放对应系列的旧入口。
+
 新增型号、开关或协议前，从 `devices.DEVICE_IDS` 和 `feature_catalog` 列出同功能的所有系列，包含默认关闭、原生面板、历史槽位和仅下行机型。沿设备文件、局部导入、系列生成器、嵌套头文件、重建脚本及生成物，追到机内入口、Studio、Android 和独立回放。禁止从相邻机型复制公共协议、测光换算或档位表再改常量。
 
 | 功能 | 公共规则归属 | 按板保留并验证 |
 | --- | --- | --- |
-| 线性测光、转换与收发 | `x3_meter` 管原始热靴读数、补偿、遥测及 TCM 指令，`ttl_meter` 管修正后的 B9 标定、TCM 三分档和开关初态，`scene_fields.h` 投影到 Gr、非 Gr 与 XPro II 面板，`native_ttl_rx` 管帧序、掩码和临时借用，`radio_settings` 管有效偏好 | 注册卡口、同步、输入阶段、是否含补偿及偏好位。回放先后顺序、跨组、广播、手动、切换、冷启动、坏记录和复位 |
+| 线性测光、转换与收发 | `x3_meter` 管原始热靴读数、补偿和遥测，`ttl_meter` 管修正后的 B9 标定、TCM 三分档和开关初态，`scene_fields.h` 投影到 Gr、非 Gr 与 XPro II 面板，`native_ttl_rx` 管帧序、掩码和临时借用，`radio_settings` 管有效偏好 | 注册卡口、同步、输入阶段、是否含补偿及偏好位。回放先后顺序、跨组、广播、手动、切换、冷启动、坏记录和复位 |
 | Pro II 频闪 | `families/proii_multi` 在组址过滤后记录模式、功率、次数和频率，定向 ONE 仅可沿用完整准备的功率 | AD200 复用图标迁移空位和原有去重入口，AD300、AD400、AD600 由 `proii_round` 过滤主闪。双射频回放缺字段、连续准备及恢复 |
 | 运行期 USB | `hid_protocol`、`devices/shared/runtime_hid.h` 与 `hid_dispatch.h` 管报告、命令和分发。测试样本见 `tests/vectors/usb_pong.csv` | PMA、OTG、AVR 与原生 OUT 各保留端点、忙态和时序。分别测开关、非法包与重连。PONG 的标志在版本前，不能据此认定能回传事件 |
 | 功率、组址、快照 | `radio_values`、`ttl_groups`、`families/{hss_curve,x3_slider,shoot_plan}`、`devices/shared/manual_*.h` | 定时器、舍入、负载极性、行偏移、脏行和 Multi。检查三分档、关闭、超额、广播和未绑定 |

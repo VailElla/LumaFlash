@@ -63,7 +63,7 @@ def compile_panel(tmp, *, legacy_ttl=False, shared_ttl=False):
     source = "".join(
         (HERE / f).read_text(encoding="utf-8")
         for f in ("panel.c", "screen.h", "../scenes/screen.h", "../../shared/x3_round.h",
-                  "../../shared/manual_power.h", "../../shared/x3_updates.h")
+                  "../../shared/manual_power.h", "../../shared/x3_updates.h", "../../shared/tcm.h", "../../shared/scene_fields.h")
     )
     return "\n".join(
         [

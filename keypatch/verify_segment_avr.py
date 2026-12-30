@@ -187,7 +187,7 @@ def contact(d, rx):
         )
 
 
-def digital(d, *, all_shoot=False, meter_b=False):
+def digital(d, *, all_shoot=False, meter_b=False, after_main=None, bank=0):
     for ar, linear, hss, inject in product(
         (False, True), range(2), range(2), (0, 1, 2)
     ):
@@ -196,6 +196,7 @@ def digital(d, *, all_shoot=False, meter_b=False):
         q = a.q
         mem = a.mem
         pin = a.pin
+        mem[q.e["gr_ram"]] = bank
         mem[pin + 1] = 14
         mem[0x649] = 15
         if all_shoot:
@@ -252,7 +253,7 @@ def digital(d, *, all_shoot=False, meter_b=False):
                 d,
                 frames,
             )
-            assert [f[2] for f in frames if f[1] == 10 + meter_b and f[2] in (185, 229)] == (
+            assert [f[2] for f in frames if f[1] == (10 + bank + meter_b) % 16 and f[2] in (185, 229)] == (
                 [185, 229] if linear else [185]
             ), (d, frames)
             start = frames.index((169, 80, 179, hss))
@@ -266,6 +267,8 @@ def digital(d, *, all_shoot=False, meter_b=False):
             ), (d, commands)
             mem[pin + 4] = 0  # W1C
             a.recharge()
+            if after_main:
+                after_main(a, frames, hss, linear)
             yield dict(
                 device=d,
                 ar=ar,

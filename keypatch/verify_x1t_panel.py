@@ -191,7 +191,7 @@ class X1T(unittest.TestCase):
         folder = Path(__file__).resolve().parents[1] / "devices/x1tf/controls"
         source = b"".join((folder / name).read_bytes() for name in (
             "panel.S", "pages.c", "../../shared/trigger_menu.h", "../../shared/dial_menu.h",
-            "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h", "../../shared/x1t_screen.h",
+            "../../shared/lamp_sequence.h", "../../shared/quiet_channels.h", "../../shared/x1t_screen.h", "../../shared/tcm.h", "../../shared/scene_fields.h",
         ))
         self.assertEqual(
             hashlib.sha256(source).hexdigest(), panel.asm.SOURCE_SHA256
@@ -262,7 +262,7 @@ class X1T(unittest.TestCase):
                 q = Controller(d, mask)
                 active = [b for b in (1, 2, 4) if b & mask]
                 for addr in (q.e.kd_wrap_va, q.e.ku_wrap_va):
-                    pages = 19 if mask & 64 else 11  # Ln follows battery status
+                    pages = 20 if mask & 64 else 12  # Ln and tC follow battery status
                     self.assertEqual(q.byte(addr), q.first + len(active) + pages - 1)
                 group = q.settings + q.e.grp_cfn_idx
                 displays = set()

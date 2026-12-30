@@ -33,7 +33,8 @@ def toggle(d, u, enable=True):
     put(u, edit, 0)
     put(u, index, 0)
     call(u, spec["dec_fn"])
-    if read(u, index+1) == 3:  # TX adds LINK after PULS
+    if read(u, index+1) == 3:  # TX adds LINK and TCM after PULS
+        call(u, spec["dec_fn"])
         call(u, spec["dec_fn"])
     if read(u, index) != spec["cfn_item_count"] + 15:
         raise AssertionError(("PULS", d, read(u, index)))

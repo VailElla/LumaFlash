@@ -157,7 +157,7 @@ class Shooting(unittest.TestCase):
                     ]
                     late = act(n, "shutter_fire", sequence=seq, now_ms=1035)
                     self.assertEqual(late["ignored"], "expired")
-                    if d in catalog.TCM_GROUP | catalog.TCM_BANK | catalog.TCM_HEAD:
+                    if d in catalog.X3 | catalog.X3_PRO | catalog.XPRO | catalog.XPRO_II | catalog.TCM_HEAD:
                         keep = d in catalog.X3 | catalog.X3_PRO and proto == "linear"
                         self.assertEqual(out["history_saved"], ["A"] if keep else [])
                         self.assertEqual("A" in n.meter.last, keep)

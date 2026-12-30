@@ -130,14 +130,22 @@ class Editing(unittest.TestCase):
         put(mode, 0)
         put(fec, 0)
         put(power, 20)
-        put(last, 41)
         put(last + 5, 0)
         put(last + 10, get(hw.channel))
-        put(last + 11, get(hw.id) ^ 1)
-        put(last + 12, int(bool(get(0x2001FF9C) & 8 if it else get(0x1000FE88) & 2)))
-        tap(3)
-        self.assertEqual((get(mode), get(power), get(last)), (0, 20, 41))
         put(last + 11, get(hw.id))
+        put(last + 12, int(bool(get(0x2001FF9C) & 8 if it else get(0x1000FE88) & 2)))
+        # A rejected SET M consumes the sample. Restoring the previous
+        # settings must not resurrect it before the next main flash.
+        for field in (hw.channel, hw.id, fec):
+            put(last, 41)
+            saved = get(field)
+            put(field, saved ^ 1)
+            tap(3)
+            self.assertEqual((get(mode), get(power), get(last)), (0, 20, 0))
+            put(field, saved)
+            tap(3)
+            self.assertEqual((get(mode), get(power), get(last)), (0, 20, 0))
+        put(last, 41)
         tap(3)
         self.assertEqual((get(mode), get(power), get(last)), (1, 40, 0))
 

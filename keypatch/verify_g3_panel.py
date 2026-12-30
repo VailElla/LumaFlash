@@ -113,7 +113,7 @@ class G3(unittest.TestCase):
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
             (_original(D), 80736, 79),
-            *((build(low, ar, steps), 88512, 87) for low, ar, steps in product((False, True), repeat=3)),
+            *((build(low, ar, steps), 89920, 88) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)
@@ -128,8 +128,8 @@ class G3(unittest.TestCase):
             self.assertEqual(packed[len(data) :], b"\xff" * (len(packed) - len(data)))
             self.assertLessEqual(m.DEVICE["base"] + len(packed), panel.LIMIT)
             self.assertEqual(len(packed), blocks * G3_BLOCK_SIZE)
-            if blocks == 87:
-                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08018C00)
+            if blocks == 88:
+                self.assertEqual(m.DEVICE["base"] + len(packed), 0x08019000)
 
     def test_build_roundtrip(self):
         source = _original(D)
