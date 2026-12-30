@@ -1,12 +1,15 @@
 """No network calls. Exercise the post-publication checks for unmodified clients."""
+import json
 import os
+import tempfile
+from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
 import check_packaged_updates as packaged
 with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")}):
-    from check_android_updates import (PACKAGE, active_network, foreground_frame, launch,
-                                       rehearse, wait_for_disposed_task)
+    from check_android_updates import (PACKAGE, active_network, app_labels, copy_build_inputs,
+                                       foreground_frame, launch, rehearse, wait_for_disposed_task)
 
 
 HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
@@ -33,6 +36,23 @@ def app_window(draw="HAS_DRAWN", token="123", title=MAIN, kind="BASE_APPLICATION
 
 
 class PublishedReplays(TestCase):
+    def test_disposable_build_includes_shared_sources_and_localized_controls(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            copy_build_inputs(root)
+            self.assertTrue((root / "android_shared/src/main/kotlin/io/github/vailella/lumaflash/V100Image.kt").is_file())
+            self.assertFalse((root / "changes").exists())
+            catalog = json.loads((root / "studio/static/messages.json").read_text())
+        messages = {key.casefold(): value.casefold() for key, value in catalog.items()}
+        controls = {"打开设置", "系统安装", "默认 key · d789", "v1mid · n 卡口 · v1.00", "离线选择设备"}
+        mapped = app_labels(controls, messages)
+        self.assertEqual(mapped["open settings"], "打开设置")
+        self.assertEqual(mapped["install"], "系统安装")
+        self.assertEqual(mapped["default key · d789"], "默认 key · d789")
+        self.assertEqual(mapped["v1mid · n mount · v1.00"], "v1mid · n 卡口 · v1.00")
+        self.assertNotIn("v1mid · f mount · v1.00", mapped)
+        self.assertEqual(mapped["离线选择设备"], mapped["select offline"])
+
     @patch("check_android_updates.time.sleep")
     @patch("check_android_updates.wait_for_disposed_task")
     def test_only_clear_after_home_takes_focus_and_only_on_fresh_installs(self, disposed, delay):

@@ -69,6 +69,17 @@ def prepare_public(work, previous):
     write_expected(work, work / "published.apk", DESKTOP_VERSION, published=True)
 
 
+def copy_build_inputs(work):
+    """Mirror the relative paths used by the disposable app's Gradle project."""
+    for name in ("scripts/firmware/release.json", "studio/firmware_library.json",
+                 "studio/static/messages.json"):
+        target = work / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    shared = Path("android_shared/src/main/kotlin")
+    shutil.copytree(ROOT / shared, work / shared)
+
+
 def prepare(work):
     """Use public APKs on request. The default tests an application update with disposable signing."""
     work.mkdir(parents=True, exist_ok=False)
@@ -96,10 +107,7 @@ def prepare(work):
     assert code > 1
     project = work / "previous"
     project.mkdir()
-    (work / "studio").mkdir()
-    (work / "scripts/firmware").mkdir(parents=True)
-    shutil.copyfile(ROOT / "scripts/firmware/release.json", work / "scripts/firmware/release.json")
-    shutil.copyfile(ROOT / "studio/firmware_library.json", work / "studio/firmware_library.json")
+    copy_build_inputs(work)
     for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
         shutil.copyfile(APP / name, project / name)
     shutil.copytree(APP / "app/src/main", project / "app/src/main")
@@ -157,6 +165,18 @@ def write_expected(work, apk, version, *, published):
     print("Prepared offline upgrade to", version, digest)
 
 
+def app_labels(labels, messages):
+    """Return the original control for either language. Preserve model and digest text."""
+    accepted = {label: label for label in labels}
+    for label in labels:
+        if label in messages:
+            accepted[messages[label]] = label
+        for key in ("默认 key ·", "离线固件库 ·", "卡口"):
+            if key in label:
+                accepted[label.replace(key, messages[key])] = label
+    return accepted
+
+
 def install(work):
     if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("This test runs only on a GitHub-hosted disposable emulator")
@@ -169,10 +189,13 @@ def install(work):
             or PACKAGE in adb("shell", "pm", "list", "packages", PACKAGE)):
         raise RuntimeError("Expected an empty lumaflash-test emulator")
     expected = json.loads((work / "expected.json").read_text())
+    messages = {key.casefold(): value.casefold() for key, value in
+                json.loads((ROOT / "studio/static/messages.json").read_text()).items()}
     adb("shell", "wm", "dismiss-keyguard")
     print(adb("install", work / "previous.apk"))
 
     def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False, timeout=60, report=False):
+        accepted = app_labels(labels, messages) if packages == {PACKAGE} else {key: key for key in labels}
         until = time.monotonic() + timeout
         visible = []
         while time.monotonic() < until:
@@ -207,14 +230,14 @@ def install(work):
                 elif edit:
                     if node.get("class") != "android.widget.EditText":
                         continue
-                elif label not in labels:
+                elif label not in accepted:
                     continue
                 if read_only:
-                    return label
+                    return accepted[label]
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
                 print("Confirmed", package, label or node.get("resource-id"))
-                return label
+                return accepted.get(label, label)
             if scroll and any(row[0] == PACKAGE for row in visible):
                 adb("shell", "input", "swipe", "500", "1550", "500", "1000", "350")
             time.sleep(.5)
