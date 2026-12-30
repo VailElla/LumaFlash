@@ -1,5 +1,7 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
+import io.github.vailella.lumaflash.V100Image
+
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -1635,6 +1637,12 @@ class FlashStudioActivity : StudioActivity() {
             return SafetyCheck(false, false, "G1 芯片架构不匹配，请重新选择固件。", CyberUi.RED)
         }
         if (dev.protocol == "G3") {
+            if (fw.v100Single) {
+                if (dev.g3V2 || fw.expectedVid != dev.vid || fw.expectedPid != dev.pid) {
+                    return SafetyCheck(false, false, "V100 单触点需要 G3 Legacy。", CyberUi.RED)
+                }
+                return SafetyCheck(cbManualConfirm.isChecked, true, V100Image.NOTE, CyberUi.AMBER)
+            }
             if (dev.g3V2) {
                 if (dev.g3DeviceId.isNotEmpty() && FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
                     return SafetyCheck(true, false, "✓ 设备已匹配 '${dev.g3DeviceId}' 精确匹配", CyberUi.GREEN)
@@ -1692,6 +1700,8 @@ class FlashStudioActivity : StudioActivity() {
         val safety = evaluateSafety()
         tvSafetyBanner.text = safety.text
         tvSafetyBanner.setTextColor(uiColor(safety.colorHex))
+        cbManualConfirm.text = if (fw?.v100Single == true) "我已准备恢复文件，确认写入 V100 单触点固件"
+            else "我已人工核对机身型号与卡口完全一致"
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()

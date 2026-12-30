@@ -1,5 +1,7 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,7 +54,8 @@ object FirmwareProbe {
         val zipMember: String = "",
         val rawBytes: ByteArray = ByteArray(0),
         val payload: ByteArray = ByteArray(0),
-        val g2Targets: List<DfuTarget> = emptyList()
+        val g2Targets: List<DfuTarget> = emptyList(),
+        val v100Single: Boolean = false
     )
 
     private val FRI_ROTATIONS = intArrayOf(2, 3, 4, 5)
@@ -534,6 +537,14 @@ object FirmwareProbe {
         val sha = sha256Hex(raw)
         val md5 = md5Hex(raw)
 
+        val single = V100Image.detected(raw)
+        if (single && !V100Image.valid(raw)) {
+            return FirmwareInfo(
+                protocol = "G3", formatId = "G3_RAW_BIN", filename = fname,
+                fileSize = raw.size, payloadSize = 0, sha256 = sha, md5 = md5, valid = false,
+                errors = listOf(V100Image.DAMAGED), modelHint = V100Image.TITLE, rawBytes = raw
+            )
+        }
         if (endsWithG3Magic(raw)) {
             val nameLen = ((raw[raw.size - 10].toInt() and 0xFF) or ((raw[raw.size - 9].toInt() and 0xFF) shl 8))
             val footerLen = nameLen + 26
@@ -582,7 +593,8 @@ object FirmwareProbe {
             protocol = "G3", formatId = "G3_RAW_BIN", filename = fname,
             fileSize = raw.size, payloadSize = raw.size, sha256 = sha, md5 = md5,
             valid = errors.isEmpty(), warnings = warnings, errors = errors,
-            modelHint = guessModelFromFilename(fname),
+            modelHint = if (single) V100Image.TITLE else guessModelFromFilename(fname),
+            v100Single = single,
             expectedVid = 0x0483, expectedPid = 0x572B,
             targetMcu = "STM32 / AT32 (G3 HID)",
             baseAddr = if (vecOk && reset != null) (reset and 0xFFFFFC00L) else null,

@@ -102,8 +102,17 @@ class FullFirmwareTest {
         val source = if (unified) archiveUrl.substringBeforeLast('/') + "/" + FULL_RELEASE_MANIFEST else DEFAULT_SOURCE
         val byUrl = mutableMapOf<String, File>()
         val byDigest = mutableMapOf<String, File>()
-        val expected = JSONObject(File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST"))).readText())
+        val legacyDoc = JSONObject(File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST"))).readText())
+        val expected = legacyDoc
             .getJSONArray("targets").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
+        val single = V100Edition.parse(doc)
+        val options = expected.toMutableMap()
+        if (single != null) {
+            val item = legacyDoc.getJSONObject(V100Edition.FIELD)
+            assertEquals(item.toString(), doc.getJSONObject(V100Edition.FIELD).toString())
+            options[single.target.id] = item
+            byDigest[single.patch.resultDigest] = root.resolve(single.path)
+        }
         repeat(rows.length()) { i ->
             val row = rows.getJSONObject(i)
             for (img in listOfNotNull(row, row.optJSONObject("linked"))) {
@@ -125,11 +134,11 @@ class FullFirmwareTest {
             }
             val entries = reader.catalog(source).entries
             val actual = entries.map { it.target.id }
-            assertEquals(expected.size, actual.size)
-            assertEquals(expected.keys, actual.toSet())
+            assertEquals(options.size, actual.size)
+            assertEquals(options.keys, actual.toSet())
             assertEquals(setOf("v1midc", "v1midn", "v1mids", "v1midf", "v1mido"),
                 actual.filter { it.startsWith("v1mid") }.toSet())
-            actual.forEach { assertNotNull(it, standardBuild(it)) }
+            actual.filter { it != single?.target?.id }.forEach { assertNotNull(it, standardBuild(it)) }
             assertEquals(if (unified) 0 else 5, entries.count { it.linked != null })
             if (unified) {
                 val version = doc.getString("version")
@@ -154,7 +163,7 @@ class FullFirmwareTest {
                     }
                     assertEquals(linked, normal.target!!.panel)
                     assertArrayEquals(byDigest.getValue(normal.sha256).readBytes(), normal.rawBytes)
-                    val legacy = expected.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
+                    val legacy = options.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
                     val result = reader.load(entry, panel = linked, pairingKey = "A17C")
                     assertTrue(result.valid && result.checksumVerified)
                     assertEquals(model, legacy.getString("sha256"), normal.sha256)

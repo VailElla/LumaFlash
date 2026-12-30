@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -232,6 +234,11 @@ class G3Flasher(private val tx: HidTransport) {
     ) {
         val payload = fw.payload
         val totalBytes = payload.size
+        val single = fw.v100Single || V100Image.detected(payload)
+        if (single && (!fw.valid || fw.g3IsV2Container || fw.protocol != "G3" ||
+                !V100Image.valid(payload) || FirmwareProbe.sha256Hex(payload) != fw.sha256)) {
+            throw G3ProtocolError(V100Image.DAMAGED)
+        }
         if (!fw.valid || fw.protocol != "G3" || fw.armVectorOk != true || totalBytes <= 0) {
             throw G3ProtocolError("G3 固件校验未通过")
         }
@@ -240,6 +247,7 @@ class G3Flasher(private val tx: HidTransport) {
         val (liveV2, liveIdRaw) = probeDevice(tx, timeoutMs = 480, retries = 2, cancelCheck = cancelCheck)
         val liveId = liveIdRaw.trim()
         val expId = expectedDeviceId.trim()
+        if (single && (expectedV2 == true || liveV2)) throw G3ProtocolError("V100 单触点需要 G3 Legacy。")
 
         if (expectedV2 == false && liveV2) {
             throw G3ProtocolError("硬件实时复核冲突：此前为 Legacy，但当前接入了 G3 V2.0 设备 ('$liveId')！已中止。")

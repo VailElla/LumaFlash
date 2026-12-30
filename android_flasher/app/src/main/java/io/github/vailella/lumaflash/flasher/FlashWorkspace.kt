@@ -350,11 +350,11 @@ internal class FlashWorkspace(
         projectButton.available(guide.allowSource)
         tabs.forEach { it.available(guide.allowSource) }
         if (file != null && valid) {
-            name.text = file.target?.displayChoiceLabel() ?: file.filename
+            name.text = file.target?.displayChoiceLabel() ?: if (file.v100Single) file.modelHint else file.filename
             fileDetails.text = listOfNotNull(
                 flash.firmwarePairing?.label, file.target?.version, file.protocol,
                 String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),
-                if (file.checksumVerified) "清单已核对" else "请核对文件指纹",
+                if (file.checksumVerified) "清单已核对" else if (file.v100Single) "文件完整，来源请自行确认" else "请核对文件指纹",
                 file.target?.standard()?.help?.takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             fileDigest.text = "SHA-256  " + file.sha256.take(15) + "…" + file.sha256.takeLast(7)

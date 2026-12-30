@@ -148,12 +148,17 @@ internal class PanelVariant private constructor(val patch: LocalPatch, val chang
 
 internal class LocalInputRequired(
     val spec: LocalPatch, val target: ReleaseTarget, val changes: ByteArray,
-    val member: String? = null
+    val member: String? = null, val single: V100Edition? = null
 ) : IllegalStateException("请选择匹配的本地输入文件") {
     init { spec.verify(changes) }
 
     fun assemble(base: ByteArray): Pair<ByteArray, FirmwareProbe.FirmwareInfo> {
         val bytes = spec.apply(changes, base)
+        if (single != null) {
+            require(target == single.target)
+            val info = single.apply(bytes)
+            return info.rawBytes to info.copy(fromZip = member != null, zipMember = member.orEmpty())
+        }
         val info = FirmwareProbe.inspect(bytes, spec.resultName)
         require(info.valid && info.protocol == target.generation && info.sha256 == spec.resultDigest) {
             "合成固件格式或协议不匹配"

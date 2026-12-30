@@ -912,7 +912,11 @@ class MainActivity : AppCompatActivity() {
     private fun finishImport(info: FirmwareProbe.FirmwareInfo?, error: String? = null) {
         session.finishImport(info)
         importError = error
-        screen.stage.text = if (info?.valid == true) "请核对型号、版本和来源" else "尚未载入有效固件"
+        screen.stage.text = when {
+            info?.valid != true -> "尚未载入有效固件"
+            info.v100Single -> "V100 单触点 · 已核对文件完整性，请确认来源"
+            else -> "请核对型号、版本和来源"
+        }
         when {
             info == null -> appendLog("未载入固件。${error.orEmpty()}")
             !info.valid -> info.errors.forEach { appendLog("校验失败。$it") }

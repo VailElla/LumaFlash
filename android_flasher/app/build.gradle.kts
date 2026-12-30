@@ -18,6 +18,8 @@ val releaseCode = ((calendarParts[0] % 100 * 100 + calendarParts[1]) * 100 + cal
 android {
     namespace = "io.github.vailella.lumaflash.flasher"
     compileSdk = 34
+    sourceSets.getByName("main").java.srcDir("../../android_shared/src/main/kotlin")
+    sourceSets.getByName("test").java.srcDir("../../android_shared/src/test/kotlin")
 
     defaultConfig {
         applicationId = "io.github.vailella.lumaflash.flasher"
@@ -111,6 +113,15 @@ tasks.withType<Test>().configureEach {
     }
     providers.environmentVariable("LUMAFLASH_LIBRARY_TEST").orNull?.let { fixture ->
         inputs.dir(fixture).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    for (name in listOf("LUMAFLASH_V100_IMAGE", "LUMAFLASH_V100_PREVIOUS")) {
+        providers.environmentVariable(name).orNull?.let { inputs.file(it).withPathSensitivity(PathSensitivity.NONE) }
+    }
+    providers.environmentVariable("LUMAFLASH_V100_INPUTS").orNull?.let {
+        inputs.files(fileTree(it) { include("devices/v100*/firmware/*.bin") }).withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
 

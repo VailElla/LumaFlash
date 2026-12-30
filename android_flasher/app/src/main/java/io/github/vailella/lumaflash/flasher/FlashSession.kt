@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+import io.github.vailella.lumaflash.V100Image
+
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
 
@@ -8,7 +10,8 @@ internal data class InterruptedFlash(
     val sha256: String, val protocol: String, val vid: Int, val pid: Int, val v2: Boolean, val model: String
 ) {
     constructor(firmware: FirmwareProbe.FirmwareInfo, device: GodoxUsbDeviceInfo) : this(
-        firmware.sha256, device.protocol, device.vid, device.pid, device.g3V2, device.g3DeviceId
+        firmware.sha256, device.protocol, device.vid, device.pid, device.g3V2,
+        if (device.g3V2) device.g3DeviceId else ""
     )
 
     fun matchesTransport(device: GodoxUsbDeviceInfo) =
@@ -187,11 +190,12 @@ internal class FlashSession(
         val reported = dev.g3DeviceId.takeIf { dev.g3V2 && it.safeDisplayText() }
         val embedded = fw.g3ContainerName.takeIf { fw.g3IsV2Container && it.safeDisplayText() }
         val selected = fw.target?.displayChoiceLabel() ?: when {
+            fw.v100Single -> V100Image.TITLE + "（文件内标注）"
             embedded != null -> embedded + "（文件内标注）"
             fw.modelHint.safeDisplayText() -> fw.modelHint + "（根据文件名推测）"
             else -> "无法识别，请核对文件来源"
         }
-        append("设备型号　").append(reported ?: "设备未报告，请查看机身")
+        append("设备型号　").append(reported ?: if (fw.v100Single) "G3 Legacy 未报告" else "设备未报告，请查看机身")
         append("\n固件型号　").append(selected)
         if (fw.target != null && embedded != null) append("\n文件内标注　").append(embedded)
         append("\n所选文件　").append(fw.filename)
@@ -203,6 +207,7 @@ internal class FlashSession(
         val check = safety(false, permitted)
         if (!check.allowed || active != null || scan != null) return null
         val warning = when {
+            fw.v100Single -> V100Image.NOTE + " 请先准备恢复文件。"
             check.conflict -> "型号不匹配，请核对卡口和硬件版本，或返回重选固件。" + VERSION_EVIDENCE
             check.manual && hasAlternate -> "请核对型号、卡口和升级协议，确认写入所选版本。" + TRIAL_HINT
             check.manual -> "请再次核对本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
@@ -239,6 +244,12 @@ internal class FlashSession(
                 return Safety("设备和固件不匹配。请检查型号和硬件版本。")
             }
             "G3" -> {
+                if (fw.v100Single) {
+                    if (dev.g3V2 || fw.expectedVid != dev.vid || fw.expectedPid != dev.pid ||
+                        !FirmwareProbe.isG3RawImage(fw)) return Safety("V100 单触点需要 G3 Legacy。")
+                    return Safety((if (recovery != null) "曾有写入中断，将从头完整刷写。" else "") +
+                        V100Image.NOTE + " 设备信息仅供参考。", allowed = true)
+                }
                 if (dev.g3V2) {
                     if (!FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
                         return Safety(

@@ -49,6 +49,7 @@ internal fun PickerEntry.pickerFamily(): String {
     // Older release manifests predate the family field. Group names are for
     // browsing only. A board is always selected using its own verified key.
     when (target.id) {
+        "v100" -> return "V100"
         "ad600bm_g3", "ad600m" -> return "AD600M / AD600BM"
         "it32_wz" -> return "iT32"
         "ad100proii" -> return "AD100 Pro II"
@@ -295,7 +296,9 @@ internal class FirmwarePicker(
                 filters.slot(button, start = if (name.isEmpty()) 0 else 6)
             }
         }
-        val filtered = if (mount.isEmpty()) visible else visible.filter { entries[it]?.target?.mount == mount }
+        val filtered = if (mount.isEmpty()) visible else visible.filter {
+            entries[it]?.target?.let { t -> t.mount == mount || t.id == "v100" } == true
+        }
         choices = firmwareChoices(filtered, entries, family, label)
         title.text = when {
             id != null -> "确认固件"

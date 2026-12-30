@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -60,7 +62,8 @@ object FirmwareProbe {
         val checksumVerified: Boolean = false,
         val rawBytes: ByteArray = ByteArray(0),
         val payload: ByteArray = ByteArray(0),
-        val g2Targets: List<DfuTarget> = emptyList()
+        val g2Targets: List<DfuTarget> = emptyList(),
+        val v100Single: Boolean = false
     )
 
     internal const val G1_APPLICATION_END = 0x1E000
@@ -497,6 +500,8 @@ object FirmwareProbe {
             valid = false, errors = listOf(message), g3IsV2Container = container, rawBytes = raw
         )
 
+        val single = V100Image.detected(raw)
+        if (single && !V100Image.valid(raw)) return fail(V100Image.DAMAGED)
         if (remnant) return fail("G3 V2.0 容器尾部损坏或被截断")
         val payload: ByteArray
         val embeddedName: String
@@ -528,7 +533,8 @@ object FirmwareProbe {
             formatId = if (container) "G3_CONTAINER" else "G3_RAW_BIN",
             filename = fname, fileSize = raw.size, payloadSize = payload.size, sha256 = sha,
             md5 = if (container) md5Hex(payload) else md5, valid = true,
-            modelHint = guessModelFromFilename(embeddedName.ifEmpty { fname }),
+            modelHint = if (single) V100Image.TITLE else guessModelFromFilename(embeddedName.ifEmpty { fname }),
+            v100Single = single,
             expectedVid = 0x0483, expectedPid = 0x572B,
             targetMcu = "STM32 / AT32 (G3 HID)",
             baseAddr = reset?.and(0xFFFFFC00L), g3IsV2Container = container,
