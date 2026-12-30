@@ -180,7 +180,7 @@ env -u _ -u BASH_ENV -u PYTHONPATH TMPDIR=$HOME/wb-tmp \
 
 > 起因：同步上游 `3b503df` 后发现上游 `keypatch/devices/ad100proii.py` 用 `ProIISyncFn`
 > **同时覆盖两个** CC2500 同步字入口（`sync1=0x0800CEAC` / `sync2=0x08016BB4`），而本地
-> 只覆盖了 `sync2`。见 `docs/UPSTREAM-ALIGN.md` §3.1。
+> 只覆盖了 `sync2`。
 
 ### 1. 取证
 
