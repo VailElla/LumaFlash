@@ -44,6 +44,10 @@ GODOX_DATA_DIR="$PWD/.local/inputs" python keypatch/keypatch.py list
 
 单机定制见[命令行说明](../keypatch/README.md)。单机命令按 `GODOX_DATA_DIR` 查找底包，附加基线默认在该目录的 `baselines/`，可用 `LUMAFLASH_BASELINES` 单独指定。全系构建只读取清单列出的输入，并把校验通过的字节复制到临时源码目录，不继承上述路径或个人配对设置。
 
+### V100 单触点
+
+[同一镜像的构建与验收](V100-SINGLE.md)使用已登记的五款输入。单独运行 `python scripts/build_v100_single.py --output V100_SingleContact_V9.1.2M.bin` 即可生成完整文件，无需打包。正式发行构建在清单的 `v100_single` 项登记成品和兼容差分，保留原先五个品牌目标。
+
 ### iT32 历史层与菜单字形
 
 普通版 iT32 V1.18 的历史重建依次经过 `modeling_standby`、`preset_page` 和 `stable_release`。最后一层重建的是[旧预设修复版](https://github.com/ggssghatsys-beep/godox-low-power-firmware/tree/33644894be9f8fa674ebbbe186c3623281296408)。当前生成器单独读取 [T.hiery 的 X5 Gr Test3](https://github.com/ggssghatsys-beep/godox-low-power-firmware/releases/tag/it32-v1.18-x5-gr-test3)，两份基线不能互换。

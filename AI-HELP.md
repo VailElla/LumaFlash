@@ -6,6 +6,7 @@
 
 - 安装并打开工坊用 `deploy`，保留终端，返回真实网址。另开终端用 `status 端口` 检查。只安装用 `setup`，需要 USB 支持用 `setup --usb`。
 - 查型号用 `find "X2T-S"`。查已连接的升级设备用 `probe`。查手头的基础文件用 `identify "文件路径"`。主板版本请另查机身或升级记录。
+- [V100 单触点](docs/V100-SINGLE.md)五款共用一个文件。`find "V100 单触点"` 返回独立构建入口，`identify` 可校验成品。无需选卡口、制作多个版本或使用试刷流程。
 - 查定制选项用 `options 设备ID`。AD200 Pro 一代的实验低功率用 `--set unlock_8192=true`。只导入用 `import-file 设备ID "路径"`，只下载用 `fetch 设备ID`。iT32 按灯身区分，圆头版选 iT32R。
 - 不知道配对配置在哪，先用 `history` 查本机。确认是同一台的成功任务可用 `update --reuse 任务号 --latest`。工坊旧记录里 `needs_profile` 为 false 时可用 `--saved 记录号`。找不到才问配置路径或预设名，密钥留在本机。
 - 只生成文件时用 `build 设备ID "配置路径"`，要最新规则可先用 `refresh`。明确要新配对时可用 `new-pair 设备ID 设备ID`。返回 ZIP 路径，说明未刷机。
