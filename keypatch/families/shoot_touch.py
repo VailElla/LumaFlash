@@ -37,6 +37,9 @@ _LAYOUTS = {
     "v480c": Layout(
         0x08014318, 0x0800EE50, 0x20000486, 0x200005B0, fifo=0x0802015C, buffer=0x200003D7
     ),
+    "v1midc": Layout(
+        0x080140F0, 0x0800EDF8, 0x20000482, 0x200005AC, fifo=0x0801FDF4, buffer=0x200003D3
+    ),
     "v480s": Layout(
         0x08014BC4, 0x0800F678, 0x20000482, 0x200005AE, fifo=0x0802015C, buffer=0x200003D3
     ),
@@ -55,6 +58,9 @@ _LAYOUTS = {
     "v480o": Layout(
         0x080143F0, 0x0800ED04, 0x20000482, 0x200005A6, fifo=0x0801F314, buffer=0x200003D3
     ),
+    "v1mido": Layout(
+        0x0801422C, 0x0800ECE8, 0x20000482, 0x200005A6, fifo=0x0801F230, buffer=0x200003D3
+    ),
     "v1midn": Layout(
         0x0801417C, 0x0800EC00, 0x20000442, 0x2000056C, fifo=0x0801F294, buffer=0x20000393
     ),
@@ -71,6 +77,11 @@ _V_HOOKS = {
         (0x08019C10, "20780328", "arm"),
         (0x08019BFA, "f5f729f9", "force"),
         (0x08019D86, "faf7c7fa", "level"),
+    ),
+    "v1midc": (
+        (0x08019944, "20780328", "arm"),
+        (0x0801992E, "f5f763fa", "force"),
+        (0x08019ABA, "faf719fb", "level"),
     ),
     "v480s": (
         (0x08019CF2, "9af80000", "arm"),
@@ -110,6 +121,13 @@ _V_HOOKS = {
         (0x0801902A, "fbf7e1f9", "level"),
         (0x0801906C, "fbf7c0f9", "level"),
     ),
+    "v1mido": (
+        (0x08018D50, "98f80000", "arm"),
+        (0x08018D12, "f5f7e9ff", "force"),
+        (0x08018E2C, "fbf7fef9", "level"),
+        (0x08018DA4, "fbf742fa", "level"),
+        (0x08018DE6, "fbf721fa", "level"),
+    ),
     "v1midn": (
         (0x08018C4A, "9af80000", "arm"),
         (0x08018C0A, "f5f7f9ff", "force"),
@@ -136,7 +154,7 @@ def _slots(spec):
             e.mode_byte_ram,
             e.m_arr_ram,
             e.multi_arr_ram,
-            int(spec.device_id != "v480c"),
+            int(not spec.device_id.endswith("c")),
             5,
         )
     e = spec.ext
@@ -321,7 +339,7 @@ def emit(a, spec, flag, paged):
     a.label("sht_done")
     a.pop([0, 1, 2, 3, 4, 5, 6, 7, 12], lr=True)
     load(0, slots.role)
-    if device in ("it30proc", "it30prol", "v480c"):
+    if device in ("it30proc", "it30prol", "v480c", "v1midc"):
         a.cmp_i(0, 3)
     a.bx_lr()
 

@@ -30,10 +30,12 @@ BOARDS = {
     "v480s": Board(0x08019510, 0x20000478, 0x0804EA8E, 0x0800B534, 0x08014E9C, 0x08025C60, 0),
     "v1mids": Board(0x08019258, 0x20000478, 0x0804E5CE, 0x0800B52C, 0x08014CBC, 0x08025938, 0),
     "v480c": Board(0x080194A0, 0x2000047C, 0x0804EAB6, 0x0800ABD4, 0x080145F0, 0, 0),
+    "v1midc": Board(0x080191D4, 0x20000478, 0x0804E5A2, 0x0800ABCC, 0x080143C8, 0, 0),
     "v480n": Board(0x080188E4, 0x20000438, 0x0804DEFE, 0x0800AC00, 0x08014638, 0x080251D0, 0x0801F62C),
     "v480f": Board(0x08019488, 0x20000428, 0x0804E996, 0x0800B188, 0x0801517C, 0x08025A4C, 0x0801FF10),
     "v1midf": Board(0x080191DC, 0x20000428, 0x0804E52A, 0x0800B180, 0x08014F8C, 0x08025784, 0x0801FC48),
     "v480o": Board(0x08018958, 0x20000478, 0x0804DD4A, 0x0800ACB4, 0x080146C8, 0x08024E94, 0x0801F3A0),
+    "v1mido": Board(0x080186CC, 0x20000478, 0x0804DAC2, 0x0800ACAC, 0x080144F8, 0x08024DB0, 0x0801F2BC),
     "v1midn": Board(0x08018644, 0x20000438, 0x0804DA76, 0x0800AC00, 0x08014448, 0x08024EC4, 0x0801F320),
 }
 RAM, END, STACK = 0x20000000, 0x20050000, 0x2004FE00
@@ -177,13 +179,13 @@ def guards(did, image):
     q = Camera(did, image)
     for linear in range(2):
         q.configure("M", "TTL", linear)
-        if did in ("v480o", "v480c"):
+        if did in ("v480o", "v480c", "v1mido", "v1midc"):
             for code in (42, 8, 24):
                 result = q.replay("late", 0, decoded=code)
                 assert result["shot"] == 10, result
                 assert result["dispatch"] == int(code == 42), result
                 assert ("d519" in result["frames"]) == (code == 42), result
-            if did == "v480o":
+            if did.endswith("o"):
                 assert not q.replay("late", 1, decoded=42)["dispatch"]
         ordinary = q.replay("late", 0)
         for high in range(2):

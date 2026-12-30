@@ -29,6 +29,7 @@ F, R = 0x08000000, 0x20000000
 # Group loop entry, exit, row flags, FEC table, camera type.
 PROFILES = {
     "v480c": (0x19C4E, 0x19D9A, 0x12E3, 0x59A, 1),
+    "v1midc": (0x19982, 0x19ACE, 0x12DF, 0x596, 1),
     "v480s": (0x19D1E, 0x19DC8, 0x12E7, 0x598, 3),
     "v1mids": (0x19A66, 0x19B10, 0x12E7, 0x598, 3),
     "v480f": (0x19B4C, 0x19C2A, 0x1297, 0x547, 5),
@@ -36,6 +37,7 @@ PROFILES = {
     "v480n": (0x18F06, 0x18FBC, 0x12A7, 0x557, 2),
     "v1midn": (0x18C66, 0x18D1C, 0x12A7, 0x557, 2),
     "v480o": (0x19002, 0x190C4, 0x12DF, 0x591, 4),
+    "v1mido": (0x18D74, 0x18E54, 0x12E3, 0x591, 4),
 }
 
 
@@ -69,6 +71,9 @@ def mounted(d, image, hss, direct):
         4: {5: 0, 7: fec, 9: shot, 10: R + ui, 11: raw},
         5: {5: shot, 6: shoe, 9: 0, 10: raw, 11: fec},
     }[mount]
+    if d == "v1mido":
+        # The O loop reads its FEC array through r10 and loads UI rows from ROM.
+        regs = {5: 0, 9: shot, 10: fec, 11: raw}
     for i in range(5):
         u.mem_write(R + ui + 6 * i + 3, b"\xc0")
     frames = []

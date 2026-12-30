@@ -87,6 +87,8 @@ v480n,V480 N,V480N_V1.04.bin,05c99d39df6b06c7f3918e2ce8be678ed4525069e38ccca2937
 v480s,V480 S,V480S_V1.03.bin,5697f2778c237750ba16f6c5020090ceda26f31c859f133f900abdc52ce727ae,S,主机,—,A–D,A–D,4,B6[4–7] 逐位置,B6[4–7] 逐位置,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
 v480f,V480 F,V480F_V1.03.bin,84ca232f50a62ceb2d9b24017a3b447a7154bf63f6461ef546a30a6b29077ebf,F,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
 v480o,V480 O,V480O_V1.03.bin,8363b98b347953716bbdaf331ec6873111012082139eee78f443708222ce358d,O,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
+v1midc,V1 mid C,V1midC_V1.00.bin,a82320ffafa36549e1f56a0344cf194521f09160dd87bc652bab46f290f10eba,C,主机,—,A–E,A–E,5,B6[3–7] 逐位置,B6[3–7] 逐位置,不推断,5,5,本机另计,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
+v1mido,V1 mid O,V1midO_V1.00.bin,fa8bba2b8169360b43f34d2383349e3690028ab52217e1237d89cd9ce92a217a,O,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
 v1midn,V1 mid N,V1midN_V1.01.bin,438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074,N,主机,—,A–D,A–D,4,B6[4–7] 逐位置,B6[4–7] 逐位置,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
 v1mids,V1 mid S,V1midS_V1.00.bin,96491c39ad8acf3fbc0d0a33dda2130cdb83057a7b4adaf6a026a0cdb66cceff,S,主机,—,A–D,A–D,4,B6[4–7] 逐位置,B6[4–7] 逐位置,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。
 v1midf,V1 mid F,V1midF_V1.00.bin,1edf59064f0da03bc9d4c0bd01582059cabdf48e95413be58e32c61f904564d6,F,主机,—,A–D,A–D,4,B6[3] 共用,B6[3] 共用,不推断,4,4,M 另列,A–F/0–9,A–F/0–9,TOUCH/RX,完整 B6 普通和高速逐字节核对，补偿独立。

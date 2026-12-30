@@ -13,7 +13,7 @@ TARGETS = sorted(catalog.TX)
 
 class TransmitterNumbers(unittest.TestCase):
     def test_registry(self):
-        self.assertEqual(len(TARGETS), 100)
+        self.assertEqual(len(TARGETS), 102)
         self.assertEqual(
             TARGETS,
             sorted(

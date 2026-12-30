@@ -1028,7 +1028,7 @@ class FlashStudioActivity : StudioActivity() {
         deviceGrid.removeAllViews()
         if (allDevices.isEmpty()) {
             deviceGrid.addView(TextView(this).apply {
-                text = "正在加载全系 125 款设备库..."
+                text = "正在加载设备库…"
                 textSize = 13f; gravity = Gravity.CENTER; setTextColor(uiColor(CyberUi.SUBTEXT))
                 setPadding(0, CyberUi.dp(32), 0, CyberUi.dp(32))
             })

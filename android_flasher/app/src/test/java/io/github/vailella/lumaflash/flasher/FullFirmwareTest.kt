@@ -42,6 +42,23 @@ class FullFirmwareTest {
         assertEquals(setOf("x2tc_z01", "x2ts"), recommendedBoards(entries, g3.copy(g3V2 = false, g3DeviceId = "")))
     }
 
+    @Test fun v1midRequiresTheExactMountEvenAtTheSameVersion() {
+        val mounts = listOf("C", "N", "S", "F", "O")
+        val entries = mounts.map { mount ->
+            val id = "v1mid" + mount.lowercase()
+            val version = if (mount == "N") "V1.01" else "V1.00"
+            assertNotNull(id, standardBuild(id))
+            OnlineFirmware.Entry(
+                ReleaseTarget("demo", id, "V1mid $mount", version, "G3", mount, true),
+                "V1mid${mount}_$version.bin", 2048, "a".repeat(64), java.net.URI(DEFAULT_SOURCE), false,
+                family = "V1mid", board = "", container = true)
+        }
+        for (mount in mounts) {
+            val device = GodoxUsbDeviceInfo("mock", 0x0483, 0x572B, "G3", "G3", null, true, "V1mid$mount")
+            assertEquals(listOf(mount), entries.filter { it.compatibleWith(device) }.map { it.target.mount })
+        }
+    }
+
     @Test fun validateKey() {
         assertEquals("D789", Pairing.validate("d789"))
         assertEquals("A17C", Pairing.validate("a17c"))
@@ -107,7 +124,12 @@ class FullFirmwareTest {
                 else byUrl.getValue(url.toString()).inputStream().use(read)
             }
             val entries = reader.catalog(source).entries
-            assertEquals(127, entries.size)
+            val actual = entries.map { it.target.id }
+            assertEquals(expected.size, actual.size)
+            assertEquals(expected.keys, actual.toSet())
+            assertEquals(setOf("v1midc", "v1midn", "v1mids", "v1midf", "v1mido"),
+                actual.filter { it.startsWith("v1mid") }.toSet())
+            actual.forEach { assertNotNull(it, standardBuild(it)) }
             assertEquals(if (unified) 0 else 5, entries.count { it.linked != null })
             if (unified) {
                 val version = doc.getString("version")

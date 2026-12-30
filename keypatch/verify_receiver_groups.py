@@ -220,7 +220,7 @@ class ReceiveGroups(unittest.TestCase):
                 original=_original(name)
                 im=ev.load(name).apply(original,0x5261)[0]
                 count+=sum(r["checks"] for r in echo_traces(name,original,im))
-        self.assertEqual(count, 90 * 4 * 63)
+        self.assertEqual(count, 92 * 4 * 63)
 
     def test_shared_delay_entries(self):
         """Verify timing-sensitive replacements against the entire pinned image."""
@@ -277,7 +277,7 @@ class ReceiveGroups(unittest.TestCase):
                     self.assertEqual(row["reference"][0], 64, row)
                     self.assertEqual(row["next_shot"], row["reference"], row)
                     self.assertEqual(row["legacy"], row["reference"], row)
-        self.assertEqual(count, 90 * 2 * 2)
+        self.assertEqual(count, 92 * 2 * 2)
 
     def test_it30_gr_filter(self):
         for name in sorted(n for n in ev._RECEIVERS if n.startswith("it30pro")):
@@ -300,7 +300,7 @@ class ReceiveGroups(unittest.TestCase):
                         )
 
     def test_address_isolation(self):
-        self.assertEqual(len(ev._RECEIVERS), 85)
+        self.assertEqual(len(ev._RECEIVERS), 87)
         for name in sorted(ev._RECEIVERS):
             with self.subTest(name=name):
                 original = _original(name)

@@ -27,7 +27,7 @@ X1T = _ids("x1tc x1ts x1tn x1tf x1to")
 RELAY = _ids("x1rc x1rn x1rs x1rc_g1 x1rn_g1 x1rs_g1 xr xrs")
 G1_RELAY = _ids("x1rc_g1 x1rn_g1 x1rs_g1")
 V100 = _ids("v100c v100n v100s v100f v100o")
-V480 = _ids("v480c v480s v480n v480f v480o v1midn v1mids v1midf")
+V480 = _ids("v480c v480s v480n v480f v480o v1midc v1midn v1mids v1midf v1mido")
 IT30 = _ids("it30proc it30pros it30pron it30prof it30proo it30prol")
 IT32 = _ids("it32 it32r")
 X5 = IT32 | {"it32_wz"}
@@ -146,7 +146,7 @@ MANUAL_BANKS = {
     **{did: "ABCDE" if did.endswith("c") else "ABC" for did in AVR},
     **{did: "ABCD" if did in DOT and did.endswith("c") else "ABC" for did in MANUAL_DIAL},
 }
-MIXED_BANKS = {did: "ABCDE" if did == "v480c" else "ABCD" for did in V480}
+MIXED_BANKS = {did: "ABCDE" if did.endswith("c") else "ABCD" for did in V480}
 MIXED_BANKS["it32_wz"] = "ABC"  # fourth row on the unshifted shoe
 MIXED_BANKS.update(dict.fromkeys(SHORT_SURVEY, "ABCDEF"))
 MIXED_BANKS.update(dict.fromkeys(NUMERIC_X1T | DOT_SURVEY, "ABCDEF0123456789"))

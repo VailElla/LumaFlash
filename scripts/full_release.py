@@ -19,7 +19,7 @@ from flasher import online, release_contract as contract
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "VailElla/LumaFlash"
-CATEGORIES = {"机顶闪": ("speedlights", 63), "独立闪光灯": ("strobes", 18),
+CATEGORIES = {"机顶闪": ("speedlights", 65), "独立闪光灯": ("strobes", 18),
               "引闪器": ("triggers", 38), "接收器": ("receivers", 8)}
 MENU = ("category", "family", "name", "version", "board", "mount", "base", "container")
 
@@ -226,7 +226,9 @@ def package(local, inputs, output, terms):
         (assets / "SHA256SUMS").write_bytes(sums)
         replay_downloads(doc, assets)
         stage.rename(output)
-    print("Verified 127 Studio downloads, 127 virtual transfers, 5 ZIPs and 40 families")
+    targets = doc["targets"]
+    print(f"Verified {len(targets)} Studio downloads, {len(targets)} virtual transfers, "
+          f"{len(CATEGORIES) + 1} ZIPs and {len({r['family'] for r in targets})} families")
     print(Counter(r["format"] for r in doc["targets"]))
     return doc
 

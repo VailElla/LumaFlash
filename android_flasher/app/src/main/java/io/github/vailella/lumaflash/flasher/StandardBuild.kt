@@ -16,10 +16,10 @@ internal fun standardBuild(id: String): StandardBuild? = when (id) {
     "ad600bm_g3", "ad600bmii", "ad600m", "p2400" ->
         StandardBuild("", false)
     "it30proc", "it30prof", "it30prol", "it30pron", "it30proo", "it30pros", "v1c",
-    "v1f", "v1midf", "v1midn", "v1mids", "v1n", "v1o", "v1p",
-    "v1proc", "v1prof", "v1pron", "v1proo", "v1pros", "v1s", "v480c",
-    "v480f", "v480n", "v480o", "v480s", "v860iiic", "v860iiif", "v860iiin",
-    "v860iiio", "v860iiis" ->
+    "v1f", "v1midc", "v1midf", "v1midn", "v1mido", "v1mids", "v1n",
+    "v1o", "v1p", "v1proc", "v1prof", "v1pron", "v1proo", "v1pros",
+    "v1s", "v480c", "v480f", "v480n", "v480o", "v480s", "v860iiic",
+    "v860iiif", "v860iiin", "v860iiio", "v860iiis" ->
         StandardBuild("TTL 发射已编入，初始原版协议。TTL 接收内置，初始增强协议。", false)
     "it32_wz", "tt350c", "tt350f", "tt350n", "tt350o", "tt350p", "tt350s",
     "v350c", "v350f", "v350n", "v350o", "v350s" ->

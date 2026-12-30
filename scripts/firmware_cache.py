@@ -14,11 +14,11 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from firmware import build
 
 CONTEXT = b"LumaFlash CI inputs 1"
-V1MID = {f"devices/v1mid{m.lower()}/firmware/V1mid{m}_V1.00.bin": m for m in "SF"}
+V1MID = {f"devices/v1mid{m.lower()}/firmware/V1mid{m}_V1.00.bin": m for m in "CSFO"}
 
 
 def vendor_image(name, digest):
-    """Fetch only the two public packages added after the pinned CI cache."""
+    """Fetch only the four public V1mid packages added after the pinned CI cache."""
     stem = f"Godox_Firmware_V1mid{V1MID[name]}_V1.00"
     for host in ("www.godox.com", "www.godox.com.cn"):
         try:
@@ -89,6 +89,6 @@ if __name__ == "__main__":
     parser.add_argument("inputs", type=Path)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--fetch-v1mid", action="store_true",
-                        help="Allow missing V1mid S/F inputs to come from the vendor during restore")
+                        help="Allow missing V1mid C/S/F/O inputs to come from the vendor during restore")
     args = parser.parse_args()
     run(args.action, args.inputs, args.cache, fetch_v1mid=args.fetch_v1mid)

@@ -152,10 +152,14 @@ v1f,V1F,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,内置操作
 v1f,V1F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,内置操作,造型灯页分组发送 D8，检查本组色温请求和异组隔离,verify_speedlite_pages+verify_lamp_steps,接收端需支持调色温
 v1f,V1F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,需选用构建项,选用 led_mgr 后进入独立灯具页，A–F 与 0–9 选组、取消与确认，核对 A9,verify_speedlite_pages+verify_lamp_steps,按所选属性核对控制帧和模拟接收结果
 v1f,V1F,V1.3,C08,机内灯光编程,待查代码,本版未接入,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_speedlite_pages+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
+v1midc,V1mid C,V1.00,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_compact_scenes+verify_manual_banks,仅覆盖此版可用组
+v1midc,V1mid C,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1midf,V1mid F,V1.00,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_compact_scenes+verify_manual_banks,仅覆盖此版可用组
 v1midf,V1mid F,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1midn,V1mid N,V1.01,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_compact_scenes+verify_manual_banks,仅覆盖此版可用组
 v1midn,V1mid N,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
+v1mido,V1mid O,V1.00,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_compact_scenes+verify_manual_banks,仅覆盖此版可用组
+v1mido,V1mid O,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1mids,V1mid S,V1.00,B06,机内预设,待核存储,仅当前设置,内置操作,四个混合槽，保存手动、TTL 补偿和关组，重启后读取并核对快门输出,verify_compact_scenes+verify_manual_banks,仅覆盖此版可用组
 v1mids,V1mid S,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,需选用构建项,选用 led_mgr，存四步开关、亮度和色温，逐间隔核对分组输出与停止,verify_touch_steps+verify_lamp_steps,限连续四步，每步一个属性。间隔按前台周期计，重启清空
 v1n,V1N,V1.6,B06,机内预设,待核存储,仅当前设置,内置操作,无线主控 A–C 三个手动槽，保存、重启、读取后快门核对功率和关组,verify_speedlite_pages+verify_manual_banks,限手动和关闭组

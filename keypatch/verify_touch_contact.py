@@ -32,10 +32,12 @@ HEAD = {
     "v480s": (0x08011AD4, 0),
     "v1mids": (0x08011A64, 0),
     "v480c": (0x0801121C, 0x08008EBC),
+    "v1midc": (0x08011158, 0x08008EBC),
     "v480n": (0x08010DA8, 0x08012C24),
     "v480f": (0x08011B48, 0),
     "v1midf": (0x08011ACC, 0),
     "v480o": (0x08010EA0, 0),
+    "v1mido": (0x08010E44, 0),
     "v1midn": (0x08010D2C, 0x08012A40),
     "v100s": (0x08011E6C, 0),
     "v100c": (0x08011308, 0x08008F1C),
@@ -236,9 +238,9 @@ def traces(did, image, *, gr=False):
         setb(ready, 1)
         setb(center, 2 if it else 1)
         setb(signal, 0)
-        if did in ("v480c", "it30proc", "v100c"):
+        if did in ("v480c", "v1midc", "it30proc", "v100c"):
             setb(
-                {"v480c": 0x200005A3, "it30proc": 0x200005B3, "v100c": 0x20000547}[did],
+                {"v480c": 0x200005A3, "v1midc": 0x2000059F, "it30proc": 0x200005B3, "v100c": 0x20000547}[did],
                 1,
             )
         radio.clear()

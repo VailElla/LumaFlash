@@ -33,7 +33,9 @@ python scripts/firmware_release.py inputs --list
 | `baselines/it32-legacy.bin` | [早期主控空闲版](../devices/it32/modeling_standby/build.py)，只用于重建历史版本 |
 | `fonts/NotoSansSC.ttf` | 固定摘要的 Noto Sans SC 字体。字体版本和 FreeType 版本会影响字形 |
 
-当前登记 127 个目标，另需 7 份外部基线和 1 份字体。以文件名和摘要共同确认版本。V100 和普通版 iT32 需要同时提供指定底包和独立基线。项目没有提供下载器来获取这些附加文件。
+当前登记 129 个目标，另需 7 份外部基线和 1 份字体。以文件名和摘要共同确认版本。V100 和普通版 iT32 需要同时提供指定底包和独立基线。项目没有提供下载器来获取这些附加文件。
+
+[V1mid 官方目录](https://www.godox.com/product-e/Flash/V1mid.html)按卡口提供独立底包。C、S、F、O 使用各自的 V1.00，N 使用 V1.01。只修改主控，沿用对应卡口的热靴固件。CI 恢复时可用 `--fetch-v1mid` 从官方补齐缓存中缺少的 C、S、F、O 文件，逐项核对压缩包内路径和登记的 SHA-256。其他文件仍须由已验证的缓存提供。
 
 ```sh
 python scripts/firmware_release.py inputs

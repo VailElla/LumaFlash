@@ -17,10 +17,12 @@ POWER = preferences.LOW
 SCENES = {
     "v1midn": (0x0FFC, 0x1137C, 0xB1A0, 0x148CE, 0x2EFEC, 0x190C2, 0x2B028, 0x2B120, 0x2B01C, 1),
     "v480c":  (0x1038, 0x11608, 0xB320, 0x14A82, 0x2FDBC, 0x1A136, 0x2BDF8, 0x2BEF0, 0x2BDEC, 2),
+    "v1midc":  (0x1034, 0x11544, 0xB31C, 0x1484C, 0x2FA54, 0x19E6A, 0x2BA90, 0x2BB88, 0x2BA84, 9),
     "v480f":  (0x0FEC, 0x121C4, 0xB748, 0x1560A, 0x2FB7C, 0x19F9E, 0x2BBAC, 0x2BCA4, 0x2BBA0, 3),
     "v1midf":  (0x0FEC, 0x12148, 0xB744, 0x1540E, 0x2F8B4, 0x19D42, 0x2B8E4, 0x2B9DC, 0x2B8D8, 8),
     "v480n":  (0x0FFC, 0x113F8, 0xB19C, 0x14ACE, 0x2F2F8, 0x19362, 0x2B334, 0x2B42C, 0x2B328, 4),
     "v480o":  (0x1034, 0x112AC, 0xB2AC, 0x14B5E, 0x2EFB0, 0x1942E, 0x2AFE0, 0x2B0D8, 0x2AFD4, 5),
+    "v1mido":  (0x1038, 0x11250, 0xB2A8, 0x1497E, 0x2EECC, 0x191F6, 0x2AEFC, 0x2AFF4, 0x2AEF0, 10),
     "v480s":  (0x103C, 0x11ED8, 0xBCE0, 0x15332, 0x2FD70, 0x1A17E, 0x2BDAC, 0x2BEA4, 0x2BDA0, 6),
     "v1mids":  (0x103C, 0x11E68, 0xBCDC, 0x15142, 0x2FA48, 0x19EC6, 0x2BA84, 0x2BB7C, 0x2BA78, 7),
 }
@@ -66,6 +68,15 @@ BOARDS = {
         0x0801DD70,
         0x200005F5,
     ),
+    "v1midc": Profile(
+        0x0804D18C,
+        0x080186D6,
+        0x0802A681,
+        0x20001674,
+        0x20000596,
+        0x0801DA08,
+        0x200005F1,
+    ),
     "v480n": Profile(
         0x0804CAEC,
         0x08017E06,
@@ -102,6 +113,15 @@ BOARDS = {
         0x0801CFC0,
         0x200005ED,
     ),
+    "v1mido": Profile(
+        0x0804C6B0,
+        0x08017C26,
+        0x08029AED,
+        0x20001678,
+        0x20000591,
+        0x0801CEA0,
+        0x200005ED,
+    ),
     "v1midn": Profile(
         0x0804C664,
         0x08017B6A,
@@ -127,7 +147,7 @@ def patches(spec, opts, bl, bw):
     flash = 0x08000000
     delta = e.lv_text_font - 0x0803F5F0
     if e.ext_sram != preferences.LAYOUT[did][0] or e.grp_cur_base != int(
-        did != "v480c"
+        not did.endswith("c")
     ):
         raise ValueError("Wrong compact board")
     config = (
@@ -176,13 +196,18 @@ def patches(spec, opts, bl, bw):
     )
     raw = struct.pack("<46I", *config)
     symbols = dict(panel.ENTRIES)
-    if did == "v1midf":
-        # The F poller keeps the previous value in r6, the S/N pollers in r7.
+    if did in ("v1midf", "v1mido", "v1midc"):
+        # F/O use r6 instead of r7. C reads the second byte of r4 and uses r5.
         # Preserve r7 and LR across panel_tick_mid, returning its r0 and r1.
         entry = TABLE + len(raw)
-        symbols["panel_tick_f"] = entry
-        raw += (bytes.fromhex("80b53746")  # push {r7,lr}; mov r7,r6
-                + bl(entry + 4, symbols["panel_tick_mid"]) + bytes.fromhex("80bd"))
+        symbols["panel_tick_alias"] = entry
+        if did == "v1midc":
+            # Preserve r4 and r7, then replay ldrb r0,[r4,#1] and ldrb r1,[r5,#15].
+            raw += (bytes.fromhex("98b501342f46") + bl(entry + 6, symbols["panel_tick_mid"])
+                    + bytes.fromhex("98bd"))
+        else:
+            raw += (bytes.fromhex("80b53746") + bl(entry + 4, symbols["panel_tick_mid"])
+                    + bytes.fromhex("80bd"))
     blob = raw.ljust(256, b"\xff") + panel.CODE
     if (
         panel.START != TABLE + 256
@@ -203,7 +228,9 @@ def patches(spec, opts, bl, bw):
         "v480c": ("panel_tick_c", "98f80200"),
         "v1midn": ("panel_tick_mid", "2078f97b"),
         "v1mids": ("panel_tick_mid", "2078f97b"),
-        "v1midf": ("panel_tick_f", "2078f17b"),
+        "v1midf": ("panel_tick_alias", "2078f17b"),
+        "v1mido": ("panel_tick_alias", "2078f17b"),
+        "v1midc": ("panel_tick_alias", "6078e97b"),
     }.get(did, ("panel_tick", "98f80100"))
     yield (
         b.idle,

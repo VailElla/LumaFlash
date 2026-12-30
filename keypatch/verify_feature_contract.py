@@ -115,22 +115,22 @@ class CatalogTest(unittest.TestCase):
                 else:
                     self.assertIn("C.Fn", help_tx)
                     self.assertNotIn("按 MENU，在 C.Fn 中转过 KEY", help_tx)
-        for did in ("v1midn", "v1mids", "v1midf"):
+        for did in ("v1midc", "v1midn", "v1mids", "v1midf", "v1mido"):
             tip = config.project(self.targets[did])["usage"]["tip"]
             self.assertIn("选择增强协议后", tip)
             self.assertNotIn("无需机内菜单开关", tip)
 
     def test_registry(self):
         self.assertEqual(set(self.targets), catalog.ALL)
-        self.assertEqual(len(self.targets), 127)
-        self.assertEqual((len(catalog.TX), len(catalog.RX), len(catalog.DUAL)), (100, 85, 62))
+        self.assertEqual(len(self.targets), 129)
+        self.assertEqual((len(catalog.TX), len(catalog.RX), len(catalog.DUAL)), (102, 87, 64))
         self.assertEqual(catalog.TX, set(catalog.SHOOT))
         self.assertEqual((len(catalog.MANUAL), len(catalog.RELAY)), (4, 8))
-        self.assertEqual(len(catalog.HSS_M), 74)
+        self.assertEqual(len(catalog.HSS_M), 76)
         for did in catalog.V100:
             self.assertTrue(config.project(self.targets[did])["capabilities"]["manual_hss_driver"], did)
         self.assertTrue(config.project(self.targets["ad100proii"])["capabilities"]["manual_hss_driver"])
-        self.assertEqual(len(catalog.LOW_M), 118)
+        self.assertEqual(len(catalog.LOW_M), 120)
         self.assertEqual(len(catalog.USB_DEFAULT), 22)
         self.assertEqual(catalog.USB_TRIGGER, {
             d for d, info in self.targets.items() if any(o["id"] == "usb_trigger" for o in info.get("options", ()))
@@ -295,7 +295,7 @@ class CatalogTest(unittest.TestCase):
 
     def test_camera_inputs_and_shoot_modes(self):
         self.assertEqual(set(catalog.CENTER_INPUT), catalog.TX)
-        self.assertEqual(len(catalog.CENTER_INPUT), 100)
+        self.assertEqual(len(catalog.CENTER_INPUT), 102)
         self.assertEqual(len(catalog.APP_SHOOT), 38)
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
@@ -321,7 +321,7 @@ class CatalogTest(unittest.TestCase):
         banks = set(xpro_meter.METER) | catalog.X1T | catalog.AVR | catalog.COMPACT | catalog.DOT | {"v860iin_g3"}
         self.assertEqual(heads | groups | banks, catalog.TX)
         self.assertEqual(set(catalog.TCM_PATH), catalog.TX)
-        self.assertEqual((len(heads), len(groups), len(banks)), (22, 38, 51))
+        self.assertEqual((len(heads), len(groups), len(banks)), (24, 38, 51))
         for did, info in self.targets.items():
             caps = config.project(info)["capabilities"]
             self.assertEqual(caps["tcm_path"], catalog.TCM_PATH.get(did))

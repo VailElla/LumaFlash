@@ -53,7 +53,8 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await waitFor("进行中的刷写任务可轮询至完成", "pollStates.join(',') === 'running,done'", 5000);
   check("全部机型由本地目录提供",await evalJs(`
     document.querySelectorAll('#registry [data-device]').length === Bench.state.rows.length &&
-    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === 127`));
+    new Set([...document.querySelectorAll('#registry [data-device]')].map(e=>e.dataset.device)).size === Bench.state.rows.length &&
+    ['v1midc', 'v1midn', 'v1mids', 'v1midf', 'v1mido'].every(id => Bench.row(id)?.id === id)`));
   check("高级工坊按候选编号和协议显示版本", await evalJs(`(() => {
     const labels = ["ad200a", "x2tc", "x2ts"].map(id => Bench.workshop.labelFor(Bench.row(id)));
     return labels[0].includes("候选 2") && labels[1].includes("G3 V2.0") &&

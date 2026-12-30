@@ -85,7 +85,7 @@ class LampPulse(unittest.TestCase):
 
     def test_dac(self):
         devices = catalog.V100 | catalog.V480
-        self.assertEqual(len(devices), 13)
+        self.assertEqual(len(devices), 15)
         for did in sorted(devices):
             spec = load(did).SPEC.ext_sl
             image = _image(did, led_flash_mode=True)

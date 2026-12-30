@@ -76,7 +76,7 @@ def _serialize_option(opt: dict[str, Any]) -> dict[str, Any]:
 
 
 def list_devices_json() -> str:
-    """返回全部 125 款设备的完整元数据与全部增强选项 schema（与桌面版 /api/devices 一致）。"""
+    """返回全部设备的完整元数据与全部增强选项 schema（与桌面版 /api/devices 一致）。"""
     official = _load_official_sources()
     ids = sorted(devices.DEVICE_IDS)
 

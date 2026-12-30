@@ -17,7 +17,7 @@ else:
 _FIVE = (catalog.X3 | (catalog.X3_PRO - {"x3pron"}) | catalog.V100 | catalog.X1T |
          catalog.IT30 | catalog.XPRO |
          {"xpro2c", "xpro2f", "xpro2o", "x2tc", "x2tc_z01", "x2tc_v1",
-          "x2tf", "x2to", "v480c", "ad360iic", "v860iic", "tt685c"})
+          "x2tf", "x2to", "v480c", "v1midc", "ad360iic", "v860iic", "tt685c"})
 C_PACKETS = frozenset(("v1c", "v1proc", "v860iiic"))
 # The C parser selects the input layout separately from the curtain.
 # Default layouts preserve the earlier replay API for untagged sessions.
@@ -28,14 +28,14 @@ _HIGH_SHARED = {"tt350c", "v350c"}
 _SPLIT = {"x3n", "x3pron", "x2tn", "x2tn_z01", "xpro2n", "xpron"}
 _POSITIONS = frozenset("""
     ad360iic ad360iin tt350c tt350n tt685c tt685n v100c v1c v1midn v1mids v1n v1proc v1pron
-    v350c v350n v480c v480n v480s v860iic v860iiic v860iiin v860iin v860iin_g3
+    v350c v350n v480c v1midc v480n v480s v860iic v860iiic v860iiin v860iin v860iin_g3
     x1tc x1tn x2tc x2tc_v1 x2tc_z01 x3c x3pro xpro2c xproc
 """.split())
 _SHARED = frozenset("""
     tt350f tt350o tt350p tt350s v350f v350o v350s v1f v1o v1p v1s v1prof v1proo v1pros
     v860iiif v860iiio v860iiis x1tf x1to x1ts x2tf x2to x2tp x2ts x2ts_v1
     x3f x3l x3o x3prof x3proo xpro2f xpro2l xpro2o xpro2s xprof xproo xprop xpros
-    v100f v100o tt685s v860iis v480f v480o v1midf tt685f tt685o v860iif v860iio
+    v100f v100o tt685s v860iis v480f v480o v1mido v1midf tt685f tt685o v860iif v860iio
 """.split())
 
 
@@ -102,7 +102,7 @@ def limits(identity: dict, protocol: str, sync: str, *, mount=None, component_sh
         if packet_layout is None:
             packet_layout = "shared" if high else "grouped"
         count, route = C_LAYOUTS[packet_layout]
-    elif did in catalog.V480 and did != "v480c":
+    elif did in catalog.V480 and not did.endswith("c"):
         count = 4
     elif did in catalog.X3 and (restricted or (did == "x3n" and protocol == "standard")):
         count = 3

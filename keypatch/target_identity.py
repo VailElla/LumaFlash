@@ -77,6 +77,8 @@ TARGETS = {
     "v1c": Target("V2.0", "C", "", "G3", "4435dda84903cb97cfaf34f7eeb15ecb6168771d60b57da1c346e6a9ca36edfb"),
     "v1f": Target("V1.3", "F", "", "G3", "8b84e5b631df274f7314271cf82419aabd8524e073a031bc1d94c2b32e76fe22"),
     "v1midf": Target("V1.00", "F", "", "G3", "1edf59064f0da03bc9d4c0bd01582059cabdf48e95413be58e32c61f904564d6"),
+    "v1midc": Target("V1.00", "C", "", "G3", "a82320ffafa36549e1f56a0344cf194521f09160dd87bc652bab46f290f10eba"),
+    "v1mido": Target("V1.00", "O", "", "G3", "fa8bba2b8169360b43f34d2383349e3690028ab52217e1237d89cd9ce92a217a"),
     "v1midn": Target("V1.01", "N", "", "G3", "438f775317fb48c194eba8f2d572f62df660b23ecef0ce7bd56a032e0375a074"),
     "v1mids": Target("V1.00", "S", "", "G3", "96491c39ad8acf3fbc0d0a33dda2130cdb83057a7b4adaf6a026a0cdb66cceff"),
     "v1n": Target("V1.6", "N", "", "G3", "496a4b867e2e455ae228874229e45d6fa7b6478d0cd4ebaa7040f77ba2f0365b"),

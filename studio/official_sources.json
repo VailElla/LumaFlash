@@ -967,6 +967,28 @@
     "version": "V1.00",
     "title": "V1mid F Firmware V1.00"
   },
+  "v1midc": {
+    "urls": [
+      "https://www.godox.com/Downloads/Godox_Firmware_V1midC_V1.00.zip",
+      "https://www.godox.com.cn/Downloads/Godox_Firmware_V1midC_V1.00.zip"
+    ],
+    "page_url": "https://www.godox.com/firmware-flash/",
+    "expected_filename": "V1midC_V1.00.bin",
+    "sha256": "a82320ffafa36549e1f56a0344cf194521f09160dd87bc652bab46f290f10eba",
+    "version": "V1.00",
+    "title": "V1mid C Firmware V1.00"
+  },
+  "v1mido": {
+    "urls": [
+      "https://www.godox.com/Downloads/Godox_Firmware_V1midO_V1.00.zip",
+      "https://www.godox.com.cn/Downloads/Godox_Firmware_V1midO_V1.00.zip"
+    ],
+    "page_url": "https://www.godox.com/firmware-flash/",
+    "expected_filename": "V1midO_V1.00.bin",
+    "sha256": "fa8bba2b8169360b43f34d2383349e3690028ab52217e1237d89cd9ce92a217a",
+    "version": "V1.00",
+    "title": "V1mid O Firmware V1.00"
+  },
   "luxmaster": {
     "urls": [
       "https://www.godox.com/static/upload/other/20240801/1722493473597534.zip",

@@ -741,7 +741,7 @@ class Boundary(unittest.TestCase):
 
     def test_registered_panel_coverage_is_explicit(self):
         models = guide.models()
-        self.assertEqual(len(models), 127)
+        self.assertEqual(len(models), 129)
         self.assertEqual(models["x3pros"]["panelGroups"], "ABCDEF0123456789")
         self.assertEqual(models["x3s"]["panelGroups"], "ABCDEF123")
         for name in models:
@@ -1391,7 +1391,7 @@ class LiveImages(unittest.TestCase):
         self.assertNotIn("screen",self.run_op("tx0","frame",known=data["pixelHash"])["node"])
 
     def test_compact_receiver_manual_touch_reports_the_active_native_power(self):
-        models = ("v480c", "v480n", "v480s", "v480f", "v480o", "v1midn", "v1mids", "v1midf")
+        models = ("v480c", "v480n", "v480s", "v480f", "v480o", "v1midc", "v1midn", "v1mids", "v1midf", "v1mido")
         checked = 0
         for model in models:
             if not Path(common.resolve_repo_path(load(model).DEVICE["image"])).is_file():

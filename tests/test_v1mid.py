@@ -1,4 +1,4 @@
-"""V1mid identities, model isolation and the two public CI supplements."""
+"""V1mid identities, model isolation and the four public CI supplements."""
 
 import hashlib
 import io
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "keypatch"))
 import devices
+from flasher import firmware_probe
 import firmware_cache
 import target_identity
 
@@ -22,9 +23,9 @@ import target_identity
 class V1midTests(unittest.TestCase):
     def test_models_are_distinct(self):
         sources = json.loads((ROOT / "studio/official_sources.json").read_text())
-        modules = [devices.load("v1mid" + mount) for mount in "sfn"]
-        self.assertEqual(len({m.SPEC.file_sha256 for m in modules}), 3)
-        for mount, mod in zip("SFN", modules):
+        modules = [devices.load("v1mid" + mount) for mount in "cnsfo"]
+        self.assertEqual(len({m.SPEC.file_sha256 for m in modules}), 5)
+        for mount, mod in zip("CNSFO", modules):
             with self.subTest(mount=mount):
                 spec, info = mod.SPEC, mod.DEVICE
                 identity = target_identity.identify(info)
@@ -40,25 +41,51 @@ class V1midTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     mod.apply(bytes(spec.file_size), 0x5261)
 
-    def test_vendor_member_and_hash(self):
-        name = next(n for n in firmware_cache.V1MID if "V1midS" in n)
-        data = b"synthetic V1mid S"
-        digest = hashlib.sha256(data).hexdigest()
+    def test_matching_firmware_requires_the_reported_mount(self):
+        inputs = Path(os.environ.get("GODOX_DATA_DIR") or ROOT / ".local/inputs")
+        modules = [devices.load("v1mid" + m) for m in "cnsfo"]
+        if not all((inputs / mod.DEVICE["image"]).is_file() for mod in modules):
+            self.skipTest("Local V1mid inputs required")
+        for mod in modules:
+            path = inputs / mod.DEVICE["image"]
+            original = path.read_bytes()
+            image = mod.apply(original, 0xD789)[0]
+            self.assertEqual(original[0xA8000:mod.SPEC.payload_size], image[0xA8000:mod.SPEC.payload_size])
+            for other in modules:
+                with self.subTest(image=mod.DEVICE["id"], hardware=other.DEVICE["id"]):
+                    hardware = firmware_probe.extract_model_stem(other.SPEC.embedded_name)
+                    # Renaming the outer file cannot override the G3 container.
+                    fw = firmware_probe.inspect_firmware(image, filename=other.SPEC.embedded_name)
+                    self.assertEqual(firmware_probe.g3_device_id_matches_firmware(hardware, fw), other is mod)
+                    if other is not mod:
+                        with self.assertRaises(ValueError):
+                            other.apply(original, 0xD789)
 
-        def package(content):
+    def test_vendor_member_and_hash(self):
+        def package(mount, content):
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w") as z:
-                z.writestr("Godox_Firmware_V1midS_V1.00/V1midS_V1.00.bin", content)
+                stem = f"V1mid{mount}_V1.00"
+                z.writestr(f"Godox_Firmware_{stem}/{stem}.bin", content)
             buf.seek(0)
             return buf
 
-        with patch("urllib.request.urlopen", side_effect=[package(b"wrong"), package(data)]):
-            self.assertEqual(firmware_cache.vendor_image(name, digest), data)
-        with patch("urllib.request.urlopen", side_effect=[package(b"wrong"), io.BytesIO(b"bad")]):
-            with self.assertRaises(ValueError):
-                firmware_cache.vendor_image(name, digest)
+        for name, mount in firmware_cache.V1MID.items():
+            with self.subTest(mount=mount):
+                data = f"synthetic V1mid {mount}".encode()
+                digest = hashlib.sha256(data).hexdigest()
+                other = "C" if mount != "C" else "O"
+                with patch("urllib.request.urlopen", side_effect=[
+                        package(other, data), package(mount, data)]) as fetch:
+                    self.assertEqual(firmware_cache.vendor_image(name, digest), data)
+                    self.assertEqual(fetch.call_count, 2)
+                with patch("urllib.request.urlopen", side_effect=[
+                        package(mount, b"wrong"), io.BytesIO(b"bad")]):
+                    with self.assertRaises(ValueError):
+                        firmware_cache.vendor_image(name, digest)
 
     def test_cache_only_supplements_missing_allowlisted_inputs(self):
+        self.assertEqual(set(firmware_cache.V1MID.values()), set("CSFO"))
         ordinary = {"existing.bin": hashlib.sha256(b"existing").hexdigest()}
         extra = {n: hashlib.sha256(n.encode()).hexdigest() for n in firmware_cache.V1MID}
         with tempfile.TemporaryDirectory() as tmp, patch.object(firmware_cache.build, "configure"), \
@@ -85,6 +112,6 @@ class V1midTests(unittest.TestCase):
             self.assertFalse(dest.exists())
             expected.return_value = ordinary | extra
             run("restore", dest, fetch_v1mid=True)
-            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(fetch.call_count, 4)
             for name in extra:
                 self.assertEqual((dest / name).read_bytes(), name.encode())
